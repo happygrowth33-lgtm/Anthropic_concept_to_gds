@@ -12,6 +12,8 @@ power per token and heat. Every constant names its source; "assumed" marks our o
                             the only published thermal model is far below Speed Grade 3
 """
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 from pathlib import Path
 
@@ -34,11 +36,12 @@ PJ_HBF = 8.0                             # pJ per bit read, stacked flash protot
 PJ_UCIE = 0.3                            # pJ per bit, UCIe-A target at 32 GT/s (2510.06513)
 PJ_HBM = 3.9                             # pJ per bit, HBM4 model, upper end of 3.4 to 3.9
 HEAT_TBS = 0.94                          # TB/s per stack at 85 C and 8 pJ/bit, read only, derived from 2608.11668
-ROWS = 16 * 2 * 32                       # FP4 rows per stack: 16 channels, two tiles, 32 rows
+PE = 16 * 2 * 4 * 32                     # pe_row_fp4 blocks per stack: 16 channels, two tiles, four lanes, 32 rows
+PE_MACS = 128
 
 
 def layout(block, node):
-    """Signed-off layout of one row: area in mm2, power busy and idle in W at 1 GHz."""
+    """Signed-off layout of one block: area in mm2, power busy and idle in W at 1 GHz."""
     for d in json.loads((ROOT / "results/layout.json").read_text()):
         if d["block"] == block and d["node"] == node and "power_busy_mw" in d:
             return d["die_um2"] / 1e6, d["power_busy_mw"] / 1e3, d["power_idle_mw"] / 1e3
@@ -73,11 +76,12 @@ def design(a):
     # power, averaged over a step
     step = p["step_ms"] / 1e3
     hbf_bits = pm.MODELS[model].model_b * 8
-    _, busy, idle = layout("pe_row_fp4", "asap7")
-    load = p["fp4_pflops"] / (hbf * ROWS * 512 * 2 * 1e9 / 1e15)     # share of the rows' cycles that do work
+    area, busy, idle = layout("pe_row_fp4", "asap7")
+    load = p["fp4_pflops"] / (hbf * PE * PE_MACS * 2 * 1e9 / 1e15)   # share of the blocks' cycles that do work
     w = dict(hbf=hbf_bits * PJ_HBF / step / 1e12, ucie=hbf_bits * PJ_UCIE / step / 1e12, hbm=p["hbm_step_gb"] * 8 * PJ_HBM / step / 1e3,
-             fp4=hbf * ROWS * (idle + load * (busy - idle)))
+             fp4=hbf * PE * (idle + load * (busy - idle)))
     r["watt"] = {k: round(v, 1) for k, v in w.items()}
+    r["fp4_mm2"] = round(hbf * PE * area, 1)
     r["memory_watt"] = round(sum(w.values()))
     r["mj_token"] = round(1e3 * sum(w.values()) / p["tok_s"], 1)
     r["hbf_stack_watt"] = round((w["hbf"] + w["ucie"]) / hbf)
@@ -103,7 +107,8 @@ SPACE = [*product(("m4",), (3, 4, 6, 8), (4, 6, 8), F8, N, NAND, (294,)),
 BASE = dict(hbf=4, hbm=8, f8=2.5, n=128, nand="2us", ctx=294)
 
 if __name__ == "__main__":
-    rows = [design(a) for a in SPACE]
+    with ThreadPoolExecutor(os.cpu_count()) as ex:               # the channel model is C and runs outside the interpreter lock
+        rows = list(ex.map(design, SPACE))
     ok = [r for r in rows if not r["fails"]]
     for model, nand in product(pm.MODELS, NAND):
         for r in pareto([r for r in ok if (r["model"], r["nand"], r["ctx"]) == (model, nand, 294)], ("tok_s_user", "tok_s")):

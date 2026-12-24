@@ -1035,7 +1035,7 @@
    "found": [
     {
      "file": "results/explore.json",
-     "sha256": "f2d6508d8018"
+     "sha256": "561feef85131"
     }
    ]
   },
@@ -1097,15 +1097,20 @@
   {
    "id": "v_roof",
    "name": "roofline 실측",
-   "command": "ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof python tb/run.py m4 ROWS=32",
+   "command": "MODEL=m4 ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32\nMODEL=v41f ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=v41f_roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32",
    "files": [
-    "results/m4_ROWS32_roof.json"
+    "results/m4_ROWS32_roof.json",
+    "results/m4_ROWS32_v41f_roof.json"
    ],
    "type": "verification",
    "found": [
     {
      "file": "results/m4_ROWS32_roof.json",
      "sha256": "abf918c580ce"
+    },
+    {
+     "file": "results/m4_ROWS32_v41f_roof.json",
+     "sha256": "23b875d04416"
     }
    ]
   },
@@ -1546,7 +1551,7 @@
   },
   {
    "id": "roof32",
-   "name": "토큰 32개일 때 연산량",
+   "name": "토큰 32개일 때 연산량, M4",
    "unit": "TFLOPS",
    "basis": "rtl",
    "file": "results/m4_ROWS32_roof.json",
@@ -1566,6 +1571,31 @@
    "reference": true,
    "type": "metric",
    "value": 348.4,
+   "target": 3.072,
+   "ok": true
+  },
+  {
+   "id": "roof32_ds",
+   "name": "토큰 32개일 때 연산량, V4.1-Flash",
+   "unit": "TFLOPS",
+   "basis": "rtl",
+   "file": "results/m4_ROWS32_v41f_roof.json",
+   "where": {
+    "tokens": 32
+   },
+   "field": "stack_tflops",
+   "measures": [
+    "stack_bw"
+   ],
+   "under": [
+    "n2"
+   ],
+   "evidence": [
+    "v_roof"
+   ],
+   "reference": true,
+   "type": "metric",
+   "value": 368.7,
    "target": 3.072,
    "ok": true
   },
@@ -2956,6 +2986,21 @@
   },
   {
    "from": "roof32",
+   "to": "v_roof",
+   "link": "evidence"
+  },
+  {
+   "from": "roof32_ds",
+   "to": "stack_bw",
+   "link": "measures"
+  },
+  {
+   "from": "roof32_ds",
+   "to": "n2",
+   "link": "under"
+  },
+  {
+   "from": "roof32_ds",
    "to": "v_roof",
    "link": "evidence"
   },

@@ -703,8 +703,8 @@ files = ["results/m4_ROWS2_HA_W17_v41f.json"]
 [[verification]]
 id = "v_roof"
 name = "roofline 실측"
-command = "ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof python tb/run.py m4 ROWS=32"
-files = ["results/m4_ROWS32_roof.json"]
+command = "MODEL=m4 ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32\nMODEL=v41f ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=v41f_roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32"
+files = ["results/m4_ROWS32_roof.json", "results/m4_ROWS32_v41f_roof.json"]
 
 [[verification]]
 id = "v_model"
@@ -925,10 +925,23 @@ evidence = ["v_m4"]
 
 [[metric]]
 id = "roof32"
-name = "토큰 32개일 때 연산량"
+name = "토큰 32개일 때 연산량, M4"
 unit = "TFLOPS"
 basis = "rtl"
 file = "results/m4_ROWS32_roof.json"
+where = { tokens = 32 }
+field = "stack_tflops"
+measures = ["stack_bw"]
+under = ["n2"]
+evidence = ["v_roof"]
+reference = true
+
+[[metric]]
+id = "roof32_ds"
+name = "토큰 32개일 때 연산량, V4.1-Flash"
+unit = "TFLOPS"
+basis = "rtl"
+file = "results/m4_ROWS32_v41f_roof.json"
 where = { tokens = 32 }
 field = "stack_tflops"
 measures = ["stack_bw"]

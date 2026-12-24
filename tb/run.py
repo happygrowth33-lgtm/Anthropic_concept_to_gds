@@ -11,6 +11,8 @@
   GATES=<run dir>/gates python tb/run.py channel BANK_LG=4   lane 2 as gates, the rest RTL
   GATES=<run dir>/gates python tb/run.py pe_gates            MAC row, gates against RTL
   CEIL=SG3 python tb/run.py roofline ROWS=64     measured roofline (CEIL: SG3, SG2, NAND)
+  HIER=pe_row_fp4 ...                            compile that module once for all rows: with ROWS=32 the build
+                                                 takes minutes instead of most of an hour
 """
 import os
 import sys
@@ -46,11 +48,14 @@ def main():
     # cocotb makes every signal public, which stops Verilator from optimising.
     # The tests only touch the bench's own ports, so expose that module alone.
     vlt = build / "public.vlt"
-    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n')
+    hier = os.environ.get("HIER")              # modules compiled once for all their instances: quick builds with many rows
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n'
+                   + "".join(f'hier_block -module "{m}"\n' for m in (hier or "").split(",") if m))
     commands = r._build_command
     jobs = os.environ.get("JOBS")              # compiler processes, default all cores
-    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
-                                 for i, a in enumerate(c)] for c in commands()]
+    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else
+                                 "Vtop_hier.mk" if hier and a == "Vtop.mk" else a
+                                 for i, a in enumerate(c)] + (["--hierarchical"] if hier and "-cc" in c else []) for c in commands()]
     src = [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", ROOT / f"tb/{top}.sv"] + sorted((ROOT / "rtl").glob("*.sv"))
     warn, defines, opt = WARN, {}, "-O2"
     if gates:

@@ -22,7 +22,7 @@ graph = json.loads((HERE / "graph.json").read_text())
 obj = {o["id"]: o for o in graph["objects"]}
 load = lambda name: json.loads((RES / name).read_text())
 sys.path.insert(0, str(ROOT / "model"))
-from explore import HBF_GB, NAND, ROWS          # noqa: E402
+from explore import HBF_GB, NAND, PE, PE_MACS   # noqa: E402
 from package_model import MODELS, roof_points   # noqa: E402
 
 
@@ -80,7 +80,7 @@ keep = {"source": ("name", "url", "read", "gave"), "decision": ("name", "by", "a
         "metric": ("name", "unit", "basis", "value", "target", "ok", "measures", "under", "evidence", "reference", "below", "file"),
         "verification": ("name", "command", "found")}
 data = dict(obj={t: [{"id": o["id"], **{k: o[k] for k in ks + ("short",) if k in o}} for o in graph["objects"] if o["type"] == t] for t, ks in keep.items()},
-            nand={k: round(v * 0.016, 3) for k, v in NAND.items()}, peak=round(ROWS * 512 * 2 / 1e3, 1),      # TB/s per stack; TFLOPS per stack at 1 GHz
+            nand={k: round(v * 0.016, 3) for k, v in NAND.items()}, peak=round(PE * PE_MACS * 2 / 1e3, 1),    # TB/s per stack; TFLOPS per stack at 1 GHz
             repo=repo, roof=roof, base=base, space=space, models=models, small=small, open=load("open_models.json"), stack_gb=HBF_GB, dropped=dropped, designs=sum(r["ctx"] == 294 for r in explore),
             off=trace(0.235, 0), on=trace(0.235, 1), shots=shots)
 
