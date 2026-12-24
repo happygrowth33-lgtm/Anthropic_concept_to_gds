@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Collect the finished layout runs into results/layout.json.
+
+  FLOW_ROOT=<runs> python flow/collect.py
+
+No power for GT3: more than half of the internal energies of its buffers and
+inverters are negative in the kit's Liberty files, so the totals mean nothing.
+"""
+import json
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNS = Path(os.environ.get("FLOW_ROOT", ROOT / "build/flow"))
+out = []
+for run in sorted(RUNS.glob("*_*_*")):
+    m = re.fullmatch(r"(.+)_(asap7|gt3|gt2n)_(\d+)", run.name)
+    logs = run / f"logs/{m[2]}/{m[1]}/base" if m else None
+    if not m or not (logs / "6_report.json").exists():
+        continue
+    f = json.loads((logs / "6_report.json").read_text())
+    r = json.loads((logs / "5_2_route.json").read_text())
+    d = dict(block=m[1], node=m[2], clock_ps=int(m[3]),
+             cells=f["finish__design__instance__count__stdcell"],
+             cell_um2=round(f["finish__design__instance__area__stdcell"], 1),
+             core_um2=round(f["finish__design__core__area"], 1), die_um2=round(f["finish__design__die__area"], 1),
+             route_drc=r["detailedroute__route__drc_errors"], wire_mm=round(r["detailedroute__route__wirelength"] / 1000, 1))
+    drc = run / "drc.json"                       # flow/drc.sh
+    if drc.exists():
+        j = json.loads(drc.read_text())
+        d["klayout_markers"], d["klayout_rules"], d["latchup"] = j["violations"], j["by_rule"], j["latchup"]
+    for rpt in sorted(run.glob("signoff_*.txt")):
+        mode = corner = None
+        for line in rpt.read_text().splitlines():
+            w = line.split()
+            if w[:1] == ["SIGNOFF"]:
+                corner, d[f"{w[4]}_{w[3]}"] = w[3], float(w[5])
+            elif "fmax" in w:
+                d[f"fmax_mhz_{corner}"] = round(float(w[-1]))
+            elif m[2] == "gt3" and w[:1] in (["POWER"], ["Total"], ["Clock"], ["Sequential"]):
+                continue
+            elif w[:1] == ["POWER"]:
+                mode = w[1]
+            elif w[:1] == ["Total"] and corner == "TT":
+                d[f"power_{mode}_mw"] = round(float(w[4]) * 1000, 2)
+            elif w[:1] in (["Clock"], ["Sequential"]) and corner == "TT":
+                d[f"power_{mode}_{w[0].lower()}_mw"] = round(float(w[4]) * 1000, 2)
+    out.append(d)
+(ROOT / "results/layout.json").write_text(json.dumps(out, indent=1))
+for d in out:
+    print(d)
