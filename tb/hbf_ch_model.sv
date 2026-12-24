@@ -4,16 +4,22 @@
 // bank, one sense at a time per bank in arrival order, out-of-order completion
 // across IDs, Table 12 status in RUSER. The array read time (cfg_tr) and the
 // fixed latency (cfg_lat) are not in the spec and are inputs here.
+// A bank that keeps its word lines charged senses the next page of the open word
+// line in cfg_tr_wl and another page of the open block in cfg_tr_blk; zero turns
+// this off and every page costs cfg_tr.
 // The link is a token bucket shared by the four ports: 192 bytes per 1 GHz
 // cycle is the 75%-efficient SG3 channel of Table 2.
 `default_nettype none
 module hbf_ch_model #(
     parameter int BANK_LG = 6,                  // banks per channel
-    parameter int MEM_LG  = 14                  // backing store, 64-byte words
+    parameter int MEM_LG  = 14,                 // backing store, 64-byte words
+    parameter int WL_PAGES  = 8,                // 4 KiB pages per word line
+    parameter int BLK_WLS   = 232               // word lines per erase block
 ) (
     input  wire                clk,
     input  wire                rst_n,
     input  wire  [15:0]        cfg_tr,
+    input  wire  [15:0]        cfg_tr_blk, cfg_tr_wl,
     input  wire  [15:0]        cfg_lat,
     input  wire  [9:0]         cfg_rate,        // link bytes per cycle
     input  wire                cfg_shuffle,     // interleave beats of different pages
@@ -36,7 +42,9 @@ module hbf_ch_model #(
     output logic [3:0][8:0]    r_user,
 
     output logic [7:0]         viol,            // host broke a rule, sticky, one bit each
-    output logic [31:0]        senses
+    output logic [31:0]        senses,
+    output logic [31:0]        opens,           // senses that had to open a block
+    output logic [47:0]        sense_ns         // bank time spent sensing
 );
     localparam int NB = 1 << BANK_LG;
 
@@ -57,7 +65,7 @@ module hbf_ch_model #(
         bit         v, ready, burst;
         bit [23:0]  page;
         bit [1:0]   port;
-        bit [7:0]   idh;                        // ID above the beat field
+        bit [13:0]  id;                         // of the burst; single reads: {id[13:6], beat}
         bit [63:0]  req, sent;
         bit [2:0]   stage, rstage;
         bit [3:0]   st;
@@ -67,11 +75,23 @@ module hbf_ch_model #(
     bit             old  [NB];                  // which entry arrived first
     bit             busy [NB], who [NB];
     longint         tend [NB];
+    int             lwl  [NB];                  // open word line, -1 = none
     longint         now;
     int             q    [4][1024];             // ready pages per port, bank*2+entry
     int             qw [4], qr [4];
     int             cx [4][2];                  // pages being streamed, -1 = none
-    int             credit, rot, start, nsense;
+    int             credit, rot, start, nsense, nopen;
+    longint         nbusy;
+
+    // array time of the next page on a bank, and the word line it leaves open
+    function automatic int sense_time(input int b, input bit [23:0] page);
+        automatic int wl = (int'(page) >> BANK_LG) / WL_PAGES;
+        sense_time = int'(cfg_tr);
+        if (cfg_tr_wl != 0 && lwl[b] >= 0)
+            if (wl == lwl[b])                              sense_time = int'(cfg_tr_wl);
+            else if (wl / BLK_WLS == lwl[b] / BLK_WLS)     sense_time = int'(cfg_tr_blk);
+        lwl[b] = wl;
+    endfunction
 
     task automatic accept(input int p);
         automatic bit [23:0] pg = ar_addr[p][35:12];
@@ -90,7 +110,7 @@ module hbf_ch_model #(
             for (int i = 0; i < 2; i++) if (!ent[b][i].v && e < 0) e = i;
             if (e < 0) viol[0] <= 1'b1;         // third page on a bank
             else begin
-                ent[b][e] = '{v:1, ready:0, burst:bu, page:pg, port:2'(p), idh:ar_id[p][13:6], req:rq,
+                ent[b][e] = '{v:1, ready:0, burst:bu, page:pg, port:2'(p), id:ar_id[p], req:rq,
                               sent:0, stage:ar_user[p][8:6], rstage:0, st:0, t:now + longint'(cfg_lat)};
                 if (!ent[b][1-e].v) old[b] = bit'(e);
             end
@@ -119,7 +139,7 @@ module hbf_ch_model #(
         for (int i = 63; i >= 0; i--) if (ent[b][e].req[i] && !ent[b][e].sent[i]) bt = i;
         if (bt < 0) return;
         r_valid[p] <= 1'b1;
-        r_id[p]    <= {ent[b][e].idh, ent[b][e].burst ? 6'd0 : 6'(bt)};
+        r_id[p]    <= {ent[b][e].id[13:6], ent[b][e].burst ? ent[b][e].id[5:0] : 6'(bt)};
         r_user[p]  <= {ent[b][e].rstage, ent[b][e].st, 2'b00};
         r_data[p]  <= (ent[b][e].st inside {4'h0, 4'h5})
                     ? (cfg_use_mem ? mem[MEM_LG'({ent[b][e].page, 6'(bt)})] : pattern(ent[b][e].page, 6'(bt)))
@@ -136,16 +156,18 @@ module hbf_ch_model #(
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             for (int b = 0; b < NB; b++) begin
-                ent[b][0].v = 0; ent[b][1].v = 0; busy[b] = 0; old[b] = 0;
+                ent[b][0].v = 0; ent[b][1].v = 0; busy[b] = 0; old[b] = 0; lwl[b] = -1;
             end
             for (int p = 0; p < 4; p++) begin
                 qw[p] = 0; qr[p] = 0; cx[p][0] = -1; cx[p][1] = -1;
             end
-            now = 0; credit = 0; rot = 0; nsense = 0;
+            now = 0; credit = 0; rot = 0; nsense = 0; nopen = 0; nbusy = 0;
             ar_ready <= '0;
             r_valid  <= '0;
             viol     <= '0;
             senses   <= '0;
+            opens    <= '0;
+            sense_ns <= '0;
         end else begin
             now++;
             for (int p = 0; p < 4; p++) begin
@@ -158,7 +180,10 @@ module hbf_ch_model #(
                     automatic int e = int'(old[b]);
                     if (!(ent[b][e].v && !ent[b][e].ready)) e = 1 - e;
                     if (ent[b][e].v && !ent[b][e].ready && now >= ent[b][e].t) begin
-                        busy[b] = 1; who[b] = bit'(e); tend[b] = now + longint'(cfg_tr);
+                        automatic int tr = sense_time(b, ent[b][e].page);
+                        busy[b] = 1; who[b] = bit'(e); tend[b] = now + longint'(tr);
+                        nbusy += longint'(tr);
+                        if (tr == int'(cfg_tr)) nopen++;
                     end
                 end
             end
@@ -182,7 +207,9 @@ module hbf_ch_model #(
                     end
                 end
             end
-            senses <= 32'(nsense);
+            senses   <= 32'(nsense);
+            opens    <= 32'(nopen);
+            sense_ns <= 48'(nbusy);
         end
 endmodule
 `default_nettype wire

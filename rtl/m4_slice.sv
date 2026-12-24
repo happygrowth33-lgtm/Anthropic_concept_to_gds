@@ -1,0 +1,126 @@
+// m4_slice: one HBF channel, its share of HBM and the two FP4 tiles they feed.
+//
+// The host announces parts (half experts) in flash order. Their pages are read at
+// once; the tokens may come later (tk_*). A part whose tokens are late passes
+// through HBM instead of stopping the flash stream.
+`default_nettype none
+module m4_slice #(
+    parameter int BANK_LG = 5,                  // NAND planes per lane, 5 -> 128 per channel
+    parameter int SLOT_LG = 6,                  // 4 x 64 x 4 KiB = 1 MiB in flight per channel
+    parameter int WIN     = 8,
+    parameter int ROWS    = 32,                 // tokens per tile
+    parameter int XA_W    = 11,
+    parameter int PART_LG = 6,
+    parameter int HA_W    = 19,
+    parameter int FIFO_LG = 9
+) (
+    input  wire                 clk,
+    input  wire                 rst_n,
+    input  wire                 cfg_stage,
+    input  wire  [HA_W:0]       cfg_ring,       // HBM words the ring may use
+    input  wire  [1:0][5:0]     cfg_grps,
+    input  wire  [1:0][6:0]     cfg_units,
+    input  wire  [1:0][5:0]     cfg_pad,
+    input  wire  [1:0][15:0]    cfg_pages,      // flash pages per lane of a part
+
+    input  wire                 pt_valid,
+    output logic                pt_ready,
+    input  wire                 pt_kind,
+    input  wire  [1:0]          pt_layer,
+    input  wire  [21:0]         pt_page,
+    output logic [PART_LG-1:0]  pt_slot,
+    input  wire                 tk_valid,
+    input  wire  [PART_LG-1:0]  tk_slot,
+    input  wire  [6:0]          tk_tok,
+    input  wire  [XA_W-1:0]     tk_x,
+
+    input  wire                 x_we,
+    input  wire  [$clog2(ROWS)-1:0] x_row,
+    input  wire  [XA_W-1:0]     x_addr,
+    input  wire  [71:0]         x_data,
+
+    // HBF, four AXI read ports
+    output logic [3:0]          ar_valid,
+    input  wire  [3:0]          ar_ready,
+    output logic [3:0][13:0]    ar_id,
+    output logic [3:0][35:0]    ar_addr,
+    output logic [3:0][7:0]     ar_len,
+    output logic [3:0][8:0]     ar_user,
+    input  wire  [3:0]          r_valid,
+    output logic [3:0]          r_ready,
+    input  wire  [3:0][13:0]    r_id,
+    input  wire  [3:0][511:0]   r_data,
+    input  wire  [3:0][8:0]     r_user,
+
+    // HBM, 256-byte words
+    output logic                hw_valid,
+    input  wire                 hw_ready,
+    output logic [HA_W-1:0]     hw_addr,
+    output logic [2047:0]       hw_data,
+    output logic                hr_valid,
+    input  wire                 hr_ready,
+    output logic [HA_W-1:0]     hr_addr,
+    input  wire                 hd_valid,
+    input  wire  [2047:0]       hd_data,
+
+    output logic [1:0]          y_valid,        // [0] tile A, live; [1] tile B, by way of HBM
+    output logic [1:0][7:0]     y_tag,
+    output logic [1:0][5:0]     y_grp,
+    output logic [1:0][6:0]     y_row,
+    output logic [1:0][3:0][7:0][57:0] y_data,
+    output logic [3:0]          ev_fatal,
+    output logic [3:0]          ev_refresh,
+    output logic [1:0]          ev_tile         // a tile takes 256 bytes this cycle
+);
+    logic [3:0]        lane_rdy, l_v;
+    logic [3:0][511:0] l_d;
+    logic              st_rdy, pt_go, l_go, i_ready;
+    assign pt_ready = st_rdy && (&lane_rdy);
+    assign pt_go    = pt_valid && pt_ready;
+    assign l_go     = (&l_v) && i_ready;        // the four lanes move in lockstep
+
+    for (genvar p = 0; p < 4; p++) begin : lane
+        logic                bwe, bre;
+        logic [SLOT_LG+5:0]  bwa, bra;
+        logic [511:0]        bwd, brd;
+        hbf_rd_lane #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .WIN(WIN)) u_rd (
+            .clk, .rst_n, .lane_id(2'(p)), .cfg_burst(1'b1),
+            .cmd_valid(pt_go), .cmd_ready(lane_rdy[p]),
+            .cmd_page(pt_page), .cmd_groups(cfg_pages[pt_kind]), .cmd_grp_pages((SLOT_LG+1)'(1)), .cmd_replay(8'd1),
+            .ar_valid(ar_valid[p]), .ar_ready(ar_ready[p]), .ar_id(ar_id[p]), .ar_addr(ar_addr[p]),
+            .ar_len(ar_len[p]), .ar_user(ar_user[p]),
+            .r_valid(r_valid[p]), .r_ready(r_ready[p]), .r_id(r_id[p]), .r_data(r_data[p]), .r_user(r_user[p]),
+            .buf_we(bwe), .buf_waddr(bwa), .buf_wdata(bwd), .buf_re(bre), .buf_raddr(bra), .buf_rdata(brd),
+            .w_valid(l_v[p]), .w_ready(l_go), .w_data(l_d[p]),
+            .ev_fatal(ev_fatal[p]), .ev_refresh(ev_refresh[p]), .ev_code(), .ev_page());
+        ram_1r1w #(.AW(SLOT_LG+6), .DW(512)) u_buf (
+            .clk, .we(bwe), .waddr(bwa), .wdata(bwd), .re(bre), .raddr(bra), .rdata(brd));
+    end
+
+    logic [1:0]              sg_v, sg_r, w_v, w_r;
+    logic [1:0][PART_LG-1:0] sg_tag;
+    logic [1:0][5:0]         sg_grp;
+    logic [1:0][6:0]         sg_units, sg_tok;
+    logic [1:0][XA_W-1:0]    sg_x;
+    logic [1:0][2047:0]      w_d;
+    assign ev_tile = w_v & w_r;
+
+    weight_stage #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W)) u_stage (
+        .clk, .rst_n, .cfg_stage, .cfg_ring, .cfg_grps, .cfg_units, .cfg_pad,
+        .pt_valid(pt_go), .pt_ready(st_rdy), .pt_kind, .pt_layer, .pt_slot, .tk_valid, .tk_slot, .tk_tok, .tk_x,
+        .i_valid(&l_v), .i_ready, .i_data(l_d),
+        .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data,
+        .sg_valid(sg_v), .sg_ready(sg_r), .sg_tag, .sg_grp, .sg_units, .sg_x, .sg_tok,
+        .w_valid(w_v), .w_ready(w_r), .w_data(w_d));
+
+    // Both tiles hold the activations of every part: which one works on a group is
+    // decided when its weights arrive.
+    for (genvar t = 0; t < 2; t++) begin : tile
+        mac_tile_fp4 #(.ROWS(ROWS), .XA_W(XA_W)) u_mac (
+            .clk, .rst_n, .seg_valid(sg_v[t]), .seg_ready(sg_r[t]), .seg_tag(8'(sg_tag[t])), .seg_first(sg_grp[t]), .seg_groups(6'd1),
+            .seg_units(sg_units[t]), .seg_x(sg_x[t]), .seg_tok(sg_tok[t]), .x_we, .x_row, .x_addr, .x_data,
+            .w_valid(w_v[t]), .w_ready(w_r[t]), .w_data(w_d[t]),
+            .y_valid(y_valid[t]), .y_tag(y_tag[t]), .y_grp(y_grp[t]), .y_row(y_row[t]), .y_data(y_data[t]));
+    end
+endmodule
+`default_nettype wire

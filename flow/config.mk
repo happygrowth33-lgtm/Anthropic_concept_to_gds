@@ -1,13 +1,19 @@
-# Shared by all blocks and nodes; run_orfs.sh sets BLOCK, NODE, CLK_PS.
+# Shared by all blocks and nodes; run_orfs.sh sets BLOCK, NODE, CLK_PS and, for a
+# block with more than one source file, FILES (paths inside the repository).
 export DESIGN_NAME   = $(BLOCK)
 export DESIGN_NICKNAME = $(BLOCK)
 export PLATFORM      = $(NODE)
-export VERILOG_FILES = /proj/rtl/$(BLOCK).sv
+export VERILOG_FILES = $(if $(strip $(FILES)),$(addprefix /proj/,$(FILES)),/proj/rtl/$(BLOCK).sv)
 export SYNTH_HDL_FRONTEND = slang
+ifneq ($(strip $(PARAMS)),)
+export VERILOG_TOP_PARAMS = $(PARAMS)
+endif
 export SDC_FILE      = /proj/flow/constraint.sdc
 # ORFS times ASAP7 at its fastest corner by default. Use typical: 0.7 V, 25 C.
 export CORNER       ?= TC
 export LEC_CHECK     = 0
+# The page-address table of the lane stays in flip-flops, 5.6 kbit with 256 slots.
+export SYNTH_MEMORY_MAX_BITS = 16384
 
 export CORE_UTILIZATION  = $(UTIL)
 export CORE_ASPECT_RATIO = 1

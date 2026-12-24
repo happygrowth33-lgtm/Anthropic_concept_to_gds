@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect the finished layout runs into results/layout.json.
 
-  FLOW_ROOT=<runs> python flow/collect.py
+  FLOW_ROOT=<runs>[:<more runs>] python flow/collect.py
 
 No power for GT3: more than half of the internal energies of its buffers and
 inverters are negative in the kit's Liberty files, so the totals mean nothing.
@@ -12,9 +12,9 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNS = Path(os.environ.get("FLOW_ROOT", ROOT / "build/flow"))
+RUNS = [Path(p) for p in os.environ.get("FLOW_ROOT", str(ROOT / "build/flow")).split(":")]
 out = []
-for run in sorted(RUNS.glob("*_*_*")):
+for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.name):
     m = re.fullmatch(r"(.+)_(asap7|gt3|gt2n)_(\d+)", run.name)
     logs = run / f"logs/{m[2]}/{m[1]}/base" if m else None
     if not m or not (logs / "6_report.json").exists():

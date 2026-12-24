@@ -2,8 +2,12 @@
 """Build and run one test configuration with Verilator + cocotb.
 
   python tb/run.py channel  BANK_LG=4            functional tests of the read path
-  python tb/run.py bandwidth BANK_LG=5           sustained bandwidth sweep
+  python tb/run.py bandwidth BANK_LG=5           sustained bandwidth sweep; TR, SENSE, LAYOUTS and
+                                                 NAME=<suffix of the result file> narrow it down
   python tb/run.py slice    ROWS=16              weights from HBF -> matrix product, vs numpy
+  python tb/run.py fp4      ROWS=8               FP4 tile for MiniMax M4 experts, vs exact integers
+  FUNC=1 SMALL=1 python tb/run.py m4 ROWS=4      flash -> (HBM) -> FP4 tile, functional tests
+  python tb/run.py m4       ROWS=2               the same with full-size experts, bandwidth over time
   GATES=<run dir>/gates python tb/run.py channel BANK_LG=4   lane 2 as gates, the rest RTL
   GATES=<run dir>/gates python tb/run.py pe_gates            MAC row, gates against RTL
   CEIL=SG3 python tb/run.py roofline ROWS=64     measured roofline (CEIL: SG3, SG2, NAND)
@@ -19,7 +23,9 @@ SETS = {"channel": ("tb_channel", "test_channel"),
         "bandwidth": ("tb_channel", "test_bandwidth"),
         "slice": ("tb_slice", "test_slice"),
         "roofline": ("tb_slice", "test_roofline"),
-        "pe_gates": ("tb_pe_gates", "test_pe_gates")}
+        "pe_gates": ("tb_pe_gates", "test_pe_gates"),
+        "fp4": ("tb_fp4", "test_fp4"),
+        "m4": ("tb_m4", "test_m4")}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -27,9 +33,11 @@ def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
     top, module = SETS[kind]
     tag = "_".join([kind] + [f"{k}{v}" for k, v in params.items()])
+    name = os.environ.get("NAME")
+    result = f"{tag}_{name}" if name else tag
     gates = os.environ.get("GATES")            # folder written by flow/gates.sh
     if gates:
-        tag += "_gates"
+        tag, result = tag + "_gates", result + "_gates"
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / tag
     out = ROOT / "results"
     out.mkdir(exist_ok=True)
@@ -43,20 +51,23 @@ def main():
     jobs = os.environ.get("JOBS")              # compiler processes, default all cores
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
                                  for i, a in enumerate(c)] for c in commands()]
-    src = [ROOT / "tb/hbf_ch_model.sv", ROOT / f"tb/{top}.sv"] + sorted((ROOT / "rtl").glob("*.sv"))
+    src = [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", ROOT / f"tb/{top}.sv"] + sorted((ROOT / "rtl").glob("*.sv"))
     warn, defines, opt = WARN, {}, "-O2"
     if gates:
         src += sorted(Path(gates).glob("*.v"))
         warn, defines, opt = ["-Wno-fatal", "-Wno-lint", "-Wno-style"], {"GATES": 1}, "-O1"
     r.build(sources=src, hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
             build_args=warn + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", opt)], always=True, defines=defines)
-    env = {"PYTHONPATH": str(ROOT / "tb"), "RESULTS": str(out), "TAG": tag, "WORK": str(build),
+    env = {"PYTHONPATH": str(ROOT / "tb"), "RESULTS": str(out), "TAG": result, "WORK": str(build),
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     plus = [f"+y={build}/y.hex", f"+mem={build}/mem.hex"]
+    sys.path.insert(0, str(ROOT / "tb"))
     if top == "tb_slice":                       # the weight image must exist before time zero
-        sys.path.insert(0, str(ROOT / "tb"))
         import slice_data
         slice_data.write_mem(build / "mem.hex")
+    if top == "tb_m4":
+        import m4
+        m4.write_mem(build / "mem.hex", small=bool(os.environ.get("SMALL")))
     r.test(hdl_toplevel=top, test_module=module, build_dir=build, extra_env=env, plusargs=plus,
            results_xml=str(build / "results.xml"))
 

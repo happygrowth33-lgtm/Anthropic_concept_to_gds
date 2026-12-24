@@ -1,6 +1,7 @@
 // Whole slice: weights come out of the HBF model's memory, results go to a file.
 `default_nettype none
-module tb_slice #(parameter int ROWS = 16, parameter int XA_W = 8, parameter int MEM_LG = 15) (
+module tb_slice #(parameter int ROWS = 16, parameter int XA_W = 8, parameter int MEM_LG = 15,
+                  parameter int BANK_LG = 4, parameter int SLOT_LG = 6) (   // per lane
     input  wire         clk,
     input  wire         rst_n,
     input  wire         cfg_burst, cfg_int4, cfg_shuffle,
@@ -33,15 +34,15 @@ module tb_slice #(parameter int ROWS = 16, parameter int XA_W = 8, parameter int
     logic [3:0][7:0][31:0] yd;
     logic [31:0] senses;
 
-    hbf_ch_model #(.BANK_LG(6), .MEM_LG(MEM_LG)) u_hbf (
-        .clk, .rst_n, .cfg_tr, .cfg_lat, .cfg_rate, .cfg_shuffle, .cfg_retry_pm, .cfg_cecc_pm(10'd0), .cfg_stall_pm,
+    hbf_ch_model #(.BANK_LG(BANK_LG+2), .MEM_LG(MEM_LG)) u_hbf (
+        .clk, .rst_n, .cfg_tr, .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_lat, .cfg_rate, .cfg_shuffle, .cfg_retry_pm, .cfg_cecc_pm(10'd0), .cfg_stall_pm,
         .cfg_bad_page(24'hFFFFFF), .cfg_use_mem(1'b1),
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru),
-        .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru), .viol, .senses);
+        .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru), .viol, .senses, .opens(), .sense_ns());
 
-    npu_hbf_slice #(.ROWS(ROWS), .XA_W(XA_W)) dut (
+    npu_hbf_slice #(.ROWS(ROWS), .XA_W(XA_W), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) dut (
         .clk, .rst_n, .cfg_burst, .cfg_int4, .cfg_din_blk, .cfg_unit_grps, .cfg_replay, .cfg_tok,
-        .cmd_valid, .cmd_ready, .cmd_page, .cmd_groups, .cmd_grp_pages,
+        .cmd_valid, .cmd_ready, .cmd_page, .cmd_groups, .cmd_grp_pages((SLOT_LG+1)'(cmd_grp_pages)),
         .x_we, .x_row, .x_addr, .x_data,
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru),
         .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru),

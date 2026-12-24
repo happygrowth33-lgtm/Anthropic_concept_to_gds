@@ -1,0 +1,100 @@
+# 온톨로지의 틀: 객체 유형, 연결, 할 수 있는 일(action).
+# 실제 객체는 objects.toml에, 측정값은 results/*.json에 있다. build.py가 둘을 합친다.
+
+[types.source]
+name = "출처"
+need = ["name", "url", "read", "gave"]          # read: 원문 | 발췌 | 사본, gave: 무엇을 가져왔나
+
+[types.decision]
+name = "결정"
+need = ["name", "at", "by", "effect"]           # by: 사용자 | 설계
+
+[types.requirement]
+name = "요구사항"
+need = ["name", "why", "target"]
+
+[types.scenario]
+name = "낸드 조건"
+need = ["name", "tr_us", "planes", "origin"]
+
+[types.component]
+name = "구성품"
+need = ["name", "does", "state"]                # state: RTL | GDS | 모델 | 없음
+
+[types.workload]
+name = "모델"
+need = ["name", "facts"]
+
+[types.metric]
+name = "지표"
+need = ["name", "unit", "basis"]                # basis: rtl | gate | layout | model | paper | open
+
+[types.verification]
+name = "검증"
+need = ["name", "command", "files"]
+
+[types.layout]
+name = "GDS"
+need = ["name", "file"]
+
+[types.process]
+name = "공정"
+need = ["name", "limits"]
+
+# 연결: 어디서 어디로, 무슨 뜻으로
+[links.derived_from]
+name = "근거"
+from = ["requirement", "scenario", "workload"]
+to = ["source"]
+
+[links.changed_by]
+name = "이 결정이 바꿈"
+from = ["requirement", "scenario", "workload", "component", "metric", "verification", "process"]
+to = ["decision"]
+
+[links.moved]
+name = "움직인 값 (전, 후)"
+from = ["decision"]
+to = ["metric"]
+
+[links.satisfied_by]
+name = "담당 구성품"
+from = ["requirement"]
+to = ["component"]
+
+[links.measures]
+name = "재는 대상"
+from = ["metric"]
+to = ["requirement"]
+
+[links.under]
+name = "낸드 조건"
+from = ["metric"]
+to = ["scenario"]
+
+[links.evidence]
+name = "증거"
+from = ["metric"]
+to = ["verification", "source"]                 # source는 basis가 paper일 때만
+
+[links.layout_of]
+name = "이 구성품의 GDS"
+from = ["layout"]
+to = ["component"]
+
+[links.made_in]
+name = "공정"
+from = ["layout"]
+to = ["process"]
+
+[actions.rerun]
+name = "다시 재기"
+how = "검증 객체의 command를 그대로 실행한 뒤 python ontology/build.py"
+
+[actions.change_condition]
+name = "조건 바꾸기"
+how = "scenario의 tr_us, planes를 바꾸거나 새로 추가하고, TR과 BANK_LG를 맞춰 다시 잰다"
+
+[actions.record_decision]
+name = "결정 기록"
+how = "objects.toml에 [[decision]]을 추가하고, 바뀐 객체의 changed_by에 id를 적는다"

@@ -8,7 +8,7 @@ module tb_channel #(
     input  wire         clk,
     input  wire         rst_n,
     input  wire         cfg_burst,
-    input  wire  [15:0] cfg_tr, cfg_lat,
+    input  wire  [15:0] cfg_tr, cfg_tr_blk, cfg_tr_wl, cfg_lat,
     input  wire  [9:0]  cfg_rate, cfg_retry_pm, cfg_cecc_pm, cfg_stall_pm, cfg_wstall_pm,
     input  wire  [23:0] cfg_bad_page,
     input  wire         cfg_shuffle,
@@ -18,7 +18,8 @@ module tb_channel #(
     input  wire  [15:0] cmd_groups,
     input  wire  [6:0]  cmd_grp_pages,
     input  wire  [7:0]  cmd_replay,
-    output logic [31:0] beats, mismatches, fatals, refreshes, senses, cycles, cmds,
+    output logic [31:0] beats, mismatches, fatals, refreshes, senses, opens, cycles, cmds,
+    output logic [47:0] sense_ns,
     output logic [7:0]  viol,
     output logic        idle
 );
@@ -33,10 +34,10 @@ module tb_channel #(
     assign idle      = &exp_idle;
 
     hbf_ch_model #(.BANK_LG(BANK_LG+2)) u_hbf (
-        .clk, .rst_n, .cfg_tr, .cfg_lat, .cfg_rate, .cfg_shuffle, .cfg_retry_pm, .cfg_cecc_pm, .cfg_stall_pm,
+        .clk, .rst_n, .cfg_tr, .cfg_tr_blk, .cfg_tr_wl, .cfg_lat, .cfg_rate, .cfg_shuffle, .cfg_retry_pm, .cfg_cecc_pm, .cfg_stall_pm,
         .cfg_bad_page, .cfg_use_mem(1'b0),
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru),
-        .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru), .viol, .senses);
+        .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru), .viol, .senses, .opens, .sense_ns);
 
     for (genvar p = 0; p < 4; p++) begin : lane
         logic bwe, bre;

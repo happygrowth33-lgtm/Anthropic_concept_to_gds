@@ -1,0 +1,398 @@
+// weight_stage: keeps the flash stream moving while the tokens are not there yet.
+//
+// All experts of a layer are read from flash in a fixed order, long before the
+// router has decided which tokens want them. When a group of weights reaches the
+// head of the stream there are two cases:
+//   tokens ready      -> straight to MAC tile A ("live")
+//   tokens not ready  -> into a ring in HBM, and to MAC tile B once they are ("staged")
+// Two small tiles instead of one large one: an expert of M4 meets about ten tokens
+// of 128 requests, so rows are plentiful, and staged weights catch up at the speed
+// of HBM instead of waiting for gaps in the live stream.
+//
+// A part is the gate+up half or the down half of one expert, as laid out in flash.
+// Groups of a part are independent of each other and are staged one by one.
+//
+// HBM serves two masters. A write for the layer that is being computed goes first,
+// because the live stream waits behind it. A write for a later layer gives way to
+// the reads of the older one: its tokens cannot come before those reads are done.
+// Without this rule a slow HBM never empties the ring, every weight takes the detour
+// and the stream falls below the speed it has without HBM.
+//
+// HBM port: a read that is accepted after a write to the same address returns the new data.
+`default_nettype none
+module weight_stage #(
+    parameter int PART_LG = 6,                  // parts between flash request and release
+    parameter int HA_W    = 19,                 // ring size, 256-byte words: 2**19 = 128 MiB per channel
+    parameter int FIFO_LG = 9,                  // buffer behind HBM, 256-byte words, at least latency x rate
+    parameter int XA_W    = 11
+) (
+    input  wire                 clk,
+    input  wire                 rst_n,
+    input  wire                 cfg_stage,      // 0: the stream waits for its tokens
+    input  wire  [HA_W:0]       cfg_ring,       // ring space in use, at most 2**HA_W words
+    input  wire  [1:0][5:0]     cfg_grps,       // [0] gate+up, [1] down: groups on this channel
+    input  wire  [1:0][6:0]     cfg_units,      // inputs / 128, nine beats each
+    input  wire  [1:0][5:0]     cfg_pad,        // beats that fill the last flash page
+
+    // parts in stream order; the slot number names the part until it is released
+    input  wire                 pt_valid,
+    output logic                pt_ready,
+    input  wire                 pt_kind,
+    input  wire  [1:0]          pt_layer,       // layer number modulo 4
+    output logic [PART_LG-1:0]  pt_slot,
+    // the tokens of a part are there: how many, and where their activations start
+    input  wire                 tk_valid,
+    input  wire  [PART_LG-1:0]  tk_slot,
+    input  wire  [6:0]          tk_tok,
+    input  wire  [XA_W-1:0]     tk_x,
+
+    // weights from flash, 4 lanes x 64 bytes
+    input  wire                 i_valid,
+    output logic                i_ready,
+    input  wire  [2047:0]       i_data,
+
+    // HBM: 256-byte words, reads return in order
+    output logic                hw_valid,
+    input  wire                 hw_ready,
+    output logic [HA_W-1:0]     hw_addr,
+    output logic [2047:0]       hw_data,
+    output logic                hr_valid,
+    input  wire                 hr_ready,
+    output logic [HA_W-1:0]     hr_addr,
+    input  wire                 hd_valid,
+    input  wire  [2047:0]       hd_data,
+
+    // MAC tiles: [0] A, live weights; [1] B, weights from HBM
+    output logic [1:0]                sg_valid,
+    input  wire  [1:0]                sg_ready,
+    output logic [1:0][PART_LG-1:0]   sg_tag,
+    output logic [1:0][5:0]           sg_grp,
+    output logic [1:0][6:0]           sg_units,
+    output logic [1:0][XA_W-1:0]      sg_x,
+    output logic [1:0][6:0]           sg_tok,
+    output logic [1:0]                w_valid,
+    input  wire  [1:0]                w_ready,
+    output logic [1:0][2047:0]        w_data
+);
+    localparam int NP = 1 << PART_LG;
+    typedef logic [PART_LG-1:0] slot_t;
+    typedef logic [HA_W:0]      ptr_t;          // one bit more than the address: full and empty differ
+
+    function automatic logic [9:0] beats_of(input logic [6:0] units);
+        return {units, 3'b000} + 10'(units);
+    endfunction
+
+    // --------------------------------------------------------------- part table
+    logic [NP-1:0]           p_kind, p_rdy;
+    logic [NP-1:0][1:0]      p_layer;
+    logic [NP-1:0][6:0]      p_tok;
+    logic [NP-1:0][XA_W-1:0] p_x;
+    logic [NP-1:0][5:0]      p_st, p_rp;        // groups staged, groups fetched back
+    ptr_t [NP-1:0]           p_ra;              // ring address of the next group to fetch
+    logic [PART_LG:0]        a_ptr, s_ptr, f_ptr;   // allocate, stream, free
+    slot_t                   s_i, f_i;
+    assign pt_slot  = a_ptr[PART_LG-1:0];
+    assign pt_ready = (a_ptr - f_ptr) != (PART_LG+1)'(NP);
+    assign s_i      = s_ptr[PART_LG-1:0];
+    assign f_i      = f_ptr[PART_LG-1:0];
+
+    // -------------------------------------------------------------- stream side
+    typedef enum logic [2:0] {S_NEXT, S_PICK, S_LIVE, S_STORE, S_PAD} sst_t;
+    sst_t       ss;
+    logic       s_kind, s_end, s_last, live_req, live_go;
+    logic [5:0] s_grp;
+    logic [9:0] s_beats, s_cnt;
+    ptr_t       ring_wp, ring_rp;
+    logic       ring_room, i_take, s_rdy, w_hold;
+    assign s_kind    = p_kind[s_i];
+    assign s_last    = s_grp == cfg_grps[s_kind] - 1'b1;
+    assign ring_room = (ring_wp - ring_rp) + ptr_t'(s_beats) <= cfg_ring;
+    assign live_req  = ss == S_PICK && s_rdy;
+    assign i_take    = i_valid && i_ready;
+    assign s_end     = i_take && s_cnt == 10'd1;
+
+    logic [1:0] m_v, m_adv;                         // register in front of a tile: full, can load
+    assign m_adv = ~m_v | w_ready;
+    always_comb
+        unique case (ss)
+            S_LIVE:  i_ready = m_adv[0];
+            S_STORE: i_ready = (!hw_valid || hw_ready) && !w_hold;
+            S_PAD:   i_ready = 1'b1;
+            default: i_ready = 1'b0;
+        endcase
+
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            ss      <= S_NEXT;
+            s_ptr   <= '0;
+            s_grp   <= '0;
+            s_rdy   <= 1'b0;
+            ring_wp <= '0;
+        end else begin
+            s_rdy <= p_rdy[s_i] && ss != S_NEXT;
+            case (ss)
+                S_NEXT:  if (s_ptr != a_ptr) ss <= S_PICK;
+                S_PICK:  if (live_go) ss <= S_LIVE;
+                         else if (!s_rdy && !p_rdy[s_i] && cfg_stage && ring_room) begin
+                             ss      <= S_STORE;
+                             ring_wp <= ring_wp + ptr_t'(s_beats);
+                         end
+                S_LIVE, S_STORE:
+                         if (s_end) begin
+                             s_grp <= s_last ? '0 : s_grp + 1'b1;
+                             if (!s_last)                     ss <= S_PICK;
+                             else if (cfg_pad[s_kind] != '0)  ss <= S_PAD;
+                             else begin
+                                 ss    <= S_NEXT;
+                                 s_ptr <= s_ptr + 1'b1;
+                             end
+                         end
+                default: if (s_end) begin               // S_PAD
+                             ss    <= S_NEXT;
+                             s_ptr <= s_ptr + 1'b1;
+                         end
+            endcase
+        end
+    always_ff @(posedge clk) begin
+        if (ss == S_NEXT) s_beats <= beats_of(cfg_units[s_kind]);
+        if (ss == S_PICK)       s_cnt <= s_beats;
+        else if (s_end)         s_cnt <= 10'(cfg_pad[s_kind]);
+        else if (i_take)        s_cnt <= s_cnt - 1'b1;
+    end
+
+    // ----------------------------------------------------------- writes to HBM
+    logic [HA_W-1:0] hw_next;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            hw_valid <= 1'b0;
+            hw_next  <= '0;
+        end else begin
+            if (!hw_valid || hw_ready) hw_valid <= ss == S_STORE && i_valid && !w_hold;
+            if (ss == S_STORE && i_take) hw_next <= hw_next + 1'b1;
+        end
+    always_ff @(posedge clk)
+        if (ss == S_STORE && i_take) begin
+            hw_addr <= hw_next;
+            hw_data <= i_data;
+        end
+
+    // ------------------------------ fetch back: the oldest part that can be used
+    typedef enum logic [1:0] {R_LOOK, R_PICK, R_LOAD, R_READ} rst_t;
+    rst_t                rs;
+    logic [NP-1:0]       want, want_hi;
+    slot_t               r_i;
+    logic                r_any;
+    logic [9:0]          r_beats, r_cnt;
+    logic                hr_take, rq_room, rq_push;
+    logic [FIFO_LG:0]    f_res, f_have;         // asked for or arrived, arrived; both not yet sent
+    logic                f_pop;
+    assign hr_valid = rs == R_READ && !f_res[FIFO_LG];       // every word asked for has a place
+    assign hr_take  = hr_valid && hr_ready;
+    always_ff @(posedge clk) begin
+        for (int i = 0; i < NP; i++) want[i] <= p_rdy[i] && p_st[i] != p_rp[i];
+        if (rs == R_LOOK) begin
+            r_any <= |want;
+            r_i   <= '0;
+            for (int i = NP-1; i >= 0; i--) if (|want_hi ? want_hi[i] : want[i]) r_i <= slot_t'(i);
+        end
+        if (rs == R_PICK) r_beats <= beats_of(cfg_units[p_kind[r_i]]);
+        if (rs == R_LOAD)  begin
+            r_cnt   <= r_beats;
+            hr_addr <= p_ra[r_i][HA_W-1:0];
+        end else if (hr_take) begin
+            r_cnt   <= r_cnt - 1'b1;
+            hr_addr <= hr_addr + 1'b1;
+        end
+    end
+    always_comb for (int i = 0; i < NP; i++) want_hi[i] = want[i] && slot_t'(i) >= f_i;
+    assign rq_push = rs == R_LOAD && rq_room;
+    always_ff @(posedge clk) w_hold <= hr_valid && p_layer[r_i] != p_layer[s_i];
+    // The counters behind "want" take a cycle to follow a fetch, so look twice before the next one.
+    logic settle;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            rs     <= R_LOOK;
+            settle <= 1'b0;
+        end else begin
+            settle <= 1'b0;
+            case (rs)
+                R_LOOK:  if (!settle) rs <= R_PICK;
+                R_PICK:  rs <= r_any ? R_LOAD : R_LOOK;
+                R_LOAD:  if (rq_push) rs <= R_READ;
+                default: if (hr_take && r_cnt == 10'd1) begin
+                             rs     <= R_LOOK;
+                             settle <= 1'b1;
+                         end
+            endcase
+        end
+
+    // ------------------------------------------------------------ table updates
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            a_ptr <= '0;
+            p_rdy <= '0;
+            p_st  <= '0;
+            p_rp  <= '0;
+        end else begin
+            if (pt_valid && pt_ready) begin
+                a_ptr          <= a_ptr + 1'b1;
+                p_rdy[pt_slot] <= 1'b0;
+            end
+            if (tk_valid) p_rdy[tk_slot] <= 1'b1;
+            if (ss == S_NEXT && s_ptr != a_ptr) begin
+                p_st[s_i] <= '0;
+                p_rp[s_i] <= '0;
+            end
+            if (ss == S_STORE && s_end) p_st[s_i] <= p_st[s_i] + 1'b1;
+            if (rq_push)                p_rp[r_i] <= p_rp[r_i] + 1'b1;
+        end
+    always_ff @(posedge clk) begin
+        if (pt_valid && pt_ready) begin
+            p_kind[pt_slot]  <= pt_kind;
+            p_layer[pt_slot] <= pt_layer;
+        end
+        if (tk_valid) begin
+            p_tok[tk_slot] <= tk_tok;
+            p_x[tk_slot]   <= tk_x;
+        end
+        if (ss == S_NEXT && s_ptr != a_ptr) p_ra[s_i] <= ring_wp;
+        if (rq_push)                        p_ra[r_i] <= p_ra[r_i] + ptr_t'(r_beats);
+    end
+
+    // Ring space is given back in stream order, and only after every fetch that
+    // was under way has returned: a new write must not overtake an old read.
+    logic [HA_W:0] n_req, n_ret, snap_n, gone;
+    ptr_t          snap_p;
+    logic          fr_wait, fr_pop;
+    assign gone = n_ret - snap_n;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            f_ptr   <= '0;
+            ring_rp <= '0;
+            fr_wait <= 1'b0;
+            fr_pop  <= 1'b0;
+            n_req   <= '0;
+            n_ret   <= '0;
+        end else begin
+            if (rq_push) n_req <= n_req + ptr_t'(r_beats);
+            n_ret <= n_ret + ptr_t'(hd_valid);
+            if (!fr_wait) begin
+                fr_wait <= f_ptr != s_ptr;
+                fr_pop  <= f_ptr != s_ptr && p_st[f_i] == p_rp[f_i] && !rq_push;
+            end else if (!gone[HA_W]) begin
+                ring_rp <= snap_p;
+                f_ptr   <= f_ptr + (PART_LG+1)'(fr_pop);
+                fr_wait <= 1'b0;
+            end
+        end
+    always_ff @(posedge clk)
+        if (!fr_wait) begin
+            snap_n <= n_req;
+            snap_p <= p_ra[f_i];
+        end
+
+    // ----------------------------------------------------------- replay buffer
+    localparam int DW = PART_LG + 6 + 1 + 7 + XA_W;
+    logic [3:0][DW-1:0] rq;                     // groups on their way back
+    logic [1:0]         rq_wp, rq_rp;
+    logic [2:0]         rq_n;
+    logic [DW-1:0]      rq_o;
+    logic               rq_pop, o_kind;
+    slot_t              o_slot;
+    logic [5:0]         o_grp;
+    logic [6:0]         o_tok;
+    logic [XA_W-1:0]    o_x;
+    logic               rep_ok;
+    logic [FIFO_LG-1:0] f_wp, f_rp;
+    assign rep_ok  = rq_n != '0;
+    assign rq_room = !rq_n[2];
+    assign rq_o    = rq[rq_rp];
+    assign {o_slot, o_grp, o_kind, o_tok, o_x} = rq_o;
+    always_ff @(posedge clk) if (rq_push) rq[rq_wp] <= {r_i, p_rp[r_i], p_kind[r_i], p_tok[r_i], p_x[r_i]};
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            rq_wp  <= '0;
+            rq_rp  <= '0;
+            rq_n   <= '0;
+            f_res  <= '0;
+            f_have <= '0;
+            f_wp   <= '0;
+            f_rp   <= '0;
+        end else begin
+            if (rq_push) rq_wp <= rq_wp + 1'b1;
+            if (rq_pop)  rq_rp <= rq_rp + 1'b1;
+            rq_n   <= rq_n + 3'(rq_push) - 3'(rq_pop);
+            f_res  <= f_res + (FIFO_LG+1)'(hr_take) - (FIFO_LG+1)'(f_pop);
+            f_have <= f_have + (FIFO_LG+1)'(hd_valid) - (FIFO_LG+1)'(f_pop);
+            if (hd_valid) f_wp <= f_wp + 1'b1;
+            if (f_pop)    f_rp <= f_rp + 1'b1;
+        end
+
+    // -------------------------------------------------------------- tile sides
+    typedef enum logic [1:0] {T_PICK, T_SEG, T_RUN} tst_t;
+    tst_t [1:0]      ts;
+    logic [1:0]      go, t_take;
+    logic [1:0][9:0] t_cnt;
+    assign go[0]     = ts[0] == T_PICK && live_req;
+    assign go[1]     = ts[1] == T_PICK && rep_ok;
+    assign live_go   = go[0];
+    assign rq_pop    = go[1];
+    assign t_take[0] = ss == S_LIVE && i_take;      // may start while the segment is still being announced
+    assign t_take[1] = ts[1] != T_PICK && t_cnt[1] != '0 && f_have != '0 && m_adv[1];
+    assign f_pop     = t_take[1];
+    assign w_valid   = m_v;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            ts       <= {T_PICK, T_PICK};
+            sg_valid <= '0;
+            m_v      <= '0;
+        end else
+            for (int t = 0; t < 2; t++) begin
+                case (ts[t])
+                    T_PICK:  if (go[t]) begin
+                                 ts[t]       <= T_SEG;
+                                 sg_valid[t] <= 1'b1;
+                             end
+                    T_SEG:   if (sg_ready[t]) begin
+                                 ts[t]       <= T_RUN;
+                                 sg_valid[t] <= 1'b0;
+                             end
+                    default: if (t_cnt[t] == '0) ts[t] <= T_PICK;
+                endcase
+                if (m_adv[t]) m_v[t] <= t_take[t];
+            end
+    always_ff @(posedge clk) begin
+        if (go[0]) begin
+            sg_tag[0]   <= s_i;
+            sg_grp[0]   <= s_grp;
+            sg_units[0] <= cfg_units[s_kind];
+            sg_tok[0]   <= p_tok[s_i];
+            sg_x[0]     <= p_x[s_i];
+        end
+        if (go[1]) begin
+            sg_tag[1]   <= o_slot;
+            sg_grp[1]   <= o_grp;
+            sg_units[1] <= cfg_units[o_kind];
+            sg_tok[1]   <= o_tok;
+            sg_x[1]     <= o_x;
+        end
+        for (int t = 0; t < 2; t++)
+            if (go[t])          t_cnt[t] <= beats_of(cfg_units[t == 0 ? s_kind : o_kind]);
+            else if (t_take[t]) t_cnt[t] <= t_cnt[t] - 1'b1;
+        if (t_take[0]) w_data[0] <= i_data;
+    end
+    for (genvar p = 0; p < 4; p++) begin : lane
+        ram_1r1w #(.AW(FIFO_LG), .DW(512)) u_fifo (
+            .clk, .we(hd_valid), .waddr(f_wp), .wdata(hd_data[p*512 +: 512]),
+            .re(f_pop), .raddr(f_rp), .rdata(w_data[1][p*512 +: 512]));
+    end
+
+`ifndef SYNTHESIS
+    /* verilator lint_off SYNCASYNCNET */
+    a_ring: assert property (@(posedge clk) disable iff (!rst_n) (ring_wp - ring_rp) <= cfg_ring);
+    a_fifo: assert property (@(posedge clk) disable iff (!rst_n) f_have <= f_res && f_res <= (FIFO_LG+1)'(1 << FIFO_LG));
+    a_rdy:  assert property (@(posedge clk) disable iff (!rst_n) !(tk_valid && p_rdy[tk_slot]));
+    /* verilator lint_on SYNCASYNCNET */
+`endif
+endmodule
+`default_nettype wire

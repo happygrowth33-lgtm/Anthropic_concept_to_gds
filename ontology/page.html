@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>HBF roofline 추적</title>
+<meta name="claude:search" content="HBF 메모리 스택 하나에서 3.07 TB/s를 끌어내는 NPU 설계를 추적하는 페이지. 큰 roofline 그래프에서 낸드 조건과 요청 수를 바꿔 보고, 요구사항을 눌러 출처, 식, 증거 파일까지 되짚고, 설계를 바꾼 결정들을 시간순으로 읽는다. 분홍 바탕의 신문 그래픽 형식. 설계 대시보드, 추적표, architecture exploration.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;
+--ground:light-dark(#ffe3dc,#1c1512);--paper:light-dark(#fff7f4,#251c18);--ink:light-dark(#1a1817,#f6e9e3);--soft:light-dark(#6a5650,#b9a49b);
+--line:light-dark(#e6c3b9,#43342d);--claret:light-dark(#990f3d,#d6456f);--blue:light-dark(#00799a,#2bb1bf);--slab:light-dark(#990f3d,#4d0a21);--onslab:light-dark(#ffeae4,#fbe3dc);--slabline:light-dark(#b9476b,#7a2a44)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.6 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,60px) max(16px,4vw,(100% - 1240px)/2)}
+.paper{background:var(--paper)}.slab{background:var(--slab);color:var(--onslab)}
+h1,h2,h3,.num{font-family:"Libre Franklin","Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-weight:800;letter-spacing:-.01em}
+h1{font-size:clamp(32px,4.6vw,52px);line-height:1.12;margin:0 0 10px;max-width:22em}
+h2{font-size:clamp(25px,3vw,36px);line-height:1.2;margin:0 0 10px;max-width:24em}
+h3{font-size:17px;line-height:1.35;margin:0 0 6px}
+p{margin:0 0 14px;max-width:46em}.dek{font-size:17px;color:var(--ink)}
+a{color:inherit;text-decoration-color:var(--claret);text-underline-offset:3px}
+.slab a{text-decoration-color:currentColor}
+figure{margin:0}figcaption,.note{font-size:14px;color:var(--soft);max-width:60em}
+.slab .note{color:inherit}
+svg{display:block;width:100%;overflow:visible}svg text{font-family:inherit;fill:var(--ink)}
+.scroll{overflow-x:auto}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.set{display:flex;flex-wrap:wrap;gap:12px 28px;margin:14px 0 6px}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}
+legend{float:left;font-weight:700;padding:0 8px 0 0;line-height:44px}
+fieldset label{position:relative;cursor:pointer}
+fieldset input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+fieldset span{display:block;min-width:44px;line-height:24px;padding:10px 12px;text-align:center;border-bottom:3px solid var(--line)}
+fieldset input:checked+span{border-color:var(--claret);font-weight:700}
+fieldset input:focus-visible+span{outline:3px solid var(--blue)}
+small{font-size:13px}.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0 0;border-top:2px solid var(--ink)}
+.figs div{padding:12px 16px 0 0}.figs dt{font-size:14px}.figs dd{margin:0}.figs .num{font-size:clamp(26px,3.4vw,42px);line-height:1.15}.figs small{font-size:14px;color:var(--soft);display:block}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div{padding-bottom:10px}}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--ground);padding:8px 11px;font-size:14px;line-height:1.45;max-width:280px;display:none}
+#tip b{display:block;font-size:16px}
+details>summary{cursor:pointer;line-height:44px;font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:start;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700}
+td.n,th.n{text-align:end}
+.net{margin:22px 0 26px}.net g[role=button]{cursor:pointer}.net g[role=button]:hover text{font-weight:700}
+@media(max-width:940px){.net{display:none}}
+.req{list-style:none;padding:0;margin:0;border-top:2px solid var(--ink)}
+.req>li{border-bottom:1px solid var(--line)}
+.req>li>button{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 92px;gap:6px 20px;align-items:center;width:100%;min-height:56px;padding:8px 0;border:0;background:none;text-align:start;cursor:pointer}
+.req b{font-weight:700}.req svg{height:34px}
+.st{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;white-space:nowrap}.st svg{width:14px;height:14px;flex:none}
+.axis{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 92px;gap:20px;font-size:13px;color:var(--soft)}.axis svg{height:20px}
+@media(max-width:700px){.req>li>button{grid-template-columns:minmax(0,1fr) auto}.req .plot{grid-column:1/-1;grid-row:2}.axis{grid-template-columns:minmax(0,1fr)}.axis>:first-child,.axis>:last-child{display:none}}
+.chain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 34px;padding:8px 0 26px}
+.chain>div{position:relative}.chain>div+div::before{content:"";position:absolute;inset-inline-start:-24px;top:9px;width:13px;height:7px;background:var(--claret);clip-path:polygon(0 35%,60% 35%,60% 0,100% 50%,60% 100%,60% 65%,0 65%)}
+.chain ul{list-style:none;margin:0;padding:0}.chain li{padding:6px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+.chain small,.chain code{font-size:13px;color:var(--soft);display:block}.chain code{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;line-height:1.45}
+@media(max-width:940px){.chain{grid-template-columns:repeat(2,minmax(0,1fr))}.chain>div:nth-child(3)::before{display:none}}
+@media(max-width:560px){.chain{grid-template-columns:minmax(0,1fr)}.chain>div+div::before{display:none}}
+.dec{list-style:none;margin:24px 0 0;padding:0;border-top:2px solid var(--onslab)}
+.dec li{display:grid;grid-template-columns:76px minmax(0,5fr) minmax(0,6fr);gap:4px 24px;padding:14px 0;border-bottom:1px solid var(--slabline)}
+.dec time{font-size:14px;font-variant-numeric:tabular-nums;padding-top:3px}
+.dec q{font-size:18px;line-height:1.45;font-weight:700;quotes:"“" "”"}
+.dec dl{margin:0;display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 10px;font-size:15px;align-content:start}.dec dt{opacity:.8}.dec dd{margin:0}
+.dec p{margin:0 0 4px;font-size:15px}
+.dec .move{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;margin-top:4px}
+@media(max-width:760px){.dec li{grid-template-columns:minmax(0,1fr)}.dec .move{grid-column:1}}
+.bar{position:relative;height:10px;background:color-mix(in srgb,currentColor 18%,transparent)}.bar i{position:absolute;inset:0 auto 0 0;background:currentColor;opacity:.45}.bar i+i{opacity:1;height:4px;top:3px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+@media(max-width:900px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}@media(max-width:420px){.four{gap:18px 14px}}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin:6px 0 10px}.key span::before{content:"";display:inline-block;width:18px;height:4px;margin-inline-end:7px;vertical-align:middle;background:var(--c)}.key .dot::before{width:10px;height:10px;border-radius:50%}
+.cmp td:first-child{width:150px;font-weight:700}
+.meter{display:block;height:8px;background:var(--c,var(--blue));margin-top:4px}
+.shots{display:flex;flex-wrap:wrap;align-items:flex-end;gap:22px}.shots figure{flex:0 1 auto}.shots img{display:block;max-width:100%;height:auto;background:#fff}
+.parts{columns:3 260px;column-gap:40px;list-style:none;margin:0;padding:0}.parts li{break-inside:avoid;padding:9px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+#runs{gap:0 40px}.run{border-top:1px solid var(--line);padding:10px 0 6px}pre{overflow-x:auto;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;margin:0;padding:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:14px}.scroll table{min-width:560px}.scroll td:first-child,.scroll th:first-child{position:sticky;inset-inline-start:0;background:var(--ground)}.cmp td:first-child{width:128px}}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <h1>3.07 TB/s, 회로는 따라간다. 남은 벽은 낸드와 열이다</h1>
+  <p class="dek">MiniMax M4의 전문가 가중치 1.5 TB를 HBF 스택 4개에 나눠 담고 스텝마다 전부 읽을 때, 스택 하나가 만들어 내는 연산량이다. 파란 점은 모두 RTL 시뮬레이션에서 잰 값이다.</p>
+  <div class="set">
+    <fieldset id="fs-nand"><legend>낸드</legend>
+      <label><input type="radio" name="nand" id="nand-2us" value="2us" checked><span>읽기 2 µs</span></label>
+      <label><input type="radio" name="nand" id="nand-3us" value="3us"><span>3 µs</span></label>
+      <label><input type="radio" name="nand" id="nand-4us" value="4us"><span>4 µs</span></label>
+      <label><input type="radio" name="nand" id="nand-heat" value="heat"><span>발열 한계</span></label>
+    </fieldset>
+    <fieldset id="fs-n"><legend>동시 요청</legend>
+      <label><input type="radio" name="n" id="n-32" value="32"><span>32</span></label>
+      <label><input type="radio" name="n" id="n-64" value="64"><span>64</span></label>
+      <label><input type="radio" name="n" id="n-128" value="128" checked><span>128</span></label>
+      <label><input type="radio" name="n" id="n-192" value="192"><span>192</span></label>
+      <label><input type="radio" name="n" id="n-256" value="256"><span>256</span></label>
+    </fieldset>
+  </div>
+  <figure><svg id="roof" role="img" aria-label="스택 하나의 roofline. 가로축은 읽은 바이트당 연산, 세로축은 초당 연산량"></svg></figure>
+  <dl class="figs">
+    <div><dt>스택 하나가 읽는 속도</dt><dd><span class="num" id="f-bw"></span><small id="f-bw2"></small></dd></div>
+    <div><dt>사용자 한 명</dt><dd><span class="num" id="f-user"></span><small id="f-user2"></small></dd></div>
+    <div><dt>패키지 전체</dt><dd><span class="num" id="f-all"></span><small id="f-all2"></small></dd></div>
+    <div><dt>메모리와 FP4 연산의 전력</dt><dd><span class="num" id="f-w"></span><small id="f-w2"></small></dd></div>
+  </dl>
+  <p class="note" style="margin-top:12px">점은 채널 하나를 RTL로 돌려 16배 한 값이다. 큰 숫자 네 개는 계산값으로, RTL 측정과 0.5 % 안에서 맞는 채널 모델에 어텐션 시간, HBM 사용량, 문헌의 에너지 값을 더했다. 구성은 HBF 4개, HBM4 8개, 실효 FP8 2.5 PFLOPS. M4의 가중치는 아직 공개되지 않아 크기와 모양이 같은 임의 값으로 돌렸다.</p>
+  <details><summary>표로 보기</summary><div class="scroll"><table id="roof-table"></table></div></details>
+</header>
+
+<section class="band paper">
+  <h2>모든 숫자는 출처와 증거 파일까지 되짚을 수 있다</h2>
+  <p>규격과 논문에서 요구사항 <span id="c-req"></span>개를 뽑고, 각각에 식과 목표값을 적은 뒤 돌려 본 결과를 붙였다. 요구사항을 누르면 어디서 나와 무엇으로 확인했는지 펼쳐진다. 증거 파일이 없는 값은 이 페이지를 만드는 단계에서 오류로 막힌다.</p>
+  <figure class="net"><svg id="net" aria-label="출처와 결정에서 요구사항을 거쳐 구성품과 검증으로 이어지는 연결"></svg></figure>
+  <div class="key" id="st-key"></div>
+  <div class="axis"><span></span><svg id="axis"></svg><span></span></div>
+  <ul class="req" id="req"></ul>
+</section>
+
+<section class="band slab">
+  <h2>판단이 설계를 바꾼 순간들</h2>
+  <p>실제로 한 말과 그 말이 바꾼 것을 시간순으로 적었다. 근거 없이 3.07 TB/s가 나오던 가정은 “실제 SK hynix 낸드 기준으로”에서 사라졌고, 지금 구조는 “M4로, HBM도 넣어서, 2.5D로”에서 나왔다.</p>
+  <ol class="dec" id="dec"></ol>
+  <h3 style="margin-top:34px">그 결정들에 맞춰 설계가 내놓은 답</h3>
+  <ol class="dec" id="dec2" style="margin-top:8px"></ol>
+</section>
+
+<section class="band">
+  <h2>어텐션을 계산하는 동안 온 가중치는 HBM에 잠시 둔다</h2>
+  <p>전문가 계산은 어텐션이 끝나야 시작할 수 있어서, 그대로 두면 레이어마다 HBF가 멈춘다. HBM에 잠시 돌려 두면 멈추지 않는다. 아래는 같은 채널을 RTL로 두 번 돌려 5 µs마다 잰 것이다.</p>
+  <div class="key"><span style="--c:var(--claret)">HBF에서 읽는 속도</span><span style="--c:var(--blue)">HBM을 거쳐 가는 양</span></div>
+  <div class="two">
+    <figure><h3>HBM 없이: 스택당 [[gap_off:.2f]] TB/s</h3><svg id="t-off" role="img" aria-label="HBM 없이 돌리면 HBF 읽기가 레이어마다 멈춘다"></svg></figure>
+    <figure><h3>HBM을 거쳐: 스택당 [[gap_on:.2f]] TB/s</h3><svg id="t-on" role="img" aria-label="HBM을 거치면 HBF 읽기가 멈추지 않는다"></svg></figure>
+  </div>
+</section>
+
+<section class="band paper">
+  <h2>구성을 <span id="c-space"></span>가지 돌려 보면, 속도를 정하는 것은 HBF 대역폭이다</h2>
+  <p>HBF 3~8개, HBM4 4~8개, FP8 1~10 PFLOPS, 요청 32~256개를 바꿔 가며 용량과 다이 가장자리 길이에 맞는 구성만 남겼다. 점 하나가 구성 하나다. 선은 더 나은 구성이 없는 경계, 고리는 지금 기준 구성이다.</p>
+  <div class="four" id="space"></div>
+  <p class="note" id="space-note" style="margin-top:14px"></p>
+  <div class="two" style="margin-top:34px">
+    <figure><h3>기준 구성의 패키지, 실제 비율</h3><svg id="pkg" viewBox="0 0 880 640" role="img" aria-label="연산 다이 두 개를 HBM4 여덟 개와 HBF 네 개가 둘러싼 2.5D 패키지"></svg><figcaption>HBF는 폭 10.975 mm인 변을 연산 다이에 붙인다. UCIe 링크가 2 mm까지만 닿기 때문이다. HBM4 외곽 11 × 13 mm는 논문의 가정값이다.</figcaption></figure>
+    <figure><h3>기준 구성의 메모리와 FP4 전력</h3><div id="watts"></div><figcaption style="margin-top:12px">HBF 읽기는 8 pJ/bit(시제품 논문값, 공개된 범위는 6.1~20), HBM4는 3.9 pJ/bit로 계산했다. FP4 연산부는 7 nm 배치배선 결과의 전력이다. FP8 연산부, 온칩 배선, 전원 손실은 아직 빠져 있다.</figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <h2>필요한 연산은 B300급 이하, 다른 점은 모델 전체가 패키지 안에 있다는 것</h2>
+  <div class="scroll"><table class="cmp" id="cmp"></table></div>
+  <p class="note" style="margin-top:12px">이 설계의 연산량은 목표 크기이고 칩 전체를 배치한 결과가 아니다. FP4는 HBF가 주는 가중치를 받아 내는 데 필요한 타일의 합이다. FP8은 어텐션에 필요한 실효값이고 다른 칩은 최대값이라, 효율을 절반으로 보면 B300과 비슷한 크기가 된다. B300과 루빈은 <a href="https://arxiv.org/abs/2609.26829">가속기 비교 논문</a>의 값이다. Jalapeño는 원문을 열지 못해 <a href="https://flopper.io/gpu/openai-jalapeno/spec-sheet">검색 결과에 실린 발췌</a>를 옮겼다.</p>
+</section>
+
+<section class="band paper">
+  <h2>배치배선까지 간 블록</h2>
+  <p>HBF 채널 하나의 읽기 레인과 M4용 FP4 연산 한 행이다. 네 그림의 축척은 같다. 두 공정 모두 연구용 예측 PDK라 실제로 만들 수는 없고, 칩 전체의 GDS도 아직 없다.</p>
+  <div class="shots" id="shots"></div>
+  <h3 style="margin-top:36px">무엇이 실제 회로이고 무엇이 모델인가</h3>
+  <ul class="parts" id="parts"></ul>
+</section>
+
+<footer class="band">
+  <h2>다시 돌려 보기</h2>
+  <p>모든 코드와 결과는 <a id="repo">GitHub 저장소</a>에 있다. 아래 명령은 이 페이지의 값을 만든 것 그대로다.</p>
+  <div id="runs" class="two"></div>
+  <p class="note" style="margin-top:14px">출처와 결정, 요구사항, 구성품, 검증, 지표를 유형이 있는 객체와 연결로 관리한다. 팔란티어 온톨로지의 방식을 따랐고, 팔란티어 소프트웨어는 쓰지 않았다.</p>
+</footer>
+
+<div id="tip" role="status"></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const by={};for(const [t,l] of Object.entries(D.obj))for(const o of l)by[o.id]={...o,t};
+const f=(v,d=0)=>Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const NAND={'2us':['읽기 2 µs'],'3us':['읽기 3 µs'],'4us':['읽기 4 µs'],heat:['발열 한계']};for(const k in NAND)NAND[k][1]=D.nand[k];
+const S={nand:'2us',n:128},PEAK=D.peak,LOW=by.ch_nslc.value*.016,pen=document.createElement('canvas').getContext('2d');
+
+// tooltip shared by every chart: data-tip holds "value|text"
+const tip=$('tip');
+const show=(e,x,y)=>{const [a,...b]=e.dataset.tip.split('|');tip.textContent='';const s=document.createElement('b');s.textContent=a;tip.append(s,b.join('|'));tip.style.display='block';const r=tip.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x+14))+'px';tip.style.top=(y+16+r.height>innerHeight?y-r.height-12:y+16)+'px'};
+document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');t?show(t,e.clientX,e.clientY):tip.style.display='none'});
+document.addEventListener('focusin',e=>{const t=e.target.closest?.('[data-tip]');if(t){const r=t.getBoundingClientRect();show(t,r.right,r.top)}else tip.style.display='none'});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')tip.style.display='none'});
+
+// ---------------------------------------------------------------- roofline
+const cur=()=>D.base.find(b=>b.n===S.n&&b.nand===S.nand);
+function roof(){
+  const s=$('roof'),W=s.clientWidth,small=W<620,H=small?380:Math.min(520,Math.max(400,innerHeight*.52));s.style.height=H+'px';
+  const L=small?44:58,R=W-(small?10:20),T=26,B=H-46,lx=v=>L+(Math.log10(v)-Math.log10(2.5))/(Math.log10(700)-Math.log10(2.5))*(R-L),ly=v=>B-(Math.log10(v)-Math.log10(3))/(Math.log10(2000)-Math.log10(3))*(B-T);
+  const grid=[10,100,1000].map(v=>`<line x1="${L}" x2="${R}" y1="${ly(v)}" y2="${ly(v)}" stroke="var(--line)"/><text x="${L-8}" y="${ly(v)+5}" text-anchor="end" font-size="13">${f(v)}</text>`).join('')
+    +[4,10,30,100,300].map(v=>`<text x="${lx(v)}" y="${B+20}" text-anchor="middle" font-size="13">${v}</text>`).join('');
+  const line=(bw)=>`M${lx(2.5)} ${ly(Math.max(3,bw*2.5))}L${lx(PEAK/bw)} ${ly(PEAK)}H${R}`;
+  const start=bw=>bw*2.5<3?lx(3/bw):lx(2.5),path=bw=>`M${start(bw)} ${ly(Math.max(3,bw*2.5))}L${lx(Math.min(700,PEAK/bw))} ${ly(Math.min(PEAK,bw*700))}${PEAK/bw<700?'H'+R:''}`;
+  const ang=-Math.atan2((B-T)/(Math.log10(2000)-Math.log10(3)),(R-L)/(Math.log10(700)-Math.log10(2.5)))*180/Math.PI;
+  const [nm,bw]=NAND[S.nand],b=cur(),x0=3.5556*S.n*8*4/384,y0=x0*b.stack_tbs;
+  const lab=(bw,x,t,dy,extra='')=>`<text transform="translate(${lx(x)} ${ly(bw*x)+dy}) rotate(${ang})" font-size="14" ${extra} paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round">${esc(t)}</text>`;
+  const others=Object.entries(NAND).filter(([k])=>k!==S.nand).map(([k,v])=>`<path d="${path(v[1])}" fill="none" stroke="var(--soft)" stroke-width="1.5" ${k==='heat'?'stroke-dasharray="6 4"':'opacity=".55"'}/>`).join('');
+  const low=`<path d="${path(LOW)}" fill="none" stroke="var(--soft)" stroke-width="1.5" opacity=".55"/>`;
+  const dots=D.roof.map((r,i)=>`<g tabindex="0" data-tip="${esc(f(r.y,1)+' TFLOPS')}|${esc(`토큰 ${r.tok}개를 한 번에 계산, 바이트당 ${f(r.x,1)}번 연산, 읽기 ${f(r.bw,2)} TB/s. RTL 실측`)}"><circle cx="${lx(r.x)}" cy="${ly(r.y)}" r="16" fill="transparent"/><circle cx="${lx(r.x)}" cy="${ly(r.y)}" r="6" fill="var(--blue)" stroke="var(--ground)" stroke-width="2"/></g>`).join('');
+  const last=D.roof[D.roof.length-1],first=D.roof[0];
+  const px=lx(x0),py=ly(y0),call=`M4, 요청 ${S.n}개: ${f(y0,0)} TFLOPS`;pen.font='700 15px "Noto Sans KR",sans-serif';const cw=pen.measureText(call).width,cx=px+14+cw<=R?px+14:px-14-cw>=L+4?px-14-cw:R-cw;
+  s.innerHTML=grid+`<text x="${L}" y="14" font-size="13">초당 연산량, TFLOPS</text><text x="${R}" y="${B+40}" text-anchor="end" font-size="13">읽은 1바이트당 연산 횟수</text>`
+   +`<path d="${path(bw)}V${B}H${start(bw)}Z" fill="var(--claret)" opacity=".07"/>`+low+others
+   +`<path d="${path(bw)}" fill="none" stroke="var(--claret)" stroke-width="3" stroke-linejoin="round"/>`
+   +`<text x="${R}" y="${ly(PEAK)-10}" text-anchor="end" font-size="14">연산 한계 ${f(PEAK)} TFLOPS${small?'':' (FP4 타일 32개)'}</text>`
+   +lab(bw,small?5.4:4.6,small?`${f(bw,2)} TB/s`:`${f(bw,2)} TB/s, ${nm}`,small?-16:-12,'font-weight="700"')
+   +(S.nand==='heat'?'':lab(NAND.heat[1],95,small?`${f(NAND.heat[1],2)} 발열 한계`:`${f(NAND.heat[1],2)} TB/s, 공개된 발열 모델의 한계`,18))
+   +lab(LOW,95,small?`${f(LOW,2)} 일반 낸드`:`${f(LOW,2)} TB/s, 일반 낸드의 SLC 모드 (20 µs)`,18)
+   +dots
+   +`<g font-size="14" paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round"><text x="${lx(last.x)-12}" y="${ly(last.y)-10}" text-anchor="end">토큰 32개, 실측</text><text x="${lx(first.x)+14}" y="${ly(first.y)+22}">토큰 1개, 실측</text></g>`
+   +`<line x1="${px}" x2="${px}" y1="${py}" y2="${B}" stroke="var(--claret)" stroke-width="1.5"/>`
+   +`<g tabindex="0" data-tip="${esc(f(y0,0)+' TFLOPS')}|${esc(`M4, 요청 ${S.n}개. 전문가 하나가 토큰 ${f(S.n*32/384,1)}개를 맡아 바이트당 ${f(x0,1)}번 연산한다. 모델 계산`)}"><circle cx="${px}" cy="${py}" r="18" fill="transparent"/><circle cx="${px}" cy="${py}" r="9" fill="var(--ground)" stroke="var(--claret)" stroke-width="4"/></g>`
+   +`<text x="${cx}" y="${B-14}" font-size="15" font-weight="700" paint-order="stroke" stroke="var(--ground)" stroke-width="5">${call}</text>`;
+  $('f-bw').textContent=f(b.stack_tbs,2)+' TB/s';$('f-bw2').textContent=`${nm}에서 낼 수 있는 ${f(bw,2)}의 ${f(b.util*100,0)} %`;
+  $('f-user').textContent=f(b.tok_s_user,1)+' tok/s';$('f-user2').textContent=`HBF가 허용하는 한계 ${f(b.roof_user,1)}`;
+  $('f-all').textContent=f(b.tok_s)+' tok/s';$('f-all2').textContent=`한 스텝 ${f(b.step_ms,0)} ms`;
+  $('f-w').textContent=f(b.memory_watt)+' W';$('f-w2').textContent=`토큰당 ${f(b.mj_token/1000,2)} J, HBF 스택당 ${f(b.hbf_stack_watt)} W`;
+  $('roof-table').innerHTML='<tr><th>낸드</th><th class="n">요청</th><th class="n">스택 읽기, TB/s</th><th class="n">사용률</th><th class="n">사용자당 tok/s</th><th class="n">패키지 tok/s</th><th class="n">전력, W</th></tr>'+D.base.map(r=>`<tr><td>${NAND[r.nand][0]}</td><td class="n">${r.n}</td><td class="n">${f(r.stack_tbs,2)}</td><td class="n">${f(r.util*100,0)} %</td><td class="n">${f(r.tok_s_user,1)}</td><td class="n">${f(r.tok_s)}</td><td class="n">${f(r.memory_watt)}</td></tr>`).join('');
+}
+for(const k of['nand','n'])document.querySelectorAll(`input[name=${k}]`).forEach(i=>i.addEventListener('change',()=>{S[k]=k==='n'?+i.value:i.value;roof()}));
+
+// ------------------------------------------------------- requirements and chains
+const ST={'확인':['돌려서 확인','<circle cx="7" cy="7" r="6" fill="var(--blue)"/>'],'조건부':['조건에 따라 다름','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="var(--blue)"/>'],'계산만':['계산으로만 확인','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/>'],'미달':['목표에 못 미침','<path d="M2 2l10 10M12 2L2 12" stroke="var(--claret)" stroke-width="3"/>'],'아직':['아직 재지 않음','<path d="M2 7h10" stroke="var(--soft)" stroke-width="3"/>']};
+const icon=s=>`<svg viewBox="0 0 14 14" aria-hidden="true">${ST[s][1]}</svg>`;
+const REQ=D.obj.requirement,mets=r=>D.obj.metric.filter(m=>m.measures.includes(r.id));
+$('c-req').textContent=REQ.length;
+$('st-key').innerHTML=Object.keys(ST).map(s=>`<span class="st" style="--c:transparent">${icon(s)}${ST[s][0]} ${REQ.filter(r=>r.status===s).length}</span>`).join('');
+document.head.insertAdjacentHTML('beforeend','<style>#st-key span::before{display:none}</style>');
+const MAXR=1.6,pct=(v)=>Math.min(v,MAXR)/MAXR*96+2;
+$('axis').innerHTML=[0,.5,1,1.5].map(v=>`<text x="${pct(v)}%" y="14" text-anchor="middle" font-size="13">${v===1?'목표':f(v*100)+' %'}</text>`).join('');
+const unit=(v,u)=>f(v,v%1?(v<10?2:0):0)+(u?' '+u:'');
+const plot=r=>{const ms=mets(r).filter(m=>m.value!=null&&!m.reference);return `<svg class="plot" aria-hidden="true"><line x1="2%" x2="98%" y1="17" y2="17" stroke="var(--line)"/><line x1="${pct(1)}%" x2="${pct(1)}%" y1="3" y2="31" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`+ms.map(m=>{const v=m.below?(m.value?m.target/m.value:1):m.value/m.target,c=m.ok?'var(--blue)':'var(--claret)';return `<g data-tip="${esc(unit(m.value,m.unit))}|${esc(m.name+(m.under?', '+by[m.under[0]].name:'')+'. 목표 '+unit(m.target,m.unit))}"><circle cx="${pct(v)}%" cy="17" r="14" fill="transparent"/><circle cx="${pct(v)}%" cy="17" r="6" fill="${c}" stroke="var(--paper)" stroke-width="2"/></g>`}).join('')+'</svg>'};
+const ref=p=>D.repo?`<a href="${esc(D.repo+'/blob/main/'+p)}">${esc(p)}</a>`:esc(p);
+const chain=r=>{const src=r.derived_from.map(i=>by[i]),dec=(r.changed_by||[]).map(i=>by[i]),ms=mets(r),run=[...new Set(ms.flatMap(m=>m.evidence))].map(i=>by[i]);
+ return `<div class="chain"><div><h3>출처</h3><ul>${src.map(s=>`<li><a href="${esc(s.url)}">${esc(s.name)}</a><small>${esc(s.gave)} (${esc(s.read)}을 읽음)</small></li>`).join('')}</ul></div>
+ <div><h3>요구사항</h3><ul><li>${esc(r.why)}</li><li><b>${esc(r.formula)}</b></li>${dec.map(d=>`<li>${esc(d.by==='사용자'?'결정':'설계 제안')}: ${esc(d.name)}</li>`).join('')}</ul></div>
+ <div><h3>맡은 구성품</h3><ul>${r.satisfied_by.map(i=>by[i]).map(c=>`<li><b>${esc(c.name)}</b> ${esc(c.state)}<small>${esc(c.does)}</small></li>`).join('')}</ul></div>
+ <div><h3>확인한 값</h3><ul>${ms.map(m=>`<li>${m.value==null?'아직 값이 없음':`<b>${esc(unit(m.value,m.unit))}</b> ${m.reference?'(비교 기준)':m.ok?'도달':'모자람'}`}<small>${esc(m.name)}${m.under?', '+esc(by[m.under[0]].name):''}</small>${m.file?`<small>${ref(m.file)}</small>`:''}</li>`).join('')||'<li>아직 재지 않았다</li>'}${run.filter(v=>v.t==='verification').map(v=>`<li>${esc(v.name)}<code>${esc(v.command)}</code></li>`).join('')}</ul></div></div>`};
+let open='gap';
+function reqs(){$('req').innerHTML=REQ.map(r=>`<li id="r-${r.id}"><button aria-expanded="${r.id===open}" data-r="${r.id}"><b>${esc(r.name)}</b>${plot(r)}<span class="st">${icon(r.status)}${esc(r.status)}</span></button>${r.id===open?chain(r):''}</li>`).join('')}
+const choose=(id,go)=>{open=open===id&&!go?null:id;reqs();net();const li=$('r-'+id);if(go)li.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});else li.querySelector('button').focus()};
+$('req').addEventListener('click',e=>{const b=e.target.closest('button');if(b)choose(b.dataset.r)});
+
+// ------------------------------------------------------------------ the network
+const RUNS=D.obj.verification,used=new Set(REQ.flatMap(r=>r.derived_from)),SRC=D.obj.source.filter(o=>used.has(o.id)),LEFT=[...SRC,null,...D.obj.decision],COL=[LEFT,REQ,D.obj.component,RUNS],HEAD=['출처','요구사항','구성품','검증'];
+const E=[];for(const r of REQ){for(const s of r.derived_from)E.push([s,r.id,r.id]);for(const d of r.changed_by||[])E.push([d,r.id,r.id]);for(const c of r.satisfied_by)E.push([r.id,c,r.id]);for(const v of new Set(mets(r).flatMap(m=>m.evidence)))if(by[v].t==='verification')E.push([r.id,v,r.id])}
+const nm=o=>o.short||o.name;
+function net(){
+  const s=$('net'),W=s.clientWidth;if(!W)return;
+  pen.font='700 14px "Noto Sans KR",sans-serif';const wd=o=>pen.measureText(nm(o)).width+16;
+  const row=22,H=LEFT.length*row+34,cw=COL.map(l=>Math.max(...l.filter(Boolean).map(wd))),gap=(W-cw.reduce((a,b)=>a+b))/3,xs=[];cw.reduce((x,w,i)=>(xs[i]=x,x+w+gap),0);
+  const pos={};s.style.height=H+'px';COL.forEach((l,c)=>l.forEach((o,i)=>o&&(pos[o.id]=[xs[c],34+(LEFT.length*row)*(i+.5)/l.length])));
+  const on=new Set([open]);for(const [a,b,r] of E)if(r===open){on.add(a);on.add(b)}
+  const col=i=>({source:'var(--blue)',decision:'var(--claret)'})[by[i].t]||'var(--ink)';
+  // a run hangs on the requirement it measures, so its line passes the component column
+  const curve=(a,b)=>{const [x1,y1]=pos[a],[x2,y2]=pos[b],p=x1+wd(by[a])+8,q=x2-6,m=(p+q)/2;return `M${p} ${y1}C${m} ${y1} ${m} ${y2} ${q} ${y2}`};
+  s.innerHTML=HEAD.map((t,c)=>`<text x="${xs[c]}" y="14" font-size="15" font-weight="700">${t}</text>`).join('')+`<text x="0" y="${34+(SRC.length+.5)*row+5}" font-size="15" font-weight="700">결정과 제안</text>`
+   +E.filter(e=>e[2]!==open).map(([a,b])=>`<path d="${curve(a,b)}" fill="none" stroke="var(--line)"/>`).join('')
+   +E.filter(e=>e[2]===open).map(([a,b])=>`<path d="${curve(a,b)}" fill="none" stroke="${col(a)}" stroke-width="2"/>`).join('')
+   +COL.flat().filter(Boolean).map(o=>{const [x,y]=pos[o.id],q=by[o.id].t==='requirement',h=on.has(o.id);return `<g ${q?`role="button" tabindex="0" data-r="${o.id}" aria-label="${esc(o.name)}"`:''} data-tip="${esc(o.name)}|${esc(by[o.id].gave||by[o.id].effect||by[o.id].why||by[o.id].does||by[o.id].command||'')}"><rect x="${x}" y="${y-row/2}" width="${wd(o)+4}" height="${row}" fill="transparent"/><circle cx="${x+4}" cy="${y}" r="${h?5:3.5}" fill="${h?col(o.id):'var(--soft)'}"/><text x="${x+14}" y="${y+5}" font-size="14" ${h?'font-weight="700"':'opacity=".85"'} paint-order="stroke" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round">${esc(nm(o))}</text></g>`}).join('');
+}
+document.fonts?.ready.then(()=>net());
+$('net').addEventListener('click',e=>{const g=e.target.closest('[data-r]');if(g)choose(g.dataset.r,1)});
+$('net').addEventListener('keydown',e=>{const g=e.target.closest('[data-r]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();choose(g.dataset.r,1)}});
+
+// -------------------------------------------------------------------- decisions
+let day='';const time=a=>{const t=new Date(a),d=t.toLocaleDateString('ko-KR',{month:'long',day:'numeric'}),h=t.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false}),out=d===day?h:`${d}<br>${h}`;day=d;return out};
+const move=d=>{if(!d.moved)return '';const [a,b]=d.moved.map(i=>by[i]);return `<div class="move"><span class="bar"><i style="width:${a.value/3.072*100}%"></i><i style="width:${b.value/3.072*100}%"></i></span><b class="num">${f(a.value,2)} → ${f(b.value,2)} TB/s</b></div>`};
+$('dec').innerHTML=D.obj.decision.filter(d=>d.by==='사용자').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><q>${esc(d.quote)}</q><div><p>${esc(d.effect)}</p><dl><dt>전</dt><dd>${esc(d.before)}</dd><dt>후</dt><dd>${esc(d.after)}</dd></dl></div>${move(d)}</li>`).join('');
+day='';$('dec2').innerHTML=D.obj.decision.filter(d=>d.by!=='사용자').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><b style="font-size:18px;line-height:1.45">${esc(d.name)}</b><div><p>${esc(d.effect)}</p></div>${move(d)}</li>`).join('');
+
+// ------------------------------------------------------------- traffic over time
+function traffic(id,t){
+  const s=$(id),W=s.clientWidth,H=230,L=40,R=W-8,T=14,B=H-34,end=Math.max(D.off.us,D.on.us),x=v=>L+v/end*(R-L),y=v=>B-v/270*(B-T);s.style.height=H+'px';
+  const rows=t.rows,step=k=>rows.map((r,i)=>`${i?'L':'M'}${x(i*t.dt)} ${y(k(r))}L${x((i+1)*t.dt)} ${y(k(r))}`).join('');
+  s.innerHTML=[0,100,200].map(v=>`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+5}" text-anchor="end" font-size="13">${v}</text>`).join('')
+   +[0,200,400,600].map(v=>`<text x="${x(v)}" y="${H-12}" text-anchor="middle" font-size="13">${v}${v===600?' µs':''}</text>`).join('')
+   +`<text x="${L}" y="10" font-size="13" dy="-2">채널당 GB/s</text>`
+   +`<path d="${step(r=>r[1]+r[2])}V${B}H${L}Z" fill="var(--blue)" opacity=".22"/><path d="${step(r=>r[1]+r[2])}" fill="none" stroke="var(--blue)" stroke-width="1.5"/>`
+   +`<path d="${step(r=>r[0])}" fill="none" stroke="var(--claret)" stroke-width="2.5"/>`
+   +`<text x="${x(t.us)}" y="${y(228)}" text-anchor="end" font-size="14" font-weight="700" paint-order="stroke" stroke="var(--ground)" stroke-width="5">${f(t.us)} µs에 끝</text>`
+   +rows.map((r,i)=>`<rect x="${x(i*t.dt)}" y="${T}" width="${(R-L)/end*t.dt}" height="${B-T}" fill="transparent" data-tip="${esc(r[0]+' GB/s')}|${esc(`${i*t.dt} µs, HBM에 쓰기 ${r[1]}, HBM에서 읽기 ${r[2]} GB/s`)}"/>`).join('');
+}
+
+// ------------------------------------------------------------------ design space
+$('c-space').textContent=f(D.designs);
+const PN=[['2us','읽기 2 µs'],['3us','읽기 3 µs'],['4us','읽기 4 µs'],['heat','발열 한계']];
+$('space').innerHTML=PN.map(([k,t])=>`<figure><h3>${t}</h3><svg id="sp-${k}" role="img" aria-label="${t}에서 사용자당 속도와 패키지 전체 속도"></svg></figure>`).join('');
+function space(){
+  for(const [k] of PN){
+    const s=$('sp-'+k),W=s.clientWidth,H=Math.max(200,Math.min(270,W*.95)),L=44,R=W-10,T=22,B=H-36,x=v=>L+v/62*(R-L),y=v=>B-v/9500*(B-T);s.style.height=H+'px';
+    const all=D.space.filter(p=>p[4]===k),par=all.filter(p=>p[10]).sort((a,b)=>a[5]-b[5]),b=all.find(p=>p[0]===4&&p[1]===8&&p[2]===2.5&&p[3]===128);
+    const t=p=>`data-tip="${esc(f(p[5],1)+' tok/s')}|${esc(`HBF ${p[0]}개, HBM4 ${p[1]}개, FP8 ${p[2]} PFLOPS, 요청 ${p[3]}개. 패키지 ${f(p[6])} tok/s, HBF 사용률 ${f(p[7]*100)} %, ${f(p[8])} W`)}"`;
+    s.innerHTML=[0,2500,5000,7500].map(v=>`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+5}" text-anchor="end" font-size="13">${f(v)}</text>`).join('')
+     +[0,20,40,60].map(v=>`<text x="${x(v)}" y="${B+18}" text-anchor="middle" font-size="13">${v}</text>`).join('')
+     +`<text x="${L}" y="10" font-size="13">패키지 tok/s</text><text x="${R}" y="${H-3}" text-anchor="end" font-size="13">사용자당 tok/s</text>`
+     +`<path d="${par.map((p,i)=>(i?'L':'M')+x(p[5])+' '+y(p[6])).join('')}" fill="none" stroke="var(--claret)" stroke-width="2"/>`
+     +all.map(p=>`<circle cx="${x(p[5])}" cy="${y(p[6])}" r="4" fill="${p[10]?'var(--claret)':'var(--soft)'}" ${p[10]?'':'opacity=".45"'} ${t(p)}/>`).join('')
+     +(b?`<circle cx="${x(b[5])}" cy="${y(b[6])}" r="9" fill="transparent" stroke="var(--blue)" stroke-width="3" ${t(b)}/>`:'');
+  }
+}
+{const g=(k,n=128)=>D.base.find(b=>b.nand===k&&b.n===n);
+const best=D.space.filter(p=>p[4]==='2us'&&p[0]===6&&p[3]===128&&p[10])[0],B0=g('2us');
+$('space-note').textContent=`기준 구성은 읽기 2 µs에서 사용자당 ${f(B0.tok_s_user,1)} tok/s로, HBF가 허용하는 한계의 ${f(B0.tok_s_user/B0.roof_user*100)} %를 쓴다. `+(best?`HBF ${best[0]}개와 HBM4 ${best[1]}개로 바꾸면 ${f(best[5],1)} tok/s까지 빨라지지만, HBF 사용률은 ${f(best[7]*100)} %로 내려가고 인터포저와 전력이 더 든다. `:'')+`발열 한계까지 낮추면 기준 구성은 ${f(g('heat').tok_s_user,1)} tok/s로 떨어진다. 다이 가장자리가 모자라 뺀 구성이 ${D.dropped['다이 가장자리']||0}개, HBM 용량이 모자라 뺀 구성이 ${D.dropped['HBM 용량']||0}개다(둘 다 해당하면 두 번 셈).`;
+const w=g('2us').watt,rows=[['HBF 읽기',w.hbf],['HBM4',w.hbm],['FP4 연산',w.fp4],['UCIe 링크',w.ucie]],mx=w.hbf;
+$('watts').innerHTML=rows.map(([n,v])=>`<div style="display:grid;grid-template-columns:86px minmax(0,1fr) 62px;gap:12px;align-items:center;min-height:40px;font-size:15px"><span>${n}</span><span class="meter" style="--c:var(--${n.startsWith('HBF')?'claret':'blue'});width:${v/mx*100}%;height:18px;margin:0"></span><b style="text-align:end">${f(v)} W</b></div>`).join('')+`<p style="margin-top:12px">HBF 스택 하나가 ${f(g('2us').hbf_stack_watt)} W를 쓴다. 공개된 발열 모델은 약 60 W까지 허용한다. 읽기 에너지가 2.4 pJ/bit까지 내려가야 3.07 TB/s를 계속 낼 수 있다.</p>`}
+
+// ----------------------------------------------------------------- floor plan, mm x 10
+function plan(){const o=[],fs=Math.max(1,13.5*880/$('pkg').clientWidth/18),box=(x,y,w,h,c,t,t2)=>o.push(`<g data-tip="${esc(t)}|${esc(t2)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/><text x="${x+w/2}" y="${y+h/2+6}" text-anchor="middle" font-size="${19*fs}" font-weight="700" style="fill:var(--paper)">${t}</text></g>`);
+const X=180,Y=155;o.push(`<rect x="5" y="10" width="870" height="620" fill="none" stroke="var(--soft)" stroke-width="2"/><text x="16" y="${20+18*fs}" font-size="${18*fs}">인터포저</text>`);
+for(let i=0;i<2;i++)o.push(`<rect x="${X+i*260+1}" y="${Y}" width="258" height="330" fill="var(--ground)" stroke="var(--ink)" stroke-width="2.5"/><text x="${X+i*260+130}" y="${Y+160}" text-anchor="middle" font-size="${22*fs}" font-weight="700">연산 다이</text><text x="${X+i*260+130}" y="${Y+162+26*fs}" text-anchor="middle" font-size="${18*fs}">26 × 33 mm</text>`);
+for(let i=0;i<4;i++){const x=X+20+i*123;for(const y of[Y-137,Y+337])box(x,y,110,130,'var(--blue)',$('pkg').clientWidth<340?'HBM':'HBM4','2.4 TB/s, 36 GB, 12단')}
+for(const y of[Y+50,Y+170])for(const x of[X-167,X+527])box(x,y,160,109.75,'var(--claret)','HBF','3.07 TB/s, 512 GiB, 16단, 10.975 × 16 mm');
+$('pkg').innerHTML=o.join('')}
+
+// ------------------------------------------------------------------- comparison
+{const C=[['이 설계의 목표','HBF 4 + HBM4 8, FP8은 실효값',2.5,4.19,19.2,288,12.3,2199],['NVIDIA B300','HBM3E 8',5,15,8,279,0,0],['OpenAI Jalapeño','HBM4 6, 발췌값',3.4,13.4,15.4,216,0,0],['NVIDIA Rubin','HBM4 8',17.5,35,19.2,288,0,0]],
+H=['FP8, PFLOPS','FP4, PFLOPS','HBM, TB/s','HBM, GB','HBF 읽기, TB/s','HBF, GB'],M=[2,3,4,5,6,7].map(k=>Math.max(...C.map(c=>c[k])));
+$('cmp').innerHTML=`<tr><th>가속기</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr>`+C.map((c,i)=>`<tr><td>${c[0]}<small style="display:block;font-weight:400">${c[1]}</small></td>${c.slice(2).map((v,k)=>`<td>${v?f(v,v%1?1:0):'없음'}<span class="meter" style="width:${v/M[k]*100}%;--c:var(--${i?'soft':'claret'})"></span></td>`).join('')}</tr>`).join('')}
+
+// ------------------------------------------------------------- layouts and parts
+$('shots').innerHTML=D.shots.map(s=>`<figure><img src="${s.src}" width="${Math.round(s.side*3.1)}" alt="${s.block==='pe_row_fp4'?'FP4 연산 행':'HBF 읽기 레인'} ${s.node==='asap7'?'7 nm':'2 nm'} 배선 그림"><figcaption style="color:inherit;max-width:${Math.max(180,Math.round(s.side*3.1))}px;margin-top:8px"><b>${s.block==='pe_row_fp4'?'FP4 연산 한 행':'읽기 레인'}, ${s.node==='asap7'?'7 nm':'2 nm'}</b><br>한 변 ${f(s.side)} µm, 셀 ${f(s.cells)}개<br>${f(s.tt)} MHz${s.ss?`, 느린 조건 ${f(s.ss)}`:''}<br>${f(s.mw,1)} mW, 배선 오류 ${s.drc}</figcaption></figure>`).join('');
+$('parts').innerHTML=D.obj.component.map(c=>`<li><b>${esc(c.name)}</b>: ${esc(c.state)}<br>${esc(c.does)}</li>`).join('');
+if(D.repo)$('repo').href=D.repo;
+$('runs').innerHTML=RUNS.map(v=>`<div class="run"><b>${esc(v.name)}</b><pre>${esc(v.command)}</pre></div>`).join('');
+
+reqs();
+const draw=()=>{roof();net();plan();traffic('t-off',D.off);traffic('t-on',D.on);space()};
+let last=0;const ro=new ResizeObserver(()=>{const w=document.body.clientWidth;if(w!==last){last=w;draw()}});ro.observe(document.body);draw();
+}
+</script>
+</body>
+</html>

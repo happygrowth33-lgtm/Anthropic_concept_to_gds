@@ -6,9 +6,10 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ReadOnly, RisingEdge, Timer
 
-BANK_LG = int(dict(p.split("=") for p in os.environ["HBF_PARAMS"].split(",") if p).get("BANK_LG", 4))
+P = dict(p.split("=") for p in os.environ["HBF_PARAMS"].split(",") if p)
+WIDE = int(P.get("SLOT_LG", 6)) > 6              # more slots than single reads have IDs for
 
-DEFAULT = dict(cfg_burst=1, cfg_tr=200, cfg_lat=50, cfg_rate=192, cfg_retry_pm=0, cfg_cecc_pm=0,
+DEFAULT = dict(cfg_burst=1, cfg_tr=200, cfg_tr_blk=0, cfg_tr_wl=0, cfg_lat=50, cfg_rate=192, cfg_retry_pm=0, cfg_cecc_pm=0,
                cfg_stall_pm=0, cfg_wstall_pm=0, cfg_bad_page=0xFFFFFF, cfg_shuffle=0)
 
 
@@ -24,12 +25,12 @@ async def start(dut, **kw):
     await RisingEdge(dut.clk)
 
 
-async def command(dut, page, groups, grp_pages=1, replay=1):
+async def command(dut, page, groups, grp_pages=1, replay=1, limit=400_000):
     dut.cmd_page.value, dut.cmd_groups.value = page, groups
     dut.cmd_grp_pages.value, dut.cmd_replay.value = grp_pages, replay
     dut.cmd_valid.value = 1
-    for wait in range(400_000):
-        assert wait < 399_999, "command never accepted: the read path is stuck"
+    for wait in range(limit):
+        assert wait < limit - 1, "command never accepted: the read path is stuck"
         await ReadOnly()
         ok = int(dut.cmd_ready.value)
         await RisingEdge(dut.clk)
@@ -65,7 +66,7 @@ async def burst_reads(dut):
     assert got["senses"] == 800 and got["fatals"] == 0
 
 
-@cocotb.test()
+@cocotb.test(skip=WIDE)
 async def single_64B_reads(dut):
     """Baseline mode of the spec: 64 reads with different IDs per page."""
     await start(dut, cfg_burst=0)
@@ -106,7 +107,7 @@ async def dead_page_is_reported(dut):
 async def random_stress(dut):
     rng = random.Random(20261224)
     total = 0
-    await start(dut, cfg_burst=rng.randrange(2), cfg_tr=100, cfg_lat=20, cfg_retry_pm=60, cfg_cecc_pm=40,
+    await start(dut, cfg_burst=rng.randrange(2) or int(WIDE), cfg_tr=100, cfg_lat=20, cfg_retry_pm=60, cfg_cecc_pm=40,
                 cfg_stall_pm=200, cfg_wstall_pm=150, cfg_shuffle=1)
     for _ in range(60):
         gp = rng.choice([1, 1, 2, 3, 7, 16])
@@ -118,7 +119,7 @@ async def random_stress(dut):
     dut._log.info(f"stress: {got}")
 
 
-@cocotb.test()
+@cocotb.test(skip=WIDE)
 async def random_stress_single_reads(dut):
     rng = random.Random(7)
     total = 0

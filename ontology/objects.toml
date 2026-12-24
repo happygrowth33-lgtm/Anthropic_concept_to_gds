@@ -1,0 +1,1055 @@
+# 이 설계의 객체. 틀은 schema.toml, 값은 results/*.json에서 build.py가 채운다.
+# 수치를 여기 직접 적는 것은 논문·규격에서 온 값과 목표값뿐이다.
+
+# ---------------------------------------------------------------------- 출처
+[[source]]
+id = "ocp"
+name = "OCP HBF 규격 v0.7.0"
+url = "https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf"
+read = "원문"
+gave = "속도 등급 3: 채널 16개 × 192 GB/s, 4 KiB 페이지, 뱅크당 버퍼 2개, 대기 명령 16,384개, 외곽 10.975 × 16 mm"
+
+[[source]]
+id = "skh_sim"
+short = "SK hynix America 논문"
+name = "SK hynix America의 HBF 시뮬레이터 논문"
+url = "https://arxiv.org/abs/2612.04793"
+read = "원문"
+gave = "tR 2 µs, 채널당 플레인 128개(저자 가정). 실제 값은 업체 기밀이라고 밝힘"
+
+[[source]]
+id = "skh_hypaic"
+short = "SK hynix HyPAIC"
+name = "SK hynix HyPAIC 논문"
+url = "https://arxiv.org/abs/2611.04144"
+read = "원문"
+gave = "tR 3 µs, 채널당 플레인 64개, 읽기 20 pJ/bit(저자 가정)"
+
+[[source]]
+id = "hbfound"
+name = "HBFound"
+url = "https://arxiv.org/abs/2612.39128"
+read = "원문"
+gave = "실제 3D 낸드 측정: 같은 워드라인 250 ns, 같은 블록 350 ns, 다른 블록 4~6 µs. 명령을 하나씩 보내면 1.83 TB/s가 한계"
+
+[[source]]
+id = "sandisk"
+short = "SanDisk 자료 (사본)"
+name = "SanDisk HBF 자료"
+url = "https://github.com/SlugLab/HBFSim/blob/main/docs/ref_article/sandisk2025-hbf-fact-sheet.txt"
+read = "사본"
+gave = "1세대 제품 목표 512 GB, 1.6 TB/s"
+
+[[source]]
+id = "m4"
+short = "MiniMax-M4 보고서"
+name = "MiniMax-M4 보고서"
+url = "https://arxiv.org/abs/2612.11484"
+read = "원문"
+gave = "2.74T 파라미터, MoE 레이어 64개, 레이어당 전문가 384개 중 4개 사용, 전문가 FP4, 나머지 FP8"
+
+[[source]]
+id = "mflash"
+short = "MFlashKV"
+name = "MFlashKV 논문"
+url = "https://arxiv.org/abs/2612.09588"
+read = "원문"
+gave = "읽을 것을 미리 알아 플래시 지연을 숨기는 방법, 스텝당 요청별 토큰 8개 계산에 4.16개 채택, KV 크기"
+
+[[source]]
+id = "msa2"
+short = "MiniMax Sparse Attention 2"
+name = "MiniMax Sparse Attention 2 논문"
+url = "https://arxiv.org/abs/2612.07395"
+read = "원문"
+gave = "토큰과 레이어마다 256바이트 벡터 하나만 저장하는 어텐션"
+
+[[source]]
+id = "flashaccel"
+name = "FlashAccel"
+url = "https://arxiv.org/abs/2607.10186"
+read = "원문"
+gave = "HBF 플레인 1.43 mm², 다이당 TSV 12 mm²(저자 가정)"
+
+[[source]]
+id = "heat"
+short = "HBF 발열 연구"
+name = "HBF 스택 발열 연구"
+url = "https://arxiv.org/abs/2608.11668"
+read = "원문"
+gave = "8 pJ/bit에서 85 °C에 닿는 처리량. 읽기만으로 환산하면 스택당 약 0.94 TB/s"
+
+[[source]]
+id = "hbfresh"
+name = "HBFresh"
+url = "https://arxiv.org/abs/2611.36929"
+read = "원문"
+gave = "블록당 읽기 100만 번마다 다시 써야 하고 쓰기 수명은 10만 번(저자 가정)"
+
+[[source]]
+id = "hbm4_bw"
+short = "루빈 HBM4 정리 논문"
+name = "루빈 HBM4 대역폭을 정리한 논문"
+url = "https://arxiv.org/abs/2611.08299"
+read = "원문"
+gave = "HBM4 스택당 2.4 TB/s (루빈 8스택 19.2 TB/s)"
+
+[[source]]
+id = "cowos"
+short = "TSMC 로드맵 (발췌)"
+name = "TSMC CoWoS 로드맵 보도자료"
+url = "https://www.businesswire.com/news/home/20260422346925/en/"
+read = "발췌"
+gave = "레티클 5.5개 크기 양산, 14개 크기는 2028년 계획. 원문은 열지 못하고 검색 결과의 발췌만 봄"
+
+[[source]]
+id = "accel"
+short = "가속기 비교 논문"
+name = "가속기 비교 논문"
+url = "https://arxiv.org/abs/2609.26829"
+read = "원문"
+gave = "B300, 루빈, MI455X, TPU 8i의 연산량과 메모리"
+
+[[source]]
+id = "asap7"
+short = "ASAP7 7 nm PDK"
+name = "ASAP7 7 nm 예측 PDK"
+url = "https://github.com/The-OpenROAD-Project/asap7"
+read = "원문"
+gave = "7 nm 표준 셀, 코너 3개, 설계 규칙"
+
+[[source]]
+id = "gt2n"
+short = "GT2N 2 nm PDK"
+name = "GT2N 2 nm 예측 PDK"
+url = "https://github.com/azadnaeemi/GTPDK"
+read = "원문"
+gave = "2 nm 표준 셀. 코너 1개, 공개된 설계 규칙 검사 없음"
+
+# ---------------------------------------------------------------- 사용자 결정
+[[decision]]
+id = "max_speed"
+name = "최고 속도로"
+by = "사용자"
+at = "2026-12-24T12:47:08Z"
+quote = "HBF Spec 가져와서 Max Speed 로 구현 계획 좀"
+effect = "목표를 규격의 최고 등급으로 고정"
+before = "목표 속도 없음"
+after = "스택당 3.07 TB/s"
+
+[[decision]]
+id = "npu_too"
+name = "NPU도 함께"
+by = "사용자"
+at = "2026-12-24T12:55:40Z"
+quote = "NPU 도 이정도 성능이 필요한 수준으로 설계 같이 하고 싶어"
+effect = "메모리만이 아니라 그 속도를 받아 계산할 연산부까지 설계"
+before = "HBF 쪽만"
+after = "HBF와 NPU 공동 설계"
+
+[[decision]]
+id = "open_tools"
+short = "오픈소스와 공개 PDK"
+name = "오픈소스 도구와 공개 PDK"
+by = "사용자"
+at = "2026-12-24T12:55:58Z"
+quote = "open source tool 로 구현 및 검증 하고 싶어. 2nm, 3nm 7nm 등 open pdk 있지?"
+effect = "누구나 다시 돌려 볼 수 있는 흐름을 선택"
+before = "도구 미정"
+after = "Verilator, cocotb, Yosys, OpenROAD, KLayout + 7·3·2 nm"
+
+[[decision]]
+id = "to_gds"
+name = "GDS와 roofline까지"
+by = "사용자"
+at = "2026-12-24T13:34:18Z"
+quote = "Concept to GDS with roofline ( 3.07 TB/s )"
+effect = "끝점을 배치배선 결과와 roofline 실측으로 정함"
+before = "계획 문서"
+after = "RTL, 검증, GDS, roofline"
+
+[[decision]]
+id = "real_nand"
+short = "실제 SK hynix 낸드로"
+name = "실제 SK hynix 낸드 기준"
+by = "사용자"
+at = "2026-12-24T19:24:50Z"
+quote = "실제 SK Hynix Nand Spec 기준으로 해주고"
+effect = "근거 없던 낸드 가정을 버리고 SK hynix 논문 값으로 다시 측정"
+before = "채널당 뱅크 64개, tR 1 µs로 3.07 TB/s"
+after = "플레인 128개, tR 2~3 µs로 3.07~2.80 TB/s. 일반 낸드로는 0.05 TB/s 이하"
+moved = ["stack_old", "stack_n3"]
+
+[[decision]]
+id = "ucie"
+name = "UCIe도 실제로"
+by = "사용자"
+at = "2026-12-24T19:24:50Z"
+quote = "UCIe 까지 구현을 한건가?"
+effect = "링크가 동작 모델뿐임이 드러나 링크 계층을 설계 범위에 추가"
+before = "AXI 수준 모델"
+after = "AXI over UCIe 링크 RTL (진행 중)"
+
+[[decision]]
+id = "use_m4"
+short = "M4, HBM, 2.5D 칩렛"
+name = "MiniMax M4로, HBM과 2.5D 칩렛까지"
+by = "사용자"
+at = "2026-12-24T19:45:22Z"
+quote = "이걸 MinMAX M4 로 해서 MKVFlash 의 원리를 통해 Latency 줄이고 Nand를 극한으로 활용하는 방안도 고민해줘. … HBM 도 넣어서 활용해줘. chiplet 으로 2.5D 기술 기반으로"
+effect = "작업 부하, 읽는 순서, HBM 사용, 패키지 구성을 모두 바꿈"
+before = "DeepSeek-V3, 스택 1개, 필요할 때 읽기"
+after = "M4, HBF 4개 + HBM4 8개, 정해진 순서로 미리 읽기"
+
+[[decision]]
+id = "repo"
+name = "결과를 저장소에 쌓기"
+by = "사용자"
+at = "2026-12-24T19:45:47Z"
+quote = "여기에 쌓이면 좋겠어"
+effect = "코드, 측정값, GDS, 문서를 GitHub에 계속 올림"
+before = "압축 파일로 전달"
+after = "커밋으로 이력이 남음"
+
+[[decision]]
+id = "ontology"
+short = "검증 가능한 지표"
+name = "온톨로지와 검증 가능한 지표"
+by = "사용자"
+at = "2026-12-24T20:08:55Z"
+quote = "팔란티어 방식의 온톨로지를 활용해서 가고, 내가 시각적으로 멋지게 어떤 흐름으로 어떻게 roofline 을 verifiable metrix 기반으로 도달하는지 보고 싶은데"
+effect = "모든 값에 증거 파일과 다시 돌리는 명령을 붙이고, 없으면 오류로 처리"
+before = "문서 속 표"
+after = "출처, 결정, 요구사항, 구성품, 지표, 검증이 연결된 그래프"
+
+[[decision]]
+id = "trace"
+name = "출처와 판단의 기록"
+by = "사용자"
+at = "2026-12-24T20:10:46Z"
+quote = "어떤 소스 기반으로 어떻게 requirement 추출해서 roofline 까지 도달하는지 알려줘. 그리고 나의 판단도 기록해서 어떻게 너지 했는지 볼수 있도록"
+effect = "요구사항마다 출처와 식을 적고, 사용자의 결정을 객체로 남김"
+before = "값만 있고 경로가 없음"
+after = "출처에서 roofline까지 따라갈 수 있음"
+
+[[decision]]
+id = "which_class"
+name = "어느 급의 NPU인가"
+by = "사용자"
+at = "2026-12-24T20:18:23Z"
+quote = "할라피뇨 및 B300 혹은 루빈 급의 NPU 인가?"
+effect = "공개 수치로 비교 대상을 정함"
+before = "비교 대상 없음"
+after = "Jalapeño, B300, 루빈과 비교"
+
+[[decision]]
+id = "real_rtl"
+short = "HBM은 모델, 나머지는 RTL"
+name = "HBM은 규격대로 모델, NPU와 HBF는 RTL"
+by = "사용자"
+at = "2026-12-24T20:41:14Z"
+quote = "HBM은 진짜 HBM4 Spec 대로 모델링만 해줘. NPU 와 HBF는 진짜 설계까지 RTL."
+effect = "모델로 남길 것과 실제로 설계할 것의 경계를 정함"
+before = "HBF 베이스 다이는 동작 모델, HBM은 대역폭만 흉내"
+after = "베이스 다이, 링크, 어텐션 연산부를 RTL로. HBM4는 뱅크와 타이밍을 검사하는 모델"
+
+[[decision]]
+id = "deepseek"
+short = "DeepSeek 최신 모델도"
+name = "DeepSeek 최신 모델도"
+by = "사용자"
+at = "2026-12-24T20:56:35Z"
+quote = "일반 open weight model ( deepseek 가장 최신 버젼 ) 도 같이 계산해줘 / v4.1 flash 만 해도되고"
+effect = "M4에만 맞춘 설계인지 다른 공개 모델로 확인"
+before = "M4 하나"
+after = "M4와 DeepSeek-V4.1-Flash"
+
+[[decision]]
+id = "explore"
+short = "어떤 지표로 어떤 roofline"
+name = "어떤 지표로 어떤 roofline에"
+by = "사용자"
+at = "2026-12-24T20:59:56Z"
+quote = "Architecturing Exploration 은 잘 하고 있니? 어떤 메트릭스로 어떤 루프라인에 도달 하는 거야?"
+effect = "성능만 보던 탐색에 면적, 전력, 발열, 패키지 크기를 추가"
+before = "성능 축 다섯 개"
+after = "제약까지 넣은 비교 (진행 중)"
+
+# ------------------------------------------------------------------ 설계 제안
+[[decision]]
+id = "d_stream"
+short = "정해진 순서로 전부 읽기"
+name = "전문가를 정해진 순서로 전부 읽기"
+by = "설계"
+at = "2026-12-24T19:58:00Z"
+effect = "무엇을 읽을지 기다리지 않으므로 낸드 지연이 보이지 않음"
+
+[[decision]]
+id = "d_ring"
+short = "남는 가중치는 HBM 링으로"
+name = "어텐션 동안 온 가중치는 HBM 링으로"
+by = "설계"
+at = "2026-12-24T20:15:00Z"
+effect = "계산할 토큰이 아직 없어도 HBF를 멈추지 않음. 연산 타일을 둘로 나눔"
+moved = ["gap_off", "gap_on"]
+
+[[decision]]
+id = "d_rule"
+short = "다음 레이어는 양보"
+name = "다음 레이어 쓰기는 이전 레이어 읽기에 양보"
+by = "설계"
+at = "2026-12-24T20:58:00Z"
+effect = "HBM이 느릴 때 링이 비지 않아 처리량이 무너지던 문제를 없앰. 채널당 HBM 96 GB/s에서 잰 값"
+moved = ["rule_off", "rule_on"]
+
+# ------------------------------------------------------------------ 낸드 조건
+[[scenario]]
+id = "n2"
+name = "tR 2 µs, 플레인 128개"
+tr_us = 2.0
+planes = 128
+origin = "SK hynix America 논문의 가정값. 낙관적인 끝"
+derived_from = ["skh_sim"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "n3"
+name = "tR 3 µs, 플레인 128개"
+tr_us = 3.0
+planes = 128
+origin = "HyPAIC의 읽기 시간과 SK hynix America의 플레인 수. 기준 조건"
+derived_from = ["skh_sim", "skh_hypaic"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "n4"
+name = "tR 4 µs, 플레인 128개"
+tr_us = 4.0
+planes = 128
+origin = "Kioxia 실물에서 보인 읽기 시간. 나쁜 경우"
+derived_from = ["skh_sim"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "n3x64"
+name = "tR 3 µs, 플레인 64개"
+tr_us = 3.0
+planes = 64
+origin = "SK hynix HyPAIC 논문의 가정값. 보수적인 끝"
+derived_from = ["skh_hypaic"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "nblk"
+name = "같은 블록을 이어 읽기, 플레인 16개"
+tr_us = 5.0
+planes = 16
+origin = "실제 낸드에서 잰 250/350 ns 읽기. 명령을 겹쳐 보낼 수 있을 때"
+derived_from = ["hbfound", "ocp"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "nblk_serial"
+name = "같은 블록을 이어 읽기, 명령은 하나씩"
+tr_us = 5.31
+planes = 16
+origin = "위와 같지만 명령을 겹치지 못할 때"
+derived_from = ["hbfound", "ocp"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "nslc"
+name = "SK hynix 일반 낸드의 SLC 모드, tR 20 µs"
+tr_us = 20.0
+planes = 128
+origin = "플레인을 128개로 늘려도 읽기 시간이 길어 모자람"
+derived_from = ["skh_sim"]
+changed_by = ["real_nand"]
+
+# -------------------------------------------------------------------- 요구사항
+[[requirement]]
+id = "stack_bw"
+short = "스택 3.07 TB/s 읽기"
+name = "HBF 스택이 3.07 TB/s로 읽힌다"
+why = "규격 속도 등급 3: 32 GT/s × 64비트, 전송 효율 75 %, 채널 16개"
+formula = "16 × 192 GB/s = 3.072 TB/s"
+target = 3.072
+unit = "TB/s"
+derived_from = ["ocp"]
+changed_by = ["max_speed"]
+satisfied_by = ["lane", "hbf_die", "link"]
+
+[[requirement]]
+id = "nand_par"
+short = "낸드 병렬도"
+name = "낸드가 링크만큼 빨리 읽는다"
+why = "플레인 하나는 tR마다 4 KiB를 준다"
+formula = "플레인 수 × 4 KiB ÷ tR ≥ 192 GB/s"
+target = 192.0
+unit = "GB/s"
+derived_from = ["ocp", "skh_sim", "skh_hypaic", "hbfound"]
+changed_by = ["real_nand"]
+satisfied_by = ["nand", "hbf_die"]
+
+[[requirement]]
+id = "capacity"
+short = "가중치 용량"
+name = "M4의 전문가 가중치가 모두 HBF에 들어간다"
+why = "전문가 384개 × 64 레이어, 하나가 61.9 MB"
+formula = "1.522 TB ÷ 550 GB = 2.8 → 3개 이상, 4개 사용"
+target = 1522.0
+unit = "GB"
+derived_from = ["m4", "mflash", "ocp"]
+changed_by = ["use_m4"]
+satisfied_by = ["package"]
+
+[[requirement]]
+id = "swallow"
+short = "연산 타일의 입력 속도"
+name = "연산 타일이 들어오는 가중치를 다 받는다"
+why = "채널 하나가 1 GHz에서 사이클당 192바이트를 준다"
+formula = "타일 입력 256 B/사이클 × 클럭 ≥ 192 GB/s → 750 MHz 이상"
+target = 750.0
+unit = "MHz"
+derived_from = ["ocp", "asap7"]
+changed_by = ["npu_too", "use_m4"]
+satisfied_by = ["tile4"]
+
+[[requirement]]
+id = "gap"
+short = "어텐션 동안 읽기 유지"
+name = "어텐션을 계산하는 동안에도 읽기를 멈추지 않는다"
+why = "전문가 계산은 어텐션이 끝나야 시작할 수 있다"
+formula = "대기 비율 a ≤ 1 ÷ (1 + 192 ÷ HBM 채널 대역폭)"
+target = 3.072
+unit = "TB/s"
+derived_from = ["m4", "mflash"]
+changed_by = ["use_m4", "d_ring", "d_rule"]
+satisfied_by = ["stage", "hbm", "tile4"]
+
+[[requirement]]
+id = "exact"
+short = "비트까지 정확한 계산"
+name = "계산 결과가 비트까지 맞다"
+why = "빠르기만 하고 틀리면 의미가 없다"
+formula = "틀린 결과 0개"
+target = 0.0
+unit = "개"
+derived_from = ["m4"]
+changed_by = ["ontology"]
+satisfied_by = ["tile4", "stage", "lane"]
+
+[[requirement]]
+id = "step_util"
+short = "스텝 전체 사용률 95 %"
+name = "한 스텝 전체에서 HBF가 95 % 이상 일한다"
+why = "초안 모델, 밀집 레이어, 어텐션이 만드는 빈 시간까지 포함"
+formula = "읽은 바이트 ÷ (링크 속도 × 스텝 시간)"
+target = 0.95
+unit = ""
+derived_from = ["m4", "mflash", "hbm4_bw"]
+changed_by = ["use_m4", "explore"]
+satisfied_by = ["package", "stage", "attn"]
+
+[[requirement]]
+id = "fp8_rate"
+short = "FP8 어텐션 속도"
+name = "어텐션이 전문가 읽기 시간의 1/4 안에 끝난다"
+why = "레이어당 1.94 ms 안에 토큰 1,024개의 어텐션"
+formula = "2 × 554M MAC × 1,024 ÷ (0.24 × 1.94 ms) = 2.5 PFLOPS"
+target = 2.5
+unit = "PFLOPS"
+derived_from = ["m4", "msa2"]
+changed_by = ["use_m4", "real_rtl"]
+satisfied_by = ["attn"]
+
+[[requirement]]
+id = "nand_area"
+short = "플레인 면적"
+name = "3.07 TB/s에 필요한 플레인이 다이 안에 들어간다"
+why = "공개된 플레인 크기로는 다이 한 장에 약 114개까지 들어간다: (10.975 × 16 − 12) ÷ 1.43"
+formula = "필요한 수 = 192 GB/s × tR ÷ 4 KiB = 94개(2 µs), 141개(3 µs)"
+target = 94.0
+unit = "개/다이"
+derived_from = ["ocp", "flashaccel"]
+changed_by = ["real_nand"]
+satisfied_by = ["nand"]
+
+[[requirement]]
+id = "cool"
+short = "85 °C 이하의 발열"
+name = "3.07 TB/s로 계속 읽어도 85 °C를 넘지 않는다"
+why = "읽기 에너지 8 pJ/bit이면 스택당 197 W"
+formula = "공개된 발열 모델을 읽기만으로 환산하면 0.94 TB/s"
+target = 3.072
+unit = "TB/s"
+derived_from = ["heat", "skh_hypaic"]
+changed_by = ["real_nand"]
+satisfied_by = ["nand", "package"]
+
+[[requirement]]
+id = "wear"
+short = "읽기 교란과 수명"
+name = "읽기 교란으로 다시 쓰는 횟수가 수명 안에 든다"
+why = "전부 읽는 방식은 모든 페이지를 스텝마다 읽는다. 목표 5년은 서버 사용 기간으로 잡은 설계 가정"
+formula = "블록당 100만 번 읽으면 다시 쓰기, 쓰기 수명 10만 번 → 약 1.5년(256페이지 블록)"
+target = 5.0
+unit = "년"
+derived_from = ["hbfresh"]
+changed_by = ["d_stream"]
+satisfied_by = ["hbf_die", "nand"]
+
+[[requirement]]
+id = "fits"
+short = "패키지 크기"
+name = "HBF 4개와 HBM4 8개가 패키지에 들어간다"
+why = "모든 스택이 연산 다이 가장자리에 붙어야 해서 다이 2개(52 × 33 mm)가 필요하다. 비교 기준은 발표된 레티클 5.5개 크기 인터포저인데, 원문을 열지 못해 검색 발췌로만 확인했다"
+formula = "(52 + 2 × 16) × (33 + 2 × 13) = 4,956 mm². 레티클 5.5개는 5.5 × 858 = 4,719 mm²"
+target = 4719.0
+unit = "mm²"
+derived_from = ["ocp", "hbm4_bw", "cowos"]
+changed_by = ["use_m4"]
+satisfied_by = ["package"]
+
+[[requirement]]
+id = "to_layout"
+short = "GDS까지"
+name = "블록이 공개 공정에서 GDS까지 간다"
+why = "RTL이 실제로 배치되고 타이밍을 맞추는지 확인"
+formula = "배선 오류 0, 1 GHz(전형 조건)"
+target = 1000.0
+unit = "MHz"
+derived_from = ["asap7", "gt2n"]
+changed_by = ["to_gds", "open_tools"]
+satisfied_by = ["lane", "tile4"]
+
+# ---------------------------------------------------------------------- 구성품
+[[component]]
+id = "nand"
+name = "HBF 낸드 다이"
+does = "가중치를 담고 플레인마다 4 KiB씩 읽음"
+state = "모델"
+
+[[component]]
+id = "hbf_die"
+name = "HBF 베이스 다이"
+does = "읽기 순서, 페이지 버퍼, 오류 정정, 규격 상태 코드, 쓰기와 레지스터"
+state = "RTL 진행 중"
+changed_by = ["real_rtl"]
+
+[[component]]
+id = "link"
+name = "AXI over UCIe 링크"
+does = "베이스 다이와 NPU 사이에서 AXI를 256바이트 묶음으로 전송"
+state = "RTL 진행 중"
+changed_by = ["ucie", "real_rtl"]
+
+[[component]]
+id = "lane"
+name = "HBF 읽기 레인"
+does = "4 KiB 버스트를 순서 없이 받아 순서대로 내보냄, 재시도 처리"
+state = "GDS"
+changed_by = ["to_gds"]
+
+[[component]]
+id = "stage"
+name = "가중치 대기 회로"
+does = "토큰이 준비되지 않은 가중치를 HBM 링에 돌려 둠"
+state = "RTL"
+changed_by = ["use_m4", "d_ring", "d_rule"]
+
+[[component]]
+id = "tile4"
+name = "FP4 행렬 타일"
+does = "가중치가 흘러가는 동안 토큰 32개를 정확한 정수로 곱함"
+state = "GDS"
+changed_by = ["use_m4"]
+
+[[component]]
+id = "attn"
+name = "FP8 어텐션 타일과 벡터 연산부"
+does = "질의·키·값 계산, 온라인 소프트맥스, 정규화, 양자화"
+state = "RTL 진행 중"
+changed_by = ["real_rtl"]
+
+[[component]]
+id = "hbm"
+name = "HBM4"
+does = "KV 캐시, 고정 가중치, 가중치 링"
+state = "모델"
+changed_by = ["use_m4", "real_rtl"]
+
+[[component]]
+id = "hbm_ctrl"
+name = "HBM 제어기"
+does = "NPU 쪽에서 HBM4에 명령을 내림"
+state = "RTL 진행 중"
+changed_by = ["real_rtl"]
+
+[[component]]
+id = "package"
+name = "2.5D 패키지"
+does = "연산 다이 2개, HBM4 8개, HBF 4개를 인터포저 위에 배치"
+state = "계산"
+changed_by = ["use_m4"]
+
+# ---------------------------------------------------------------------- 모델
+[[workload]]
+id = "m4_model"
+name = "MiniMax M4"
+facts = "전문가 1.52 TB(FP4), 토큰과 레이어마다 전문가 연산 881M FLOP, 스텝마다 전문가를 한 번씩 읽음"
+derived_from = ["m4", "mflash", "msa2"]
+changed_by = ["use_m4"]
+
+# ---------------------------------------------------------------------- 검증
+[[verification]]
+id = "v_channel"
+name = "채널 대역폭"
+command = "TR=2000 SENSE=0,0 NAME=skh_2us python tb/run.py bandwidth BANK_LG=5"
+files = ["results/bandwidth_BANK_LG5_skh_2us.json", "results/bandwidth_BANK_LG5_base_3us.json", "results/bandwidth_BANK_LG4_skh_3us.json",
+         "results/bandwidth_BANK_LG2_blk.json", "results/bandwidth_BANK_LG2_blk_serial.json", "results/bandwidth_BANK_LG5_skh_20us.json"]
+
+[[verification]]
+id = "v_first"
+name = "첫 버전의 대역폭"
+command = "python tb/run.py bandwidth BANK_LG=4"
+files = ["results/bandwidth_BANK_LG4.json"]
+
+[[verification]]
+id = "v_rule"
+name = "HBM 규칙 비교"
+command = "ATT=0.235 STAGE=1 HRATE=96,205 RING=0.5 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first python tb/run.py m4 ROWS=2 HA_W=17"
+files = ["results/m4_ROWS2_HA_W17_first.json", "results/m4_ROWS2_HA_W17_first_oldrule.json", "results/m4_ROWS2_HA_W17_first_big.json", "results/m4_ROWS2_HA_W17_first_big_oldrule.json"]
+
+[[verification]]
+id = "v_explore"
+name = "구성 탐색"
+command = "python model/explore.py"
+files = ["results/explore.json"]
+
+[[verification]]
+id = "v_m4"
+name = "M4 연속 스트리밍"
+command = "ATT=0,0.1,0.235,0.35 RING=0.5 LAYERS=4 EXPERTS=8 NAME=gap_a python tb/run.py m4 ROWS=2 HA_W=17"
+files = ["results/m4_ROWS2_HA_W17_gap_a.json", "results/m4_ROWS2_HA_W17_gap_b.json", "results/m4_ROWS2_HA_W17_hbm.json",
+         "results/m4_ROWS2_HA_W17_ring.json", "results/m4_ROWS2_HA_W17_base3.json", "results/m4_ROWS2_BANK_LG2_HA_W17_blk.json"]
+
+[[verification]]
+id = "v_roof"
+name = "roofline 실측"
+command = "ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof python tb/run.py m4 ROWS=32"
+files = ["results/m4_ROWS32_roof.json"]
+
+[[verification]]
+id = "v_model"
+name = "패키지 성능 모델"
+command = "python model/m4_model.py --check && python model/m4_model.py"
+files = ["results/m4_model.json"]
+
+[[verification]]
+id = "v_layout"
+name = "배치배선 사인오프"
+command = "flow/run_orfs.sh pe_row_fp4 asap7 1000 60 finish && flow/signoff.sh pe_row_fp4 asap7 1000"
+files = ["results/layout.json"]
+
+# ------------------------------------------------------------------------ 지표
+[[metric]]
+id = "ch_n2"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG5_skh_2us.json"
+where = { layout = "m4_128_sorted" }
+field = "gbs"
+measures = ["nand_par"]
+under = ["n2"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "ch_n3"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG5_base_3us.json"
+where = { layout = "m4_128_sorted", tr_ns = 3000 }
+field = "gbs"
+measures = ["nand_par"]
+under = ["n3"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "ch_n4"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG5_base_3us.json"
+where = { layout = "m4_128_sorted", tr_ns = 4000 }
+field = "gbs"
+measures = ["nand_par"]
+under = ["n4"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "ch_n3x64"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG4_skh_3us.json"
+where = { layout = "m4_128_sorted" }
+field = "gbs"
+measures = ["nand_par"]
+under = ["n3x64"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "ch_nblk"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG2_blk.json"
+where = { layout = "m4_128_sorted" }
+field = "gbs"
+measures = ["nand_par"]
+under = ["nblk"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "ch_nblk_serial"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG2_blk_serial.json"
+where = { layout = "m4_128_sorted" }
+field = "gbs"
+measures = ["nand_par"]
+under = ["nblk_serial"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "ch_nslc"
+name = "채널 대역폭"
+unit = "GB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG5_skh_20us.json"
+where = { layout = "m4_128_sorted" }
+field = "gbs"
+measures = ["nand_par"]
+under = ["nslc"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "stack_n2"
+name = "스택 대역폭 (채널 측정 × 16)"
+unit = "TB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG5_skh_2us.json"
+where = { layout = "m4_128_sorted" }
+field = "gbs"
+scale = 0.016
+measures = ["stack_bw"]
+under = ["n2"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "stack_n3"
+name = "스택 대역폭 (채널 측정 × 16)"
+unit = "TB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG5_base_3us.json"
+where = { layout = "m4_128_sorted", tr_ns = 3000 }
+field = "gbs"
+scale = 0.016
+measures = ["stack_bw"]
+under = ["n3"]
+evidence = ["v_channel"]
+
+[[metric]]
+id = "stack_old"
+name = "첫 버전의 스택 대역폭 (뱅크 64개, tR 1 µs라는 근거 없는 가정)"
+unit = "TB/s"
+basis = "rtl"
+file = "results/bandwidth_BANK_LG4.json"
+where = { layout = "stripe", tr_ns = 1000, burst = 1 }
+field = "gbs"
+scale = 0.016
+measures = ["stack_bw"]
+evidence = ["v_first"]
+reference = true
+
+[[metric]]
+id = "rule_off"
+name = "HBM이 느릴 때, 이전 규칙"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_first_oldrule.json"
+where = { hbm_gbs = 96, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_rule"]
+reference = true
+
+[[metric]]
+id = "rule_on"
+name = "HBM이 느릴 때, 새 규칙"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_first.json"
+where = { hbm_gbs = 96, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_rule"]
+reference = true
+
+[[metric]]
+id = "gap_off"
+name = "어텐션이 23.5 %를 막을 때, HBM 없이"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_gap_a.json"
+where = { att = 0.235, stage = 0 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_m4"]
+reference = true
+
+[[metric]]
+id = "gap_on"
+name = "어텐션이 23.5 %를 막을 때, HBM을 거쳐"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_gap_a.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_m4"]
+
+[[metric]]
+id = "gap_on45"
+name = "어텐션이 45 %를 막을 때, HBM을 거쳐"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_gap_b.json"
+where = { att = 0.45, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_m4"]
+
+[[metric]]
+id = "gap_on_n3"
+name = "어텐션이 23.5 %를 막을 때, HBM을 거쳐"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_base3.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["gap"]
+under = ["n3"]
+evidence = ["v_m4"]
+
+[[metric]]
+id = "roof32"
+name = "토큰 32개일 때 연산량"
+unit = "TFLOPS"
+basis = "rtl"
+file = "results/m4_ROWS32_roof.json"
+where = { tokens = 32 }
+field = "stack_tflops"
+measures = ["stack_bw"]
+under = ["n2"]
+evidence = ["v_roof"]
+reference = true
+
+[[metric]]
+id = "wrong"
+name = "틀린 결과 (비교한 결과는 RTL 시뮬레이션마다 약 7만 개)"
+unit = "개"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_gap_a.json"
+where = { att = 0.235, stage = 1 }
+field = "wrong"
+default = 0
+below = true
+measures = ["exact"]
+evidence = ["v_m4", "v_roof"]
+
+[[metric]]
+id = "util"
+name = "스텝 전체의 HBF 사용률"
+unit = ""
+basis = "model"
+file = "results/m4_model.json"
+where = { requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
+field = "util"
+measures = ["step_util"]
+under = ["n2"]
+evidence = ["v_model"]
+
+[[metric]]
+id = "util_nohbm"
+name = "같은 조건, HBM을 거치지 않을 때"
+unit = ""
+basis = "model"
+file = "results/m4_model.json"
+where = { requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = false, link_gbs = 192.0 }
+field = "util"
+measures = ["step_util"]
+under = ["n2"]
+evidence = ["v_model"]
+reference = true
+
+[[metric]]
+id = "interposer"
+name = "기준 구성에 필요한 인터포저 (틈 없이)"
+unit = "mm²"
+basis = "model"
+file = "results/explore.json"
+where = { hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294 }
+field = "interposer"
+below = true
+measures = ["fits"]
+evidence = ["v_explore"]
+
+[[metric]]
+id = "cap4"
+name = "HBF 4개의 용량"
+unit = "GB"
+basis = "paper"
+value = 2199.0
+measures = ["capacity"]
+evidence = ["ocp"]
+
+[[metric]]
+id = "planes_fit2"
+name = "공개된 크기로 들어가는 플레인 수"
+unit = "개/다이"
+basis = "paper"
+value = 114.0
+target = 94.0
+measures = ["nand_area"]
+under = ["n2"]
+evidence = ["flashaccel", "ocp"]
+
+[[metric]]
+id = "planes_fit3"
+name = "공개된 크기로 들어가는 플레인 수"
+unit = "개/다이"
+basis = "paper"
+value = 114.0
+target = 141.0
+measures = ["nand_area"]
+under = ["n3"]
+evidence = ["flashaccel", "ocp"]
+
+[[metric]]
+id = "heat_limit"
+name = "공개된 발열 모델이 허용하는 읽기 속도"
+unit = "TB/s"
+basis = "paper"
+value = 0.94
+measures = ["cool"]
+evidence = ["heat"]
+
+[[metric]]
+id = "life"
+name = "계속 읽을 때의 수명 (256페이지 블록)"
+unit = "년"
+basis = "paper"
+value = 1.5
+measures = ["wear"]
+evidence = ["hbfresh"]
+
+[[metric]]
+id = "lane7_tt"
+name = "읽기 레인, 7 nm, 전형 조건"
+unit = "MHz"
+basis = "layout"
+file = "results/layout.json"
+where = { block = "hbf_rd_lane", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "lane2_tt"
+name = "읽기 레인, 2 nm, 전형 조건"
+unit = "MHz"
+basis = "layout"
+file = "results/layout.json"
+where = { block = "hbf_rd_lane", node = "gt2n", clock_ps = 900 }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "fp4_7_tt"
+name = "FP4 행, 7 nm, 전형 조건"
+unit = "MHz"
+basis = "layout"
+file = "results/layout.json"
+where = { block = "pe_row_fp4", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "fp4_2_tt"
+name = "FP4 행, 2 nm, 전형 조건"
+unit = "MHz"
+basis = "layout"
+file = "results/layout.json"
+where = { block = "pe_row_fp4", node = "gt2n" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "fp4_7_ss"
+name = "FP4 행, 7 nm, 가장 느린 조건"
+unit = "MHz"
+basis = "layout"
+file = "results/layout.json"
+where = { block = "pe_row_fp4", node = "asap7" }
+field = "fmax_mhz_SS"
+measures = ["swallow"]
+evidence = ["v_layout"]
+
+# ------------------------------------------------------------------ 공정과 GDS
+[[process]]
+id = "p7"
+name = "ASAP7 (7 nm)"
+limits = "예측 PDK. 제조할 수 없음. 코너 3개, 설계 규칙 검사 있음"
+
+[[process]]
+id = "p2"
+name = "GT2N (2 nm)"
+limits = "예측 PDK. 제조할 수 없음. 코너 1개, 설계 규칙 검사 없음"
+
+[[process]]
+id = "p3"
+name = "GT3 (3 nm)"
+limits = "예측 PDK. 제조할 수 없음. 코너 1개, 설계 규칙 검사 없음"
+
+[[layout]]
+id = "g_lane7"
+name = "읽기 레인, 7 nm"
+file = "gds/hbf_rd_lane_7nm_asap7.gds.gz"
+layout_of = ["lane"]
+made_in = ["p7"]
+
+[[layout]]
+id = "g_lane2"
+name = "읽기 레인, 2 nm"
+file = "gds/hbf_rd_lane_2nm_gt2n.gds.gz"
+layout_of = ["lane"]
+made_in = ["p2"]

@@ -9,7 +9,7 @@
 `default_nettype none
 module hbf_rd_lane #(
     parameter int BANK_LG = 4,          // banks owned by the lane: 16 of 64 per channel
-    parameter int SLOT_LG = 6,          // page slots: 64 x 4 KiB = 256 KiB per lane
+    parameter int SLOT_LG = 6,          // page slots: 64 x 4 KiB = 256 KiB per lane; above 6 needs cfg_burst
     parameter int WIN     = 8,          // pages the scheduler looks ahead over
     parameter int PAGE_W  = 22          // lane-local page index
 ) (
@@ -63,6 +63,9 @@ module hbf_rd_lane #(
     localparam int NSLOT = 1 << SLOT_LG;
     localparam int NBANK = 1 << BANK_LG;
     localparam logic [2:0] MAX_RETRY = 3'd7;
+    // 14-bit AXI ID. Single 64-byte reads need an ID per beat, {lane, slot, beat},
+    // which covers 64 slots. A larger buffer has one ID per 4 KiB burst, {lane, slot}.
+    localparam bit BEAT_ID = SLOT_LG <= 6;
 
     // Table 12 status codes carried in RUSER[5:2]
     localparam logic [3:0] ST_OK = 4'h0, ST_CECC = 4'h5, ST_RETRY = 4'h6, ST_UECC = 4'h4;
@@ -204,7 +207,7 @@ module hbf_rd_lane #(
         end
 
     assign ar_valid = iss_v;
-    assign ar_id    = 14'({lane_id, iss_slot, iss_beat});
+    assign ar_id    = BEAT_ID ? 14'({lane_id, iss_slot, iss_beat}) : 14'({lane_id, iss_slot});
     assign ar_addr  = 36'({iss_page, lane_id, iss_beat, 6'd0});
     assign ar_len   = cfg_burst ? 8'd63 : 8'd0;
     assign ar_user  = {iss_stage, 3'b000, 1'b1, 2'b00};     // Flash IO, batch-read hint
@@ -233,7 +236,7 @@ module hbf_rd_lane #(
     slot_t      rs;
     logic [3:0] st;
     logic       st_retry, st_cecc, st_fatal, beat_end;
-    assign rs       = rq1_id[6 +: SLOT_LG];
+    assign rs       = rq1_id[(BEAT_ID ? 6 : 0) +: SLOT_LG];
     assign st       = rq1_user[5:2];
     assign st_retry = st == ST_RETRY;
     assign st_cecc  = st == ST_CECC;
