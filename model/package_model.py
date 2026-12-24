@@ -127,28 +127,31 @@ def library():
 LIB = library()
 
 
-def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4):
+def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0):
     """gaps[L]: time between the last result of layer L-1 and the first token of layer L.
 
     Returns time per layer, share of the link used, ring space used, bytes through the ring.
     The first `warm` layers are left out of the average. yields=False is the rule of the first
     version, writes before reads in every case: a slow HBM then never empties the ring.
+    pins: experts of a layer that stay in HBM.
     """
     d = ctypes.c_double
     out = (d * 4)()
     buf_cap = SRAM - link * tr                                      # pages on their way occupy slots too
     if LIB.channel((d * len(gaps))(*gaps), len(gaps), experts, (d * 2)(*m.size), (d * 2)(*(s / g for s, g in zip(m.size, m.grps))), int(stage),
-                   int(yields), d(hbm), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
+                   int(yields), pins, d(hbm), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
         raise RuntimeError("no progress")
     return dict(zip(("layer_us", "util", "ring", "staged"), out))
 
 
 # ------------------------------------------------------------- the whole package
-def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None):
-    """n requests, f8 effective PFLOPS of FP8, hbm TB/s for the whole package, ring as a share of a layer, ctx in K tokens."""
+def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None, pins=0):
+    """n requests, f8 effective PFLOPS of FP8, hbm TB/s for the whole package, ring as a share of a layer, ctx in K tokens,
+    pins experts per layer and stack that stay in HBM."""
     m = MODELS[model]
     experts = m.experts // stacks                                   # per layer and stack
-    t_layer = experts * sum(m.size) / link
+    t_layer = (experts - pins) * sum(m.size) / link
+    pin_b = m.layers * pins * stacks * CH * sum(m.size)
     channels = stacks * CH
 
     def gap(macs, read):                                            # never more than half of HBM for attention
@@ -159,17 +162,18 @@ def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True,
     end = gap(m.end_macs, m.end_w)
     share = min((hbm * 1e6 - (sum(read) + m.end_w) / (sum(att) + end)) / channels, 2 * TILE)
     gaps = ([end + att[0]] + att[1:]) * 2                            # the first step warms up, the second one counts
-    r = channel(gaps, experts, stage, hbm=share, ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m)
+    r = channel(gaps, experts, stage, hbm=share, ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m, pins=pins)
     step = r["layer_us"] * m.layers
     rate = m.accept / (step * 1e-6)
     ring_b = r["ring"] * channels
-    return dict(model=model, requests=n, stacks=stacks, f8_pflops=f8, hbm_tbs=hbm, stage=stage, link_gbs=link / 1e3, ctx=ctx,
+    flash_b = m.model_b - pin_b
+    return dict(model=model, requests=n, stacks=stacks, f8_pflops=f8, hbm_tbs=hbm, stage=stage, link_gbs=link / 1e3, ctx=ctx, pins=pins,
                 layer_us=round(t_layer, 1), att_share=round((sum(att) + end) / m.layers / t_layer, 3), util=round(r["util"], 3),
                 stack_tbs=round(r["util"] * link * CH / 1e6, 2), step_ms=round(step / 1e3, 1),
-                tok_s_user=round(rate, 1), tok_s=round(rate * n), roof_user=round(m.accept * channels * link * 1e6 / m.model_b, 1),
+                tok_s_user=round(rate, 1), tok_s=round(rate * n), roof_user=round(m.accept * channels * link * 1e6 / flash_b, 1),
                 ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(share / 1e3),
-                hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra) / 1e9),
-                hbm_step_gb=round((sum(read) + m.end_w + 2 * r["staged"] * m.model_b) / 1e9, 1),
+                hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b + pin_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra) / 1e9),
+                hbm_step_gb=round((sum(read) + m.end_w + 2 * r["staged"] * flash_b + pin_b) / 1e9, 1), hbf_step_gb=round(flash_b / 1e9, 1),
                 tok_per_expert=round(n * m.qtok * m.topk / m.experts, 1),
                 fp4_pflops=round(n * m.qtok * m.layers * m.topk * m.expert_w * 2 / step / 1e9, 3),
                 fp8_pflops=round(n * 2 * (m.qtok * sum(m.att_macs(i, ctx) + m.shared_macs for i in range(m.layers)) + m.end_macs) / step / 1e9, 3))
@@ -180,12 +184,13 @@ def check():
     worst = 0
     for f in sorted((ROOT / "results").glob("m4_ROWS2*.json")):
         for r in json.loads(f.read_text()):
-            if r["tr_blk"] or r["tr_ns"] * 192 / 4096 > r["planes"]:
+            if r.get("hot") or r.get("nil") or r["tr_blk"] or r["tr_ns"] * 192 / 4096 > r["planes"]:
                 continue                                            # NAND conditions the model does not have
             ring = r.get("ring_mb", 8.39) * 1e6
             gap = r["att"] * r["layer_us"]
             m = channel([r.get("first", 0) * r["layer_us"]] + [gap] * (r["layers"] - 1), r["experts"], bool(r["stage"]),
-                        r["hbm_gbs"] * 1e3, ring, tr=r["tr_ns"] / 1e3, yields="oldrule" not in f.stem, m=MODELS[r.get("model", "m4")])
+                        r["hbm_gbs"] * 1e3, ring, tr=r["tr_ns"] / 1e3, dt=r["layer_us"] / 1000, yields="oldrule" not in f.stem,
+                        m=MODELS[r.get("model", "m4")], pins=r.get("res", 0))
             got = m["util"] * 192
             worst = max(worst, abs(got / r["hbf_gbs"] - 1))
             print(f"{r.get('model', 'm4'):5s} {r['case']:28s} RTL {r['hbf_gbs']:6.1f}  model {got:6.1f} GB/s   through HBM {r['staged_share']:.3f} {m['staged']:.3f}")

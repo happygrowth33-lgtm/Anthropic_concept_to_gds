@@ -73,6 +73,8 @@ def main():
     if top == "tb_m4":
         import m4
         m4.write_mem(build / "mem.hex")
+        m4.write_res(build / "res.hex")
+        plus.append(f"+res={build}/res.hex")
     r.test(hdl_toplevel=top, test_module=module, build_dir=build, extra_env=env, plusargs=plus,
            results_xml=str(build / "results.xml"))
 

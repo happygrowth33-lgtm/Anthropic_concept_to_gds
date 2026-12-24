@@ -15,13 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNS = [Path(p) for p in os.environ.get("FLOW_ROOT", str(ROOT / "build/flow")).split(":")]
 out = []
 for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.name):
-    m = re.fullmatch(r"(.+)_(asap7|gt3|gt2n)_(\d+)", run.name)
+    m = re.fullmatch(r"(.+)_(asap7|gt3|gt2n)_(\d+)(?:_(cg|L\d+))?", run.name)
     logs = run / f"logs/{m[2]}/{m[1]}/base" if m else None
     if not m or not (logs / "6_report.json").exists():
         continue
     f = json.loads((logs / "6_report.json").read_text())
     r = json.loads((logs / "5_2_route.json").read_text())
-    d = dict(block=m[1], node=m[2], clock_ps=int(m[3]),
+    d = dict(block=m[1], node=m[2], clock_ps=int(m[3]), **(dict(variant=m[4]) if m[4] else {}),
              cells=f["finish__design__instance__count__stdcell"],
              cell_um2=round(f["finish__design__instance__area__stdcell"], 1),
              core_um2=round(f["finish__design__core__area"], 1), die_um2=round(f["finish__design__die__area"], 1),

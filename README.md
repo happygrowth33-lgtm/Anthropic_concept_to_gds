@@ -9,12 +9,14 @@
 | 스텝마다 읽는 전문가 가중치 | 1.53 TB | 0.29 TB | 공개된 모양에서 계산, 페이지 여백 포함 |
 | HBF 스택 읽기, tR 2 µs | 3.07 TB/s | 3.07 TB/s | RTL 시뮬레이션, 채널 하나 × 16 |
 | 어텐션이 시간의 일부를 막을 때 | 23.5 %: 2.64 TB/s, HBM을 거치면 3.07 TB/s | 18 %: 2.73 TB/s, HBM을 거치면 3.07 TB/s | 위와 같음 |
-| 한 스텝 전체, 요청 128개, 문맥 294K | 2.96 TB/s, 사용자당 32.2 tok/s, 패키지 4,127 tok/s | 2.81 TB/s, 사용자당 136.1 tok/s, 패키지 17,425 tok/s | 성능 모델 (RTL 측정과 0.5 % 안에서 일치) |
+| 전문가 절반을 HBM에 고정해 둘 때 | – | 스택마다 4.04 TB/s (HBF 2.02 + HBM 2.02) | 위와 같음, 레이어마다 전문가 12개 |
+| 한 스텝 전체, 요청 128개, 문맥 294K | 2.96 TB/s, 사용자당 32.2 tok/s, 패키지 4,127 tok/s | 2.81 TB/s, 사용자당 136.1 tok/s, 패키지 17,425 tok/s | 성능 모델 (RTL 측정과 1.5 % 안에서 일치) |
 
 tR 3 µs에서는 스택 읽기가 2.80 TB/s로 내려간다(RTL). 공개된 발열 모델과 8 pJ/bit로 계산하면 85 °C를 지키며 계속 읽을 수 있는 속도는 0.94 TB/s다.
 
 - 채널당 플레인 128개와 tR 2~3 µs는 SK hynix America 논문의 가정이다. 실제 제품 값은 공개되지 않았다.
 - 두 모델 모두 크기와 모양이 같은 임의 값으로 돌린다. M4의 가중치는 공개되지 않았고, V4.1-Flash의 가중치는 내려받지 않았다.
+- 한 전문가에 토큰이 32개보다 많이 몰리면 HBM에 남긴 가중치로 나눠 계산한다. 여덟 중 하나에 네 묶음이 몰려도 스택 읽기는 3.07 TB/s 그대로였다(RTL, M4).
 - FP4 타일은 전문가의 입력도 FP4로 받는다. DeepSeek의 엔진은 입력을 FP8로 두고, vLLM의 Ascend 구현은 FP4로 둔다. V4.1-Flash에서 두 방식의 정확도 차이는 공개된 값을 찾지 못했다.
 - 목표에 못 미친 항목(발열, 읽기 교란 수명, 패키지 크기 등)은 `ontology/`에 그대로 적혀 있다.
 
@@ -38,6 +40,8 @@ pip install verilator==5.54.0 cocotb==2.1.0 numpy
 NAME=skh_2us TR=2000 SENSE=0,0 python tb/run.py bandwidth BANK_LG=5        # 채널 대역폭
 ATT=0.235 RING=0.5 LAYERS=4 EXPERTS=8 python tb/run.py m4 ROWS=2 HA_W=17   # M4 전문가, HBM을 거칠 때와 아닐 때
 MODEL=v41f ATT=0.18 RING=0.5 LAYERS=4 EXPERTS=26 python tb/run.py m4 ROWS=2 HA_W=17    # DeepSeek-V4.1-Flash 전문가
+MODEL=v41f HRATE=231 RING=0.3 ATT=0.5 RES=4 LAYERS=8 EXPERTS=12 python tb/run.py m4 ROWS=2 HA_W=17    # 전문가 1/3을 HBM에 고정
+python tb/mutate.py                                                        # 오류를 하나씩 심어 시험이 잡는지 본다
 python model/package_model.py --check && python model/explore.py           # 모델과 RTL 대조, 구성 탐색
 python ontology/build.py && python ontology/page.py                        # 지표를 다시 채우고 페이지를 만든다
 ```

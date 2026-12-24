@@ -1,9 +1,10 @@
-// One HBF channel over a list of layers, fixed time steps. Built and called by m4_model.py.
+// One HBF channel over a list of layers, fixed time steps. Built and called by package_model.py.
 //
 // The same rules as rtl/weight_stage.sv: a group of weights whose tokens are there goes to
 // tile A at link rate, any other group goes to an HBM ring and from there to tile B. Writes
 // for the layer in work go before reads; with `yields`, writes for a later layer wait for the
-// reads of the older one. Units: bytes and microseconds.
+// reads of the older one. The last `pins` experts of every layer live in HBM: they never come
+// over the link, tile B reads them when the ring needs nothing. Units: bytes and microseconds.
 #include <stdlib.h>
 
 #define NEVER 1e30
@@ -12,16 +13,16 @@ static double min(double a, double b) { return a < b ? a : b; }
 typedef struct { int part; double bytes; } staged_t;
 
 typedef struct {
-    int layers, experts, *todo;
+    int layers, experts, flash, *todo;                  // experts of a layer, those that come from flash
     double *ready, *left, t, dt, gather;                // ready, left: per part, a layer has 2 x experts of them
     const double *gaps;
 } work_t;
 
 // position in the stream -> 2 x expert + (0: gate+up, 1: down): G0 G1 D0 G2 D1 ... D(n-1)
 static int part_at(const work_t *w, long i) {
-    int per = 2 * w->experts, L = i / per, j = i % per;
+    int per = 2 * w->flash, L = i / per, j = i % per;
     int p = j == 0 ? 0 : j == per - 1 ? per - 1 : j % 2 ? j + 1 : j - 1;
-    return L * per + p;
+    return L * 2 * w->experts + p;
 }
 
 static void finish(work_t *w, int p, double n) {
@@ -33,21 +34,39 @@ static void finish(work_t *w, int p, double n) {
         for (int e = 0; e < w->experts; e++) w->ready[(L + 1) * per + 2 * e] = w->t + w->dt + w->gaps[L + 1];
 }
 
+// Tile B reads up to b bytes of the oldest pinned experts whose tokens are there; returns what it read.
+static double pinned(work_t *w, int *L, int per_s, double b) {
+    int per = 2 * w->experts, open = 0;
+    double sum = 0;
+    for (int k = per_s; k < per; k++) {
+        int p = *L * per + k;
+        if (w->left[p] < 1) continue;
+        open = 1;
+        if (b - sum <= 0) break;
+        if (w->ready[p] > w->t) continue;
+        double n = min(b - sum, w->left[p]);
+        sum += n;
+        finish(w, p, n);
+    }
+    *L += !open;
+    return sum;
+}
+
 // size[2]: bytes of a part on this channel, grp[2]: bytes of a group. out: us per layer, share of the link, ring peak, share through HBM
-int channel(const double *gaps, int layers, int experts, const double *size, const double *grp, int stage, int yields, double hbm,
+int channel(const double *gaps, int layers, int experts, const double *size, const double *grp, int stage, int yields, int pins, double hbm,
             double ring, double link, double tile, double buf_cap, double gather, double dt, int warm, double *out) {
-    long parts = 2L * layers * experts, i = 0;
-    work_t w = {layers, experts, malloc(layers * sizeof(int)), malloc(parts * sizeof(double)), malloc(parts * sizeof(double)), 0, dt, gather, gaps};
+    long all = 2L * layers * experts, parts = 2L * layers * (experts - pins), i = 0;       // in the model, in the stream
+    work_t w = {layers, experts, experts - pins, malloc(layers * sizeof(int)), malloc(all * sizeof(double)), malloc(all * sizeof(double)), 0, dt, gather, gaps};
     staged_t *s = malloc(parts * sizeof(staged_t));
     double *marks = calloc(layers, sizeof(double));
-    int n_s = 0, per = 2 * experts, rc = 0;
+    int n_s = 0, per = 2 * experts, per_s = per - 2 * pins, rc = 0, L_p = pins ? 0 : layers;      // L_p: oldest layer with pinned parts to do
     for (int L = 0; L < layers; L++) w.todo[L] = per;
-    for (long p = 0; p < parts; p++) w.ready[p] = p < per && p % 2 == 0 ? gaps[0] : NEVER, w.left[p] = size[p % 2];
-    double total = (double)layers * experts * (size[0] + size[1]), buf = 0, arrived = 0, used = 0, peak = 0, through = 0, t_end = -1;
+    for (long p = 0; p < all; p++) w.ready[p] = p < per && p % 2 == 0 ? gaps[0] : NEVER, w.left[p] = size[p % 2];
+    double total = (double)layers * (experts - pins) * (size[0] + size[1]), buf = 0, arrived = 0, used = 0, peak = 0, through = 0, t_end = -1;
     double g_left = 0, p_left = size[0];
     int mode = 0;                                       // of the current group: 0 not known, 1 live, 2 to the ring
 
-    while (i < parts || n_s) {
+    while (i < parts || n_s || L_p < layers) {
         if (arrived < total) {
             double n = min(min(link * dt, buf_cap - buf), total - arrived);
             buf += n, arrived += n;
@@ -62,6 +81,13 @@ int channel(const double *gaps, int layers, int experts, const double *size, con
                     s[k].bytes -= n, b -= n, h -= n, used -= n;
                     finish(&w, s[k].part, n);
                 }
+            }
+        if (yields && i < parts)                        // and so do pinned experts of an older layer
+            while (L_p < part_at(&w, i) / per && min(b, h) > 0) {
+                int L = L_p;
+                double n = pinned(&w, &L_p, per_s, min(b, h));
+                b -= n, h -= n;
+                if (n <= 0 && L == L_p) break;
             }
         while (i < parts && buf > 0) {
             int p = part_at(&w, i);
@@ -81,7 +107,7 @@ int channel(const double *gaps, int layers, int experts, const double *size, con
             if (mode == 1) a -= n, finish(&w, p, n);
             else h -= n, through += n, s[n_s - 1].bytes += n;
             if (p_left < 1) {
-                if (i % per == per - 1) marks[i / per] = w.t + dt;
+                if (i % per_s == per_s - 1) marks[i / per_s] = w.t + dt;
                 g_left = 0;
                 if (++i < parts) p_left = size[part_at(&w, i) % 2];
             }
@@ -97,11 +123,12 @@ int channel(const double *gaps, int layers, int experts, const double *size, con
         for (int k = 0; k < n_s; k++)
             if (s[k].bytes > 0 || (i < parts && s[k].part == part_at(&w, i))) s[m++] = s[k];
         n_s = m;
-        if (!n_s && i >= parts) break;
+        if (L_p < layers) { double n = pinned(&w, &L_p, per_s, b); b -= n, h -= n; }
+        if (!n_s && i >= parts && L_p >= layers) break;
         w.t += dt;
         if (w.t > 1e7) { rc = 1; break; }               // no progress
     }
-    double layer = experts * (size[0] + size[1]);
+    double layer = (experts - pins) * (size[0] + size[1]);
     if (warm) {
         double span = marks[layers - 1] - marks[warm - 1];
         out[0] = span / (layers - warm), out[1] = (layers - warm) * layer / link / span;

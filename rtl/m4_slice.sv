@@ -2,7 +2,9 @@
 //
 // The host announces parts (half experts) in flash order. Their pages are read at
 // once; the tokens may come later (tk_*). A part whose tokens are late passes
-// through HBM instead of stopping the flash stream.
+// through HBM instead of stopping the flash stream. An expert with more tokens than
+// a tile has rows gets them in lots, and experts may stay in HBM for good (rj_*),
+// see weight_stage.
 `default_nettype none
 module m4_slice #(
     parameter int BANK_LG = 5,                  // NAND planes per lane, 5 -> 128 per channel
@@ -11,8 +13,9 @@ module m4_slice #(
     parameter int ROWS    = 32,                 // tokens per tile
     parameter int XA_W    = 11,
     parameter int PART_LG = 6,
-    parameter int HA_W    = 19,
-    parameter int FIFO_LG = 9
+    parameter int HA_W    = 20,
+    parameter int FIFO_LG = 9,
+    parameter int HM_W    = HA_W                // HBM address; more than the ring when experts stay there
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -34,6 +37,17 @@ module m4_slice #(
     input  wire  [PART_LG-1:0]  tk_slot,
     input  wire  [6:0]          tk_tok,
     input  wire  [XA_W-1:0]     tk_x,
+    input  wire                 tk_last,
+    output logic                nx_valid,       // this slot can take its next lot
+    output logic [PART_LG-1:0]  nx_slot,
+    input  wire                 rj_valid,       // a part that stays in HBM, its tokens are there
+    output logic                rj_ready,
+    input  wire  [PART_LG+1:0]  rj_tag,
+    input  wire                 rj_kind,
+    input  wire  [1:0]          rj_layer,
+    input  wire  [HM_W-1:0]     rj_addr,
+    input  wire  [6:0]          rj_tok,
+    input  wire  [XA_W-1:0]     rj_x,
 
     input  wire                 x_we,
     input  wire  [$clog2(ROWS)-1:0] x_row,
@@ -56,16 +70,16 @@ module m4_slice #(
     // HBM, 256-byte words
     output logic                hw_valid,
     input  wire                 hw_ready,
-    output logic [HA_W-1:0]     hw_addr,
+    output logic [HM_W-1:0]     hw_addr,
     output logic [2047:0]       hw_data,
     output logic                hr_valid,
     input  wire                 hr_ready,
-    output logic [HA_W-1:0]     hr_addr,
+    output logic [HM_W-1:0]     hr_addr,
     input  wire                 hd_valid,
     input  wire  [2047:0]       hd_data,
 
     output logic [1:0]          y_valid,        // [0] tile A, live; [1] tile B, by way of HBM
-    output logic [1:0][7:0]     y_tag,
+    output logic [1:0][PART_LG+2:0] y_tag,      // {0, lot modulo 4, slot}, or {1, rj_tag}
     output logic [1:0][5:0]     y_grp,
     output logic [1:0][6:0]     y_row,
     output logic [1:0][3:0][7:0][57:0] y_data,
@@ -99,26 +113,34 @@ module m4_slice #(
     end
 
     logic [1:0]              sg_v, sg_r, w_v, w_r;
-    logic [1:0][PART_LG-1:0] sg_tag;
+    logic [1:0][PART_LG+2:0] sg_tag;
     logic [1:0][5:0]         sg_grp;
     logic [1:0][6:0]         sg_units, sg_tok;
     logic [1:0][XA_W-1:0]    sg_x;
     logic [1:0][2047:0]      w_d;
+    logic                    fb_we, fb_re;
+    logic [FIFO_LG-1:0]      fb_wa, fb_ra;
     assign ev_tile = w_v & w_r;
 
-    weight_stage #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W)) u_stage (
+    weight_stage #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W), .HM_W(HM_W)) u_stage (
         .clk, .rst_n, .cfg_stage, .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad,
-        .pt_valid(pt_go), .pt_ready(st_rdy), .pt_kind, .pt_layer, .pt_slot, .tk_valid, .tk_slot, .tk_tok, .tk_x,
+        .pt_valid(pt_go), .pt_ready(st_rdy), .pt_kind, .pt_layer, .pt_slot, .tk_valid, .tk_slot, .tk_tok, .tk_x, .tk_last,
+        .nx_valid, .nx_slot, .rj_valid, .rj_ready, .rj_tag, .rj_kind, .rj_layer, .rj_addr, .rj_tok, .rj_x,
         .i_valid(&l_v), .i_ready, .i_data(l_d),
-        .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data,
+        .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid,
+        .fb_we, .fb_waddr(fb_wa), .fb_re, .fb_raddr(fb_ra),
         .sg_valid(sg_v), .sg_ready(sg_r), .sg_tag, .sg_grp, .sg_units, .sg_x, .sg_tok,
-        .w_valid(w_v), .w_ready(w_r), .w_data(w_d));
+        .w_valid(w_v), .w_ready(w_r), .w_data(w_d[0]));
+    for (genvar p = 0; p < 4; p++) begin : back
+        ram_1r1w #(.AW(FIFO_LG), .DW(512)) u_fifo (
+            .clk, .we(fb_we), .waddr(fb_wa), .wdata(hd_data[p*512 +: 512]), .re(fb_re), .raddr(fb_ra), .rdata(w_d[1][p*512 +: 512]));
+    end
 
     // Both tiles hold the activations of every part: which one works on a group is
     // decided when its weights arrive.
     for (genvar t = 0; t < 2; t++) begin : tile
-        mac_tile_fp4 #(.ROWS(ROWS), .XA_W(XA_W)) u_mac (
-            .clk, .rst_n, .cfg_s32, .seg_valid(sg_v[t]), .seg_ready(sg_r[t]), .seg_tag(8'(sg_tag[t])), .seg_first(sg_grp[t]), .seg_groups(6'd1),
+        mac_tile_fp4 #(.ROWS(ROWS), .XA_W(XA_W), .TAG_W(PART_LG+3)) u_mac (
+            .clk, .rst_n, .cfg_s32, .seg_valid(sg_v[t]), .seg_ready(sg_r[t]), .seg_tag(sg_tag[t]), .seg_first(sg_grp[t]), .seg_groups(6'd1),
             .seg_units(sg_units[t]), .seg_x(sg_x[t]), .seg_tok(sg_tok[t]), .x_we, .x_row, .x_addr, .x_data,
             .w_valid(w_v[t]), .w_ready(w_r[t]), .w_data(w_d[t]),
             .y_valid(y_valid[t]), .y_tag(y_tag[t]), .y_grp(y_grp[t]), .y_row(y_row[t]), .y_data(y_data[t]));

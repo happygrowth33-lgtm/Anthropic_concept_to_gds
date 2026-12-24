@@ -28,18 +28,35 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("ring space reused under a read", "weight_stage.sv", "end else if (!gone[HA_W]) begin", "end else begin", "m4"),
     ("ring overfilled", "weight_stage.sv", "cfg_stage && ring_room", "cfg_stage", "m4"),
     ("read back without buffer space", "weight_stage.sv", "rs == R_READ && !f_res[FIFO_LG]", "rs == R_READ", "m4"),
-    ("staged group misnamed", "weight_stage.sv", "rq[rq_wp] <= {r_i, p_rp[r_i],", "rq[rq_wp] <= {r_i, 6'd0,", "m4"),
+    ("staged group misnamed", "weight_stage.sv", "{1'b0, p_lot[r_i], r_i, p_rp[r_i],", "{1'b0, p_lot[r_i], r_i, 6'd0,", "m4"),
     ("staged weights meet wrong tokens", "weight_stage.sv", "sg_x[1]     <= o_x;", "sg_x[1]     <= sg_x[0];", "m4"),
     ("page padding taken as weights", "weight_stage.sv", "else if (cfg_pad[s_kind] != '0)  ss <= S_PAD;", "else if (1'b0)  ss <= S_PAD;", "m4"),
+    # several lots of tokens, and none
+    ("weights of a further lot not kept", "weight_stage.sv", "ss <= s_more ? S_BOTH : S_LIVE;", "ss <= S_LIVE;", "m4"),
+    ("ring freed before the last lot", "weight_stage.sv", "snap_p <= !p_last[f_i] ? p_base[f_i] :", "snap_p <= !p_last[f_i] ? p_ra[f_i] :", "m4"),
+    ("part freed before the last lot", "weight_stage.sv", "fr_pop  <= f_ptr != s_ptr && p_last[f_i] &&", "fr_pop  <= f_ptr != s_ptr &&", "m4"),
+    ("lots not told apart", "weight_stage.sv", "{1'b0, p_lot[r_i], r_i, p_rp[r_i],", "{1'b0, 2'd0, r_i, p_rp[r_i],", "m4"),
+    ("second lot starts where the first ended", "weight_stage.sv", "p_ra[d_i]  <= p_base[d_i];", "p_ra[d_i]  <= p_ra[d_i];", "m4"),
+    ("next lot asked for too early", "weight_stage.sv", "!p_last[i] && p_str[i] && p_st[i] == p_rp[i];", "!p_last[i] && p_st[i] == p_rp[i];", "m4"),
+    ("weights nobody wants reach the tile", "weight_stage.sv", "ss == S_PICK && s_rdy && !s_nil &&", "ss == S_PICK && s_rdy &&", "m4"),
+    ("weights nobody wants fetched back", "weight_stage.sv", "want[i] <= p_rdy[i] && !p_nil[i] &&", "want[i] <= p_rdy[i] &&", "m4"),
+    # experts that stay in HBM
+    ("resident address wraps like the ring", "weight_stage.sv", "hr_addr <= r_job ? hr_addr + 1'b1 :", "hr_addr <=", "m4"),
+    ("resident group counted for a slot", "weight_stage.sv", "if (rq_push && !r_job) p_rp[r_i]", "if (rq_push) p_rp[r_i]", "m4"),
+    ("ring address moved by a resident part", "weight_stage.sv", "if (rq_push && !r_job) p_ra[r_i]", "if (rq_push) p_ra[r_i]", "m4"),
+    ("resident part one group short", "weight_stage.sv", "j_last   = j_grp == cfg_grps[rj_kind] - 1'b1;", "j_last   = j_grp == cfg_grps[rj_kind] - 6'd2;", "m4"),
+    ("resident part goes on at the old address", "weight_stage.sv", "j_grp == '0 ? rj_addr : j_ra", "j_ra", "m4"),
+    ("resident part named like a slot", "weight_stage.sv", "{1'b1, rj_tag, j_grp,", "{1'b0, rj_tag, j_grp,", "m4"),
     ("unit length with a scale per 32", "weight_stage.sv", "{units[5:0], 4'b0000}", "{units, 3'b000}", "m4s32"),
     # results stay right, only the speed drops
-    ("later layer does not give way", "weight_stage.sv", "w_hold <= hr_valid && p_layer[r_i] != p_layer[s_i];", "w_hold <= 1'b0;", "m4rate"),
+    ("later layer does not give way", "weight_stage.sv", "w_hold <= hr_valid && r_lay != p_layer[s_i];", "w_hold <= 1'b0;", "m4rate"),
 ]
 FUNC = dict(FUNC="1", LAYERS="3", EXPERTS="6")
 KIND = {"channel": ("channel", ["BANK_LG=4"], {}), "slice": ("slice", ["ROWS=16"], {}), "fp4": ("fp4", ["ROWS=8"], {}),
         "m4": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small")),
         "m4s32": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small32")),
-        "m4rate": ("m4", ["ROWS=4", "HA_W=13"], dict(MODEL="small", LAYERS="6", EXPERTS="24", ATT="0.235", FIRST="1", HRATE="96", RING="0.5", STAGE="1", MIN_GBS="130"))}
+        # real experts, results/m4_ROWS2_HA_W17_first*.json: 142.2 GB/s with the rule, 80.3 without
+        "m4rate": ("m4", ["ROWS=2", "HA_W=17"], dict(MODEL="m4", LAYERS="6", EXPERTS="8", ATT="0.235", FIRST="1", HRATE="96", RING="0.5", STAGE="1", MIN_GBS="130"))}
 
 
 def run(bug):
@@ -54,13 +71,13 @@ def run(bug):
     src.write_text(text.replace(good, bad))
     tests, args, env = KIND[kind]
     p = subprocess.run([sys.executable, str(d / "tb/run.py"), tests, *args], cwd=d, capture_output=True, text=True,
-                       env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1"}, timeout=600)
+                       env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1"}, timeout=1200)
     out = p.stdout + p.stderr
     failed = sorted({l.split()[1].split(".")[1] for l in out.splitlines() if " FAIL " in l and l.strip().startswith("**")})
     print(f"{'caught' if failed else 'MISSED'}  {name}: {', '.join(failed) or out[-300:]}", flush=True)
     return not failed
 
 
-ONLY = os.environ.get("ONLY", "").split(",")             # test sets, all if empty
+ONLY, MATCH = os.environ.get("ONLY", "").split(","), os.environ.get("MATCH", "")      # test sets, a word in the name; all if empty
 with ThreadPoolExecutor(int(os.environ.get("JOBS", 4))) as ex:
-    sys.exit(sum(ex.map(run, [b for b in BUGS if ONLY == [""] or b[4] in ONLY])))
+    sys.exit(sum(ex.map(run, [b for b in BUGS if (ONLY == [""] or b[4] in ONLY) and MATCH in b[0]])))

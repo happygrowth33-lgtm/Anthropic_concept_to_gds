@@ -15,9 +15,23 @@ export LEC_CHECK     = 0
 # The page-address table of the lane stays in flip-flops, 5.6 kbit with 256 slots.
 export SYNTH_MEMORY_MAX_BITS = 16384
 
+ifneq ($(strip $(LENGTH)),)
+# noc_wire: a strip of LENGTH x 20.5 um with the pins on its short sides
+export DIE_AREA       = 0 0 $(LENGTH) 20.52
+export CORE_AREA      = 1.08 1.08 $(shell expr $(LENGTH) - 2) 19.44
+export IO_CONSTRAINTS = /proj/flow/wire_pins.tcl
+# the first placement, without pins, finds no minimum in a strip that is almost empty
+export GPL_PLACE_IOS  = 1
+else
 export CORE_UTILIZATION  = $(UTIL)
 export CORE_ASPECT_RATIO = 1
 export CORE_MARGIN       = 2
+endif
+ifneq ($(strip $(GATE)),)
+# eight or more registers with the same enable share a clock gate
+export INFER_CLKGATES              = 1
+export INFER_CLKGATES_MIN_NET_SIZE = 8
+endif
 export TNS_END_PERCENT   = 100
 ifneq ($(NODE),asap7)
 export PLACE_DENSITY_LB_ADDON = 0.20

@@ -103,25 +103,24 @@ def scales_for(rng, n, i, per):
     return mxfp4_scale(rng.integers(top - 17, top + 1, (n, i // 32)), top)
 
 
-def stream_case(shape, tok, seed=20261224, per=PER):
-    """Weights of two experts and the activations of their two parts. Activation words always carry a scale per 16."""
+def stream_case(shape, tok, seed=20261224, per=PER, sets=1):
+    """Weights of two experts, and sets of activations for their two parts. Activation words always carry a scale per 16."""
     rng = np.random.default_rng(seed)
     w = [[(random_codes(rng, (o, i)), scales_for(rng, o, i, per)) for o, i in shape] for _ in range(2)]
-    x = [(random_codes(rng, (tok, i)), np.repeat(scales_for(rng, tok, i, per), per // 16, 1)) for _, i in shape]
+    x = [[(random_codes(rng, (tok, i)), np.repeat(scales_for(rng, tok, i, per), per // 16, 1)) for _, i in shape] for _ in range(sets)]
     return w, x
 
 
-def stream_expected(shape, tok):
-    """(expert, part, group, row) -> the 32 results as the bench prints them."""
-    w, x = stream_case(shape, tok)
+def stream_expected(shape, tok, sets=1):
+    """(expert, part, set, group, row) -> the 32 results as the bench prints them."""
+    w, x = stream_case(shape, tok, sets=sets)
     out = {}
-    for e in range(2):
-        for k in range(2):
-            y = matmul64(*w[e][k], *x[k])
-            for g in range(y.shape[1] // 32):
-                for t in range(tok):
-                    v = sum((int(b) & ((1 << 58) - 1)) << (58 * i) for i, b in enumerate(y[t, g * 32:g * 32 + 32]))
-                    out[e, k, g, t] = f"{v:0464x}"
+    for e, k, j in np.ndindex(2, 2, sets):
+        y = matmul64(*w[e][k], *x[j][k])
+        for g in range(y.shape[1] // 32):
+            for t in range(tok):
+                v = sum((int(b) & ((1 << 58) - 1)) << (58 * i) for i, b in enumerate(y[t, g * 32:g * 32 + 32]))
+                out[e, k, j, g, t] = f"{v:0464x}"
     return out
 
 
@@ -133,6 +132,18 @@ def matmul64(w, sw, x, sx):
     fw, fx = fp4_int(w).reshape(o, b, 16).astype(np.int64), fp4_int(x).reshape(-1, b, 16).astype(np.int64)
     dot = np.einsum("obk,tbk->tob", fw, fx, optimize=True)
     return np.einsum("tob,ob,tb->to", dot, scale_int(sw), scale_int(sx), optimize=True)
+
+
+def write_res(path):
+    """HBM image of the same two experts, 256-byte words, no page padding. Returns (words of an expert, of its gate+up part)."""
+    w, _ = stream_case(SHAPE, 1)
+    rows = []
+    for e in range(2):
+        lanes = [pack_groups(*w[e][k]) for k in range(2)]                                   # 4 x beats x 64
+        rows += [r[::-1].tobytes().hex() for part in lanes for r in part.transpose(1, 0, 2).reshape(-1, 256)]
+    with open(path, "w") as f:
+        f.write("\n".join(rows) + "\n")
+    return len(rows) // 2, lanes[0].shape[1]
 
 
 def write_mem(path):
