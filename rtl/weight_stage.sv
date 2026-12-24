@@ -31,7 +31,8 @@ module weight_stage #(
     input  wire                 cfg_stage,      // 0: the stream waits for its tokens
     input  wire  [HA_W:0]       cfg_ring,       // ring space in use, at most 2**HA_W words
     input  wire  [1:0][5:0]     cfg_grps,       // [0] gate+up, [1] down: groups on this channel
-    input  wire  [1:0][6:0]     cfg_units,      // inputs / 128, nine beats each
+    input  wire                 cfg_s32,        // 0: a scale per 16 weights, 1: per 32
+    input  wire  [1:0][6:0]     cfg_units,      // inputs / 128, nine beats each; with cfg_s32 inputs / 256, 17 beats
     input  wire  [1:0][5:0]     cfg_pad,        // beats that fill the last flash page
 
     // parts in stream order; the slot number names the part until it is released
@@ -78,8 +79,8 @@ module weight_stage #(
     typedef logic [PART_LG-1:0] slot_t;
     typedef logic [HA_W:0]      ptr_t;          // one bit more than the address: full and empty differ
 
-    function automatic logic [9:0] beats_of(input logic [6:0] units);
-        return {units, 3'b000} + 10'(units);
+    function automatic logic [9:0] beats_of(input logic [6:0] units);      // below 1,024: 14,464 or 15,360 inputs
+        return (cfg_s32 ? {units[5:0], 4'b0000} : {units, 3'b000}) + 10'(units);
     endfunction
 
     // --------------------------------------------------------------- part table

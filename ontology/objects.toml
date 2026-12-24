@@ -65,6 +65,38 @@ read = "원문"
 gave = "토큰과 레이어마다 256바이트 벡터 하나만 저장하는 어텐션"
 
 [[source]]
+id = "dsv41"
+short = "DeepSeek-V4.1 보고서"
+name = "DeepSeek-V4.1-Flash 보고서"
+url = "https://arxiv.org/abs/2609.19969"
+read = "원문"
+gave = "MoE 레이어 40개, 레이어당 전문가 384개 중 6개 사용, 전문가 하나 3 × 5,120 × 2,304 가중치, 찾아보기 표 197B, KV는 토큰당 890바이트"
+
+[[source]]
+id = "deepinfer"
+short = "DeepInfer 코드"
+name = "DeepInfer, DeepSeek의 공식 추론 엔진"
+url = "https://github.com/deepseek-ai/DeepInfer"
+read = "원문"
+gave = "전문가 가중치는 32개마다 2의 거듭제곱 배율 하나인 FP4, 입력은 FP8. 한 스텝에 토큰 6개 계산"
+
+[[source]]
+id = "vllm_ds"
+short = "vLLM 레시피"
+name = "vLLM의 DeepSeek-V4.1-Flash 레시피와 Ascend 구현 글"
+url = "https://raw.githubusercontent.com/vllm-project/vllm/main/recipes/models/deepseek-ai/DeepSeek-V4.1-Flash.yaml"
+read = "원문"
+gave = "12월 14일 가중치의 구성은 9월 공개본과 같음. Ascend 구현은 전문가의 입력도 FP4로 계산"
+
+[[source]]
+id = "infx"
+short = "InferenceX 채택 길이"
+name = "InferenceX의 채택 길이 측정"
+url = "https://github.com/SemiAnalysisAI/InferenceX/blob/main/inferencex-e2e/infx/golden_al_distribution/deepseek-v4.1-flash__dspark__native__probabilistic-block.yaml"
+read = "원문"
+gave = "초안 5개일 때 스텝당 3.51개 채택. 9월 공개 가중치에서 잰 값이고, 12월 가중치에서는 한 사용자가 3.50개를 쟀다"
+
+[[source]]
 id = "flashaccel"
 name = "FlashAccel"
 url = "https://arxiv.org/abs/2607.10186"
@@ -262,7 +294,8 @@ at = "2026-12-24T20:56:35Z"
 quote = "일반 open weight model ( deepseek 가장 최신 버젼 ) 도 같이 계산해줘 / v4.1 flash 만 해도되고"
 effect = "M4에만 맞춘 설계인지 다른 공개 모델로 확인"
 before = "M4 하나"
-after = "M4와 DeepSeek-V4.1-Flash"
+after = "M4와 DeepSeek-V4.1-Flash. 한 회로가 두 모델의 가중치 형식을 모두 받음"
+moved = ["ds_gap_off", "ds_gap_on"]
 
 [[decision]]
 id = "explore"
@@ -273,7 +306,7 @@ at = "2026-12-24T20:59:56Z"
 quote = "Architecturing Exploration 은 잘 하고 있니? 어떤 메트릭스로 어떤 루프라인에 도달 하는 거야?"
 effect = "성능만 보던 탐색에 면적, 전력, 발열, 패키지 크기를 추가"
 before = "성능 축 다섯 개"
-after = "제약까지 넣은 비교 (진행 중)"
+after = "두 모델, 구성 2,560가지를 성능·전력·발열·패키지 크기로 비교"
 
 # ------------------------------------------------------------------ 설계 제안
 [[decision]]
@@ -301,6 +334,14 @@ by = "설계"
 at = "2026-12-24T20:58:00Z"
 effect = "HBM이 느릴 때 링이 비지 않아 처리량이 무너지던 문제를 없앰. 채널당 HBM 96 GB/s에서 잰 값"
 moved = ["rule_off", "rule_on"]
+
+[[decision]]
+id = "d_scale"
+short = "배율은 미리 변환"
+name = "DeepSeek의 배율은 저장할 때 변환"
+by = "설계"
+at = "2026-12-24T21:15:00Z"
+effect = "곱셈기는 그대로 두고 배율이 오는 간격만 바꿔 두 형식을 받음. 대신 전문가의 입력도 FP4여야 함"
 
 # ------------------------------------------------------------------ 낸드 조건
 [[scenario]]
@@ -452,6 +493,18 @@ changed_by = ["use_m4", "explore"]
 satisfied_by = ["package", "stage", "attn"]
 
 [[requirement]]
+id = "other_model"
+short = "DeepSeek도 같은 속도로"
+name = "DeepSeek-V4.1-Flash도 같은 회로에서 95 % 이상 읽는다"
+why = "전문가가 M4의 1/3 크기이고 배율이 32개마다 하나라서, 회로가 M4에만 맞춰졌는지 드러난다"
+formula = "3.072 TB/s × 95 % = 2.92 TB/s"
+target = 2.918
+unit = "TB/s"
+derived_from = ["dsv41", "deepinfer", "vllm_ds", "infx"]
+changed_by = ["deepseek", "d_scale"]
+satisfied_by = ["tile4", "stage", "package"]
+
+[[requirement]]
 id = "fp8_rate"
 short = "FP8 어텐션 속도"
 name = "어텐션이 전문가 읽기 시간의 1/4 안에 끝난다"
@@ -491,7 +544,7 @@ satisfied_by = ["nand", "package"]
 id = "wear"
 short = "읽기 교란과 수명"
 name = "읽기 교란으로 다시 쓰는 횟수가 수명 안에 든다"
-why = "전부 읽는 방식은 모든 페이지를 스텝마다 읽는다. 목표 5년은 서버 사용 기간으로 잡은 설계 가정"
+why = "전부 읽는 방식은 모든 페이지를 스텝마다 읽는다. DeepSeek-V4.1-Flash는 M4보다 5.3배 자주 읽어서 같은 자리만 다시 쓰면 0.3년이고, 스택의 빈자리까지 돌려 쓰면 두 모델 모두 약 2년이다. 목표 5년은 서버 사용 기간으로 잡은 설계 가정"
 formula = "블록당 100만 번 읽으면 다시 쓰기, 쓰기 수명 10만 번 → 약 1.5년(256페이지 블록)"
 target = 5.0
 unit = "년"
@@ -601,6 +654,13 @@ facts = "전문가 1.52 TB(FP4), 토큰과 레이어마다 전문가 연산 881M
 derived_from = ["m4", "mflash", "msa2"]
 changed_by = ["use_m4"]
 
+[[workload]]
+id = "v41f_model"
+name = "DeepSeek-V4.1-Flash"
+facts = "전문가 0.29 TB(FP4), 레이어 40개, 토큰과 레이어마다 전문가 연산 425M FLOP, 찾아보기 표 0.21 TB도 HBF에"
+derived_from = ["dsv41", "deepinfer", "vllm_ds", "infx"]
+changed_by = ["deepseek"]
+
 # ---------------------------------------------------------------------- 검증
 [[verification]]
 id = "v_channel"
@@ -635,6 +695,12 @@ files = ["results/m4_ROWS2_HA_W17_gap_a.json", "results/m4_ROWS2_HA_W17_gap_b.js
          "results/m4_ROWS2_HA_W17_ring.json", "results/m4_ROWS2_HA_W17_base3.json", "results/m4_ROWS2_BANK_LG2_HA_W17_blk.json"]
 
 [[verification]]
+id = "v_ds"
+name = "DeepSeek 연속 스트리밍"
+command = "MODEL=v41f ATT=0,0.18,0.35,0.45 RING=0.5 LAYERS=4 EXPERTS=26 NAME=v41f python tb/run.py m4 ROWS=2 HA_W=17"
+files = ["results/m4_ROWS2_HA_W17_v41f.json"]
+
+[[verification]]
 id = "v_roof"
 name = "roofline 실측"
 command = "ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof python tb/run.py m4 ROWS=32"
@@ -643,8 +709,8 @@ files = ["results/m4_ROWS32_roof.json"]
 [[verification]]
 id = "v_model"
 name = "패키지 성능 모델"
-command = "python model/m4_model.py --check && python model/m4_model.py"
-files = ["results/m4_model.json"]
+command = "python model/package_model.py --check && python model/package_model.py"
+files = ["results/package_model.json"]
 
 [[verification]]
 id = "v_layout"
@@ -888,8 +954,8 @@ id = "util"
 name = "스텝 전체의 HBF 사용률"
 unit = ""
 basis = "model"
-file = "results/m4_model.json"
-where = { requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
+file = "results/package_model.json"
+where = { model = "m4", ctx = 114, requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
 field = "util"
 measures = ["step_util"]
 under = ["n2"]
@@ -900,8 +966,8 @@ id = "util_nohbm"
 name = "같은 조건, HBM을 거치지 않을 때"
 unit = ""
 basis = "model"
-file = "results/m4_model.json"
-where = { requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = false, link_gbs = 192.0 }
+file = "results/package_model.json"
+where = { model = "m4", ctx = 114, requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = false, link_gbs = 192.0 }
 field = "util"
 measures = ["step_util"]
 under = ["n2"]
@@ -909,12 +975,77 @@ evidence = ["v_model"]
 reference = true
 
 [[metric]]
+id = "ds_gap_off"
+name = "DeepSeek 전문가, 어텐션이 18 %를 막을 때, HBM 없이"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_v41f.json"
+where = { att = 0.18, stage = 0 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["other_model"]
+under = ["n2"]
+evidence = ["v_ds"]
+reference = true
+
+[[metric]]
+id = "ds_gap_on"
+name = "DeepSeek 전문가, 어텐션이 18 %를 막을 때, HBM을 거쳐"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_v41f.json"
+where = { att = 0.18, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["other_model"]
+under = ["n2"]
+evidence = ["v_ds"]
+
+[[metric]]
+id = "ds_gap_on45"
+name = "DeepSeek 전문가, 어텐션이 45 %를 막을 때, HBM을 거쳐"
+unit = "TB/s"
+basis = "rtl"
+file = "results/m4_ROWS2_HA_W17_v41f.json"
+where = { att = 0.45, stage = 1 }
+field = "hbf_gbs"
+scale = 0.016
+measures = ["other_model"]
+under = ["n2"]
+evidence = ["v_ds"]
+
+[[metric]]
+id = "ds_step114"
+name = "스텝 전체의 읽기 속도, 문맥 114K 토큰"
+unit = "TB/s"
+basis = "model"
+file = "results/package_model.json"
+where = { model = "v41f", ctx = 114, requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
+field = "util"
+scale = 3.072
+measures = ["other_model"]
+under = ["n2"]
+evidence = ["v_model"]
+
+[[metric]]
+id = "ds_step294"
+name = "스텝 전체의 읽기 속도, 문맥 294K 토큰"
+unit = "TB/s"
+basis = "model"
+file = "results/explore.json"
+where = { model = "v41f", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294 }
+field = "stack_tbs"
+measures = ["other_model"]
+under = ["n2"]
+evidence = ["v_explore"]
+
+[[metric]]
 id = "interposer"
 name = "기준 구성에 필요한 인터포저 (틈 없이)"
 unit = "mm²"
 basis = "model"
 file = "results/explore.json"
-where = { hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294 }
+where = { model = "m4", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294 }
 field = "interposer"
 below = true
 measures = ["fits"]

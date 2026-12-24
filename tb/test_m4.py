@@ -1,10 +1,12 @@
-"""MiniMax M4 experts, layer after layer, from HBF through HBM or directly into the FP4 tile.
+"""Experts of MiniMax M4 or DeepSeek-V4.1-Flash, layer after layer, from HBF through HBM or directly into the FP4 tile.
 
 Every result is compared with exact integers. The runs differ in how long the tokens
 of a layer take to arrive (attention) and in whether the stream may pass through HBM.
+  MODEL=<m4, v41f, small, small32>  shape of the experts and numbers per scale, see m4.py
   ATT=<fractions of a layer's stream time>  STAGE=<0,1>  LAYERS, EXPERTS  TR, SENSE  HRATE=<HBM bytes per cycle>
   RING=<fractions of a layer the ring may hold, default all of 2**HA_W words>  TOK=<tokens per expert>
   FIRST=<fraction of a layer before the first tokens, stands for draft model and dense layers>
+  MIN_GBS=<fail below this read rate of the channel>
 """
 import json
 import os
@@ -26,7 +28,7 @@ TR, SENSE = int(E("TR", 2000)), [int(v) for v in E("SENSE", "0,0").split(",")]
 LAYERS, EXPERTS = int(E("LAYERS", 4)), int(E("EXPERTS", 8))
 HRATE = [int(v) for v in E("HRATE", "205").split(",")]
 RING = [float(v) for v in E("RING", "0").split(",")]
-SHAPE = m4.SMALL if E("SMALL") else m4.FULL
+SHAPE = m4.SHAPE
 seen, rows = 0, []
 
 
@@ -34,9 +36,10 @@ def shape_cfg():
     """Groups on this channel, units per group, padding beats and pages of the two parts."""
     out = dict(grps=[], units=[], pad=[], pages=[])
     for o, i in SHAPE:
-        beats = o // 32 * (i // 128) * 9
+        units = i // (8 * m4.PER)
+        beats = o // 32 * units * (m4.PER // 2 + 1)
         out["grps"].append(o // 32)
-        out["units"].append(i // 128)
+        out["units"].append(units)
         out["pages"].append(-(-beats // 64))
         out["pad"].append(-beats % 64)
     return out
@@ -52,7 +55,7 @@ async def run(dut, name, att=0.0, stage=1, hrate=205, layers=LAYERS, experts=EXP
         words = min(words, round(ring * layer_ns * 192 / 256))
     v = lambda a, bits: sum(int(b) << (bits * i) for i, b in enumerate(a))
     cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
-    for k, val in dict(cfg_stage=stage, cfg_ring=words, cfg_grps=v(c["grps"], 6), cfg_units=v(c["units"], 7), cfg_pad=v(c["pad"], 6),
+    for k, val in dict(cfg_stage=stage, cfg_ring=words, cfg_s32=int(m4.PER == 32), cfg_grps=v(c["grps"], 6), cfg_units=v(c["units"], 7), cfg_pad=v(c["pad"], 6),
                        cfg_pages=v(c["pages"], 16), cfg_tr=tr, cfg_tr_blk=sense[1], cfg_tr_wl=sense[0],
                        cfg_lat=100, cfg_rate=192, cfg_hrate=hrate, cfg_hlat=150, cfg_retry_pm=retry, cfg_layers=layers,
                        cfg_experts=experts, cfg_first=round(first * layer_ns), cfg_att=round(att * layer_ns), cfg_gather=gather, cfg_pitch=m4.PITCH, cfg_tok=tok,
@@ -105,7 +108,7 @@ async def run(dut, name, att=0.0, stage=1, hrate=205, layers=LAYERS, experts=EXP
     assert int(dut.n_hr.value) * 256 == staged
     trace = [list(map(int, ln.split())) for ln in (WORK / "y.hex.trace").read_text().split("\n")[:-1]]
     start = max(i for i, r in enumerate(trace) if r[0] == 0)
-    rows.append(dict(case=name, tr_ns=tr, tr_wl=sense[0], tr_blk=sense[1], planes=4 << P.get("BANK_LG", 5), rows=ROWS, tokens=tok,
+    rows.append(dict(case=name, model=m4.MODEL, tr_ns=tr, tr_wl=sense[0], tr_blk=sense[1], planes=4 << P.get("BANK_LG", 5), rows=ROWS, tokens=tok,
                      layers=layers, experts=experts, layer_us=round(layer_ns / 1000, 1), first=first, att=att, stage=stage, hbm_gbs=hrate, ring_mb=round(words * 256 / 1e6, 2),
                      hbf_gbs=round(total / span, 1), stack_tbs=round(total / span * 16 / 1000, 2), staged_share=round(staged / total, 4),
                      finish_us=round((int(dut.cycles.value) - t0) / 1000, 1), results=want * 32,
@@ -113,6 +116,7 @@ async def run(dut, name, att=0.0, stage=1, hrate=205, layers=LAYERS, experts=EXP
                      trace=[r[1:] for r in trace[start:]]))
     OUT.write_text("[" + ",\n ".join(json.dumps(r) for r in rows) + "]\n")
     dut._log.info("M4 " + " ".join(f"{k}={v}" for k, v in rows[-1].items() if k != "trace"))
+    assert rows[-1]["hbf_gbs"] >= float(E("MIN_GBS", 0)), f"{rows[-1]['hbf_gbs']} GB/s"
     return rows[-1]
 
 

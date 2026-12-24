@@ -22,7 +22,8 @@ graph = json.loads((HERE / "graph.json").read_text())
 obj = {o["id"]: o for o in graph["objects"]}
 load = lambda name: json.loads((RES / name).read_text())
 sys.path.insert(0, str(ROOT / "model"))
-from explore import NAND, ROWS                  # noqa: E402
+from explore import HBF_GB, NAND, ROWS          # noqa: E402
+from package_model import MODELS, roof_points   # noqa: E402
 
 
 def pick(rows, **want):
@@ -32,13 +33,18 @@ def pick(rows, **want):
 
 
 # ------------------------------------------------------------------- roofline
-roof = [dict(tok=r["tokens"], x=round(r["stack_tflops"] / (r["hbf_gbs"] * 0.016), 3), y=r["stack_tflops"], bw=round(r["hbf_gbs"] * 0.016, 3))
-        for r in load("m4_ROWS32_roof.json")]
+roof = {m: roof_points(m) for m in MODELS}
 explore = load("explore.json")
-base = [{k: r[k] for k in ("n", "nand", "util", "stack_tbs", "tok_s_user", "tok_s", "roof_user", "step_ms", "watt", "memory_watt", "mj_token", "hbf_stack_watt")}
+base = [{k: r[k] for k in ("model", "n", "nand", "util", "stack_tbs", "tok_s_user", "tok_s", "roof_user", "step_ms", "watt", "memory_watt", "mj_token", "hbf_stack_watt", "fp4_pflops")}
         for r in explore if (r["hbf"], r["hbm"], r["f8"], r["ctx"]) == (4, 8, 2.5, 294)]
-space = [[r["hbf"], r["hbm"], r["f8"], r["n"], r["nand"], r["tok_s_user"], r["tok_s"], r["util"], r["memory_watt"], r["mj_token"], int(bool(r.get("pareto")))]
-         for r in explore if not r["fails"] and r["ctx"] == 294]
+space = {m: [[r["hbf"], r["hbm"], r["f8"], r["n"], r["nand"], r["tok_s_user"], r["tok_s"], r["util"], r["memory_watt"], r["mj_token"], int(bool(r.get("pareto")))]
+             for r in explore if not r["fails"] and r["ctx"] == 294 and r["model"] == m] for m in MODELS}
+# published serving speeds: M4 report, section 3; DeepSeek's decode chart, 128 requests per GPU
+PUB = {"m4": ("1,589", "Ascend 950DT, 사용자당 100 tok/s"), "v41f": ("약 23,900", "NVIDIA GPU 64개로 디코드만, 사용자당 187 tok/s, 문맥 131K")}
+models = {k: dict(gb=round(m.model_b / 1e9), extra=round(m.flash_extra / 1e9), stacks=-int(-(m.model_b + m.flash_extra) // (HBF_GB * 1e9)), fixed=round(m.fixed_w / 1e9, 1),
+                  kv=round(m.kv(294) / 1e9, 2), qtok=m.qtok, topk=m.topk, accept=m.accept, pub=PUB[k]) for k, m in MODELS.items()}
+small = {k: min((r for r in explore if (r["model"], r["n"], r["nand"], r["ctx"], r["f8"]) == (k, 128, "2us", 294, 2.5) and not r["fails"]), key=lambda r: (r["interposer"], r["hbf"] + r["hbm"]))
+         for k in MODELS}
 dropped = {}
 for r in explore:
     for f in r["fails"]:
@@ -75,7 +81,7 @@ keep = {"source": ("name", "url", "read", "gave"), "decision": ("name", "by", "a
         "verification": ("name", "command", "found")}
 data = dict(obj={t: [{"id": o["id"], **{k: o[k] for k in ks + ("short",) if k in o}} for o in graph["objects"] if o["type"] == t] for t, ks in keep.items()},
             nand={k: round(v * 0.016, 3) for k, v in NAND.items()}, peak=round(ROWS * 512 * 2 / 1e3, 1),      # TB/s per stack; TFLOPS per stack at 1 GHz
-            repo=repo, roof=roof, base=base, space=space, dropped=dropped, designs=sum(r["ctx"] == 294 for r in explore),
+            repo=repo, roof=roof, base=base, space=space, models=models, small=small, open=load("open_models.json"), stack_gb=HBF_GB, dropped=dropped, designs=sum(r["ctx"] == 294 for r in explore),
             off=trace(0.235, 0), on=trace(0.235, 1), shots=shots)
 
 
@@ -90,4 +96,4 @@ html = (HERE / "page.html").read_text()
 html = re.sub(r"\[\[(\w+)(?::([^\]]+))?\]\]", value, html)
 html = html.replace("/*DATA*/", json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
 (HERE / "index.html").write_text(html)
-print(f"ontology/index.html {len(html) / 1024:.0f} KB, {len(space)} designs drawn, {len(shots)} layouts")
+print(f"ontology/index.html {len(html) / 1024:.0f} KB, {sum(map(len, space.values()))} designs drawn, {len(shots)} layouts")

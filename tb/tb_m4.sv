@@ -12,6 +12,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
     input  wire         rst_n,
     input  wire         cfg_stage,
     input  wire  [31:0] cfg_ring,                       // 256-byte words, at most 2**HA_W
+    input  wire         cfg_s32,
     input  wire  [1:0][5:0]  cfg_grps,
     input  wire  [1:0][6:0]  cfg_units,
     input  wire  [1:0][5:0]  cfg_pad,
@@ -61,7 +62,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
         .r_valid(hrv), .r_ready(hrr), .r_addr(hra), .d_valid(hdv), .d_data(hdd), .n_w(n_hw), .n_r(n_hr));
 
     m4_slice #(.ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .PART_LG(PART_LG)) dut (
-        .clk, .rst_n, .cfg_stage, .cfg_ring(cfg_ring[HA_W:0]), .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages,
+        .clk, .rst_n, .cfg_stage, .cfg_ring(cfg_ring[HA_W:0]), .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages,
         .pt_valid(ptv), .pt_ready(ptr), .pt_kind(ptk), .pt_layer(2'(an_l)), .pt_page(ptp), .pt_slot(pts),
         .tk_valid(tkv), .tk_slot(tks), .tk_tok(cfg_tok), .tk_x(tkx), .x_we, .x_row, .x_addr, .x_data,
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru),
@@ -150,7 +151,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
             tkv <= hit >= 0;
             if (hit >= 0) begin
                 tks <= PART_LG'(hit);
-                tkx <= slot_k[hit] ? XA_W'(cfg_units[0]) << 3 : '0;
+                tkx <= slot_k[hit] ? XA_W'(cfg_units[0]) << (cfg_s32 ? 4 : 3) : '0;
                 slot_open[hit] = 0;
             end
             // traffic

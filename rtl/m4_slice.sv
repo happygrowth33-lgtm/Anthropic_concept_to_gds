@@ -18,6 +18,7 @@ module m4_slice #(
     input  wire                 rst_n,
     input  wire                 cfg_stage,
     input  wire  [HA_W:0]       cfg_ring,       // HBM words the ring may use
+    input  wire                 cfg_s32,        // a scale per 32 weights (MXFP4) instead of 16
     input  wire  [1:0][5:0]     cfg_grps,
     input  wire  [1:0][6:0]     cfg_units,
     input  wire  [1:0][5:0]     cfg_pad,
@@ -106,7 +107,7 @@ module m4_slice #(
     assign ev_tile = w_v & w_r;
 
     weight_stage #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W)) u_stage (
-        .clk, .rst_n, .cfg_stage, .cfg_ring, .cfg_grps, .cfg_units, .cfg_pad,
+        .clk, .rst_n, .cfg_stage, .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad,
         .pt_valid(pt_go), .pt_ready(st_rdy), .pt_kind, .pt_layer, .pt_slot, .tk_valid, .tk_slot, .tk_tok, .tk_x,
         .i_valid(&l_v), .i_ready, .i_data(l_d),
         .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data,
@@ -117,7 +118,7 @@ module m4_slice #(
     // decided when its weights arrive.
     for (genvar t = 0; t < 2; t++) begin : tile
         mac_tile_fp4 #(.ROWS(ROWS), .XA_W(XA_W)) u_mac (
-            .clk, .rst_n, .seg_valid(sg_v[t]), .seg_ready(sg_r[t]), .seg_tag(8'(sg_tag[t])), .seg_first(sg_grp[t]), .seg_groups(6'd1),
+            .clk, .rst_n, .cfg_s32, .seg_valid(sg_v[t]), .seg_ready(sg_r[t]), .seg_tag(8'(sg_tag[t])), .seg_first(sg_grp[t]), .seg_groups(6'd1),
             .seg_units(sg_units[t]), .seg_x(sg_x[t]), .seg_tok(sg_tok[t]), .x_we, .x_row, .x_addr, .x_data,
             .w_valid(w_v[t]), .w_ready(w_r[t]), .w_data(w_d[t]),
             .y_valid(y_valid[t]), .y_tag(y_tag[t]), .y_grp(y_grp[t]), .y_row(y_row[t]), .y_data(y_data[t]));

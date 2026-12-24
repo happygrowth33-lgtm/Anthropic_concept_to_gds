@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Architecture exploration: which package gets how close to the HBF roofline, and what stops it.
 
-  python model/explore.py      sweep, results/explore.json, table of the Pareto points
+  python model/explore.py      sweep for both models, results/explore.json, table of the Pareto points
 
-Performance comes from m4_model.package(), which reproduces the RTL runs within 0.5 %.
+Performance comes from package_model.package(), whose channel model reproduces the RTL runs within 0.5 %.
 This file adds what a package has to pay for it: HBF and HBM capacity, die edge, interposer,
 power per token and heat. Every constant names its source; "assumed" marks our own choice.
 
@@ -15,15 +15,13 @@ import json
 from itertools import product
 from pathlib import Path
 
-import m4_model as m4
+import package_model as pm
 
 ROOT = Path(__file__).resolve().parent.parent
 
 # ------------------------------------------------------------------ capacity
 HBF_GB = 512 * 2**30 / 1e9               # OCP HBF 0.7.0: 512 GiB per stack
 HBM_GB, HBM_TBS = 36.0, 2.4              # HBM4 12-high; 2.4 TB/s is Rubin's 19.2 over 8 stacks (2611.08299)
-KV_GB = {114: 0.475, 294: 0.787}         # HBM per request at 114K and at the median 294K context (derived from 2612.09588)
-SCAN_MB = 18 * 68 / 1e3                  # MB of index keys read per 1K tokens of context, request and step (2612.07395)
 
 # ------------------------------------------------------------ die edge, interposer
 DIE = (26.0, 33.0)                       # reticle, mm (2611.35524)
@@ -50,16 +48,14 @@ def layout(block, node):
 def placement(hbf, hbm):
     """Smallest arrangement with every stack on a compute-die edge: dies, interposer mm2 without gaps."""
     w, h = DIE
-    long1, long2 = h, 2 * w                                         # one die: 33 mm sides, two dies side by side: 52 mm sides
-    for dies, side, short in ((1, long1, w), (2, long2, h)):
-        for on_side in range(hbf // 2 + hbf % 2 + 1):               # HBF on each long side, the rest on the short sides
-            a = on_side
+    for dies, side, short in ((1, h, w), (2, 2 * w, h)):            # one die: 33 mm sides, two dies side by side: 52 mm sides
+        for a in range(hbf // 2 + hbf % 2 + 1):                     # HBF on each long side, the rest on the short sides
             rest = hbf - 2 * a
             b = -(-hbm // 2)
             if rest < 0 or b * HBM_WH[0] + a * HBF_WH[0] > side or -(-rest // 2) * HBF_WH[0] > short - IO_EDGE:
                 continue
             depth = max(HBM_WH[1] if b else 0, HBF_WH[1] if a else 0)
-            width = side + 2 * (HBF_WH[1] if rest else 0)
+            width = side + min(rest, 2) * HBF_WH[1]
             return dies, width * (short + 2 * depth)
     return None, None
 
@@ -68,26 +64,18 @@ NAND = {"2us": 192.0, "3us": 174.8, "4us": 131.1, "heat": HEAT_TBS * 1e3 / 16}  
 
 
 def design(a):
-    hbf, hbm, f8, n, nand, ctx = a
-    r = dict(hbf=hbf, hbm=hbm, f8=f8, n=n, nand=nand, ctx=ctx)
+    model, hbf, hbm, f8, n, nand, ctx = a
+    p = pm.package(model, n=n, stacks=hbf, f8=f8, hbm=hbm * HBM_TBS, link=NAND[nand] * 1e3, ctx=ctx)
+    r = dict(model=model, hbf=hbf, hbm=hbm, f8=f8, n=n, nand=nand, ctx=ctx)
+    r |= {k: p[k] for k in ("util", "stack_tbs", "step_ms", "tok_s_user", "roof_user", "tok_s", "staged", "fp4_pflops", "fp8_pflops")}
     dies, mm2 = placement(hbf, hbm)
-    req = m4.ATT_REQ + (ctx - 114.4) * SCAN_MB * 1e6 / m4.LAYERS     # longer context: more index to scan
-    old, m4.ATT_REQ = m4.ATT_REQ, req
-    p = m4.package(n=n, stacks=hbf, f8=f8, hbm=hbm * HBM_TBS, link=NAND[nand] * 1e3)
-    m4.ATT_REQ = old
-    r |= {k: p[k] for k in ("util", "stack_tbs", "step_ms", "tok_s_user", "tok_s", "ring_gb", "staged", "fp4_pflops", "fp8_pflops")}
-    r["roof_user"] = round(m4.ACCEPT * hbf * 16 * NAND[nand] * 1e9 / m4.MODEL_B, 1)
-    r["hbf_fill"] = round(m4.MODEL_B / 1e9 / (hbf * HBF_GB), 3)
-    r["hbm_need"] = round(m4.FIXED_W / 1e9 + n * KV_GB[ctx] + p["ring_gb"], 1)
-    r["hbm_have"] = hbm * HBM_GB
-    r["dies"], r["interposer"] = dies, mm2 and round(mm2)
+    r |= dict(hbf_fill=round(p["hbf_gb"] / (hbf * HBF_GB), 3), hbm_need=p["hbm_gb"], hbm_have=hbm * HBM_GB, dies=dies, interposer=mm2 and round(mm2))
     # power, averaged over a step
     step = p["step_ms"] / 1e3
-    hbf_bits = m4.MODEL_B * 8
-    hbm_bits = 8 * (m4.LAYERS * (m4.ATT_W + n * req) + 2 * p["staged"] * m4.MODEL_B)
+    hbf_bits = pm.MODELS[model].model_b * 8
     _, busy, idle = layout("pe_row_fp4", "asap7")
     load = p["fp4_pflops"] / (hbf * ROWS * 512 * 2 * 1e9 / 1e15)     # share of the rows' cycles that do work
-    w = dict(hbf=hbf_bits * PJ_HBF / step / 1e12, ucie=hbf_bits * PJ_UCIE / step / 1e12, hbm=hbm_bits * PJ_HBM / step / 1e12,
+    w = dict(hbf=hbf_bits * PJ_HBF / step / 1e12, ucie=hbf_bits * PJ_UCIE / step / 1e12, hbm=p["hbm_step_gb"] * 8 * PJ_HBM / step / 1e3,
              fp4=hbf * ROWS * (idle + load * (busy - idle)))
     r["watt"] = {k: round(v, 1) for k, v in w.items()}
     r["memory_watt"] = round(sum(w.values()))
@@ -108,21 +96,22 @@ def pareto(rows, keys, cost=("interposer", "f8", "hbm")):
     return [r for k, r in best.items() if not any(q != k and all(a >= b for a, b in zip(q, k)) for q in best)]
 
 
-SPACE = [(3, 4, 6, 8), (4, 6, 8), (1.0, 2.5, 5.0, 10.0), (32, 64, 128, 192, 256), tuple(NAND), (294,)]
+F8, N = (1.0, 2.5, 5.0, 10.0), (32, 64, 128, 192, 256)
+SPACE = [*product(("m4",), (3, 4, 6, 8), (4, 6, 8), F8, N, NAND, (294,)),
+         *product(("v41f",), (1, 2, 4, 6, 8), (2, 4, 6, 8), F8, N, NAND, (294,)),
+         *product(("m4", "v41f"), (4,), (8,), (2.5,), N, NAND, (114,))]
 BASE = dict(hbf=4, hbm=8, f8=2.5, n=128, nand="2us", ctx=294)
 
 if __name__ == "__main__":
-    todo = list(product(*SPACE))
-    todo += [(4, 8, 2.5, n, nand, 114) for n in SPACE[3] for nand in NAND]
-    rows = [design(a) for a in todo]
+    rows = [design(a) for a in SPACE]
     ok = [r for r in rows if not r["fails"]]
-    for nand in NAND:
-        best = pareto([r for r in ok if r["nand"] == nand and r["ctx"] == 294], ("tok_s_user", "tok_s"))
-        for r in best:
+    for model, nand in product(pm.MODELS, NAND):
+        for r in pareto([r for r in ok if (r["model"], r["nand"], r["ctx"]) == (model, nand, 294)], ("tok_s_user", "tok_s")):
             r["pareto"] = True
     (ROOT / "results/explore.json").write_text("[" + ",\n ".join(json.dumps(r, ensure_ascii=False) for r in rows) + "]\n")
     print(f"{len(rows)} designs, {len(ok)} fit")
-    keys = ("nand", "hbf", "hbm", "f8", "n", "util", "stack_tbs", "tok_s_user", "roof_user", "tok_s", "hbm_need", "hbm_have", "dies", "interposer", "memory_watt", "mj_token", "hbf_stack_watt")
+    keys = ("model", "nand", "hbf", "hbm", "f8", "n", "util", "stack_tbs", "tok_s_user", "roof_user", "tok_s", "hbm_need", "hbm_have", "dies", "interposer", "memory_watt", "mj_token", "hbf_stack_watt")
     print(" ".join(f"{k[:9]:>9s}" for k in keys))
-    for r in sorted((r for r in ok if r.get("pareto") or all(r[k] == v for k, v in BASE.items())), key=lambda r: (r["nand"], -r["tok_s_user"])):
-        print(" ".join(f"{str(r[k]):>9s}" for k in keys), "<- baseline" if all(r[k] == v for k, v in BASE.items()) else "")
+    base = lambda r: all(r[k] == v for k, v in BASE.items())
+    for r in sorted((r for r in ok if r.get("pareto") or base(r)), key=lambda r: (r["model"], r["nand"], -r["tok_s_user"])):
+        print(" ".join(f"{str(r[k]):>9s}" for k in keys), "<- baseline" if base(r) else "")

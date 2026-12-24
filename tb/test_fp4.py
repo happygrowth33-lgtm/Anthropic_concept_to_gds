@@ -40,15 +40,16 @@ async def collect(dut, out):
         await RisingEdge(dut.clk)
 
 
-async def run(dut, jobs, seed, gap=0.0, corner=False):
-    """jobs: (outputs, inputs, tokens). Every job is one segment with its own activations."""
+async def run(dut, jobs, seed, gap=0.0, corner=False, per=16):
+    """jobs: (outputs, inputs, tokens). Every job is one segment with its own activations. per: numbers per scale."""
     rng = np.random.default_rng([20261224, seed])
+    dut.cfg_s32.value = int(per == 32)
     await start(dut)
     out, want, segs, beats, base = {}, {}, [], [], 0
     cocotb.start_soon(collect(dut, out))
     for tag, (o, i, tok) in enumerate(jobs):
         w, x = m4.random_codes(rng, (o, i)), m4.random_codes(rng, (tok, i))
-        sw, sx = m4.random_scales(rng, (o, i // 16)), m4.random_scales(rng, (tok, i // 16))
+        sw, sx = m4.scales_for(rng, o, i, per), np.repeat(m4.scales_for(rng, tok, i, per), per // 16, 1)
         if corner:                                   # every term as large as the format allows
             w, x = w | 7, np.full_like(x, 7)
             w[0], w[1] = 7, 15
@@ -63,7 +64,7 @@ async def run(dut, jobs, seed, gap=0.0, corner=False):
                 dut.x_row.value, dut.x_addr.value, dut.x_data.value = t, base + a, int(word)
                 await RisingEdge(dut.clk)
         dut.x_we.value = 0
-        segs.append((tag, 0, o // 32, i // 128, tok, base))
+        segs.append((tag, 0, o // 32, i // (8 * per), tok, base))
         beats.append(m4.pack_groups(w, sw))
         base += i // 16
 
@@ -109,3 +110,24 @@ async def largest_terms(dut):
 async def m4_group_sizes(dut):
     """One group of the up/gate projection and two of the down projection."""
     await run(dut, [(32, 7168, ROWS), (64, 5120, ROWS)], 4)
+
+
+@cocotb.test()
+async def mxfp4_scales(dut):
+    """Every power of two that fits is recoded without loss, and the packing holds 4.25 bits per weight."""
+    top = 140
+    code = np.arange(top - 17, top + 1)
+    assert [int(v) for v in m4.scale_int(m4.mxfp4_scale(code, top))] == [1 << k for k in range(18)]
+    assert m4.pack_groups(np.zeros((32, 5120), int), np.zeros((32, 160), int)).size * 8 == 32 * 5120 * 4.25
+    await run(dut, [(64, 256, ROWS), (32, 1024, 1), (96, 512, min(3, ROWS))], 5, per=32)
+
+
+@cocotb.test()
+async def mxfp4_with_gaps(dut):
+    await run(dut, [(32, 768, ROWS), (64, 256, 2)], 6, gap=0.4, per=32)
+
+
+@cocotb.test()
+async def v41f_group_sizes(dut):
+    """One group of the up/gate projection and two of the down projection of DeepSeek-V4.1-Flash."""
+    await run(dut, [(32, 5120, ROWS), (64, 2304, ROWS)], 7, per=32)

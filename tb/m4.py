@@ -1,13 +1,20 @@
-"""MiniMax M4 experts as the hardware sees them: format, layout, exact arithmetic.
+"""Experts as the hardware sees them: format, layout in flash, exact arithmetic.
 
-Shape: section 3.3.3 and 4.2 of arXiv 2612.11484 (hidden 7,168, expert hidden 5,120,
-384 experts, 4 per token, block-scaled FP4). The report gives 72 bytes per 128
-numbers, hence one 8-bit scale per 16; E2M1 and an E4M3 scale are assumptions, and
-the weights here are random, because the real ones are not released.
+MiniMax M4: section 3.3.3 and 4.2 of arXiv 2612.11484 (hidden 7,168, expert hidden
+5,120, 384 experts, 4 per token, block-scaled FP4). The report gives 72 bytes per 128
+numbers, hence one 8-bit scale per 16; E2M1 and an E4M3 scale are assumptions.
+
+DeepSeek-V4.1-Flash: hidden 5,120, expert hidden 2,304, 384 experts, 6 per token. Its
+weights are MXFP4, E2M1 with a power-of-two scale (E8M0) per 32 numbers, as DeepSeek's
+own engine states. That engine feeds the experts FP8 activations; the FP4 activations
+used here are the variant that vLLM runs on Ascend and that SGLang offers.
+
+The weights are random in both cases: M4's are not released, V4.1-Flash's were not loaded.
 """
+import os
+
 import numpy as np
 
-HIDDEN, INTER, EXPERTS, TOPK = 7168, 5120, 384, 4
 CHANNELS = 16                                    # one expert is spread over one stack
 MAG = np.array([0, 1, 2, 3, 4, 6, 8, 12])        # 2 x E2M1
 
@@ -23,19 +30,28 @@ def scale_int(code):
     return np.where(e == 0, m, (8 + m) << np.maximum(e - 1, 0)).astype(np.int64)
 
 
+def mxfp4_scale(code, top):
+    """E4M3 code of an E8M0 scale, times 2**(8 - top): exact for scales down to 17 powers of two below `top`."""
+    k = np.asarray(code) - top + 8
+    assert k.min() >= -9 and k.max() <= 8, "the scales of one matrix span more than E4M3 can hold"
+    return np.where(k >= -6, (k + 7) << 3, 1 << np.clip(k + 9, 0, 2))
+
+
 def matmul(w, sw, x, sx):
-    """Exact products times 2**20. w: out x in codes, sw: out x in/16; x: tok x in, sx: tok x in/16."""
+    """Exact products times 2**20. w: out x in codes, sw: a scale per 16 or 32 along in; x: tok x in, sx: tok x in/16."""
     o, i = w.shape
+    sw = np.repeat(sw, i // 16 // sw.shape[1], 1)
     b = i // 16
     dot = np.einsum("obk,tbk->tob", fp4_int(w).reshape(o, b, 16), fp4_int(x).reshape(-1, b, 16)).astype(object)
     return (dot * scale_int(sw).astype(object)[None] * scale_int(sx).astype(object)[:, None]).sum(2)
 
 
 def pack_groups(w, sw):
-    """Lane p, beat k -> 64 bytes: per group of 32 outputs, units of a scale beat and 8 weight beats."""
+    """Lane p, beat k -> 64 bytes: per group of 32 outputs, units of a scale beat and 8 (or 16) weight beats."""
     o, i = w.shape
-    g, u = o // 32, i // 128
-    d = w.reshape(g, 4, 8, u, 8, 16).transpose(1, 0, 3, 4, 2, 5).reshape(4, g, u, 8, 64, 2)
+    b = i // sw.shape[1] // 2                    # weight beats per unit: 8 with a scale per 16, 16 with one per 32
+    g, u = o // 32, i // (16 * b)
+    d = w.reshape(g, 4, 8, u, b, 16).transpose(1, 0, 3, 4, 2, 5).reshape(4, g, u, b, 64, 2)
     d = (d[..., 0] | d[..., 1] << 4).astype(np.uint8)
     s = sw.reshape(g, 4, 8, u, 8).transpose(1, 0, 3, 4, 2).reshape(4, g, u, 1, 64).astype(np.uint8)
     return np.concatenate([s, d], 3).reshape(4, -1, 64)
@@ -67,17 +83,31 @@ def signed(v, bits):
 
 
 # ------------------------------------------------ two experts in flash, read again and again
-# (outputs on this channel, inputs) of the gate+up part and of the down part
-FULL = ((2 * INTER // CHANNELS, HIDDEN), (HIDDEN // CHANNELS, INTER))
-SMALL = ((160, 1024), (96, 640))                 # same structure, for quick functional tests
+def parts(hidden, inter):
+    """(outputs on this channel, inputs) of the gate+up part and of the down part."""
+    return (2 * inter // CHANNELS, hidden), (hidden // CHANNELS, inter)
+
+
+SHAPES = {"m4": parts(7168, 5120), "v41f": parts(5120, 2304), "small": ((160, 1024), (96, 640)), "small32": ((160, 1024), (96, 768))}
 PITCH = 256                                      # lane pages from one expert to the next
+MODEL = os.environ.get("MODEL", "m4")
+PER = 32 if MODEL in ("v41f", "small32") else 16    # numbers per scale
+SHAPE = SHAPES[MODEL]
 
 
-def stream_case(shape, tok, seed=20261224):
-    """Weights of two experts and the activations of their two parts."""
+def scales_for(rng, n, i, per):
+    """Scale codes for n rows of i weights: any E4M3 number, or for MXFP4 recoded powers of two."""
+    if per == 16:
+        return random_scales(rng, (n, i // 16))
+    top = int(rng.integers(20, 250))             # largest E8M0 code of this matrix
+    return mxfp4_scale(rng.integers(top - 17, top + 1, (n, i // 32)), top)
+
+
+def stream_case(shape, tok, seed=20261224, per=PER):
+    """Weights of two experts and the activations of their two parts. Activation words always carry a scale per 16."""
     rng = np.random.default_rng(seed)
-    w = [[(random_codes(rng, (o, i)), random_scales(rng, (o, i // 16))) for o, i in shape] for _ in range(2)]
-    x = [(random_codes(rng, (tok, i)), random_scales(rng, (tok, i // 16))) for _, i in shape]
+    w = [[(random_codes(rng, (o, i)), scales_for(rng, o, i, per)) for o, i in shape] for _ in range(2)]
+    x = [(random_codes(rng, (tok, i)), np.repeat(scales_for(rng, tok, i, per), per // 16, 1)) for _, i in shape]
     return w, x
 
 
@@ -99,15 +129,15 @@ def matmul64(w, sw, x, sx):
     """matmul() in 64-bit integers: 448 blocks of at most 2304 x 2**18 x 2**18 stay below 2**58."""
     o, i = w.shape
     b = i // 16
+    sw = np.repeat(sw, b // sw.shape[1], 1)
     fw, fx = fp4_int(w).reshape(o, b, 16).astype(np.int64), fp4_int(x).reshape(-1, b, 16).astype(np.int64)
     dot = np.einsum("obk,tbk->tob", fw, fx, optimize=True)
     return np.einsum("tob,ob,tb->to", dot, scale_int(sw), scale_int(sx), optimize=True)
 
 
-def write_mem(path, small=False):
+def write_mem(path):
     """Flash image: expert e at lane page 256 e, lane p owns every fourth page."""
-    shape = SMALL if small else FULL
-    w, _ = stream_case(shape, 1)
+    w, _ = stream_case(SHAPE, 1)
     mem = np.zeros((2 * PITCH * 4 * 64, 64), np.uint8)
     for e in range(2):
         lanes = np.concatenate([to_pages(pack_groups(*w[e][k])) for k in range(2)], 1)     # 4 x beats x 64

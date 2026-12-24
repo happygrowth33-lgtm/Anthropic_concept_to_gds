@@ -22,7 +22,8 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("FP4 largest code misread", "pe_row_fp4.sv", "3'd7: mag = 4'd12;", "3'd7: mag = 4'd10;", "fp4"),
     ("FP4 small scale taken as normal", "pe_row_fp4.sv", "sig = {c[6:3] != 0, c[2:0]};", "sig = {1'b1, c[2:0]};", "fp4"),
     ("FP4 block sum loses its sign", "pe_row_fp4.sv", "ACC_W'($signed(s_p[o]))", "ACC_W'(s_p[o])", "fp4"),
-    ("FP4 scales of the wrong block", "mac_tile_fp4.sv", "assign sel = beat[2:0] - 3'd1;", "assign sel = beat[2:0];", "fp4"),
+    ("FP4 scales of the wrong block", "mac_tile_fp4.sv", "assign wbeat = beat - 5'd1;", "assign wbeat = beat;", "fp4"),
+    ("scale per 32 taken as per 16", "mac_tile_fp4.sv", "cfg_s32 ? wbeat[3:1] : wbeat[2:0]", "wbeat[2:0]", "fp4"),
     # way through HBM, with a ring that holds one expert so that it wraps and fills up
     ("ring space reused under a read", "weight_stage.sv", "end else if (!gone[HA_W]) begin", "end else begin", "m4"),
     ("ring overfilled", "weight_stage.sv", "cfg_stage && ring_room", "cfg_stage", "m4"),
@@ -30,9 +31,15 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("staged group misnamed", "weight_stage.sv", "rq[rq_wp] <= {r_i, p_rp[r_i],", "rq[rq_wp] <= {r_i, 6'd0,", "m4"),
     ("staged weights meet wrong tokens", "weight_stage.sv", "sg_x[1]     <= o_x;", "sg_x[1]     <= sg_x[0];", "m4"),
     ("page padding taken as weights", "weight_stage.sv", "else if (cfg_pad[s_kind] != '0)  ss <= S_PAD;", "else if (1'b0)  ss <= S_PAD;", "m4"),
+    ("unit length with a scale per 32", "weight_stage.sv", "{units[5:0], 4'b0000}", "{units, 3'b000}", "m4s32"),
+    # results stay right, only the speed drops
+    ("later layer does not give way", "weight_stage.sv", "w_hold <= hr_valid && p_layer[r_i] != p_layer[s_i];", "w_hold <= 1'b0;", "m4rate"),
 ]
-ARGS = {"channel": ["BANK_LG=4"], "slice": ["ROWS=16"], "fp4": ["ROWS=8"], "m4": ["ROWS=4", "HA_W=9", "FIFO_LG=5"]}
-ENV = {"m4": dict(FUNC="1", SMALL="1", LAYERS="3", EXPERTS="6")}
+FUNC = dict(FUNC="1", LAYERS="3", EXPERTS="6")
+KIND = {"channel": ("channel", ["BANK_LG=4"], {}), "slice": ("slice", ["ROWS=16"], {}), "fp4": ("fp4", ["ROWS=8"], {}),
+        "m4": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small")),
+        "m4s32": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small32")),
+        "m4rate": ("m4", ["ROWS=4", "HA_W=13"], dict(MODEL="small", LAYERS="6", EXPERTS="24", ATT="0.235", FIRST="1", HRATE="96", RING="0.5", STAGE="1", MIN_GBS="130"))}
 
 
 def run(bug):
@@ -45,8 +52,9 @@ def run(bug):
     text = src.read_text()
     assert text.count(good) == 1, f"{name}: pattern found {text.count(good)} times"
     src.write_text(text.replace(good, bad))
-    p = subprocess.run([sys.executable, str(d / "tb/run.py"), kind, *ARGS[kind]], cwd=d, capture_output=True, text=True,
-                       env={**os.environ, **ENV.get(kind, {}), "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1"}, timeout=600)
+    tests, args, env = KIND[kind]
+    p = subprocess.run([sys.executable, str(d / "tb/run.py"), tests, *args], cwd=d, capture_output=True, text=True,
+                       env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1"}, timeout=600)
     out = p.stdout + p.stderr
     failed = sorted({l.split()[1].split(".")[1] for l in out.splitlines() if " FAIL " in l and l.strip().startswith("**")})
     print(f"{'caught' if failed else 'MISSED'}  {name}: {', '.join(failed) or out[-300:]}", flush=True)

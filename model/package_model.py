@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""One package running a mixture-of-experts model: HBF streams all experts, HBM hides the attention gaps.
+
+  python model/package_model.py            table of design points, results/package_model.json
+  python model/package_model.py --check    the channel model against the RTL runs in results/m4_*.json
+
+Two parts:
+  channel()  one HBF channel over a list of layers, in time steps (channel.c). The same
+             rules as rtl/weight_stage.sv: a group of weights whose tokens are there goes
+             to tile A at link rate, any other group goes to an HBM ring and from there
+             to tile B. Writes for the layer in work go before reads, writes for a later
+             layer wait for the reads of the older one.
+  package()  turns requests, stacks and FP8 rate into the gaps channel() needs and
+             returns step time, tokens per second and what HBM has to deliver.
+
+Units: bytes, microseconds. 1 GB/s = 1e3 B/us, 1 TB/s = 1e6 B/us, 1 PFLOPS = 1e9 FLOP/us.
+"""
+import ctypes
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# ------------------------------------------------------------------- the parts
+CH = 16                                  # channels per HBF stack
+LINK = 192e3                             # B/us per channel, Speed Grade 3
+TILE = 256e3                             # B/us, what one FP4 tile takes at 1 GHz
+ROWS = 32                                # tokens per tile and pass
+PAGE = 4 * 4096                          # one page on each of the four lanes
+SRAM = 64 * PAGE                         # page buffers of the four lanes
+
+
+# --------------------------------------------------------------- the two models
+@dataclass(frozen=True)
+class Model:
+    """What a decode step asks for. "Blocking" work must end before the experts of a layer can start."""
+    name: str
+    layers: int                          # MoE layers; every one has 384 routed experts
+    topk: int                            # routed experts per token
+    qtok: int                            # tokens a request computes per step: 1 + drafted
+    accept: float                        # tokens a step yields per request
+    expert_w: int                        # weights of an expert
+    pages: tuple                         # (gate+up, down) of an expert on one channel, pages on each lane
+    grps: tuple                          # (gate+up, down) groups of 32 outputs on one channel
+    att_macs: callable                   # (layer, context) -> blocking MACs per token
+    att_req: callable                    # (layer, context) -> bytes read from HBM per request
+    att_w: float                         # bytes of fixed weights read from HBM per layer
+    shared_macs: float                   # shared expert, per token; runs next to the routed ones
+    end_macs: float                      # per request, from the last expert of a step to the first layer of the next
+    end_w: float                         # bytes of weights read from HBM in that time
+    fixed_w: float                       # bytes of weights that stay in HBM
+    kv: callable                         # context -> bytes of HBM per request
+    flash_extra: float = 0               # bytes in HBF next to the routed experts
+
+    experts = 384
+
+    @property
+    def size(self):
+        return tuple(p * PAGE for p in self.pages)
+
+    @property
+    def layer_b(self):                   # bytes streamed per layer, page padding included
+        return self.experts * CH * sum(self.size)
+
+    @property
+    def model_b(self):
+        return self.layers * self.layer_b
+
+
+# MiniMax M4: arXiv 2612.11484, 2612.09588, 2612.07395. 554M blocking MACs, 541 MB and 7.6 MB
+# per layer at 114.4K tokens are derived from them. Four dense layers and the draft model (five
+# layers, width not published, M4's assumed) fall between two steps; so does the LM head, for
+# which 200K entries as in MiniMax M2 are assumed.
+_M4_ATT = 554e6
+M4 = Model("MiniMax M4", layers=64, topk=4, qtok=8, accept=4.16, expert_w=3 * 7168 * 5120, pages=(158, 79), grps=(20, 14),
+           att_macs=lambda layer, ctx: _M4_ATT,
+           att_req=lambda layer, ctx: 7.6e6 + 18 * (ctx - 114.4) * 1e3,          # 18 B of index per token of context
+           att_w=541.3e6, shared_macs=110.1e6, end_macs=8 * (9 * _M4_ATT + 7168 * 200e3), end_w=9 * 541.3e6 + 7168 * 200e3,
+           fixed_w=37.8e9, kv=lambda ctx: {114: 0.475e9, 294: 0.787e9}[ctx])
+
+# DeepSeek-V4.1-Flash: arXiv 2609.19969 and DeepSeek's engine DeepInfer (commit cdd32f0c); the same
+# for the 0909, 1017 and 1214 weights. Layers 0, 1: window only. 2, 8, 14, 20: full scan of the
+# index. 24, 28, 32, 36: scan of 16,384 candidates. The others reuse the list. Counted at the FP8
+# rate although DeepSeek runs them otherwise: index scoring (4-bit keys), attention scores and LM
+# head (BF16). Accepted tokens: 3.51 on the 0909 weights (InferenceX), 3.50 on 1214 (one user's
+# run of 39 requests).
+def _ds_macs(layer, ctx):
+    n = ctx * 1e3
+    if layer < 2:
+        return 135.0e6
+    if layer in (2, 8, 14):
+        return 179.3e6 + 2048 * n
+    if layer == 20:
+        return 176.7e6 + 4096 * n
+    return 174.0e6 + 4096 * min(16384, n) if layer in (24, 28, 32, 36) else 168.6e6
+
+
+def _ds_req(layer, ctx):
+    n = ctx * 1e3
+    scan = {2: 34 * n, 8: 34 * n, 14: 34 * n, 20: 68 * n}.get(layer, 68 * min(6 * 16384, n) if layer in (24, 28, 32, 36) else 0)
+    return scan + 133 * 528 + (6 * 512 * 288 if layer >= 2 else 0) + 730e3      # index, window, KV rows, expert activations
+
+
+V41F = Model("DeepSeek-V4.1-Flash", layers=40, topk=6, qtok=6, accept=3.51, expert_w=3 * 5120 * 2304, pages=(48, 24), grps=(9, 10),
+             att_macs=_ds_macs, att_req=_ds_req, att_w=179.9e6, shared_macs=35.4e6,
+             end_macs=6 * 661.9e6 + 5 * 1635.1e6, end_w=7.93e9 + 1.32e9,       # LM head and draft model
+             fixed_w=9.85e9 + 7.93e9 + 0.97e9, kv=lambda ctx: 890e3 * ctx + 3.04e6, flash_extra=209.7e9)
+MODELS = {"m4": M4, "v41f": V41F}
+
+
+# ------------------------------------------------------------------ one channel
+def library():
+    """model/channel.c as a shared library, built when it is missing or older than the source."""
+    src, lib = ROOT / "model/channel.c", ROOT / "build/model/channel.so"
+    if not lib.exists() or lib.stat().st_mtime < src.stat().st_mtime:
+        lib.parent.mkdir(parents=True, exist_ok=True)
+        tmp = lib.with_suffix(f".{os.getpid()}")
+        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-shared", "-fPIC", "-o", tmp, src], check=True)
+        tmp.replace(lib)
+    return ctypes.CDLL(str(lib))
+
+
+LIB = library()
+
+
+def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4):
+    """gaps[L]: time between the last result of layer L-1 and the first token of layer L.
+
+    Returns time per layer, share of the link used, ring space used, bytes through the ring.
+    The first `warm` layers are left out of the average. yields=False is the rule of the first
+    version, writes before reads in every case: a slow HBM then never empties the ring.
+    """
+    d = ctypes.c_double
+    out = (d * 4)()
+    buf_cap = SRAM - link * tr                                      # pages on their way occupy slots too
+    if LIB.channel((d * len(gaps))(*gaps), len(gaps), experts, (d * 2)(*m.size), (d * 2)(*(s / g for s, g in zip(m.size, m.grps))), int(stage),
+                   int(yields), d(hbm), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
+        raise RuntimeError("no progress")
+    return dict(zip(("layer_us", "util", "ring", "staged"), out))
+
+
+# ------------------------------------------------------------- the whole package
+def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None):
+    """n requests, f8 effective PFLOPS of FP8, hbm TB/s for the whole package, ring as a share of a layer, ctx in K tokens."""
+    m = MODELS[model]
+    experts = m.experts // stacks                                   # per layer and stack
+    t_layer = experts * sum(m.size) / link
+    channels = stacks * CH
+
+    def gap(macs, read):                                            # never more than half of HBM for attention
+        return max(n * 2 * macs / (f8 * 1e9), read / (0.5 * hbm * 1e6)) + 10
+
+    read = [m.att_w + n * m.att_req(i, ctx) for i in range(m.layers)]
+    att = [gap(m.qtok * m.att_macs(i, ctx), r) for i, r in enumerate(read)]
+    end = gap(m.end_macs, m.end_w)
+    share = min((hbm * 1e6 - (sum(read) + m.end_w) / (sum(att) + end)) / channels, 2 * TILE)
+    gaps = ([end + att[0]] + att[1:]) * 2                            # the first step warms up, the second one counts
+    r = channel(gaps, experts, stage, hbm=share, ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m)
+    step = r["layer_us"] * m.layers
+    rate = m.accept / (step * 1e-6)
+    ring_b = r["ring"] * channels
+    return dict(model=model, requests=n, stacks=stacks, f8_pflops=f8, hbm_tbs=hbm, stage=stage, link_gbs=link / 1e3, ctx=ctx,
+                layer_us=round(t_layer, 1), att_share=round((sum(att) + end) / m.layers / t_layer, 3), util=round(r["util"], 3),
+                stack_tbs=round(r["util"] * link * CH / 1e6, 2), step_ms=round(step / 1e3, 1),
+                tok_s_user=round(rate, 1), tok_s=round(rate * n), roof_user=round(m.accept * channels * link * 1e6 / m.model_b, 1),
+                ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(share / 1e3),
+                hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra) / 1e9),
+                hbm_step_gb=round((sum(read) + m.end_w + 2 * r["staged"] * m.model_b) / 1e9, 1),
+                tok_per_expert=round(n * m.qtok * m.topk / m.experts, 1),
+                fp4_pflops=round(n * m.qtok * m.layers * m.topk * m.expert_w * 2 / step / 1e9, 3),
+                fp8_pflops=round(n * 2 * (m.qtok * sum(m.att_macs(i, ctx) + m.shared_macs for i in range(m.layers)) + m.end_macs) / step / 1e9, 3))
+
+
+def check():
+    """The channel model on the cases that were run in RTL."""
+    worst = 0
+    for f in sorted((ROOT / "results").glob("m4_ROWS2*.json")):
+        for r in json.loads(f.read_text()):
+            if r["tr_blk"] or r["tr_ns"] * 192 / 4096 > r["planes"]:
+                continue                                            # NAND conditions the model does not have
+            ring = r.get("ring_mb", 8.39) * 1e6
+            gap = r["att"] * r["layer_us"]
+            m = channel([r.get("first", 0) * r["layer_us"]] + [gap] * (r["layers"] - 1), r["experts"], bool(r["stage"]),
+                        r["hbm_gbs"] * 1e3, ring, tr=r["tr_ns"] / 1e3, yields="oldrule" not in f.stem, m=MODELS[r.get("model", "m4")])
+            got = m["util"] * 192
+            worst = max(worst, abs(got / r["hbf_gbs"] - 1))
+            print(f"{r.get('model', 'm4'):5s} {r['case']:28s} RTL {r['hbf_gbs']:6.1f}  model {got:6.1f} GB/s   through HBM {r['staged_share']:.3f} {m['staged']:.3f}")
+    print(f"largest difference {100 * worst:.1f} %")
+    return worst
+
+
+def roof_points(model):
+    """RTL runs without an attention gap: tokens per expert, operations per byte, TFLOPS and TB/s of a stack."""
+    out = {}
+    for f in sorted((ROOT / "results").glob("m4_ROWS*.json")):
+        for r in json.loads(f.read_text()):
+            if (r.get("model", "m4"), r["att"], r["stage"], r.get("first", 0), r["tr_ns"], r["tr_blk"]) == (model, 0, 0, 0, 2000, 0):
+                bw = r["hbf_gbs"] * 0.016
+                out[r["tokens"]] = dict(tok=r["tokens"], x=round(r["stack_tflops"] / bw, 3), y=r["stack_tflops"], bw=round(bw, 3))
+    return [out[t] for t in sorted(out)]
+
+
+SWEEP = [dict(n=n) for n in (32, 64, 128, 192, 256)] + [dict(n=n, stage=False) for n in (32, 128, 256)] + \
+        [dict(n=128, f8=f) for f in (0.5, 1.0, 1.5, 5.0)] + [dict(n=128, hbm=h) for h in (9.6, 14.4)] + \
+        [dict(n=256, hbm=h) for h in (9.6, 14.4)] + [dict(n=128, stacks=s) for s in (3, 6, 8)] + \
+        [dict(n=128, link=x * 1e6 / 16) for x in (1.40, 1.6, 2.80)]
+POINTS = SWEEP + [dict(model="v41f", **kw) for kw in SWEEP + [dict(n=n, stacks=s, hbm=h) for s in (1, 2) for h in (4.8, 9.6) for n in (32, 128)]]
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        sys.exit(check() > 0.03)
+    rows = [package(**kw) for kw in POINTS]
+    keys = ("model", "requests", "stacks", "f8_pflops", "hbm_tbs", "stage", "link_gbs", "att_share", "util", "stack_tbs", "step_ms",
+            "tok_s_user", "roof_user", "tok_s", "ring_gb", "hbm_gb", "hbm_ch_gbs", "fp4_pflops", "fp8_pflops")
+    print(" ".join(f"{k:>10s}" for k in keys))
+    for r in rows:
+        print(" ".join(f"{str(r[k]):>10s}" for k in keys))
+    (ROOT / "results/package_model.json").write_text("[" + ",\n ".join(json.dumps(r) for r in rows) + "]\n")

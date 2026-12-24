@@ -6,8 +6,8 @@
                                                  NAME=<suffix of the result file> narrow it down
   python tb/run.py slice    ROWS=16              weights from HBF -> matrix product, vs numpy
   python tb/run.py fp4      ROWS=8               FP4 tile for MiniMax M4 experts, vs exact integers
-  FUNC=1 SMALL=1 python tb/run.py m4 ROWS=4      flash -> (HBM) -> FP4 tile, functional tests
-  python tb/run.py m4       ROWS=2               the same with full-size experts, bandwidth over time
+  FUNC=1 MODEL=small python tb/run.py m4 ROWS=4  flash -> (HBM) -> FP4 tile, functional tests; small32: a scale per 32
+  MODEL=m4 python tb/run.py m4 ROWS=2            the same with the experts of MiniMax M4 (v41f: DeepSeek-V4.1-Flash)
   GATES=<run dir>/gates python tb/run.py channel BANK_LG=4   lane 2 as gates, the rest RTL
   GATES=<run dir>/gates python tb/run.py pe_gates            MAC row, gates against RTL
   CEIL=SG3 python tb/run.py roofline ROWS=64     measured roofline (CEIL: SG3, SG2, NAND)
@@ -67,7 +67,7 @@ def main():
         slice_data.write_mem(build / "mem.hex")
     if top == "tb_m4":
         import m4
-        m4.write_mem(build / "mem.hex", small=bool(os.environ.get("SMALL")))
+        m4.write_mem(build / "mem.hex")
     r.test(hdl_toplevel=top, test_module=module, build_dir=build, extra_env=env, plusargs=plus,
            results_xml=str(build / "results.xml"))
 

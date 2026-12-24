@@ -1,9 +1,13 @@
 // mac_tile_fp4: the matrix unit behind one HBF channel for FP4 experts.
 //
-// Four lanes x ROWS rows x 128 FP4 MACs. Weights arrive as units of nine beats
-// per lane: one beat of 64 scales, then eight beats of 128 weights. A segment
-// is a run of output groups (8 outputs per lane) of one expert; segments of
-// different experts may follow each other without a gap. Row t works t cycles
+// Four lanes x ROWS rows x 128 FP4 MACs. Weights arrive in units: one beat of 64
+// scales per lane, then the weights they belong to, 128 per beat and lane.
+//   cfg_s32 = 0   a scale per 16 inputs, units of 1 + 8 beats, 128 inputs   (MiniMax M4)
+//   cfg_s32 = 1   a scale per 32 inputs, units of 1 + 16 beats, 256 inputs  (MXFP4, DeepSeek-V4.1-Flash)
+// Scales are E4M3 codes. MXFP4 has powers of two (E8M0): they are recoded when the
+// model is written to flash, with one exponent offset per matrix.
+// A segment is a run of output groups (8 outputs per lane) of one expert; segments
+// of different experts may follow each other without a gap. Row t works t cycles
 // after row 0, so a group must last at least ROWS cycles.
 `default_nettype none
 module mac_tile_fp4 #(
@@ -14,13 +18,14 @@ module mac_tile_fp4 #(
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
+    input  wire                 cfg_s32,        // static
     // segment
     input  wire                 seg_valid,
     output logic                seg_ready,
     input  wire  [TAG_W-1:0]    seg_tag,
     input  wire  [5:0]          seg_first,      // index of its first group
     input  wire  [5:0]          seg_groups,     // >= 1
-    input  wire  [6:0]          seg_units,      // inputs / 128
+    input  wire  [6:0]          seg_units,      // inputs / 128, with cfg_s32 inputs / 256
     input  wire  [XA_W-1:0]     seg_x,          // activation address of input 0
     input  wire  [6:0]          seg_tok,        // tokens, 1..ROWS
     // activations
@@ -44,13 +49,14 @@ module mac_tile_fp4 #(
     logic [TAG_W-1:0] tag;
     logic [5:0]       grp, grp_left;
     logic [6:0]       units, unit, tok;
-    logic [3:0]       beat;                     // 0: scales, 1..8: weights
+    logic [4:0]       beat, beats;              // 0: scales, then 8 or 16 of weights
     logic [XA_W-1:0]  x_base, xa;
     logic             take, data, grp_end, seg_end, ginf_full;
     assign w_ready   = act && !ginf_full;
     assign take      = w_valid && w_ready;
-    assign data      = take && beat != 4'd0;
-    assign grp_end   = take && beat == 4'd8 && unit == units - 1'b1;
+    assign data      = take && beat != 5'd0;
+    assign beats     = cfg_s32 ? 5'd16 : 5'd8;
+    assign grp_end   = take && beat == beats && unit == units - 1'b1;
     assign seg_end   = grp_end && grp_left == 6'd1;
     assign seg_ready = !act || seg_end;
     always_ff @(posedge clk or negedge rst_n)
@@ -61,8 +67,8 @@ module mac_tile_fp4 #(
         end else begin
             if (seg_ready) act <= seg_valid;
             if (take) begin
-                beat <= beat == 4'd8 ? '0 : beat + 1'b1;
-                if (beat == 4'd8) unit <= grp_end ? '0 : unit + 1'b1;
+                beat <= beat == beats ? '0 : beat + 1'b1;
+                if (beat == beats) unit <= grp_end ? '0 : unit + 1'b1;
             end
         end
     always_ff @(posedge clk)
@@ -81,8 +87,10 @@ module mac_tile_fp4 #(
         end else if (data) xa <= xa + 1'b1;
 
     logic [3:0][511:0] scales;
-    logic [2:0]        sel;                     // weight beat within its unit
-    assign sel = beat[2:0] - 3'd1;
+    logic [2:0]        sel;                     // which scales of the unit go with this beat
+    logic [4:0]        wbeat;
+    assign wbeat = beat - 5'd1;
+    assign sel   = cfg_s32 ? wbeat[3:1] : wbeat[2:0];
     always_ff @(posedge clk) if (take && beat == '0) scales <= w_data;
 
     // --------------------------------------------------------------------- rows
@@ -120,7 +128,7 @@ module mac_tile_fp4 #(
         if (data) begin
             cw[0] <= w_data;
             for (int p = 0; p < 4; p++) cs[0][p] <= scales[p][{sel, 6'd0} +: 64];
-            cf[0] <= beat == 4'd1 && unit == '0;
+            cf[0] <= beat == 5'd1 && unit == '0;
             cl[0] <= grp_end;
             ct[0] <= tok;
         end

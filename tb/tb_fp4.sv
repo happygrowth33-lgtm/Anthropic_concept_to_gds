@@ -3,6 +3,7 @@
 module tb_fp4 #(parameter int ROWS = 8, parameter int XA_W = 11) (
     input  wire         clk,
     input  wire         rst_n,
+    input  wire         cfg_s32,
     input  wire         seg_valid,
     output logic        seg_ready,
     input  wire  [7:0]  seg_tag,
