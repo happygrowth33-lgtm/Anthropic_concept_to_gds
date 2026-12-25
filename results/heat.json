@@ -1,0 +1,957 @@
+{
+ "about": "TB/s that an HBF stack can be read with for hours. Calculated by model/heat.py with two methods; nobody has measured a real stack.",
+ "conditions": {
+  "limit_c": 85,
+  "liquid_c": 35,
+  "pj_per_bit": 8,
+  "reads": "spread evenly over all channels and over time",
+  "base_die": "as drawn",
+  "between_the_dies": "silicon, gap 0.5 mm",
+  "why_85_c": "OCP HBF, table 33: data last 24 hours at 85 C with power on",
+  "up_to_105_c": "OCP HBF, section 9.1: junction up to 105 C. The hottest flash must then be written again about every 5 hours (part cells, 1.04 eV); a flash maker has to confirm this"
+ },
+ "headline_tbs": {
+  "16 dies": 0.6,
+  "12 dies": 0.8,
+  "8 dies": 1.2,
+  "16 dies, up to 105 C": 0.9,
+  "8 dies, up to 105 C": 1.5
+ },
+ "lasting_tbs": {
+  "16 dies": {
+   "low": 0.47,
+   "middle": 0.61,
+   "high": 0.79,
+   "every_value_at_its_middle": 0.714,
+   "peak": 3.072
+  },
+  "12 dies": {
+   "low": 0.66,
+   "middle": 0.83,
+   "high": 1.04,
+   "every_value_at_its_middle": 0.972,
+   "peak": 2.304
+  },
+  "8 dies": {
+   "low": 0.91,
+   "middle": 1.19,
+   "high": 1.49,
+   "every_value_at_its_middle": 1.368,
+   "peak": 1.536
+  },
+  "16 dies, up to 105 C": {
+   "low": 0.71,
+   "middle": 0.91,
+   "high": 1.13,
+   "every_value_at_its_middle": 1.049,
+   "peak": 3.072
+  },
+  "8 dies, up to 105 C": {
+   "low": 1.28,
+   "middle": 1.536,
+   "high": 1.536,
+   "every_value_at_its_middle": 1.536,
+   "peak": 1.536
+  }
+ },
+ "two_methods": {
+  "drawn, no compute die": {
+   "cells": 0.515,
+   "cells_twice_as_fine": 0.515,
+   "cosine_waves": 0.515
+  },
+  "even, no compute die": {
+   "cells": 0.919,
+   "cells_twice_as_fine": 0.919,
+   "cosine_waves": 0.919
+  }
+ },
+ "ladder": {
+  "base_die_w": {
+   "rest": 5.38,
+   "per_tbs": 8.09,
+   "at_0_5": 9.4,
+   "at_3_072": 30.2
+  },
+  "16 dies, heat even": {
+   "kw_flash": 0.611,
+   "kw_base": 1.044,
+   "tbs": 0.919
+  },
+  "8 dies, heat even": {
+   "kw_flash": 0.389,
+   "kw_base": 0.598,
+   "tbs": 1.615
+  }
+ },
+ "curve": {
+  "watt_above_fixed": [
+   59.9,
+   59.9,
+   59.9,
+   59.9
+  ],
+  "fixed_w": 5.6,
+  "kw": 0.953,
+  "rebased": {
+   "base heat sees the same resistance": {
+    "coolant": 22.6,
+    "tbs_at_35": 0.64,
+    "tbs_at_35_base_fixed": 0.73
+   },
+   "layers of 2 mm2K/W, coolant 22 C": {
+    "coolant": 22.0,
+    "tbs_at_35": 0.63,
+    "tbs_at_35_base_fixed": 0.72
+   },
+   "layers of 9.4 mm2K/W, coolant 20 C": {
+    "coolant": 20.3,
+    "tbs_at_35": 0.58,
+    "tbs_at_35_base_fixed": 0.7
+   }
+  },
+  "read_only_as_published": 0.94
+ },
+ "section": {
+  "base: compute die beside it, gap 0.5 mm": {
+   "tbs": 0.714,
+   "watt_flash": 46.5,
+   "watt_base": 11.2,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.6,
+    "channels": 20.7,
+    "phy": 4.3
+   }
+  },
+  "no compute die, PHY at the edge": {
+   "tbs": 0.515,
+   "watt_flash": 33.6,
+   "watt_base": 9.5,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 20.5,
+    "channels": 19.0,
+    "phy": 10.5
+   }
+  },
+  "strips spread, no compute die": {
+   "tbs": 0.761,
+   "watt_flash": 49.6,
+   "watt_base": 17.2,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 30.3,
+    "channels": 13.2,
+    "phy": 0.2
+   }
+  },
+  "strips spread": {
+   "tbs": 0.762,
+   "watt_flash": 49.7,
+   "watt_base": 17.2,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 29.9,
+    "channels": 13.2,
+    "phy": 0.2
+   }
+  },
+  "strips spread, wires at 0.024 pJ/bit/mm": {
+   "tbs": 0.859,
+   "watt_flash": 56.1,
+   "watt_base": 13.9,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 33.7,
+    "channels": 14.1,
+    "phy": 0.2
+   }
+  },
+  "base-die heat even": {
+   "tbs": 0.93,
+   "watt_flash": 60.6,
+   "watt_base": 12.9,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 36.5,
+    "channels": 10.5,
+    "phy": 2.8
+   }
+  },
+  "no silicon under the gap": {
+   "tbs": 0.591,
+   "watt_flash": 38.5,
+   "watt_base": 10.2,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 21.6,
+    "channels": 21.9,
+    "phy": 5.5
+   }
+  },
+  "silicon bridge of 0.1 mm instead of an interposer": {
+   "tbs": 0.696,
+   "watt_flash": 45.4,
+   "watt_base": 11.0,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.1,
+    "channels": 21.7,
+    "phy": 3.8
+   }
+  },
+  "silicon bridge of 0.03 mm": {
+   "tbs": 0.654,
+   "watt_flash": 42.6,
+   "watt_base": 10.7,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 22.5,
+    "channels": 21.8,
+    "phy": 4.6
+   }
+  },
+  "gap 0.1 mm": {
+   "tbs": 0.747,
+   "watt_flash": 48.7,
+   "watt_base": 11.4,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 24.0,
+    "channels": 20.7,
+    "phy": 3.7
+   }
+  },
+  "gap 1.07 mm": {
+   "tbs": 0.692,
+   "watt_flash": 45.1,
+   "watt_base": 11.0,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.5,
+    "channels": 20.8,
+    "phy": 4.5
+   }
+  },
+  "a path down of 2,500 mm2K/W": {
+   "tbs": 0.766,
+   "watt_flash": 50.0,
+   "watt_base": 11.6,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.9,
+    "channels": 20.6,
+    "phy": 4.2
+   }
+  },
+  "memories as in our layouts, 5.7 W": {
+   "tbs": 0.811,
+   "watt_flash": 52.9,
+   "watt_base": 9.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 26.8,
+    "channels": 17.2,
+    "phy": 4.6
+   }
+  },
+  "rest heat halved": {
+   "tbs": 0.829,
+   "watt_flash": 54.1,
+   "watt_base": 9.4,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 27.8,
+    "channels": 18.0,
+    "phy": 3.0
+   }
+  },
+  "liquid 30 C": {
+   "tbs": 0.81,
+   "watt_flash": 52.8,
+   "watt_base": 11.9,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 26.8,
+    "channels": 22.2,
+    "phy": 4.6
+   }
+  },
+  "liquid 40 C": {
+   "tbs": 0.617,
+   "watt_flash": 40.2,
+   "watt_base": 10.4,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 20.4,
+    "channels": 19.1,
+    "phy": 4.1
+   }
+  },
+  "liquid 45 C": {
+   "tbs": 0.52,
+   "watt_flash": 33.9,
+   "watt_base": 9.6,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 17.2,
+    "channels": 17.6,
+    "phy": 3.9
+   }
+  },
+  "limit 95 C": {
+   "tbs": 0.907,
+   "watt_flash": 59.1,
+   "watt_base": 12.7,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 30.4,
+    "channels": 23.9,
+    "phy": 4.4
+   }
+  },
+  "limit 105 C, also for the base die": {
+   "tbs": 1.049,
+   "watt_flash": 68.4,
+   "watt_base": 13.9,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 35.2,
+    "channels": 26.2,
+    "phy": 4.7
+   }
+  },
+  "plate 10": {
+   "tbs": 0.799,
+   "watt_flash": 52.1,
+   "watt_base": 11.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.5,
+    "channels": 21.4,
+    "phy": 4.4
+   }
+  },
+  "plate 85 (11,700 W/m2K)": {
+   "tbs": 0.493,
+   "watt_flash": 32.1,
+   "watt_base": 9.4,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 22.7,
+    "channels": 18.7,
+    "phy": 4.2
+   }
+  },
+  "plate and interface of the coolant paper": {
+   "tbs": 0.759,
+   "watt_flash": 49.5,
+   "watt_base": 11.5,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.6,
+    "channels": 21.1,
+    "phy": 4.4
+   }
+  },
+  "film 2.6": {
+   "tbs": 0.881,
+   "watt_flash": 57.5,
+   "watt_base": 12.5,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 24.6,
+    "channels": 20.1,
+    "phy": 3.9
+   }
+  },
+  "film 8.2": {
+   "tbs": 0.568,
+   "watt_flash": 37.1,
+   "watt_base": 10.0,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 22.5,
+    "channels": 21.3,
+    "phy": 4.7
+   }
+  },
+  "film of 218 word lines, 8.9": {
+   "tbs": 0.544,
+   "watt_flash": 35.5,
+   "watt_base": 9.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 22.3,
+    "channels": 21.4,
+    "phy": 4.8
+   }
+  },
+  "bond 3.6": {
+   "tbs": 0.796,
+   "watt_flash": 51.9,
+   "watt_base": 11.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 24.1,
+    "channels": 20.4,
+    "phy": 4.1
+   }
+  },
+  "bond 6.3": {
+   "tbs": 0.642,
+   "watt_flash": 41.9,
+   "watt_base": 10.6,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 23.1,
+    "channels": 21.0,
+    "phy": 4.5
+   }
+  },
+  "copper-to-copper bonds": {
+   "tbs": 1.011,
+   "watt_flash": 66.0,
+   "watt_base": 13.6,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 25.2,
+    "channels": 19.8,
+    "phy": 3.7
+   }
+  },
+  "layer 61.8 (HBFSim)": {
+   "tbs": 0.117,
+   "watt_flash": 7.6,
+   "watt_base": 6.3,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 13.8,
+    "channels": 27.0,
+    "phy": 7.2
+   }
+  },
+  "2.4 pJ/bit": {
+   "tbs": 1.272,
+   "watt_flash": 26.0,
+   "watt_base": 15.7,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 13.2,
+    "channels": 29.6,
+    "phy": 5.7
+   }
+  },
+  "4 pJ/bit": {
+   "tbs": 1.04,
+   "watt_flash": 34.5,
+   "watt_base": 13.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 17.5,
+    "channels": 25.9,
+    "phy": 5.1
+   }
+  },
+  "6.8 pJ/bit": {
+   "tbs": 0.788,
+   "watt_flash": 43.8,
+   "watt_base": 11.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 22.2,
+    "channels": 21.9,
+    "phy": 4.5
+   }
+  },
+  "8 pJ per raw bit (576 for 512)": {
+   "tbs": 0.662,
+   "watt_flash": 48.4,
+   "watt_base": 10.7,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 24.6,
+    "channels": 19.9,
+    "phy": 4.2
+   }
+  },
+  "10.2 pJ/bit": {
+   "tbs": 0.608,
+   "watt_flash": 50.4,
+   "watt_base": 10.3,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 25.9,
+    "channels": 19.1,
+    "phy": 3.7
+   }
+  },
+  "20 pJ/bit": {
+   "tbs": 0.367,
+   "watt_flash": 59.1,
+   "watt_base": 8.3,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 30.4,
+    "channels": 15.2,
+    "phy": 3.2
+   }
+  },
+  "all ends friendly": {
+   "tbs": 1.71,
+   "watt_flash": 111.5,
+   "watt_base": 11.4,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 36.1,
+    "channels": 16.0,
+    "phy": 2.4
+   }
+  },
+  "all ends unfriendly": {
+   "tbs": 0.084,
+   "watt_flash": 5.5,
+   "watt_base": 11.3,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 4.7,
+    "channels": 26.9,
+    "phy": 8.1
+   }
+  },
+  "4 dies": {
+   "tbs": 0.768,
+   "watt_flash": 49.4,
+   "watt_base": 7.6,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 11.7,
+    "channels": 6.0,
+    "phy": 0.8
+   },
+   "without_link_limit": 2.123
+  },
+  "8 dies": {
+   "tbs": 1.368,
+   "watt_flash": 88.4,
+   "watt_base": 13.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 29.4,
+    "channels": 16.9,
+    "phy": 2.5
+   }
+  },
+  "8 dies, strips spread": {
+   "tbs": 1.365,
+   "watt_flash": 88.3,
+   "watt_base": 23.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 33.7,
+    "channels": 9.3,
+    "phy": 0.1
+   }
+  },
+  "8 dies, no compute die": {
+   "tbs": 1.132,
+   "watt_flash": 73.2,
+   "watt_base": 11.8,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 28.5,
+    "channels": 16.5,
+    "phy": 5.1
+   }
+  },
+  "8 dies, limit 105 C": {
+   "tbs": 1.536,
+   "watt_flash": 99.3,
+   "watt_base": 15.1,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 33.1,
+    "channels": 18.6,
+    "phy": 2.7
+   },
+   "without_link_limit": 1.849
+  },
+  "12 dies": {
+   "tbs": 0.972,
+   "watt_flash": 63.1,
+   "watt_base": 11.9,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 26.9,
+    "channels": 18.7,
+    "phy": 3.2
+   }
+  },
+  "12 dies, strips spread": {
+   "tbs": 0.998,
+   "watt_flash": 64.8,
+   "watt_base": 19.5,
+   "flash_die": 1,
+   "kelvin": {
+    "flash": 31.9,
+    "channels": 11.1,
+    "phy": 0.1
+   }
+  }
+ },
+ "cells": {
+  "0.6 TB/s": {
+   "hottest_flash": 79.1,
+   "base_die": 81.1,
+   "mean_flash": 57.0,
+   "share_over_85": 0.0,
+   "far_edge_of_the_hottest_die": 59.8,
+   "hours": 42.1
+  },
+  "0.714 TB/s": {
+   "hottest_flash": 85.0,
+   "base_die": 87.1,
+   "mean_flash": 60.6,
+   "share_over_85": 0.001,
+   "far_edge_of_the_hottest_die": 64.3,
+   "hours": 23.9
+  },
+  "0.9 TB/s": {
+   "hottest_flash": 94.7,
+   "base_die": 97.0,
+   "mean_flash": 66.5,
+   "share_over_85": 0.051,
+   "far_edge_of_the_hottest_die": 71.8,
+   "hours": 9.9
+  },
+  "1.05 TB/s": {
+   "hottest_flash": 102.5,
+   "base_die": 105.1,
+   "mean_flash": 71.2,
+   "share_over_85": 0.13,
+   "far_edge_of_the_hottest_die": 77.8,
+   "hours": 5.0
+  }
+ },
+ "hbm": {
+  "30% of the heat in the base die, compute die 200 W": 62.7,
+  "30% of the heat in the base die, compute die 400 W": 68.4,
+  "40% of the heat in the base die, compute die 200 W": 72.4,
+  "40% of the heat in the base die, compute die 400 W": 78.1
+ },
+ "time": {
+  "16 dies, 3.072 TB/s, from the liquid temperature": 37.0,
+  "the same without compute die": 34.9,
+  "16 dies, 3.072 TB/s, from rest": 28.7,
+  "8 dies, 1.536 TB/s, from rest": 284.4
+ },
+ "package": {
+  "4 stacks of 16 dies": {
+   "tbs": 0.721,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.721,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 3.97
+    }
+   ],
+   "cells": 41040,
+   "steps": 233,
+   "watt": 132.2,
+   "watt_into_liquid": 132.2,
+   "die_mean_k": 5.8,
+   "die_edge_k": 10.1,
+   "flash_mean_k": 26.1,
+   "base_die_max_k": 52.2,
+   "flash_die_top_max_k": 9.1
+  },
+  "gap 1.07 mm": {
+   "tbs": 0.701,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.701,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 3.97
+    }
+   ],
+   "cells": 41040,
+   "steps": 232
+  },
+  "no silicon under the gap": {
+   "tbs": 0.588,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.588,
+     "flash_die": 1,
+     "x": 13.75,
+     "y": 4.22
+    }
+   ],
+   "cells": 41040,
+   "steps": 236
+  },
+  "compute dies at full load, 118 W per half": {
+   "tbs": 0.69,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.69,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 3.97
+    }
+   ],
+   "cells": 41040,
+   "steps": 233
+  },
+  "flash dies 0.5 mm smaller on every side": {
+   "tbs": 0.647,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.647,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 3.97
+    }
+   ],
+   "cells": 41040,
+   "steps": 233
+  },
+  "limit 105 C, also for the base die": {
+   "tbs": 1.062,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 1.062,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 3.97
+    }
+   ],
+   "cells": 41040,
+   "steps": 233,
+   "watt": 157.7,
+   "watt_into_liquid": 157.7,
+   "die_mean_k": 6.4,
+   "die_edge_k": 12.4,
+   "flash_mean_k": 36.0,
+   "base_die_max_k": 70.0,
+   "flash_die_top_max_k": 12.6
+  }
+ },
+ "eight": {
+  "8 stacks of 8 dies, two channels in each group": {
+   "tbs": 1.345,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 1.345,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 4.47
+    },
+    {
+     "tbs_alone_at_limit": 1.402,
+     "flash_die": 1,
+     "x": 23.11,
+     "y": 19.75
+    }
+   ],
+   "cells": 60192,
+   "steps": 265,
+   "watt": 306.6,
+   "watt_into_liquid": 306.6,
+   "die_mean_k": 9.6,
+   "die_edge_k": 13.8,
+   "flash_mean_k": 29.0,
+   "base_die_max_k": 53.5,
+   "flash_die_top_max_k": 16.0
+  },
+  "the same, channels 0 to 7 of figure 37": {
+   "tbs": 0.994,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.994,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 1.97
+    },
+    {
+     "tbs_alone_at_limit": 1.085,
+     "flash_die": 1,
+     "x": 19.62,
+     "y": 19.75
+    }
+   ],
+   "cells": 60192,
+   "steps": 263
+  },
+  "8 stacks of 16 dies": {
+   "tbs": 0.706,
+   "stacks": [
+    {
+     "tbs_alone_at_limit": 0.706,
+     "flash_die": 1,
+     "x": 13.25,
+     "y": 4.22
+    },
+    {
+     "tbs_alone_at_limit": 0.73,
+     "flash_die": 1,
+     "x": 23.36,
+     "y": 19.75
+    }
+   ],
+   "cells": 103968,
+   "steps": 270
+  }
+ },
+ "draws": {
+  "16 dies": {
+   "10 %": 0.47,
+   "25 %": 0.52,
+   "50 %": 0.61,
+   "75 %": 0.71,
+   "90 %": 0.79,
+   "draws": 400
+  },
+  "8 dies": {
+   "10 %": 0.91,
+   "25 %": 1.05,
+   "50 %": 1.19,
+   "75 %": 1.34,
+   "90 %": 1.49,
+   "draws": 400
+  },
+  "16 dies, no compute die": {
+   "10 %": 0.3,
+   "25 %": 0.36,
+   "50 %": 0.43,
+   "75 %": 0.51,
+   "90 %": 0.58,
+   "draws": 400
+  },
+  "12 dies": {
+   "10 %": 0.66,
+   "25 %": 0.74,
+   "50 %": 0.83,
+   "75 %": 0.94,
+   "90 %": 1.04,
+   "draws": 400
+  },
+  "16 dies, up to 105 C": {
+   "10 %": 0.71,
+   "25 %": 0.81,
+   "50 %": 0.91,
+   "75 %": 1.02,
+   "90 %": 1.13,
+   "draws": 400
+  },
+  "8 dies, up to 105 C": {
+   "10 %": 1.28,
+   "25 %": 1.41,
+   "50 %": 1.58,
+   "75 %": 1.81,
+   "90 %": 2.01,
+   "draws": 400
+  }
+ },
+ "values": {
+  "coolant": {
+   "middle": 35.0,
+   "friendly": 30.0,
+   "unfriendly": 40.0,
+   "unit": "C",
+   "kind": "assumed",
+   "source": "liquid at the place of the stack. The OCP paper '30 C Coolant - A Durable Roadmap for the Future' (rev 1.0) wants 30 C at the inlet of the servers and lets the liquid warm by about 10 K; 5 K of it are taken here"
+  },
+  "plate": {
+   "middle": 25.0,
+   "friendly": 10.0,
+   "unfriendly": 85.0,
+   "unit": "mm2K/W",
+   "kind": "modelled",
+   "source": "from the copper into the liquid: 40,000 W/m2K, better plate 100,000 (both 2611.35524, section IV). Figures 5 and 16 of the OCP coolant paper give about 70,000 for an HBM4 stack (8 % of some 65 K at 55 W). Unfriendly: 11,700, which the curve of 2608.11668 implies (see part curve); 2608.22787 gives about 11,000 (eqs. 7 and 10)"
+  },
+  "interface": {
+   "middle": 5.9,
+   "friendly": 5.0,
+   "unfriendly": 11.8,
+   "unit": "mm2K/W",
+   "kind": "modelled",
+   "source": "phase change material: 50 um at 8.5 W/mK (2408.15024, section I); 5.0: 20 um at 4 W/mK (2608.23977, table IX), 100 um at 20 W/mK (2607.09742, table III); unfriendly: twice as thick, assumed"
+  },
+  "silicon": {
+   "middle": 120.0,
+   "friendly": 130.0,
+   "unfriendly": 100.0,
+   "unit": "W/mK",
+   "kind": "measured",
+   "source": "OCP coolant paper, section 6.1; 130 in 2512.05823 (table II) and 2612.32492 (table I); 100 in 2607.09742 (table III)"
+  },
+  "die": {
+   "middle": 0.03,
+   "friendly": 0.03,
+   "unfriendly": 0.03,
+   "unit": "mm",
+   "kind": "assumed",
+   "source": "30 um as in 2503.04049; with 12.2 um between the dies the stack has the 0.775 mm of the specification"
+  },
+  "bond": {
+   "middle": 4.9,
+   "friendly": 3.6,
+   "unfriendly": 6.3,
+   "unit": "mm2K/W",
+   "kind": "modelled",
+   "source": "micro-bumps with underfill between two dies: 13 um at 3.6 W/mK (2609.24343) = 3.6; 10 um at 1.6 W/mK (2608.23977, table IX) = 6.3; mean as base"
+  },
+  "film": {
+   "middle": 5.0,
+   "friendly": 2.6,
+   "unfriendly": 8.2,
+   "unit": "mm2K/W",
+   "kind": "assumed",
+   "source": "word lines and wiring of one flash die, own estimate, no source gives it: 128 layers of 55 nm (assumed), half of it oxide at 1.36 W/mK (measured, 2601.03106) = 2.6; 256 borders at 150 MW/m2K (measured, same paper) = 1.7; 2.5 um of wiring at 0.65 W/mK (measured, 2508.07740) = 3.9"
+  },
+  "base_die": {
+   "middle": 0.1,
+   "friendly": 0.1,
+   "unfriendly": 0.06,
+   "unit": "mm",
+   "kind": "assumed",
+   "source": "logic die of 2612.32492 (table I)"
+  },
+  "copper": {
+   "middle": 2.0,
+   "friendly": 4.0,
+   "unfriendly": 0.5,
+   "unit": "mm",
+   "kind": "assumed",
+   "source": "base of the cold plate: 0.3 mm in 2408.15024, 4 mm in 2608.22787"
+  },
+  "read energy": {
+   "middle": 8.0,
+   "friendly": 2.4,
+   "unfriendly": 20.0,
+   "unit": "pJ per bit read",
+   "kind": "measured",
+   "source": "2607.10186, which cites a measured flash prototype with hybrid bonds (another chip). Others: 3 (2512.03608), 6.8 and 10.2 (2609.39131), 10.5 (2609.09800), 20 (2612.02987, slides of SK hynix), 30 (2603.01175). Not drawn at random: the rows for single changes show it"
+  },
+  "interposer": {
+   "middle": 0.11,
+   "friendly": 0.11,
+   "unfriendly": 0.11,
+   "unit": "mm of silicon",
+   "kind": "modelled",
+   "source": "110 um at 100 W/mK, bumps of 10 um at 1.6 W/mK (2608.23977, table IX); in the draws 0.045 to 0.165 mm"
+  },
+  "gap": {
+   "middle": 0.5,
+   "friendly": 0.1,
+   "unfriendly": 1.07,
+   "unit": "mm between base die and compute die",
+   "kind": "assumed",
+   "source": "the specification lets the UCIe link reach 2 mm; in figure 37 the PHY stands 0.83 mm inside the edge of the base die"
+  }
+ }
+}

@@ -1,0 +1,46 @@
+format = 1
+
+[model]
+name = "Future B: 2-bit experts"
+date = "assumed"
+hidden = 8192
+vocab = 200000
+context = 1048576
+layers = "own (reuse*3 own)*19 reuse*3"
+
+[formats]
+fixed = "fp8"
+kv = "fp4_16"
+
+[moe]
+experts = 512
+choices = 8
+input = 8192
+width = 5120
+shared = 5120
+weight = "fp2_32"                   # 2 bits and one power of two per 32 weights
+act = "fp4"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.own]
+attention = { kind = "mla", heads = 128, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "select", count = 2048, unit = 4 }] }
+index = { heads = 32, dim = 128, every = 4, top = 512, unit = 4, fmt = "fp4_32" }
+experts = true
+
+[layer.reuse]
+attention = { kind = "mla", heads = 128, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "select", count = 2048, unit = 4 }] }
+experts = true
+
+[draft]
+kind = "block"
+layers = 5
+tokens = 7
+accept = { 7 = 4.0 }
+
+[published]
+
+[source]
+assumed = ["everything; 2-bit builds of experts exist (arXiv 2612.29160 runs V4.1-Flash and GLM-5.3-Flash at 2 bits, arXiv 2610.36564 mixes 2 and 3 bits), quality is not settled"]

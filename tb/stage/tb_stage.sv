@@ -6,6 +6,10 @@
 // same address returns the new data"), but closes its write port now and then while the read port
 // stays open. With REAL: rtl/hbm/hbm_ctrl with one pseudo-channel of the device model and traffic
 // on port K.
+//   +hold=<n>            the write port closes for n cycles whenever the last word of a group stands in front of it
+//   +early=1 +lots=<n>   the tokens are there before the stream, in n lots: every group goes to tile A and into the ring,
+//                        and the next lot asks for it as soon as the circuit allows that
+// NAMED: the version of the circuit in which the client names the lots (tk_tag, tk_ready).
 `timescale 1ns/1ps
 `default_nettype none
 module tb_stage;
@@ -19,6 +23,7 @@ module tb_stage;
     // ---------------------------------------------------------------- settings
     int parts = 400, late = 600, close_pm = 20, close_len = 200, rate_pm = 750, lat = 100, shape = 0, waiting = 40, ring = 1 << HA_W;
     int tile_pm = 1000, quiet = 0, wait0 = 0;       // wait0: no tokens at all before this cycle, as at the start of a step
+    int hold = 0, early = 0, lots = 1;
     logic [1:0][5:0] cfg_grps, cfg_pad;
     logic [1:0][6:0] cfg_units;
     logic            cfg_s32;
@@ -36,11 +41,15 @@ module tb_stage;
         void'($value$plusargs("wait0=%d", wait0));
         void'($value$plusargs("tile_pm=%d", tile_pm));
         void'($value$plusargs("quiet=%d", quiet));
+        void'($value$plusargs("hold=%d", hold));
+        void'($value$plusargs("early=%d", early));
+        void'($value$plusargs("lots=%d", lots));
         case (shape)
             0: begin cfg_s32 = 0; cfg_grps = {6'd3,  6'd5};  cfg_units = {7'd5,  7'd8};  end     // 72 and 45 beats
             1: begin cfg_s32 = 1; cfg_grps = {6'd10, 6'd9};  cfg_units = {7'd9,  7'd20}; end     // DeepSeek-V4.1-Flash: 340 and 153
             2: begin cfg_s32 = 0; cfg_grps = {6'd14, 6'd20}; cfg_units = {7'd40, 7'd56}; end     // MiniMax M4: 504 and 360
-            default: begin cfg_s32 = 1; cfg_grps = {6'd8, 6'd4}; cfg_units = {7'd4, 7'd16}; end  // Qwen3.5: 272 and 68
+            3: begin cfg_s32 = 1; cfg_grps = {6'd8, 6'd4};   cfg_units = {7'd4, 7'd16};  end     // Qwen3.5: 272 and 68
+            default: begin cfg_s32 = 0; cfg_grps = {6'd1, 6'd1}; cfg_units = {7'd1, 7'd1}; end   // one group of 9 beats, the least there is
         endcase
         for (int k = 0; k < 2; k++) cfg_pad[k] = 6'((64 - int'(cfg_grps[k]) * beats_of(int'(cfg_units[k])) % 64) % 64);
         repeat (4) @(posedge clk);
@@ -57,7 +66,8 @@ module tb_stage;
     logic [HM_W-1:0] hw_addr, hr_addr;
     logic [FIFO_LG-1:0] fb_waddr, fb_raddr;
     logic [1:0] sg_valid, sg_ready, w_valid, w_ready;
-    logic [1:0][PART_LG+2:0] sg_tag;
+    logic [1:0][PART_LG+2:0] sg_tag;                // {0, lot, slot}
+    logic [1:0] tk_lot;
     logic [1:0][5:0] sg_grp;
     logic [1:0][6:0] sg_units, sg_tok;
     logic [1:0][XA_W-1:0] sg_x;
@@ -66,6 +76,9 @@ module tb_stage;
         .pt_valid, .pt_ready, .pt_kind, .pt_layer, .pt_slot, .tk_valid, .tk_slot, .tk_tok, .tk_x('0), .tk_last, .nx_valid, .nx_slot,
         .rj_valid(1'b0), .rj_ready, .rj_tag('0), .rj_kind(1'b0), .rj_layer('0), .rj_addr('0), .rj_tok('0), .rj_x('0),
         .i_valid, .i_ready, .i_data, .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid,
+`ifdef NAMED
+        .tk_ready(), .tk_tag({tk_lot, tk_slot}), .ev_part(), .y_room('1),
+`endif
         .fb_we, .fb_waddr, .fb_re, .fb_raddr, .sg_valid, .sg_ready, .sg_tag, .sg_grp, .sg_units, .sg_x, .sg_tok, .w_valid, .w_ready, .w_data);
 
     // ---------------------------------------------------------------- stream and tokens
@@ -73,7 +86,8 @@ module tb_stage;
     longint now;
     int     n_ann, sp, sg, sb;                      // parts announced; part, group, beat of the stream
     int     slot_of [int], owner [NP];              // slot of a part; the part that a slot number means now
-    longint due [int];
+    longint due [int];                              // when the next lot of tokens of a part comes
+    int     given [int];                            // lots a part has got
     int     tk_next [$];
     bit     pad;
     int     n_done;                                 // parts whose groups all came back
@@ -89,9 +103,11 @@ module tb_stage;
             now <= now + 1;
             if (pt_valid && pt_ready) begin
                 slot_of[n_ann] = int'(pt_slot);
-                left[n_ann]    = int'(cfg_grps[n_ann % 2]);
+                left[n_ann]    = int'(cfg_grps[n_ann % 2]) * lots;
                 owner[pt_slot] = n_ann;
-                if (n_ann == 0) due[0] = now + longint'($urandom_range(late));
+                given[n_ann]   = 0;
+                if (early != 0)      due[n_ann] = now;
+                else if (n_ann == 0) due[0] = now + longint'($urandom_range(late));
                 n_ann <= n_ann + 1;
             end
             if (i_valid && i_ready) begin
@@ -102,14 +118,18 @@ module tb_stage;
                     else if (!pad && cfg_pad[k] != 0) pad <= 1;
                     else begin
                         pad <= 0; sg <= 0; sp <= sp + 1;
-                        due[sp + 1] = now + longint'($urandom_range(late));
+                        if (early == 0) due[sp + 1] = now + longint'($urandom_range(late));
                     end
                 end else sb <= sb + 1;
             end
             if (!i_valid || i_ready) i_valid <= $urandom_range(999) < 32'(rate_pm);
+            if (nx_valid) due[owner[nx_slot]] = now;
             tk_valid <= 1'b0;
             foreach (due[p]) if (due[p] <= now && now >= longint'(wait0) && slot_of.exists(p) != 0) begin
-                tk_valid <= 1'b1; tk_slot <= PART_LG'(slot_of[p]); tk_tok <= 7'd4; tk_last <= 1'b1;
+                tk_valid <= 1'b1; tk_slot <= PART_LG'(slot_of[p]); tk_tok <= 7'd4;
+                tk_lot   <= 2'(given[p]);
+                tk_last  <= given[p] == lots - 1;
+                given[p] = given[p] + 1;
                 due.delete(p);
                 break;
             end
@@ -140,8 +160,13 @@ module tb_stage;
     logic [255:0] mem [1 << HM_W];
     logic [255:0] dq [$];
     longint       tq [$];
-    int           close;
-    assign hw_ready = close == 0;
+    int           close, held;                      // cycles the write port stays closed; cycles the word in front of it has waited
+    word_t        hw_word;
+    logic         hw_end;                           // it is the last one of its group
+    assign hw_word  = word_t'(hw_data[63:0]);
+    assign hw_end   = hw_valid && int'(hw_word.beat) == beats_of(int'(cfg_units[hw_word.part[0]])) - 1;
+    assign hw_ready = close == 0 && !(hw_end && held < hold);
+    always_ff @(posedge clk) held <= hw_valid && !hw_ready ? held + 1 : 0;
     assign hr_ready = 1'b1;
     always_ff @(posedge clk)
         if (!rst_n) begin close <= 0; hd_valid <= 1'b0; end
@@ -164,16 +189,18 @@ module tb_stage;
         if (fb_we) fb[fb_waddr] <= hd_data;
         if (fb_re) fb_q <= fb[fb_raddr];
     end
-    typedef struct { int slot, grp, n; } seg_t;
+    typedef struct { int slot, lot, grp, n; } seg_t;
     seg_t  segs [2][$];
     word_t words [2][$];
     int    at [2], first [2];                       // beat of the group, part of its first word
+    int    seen [int];                              // how often a group of a part has come
     longint good, bad, groups;
     assign sg_ready = '1;
     logic [1:0] slow;
     always_ff @(posedge clk) for (int t = 0; t < 2; t++) slow[t] <= $urandom_range(999) >= 32'(tile_pm);
     assign w_ready = ~slow;
-    longint quiet_for;
+    longint quiet_for, n_i, t_i0, t_i1;             // words from flash, when the first and the last was taken
+    string  verdict = "ok";
     // the first result of a group leaves the tile nine cycles after its last word: whom does its slot number mean then?
     typedef struct { longint t; int slot, part, grp; } res_t;
     res_t   res [$];
@@ -188,26 +215,43 @@ module tb_stage;
             end
         end
     always_ff @(posedge clk)
-        if (!rst_n) begin good = 0; bad = 0; groups = 0; n_done = 0; quiet_for <= 0; end
+        if (!rst_n) begin good = 0; bad = 0; groups = 0; n_done = 0; quiet_for <= 0; n_i <= 0; end
         else begin
+            if (i_valid && i_ready) begin
+                n_i  <= n_i + 1;
+                t_i1 <= now;
+                if (n_i == 0) t_i0 <= now;
+            end
             quiet_for <= |(w_valid & w_ready) || now < longint'(wait0) ? 0 : quiet_for + 1;
             for (int t = 0; t < 2; t++) begin
-                if (sg_valid[t] && sg_ready[t]) segs[t].push_back('{int'(sg_tag[t][PART_LG-1:0]), int'(sg_grp[t]), beats_of(int'(sg_units[t]))});
+                if (sg_valid[t] && sg_ready[t])
+                    segs[t].push_back('{int'(sg_tag[t][PART_LG-1:0]), int'(sg_tag[t][PART_LG +: 2]), int'(sg_grp[t]), beats_of(int'(sg_units[t]))});
                 if (w_valid[t] && w_ready[t]) words[t].push_back(word_t'(t == 0 ? w_data[63:0] : fb_q[63:0]));
                 while (segs[t].size() != 0 && words[t].size() != 0) begin
                     automatic word_t w = words[t].pop_front();
                     automatic seg_t  s = segs[t][0];
                     if (at[t] == 0) first[t] = int'(w.part);
-                    if (int'(w.grp) == s.grp && int'(w.beat) == at[t] && slot_of.exists(int'(w.part)) != 0 && slot_of[int'(w.part)] == s.slot) good = good + 1;
+                    if (int'(w.grp) == s.grp && int'(w.beat) == at[t] && int'(w.part) == first[t] &&
+                        slot_of.exists(int'(w.part)) != 0 && slot_of[int'(w.part)] == s.slot) good = good + 1;
                     else begin
                         bad = bad + 1;
-                        if (!quiet || bad < 5) $display("%0t: WRONG WORD in tile %0d: slot %0d group %0d beat %0d of %0d holds {part %0d, group %0d, beat %0d}", $time, t, s.slot, s.grp, at[t], s.n, w.part, w.grp, w.beat);
+                        if (!quiet || bad < 5) $display("%0t: WRONG WORD in tile %0d: slot %0d group %0d beat %0d of %0d holds {part %0d, group %0d, beat %0d}",
+                                                        $time, t, s.slot, s.grp, at[t], s.n, w.part, w.grp, w.beat);
                     end
                     at[t]++;
                     if (at[t] == s.n) begin
                         at[t] = 0;
                         void'(segs[t].pop_front());
                         groups = groups + 1;
+                        begin
+                            automatic int g = first[t] * 64 + s.grp;
+                            if (seen.exists(g) == 0) seen[g] = 0;
+                            if (seen[g] >= lots || (tile_pm == 1000 && s.lot != seen[g] % 4)) begin
+                                bad = bad + 1;
+                                $display("%0t: WRONG LOT: group %0d of part %0d comes for lot %0d after %0d others", $time, s.grp, first[t], s.lot, seen[g]);
+                            end
+                            seen[g] = seen[g] + 1;
+                        end
                         res.push_back('{now + 9, s.slot, first[t], s.grp});
                         if (left.exists(first[t]) != 0) begin
                             left[first[t]]--;
@@ -216,9 +260,11 @@ module tb_stage;
                     end
                 end
             end
-            if (groups == longint'(parts / 2) * longint'(int'(cfg_grps[0]) + int'(cfg_grps[1])) || quiet_for > 20000) begin
-                $display("RESULT %s: %0d groups, %0d good words, %0d wrong words; ring: %0d written, %0d read, %0d reads passed their write; write port closed %0d cycles, longest %0d; %0d groups under a wrong name; %0d words written at or above cfg_ring; %0d cycles",
-                         quiet_for > 20000 ? "STUCK" : bad != 0 ? "FAIL" : "ok", groups, good, bad, n_w, n_r, over, closed, longest, renamed, above, now);
+            if (groups == longint'(parts / 2 * lots) * longint'(int'(cfg_grps[0]) + int'(cfg_grps[1])) || quiet_for > 20000) begin
+                if (bad != 0)          verdict = "FAIL";
+                if (quiet_for > 20000) verdict = "STUCK";
+                $display("RESULT %s: %0d groups, %0d good words, %0d wrong words; ring: %0d written, %0d read, %0d reads passed their write; write port closed %0d cycles, longest %0d; %0d groups under a wrong name; %0d words written at or above cfg_ring; %0d cycles; flash %0.1f GB/s",
+                         verdict, groups, good, bad, n_w, n_r, over, closed, longest, renamed, above, now, 256.0 * real'(n_i) / real'(t_i1 - t_i0 + 1));
                 $finish;
             end
         end

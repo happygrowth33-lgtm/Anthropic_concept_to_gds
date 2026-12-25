@@ -16,7 +16,7 @@ MASK = {0x344: 0xFFFFFF}
 SIDE = 0x340                                            # of the sideband
 HOST = 0x0D040080                                       # BUCC: the host levels the wear, zone remapping is allowed
 FREE = {0x000: 3, 0x01C: 12, 0x050: 2, 0x300: 12, 0x304: 11, 0x2F0: 12}      # nobody writes these
-RESET = {0x3F8: 0, 0x348: 0x08000015, 0x394: 0, 0x344: 100_000, 0x340: 0x1010D2}
+RESET = {0x3F8: 0, 0x348: 0x08000015, 0x394: 0, 0x344: 100_000, 0x340: 0xAD80D2}
 
 
 class Everything(LogBench):

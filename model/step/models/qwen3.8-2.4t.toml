@@ -1,0 +1,55 @@
+format = 1
+
+[model]
+name = "Qwen3.8-2.4T-A95B"
+date = "2026-08"
+hidden = 8192
+vocab = 248320
+context = 262144
+layers = "(linear*3 full)*23"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 512
+choices = 10
+input = 8192
+width = 2048
+shared = 2048
+weight = "fp4_32"
+build_fp4 = "Inferact/Qwen3.8-2.4T-A95B-NVFP4"
+act = "fp8"
+function = "silu"
+router = "softmax"
+router_bias = false
+router_norm = true
+
+[layer.linear]
+attention = { kind = "delta", heads = 128, key_heads = 16, key = 128, value = 128, forget = "head", conv = 4, gate = "full", bytes = 2 }
+experts = true
+
+[layer.full]
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 256, rope = 64, qk_norm = 1, gate = "full", reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 3
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 10000000.0
+
+[published]
+checkpoint_gb = 1597.1
+total_b = 2400
+active_b = 95
+
+[source]
+config = "TorchTitan, models/qwen3_8/flavors.py, 2.4T-A95B"
+checkpoint = "vLLM recipes, Qwen/Qwen3.8-2.4T-A95B.yaml (MXFP4; NVFP4 build 1,447.3 GB)"
+assumed = ["one MTP layer", "accepted tokens: median of the published curves", "activations of the MXFP4 build in FP8"]

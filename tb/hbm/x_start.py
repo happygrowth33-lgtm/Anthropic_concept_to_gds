@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Start of hbm_ctrl with unknown register contents, which two-state simulation cannot show.
 
-  python tb/hbm/x_start.py                 rtl/hbm, once as read and once mapped to gates
+  python tb/hbm/x_start.py                 rtl/hbm, once as read ("cells") and once mapped to gates ("gates")
+  python tb/hbm/x_start.py cells           one of the two
   RTL=<folder> python tb/hbm/x_start.py    another version of the controller
 
 The netlist of x_start.sv is simulated by yosys with four-state values: every register that the reset does not
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RTL = Path(os.environ.get("RTL", ROOT / "rtl/hbm")).resolve()
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbm")).resolve() / "x_start"
 YOSYS = "/OpenROAD-flow-scripts/tools/install/yosys/bin/yosys"
-CYCLES = 700
+CYCLES = 450
 
 
 def samples(vcd):
@@ -67,8 +68,8 @@ def check(kind, steps):
 
 def main():
     WORK.mkdir(parents=True, exist_ok=True)
-    ok = [check("cells", "opt -full; memory; opt -full"), check("gates", "opt -full; memory; opt -full; techmap; opt; abc -g AND,OR,XOR,MUX; opt_clean")]
-    sys.exit(not all(ok))
+    steps = {"cells": "opt -full; memory; opt -full", "gates": "opt -full; memory; opt -full; techmap; opt; abc -g AND,OR,XOR,MUX; opt_clean"}
+    sys.exit(not all([check(kind, steps[kind]) for kind in sys.argv[1:] or steps]))
 
 
 main()

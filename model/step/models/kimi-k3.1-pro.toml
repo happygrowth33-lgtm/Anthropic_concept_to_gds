@@ -1,0 +1,61 @@
+format = 1
+
+[model]
+name = "Kimi-K3.1-Pro"
+date = "2026-11"
+hidden = 7168
+vocab = 163840
+context = 1048576
+layers = "linear_dense linear*2 full (linear*3 full)*22 full"
+
+[formats]
+fixed = "mxfp8"
+kv = "fp8"
+
+[moe]
+experts = 896
+choices = 16
+input = 3584                        # latent: two projections around the experts
+width = 3072
+shared = 6144
+weight = "fp4_32"
+build_fp4 = "nvidia/Kimi-K3.1-Pro-NVFP4"
+act = "fp8"                         # MXFP4 weights with MXFP8 activations
+function = "situ"                   # 4 tanh(g/4) sigmoid(g) x 25 tanh(u/25)
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[residual]
+kind = "blocks"                     # softmax over the outputs of up to 8 earlier blocks of 12 layers
+blocks = 8
+
+[layer.linear]
+attention = { kind = "delta", heads = 96, key = 128, value = 128, forget = "channel", rank = 128, conv = 4, gate = "full", bytes = 2 }
+experts = true
+
+[layer.linear_dense]
+attention = { kind = "delta", heads = 96, key = 128, value = 128, forget = "channel", rank = 128, conv = 4, gate = "full", bytes = 2 }
+ffn = 33792
+
+[layer.full]                        # K3 looked at all tokens here; K3.1 chooses 2,048
+attention = { kind = "mla", heads = 96, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, gate = "full", reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+experts = true
+
+[draft]
+kind = "block"
+layers = 5
+tokens = 5
+accept = { 1 = 1.852, 2 = 2.522, 3 = 3.006, 4 = 3.363, 5 = 3.671, 6 = 3.831, 7 = 3.957 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+
+[published]
+total_b = 2800
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/moonshotai/Kimi-K3.1-Pro.yaml: the layout of Kimi-K3 with a top-2048 index on its 24 MLA layers; sizes as https://arxiv.org/abs/2607.24653"
+accept = "InferenceX golden_al_distribution, DSpark draft, block verification"
+assumed = ["32 index heads of 128 numbers, as GLM-5 and Mistral Large 4", "every one of the 24 layers has its own index", "five dense draft layers"]

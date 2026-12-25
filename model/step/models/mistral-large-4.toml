@@ -1,0 +1,56 @@
+format = 1
+
+[model]
+name = "Mistral-Large-4-1T-A52B"
+date = "2026-10"
+hidden = 6144
+vocab = 204800
+context = 1048576
+layers = "dense sparse*71"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 128
+choices = 4
+input = 6144
+width = 6144
+shared = 6144
+weight = "fp4_32"
+build_fp4 = "mistralai/Mistral-Large-4-1T-A52B-NVFP4"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.sparse]
+attention = { kind = "mla", heads = 64, kv_rank = 512, nope = 64, rope = 64, value = 128, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+experts = true
+
+[layer.dense]
+attention = { kind = "mla", heads = 64, kv_rank = 512, nope = 64, rope = 64, value = 128, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+ffn = 24576
+
+[draft]
+kind = "block"                      # DSpark, depth fixed by the checkpoint
+layers = 3
+tokens = 3
+accept = { 3 = 2.79 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 10000.0
+
+[published]
+total_b = 1000
+active_b = 52
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/mistralai/Mistral-Large-4-1T-A52B.yaml; transformers 5.27.1, mistral_large4 defaults"
+accept = "same recipe, 2.98, 2.85 and 2.79 at 8K, 32K and 60K tokens"
+assumed = ["every layer has its own keys, values and index: 50.7 KB per token; the memory figures of the recipe give about 46 KB, some layers share theirs", "three draft layers"]

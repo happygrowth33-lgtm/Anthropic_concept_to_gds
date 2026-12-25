@@ -1,0 +1,63 @@
+format = 1
+
+[model]
+name = "Kimi-K3"
+date = "2026-07"
+hidden = 7168
+vocab = 163840
+context = 1048576
+layers = "linear_dense linear*2 full (linear*3 full)*22 full"
+
+[formats]
+fixed = "mxfp8"
+kv = "fp8"
+
+[moe]
+experts = 896
+choices = 16
+input = 3584                        # latent: two projections around the experts
+width = 3072
+shared = 6144
+weight = "fp4_32"
+build_fp4 = "RedHatAI/Kimi-K3-NVFP4"
+act = "fp8"                         # MXFP4 weights with MXFP8 activations
+function = "situ"                   # 4 tanh(g/4) sigmoid(g) x 25 tanh(u/25)
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[residual]
+kind = "blocks"                     # softmax over the outputs of up to 8 earlier blocks of 12 layers
+blocks = 8
+
+[layer.linear]
+attention = { kind = "delta", heads = 96, key = 128, value = 128, forget = "channel", rank = 128, conv = 4, gate = "full", bytes = 2 }
+experts = true
+
+[layer.linear_dense]
+attention = { kind = "delta", heads = 96, key = 128, value = 128, forget = "channel", rank = 128, conv = 4, gate = "full", bytes = 2 }
+ffn = 33792
+
+[layer.full]
+attention = { kind = "mla", heads = 96, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, gate = "full", reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "block"
+layers = 5
+tokens = 5
+accept = { 1 = 1.85, 2 = 2.51, 3 = 3.00, 4 = 3.36, 5 = 3.62, 6 = 3.75, 7 = 3.84 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+
+[published]
+checkpoint_gb = 1560
+total_b = 2780
+active_b = 104.2
+
+[source]
+shape = "https://arxiv.org/abs/2607.24653"
+layers = "TorchTitan, models/kimi_k3/flavors.py"
+accept = "InferenceX golden_al_distribution, DSpark draft, block verification"
+assumed = ["five dense draft layers"]

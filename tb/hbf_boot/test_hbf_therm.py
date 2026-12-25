@@ -1,5 +1,5 @@
 """hbf_therm: states and arithmetic against a reference written from 9.2 and the formulas in the header; closed loop
-with a thermal model of the stack."""
+with a thermal model of the stack. All values of the stack and of the registers stand in heat_loop.py."""
 import json
 import os
 import random
@@ -7,6 +7,8 @@ import random
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, Timer
+
+from heat_loop import CASES, HOT, REGS, STACK, allowed, case, store
 
 NORMAL, LIGHT, SEVERE, SHUT = range(4)
 FULL = 65535
@@ -19,22 +21,37 @@ def tttemp(rtt, ltt, stt, light=1, severe=1):
     return severe << 23 | v[2] << 16 | light << 15 | v[1] << 8 | v[0]
 
 
-# The stack of arXiv 2608.11668 as read in the brief: 65.5 W at 85 C, of which 59.9 W are reads at 8 pJ/bit; coolant 40 C and the
-# heat capacity (16 dies of 10.975 x 16 x 0.775 mm3 in all, 1.63 J/cm3K) are assumptions
-STATIC, RES, CAP, COOL = 5.6, 45 / 65.5, 0.222, 40.0
-PAGE_PJ = 4096 * 8 * 8
-WANT_PS = 4096 * 1000 // 192
-DEF = dict(ch_rst_n=(1 << NCH) - 1, cold=1, armed=1, cfg_plant=0, tj_in=0, cfg_dt_ns=1000, cfg_cool_mc=round(COOL * 1000), cfg_res_uk=round(RES * 1e6),
-           cfg_cap_uj=round(CAP * 1e6), cfg_static_mw=round(STATIC * 1000), cfg_page_pj=PAGE_PJ, cfg_want_ps=WANT_PS, cfg_sensor=100,
-           cfg_start_mc=40000, cfg_tttemp=tttemp(82, 85, 100), cfg_period=100, cfg_shut=210, cfg_step=83, cfg_prop=173, cfg_max_prog=64,
-           cfg_gap_min=21, cfg_gap_max=1024, ces_clr=0, he_ready=1, clear=0)
+def pins(c):
+    """The stack and the registers of a case, as the bench wants them."""
+    return dict(cfg_cool_mc=round(1000 * c["cool_c"]), cfg_start_mc=round(1000 * c["cool_c"]), cfg_res_uk=round(1e6 * c["res_k_w"]), cfg_cap_uj=round(1e6 * c["cap_j_k"]),
+                cfg_static_mw=round(1000 * c["static_w"]), cfg_page_pj=round(4096 * 8 * c["read_pj_bit"]), cfg_want_ps=WANT_PS,
+                cfg_tttemp=tttemp(c["rtt"], c["ltt"], c["stt"]), cfg_period=c["period"], cfg_shut=2 * c["shut"], cfg_step=c["step"], cfg_prop=c["prop"],
+                cfg_max_prog=c["max_prog"], cfg_gap_min=c["gap_min"], cfg_gap_max=c["gap_max"])
+
+
+BASE = next(c for c in map(case, CASES) if c["dies"] == NCH)
+RTT, LTT, STT, SHUTDOWN = (BASE[k] for k in ("rtt", "ltt", "stt", "shut"))
+WANT_PS = int(4096 / 0.192)                             # 192 GB/s that the host asks of each channel
+CEILING = allowed(BASE)                                 # TB/s that keep the stack at 85 C
+
+
+def liquid(rest_c):
+    """The liquid with which the stack without traffic gets that warm, 0.001 C."""
+    return round((rest_c - BASE["static_w"] * BASE["res_k_w"]) * 1000)
+
+
+DEF = dict(ch_rst_n=(1 << NCH) - 1, cold=1, armed=1, cfg_plant=0, tj_in=0, cfg_dt_ns=1000, cfg_sensor=100, ces_clr=0, he_ready=1, clear=0, **pins(BASE))
+
+
+CLOCK = [None]
 
 
 async def start(dut, **cfg):
     for k, v in {**DEF, **cfg}.items():
         getattr(dut, k).value = v
     dut.rst_n.value = 1
-    cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
+    if CLOCK[0] is None or CLOCK[0].done():     # one clock for each test, also when it starts the bench several times
+        CLOCK[0] = Clock(dut.clk, 1, "ns").start()
     await FallingEdge(dut.clk)
     dut.rst_n.value = 0
     await tick(dut, 5)
@@ -145,7 +162,7 @@ async def arithmetic(dut):
                    cfg_gap_min=rng.choice((21, 1, 100, 65535)), cfg_gap_max=rng.choice((1024, 65535, 200)), cfg_period=rng.randrange(64, 90))
         for k, v in cfg.items():
             getattr(dut, k).value = v
-        ltt = 170
+        ltt = 2 * LTT
         dut.tj_in.value = 100
         dut.rst_n.value = 0
         await tick(dut, 3)
@@ -181,7 +198,7 @@ async def periods(dut):
         dut.tj_in.value = 100
         await tick(dut, 60)
         assert int(dut.st_share.value) == FULL
-        dut.tj_in.value = 171                   # one step of temperature above LTT: the share falls by one every time
+        dut.tj_in.value = 2 * LTT + 1           # one step of temperature above LTT: the share falls by one every time
         last, times = FULL, []
         for t in range(12 * max(period, 80)):
             await tick(dut)
@@ -217,7 +234,22 @@ class Loop:
                     shutdown=f["shutdown"] & 1, ces=f["ces"] & 1)
 
 
+    async def begin(self, ms=100):
+        """Up to LTT with all the traffic, then the first `ms` of light throttling in steps of 1 ms."""
+        up = 0
+        while not int(self.d.light.value) & 1:
+            await self.run(1, clear=False)
+            up += 1
+            assert up < 2000
+        rows = [await self.run(1) for _ in range(ms)]
+        hot = [r["max_c"] > HOT for r in rows]
+        return up, {**rows[-1], "rate_tb_s": round(sum(r["rate_tb_s"] for r in rows) / ms, 4), "min_c": min(r["min_c"] for r in rows),
+                    "max_c": max(r["max_c"] for r in rows), "ms_above_85_c": sum(hot)}
+
+
 def save(name, row):
+    if NCH != 16:
+        return
     path = f"{os.environ['RESULTS']}/hbf_boot_therm.json"
     rows = {}
     if os.path.exists(path):
@@ -230,62 +262,89 @@ def save(name, row):
 
 @cocotb.test()
 async def closed_loop(dut):
-    """Heat-up from 40 C at 3.072 TB/s wanted, steady state, cool-down, again, failing cooling up to the shutdown."""
+    """Heat-up from the temperature of the liquid with all the traffic, steady state, cool-down, again, then cooling that fails up to
+    the shutdown: liquid with which the stack without traffic is 6 K below LTT, just above STT, cool again, above the shutdown."""
     await start(dut, cfg_plant=1)
     s, out = Loop(dut), {}
-    t = 0.0
-    while not int(dut.light.value) & 1:
-        await s.run(1, clear=False)
-        t += 1
-        assert t < 1000
-    out["heat_up"] = dict(ms_from_40_c_to_ltt=t)
-    out["first_100_ms_of_light"] = await s.run(100)
+    up, first = await s.begin()
+    out["heat_up"] = dict(ms_from_the_liquid_to_ltt=up)
+    out["first_100_ms_of_light"] = first
     out["settling"] = await s.run(400)
-    out["steady"] = await s.run(500)
+    out["steady"] = st = await s.run(500)
     dut._log.info(json.dumps(out))
-    st = out["steady"]
-    assert st["light"] and not st["severe"] and not st["ces"] and out["first_100_ms_of_light"]["max_c"] < 100
-    ceiling = (45 / RES - STATIC) / (PAGE_PJ * 1e-12) * 4096 / 1e12
-    assert abs(st["rate_tb_s"] / ceiling - 1) < 0.05, (st, ceiling)
+    assert st["light"] and not st["severe"] and not st["ces"]
+    assert st["max_c"] <= HOT and 0.95 * CEILING < st["rate_tb_s"] < CEILING, (st, CEILING)
+    assert first["max_c"] < HOT + 1.5 and first["ms_above_85_c"] < 20, first
     dut.cfg_want_ps.value = WANT_PS * 8                             # an eighth of the traffic: back to normal
     out["little_traffic"] = await s.run(600)
     assert not out["little_traffic"]["light"] and int(dut.thr_gap.value) == 0
     dut.cfg_want_ps.value = WANT_PS
-    out["full_again"] = await s.run(300)
+    out["full_again"] = await s.run(400)
     out["full_again_steady"] = await s.run(300)
-    assert out["full_again"]["light"] and out["full_again"]["max_c"] < 100
-    # the cooling gets worse: coolant 40 -> 75 C, then 97 C, then no flow
-    dut.cfg_cool_mc.value = 75000
-    out["coolant_75"] = await s.run(1500)
-    assert out["coolant_75"]["light"] and not out["coolant_75"]["severe"] and out["coolant_75"]["rate_tb_s"] < 0.4 * ceiling
-    dut.cfg_cool_mc.value = 97000
-    out["coolant_97"] = await s.run(1500)
-    assert out["coolant_97"]["severe"] and out["coolant_97"]["cattrip"] and not out["coolant_97"]["shutdown"]
-    dut.cfg_cool_mc.value = 60000
-    out["coolant_60"] = await s.run(1500)
-    assert not out["coolant_60"]["severe"] and out["coolant_60"]["ces"] and out["coolant_60"]["rate_tb_s"] > 0
-    dut.cfg_cool_mc.value = 104000
-    out["coolant_104"] = await s.run(1500)
-    assert out["coolant_104"]["shutdown"]
+    assert out["full_again"]["light"] and out["full_again"]["max_c"] < HOT + 1.5 and out["full_again_steady"]["max_c"] <= HOT
+    for name, rest in (("little_cooling", LTT - 6), ("too_hot", STT + 1), ("cooler_again", LTT - 21), ("no_cooling", SHUTDOWN + 3)):
+        dut.cfg_cool_mc.value = liquid(rest)
+        out[name] = {"liquid_c": liquid(rest) / 1000, "at_rest_c": rest, **await s.run(1500)}
+    assert out["little_cooling"]["light"] and not out["little_cooling"]["severe"] and out["little_cooling"]["rate_tb_s"] < 0.4 * CEILING
+    assert out["too_hot"]["severe"] and out["too_hot"]["cattrip"] and not out["too_hot"]["shutdown"]
+    assert not out["cooler_again"]["severe"] and out["cooler_again"]["ces"] and out["cooler_again"]["rate_tb_s"] > 0
+    assert out["no_cooling"]["shutdown"]
     dut._log.info(json.dumps(out, indent=1))
-    if not os.environ.get("NO_RESULTS"):
-        save("closed loop, step 83, prop 173, period 100 us, LTT 85", {**out, "ceiling_tb_s": round(ceiling, 4)})
+    save("the stack", STACK)
+    save("the registers", REGS)
+    save("closed loop", {**out, "tb_s_that_keep_85_c": round(CEILING, 4)})
+
+
+@cocotb.test()
+async def stacks(dut):
+    """First peak and steady state for every case of heat_loop.py with so many dies, one row for each in hbf_boot_heat_loop.json."""
+    for name in CASES:
+        c = case(name)
+        if c["dies"] != NCH:
+            continue
+        await start(dut, cfg_plant=1, **pins(c))
+        s = Loop(dut)
+        up, first = await s.begin()
+        await s.run(300)
+        st = await s.run(300)
+        r = store(name, "RTL", c, os.environ["SOURCES"], os.environ["COMMAND"], first_max_c=first["max_c"], above_85_ms=first["ms_above_85_c"],
+                  settled_min_c=st["min_c"], settled_max_c=st["max_c"], tbs=st["rate_tb_s"], ms_to_ltt=up)
+        dut._log.info(json.dumps(r))
+        if "old reset values" in name:                  # why they had to change
+            assert r["first_peak_k"] > 9 and r["settled_c"] > HOT + 2, r
+        elif "step 83" in name:                         # why 128
+            assert r["settled_c"] > c["ltt"] + 0.9, r
+        else:
+            assert r["first_peak_k"] < 2.5 and r["above_85_ms"] < 20 and r["settled_max_c"] <= HOT and 0.95 * r["tbs_allowed"] < r["tbs"] < r["tbs_allowed"], r
 
 
 @cocotb.test()
 async def sum_alone(dut):
     """The same without the proportional part: why it is there."""
     out = {}
-    for step in (10, 83, 255):
+    for step in (16, 128, 255):
         await start(dut, cfg_plant=1, cfg_prop=0, cfg_step=step)
         s = Loop(dut)
-        while not int(dut.light.value) & 1:
-            await s.run(1, clear=False)
+        await s.begin(1)
         first, late = await s.run(500), await s.run(500)
         out[step] = dict(first_500_ms=first, next_500_ms=late)
     dut._log.info(json.dumps(out, indent=1))
-    if not os.environ.get("NO_RESULTS"):
-        save("closed loop without the proportional part, by step", out)
+    save("closed loop without the proportional part, by step", out)
+
+
+@cocotb.test()
+async def slow_sensor(dut):
+    """How often the temperature has to be new: 1 ms is enough, 10 ms are too long."""
+    out = {}
+    for ms in (1, 3, 10):
+        await start(dut, cfg_plant=1, cfg_sensor=1000 * ms)
+        s = Loop(dut)
+        _, first = await s.begin()
+        await s.run(200)
+        out[ms] = dict(first_100_ms=first, late=await s.run(300))
+    dut._log.info(json.dumps(out, indent=1))
+    save("closed loop, ms between two values of the sensor", out)
+    assert out[1]["first_100_ms"]["max_c"] < HOT + 1.5 and out[1]["late"]["max_c"] <= HOT
 
 
 @cocotb.test()
@@ -304,5 +363,4 @@ async def fair(dut):
         rows.append(await s.run(50))
     dut._log.info(" ".join(f"{r['share_min']}..{r['share_max']}" for r in rows))
     assert rows[-1]["share_max"] - rows[-1]["share_min"] < 0.02 and max(r["max_c"] for r in rows) < 100
-    if not os.environ.get("NO_RESULTS"):
-        save("shares after the reset of one channel, 10 ms and then every 50 ms", [[r["share_min"], r["share_max"]] for r in rows])
+    save("shares after the reset of one channel, 10 ms and then every 50 ms", [[r["share_min"], r["share_max"]] for r in rows])

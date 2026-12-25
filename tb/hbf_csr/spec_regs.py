@@ -116,7 +116,7 @@ PRODUCT = {
     "ENC": [32, 64],
     "LOCKOUT": [0],
     "MAXPEC": [50_000],
-    "TTTEMP": [None, 1, 80, 1, 50, None, 40],                       # 100, 85 and 80 C
+    "TTTEMP": [None, 1, 80, 1, 48, None, 40],                       # 100, 84 and 80 C (errata 25 Dec 18:20)
 }
 TIMERS = {0: 1000 << 8 | 1, 1: 0}                                   # 1,000 us; the others are not used and read 0
 
@@ -135,7 +135,7 @@ VENDOR = [      # offset, name, bits that can be written, value after reset (Non
     (0x334, "BLKCFG", 0x00000031, 0x20, None),
     (0x338, "RDLIM", 0x000FFFFF, 500_000, None),
     (0x33C, "WRCFG", 0x00FFFFFF, 0x108040, [(23, 16, range(1, 256)), (15, 8, range(1, 256)), (7, 0, range(1, 65))]),
-    (0x340, "THCFG", 0x00FFFFFF, 0x1010D2, None),
+    (0x340, "THCFG", 0x00FFFFFF, 0xAD80D2, None),
     (0x344, "THPER", 0x00FFFFFF, 100_000, None),
     (0x348, "THGAP", 0xFFFFFFFF, 2048 << 16 | 21, None),
     (0x350, "STAT", 0, None, None),

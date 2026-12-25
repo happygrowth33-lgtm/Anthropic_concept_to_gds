@@ -52,9 +52,9 @@ first, so wear spreads by itself. Without a spare the block of the host is retir
 
 ASAP7, typical corner, after synthesis, without wires and without memories. 1,000 ps are needed. 746 ps is the slowest part of `hbf_rd_core`, not the whole core.
 
-**With wires** (layouts where they exist, estimates for the rest): one channel has 0.18 mm² of cells and 0.81 mm² of memories in a strip of 1.60 mm². It needs 0.60 W for the logic and at most 0.35 W for the memories at 1 GHz with random data. The whole die: 9.6 W and at most 5.6 W, without the PHY and the drivers of the vertical connections. Table: [ppa.md](../results/ppa.md).
+**With wires** (layouts where they exist, estimates for the rest): one channel has 0.20 mm² of cells and 0.82 mm² of memories in a strip of 1.60 mm². It needs 0.67 W for the logic and at most 0.36 W for the memories at 1 GHz with random data. The whole die: 10.6 W and at most 5.7 W, without the PHY and the drivers of the vertical connections. Table: [ppa.md](../results/ppa.md).
 
-**1 GHz has been reached in single blocks, not yet in a whole channel.** In the first trial of a whole channel, placed and with its clock tree, the circuit between the blocks reaches 738 MHz in the typical corner (estimated wires). One path in the register access over the sideband sets this value and is being repaired; without it, it would be 895 MHz, and six shorter ones follow. The read path (`hbf_rd_core`) stands in that trial as an outline. Its own first placement reaches only 444 MHz: some control signals have to pass 1.7 mm of page buffers. A placement that pulls these paths together is being worked on.
+**1 GHz has been reached in single blocks, not yet in a whole channel.** In the trial of a whole channel, placed and with its clock tree, the circuit between the blocks reaches about 900 MHz in the typical corner (estimated wires). The longest path there belongs to the credits of the sideband. The read path (`hbf_rd_core`) stands in that trial as an outline. On its own it reaches 541 MHz in the newest estimate: its signals have to pass 1.7 mm of page buffers, and its first clock tree failed. A better one is being worked on.
 
 ## Floor plan of a channel
 
@@ -92,9 +92,10 @@ What is measured on the parts, all in RTL simulation with a model of the NAND di
 
 - **Reading, one channel** with the NPU's real flash readers at its ports: 192.0 GB/s at tR 2 µs, 174.6 GB/s at 3 µs. Sixteen channels are independent of each other, so a stack gives 3.07 or
   2.79 TB/s (calculated). The other documents give 2.80 TB/s at 3 µs: that value comes from the NPU's tests, in which one simple model stands for the whole flash side and the experts are stored in the order in which they are read. Besides tR a page needs 46 ns until its first and 109 ns until its last data if the host repeats damaged reads, 77 and 140 ns if the base die does it. From a buffer it is 18 and 81 ns.
-- **Error correction:** one lost bit in 10^16 up to a raw error rate of 7.5 x 10^-5 per cell (calculated from the exact strength of the code, which was confirmed in simulation).
-- **Heat:** with a model of the stack at 8 pJ per bit, the control holds the die between 85.3 and 86.7 °C and lets 0.95 TB/s through. This shows that the control works. It does not show how fast a real stack can be read for hours: the model used 0.69 K/W
-  and cooling water of 40 °C, while the published curve behind it has 0.96 K/W. The lasting speed is being calculated again and will be lower. Heat, not the circuit, sets it.
+- **Error correction:** one lost bit in 10^16 as long as no page has more than 7.5 x 10^-5 wrong cells before correction (calculated from the exact strength of the code, which was confirmed in simulation). If pages differ as much as
+  in [measured flash with 2 bits per cell](https://arxiv.org/abs/1808.04016), that is about 3 x 10^-5 on average. "Not built, and assumptions" says what this asks of the flash.
+- **Heat control:** a stack of 16 dies gets to 85 °C within about 30 ms at full speed. The control then spaces the reads out until the hottest place stays at 84.5 °C. In a simulation of the circuit with a model of the stack that follows [heat.md](heat.md), it lets 0.60 TB/s through where 0.61 would be allowed, and once, at the start, the stack stays above 85 °C for 15 ms and gets up to 87 °C ([results](../results/hbf_boot_heat_loop.json)). For this, the registers got new values after a reset; with the old ones, the flash would have settled at 88 °C.
+  The temperature must be taken at the hottest place, the lowest flash die 2 to 3 mm behind the edge that faces the compute die, and at least every 2 ms. How fast a stack can be read for hours is a question of the package, not of this circuit: about 0.6 TB/s with 16 dies and 1.2 with 8.
 
 Files and stored results of every block: [REVIEW.md](../REVIEW.md), section 2.
 
@@ -107,6 +108,9 @@ Files and stored results of every block: [REVIEW.md](../REVIEW.md), section 2.
 - **Flash.** 2 µs read, 75 µs program, 3 ms erase, 128 planes per channel. No vendor has published these values for flash made for HBF. The 75 µs are from [arXiv 2607.10186](https://arxiv.org/abs/2607.10186),
   which takes them, together with a read time of 4 µs, from a published chip with 1 bit per cell. The 3 ms are our own assumption. Sources of the read time and of the number of planes:
   [npu_hbf_design.md](npu_hbf_design.md), section 4.
+- **Error rate of the flash.** The code of this base die needs flash that stays below 7.5 x 10^-5 wrong cells in every page, at the end of its rated rewrites, after 24 h at 85 °C and 500,000 reads of the block. The usual fast 1-bit mode of chips made for
+  3 bits per cell does not: [1.2 x 10^-4 to 3.0 x 10^-3 were measured](https://arxiv.org/abs/2209.05566). The same chips showed no wrong bit in 4.8 x 10^11 when each page was programmed 1.9 times as long (380 µs), which leaves a wide gap between the two states.
+  Nobody has shown that at our 75 µs, and no error rate of flash with 1 bit per cell is published beyond 10,000 rewrites, while our lifetime counts on 100,000. The 512 spare bytes per 4 KiB for check cells are our assumption too.
 - **Memories.** The open 7 nm kit has no memory with two ports. Areas use 1.5 times its placeholder with one port.
 - **Optional parts of the specification** that are left out: scratchpad, security (chapter 12).
 - **Second round:** test port (IEEE 1500), self test, spare vertical connections.

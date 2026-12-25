@@ -1,0 +1,42 @@
+format = 1
+
+[model]
+name = "Future C: linear attention everywhere, looped layers"
+date = "assumed"
+hidden = 6144
+vocab = 200000
+context = 4194304
+layers = "linear*60"
+loop = { from = 12, to = 47, times = 3 }   # GLM-5.4 and Inkling-2-Mini run their middle 12 layers three times
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 768
+choices = 12
+input = 6144
+width = 2048
+shared = 2048
+weight = "fp4_32"
+act = "fp4"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.linear]
+attention = { kind = "delta", heads = 96, key = 128, value = 128, forget = "channel", rank = 128, conv = 4, gate = "rank", bytes = 2 }
+experts = true
+
+[draft]
+kind = "block"
+layers = 5
+tokens = 7
+accept = { 7 = 4.0 }
+
+[published]
+
+[source]
+assumed = ["everything; 17 of 27 models of 2026 mix linear and full attention (arXiv 2609.39661)"]

@@ -109,7 +109,7 @@ REGS = [
         (23, 23, "SEV_EN", "RW", 1, 3320, "severe throttling on"),
         (22, 16, "STT", "RW", 80, 3322, "60 C + n/2: 100 C"),
         (15, 15, "LIGHT_EN", "RW", 1, 3329, "light throttling on"),
-        (14, 8, "LTT", "RW", 50, 3331, "85 C"),
+        (14, 8, "LTT", "RW", 48, 3331, "84 C"),
         (6, 0, "RTT", "RW", 40, 3334, "80 C"),
     ]),
     # ------------------------------------------------------------ this product
@@ -150,8 +150,8 @@ REGS = [
         (7, 0, "MAX_UNITS", "RW", 64, 0, "4 KiB writes that may be under way, 1 to 64"),
     ]),
     (0x340, 4, "THCFG", 0, [
-        (23, 16, "PROP", "RW", 16, 0, "proportional part: share per 0.5 C, 1/1024"),
-        (15, 8, "STEP", "RW", 16, 0, "integral part: share per 0.5 C and period, 1/65536"),
+        (23, 16, "PROP", "RW", 173, 0, "proportional part: share per 0.5 C, 1/1024"),
+        (15, 8, "STEP", "RW", 128, 0, "integral part: share per 0.5 C and period, 1/65536"),
         (7, 0, "SHUT", "RW", 210, 0, "shutdown at this temperature, 0.5 C from 0 C; 0: never"),
     ]),
     (0x344, 4, "THPER", 0, [(23, 0, "PERIOD", "RW", 100_000, 0, "cycles between two steps of the temperature control. A step takes 40: with less "
@@ -181,11 +181,11 @@ REGS = [
     ]),
     (0x354, 4, "TEMP", 0, [
         (31, 16, "SHARE", "RO", None, 0, "share of the full rate that is allowed, 65535: all"),
-        (7, 0, "TJ", "RO", None, 0, "hottest sensor, 0.5 C from 0 C"),
+        (7, 0, "TJ", "RO", None, 0, "0.5 C from 0 C: lowest flash die, 2 to 3 mm behind the edge at the compute die"),
     ]),
     (0x358, 4, "COPY", 0, [(31, 0, "NUMBER", "RO", None, 0, "newest saved copy of the tables")]),
     (0x35C, 4, "JOB", 0, [
-        (31, 31, "ERASE", "RO", None, 0, "a Secure Erase runs"),
+        (31, 31, "ERASE", "RO", None, 0, "a Secure Erase runs. With CT 00 or 01 it takes the whole channel, whichever port asked"),
         (30, 30, "REMAP", "RO", None, 0, "a zone remapping runs; flash reads wait until it is over, also those of other zones"),
         (29, 28, "SE", "RO", None, 0, "last Secure Erase since power-up (its answer 0x0 only says that it has begun): 0 there was none, 1 runs, "
                                       "2 all blocks erased, 3 not all of them: a block failed, or a stop or reset came in between"),
@@ -208,7 +208,8 @@ REGS = [
         (1, 1, "FORGET", "WO", 0, 0, "write 1: clear the refresh map"),
         (0, 0, "SNAP", "WO", 0, 0, "write 1: take a telemetry snapshot"),
     ]),
-    (0x380, 4, "NERR", 0, [(31, 0, "NUMBER", "RO", None, 0, "newest entry of the HBF error log, 0: none")]),
+    (0x380, 4, "NERR", 0, [(31, 0, "NUMBER", "RO", None, 0, "newest entry of the HBF error log, 0: none. An entry for a page that was read names no physical "
+                                                                "block: its field is 0, which is also the number of a real one")]),
     (0x384, 4, "NLINK", 0, [(31, 0, "NUMBER", "RO", None, 0, "newest entry of the UCIe error log")]),
     (0x388, 4, "NSNAP", 0, [(31, 0, "NUMBER", "RO", None, 0, "newest telemetry snapshot")]),
     (0x38C, 4, "NLOST", 0, [(31, 0, "NUMBER", "RO", None, 0, "events that could not be written down")]),

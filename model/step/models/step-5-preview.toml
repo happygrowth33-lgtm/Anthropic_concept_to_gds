@@ -1,0 +1,58 @@
+format = 1
+
+[model]
+name = "Step-5-Preview"
+date = "2026-11"
+hidden = 4096
+vocab = 128896
+context = 1048576
+layers = "window_dense*3 (window*3 sparse)*22 window"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 352
+choices = 8
+input = 4096
+width = 1536
+shared = 1536
+weight = "fp8"
+weight_run = "fp4_32"
+build_fp4 = "stepfun-ai/Step-5-Preview-NVFP4"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.window]
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 192, rope = 64, qk_norm = 1, gate = "head", reads = [{ from = "window", count = 512 }] }
+experts = true
+
+[layer.window_dense]
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 192, rope = 64, qk_norm = 1, gate = "head", reads = [{ from = "window", count = 512 }] }
+ffn = 13824
+
+[layer.sparse]                      # an index chooses 512 regions of 8 tokens
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 192, rope = 64, qk_norm = 1, gate = "head", reads = [{ from = "select", count = 4096, unit = 8 }] }
+index = { heads = 4, dim = 256, every = 8, top = 512, unit = 1, fmt = "fp8", key_heads = 2 }
+experts = true
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 3
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+
+
+[published]
+total_b = 604
+
+[source]
+config = "SGLang, configs/step5.py"
+assumed = ["three dense layers", "every fourth layer sparse", "four index heads", "accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32"]

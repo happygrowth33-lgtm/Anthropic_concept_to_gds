@@ -10,9 +10,11 @@
 //     sum   = sum - cfg_step * e + (1 - sum) / 512
 //     share = sum - cfg_prop * e                                       both kept between 0 and 1
 //   gap between two senses = cfg_gap_min / share, planes that may program at a time = cfg_max_prog * share
-// The part with cfg_prop is needed: at full rate the stack takes only some 25 ms from LTT to STT, and a sum alone
+// The part with cfg_prop is needed: at full rate the stack takes only some 14 ms from LTT to STT, and a sum alone
 // overshoots. The last term makes the 16 channels, which all see the same temperature but regulate for themselves,
-// end up with the same share, also after one of them had a reset. It costs about 0.5 C at a third of the full rate.
+// end up with the same share, also after one of them had a reset. With cfg_step >= 128 it never outweighs one step of
+// temperature: tj then settles 0.5 C above LTT at every share. The gap spreads the senses evenly, because a stack that
+// reads in bursts with pauses of milliseconds gets less through at the same temperature.
 //
 // Temperatures are in steps of 0.5 C from 0 C; TTTEMP counts from 60 C, 120 is added in here.
 `default_nettype none
@@ -21,11 +23,14 @@ module hbf_therm
 (
     input  wire                 clk,
     input  wire                 rst_n,
-    input  wire                 cold,           // the first reset since power-up (`first` of hbf_aon, not the `cold` of
+    input  wire                 cold,           // the first reset since power-up (`first` of hbf_channel, not the `cold` of
                                                 // hbf_boot): forget CES
     input  wire                 armed,          // the start is over (run or fatal of hbf_boot): from now on CATTRIP may
                                                 // rise (7.4, note). It may fall again, as run does in a stop
-    input  wire  [7:0]          tj,             // hottest sensor of the stack, may come from another clock domain
+    input  wire  [7:0]          tj,             // hottest sensor of the stack, may come from another clock domain. A new
+                                                // value at least every ms. One sensor has to be at the hottest place: in
+                                                // the lowest flash die, 2 to 3 mm behind the edge at the compute die. At the
+                                                // far edge it is some 20 C colder (calculated, model/heat.py)
 
     input  wire  [23:0]         cfg_tttemp,     // register TTTEMP: {severe on, STT, light on, LTT, 0, RTT}
     input  wire  [7:0]          cfg_shut,       // shutdown at this tj; 0: never

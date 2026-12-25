@@ -1,0 +1,113 @@
+# Description of a model for the performance model and for the firmware: every field, with an example. Real files: models/*.toml.
+# Numbers are per layer unless said otherwise. A field that is not needed is left out. modelfile.py turns a file into primitive operations.
+format = 1
+
+[model]
+name = "Example"
+date = "2026-12"
+hidden = 7168                       # numbers of the residual stream
+vocab = 200000
+context = 1048576                   # longest context, tokens
+layers = "dense*3 (own reuse*3)*15" # layer types in the order of execution; brackets and *n repeat
+# looped layers: stored once, run several times, every pass with its own keys and values; `as`: layer type that stands for a layer in later passes (same matrices, other reads)
+loop = { from = 12, to = 23, times = 3, as = { own = "reuse" } }
+
+[formats]                           # fp4_16, fp4_32: E2M1 with an E4M3 scale per 16 or a power of two per 32; int4_32, fp2_32, fp8, mxfp8, bf16, fp32
+fixed = "fp8"                       # all weights that stay in HBM
+kv = "fp8"                          # keys and values
+attention = "fp8"                   # arithmetic of the scores in the engine of the maker; bf16 if left out
+head = "bf16"                       # LM head
+ffn_gated = true                    # dense networks with a gate: three matrices, else two
+
+[moe]
+experts = 384                       # per layer
+zero = 0                            # further choices without weights that hand the input on
+choices = 4                         # per token
+input = 7168                        # inputs and outputs of an expert; smaller than hidden: latent experts, two projections around them
+width = 5120                        # inner size of an expert
+gated = true                        # false: two matrices, no gate
+expert_norm = false                 # true: every expert's result passes a norm before the weighted sum
+shared = 5120                       # inner size of the shared expert, 0: none
+shared_weight = "fp8"               # its format, `fixed` if left out
+weight = "fp4_16"                   # as released
+weight_run = "fp4_32"               # as run here, if converted
+build_fp4 = "owner/name"            # a published build with 4-bit weights and 4-bit activations, if there is one
+act = "fp4"                         # activations the experts were trained or released with
+function = "silu"                   # silu, situ (4 tanh(g/4) sigmoid(g) x 25 tanh(u/25)), relu2; more: two tables F(g) G(u)
+limit = 10.0                        # clamp of gate and up; alpha: factor inside the sigmoid
+router = "sigmoid"                  # sigmoid, sqrt_softplus, softmax, none (hash of the token)
+router_bias = true                  # added for the choice, not for the gate
+router_norm = true                  # gates divided by their sum
+router_scale = 1.0
+
+[residual]                          # left out: plain addition
+kind = "hyper"                      # hyper: several streams, weights computed from them; gated: through a matrix of a small rank; blocks: softmax over outputs of earlier blocks; scaled
+streams = 4
+rank = 320
+blocks = 8
+
+[layer.own]                         # one table for every name used in `layers`
+experts = true                      # routed experts at the end of this layer
+ffn = 0                             # or a dense network of this inner size
+moe = { weight = "mxfp8", act = "fp8" }    # only if the experts of this layer have another format than [moe]
+grow = 356.0                        # bytes of HBM per token of context, and `once` per request, if they do not follow from the rest
+#   kind = gqa     heads, kv, dim, value              one key and value per group of heads
+#          mla     heads, q_rank, kv_rank, nope, rope, value       latent attention, computed without unpacking the latent vector
+#          shared  heads, key, value, stored, q_rank, out_groups, out_rank       all heads read one stored vector
+#          delta   heads, key_heads, key, value, forget = head or channel, rank, conv      Gated DeltaNet, Kimi delta attention: a state per request
+#          mamba2  heads, value, state, groups, conv
+#   reads: what a query looks at. from = window (last `count` tokens), all, pooled (`count` tokens make one entry), select (`count` entries chosen by the index in units of `unit`)
+#   gate = full, rank or head: a sigmoid on the output; sink: an extra term in the softmax; bias: something is added to every score; rope: numbers that are rotated; qk_norm = 1
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, rope = 64, out_groups = 8, out_rank = 1024, reads = [{ from = "window", count = 128, bytes = 528 }, { from = "select", count = 512, bytes = 288, unit = 1 }] }
+#   index: heads, dim, a key for every `every` tokens, at most `limit` keys looked at, `top` units chosen, score = relu_sum (weighted sum over the heads) or max; own = false: keys of another layer
+index = { heads = 32, dim = 128, every = 2, top = 512, unit = 1, fmt = "fp4_32", score = "relu_sum", own = true }
+#   A layer of a new kind lists its primitives directly:
+matrix = [{ n = "extra", i = 7168, o = 512, g = 1, w = "fp8", a = "fp8", beside = false }]      # inputs, outputs, groups, formats, may run beside the experts
+attend = [{ heads = 64, kv = 1, key = 576, value = 512, cand = { from = "all" }, bytes = 576.0, shared = true, a = "fp8" }]
+scan = [{ heads = 32, dim = 128, every = 1, limit = 0, bytes = 128.0, top = 2048, unit = 1, fmt = "fp8", score = "relu_sum" }]
+state = [{ kind = "delta", heads = 96, key = 128, value = 128, bytes = 2 }]
+vec = { norm = 0, rope = 0, gate = 0, act = 0, add = 0, mix = 0 }                               # numbers per token through the vector unit
+
+[layer.reuse]
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, reads = [{ from = "select", count = 512, bytes = 288 }] }
+experts = true
+
+[layer.dense]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, rope = 128, reads = [{ from = "all" }] }
+ffn = 18432
+
+[kv]                                # only if HBM holds something else than all keys, values and states
+per_token = 1733                    # bytes of HBM per token of context, and `fixed` per request
+fixed = 277.4e6
+flash = 17408                       # bytes in flash per token of context
+
+[table]                             # embeddings looked up per token (Engram, per-layer embeddings), kept in flash
+rows = 768022850
+bytes = 264
+lookups = 48
+matrix = [{ n = "table", i = 6144, o = 25600, x = 2 }]
+
+[draft]
+kind = "block"                      # block: a small model drafts all tokens in one pass; mtp: a layer with experts, once per token; none: an assumed draft model
+layers = 3
+tokens = 5                          # drafted per step; a step computes one more
+like = "dense"                      # its layers are like this layer type; or their size is given:
+macs = 973.2e6                      # products per drafted token without the output matrix, and `weights`: bytes read per step
+weights = 7.93e9                    # if all three are left out, its layers are taken as the mean of the model's
+accept = { 5 = 3.51 }               # tokens a step yields, by drafted tokens; if left out, the median of the published curves is used
+
+[firmware]                          # not used by the performance model
+norm_eps = 1.0e-6
+rope_theta = 10000.0
+tensors = { gate = "layers.{l}.mlp.experts.{e}.gate_proj", up = "layers.{l}.mlp.experts.{e}.up_proj", down = "layers.{l}.mlp.experts.{e}.down_proj" }
+binary_points = "from the converter"  # one exponent per matrix; written into the engine and tile records with the page of every expert
+
+[published]                         # for checking the description
+total_b = 552
+active_b = 16
+kv = 890
+checkpoint_gb = 510.3
+
+[source]
+shape = "link"
+assumed = ["what is not published"]

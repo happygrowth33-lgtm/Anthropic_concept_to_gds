@@ -1,0 +1,76 @@
+format = 1
+
+[model]
+name = "Inkling-2-Small"
+date = "2026-11"
+hidden = 4608
+vocab = 201024
+context = 1048576
+layers = "(window*5 full)*6 window*4 window8 full8 window8*5 full8"     # the last eight layers keep 8-bit experts
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 384
+choices = 8
+input = 4608
+width = 2304
+shared = 0
+weight = "fp4_16"                   # trained with 4-bit weights and activations
+act = "fp4"
+function = "situ"                   # soft limits 4 on the gate and 25 on the other factor
+router = "sigmoid"
+router_bias = false
+router_norm = true
+router_scale = 8.0
+
+[residual]
+kind = "blocks"
+blocks = 8
+
+# positions enter as a learned bias: 16 numbers per token against a table of 1,024 distances, added to every score
+# four short convolutions of four taps per layer: keys, values and the results of both sublayers
+[layer.window]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "window", count = 1024 }], bias = true, sink = true }
+experts = true
+vec = { mix = 45056 }
+once = 67584.0                      # last three inputs of the convolutions, in BF16
+
+[layer.window8]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "window", count = 1024 }], bias = true, sink = true }
+experts = true
+moe = { weight = "mxfp8", act = "fp8" }
+vec = { mix = 45056 }
+once = 67584.0
+
+[layer.full]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "all" }], bias = true, sink = true }
+experts = true
+vec = { mix = 45056 }
+once = 67584.0
+
+[layer.full8]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "all" }], bias = true, sink = true }
+experts = true
+moe = { weight = "mxfp8", act = "fp8" }
+vec = { mix = 45056 }
+once = 67584.0
+
+[draft]
+kind = "block"                      # DSpark with a recurrent head
+layers = 5
+tokens = 7
+accept = { 7 = 4.5 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+
+[published]
+total_b = 593.7
+active_b = 17
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/thinkingmachines/Inkling-2-Small.yaml; transformers 5.27.1, inkling2 defaults"
+accept = "same recipe, GSM8K"

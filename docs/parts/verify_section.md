@@ -1,7 +1,8 @@
 <!-- Part of docs/npu_hbf_design.md, section 8. tools/filldoc.py puts it in. -->
 
 - **What is a circuit and what is a model.** In the runs that gave the speeds of the NPU, everything from the read lanes to the FP4 tiles is the circuit. One behavioral model stands for the whole flash side, link included (`tb/hbf_ch_model.sv`), another one for HBM. The read path of the base die has been run as a circuit, with the NPU's read lanes at its ports and a model only for the NAND: 192.0 GB/s per channel at a tR of 2 µs, 174.6 GB/s at 3 µs (`results/hbf_read_bandwidth.json`).
-- **A whole step is calculated.** The model of one channel agrees with all {{check.runs}} RTL runs within {{check.worst}} %, {{check.mean}} % on average (`model/package_model.py --check`). The package model builds a step from it: attention, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
+- **A whole step is calculated.** The model of one channel agrees with all {{check.runs}} RTL runs within {{check.worst}} %, {{check.mean}} % on average (`model/package_model.py --check`). `model/whole_step.py` builds a step from it, with all work in its real order: attention, routing, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
+- **Heat is calculated twice.** Two programs with different methods, written separately, give the same speed for hours (`model/heat.py`). Nothing is measured.
 - **References of our own.** Every block is compared with a reference that shares no code with the circuit, in most cases written in Python and bit for bit. The tests are written with cocotb and run on Verilator.
 - **Random traffic.** Each block runs with several seeds, with stalls in random places, reads that fail, flits that get lost, and resets in the middle of the work.
 - **Real sizes.** The experts of nine models ran through the weight path at their real size, with random numbers as weights. Every result was exactly right (section 11).
@@ -18,7 +19,7 @@
 
 **What has not been verified**
 
-- The final version of the base die. One channel with all its real parts has passed 24 tests, a random mixture of all commands among them, and reads at the full rate with 128 planes. But circuits still change after the reviews, so all of this will be repeated on the final files. The planted faults of the assembled channel have not been run yet.
+- The final version of the base die. One channel with all its real parts has passed 27 of 28 tests, a random mixture of all commands among them, and reads at the full rate with 128 planes. The one that failed had a mistake in the test itself. But circuits still change after the reviews, so all tests are being repeated on the final files, together with new ones. The planted faults of the assembled channel follow after that.
 - A whole stack, the whole chip or a whole step in one simulation. The largest runs are 16 UCIe modules reading at the same time, a base die with 3 channels, and an expert engine with 4 channels.
 - Clock crossings, with a commercial tool.
 - The PHY of UCIe, which is only a model, and the adapter against the text of the UCIe specification.

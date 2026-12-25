@@ -8,7 +8,7 @@
   python tb/hbf_boot/run.py speed   PL_LG=7 ONLY=2      simulated cycles per second, ONLY=1 the old model
   python tb/hbf_boot/run.py boot    PL_LG=4 BLK_LG=3 .. hbf_boot with the core dies
   python tb/hbf_boot/run.py time    PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10    from reset to run, full size
-  python tb/hbf_boot/run.py therm                       hbf_therm with a thermal model of the stack
+  python tb/hbf_boot/run.py therm                       hbf_therm with a thermal model of the stack; NCH=8 a stack of 8 dies
 
   CASE=<regular expression>   only the tests with matching names
   SEED=<number>               or <first>-<last>, one run after the other
@@ -132,7 +132,7 @@ def main():
     if os.environ.get("BUILD_ONLY"):
         return
     sys.path[1:1] = [str(ROOT / "tb/hbf"), str(ROOT / "tb")]    # the simulator looks for the tests where this script would
-    env = {"RESULTS": str(ROOT / "results"), "COMMAND": command(), "WORK": str(build), "KIND": kind,
+    env = {"RESULTS": str(ROOT / "results"), "COMMAND": command(), "SOURCES": made_from, "WORK": str(build), "KIND": kind,
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
     plus = ["+verilator+rand+reset+2"] + os.environ.get("PLUS", "").split()

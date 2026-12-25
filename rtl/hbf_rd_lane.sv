@@ -3,8 +3,17 @@
 // Turns "read G groups of P pages, stream each group R times" into 4 KiB reads,
 // keeps at most two pages outstanding per NAND bank (OCP HBF 5.3.1), accepts
 // pages back in any order and hands them to the MAC array in request order.
-// Pages that the base die cannot deliver now, for example while they are written
-// again, are asked for once more every 2**LATER_LG cycles.
+//
+// Each beat of a page has a status of its own (Table 12). A page is judged once, when its last beat is in, and its
+// worst beat counts:
+//   lost    a final error: ev_fatal with this status. The page is delivered all the same, but must not be used.
+//   later   the base die cannot deliver now, for example while the page is written again. The whole page is asked for
+//           once more every 2**LATER_LG cycles, from the first read level on: it may hold other data by then.
+//   retry   the page needs the next read level: asked for again at once, lost when that did not help seven times.
+//   good    the only verdict that can report ev_refresh, when a beat had to be corrected.
+// When no page has ended for 2**ROUNDS_LG such rounds the flash has stopped: all pages for later are lost in that round
+// and new ones at their first "later", until a page ends in another way or the lane is empty. A retry is no end, so
+// that a page that gets "later" and "retry" in turns ends as well.
 //
 // A lane owns every fourth 4 KiB page of the channel, hence its own banks, so
 // the four lanes share nothing and one lane is the unit to harden.
@@ -15,7 +24,7 @@ module hbf_rd_lane #(
     parameter int WIN     = 8,          // pages the scheduler looks ahead over
     parameter int PAGE_W  = 22,         // lane-local page index
     parameter int LATER_LG  = 12,       // 4 us; programming a page takes 50 to 200, an erase 1,000 to 3,000
-    parameter int ROUNDS_LG = 15        // 134 ms without a single page: give up all that is asked for
+    parameter int ROUNDS_LG = 15        // 134 ms without the end of a page: give up all that is asked for
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -254,14 +263,20 @@ module hbf_rd_lane #(
     assign buf_waddr = {rs, cfg_burst ? beat_cnt[rs] : rq1_id[5:0]};
     assign buf_wdata = rq1_data;
 
-    // A page can carry a different status on each beat; judge it on the last one.
+    // A page can carry a different status on each beat; judge it on the last one. Of the verdicts cp_fatal, cp_later,
+    // cp_retry and cp_cecc only the worst is set.
+    logic       any_fatal, any_later, any_retry, any_cecc;
+    assign any_fatal = sl_fatal[rs] || st_fatal;
+    assign any_later = sl_later[rs] || st_later;
+    assign any_retry = sl_retry[rs] || st_retry;
+    assign any_cecc  = sl_cecc[rs]  || st_cecc;
     logic       cp_v, cp_retry, cp_fatal, cp_cecc, cp_later, cp_max;
     slot_t      cp_slot;
     page_t      cp_page;
     logic [3:0] cp_code;
     logic       cp_give_up;
-    logic [ROUNDS_LG-1:0] rounds;                      // since the flash last answered anything but "later", or the lane was empty.
-                                                       // A page that is given up does not count: all others follow at once
+    logic [ROUNDS_LG-1:0] rounds;                      // since a page last ended, or the lane was empty.
+                                                       // A page that is given up here does not count: all others follow at once
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             beat_cnt <= '0;
@@ -274,10 +289,10 @@ module hbf_rd_lane #(
             cp_v <= beat_end;
             if (rq1_v) begin
                 beat_cnt[rs] <= beat_cnt[rs] + 1'b1;
-                sl_retry[rs] <= !beat_end && (sl_retry[rs] || st_retry);
-                sl_fatal[rs] <= !beat_end && (sl_fatal[rs] || st_fatal);
-                sl_cecc[rs]  <= !beat_end && (sl_cecc[rs]  || st_cecc);
-                sl_later[rs] <= !beat_end && (sl_later[rs] || st_later);
+                sl_retry[rs] <= !beat_end && any_retry;
+                sl_fatal[rs] <= !beat_end && any_fatal;
+                sl_cecc[rs]  <= !beat_end && any_cecc;
+                sl_later[rs] <= !beat_end && any_later;
             end
         end
     always_ff @(posedge clk) begin
@@ -287,10 +302,10 @@ module hbf_rd_lane #(
         cp_slot  <= rs;
         cp_page  <= slot_page[rs];
         cp_max   <= retry_cnt[rs] == MAX_RETRY;
-        cp_retry <= sl_retry[rs] || st_retry;
-        cp_fatal <= sl_fatal[rs] || st_fatal;
-        cp_cecc  <= sl_cecc[rs]  || st_cecc;
-        cp_later <= sl_later[rs] || st_later;
+        cp_fatal <= any_fatal;
+        cp_later <= any_later && !any_fatal;
+        cp_retry <= any_retry && !any_fatal && !any_later;
+        cp_cecc  <= any_cecc  && !any_fatal && !any_later && !any_retry;
         cp_code  <= st_fatal || st_later && !sl_fatal[rs] ? st : sl_code[rs];
     end
     assign cp_give_up = cp_retry ? cp_max : cp_later && (&rounds);
@@ -313,7 +328,7 @@ module hbf_rd_lane #(
             later_t <= later == '0 ? '0 : later_t + 1'b1;
             if (later_go)                      later          <= '0;
             if (cp_v && !cp_done && !cp_retry) later[cp_slot] <= 1'b1;
-            if (used == '0 || cp_v && !(cp_later && !cp_fatal && !cp_retry)) rounds <= '0;
+            if (used == '0 || cp_done && !cp_later) rounds <= '0;
             else if (later_go && !(&rounds))   rounds <= rounds + 1'b1;
         end
 

@@ -24,7 +24,9 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass, replace
+from itertools import product
 from pathlib import Path
 
 from flash_order import ORDERS, channel_rate
@@ -38,6 +40,7 @@ TILE = 256e3                             # B/us, what one FP4 tile takes at 1 GH
 ROWS = 32                                # tokens per tile and pass
 PAGE = 4 * 4096                          # one page on each of the four lanes
 SRAM = 64 * PAGE                         # page buffers of the four lanes
+F8 = 1.78                                # PFLOPS that attention gets: 128 FP8 tiles, as many as have a place on the compute dies, at 85 % of their peak (tb/attn)
 HBM_RUN = "9375_slow"                    # HBM4 at 9,375 Mb/s; reads of one bank group 2.5 ns apart, the slower of two published values
 
 
@@ -63,6 +66,7 @@ class Model:
     kv: callable                         # context -> bytes of HBM per request
     flash_extra: float = 0               # bytes in HBF next to the routed experts
     kv_flash: callable = lambda ctx: 0   # context -> bytes of HBF per request, key/value blocks that HBM does not keep
+    end_req: callable = lambda ctx: 0    # context -> bytes per request that attention reads from HBM between the last expert and the first layer
 
     experts = 384
 
@@ -80,14 +84,15 @@ class Model:
 
 
 # MiniMax M4: arXiv 2612.11484, 2612.09588, 2612.07395. 554M blocking MACs, 541 MB and 7.6 MB
-# per layer at 114.4K tokens are derived from them. Four dense layers and the draft model (five
-# layers, width not published, M4's assumed) fall between two steps; so does the LM head, for
-# which 200K entries as in MiniMax M2 are assumed.
+# per layer at 114.4K tokens are derived from them. Four dense layers (8 tokens per request) and the
+# draft model (five layers, 7 drafted tokens; width not published, M4's assumed) fall between two
+# steps; so does the LM head for all 15 of them, for which 200K entries as in MiniMax M2 are assumed.
 _M4_ATT, _M4_FFN = 554e6, 110.1e6         # per token and layer: attention; shared expert, in the dense layers the feed-forward network
 M4 = Model("MiniMax M4", layers=64, topk=4, qtok=8, accept=4.16, expert_w=3 * 7168 * 5120, pages=(158, 79), grps=(20, 14),
            att_macs=lambda layer, ctx: _M4_ATT,
            att_req=lambda layer, ctx: 7.6e6 + 18 * (ctx - 114.4) * 1e3,          # 18 B of index per token of context
-           att_w=541.3e6, shared_macs=_M4_FFN, end_macs=8 * (9 * (_M4_ATT + _M4_FFN) + 7168 * 200e3), end_w=9 * 541.3e6 + 7168 * 200e3,
+           att_w=541.3e6, shared_macs=_M4_FFN, end_macs=(4 * 8 + 5 * 7) * (_M4_ATT + _M4_FFN) + (8 + 7) * 7168 * 200e3, end_w=9 * 541.3e6 + 7168 * 200e3,
+           end_req=lambda ctx: 9 * (7.6e6 + 18 * (ctx - 114.4) * 1e3),
            fixed_w=37.8e9, kv=lambda ctx: {114: 0.475e9, 294: 0.787e9}[ctx],
            kv_flash=lambda ctx: 68 * 256 * ctx * 1e3)                            # 256 bytes per token and layer; the draft model's are not published
 
@@ -172,38 +177,83 @@ def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0,
 
 
 # ------------------------------------------------------------- the whole package
-def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None, pins=0, use=(HBM["read"], HBM["write"])):
+def slots_for(experts):
+    """Parts that the table of the ring follows: 128 as built (weight_stage, PART_LG = 7); with more experts per stack as many as half a layer has, two per expert."""
+    return max(128, 1 << (experts - 1).bit_length())
+
+
+def package(model="m4", n=128, stacks=4, f8=F8, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None, pins=0, use=(HBM["read"], HBM["write"]), room=0.0):
     """n requests, f8 effective PFLOPS of FP8, hbm TB/s at the pins for the whole package, use: share of it that only reads and only writes reach,
-    ring as a share of a layer, ctx in K tokens, pins experts per layer and stack that stay in HBM."""
+    ring: the most it may hold, as a share of a layer, ctx in K tokens, pins experts per layer and stack that stay in HBM. room: GB of HBM; if it is given, the
+    pins and the ring that fit into it and make the step shortest are chosen."""
     m = MODELS[model]
-    experts = m.experts // stacks                                   # per layer and stack
-    t_layer = (experts - pins) * sum(m.size) / link
-    pin_b = m.layers * pins * stacks * CH * sum(m.size)
-    channels = stacks * CH
+    experts, size, channels = m.experts // stacks, sum(m.size), stacks * CH      # experts per layer and stack
     rd, wr = (x * hbm * 1e6 for x in use)
 
     def gap(macs, read):                                            # never more than half of HBM's time for attention
         return max(n * 2 * macs / (f8 * 1e9), read / (0.5 * rd)) + 10
 
+    last = m.end_w + n * m.end_req(ctx)
     read = [m.att_w + n * m.att_req(i, ctx) for i in range(m.layers)]
     att = [gap(m.qtok * m.att_macs(i, ctx), r) for i, r in enumerate(read)]
-    end = gap(m.end_macs, m.end_w)
-    gaps = [end + att[0]] + att[1:]
-    left = [1 - b / rd / g for b, g in zip([m.end_w + read[0]] + read[1:], gaps)]      # HBM's time that attention leaves free in each gap
-    r = channel(gaps * 2, experts, stage, hbm=(rd / channels, wr / channels), share=left * 2,   # the first step warms up, the second one counts
-                ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m, pins=pins)
+    att[0] += gap(m.end_macs, last)
+    layers = list(zip(att, [(last + read[0]) / rd] + [b / rd for b in read[1:]]))              # before each layer: the gap, and HBM's time that attention takes in it
+    slow, fill, base = max(1 / TILE, channels / rd), wr / channels, m.fixed_w + n * m.kv(ctx)
+
+    def ways(pins, ring, layers=layers):
+        """Attention that is done early leaves HBM no time for the ring, and the experts may then wait longer than was won. Where HBM is faster than the link, the
+        step is also tried with attention that goes on until the ring has taken the whole stream or is full, or as full as tile B empties it meanwhile."""
+        out, fresh = [layers], (experts - pins) * size
+        if stage and ring and fill > link:
+            full = min(ring * fresh, max(0, (fresh / link - pins * size * slow) / (slow + 1 / link)))
+            later = [(max(g, min(b + full / fill, b * fill / (fill - link))), b) for g, b in layers]
+            out = [later] * (later != layers) + out
+        return out
+
+    def play(pins, ring):
+        """The step on the channel model, the faster of the two ways."""
+        tried, fresh = [], (experts - pins) * size
+        for way in ways(pins, ring):
+            gaps, left = [g for g, _ in way], [1 - b / g for g, b in way]                      # HBM's time that attention leaves free in each gap
+            tried.append((channel(gaps * 2, experts, stage and ring > 0, hbm=(rd / channels, fill), share=left * 2,          # the first step warms up, the second one counts
+                                  ring=ring * fresh, link=link, dt=dt or fresh / link / 1000, warm=m.layers, m=m, pins=pins, slots=slots_for(experts)), gaps, left))
+        return min(tried, key=lambda x: x[0]["layer_us"])
+
+    def guess(pins, ring):
+        """The same in closed form: us of the step, or None if there is no room."""
+        fresh, cap, best = (experts - pins) * size, ring * (experts - pins) * size, None
+        for way in ways(pins, ring, few):
+            us = most = 0
+            for (g, b), count in zip(way, few.values()):
+                r = min(cap, g * link, (g - b) * fill)
+                most, us = max(most, r), us + count * max(fresh / link, g + max((fresh - r) / link, (r + pins * size) * slow))
+            if (not room or (base + (most + m.layers * pins * size) * channels) / 1e9 <= room) and (best is None or us < best):
+                best = us
+        return best
+
+    few, tried = Counter(layers), {}
+    options = product(range(experts * 7 // 8 + 1), (0, 0.1, 0.2, 0.3, 0.5)) if room else ()
+    if stage and not room and slow > 1 / link:                      # a channel gets less from HBM than from flash: a ring that is filled less can be faster
+        options = [(pins, x) for x in (0.1, 0.2, 0.3, ring) if x <= ring]
+    if options:
+        found = sorted((us, k) for k in options if (us := guess(*k)) is not None)[:3]
+        tried = {k: play(*k) for _, k in found}
+        fits = [k for k, (r, _, _) in tried.items() if not room or (base + (r["ring"] + m.layers * k[0] * size) * channels) / 1e9 <= room]
+        pins, ring = min(fits, key=lambda k: tried[k][0]["layer_us"], default=(0, ring))
+    t_layer, pin_b = (experts - pins) * size / link, m.layers * pins * channels * size
+    r, gaps, left = tried.get((pins, ring)) or play(pins, ring)
     step = r["layer_us"] * m.layers
     rate = m.accept / (step * 1e-6)
     ring_b = r["ring"] * channels
     flash_b = m.model_b - pin_b
     return dict(model=model, requests=n, stacks=stacks, f8_pflops=f8, hbm_tbs=hbm, stage=stage, link_gbs=link / 1e3, ctx=ctx, pins=pins,
-                layer_us=round(t_layer, 1), att_share=round((sum(att) + end) / m.layers / t_layer, 3), util=round(r["util"], 3),
+                layer_us=round(t_layer, 1), att_share=round(sum(gaps) / m.layers / t_layer, 3), util=round(r["util"], 3),
                 stack_tbs=round(r["util"] * link * CH / 1e6, 2), step_ms=round(step / 1e3, 1),
                 tok_s_user=round(rate, 1), tok_s=round(rate * n), roof_user=round(m.accept * channels * link * 1e6 / flash_b, 1),
-                ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(min(left) * wr / channels / 1e3),
-                hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b + pin_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra + n * m.kv_flash(ctx)) / 1e9),
-                hbm_step_gb=round((sum(read) + m.end_w + 2 * r["staged"] * flash_b + pin_b) / 1e9, 1), hbf_step_gb=round(flash_b / 1e9, 1),
-                hbm_block_gb=round(n * sum(m.att_req(i, ctx) for i in range(m.layers)) / 1e9, 1),      # of hbm_step_gb: 4 KiB blocks
+                ring=ring, ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(min(left) * fill / 1e3),
+                hbm_gb=round((base + ring_b + pin_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra + n * m.kv_flash(ctx)) / 1e9),
+                hbm_step_gb=round((sum(read) + last + 2 * r["staged"] * flash_b + pin_b) / 1e9, 1), hbf_step_gb=round(flash_b / 1e9, 1),
+                hbm_block_gb=round(n * (m.end_req(ctx) + sum(m.att_req(i, ctx) for i in range(m.layers))) / 1e9, 1),      # of hbm_step_gb: 4 KiB blocks
                 tok_per_expert=round(n * m.qtok * m.topk / m.experts, 1),
                 fp4_pflops=round(n * m.qtok * m.layers * m.topk * m.expert_w * 2 / step / 1e9, 3),
                 fp8_pflops=round(n * 2 * (m.qtok * sum(m.att_macs(i, ctx) + m.shared_macs for i in range(m.layers)) + m.end_macs) / step / 1e9, 3))
@@ -282,7 +332,7 @@ def roof_points(model):
 
 
 SWEEP = [dict(n=n) for n in (32, 64, 128, 192, 256)] + [dict(n=n, stage=False) for n in (32, 128, 256)] + \
-        [dict(n=128, f8=f) for f in (0.5, 1.0, 1.5, 5.0)] + [dict(n=128, hbm=h) for h in (9.6, 14.4)] + \
+        [dict(n=128, f8=f) for f in (0.5, 1.0, 1.5, 2.5, 5.0)] + [dict(n=128, hbm=h) for h in (9.6, 14.4)] + \
         [dict(n=256, hbm=h) for h in (9.6, 14.4)] + [dict(n=128, stacks=s) for s in (3, 6, 8)] + \
         [dict(n=128, link=x * 1e6 / 16) for x in (1.40, 1.6, 2.80)]
 POINTS = SWEEP + [dict(model="v41f", **kw) for kw in SWEEP + [dict(n=n, stacks=s, hbm=h) for s in (1, 2) for h in (4.8, 9.6) for n in (32, 128)]]

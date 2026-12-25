@@ -1,55 +1,55 @@
 <!-- Template of docs/npu_hbf_design.md: change the text here, then run tools/filldoc.py, which puts in the numbers, the tables and the parts (@@...@@). -->
 
-# NPU, HBM and HBF designed together: reading public models at 3.07 TB/s per stack
+# NPU, HBM and HBF designed together: public models read at up to 3.07 TB/s per stack
 
-Updated 2026-12-25. `ontology/` links every value to its source and its evidence file. Open `ontology/index.html` in a browser for a visual version. [hbf_sg3_plan.md](../hbf_sg3_plan.md) sums up the HBF specification, and [hbf_base_die.md](../hbf_base_die.md) describes the logic die under the flash dies.
-
-**The numbers for a whole step on this page are upper ends.** They come from a model in which all work of a layer overlaps. A [review of our own](../../reviews/2026-12-25_own_roofline_review.md) found on 25 December that the steps wait for each other. A new model with these waiting times is being finished. Until it is in, use the row "steps one after another" in section 1.
+Updated 2026-12-25. `ontology/` links every value to its source and its evidence file. Open `ontology/index.html` in a browser for a visual version. [hbf_sg3_plan.md](../hbf_sg3_plan.md) sums up the HBF specification, and [hbf_base_die.md](../hbf_base_die.md) describes the logic die under the flash dies. Two pages explain the most important calculations: [heat.md](../heat.md), how fast a stack can be read for hours, and [step_model.md](../step_model.md), how long a whole step takes.
 
 ## 1. Conclusion
 
-- **The circuit keeps up with 3.07 TB/s per stack**, if the flash reads a page in 2 µs, a channel has at least 94 planes, the circuits run at 1 GHz and the stack is cooled. One HBF channel reads 192.0 GB/s in RTL simulation at a clock of 1 GHz, and a stack has 16 channels. The speed holds even if attention blocks 45 % of the time, because the weights that arrive meanwhile wait in HBM. For layers of real size this needs 128 places in the table of the ring; with the 64 of the first version a stack fell to 2.8 TB/s. In these runs the NPU side is the circuit. One model stands for flash, base die and link, another one for HBM. The base die's own read path reaches 192.0 GB/s as well (section 8).
+- **The circuit keeps up with 3.07 TB/s per stack, but heat stops it after {{heat.ms}} ms.** One HBF channel reads 192.0 GB/s in RTL simulation, and a stack has 16 channels. The conditions are a flash that reads a page in 2 µs, at least 94 planes per channel, circuits at 1 GHz, and a flash that is still cool. At this speed, the hottest place of a stack with 16 dies reaches 85 °C after {{heat.ms}} ms. One step of MiniMax M4 takes {{m.base.ms}} ms.
+- **For hours, such a stack can be read at about {{heat.16}} TB/s** ({{heat.16.low}} to {{heat.16.high}}), a fifth of the peak. This is calculated with two programs that agree; nobody has published a measurement ([heat.md](../heat.md)). Earlier versions of this document said 0.94.
+- **Stacks of 8 dies bring most of the speed back for M4.** They can be read at {{heat.8}} TB/s each ({{heat.8.low}} to {{heat.8.high}}). Eight of them hold the same 2 TiB as four stacks of 16 dies and give 9.6 TB/s per package instead of 2.4. The price: only four HBM4 stacks have a place beside them, the interposer grows by a tenth, and the flash wears out faster (section 10).
+- **A model that fits into HBM keeps most of its experts there.** With {{v.hotpins.pins}} of the 384 experts of every layer in HBM, V4.1-Flash loses only a tenth of its speed to heat.
+
+Both models in the same package, 4 HBF and 8 HBM4 stacks, 128 requests at once, a context of 294K tokens. All values in tokens per second, all calculated:
+
+| | M4 (2.74T): one user | M4: whole package | V4.1-Flash (552B): one user | V4.1-Flash: whole package |
+|---|---|---|---|---|
+| If heat were no limit | {{m.base.user}} | {{m.base.all}} | {{v.base.user}} | {{v.base.all}} |
+| **For hours, hottest flash at 85 °C** | **{{m.hot.user}}** ({{m.hotlow.user}} to {{m.hothigh.user}}) | {{m.hot.all}} | {{v.hot.user}} ({{v.hotlow.user}} to {{v.hothigh.user}}) | {{v.hot.all}} |
+| For hours, spare HBM filled with experts | {{m.hotpins.user}} | {{m.hotpins.all}} | **{{v.hotpins.user}}** ({{v.hotpinslow.user}} to {{v.hotpinshigh.user}}) | {{v.hotpins.all}} |
+| For hours, eight stacks of 8 dies and 4 HBM4 | **{{m.low8.user}}** ({{m.low8low.user}} to {{m.low8high.user}}), {{m.low8.n}} requests | {{m.low8.all}} | {{v.low8pins.user}}, spare HBM filled | {{v.low8pins.all}} |
+| For hours at up to 105 °C, if a flash maker confirms it, spare HBM filled | {{m.warmpins.user}} | {{m.warmpins.all}} | {{v.warmpins.user}} | {{v.warmpins.all}} |
+
+A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. No simulation of a whole step stands beside these values. The model of one channel behind them agrees with all {{check.runs}} RTL runs within {{check.worst}} %, and within {{check.mean}} % on average. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
+
 - **The condition is the NAND.** The base configuration assumes 128 planes per channel and a read time (tR) of 2 µs, as the SK hynix America paper does. In the cautious case of 3 µs, the read time in the HyPAIC paper (SK hynix is a co-author), a stack gives 2.80 TB/s if the experts are stored in the order in which they are read. With the 114 planes of published size that fit on a die it is 2.49 TB/s (calculated). No vendor has published the real values of NAND made for HBF.
-- **Both models were calculated with the same package and the same number of compute units.** With 4 HBF and 8 HBM4 stacks, 128 requests at once and a context of 294K tokens:
-
-| | MiniMax M4 (2.74T) | DeepSeek-V4.1-Flash (552B) |
-|---|---|---|
-| Expert weights read in every step | 1.53 TB | 0.29 TB |
-| **Steps one after another** (review of 25 December): stack read speed | 2.81 to 2.87 TB/s | 2.06 to 2.25 TB/s |
-| One user | **30.6 to 31.3 tok/s** | **100 to 109 tok/s** |
-| Whole package | 3,920 to 4,010 tok/s | 12,800 to 14,000 tok/s |
-| Upper end, all work of a layer overlaps: stack read speed | {{m.tbs}} TB/s ({{m.util}} %) | {{v.tbs}} TB/s ({{v.util}} %) |
-| One user | {{m.user}} tok/s | {{v.user}} tok/s |
-| Whole package | {{m.all}} tok/s | {{v.all}} tok/s |
-| HBF in use | {{m.hbf_gb}} GB ({{m.fill}} %) | {{v.hbf_gb}} GB ({{v.fill}} %) |
-| Power of the package (memory, compute, wiring) | {{m.watt}} W | {{v.watt}} W |
-
-The values for a whole step are calculated. The model of one channel behind them agrees with all {{check.runs}} RTL runs within {{check.worst}} %, and within {{check.mean}} % on average; a whole step has not been simulated. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
-
-- **With M4, reading from HBF sets the speed, not compute.** The FP4 units use only {{m.fp4use}} % of their peak. To go faster, the package needs more HBF stacks. With V4.1-Flash, attention sets it: the flash is busy for 67 to 73 % of the time.
+- **With M4, reading from HBF sets the speed, not compute.** Without the heat limit, the flash is busy for {{m.base.use}} % of a step, and the FP4 units use only {{m.base.fp4}} % of their peak. With V4.1-Flash, attention and HBM set it: the flash is busy for {{v.base.use}} % of the time.
 - **HBF pays off for models that do not fit into HBM.** The experts of M4 take 1.52 TB. With HBM4 alone, that would need 43 stacks of 36 GB. For V4.1-Flash, several GPUs that hold the model in HBM are faster per chip (section 11).
-- **Heat, lifetime and the clock in the slow corner are not solved yet** (section 10). With the published heat model and 8 pJ/bit, a stack must stay below 0.94 TB/s to keep within 85 °C for hours. This value assumes cooling water of about 22 °C and a base die of 5.6 W, and a new calculation with less friendly values is under way. At 0.94 TB/s, a whole step of M4 gives {{m.heat}} tok/s per user, about a third.
+- **Lifetime and the clock in the slow corner are not solved either** (section 10). At the speeds "for hours", frequent reading uses up the flash in {{m.hot.years}} years with M4, because blocks must be written again after so many reads. With the block size and the read limit that have been published it would be {{m.hot.years_pub}} years. The base die is built for larger blocks and a lower limit.
 - **Under way:** the last tests of the HBF base die, and its layout. The 16 channels of a stack have not run all together yet (section 8). **Not started:** on-die network and control processors of the compute die. A plan for them is written, checked and repaired (section 11).
 
 ## 2. Roofline
 
 ![roofline](../../results/roofline.png)
 
-- The horizontal axis is the number of operations done with 1 byte read from HBF. The vertical axis is the compute rate of one stack. The slanted lines are the read speeds measured in RTL for each NAND condition. The horizontal line is the sum of the FP4 multipliers, 1,049 TFLOPS (4,096 rows of 128 multipliers, 1 GHz). With the shapes of the real experts, M4 can use 932 of them and V4.1-Flash 987.
-- Even if 32 tokens share every expert, M4 gets to 114 operations per byte and 348 TFLOPS. That is short of the bend at 303 operations per byte (932 TFLOPS), so HBF is the limit.
-- The rings are calculated values for a whole step. They include attention, the draft model and the LM head.
+- The horizontal axis is the number of operations done with 1 byte read from HBF. The vertical axis is the compute rate of one stack. **The thick line is measured in RTL**, one channel times 16. The horizontal part is the sum of the FP4 multipliers, 1,049 TFLOPS (4,096 rows of 128 multipliers, 1 GHz). With the shapes of the real experts, M4 can use 932 of them and V4.1-Flash 987.
+- The thin lines are what is left with flash of 3 µs and as many planes as fit on a die, and with chips from the slow corner. **The orange band is what heat allows for hours.** Above it, a stack gets too hot; at the peak this takes {{heat.ms}} ms.
+- The filled marks are experts of both models in the RTL, with 1 to 32 tokens per expert. Even with 32, M4 gets to 113 operations per byte and 348 TFLOPS. That is far from the bend, so HBF is the limit.
+- The open marks are whole steps, calculated. They include attention, the draft model and the LM head. Experts kept in HBM move a mark to the right: they are computed without a read from HBF. For V4.1-Flash, this is how a fifth of the read speed still gives nine tenths of the tokens.
 
 ## 3. How the targets were derived
 
 | Requirement | Basis | Formula | Now |
 |---|---|---|---|
-| Stack read speed of 3.07 TB/s | [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf/), speed grade 3 | 32 GT/s × 64 bits × 75 % × 16 channels | 3.07 at tR 2 µs, 2.80 at 3 µs with 128 planes (RTL) |
+| Stack read speed of 3.07 TB/s | [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf/), speed grade 3 | 32 GT/s × 64 bits × 75 % × 16 channels | 3.07 at tR 2 µs, 2.80 at 3 µs with 128 planes (RTL). For hours {{heat.16}} (calculated) |
+| Data that last 24 hours at 85 °C | Specification, table 33 | Hottest flash at 85 °C or less | {{heat.16}} TB/s with 16 dies, {{heat.8}} with 8 |
 | 16 UCIe modules | NPU and HBF meet only through UCIe. The specification has one module per channel | 16 modules × 192 GB/s = 3.07 TB/s | All 16 together: {{mod16.2us}} TB/s, at 3 µs {{mod16.3us}} TB/s (RTL) |
 | NAND reads as fast as the link | Pages of 4 KiB; every plane gives one page per tR | planes × 4 KiB ÷ tR ≥ 192 GB/s | 94 per channel needed (2 µs), or 141 (3 µs) |
-| Experts and key/value cache of 128 requests fit into HBF | [M4 report](https://arxiv.org/abs/2612.11484): 384 × 64 experts of 61.9 MB, 256 bytes of cache per token in each of 68 layers | (1.527 TB in whole pages + 128 × 5.12 GB) ÷ 0.55 TB = 3.97 | 4 needed, 4 used, if a stack holds the 512 GiB of the specification. The 114 planes of published size that fit on a die hold 457 GiB: room for 85 requests |
+| Experts and key/value cache of 128 requests fit into HBF | [M4 report](https://arxiv.org/abs/2612.11484): 384 × 64 experts of 61.9 MB, 256 bytes of cache per token in each of 68 layers | (1.527 TB in whole pages + 128 × 5.12 GB) ÷ 0.55 TB = 3.97 | 4 needed, 4 used, if a stack holds the 512 GiB of the specification. The 114 planes of published size that fit on a die hold 457 GiB: room for {{m.fit3.n}} requests |
 | The compute tile takes in all that arrives | Tile input of 256 bytes per cycle | 256 B × clock ≥ 192 GB/s | 750 MHz or more needed |
-| Reading goes on during attention | Amount of attention compute in M4, [MFlashKV](https://arxiv.org/abs/2612.09588) | blocked share of time ≤ 1 ÷ (1 + 192 ÷ HBM bandwidth per channel) | Up to 51 %. At 45 %, 3.07 holds with layers of real size and 128 places in the table of the ring (RTL). It needs 205 GB/s of HBM per channel; the 173 that the base configuration has left with M4 give 3.00 (calculated) |
-| Attention within 1/4 of the read time | 554M MACs per token that block, 1,024 tokens | 2 × 554M × 1,024 ÷ (0.24 × 1.94 ms) | 2.44 PFLOPS of FP8 needed, rounded up to 2.5. Today's plan of the compute dies has room for 128 tiles, 1.78. Attention then takes 46 to 50 % of the read time; M4 still loses little, because the ring hides it |
+| Reading goes on during attention | Amount of attention compute in M4, [MFlashKV](https://arxiv.org/abs/2612.09588) | blocked share of time ≤ 1 ÷ (1 + 192 ÷ HBM bandwidth per channel) | 51 % by the formula. 45 % still gives 3.07 TB/s, in RTL and in the calculation with layers of real size (128 places in the table of the ring). At 50 %, a short RTL run gave {{gap.half}}. This needs 205 GB/s of HBM per channel; the 173 that the base configuration has left with M4 give 3.00 (calculated) |
+| Attention within 1/4 of the read time | 554M MACs per token that block, 1,024 tokens | 2 × 554M × 1,024 ÷ (0.24 × 1.94 ms) | 2.44 PFLOPS of FP8 needed. Today's plan of the compute dies has room for 128 tiles, 1.78. Attention then holds up every layer for {{m.base.held}} % of its read time; M4 still loses little, because the ring hides it |
 
 The full list of formulas and states is in `ontology/objects.toml`.
 
@@ -85,14 +85,14 @@ Read speed × 16, measured with the RTL of one channel connected to a NAND model
 | Experts chosen by one token | 4 | 6 |
 | One expert | 110 million weights, 61.9 MB | 35.39 million weights, 18.8 MB |
 | Weight format | FP4, one scale for every 16 weights | FP4 (MXFP4), one scale for every 32 weights |
-| Tokens computed per request and step → accepted | 8 → 4.16 (assumption) | 6 → 3.5 |
+| Tokens computed per request and step → accepted | 8 → 4.16 (simulated in [MFlashKV](https://arxiv.org/abs/2612.09588); the [report](https://arxiv.org/abs/2612.11484) measures 4.23 to 4.6) | 6 → 3.5 |
 | Weights that stay in HBM | 37.8 GB | 18.8 GB |
 | Key/value cache of one request, 294K tokens | {{m.kv_flash}} GB in HBF. HBM keeps {{m.kv}} GB of it: the index and the blocks that are used most | {{v.kv}} GB, all in HBM |
 | Also kept in HBF | – | Lookup table (Engram) of 197 billion parameters: 768 million rows of 264 bytes make 203 GB, or 210 GB in whole pages of 4 KiB (15 rows each) |
 
 **Everything is read, in a fixed order.** With 128 requests, 93 to 99.8 % of the experts of a layer are used at least once (calculated from published traces of other expert models). So the design does not pick what it needs and wait for it. It streams all experts in the order in which they are stored. The first two parts of the next expert come before the third part of this one, because the third part can only be computed when the other two are done. At a tR of 3 µs this order decides over 2.80 or 2.62 TB/s. What will be read is known in advance, so the NAND latency of several µs does not show. Three principles come from [MFlashKV](https://arxiv.org/abs/2612.09588): settle early what will be read, read whole 4 KiB pages, and separate sending commands from receiving results.
 
-**The key/value cache of M4 lives in HBF.** With 128 requests it takes {{m.kv_all}} GB, and together with the experts it fills four stacks to {{m.fill}} %. There is room for {{m.max_n}} requests at 294K tokens; 192 would take {{m.kv_192}} % of the four stacks. The cache hardly costs any read speed: [MFlashKV](https://arxiv.org/abs/2612.09588) reads 205.9 MB from flash per step for 128 requests, 0.01 % of what a step reads anyway. Writing the cache is not part of the calculation.
+**The key/value cache of M4 lives in HBF.** With 128 requests it takes {{m.kv_all}} GB, and together with the experts it fills four stacks to {{m.fill}} %. There is room for {{m.max_n}} requests at 294K tokens; 192 would take {{m.kv_192}} % of the four stacks. The cache hardly costs any read speed: [MFlashKV](https://arxiv.org/abs/2612.09588) reads 205.9 MB from flash per step for 128 requests, 0.01 % of what a step reads anyway. New keys and values are written in the pauses between the reads; the model of a whole step counts them.
 
 **HBM fills the gaps that attention leaves.** The experts of a layer can only be computed once the attention of that layer has finished. The weights that arrive in the meantime go into a ring buffer in HBM. Of the two compute tiles, one works on what comes straight from HBF and the other on what comes from HBM.
 
@@ -105,16 +105,17 @@ Read speed of one channel in GB/s:
 
 **HBM does not deliver its pin speed.** At pin speed, every HBF channel would get 300 GB/s. With the controller RTL on the HBM4 model, the measured rate is {{hbm.r}} GB/s for reads only and {{hbm.w}} GB/s for writes only. When reads and writes are mixed, they share the time. This is with 2.5 ns between reads in the same bank group (tCCD_L), the slower of two published values. With the faster one, reads reach {{hbm.r_fast}} GB/s, too. The package calculation uses the slower one. While attention runs in the base configuration, the ring can take in {{m.ring}} GB/s per channel with M4. With V4.1-Flash it is {{v.ring}} GB/s in most of the 40 layers and {{v.ring_few}} GB/s in {{v.few}} of them: the first one of a step, and the four that search a list of 16,384 candidates in the index.
 
-**What keeps a whole step below 3.07 TB/s** (calculated).
+**What keeps a whole step below 3.07 TB/s, even if heat were no limit** (calculated with all work in its real order, [step_model.md](../step_model.md)):
 
-| Share of the read speed that is lost | M4 | V4.1-Flash |
+| | M4 | V4.1-Flash |
 |---|---|---|
-| At the end of a step: LM head, draft model and dense layers hold up reading for longer than the ring can hide | {{m.lost_end}} % | {{v.lost_end}} % |
-| In the four layers that search the whole index | – | {{v.lost_scan}} % |
-| Because attention leaves the ring less of HBM than the link delivers | {{m.lost_hbm}} % | {{v.lost_hbm}} % |
-| **All together** | **{{m.lost}} %** | **{{v.lost}} %** |
+| Length of a step | {{m.base.ms}} ms | {{v.base.ms}} ms |
+| Attention and routing hold up a layer for this share of its read time | {{m.base.held}} % | {{v.base.held}} % |
+| The end of a step (LM head, draft model, dense layers) holds up the next one for | {{m.base.end}} ms | {{v.base.end}} ms |
+| Worn blocks that are written again and do not fit into the pauses | {{m.base.writes}} ms | – |
+| **The flash is busy for** | **{{m.base.use}} %** of the step | **{{v.base.use}} %** of the step |
 
-The parts influence each other, so their sum is a little smaller than the whole. Without all of them, nothing would be lost.
+With M4, the ring in HBM hides the pauses of attention. What is lost is lost between two steps. With V4.1-Flash, attention holds up a layer for longer than the ring can hide with the HBM that is left. Its layers are small: reading one takes less than a third of the time that a layer of M4 takes. No schedule could be faster than {{m.user}} tok/s per user with M4 and {{v.user}} with V4.1-Flash; this is the result if all work of a layer overlaps (`model/package_model.py`).
 
 **When tokens crowd onto one expert, it is read again from HBM.** A tile takes up to 32 tokens at a time. If more tokens want an expert, one copy of it stays in the HBM ring and is computed several times, 32 tokens at a time. An expert that nobody wants is dropped as soon as it arrives. Even when one in eight experts of M4 size had four lots of tokens, HBF was still read at 192 GB/s (RTL, four layers, attention at 23.5 %). If the tokens are drawn at random from a Zipf distribution (exponent 0.5 to 1.0), 4 to 18 % of a layer is computed again. In the test above it was 37.5 %, which is more than that.
 
@@ -124,7 +125,7 @@ The parts influence each other, so their sum is a little smaller than the whole.
 
 Half in HBM is no faster than a third. Pinned experts, too, can only be computed once attention is done, and then the tile for the weights from HBM and the HBM itself are busy to the end of the layer. The short runs do not show this clearly, because nothing holds up their first layer.
 
-Filling the spare HBM of the base configuration pins {{mp.pins}} of the 384 experts of every layer with M4 and raises the speed per user from {{m.user}} to {{mp.user}} tok/s. With V4.1-Flash it pins {{vp.pins}} and raises the speed from {{v.user}} to {{vp.user}} tok/s (calculated with the package model).
+Filling the spare HBM of the base configuration pins {{m.pinned.pins}} of the 384 experts of every layer with M4 and {{v.pinned.pins}} with V4.1-Flash. If heat were no limit, this would change little: {{m.pinned.user}} instead of {{m.base.user}} tok/s per user with M4, {{v.pinned.user}} instead of {{v.base.user}} with V4.1-Flash. For hours, it decides the speed of V4.1-Flash: with {{v.hotpins.pins}} experts of every layer in HBM, one user gets {{v.hotpins.user}} instead of {{v.hot.user}} tok/s. M4 is too large for this. All of these are whole steps, calculated.
 
 ## 6. Package and search over configurations
 
@@ -136,23 +137,33 @@ The base configuration is a 2.5D package with 2 compute dies, 8 HBM4 stacks (288
 | Place of the HBF stacks | Two each at the left and right edges of the compute dies | UCIe-A reaches only 2 mm ([2510.06513](https://arxiv.org/abs/2510.06513)) |
 | UCIe modules | 16 UCIe-A x64 modules per HBF stack, the same number on the base die and on the compute die. 64 in all on the NPU side | One module is 388.8 µm wide. The bump map of the specification puts the 16 in four groups of four that take 9.4 mm of the 10.975 mm edge. The modules of the compute die must stand opposite |
 | FP4 compute | 1,049 TFLOPS per stack (4,096 rows of 128 multipliers) | From 7 nm place and route: {{fp4.stack_mm2}} mm² per stack, {{fp4.all_mm2}} mm² for four stacks |
-| FP8 compute (attention) | 2.5 PFLOPS effective in this calculation. Today's plan of the compute dies has room for 1.78 (128 tiles, 348 mm²) | Formula in section 3 |
+| FP8 compute (attention) | 1.78 PFLOPS effective, 2.10 at the peak: 128 tiles, 348 mm². This is what today's plan of the compute dies has room for | Formula in section 3 |
 | Size of the FP8 units | {{fp8.rows}} rows, {{fp8.mm2}} mm² for the rows alone; a tile of 128 rows with memories and network is planned with 2.72 mm² | 64 multipliers per row, 7 nm place and route, {{fp8.use}} % utilization |
 | HBM in use | M4 {{m.hbm_gb}} GB, V4.1-Flash {{v.hbm_gb}} GB | Key/value cache (with M4 only its index and the blocks used most), weights that stay in HBM, ring buffer |
 | HBF in use | M4 {{m.hbf_gb}} GB ({{m.fill}} %), V4.1-Flash {{v.hbf_gb}} GB ({{v.fill}} %) | Experts; with M4 also the key/value cache, with V4.1-Flash the lookup table |
 
-{{designs}} configurations were calculated over both models: 1 to 8 HBF stacks, 2 to 8 HBM4 stacks, 1 to 10 PFLOPS of FP8, 32 to 256 requests and four NAND conditions (`model/explore.py`). Each was calculated twice, with the spare HBM left empty and with experts pinned in it. Those whose stacks do not fit along the die edge, or whose HBM or HBF is too small, were left out of the comparison; {{designs.fit}} remain. The area of the compute dies is not checked yet: with it, at most 1,768 remain, and the last two rows of the table below need more area than the dies have. `results/explore.json` holds all of them, each twice, and a few more for a context of 114K tokens: {{rows.all}} designs, of which {{rows.fit}} fit.
+{{designs}} configurations were calculated over both models: 1 to 8 HBF stacks, 2 to 8 HBM4 stacks, 1 to 10 PFLOPS of FP8, 32 to 256 requests and four NAND conditions (`model/explore.py`). Each was calculated twice, with the spare HBM left empty and with experts pinned in it. Left out were those whose stacks do not fit along the die edge, whose blocks have no place on the compute dies, or whose HBM or HBF is too small; {{designs.fit}} remain. `results/explore.json` holds all of them, each twice, and a few more for a context of 114K tokens: {{rows.all}} designs, of which {{rows.fit}} fit. The search uses the fast model in which all work of a layer overlaps. Its values are upper ends; they serve to compare packages with each other. The best designs were calculated once more with the exact model that plays all work in its real order (the fields `real_…`).
 
 {{table.config}}
 
-- More stacks make it faster, but HBF utilization falls to {{big.util}} % and the interposer grows to {{big.mm2}} mm².
+- **If heat were no limit, more flash stacks would not help.** Six stacks with their FP4 units leave room for only 1 PFLOPS of FP8 on the compute dies. Attention then sets the pace, and the flash is read during {{big.util}} % of the time. With 128 requests, no design of this search is faster than the base configuration with experts pinned in spare HBM, for either model. All designs of the search have two FP4 tiles per flash channel, as the circuit does today. With one tile per channel and attention tiles in the place of the other, six flash stacks would give M4 33.5 tok/s per user, 5 % more than the base configuration with pinned experts. This is calculated (`python model/whole_step.py minimax-m4 ctx=294000 requests=128 flash=6 hbm=6 fp4=1 tiles=80`); the circuit does not exist.
 - V4.1-Flash also runs with 1 HBF and 2 HBM4 stacks. With 128 requests, that gives {{small.user}} tok/s per user at {{small.watt}} W.
 
-**Power** of the base configuration, averaged over a step:
+**For hours, other packages win.** Here every stack is read only as fast as heat allows with 85 °C at its hottest place. The model is the slower, more exact one that plays all work in its real order (`model/explore.py --lasting`, `results/lasting.json`). 128 requests, HBM4 stacks of 36 GB, two FP4 tiles per flash channel as in today's circuit, spare HBM filled with experts where that helps. [step_model.md](../step_model.md#which-package-keeps-its-speed-for-hours) has the same table with one tile per channel where that is faster:
+
+{{table.lasting}}
+
+- The life of the flash is given twice: with the base die as built (blocks of 1,024 pages, 500,000 reads) and with [published values](https://arxiv.org/abs/2611.36929) (256 pages, 1 million reads).
+- **M4 gains from lower stacks.** Eight stacks of 8 dies are the fastest package: {{m.p88.36.user}} tok/s per user from the same 2 TiB of flash, against {{m.p416.36.user}} in the base configuration. They do not last 5 years: {{m.p88.36.years_pub}} with the published values. **Eight stacks of 12 dies are the fastest package that does,** {{m.p812.36.user}} tok/s and {{m.p812.36.years_pub}} years. With the base die as built, no package gives M4 more than {{m.five}} tok/s for 5 years: smaller blocks and flash that bears more reads come before the shape of the package.
+- **V4.1-Flash gains nothing.** It fits into HBM, and eight HBM4 stacks hold more of its experts than four.
+- The price of eight HBF stacks: half of the HBM bandwidth, an interposer of 5,460 instead of 4,956 mm², and a new floor plan of the compute dies, because half of the UCIe modules move to other edges and other numbers of tiles have a place. With four HBM4 stacks of 36 GB there is room for {{m.p88.36.n}} requests of M4; with 48 GB it is all 128.
+
+**Power** of the base configuration, averaged over a step, if heat were no limit:
 
 {{table.power}}
 
 - The value for on-chip wiring is a lower limit, because only straight wires were measured. The published wire energy is 0.15 to 0.25 pJ/bit/mm, which is {{wire.times}} times as much. With these values, the wiring alone takes {{wire.lit}} W.
+- For hours, heat allows a fifth of these reads. The power of flash, link and FP4 units falls with them.
 - SRAM is not included. The public process kits contain no real SRAM.
 
 ## 7. Circuits
@@ -171,19 +182,20 @@ The base configuration is a 2.5D package with 2 compute dies, 8 HBM4 stacks (288
 
 | Item | Calculated now | What is needed |
 |---|---|---|
-| Heat | 197 W per stack at 8 pJ/bit. Converted with the [published heat model](https://arxiv.org/abs/2608.11668), less than 0.94 TB/s are possible at 85 °C. This value assumes cooling water of about 22 °C and a base die of 5.6 W, both too kind; it is being calculated again. At 0.94, a whole step gives {{m.heat}} tok/s per user with M4 ({{m.heat_all}} per package), about a third of the value in section 1 | Most experts of V4.1-Flash in spare HBM, stacks with 8 dies instead of 16, cheaper reads (published: 6.1 to 20 pJ/bit) |
-| Clock | All rates are for 1 GHz. After layout in 7 nm, the blocks reach 0.99 to 1.23 GHz in the typical corner, but only 0.67 to 0.81 GHz in the slow one (section 9). A sign-off with reserves takes away another 7 to 9 %. The base die runs on the clock of the UCIe PHY, so a slow one falls back to the next speed grade, 16 GT/s: 1.54 TB/s per stack, 16 to 18 tok/s per user with M4 and 71 to 80 with V4.1-Flash | Blocks that reach 1 GHz in the slow corner, too, or a data path of twice the width at half the clock |
-| Read disturb and lifetime | A block must be rewritten after 1 million reads ([HBFresh](https://arxiv.org/abs/2611.36929)). If the same place is rewritten every time, the flash lasts about 1.5 years with M4 and 0.3 years with V4.1-Flash. When the rewrites take turns through the free space, V4.1-Flash gets to about 2 years. M4 gains nothing that way, because its experts and key/value cache fill the stacks (blocks of 256 pages, 100,000 writes). The base die is built for blocks of 1,024 pages and starts with a limit of 500,000 reads: 0.2 and 0.3 years. The target is 5 years | Smaller blocks, cells that withstand read disturb, experts that are read often moved to HBM |
-| Number of planes | With the [published plane](https://arxiv.org/abs/2607.10186) (1.43 mm², 256 MiB), about 114 fit on one die. The 94 planes needed at a tR of 2 µs fit; the 128 of the base configuration and the 141 needed at 3 µs do not. 114 planes hold 457 of the 512 GiB. The circuits know only powers of two, so today it would be 64 planes and 2.10 TB/s | An address map for 96 to 114 planes; a plane of 256 MiB on at most 1.28 mm² for 128 of them. A serializer for the vertical connections: at 1 Gb/s per line they take 72 mm² |
-| Interposer size | 4,956 mm², 5.8 reticles | The size announced for volume production is 5.5 reticles, 4,719 mm². This was confirmed only through a search excerpt |
+| Heat | At 3.07 TB/s, a stack gives off 197 W in the flash and 30 W in the base die, and the hottest flash reaches 85 °C after {{heat.ms}} ms. For hours, {{heat.16}} TB/s are possible ({{heat.16.low}} to {{heat.16.high}}, calculated, [heat.md](../heat.md)): {{m.hot.user}} tok/s per user with M4, {{m.hot.all}} per package | Stacks of 8 dies for models that do not fit into HBM ({{heat.8}} TB/s each); most experts in HBM for models that fit; reads with less energy; flash that may get hotter than 85 °C |
+| Clock | All rates are for 1 GHz. After layout in 7 nm, the blocks reach 1.04 to 1.26 GHz in the typical corner, but only 0.69 to 0.84 GHz in the slow one (section 9). A sign-off with reserves takes away another 7 to 9 %. The base die runs on the clock of the UCIe PHY, so a slow one falls back to the next speed grade, 16 GT/s: 1.54 TB/s per stack at the most. With slow compute dies as well, M4 gets {{m.slow.user}} tok/s per user and V4.1-Flash {{v.slow.user}} | Blocks that reach 1 GHz in the slow corner, too, or a data path of twice the width at half the clock |
+| Read disturb and lifetime | A block must be written again after a number of reads: 1 million in a [published study](https://arxiv.org/abs/2611.36929), 500,000 in the base die, which also has blocks of 1,024 pages instead of 256. The rewrites use up the flash (100,000 writes per block, taking turns through the whole stack). At the speeds of section 1 for hours, it lasts {{m.hot.years}} years with M4, {{v.hotpins.years}} with V4.1-Flash and experts in HBM, and {{m.low8.years}} with M4 on eight stacks of 8 dies. With the published block size and limit it is {{m.hot.years_pub}}, {{v.hotpins.years_pub}} and {{m.low8.years_pub}} years. The target is 5 | Smaller blocks, cells that withstand read disturb, experts that are read often moved to HBM |
+| Error rate of the flash | The base die corrects flash with up to 7.5 × 10⁻⁵ wrong cells per page. The usual 1-bit mode of today's chips has [more](https://arxiv.org/abs/2209.05566) | Flash that is written with a wide gap between its two states. Nobody has shown it yet at the program time of 75 µs that we assume |
+| Number of planes | With the [published plane](https://arxiv.org/abs/2607.10186) (1.43 mm², 256 MiB), about 114 fit on one die. The 94 planes needed at a tR of 2 µs fit; the 128 of the base configuration and the 141 needed at 3 µs do not. 114 planes hold 457 of the 512 GiB. The circuits know only powers of two, so today it would be 64 planes and 2.10 TB/s, and M4 would not fit into four stacks | An address map for 96 to 114 planes; a plane of 256 MiB on at most 1.28 mm² for 128 of them. A serializer for the vertical connections: at 1 Gb/s per line they take 72 mm² |
+| Interposer size | 4,956 mm², 5.8 reticles. With eight stacks of 8 dies 5,460 mm², 6.4 reticles | 5.5 reticles (4,719 mm²) are in volume production, 9.5 are announced for 2027. Both were confirmed only through search excerpts |
 | Format of the expert inputs | The FP4 tiles take the inputs in FP4, too. DeepSeek's engine uses FP8 inputs | No publication was found on the accuracy of V4.1-Flash with FP4 inputs |
 | Weights | Run with random values of the same size and shape. The weights of M4 have not been published | A verification that runs the whole model with real weights |
 
-Not included in the calculation: prompts (prefill), writing the key/value cache into the flash, the power of SRAM, control circuits and the HBF base die, the power for reading again from HBM when the use of the experts is uneven, and the rewrites that frequent reading makes necessary. If these fit into the pause between two steps they cost nothing; with the block size of today's base die they cost 3 to 7 %, and 40 % or more if nobody plans them.
+Not included in the calculation: the first pass over a long prompt, the power of SRAM and control circuits, the heat of the HBM stacks, second reads after errors, and refresh of old data. New requests that arrive all the time bring 650 input tokens for every 770 tokens of an answer. With them, M4 gets {{m.new.user}} instead of {{m.base.user}} tok/s per user and V4.1-Flash {{v.new.user}} instead of {{v.base.user}}, if heat were no limit.
 
 ## 11. Other models, other chips
 
-**Other public models.** Upper limit when 4 HBF stacks read all experts in every step (`model/open_models.py`). With a draft model, multiply this by the number of accepted tokens.
+**Other public models.** Upper limit when 4 HBF stacks read all experts in every step at 3.07 TB/s, so without the heat limit (`model/open_models.py`). With a draft model, multiply this by the number of accepted tokens.
 
 | Model | Expert weights (FP4) | Stacks needed for the experts alone | Steps per second |
 |---|---|---|---|
@@ -214,7 +226,7 @@ The first eight are open models; the weights of MiniMax M4 have not been publish
 
 - All 35 models and three invented future ones run as tables on the same circuits with the same firmware, for 56 mm² of cells and memories per compute die (6.5 %).
 - The way back for the sums of the experts now carries 28 GB/s per stack. M4 needs 5.0 and V4.1-Flash 9.7.
-- 64 attention tiles per die have a place in the floor plan, not 96. Played one step after another, M4 then keeps the flash busy for 0.89 of the time or more, V4.1-Flash for 0.67 to 0.75.
+- 64 attention tiles per die have a place in the floor plan, not 96. With all work in its real order, M4 then keeps the flash busy for {{m.base.use}} % of the time and V4.1-Flash for {{v.base.use}} %, if heat were no limit.
 
 All of this is calculated, and none of it is built. The studies behind the plan are in [docs/notes/](../notes/) (`notes_soc_*.md`).
 

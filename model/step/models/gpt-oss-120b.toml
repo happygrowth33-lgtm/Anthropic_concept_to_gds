@@ -1,0 +1,57 @@
+format = 1
+
+[model]
+name = "gpt-oss-120b"
+date = "2025-08"
+hidden = 2880
+vocab = 201088
+context = 131072
+layers = "window full (window full)*17"
+
+[formats]
+fixed = "bf16"
+kv = "fp8"
+
+[moe]
+experts = 128
+choices = 4
+input = 2880
+width = 2880
+shared = 0
+weight = "fp4_32"
+act = "fp8"
+function = "silu"
+limit = 7.0
+alpha = 1.702                       # g sigmoid(1.702 g) (1 + u), g at most 7, u between -7 and 7
+router = "softmax"
+router_bias = false
+router_norm = true
+
+# all matrices of the attention and of the experts have a bias vector: weights of one input that is always 1, written by the table tool
+[layer.window]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 64, rope = 64, reads = [{ from = "window", count = 128 }], sink = true }
+experts = true
+
+[layer.full]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 64, rope = 64, reads = [{ from = "all" }], sink = true }
+experts = true
+
+[draft]
+kind = "block"                      # EAGLE3
+layers = 1
+tokens = 7
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 150000.0
+
+[published]
+checkpoint_gb = 65.3
+total_b = 116.8
+active_b = 5.1
+
+[source]
+shape = "https://arxiv.org/abs/2508.10925"
+config = "transformers 5.27.1, gpt_oss defaults"
+assumed = ["accepted tokens: median of the published curves"]

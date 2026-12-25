@@ -8,16 +8,16 @@ Place and route was done for blocks that are copied unchanged all over the stack
 
 - **The FP4 row was laid out twice.** The first version belongs to `rtl/pe_row_fp4.sv`. The macro belongs to `wip/fp4_tile/`: the clock of its registers is switched off when they have nothing to do, and its pins stand where the next row needs them. Placing 32 of these macros together shows that a tile can be built this way: a group consists of 4 lanes with 8 rows each, and four groups make a tile. The areas and power values of the FP4 units in this document come from the macro.
 - **Slow corner.** The typical corner is 0.70 V and 25 °C. Only 7 nm has a slow corner, 0.63 V and 100 °C, and no block reaches there the 1 GHz that all rates in this document assume: the FP4 macro stops at {{fp4.slow}} (first version {{fp4first.slow}}), the read lane at {{lane.slow}}, the FP8 row at {{fp8.slow}}. To carry 192 GB/s, an FP4 tile needs 750 MHz. The first version, which ran in the streaming tests, misses that. The whole base die runs on the clock of the UCIe PHY and needs 1 GHz. Section 10 says what a whole step loses otherwise.
-- **HBF base die.** The layout is under way, block by block after a [floor plan of one channel](../hbf_base_die.md#floor-plan-of-a-channel). A block counts as finished only if it meets all of these: no routing violation, 1 GHz in the typical corner, hold time in all three corners, no slow edges, the same circuit as the RTL (proved for all inputs), clean connections, pins where the floor plan wants them. Eight blocks are routed without violations. The first two meet all criteria; the others are laid out once more:
+- **HBF base die.** The layout is under way, block by block after a [floor plan of one channel](../hbf_base_die.md#floor-plan-of-a-channel). A block counts as finished only if it meets all of these: no routing violation, 1 GHz in the typical corner, hold time in all three corners, no slow edges, the same circuit as the RTL (proved for all inputs), clean connections, pins where the floor plan wants them. Eight blocks are routed without violations. Four of them meet all criteria; the others are laid out once more:
 
 | Block | State |
 |---|---|
 | `hbf_rd_dir`, page lookup for a quarter of the planes | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
 | `hbf_rd_port`, read port | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
+| `hbf_wr_dir`, table of open pages | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
+| `hbf_blk`, block table, 15 memories | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
 | `hbf_ecc_dec`, decoder of the error correction | First version routed, after its search for wrong cells was rebuilt with short wires (the older one could not be routed). 7 ps of hold time are missing in the fast corner; the next version is under way |
-| `hbf_blk`, block table, 15 memories | Proved equal to the RTL; 13 signals have slow edges |
-| `hbf_wr_ctl`, control of the write path, 13 memories, holds `hbf_wr_dir` | 993 MHz; 6 ps of hold time are missing in the fast corner; 22 signals have slow edges |
-| `hbf_wr_dir`, table of open pages | The fourth version has no violation of clock, hold time or slow edges (1,261 MHz); the comparison with the RTL is running |
+| `hbf_wr_ctl`, control of the write path, 13 memories, holds `hbf_wr_dir` | Second version: 1,162 MHz, proved equal to the RTL; 11 ps of hold time are missing in the fast corner. The third is under way |
 | `hbf_wr_pln`, plane scheduler | its circuit has changed since |
 | `hbf_die_aon`, always-on part, its own clock is 200 MHz | 30 signals have slow edges; its circuit has changed since |
 

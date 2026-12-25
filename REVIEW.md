@@ -112,20 +112,21 @@ Ordered by the damage that a mistake would do.
    The header, the flit numbers and the CRC of the UCIe adapter were written from memory: check everything marked `[mem]` in `rtl/ucie/ucie_adapter_pkg.sv` if you have the UCIe specification.
 8. **Weak tests of the adapter.** These planted faults were not noticed: any number accepted as an acknowledgement; a repeat that begins before the last flit is in the buffer; an
    acknowledgement taken as sent by a flit that does not carry it; still in step after a retrain; answers before the protocol layer listens.
-9. **The numbers.** Start with our own review, [reviews/2026-12-25_own_roofline_review.md](reviews/2026-12-25_own_roofline_review.md): it lists what was too high and what is being recalculated. `model/package_model.py` holds the assumptions about HBM time, attention,
-   ring and key/value cache. A whole step is calculated, and no simulation stands beside it. `docs/notes/notes_soc_models.md` on other models.
+9. **The numbers.** Start with our own review, [reviews/2026-12-25_own_roofline_review.md](reviews/2026-12-25_own_roofline_review.md): it lists what was too high and what replaced it. `docs/heat.md` and `model/heat.py` hold the assumptions about heat, `docs/step_model.md` and `model/whole_step.py`
+   those about a whole step. Nothing is measured or simulated beside either of them, so a third calculation would help. `docs/notes/notes_soc_models.md` is about other models.
 
 ## 7. Known, no need to report
 
 - 128 planes per channel and a read time of 2 µs are assumptions from published papers. No vendor has published them. At 3 µs a stack gives 2.80 TB/s if the parts of the experts are stored in the order in which they are read, and 2.79 with the read path of the base die.
 - **Planes.** 128 planes of the only published size (1.43 mm², 256 MiB) do not fit on a flash die; 114 do. They give 3.07 TB/s at 2 µs and 2.49 at 3 µs, but hold only 457 of the 512 GiB per stack. The address map knows only powers of two, and 64 planes give 2.10 TB/s.
-- **Heat.** With the published heat model a stack must stay below 0.94 TB/s for good if it is to keep within 85 °C. That value assumes cooling water of about 22 °C and a base die of 5.6 W; a new calculation is under way and will give less. A whole step of M4 then reaches a third of its speed or less.
-- **Clock.** All rates are for 1 GHz. After layout in 7 nm, the blocks reach 0.99 to 1.23 GHz in the typical corner and 0.67 to 0.81 GHz in the slow one. The base die runs on the clock of the UCIe PHY, so a slow one falls back to 16 GT/s: 1.54 TB/s per stack.
-- **Lifetime.** The rewrites that read disturb forces use up the flash in about 1.6 years with M4 if a block has 256 pages, and in 0.2 years with the 1,024 pages and the limit of 500,000 reads of today's base die. The target is 5 years.
-- **Package size.** The interposer takes 4,956 mm². The largest size announced for production is 4,719 mm² (5.5 reticles).
+- **Heat.** For hours, a stack of 16 dies can be read at about 0.6 TB/s (0.47 to 0.79) if its hottest place is to stay at 85 °C, one of 8 dies at about 1.2. This is calculated, nothing is measured ([docs/heat.md](docs/heat.md)). At 3.07 TB/s, 85 °C are reached after 29 ms. Older texts that still say 0.94 TB/s are wrong.
+- **Clock.** All rates are for 1 GHz. After layout in 7 nm, the blocks reach 1.04 to 1.26 GHz in the typical corner and 0.69 to 0.84 GHz in the slow one. A whole channel is slower so far: 541 MHz around the page buffers of the read path, in an estimate after placement. The base die runs on the clock of the UCIe PHY, so a slow one falls back to 16 GT/s: 1.54 TB/s per stack.
+- **Lifetime.** The rewrites that read disturb forces use up the flash. With the 1,024 pages per block and the limit of 500,000 reads of today's base die, it lasts 1.4 years with M4 at the speed that heat allows for hours, and 0.4 years on eight stacks of 8 dies. With 256 pages and 1 million reads it is 11 and 3 years. The target is 5 years.
+- **Error rate of the flash.** The error correction bears 7.5 × 10⁻⁵ wrong cells in any page (`model/ecc_limit.py`). The usual 1-bit mode of today's chips has more, so the flash must be written with a wide gap between its two states. Nobody has shown that at a program time of 75 µs.
+- **Package size.** The interposer takes 4,956 mm² (5.8 reticles). 5.5 reticles are in volume production; 9.5 are announced for 2027.
 - A run in which attention holds up only some of its layers is faster than a step in which it holds up all of them. The rates of such short runs always stand with their number of layers; `model/attention_gap.py` gives the rate for all layers.
-- **A whole step** is calculated: 30.6 to 31.3 tok/s per user with M4 and 100 to 109 with V4.1-Flash. `docs/npu_hbf_design.md` and `ontology/` still show 31.4 and 133.8; a new model, in which the steps of a layer wait for each other, will replace them.
-- Prompts are not modeled, and neither are the writes of the key/value cache to the flash.
+- **A whole step** is calculated (`model/whole_step.py`): 29.8 tok/s per user with M4 and 98.1 with V4.1-Flash if heat were no limit, 6.5 and 29.1 for hours, 90.8 with V4.1-Flash if most of its experts stay in HBM. No simulation of a whole step stands beside these values. `model/package_model.py` lets all work of a layer overlap; its 31.2 and 128.4 are upper limits. `model/explore.py` compares packages with that faster model.
+- The first pass over a long prompt is not modeled. New requests of 650 tokens and the writes of the key/value cache are part of `model/whole_step.py`.
 - Attention, index, router and the function inside an expert exist as circuits only in the form that M4 needs. The whole step of V4.1-Flash is calculated as if the FP8 units could do its attention as well. The plan for
   on-die network, control processors and more general attention tiles would close this gap; none of it is built.
 - **Order of reads and writes** (5.4.3): once the write path has taken a write, a read behind it never gets the old data. The other direction is not kept: a read that still waits for a page buffer can get the data of a write that came after it. The host has to wait for its reads before it writes a block anew.
@@ -137,6 +138,7 @@ Ordered by the damage that a mistake would do.
 - All layouts use predictive kits that nobody can manufacture. `hbf_rd_lane` in `gds/` is older than the RTL.
 - Model weights are random numbers of the right size and shape. MiniMax M4's weights are not published.
 - `wip/expert_engine` and `wip/fp4_tile` hold newer versions of some files in `rtl/`. They will be merged.
+- **Newer circuits of the base die follow.** For their layouts, several blocks were split and got more registers. All versions are now one merged set, and its tests are running; [docs/block_status.md](docs/block_status.md) already speaks of it. Two faults in `rtl/hbf/hbf_boot.sv` are repaired only there: after a power-up at which flash dies with saved tables do not answer, the channel could not be started again, not even when they answer later. And if every program or erase fails at a start, the channel stays down until the power is switched off. No data was wrong in either case.
 
 ## 8. How to report
 
