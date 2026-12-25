@@ -694,9 +694,10 @@ def quote(r, place, value):
 
 # ------------------------------------------------------------------------------------------- all of it
 def known_faults(ev):
-    """Findings with a list `until`, as long as not every test in it has passed on the sources of today. An empty list: nobody has named the test yet."""
+    """Findings with a list `until`, as long as not every test in it (`test`, or `test in run.py stack` for the runs of one kind) has passed on the
+    sources of today. An empty list: nobody has named the test yet."""
     listed = tomllib.loads((HERE / "findings.toml").read_text())["finding"]
-    return [x for x in listed if "until" in x and (not x["until"] or any(ev.of(t)[0] != "ok" for t in x["until"]))]
+    return [x for x in listed if "until" in x and (not x["until"] or any(not ev.passed(t) for t in x["until"]))]
 
 
 def run(rules, ev):

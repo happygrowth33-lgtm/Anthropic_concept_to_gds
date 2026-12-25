@@ -1323,8 +1323,7 @@
    "type": "requirement",
    "because": [
     "missed: tR 3 µs, 128 planes",
-    "missed: tR 2 µs, 128 planes, slow parts, link at speed grade 2",
-    "no value yet: the whole base die at once, flash and PHY as stand-ins"
+    "missed: tR 2 µs, 128 planes, slow parts, link at speed grade 2"
    ],
    "older": [
     "mod16",
@@ -1335,7 +1334,7 @@
     "tR 2 µs, 128 planes": "older",
     "tR 3 µs, 128 planes": "short",
     "tR 2 µs, 128 planes, slow parts, link at speed grade 2": "short",
-    "the whole base die at once, flash and PHY as stand-ins": "waiting"
+    "the whole base die at once, flash and PHY as stand-ins": "reached"
    },
    "status": "conditional"
   },
@@ -2672,11 +2671,11 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "becc8504a4ce"
+     "sha256": "bfdf18a0eaae"
     }
    ],
    "failed": [],
-   "command": "FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>\nFILES=rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard\npython flow/lay.py add hbf_rd_port 900 PARAMS=\"PL_LG 7 XD 3\" GATE=1 HARD=\"105.84 86.4\" IO_LATENCY=170 GRID=1"
+   "command": "FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>\nFILES=rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard"
   },
   {
    "id": "v_heat_loop",
@@ -2700,12 +2699,11 @@
    "files": [
     "results/hbf_die_stack.json"
    ],
-   "pending": "it has run, the result file follows",
    "type": "verification",
    "found": [
     {
      "file": "results/hbf_die_stack.json",
-     "sha256": "855a57178eb0"
+     "sha256": "ab328f175fec"
     }
    ],
    "failed": [],
@@ -5849,13 +5847,13 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 1092,
+   "value": 1039.0,
    "target": 1000.0,
    "ok": true,
    "state": "older",
    "against": [],
    "basis": "layout",
-   "from": "hbf_wr_pln cg_hard, the worst of 5",
+   "from": "hbf_ecc_dec TAG_W7_cg_hard_d2, the worst of 11",
    "age": "unknown",
    "made": "nobody wrote down on which sources it ran",
    "below": false
@@ -6003,13 +6001,13 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 734.0,
+   "value": 690.0,
    "target": 1000.0,
    "ok": false,
    "state": "short",
    "against": [],
    "basis": "layout",
-   "from": "hbf_rd_port PL_LG7XD3_cg_hard_p3, the worst of 5",
+   "from": "hbf_ecc_dec TAG_W7_cg_hard_d2, the worst of 11",
    "age": "unknown",
    "made": "nobody wrote down on which sources it ran",
    "below": false
@@ -8262,14 +8260,17 @@
    "evidence": [
     "v_all16"
    ],
-   "pending": "it has run, the result file follows",
    "type": "metric",
-   "value": null,
-   "target": null,
-   "ok": null,
-   "state": "waiting",
+   "value": 3.5093,
+   "target": 3.072,
+   "ok": true,
+   "state": "reached",
    "against": [],
-   "basis": "rtl"
+   "basis": "rtl",
+   "from": "lowest 215.6",
+   "age": "today",
+   "made": "",
+   "below": false
   },
   {
    "id": "heat_loop",
@@ -9111,7 +9112,7 @@
    "name": "nand_init",
    "text": "Starts the core dies after power-up, finds factory marks, restores the tables",
    "at": "4.4, 7.4",
-   "state": "failed",
+   "state": "open",
    "why": "",
    "statements": [
     "nand_init_560",
@@ -9128,7 +9129,7 @@
    "count": {
     "tested": 7,
     "no result": 1,
-    "failed": 1,
+    "older": 1,
     "weak": 1
    }
   },
@@ -9452,7 +9453,7 @@
    "name": "power_up",
    "text": "Power-up in eleven steps: voltage list, voltages ready, second reset, start of the dies, READY",
    "at": "7.4, 7.5",
-   "state": "failed",
+   "state": "open",
    "why": "",
    "statements": [
     "power_up_983",
@@ -9468,9 +9469,8 @@
    ],
    "count": {
     "tested": 6,
-    "failed": 1,
-    "no test": 1,
-    "older": 2
+    "older": 3,
+    "no test": 1
    }
   },
   {
@@ -9688,10 +9688,10 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_die/test_die_stack.py::test_stack",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=2"
+     "note": "python tb/hbf_die/run.py stack NCH=16"
     },
     {
      "column": "test result",
@@ -9713,9 +9713,17 @@
    "id": "test/tb/hbf_die/test_die_stack.py::test_stack",
    "type": "test",
    "name": "tb/hbf_die/test_die_stack.py::test_stack",
-   "state": "older",
-   "note": "python tb/hbf_die/run.py stack NCH=2",
+   "state": "ok",
+   "note": "python tb/hbf_die/run.py stack NCH=16",
    "rows": [
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py stack NCH=16",
+     "digest": "b25e294d with tests 3445f1a0",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py stack NCH=2",
@@ -9766,14 +9774,14 @@
    "text": "One channel carries 192 GB/s of data in speed grade 3.",
    "kind": "const",
    "source": "table 2, l. 581-589: 32 GT/s x 64 bit x 75 %",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "not stated",
     "bench": "ok",
     "model": "ok",
     "documents": "ok",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [
     "no place in the RTL is compared"
@@ -9844,10 +9852,10 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_die/test_die_stack.py::test_stack",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=2"
+     "note": "python tb/hbf_die/run.py stack NCH=16"
     }
    ],
    "value": 192,
@@ -9877,14 +9885,14 @@
    "text": "A stack in speed grade 3 carries 3.072 TB/s.",
    "kind": "const",
    "source": "tables 2 and 4, l. 589, l. 609",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "ok",
     "documents": "ok",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [
     "no place in the RTL is compared"
@@ -9927,10 +9935,10 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_die/test_die_stack.py::test_stack",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=2"
+     "note": "python tb/hbf_die/run.py stack NCH=16"
     }
    ],
    "value": 3.072,
@@ -11172,7 +11180,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:344",
+     "place": "docs/npu_hbf_design.md:350",
      "value": "1024",
      "note": ""
     },
@@ -12220,7 +12228,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:344",
+     "place": "docs/npu_hbf_design.md:350",
      "value": "500,000",
      "note": ""
     },
@@ -12336,7 +12344,7 @@
     {
      "column": "documents",
      "state": "differs",
-     "place": "docs/npu_hbf_design.md:344",
+     "place": "docs/npu_hbf_design.md:350",
      "value": "100,000",
      "note": "the rule says 50000 cycles"
     },
@@ -19858,23 +19866,25 @@
    "text": "The whole die gives a channel's full rate through its real link.",
    "kind": "limit",
    "source": "table 2; tolerance 1 %",
-   "state": "missing",
+   "state": "older",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "missing"
+    "test result": "older"
    },
-   "holes": [],
+   "holes": [
+    "results/hbf_die_rate.json does not say on which sources it was measured"
+   ],
    "places": [
     {
      "column": "test result",
-     "state": "missing",
+     "state": "ok",
      "place": "results/hbf_die_rate.json",
-     "value": "",
-     "note": "no value python tb/hbf_die/run.py func NCH=3"
+     "value": "219.4",
+     "note": "bound at least 190.08 GB/s"
     },
     {
      "column": "test result",
@@ -20083,14 +20093,14 @@
    "text": "RDY comes within 500 ms, also when a new device is started for the first time.",
    "kind": "limit",
    "source": "5.9.2.1, l. 2968-2975: BUCCAP.TO; decision R3",
-   "state": "differs",
+   "state": "older",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "differs"
+    "test result": "older"
    },
    "holes": [
     "results/hbf_boot_times.json does not say on which sources it was measured"
@@ -20105,10 +20115,10 @@
     },
     {
      "column": "test result",
-     "state": "differs",
+     "state": "older",
      "place": "tb/hbf_boot/test_hbf_boot_time.py::start_times",
      "value": "",
-     "note": "failed: python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10"
+     "note": "python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10 AGE_LG=44"
     }
    ],
    "unit": "us"
@@ -20117,8 +20127,8 @@
    "id": "test/tb/hbf_boot/test_hbf_boot_time.py::start_times",
    "type": "test",
    "name": "tb/hbf_boot/test_hbf_boot_time.py::start_times",
-   "state": "failed",
-   "note": "python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10",
+   "state": "older",
+   "note": "python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10 AGE_LG=44",
    "rows": [
     {
      "file": "results/hbf_boot_tests.json",
@@ -20126,6 +20136,14 @@
      "digest": "f16af869",
      "date": "",
      "verdict": "failed",
+     "today": false
+    },
+    {
+     "file": "results/hbf_boot_tests.json",
+     "command": "python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10 AGE_LG=44",
+     "digest": "5fa06de4",
+     "date": "",
+     "verdict": "passed",
      "today": false
     }
    ]
@@ -20162,26 +20180,28 @@
    "id": "rule/ready_with_silent_planes",
    "type": "rule",
    "name": "ready_with_silent_planes",
-   "text": "A start ends within 500 ms, whatever flash planes do not answer: with RDY, or with BUCFS if no table can be read.",
+   "text": "A start ends within 500 ms, whatever flash planes do not answer: with RDY, or with BUCFS if no table can be read. The longest start is calculated, the shorter ones are simulated.",
    "kind": "limit",
    "source": "5.9.2.1, l. 2968-2975: BUCCAP.TO; decision of 19:26",
-   "state": "missing",
+   "state": "not run",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "missing"
+    "test result": "not run"
    },
-   "holes": [],
+   "holes": [
+    "results/hbf_boot_times.json does not say on which sources it was measured"
+   ],
    "places": [
     {
      "column": "test result",
-     "state": "missing",
+     "state": "ok",
      "place": "results/hbf_boot_times.json",
-     "value": "",
-     "note": "no value planes that take commands but give no data"
+     "value": "430",
+     "note": "bound at most 500 ms"
     },
     {
      "column": "test result",
@@ -20288,12 +20308,12 @@
    "text": "Every laid out block of the base die reaches 1 GHz in the typical corner, the always-on part 200 MHz.",
    "kind": "limit",
    "source": "plan, clock: 1 GHz in the typical corner",
-   "state": "differs",
+   "state": "older",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
-    "documents": "differs",
+    "documents": "ok",
     "layout": "older",
     "test result": "not stated"
    },
@@ -20301,10 +20321,24 @@
    "places": [
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "4123",
+     "note": "hbf_base_die_fdi cg 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
      "state": "older",
      "place": "results/layout.json",
      "value": "1094",
      "note": "hbf_blk cg_v3 1000, bound at least 1000 MHz; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "1039",
+     "note": "hbf_ecc_dec TAG_W7_cg_hard_d2 900, bound at least 1000 MHz"
     },
     {
      "column": "layout",
@@ -20329,6 +20363,34 @@
     },
     {
      "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "1626",
+     "note": "hbf_sbreg cg 900, bound at least 1000 MHz; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "1313",
+     "note": "hbf_sbreg_host cg 900, bound at least 1000 MHz; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "3270",
+     "note": "hbf_sync_all 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "1164",
+     "note": "hbf_wr_ctl cg_v2_e1 1000, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
      "value": "1261",
@@ -20343,17 +20405,17 @@
     },
     {
      "column": "documents",
-     "state": "differs",
+     "state": "ok",
      "place": "README.md:46",
      "value": "1040",
-     "note": "measured 1092 MHz"
+     "note": ""
     },
     {
      "column": "documents",
-     "state": "differs",
-     "place": "docs/npu_hbf_design.md:343",
+     "state": "ok",
+     "place": "docs/npu_hbf_design.md:349",
      "value": "1040",
-     "note": "measured 1092 MHz"
+     "note": ""
     }
    ],
    "unit": "MHz"
@@ -20370,7 +20432,7 @@
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
-    "documents": "differs",
+    "documents": "ok",
     "layout": "differs",
     "test result": "not stated"
    },
@@ -20378,10 +20440,24 @@
    "places": [
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "2713",
+     "note": "hbf_base_die_fdi cg 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
      "state": "differs",
      "place": "results/layout.json",
      "value": "738",
      "note": "hbf_blk cg_v3 1000, instead of at least 1000 MHz; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "differs",
+     "place": "results/layout.json",
+     "value": "690",
+     "note": "hbf_ecc_dec TAG_W7_cg_hard_d2 900, instead of at least 1000 MHz"
     },
     {
      "column": "layout",
@@ -20406,6 +20482,34 @@
     },
     {
      "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "1099",
+     "note": "hbf_sbreg cg 900, bound at least 1000 MHz; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "differs",
+     "place": "results/layout.json",
+     "value": "870",
+     "note": "hbf_sbreg_host cg 900, instead of at least 1000 MHz; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "2226",
+     "note": "hbf_sync_all 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "differs",
+     "place": "results/layout.json",
+     "value": "793",
+     "note": "hbf_wr_ctl cg_v2_e1 1000, instead of at least 1000 MHz"
+    },
+    {
+     "column": "layout",
      "state": "differs",
      "place": "results/layout.json",
      "value": "841",
@@ -20420,17 +20524,17 @@
     },
     {
      "column": "documents",
-     "state": "differs",
+     "state": "ok",
      "place": "README.md:46",
      "value": "690",
-     "note": "measured 734 MHz"
+     "note": ""
     },
     {
      "column": "documents",
-     "state": "differs",
-     "place": "docs/npu_hbf_design.md:343",
+     "state": "ok",
+     "place": "docs/npu_hbf_design.md:349",
      "value": "690",
-     "note": "measured 734 MHz"
+     "note": ""
     }
    ],
    "unit": "MHz"
@@ -20490,6 +20594,13 @@
     },
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "66.2",
+     "note": "hbf_base_die_fdi cg 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
      "state": "older",
      "place": "results/layout.json",
      "value": "13.2",
@@ -20501,6 +20612,13 @@
      "place": "results/layout.json",
      "value": "38.8",
      "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "23.9",
+     "note": "hbf_ecc_dec TAG_W7_cg_hard_d2 900, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20522,6 +20640,34 @@
      "place": "results/layout.json",
      "value": "25.3",
      "note": "hbf_rd_port PL_LG7XD3_cg_hard_p3 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "44",
+     "note": "hbf_sbreg cg 900, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "49.9",
+     "note": "hbf_sbreg_host cg 900, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "46.9",
+     "note": "hbf_sync_all 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "23.9",
+     "note": "hbf_wr_ctl cg_v2_e1 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20595,6 +20741,13 @@
     },
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "97.4",
+     "note": "hbf_base_die_fdi cg 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
      "state": "older",
      "place": "results/layout.json",
      "value": "26.3",
@@ -20606,6 +20759,13 @@
      "place": "results/layout.json",
      "value": "57.1",
      "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "47",
+     "note": "hbf_ecc_dec TAG_W7_cg_hard_d2 900, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20627,6 +20787,34 @@
      "place": "results/layout.json",
      "value": "40.3",
      "note": "hbf_rd_port PL_LG7XD3_cg_hard_p3 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "62.7",
+     "note": "hbf_sbreg cg 900, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "73.9",
+     "note": "hbf_sbreg_host cg 900, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "67.5",
+     "note": "hbf_sync_all 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "47.4",
+     "note": "hbf_wr_ctl cg_v2_e1 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20700,6 +20888,13 @@
     },
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "45.7",
+     "note": "hbf_base_die_fdi cg 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
      "state": "older",
      "place": "results/layout.json",
      "value": "2.6",
@@ -20711,6 +20906,13 @@
      "place": "results/layout.json",
      "value": "24.8",
      "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "7.1",
+     "note": "hbf_ecc_dec TAG_W7_cg_hard_d2 900, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20732,6 +20934,34 @@
      "place": "results/layout.json",
      "value": "14",
      "note": "hbf_rd_port PL_LG7XD3_cg_hard_p3 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "29.1",
+     "note": "hbf_sbreg cg 900, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "34",
+     "note": "hbf_sbreg_host cg 900, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "32",
+     "note": "hbf_sync_all 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "6.8",
+     "note": "hbf_wr_ctl cg_v2_e1 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20805,6 +21035,13 @@
     },
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_base_die_fdi cg 900, bound at most 0"
+    },
+    {
+     "column": "layout",
      "state": "older",
      "place": "results/layout.json",
      "value": "0",
@@ -20816,6 +21053,13 @@
      "place": "results/layout.json",
      "value": "0",
      "note": "hbf_die_aon cg_hard 5000, bound at most 0; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_ecc_dec TAG_W7_cg_hard_d2 900, bound at most 0"
     },
     {
      "column": "layout",
@@ -20851,6 +21095,34 @@
      "place": "results/layout.json",
      "value": "0",
      "note": "hbf_rd_port PL_LG7XD3_cg_hard_p3 900, bound at most 0"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_sbreg cg 900, bound at most 0; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_sbreg_host cg 900, bound at most 0; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_sync_all 900, bound at most 0"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_wr_ctl cg_v2_e1 1000, bound at most 0"
     },
     {
      "column": "layout",
@@ -27175,6 +27447,22 @@
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py npu NCH=2",
+     "digest": "a134d457 with tests 059d51e2",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_starts.json",
+     "command": "python tb/hbf_die/run.py stack NCH=2",
+     "digest": "b25e294d with tests 3445f1a0",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_starts.json",
      "command": "python tb/hbf_die/run.py npu NCH=2",
      "digest": "a134d457 with tests 059d51e2",
      "date": "",
@@ -36151,7 +36439,7 @@
    "text": "The start takes no longer than BUCCAP.TO says (500 ms), also at the size of the product.",
    "line": 2968,
    "section": "5.9.2",
-   "state": "failed",
+   "state": "older",
    "verdict": "tested",
    "missing_test": "",
    "why": "At full size (128 planes, 69 blocks of 1,024 pages) with 75 us for a program and 3 ms for an erase: 1.55 ms for a new device, 8.4 ms after an orderly stop, 0.70 ms after a loss of power without one, 0.24 ms after a reset; the test allows 10 % beside the calculation. Run of 14:21 with the layout version of hbf_boot (same function, longer wires); the entry in hbf_boot_tests.json is an older run whose build was stopped.",
@@ -36168,7 +36456,7 @@
    "text": "A full-size channel (128 planes, 69 blocks of 1,024 pages each) starts within BUCCAP.TO = 500 ms.",
    "line": 2968,
    "section": "5.9.2",
-   "state": "failed",
+   "state": "older",
    "verdict": "tested",
    "missing_test": "",
    "why": "New device 1.55 ms, contents given up 0.70 ms, after an orderly stop 8.40 ms, warm 0.24 ms, all within 10 % of a calculation (tR 2 us, tPROG 75 us, tERS 3 ms). The layout version has more registers on the way to the core dies, so it is the slower one. In the repository the kept run still shows \"failed\", because its test has the old formula.",
@@ -40656,6 +40944,18 @@
    "die_um2": 6290.6
   },
   {
+   "id": "run/hbf_base_die_fdi asap7 900 cg",
+   "type": "run",
+   "name": "hbf_base_die_fdi asap7 900 cg",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": 4123.0,
+   "fmax_mhz_SS": 2713.0,
+   "route_drc": 0,
+   "die_um2": 88.5
+  },
+  {
    "id": "run/hbf_blk asap7 1000 cg_v3",
    "type": "run",
    "name": "hbf_blk asap7 1000 cg_v3",
@@ -40678,6 +40978,18 @@
    "fmax_mhz_SS": 581.0,
    "route_drc": 0,
    "die_um2": 6009.3
+  },
+  {
+   "id": "run/hbf_ecc_dec asap7 900 TAG_W7_cg_hard_d2",
+   "type": "run",
+   "name": "hbf_ecc_dec asap7 900 TAG_W7_cg_hard_d2",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": 1039.0,
+   "fmax_mhz_SS": 690.0,
+   "route_drc": 0,
+   "die_um2": 25147.6
   },
   {
    "id": "run/hbf_rd_dir asap7 900 PL_LG7NP_Q0LAT_Q0_cg_hard_p3",
@@ -40738,6 +41050,54 @@
    "fmax_mhz_SS": 734.0,
    "route_drc": 0,
    "die_um2": 9144.6
+  },
+  {
+   "id": "run/hbf_sbreg asap7 900 cg",
+   "type": "run",
+   "name": "hbf_sbreg asap7 900 cg",
+   "state": "older",
+   "note": "an earlier run, the sources have changed since",
+   "faults": [],
+   "fmax_mhz_TT": 1626.0,
+   "fmax_mhz_SS": 1099.0,
+   "route_drc": 0,
+   "die_um2": 2045.8
+  },
+  {
+   "id": "run/hbf_sbreg_host asap7 900 cg",
+   "type": "run",
+   "name": "hbf_sbreg_host asap7 900 cg",
+   "state": "older",
+   "note": "an earlier run, the sources have changed since",
+   "faults": [],
+   "fmax_mhz_TT": 1313.0,
+   "fmax_mhz_SS": 870.0,
+   "route_drc": 0,
+   "die_um2": 1818.9
+  },
+  {
+   "id": "run/hbf_sync_all asap7 900",
+   "type": "run",
+   "name": "hbf_sync_all asap7 900",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": 3270.0,
+   "fmax_mhz_SS": 2226.0,
+   "route_drc": 0,
+   "die_um2": 468.9
+  },
+  {
+   "id": "run/hbf_wr_ctl asap7 1000 cg_v2_e1",
+   "type": "run",
+   "name": "hbf_wr_ctl asap7 1000 cg_v2_e1",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": 1164.0,
+   "fmax_mhz_SS": 793.0,
+   "route_drc": 0,
+   "die_um2": 45984.2
   },
   {
    "id": "run/hbf_wr_dir asap7 900 cg_hard_v4",

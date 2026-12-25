@@ -226,7 +226,7 @@ LINKS = {                               # each gets the requirements of the spec
     "S-02": ("a requirement forgets one of its statements", lambda d, c, e: unlisted(d, pick(c)["id"])),
     "S-03": ("every statement without a full test is taken out of both lists", lambda d, c, e: [without(d, c, x["id"]) for x in list(c) if x["verdict"] != "tested"]),
     "S-04": ("a test that no bench has", lambda d, c, e: pick(c)["tests"].append("tb/hbf/test_hbf_read.py::not_written_yet")),
-    "S-05": ("a stored row that is gone", lambda d, c, e: pick(c)["rows"].append("hbf_read_tests.json#python tb/hbf/run.py read PL_LG=9")),
+    "S-05": ("a stored row that is gone", lambda d, c, e: pick(c)["rows"].append("hbf_wr_rate.json#a_row_that_is_gone")),
     "S-06": ("a statement without a test is called tested", lambda d, c, e: pick(c, "none", False).update(verdict="tested", absent=[])),
     "S-07": ("one test fails on the sources of today", lambda d, c, e: verdicts(e, lambda r: (True, "failed", *r[2:]), pick(c)["tests"][0])),
     "S-08": ("all verdicts come from other sources", lambda d, c, e: verdicts(e, lambda r: (False, *r[1:]))),
@@ -238,6 +238,8 @@ LINKS = {                               # each gets the requirements of the spec
     "S-14": ("a statement stands there twice", lambda d, c, e: c.append(dict(c[0]))),
     "S-15": ("a statement of a requirement that does not exist", lambda d, c, e: c[0].update(need="nothing")),
     "S-17": ("a known fault breaks a statement that does not exist", lambda d, c, e: c.remove(next(x for x in c if x["id"] == "ucie_1064"))),
+    "S-18": ("the only kind of run that shows our own fault has not passed on the files of today",
+             lambda d, c, e: verdicts(e, lambda r: (False, *r[1:]) if "run.py stack" in r[2] else r, "tb/hbf_die/test_die_link.py::test_link_start")),
     "S-16": ("a new test for a statement that does not exist", lambda d, c, e: d["added"].append({"statement": "raw_1", "test": ["tb/hbf/test_hbf_read.py::order"]})),
 }
 

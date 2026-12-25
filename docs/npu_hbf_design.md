@@ -291,12 +291,18 @@ Place and route was done for blocks that are copied unchanged all over the stack
 | FP4 row, macro with clock gates | 7 nm | 800 ps | 1,232 MHz | 812 MHz | 8,447 µm² | 19.6 / 2.2 mW | 0 |
 | Group of 32 FP4 rows, built from the macro | 7 nm | 1,000 ps | – | – | 289,215 µm² | – | 0 |
 | FP8 row with clock gates | 7 nm | 860 ps | 1,128 MHz | 739 MHz | 6,291 µm² | 19.9 / 4.3 mW | 0 |
+| Link: keeps the protocol layer alive while the adapter is reset (`hbf_base_die_fdi`) | 7 nm | 900 ps | 4,123 MHz | 2,713 MHz | 88 µm² | 0.1 / 0.0 mW | 0 |
+| NPU end of the registers over the sideband (`hbf_sbreg_host`) | 7 nm | 900 ps | 1,313 MHz | 870 MHz | 1,819 µm² | 2.2 / 0.9 mW | 0 |
 | Base die, read path: state of a quarter of the planes (`hbf_rd_dir`) | 7 nm | 900 ps | 1,203 MHz | 793 MHz | 7,465 µm² | 11.0 / 4.7 mW | 0 |
 | Base die, read path: one AXI port (`hbf_rd_port`) | 7 nm | 900 ps | 1,103 MHz | 734 MHz | 9,145 µm² | 19.6 / 9.8 mW | 0 |
+| Base die, error correction: one decoder (`hbf_ecc_dec`) | 7 nm | 900 ps | 1,039 MHz | 690 MHz | 25,148 µm² | 52.9 / 3.1 mW | 0 |
 | Base die, write path: list of the waiting pages (`hbf_wr_dir`) | 7 nm | 900 ps | 1,261 MHz | 841 MHz | 9,189 µm² | 15.4 / 8.2 mW | 0 |
 | Base die, write path: control of the planes (`hbf_wr_pln`) | 7 nm | 900 ps | 1,092 MHz | 736 MHz | 5,216 µm² | 11.6 / 5.6 mW | 0 |
+| Base die, write path: control, with 13 memories (`hbf_wr_ctl`) | 7 nm | 1,000 ps | 1,164 MHz | 793 MHz | 45,984 µm² | 30.2 / 12.9 mW | 0 |
 | Base die: block management (`hbf_blk`) | 7 nm | 1,000 ps | 1,094 MHz | 738 MHz | 76,143 µm² | 19.6 / 13.6 mW | 0 |
+| Base die: registers over the sideband (`hbf_sbreg`) | 7 nm | 900 ps | 1,626 MHz | 1,099 MHz | 2,046 µm² | 2.3 / 1.0 mW | 0 |
 | Base die: part that is always on (`hbf_die_aon`) | 7 nm | 5,000 ps | 880 MHz | 581 MHz | 6,009 µm² | – | 0 |
+| `hbf_sync_all` | 7 nm | 900 ps | 3,270 MHz | 2,226 MHz | 469 µm² | 0.6 / 0.4 mW | 0 |
 
 - **The FP4 row was laid out twice.** The first version belongs to `rtl/pe_row_fp4.sv`. The macro belongs to today's `rtl/pe_row_fp4.sv`: the clock of its registers is switched off when they have nothing to do, and its pins stand where the next row needs them. Placing 32 of these macros together shows that a tile can be built this way: a group consists of 4 lanes with 8 rows each, and four groups make a tile. The areas and power values of the FP4 units in this document come from the macro.
 - **Slow corner.** The typical corner is 0.70 V and 25 °C. Only 7 nm has a slow corner, 0.63 V and 100 °C, and no block reaches there the 1 GHz that all rates in this document assume: the FP4 macro stops at 812 MHz (first version 730 MHz), the read lane at 810 MHz, the FP8 row at 739 MHz. To carry 192 GB/s, an FP4 tile needs 750 MHz. The first version, which ran in the streaming tests, misses that. The whole base die runs on the clock of the UCIe PHY and needs 1 GHz. Section 10 says what a whole step loses otherwise.

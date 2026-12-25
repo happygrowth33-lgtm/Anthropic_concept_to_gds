@@ -1,6 +1,6 @@
 # Handover: how to go on with this design
 
-For whoever continues, human or agent. State of 25 December 2026, 23:40 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
+For whoever continues, human or agent. State of 25 December 2026, 23:45 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
 
 **What held the work back was processor time, not open questions.** Everything here was made on 4 processors with 16 GB that layouts and tests shared. A layout got about a third of a processor: 12 hours of computing took 40 hours.
 Most of the steps below only need a bigger machine.
@@ -19,9 +19,9 @@ Most of the steps below only need a bigger machine.
 |---|---|---|
 | Circuits | One common set of 526 files. The 59 files of a flash channel are frozen: only wrong data or a dead channel may change them. Die level, link and adapter (49 files) are not frozen yet, see step 1 | `rtl/`, `merge/frozen/`, [merge notes](docs/handover/merge.md) |
 | Complete flash channel | 35 of 35 tests and 192.0 of 192 GB/s on the frozen files. Only 2 of 62 planted faults have been tried on them, both were caught | [top](docs/handover/top.md) |
-| 16 channels through the real link | 3,509 GB/s of the 3,072 wanted. Measured before the last repair of the link start; the repeat on today's files had not ended at this state | [die](docs/handover/die.md) |
+| 16 channels through the real link | **3,509 GB/s of the 3,072 wanted**, lowest channel 215.6 GB/s, no dead link; while 3 channels are reset the other 13 go on with 2,847 GB/s. On today's files, link and adapter real, the flash behind them a stand-in, PHY a model | `results/hbf_die_stack.json`, [die](docs/handover/die.md) |
 | Link start | Found and repaired today: about one start in 120 stayed dead for ever. 1,280 starts since then, none dead. Proven formally for 32 cycles after a reset and short wires only | [link](docs/handover/link.md), [formal](docs/handover/formal.md) |
-| Layouts | **seven blocks have passed every check**, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures: [docs/block_status.html](docs/block_status.html) | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
+| Layouts | **six blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`), six more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
 | Whole channel, clock | 795 MHz typical, 538 MHz slow corner: estimate with the real pins of all nine blocks. Two connections between blocks need a register stage each before 1 GHz is possible | [chan](docs/handover/chan.md) |
 | Performance | Whole steps are calculated, no simulation stands beside them. **Heat sets the speed for hours: about 0.6 of 3.07 TB/s per stack** | [docs/step_model.md](docs/step_model.md), [docs/heat.md](docs/heat.md) |
 | Rules | 241 rules compared with RTL, benches, models, documents and layouts; 33 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
@@ -62,8 +62,7 @@ python3 flow/lay.py status
 Costs are measured on this machine in processor minutes (pm) and peak memory, or marked as an estimate.
 
 1. **Finish the common set.** `merge/queue.txt` holds 35 runs that have not been repeated on it; 114 stored results that the documents use come from older files (`merge/results/old_rows.md`). First of all
-   `TESTCASE=test_stack python tb/hbf_die/run.py stack NCH=16` (16 channels through the real link: build 60 pm, run about 60 pm; wanted: at least 191 GB/s in every channel, no dead link), `python tb/ucie/adapter/run.py link`,
-   then `whole NCH=2` (everything real except PHY and flash dies; never built on the merged set). When the starts and the 16 channels pass, freeze the 49 files of `merge/frozen/die.candidate.md5`.
+   `python tb/ucie/adapter/run.py link`, then `whole NCH=2` (everything real except PHY and flash dies; never built on the merged set). The run with 16 channels has passed on them (23:26). Repeat the starts of the link with the open core as the other end up to 1,024 (256 are done), then freeze the 49 files of `merge/frozen/die.candidate.md5`.
 2. **Planted faults on the frozen files.** "All tests pass" says little before that: `tb/hbf_top/mutate.py` (62, 60 to 90 pm), `tb/hbf_boot/mutate.py` (76), `tb/hbf_die/mutate.py` (90), `tb/hbf_blk/mutate.py` (75). A fault that is not found means a better test, not a shorter list.
 3. **Layouts of the base die**, about 0.8 to 1.3 pm per 1,000 cells for routing and up to 3 GB each: hbf_mgt, hbf_boot (the tightest, 1,000 MHz), ucie_adapter_wrap, hbf_route, hbf_link_dev and hbf_dat (never routed to the end; give the link 4 GB),
    the second band, hbf_die_pins, then hbf_rd_core (158,000 cells; look at the congestion after the global routing first, whether it can be routed is open).

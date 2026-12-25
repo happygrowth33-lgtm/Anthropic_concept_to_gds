@@ -1,7 +1,9 @@
 """python build.py: writes index.html (the page) and tree.txt (the same in text) from blocks.py"""
 import html, json
-from blocks import B, TIME, DONE, NAMES
-import channel
+from pathlib import Path
+from blocks import B, TIME, NAMES
+from layout_state import faults as wrongs, mhz as clock_of
+HERE = Path(__file__).resolve().parent; PLAN = HERE if (HERE / "ppa.json").exists() else HERE.parent.parent / "flow/plan"
 WORD = {"ok": "done", "go": "under way", "no": "not started", "bad": "failed", "off": "outside this design"}
 COLS = [("RTL", 3), ("Tests", 4), ("Planted faults found", 5), ("Layout, 7 nm", 6)]
 e = html.escape
@@ -28,8 +30,10 @@ for c, k in COLS:
 def bar(c, n, tot):
     seg = "".join(f'<span class="{x}" style="flex:{n[x]}">{n[x]}</span>' for x in ("ok", "go", "no", "bad") if n[x])
     return f'<div class="bar"><span>{e(c)}</span><div>{seg}</div></div>'
-HEAD = "Every block of the HBF base die is placed, four have passed every layout check"
-P = json.load(open("@ROOT@/lay/plan/ppa.json")); Q = json.load(open("@ROOT@/lay/plan/quick.json"))["factors"]
+P = json.loads((PLAN / "ppa.json").read_text()); Q = json.loads((PLAN / "quick.json").read_text())["factors"]
+ST = json.loads((HERE / "stages.json").read_text())
+NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen"]
+HEAD = f"{NUM[sum(1 for o in ST if o['stage'] == 'accepted' and o['key'] != 'hbf_sync_all')]} blocks have passed every layout check, the others are placed or further"
 def ppa():
     """One row per block of a channel: clock on a line, area and power as bars, every number printed beside its mark."""
     rows = [r for r in P["rows"] if r["per_channel"]]; lo, hi = 50 * (min(r["mhz_slow"] for r in rows if r["mhz_slow"]) // 50) - 20, 1250
@@ -57,22 +61,39 @@ def ppa():
 <div class="key"><span><i class="dty"></i>clock, typical</span><span><i class="dty miss"></i>below the aim</span><span><i class="dsl"></i>clock, slow conditions</span><span><i class="sw lo"></i>logic</span><span><i class="sw me"></i>memories</span><span><i class="sw me up"></i>memories, upper limit: read and written in every cycle</span></div>
 {"".join(o)}
 <p class="fn">Power at 1 GHz with random data on all inputs, not of a real workload, and without the UCIe PHY and the connections to the flash dies. Slow conditions: 0.63 V, 100 °C.</p></section>"""
-STATE = {m: b[6][0] for b in reversed(B) if b[6] for m in b[2].split()}         # the base die comes first and wins
-def card(x):
-    name, words, facts = x; w, h = channel.PIC[name]
-    return f'<figure>{channel.one(name)}<figcaption><strong>{e(words)}</strong><code>{e(name)}</code>{e(facts)}</figcaption></figure>'
-CHANNEL = f"""<section class="w fig"><h2>One channel of the base die, drawn to scale</h2>
-<p>2.49 × 0.64 mm; the die has 16 of them. The coloured parts are real layouts in 7 nm, in their planned places. Everything else is still an outline: grey blocks are memories, hatched ones wait for their layout or are in it.</p>
-<div class="sc">{channel.figure(STATE)}</div></section>"""
-CARDS = f"""<section class="w fig"><h2>Layouts so far, all at one scale</h2>
-<p>None of them has a routing violation. The clock behind the slash is the one under slow conditions. The first six use the clean power grid; the other blocks get it with their next version.</p>
-<div class="cards">{"".join(card(x) for x in DONE)}</div></section>"""
+STAGE = ["placed", "clock tree", "global routing", "routing", "routed", "accepted"]
+WORDS = {"placed": "placed", "clock tree": "placed, clock tree", "global routing": "global routing done", "routing": "in detailed routing", "routed": "routed", "accepted": "accepted", "none": "trial"}
+REAL = [o for o in ST if o["key"] != "hbf_sync_all"]                       # a test piece, not a part of a die
+def count(s): return sum(1 for o in REAL if o["stage"] == s)
+def track(s):
+    n = STAGE.index(s) if s in STAGE else -1
+    return f'<span class="tr{" acc" if s == "accepted" else ""}" role="img" aria-label="step {n + 1} of 6">' + "".join(f'<i{" class=on" if i <= n else ""}></i>' for i in range(6)) + "</span>"
+def fault(o):
+    f = wrongs(o); clean = f in ("none", "0 routing violations") or o["stage"] == "accepted"; f = {"none": "no violation at this stage", "no result after its clock tree stored": "timing not evaluated"}.get(f, f)
+    return f'<span class="{"fine" if clean else "open" if f.startswith("timing not") else "wrong"}">{e(f)}</span>'
+def label(o): return o["key"].replace("band0", "band, even").replace("band1", "band, odd").replace("_c3", "")
+def card(o):
+    facts = " · ".join(x for x in (f"{o['cells']:,} cells" if o.get("cells") else "", f"{clock_of(o)} MHz" if clock_of(o) else "") if x)
+    return (f'<figure><button type="button" data-p="img/layouts/{o["key"]}.png" data-n="{e(label(o))}" aria-label="Show the layout of {e(label(o))} large"><img src="img/layouts/small/{o["key"]}.webp" alt="Layout of {e(label(o))}" loading="lazy"></button>'
+            f'<figcaption><strong>{e(label(o))}</strong><small>{e(o["what"])}</small><span class="st">{track(o["stage"])}{e(WORDS[o["stage"]])}</span>{fault(o)}<small>{e(facts)}</small></figcaption></figure>')
+def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
+groups = list(dict.fromkeys(o["group"] for o in ST))
+CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
+<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a violation and wait for their last checks, {count("routing") + count("global routing")} are being routed, {count("clock tree")} have their clock tree, {count("placed")} are placed. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
+{overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
+{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. No block of the NPU is accepted yet: the base die came first.")}</section>"""
+CARDS = f"""<section class="w fig"><h2>Each block by itself</h2>
+<p>Cells of placed blocks: blue logic, orange registers, green repeaters, black clock tree, grey memories. Routed blocks show their metal. A clock with ≈ is an estimate; two values are typical and slow conditions of a finished layout.</p>
+{"".join(f'<h3>{e(g)}</h3><div class="cards">{"".join(card(o) for o in ST if o["group"] == g)}</div>' for g in groups)}</section>"""
+SCRIPT = """<dialog id="big"><form method="dialog"><strong></strong><button aria-label="Close">Close</button></form><div><img alt=""></div></dialog>
+<script>const d=document.getElementById("big"),im=d.querySelector("img"),n=d.querySelector("strong");document.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{im.src=b.dataset.p;im.alt="Layout of "+b.dataset.n;n.textContent=b.dataset.n;d.showModal()});d.onclick=e=>{if(e.target===d)d.close()}</script>"""
 page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Block status</title>
-<meta name="search" content="State of every block of a chip design with an NPU, HBM4 and HBF stacks, drawn as a tree from the package down to the hard macros. For each block it shows whether the RTL is written, the tests pass, planted faults are found and the layout is finished, with what is still open. A status board or progress tree of a design hierarchy.">
+<meta name="claude:search" content="State of every block of a chip design with an NPU, HBM4 and HBF stacks, drawn as a tree from the package down to the hard macros. For each block it shows whether the RTL is written, the tests pass, planted faults are found and the layout is finished, with what is still open. A status board or progress tree of a design hierarchy.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <style>
-:root{{--mem:light-dark(#86aed3,#3f6f9b);color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#5a6170,#a3abba);--line:light-dark(#d9dde4,#2b313c);--blue:light-dark(#0b4f8a,#6fb1ea);--red:light-dark(#c1121f,#ff6b72);--band:light-dark(#0b4f8a,#0a2f52);--tint:light-dark(#eaf1f8,#17202c)}}
+:root{{--mem:light-dark(#86aed3,#3f6f9b);--good:light-dark(#00632f,#5fd08a);color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#5a6170,#a3abba);--line:light-dark(#d9dde4,#2b313c);--blue:light-dark(#0b4f8a,#6fb1ea);--red:light-dark(#c1121f,#ff6b72);--band:light-dark(#0b4f8a,#0a2f52);--tint:light-dark(#eaf1f8,#17202c)}}
 :root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
 *{{box-sizing:border-box;min-width:0}}
 body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Literata,Georgia,serif;overflow-x:clip}}
@@ -101,12 +122,12 @@ b.bad{{border:0;border-radius:0;background:linear-gradient(45deg,transparent 40%
 .r>i.l{{bottom:auto;height:20px}}.r>i.t::after,.r>i.l::after{{content:"";position:absolute;left:0;top:19px;width:10px;border-top:1.5px solid var(--blue)}}
 .r>i.d{{top:32px}}.v0>i.d,.v1>i.d{{top:36px}}
 .w.fig{{padding-top:26px}}.fig h2{{font-size:26px;line-height:1.15;margin:0 0 6px;font-weight:600}}.fig p{{max-width:72ch;margin:0 0 14px}}
-.sc{{overflow-x:auto}}.ch{{display:block;width:100%;min-width:900px}}.ch .die{{fill:none;stroke:var(--ink);stroke-width:4}}
-.ch .u{{fill:var(--bg);stroke:var(--blue);stroke-width:2.5}}.ch .go{{fill:url(#hatch)}}.ch .bad{{stroke:var(--red);stroke-width:5}}.ha{{fill:light-dark(#d5e5f3,#1f3a54)}}
-.ch .m{{fill:light-dark(#e6e8ec,#2a303a);stroke:var(--line);stroke-width:1}}.f{{fill:none;stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke}}
-.ch .t{{font:600 29px Literata,Georgia,serif;fill:var(--ink)}}.ch .big{{font-size:44px}}.ch .s{{fill:var(--soft);font-weight:400}}.ch .red{{fill:var(--red)}}.ch .lab{{fill:var(--bg)}}
-.cards{{--s:min(.92px,calc((100vw - 44px)/743.04));display:flex;flex-wrap:wrap;gap:26px 34px;align-items:flex-end}}.cards figure{{margin:0}}.cards svg{{display:block;width:calc(var(--w)*var(--s));height:calc(var(--h)*var(--s));margin-bottom:8px}}
-.cards figcaption{{font-size:15px;line-height:1.35;max-width:19em}}.cards strong{{display:block}}
+.sc{{overflow-x:auto}}.fig h3{{font-size:19px;margin:22px 0 4px;font-weight:600}}
+button{{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:zoom-in}}button:focus-visible{{outline:3px solid var(--blue);outline-offset:2px}}.wide{{display:block;width:100%;min-width:900px}}.wide img{{display:block;width:100%;background:#fff}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:26px 22px;align-items:start;margin-top:12px}}.cards figure{{margin:0}}.cards button{{display:grid;place-items:center;width:100%;height:170px;background:#fff;border:1px solid var(--line);padding:8px}}.cards img{{max-width:100%;max-height:152px;display:block}}
+.cards figcaption{{font-size:14.5px;line-height:1.35;margin-top:8px;display:grid;gap:2px}}.cards strong{{font:600 14px/1.3 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}}.cards small{{font-size:14px;color:var(--soft)}}.st{{display:flex;gap:8px;align-items:center;flex-wrap:wrap}}
+.tr{{display:inline-flex;gap:2px;flex:none}}.tr i{{width:13px;height:7px;border-radius:2px;background:var(--line)}}.tr .on{{background:var(--blue)}}.tr.acc .on{{background:var(--good)}}.fine{{color:var(--good)}}.wrong{{color:var(--red);font-weight:600}}.open{{color:var(--soft)}}
+dialog{{border:0;padding:0;width:min(96vw,1700px);max-height:94vh;background:#fff;color:#10131a}}dialog::backdrop{{background:rgb(0 0 0/.6)}}dialog form{{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #d9dde4;position:sticky;top:0;background:#fff}}dialog form button{{cursor:pointer;text-decoration:underline;padding:6px}}dialog div{{overflow:auto;max-height:calc(94vh - 56px)}}dialog img{{display:block;max-width:none;margin:auto}}
 .ph,.pr{{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));gap:0 26px;align-items:center;border-bottom:1px solid var(--line);padding:7px 0}}.ph{{border-bottom:2px solid var(--ink);font-size:14px;font-weight:600}}
 .pr>div{{display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:center;font-size:15px;font-variant-numeric:tabular-nums}}.pr>div>span:only-child{{grid-column:1/-1}}.pr em{{font-style:normal;color:var(--soft)}}
 .pr .pb{{display:block;font-size:16px}}.pb strong{{font-weight:600;display:block;line-height:1.25}}.pb small{{font-size:14px;color:var(--soft);display:flex;gap:7px;align-items:baseline}}.pb small b{{width:11px;height:11px;top:1px}}
@@ -121,11 +142,11 @@ footer{{color:var(--soft);font-size:15px;padding:22px 0 50px}}footer p{{max-widt
 </style></head><body>
 <header><div class="w"><h1>{HEAD}</h1><p>NPU with HBM4 and HBF, {len(B)} blocks from the package down to the hard macros. State of {TIME}.</p>
 {"".join(bar(*x) for x in bars)}</div></header>
-<main>{CHANNEL}{ppa()}<div class="w"><div class="key"><span><b class="ok"></b>done</span><span><b class="go"></b>under way</span><span><b class="no"></b>not started</span><span><b class="bad"></b>failed, being changed</span><span><b class="off"></b>a model or put aside</span></div>
+<main>{CHANNEL}{CARDS}{ppa()}<div class="w fig"><h2>Every block, from the package down</h2><div class="key"><span><b class="ok"></b>done</span><span><b class="go"></b>under way</span><span><b class="no"></b>not started</span><span><b class="bad"></b>failed, being changed</span><span><b class="off"></b>a model or put aside</span></div>
 <div class="h"><div>Block</div>{"".join(f"<div>{e(c)}</div>" for c, _ in COLS)}<div class="n" style="color:inherit;font-size:14px">What is open</div></div>
-{"".join(rows)}</div>{CARDS}<div class="w">
+{"".join(rows)}</div><div class="w">
 <footer><p>Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it.</p>
-<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions the blocks laid out so far reach 690 to 841 MHz.</p></footer></div></main></body></html>"""
+<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions the blocks laid out so far reach 690 to 841 MHz.</p></footer></div></main>{SCRIPT}</body></html>"""
 open("index.html", "w").write(page)
 SY = {"ok": "●", "go": "◐", "no": "○", "bad": "✕", "off": "–"}
 def cell(x, w, words=True): return ((SY[x[0]] + (" " + x[1] if words else "")) if x else "").ljust(w)

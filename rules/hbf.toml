@@ -2247,7 +2247,7 @@ kind = "limit"
 source = "table 2; tolerance 1 %"
 text = "The whole die gives a channel's full rate through its real link."
 file = "results/hbf_die_rate.json"
-key = ["python tb/hbf_die/run.py func NCH=3", "read pages, four ports"]
+key = ["python tb/hbf_die/run.py stack NCH=2", "read pages, four ports"]
 unit = "GB/s"
 min = 190.08
 need = ["rate", "ucie"]
@@ -2325,9 +2325,9 @@ need = ["ecc"]
 id = "ready_with_silent_planes"
 kind = "limit"
 source = "5.9.2.1, l. 2968-2975: BUCCAP.TO; decision of 19:26"
-text = "A start ends within 500 ms, whatever flash planes do not answer: with RDY, or with BUCFS if no table can be read."
+text = "A start ends within 500 ms, whatever flash planes do not answer: with RDY, or with BUCFS if no table can be read. The longest start is calculated, the shorter ones are simulated."
 file = "results/hbf_boot_times.json"
-key = ["longest_start_calculated_ms", "planes that take commands but give no data"]
+key = ["longest_start_calculated_ms"]
 unit = "ms"
 max = 500
 need = ["power_up"]

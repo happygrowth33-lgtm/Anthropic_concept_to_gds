@@ -373,6 +373,254 @@
      "every_unit"
     ]
    }
+  },
+  "python tb/hbf_csr/run.py all PL_LG=4 MGT=2": {
+   "sources": "0ed1ea98",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_csr/test_all.py": [
+     "everything"
+    ]
+   }
+  },
+  "python tb/hbf_csr/run.py cmd PL_LG=4 MGT=2": {
+   "sources": "5ea2ecd3",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_csr/test_cmd.py": [
+     "unknown",
+     "erase",
+     "erase_and_reset",
+     "remap",
+     "exchange_waits_for_reads",
+     "exchange_after_exchange",
+     "read_behind_a_write_behind_an_exchange",
+     "jobs_of_ctrl",
+     "bist_and_capacity",
+     "link_counters",
+     "log_pages",
+     "nobody_answers",
+     "link_lost_during_a_remapping",
+     "link_lost_before_a_job_is_taken",
+     "reset_command",
+     "stop",
+     "random_commands"
+    ]
+   }
+  },
+  "python tb/hbf_csr/run.py log PL_LG=4 MGT=2": {
+   "sources": "3c22dc3a",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_csr/test_log.py": [
+     "errors_of_all_sources",
+     "link_log",
+     "ring",
+     "all_at_once",
+     "lost_events",
+     "smart_log",
+     "seconds_of_heat",
+     "blocks_to_be_written_anew",
+     "telemetry",
+     "snapshots_by_the_clock",
+     "interrupt",
+     "read_while_it_is_written",
+     "reset_at_any_time",
+     "wrap",
+     "slower_clocks",
+     "heat_by_itself"
+    ]
+   }
+  },
+  "python tb/hbf_csr/run.py regs PL_LG=4 MGT=2": {
+   "sources": "3d217dde",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_csr/test_regs.py": [
+     "after_reset",
+     "every_bit",
+     "features",
+     "settings_reach_their_places",
+     "state_of_the_hardware",
+     "bursts",
+     "the_same_register_at_the_same_time",
+     "things_that_happen",
+     "always_on",
+     "blocks_and_zones",
+     "read_settings_wait"
+    ]
+   }
+  },
+  "python tb/hbf_csr/run.py route PL_LG=4 MGT=2": {
+   "sources": "90e52959",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_csr/test_route.py": [
+     "flash_alone",
+     "mixed",
+     "slow_flash_and_equal_ids",
+     "admin_passes_slow_flash",
+     "nobody_takes_the_answers",
+     "read_after_write",
+     "read_beside_a_write",
+     "read_behind_a_queue_of_writes",
+     "read_does_not_wait_for_ever",
+     "register_write_within_a_page",
+     "not_ready",
+     "on_and_off",
+     "severe",
+     "link_lost",
+     "flush_behind_the_last_answer",
+     "commands_during_a_flush",
+     "settings_under_traffic",
+     "rate"
+    ]
+   }
+  }
+ },
+ "hbf_wr_tests.json": {
+  "SEED=1 python tb/hbf_wr/run.py write": {
+   "sources": "d411dc9a",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_hbf_wr.py": [
+     "one_page",
+     "singles",
+     "all_planes",
+     "at_once",
+     "fields",
+     "twice",
+     "skipped",
+     "limit",
+     "limit_small",
+     "limit_edge",
+     "late",
+     "late_long",
+     "chain",
+     "last_page",
+     "rounds",
+     "program_fails",
+     "erase_fails",
+     "gone_block",
+     "no_block_now",
+     "same_id",
+     "one_id",
+     "port_blocked",
+     "many_commands",
+     "look",
+     "look_often",
+     "busy_planes",
+     "turns",
+     "stuck_planes",
+     "limits",
+     "limits_moving",
+     "jobs",
+     "lend_busy",
+     "severe",
+     "stopped",
+     "flushed",
+     "taken_away",
+     "given_up",
+     "reset",
+     "warm_reset",
+     "storm_plain",
+     "storm_few_blocks",
+     "storm_reads",
+     "storm_faults",
+     "storm_worn",
+     "storm_settings",
+     "storm_heat"
+    ]
+   }
+  },
+  "SEED=1-2 CASE=last_page|rounds python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4": {
+   "sources": "d411dc9a",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_hbf_wr.py": [
+     "last_page",
+     "rounds"
+    ]
+   }
+  },
+  "SEED=1-2 CASE=no_places|places_come_back python tb/hbf_wr/run.py places": {
+   "sources": "4088be62",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_wr_places.py": [
+     "no_places",
+     "places_come_back"
+    ]
+   }
+  },
+  "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4": {
+   "sources": "d411dc9a",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_hbf_wr.py": [
+     "one_page",
+     "singles",
+     "fields",
+     "twice",
+     "skipped",
+     "limit",
+     "late",
+     "chain",
+     "rounds",
+     "program_fails",
+     "erase_fails",
+     "gone_block",
+     "same_id",
+     "one_id",
+     "look",
+     "taken_away",
+     "given_up",
+     "storm_plain",
+     "storm_few_blocks",
+     "storm_reads",
+     "storm_faults",
+     "storm_worn",
+     "storm_settings",
+     "storm_heat"
+    ]
+   }
+  },
+  "SEED=1-2 python tb/hbf_wr/run.py places UN_LG=3 CM_LG=8 OID_W=4": {
+   "sources": "4088be62",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_wr_places.py": [
+     "no_places",
+     "places_come_back",
+     "storm_few_places",
+     "storm_few_places_reads",
+     "storm_few_places_faults"
+    ]
+   }
+  },
+  "SEED=11-12 CASE=storm_settings LONG=4 python tb/hbf_wr/run.py write": {
+   "sources": "d411dc9a",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_hbf_wr.py": [
+     "storm_settings"
+    ]
+   }
+  },
+  "SEED=13-14 CASE=storm LONG=4 python tb/hbf_wr/run.py write": {
+   "sources": "d411dc9a",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_wr/test_hbf_wr.py": [
+     "storm_plain",
+     "storm_few_blocks",
+     "storm_reads",
+     "storm_faults",
+     "storm_worn",
+     "storm_settings",
+     "storm_heat"
+    ]
+   }
   }
  },
  "hbf_blk_tests.json": {
@@ -533,6 +781,17 @@
     "tb/hbf_blk/test_hbf_blk.py": [
      "random_traffic",
      "resets"
+    ]
+   }
+  },
+  "SEED=1-6 python tb/hbf_blk/run.py reset PL_LG=4": {
+   "sources": "06703897",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_blk/test_hbf_reset.py": [
+     "walk_cut_short",
+     "resets_one_after_the_other",
+     "reset_in_every_step"
     ]
    }
   },
@@ -730,6 +989,15 @@
     ]
    }
   },
+  "SEED=1-1 CASE=silent_lives python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2": {
+   "sources": "797548ee",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_boot/test_hbf_boot.py": [
+     "silent_lives"
+    ]
+   }
+  },
   "SEED=1-3 python tb/hbf_boot/run.py pair PL_LG=6": {
    "sources": "efe7e531",
    "commit": "a0997c3",
@@ -879,6 +1147,296 @@
      "program_and_erase",
      "raw_errors",
      "moved_levels"
+    ]
+   }
+  }
+ },
+ "hbf_top_tests.json": {
+  "CASE=admin_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "admin_beside_reads"
+    ]
+   }
+  },
+  "CASE=all_fail python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "all_fail"
+    ]
+   }
+  },
+  "CASE=bad_from_the_maker python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "bad_from_the_maker"
+    ]
+   }
+  },
+  "CASE=batch_wait python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "batch_wait"
+    ]
+   }
+  },
+  "CASE=block_counters python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "block_counters"
+    ]
+   }
+  },
+  "CASE=erase_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "erase_under_reads"
+    ]
+   }
+  },
+  "CASE=exchange_cut_short python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "exchange_cut_short"
+    ]
+   }
+  },
+  "CASE=failures python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "failures"
+    ]
+   }
+  },
+  "CASE=fewer_ports python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "fewer_ports"
+    ]
+   }
+  },
+  "CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "first_start"
+    ]
+   }
+  },
+  "CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "heat"
+    ]
+   }
+  },
+  "CASE=link_lost python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "link_lost"
+    ]
+   }
+  },
+  "CASE=lost_pages python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "lost_pages"
+    ]
+   }
+  },
+  "CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "mixture"
+    ]
+   }
+  },
+  "CASE=new_contents_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "new_contents_under_reads"
+    ]
+   }
+  },
+  "CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "no_spares_left"
+    ]
+   }
+  },
+  "CASE=read_among_rewrites python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "read_among_rewrites"
+    ]
+   }
+  },
+  "CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "read_codes"
+    ]
+   }
+  },
+  "CASE=refresh$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "refresh"
+    ]
+   }
+  },
+  "CASE=refresh_fails python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "refresh_fails"
+    ]
+   }
+  },
+  "CASE=refused_then_shutdown python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "refused_then_shutdown"
+    ]
+   }
+  },
+  "CASE=reset_before_ready python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "reset_before_ready"
+    ]
+   }
+  },
+  "CASE=settings_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "settings_beside_reads"
+    ]
+   }
+  },
+  "CASE=stop_and_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "stop_and_start"
+    ]
+   }
+  },
+  "CASE=stop_taken_back python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "stop_taken_back"
+    ]
+   }
+  },
+  "CASE=unfinished python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "unfinished"
+    ]
+   }
+  },
+  "CASE=warm_resets python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "warm_resets"
+    ]
+   }
+  },
+  "CASE=weak_blocks python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "weak_blocks"
+    ]
+   }
+  },
+  "CASE=weights python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "weights"
+    ]
+   }
+  },
+  "CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "write_codes"
+    ]
+   }
+  },
+  "CASE=wrong_level python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "wrong_level"
+    ]
+   }
+  },
+  "CASE=zones_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4": {
+   "sources": "d115e35f",
+   "commit": "3f22b78",
+   "tests": {
+    "tb/hbf_top/test_hbf_top.py": [
+     "zones_under_reads"
     ]
    }
   }

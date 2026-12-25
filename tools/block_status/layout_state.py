@@ -1,7 +1,7 @@
 """python layout_state.py <repository>: docs/layout_state.md from stages.json, with the pictures of docs/img/layouts/ that exist."""
 import json, sys
 from pathlib import Path
-H = Path(__file__).resolve().parent; REPO = Path(sys.argv[1]); IMG = REPO / "docs/img/layouts"
+H = Path(__file__).resolve().parent; REPO = Path(sys.argv[1]) if __name__ == "__main__" else H; IMG = REPO / "docs/img/layouts"
 S = json.loads((H / "stages.json").read_text()); TIME = (H / "blocks.py").read_text().split('TIME = "')[1].split('"')[0]
 ORDER = ["placed", "clock tree", "global routing", "routing", "routed", "accepted"]
 WORDS = {"none": "trial only", "placed": "placed", "clock tree": "clock tree", "global routing": "global routing", "routing": "in detailed routing", "routed": "routed", "accepted": "**accepted**"}
@@ -21,12 +21,13 @@ def faults(o):
     if o["stage"] == "routed": x.append(f"{o['drc']} routing violations")
     if o.get("setup_n"): x.append(f"set-up {o['setup_ps']:.0f} ps in {o['setup_n']:,} paths")
     if (o.get("hold_ps") or 0) < 0: x.append(f"hold {o['hold_ps']:.1f} ps in {o['hold_n']:,} paths")
-    if o.get("slew_n"): x.append(f"{o['slew_n']:,} slow edges")
-    if o.get("cap_n"): x.append(f"{o['cap_n']} loads too large")
+    if o.get("slew_n"): x.append(f"{o['slew_n']:,} slow edge" + "s" * (o["slew_n"] > 1))
+    if o.get("cap_n"): x.append(f"{o['cap_n']} load" + "s" * (o["cap_n"] > 1) + " too large")
     return "; ".join(x) or ("no result after its clock tree stored" if o.get("cells") is None else "none")
 
 
 def mhz(o):
+    if o["key"] in ("npu_spine", "attn_spine", "attn_trunk", "attn_turn"): return ""          # wires and repeaters only: no clock of its own
     s = o.get("sign", {})
     if s.get("fmax_mhz_TT"): return f"{s['fmax_mhz_TT']:,.0f} / {s.get('fmax_mhz_SS', 0):,.0f}"
     v = o.get("quick_mhz") or o.get("mhz"); return f"≈ {v:,.0f}" if v else ""

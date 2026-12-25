@@ -94,8 +94,9 @@ class Trace:
         if t == "need":
             return s, f"{o['name']}, {o['at']}: {o['text']}" + f" ({o['why']})" * bool(o["why"])
         if t == "clause":
+            r = o.get("reading")
             more = [f"checked in {', '.join(o['checks'])}"] * bool(o["checks"]) + [f"missing: {o['missing_test']}"] * bool(o["missing_test"] and s in ("no test", "weak", "failed")) + \
-                [f"{o['reading']['kind']}: {o['reading']['text']}"] * bool(o.get("reading"))
+                ([f"{r['kind']}: {r['text']}"] if r else [])
             return s, "\n".join([f"l. {o['line']} ({o['section']}): {o['text']}", *more])
         if t == "module":
             made = o["file"].startswith(("rtl/", "wip/")) and not o["file"].endswith("_pkg.sv")

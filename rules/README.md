@@ -39,7 +39,7 @@ a name that nobody can place. A test that expects a known fault is a failure as 
 (`python rules/evidence.py --ran`, from the commit that brought them).
 
 **A fault that we find ourselves** goes to the end of `findings.toml`, with the rules and statements that it breaks. They count as failed until every
-test in its list `until` has passed on the files of that day.
+test in its list `until` has passed on the files of that day. When only one kind of run can show the fault, name it: `<test> in run.py stack`.
 
 `findings.toml` also lists what the outside review found, with the rule that each finding broke; `answers.json` holds the answers of the owners, `clauses.json`
 the sentences of the specification with their tests, checked by a second reader. Both come from `ontology/take.py`.

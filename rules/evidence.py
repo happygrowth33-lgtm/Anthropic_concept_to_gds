@@ -271,6 +271,15 @@ class Die(Bench):
     def verdicts(self, files, row, cmd, now):
         return {p: {t: w for t, v in row["tests"].items() if t in tests_in(p) and (w := worst(v.values()))} for p in files}
 
+    def rows(self):
+        yield from super().rows()
+        f = self.file.with_name("hbf_die_starts.json")      # test_link_start puts a seed there as its last step, when every start has ended well
+        if f.exists():
+            m = load(self.dir / "run.py")
+            for cmd, row in json.loads(f.read_text()).items():
+                if row.get("seeds"):
+                    yield cmd, self.dir / "test_die_link.py", {"test_link_start": "passed"}, self.today(m, *words(cmd)) == {"sources": row.get("sources")}, row | {"file": f.name}
+
 
 class Adapter(Bench):
     """`link` and `link bw` are the tests of tb/link/ with the real adapter in between. Its rows name every test."""
@@ -314,7 +323,7 @@ class Evidence:
                 for cmd, path, verdicts, now, row in b.rows():
                     made = row.get("sources") or " ".join(f"{k} {row[k]}" for k in ("rtl", "bench", "tests_of", "version") if isinstance(row.get(k), str))
                     for name, v in verdicts.items():
-                        self.seen.setdefault((path.relative_to(ROOT).as_posix(), name), []).append((now, v, cmd, b.file.name, made or "none", row.get("date", "")))
+                        self.seen.setdefault((path.relative_to(ROOT).as_posix(), name), []).append((now, v, cmd, row.get("file", b.file.name), made or "none", row.get("date", "")))
             except Exception as e:                          # a bench whose digest cannot be calculated proves nothing
                 self.trouble.append(f"{b.dir.relative_to(ROOT)}: {type(e).__name__}: {e}")
 
@@ -332,6 +341,11 @@ class Evidence:
                     return state, r[2]
         return "not run", "no stored result has it"
 
+
+    def passed(self, wanted):
+        """On the sources of today: `test`, or `test in run.py stack` when only runs of this kind can show a fault."""
+        test, _, kind = wanted.partition(" in ")
+        return self.of(test)[0] == "ok" and (not kind or any(r["today"] and r["verdict"] == "passed" and f"{kind} " in f"{r['command']} " for r in self.rows(test)))
 
     def rows(self, test):
         """The stored rows that have this test, those on the sources of today first: file, command, digest, date, verdict."""

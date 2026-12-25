@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 25 December 2026, 23:40 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, some planted faults. Work on it stopped at this state, so nothing changes while you review.
+State of 25 December 2026, 23:45 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, some planted faults. Work on it stopped at this state, so nothing changes while you review.
 
 ## 1. What this is
 
@@ -35,7 +35,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | Commands, registers, log | `hbf_route*.sv`, `hbf_csr*.sv`, `hbf_log.sv` | `results/hbf_csr_*.json`; the tests file also keeps older failures |
 | Start-up, saved tables, heat control | `hbf_boot*.sv`, `hbf_therm.sv` | `results/hbf_boot_*.json` |
 | One channel | `hbf_channel.sv`, `hbf_pins.sv` | All real parts together: 35 of 35 tests on the final files (small size, one seed each), also with failing blocks, power cuts and flash dies that do not answer (`results/hbf_top_tests.json`). 192.0 GB/s with 128 planes. Only 2 of 62 planted faults have been tried on these files, both were found |
-| Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. All 16 channels read at the same time, through the real link and adapter: 3,509 GB/s (measured on 25 December before the last repair of the link start; its repeat on today's files had not ended when this was written). The channels behind the link are stand-ins in this run, the PHY is a model |
+| Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. All 16 channels read at the same time, through the real link and adapter: 3,509 GB/s on today's files (`results/hbf_die_stack.json`). The channels behind the link are stand-ins in this run, the PHY is a model |
 | **Between the dies** |  |  |
 | AXI over UCIe | `rtl/link/`, open core in `third_party/` | `results/link_*.json`: 219.4 GB/s of read data per module. For the layout, the data path was written anew with memories instead of flip-flops; only the start of the link still uses parts of the open core |
 | Die-to-die adapter: CRC, retry | `rtl/ucie/ucie_adapter*.sv` | `results/ucie_adapter_*.json` |
