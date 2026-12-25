@@ -17,13 +17,13 @@ B = {
     "hbf_wr_ctl":        (432.864, 1788.48, 190.08,  241.92, 2, "write", "write path: wr_in, wr_dir, wr_ans and their tables"),
     "hbf_mgt":           (432.864, 1641.60, 146.88,  95.04,  2, "host",  "csr + log + memory of the log + therm"),
     "hbf_blk":           (432.864, 1114.56, 146.88,  518.40, 2, "write", "block management with its tables"),
-    "hbf_boot":          (432.864, 898.56,  146.88,  207.36, 2, "host",  "start-up and saved tables, one bch_dec, one bch_enc"),
-    "hbf_dat":           (432.864, 129.60,  209.952, 760.32, 2, "write", "hbf_wr_dat (data memories, wr_ld, wr_fw, wr_pln) + hbf_cmd + hbf_boot_dat; a clock passes through"),
+    "hbf_boot":          (432.864, 941.76,  146.88,  164.16, 1, "host",  "start-up and saved tables, bch_dec_seq (folded), bch_enc"),
+    "hbf_dat":           (432.864, 129.60,  209.952, 803.52, 2, "write", "hbf_wr_dat (data memories, wr_ld, wr_fw, wr_pln) + hbf_cmd + hbf_boot_dat; a clock passes through"),
 }
 # regions of flat cells of the strip: name -> x, y, w, h, what stands there
 F = {
     "top":    (437.184, 2395.008, 205.632, 86.40, "hbf_sbreg, hbf_base_die_fdi, crossings to refclk, events, gate, lk_stat in turns"),
-    "spine":  (580.608, 898.56,  62.208, 889.92, "registers of the long ways, trunk of the clock"),
+    "spine":  (580.608, 941.76,  62.208, 846.72, "registers of the long ways, trunk of the clock"),
     "bottom": (0.864,   0.0,     641.952, 129.60, "wires and repeaters only: no clock wire can arrive here"),
 }
 
@@ -58,16 +58,8 @@ P = {                                               # own(): the engineer of the
         ("top",    "M5", 230.0, 434.8, pair("", 1024, 2048)),
         ("right",  "M4", 280.0, 160.0, "link_ready link_down link_error csr_* rst_n"),
         ("right",  "M6", 147.3, 146.5, "clk")] + axi("bottom", "", 0.0, 432.0),
-    "hbf_route": axi("top", "", 0.0, 432.0) + axi("bottom", "f_", 0.0, 432.0) + [
-        ("right",  "M4", 44.0, 1.4, "flush run en shst fatal severe flushing f_flushing fl_idle ad_wait cfg_ask cfg_free clk rst_n rd_hold rd_none m_*")],
-    "hbf_rd_core": axi("top", "", 0.0, None) + [
-        ("bottom", "M5", 0.6, 194.0, "nq_data{2}@0"),
-        ("bottom", "M5", 195.0, 235.0, "nq_valid nd_valid nd_plane nd_beat nd_free nc_valid nc_ready nc_op nc_plane nc_row nc_lvl np_data np_idle bq_*"),
-        ("bottom", "M5", 236.0, 429.6, "nq_data{2}@1"),
-        ("right",  "M4", 1890.0, 1840.0, "pw_page pw_tag pw_hit pw_part inv_valid inv_page inv_block"),
-        ("right",  "M4", 1652.0, 1606.0, "cfg_retry_host cfg_max_lvl cfg_cecc_thr cfg_batch_wait cfg_thr_gap thr_severe idle pe_* lk_* ue_* rst_n"),
-        ("right",  "M6", 981.0, 980.2, "clk"),
-        ("right",  "M4", 250.0, 11.0, "fw_valid fw_ready fw_tag fw_pair fw_there fw_data wr_busy rd_lat rd_pend")],
+    "hbf_route": own("hbf_route"),
+    "hbf_rd_core": own("hbf_rd_core_win"),
     "hbf_wr_ctl": own("hbf_wr_ctl"),
     "hbf_mgt": [
         ("top",    "M5", 1.0, 146.0, "cfg_retry_host cfg_max_lvl cfg_cecc_thr cfg_batch_wait thr_gap severe rd_idle pe_* cfg_max_units cfg_t_collect st_units m_* flushing cfg_ask cfg_free ad_wait "
@@ -77,13 +69,14 @@ P = {                                               # own(): the engineer of the
     "hbf_blk": own("hbf_blk"),
     "hbf_boot": [
         ("top",    "M5", 0.6, 146.0, "tb_* walk walk_done tab_dirty own"),
-        ("right",  "M4", 206.0, 60.0, "run fatal shst st_safe st_start st_copy be_* cold stop_req quiet tables_ok cfg_max_lvl clk rst_n lp_*"),
+        ("right",  "M4", 162.8, 16.8, "run fatal shst st_safe st_start st_copy be_* cold stop_req quiet tables_ok cfg_max_lvl clk rst_n lp_*"),
         ("bottom", "M5", 0.6, 140.0, "bl_o bl_i")],
     "hbf_dat": own("hbf_dat"),
     "strip": [
         ("top",    "M5", 1.464, 205.864, pair("r_", 0, 1024)),
         ("top",    "M5", 206.864, 229.864, RDI),
-        ("top",    "M5", 230.864, 435.664, pair("r_", 1024, 2048))] + own("../../plan/pins/strip_exact")[3:],
+        ("top",    "M5", 230.864, 435.664, pair("r_", 1024, 2048))] +
+             [r[:4] + (r[4].replace(" cold run", " cold lived run").replace("tables_ok cattrip", "tables_ok awake cattrip"),) for r in own("../../plan/pins/strip_exact")[3:]],   # two levels came later
 }
 # number of pins of every window: from the ports of the parts (chan/boxes.sh writes them); names as in flow/pins_window.tcl
 INST = dict(ucie_adapter_wrap="u_adapter", hbf_link_dev="u_link", hbf_route="u_route", hbf_rd_core="u_rd", hbf_wr_ctl="u_ctl", hbf_mgt="u_mgt", hbf_blk="u_blk", hbf_boot="u_boot", hbf_dat="u_dat")
@@ -125,12 +118,15 @@ CUTS = [
 WAYS = [
     ("hbf_sbreg (top zone)", "hbf_mgt", 830, 1, "sb_*, ao_*, lk_*, single bits"),
     ("hbf_route", "hbf_mgt", 480, 0, "serial link of the registers (any number of registers may be added)"),
-    ("hbf_wr_ctl", "hbf_dat", 960, 1, "cd_*, dc_* (hbf_wr_way)"),
+    ("hbf_wr_ctl", "hbf_dat", 915, 1, "cd_*, dc_* (hbf_wr_way)"),
     ("hbf_rd_core", "hbf_mgt", 150, 0, "cfg_*, pe_*"),
-    ("hbf_rd_core", "hbf_blk", 350, 0, "lk_*, ue_*"),
+    ("hbf_rd_core", "hbf_blk", 350, 0, "ue_*"),
+    ("hbf_rd_core", "hbf_blk and back", 350, 3, "look-ups lk_*: 1 for the question, 2 for the answer, which hbf_rd_core awaits after 4 cycles at its pins"),
+    ("hbf_rd_core", "hbf_wr_ctl and back", 30, 0, "look-ups pw_*: the same 4 cycles, its three registers are inside hbf_wr_ctl"),
+    ("gate of the strip", "pins of the ports", 630, 0, "8 copies of the gate register, one at every group of pins between hbf_link_dev and hbf_route"),
     ("hbf_mgt", "hbf_boot", 640, 1, "settings, state, events"),
-    ("hbf_mgt", "hbf_dat", 830, 1, "we_*, st_*, cfg_max_*"),
-    ("hbf_blk", "hbf_dat", 400, 0, "mp_*, mr_phys, ev_*, er_*, ed_*"),
+    ("hbf_mgt", "hbf_dat", 790, 1, "we_*, st_*, cfg_max_*"),
+    ("hbf_blk", "hbf_dat", 360, 0, "mp_*, mr_phys, ev_*, er_*, ed_*"),
     ("hbf_boot", "hbf_dat", 50, 0, "narrow link, lp_*"),
     ("hbf_dat, bottom", "pins of channel 0", 540, 0, "ni_data, nc_*, nd_*: repeaters, no register possible"),
     ("pins of channel 1", "hbf_rd_core, bottom", 250, 0, "read data: repeaters"),
@@ -178,7 +174,7 @@ def svg(win):
     col = {"host": "#d9e8fb", "link": "#d9e8fb", "read": "#d8f0df", "write": "#fde8cf"}
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="960" height="{oy * 2 + k * H:.0f}" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#222">',
          '<rect width="100%" height="100%" fill="white"/>',
-         f'<text x="{ox}" y="24" font-size="17" font-weight="bold">Channel strip of the HBF base die, floor plan version 1</text>',
+         f'<text x="{ox}" y="24" font-size="17" font-weight="bold">Channel strip of the HBF base die, floor plan version 2</text>',
          f'<text x="{ox}" y="42" fill="#555">{W} x {H} um, to scale. UCIe side at the top, core dies at the bottom</text>',
          f'<rect x="{X(0):.1f}" y="{Y(H):.1f}" width="{k * W:.1f}" height="{k * H:.1f}" fill="#f6f6f6" stroke="#222" stroke-width="1.5"/>']
     for n, (x, y, w, h, what) in F.items():
@@ -209,7 +205,7 @@ def svg(win):
 
 if __name__ == "__main__":
     bad, win, cut = check()
-    json.dump({"version": 1, "unit": "um, origin lower left corner of the strip, UCIe side at the top, core dies at the bottom", "strip": {"width": W, "height": H, "step": S},
+    json.dump({"version": 2, "unit": "um, origin lower left corner of the strip, UCIe side at the top, core dies at the bottom", "strip": {"width": W, "height": H, "step": S},
         "power": {"pins": "M8, horizontal", "width": 0.48, "pitch": 4.32, "offset": 1.08, "order": "VDD, VSS in turns, every 2.16 um a strap", "state": "plan, fixed by the trial of the strip"},
         "blocks": {n: {"x": x, "y": y, "width": w, "height": h, "orient": "R0", "level": l, "who": who, "what": what,
                        "pins": [{"edge": e, "layer": m, "from": a, "to": c, "count": k, "fill": round(f, 2), "ports": t} for b, e, m, a, c, k, f, t in win if b == n]}

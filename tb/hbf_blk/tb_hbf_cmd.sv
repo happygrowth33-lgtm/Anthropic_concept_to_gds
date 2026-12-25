@@ -11,17 +11,12 @@ module tb_hbf_cmd
     parameter int STAGES = 4,
     parameter int TDL    = 8
 ) (
-    input  wire clk,
     input  wire rst_n,                          // of the base die
     input  wire power                           // of the core dies
 );
 `include "fields.svh"
-    logic began, rst_i, power_i;                // registers start with random contents, nothing counts before the first reset
-    initial began = 1'b0;
-    always @(posedge clk or negedge rst_n) if (!rst_n) began <= 1'b1;
-    assign rst_i   = rst_n && began;
-    assign power_i = power && began;
-
+    logic clk;                                  // driven by Python; as a port it would begin with a random value, a 1 is an edge at time 0
+    initial clk = 1'b0;
     logic [$bits(in_t)-1:0]  drv, mon_i;
     logic [$bits(out_t)-1:0] mon_o;
     in_t    i;
@@ -70,7 +65,7 @@ module tb_hbf_cmd
     end
 
     hbf_cmd #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) dut (
-        .clk, .rst_n(rst_i), .own(i.own), .idle(o.idle),
+        .clk, .rst_n, .own(i.own), .idle(o.idle),
         .rc_valid(i.rc_valid), .rc_ready(o.rc_ready), .rc_op(i.rc_op), .rc_plane(i.rc_plane), .rc_row(i.rc_row), .rc_lvl(i.rc_lvl),
         .rd_valid(i.rd_valid), .rd_plane(i.rd_plane), .rd_beat(i.rd_beat), .rd_free(i.rd_free),
         .wc_valid(i.wc_valid), .wc_ready(o.wc_ready), .wc_op(i.wc_op), .wc_plane(i.wc_plane), .wc_row(i.wc_row),
@@ -86,7 +81,7 @@ module tb_hbf_cmd
         .np_idle(l_np_idle), .np_idle_o(o.np_idle_o));
 
     hbf_pins #(.PL_LG(PL_LG), .ROW_W(PB_W + BLK_LG), .DAT_W(1152), .STAGES(STAGES)) u_pins (
-        .clk, .rst_n(rst_i),
+        .clk, .rst_n,
         .l_nc_valid, .l_nc_ready, .l_nc_op, .l_nc_plane, .l_nc_row, .l_nc_lvl,
         .l_nr_ready(o.nr_ready), .l_np_data(o.np_data), .l_np_idle(c_np_idle), .l_np_fail(o.np_fail),
         .l_nd_valid, .l_nd_plane, .l_nd_beat, .l_nd_free, .l_nq_valid(o.nq_valid), .l_nq_data(c_nq),
@@ -95,7 +90,7 @@ module tb_hbf_cmd
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
 
     nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(TDL)) u_nand (
-        .clk, .rst_n(power_i), .cfg_tr(i.cfg_tr), .cfg_tr_blk('0), .cfg_tr_wl('0), .cfg_tprog(32'(i.cfg_tprog)), .cfg_ters(32'(i.cfg_ters)),
+        .clk, .rst_n(power), .cfg_tr(i.cfg_tr), .cfg_tr_blk('0), .cfg_tr_wl('0), .cfg_tprog(32'(i.cfg_tprog)), .cfg_ters(32'(i.cfg_ters)),
         .cfg_rber('0), .cfg_shift_pm('0), .cfg_shift_max('0), .cfg_bad_page('1), .cfg_pfail_pm('0), .cfg_stall_pm(i.cfg_stall_pm), .cfg_use_mem(1'b0),
         .cfg_new(1'b1), .cfg_fbad_pm('0), .cfg_trst_up(32'(i.cfg_trst)), .cfg_trst(32'(i.cfg_trst)),
         .bk_valid(1'b0), .bk_op('0), .bk_page('0), .bk_beat('0), .bk_data('0), .bk_q(), .bk_next(),

@@ -48,6 +48,14 @@ for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.na
                 d[f"power_{mode}_mw"] = round(float(w[4]) * 1000, 2)
             elif w[:1] in (["Clock"], ["Sequential"]) and corner == "TT" and mode and len(w) > 4:      # not the report of the clock tree
                 d[f"power_{mode}_{w[0].lower()}_mw"] = round(float(w[4]) * 1000, 2)
+    for mode in ("busy", "idle"):                  # "Total" leaves out what blocks inside this one need; the line of flow/signoff.tcl has it
+        if f"power_{mode}_mw_TT" in d:
+            d[f"power_{mode}_mw"] = round(d.pop(f"power_{mode}_mw_TT"), 2)
+        if f"power_{mode}_in_macros_mw_TT" in d:
+            d[f"power_{mode}_in_macros_mw"] = round(d.pop(f"power_{mode}_in_macros_mw_TT"), 2)
+        for corner in ("SS", "FF"):
+            for name in (f"power_{mode}_mw_{corner}", f"power_{mode}_in_macros_mw_{corner}"):
+                d.pop(name, None)
     out.append(d)
 (ROOT / "results/layout.json").write_text(json.dumps(out, indent=1))
 for d in out:

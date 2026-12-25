@@ -7,6 +7,8 @@ It keeps two pictures side by side:
            data somebody can still see may be erased, and after a Secure Erase no old data may be left anywhere.
 The second picture knows nothing of map entries: a mistake that is in the table of the notes itself shows up there.
 """
+from collections import namedtuple
+
 FREE, USED, BAD, TABLE = range(4)
 ASK, OPEN, DONE, FAIL, ERFAIL = range(5)
 SWAP, ERASE, CLEAR, LETGO = range(4)
@@ -14,6 +16,9 @@ EV_ERASE, EV_REFRESH, EV_RETIRE, EV_SPARE, EV_JOB = 3, 4, 5, 6, 10
 NONE = 127                                  # a block of the host without a physical one
 FULL = 0xFFFFF                              # end of the scale of a read counter
 JUNK = "junk"                               # page that a program or an erase has left in no defined state
+
+# What the host has set in BLKCFG. It may change at any time, a decision counts with what stands there in its cycle
+Settings = namedtuple("Settings", "wls keep lost_limit rd_limit")
 
 
 class Entry:
@@ -74,7 +79,9 @@ class Model:
         self.pl, self.blk, self.lb, self.zb = pl, blk, lb, zb
         self.NP, self.NB, self.NX, self.PAGES = 1 << pl, 1 << lb, (1 << lb) + spares, 1 << blk
         self.zones = 1 << lb - zb
-        self.wls, self.keep, self.rd_limit, self.lost_limit = 1, 0, 1 << 19, 2
+        self.at = {}                        # settings at the moments of the step that is looked at: "choice" of a block for page 0,
+                                            # "entry" into the table, "drop" of the block of the entry and of its old one
+        self.leaving = []                   # blocks that nobody needs any more; what becomes of them is decided one cycle later each
         self.e = {(b, p): Entry(b) for p in range(self.NP) for b in range(self.NB)}
         self.f = [[Phy(FREE if n < self.NX else TABLE) for n in range(self.NX + 1)] for p in range(self.NP)]
         self.op = [None] * self.NP          # page 0 on its way: (block, new physical block)
@@ -100,11 +107,12 @@ class Model:
     def spare(self, p):
         return sum(x.state in (FREE, USED) for x in self.f[p][:self.NX]) - sum(not self.e[b, p].retired for b in range(self.NB))
 
-    def weak(self, x):
-        return self.lost_limit and x.lost >= self.lost_limit
+    @staticmethod
+    def weak(x, limit):
+        return limit and x.lost >= limit
 
-    def healthy(self, p, n):
-        return n < self.NX and self.f[p][n].state == USED and not self.weak(self.f[p][n]) and self.fly[p] != n
+    def healthy(self, p, n, limit):
+        return n < self.NX and self.f[p][n].state == USED and not self.weak(self.f[p][n], limit) and self.fly[p] != n
 
     def opening(self, b, p):
         return self.op[p] is not None and self.op[p][0] == b
@@ -159,9 +167,18 @@ class Model:
                 self.event(EV_SPARE, 0, 0, n, 0, p)
 
     def release(self, p, n):
+        self.leaving.append((p, n))
+
+    def leave(self, limit):
+        """The next one of `leaving` is free, or bad if too many of its pages were lost."""
+        if not self.leaving:
+            return
+        p, n = self.leaving.pop(0)
         if n >= self.NX or self.f[p][n].state == BAD:
             return
-        if self.weak(self.f[p][n]):
+        if limit != self.at["entry"].lost_limit:
+            self.did("settings change between an entry and a release")
+        if self.weak(self.f[p][n], limit):
             self.did("weak block released")
             self.bad(p, n)
         else:
@@ -256,14 +273,17 @@ class Model:
     def choose(self, b, p, ans):
         """Page 0: a physical block for it."""
         _, _, phys, erase, _ = ans
-        e, f = self.e[b, p], self.f[p]
-        kept = self.keep and not e.blank            # there is something to be kept readable
-        mine = e.phys if self.healthy(p, e.phys) else None
-        old = e.old if e.keep and self.healthy(p, e.old) else None
+        e, f, now, entry = self.e[b, p], self.f[p], self.at["choice"], self.at["entry"]
+        kept = now.keep and not e.blank             # there is something to be kept readable
+        told = entry.keep and not e.blank           # the log hears of contents that go although KEEP is on
+        if now[:3] != entry[:3]:
+            self.did("settings change between a choice and its entry")
+        mine = e.phys if self.healthy(p, e.phys, now.lost_limit) else None
+        old = e.old if e.keep and self.healthy(p, e.old, now.lost_limit) else None
         free = [n for n in range(self.NX) if f[n].state == FREE and n != self.fly[p]]
         low = min((f[n].pec for n in free), default=None)
         here = None
-        if self.wls == 2 and not kept and (mine is not None or old is not None):
+        if now.wls == 2 and not kept and (mine is not None or old is not None):
             here = mine if mine is not None else old
             self.did("in place, the host levels")
         elif e.blank and mine is not None and (not free or f[mine].pec <= low):
@@ -277,7 +297,7 @@ class Model:
         elif old is not None:
             need(phys == old, f"block {b}.{p} goes to {phys} instead of its old block {old}")
             self.did("moves to its own old block")
-            if kept:
+            if told:
                 self.event(EV_SPARE, 1, 0, old, b, p)
             self.seen[b, p][e.next:] = [None if not e.failed else JUNK] * (self.PAGES - e.next)
             e.keep, e.old = 0, 0
@@ -285,15 +305,15 @@ class Model:
         elif mine is not None:
             here = mine
             self.did("in place, no free block" + (", KEEP" if kept else ""))
-            if kept:
-                self.event(EV_SPARE, 1, 0, mine, b, p)
         else:
-            for n in [e.phys] + [e.old] * e.keep:
-                if n < self.NX and f[n].state == USED and self.fly[p] != n:
+            for n, then in zip([e.phys] + [e.old] * e.keep, self.at["drop"]):
+                if n < self.NX and f[n].state == USED and self.fly[p] != n and self.weak(f[n], then.lost_limit):
                     self.did("weak block given up")
                     self.bad(p, n)
             if self.spare(p) < 0 and self.fly[p] != e.phys:
                 self.event(EV_RETIRE, 8, 1, e.phys, b, p)
+                for n in [e.phys] + [e.old] * e.keep:
+                    self.release(p, n)
                 e.empty(retired=1)
                 self.dirty += 1
                 self.did("retired at a write")
@@ -303,6 +323,8 @@ class Model:
             return [4, 0]
         if here is not None:
             need(phys == here, f"block {b}.{p} goes to {phys} instead of staying in {here}")
+            if told:
+                self.event(EV_SPARE, 1, 0, here, b, p)
             for n in [e.phys] + [e.old] * e.keep:
                 if n != here:
                     self.release(p, n)
@@ -324,7 +346,7 @@ class Model:
         e = self.e[b, p]
         if self.opening(b, p):
             n, self.op[p] = self.op[p][1], None
-            kept = self.keep and not e.blank
+            kept = self.at["entry"].keep and not e.blank
             if kept:
                 old = e.old if e.keep else e.phys
                 if not e.keep:
@@ -363,9 +385,9 @@ class Model:
         x = self.f[p][n]
         x.reads = x.reads + 1 if x.reads < FULL else FULL - 63
 
-    def too_often(self, b, p, n):
+    def too_often(self, b, p, n, limit):
         e = self.e[b, p]
-        need(self.f[p][n].reads > self.rd_limit, f"block {b}.{p}: reported with {self.f[p][n].reads} reads")
+        need(self.f[p][n].reads > limit, f"block {b}.{p}: reported with {self.f[p][n].reads} reads")
         if not e.retired and not e.blank and not e.over and (n == e.phys or (e.keep and n == e.old)):
             e.over = 1
             self.event(EV_REFRESH, 5, 1, n, b, p)
@@ -540,6 +562,7 @@ class Model:
     def cut(self):
         """A reset: what was under way stops half way."""
         self.job_e = self.job_s = None
+        self.leaving = []
         for p in range(self.NP):
             for b in range(self.NB):
                 e = self.e[b, p]
@@ -553,7 +576,7 @@ class Model:
                     self.nand[p][n] = [JUNK] * self.PAGES
             self.op[p] = self.fly[p] = None
 
-    def walk(self):
+    def walk(self, limit):
         """What the walk makes of the tables."""
         for p in range(self.NP):
             self.empty[p].clear()                   # these two are not in the tables that are kept
@@ -582,7 +605,7 @@ class Model:
             for n in range(self.NX):
                 x = self.f[p][n]
                 if x.state != BAD:
-                    x.state = USED if n in refs else BAD if self.weak(x) else FREE
+                    x.state = USED if n in refs else BAD if self.weak(x, limit) else FREE
         self.events, self.ib, self.dirty = [], [], 0
 
     def invariants(self):

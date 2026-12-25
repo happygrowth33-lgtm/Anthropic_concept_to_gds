@@ -3,7 +3,7 @@
 //   RESET   the PHY has not trained yet
 //   WAKE    wake handshake at the RDI
 //   PHYUP   RDI asked for Active
-//   PARAM   capabilities out, those of the partner in (once after reset, not after a Retrain)
+//   PARAM   capabilities and vendor message out, those of the partner in (once after reset, not after a Retrain)
 //   PROTUP  presence shown at the FDI, wait until the protocol layer is awake and asks for Active
 //   SHAKE   Req.Active and Rsp.Active in both directions; we answer when our protocol layer listens
 //   ACTIVE  flits
@@ -17,11 +17,20 @@
 //
 // Sideband messages may get lost. A request is repeated every SB_REPEAT cycles and every request is
 // answered, a repeated one too; after SB_LIMIT cycles without an answer the link is given up.
+// The partner's vendor message tells whether it understands numbered flits, and comes before its capabilities. If it is
+// missing then, it got lost and is asked for; a partner that does not send it for SB_HOLD cycles is of another kind.
+//
+// Rule for the PHY: after a Retrain the RDI becomes Active only when all sideband messages of both directions
+// from before have been delivered, at least 3 cycles after the last word. A Rsp.Active that came later would pass
+// for the answer to the new request.
 //
 // A partner that asks for our capabilities after it has asked for Active was reset while we were not. Its
 // numbers begin anew and may by chance look like acknowledgements of ours: LinkError before any flit is lost.
-// (Exchange of Req/Rsp.Active and of the parameters: as in the adapter of the UC Berkeley UCIe
-// generator, AdapterInitSM.scala and AdapterLSM.scala; repeating the requests is our addition.)
+//
+// Exchange of Req/Rsp.Active and of the parameters: as in the adapter of the UCIe generator of UC Berkeley,
+// AdapterInitSM.scala and AdapterLSM.scala (commit in ucie_adapter_pkg); repeating the requests is our addition.
+//   Copyright (c) 2026, The Regents of the University of California (Regents)
+//   BSD 3-Clause License, see third_party/ucb-ucie/LICENSE
 `default_nettype none
 module ucie_adapter_lsm
     import ucie_adapter_pkg::*;
@@ -61,7 +70,7 @@ module ucie_adapter_lsm
     input  wire         r_pl_wake_ack,
     // sideband messages
     output logic        put_cap, put_want, put_req, put_rsp, put_wait,
-    input  wire         got_cap, cap_fits, got_num, got_want, got_req, got_rsp, got_wait,
+    input  wire         got_cap, cap_fits, got_own, own_num, got_want, got_req, got_rsp, got_wait,
     // sender and receiver
     output logic        tx_en,                  // flits may go out
     output logic        fdi_open,               // the protocol layer may send
@@ -100,24 +109,29 @@ module ucie_adapter_lsm
         end
 
     // ------------------------------------------------------------ messages of the partner
-    logic cap_in, cap_ok;                       // capabilities have come, they fit
+    logic cap_in, cap_ok, cap_no;               // capabilities have come, they fit; the last ones did not
+    logic own_in;                               // the vendor message has come: the partner is of our kind
     logic met;                                  // Req.Active has come since our reset, so the partner has our capabilities
     logic req_in, rsp_in;                       // Req.Active waits for our answer, Rsp.Active has come
     logic req_out, rsp_out;                     // ours, since the RDI is Active
     logic listen;                               // our protocol layer takes flits
     logic fall;                                 // RDI leaves Active: both sides begin the handshake anew
+    logic owing;                                // in SHAKE: a message of the partner is missing
     assign fall   = up_q && !up;
     assign listen = pl_rx_active_req && lp_rx_active_sts;
+    // Its answer; or its request, because our own kind asks before it answers. If only the answer has come, the
+    // request got lost, and a partner misled by an old answer will not ask again.
+    assign owing  = rsp_in ? own_in && !req_in && !rsp_out : req_out;
 
     // ------------------------------------------------------------ time limits
     localparam int WAIT_W = $clog2(SB_LIMIT + 1);
     localparam int REP_W  = $clog2(SB_REPEAT + 1);
     localparam int HOLD_W = $clog2(SB_HOLD + 1);
-    logic [WAIT_W-1:0] wait_cnt;                // since our request, or the partner's "not yet"
+    logic [WAIT_W-1:0] wait_cnt;                // since we wait for the partner, or since its "not yet" or first capabilities
     logic [REP_W-1:0]  rep_cnt;
     logic [HOLD_W-1:0] hold_cnt;                // since the partner's request
     logic              waiting, repeat_now, too_long, hold_long;
-    assign waiting    = (st == S_PARAM && !cap_in) || (st == S_SHAKE && up && req_out && !rsp_in) || ask_train;
+    assign waiting    = st == S_PARAM || (st == S_SHAKE && up && owing) || ask_train;
     assign repeat_now = rep_cnt == REP_W'(SB_REPEAT);
     assign too_long   = wait_cnt == WAIT_W'(SB_LIMIT);
     assign hold_long  = hold_cnt == HOLD_W'(SB_HOLD);
@@ -125,7 +139,7 @@ module ucie_adapter_lsm
         if (!rst_n) begin
             wait_cnt <= '0; rep_cnt <= '0; hold_cnt <= '0;
         end else begin
-            wait_cnt <= (!waiting || got_wait) ? '0 : wait_cnt + 1'b1;
+            wait_cnt <= (!waiting || got_wait || (got_cap && !cap_in)) ? '0 : wait_cnt + 1'b1;
             rep_cnt  <= (!waiting || repeat_now) ? '0 : rep_cnt + 1'b1;
             hold_cnt <= (!req_in || hold_long) ? '0 : hold_cnt + 1'b1;
         end
@@ -139,7 +153,7 @@ module ucie_adapter_lsm
         if (give_up && st == S_ACTIVE && !ask_train && trains == TRN_W'(RETRAIN_TRIES)) fault = E_RETRY;
         if (too_long)                                                fault = E_TIME;
         if (met && got_want)                                         fault = E_PART;
-        if (cap_in && !cap_ok)                                       fault = E_CAP;
+        if ((cap_in && !cap_ok) || (too_long && cap_no))             fault = E_CAP;
         if (lp_linkerror)                                            fault = E_PROT;
         if (r_pl_trainerror || r_pl_state_sts == ST_LINKERROR)       fault = E_PHY;
     end
@@ -157,16 +171,22 @@ module ucie_adapter_lsm
             pl_stallreq <= 1'b0; pl_state_sts <= ST_RESET; pl_inband_pres <= 1'b0; pl_clk_req <= 1'b0;
             pl_wake_ack <= 1'b0; pl_rx_active_req <= 1'b0; r_lp_linkerror <= 1'b0; r_lp_wake_req <= 1'b0;
             {put_cap, put_want, put_req, put_rsp, put_wait} <= '0;
-            {cap_in, cap_ok, met, req_in, rsp_in, req_out, rsp_out} <= '0;
+            {cap_in, cap_ok, cap_no, own_in, met, req_in, rsp_in, req_out, rsp_out} <= '0;
             tx_en <= 1'b0; num_in_crc <= 1'b0; rx_open <= 1'b0; ask_train <= 1'b0; trains <= '0;
         end else begin
             pl_wake_ack <= lp_wake_req;
             {put_cap, put_req, put_rsp, put_wait} <= '0;
 
-            if (got_num) num_in_crc <= NUM_IN_CRC;
-            if (got_cap) begin
-                cap_in <= 1'b1;
+            if (got_own) begin
+                own_in     <= 1'b1;
+                num_in_crc <= NUM_IN_CRC && own_num;
+            end
+            // One parity bit guards the capabilities, so every second garbled message passes for sound. If they do not fit, we
+            // ask once more and believe it only the second time in a row. Once they have fitted, later ones do not count.
+            if (got_cap && !cap_ok) begin
+                cap_in <= cap_fits || cap_no;
                 cap_ok <= cap_fits;
+                cap_no <= !cap_fits;
             end
             if (got_req) {met, req_in} <= '1;
             if (got_rsp) rsp_in <= 1'b1;
@@ -193,7 +213,7 @@ module ucie_adapter_lsm
                     put_want <= !cap_in;
                     st       <= S_PARAM;
                 end
-                S_PARAM: if (cap_in) begin
+                S_PARAM: if (cap_in && (own_in || wait_cnt == WAIT_W'(SB_HOLD))) begin
                     pl_inband_pres <= 1'b1;
                     pl_clk_req     <= 1'b1;
                     st             <= S_PROTUP;
@@ -237,13 +257,15 @@ module ucie_adapter_lsm
                 default: ;
             endcase
 
-            // The partner misses our capabilities although we have sent them: they got lost. (Up to
-            // PARAM they are still to come or on their way.)
+            // The partner misses our capabilities or vendor message although we have sent them: they got lost. (Up to
+            // PARAM they are still to come or on their way, or repeated without being asked for.)
             if (got_want && st != S_RESET && st != S_WAKE && st != S_PHYUP && st != S_PARAM) begin
                 put_cap  <= 1'b1;
                 put_want <= 1'b0;
             end
-            if (fall) {rsp_in, req_out, rsp_out} <= '0;
+            // What was said before counts no more. An answer that comes while the RDI is down is an old one, because
+            // our request goes out only when it is up. A request may be new: the partner may be up earlier.
+            if (!up) {rsp_in, req_out, rsp_out} <= '0;
             if (fall) req_in <= got_req;
 
             if (fault != E_NONE && st != S_ERROR) begin
@@ -264,6 +286,8 @@ module ucie_adapter_lsm
     logic [1:0] ready;                          // two clock edges in reset: before that the registers hold anything
     initial ready = '0;
     always @(posedge clk) if (!rst_n) ready <= {ready[0], 1'b1};
+    if (SB_REPEAT >= SB_HOLD || SB_HOLD >= SB_LIMIT) begin : g_bad $error("SB_REPEAT < SB_HOLD < SB_LIMIT is needed"); end
+    a_old:       assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) !up |=> !rsp_in);
     a_stall_rdi: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) $rose(r_lp_stallack) |-> $past(r_pl_stallreq));
     a_stall_fdi: assert property (@(posedge clk) disable iff (!rst_n || !ready[1])
         $fell(pl_stallreq) |-> $past(lp_stallack) || pl_state_sts == ST_LINKERROR);

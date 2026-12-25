@@ -11,11 +11,11 @@ from collections import deque
 from pathlib import Path
 
 import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge, Timer
+from cocotb.triggers import FallingEdge
 
 import fields
-from model import (ASK, BAD, CLEAR, DONE, ERASE, ERFAIL, FAIL, FREE, FULL, LETGO, NONE, OPEN, SWAP, TABLE, USED, Entry, Model, Phy, Wrong, need)
+from model import (ASK, BAD, CLEAR, DONE, ERASE, ERFAIL, FAIL, FREE, FULL, LETGO, NONE, OPEN, SWAP, TABLE, USED, Entry, Model, Phy, Settings, Wrong, need)
+from start import power_up
 
 P = dict(p.split("=") for p in os.environ["BLK_PARAMS"].split(",") if p)
 PL_LG, BLK_LG, LB_W, SPARES = (int(P.get(k, d)) for k, d in (("PL_LG", 4), ("BLK_LG", 3), ("LB_W", 3), ("SPARES", 2)))
@@ -28,6 +28,7 @@ STEPS, KINDS = fields.steps((Path(os.environ["RTL"]) / "hbf_blk_eng.sv").read_te
 PB = fields.PB_W
 WAIT_EV = 16                                # cycles between the last read of a block and what makes it change hands
 LONG = 40 * NP * NB + 20000                 # more than everything that goes through the tables takes
+QUEUE = 2000                                # cycles that a report about too many reads may wait for the engine
 
 
 def num(b, p):
@@ -48,6 +49,9 @@ class Bench:
         self.last = dict.fromkeys(("st", "kind", "s_b", "s_bo", "s_p", "s_pg", "s_second", "s_phys", "er_valid"), 0)
         self.last["st"] = "IDLE"
         self.settings(wls=wls, keep=keep, rd_limit=rd_limit, lost_limit=lost_limit)
+        self.now = Settings(wls, keep, lost_limit, rd_limit)    # what the engine sees of them in this cycle
+        self.at = {}                        # {state of the engine: what it saw when it was last in it}
+        self.limits = deque()               # (cycle, rd_limit): since when it is as it is
         self.forget()
         self.latency = {}
         self.erased = []
@@ -56,15 +60,8 @@ class Bench:
         self.work = {}                      # {what: cycles since when it is under way}
 
     def settings(self, **kw):
-        for k, v in kw.items():
-            setattr(self.m, k, v)
-        self.inp |= dict(cfg_wls=self.m.wls, cfg_keep=self.m.keep, cfg_rd_limit=self.m.rd_limit, cfg_lost_limit=self.m.lost_limit)
-
-    async def change(self, **kw):
-        """Settings, when no read is under way that could still be judged by the old ones."""
-        await self.until(lambda: not any(self.evq), "ev_ready")
-        await self.cycle(30)
-        self.settings(**kw)
+        """At any time, whatever is under way: each decision is judged by what the engine sees in that cycle."""
+        self.inp |= {f"cfg_{k}": v for k, v in kw.items()}
 
     def forget(self):
         """Everything that is under way in the bench, at the beginning and after a reset."""
@@ -154,7 +151,9 @@ class Bench:
     def step(self, i, o):
         m, was = self.m, self.last
         st, kind = STEPS[o("st")], KINDS[o("kind")]
-        b, bo, p, g = (was[k] for k in ("s_b", "s_bo", "s_p", "s_pg"))
+        b, bo, p, g, k, s = (was[x] for x in ("s_b", "s_bo", "s_p", "s_pg", "kind", "st"))
+        if s in ("ACT", "PUT", "NON3", "DEC"):
+            m.at = dict(choice=self.at.get("SEL"), entry=self.at.get(s), drop=(self.at.get("NON1"), self.at.get("NON2")))
         if o("wa_valid"):
             need(self.asked is not None, "an answer without a question")
             op, wb, wp, wg, then, t0 = self.asked
@@ -165,14 +164,15 @@ class Bench:
             self.work["question"] = 0
             if then:
                 then(*ans)
-        k, s = was["kind"], was["st"]
+        if s == "REL":
+            m.leave(self.at["REL"].lost_limit)
         passed = s == "DEC" and st == "IDLE"
         if k == "K_UE" and (s == "ACT" or passed):
             self.heard(b, p, g)
         if k == "K_UE" and s == "ACT":
             m.lost(b, p, g)
         elif k == "K_OV" and s == "DEC":
-            m.too_often(b, p, was["s_phys"])
+            m.too_often(b, p, was["s_phys"], min(x for _, x in self.limits))
         elif k in ("K_SWAP", "K_FREE", "K_MARK", "K_CLEAR") and passed:
             m.pass_over(k, b, bo, p)
         elif s == "ACT" and k == "K_SWAP":
@@ -191,11 +191,20 @@ class Bench:
         if o("tab_dirty"):
             self.dirt += 1
         if st == "IDLE" and not self.inp.get("own"):    # the step before this cycle has shown all it did
+            need(not m.leaving, "blocks that were not released:", m.leaving)
             need(bool(self.dirt) == bool(m.dirty), f"tab_dirty {self.dirt} times, {m.dirty} blocks became bad or retired")
             self.dirt = m.dirty = 0
         if o("ad_done"):
             m.finish(o("ad_dop"), o("ad_status"), o("ad_left"))
             self.done[o("ad_dop")] = (o("ad_status"), o("ad_left"))
+        if st == "RD1":                         # a new step of the engine
+            self.at.clear()
+        v = o("s_cfg")
+        self.at[st] = self.now = Settings(v >> 23, v >> 22 & 1, v >> 20 & 3, v & 0xFFFFF)
+        if not self.limits or self.limits[-1][1] != self.now.rd_limit:
+            self.limits.append((self.k, self.now.rd_limit))
+        while len(self.limits) > 1 and self.limits[1][0] < self.k - QUEUE:
+            self.limits.popleft()
         self.last = dict(st=st, kind=kind, er_valid=o("er_valid") and not i("er_ready"),
                          **{x: o(x) for x in ("s_b", "s_bo", "s_p", "s_pg", "s_second", "s_phys")})
 
@@ -392,11 +401,9 @@ class Bench:
 
     # ---------------------------------------------------------------- longer things
     async def start(self, tables=None):
-        cocotb.start_soon(Clock(self.d.clk, 1, "ns").start())
-        self.d.rst_n.value = 0
         self.d.misuse.value = 0
         self.drive()
-        await Timer(5, "ns")
+        await power_up(self.d.clk, self.d.rst_n)
         await FallingEdge(self.d.clk)
         self.d.rst_n.value = 1
         self.inp |= dict(own=1)
@@ -415,7 +422,7 @@ class Bench:
 
     async def walk(self):
         await self.cycle(8)
-        self.m.walk()
+        self.m.walk(self.now.lost_limit)
         self.inp["walk"] = 1
         t0 = self.k
         await self.until(lambda: self.walked, "walk_done", LONG)
@@ -448,7 +455,8 @@ class Bench:
             e = m.e[b, p]
             if op == ERFAIL or op == OPEN:
                 mine = m.op[p][1] if m.opening(b, p) else e.phys
-                self.torn = {(p, n): {"state"} for n in range(NX) if (op == ERFAIL and n == mine) or m.weak(m.f[p][n])}
+                limits = [self.at[x].lost_limit for x in ("NON1", "NON2") if x in self.at]
+                self.torn = {(p, n): {"state"} for n in range(NX) if (op == ERFAIL and n == mine) or any(m.weak(m.f[p][n], x) for x in limits)}
             elif op == DONE and g == 0:
                 self.torn = {(p, m.op[p][1] if m.opening(b, p) else e.phys): {"reads"}}
         elif was["kind"] == "K_CLEAR":

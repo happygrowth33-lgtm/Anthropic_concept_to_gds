@@ -48,9 +48,11 @@ module tb_ucie_adapter #(
     input  wire  [1:0]         mem_hit,         // flip one bit in the retry buffer of this side
     input  wire  [10:0]        mem_bit,
     input  wire  [1:0]         swap_cap,        // sideband of this side: capabilities without retry
-    input  wire  [1:0]         hurt_cap,        // a wrong bit in the first capabilities of this side
     input  wire  [1:0]         die_rst,         // reset of this side alone, protocol layer and adapter
     input  wire                sb_alien,        // packets for others between those for the adapter, see sb_mixer
+    input  wire  [1:0]         sb_late,         // with sb_alien, one cycle: a Rsp.Active out of the past comes to this side
+    input  wire  [1:0]         sb_fake,         // with sb_alien, one cycle: a damaged packet whose data read like a Req.Active
+    input  wire                sb_fake2,        // the same with one packet more in between
 
     output logic [1:0][3:0]    state,           // at the FDI
     output logic [1:0][31:0]   n_sent,          // by sending side: accepted at the FDI
@@ -102,24 +104,20 @@ module tb_ucie_adapter #(
             .lat_min(lat_min[s]), .lat_max(lat_max[s]), .lat_sum(lat_sum[s]));
 
         sb_mixer u_mixer (
-            .clk, .rst_n(rst_n && !die_rst[s]), .on(sb_alien), .phy(p_pl_cfg[s]), .phy_vld(p_pl_cfg_vld[s]), .phy_crd(p_lp_cfg_crd[s]),
+            .clk, .rst_n(rst_n && !die_rst[s]), .on(sb_alien), .late(sb_late[s]), .fake(sb_fake[s]), .fake2(sb_fake2), .phy(p_pl_cfg[s]), .phy_vld(p_pl_cfg_vld[s]), .phy_crd(p_lp_cfg_crd[s]),
             .cfg(r_pl_cfg[s]), .cfg_vld(r_pl_cfg_vld[s]), .cfg_crd(r_lp_cfg_crd[s]), .n(n_alien[s]));
 
         // A partner without retry: bit 5 of the capabilities taken out and the parity of the data corrected with it.
-        // Or the same bit damaged on the way: parity wrong, and only the first time.
         logic [1:0] w;
-        logic       cap, cap_q, hurt;
-        assign cap  = w == 2'd0 ? r_lp_cfg[s][4:0] == 5'b11011 : cap_q;
-        assign hurt = swap_cap[s] || (hurt_cap[s] && !once);
-        logic       once;
+        logic       cap, cap_q;
+        assign cap = w == 2'd0 ? r_lp_cfg[s][4:0] == 5'b11011 : cap_q;
         always_ff @(posedge clk or negedge rst_n)
-            if (!rst_n) begin w <= '0; cap_q <= 1'b0; once <= 1'b0; end
+            if (!rst_n) begin w <= '0; cap_q <= 1'b0; end
             else if (r_lp_cfg_vld[s]) begin
                 cap_q <= cap;
                 w     <= w == (cap ? 2'd3 : 2'd1) ? 2'd0 : w + 2'd1;
-                once  <= once || (cap && w == 2'd3);
             end
-        assign m_lp_cfg[s] = r_lp_cfg[s] ^ (cap && w == 2'd2 && hurt ? 32'h20 : cap && w == 2'd1 && swap_cap[s] ? 32'h8000_0000 : 32'h0);
+        assign m_lp_cfg[s] = r_lp_cfg[s] ^ (!cap || !swap_cap[s] ? 32'h0 : w == 2'd2 ? 32'h20 : w == 2'd1 ? 32'h8000_0000 : 32'h0);
     end
 
     logic [31:0] ps [2], ph [2];
@@ -263,9 +261,17 @@ endmodule
 // Packets on the way from the PHY to the adapter, and with `on` others among them that are not for the adapter: accesses
 // to registers, completions, the vendor packet of HBF, messages for the PHY that look like ours but for the receiver, a
 // request the adapter does not know. Their credits end here, the PHY gets only those of its own packets.
-// Types and which of them carry data: HBF specification, table 14.
+// A pulse on `late` puts in one Rsp.Active, as a PHY would that delivers an old message after the return to Active.
+// A pulse on `fake` puts in what a PHY makes of a message with data whose opcode has lost the bit "data follow": the
+// header with wrong parity, then the data as a packet of their own, here with everything a Req.Active needs. With
+// `fake2` those first data read like a header with data and take the next header with them, so that the data of that
+// second message stand alone in the same way.
+// Types and which of them carry data: HBF specification, table 14. Layout, parity and codes: from the UCIe generator of
+// UC Berkeley (files and commit in rtl/ucie/ucie_adapter_pkg.sv),
+//   Copyright (c) 2026, The Regents of the University of California (Regents)
+//   BSD 3-Clause License, see third_party/ucb-ucie/LICENSE
 module sb_mixer (
-    input  wire         clk, rst_n, on,
+    input  wire         clk, rst_n, on, late, fake, fake2,
     input  wire  [31:0] phy,
     input  wire         phy_vld,
     output logic        phy_crd,
@@ -277,6 +283,7 @@ module sb_mixer (
     logic [31:0]  words [$];                    // of the PHY, waiting
     logic         theirs [$];                   // packets handed over whose credit has not come back: of the PHY?
     logic [127:0] pkt;
+    logic [127:0] mine [$];                     // packets put in on a pulse, one directly behind the other
     int           left, size;
     logic [31:0]  m_cfg;
     logic         m_vld, m_crd;
@@ -309,15 +316,36 @@ module sb_mixer (
         other[63] = ^other[127:64];
     endfunction
 
+    // header of a message from the other adapter
+    function automatic logic [63:0] head(input logic [4:0] op, input logic [7:0] code, input logic [7:0] sub, input logic [63:0] data);
+        head        = '0;
+        head[4:0]   = op; head[21:14] = code; head[31:29] = 3'b001; head[39:32] = sub; head[58:56] = 3'b101;
+        head[62]    = ^head[61:0];
+        head[63]    = ^data;
+    endfunction
+    localparam logic [63:0] LOST [3] = '{64'h1, 64'h4, 64'h8};  // one of these bits wrong, and 11011 is not a packet with data
+
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            words.delete(); theirs.delete(); left = 0;
+            words.delete(); theirs.delete(); mine.delete(); left = 0;
             m_vld <= 1'b0; m_crd <= 1'b0; n <= '0;
         end else if (on) begin
             if (phy_vld) words.push_back(phy);
+            if (late) mine.push_back({64'd0, head(5'b10010, 8'h04, 8'h01, '0)});
+            if (fake) begin
+                automatic logic [63:0] req  = head(5'b10010, 8'h03, 8'h01, '0);
+                automatic logic [63:0] more = head(5'b11011, 8'h02, 8'h00, req);
+                mine.push_back({64'd0, head(5'b11011, 8'h02, 8'h00, fake2 ? more : req) ^ LOST[$urandom_range(2)]});
+                if (fake2) mine.push_back({more, more});
+                mine.push_back({64'd0, req});
+            end
             if (left == 0) begin
                 size = words.size() == 0 ? 0 : with_data(words[0][4:0]) ? 4 : 2;
-                if ($urandom_range(7) == 0) begin
+                if (mine.size() != 0) begin
+                    pkt  = mine.pop_front();
+                    left = with_data(pkt[4:0]) ? 4 : 2;
+                    theirs.push_back(1'b0);
+                end else if ($urandom_range(7) == 0) begin
                     pkt  = other();
                     left = with_data(pkt[4:0]) ? 4 : 2;
                     theirs.push_back(1'b0);
@@ -335,7 +363,10 @@ module sb_mixer (
                 left--;
             end
             m_crd <= 1'b0;
-            if (cfg_crd) m_crd <= theirs.pop_front();
+            if (cfg_crd) begin
+                assert (theirs.size() != 0) else $error("the adapter gives back a credit it does not have");
+                m_crd <= theirs.pop_front();
+            end
         end
 endmodule
 

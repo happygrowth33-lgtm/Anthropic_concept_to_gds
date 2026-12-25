@@ -1,13 +1,15 @@
 > **Notes of the designer of this block**, written for the other designers while the work went on. `$S` = their scratch folder, which is not in this repository.
 
-# Write path of a channel: `hbf_wr_core` (+ `hbf_wr_*`) and `hbf_scr` (owner wr) - RTL finished, long runs under way (25 Dec 08:45)
+# Write path of a channel: `hbf_wr_core` (+ `hbf_wr_*`) and `hbf_scr` (owner wr) - RTL finished, last runs under way (25 Dec 10:45)
 
 RTL `rtl/hbf/`: `hbf_wr_pkg` (codes), `hbf_wr_core` (wrapper with all memories; port list and rules in its header) = `hbf_wr_in` (AW, W) + `hbf_wr_dir` (table of the pages that wait) + `hbf_wr_ans` (B) + `hbf_wr_pln` (planes)
 + `hbf_wr_ld` (scramble, encode, load, commands) + `hbf_wr_fw` (reads of pages that wait); `hbf_scr`. Tests: `tb/hbf_wr` (`run.py`, `mutate.py`, `synth.py`), results: `results/hbf_wr_*.json`.
 Sources of a channel besides these: packages, `hbf_fifo`, `hbf_rr`, `ram_1r1w`, `hbf_ram_bw`, `bch_enc`.
 
-**Last change of the RTL: 25 Dec 08:33, only `hbf_wr_pln.sv`, no port** (layout engineer `write`: please take the file again, 07:20 -> 08:33; everything else in rtl/hbf/hbf_wr_*.sv and hbf_scr.sv is unchanged since 07:20). `n_take` counts a plane until its first command has really begun, not only until
-the loader has the job: with all planes at once a plane was away for its program + 185 cycles, now + 138 at most (limit 200), so there is room for registers on long ways: every cycle more on the way there or back costs one.
+**Last change of the RTL: 25 Dec 10:24, `hbf_wr_dir.sv` and `hbf_wr_ans.sv`, no port** (layout engineer `write`: please take both files again, and `hbf_wr_pln.sv` if yours is older than 08:33; everything else in rtl/hbf/hbf_wr_*.sv and hbf_scr.sv is unchanged since 07:20).
+- 10:24 `hbf_wr_dir`: with the largest time limit (`cfg_t_collect` all ones) a page that never becomes complete was never given up; one line. `hbf_wr_ans`: `p2_free` is declared before its use (yosys-slang reads all files of this part to the letter of the standard now);
+  `al_ready` no longer depends on `al_valid`: same behaviour in every cycle, but the longest path of the layout, out of `hbf_wr_dir` and back into it, loses its first half.
+- 08:33 `hbf_wr_pln`: `n_take` counts a plane until its first command has really begun: with all planes at once a plane was away for its program + 185 cycles, now + 141 at most (limit 200), so there is room for registers on long ways: every cycle more on the way there or back costs one.
 
 ## Interface: what differs from hbf_die.md 3.4
 1. **Since 07:20 input `rd_pend[NP]`** (it is in the list of 3.4, my first port list had left it out; connected in `hbf_channel` since 07:23). A plane that was given back is not taken again before a read that waits for it has had its turn (review "data" of 06:41, finding 7; at most 3 to 4 x 2**16 cycles).

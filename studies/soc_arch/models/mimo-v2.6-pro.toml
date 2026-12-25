@@ -1,0 +1,57 @@
+format = 1
+
+[model]
+name = "MiMo-V2.6-Pro"
+date = "2026-08"
+hidden = 6144
+vocab = 152576
+context = 1048576
+layers = "full_dense (window*6 full)*9 window*6"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 384
+choices = 8
+input = 6144
+width = 2048
+shared = 0
+weight = "fp4_32"                   # stored in 4 bits, computed in FP8
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.window]
+attention = { kind = "gqa", heads = 128, kv = 8, dim = 192, value = 128, rope = 64, reads = [{ from = "window", count = 128 }], sink = true }
+experts = true
+
+[layer.full]
+attention = { kind = "gqa", heads = 128, kv = 8, dim = 192, value = 128, rope = 64, reads = [{ from = "all" }], sink = true }
+experts = true
+
+[layer.full_dense]
+attention = { kind = "gqa", heads = 128, kv = 8, dim = 192, value = 128, rope = 64, reads = [{ from = "all" }], sink = true }
+ffn = 24576
+
+[draft]
+kind = "block"                      # DFlash
+layers = 5
+tokens = 7
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 5000000.0
+
+[published]
+checkpoint_gb = 566
+total_b = 1020
+active_b = 42
+
+[source]
+sizes = "vLLM recipes, XiaomiMiMo/MiMo-V2.6-Pro-RL.yaml: 1.02T total, 42B active, 70 layers, 384 experts, 8 per token, window 128"
+assumed = ["hidden 6144, expert width 2048 and 128 query heads: chosen because they fit both published totals", "dense width", "order of the ten global layers"]

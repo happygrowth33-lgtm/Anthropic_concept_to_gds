@@ -1,0 +1,48 @@
+format = 1
+
+[model]
+name = "Qwen3-235B-A22B"
+date = "2025-07"
+hidden = 4096
+vocab = 151936
+context = 262144
+layers = "moe*94"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 128
+choices = 8
+input = 4096
+width = 1536
+shared = 0
+weight = "bf16"
+weight_run = "fp4_32"
+build_fp4 = "nvidia/Qwen3-235B-A22B-Instruct-2507-NVFP4"
+act = "bf16"
+function = "silu"
+router = "softmax"
+router_bias = false
+router_norm = true
+
+[layer.moe]
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 128, rope = 128, qk_norm = 1, reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "none"
+tokens = 5
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+
+[published]
+total_b = 235
+active_b = 22
+
+[source]
+shape = "https://arxiv.org/abs/2505.09388"
+assumed = ["a draft model of five layers", "accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32"]

@@ -146,7 +146,7 @@ module hbf_side #(
 `else
     // ------------------------------------------------------------ the complete channel
     localparam int NP = 1 << PL_LG;
-    logic                       pwr_i, cold, kept, tables_ok, ao_valid, ao_ack, ao_we;
+    logic                       pwr_i, cold, first, kept, tables_ok, ao_valid, ao_ack, ao_we;
     logic [3:0]                 ao_t, w_pass, wr_i;
     logic [11:0]                ao_addr;
     logic [31:0]                ao_wdata, ao_rdata, ao_mem [1024];
@@ -163,13 +163,17 @@ module hbf_side #(
     assign w_ready = wr_i & w_pass;
     always_comb hbf_top_env::dark = !pwr_i;     // memories lose their contents without power
 
-    // The block tables count as long as there was power since the channel has last had them ready.
+    // The block tables count as long as there was power since the channel has last had them ready. `first` is 1 from a loss of
+    // the power until the channel has been out of its reset for 128 cycles, as in tb/hbf_top.
+    logic [7:0]                 ran;
     always_ff @(posedge clk or negedge pwr_i)
         if (!pwr_i) begin
-            kept <= 1'b0; cold <= 1'b1; ao_t <= '0; ao_ack <= 1'b0;
+            kept <= 1'b0; cold <= 1'b1; ran <= '0; first <= 1'b1; ao_t <= '0; ao_ack <= 1'b0;
         end else begin
             if (!rst_i)         cold <= !kept;
             else if (tables_ok) kept <= 1'b1;
+            if (!ran[7])        ran  <= rst_i ? ran + 8'd1 : '0;
+            first  <= !ran[7];
             ao_t   <= ao_valid && !ao_ack ? ao_t + 4'd1 : '0;
             ao_ack <= ao_valid && !ao_ack && ao_t == 4'd9;
             if (ao_t == 4'd9 && ao_we) ao_mem[ao_addr[11:2]] <= ao_wdata;
@@ -177,7 +181,7 @@ module hbf_side #(
         end
 
     hbf_channel #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) u_ch (
-        .clk, .rst_n(rst_i), .cold,
+        .clk, .rst_n(rst_i), .cold, .first,
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid(rv), .r_ready(r_ready & r_pass), .r_id, .r_data, .r_resp(), .r_last, .r_user,
         .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid(w_valid & w_pass), .w_ready(wr_i), .w_data, .w_last,

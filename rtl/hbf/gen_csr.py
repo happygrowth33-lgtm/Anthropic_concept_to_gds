@@ -154,7 +154,8 @@ REGS = [
         (15, 8, "STEP", "RW", 16, 0, "integral part: share per 0.5 C and period, 1/65536"),
         (7, 0, "SHUT", "RW", 210, 0, "shutdown at this temperature, 0.5 C from 0 C; 0: never"),
     ]),
-    (0x344, 4, "THPER", 0, [(23, 0, "PERIOD", "RW", 100_000, 0, "cycles between two steps of the temperature control")]),
+    (0x344, 4, "THPER", 0, [(23, 0, "PERIOD", "RW", 100_000, 0, "cycles between two steps of the temperature control. A step takes 40: with less "
+                                                                        "than that one follows right behind the other")]),
     (0x348, 4, "THGAP", 0, [
         (31, 16, "MAX", "RW", 2048, 0, "largest gap between two senses in light throttling, cycles"),
         (15, 0, "MIN", "RW", 21, 0, "gap at full rate"),
@@ -166,8 +167,8 @@ REGS = [
         (16, 16, "RESET", "RO", None, 0, "a reset has been asked for with BUCR"),
         (13, 13, "SAFE", "RO", None, 0, "the contents would survive a loss of power now: a stop has saved the tables"),
         (12, 10, "START", "RO", None, 0, "last start: 0 not finished, 1 new device, 2 tables loaded, data lost, 3 tables loaded, data kept, "
-                                         "4 without loss of power, 5 no tables found, made new: blocks that have gone bad since delivery are "
-                                         "forgotten, too, and are found again when they fail"),
+                                         "4 without loss of power, 5 no copy could be read, tables made new: bad and retired blocks and wear "
+                                         "counts are forgotten, too, the host has to use its own list"),
         (9, 8, "SHST", "RO", None, 0, "as BUCSTS"),
         (7, 7, "RDWAIT", "RO", None, 0, "new values of RDCFG or TMR1 wait until no flash command is under way"),
         (6, 6, "STOP", "RO", None, 0, "a stop is wanted"),

@@ -12,6 +12,10 @@
 //   remainder crc_num(n)    the sender has put the number n into the CRC, see ucie_adapter_pkg.
 //                           Every flit then proves its own number, so one that vanishes or comes
 //                           twice cannot be mistaken for its neighbour.
+//
+// 0 is not a number. The open documents do not say what to do with it, so nothing that could lose a flit: an Ack or
+// Nak with 0 says nothing (taken for the number before 1, it would release flits that never arrived), and a plain flit
+// that calls itself 0 is asked for again. Both are counted with the damaged flits.
 `default_nettype none
 module ucie_adapter_rx
     import ucie_adapter_pkg::*;
@@ -45,7 +49,7 @@ module ucie_adapter_rx
     output logic [7:0]        ack_num,
     // for the counters, one pulse per event
     output logic              ev_good,          // payload flit kept
-    output logic              ev_crc,           // CRC or framing error
+    output logic              ev_crc,           // CRC or framing error, or the number 0
     output logic              ev_seq            // good, but flits before it are missing
 );
     localparam int PEND_W = $clog2(ACK_FLITS + 1);
@@ -105,7 +109,7 @@ module ucie_adapter_rx
 
     // ------------------------------------------------------------ second cycle: what else it says
     logic             d_v, d_ok, d_nop, d_hold;
-    logic [1:0]       d_kind;
+    logic             d_says, d_nak, d_zero;    // Ack or Nak; Nak; the number in the header is 0
     logic [7:0]       d_hdr, d_num;             // number in the header; number of the flit itself
     logic             d_known;                  // the flit tells its number
     logic             good, gap, old, back, ask;
@@ -117,11 +121,13 @@ module ucie_adapter_rx
         if (!rst_n) d_v <= 1'b0;
         else        d_v <= c_v && link_up;
     always_ff @(posedge clk) begin
-        d_ok    <= !c_err && rem0 == rem1 && num_valid(rem0);
+        d_ok    <= !c_err && rem0 == rem1 && num_valid(rem0) && !(rem0 == '0 && c_kind == K_EXPL && c_num == '0);
         d_num   <= rem0 == '0 ? c_num : num_read(rem0);
-        d_known <= rem0 == '0 ? c_num != '0 && c_kind == K_EXPL : 1'b1;     // a plain Ack flit does not tell
+        d_known <= rem0 != '0 || c_kind == K_EXPL;                          // a plain Ack flit does not tell
         d_hdr   <= c_num;
-        d_kind  <= c_kind;
+        d_zero  <= c_num == '0;
+        d_says  <= (c_kind == K_ACK || c_kind == K_NAK) && c_num != '0;
+        d_nak   <= c_kind == K_NAK;
         d_nop   <= c_nop;
         d_hold  <= hold;
     end
@@ -136,8 +142,8 @@ module ucie_adapter_rx
     assign back    = gap && seen_v && (gain == '0 ? !d_nop : gain >= 8'(MAX_UNACKED));
     assign ask     = (d_v && !good && !asked) || (gap && !asked) || back;
 
-    assign ack_v   = good && (d_kind == K_ACK || d_kind == K_NAK);
-    assign ack_nak = d_kind == K_NAK;
+    assign ack_v   = good && d_says;
+    assign ack_nak = d_nak;
     assign ack_num = d_hdr;
 
     always_ff @(posedge clk or negedge rst_n)
@@ -172,7 +178,7 @@ module ucie_adapter_rx
         end
 
     assign ev_good = take;
-    assign ev_crc  = d_v && !good;
+    assign ev_crc  = d_v && (!good || d_zero);
     assign ev_seq  = gap && !asked && !hold;
 
 `ifndef SYNTHESIS

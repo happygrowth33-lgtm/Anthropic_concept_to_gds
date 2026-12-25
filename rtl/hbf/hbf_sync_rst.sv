@@ -6,29 +6,16 @@
 //
 // Every reset domain of the die has exactly one of these at its root.
 `default_nettype none
-module hbf_sync_rst #(
-    parameter int STAGES = 3
-) (
+module hbf_sync_rst (
     input  wire   clk,
     input  wire   arst_n,                       // both from flip-flops: no spikes
     input  wire   srst_n,                       // any clock; low for more than two cycles of clk
     output logic  rst_n
 );
-    logic [STAGES-2:0] s;
-    logic              seen;                    // srst_n as the first flip-flop sees it
+    logic s;
+    hbf_sync_ff u_ff (.clk, .rst_n(arst_n), .d(srst_n), .q(s));     // in hbf_sync.sv
     always_ff @(posedge clk or negedge arst_n)
-        if (!arst_n) {rst_n, s} <= '0;
-        else         {rst_n, s} <= {s, seen};
-
-`ifdef HBF_CDC_RANDOM
-    logic held, chance;                         // as in hbf_sync
-    always_ff @(posedge clk) begin
-        held   <= srst_n ^ seen;
-        chance <= 1'($urandom());
-    end
-    assign seen = srst_n ^ ((srst_n ^ s[0]) & chance & !held);
-`else
-    assign seen = srst_n;
-`endif
+        if (!arst_n) rst_n <= 1'b0;
+        else         rst_n <= s;                // a third one, because everything hangs on it
 endmodule
 `default_nettype wire

@@ -37,7 +37,7 @@ module core_dies
     output logic [1:0]                  shst,
     output logic [15:0]                 starts, chan, wrong,
     output logic [31:0]                 n_reads, n_writes, n_wbeats, flushed,
-    output logic [11:0][15:0]           events
+    output logic [12:0][15:0]           events
 );
     chan_cfg_t cfg;
     chan_sts_t sts;

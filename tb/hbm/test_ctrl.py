@@ -293,6 +293,41 @@ async def random_mix(dut):
 
 
 @cocotb.test()
+async def reset_forgets_everything(dut):
+    """The same requests after a reset give the same commands in the same cycles, whatever the streams did before it, and
+    whatever the registers held when the power came (PLUS=+verilator+rand+reset+1 or 2 with VLT_ARGS=--x-initial unique)."""
+    def commands():
+        v = lambda *names: tuple(int(getattr(dut, n).value) for n in names)
+        row = v("ph_row_op", "ph_row_lane", "ph_row_pb", "ph_row_row") if int(dut.ph_row_v.value) else None
+        return (v("hw_ready", "hr_ready", "kr_ready", "hd_valid", "kd_valid"),
+                row if row is None or row[0] == 0 else row[:3],         # only an activate has a row address
+                v("ph_col_p", "ph_col_wr", "ph_col_ap", "ph_col_pb", "ph_col_col", "ph_col_m") if int(dut.ph_col_v.value) else None)
+
+    first = None
+    for lap, last in enumerate((None, 23, 4, 8, 11, 2, 15, 19)):    # place of the last rows before the reset, in the order of the streams
+        c = await client(dut, 13, w_hi=1)
+        for i in range(192):                    # all three ports want rows before the first one can be opened
+            c.write(64 * 24 * 30 + 64 * 5 + i)
+            c.read(64 * 24 * 50 + 64 * 9 + i)
+        for i in range(8):
+            c.block(4 * (24 * 70 + 2) + i)
+        log = []
+        for _ in range(800):
+            await c.cycle()
+            log.append(commands())
+        first = first or log
+        for t, (old, new) in enumerate(zip(first, log)):
+            assert old == new, f"lap {lap}: {new} instead of {old} in cycle {t}"
+        assert sum(x[1] is not None for x in log) > 12 and sum(x[2] is not None for x in log) > 200, "too little traffic to show anything"
+        await c.finish()
+        for i in range(64):                     # and what the next reset has to forget
+            c.write(64 * (24 * 90 + (last or 0)) + i)
+            c.read(64 * (24 * 91 + (last or 0) + lap % 3) + i)
+        await c.finish()
+        clean(snap(dut), f"lap {lap}")
+
+
+@cocotb.test()
 async def tags(dut):
     """32 blocks on their way; every tag comes back once, words of a block are not mixed."""
     c = await client(dut, 5)

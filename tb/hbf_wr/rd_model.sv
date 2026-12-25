@@ -4,6 +4,9 @@
 // take what comes on fw_*; if not, sense it, if the plane is not taken, and fetch it. Everything goes to the log. A sense can
 // still begin 3 cycles after wr_busy has gone up, rd_lat shows it one cycle later: the latest that the contract allows.
 //
+// A page that was sensed stays in one of two buffers of its plane, as in hbf_rd_core, until inv_* takes it out or the place is
+// needed. A read of such a page is served from there and asks nobody: it goes to the log with the time of its sense.
+//
 // Besides these, reads that wait for a plane like in a channel that is throttled: each has its turn after a number of
 // cycles in which the plane was free (cfg_turn at most), and then uses it. If it waited already when the write path gave
 // the plane back, it must have its turn before the plane is taken again, unless this takes more than 3 x 2**16 cycles.
@@ -45,6 +48,9 @@ module rd_model
     input  wire  [4:0]                      fw_pair,
     input  wire  [1:0]                      fw_there,
     input  wire  [1:0][511:0]               fw_data,
+    input  wire                             inv_valid,      // pages that leave the buffers
+    input  wire  [PAGE_W-1:0]               inv_page,
+    input  wire                             inv_block,
     input  wire  [(1<<PL_LG)-1:0]           wr_busy,
     output logic [(1<<PL_LG)-1:0]           rd_lat,
     output logic [(1<<PL_LG)-1:0]           rd_pend,
@@ -79,6 +85,12 @@ module rd_model
     logic [PAGE_W-1:0]  pg      [NP];
     int                 want    [2*NP];                     // pair that a page buffer waits for, -1: none
     logic [PAGE_W-1:0]  recent  [32];
+    typedef struct packed {
+        logic               ok;
+        logic [PAGE_W-1:0]  page;
+        logic [47:0]        t;                              // cycle of the look-up that led to the sense
+    } held_t;
+    held_t              held    [2*NP];                     // page buffers, 2 for each plane
     int                 n_rec;
     logic [NP-1:0]      b1, b2, b3;                         // wr_busy, 3 cycles old
     int                 cur     [2];                        // plane that is being fetched
@@ -120,6 +132,7 @@ module rd_model
             rd_pend  <= '0;
             early    = '0;
             for (int p = 0; p < NP; p++) turn[p] = 0;
+            for (int i = 0; i < 2 * NP; i++) held[i] = '0;
             {b1, b2, b3} <= '1;
         end else begin
             {b1, b2, b3} <= {wr_busy, b1, b2};
@@ -155,9 +168,15 @@ module rd_model
                 recent[n_rec % 32] = aw_addr[p][12 +: PAGE_W];
                 n_rec++;
             end
+            // ---- pages that leave the buffers, also if they are still on their way from the array
+            if (inv_valid)
+                for (int i = 0; i < 2 * NP; i++)
+                    if (inv_block ? {held[i].page[PAGE_W-1:PL_LG+BLK_LG], held[i].page[PL_LG-1:0]} == {inv_page[PAGE_W-1:PL_LG+BLK_LG], inv_page[PL_LG-1:0]}
+                                  : held[i].page == inv_page) held[i].ok = 1'b0;
             // ---- the answer of a look-up
             if (q1) begin
                 automatic int p = int'(q1_page[PL_LG-1:0]);
+                automatic int n;
                 $fwrite(fd, "K %0d %0d %0d %0d %0d\n", now - 1, q1_page, q1_tag, pw_hit, pw_part);
                 if (pw_hit && pw_part) want[q1_tag] = 0;
                 else if (!pw_hit && st[p] == R_IDLE && !b3[p] && np_idle[p] && !rc_valid[p % 2] && 23'(q1_page >> IN_W) == '0
@@ -170,6 +189,9 @@ module rd_model
                     rc_row[p % 2]   <= q1_page[PAGE_W-1:PL_LG];
                     rc_lvl[p % 2]   <= '0;
                     $fwrite(fd, "s %0d %0d\n", now - 1, q1_page);
+                    n = 2 * p + int'($urandom_range(1));
+                    for (int i = 2 * p; i < 2 * p + 2; i++) if (!held[i].ok || held[i].page == q1_page) n = i;     // a free place first
+                    held[n] = '{ok: 1'b1, page: q1_page, t: now - 1};
                 end
             end
             q1 = 0;
@@ -178,8 +200,13 @@ module rd_model
             if (look_go || int'($urandom_range(999)) < int'(cfg_pw_pm)) begin
                 automatic logic [PAGE_W-1:0] x = PAGE_W'($urandom_range((1 << IN_W) - 1));
                 automatic logic [PL_LG:0] t;
+                automatic held_t h = held[$urandom_range(2 * NP - 1)];
                 if (n_rec > 0 && $urandom_range(3) != 0) x = recent[$urandom_range(n_rec > 32 ? 31 : n_rec - 1)];
+                else if (h.ok && $urandom_range(1) != 0) x = h.page;
                 if (look_go) x = look_page;
+                // served from a buffer; the question goes on all the same, as if the place had been given away just now
+                for (int i = 0; i < 2 * NP; i++)
+                    if (held[i].ok && held[i].page == x) $fwrite(fd, "h %0d %0d %0d\n", now, x, held[i].t);
                 t = tag_of(int'(x[PL_LG-1:0]), 1'($urandom));
                 if (look_go && want[t] >= 0) t[2] = !t[2];
                 if (want[t] < 0 && !(pw_valid && pw_tag == t)) begin

@@ -89,6 +89,8 @@ async def fields(dut):
     first = [b.cmd(0, 1, pg, 0, 31)]
     bad = [b.cmd(p % 4, p, pg, 32, 3, user=u) for p, u in enumerate([1 << k for k in (0, 1, 3, 4, 5, 6, 7, 8)] + [3, 0x1FF])]
     bad += [b.cmd(1, 7, pg, 63, 1), b.cmd(2, 7, pg, 1, 63), b.cmd(3, 7, pg, 0, 64), b.cmd(0, 7, pg, 0, 255), b.cmd(0, 7, out, 5, 64, user=2)]
+    bad += [b.cmd(k % 4, 8, pg, 32 + k, k % 3, low=1 << k) for k in range(6)]   # an address that is not on 64 bytes
+    bad += [b.cmd(1, 8, pg, 32, 31, low=0x17), b.cmd(2, 8, page_of(1, 1, 2), 0, 63, low=0x3F), b.cmd(3, 8, out, 5, 3, low=32)]
     far = [b.cmd(k % 4, 9, out << k, 32) for k in range(24 - PL_LG - BLK_LG - LB_W)] + [b.cmd(1, 9, 0xFFFFFF, 0, 63)]
     last = [b.cmd(0, 1, pg, 32, 31, user=4)]                                    # AWUSER[2] has no meaning for a write
     await b.begin(first)
@@ -215,6 +217,24 @@ async def late(dut):
     assert codes(c, wait) == [OK]
 
 
+@cocotb.test()
+async def late_long(dut):
+    """The longest limits, up to 73 minutes: 0x5 comes for them, too. The clock is set forward while the pages wait."""
+    b = await Bench(dut).start()
+    for limit in (0xFFFFFFFF, 0xFFFFFFFE, 0x80000000, 0x7FFFFFFF):
+        skip = min(limit, 0xFFFFFFFE) - 4
+        await b.set(cfg_t_collect=limit)
+        await b.reset()
+        cmds = [b.cmd(1, 7, page_of(1, 0, 2), 0, 62), b.cmd(2, 8, page_of(1, 0, 3), 0, 63, hold=2500)]
+        await b.begin(cmds)
+        await b.cycles(1500)
+        clock = dut.u_dut.u_dir.now
+        clock.value = int(clock.value) + skip & 0xFFFFFFFF
+        await b.end()
+        c = await b.check(skip=skip)
+        assert codes(c, cmds) == [TIME, OK], hex(limit)
+
+
 # ---------------------------------------------------------------------------- order inside a block
 @cocotb.test()
 async def chain(dut):
@@ -303,6 +323,53 @@ async def erase_fails(dut):
 
 
 @cocotb.test()
+async def gone_block(dut):
+    """A block is retired: at the OPEN of a page 0 for which no healthy block is left (0x8/1), and under a page that is being
+    programmed (0x1). Its other pages lie in the read buffers; once the host knows, they are not read from there any more."""
+    b = await Bench(dut, cfg_ters=200, cfg_tprog=400, cfg_tr=60).start()
+    last = []
+
+    async def look(blk, pl, pages, n, wait=150):
+        for pg in [pg for _ in range(n) for pg in pages]:
+            await b.pulse("look_go", look_page=page_of(blk, pg, pl))
+            await b.cycles(wait)
+    for pl in (4, 7, 9, 14):
+        await b.play([b.cmd(0, 1, page_of(blk, pg, pl), 0, 63) for blk in (1, 3) for pg in range(3)])
+        await b.set(cfg_pfail_pm=1000)                                          # page 3 fails: the block is bad, 0 .. 2 can be read
+        bad = [b.cmd(0, 1, page_of(1, 3, pl), 0, 63), b.cmd(0, 1, page_of(2, 0, pl), 0, 63)]    # block 2 uses up all the spare ones
+        await b.play(bad)
+        await b.set(cfg_pfail_pm=0)
+        await b.until(lambda: int(dut.quiet.value))
+        await look(1, pl, (1, 2), 2)
+        z = b.cmd(1, 2, page_of(1, 0, pl), 0, 63)
+        await b.begin([z])
+        await look(1, pl, (1, 2), 12, 11)                                       # before, in between and after the answer
+        await b.end()
+        await look(1, pl, (1, 2, 0), 2)
+        z2 = b.cmd(1, 2, page_of(1, 0, pl), 0, 63)
+        await b.play([z2])
+        # the same under a page 3 of block 3
+        await look(3, pl, (0, 2), 2)
+        await b.set(cfg_lost_pm=1000)
+        y = b.cmd(2, 3, page_of(3, 3, pl), 0, 63)
+        await b.begin([y])
+        await look(3, pl, (0, 2), 40, 11)
+        await b.end()
+        await look(3, pl, (0, 2), 2)
+        await b.set(cfg_lost_pm=0)
+        last.append((pl, bad, z, z2, y))
+    c = await b.check()
+    for pl, bad, z, z2, y in last:
+        assert codes(c, bad) == [PROG, DEAD] and codes(c, [z, z2, y]) == [DEAD, ADDR, ADDR]
+        for blk, x, pages in ((1, z, (1, 2)), (3, y, (0, 2))):
+            told = next(k.t_b for k in c.cmds if k.num == x[6])
+            for pg in pages:
+                at = [[r[1] for r in c.log.rows if r[0] == k and r[2] == page_of(blk, pg, pl)] for k in "hK"]
+                assert sum(t < told for t in at[0]) >= 2 and sum(t > told for t in at[1]) >= 2, "nothing was tested"
+    assert c.stat["good"] == 24
+
+
+@cocotb.test()
 async def no_block_now(dut):
     """0x4 for a page 0 that hbf_blk sends away: only the ones behind it go as well (0x6/1)."""
     b = await Bench(dut, cfg_later_pm=1000).start()
@@ -333,6 +400,16 @@ async def same_id(dut):
     slow = [x for x in c.cmds if x.id == 7 and x.answer == OK]
     assert max(x.t_b - x.last for x in fast) < 100 and max(x.t_b - x.last for x in slow) > 2000
     assert c.stat["good"] == 24
+
+
+@cocotb.test()
+async def one_id(dut):
+    """One ID over and over on each port: the next command comes at any distance from the answer to the one before it, also in
+    the cycle in which that answer leaves the table of the IDs."""
+    b = await Bench(dut).start()
+    await b.play([b.cmd(i % 4, 7, page_of(1, 0, 0), 0, 0, user=8, dly=b.rng.randrange(0, 24)) for i in range(800)])
+    c = await b.check()
+    assert c.stat["0x3"] == b.n
 
 
 @cocotb.test()
@@ -481,6 +558,43 @@ async def limits(dut):
         assert top[1] <= np_ and top[2] <= ne, (top, np_, ne)
         assert begin or (top[1], top[2]) == (np_, ne), f"never more than {top}"
         begin = t
+
+
+@cocotb.test()
+async def limits_moving(dut):
+    """The limits change under full traffic, as with heat control: 2,000 cycles later no more planes work than allowed."""
+    b = await Bench(dut, cfg_tprog=500, cfg_ters=700).start()
+    where = [page_of(k, pg, pl) for k in range(4) for pg in range(min(NPG, 8)) for pl in range(NP)]
+    most = min(56, NU - 8)                                                      # so many pages are open
+    await b.begin([x for i, p in enumerate(where) for x in b.whole(p, port=i % 4, id=i % NP, dly=min(0, most - 1 - i))])
+    spans = []
+    while int(dut.n_b.value) < b.n:
+        n = {1: b.rng.choice((1, 2, 3, 5, 8, NP)), 2: b.rng.choice((1, 2, 3, NP))}
+        await b.set(cfg_max_prog=n[1], cfg_max_erase=n[2])
+        t = int(dut.now.value)
+        await b.cycles(2000 + b.rng.randrange(6000))
+        spans.append((t + 2000, int(dut.now.value), n))
+    c = await b.check()
+    assert c.stat["good"] == b.n
+    ev, op = [], {}
+    for r in c.log.rows:
+        if r[0] == "P":
+            op[r[2]] = r[3]
+            ev.append((r[1], r[3], 1))
+        elif r[0] == "E" and r[2] in op:
+            ev.append((r[1], op.pop(r[2]), -1))
+    full = 0
+    for a, z, lim in spans:
+        n, top = {1: 0, 2: 0}, {1: 0, 2: 0}
+        for t, k, d in ev:
+            if t > a:
+                top[k] = max(top[k], n[k])
+            if t > z:
+                break
+            n[k] += d
+        assert top[1] <= lim[1] and top[2] <= lim[2], f"cycles {a} to {z}: {top} planes at a time, allowed {lim}"
+        full += top[1] == lim[1]
+    assert full >= 3, f"the limit was reached in {full} of {len(spans)} spans"
 
 
 @cocotb.test()
@@ -640,6 +754,30 @@ async def reset(dut):
     assert c.stat["good"] == 8
 
 
+@cocotb.test()
+async def warm_reset(dut):
+    """A reset while every place holds 8 beats of a page. The memories keep them; a read of a page that takes such a place gets the
+    beat that has come in for it, and nothing of the time before."""
+    b = await Bench(dut).start()
+    for turn in range(3):
+        await b.begin([b.cmd(i % 4, i, page_of(i // NP, 0, i % NP), 0, 7) for i in range(NU)])
+        await b.answers(n=0)
+        await b.until(lambda: int(dut.n_aw.value) == b.n)
+        await b.cycles(900)
+        await b.reset()
+        new = [page_of(NBK - 1 - i // NP, 0, i % NP) for i in range(NU)]
+        at = [b.rng.choice((0, 0, b.rng.randrange(64))) for _ in new]
+        await b.begin([b.cmd(i % 4, i, p, k, 0) for i, (p, k) in enumerate(zip(new, at))])
+        await b.until(lambda: int(dut.n_aw.value) == b.n)
+        await b.cycles(400)
+        for p in new:
+            await b.pulse("look_go", look_page=p)
+            await b.cycles(50)
+        await b.play([b.cmd(i % 4, i, p, a, n - 1) for i, (p, k) in enumerate(zip(new, at)) for a, n in ((0, k), (k + 1, 63 - k)) if n])
+    c = await b.check()
+    assert c.stat["page forwarded"] == NU == c.stat["beats forwarded"] and c.stat["beats missing"] == 63 * NU and c.stat["good"] == b.n
+
+
 # ---------------------------------------------------------------------------- everything at once
 def traffic(b, n, blocks, wrong=0.12, ids=20):
     """n pages in sequences that mostly make sense: next page of a block, sometimes page 0 again, a gap, a repetition, a hole."""
@@ -667,7 +805,7 @@ def traffic(b, n, blocks, wrong=0.12, ids=20):
         elif y < wrong / 2:
             part.append(b.cmd(r.randrange(4), r.randrange(ids), page, r.randrange(64), 0))      # a piece too much
         elif y < wrong * 2 / 3:
-            part.append(b.cmd(r.randrange(4), r.randrange(ids), page, 60, r.choice((4, 9)), user=r.choice((0, 4, 2, 8))))
+            part.append(b.cmd(r.randrange(4), r.randrange(ids), page, 60, r.choice((3, 4, 9)), user=r.choice((0, 4, 2, 8)), low=r.choice((0, 1, 32))))
         out += part
     return out
 
@@ -711,6 +849,30 @@ async def storm_faults(dut):
                     cfg_occ_pm=4, cfg_occ_len=900, cfg_westall_pm=900, cfg_max_units=20, cfg_max_prog=6, cfg_max_erase=3, cfg_lat=40,
                     cfg_bstall_pm=300)
     assert c.stat["0x7"] > 0 and c.stat["0x6/2"] > 0 and c.stat["0x1"] > 0
+
+
+@cocotb.test()
+async def storm_worn(dut):
+    """Core dies at the end of their life: planes run out of blocks while the pages of these blocks are read."""
+    c = await storm(dut, blocks=24, cfg_pfail_pm=200, cfg_pw_pm=80, cfg_tr=60)
+    assert c.stat["0x8/1"] > 0 and c.stat["read from a buffer"] > 50
+
+
+@cocotb.test()
+async def storm_settings(dut):
+    """Every setting changes at any moment."""
+    b = await Bench(dut, cfg_t_collect=6, cfg_tprog=500, cfg_ters=700, cfg_pw_pm=30).start()
+    r = b.rng
+    where = [(r.randrange(NBK), r.randrange(NP)) for _ in range(40)]
+    await b.begin(traffic(b, 700 * LONG, where))
+    while int(dut.n_b.value) < b.n:
+        await b.cycles(max(1, r.choice((1, 10, r.randrange(3000)))))
+        what, among = r.choice((("cfg_t_collect", (0, 2, 4, 6, 30)), ("cfg_max_units", (0, 1, 5, 20, NU, NU, 255)),
+                                ("cfg_max_prog", (0, 1, 2, 5, NP)), ("cfg_max_erase", (0, 1, 2, NP))))
+        await b.set(**{what: r.choice(among)})
+    await b.end()
+    c = await b.check()
+    assert c.stat["0x4"] > 10 and c.stat["0x5"] > 10 and c.stat["good"] > 100
 
 
 @cocotb.test()

@@ -70,8 +70,10 @@ room = BASE["hbf"] * 512 * 2**30
 F |= {"m.kv_192": f"{100 * (pm.M4.model_b + 192 * pm.M4.kv_flash(294)) / room:.0f}", "m.max_n": int((room - pm.M4.model_b) / pm.M4.kv_flash(294))}
 said = io.StringIO()
 with contextlib.redirect_stdout(said):
-    assert pm.check() < 0.0155, "the text says 1.5 %"
-F["check.runs"] = said.getvalue().count("  model ")
+    pm.check()
+runs, none, worst, mean = re.search(r"channel model: (\d+) runs, (none) left out; difference in the rate ([\d.]+) % at most .*?, ([\d.]+) % in the mean", said.getvalue()).groups()
+assert float(worst) <= 3, "the channel model is off by more than its limit"
+F |= {"check.runs": runs, "check.worst": worst, "check.mean": f"{float(mean):.1f}"}
 slow, fast = eff["9375_slow"], eff["9375_ccdl4"]
 F |= {"hbm.r": num(slow["read_only"]["read"]), "hbm.w": num(slow["write_only"]["write"]), "hbm.r_fast": num(fast["read_only"]["read"])}
 

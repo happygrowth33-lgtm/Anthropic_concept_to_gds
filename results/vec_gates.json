@@ -1,7 +1,7 @@
 {
  "what": "tests of the full-size units with the netlist after synthesis (ASAP7) in the place of the RTL, compared with ref.py bit by bit",
  "command": "GATES=<netlist from tb/vec/gates.sh> SIM_OPT=-O0 python tb/vec/run.py <bench>",
- "note": "Run before the last change of the files (size checks, assertions, other sizes in the benches). That the final RTL elaborates to the design synthesised here is checked by tb/vec/synth.py --read.",
+ "note": "Run before the last changes of the files (size checks, assertions, other sizes in the benches, ref.deps_code). That the final RTL elaborates to the design synthesised here is checked by tb/vec/synth.py --read.",
  "passed": 27,
  "failed": 0,
  "units": {
@@ -27,7 +27,8 @@
     "random_commands": "passed",
     "corners": "passed",
     "rates": "passed"
-   }
+   },
+   "note": "The codes for d*eps still came from the faulty ref.deps_code and had mantissas of 0 or 1, apart from (254, 255) in corners and (100, 128) in moved_binary_point."
   },
   "block_topk": {
    "bench": "tb/vec/run.py topk",

@@ -1,18 +1,34 @@
-G against changes of G
-study's proposal with 33 index units (ideal net)                     +5.4 ( 9)   +5.3 ( 4)   +5.0 ( 7)   +3.3 ( 8) | gpt-oss-120b 0.15->0.19, glm-5.3-flash 0.54->0.62, muse-spark-open 0.53->0.60, inkling-2-mini 0.08->0.09, glm-5.4 0.85->0.95
-G, single bursts of every pseudo-channel                             +1.8 ( 8)   +1.6 ( 4)   +1.2 ( 7)   +0.3 ( 5) | glm-5.4 0.85->0.95, glm-5.3 0.84->0.93, deepseek-v3.2 0.82->0.88, mistral-large-4 0.92->0.97, deepseek-v4.1-flash 0.91->0.94
-G, HBM in 4 KiB blocks only (port of today)                          -0.7 ( 5)   -3.2 ( 2)   -2.1 ( 3)   -1.3 ( 3) | glm-5.4 0.85->0.72, glm-5.3 0.84->0.70, deepseek-v3.2 0.82->0.74, deepseek-v4.1-flash 0.91->0.83, mistral-large-4 0.92->0.85
-G, mesh of 1,024 bits (5.5 TB/s into the tiles)                     -12.5 ( 5)  -17.8 ( 3)  -17.8 ( 4)  -12.8 ( 5) | qwen3-235b 0.30->0.17, minimax-m2 0.30->0.17, hy3 0.39->0.22, glm-4.7 0.42->0.25, inkling-2-mini 0.08->0.05
-G, ideal net                                                         +0.3 ( 6)   +0.3 ( 3)   +0.7 ( 5)   +0.7 ( 5) | inkling-2-mini 0.08->0.09, qwen3.5-397b 0.38->0.40, beam-1.0 0.43->0.45, inkling-2-small 0.55->0.56, llama-4-maverick 0.40->0.41
-G, exponential unit without limit                                    +0.4 ( 6)   +0.7 ( 3)   +0.8 ( 5)   +0.5 ( 5) | gpt-oss-120b 0.15->0.17, muse-spark-open 0.53->0.60
-G, one list per tile                                                 -4.6 ( 5)   -7.8 ( 3)  -10.5 ( 5)   -9.3 ( 5) | gpt-oss-120b 0.15->0.08, muse-spark-open 0.53->0.32, minimax-m2 0.30->0.22, llama-4-maverick 0.40->0.29, inkling-2-mini 0.08->0.06
-G, two lists per tile                                                -1.0 ( 5)   -1.9 ( 3)   -2.7 ( 5)   -2.4 ( 5) | qwen3-235b 0.30->0.25, llama-4-maverick 0.40->0.37, beam-1.0 0.43->0.39, minimax-m2 0.30->0.28, qwen3.5-397b 0.38->0.35
-G, 32 vector clusters                                                +2.0 ( 8)   +1.6 ( 4)   +0.9 ( 5)   +0.7 ( 5) | glm-5.3-flash 0.54->0.61, qwen3.8-flash-next 0.69->0.73, inkling-2-mini 0.08->0.08, ling-3.0-flash 0.27->0.28, qwen3.5-397b 0.38->0.40
-G, 16 vector clusters                                                -3.8 ( 6)   -3.2 ( 3)   -2.1 ( 5)   -1.3 ( 5) | glm-5.3-flash 0.54->0.44, qwen3.8-flash-next 0.69->0.61, inkling-2-mini 0.08->0.07, deepseek-v4-flash 0.66->0.61, ling-3.0-flash 0.27->0.25
-G, not joined                                                       -15.6 ( 5)  -12.4 ( 3)   -3.6 ( 5)   -3.0 ( 5) | glm-5.3-flash 0.54->0.40, nemotron-3-ultra 0.42->0.31, deepseek-v4-flash 0.66->0.54, gpt-oss-120b 0.15->0.13, inkling-2-small 0.55->0.50
-G, ring not first                                                    -9.2 ( 5)  -13.4 ( 2)  -13.7 ( 3)  -10.9 ( 3) | qwen3-235b 0.30->0.19, minimax-m2 0.30->0.19, hy3 0.39->0.25, glm-4.7 0.42->0.28, inkling-2-mini 0.08->0.05
-G, 20 us fixed per layer instead of 10                               -1.3 ( 6)   -1.0 ( 3)   -0.8 ( 5)   -0.4 ( 5) | qwen3.8-flash-next 0.69->0.66, qwen3-235b 0.30->0.29, deepseek-v4-flash 0.66->0.64, dots3-note 0.60->0.58, ling-3.0-flash 0.27->0.26
-G, 5 us                                                              +0.7 ( 6)   +0.5 ( 3)   +0.4 ( 5)   +0.2 ( 5) | qwen3.8-flash-next 0.69->0.70, deepseek-v4-flash 0.66->0.66, qwen3-235b 0.30->0.30, dots3-note 0.60->0.60, ling-3.0-flash 0.27->0.27
-G, softmax and states on the vector unit, no general mode           -75.2 ( 0)  -81.1 ( 0)  -82.0 ( 1)  -73.4 ( 3) | gpt-oss-120b 0.15->0.00, qwen3-235b 0.30->0.01, nemotron-3-ultra 0.42->0.02, muse-spark-open 0.53->0.03, mimo-v2.6-pro 0.57->0.04
-G, FP8 tiles x 2                                                     +5.6 ( 9)   +8.7 ( 3)  +10.8 ( 5)   +9.6 ( 7) | longcat-flash 0.12->0.23, kimi-k2.7 0.34->0.58, kimi-k3 0.41->0.59, ling-3.0-flash 0.27->0.38, nemotron-3-ultra 0.42->0.55
-G, keys and values in 4 bits                                         +3.1 ( 6)   +7.3 ( 4)  +22.3 ( 3)  +29.9 ( 3) | hy3 0.39->0.38, glm-4.7 0.42->0.41, qwen3.8-2.4t 0.86->0.86, ergo 0.67->0.61, minimax-m2 0.30->0.27
+base                                   +0.0   +0.0   +0.0   +0.0 | M4 0.940 0.939 0.938 0.914 | V4.1-Flash 0.749 0.736 0.701 0.671 | 3,24 of 37 | 3,18 of 37 | 3,18 of 37 | 6,17 of 25 | 5 s
+96 tiles                               +7.6   +0.0  +10.3   +0.0 | M4 0.958 0.956 | V4.1-Flash 0.805 0.765 | 4,29 of 37 | 3,20 of 37 | 1 s
+16 MiB of scratch RAM                  +0.1   +0.0   +0.1   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.750 0.702 | 3,24 of 37 | 3,18 of 37 | 1 s
+all regions between steps in RAM       +0.4   +0.0   +0.2   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.755 0.706 | 4,24 of 37 | 3,18 of 37 | 1 s
+16 clusters                            -4.2   +0.0   -2.8   +0.0 | M4 0.940 0.937 | V4.1-Flash 0.709 0.666 | 3,23 of 37 | 3,18 of 37 | 1 s
+32 clusters                            +1.9   +0.0   +1.1   +0.0 | M4 0.940 0.937 | V4.1-Flash 0.777 0.726 | 3,25 of 37 | 3,18 of 37 | 1 s
+one list per tile                      -4.9   +0.0   -8.6   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.732 0.688 | 3,22 of 37 | 3,16 of 37 | 1 s
+four lists per tile                    +0.2   +0.0   +0.2   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,25 of 37 | 3,18 of 37 | 1 s
+whole lists only                       -0.4   +0.0   -8.9   +0.0 | M4 0.940 0.935 | V4.1-Flash 0.742 0.683 | 3,24 of 37 | 3,17 of 37 | 1 s
+states on the vector tiles, BF16      -28.9   +0.0  -23.3   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,18 of 37 | 3,16 of 37 | 1 s
+states on the vector tiles, FP32      -37.8   +0.0  -31.8   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,18 of 37 | 3,15 of 37 | 1 s
+states 8 times slower                  -0.0   +0.0   -0.0   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,24 of 37 | 3,18 of 37 | 1 s
+one wave                              -10.6   +0.0   -6.2   +0.0 | M4 0.935 0.909 | V4.1-Flash 0.646 0.610 | 2,20 of 37 | 3,18 of 37 | 1 s
+up to 2 waves                          -1.2   +0.0   -1.0   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.720 0.677 | 3,24 of 37 | 3,18 of 37 | 1 s
+ring first                             -4.7   +0.0   -4.0   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.663 0.630 | 1,22 of 37 | 3,18 of 37 | 1 s
+loads first                            -0.2   +0.0   -0.3   +0.0 | M4 0.927 0.922 | V4.1-Flash 0.749 0.701 | 3,24 of 37 | 3,18 of 37 | 1 s
+no more slices than needed             -4.9   +0.0   -4.3   +0.0 | M4 0.939 0.937 | V4.1-Flash 0.679 0.642 | 3,22 of 37 | 3,18 of 37 | 1 s
+4 KiB pieces                           -0.7   +0.0   -2.2   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.723 0.650 | 1,22 of 37 | 2,18 of 37 | 1 s
+down results word by word              -2.7   +0.0   -1.6   +0.0 | M4 0.939 0.937 | V4.1-Flash 0.722 0.677 | 2,24 of 37 | 3,18 of 37 | 1 s
+everything overlaps                   +11.1   +0.0   +5.9   +0.0 | M4 0.938 0.936 | V4.1-Flash 0.806 0.772 | 5,31 of 37 | 5,22 of 37 | 1 s
+all matrices from one copy             -0.5   +0.0   -0.4   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,24 of 37 | 3,18 of 37 | 1 s
+all weights once per die               -0.9   +0.0   -4.5   +0.0 | M4 0.939 0.928 | V4.1-Flash 0.746 0.697 | 2,25 of 37 | 3,18 of 37 | 1 s
+operands 128 bytes per cycle           +1.1   +0.0   +0.8   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.762 0.711 | 3,26 of 37 | 3,18 of 37 | 1 s
+link 118 GB/s                          -4.0   +0.0   -2.2   +0.0 | M4 0.939 0.936 | V4.1-Flash 0.655 0.619 | 3,22 of 37 | 3,18 of 37 | 1 s
+keys and values in 4 bits              +1.4   +0.0  +17.2   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 4,25 of 37 | 3,16 of 37 | 1 s
+latency 1.6 us                         -0.5   +0.0   -0.6   +0.0 | M4 0.939 0.937 | V4.1-Flash 0.749 0.698 | 3,24 of 37 | 3,18 of 37 | 1 s
+writes into a port at 28 GB/s          -2.4   +0.0   -1.5   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,23 of 37 | 3,18 of 37 | 1 s
+writes into a port at 256 GB/s         +0.6   +0.0   +0.4   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.749 0.701 | 3,25 of 37 | 3,18 of 37 | 1 s
+row 6 without limit                    +0.4   +0.0   +0.1   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.752 0.704 | 3,24 of 37 | 3,18 of 37 | 1 s
+tiles that take no time               +10.1   +0.0  +18.2   +0.0 | M4 0.952 0.952 | V4.1-Flash 0.765 0.754 | 3,30 of 37 | 3,24 of 37 | 1 s
+vector tiles that take no time         +5.8   +0.0   +3.1   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.783 0.731 | 5,27 of 37 | 4,19 of 37 | 1 s
+HBM that takes no time                 +2.8   +0.0   +5.0   +0.0 | M4 0.941 0.939 | V4.1-Flash 0.760 0.710 | 4,25 of 37 | 6,18 of 37 | 1 s
+link that takes no time                +0.7   +0.0   +0.3   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.764 0.713 | 3,26 of 37 | 3,18 of 37 | 1 s
+no latency                             +0.5   +0.0   +0.4   +0.0 | M4 0.940 0.938 | V4.1-Flash 0.762 0.715 | 3,25 of 37 | 3,18 of 37 | 1 s

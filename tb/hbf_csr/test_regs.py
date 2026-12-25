@@ -43,7 +43,7 @@ async def after_reset(dut):
     for off in (1, 2, 3, 5, 0x0FFC, 0x1000, 0xFFFC, 0xFFFFF):
         b.reg_rd(0, off)
         b.sb(0, off)
-    await b.idle()
+    await b.idle(100_000)                               # six of them add up all blocks of a zone: 512 with 256 planes
     b.check()
     b.check_side()
 
@@ -250,10 +250,12 @@ async def things_that_happen(dut):
     c = b.reg_rd(0, 0x140)
     await b.idle()
     assert c.beats == [(0, 0, 1)], "LOCKOUT cannot be taken back"
-    await b.reset()                                     # "shall be retained across all reset conditions"
-    c = b.reg_rd(0, 0x140)
-    await b.idle()
-    assert c.beats == [(0, 0, 1)] and int(dut.lockout.value) == 1
+    for run in (1, 0, 0, 1):                            # "shall be retained across all reset conditions", also before the start is over
+        await b.reset(run=run)
+        a = b.sb(0, 0x140)
+        await b.idle()
+        assert a["data"] == 1 and int(dut.lockout.value) == 1
+        b.sided = []
     await b.reset(cold=True)                            # "until the HBF is powered off"
     c = b.reg_rd(0, 0x140)
     await b.idle()

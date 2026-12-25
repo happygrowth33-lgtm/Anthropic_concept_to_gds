@@ -55,7 +55,7 @@ def read_sums(shape):
 
 
 async def run(dut, r, shape, layers=3, tokens=24, k=4, experts=12, nf=8, nr=0, first=2, bias=None, wide=False, live=(1, 3), back=(1, 1), lead=1, ring=2.0,
-              att=500, rest=0, tr=1000, retry=0, stall=0, hrate=205, hlat=100, hstop=0, quiet=False):
+              att=500, rest=0, tr=1000, retry=0, stall=0, hrate=205, hlat=100, hstop=0, wstop=0, quiet=False):
     """ring: in experts. Everything else as in Net and tb_engine."""
     global clock, seen
     net = Net(r, shape, layers, experts, nf, nr, first, tokens, k, bias, wide)
@@ -69,7 +69,7 @@ async def run(dut, r, shape, layers=3, tokens=24, k=4, experts=12, nf=8, nr=0, f
     await step(dut, rst_n=0, load=0, start=0, cfg_nf=nf, cfg_nr=nr, cfg_first=first, cfg_ktop=k - 1, cfg_s32=shape.per == 32,
                cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
                cfg_exp_i=net.exp_i & 63, cfg_exp_o=net.exp_o & 63, cfg_exp_d=net.exp_d & 63, cfg_ring=int(ring * words), cfg_rwords=words, cfg_rdown=shape.beats[0],
-               cfg_tr=tr, cfg_lat=100, cfg_rate=192, cfg_retry_pm=retry, cfg_stall_pm=stall, cfg_hrate=hrate, cfg_hlat=hlat, cfg_hstop=hstop, cfg_rest=rest,
+               cfg_tr=tr, cfg_lat=100, cfg_rate=192, cfg_retry_pm=retry, cfg_stall_pm=stall, cfg_hrate=hrate, cfg_hlat=hlat, cfg_hstop=hstop, cfg_wstop=wstop, cfg_rest=rest,
                cfg_seed=int(r.integers(1, 1 << 31)) | 1, cfg_layers=layers, cfg_tokens=tokens, cfg_lines=shape.lines[0], cfg_att=att, cfg_due=0, cfg_part=0,
                **spaces(*shape.lines, live, back, lead))
     await Timer(5, "ns")
@@ -165,9 +165,10 @@ async def any_numbers(dut):
 
 @cocotb.test()
 async def rough_ride(dut):
-    """Flash pages read twice, stalls everywhere, the store and the reader of the sums rest half of the time, HBM stands still now and then."""
+    """Flash pages read twice, stalls everywhere, the store and the reader of the sums rest half of the time, HBM stands still
+    now and then and takes no writes half of the time."""
     r = rng(556)
-    await run(dut, r, Shape(NCH, 512, 384), tokens=40, rest=128, retry=100, stall=100, hstop=5, nr=2, experts=14, bias=wishes(14, (5,), (3,)))
+    await run(dut, r, Shape(NCH, 512, 384), tokens=40, rest=128, retry=100, stall=100, hstop=5, wstop=4, nr=2, experts=14, bias=wishes(14, (5,), (3,)))
 
 
 @cocotb.test()
@@ -212,7 +213,7 @@ async def random_runs(dut):
             live, back = [(1, max(1, q - 1)) for _, q in (live, back)]
         args = dict(layers=int(r.integers(2, 4)), tokens=int(r.integers(1, 65)), k=k, experts=experts, nf=nf, nr=nr, first=first_e, bias=wishes(experts, list(every), none, float(r.choice([0, 1.0]))),
                     wide=bool(r.random() < 0.3), live=live, back=back, lead=int(r.integers(0, 4)), ring=float(r.choice([2, 2, 2.5, 3])), att=int(r.choice([0, 300, 5000, 30000])), rest=int(r.choice([0, 30, 200])), tr=int(r.choice([100, 1000, 2000])),
-                    retry=int(r.choice([0, 0, 50])), stall=int(r.choice([0, 100])), hrate=int(r.choice([205, 205, 512, 100])), hlat=int(r.choice([4, 100, 200])), hstop=int(r.choice([0, 0, 5])))
+                    retry=int(r.choice([0, 0, 50])), stall=int(r.choice([0, 100])), hrate=int(r.choice([205, 205, 512, 100])), hlat=int(r.choice([4, 100, 200])), hstop=int(r.choice([0, 0, 5])), wstop=int(r.choice([0, 0, 4])))
         (WORK / "run.txt").write_text(f"seed {seed}: {hid}/{inter} per {per}, {args}\n")       # an assertion ends the simulation at once
         try:
             res = await run(dut, r, shape, quiet=True, **args)

@@ -1,5 +1,9 @@
 // The block management by itself. Python drives every input (drv) after a falling edge and finds in mon_i and mon_o
 // what stood at all pins at the rising edge before. What it needs to know of the inside is the order of the steps.
+// CORE is where it looks; with a finished netlist in hbf_blk and the RTL beside it dut.u_rtl.u_core, see run.py
+`ifndef CORE
+`define CORE dut.u_core
+`endif
 `default_nettype none
 module tb_hbf_blk
     import hbf_pkg::*, hbf_mgt_pkg::*;
@@ -9,18 +13,13 @@ module tb_hbf_blk
     parameter int LB_W   = 3,
     parameter int SPARES = 2
 ) (
-    input  wire         clk,
     input  wire         rst_n,
     input  wire         misuse,     // 1: the assertions about the write path are off, its mistakes get their answers
     output logic [511:0] bm_data
 );
 `include "fields.svh"
-    // Registers start with random contents, so nothing counts before the first reset.
-    logic began, rst_i;
-    initial began = 1'b0;
-    always @(posedge clk or negedge rst_n) if (!rst_n) began <= 1'b1;
-    assign rst_i = rst_n && began;
-
+    logic clk;                                  // driven by Python; as a port it would begin with a random value, a 1 is an edge at time 0
+    initial clk = 1'b0;
     always @(posedge misuse) $assertoff;
     always @(negedge misuse) $asserton;
 
@@ -40,7 +39,7 @@ module tb_hbf_blk
     end
 
     hbf_blk #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES)) dut (
-        .clk, .rst_n(rst_i), .idle(o.idle),
+        .clk, .rst_n, .idle(o.idle),
         .cfg_wls(i.cfg_wls), .cfg_keep(i.cfg_keep), .cfg_rd_limit(i.cfg_rd_limit), .cfg_lost_limit(i.cfg_lost_limit),
         .lk_valid(i.lk_valid), .lk_block(i.lk_block), .lk_retired(o.lk_retired), .lk_over(o.lk_over), .lk_blank(o.lk_blank),
         .ue_valid(i.ue_valid), .ue_page(i.ue_page), .ue_retire(o.ue_retire),
@@ -61,13 +60,20 @@ module tb_hbf_blk
         .st_pec_sum(o.st_pec_sum), .st_pec_max(o.st_pec_max), .st_avg(o.st_avg), .st_retired(o.st_retired), .st_bad(o.st_bad),
         .st_spare_min(o.st_spare_min));
 
-    assign o.st       = dut.u_core.u_eng.st;
-    assign o.kind     = dut.u_core.u_eng.kind;
-    assign o.s_b      = dut.u_core.u_eng.b;
-    assign o.s_bo     = dut.u_core.u_eng.b_o;
-    assign o.s_p      = dut.u_core.u_eng.p;
-    assign o.s_pg     = dut.u_core.u_eng.pg;
-    assign o.s_second = dut.u_core.u_eng.second;
-    assign o.s_phys   = dut.u_core.u_eng.o_phys;
+    assign o.st       = `CORE.u_eng.st;
+    assign o.kind     = `CORE.u_eng.kind;
+    assign o.s_b      = `CORE.u_eng.b;
+    assign o.s_bo     = `CORE.u_eng.b_o;
+    assign o.s_p      = `CORE.u_eng.p;
+    assign o.s_pg     = `CORE.u_eng.pg;
+    assign o.s_second = `CORE.u_eng.second;
+    assign o.s_phys   = `CORE.u_eng.o_phys;
+    // the settings as the engine sees them: a decision is judged by those of its own cycle
+    assign o.s_cfg    = {`CORE.cfg_wls, `CORE.cfg_keep, `CORE.cfg_lost_limit, `CORE.cfg_rd_limit};
+
+    // The tables have to survive a reset: nothing is written while it lasts.
+    // verilator lint_off SYNCASYNCNET
+    always @(posedge clk) if (!rst_n) r_still: assert (!(`CORE.map_we || `CORE.pst_we || `CORE.plr_we || `CORE.rdc_we != '0));
+    // verilator lint_on SYNCASYNCNET
 endmodule
 `default_nettype wire

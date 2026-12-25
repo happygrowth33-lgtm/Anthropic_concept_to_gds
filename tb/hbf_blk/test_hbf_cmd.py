@@ -10,11 +10,11 @@ import random
 from collections import deque
 
 import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, Timer
+from cocotb.triggers import FallingEdge
 
 import fields
 from model import Wrong, need
+from start import power_up
 
 P = {k: int(v) for k, v in (p.split("=") for p in os.environ["BLK_PARAMS"].split(","))}
 PL_LG, BLK_LG, LB_W, STAGES, TDL = P["PL_LG"], P["BLK_LG"], P["LB_W"], P["STAGES"], 8
@@ -78,9 +78,7 @@ class Bench:
         self.inp["ev_ready"] = 3
 
     async def start(self):
-        cocotb.start_soon(Clock(self.d.clk, 1, "ns").start())
-        self.d.rst_n.value = self.d.power.value = 0
-        await Timer(5, "ns")
+        await power_up(self.d.clk, self.d.rst_n, self.d.power)
         await FallingEdge(self.d.clk)
         self.drive()
         self.d.rst_n.value = self.d.power.value = 1

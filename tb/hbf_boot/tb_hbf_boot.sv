@@ -379,8 +379,21 @@ module tb_hbf_boot
         .l_nr_ready(l_ready), .l_np_data(l_data), .l_np_idle(l_idle), .l_np_fail(np_fail),
         .l_nd_valid(ld_valid), .l_nd_plane(ld_plane), .l_nd_beat(ld_beat), .l_nd_free(ld_free), .l_nq_valid(nq_valid), .l_nq_data(nq_data),
         .l_ni_valid(li_valid), .l_ni_plane(li_plane), .l_ni_beat(li_beat), .l_ni_data(li_data),
-        .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail(x_fail),
+        .nc_valid(p_valid), .nc_ready, .nc_op(p_op), .nc_plane(p_plane), .nc_row(p_row), .nc_lvl(p_lvl), .nr_ready, .np_data, .np_idle, .np_fail(x_fail),
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid(x_valid), .nq_data(x_data), .ni_valid, .ni_plane, .ni_beat, .ni_data);
+
+    // The core dies do not see a reset of the base die alone: a command that waits at their pins just then (w_*) is still taken.
+    logic [1:0]                     p_valid, w_valid, w_table;
+    logic [1:0][2:0]                p_op, p_lvl, w_op, w_lvl;
+    logic [1:0][PL_LG-1:0]          p_plane, w_plane;
+    logic [1:0][PB_W+BLK_LG-1:0]    p_row, w_row;
+    for (genvar c = 0; c < 2; c++) begin : pin
+        assign nc_valid[c] = p_valid[c] || w_valid[c];
+        assign {nc_op[c], nc_plane[c], nc_row[c], nc_lvl[c]} = w_valid[c] ? {w_op[c], w_plane[c], w_row[c], w_lvl[c]} : {p_op[c], p_plane[c], p_row[c], p_lvl[c]};
+        assign w_table[c]  = int'(w_row[c][BLK_LG +: PB_W]) == T;
+        always_ff @(posedge clk) if (!w_valid[c]) {w_op[c], w_plane[c], w_row[c], w_lvl[c]} <= {p_op[c], p_plane[c], p_row[c], p_lvl[c]};
+    end
+    always_ff @(posedge clk or negedge pwr_i) if (!pwr_i) w_valid <= '0; else w_valid <= nc_valid & ~nc_ready;
 
     nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .NBLK(T + 1)) u_nand (
         .clk, .rst_n(pwr_i), .cfg_tr, .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_tprog, .cfg_ters, .cfg_rber, .cfg_shift_pm, .cfg_shift_max,
@@ -395,8 +408,8 @@ module tb_hbf_boot
     always_ff @(posedge clk) go_n <= stop_all ? '0 : go_n == '1 ? '1 : go_n + 1'b1;
     always_ff @(posedge clk or negedge pwr_i)
         if (!pwr_i) {n_erase, n_prog, n_sense, n_mark} = '0;
-        else begin
-            for (int c = 0; c < 2; c++) if (nc_valid[c] && nc_ready[c] && int'(nc_row[c][BLK_LG +: PB_W]) == T) begin
+        else begin                                                      // a command counts from its first cycle at the pins on
+            for (int c = 0; c < 2; c++) if (nc_valid[c] && !w_valid[c] && int'(nc_row[c][BLK_LG +: PB_W]) == T) begin
                 if (nc_op[c] == OP_ERASE) n_erase = n_erase + 1;
                 if (nc_op[c] == OP_PROG)  n_prog  = n_prog + 1;
                 if (nc_op[c] == OP_SENSE) n_sense = n_sense + 1;
@@ -449,6 +462,12 @@ module tb_hbf_boot
         a_lr: assert (!rst_i || !$rose(lp_req) || gnt_low >= 15) else $error("lp_req rises before the old answer is over");
     end
     for (genvar c = 0; c < 2; c++) begin : hold
+        a_pc: assert property (@(posedge clk) disable iff (!rst_i) p_valid[c] && !nc_ready[c] |=>
+                               p_valid[c] && $stable({p_op[c], p_plane[c], p_row[c], p_lvl[c]}))
+            else $error("command changed before the core dies took it");
+        a_late: assert property (@(posedge clk) disable iff (!pwr_i) p_valid[c] && w_valid[c] |->
+                                 {p_op[c], p_plane[c], p_row[c], p_lvl[c]} == {w_op[c], w_plane[c], w_row[c], w_lvl[c]})
+            else $error("a new command while one from before the reset waits");
         a_bc: assert property (@(posedge clk) disable iff (!rst_i) bc_valid[c] && !bc_ready[c] |=>
                                bc_valid[c] && $stable({bc_op[c], bc_plane[c], bc_row[c], bc_lvl[c]}))
             else $error("command changed before it was taken");

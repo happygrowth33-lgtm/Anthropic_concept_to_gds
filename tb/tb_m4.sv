@@ -12,7 +12,7 @@
 // Results go to a file, cycle counts per microsecond to another one.
 `default_nettype none
 module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int SLOT_LG = 6, parameter int MEM_LG = 17,
-               parameter int XA_W = 11, parameter int HA_W = 15, parameter int FIFO_LG = 9, parameter int PART_LG = 6, parameter int HM_W = HA_W < 10 ? 11 : HA_W + 1) (
+               parameter int XA_W = 11, parameter int HA_W = 15, parameter int FIFO_LG = 9, parameter int PART_LG = 7, parameter int HM_W = HA_W < 10 ? 11 : HA_W + 1) (
     input  wire         clk,
     input  wire         rst_n,
     input  wire         cfg_stage,
@@ -27,6 +27,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
     input  wire  [7:0]  cfg_layers, cfg_experts,        // what one run streams
     input  wire  [31:0] cfg_first, cfg_att, cfg_gather, cfg_pause,
     input  wire  [21:0] cfg_pitch,                      // lane pages from one expert to the next
+    input  wire         cfg_seq,                        // 1: the parts lie in flash in the order in which they are read
     input  wire  [6:0]  cfg_tok,
     input  wire  [7:0]  cfg_hot, cfg_nil,               // 0: none
     input  wire  [2:0]  cfg_lots,
@@ -90,10 +91,12 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
     int      n_f;                                       // experts of a layer that come from flash
     assign   n_f = int'(cfg_experts) - int'(cfg_res);
     int      an_e;
+    localparam int NE = 128;                            // most experts of a layer
     int      slot_l [1 << PART_LG], slot_e [1 << PART_LG];
     bit      slot_k [1 << PART_LG], slot_open [1 << PART_LG];
     int      slot_j [1 << PART_LG];                     // the lot that is due
     longint  slot_t [1 << PART_LG];                     // it comes no earlier than this
+    int      slot_rest [1 << PART_LG];                  // results of the part in this slot that are still to come
     // lots of an expert: 0 if nobody wants it. The two kinds never meet in one expert.
     function automatic int lots(input int e);
         if (cfg_nil != '0 && e % int'(cfg_nil) == int'(cfg_nil) - 1) return 0;
@@ -105,15 +108,21 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
         else if (an_s == 2*n_f - 1)                 begin ptk = 1'b1; an_e = n_f - 1; end
         else if (an_s % 2 == 1)                     begin ptk = 1'b0; an_e = (an_s + 1) / 2; end
         else                                        begin ptk = 1'b1; an_e = an_s / 2 - 1; end
-        ptp = 22'((an_l * int'(cfg_experts) + an_e) * int'(cfg_pitch)) + (ptk ? 22'(cfg_pages[0]) : 22'd0);
-        ptv = go && an_l < int'(cfg_layers);
+        // Either every expert is one piece, gate+up in front of down, or down of expert e lies behind gate+up of expert e+1: then the
+        // addresses of a layer rise without a jump and no plane ever gets more pages than its neighbours.
+        if (!cfg_seq)       ptp = 22'((an_l * int'(cfg_experts) + an_e) * int'(cfg_pitch)) + (ptk ? 22'(cfg_pages[0]) : 22'd0);
+        else if (an_s == 0) ptp = 22'(an_l * int'(cfg_experts) * int'(cfg_pitch));
+        else                ptp = 22'((an_l * int'(cfg_experts) + (an_s - 1) / 2) * int'(cfg_pitch)) + 22'(cfg_pages[0])
+                                  + (ptk && an_s != 2*n_f - 1 ? 22'(cfg_pages[0]) : 22'd0);
+        // results are named by their slot alone, so a slot is used again only when the last result of its old part is here (rule of weight_stage)
+        ptv = go && an_l < int'(cfg_layers) && slot_rest[pts] == 0;
     end
     // ---------------------------------------------------------------- token arrival
     longint  now;
     longint  gu_t [256];                                // when the gate+up part of layer L may start
-    longint  d_t [256][64][8];                          // when the down part may start, per lot
+    longint  d_t [256][NE][8];                          // when the down part may start, per lot
     int      left_l [256];                              // results still missing in a layer
-    int      left_e [256][64][8];                       // gate+up results still missing, per lot
+    int      left_e [256][NE][8];                       // gate+up results still missing, per lot
     int      lots_l;                                    // lots of one layer
     int      fd, ft, us, hit;
     int      c_hbf, c_hw, c_hr, c_tile, q_hw, q_hr;
@@ -130,7 +139,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
     job_t    rj;
     job_t    sent [1 << (PART_LG+2)];                   // what a tag stands for
     int      rl, rg;                                    // layer in work, its next gate+up job (expert, lot)
-    bit      d_sent [64][8];                            // down jobs given out in this layer
+    bit      d_sent [NE][8];                            // down jobs given out in this layer
     // expert and lot of the next job: a down part that may start, else the next gate+up part
     function automatic void next_job();
         automatic int xw = (int'(cfg_units[0]) + int'(cfg_units[1])) * (cfg_s32 ? 16 : 8);
@@ -148,7 +157,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
         end
         if (open == 0) begin                            // the layer is done, on to the next one
             rl++; rg = 0;
-            for (int q = 0; q < 64; q++) for (int o = 0; o < 8; o++) d_sent[q][o] = 0;
+            for (int q = 0; q < NE; q++) for (int o = 0; o < 8; o++) d_sent[q][o] = 0;
         end
         if (e >= 0) begin
             if (k == 1) d_sent[e][j] = 1;
@@ -180,17 +189,18 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
             for (int l = 0; l < 256; l++) begin
                 gu_t[l] = -1;
                 left_l[l] = -1;
-                for (int e = 0; e < 64; e++) for (int j = 0; j < 8; j++) begin d_t[l][e][j] = -1; left_e[l][e][j] = -1; end
+                for (int e = 0; e < NE; e++) for (int j = 0; j < 8; j++) begin d_t[l][e][j] = -1; left_e[l][e][j] = -1; end
             end
-            for (int i = 0; i < (1 << PART_LG); i++) begin slot_open[i] = 0; slot_j[i] = 0; end
+            for (int i = 0; i < (1 << PART_LG); i++) begin slot_open[i] = 0; slot_j[i] = 0; slot_rest[i] = 0; end
             rjv <= 1'b0; rj <= '0; rl = 0; rg = 0;
-            for (int q = 0; q < 64; q++) for (int o = 0; o < 8; o++) d_sent[q][o] = 0;
+            for (int q = 0; q < NE; q++) for (int o = 0; o < 8; o++) d_sent[q][o] = 0;
         end else begin
             now++;
             cycles <= cycles + 1;
             if (go && gu_t[0] < 0) gu_t[0] = now + longint'(cfg_first);
             if (ptv && ptr) begin
                 slot_l[pts] = an_l; slot_e[pts] = an_e; slot_k[pts] = ptk; slot_open[pts] = 1; slot_j[pts] = 0; slot_t[pts] = 0;
+                slot_rest[pts] = lots(an_e) * int'(cfg_tok) * int'(cfg_grps[ptk]);
                 if (an_s == 2*n_f - 1) begin an_s <= 0; an_l <= an_l + 1; end
                 else an_s <= an_s + 1;
             end
@@ -205,6 +215,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
                 if (left_l[l] < 0) left_l[l] = lots_l * int'(cfg_tok) * (int'(cfg_grps[0]) + int'(cfg_grps[1]));
                 if (left_e[l][e][j] < 0) left_e[l][e][j] = int'(cfg_tok) * int'(cfg_grps[0]);
                 left_l[l]--;
+                if (!r) slot_rest[ytag[t][PART_LG-1:0]]--;
                 if (!k) begin
                     left_e[l][e][j]--;
                     if (left_e[l][e][j] == 0) d_t[l][e][j] = now + longint'(cfg_gather);

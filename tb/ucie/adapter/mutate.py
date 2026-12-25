@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "adapter_mutants"
 OUT = Path(os.environ.get("RESULTS", ROOT / "results"))
 PKG, TX, RX, SB, LSM, TOP = (f"rtl/ucie/ucie_adapter{n}.sv" for n in ("_pkg", "_tx", "_rx", "_sb", "_lsm", ""))
-BUGS = [  # name, file, correct text, the same with the bug behind its switch BUG, tests to run
+BUGS = [  # name, file, correct text, the same with the bug behind its switch BUG (both may be a pair: two places), tests to run
     # numbers and CRC
     ("numbers: 0 follows 255", PKG, "return n == SEQ_LAST ? SEQ_FIRST", "return n == SEQ_LAST && !BUG ? SEQ_FIRST", "gapless"),
     ("numbers: distance over the wrap one too long", PKG, "return a >= b ? a - b :", "return a >= b || BUG ? a - b :", "gapless,damage"),
@@ -39,7 +39,9 @@ BUGS = [  # name, file, correct text, the same with the bug behind its switch BU
     ("window: any number accepted as an acknowledgement", TX, "ack_v && rest <= cnt;", "ack_v && (rest <= cnt || BUG);", "false_numbers"),
     ("window: flit accepted together with an acknowledgement not counted", TX, "hit ? (take ? rest + 1'b1 : rest)",
      "hit ? (take && !BUG ? rest + 1'b1 : rest)", "gapless"),
-    ("window: acknowledgement of a broken flit used", RX, "assign ack_v   = good && (d_kind", "assign ack_v   = (good || (BUG && d_v)) && (d_kind", "damage"),
+    ("window: the number 0 taken for the one before 1", RX, "(c_kind == K_ACK || c_kind == K_NAK) && c_num != '0;",
+     "(c_kind == K_ACK || c_kind == K_NAK) && (c_num != '0 || BUG);", "number_zero"),
+    ("window: acknowledgement of a broken flit used", RX, "assign ack_v   = good && d_says;", "assign ack_v   = (good || (BUG && d_v)) && d_says;", "damage"),
     ("repeat: first flit left out", TX, "rd_ptr <= wr_ptr - RETRY_LG'(cnt);\n            rd_num <= seq_next(ackd);",
      "rd_ptr <= wr_ptr - RETRY_LG'(cnt) + RETRY_LG'(BUG);\n            rd_num <= BUG ? seq_next(seq_next(ackd)) : seq_next(ackd);", "damage"),
     ("repeat: last flit left out", TX, "start ? cnt : left", "start ? cnt - CNT_W'(BUG) : left", "last_flits"),
@@ -48,8 +50,10 @@ BUGS = [  # name, file, correct text, the same with the bug behind its switch BU
     ("repeat: new flits in the middle of it", TX, "left_n == '0 && !rd_v_n;", "(BUG || (left_n == '0 && !rd_v_n));", "damage"),
     ("repeat: Nak ignored", TX, "(hit && ack_nak && cnt_a != '0)", "(hit && ack_nak && cnt_a != '0 && !BUG)", "repeat_lost"),
     ("repeat: timer missing", TX, " || late;", " || (late && !BUG);", "last_flits"),
-    ("repeat: started twice by the timer", TX, "progress || late || cnt == '0) ? '0 : tmo + 1'b1;",
-     "progress || (late && !BUG) || cnt == '0) ? '0 : late ? tmo : tmo + 1'b1;", "last_flits"),
+    ("repeat: started twice by the timer", TX, ("assign late   = tmo == TMO_W'(REPLAY_TMO) &&", "progress || late || cnt == '0) ? '0 : tmo + 1'b1;"),
+     ("assign late   = tmo == TMO_W'(REPLAY_TMO) && BUG || tmo == TMO_W'(REPLAY_TMO) &&",
+      "progress || (late && !BUG) || cnt == '0) ? '0 : late ? tmo : tmo + 1'b1;"), "last_flits"),
+    ("repeat: begins once more when the timer runs out in the cycle in which a Nak starts it", TX, "&& !want;", "&& (!want || BUG);", "nak_at_the_time_out"),
     ("repeat: timer not set back by an acknowledgement", TX, "(!run || busy || progress ||", "(!run || busy || (progress && !BUG) ||", "gapless"),
     ("repeat: patience not set back by an acknowledgement", TX, "since   <= (!run || progress ||", "since   <= (!run || (progress && !BUG) ||", "gapless"),
     ("repeat: nothing after a stop", TX, "tx_en && cnt_a != '0", "tx_en && cnt_a != '0 && !BUG", "retrain_any_time"),
@@ -63,31 +67,51 @@ BUGS = [  # name, file, correct text, the same with the bug behind its switch BU
     ("receiver: framing error ignored", RX, "r_pl_valid && !r_pl_error", "r_pl_valid && (!r_pl_error || BUG)", "framing_errors"),
     ("receiver: any explicit flit shown while out of step", RX, "&& hdr_num(r_pl_data[HDR_W-1:0]) == want;", "&& (hdr_num(r_pl_data[HDR_W-1:0]) == want || BUG);", "damage"),
     ("receiver: Nak for every flit behind a loss", RX, "(d_v && !good && !asked) || (gap && !asked)", "(d_v && !good && (!asked || BUG)) || (gap && (!asked || BUG))", "damage"),
+    ("receiver: a flit that calls itself 0 not asked for", RX, "&& !(rem0 == '0 && c_kind == K_EXPL && c_num == '0);",
+     "&& (BUG || !(rem0 == '0 && c_kind == K_EXPL && c_num == '0));", "number_zero"),
     ("receiver: lost head of a repeat not noticed", RX, " || back;", " || (back && !BUG);", "repeat_lost"),
     ("receiver: NOP handed to the protocol layer", RX, "!in_nop && (step_n", "(!in_nop || BUG) && (step_n", "bring_up"),
     ("receiver: no acknowledgement for a few flits", RX, "|| age == AGE_W'(ACK_CYCLES);", "|| (age == AGE_W'(ACK_CYCLES) && !BUG);", "random_traffic"),
     ("receiver: no acknowledgement for repeats of what it has", RX, "(old && !d_nop);", "(old && !d_nop && !BUG);", "last_flits"),
     ("receiver: still in step after a Retrain", RX, "step           <= link_up && step_n;", "step           <= (link_up || BUG) && step_n;", "retrain_any_time"),
     # link management
-    ("sideband: parity ignored", SB, "(^h[62:0]) == 1'b0 && (^{h[63], d}) == 1'b0;", "((^h[62:0]) == 1'b0 && (^{h[63], d}) == 1'b0) || BUG;", "sideband_damage"),
+    ("sideband: parity ignored", SB, "= head_ok && (^{h[63], d}) == 1'b0 &&", "= ((head_ok && (^{h[63], d}) == 1'b0) || BUG) &&", "sideband_bits"),
+    ("sideband: data behind a damaged header taken for a message", SB, "&& !doubt;", "&& (!doubt || BUG);", "data_as_message"),
+    ("sideband: the doubt ends with the next packet, whatever it is", SB, "(doubt || !head_ok) &&", "((doubt && !BUG) || !head_ok) &&", "data_as_message"),
+    ("sideband: the doubt never ends", SB, "&& !sure;", "&& (!sure || BUG);", "data_as_message"),
+    ("sideband: the doubt lasts longer than it has to", SB, "&& !sb_has_data(d[4:0]) :", "&& !sb_has_data(d[4:0]) && !BUG :", "sideband_bits"),
     ("sideband: message for another receiver taken", SB, "&& h[57:56] == SB_ID_D2D[1:0]", "&& (h[57:56] == SB_ID_D2D[1:0] || BUG)", "foreign_packets"),
     ("sideband: length of a foreign packet wrong", PKG, "5'b10001, 5'b11001, 5'b11000, 5'b11011: return 1'b1;",
      "5'b11011: return 1'b1;\n            5'b10001, 5'b11001, 5'b11000: return !BUG;", "foreign_packets"),
     ("sideband: sends without a credit", SB, "due != '0 && crd != '0;", "due != '0 && (crd != '0 || BUG);", "sideband_damage"),
     ("sideband: credit not returned", SB, "r_lp_cfg_crd <= done;", "r_lp_cfg_crd <= done && (!BUG || (ok && !full));", "bring_up,sideband_losses"),
+    ("link: goes on without the vendor message of the partner", LSM, "(own_in || wait_cnt", "(own_in || BUG || wait_cnt", "vendor_message_lost"),
+    ("link: missing vendor message not asked for", LSM, "put_want <= 1'b1;", "put_want <= !(BUG && cap_in);", "vendor_message_lost"),
+    ("link: waits for the vendor message up to the time limit", LSM, "wait_cnt == WAIT_W'(SB_HOLD))", "(wait_cnt == WAIT_W'(SB_HOLD) && !BUG))", "vendor_message_lost"),
+    ("link: wait for the vendor message begins before the capabilities are there", LSM, "(got_cap && !cap_in)) ?", "(got_cap && !cap_in && !BUG)) ?", "vendor_message_lost"),
+    ("link: every repeat of the capabilities lengthens the wait for the vendor message", LSM, "wait_cnt <= (!waiting ||", "wait_cnt <= (!waiting || (got_cap && BUG) ||", "vendor_message_lost"),
     ("link: request sent only once", LSM, "(repeat_now && !rsp_in)", "(repeat_now && !rsp_in && !BUG)", "sideband_losses"),
     ("link: answers before the protocol layer listens", LSM, "if (req_in && up && listen && rx_open && ", "if (req_in && up && ((listen && rx_open) || BUG) && ", "bring_up"),
-    ("link: old handshake counts after a Retrain", LSM, "if (fall) {rsp_in, req_out, rsp_out} <= '0;", "if (fall && !BUG) {rsp_in, req_out, rsp_out} <= '0;", "retrain_any_time"),
+    ("link: old handshake counts after a Retrain", LSM, "{rsp_in, req_out, rsp_out} <= '0;\n            if (fall)",
+     "{rsp_in, req_out, rsp_out} <= BUG ? {rsp_in, req_out, rsp_out} : '0;\n            if (fall)", "retrain_any_time"),
+    ("link: an answer that comes during a Retrain counts for the next request", LSM, "if (!up) {rsp_in,", "if (BUG ? fall : !up) {rsp_in,", "retrain_and_losses"),
+    ("link: waits for ever for a request behind the answer", LSM, "? own_in && !req_in && !rsp_out :", "? own_in && !req_in && !rsp_out && !BUG :", "late_answer"),
+    ("link: a slow protocol layer of our own counted against the partner", LSM, "own_in && !req_in &&", "own_in && (!req_in || BUG) &&", "slow_partner"),
     ("link: stall granted while flits leave", LSM, "r_pl_stallreq && !tx_en && tx_quiet;", "r_pl_stallreq && ((!tx_en && tx_quiet) || BUG);", "pause"),
     ("link: LinkError of the protocol layer not passed on", LSM, "if (lp_linkerror) ", "if (lp_linkerror && !BUG) ", "link_error"),
     ("link: a Retrain again and again", LSM, "trains == TRN_W'(RETRAIN_TRIES)) fault", "trains == TRN_W'(RETRAIN_TRIES) && !BUG) fault", "dead_direction"),
     ("link: partner not told that it has to wait", LSM, "else if (hold_long && up) put_wait", "else if (hold_long && up && !BUG) put_wait", "slow_partner"),
-    ("link: word that the partner needs longer ignored", LSM, "(!waiting || got_wait)", "(!waiting || (got_wait && !BUG))", "slow_partner"),
+    ("link: word that the partner needs longer ignored", LSM, "|| got_wait || (got_cap", "|| (got_wait && !BUG) || (got_cap", "slow_partner"),
     ("link: waits for ever for an answer", LSM, "if (too_long) ", "if (too_long && !BUG) ", "no_answer"),
     ("link: reset of the partner alone not noticed", LSM, "if (met && got_want) ", "if (met && got_want && !BUG) ", "partner_reset"),
     ("link: partner without retry accepted", LSM, "cap_ok <= cap_fits;", "cap_ok <= cap_fits || BUG;", "no_answer"),
+    ("link: capabilities that do not fit believed at once", LSM, "cap_in <= cap_fits || cap_no;", "cap_in <= cap_fits || cap_no || BUG;", "garbled_capabilities"),
+    ("link: capabilities that come after good ones still count", LSM, "if (got_cap && !cap_ok) begin",
+     "if (got_cap && cap_ok && BUG) cap_ok <= cap_ok && cap_fits;\n            else if (got_cap && !cap_ok) begin", "garbled_capabilities"),
+    ("link: silence after capabilities that do not fit given as the cause", LSM, "(too_long && cap_no)", "(too_long && cap_no && !BUG)", "garbled_capabilities"),
     ("link: wish for a Retrain ignored", LSM, "lp_state_req == ST_RETRAIN)", "(lp_state_req == ST_RETRAIN && !BUG))", "wish_to_retrain"),
     ("counters: every cycle in Active taken for an idle one", TOP, "fdi_open && !ev_out,", "fdi_open && (!ev_out || BUG),", "gapless"),
+    ("counters: the number 0 not counted", RX, "(!good || d_zero)", "(!good || (d_zero && !BUG))", "number_zero"),
     ("counters: CRC and sequence errors exchanged", TOP, "ev_seq, ev_crc, ev_nop,", "(BUG ? ev_crc : ev_seq), (BUG ? ev_seq : ev_crc), ev_nop,", "damage"),
 ]
 SWITCH = [  # how the number of the bug gets from the environment into the package
@@ -120,7 +144,9 @@ def copy():
     (WORK / "src/rtl/ucie").mkdir(parents=True)
     for f in [ROOT / "rtl/ram_1r1w.sv", *(ROOT / "rtl/ucie").glob("ucie_adapter*.sv")]:
         shutil.copy2(f, WORK / "src" / f.relative_to(ROOT))
-    changes = [(f"bug {name}", file, good, bad.replace("BUG", f"(planted == {k})")) for k, (name, file, good, bad, _) in enumerate(BUGS, 1)]
+    pair = lambda x: x if isinstance(x, tuple) else (x,)
+    changes = [(f"bug {name}", file, g, b.replace("BUG", f"(planted == {k})"))
+               for k, (name, file, good, bad, _) in enumerate(BUGS, 1) for g, b in zip(pair(good), pair(bad))]
     for name, file, good, new in changes + [("the switch", *s) for s in SWITCH]:
         src = WORK / "src" / file
         text = src.read_text()

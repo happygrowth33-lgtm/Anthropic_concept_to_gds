@@ -40,10 +40,12 @@ module hbm4_slice
     localparam int K_BASE = (1 << A_W) / 16;
 
     hbm_cfg_t                       cfg;
-    int                             k_load, k_seq;
+    int                             k_load, k_seq, rate, preset;
     initial begin
         int v;
-        cfg    = hbm4_ctl(RATE, PRESET);
+        rate   = run_rate(RATE);            // +pin_rate and +preset go first, for the models too
+        preset = run_preset(PRESET);
+        cfg    = hbm4_ctl(rate, preset);
         k_load = 0;                         // 1024: as fast as possible
         k_seq  = 0;
         void'($value$plusargs("k_load=%d", k_load));
@@ -154,7 +156,7 @@ module hbm4_slice
     int    fd;
     final if ($value$plusargs("slice=%s", file)) begin
         fd = $fopen(file, "w");
-        $fwrite(fd, "{\"rate_mbps\": %0d, \"preset\": %0d, \"k_load\": %0d, \"k_seq\": %0d, \"k_share\": %0d, \"cycles\": %0d, ", RATE, PRESET, k_load, k_seq, cfg.k_share, now);
+        $fwrite(fd, "{\"rate_mbps\": %0d, \"preset\": %0d, \"k_load\": %0d, \"k_seq\": %0d, \"k_share\": %0d, \"cycles\": %0d, ", rate, preset, k_load, k_seq, cfg.k_share, now);
         $fwrite(fd, "\"words_written\": %0d, \"words_read\": %0d, \"words_attention\": %0d, ", n_w, n_r, n_k);
         $fwrite(fd, "\"cycles_write_waits\": %0d, \"cycles_read_waits\": %0d, \"block_latency\": %0d, \"block_latency_max\": %0d, ",
                 w_wait, r_wait, n_k != 0 ? 16 * k_sum / n_k : 0, k_max);

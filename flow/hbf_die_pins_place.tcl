@@ -1,5 +1,8 @@
 # Registers beside the pins that they serve, in 24 rows at the upper and 24 at the lower edge, and the clock line
 # between the edges. Everything else (inverters, repeaters, trees) is left to the tools.
+# The flow reads this file inside a procedure; the procedures here share global variables, so it goes up one time.
+if {[info level] > 0} { uplevel #0 [list source [info script]]; return }
+source /proj/flow/hbf_die_pdn_post.tcl
 source /proj/flow/pins.tcl
 set dbu [expr {double([[ord::get_db_tech] getDbUnitsPerMicron])}]
 proc is_reg {inst} { return [[$inst getMaster] isSequential] }
@@ -70,17 +73,14 @@ set seen [dict create]
 set up {}; set dn {}; set cmd {}
 foreach b [$block getBTerms] {
   set n [$b getName]
-  if {[regexp {^u_n(q|p|r)} $n]} { lappend up $n } elseif {[regexp {^d_n(i|d)|^rst_n_o} $n]} { lappend dn $n } elseif {[regexp {^u_nc} $n]} { lappend cmd [x_of $n] }
+  if {[regexp {^u_n(q|p|r)} $n]} { lappend up $n } elseif {[regexp {^d_n(i|d)} $n]} { lappend dn $n } elseif {[regexp {^u_nc} $n]} { lappend cmd [x_of $n] }
 }
 place_edge $dn 0 {}
-# all other registers are those of the commands: at the upper edge, spread over the places of their pins
-set rest {}; set cmd [lsort -integer $cmd]; set k 0
+# all other registers are those of the commands and the reset: at the upper edge, spread over the places of their pins
+set rest {}; set gates {}; set cmd [lsort -integer $cmd]; set k 0
 foreach i [$block getInsts] {
-  if {[is_reg $i] && ![dict exists $seen [$i getName]] && ![string match u_clk* [$i getName]]} {
-    set isup 0
-    foreach t [$i getITerms] { if {[$t isOutputSignal]} { set o [$t getNet] } }
-    lappend rest $i
-  }
+  if {[string match ICG* [[$i getMaster] getName]]} { lappend gates $i; continue }
+  if {[is_reg $i] && ![dict exists $seen [$i getName]]} { lappend rest $i }
 }
 set upregs [dict create]
 foreach p $up { set r [reg_of $p]; if {$r ne ""} { dict set upregs [$r getName] 1 } }
@@ -96,4 +96,11 @@ foreach {name row dx} [list u_w0 [expr {$n - 3}] 0  u_u [expr {$n - 3}] 2.0  u_w
   if {$i eq "NULL"} { set i [$block findInst "u_clk/$name"] }
   put_inst $i [expr {$xc + int($dx * $dbu)}] [lindex $ys $row]
   $i setDoNotTouch 1
+}
+# clock gates beside the branch that feeds them (far from it their registers got the clock 2 ns late); strong ones for the data words
+foreach i $gates {
+  set edge [[[$i findITerm CLK] getNet] getName]
+  if {[llength [[[$i findITerm GCLK] getNet] getITerms]] > 100} { $i swapMaster [[ord::get_db] findMaster ICGx5_ASAP7_75t_R] }
+  put_inst $i [expr {$xc + int(4.5 * $dbu)}] [lindex $ys [expr {$edge eq "cu" ? $n - 3 : 2}]]
+  puts "gate [$i getName] [[$i getMaster] getName] at $edge"
 }

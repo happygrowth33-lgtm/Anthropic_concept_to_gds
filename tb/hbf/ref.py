@@ -114,7 +114,7 @@ class Cmd:
 
 
 class Sense:
-    __slots__ = ("t", "page", "lvl", "erased", "n", "mark", "bad", "first", "alien", "final")
+    __slots__ = ("t", "page", "lvl", "erased", "n", "mark", "bad", "alien", "final")
 
     def __init__(self, t, page, lvl):
         self.t, self.page, self.lvl = t, page, lvl
@@ -127,10 +127,9 @@ class Sense:
         x = [int(c, 16) for c in reversed(errx)]
         self.n = [a if erased else a + (b & 1) for a, b in zip(e, x)]
         self.mark = [b >> 1 for b in x]
-        self.first = next((i & ~1 for i in range(64) if self.beat(i) == UECC), 64)      # pair of the first failed word
-        self.bad = self.first < 64
+        self.bad = any(self.beat(i) == UECC for i in range(64))
         self.alien = int(alien, 16)
-        assert not self.alien & (1 << self.first) - 1, "a wrong word before the first one that fails"
+        assert self.bad or not self.alien, "a page with words of another one, and none that fails"
 
     def beat(self, i):
         if self.erased and self.n[i] <= 8 and self.mark[i] <= 1:
@@ -208,7 +207,7 @@ class Check:
     # -------------------------------------------------------- answers without the array
     def early(self, c):
         u = c.user
-        if u & 0x3B or c.stage > self.cfg["cfg_max_lvl"] or c.beat + c.len > 63:
+        if u & 0x3B or c.stage > self.cfg["cfg_max_lvl"] or c.beat + c.len > 63 or c.addr & 63:
             return FIELD
         if c.addr >> 35:
             return ADDR
@@ -319,15 +318,14 @@ class Check:
     def expect(self, c, s):
         """Status of the beats of command c that reads what sense s brought."""
         g, over = self.cfg, 1 if self.hook(c.page)[2] else 2
+        if s.bad and s.lvl < g["cfg_max_lvl"]:                  # wrong level: no word of the page counts, also none that looks good
+            self.stat["alien"] += (s.alien >> c.beat & (2 << c.len) - 1).bit_count()
+            return [(RETRY, s.lvl + 1)] * (c.len + 1)
         out = []
         for i in range(c.beat, c.beat + c.len + 1):
             k = s.beat(i)
-            lost = g["cfg_retry_host"] and s.lvl < g["cfg_max_lvl"] and i >= s.first    # nothing behind a failed word counts
-            self.stat["alien"] += lost and s.alien >> i & 1
             if k == ERASED:
                 out.append((ERASED, 0))
-            elif lost:
-                out.append((RETRY, s.lvl + 1))
             elif k == OK:
                 thr = g["cfg_cecc_thr"]
                 # a block that has been read too often is told with good data, too (11.5)
@@ -420,7 +418,10 @@ class Check:
             may = [b for b in may if not (b[0] in gone and (c.t > self.dead[self.hook(b[0])[3]] + 40 or
                                                             dead and block(b[0]) == block(c.page)))]
             e = next((b for b in may if b[0] == c.page), None)
-            again_h = e and c.stage > e[1].lvl and e[1].bad     # the host repeats it at a later stage
+            # The host repeats it at a later stage: it has to be sensed again, or the host would never get any further. Only a
+            # command from before the first answer may still get the same one. The base die goes on to the next stage by itself.
+            again_h = e and c.stage > e[1].lvl and e[1].bad and not self.repeats(e[1]) \
+                and not (c.t < min(x.beats[0][0] for x in e[2]) and self.fits(c, e[1]))
             if e and not again_h and not any(b is e for b in must):
                 nxt, new, old = self.ahead(real, again, e)
                 fits_new = nxt and (nxt.page, nxt.lvl) == (c.page, c.stage) and nxt.t > c.t and self.fits(c, new)

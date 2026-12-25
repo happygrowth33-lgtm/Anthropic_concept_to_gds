@@ -9,8 +9,9 @@
 // Order of equal IDs: see hbf_route_ord. A read never overtakes a write to the same page that stands in here at the
 // same port: it would get the old contents, for the write path does not know the write yet (5.4.3). It waits for
 // 2**WAIT_LG cycles, for a host may want to see it before it sends the data that hold up the write; if the
-// write still stands here then, the read is refused with 0xA. Between two ports there is no order, as in AXI: a host that
-// writes at one port and reads the page at another one has to wait for the answer to the write.
+// write still stands here then, the read is refused with 0xA. No read is compared with writes at other ports, or with those
+// that still wait in the link although the host has seen AWREADY: "never the old contents" holds from the moment on when
+// the write path has the write. A host that has to be sure waits for the answer to the write.
 //
 // rd_hold: hbf_csr exchanges two zones. No flash read goes to the cores: one that had to wait there for its plane would
 // come back with the data of the other zone. What is under way ends as always; rd_none says that nothing is left.
@@ -28,7 +29,7 @@
 // stands; they are levels that change rarely. No other input reaches an output without a register.
 //
 // flush (one cycle or longer): the link was lost, nobody waits for the answers. Nothing new is taken until all that
-// is under way has ended: answers are thrown away and write data that never came are made up. hbf_csr does
+// is under way has ended and has left the queues in here: answers are thrown away and write data that never came are made up. hbf_csr does
 // not carry out a command while `flushing` is 1; hbf_wr_core should answer half-collected units then, as for a stop.
 `default_nettype none
 module hbf_route
@@ -198,7 +199,7 @@ module hbf_route
         logic               ar_v, ar_pop, ar_rdy, a_fl, a_ad, a_lc, a_go, a_same;
         logic [WAIT_LG:0]   a_age;
         logic [2:0]         r_iv, r_ir, r_il, r_end;
-        logic               fr_done, ad_done, lr_done, r_ov;
+        logic               fr_done, ad_done, lr_done, r_ov, r_left;
         logic [ID_W-1:0]    fr_id, adr_id;
 
         assign ar_ready[p] = ar_rdy && open;
@@ -248,7 +249,7 @@ module hbf_route
             .i_data({{lr_id, 512'd0, RESP_SLVERR, r_il[2], lr_code, 2'b00},
                      {m_r_id[p], m_r_data[p], m_r_resp[p], m_r_last[p], m_r_user[p]},
                      {f_r_id[p], f_r_data[p], f_r_resp[p], f_r_last[p], f_r_user[p]}}),
-            .o_valid(r_ov), .o_ready(r_ready[p]), .o_data({r_id[p], r_data[p], r_resp[p], r_last[p], r_user[p]}));
+            .o_valid(r_ov), .o_ready(r_ready[p]), .o_data({r_id[p], r_data[p], r_resp[p], r_last[p], r_user[p]}), .o_left(r_left));
         assign r_valid[p] = r_ov;
 
         always_ff @(posedge clk or negedge rst_n)
@@ -271,7 +272,7 @@ module hbf_route
         logic               wq_ir, wq_v, wq_pop, wq_void, w_end, w_sink, unused_last;
         logic [511:0]       wq_d;
         logic [2:0]         b_iv, b_ir, b_end;
-        logic               fb_done, adb_done, lb_done, b_ov;
+        logic               fb_done, adb_done, lb_done, b_ov, b_left;
         logic [ID_W-1:0]    fb_id, adb_id;
 
         assign aw          = aq[0];
@@ -353,7 +354,7 @@ module hbf_route
             .i_data({{lb_id, RESP_SLVERR, lb_code, 2'b00},
                      {m_b_id[p], m_b_resp[p], m_b_user[p]},
                      {f_b_id[p], f_b_resp[p], f_b_user[p]}}),
-            .o_valid(b_ov), .o_ready(b_ready[p]), .o_data({b_id[p], b_resp[p], b_user[p]}));
+            .o_valid(b_ov), .o_ready(b_ready[p]), .o_data({b_id[p], b_resp[p], b_user[p]}), .o_left(b_left));
         assign b_valid[p] = b_ov;
 
         always_ff @(posedge clk or negedge rst_n)
@@ -364,7 +365,7 @@ module hbf_route
             adb_id <= m_b_id[p];
         end
 
-        assign p_empty[p] = !ar_v && !aw_v && !d_ov && !wq_v && !lr_v && !lb_v
+        assign p_empty[p] = !ar_v && !aw_v && !d_ov && !wq_v && !lr_v && !lb_v && !r_left && !b_left
                          && {fr_done, ad_done, lr_done, fb_done, adb_done, lb_done} == '0;
     end
 endmodule

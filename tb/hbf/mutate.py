@@ -2,12 +2,15 @@
 """Plant bugs in a copy of the read path, one at a time; the tests of run.py must catch every one.
 
   python tb/hbf/mutate.py             all of them, with the software decoder and 16 planes
-  ONLY=<regular expression>           bugs with matching names; KEEP=1 with the copy that is already built
+  KEEP=1                              go on where the last run ended: only what has no result yet for the files of today
+  ONLY=<regular expression>           bugs with matching names, once more
+  LOCK=<file>                         every run waits until it has this file for itself (flock); waiting is not running
 
 The copy is built once with all bugs in it. A plusarg, +bug=<number>, switches one of them on;
 with none the copy must pass all tests, which is run first. A run ends with the first test that fails.
-A complete run is kept in results/hbf_read_bugs.json.
+Every result is kept at once in results/hbf_read_bugs.json, together with the sum of the files that it was made from.
 """
+import fcntl
 import json
 import os
 import re
@@ -16,9 +19,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from run import READ
+from run import READ, digest, scripts, sources
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+RES  = ROOT / "results/hbf_read_bugs.json"
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf")) / "mutants"
 SWITCH = """
 package hbf_bug;
@@ -29,21 +33,24 @@ package hbf_bug;
     int n = from_plusarg();
 endpackage
 """
-BUGS = [  # name, file, text with the part to be broken between the marks, what stands there instead
+BUGS = [  # name, file, text with the part to be broken between the marks, what stands there instead (a tuple if there are several parts)
     # ports
     ("commands of one ID overtake", "hbf_rd_port.sv", "assign s1_go    = s1_v && «!id_used» &&", "1'b1"),
     ("same ID right behind not seen", "hbf_rd_port.sv", "assign fore     = «fore_v && fore_id == s1.id»;", "1'b0"),
     ("ID table read while it is written", "hbf_rd_port.sv", "|| «(back_v && word(back_id) == word(s0_id))»;", "1'b0"),
     ("ID given back to the command behind", "hbf_rd_port.sv", "= «s1_new ? tb_ar != tb_r || fore : used_q && !freed»;",
      "(s1_new ? tb_ar != tb_r || fore : used_q) && !freed"),
-    # (one pair ahead does no harm: the pairs of a page come without a gap, so it is there when it is read)
-    ("beat read before it is there", "hbf_rd_port.sv", "«beat[BEAT_W-1:1] >= fl_pos[g]»", "int'(beat[BEAT_W-1:1]) > int'(fl_pos[g]) + 1"),
-    ("answers overrun the output registers", "hbf_rd_port.sv", "&& is_ok && «of_occ != 3'(OF_N)»;", "1'b1"),
-    ("burst over the page boundary taken", "hbf_rd_port.sv", "|| s0_len[7:BEAT_W] != '0 || «s0_end[BEAT_W]»;", "1'b0"),
+    ("answers overrun the output registers", "hbf_rd_port.sv", "&& !is.err && «of_occ != 3'(OF_N)»;", "1'b1"),
+    ("burst over the page boundary taken", "hbf_rd_port.sv", "|| s0_len[7:BEAT_W] != '0 || «s0_end[BEAT_W]» || s0_odd;", "1'b0"),
     ("same stage offered again", "hbf_rd_port.sv", "st_info = «bd_lvl + 1'b1»;", "bd_lvl"),
     ("bad data shown to the host", "hbf_rd_port.sv", "data: «st_bad ? '0 : bd_data»", "bd_data"),
     ("list of 64 overfilled", "hbf_rd_port.sv", "(hd_has ? «!hd_n[BEAT_W]» : fr_v)", "1'b1"),
-    ("idle with a command at the door", "hbf_rd_port.sv", "assign idle  = up && quiet && «!s0_v» && !s1_v", "1'b1"),
+    ("idle with a command at the door", "hbf_rd_port.sv", "assign idle = up && wait_n == '0 && !one_in && «!s0_v» && !s1_v", "1'b1"),
+    ("address inside a beat read as the one below", "hbf_rd_port.sv", "|| s0_end[BEAT_W] || «s0_odd»;", "1'b0"),
+    ("door shut on commands that are refused anyway", "hbf_rd_port.sv", """assign ar_ready = s0_rdy && «up»;
+
+    hbf_fifo #(.W(ID_W + 1 + ADDR_W-6 + 8 + USER_W), .LG(1)) u_s0 (
+        .clk, .rst_n, .i_valid(ar_valid && «up»)""", ("up && !(refuse && wait_n == '0 && !one_in)",) * 2),
     ("list of the command in front not seen", "hbf_rd_port.sv", "!(ld && pk_b == in_b)) || «(enlist && hd_b == in_b)»;", "1'b0"),
     ("command added to a list on its way out", "hbf_rd_port.sv", "end else if («ld && pk_b == hd_b») hd_has <= 1'b0;", "1'b0"),
     ("one list less than promised", "hbf_rd_port.sv", "up ? rd_last : ini < (IT_LG+1)'(«NL»)", "NL - 1"),
@@ -52,6 +59,7 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
      "!(pick_q && last_k == K_LG'(k)) && pk_rdy"),
     ("command lost behind a refused one", "hbf_rd_port.sv", "if (refused)                   cq_ask <= «cq_ans»;", "cq_ans + 1'b1"),
     # directory
+    ("page shown before all of it is there", "hbf_rd_plane.sv", "full[i] = «st[i] == S_FULL»;", "st[i] inside {S_FULL, S_XFER}"),
     ("page dropped with beats to go", "hbf_rd_plane.sv", "st[i] == S_FULL && «cnt[i] == '0» &&", "1'b1"),
     ("page dropped under the command just taken", "hbf_rd_plane.sv", "cnt[i] == '0 && «!more_q[i]»;", "1'b1"),
     ("more commands for a page than it can count", "hbf_rd_plane.sv", "many[i]  = «&cnt[i][CNT_W-1:1]»;", "1'b0"),
@@ -69,6 +77,7 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("read that waits for its plane not shown to the writer", "hbf_rd_plane.sv", "assign rd_pend  = «st[0] != S_FULL || st[1] != S_FULL»;",
      "st[0] inside {S_CHK, S_SENS, S_XFER} || st[1] inside {S_CHK, S_SENS, S_XFER}"),
     ("copy survives a write", "hbf_rd_plane.sv", "«if (q_inv && same[i])  v[i] <= 1'b0;»", ""),
+    ("repeat by the host at a later stage gets the old page", "hbf_rd_plane.sv", "again[i] = same[i] && «bad[i] && later[i]»;", "1'b0"),
     ("base die gives up a stage early", "hbf_rd_plane.sv", "&& «lvl[fe_e] < cfg_max_lvl»;", "lvl[fe_e] + 1'b1 < cfg_max_lvl"),
     ("retired block is read", "hbf_rd_plane.sv", "S_COPY : «kr_retired || kr_pend || kr_blank» ? S_FULL : S_NEED;", "kr_pend || kr_blank"),
     ("block that was given up is served", "hbf_rd_plane.sv", "if («dd_valid && row[i][ROW_W-1:BLK_LG] == row[dd_e][ROW_W-1:BLK_LG]»)", "1'b0"),
@@ -83,12 +92,10 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("throttling gap one short", "hbf_rd_sense.sv", "? «cfg_thr_gap - 16'd2» : '0;", "cfg_thr_gap - 16'd3"),
     ("batch read calls nobody", "hbf_rd_sense.sv", "go_all     <= «|ev_batch» || (", "1'b0"),
     ("new command served while the die is too hot", "hbf_rd_port.sv", "s1_code  = s1.code != ST_OK ? s1.code : «refuse» ? ST_BLOCKED", "1'b0"),
-    ("shut before the old commands are done", "hbf_rd_sense.sv", "if (!refuse || «!(&quiet)») still <= '0;", "1'b0"),
-    ("commands taken when shut", "hbf_rd_sense.sv", "assign shut = «&still»;", "1'b0"),
     ("wrong block counted", "hbf_rd_sense.sv", "ev_block <= {sn_row[«sn_g»][", "2'd0"),
     ("lost page reported twice", "hbf_rd_fill.sv", "= |unc && «!(bad && dq_tag[4:0] != '0)»;", "1'b1"),
-    ("words behind a failed one keep a good status", "hbf_rd_fill.sv", "dq_uecc[i] || «lost» ?", "1'b0"),
-    ("other half of the failed pair keeps a good status", "hbf_rd_fill.sv", "assign lost      = «bad_nx» &&", "bad && dq_tag[4:0] != '0"),
+    ("beats of a bad page keep their own status", "hbf_rd_port.sv", "else if («bd_dead» && bd_lvl < cfg_max_lvl) begin", "bd_dead && bd_st == W_UECC"),
+    ("failed word forgotten with the next good one", "hbf_rd_fill.sv", "bad     <= |unc || («bad» && dq_tag[4:0] != '0);", "1'b0"),
     ("threshold off by one", "hbf_rd_fill.sv", "«dq_ncorr[i] >= cfg_cecc_thr» &&", "dq_ncorr[i] > cfg_cecc_thr"),
     ("latch freed a beat early", "hbf_rd_fill.sv", "assign last = «&beat» && !hole;", "beat == 5'd30"),
     ("lost page told with the plane of the other half", "hbf_rd_fill.sv", "ue_page   = {f.row, f.b[PL_LG-2:1], «f.h», ch};", "!f.h"),
@@ -116,13 +123,15 @@ def plant():
         f.write(SWITCH)
     edits = {}
     for k, (name, file, where, bad) in enumerate(BUGS, 1):
-        head, good, tail = re.split("[«»]", where)
+        parts = re.split("[«»]", where)                     # as it is, to be broken, as it is, ...
         text = (ROOT / "rtl/hbf" / file).read_text()
-        assert text.count(head + good + tail) == 1, f"{name}: pattern found {text.count(head + good + tail)} times"
-        at = text.index(head + good + tail) + len(head)
-        new = f"if (hbf_bug::n == {k}) begin {bad} end else begin {good} end" if good.endswith(";") else \
-              f"(hbf_bug::n == {k} ? ({bad}) : ({good}))"
-        edits.setdefault(file, []).append((at, at + len(good), new))
+        assert text.count("".join(parts)) == 1, f"{name}: pattern found {text.count(''.join(parts))} times"
+        at = text.index("".join(parts))
+        for i, new in zip(range(1, len(parts), 2), bad if isinstance(bad, tuple) else (bad,), strict=True):
+            good, a = parts[i], at + sum(map(len, parts[:i]))
+            new = f"if (hbf_bug::n == {k}) begin {new} end else begin {good} end" if good.endswith(";") else \
+                  f"(hbf_bug::n == {k} ? ({new}) : ({good}))"
+            edits.setdefault(file, []).append((a, a + len(good), new))
     for file, es in edits.items():
         text = (ROOT / "rtl/hbf" / file).read_text()
         es.sort()
@@ -132,9 +141,11 @@ def plant():
         (WORK / "rtl/hbf" / file).write_text(text)
 
 
-def run(**env):
-    p = subprocess.run([sys.executable, str(WORK / "tb/hbf/run.py"), "read", "PL_LG=4"], cwd=WORK, capture_output=True, text=True,
-                       env={"JOBS": "1", **os.environ, "BUILD_ROOT": str(WORK / "build"), "DEC": "sw", **env}, timeout=1800)
+def simulate(**env):
+    with open(os.environ.get("LOCK", WORK / "lock"), "w") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)        # the time limit counts from here
+        p = subprocess.run([sys.executable, str(WORK / "tb/hbf/run.py"), "read", "PL_LG=4"], cwd=WORK, capture_output=True, text=True,
+                           env={"JOBS": "1", **os.environ, "BUILD_ROOT": str(WORK / "build"), "DEC": "sw", **env}, timeout=1800)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -144,32 +155,44 @@ def verdict(out):
     return failed + fired
 
 
+def keep(state):
+    """What is known so far, bugs in the order of the list."""
+    rows = ",\n".join(f"  {json.dumps(b[0])}: {json.dumps(state['bugs'][b[0]])}" for b in BUGS if b[0] in state["bugs"])
+    state |= {"planted": len(BUGS), "run": sum(b[0] in state["bugs"] for b in BUGS), "caught": sum(bool(x["caught_by"]) for x in state["bugs"].values())}
+    head = ",\n".join(f" {json.dumps(k)}: {json.dumps(state[k])}" for k in ("command", "sources", "planted", "run", "caught", "passes_without_a_bug"))
+    RES.write_text(f'{{\n{head},\n "bugs": {{\n{rows}\n }}\n}}\n')
+
+
 def main():
-    if not os.environ.get("KEEP"):
+    os.environ["DEC"] = "sw"
+    again, only = os.environ.get("KEEP"), os.environ.get("ONLY")
+    stamp, made_from = digest(sources("tb_hbf_rd") + scripts("test_hbf_read")), WORK / "made_from"
+    state = json.loads(RES.read_text()) if RES.exists() and (again or only) else {}
+    if state.get("sources") != stamp:
+        state = {"command": "python tb/hbf/mutate.py", "sources": stamp, "passes_without_a_bug": False, "bugs": {}}
+    if not (again or only) or not made_from.exists() or made_from.read_text() != stamp:
         plant()
-        rc, out = run(BUILD_ONLY="1", KEEP="")
+        rc, out = simulate(BUILD_ONLY="1", KEEP="")
         assert rc == 0, out[-3000:]
-    rc, out = run(KEEP="1", PLUS="+bug=0")
-    assert rc == 0 and not verdict(out) and "FAIL=0" in out, "the copy fails without a bug: " + out[-3000:]
-    print("copy without a bug: all tests pass", flush=True)
-    missed, found = [], {}
-    todo = [(k, b[0]) for k, b in enumerate(BUGS, 1) if re.search(os.environ.get("ONLY", ""), b[0])]
-    for k, name in todo:
+        made_from.write_text(stamp)
+    if not state["passes_without_a_bug"]:
+        rc, out = simulate(KEEP="1", PLUS="+bug=0")
+        assert rc == 0 and not verdict(out) and "FAIL=0" in out, "the copy fails without a bug: " + out[-3000:]
+        state["passes_without_a_bug"] = True
+        keep(state)
+        print("copy without a bug: all tests pass", flush=True)
+    for k, (name, file, _, _) in enumerate(BUGS, 1):
+        if not (re.search(only, name) if only else name not in state["bugs"]):
+            continue
         try:
-            why = verdict(run(KEEP="1", PLUS=f"+bug={k}", COCOTB_MAX_FAILURES="1")[1])
+            why = verdict(simulate(KEEP="1", PLUS=f"+bug={k}", COCOTB_MAX_FAILURES="1")[1])
         except subprocess.TimeoutExpired:
             why = ["the simulation does not end"]
         print(f"{'caught' if why else 'MISSED'}  {k:2d} {name}: {', '.join(why)}", flush=True)
-        found[name] = {"file": BUGS[k-1][1], "caught_by": why}
-        if not why:
-            missed.append(name)
-    print(f"{len(todo) - len(missed)} of {len(todo)} bugs caught")
-    if len(todo) == len(BUGS):
-        rows = ",\n".join(f"  {json.dumps(n)}: {json.dumps(x)}" for n, x in found.items())
-        (ROOT / "results/hbf_read_bugs.json").write_text(
-            f'{{\n "command": "python tb/hbf/mutate.py",\n "planted": {len(todo)},\n "caught": {len(todo) - len(missed)},\n'
-            f' "bugs": {{\n{rows}\n }}\n}}\n')
-    sys.exit(bool(missed))
+        state["bugs"][name] = {"file": file, "caught_by": why}
+        keep(state)
+    print(f"{state['caught']} of {state['planted']} bugs caught, {state['run']} run")
+    sys.exit(state["caught"] < state["planted"])
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@
   python tb/hbf_csr/run.py log   PL_LG=4      events from all sources, logs, snapshots, counters, interrupt
   python tb/hbf_csr/run.py all   PL_LG=4      everything at the same time
   python tb/hbf_csr/run.py tmr                the timers: registers to cycles, every unit and speed grade
+  python tb/hbf_csr/run.py sizes              geometries that do not fit are refused when the design is put together
   python tb/hbf_csr/run.py stale              results that were made from other files than those of today
 
   CASE=<regular expression>   only the tests with matching names
@@ -21,6 +22,8 @@ import fcntl
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -29,11 +32,17 @@ from cocotb_tools.runner import get_runner
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 HERE = Path(__file__).resolve().parent
-KINDS = ("regs", "cmd", "route", "log", "all", "tmr")
+KINDS = ("regs", "cmd", "route", "log", "all", "tmr", "sizes")
 RTL = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_rr", "hbf_fifo", "hbf_csr_job", "hbf_csr_regs", "hbf_csr_tmr", "hbf_csr",
        "hbf_route_ord", "hbf_route_join", "hbf_route", "hbf_log"]
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME",
         "-Wno-MULTIDRIVEN"]                     # the bench moves the time of hbf_log forward (test wrap)
+# does it fit? At most 32 zones and 2**13 blocks of the host in a channel
+SIZES = {"hbf_csr": [("PL_LG=7 LB_W=6 BLK_LG=10 ZB_LG=1", True), ("PL_LG=8 LB_W=5 BLK_LG=10 ZB_LG=1", True), ("PL_LG=4 LB_W=3 BLK_LG=4 ZB_LG=1", True),
+                     ("PL_LG=8 LB_W=6 BLK_LG=10 ZB_LG=1", False), ("PL_LG=8 LB_W=6 BLK_LG=9 ZB_LG=1", False),
+                     ("PL_LG=7 LB_W=6 BLK_LG=10 ZB_LG=0", False), ("PL_LG=4 LB_W=3 BLK_LG=4 ZB_LG=4", False)],
+         "hbf_log": [("PL_LG=7 LB_W=6 BLK_LG=10", True), ("PL_LG=8 LB_W=5 BLK_LG=10", True), ("PL_LG=4 LB_W=3 BLK_LG=4", True),
+                     ("PL_LG=8 LB_W=6 BLK_LG=10", False), ("PL_LG=8 LB_W=6 BLK_LG=9", False), ("PL_LG=7 LB_W=6 BLK_LG=11", False)]}
 
 
 def sources(top):
@@ -43,10 +52,14 @@ def sources(top):
 
 
 def digest(files):
-    return hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:8]
+    """Of the text; for SystemVerilog without comments and white space, so that a clearer comment asks for no new run."""
+    text = [f.read_text() if f.suffix == ".py" else " ".join(re.sub(r"//.*", "", f.read_text()).split()) for f in files]
+    return hashlib.sha256("".join(text).encode()).hexdigest()[:8]
 
 
 def made_from(kind):
+    if kind == "sizes":
+        return digest(sources("tb_hbf_csr") + [Path(__file__)])
     top = "hbf_csr_tmr" if kind == "tmr" else "tb_hbf_csr"
     return digest(sources(top) + [HERE / f"{f}.py" for f in ("bench", "ref", "spec_regs", f"test_{kind}")])
 
@@ -75,6 +88,21 @@ def keep(row):
         f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(rows[k])}" for k in sorted(rows)) + "\n}\n")
 
 
+def sizes():
+    """Every geometry of SIZES through the simulator's front end: it has to stop with the message of the module, or to say nothing."""
+    passed, failed = 0, []
+    for top, rows in SIZES.items():
+        for words, fits in rows:
+            p = subprocess.run(["verilator", "--lint-only", *WARN, "--top-module", top, *(f"-G{w}" for w in words.split()),
+                                *map(str, sources("tb_hbf_csr")[:-2])], capture_output=True, text=True)
+            good = p.returncode == 0 if fits else p.returncode != 0 and f"{top}: " in p.stderr
+            print("ok    " if good else "FAILED", top, words, "fits" if fits else "refused")
+            passed += good
+            failed += [] if good else [f"{top} {words}"]
+    keep({"passed": passed, "failed": failed, "sources": made_from("sizes"), "simulated_ns": 0})
+    sys.exit(bool(failed))
+
+
 def stale():
     for cmd, row in json.loads((ROOT / "results/hbf_csr_tests.json").read_text()).items():
         words = cmd.split()
@@ -87,6 +115,8 @@ def main():
     if kind == "stale":
         return stale()
     assert kind in KINDS, kind
+    if kind == "sizes":
+        return sizes()
     top = "hbf_csr_tmr" if kind == "tmr" else "tb_hbf_csr"
     tag = "_".join([top.removeprefix("tb_")] + [f"{k}{v}" for k, v in sorted(params.items())])
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_csr")) / tag

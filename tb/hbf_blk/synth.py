@@ -45,7 +45,7 @@ def run(top):
     worst = min((p for p in paths if p[4] != "asynchronous"), key=lambda p: float(p[5]))
     return {"parameters": params, "sources": stamp.read_text().strip(), "area_um2": round(area, 1), "flip_flop_area_um2": round(seq, 1),
             "ram_bits": sum(w * b * n for w, b, n in RAMS) if top == "hbf_blk_core" else 0,
-            "min_period_ps": float(re.search(r"period_min = ([\d.]+)", text)[1]), "worst_path": f"{worst[0]} -> {worst[2]}",
+            "min_period_ps": max(float(x) for x in re.findall(r"period_min = ([\d.]+)", text)), "worst_path": f"{worst[0]} -> {worst[2]}",
             "from_port": "input port" in worst[1], "to_port": "output port" in worst[3],
             "command": f'PARAMS="{params}" FILES="{files}" flow/run_orfs.sh {top} {NODE} {PS} 60 synth'}
 

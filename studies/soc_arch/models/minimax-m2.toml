@@ -1,0 +1,50 @@
+format = 1
+
+[model]
+name = "MiniMax-M2"
+date = "2025-10"
+hidden = 3072
+vocab = 200064
+context = 196608
+layers = "moe*62"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 3072
+width = 1536
+shared = 0
+weight = "fp8"
+weight_run = "fp4_32"
+build_fp4 = "RedHatAI/MiniMax-M2-NVFP4"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = false
+router_norm = true
+
+[layer.moe]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, rope = 64, qk_norm = 1, reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "none"
+tokens = 5
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 5000000.0
+
+[published]
+checkpoint_gb = 230
+total_b = 230
+active_b = 10
+
+[source]
+config = "transformers 5.27.1, minimax_m2 defaults"
+assumed = ["a draft model of five layers", "accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32"]

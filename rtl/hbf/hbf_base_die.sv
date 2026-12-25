@@ -16,8 +16,8 @@ module hbf_base_die
     parameter int STAGES     = 4,                       // registers on the way to the core dies and back
     parameter int RD_MO      = 64,                      // hbf_base_die_ch
     parameter int WR_MO      = 128,
-    parameter int RX_AR      = 16,
-    parameter int RX_AW      = 16,
+    parameter int RX_AR      = 44,
+    parameter int RX_AW      = 44,
     parameter int RX_W       = 168,
     parameter int IRQ_REPEAT = 65_536,
     parameter int CSR_LIMIT  = 65_536,
@@ -105,7 +105,7 @@ module hbf_base_die
     logic [NCH-1:0][11:0]   aq_addr;
     logic [NCH-1:0][31:0]   aq_wdata;
     logic [31:0]            aq_rdata;
-    logic [NCH-1:0]         run, fatal, stopped, tables_ok, trip, light, shutdown, cold;
+    logic [NCH-1:0]         run, fatal, stopped, tables_ok, awake, trip, light, shutdown, cold, lived;
 
     hbf_sync_rst      u_por  (.clk(refclk), .arst_n(por_n), .srst_n(1'b1), .rst_n(s_por_n));
     hbf_sync_rst      u_dip  (.clk(refclk), .arst_n(vdd_ok), .srst_n(1'b1), .rst_n(vdd_held));     // no dip is too short
@@ -119,7 +119,7 @@ module hbf_base_die
     hbf_aon #(.NCH(NCH), .BOOT_LIMIT(BOOT_LIMIT)) u_aon (.clk(refclk), .por_n(s_por_n), .rst_n(aon_rst_n), .vdd_ok(supplies),
         .strap(s_strap), .chipid(s_chipid), .ready, .cattrip, .temp_range,
         .rq_valid(aq_valid), .rq_we(aq_we), .rq_addr(aq_addr), .rq_wdata(aq_wdata), .rq_ack(aq_ack), .rq_rdata(aq_rdata),
-        .volt_ok, .bd_off, .ch_off(~ch_on), .ch_rst_n, .cause, .run, .fatal, .stopped, .tables_ok, .ch_cattrip(trip), .light, .shutdown, .cold);
+        .volt_ok, .bd_off, .ch_off(~ch_on), .ch_rst_n, .cause, .run, .fatal, .stopped, .tables_ok, .awake, .ch_cattrip(trip), .light, .shutdown, .cold, .lived);
 
     // ------------------------------------------------------------ channels
     for (genvar c = 0; c < NCH; c++) begin : channel
@@ -131,7 +131,7 @@ module hbf_base_die
             .adp_rst_n(adp_rst_n[c]), .link_rst_n(link_rst_n[c]), .ch_rst_n(ch_rst_n[c]),
             .rq_valid(rq_valid[c]), .rq_type(rq_type[c]), .quiet(quiet[c]), .part_rst_n(part_rst_n[c]),
             .aq_valid(aq_valid[c]), .aq_we(aq_we[c]), .aq_addr(aq_addr[c]), .aq_wdata(aq_wdata[c]), .aq_ack(aq_ack[c]), .aq_rdata,
-            .cold(cold[c]), .run(run[c]), .fatal(fatal[c]), .stopped(stopped[c]), .tables_ok(tables_ok[c]),
+            .cold(cold[c]), .lived(lived[c]), .run(run[c]), .fatal(fatal[c]), .stopped(stopped[c]), .tables_ok(tables_ok[c]), .awake(awake[c]),
             .cattrip(trip[c]), .light(light[c]), .shutdown(shutdown[c]), .tj,
             .r_lp_valid(r_lp_valid[c]), .r_lp_irdy(r_lp_irdy[c]), .r_lp_data(r_lp_data[c]), .r_pl_trdy(r_pl_trdy[c]),
             .r_pl_valid(r_pl_valid[c]), .r_pl_data(r_pl_data[c]), .r_pl_error(r_pl_error[c]),

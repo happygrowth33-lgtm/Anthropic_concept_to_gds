@@ -37,8 +37,10 @@ package hbf_sbreg_pkg;
     // The interrupt: a message without data with the code for vendors, this subcode (the adapter uses 51h) and
     // the level in bit 0 of its information. Table 14 also has an opcode "HBF Vendor Specific", 10011b. It is
     // unknown to UCIe, so a PHY cannot tell whether data follow; ucie_phy_pkg drops it.
+    // Another subcode means nothing at all: a packet without data that puts the other side in order (hbf_sbreg_mux).
     localparam logic [7:0] SB_VENDOR   = 8'hFF;
     localparam logic [7:0] SB_SUB_IRQ  = 8'h48;
+    localparam logic [7:0] SB_SUB_NONE = 8'h49;
 
     typedef struct packed {
         logic        dp;                                // [63] parity of the data
@@ -65,9 +67,9 @@ package hbf_sbreg_pkg;
     function automatic logic sb_has_data(input logic [4:0] op);
         return (sb_is_req(op) && op[0]) || op == SB_CPL_32 || op == SB_CPL_64 || op == 5'b11000 || op == 5'b11011;
     endfunction
-    // both parities right?
-    function automatic logic sb_sound(input logic [63:0] h, input logic [63:0] d);
-        return (^h[62:0]) == 1'b0 && (h[63] ^ (^d)) == 1'b0;
+    // hbf_sbreg_mux has looked at the parity of the header, before it believes the opcode; this is the other one
+    function automatic logic sb_data_ok(input logic [63:0] h, input logic [63:0] d);
+        return (h[63] ^ (^d)) == 1'b0;
     endfunction
     // puts the parities into a header
     function automatic logic [63:0] sb_seal(input sb_hdr_t h, input logic [63:0] d);

@@ -21,14 +21,16 @@ module hbf_therm
 (
     input  wire                 clk,
     input  wire                 rst_n,
-    input  wire                 cold,           // as for hbf_boot: first start since power-up, forget CES
+    input  wire                 cold,           // the first reset since power-up (`first` of hbf_aon, not the `cold` of
+                                                // hbf_boot): forget CES
     input  wire                 armed,          // the start is over (run or fatal of hbf_boot): from now on CATTRIP may
                                                 // rise (7.4, note). It may fall again, as run does in a stop
     input  wire  [7:0]          tj,             // hottest sensor of the stack, may come from another clock domain
 
     input  wire  [23:0]         cfg_tttemp,     // register TTTEMP: {severe on, STT, light on, LTT, 0, RTT}
     input  wire  [7:0]          cfg_shut,       // shutdown at this tj; 0: never
-    input  wire  [23:0]         cfg_period,     // cycles between two steps of the controller, 64 or more
+    input  wire  [23:0]         cfg_period,     // cycles between two steps of the controller. A step takes 40: with a shorter
+                                                // period those that come meanwhile are left out. 0 counts as 1
     input  wire  [7:0]          cfg_step,       // share per 0.5 C and period, in 1/65536
     input  wire  [7:0]          cfg_prop,       // share per 0.5 C, in 1/1024
     input  wire  [15:0]         cfg_gap_min,    // cycles between two senses at full rate (21 = 195 GB/s)
@@ -162,7 +164,7 @@ module hbf_therm
             thr_gap  <= '0;
             st_share <= FULL;
         end else if (st == LIGHT || n != '0) begin          // nothing to regulate while all traffic is blocked
-            timer <= timer >= cfg_period - 1'b1 ? '0 : timer + 1'b1;
+            timer <= {1'b0, timer} + 1'b1 >= {1'b0, cfg_period} ? '0 : timer + 1'b1;
             if (n != '0)            n <= n == N_END ? '0 : n + 1'b1;
             else if (timer == '0)   n <= 6'd1;
             if (n == N_SUM)         sum   <= limited(27'(signed'({1'b0, sum})) + 27'(signed'({1'b0, (FULL - sum) >> LEAK_LG})) - 27'(mp));

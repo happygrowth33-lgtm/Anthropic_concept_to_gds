@@ -4,7 +4,8 @@
   python tb/hbf_boot/mutate.py [<regular expression for the names> | left]        left: all that no run on these sources has caught
 
 A simulator takes minutes to build, so all bugs are in one: `+bug=<number>` switches one of them on. Number 0, no bug,
-must pass the same tests. The tests run at PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2. Result: results/hbf_boot_mutants.json.
+must pass the same tests; BASE=<tests> makes that run shorter if run.py has passed all of them on the same sources. The tests
+run at PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2. Result: results/hbf_boot_mutants.json.
 """
 import json
 import os
@@ -27,20 +28,35 @@ B, IO, TAB, TH = "hbf_boot.sv", "hbf_boot_io.sv", "hbf_boot_tab.sv", "hbf_therm.
 BUGS = [
     ("oldest copy taken instead of the newest", B, "(!have_best || gt_best)", "(!have_best || !gt_best)", "service"),
     ("copy of a stop stays in the array", B, "!(r_good && !seen.stopped)", "!r_good", "service"),
-    ("contents kept although the newest copy was damaged", B, "best.stopped && !older", "best.stopped", "failing"),
+    ("contents kept although the newest copy was damaged", B, "best.stopped && newest", "best.stopped", "failing"),
+    ("damaged copy takes its twin along", B, "!limited || lt_lim || eq_lim && seen.pair > lim_pair", "!limited || lt_lim", "damaged_newest"),
+    ("no newer copy before run after a damaged one", B, "have_best && best.stopped || limited && held != '0;", "have_best && best.stopped;", "damaged_newest"),
+    ("damaged copy overwritten though it is the newest", B, "if (!limited) last <= have_best ? best.pair : '1;", "last <= have_best ? best.pair : '1;", "damaged_newest"),
+    ("copy that was loaded overwritten first", B, "limited ? best.pair : last", "last", "damaged_newest"),
+    ("whole twin of a damaged copy overwritten", B, "if (st == S_SUM && newest) last <= best.pair;", "", "damaged_newest"),
     ("next copy on the pair of the newest one", B, "j = pr + J_W'(i);", "j = pr;", "life_1"),
     ("check sum not compared", B, "crc != best.crc", "1'b0", "foreign"),
     ("read retry without another level", B, "marks ? 3'd0 : lv", "3'd0", "levels"),
     ("second plane of a copy never tried", B, "give_up && (sd || !loading)", "give_up", "damage"),
     ("failed program taken as good", B, "else if (io_fail != '0) st", "else if (1'b0) st", "program_fails"),
     ("planes of the last pair do not take turns", B, "on[0] ? 2'b10 : 2'b01", "on[0] ? 2'b01 : 2'b10", "last_pair"),
-    ("copy of a stop that cannot be erased forgotten", B, "(held & t_bad) != '0", "1'b0", "last_pair"),
-    ("wrong plane marked as bad", B, "t_bad[{pr, !failed[0]}] <= 1'b1;", "t_bad[{pr, failed[0]}] <= 1'b1;", "failing"),
+    ("last pair written by turns of the number", B, "lone ? lone_sd : !live ? usable : live_sd ? 2'b10 : 2'b01", "!live ? usable : live_sd ? 2'b10 : 2'b01", "last_pair"),
+    ("copy of a stop that cannot be erased forgotten", B, "lies     <= held != '0 || blind;", "lies     <= blind;", "last_pair"),
+    ("copy of a stop on a silent plane forgotten", B, "lies     <= held != '0 || blind;", "lies     <= held != '0;", "silent"),
+    ("copy of an earlier stop not seen at a start", B, "(gt_best ? best.stopped : seen.stopped)", "1'b0", "last_pair"),
+    ("half a copy of a stop forgotten", B, "ended                  <= 1'b1;", "", "half_a_stop"),
+    ("every try of a stop has another number", B, "if (!(stopping && ended)) top", "if (1'b1) top", "half_a_stop"),
+    ("table blocks that have failed forgotten in a reset", B, "if (st == S_SCAN && !warm) {t_bad, more} <= '0;", "if (st == S_SCAN) {t_bad, more} <= '0;", "reset_forgets"),
+    ("erases count twice after a loss of power", B, "if (st == S_SCAN && !warm) {t_bad, more} <= '0;", "", "service|reset_forgets"),
+    ("erases count twice after a loss of the RAM", B, "if (st == S_SCAN && !warm) {t_bad, more} <= '0;", "if (st == S_SCAN && cold) {t_bad, more} <= '0;", "reset_forgets"),
+    ("wrong plane marked as bad", B, "t_bad[{pr, !failed[0]}]   <= 1'b1;", "t_bad[{pr, failed[0]}]   <= 1'b1;", "failing"),
     ("copies on silent planes not outnumbered", B, "(blind ? 32'(NT + 1) : 32'd1)", "32'd1", "silent"),
     ("no copy before run with a silent plane", B, "st        <= ended || blind ? V_PICK : S_CLEAR;", "st        <= ended ? V_PICK : S_CLEAR;", "silent"),
     ("older tables believed after a reset while the RAM is filled again", B, "warm  <= !cold && !remake;", "warm  <= !cold;", "ram_lost_twice"),
-    ("stop called safe without a copy", B, "st == S_STOPPED && ended", "st == S_STOPPED", "failing"),
-    ("stop still called safe when the channel starts again", B, "st == S_STOPPED && ended", "st == S_STOPPED && ended || st_safe && st != S_WALK", "service"),
+    ("core dies not reset at a start", B, "st    <= S_RESET;", "st    <= S_SCAN; io_go <= 1'b0;", "warm|reset_beside"),
+    ("stop called safe without a copy", B, "st == S_STOPPED && whole", "st == S_STOPPED", "failing"),
+    ("stop called safe with half a copy", B, "st == S_STOPPED && whole", "st == S_STOPPED && ended", "half_a_stop"),
+    ("stop still called safe when the channel starts again", B, "st == S_STOPPED && whole", "st == S_STOPPED && whole || st_safe && st != S_WALK", "service"),
     ("cold start forgotten by a reset", B, "if (!(warm && undone)) how", "if (1'b1) how", "reset_before_run"),
     ("news during a copy forgotten", B, "if (tab_dirty)    news <= 1'b1;", "if (tab_dirty && st == S_RUN) news <= 1'b1;", "news_again"),
     ("only one copy of news", B, "news ? 2'd2 : owed != '0 ? owed : 2'd1", "news ? 2'd1 : owed != '0 ? owed : 2'd1", "service"),
@@ -64,6 +80,7 @@ BUGS = [
     ("last block of the map left out", TAB, "(x.sel ? B_W'(T) : B_W'(H - 1))", "(x.sel ? B_W'(T) : B_W'(H - 2))", "first_start"),
     # heat
     ("no proportional part", TH, "(27'(mp) <<< 6)", "27'sd0", "arithmetic"),
+    ("period 0 goes round to the longest one", TH, "{1'b0, timer} + 1'b1 >= {1'b0, cfg_period}", "timer >= cfg_period - 1'b1", "periods"),
     ("shares of the channels stay apart", TH, "(FULL - sum) >> LEAK_LG", "16'd0", "fair"),
     ("severe ends too early", TH, "!over_stt && (on_light ? !over_ltt : under_rtt)", "!over_stt", "states"),
     ("light ends at LTT", TH, "under_rtt && !over_ltt", "!over_ltt", "states"),
@@ -151,7 +168,7 @@ def main():
         mine = [(n, b) for n, b in chosen if (b[1] == TH) == (kind == "therm")]
         if not mine:
             continue
-        cases = "|".join(sorted({c for _, b in mine for c in b[4].split("|")}))
+        cases = kind == "boot" and os.environ.get("BASE") or "|".join(sorted({c for _, b in mine for c in b[4].split("|")}))
         t = time.time()
         names, why = run(kind, 0, cases)                    # builds the simulator as well
         print(f"{'ok' if not names else 'BROKEN'}  {kind} without a bug, tests {cases}: {names} {why} ({time.time() - t:.0f} s)", flush=True)

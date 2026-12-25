@@ -20,8 +20,9 @@ from pathlib import Path
 
 import cocotb
 import numpy as np
-from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer, with_timeout
+
+from start import power_up
 
 P = {k: int(v) for k, v in (p.split("=") for p in os.environ["BLK_PARAMS"].split(","))}
 NP, NB, SPARES = 1 << P["PL_LG"], 1 << P["LB_W"], P["SPARES"]
@@ -97,7 +98,7 @@ def workload(kind, r):
 @cocotb.test()
 async def wear(dut):
     r = np.random.default_rng(cocotb.RANDOM_SEED)
-    cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
+    await power_up(dut.clk, dut.rst_n)
     rows = {}
     for kind, wls in (("uniform", 1), ("uniform", 2), ("one block of ten gets nine of ten rewrites", 1), ("one block of every plane gets all rewrites", 1)):
         seq = workload(kind, r)

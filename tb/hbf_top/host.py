@@ -242,10 +242,10 @@ class Host:
         self.log.step()
         return [(status, info, int(data, 16)) for _, _, _, info, status, data in c.beats]
 
-    async def errors(self):
-        """The HBF error log, oldest entry first: (kind, code, info, stage, physical block, page)."""
+    async def errors(self, log=1):
+        """An error log (1 HBF, 2 UCIe), oldest entry first: (kind, code, info, stage, physical block, page)."""
         out = []
-        for status, info, data in await self.admin_r(0x04, 1, 15):
+        for status, info, data in await self.admin_r(0x04, log, 15 if log == 1 else 7):
             if status == 3:                                     # empty
                 return []
             assert status == 0, f"error log: {status:x}/{info}"
@@ -328,12 +328,13 @@ class Host:
         for u in done + torn:
             self.mem.open[u.page].append(u)
         for u in sorted(done, key=lambda u: u.t0):              # the order in which a block was sent
-            assert len(u.status) == 1, f"page {u.page:x}: different answers {u.status}"
-            (status, info), = u.status
-            self.stat["write", status] += 1
             want = u.want or (expect(u) if expect else (0, 0))
-            assert (status, info) in (want if isinstance(want, set) else {want}), \
-                f"page {u.page:x}: answer {status:x}/{info}, expected {want}, {u.t0}..{u.end}"
+            assert u.status <= (want if isinstance(want, set) else {want}), \
+                f"page {u.page:x}: answers {u.status}, expected {want}, {u.t0}..{u.end}"
+            # if EN has changed between the pieces of a page every command has an answer of its own, and the page is not there
+            status = min(u.status)[0]
+            assert len(u.status) == 1 or status and max(u.status)[0] == ref.W_VENDOR, f"page {u.page:x}: different answers {u.status}"
+            self.stat["write", status] += 1
             if status == 0:
                 self.mem.written(u)
             elif status == ref.W_OVER and u.again:

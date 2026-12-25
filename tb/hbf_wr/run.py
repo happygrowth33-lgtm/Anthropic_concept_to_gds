@@ -97,8 +97,8 @@ def main():
     lock = open(build / "lock", "w")                            # a second run in the same folder waits
     fcntl.flock(lock, fcntl.LOCK_EX)
     r = get_runner("verilator")
-    vlt = build / "public.vlt"                                  # only the bench itself is visible to Python
-    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{TOP}" -var "*"\n')
+    vlt = build / "public.vlt"                                  # only the bench itself is visible to Python, and one clock
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{TOP}" -var "*"\npublic_flat_rw -module "hbf_wr_dir" -var "now"\n')
     commands, jobs = r._build_command, os.environ.get("JOBS")
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
                                  for i, a in enumerate(c)] for c in commands()]

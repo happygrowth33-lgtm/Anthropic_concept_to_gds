@@ -19,7 +19,8 @@ module tb_hbm_pc
     string file;
     initial if ($value$plusargs("list=%s", file)) $readmemh(file, list);
 
-    localparam hbm4_dev_t T = hbm4_dev(RATE, PRESET);
+    hbm4_dev_t dev;
+    initial dev = hbm4_dev(run_rate(RATE), run_preset(PRESET));
     row_cmd_t row;
     col_cmd_t col;
     int       p, tail;
@@ -38,7 +39,7 @@ module tb_hbm_pc
             while (p < int'(n_cmd) && longint'(list[p][56:25]) == t) begin
                 if (list[p][24]) begin
                     col <= col_cmd_t'(list[p][13:0]);
-                    if (list[p][12]) wv[8'(t + longint'(T.WL))] = 1'b1;
+                    if (list[p][12]) wv[8'(t + longint'(dev.WL))] = 1'b1;
                 end else row <= row_cmd_t'(list[p][23:0]);
                 p++;
             end

@@ -49,7 +49,8 @@ module hbm4_phy
 
     output logic [31:0]                     n_err       // pins used twice, or write data too late
 );
-    localparam hbm4_dev_t T = hbm4_dev(RATE, PRESET);
+    hbm4_dev_t T;
+    initial T = hbm4_dev(run_rate(RATE), run_preset(PRESET));
     localparam int SL = 64;                             // device clocks that can be planned ahead
     localparam int D  = PHY_CMD;
     localparam int RD_WAIT = PHY_RD - 1;

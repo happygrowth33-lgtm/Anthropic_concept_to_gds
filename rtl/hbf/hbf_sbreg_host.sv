@@ -2,6 +2,11 @@
 // and the interrupt of the channel as a level.
 //
 // This is all that the NPU needs for the interrupt: irq goes through a synchroniser into its interrupt controller.
+//
+// If no answer comes, a damaged header may have left the base die in doubt where packets begin (hbf_sbreg_mux). The same write
+// once more would not help: small numbers look like headers with data, too, so each of them swallows the next packet.
+// Therefore a message without data and without a meaning follows, and the next access finds everything in order. In the
+// other direction the interrupt does the same, it is repeated all the time.
 `default_nettype none
 module hbf_sbreg_host
     import hbf_sbreg_pkg::*;
@@ -43,7 +48,7 @@ module hbf_sbreg_host
     output logic                    irq_seen            // a report came in this cycle, also without a change
 );
     localparam int LIM_W = $clog2(LIMIT + 1);
-    typedef enum logic [1:0] {H_IDLE, H_SEND, H_WAIT} state_t;
+    typedef enum logic [1:0] {H_IDLE, H_SEND, H_WAIT, H_ORDER} state_t;
     state_t           st;
     logic             t_valid, t_done, x_valid, sound, mine, is_irq;
     logic [63:0]      t_head, x_head, x_data;
@@ -52,16 +57,16 @@ module hbf_sbreg_host
     logic             we, mmio, wide;
     logic [19:0]      addr;
     logic [63:0]      wdata;
-    sb_hdr_t          q, x;
+    sb_hdr_t          q, x, none;
 
     hbf_sbreg_mux u_mux (.clk, .rst_n, .adp_on, .a_lp_cfg, .a_lp_cfg_vld, .a_pl_cfg_crd, .a_pl_cfg, .a_pl_cfg_vld, .a_lp_cfg_crd,
         .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd,
-        .t_valid, .t_head, .t_data(wdata), .t_done, .x_valid, .x_head, .x_data, .x_pop(x_valid));
+        .t_valid, .t_head, .t_data(wdata), .t_done, .x_valid, .x_head, .x_data, .x_pop(x_valid), .x_bad());
 
     assign q_ready = st == H_IDLE;
-    assign t_valid = st == H_SEND;
+    assign t_valid = st == H_SEND || st == H_ORDER;
     assign x       = x_head;
-    assign sound   = x_valid && sb_sound(x_head, x_data);
+    assign sound   = x_valid && sb_data_ok(x_head, x_data);
     assign is_irq  = sound && x.op == SB_MSG;           // the only message that arrives here
     assign mine    = sound && sb_is_cpl(x.op) && x.tag == tag && st != H_IDLE;
     always_comb begin
@@ -72,7 +77,13 @@ module hbf_sbreg_host
         q.src  = SB_SRC_D2D;
         q.dst  = SB_DST_REQ;
         q.addr = {SB_SPACE, addr};
-        t_head = sb_seal(q, wdata);
+        none      = '0;
+        none.op   = SB_MSG;
+        none.be   = SB_VENDOR;
+        none.src  = SB_SRC_D2D;
+        none.dst  = SB_DST_CPL;
+        none.addr = 24'(SB_SUB_NONE);
+        t_head = st == H_ORDER ? sb_seal(none, '0) : sb_seal(q, wdata);
     end
 
     always_ff @(posedge clk or negedge rst_n)
@@ -88,12 +99,13 @@ module hbf_sbreg_host
                     st  <= H_SEND;
                     tag <= tag + 1'b1;
                 end
-                H_SEND: if (t_done) st <= H_WAIT;
+                H_SEND:  if (t_done) st <= H_WAIT;
+                H_ORDER: if (t_done) st <= H_IDLE;
                 default: ;
             endcase
             // Not while the request still stands before the PHY: it cannot be taken back.
             if (st == H_WAIT && (mine || lim == LIM_W'(LIMIT))) begin
-                st      <= H_IDLE;
+                st      <= mine ? H_IDLE : H_ORDER;
                 p_valid <= 1'b1;
             end else if (lim == LIM_W'(LIMIT)) lim <= lim;
         end

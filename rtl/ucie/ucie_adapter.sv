@@ -99,17 +99,17 @@ module ucie_adapter
     output logic [CNT_W-1:0]    n_replays,      // repeats begun
     output logic [CNT_W-1:0]    n_repeated,     // payload flits sent again
     output logic [CNT_W-1:0]    n_nops,         // NOP flits sent
-    output logic [CNT_W-1:0]    n_crc_err,      // flits received with a CRC or framing error
+    output logic [CNT_W-1:0]    n_crc_err,      // flits received with a CRC or framing error, or with the number 0
     output logic [CNT_W-1:0]    n_seq_err,      // gaps found by the number of a good flit
     output logic [CNT_W-1:0]    n_idle,         // cycles in Active in which no payload flit was sent
     output logic [CNT_W-1:0]    n_retrains,
-    output logic [CNT_W-1:0]    n_sb_err        // sideband packets with a parity error
+    output logic [CNT_W-1:0]    n_sb_err        // sideband packets dropped: a parity error, or directly behind one
 );
     logic       tx_en, fdi_open, link_up, rx_open, rx_idle, heard, tx_quiet, give_up, progress;
     logic [7:0] last, ack_num;
     logic       nak, due, ack_sent, ack_v, ack_nak;
     logic       put_cap, put_want, put_req, put_rsp, put_wait;
-    logic       got_cap, cap_fits, got_num, got_want, got_req, got_rsp, got_wait;
+    logic       got_cap, cap_fits, got_own, own_num, got_want, got_req, got_rsp, got_wait;
     logic       ev_new, ev_out, ev_nop, ev_replay, ev_good, ev_crc, ev_seq, ev_retrain, ev_bad;
     logic       old_out;
     cause_t     cause;
@@ -136,7 +136,7 @@ module ucie_adapter
         .pl_stallreq, .pl_state_sts, .pl_inband_pres, .pl_clk_req, .pl_wake_ack, .pl_rx_active_req,
         .r_lp_state_req, .r_pl_state_sts, .r_pl_inband_pres, .r_lp_linkerror, .r_pl_trainerror,
         .r_pl_stallreq, .r_lp_stallack, .r_pl_clk_req, .r_lp_clk_ack, .r_lp_wake_req, .r_pl_wake_ack,
-        .put_cap, .put_want, .put_req, .put_rsp, .put_wait, .got_cap, .cap_fits, .got_num, .got_want, .got_req, .got_rsp, .got_wait,
+        .put_cap, .put_want, .put_req, .put_rsp, .put_wait, .got_cap, .cap_fits, .got_own, .own_num, .got_want, .got_req, .got_rsp, .got_wait,
         .tx_en, .fdi_open, .num_in_crc(num_mode), .tx_quiet, .give_up, .progress, .link_up, .rx_open, .rx_idle, .heard,
         .cause, .ev_retrain
     );
@@ -144,7 +144,7 @@ module ucie_adapter
 
     ucie_adapter_sb #(.NUM_IN_CRC(NUM_IN_CRC)) u_sb (
         .clk, .rst_n, .put_cap, .put_want, .put_req, .put_rsp, .put_wait,
-        .got_cap, .cap_fits, .got_num, .got_want, .got_req, .got_rsp, .got_wait, .ev_bad,
+        .got_cap, .cap_fits, .got_own, .own_num, .got_want, .got_req, .got_rsp, .got_wait, .ev_bad,
         .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd
     );
 

@@ -1,0 +1,79 @@
+format = 1
+
+[model]
+name = "DeepSeek-V4-Pro"
+date = "2026-06"
+hidden = 7168
+vocab = 129280
+context = 1048576
+layers = "heavy_hash heavy_hash sparse_hash (heavy sparse)*29"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 384
+choices = 6
+input = 7168
+width = 3072
+shared = 3072
+weight = "fp4_32"
+build_fp4 = "nvidia/DeepSeek-V4-Pro-NVFP4"
+act = "fp8"
+function = "silu"
+limit = 10.0
+router = "sqrt_softplus"
+router_bias = true
+router_norm = true
+router_scale = 2.5
+
+[residual]
+kind = "hyper"
+streams = 4
+sinkhorn = 20
+
+[layer.sparse]
+attention = { kind = "shared", heads = 128, key = 512, value = 512, stored = 512, q_rank = 1536, rope = 64, out_groups = 16, out_rank = 1024, compress = 2, reads = [{ from = "window", count = 128, bytes = 576 }, { from = "select", count = 1024, bytes = 576 }] }
+index = { heads = 64, dim = 128, every = 4, top = 1024, unit = 1, fmt = "fp4_32", key_in = 512 }
+experts = true
+grow = 161.0
+once = 73728.0
+
+[layer.heavy]
+attention = { kind = "shared", heads = 128, key = 512, value = 512, stored = 512, q_rank = 1536, rope = 64, out_groups = 16, out_rank = 1024, compress = 2, reads = [{ from = "window", count = 128, bytes = 576 }, { from = "pooled", count = 128, bytes = 576 }] }
+experts = true
+
+[layer.heavy_hash]
+attention = { kind = "shared", heads = 128, key = 512, value = 512, stored = 512, q_rank = 1536, rope = 64, out_groups = 16, out_rank = 1024, compress = 2, reads = [{ from = "window", count = 128, bytes = 576 }, { from = "pooled", count = 128, bytes = 576 }] }
+experts = true
+
+[layer.sparse_hash]
+attention = { kind = "shared", heads = 128, key = 512, value = 512, stored = 512, q_rank = 1536, rope = 64, out_groups = 16, out_rank = 1024, compress = 2, reads = [{ from = "window", count = 128, bytes = 576 }, { from = "select", count = 1024, bytes = 576 }] }
+index = { heads = 64, dim = 128, every = 4, top = 1024, unit = 1, fmt = "fp4_32", key_in = 512 }
+experts = true
+grow = 161.0
+once = 73728.0
+
+[draft]
+kind = "block"                      # DSpark draft of the 0813 weights
+layers = 3
+tokens = 5
+accept = { 1 = 1.84, 2 = 2.51, 3 = 3.01, 4 = 3.36, 5 = 3.61, 6 = 3.77, 7 = 3.73 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 10000.0
+
+[published]
+checkpoint_gb = 893
+total_b = 1600
+active_b = 49
+kv = 4660                           # 4.66 GB for 1M tokens
+
+[source]
+shape = "https://arxiv.org/abs/2606.19348"
+layers = "transformers 5.27.1, deepseek_v4 defaults for the pattern"
+checkpoint = "vLLM recipes, deepseek-ai/DeepSeek-V4-Pro.yaml"
+accept = "InferenceX golden_al_distribution, deepseek-v4-pro-0813, DSpark"
+assumed = ["three draft layers as in V4.1-Flash"]

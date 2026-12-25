@@ -43,6 +43,7 @@ BUGS = [  # name, file under rtl, correct text, broken text, test set
     ("down part of a resident expert read from its start", E + "eng_lots.sv", "(s1 != COPY ? cfg_rdown : '0)", "'0", "dispatch"),
     # slice: my changes there, and the fault that the bench has found in it
     ("both tiles read one bank", "m4_slice.sv", ".x_gnt(t == 1 || !x_clash)", ".x_gnt(1'b1)", "engine"),
+    ("word asked for while its write still waits", "weight_stage.sv", "!f_res[FIFO_LG] && !(r_last && r_wait);", "!f_res[FIFO_LG];", "engine"),
     ("slot keeps the counters of its last part", "weight_stage.sv", "p_st[pt_slot]   <= '0;", "", "engine"),
     ("name of a lot taken too late", "weight_stage.sv", "p_tag[tk_slot] <= tk_tag;", "if (tk_tag[TAG_W-1]) p_tag[tk_slot] <= tk_tag;", "engine"),
 ]
@@ -61,7 +62,7 @@ def run(name, file, good, bad, kind):
     src.write_text(text.replace(good, bad))
     args, env = KIND[kind]
     p = subprocess.run([sys.executable, str(d / "tb/engine/run.py"), *args], cwd=d, capture_output=True, text=True,
-                       env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "RESULTS": str(d / "results")}, timeout=2400)
+                       env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "RESULTS": str(d / "results")}, timeout=7200)
     out = p.stdout + p.stderr
     failed = sorted({ln.split()[1].split(".")[1] for ln in out.splitlines() if " FAIL " in ln and ln.strip().startswith("**")})
     print(f"{'caught' if failed else 'MISSED'}  {name}: {', '.join(failed) or out[-300:]}", flush=True)

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Judgement of every finished layout of the queue against section 5 of the brief: one line per block in plan/judged.md.
+
+  python3 judge.py            writes plan/judged.md and prints it
+Taken from the files of each run: routing, sign-off at three corners, connectivity, sides of the pins, formal comparisons, rule check, voltage drop (<run>.check), tests
+of the finished netlist (<run>.sim, build/lay_sign/*/gate_tests.json). Our hard macros inside a block must be the very layouts that were checked. plan/judged_notes.json holds what a person has to look at: {run: {"picture": .., "note": ..}}.
+"""
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lay          # noqa: E402
+
+PLAN = lay.HOME / "plan"; TESTS = lay.HOME.parent / "build/lay_sign"
+DROP = 35       # mV on both supplies together, 5 % of 0.70 V: ASSUMED budget for our wires; the SS corner (0.63 V) holds twice that
+
+
+def tests_of(run, mark):
+    """What the tests on this very netlist said."""
+    out = []
+    for p in [*TESTS.glob("*/gate_tests.json"), lay.RUNS / f"{run}.sim/sim.json"]:
+        if not p.exists(): continue
+        t = json.loads(p.read_text())
+        if t.get("fault") is None and t["netlists"].get(run) == mark and t not in out: out.append(t)
+    return out
+
+
+def judge(job, notes):
+    run = job["run"]; d = lay.rows(run); w = lay.RUNS / run; c = lay.RUNS / f"{run}.check"; bad, open_, hints, g = [], [], [], d.get
+    base = lay.layout_of(job).parent; lef = base / f"{job['block']}.lef"; m = re.search(r"SIZE\s+([\d.]+)\s+BY\s+([\d.]+)", lef.read_text()) if lef.exists() else None
+    if any(re.fullmatch(r"signoff_..\.txt", p.name) for p in w.iterdir()) and g("strict_setup_reg_ps_TT") is None: open_.append("stricter set of the sign-off")
+    if g("route_drc"): bad.append(f"{g('route_drc')} violations left by the router")
+    if "setup_reg_ps_TT" not in d and "setup_wns_ps_TT" not in d: open_.append("sign-off")
+    else:                                                             # the brief wants 200 ps for the neighbour at every pin; a block's own file may ask for more
+        pins, rule = g("setup_wns_ps_TT", 0), g("setup_pins_rule_ps_TT"); worst = pins if rule is None else min(rule, g("setup_reg_ps_TT", rule))
+        if worst < 0: bad.append(f"set-up {worst} ps at TT for {g('check_ps_TT', 1000):.0f} ps")
+        elif pins < 0: hints.append(f"misses its own, stricter budgets at the pins by {-pins} ps at TT, with 200 ps for the neighbour {rule} ps are left: the level above decides")
+    for k in ("TT", "SS", "FF"):
+        if g(f"hold_reg_wns_ps_{k}", 0) < 0: bad.append(f"hold {g(f'hold_reg_wns_ps_{k}')} ps at {k}")
+    if g("slew_violations_TT"): (hints if g("slew_violations_TT") <= 10 and g("slew_worst_percent_TT", 0) >= -10 else bad).append(f"{g('slew_violations_TT'):.0f} slews over the limit at TT, worst {g('slew_worst_percent_TT', 0):.0f} %")
+    if g("clock_slew_at_macros_ps_TT", 0) > 100: bad.append(f"clock edge of {g('clock_slew_at_macros_ps_TT'):.0f} ps at a macro (TT), its timing model holds up to 100")
+    if g("cap_violations_TT"): bad.append(f"{g('cap_violations_TT'):.0f} loads over the limit at TT, worst {g('cap_worst_percent_TT', 0):.0f} %")
+    x = json.loads((c / "connect.json").read_text()) if (c / "connect.json").exists() else None
+    if not x: open_.append("connectivity")
+    elif not x["clean"]: bad.append("connectivity: " + (", ".join(f"{v} {k}" for k, v in x["faults"].items()) or f"supplies in {x['pieces_vdd']} and {x['pieces_vss']} pieces, {x['vias_without_metal']} vias without metal"))
+    # the macros inside: the same geometry as in their own file, and that one is clean (its number stands for every drawn shape)
+    for r in job["kv"].get("MACROS", "").split() if x else ():
+        name = re.sub(r"_asap7_.*", "", Path(r).name); own = lay.RUNS / f"{Path(r).name}.check/connect.json"; own = json.loads(own.read_text()) if own.exists() else {}; here = x.get("macros", {}).get(name, {}).get("layout")
+        if not own.get("layout") or not here: open_.append(f"connectivity of {name} itself")
+        elif own["layout"] != here: bad.append(f"{name} in this layout ({here}) is not the one that was checked ({own['layout']})")
+        elif not own["clean"]: bad.append(f"{name} inside is not clean")
+        if here and here != "outline only" and not (lay.RUNS / f"{Path(r).name}.check/drc.json").exists(): open_.append(f"rule check of {name} itself")      # the block's own check leaves its inside out
+    same = {}
+    for k, a, b in (("rtl", "netlist of the synthesis", "RTL"), ("lec", "finished netlist", "netlist of the synthesis")):
+        q = json.loads((c / f"{k}.json").read_text()) if (c / f"{k}.json").exists() else None
+        if not q: open_.append(f"proof {a} = {b}")
+        elif not q["equal"]: bad.append(f"{a} {'differs from' if q['equal'] is False else 'not proved equal to'} {b}: {q['difference'][:160]}")
+        elif not all(f["found"] or f["neutral"] for f in q["faults"]): bad.append(f"proof {a} = {b} misses a planted fault")
+        else: same[k] = q
+    e = lay.drop_of(run)
+    if not e: open_.append("voltage drop")
+    elif e[0] > DROP: bad.append(f"voltage drop {e[0]:.1f} mV on both supplies, more than {DROP}")
+    if e and e[2]: open_.append("voltage drop with " + ", ".join(e[2]))
+    s = json.loads((c / "sides.json").read_text()) if (c / "sides.json").exists() else None
+    if not s: open_.append("sides of the pins")
+    elif s["wrong"]: bad.append(f"{s['wrong']} of {s['pins']} pins not where flow/pins/{s['plan']} wants them")
+    r = json.loads((c / "drc.json").read_text()) if (c / "drc.json").exists() else None; o = {k: sum(v.values()) for k, v in r["origin"].items()} if r else {}
+    if not r: open_.append("rule check")
+    gl = w / f"gates/{job['block']}_gl.v.gz"; done = []
+    if gl.exists(): import gzip; done = tests_of(run, hashlib.sha256(gzip.open(gl).read()).hexdigest()[:12])
+    if not done and len(same) < 2: open_.append("tests of the finished netlist")      # what is proved equal to the RTL passes the tests of the RTL
+    for t in done:
+        if t["failed"] or t["returncode"] and not t.get("fail_with_the_rtl_too"): bad.append(f"netlist fails {t['failed']} of {t['tests']} tests ({t['test']})")
+    old = [Path(f).name for f, h in json.loads((w / "sources.json").read_text()).items() if not Path(job["src"], f).exists() or hashlib.sha256(Path(job["src"], f).read_bytes()).hexdigest() != h] if (w / "sources.json").exists() else []
+    n = notes.get(run, {}); bad += n.get("faults", [])
+    if not n.get("picture"): open_.append("look at the picture")
+    f = lambda k, u="": f"{g(k):,.0f}{u}" if g(k) is not None else "?"
+    text = f"{job['block']} | {run} | "
+    text += "NOT ACCEPTED: " + "; ".join(bad) if bad else "accepted" if not open_ else "good so far"
+    if open_: text += " | still open: " + ", ".join(open_)
+    if hints: text += " | remarks: " + "; ".join(hints)
+    if old: text += " | RTL changed since: " + " ".join(old)
+    text += f" | {f'{float(m[1]):g} x {float(m[2]):g} um, ' if m else ''}{f('cells')} cells, {g('macros', 0)} macros | MHz with pins TT/SS/FF " + "/".join(f(f"fmax_pins_mhz_{k}") if g(f"fmax_pins_mhz_{k}") else f(f"fmax_mhz_{k}") if g(f"fmax_mhz_{k}") else f(f"fmax_{k}") for k in ("TT", "SS", "FF"))
+    text += " | hold ps " + "/".join(str(g(f"hold_reg_wns_ps_{k}", "?")) for k in ("TT", "SS", "FF")) + f" | routing {g('route_drc', '?')}"
+    if g("strict_setup_reg_ps_TT") is not None: text += " | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz " + "/".join(f(f"strict_fmax_mhz_{k}") for k in ("TT", "SS", "FF")) + ", hold ps " + "/".join(str(g(f"strict_hold_reg_ps_{k}", "?")) for k in ("TT", "SS", "FF"))
+    if len(same) == 2: text += f" | finished netlist = RTL, proved for all inputs and states ({same['rtl']['registers']:,} registers, {same['rtl']['compared_functions']:,} and {same['lec']['compared_functions']:,} functions)"
+    elif same: text += " | proved equal: " + "; ".join(f"{dict(rtl='RTL and synthesis', lec='synthesis and finished netlist')[k]} in {q['compared_functions']:,} functions" for k, q in same.items())
+    if e: text += f" | voltage drop {e[0]:.1f} mV at {e[1]:.1f} mW"
+    if r: text += f" | rule check: router {o.get('wires', 0):,}, power grid {o.get('power', 0):,}, inside cells of the kit {o.get('cells', 0):,}"
+    if done: text += " | netlist: " + "; ".join(f"{t['passed']} of {t['tests'] - t['skipped']} tests passed ({t['test']}{'; with the RTL alone ' + ', '.join(t['fail_with_the_rtl_too']) + ' fails too' if t.get('fail_with_the_rtl_too') else ''})" for t in done)
+    if n.get("note"): text += " | " + n["note"]
+    return text, not bad, not open_
+
+
+def main():
+    p = PLAN / "judged_notes.json"; notes = json.loads(p.read_text()) if p.exists() else {}; lines = []
+    for q in sorted(lay.JOBS.glob("*.json")):
+        j = json.loads(q.read_text())
+        if j.get("of") or not lay.layout_of(j).exists() or lay.state(j["run"]) != "done": continue
+        lines.append(judge(j, notes)[0])
+    import time
+    head = f"""# Finished layouts against section 5 of the brief ({time.strftime('%m-%d %H:%M', time.gmtime())} UTC, made by flow/judge.py)
+Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for the neighbour at every pin; hold >= 0 at TT, SS, FF; no slews and loads over the limit at TT;
+connectivity clean, macros inside are the checked ones; pins on their sides; RTL = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
+both supplies together (assumed: 5 % of 0.70 V); picture looked at. Corners: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C.
+Rule check: the kit's own deck; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
+
+"""
+    (PLAN / "judged.md").write_text(head + "".join(f"- {l}\n" for l in lines)); print(head + "\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

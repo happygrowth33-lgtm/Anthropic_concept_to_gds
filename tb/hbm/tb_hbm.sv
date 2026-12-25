@@ -46,7 +46,7 @@ module tb_hbm
     input  wire                 prof_on,            // rates from +profile=<file>, one line per 1000 cycles
     input  wire [31:0]          prof_at, prof_n,    // first line and number of lines
 
-    // settings; all ones keeps the value for RATE and PRESET
+    // settings; all ones keeps the value that belongs to pin rate and preset
     input  wire [15:0]          o_k_share, o_w_hi, o_w_len, o_r_len, o_r_burst, o_ref_max, o_t_refi, o_idle, o_w_ilv,
     input  wire                 place,              // put the write stream `behind` words ahead of the read stream
     input  wire                 trace_on,
@@ -78,8 +78,10 @@ module tb_hbm
     assign {hw_addr, hw_data} = ext ? {x_hw_addr, x_hw_data} : {g_hw_addr, g_hw_data};
     assign hr_addr            = ext ? x_hr_addr : g_hr_addr;
     assign {kr_addr, kr_tag}  = ext ? {x_kr_addr, x_kr_tag} : {g_kr_addr, g_kr_tag};
+    hbm_cfg_t                       cfg_run;            // settings for the rate and preset of this run
+    initial cfg_run = hbm4_ctl(run_rate(RATE), run_preset(PRESET));
     always_comb begin
-        cfg = hbm4_ctl(RATE, PRESET);
+        cfg = cfg_run;
         if (o_k_share != '1) cfg.k_share = 8'(o_k_share);
         if (o_w_hi    != '1) cfg.w_hi    = 8'(o_w_hi);
         if (o_w_len   != '1) cfg.w_len   = 8'(o_w_len);
@@ -106,6 +108,10 @@ module tb_hbm
     logic [N_PC-1:0][PH-1:0][255:0] wd_data, rd_data;
     logic [N_PC-1:0][31:0]          viol, rules;
     stat_t [N_PC-1:0]               devs;
+
+    // The registers hold anything until the first reset (+verilator+rand+reset): the rules inside the RTL count from there on.
+    initial if (rst_n) $assertoff;
+    always @(negedge rst_n) $asserton;
     hbm_ctrl_ram #(.N_PC(N_PC), .A_W(A_W), .N_SID(HBM4_SID), .WB_LG(WB_LG)) u_dut (.*);
     hbm4_phy #(.N_PC(N_PC), .RATE(RATE), .PRESET(PRESET), .PH(PH)) u_phy (.*, .n_err(n_pin));
     for (genvar i = 0; i < N_PC; i++) begin : g_pc

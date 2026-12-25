@@ -21,7 +21,9 @@
 // the page 0 is given up before, they are open again. There are never more than two such generations of a block.
 //
 // Order against reads (5.4.3): pw_* finds a page from the moment its command is taken in here until hbf_blk has it
-// in its table. The newest generation counts.
+// in its table. The newest generation counts. When the old contents of a block are gone, because it was written anew from page 0,
+// or taken away, or retired (0x8), all of its pages leave the read buffers (ivo_*) before anybody gets an answer that says so:
+// a read that finds its page in a buffer asks nobody.
 `default_nettype none
 module hbf_wr_dir
     import hbf_pkg::*, hbf_mgt_pkg::*, hbf_wr_pkg::*;
@@ -260,11 +262,12 @@ module hbf_wr_dir
     end
 
     // ------------------------------------------------------------ what happens in S_ACT
-    logic                   k_u, k_fol, k_ib, d_ok, h_u, h_next, h_p0, c_clr, c_set, a_ok, rel, pl_clr, pl_set, hold_set, go;
+    logic                   k_u, k_fol, k_ib, d_ok, h_u, h_next, h_p0, c_clr, c_set, a_ok, gone, rel, pl_clr, pl_set, hold_set, go;
     code_t                  kc_u, kc_f, a_code;
     logic                   pg0;
     assign pg0    = k.pg == '0;
     assign a_ok   = a_status == 4'h0;
+    assign gone   = a_status inside {4'h1, 4'h8};               // the block is retired, its contents are gone
     assign a_code = {a_info, a_status};
     assign new_u  = op == O_CMD && !hit;
     always_comb begin
@@ -393,7 +396,8 @@ module hbf_wr_dir
                 case (op)
                 O_CMD:   st <= |hv ? S_RD : S_ACT;
                 O_IB:    st <= S_IV;
-                O_DONE, O_FAILED, O_ERF: st <= pg0 ? S_IV : S_ACT;
+                O_OPENED:                st <= gone ? S_IV : S_ACT;
+                O_DONE, O_FAILED, O_ERF: st <= pg0 || gone ? S_IV : S_ACT;
                 default: st <= S_ACT;
                 endcase
             S_RD:    st <= S_OV;
@@ -653,7 +657,8 @@ module hbf_wr_dir
         else        for (int v = 0; v < NU; v++) rq[v] <= dead[v] && ca[v] == cc[v];
 
     // ------------------------------------------------------------ time limit
-    // One unit per cycle. A place that has just been taken still shows its old time for a moment (young).
+    // One unit per cycle. A place that has just been taken still shows its old time for a moment (young). The largest limit
+    // is all ones: no age is above it, so the largest age counts, too; it stays for 1,024 cycles.
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             pre  <= '0;
@@ -670,7 +675,7 @@ module hbf_wr_dir
         {scan1, scan2, scan3, scan4} <= {scan, scan1, scan2, scan3};
         tm_q <= tm_rdata;
         age  <= now - tm_q;
-        over <= cfg_t_collect != '0 && age > cfg_t_collect;
+        over <= cfg_t_collect != '0 && (age > cfg_t_collect || age == '1);
     end
     assign to_set    = over && live[scan4] && !young[scan4];
     assign tm_re     = 1'b1;

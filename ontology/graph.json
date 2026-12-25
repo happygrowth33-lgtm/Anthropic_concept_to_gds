@@ -732,9 +732,9 @@
    "name": "The plan for network, control processors and more general attention is written",
    "by": "design",
    "at": "2026-12-25T07:36:00Z",
-   "effect": "The study behind it compared the circuits of today with 35 public models. They cover M4 completely, the experts of 19 others, and those of 3 more with wider fields; the remaining 12 need other functions inside their experts, or have no experts. In the plan, a model becomes a file. The plan is being checked, and nothing of it is built",
+   "effect": "The study behind it compared the circuits of today with 35 public models. They cover M4 completely, the experts of 19 others, and those of 3 more with wider fields; the remaining 12 need other functions inside their experts, or have no experts. In the plan, a model becomes a file. Its check found that the way back for the sums of the experts is too narrow and that 14 models need a part that is not described yet; the plan is being repaired, and nothing of it is built",
    "before": "Attention, index and router only in the form that M4 needs",
-   "after": "Calculated: all 35 models and three invented future ones on the same circuits with the same firmware, for 74 to 82 mm² more per compute die (8.6 to 9.5 %)",
+   "after": "Goal: all 35 models and three invented future ones on the same circuits with the same firmware, for 74 to 82 mm² more per compute die (8.6 to 9.5 %, calculated)",
    "type": "decision"
   },
   {
@@ -1514,6 +1514,27 @@
    ]
   },
   {
+   "id": "v_full",
+   "name": "Complete HBF channel, built from its real parts",
+   "short": "Complete HBF channel",
+   "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4\npython tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "files": [
+    "results/hbf_top_rates.json",
+    "results/hbf_top_tests.json"
+   ],
+   "type": "verification",
+   "found": [
+    {
+     "file": "results/hbf_top_rates.json",
+     "sha256": "9ed912066ca9"
+    },
+    {
+     "file": "results/hbf_top_tests.json",
+     "sha256": "0eefe0b9dc81"
+    }
+   ]
+  },
+  {
    "id": "v_behind",
    "name": "NPU circuit behind UCIe (this bench is not in the repository yet)",
    "short": "NPU circuit behind UCIe",
@@ -1786,7 +1807,7 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "287fcf3a92b8"
+     "sha256": "a1320c710bcb"
     }
    ]
   },
@@ -2062,6 +2083,56 @@
    "value": 2.792,
    "target": 3.072,
    "ok": false
+  },
+  {
+   "id": "full_n2",
+   "name": "Complete channel of the base die: reading, writing, block management and registers together (one channel × 16)",
+   "unit": "TB/s",
+   "basis": "rtl",
+   "file": "results/hbf_top_rates.json",
+   "where": {
+    "name": "rate stripe, base die retries"
+   },
+   "field": "gbs",
+   "scale": 0.016,
+   "measures": [
+    "stack_bw"
+   ],
+   "under": [
+    "n2"
+   ],
+   "evidence": [
+    "v_full"
+   ],
+   "type": "metric",
+   "value": 3.072,
+   "target": 3.072,
+   "ok": true
+  },
+  {
+   "id": "full_regs",
+   "name": "The same while the host reads registers and logs without a break",
+   "unit": "TB/s",
+   "basis": "rtl",
+   "file": "results/hbf_top_rates.json",
+   "where": {
+    "name": "rate stripe with registers and logs"
+   },
+   "field": "gbs",
+   "scale": 0.016,
+   "measures": [
+    "stack_bw"
+   ],
+   "under": [
+    "n2"
+   ],
+   "evidence": [
+    "v_full"
+   ],
+   "type": "metric",
+   "value": 3.0704,
+   "target": 3.072,
+   "ok": true
   },
   {
    "id": "npu_ucie",
@@ -4982,6 +5053,36 @@
   {
    "from": "die_n3",
    "to": "v_die",
+   "link": "evidence"
+  },
+  {
+   "from": "full_n2",
+   "to": "stack_bw",
+   "link": "measures"
+  },
+  {
+   "from": "full_n2",
+   "to": "n2",
+   "link": "under"
+  },
+  {
+   "from": "full_n2",
+   "to": "v_full",
+   "link": "evidence"
+  },
+  {
+   "from": "full_regs",
+   "to": "stack_bw",
+   "link": "measures"
+  },
+  {
+   "from": "full_regs",
+   "to": "n2",
+   "link": "under"
+  },
+  {
+   "from": "full_regs",
+   "to": "v_full",
    "link": "evidence"
   },
   {

@@ -412,8 +412,9 @@ module hbm_cols
             e <= '{wr: 1'b0, k: 1'b0, fin: end_r, ap: r_last && !rs_l0 && !rs_f1, m: g == G_R ? {!(r_last && rs_l0), !rs_f1} : 2'b00,
                    pb: rs_pb, col: rs_col[COL_W-1:0], aux: '0, idx: 4'(r_ptr)};
         end
-    always_ff @(posedge clk)
-        if (e_v && e.m != '0) begin
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) {pv_wr, pv_sid} <= '0;      // the first pair has a distance as well, and with it the whole queue
+        else if (e_v && e.m != '0) begin
             pv_wr  <= e.wr;
             pv_sid <= e.pb[BA_W +: 2];
         end

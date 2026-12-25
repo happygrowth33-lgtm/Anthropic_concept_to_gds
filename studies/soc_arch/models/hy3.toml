@@ -1,0 +1,55 @@
+format = 1
+
+[model]
+name = "Hy3"
+date = "2026-07"
+hidden = 4096
+vocab = 120832
+context = 262144
+layers = "dense moe*79"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 192
+choices = 8
+input = 4096
+width = 1536
+shared = 1536
+weight = "fp8"
+weight_run = "fp4_32"
+build_fp4 = "RedHatAI/Hy3-NVFP4-FP8"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.826
+
+[layer.moe]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, rope = 128, qk_norm = 1, reads = [{ from = "all" }] }
+experts = true
+
+[layer.dense]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, rope = 128, qk_norm = 1, reads = [{ from = "all" }] }
+ffn = 13312
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 2
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 11158840.0
+
+[published]
+total_b = 295
+active_b = 21
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/tencent/Hy3.yaml; transformers 5.27.1, hy_v3 defaults"
+assumed = ["accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32", "router with a bias, norm of queries and keys"]

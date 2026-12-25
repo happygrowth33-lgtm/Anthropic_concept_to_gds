@@ -123,8 +123,8 @@ module hbf_rd_core
     typedef logic [PL_LG-2:0] b_t;              // page buffer of a group: {plane in the group, entry}
 
     // ------------------------------------------------------------ wires between the units
-    logic                       refuse, shut, gather, go_all;
-    logic [3:0]                 quiet, p_idle;
+    logic                       refuse, gather, go_all;
+    logic [3:0]                 p_idle;
     logic [3:0]                 lq_valid, lq_ready, lq_batch, lr_valid, lr_ok, lr_e;
     logic [3:0][PAGE_W-1:0]     lq_page;
     logic [3:0][2:0]            lq_stage;
@@ -161,9 +161,6 @@ module hbf_rd_core
     logic [1:0][1:0][513:0]     fe_data;
 
     logic [3:0][2*NP-1:0]       pgo;
-    logic [3:0]                 fl_act;
-    b_t   [3:0]                 fl_b;
-    logic [3:0][4:0]            fl_pos;
 
     assign idle  = (&p_idle) && rd_pend == '0;
     assign nc_op = {2{OP_SENSE}};
@@ -177,7 +174,7 @@ module hbf_rd_core
         logic [LST_LG+BEAT_W-1:0]   ls_waddr, ls_raddr;
         logic [LS_W-1:0]            ls_wdata, ls_rdata;
         hbf_rd_port #(.PL_LG(PL_LG), .LST_LG(LST_LG)) u_port (
-            .clk, .rst_n, .cfg_retry_host, .cfg_max_lvl, .refuse, .shut, .quiet(quiet[p]), .idle(p_idle[p]),
+            .clk, .rst_n, .cfg_max_lvl, .refuse, .idle(p_idle[p]),
             .ar_valid(ar_valid[p]), .ar_ready(ar_ready[p]), .ar_id(ar_id[p]), .ar_addr(ar_addr[p]),
             .ar_len(ar_len[p]), .ar_user(ar_user[p]),
             .r_valid(r_valid[p]), .r_ready(r_ready[p]), .r_id(r_id[p]), .r_data(r_data[p]), .r_resp(r_resp[p]),
@@ -187,8 +184,7 @@ module hbf_rd_core
             .lq_valid(lq_valid[p]), .lq_ready(lq_ready[p]), .lq_page(lq_page[p]), .lq_stage(lq_stage[p]),
             .lq_batch(lq_batch[p]), .lr_valid(lr_valid[p]), .lr_ok(lr_ok[p]), .lr_e(lr_e[p]),
             .ls_we, .ls_waddr, .ls_wdata, .ls_re, .ls_raddr, .ls_rdata,
-            .pgo, .fl_act, .fl_b, .fl_pos,
-            .bq_valid(bq_valid[p]), .bq_ready(bq_ready[p]), .bq_b(bq_b[p]), .bq_beat(bq_beat[p]), .bq_last(bq_last[p]),
+            .pgo, .bq_valid(bq_valid[p]), .bq_ready(bq_ready[p]), .bq_b(bq_b[p]), .bq_beat(bq_beat[p]), .bq_last(bq_last[p]),
             .bd_data(bd_data[p]), .bd_st(bd_st[p]), .bd_lvl(bd_info[p][6:4]), .bd_over(bd_info[p][3]),
             .bd_err(bd_info[p][2:1]), .bd_dead(bd_info[p][0]));
         hbf_ram_bw #(.AW(ID_W-5), .DW(32)) u_id_ar (
@@ -241,7 +237,7 @@ module hbf_rd_core
             .xf_valid(xf_valid[g]), .xf_b(xf_b[g]), .xf_row(xf_row[g]), .xf_lvl(xf_lvl[g]), .xf_take(xf_take[g]),
             .fe_valid(fe_valid[C][H]), .fe_b(fe_b[C]), .fe_pair(fe_pair[C]), .fe_bad(fe_bad[C]), .fe_copy(fe_copy[C]),
             .dd_valid(dd_valid[C][H]), .dd_retire(ue_retire[C]), .dd_b(dd_b[C]),
-            .pgo(pgo[g]), .fl_act(fl_act[g]), .fl_b(fl_b[g]), .fl_pos(fl_pos[g]));
+            .pgo(pgo[g]));
         for (genvar h = 0; h < 2; h++) begin : half
             ram_1r1w #(.AW(PL_LG+4), .DW(514)) u_buf (
                 .clk, .we(fe_valid[C][H]), .waddr({fe_b[C], fe_pair[C]}), .wdata(fe_data[C][h]),
@@ -257,7 +253,7 @@ module hbf_rd_core
     end
 
     hbf_rd_sense #(.PL_LG(PL_LG), .BLK_LG(BLK_LG)) u_sense (
-        .clk, .rst_n, .cfg_batch_wait, .cfg_thr_gap, .thr_severe, .quiet, .refuse, .shut,
+        .clk, .rst_n, .cfg_batch_wait, .cfg_thr_gap, .thr_severe, .refuse,
         .any_held, .ev_batch, .cfg_gather(gather), .go_all,
         .ck_valid, .ck_b, .ck_row, .ck_take, .lk_valid, .lk_block, .lk_page(pw_page), .lk_tag(pw_tag),
         .kr_valid, .kr_b,

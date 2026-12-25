@@ -1,222 +1,219 @@
-{
- "note": "Complete channel, real parts only, model of the NAND dies, clock 1 GHz. 192 GB/s is what speed grade 3 gives to a channel. Rate = data bytes in the window divided by its length.",
- "runs": [
-  {
-   "name": "rate stripe, host retries",
-   "gbs": 192.0,
-   "ideal": 192,
-   "pages": 2048,
-   "reads": 2048,
-   "senses": 2048,
-   "window_ns": 35011,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "rate stripe, base die retries",
-   "gbs": 192.0,
-   "ideal": 192,
-   "pages": 2048,
-   "reads": 2048,
-   "senses": 2048,
-   "window_ns": 37161,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "rate runs, host retries",
-   "gbs": 192.0,
-   "ideal": 192,
-   "pages": 1368,
-   "reads": 1888,
-   "senses": 1668,
-   "window_ns": 33975,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "rate runs, base die retries",
-   "gbs": 192.0,
-   "ideal": 192,
-   "pages": 1000,
-   "reads": 1888,
-   "senses": 1796,
-   "window_ns": 32795,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "rate single, host retries",
-   "gbs": 19.5,
-   "ideal": 192,
-   "pages": 2048,
-   "reads": 131072,
-   "senses": 1980,
-   "window_ns": 341200,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 4 KiB burst, from the array, host retries",
-   "first_beat_ns": [
-    70,
-    70
-   ],
-   "last_beat_ns": [
-    133,
-    133
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 4 KiB burst, page is in a buffer, host retries",
-   "first_beat_ns": [
-    20,
-    20
-   ],
-   "last_beat_ns": [
-    83,
-    83
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 64 byte read, from the array, host retries",
-   "first_beat_ns": [
-    -1980,
-    96
-   ],
-   "last_beat_ns": [
-    -1980,
-    96
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 64 byte read, page is in a buffer, host retries",
-   "first_beat_ns": [
-    20,
-    20
-   ],
-   "last_beat_ns": [
-    20,
-    20
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 4 KiB burst, from the array, base die retries",
-   "first_beat_ns": [
-    101,
-    101
-   ],
-   "last_beat_ns": [
-    164,
-    164
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 4 KiB burst, page is in a buffer, base die retries",
-   "first_beat_ns": [
-    20,
-    20
-   ],
-   "last_beat_ns": [
-    83,
-    83
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 64 byte read, from the array, base die retries",
-   "first_beat_ns": [
-    -1980,
-    101
-   ],
-   "last_beat_ns": [
-    -1980,
-    101
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "latency 64 byte read, page is in a buffer, base die retries",
-   "first_beat_ns": [
-    20,
-    20
-   ],
-   "last_beat_ns": [
-    20,
-    20
-   ],
-   "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "rate stripe alone",
-   "gbs": 190.5,
-   "ideal": 192,
-   "window_ns": 36230,
-   "register_reads": 0,
-   "admin": 0,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  },
-  {
-   "name": "rate stripe with registers and logs",
-   "gbs": 191.9,
-   "ideal": 192,
-   "window_ns": 36074,
-   "register_reads": 3569,
-   "admin": 48,
-   "planes": 128,
-   "stages": 4,
-   "tr_ns": 2000,
-   "command": "CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
-  }
- ]
-}
+[
+ {
+  "name": "rate stripe, host retries",
+  "gbs": 192.0,
+  "ideal": 192,
+  "pages": 2048,
+  "reads": 2048,
+  "senses": 2048,
+  "window_ns": 35011,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "rate stripe, base die retries",
+  "gbs": 192.0,
+  "ideal": 192,
+  "pages": 2048,
+  "reads": 2048,
+  "senses": 2048,
+  "window_ns": 37161,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "rate runs, host retries",
+  "gbs": 192.0,
+  "ideal": 192,
+  "pages": 1368,
+  "reads": 1888,
+  "senses": 1668,
+  "window_ns": 33975,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "rate runs, base die retries",
+  "gbs": 192.0,
+  "ideal": 192,
+  "pages": 1000,
+  "reads": 1888,
+  "senses": 1796,
+  "window_ns": 32795,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "rate single, host retries",
+  "gbs": 19.5,
+  "ideal": 192,
+  "pages": 2048,
+  "reads": 131072,
+  "senses": 1980,
+  "window_ns": 341200,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 4 KiB burst, from the array, host retries",
+  "first_beat_ns": [
+   70,
+   70
+  ],
+  "last_beat_ns": [
+   133,
+   133
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 4 KiB burst, page is in a buffer, host retries",
+  "first_beat_ns": [
+   20,
+   20
+  ],
+  "last_beat_ns": [
+   83,
+   83
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 64 byte read, from the array, host retries",
+  "first_beat_ns": [
+   -1980,
+   96
+  ],
+  "last_beat_ns": [
+   -1980,
+   96
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 64 byte read, page is in a buffer, host retries",
+  "first_beat_ns": [
+   20,
+   20
+  ],
+  "last_beat_ns": [
+   20,
+   20
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 4 KiB burst, from the array, base die retries",
+  "first_beat_ns": [
+   101,
+   101
+  ],
+  "last_beat_ns": [
+   164,
+   164
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 4 KiB burst, page is in a buffer, base die retries",
+  "first_beat_ns": [
+   20,
+   20
+  ],
+  "last_beat_ns": [
+   83,
+   83
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 64 byte read, from the array, base die retries",
+  "first_beat_ns": [
+   -1980,
+   101
+  ],
+  "last_beat_ns": [
+   -1980,
+   101
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "latency 64 byte read, page is in a buffer, base die retries",
+  "first_beat_ns": [
+   20,
+   20
+  ],
+  "last_beat_ns": [
+   20,
+   20
+  ],
+  "meaning": "cycles of 1 ns from AR accepted to the beat, without tR, smallest and largest of 24",
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=latency python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "rate stripe alone",
+  "gbs": 190.5,
+  "ideal": 192,
+  "window_ns": 36230,
+  "register_reads": 0,
+  "admin": 0,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ },
+ {
+  "name": "rate stripe with registers and logs",
+  "gbs": 191.9,
+  "ideal": 192,
+  "window_ns": 36074,
+  "register_reads": 3569,
+  "admin": 48,
+  "planes": 128,
+  "stages": 4,
+  "tr_ns": 2000,
+  "command": "CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+ }
+]

@@ -101,6 +101,8 @@ SHAPE = SHAPES[MODEL]
 PAGES = [-(-(o // 32 * (i // (8 * PER)) * (PER // 2 + 1)) // 64) for o, i in SHAPE]
 PACK = int(os.environ.get("PACK", 0))
 PITCH = sum(PAGES) if PACK else 256
+# SEQ=1 (with PACK): the parts of a layer of EXPERTS experts lie in the order in which they are read, gate+up of expert e+1 in front of down of expert e
+SEQ = int(os.environ.get("SEQ", 0)) if PACK else 0
 
 
 def scales_for(rng, n, i, per):
@@ -154,17 +156,26 @@ def write_res(path):
     return len(rows) // 2, lanes[0].shape[1]
 
 
+def part_page(e, k, experts):
+    """Lane page at which part k of expert e starts; experts: how many a layer has."""
+    if not SEQ:
+        return e * PITCH + k * PAGES[0]
+    first, j = e // experts * experts, e % experts
+    if k == 0:
+        return first * PITCH + (PAGES[0] + (j - 1) * PITCH if j else 0)
+    return first * PITCH + PAGES[0] + (j * PITCH + PAGES[0] if j < experts - 1 else j * PITCH)
+
+
 def write_mem(path):
     """Flash image: expert e at lane page 256 e, lane p owns every fourth page."""
     w, _ = stream_case(SHAPE, 1)
     mem = np.zeros(((PACK or 2) * PITCH * 4 * 64, 64), np.uint8)
-    two = [np.concatenate([to_pages(pack_groups(*w[e][k])) for k in range(2)], 1) for e in range(2)]        # 4 x beats x 64
-    for e in range(PACK or 2):
-        lanes = two[e % 2]
-        n = lanes.shape[1] // 64
+    two = [[to_pages(pack_groups(*w[e][k])) for k in range(2)] for e in range(2)]                           # 4 x beats x 64
+    for e, k in np.ndindex(PACK or 2, 2):
+        lanes, first = two[e % 2][k], part_page(e, k, int(os.environ.get("EXPERTS", 8)))
         for p in range(4):
-            for pg in range(n):
-                at = ((e * PITCH + pg) * 4 + p) * 64
+            for pg in range(lanes.shape[1] // 64):
+                at = ((first + pg) * 4 + p) * 64
                 mem[at:at + 64] = lanes[p, pg * 64:pg * 64 + 64]
     with open(path, "w") as f:
         f.write("\n".join(row[::-1].tobytes().hex() for row in mem) + "\n")

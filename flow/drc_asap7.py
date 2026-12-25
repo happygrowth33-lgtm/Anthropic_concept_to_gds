@@ -3,9 +3,13 @@
   python3 drc_asap7.py <gds> <report.json> [jobs]
 
 KLayout needs about 80 processor minutes for a block of 85 x 85 um with the same rules, this about one. drc_prove.py shows
-that both find the same places. The layout is cut into windows of 40 um that see 2 um beyond their edge (the longest
+that both find the same places. The layout is cut into windows of 30 um that see 2 um beyond their edge (the longest
 distance in these rules is 1.8 um); a marker counts in the window that holds its centre. ACTIVE.LUP.1 looks 30 um far and runs
 over the whole block instead; there every transistor also gets its distance to the nearest well tap.
+
+Hard macros of ours inside the block (names in MACROS) have a report of their own. A window that lies inside one of them
+gets the rules from the macro's highest metal upwards; all rules again as soon as anything of this level stands below that.
+"inside" names these macros with the number of their layout: judge.py wants the same number in the macro's own check.
 
 Written: the report with the number of markers of every rule, split by who drew the shapes under the marker, and beside it
 <report>.lyrdb.gz for KLayout's marker browser. For a rule of a layer (first word of its name) shapes of that layer count:
@@ -18,6 +22,7 @@ import gzip
 import json
 import multiprocessing
 import os
+import resource
 import sys
 import time
 from xml.sax.saxutils import escape
@@ -26,8 +31,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mdrc          # noqa: E402
 
-WINDOW, MARGIN = 40.0, 2.0
+WINDOW, MARGIN = 30.0, 2.0
 METALS = (19, 20, 30, 40, 50, 60, 70, 80, 90)
+STACK = (20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 96)            # M2 to M9, V9, pad
 ROUTED = dict(M1=19, V1=21, M2=20, V2=25, M3=30, V3=35, M4=40, V4=45, M5=50, V5=55, M6=60, V6=65, M7=70, V7=75, M8=80, V8=85, M9=90, V9=95)
 
 
@@ -57,8 +63,25 @@ def markers(layer):
 
 
 def start(gds):
-    global DBU, RULES
+    global DBU, RULES, OURS, PLACES, LAYERS
     DBU, RULES = mdrc.open_gds(gds), [mdrc.load_deck(), mdrc.load_deck(os.path.dirname(os.path.abspath(__file__)) + "/drc_own.py")]
+    OURS = {n: p for n in os.environ.get("MACROS", "").split() for p in [mdrc.places(n)] if p[1]}
+    PLACES = [(b, top) for _, boxes, top in OURS.values() for b in boxes]; d = mdrc.Deck(DBU, (0, 0, 1, 1), on_output=lambda *_: None)
+    for r in RULES: r.drc(d)
+    LAYERS = sorted(d.used)
+
+
+def hide(on):
+    for c, _, _ in OURS.values(): mdrc.E.gds_hide(c, on)
+
+
+def upper(w):
+    """The layers that are enough in the window w, None: all."""
+    near = [(b, top) for b, top in PLACES if b[0] <= w[2] and b[2] >= w[0] and b[1] <= w[3] and b[3] >= w[1]]
+    if len(near) != 1: return None
+    (b, top), = near; keep = {n for n in STACK if n >= top}
+    if b[0] > w[0] or b[1] > w[1] or b[2] < w[2] or b[3] < w[3]: return None
+    hide(1); more = any(mdrc.Layer(None, mdrc.E.gds_layer(n, 0, *w)).count() for n in LAYERS if n not in keep); hide(0); return None if more else keep
 
 
 def window(core):
@@ -74,17 +97,17 @@ def window(core):
         who = mdrc.origins(n, outer, [b for _, _, b in v], round(0.045 / DBU) if layer.kind() == mdrc.EDGES and ".S." in name else 0) if n else [4] * len(v)
         found.extend((name, "wires" if w & 2 else "power" if w & 1 else "cells", b, text_of(kind, row, DBU)) for (kind, row, b), w in zip(v, who))
 
-    d = mdrc.Deck(DBU, outer, on_output=out)
+    only = upper(outer); d = mdrc.Deck(DBU, outer, on_output=out, only=only)
     for r in RULES: r.drc(d)
     names.update(d.text)
     area = [mdrc.E.region_area(l.h) for l in (mdrc.Layer(d, mdrc.E.gds_layer(n, 0, *core)) for n in METALS)]
-    return found, names, area
+    return found, names, area, only is not None
 
 
 def latchup():
     """The rule itself instead of the deck's statement (which grows all transistors and looks whether a well tap touches the merged
     area): every transistor within 30 um of a tap of its well; and how far the farthest one is."""
-    d = mdrc.Deck(DBU); active, gate, nwell, nsel, psel = (d.input(n) for n in (11, 7, 1, 12, 13))
+    hide(1); d = mdrc.Deck(DBU); active, gate, nwell, nsel, psel = (d.input(n) for n in (11, 7, 1, 12, 13))
     mos, far, broken = active.interacting(gate), {}, 0
     for name, dev, tap in (("nmos", mos & nsel, (active & psel) - nwell), ("pmos", mos & psel, active & nsel & nwell)):
         lo, hi = 0, round(100 / DBU)
@@ -92,7 +115,7 @@ def latchup():
             mid = (lo + hi) // 2; lo, hi = (mid, hi) if dev.not_interacting(tap.sized(mid)).count() else (lo, mid)
         n = dev.not_interacting(tap.sized(round(30 / DBU))).count(); broken += n
         far[name] = dict(devices=dev.count(), taps=tap.count(), farthest_um=round(hi * DBU, 2) if tap.count() else None, beyond_30_um=n)
-    return far, broken
+    hide(0); return far, broken
 
 
 def one(job):
@@ -104,19 +127,20 @@ def main(gds, report, jobs=1):
     cut = lambda a, b: [a + (b - a) * i // n for n in [max(1, round((b - a) * DBU / WINDOW))] for i in range(n)] + [b + 1]
     xs, ys = cut(box[0], box[2]), cut(box[1], box[3])
     cores = [(x, y, x2, y2) for y, y2 in zip(ys, ys[1:]) for x, x2 in zip(xs, xs[1:])]
-    whole = [mdrc.E.region_area(l.h) for l in (mdrc.Layer(None, mdrc.E.gds_layer(n, 0, *box)) for n in METALS)]
-    found, text, seen, far = [], {}, [0] * len(METALS), None
+    whole = [mdrc.E.region_area(l.h) for l in (mdrc.Layer(None, mdrc.E.gds_layer(n, 0, *box)) for n in METALS)] if len(cores) < 200 else None
+    found, text, seen, far, inside = [], {}, [0] * len(METALS), None, 0; assert sum((c[2] - c[0]) * (c[3] - c[1]) for c in cores) == (box[2] + 1 - box[0]) * (box[3] + 1 - box[1])
     pool = multiprocessing.Pool(jobs, start, (gds,), maxtasksperchild=8) if jobs > 1 else None
     for k, r in enumerate(pool.imap_unordered(one, ["latchup"] + cores) if pool else map(one, ["latchup"] + cores)):
         if len(r) == 2: far = r; continue
-        found += r[0]; text.update(r[1]); seen = [p + q for p, q in zip(seen, r[2])]
-        print(f"{time.time() - t0:6.0f} s  window {k}/{len(cores)}  {len(found)} markers", flush=True)
-    assert seen == whole, "the windows do not cover the block"
+        found += r[0]; text.update(r[1]); seen = [p + q for p, q in zip(seen, r[2])]; inside += r[3]
+        if k % 50 == 0 or k == len(cores): print(f"{time.time() - t0:6.0f} s  window {k}/{len(cores)}  {len(found)} markers", flush=True)
+    assert whole in (None, seen), "the windows do not cover the block"
     by_rule, origin = collections.Counter(f[0] for f in found), collections.defaultdict(collections.Counter)
     if far[1]: by_rule["ACTIVE.LUP.1"] = far[1]; origin["cells"]["ACTIVE.LUP.1"] = far[1]
     for n, o, _, _ in found: origin[o][n] += 1
     out = dict(top=top, rules_checked=len(text), violations=sum(by_rule.values()), wires=sum(origin["wires"].values()), by_rule=dict(by_rule.most_common()),
-               origin={o: dict(c.most_common()) for o, c in origin.items()}, latchup=far[0], seconds=round(time.time() - t0))
+               origin={o: dict(c.most_common()) for o, c in origin.items()}, latchup=far[0], windows=len(cores), upper_metals_only=inside, inside={n: dict(placed=len(p[1]), layout=f"{mdrc.E.gds_mark(p[0]):016x}") for n, p in OURS.items()}, seconds=round(time.time() - t0),
+               processor_seconds=round(sum(getattr(resource.getrusage(w), k) for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN) for k in ("ru_utime", "ru_stime"))), memory_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
     json.dump(out, open(report, "w"), indent=1)
     with gzip.open(os.path.splitext(report)[0] + ".lyrdb.gz", "wt") as f:
         f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<report-database>\n <description>kit deck on mdrc</description>\n <top-cell>{top}</top-cell>\n <categories>\n')

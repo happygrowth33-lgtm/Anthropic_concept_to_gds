@@ -3,6 +3,11 @@ rules in the design note without looking at the RTL.
 
 CRC by long division of polynomials over GF(2), with whole numbers as polynomials: bit k is the coefficient of
 x^k. Checked against a division bit by bit in test_ucie_adapter.py::reference.
+
+Layout, parity and codes of the sideband packets come from the UCIe generator of UC Berkeley (files and commit in
+rtl/ucie/ucie_adapter_pkg.sv):
+  Copyright (c) 2026, The Regents of the University of California (Regents)
+  BSD 3-Clause License, see third_party/ucb-ucie/LICENSE
 """
 import numpy as np
 
@@ -63,6 +68,7 @@ class Flit:
         self.nop = self.pid == 0
         self.ok = int(r[0]) == int(r[1]) and int(r[0]) in NUMBER
         self.plain = self.ok and r[0] == 0
+        self.zero = self.s == 0                             # does not exist, neither as an acknowledgement nor as an own number
         self.number = None if not self.ok else NUMBER[int(r[0])] if not self.plain else self.s if self.kind == EXPL else None
 
     @property
@@ -123,8 +129,8 @@ def receive(wire):
             kept.append(want)
             continue
         valid, err = wire.flags[i] & 1, wire.flags[i] >> 1 & 1
-        good = bool(valid and not err and f.ok)
         num = f.number
+        good = bool(valid and not err and f.ok and num != 0)
         if good and num is None:                            # plain Ack flit: counted on
             num = (number_of(want - 1) if f.nop else number_of(want)) if step else None
         fits = good and not f.nop and num == number_of(want)
@@ -167,7 +173,7 @@ def check_run(work, slots, steady=True, trdy=True):
     for s in range(2):
         count, when, upto = 0, [], []
         for i, f in enumerate(rx[s].flit):
-            if rx[s].flags[i] == 1 and f.ok and f.kind in (ACK, NAK):
+            if rx[s].flags[i] == 1 and f.ok and f.kind in (ACK, NAK) and not f.zero:
                 k = steps(f.s, number_of(count - 1))        # 0: nothing new; more than were accepted by then: not true, or old
                 if count + k <= np.searchsorted(acc[s][2], rx[s].cycle[i], "left"):
                     count += k
@@ -220,8 +226,7 @@ def check_run(work, slots, steady=True, trdy=True):
         # ---- what side s hands over
         shown, asks, kept = model[s]
         flag, cyc = out[s][1], out[s][2]
-        # A Rsp.Active from before a Retrain may arrive after it. Then the partner starts too early, its flits are repeated.
-        need(not steady or not (rx[s].flags & 8).any(), f"side {s}: flits come before the protocol layer listens")
+        need(not (rx[s].flags & 8).any(), f"side {s}: flits come before the protocol layer listens")
         need(len(shown) == len(cyc), f"side {s}: {len(cyc)} flits on the FDI, expected {len(shown)}")
         for (i, keep), g, t, d in zip(shown, flag, cyc, out[s][0]):
             need(rx[s].cycle[i] + 2 == t and bool(g) != keep, f"side {s}: cycle {t}, cancel {g}, expected {not keep} for flit {i}")
@@ -231,7 +236,7 @@ def check_run(work, slots, steady=True, trdy=True):
         sent = acc[o][0][:, useful]
         need(got.shape == sent.shape and (got == sent).all(), f"side {s}: {len(got)} flits handed over, {len(sent)} sent to it, or not the same")
         need(new == len(a_data), f"side {s}: {new} of {len(a_data)} accepted flits sent")
-        bad = sum(1 for g, f in zip(rx[s].flags, rx[s].flit) if not g & 12 and (g != 1 or not f.ok))
+        bad = sum(1 for g, f in zip(rx[s].flags, rx[s].flit) if not g & 12 and (g != 1 or not f.ok or f.zero))
         res[s] = {"tx": len(a_data), "rx": len(got), "nops": nops, "repeated": again, "crc": bad, "naks": naks, "asks": asks,
                   "lag": (min(lag), max(lag)) if lag else None, "cancel": int(flag.sum())}
     return res

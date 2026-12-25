@@ -34,7 +34,7 @@
 // for hundreds of cycles and go on with reads, so no word is asked for while its write still waits at the port.
 `default_nettype none
 module weight_stage #(
-    parameter int PART_LG = 6,                  // parts between flash request and release
+    parameter int PART_LG = 7,                  // parts between flash request and release; 64 hold a layer of 96 experts back (176 instead of 192 GB/s)
     parameter int HA_W    = 20,                 // ring size, 256-byte words: 2**20 = 256 MiB per channel, half a layer of M4
     parameter int FIFO_LG = 9,                  // buffer behind HBM, 256-byte words, at least latency x rate
     parameter int XA_W    = 11,
@@ -50,7 +50,8 @@ module weight_stage #(
     input  wire  [1:0][5:0]     cfg_pad,        // beats that fill the last flash page
 
     // Parts in stream order. A slot number names a part up to the release of its last group to a tile. The tile
-    // still computes then, and the slot may already belong to a new part: do not name results by it alone.
+    // still computes then, and the slot may already belong to a new part: do not name results by it alone. A client that
+    // does must hold a part back until all results of the part 2**PART_LG places before it have left the tile.
     input  wire                 pt_valid,
     output logic                pt_ready,
     input  wire                 pt_kind,

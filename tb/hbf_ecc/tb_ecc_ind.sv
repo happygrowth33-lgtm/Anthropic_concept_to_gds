@@ -1,6 +1,5 @@
 // tb_ecc_ind: bch_enc and bch_dec with their ports and nothing around them, for the C++
 // bench ind_bench.cpp, and two functions of bch_code_pkg that it tries for every argument.
-// With GATES the modules are netlists after synthesis (default parameters).
 `default_nettype none
 module tb_ecc_ind
     import bch_code_pkg::*;
@@ -34,19 +33,11 @@ module tb_ecc_ind
 );
     assign enc_lat = 8'(ENC_LAT);
     assign dec_lat = 8'(DEC_LAT);
-`ifdef GATES
-    bch_enc u_enc (
-`else
     bch_enc #(.TAG_W(TAG_W)) u_enc (
-`endif
         .clk, .rst_n, .i_valid(e_valid), .i_tag(e_tag), .i_data(e_data),
         .o_valid(eo_valid), .o_tag(eo_tag), .o_code(eo_code));
 
-`ifdef GATES
-    bch_dec u_dec (
-`else
     bch_dec #(.TAG_W(TAG_W), .HOLD(HOLD != 0)) u_dec (
-`endif
         .clk, .rst_n, .i_valid(d_valid), .i_tag(d_tag), .i_code(d_code),
         .o_valid(do_valid), .o_tag(do_tag), .o_data(do_data), .o_ncorr(do_ncorr),
         .o_uecc(do_uecc), .o_erased(do_erased));

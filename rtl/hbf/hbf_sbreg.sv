@@ -73,18 +73,18 @@ module hbf_sbreg
 
     input  wire                     irq,                // level of hbf_csr
     input  wire  [7:0][31:0]        lk_stat,            // state of the link, registers 0x300, 0x304 .. 0x31C
-    output logic                    ev_bad              // a register packet with wrong parity was dropped
+    output logic                    ev_bad              // a packet was dropped: a register packet with damaged data, or one that hbf_sbreg_mux says is void
 );
     // ------------------------------------------------------------ what comes from parts that may be in reset
     logic              c_sb_ack, c_ao_valid, c_irq;
     hbf_sync_iso #(.W(3)) u_iso_ch (.on(ch_on), .d({sb_ack, ao_valid, irq}), .q({c_sb_ack, c_ao_valid, c_irq}));
 
     // ------------------------------------------------------------ packets
-    logic        t_valid, t_done, t_irq, x_valid, x_pop;
+    logic        t_valid, t_done, t_irq, x_valid, x_pop, x_bad;
     logic [63:0] t_head, t_data, x_head, x_data;
     hbf_sbreg_mux u_mux (.clk, .rst_n, .adp_on, .a_lp_cfg, .a_lp_cfg_vld, .a_pl_cfg_crd, .a_pl_cfg, .a_pl_cfg_vld, .a_lp_cfg_crd,
         .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd,
-        .t_valid, .t_head, .t_data, .t_done, .x_valid, .x_head, .x_data, .x_pop);
+        .t_valid, .t_head, .t_data, .t_done, .x_valid, .x_head, .x_data, .x_pop, .x_bad);
 
     // ------------------------------------------------------------ requests of the sideband
     typedef enum logic [2:0] {T_IDLE, T_LOOK, T_LOW, T_HIGH, T_SEND} tstate_t;
@@ -107,7 +107,7 @@ module hbf_sbreg
     assign wide   = h.op[3];
     assign wr     = h.op[0];
     assign cfg    = h.op[2:1] == 2'b10;
-    assign sound  = sb_sound(h, d);
+    assign sound  = sb_data_ok(h, d);
     assign good   = (cfg || h.op[2:1] == 2'b00) && !h.ep && h.addr[23:20] == SB_SPACE
                     && h.addr[1:0] == 2'b00 && !(wide && h.addr[2])
                     && (cfg ? h.addr[19:10] == '0 : h.addr[19:12] == maddr);
@@ -125,7 +125,7 @@ module hbf_sbreg
         if (!rst_n) begin
             ts <= T_IDLE; sc <= SC_OK; lim <= '0; stuck <= 1'b0; sb_valid <= 1'b0; ev_bad <= 1'b0; merged <= 1'b0;
         end else begin
-            ev_bad <= 1'b0;
+            ev_bad <= x_bad;
             lim    <= m_req && !m_end ? lim + 1'b1 : '0;
             case (ts)
                 T_IDLE: if (x_valid) ts <= T_LOOK;
@@ -135,7 +135,7 @@ module hbf_sbreg
                     ts <= good ? T_LOW : T_SEND;
                     if (!sound || !sb_is_req(h.op)) begin       // damaged, or a completion that nobody has asked for
                         ts     <= T_IDLE;
-                        ev_bad <= !sound;
+                        ev_bad <= x_bad || !sound;
                     end
                 end
                 T_LOW, T_HIGH: if (cfg ? t_ack : m_end) begin

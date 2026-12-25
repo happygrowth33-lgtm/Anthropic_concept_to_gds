@@ -13,7 +13,7 @@
 //   0x0        the page is in the NAND
 //   0x1        outside the capacity, or the block is retired
 //   0x2        this piece of 64 bytes, or this page, has been written already
-//   0x3        AWUSER[8:3] is not 0, AWUSER[1:0] is not 00, or the burst goes over the end of a page
+//   0x3        AWUSER[8:3] is not 0, AWUSER[1:0] is not 00, AWADDR[5:0] is not 0, or the burst goes over the end of a page
 //   0x4        cfg_max_units pages, or 2**CM_LG - 32 commands are waiting; for a page 0 also: hbf_blk has no block for
 //              it at the moment
 //   0x5        the page was not complete within cfg_t_collect
@@ -31,8 +31,8 @@
 //   it must not be sensed. pw_part = 0: nothing of it can be read yet, all beats get 0xA. pw_part = 1: 32 pairs of
 //   beats follow on fw_* for the page buffer pw_tag, in order; a beat with fw_there = 0 has not arrived and gets 0xA. The
 //   data are as the host wrote them, not scrambled. The next read has to ask again, so nothing of it may be kept.
-// - inv_*: one page (2 cycles after AWREADY), or all pages of a block, may not be used for new reads any more, also
-//   if they are on their way from the array into a buffer.
+// - inv_*: one page (2 cycles after AWREADY), or all pages of a block (written anew from page 0, taken away or retired),
+//   may not be used for new reads any more, also if they are on their way from the array into a buffer.
 // - wr_busy: raised, then the write path waits 4 cycles, then for rd_lat = 0 and np_idle = 1. If a plane does not come
 //   free, others go first. rd_pend: a plane that was given back is not taken again before a read that waits for it has
 //   had its turn, see hbf_wr_pln.

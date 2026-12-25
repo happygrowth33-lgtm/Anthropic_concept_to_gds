@@ -10,7 +10,8 @@
 //
 // Codes of the link events for hbf_log (kind EV_LINK): 1 link up, 2 retrain, 3 link error: PHY, 4 asked for by the
 // protocol layer (also shutdown), 5 partner cannot do what we need, 6 no answer over the sideband, 7 repeats did not
-// help, 8 error inside the AXI-over-UCIe layer, 9 sideband packet damaged, 10 BUCR type 00 was carried out, 11 type 01.
+// help, 8 error inside the AXI-over-UCIe layer, 9 sideband packet damaged, 10 BUCR type 00 was carried out, 11 type 01,
+// 12 link error: the other die has reset its adapter alone.
 `default_nettype none
 module hbf_base_die_ch
     import hbf_mgt_pkg::*;
@@ -23,8 +24,8 @@ module hbf_base_die_ch
     parameter int RD_MO      = 64,              // read bursts per port that the link hands on without an answer
     parameter int WR_MO      = 128,             // write bursts; 64 single writes of one 4 KiB unit are answered together, so
                                                 // less than 64 would never end
-    parameter int RX_AR      = 16,              // receive buffers of the link per port: read and write requests,
-    parameter int RX_AW      = 16,
+    parameter int RX_AR      = 44,              // receive buffers of the link per port: read and write requests. 16 are enough
+    parameter int RX_AW      = 44,              // for pages, but slow down reads of 64 bytes, and in memories they save nothing;
     parameter int RX_W       = 168,             // write data in pieces of 5 bytes, 14 per beat. One port gets RX_W / 14 beats
                                                 // per round trip of a credit: 14 GB/s need up to 54 cycles for it
     parameter int IRQ_REPEAT = 65_536,          // hbf_sbreg
@@ -56,10 +57,12 @@ module hbf_base_die_ch
     input  wire                             aq_ack,
     input  wire  [31:0]                     aq_rdata,
     input  wire                             cold,
+    input  wire                             lived,
     output logic                            run,
     output logic                            fatal,
     output logic                            stopped,
     output logic                            tables_ok,
+    output logic                            awake,
     output logic                            cattrip,
     output logic                            light,
     output logic                            shutdown,
@@ -138,7 +141,8 @@ module hbf_base_die_ch
     logic          a_lp_cfg_vld, a_pl_cfg_crd, a_pl_cfg_vld, a_lp_cfg_crd;
     localparam int CNT_W = 32;                          // counters for software, which takes differences
     logic [CNT_W-1:0] n_tx, n_rx, n_replays, n_crc, n_seq, n_train, n_sb;
-    logic          c_shutdown;
+    logic          c_shutdown, i_shutdown;              // of the channel; the second one behind its gate
+    logic [7:0]    k_level;                             // levels of the channel behind gate and register; [0] is the shutdown
     assign err_cause[3] = 1'b0;
     ucie_adapter_wrap #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .CNT_W(CNT_W)) u_adapter (
         .clk(lclk), .rst_n(rst_adp_n),
@@ -146,7 +150,7 @@ module hbf_base_die_ch
         .pl_flit_cancel(f_cancel), .lp_state_req(f_state_req), .pl_state_sts(f_state), .pl_stallreq(f_stallreq),
         .lp_stallack(l_stallack), .pl_inband_pres(f_inband), .pl_clk_req(f_clk_req), .lp_clk_ack(l_clk_ack),
         .lp_wake_req(l_wake_req), .pl_wake_ack(f_wake_ack), .pl_rx_active_req(f_rx_req), .lp_rx_active_sts(l_rx_sts),
-        .lp_linkerror(l_linkerror || c_shutdown),       // 9.2: at shutdown the host sees a link error
+        .lp_linkerror(l_linkerror || k_level[0]),       // 9.2: at shutdown the host sees a link error
         .r_lp_valid, .r_lp_irdy, .r_lp_data, .r_pl_trdy, .r_pl_valid, .r_pl_data, .r_pl_error,
         .r_lp_state_req, .r_pl_state_sts, .r_pl_stallreq, .r_lp_stallack, .r_pl_inband_pres, .r_pl_clk_req,
         .r_lp_clk_ack, .r_lp_wake_req, .r_pl_wake_ack, .r_lp_linkerror, .r_pl_trainerror,
@@ -173,7 +177,7 @@ module hbf_base_die_ch
         .a_pl_rx_active_req(f_rx_req), .a_pl_stallreq(f_stallreq), .a_pl_trdy(f_trdy), .a_pl_valid(f_valid), .a_pl_flit_cancel(f_cancel),
         .pl_state_sts(p_state), .pl_inband_pres(p_inband), .pl_clk_req(p_clk_req), .pl_wake_ack(p_wake_ack),
         .pl_rx_active_req(p_rx_req), .pl_stallreq(p_stallreq), .pl_trdy(p_trdy), .pl_valid(p_valid), .pl_flit_cancel(p_cancel),
-        .lp_stallack(l_stallack));
+        .lp_stallack(l_stallack), .lp_wake_req(l_wake_req), .lp_clk_ack(l_clk_ack), .lp_rx_active_sts(l_rx_sts));
 
     hbf_link_dev #(.PORTS(PORTS), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .RD_MO(RD_MO), .WR_MO(WR_MO)) u_link (.clk(lclk), .rst_n(rst_link_n),
         .ar_valid(l_ar_valid), .ar_ready(l_ar_ready), .ar_id, .ar_addr, .ar_len, .ar_user,
@@ -193,10 +197,10 @@ module hbf_base_die_ch
     // the commands that are still under way: nobody waits for them, and the next session uses the same IDs again.
     typedef enum logic [2:0] {G_SHUT, G_OPEN, G_FLUSH, G_WAIT, G_DRAIN} gate_t;
     gate_t  gate;
-    logic   open, flush, flushing, k_ready, k_down;
+    logic   open, flush, flushing, k_ready, k_down, k_error;
     assign open  = gate == G_OPEN;
     assign flush = gate == G_FLUSH;
-    hbf_sync_iso #(.W(2)) u_iso_state (.on(l_link), .d({link_ready, link_down}), .q({k_ready, k_down}));
+    hbf_sync_iso #(.W(3)) u_iso_state (.on(l_link), .d({link_ready, link_down, link_error}), .q({k_ready, k_down, k_error}));
     always_ff @(posedge lclk or negedge rst_ch_n)
         if (!rst_ch_n) gate <= G_SHUT;
         else case (gate)
@@ -216,14 +220,14 @@ module hbf_base_die_ch
     logic [11:0]      ao_addr;
     logic [31:0]      ao_wdata, ao_rdata, sb_wdata, sb_rdata;
     logic [19:0]      sb_addr;
-    logic             c_rst_req, c_run, c_fatal, c_tables, c_cattrip, c_light, c_cold;
+    logic             c_rst_req, c_run, c_fatal, c_tables, c_cattrip, c_light, c_cold, c_lived;
     logic [1:0]       c_rst_type, c_shst;
     logic [7:0]       c_tj;
     logic             lk_event_valid;
     logic [3:0]       lk_event_code;
     logic [7:0][31:0] lk_stat;
     hbf_channel #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) u_channel (
-        .clk(lclk), .rst_n(rst_ch_n), .cold(c_cold),
+        .clk(lclk), .rst_n(rst_ch_n), .cold(c_cold), .first(!c_lived),
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_resp, .r_last, .r_user,
         .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid, .w_ready, .w_data, .w_last,
         .b_valid, .b_ready, .b_id, .b_resp, .b_user, .flush, .flushing,
@@ -251,24 +255,37 @@ module hbf_base_die_ch
 
     // ------------------------------------------------------------ to and from the reference clock
     // Each level gets a register behind its gate, so nothing but registers crosses.
-    logic       i_req, k_req, i_shut, k_quiet, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown;
+    localparam int CLEAR_LG = 7;                        // 2**CLEAR_LG cycles: hbf_csr and hbf_therm need one to clear what `first`
+    logic [CLEAR_LG:0] age;                             // tells them to, hbf_log 64 for its memory
+    logic       i_req, k_req, i_shut, k_quiet, i_run, i_fatal, i_stop, i_tables, i_awake, i_cattrip, i_light;
     logic [1:0] i_type, k_type;
-    logic [6:0] k_level;
-    hbf_sync_iso #(.W(11)) u_iso_ch (.on(l_ch),
-        .d({gate == G_SHUT, c_rst_req, c_rst_type, c_run, c_fatal, c_shst == 2'd2, c_tables, c_cattrip, c_light, c_shutdown}),
-        .q({i_shut, i_req, i_type, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown}));
+    hbf_sync_iso #(.W(12)) u_iso_ch (.on(l_ch),
+        .d({gate == G_SHUT, c_rst_req, c_rst_type, c_run, c_fatal, c_shst == 2'd2, c_tables, age[CLEAR_LG], c_cattrip, c_light, c_shutdown}),
+        .q({i_shut, i_req, i_type, i_run, i_fatal, i_stop, i_tables, i_awake, i_cattrip, i_light, i_shutdown}));
+    // They fall with the channel's own reset: a clock that stands still must not leave a level of its last life behind.
+    always_ff @(posedge lclk or negedge rst_ch_n)
+        if (!rst_ch_n) begin
+            age     <= '0;
+            k_level <= '0;
+        end else begin
+            if (!age[CLEAR_LG]) age <= age + 1'b1;
+            k_level <= {i_run, i_fatal, i_stop, i_tables, i_awake, i_cattrip, i_light, i_shutdown};
+        end
     always_ff @(posedge lclk or negedge rst_sb_n)
         if (!rst_sb_n) begin
-            k_level <= '0; k_req <= 1'b0; k_type <= '0; k_quiet <= 1'b0;
+            k_req <= 1'b0; k_type <= '0; k_quiet <= 1'b0;
         end else begin
-            k_level <= {i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown};
             k_req   <= i_req;
             if (i_req && !k_req) k_type <= i_type;      // stands still until the next request
             k_quiet <= i_shut && !l_link;
         end
-    hbf_sync #(.W(7)) u_level (.clk(refclk), .rst_n(aon_rst_n), .d(k_level), .q({run, fatal, stopped, tables_ok, cattrip, light, shutdown}));
+    hbf_sync #(.W(8)) u_level (.clk(refclk), .rst_n(aon_rst_n), .d(k_level),
+                               .q({run, fatal, stopped, tables_ok, awake, cattrip, light, shutdown}));
     hbf_sync #(.W(4)) u_rq    (.clk(refclk), .rst_n(aon_rst_n), .d({k_req, k_type, k_quiet}), .q({rq_valid, rq_type, quiet}));
     hbf_sync #(.W(1), .RST(1'b1)) u_cold (.clk(lclk), .rst_n(rst_sb_n), .d(cold), .q(c_cold));
+    // `first` clears registers that have no reset, and does so as long as the reset of the channel lasts. So it is down long before
+    // the second reset, no reset raises it, and if the supplies are in doubt it is up at once, also without a clock.
+    hbf_sync_rst u_lived (.clk(lclk), .arst_n(lived), .srst_n(1'b1), .rst_n(c_lived));
     hbf_sync_bus #(.W(8)) u_tj (.s_clk(refclk), .s_rst_n(aon_rst_n), .s_d(tj), .d_clk(lclk), .d_rst_n(rst_sb_n), .d_q(c_tj));
 
     // ------------------------------------------------------------ state of the link for software (0x300..0x31C) and hbf_log
@@ -277,7 +294,7 @@ module hbf_base_die_ch
     logic [7:0][31:0] lk_adp;                           // all 0 while the adapter is off
     hbf_sync_iso #(.W($bits(lk_adp))) u_iso_lk (.on(l_adp),
         .d({n_rx, n_tx, n_sb, n_train, n_replays, n_seq, n_crc,
-            21'd0, link_error, link_down, link_ready, num_mode, err_cause[2:0], f_state}), .q(lk_adp));
+            21'd0, k_error, k_down, k_ready, num_mode, err_cause[2:0], f_state}), .q(lk_adp));
     always_comb begin
         lk_stat           = lk_adp;
         lk_stat[0][14:12] = {l_ch, l_link, l_adp};
@@ -287,24 +304,25 @@ module hbf_base_die_ch
     // The three `on` bits arrive in any order, each through its own synchroniser, so a part that was away is told when
     // all are there again. After a reset of the channel itself everything was away: that is no BUCR of type 00 or 01.
     localparam logic [3:0] FDI_ACTIVE = 4'h1, FDI_ERROR = 4'hA, FDI_RETRAIN = 4'hB;
-    logic [11:1] due, now;
+    logic [12:1] due, now;
     logic [3:0]  e_state, e_state_q, pick;
     logic [2:0]  e_cause;
-    logic        e_err, e_err_q, all_on, e_known, e_adp, e_link;
+    logic        e_err_q, all_on, e_known, e_adp, e_link, failed;
     assign all_on = l_ch && l_link && l_adp;
+    assign failed = e_state == FDI_ERROR && e_state_q != FDI_ERROR;
     hbf_sync_iso #(.W(7)) u_iso_ev  (.on(l_adp),  .d({f_state, err_cause[2:0]}), .q({e_state, e_cause}));
-    hbf_sync_iso #(.W(1)) u_iso_err (.on(l_link), .d(link_error), .q(e_err));
     always_comb begin
         now     = '0;
         now[1]  = e_state == FDI_ACTIVE  && e_state_q != FDI_ACTIVE && e_state_q != FDI_RETRAIN;
         now[2]  = e_state == FDI_RETRAIN && e_state_q != FDI_RETRAIN;
-        for (int i = 1; i <= 5; i++) now[i + 2] = e_state == FDI_ERROR && e_state_q != FDI_ERROR && e_cause == 3'(i);
-        now[8]  = e_err && !e_err_q;
+        for (int i = 1; i <= 5; i++) now[i + 2] = failed && e_cause == 3'(i);
+        now[8]  = k_error && !e_err_q;
         now[9]  = ev_bad;
         now[10] = all_on && e_known && !e_adp && e_link;
         now[11] = all_on && e_known && !e_link;
+        now[12] = failed && e_cause == 3'd6;
         pick    = '0;
-        for (int i = 11; i >= 1; i--) if (due[i]) pick = 4'(i);
+        for (int i = 12; i >= 1; i--) if (due[i]) pick = 4'(i);
     end
     always_ff @(posedge lclk or negedge rst_ch_n)
         if (!rst_ch_n) begin
@@ -312,11 +330,11 @@ module hbf_base_die_ch
             lk_event_valid <= 1'b0; lk_event_code <= '0;
         end else begin
             due            <= now;
-            for (int i = 1; i <= 11; i++) if (due[i] && pick != 4'(i)) due[i] <= 1'b1;
+            for (int i = 1; i <= 12; i++) if (due[i] && pick != 4'(i)) due[i] <= 1'b1;
             lk_event_valid <= pick != '0;
             lk_event_code  <= pick;
             e_state_q      <= e_state;
-            e_err_q        <= e_err;
+            e_err_q        <= k_error;
             e_known        <= e_known || all_on;
             e_adp          <= all_on || (e_adp && l_adp);
             e_link         <= all_on || (e_link && l_link);

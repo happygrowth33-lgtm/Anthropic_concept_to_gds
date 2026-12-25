@@ -1,0 +1,75 @@
+format = 1
+
+[model]
+name = "Muse-Spark-Open-816B-A42B"
+date = "2026-09"
+hidden = 8192
+vocab = 202048
+context = 1048576
+layers = "window8 full (window*3 full)*14 window*3 full8"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 4096                        # latent
+width = 4096
+shared = 0
+expert_norm = true                  # every expert's result passes a norm before the weighted sum
+build_fp4 = "meta-models/Muse-Spark-Open-816B-A42B-NVFP4"
+weight = "fp4_32"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = false
+router_norm = true
+
+[residual]
+kind = "scaled"                     # every sublayer is added with a learned gate, the sum is normalised again
+
+[layer.window]
+attention = { kind = "gqa", heads = 128, kv = 16, dim = 64, rope = 64, qk_norm = 1, reads = [{ from = "window", count = 2048 }] }
+experts = true
+vec = { gate = 24576, norm = 16384 }
+
+[layer.full]                        # no rotary embedding
+attention = { kind = "gqa", heads = 128, kv = 16, dim = 64, qk_norm = 1, reads = [{ from = "all" }] }
+experts = true
+vec = { gate = 24576, norm = 16384 }
+
+# the experts of the first and the last layer stay in BF16 in both 4-bit builds (claim C79): run here with weights of 8 bits, two digits
+[layer.window8]
+attention = { kind = "gqa", heads = 128, kv = 16, dim = 64, rope = 64, qk_norm = 1, reads = [{ from = "window", count = 2048 }] }
+experts = true
+moe = { weight = "fp8" }
+vec = { gate = 24576, norm = 16384 }
+
+[layer.full8]
+attention = { kind = "gqa", heads = 128, kv = 16, dim = 64, qk_norm = 1, reads = [{ from = "all" }] }
+experts = true
+moe = { weight = "fp8" }
+vec = { gate = 24576, norm = 16384 }
+
+[draft]
+kind = "block"                      # DFlash2
+layers = 5
+tokens = 5
+accept = { 2 = 2.55, 3 = 3.10, 4 = 3.46, 5 = 3.81, 6 = 4.01, 7 = 4.18 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 500000.0
+
+[published]
+checkpoint_gb = 508.9
+total_b = 816
+active_b = 42
+
+[source]
+config = "transformers 5.27.1, muse_spark defaults"
+checkpoint = "vLLM recipes, meta-models/Muse-Spark-Open-816B-A42B.yaml (MXFP4; NVFP4 533.0 GB)"
+accept = "InferenceX golden_al_distribution, NVFP4 build, DFlash2, block verification"
+assumed = ["five draft layers as in Beam's DFlash2 draft", "gates and extra norms of a layer: three times hidden through a gate, twice through a norm"]

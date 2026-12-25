@@ -1,0 +1,55 @@
+format = 1
+
+[model]
+name = "LongCat-Flash"
+date = "2025-08"
+hidden = 6144
+vocab = 131072
+context = 131072
+layers = "moe*28"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 512
+zero = 256                          # further choices that copy the input: no weights
+choices = 12
+input = 6144
+width = 2048
+shared = 0
+weight = "fp8"
+weight_run = "fp4_32"
+act = "fp8"
+function = "silu"
+router = "softmax"
+router_bias = true
+router_norm = false
+router_scale = 6.0
+
+# A stored layer is two attention blocks and two dense networks; the experts run beside the second half and are added at its end.
+# Counted here: both attention blocks and both dense networks as blocking work, which is the worst case.
+[layer.moe]
+attention = { kind = "mla", heads = 64, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "all" }] }
+experts = true
+ffn = 12288
+matrix = [{ n = "second_q_a", i = 6144, o = 1536 }, { n = "second_q_b", i = 1536, o = 12288 }, { n = "second_kv", i = 6144, o = 576 }, { n = "second_o", i = 8192, o = 6144 }, { n = "second_to_latent", i = 8192, o = 32768, g = 64 }, { n = "second_from_latent", i = 32768, o = 8192, g = 64 }, { n = "second_ffn", i = 6144, o = 24576 }, { n = "second_ffn_d", i = 12288, o = 6144 }]
+attend = [{ heads = 64, kv = 1, key = 576, value = 512, cand = { from = "all" }, bytes = 576.0, shared = true, a = "fp8" }]
+grow = 1152.0
+
+[draft]
+kind = "none"
+tokens = 5
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 10000000.0
+
+[published]
+total_b = 562
+
+[source]
+config = "transformers 5.27.1, longcat_flash defaults"
+assumed = ["a draft model of five layers", "accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32"]

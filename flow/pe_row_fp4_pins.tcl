@@ -8,4 +8,6 @@ foreach {from to n} {w_i w_o 512 sw_i sw_o 64 tok_i tok_o 7 y y_i 232 x_i x_o 64
 foreach {from to} {v_i v_o first_i first_o last_i last_o y_v yv_i} { lappend pairs $from $to }
 set_io_pin_constraint -mirrored_pins $pairs
 set_io_pin_constraint -pin_names {w_i[*] sw_i[*] tok_i[*] v_i first_i last_i y[*] y_v} -region top:*
-set_io_pin_constraint -pin_names {x_i[*] sx_i[*] clk rst_n} -region left:*
+set_io_pin_constraint -pin_names {x_i[*] sx_i[*] rst_n} -region left:*
+# half way up: the tree of the group then reaches all rows over equal ways, and ours starts in the middle
+set_io_pin_constraint -pin_names {clk} -region left:45-47

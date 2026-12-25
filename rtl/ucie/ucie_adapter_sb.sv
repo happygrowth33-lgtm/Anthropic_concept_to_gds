@@ -4,6 +4,14 @@
 // for some messages, 64 bits of data. The PHY has room for SB_CREDITS whole packets. The adapter
 // takes every word as it comes and gives the credit back at the end of the packet.
 //
+// How long a packet is, its opcode says, and that is needed before the parity is known. A bit flips on the wire,
+// where the PHY has nothing but the received opcode either to cut the stream into packets. So both sides of the RDI cut
+// alike, damaged or not, and the credits fit. But a header that has lost the bit "data follow" turns its data into a packet of
+// their own, which may read like a message. So nothing behind a header with wrong parity is believed until it is certain again
+// where a packet begins.
+// The open documents do not say what to do with a damaged packet (the adapter of UC Berkeley takes the link down): here it is
+// dropped and counted, its credit goes back, and the sender repeats what gets no answer.
+//
 // Layout, parity and codes: ucie_adapter_pkg (from the UCIe generator of UC Berkeley).
 `default_nettype none
 module ucie_adapter_sb
@@ -15,19 +23,20 @@ module ucie_adapter_sb
     input  wire         rst_n,
     // to send, one pulse each; a second pulse before the first has gone out is one message
     input  wire         put_cap,                // our capabilities
-    input  wire         put_want,               // with put_cap: the partner's have not come yet
+    input  wire         put_want,               // with put_cap: the partner's, or its vendor message, have not come yet
     input  wire         put_req,                // Req.Active
     input  wire         put_rsp,                // Rsp.Active
     input  wire         put_wait,               // Rsp.Active "not yet"
     // received, one pulse each
     output logic        got_cap,
     output logic        cap_fits,               // with got_cap: the partner can do what we need
-    output logic        got_num,                // the partner understands numbered flits
-    output logic        got_want,               // the partner still waits for our capabilities
+    output logic        got_own,                // the vendor message: the partner is of our kind
+    output logic        own_num,                // with got_own: it understands numbered flits
+    output logic        got_want,               // the partner still waits for our messages
     output logic        got_req,
     output logic        got_rsp,
     output logic        got_wait,
-    output logic        ev_bad,                 // parity error, packet dropped
+    output logic        ev_bad,                 // packet dropped: parity error, or behind one
     // PHY
     output logic [31:0] r_lp_cfg,
     output logic        r_lp_cfg_vld,
@@ -99,14 +108,19 @@ module ucie_adapter_sb
     // ------------------------------------------------------------ receive
     logic [1:0]  n;                             // word of the packet that comes next
     logic [63:0] h, d;
-    logic        done, ok, full;
-    assign full = sb_has_data(h[4:0]);
+    logic        done, head_ok, ok, full;
+    logic        doubt, sure;                   // the words may be cut in the wrong place; what comes next is a header
+    assign full    = sb_has_data(h[4:0]);
+    assign head_ok = (^h[62:0]) == 1'b0;
+    // The last 64 bits, read as a header, are sound and bring no data: behind them begins a packet, whichever way we cut.
+    assign sure    = full ? (^d[62:0]) == 1'b0 && !sb_has_data(d[4:0]) : head_ok;
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            n <= '0; done <= 1'b0;
+            n <= '0; done <= 1'b0; doubt <= 1'b0;
         end else begin
             done <= 1'b0;
+            if (done) doubt <= (doubt || !head_ok) && !sure;
             if (r_pl_cfg_vld) begin
                 n <= n + 2'd1;
                 if (n == (full ? 2'd3 : 2'd1) && n != 2'd0) begin
@@ -125,24 +139,27 @@ module ucie_adapter_sb
 
     logic       msg;                            // a sound message for an adapter
     logic [7:0] code, sub;
-    assign ok   = (^h[62:0]) == 1'b0 && (^{h[63], d}) == 1'b0;
+    assign ok   = head_ok && (^{h[63], d}) == 1'b0 && !doubt;
     assign msg  = done && ok && h[57:56] == SB_ID_D2D[1:0] && (h[4:0] == SB_MSG || h[4:0] == SB_MSG_DATA);
     assign code = h[21:14];
     assign sub  = h[39:32];
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            {got_cap, got_num, got_want, got_req, got_rsp, got_wait, ev_bad, r_lp_cfg_crd} <= '0;
+            {got_cap, got_own, got_want, got_req, got_rsp, got_wait, ev_bad, r_lp_cfg_crd} <= '0;
         end else begin
             r_lp_cfg_crd <= done;
             ev_bad       <= done && !ok;
             got_cap      <= msg && code == SB_ADVCAP && sub == SB_SUB_CAP && full && h[55:40] != SB_INFO_STALL;
-            got_num      <= msg && code == SB_VENDOR && sub == SB_SUB_OURS && h[40 + SB_BIT_NUMCRC];
+            got_own      <= msg && code == SB_VENDOR && sub == SB_SUB_OURS;
             got_want     <= msg && code == SB_VENDOR && sub == SB_SUB_OURS && h[40 + SB_BIT_WANT];
             got_req      <= msg && code == SB_REQ && sub == SB_SUB_ACTIVE;
             got_rsp      <= msg && code == SB_RSP && sub == SB_SUB_ACTIVE && h[55:40] != SB_INFO_STALL;
             got_wait     <= msg && (code == SB_RSP || code == SB_ADVCAP) && h[55:40] == SB_INFO_STALL;
         end
-    always_ff @(posedge clk) cap_fits <= (d & CAP_NEEDED) == CAP_NEEDED;
+    always_ff @(posedge clk) begin
+        cap_fits <= (d & CAP_NEEDED) == CAP_NEEDED;
+        own_num  <= h[40 + SB_BIT_NUMCRC];
+    end
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */

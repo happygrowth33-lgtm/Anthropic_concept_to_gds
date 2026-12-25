@@ -1,4 +1,4 @@
-# Channel strip of the HBF base die: floor plan version 1
+# Channel strip of the HBF base die: floor plan version 2
 
 `channel.py` is the source; it writes `channel.json`, `pins/<block>.txt`, `channel.svg/.png` and the tables below and checks overlaps, windows of pins and cuts
 (limit 60 %). Strip = `hbf_base_die_ch` with STAGES = 0, 643.68 x 2,488.32 um, origin at the lower left corner, core dies at the bottom, UCIe at the top. All blocks
@@ -14,8 +14,8 @@ stand unturned (R0) on multiples of 0.432 um. State: sizes of the blocks are pla
 | hbf_wr_ctl | 432.864 | 1788.48 | 190.08 x 241.92 | 2 | write | write path: wr_in, wr_dir, wr_ans and their tables |
 | hbf_mgt | 432.864 | 1641.6 | 146.88 x 95.04 | 2 | host | csr + log + memory of the log + therm |
 | hbf_blk | 432.864 | 1114.56 | 146.88 x 518.4 | 2 | write | block management with its tables |
-| hbf_boot | 432.864 | 898.56 | 146.88 x 207.36 | 2 | host | start-up and saved tables, one bch_dec, one bch_enc |
-| hbf_dat | 432.864 | 129.6 | 209.952 x 760.32 | 2 | write | hbf_wr_dat (data memories, wr_ld, wr_fw, wr_pln) + hbf_cmd + hbf_boot_dat; a clock passes through |
+| hbf_boot | 432.864 | 941.76 | 146.88 x 164.16 | 1 | host | start-up and saved tables, bch_dec_seq (folded), bch_enc |
+| hbf_dat | 432.864 | 129.6 | 209.952 x 803.52 | 2 | write | hbf_wr_dat (data memories, wr_ld, wr_fw, wr_pln) + hbf_cmd + hbf_boot_dat; a clock passes through |
 <!-- /blocks -->
 
 Between them flat cells: top right beside the adapter (hbf_sbreg, hbf_base_die_fdi, crossings to refclk, link events, gate), the **spine** at the right edge
@@ -66,12 +66,15 @@ Usable tracks per um (assumption: pitch less power straps): M3 22, M4 and M5 19,
 |---|---|---|---|---|
 | hbf_sbreg (top zone) | hbf_mgt | 830 | 1 | sb_*, ao_*, lk_*, single bits |
 | hbf_route | hbf_mgt | 480 | 0 | serial link of the registers (any number of registers may be added) |
-| hbf_wr_ctl | hbf_dat | 960 | 1 | cd_*, dc_* (hbf_wr_way) |
+| hbf_wr_ctl | hbf_dat | 915 | 1 | cd_*, dc_* (hbf_wr_way) |
 | hbf_rd_core | hbf_mgt | 150 | 0 | cfg_*, pe_* |
-| hbf_rd_core | hbf_blk | 350 | 0 | lk_*, ue_* |
+| hbf_rd_core | hbf_blk | 350 | 0 | ue_* |
+| hbf_rd_core | hbf_blk and back | 350 | 3 | look-ups lk_*: 1 for the question, 2 for the answer, which hbf_rd_core awaits after 4 cycles at its pins |
+| hbf_rd_core | hbf_wr_ctl and back | 30 | 0 | look-ups pw_*: the same 4 cycles, its three registers are inside hbf_wr_ctl |
+| gate of the strip | pins of the ports | 630 | 0 | 8 copies of the gate register, one at every group of pins between hbf_link_dev and hbf_route |
 | hbf_mgt | hbf_boot | 640 | 1 | settings, state, events |
-| hbf_mgt | hbf_dat | 830 | 1 | we_*, st_*, cfg_max_* |
-| hbf_blk | hbf_dat | 400 | 0 | mp_*, mr_phys, ev_*, er_*, ed_* |
+| hbf_mgt | hbf_dat | 790 | 1 | we_*, st_*, cfg_max_* |
+| hbf_blk | hbf_dat | 360 | 0 | mp_*, mr_phys, ev_*, er_*, ed_* |
 | hbf_boot | hbf_dat | 50 | 0 | narrow link, lp_* |
 | hbf_dat, bottom | pins of channel 0 | 540 | 0 | ni_data, nc_*, nd_*: repeaters, no register possible |
 | pins of channel 1 | hbf_rd_core, bottom | 250 | 0 | read data: repeaters |

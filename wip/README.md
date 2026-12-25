@@ -1,6 +1,17 @@
 # Work whose merge with `rtl/` is still open
 
-Two designers worked on copies of the repository. Their files replace the ones of the same name in `rtl/` and `tb/`, but not all at once yet.
+Two designers worked on copies of the repository. The files listed below will replace the ones of the same name in `rtl/` and `tb/`.
+
+**Which files count.** Both folders are whole copies, so that each can be run on its own. Only these files are newer here than in `rtl/` and `tb/`:
+
+| Folder | Files that belong to the merge |
+|---|---|
+| `expert_engine/` | `rtl/engine/`, `rtl/weight_stage.sv`, `rtl/m4_slice.sv`, `rtl/mac_tile_fp4.sv`, `tb/engine/`, `tb/tb_m4.sv` |
+| `fp4_tile/` | `rtl/pe_group_fp4.sv`, `rtl/pe_row_fp4.sv`, `rtl/mac_tile_fp4.sv`, `rtl/weight_stage.sv` and their tests |
+
+`mac_tile_fp4.sv` and `weight_stage.sv` differ between the two folders and have to be merged by hand. Every other file here is the same as in `rtl/` and `tb/`, or older; then the one there counts. The most important case is the flash
+reader `hbf_rd_lane.sv` with its bench (`hbf_ch_model.sv`, `tb_channel.sv`, `test_channel.py`): the copies here date from before it learned to ask again when the base die says "not now". A merge must not bring them back. The expert
+engine has not been run with the new reader yet; that belongs to the merge, too.
 
 ## `expert_engine/`
 All that happens between the flash and the finished output of an expert for a quarter of one stack: routing of tokens, activations in, FP4 tiles, SwiGLU, sum over experts. Four

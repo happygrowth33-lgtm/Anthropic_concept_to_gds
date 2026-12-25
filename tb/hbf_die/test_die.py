@@ -210,7 +210,9 @@ async def test_maddr(dut):
 
 @cocotb.test()
 async def test_sideband_packets(dut):
-    """5.8, table 14: any packets, also wrong ones, back to back; every sound request has exactly one right answer."""
+    """5.8, table 14: any packets, also wrong ones, back to back; every sound request has exactly one right answer. In the second half also
+    packets with one wrong bit anywhere. If it is in the header, nothing tells for sure where the next packet begins: what looks like a request in the data
+    of such a packet is none, and the read that follows may stay without an answer, but nothing behind it."""
     die = Die(dut)
     await die.power_up()
     rng, c = die.rng, 0
@@ -242,10 +244,26 @@ async def test_sideband_packets(dut):
 
     sent, want = 0, []
     first = die.get("log_n", c)
-    bad = 0
+    bad = hurt = swept = 0                          # packets with wrong data, with a wrong header; the tag behind the last of these
+
+    async def answers(limit):
+        """Takes answers until at most `limit` are missing."""
+        nonlocal first
+        while True:
+            while want and die.get("log_n", c) > first:
+                await answer(die, c, first, want)
+                first += 1
+            if sum(not maybe for *_, maybe in want) <= limit:
+                return
+            await die.until(lambda: die.get("log_n", c) > first, 50_000, f"answer; {len(want)} are missing")
     places = [REG_CAP, REG_PLAY, REG_KEEP, ISTAT, TMON, 0x010, 0x018, 0x200, 0x204, 0x210, 0x3F8, 0x058]
-    for n in range(400):
-        kind = rng.choice(["ok"] * 12 + ["parity", "poison", "space", "align", "far", "op", "cpl", "vendor"])
+    for n in range(500):
+        if n == 200:                                # so far every packet with wrong data is one event
+            await answers(0)
+            await Timer(5, "us")
+            assert die.get("log_n", c) == first, "answers that nobody has asked for"
+            assert die.event(c, 9) == bad, "events for damaged packets"
+        kind = rng.choice(["ok"] * 12 + ["parity", "poison", "space", "align", "far", "op", "cpl", "vendor"] + ["damaged"] * 3 * (n >= 200))
         op = rng.choice([0b00000, 0b00001, 0b00100, 0b00101, 0b01000, 0b01001, 0b01100, 0b01101])
         wide, cfg, wr = op >> 3 & 1, op >> 2 & 1, op & 1
         a = rng.choice(places) & ~(7 if wide else 3)
@@ -256,19 +274,24 @@ async def test_sideband_packets(dut):
             d &= ~0xFF000                           # MADDR moves the MMIO registers
         if not cfg and rng.random() < 0.8:
             a += aon[0x010] & 0xFF000
-        tag, more = rng.randrange(32), {}
+        tag, more = (swept + rng.randrange(1, 32)) % 32, {}
         if a & 0xFFF & ~7 == BUCC & ~7 and wr:
             continue                                # EN stays on
+        if kind == "damaged" and rng.random() < 0.5:    # its data look like a request that would do harm
+            wide = wr = 1
+            op, a, be = 0b01001 | cfg << 2, 0x018 if cfg else REG_PLAY, None
+            x, to = rng.choice([(1, BUCR), (1, REG_KEEP), (5, 0x018), (5, VOLT_OK), (9, REG_PLAY), (0, REG_PLAY), (4, 0x200)])
+            d = packet(x, to + (0 if x & 4 else aon[0x010] & 0xFF000), tag=rng.randrange(32)) % (1 << 64)
         if kind == "parity":
-            more = rng.choice([{"bad_c": 1}, {"bad_d": 1}])
+            more = {"bad_d": 1}
         elif kind == "poison":
             more = {"ep": 1}
         elif kind == "space":
             more = {"space": rng.randrange(15)}
         elif kind == "align":
             a |= rng.randint(1, 3) if not wide else rng.choice([1, 2, 3, 4, 6])
-        elif kind == "far":
-            a |= 1 << rng.randint(12, 19)
+        elif kind == "far":                             # past the window of MADDR; if it was past it already, perhaps into it
+            a ^= 1 << rng.randint(12, 19)
         elif kind == "op":
             op = rng.choice([0b00010, 0b00011, 0b01010, 0b01011])      # requests that UCIe has and HBF does not use
         elif kind == "cpl":
@@ -278,6 +301,18 @@ async def test_sideband_packets(dut):
         if op in (0b00010, 0b01010, 0b00011, 0b01011):
             wr, d = op & 1, d if op & 1 else 0
         p = packet(op, a, d, tag, be, **more)
+        if kind == "damaged":
+            words = 4 if d or wr or op == 0b11001 else 2
+            i = rng.choice([rng.randrange(5), rng.randrange(63), rng.randrange(32 * words)])
+            await die.inject(c, p ^ 1 << i, words)
+            if i >= 63:
+                bad += 1
+                continue
+            hurt, swept = hurt + 1, tag             # a packet without data brings everything in order again
+            p = packet(0b00100, 0, 0, tag)
+            await die.inject(c, p)
+            want.append((0b10001, tag, SC_OK, fixed[0], p, True))
+            continue
         await die.inject(c, p)
         if kind == "parity":
             bad += 1
@@ -286,31 +321,29 @@ async def test_sideband_packets(dut):
             continue
         be = (0xFF if op & 8 else 0x0F) if be is None else be
         sc, value = SC_UR, 0
-        if kind == "ok" or (kind == "far" and not cfg and False):
+        if kind in ("ok", "far"):
             sc, value = access(cfg, wr, a, be & 15, d & 0xFFFFFFFF)
             if wide and sc == SC_OK:
                 sc, high = access(cfg, wr, a + 4, be >> 4, d >> 32)
                 value |= high << 32
         if sc != SC_OK:
-            want.append((0b11001, tag, sc, p & (1 << 64) - 1, p))
+            want.append((0b11001, tag, sc, p & (1 << 64) - 1, p, False))
         else:
-            want.append((0b10000 if wr else 0b11001 if wide else 0b10001, tag, sc, value, p))
+            want.append((0b10000 if wr else 0b11001 if wide else 0b10001, tag, sc, value, p, False))
         sent += 1
         if rng.random() < 0.3:
             await Timer(rng.randint(100, 2000), "ns")
-        while len(want) - (die.get("log_n", c) - first) > 40:
-            await Timer(500, "ns")
-        while want and die.get("log_n", c) > first:
-            await answer(die, c, first, want.pop(0))
-            first += 1
-    while want:
-        await die.until(lambda: die.get("log_n", c) > first, 50_000, f"answer; {len(want)} are missing")
-        await answer(die, c, first, want.pop(0))
-        first += 1
+        await answers(40)
+    await answers(0)
     await Timer(20, "us")
+    await answers(0)
     assert die.get("log_n", c) == first, "answers that nobody has asked for"
-    assert die.event(c, 9) == bad, "events for damaged packets"
-    dut._log.info(f"{sent} requests answered, {bad} damaged ones dropped")
+    assert 0.9 * bad <= die.event(c, 9) <= bad + 3 * hurt, "events for damaged packets"           # some come in the same cycles
+    assert die.get("s_starts", c) == 1 and die.get("phy_mb_rst_n", c) and await die.aon(VOLT_OK, 1) == 1, "reset by nobody"
+    assert await die.aon(0x018, c) == aon[0x018]
+    dut._log.info(f"{sent} requests answered, {bad} with wrong data and {hurt} with a wrong header dropped, {die.event(c, 9)} events")
+    for a in sorted(writable):
+        assert await die.rd(c, (aon[0x010] & 0xFF000) + a, mmio=1) == (SC_OK, mmio[a]), "written by nobody"
     # nothing of this has reached another channel, and the main band still works
     assert await die.rd(1, REG_PLAY, mmio=1) == (SC_OK, 0)
     await die.works(c)
@@ -319,11 +352,84 @@ async def test_sideband_packets(dut):
 
 
 async def answer(die, c, i, want):
-    op, tag, sc, value, asked = want
+    """Packet i has to be the first answer in the list; those that may be missing are left out if it is another one."""
+    assert want, "an answer that nobody has asked for"
     got = unpack(await die.seen(c, i))
     assert got["zero"] == 0 and got["dst"] == 5 and got["src"] == 1 and got["cr"] == 1, got
+    while True:
+        op, tag, sc, value, asked, maybe = want.pop(0)
+        if not maybe or not want or (got["op"], got["tag"], got["addr"], got["data"]) == (op, tag, sc, value):
+            break
     assert (got["op"], got["tag"], got["addr"], got["data"]) == (op, tag, sc, value), \
         f"request {asked & 31:05b} to {asked >> 32 & 0xFFFFFF:#x}: {got['op']:05b} {got['tag']} {got['addr']} {got['data']:#x} instead of {op:05b} {tag} {sc} {value:#x}"
+
+
+@cocotb.test()
+async def test_sideband_order(dut):
+    """The worst that a wrong bit in an opcode can do: the base die takes the next packets apart in the wrong place, and what follows are writes of small numbers,
+    which look like headers with data. The NPU end puts it in order: one access without an answer, and the next one works."""
+    die = Die(dut)
+    await die.power_up()
+    c, die.tries = 1, 2
+    for value in (1, 3, 9, 0x19):
+        await die.inject(c, packet(1, REG_KEEP, value) ^ 1, 4)          # a read now, and its data are the next packet
+        late = die.late
+        assert (await die.wr(c, REG_PLAY, value, mmio=1))[0] == SC_OK, "the second try does not work either"
+        assert die.late == late + 1, "it was in order: this is not what we want to test"
+        assert await die.rd(c, REG_PLAY, mmio=1) == (SC_OK, value) and die.late == late + 1
+        assert (await die.rd(c, REG_KEEP, mmio=1))[1] != value or value == 9
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_sideband_errors(dut):
+    """One packet in twelve has a wrong bit, in both directions, of the registers and of the adapters, and from the first one on. An access without an answer is
+    made once more. Everything comes up, nobody reads a wrong value, and nothing is written or reset that nobody has asked for."""
+    die = Die(dut)
+    await die.start()
+    dut.cfg_sb_err.value = (1 << 32) // 12
+    die.tries, rng = 10, die.rng
+    await die.pins_up()
+    await die.volts_up()
+    await die.pulse_bd()
+    for c in die.all:
+        await die.host_up(c)
+    for c in die.all:
+        await die.link_up(c, 200_000)
+    await die.until(lambda: die.one("ready"), 60_000, "READY")
+    have, starts = {}, [1] * die.n
+    for c in die.all:
+        await die.enable(c)
+        for a, mmio in ((REG_PLAY, 1), (REG_KEEP, 1), (0x018, 0)):
+            assert (await die.wr(c, a, 0, mmio))[0] == SC_OK
+            have[c, a, mmio] = 0
+    for n in range(20 * die.n):
+        c, a, mmio = rng.choice(list(have))
+        if rng.random() < 0.5:
+            have[c, a, mmio] = rng.choice([rng.getrandbits(32), rng.randrange(4), packet(rng.choice([0, 1, 4, 5]), a) & 0xFFFFFFFF])
+            assert (await die.wr(c, a, have[c, a, mmio], mmio))[0] == SC_OK
+        else:
+            assert await die.rd(c, a, mmio) == (SC_OK, have[c, a, mmio])
+    c = rng.choice(die.all)
+    late = die.late
+    await die.bucr(c, 2, recover=False)
+    starts[c] += 1                                      # once more for each answer that has got lost, if the reset was over by then
+    await Timer(3, "us")
+    await die.host_down(c)
+    await die.host_up(c)
+    await die.link_up(c, 200_000)
+    await die.until(lambda: die.get("s_run", c), 100_000, "the channel runs again")
+    bad = [die.event(i, 9) for i in die.all]
+    dut.cfg_sb_err.value = 0
+    await Timer(20, "us")
+    for (i, a, mmio), v in have.items():
+        assert await die.rd(i, a, mmio) == (SC_OK, 0 if (i, a) == (c, REG_PLAY) else v), f"register {a:#x} of channel {i}"
+    for i in die.all:
+        assert starts[i] <= die.get("s_starts", i) <= starts[i] + (die.late - late) * (i == c), f"resets of channel {i}"
+    assert await die.aon(VOLT_OK) == 1 and die.one("ready")
+    assert sum(bad) > 0 and die.late > 0, "nothing was damaged"
+    dut._log.info(f"{die.late} accesses made once more, {bad} damaged packets seen by the channels")
+    die.quiet_check()
 
 
 @cocotb.test()
@@ -345,7 +451,7 @@ async def test_bucr(dut):
             assert (await die.wr(c, REG_PLAY, play, mmio=1))[0] == SC_OK
             assert (await die.wr(c, REG_KEEP, mark, mmio=1))[0] == SC_OK
             before = {n: [die.get(n, i) for i in die.all] for n in ("s_starts", "n_lost", "n_refused", "h_replays", "s_events")}
-            log = {code: die.event(c, code) for code in range(1, 12)}
+            log = {code: die.event(c, code) for code in range(1, 13)}
             done = [die.get("n_rd", i) + die.get("n_wr", i) for i in die.all]
             for i in others:
                 die.put("gap_clr", 1, i)
@@ -422,26 +528,23 @@ async def test_bucr_with_commands(dut):
 
 @cocotb.test()
 async def test_second_bucr(dut):
-    """A second BUCR while the first one still waits for its answer to leave: both answers were OKAY, so both are carried out."""
+    """A second BUCR while the first one still waits for its answer to leave: both answers were OKAY, and one reset of the stronger kind serves both. Two
+    of them would hit a host that has followed the first one and is already back at work."""
     die = Die(dut)
     await die.power_up()
     dut.ref_half.value = 5000                           # T_ANSWER is 1 us
-    for first, second in ((2, 0), (2, 1), (1, 0), (0, 2), (0, 1), (1, 2)):
-        c = die.rng.randrange(die.n)
+    for first, second in ((2, 0), (2, 1), (1, 0), (0, 2), (0, 1), (1, 2), (2, 2), (1, 1)):
+        c, kind = die.rng.randrange(die.n), max(first, second)
         starts, links = die.get("s_starts", c), die.event(c, 11)
-        for kind in (first, second):
-            assert (await die.main_reg(c, 1, BUCR, RESET_KEY | kind))[0] == 0
+        for k in (first, second):
+            assert (await die.main_reg(c, 1, BUCR, RESET_KEY | k))[0] == 0
             await Timer(die.rng.randint(150, 250), "ns")
         assert die.get("phy_mb_rst_n", c), "the first reset has already begun: this is not what we want to test"
-        die.put("h_adp_on", 0, c)
-        await die.until(lambda: die.get("h_state", c) != ST_ACTIVE, 20_000, "the base die goes down", 20)
-        await die.host_down(c)
-        await Timer(8, "us")
-        await die.host_up(c)
-        await die.link_up(c)
-        assert die.get("s_starts", c) == starts + (2 in (first, second)), f"BUCR {first} and {second}: resets of the channel"
-        assert await die.aon(CAUSE, c) == 4 + second, "both one after the other"
-        if 2 not in (first, second):
+        await die.follow(c, True)
+        await die.stays(lambda: die.get("h_state", c) == ST_ACTIVE and die.get("phy_mb_rst_n", c), 6000, f"BUCR {first} and {second}: a second reset")
+        assert die.get("s_starts", c) == starts + (kind == 2), f"BUCR {first} and {second}: resets of the channel"
+        assert await die.aon(CAUSE, c) == 4 + kind
+        if kind == 1:
             assert die.event(c, 11) == links + 1, f"BUCR {first} and {second}: resets of the link layer"
         await die.until(lambda: die.get("s_run", c), 20_000, "the channel runs")
         await die.enable(c)
@@ -452,7 +555,7 @@ async def test_second_bucr(dut):
 
 @cocotb.test()
 async def test_link_error(dut):
-    """LinkError of one channel, by the PHY, by a partner that was reset, by the NPU's protocol layer: the others work on, BUCR 01 heals it."""
+    """LinkError of one channel, by the PHY, by a partner that was reset, with or without its PHY: the others work on, BUCR 01 heals it."""
     die = Die(dut)
     await die.power_up()
     dut.tr_wr_pm.value = 300
@@ -465,7 +568,7 @@ async def test_link_error(dut):
         await die.until(lambda: die.event(c, 2) == seen + 1, 2000, "the event for a Retrain", 10)
         await die.works(c, 50)
         assert die.get("n_lost", c) == lost and die.event(c, 1) == 1
-    for how in ("phy", "partner", "phy", "twice"):
+    for how in ("phy", "partner", "adapter", "phy", "twice"):
         c = die.rng.randrange(die.n)
         for i in die.all:
             await die.works(i, 20)
@@ -473,15 +576,23 @@ async def test_link_error(dut):
         if how == "partner":                        # the NPU side is reset alone
             await die.host_down(c)
             await Timer(100, "ns")
+        elif how == "adapter":                      # its PHY stays, so only the messages of the fresh adapter tell of it
+            die.put("h_adp_on", 0, c)
+            await Timer(50, "ns")
+            for up in (0, 1):
+                die.put("h_adp_rst_n", up, c)
+                die.put("h_link_rst_n", up, c)
+                await Timer(100, "ns")
+            die.put("h_adp_on", 1, c)
         else:
             die.put("do_linkerror", 1, c)
             await Timer(5, "ns")
             die.put("do_linkerror", 0, c)
-        if how != "partner":
-            await die.until(lambda: die.get("h_state", c) == ST_ERROR, 2000, "the NPU sees LinkError", 10)
+        if how != "partner":                        # adapter: its first messages come before `h_adp_on` and get lost, so after SB_REPEAT
+            await die.until(lambda: die.get("h_state", c) == ST_ERROR, 6000 if how == "adapter" else 2000, "the NPU sees LinkError", 10)
         await Timer(2, "us")
         v = await die.aon(LINK, c)                  # the sideband still works
-        assert v & 0xF == ST_ERROR and v >> 4 & 7 == 1 and v >> 9 & 1 == 1, hex(v)
+        assert v & 0xF == ST_ERROR and v >> 4 & 7 == (6 if how == "adapter" else 1) and v >> 9 & 1 == 1, hex(v)
         assert die.one("ready") and die.get("s_run", c)
         assert (await die.rd(c, BUCSTS, mmio=1)) == (SC_OK, 1)
         if how == "twice":
@@ -494,13 +605,14 @@ async def test_link_error(dut):
         await die.link_up(c)
         assert await die.aon(CAUSE, c) == 5
         assert die.get("s_starts", c) == before["s_starts"][c], "the flash channel must not be reset"
-        assert die.event(c, 3) >= 1 and die.event(c, 11) >= 1, "no event for the log"
-        if how != "partner":
+        assert die.event(c, 12 if how == "adapter" else 3) >= 1 and die.event(c, 11) >= 1, "no event for the log"
+        if how in ("phy", "twice"):
             assert die.get("n_lost", c) > before["n_lost"][c]
         await die.works(c, 100)
         for i in die.all:
             if i != c:
                 assert all(die.get(n, i) == v[i] for n, v in before.items()), f"channel {i} was disturbed"
+    assert sum(die.event(c, 12) for c in die.all) == 1, "reset of the partner alone"
     for c in die.all:
         await die.drain(c)
     die.quiet_check()

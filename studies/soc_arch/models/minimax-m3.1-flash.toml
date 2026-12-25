@@ -1,0 +1,58 @@
+format = 1
+
+[model]
+name = "MiniMax-M3.1-Flash"
+date = "2026-10"
+hidden = 6144
+vocab = 200064
+context = 1048576
+layers = "sparse_dense*3 sparse*57"
+
+[formats]
+fixed = "mxfp8"
+kv = "fp4_16"                       # keys, values and index keys in 4 bits
+
+[moe]                               # the experts of MiniMax-M3, trained with 4-bit weights and activations
+experts = 128
+choices = 4
+input = 6144
+width = 3072
+shared = 3072
+weight = "fp4_16"
+act = "fp4"
+function = "silu"
+limit = 7.0
+alpha = 1.702
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.0
+
+[layer.sparse]                      # each of the 4 key/value heads chooses 16 blocks of 128 tokens and adds the newest block
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 128, rope = 64, reads = [{ from = "select", count = 2176, unit = 128 }] }
+index = { heads = 4, dim = 128, every = 1, top = 16, unit = 128, fmt = "fp4_16", weights = false, score = "max" }
+experts = true
+
+[layer.sparse_dense]
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 128, rope = 64, reads = [{ from = "select", count = 2176, unit = 128 }] }
+index = { heads = 4, dim = 128, every = 1, top = 16, unit = 128, fmt = "fp4_16", weights = false, score = "max" }
+ffn = 12288
+
+[draft]
+kind = "block"
+layers = 3
+tokens = 7
+accept = { 1 = 1.82, 2 = 2.44, 3 = 2.88, 4 = 3.19, 5 = 3.46, 6 = 3.81, 7 = 4.04 }
+
+[firmware]                          # as MiniMax-M3
+norm_eps = 1.0e-06
+rope_theta = 5000000.0
+
+[published]
+total_b = 427
+active_b = 23
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/MiniMaxAI/MiniMax-M3.1-Flash.yaml: the experts of MiniMax-M3 (413.1e9 weights), block-sparse attention in every layer, blocks of 128, NVFP4 experts from training with 4 bits; sizes as https://arxiv.org/abs/2606.13392"
+accept = "InferenceX golden_al_distribution, DSpark, block verification"
+assumed = ["three dense draft layers", "SwiGLU limit, index and router as MiniMax-M3"]

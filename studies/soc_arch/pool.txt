@@ -1,0 +1,24 @@
+HBM per request, MB: index + two layers complete + pool + map and owners
+      8000:     9.8 +    4.1 +  135.2 +   0.8 =   149.9   model file   291.3   everything in HBM    149.1   in flash    135.2
+     32000:    39.2 +   16.4 +  276.8 +   1.6 =   334.0   model file   332.9   everything in HBM    596.2   in flash    540.7
+    114400:   140.0 +   58.6 +  276.8 +   4.3 =   479.7   model file   475.7   everything in HBM   2131.5   in flash   1932.9
+    294000:   359.9 +  150.5 +  276.8 +  10.2 =   797.5   model file   786.9   everything in HBM   5477.8   in flash   4967.4
+   1048576:  1283.5 +  536.9 +  276.8 +  35.1 =  2132.3   model file  2094.6   everything in HBM  19537.1   in flash  17716.7
+
+M4, requests that fit and tokens/s, with the pool against everything in HBM
+     8000: pool 799 fit, 128 used, 4027 tokens/s, use 0.940   all in HBM 1561 fit, 128 used, 4027 tokens/s, use 0.940
+    32000: pool 699 fit, 128 used, 4023 tokens/s, use 0.939   all in HBM 390 fit, 128 used, 4023 tokens/s, use 0.939
+   114400: pool 489 fit, 128 used, 4018 tokens/s, use 0.938   all in HBM 109 fit, 109 used, 3444 tokens/s, use 0.944
+   294000: pool 295 fit, 128 used, 3917 tokens/s, use 0.914   all in HBM 42 fit, 42 used, 1373 tokens/s, use 0.976
+
+use of the flash and tokens/s of M4 with 128 requests
+  as in final.json                                   0.9395 4026 | 0.9375 4018 | 0.9140 3917
+  program 60 us, copies 20 us, all in the chain      0.9367 4014 | 0.9370 4015 | 0.9081 3892
+  program 60 us, copies 40 us, all in the chain      0.9360 4011 | 0.9369 4015 | 0.9088 3895
+  program 120 us, copies 100 us, all in the chain    0.9205 3945 | 0.9139 3916 | 0.9063 3884
+  choice two layers ahead (as the model does)        0.9396 4027 | 0.9379 4019 | 0.9344 4004
+
+missing blocks: 50269 per step, 762 per layer, 11.9 per channel and layer, 6.0 per request and layer; 0.39 GB/s per stack
+new units: 2196 pages of 4 KiB per step = 17.0 MB/s per stack
+program: 1032 list entries and about 300 different units per request; 10 and 30 cycles each = 19 us per request at 1 GHz, 3 requests on the busiest of 48 clusters = 58 us of 1940 us per layer
+map read: 18.8 MB per layer at 294K = 9.2 us through row 6

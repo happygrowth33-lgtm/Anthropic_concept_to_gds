@@ -237,13 +237,15 @@ async def exchange_waits_for_reads(dut):
     b.cmds = []
     page = lambda: b.rng.randrange(1 << 10)
     gone = lambda: [int(x[3], 16) for x in b.lines["a"]]        # addresses of the reads that the cores have got
-    for how, bad in product(("answers", "offers", "none"), (0, 1)):
+    for how, bad in product(("answers", "offers", "host", "none"), (0, 1)):
         for x in "JDaw":
             b.lines[x].clear()
         b.set(tr_flash=1, sj_hold=1, ad_bad_s=bad, ad_bad_at=int(dut.sj_n.value) + 1 if bad else 0, d_rest=b.rng.choice([0, 300]))
-        b.set(f_hold=15 * (how == "answers"), p_fa=256 * (how == "offers"))      # the cores are busy, or do not even take the reads
+        # the cores are busy, or do not even take the reads, or keep their data because the host does not take them
+        b.set(f_hold=15 * (how == "answers"), p_fa=256 * (how == "offers"), r_stop=15 * (how == "host"))
         # with "offers" one read of each port: the next ones would wait in the route and count as younger ones
-        old = [b.flash(p, False, page(), 0, b.rng.randrange(1, 5), i) for i in range(dict(answers=3, offers=1, none=0)[how]) for p in range(4)]
+        old = [b.flash(p, False, page(), 0, b.rng.randrange(1, 5) if how != "host" else 8, i)
+               for i in range(dict(answers=3, offers=1, host=2, none=0)[how]) for p in range(4)]
         await ClockCycles(dut.clk, 100)
         c = b.cmd(1, True, 0x08, data=pairs((0, 1), (2, 3)))
         await ClockCycles(dut.clk, 100)
@@ -257,7 +259,7 @@ async def exchange_waits_for_reads(dut):
         assert how == "offers" or len(b.lines["w"]) == 4 and all(x.done for x in adm if x.port != 1), "writes do not wait"
         if old:
             assert not b.lines["J"], "begun beside reads that are under way"
-            b.set(f_hold=0, p_fa=0)
+            b.set(f_hold=0, p_fa=0, r_stop=0)
             await b.until(lambda: int(dut.sj_on.value), "the exchange begins", 5_000, 1)
             await ClockCycles(dut.clk, 300)
             await b.sync()
@@ -318,7 +320,8 @@ async def exchange_waits_for_reads(dut):
 @cocotb.test()
 async def exchange_after_exchange(dut):
     """Two exchanges in short succession, and reads that wait for the end of the first one: some of them go on in between, and the
-    second one waits for them. Also with up to 15 registers in the wires between the units."""
+    second one waits for them. Also with up to 15 registers in the wires between the units: then the old rd_none = 1 is still
+    on its way when the second exchange begins (rule a_rise)."""
     b = Bench(dut)
     await b.start()
     hardware(b)
@@ -326,23 +329,29 @@ async def exchange_after_exchange(dut):
     await b.idle()
     b.cmds = []
     b.set(f_lat=100, d_ad=0, d_rest=0)
-    seen = Counter()
-    for turn in range(120):
-        far = b.rng.choice([0, 0, 4, 15, 15])
+    seen, near = Counter(), 0
+    for turn in range(200):
+        far = b.rng.choice([0, 4, 15, 15, 15])
         await ClockCycles(dut.clk, 40)                  # nothing is under way in these wires
+        await b.sync()
+        b.lines["G"].clear()
+        b.lines["D"].clear()
         b.set(n_way=far)
         c = b.cmd(1, True, 0x08, data=pairs((0, 1)))
-        await ClockCycles(dut.clk, 40 + 3 * far)
+        await ClockCycles(dut.clk, 25 + far)            # until rd_hold has arrived: the reads have to wait at the doors
         for i in range(12):
             b.flash(i % 4, False, b.rng.randrange(1 << 10), 0, 1, i)
-        await ClockCycles(dut.clk, b.rng.randrange(80))
+        await ClockCycles(dut.clk, far // 2 + b.rng.randrange(45))
         d = b.cmd(2, True, 0x08, data=pairs((2, 3)))
         await b.idle()
         assert c.beats == [(0, 0, 0)]
         seen[d.beats[0]] += 1
+        if d.beats[0] == (0, 0, 0) and far == 15:       # cycles from the end of the first exchange to the second command
+            near += int(b.lines["G"][1][0]) - int(b.lines["D"][0][0]) < 2 * far
         b.check_flash()
         b.cmds = []
-    assert set(seen) <= {(0, 0, 0), (6, 6, 0)} and seen[0, 0, 0] > 30, seen
+    dut._log.info(f"exchange_after_exchange: {dict(seen)}, {near} times the second one came while the old answer was on its way")
+    assert set(seen) <= {(0, 0, 0), (6, 6, 0)} and seen[0, 0, 0] > 30 and near > 5, (seen, near)
 
 
 @cocotb.test()
@@ -625,6 +634,46 @@ async def link_lost_during_a_remapping(dut):
     c = b.cmd(0, True, 0x08, data=pairs((0, 1)))
     await b.idle()
     assert c.beats == [(0, 0, 0)]
+
+
+@cocotb.test()
+async def link_lost_before_a_job_is_taken(dut):
+    """The block management does not take the job, and the link is lost. The flush does not wait for it (found by an outside review: for
+    up to 2**20 cycles), but the offer stands, and the job is carried out to its end, once: all pairs, or the whole erase."""
+    b = Bench(dut)
+    await b.start()
+    hardware(b)
+    b.reg_wr(0, 0x00C, WLS_HOST)
+    await b.idle()
+    b.cmds = []
+    for turn in range(24):
+        remap = turn & 1
+        b.lines["J"].clear()
+        b.set(ad_hold=1, d_ad=b.rng.choice([0, 30]))
+        b.cmd(turn >> 1 & 3, True, 0x08 if remap else 0x0403, data=pairs((0, 1), (2, 3)) if remap else 0, cid=b.rng.randrange(4))
+        await b.until(lambda: int(dut.ad_valid.value), "the job is offered", 200, 1)
+        await ClockCycles(dut.clk, b.rng.randrange(40))
+        b.set(flush=1, lost=1)
+        await ClockCycles(dut.clk, b.rng.choice([1, 1, 20]))
+        b.set(flush=0)
+        await ClockCycles(dut.clk, 30)
+        assert not int(dut.flushing.value) and int(dut.ad_valid.value), "the flush waits for the job, or the offer is gone"
+        await b.sync()
+        b.open.clear()
+        b.cmds = []
+        b.set(lost=0)
+        c = b.cmd(1, True, 0x08, data=pairs((0, 1)))
+        r = b.reg_rd(2, 0x3F8)
+        await b.idle()
+        assert c.beats == [(6, 6, 0)] and r.done, c.beats
+        job = await one_quiet(b, 0x35C)
+        assert (job >> 31, job >> 30 & 1) == (not remap, remap)
+        b.set(ad_hold=0)
+        await over(b)
+        await b.sync()                                  # and no answer comes out: bench.py finds no command for it
+        assert [(int(x[2]), int(x[3])) for x in b.lines["J"]] == [(0, 1), (2, 3)] if remap else len(b.lines["J"]) == 1
+        assert remap or (await one_quiet(b, 0x35C)) >> 28 & 3 == 2
+        b.cmds = []
 
 
 @cocotb.test()

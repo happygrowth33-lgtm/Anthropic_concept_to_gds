@@ -5,8 +5,10 @@
 #   cp_macro   <name> <instance/pin> <line> <y of the tap> {x y} ...    points on the way from the tap to the pin
 #   cp_region  <name> <x0 y0 x1 y1> <line> <y of the tap> {x y} ...     all registers of the clock in this box, tree by clock_tree_synthesis
 #   cp_through <name> <instance/pin> <port> <early ps> <line> <y> ...   a clock that only passes a macro: to arrive at the port that much earlier
+# CLOCK_ALSO: ports of further clocks with few registers, each gets an ordinary tree of clock_tree_synthesis.
 # Before clock_tree_synthesis: lines, branches and the roots of the regions. After it: the time at which the registers of a macro tick is the
-# arrival at its pin plus max_clock_tree_path of its Liberty model; the latest branch sets the time for all, the others get delay cells.
+# arrival at its pin plus the depth of its own tree: from the file CLOCK_DEPTHS (lay/chan/libsum.py -d makes it out of the Liberty models),
+# else max_clock_tree_path of its model. The latest branch sets the time for all, the others get delay cells.
 set ::cp_step 170; set ::cp_big BUFx24_ASAP7_75t_R; set ::cp_mid BUFx12f_ASAP7_75t_R
 set ::cp_slow HB4xp67_ASAP7_75t_R; set ::cp_fine BUFx4f_ASAP7_75t_R
 set ::cp_block [ord::get_db_block]
@@ -92,9 +94,12 @@ proc cp_build {port} {
   return [lmap b [lsearch -all -inline -index 0 $::cp_branches region] { lindex $b 2 }]      ;# nets for clock_tree_synthesis
 }
 
-proc cp_inner {what} {                                   ;# delay of the tree inside a macro, from its Liberty model (typical)
+proc cp_inner {what} {                                   ;# from the clock pin of a macro to the tick of the registers behind its other pins (typical)
   set cell [[[cp_iterm $what] getInst] getMaster]; set c [$cell getName]
-  if {![info exists ::cp_tree($c)]} {
+  if {![array size ::cp_tree] && [info exists ::env(CLOCK_DEPTHS)] && [file exists $::env(CLOCK_DEPTHS)]} {      ;# lines "<macro> <ps>"
+    set f [open $::env(CLOCK_DEPTHS)]; foreach l [split [read $f] "\n"] { if {[llength $l] >= 2} { set ::cp_tree([lindex $l 0]) [lindex $l 1] } }; close $f
+  }
+  if {![info exists ::cp_tree($c)]} {                                                 ;# else the latest leaf, from the Liberty model
     set f [open [glob /macros/$c/results/asap7/$c/base/${c}_typ.lib]]; set t [read $f]; close $f
     set ::cp_tree($c) [expr {[regexp {max_clock_tree_path.*?cell_rise.*?values\("([^"]+)"} $t -> v] ? $v : 0}]
   }
@@ -162,7 +167,8 @@ proc cp_balance {{rounds 6}} {
 
 if {![info exists ::cp_built]} {
   set ::cp_built 1
-  set ::env(CTS_ARGS) [list -clk_nets [cp_build $::env(CLOCK_PORT)] -sink_clustering_enable]
+  set cp_more [expr {[info exists ::env(CLOCK_ALSO)] ? [lmap p $::env(CLOCK_ALSO) { [[$::cp_block findBTerm $p] getNet] getName }] : {}}]
+  set ::env(CTS_ARGS) [list -clk_nets [concat [cp_build $::env(CLOCK_PORT)] $cp_more] -sink_clustering_enable]
 } else {
   cp_balance
   repair_timing_helper

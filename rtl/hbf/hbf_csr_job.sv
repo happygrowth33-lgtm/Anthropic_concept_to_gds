@@ -8,6 +8,8 @@
 //                    beginning to the end no flash read goes to the cores (rd_hold), and the first AD_SWAP waits until all
 //                    older ones have been answered: 3 ms if one waits for an erase. If that takes 2**OLD_LG cycles,
 //                    nothing is exchanged (0x6). Reads of the whole channel stand still for that time, writes go on
+// If the link is lost after a job has been offered, the answer is given up at once, but the job goes on to its end: half of the
+// pairs exchanged would be harder to find out for the host than all of them (register JOB shows when it is over).
 //   register CTRL    AD_CLEAR (forget the lost pages of zones) or AD_FREE (end unfinished rewrites), no answer. Both in
 //                    one write are refused: there is one state for the result, JOB.CJ
 // Remapping and register jobs go on beside a Secure Erase: ad_dop tells which job is done.
@@ -24,7 +26,7 @@ module hbf_csr_job
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
-    input  wire                         cold,
+    input  wire                         cold,           // as at hbf_csr
     input  wire                         run,
     input  wire                         flushing,       // nobody waits for answers any more
     output logic                        rd_hold,        // no flash read goes to the cores
@@ -85,7 +87,7 @@ module hbf_csr_job
     // fallen after the exchange before, and both answers have to be 1 for 2**CALM_LG - 1 cycles in a row
     localparam int          CALM_LG = 4;
     logic [CALM_LG-1:0]     calm;               // cycles without a read under way
-    logic                   fresh;              // first cycle after a reset
+    logic                   fresh;              // in a reset and in the first cycle after it
     logic                   start, done, taken, ended, tell;
     logic [6:0]             code;
     assign busy  = st != IDLE || an_valid;
@@ -109,6 +111,9 @@ module hbf_csr_job
                 else if (!run || offer[ASK_LG]) begin
                     ended = 1'b1;
                     code  = run ? C_MUTE : C_READY;
+                end else if (!regjob && !told && flushing) begin
+                    tell = 1'b1;                // an offer is not taken back
+                    code = C_MUTE;
                 end
             RUN:
                 if (done) begin

@@ -45,21 +45,17 @@ async def filled(dut, **cfg):
 
 
 def order(h, kind, pages):
-    """The reads of the host: 4 KiB interleaved over the ports."""
-    if kind == "stripe":
-        return h.spread(pages, ports=(0, 1, 2, 3))
-    if kind == "single":                                        # IDs in turn: a command waits for an older one with its ID
-        out = h.spread(pages, style="single", ports=(0, 1, 2, 3))
-        for i, c in enumerate(out):
-            c.id = i % 0x3000
-        return out
-    # runs of 4 x 59 pages that begin anywhere, as the experts of a model
-    out = []
-    n = 59 * 4
-    for _ in range(len(pages) // n):
-        first = h.rng.randrange((len(pages) - n) // 4) * 4
-        out += pages[first:first + n]
-    return h.spread(out, ports=(0, 1, 2, 3))
+    """The reads of the host, spread over the ports, with IDs in turn: a command whose ID is still in use waits for the older one."""
+    if kind == "runs":                                          # of 4 x 59 pages that begin anywhere, as the experts of a model
+        n, runs = 59 * 4, []
+        for _ in range(len(pages) // n):
+            first = h.rng.randrange((len(pages) - n) // 4) * 4
+            runs += pages[first:first + n]
+        pages = runs
+    out = h.spread(pages, style="single" if kind == "single" else "burst")
+    for i, c in enumerate(out):
+        c.id = i % 0x3000
+    return out
 
 
 def rate(reads):

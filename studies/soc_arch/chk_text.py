@@ -33,7 +33,7 @@ for k, f in want.items():
         bad += 1; print("DIFFERENT", k, {n: (f.get(n), g.get(n)) for n in set(f) | set(g) if f.get(n) != g.get(n)})
     else: print("same", k, len(f), "fields")
 # header, addresses, extras: every "name lowest+width" of the kinds table must be in records.py
-row = {re.match(r"^\| ([A-Z]{3}) \|", l).group(1): l for l in L if re.match(r"^\| (BLK|OPR|HWR|VEC|REQ|ADD|ACK|REC|REG|HWQ|HRD|ACT|CHO) \|", l)}
+row = {re.match(r"^\| ([A-Z]{3}) \|", l).group(1): l for l in L[::-1] if re.match(r"^\| (BLK|OPR|HWR|VEC|REQ|ADD|ACK|REC|REG|HWQ|HRD|ACT|CHO) \|", l)}
 def nums(s): return sorted({(int(a), int(b)) for a, b in re.findall(r"(?<![\d.])(\d+)\+(\d+)", s)})
 for k, l in row.items():
     exp = {(b, w) for _, b, w, _ in R.ADDR[k]} | {(b, w) for _, b, w, _ in R.EXTRA.get(k, [])}
@@ -42,6 +42,10 @@ for k, l in row.items():
     g = set(nums(l)); m1 = {x for x in exp - g if x[1] > 1}; m2 = {x for x in g - exp}
     print(k, "missing", sorted(exp - g), "unknown", sorted(m2))
 for k, f in (("host_cmd", R.HOST_CMD), ("host_ans", R.HOST_ANS)):
-    print(k, next(l for l in L if l.startswith(k + ":"))[:300]); print("   ", [(n, b // 32, b % 32, w) for n, b, w, _ in f])
-print("event", next(l for l in L if l.startswith("Event (queue 0"))[:460]); print("   ", [(n, b // 32, b % 32, w) for n, b, w, _ in R.EVENT])
+    q = re.search(r"`" + k + r"` \(64 bytes\): (.*?)\.(?: `host_ans`|$)", t, re.M).group(1); print(k, q); print("   ", [(n, b // 32, b % 32, w) for n, b, w, _ in f])
+    g, w = set(), 0
+    for part in q.split(";"):
+        w = int(re.match(r"\s*w(\d+)", part).group(1)); g |= {(32 * w + int(b), int(c)) for b, c in re.findall(r"(?<![\d.])(\d+)\+(\d+)", part)}
+    miss = g - {(b, w) for n, b, w, _ in f}; bad += bool(miss); print("    in the text only:", sorted(miss))
+print("event", next(l for l in L if l.startswith("- Event (queue 0"))[:460]); print("   ", [(n, b // 32, b % 32, w) for n, b, w, _ in R.EVENT])
 print("records different:", bad)

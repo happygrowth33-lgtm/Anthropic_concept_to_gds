@@ -32,7 +32,7 @@
 module hbf_csr
     import hbf_pkg::*, hbf_mgt_pkg::*;
 #(
-    parameter int              PL_LG     = 7,
+    parameter int              PL_LG     = 7,       // 2**PL_LG planes, 4..8. PL_LG + LB_W at most 13: 8,192 blocks
     parameter int              BLK_LG    = 10,
     parameter int              LB_W      = 6,       // blocks of a plane that the host sees, log2
     parameter int              ZB_LG     = 1,       // of them in a zone, log2, as in hbf_blk
@@ -48,7 +48,11 @@ module hbf_csr
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
-    input  wire                         cold,           // steady after a reset: the first one since power-up
+    input  wire                         cold,           // the channel has not lived yet since the supplies came up: LOCKOUT and
+                                                        // JOB.ERASE start from zero. It counts all through a reset and in the first
+                                                        // cycle after it, so it has to fall while the channel lives. Not "the tables
+                                                        // are not valid" as for hbf_boot: that is still 1 in a reset during the first
+                                                        // start, which they outlive
 
     // ADMIN commands and all that is not a flash command, four AXI ports (hbf_route)
     input  wire                         flushing,       // the link was lost: carry out nothing, answer at once
@@ -510,12 +514,13 @@ module hbf_csr
         .lg_count, .cause(lg_cause), .irq);
     hbf_csr_tmr u_tmr (.clk, .rst_n, .tmr0, .tmr1, .grade(lg_grade), .limit(cfg_t_collect), .wait_cyc(w_batch));
 
-    // the read path wants its settings steady while commands are under way
+    // The read path wants its settings steady while commands are under way, and until it is done itself: when the host has all its
+    // beats a page can still be on its way through the decoder
     assign rd_wait = {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} != {w_retry, w_lvl, w_thr, w_batch};
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n)       {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <=
                               {hbf_csr_pkg::I_RDCFG[0], hbf_csr_pkg::I_RDCFG[6:4], hbf_csr_pkg::I_RDCFG[10:8], 16'd0};
-        else if (fl_idle) {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <= {w_retry, w_lvl, w_thr, w_batch};
+        else if (fl_idle && rd_idle) {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <= {w_retry, w_lvl, w_thr, w_batch};
 
     // ------------------------------------------------------------ the engine
     logic [6:0] code_rg;                        // what the register file thinks about the access

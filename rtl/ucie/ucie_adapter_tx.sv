@@ -118,7 +118,7 @@ module ucie_adapter_tx
     logic                s_new;                 // the flit in the header stage is being written to the buffer
 
     assign busy   = want || left != '0 || rd_v;
-    assign late   = tmo == TMO_W'(REPLAY_TMO);
+    assign late   = tmo == TMO_W'(REPLAY_TMO) && !want;     // void in the cycle in which a Nak starts a repeat anyway
     assign spent  = since == PAT_W'(PATIENCE);
     // It begins one cycle after its reason. No flit comes in then, because want_n holds pl_trdy down;
     // one accepted just before is repeated with the others. A new reason during a repeat starts it anew.
@@ -256,6 +256,9 @@ module ucie_adapter_tx
     if (RETRY_LG < 2 || RETRY_LG > 7) begin : g_bad $error("RETRY_LG has to be 2 to 7"); end
     a_window: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) cnt <= CNT_W'(SLOTS));
     a_count:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) cnt == seq_dist(newest, ackd) && nxt == seq_next(newest));
+    a_ack:    assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) ack_v |-> ack_num != '0);
+    // one repeat for each reason: directly behind another it begins only for a Nak that came in between
+    a_again:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) ev_replay && $past(ev_replay) |-> $past(hit && ack_nak));
     a_start:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) start |-> !pl_trdy);
     a_single: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) !(take && rd_take));
     a_free:   assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) take |-> go);

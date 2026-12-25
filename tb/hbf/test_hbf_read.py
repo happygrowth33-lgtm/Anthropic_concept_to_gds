@@ -129,6 +129,18 @@ def traffic(rng, n, port_of, planes=None, rows=6, ids=64, kinds="bs", dly=0, sta
     return out
 
 
+def spoil(rng, cmds, every):
+    """Every so many commands one that cannot be served: address outside, undefined user bits, burst over the end of its
+    page, burst of more than a page, address inside a beat, retry stage 1 (right or wrong, as the settings say)."""
+    for i in range(0, len(cmds), every):
+        p, d, n, a, ln, u = cmds[i]
+        cmds[i] = rng.choice([(p, d, n, a | 1 << 35, ln, u), (p, d, n, a, ln, u | 1 << rng.choice([0, 1, 3, 4, 5])),
+                              (p, d, n, a & ~0xFFF | rng.randrange(1, 64) << 6, 63, u), (p, d, n, a, 64 + rng.randrange(192), u),
+                              (p, d, n, a | rng.randrange(1, 64), ln, u), (p, d, n, a | 1 << rng.randrange(6), ln, u),
+                              (p, d, n, a, ln, u | 1 << 6)])
+    return cmds
+
+
 # ---------------------------------------------------------------------------- tests
 @cocotb.test()
 async def pages(dut):
@@ -158,6 +170,36 @@ async def single_reads_outstanding(dut):
     await b.end()
     c = b.check()
     assert c.stat["senses"] == 4 * lists
+
+
+@cocotb.test()
+async def high_ids(dut):
+    """5.3.1 rule 3: the host may number the 64 reads of a page in the upper six bits of the ID. All of them are taken while not a
+    single beat goes out, and the page is sensed once."""
+    b = await Bench(dut, cfg_rhold=15).start()
+    await b.cycles(520)                                             # ARREADY is low after a reset
+    await b.begin([(p, 0, k << 8 | p, adr(page_of(p, 2), k), 0, 0) for k in range(64) for p in range(4)])
+    await b.cycles(1500)                                            # the pages are there, too
+    assert (int(b.d.n_ar.value), int(b.d.n_rl.value)) == (256, 0), (int(b.d.n_ar.value), int(b.d.n_rl.value))
+    await b.set(cfg_rhold=0)
+    await b.end()
+    assert b.check().stat["senses"] == 4
+
+
+@cocotb.test()
+async def page_over_all_ports(dut):
+    """4.2: addresses may go from port to port in steps of 64 bytes, so every port reads a quarter of every page. Two pages of each
+    plane have a place in its buffers: whatever port asks first, each is sensed once."""
+    b = await Bench(dut).start()
+    n = 2 * min(NP, 16)
+    for turn in range(2):
+        pages = [page_of(i % (n // 2), 2 * turn + i // (n // 2)) for i in range(n)]
+        cmds = [(k & 3, 0, k >> 2 | i << 4, adr(page, k), 0, 0) for i, page in enumerate(pages) for k in range(64)]
+        if turn:
+            b.rng.shuffle(cmds)
+        await b.play(cmds)
+    c = b.check(shared=True)
+    assert c.stat["senses"] == 2 * n, c.stat["senses"]
 
 
 @cocotb.test()
@@ -258,6 +300,14 @@ async def stages_ahead(dut):
     await b.play(traffic(b.rng, 800, lambda pl: pl % 4, rows=8, ids=1000, kinds="bsp", stage=pick))
     c = b.check()
     assert c.stat[FIELD] > 0 and c.stat[UECC] > 0 and c.stat[RETRY] > 0
+    # reads of one page at different stages under way at the same time
+    for host in (1, 0):
+        await b.set(cfg_retry_host=host)
+        await b.reset()
+        await b.play(traffic(b.rng, 1200, lambda pl: pl % 4, rows=8, ids=1000, kinds="bsp", stage=lambda page: b.rng.randrange(6)))
+        c = b.check()
+        told = sum(x.got()[0][0] == RETRY and x.got()[0][1] <= x.stage for x in c.log.cmds)     # from the sense of an earlier stage
+        assert told > 20 and not c.stat["repeats"] if host else c.stat["repeats"] > 20 and not c.stat[RETRY], (told, dict(c.stat))
 
 
 @cocotb.test()
@@ -266,14 +316,11 @@ async def codes(dut):
     b = await Bench(dut, cfg_retired_pm=150, cfg_pend_pm=100, cfg_blank_pm=100, cfg_over_pm=500, cfg_cecc_thr=2, cfg_rber=int(1.5e-3 * 2**32),
                     cfg_dead=1, cfg_max_lvl=0, cfg_shift_pm=100, cfg_rstall_pm=100).start()
     rng = b.rng
-    good = traffic(rng, 1200, lambda pl: pl % 4, ids=100, kinds="bsp", rows=9, pitch=(1 << BLK_LG) // 2)
-    for i in range(0, len(good), 5):
-        p, d, n, a, ln, u = good[i]
-        good[i] = rng.choice([(p, d, n, a | 1 << 35, ln, u), (p, d, n, a, ln, u | 1 << rng.choice([0, 1, 3, 4, 5])),
-                              (p, d, n, a & ~0xFFF | rng.randrange(1, 64) << 6, 63, u), (p, d, n, a, 64 + rng.randrange(192), u),
-                              (p, d, n, a, ln, u | 1 << 6)])
-    await b.play(good)
+    cmds = spoil(rng, traffic(rng, 1200, lambda pl: pl % 4, ids=100, kinds="bsp", rows=9, pitch=(1 << BLK_LG) // 2), 5)
+    await b.play(cmds)
     c = b.check()
+    odd = [x for x in c.log.cmds if x.addr & 63 and not x.addr >> 35 and x.beat + x.len < 64 and not x.user & 0x3B]
+    assert len(odd) > 30 and all(x.got() == [(FIELD, 0)] * (x.len + 1) for x in odd), "an address inside a beat was served"
     for code in (OK, ADDR, FIELD, CECC, ERASED, DEAD, PENDW):
         assert c.stat[code] > 0, (code, dict(c.stat))
 
@@ -452,6 +499,12 @@ async def batch(dut):
     last = [x.t for x in log.senses[-3:]]
     tb = next(c.t for c in log.cmds if c.t > t2 and c.user == bat)
     assert last[0] > tb and last[-1] - tb < 40, (tb, last)
+    # the first regular read behind batch reads ends the batch: it waits for the timer again, and those behind it with it
+    await b.play([(0, 0, 1, adr(page_of(8, 5)), 63, bat)] + [(p, 10 + 30 * p, 2, adr(page_of(4 + p, 5)), 63, reg) for p in range(4)])
+    log = b.log()
+    bt, *rt = [c.t for c in log.cmds[-5:]]
+    bs, *rs = [x.t for x in log.senses[-5:]]
+    assert log.cmds[-5].user == bat and bs - bt < 30 and 500 <= rs[0] - rt[0] < 540 and rs[-1] - rs[0] < 30, (bt, bs, rt, rs)
     await b.play(traffic(b.rng, 400, lambda pl: pl % 4, rows=4, ids=500, kinds="bs", batch=0.02, dly=20))
     b.check()
 
@@ -470,7 +523,8 @@ async def throttle_light(dut):
 
 @cocotb.test()
 async def throttle_severe(dut):
-    """9.2: what is in flight is completed, then ARREADY is low until the die has cooled down."""
+    """9.2: what is in flight is completed, whatever comes gets 0x9. The door of the channel is not in here (hbf_route), and
+    it is shut only when every command offered before has been taken and answered: none may be left standing."""
     b = await Bench(dut, cfg_rstall_pm=300).start()
     n = 100
     cmds = [(p, 20, i, adr(page_of((4 * i + p) % NP, i // (NP // 4))), 63, 0) for i in range(n) for p in range(4)]
@@ -478,21 +532,31 @@ async def throttle_severe(dut):
     await b.cycles(900)
     t_on = int(b.d.now.value)
     await b.set(thr_severe=1)
-    await b.cycles(6000)
-    n_ar, n_rl, t_mid = int(b.d.n_ar.value), int(b.d.n_rl.value), int(b.d.now.value)
-    assert n_ar == n_rl and n_ar < len(cmds), "commands in flight were not completed"
-    await b.cycles(2000)
-    assert int(b.d.n_ar.value) == n_ar, "a command was accepted in severe throttling"
+    await b.end()                                           # every command is taken and answered in the heat
     t_off = int(b.d.now.value)
     await b.set(thr_severe=0)
-    await b.end()
+    await b.play(cmds[:4 * NP])
     c = b.check(severe=[(t_on, t_off)])
-    assert c.stat["blocked"] > 0
-    old = max(x.beats[-1][0] for x in c.log.cmds if x.t <= t_on)
-    assert max(x.t for x in c.log.cmds if x.t <= t_mid) > old - 200, "ARREADY went low before the commands in flight were completed"
-    assert not [s for s in c.log.senses if t_mid <= s.t <= t_off]
-    assert all(x.beats[-1][3] >> 2 & 15 != 9 for x in c.log.cmds if x.t > t_off + 5)
-    assert len(c.log.cmds) == len(cmds)
+    old, new, late = ([x for x in c.log.cmds if t0 <= x.t < t1] for t0, t1 in ((0, t_on), (t_on + 5, t_off), (t_off, 1 << 60)))
+    assert sum(x.beats[-1][0] > t_on for x in old) > 30, "too little was under way"
+    assert sum(x.sense == "blocked" for x in old) <= 12, "commands in flight were not completed"        # three stand at every door
+    assert len(new) > 100 and all(x.sense == "blocked" for x in new), "a new command was served"
+    assert len(late) == 4 * NP and all(x.status() == OK for x in late)
+    assert not [s for s in c.log.senses if max(x.beats[-1][0] for x in old) < s.t < t_off]
+    # and the same with commands that are refused for another reason and fill the port: ten bursts of a page with a
+    # user field that is not defined, then the heat
+    for wait in (10, 100, 300, 700):
+        await b.reset()
+        t_on = int(b.d.now.value)
+        await b.begin([(0, 0, i, adr(page_of(0, i)), 63, 1 << 3) for i in range(10)])
+        await b.cycles(wait)
+        await b.set(thr_severe=1)
+        await b.cycles(3000)
+        assert int(b.d.done.value) and int(b.d.idle.value), f"{int(b.d.n_ar.value)} of 10 commands taken, {int(b.d.n_rl.value)} answered"
+        await b.set(thr_severe=0)
+        await b.flushed()
+        c = b.check(severe=[(t_on, 1 << 60)])
+        assert c.stat[FIELD] == 640
 
 
 async def nand_cmd(d, op, page):
@@ -706,12 +770,15 @@ async def anything(dut):
         own = [rng.randrange(4) for _ in range(NP)]
         load = dict(rows=pick((3, 9)), ids=pick((3, 40, 16384)), kinds=pick(("s", "b", "bsp", "bsssspp")), dly=pick((0, 4, 60)),
                     batch=pick((0, 0.1)), pitch=pick((1, (1 << BLK_LG) // 2)),
-                    stage=pick((lambda page: 0, lambda page: ref.hash32(page, 3) % (cfg["cfg_max_lvl"] + 1))))
+                    stage=pick((lambda page: 0, lambda page: ref.hash32(page, 3) % (cfg["cfg_max_lvl"] + 1),
+                                lambda page: rng.randrange(cfg["cfg_max_lvl"] + 1))))
         b.d._log.info("%s shared=%s planes=%d %s", cfg, shared, len(planes), {k: v for k, v in load.items() if k != "stage"})
         await b.set(**cfg)
         await b.reset()
         cmds, inv, spells = traffic(rng, 500, (lambda pl: rng.randrange(4)) if shared else own.__getitem__, planes=planes, **load), [], []
-        pages = sorted({x[3] >> 12 for x in cmds})
+        if rng.random() < 0.4:
+            spoil(rng, cmds, pick((2, 7)))
+        pages = sorted({x[3] >> 12 for x in cmds if not x[3] >> 35})
         others = [cocotb.start_soon(f(b, random.Random(rng.random()), *args))
                   for f, *args in ((come_and_go,), (rewrite, pages, inv), (hot_spells, spells)) if rng.random() < 0.5]
         await b.play(cmds, limit_us=2000)

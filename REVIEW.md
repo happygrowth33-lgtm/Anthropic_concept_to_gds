@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 25 December 2026, 09:30 UTC. **Parts of the HBF base die are still under way.** [docs/block_status.md](docs/block_status.md) says which, so that you do not lose time on them.
+State of 25 December 2026, 16:00 UTC. **Parts of the HBF base die are still under way.** [docs/block_status.md](docs/block_status.md) says which, so that you do not lose time on them.
 
 ## 1. What this is
 
@@ -11,8 +11,8 @@ specification, 3.07 TB/s per stack, without a copy in expensive HBM.
 - **NPU**: reads flash pages, buffers them in a ring in HBM while attention needs the compute units, multiplies in FP4, runs attention in FP8.
 - **HBF base die**: the logic die under 16 flash dies. 16 channels of 192 GB/s, error correction, block management, registers, start-up. Follows OCP HBF v0.7.0.
 - **UCIe** is the only connection between the two: 16 modules per stack, AXI carried over UCIe.
-- **Real circuits (RTL)**: the NPU from the flash reader to the function units, the HBF base die, and the link down to the adapter. Control processors and on-die network have no RTL yet: a study is
-  finished, and a plan is written and being checked. **Models only**: HBM4, the flash cells, the UCIe PHY.
+- **Real circuits (RTL)**: the NPU from the flash reader to the function units, the HBF base die, and the link down to the adapter. Control processors and on-die network have no RTL yet; a plan is written
+  and was checked and repaired. **Models only**: HBM4, the flash cells, the UCIe PHY.
 - In the runs that gave the speeds of the NPU, the NPU side is the circuit. The whole flash side, link included, is one behavioral model (`tb/hbf_ch_model.sv`). The read path of the base die has a run of its own
   with the NPU's flash readers: 192.0 GB/s per channel as well (`results/hbf_read_bandwidth.json`).
 
@@ -34,7 +34,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | Block management, command bus | `hbf_blk*.sv`, `hbf_cmd.sv` | `results/hbf_blk_*.json`; the tests file also keeps older failures |
 | Commands, registers, log | `hbf_route*.sv`, `hbf_csr*.sv`, `hbf_log.sv` | `results/hbf_csr_*.json`; the tests file also keeps older failures |
 | Start-up, saved tables, heat control | `hbf_boot*.sv`, `hbf_therm.sv` | `results/hbf_boot_*.json` |
-| One channel | `hbf_channel.sv`, `hbf_pins.sv` | It runs with all its real parts now and reads 192.0 GB/s with 128 planes. The stored runs in `results/hbf_top_tests.json` are older and used a stand-in for the write path; the new ones follow |
+| One channel | `hbf_channel.sv`, `hbf_pins.sv` | It runs with all its real parts and reads 192.0 GB/s with 128 planes. The stored runs in `results/hbf_top_tests.json` are older and used a stand-in for the write path; the runs on the final files are under way |
 | Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. Tested with 3 channels that are stand-ins; 16 channels together come next |
 | **Between the dies** |  |  |
 | AXI over UCIe | `rtl/link/`, open core in `third_party/` | `results/link_*.json`: 219.4 GB/s of read data per module. For the layout its buffers are being moved from flip-flops into memories |
@@ -42,14 +42,14 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | PHY logic | `rtl/ucie/ucie_logphy*.sv`, `ucie_sideband_*.sv`, `ucie_phy_pkg.sv` | Unfinished, put aside: **please skip** |
 | **NPU** |  |  |
 | Flash reader | `rtl/hbf_rd_lane.sv` | Asks again for pages that the base die cannot give yet. The outside review found that a dead flash was given up page by page; repaired on 25 December |
-| Ring in HBM | `rtl/weight_stage.sv` | The outside review found that the last word of a group could be read before it was written; repaired on 25 December. **Known gap:** a slot number can be used again too early (test `table_full` fails). The version in the expert engine is safe against that |
+| Ring in HBM | `rtl/weight_stage.sv` | The outside review found that the last word of a group could be read before it was written; repaired on 25 December. It now tracks 128 parts instead of 64: with 64, a layer of real size fell to 176 GB/s when attention held it up for 45 % of its read time. **Known gap:** a slot number can be used again too early (test `table_full` fails). The version in the expert engine is safe against that |
 | FP4 tile, expert path | `mac_tile_fp4.sv`, `pe_row_fp4.sv`, `m4_slice.sv` | Experts of eight open models and of MiniMax M4 at real size, every result exact (`results/open_models.json`) |
 | FP8 matrix and attention tile | `rtl/attn/` | Bit for bit equal to an exact reference (`results/attn_*.json`) |
 | SwiGLU, norm, block choice, expert routing | `rtl/vec/` | `results/vec_*.json` |
 | HBM4 controller | `rtl/hbm/`, device model in `tb/hbm/` | Every command of the long runs was checked by a second rule checker (`tb/hbm/trace_check.py`) |
 | Expert engine, 4 channels | `wip/expert_engine/` | Has versions of its own of three files. 190.9 to 192.2 of 192 GB/s per channel, with stand-ins for FP4 tiles, SwiGLU and HBM that keep the timing but do no arithmetic (`wip/expert_engine/results/engine_speed.json`) |
 | INT tile | `rtl/mac_tile.sv`, `pe_row.sv`, `npu_hbf_slice.sv` | First version, kept for comparison |
-| Control processors, on-die network | `docs/design/soc.md`, `docs/notes/notes_soc_*.md`, `studies/` | No RTL yet. Study finished; the plan that follows from it also covers other models and is being checked |
+| Control processors, on-die network | `docs/design/soc.md`, `docs/notes/notes_soc_*.md`, `studies/` | No RTL yet. An independent check found mistakes in the first plan; `docs/design/soc.md` is the repaired one |
 
 **Second engineer.** For every block somebody else is to write a reference and a bench of their own. So far that has begun for error correction: an encoder and a decoder in C++, no wrong answer so far (`results/ecc_ind*.json`).
 
@@ -112,22 +112,24 @@ Ordered by the damage that a mistake would do.
    The header, the flit numbers and the CRC of the UCIe adapter were written from memory: check everything marked `[mem]` in `rtl/ucie/ucie_adapter_pkg.sv` if you have the UCIe specification.
 8. **Weak tests of the adapter.** These planted faults were not noticed: any number accepted as an acknowledgement; a repeat that begins before the last flit is in the buffer; an
    acknowledgement taken as sent by a flit that does not carry it; still in step after a retrain; answers before the protocol layer listens.
-9. **The numbers.** `model/package_model.py`: assumptions about HBM time, attention, ring and key/value cache. A whole step is calculated, and no simulation stands beside it.
-   `docs/notes/notes_soc_models.md` on other models.
+9. **The numbers.** Start with our own review, [reviews/2026-12-25_own_roofline_review.md](reviews/2026-12-25_own_roofline_review.md): it lists what was too high and what is being recalculated. `model/package_model.py` holds the assumptions about HBM time, attention,
+   ring and key/value cache. A whole step is calculated, and no simulation stands beside it. `docs/notes/notes_soc_models.md` on other models.
 
 ## 7. Known, no need to report
 
-- 128 planes per channel and a read time of 2 µs are assumptions from published papers. No vendor has published them. At 3 µs a stack gives 2.80 TB/s with the model of the flash side and 2.79 with the read path of the base die.
-- **Heat.** With the published heat model a stack can only be read at 0.94 TB/s for good if it must stay below 85 °C. A whole step then reaches about a third of its speed: 10.2 instead of 31.4 tok/s per user with M4,
-  45.2 instead of 133.8 with V4.1-Flash.
-- **Clock.** All rates are for 1 GHz. After layout in 7 nm, the blocks reach 1.1 to 1.2 GHz in the typical corner and 0.73 to 0.82 GHz in the slow one (FP4 row 812 MHz, FP8 row 739 MHz, first blocks of the base die 736 to 794 MHz).
-  With every circuit at 739 MHz, a whole step would give 26.9 tok/s per user with M4 and 112.3 with V4.1-Flash.
-- **Lifetime.** The rewrites that read disturb forces use up the flash in about 1.5 years with M4. The target is 5 years.
+- 128 planes per channel and a read time of 2 µs are assumptions from published papers. No vendor has published them. At 3 µs a stack gives 2.80 TB/s if the parts of the experts are stored in the order in which they are read, and 2.79 with the read path of the base die.
+- **Planes.** 128 planes of the only published size (1.43 mm², 256 MiB) do not fit on a flash die; 114 do. They give 3.07 TB/s at 2 µs and 2.49 at 3 µs, but hold only 457 of the 512 GiB per stack. The address map knows only powers of two, and 64 planes give 2.10 TB/s.
+- **Heat.** With the published heat model a stack must stay below 0.94 TB/s for good if it is to keep within 85 °C. That value assumes cooling water of about 22 °C and a base die of 5.6 W; a new calculation is under way and will give less. A whole step of M4 then reaches a third of its speed or less.
+- **Clock.** All rates are for 1 GHz. After layout in 7 nm, the blocks reach 0.99 to 1.23 GHz in the typical corner and 0.67 to 0.81 GHz in the slow one. The base die runs on the clock of the UCIe PHY, so a slow one falls back to 16 GT/s: 1.54 TB/s per stack.
+- **Lifetime.** The rewrites that read disturb forces use up the flash in about 1.6 years with M4 if a block has 256 pages, and in 0.2 years with the 1,024 pages and the limit of 500,000 reads of today's base die. The target is 5 years.
 - **Package size.** The interposer takes 4,956 mm². The largest size announced for production is 4,719 mm² (5.5 reticles).
 - A run in which attention holds up only some of its layers is faster than a step in which it holds up all of them. The rates of such short runs always stand with their number of layers; `model/attention_gap.py` gives the rate for all layers.
+- **A whole step** is calculated: 30.6 to 31.3 tok/s per user with M4 and 100 to 109 with V4.1-Flash. `docs/npu_hbf_design.md` and `ontology/` still show 31.4 and 133.8; a new model, in which the steps of a layer wait for each other, will replace them.
 - Prompts are not modeled, and neither are the writes of the key/value cache to the flash.
 - Attention, index, router and the function inside an expert exist as circuits only in the form that M4 needs. The whole step of V4.1-Flash is calculated as if the FP8 units could do its attention as well. The plan for
   on-die network, control processors and more general attention tiles would close this gap; none of it is built.
+- **Order of reads and writes** (5.4.3): once the write path has taken a write, a read behind it never gets the old data. The other direction is not kept: a read that still waits for a page buffer can get the data of a write that came after it. The host has to wait for its reads before it writes a block anew.
+- **Batch reads** (5.3.2.2) wait for the timer if both page buffers of their plane are taken. Only if the host sets the timer; it costs time, not data.
 - The flash dies need 2,810 signals per channel; at 1 Gb/s per line their area is several times what was published. A serializer is not designed.
 - The link implements the Basic Profile of AXI over UCIe, not the HBF profile: 14-bit IDs and 3-bit answers travel in free bits, there is no path for `irq`.
 - Test port (IEEE 1500), self test and repair of vertical connections come in a second round. Scratchpad and security are left out; the specification makes them optional.

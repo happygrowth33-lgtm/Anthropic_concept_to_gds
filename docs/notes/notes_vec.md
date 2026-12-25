@@ -34,7 +34,7 @@ State: built, tested, synthesised; no layout yet. S = `$S`; M4 = `$S/research/m4
 All pipelines run freely; a word enters only when its place at the end is reserved (`vec_queue`), so there are no stall wires and every
 `ready` comes from a register. Memories sit outside the hardened modules (`norm_rope_unit`, `router_unit` add them).
 
-- **swiglu_q4** (17 cycles): sums to BF16; SiLU = x * sigmoid(x) with a table of 11 x 8 lines; exact product; quantiser without division (borders of the scales are six
+- **swiglu_q4** (17 cycles): sums to BF16; SiLU = x * sigmoid(x) with a table of 12 x 8 lines; exact product; quantiser without division (borders of the scales are six
   times the midpoints of E4M3, borders of the codes are small multiples of the scale). *Order inside a group*: lane p carries gate rows 4p..4p+3, then the up rows of the
   same indices. Nothing is stored; a group of 32 sums is one block of 16 products. In flash the rows of the two matrices alternate in fours:
   `ref.join_gate_up(gate, up)` before `m4.pack_groups()`.
@@ -65,14 +65,15 @@ Tools: `export PATH=$S/eda/bin:$PATH JOBS=1 BUILD_ROOT=$S/build/vec`. Results in
 
 | Unit | Largest error | Typical | Note |
 |---|---|---|---|
-| SiLU, all BF16 inputs | 0.584 ulp | mean 0.020 ulp | 99.85 % as rounded |
-| sigmoid(-abs(x)), all 12-bit inputs below 128 | 2^-9.85 of its value | rms 2^-13.6 | absolute, as the router uses it: 2^-12.63 |
+| SiLU, all BF16 inputs | 0.584 ulp | mean 0.020 ulp | 99.85 % as rounded; rises and falls only where the exact curve does |
+| sigmoid(-abs(x)), all 12-bit inputs below 128 | 2^-9.85 of its value | rms 2^-13.6 | absolute, as the router uses it: 2^-12.63; never puts two logits in the wrong order |
 | 1/sqrt / cosine, sine | 2^-12.99 of its value / 2^-11.8 | rms 2^-14.7 / 2^-13.3 | 2^-11.66 with positions to 2^20 |
 | SwiGLU product before rounding to FP4 | 6.4 BF16 ulp (large negative gates) | mean 0.47 | FP4 code = nearest for the given scale: always; scale = nearest to max/6: always |
 | SwiGLU codes against float64 | - | 99.46 % equal | 93.0 % of the blocks equal in all 16 codes and the scale |
-| E4M3 out, not rotated | 0.533 ulp | mean 0.25 | 99.77-99.80 % as rounded (0.5 / 0.25 is a perfect rounding) |
-| E4M3 out, rotated | 0.751 ulp (0.527 of the length of the pair) | mean 0.25 | 99.46-99.49 % as rounded |
-| FP4 out of the norm | - | 99.91-99.92 % of the codes equal | scales 99.74-99.79 % equal |
+| E4M3 out, not rotated | 0.504 ulp | mean 0.25 | 99.89-99.91 % as rounded (0.5 / 0.25 is a perfect rounding) |
+| the same for vectors of any size and shape | 0.514 ulp | mean 0.12-0.25 | BF16 from 2^-118 to 2^124, sums from 2^-16 to 2^30, one dominant number, numbers near sqrt(eps) |
+| E4M3 out, rotated | 0.751 ulp (0.506 of the length of the pair) | mean 0.25 | 99.55 % as rounded |
+| FP4 out of the norm | - | 99.95-99.96 % of the codes equal | scales 99.85-99.89 % equal |
 | block score FP16 | 0.5 ulp | mean 0.25 | exact rounding; of 128 blocks 0.18 on average differ from an exact sort (equal FP16 scores) |
 | router | gate 0.519 BF16 ulp | mean 0.251 | the same four experts as float64 for 99.9 % of 4,000 tokens |
 
@@ -83,7 +84,7 @@ one layer = 96 experts per stack x 20.16 us = 1,935 us, 1,024 tokens, four stack
 |---|---|---|
 | swiglu_q4 | 1 word per cycle, 19 cycles through; 320 cycles per token and expert | 0.17 by rate; 16 placed (one per channel, the sums cannot wait), each busy 1.1 % |
 | norm_rope_q8 | 8.0 numbers per cycle for all kinds of vectors; 7,088 cycles per token | 0.94 (1.34 if it also rounds the attention results) |
-| block_topk | 1 block per cycle; 65,536 blocks in 65,536 cycles, last block of the list 151 cycles after the last score | 0.95 at 114K tokens of context, 2.4 at 294K, 8.7 at 1M |
+| block_topk | 1 block per cycle from 1,024 blocks on (0.998 with 128 blocks, 0.967 with 16: a finished list has to leave before the next one closes); 65,536 blocks in 65,536 cycles, last block of the list 151 cycles after the last score | 0.95 at 114K tokens of context, 2.4 at 294K, 8.7 at 1M |
 | router_top4 + expert_lists | 48.0 cycles per token; first list beat 81 cycles after the last logit of a batch | 0.01 by rate; one router per package, one list unit per stack |
 
 If a unit may only use 20 % of a layer, multiply by five.
@@ -104,15 +105,17 @@ fine with 16 and 32 cells (712 and 765 ps) but needed 1,221 ps in full length; i
 RAM bits outside the modules (calculated from the wrappers): norm_rope_unit 696,448 (gains 524,288, buffer 163,840, angles 7,168, frequencies 1,152); lists 265,216 per stack;
 biases 12,288 per package.
 
-**Tests** `python tb/vec/all.py` (about 8 minutes) -> `vec_tests.json`: 95 of 95 passed in 15 configurations; results are compared bit by bit with `ref.py`, which follows the rounding rules in
+**Tests** `python tb/vec/all.py` (about 10 minutes, far more on a loaded machine) -> `vec_tests.json`: 95 of 95 passed in 15 configurations; results are compared bit by bit with `ref.py`, which follows the rounding rules in
 the module headers with its own arithmetic and shares only the table generator with the RTL. One size of every unit has all widths and queues
-different from the default. `expert` runs whole experts through the real FP4 tile and swiglu_q4 and back into the tile.
-**Planted bugs** `python tb/vec/mutate.py` (15 minutes, 50 on a busy machine) -> `vec_bugs.json`: 46 bugs, one at a time, all caught in the final run. In an earlier run one was missed ("angles used
-before they are there"): the wait it removed could never matter, so the logic was taken out and an assertion states the fact. 18 rules of the ports broken in the bench: the
-assertion for the rule fired every time. 10 sizes that a module cannot have: the build stops ("size not supported").
+different from the default. `python tb/vec/check_ref.py` -> `vec_ref.json` compares the definitions in `ref.py` (roundings, ties, limits, scales, order) with exact fractions: 0 of
+101,837 differ. It was added after a fault that the benches could not see: `ref.deps_code`, the host's code for d*eps, lost eps; copies of `ref.py` made before 05:29 UTC, 25 Dec have it. `expert` runs whole experts through the real FP4 tile and swiglu_q4 and back into the tile.
+**Planted bugs** `python tb/vec/mutate.py` (15 minutes, hours on a busy machine; `ONLY=` and `PICK=` choose) -> `vec_bugs.json`: 46 bugs, one at a time, all caught. In an earlier run
+one was missed ("angles used before they are there"): the wait it removed could never matter, so the logic was taken out and an assertion states the fact. 19 rules of the ports
+broken in the bench: the assertion for the rule fires every time. 10 sizes that a module cannot have: the build stops ("size not supported"). The full run was at 04:05 UTC, 25 Dec;
+later only an assertion in `swiglu_q4.sv`, a comment in `rope_angles.sv` and `ref.deps_code` changed, and what they touch was repeated ("runs" in the file).
 **Netlists** `FLOW_ROOT=$S/synth_vec tb/vec/gates.sh <module>`, then `GATES=<file it prints> SIM_OPT=-O0 python tb/vec/run.py <kind>`: 27 of 27 tests passed bit by bit on the full-size
-netlists of all five modules (`vec_gates.json`, collected from the logs); left out: the query over 65,536 blocks. These runs are older than the last change of the files (size checks,
-assertions, bench sizes); `synth.py --read` shows that the final RTL elaborates to the very design that was synthesised.
+netlists of all five modules (`vec_gates.json`, collected from the logs); left out: the query over 65,536 blocks. These runs are older than the last changes of the files (size checks,
+assertions, bench sizes, `ref.deps_code`); `synth.py --read` shows that the final RTL elaborates to the very design that was synthesised.
 
 ## 5. Assumptions
 
@@ -131,7 +134,9 @@ assertions, bench sizes); `synth.py --read` shows that the final RTL elaborates 
 - Pooling of four index keys (eq. 4, l. 377-382) lies between rotation and FP4 rounding and is not built. Idea, not tried: the attention tile with the pooling query as query, a list of
   4 tokens and [k, k] as stored vector gives the weighted mean in BF16; a "plain" command of norm_rope_q8 then rounds it to FP4.
 - Index scoring needs FP4 rows that deliver 8 blocks x 4 windows x 2 heads per cycle (8,192 multipliers per top-k unit); nobody has this in a brief.
-- Visual tokens choose experts block by block (eq. 10, l. 636-648): not built. The router is fixed to four choices; DeepSeek-V4.1-Flash wants six.
+- Visual tokens choose experts block by block (eq. 10, l. 636-648): not built.
+- DeepSeek-V4.1-Flash (not in the brief) wants six choices per token and one power-of-two scale per 32 numbers: the router is fixed to four choices, and
+  swiglu_q4 gives every word of 16 numbers its own E4M3 scale. The second needs the maximum over two words before the first one can leave.
 - Shared-expert SwiGLU to E4M3 (FP8 scope, l. 659-660) is not built; the four dense layers (l. 1714) would need it, too.
 - `expert_lists` covers the same ground as `eng_lists` of the expert engine: one of the two should go.
 - Layout, wires, power, slow and fast corner: not looked at.

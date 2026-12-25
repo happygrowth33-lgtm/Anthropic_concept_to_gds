@@ -55,11 +55,16 @@ module hbf_aon #(
     input  wire  [NCH-1:0]          fatal,
     input  wire  [NCH-1:0]          stopped,            // BUCSTS.SHST = 2: orderly stop is complete
     input  wire  [NCH-1:0]          tables_ok,
+    input  wire  [NCH-1:0]          awake,              // out of reset for so long that it has cleared what `lived` speaks of
     input  wire  [NCH-1:0]          ch_cattrip,
     input  wire  [NCH-1:0]          light,
     input  wire  [NCH-1:0]          shutdown,
-    output logic [NCH-1:0]          cold                // the tables in the RAMs of the channel are not valid; changes
+    output logic [NCH-1:0]          cold,               // the tables in the RAMs of the channel are not valid; changes
                                                         // only while the channel is in reset
+    /* verilator lint_off SYNCASYNCNET */               // low, it also resets a synchroniser, see hbf_base_die_ch
+    output logic [NCH-1:0]          lived               // it has been awake since the supplies came up: what outlives a reset (LOCKOUT,
+                                                        // CES, the logs) is its own. Before that it holds anything and must be cleared
+    /* verilator lint_on SYNCASYNCNET */
 );
     // ------------------------------------------------------------ contents that never change
     // Case 1 of table 18. Format of 7.5: tens, ones, tenths, hundredths, 8 bits each. The order keeps the
@@ -86,7 +91,8 @@ module hbf_aon #(
     logic [2:0]             chipid_q;
     logic                   pins_taken;
     logic                   booted, late;
-    logic [NCH-1:0]         kept, up, bad, still;       // up, bad, still: run, fatal, stopped of the channels that count
+    logic [NCH-1:0]         up, bad, still;             // run, fatal, stopped of the channels that count
+    logic [NCH-1:0]         kept;                       // the tables have been good since the supplies came up
     logic                   hot;
     assign take = rq_valid[turn] && !rq_ack[turn];
     assign wr   = take && rq_we[turn];
@@ -151,12 +157,15 @@ module hbf_aon #(
     // loss of power; where the supplies can go away while the always-on one stays, vdd_ok has to be real.
     always_ff @(posedge clk or negedge por_n)
         if (!por_n) begin
-            kept <= '0;
-            cold <= '1;
+            kept  <= '0;
+            lived <= '0;
+            cold  <= '1;
         end else begin
             // From the moment the supplies are in doubt a channel may still say for some cycles that its tables are good.
             if (volt_ok && !bd_off) kept <= kept | (tables_ok & ~ch_off);
-            if (!vdd_ok || (volt_bit && wr && addr[11:2] == 10'(12'h240 >> 2) && !wd[0])) kept <= '0;
+            // Not only in the next reset, as `cold`: what is to be cleared is cleared from the beginning of a reset on.
+            if (volt_ok && !bd_off) lived <= lived | (awake & ~ch_off);
+            if (!vdd_ok || (volt_bit && wr && addr[11:2] == 10'(12'h240 >> 2) && !wd[0])) {kept, lived} <= '0;
             for (int c = 0; c < NCH; c++) if (!ch_rst_n[c]) cold[c] <= !kept[c];
         end
 
@@ -180,8 +189,12 @@ module hbf_aon #(
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
-    // 9.2: the pin stays high at a shutdown, although no channel runs any more. The levels arrive a cycle apart.
-    a_trip: assert property (@(posedge clk) disable iff (!rst_n || bd_off) booted && $past(temp_range, 2) == 2'd3 && temp_range == 2'd3 |-> cattrip);
+    logic began;                                        // before that every register holds a random value
+    initial began = 1'b0;
+    always @(posedge clk) if (!rst_n) began <= 1'b1;
+    // 9.2: the pin stays high at a shutdown, although no channel runs any more. The levels arrive a cycle apart, and CATTRIP
+    // follows the end of the start by a cycle: a shutdown that is already there at that moment is judged one cycle later.
+    a_trip: assert property (@(posedge clk) disable iff (!rst_n || bd_off || !began) $past(booted) && $past(temp_range, 2) == 2'd3 && temp_range == 2'd3 |-> cattrip);
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

@@ -16,8 +16,10 @@
 //   RESET   their resets. When every part has told from its own clock that it is in reset, the main band of the PHY
 //           follows: a PHY that stops its clock with it cannot make us miss a reset
 //   FREE    resets end, *_on follows when they surely have; the PHY is let go last, so nothing arrives before
-// Requests that come in the meantime are carried out afterwards, as one of the strongest kind: 10 covers 01, 01 covers
-// 00. RESETBD_n and RESETSB_n break in everywhere, and take the same way from CUT on.
+// 10 covers 01, 01 covers 00. A request that comes before the resets end is served together with the one under way: in
+// ANSWER and DRAIN a stronger one takes over, with a full ANSWER of its own, and whatever this pass resets anyway is not
+// reset once more afterwards, when the host is already back at work. What is left is carried out afterwards, as one of
+// the strongest kind. RESETBD_n and RESETSB_n break in everywhere, and take the same way from CUT on.
 //
 // Power-up (7.4, figure 31): RESETBD_n is high from the beginning and says nothing. No channel starts before the
 // host has written "voltages are ready" and RESETBD_n has been low since then (or was low at that time).
@@ -122,12 +124,17 @@ module hbf_rst #(
         logic [2:0]       on, rst_n;
         logic             all;                          // this pass serves the pin
         logic [1:0]       req_q;
-        logic             request, pend, over;
+        logic             request, pend, take, over;    // take: this pass serves the request that waits
         logic [1:0]       kind, kind_nx;                // of the request that is carried out, and of the one that waits
         assign {ch_on[c], link_on[c], adp_on[c]}          = on;
         assign {ch_rst_n[c], link_rst_n[c], adp_rst_n[c]} = rst_n;
         assign over = left == '0;
         assign request = req_q == 2'b01 && rq_type[c] != 2'b11;
+        always_comb case (st)
+            S_RUN, S_ANSWER, S_DRAIN: take = pend;
+            S_CUT, S_RESET:           take = pend && ({kind_nx[1], kind_nx != 2'b00, 1'b1} & ~part) == '0;
+            default:                  take = 1'b0;      // the parts are alive again
+        endcase
 
         always_ff @(posedge clk or negedge aon_rst_n)
             if (!aon_rst_n) begin
@@ -136,8 +143,8 @@ module hbf_rst #(
                 req_q <= '0; pend <= 1'b0; kind <= '0; kind_nx <= '0; why <= C_POWER; cause[c] <= C_POWER;
             end else begin
                 req_q <= {req_q[0], rq_valid[c]};
-                if (request) pend <= 1'b1;
-                if (request) kind_nx <= pend && st != S_RUN && kind_nx > rq_type[c] ? kind_nx : rq_type[c];
+                pend  <= request || (pend && !take);
+                if (request) kind_nx <= pend && !take && kind_nx > rq_type[c] ? kind_nx : rq_type[c];
                 if (!over) left <= left - 1'b1;
 
                 if (bd_off && !(all && (st == S_CUT || st == S_RESET))) begin
@@ -147,10 +154,12 @@ module hbf_rst #(
                 end else case (st)
                     S_RUN: if (pend) begin
                         st   <= S_ANSWER; left <= CNT_W'(T_ANSWER);
-                        pend <= request;
                         kind <= kind_nx;
                     end
-                    S_ANSWER: if (over) begin
+                    S_ANSWER: if (take && kind_nx > kind) begin
+                        left <= CNT_W'(T_ANSWER);
+                        kind <= kind_nx;
+                    end else if (over) begin
                         st <= S_CUT; left <= CNT_W'(T_CUT);
                         case (kind)
                             2'b00:   begin part <= P_ADP; on <= ~P_ADP; why <= C_ADP; end
@@ -158,7 +167,10 @@ module hbf_rst #(
                             default: begin part <= P_CH;  on <= ~P_CH;  why <= C_CH;  end
                         endcase
                     end
-                    S_DRAIN: if (quiet[c] || over) begin
+                    S_DRAIN: if (take && kind_nx == 2'b10) begin    // the commands need not end any more
+                        st   <= S_ANSWER; left <= CNT_W'(T_ANSWER);
+                        kind <= kind_nx;
+                    end else if (quiet[c] || over) begin
                         st   <= S_CUT; left <= CNT_W'(T_CUT);
                         part <= quiet[c] ? P_LINK  : P_CH;
                         on   <= quiet[c] ? ~P_LINK : ~P_CH;

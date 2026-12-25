@@ -129,7 +129,7 @@ module npu_end #(
         .a_pl_rx_active_req(f_rx_req), .a_pl_stallreq(f_stallreq), .a_pl_trdy(f_trdy), .a_pl_valid(f_valid), .a_pl_flit_cancel(f_cancel),
         .pl_state_sts(p_state), .pl_inband_pres(p_inband), .pl_clk_req(p_clk_req), .pl_wake_ack(p_wake_ack),
         .pl_rx_active_req(p_rx_req), .pl_stallreq(p_stallreq), .pl_trdy(p_trdy), .pl_valid(p_valid), .pl_flit_cancel(p_cancel),
-        .lp_stallack(l_stallack));
+        .lp_stallack(l_stallack), .lp_wake_req(l_wake_req), .lp_clk_ack(l_clk_ack), .lp_rx_active_sts(l_rx_sts));
 
     logic [3:0]        ar_valid, ar_ready, r_valid, r_ready, r_last, aw_valid, aw_ready, w_valid, w_ready, w_last, b_valid, b_ready;
     logic [3:0][13:0]  ar_id, r_id, aw_id, b_id;

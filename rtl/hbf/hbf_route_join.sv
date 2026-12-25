@@ -20,7 +20,8 @@ module hbf_route_join #(
 
     output logic                o_valid,
     input  wire                 o_ready,
-    output logic [W-1:0]        o_data
+    output logic [W-1:0]        o_data,
+    output logic                o_left          // something stands in here, also while it is thrown away
 );
     logic [2:0]   sel;                          // one-hot
     logic         q_ready, q_valid, take, mid;
@@ -50,5 +51,6 @@ module hbf_route_join #(
         .clk, .rst_n, .i_valid(|(i_valid & sel)), .i_ready(q_ready), .i_data(mix),
         .o_valid(q_valid), .o_ready(o_ready || drop), .o_data);
     assign o_valid = q_valid && !drop;
+    assign o_left  = q_valid;
 endmodule
 `default_nettype wire

@@ -18,6 +18,20 @@ proc put {name layer x y} {
   odb::dbBox_create $pin $l {*}[lmap v $r { ord::microns_to_dbu [format %.3f $v] }]
   $pin setPlacementStatus FIRM
 }
+# Synthesis puts a buffer between a macro and a port of one bit. The macro drives the port itself, and
+# at the edge of the block is no room for a cell.
+proc drop_port_buffers {} {
+  set names {}
+  foreach bterm [[ord::get_db_block] getBTerms] {
+    if {[$bterm getIoType] ne "OUTPUT"} { continue }
+    foreach it [[$bterm getNet] getITerms] {
+      set inst [$it getInst]
+      if {[$it isOutputSignal] && [string match "BUF*" [[$inst getMaster] getName]]} { lappend names [$inst getName] }
+    }
+  }
+  if {[llength $names]} { remove_buffers {*}$names }
+  puts "[llength $names] buffers in front of ports removed"
+}
 # centre of the macro pin on the net of a port
 proc opposite {bterm} {
   foreach it [[$bterm getNet] getITerms] {

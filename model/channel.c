@@ -4,7 +4,8 @@
 // tile A at link rate, any other group goes to an HBM ring and from there to tile B. Writes
 // for the layer in work go before reads; with `yields`, writes for a later layer wait for the
 // reads of the older one. The last `pins` experts of every layer live in HBM: they never come
-// over the link, tile B reads them when the ring needs nothing. Units: bytes and microseconds.
+// over the link, tile B reads them when the ring needs nothing. A part holds one of `slots` places from the
+// request to the flash until it has been used; places become free in the order of the stream. Units: bytes and microseconds.
 #include <stdlib.h>
 
 #define NEVER 1e30
@@ -58,23 +59,27 @@ static double pinned(work_t *w, int *L, int per_s, double b) {
 // size[2]: bytes of a part on this channel, grp[2]: bytes of a group. out: us per layer, share of the link, ring peak, share through HBM
 // Reads and writes take turns on HBM: hbm[2] is its rate when it only reads and when it only writes, share[L] the part of its
 // time that this stream may use while attention runs before layer L; in the rest of the time it has all of it.
-int channel(const double *gaps, int layers, int experts, const double *size, const double *grp, int stage, int yields, int pins, const double *hbm,
+int channel(const double *gaps, int layers, int experts, const double *size, const double *grp, int stage, int yields, int pins, int slots, const double *hbm,
             const double *share, double ring, double link, double tile, double buf_cap, double gather, double dt, int warm, double *out) {
     long all = 2L * layers * experts, parts = 2L * layers * (experts - pins), i = 0;       // in the model, in the stream
     work_t w = {layers, experts, experts - pins, malloc(layers * sizeof(int)), malloc(all * sizeof(double)), malloc(all * sizeof(double)), 0, dt, gather, gaps[0], gaps, 0};
     staged_t *s = malloc(parts * sizeof(staged_t));
-    double *marks = calloc(layers, sizeof(double));
+    double *marks = calloc(layers, sizeof(double)), *upto = malloc((parts + 1) * sizeof(double));    // upto[j]: bytes of the stream before part j
+    long f = 0;                                         // oldest part of the stream that still has its place
     int n_s = 0, per = 2 * experts, per_s = per - 2 * pins, rc = 0, L_p = pins ? 0 : layers;      // L_p: oldest layer with pinned parts to do
     for (int L = 0; L < layers; L++) w.todo[L] = per;
     for (long p = 0; p < all; p++) w.ready[p] = p < per && p % 2 == 0 ? gaps[0] : NEVER, w.left[p] = size[p % 2];
+    upto[0] = 0;
+    for (long j = 0; j < parts; j++) upto[j + 1] = upto[j] + size[part_at(&w, j) % 2];
     const double rd = hbm[0], wr = hbm[1];
     double total = (double)layers * (experts - pins) * (size[0] + size[1]), buf = 0, arrived = 0, used = 0, peak = 0, through = 0, t_end = -1;
     double g_left = 0, p_left = size[0];
     int mode = 0;                                       // of the current group: 0 not known, 1 live, 2 to the ring
 
     while (i < parts || n_s || L_p < layers) {
-        if (arrived < total) {
-            double n = min(min(link * dt, buf_cap - buf), total - arrived);
+        while (f < parts && w.left[part_at(&w, f)] < 1) f++;
+        if (arrived < total) {                          // nothing is asked for that has no place
+            double n = min(min(link * dt, buf_cap - buf), (f + slots < parts ? upto[f + slots] : total) - arrived);
             buf += n, arrived += n;
             if (arrived >= total - 1 && t_end < 0) t_end = w.t + dt;
         }
@@ -141,6 +146,6 @@ int channel(const double *gaps, int layers, int experts, const double *size, con
     } else
         out[0] = t_end / layers, out[1] = total / link / t_end;
     out[2] = peak, out[3] = through / total;
-    free(w.todo), free(w.ready), free(w.left), free(s), free(marks);
+    free(w.todo), free(w.ready), free(w.left), free(s), free(marks), free(upto);
     return rc;
 }

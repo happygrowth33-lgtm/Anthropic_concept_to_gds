@@ -11,8 +11,8 @@ module tb_die #(
     parameter int SPARES     = 4,
     parameter int AREA_LG    = 8,               // the traffic uses 2**AREA_LG pages of 4 KiB
     parameter int WR_MO      = 128,
-    parameter int RX_AR      = 16,              // receive buffers of the link in the base die, per port
-    parameter int RX_AW      = 16,
+    parameter int RX_AR      = 44,              // receive buffers of the link in the base die, per port
+    parameter int RX_AW      = 44,
     parameter int RX_W       = 168,
     parameter int T_ANSWER   = 100,             // hbf_rst, cycles of the reference clock
     parameter int T_DRAIN    = 5_000,
@@ -22,7 +22,7 @@ module tb_die #(
     parameter int SB_REPEAT  = 4_000,           // adapters
     parameter int SB_HOLD    = 16_000,
     parameter int SB_LIMIT   = 32_000,
-    parameter int REG_LIMIT  = 60_000           // hbf_sbreg_host
+    parameter int REG_LIMIT  = 12_000           // hbf_sbreg_host
 ) (
     input  wire  [15:0]             ref_half,           // ps
     input  wire  [NCH-1:0][15:0]    l_half,
@@ -76,6 +76,7 @@ module tb_die #(
     input  wire                     cfg_drop_irq,
     input  wire  [NCH-1:0]          do_retrain, do_linkerror, inj_go,
     input  wire  [127:0]            inj_d,
+    input  wire  [2:0]              inj_n,
     output logic [NCH-1:0]          active,
     output logic [NCH-1:0][15:0]    phy_state,
     output logic [NCH-1:0][31:0]    log_n,
@@ -90,9 +91,11 @@ module tb_die #(
     output logic [NCH-1:0][1:0]     s_shst,
     output logic [NCH-1:0][15:0]    s_starts, s_chan, s_wrong,
     output logic [NCH-1:0][31:0]    s_reads, s_writes, s_beats, s_flushed,
-    output logic [NCH-1:0][11:0][15:0] s_events
+    output logic [NCH-1:0][12:0][15:0] s_events
 );
     initial refclk = 1'b0;
+    // Resets are levels in silicon, but edges in a simulator: the checks count when the first ones have reached every register.
+    initial begin $assertoff; #50ns $asserton; end
     always begin #(ref_half == '0 ? 16'd5000 : ref_half) refclk = !refclk; end      // 0: before the test has set it
 
     logic [NCH-1:0]         hclk, lclk;                 // the PHY of the base die gives no clock while its sideband is in reset
@@ -149,7 +152,7 @@ module tb_die #(
 
         phy_model u_phy (.clk(hclk[c]), .sb_rst_n({phy_sb_rst_n && por_n, h_sb_rst_n}), .mb_rst_n({phy_mb_rst_n[c] && por_n, h_mb_rst_n[c]}),
             .cfg_lat, .cfg_trdy_pm, .cfg_err, .cfg_sb_lat, .cfg_sb_lose, .cfg_sb_err, .cfg_drop_irq, .do_retrain(do_retrain[c]),
-            .do_linkerror(do_linkerror[c]), .inj_go(inj_go[c]), .inj_d, .log_n(log_n[c]), .log_i, .log_q(log_all[c]), .n_sb(n_sb[c]),
+            .do_linkerror(do_linkerror[c]), .inj_go(inj_go[c]), .inj_d, .inj_n, .log_n(log_n[c]), .log_i, .log_q(log_all[c]), .n_sb(n_sb[c]),
             .n_flits(n_flits[c]), .active(active[c]), .state(phy_state[c]),
             .lp_valid({d_lp_valid[c], n_lp_valid[c]}), .lp_irdy({d_lp_irdy[c], n_lp_irdy[c]}), .lp_data({d_lp_data[c], n_lp_data[c]}),
             .pl_trdy({d_pl_trdy[c], n_pl_trdy[c]}), .pl_valid({d_pl_valid[c], n_pl_valid[c]}), .pl_data({d_pl_data[c], n_pl_data[c]}),

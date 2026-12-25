@@ -4,6 +4,7 @@ Every result is compared with exact integers. The runs differ in how long the to
 of a layer take to arrive (attention) and in whether the stream may pass through HBM.
   MODEL=<m4, v41f, v4pro, ..., small, small32>  shape of the experts and numbers per scale, see m4.py
   PACK=<LAYERS x EXPERTS>  experts lie one behind the other in flash (MEM_LG large enough), otherwise each starts on the same plane
+  SEQ=1  with PACK: the parts lie in the order in which they are read (needs RES=0), so no plane is asked for more pages than its neighbours
   ATT=<fractions of a layer's stream time>  STAGE=<0,1>  LAYERS, EXPERTS  TR, SENSE  HRATE=<HBM bytes per cycle>
   RING=<fractions of a layer the ring may hold, default all of 2**HA_W words>  TOK=<tokens per expert>
   FIRST=<fraction of a layer before the first tokens, stands for draft model and dense layers>
@@ -56,6 +57,7 @@ async def run(dut, name, att=0.0, stage=1, hrate=205, layers=LAYERS, experts=EXP
     c, (w, x) = shape_cfg(), m4.stream_case(SHAPE, tok, sets=sets)
     lots = [0 if nil and e % nil == nil - 1 else nlots if hot and e % hot == 0 else 1 for e in range(experts)]
     pages = sum(c["pages"])
+    assert experts <= 128, "tb_m4.sv keeps account of 128 experts per layer (NE)"
     layer_ns = (experts - res) * pages * 4 * 4096 / 192     # what the link needs for one layer
     words = 1 << P.get("HA_W", 15)
     if ring:
@@ -65,7 +67,7 @@ async def run(dut, name, att=0.0, stage=1, hrate=205, layers=LAYERS, experts=EXP
     for k, val in dict(cfg_stage=stage, cfg_ring=words, cfg_s32=int(m4.PER == 32), cfg_grps=v(c["grps"], 6), cfg_units=v(c["units"], 7), cfg_pad=v(c["pad"], 6),
                        cfg_pages=v(c["pages"], 16), cfg_tr=tr, cfg_tr_blk=sense[1], cfg_tr_wl=sense[0],
                        cfg_lat=100, cfg_rate=192, cfg_hrate=hrate, cfg_hlat=hlat, cfg_hstop=hstop, cfg_retry_pm=retry, cfg_layers=layers,
-                       cfg_experts=experts, cfg_first=round(first * layer_ns), cfg_att=round(att * layer_ns), cfg_gather=gather, cfg_pause=pause, cfg_pitch=m4.PITCH, cfg_tok=tok, cfg_hot=hot, cfg_lots=nlots, cfg_nil=nil,
+                       cfg_experts=experts, cfg_first=round(first * layer_ns), cfg_att=round(att * layer_ns), cfg_gather=gather, cfg_pause=pause, cfg_pitch=m4.PITCH, cfg_seq=m4.SEQ, cfg_tok=tok, cfg_hot=hot, cfg_lots=nlots, cfg_nil=nil,
                        cfg_res=res, cfg_words=sum(c["beats"]), cfg_down=c["beats"][0],
                        go=0, x_we=0, rst_n=0).items():
         getattr(dut, k).value = val
@@ -120,11 +122,11 @@ async def run(dut, name, att=0.0, stage=1, hrate=205, layers=LAYERS, experts=EXP
     assert int(dut.n_hr.value) * 256 == staged or hot or nil or res
     trace = [list(map(int, ln.split())) for ln in (WORK / "y.hex.trace").read_text().split("\n")[:-1]]
     start = max(i for i, r in enumerate(trace) if r[0] == 0)
-    rows.append(dict(case=name, model=m4.MODEL, tr_ns=tr, tr_wl=sense[0], tr_blk=sense[1], planes=4 << P.get("BANK_LG", 5), rows=ROWS, tokens=tok,
+    rows.append(dict(case=name, sources=E("SOURCES"), date=E("DATE"), slots=int(E("SLOTS")), model=m4.MODEL, tr_ns=tr, tr_wl=sense[0], tr_blk=sense[1], planes=4 << P.get("BANK_LG", 5), rows=ROWS, tokens=tok,
                      layers=layers, experts=experts, layer_us=round(layer_ns / 1000, 1), first=first, att=att, stage=stage, hbm_gbs=hrate, ring_mb=round(words * 256 / 1e6, 2),
                      **(dict(hot=hot, lots=nlots) if hot else {}), **(dict(nil=nil) if nil else {}), **(dict(res=res) if res else {}),
                      hbf_gbs=round(total / span, 1), stack_tbs=round(total / span * 16 / 1000, 2), staged_share=round(staged / total, 4),
-                     finish_us=round((int(dut.cycles.value) - t0) / 1000, 1), results=want * 32,
+                     finish_us=round((int(dut.cycles.value) - t0) / 1000, 1), results=len(keys) * 32, wrong=bad, order="as read" if m4.SEQ else "expert by expert" if m4.PACK else "all from the same plane",
                      stack_tflops=round(2 * layers * sum(lots) * tok * sum(o * i for o, i in SHAPE) / span * 16 / 1000, 1),
                      trace=[r[1:] for r in trace[start:]]))
     OUT.write_text("[" + ",\n ".join(json.dumps(r) for r in rows) + "]\n")
@@ -143,9 +145,9 @@ if E("FUNC"):                                           # short runs that visit 
              ("lots_apart", dict(att=0.25, hot=1, nlots=3, pause=1000, hstop=5)),
              ("lots_quick", dict(att=0.25, hot=1, nlots=3, pause=1000, hlat=4, hrate=1000)),
              ("nobody", dict(att=0.6, nil=2)), ("nobody_no_hbm", dict(att=0.3, stage=0, nil=3)),
-             # a slot used again: its last part, wanted by nobody, left groups in the ring (expert 1 of a layer), the next one, 64 parts
-             # later, has its tokens before its weights (expert 6)
-             ("slots_again", dict(att=0.4, nil=2, experts=9, layers=6)),
+             # a slot used again: its last part, wanted by nobody, left groups in the ring (experts 5 and 7 of a layer), the next one, 128 parts
+             # later, has its tokens before its weights (experts 6 and 8, seven layers on)
+             ("slots_again", dict(att=0.4, nil=2, experts=9, layers=9)),
              # some experts stay in HBM: alone with the stream, with staging, with lots and without tokens
              ("res_live", dict(att=0.0, gather=0, res=2)), ("res_staged", dict(att=0.5, res=2)), ("res_no_ring", dict(att=0.3, stage=0, res=3)),
              ("res_lots", dict(att=0.4, res=3, hot=2, nlots=3, nil=5)), ("res_most", dict(att=0.5, res=5, hrate=512))]

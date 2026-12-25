@@ -38,6 +38,14 @@ package hbm4_pkg;
         logic [63:0] e_act, e_rd, e_wr, e_ref, e_bg;        // pJ
     } stat_t;
 
+    // +pin_rate and +preset replace the parameters RATE and PRESET, so one program serves all of them.
+    function automatic int run_rate(input int rate);
+        if ($value$plusargs("pin_rate=%d", run_rate) == 0) run_rate = rate;
+    endfunction
+    function automatic int run_preset(input int preset);
+        if ($value$plusargs("preset=%d", run_preset) == 0) run_preset = preset;
+    endfunction
+
     // Contents of a cell that was never written: a function of its place in the stack.
     function automatic logic [255:0] init_cell(input int pc, input int key);
         logic [31:0] x;
@@ -49,7 +57,8 @@ package hbm4_pkg;
     function automatic int cell_key(input logic [1:0] sid, input logic bg, input logic [2:0] ba, input logic [13:0] row, input logic [4:0] col);
         return int'({7'd0, sid, bg, ba, row, col});
     endfunction
-    // the cell of a word under the address map of the controller, written a second time with plain divisions
+
+    // The cell of a word under the address map of the controller, written a second time with plain divisions
     function automatic int word_key(input int a, input int n_sid);
         int chunk;
         chunk = a / 64;

@@ -11,7 +11,7 @@ import ref_boot as rb
 from test_hbf_boot import FROM_MARKS, GIVEN_UP, KEPT, KILL, LOST, MARK, NEWDEV, POKE, SZ, WARM, Bench, same
 
 TR, TPROG, TERS, TUP, TRST = 2_000, 75_000, 3_000_000, 100_000, 10_000             # ns
-WALK = 60_000                                                                       # stand-in for the walk of hbf_blk, cycles
+WALK = 42_115                                       # cycles that the walk of hbf_blk takes, results/hbf_blk_times.json
 STAGES = int(dict(p.split("=") for p in os.environ["HBF_PARAMS"].split(",")).get("STAGES", 4))
 
 
@@ -54,7 +54,7 @@ async def start_times(dut):
     for p, bad in marks.items():
         for x in bad:
             await b.bk(MARK, SZ.page(x, 0, p), 1)
-    out = {}
+    out, wrong = {}, []
 
     async def run(kind, st):
         t0 = get_sim_time("ns")
@@ -66,7 +66,8 @@ async def start_times(dut):
         out[kind] = {"simulated_us": round(t / 1e3, 1), "calculated_us": round(c / 1e3, 1)}
         dut._log.info(f"{kind}: run after {t / 1e3:.1f} us, calculated {c / 1e3:.1f} us; {int(dut.n_erase.value)} erases, "
                       f"{int(dut.n_prog.value)} programs of table blocks")
-        assert abs(t - c) < 0.1 * c, (kind, t, c)
+        if abs(t - c) > 0.1 * c:
+            wrong.append((kind, t, c))
 
     dut.rst_n.value = 1
     await run("new", NEWDEV)
@@ -93,3 +94,4 @@ async def start_times(dut):
            "command": os.environ["COMMAND"]}
     path = Path(os.environ["RESULTS"]) / "hbf_boot_times.json"
     path.write_text(json.dumps(row, indent=1) + "\n")
+    assert not wrong, f"more than 10 % beside the calculation: {wrong}"

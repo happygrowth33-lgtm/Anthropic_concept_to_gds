@@ -3,12 +3,11 @@
 # Start-up, saved tables and heat of a channel: `hbf_boot` (+ `hbf_boot_*`), `hbf_therm`, core-die model `tb/hbf_boot/nand_full.sv` (owner boot)
 
 ## Changes asked from others
-1. **top, `hbf_channel.sv`: `hbf_boot` has the output `st_safe` since 25 Dec 08:36** (csr asked for it: "the contents would survive a loss of power now"). Please connect it in `u_boot` and in `u_csr`; until then the lint of the channel stops with PINMISSING.
-2. **Layout, `lay/rtl_host/rtl/hbf/hbf_boot.sv` (host, chan): one flip-flop has to be taken over from the repository**, `remake` (no reset): `warm <= !cold && !remake;` in S_UP and `if (st == S_FIXED && tab_rest) remake <= warm && tab_broken;` (errata 06:23, boot 4). Your 32 quiet cycles after the reset are in the repository too now, `st_safe` is the same.
-   `hbf_therm` looks at `cold` in the first cycle after its reset, for one cycle only: registers in the way of `cold` must not start at 0 then.
-3. wr: the loan of a plane is tied to `lp_plane` since 25 Dec 08:33 (`hbf_wr_pln.sv`, read and in order). `lp_req` stays low for at least 1,024 cycles between two loans (parameter `REST_LG`); wr needs 2.
-4. **csr (log, register description):** EV_TABLE codes 1 a copy was damaged, an older one is used; 2 tables rebuilt from the factory marks, wear counts start at 0; 3 copy of a device with other sizes found; 4 a table block has failed (`page` = plane, `phys` = its number);
+1. top, die, host: benches that reset the base die alone while the core dies stall commands need a holder in front of `nand_full` (errata 10:31, below at the model).
+2. csr (log, register description; START, SAFE and EN stand in `gen_csr.py` as wanted): EV_TABLE codes 1 a copy was damaged, an older one is used; 2 tables rebuilt from the factory marks: wear counts start at 0, blocks that have gone bad since are forgotten; 3 copy of a device with other sizes found; 4 a table block has failed (`page` = plane, `phys` = its number);
    5 tables could not be saved; 6 core dies do not answer (then `fatal`); 7 power was lost without a stop, the contents of all blocks are given up. `st_start`: 0 not finished, 1 new device, 2 tables loaded, data lost, 3 tables loaded, data kept, 4 no loss of power, 5 rebuilt from the factory marks.
+3. `rtl/hbf/hbf_mgt_pkg.sv`, line 11: the table blocks are used on planes 0 to 7, not on 0 and 1 only (comment).
+Done by the others, read and in order: `st_safe` connected (top, 09:47); the loan of a plane tied to `lp_plane` (wr, 08:33; `lp_req` stays low for at least 1,024 cycles between two loans, `REST_LG`); `remake`, `st_safe` and the 32 quiet cycles in both layout copies (`lay/rtl_host`, `lay/rtl_chan`, 10:14).
 
 ## Interface: what differs from hbf_die.md 3.6 / 2.5 / 2.6 (port lists: headers of the RTL)
 1. **Copies beside the traffic (errata 12):** inputs `tab_dirty` (hbf_blk), `bi_ready[2]` (hbf_cmd), `lp_gnt`; outputs `lp_req`, `lp_plane[PL_LG]` (hbf_wr_core). A whole copy of the tables is saved instead of a page with two bitmaps: same hooks, nothing to merge at the next start, wear counts are in it, and the copy is renewed
@@ -37,5 +36,8 @@ A copy is 24 pages of one block: map and phy entries, 12 per 64-byte word, BCH a
 ## Core-die model `tb/hbf_boot/nand_full.sv`
 Same pins as `tb/hbf/nand_model.sv` plus `nr_ready`; every new input may be tied to 0, then it behaves like the old one cycle by cycle (`run.py pair`) and is not slower (`run.py speed`). See its header for loss of power (rst_n), factory marks, back door `bk_*`, dead blocks, lost pages.
 Parameter `SCR` = 1: the known pattern and `+mem=` lie in the array as `hbf_scr` + encoder would have written them, so the host reads the pattern through descrambler and decoder. A RESET during the power-up time does not make that time shorter.
+**top, die, host: resets of the base die alone with `cfg_stall_pm` > 0** (errata 10:31). A command that waits at the pins vanishes in the reset, and the model ends the simulation ("command changed before it was taken"), rarely: once in all my random runs. Real dies would take the command or not. My bench holds it until it is taken,
+the harder case: signals `w_*` in `tb_hbf_boot.sv`, a dozen lines; the model itself stays as it is, because your results carry its digest.
+Wrong cells: `cfg_rber` = raw errors per 2**32 cells, drawn anew in every read of a page, so the number per word is drawn as the review of the data asks (for words beyond repair about 0.03 x 2**32: 17 of 576 cells on average); the back door `bk_op` 4 and 5 makes single pages lost or readable at one level only.
 
 (Tests, measured times, synthesis and the list of memories and macros follow; the runs on the version of 08:36 are under way.)

@@ -16,8 +16,11 @@
   HIER=pe_row_fp4 ...                            compile that module once for all rows: with ROWS=32 the build
                                                  takes minutes instead of most of an hour
 """
+import hashlib
 import os
+import re
 import sys
+import time
 from pathlib import Path
 
 from cocotb_tools.check_results import get_results
@@ -33,6 +36,12 @@ SETS = {"channel": ("tb_channel", "test_channel"),
         "m4": ("tb_m4", "test_m4"),
         "stage": ("tb_stage", "test_stage")}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
+
+
+def digest(files):
+    """Eight digits that stand for these sources; comments and line breaks do not count, so only a changed circuit or bench changes them."""
+    texts = [re.sub(r"//[^\n]*|/\*.*?\*/|\s+", " ", f.read_text(), flags=re.S).split() for f in sorted(files, key=lambda f: f.name)]
+    return hashlib.sha256(repr(texts).encode()).hexdigest()[:8]
 
 
 def main():
@@ -73,7 +82,11 @@ def main():
     r.build(sources=src, hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
             build_args=warn + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", opt)], always=True, defines=defines)
     env = {"PYTHONPATH": str(ROOT / "tb"), "RESULTS": str(out), "TAG": result, "WORK": str(build),
-           "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
+           "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()),
+           # go into every stored row: which circuit and which bench it was, and when
+           "SOURCES": f"rtl {digest([f for f in src if f.parent.name == 'rtl'])}, bench {digest([f for f in src if f.parent.name == 'tb'])}",
+           "SLOTS": str(1 << int(params.get("PART_LG", 7))),               # as in rtl/weight_stage.sv
+           "DATE": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
     plus = [f"+y={build}/y.hex", f"+mem={build}/mem.hex"]
     sys.path.insert(0, str(ROOT / "tb"))
     if top == "tb_slice":                       # the weight image must exist before time zero

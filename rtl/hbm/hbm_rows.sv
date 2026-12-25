@@ -7,8 +7,8 @@
 // Writes and reads of the ring are opened in their order, a write not before a write phase is near.
 // In a write phase and shortly before, port R leaves the next PATH bank pairs of the write stream
 // alone and holds fewer rows. Otherwise a fast write stream would catch up with the reads and follow
-// them from row to row at their speed. How long a row of port R gives way is limited, so no write
-// stream can shut the reads out.
+// them from row to row at their speed. Port R gives way for a limited time only; after that it stays
+// free until its next row is out of the way, so no write stream can shut the reads out.
 // Blocks of port K are opened oldest first among those whose bank pair is free, in turns with the
 // ring, and not in the bank pairs that the ring reaches next, because a row that waits there would
 // stop it. Up to K_AHEAD blocks wait in open rows while port K is served; otherwise one row is
@@ -184,11 +184,12 @@ module hbm_rows
     logic [PB_W-1:0]    k_old_pb, pre_pb;
     logic [ROW_W-1:0]   k_old_row;
     logic               r_meets, w_meets;           // next row of the ring is in an open bank pair
-    logic               r_next, r_yields;           // port R could open a row, but leaves it to the writes
+    logic               r_next, r_way, r_yields;    // port R could open a row; it is in the way of the writes; it waits for them
     logic [HELD_W:0]    r_held;                     // for so many cycles; the top bit ends it
     assign w_waits  = wq_v && wq.rdy && wq.sealed && !wq.act && w_open;
     assign r_next   = rq_v && rq.rdy && !rq.act && int'(r_open) < (w_open ? R_FEW : R_AHEAD);
-    assign r_yields = ((w_waits && wq.pb == rq.pb) || (w_open && w_path[rq.pb])) && !r_held[HELD_W];
+    assign r_way    = (w_waits && wq.pb == rq.pb) || (w_open && w_path[rq.pb]);
+    assign r_yields = r_way && !r_held[HELD_W];
     assign r_meets  = r_next && st[rq.pb] == B_OPEN;
     assign w_meets  = w_waits && st[wq.pb] == B_OPEN;
     always_comb begin
@@ -221,8 +222,8 @@ module hbm_rows
             rq_v   <= rj[r_ptr].v;
             wc_v   <= w_waits && bank_ok[wq.pb] && !urgent;
             rc_v   <= r_next && bank_ok[rq.pb] && !urgent && !r_yields;
-            if (!rq_v || (claim && claim_src == SRC_R)) r_held <= '0;
-            else if (r_next && r_yields)                r_held <= r_held + 1'b1;
+            if (!rq_v || (r_next && !r_way)) r_held <= '0;
+            else if (r_next && r_yields)     r_held <= r_held + 1'b1;
             for (int i = 0; i < KS; i++)
                 k_ok[i] <= kj[i].v && kj[i].rdy && !kj[i].act && bank_ok[kj[i].pb] && (k_late || !(k_run ? near[kj[i].pb] : far[kj[i].pb]));
             kc_v   <= k_ok != '0 && int'(k_open) < (k_late ? 2 * K_AHEAD : w_behind && rq_v ? 0 : k_run ? K_AHEAD : 1) && !urgent;
@@ -303,11 +304,13 @@ module hbm_rows
     function automatic int in_order(input int pb);
         return (pb >> BA_W) + N_SID * (pb % (1 << BA_W));
     endfunction
-    always_ff @(posedge clk) begin
-        for (int p = 0; p < NP; p++) begin
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) {w_at, r_at} <= '0;             // a stream counts as running before it has opened its first row
+        else for (int p = 0; p < NP; p++) begin
             if (claim && claim_src == SRC_W) w_at[in_order(p)] <= op_pb == PB_W'(p);
             if (claim && claim_src == SRC_R) r_at[in_order(p)] <= op_pb == PB_W'(p);
         end
+    always_ff @(posedge clk) begin
         w_run <= 1'b0;
         r_run <= 1'b0;
         for (int i = 0; i < WJ; i++) if (wj[i].v) w_run <= 1'b1;

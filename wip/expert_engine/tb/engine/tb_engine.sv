@@ -30,6 +30,7 @@ module tb_engine import eng_pkg::*; #(
     // models
     input  wire  [15:0]         cfg_tr, cfg_lat,
     input  wire  [9:0]          cfg_rate, cfg_retry_pm, cfg_stall_pm, cfg_hrate, cfg_hlat, cfg_hstop,
+    input  wire  [9:0]          cfg_wstop,      // chance in 1,024 cycles that HBM takes no writes for a time and goes on with reads
     input  wire  [7:0]          cfg_rest,       // chance in 256 that the reader of the sums, the store or the router rest
     input  wire  [31:0]         cfg_seed,
     input  wire  [31:0]         cfg_layers, cfg_tokens, cfg_lines, cfg_att,
@@ -77,8 +78,11 @@ module tb_engine import eng_pkg::*; #(
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) rnd <= cfg_seed;
         else        rnd <= rnd * 32'd69069 + 32'd1;
+    function automatic logic [31:0] dice(input int salt);
+        return (rnd ^ 32'(salt * 32'h9E3779B1)) * 32'h85EBCA77;
+    endfunction
     function automatic logic rest(input int salt);
-        automatic logic [31:0] h = (rnd ^ 32'(salt * 32'h9E3779B1)) * 32'h85EBCA77;
+        automatic logic [31:0] h = dice(salt);
         return h[31:24] < cfg_rest;
     endfunction
 
@@ -93,8 +97,18 @@ module tb_engine import eng_pkg::*; #(
             .cfg_stall_pm, .cfg_bad_page(24'hFFFFFF), .cfg_use_mem(1'b1),
             .ar_valid(ar_valid[i]), .ar_ready(ar_ready[i]), .ar_id(ar_id[i]), .ar_addr(ara), .ar_len(ar_len[i]), .ar_user(ar_user[i]),
             .r_valid(r_valid[i]), .r_ready(r_ready[i]), .r_id(r_id[i]), .r_data(r_data[i]), .r_user(r_user[i]), .viol(viol[i]), .senses(), .opens(), .sense_ns());
+        logic       w_rdy;
+        logic [8:0] w_stop;                     // so long no writes
+        always_ff @(posedge clk or negedge rst_n)
+            if (!rst_n)            w_stop <= '0;
+            else if (w_stop != '0) w_stop <= w_stop - 1'b1;
+            else begin
+                automatic logic [31:0] h = dice(100 + i);
+                if (h[31:22] < cfg_wstop) w_stop <= h[21:13];
+            end
+        assign hw_ready[i] = w_rdy && w_stop == '0;
         hbm_model #(.A_W(HAD_W)) u_hbm (
-            .clk, .rst_n, .cfg_rate(cfg_hrate), .cfg_lat(cfg_hlat), .cfg_stop_pm(cfg_hstop), .w_valid(hw_valid[i]), .w_ready(hw_ready[i]), .w_addr(hw_addr[i]), .w_data(hw_data[i]),
+            .clk, .rst_n, .cfg_rate(cfg_hrate), .cfg_lat(cfg_hlat), .cfg_stop_pm(cfg_hstop), .w_valid(hw_valid[i] && w_stop == '0), .w_ready(w_rdy), .w_addr(hw_addr[i]), .w_data(hw_data[i]),
             .r_valid(hr_valid[i]), .r_ready(hr_ready[i]), .r_addr(hr_addr[i]), .d_valid(hd_valid[i]), .d_data(hd_data[i]), .n_w(hw[i]), .n_r(hr[i]));
         always @(posedge load) begin
             $readmemh({dir, "/flash.hex"}, u_hbf.mem);

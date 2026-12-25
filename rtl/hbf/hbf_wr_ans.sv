@@ -131,7 +131,8 @@ module hbf_wr_ans
     logic [CM_LG:0] fr_n;                       // in the list
     logic [CM_LG:0] left;                       // free slots, also the next one and the one on its way there
     logic           fr_pend, fr_push, al_go;
-    slot_t          p2_s;
+    slot_t          p2_s;                       // the slot of the operation in c2, below
+    logic           p2_free;                    // ... which gives the slot back
     assign fr_push  = p2_free;
     assign fr_we    = !up ? ini < (SW+1)'(NC) : fr_push;
     assign fr_waddr = up ? fr_wp : slot_t'(ini);
@@ -173,7 +174,8 @@ module hbf_wr_ans
     logic [1:0]             ch_i, ls_i, rf_i;
     slot_t                  s0;
     assign free0 = up && !p1_v;
-    assign al_go = al_valid && fs_valid && free0 && !p2_ans;
+    assign al_ready = fs_valid && free0 && !p2_ans;                 // without al_valid: no way from hbf_wr_dir and back in one cycle
+    assign al_go    = al_valid && al_ready;
     assign ch_rq = ch_v & room;
     assign ls_rq = ls_v & room & ~ch_v;
     assign rf_rq = rf_valid & room & ~ch_v;
@@ -182,7 +184,6 @@ module hbf_wr_ans
     assign go_ls = go && !ch_any && ls_any;
     assign go_rf = go && !ch_any && !ls_any && rf_any && (!wk_v || turn);
     assign go_wk = go && !ch_any && !ls_any && wk_v && (!rf_any || !turn);
-    assign al_ready = al_go;
     hbf_rr #(.N(4)) u_ch (.clk, .rst_n, .req(ch_rq), .any(ch_any), .idx(ch_i), .done(go_ch), .done_idx(ch_i));
     hbf_rr #(.N(4)) u_ls (.clk, .rst_n, .req(ls_rq), .any(ls_any), .idx(ls_i), .done(go_ls), .done_idx(ls_i));
     hbf_rr #(.N(4)) u_rf (.clk, .rst_n, .req(rf_rq), .any(rf_any), .idx(rf_i), .done(go_rf), .done_idx(rf_i));
@@ -286,7 +287,7 @@ module hbf_wr_ans
     assign idn_raddr = p1_s;
 
     // ------------------------------------------------------------ c2
-    logic                   p2_free, p2_app, more;      // more: another command of its class waits
+    logic                   p2_app, more;               // more: another command of its class waits
     logic [1:0]             p2_port;
     logic [ID_W-1:0]        p2_id;
     logic [CL_W-1:0]        p2_k;

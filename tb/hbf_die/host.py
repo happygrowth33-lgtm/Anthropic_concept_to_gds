@@ -53,6 +53,8 @@ class Die:
         self.rng = random.Random(cocotb.RANDOM_SEED)
         self.mirror = {}
         self.epoch = 0                              # goes up when the whole die is reset
+        self.tries = 1                              # accesses over the sideband: how often, if no completion comes
+        self.late = 0                               # how often none came
         self.lock = Lock()
         self.reg_lock = [Lock() for _ in self.all]
         self.cmd_lock = [Lock() for _ in self.all]
@@ -79,6 +81,11 @@ class Die:
     def turn(self, name, c):
         self.put(name, (self.mirror.get(name, 0) >> c & 1) ^ 1, c)
 
+    async def every(self, job, channels=None):
+        """The same in several channels at once, all of them if none are named."""
+        tasks = [cocotb.start_soon(job(c)) for c in (self.all if channels is None else channels)]
+        return [await t for t in tasks]
+
     async def until(self, what, ns, why, step=100, sure=False):
         """Waits for a condition; returns how long it took. A reset of the whole die ends the wait, unless it is `sure` to end."""
         epoch = self.epoch
@@ -100,7 +107,7 @@ class Die:
         d, rng = self.dut, self.rng
         zero = ("por_n resetsb_n vdd_ok strap chipid tj h_sb_rst_n h_mb_rst_n h_adp_rst_n h_link_rst_n h_adp_on tr_on tr_wr_pm tr_gap_pm tr_stall_pm "
                 "tr_units tr_ports gap_clr dc_go dc_port dc_we dc_addr dc_user dc_wdata sr_go sr_we sr_mmio sr_wide sr_addr sr_wdata cfg_trdy_pm cfg_err "
-                "cfg_sb_lose cfg_sb_err cfg_drop_irq do_retrain do_linkerror inj_go inj_d log_ch log_i c_irq c_hang c_silent c_broken c_unit")
+                "cfg_sb_lose cfg_sb_err cfg_drop_irq do_retrain do_linkerror inj_go inj_d inj_n log_ch log_i c_irq c_hang c_silent c_broken c_unit")
         for name in zero.split():
             getattr(d, name).value = 0
         d.resetbd_n.value = 1                       # figure 31: high from the beginning
@@ -184,12 +191,16 @@ class Die:
     async def reg(self, c, we, addr, data=0, mmio=0, wide=0, ns=100_000):
         d = self.dut
         async with self.reg_lock[c]:
-            async with self.lock:
-                old = self.get("sp_n", c)
-                d.sr_we.value, d.sr_mmio.value, d.sr_wide.value, d.sr_addr.value, d.sr_wdata.value = we, mmio, wide, addr, data
-                self.turn("sr_go", c)
-                await Timer(10, "ns")
-            await self.until(lambda: self.get("sp_n", c) != old, ns, f"completion of an access to {addr:#x} in channel {c}", 20, True)
+            for _ in range(self.tries):
+                async with self.lock:
+                    old = self.get("sp_n", c)
+                    d.sr_we.value, d.sr_mmio.value, d.sr_wide.value, d.sr_addr.value, d.sr_wdata.value = we, mmio, wide, addr, data
+                    self.turn("sr_go", c)
+                    await Timer(10, "ns")
+                await self.until(lambda: self.get("sp_n", c) != old, ns, f"completion of an access to {addr:#x} in channel {c}", 20, True)
+                if self.get("sp_status", c) != SC_TIME:
+                    break
+                self.late += 1
             return self.get("sp_status", c), self.get("sp_data", c)
 
     async def rd(self, c, addr, mmio=0, wide=0):
@@ -204,9 +215,10 @@ class Die:
         return v
 
     # ------------------------------------------------------------ raw packets of the sideband
-    async def inject(self, c, p):
+    async def inject(self, c, p, words=0):
+        """`words` of 32 bits on the wire; 0: as many as its opcode says."""
         async with self.lock:
-            self.dut.inj_d.value = p
+            self.dut.inj_d.value, self.dut.inj_n.value = p, words
             self.turn("inj_go", c)
             await Timer(3, "ns")
 

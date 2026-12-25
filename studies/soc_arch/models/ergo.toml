@@ -1,0 +1,68 @@
+format = 1
+
+[model]
+name = "Ergo"
+date = "2026-11"
+hidden = 8192
+vocab = 262144
+context = 524288
+layers = "window_dense window*2 full (window*3 full)*15"
+
+[formats]
+fixed = "mxfp8"
+kv = "fp8"
+ffn_gated = false
+
+[moe]
+experts = 256
+choices = 8
+input = 8192
+width = 4096
+shared = 8192
+gated = false                       # relu(x)^2: two matrices, no gate
+expert_norm = true                  # RMSNorm of every expert's result with a weight vector per expert, before the weighted sum
+weight = "fp4_32"                   # MXFP4 weights with MXFP8 activations
+build_fp4 = "RedHatAI/Ergo-NVFP4"   # published build with 4-bit weights and activations
+act = "fp8"
+function = "relu2"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.828
+
+[residual]
+kind = "scaled"                     # every sublayer passes a norm and is added with learned gates on both sides, in FP32
+
+[layer.window]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, rope = 128, qk_norm = 1, reads = [{ from = "window", count = 512 }] }
+experts = true
+vec = { mix = 32768, norm = 24576 }
+
+[layer.window_dense]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, rope = 128, qk_norm = 1, reads = [{ from = "window", count = 512 }] }
+ffn = 32768
+vec = { mix = 32768, norm = 16384 }
+
+[layer.full]                        # no rotary embedding
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, qk_norm = 1, reads = [{ from = "all" }] }
+experts = true
+vec = { mix = 32768, norm = 24576 }
+
+[draft]
+kind = "block"
+layers = 5
+tokens = 5
+accept = { 1 = 1.85, 2 = 2.52, 3 = 3.06, 4 = 3.44, 5 = 3.73, 6 = 3.96, 7 = 4.07, 8 = 4.28 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-12
+rope_theta = 1000000.0
+
+[published]
+total_b = 1100
+active_b = 55
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/Amazon-FMR/Ergo.yaml; transformers 5.27.1, ergo defaults"
+accept = "InferenceX golden_al_distribution, ergo-mxfp8, DSpark, block verification"
+assumed = ["five draft layers"]

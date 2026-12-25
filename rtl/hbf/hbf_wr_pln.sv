@@ -175,10 +175,10 @@ module hbf_wr_pln
     // ------------------------------------------------------------ one step at a time
     est_t                   est;
     op_t                    op;
-    logic                   hit, rr_any, act, tk_ok;
+    logic                   hit, rr_any, act;
     plane_t                 ix, rr_idx;
     kind_t                  s_kd, t_kd;
-    logic                   s_job, s_z, s_new, s_bad;
+    logic                   s_job, s_z, s_new, s_bad, s_ok;
     pst_t                   s_st;
     info_t                  q;
     logic [7:0]             n_prog, n_er, lim_pg, lim_er;
@@ -223,6 +223,7 @@ module hbf_wr_pln
             s_z   <= pz[ix];
             s_new <= sub[ix] != '0;
             s_bad <= bad[ix];
+            s_ok  <= job[ix] || pz[ix] ? can_er : can_pg;       // can_* follow a step within 2 cycles, the next E_RD comes after 3
             s_st  <= st[ix];
         end
     end
@@ -231,7 +232,6 @@ module hbf_wr_pln
     assign q        = in_rdata;
 
     assign t_kd     = s_job ? K_JOB : s_z ? K_ERASE : K_PROG;
-    assign tk_ok    = t_kd == K_PROG ? can_pg : can_er;
     always_comb begin
         ld_valid = est == E_ACT && (op == O_LOAD || op == O_AFTER);
         ec_valid = est == E_ACT && op == O_ERASE;
@@ -239,7 +239,7 @@ module hbf_wr_pln
         case (op)
         O_LOAD, O_AFTER: act = act && ld_ready;
         O_ERASE:         act = act && ec_ready;
-        O_TAKE:          act = act && tk_ok;
+        O_TAKE:          act = act && s_ok;
         O_LEND:          act = act && !lend_on && s_st == P_FREE;
         O_BACK:          act = act && back_rq;      // it may be wanted again by now
         default: ;

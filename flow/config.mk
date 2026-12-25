@@ -45,7 +45,9 @@ ifneq ($(strip $(HARD)),)
 export DIE_AREA          = 0 0 $(HARD)
 export CORE_AREA         = 1.08 1.08 $(shell python3 -c "print(*(round(float(v) - 1.08, 3) for v in '$(HARD)'.split()))")
 export IO_CONSTRAINTS    = $(if $(wildcard /proj/flow/pins/$(BLOCK).txt),/proj/flow/pins_by_side.tcl,/proj/flow/$(BLOCK)_pins.tcl)
-export PDN_TCL           = $(PLATFORM_DIR)/openRoad/pdn/BLOCK_grid_strategy.tcl
+# GRID is written by `lay.py add` into every new job. Runs that passed the floor plan before it existed keep the recipe of the kit, because
+# make would build them again from there.
+export PDN_TCL           = $(if $(strip $(GRID)),/proj/flow/pdn.tcl,$(PLATFORM_DIR)/openRoad/pdn/BLOCK_grid_strategy.tcl)
 export MAX_ROUTING_LAYER = $(or $(strip $(TOP_LAYER)),M5)
 endif
 # macros: blocks of ours laid out before (MACRO_RUNS) and memories that are only an outline (RAMS)
@@ -60,6 +62,11 @@ export VERILOG_FILES   += $(wildcard /rams/rams.sv)
 endif
 # floorplan of a block that is made of hard macros
 -include /proj/flow/$(BLOCK).mk
+# our power grid is repaired right after it is made; what the block itself wants to do then (e.g. pins_window.tcl) comes behind that
+ifneq ($(filter /proj/flow/pdn.tcl,$(PDN_TCL)),)
+export AFTER_PDN_TCL    := $(filter-out /proj/flow/pdn_post.tcl,$(POST_PDN_TCL))
+export POST_PDN_TCL      = /proj/flow/pdn_post.tcl
+endif
 export TNS_END_PERCENT   = 100
 # Reserves, because the flow repairs with estimated wires and at the typical corner only. Measured on routed blocks: slews up
 # to 23 % longer after extraction (hbf_rd_dir: 103 pins over the limit, none before routing); hold 12 to 19 ps shorter at the

@@ -137,7 +137,8 @@ module tb_hbf_wr
     rd_model #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) u_rd (
         .clk, .rst_n(rst_i), .now, .fd, .cfg_pw_pm, .cfg_occ_pm, .cfg_occ_len, .cfg_fstall_pm, .look_go, .look_page, .occ_go, .occ_plane,
         .cfg_pend_pm, .cfg_turn, .pend_go, .pend_plane, .aw_take(aw_valid & aw_ready), .aw_addr,
-        .pw_valid, .pw_page, .pw_tag, .pw_hit, .pw_part, .fw_valid, .fw_ready, .fw_tag, .fw_pair, .fw_there, .fw_data, .wr_busy, .rd_lat, .rd_pend,
+        .pw_valid, .pw_page, .pw_tag, .pw_hit, .pw_part, .fw_valid, .fw_ready, .fw_tag, .fw_pair, .fw_there, .fw_data,
+        .inv_valid, .inv_page, .inv_block, .wr_busy, .rd_lat, .rd_pend,
         .rc_valid, .rc_ready, .rc_op, .rc_plane, .rc_row, .rc_lvl, .rd_valid, .rd_plane, .rd_beat, .rd_free,
         .np_idle(np_idle_o), .np_data(l_np_data), .nq_valid(l_nq_valid), .nq_data(l_nq_data), .nx_block, .nx_next, .idle(rd_idle));
 

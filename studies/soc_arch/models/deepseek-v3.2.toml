@@ -1,0 +1,58 @@
+format = 1
+
+[model]
+name = "DeepSeek-V3.2"
+date = "2025-12"
+hidden = 7168
+vocab = 129280
+context = 163840
+layers = "dense*3 moe*58"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 7168
+width = 2048
+shared = 2048
+weight = "fp8"                      # as released; an FP4 build of the experts is what this chip needs
+weight_run = "fp4_32"
+build_fp4 = "nvidia/DeepSeek-V3.2-NVFP4"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.5
+
+[layer.moe]
+attention = { kind = "mla", heads = 128, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 64, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+experts = true
+
+[layer.dense]
+attention = { kind = "mla", heads = 128, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 64, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+ffn = 18432
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 3
+accept = { 1 = 1.79, 2 = 2.27, 3 = 2.49 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+
+[published]
+checkpoint_gb = 685
+total_b = 671
+active_b = 37
+
+[source]
+shape = "https://arxiv.org/abs/2512.02556"
+config = "transformers 5.27.1, deepseek_v32 defaults"
+assumed = ["accepted tokens as measured for DeepSeek-V4-Pro with MTP", "the index keys are kept in FP8"]

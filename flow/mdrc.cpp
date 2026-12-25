@@ -14,10 +14,12 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <memory>
 #include <numeric>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 using std::max; using std::min; using std::vector;
 typedef int32_t I; typedef int64_t L;
@@ -323,6 +325,7 @@ static void cluster(Quads &o) {
     vector<I> name(o.q.size(), -1); o.cl.clear(); o.tight.clear(); o.ncl = 0; for (size_t i = 0; i < o.q.size(); i++) { I a = u.find(i); if (name[a] < 0) name[a] = o.ncl++; o.cl.push_back(name[a]); o.tight.push_back(t.find(i)); }
 }
 
+static uint64_t mix(uint64_t a, uint64_t b) { a ^= b + 0x9E3779B97F4A7C15ull + (a << 6) + (a >> 2); a ^= a >> 30; a *= 0xBF58476D1CE4E5B9ull; a ^= a >> 27; a *= 0x94D049BB133111EBull; return a ^ a >> 31; }
 // ---------------------------------------------------------------- GDS
 // The writer of our layouts puts the name of the net on every wire and the name of the instance on every cell (property 1).
 struct Ref { int cell; I dx, dy; int rot; bool mir; int nx = 1, ny = 1; I ax = 0, ay = 0, bx = 0, by = 0; std::string sname; int name = -1; };
@@ -330,6 +333,7 @@ struct Text { int layer, type; I x, y; std::string s; };
 struct Cell { std::string name; std::map<int, vector<Rect>> s; std::map<int, vector<int>> net; vector<Ref> ref; vector<Text> text; std::map<int, Rect> box; bool done = false; int skew = 0; };
 static vector<Cell> cells; static std::unordered_map<std::string, int> by_name; static double dbu_um = 0; static int top_cell = -1; static vector<char> skip_cell;
 static vector<std::string> names; static std::unordered_map<std::string, int> name_id;
+struct Index { Grid g; vector<L> what; }; static std::map<int, Index> index_of;      // of the top cell, one per layer: shape n, or -1 - n: placed cell or array n
 static int intern(const std::string &s) { auto it = name_id.find(s); if (it != name_id.end()) return it->second; names.push_back(s); return name_id[s] = names.size() - 1; }
 
 static void add_polygon(Cell &c, int key, const vector<std::pair<I, I>> &p) {      // upright polygon to rectangles: even-odd in x slabs
@@ -343,7 +347,7 @@ static double real8(const unsigned char *b) { double m = 0; for (int i = 1; i < 
 
 extern "C" {
 int gds_open(const char *path) {
-    cells.clear(); by_name.clear(); names.clear(); name_id.clear(); top_cell = -1;
+    cells.clear(); by_name.clear(); names.clear(); name_id.clear(); index_of.clear(); top_cell = -1;
     FILE *f = fopen(path, "rb"); if (!f) return -1; fseek(f, 0, SEEK_END); size_t n = ftell(f); fseek(f, 0, SEEK_SET); vector<unsigned char> b(n); if (fread(b.data(), 1, n, f) != n) { fclose(f); return -1; } fclose(f);
     auto i2 = [&](size_t p) { return (int)(int16_t)(b[p] << 8 | b[p + 1]); }; auto i4 = [&](size_t p) { return (I)((uint32_t)b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]); };
     Cell *c = nullptr; int kind = 0, layer = 0, type = 0, ptype = 0; I width = 0, bext = 0, eext = 0; vector<std::pair<I, I>> xy; Ref r; std::string text; int attr = 0, prop = -1;
@@ -376,35 +380,41 @@ int gds_open(const char *path) {
             if (kind == 1 || kind == 2) c->net[key].resize(c->s[key].size(), prop);
             kind = 0; prop = -1; break; }
         } }
+    vector<std::string> outlines; for (auto &x : cells) for (auto &q : x.ref) if (!by_name.count(q.sname)) { by_name[q.sname] = cells.size() + outlines.size(); outlines.push_back(q.sname); }
+    for (auto &s : outlines) { cells.emplace_back(); cells.back().name = s; }                  // memories are only an outline: placed, but without a layout
     vector<char> used(cells.size(), 0); for (auto &x : cells) for (auto &q : x.ref) { auto it = by_name.find(q.sname); q.cell = it == by_name.end() ? -1 : it->second; if (q.cell >= 0) used[q.cell] = 1; }
     for (size_t i = 0; i < cells.size(); i++) if (!used[i]) { if (top_cell < 0 || cells[i].ref.size() > cells[top_cell].ref.size()) top_cell = i; }
     skip_cell.assign(cells.size(), 0); int skew = 0; for (auto &x : cells) skew += x.skew; return skew;
 }
-// The metal of the ports lies in our GDS on the pin datatype (251) only and the wires end up to 60 nm before the edge: draw the
-// pins of the top cell as metal too (datatype 0). Writes the file again when something was missing; returns the number of new shapes.
-L gds_draw_pins(const char *path) {
+// Last touch for a GDS file; writes it again when there was something to do and returns the number of pins drawn.
+// 1. The metal of the ports lies on the pin datatype (251) only and the wires end up to 60 nm before the edge: a mask has nothing there. So
+//    the pins are drawn as metal too (datatype 0), in the top cell and in every block inside it (the level above may hold a block as it was
+//    before this step). Cells of the kit have texts on 251, no shapes.
+// 2. The program that puts the files together adds the contents of a cell once for every file that brings it: the same shape stands in it
+//    twice, one level up three times. twice: how many such elements were taken out.
+L gds_draw_pins(const char *path, L *twice) {
     FILE *f = fopen(path, "rb"); if (!f) return -1; fseek(f, 0, SEEK_END); size_t n = ftell(f); fseek(f, 0, SEEK_SET); vector<unsigned char> b(n), o; size_t got = fread(b.data(), 1, n, f); fclose(f); if (got != n) return -1;
-    std::unordered_map<std::string, int> used; std::unordered_map<std::string, int> drawn; std::string cell, sname, top; vector<std::string> all;
-    auto str = [&](size_t d, size_t e) { while (e > d && !b[e - 1]) e--; return std::string((char *)&b[d], e - d); };
-    for (size_t p = 0; p + 4 <= n;) { size_t len = b[p] << 8 | b[p + 1]; if (len < 4) break; if (b[p + 2] == 0x06) all.push_back(str(p + 4, p + len)); else if (b[p + 2] == 0x12) used[str(p + 4, p + len)] = 1; p += len; }
-    for (auto &c : all) if (!used.count(c)) top = c;
-    size_t tail = 0; L added = 0;
-    for (int pass = 0; pass < 2; pass++) { size_t begin = 0, type_at = 0; int layer = 0, type = 0; bool in = false, shape = false; std::string xy; cell.clear();
-        for (size_t p = 0; p + 4 <= n;) { size_t len = b[p] << 8 | b[p + 1]; if (len < 4) break; int r = b[p + 2]; size_t d = p + 4;
-            if (r == 0x06) in = str(d, p + len) == top;
-            if (in) { if (r >= 0x08 && r <= 0x0C) { begin = p; shape = r == 0x08; } else if (r == 0x0D) layer = b[d] << 8 | b[d + 1]; else if (r == 0x0E) { type = b[d] << 8 | b[d + 1]; type_at = d; } else if (r == 0x10) xy.assign((char *)&b[d], len - 4);
-                else if (r == 0x11 && shape && layer >= 19 && layer <= 90) { std::string key = std::to_string(layer) + xy;
-                    if (!pass) { if (type == 0) drawn[key] = 1; }
-                    else if (type == 251 && !drawn.count(key)) { size_t e = p + len; o.insert(o.end(), b.begin() + tail, b.begin() + e); tail = e; size_t q = o.size(); o.insert(o.end(), b.begin() + begin, b.begin() + e); o[q + type_at - begin] = o[q + type_at - begin + 1] = 0; added++; } } }
-            p += len; } }
-    if (!added) return 0;
-    o.insert(o.end(), b.begin() + tail, b.end()); std::string t = std::string(path) + ".new"; f = fopen(t.c_str(), "wb"); if (!f) return -1; bool good = fwrite(o.data(), 1, o.size(), f) == o.size(); good &= fclose(f) == 0; if (!good || rename(t.c_str(), path)) return -1; return added;
+    std::unordered_map<std::string, int> missing; std::unordered_set<uint64_t> seen; L added = 0; *twice = 0;
+    for (int pass = 0; pass < 3; pass++) { size_t begin = 0, type_at = 0, tail = 0; int layer = 0, type = 0, cell = 0; bool shape = false; std::string xy;      // collect the pins, strike out what is drawn, write
+        for (size_t p = 0; p + 4 <= n;) { size_t len = b[p] << 8 | b[p + 1]; if (len < 4) break; int r = b[p + 2]; size_t d = p + 4, e = p + len;
+            if (r == 0x06) { cell++; seen.clear(); } else if ((r >= 0x08 && r <= 0x0C) || r == 0x2D) { begin = p; shape = r == 0x08; type = -1; } else if (r == 0x0D) layer = b[d] << 8 | b[d + 1]; else if (r == 0x0E) { type = b[d] << 8 | b[d + 1]; type_at = d; }
+            else if (r == 0x10) { if (shape && (type == 0 || type == 251)) xy.assign((char *)&b[d], len - 4); }
+            else if (r == 0x11) { bool pin = shape && layer >= 19 && layer <= 90 && (type == 251 || (type == 0 && pass == 1)); std::string key; if (pin) key = std::to_string(cell) + "/" + std::to_string(layer) + xy;
+                if (pin && !pass) missing[key] = 1; else if (pin && pass == 1) { if (type == 0) missing.erase(key); }
+                else if (pass == 2) { uint64_t h = e - begin; for (size_t q = begin; q < e; q += 8) { uint64_t w = 0; memcpy(&w, &b[q], min<size_t>(8, e - q)); h = mix(h, w); }
+                    if (!seen.insert(h).second) { o.insert(o.end(), b.begin() + tail, b.begin() + begin); tail = e; ++*twice; }
+                    else if (pin && missing.erase(key)) { o.insert(o.end(), b.begin() + tail, b.begin() + e); tail = e; size_t q = o.size(); o.insert(o.end(), b.begin() + begin, b.begin() + e); o[q + type_at - begin] = o[q + type_at - begin + 1] = 0; added++; } } }
+            p = e; }
+        if (pass == 2 && (added || *twice)) o.insert(o.end(), b.begin() + tail, b.end()); }
+    if (!added && !*twice) return 0;
+    std::string t = std::string(path) + ".new"; f = fopen(t.c_str(), "wb"); if (!f) return -1; bool good = fwrite(o.data(), 1, o.size(), f) == o.size(); good &= fclose(f) == 0; if (!good || rename(t.c_str(), path)) return -1; return added;
 }
 double gds_dbu() { return dbu_um; }
 const char *gds_top() { return top_cell < 0 ? "" : cells[top_cell].name.c_str(); }
 int gds_cells() { return cells.size(); }
 const char *gds_cell_name(int i) { return cells[i].name.c_str(); }
 void gds_skip(const char *name) { auto it = by_name.find(name); if (it != by_name.end()) skip_cell[it->second] = 1; }
+void gds_hide(int cell, int on) { skip_cell[cell] = on; }                      // on and off again
 }
 struct Trans { int rot = 0; bool mir = false; L dx = 0, dy = 0;
     void pt(L x, L y, L &u, L &v) const { if (mir) y = -y; switch (rot) { case 0: u = x; v = y; break; case 1: u = -y; v = x; break; case 2: u = -x; v = -y; break; default: u = y; v = -x; } u += dx; v += dy; }
@@ -419,21 +429,54 @@ static const Rect *cell_box(int c, int key) {                              // ex
 }
 // Who drew a shape: 1 power grid (wires called VDD, VSS and vias made for the grid), 2 router (other wires, pins, its vias VIA_VIAnn), 4 cell
 static char drawn_by(int cell) { auto &n = cells[cell].name; return n.compare(0, 4, "VIA_") ? 4 : n.size() == 9 && !n.compare(0, 7, "VIA_VIA") ? 2 : 1; }
-static void flatten(int c, const Trans &t, int key, const Rect &w, vector<Rect> &out, vector<char> *who = nullptr, char by = 0) {
+struct Box { L x1, y1, x2, y2; };
+static Box into(const Trans &t, const Rect &w) {                              // the window as the cell sees it that is placed with t
+    auto back = [&](L u, L v, L &x, L &y) { u -= t.dx; v -= t.dy; switch (t.rot) { case 0: x = u; y = v; break; case 1: x = v; y = -u; break; case 2: x = -u; y = -v; break; default: x = -v; y = u; } if (t.mir) y = -y; };
+    L a, b, c, d; back(w.x1, w.y1, a, b); back(w.x2, w.y2, c, d); return {min(a, c), min(b, d), max(a, c), max(b, d)};
+}
+// lo..hi: the placements i of an array, i * step beside the first one (b1..b2), that touch w1..w2
+static void span(L b1, L b2, L w1, L w2, L step, int n, int &lo, int &hi) {
+    auto up = [](L a, L d) { return a > 0 ? (a + d - 1) / d : -(-a / d); }; auto down = [](L a, L d) { return a >= 0 ? a / d : -((-a + d - 1) / d); };
+    L p = 0, q = n - 1; if (!step) { if (b1 > w2 || b2 < w1) q = -1; } else if (step > 0) { p = max(p, up(w1 - b2, step)); q = min(q, down(w2 - b1, step)); } else { p = max(p, up(b1 - w2, -step)); q = min(q, down(b2 - w1, -step)); }
+    lo = p; hi = q;
+}
+static void flatten(int c, const Trans &t, int key, const Rect &w, vector<Rect> &out, vector<char> *who = nullptr, char by = 0);
+static void one_shape(int c, const Trans &t, int key, size_t n, const Rect &w, vector<Rect> &out, vector<char> *who, char by) {
+    Rect k = t.box(cells[c].s[key][n]); if (k.x1 > w.x2 || k.x2 < w.x1 || k.y1 > w.y2 || k.y2 < w.y1) return; out.push_back({max(k.x1, w.x1), max(k.y1, w.y1), min(k.x2, w.x2), min(k.y2, w.y2)});
+    if (who) { int id = by ? -1 : cells[c].net[key][n]; who->push_back(by ? by : id >= 0 && (names[id] == "VDD" || names[id] == "VSS") ? 1 : 2); }
+}
+static void one_ref(const Ref &r, const Trans &t, int key, const Rect &w, vector<Rect> &out, vector<char> *who, char by) {
+    const Rect *b = r.cell >= 0 ? cell_box(r.cell, key) : nullptr; if (!b) return; int i0 = 0, i1 = r.nx - 1, j0 = 0, j1 = r.ny - 1;
+    if ((L)r.nx * r.ny > 1) { Box v = into(t, w); Rect f = Trans().then(r, 0, 0).box(*b);
+        if (!r.ay && !r.bx) { span(f.x1, f.x2, v.x1, v.x2, r.ax, r.nx, i0, i1); span(f.y1, f.y2, v.y1, v.y2, r.by, r.ny, j0, j1); }
+        else if (!r.ax && !r.by) { span(f.y1, f.y2, v.y1, v.y2, r.ay, r.nx, i0, i1); span(f.x1, f.x2, v.x1, v.x2, r.bx, r.ny, j0, j1); } }
+    for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) flatten(r.cell, t.then(r, i, j), key, w, out, who, by || !who ? by : drawn_by(r.cell));
+}
+static void flatten(int c, const Trans &t, int key, const Rect &w, vector<Rect> &out, vector<char> *who, char by) {
     if (skip_cell[c]) return; const Rect *b = cell_box(c, key); if (!b) return; Rect q = t.box(*b); if (q.x1 > w.x2 || q.x2 < w.x1 || q.y1 > w.y2 || q.y2 < w.y1) return;
-    auto s = cells[c].s.find(key); if (s != cells[c].s.end()) for (auto &r : s->second) { Rect k = t.box(r); if (k.x1 <= w.x2 && k.x2 >= w.x1 && k.y1 <= w.y2 && k.y2 >= w.y1) { out.push_back({max(k.x1, w.x1), max(k.y1, w.y1), min(k.x2, w.x2), min(k.y2, w.y2)});
-        if (who) { int id = by ? -1 : cells[c].net[key][&r - &s->second[0]]; who->push_back(by ? by : id >= 0 && (names[id] == "VDD" || names[id] == "VSS") ? 1 : 2); } } }
-    for (auto &r : cells[c].ref) if (r.cell >= 0 && cell_box(r.cell, key)) for (int i = 0; i < r.nx; i++) for (int j = 0; j < r.ny; j++) flatten(r.cell, t.then(r, i, j), key, w, out, who, by || !who ? by : drawn_by(r.cell));
+    auto s = cells[c].s.find(key); if (s != cells[c].s.end()) for (size_t n = 0; n < s->second.size(); n++) one_shape(c, t, key, n, w, out, who, by);
+    for (auto &r : cells[c].ref) one_ref(r, t, key, w, out, who, by);
+}
+// The same for the top cell, for many small windows: its shapes and what is placed in it stand in a grid, one per layer
+static void gather(int key, const Rect &w, vector<Rect> &out, vector<char> *who = nullptr) {
+    if (top_cell < 0) return; Cell &c = cells[top_cell]; auto it = index_of.find(key);
+    if (it == index_of.end()) { it = index_of.emplace(key, Index()).first; vector<Rect> v; auto s = c.s.find(key); if (s != c.s.end()) for (size_t n = 0; n < s->second.size(); n++) { v.push_back(s->second[n]); it->second.what.push_back(n); }
+        for (size_t n = 0; n < c.ref.size(); n++) { auto &q = c.ref[n]; const Rect *b = q.cell >= 0 ? cell_box(q.cell, key) : nullptr; if (!b) continue; Rect k = Trans().then(q, 0, 0).box(*b);
+            for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { Rect m = Trans().then(q, i * (q.nx - 1), j * (q.ny - 1)).box(*b); k = {min(k.x1, m.x1), min(k.y1, m.y1), max(k.x2, m.x2), max(k.y2, m.y2)}; }
+            v.push_back(k); it->second.what.push_back(-1 - (L)n); }
+        it->second.g.build(std::move(v)); }
+    Index &x = it->second; vector<L> hit; x.g.query(w.x1, w.y1, w.x2, w.y2, [&](uint32_t k) { hit.push_back(x.what[k]); return false; }); std::sort(hit.begin(), hit.end()); hit.erase(std::unique(hit.begin(), hit.end()), hit.end());
+    for (L n : hit) if (n >= 0) one_shape(top_cell, Trans(), key, n, w, out, who, 0); else if (!skip_cell[c.ref[-1 - n].cell]) one_ref(c.ref[-1 - n], Trans(), key, w, out, who, 0);
 }
 
 extern "C" {
 // One layer of the open layout inside a window, merged. own: only shapes of the top cell itself
-int gds_layer(int layer, int type, I x1, I y1, I x2, I y2) { vector<Rect> v; if (top_cell >= 0) flatten(top_cell, Trans(), layer << 16 | type, {x1, y1, x2, y2}, v); return put(combine(v, {}, OR)); }
+int gds_layer(int layer, int type, I x1, I y1, I x2, I y2) { vector<Rect> v; gather(layer << 16 | type, {x1, y1, x2, y2}, v); return put(combine(v, {}, OR)); }
 int gds_extent(I *o) { bool any = false; for (auto &c : cells) for (auto &s : c.s) if (const Rect *b = cell_box(top_cell, s.first)) { if (!any) { o[0] = b->x1; o[1] = b->y1; o[2] = b->x2; o[3] = b->y2; any = true; } o[0] = min(o[0], b->x1); o[1] = min(o[1], b->y1); o[2] = max(o[2], b->x2); o[3] = max(o[3], b->y2); } return any; }
 
 // for n boxes: who drew the shapes of this layer that touch them (sum of 1 power grid, 2 router, 4 cells)
 void origins(int layer, int type, I x1, I y1, I x2, I y2, const I *boxes, L n, I margin, unsigned char *out) {
-    vector<Rect> v; vector<char> who; if (top_cell >= 0) flatten(top_cell, Trans(), layer << 16 | type, {x1, y1, x2, y2}, v, &who); Grid g; g.build(std::move(v));
+    vector<Rect> v; vector<char> who; gather(layer << 16 | type, {x1, y1, x2, y2}, v, &who); Grid g; g.build(std::move(v));
     for (L i = 0; i < n; i++) { const I *b = boxes + 4 * i; out[i] = 0; g.query((L)b[0] - margin, (L)b[1] - margin, (L)b[2] + margin, (L)b[3] + margin, [&](uint32_t k) { out[i] |= who[k]; return false; }); }
 }
 // wires of the top cell inside a window that have a name: rectangle and number of the name
@@ -570,6 +613,52 @@ L net_extract(const I *metals, const I *vias, int n, const I *extra, L ne, I *ba
     return nets.p.size();
 }
 int net_at(int k, I x, I y) { int hit = -1; Region &m = *metal[k]; m.rects().query(x, y, x, y, [&](I i) { hit = nets.find(first[k] + m.pid[i]); return true; }); return hit; }
+// Macros with a layout of their own (left out by gds_skip): shapes of this level that touch metal inside one of them which is no pin.
+// pins: metal, box, as extra in net_extract. o, per contact: number of the instance, metal, box of the shape. Returns how many.
+L inside(const I *metals, int n, const I *pins, L np, I *o) {
+    vector<vector<Rect>> v(n); vector<Grid> pin(n); L found = 0; for (L i = 0; i < np; i++) v[pins[5 * i]].push_back({pins[5 * i + 1], pins[5 * i + 2], pins[5 * i + 3], pins[5 * i + 4]});
+    for (int k = 0; k < n; k++) pin[k].build(std::move(v[k]));
+    auto &refs = cells[top_cell].ref;
+    for (size_t i = 0; i < refs.size(); i++) { int c = refs[i].cell; if (c < 0 || !skip_cell[c]) continue; Trans t = Trans().then(refs[i], 0, 0);
+        for (int k = 0; k < n; k++) { int key = metals[k] << 16; const Rect *b = cell_box(c, key); if (!b) continue; Rect w = t.box(*b); vector<Rect> mine, its; flatten(top_cell, Trans(), key, w, mine); if (mine.empty()) continue;
+            skip_cell[c] = 0; flatten(c, t, key, w, its); skip_cell[c] = 1; Grid g; g.build(std::move(its));
+            for (auto &m : mine) if (g.query(m.x1, m.y1, m.x2, m.y2, [&](uint32_t j) { const Rect &r = g.box[j]; return !pin[k].query(r.x1, r.y1, r.x2, r.y2, [](uint32_t) { return true; }); })) {
+                if (o) { I q[6] = {(I)i, k, m.x1, m.y1, m.x2, m.y2}; memcpy(o + 6 * found, q, 24); } found++; } } }
+    return found;
+}
+// Pins of cell c (metal, box in units of the cell) and the drawn metal of that cell with everything below it: bare = area of each that is not
+// covered. Returns how many are not covered completely; -1 when the cell has no layout at all (a memory is only an outline).
+L bare_pins(int c, const I *metals, int n, const I *pins, L np, L *bare) {
+    bool any = false; L bad = 0; char was = skip_cell[c]; skip_cell[c] = 0; Rect all{INT32_MIN, INT32_MIN, INT32_MAX, INT32_MAX};
+    for (int k = 0; k < n; k++) { vector<Rect> v; flatten(c, Trans(), metals[k] << 16, all, v); any |= !v.empty(); Grid g; g.build(std::move(v));
+        for (L i = 0; i < np; i++) { const I *p = pins + 5 * i; if (p[0] != k) continue; vector<Rect> in; vector<I> xs{p[1], p[3]}; L got = 0;
+            g.query(p[1], p[2], p[3], p[4], [&](uint32_t j) { const Rect &r = g.box[j]; Rect q{max(r.x1, p[1]), max(r.y1, p[2]), min(r.x2, p[3]), min(r.y2, p[4])}; if (q.x1 < q.x2 && q.y1 < q.y2) { in.push_back(q); xs.push_back(q.x1); xs.push_back(q.x2); } return false; });
+            std::sort(xs.begin(), xs.end()); std::sort(in.begin(), in.end(), [](const Rect &a, const Rect &b) { return a.y1 < b.y1; });
+            for (size_t s = 0; s + 1 < xs.size(); s++) { if (xs[s] == xs[s + 1]) continue; I y = p[2]; for (auto &r : in) if (r.x1 <= xs[s] && r.x2 >= xs[s + 1] && r.y2 > y) { got += (L)(r.y2 - max(y, r.y1)) * (xs[s + 1] - xs[s]); y = r.y2; } }
+            bare[i] = (L)(p[3] - p[1]) * (p[4] - p[2]) - got; bad += bare[i] > 0; } }
+    skip_cell[c] = was; return any ? bad : -1;
+}
+// A number that stands for all drawn shapes (datatype 0) of a cell with everything below it. Order and names of cells do not count, only an
+// outline without a layout is known by its name; what stands there twice counts once. The same block has the same number in its own file and in the file of the level above.
+static uint64_t mark_of(int c, std::unordered_map<int, uint64_t> &known) {
+    auto it = known.find(c); if (it != known.end()) return it->second; Cell &x = cells[c]; vector<uint64_t> v;
+    for (auto &s : x.s) if (!(s.first & 0xFFFF)) for (auto &r : s.second) v.push_back(mix(mix(mix(s.first, (uint64_t)(uint32_t)r.x1 << 32 | (uint32_t)r.y1), (uint64_t)(uint32_t)r.x2 << 32 | (uint32_t)r.y2), 7));
+    for (auto &q : x.ref) { uint64_t k = q.cell < 0 ? 5 : mark_of(q.cell, known); for (int i = 0; i < q.nx; i++) for (int j = 0; j < q.ny; j++) v.push_back(mix(mix(k, (uint64_t)(uint32_t)(q.dx + i * q.ax + j * q.bx) << 32 | (uint32_t)(q.dy + i * q.ay + j * q.by)), q.rot * 2 + q.mir)); }
+    uint64_t h = 1; if (v.empty()) for (char s : x.name) h = mix(h, (unsigned char)s);
+    std::sort(v.begin(), v.end()); v.erase(std::unique(v.begin(), v.end()), v.end()); for (auto w : v) h += w; return known[c] = h;
+}
+// Every place of cell c in the top cell, also inside other cells: box of all its layers of datatype 0. Returns how many; top: its highest metal, M2 (20) to M9 (90)
+static L places_of(int in, const Trans &t, int c, const Rect &b, I *o, L n) {
+    if (in == c) { if (o) { Rect k = t.box(b); memcpy(o + 4 * n, &k, 16); } return n + 1; }
+    for (auto &r : cells[in].ref) if (r.cell >= 0) for (int i = 0; i < r.nx; i++) for (int j = 0; j < r.ny; j++) n = places_of(r.cell, t.then(r, i, j), c, b, o, n);
+    return n;
+}
+L gds_places(int c, I *o, I *top) {
+    Rect b{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN}; *top = 0; std::set<int> keys; for (auto &x : cells) for (auto &s : x.s) keys.insert(s.first);
+    for (int k : keys) if (!(k & 0xFFFF)) if (const Rect *r = cell_box(c, k)) { b = {min(b.x1, r->x1), min(b.y1, r->y1), max(b.x2, r->x2), max(b.y2, r->y2)}; if ((k >> 16) % 10 == 0 && k >> 16 >= 20 && k >> 16 <= 90) *top = max(*top, k >> 16); }
+    return places_of(top_cell, Trans(), c, b, o, 0);
+}
+uint64_t gds_mark(int c) { static std::unordered_map<int, uint64_t> known; known.clear(); return mark_of(c < 0 ? top_cell : c, known); }
 // instances of the top cell: cell, name, dx, dy, rotation, mirror
 L instances(I *o) { auto &v = cells[top_cell].ref; if (o) for (size_t i = 0; i < v.size(); i++) { I k[6] = {v[i].cell, v[i].name, v[i].dx, v[i].dy, v[i].rot, v[i].mir}; memcpy(o + 6 * i, k, 24); } return v.size(); }
 // labels of a cell on layer/type, cell -1: the top cell

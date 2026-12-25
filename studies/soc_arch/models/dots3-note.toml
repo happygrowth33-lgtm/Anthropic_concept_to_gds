@@ -1,0 +1,59 @@
+format = 1
+
+[model]
+name = "dots3-note"
+date = "2026-08"
+hidden = 5120
+vocab = 152064
+context = 524288
+layers = "own_dense own (window*3 own)*11"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 5120
+width = 1536
+shared = 1536
+weight = "fp8"
+weight_run = "fp4_32"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.own]
+attention = { kind = "mla", heads = 128, q_rank = 1024, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 64, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+experts = true
+
+[layer.own_dense]
+attention = { kind = "mla", heads = 128, q_rank = 1024, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 64, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+ffn = 13824
+
+[layer.window]                      # a latent vector of 1,024 numbers: 1,088 numbers per entry
+attention = { kind = "mla", heads = 64, q_rank = 1024, kv_rank = 1024, nope = 192, rope = 64, value = 128, reads = [{ from = "window", count = 512 }] }
+experts = true
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 3
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 80000000.0
+
+[published]
+total_b = 288
+active_b = 17
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/dots-studio/dots3-note-prev.yaml; transformers 5.27.1, dots3_note defaults"
+assumed = ["accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32"]

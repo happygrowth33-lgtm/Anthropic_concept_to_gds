@@ -52,7 +52,8 @@ BUGS = [  # name, file, correct text, broken text (statements end with a semicol
     ("attention rows open while writes are left behind", W, "w_behind && rq_v", "1'b0", "flash_never_waits"),
     ("reads take the bank pair that a write waits for", W, "(w_waits && wq.pb == rq.pb)", "1'b0", "nobody_is_shut_out|flash_never_waits"),
     ("reads open rows in front of the writes", W, "(w_open && w_path[rq.pb])", "1'b0", "flash_never_waits"),
-    ("writes can shut reads out for ever", W, "!r_held[HELD_W]", "1'b1", "nobody_is_shut_out"),
+    ("writes can shut reads out for ever", W, "r_way && !r_held[HELD_W]", "r_way", "nobody_is_shut_out"),
+    ("last rows of the streams outlive a reset", W, "{w_at, r_at} <= '0;", "", "reset_forgets_everything"),
     # columns, data bus, tags
     ("write distances of the stack IDs swapped", C, "e_gap = same ? cfg.g_ww : cfg.g_wx;", "e_gap = same ? cfg.g_wx : cfg.g_ww;", "sustained_rates"),
     ("read to write one clock short", C, "e_gap = cfg.g_rw;", "e_gap = cfg.g_rw - 7'd1;", "newest_value|random_mix"),

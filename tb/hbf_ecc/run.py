@@ -10,8 +10,7 @@
                                                        (ind_bench.cpp), writes results/ecc_ind.json
 TESTS=a,b runs only those tests. For stat, MW wrong marker cells (mode 0) and NAME, a suffix
 of the result file, are optional; its settings are ports, so all stat runs share one build.
-For ind, STOP=1 ends the run after the first test with a wrong answer, and GATES=<folder> takes
-the netlists written by gates.sh instead of the RTL.
+For ind, STOP=1 ends the run after the first test with a wrong answer.
 Environment as in tb/run.py: BUILD_ROOT, JOBS, SIM_OPT; ALWAYS=1 rebuilds even when the build
 looks up to date.
 """
@@ -36,16 +35,12 @@ def ind(params):
     tag = "_".join(["ind"] + [f"{k}{v}" for k, v in hdl.items()])
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / tag
     build.mkdir(parents=True, exist_ok=True)
-    gates = os.environ.get("GATES")            # folder with bch_enc.v and bch_dec.v after synthesis
     rtl = ROOT / "rtl/hbf_ecc"
-    src = [rtl / "bch_code_pkg.sv"] + ([rtl / "bch_enc.sv", rtl / "bch_dec.sv"] if not gates else sorted(Path(gates).glob("*.v")))
+    src = [rtl / "bch_code_pkg.sv", rtl / "bch_enc.sv", rtl / "bch_dec.sv"]
     opt = os.environ.get("SIM_OPT", "-O2")      # for the model only; its slow half runs once, at the start
-    subprocess.run(["verilator", "--cc", "--exe", "--build", "-j", os.environ.get("JOBS", "0"), "-O3", "--assert",
-                    *(WARN if not gates else ["-Wno-fatal", "-Wno-lint", "-Wno-style", "+define+GATES"]),
+    subprocess.run(["verilator", "--cc", "--exe", "--build", "-j", os.environ.get("JOBS", "0"), "-O3", "--assert", *WARN,
                     "--x-initial", "unique", "--top-module", "tb_ecc_ind", *(f"-G{k}={v}" for k, v in hdl.items()),
-                    "-CFLAGS", f"-std=c++17 -I{HERE}",
-                    # small files, compiled one by one: with OBJCACHE=ccache a planted bug costs one or two of them
-                    "--output-split", "5000", "-MAKEFLAGS", f"VM_PARALLEL_BUILDS=1 OPT_FAST={opt} OPT_SLOW=-O0",
+                    "-CFLAGS", f"-std=c++17 -I{HERE}", "-MAKEFLAGS", f"OPT_FAST={opt} OPT_SLOW=-O0",
                     "--Mdir", str(build), "-o", "ind_bench",
                     *map(str, src), str(HERE / "tb_ecc_ind.sv"), str(HERE / "ind_bench.cpp")], check=True,
                    stdout=subprocess.DEVNULL)
@@ -58,7 +53,7 @@ def ind(params):
         path = ROOT / "results/ecc_ind.json"
         path.parent.mkdir(exist_ok=True)
         allr = json.loads(path.read_text()) if path.exists() else {}
-        name = "_".join([tag] + (["gates"] if gates else []) + [f"{k}{v}" for k, v in params.items()])
+        name = "_".join([tag] + [f"{k}{v}" for k, v in params.items()])
         allr.setdefault(name, {}).update(json.loads(part.read_text()))
         path.write_text(json.dumps(allr, indent=1) + "\n")
     sys.exit(code)

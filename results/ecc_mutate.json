@@ -246,6 +246,18 @@
   "seconds": 164,
   "equivalent": "syn[2] still loads only words with a non-zero syndrome, so for a clean word stages 3-8 load exactly the values they already hold: no output and no register bit changes. The hold that matters sits on syn[2] (next bug)."
  },
+ "syndromes of clean words loaded": {
+  "bug": "syndromes of clean words loaded",
+  "kind": "hold logic",
+  "file": "bch_dec.sv",
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "test_hold_toggles"
+  ],
+  "groups_run": 3,
+  "seconds": 150
+ },
  "tag of the previous stage": {
   "bug": "tag of the previous stage",
   "kind": "pipeline alignment",
@@ -306,18 +318,6 @@
   "groups_run": 1,
   "seconds": 44
  },
- "syndromes of clean words loaded": {
-  "bug": "syndromes of clean words loaded",
-  "kind": "hold logic",
-  "file": "bch_dec.sv",
-  "caught": true,
-  "built": true,
-  "failed_tests": [
-   "test_hold_toggles"
-  ],
-  "groups_run": 3,
-  "seconds": 150
- },
  "reset leaves stage 8 valid": {
   "bug": "reset leaves stage 8 valid",
   "kind": "reset",
@@ -355,15 +355,18 @@
   "groups_run": 1,
   "seconds": 186
  },
- "reset leaves the encoder's answer": {
-  "bug": "reset leaves the encoder's answer",
+ "reset leaves the encoder answer": {
+  "bug": "reset leaves the encoder answer",
   "kind": "reset",
   "file": "bch_enc.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "reset"
+  ],
   "groups_run": 1,
-  "seconds": 69
+  "seconds": 569,
+  "how": "C++ bench; one model with seven bugs, this one switched on at run time; with none switched on all answers were right"
  },
  "Lambda_5 dropped after step 2": {
   "bug": "Lambda_5 dropped after step 2",
@@ -415,64 +418,82 @@
   "groups_run": 1,
   "seconds": 1507
  },
- "zero count waits for the next word's markers": {
-  "bug": "zero count waits for the next word's markers",
+ "zero count waits for the markers of the next word": {
+  "bug": "zero count waits for the markers of the next word",
   "kind": "erased, neighbours",
   "file": "bch_dec.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "kinds"
+  ],
   "groups_run": 1,
-  "seconds": 322
+  "seconds": 105,
+  "how": "C++ bench; one model with seven bugs, this one switched on at run time; with none switched on all answers were right"
  },
- "erased by the next word's markers": {
-  "bug": "erased by the next word's markers",
+ "erased by the markers of the next word": {
+  "bug": "erased by the markers of the next word",
   "kind": "erased, neighbours",
   "file": "bch_dec.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "kinds"
+  ],
   "groups_run": 1,
-  "seconds": 323
+  "seconds": 94,
+  "how": "C++ bench; one model with seven bugs, this one switched on at run time; with none switched on all answers were right"
  },
  "zero in cell 571 not counted": {
   "bug": "zero in cell 571 not counted",
   "kind": "erased counter",
   "file": "bch_dec.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "kinds"
+  ],
   "groups_run": 1,
-  "seconds": 820
+  "seconds": 87,
+  "how": "C++ bench; one model with seven bugs, this one switched on at run time; with none switched on all answers were right"
  },
  "stale roots flip clean words": {
   "bug": "stale roots flip clean words",
   "kind": "hold, neighbours",
   "file": "bch_dec.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "check"
+  ],
   "groups_run": 1,
-  "seconds": 3
+  "seconds": 49,
+  "how": "C++ bench; one model with seven bugs, this one switched on at run time; with none switched on all answers were right"
  },
  "a marker cell in the parity": {
   "bug": "a marker cell in the parity",
   "kind": "decoder parity",
   "file": "bch_dec.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "single"
+  ],
   "groups_run": 1,
-  "seconds": 3
+  "seconds": 205
  },
  "one bit of one multiplier wrong": {
   "bug": "one bit of one multiplier wrong",
   "kind": "generated table, Lambda_5 at one position",
   "file": "bch_code_pkg.sv",
-  "caught": false,
-  "built": false,
-  "failed_tests": [],
+  "caught": true,
+  "built": true,
+  "failed_tests": [
+   "check",
+   "assertion"
+  ],
   "groups_run": 1,
-  "seconds": 4
+  "seconds": 39,
+  "how": "C++ bench; one model with seven bugs, this one switched on at run time; with none switched on all answers were right"
  }
 }

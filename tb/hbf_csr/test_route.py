@@ -197,7 +197,8 @@ async def nobody_takes_the_answers(dut):
 def order(b):
     """5.4.3 at every port: a read goes on to the cores after all writes to its page that came in before it. It is refused with 0xA
     only if a write to its page still stood in the route 2**WAIT_LG cycles after it came in, and then the cores never see it. Needs
-    the trace of flash commands; everything has been answered. Returns how many reads met a write, waited for it, were refused."""
+    the trace of flash commands; everything has been answered. Returns how many reads met a write, came in the same cycle as one, waited,
+    were refused."""
     b.check_flash()
     n = Counter()
     for p in range(4):
@@ -214,6 +215,7 @@ def order(b):
             mine = [(t_in, t_out) for page, t_in, t_out in writes if page == c.addr >> 12]
             older = [t_out for t_in, t_out in mine if t_in <= t]
             n["met"] += any(x > t for x in older)
+            n["same"] += any(t_in == t for t_in, _ in mine)
             if c.refused:
                 assert any(t_in < c.done and t_out > t + (1 << PARAMS["WAIT_LG"]) for t_in, t_out in mine), f"{c}: refused too early"
                 n["refused"] += 1
@@ -254,6 +256,35 @@ async def read_after_write(dut):
         b.cmds = []
     assert n["met"] > 150 and n["waited"] > 100 and n["refused"] > 10, n
     dut._log.info(f"{n['met']} reads met a write to their page: {n['waited']} waited for it, {n['refused']} were refused")
+
+
+@cocotb.test()
+async def read_beside_a_write(dut):
+    """A read and a write to its page that come at a port within three cycles of each other, in the same one above all: the host may have
+    sent the write first, so the read waits, too. (A version of hbf_route that compared a cycle later let such a read go on alone.)"""
+    b = await ready(dut)
+    b.set(tr_flash=1)
+    n = Counter()
+    for turn in range(140):
+        late = turn % 7 - 2                             # cycles from the write to the read
+        b.set(h_stop=15, p_fa=b.rng.choice([0, 0, 60, 200]))
+        for p in range(4):
+            page, ln = b.rng.randrange(1 << 10), b.rng.choice([1, 1, 2])
+            for i in range(max(late, -late)):           # one command per cycle: these come first
+                b.flash(p, late < 0, page ^ 1 << i, 0, 1, i)
+            b.flash(p, True, page, 0, ln, 8)
+            b.flash(p, False, page, 0, ln, b.rng.choice([8, 9]))
+        while b.push_q:
+            await ClockCycles(dut.clk, 5)
+        await ClockCycles(dut.clk, 5)
+        b.set(h_stop=0)
+        await b.idle()
+        n += order(b)
+        for x in "Haw":
+            b.lines[x].clear()
+        b.cmds = []
+    assert n["same"] == 80 and n["met"] > 100 and not n["refused"], n
+    dut._log.info(f"{n['met']} reads met a write to their page, {n['same']} came in the same cycle as one")
 
 
 @cocotb.test()
@@ -309,7 +340,7 @@ async def read_does_not_wait_for_ever(dut):
         b.cmds = []
 
 
-@cocotb.test()
+@cocotb.test(skip=PARAMS["CNT_W"] < 7)                  # else the 64 pieces may not be under way at the same time
 async def register_write_within_a_page(dut):
     """A page comes as 64 writes, each with an ID of its own, and a register write in the middle of them. The page is answered when all
     of it is there. With the ID that register ADMID names the rest of it gets past the register write. Another ID may have to wait for
@@ -481,13 +512,54 @@ async def link_lost(dut):
 
 
 @cocotb.test()
+async def flush_behind_the_last_answer(dut):
+    """Nothing is under way any more, only one or two beats stand at the doors, because the host does not take them. A flush of a single
+    cycle throws all of them away, too (found by an outside review: the second one came out behind the flush)."""
+    b = await ready(dut)
+    b.set(f_lat=0)
+    for turn in range(48):
+        wr, n, kind = turn & 1, 1 + (turn >> 1 & 1), turn >> 2 & 3
+        b.set(r_stop=15, b_stop=15)
+        for p in range(4):
+            for i in range(n if wr else 1):
+                if kind & 1:                            # ADMIN commands; this register cannot be written
+                    b.reg_wr(p, 0x300, i, cid=i) if wr else b.reg_rd(p, 0x300, n)
+                else:
+                    b.flash(p, bool(wr), 8 * p + i, 0, 1 if wr else n, i)
+        await ClockCycles(dut.clk, 150)
+        assert int((dut.b_valid if wr else dut.r_valid).value) == 15 and int(dut.f_open.value) == 0
+        b.set(flush=1, lost=1)
+        await ClockCycles(dut.clk, 1 + (kind >> 1) * b.rng.randrange(3))
+        b.set(flush=0)
+        for t in range(12):
+            await ClockCycles(dut.clk, 1)
+            # an answer that comes out behind the flush is found by rule a_clean, the host would stop it here
+            assert t < 1 or not int(dut.r_valid.value) and not int(dut.b_valid.value), (turn, t)
+        assert not int(dut.flushing.value), "two beats are gone after two cycles"
+        await b.sync()
+        b.open.clear()
+        b.cmds = []
+        b.set(lost=0, r_stop=0, b_stop=0)
+        for _ in range(8):
+            flash(b) if b.rng.random() < 0.6 else other(b)
+        await b.idle()
+        b.check_flash()
+        b.check()
+        b.cmds = []
+
+
+@cocotb.test()
 async def commands_during_a_flush(dut):
-    """ADMIN writes that are drained do nothing: their data may be missing."""
+    """ADMIN writes that are drained do nothing: their data may be missing, and then hbf_route makes them up from what stood in its queue
+    last. In every second turn no command has its data, and the words in the queue would change the register and start an erase."""
     b = await ready(dut)
     for turn in range(40):
         b.reg_wr(1, 0x3F8, 0x1111 + turn)
+        for port, word in ((1, 0xDEAD0000), (1, 0xDEAD0001), (2, 0), (2, 0)):
+            b.reg_wr(port, 0x300, word)                 # cannot be written
         await b.idle()
-        b.set(p_w=250)                                  # commands without their data
+        none = turn & 1
+        b.set(p_w=256 if none else 250, er_hold=none)
         for i in range(6):
             b.reg_wr(1, 0x3F8, 0xBAD0000 + i, 4, cid=i)
             b.cmd(2, True, 0x0403, cid=i)
@@ -507,8 +579,9 @@ async def commands_during_a_flush(dut):
         await b.idle()
         v = c.beats[0][2]
         # values the host has really sent; made-up data would show here
-        assert v == 0x1111 + turn or any(v == (0xBAD0000 + i + k * 0x11111111) & 0xFFFFFFFF for i in range(6) for k in range(4)), hex(v)
-        b.set(d_ad=1)
+        assert v == 0x1111 + turn or not none and any(v == (0xBAD0000 + i + k * 0x11111111) & 0xFFFFFFFF for i in range(6) for k in range(4)), hex(v)
+        assert not none or not b.job_runs()
+        b.set(d_ad=1, er_hold=0)
         await b.until(lambda: not b.job_runs(), "end of the jobs")
         await b.sync()
         b.cmds = []
@@ -528,7 +601,7 @@ async def settings_under_traffic(dut):
             b.sb(1, 0x330, v)
             await ClockCycles(dut.clk, b.rng.randrange(60))
         await b.idle()
-        await ClockCycles(dut.clk, 5)
+        await ClockCycles(dut.clk, 30)                  # the read path needs up to 20 cycles more than its last answer
         assert (int(dut.cfg_cecc_thr.value), int(dut.cfg_max_lvl.value), int(dut.cfg_retry_host.value)) == (v >> 8 & 7, v >> 4 & 7, v & 1)
         b.check_flash()
         b.cmds = []

@@ -69,7 +69,8 @@ Write `docs/notes/notes_engine.md` as described in `common.md`.
 HBM has space left, so some experts of every layer can stay there for good and never cross the link. They get a port of their own, with no slot, no ring space and no order relative to the stream:
 
     rj_valid / rj_ready    one part with one lot of tokens, held until taken: rj_tag (your name for it), rj_kind (0 gate+up, 1 down), rj_layer (modulo 4),
-                           rj_addr (256-byte words, HM_W bits, behind the ring), rj_tok, rj_x
+                           rj_addr (256-byte words, HM_W bits, from 2**HA_W on: `cfg_ring` limits only how full the ring gets, all
+                           2**HA_W words belong to it), rj_tok, rj_x
 
 Tile B reads such a job whenever no group in the ring can be used. Give a job only when its tokens are there; several lots are several jobs. Results carry `y_tag = {1, rj_tag}`; results of streamed parts carry `{0, lot, slot}`, so `y_tag` is
 one bit wider than before. The first results come back before the job is taken (`rj_ready` is given with its last group), so note what a tag stands for when you offer the job.

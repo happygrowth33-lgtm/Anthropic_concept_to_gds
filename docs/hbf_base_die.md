@@ -28,6 +28,9 @@ set, a rewrite goes to a spare block, and pages that are not rewritten yet are s
 last page. Once a day, a channel needs 5 s of programming for this if all its planes work together, 10 s with 64 at a time (calculated: 32 GiB, 75 µs
 per page, 3 ms per erase). A read that meets a plane at that moment waits up to 75 µs, or 3 ms during an erase.
 
+**Frequent reading makes rewrites necessary, too.** After 500,000 reads (value after reset) the base die asks for a rewrite of the block. A step of M4 reads every page about every 130 ms, and a block has 1,024 pages here, so every block would be due again after 65 s with M4 and 13 s with V4.1-Flash (calculated). With 256 pages per block and 1 million reads it would be 518 s and 103 s. This wears the flash out far too early; blocks with
+fewer pages, or a counter for every quarter of a block, are planned for the second round.
+
 **A block fails.** Four spare blocks per plane take the place of blocks that fail while programming or erasing. The one with the fewest erase cycles comes
 first, so wear spreads by itself. Without a spare the block of the host is retired and reported once with status 0x8.
 
@@ -36,7 +39,7 @@ first, so wear spreads by itself. Without a spare the block of the host is retir
 | Module | What it does | Cells, 7 nm | Clock limit |
 |---|---|---|---|
 | `hbf_rd_core` | reads: four AXI ports, two page buffers per plane, order of the senses, retry | 40,600 µm² | 746 ps |
-| `bch_dec` x 4, `bch_enc` x 2 | error correction: up to 6 wrong cells in 576 | 46,600 µm² | 790 ps |
+| `bch_dec` x 4, `bch_enc` x 2 | error correction: up to 6 wrong cells in 576. One more of each sits in `hbf_boot` | 41,400 µm² | 890 ps |
 | `hbf_wr_core` | writes: collects 4 KiB, encodes, programs | 13,500 µm² | - |
 | `hbf_blk`, `hbf_cmd` | block table with spare blocks, wear, counters; command bus to the flash dies | 5,100 µm² | - |
 | `hbf_route` | splits flash and administration commands, keeps the answers in order | 9,795 µm² | 688 ps |
@@ -49,10 +52,14 @@ first, so wear spreads by itself. Without a spare the block of the host is retir
 
 ASAP7, typical corner, after synthesis, without wires and without memories. 1,000 ps are needed. 746 ps is the slowest part of `hbf_rd_core`, not the whole core.
 
+**With wires** (layouts where they exist, estimates for the rest): one channel has 0.18 mm² of cells and 0.81 mm² of memories in a strip of 1.60 mm². It needs 0.60 W for the logic and at most 0.35 W for the memories at 1 GHz with random data. The whole die: 9.6 W and at most 5.6 W, without the PHY and the drivers of the vertical connections. Table: [ppa.md](../results/ppa.md).
+
+**1 GHz has been reached in single blocks, not yet in a whole channel.** In the first trial of a whole channel, placed and with its clock tree, the circuit between the blocks reaches 738 MHz in the typical corner (estimated wires). One path in the register access over the sideband sets this value and is being repaired; without it, it would be 895 MHz, and six shorter ones follow. The read path (`hbf_rd_core`) stands in that trial as an outline. Its own first placement reaches only 444 MHz: some control signals have to pass 1.7 mm of page buffers. A placement that pulls these paths together is being worked on.
+
 ## Floor plan of a channel
 
 One channel is a strip of 643.68 × 2,488.32 µm, with the UCIe side at the top and the flash dies at the bottom. The 16 strips stand in four groups of four behind the
-UCIe modules. This is version 1 of 25 December 2026. The sizes of the blocks are plans from synthesis and from the outlines of the memories, not finished layouts.
+UCIe modules. This is version 2 of 25 December 2026. The sizes of `hbf_wr_ctl` and `hbf_blk` come from finished layouts and that of `hbf_dat` from a trial placement. The others are plans from synthesis and from the outlines of the memories.
 
 <img src="img/hbf_channel_floorplan.svg" alt="Floor plan of one channel: UCIe adapter, link and command routing at the top, the read path as a tall column on the left, write control, registers, block management, start-up and write data on the right" width="560">
 
@@ -61,8 +68,10 @@ UCIe modules. This is version 1 of 25 December 2026. The sizes of the blocks are
 - No other wire can pass over a finished block, and only 1.7 µm are left between the two columns. So all long ways run down the right edge, and the zone at the bottom holds only wires and repeaters.
 - At the tightest place, beside `hbf_wr_ctl`, 57 % of the wire tracks are used. The limit of the plan is 60 %.
 
-The layout itself is under way. Page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), plane scheduler (`hbf_wr_pln`) and the table of open pages (`hbf_wr_dir`) are laid out without routing violations; [npu_hbf_design.md](npu_hbf_design.md), section 9, gives
-their clocks. The always-on part of the die, which has a clock of 200 MHz, is laid out as well. All of them are repeated once more, because their circuits have changed since or some of their edges are slow.
+The layout itself is under way. Eight blocks are routed without violations: page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), decoder (`hbf_ecc_dec`), plane scheduler (`hbf_wr_pln`), table of open pages (`hbf_wr_dir`), control of the write path (`hbf_wr_ctl`),
+block table (`hbf_blk`) and the always-on part of the die, which has a clock of 200 MHz. The page lookup and the read port meet every criterion for a finished block; the others are laid out once more.
+A whole channel has been placed for the first time on 25 December: `hbf_blk` as a finished layout, the other eight blocks as outlines, and 27,000 cells for the long ways between them. It is not routed yet.
+[npu_hbf_design.md](npu_hbf_design.md), section 9, gives their clocks and what is still wrong with each.
 
 ## Start, stop and loss of power
 
@@ -77,15 +86,15 @@ their clocks. The always-on part of the die, which has a clock of 200 MHz, is la
 
 ## Results
 
-**Not final: tests are still under way.** One channel runs with all its real parts: it starts a new device, takes data on all four ports and returns them, stops, starts again after a power cut, and reads
+**Not final: tests are still under way.** The tests of the whole channel are being repeated on the final files: 27 of 28 have passed. The last one, which writes and reads the whole channel, stopped at a mistake of the test itself (it read blocks that it had not written) and runs again. One channel runs with all its real parts: it starts a new device, takes data on all four ports and returns them, stops, starts again after a power cut, and reads
 **192.0 GB/s** with 128 planes at tR 2 µs, the full rate. With reads of registers and logs beside it, the rate stays at 191.9 GB/s. A random mixture of all commands passes too, as do failing planes and the exchange of zones under reads ([tests](../results/hbf_top_tests.json), [rates](../results/hbf_top_rates.json)).
-All of it will be repeated on the final files. What is measured on the parts, all in RTL simulation with a model of the NAND dies and at a clock of 1 GHz:
+What is measured on the parts, all in RTL simulation with a model of the NAND dies and at a clock of 1 GHz:
 
 - **Reading, one channel** with the NPU's real flash readers at its ports: 192.0 GB/s at tR 2 µs, 174.6 GB/s at 3 µs. Sixteen channels are independent of each other, so a stack gives 3.07 or
-  2.79 TB/s (calculated). The other documents give 2.80 TB/s at 3 µs: that value comes from the NPU's tests, in which one simple model stands for the whole flash side. Besides tR a page needs 46 ns until its first and 109 ns until its last data if the host repeats damaged reads, 77 and 140 ns if the base die does it. From a buffer it is 18 and 81 ns.
+  2.79 TB/s (calculated). The other documents give 2.80 TB/s at 3 µs: that value comes from the NPU's tests, in which one simple model stands for the whole flash side and the experts are stored in the order in which they are read. Besides tR a page needs 46 ns until its first and 109 ns until its last data if the host repeats damaged reads, 77 and 140 ns if the base die does it. From a buffer it is 18 and 81 ns.
 - **Error correction:** one lost bit in 10^16 up to a raw error rate of 7.5 x 10^-5 per cell (calculated from the exact strength of the code, which was confirmed in simulation).
-- **Heat:** with a model of the stack at 8 pJ per bit, the control holds the die between 85.3 and 86.7 °C and lets 0.95 TB/s through. Without a better heat path or cheaper reads, heat and not the circuit sets the
-  long-term speed.
+- **Heat:** with a model of the stack at 8 pJ per bit, the control holds the die between 85.3 and 86.7 °C and lets 0.95 TB/s through. This shows that the control works. It does not show how fast a real stack can be read for hours: the model used 0.69 K/W
+  and cooling water of 40 °C, while the published curve behind it has 0.96 K/W. The lasting speed is being calculated again and will be lower. Heat, not the circuit, sets it.
 
 Files and stored results of every block: [REVIEW.md](../REVIEW.md), section 2.
 
@@ -94,6 +103,7 @@ Files and stored results of every block: [REVIEW.md](../REVIEW.md), section 2.
 - **UCIe PHY.** The adapter ends at the interface to the PHY (RDI). The simulation uses a behavioral PHY with adjustable delay.
 - **Vertical connections.** 2,810 signals per channel at 1 Gb/s each. No area is published for such a large number; at 40 µm pitch it would be 72 mm² per
   die, against 12 mm² in a published design. A product needs 4 Gb/s or more per line, that is a serializer that we do not have.
+- **Number of planes.** The address map knows powers of two. 128 planes of the only published size (1.43 mm²) do not fit on a flash die; about 114 do. With 64 planes a stack gives 2.10 TB/s. A map for 96 or 112 planes is planned.
 - **Flash.** 2 µs read, 75 µs program, 3 ms erase, 128 planes per channel. No vendor has published these values for flash made for HBF. The 75 µs are from [arXiv 2607.10186](https://arxiv.org/abs/2607.10186),
   which takes them, together with a read time of 4 µs, from a published chip with 1 bit per cell. The 3 ms are our own assumption. Sources of the read time and of the number of planes:
   [npu_hbf_design.md](npu_hbf_design.md), section 4.

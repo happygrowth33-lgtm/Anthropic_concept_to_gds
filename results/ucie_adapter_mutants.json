@@ -1,9 +1,97 @@
 {
- "planted": 10,
- "caught": 10,
- "rtl": "2cb81dbc",
- "bench": "90b6ec22",
+ "planted": 74,
+ "caught": 74,
+ "rtl": "c4bb6336",
+ "bench": "5fd6cee1",
  "bugs": [
+  {
+   "bug": "numbers: 0 follows 255",
+   "file": "rtl/ucie/ucie_adapter_pkg.sv",
+   "correct": "return n == SEQ_LAST ? SEQ_FIRST",
+   "planted": "return n == SEQ_LAST && !BUG ? SEQ_FIRST",
+   "tests": "gapless",
+   "caught_by": [
+    "gapless"
+   ],
+   "first_message": ".sv:191: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_rx.a_refs: 'assert' failed."
+  },
+  {
+   "bug": "numbers: distance over the wrap one too long",
+   "file": "rtl/ucie/ucie_adapter_pkg.sv",
+   "correct": "return a >= b ? a - b :",
+   "planted": "return a >= b || BUG ? a - b :",
+   "tests": "gapless,damage",
+   "caught_by": [
+    "gapless"
+   ],
+   "first_message": ".sv:258: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_tx.a_count: 'assert' failed."
+  },
+  {
+   "bug": "crc: header not covered",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "base[0 +: CRC_W] ^ crc_hdr(hdr) ^ own",
+   "planted": "base[0 +: CRC_W] ^ (BUG ? '0 : crc_hdr(hdr)) ^ own",
+   "tests": "bring_up",
+   "caught_by": [
+    "bring_up"
+   ],
+   "first_message": "AssertionError: not within 30000 cycles: states [10, 10] causes [5, 1] sent [64, 64] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 64, 'rx': 0, 'replays': 9, 'repeated': 576, 'nops': 0, 'crc': 640, 'seq'"
+  },
+  {
+   "bug": "crc: second half without the number",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "base[CRC_W +: CRC_W] ^ own)",
+   "planted": "base[CRC_W +: CRC_W] ^ (BUG ? '0 : own))",
+   "tests": "bring_up",
+   "caught_by": [
+    "bring_up"
+   ],
+   "first_message": "AssertionError: not within 30000 cycles: states [10, 10] causes [5, 1] sent [64, 64] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 64, 'rx': 0, 'replays': 9, 'repeated': 576, 'nops': 0, 'crc': 640, 'seq'"
+  },
+  {
+   "bug": "crc: second half not checked",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "&& rem1 == ref_e)",
+   "planted": "&& (rem1 == ref_e || BUG))",
+   "tests": "every_bit",
+   "caught_by": [
+    "every_bit"
+   ],
+   "first_message": "AssertionError: not within 400000 cycles: states [1, 1] causes [0, 0] sent [90000, 90000] good [88136, 88120] bad [1864, 1880] gone [932, 940] [{'tx': 90000, 'rx': 90000, 'replays': 958, 'repeated': 2"
+  },
+  {
+   "bug": "crc: one bit of the check left out",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "assign rem1   = crc_body(pl_data[HALF_W +: BODY_W])",
+   "planted": "assign rem1   = crc_body(BUG ? {pl_data[HALF_W+1 +: BODY_W-1], 1'b0} : pl_data[HALF_W +: BODY_W])",
+   "tests": "bring_up",
+   "caught_by": [
+    "bring_up"
+   ],
+   "first_message": "AssertionError: not within 30000 cycles: states [10, 10] causes [5, 1] sent [65, 71] good [1, 7] bad [0, 0] gone [0, 0] [{'tx': 65, 'rx': 7, 'replays': 55, 'repeated': 1703, 'nops': 13, 'crc': 1330, '"
+  },
+  {
+   "bug": "crc: 15 of its 16 bits compared",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "(rem0 == ref_e",
+   "planted": "((rem0 == ref_e || (BUG && rem0[14:0] == ref_e[14:0]))",
+   "tests": "every_bit",
+   "caught_by": [
+    "every_bit"
+   ],
+   "first_message": "AssertionError: [{'tx': 90000, 'rx': 90000, 'replays': 2047, 'repeated': 53222, ...}, {'tx': 90000, 'rx': 90000, 'replays': 2047, 'repeated': 53222, ...}]"
+  },
+  {
+   "bug": "window: one flit too many",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "cnt + CNT_W'(pl_trdy) < CNT_W'(SLOTS)",
+   "planted": "cnt + CNT_W'(pl_trdy) < CNT_W'(SLOTS) + CNT_W'(BUG)",
+   "tests": "dead_direction",
+   "caught_by": [
+    "dead_direction"
+   ],
+   "first_message": ".sv:257: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_tx.a_window: 'assert' failed."
+  },
   {
    "bug": "window: any number accepted as an acknowledgement",
    "file": "rtl/ucie/ucie_adapter_tx.sv",
@@ -16,6 +104,72 @@
    "first_message": ".sv:257: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_window: 'assert' failed."
   },
   {
+   "bug": "window: flit accepted together with an acknowledgement not counted",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "hit ? (take ? rest + 1'b1 : rest)",
+   "planted": "hit ? (take && !BUG ? rest + 1'b1 : rest)",
+   "tests": "gapless",
+   "caught_by": [
+    "gapless"
+   ],
+   "first_message": ".sv:258: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_tx.a_count: 'assert' failed."
+  },
+  {
+   "bug": "window: the number 0 taken for the one before 1",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "(c_kind == K_ACK || c_kind == K_NAK) && c_num != '0;",
+   "planted": "(c_kind == K_ACK || c_kind == K_NAK) && (c_num != '0 || BUG);",
+   "tests": "number_zero",
+   "caught_by": [
+    "number_zero"
+   ],
+   "first_message": ".sv:259: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_tx.a_ack: 'assert' failed."
+  },
+  {
+   "bug": "window: acknowledgement of a broken flit used",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "assign ack_v   = good && d_says;",
+   "planted": "assign ack_v   = (good || (BUG && d_v)) && d_says;",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "Fault: side 1, flit 5334 on the RDI: repeat begins with 2391 but flits from 2385 on are missing"
+  },
+  {
+   "bug": "repeat: first flit left out",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "rd_ptr <= wr_ptr - RETRY_LG'(cnt);\n            rd_num <= seq_next(ackd);",
+   "planted": "rd_ptr <= wr_ptr - RETRY_LG'(cnt) + RETRY_LG'(BUG);\n            rd_num <= BUG ? seq_next(seq_next(ackd)) : seq_next(ackd);",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "AssertionError: not within 200000 cycles: states [10, 10] causes [5, 1] sent [108, 392] good [44, 328] bad [0, 0] gone [0, 0] [{'tx': 108, 'rx': 328, 'replays': 216, 'repeated': 2571, 'nops': 59, 'crc"
+  },
+  {
+   "bug": "repeat: last flit left out",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "start ? cnt : left",
+   "planted": "start ? cnt - CNT_W'(BUG) : left",
+   "tests": "last_flits",
+   "caught_by": [
+    "last_flits"
+   ],
+   "first_message": "AssertionError: not within 5000 cycles: states [10, 10] causes [5, 1] sent [23, 0] good [22, 0] bad [0, 0] gone [0, 0] [{'tx': 23, 'rx': 0, 'replays': 10, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0,"
+  },
+  {
+   "bug": "repeat: does not begin with an explicit number",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "if (!run || start) ",
+   "planted": "if (!run || (start && !BUG)) ",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "Fault: side 0, flit 113 on the RDI: jump from 102 to 92"
+  },
+  {
    "bug": "repeat: a flit accepted while it begins",
    "file": "rtl/ucie/ucie_adapter_tx.sv",
    "correct": "&& !want_n && left_n",
@@ -24,7 +178,7 @@
    "caught_by": [
     "damage"
    ],
-   "first_message": ".sv:259: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_start: 'assert' failed."
+   "first_message": ".sv:262: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_start: 'assert' failed."
   },
   {
    "bug": "repeat: new flits in the middle of it",
@@ -35,7 +189,18 @@
    "caught_by": [
     "damage"
    ],
-   "first_message": ".sv:260: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_single: 'assert' failed."
+   "first_message": ".sv:263: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_single: 'assert' failed."
+  },
+  {
+   "bug": "repeat: Nak ignored",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "(hit && ack_nak && cnt_a != '0)",
+   "planted": "(hit && ack_nak && cnt_a != '0 && !BUG)",
+   "tests": "repeat_lost",
+   "caught_by": [
+    "repeat_lost"
+   ],
+   "first_message": "AssertionError: [413, 855, 1297, 1739]"
   },
   {
    "bug": "repeat: timer missing",
@@ -51,13 +216,52 @@
   {
    "bug": "repeat: started twice by the timer",
    "file": "rtl/ucie/ucie_adapter_tx.sv",
-   "correct": "progress || late || cnt == '0) ? '0 : tmo + 1'b1;",
-   "planted": "progress || (late && !BUG) || cnt == '0) ? '0 : late ? tmo : tmo + 1'b1;",
+   "correct": [
+    "assign late   = tmo == TMO_W'(REPLAY_TMO) &&",
+    "progress || late || cnt == '0) ? '0 : tmo + 1'b1;"
+   ],
+   "planted": [
+    "assign late   = tmo == TMO_W'(REPLAY_TMO) && BUG || tmo == TMO_W'(REPLAY_TMO) &&",
+    "progress || (late && !BUG) || cnt == '0) ? '0 : late ? tmo : tmo + 1'b1;"
+   ],
    "tests": "last_flits",
    "caught_by": [
     "last_flits"
    ],
-   "first_message": "AssertionError: [{'tx': 35, 'rx': 0, 'replays': 2, 'repeated': 35, ...}, {'tx': 0, 'rx': 35, 'replays': 0, 'repeated': 0, ...}]"
+   "first_message": ".sv:261: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_again: 'assert' failed."
+  },
+  {
+   "bug": "repeat: begins once more when the timer runs out in the cycle in which a Nak starts it",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "&& !want;",
+   "planted": "&& (!want || BUG);",
+   "tests": "nak_at_the_time_out",
+   "caught_by": [
+    "nak_at_the_time_out"
+   ],
+   "first_message": ".sv:261: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_tx.a_again: 'assert' failed."
+  },
+  {
+   "bug": "repeat: timer not set back by an acknowledgement",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "(!run || busy || progress ||",
+   "planted": "(!run || busy || (progress && !BUG) ||",
+   "tests": "gapless",
+   "caught_by": [
+    "gapless"
+   ],
+   "first_message": "AssertionError: 6179"
+  },
+  {
+   "bug": "repeat: patience not set back by an acknowledgement",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "since   <= (!run || progress ||",
+   "planted": "since   <= (!run || (progress && !BUG) ||",
+   "tests": "gapless",
+   "caught_by": [
+    "gapless"
+   ],
+   "first_message": "AssertionError: 6885"
   },
   {
    "bug": "repeat: nothing after a stop",
@@ -68,7 +272,40 @@
    "caught_by": [
     "retrain_any_time"
    ],
-   "first_message": "Fault: side 0, flit 574 on the RDI: number 45"
+   "first_message": "Fault: side 1, flit 245 on the RDI: number 174"
+  },
+  {
+   "bug": "repeat: CRC in the buffer with an old header",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "assign ram_wdata = {t1, t0, s_d};",
+   "planted": "assign ram_wdata = {t1, t0 ^ (BUG ? crc_hdr(hdr) : '0), s_d};",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "AssertionError: not within 200000 cycles: states [10, 10] causes [5, 1] sent [108, 210] good [44, 146] bad [0, 0] gone [0, 0] [{'tx': 108, 'rx': 146, 'replays': 10, 'repeated': 586, 'nops': 4, 'crc': "
+  },
+  {
+   "bug": "repeat: goes on for ever",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "give_up <= run && spent;",
+   "planted": "give_up <= run && spent && !BUG;",
+   "tests": "dead_direction",
+   "caught_by": [
+    "dead_direction"
+   ],
+   "first_message": "AssertionError: not within 20000 cycles: states [1, 1] causes [0, 0] sent [561, 549] good [497, 549] bad [0, 0] gone [0, 0] [{'tx': 561, 'rx': 549, 'replays': 45, 'repeated': 2880, 'nops': 0, 'crc': 0"
+  },
+  {
+   "bug": "output: second place overwritten",
+   "file": "rtl/ucie/ucie_adapter_tx.sv",
+   "correct": "assign go    = !k_v;",
+   "planted": "assign go    = !k_v || BUG;",
+   "tests": "random_traffic",
+   "caught_by": [
+    "random_traffic"
+   ],
+   "first_message": "Fault: side 0, flit 10 on the RDI: number 12"
   },
   {
    "bug": "output: acknowledgement taken as sent by a flit that does not carry it",
@@ -80,6 +317,105 @@
     "single_flits"
    ],
    "first_message": "AssertionError: [{'tx': 80, 'rx': 80, 'replays': 17, 'repeated': 17, ...}, {'tx': 80, 'rx': 80, 'replays': 0, 'repeated': 0, ...}]"
+  },
+  {
+   "bug": "receiver: broken flit not cancelled",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "pl_flit_cancel <= pl_valid && !take;",
+   "planted": "pl_flit_cancel <= pl_valid && !take && !BUG;",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "AssertionError: states [1, 1] causes [0, 0] sent [3000, 3000] good [3000, 3000] bad [11, 12] gone [0, 0] [{'tx': 3000, 'rx': 3000, 'replays': 11, 'repeated': 122, 'nops': 0, 'crc': 12, 'seq': 0, 'idle"
+  },
+  {
+   "bug": "receiver: repeat of a flit handed over again",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "assign take   = pl_valid && is_e;",
+   "planted": "assign take   = pl_valid && (is_e || (BUG && is_p));",
+   "tests": "doubled_flits",
+   "caught_by": [
+    "doubled_flits"
+   ],
+   "first_message": "AssertionError: not within 200000 cycles: states [10, 10] causes [5, 1] sent [4000, 4000] good [2548, 2704] bad [1453, 1296] gone [1014, 863] [{'tx': 4000, 'rx': 4000, 'replays': 9, 'repeated': 9, 'no"
+  },
+  {
+   "bug": "receiver: framing error ignored",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "r_pl_valid && !r_pl_error",
+   "planted": "r_pl_valid && (!r_pl_error || BUG)",
+   "tests": "framing_errors",
+   "caught_by": [
+    "framing_errors"
+   ],
+   "first_message": ".sv:190: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_rx.a_shown: 'assert' failed."
+  },
+  {
+   "bug": "receiver: any explicit flit shown while out of step",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "&& hdr_num(r_pl_data[HDR_W-1:0]) == want;",
+   "planted": "&& (hdr_num(r_pl_data[HDR_W-1:0]) == want || BUG);",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "Fault: side 0: 3073 flits on the FDI, expected 3012"
+  },
+  {
+   "bug": "receiver: Nak for every flit behind a loss",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "(d_v && !good && !asked) || (gap && !asked)",
+   "planted": "(d_v && !good && (!asked || BUG)) || (gap && (!asked || BUG))",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "Fault: side 0: 75 Naks for 14 losses"
+  },
+  {
+   "bug": "receiver: a flit that calls itself 0 not asked for",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "&& !(rem0 == '0 && c_kind == K_EXPL && c_num == '0);",
+   "planted": "&& (BUG || !(rem0 == '0 && c_kind == K_EXPL && c_num == '0));",
+   "tests": "number_zero",
+   "caught_by": [
+    "number_zero"
+   ],
+   "first_message": "Fault: side 0: 320 Naks for 171 losses"
+  },
+  {
+   "bug": "receiver: lost head of a repeat not noticed",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": " || back;",
+   "planted": " || (back && !BUG);",
+   "tests": "repeat_lost",
+   "caught_by": [
+    "repeat_lost"
+   ],
+   "first_message": "AssertionError: [39, 443, 885, 1327]"
+  },
+  {
+   "bug": "receiver: NOP handed to the protocol layer",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "!in_nop && (step_n",
+   "planted": "(!in_nop || BUG) && (step_n",
+   "tests": "bring_up",
+   "caught_by": [
+    "bring_up"
+   ],
+   "first_message": ".sv:190: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_rx.a_shown: 'assert' failed."
+  },
+  {
+   "bug": "receiver: no acknowledgement for a few flits",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "|| age == AGE_W'(ACK_CYCLES);",
+   "planted": "|| (age == AGE_W'(ACK_CYCLES) && !BUG);",
+   "tests": "random_traffic",
+   "caught_by": [
+    "random_traffic"
+   ],
+   "first_message": "AssertionError: [{'tx': 60, 'rx': 60, 'nops': 2, 'repeated': 15, ...}, {'tx': 60, 'rx': 60, 'nops': 3, 'repeated': 12, ...}]"
   },
   {
    "bug": "receiver: no acknowledgement for repeats of what it has",
@@ -101,7 +437,172 @@
    "caught_by": [
     "retrain_any_time"
    ],
-   "first_message": "Fault: side 1: 4061 flits on the FDI, expected 4059"
+   "first_message": "Fault: side 0: 4299 flits on the FDI, expected 4298"
+  },
+  {
+   "bug": "sideband: parity ignored",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "= head_ok && (^{h[63], d}) == 1'b0 &&",
+   "planted": "= ((head_ok && (^{h[63], d}) == 1'b0) || BUG) &&",
+   "tests": "sideband_bits",
+   "caught_by": [
+    "sideband_bits"
+   ],
+   "first_message": "AssertionError: (0, [0, 32], [2, 2], \"states [1, 1] causes [0, 0] sent [20, 20] good [20, 20] bad [0, 0] gone [0, 0] [{'tx': 20, 'rx':...'tx': 20, 'rx': 20, 'replays': 0, 'repeated': 0, 'nops': 2, 'cr"
+  },
+  {
+   "bug": "sideband: data behind a damaged header taken for a message",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "&& !doubt;",
+   "planted": "&& (!doubt || BUG);",
+   "tests": "data_as_message",
+   "caught_by": [
+    "data_as_message"
+   ],
+   "first_message": "AssertionError: (0, 0)"
+  },
+  {
+   "bug": "sideband: the doubt ends with the next packet, whatever it is",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "(doubt || !head_ok) &&",
+   "planted": "((doubt && !BUG) || !head_ok) &&",
+   "tests": "data_as_message",
+   "caught_by": [
+    "data_as_message"
+   ],
+   "first_message": "AssertionError: (1, 0)"
+  },
+  {
+   "bug": "sideband: the doubt never ends",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "&& !sure;",
+   "planted": "&& (!sure || BUG);",
+   "tests": "data_as_message",
+   "caught_by": [
+    "data_as_message"
+   ],
+   "first_message": "AssertionError: (0, 0, \"states [1, 1] causes [0, 0] sent [200, 200] good [200, 200] bad [0, 0] gone [0, 0] [{'tx': 200, 'rx': 200, 're...': 200, 'rx': 200, 'replays': 0, 'repeated': 0, 'nops': 2, 'crc"
+  },
+  {
+   "bug": "sideband: the doubt lasts longer than it has to",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "&& !sb_has_data(d[4:0]) :",
+   "planted": "&& !sb_has_data(d[4:0]) && !BUG :",
+   "tests": "sideband_bits",
+   "caught_by": [
+    "sideband_bits"
+   ],
+   "first_message": "AssertionError: (0, [0, 32], [2, 2], \"states [1, 1] causes [0, 0] sent [20, 20] good [20, 20] bad [0, 0] gone [0, 0] [{'tx': 20, 'rx':...'tx': 20, 'rx': 20, 'replays': 0, 'repeated': 0, 'nops': 2, 'cr"
+  },
+  {
+   "bug": "sideband: message for another receiver taken",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "&& h[57:56] == SB_ID_D2D[1:0]",
+   "planted": "&& (h[57:56] == SB_ID_D2D[1:0] || BUG)",
+   "tests": "foreign_packets",
+   "caught_by": [
+    "foreign_packets"
+   ],
+   "first_message": "AssertionError: not within 60000 cycles: states [10, 10] causes [1, 6] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'i"
+  },
+  {
+   "bug": "sideband: length of a foreign packet wrong",
+   "file": "rtl/ucie/ucie_adapter_pkg.sv",
+   "correct": "5'b10001, 5'b11001, 5'b11000, 5'b11011: return 1'b1;",
+   "planted": "5'b11011: return 1'b1;\n            5'b10001, 5'b11001, 5'b11000: return !BUG;",
+   "tests": "foreign_packets",
+   "caught_by": [
+    "foreign_packets"
+   ],
+   "first_message": ".sv:86: Assertion failed in tb_ucie_adapter.side[1].u_die.u_rdi_rules.a_credit: 'assert' failed."
+  },
+  {
+   "bug": "sideband: sends without a credit",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "due != '0 && crd != '0;",
+   "planted": "due != '0 && (crd != '0 || BUG);",
+   "tests": "sideband_damage",
+   "caught_by": [
+    "sideband_damage"
+   ],
+   "first_message": ".sv:169: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_sb.a_credit: 'assert' failed."
+  },
+  {
+   "bug": "sideband: credit not returned",
+   "file": "rtl/ucie/ucie_adapter_sb.sv",
+   "correct": "r_lp_cfg_crd <= done;",
+   "planted": "r_lp_cfg_crd <= done && (!BUG || (ok && !full));",
+   "tests": "bring_up,sideband_losses",
+   "caught_by": [
+    "sideband_losses"
+   ],
+   "first_message": ".sv:86: Assertion failed in tb_ucie_adapter.side[1].u_die.u_rdi_rules.a_credit: 'assert' failed."
+  },
+  {
+   "bug": "link: goes on without the vendor message of the partner",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "(own_in || wait_cnt",
+   "planted": "(own_in || BUG || wait_cnt",
+   "tests": "vendor_message_lost",
+   "caught_by": [
+    "vendor_message_lost"
+   ],
+   "first_message": "AssertionError: ('of sides 01 1 messages lost, up after 419 cycles:', [1, 0])"
+  },
+  {
+   "bug": "link: missing vendor message not asked for",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "put_want <= 1'b1;",
+   "planted": "put_want <= !(BUG && cap_in);",
+   "tests": "vendor_message_lost",
+   "caught_by": [
+    "vendor_message_lost"
+   ],
+   "first_message": "AssertionError: ('of sides 01 1 messages lost, up after 8419 cycles:', \"states [1, 1] causes [0, 0] sent [0, 0] good [0, 0] bad [0, 0]..., {'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'c"
+  },
+  {
+   "bug": "link: waits for the vendor message up to the time limit",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "wait_cnt == WAIT_W'(SB_HOLD))",
+   "planted": "(wait_cnt == WAIT_W'(SB_HOLD) && !BUG))",
+   "tests": "vendor_message_lost",
+   "caught_by": [
+    "vendor_message_lost"
+   ],
+   "first_message": "AssertionError: not within 20000 cycles: states [10, 10] causes [1, 4] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'i"
+  },
+  {
+   "bug": "link: wait for the vendor message begins before the capabilities are there",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "(got_cap && !cap_in)) ?",
+   "planted": "(got_cap && !cap_in && !BUG)) ?",
+   "tests": "vendor_message_lost",
+   "caught_by": [
+    "vendor_message_lost"
+   ],
+   "first_message": "AssertionError: not within 25000 cycles: states [10, 10] causes [4, 1] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'i"
+  },
+  {
+   "bug": "link: every repeat of the capabilities lengthens the wait for the vendor message",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "wait_cnt <= (!waiting ||",
+   "planted": "wait_cnt <= (!waiting || (got_cap && BUG) ||",
+   "tests": "vendor_message_lost",
+   "caught_by": [
+    "vendor_message_lost"
+   ],
+   "first_message": "AssertionError: not within 20000 cycles: states [0, 0] causes [0, 0] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idl"
+  },
+  {
+   "bug": "link: request sent only once",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "(repeat_now && !rsp_in)",
+   "planted": "(repeat_now && !rsp_in && !BUG)",
+   "tests": "sideband_losses",
+   "caught_by": [
+    "sideband_losses"
+   ],
+   "first_message": "AssertionError: not within 60000 cycles: states [10, 10] causes [4, 4] sent [500, 500] good [500, 500] bad [0, 0] gone [0, 0] [{'tx': 500, 'rx': 500, 'replays': 0, 'repeated': 0, 'nops': 1, 'crc': 0, "
   },
   {
    "bug": "link: answers before the protocol layer listens",
@@ -112,7 +613,216 @@
    "caught_by": [
     "bring_up"
    ],
-   "first_message": ".sv:271: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_lsm.a_active: 'assert' failed."
+   "first_message": ".sv:296: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_lsm.a_active: 'assert' failed."
+  },
+  {
+   "bug": "link: old handshake counts after a Retrain",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "{rsp_in, req_out, rsp_out} <= '0;\n            if (fall)",
+   "planted": "{rsp_in, req_out, rsp_out} <= BUG ? {rsp_in, req_out, rsp_out} : '0;\n            if (fall)",
+   "tests": "retrain_any_time",
+   "caught_by": [
+    "retrain_any_time"
+   ],
+   "first_message": ".sv:291: Assertion failed in tb_ucie_adapter.side[0].u_die.u_dut.u_adapter.u_lsm.a_old: 'assert' failed."
+  },
+  {
+   "bug": "link: an answer that comes during a Retrain counts for the next request",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "if (!up) {rsp_in,",
+   "planted": "if (BUG ? fall : !up) {rsp_in,",
+   "tests": "retrain_and_losses",
+   "caught_by": [
+    "retrain_and_losses"
+   ],
+   "first_message": ".sv:291: Assertion failed in tb_ucie_adapter.side[1].u_die.u_dut.u_adapter.u_lsm.a_old: 'assert' failed."
+  },
+  {
+   "bug": "link: waits for ever for a request behind the answer",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "? own_in && !req_in && !rsp_out :",
+   "planted": "? own_in && !req_in && !rsp_out && !BUG :",
+   "tests": "late_answer",
+   "caught_by": [
+    "late_answer"
+   ],
+   "first_message": "AssertionError: not within 10000 cycles: states [1, 11] causes [0, 0] sent [200, 200] good [200, 200] bad [0, 0] gone [0, 0] [{'tx': 200, 'rx': 200, 'replays': 0, 'repeated': 0, 'nops': 2, 'crc': 0, '"
+  },
+  {
+   "bug": "link: a slow protocol layer of our own counted against the partner",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "own_in && !req_in &&",
+   "planted": "own_in && (!req_in || BUG) &&",
+   "tests": "slow_partner",
+   "caught_by": [
+    "slow_partner"
+   ],
+   "first_message": "AssertionError: states [10, 10] causes [4, 1] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idle': 0, 'retrains': 0, '"
+  },
+  {
+   "bug": "link: stall granted while flits leave",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "r_pl_stallreq && !tx_en && tx_quiet;",
+   "planted": "r_pl_stallreq && ((!tx_en && tx_quiet) || BUG);",
+   "tests": "pause",
+   "caught_by": [
+    "pause"
+   ],
+   "first_message": ".sv:61: Assertion failed in tb_ucie_adapter.side[0].u_die.u_rdi_rules.a_quiet: 'assert' failed."
+  },
+  {
+   "bug": "link: LinkError of the protocol layer not passed on",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "if (lp_linkerror) ",
+   "planted": "if (lp_linkerror && !BUG) ",
+   "tests": "link_error",
+   "caught_by": [
+    "link_error"
+   ],
+   "first_message": "AssertionError: not within 1000 cycles: states [1, 1] causes [0, 0] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idle"
+  },
+  {
+   "bug": "link: a Retrain again and again",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "trains == TRN_W'(RETRAIN_TRIES)) fault",
+   "planted": "trains == TRN_W'(RETRAIN_TRIES) && !BUG) fault",
+   "tests": "dead_direction",
+   "caught_by": [
+    "dead_direction"
+   ],
+   "first_message": "AssertionError: not within 20000 cycles: states [1, 1] causes [0, 0] sent [561, 549] good [497, 549] bad [0, 0] gone [0, 0] [{'tx': 561, 'rx': 549, 'replays': 50, 'repeated': 3200, 'nops': 87, 'crc': "
+  },
+  {
+   "bug": "link: partner not told that it has to wait",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "else if (hold_long && up) put_wait",
+   "planted": "else if (hold_long && up && !BUG) put_wait",
+   "tests": "slow_partner",
+   "caught_by": [
+    "slow_partner"
+   ],
+   "first_message": "AssertionError: states [10, 10] causes [1, 4] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idle': 0, 'retrains': 0, '"
+  },
+  {
+   "bug": "link: word that the partner needs longer ignored",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "|| got_wait || (got_cap",
+   "planted": "|| (got_wait && !BUG) || (got_cap",
+   "tests": "slow_partner",
+   "caught_by": [
+    "slow_partner"
+   ],
+   "first_message": "AssertionError: states [10, 10] causes [1, 4] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idle': 0, 'retrains': 0, '"
+  },
+  {
+   "bug": "link: waits for ever for an answer",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "if (too_long) ",
+   "planted": "if (too_long && !BUG) ",
+   "tests": "no_answer",
+   "caught_by": [
+    "no_answer"
+   ],
+   "first_message": "AssertionError: not within 40000 cycles: states [0, 0] causes [0, 0] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idl"
+  },
+  {
+   "bug": "link: reset of the partner alone not noticed",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "if (met && got_want) ",
+   "planted": "if (met && got_want && !BUG) ",
+   "tests": "partner_reset",
+   "caught_by": [
+    "partner_reset"
+   ],
+   "first_message": "AssertionError: not within 2000 cycles: states [0, 11] causes [0, 0] sent [0, 312] good [272, 248] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0"
+  },
+  {
+   "bug": "link: partner without retry accepted",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "cap_ok <= cap_fits;",
+   "planted": "cap_ok <= cap_fits || BUG;",
+   "tests": "no_answer",
+   "caught_by": [
+    "no_answer"
+   ],
+   "first_message": "AssertionError: not within 5000 cycles: states [0, 0] causes [0, 0] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'idle"
+  },
+  {
+   "bug": "link: capabilities that do not fit believed at once",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "cap_in <= cap_fits || cap_no;",
+   "planted": "cap_in <= cap_fits || cap_no || BUG;",
+   "tests": "garbled_capabilities",
+   "caught_by": [
+    "garbled_capabilities"
+   ],
+   "first_message": "AssertionError: not within 20000 cycles: states [10, 10] causes [1, 3] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'i"
+  },
+  {
+   "bug": "link: capabilities that come after good ones still count",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "if (got_cap && !cap_ok) begin",
+   "planted": "if (got_cap && cap_ok && BUG) cap_ok <= cap_ok && cap_fits;\n            else if (got_cap && !cap_ok) begin",
+   "tests": "garbled_capabilities",
+   "caught_by": [
+    "garbled_capabilities"
+   ],
+   "first_message": "AssertionError: not within 20000 cycles: states [10, 10] causes [1, 3] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': 0, 'seq': 0, 'i"
+  },
+  {
+   "bug": "link: silence after capabilities that do not fit given as the cause",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "(too_long && cap_no)",
+   "planted": "(too_long && cap_no && !BUG)",
+   "tests": "garbled_capabilities",
+   "caught_by": [
+    "garbled_capabilities"
+   ],
+   "first_message": "AssertionError: ('once, then silence', 16060, \"states [10, 10] causes [4, 4] sent [0, 0] good [0, 0] bad [0, 0] gone [0, 0] [{'tx': 0,...}, {'tx': 0, 'rx': 0, 'replays': 0, 'repeated': 0, 'nops': 0, '"
+  },
+  {
+   "bug": "link: wish for a Retrain ignored",
+   "file": "rtl/ucie/ucie_adapter_lsm.sv",
+   "correct": "lp_state_req == ST_RETRAIN)",
+   "planted": "(lp_state_req == ST_RETRAIN && !BUG))",
+   "tests": "wish_to_retrain",
+   "caught_by": [
+    "wish_to_retrain"
+   ],
+   "first_message": "AssertionError: not within 1000 cycles: states [1, 1] causes [0, 0] sent [1499, 1499] good [1487, 1487] bad [0, 0] gone [0, 0] [{'tx': 1498, 'rx': 1487, 'replays': 0, 'repeated': 0, 'nops': 0, 'crc': "
+  },
+  {
+   "bug": "counters: every cycle in Active taken for an idle one",
+   "file": "rtl/ucie/ucie_adapter.sv",
+   "correct": "fdi_open && !ev_out,",
+   "planted": "fdi_open && (!ev_out || BUG),",
+   "tests": "gapless",
+   "caught_by": [
+    "gapless"
+   ],
+   "first_message": "AssertionError: assert [6071, 6071] == ([71] * 2)"
+  },
+  {
+   "bug": "counters: the number 0 not counted",
+   "file": "rtl/ucie/ucie_adapter_rx.sv",
+   "correct": "(!good || d_zero)",
+   "planted": "(!good || (d_zero && !BUG))",
+   "tests": "number_zero",
+   "caught_by": [
+    "number_zero"
+   ],
+   "first_message": "AssertionError: ({'tx': 2500, 'rx': 2500, 'replays': 0, 'repeated': 0, ...}, {'tx': 2500, 'rx': 2500, 'nops': 2, 'repeated': 0, ...})"
+  },
+  {
+   "bug": "counters: CRC and sequence errors exchanged",
+   "file": "rtl/ucie/ucie_adapter.sv",
+   "correct": "ev_seq, ev_crc, ev_nop,",
+   "planted": "(BUG ? ev_crc : ev_seq), (BUG ? ev_seq : ev_crc), ev_nop,",
+   "tests": "damage",
+   "caught_by": [
+    "damage"
+   ],
+   "first_message": "AssertionError: ({'tx': 3000, 'rx': 3000, 'replays': 11, 'repeated': 122, ...}, {'tx': 3000, 'rx': 3000, 'nops': 0, 'repeated': 122, ...})"
   }
  ]
 }

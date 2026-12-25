@@ -2,5 +2,4 @@
 CORE_W = 158.976
 CORE_H = 1021.248
 include /proj/flow/npu_cores.mk
-export M5_OFFSET     = 1.956
 export PLACE_DENSITY = 0.60

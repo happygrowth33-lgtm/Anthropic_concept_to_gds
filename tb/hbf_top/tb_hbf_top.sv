@@ -94,7 +94,7 @@ module tb_hbf_top
     logic [3:0][USER_W-1:0]     ar_user, r_user, aw_user, b_user;
     logic [3:0][511:0]          r_data, w_data;
     logic [3:0][2:0]            r_resp, b_resp;
-    logic                       ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_err;
+    logic                       ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_err, first;
     logic [11:0]                ao_addr;
     logic [31:0]                ao_wdata, ao_rdata, sb_rdata;
     logic [1:0]                 nc_valid, nc_ready, nr_ready, nd_valid, nd_free, nq_valid, ni_valid;
@@ -107,22 +107,53 @@ module tb_hbf_top
     hbf_channel #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) dut (.*, .rst_n(rst_i));
 
     assign idles = {dut.fl_idle, dut.rd_idle, dut.wr_idle, dut.blk_idle, dut.cmd_idle, dut.quiet, dut.own};
+    a_cfg: assert property (@(posedge clk) disable iff (!rst_i)
+            !$stable({dut.cfg_retry_host, dut.cfg_max_lvl, dut.cfg_cecc_thr, dut.cfg_batch_wait}) |-> $past(dut.fl_idle && dut.rd_idle))
+        else $error("the settings of the reads changed while the read path was at work");
+
+    // The core dies do not see a reset of the channel alone: a command that waits at their pins just then (h_*) is still taken.
+    typedef struct packed {
+        logic [2:0]             op, lvl;
+        logic [PL_LG-1:0]       plane;
+        logic [PB_W+BLK_LG-1:0] row;
+    } nc_t;
+    logic [1:0] h_valid;
+    nc_t  [1:0] h_nc, c_nc, d_nc;
+    for (genvar c = 0; c < 2; c++) begin : pin
+        assign c_nc[c] = {nc_op[c], nc_lvl[c], nc_plane[c], nc_row[c]};
+        assign d_nc[c] = h_valid[c] ? h_nc[c] : c_nc[c];
+        always_ff @(posedge clk) if (!h_valid[c]) h_nc[c] <= c_nc[c];
+        a_same: assert property (@(posedge clk) disable iff (!rst_i) nc_valid[c] && !nc_ready[c] |=> nc_valid[c] && $stable(c_nc[c]))
+            else $error("command changed before the core dies took it");
+        a_late: assert property (@(posedge clk) disable iff (!pwr_i) nc_valid[c] && h_valid[c] |-> c_nc[c] == h_nc[c])
+            else $error("a new command while one from before the reset waits");
+    end
+    always_ff @(posedge clk or negedge pwr_i)
+        if (!pwr_i) h_valid <= '0;
+        else        h_valid <= (nc_valid | h_valid) & ~nc_ready;
 
     logic [47:0] sense_ns;
     nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(TDL), .NBLK((1 << LB_W) + SPARES + 1)) dies (
-        .*, .rst_n(pwr_i), .cfg_bad_page('1), .cfg_stall_pm(cfg_nstall_pm), .cfg_use_mem(1'b0), .bk_page(bk_page[PB_W+BLK_LG+PL_LG-1:0]));
+        .*, .rst_n(pwr_i), .cfg_bad_page('1), .cfg_stall_pm(cfg_nstall_pm), .cfg_use_mem(1'b0), .bk_page(bk_page[PB_W+BLK_LG+PL_LG-1:0]),
+        .nc_valid(nc_valid | h_valid), .nc_op({d_nc[1].op, d_nc[0].op}), .nc_plane({d_nc[1].plane, d_nc[0].plane}),
+        .nc_row({d_nc[1].row, d_nc[0].row}), .nc_lvl({d_nc[1].lvl, d_nc[0].lvl}));
 
     // ------------------------------------------------------------ always-on part of the die (hbf_aon)
-    // The tables count as long as there was power since the channel has last had them ready.
+    // The tables count as long as there was power since the channel has last had them ready. `first` is 1 from a loss of the
+    // power until the channel has been out of its reset for 128 cycles: it falls while the channel lives, and no reset raises
+    // it, for what it clears is cleared all through a reset, not only in the cycle behind it.
     logic        kept;
+    logic [7:0]  ran;
     logic [31:0] ao_mem [1024];
     logic [3:0]  ao_t;
     always_ff @(posedge clk or negedge pwr_i)
         if (!pwr_i) begin
-            kept <= 1'b0; cold <= 1'b1; ao_t <= '0; ao_ack <= 1'b0;
+            kept <= 1'b0; cold <= 1'b1; ran <= '0; first <= 1'b1; ao_t <= '0; ao_ack <= 1'b0;
         end else begin
             if (!rst_i)         cold <= !kept;
             else if (tables_ok) kept <= 1'b1;
+            if (!ran[7])        ran  <= rst_i ? ran + 8'd1 : '0;
+            first  <= !ran[7];
             ao_t   <= ao_valid && !ao_ack ? ao_t + 4'd1 : '0;
             ao_ack <= ao_valid && !ao_ack && ao_t == 4'd9;
             if (ao_t == 4'd9 && ao_we) ao_mem[ao_addr[11:2]] <= ao_wdata;
@@ -257,7 +288,7 @@ module tb_hbf_top
         end
     for (genvar p = 0; p < 4; p++) begin : port
         int                 fr, fa, fw, nr, nw, wait_r, wait_a, wait_w, ahead;       // ahead: commands taken minus bursts of data begun
-        logic               have_r, have_a, have_w, first;
+        logic               have_r, have_a, have_w, head;       // head: the next beat of data is the first one of its burst
         logic [ID_W-1:0]    id_r, id_a;
         logic [ADDR_W-1:0]  adr_r, adr_a;
         logic [7:0]         len_r, len_a;
@@ -301,10 +332,10 @@ module tb_hbf_top
 
         always_ff @(posedge clk or negedge rst_i)
             if (!rst_i) begin
-                fa = 0; fw = 0; have_a = 0; have_w = 0; wait_a = 0; wait_w = 0; ahead = 0; first = 1;
+                fa = 0; fw = 0; have_a = 0; have_w = 0; wait_a = 0; wait_w = 0; ahead = 0; head = 1;
                 act_w[p] <= 1'b0; aw_valid[p] <= 1'b0; w_valid[p] <= 1'b0; ask[p] <= 1'b0;
             end else if (!link_i) begin
-                fa = 0; fw = 0; have_a = 0; have_w = 0; wait_a = 0; wait_w = 0; ahead = 0; first = 1;
+                fa = 0; fw = 0; have_a = 0; have_w = 0; wait_a = 0; wait_w = 0; ahead = 0; head = 1;
                 act_w[p] <= 1'b0; aw_valid[p] <= 1'b0; w_valid[p] <= 1'b0; ask[p] <= 1'b0;
             end else begin
                 if (new_w[p]) begin
@@ -317,7 +348,7 @@ module tb_hbf_top
                     $fwrite(fd, "D %0d %0d %0d\n", now, p, w_last[p]);
                     w_valid[p] <= 1'b0;
                     have_w = 0;
-                    first  = w_last[p];
+                    head  = w_last[p];
                 end
                 if (go_w && !go_w_q) begin
                     fa = $fopen($sformatf("%s/wr%0d.txt", dir, p), "r");
@@ -349,9 +380,9 @@ module tb_hbf_top
                     now_u[p]    <= unit;
                     {aw_id[p], aw_addr[p], aw_len[p], aw_user[p]} <= {id_a, adr_a, len_a, usr_a};
                 end
-                if (have_w && wait_w == 0 && (!first || ahead > 0 || cfg_w_free) && !(w_valid[p] && !w_ready[p])) begin
-                    if (first) ahead--;
-                    first       = 0;
+                if (have_w && wait_w == 0 && (!head || ahead > 0 || cfg_w_free) && !(w_valid[p] && !w_ready[p])) begin
+                    if (head) ahead--;
+                    head       = 0;
                     w_valid[p] <= 1'b1;
                     {w_last[p], w_data[p]} <= {lst, dat};
                 end

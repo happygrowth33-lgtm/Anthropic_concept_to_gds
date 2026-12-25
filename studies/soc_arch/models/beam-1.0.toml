@@ -1,0 +1,58 @@
+format = 1
+
+[model]
+name = "Beam-1.0-501B-A23B"
+date = "2026-10"
+hidden = 5120
+vocab = 151936
+context = 1048576
+layers = "window_dense*3 window*2 full (window*5 full)*7 window*3 full"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 5120
+width = 2560
+shared = 0
+weight = "fp4_16"
+act = "fp4"                         # the 4-bit build of the vendor uses FP4 weights and activations
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.5
+
+[layer.window]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, rope = 128, reads = [{ from = "window", count = 512 }] }
+experts = true
+
+[layer.window_dense]
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, rope = 128, reads = [{ from = "window", count = 512 }] }
+ffn = 20480
+
+[layer.full]                        # no rotary embedding
+attention = { kind = "gqa", heads = 48, kv = 8, dim = 128, reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "block"                      # DFlash2, five layers
+layers = 5
+tokens = 7
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 10000.0
+
+[published]
+checkpoint_gb = 293.6
+total_b = 501
+active_b = 23
+
+[source]
+config = "SGLang 0.5.x, configs/beam.py; vLLM recipes, reflection/Beam-1.0-501B-A23B.yaml"
+assumed = ["router function as DeepSeek-V3", "accepted tokens: median of the published curves"]

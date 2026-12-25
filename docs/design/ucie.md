@@ -3,8 +3,6 @@
 
 # READ THIS FIRST (added 25 Dec 03:02 UTC, it overrides the text below and your task text where they differ)
 
-> **From the main session, 25 December 07:52:** please read `ucie_repo/COORDINATOR.md` (more processor time for you; finding 9 of the die review: an old `Rsp.Active` counts for the next start, decision and wanted tests). Remove this line when done.
-
 **The owner has put the PHY aside: do no work on `rtl/ucie/ucie_logphy*`, `ucie_sideband*`, `ucie_phy_pkg.sv`, `tb/ucie/phy/`, `tb/ucie/lane_model.sv`.** Leave those files as they are.
 What counts now is the **die-to-die adapter** together with the protocol layer in `rtl/link`, because the HBF base die is built on it. The PHY below the RDI is a behavioural model
 (the one of the adapter's own tests), with delay, bit errors, lost flits and link-down as inputs.

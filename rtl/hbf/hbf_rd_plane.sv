@@ -88,6 +88,7 @@ module hbf_rd_plane
     output logic [1:0][2:0]         lvl,        // retry stage
     output logic [1:0]              over,       // read count above the threshold; with err = 2: some pieces are there
     output logic [1:0][1:0]         err,        // not from the array: 1 retired block, 2 unfinished write, 3 blank block
+    output logic [1:0]              bad,        // some word of it is uncorrectable
     output logic [1:0]              dead        // the block was given up because of this page
 );
     typedef enum logic [2:0] {S_FULL, S_CHK, S_CHKG, S_NEED, S_SENS, S_XFER, S_COPY} st_t;
@@ -95,7 +96,6 @@ module hbf_rd_plane
     st_t  [1:0]             st;
     logic [1:0]             v;                  // takes new commands for its page
     logic [1:0]             held;               // regular read, waits for others (5.3.2)
-    logic [1:0]             bad;                // uncorrectable, worth another stage
     logic [1:0][CNT_W-1:0]  cnt;                // commands with beats to come, as of the last cycle
     logic [1:0]             more, more_q, done_q;
     logic                   newest;             // which of the two was asked for last,
@@ -219,8 +219,7 @@ module hbf_rd_plane
             over[kr_e] <= kr_pend ? kr_part : kr_over;
             err[kr_e]  <= kr_retired ? 2'd1 : kr_pend ? 2'd2 : kr_blank ? 2'd3 : 2'd0;
         end
-        // a host that retries may come back while the rest of the page is still arriving
-        if (fe_valid && fe_bad && !fe_again && (cfg_retry_host || fe_last)) bad[fe_e] <= 1'b1;
+        if (fe_valid && fe_last && fe_bad && !fe_again) bad[fe_e] <= 1'b1;
         if (fe_again) lvl[fe_e] <= lvl[fe_e] + 1'b1;
         if (dd_valid) dead[dd_e] <= 1'b1;
     end

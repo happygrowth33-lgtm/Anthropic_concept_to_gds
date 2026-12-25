@@ -1,0 +1,32 @@
+# Heights (um) between which registers of hbf_rd_core shall stand, for room_place.py. Wires alone do not care where on a long way a register
+# stands, the cycles do: 0.77 ps/um with repeaters (TT), 940 of 1,000 ps to spend. Times inside the macros counted from the tick that the
+# registers share (their own tree is taken off).
+# writes: fill -> 2 x 1,028 registers above the decoders -> groups 2, 3, and through the middle -> groups 0, 1
+249  266  ^cd\[\d\]\.u_fill\.(?!dc_code)
+926  935  ^grp\[\d\]\.w_
+# reads: memory 251 ps + half select -> middle (groups 2, 3) -> next to and above the directories -> last multiplexer -> port (495 ps inside)
+926  935  ^u_xbar\.rd\[[23]\]\.q_g
+1597 1702 ^u_xbar\.(r2_q|g2_late|rd\[\d\]\.(i_regs|col\[\d\]\.u_s))
+# addresses: one register at the arbiter, the last one within reach of all eight memories of the group
+700  935  ^u_xbar\.pb_(raddr\[(2[2-9]|3\d|4\d)\]|re\[[4-7]\])
+1265 1597 ^u_xbar\.pb_(raddr\[(\d|1\d|2[01])\]|re\[[0-3]\])
+# down: sn_*, xf_* leave a directory 487 ps after the tick (their valid bits, 256 to 263, earlier and with an arbiter behind them), rd_lat 267; senses at
+# the pins of the core dies, 200 ps for the neighbour
+950  1150 ^u_ch_dn\.o
+600  900  ^u_ch_dn_v\.o\[(25[6-9]|26[0-3])\]
+950  1300 ^u_ch_dn_v\.o\[(\d\d?|1\d\d|2[0-4]\d|25[0-5])\]
+249  300  ^u_sense\.(sn_|nc_|u_sn|gap|thr_gap)
+249  300  ^u_pr_lat\.o
+# up: np_* have to reach a directory 483 ps before the tick, the notes of the fills 390
+249  300  ^u_pr_np\.o
+1062 1200 ^u_ch_up_v\.o
+950  1150 ^(u_ch_up|u_ch_up_t|note_early\.u_[vd])\.o
+# next to the directories and to the pins of the right edge (y 1,606 - 1,652): settings, look-ups, reports, the part of the senses that waits for more
+1597 1702 ^(u_pr_(cfg|ed|ev|idle)\.o|u_sense\.(win|go_all|cfg_gather|refuse|ck_|lk_|kr_|u_ck))
+# reset: two registers for each region (0 bottom, 1 middle, 2 top, 3 decoders, 4 directories, 5 ports), the second in its middle, the first on the way there from
+# the pin (y 1,630)
+880  980  ^rs_sync\.region\[[03]\]\.u_rs[./]r
+249  300  ^rs_sync\.region\[[03]\]\.u_rs[./]q
+1250 1350 ^rs_sync\.region\[1\]\.u_rs[./]r
+1000 1100 ^rs_sync\.region\[1\]\.u_rs[./]q
+1597 1702 ^rs_sync\.region\[[245]\]\.u_rs[./][rq]

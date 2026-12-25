@@ -1,0 +1,61 @@
+format = 1
+
+[model]
+name = "MiniMax-M3"
+date = "2026-06"
+hidden = 6144
+vocab = 200064
+context = 524288
+layers = "full_dense*3 sparse*57"
+
+[formats]
+fixed = "mxfp8"
+kv = "fp8"
+
+[moe]
+experts = 128
+choices = 4
+input = 6144
+width = 3072
+shared = 3072
+weight = "mxfp8"
+weight_run = "fp4_32"
+build_fp4 = "nvidia/MiniMax-M3-NVFP4"
+act = "fp8"
+function = "silu"
+limit = 7.0
+alpha = 1.702
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.0
+
+[layer.sparse]                      # each of the 4 key/value heads chooses 16 blocks of 128 tokens and adds the newest block
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 128, rope = 64, reads = [{ from = "select", count = 2176, unit = 128 }] }
+index = { heads = 4, dim = 128, every = 1, top = 16, unit = 128, fmt = "fp8", weights = false, score = "max" }
+experts = true
+
+[layer.full_dense]
+attention = { kind = "gqa", heads = 64, kv = 4, dim = 128, rope = 64, reads = [{ from = "all" }] }
+ffn = 12288
+
+[draft]
+kind = "block"                      # EAGLE3
+layers = 1
+tokens = 5
+accept = { 1 = 1.79, 2 = 2.39, 3 = 2.78, 4 = 3.02, 5 = 3.21, 6 = 3.30, 7 = 3.52 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 5000000.0
+
+[published]
+checkpoint_gb = 427
+total_b = 427
+active_b = 25.9
+
+[source]
+shape = "https://arxiv.org/abs/2606.13392"
+config = "transformers 5.27.1, minimax_m3_vl defaults; vLLM recipes, MiniMaxAI/MiniMax-M3.yaml"
+accept = "InferenceX golden_al_distribution, EAGLE3 draft"
+assumed = ["the three dense layers use full attention", "an FP4 build of the experts with a scale per 32"]

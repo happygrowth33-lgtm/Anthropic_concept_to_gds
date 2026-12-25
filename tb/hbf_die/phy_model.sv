@@ -5,10 +5,14 @@
 // cycles and then needs a reset of its own; training starts when both have had one.
 // Both RDIs belong to `clk`. The base die's own clock is the same one, but stands still while its sideband is in reset.
 //
-// Main band as in tb/ucie/adapter/rdi_model.sv: latency, gaps, damaged flits, stall handshake, Retrain, LinkError.
+// Main band as in tb/ucie/adapter/rdi_model.sv: latency, gaps, damaged flits, stall handshake, Retrain, LinkError. It becomes
+// Active only after all sideband packets that were handed over before have been delivered, as with a PHY that asks for Active
+// over the same sideband (rule of the adapter).
 // Sideband: whole packets with credits, in order, at 800 Mbit/s (40 cycles per word and 40 of silence); they can be lost or
-// damaged at random or on demand. Raw packets can be put in at the NPU side, and what the base die sends is written down,
-// apart from messages (those of the adapter, interrupts).
+// damaged at random or on demand. Over the wire go groups of 64 bits. The receiver cuts them into packets by the opcode as it
+// has come (ucie_sideband_rx): a damaged one ends a packet too early, or makes it wait for the next group, however long. Raw
+// packets can be put in at the NPU side, and what the base die sends is written down, apart from messages (those of the
+// adapter, interrupts).
 `default_nettype none
 module phy_model #(
     parameter int TRAIN = 48,                           // cycles
@@ -30,6 +34,7 @@ module phy_model #(
     input  wire                do_linkerror,
     input  wire                inj_go,                  // changes: send inj_d from the NPU to the base die
     input  wire  [127:0]       inj_d,
+    input  wire  [2:0]         inj_n,                   // its words on the wire; 0: as the opcode says
     output logic [31:0]        log_n,                   // packets written down so far
     input  wire  [7:0]         log_i,
     output logic [127:0]       log_q,
@@ -77,7 +82,8 @@ module phy_model #(
     int         cnt;
     int         gone [2];                               // cycles since the partner went away; 0: it did not
     logic [1:0] dead, nop_seen, mb;
-    initial begin phase = P_OFF; mb = '0; dead = '0; cnt = 0; gone[0] = 0; gone[1] = 0; end
+    logic [1:0] settled;                                // by sender: its packets from before P_UP have been delivered
+    initial begin phase = P_OFF; mb = '0; dead = '0; cnt = 0; gone[0] = 0; gone[1] = 0; settled = '0; end
     assign active = phase == P_ACTIVE;
     assign state  = {lp_state_req, gone[1] != 0, gone[0] != 0, dead, 1'b0, phase};
     always @(posedge clk) begin
@@ -95,7 +101,7 @@ module phy_model #(
                 pl_inband_pres <= '1;
                 if (&pl_inband_pres && &lp_clk_ack) begin phase <= P_UP; cnt <= 0; end
             end
-            P_UP: if (lp_state_req != {2{ST_ACTIVE}} || nop_seen != '1) cnt <= 0;
+            P_UP: if (lp_state_req != {2{ST_ACTIVE}} || nop_seen != '1 || settled != '1) cnt <= 0;
             else if (cnt >= 4) begin pl_state_sts <= {2{ST_ACTIVE}}; phase <= P_ACTIVE; end
             P_ACTIVE: if (do_retrain || lp_state_req[0] == ST_RETRAIN || lp_state_req[1] == ST_RETRAIN) begin
                 pl_stallreq <= '1;
@@ -173,8 +179,13 @@ module phy_model #(
         typedef struct {int t; int n; logic lost; logic ours; logic [127:0] d;} pkt_t;  // ours: put in by the test, no credit
         pkt_t         q [$];
         logic [127:0] in, cur;
+        logic [63:0]  groups [$];                       // have come over the wire
         int           n_in, n_out, left, free, give, held, last_t;
-        initial begin n_in = 0; left = 0; free = CREDITS; give = 0; held = 0; last_t = 0; n_sb[s] = 0; end
+        logic [31:0]  n_came, old;                      // packets that have arrived or got lost; number of the last one from before
+        initial begin n_in = 0; left = 0; free = CREDITS; give = 0; held = 0; last_t = 0; n_sb[s] = 0; n_came = 0; old = 0; end
+        function automatic logic whole();               // a packet waits to be handed over
+            return groups.size() > (groups.size() != 0 && has_data(groups[0][4:0]) ? 1 : 0);
+        endfunction
         always @(posedge clk) begin
             pl_cfg_crd[s]   <= 1'b0;
             pl_cfg_vld[1-s] <= 1'b0;
@@ -208,15 +219,19 @@ module phy_model #(
                 if (sb[s]) assert (0) else $error("side %0d: gap inside a sideband packet", s);
             end
             if (s == 0 && inj_go != inj_q) begin
-                automatic pkt_t p = '{now + int'(cfg_sb_lat), has_data(inj_d[4:0]) ? 4 : 2, 1'b0, 1'b1, inj_d};
+                automatic pkt_t p = '{now + int'(cfg_sb_lat), inj_n != 0 ? 32'(inj_n) : has_data(inj_d[4:0]) ? 4 : 2, 1'b0, 1'b1, inj_d};
                 q.push_back(p);
             end
-            if (left == 0 && q.size() != 0 && q[0].t <= now && held < CREDITS && sb[1-s]) begin
+            if (q.size() != 0 && q[0].t <= now && held < CREDITS && sb[1-s]) begin
                 automatic pkt_t p = q.pop_front();
-                if (!p.ours) give++;
-                if (!p.lost) begin
-                    cur = p.d; n_out = p.n; left = p.n; held++;
-                end
+                if (!p.ours) begin give++; n_came++; end
+                if (!p.lost) for (int i = 0; i < p.n / 2; i++) groups.push_back(p.d[64 * i +: 64]);
+            end
+            if (left == 0 && held < CREDITS && whole()) begin
+                n_out = has_data(groups[0][4:0]) ? 4 : 2; left = n_out;
+                cur   = '0;
+                for (int i = 0; i < n_out / 2; i++) cur[64 * i +: 64] = groups.pop_front();
+                held++;
             end
             if (left != 0 && $urandom_range(3) != 0) begin      // gaps between the words
                 pl_cfg_vld[1-s] <= 1'b1;
@@ -226,17 +241,19 @@ module phy_model #(
             if (!sb[1-s]) begin                                 // nobody there: packets get lost
                 while (q.size() != 0) begin
                     automatic pkt_t p = q.pop_front();
-                    if (!p.ours) give++;
+                    if (!p.ours) begin give++; n_came++; end
                 end
-                left = 0; held = 0; pl_cfg_vld[1-s] <= 1'b0;
+                groups.delete(); left = 0; held = 0; pl_cfg_vld[1-s] <= 1'b0;
             end
             if (give != 0 && sb[s]) begin
                 pl_cfg_crd[s] <= 1'b1;
                 give--; free++;
             end
             if (!sb[s]) begin
-                q.delete(); n_in = 0; free = CREDITS; give = 0; last_t = 0; pl_cfg_crd[s] <= 1'b0;
+                q.delete(); n_in = 0; free = CREDITS; give = 0; last_t = 0; n_came = n_sb[s]; pl_cfg_crd[s] <= 1'b0;
             end
+            if (phase != P_UP) begin old = n_sb[s]; settled[s] <= 1'b0; end
+            else if (n_came - old < 32'h8000_0000 && left == 0 && !whole()) settled[s] <= 1'b1;
         end
     end
 endmodule

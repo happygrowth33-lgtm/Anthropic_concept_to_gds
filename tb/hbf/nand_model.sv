@@ -184,8 +184,8 @@ module nand_model #(
     // Reads the page into the sense latch, with errors. Seven wrong cells in a word are the
     // fewest that the code cannot correct, and it always notices them. With many more it takes one word in about 47,600
     // for another code word. cfg_alias makes this happen all the time: at a wrong level a word can come from another page,
-    // free of errors. But never at the last stage, and never before a word that the code notices, or without one in the
-    // first damaged pair: nobody could tell then.
+    // free of errors. But never at the last stage, and one damaged word of the page always stays a damaged one: nobody could
+    // tell otherwise.
     logic [63:0][3:0] errs;                     // wrong cells per word among c[571:0], 15 = 15 or more
     logic [63:0][3:0] errx;                     // {wrong marker cells, parity cell wrong}
     logic [63:0]      hurt, swap;               // damaged words, those from another page
@@ -198,7 +198,7 @@ module nand_model #(
         automatic bit          bad    = {1'b0, page} == cfg_bad_page;
         automatic bit          moved  = h % 1000 < 32'(cfg_shift_pm)
                                      && lvl != 3'(1 + (h >> 12) % (cfg_shift_max == 0 ? 1 : 32'(cfg_shift_max)));
-        automatic int          pair = 0, sure;
+        automatic int          sure = int'($urandom_range(63));
         errs = '0;
         errx = '0;
         swap = '0;
@@ -219,9 +219,8 @@ module nand_model #(
             for (int w = 63; w >= 0; w--) begin
                 hurt[w] = bad || w == int'(h[31:26]) || (hash(page, 32'(w) + 100) & 32'(h[25:24])) != 0;
                 swap[w] = hurt[w] && !bad && cfg_alias && lvl < cfg_max_lvl && $urandom_range(3) == 0;
-                if (hurt[w]) pair = w / 2;
             end
-            sure = 2*pair + (hurt[2*pair] && hurt[2*pair+1] ? int'($urandom_range(1)) : int'(hurt[2*pair+1]));
+            while (!hurt[sure]) sure = (sure + 1) % 64;
             swap[sure] = 1'b0;
             /* verilator unroll_disable */
             for (int w = 0; w < 64; w++)

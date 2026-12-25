@@ -605,6 +605,7 @@ module tb_hbf_csr
         if (rst_n && lv_now != lv_was) $fwrite(fd, "X %0d %b %0d\n", cyc, lv_now, rst_type);
         if (rst_n && (ces_clr || lg_snap || lg_forget)) $fwrite(fd, "Y %0d %b%b%b\n", cyc, ces_clr, lg_snap, lg_forget);
         if (rst_n && lg_cause != '0) $fwrite(fd, "C %0d %h\n", cyc, lg_cause);
+        if (rst_n && u_csr.jb_go) $fwrite(fd, "G %0d\n", cyc);
         if (rst_n && u_csr.u_regs.clear != '0) $fwrite(fd, "I %0d %h\n", cyc, u_csr.u_regs.clear);
     end
 
@@ -619,7 +620,7 @@ module tb_hbf_csr
     end
 
     // the settings of the read path stand still while flash commands are under way
-    a_steady: assert property (@(posedge clk) disable iff (!rst_n) f_ar_valid != '0 || f_aw_valid != '0 || f_open != 0 |=>
+    a_steady: assert property (@(posedge clk) disable iff (!rst_n) f_ar_valid != '0 || f_aw_valid != '0 || f_open != 0 || !rc_idle |=>
                                $stable({cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait}))
         else $error("read settings changed under way");
     // while two zones are exchanged no flash read is under way: it could get the data of the other one. Only an exchange that
@@ -630,6 +631,16 @@ module tb_hbf_csr
                               ((ad_valid && ad_op == AD_SWAP) || (sj_on && sj_op == AD_SWAP)) && xch_t < (1 << RUN_LG)
                               |-> f_ar_valid == '0 && n_rd == 0 && rc_idle)
         else $error("a flash read beside an exchange of zones");
+    // The answer of the exchange before may still be on its way. With the pause that hbf_csr needs between two commands no wire is long
+    // enough for harm, but hbf_csr_job must not rely on that pause
+    a_rise:  assert property (@(posedge clk) disable iff (!rst_n) $rose(rd_hold) |-> !$past(rd_none))
+        else $error("rd_hold rises while rd_none is 1 from the exchange before");
+    // hbf_csr waits for rd_none and for rd_idle; each of them has to be right by itself
+    a_none:  assert property (@(posedge clk) disable iff (!rst_n) rt_none |-> f_ar_valid == '0 && n_rd == 0)
+        else $error("rd_none with a flash read under way");
+    // a flush, however short, is over when nothing from before is left
+    a_clean: assert property (@(posedge clk) disable iff (!rst_n) flushing |=> flushing || (r_valid == '0 && b_valid == '0))
+        else $error("an answer from before the flush comes out behind it");
     // offers of the route are not taken back
     for (genvar p = 0; p < 4; p++) begin : keep
         a_ar: assert property (@(posedge clk) disable iff (!rst_n) f_ar_valid[p] && !f_ar_ready[p] |=> f_ar_valid[p]

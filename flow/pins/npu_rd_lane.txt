@@ -1,8 +1,10 @@
-# AXI at the top, orders and words at the bottom. Bit k of a word stands at the same x on both edges.
-top    M5   7.0  72.0 r_data[0:255]
-top    M5  72.2  86.8 ar_valid ar_ready ar_addr ar_len ar_id ar_user r_valid r_id r_user
-top    M5  87.0 152.0 r_data[256:511]
-bottom M5   7.0  72.0 l_d[0:255]
-bottom M5  72.2  86.8 cm_v cm_page cm_groups cm_credit w_pop l_v ev_fatal ev_refresh
-bottom M5  87.0 152.0 l_d[256:511]
-left   M6 505.0 515.0 rst_n lane_id clk
+# AXI at the top, orders and words at the bottom. Bit k of a word stands at the same x on both edges. In the middle also the writes that pass.
+top    M5   7.0  66.0 r_data[0:255]
+top    M5  66.2  92.8 ar_valid ar_ready ar_addr ar_len ar_id ar_user r_valid r_id r_user b_v_i b_i wr_free_i wr_v_o wr_o ev_v ev
+top    M5  93.0 152.0 r_data[256:511]
+bottom M5   7.0  66.0 l_d[0:255]
+bottom M5  66.2  92.8 cm_v cm_page cm_groups cm_credit w_pop l_v b_v_o b_o wr_free_o wr_v_i wr_i
+bottom M5  93.0 152.0 l_d[256:511]
+# The clock comes from the band below: the gaps between the lanes are too narrow for repeaters.
+bottom M7  79.0  80.6 clk
+bottom M5   2.0   6.0 rst_n lane_id

@@ -9,6 +9,9 @@
 //   STALL  the adapter is cut off: bring the link layer to a stop, as the FDI wants it before a Retrain
 //   HOLD   show Retrain until the adapter has come back; its wishes for clock and receiver go through again
 //
+// The adapter may go at any time, also in the middle of a handshake. The FDI wants every one of them finished: a request
+// stands until it is answered, an answer as long as its request, and presence is told once and for all.
+//
 // The same module stands at the NPU end. The contents of the flits pass beside it.
 `default_nettype none
 module hbf_base_die_fdi (
@@ -35,7 +38,10 @@ module hbf_base_die_fdi (
     output logic        pl_trdy,
     output logic        pl_valid,
     output logic        pl_flit_cancel,
-    input  wire         lp_stallack
+    input  wire         lp_stallack,
+    input  wire         lp_wake_req,
+    input  wire         lp_clk_ack,
+    input  wire         lp_rx_active_sts
 );
     localparam logic [3:0] ST_RESET = 4'h0, ST_ACTIVE = 4'h1, ST_ERROR = 4'hA, ST_RETRAIN = 4'hB;     // of the FDI
 
@@ -51,6 +57,8 @@ module hbf_base_die_fdi (
     logic       used;                           // it has seen Active or LinkError: from now on it must not see Reset
     logic       gone;                           // the adapter is cut off, the link layer not yet at rest
     logic       vld_q;                          // a flit came in the cycle before, it may still be taken back
+    logic       met;                            // presence has been told
+    logic       wake_open, clk_open, rx_open;   // handshakes that are not over
     assign gone = st == K_STALL || (st == K_PASS && used && !adp_on);
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -58,8 +66,13 @@ module hbf_base_die_fdi (
             last  <= ST_RESET;
             used  <= 1'b0;
             vld_q <= 1'b0;
+            {met, wake_open, clk_open, rx_open} <= '0;
         end else begin
-            vld_q <= vld;
+            vld_q     <= vld;
+            met       <= pl_inband_pres;
+            wake_open <= pl_wake_ack && lp_wake_req;
+            clk_open  <= pl_clk_req && !lp_clk_ack;
+            rx_open   <= pl_rx_active_req && !lp_rx_active_sts && pl_state_sts != ST_ERROR;     // nobody answers after an error
             if (st == K_PASS ? adp_on : st == K_HOLD && sts != ST_RESET) last <= sts;
             if (sts == ST_ACTIVE || sts == ST_ERROR) used <= 1'b1;
             if (gone) st <= last == ST_RETRAIN || (last == ST_ACTIVE && lp_stallack) ? K_HOLD : K_STALL;
@@ -68,17 +81,17 @@ module hbf_base_die_fdi (
 
     always_comb begin
         pl_state_sts     = sts;
-        pl_rx_active_req = rxr;
+        pl_rx_active_req = rxr || rx_open;
         pl_stallreq      = stall;
         if (gone) begin
             pl_state_sts     = last;
-            pl_rx_active_req = last == ST_ACTIVE;
+            pl_rx_active_req = last == ST_ACTIVE || rx_open;
             pl_stallreq      = last == ST_ACTIVE;
         end else if (st == K_HOLD && sts == ST_RESET) pl_state_sts = ST_RETRAIN;
     end
-    assign pl_inband_pres = pres || used;       // presence and wake-up have been settled once and for all
-    assign pl_wake_ack    = wake || used;
-    assign pl_clk_req     = clkr;
+    assign pl_inband_pres = pres || met;
+    assign pl_wake_ack    = wake || wake_open;
+    assign pl_clk_req     = clkr || clk_open;
     // An adapter that is cut off neither takes flits nor sends any; while the link layer sees Retrain it does neither.
     assign pl_trdy        = trdy;
     assign pl_valid       = vld;

@@ -8,7 +8,9 @@ The bench logs every handshake; Check() goes through the log in the order of tim
    moment at which hbf_wr_dir looks at something, because the rules leave open what happens to things that meet in one cycle;
  - the array holds exactly what was answered with status 0: right place, scrambled, encoded, nothing else;
  - a read of a page that waits gets the pieces that have come in, others are marked; no read sees data older than an
-   accepted write; pages leave the read buffers two cycles after AWREADY;
+   accepted write; pages leave the read buffers two cycles after AWREADY, and the write path some cycles after the table has them;
+ - a read that finds its page in a page buffer asks nobody. So nothing may lie there that the host knows to be over: a page
+   written since then, a block written anew from page 0, retired or taken away;
  - a plane is taken from the read path only for erase and program, and some cycles around them.
 """
 from collections import Counter, defaultdict
@@ -163,7 +165,7 @@ class Model:
 
     def static(self, c):
         """Wrong in itself, whatever else is going on."""
-        if c.user & 0x1FB or c.beat + c.len > 63:
+        if c.user & 0x1FB or c.addr & 63 or c.beat + c.len > 63:
             return FIELD
         return ADDR if c.page >> self.bits_in else None
 
@@ -268,8 +270,8 @@ class Log:
 
 
 class Check:
-    def __init__(self, path, pl_lg, blk_lg, lb_w, cfg, hold=True, most=(1 << 10) - 32):
-        self.log, self.cfg, self.most = Log(path), cfg, most
+    def __init__(self, path, pl_lg, blk_lg, lb_w, cfg, hold=True, most=(1 << 10) - 32, skip=0, places=64):
+        self.log, self.cfg, self.most, self.skip, self.places = Log(path), cfg, most, skip, places
         self.pl_lg, self.blk_lg, self.np = pl_lg, blk_lg, 1 << pl_lg
         self.m = Model(pl_lg + blk_lg + lb_w, blk_lg, pl_lg, cfg)
         self.stat = Counter()
@@ -278,6 +280,7 @@ class Check:
         self.answers()
         self.array()
         self.reads()
+        self.buffers()
         self.planes(hold)
         self.stat.update(self.m.stat)
 
@@ -293,6 +296,9 @@ class Check:
         self.busy = Counter()                                       # pages that take a place, by their last answer
         self.done_at = defaultdict(list)
         self.wiped = defaultdict(list)
+        self.over_at = {}                                           # block -> its old contents are gone since then
+        self.over_for = defaultdict(list)                           # block -> [since when, who tells the host: a page or a time, why]
+        place = {}                                                  # block -> physical block
         self.limits = []
         for r in self.log.rows:
             k, t = r[0], r[1]
@@ -324,7 +330,8 @@ class Check:
             elif k == "C":
                 sev.append(r[1:])
             elif k == "D":
-                self.sets.append(r[1:])
+                # skip: steps by which the test has set the clock of the time limit forward; more than 2**32 - 2 cannot be counted
+                self.sets.append((*r[1:3], min(r[3], 2 ** 32 - 2) - self.skip if r[3] else 0))
             elif k == "I":
                 if r[3]:
                     self.inv_block[r[2]].append(t)
@@ -332,17 +339,27 @@ class Check:
                     inv[t, r[2]] -= 1
             elif k == "T":
                 self.done_at[r[2]].append((t, r[3], r[4]))
+                if r[3] == 0:
+                    place[r[2]] = r[4]
+            elif k == "Q":
+                qop, b, pg, status, phys = *r[2:6], r[7]
+                here = qop in (1, 4) and not status and pg == 0 and phys == place.get(b, b >> self.pl_lg)
+                if here or qop == 2 and not status and pg == 0 or status == 8 or qop > 1 and status == 1:
+                    self.over_at[b] = t, "rewritten" if not status else "retired"
             elif k == "Y":
                 self.wiped[r[2]].append(t)
+                self.over_for[r[2]].append([t, None, "taken away"])
+            elif k == "y":
+                next(x for x in reversed(self.over_for[r[2]]) if x[1] is None)[1] = t
             elif k == "O":
                 self.step(t, r[2:], fifo, sev)
         assert not fifo, f"{len(fifo)} commands were never looked at"
         late = [x for x, n in inv.items() if n]
         assert not late, f"pages not taken out of the read buffers 2 cycles after AWREADY: {late[:5]}"
 
-    def setting(self, t, i, pick):
-        """Settings that were valid shortly before t; pick = max or min if there are two."""
-        n = [s[i] for a, s in enumerate(self.sets) if s[0] <= t and (a + 1 == len(self.sets) or self.sets[a + 1][0] > t - 8)]
+    def setting(self, t, i, pick, back=8):
+        """Settings that were valid shortly before t, that is in the last `back` cycles; pick = max or min if there are more."""
+        n = [s[i] for a, s in enumerate(self.sets) if s[0] <= t and (a + 1 == len(self.sets) or self.sets[a + 1][0] > t - back)]
         return pick(n)
 
     def flags(self, t, sev):
@@ -399,17 +416,24 @@ class Check:
                 m.close(u, OK, t)
                 m.tidy(b)
                 u.t_tab = max(x[0] for x in self.done_at[b] if x[1] == pg and x[0] <= t)
+                # The table shows the page 2 cycles or more before the answer of the model; 6 cycles after the answer it can still
+                # be found here, so nobody who asks both at slightly different times misses it
+                assert t - u.t_tab >= 8, f"t={t}: page {page:#x} leaves the write path {t - u.t_tab} cycles after it is in the table"
         elif op == 4:
             assert status in (1, 7)
             m.drop(u, status, t)
-        elif op == 6 and yes:                                       # given up
+        if op in (2, 3, 4, 5) and u.code is not None and b in self.over_at:
+            since, why = self.over_at.pop(b)
+            self.over_for[b].append([since, u, why])
+        if op == 6 and yes:                                         # given up
             assert u.code is None and not u.opened, f"t={t}: page {page:#x} given up although it is on its way"
             why = HEAT if any(s[0] for s in states) and code == HEAT else None
             if code == STOP:
                 lost = self.spoiled(u, sev)
                 why = STOP if lost or (any(s[1] for s in states) and not u.full(t - 8)) else None
             if code == TIME:
-                T = self.setting(t, 2, min) * 1024
+                # up to 64 pages may be over their time at once, given up one by one; the limit may have changed since then
+                T = self.setting(t, 2, lambda n: min((x for x in n if x), default=0), back=1000) * 1024
                 assert T and t - u.t0 > T, f"t={t}: page {page:#x} of {u.t0} given up too early"
                 since = max(a for a, _, x in self.sets if a <= t and x == T // 1024)
                 assert t - max(u.t0 + T, since) < 2 * 1024 + 400, f"t={t}: page {page:#x} of {u.t0} given up too late"
@@ -429,11 +453,11 @@ class Check:
             assert c.answer is not None, f"no answer: {c}"
             if c.want != c.answer:
                 raise AssertionError(f"{NAMES.get(c.answer, hex(c.answer))} instead of {NAMES.get(c.want, c.want)}: {c}")
-        # 0x4: as many pages as allowed were not answered when the command was accepted; or too many commands wait
+        # 0x4: as many pages as allowed, or as there are places, were not answered when the command was accepted; or too many commands wait
         for t, c, known in self.limits:
             n = 0 if known else sum(u.t0 < t and max(x.t_b for x in u.cmds) >= c.t for u in self.m.units)
             k = sum(x.t < t and x.t_b + 20 > t for x in self.cmds)
-            assert n >= self.setting(t, 1, min) or k >= self.most, f"t={t}: 0x4 although only {n} pages and {k} commands wait: {c}"
+            assert n >= min(self.setting(t, 1, min), self.places) or k >= self.most, f"t={t}: 0x4 although only {n} pages and {k} commands wait: {c}"
         # nothing incomplete stays for ever
         T = self.sets[0][2] * 1024 if len({s[2] for s in self.sets}) == 1 else 0
         for u in self.m.units:
@@ -557,6 +581,23 @@ class Check:
 
     def spoil(self, c):
         return any(r[0] == "C" and r[4] for r in self.log.rows)
+
+    def buffers(self):
+        """Reads that were served from a page buffer, filled at time s."""
+        per = defaultdict(list)
+        for c in self.cmds:
+            per[c.page].append(c)
+        over = {b: [(a, min(c.t_b for c in w.cmds) if isinstance(w, Unit) else w, why) for a, w, why in x] for b, x in self.over_for.items()}
+        for r in self.log.rows:
+            if r[0] != "h":
+                continue
+            t, page, s = r[1:]
+            for since, told, why in over.get(self.m.split(page)[0], []):
+                assert not (s < since and told is not None and t > told), \
+                    f"t={t}: page {page:#x} read from a buffer filled at {s}, but its block is {why} since {since}, and the host knows it since {told}"
+            new = [c for c in per[page] if s <= c.t and c.t + 2 <= t]
+            assert not new, f"t={t}: page {page:#x} read from a buffer filled at {s}, before {new[0]}"
+            self.stat["read from a buffer"] += 1
 
     # ------------------------------------------------------------ planes
     def planes(self, hold):

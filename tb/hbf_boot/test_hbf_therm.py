@@ -172,6 +172,29 @@ async def arithmetic(dut):
     dut._log.info(f"{steps} steps of the controller compared")
 
 
+@cocotb.test()
+async def periods(dut):
+    """Every value of THPER from 0 on regulates: a step every so many cycles, but none begins while one is under way."""
+    await start(dut, cfg_step=1, cfg_prop=0)
+    for period in (0, 1, 2, 7, 39, 40, 41, 64, 100, 1000):
+        dut.cfg_period.value = period
+        dut.tj_in.value = 100
+        await tick(dut, 60)
+        assert int(dut.st_share.value) == FULL
+        dut.tj_in.value = 171                   # one step of temperature above LTT: the share falls by one every time
+        last, times = FULL, []
+        for t in range(12 * max(period, 80)):
+            await tick(dut)
+            now = int(dut.st_share.value)
+            if now != last:
+                assert now == last - 1
+                last = now
+                times.append(t)
+        want = 40 if period == 0 else period * -(-40 // period)
+        gaps = {b - a for a, b in zip(times, times[1:])}
+        assert len(times) >= 10 and gaps == {want}, (period, len(times), gaps, want)
+
+
 class Loop:
     def __init__(self, dut):
         self.d = dut

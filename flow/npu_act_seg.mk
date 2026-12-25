@@ -3,6 +3,7 @@
 CORE_W = 243.648
 CORE_H = 743.04
 include /proj/flow/npu_cores.mk
-export M5_OFFSET     = 1.956
+# stripes at the places of the other cores of the strip, so that the wires between them meet on the same tracks (npu_edge_pins.tcl)
+export M5_PITCH      = 4.32
 # cells stand only in the gaps between the memories: without this the placer spreads them as if there were room everywhere
 export PLACE_DENSITY = 0.55

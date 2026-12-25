@@ -1,0 +1,68 @@
+format = 1
+
+[model]
+name = "GLM-5.3"
+date = "2026-08"
+hidden = 6144
+vocab = 154880
+context = 1048576
+layers = "dense_own*2 dense_reuse reuse*2 own (reuse*3 own)*18"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 6144
+width = 2048
+shared = 2048
+weight = "fp8"
+weight_run = "fp4_32"
+build_fp4 = "Inferact/GLM-5.3-NVFP4"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.5
+
+[layer.own]
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+experts = true
+
+[layer.reuse]                       # one index serves four layers
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+experts = true
+
+[layer.dense_own]
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+ffn = 12288
+
+[layer.dense_reuse]
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+ffn = 12288
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 5
+accept = { 1 = 1.84, 2 = 2.49, 3 = 2.94, 4 = 3.28, 5 = 3.48, 6 = 3.70, 7 = 3.74 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+
+[published]
+checkpoint_gb = 703.7
+total_b = 744
+active_b = 40
+
+[source]
+shape = "https://arxiv.org/abs/2602.15763"
+config = "transformers 5.27.1, glm_moe_dsa defaults"
+index_sharing = "arXiv 2608.07009: 21 of 78 layers run the index (GLM-5.2); taken for 5.3"
+accept = "InferenceX golden_al_distribution, glm-5.3-nvfp4, MTP"
+assumed = ["an FP4 build of the experts with a scale per 32"]

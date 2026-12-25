@@ -41,7 +41,7 @@ module hbf_rd_dir
     input  wire                         g1_valid,
     input  wire  [PL_LG-2:0]            g1_b,           // {plane in the group, entry}
     input  wire                         g1_last,
-    output logic [6:0]                  g2_info,        // {stage, over, err, dead}
+    output logic [6:0]                  g2_info,        // {stage, over, err, dead}, see bd_* of hbf_rd_port
 
     // state of the planes
     input  wire  [(1<<(PL_LG-2))-1:0]   np_idle,        // array idle, sense latch empty
@@ -85,10 +85,7 @@ module hbf_rd_dir
     input  wire  [PL_LG-2:0]            dd_b,
 
     // state of the buffers for the ports
-    output logic [(1<<(PL_LG-1))-1:0]   pgo,            // can be read, at least from the first beat on
-    output logic                        fl_act,
-    output logic [PL_LG-2:0]            fl_b,
-    output logic [4:0]                  fl_pos
+    output logic [(1<<(PL_LG-1))-1:0]   pgo             // the whole page is there, or none is wanted
 );
     localparam int LP_LG = PL_LG - 2;
     localparam int NP    = 1 << LP_LG;          // planes in here
@@ -107,7 +104,7 @@ module hbf_rd_dir
     logic [NP-1:0]          sel;                // x, one bit per plane
     logic [NP-1:0]          a_hit, a_yes, a_room, a_e, hld, pend, lat;
     logic [NP-1:0]          ck_rq, sn_rq, xf_rq, ck_e, sn_e, xf_e, ck_go, sn_go, xf_go;
-    logic [NB-1:0]          full, over, dead;
+    logic [NB-1:0]          over, bad, dead;
     logic [NB-1:0][ROW_W-1:0] row;
     logic [NB-1:0][2:0]     lvl;
     logic [NB-1:0][1:0]     err;
@@ -148,8 +145,8 @@ module hbf_rd_dir
             .kr_valid(kr_valid && kr_b[LP_LG:1] == lp_t'(p)), .kr_e(kr_b[0]), .kr_retired, .kr_over, .kr_blank, .kr_pend, .kr_part,
             .fe_valid(fe_valid && fe_b[LP_LG:1] == lp_t'(p)), .fe_e(fe_b[0]), .fe_last(&fe_pair), .fe_bad,
             .dd_valid(dd_valid && dd_retire && dd_b[LP_LG:1] == lp_t'(p)), .dd_e(dd_b[0]),
-            .full(full[2*p +: 2]), .held_any(hld[p]), .row(row[2*p +: 2]), .lvl(lvl[2*p +: 2]), .over(over[2*p +: 2]),
-            .err(err[2*p +: 2]), .dead(dead[2*p +: 2]));
+            .full(pgo[2*p +: 2]), .held_any(hld[p]), .row(row[2*p +: 2]), .lvl(lvl[2*p +: 2]), .over(over[2*p +: 2]),
+            .err(err[2*p +: 2]), .bad(bad[2*p +: 2]), .dead(dead[2*p +: 2]));
     end
 
     // ------------------------------------------------------------ answers
@@ -227,19 +224,12 @@ module hbf_rd_dir
     assign xf_lvl = lvl[xf_b];
 
     // ------------------------------------------------------------ what the others see
-    // With retries by the host every beat is final as it arrives and can go out at once.
-    // If the base die retries, a page is shown when all of it is right.
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n)                    fl_act <= 1'b0;
-        else if (fe_valid && !fe_copy) fl_act <= cfg_retry_host && !(&fe_pair);
-    always_ff @(posedge clk) begin
-        if (fe_valid && !fe_copy) begin
-            fl_b   <= fe_b;
-            fl_pos <= fe_pair + 1'b1;
-        end
-        g2_info <= {lvl[g1_b], over[g1_b], err[g1_b], dead[g1_b]};
-    end
-    always_comb for (int b = 0; b < NB; b++) pgo[b] = full[b] || (fl_act && fl_b == b_t'(b));
+    // A page is judged as a whole, whoever repeats a failed read, so it is shown when all of it has arrived. The code notices
+    // 7 wrong cells in a word, always; with more it takes one word in about 47,600 for another code word. A page that was read
+    // at a wrong level is full of such words. So if one word fails below the last stage none of them counts, in front of it or
+    // behind it, and the next stage brings all of them again.
+    always_ff @(posedge clk)
+        g2_info <= {lvl[g1_b], over[g1_b], err[g1_b], lvl[g1_b] < cfg_max_lvl ? bad[g1_b] : dead[g1_b]};
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin

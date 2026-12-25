@@ -6,8 +6,9 @@
 //             to the core-die channel of the plane; every sense is reported to the read counter
 //   gathering regular reads wait up to cfg_batch_wait cycles for others, a batch read
 //             sends all of them off at once (5.3.2)
-//   severe    throttling: new commands are refused with 0x9 while the old ones finish, then
-//             ARREADY stays low (9.2)
+//   severe    throttling: new commands are refused with 0x9 while the old ones finish (9.2). The door of the
+//             channel, which shuts afterwards, is in hbf_route. No port in here may shut its own one: a command that
+//             stands before it would wait there for good, and a channel that is to stop would never come to rest
 //
 // A directory holds its offer until it sees *_take. That pulse is a register here, so an
 // offer that is still up in the cycle of its *_take must not be taken twice.
@@ -23,9 +24,7 @@ module hbf_rd_sense
     input  wire  [15:0]                         cfg_batch_wait,
     input  wire  [15:0]                         cfg_thr_gap,
     input  wire                                 thr_severe,
-    input  wire  [3:0]                          quiet,      // ports without a waiting command
     output logic                                refuse,
-    output logic                                shut,
 
     input  wire  [3:0]                          any_held,
     input  wire  [3:0]                          ev_batch,
@@ -138,17 +137,8 @@ module hbf_rd_sense
             else if (win != '0)         win <= win - 1'b1;
         end
 
-    // ------------------------------------------------------------ severe throttling
-    logic [2:0] still;                          // cycles without a waiting command
-    assign shut = &still;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
-            refuse <= 1'b0;
-            still  <= '0;
-        end else begin
-            refuse <= thr_severe;
-            if (!refuse || !(&quiet)) still <= '0;
-            else if (!shut)           still <= still + 1'b1;
-        end
+        if (!rst_n) refuse <= 1'b0;
+        else        refuse <= thr_severe;
 endmodule
 `default_nettype wire

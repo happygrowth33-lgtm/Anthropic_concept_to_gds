@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Plant bugs in a copy of hbf_route, hbf_csr and hbf_log, one at a time; the tests of run.py must catch every one.
 
-  python tb/hbf_csr/mutate.py         all of them, small channel (PL_LG=4)
-  ONLY=<regular expression>           bugs with matching names; KEEP=1 with the copies that are already built
+  python tb/hbf_csr/mutate.py         all that have not been tried with the design and the tests of today, small channel (PL_LG=4)
+  ONLY=<regular expression>           bugs with matching names, also once more
+  MINUTES=<n>                         begin nothing new after this time; the next call goes on. KEEP=1 with the copy that is built
 
 The copy is built with all bugs in it, a plusarg, +bug=<number>, switches one of them on; with none the copy must pass all
 tests, which is run first. A bug is first given to the test that caught it in the run before, if there was one, then to the
-groups of tests of its file, one after the other, until one fails. A complete run is kept in results/hbf_csr_bugs.json.
+groups of tests of its file, one after the other, until one fails. results/hbf_csr_bugs.json keeps the last verdict on every bug with a
+stamp of the design and the tests it was made with; "planted" and "caught" count those of today only, "older" the others.
 """
 import json
 import os
@@ -14,9 +16,10 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from run import RTL
+from run import HERE, RTL, digest
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_csr")) / "mutants"
@@ -46,6 +49,7 @@ SPECIAL = {     # bugs that only show in a special build: group of tests, parame
     "reads wait for ever with an exchange that hangs": SHORT}
 BUGS = [  # name, file, text with the part to be broken between the marks, what stands there instead
     ("read overtakes a write to its page", "hbf_route.sv", ".fl_hold(«a_same» || stop_rd)", "1'b0"),
+    ("write that came in with the read compared a cycle later", "hbf_route.sv", ".fl_hold(«a_same» || stop_rd)", "a_late"),
     ("read overtakes a write after the longest time", "hbf_route.sv", "assign a_same = «(aq_v[0] && hit(aq[0], ar))» ||",
      "aq_v[0] && hit(aq[0], ar) && !a_age[WAIT_LG]"),
     ("read behind a write refused at once", "hbf_route.sv", ".fl_deny(«a_same && a_age[WAIT_LG]»)", "a_same"),
@@ -58,6 +62,8 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("refused write gets the code of a read", "hbf_route.sv", "off ? {off_info, «ST_WOFF»}", "ST_RESTR"),
     ("stopped looks like starting", "hbf_route.sv", "run ? 3'd1 : «shst != 2'd0 ? 3'd3 : 3'd2»;", "3'd2"),
     ("dead core dies look like starting", "hbf_route.sv", "assign off_info = «fatal ? 3'd4 :» run", None),
+    ("last beats of reads come out behind a flush", "hbf_route.sv", "&& !lb_v && «!r_left» && !b_left", "1'b1"),
+    ("last answers of writes come out behind a flush", "hbf_route.sv", "&& !lb_v && !r_left && «!b_left»", "1'b1"),
     ("ports stay open in severe throttling", "hbf_route.sv", "(flushing && !empty) && «!(severe && closed)»;", "1'b1"),
     ("ports closed while flash still answers", "hbf_route.sv", "else if («(&ar_fl0) && (&aw_fl0)» && !closed)", "1'b1"),
     ("data of taken writes locked out in severe throttling", "hbf_route.sv", "open_w   <= «!flush && !(flushing && !empty)»;",
@@ -101,7 +107,7 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("second reset command forgotten", "hbf_csr.sv", "if («rb_go») begin\n                rb_want <= 1'b1;", "rb_go && !rb_wait && !rst_req"),
     ("lower type of two waiting resets kept", "hbf_csr.sv", "!rb_want || «rb_type > rb_next») rb_next", "rb_type < rb_next"),
     ("type of the last reset kept for the next one", "hbf_csr.sv", "if (rb_free || «!rb_want» || rb_type > rb_next)", "1'b0"),
-    ("read settings change under way", "hbf_csr.sv", "else if («fl_idle») {cfg_retry_host", "1'b1"),
+    ("read settings change under way", "hbf_csr.sv", "else if («fl_idle» && rd_idle) {cfg_retry_host", "1'b1"),
     ("stop although EN was never 1", "hbf_csr.sv", "shutdown || («was_en» && !en);", "1'b1"),
     ("erase cycles of retired blocks added", "hbf_csr.sv", "W_SUM:   if («!bq_map.retired»)", "1'b1"),
     ("job answered twice", "hbf_csr.sv", "(wc_end & {4{«!later»}})", "1'b1"),
@@ -118,6 +124,7 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("refused Set Feature writes", "hbf_csr_regs.sv", "assign wr = p2 && rg_we && «!(rg_strict && (rg_none || rg_ro || rg_bad))»;", "1'b1"),
     ("ready in severe throttling", "hbf_csr_regs.sv", "fatal, run && «!severe» && !shutdown};", "1'b1"),
     ("bad and retired blocks swapped", "hbf_csr_regs.sv", "= «{st_bad, st_retired}»;", "{st_retired, st_bad}"),
+    ("settings change while the read path is still busy", "hbf_csr.sv", "else if (fl_idle && «rd_idle») {cfg_retry_host,", "1'b1"),
     ("exchange does not wait for older reads", "hbf_csr_job.sv", "calm <= st == DRAIN && rd_hold && «rd_none» && rd_idle ?", "1'b1"),
     ("exchange does not wait for the read path", "hbf_csr_job.sv", "calm <= st == DRAIN && rd_hold && rd_none && «rd_idle» ?", "1'b1"),
     ("answer of the exchange before taken for a new one", "hbf_csr_job.sv", "else if (st == DRAIN && «!rd_none»)  rd_hold", "1'b1"),
@@ -125,6 +132,8 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("reads wait for ever with an exchange that hangs", "hbf_csr_job.sv", "if (ended || «age[RUN_LG]»)          rd_hold", "1'b0"),
     ("exchange waits for ever for older reads", "hbf_csr_job.sv", "if (flushing || !run || «age[OLD_LG]») begin", "1'b0"),
     ("exchange begun after the link was lost", "hbf_csr_job.sv", "if («flushing» || !run || age[OLD_LG]) begin", "1'b0"),
+    ("flush waits for a job that is not taken", "hbf_csr_job.sv", "end else if («!regjob && !told && flushing») begin", "1'b0"),
+    ("second answer after a job taken late", "hbf_csr_job.sv", "else if ((ended && !regjob && «!told») || tell) an_valid", "1'b1"),
     ("one of two jobs in one write lost", "hbf_csr_job.sv", "(go || («^rj_go» && !an_valid));", "|rj_go"),
     ("pair exchanged again and again", "hbf_csr_job.sv", "left[pick] <= «1'b0»;", "1'b1"),
     ("goes on after a pair that failed", "hbf_csr_job.sv", "ended = !remap || «ad_status != '0» || left == '0;", "1'b0"),
@@ -160,6 +169,25 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("calculation runs over its width", "hbf_csr_tmr.sv", "sixty == '0) || «x[XW-1:TOP] != '0» ? ROUND", "1'b0"),
 ]
 
+EXTRA = {       # what a bug needs beside its place, for the copy: here the comparison of a read with the write places as they were
+    "hbf_route.sv": [("        logic [WAIT_LG:0]   a_age;\n", "        logic [WAIT_LG:0]   a_age;\n        logic               a_late;\n"),
+                     ("        hbf_route_ord #(.ADM_ID(ADM_ID), .CNT_W(CNT_W)) u_aw_ord (", """        logic [1:0]         old_v;
+        cmd_t [1:0]         old_q;
+        always_ff @(posedge clk) {old_v, old_q} <= {aq_v, aq};
+        assign a_late = (old_v[0] && hit(old_q[0], ar)) || (old_v[1] && hit(old_q[1], ar));
+        hbf_route_ord #(.ADM_ID(ADM_ID), .CNT_W(CNT_W)) u_aw_ord (""")]}
+
+
+def planted(good, bugs):
+    """The text for one place: the good one, or that of the bug that is switched on."""
+    if bugs[0][1] is None:                              # "condition ? value :" is left out
+        cond, rest = good.split("?", 1)
+        assert len(bugs) == 1
+        return f"(hbf_bug::n != {bugs[0][0]} && ({cond})) ?{rest}"
+    if good.endswith(";"):
+        return "".join(f"if (hbf_bug::n == {k}) begin {bad} end else " for k, bad in bugs) + f"begin {good} end"
+    return "(" + "".join(f"hbf_bug::n == {k} ? ({bad}) : " for k, bad in bugs) + f"({good}))"
+
 
 def plant():
     """Copy of the sources with a switch around every place."""
@@ -181,20 +209,16 @@ def plant():
         text = (ROOT / "rtl/hbf" / file).read_text()
         assert text.count(head + good + tail) == 1, f"{name}: pattern found {text.count(head + good + tail)} times"
         at = text.index(head + good + tail) + len(head)
-        if bad is None:                                 # "condition ? value :" is left out
-            cond, rest = good.split("?", 1)
-            new = f"(hbf_bug::n != {k} && ({cond})) ?{rest}"
-        elif good.endswith(";"):
-            new = f"if (hbf_bug::n == {k}) begin {bad} end else begin {good} end"
-        else:
-            new = f"(hbf_bug::n == {k} ? ({bad}) : ({good}))"
-        edits.setdefault(file, []).append((at, at + len(good), new))
-    for file, es in edits.items():
+        edits.setdefault(file, {}).setdefault((at, at + len(good)), []).append((k, bad))
+    for file, places in edits.items():
         text = (ROOT / "rtl/hbf" / file).read_text()
-        es.sort()
-        assert all(a[1] <= b[0] for a, b in zip(es, es[1:])), f"{file}: bugs on top of each other"
-        for a, b, new in reversed(es):
-            text = text[:a] + new + text[b:]
+        order = sorted(places)
+        assert all(a[1] <= b[0] for a, b in zip(order, order[1:])), f"{file}: bugs on top of each other"
+        for a, b in reversed(order):
+            text = text[:a] + planted(text[a:b], places[a, b]) + text[b:]
+        for old, new in EXTRA.get(file, []):
+            assert text.count(old) == 1, f"{file}: {old}"
+            text = text.replace(old, new)
         (WORK / "rtl/hbf" / file).write_text(text)
     # the timers are also built alone, there without hbf_pkg
     run = (WORK / "tb/hbf_csr/run.py").read_text()
@@ -209,7 +233,7 @@ def run(kind, params="", case="", **env):
     if case:
         env["CASE"] = case
     p = subprocess.run([sys.executable, str(WORK / "tb/hbf_csr/run.py"), kind, *args], cwd=WORK, capture_output=True, text=True,
-                       env={"JOBS": "1", **os.environ, "BUILD_ROOT": str(WORK / "build"), "KEEP": "1", **env}, timeout=900)
+                       env={"JOBS": "1", **os.environ, "BUILD_ROOT": str(WORK / "build"), "KEEP": "1", **env}, timeout=3600)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -219,31 +243,53 @@ def verdict(out):
     return failed + fired
 
 
-good = set()
+def stamp():
+    """Design and tests of today."""
+    files = [ROOT / f"rtl/hbf/{f}.sv" for f in RTL] + sorted(HERE.glob("tb_*.sv")) + sorted(HERE.glob("test_*.py"))
+    return digest(files + [HERE / f"{f}.py" for f in ("bench", "ref", "spec_regs")])
 
 
 def passes(what):
     """The copy without a bug passes these tests."""
-    if what not in good:
+    done = WORK / "passed.json"
+    good = json.loads(done.read_text()) if done.exists() else []
+    if list(what) not in good:
         rc, out = run(*what, PLUS="+bug=0")
         assert rc == 0 and not verdict(out) and "FAIL=0" in out, "the copy fails without a bug: " + out[-3000:]
-        good.add(what)
+        done.write_text(json.dumps(good + [what]))
+
+
+def keep(table, now):
+    """The table in the order of the list; a bug that has another name now is gone."""
+    rows = {b[0]: table[b[0]] for b in BUGS if b[0] in table}
+    today = [x for x in rows.values() if x.get("stamp") == now]
+    lines = ",\n".join(f"  {json.dumps(n)}: {json.dumps(x)}" for n, x in rows.items())
+    KEPT.write_text(f'{{\n "command": "python tb/hbf_csr/mutate.py",\n "stamp": "{now}",\n "planted": {len(today)},\n'
+                    f' "caught": {sum(bool(x["caught_by"]) for x in today)},\n "older": {len(BUGS) - len(today)},\n "bugs": {{\n{lines}\n }}\n}}\n')
 
 
 def main():
+    end = time.monotonic() + 60 * float(os.environ.get("MINUTES", "1e6"))
+    now, mark = stamp(), WORK / "stamp"
     if not os.environ.get("KEEP"):
         plant()
+        mark.write_text(now)
+    assert mark.read_text() == now, "the copy is not from the files of today: run without KEEP"
     for what in [(k, "", "") for k in ("tmr", "regs", "cmd", "route", "log", "all")] + sorted(set(SPECIAL.values())):
         passes(what)
     print("copy without a bug: all tests pass", flush=True)
-    before = json.loads(KEPT.read_text())["bugs"] if KEPT.exists() else {}
-    missed, found = [], {}
-    todo = [(k, b[0]) for k, b in enumerate(BUGS, 1) if re.search(os.environ.get("ONLY", ""), b[0])]
-    for k, name in todo:
+    table = json.loads(KEPT.read_text())["bugs"] if KEPT.exists() else {}
+    only, missed = os.environ.get("ONLY"), 0
+    todo = [(k, b[0]) for k, b in enumerate(BUGS, 1)
+            if (re.search(only, b[0]) if only else table.get(b[0], {}).get("stamp") != now)]
+    for i, (k, name) in enumerate(todo):
+        if time.monotonic() > end:
+            print(f"{len(todo) - i} left for the next call")
+            break
         file, why = BUGS[k-1][1], []
         plan = [SPECIAL[name]] if name in SPECIAL else [(r, "", "") for r in RUNS[file]]
-        if before.get(name, {}).get("caught_by"):
-            kind, test = before[name]["caught_by"][0].split(": ")
+        if table.get(name, {}).get("caught_by"):
+            kind, test = table[name]["caught_by"][0].split(": ")
             plan = [(k, params, rf"\.{test}$") for k, params, _ in plan if k == kind] + plan
         for what in plan:
             try:
@@ -254,16 +300,10 @@ def main():
                 passes(what)
                 why = [f"{what[0]}: {why[0]}"] + why[1:]
                 break
+        missed += not why
         print(f"{'caught' if why else 'MISSED'}  {k:2d} {name}: {', '.join(why)}", flush=True)
-        found[name] = {"file": file, "caught_by": why}
-        if not why:
-            missed.append(name)
-    print(f"{len(todo) - len(missed)} of {len(todo)} bugs caught")
-    if len(todo) == len(BUGS):
-        rows = ",\n".join(f"  {json.dumps(n)}: {json.dumps(x)}" for n, x in found.items())
-        KEPT.write_text(
-            f'{{\n "command": "python tb/hbf_csr/mutate.py",\n "planted": {len(todo)},\n "caught": {len(todo) - len(missed)},\n'
-            f' "bugs": {{\n{rows}\n }}\n}}\n')
+        table[name] = {"file": file, "caught_by": why, "stamp": now}
+        keep(table, now)
     sys.exit(bool(missed))
 
 

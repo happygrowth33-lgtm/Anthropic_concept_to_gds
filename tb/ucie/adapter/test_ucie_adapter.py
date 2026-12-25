@@ -8,8 +8,9 @@ import itertools
 
 import adapter_ref as ref
 import numpy as np
-from adapter_lib import (ACTIVE, E_CAP, E_PART, E_PHY, E_PROT, E_RETRY, E_TIME, FLIP, HOLE, JUNK, LIE, LINKERROR, LOSE, MARK, RESET,
-                         RETRAIN, SLOTS, TWICE, WORK, dice, share, test, write_plan)
+from adapter_lib import (ACTIVE, ANY, CAP, E_CAP, E_PART, E_PHY, E_PROT, E_RETRY, E_TIME, FLIP, GONE, HOLE, JUNK, LIE, LINKERROR, LOSE,
+                         MARK, NAK, ONLY, OWN, PAIR, REQ, RESET, RETRAIN, RSP, SLOTS, TWICE, WORK, ZERO, dice, share, test, write_plan,
+                         write_sb_plan)
 
 
 async def logged(link, n, limit=200000, steady=True, **cfg):
@@ -60,6 +61,7 @@ async def crc_strength(link):
     x = np.array(one)
     pairs = (x[:, None] ^ x[None, :])[np.triu_indices(1024, 1)]
     assert not np.isin(pairs, x).any()
+    assert not set(one) & set(ref.NUMBER)           # the same bit wrong in both halves: not taken for another flit
 
     def hidden(bits):
         """number of patterns on these bits of a flit (without the empty one) that leave both halves without a remainder"""
@@ -130,6 +132,91 @@ async def slow_partner(link):
         link.push(300)
         await link.drain()
         assert [x["retrains"] for x in await link.quiet()] == [1, 1]
+    for s in range(2):                                      # it asks for the link, but takes its time before it listens
+        await link.reset()
+        t = await link.up()
+        await link.reset()
+        link.set(log=1)
+        await link.cycles(t - 170)                          # both have asked, no request has arrived yet
+        link.set(p_hold=1 << s)
+        await link.cycles(40000)
+        assert link.get("state", 4) == [RESET, RESET], link.state()
+        link.set(p_hold=0)
+        await link.up(5000)
+        await link.stop_log()
+        said = [[m[0] for m in messages(x)] for x in range(2)]      # its partner has long answered and waits
+        assert "wait" in said[s] and said[s].index("req") < said[s].index("wait") and "wait" not in said[1 - s], said
+        assert "rsp" in said[1 - s], said
+        link.push(300)
+        await link.drain()
+
+
+@test
+async def late_answer(link):
+    """A PHY against the rule, it delivers an old answer after the return to Active. This side begins too early: some flits
+    are repeated, none is lost. If its new request gets lost at the same time, it will not ask again. Then the Retrain for
+    repeats in vain mends the link, and without any flits the other side gives up at its time limit."""
+    for side, lost, flits in itertools.product(range(2), (0, 1), (0, 200)):
+        await link.reset(sb_alien=1, cfg_skew=40)
+        await link.up()
+        link.push(200)
+        await link.drain()
+        await link.quiet()                                  # all acknowledged, so nothing is repeated by itself later
+        link.set(do_retrain=1)
+        await link.cycles(1)
+        link.set(do_retrain=0)
+        rdi = lambda s: int(link.dut.r_pl_state_sts.value) >> 4 * s & 15
+        await link.until(lambda: ACTIVE not in (rdi(0), rdi(1)), 200, step=1)
+        await link.until(lambda: rdi(side) == ACTIVE, 500, step=1)
+        hurt = int(link.dut.n_sb_hurt.value)
+        link.set(sb_late=1 << side, cfg_sb_lose=share(lost))    # side 0 asks 40 cycles before side 1
+        link.push([flits * (s == side) for s in range(2)])
+        await link.cycles(1)
+        link.set(sb_late=0)
+        await link.cycles(20)
+        link.set(cfg_sb_lose=0)
+        what = f"side {side}, request lost {lost}, {flits} flits:"
+        assert int(link.dut.n_sb_hurt.value) - hurt == lost, what
+        if lost and not flits:
+            await link.cycles(10000)
+            state = link.get("state", 4)
+            assert (state[side], state[1 - side]) == (ACTIVE, RETRAIN), (what, link.state())
+            t = await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 10000)
+            cause = link.get("cause", 3)
+            assert (cause[side], cause[1 - side]) == (E_PHY, E_TIME) and 5000 < t < 7000, (what, t, link.state())
+            continue
+        await link.drain(20000)
+        await link.up()
+        link.push(200)
+        await link.drain()
+        c = await link.quiet()
+        assert int(link.dut.n_trains.value) == 1 + lost, (what, link.state())
+        assert side == 0 or not flits or c[side]["repeated"] > 0, (what, link.state())     # side 1 has begun too early
+
+
+@test
+async def old_answer(link):
+    """An answer from before a Retrain comes while the RDI is down: it does not count for the new request. This side waits for
+    the new answer, so none of its flits meets a partner that does not listen yet."""
+    for side, wait in itertools.product(range(2), (0, 1, 7, 40)):
+        await link.reset(sb_alien=1, cfg_skew=40)
+        await link.up()
+        link.push(200)
+        await link.drain()
+        await link.quiet()
+        link.set(do_retrain=1)
+        await link.cycles(1)
+        link.set(do_retrain=0)
+        await link.until(lambda: int(link.dut.r_pl_state_sts.value) >> 4 * side & 15 != ACTIVE, 300, step=1)
+        await link.cycles(wait)
+        link.set(sb_late=1 << side)
+        await link.cycles(1)
+        link.set(sb_late=0)
+        link.push(200)
+        await link.up(1500)                                 # by the first request: a repeat comes after 2,000 cycles
+        await link.drain()
+        c = await link.quiet()
+        assert [x["repeated"] for x in c] == [0, 0], (side, wait, link.state())
 
 
 @test
@@ -209,10 +296,38 @@ async def false_numbers(link):
     write_plan(0, {})
     for rate in (1000, 100, 1000):
         # moved on by more than is in the buffer, but not so far that it comes round to the ones that may be new
-        write_plan(1, {i: (LIE, rng.randint(SLOTS + 1, 234) + 256 * rng.randint(0, 1)) for i in range(60, 4000, 7)})
+        write_plan(1, {i: (LIE, rng.randint(SLOTS + 1, 234) + rng.choice([0, NAK])) for i in range(60, 4000, 7)})
         await link.reset(cfg_lat=8, plan_on=1)
         res, c = await logged(link, 3000, cfg_rate=(1000, rate))
         assert [x["replays"] for x in c] == [0, 0] and link.get("phy_hurt")[1] > 50, (c, link.get("phy_hurt"))
+
+
+@test
+async def number_zero(link):
+    """The number 0 does not exist. An Ack or Nak with it says nothing: taken for the number before 1, it would release flits
+    that have not arrived. First half of all flits say 0, but none gets lost: nothing is repeated. Then half of the
+    acknowledgements do, and each flit around the change from 255 to 1 gets lost, one per run."""
+    rng = dice(97)
+    for n in range(-1, 18):
+        flits = 2500 if n < 0 else 400
+        for d in range(2):                                  # not to the very end: there a lost acknowledgement costs 375 cycles each
+            plan = {i: (LIE, ZERO + rng.choice([0, NAK]) + ANY * (n < 0)) for i in range(40, flits - 20) if rng.random() < 0.5}
+            write_plan(d, plan if n < 0 else {**plan, 244 + (n + 7 * d) % 18: (LOSE, 0)})
+        await link.reset(cfg_lat=8, plan_on=1)
+        res, c = await logged(link, flits)
+        assert min(x["crc"] for x in c) > flits // 8, (n, c)                    # counted with the damaged flits
+        assert [x["replays"] > 0 for x in c] == [n >= 0] * 2, (n, c)
+    # Plain UCIe flits, between partners that know nothing of each other: every second flit names its own number. One that
+    # calls itself 0 is treated like a damaged one and asked for at once, not left to the timer.
+    for d in range(2):
+        write_plan(d, {i: (LIE, ZERO + rng.choice([0, NAK]) + ANY) for i in range(30 + d, 6000, 31)})
+        write_sb_plan(d, {OWN: (255, GONE)})
+    await link.reset(cfg_lat=8, plan_on=1)
+    res, c = await logged(link, 3000)
+    assert int(link.dut.num_mode.value) == 0
+    assert min(x["replays"] for x in c) > 20 and max(link.get("lat_max")) < 150, link.state()     # the timer takes 375
+    for d in range(2):
+        write_sb_plan(d, {})
 
 
 @test
@@ -387,6 +502,29 @@ async def last_flits(link):
 
 
 @test
+async def nak_at_the_time_out(link):
+    """A Nak comes around the cycle in which the timer runs out, one cycle later from try to try. Up to that cycle the two
+    reasons give one repeat and not two in a row; a Nak that comes later counts for itself; and in the end the flit
+    that would show the gap comes behind the repeat."""
+    await link.reset(cfg_lat=8)
+    await link.up()
+    link.push(20)
+    await link.drain()
+    before, repeats = (await link.quiet())[0]["replays"], []
+    for wait in range(340, 385):
+        link.push((1, 0), cfg_lose=[share(1), 0])           # this flit vanishes; the timer starts
+        await link.cycles(8)
+        link.set(cfg_lose=[0, 0])
+        await link.cycles(wait - 8)
+        link.push((1, 0))                                   # shows that one is missing: Nak
+        await link.drain()
+        now = (await link.quiet())[0]["replays"]
+        repeats.append(now - before)
+        before = now
+    assert [n for n, _ in itertools.groupby(repeats)] == [1, 2, 1], repeats
+
+
+@test
 async def retrain_any_time(link):
     """the PHY trains again, with and without losing what is on the way, while flits, repeats and handshakes run"""
     rng = dice(53)
@@ -529,11 +667,130 @@ async def sideband_losses(link):
 
 
 @test
+async def retrain_and_losses(link):
+    """The PHY trains again at any moment of the handshake while messages on the sideband get lost, with many flits, a few or
+    none: every time both sides are Active again after a bounded time, and every flit arrives. Without flits nothing but
+    the handshake itself can mend what a lost message has done."""
+    rng = dice(61)
+    hurt = 0
+    rdi = lambda: [int(link.dut.r_pl_state_sts.value) >> 4 * s & 15 for s in range(2)]
+    for i in range(50):
+        sb = rng.choice([10, 100, 300])
+        await link.reset(cfg_lat=rng.choice([1, 8]), cfg_skew=rng.choice([0, 3, 40]), cfg_slow=rng.choice([0, 0, 30]), cfg_cut=i % 2,
+                         cfg_sb_lat=sb, cfg_sb_lose=share(0.1))
+        await link.up(60000)
+        for k in range(rng.randint(1, 4)):
+            link.push(rng.choice([(0, 0), (0, 0), (1, 0), (0, 1), (100, 100)]))
+            n = int(link.dut.n_trains.value)
+            link.set(do_retrain=1)
+            await link.until(lambda: int(link.dut.n_trains.value) > n, 100, step=1)
+            link.set(do_retrain=0)
+            await link.until(lambda: ACTIVE not in rdi(), 1000, step=1)
+            await link.until(lambda: rdi() == [ACTIVE, ACTIVE], 2000, step=1)
+            if rng.random() < 0.7:                          # in the middle of the handshake, which takes 2 to 3 times sb
+                await link.cycles(rng.randint(1, 3 * sb + 60))
+            else:
+                await link.up(60000)
+        await link.up(60000)
+        await link.drain(60000)
+        await link.quiet()
+        assert link.get("cause", 3) == [0, 0], link.state()
+        hurt += int(link.dut.n_sb_hurt.value)
+    assert hurt > 30, hurt
+
+
+@test
+async def sideband_bits(link):
+    """Each bit of each message wrong once. The packet is dropped and counted, and so is the one behind a damaged header without
+    data, for it may be the data of the damaged one. Every packet gives back one credit (checked in the PHY model), and the
+    link comes up after a repeat."""
+    write_plan(0, {})
+    write_plan(1, {})
+    for kind, size in ((OWN, 64), (CAP, 128), (REQ, 64), (RSP, 64)):
+        for bit in range(size // 2):
+            bits = [bit, bit + size // 2]                   # of what side 0 sends, side 1 sends
+            for s in range(2):
+                write_sb_plan(s, {kind: (1, bits[s])})
+            await link.reset(plan_on=1, cfg_sb_lat=20)
+            await link.up(9000)
+            link.push(20)
+            await link.drain()
+            c = await link.quiet()
+            # Bit 63 is the parity of the data. The capabilities that have lost "data follow" (bit 0, 2 or 3) are two packets.
+            costs = [1 if b > 62 or kind == CAP and b not in (0, 2, 3) else 2 for b in bits[::-1]]
+            if kind != RSP:                                 # with a flit of the partner nobody needs its answer any more
+                assert [x["sb"] for x in c] == costs, (kind, bits, costs, link.state())
+            assert int(link.dut.n_trains.value) == 0 and link.get("cause", 3) == [0, 0], (kind, bits, link.state())
+    for s in range(2):
+        write_sb_plan(s, {})
+
+
+@test
+async def data_as_message(link):
+    """A foreign message with data whose opcode has lost the bit "data follow": the PHY hands over the data as a packet of
+    their own, and here they read like a Req.Active. Nobody answers it, and the messages after it count again."""
+    await link.reset(sb_alien=1)
+    await link.up()
+    link.push(200)
+    await link.drain()
+    for two in (0, 1):
+        for i in range(12):
+            before = await link.quiet()
+            link.set(log=1, sb_fake=3, sb_fake2=two)
+            await link.cycles(1)
+            link.set(sb_fake=0)
+            await link.cycles(300)
+            await link.stop_log()
+            assert [messages(s) for s in range(2)] == [[], []], (two, i)
+            assert [x["sb"] - y["sb"] for x, y in zip(await link.quiet(), before)] == [2 + two] * 2, (two, i, link.state())
+        link.set(do_retrain=1)
+        await link.cycles(1)
+        link.set(do_retrain=0)
+        await link.until(lambda: link.get("state", 4) == [RETRAIN, RETRAIN], 300, step=1)
+        await link.up(1500)                                 # by the first request: a repeat comes after 2,000 cycles
+        link.push(200)
+        await link.drain()
+
+
+@test
+async def vendor_message_lost(link):
+    """The vendor message tells that the sender understands numbered flits. If it gets lost while the capabilities arrive, it is
+    asked for again and both directions run with numbers. Only a partner that never sends it gets plain flits, and that
+    after a bounded time."""
+    write_plan(0, {})
+    write_plan(1, {})
+    for sides, times in itertools.product((1, 2, 3), (1, 2, 3, 255)):
+        for s in range(2):
+            write_sb_plan(s, {OWN: (times if sides >> s & 1 else 0, GONE)})
+        await link.reset(plan_on=1)
+        t = await link.up(20000)
+        what = f"of sides {sides:02b} {times} messages lost, up after {t} cycles:"
+        assert t < (2000 * times if times < 255 else 10000) + 1500, (what, link.state())
+        mode = [int(link.dut.num_mode.value) >> s & 1 for s in range(2)]
+        assert mode == [int(times < 255 or not sides >> 1 - s & 1) for s in range(2)], (what, mode)
+        await link.reset(plan_on=1)
+        await logged(link, 300)
+        assert link.get("cause", 3) == [0, 0], link.state()
+    # a partner that never sends it and whose capabilities come late: the wait for the message begins when they are there
+    write_sb_plan(0, {})
+    write_sb_plan(1, {OWN: (255, GONE), CAP: (5, GONE)})
+    await link.reset(plan_on=1)
+    t = await link.up(25000)
+    assert t > 16000 and int(link.dut.num_mode.value) == 2 and link.get("cause", 3) == [0, 0], (t, link.state())
+    for s in range(2):
+        write_sb_plan(s, {})
+
+
+@test
 async def sideband_damage(link):
     """a wrong bit in the capabilities is no reason to give up: the packet is dropped and asked for again; and a
     sideband so slow that requests are repeated before the answer can be there"""
+    write_plan(0, {})
+    write_plan(1, {})
     for sides in (1, 2, 3):
-        await link.reset(hurt_cap=sides)
+        for s in range(2):
+            write_sb_plan(s, {CAP: (sides >> s & 1, 64 + 5)})
+        await link.reset(plan_on=1)
         t = await link.up(9000)
         assert t > 2000, t
         link.push(300)
@@ -545,6 +802,38 @@ async def sideband_damage(link):
     link.push(300)
     await link.drain()
     await link.quiet()
+
+
+@test
+async def garbled_capabilities(link):
+    """Two wrong bits in the capabilities: the parity fits, but they seem to lack what we need. Once that is no reason to give up,
+    they are asked for again; twice in a row it is. When good ones have come before, it does not count any more."""
+    write_plan(0, {})
+    write_plan(1, {})
+    two = PAIR + 64 + 5                                     # streaming and retry
+    for side in range(2):
+        other = 1 - side
+        plans = {"once": ({CAP: (1, two)}, {}), "twice": ({CAP: (2, two)}, {}),
+                 "after good ones": ({CAP: (ONLY + 1, two)}, {CAP: (1, GONE)}), "once, then silence": ({CAP: (1, two)}, {})}
+        for what, (ours, theirs) in plans.items():
+            write_sb_plan(side, ours)
+            write_sb_plan(other, theirs)
+            await link.reset(plan_on=1)
+            if what in ("once", "after good ones"):
+                t = await link.up(20000)
+                assert 2000 < t < 3500 and int(link.dut.n_sb_hurt.value) == len(ours) + len(theirs), (what, t, link.state())
+                await link.quiet()
+                assert link.get("cause", 3) == [0, 0], (what, link.state())
+                continue
+            if what != "twice":
+                await link.until(lambda: int(link.dut.n_sb_hurt.value) == 1, 1000)
+                await link.cycles(50)
+                link.set(cfg_sb_lose=share(1))
+            t = await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 20000)
+            # in the silence the time limit of the other side runs out in nearly the same cycle
+            assert link.get("cause", 3)[other] == E_CAP and link.get("cause", 3)[side] in (E_PHY, E_TIME)[:1 + (what != "twice")], (what, t, link.state())
+    for s in range(2):
+        write_sb_plan(s, {})
 
 
 @test

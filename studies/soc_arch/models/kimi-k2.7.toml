@@ -1,0 +1,52 @@
+format = 1
+
+[model]
+name = "Kimi-K2.7"
+date = "2026-05"
+hidden = 7168
+vocab = 163840
+context = 262144
+layers = "dense*1 moe*60"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 384
+choices = 8
+input = 7168
+width = 2048
+shared = 2048
+weight = "int4_32"                  # trained with 4-bit integers, a BF16 scale per 32
+weight_run = "fp4_32"               # build of the same weights in MXFP4
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.827
+
+[layer.moe]
+attention = { kind = "mla", heads = 64, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "all" }] }
+experts = true
+
+[layer.dense]
+attention = { kind = "mla", heads = 64, q_rank = 1536, kv_rank = 512, nope = 128, rope = 64, value = 128, reads = [{ from = "all" }] }
+ffn = 18432
+
+[draft]
+kind = "block"                      # EAGLE3
+layers = 1
+tokens = 3
+accept = { }
+
+[published]
+checkpoint_gb = 595
+total_b = 1040
+active_b = 32
+
+[source]
+shape = "https://arxiv.org/abs/2507.20534"
+build = "vLLM recipes, moonshotai: 557 GB in MXFP4"
+assumed = ["router scale from memory", "accepted tokens: median of the published curves"]

@@ -24,7 +24,7 @@
 module hbf_log
     import hbf_pkg::*, hbf_mgt_pkg::*;
 #(
-    parameter int PL_LG  = 7,
+    parameter int PL_LG  = 7,                           // 2**PL_LG planes, 4..8. PL_LG + LB_W at most 13: 8,192 blocks
     parameter int BLK_LG = 10,
     parameter int LB_W   = 6,
     parameter int US_NS  = 1000,                        // ns in a microsecond, us in a second: smaller only in tests
@@ -32,7 +32,8 @@ module hbf_log
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
-    input  wire                         cold,           // steady after reset: power was lost, start from zero
+    input  wire                         cold,           // as at hbf_csr: counters and map start from zero. The map needs it
+                                                        // for 70 cycles after the reset
 
     // events. Read path (hbf_rd_core): every page that arrived, no back-pressure, at most one per 32 cycles each
     input  wire  [1:0]                  pe_valid,
@@ -117,7 +118,7 @@ module hbf_log
         $error("hbf_log: the map has one bit for each of at most 8,192 blocks");
     end
 
-    logic fresh, forget;                        // first cycle after a reset; after the first one since power-up
+    logic fresh, forget;                        // in a reset and in the first cycle after it; the same, and start from zero
     assign forget = fresh && cold;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) fresh <= 1'b1;
@@ -399,8 +400,8 @@ module hbf_log
             end
             NOTE: begin
                 lm_waddr <= to_lnk ? {3'b100, n_lnk[4:0]} : {2'b00, n_err[5:0]};
-                lm_wdata <= {to_lnk ? {lk_stat[3][15:0], lk_stat[1][15:0]} : {2'd0, e.phys, e.page}, {1'b1, e.kind, e.code, e.info, e.lvl, 1'b0, us[47:32]}, us[31:0],
-                             (to_lnk ? n_lnk : n_err) + 32'd1};
+                lm_wdata <= {to_lnk ? {lk_stat[3][15:0], lk_stat[1][15:0]} : {2'd0, e.phys, e.page},
+                             {1'b1, e.kind, e.code, e.info, e.lvl, 1'b0, us[47:32]}, us[31:0], (to_lnk ? n_lnk : n_err) + 32'd1};
             end
             SNAP: begin
                 lm_waddr <= {2'b11, n_snp[3:0], k2[1:0]};

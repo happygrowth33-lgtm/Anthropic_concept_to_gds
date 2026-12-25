@@ -111,7 +111,7 @@ module hbf_wr_in
         t.len  = aw_len[t_p];
         t.code = C_OK;
         if (far != '0) t.code = C_ADDR;
-        if (aw_user[t_p][8:3] != '0 || aw_user[t_p][1:0] != '0 || aw_len[t_p][7:6] != '0 || over[6])
+        if (aw_user[t_p][8:3] != '0 || aw_user[t_p][1:0] != '0 || aw_addr[t_p][5:0] != '0 || aw_len[t_p][7:6] != '0 || over[6])
             t.code = C_FIELD | code_t'({aw_user[t_p][1:0], 4'd0});
     end
 

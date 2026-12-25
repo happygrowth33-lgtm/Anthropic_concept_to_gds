@@ -21,11 +21,12 @@ foreach bterm [$::block getBTerms] {
   } elseif {[regexp {^x_(re|raddr)\[(\d+)\]} $name -> kind i]} {
     # M6, in the middle of the row
     if {$kind eq "re"} { set t $i; set k 0 } else { set t [expr {$i / 12}]; set k [expr {1 + $i % 12}] }
-    set y [expr {0.864 + (3 - $t / 8) * 744.336 + 0.432 + (7 - $t % 8) * 92.88 + 45.9}]
+    set y [expr {2.976 + (3 - $t / 8) * 744.336 + 0.432 + (7 - $t % 8) * 92.88 + 45.9}]
     put $name M6 0 [expr {0.016 + 0.064 * round(($y + ($k - 6) * 0.64) / 0.064)}]
   } else { lappend rest $name }
 }
-put clk M7 [expr {0.016 + 0.064 * round($::right / 2 / 0.064)}] $::top
+# the clock enters at half height, in the gap between groups 1 and 2: from the top the way down to the last group is twice as long
+put clk M4 0 [expr {0.012 + 0.048 * 31062}]
 set k 0
 foreach name [lsort -dictionary $rest] { put $name M4 0 [expr {0.012 + 0.048 * round(($::top - 28 + $k * 25.0 / [llength $rest]) / 0.048)}]; incr k }
 puts "[llength $rest] control pins on the left of the control strip"

@@ -9,7 +9,8 @@
                                                      k_share add attention traffic; ATT, RING, SMALL, FUNC as for tb/run.py m4
   python tb/hbm/run.py stage N_PC=1 k_load=1024      weight_stage alone in front of the controller, with bench tb/tb_stage.sv
 
-Parameters are those of the bench: RATE (Mb/s per pin), PRESET (0 slow, 1 ccdl4, 2 fast), N_PC, WB_LG ...
+Settings: RATE (Mb/s per pin: 8000, 9375, 9600, 11000) and PRESET (0 slow, 1 ccdl4, 2 fast), chosen at the
+start of the simulation, and the parameters of the bench such as N_PC and WB_LG, which need a program of their own.
 """
 import json
 import os
@@ -22,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SETS = {"pc": ("tb_hbm_pc", "test_pc"), "ctrl": ("tb_hbm", "test_ctrl"), "soak": ("tb_hbm", "test_soak"),
         "eff": ("tb_hbm", "test_eff"), "m4": ("tb_m4", "test_m4"), "stage": ("tb_stage", "test_stage")}
-SLICE = ("RATE", "PRESET", "WB_LG", "N_PC")     # parameters of hbm4_slice.sv for kinds m4 and stage; names in small letters are its run-time options
+SLICE = ("WB_LG", "N_PC")                       # parameters of hbm4_slice.sv for kinds m4 and stage; names in small letters are its run-time options
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -44,12 +45,16 @@ def sources(kind, top):
 def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
     top, module = SETS[kind]
+    if kind == "stage" and not (ROOT / "tb/tb_stage.sv").exists():
+        sys.exit("kind stage needs tb/tb_stage.sv and tb/test_stage.py, which this copy of the repository does not have")
     module = os.environ.get("MODULE", module)           # another test on the same bench
+    given = dict(params)
+    speed = {k: params.pop(k) for k in ("RATE", "PRESET") if k in params}      # chosen at run time, so one program serves all
     slice_params = {k: params.pop(k) for k in list(params) if kind in ("m4", "stage") and k in SLICE}
     options = {k: params.pop(k) for k in list(params) if k.islower()}
     tag = "_".join([kind] + [f"{k}{v}" for k, v in {**params, **slice_params}.items()])
     name = os.environ.get("NAME")
-    result = "_".join(["hbm", tag] + [f"{k}{v}" for k, v in options.items()] + ([name] if name else []))
+    result = "_".join(["hbm", tag] + [f"{k}{v}" for k, v in {**speed, **options}.items()] + ([name] if name else []))
     folder = tag.replace(kind, "bench", 1) if top == "tb_hbm" else tag     # ctrl, soak and eff share one program
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbm")) / folder
     out = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
@@ -68,13 +73,13 @@ def main():
             build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")] + os.environ.get("VLT_ARGS", "").split(),
             always=not os.environ.get("REUSE"))         # REUSE=1: build only what is out of date; NOBUILD=1: take the program that is there
     env = {"PYTHONPATH": ":".join(filter(None, [str(HERE), str(ROOT / "tb"), os.environ.get("MODULE_PATH")])), "RESULTS": str(build if kind == "m4" else out), "TAG": result, "WORK": str(build),
-           "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "HBM_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
+           "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "HBM_PARAMS": ",".join(f"{k}={v}" for k, v in given.items())}
     plus = [f"+trace={build}/{name or 'cmd'}.trace", f"+list={build}/list.hex"] + os.environ.get("PLUS", "").split()
-    plus += [f"+{k}={v}" for k, v in options.items()] + [f"+verilator+seed+{os.environ.get('SEED', '1')}"]
+    plus += [f"+{'pin_rate' if k == 'RATE' else k.lower()}={v}" for k, v in {**speed, **options}.items()] + [f"+verilator+seed+{os.environ.get('SEED', '1')}"]
     sys.path[:0] = list(filter(None, [str(HERE), str(ROOT / "tb"), os.environ.get("MODULE_PATH")]))
     if kind == "pc":                            # the command list must exist before time zero
         import pc_list
-        pc_list.write(build, int(params.get("RATE", 9375)), pc_list.PRESETS[int(params.get("PRESET", 0))])
+        pc_list.write(build, int(speed.get("RATE", 9375)), pc_list.PRESETS[int(speed.get("PRESET", 0))])
     if kind == "eff":                           # the ring's traffic from the full M4 simulation
         import ring_traces
         ring_traces.write(build / "ring.hex")

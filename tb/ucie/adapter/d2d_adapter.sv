@@ -4,6 +4,7 @@
 //
 // cfg_lat counts from FDI to FDI as in the model; 3 of these cycles are the adapters. cfg_err breaks
 // flits in every way the PHY model knows; with MORE set a quarter as many vanish and an eighth come twice.
+// cfg_lost, the state that newer models show after do_linkerror, has no effect: an adapter shows LinkError.
 `default_nettype none
 module d2d_model #(
     parameter int RETRY_LG = 6,
@@ -17,6 +18,7 @@ module d2d_model #(
     input  wire  [7:0]          cfg_skew,
     input  wire                 do_retrain,
     input  wire                 do_linkerror,
+    input  wire  [3:0]          cfg_lost = 4'hA,
 
     input  wire  [1:0]          lp_valid,
     input  wire  [1:0]          lp_irdy,

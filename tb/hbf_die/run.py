@@ -2,11 +2,15 @@
 """Build and run the tests of the die level of the HBF base die with Verilator + cocotb.
 
   python tb/hbf_die/run.py rst   NCH=3        the resets alone: hbf_rst, hbf_aon and the reset roots of the channels; builds in a minute
+  python tb/hbf_die/run.py review             the same with the real registers of the channels (hbf_csr): questions of two outside reviews
+  python tb/hbf_die/run.py parts              the keeper of the FDI and the multiplexer of the sideband alone, to the cycle and to the bit
   python tb/hbf_die/run.py func  NCH=3        function, with small stand-ins for the link core and the flash channel
   python tb/hbf_die/run.py link  NCH=2        what needs the real link core (rtl/link and the open core below it)
   python tb/hbf_die/run.py stack NCH=16       the same parts, all channels at once; channel and NPU end are compiled once each
-  python tb/hbf_die/run.py real  NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 BOOT_LIMIT=200000
+  python tb/hbf_die/run.py real  NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
                                               the real flash channel and a model of the core dies, only the link core is a stand-in
+  python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
+                                              every part is the real one except PHYs and core dies; compiled like stack
   python tb/hbf_die/run.py lint NCH=2         lint of the complete die, with the real flash channel; warnings about files of the die level count
   python tb/hbf_die/run.py list               names of the tests
   python tb/hbf_die/run.py check              do the kept results belong to the sources and tests as they are now?
@@ -19,6 +23,7 @@
   MODULE=<python module>      other tests, for a look at something; TESTCASE names them. Not kept
   TRACE=1                     waveforms in <build>/<test>.vcd (a build of its own, without the wide data)
   ADAPTER=<folder>            the die-to-die adapter, if it is not in rtl/ucie: <folder>/rtl/ucie and <folder>/tb/ucie/adapter are used
+  LINK=<folder>               another AXI-over-UCIe link: <folder>/rtl/link in place of rtl/link. Has builds and results of its own
 
 BUILD_ROOT, JOBS and SIM_OPT as in tb/run.py. What passed and failed is kept in results/hbf_die_tests.json.
 """
@@ -39,10 +44,13 @@ ROOT = HERE.parent.parent
 BUILD = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_die"))
 OUT = Path(os.environ.get("RESULTS", ROOT / "results"))
 UCIE = Path(os.environ.get("ADAPTER", ROOT))
+LINK = Path(os.environ.get("LINK", ROOT))
 AOU = ROOT / "third_party/tt-oca-harness-aou/RTL"
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
-MODULE = {"rst": ["test_rst"], "func": ["test_die"], "link": ["test_die_link"], "stack": ["test_die_stack", "test_die_link"], "real": ["test_die_real"]}
-BLOCKS = ["hbf_base_die_ch", "npu_end"]                 # of the stack: used NCH times
+MODULE = {"rst": ["test_rst"], "review": ["test_review_rst"], "parts": ["test_parts"], "func": ["test_die"], "link": ["test_die_link"], "stack": ["test_die_stack", "test_die_link"], "real": ["test_die_real"], "whole": ["test_die_whole"]}
+TOP = {"rst": "tb_rst", "review": "review_rst", "parts": "tb_parts"}         # all others: tb_die
+BLOCKS = ["hbf_base_die_ch", "npu_end"]                 # of stack and whole: used NCH times
+LABEL = f"LINK={LINK.name}"                             # marks results with another link
 
 ADAPTER = [UCIE / f"rtl/ucie/ucie_adapter{n}.sv" for n in ("_pkg", "_tx", "_rx", "_sb", "_lsm", "", "_wrap")]
 MINE = [ROOT / f"rtl/hbf/{n}.sv" for n in ("hbf_sbreg_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sync_rst", "hbf_sync_req", "hbf_sync_bus", "hbf_rst",
@@ -55,7 +63,7 @@ def link_core():
     files = [AOU / "packet_def_pkg.sv"]
     for sub in ("", "AXI4MUX_3X1", "LIB", "LIB/ASYNC_APB_BRIDGE"):
         files += [f for f in sorted((AOU / sub).glob("*.*v")) if f not in files]
-    return files + sorted((ROOT / "rtl/link").glob("*.sv"))
+    return files + sorted((LINK / "rtl/link").glob("*.sv"))
 
 
 def flash_channel():
@@ -68,9 +76,16 @@ def flash_channel():
 def sources(kind):
     if kind == "rst":
         return [HERE / "lint.vlt", *(f for f in MINE if f.stem in ("hbf_sync", "hbf_sync_rst", "hbf_rst", "hbf_aon")), HERE / "tb_rst.sv"]
+    if kind == "review":
+        return ([HERE / "lint.vlt", *PKG] + [ROOT / f"rtl/hbf/{n}.sv" for n in ("hbf_rr", "hbf_csr_tmr", "hbf_csr_job", "hbf_csr_regs", "hbf_csr")]
+                + [f for f in MINE if f.stem in ("hbf_sync", "hbf_sync_iso", "hbf_sync_rst", "hbf_rst", "hbf_aon")] + [HERE / "review_rst.sv"])
+    if kind == "parts":
+        return ([HERE / "lint.vlt"] + [f for f in MINE if f.stem in ("hbf_sbreg_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sbreg_mux", "hbf_base_die_fdi")]
+                + [AOU / "packet_def_pkg.sv", AOU / "AOU_FDI_BRINGUP_CTRL.sv", UCIE / "tb/ucie/adapter/link_rules.sv", HERE / "phy_model.sv", HERE / "tb_parts.sv"])
     light = [AOU / f"{n}.sv" for n in ("packet_def_pkg", "AOU_FDI_BRINGUP_CTRL", "AOU_TX_FDI_IF")] + [HERE / "link_light.sv"]
-    if kind == "real":                          # its RAMs forget without power
-        channel, dies = [ROOT / "tb/hbf_top/ram_1r1w.sv", *flash_channel()], [ROOT / "tb/hbf_boot/nand_full.sv", HERE / "dies_real.sv"]
+    if kind in ("real", "whole"):               # the RAMs of the first forget without power
+        ram = ROOT / ("tb/hbf_top/ram_1r1w.sv" if kind == "real" else "rtl/ram_1r1w.sv")
+        channel, dies = [ram, *flash_channel()], [ROOT / "tb/hbf_boot/nand_full.sv", HERE / "dies_real.sv"]
     else:
         channel, dies = [ROOT / "rtl/ram_1r1w.sv", *PKG, HERE / "channel_light.sv"], [HERE / "dies_light.sv"]
     return ([HERE / "lint.vlt"] + (light if kind in ("func", "real") else link_core()) + ADAPTER + channel + MINE
@@ -103,17 +118,23 @@ def digest_of_tests(kind):
 
 
 def check():
-    """Kept results that were made from other sources or with other tests than those of today."""
-    old = [f"{name}: made from {e['sources']}, today {now}" for name, e in json.loads((OUT / "hbf_die_tests.json").read_text()).items()
-           if e["sources"] != (now := f"{digest(sources(name.split()[2]))} with tests {digest_of_tests(name.split()[2])}")]
-    print("\n".join(old) or "all kept results belong to the present files")
+    """Kept results that were made from other sources or with other tests than those of today. Those with another link need the same LINK."""
+    kept = {n: (e["sources"], n.split("run.py ")[1].split()[0]) for n, e in json.loads((OUT / "hbf_die_tests.json").read_text()).items()
+            if (n.split()[0] == LABEL) == (LINK != ROOT)}
+    old = [f"{name}: made from {was}, today {now}" for name, (was, kind) in kept.items() if was != (now := f"{digest(sources(kind))} with tests {digest_of_tests(kind)}")]
+    print("\n".join(old) or f"all {len(kept)} kept results belong to the present files")
     return len(old)
+
+
+def command(kind, params):
+    """The name of a run in the results."""
+    return " ".join([LABEL] * (LINK != ROOT) + ["python tb/hbf_die/run.py", kind] + [f"{k}={v}" for k, v in params.items()])
 
 
 def keep(kind, params, verdicts, made_from):
     """One entry per command; a run of some tests only leaves the others of its entry as they were."""
     f = OUT / "hbf_die_tests.json"
-    name = " ".join(["python tb/hbf_die/run.py", kind] + [f"{k}={v}" for k, v in params.items()])
+    name = command(kind, params)
     OUT.mkdir(exist_ok=True)
     with open(f, "a+") as h:
         fcntl.flock(h, fcntl.LOCK_EX)
@@ -138,9 +159,9 @@ def main():
         return lint(params)
     if kind == "check":
         return check()
-    top = "tb_rst" if kind == "rst" else "tb_die"
+    top = TOP.get(kind, "tb_die")
     trace = os.environ.get("TRACE")
-    build = BUILD / "_".join([kind] + [f"{k}{v}" for k, v in params.items()] + ["trace"] * bool(trace))
+    build = BUILD / "_".join([kind] + [f"{k}{v}" for k, v in params.items()] + [LINK.name] * (LINK != ROOT) + ["trace"] * bool(trace))
     build.mkdir(parents=True, exist_ok=True)
     lock = open(build / "lock", "w")            # a second run in the same folder waits
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -148,7 +169,8 @@ def main():
     vlt = build / "public.vlt"                  # the tests touch only the ports of the bench
     vlt.write_text('`verilator_config\npublic_flat_rw -module "' + top + '" -var "*"\n')
     commands, jobs = r._build_command, os.environ.get("JOBS")
-    if kind == "stack":
+    hier = kind in ("stack", "whole")
+    if hier:
         with open(vlt, "a") as f:
             f.writelines(f'hier_block -module "{b}"\n' for b in BLOCKS)
 
@@ -156,7 +178,7 @@ def main():
 
     def build_commands():
         cmds = [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] for c in commands()]
-        if kind == "stack":                     # the blocks first, one after the other, then what holds them together
+        if hier:                                # the blocks first, one after the other, then what holds them together
             cmds[1:1] = [[*cmds[1][:cmds[1].index("-f") + 1], "Vtop_hier.mk", "CFG_CXXFLAGS_COROUTINES=-fcoroutines", t] for t in ("Vtop.mk", "hier_build")]
         return [c + speed if c[0] == "make" else c for c in cmds]
     r._build_command = build_commands
@@ -165,15 +187,15 @@ def main():
         stamp.write_text(digest(sources(kind)))
         r.build(sources=sources(kind), includes=[AOU / "AXI4MUX_3X1", AOU / "LIB/ASYNC_APB_BRIDGE"], hdl_toplevel=top, build_dir=build,
                 parameters={k: int(v) for k, v in params.items()}, always=True, waves=bool(trace),
-                defines={"HBF_CDC_RANDOM": 1, "ASSERTION_ON": 1, **({"HBF_STACK": 1} if kind == "stack" else {})},
+                defines={"HBF_CDC_RANDOM": 1, "ASSERTION_ON": 1, **({"HBF_STACK": 1} if hier else {})},
                 build_args=WARN + ["--timescale", "1ps/1ps", "--timing", "--no-sched-zero-delay", "--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique",
                                    "--unroll-count", "48", "--output-split", "20000", *(["--trace-max-width", "128"] if trace else []),
-                                   *(["--hierarchical", "-Wno-UNOPTFLAT", "-Wno-HIERBLOCK", "-Wno-HIERPARAM"] if kind == "stack" else []),
+                                   *(["--hierarchical", "-Wno-UNOPTFLAT", "-Wno-HIERBLOCK", "-Wno-HIERPARAM"] if hier else []),
                                    "-CFLAGS", "-fcoroutines"])
     if os.environ.get("BUILD_ONLY"):
         return 0
     made_from = f"{stamp.read_text()} with tests {digest_of_tests(kind)}"
-    env = {"PYTHONPATH": f"{HERE}:{os.environ.get('PYTHONPATH', '')}", "RESULTS": str(OUT), "WORK": str(build), "DIE_KIND": kind, "DIE_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
+    env = {"PYTHONPATH": f"{HERE}:{os.environ.get('PYTHONPATH', '')}", "RESULTS": str(OUT), "WORK": str(build), "DIE_COMMAND": command(kind, params), "DIE_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     other = os.environ.get("MODULE")
     names = tests_of(MODULE[kind])
     if os.environ.get("TESTCASE"):

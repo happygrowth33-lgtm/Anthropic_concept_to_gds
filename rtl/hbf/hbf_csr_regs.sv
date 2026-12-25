@@ -22,7 +22,7 @@ module hbf_csr_regs
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
-    input  wire                 cold,           // steady after a reset: the first one since power-up
+    input  wire                 cold,           // as at hbf_csr
 
     input  wire                 rg_go,
     input  wire                 rg_we,
@@ -244,7 +244,7 @@ module hbf_csr_regs
         end
 
     // no reset: "shall be retained across all reset conditions"
-    logic fresh;                                // first cycle after a reset
+    logic fresh;                                // in a reset and in the first cycle after it
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) fresh <= 1'b1;
         else        fresh <= 1'b0;
@@ -298,7 +298,8 @@ module hbf_csr_regs
         w[A_THCFG[9:2]]    = {8'd0, cfg_prop, cfg_step, cfg_shut};
         w[A_THPER[9:2]]    = {8'd0, cfg_period};
         w[A_THGAP[9:2]]    = {cfg_gap_max, cfg_gap_min};
-        w[A_STAT[9:2]]     = {12'd0, dead, rst_wanted, 2'd0, st_safe, st_start, shst, rd_wait, stop_req, shutdown, severe, light, fatal, en, run};
+        w[A_STAT[9:2]]     = {12'd0, dead, rst_wanted, 2'd0, st_safe, st_start, shst,
+                              rd_wait, stop_req, shutdown, severe, light, fatal, en, run};
         w[A_TEMP[9:2]]     = {st_share, 8'd0, st_tj};
         w[A_COPY[9:2]]     = st_copy;
         w[A_JOB[9:2]]      = {job_erase, job_remap, st_erase, st_reg, 10'd0, ad_left};

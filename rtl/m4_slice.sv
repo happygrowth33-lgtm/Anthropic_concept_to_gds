@@ -12,7 +12,7 @@ module m4_slice #(
     parameter int WIN     = 8,
     parameter int ROWS    = 32,                 // tokens per tile
     parameter int XA_W    = 11,
-    parameter int PART_LG = 6,
+    parameter int PART_LG = 7,
     parameter int HA_W    = 20,
     parameter int FIFO_LG = 9,
     parameter int HM_W    = HA_W                // HBM address; more than the ring when experts stay there
@@ -79,7 +79,7 @@ module m4_slice #(
     input  wire  [2047:0]       hd_data,
 
     output logic [1:0]          y_valid,        // [0] tile A, live; [1] tile B, by way of HBM
-    output logic [1:0][PART_LG+2:0] y_tag,      // {0, lot modulo 4, slot}, or {1, rj_tag}
+    output logic [1:0][PART_LG+2:0] y_tag,      // {0, lot modulo 4, slot}, or {1, rj_tag}; the slot may name the next part already, see pt_slot
     output logic [1:0][5:0]     y_grp,
     output logic [1:0][6:0]     y_row,
     output logic [1:0][3:0][7:0][57:0] y_data,

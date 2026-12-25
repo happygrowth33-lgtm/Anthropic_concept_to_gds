@@ -21,10 +21,13 @@ Units: bytes, microseconds. 1 GB/s = 1e3 B/us, 1 TB/s = 1e6 B/us, 1 PFLOPS = 1e9
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+
+from flash_order import ORDERS, channel_rate
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -149,21 +152,21 @@ def controller(run=HBM_RUN):
 HBM = controller()
 
 
-def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0, share=None):
+def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0, share=None, slots=128):
     """gaps[L]: time between the last result of layer L-1 and the first token of layer L.
 
     Returns time per layer, share of the link used, ring space used, bytes through the ring.
     The first `warm` layers are left out of the average. yields=False is the rule of the first
     version, writes before reads in every case: a slow HBM then never empties the ring.
     pins: experts of a layer that stay in HBM. hbm: its rate, B/us, or a pair: only reads, only writes. share[L]: the part of HBM's
-    time that the stream may use during the gap before layer L; all of it without a list.
+    time that the stream may use during the gap before layer L; all of it without a list. slots: parts that rtl/weight_stage.sv can follow.
     """
     d = ctypes.c_double
     rates = hbm if isinstance(hbm, tuple) else (hbm, hbm)
     out = (d * 4)()
     buf_cap = SRAM - link * tr                                      # pages on their way occupy slots too
     if LIB.channel((d * len(gaps))(*gaps), len(gaps), experts, (d * 2)(*m.size), (d * 2)(*(s / g for s, g in zip(m.size, m.grps))), int(stage),
-                   int(yields), pins, (d * 2)(*rates), (d * len(gaps))(*(share or [1] * len(gaps))), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
+                   int(yields), pins, slots, (d * 2)(*rates), (d * len(gaps))(*(share or [1] * len(gaps))), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
         raise RuntimeError("no progress")
     return dict(zip(("layer_us", "util", "ring", "staged"), out))
 
@@ -206,25 +209,47 @@ def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True,
                 fp8_pflops=round(n * 2 * (m.qtok * sum(m.att_macs(i, ctx) + m.shared_macs for i in range(m.layers)) + m.end_macs) / step / 1e9, 3))
 
 
+def shape(name):
+    """Expert of an open model as far as a channel cares: pages and groups of its two parts (sizes from tb/m4.py); the rest is V4.1-Flash's and not used."""
+    sys.path.insert(0, str(ROOT / "tb"))
+    from m4 import OPEN
+    hidden, inter = OPEN[name]
+    part = ((2 * inter // CH, hidden), (hidden // CH, inter))                       # outputs on this channel, inputs
+    return replace(V41F, name=name, pages=tuple(-(-(o // 32 * (i // 256) * 17) // 64) for o, i in part), grps=tuple(o // 32 for o, _ in part))
+
+
+def nand_rate(r, m):
+    """GB/s that the flash side of an RTL run can give a channel: the link's 192, or what 1/tR and the order of the experts in flash leave."""
+    if r["tr_blk"]:                                                 # short reads in an open block: 3 of 4 pages are on the same word line, a block opens every 1,024
+        return min(192, r["planes"] * 4096 / ((3 * r["tr_wl"] + r["tr_blk"]) / 4 + r["tr_ns"] / 1024))
+    if r["planes"] * 4096 / r["tr_ns"] > 1.1 * 192:
+        return 192
+    return channel_rate(r.get("order", ORDERS[2]), m.pages, r["experts"], r["layers"], r["planes"], r["tr_ns"])
+
+
+def slots(f, r):
+    """Parts that the circuit of a stored run could follow: noted in the row or in the name of the file, 64 before 25 December 2026, 15:00."""
+    named = re.search(r"PART_LG(\d)", f.stem)
+    return r.get("slots") or (1 << int(named[1]) if named else 64)
+
+
 def check():
-    """The channel model on the cases that were run in RTL."""
-    worst = 0
-    for f in sorted((ROOT / "results").glob("m4_ROWS2*.json")):
+    """The channel model on every run of a channel in RTL. A run that it has no rule for is an error, not an omission."""
+    seen, left = [], []
+    for f in sorted((ROOT / "results").glob("m4_ROWS*.json")):
         for r in json.loads(f.read_text()):
-            if r.get("hot") or r.get("nil") or r["tr_blk"] or r["tr_ns"] * 192 / 4096 > r["planes"]:
-                continue                                            # NAND conditions the model does not have
-            if r.get("model", "m4") not in MODELS:
-                continue                                            # only their experts are known, not the whole model (open_models.py)
-            ring = r.get("ring_mb", 8.39) * 1e6
-            gap = r["att"] * r["layer_us"]
-            m = channel([r.get("first", 0) * r["layer_us"]] + [gap] * (r["layers"] - 1), r["experts"], bool(r["stage"]),
-                        r["hbm_gbs"] * 1e3, ring, tr=r["tr_ns"] / 1e3, dt=r["layer_us"] / 1000, yields="oldrule" not in f.stem,
-                        m=MODELS[r.get("model", "m4")], pins=r.get("res", 0))
-            got = m["util"] * 192
-            worst = max(worst, abs(got / r["hbf_gbs"] - 1))
-            print(f"{r.get('model', 'm4'):5s} {r['case']:28s} RTL {r['hbf_gbs']:6.1f}  model {got:6.1f} GB/s   through HBM {r['staged_share']:.3f} {m['staged']:.3f}")
-    print(f"channel model: largest difference {100 * worst:.1f} %")
-    return worst
+            name = r.get("model", "m4")
+            m = MODELS.get(name) or shape(name)
+            gap, limit = r["att"] * r["layer_us"], nand_rate(r, m)
+            got = channel([r.get("first", 0) * r["layer_us"]] + [gap] * (r["layers"] - 1), r["experts"], bool(r["stage"]), r["hbm_gbs"] * 1e3, r.get("ring_mb", 8.39) * 1e6,
+                          link=limit * 1e3, tr=min(r["tr_ns"], 2000) / 1e3, dt=r["layer_us"] / 1000, yields="oldrule" not in f.stem, m=m, pins=r.get("res", 0), slots=slots(f, r))
+            rate, uneven = got["util"] * limit, bool(r.get("hot") or r.get("nil"))  # uneven: experts with tokens for several passes or for none; the model has no
+            seen.append((abs(rate / r["hbf_gbs"] - 1), abs(got["staged"] - r["staged_share"]) if not uneven else 0, f.stem, r["case"]))     # rule for how much of them goes through HBM
+            print(f"{name:8s} {r['case']:34s} flash {limit:5.1f}  RTL {r['hbf_gbs']:6.1f}  model {rate:6.1f} GB/s   through HBM {r['staged_share']:.3f} {got['staged']:.3f}{'  (uneven tokens: rate only)' if uneven else ''}")
+    seen.sort(reverse=True)
+    print(f"channel model: {len(seen)} runs, none left out; difference in the rate {100 * seen[0][0]:.1f} % at most ({seen[0][2]}, {seen[0][3]}), "
+          f"{100 * sum(s[0] for s in seen) / len(seen):.2f} % in the mean, below 1.5 % in {sum(s[0] < 0.015 for s in seen)}; share through HBM {max(s[1] for s in seen):.3f} at most")
+    return seen[0][0]
 
 
 def check_hbm():
@@ -265,7 +290,8 @@ POINTS = SWEEP + [dict(model="v41f", **kw) for kw in SWEEP + [dict(n=n, stacks=s
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        sys.exit(max(check(), check_hbm()) > 0.05)
+        channel_off, hbm_off = check(), check_hbm()
+        sys.exit(channel_off > 0.03 or hbm_off > 0.05)
     rows = [package(**kw) for kw in POINTS]
     keys = ("model", "requests", "stacks", "f8_pflops", "hbm_tbs", "stage", "link_gbs", "att_share", "util", "stack_tbs", "step_ms",
             "tok_s_user", "roof_user", "tok_s", "ring_gb", "hbm_gb", "hbm_ch_gbs", "fp4_pflops", "fp8_pflops")

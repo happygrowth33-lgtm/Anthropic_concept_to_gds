@@ -29,6 +29,9 @@ module hbf_channel
     input  wire                             clk,
     input  wire                             rst_n,
     input  wire                             cold,           // steady after reset: the block tables are not valid (hbf_aon)
+    input  wire                             first,          // 1 from the time the supplies are in doubt until the channel has been out of
+                                                            // reset for 128 cycles, and never again: LOCKOUT, CES, log and counters
+                                                            // outlive every reset but the first one (hbf_base_die_ch)
 
     // host: the four AXI ports of hbf_link_dev
     input  wire  [3:0]                      ar_valid,
@@ -144,6 +147,7 @@ module hbf_channel
     // who is idle, start and stop
     logic                       fl_idle, rd_idle, wr_idle, blk_idle, cmd_idle, quiet, own, en, stop_req, ad_wait;
     logic                       rd_hold, rd_none;           // no flash reads while two zones are exchanged
+    logic                       st_safe;                    // the power may go
     logic [2:0]                 st_start;
     logic [31:0]                st_copy;
 
@@ -258,14 +262,14 @@ module hbf_channel
         .m_b_valid, .m_b_ready, .m_b_id, .m_b_resp, .m_b_user);
 
     hbf_csr #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) u_csr (
-        .clk, .rst_n, .cold, .flushing, .fl_idle, .rd_hold, .rd_none, .rd_idle, .ad_wait, .lk_stat,
+        .clk, .rst_n, .cold(first), .flushing, .fl_idle, .rd_hold, .rd_none, .rd_idle, .ad_wait, .lk_stat,
         .m_ar_valid, .m_ar_ready, .m_ar_id, .m_ar_addr, .m_ar_len, .m_ar_user,
         .m_r_valid, .m_r_ready, .m_r_id, .m_r_data, .m_r_resp, .m_r_last, .m_r_user,
         .m_aw_valid, .m_aw_ready, .m_aw_id, .m_aw_addr, .m_aw_len, .m_aw_user, .m_w_valid, .m_w_ready, .m_w_data, .m_w_last,
         .m_b_valid, .m_b_ready, .m_b_id, .m_b_resp, .m_b_user,
         .ao_valid, .ao_ack, .ao_we, .ao_addr, .ao_wdata, .ao_rdata,
         .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err,
-        .rst_req, .rst_type, .en, .stop_req, .run, .shst, .fatal, .st_start, .st_copy, .irq, .lockout(),
+        .rst_req, .rst_type, .en, .stop_req, .run, .shst, .fatal, .st_start, .st_copy, .st_safe, .irq, .lockout(),
         .cfg_retry_host, .cfg_max_lvl, .cfg_cecc_thr, .cfg_batch_wait, .cfg_max_units, .cfg_t_collect, .cfg_max_erase,
         .cfg_wls, .cfg_keep, .cfg_rd_limit, .cfg_lost_limit,
         .cfg_tttemp, .cfg_shut, .cfg_period, .cfg_step, .cfg_prop, .cfg_gap_min, .cfg_gap_max, .cfg_max_prog,
@@ -322,8 +326,8 @@ module hbf_channel
         if (!rst_n) quiet <= 1'b0;
         else        quiet <= fl_idle && rd_idle && wr_idle && blk_idle && cmd_idle;
     hbf_boot #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES)) u_boot (
-        .clk, .rst_n, .cold, .tables_ok, .stop_req, .quiet, .own, .run, .shst, .fatal, .tab_dirty, .st_start, .st_copy, .cfg_max_lvl,
-        .tb_valid, .tb_ready, .tb_we, .tb_sel, .tb_addr, .tb_wdata, .tb_rvalid, .tb_rdata, .walk, .walk_done,
+        .clk, .rst_n, .cold, .tables_ok, .stop_req, .quiet, .own, .run, .shst, .fatal, .tab_dirty, .st_start, .st_copy, .st_safe,
+        .cfg_max_lvl, .tb_valid, .tb_ready, .tb_we, .tb_sel, .tb_addr, .tb_wdata, .tb_rvalid, .tb_rdata, .walk, .walk_done,
         .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl, .bd_valid, .bd_plane, .bd_beat, .bd_free,
         .nq_valid(l_nq_valid), .nq_data(l_nq_data), .bi_valid, .bi_ready, .bi_plane, .bi_beat, .bi_data,
         .np_idle(np_idle_o), .np_data(l_np_data), .np_fail(l_np_fail), .nr_ready(l_nr_ready),
@@ -331,11 +335,11 @@ module hbf_channel
 
     // ------------------------------------------------------------ heat, log
     hbf_therm u_therm (
-        .clk, .rst_n, .cold, .armed(run || fatal), .tj, .cfg_tttemp, .cfg_shut, .cfg_period, .cfg_step, .cfg_prop,
+        .clk, .rst_n, .cold(first), .armed(run || fatal), .tj, .cfg_tttemp, .cfg_shut, .cfg_period, .cfg_step, .cfg_prop,
         .cfg_gap_min, .cfg_gap_max, .cfg_max_prog, .thr_gap, .thr_max_prog, .light, .severe, .cattrip, .shutdown,
         .ces, .ces_clr, .st_tj, .st_share, .he_valid, .he_ready, .he_event);
     hbf_log #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) u_log (
-        .clk, .rst_n, .cold, .pe_valid, .pe_page, .pe_lvl, .pe_ncorr, .pe_uecc, .pe_erased,
+        .clk, .rst_n, .cold(first), .pe_valid, .pe_page, .pe_lvl, .pe_ncorr, .pe_uecc, .pe_erased,
         .we_valid, .we_ready, .we_event, .lv_valid, .lv_ready, .lv_event, .be_valid, .be_ready, .be_event,
         .he_valid, .he_ready, .he_event, .lk_event_valid, .lk_event_code, .lk_stat,
         .run, .en, .fatal, .shst, .st_start, .st_copy, .light, .severe, .shutdown, .ces, .st_tj, .st_share,
@@ -358,9 +362,9 @@ module hbf_channel
         .ni_valid(l_ni_valid), .ni_plane(l_ni_plane), .ni_beat(l_ni_beat), .ni_data(l_ni_data),
         .np_idle(l_np_idle), .np_idle_o);
     hbf_pins #(.PL_LG(PL_LG), .ROW_W(ROW_W), .DAT_W(2*CW_W), .STAGES(STAGES)) u_pins (
-        .clk, .rst_n, .l_nc_valid, .l_nc_ready, .l_nc_op, .l_nc_plane, .l_nc_row, .l_nc_lvl, .l_nr_ready, .l_np_data, .l_np_idle, .l_np_fail,
-        .l_nd_valid, .l_nd_plane, .l_nd_beat, .l_nd_free, .l_nq_valid, .l_nq_data, .l_ni_valid, .l_ni_plane, .l_ni_beat, .l_ni_data,
-        .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,
+        .clk, .rst_n, .l_nc_valid, .l_nc_ready, .l_nc_op, .l_nc_plane, .l_nc_row, .l_nc_lvl, .l_nr_ready, .l_np_data, .l_np_idle,
+        .l_np_fail, .l_nd_valid, .l_nd_plane, .l_nd_beat, .l_nd_free, .l_nq_valid, .l_nq_data, .l_ni_valid, .l_ni_plane, .l_ni_beat,
+        .l_ni_data, .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
 endmodule
 `default_nettype wire

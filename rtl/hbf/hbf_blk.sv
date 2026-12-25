@@ -30,13 +30,15 @@
 //   OPEN       0 with wa_phys and wa_erase (1 for page 0); 0x1; 0x6/1 page is not `next` (a job came in between);
 //              0x6/2; 0x8/1 the block is retired by this command; 0x4 later again: the block of the host is bad and
 //              other rewrites with KEEP hold the spare blocks of the plane, or another page 0 of the plane is
-//              between OPEN and DONE/FAIL
+//              between OPEN and DONE/FAIL. The block is `failed` until its page 0 comes again, otherwise the next
+//              page of the refused contents could go behind the old ones
 //   DONE       0
 //   FAIL       0x7: hand it to the host. The physical block is out of use from now on
 //   ERFAIL     page 0 only; like OPEN, with another block
 // ad_* jobs, on the blocks of zones; a block with a page under way is waited for, retired ones stay as they are:
 //   AD_SWAP    the two zones exchange their physical blocks; both are blank afterwards. So is a block whose partner
-//              is retired, but it stays where it is
+//              is retired, but it stays where it is. No read of the zones may be under way, its look-up could find the
+//              block of the other zone: hbf_csr_job holds new reads back and waits for the older ones before
 //   AD_ERASE   first part: all blocks of the zones are blank. Second part: every block that could hold data nobody can
 //              read any more is erased, one per plane at a time: free ones, blank ones, bad ones that were good once.
 //              What was erased this way and not used since is left alone by the next AD_ERASE (until the next reset)
@@ -50,7 +52,7 @@
 module hbf_blk
     import hbf_pkg::*, hbf_mgt_pkg::*;
 #(
-    parameter int PL_LG  = 7,                   // 2**PL_LG planes, 4..8
+    parameter int PL_LG  = 7,                   // 2**PL_LG planes, 4..8; PL_LG + BLK_LG + LB_W is 23 at most (PAGE_W)
     parameter int BLK_LG = 10,                  // pages of a block, 3..10
     parameter int LB_W   = 6,                   // 2**LB_W blocks of a plane that the host sees, 3..6
     parameter int SPARES = 4,                   // blocks behind them; the next one belongs to hbf_boot
@@ -191,7 +193,13 @@ module hbf_blk
     logic [1:0][RDC_W-1:0]          rdc_rd, rdc_wd;
 
     assign ue_retire = '0;
-    hbf_blk_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .ZB_LG(ZB_LG)) u_core (.*);
+    // the settings come from far away and may change at any time, so one cycle later is as good
+    logic [1:0]                     q_wls, q_lost_limit;
+    logic                           q_keep;
+    logic [RDC_W-1:0]               q_rd_limit;
+    always_ff @(posedge clk) {q_wls, q_keep, q_rd_limit, q_lost_limit} <= {cfg_wls, cfg_keep, cfg_rd_limit, cfg_lost_limit};
+    hbf_blk_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .ZB_LG(ZB_LG)) u_core (
+        .*, .cfg_wls(q_wls), .cfg_keep(q_keep), .cfg_rd_limit(q_rd_limit), .cfg_lost_limit(q_lost_limit));
 
     // one word per plane
     ram_1r1w #(.AW(PL_LG), .DW(J_W)) u_plr (.clk, .we(plr_we), .waddr(plr_wa), .wdata(plr_wd), .re(plr_re), .raddr(plr_ra), .rdata(plr_rd));

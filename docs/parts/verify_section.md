@@ -1,7 +1,7 @@
 <!-- Part of docs/npu_hbf_design.md, section 8. tools/filldoc.py puts it in. -->
 
 - **What is a circuit and what is a model.** In the runs that gave the speeds of the NPU, everything from the read lanes to the FP4 tiles is the circuit. One behavioral model stands for the whole flash side, link included (`tb/hbf_ch_model.sv`), another one for HBM. The read path of the base die has been run as a circuit, with the NPU's read lanes at its ports and a model only for the NAND: 192.0 GB/s per channel at a tR of 2 µs, 174.6 GB/s at 3 µs (`results/hbf_read_bandwidth.json`).
-- **A whole step is calculated.** The model of one channel agrees with {{check.runs}} RTL runs within 1.5 % (`model/package_model.py --check`). The package model builds a step from it: attention, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
+- **A whole step is calculated.** The model of one channel agrees with all {{check.runs}} RTL runs within {{check.worst}} %, {{check.mean}} % on average (`model/package_model.py --check`). The package model builds a step from it: attention, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
 - **References of our own.** Every block is compared with a reference that shares no code with the circuit, in most cases written in Python and bit for bit. The tests are written with cocotb and run on Verilator.
 - **Random traffic.** Each block runs with several seeds, with stalls in random places, reads that fail, flits that get lost, and resets in the middle of the work.
 - **Real sizes.** The experts of nine models ran through the weight path at their real size, with random numbers as weights. Every result was exactly right (section 11).
@@ -22,5 +22,5 @@
 - A whole stack, the whole chip or a whole step in one simulation. The largest runs are 16 UCIe modules reading at the same time, a base die with 3 channels, and an expert engine with 4 channels.
 - Clock crossings, with a commercial tool.
 - The PHY of UCIe, which is only a model, and the adapter against the text of the UCIe specification.
-- The layouts against their circuits (LVS), and the slow and fast corners of the group of 32 FP4 rows.
+- The layouts against their circuits with a public rule set (LVS): there is none for these processes. A program of our own stands in for it on the base die (section 9).
 - The weights of a real model. All runs use random numbers of the right size and shape.

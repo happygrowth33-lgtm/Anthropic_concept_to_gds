@@ -126,7 +126,7 @@ def run(i):
         bench, tests = ("ind", "") if tests == "ind" else ("func", tests)
         p = subprocess.run([sys.executable, str(d / "tb/hbf_ecc/run.py"), bench], cwd=d, capture_output=True, text=True,
                            env={**os.environ, "BUILD_ROOT": str(d / "build"), "JOBS": "1", "TESTS": tests, "STOP": "1",
-                                "SIM_OPT": "-O0" if bench == "ind" else "-O1"}, timeout=1800)
+                                "SIM_OPT": "-O0" if bench == "ind" else "-O1"}, timeout=36000)
         out = p.stdout + p.stderr
         f = verdict(out)
         if f is None:

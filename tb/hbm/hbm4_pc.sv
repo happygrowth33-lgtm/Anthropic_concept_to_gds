@@ -18,8 +18,8 @@
 module hbm4_pc
     import hbm4_pkg::*, hbm4_cfg_pkg::*;
 #(
-    parameter int RATE   = 9375,        // Mb/s per pin, a rate of hbm4_params.json
-    parameter int PRESET = 0,           // 0 slow, 1 ccdl4, 2 fast
+    parameter int RATE   = 9375,        // Mb/s per pin, a rate of hbm4_params.json; +pin_rate goes first
+    parameter int PRESET = 0,           // 0 slow, 1 ccdl4, 2 fast; +preset goes first
     parameter int PH     = 4,
     parameter int ID     = 0,           // place in the stack, part of the initial contents
     parameter int N_SID  = HBM4_SID,
@@ -42,11 +42,20 @@ module hbm4_pc
     output stat_t                 stat,
     input  wire                   trace_on          // write commands to +trace=<file>; falling: file complete
 );
-    localparam hbm4_dev_t T = hbm4_dev(RATE, PRESET);
     localparam int  NB = 64;                        // {sid, bg, ba}
     localparam longint OLD = -64'sd1000000;         // long before the first command
-    localparam int  WREC = T.WL + T.BL + T.tWR;     // write command to precharge
-    localparam int  LATE = T.tREFI * (T.refresh_postpone + 1);    // longest time without a refresh
+    hbm4_dev_t T;                                   // timings in device clocks
+    int        wrec;                                // write command to precharge
+    int        most;                                // longest time without a refresh
+    initial begin
+        int rate, preset;
+        rate   = run_rate(RATE);
+        preset = run_preset(PRESET);
+        T      = hbm4_dev(rate, preset);
+        wrec   = T.WL + T.BL + T.tWR;
+        most   = T.tREFI * (T.refresh_postpone + 1);
+        if (rate * T.den != 4000 * T.num || preset > 2) $fatal(1, "hbm4_pc: no timings for %0d Mb/s, preset %0d", rate, preset);
+    end
 
     longint now;
     logic   open [NB];
@@ -106,7 +115,7 @@ module hbm4_pc
     function automatic void close_check(input int b);
         rule(early(t_act[b] + 1, T.tRAS), V_tRAS);
         rule(early(t_rd[b], T.tRTP), V_tRTP);
-        rule(early(t_wr[b], WREC), V_tWR);
+        rule(early(t_wr[b], wrec), V_tWR);
     endfunction
 
     // activates and per-bank refreshes share these
@@ -159,7 +168,7 @@ module hbm4_pc
                 rule(open[b], V_REF_OPEN);
                 act_class(b, g);
                 rule(ref_done[s][{c.bg, c.ba}] || early(ref_full[s], T.tRFCpb), V_REF_SET);
-                rule(now - t_fresh[b] > longint'(LATE), V_tREFI);
+                rule(now - t_fresh[b] > longint'(most), V_tREFI);
                 ref_done[s][{c.bg, c.ba}] = 1'b1;
                 if (&ref_done[s]) begin
                     ref_done[s] = '0;
@@ -176,7 +185,7 @@ module hbm4_pc
                     rule(early(t_act[i], T.tRC), V_tRC);
                     if (!open[i]) rule(early(t_pre[i], T.tRP), V_tRP);
                     rule(early(t_ref[i], T.tRFCpb), V_tRFCpb);
-                    if (i < 16 * N_SID) rule(now - t_fresh[i] > longint'(LATE), V_tREFI);
+                    if (i < 16 * N_SID) rule(now - t_fresh[i] > longint'(most), V_tREFI);
                 end
                 for (int i = 0; i < NB; i++) begin
                     t_fresh[i] = now;
@@ -239,7 +248,7 @@ module hbm4_pc
         used[b] = 1'b1;
         if (c.ap) begin
             stat.ap = stat.ap + 1;
-            t_close = now + (c.wr ? longint'(WREC) : longint'(T.tRTP));
+            t_close = now + (c.wr ? longint'(wrec) : longint'(T.tRTP));
             if (t_act[b] + 1 + longint'(T.tRAS) > t_close) t_close = t_act[b] + 1 + longint'(T.tRAS);
             if (open[b]) t_pre[b] = t_close;
             open[b] = 1'b0;

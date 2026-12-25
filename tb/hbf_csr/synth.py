@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from run import digest
+
 ROOT = Path(__file__).resolve().parents[2]
 FLOW = Path(os.environ.get("FLOW_ROOT", ROOT / "build/flow"))
 NODE, PS = "asap7", 1000
@@ -32,12 +34,13 @@ def run(top):
         subprocess.run(["flow/run_orfs.sh", top, NODE, str(PS), "60", "synth"], cwd=ROOT, env=env, check=True)
         sta.write_text(subprocess.run(["flow/synth_sta.sh", top, NODE, str(PS)], cwd=ROOT, env=env, check=True,
                                       capture_output=True, text=True).stdout)
+        (work / "sources").write_text(digest([ROOT / f for f in files.split()]))
     stat = (work / f"reports/{NODE}/{top}/base/synth_stat.txt").read_text()
     area, seq = (float(re.search(p, stat)[1]) for p in (r"Chip area for module .*?: ([\d.]+)", r"sequential elements: ([\d.]+)"))
     text = sta.read_text()
     paths = re.findall(r"Startpoint: (\S+)\s+\(([^)]*)\).*?Endpoint: (\S+)(.*?)Path Group: (\S+).*?([-\d.]+)\s+slack", text, re.S)
     worst = min((p for p in paths if p[4] != "asynchronous"), key=lambda p: float(p[5]))
-    return {"parameters": params, "area_um2": round(area, 1), "flip_flop_area_um2": round(seq, 1), "ram_bits": ram,
+    return {"parameters": params, "sources": (work / "sources").read_text(), "area_um2": round(area, 1), "flip_flop_area_um2": round(seq, 1), "ram_bits": ram,
             "min_period_ps": float(re.search(r"period_min = ([\d.]+)", text)[1]), "worst_path": f"{worst[0]} -> {worst[2]}",
             "from_port": "input port" in worst[1], "to_port": "output port" in worst[3],
             "command": f'{f"PARAMS={chr(34)}{params}{chr(34)} " if params else ""}FILES="{files}" flow/run_orfs.sh {top} {NODE} {PS} 60 synth'}

@@ -18,7 +18,8 @@
 // any power of two, lie in different ones.
 //
 // The port waits for nobody but its own commands and the page buffers they need:
-// RREADY low on one port does not stop another one.
+// RREADY low on one port does not stop another one. ARREADY is low only while these commands fill the port, also in
+// severe throttling: hbf_route never takes an offer back, and an offer counts as a command under way there.
 `default_nettype none
 module hbf_rd_port
     import hbf_pkg::*;
@@ -28,11 +29,8 @@ module hbf_rd_port
 ) (
     input  wire                     clk,
     input  wire                     rst_n,
-    input  wire                     cfg_retry_host, // 1: the host repeats a failed read, 0: the base die
     input  wire  [2:0]              cfg_max_lvl,    // last read-retry stage
     input  wire                     refuse,         // severe throttling: new commands get 0x9
-    input  wire                     shut,           // and later ARREADY goes low
-    output logic                    quiet,          // no command waits for flash data
     output logic                    idle,           // nothing at all in here
 
     // AXI (table 11)
@@ -83,10 +81,7 @@ module hbf_rd_port
     input  wire  [ID_W+2*BEAT_W:0]  ls_rdata,
 
     // state of the page buffers {plane[1:0], plane[PL_LG-1:2], entry}
-    input  wire  [(2<<PL_LG)-1:0]   pgo,            // can be read, at least from the first beat on
-    input  wire  [3:0]              fl_act,         // buffer fl_b of the group is being filled,
-    input  wire  [3:0][PL_LG-2:0]   fl_b,           // fl_pos pairs of beats are in it
-    input  wire  [3:0][4:0]         fl_pos,
+    input  wire  [(2<<PL_LG)-1:0]   pgo,            // the whole page is there, or none is wanted
 
     // read of a beat, data three cycles after the grant
     output logic                    bq_valid,
@@ -100,7 +95,8 @@ module hbf_rd_port
     input  wire                     bd_over,        // read count of the block above the threshold; see bd_err
     input  wire  [1:0]              bd_err,         // not from the array: 1 retired block, 3 blank block, 2 unfinished
                                                     // write, and with bd_over = 1 pieces with W_OK are there
-    input  wire                     bd_dead         // the block was retired because of this page
+    input  wire                     bd_dead         // below the last stage: a word of the page failed, so all of it has to be read
+                                                    // again; at the last one: the block was given up because of this page
 );
     localparam int B_LG  = PL_LG + 1;           // page buffers of the channel
     localparam int NB    = 1 << B_LG;
@@ -152,25 +148,23 @@ module hbf_rd_port
     // ------------------------------------------------------------ AR: s0, s1
     logic               s0_v, s0_rdy, s1_v, s1_in, s1_go;
     logic [ID_W-1:0]    s0_id;
+    logic               s0_odd;                 // the address is not the begin of a beat
     logic [ADDR_W-7:0]  s0_addr;
     logic [7:0]         s0_len;
     logic [USER_W-1:0]  s0_user;
     s1_t                s1;
-    logic               open;
-    assign ar_ready = s0_rdy && open;
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) open <= 1'b0;
-        else        open <= up && !shut;
+    assign ar_ready = s0_rdy && up;
 
-    hbf_fifo #(.W(ID_W + ADDR_W-6 + 8 + USER_W), .LG(1)) u_s0 (
-        .clk, .rst_n, .i_valid(ar_valid && open), .i_ready(s0_rdy), .i_data({ar_id, ar_addr[ADDR_W-1:6], ar_len, ar_user}),
-        .o_valid(s0_v), .o_ready(s1_in), .o_data({s0_id, s0_addr, s0_len, s0_user}));
+    hbf_fifo #(.W(ID_W + 1 + ADDR_W-6 + 8 + USER_W), .LG(1)) u_s0 (
+        .clk, .rst_n, .i_valid(ar_valid && up), .i_ready(s0_rdy),
+        .i_data({ar_id, ar_addr[5:0] != '0, ar_addr[ADDR_W-1:6], ar_len, ar_user}),
+        .o_valid(s0_v), .o_ready(s1_in), .o_data({s0_id, s0_odd, s0_addr, s0_len, s0_user}));
 
     logic [BEAT_W:0]    s0_end;                 // last beat of the burst
     logic               s0_bad;
     assign s0_end = {1'b0, s0_addr[BEAT_W-1:0]} + {1'b0, s0_len[BEAT_W-1:0]};
     assign s0_bad = s0_user[5:3] != '0 || s0_user[1:0] != '0 || s0_user[8:6] > cfg_max_lvl
-                 || s0_len[7:BEAT_W] != '0 || s0_end[BEAT_W];
+                 || s0_len[7:BEAT_W] != '0 || s0_end[BEAT_W] || s0_odd;
 
     function automatic logic [IT_LG-1:0] word(input logic [ID_W-1:0] id);
         return id[IT_LG-1:0] ^ IT_LG'(id[ID_W-1:IT_LG]);
@@ -418,17 +412,11 @@ module hbf_rd_port
         logic [2:0]         info;
     } is_t;
     is_t        is, is_nx;
-    logic       is_v, is_ok, is_take, is_adv, is_end, turn, sel_e;
+    logic       is_v, is_take, is_adv, is_end, turn, sel_e;
     logic [2:0] of_occ;                         // beats between grant and RREADY
     logic       r_pop;
 
-    // while a page is being filled only the beats below fl_pos may be read
-    function automatic logic there(input logic [B_LG-1:0] b, input logic [BEAT_W-1:0] beat);
-        logic [1:0] g = b[B_LG-1 -: 2];
-        return !(fl_act[g] && fl_b[g] == b[B_LG-3:0] && beat[BEAT_W-1:1] >= fl_pos[g]);
-    endfunction
-
-    assign bq_valid = is_v && !is.err && is_ok && of_occ != 3'(OF_N);
+    assign bq_valid = is_v && !is.err && of_occ != 3'(OF_N);
     assign bq_b     = is.b;
     assign bq_beat  = is.beat;
     assign bq_last  = is.left == '0;
@@ -459,15 +447,7 @@ module hbf_rd_port
             if (is_take) turn <= !sel_e;
             of_occ <= of_occ + 3'(is_adv) - 3'(r_pop);
         end
-    // the grant arrives late, so all three cases are looked at beforehand
-    logic ok_stay, ok_next, ok_take;
-    assign ok_stay = there(is.b, is.beat);
-    assign ok_next = there(is.b, is.beat + 1'b1);
-    assign ok_take = there(sf_b, sf.beat);
-    always_ff @(posedge clk) begin
-        is    <= is_nx;
-        is_ok <= is_take ? ok_take : is_adv ? ok_next : ok_stay;
-    end
+    always_ff @(posedge clk) is <= is_nx;
 
     // ------------------------------------------------------------ what travels next to the data
     typedef struct packed {
@@ -515,7 +495,10 @@ module hbf_rd_port
             st_info = w2.info;
         end else if (bd_err != '0)
             st_code = bd_err == 2'd1 ? ST_ADDR : bd_err == 2'd3 ? ST_ERASED : bd_over && bd_st == W_OK ? ST_OK : ST_PENDW;
-        else unique case (bd_st)
+        else if (bd_dead && bd_lvl < cfg_max_lvl) begin
+            st_code = ST_RETRY;
+            st_info = bd_lvl + 1'b1;
+        end else unique case (bd_st)
             W_OK: if (bd_over) begin                    // good data, but the block has been read too often (11.5)
                 st_code = ST_CECC;
                 st_info = INF_COUNT;
@@ -524,17 +507,10 @@ module hbf_rd_port
                 st_code = ST_CECC;
                 st_info = bd_over ? INF_COUNT : INF_HEALTH;
             end
-            W_UECC:
-                if (cfg_retry_host && bd_lvl < cfg_max_lvl) begin
-                    st_code = ST_RETRY;
-                    st_info = bd_lvl + 1'b1;
-                end else if (bd_dead) begin
-                    st_code = ST_DEAD;
-                    st_info = INF_BLOCK;
-                end else begin
-                    st_code = ST_UECC;
-                    st_info = bd_over ? INF_COUNT : INF_HEALTH;
-                end
+            W_UECC: begin
+                st_code = bd_dead ? ST_DEAD : ST_UECC;
+                st_info = bd_dead ? INF_BLOCK : bd_over ? INF_COUNT : INF_HEALTH;
+            end
             W_ERASED: st_code = ST_ERASED;
             default: ;
         endcase
@@ -570,7 +546,7 @@ module hbf_rd_port
     assign r_resp  = of[0].bad ? RESP_SLVERR : RESP_OKAY;
     assign r_user  = {of[0].info, of[0].code, 2'b00};
 
-    // ------------------------------------------------------------ state for severe throttling and for idle
+    // ------------------------------------------------------------ idle
     logic [ID_W:0] wait_n;                      // commands between s1 and their last beat
     logic          one_in, one_out;
     always_ff @(posedge clk or negedge rst_n)
@@ -583,8 +559,7 @@ module hbf_rd_port
             one_out <= is_end && !is.err;
             wait_n  <= wait_n + (ID_W+1)'(one_in) - (ID_W+1)'(one_out);
         end
-    assign quiet = wait_n == '0 && !one_in;
-    assign idle  = up && quiet && !s0_v && !s1_v && !eq_v && !is_v && of_occ == '0;
+    assign idle = up && wait_n == '0 && !one_in && !s0_v && !s1_v && !eq_v && !is_v && of_occ == '0;
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */

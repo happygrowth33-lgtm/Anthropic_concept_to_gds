@@ -34,12 +34,12 @@ sys.setrecursionlimit(100_000)
 BOXES = {"ucie_adapter_wrap": "adp", "hbf_link_dev": "link", "hbf_channel": "ch"}      # and the reset domain of each
 # How long a part lives: whoever is reset takes everything to its left along. dip: registers that the supplies clear at any moment.
 RANK = {"adp": 0, "link": 1, "ch": 2, "sb": 3, "aon": 3, "por": 4, "dip": 4}
-ROOTS = {"u_por.rst_n": "por", "u_rst.aon_rst_n": "aon", "u_rst.sb_rst_n": "sb", "u_rst_sb.rst_n": "sb", "u_rst_ch.rst_n": "ch", "u_rst_link.rst_n": "link",
-         "u_rst_adp.rst_n": "adp"}
+ROOTS = {"u_por.rst_n": "por", "u_aon.lived": "por", "u_rst.aon_rst_n": "aon", "u_rst.sb_rst_n": "sb", "u_rst_sb.rst_n": "sb",
+         "u_rst_ch.rst_n": "ch", "u_rst_link.rst_n": "link", "u_rst_adp.rst_n": "adp"}
 # Signals that open an hbf_sync_iso, and the part whose reset they announce. `open` of the gate falls a cycle after l_link; the
 # assertion a_gate in hbf_base_die_ch says that it is low in time.
 ON = {"l_adp": "adp", "l_link": "link", "l_ch": "ch", "open": "link"}
-ON_FLOP = r"\.u_on_(adp|link|ch)\.s\[\d\]$"
+ON_FLOP = r"\.u_on_(adp|link|ch)\.g_bit\[0\]\.u_ff\.(meta|q)$"
 # Ports of the die: clock (None: comes at any time) and reset domain of what is outside
 PINS = {"por_n": (None, "por"), "resetsb_n": (None, "por"), "resetbd_n": (None, "por"), "strap": (None, "por"), "chipid": (None, "por"),
         "vdd_ok": (None, "dip"), "tj": ("refclk", "por"), "r_pl_cfg": ("lclk", "sb"), "r_pl_cfg_vld": ("lclk", "sb"),
@@ -57,8 +57,8 @@ ALONE = [  # registers and pins of several bits that pass an hbf_sync, and why t
     (r"^pin (strap|chipid)$", "does not change while the supplies are on"),
 ]
 HOLES = [  # name, file, text, what stands there instead: each one a crossing without a method
-    ("run without a synchroniser", "hbf_base_die_ch.sv", ".q({run, fatal, stopped, tables_ok, cattrip, light, shutdown}));",
-     ".q({fatal, stopped, tables_ok, cattrip, light, shutdown}));\n    assign run = k_level[6];"),
+    ("run without a synchroniser", "hbf_base_die_ch.sv", ".q({run, fatal, stopped, tables_ok, awake, cattrip, light, shutdown}));",
+     ".q({fatal, stopped, tables_ok, awake, cattrip, light, shutdown}));\n    assign run = k_level[7];"),
     ("logic before a synchroniser", "hbf_base_die_ch.sv", ".d({k_req, k_type, k_quiet})", ".d({k_req && !k_quiet, k_type, k_quiet})"),
     ("temperature as single bits", "hbf_base_die_ch.sv", "hbf_sync_bus #(.W(8)) u_tj (.s_clk(refclk), .s_rst_n(aon_rst_n), .s_d(tj), .d_clk(lclk), .d_rst_n(rst_sb_n), .d_q(c_tj));",
      "hbf_sync #(.W(8)) u_tj (.clk(lclk), .rst_n(rst_sb_n), .d(tj), .q(c_tj));"),
@@ -77,6 +77,7 @@ HOLES = [  # name, file, text, what stands there instead: each one a crossing wi
     ("power-on reset that ends at any time", "hbf_base_die.sv", "hbf_sync_rst      u_por  (.clk(refclk), .arst_n(por_n), .srst_n(1'b1), .rst_n(s_por_n));", "assign s_por_n = por_n;"),
     ("connected although the part may be in reset", "hbf_base_die_ch.sv", "u_on_adp  (.clk(lclk), .rst_n(rst_adp_n),", "u_on_adp  (.clk(lclk), .rst_n(rst_sb_n),"),
     ("tables flag of the other clock", "hbf_base_die_ch.sv", ".rst_n(rst_ch_n), .cold(c_cold),", ".rst_n(rst_ch_n), .cold(cold),"),
+    ("first life told in the other clock", "hbf_base_die_ch.sv", ".first(!c_lived),", ".first(!lived),"),
 ]
 
 
@@ -248,16 +249,13 @@ class Net:
                 for s, gates, wire in self.sources(b):
                     c1, d1, name = origin(s)
                     if c1 != ck:
-                        if mod == "hbf_sync":
-                            if to.endswith(".s[0]") and wire and len(self.sources(b)) == 1:
-                                copies[(path, name)].add(s[2])
+                        if mod == "hbf_sync_ff":
+                            if to.endswith(".meta") and wire and len(self.sources(b)) == 1:
+                                copies[(path.split(".g_bit[")[0], name)].add(s[2])
                                 note("clock", f"{name} ({c1 or 'any time'})", f"{path} ({ck})", "hbf_sync, two flip-flops, each bit alone")
                                 continue
                         elif mod in ("hbf_sync_bus", "hbf_sync_req") and s[0] == "flop" and self.home(s[1])[0] == path and wire is not None:
                             note("clock", f"{name} ({c1})", f"{to} ({ck})", f"{mod}, still while it is copied")
-                            continue
-                        elif mod == "hbf_sync_rst" and to.endswith((".s", ".rst_n")) and wire and len(self.sources(b)) == 1:
-                            note("reset", f"{name} ({c1})", f"{path} ({ck})", "hbf_sync_rst, in step with the clock")
                             continue
                         faults.append(f"{short(name)} ({c1 or 'any time'}) -> {short(to)} ({ck}): another clock, no synchroniser")
                     elif ck == "refclk" and RANK[d1] < RANK[d]:
@@ -283,7 +281,7 @@ class Net:
             if self.reset(bit) is None:
                 faults.append(f"{short(to)}: {short(name)} is no root of a reset domain")
             elif c1 != ck or c1 is None:
-                if mod == "hbf_sync_rst":
+                if mod == "hbf_sync_rst" or self.kinds.get(path.rpartition(".")[0]) == "hbf_sync_rst":
                     note("reset", f"{name} ({c1 or 'any time'})", f"{path} ({ck or 'refclk'})", "hbf_sync_rst, begins at once, ends in step with the clock")
                 else:
                     faults.append(f"{short(to)} ({ck}): reset by {short(name)} of another clock")

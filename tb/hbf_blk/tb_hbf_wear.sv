@@ -11,7 +11,6 @@ module tb_hbf_wear
     parameter int SPARES = 4,
     parameter int N_MAX  = 1 << 17
 ) (
-    input  wire         clk,
     input  wire         rst_n,
     input  wire  [1:0]  wls,
     input  wire  [31:0] n,                      // rewrites
@@ -19,14 +18,12 @@ module tb_hbf_wear
     output logic [31:0] erases,                 // answers with wa_erase
     output logic [31:0] errors                  // answers that were not 0
 );
+    logic clk;                                  // driven by Python; as a port it would begin with a random value, a 1 is an edge at time 0
+    initial clk = 1'b0;
     localparam int NP = 1 << PL_LG, NB = 1 << LB_W, NX = NB + SPARES;
     logic [LB_W+PL_LG-1:0] seq [N_MAX];
     int                    out;
     string                 fn;
-    logic began, rst_i;
-    initial began = 1'b0;
-    always @(posedge clk or negedge rst_n) if (!rst_n) began <= 1'b1;
-    assign rst_i = rst_n && began;
 
     typedef enum logic [2:0] {LOAD, WALK, OPEN, OPENED, DONE, GONE, DUMP, END} st_t;
     st_t                    st;
@@ -47,8 +44,8 @@ module tb_hbf_wear
     end
     wire last = blk == 7'(sel ? NX : NB - 1);
 
-    always_ff @(posedge clk or negedge rst_i)
-        if (!rst_i) begin
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
             st     <= LOAD;
             sel    <= 1'b0;
             blk    <= '0;
@@ -104,7 +101,7 @@ module tb_hbf_wear
         end
 
     hbf_blk #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES)) dut (
-        .clk, .rst_n(rst_i), .idle(), .cfg_wls(wls), .cfg_keep(1'b0), .cfg_rd_limit('1), .cfg_lost_limit(2'd2),
+        .clk, .rst_n, .idle(), .cfg_wls(wls), .cfg_keep(1'b0), .cfg_rd_limit('1), .cfg_lost_limit(2'd2),
         .lk_valid(1'b0), .lk_block('0), .lk_retired(), .lk_over(), .lk_blank(), .ue_valid('0), .ue_page('0), .ue_retire(),
         .mp_valid('0), .mp_block('0), .mp_page('0), .mr_phys(), .ev_valid('0), .ev_ready(), .ev_block('0), .ev_phys('0),
         .wb_valid(st inside {OPEN, DONE}), .wb_ready, .wb_op(st == OPEN ? WB_OPEN : WB_DONE), .wb_block(seq[k[$clog2(N_MAX)-1:0]]), .wb_page('0),

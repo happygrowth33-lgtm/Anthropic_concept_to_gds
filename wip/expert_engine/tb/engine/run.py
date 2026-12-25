@@ -21,7 +21,8 @@ SETS = {"lists": ("tb_lists", "test_lists"), "dispatch": ("tb_dispatch", "test_d
         "speed": ("tb_engine", "test_speed")}
 PRODUCT = dict(NCH=16, ROWS=32, XA_W=12, PART_LG=7, HA_W=20, HAD_W=24, FIFO_LG=9, BUF_LG=5)
 SPEED = {**PRODUCT, "NCH": 4, "MEM_LG": 10, "STORE_LG": 4}      # four channels are enough, see test_speed.py
-SHARED = ["pe_row_fp4", "mac_tile_fp4_core", "swiglu_q4", "hbf_rd_lane", "weight_stage", "eng_fadd", "vec_fix2f"]     # compiled once, however often they stand in the design
+# Compiled once, however often they stand in the design; and a change in one of them leaves the others in the compiler cache.
+SHARED = ["eng_channel", "eng_xnet", "eng_gather", "eng_out", "eng_reduce", "eng_fadd", "vec_fix2f", "swiglu_q4", "m4_slice", "hbf_rd_lane", "weight_stage", "mac_tile_fp4_core", "pe_row_fp4"]
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 

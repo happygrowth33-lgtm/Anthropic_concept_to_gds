@@ -79,7 +79,7 @@ async def run(dut, route):
     await step(dut, rst_n=0, load=0, start=0, cfg_nf=nf, cfg_nr=RES, cfg_first=0, cfg_ktop=k - 1, cfg_s32=per == 32,
                cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
                cfg_exp_i=0, cfg_exp_o=0, cfg_exp_d=0, cfg_ring=ring, cfg_rwords=words, cfg_rdown=shape.beats[0], cfg_tr=2000, cfg_lat=100, cfg_rate=192, cfg_retry_pm=0,
-               cfg_stall_pm=0, cfg_hrate=205, cfg_hlat=150, cfg_hstop=0, cfg_rest=0, cfg_seed=1, cfg_layers=LAYERS + 1, cfg_tokens=tokens, cfg_lines=1,
+               cfg_stall_pm=0, cfg_hrate=205, cfg_hlat=150, cfg_hstop=0, cfg_wstop=0, cfg_rest=0, cfg_seed=1, cfg_layers=LAYERS + 1, cfg_tokens=tokens, cfg_lines=1,
                cfg_att=max(1, round(pause - tokens - tokens * k * (1 - EXPERTS / SHARE))), cfg_due=0, cfg_part=pack(part, 8), **spaces(*shape.lines, live, back, lead))
     await Timer(5, "ns")
     await step(dut, rst_n=1)

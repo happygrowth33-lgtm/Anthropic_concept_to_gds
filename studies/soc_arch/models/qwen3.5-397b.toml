@@ -1,0 +1,57 @@
+format = 1
+
+[model]
+name = "Qwen3.5-397B-A17B"
+date = "2026-02"
+hidden = 4096
+vocab = 248320
+context = 262144
+layers = "(linear*3 full)*15"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 512
+choices = 10
+input = 4096
+width = 1024
+shared = 1024                       # its output passes a sigmoid gate of one number per token
+weight = "bf16"
+weight_run = "fp4_32"
+build_fp4 = "nvidia/Qwen3.5-397B-A17B-NVFP4"
+act = "bf16"
+function = "silu"
+router = "softmax"
+router_bias = false
+router_norm = true
+
+[layer.linear]
+attention = { kind = "delta", heads = 64, key_heads = 16, key = 128, value = 128, forget = "head", conv = 4, gate = "full", bytes = 2 }
+experts = true
+
+[layer.full]
+attention = { kind = "gqa", heads = 32, kv = 2, dim = 256, rope = 64, qk_norm = 1, gate = "full", reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 5
+accept = { 1 = 1.93, 2 = 2.73, 3 = 3.39, 4 = 3.97, 5 = 4.41, 6 = 4.80, 7 = 5.04 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 10000000.0
+
+[published]
+checkpoint_gb = 239.1               # 4-bit build
+total_b = 397
+active_b = 17
+
+[source]
+config = "TorchTitan, models/qwen3_5/flavors.py, 397B-A17B"
+checkpoint = "https://arxiv.org/abs/2609.04575"
+accept = "InferenceX golden_al_distribution, MTP"
+assumed = ["the MTP layer has the shape of a full layer with experts"]

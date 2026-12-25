@@ -46,7 +46,7 @@ class Bench:
 
     async def begin(self):
         d = self.dut
-        for name in "por_n resetsb_n vdd_ok stop stop_mb go kind busy good wr_go wr_we wr_addr wr_data".split():
+        for name in "por_n resetsb_n vdd_ok stop stop_mb go kind busy good hot too_hot wr_go wr_we wr_addr wr_data".split():
             getattr(d, name).value = 0
         d.resetbd_n.value = 1
         self.half = self.rng.choice([2500, 3000, 5000])
@@ -147,7 +147,8 @@ async def test_rst_types(dut):
 
 @cocotb.test()
 async def test_rst_pairs(dut):
-    """A second and a third request at any distance: none of the promises is broken, and nothing more is reset than was asked for."""
+    """A second and a third request at any distance: none of the promises is broken, and nothing more is reset than was asked for. As long as
+    the answer time of the first one lasts, one reset serves them all."""
     b = Bench(dut)
     await b.begin()
     for first, second in itertools.product(range(3), repeat=2):
@@ -155,18 +156,23 @@ async def test_rst_pairs(dut):
             c = b.rng.choice(b.all)
             before = b.resets(c)
             b.ask(c, first)
-            await b.cycles(max(1, part * T_ANSWER + b.rng.randrange(-4, 5)))
+            after = max(1, part * T_ANSWER + b.rng.randrange(-4, 5))
+            await b.cycles(after)
             b.ask(c, second)
             kinds = [first, second]
             if b.rng.random() < 0.3:
-                await b.cycles(b.rng.randrange(1, T_ANSWER))
+                more = b.rng.randrange(1, T_ANSWER)
+                await b.cycles(more)
                 kinds.append(b.rng.randrange(3))
                 b.ask(c, kinds[-1])
+                after += more
             await b.settle()
             new = [y - x for x, y in zip(before, b.resets(c))]
             for p, name in enumerate(("adapter", "link", "channel")):
                 asked = sum(k >= p for k in kinds)
-                assert (new[p] >= 1) == (asked >= 1) and new[p] <= asked, f"BUCR {kinds} at {part} of the waiting time: {name} reset {new[p]} times"
+                # the registers of the channel pass on one request in 128 of their cycles
+                most = min(asked, 1) if max(after, (len(kinds) - 1) * 128 * 700 / b.half) + 8 < T_ANSWER else asked
+                assert (new[p] >= 1) == (asked >= 1) and new[p] <= most, f"BUCR {kinds}, the last {after:.0f} cycles after the first: {name} reset {new[p]} times"
 
 
 @cocotb.test()
@@ -206,6 +212,56 @@ async def test_rst_tables(dut):
     await b.until(lambda: b.field("run", 0) and b.one("ready"), 6000, "the others run, and READY no longer waits")
     assert await b.reg(KEPT) == (1 << b.n) - 1, "believed until the next loss of the supplies"
     b.rules()
+
+
+@cocotb.test()
+async def test_rst_marks(dut):
+    """LOCKOUT, CES and the log: cleared by the first start after the supplies have come up, also when the next reset comes right behind it or the
+    clock stands still meanwhile; from then on they outlive every reset, also one before the tables are there. The rules are in tb_rst."""
+    b = Bench(dut)
+    await b.begin()
+
+    async def supplies():
+        await b.reg(VOLT_OK, 0)
+        await b.cycles(b.rng.randrange(1, 60))
+        await b.reg(VOLT_OK, 1)
+
+    async def begins(n, why):
+        """Cycles until every channel has begun to live."""
+        for t in range(4000):
+            if all(b.field("starts", c) > n[c] for c in b.all):
+                return t
+            await b.cycles(1)
+        raise AssertionError(why)
+    await supplies()
+    n = [b.field("starts", c) for c in b.all]
+    await b.pin("resetbd_n", 60)
+    usual = await begins(n, "no start")
+    await b.settle()
+    for turn in range(48):
+        c, how = b.rng.choice(b.all), turn % 4
+        await supplies()
+        n = [b.field("starts", i) for i in b.all]
+        await b.pin("resetbd_n", 60)
+        if how == 0:                                        # RESETBD_n right behind the start
+            await b.cycles(max(FILTER + 4, usual + b.rng.randrange(-8, 60)))
+            await b.pin("resetbd_n", FILTER + 6)
+        elif how == 1:                                      # the same while the clock of one channel stands still
+            await b.cycles(max(1, usual + b.rng.randrange(-3, 14)))
+            b.bit("stop", c, 1)
+            await b.cycles(b.rng.randrange(20, 60))
+            await b.pin("resetbd_n", FILTER + 6)
+            await b.cycles(b.rng.randrange(1, 120))
+            b.bit("stop", c, 0)
+        else:                                               # BUCR, most of the time before the tables are there
+            await begins(n, "no start after the supplies have come up")
+            await b.cycles(b.rng.randrange(1, 120))
+            b.ask(c, 2)
+        await b.settle()
+        if how == 3:
+            await b.pin("resetsb_n", 60)
+            await b.cycles(150)
+            await b.power_up()
 
 
 @cocotb.test()
@@ -284,6 +340,42 @@ async def test_rst_clock(dut):
         b.bit("stop", 1, 0)
         await b.settle(8000)
         assert b.field("starts", 1) > n[1]
+
+
+@cocotb.test()
+async def test_rst_heat(dut):
+    """CATTRIP is low until the start is over (7.4, note), then it shows the heat, also if a shutdown was there before the end of the start or comes
+    at that very moment. As in hbf_therm both levels of a shutdown rise together, and only a reset ends it."""
+    b = Bench(dut)
+    await b.begin()
+
+    async def heat(kind, wait):
+        await b.cycles(wait)
+        dut.hot.value, dut.too_hot.value = 1, kind == 3
+    usual = None
+    for turn in range(48):
+        kind = b.rng.choice([2, 3, 3])
+        cocotb.start_soon(b.pin("resetbd_n", 60))
+        await b.cycles(50)
+        dut.hot.value = dut.too_hot.value = 0
+        wait = 1 if turn % 4 == 0 or usual is None else max(1, usual + b.rng.randrange(-12, 6))
+        change = cocotb.start_soon(heat(kind, wait))
+        n = 0
+        while not b.one("ready"):
+            assert not b.one("cattrip"), "CATTRIP before the end of the start"
+            await b.cycles(0.5)
+            n += 0.5
+            assert n < 4000, "no READY"
+        usual = usual or n
+        await change
+        await b.cycles(6)
+        assert b.one("cattrip") and b.one("temp_range") == kind
+        await b.cycles(b.rng.randrange(1, 50))
+        if kind == 2:                                       # not so hot any more
+            dut.hot.value = 0
+            await b.cycles(6)
+            assert not b.one("cattrip") and b.one("temp_range") == 0
+        await b.settle()
 
 
 @cocotb.test()

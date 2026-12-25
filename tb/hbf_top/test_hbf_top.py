@@ -69,11 +69,12 @@ async def stop_and_start(dut):
             await h.cycles(10)
         await h.cycles(300)                                     # their data are there, too
         some += late
+        assert not await h.rd("STAT") >> 13 & 1, "the power may not go before the stop"
         await h.stop()
-        assert await h.rd("BUCSTS") >> 2 == 2
+        assert await h.rd("BUCSTS") >> 2 == 2 and await h.rd("STAT") >> 13 & 1, "stopped, the power may go"
         await h.power_off()
         await h.power_on()
-        assert await h.rd("STAT") >> 10 & 7 == 3, "tables and data kept"
+        assert await h.rd("STAT") >> 10 & 15 == 3, "tables and data kept, and the power may not go again before the next stop"
         await h.enable()
         h.opened()
         await h.play(h.spread(some * 2, style="any"))
@@ -102,11 +103,50 @@ async def stop_and_start(dut):
 
 
 @cocotb.test()
+async def stop_taken_back(dut):
+    """The host sets EN again before the stop has ended, which it should not do. The stop goes through to its end or has not begun at
+    all: in both cases the channel goes on by itself, and nothing is lost that has been answered. A page of which some pieces were
+    refused never becomes complete: the pieces that came after the new EN get 0x5."""
+    h = await Host(dut, cfg_tr=200, cfg_tprog=900, cfg_ters=1500).power_up()
+    await h.enable()
+    await h.wr("TMR0", 30 << 8 | 1)                             # 30 us
+    planes = range(0, NP, 3)
+    old = rows(0, planes)
+    await fill(h, old)
+    either = {(0, 0), (13, 1), (13, 2), (13, 3), (5, 0), (6, 1), (6, 2)}
+    stops = 0
+    for k in range(10):
+        todo = [page_of(1 + k // 4 % (NB - 1), k % 4 * 4 + i, p) for i in range(4) for p in planes]
+        w = [c for page in todo for c in h.unit(page, port=page & 3, style=h.rng.choice(("burst", "single", "mixed")), want=either)]
+        await h.play(h.spread([h.rng.choice(old) for _ in range(200)], style="any"), w, wait=False)
+        await h.cycles(h.rng.randrange(1, 6000))
+        h.closed.append([h.now(), ref.FAR, BUSY])
+        await h.enable(0)
+        await h.cycles(h.rng.choice((1, 100, 1000, 8000)))
+        stops += int(h.d.shst.value) != 0
+        await h.enable()
+        for _ in range(4000):
+            if int(h.d.run.value) and int(h.d.shst.value) == 0:
+                break
+            await h.cycles(500)
+        else:
+            raise AssertionError(f"the channel does not go on: run {int(h.d.run.value)}, shst {int(h.d.shst.value)}")
+        await h.finished()
+        h.opened()
+        await h.check()
+        await complete(h, old, todo)
+    st = h.stat
+    dut._log.info(f"{stops} of 10 stops had begun; refused: {st['write', 13]} pages, {st[BUSY]} beats")
+    assert stops > 2 and st["write", 13] and st[BUSY], (stops, dict(st))
+
+
+@cocotb.test()
 async def weights(dut):
     """The whole channel written through all four ports, in commands of every form, and read back."""
     h = await Host(dut, cfg_tr=200).power_up()
     await h.enable()
-    for block, style in enumerate(("burst", "single", "mixed", "shuffled")):
+    for block in range(max(NB, 4)):
+        style = ("burst", "single", "mixed", "shuffled")[block % 4]
         block %= NB
         w = [c for page in rows(block) for c in h.unit(page, port=(page & 3), style=style)]
         await h.play(writes=w)
@@ -117,6 +157,73 @@ async def weights(dut):
     await h.play(h.spread(everything, style="any"))
     st = await h.check()
     assert set(k for k in st if isinstance(k, int)) == {OK}, st
+
+
+@cocotb.test()
+async def fewer_ports(dut):
+    """Table 4: a host may have 1, 2 or 4 AXI ports. With one port, and with two, it reaches every block of every plane, and each port
+    that it has gives 48 GB/s at least."""
+    h = await Host(dut, cfg_tr=200).power_up()
+    await h.enable()
+    there = []
+    for turn, ports in enumerate(((0,), (0, 1), (2,), (3, 1))):
+        todo = [page for b in range(turn, NB, 4) for page in rows(b, pages=range(4))]
+        await h.play(writes=[c for k, page in enumerate(todo) for c in h.unit(page, port=ports[k % len(ports)],
+                                                                             style=h.rng.choice(("burst", "burst", "mixed", "single")))])
+        await h.check()
+        assert (await h.admin_r(0x20, 0x350, port=ports[-1], user=2 | 4))[0][0] == 0, "registers answer at each port"
+        there += todo
+        await h.play(h.spread(h.rng.sample(there, len(todo)), style="any", ports=ports))
+        cmds = h.spread(there, ports=ports)
+        await h.play(cmds)
+        st = await h.check()
+        assert set(k for k in st if isinstance(k, int)) == {OK}, st
+        for p in ports:
+            t = [b[0] for c in cmds if c.p == p for b in c.beats]
+            rate = 64 * len(t) / (max(t) - min(t) + 1)
+            dut._log.info(f"ports {ports}: port {p} {rate:.1f} GB/s, {len(t) // 64} pages")
+            assert rate >= 48, (ports, p, rate)
+
+
+@cocotb.test()
+async def batch_wait(dut):
+    """5.3.2 with the time in the register TMR1: regular reads wait together until it is over, or for a batch read, which does not
+    wait and takes them along; the first regular read behind it waits again. With 0, as after a reset, nobody waits."""
+    h = await Host(dut).power_up()
+    await h.enable()
+    await fill(h, [page_of(0, n, p) for n in range(8) for p in range(NP)])
+    await h.tables_saved()                                      # from here on no plane is borrowed
+    batch, page = 1 << 2, iter([page_of(0, n, p) for n in range(8) for p in range(0, NP - 3, 4)])
+
+    async def senses(*wave):
+        """wave: (gap, user) for four reads, one per port, each of another plane. When they were taken, and when their pages were sensed."""
+        cmds = []
+        for gap, user in wave:
+            first = next(page)
+            cmds.append([Read(p, len(cmds), first + p << 12, 63, user, gap) for p in range(4)])
+        n = len(h.dies)
+        await h.play([c for four in cmds for c in four])
+        await h.check()
+        at = {int(l[2]): int(l[1]) for l in h.dies[n:] if l[0] == "S"}
+        assert sorted(at) == sorted(c.addr >> 12 for four in cmds for c in four), "every page is sensed once"
+        return [([c.t for c in four], [at[c.addr >> 12] for c in four]) for four in cmds]
+
+    def way(taken, sensed):
+        return [b - a for a, b in zip(taken, sensed)]
+    alone = max(max(way(*x)) for x in await senses((0, 0), (0, 0)))
+    assert alone < 60, alone
+    await h.wr("TMR1", 1 << 8 | 1)                              # 1 us
+    await h.cycles(200)                                         # hbf_csr_tmr calculates
+    assert not await h.rd("STAT") >> 7 & 1, "no read is under way: the time holds"
+    (t, s), (_, late) = await senses((0, 0), (100, 0))          # two groups, the time runs from the first read on
+    assert 1000 <= min(s) - min(t) and max(s + late) - min(t) < 1040 + alone, (t, s, late)
+    (_, s), (tb, sb) = await senses((0, 0), (400, batch))
+    assert max(way(tb, sb)) < alone + 30 and min(tb) < min(s) and max(s) - min(tb) < alone + 40, (tb, sb, s)
+    (tb, sb), (t, s) = await senses((0, batch), (30, 0))
+    assert max(way(tb, sb)) < alone + 30 and 1000 <= min(s) - min(t) and max(s) - min(t) < 1040 + alone, (tb, sb, t, s)
+    await h.wr("TMR1", 0)
+    await h.cycles(200)
+    assert max(max(way(*x)) for x in await senses((0, 0), (0, 0))) < 60
 
 
 async def fill(h, pages, style="burst", expect=None, check=True):
@@ -141,6 +248,7 @@ async def read_codes(dut):
     w  = [Read(p, 5, a, l, want=(ADDR, 0)) for p in range(4) for a, l in ((top, 63), (1 << 35, 0), (top + 0x40, 7))]
     w += [Read(p, 6, adr(0, 1, 0), 0, user=u, want=(FIELD, 0)) for p in range(4) for u in (1 << 3, 8 << 2, 15 << 2, 4 << 6, 1, 3)]
     w += [Read(p, 7, adr(0, 1, 0, 60), 4, want=(FIELD, 0)) for p in range(4)]
+    w += [Read(p, 8, adr(0, 1, 0) | 1 << b, l, want=(FIELD, 0)) for p in range(4) for b in range(6) for l in (0, 63)]      # inside a beat
     await h.play(w)
     await h.check()
     # 0x5: many wrong cells but correctable; info 2 health, info 1 read more often than the limit. The data are valid
@@ -192,6 +300,10 @@ async def write_codes(dut):
     w  = [c for p in range(4) for c in h.unit(HOST_PAGES + p, port=p, want=(1, 0))]
     w += [c for p in range(4) for u in (1 << 3, 1 << 6) for c in h.unit(page_of(1, 0, p), port=p, parts=[(3, 1)], user=u, want=(3, 0))]
     w += [c for p in range(4) for c in h.unit(page_of(1, 0, p), port=p, parts=[(60, 8)], want=(3, 0))]
+    for p, b, parts in ((p, b, [part]) for p in range(4) for b in range(6) for part in ((9, 1), (0, 64))):      # address inside a beat
+        c, = h.unit(page_of(1, 0, p), port=p, parts=parts, want=(3, 0))
+        c.addr |= 1 << b
+        w.append(c)
     w += h.unit(page_of(0, 1, 0), port=2, want=(2, 0)) + h.unit(page_of(0, 5, 1), port=1, want=(6, 1))
     await h.play(writes=w)
     await h.check()
@@ -260,6 +372,102 @@ async def refresh(dut):
 
 
 @cocotb.test()
+async def refresh_fails(dut):
+    """A program fails in the middle of a rewrite with KEEP, while the block is read. Nothing is lost: what has been answered shows the
+    new contents, all other pages show those from before the rewrite. As soon as the host has begun again with page 0, the pages
+    behind it show the contents from before the rewrite once more, also those that had been answered (errata 6)."""
+    h = await Host(dut, cfg_tr=200, cfg_tprog=500, cfg_ters=800).power_up()
+    await h.enable()
+    await h.wr("BLKCFG", 0x21)
+    h.mem.keep = True
+    planes = range(0, NP, 3)
+    pages = rows(1, planes)
+    await fill(h, pages)
+    bad = {p: h.rng.randrange(1, PAGES) for p in planes}        # the page that fails, in every plane another one
+
+    async def write(todo, want=None):
+        w = [c for page in todo for c in h.unit(page, port=page & 3, style=h.rng.choice(("burst", "mixed")))]
+        await h.play(h.spread([h.rng.choice(pages) for _ in range(200)], style="any"), w)
+        await h.play(h.spread(pages, style="any"))
+        return await h.check(expect=want)
+    await write([page_of(1, n, p) for p in planes for n in range(bad[p])])
+    for p in planes:
+        await h.back(3, h.phys[1, p], 0, p, data=1)
+    st = await write([page_of(1, n, p) for p in planes for n in range(bad[p], PAGES)],
+                     lambda u: (7, 0) if h.mem.split(u.page)[1] == bad[u.page & NP - 1] else (6, 2))
+    assert st["write", 7] == len(planes) and st["write", 6], dict(st)
+    then = {page: h.mem.was[page][-1].what for page in pages}
+    await write(rows(1, planes, range(1)))
+    back = sum(h.mem.was[page][-1].what != then[page] for page in pages if page >> PL_LG & PAGES - 1)
+    await write(rows(1, planes, range(1, PAGES)))
+    assert back == sum(bad.values()) - len(planes) and not st[ERASED] and not st[UECC], (back, dict(st))
+
+
+async def bitmap(h):
+    """Reduced Capacity: one bit for every block of the host that has no physical block any more."""
+    got = await h.admin_r(0x0A, len=max(NB * NP // 512, 1) - 1)
+    assert all(g[0] == 0 for g in got), got
+    got = sum(g[2] << 512 * k for k, g in enumerate(got))
+    there = (1 << NB * NP) - 1
+    assert got & ~there in (0, (1 << NB * NP + (-NB * NP % 512)) - 1 & ~there), "blocks that are not there: all or none"
+    return got & there
+
+
+@cocotb.test()
+async def bad_from_the_maker(dut):
+    """Core dies with blocks that their maker has marked as bad. Nobody ever erases or programs them (nand_full looks after that), spare
+    blocks take their places, and a plane that has more of them than spares has fewer blocks for the host. The others all work."""
+    h = await Host(dut, cfg_tr=200).power_up(wait=False)
+    many = {1: SPARES, 2: SPARES + 1, 5: SPARES + 2}
+    bad = {(b, p) for p in range(NP) for b in h.rng.sample(range(NB + SPARES), many.get(p, h.rng.randrange(2)))}
+    for b, p in sorted(bad) + [(NB + SPARES, 3)]:               # and one of those that hold the tables
+        await h.back(2, b, 0, p, data=1)
+    assert not int(dut.run.value), "too late: the marks are read during the first start"
+    await h.ready()
+    await h.enable()
+    short = [max(sum(x[1] == p for x in bad) - SPARES, 0) for p in range(NP)]
+    first = await bitmap(h)
+    lost = [(b, p) for b in range(NB) for p in range(NP) if first >> (b << PL_LG | p) & 1]
+    assert [sum(x[1] == p for x in lost) for p in range(NP)] == short, (lost, short)
+    pages = [page_of(b, n, p) for b in range(NB) for n in range(3) for p in range(NP)]
+
+    async def look():
+        assert await bitmap(h) == first
+        got = await h.rd("BLOCKS"), await h.rd("SPARE"), await h.rd("REDCAP") & 1
+        assert got == (len(bad) + 1 << 16 | len(lost), 0, 1), f"{got}: {len(bad)} marked blocks and one of the tables, {len(lost)} missing"
+        for b, p in lost:
+            h.mem.gone(b << PL_LG | p, h.now())
+        h.rng.shuffle(pages)
+        await h.play(h.spread(pages, style="any"))
+        return Counter(await h.check())
+
+    async def write():
+        w = [c for page in sorted(pages) if (page >> PL_LG + BLK_LG, page & NP - 1) not in lost for c in h.unit(page, port=page & 3)]
+        await h.play(writes=w + [c for b, p in lost for c in h.unit(page_of(b, 0, p), port=p & 3, want=(1, 0))])
+        await h.check()
+        assert not bad & {(int(l[2]) >> PL_LG + BLK_LG, int(l[2]) & NP - 1) for l in h.dies if l[0] in "PE"}
+    await write()
+    st = await look()
+    assert st[OK] and st[ADDR] and not st[ERASED], st
+    await h.stop()
+    await h.power_off()
+    await h.power_on()
+    assert await h.rd("STAT") >> 10 & 3 == 3, "tables and data kept"
+    await h.enable()
+    h.opened()
+    again = await look()
+    assert again[ERASED] == again[BUSY] == 0, again
+    t = h.now()
+    await h.power_off()                                         # without a stop: the data are gone, the marks are not
+    await h.power_on()
+    await h.enable()
+    h.mem.lost(t, h.now())
+    await look()
+    await write()
+    await look()
+
+
+@cocotb.test()
 async def no_spares_left(dut):
     """Every block of a plane fails from now on: the write path tries all that are left, then the capacity shrinks, and
     the host finds out in every way that the specification knows. After a new start it is still so."""
@@ -280,15 +488,8 @@ async def no_spares_left(dut):
     assert st[ADDR] and st[OK], st
     assert await h.rd("REDCAP") & 1
 
-    async def bitmap():
-        got = await h.admin_r(0x0A, len=max(NB * NP // 512, 1) - 1)
-        assert all(g[0] == 0 for g in got), got
-        got = sum(g[2] << 512 * k for k, g in enumerate(got))
-        there = (1 << NB * NP) - 1
-        assert got & ~there in (0, (1 << NB * NP + (-NB * NP % 512)) - 1 & ~there), "blocks that are not there: all or none"
-        return got & there
     want = 1 << (1 << PL_LG | 3)
-    assert await bitmap() == want, f"{await bitmap():x}"
+    assert await bitmap(h) == want, f"{await bitmap(h):x}"
     assert await h.rd("BLOCKS") & 0xFFFF == 1
     copy = await h.rd("COPY")
     await h.stop()
@@ -296,7 +497,7 @@ async def no_spares_left(dut):
     await h.power_on()
     await h.enable()
     h.opened()
-    assert await bitmap() == want and await h.rd("COPY") > copy
+    assert await bitmap(h) == want and await h.rd("COPY") > copy
     await h.play(h.spread(rows(1, (3, 4)), style="any"))
     await h.check()
     # the same for the next plane, but now the power goes without a stop, soon after the tables have been saved by themselves
@@ -314,7 +515,7 @@ async def no_spares_left(dut):
     await h.power_off()
     await h.power_on()
     await h.enable()
-    assert await bitmap() == want | want << 1, f"{await bitmap():x}"
+    assert await bitmap(h) == want | want << 1, f"{await bitmap(h):x}"
     h.mem.lost(t, h.now())
     for p in (3, 4):
         h.mem.gone((1 << PL_LG) | p, h.now())
@@ -327,7 +528,8 @@ async def weak_blocks(dut):
     """A read never takes a block away: one that has lost pages is read as before, 0x4 for the lost pages only, and the same
     page read again does not make it worse. A physical block that has lost LOST_LIMIT = 2 pages in its life gets no new
     contents: the next page 0 goes to another one. When none is left for that, the host loses the block (0x8), and from then
-    on nothing of it can be read or written (0x1)."""
+    on nothing of it can be read or written (0x1), not even pages that were in the read buffers. A Secure Erase changes
+    nothing in that and leaves nothing of the other blocks."""
     h = await Host(dut, cfg_tr=200, cfg_tprog=500, cfg_ters=900).power_up()
     await h.enable()
     p, out, count = NP - 2, 0, Counter()
@@ -358,6 +560,17 @@ async def weak_blocks(dut):
                  h.unit(page_of(1, 6, p), port=1, want=(1, 0)) + h.unit(page_of(1, 0, p), port=1, want=(1, 0)) + h.unit(page_of(1, 6, p - 1), port=1))
     st = await h.check()
     assert st[ADDR] and st[UECC] and st[OK], dict(st)
+    t = h.now()
+    assert await h.admin_w(0x03, 0b0110, 1) == (0, 0)
+    while await h.rd("JOB") >> 28 & 3 == 1:
+        await h.cycles(200)
+    assert await h.rd("JOB") >> 28 == 2, "all blocks are erased"
+    for q in range(2 * NP):
+        if q != NP + p:
+            h.mem.erased(q, t, h.now())
+    await h.play(h.spread(mine + beside, style="any"))
+    st = await h.check()
+    assert st[ERASED], dict(st)
 
 
 @cocotb.test()
@@ -460,7 +673,11 @@ async def go_on(h, old, todo):
     await h.play(h.spread(h.rng.sample(old, 8) + todo, style="any"))
     await h.check()
     await h.recover()
+    await complete(h, old, todo)
 
+
+async def complete(h, old, todo):
+    """Write the pages that are not there and look at all of them."""
     def missing(page):
         block, n = h.mem.split(page)
         return n >= h.mem.block[block].next
@@ -504,6 +721,40 @@ async def warm_resets(dut):
     assert int(h.d.rst_req.value) == 0 and int(h.d.run.value) == 1
     await h.play(h.spread(old, style="any"))
     await h.check()
+
+
+@cocotb.test()
+async def reset_before_ready(dut):
+    """LOCKOUT, the alarm that was seen (TMON.CES) and the logs outlive every reset, also one that comes before the channel has
+    ever been ready, when its tables are not valid yet. Only a loss of power clears them."""
+    h = await Host(dut).power_up(wait=False)
+    lockout = 0x140
+    for code, gap in ((5, 0), (9, 40)):
+        if gap:                                                 # a second reset before the log has wiped its memory
+            await h.cycles(gap)
+            await h.reset(wait=False)
+        await h.cycles(1500)
+        assert await h.access(lockout) == 0, "LOCKOUT after power-up"
+        await h.access(lockout, 1)
+        await h.set(lk_event_valid=1, lk_event_code=code)
+        await h.set(lk_event_valid=0)
+        await h.cycles(200)
+        assert not int(h.d.run.value) and int(h.d.cold.value), "too late, the channel is ready"
+        for ces in (0, 1):                                      # before it was ready, then in operation
+            await h.reset(wait=False)
+            assert int(h.d.cold.value) == 1 - ces               # the tables: valid once the channel has been ready
+            await h.ready()
+            log, hbf = [e[:2] for e in await h.errors(log=2)], await h.errors()
+            assert await h.access(lockout) == 1 and log == [(8, code)], f"LOCKOUT {await h.access(lockout)}, link log {log}"
+            assert await h.rd("NERR") == len(hbf) and all(e[0] in (7, 9) for e in hbf), hbf      # heat and tables, nothing else
+            assert await h.rd("TMON") & 1 == ces
+            await h.wr("THPER", 64)
+            await h.set(tj=201)
+            await h.until(h.d.cattrip, 1, 20_000, "no CATTRIP")
+            await h.set(tj=60)
+            await h.until(h.d.cattrip, 0, 20_000, "CATTRIP stays")
+        await h.power_off()
+        await h.power_on(wait=False)
 
 
 @cocotb.test()
@@ -611,6 +862,93 @@ async def heat(dut):
     assert await h.rd("STAT") >> 10 & 7 == 3
     await h.play(h.spread(pages + more + last, style="any"))
     await h.check()
+
+
+@cocotb.test()
+async def refused_then_shutdown(dut):
+    """A port is full of long reads that are refused for their user field, and another one of such writes, when the stack gets
+    far too hot. Every command is answered all the same, the channel comes to rest, saves its tables and starts from them. The
+    alarm (CATTRIP) works in the stopped channel, too, however it was stopped."""
+    h = await Host(dut, cfg_tr=200, cfg_tprog=600).power_up()
+    await h.wr("THPER", 64)
+    await h.enable()
+    pages = rows(0, range(0, NP, 3), range(2))
+    await fill(h, pages)
+    for wait, stall, good in ((1, 0, 0), (60, 600, 0), (300, 0, 1), (900, 300, 3)):
+        p = h.rng.randrange(4)
+        odd = [Read(p, i, h.rng.choice(pages) << 12, 63, 1 << 3) for i in range(10)]
+        w = [c for _ in range(10) for c in h.unit(page_of(1, 0, 3), port=p ^ 1, user=1 << 3, want={(3, 0), (9, 1), (13, 2), (13, 3)})]
+        await h.set(cfg_rstall_pm=stall, cfg_bstall_pm=stall)
+        await h.play(odd + h.spread(pages * good, ports=[q for q in range(4) if q != p]), w, wait=False)
+        await h.cycles(wait)
+        h.closed += [[h.now(), ref.FAR, SEVERE], [h.now(), ref.FAR, BUSY]]
+        await h.set(tj=220)
+        await h.until(h.d.shutdown, 1, 20_000, "no shutdown")
+        for _ in range(2000):
+            if int(h.d.shst.value) == 2:
+                break
+            await h.cycles(100)
+        assert int(h.d.shst.value) == 2, f"no orderly stop: idle {int(h.d.idles.value):07b}"
+        await h.finished()
+        await h.flushed()
+        h.log.step()
+        for c in odd:                                           # 0x3, or for those that came too late 0x9 or 0x2
+            got = {(b[4], b[3]) for b in c.beats}
+            assert len(got) == 1 and got <= {(FIELD, 0), (SEVERE, 1), (BUSY, 3)}, got
+            c.want = got.pop()
+        assert sum(c.want == (FIELD, 0) for c in odd) >= 3, "the port was not full of them"
+        await h.check()
+        assert int(h.d.cattrip.value) and await h.rd("STAT") >> 13 & 1, "the alarm stays, and the power may go"
+        await h.power_off()
+        await h.set(tj=60)
+        await h.cycles(20)
+        await h.power_on()
+        await h.enable()
+        h.opened()
+        assert await h.rd("STAT") >> 10 & 7 == 3, "it did not start from the tables of the stop"
+        await h.play(h.spread(pages, style="any"))
+        await h.check()
+    await h.stop()                                              # by the host this time, and it gets hot afterwards
+    await h.set(tj=205)
+    await h.until(h.d.cattrip, 1, 20_000, "no alarm in a stopped channel")
+    await h.set(tj=60)
+    await h.until(h.d.cattrip, 0, 20_000, "the alarm stays")
+
+
+@cocotb.test()
+async def settings_beside_reads(dut):
+    """RDCFG is written at any moment beside reads. The read path gets new settings only while it has nothing to do (a_cfg of the
+    bench), so one rule holds for a whole page; and once older reads have been answered it has got them."""
+    h = await Host(dut, cfg_tr=200).power_up()
+    await h.enable()
+    planes = range(0, NP, 2)
+    await fill(h, rows(0, planes))
+    await h.set(cfg_rber=int(1.7e-3 * 2**32))                   # one wrong cell in a beat, on average
+    h.soft = (CECC,)
+    rng, n, seen = h.rng, Counter(), Counter()
+
+    def fresh(p):                                               # not one of the last two of its plane: they are in the buffers, with
+        n[p] += 1                                               # the hints of their time
+        return page_of(0, n[p] % PAGES, p) << 12
+    for turn in range(120):
+        never = bool(turn & 1)                                  # CECC_THR 7: no beat gets 0x5, 1: every beat with a wrong cell
+        lots = [Read(rng.randrange(4), i, fresh(rng.choice(planes)), 63) for i in range(rng.choice((1, 1, 2, 5)))]
+        one = [Read(lots[0].p, 100, lots[0].addr | rng.randrange(64) << 6, 0)]
+        await h.play(rng.choice((one, lots, one + lots)), wait=False)
+        await h.cycles(rng.choice((1, 200, 270, 290, 310, 330, 350, 370, rng.randrange(600))))
+        await h.wr("RDCFG", 0x730 if never else 0x130)
+        await h.finished()
+        await h.cycles(5)
+        last = [Read(q, 50, fresh(p), 63) for q, p in enumerate(rng.sample(planes, 4))]
+        await h.play(last)
+        await h.check()
+        for c in lots + last:
+            hint = [b[4] == CECC for b in c.beats]
+            if hint:
+                assert not any(hint) or all(any(hint[k:k+20]) for k in range(45)), f"two rules in one page, turn {turn}: {hint}"
+                assert c in lots or any(hint) != never, f"the new setting does not hold, turn {turn}"
+                seen[any(hint), c in lots] += 1
+    assert min(seen[rule, True] for rule in (False, True)) > 20, dict(seen)
 
 
 @cocotb.test()
@@ -902,6 +1240,22 @@ async def zones_under_reads(dut):
         return
     h = await Host(dut, cfg_tr=1500, cfg_tprog=300, cfg_ters=600).power_up()
     await h.enable(wls=2)
+    # one read alone: it waits behind another page of its plane, or is sensed, or on its way, when the zones are exchanged
+    one, two, busy = page_of(0, 0, 5), page_of(2, 0, 5), page_of(0, 1, 5)
+    for turn, wait in enumerate((1, 700, 1600, 2400, 3100)):
+        await h.play(writes=h.unit(one, port=0, data=["1" * 128] * 64) + h.unit(busy, port=0) + h.unit(two, port=1, data=["2" * 128] * 64))
+        await h.check()
+        c = Read(1, 7, one << 12, 63)
+        await h.play([Read(1, 6, busy << 12, 63), c], wait=False)
+        await h.cycles(wait)
+        t = h.now()
+        got = await h.admin_w(0x08, 0, 0 | 1 << 16, port=turn & 3)
+        assert got == (0, 0), f"Zone Remapping: {got}"
+        for b, p in ((b, p) for b in range(4) for p in range(NP)):
+            h.mem.erased(b << PL_LG | p, t, h.now())
+        await h.finished()
+        await h.check()
+        assert c.t < t and {(b[4], b[5]) for b in c.beats} == {(OK, "1" * 128)}, "a read from before the exchange got something else"
     planes = sorted(h.rng.sample(range(NP), 5))
     pages = [page for b in range(4) for page in rows(b, planes, range(3))]          # blocks 0 to 3 are zones 0 and 1
     for turn in range(6):
@@ -919,6 +1273,87 @@ async def zones_under_reads(dut):
         await h.play(late)
         st = await h.check()
     assert st[OK] > 1000 and st[ERASED] > 6 * 64 * len(pages), dict(st)
+
+
+@cocotb.test()
+async def block_counters(dut):
+    """What the registers say about blocks is what the core dies have seen: how often a block was read since its last erase, whether
+    that was too often, its erases, its next page; the erases of a zone, the average and the largest number. The numbers go with the
+    physical blocks when zones are exchanged, and a stop with loss of power changes none of them."""
+    h = await Host(dut, cfg_tr=150, cfg_tprog=300, cfg_ters=500).power_up()
+    await h.enable(wls=2)
+    rng, ahead, limit = h.rng, {}, 15                           # (block, plane) -> pages written since its last page 0
+    every = [(b, p) for b in range(NB) for p in range(NP)]
+
+    async def write(b, planes, n):
+        await fill(h, rows(b, planes, range(n)))
+        ahead.update({(b, p): n for p in planes})
+
+    async def number(addr):
+        if rng.random() < 0.7:
+            return await h.access(addr)                         # over the sideband
+        status, info, data = (await h.admin_r(0x20, addr, port=rng.randrange(4), user=2 | 4))[0]
+        assert (status, info) == (0, 0), f"register {addr:x}: {status:x}/{info}"
+        return data & 0xFFFFFFFF
+
+    async def compare(what):
+        await h.check()
+        erased, read = Counter(), Counter()
+        for l in h.dies:
+            x = int(l[2]) >> PL_LG + BLK_LG, int(l[2]) & NP - 1
+            if l[0] == "E":
+                erased[x] += 1
+                read[x] = 0
+            elif l[0] == "S":
+                read[x] += 1
+        erased = Counter({x: n for x, n in erased.items() if x[0] < NB + SPARES})          # not the block of the tables
+        worn = {e: erased[h.phys[e], e[1]] for e in every}
+        for b, p in every:
+            at, x = 0x10000 + 8 * (b << PL_LG | p), (h.phys[b, p], p)
+            low, high = await number(at), await number(at + 4)
+            blank = ahead[b, p] == 0
+            want = (read[x], 0, 0, 0, int(read[x] > limit and not blank), int(blank), 0, 0, worn[b, p], ahead[b, p])
+            got = (low & 0xFFFFF, low >> 24 & 3, low >> 26 & 1, low >> 27 & 1, low >> 28 & 1, low >> 29 & 1, low >> 30 & 1, low >> 31,
+                   high & 0xFFFF, high >> 16)
+            assert got == want, f"{what}: block {b} of plane {p}, reads lost busy keep over blank failed retired cycles next: {got}, not {want}"
+        for z in range(NB // 2):
+            n = sum(worn[b, p] for b in (2 * z, 2 * z + 1) for p in range(NP))
+            assert await number(0x400 + 4 * z) == n, f"{what}: erases of zone {z}, {n} expected"
+        got = await number(0x148), await h.rd("PECNOW")
+        assert got == (sum(erased.values()) // (NP * (NB + SPARES)), max(erased.values())), f"{what}: average and maximum {got}"
+        return sum(read[h.phys[e], e[1]] > limit for e in every if ahead[e]), got
+    for b in range(NB):
+        await write(b, range(NP), 2)
+    for k in range(30):
+        await write(rng.randrange(NB) if k % 3 else 0, rng.sample(range(NP), 5), rng.randrange(1, 4))       # zone 0 more than the others
+    await compare("written")
+    await h.wr("RDLIM", limit)
+    h.soft = (CECC,)                                            # 0x5 info 1: read too often
+    often = [(b, p) for p in rng.sample(range(NP), 4) for b in rng.sample(range(NB), 2)]
+    for k in range(80):                                         # two blocks of a plane in turn: their pages leave the buffers in between
+        await h.play([Read(p & 3, 0, page_of(b, rng.randrange(ahead[b, p]), p) << 12, 63) for b, p in often[k & 1::2] + rng.sample(every, 3)])
+    over, _ = await compare("read")
+    assert over >= 3, f"{over} blocks read too often"
+    b, p = often[0]
+    await write(b, [p], 1)                                      # written anew: its reads count from 0
+    await compare("written anew")
+    t = h.now()
+    assert await h.admin_w(0x08, 0, 0 | 1 << 16) == (0, 0), "Zone Remapping"
+    h.phys.update({(b, p): h.phys[b ^ 2, p] for b in range(4) for p in range(NP)})
+    for b, p in ((b, p) for b in range(4) for p in range(NP)):
+        h.mem.erased(b << PL_LG | p, t, h.now())
+        ahead[b, p] = 0
+    await compare("zones exchanged")
+    for b in range(1, 4):
+        await write(b, rng.sample(range(NP), 6), 2)
+    _, numbers = await compare("before the stop")
+    assert numbers[0] >= 1, numbers
+    await h.stop()
+    await h.power_off()
+    await h.power_on()
+    await h.enable(wls=2)
+    h.opened()
+    assert (await compare("after the loss of power"))[1] == numbers
 
 
 @cocotb.test()
@@ -980,37 +1415,45 @@ async def exchange_cut_short(dut):
 
 @cocotb.test()
 async def wrong_level(dut):
-    """The host repeats failed reads itself (RETRY_HOST = 1), and at the first stage up to 3 cells in 100 are wrong. The code notices
-    a word with 7 wrong cells and more, but for one in about 47,600, which it takes for another word. So from the first word
-    that fails on, and in the pair of beats with it, everything has to say "again" (0x6). At the next stage all is well.
-    What is left: such a word in front of all others that fail, in one page out of 100,000 at 1 wrong cell in 100."""
+    """Up to 3 cells in 100 are wrong. The code notices a word with 7 wrong cells and more, but for one in about 47,600, which it takes
+    for another word. First the host repeats failed reads itself (RETRY_HOST = 1), and only the first stage is bad: if one word of a
+    page fails every beat of it has to say "again" (0x6), and at the next stage all is well. What is left is a page in which no word
+    fails but such a one, at worst one in 290,000 (calculated, at 1 wrong cell in 217).
+    Then no stage can read the pages: at the last one every beat has its own status, one with a good status can be wrong, and
+    the 0x4 of another beat of the page says so."""
     h = await Host(dut, cfg_tr=200, cfg_tprog=600, cfg_ters=1500).power_up()
     await h.enable()
     pages = rows(0, pages=range(3))                             # one more per plane than it has buffers
     await fill(h, pages)
     right = {page: h.mem.was[page][-1].what for page in pages}
-    seen, wrong = Counter(), []
-    for turn in range(int(os.environ.get("ROUNDS", 40))):
-        await h.wr("RDCFG", 0x731 if turn & 1 else 0x531)       # without and with the advice to refresh (0x5)
-        await h.set(cfg_rber=int((0.03, 0.01, 0.005)[turn % 3] * 2**32))
+
+    async def look(rdcfg, rate):
+        """Reads all pages once. For each: the set of (status, info) of its beats, and the beats that look good and are wrong."""
+        await h.wr("RDCFG", rdcfg)
+        await h.set(cfg_rber=int(rate * 2**32))
         cmds = h.spread(pages)
         await h.play(cmds)
         await h.flushed()
         h.log.step()
-        for c in cmds:
-            page = c.addr >> 12
-            bad = next((k & ~1 for k, b in enumerate(c.beats) if b[4] == RETRY), 64)
-            for k, (_, _, resp, info, status, data) in enumerate(c.beats):
-                seen[status] += 1
-                if k >= bad:
-                    assert (status, info, data) == (RETRY, 1, ref.ZERO), f"page {page:x} beat {k}: {status:x}/{info} behind beat {bad}"
-                else:
-                    assert status in (OK, CECC), f"page {page:x} beat {k}: {status:x}/{info}"
-                    if data != right[page][k]:
-                        wrong.append((hex(page), k, status))
         h.log.reads.clear()
-    dut._log.info(f"beats by status: {dict(seen)}, wrong data in front of the first word that fails: {wrong}")
-    assert min(seen[RETRY], seen[OK] + seen[CECC]) > 5000 and len(wrong) < 2, (dict(seen), wrong)
+        out = []
+        for c in cmds:
+            what = right[c.addr >> 12]
+            assert all(b[4] in (OK, CECC) or b[5] == ref.ZERO for b in c.beats), f"data beside a bad status, {c}"
+            out.append(({(b[4], b[3]) for b in c.beats}, [k for k, b in enumerate(c.beats) if b[4] in (OK, CECC) and b[5] != what[k]]))
+        return out
+
+    rounds = int(os.environ.get("ROUNDS", 40))
+    failed, good, wrong = 0, 0, 0
+    for turn in range(rounds):
+        # without and with the advice to refresh (0x5)
+        for codes, false in await look(0x731 if turn & 1 else 0x531, (0.03, 0.01, 0.005)[turn % 3]):
+            assert codes == {(RETRY, 1)} or {c for c, _ in codes} <= {OK, CECC}, f"a page with the codes {codes}"
+            failed += codes == {(RETRY, 1)}
+            good   += codes != {(RETRY, 1)}
+            wrong  += len(false)
+    dut._log.info(f"the host repeats: {failed} pages failed, {good} are good, {wrong} wrong beats among these")
+    assert min(failed, good) > 100 and wrong < 2, (failed, good, wrong)
     await h.set(cfg_rber=0)
     again = h.spread(pages)
     for c in again:
@@ -1018,6 +1461,13 @@ async def wrong_level(dut):
     await h.play(again)
     st = await h.check()
     assert st[OK] == 64 * len(pages), dict(st)
+    beats = wrong = 0
+    for _ in range(rounds // 4):
+        for codes, false in await look(0x530, 0.03):
+            assert UECC in {c for c, _ in codes} <= {OK, CECC, UECC}, f"a page with the codes {codes}"
+            beats += 64
+            wrong += len(false)
+    dut._log.info(f"no stage can read them: 0x4 in every page, {beats} beats, {wrong} of them wrong with a good status")
 
 
 @cocotb.test()

@@ -23,6 +23,7 @@ import json
 import os
 import random
 import re
+import shlex
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -57,7 +58,9 @@ def sources(top):
 
 
 def digest(files):
-    return hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:8]
+    """Of the code alone: another comment in the RTL changes no result."""
+    code = lambda f: b" ".join(re.sub(rb"/\*.*?\*/|//[^\n]*", b" ", f.read_bytes(), flags=re.S).split()) if f.suffix == ".sv" else f.read_bytes()
+    return hashlib.sha256(b"".join(map(code, files))).hexdigest()[:8]
 
 
 def scripts(module):
@@ -73,7 +76,7 @@ def scripts(module):
 
 
 def command(*names):
-    return " ".join([f"{k}={os.environ[k]}" for k in names if k in os.environ] + ["python", f"{HERE}/run.py", *sys.argv[1:]])
+    return " ".join([f"{k}={shlex.quote(os.environ[k])}" for k in names if k in os.environ] + ["python", f"{HERE}/run.py", *sys.argv[1:]])
 
 
 def results(xml):

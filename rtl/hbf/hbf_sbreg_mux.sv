@@ -6,6 +6,16 @@
 //
 // The adapter may be reset at any time. It then believes that it has all its credits again and owes none. So what it has
 // not yet sent is forgotten, what comes for it meanwhile is thrown away, and the credits it owed go back to the PHY.
+//
+// All comes in groups of 64 bits, headers and data, and nothing but the opcode tells whether data follow. The PHY, too, cuts
+// what the wire brings by the opcode as received (ucie_sideband_rx), so both count the same packets, and the credits agree
+// whatever was damaged. But a header with a wrong parity may have had a wrong opcode: then its data look like a packet of
+// their own, or it has swallowed the next header, whose data do. So all behind it is in doubt and void as well,
+//   - until the last 64 bits, read as a header, are sound and bring no data: a real header follows, whichever way we have
+//     cut (ucie_adapter_sb has the same rule); so one packet without data puts everything in order again;
+//   - or until the upper half of the data is 0. No header is like that, its bit "for the other die" is 1: these were
+//     the data of a 32-bit access, and this packet is sound itself. Else someone who only reads would wait for ever.
+// What is void gives its credit back and goes to nobody.
 `default_nettype none
 module hbf_sbreg_mux
     import hbf_sbreg_pkg::*;
@@ -36,7 +46,8 @@ module hbf_sbreg_mux
     output logic            x_valid,
     output logic [63:0]     x_head,
     output logic [63:0]     x_data,                     // 0 if the packet has none
-    input  wire             x_pop
+    input  wire             x_pop,
+    output logic            x_bad                       // one cycle for each packet that is void
 );
     localparam int P_LG  = $clog2(SB_CREDITS);          // places
     localparam int W_LG  = $clog2(SB_WORDS);
@@ -105,34 +116,52 @@ module hbf_sbreg_mux
     end
 
     // ------------------------------------------------------------ from the PHY
+    logic             w_vld;                            // its words behind a register: the way from the pins may be long
+    logic [31:0]      w;
     pkt_t             x_mem [SB_CREDITS];
     logic [P_LG:0]    x_wp, x_rp;
     logic [W_LG-1:0]  x_n, x_end, y_n;                  // y_n: word that goes to the adapter next
     logic             x_last, x_any, mine, y_last;
+    // of the 64 bits that this word completes, read as a header: parity of the first word, data would follow, it is sound
+    logic             par, more, sound;
+    logic             hurt, fine;                       // this packet's header is not sound, is sound
+    logic             doubt, proof, sure;               // may be no packet; it is one; behind it comes a header
+    logic             regs, vend;                       // first word: register request or completion; message for vendors
+    // Found out when a packet comes and kept with it, so nothing waits for its header to be read out of the memory again:
+    logic [SB_CREDITS-1:0]           x_void, x_mine;    // it goes to nobody; to this side
+    logic [SB_CREDITS-1:0][W_LG-1:0] x_len;             // its last word
     logic [CRD_W-1:0] owed, give;                       // credits: the adapter still has; to be given to the PHY
-    logic             free;                             // this packet's credit is given back by us
+    logic             free, freed;                      // this packet's credit is given back by us; a cycle ago
     pkt_t             x;
-    sb_hdr_t          xh;
-    assign x_last = r_pl_cfg_vld && x_n != '0 && x_n == x_end;
-    assign x_any  = x_wp != x_rp;
+    sb_hdr_t          wh;                               // the word as the first one of a header
+    assign x_last = w_vld && x_n != '0 && x_n == x_end;
+    assign wh     = {32'd0, w};
+    assign sound  = par == ^w[30:0];
+    assign fine   = x_n == W_LG'(1) ? sound : !hurt;
+    assign proof  = x_end != W_LG'(1) && w == '0;
+    assign sure   = proof || (sound && !more);
+    assign x_any  = x_wp != x_rp && !x_void[x_rp[P_LG-1:0]];
+    assign x_bad  = x_wp != x_rp && x_void[x_rp[P_LG-1:0]];
     assign x      = x_mem[x_rp[P_LG-1:0]];
-    assign xh     = {x[1], x[0]};
-    assign mine   = sb_is_req(xh.op) || sb_is_cpl(xh.op) || (xh.op == SB_MSG && xh.be == SB_VENDOR && xh.addr[7:0] == SB_SUB_IRQ);
-    assign y_last = y_n == last_word(xh.op);
+    assign mine   = x_mine[x_rp[P_LG-1:0]];
+    assign y_last = y_n == x_len[x_rp[P_LG-1:0]];
     assign x_valid = x_any && mine;
     assign x_head  = {x[1], x[0]};
-    assign x_data  = sb_has_data(xh.op) ? {x[3], x[2]} : '0;
-    assign free    = x_any && (mine ? x_pop : !adp_on);
+    assign x_data  = x_len[x_rp[P_LG-1:0]] != W_LG'(1) ? {x[3], x[2]} : '0;
+    assign free    = x_bad || (x_any && (mine ? x_pop : !adp_on));
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             x_wp <= '0; x_rp <= '0; x_n <= '0; x_end <= '0; y_n <= '0;
             owed <= '0; give <= '0; r_lp_cfg_crd <= 1'b0; a_pl_cfg_vld <= 1'b0;
+            doubt <= 1'b0; freed <= 1'b0; w_vld <= 1'b0;
         end else begin
-            if (r_pl_cfg_vld) begin
+            w_vld <= r_pl_cfg_vld;
+            if (w_vld) begin
                 x_n <= x_last ? '0 : x_n + 1'b1;
-                if (x_n == '0) x_end <= last_word(r_pl_cfg[4:0]);
-                if (x_last) x_wp <= x_wp + 1'b1;
+                if (x_n == '0) x_end <= last_word(wh.op);
+                if (x_last) x_wp  <= x_wp + 1'b1;
+                if (x_last) doubt <= !sure && (doubt || !fine);
             end
             a_pl_cfg_vld <= 1'b0;
             if (x_any && !mine && adp_on) begin
@@ -141,12 +170,22 @@ module hbf_sbreg_mux
             end else y_n <= '0;
             if (free || (x_any && !mine && adp_on && y_last)) x_rp <= x_rp + 1'b1;
 
-            owed <= adp_on ? owed + CRD_W'(x_any && !mine && y_last) - CRD_W'(a_crd) : '0;
-            give <= give + CRD_W'(free) + CRD_W'(a_crd) + (adp_on ? '0 : owed) - CRD_W'(give != '0);
+            owed  <= adp_on ? owed + CRD_W'(x_any && !mine && y_last) - CRD_W'(a_crd) : '0;
+            freed <= free;                              // a credit is in no hurry, and this was the longest way
+            give  <= give + CRD_W'(freed) + CRD_W'(a_crd) + (adp_on ? '0 : owed) - CRD_W'(give != '0);
             r_lp_cfg_crd <= give != '0;
         end
     always_ff @(posedge clk) begin
-        if (r_pl_cfg_vld) x_mem[x_wp[P_LG-1:0]][x_n] <= r_pl_cfg;
+        w <= r_pl_cfg;
+        if (w_vld) x_mem[x_wp[P_LG-1:0]][x_n] <= w;
+        if (w_vld && !x_n[0]) {par, more} <= {^w, sb_has_data(wh.op)};
+        if (w_vld && x_n == '0) {regs, vend} <= {sb_is_req(wh.op) || sb_is_cpl(wh.op), wh.op == SB_MSG && wh.be == SB_VENDOR};
+        if (w_vld && x_n == W_LG'(1)) begin
+            hurt                    <= !sound;
+            x_mine[x_wp[P_LG-1:0]] <= regs || (vend && w[7:0] == SB_SUB_IRQ);      // second word: the lowest bits are the subcode
+            x_len[x_wp[P_LG-1:0]]  <= x_end;
+        end
+        if (x_last) x_void[x_wp[P_LG-1:0]] <= !fine || (doubt && !proof);
         a_pl_cfg <= x[y_n];
     end
 
@@ -157,10 +196,10 @@ module hbf_sbreg_mux
     always @(posedge clk) if (!rst_n) began <= 1'b1;
     a_crd_max: assert property (@(posedge clk) disable iff (!rst_n || !began) crd <= CRD_W'(SB_CREDITS));
     a_a_room:  assert property (@(posedge clk) disable iff (!rst_n || !began) a_vld |-> (P_LG+1)'(a_wp - a_rp) < (P_LG+1)'(SB_CREDITS));
-    a_x_room:  assert property (@(posedge clk) disable iff (!rst_n || !began) r_pl_cfg_vld |-> (P_LG+1)'(x_wp - x_rp) < (P_LG+1)'(SB_CREDITS));
+    a_x_room:  assert property (@(posedge clk) disable iff (!rst_n || !began) w_vld |-> (P_LG+1)'(x_wp - x_rp) < (P_LG+1)'(SB_CREDITS));
     // whoever holds a credit of the PHY: packets here, at the adapter, on the way back
     a_owed:    assert property (@(posedge clk) disable iff (!rst_n || !began)
-        4'((P_LG+1)'(x_wp - x_rp)) + 4'(owed) + 4'(give) <= 4'(SB_CREDITS));
+        4'((P_LG+1)'(x_wp - x_rp)) + 4'(owed) + 4'(freed) + 4'(give) <= 4'(SB_CREDITS));
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

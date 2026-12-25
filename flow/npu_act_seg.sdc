@@ -5,3 +5,4 @@ set_output_delay [expr {0.45 * $clk_period}] -clock io [get_ports {ul_?_o* dl_?_
 set_input_delay  [expr {0.35 * $clk_period}] -clock io [get_ports {x_re* x_raddr*}]
 set_output_delay [expr {0.50 * $clk_period}] -clock io [get_ports {x_rdata*}]
 set_false_path -from [get_ports {grp*}]
+source /proj/flow/npu_cores.sdc

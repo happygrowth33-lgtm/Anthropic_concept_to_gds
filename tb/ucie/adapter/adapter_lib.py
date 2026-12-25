@@ -13,10 +13,15 @@ SLOTS = min(1 << RETRY_LG, 127)
 RESET, ACTIVE, LINKERROR, RETRAIN = 0, 1, 10, 11
 E_PHY, E_PROT, E_CAP, E_TIME, E_RETRY, E_PART = 1, 2, 3, 4, 5, 6
 OK, FLIP, LOSE, TWICE, MARK, HOLE, JUNK, LIE = range(8)
+ZERO, NAK, ANY = 255, 256, 512                              # for LIE: the number 0; as a Nak; also a flit that names its own number
+OWN, CAP, REQ, RSP, WAIT = range(5)                         # messages of an adapter: vendor message, capabilities, ...
+GONE = 128                                                  # in the plan for them, in place of a bit: the message vanishes
+PAIR = 128                                                  # added to an odd bit: the one before it, too, which no parity shows
+ONLY = 128                                                  # added to n, in place of how many: only the message after n others
 DEFAULT = dict(cfg_lat=8, cfg_sb_lat=100, cfg_trdy_pm=0, cfg_skew=0, cfg_cut=0, cfg_err=0, cfg_lose=0, cfg_twice=0, cfg_frame=0,
                cfg_kinds=127, cfg_stuck=0, cfg_stuck_lane=0, cfg_sb_lose=0, cfg_sb_err=0, do_retrain=0, do_linkerror=0, do_stall=0,
                plan_on=0, start=3, cfg_slow=0, cfg_rate=1000, send=0, limit=0, p_linkerror=0, p_retrain=0, p_hold=0, log=0, mem_hit=0,
-               mem_bit=0, swap_cap=0, hurt_cap=0, die_rst=0, sb_alien=0,
+               mem_bit=0, swap_cap=0, die_rst=0, sb_alien=0, sb_late=0, sb_fake=0, sb_fake2=0,
                lat_clr=0)
 WIDTH = dict(cfg_err=32, cfg_lose=32, cfg_twice=32, cfg_frame=32, cfg_rate=10, limit=32)
 COUNTERS = "tx rx replays repeated nops crc seq idle retrains sb".split()
@@ -128,6 +133,18 @@ def write_plan(d, entries):
             f.write(f"@{i:x}\n{(arg >> 8 & 31) << 11 | op << 8 | arg & 255:04x}\n")
         if not entries:
             f.write("0000\n")
+
+
+def write_sb_plan(d, entries):
+    """entries: {kind of message: (how many of those that side d sends after a reset are damaged, which bit)}"""
+    with open(f"{WORK}/sb_plan{d}.hex", "w") as f:
+        for kind in range(8):
+            times, bit = entries.get(kind, (0, 0))
+            f.write(f"{times << 8 | bit:04x}\n")
+
+
+for _d in range(2):                                         # plan_on reads all four files
+    write_sb_plan(_d, {})
 
 
 def test(func):

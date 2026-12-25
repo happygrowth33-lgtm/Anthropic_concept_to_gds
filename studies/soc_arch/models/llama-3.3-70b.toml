@@ -1,0 +1,31 @@
+format = 1
+
+[model]
+name = "Llama-3.3-70B"
+date = "2024-12"
+hidden = 8192
+vocab = 128256
+context = 131072
+layers = "dense*80"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[layer.dense]
+attention = { kind = "gqa", heads = 64, kv = 8, dim = 128, rope = 128, reads = [{ from = "all" }] }
+ffn = 28672
+
+[draft]
+kind = "none"
+tokens = 5
+accept = { }
+
+[published]
+total_b = 70.6
+active_b = 70.6
+kv = 163840                         # at one byte per number
+
+[source]
+shape = "https://arxiv.org/abs/2407.21783"
+assumed = ["a draft model of five layers", "accepted tokens: median of the published curves"]

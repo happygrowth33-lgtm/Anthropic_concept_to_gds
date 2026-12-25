@@ -1,7 +1,8 @@
 # Pins of the macros that belong to the die itself, from <block><PARAMS>.pins (lay/die/pinmap.py). These macros touch each other:
 # no wire along an edge, the neighbour may have one there, too; only the wires of the pins cross it.
 source /proj/flow/pins.tcl
-set f [open "/proj/flow/$::env(DESIGN_NAME)[string map {{ } {}} $::env(PARAMS)].pins"]
+set params [expr {[info exists ::env(PARAMS)] ? [string map {{ } {}} $::env(PARAMS)] : ""}]
+set f [open "/proj/flow/$::env(DESIGN_NAME)$params.pins"]
 set n 0
 foreach line [split [read $f] "\n"] { if {[llength $line] == 4} { put {*}$line; incr n } }
 close $f

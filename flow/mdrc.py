@@ -14,13 +14,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FLOW = os.environ.get("ORFS_FLOW", "/OpenROAD-flow-scripts/flow")
 DECK = FLOW + "/platforms/asap7/drc/asap7_drc.py"
 E = ctypes.CDLL(os.environ.get("MDRC", HERE + "/libmdrc.so"))
-for name, res, args in (("gds_open", "i", "s"), ("gds_draw_pins", "L", "s"), ("gds_dbu", "d", ""), ("gds_top", "s", ""), ("gds_cells", "i", ""), ("gds_cell_name", "s", "i"), ("gds_skip", None, "s"),
+for name, res, args in (("gds_open", "i", "s"), ("gds_draw_pins", "L", "sp"), ("gds_dbu", "d", ""), ("gds_top", "s", ""), ("gds_cells", "i", ""), ("gds_cell_name", "s", "i"), ("gds_skip", None, "s"), ("gds_hide", None, "ii"), ("gds_places", "L", "ipp"),
                         ("gds_layer", "i", "iiiiii"), ("gds_extent", "i", "p"), ("drop", None, "i"), ("kind", "i", "i"), ("size", "L", "i"), ("region_area", "L", "i"), ("rect_count", "L", "i"),
                         ("from_rects", "i", "pL"), ("from_edges", "i", "pL"), ("region_area_filter", "i", "iddi"), ("region_box_filter", "i", "iiddi"),
                         ("edges_length", "i", "iddi"), ("get_rects", "L", "ip"), ("get_edges", "L", "ip"), ("get_pairs", "L", "ip"), ("get_quads", "L", "ip"),
-                        ("named", "L", "iiiiiip"), ("origins", None, "iiiiiipLip"), ("name_count", "i", ""), ("name_text", "s", "i"), ("net_extract", "L", "ppipLp"), ("net_at", "i", "iii"), ("instances", "L", "p"),
-                        ("label_count", "L", "i"), ("label", "s", "iip"), ("label_nets", "L", "ipLp"), ("wire_nets", "L", "iip"), ("polygon_nets", "L", "ip")):
-    f = getattr(E, name); t = dict(i=ctypes.c_int, L=ctypes.c_int64, d=ctypes.c_double, s=ctypes.c_char_p, p=ctypes.c_void_p)
+                        ("named", "L", "iiiiiip"), ("origins", None, "iiiiiipLip"), ("name_count", "i", ""), ("name_text", "s", "i"), ("net_extract", "L", "ppipLp"), ("net_at", "i", "iii"), ("instances", "L", "p"), ("inside", "L", "pipLp"),
+                        ("label_count", "L", "i"), ("label", "s", "iip"), ("label_nets", "L", "ipLp"), ("wire_nets", "L", "iip"), ("polygon_nets", "L", "ip"), ("bare_pins", "L", "ipipLp"), ("gds_mark", "U", "i")):
+    f = getattr(E, name); t = dict(i=ctypes.c_int, L=ctypes.c_int64, U=ctypes.c_uint64, d=ctypes.c_double, s=ctypes.c_char_p, p=ctypes.c_void_p)
     f.restype = t[res] if res else None; f.argtypes = [t[c] for c in args]
 OR, AND, SUB, XOR = range(4)
 WIDTH, SPACE, NOTCH, SEPARATION, ENCLOSING = range(5)
@@ -128,14 +128,16 @@ def load_deck(path=DECK):
 
 
 class Deck:
-    """layers: dict of GDS layer to handle; or none, then they are read from the open layout inside window."""
-    def __init__(self, dbu, window=None, layers=None, on_output=None):
+    """layers: dict of GDS layer to handle; or none, then they are read from the open layout inside window. only: all other layers stay empty."""
+    def __init__(self, dbu, window=None, layers=None, on_output=None, only=None):
         self.dbu, self.window, self.layers, self.found, self.text = dbu, window or (-2**31 + 1, -2**31 + 1, 2**31 - 1, 2**31 - 1), layers, {}, {}
-        self.on_output = on_output
+        self.on_output, self.only, self.used = on_output, only, set()
     def v(self, a): return a if a is None or isinstance(a, int) else math.floor(0.5 + a / self.dbu)
     def area(self, a): return a if a is None or isinstance(a, int) else math.floor(0.5 + a / (self.dbu * self.dbu))
     def info(self, text): pass
     def input(self, layer, datatype=0):
+        self.used.add(layer)
+        if self.only is not None and layer not in self.only: return Layer(self, E.from_rects(None, 0))
         if self.layers is not None:
             return Layer(self, E.from_rects(self.layers[layer], len(self.layers[layer]) // 4) if layer in self.layers else E.from_rects(None, 0))
         return Layer(self, E.gds_layer(layer, datatype, *self.window))
@@ -165,10 +167,19 @@ def origins(layer, window, boxes, margin=0):
     n = len(boxes); b = (ctypes.c_int32 * (4 * max(1, n)))(*(v for q in boxes for v in q)); o = (ctypes.c_ubyte * max(1, n))(); E.origins(layer, 0, *window, b, n, margin, o); return list(o[:n])
 
 
+def places(cell):
+    """Boxes of all placements of a cell in the top cell, and its highest metal; a cell without a layout has none."""
+    top = ctypes.c_int32(); k = next((i for i in range(E.gds_cells()) if E.gds_cell_name(i).decode() == cell), None)
+    if k is None: return k, [], 0
+    n = E.gds_places(k, None, ctypes.byref(top))
+    if not top.value: return k, [], 0
+    b = (ctypes.c_int32 * (4 * n))(); E.gds_places(k, b, ctypes.byref(top)); return k, [tuple(b[4 * i:4 * i + 4]) for i in range(n)], top.value
+
+
 def extent():
     b = (ctypes.c_int32 * 4)(); return tuple(b) if E.gds_extent(b) else None
 
 
-if __name__ == "__main__":                                   # python3 mdrc.py pins <gds>: the ports of the top cell as drawn metal
-    n = E.gds_draw_pins(sys.argv[2].encode()) if sys.argv[1:2] == ["pins"] else -1
-    print("pins drawn as metal:", n); sys.exit(n < 0)
+if __name__ == "__main__":                                   # python3 mdrc.py pins <gds>: the ports of the top cell and of every block in it as drawn metal
+    twice = ctypes.c_int64(); n = E.gds_draw_pins(sys.argv[2].encode(), ctypes.byref(twice)) if sys.argv[1:2] == ["pins"] else -1
+    print(f"pins drawn as metal: {n}, elements that stood there twice: {twice.value}"); sys.exit(n < 0)

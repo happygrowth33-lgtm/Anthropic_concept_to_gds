@@ -86,8 +86,8 @@ class Bench:
         await Timer(n, "ns")
         await RisingEdge(self.d.clk)
 
-    def cmd(self, port, id, page, beat=0, len=0, user=0, dly=0, hold=0):
-        return port, dly, id, adr(page, beat), len, user, next(self.num), hold
+    def cmd(self, port, id, page, beat=0, len=0, user=0, dly=0, hold=0, low=0):
+        return port, dly, id, adr(page, beat) | low, len, user, next(self.num), hold
 
     async def begin(self, cmds):
         """Hands commands to the players: (port, cycles before it or -answers before it, id, address, len, user, number of its
@@ -131,7 +131,7 @@ class Bench:
         await self.pulse("dump_go")
         await self.until(lambda: int(self.d.dumped.value), limit_us=2000)
         await self.new_log()                    # closes this one
-        c = ref.Check(self.path, PL_LG, BLK_LG, LB_W, self.cfg, **kw)
+        c = ref.Check(self.path, PL_LG, BLK_LG, LB_W, self.cfg, places=NU, **kw)
         assert len(c.cmds) == self.n, f"{len(c.cmds)} commands in the log, {self.n} given"
         assert int(self.d.st_units.value) == len(c.m.units)
         self.d._log.info("%d commands: %s; planes %s", len(c.cmds), dict(sorted(c.stat.items())), c.worst)

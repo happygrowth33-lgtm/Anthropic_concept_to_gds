@@ -96,7 +96,7 @@ def main():
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
                                  for i, a in enumerate(c)] for c in commands()]
     src = sources()
-    hdl, stamp = digest(src), build / "sources"
+    hdl, made_from, stamp = digest(src), digest(src + scripts(module)), build / "sources"
     if not (os.environ.get("KEEP") and stamp.exists() and stamp.read_text() == hdl):
         stamp.unlink(missing_ok=True)
         # registers without reset start with random contents, as on silicon
@@ -122,7 +122,7 @@ def main():
         passed += sum(s == "passed" for s in tests.values())
         failed += [f"{n} (seed {seed})" for n, s in tests.items() if s == "failed"]
         total  += ns
-    keep(passed, failed, digest(src + scripts(module)), total)
+    keep(passed, failed, made_from, total)
     print(f"{passed} passed, {len(failed)} failed: {', '.join(failed) or '-'}")
     sys.exit(bool(failed) or not passed)
 

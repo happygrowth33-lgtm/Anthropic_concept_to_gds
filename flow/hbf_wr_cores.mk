@@ -8,9 +8,7 @@ export MACRO_ROWS_HALO_Y   = 0.54
 export MACRO_PLACEMENT_TCL = /proj/flow/hbf_wr_cores_macros.tcl
 export PDN_TCL             = /proj/flow/hbf_wr_cores_pdn.tcl
 export IO_CONSTRAINTS      =
-export POST_PDN_TCL        = /proj/flow/pins_window.tcl
+export POST_PDN_TCL        = /proj/flow/hbf_wr_cores_post_pdn.tcl
 export MAX_ROUTING_LAYER   = M7
 export DONT_BUFFER_PORTS   = 1
-# clock tree: small clusters near to each other. Measured on the placement of hbf_blk, against the defaults of the flow: skew 175 in place
-# of 213 ps (typical corner, before any repair), the tree is as deep as before
-export CTS_ARGS            = -sink_clustering_enable -repair_clock_nets -sink_clustering_size 15 -sink_clustering_max_diameter 20 -sink_buffer_max_cap_derate 0.4
+include /proj/flow/hbf_wr_cores_tree.mk

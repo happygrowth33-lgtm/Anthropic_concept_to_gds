@@ -12,7 +12,7 @@
 module pe_row_fp4 #(
     parameter int NOUT  = 8,
     parameter int NIN   = 16,
-    parameter int ACC_W = 58,                   // 1,036 blocks, 16,576 inputs, without overflow
+    parameter int ACC_W = 58,                   // 1,035 blocks, 16,576 inputs, without overflow
     parameter int TOK_W = 7
 ) (
     input  wire                         clk,
