@@ -8,6 +8,7 @@
   python tb/run.py fp4      ROWS=8               FP4 tile for MiniMax M4 experts, vs exact integers
   FUNC=1 MODEL=small python tb/run.py m4 ROWS=4  flash -> (HBM) -> FP4 tile, functional tests; small32: a scale per 32
   MODEL=m4 python tb/run.py m4 ROWS=2            the same with the experts of MiniMax M4 (v41f: DeepSeek-V4.1-Flash)
+  PACK=48 MODEL=v4pro LAYERS=4 EXPERTS=12 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21    other open models, names in tb/m4.py
   GATES=<run dir>/gates python tb/run.py channel BANK_LG=4   lane 2 as gates, the rest RTL
   GATES=<run dir>/gates python tb/run.py pe_gates            MAC row, gates against RTL
   CEIL=SG3 python tb/run.py roofline ROWS=64     measured roofline (CEIL: SG3, SG2, NAND)

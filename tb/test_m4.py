@@ -1,8 +1,9 @@
-"""Experts of MiniMax M4 or DeepSeek-V4.1-Flash, layer after layer, from HBF through HBM or directly into the FP4 tile.
+"""Experts of MiniMax M4, DeepSeek-V4.1-Flash and other open models, layer after layer, from HBF through HBM or directly into the FP4 tile.
 
 Every result is compared with exact integers. The runs differ in how long the tokens
 of a layer take to arrive (attention) and in whether the stream may pass through HBM.
-  MODEL=<m4, v41f, small, small32>  shape of the experts and numbers per scale, see m4.py
+  MODEL=<m4, v41f, v4pro, ..., small, small32>  shape of the experts and numbers per scale, see m4.py
+  PACK=<LAYERS x EXPERTS>  experts lie one behind the other in flash (MEM_LG large enough), otherwise each starts on the same plane
   ATT=<fractions of a layer's stream time>  STAGE=<0,1>  LAYERS, EXPERTS  TR, SENSE  HRATE=<HBM bytes per cycle>
   RING=<fractions of a layer the ring may hold, default all of 2**HA_W words>  TOK=<tokens per expert>
   FIRST=<fraction of a layer before the first tokens, stands for draft model and dense layers>

@@ -18,6 +18,9 @@ tR 3 µs에서는 스택 읽기가 2.80 TB/s로 내려간다(RTL). 공개된 발
 - 두 모델 모두 크기와 모양이 같은 임의 값으로 돌린다. M4의 가중치는 공개되지 않았고, V4.1-Flash의 가중치는 내려받지 않았다.
 - 한 전문가에 토큰이 32개보다 많이 몰리면 HBM에 남긴 가중치로 나눠 계산한다. 여덟 중 하나에 네 묶음이 몰려도 스택 읽기는 3.07 TB/s 그대로였다(RTL, M4).
 - FP4 타일은 전문가의 입력도 FP4로 받는다. DeepSeek의 엔진은 입력을 FP8로 두고, vLLM의 Ascend 구현은 FP4로 둔다. V4.1-Flash에서 두 방식의 정확도 차이는 공개된 값을 찾지 못했다.
+- 전문가 가중치를 읽어 계산하는 길은 한 모델에 묶여 있지 않다. 같은 회로에 설정값만 바꿔 공개 모델 9개(gpt-oss-120b, DeepSeek-V4-Flash·V4.1-Flash·V4-Pro, Qwen3.5-397B, GLM-5.3, Kimi-K2.7-Code, Kimi-K3, MiniMax M4)의 전문가를 실제 크기로 넣었다. 어텐션이 시간의 23.5 %를 막을 때 HBM 없이 2.63~2.65 TB/s, HBM을 거치면 모두 3.07 TB/s이고 계산 결과는 전부 정확히 맞았다(RTL, 임의 값, `results/open_models.json`). 이 시험은 전문가 가중치의 경로만 다루고 어텐션과 라우팅은 들어 있지 않다.
+  - 전문가는 플래시에 빈틈없이 이어서 놓아야 한다. 전문가마다 같은 플레인에서 시작하게 놓으면 Kimi-K3는 2.98 TB/s로 떨어진다.
+  - gpt-oss-120b의 전문가(2,880 × 2,880)는 512와 256의 배수가 아니라서 0으로 채웠다. 읽는 양의 12 %가 빈 값이다.
 - 목표에 못 미친 항목(발열, 읽기 교란 수명, 패키지 크기 등)은 `ontology/`에 그대로 적혀 있다.
 
 ## 폴더
@@ -40,6 +43,7 @@ pip install verilator==5.54.0 cocotb==2.1.0 numpy
 NAME=skh_2us TR=2000 SENSE=0,0 python tb/run.py bandwidth BANK_LG=5        # 채널 대역폭
 ATT=0.235 RING=0.5 LAYERS=4 EXPERTS=8 python tb/run.py m4 ROWS=2 HA_W=17   # M4 전문가, HBM을 거칠 때와 아닐 때
 MODEL=v41f ATT=0.18 RING=0.5 LAYERS=4 EXPERTS=26 python tb/run.py m4 ROWS=2 HA_W=17    # DeepSeek-V4.1-Flash 전문가
+PACK=48 MODEL=v4pro ATT=0,0.235 RING=0.5 LAYERS=4 EXPERTS=12 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21    # 다른 공개 모델
 MODEL=v41f HRATE=231 RING=0.3 ATT=0.5 RES=4 LAYERS=8 EXPERTS=12 python tb/run.py m4 ROWS=2 HA_W=17    # 전문가 1/3을 HBM에 고정
 python tb/mutate.py                                                        # 오류를 하나씩 심어 시험이 잡는지 본다
 python model/package_model.py --check && python model/explore.py           # 모델과 RTL 대조, 구성 탐색

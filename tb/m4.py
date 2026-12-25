@@ -88,11 +88,19 @@ def parts(hidden, inter):
     return (2 * inter // CHANNELS, hidden), (hidden // CHANNELS, inter)
 
 
-SHAPES = {"m4": parts(7168, 5120), "v41f": parts(5120, 2304), "small": ((160, 1024), (96, 640)), "small32": ((160, 1024), (96, 768))}
-PITCH = 256                                      # lane pages from one expert to the next
+# hidden and expert hidden size of open models; all but M4 with a scale per 32 weights (MXFP4, by the vendor or by AMD).
+# gpt-oss-120b has 2,880 x 2,880: filled up with zeros to whole groups.
+OPEN = {"v41f": (5120, 2304), "v4flash": (4096, 2048), "v4pro": (7168, 3072), "k2": (7168, 2048), "k3": (3584, 3072),
+        "glm5": (6144, 2048), "qwen35": (4096, 1024), "gptoss": (3072, 3072)}
+SHAPES = {"m4": parts(7168, 5120), "small": ((160, 1024), (96, 640)), "small32": ((160, 1024), (96, 768)), **{k: parts(*v) for k, v in OPEN.items()}}
 MODEL = os.environ.get("MODEL", "m4")
-PER = 32 if MODEL in ("v41f", "small32") else 16    # numbers per scale
+PER = 16 if MODEL in ("m4", "small") else 32     # numbers per scale
 SHAPE = SHAPES[MODEL]
+# lane pages of the two parts, and from one expert to the next: the flash image holds two experts that are read again and again;
+# with PACK=<n> it holds n of them, one right behind the other, as a real layout would
+PAGES = [-(-(o // 32 * (i // (8 * PER)) * (PER // 2 + 1)) // 64) for o, i in SHAPE]
+PACK = int(os.environ.get("PACK", 0))
+PITCH = sum(PAGES) if PACK else 256
 
 
 def scales_for(rng, n, i, per):
@@ -149,9 +157,10 @@ def write_res(path):
 def write_mem(path):
     """Flash image: expert e at lane page 256 e, lane p owns every fourth page."""
     w, _ = stream_case(SHAPE, 1)
-    mem = np.zeros((2 * PITCH * 4 * 64, 64), np.uint8)
-    for e in range(2):
-        lanes = np.concatenate([to_pages(pack_groups(*w[e][k])) for k in range(2)], 1)     # 4 x beats x 64
+    mem = np.zeros(((PACK or 2) * PITCH * 4 * 64, 64), np.uint8)
+    two = [np.concatenate([to_pages(pack_groups(*w[e][k])) for k in range(2)], 1) for e in range(2)]        # 4 x beats x 64
+    for e in range(PACK or 2):
+        lanes = two[e % 2]
         n = lanes.shape[1] // 64
         for p in range(4):
             for pg in range(n):
