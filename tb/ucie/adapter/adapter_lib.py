@@ -11,6 +11,7 @@ PARAMS = {k: int(v) for k, v in (p.split("=") for p in os.environ["ADAPTER_PARAM
 RETRY_LG = PARAMS.get("RETRY_LG", 6)
 SLOTS = min(1 << RETRY_LG, 127)
 RESET, ACTIVE, LINKERROR, RETRAIN = 0, 1, 10, 11
+PMNAK, L1, L2, LINKRESET, DISABLED = 3, 4, 8, 9, 12         # states of the RDI the adapter does not ask for
 E_PHY, E_PROT, E_CAP, E_TIME, E_RETRY, E_PART = 1, 2, 3, 4, 5, 6
 OK, FLIP, LOSE, TWICE, MARK, HOLE, JUNK, LIE = range(8)
 ZERO, NAK, ANY = 255, 256, 512                              # for LIE: the number 0; as a Nak; also a flit that names its own number
@@ -21,8 +22,8 @@ ONLY = 128                                                  # added to n, in pla
 DEFAULT = dict(cfg_lat=8, cfg_sb_lat=100, cfg_trdy_pm=0, cfg_skew=0, cfg_cut=0, cfg_err=0, cfg_lose=0, cfg_twice=0, cfg_frame=0,
                cfg_kinds=127, cfg_stuck=0, cfg_stuck_lane=0, cfg_sb_lose=0, cfg_sb_err=0, do_retrain=0, do_linkerror=0, do_stall=0,
                plan_on=0, start=3, cfg_slow=0, cfg_rate=1000, send=0, limit=0, p_linkerror=0, p_retrain=0, p_hold=0, log=0, mem_hit=0,
-               mem_bit=0, swap_cap=0, die_rst=0, sb_alien=0, sb_late=0, sb_fake=0, sb_fake2=0,
-               lat_clr=0)
+               mem_bit=0, swap_cap=0, die_rst=0, sb_alien=0, sb_late=0, sb_fake=0, sb_fake2=0, sb_mix=0, sb_ask=0, sb_what=0, sb_watch=0,
+               phy_show=0, phy_state=0, lat_clr=0)
 WIDTH = dict(cfg_err=32, cfg_lose=32, cfg_twice=32, cfg_frame=32, cfg_rate=10, limit=32)
 COUNTERS = "tx rx replays repeated nops crc seq idle retrains sb".split()
 

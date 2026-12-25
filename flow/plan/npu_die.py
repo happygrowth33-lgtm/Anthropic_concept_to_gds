@@ -19,7 +19,7 @@ def core(name):                                 # mm, from the flow files of the
 # ------------------------------------------------------------------ channel strip, from the flash end down (mm)
 TILE4 = (0.398736, 3.009312)                    # FP4 tile
 GAP = 0.00864                                   # between two cores: clock buffers, repeaters
-P, SW = 0.648, 0.641952                         # pitch and width of a strip
+P, SW = 0.649728, 0.641952                         # pitch and width of a strip
 LANE, SEG, EA, MID, EB = (core(n) for n in ("npu_rd_lane", "npu_act_seg", "npu_edge_a", "npu_mid_core", "npu_edge_b"))
 ADP, LNK = (0.435456, 0.0864), (0.627264, 0.29376)
 strip, v = [], 0.0                              # (name, u, v, w, h, kind, source)

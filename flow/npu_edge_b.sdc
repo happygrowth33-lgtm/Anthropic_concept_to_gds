@@ -1,6 +1,8 @@
-# strip: the register of the next segment stands 400 um behind the edge
-set_input_delay  [expr {0.58 * $clk_period}] -clock io [get_ports {hd_v hd_d* pd_v pd_d* cr_i* so_credit}]
-set_output_delay [expr {0.58 * $clk_period}] -clock io [get_ports {xw_*_o* hw_v_o hw_d* dm_o*}]
+source /proj/flow/npu_joint.sdc
+joint_in  500 {hd_d* pd_v pd_d* cr_i* so_credit}
+joint_in  280 {hd_v}
+joint_out 500 {xw_*_o* hw_d* dm_o*}
+joint_out 280 {hw_v_o}
 # tile: registers at its edge on both sides
 set_output_delay [expr {0.45 * $clk_period}] -clock io [get_ports {w_data* w_valid sg_valid_o sg_o* cfg_s32}]
 set_input_delay  [expr {0.45 * $clk_period}] -clock io [get_ports {y_data* y_valid y_side*}]

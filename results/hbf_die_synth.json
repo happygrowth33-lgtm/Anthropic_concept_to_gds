@@ -3,12 +3,12 @@
   "hbf_base_die_fdi": {
    "parameters": "",
    "in_the_die": 16,
-   "area_um2": 10.0,
+   "area_um2": 11.7,
    "min_period_ps": {
-    "clk": 492.04
+    "clk": 502.28
    },
    "ram_bits": 0,
-   "worst_path": "adp_on -> pl_rx_active_req",
+   "worst_path": "a_pl_state_sts[1] -> pl_state_sts[1]",
    "from_port": true,
    "to_port": true,
    "command": "python tb/hbf_die/synth.py hbf_base_die_fdi"
@@ -16,9 +16,9 @@
   "hbf_rst": {
    "parameters": "NCH 16",
    "in_the_die": 1,
-   "area_um2": 717.5,
+   "area_um2": 744.3,
    "min_period_ps": {
-    "clk": 2989.72
+    "clk": 3171.11
    },
    "ram_bits": 0,
    "worst_path": "sb_rst_n$_DFF_PN0_ -> sb_rst_n",
@@ -42,15 +42,28 @@
   "hbf_sbreg": {
    "parameters": "",
    "in_the_die": 16,
-   "area_um2": 1077.7,
+   "area_um2": 1107.4,
    "min_period_ps": {
-    "clk": 644.52
+    "clk": 453.69
    },
    "ram_bits": 0,
-   "worst_path": "u_mux.x_rp[1]$_DFFE_PN0P_ -> u_mux.give[2]$_DFF_PN0_",
+   "worst_path": "u_mux.x_rp[1]$_DFFE_PN0P_ -> u_mux.owed[2]$_DFF_PN0_",
    "from_port": false,
    "to_port": false,
    "command": "python tb/hbf_die/synth.py hbf_sbreg"
+  },
+  "hbf_sbreg_host": {
+   "parameters": "",
+   "in_the_die": 0,
+   "area_um2": 969.2,
+   "min_period_ps": {
+    "clk": 559.71
+   },
+   "ram_bits": 0,
+   "worst_path": "u_mux.x_rp[1]$_DFFE_PN0P_ -> p_rdata[48]$_SDFF_PN0_",
+   "from_port": false,
+   "to_port": false,
+   "command": "python tb/hbf_die/synth.py hbf_sbreg_host"
   }
  },
  "note": "asap7 typical, clock 1000 ps, 200 ps taken at each port, after synthesis, without wires"

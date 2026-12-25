@@ -1,0 +1,90 @@
+[
+ {
+  "id": "5.1",
+  "state": "repaired before",
+  "where": "model/package_model.py:91 (kv_flash), :203 (hbf_gb); README.md:21; model/explore.py",
+  "test": "python3 model/package_model.py --check",
+  "why": "Right for 7d29c18: the part of M4's key/value cache that HBM does not hold stood nowhere. It is counted since commit 3d981e5 (09:27 UTC, before the review arrived): 5.12 GB per request at 294K tokens, 655 GB for 128 requests, 2,182 of 2,199 GB (99.2 %) of the four stacks. 192 requests do not fit into four stacks, the smallest package for them has six. Their numbers for the fill (94.7 % for 128 requests) are lower than ours because they leave out the spare blocks. Reading the cache is in the step (205.9 MB for 128 requests, 0.01 %). Still open: the writes of new cache blocks are not in the step.",
+  "time": "14:27"
+ },
+ {
+  "id": "5.2",
+  "state": "open",
+  "where": "model/package_model.py (nothing deducts it); model/step/ (being built)",
+  "test": "none yet; planned: own rows in results/whole_step.json",
+  "why": "Right: the rewrites for read disturb are not in the model. Own calculation: 2,810 erases per second and stack, at any moment 8.4 planes erase and 54 program, 99.6 % of M4's layers meet at least one. The programs cost more than the erases, which the finding does not say. Without a plan the loss is 43 to 48 % of the rate; if the rewrites run in the pause between two steps it is 0 to 6 %, so the outcome is a question of scheduling, and nothing in the circuit does this scheduling yet. The blocks of the base die have 1,024 pages, not 256, which makes it worse and shortens the life (see 'lifetime' in our own review of the same day).",
+  "time": "14:27"
+ },
+ {
+  "id": "5.3",
+  "state": "repaired now",
+  "where": "model/flash_order.py (new), model/package_model.py (shape, nand_rate, check)",
+  "test": "python3 model/package_model.py --check: 107 runs, none left out, rate at most 2.2 % off, 0.30 % on average; fails above 3 %",
+  "why": "Half right. The check did leave out 45 of 101 rows without saying so; now every stored run is compared. The lower rate at 3 us was measured correctly, but its cause is the order in which the test bench had stored the experts (every part began on the same plane), not the circuit and not the flash: stored in the order in which they are read, one channel reaches 174.8 GB/s (M4) and 174.9 GB/s (V4.1-Flash) at 3 us with 128 planes, 0 wrong results, which is the limit of the planes (2.80 TB/s per stack). The model now knows the order and predicts all variants. The bandwidth in explore.py is not computed with 2 us when 3 us is asked for; the remaining fixed 2.0 changes the result by 0.01 tokens per second.",
+  "time": "14:27"
+ },
+ {
+  "id": "5.4",
+  "state": "open",
+  "where": "results/hbm_efficiency.json; model/package_model.py (hbm rule); no bench holds attention tile, HBM controller and staging ring together",
+  "test": "none yet for the three together",
+  "why": "Partly right. The 1,098 to 52,771 cycles are the longest wait of single commands under a load that always keeps 32 blocks waiting, so most of it is their own queue, not a pause of the data. Calculated through: M4 loses nothing, V4.1-Flash 4 to 9 %, because its layers are short. What stands: the tile, the controller and the ring have never run together, and the model did not carry this loss. It becomes a named correction of the whole-step model, and the common bench is on the list.",
+  "time": "14:27"
+ },
+ {
+  "id": "5.5",
+  "state": "repaired now",
+  "where": "model/package_model.py:79-105, 185; model/whole_step.py (being built)",
+  "test": "own recalculation of the step, reviews/2026-12-25_own_roofline_review.md",
+  "why": "Partly right. (a) 'Six to eight times too low' is wrong: M4's draft model computes its seven positions in one pass (report of M4, section on speculative decoding), its layers are read once. Only the output matrix was counted for 8 instead of 15 positions, 0.8 % of the rate. (b) Right: fixed weights lie in one of two dies and the traffic between the dies was missing; with copies on both dies M4 loses 2.6 % and V4.1-Flash about 7 %. (c) 4.16 accepted tokens per step is a published simulation (arXiv 2612.09588), M4's own report measures 4.23 to 4.42. (d) Without a draft model M4 gives 7.8 tokens per second and user, as they say; we now name that number.",
+  "time": "14:27"
+ },
+ {
+  "id": "5.6",
+  "state": "repaired before",
+  "where": "model/package_model.py (power), model/explore.py",
+  "test": "python3 model/package_model.py --check (power within 0.6 % in 16 runs of the HBM part)",
+  "why": "Was right for 7d29c18. In commit 3d981e5 (09:27 UTC) 287 W were added: HBM at rest 67 W, FP8 units 192 W, wires on the dies 28 W. Error correction is only 6 to 8 W. Base die, buffers, network and vector units are still missing, so every power number now carries the words 'at least'.",
+  "time": "14:27"
+ },
+ {
+  "id": "7.1.1",
+  "state": "repaired now",
+  "where": "tb/test_m4.py (writes `wrong`), ontology/build.py",
+  "test": "ontology/test_build.py (planted wrong inputs)",
+  "why": "Right, and our own check found it to be worse: of 43 wrong inputs that we planted, 40 passed the old builder without an error. A missing field counted as 0. The bench now writes the number of wrong results into every row, and the builder is being rewritten so that a missing file, field or unit is an error. The results themselves were bit-exact in every run (the bench stops at the first difference); what was missing was the proof in the file.",
+  "time": "14:27"
+ },
+ {
+  "id": "7.1.2",
+  "state": "repaired now",
+  "where": "ontology/objects.toml (roof32, roof32_ds)",
+  "test": "ontology/build.py (units have to be equal)",
+  "why": "Right: compute in TFLOPS was compared with a bandwidth in TB/s. The verdict happened to be the same with the right unit.",
+  "time": "14:27"
+ },
+ {
+  "id": "7.1.3",
+  "state": "open",
+  "where": "ontology/hbf_requirements.toml",
+  "test": "tb/quick.py and the benches named per requirement",
+  "why": "Right: none of the 50 requirements of the HBF specification was linked to a test. Being repaired: 26 requirements are split into 201 single statements so far; 171 have a test that would fail if the circuit broke them, for the other 30 the missing test is written down. 'Built' is taken away where the function does not exist.",
+  "time": "14:27"
+ },
+ {
+  "id": "7.1.4",
+  "state": "repaired now",
+  "where": "REVIEW.md:56, results/",
+  "test": "tb/quick.py",
+  "why": "Partly right. results/quick.json is written by the reviewer's own run, the text now says so. The 22 stored failures of hbf_blk belong to older versions of the file (every row has the digest of its sources); the newest runs, 75 of 75 with three seeds, belong to the present one. The headline runs used a model of the flash side, which was said; the real read path has its own run with M4's experts (hbf_m4_channel.json, 192.0 GB/s). The rule of the FP4 group (twice as many cycles per lot as tokens) is a limit for the length of a lot, not a break for models with short expert inputs.",
+  "time": "14:27"
+ },
+ {
+  "id": "7.2",
+  "state": "repaired now",
+  "where": "rtl/hbf/, tb/hbf_*",
+  "test": "tb/hbf_top, tb/hbf_boot, tb/hbf_die, newest rows",
+  "why": "Seven of their eight causes are right. The faults in the circuit (1.4, 1.11, 1.12) and the two faults in the benches of hbf_boot are repaired. The eighth, hbf_top/heat, is no fault of the circuit: the specification (9.2, l. 4679-4684) asks for exactly these closed ports while the stack is in severe throttling (see 2.2); the test had to open the ports again by cooling. The old rows are being replaced by the runs of the final files.",
+  "time": "14:27"
+ }
+]

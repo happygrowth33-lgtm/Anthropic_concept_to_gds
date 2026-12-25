@@ -24,9 +24,9 @@ LINES = 1 << 30                                     # 64-byte lines of a 36-bit 
 U32 = np.uint32
 
 CMD = np.dtype([("gap", "u4"), ("id", "u4"), ("addr", "u8"), ("len", "u4"), ("user", "u4")])
-DEFAULT = dict(cfg_lat=11, cfg_err=0, cfg_trdy_pm=0, cfg_skew=0, do_retrain=0, do_linkerror=0, load=0, run=0,
+DEFAULT = dict(cfg_lat=11, cfg_err=0, cfg_trdy_pm=0, cfg_skew=0, cfg_late=1, cfg_fill=0, do_retrain=0, do_linkerror=0, cfg_lost=10, load=0, run=0,
                cfg_max_rd=64, cfg_max_wr=64, cfg_same_id=0, cfg_w_lead=1, cfg_idle_pm=0, cfg_mlat=1, cfg_mjit=0,
-               cfg_ilv=1, cfg_meta=0, log_open=0, log_flush=0, csr_valid=0, csr_write=0, csr_addr=0, csr_wdata=0, test_no=0)
+               cfg_ilv=1, cfg_meta=0, cfg_shuffle=0, cfg_holes=0, cfg_grants=0, cfg_nops=0, cfg_profile=0, cfg_wrong=0, log_open=0, log_flush=0, csr_valid=0, csr_write=0, csr_addr=0, csr_wdata=0, test_no=0)
 
 
 def four(v):
@@ -247,6 +247,8 @@ class Flits:
         self.t = raw[:, 0].astype(np.int64)
         f = raw[:, 1:].copy().view("u1").reshape(-1, 256)
         self.bytes, n = f, len(f)
+        if os.environ.get("HOST") == "model":           # its empty flits count as flits without a message
+            f[(f[:, 0] >> 6) == 0] = [0xC0] + [0] * 255
         assert ((f[:, 0] >> 6) == 3).all(), "a flit without the protocol identifier of a streaming protocol flit"
         gran = f[:, G_OFF[:, None] + np.arange(5)].reshape(-1, 5)
         start = np.stack([(f[:, b] >> i) & 1 for b, i in START_BIT], 1).reshape(-1).astype(bool)

@@ -32,3 +32,25 @@ proc hard_macros {} {
   foreach i [[ord::get_db_block] getInsts] { set m [[$i getMaster] getName]; if {[[$i getMaster] isBlock] && ![string match ram2p_* $m]} { lappend o [$i getName] $m } }
   return $o
 }
+
+# Memories. Their models booked the energy of an access at every clock, used or not, until 25 December, 21:15 UTC (found by the owner of hbf_blk). ram_macro.py writes
+# it with the condition now: one access for re, one for we, 3 % of one (assumed) at rest. Folders from before are read as if they had it; times are the same.
+proc read_ram {f} {
+  set h [open $f]; set t [read $h]; close $h
+  if {[regexp {internal_power\(\) \{ rise_power\(scalar\) \{ values\("([\d.]+)"\); \} fall_power\(scalar\) \{ values\("[\d.]+"\); \} \}} $t old e]} {
+    set new ""
+    foreach {when n} {"re & we" 2 "re & !we" 1 "!re & we" 1 "!re & !we" 0.03} {
+      set x [format %.4f [expr {$e * $n}]]; append new "internal_power() { when : \"$when\"; rise_power(scalar) { values(\"$x\"); } fall_power(scalar) { values(\"$x\"); } }\n"
+    }
+    set f /tmp/[file tail $f]; set h [open $f w]; puts $h [string map [list $old $new] $t]; close $h
+  }
+  read_liberty $f
+}
+# Every memory reads at every clock (on) or as often as the logic in front of it asks for it (off)
+proc memories {how} {
+  set re {}; set we {}
+  foreach i [[ord::get_db_block] getInsts] { if {[string match ram2p_* [[$i getMaster] getName]]} { lappend re [get_pins [$i getName]/re]; lappend we [get_pins [$i getName]/we] } }
+  if {![llength $re]} { return 0 }
+  if {$how eq "on"} { set_power_activity -pins $re -activity 0 -duty 1; set_power_activity -pins $we -activity 0 -duty 0 } else { unset_power_activity -pins [concat $re $we] }
+  return [llength $re]
+}

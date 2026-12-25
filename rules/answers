@@ -1,0 +1,74 @@
+[
+ {
+  "id": "1.1",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_csr_job.sv:168 (calm), rtl/hbf/hbf_route.sv:215-217 (stop_rd, rd_none), rtl/hbf/hbf_channel.sv:276,311,330 (rd_hold, rd_none, rd_idle)",
+  "test": "tb/hbf_top zones_under_reads (begins with your stimulus: zone 0 full of 1111.., zone 1 of 2222.., exchange 1, 700, 1600, 2400 and 3100 cycles after the read), exchange_cut_short, admin_beside_reads; planted: \"zones exchanged under reads that wait\" (marked in tb/hbf_top/mutate.py, not run yet on the frozen files)",
+  "why": "Right for the state of 05:34. Since 07:23 hbf_csr_job stops new flash reads before it exchanges anything and waits until none is under way in hbf_route and the read core: a read taken before the exchange still gets the old zone, one taken later finds both zones blank (0x7). The test with your stimulus passes on the files of 11:32 as well as on those of today.",
+  "time": "22:50"
+ },
+ {
+  "id": "1.13",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_csr.sv:539-540 (csr, 12:40), pin rd_idle at rtl/hbf/hbf_channel.sv:311,330",
+  "test": "tb/hbf_top settings_beside_reads (new), assertion a_cfg in tb/hbf_top/tb_hbf_top.sv; planted: \"settings of the reads change under them\" (marked in tb/hbf_top/mutate.py, not run yet on the frozen files)",
+  "why": "Right against errata R15: the settings went out with fl_idle alone. Wrong data could not be shown: since 09:31 a command is answered only when its page is complete, so the read core is only some cycles behind (by reading), and the test passes on the old wiring, too. Now they change only when nothing is under way in the read core either, and an assertion watches it.",
+  "time": "22:50"
+ },
+ {
+  "id": "2.1",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_rd_port.sv:158 (ar_ready), rtl/hbf/hbf_rd_sense.sv:168 (refuse)",
+  "test": "tb/hbf throttle_severe (your ten refused bursts, then severe at four distances), tb/hbf_top refused_then_shutdown (new: ten refused reads and ten refused writes, then tj = 220); planted: \"door shut on commands that are refused anyway\" (tb/hbf, caught by throttle_severe), \"read port shuts its door before a channel that wants to stop\" (marked in tb/hbf_top/mutate.py, not run yet on the frozen files)",
+  "why": "Right, and reproduced on the files of 11:32 with your numbers (shst stays 1, idles 0111100). In severe heat the ports of the read core shut their own ARREADY while hbf_route stood there with an offer that it must not take back. The read core has no door of its own any more: it takes the command and refuses it with 0x9; the door of the channel is that of hbf_route. The stop ends, the tables are saved, the next start loads them.",
+  "time": "22:50"
+ },
+ {
+  "id": "2.2",
+  "state": "no fault",
+  "where": "rtl/hbf/hbf_route.sv:199,203,207; specification 9.2, l. 4680-4684",
+  "test": "tb/hbf_top heat, refused_then_shutdown (last part)",
+  "why": "The specification asks for it: the device halts all operations by taking the AXI ready signals low until CATTRIP falls, and gives no credits. Commands under way are answered before that (0x9 is for them). The registers can be read over the sideband all the time, and the ports open again as soon as severe has ended. The hanging test `heat` had two other causes: finding 2.1, and commands of the old bench that waited for a ready that rightly did not come.",
+  "time": "22:50"
+ },
+ {
+  "id": "2.4",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_therm.sv:103 (awake), :113 (cattrip)",
+  "test": "tb/hbf_top heat, refused_then_shutdown (CATTRIP rises and falls again in the stopped channel), reset_before_ready (CES); block tests by boot",
+  "why": "Right for the state of 05:34. Since then (boot) CATTRIP and CES only ask whether the channel has been up once since the reset, not whether it runs now: they stay in the shutdown, in a stop and with EN = 0.",
+  "time": "22:50"
+ },
+ {
+  "id": "2.7",
+  "state": "repaired now",
+  "where": "reads rtl/hbf/hbf_rd_port.sv:163,169, writes rtl/hbf/hbf_wr_in.sv:114 (wr, 12:00)",
+  "test": "tb/hbf codes, anything; tb/hbf_top read_codes, write_codes (each of the six bits, bursts of 1 and 64 beats); planted: \"address inside a beat read as the one below\" in both lists, tb/hbf (caught by codes) and \"address inside a beat read as the one below\" (marked in tb/hbf_top/mutate.py, not run yet on the frozen files)",
+  "why": "Right: 4.1 and 5.3.1 rule 4 allow only addresses on 64 bytes, and the low bits were dropped without a word. Now 0x3 at every beat, and nothing is sensed or collected. Both channel tests fail on the files of 11:32.",
+  "time": "22:50"
+ },
+ {
+  "id": "A13",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_wr_dir.sv:671-680 (wr, 05:08), see 1.4",
+  "test": "all tests of tb/hbf_top that write",
+  "why": "The 0 of 12 was one fault: the time to collect a page was judged with the age of the place beside it, so every write got 0x5. Your state of 05:34 of the repository still had it.",
+  "time": "22:50"
+ },
+ {
+  "id": "A14",
+  "state": "repaired before",
+  "where": "tb/hbf_top/run.py",
+  "test": "tb/hbf_top, all tests with the real write path",
+  "why": "WR=easy was a stand-in for the write path from the time before hbf_wr_core was there. It is gone since 07:50; the eight tests that failed with it run with the real parts.",
+  "time": "22:50"
+ },
+ {
+  "id": "A15",
+  "state": "repaired now",
+  "where": "tb/hbf_top/test_hbf_top.py (heat), rtl/hbf/hbf_rd_port.sv:158",
+  "test": "tb/hbf_top heat, refused_then_shutdown",
+  "why": "See 2.1 and 2.2: the old test sent commands that could never be taken in severe heat and waited for their answers; behind it stood the dead-lock of 2.1.",
+  "time": "22:50"
+ }
+]

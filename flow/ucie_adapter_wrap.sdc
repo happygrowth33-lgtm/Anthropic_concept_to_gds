@@ -3,3 +3,5 @@
 # ours (TT). All sideband wires go the same way.
 set_input_delay  [expr {$clk_period - 350}] -clock io [get_ports r_pl_*]
 set_output_delay [expr {$clk_period - 350}] -clock io [get_ports r_lp_*]
+# The first cell of the neighbour stands up to 150 um behind our edge, and between two macros nobody can put a repeater (die (layout), 17:05)
+set_load 30 [all_outputs]

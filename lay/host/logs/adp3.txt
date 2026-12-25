@@ -1,0 +1,39 @@
+                             ***********************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                       12403.00           6.82       1817.69  **
+                                                        ***********************************************************************************************
+- (null):0: Verilog $finish
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/local/lib/libpython3.13.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '<work>/eda/lib/python3.13/site-packages/cocotb/simulator.cpython-313-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.13.8 interpreter at <work>/eda/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1798228209
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <work>/eda/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Verilator version 5.54
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_review_adapter.lost_request (1/1)
+                                                            The PHY trains again, and the first Req.Active of side 0 afterwards gets lost on the sideband. It has to be repeated
+ 40923.00ns INFO     cocotb.tb_ucie_adapter             1 retrain(s) (0,), one message lost: after 40000 cycles still states [11, 11] (1 Active, 11 Retrain), causes [0, 0], flits arrived [0, 200] of [0, 400]
+ 50923.00ns INFO     cocotb.tb_ucie_adapter                 300 flits of side 0 more, 10000 cycles later: states [11, 11], flits arrived [0, 200] of [300, 400], repeats of side 0 0, retrains 1
+ 92110.00ns INFO     cocotb.tb_ucie_adapter             2 retrain(s) (0, 260), one message lost: after 40000 cycles still states [11, 11] (1 Active, 11 Retrain), causes [0, 0], flits arrived [0, 200] of [0, 400]
+102110.00ns INFO     cocotb.tb_ucie_adapter                 300 flits of side 0 more, 10000 cycles later: states [11, 11], flits arrived [0, 200] of [300, 400], repeats of side 0 0, retrains 2
+143303.00ns INFO     cocotb.tb_ucie_adapter             2 retrain(s) (0, 275), one message lost: after 40000 cycles still states [11, 11] (1 Active, 11 Retrain), causes [0, 0], flits arrived [0, 200] of [0, 400]
+153303.00ns INFO     cocotb.tb_ucie_adapter                 300 flits of side 0 more, 10000 cycles later: states [11, 11], flits arrived [0, 200] of [300, 400], repeats of side 0 0, retrains 2
+194511.00ns INFO     cocotb.tb_ucie_adapter             2 retrain(s) (0, 290), one message lost: after 40000 cycles still states [11, 11] (1 Active, 11 Retrain), causes [0, 0], flits arrived [0, 200] of [0, 400]
+204511.00ns INFO     cocotb.tb_ucie_adapter                 300 flits of side 0 more, 10000 cycles later: states [11, 11], flits arrived [0, 200] of [300, 400], repeats of side 0 0, retrains 2
+204511.00ns WARNING  cocotb.regression                  test_review_adapter.lost_request failed
+                                                        Traceback (most recent call last):
+                                                          File "<work>/build/lay_host/ucie_src/tb/ucie/adapter/adapter_lib.py", line 154, in run
+                                                            await func(Link(dut))
+                                                          File "<work>/build/lay_host/ucie_src/tb/ucie/adapter/test_review_adapter.py", line 93, in lost_request
+                                                            assert not bad, f"the link does not come back after retrains at {bad}"
+                                                        AssertionError: the link does not come back after retrains at [(0,), (0, 260), (0, 275), (0, 290)]
+                                                        assert not [(0,), (0, 260), (0, 275), (0, 290)]
+204511.00ns INFO     cocotb.regression                  ******************************************************************************************
+                                                        ** TEST                              STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ******************************************************************************************
+                                                        ** test_review_adapter.lost_request   FAIL      204511.00          23.22       8805.92  **
+                                                        ******************************************************************************************
+                                                        ** TESTS=1 PASS=0 FAIL=1 SKIP=0                 204511.00          23.23       8805.30  **
+                                                        ******************************************************************************************
+- (null):0: Verilog $finish
+ucie_adapter_func_SB_REPEAT1000000_SB_HOLD4000000_SB_LIMIT8000000: 45 test functions, 45 tests, failed: slow_partner, late_answer, number_zero, sideband_losses, retrain_and_losses, sideband_bits, vendor_message_lost, sideband_damage, garbled_capabilities, foreign_packets, phy_states, no_answer, lost_request

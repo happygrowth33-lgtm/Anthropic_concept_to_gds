@@ -27,7 +27,7 @@ module npu_end #(
     output logic                link_ready, link_down, link_error,
     output logic [3:0]          fdi_state,
     output logic [2:0]          err_cause,
-    output logic [31:0]         n_replays,
+    output logic [6:0][31:0]    n_link,                 // counters of the adapter in the order of the registers 0x304 to 0x31C
 
     // traffic
     input  wire                 tr_on,
@@ -44,6 +44,7 @@ module npu_end #(
     output logic [31:0]         n_beats,
     output logic [31:0]         n_lost,                 // under way when the link went down
     output logic [31:0]         n_open,                 // under way now
+    output logic [2:0][31:0]    n_sent,                 // given to the link: write requests, read requests, beats of write data
     output logic [31:0]         gap_max,                // longest time without any answer while traffic is on, cycles
     input  wire                 gap_clr,
 
@@ -57,7 +58,7 @@ module npu_end #(
     output logic [15:0]         dr_n,                   // answers so far
     output logic [15:0]         dr_lost,                // lost with the link
     output logic [3:0]          dr_status,
-    output logic [63:0]         dr_data,
+    output logic [255:0]        dr_data,
 
     // register accesses over the sideband
     input  wire                 sr_go,                  // changes: send
@@ -122,8 +123,8 @@ module npu_end #(
         .r_lp_clk_ack, .r_lp_wake_req, .r_pl_wake_ack, .r_lp_linkerror, .r_pl_trainerror,
         .r_lp_cfg(a_lp_cfg), .r_lp_cfg_vld(a_lp_cfg_vld), .r_pl_cfg_crd(a_pl_cfg_crd),
         .r_pl_cfg(a_pl_cfg), .r_pl_cfg_vld(a_pl_cfg_vld), .r_lp_cfg_crd(a_lp_cfg_crd),
-        .err_cause, .num_mode(), .n_tx_flits(), .n_rx_flits(), .n_replays, .n_repeated(), .n_nops(),
-        .n_crc_err(), .n_seq_err(), .n_idle(), .n_retrains(), .n_sb_err());
+        .err_cause, .num_mode(), .n_tx_flits(n_link[5]), .n_rx_flits(n_link[6]), .n_replays(n_link[2]), .n_repeated(), .n_nops(),
+        .n_crc_err(n_link[0]), .n_seq_err(n_link[1]), .n_idle(), .n_retrains(n_link[3]), .n_sb_err(n_link[4]));
     hbf_base_die_fdi u_fdi (.clk, .rst_n(rst_link_n), .adp_on(on),
         .a_pl_state_sts(f_state), .a_pl_inband_pres(f_inband), .a_pl_clk_req(f_clk_req), .a_pl_wake_ack(f_wake_ack),
         .a_pl_rx_active_req(f_rx_req), .a_pl_stallreq(f_stallreq), .a_pl_trdy(f_trdy), .a_pl_valid(f_valid), .a_pl_flit_cancel(f_cancel),
@@ -194,6 +195,7 @@ module npu_end #(
     int          un_unit [4][2], un_beat [4];
     logic        un_act [4];
     int          seq [4];                               // tr_units = 3: next page of a port, in steps of 4
+    logic        hole;                                  // a page was refused, so its block takes no further one
     logic        dc_q, dc_wait, up_q, c_we;
     logic [1:0]  c_port;
     logic [35:0] c_addr;
@@ -208,6 +210,11 @@ module npu_end #(
     function automatic logic often(input logic [9:0] pm);
         return pm != 0 && $urandom_range(999) < 32'(pm);
     endfunction
+    task automatic next_block();
+        automatic int far = 0;
+        for (int p = 0; p < 4; p++) if (seq[p] > far) far = seq[p];
+        for (int p = 0; p < 4; p++) seq[p] = (((far - 4) >> ROW_LG) + 1) << ROW_LG | p;
+    endtask
     task automatic forget();
         automatic logic torn = 1'b0;
         for (int p = 0; p < 4; p++) begin
@@ -223,17 +230,13 @@ module npu_end #(
             end
             open_n[p] = 0;
         end
-        // nobody knows how far the block has got whose pages were under way: go on with the next one
-        if (torn && tr_units == 2'd3) begin
-            automatic int far = 0;
-            for (int p = 0; p < 4; p++) if (seq[p] > far) far = seq[p];
-            for (int p = 0; p < 4; p++) seq[p] = (((far - 4) >> ROW_LG) + 1) << ROW_LG | p;
-        end
+        if (torn && tr_units == 2'd3) next_block();     // nobody knows how far the block has got whose pages were under way
+        hole = 1'b0;
         for (int u = 0; u < UNITS; u++) begin rd_n[u] = 0; wr_n[u] = 0; end
     endtask
     initial begin
-        dc_q = 1'b0; dc_wait = 1'b0; up_q = 1'b0; c_rd = 0; c_wr = 0; c_refused = 0; c_beats = 0; c_lost = 0; c_dr = 0; c_dr_lost = 0;
-        gap = 0; gap_max = '0; n_open = '0; {ar_valid, aw_valid, w_valid, r_ready, b_ready} = '0;
+        dc_q = 1'b0; dc_wait = 1'b0; up_q = 1'b0; hole = 1'b0; c_rd = 0; c_wr = 0; c_refused = 0; c_beats = 0; c_lost = 0; c_dr = 0; c_dr_lost = 0;
+        gap = 0; gap_max = '0; n_open = '0; n_sent = '0; {ar_valid, aw_valid, w_valid, r_ready, b_ready} = '0;
         for (int p = 0; p < 4; p++) for (int s = 0; s < SLOTS; s++) tab[p][s].v = 1'b0;
         for (int p = 0; p < 4; p++) begin open_n[p] = 0; un_act[p] = 1'b0; seq[p] = p; end
         for (int u = 0; u < UNITS; u++) begin rd_n[u] = 0; wr_n[u] = 0; end
@@ -270,6 +273,11 @@ module npu_end #(
         automatic logic answer = 1'b0;
         automatic int   sum = 0;
         dc_q <= dc_go;
+        for (int p = 0; p < 4; p++) begin
+            if (aw_valid[p] && aw_ready[p]) n_sent[0] = n_sent[0] + 1;
+            if (ar_valid[p] && ar_ready[p]) n_sent[1] = n_sent[1] + 1;
+            if (w_valid[p] && w_ready[p])   n_sent[2] = n_sent[2] + 1;
+        end
         if (dc_go != dc_q) begin
             dc_wait = 1'b1;
             {c_port, c_we, c_addr, c_user, c_wdata} = {dc_port, dc_we, dc_addr, dc_user, dc_wdata};
@@ -282,6 +290,7 @@ module npu_end #(
             {ar_valid, aw_valid, w_valid, r_ready, b_ready} <= '0;
         end else begin
             if (!up_q) forget();                                // fills the lists of free slots
+            if (hole && wr_n.sum() == 0) begin next_block(); hole = 1'b0; end
             for (int p = 0; p < 4; p++) begin
                 // -------------------------------------- answers
                 if (r_valid[p] && r_ready[p]) begin
@@ -292,7 +301,7 @@ module npu_end #(
                         $error("channel %0d port %0d: read data with ID %h that nobody waits for", chan, p, r_id[p]);
                     if (r_last[p] != (tab[p][s].left == 1)) $error("channel %0d port %0d: RLAST at the wrong beat", chan, p);
                     if (s == DIRECT) begin
-                        dr_status <= r_user[p][5:2]; dr_data <= r_data[p][63:0];
+                        dr_status <= r_user[p][5:2]; dr_data <= r_data[p][255:0];
                     end else if (r_user[p][5:2] == 4'd0) begin
                         if (!unk.exists(a) && r_data[p] != pattern(a, ver.exists(a) ? ver[a] : '0))
                             $error("channel %0d port %0d: wrong data for line %h", chan, p, a);
@@ -312,6 +321,7 @@ module npu_end #(
                         $error("channel %0d port %0d: write response with ID %h that nobody waits for", chan, p, b_id[p]);
                     if (s == DIRECT) dr_status <= b_user[p][5:2];
                     else begin
+                        if (b_user[p][5:2] != 4'd0) hole = 1'b1;
                         for (int i = 0; i < tab[p][s].len; i++) begin
                             automatic logic [29:0] a = tab[p][s].line + 30'(i);
                             if (b_user[p][5:2] == 4'd0) begin ver[a] = tab[p][s].ver; unk.delete(a); end
@@ -342,7 +352,7 @@ module npu_end #(
                         automatic int          u   = $urandom_range(UNITS - 1);
                         automatic int          len = $urandom_range(int'(tr_len), 1);
                         automatic logic [29:0] a   = 30'(64 * u + $urandom_range(64 - len));
-                        if (seq[p] < UNITS && often(tr_wr_pm)) begin
+                        if (seq[p] < UNITS && !hole && often(tr_wr_pm)) begin
                             if ((!aw_valid[p] || aw_ready[p]) && wq[p].size() < 256) begin start(p, 1'b1, 30'(64 * seq[p]), 64); seq[p] += 4; end
                         end else if ((!ar_valid[p] || ar_ready[p]) && ver.exists(a) && !unk.exists(a) && wr_n[u] == 0) start(p, 1'b0, a, len);
                     end

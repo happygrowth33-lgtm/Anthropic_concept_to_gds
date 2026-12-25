@@ -4,15 +4,23 @@
 
   FLOW_ROOT=<runs>[:<more runs>] python flow/collect.py
 
+A run of flow/lay.py keeps a copy of the circuits that it was made from. Its row says which files these were, with the digest of their code (as in
+ontology/stored.py) and the line that made it: with them ontology/build.py sees whether it is a layout of the circuits of today.
+
 No power for GT3: more than half of the internal energies of its buffers and
 inverters are negative in the kit's Liberty files, so the totals mean nothing.
 """
+import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "ontology"))
+sys.dont_write_bytecode = True
+from stored import Tree  # noqa: E402
 RUNS = [Path(p) for p in os.environ.get("FLOW_ROOT", str(ROOT / "build/flow")).split(":")]
 out = []
 for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.name):
@@ -56,6 +64,15 @@ for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.na
         for corner in ("SS", "FF"):
             for name in (f"power_{mode}_mw_{corner}", f"power_{mode}_in_macros_mw_{corner}"):
                 d.pop(name, None)
+    if (run / "sources.json").exists() and (run / "src").exists():
+        sums = json.loads((run / "sources.json").read_text())
+        if all((run / "src" / f).exists() and hashlib.sha256((run / "src" / f).read_bytes()).hexdigest() == h for f, h in sums.items()):
+            d["files"], d["sources"] = sorted(sums), Tree(root=run / "src").sum(sums)
+            job = next((json.loads(f.read_text()) for f in (run / "stamp.json", run.parent.parent / "jobs" / f"{run.name}.json") if f.exists()), None)
+            if job:                                # without the names of the files, which stand in the row, and without places on one machine
+                d["command"] = " ".join(["python flow/lay.py add", m[1], m[3]] + [f'{k}="{v}"' if " " in v else f"{k}={v}" for k, v in job["kv"].items() if k not in ("FILES", "CORES", "RAMS")])
+        else:
+            print(f"{run.name}: its copy of the sources was changed after the run, so its row has no digest")
     out.append(d)
 (ROOT / "results/layout.json").write_text(json.dumps(out, indent=1))
 for d in out:

@@ -2,8 +2,8 @@
 import cocotb
 from cocotb.triggers import FallingEdge, Timer
 
-from host import (BUCC, BUCR, BUCSTS, CAUSE, DIE, FATAL, IN_RESET, ISTAT, KEPT, LINK, REG_CAP, REG_IRQ, REG_KEEP, REG_PLAY, RESET_KEY, RUNS, SC_CA,
-                  SC_OK, SC_TIME, SC_UR, ST_ACTIVE, ST_ERROR, STOPPED, STS, TMON, VOLT_OK, VPR, Die, Interrupted, packet, unpack)
+from host import (AON, BUCC, BUCR, BUCSTS, CAUSE, DIE, FATAL, IN_RESET, ISTAT, KEPT, LCLK, LINK, REG_CAP, REG_IRQ, REG_KEEP, REG_PLAY, RESET_KEY, RUNS, SC_CA,
+                  SC_OK, SC_TIME, SC_UR, SLOW, ST_ACTIVE, ST_ERROR, STOPPED, STS, TMON, VOLT_OK, VPR, Die, Interrupted, packet, unpack)
 
 
 @cocotb.test()
@@ -11,7 +11,7 @@ async def test_power_up(dut):
     """7.4: every wait of the power-up, in order, and what must not happen before it is over."""
     die = Die(dut)
     await die.start()
-    die.put("c_boot", 3000)
+    die.put("c_boot", round(3000 / SLOW))           # ten times as long after the supplies were off
     dark = lambda: die.one("phy_mb_rst_n") == 0 and not die.one("ready") and not die.one("cattrip")
     # always-on supply, RESETSB_n still low: nothing lives
     dut.por_n.value = 1
@@ -81,14 +81,16 @@ async def test_steps_left_out(dut):
     assert await die.aon(DIE) & 0x30 == 0x20, "voltages good, or not held"
     dut.vdd_ok.value = 1
     await die.stays(dark, 2000, "started without RESETBD_n after the voltages")
-    # pulses that are shorter than 100 ns are filtered out (tRSTF)
+    # Pulses that are shorter than 100 ns are filtered out (tRSTF). The synchronisers of this simulation may make one a cycle longer, and the filter is
+    # 105 ns long with 200 MHz.
+    spike = 98 if LCLK == 1000 else 94
     for _ in range(5):
-        await die.pulse_bd(die.rng.randint(1, 98))
+        await die.pulse_bd(die.rng.randint(1, spike))
         await Timer(die.rng.randint(150, 400), "ns")
     await die.stays(dark, 2000, "started by a spike on RESETBD_n")
     for _ in range(5):
         dut.resetsb_n.value = 0
-        await Timer(die.rng.randint(1, 98), "ns")
+        await Timer(die.rng.randint(1, spike), "ns")
         dut.resetsb_n.value = 1
         await Timer(die.rng.randint(150, 400), "ns")
         assert die.one("phy_sb_rst_n"), "a spike on RESETSB_n resets the sideband"
@@ -101,7 +103,7 @@ async def test_steps_left_out(dut):
         await die.host_up(c)
     await die.until(lambda: die.one("ready"), 60_000, "READY")
     starts = [die.get("s_starts", c) for c in die.all]
-    await die.pulse_bd(98)
+    await die.pulse_bd(spike)
     await die.stays(lambda: die.one("ready"), 1000, "READY falls after a spike on RESETBD_n")
     dut.resetbd_n.value = 0
     await die.until(lambda: not die.one("ready") and die.one("phy_mb_rst_n") == 0, 1000, "RESETBD_n takes effect")
@@ -112,15 +114,6 @@ async def test_steps_left_out(dut):
     assert die.one("s_was_cold") == 0, "RESETBD_n does not touch the RAMs"
     assert await die.aon(CAUSE) == 1
     die.quiet_check()
-
-
-# Table 15 with the values of this design; what is not in here reads as 0. (offset: value, bits that can be written)
-AON = {0x000: (0x0001_0000, 0), 0x004: (0x61, 0), 0x008: (1, 0), 0x010: (0, 0xFFFF_F000), 0x018: (0, 0xFFFF_FFFF), 0x01C: (0xFFFF_FFFF, 0),
-       0x058: (0x402, 0),               # 32 GT/s, four AXI ports (l. 2764)
-       0x098: (0x0007_00F0, 0),         # three kinds of BUCR, bursts of 64 bytes to 4 KiB (l. 2790)
-       0x200: (0x0204_0005, 0), 0x204: (0x210, 0), 0x208: (0x220, 0),
-       0x210: (0x0002_0500, 0), 0x214: (0x0001_0200, 0), 0x218: (0x0000_0705, 0), 0x21C: (0x0102_0000, 0), 0x220: (0x0005_0000, 0),     # 7.5
-       0x240: (1, 0), 0x244: (None, 0), 0x248: (None, 0), 0x254: (None, 0), 0x25C: (0, 0)}
 
 
 @cocotb.test()
@@ -360,14 +353,16 @@ async def answer(die, c, i, want):
         op, tag, sc, value, asked, maybe = want.pop(0)
         if not maybe or not want or (got["op"], got["tag"], got["addr"], got["data"]) == (op, tag, sc, value):
             break
-    assert (got["op"], got["tag"], got["addr"], got["data"]) == (op, tag, sc, value), \
-        f"request {asked & 31:05b} to {asked >> 32 & 0xFFFFFF:#x}: {got['op']:05b} {got['tag']} {got['addr']} {got['data']:#x} instead of {op:05b} {tag} {sc} {value:#x}"
+    assert (got["op"], got["tag"], got["addr"], got["data"]) == (op, tag, sc, value), (
+        f"request {asked & 31:05b} to {asked >> 32 & 0xFFFFFF:#x}: {got['op']:05b} {got['tag']} {got['addr']} {got['data']:#x} "
+        f"instead of {op:05b} {tag} {sc} {value:#x}")
 
 
 @cocotb.test()
 async def test_sideband_order(dut):
-    """The worst that a wrong bit in an opcode can do: the base die takes the next packets apart in the wrong place, and what follows are writes of small numbers,
-    which look like headers with data. The NPU end puts it in order: one access without an answer, and the next one works."""
+    """The worst that a wrong bit in an opcode can do: the base die takes the next packets apart in the wrong place, and what follows
+    are writes of small numbers, which look like headers with data. The NPU end puts it in order: one access without an answer, and
+    the next one works."""
     die = Die(dut)
     await die.power_up()
     c, die.tries = 1, 2
@@ -718,12 +713,12 @@ async def test_interrupt(dut):
     # a lost message is made up for by the next repeat
     dut.cfg_drop_irq.value = 1
     die.put("c_irq", 1, c)
-    await Timer(12, "us")
+    await Timer(round(12 * SLOW), "us")
     assert not die.get("h_irq", c)
     dut.cfg_drop_irq.value = 0
     await follows(c, 1, 9000, "repeat after a lost message")            # IRQ_REPEAT = 8192 cycles
     n = die.get("n_irq", c)
-    await Timer(33, "us")
+    await Timer(round(33 * SLOW), "us")
     assert 3 <= die.get("n_irq", c) - n <= 5, "repeats"
     # main link gone
     die.put("do_linkerror", 1, c)
@@ -792,6 +787,172 @@ async def test_ready(dut):
     await Timer(30, "us")
     assert await die.aon(FATAL) == full
     await die.stays(lambda: not die.one("ready"), 200_000, "READY without a channel", 1000)
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_ready_without_links(dut):
+    """READY and STS.RDY speak for the base die, not for the links (header of hbf_aon): the NPU ends of one and of all channels stay in reset for
+    100 us after the start. The link state names the channel whose link is missing, its sideband works, and traffic runs as soon as its other end is there."""
+    die = Die(dut)
+    full = (1 << die.n) - 1
+    await die.start()
+    await die.pins_up()
+    await die.volts_up()
+    for missing in ([die.rng.randrange(die.n)], list(die.all)):
+        there = [c for c in die.all if c not in missing]
+        await die.pulse_bd()
+        for c in there:
+            await die.host_up(c)
+        t = await die.until(lambda: die.one("ready"), 60_000, f"READY without the links of {missing}")
+        dut._log.info(f"links of {missing} missing: READY {t} ns after RESETBD_n")
+        for c in there:
+            await die.link_up(c)
+            await die.enable(c)
+            die.traffic(1, c)
+        for _ in range(10):
+            await Timer(10, "us")
+            assert die.one("ready") and await die.aon(DIE) & 0x7F == 0x11 and await die.aon(RUNS) == full
+            for c in die.all:
+                assert await die.aon(STS, c) == 0x61, "the channel takes commands, whoever brings them"
+                assert await die.aon(LINK, c) & 0xF == (0 if c in missing else ST_ACTIVE), f"link state of channel {c}, links of {missing} are missing"
+                assert (await die.rd(c, REG_CAP, mmio=1)) == (SC_OK, 0x01020304), "registers of a channel without a link"
+                assert sum(die.event(c, k) for k in range(2, 13)) == 0, f"channel {c}: a link that has never been there is no error"
+        assert all(die.get("n_rd", c) > 100 and die.get("n_lost", c) == 0 for c in there)
+        for c in missing:
+            await die.host_up(c)
+            await die.link_up(c)
+            assert await die.aon(LINK, c) & 0xF == ST_ACTIVE
+            await die.enable(c)
+            await die.works(c, 100)
+        for c in die.all:
+            await die.drain(c)
+            assert die.get("n_lost", c) == 0 and die.get("n_refused", c) == 0
+        assert die.one("ready")
+        for c in die.all:                           # the next round begins with a new start of the die
+            await die.host_down(c)
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_straps(dut):
+    """STRAP[3:0] and CHIPID[2:0] in register 0x244, every wire on its place: taken over anew by every RESETSB_n, kept through RESETBD_n and
+    while the die runs, whatever the pins do then (header of hbf_aon; table 6, note 3 leaves it open)."""
+    die = Die(dut)
+    rng = die.rng
+
+    async def shows(want, when):
+        for c in die.all:
+            v = await die.aon(DIE, c)
+            assert (v >> 8 & 0xF, v >> 12 & 7) == want and v & 0x8080 == 0, f"{when}, channel {c}: STRAP, CHIPID {want}, register {v:#x}"
+
+    async def others(want):
+        """The pins say something else in every bit, then anything."""
+        dut.strap.value, dut.chipid.value = want[0] ^ 0xF, want[1] ^ 7
+        await Timer(rng.randint(100, 1000), "ns")
+        dut.strap.value, dut.chipid.value = rng.getrandbits(4), rng.getrandbits(3)
+        await Timer(100, "ns")
+
+    async def again(want):
+        """RESETSB_n with these pins."""
+        dut.resetsb_n.value = 0
+        await die.until(lambda: not die.one("phy_sb_rst_n"), 3000, "RESETSB_n takes effect")
+        dut.strap.value, dut.chipid.value = want
+        await Timer(1, "us")
+        dut.resetsb_n.value = 1
+        await die.until(lambda: die.one("phy_sb_rst_n"), 3000, "sideband out of reset")
+    want = (5, 2)
+    await die.start()
+    dut.strap.value, dut.chipid.value = want
+    await die.pins_up()
+    await shows(want, "after power-up")
+    await others(want)
+    await shows(want, "the pins have changed since")
+    await die.volts_up()
+    await die.pulse_bd()
+    await die.restart()
+    assert die.one("ready")
+    await shows(want, "after RESETBD_n")
+    await others(want)
+    await die.pulse_bd()
+    await die.restart()
+    await shows(want, "after the second RESETBD_n")
+    for c in die.all:
+        await die.works(c, 20)
+        await die.drain(c)
+    await again(want)
+    await shows(want, "after RESETSB_n")
+    for i in range(7):                              # one wire at a time, so none can be exchanged with another
+        want = (1 << i & 0xF, 1 << i >> 4)
+        await again(want)
+        await shows(want, "after RESETSB_n with other pins")
+        await others(want)
+        await shows(want, "the pins have changed since")
+    await die.volts_up()
+    await die.pulse_bd()
+    await die.restart()
+    await shows(want, "after the last start")
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_two_sideband_resets(dut):
+    """Table 23: RESETSB_n low for 1 us (tRSTW), high for 1 us (tRSTH) and low for 1 us again, with a reference clock of 100 and of 200 MHz, at
+    power-up and out of full work. Both are carried out, the sideband answers behind each of them, and one RESETBD_n makes one clean start."""
+    PWR = 0x018                                     # a register of every channel in the always-on part that can be written
+    die = Die(dut)
+    full = (1 << die.n) - 1
+    falls = 0
+
+    async def count():
+        nonlocal falls
+        while True:
+            await FallingEdge(dut.phy_sb_rst_n)
+            falls += 1
+
+    async def pulse():
+        """1 us low and 1 us high; as soon as the sidebands are alive all channels read, then write a register."""
+        dut.resetsb_n.value = 0
+        await Timer(1, "us")
+        dut.resetsb_n.value = 1
+        end = cocotb.utils.get_sim_time("ns") + 1000
+        await die.until(lambda: die.one("phy_sb_rst_n"), 500, "sideband out of reset", 5)
+        assert await die.every(lambda c: die.rd(c, PWR if c else VOLT_OK)) == [(SC_OK, 0)] * die.n, "a register has kept its value"
+        assert await die.every(lambda c: die.wr(c, PWR if c else VOLT_OK, 1)) == [(SC_OK, 0)] * die.n
+        await Timer(max(1, end - cocotb.utils.get_sim_time("ns")), "ns")
+    await die.start()
+    cocotb.start_soon(count())
+    for half in (5000, 2500):
+        for running in (False, True):
+            if running:
+                assert await die.every(lambda c: die.wr(c, PWR, 1)) == [(SC_OK, 0)] * die.n
+                die.traffic(1)
+                await Timer(2, "us")
+            else:                                   # everything is switched off, then the always-on supply comes
+                dut.por_n.value, dut.vdd_ok.value, dut.resetsb_n.value = 0, 0, 0
+                dut.ref_half.value = half
+                await Timer(2, "us")
+                await die.pins_up()
+                await Timer(1, "us")
+            before = falls
+            await pulse()
+            await pulse()
+            assert falls == before + 2, f"RESETSB_n was carried out {falls - before} times"
+            die.traffic(0)
+            # "voltages are ready" stands in its register, but RESETBD_n has not been low since: nothing starts
+            for c in die.all:
+                assert await die.aon(STS, c) == 1 and await die.aon(CAUSE, c) == 0
+            assert not die.one("ready") and die.one("phy_mb_rst_n") == 0
+            starts = [die.get("s_starts", c) for c in die.all]
+            await die.volts_up()
+            await die.pulse_bd()
+            await die.restart()
+            assert die.one("ready") and die.one("s_was_cold") == (0 if running else full)
+            for c in die.all:
+                assert await die.aon(CAUSE, c) == 0
+                await die.works(c, 50)
+                await die.drain(c)
+            assert [die.get("s_starts", c) for c in die.all] == [n + 1 for n in starts], "more than one start"
     die.quiet_check()
 
 

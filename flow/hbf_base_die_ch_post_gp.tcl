@@ -5,6 +5,7 @@
 set f [open /proj/flow/sync_pairs.tcl]; set sp_text [read $f]; close $f
 eval [string range $sp_text 0 [string first "\nset sp_all " $sp_text]]
 proc sp_place {groups} {
+  foreach g $groups { foreach i [lindex $g 0] { $i setPlacementStatus PLACED } }   ;# some stand FIRM already: the way plan has given them a place
   foreach r [[ord::get_db_block] getRows] {
     set b [$r getBBox]; lappend rows([$b yMin]) [list [$b xMin] [$b xMax] [$r getOrient] [[$r getSite] getWidth]]
   }
@@ -32,7 +33,7 @@ proc sp_place {groups} {
     }
     if {$best eq ""} { error "sync_pairs: no room for [[lindex $insts 0] getName]" }
     lassign $best x y orient; lappend taken($y) [list $x [expr {$x + $w}]]
-    foreach i $insts { $i setOrient $orient; $i setLocation $x $y; $i setPlacementStatus FIRM; incr x [[$i getMaster] getWidth] }
+    foreach i $insts { $i setOrient $orient; $i setLocation $x $y; $i setPlacementStatus FIRM; set ::wp_keep([$i getName]) 1; incr x [[$i getMaster] getWidth] }
     set far [expr {max($far, $cost)}]
   }
   return $far

@@ -1,0 +1,40 @@
+# What is still to run on the common set, in this order: name | settings | command. Start every command in the root of the repository, settings in front of it.
+# Passed: exit code 0 and FAIL=0 (or "failed: none") at the end. What has ended stands at the bottom.
+ecc.func     |  | python tb/hbf_ecc/run.py func
+read.nand    |  | python tb/hbf/run.py nand
+wr.places    |  | python tb/hbf_wr/run.py places UN_LG=3 CM_LG=8 OID_W=4
+csr.tmr      |  | python tb/hbf_csr/run.py tmr
+npu.m4       | FUNC=1 MODEL=small LAYERS=3 EXPERTS=6 | python tb/run.py m4 ROWS=4 HA_W=9 FIFO_LG=5
+link.func    |  | python tb/link/run.py func
+npu.m4s32    | FUNC=1 MODEL=small32 LAYERS=3 EXPERTS=6 | python tb/run.py m4 ROWS=4 HA_W=9 FIFO_LG=5
+m4.v41f3us   | MODEL=v41f PACK=64 SEQ=1 ATT=0.18 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=16 TOK=2 TR=3000 NAME=3us_v41f_seq1 | python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+wr.scr       |  | python tb/hbf_wr/scr_check.py
+csr.asread   |  | python tb/hbf_csr/as_read.py PL_LG=4
+csr.parts    |  | python tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4
+csr.mgt1     |  | python tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4 MGT=1
+read.client  |  | python tb/hbf/run.py client BANK_LG=4
+read.latency |  | python tb/hbf/run.py latency PL_LG=7
+attn.tile    |  | python tb/attn/run.py tile ROWS=4
+client.read  | HBF=read NPU=slice CASE=first | python tb/hbf_client/run.py experts ROWS=2 BANK_LG=4
+m4.now_v41f  | MODEL=v41f LAYERS=4 EXPERTS=26 ATT=0.18,0.45 STAGE=1 RING=0.5 TOK=2 NAME=now_v41f | python tb/run.py m4 ROWS=2 HA_W=17
+m4.now_m4    | MODEL=m4 LAYERS=4 EXPERTS=8 ATT=0,0.235 STAGE=1 RING=0.5 TOK=2 NAME=now_m4 | python tb/run.py m4 ROWS=2 HA_W=17
+m4.3us       | PACK=32 SEQ=1 ATT=0,0.235 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=8 TOK=2 TR=3000 NAME=3us_seq1 | python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+eng.dispatch |  | python tb/engine/run.py dispatch NCH=2 ROWS=4
+ecc.hold0    | HOLD=0 | python tb/hbf_ecc/run.py func
+ecc.stat     |  | python tb/hbf_ecc/run.py stat
+eng.engine   |  | python tb/engine/run.py engine NCH=2 ROWS=4
+stage.all2   |  | bash plan/merge/stage_all.sh
+link.lanes   |  | python tb/link/run.py lanes
+adp.phy      |  | python tb/ucie/adapter/run.py phy
+adp.plain    |  | python tb/ucie/adapter/run.py plain
+adp.link     |  | python tb/ucie/adapter/run.py link
+blk.reset    |  | python tb/hbf_blk/run.py reset PL_LG=4
+wr.rate      |  | python tb/hbf_wr/run.py rate
+blk.size     |  | python tb/hbf_blk/run.py size PL_LG=7
+blk.wear     |  | python tb/hbf_blk/run.py wear PL_LG=4
+boot.nand    |  | python tb/hbf_boot/run.py nand PL_LG=6
+boot.full    |  | python tb/hbf_boot/run.py full PL_LG=4 BLK_LG=3
+csr.bugs     | MINUTES=90 | python tb/hbf_csr/mutate.py
+
+# ended (name, exit code, time UTC): blk.cmd 0, csr.mgt2 0, wr.write 0, npu.flash 0, npu.stage 0, stage.all 1, wr.dat 0, npu.channel 0, stage.hbm 0, npu.fp4 0, npu.slice 0, eng.out 0, eng.lists 0, vec.swiglu 0, vec.norm 0, vec.topk 0, vec.router 0, vec.fn 0, vec.expert 0, npu.flash2 0, link.model2 0, link.fmodel2 1, attn.exp 0, attn.norm 0
+# stage.all: the bench, corrected since, see stage.hbm. link.fmodel2: 35 of 36, second_session is not made for this model of the other end (it is marked to be skipped, run.py starts it by name).

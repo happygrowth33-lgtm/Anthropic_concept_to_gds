@@ -46,6 +46,46 @@ package hbf_boot_pkg;
         IO_SENSE,                               // only start to read
         IO_PEEK                                 // wait for that page and look for a factory mark
     } io_op_t;
+
+    // hbf_boot stands in the middle of the channel, the core dies are 0.8 mm away: between hbf_boot and hbf_boot_dat, which stands
+    // beside hbf_cmd, there are only messages of 72 bits. Any number of registers may stand on the way, in each direction the same
+    // number in all wires. One message at a time waits for its answer (bu_ack)
+    localparam int PC_W = 72;                   // cells that go over the link in a cycle, 8 times for a word
+    typedef enum logic [2:0] {
+        BL_LOOK,                                // a new operation: its two planes and which of them take part; everything older is
+                                                // forgotten. Answer: from now on bu_idle, bu_data, bu_fail belong to these planes
+        BL_CMD,                                 // a command to the planes that take part. Answer: all of them have it
+        BL_ASK,                                 // two words from the I/O latches. Answer: they are in the registers of hbf_rd_core
+        BL_GET,                                 // one of these words: bu_v, bu_d eight times, no other answer
+        BL_PUT,                                 // 72 cells of two words, the first ones first
+        BL_LAST                                 // the last ones of them. Answer: they have gone to the core dies
+    } bl_op_t;
+    typedef struct packed {                     // bl_d of the first four; it says all about the operation, every one takes what it needs
+        logic [1:0]         side;               // planes {pair, 1}, {pair, 0} that take part
+        logic [6:0]         pair;
+        logic [2:0]         op;                 // OP_*
+        logic [2:0]         lvl;
+        logic [PB_W-1:0]    blk;
+        logic [9:0]         page;
+        logic               free;               // the last words of a page
+        logic [4:0]         beat;
+        logic               word;
+    } bl_msg_t;
+    // The wires of the link. Zeros, as registers on the way hold them after a reset, mean: no message, the core dies belong to hbf_boot
+    typedef struct packed {
+        logic               open;               // the core dies belong to the read and the write path (own = 0)
+        logic               v;                  // a message
+        bl_op_t             op;
+        logic [PC_W-1:0]    d;
+    } bl_dn_t;
+    typedef struct packed {
+        logic               ack;                // one cycle
+        logic [1:0]         left;               // planes whose command has not been taken yet
+        logic               v;                  // eight in a row, the first cells of the word first
+        logic [PC_W-1:0]    d;
+        logic [1:0]         idle, data, fail, rdy;      // np_*, nr_ready of the two planes
+        logic               calm;               // all planes of the channel are idle
+    } bl_up_t;
     typedef enum logic [2:0] {
         TB_SAVE,                                // all entries as a stream of words
         TB_LOAD,                                // and back

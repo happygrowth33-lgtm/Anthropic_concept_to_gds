@@ -48,21 +48,22 @@ module rdi_rules (
     input wire          lp_cfg_vld, pl_cfg_vld, lp_cfg_crd,
     input wire [31:0]   pl_cfg
 );
-    localparam logic [3:0] ST_RESET = 4'h0, ST_ACTIVE = 4'h1, ST_LINKERROR = 4'hA, ST_RETRAIN = 4'hB;
+    localparam logic [3:0] ST_RESET = 4'h0, ST_ACTIVE = 4'h1, ST_PMNAK = 4'h3, ST_RETRAIN = 4'hB;
     logic [1:0] ready;                          // two clock edges in reset: before that the registers hold anything
     initial ready = '0;
     always @(posedge clk) if (!rst_n) ready <= {ready[0], 1'b1};
+    logic up;                                   // Active.PMNAK is Active: the state after a refused wish for L1 or L2
+    assign up = pl_state_sts == ST_ACTIVE || pl_state_sts == ST_PMNAK;
     a_valid_irdy: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) lp_valid |-> lp_irdy);
     // a flit may be withdrawn when the PHY stops the traffic, not otherwise
     a_hold:       assert property (@(posedge clk) disable iff (!rst_n || !ready[1])
-        lp_valid && !pl_trdy && !pl_stallreq && pl_state_sts == ST_ACTIVE |=>
-        pl_stallreq || pl_state_sts != ST_ACTIVE || (lp_valid && $stable(lp_data)));
-    a_only_active: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) $rose(lp_valid) |-> $past(pl_state_sts, 2) == ST_ACTIVE);
+        lp_valid && !pl_trdy && !pl_stallreq && up |=> pl_stallreq || !up || (lp_valid && $stable(lp_data)));
+    a_only_active: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) $rose(lp_valid) |-> $past(up, 2));
     a_quiet:      assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) lp_stallack |-> !lp_valid);
     a_ack_asked:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) $rose(lp_stallack) |-> $past(pl_stallreq));
     a_ack_stays:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) $fell(lp_stallack) |-> !$past(pl_stallreq));
     a_nop_first:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1])
-        $changed(lp_state_req) && lp_state_req == ST_ACTIVE && $past(pl_state_sts) != ST_ACTIVE |-> $past(lp_state_req) == ST_RESET);
+        $changed(lp_state_req) && lp_state_req == ST_ACTIVE && $past(!up) |-> $past(lp_state_req) == ST_RESET);
     a_codes:      assert property (@(posedge clk) disable iff (!rst_n || !ready[1])
         lp_state_req == ST_RESET || lp_state_req == ST_ACTIVE || lp_state_req == ST_RETRAIN);
     // every packet taken gives one credit back, within a few cycles

@@ -118,7 +118,8 @@ module fdi_case #(
     int at;                                             // cycle of the case in which the adapter went
     task automatic rule(input string what);
         wrong = wrong + 1;
-        if (wrong < 6) $display("%0t WRONG: link layer %0s, pause %0d, adapter gone in cycle %0d: %s", $time, SLOW ? "slow" : "of the open core", pause, at, what);
+        if (wrong < 6) $display("%0t WRONG: link layer %0s, pause %0d, adapter gone in cycle %0d: %s",
+                                $time, SLOW ? "slow" : "of the open core", pause, at, what);
     endtask
     typedef struct packed {logic up, pres, clk, wake, rx, stall, clk_ack, l_wake, l_rx, stallack; logic [3:0] state;} seen_t;
     seen_t       o;                                     // a cycle ago
@@ -208,8 +209,10 @@ module mux_case
     logic         x_valid, x_pop, x_bad, take;
     logic [63:0]  x_head, x_data;
     phy_model u_phy (.clk, .sb_rst_n({2{rst_n}}), .mb_rst_n('0), .cfg_lat(8'd1), .cfg_trdy_pm('0), .cfg_err('0), .cfg_sb_lat(16'd2),
-        .cfg_sb_lose('0), .cfg_sb_err('0), .cfg_drop_irq(1'b0), .do_retrain(1'b0), .do_linkerror(1'b0), .inj_go, .inj_d, .inj_n, .log_n(), .log_i('0),
-        .log_q(), .n_sb(), .n_flits(), .active(), .state(), .lp_valid('0), .lp_irdy('0), .lp_data('0), .pl_trdy(), .pl_valid(), .pl_data(), .pl_error(),
+        .cfg_sb_lose('0), .cfg_sb_err('0), .cfg_drop_irq(1'b0), .do_retrain(1'b0), .do_linkerror(1'b0), .bad_go('0), .inj_go, .inj_d, .inj_n,
+        .log_n(), .log_i('0),
+        .log_q(), .n_sb(), .n_flits(), .n_crd(), .active(), .state(), .lp_valid('0), .lp_irdy('0), .lp_data('0), .pl_trdy(), .pl_valid(),
+        .pl_data(), .pl_error(),
         .lp_state_req('0), .pl_state_sts(), .pl_inband_pres(), .lp_linkerror('0), .pl_trainerror(), .pl_stallreq(), .lp_stallack('0), .pl_clk_req(),
         .lp_clk_ack('0), .lp_wake_req('0), .pl_wake_ack(), .lp_cfg({r_lp_cfg, 32'd0}), .lp_cfg_vld({r_lp_cfg_vld, 1'b0}),
         .pl_cfg_crd({r_pl_cfg_crd, nc_crd}), .pl_cfg({r_pl_cfg, nc_cfg}), .pl_cfg_vld({r_pl_cfg_vld, nc_vld}), .lp_cfg_crd({r_lp_cfg_crd, 1'b0}));

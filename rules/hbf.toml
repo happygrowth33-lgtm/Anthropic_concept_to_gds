@@ -1,0 +1,2539 @@
+# Rules of the HBF base die. One place for every number, code, register, range, property and bound that more than one file uses.
+#
+#   python rules/check.py        compares the RTL, the benches, the models, the documents, the layout and the results with this file
+#   python rules/gen.py          writes rules/gen/ from it: constants for RTL and Python, assertions, the tables for people
+#   python ontology/trace.py ID  shows what stands before and behind a rule
+#
+# A rule has: id; kind; source (`l.` = line of the text version of OCP HBF v0.7.0; `decision` = docs/design/hbf_die_errata.md, by time or point;
+# `plan` = docs/design/hbf_die.md); text, one sentence; need = requirements of ontology/hbf_requirements.toml; test = tests that would fail if the
+# rule were broken; goal, metric = requirements and metrics of ontology/objects.toml; differs = where the rule leaves the specification, and why;
+# open = a question that nobody has decided yet.
+#
+# kind = const      value; places = files that repeat it
+#        code       codes = {name = number}; one [[rule.place]] for every file that repeats the table
+#        range      inside / outside = sets of parameters that the modules must take / must refuse when the design is put together
+#        invariant  property of a module: when -> then, `after` cycles later (0: at once), or: as long as `hold` is true, `keep` does not change.
+#                   {p} in it: once for every port 0 to 3. rules/gen.py makes assertions of them
+#        limit      a stored result against a bound: file, where (a text that begins with ~ is a pattern), key (a list: the way through a file that has
+#                   no rows), min / max / equal; pick = "all": every row that fits has to keep it; count = true: the number of entries; quoted = places
+#                   that repeat the measured value; [[rule.line]] = a line of a document with several numbers, and the row and key behind each of them.
+#                   Without a bound the rule only says that the documents have to repeat what is stored
+# [[register]]      a register; becomes a rule of kind code with the id reg_<name>
+#
+# places: "file#NAME", "file#NAME => what the rule's value has to be, x = value found", "file~words with one (number)"; of a register also
+# "file#NAME @23:16", these bits of its reset value. A * in the file name means every file that has the name; at least one must. A ? in front: the
+# place need not exist.
+
+title = "HBF base die"
+every_register = ["tb/hbf_csr/test_regs.py::after_reset", "tb/hbf_csr/test_regs.py::every_bit"]           # these tests look at all registers
+every_register_aon = ["tb/hbf_die/test_die.py::test_always_on_registers"]
+plan = {PL_LG = 7, BLK_LG = 10, LB_W = 6, SPARES = 4, ZB_LG = 1}     # sizes of the real channel, used in the reset values of registers
+
+# ==================================================================================================== numbers of the specification
+[[rule]]
+id = "channels"
+kind = "const"
+source = "table 2, l. 586"
+text = "A stack has 16 host channels, each with a UCIe module of its own."
+value = 16
+need = ["channels", "ucie"]
+goal = ["stack_bw", "ucie_modules"]
+test = ["tb/hbf_die/test_die_stack.py::test_stack", "tb/hbf_die/test_die.py::test_ready"]
+places = ["rtl/hbf/*.sv#NCH", "tb/hbf_client/cost.py#CHANNELS", "tb/m4.py#CHANNELS", "model/package_model.py#CH", "model/npu_hbf_model.py#CH",
+          'docs/hbf_base_die.md~give the NPU (\d+) x 192 GB/s', 'docs/hbf_sg3_plan.md~\| Stack \| (\d+) channels', 'docs/npu_hbf_design.md~75 % × (\d+) channels']
+
+[[rule]]
+id = "channel_rate"
+kind = "const"
+source = "table 2, l. 581-589: 32 GT/s x 64 bit x 75 %"
+text = "One channel carries 192 GB/s of data in speed grade 3."
+value = 192
+unit = "GB/s"
+need = ["rate"]
+goal = ["nand_par"]
+metric = ["ch_n2", "ch_n3", "full_n2", "full_regs", "die_n2", "die_n3", "mod16", "npu_ucie"]
+test = ["tb/hbf_top/test_hbf_rate.py::rates", "tb/hbf_die/test_die_stack.py::test_stack"]
+places = ["tb/hbf_client/cost.py#RATE", "tb/hbf_client/npu.py#LINK", "tb/hbf_top/test_hbf_rate.py#LINK", "?tb/hbf_die/test_die_stack.py#SPEC", "?tb/hbf_die/host.py#GRADE_RATE",
+          "model/package_model.py#LINK => x / 1000", 'model/explore.py~NAND = \{"2us": ([\d.]+)',
+          'docs/hbf_base_die.md~16 x (\d+) GB/s = 3', 'docs/hbf_sg3_plan.md~256 GB/s / (\d+) GB/s \(75 %\)', 'docs/npu_hbf_design.md~16 modules × (\d+) GB/s']
+
+[[rule]]
+id = "stack_rate"
+kind = "const"
+source = "tables 2 and 4, l. 589, l. 609"
+text = "A stack in speed grade 3 carries 3.072 TB/s."
+value = 3.072
+unit = "TB/s"
+need = ["rate"]
+goal = ["stack_bw"]
+metric = ["die_n2", "full_n2", "mod16"]
+test = ["tb/hbf_die/test_die_stack.py::test_stack"]
+places = ["model/open_models.py#STACK_TBS", "model/npu_hbf_model.py#LINK['SG3'] => x / 1000000000000",
+          'docs/hbf_base_die.md~192 GB/s = ([\d.]+) TB/s', 'docs/hbf_sg3_plan.md~an effective \*\*([\d.]+) TB/s\*\*', 'docs/hbf_sg3_plan.md~256 / 192 GB/s\*\* \| \*\*([\d.]+) TB/s']
+
+[[rule]]
+id = "stack_rate_low"
+kind = "const"
+source = "table 4, l. 607"
+text = "A stack in speed grade 1 (8 GT/s) carries 0.384 TB/s."
+value = 0.384
+unit = "TB/s"
+need = ["grades"]
+places = ["model/npu_hbf_model.py#LINK['SG1'] => x / 1000000000000", 'docs/hbf_sg3_plan.md~64 / 48 GB/s \| ([\d.]+) TB/s']
+
+[[rule]]
+id = "stack_rate_mid"
+kind = "const"
+source = "table 4, l. 608"
+text = "A stack in speed grade 2 (16 GT/s) carries 1.536 TB/s."
+value = 1.536
+unit = "TB/s"
+need = ["grades"]
+places = ["model/npu_hbf_model.py#LINK['SG2'] => x / 1000000000000", 'docs/hbf_sg3_plan.md~128 / 96 GB/s \| ([\d.]+) TB/s']
+
+[[rule]]
+id = "stack_bytes"
+kind = "const"
+source = "table 3, l. 596: 512 GiB"
+text = "A stack holds 512 GiB."
+value = 549_755_813_888
+unit = "bytes"
+need = ["geometry"]
+goal = ["capacity"]
+places = ["tb/hbf_client/cost.py#STACK", "model/npu_hbf_model.py#STACK_BYTES", "model/step/package.py#DIE_GB => x * 16 * 1000000000", "model/open_models.py#STACK_GB => x * 1000000000",
+          'docs/hbf_sg3_plan.md~16 dies high, (\d+) GiB => x << 30', "rtl/hbf/hbf_pkg.sv#PAGE_W => 16 * 4096 << x"]
+
+[[rule]]
+id = "page_bytes"
+kind = "const"
+source = "table 3, l. 595"
+text = "A page, the unit of every write and of the longest burst, has 4,096 bytes."
+value = 4096
+unit = "bytes"
+need = ["write_sizes", "read_sizes", "geometry"]
+test = ["tb/hbf_wr/test_hbf_wr.py::one_page", "tb/hbf/test_hbf_read.py::pages"]
+places = ["rtl/hbf/hbf_pkg.sv#BEAT_W => 64 << x", "tb/hbf_client/cost.py#PAGE", "tb/hbf_ecc/strength.py#WORDS_PER_PAGE => 64 * x", "model/package_model.py#PAGE => x / 4",
+          'docs/hbf_sg3_plan.md~Planes per channel × (\d+) KiB => x << 10', 'docs/hbf_base_die.md~pieces of a (\d+) KiB page => x << 10']
+
+[[rule]]
+id = "id_bits"
+kind = "const"
+source = "table 11, l. 2138"
+text = "AXI IDs have 14 bits at the host's side of the base die."
+value = 14
+need = ["ucie", "read_order"]
+test = ["tb/hbf/test_hbf_read.py::id_table", "tb/hbf_wr/test_hbf_wr.py::same_id"]
+places = ["rtl/hbf/hbf_pkg.sv#ID_W", "tb/hbf_csr/ref.py#ADM => $clog2(x + 1)"]
+
+[[rule]]
+id = "address_bits"
+kind = "const"
+source = "table 11, l. 2139"
+text = "AXI addresses have 36 bits."
+value = 36
+need = ["ucie"]
+places = ["rtl/hbf/hbf_pkg.sv#ADDR_W"]
+
+[[rule]]
+id = "user_bits"
+kind = "const"
+source = "table 11, l. 2148, l. 2174"
+text = "All AXI user signals have 9 bits."
+value = 9
+need = ["ucie", "types"]
+places = ["rtl/hbf/hbf_pkg.sv#USER_W", "rtl/link/hbf_link_core.sv#USER"]
+
+[[rule]]
+id = "resp_bits"
+kind = "const"
+source = "table 11, l. 2113, l. 2126"
+text = "RRESP and BRESP have 3 bits."
+value = 3
+need = ["ucie"]
+places = ['rtl/hbf/hbf_pkg.sv~logic \[(\d+):0\]\s+RESP_OKAY => x + 1', 'rtl/hbf/hbf_route.sv~output logic \[3:0\]\[(\d+):0\]\s+b_resp => x + 1']
+
+# ==================================================================================================== sizes that we have chosen
+[[rule]]
+id = "planes"
+kind = "const"
+source = "decision R1; plan, sizes"
+text = "A channel has 128 planes: at a read time of 2 us this fills the link."
+value = 128
+need = ["geometry", "rate"]
+goal = ["nand_par", "nand_area"]
+differs = "table 3 has 16 banks per channel (l. 594). With one plane in each, a page per 2 us gives 33 GB/s, so every bank has to hold 8 planes."
+test = ["tb/hbf_top/test_hbf_rate.py::rates"]
+places = ["rtl/hbf/*.sv#PL_LG => 1 << x", "tb/hbf_client/cost.py#PLANES", "tb/hbf_blk/run.py#FULL['PL_LG'] => 1 << x",
+          'docs/hbf_base_die.md~\*\*192.0 GB/s\*\* with (\d+) planes', 'docs/hbf_sg3_plan.md~assumes 2 µs and (\d+) planes', 'docs/npu_hbf_design.md~assumes (\d+) planes', 'README.md~assumes (\d+) planes']
+
+[[rule]]
+id = "block_pages"
+kind = "const"
+source = "decision R1; plan, sizes"
+text = "A block has 1,024 pages (4 MiB)."
+value = 1024
+need = ["geometry"]
+places = ["rtl/hbf/*.sv#BLK_LG => 1 << x", "tb/hbf_client/cost.py#ROWS", "tb/hbf_blk/run.py#FULL['BLK_LG'] => 1 << x", "model/step/package.py~block: int = (\\d+)", 'docs/npu_hbf_design.md~also has blocks of ([\d,]+) pages',
+          'README.md~built for blocks of ([\d,]+) pages', 'REVIEW.md~With the ([\d,]+) pages per block', 'docs/hbf_base_die.md~a block has ([\d,]+) pages here']
+open = "A block of 1,024 pages reaches its read limit four times as fast as one of 256: with it the flash lasts 0.2 years or less, not 5. Smaller blocks or a counter for every quarter of a block are point 6 of docs/design/round2.md."
+
+[[rule]]
+id = "plane_blocks"
+kind = "const"
+source = "plan, sizes; decision, checked: 16 x 32 GiB"
+text = "The host sees 64 blocks of each plane."
+value = 64
+need = ["geometry"]
+places = ["rtl/hbf/*.sv#LB_W => 1 << x", "tb/hbf_blk/run.py#FULL['LB_W'] => 1 << x"]
+
+[[rule]]
+id = "spare_blocks"
+kind = "const"
+source = "plan, sizes; l. 2529-2531"
+text = "Every plane has 4 spare blocks."
+value = 4
+need = ["bad_blocks", "wear"]
+test = ["tb/hbf_blk/test_hbf_blk.py::spare_blocks", "tb/hbf_top/test_hbf_top.py::no_spares_left"]
+places = ["rtl/hbf/*.sv#SPARES", "tb/hbf_blk/run.py#FULL['SPARES']"]
+
+[[rule]]
+id = "zone_blocks"
+kind = "const"
+source = "plan, zones; decision, checked: zones of 1 GiB"
+text = "A zone has two blocks of every plane, 1 GiB."
+value = 2
+need = ["zones"]
+places = ["rtl/hbf/*.sv#ZB_LG => 1 << x"]
+
+[[rule]]
+id = "zones"
+kind = "const"
+source = "l. 1584-1620: a bitmap of 32 zones"
+text = "A channel has 32 zones, one for each bit of the bitmap of a Secure Erase."
+value = 32
+need = ["zones", "admin_erase"]
+test = ["tb/hbf_csr/test_cmd.py::erase", "tb/hbf_csr/test_cmd.py::remap"]
+places = ["rtl/hbf/hbf_mgt_pkg.sv#ZONES", "rtl/hbf/hbf_mgt_pkg.sv#ZN_W => 1 << x"]
+
+[[rule]]
+id = "page_address_bits"
+kind = "const"
+source = "5.7, l. 2550-2566; decision, checked: page address"
+text = "A page of a channel has a number of 23 bits: page of the block, block, plane."
+value = 23
+need = ["geometry"]
+test = ["tb/hbf_top/test_hbf_top.py::weights"]
+places = ["rtl/hbf/hbf_pkg.sv#PAGE_W"]
+
+[[rule]]
+id = "pending_units"
+kind = "const"
+source = "11.5.2.4, l. 5158; decision W2"
+text = "A channel takes 64 writes of 4 KiB at a time; the 65th gets status 0x4."
+value = 64
+need = ["pending"]
+test = ["tb/hbf_wr/test_hbf_wr.py::limit", "tb/hbf_wr/test_hbf_wr.py::limit_edge"]
+places = ["rtl/hbf/hbf_wr_core.sv#UN_LG => 1 << x", "rtl/hbf/hbf_csr_pkg.sv#I_MAXDLU", "rtl/hbf/hbf_csr_pkg.sv#I_WRCFG => x & 255"]
+
+[[rule]]
+id = "nand_read_time"
+kind = "const"
+source = "plan, times; docs/npu_hbf_design.md, section 4"
+text = "The base configuration reads a page of the array in 2 us (assumption)."
+value = 2000
+unit = "ns"
+need = ["rate"]
+goal = ["nand_par"]
+places = ["tb/hbf_boot/test_hbf_boot_time.py#TR", 'docs/hbf_base_die.md~\*\*Flash.\*\* (\d+) µs read => 1000 * x', 'docs/hbf_sg3_plan.md~assumes (\d+) µs and 128 planes => 1000 * x', 'README.md~planes per channel and a tR of (\d+) µs => 1000 * x']
+
+[[rule]]
+id = "nand_program_time"
+kind = "const"
+source = "plan, times"
+text = "A page is programmed in 75 us (assumption)."
+value = 75_000
+unit = "ns"
+need = ["write_answer"]
+test = ["tb/hbf_wr/test_wr_rate.py::program"]
+places = ["tb/hbf_boot/test_hbf_boot_time.py#TPROG", 'docs/hbf_base_die.md~2 µs read, (\d+) µs program => 1000 * x', 'docs/npu_hbf_design.md~tested with (\d+) µs to program => 1000 * x']
+
+[[rule]]
+id = "nand_erase_time"
+kind = "const"
+source = "plan, times"
+text = "A block is erased in 3 ms (assumption)."
+value = 3_000_000
+unit = "ns"
+need = ["admin_erase"]
+places = ["tb/hbf_boot/test_hbf_boot_time.py#TERS", 'docs/hbf_base_die.md~75 µs program, (\d+) ms erase => 1000000 * x', 'docs/npu_hbf_design.md~program a page and (\d+) ms to erase => 1000000 * x']
+
+[[rule]]
+id = "nand_start_time"
+kind = "const"
+source = "plan, core die pins: 100 us after power-up, 10 us later"
+text = "The core dies are ready 100 us after power-up (assumption)."
+value = 100_000
+unit = "ns"
+need = ["nand_init"]
+places = ["tb/hbf_boot/test_hbf_boot_time.py#TUP"]
+
+[[rule]]
+id = "nand_reset_time"
+kind = "const"
+source = "plan, core die pins: 100 us after power-up, 10 us later"
+text = "The core dies are ready 10 us after a RESET command (assumption)."
+value = 10_000
+unit = "ns"
+need = ["nand_init"]
+places = ["tb/hbf_boot/test_hbf_boot_time.py#TRST"]
+
+[[rule]]
+id = "read_limit"
+kind = "const"
+source = "decision, registers of this product (RDLIM); l. 2336-2339"
+text = "After 500,000 reads a block should be written again."
+value = 500_000
+unit = "reads"
+need = ["read_count", "refresh"]
+goal = ["wear"]
+test = ["tb/hbf_blk/test_hbf_blk.py::read_too_often_too_late", "tb/hbf_blk/test_hbf_blk.py::limit_lowered"]
+places = ["rtl/hbf/hbf_csr_pkg.sv#I_RDLIM", 'tb/hbf_client/test_day.py~fw.RDLIM, (\d+_?\d*)\)', "model/step/package.py~reads: float = ([\\de]+)", 'README.md~pages and a limit of ([\d,]+) reads',
+          'REVIEW.md~and the limit of ([\d,]+) reads', 'docs/npu_hbf_design.md~([\d,]+) in the base die, which also has blocks', 'docs/hbf_base_die.md~After ([\d,]+) reads \(value after reset\)']
+open = "An assumption. The literature counts with 1,000,000 reads of a block of 256 pages."
+
+[[rule]]
+id = "rated_cycles"
+kind = "const"
+source = "decision R2; table 33, l. 4621-4626: product specific"
+text = "A block stands 50,000 programs and erases."
+value = 50_000
+unit = "cycles"
+need = ["wear"]
+goal = ["wear"]
+places = ["rtl/hbf/hbf_csr*.sv#PEC_LIMIT", "model/step/package.py~cycles: float = ([\\de]+)", 'docs/npu_hbf_design.md~\(([\d,]+) writes per block', 'docs/hbf_base_die.md~our lifetime counts on ([\d,]+)']
+open = "Both numbers are assumptions, but the lifetime in the documents counts with twice as many cycles as MAXPEC tells the host: with 50,000 it is half as long."
+
+[[rule]]
+id = "read_energy"
+kind = "const"
+source = "assumption: arXiv 2607.10186, published range 6.1 to 20"
+text = "Reading takes 8 pJ per bit."
+value = 8
+unit = "pJ/bit"
+need = ["heat"]
+goal = ["cool"]
+places = ["model/explore.py#PJ_HBF", 'tb/hbf_boot/heat_loop.py~as heat of the flash: (\d+) in the flash', "model/heat.py~\"read energy\": \\(([\\d.]+)", 'docs/heat.md~(\d+) pJ per bit that is read, measured',
+          'docs/npu_hbf_design.md~\| HBF reads \|[^|]*\|[^|]*\| (\d+) pJ/bit', 'README.md~at the stack and (\d+) pJ per bit read']
+
+[[rule]]
+id = "heat_rate"
+kind = "const"
+source = "model/heat.py: the middle of 400 draws, 0.47 to 0.79; nobody has measured it; decision d_heat"
+text = "For hours a stack of 16 dies may be read at 0.6 TB/s: the hottest place of its flash then has 85 C, with liquid of 35 C and 8 pJ per bit."
+value = 0.6
+unit = "TB/s"
+need = ["heat"]
+goal = ["cool"]
+metric = ["heat_limit_own"]
+places = ["model/step/package.py~HEAT = \\{\\(?16(?:, 85\\))?: ([\\d.]+)", 'README.md~sets the speed and not the circuit: ([\d.]+) TB/s per stack', 'README.md~For hours, 16 dies, hottest flash at 85 °C\*\* \| \*\*([\d.]+)\*\*',
+          'REVIEW.md~a stack of 16 dies can be read at about ([\d.]+) TB/s', 'docs/heat.md~\| 16 dies, hottest flash at 85 °C \| \*\*([\d.]+)\*\*', 'docs/npu_hbf_design.md~such a stack can be read at about ([\d.]+) TB/s']
+
+[[rule]]
+id = "heat_rate_calculated"
+kind = "limit"
+source = "rule heat_rate, rounded to one digit"
+text = "The speed for hours is the one that model/heat.py has calculated."
+file = "results/heat.json"
+key = ["lasting_tbs", "16 dies", "middle"]
+unit = "TB/s"
+min = 0.55
+max = 0.65
+need = ["heat"]
+goal = ["cool"]
+metric = ["heat_limit_own"]
+
+# ==================================================================================================== error correction
+[[rule]]
+id = "ecc_corrects"
+kind = "const"
+source = "table 33, l. 4617: UBER 1e-16; plan, error correction"
+text = "The code corrects up to 6 wrong cells in the code word of 64 bytes."
+value = 6
+need = ["ecc"]
+test = ["tb/hbf_ecc/test_ecc.py::test_random_1_to_6", "tb/hbf_ecc/test_ecc.py::test_seven"]
+places = ["rtl/hbf_ecc/bch_code_pkg.sv#T", "tb/hbf_ecc/bch_ref.py#T", "tb/hbf_ecc/strength.py#T", 'docs/hbf_base_die.md~up to (\d+) wrong cells in 576']
+
+[[rule]]
+id = "ecc_word_cells"
+kind = "const"
+source = "plan, error correction"
+text = "A code word takes 576 cells: 512 of data, 60 of the code, 1 parity, 3 that are 0."
+value = 576
+need = ["ecc"]
+places = ["rtl/hbf/hbf_pkg.sv#CW_W", "rtl/hbf_ecc/bch_code_pkg.sv#CW", 'docs/hbf_base_die.md~wrong cells in (\d+)']
+
+[[rule]]
+id = "ecc_field"
+kind = "const"
+source = "plan, error correction"
+text = "The code works in the field of 2^10 elements with the polynomial x^10 + x^3 + 1."
+value = 0x409
+need = ["ecc"]
+places = ["rtl/hbf_ecc/bch_code_pkg.sv#PRIM", "tb/hbf_ecc/bch_ref.py#PRIM"]
+
+[[rule]]
+id = "ecc_erased_zeros"
+kind = "const"
+source = "l. 2387-2389; plan, error correction"
+text = "A word with at most 8 cells that are 0 counts as erased."
+value = 8
+need = ["ecc", "read_status"]
+test = ["tb/hbf_ecc/test_ecc.py::test_erased", "tb/hbf_ecc/test_ecc.py::test_programmed_never_erased"]
+places = ["rtl/hbf_ecc/bch_code_pkg.sv#ZMAX", "tb/hbf_ecc/bch_ref.py#ZMAX"]
+
+# ==================================================================================================== agreements between blocks
+[[rule]]
+id = "reads_under_way"
+kind = "const"
+source = "plan, link; l. 2954-2967"
+text = "The link hands on 64 reads of each port at a time."
+value = 64
+need = ["read_order"]
+places = ["rtl/hbf/hbf_base_die*.sv#RD_MO", "rtl/link/*.sv#RD_MO"]
+
+[[rule]]
+id = "writes_under_way"
+kind = "const"
+source = "decision 7; decision 12:51, point 2"
+text = "The base die builds its link for 128 writes of a port that are under way; a page in 64 single writes needs 64 of them."
+value = 128
+need = ["write_sizes", "collect"]
+test = ["tb/link/test_link.py::page_in_single_writes", "tb/hbf_die/test_die_link.py::test_link_single_writes"]
+places = ["rtl/hbf/hbf_base_die*.sv#WR_MO"]
+
+[[rule]]
+id = "read_waits_for_write"
+kind = "const"
+source = "decision 06:23, csr 1"
+text = "A read waits 256 cycles for an older write to its page at the same port, then it is answered with 0xA."
+value = 256
+unit = "cycles"
+need = ["raw"]
+test = ["tb/hbf_csr/test_route.py::read_does_not_wait_for_ever", "tb/hbf_csr/test_route.py::read_after_write"]
+places = ["rtl/hbf/hbf_route.sv#WAIT_LG => 1 << x"]
+
+[[rule]]
+id = "admin_id"
+kind = "const"
+source = "l. 1460-1462; decision 06:23, csr 3"
+text = "The AXI ID kept for ADMIN commands has all bits set."
+value = 0x3FFF
+need = ["admin_reg", "read_order"]
+test = ["tb/hbf_csr/test_route.py::admin_passes_slow_flash"]
+places = ["rtl/hbf/hbf_*.sv#ADM_ID", "tb/hbf_csr/ref.py#ADM"]
+
+[[rule]]
+id = "reset_key"
+kind = "const"
+source = "l. 3111-3115"
+text = "Only a write of 0x484246 (\"HBF\") to BUCR[31:8] starts a reset."
+value = 0x484246
+need = ["soft_reset"]
+test = ["tb/hbf_csr/test_cmd.py::reset_command", "tb/hbf_die/test_die.py::test_bucr"]
+places = ["rtl/hbf/hbf_csr_regs.sv#KEY", "tb/hbf_die/host.py#RESET_KEY => x >> 8"]
+
+[[rule]]
+id = "stop_time_limit"
+kind = "const"
+source = "decision D13; decision R3"
+text = "A reset or a loss of power waits at most 5 ms for the tables to be saved."
+value = 5
+unit = "ms"
+need = ["resets", "stop"]
+test = ["tb/hbf_die/test_rst.py::test_rst_tables"]
+places = ["rtl/hbf/hbf_rst.sv#T_DRAIN => x / 200000", "rtl/hbf/hbf_base_die.sv#T_DRAIN => x / 200000"]
+
+[[rule]]
+id = "reset_pulse"
+kind = "const"
+source = "table 23, l. 3530: tRSTF 100 ns"
+text = "A pulse at RESETBD_n counts from 21 cycles of the reference clock on (105 ns at 200 MHz)."
+value = 21
+unit = "cycles"
+need = ["resets"]
+test = ["tb/hbf_die/test_rst.py::test_rst_pins"]
+places = ["rtl/hbf/hbf_rst.sv#FILTER", "tb/hbf_die/test_rst.py#FILTER"]
+
+[[rule]]
+id = "always_on_clock"
+kind = "const"
+source = "decision D13: 1,000,000 cycles at 200 MHz"
+text = "The always-on part counts its times at 200 MHz; at a slower reference clock they get longer, never shorter."
+value = 200
+unit = "MHz"
+need = ["always_on", "resets"]
+test = ["tb/hbf_die/test_review_rst.py::test_review_200mhz", "tb/hbf_die/test_review_rst.py::test_review_100mhz"]
+places = ['docs/hbf_base_die.md~which has a clock of (\d+) MHz', 'rtl/hbf/hbf_rst.sv~100 to (\d+) MHz', 'docs/design/hbf_die.md~[Rr]eference clock[^.\n]*?(\d+) MHz']
+
+[[rule]]
+id = "sideband_credits"
+kind = "const"
+source = "plan, sideband"
+text = "Each side of the sideband may have 4 requests under way."
+value = 4
+need = ["sideband"]
+places = ["rtl/hbf/hbf_sbreg_pkg.sv#SB_CREDITS", "rtl/ucie/ucie_adapter_pkg.sv#SB_CREDITS"]
+
+[[rule]]
+id = "read_counter_bits"
+kind = "const"
+source = "decision, checked: widths of phy_t"
+text = "The reads of a physical block are counted in 20 bits."
+value = 20
+need = ["read_count"]
+places = ["rtl/hbf/hbf_mgt_pkg.sv#RDC_W", "tb/hbf_blk/fields.py#RDC_W", "tb/hbf_blk/model.py#FULL => $clog2(x + 1)", "tb/hbf_boot/ref_boot.py#PHY[0][1]"]
+
+[[rule]]
+id = "wear_counter_bits"
+kind = "const"
+source = "decision, checked: widths of phy_t"
+text = "The erase cycles of a physical block are counted in 16 bits."
+value = 16
+need = ["wear"]
+places = ["rtl/hbf/hbf_mgt_pkg.sv#PEC_W", "tb/hbf_boot/ref_boot.py#PHY[1][1]"]
+
+[[rule]]
+id = "physical_block_bits"
+kind = "const"
+source = "plan, tables"
+text = "A physical block of a plane has a number of 7 bits."
+value = 7
+need = ["bad_blocks"]
+places = ["rtl/hbf/hbf_mgt_pkg.sv#PB_W", "tb/hbf_blk/fields.py#PB_W", "tb/hbf_boot/ref_boot.py#MAP[1][1]"]
+
+[[rule]]
+id = "table_magic"
+kind = "const"
+source = "plan, saved tables"
+text = "A saved copy of the tables begins with \"HBFT\"."
+value = 0x48424654
+need = ["nand_init"]
+places = ["rtl/hbf/hbf_boot_pkg.sv#MAGIC", "tb/hbf_boot/ref_boot.py#MAGIC"]
+
+[[rule]]
+id = "table_version"
+kind = "const"
+source = "plan, saved tables"
+text = "The form of the saved tables has version 1."
+value = 1
+need = ["nand_init"]
+places = ["rtl/hbf/hbf_boot_pkg.sv#VERSION", "tb/hbf_boot/ref_boot.py#VERSION"]
+
+[[rule]]
+id = "table_planes"
+kind = "const"
+source = "plan, saved tables; notes of hbf_boot: eight planes"
+text = "The saved tables lie in 8 planes, each with a block of its own for them."
+value = 8
+need = ["nand_init"]
+places = ["rtl/hbf/hbf_boot.sv#TP_LG => 1 << x", 'rtl/hbf/hbf_mgt_pkg.sv~used on planes 0 (?:and|to) (\d+) only => x + 1']
+
+[[rule]]
+id = "lookup_delay"
+kind = "const"
+source = "plan, core die pins: exactly 1 cycle later"
+text = "The block table answers a read exactly 1 cycle after the question."
+value = 1
+unit = "cycles"
+need = ["read_count", "raw"]
+places = ['rtl/hbf/hbf_blk.sv~flags for the read path, (\w+) cycle']
+
+[[rule]]
+id = "lookup_delay_at_the_pins"
+kind = "const"
+source = "layout of the channel, decision of 25 December, 07:01: registers in the long ways"
+text = "At the pins of the read path and of the write path the answers of the look-ups stand exactly 4 cycles after the question."
+value = 4
+unit = "cycles"
+need = ["read_count", "raw"]
+places = ["rtl/hbf/hbf_rd_core.sv#LK_LAT", 'rtl/hbf/hbf_wr_core.sv~pw_hit, +// both (\d+) cycles later', 'rtl/hbf/hbf_channel.sv~exactly (\d+) cycles after lk_valid']
+
+[[rule]]
+id = "place_delay"
+kind = "const"
+source = "plan, core die pins: exactly 2 cycles later"
+text = "The block table tells the physical block of a page exactly 2 cycles after the question of the command bus."
+value = 2
+unit = "cycles"
+need = ["nand_cmd"]
+places = ['rtl/hbf/hbf_blk.sv~where is this page\? exactly (\d+) cycles later', "rtl/hbf/hbf_cmd.sv#MR_LAT"]
+
+# ==================================================================================================== codes of the specification
+[[rule]]
+id = "command_type"
+kind = "code"
+source = "table 8, l. 1378-1387, l. 1408-1416"
+text = "AxUSER[1:0] says what a command is for; the answer repeats it in xUSER[1:0]."
+codes = {flash = 0, scratchpad = 1, admin = 2, reserved = 3}
+need = ["types", "scratchpad"]
+test = ["tb/hbf_csr/test_cmd.py::unknown", "tb/hbf_csr/test_route.py::mixed"]
+[[rule.place]]
+file = "tb/hbf_client/host.py"
+names = "admin=ADMIN admin=MMIO&3"
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+find = 'h_flash\(a[rw]\.user\[1:0\] == (2.b\d+)\)'
+are = "flash"
+
+[[rule]]
+id = "read_status"
+kind = "code"
+source = "table 12, l. 2316-2421"
+text = "RUSER[5:2] tells how a read ended."
+codes = {ok = 0, address = 1, restricted = 2, field = 3, lost = 4, corrected = 5, retry = 6, erased = 7, retired = 8, blocked = 9, pending = 10}
+reserved = [11, 12]
+vendor = [13, 14, 15]
+need = ["read_status", "retry", "raw"]
+test = ["tb/hbf/test_hbf_read.py::codes", "tb/hbf_top/test_hbf_top.py::read_codes"]
+[[rule.place]]
+file = "rtl/hbf/hbf_pkg.sv"
+names = "ok=ST_OK address=ST_ADDR field=ST_FIELD lost=ST_UECC corrected=ST_CECC retry=ST_RETRY erased=ST_ERASED retired=ST_DEAD blocked=ST_BLOCKED pending=ST_PENDW"
+only = 'ST_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+names = "restricted=ST_RESTR"
+[[rule.place]]
+file = "rtl/hbf_rd_lane_ctl.sv"
+names = "ok=ST_OK restricted=ST_OFF lost=ST_UECC corrected=ST_CECC retry=ST_RETRY blocked=ST_BLOCKED pending=ST_PENDING"
+only = 'ST_\w+'
+[[rule.place]]
+file = "tb/hbf/ref.py"
+names = "ok=OK address=ADDR field=FIELD lost=UECC corrected=CECC retry=RETRY erased=ERASED retired=DEAD blocked=BLOCKED pending=PENDW"
+[[rule.place]]
+file = "tb/hbf_top/ref_top.py"
+names = "ok=OK address=ADDR restricted=BUSY field=FIELD lost=UECC corrected=CECC retry=RETRY erased=ERASED retired=RETIRED blocked=SEVERE pending=PENDW"
+[[rule.place]]
+file = "tb/hbf_client/host.py"
+names = "ok=R_OK address=R_ADDR restricted=R_OFF field=R_FIELD lost=R_LOST corrected=R_WORN retry=R_AGAIN erased=R_BLANK retired=R_GONE blocked=R_HOT pending=R_PENDING"
+only = 'R_[A-Z]+'
+
+[[rule]]
+id = "read_info"
+kind = "code"
+source = "table 12, l. 2335-2411"
+text = "RUSER[8:6] says more: too many reads or poor health with 0x4 and 0x5, what is retired with 0x8, 1 with 0x9."
+codes = {count = 1, health = 2, block = 1, severe = 1}
+need = ["read_status", "read_count"]
+test = ["tb/hbf/test_hbf_read.py::codes", "tb/hbf_blk/test_hbf_blk.py::read_too_often_too_late"]
+[[rule.place]]
+file = "rtl/hbf/hbf_pkg.sv"
+names = "count=INF_COUNT health=INF_HEALTH block=INF_BLOCK severe=INF_SEVERE"
+only = 'INF_\w+'
+
+[[rule]]
+id = "refusal_info"
+kind = "code"
+source = "l. 2328-2330: vendor-specific info; decision T5"
+text = "Status 0x2 of a read and 0xD of a write say in the info why flash is closed."
+codes = {off = 1, starting = 2, stopping = 3, dead = 4}
+need = ["read_status", "stop"]
+test = ["tb/hbf_csr/test_route.py::not_ready", "tb/hbf_csr/test_route.py::on_and_off"]
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+match = 'info (\d): EN is 0'
+is = "off"
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+match = 'off_info = fatal \? (3.d\d)'
+is = "dead"
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+match = 'off_info = fatal \? 3.d\d : run \? (3.d\d)'
+is = "off"
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+match = 'shst != 2.d0 \? (3.d\d) : 3.d\d;'
+is = "stopping"
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+match = 'shst != 2.d0 \? 3.d\d : (3.d\d);'
+is = "starting"
+
+[[rule]]
+id = "write_status"
+kind = "code"
+source = "table 13, l. 2433-2547; decisions W1 to W3"
+text = "BUSER[8:2] tells how a write ended: status + 16 x info."
+codes = {ok = 0x00, address = 0x01, overlap = 0x02, field = 0x03, too_many = 0x04, too_late = 0x05, page_skipped = 0x16, page_before_failed = 0x26, program_failed = 0x07, block_retired = 0x18, severe = 0x19, stopped = 0x3D}
+reserved = [10, 11, 12]
+vendor = [13, 14, 15]
+need = ["write_answer", "write_order", "program_fail", "pending", "collect", "bad_blocks"]
+test = ["tb/hbf_wr/test_hbf_wr.py::fields", "tb/hbf_wr/test_hbf_wr.py::skipped", "tb/hbf_wr/test_hbf_wr.py::twice", "tb/hbf_wr/test_hbf_wr.py::limit", "tb/hbf_wr/test_hbf_wr.py::late",
+        "tb/hbf_wr/test_hbf_wr.py::program_fails", "tb/hbf_top/test_hbf_top.py::write_codes"]
+[[rule.place]]
+file = "rtl/hbf/hbf_wr_pkg.sv"
+names = "ok=C_OK address=C_ADDR overlap=C_OVER field=C_FIELD too_many=C_LIMIT too_late=C_TIME page_skipped=C_SKIP page_before_failed=C_PREV program_failed=C_PROG severe=C_HEAT stopped=C_STOP"
+only = 'C_\w+'
+[[rule.place]]
+file = "tb/hbf_wr/ref_wr.py"
+names = "ok=OK address=ADDR overlap=OVER field=FIELD too_many=LIMIT too_late=TIME page_skipped=SKIP page_before_failed=PREV program_failed=PROG block_retired=DEAD severe=HEAT stopped=STOP"
+keys = "NAMES"
+[[rule.place]]
+file = "tb/hbf_top/ref_top.py"
+names = "overlap=W_OVER field=W_FIELD too_many=W_MANY too_late=W_TIME page_skipped&15=W_ORDER program_failed=W_PROG block_retired&15=W_SPARE severe&15=W_SEVERE stopped&15=W_VENDOR"
+only = 'W_\w+'
+[[rule.place]]
+file = "tb/hbf_client/host.py"
+names = "ok=W_OK address=W_ADDR overlap=W_TWICE field=W_FIELD too_many=W_FULL too_late=W_TIME page_skipped&15=W_ORDER program_failed=W_FAIL block_retired&15=W_NOSPARE severe&15=W_HOT stopped&15=W_OFF"
+only = 'W_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_route.sv"
+names = "stopped&15=ST_WOFF"
+
+[[rule]]
+id = "axi_resp"
+kind = "code"
+source = "tables 10 and 11, l. 2113, l. 2126; AXI"
+text = "xRESP is 2 (SLVERR) with every status that brings no valid data, 0 with 0x0 and 0x5."
+codes = {okay = 0, slverr = 2}
+need = ["read_status"]
+test = ["tb/hbf/test_hbf_read.py::codes"]
+[[rule.place]]
+file = "rtl/hbf/hbf_pkg.sv"
+names = "okay=RESP_OKAY slverr=RESP_SLVERR"
+only = 'RESP_\w+'
+
+[[rule]]
+id = "admin_opcode"
+kind = "code"
+source = "table 9, l. 1465-1491"
+text = "AxADDR[7:0] of an ADMIN command is its opcode; 256 is added here for the commands on the write channel."
+codes = {set_feature = 0x101, get_feature = 0x002, secure_erase = 0x103, get_log_page = 0x004, bist = 0x107, zone_remapping = 0x108, ucie_errors = 0x009, reduced_capacity = 0x00A, register_read = 0x020, register_write = 0x120}
+need = ["admin_feature", "admin_erase", "admin_log", "admin_bist", "zones", "admin_ucie", "reduced", "admin_reg"]
+test = ["tb/hbf_csr/test_cmd.py::unknown", "tb/hbf_csr/test_cmd.py::random_commands"]
+[[rule.place]]
+file = "rtl/hbf/hbf_csr.sv"
+all = '\{(1.b[01], 8.h[0-9A-F]{2})\}(?=[^\n]*(?::|,))'
+[[rule.place]]
+file = "rtl/hbf/hbf_csr.sv"
+all = '^// +0x([0-9A-F]{2}) [A-Za-z]'
+low = 8
+
+[[rule]]
+id = "admin_answer"
+kind = "code"
+source = "l. 1517-1523, l. 1564-1567, l. 1621-1627, l. 1675-1681, l. 1746-1756, l. 1834-1842, l. 1898-1911, l. 1982-1989; decisions R5, R7, R8"
+text = "What the ADMIN commands answer: status + 16 x info; 1 to 3 as the text of each command says, 0x4 with an info of ours."
+codes = {good = 0x00, first = 0x01, second = 0x02, third = 0x03, not_host_levelled = 0x05, not_ready = 0x24, no_answer = 0x34, job_failed = 0x44, wrong_length = 0x54, other_job = 0x64, exchange_beside_job = 0x66, reads_do_not_end = 0x36}
+need = ["admin_feature", "admin_erase", "admin_log", "zones", "reduced", "admin_reg"]
+test = ["tb/hbf_csr/test_cmd.py::erase", "tb/hbf_csr/test_cmd.py::remap", "tb/hbf_csr/test_cmd.py::log_pages", "tb/hbf_csr/test_cmd.py::bist_and_capacity", "tb/hbf_csr/test_cmd.py::nobody_answers",
+        "tb/hbf_csr/test_regs.py::features"]
+[[rule.place]]
+file = "rtl/hbf/hbf_csr.sv"
+names = "good=C_OK first=C_1 second=C_2 third=C_3 not_host_levelled=C_5 not_ready=C_READY no_answer=C_MUTE wrong_length=C_LEN other_job=C_BUSY exchange_beside_job=C_JOB"
+only = 'C_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_csr_job.sv"
+names = "good=C_OK not_ready=C_READY no_answer=C_MUTE job_failed=C_FAIL reads_do_not_end=C_OLD"
+only = 'C_\w+'
+[[rule.place]]
+file = "tb/hbf_csr/ref.py"
+names = "not_ready>>4=UNREADY no_answer>>4=MUTE job_failed>>4=FAILED wrong_length>>4=LENGTH other_job>>4=BUSY"
+
+[[rule]]
+id = "sideband_answer"
+kind = "code"
+source = "5.8; UCIe, completions"
+text = "Status of a completion on the sideband."
+codes = {good = 0, unsupported = 1, abort = 4, too_late = 6}
+need = ["sideband"]
+test = ["tb/hbf_die/test_die.py::test_sideband_packets"]
+[[rule.place]]
+file = "rtl/hbf/hbf_sbreg_pkg.sv"
+names = "good=SC_OK unsupported=SC_UR abort=SC_CA too_late=SC_TIME"
+only = 'SC_\w+'
+[[rule.place]]
+file = "tb/hbf_die/host.py"
+names = "good=SC_OK unsupported=SC_UR abort=SC_CA too_late=SC_TIME"
+only = 'SC_\w+'
+
+[[rule]]
+id = "fdi_state"
+kind = "code"
+source = "5.1; UCIe, states of the FDI"
+text = "The states that the adapter shows to the protocol layer."
+codes = {reset = 0, active = 1, pmnak = 3, link_reset = 9, link_error = 10, retrain = 11, disabled = 12}
+need = ["ucie", "resets"]
+test = ["tb/ucie/adapter/test_ucie_adapter.py::bring_up", "tb/link/test_link.py::link_lost"]
+[[rule.place]]
+file = "rtl/ucie/ucie_adapter_pkg.sv"
+names = "reset=ST_RESET active=ST_ACTIVE pmnak=ST_PMNAK link_reset=ST_LINKRESET link_error=ST_LINKERROR retrain=ST_RETRAIN disabled=ST_DISABLED"
+only = 'ST_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_fdi.sv"
+names = "reset=ST_RESET active=ST_ACTIVE link_error=ST_ERROR retrain=ST_RETRAIN"
+only = 'ST_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+names = "active=FDI_ACTIVE link_error=FDI_ERROR retrain=FDI_RETRAIN"
+only = 'FDI_\w+'
+[[rule.place]]
+file = "tb/hbf_die/host.py"
+names = "active=ST_ACTIVE link_error=ST_ERROR retrain=ST_RETRAIN"
+only = 'ST_\w+'
+[[rule.place]]
+file = "tb/ucie/adapter/adapter_lib.py"
+names = "reset=RESET active=ACTIVE link_error=LINKERROR retrain=RETRAIN"
+
+# ==================================================================================================== codes of our own
+[[rule]]
+id = "flash_command"
+kind = "code"
+source = "plan, core die pins"
+text = "Commands to the core dies."
+codes = {sense = 0, program = 1, erase = 2, drop = 3, reset = 4}
+need = ["nand_cmd"]
+test = ["tb/hbf_blk/test_hbf_cmd.py::one_by_one", "tb/hbf_blk/test_hbf_cmd.py::traffic"]
+[[rule.place]]
+file = "rtl/hbf/hbf_pkg.sv"
+names = "sense=OP_SENSE program=OP_PROG erase=OP_ERASE drop=OP_DROP"
+only = 'OP_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_mgt_pkg.sv"
+names = "reset=OP_RESET"
+only = 'OP_\w+'
+[[rule.place]]
+file = "tb/hbf_boot/nand_full.sv"
+names = "sense=SENSE program=PROG erase=ERASE drop=DROP reset=RESET"
+[[rule.place]]
+file = "tb/hbf/nand_model.sv"
+names = "sense=SENSE program=PROG erase=ERASE drop=DROP"
+[[rule.place]]
+file = "tb/hbf_blk/test_hbf_cmd.py"
+names = "sense=SENSE program=PROG erase=ERASE drop=DROP reset=RESET"
+[[rule.place]]
+file = "tb/hbf_boot/test_hbf_boot.py"
+names = "sense=SENSE program=PROG erase=ERASE reset=RESET"
+
+[[rule]]
+id = "table_request"
+kind = "code"
+source = "plan, write path and block table"
+text = "What the write path asks the block table."
+codes = {ask = 0, open = 1, done = 2, fail = 3, erase_fail = 4}
+need = ["write_order", "program_fail"]
+test = ["tb/hbf_blk/test_hbf_blk.py::write_path_out_of_order", "tb/hbf_blk/test_hbf_blk.py::random_traffic"]
+[[rule.place]]
+file = "rtl/hbf/hbf_mgt_pkg.sv"
+names = "ask=WB_ASK open=WB_OPEN done=WB_DONE fail=WB_FAIL erase_fail=WB_ERFAIL"
+only = 'WB_\w+'
+[[rule.place]]
+file = "tb/hbf_blk/model.py"
+names = "ask=ASK open=OPEN done=DONE fail=FAIL erase_fail=ERFAIL"
+
+[[rule]]
+id = "table_job"
+kind = "code"
+source = "plan, jobs of ADMIN commands; decision K10"
+text = "Jobs of the block table."
+codes = {swap = 0, erase = 1, clear = 2, free = 3}
+need = ["zones", "admin_erase", "reduced"]
+test = ["tb/hbf_blk/test_hbf_blk.py::jobs", "tb/hbf_csr/test_cmd.py::jobs_of_ctrl"]
+[[rule.place]]
+file = "rtl/hbf/hbf_mgt_pkg.sv"
+names = "swap=AD_SWAP erase=AD_ERASE clear=AD_CLEAR"
+only = 'AD_\w+'
+[[rule.place]]
+file = "rtl/hbf/hbf_blk_eng.sv"
+names = "free=AD_FREE"
+[[rule.place]]
+file = "rtl/hbf/hbf_csr_job.sv"
+names = "free=AD_FREE"
+[[rule.place]]
+file = "tb/hbf_blk/model.py"
+names = "swap=SWAP erase=ERASE clear=CLEAR free=LETGO"
+
+[[rule]]
+id = "block_state"
+kind = "code"
+source = "plan, tables"
+text = "State of a physical block in the tables."
+codes = {free = 0, used = 1, bad = 2, table = 3}
+need = ["bad_blocks", "wear"]
+[[rule.place]]
+file = "rtl/hbf/hbf_mgt_pkg.sv"
+names = "free=PB_FREE used=PB_USED bad=PB_BAD table=PB_TABLE"
+only = 'PB_[A-Z]\w+'
+[[rule.place]]
+file = "tb/hbf_blk/model.py"
+names = "free=FREE used=USED bad=BAD table=TABLE"
+[[rule.place]]
+file = "tb/hbf_boot/ref_boot.py"
+names = "free=FREE used=USED bad=BAD table=TABLE"
+
+[[rule]]
+id = "event_kind"
+kind = "code"
+source = "plan, events; 5.2.4.4"
+text = "Kinds of events in the error log; the same numbers are the causes 1 to 10 of the interrupt."
+codes = {read = 1, program = 2, erase = 3, rewrite = 4, retired = 5, spare = 6, heat = 7, link = 8, tables = 9, job = 10}
+need = ["admin_log", "irq"]
+test = ["tb/hbf_csr/test_log.py::errors_of_all_sources"]
+[[rule.place]]
+file = "rtl/hbf/hbf_mgt_pkg.sv"
+names = "read=EV_READ program=EV_PROG erase=EV_ERASE rewrite=EV_REFRESH retired=EV_RETIRE spare=EV_SPARE heat=EV_HEAT link=EV_LINK tables=EV_TABLE job=EV_JOB"
+only = 'EV_\w+'
+[[rule.place]]
+file = "tb/hbf_blk/model.py"
+names = "erase=EV_ERASE rewrite=EV_REFRESH retired=EV_RETIRE spare=EV_SPARE job=EV_JOB"
+only = 'EV_\w+'
+[[rule.place]]
+file = "tb/hbf_client/host.py"
+names = "read=E_READ program=E_PROG erase=E_ERASE rewrite=E_WORN retired=E_GONE spare=E_SPARE heat=E_HEAT link=E_LINK tables=E_TABLE job=E_JOB"
+only = 'E_\w+'
+
+[[rule]]
+id = "interrupt_cause"
+kind = "code"
+source = "plan, interrupt; table 11, l. 2137"
+text = "Bits of ISTAT and IMASK."
+codes = {dropped = 0, read = 1, program = 2, erase = 3, rewrite = 4, retired = 5, spare = 6, heat = 7, link = 8, tables = 9, job = 10, ready = 11, stopped = 12, dead = 13, snapshot = 14}
+need = ["irq"]
+test = ["tb/hbf_csr/test_log.py::interrupt"]
+[[rule.place]]
+file = "tb/hbf_client/host.py"
+names = "dropped=C_DROPPED read=C_LOST program=C_PROG erase=C_ERASE rewrite=C_WORN retired=C_GONE spare=C_SPARE heat=C_HEAT link=C_LINK tables=C_TABLE job=C_JOB ready=C_READY stopped=C_STOPPED dead=C_DEAD snapshot=C_SNAP"
+only = 'C_\w+'
+
+[[rule]]
+id = "start_kind"
+kind = "code"
+source = "decision R12; STAT.START; decision 08:50, point 7"
+text = "How the last start went (STAT.START)."
+codes = {running = 0, new_device = 1, contents_lost = 2, contents_kept = 3, warm = 4, from_marks = 5}
+need = ["power_up", "nand_init"]
+test = ["tb/hbf_boot/test_hbf_boot.py::first_start", "tb/hbf_boot/test_hbf_boot.py::service", "tb/hbf_top/test_hbf_top.py::first_start"]
+[[rule.place]]
+file = "tb/hbf_client/host.py"
+keys = "START"
+[[rule.place]]
+file = "tb/hbf_boot/test_hbf_boot.py"
+names = "new_device=NEWDEV contents_lost=LOST contents_kept=KEPT warm=WARM from_marks=FROM_MARKS"
+
+[[rule]]
+id = "link_event"
+kind = "code"
+source = "plan, events; decision of 25 December 15:30"
+text = "Code of an event of kind 8 (link)."
+codes = {up = 1, retrain = 2, phy = 3, protocol = 4, capabilities = 5, time = 6, retry = 7, inside = 8, packet = 9, soft_00 = 10, soft_01 = 11, partner_reset = 12}
+need = ["admin_log", "ucie"]
+test = ["tb/hbf_die/test_die.py::test_bucr", "tb/hbf_die/test_die.py::test_link_error"]
+open = "The counter NLINK of the log leaves code 12 out: point 3 of docs/design/round2.md."
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = 'now\[(\d+)\]\s+= e_state == FDI_ACTIVE'
+are = "up"
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = 'now\[(\d+)\]\s+= e_state == FDI_RETRAIN'
+are = "retrain"
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = 'now\[(\d+)\]\s+= k_error'
+are = "inside"
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = 'now\[(\d+)\]\s+= ev_bad'
+are = "packet"
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = 'now\[(\d+)\]\s+= all_on && e_known && !e_adp'
+are = "soft_00"
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = 'now\[(\d+)\]\s+= all_on && e_known && !e_link'
+are = "soft_01"
+[[rule.place]]
+file = "rtl/hbf/hbf_base_die_ch.sv"
+find = "now\\[(\\d+)\\]\\s+= failed && e_cause == 3'd6"
+are = "partner_reset"
+[[rule.place]]
+file = "rtl/hbf/hbf_log.sv"
+find = "e\\.code == (4'd\\d+)\\)\\s+c_train"
+are = "retrain"
+
+[[rule]]
+id = "table_event"
+kind = "code"
+source = "plan, saved tables"
+text = "Code of an event of kind 9 (tables)."
+codes = {older_copy = 1, rebuilt = 2, foreign = 3, table_block_failed = 4, not_saved = 5, dies_silent = 6, contents_given_up = 7}
+need = ["nand_init"]
+test = ["tb/hbf_boot/test_hbf_boot.py::damage", "tb/hbf_boot/test_hbf_boot.py::silent", "tb/hbf_boot/test_hbf_boot.py::foreign"]
+[[rule.place]]
+file = "rtl/hbf/hbf_boot.sv"
+names = "older_copy=E_OLDER rebuilt=E_REBUILT foreign=E_FOREIGN table_block_failed=E_BLOCK not_saved=E_UNSAVED dies_silent=E_DEAD contents_given_up=E_LOST"
+only = 'E_\w+'
+[[rule.place]]
+file = "tb/hbf_boot/test_hbf_boot.py"
+names = "older_copy=OLDER rebuilt=REBUILT foreign=FOREIGN table_block_failed=BLOCK not_saved=UNSAVED dies_silent=SILENT contents_given_up=GIVEN_UP"
+
+[[rule]]
+id = "reset_cause"
+kind = "code"
+source = "plan, resets; 5.9.2.5"
+text = "Why a channel was last reset (always-on register 0x25C)."
+codes = {power = 0, pin = 1, adapter = 4, link = 5, channel = 6, link_took_channel = 7}
+need = ["resets", "soft_reset"]
+test = ["tb/hbf_die/test_rst.py::test_rst_types"]
+[[rule.place]]
+file = "rtl/hbf/hbf_rst.sv"
+names = "power=C_POWER pin=C_PIN adapter=C_ADP link=C_LINK channel=C_CH link_took_channel=C_MORE"
+only = 'C_[A-Z]{2,}'
+
+[[rule]]
+id = "heat_stage"
+kind = "code"
+source = "table 34, l. 4642-4655"
+text = "The four stages of the heat control."
+codes = {normal = 0, light = 1, severe = 2, shutdown = 3}
+need = ["heat", "cattrip"]
+test = ["tb/hbf_boot/test_hbf_therm.py::states", "tb/hbf_top/test_hbf_top.py::heat"]
+[[rule.place]]
+file = "rtl/hbf/hbf_therm.sv"
+names = "normal=NORMAL light=LIGHT severe=SEVERE shutdown=SHUT"
+[[rule.place]]
+file = "tb/hbf_boot/test_hbf_therm.py"
+names = "normal=NORMAL light=LIGHT severe=SEVERE shutdown=SHUT"
+
+# ==================================================================================================== registers
+# A field: bits, name, access, reset, allowed (values that may be written; nothing: all), at (line of the specification, 0: ours).
+# access: RO, RW, W1C (write 1 to clear), W0C (write 0 to clear), W1S (write 1 to set), WO (acts, reads 0).
+# reset: a number, an expression of the sizes in `plan` and of rules of kind const, or "state" when the hardware drives it. Bits without a field are
+# 0 and stay 0. started = value after the start, where the host has written it by then. with = what has to stand in the other bits of a write.
+# A write that has a value outside `allowed` leaves this field as it was; Set Feature answers it with 0x2.
+
+# ---- table 16, MMIO, l. 2882-3335
+[[register]]
+name = "BUCCAP"
+offset = 0x000
+bytes = 8
+source = "5.9.2.1, l. 2929-3015"
+text = "What the channel can do."
+need = ["mmio", "geometry", "grades"]
+fields = [
+  {bits = "43:40", name = "NCDU", access = "RO", reset = 2, at = 2933, text = "4 core dies per channel (decision R1)"},
+  {bits = "39:36", name = "NCBB", access = "RO", reset = 1, at = 2948, text = "2 page buffers per bank"},
+  {bits = "35:32", name = "MOCS", access = "RO", reset = 7, at = 2954, text = "256 commands under way (decision 06:23, csr 9)"},
+  {bits = "31:24", name = "TO", access = "RO", reset = 1, at = 2968, text = "longest wait for RDY: 500 ms (decision R3)"},
+  {bits = "23:16", name = "SSG", access = "RO", reset = 0x07, at = 2976, text = "speed grades 1 to 3"},
+  {bits = "9:8", name = "BCS", access = "RO", reset = 3, at = 2984, text = "bursts for reads and writes"},
+  {bits = "7:6", name = "WLS", access = "RO", reset = 3, at = 2998, text = "wear levelling by the base die or by the host"},
+  {bits = "5", name = "SECS", access = "RO", reset = 0, at = 3006, text = "no security functions"},
+  {bits = "4", name = "SMEMS", access = "RO", reset = 0, at = 3010, text = "no scratchpad"},
+  {bits = "3:0", name = "VER", access = "RO", reset = 1, at = 3014, text = "version of this structure"},
+]
+differs = "TO: the specification prints the reset value 0, which it calls reserved itself (l. 2972-2973)."
+
+[[register]]
+name = "VS"
+offset = 0x008
+bytes = 4
+source = "5.9.2.2, l. 3017-3029"
+text = "Version of the specification: 0.7."
+need = ["mmio"]
+fields = [{bits = "31:16", name = "MJR", access = "RO", reset = 0, at = 3020}, {bits = "15:0", name = "MNR", access = "RO", reset = 7, at = 3025}]
+
+[[register]]
+name = "BUCC"
+offset = 0x00C
+bytes = 4
+source = "5.9.2.3, l. 3033-3076; decision R13"
+text = "Settings of the channel."
+need = ["mmio", "wear", "stop"]
+fields = [
+  {bits = "27:24", name = "MOCS", access = "RW", reset = 7, allowed = "0, 7..13", at = 3038},
+  {bits = "23:16", name = "SSG", access = "RW", reset = 4, allowed = "1, 2, 4", at = 3055, text = "speed grade 3"},
+  {bits = "7:6", name = "WLS", access = "RW", reset = 1, allowed = "1, 2", at = 3067, text = "1: the base die spreads the wear, 2: the host"},
+  {bits = "0", name = "EN", access = "RW", reset = 0, at = 3074, text = "1: flash commands are taken"},
+]
+
+[[register]]
+name = "BUCSTS"
+offset = 0x010
+bytes = 4
+source = "5.9.2.4, l. 3078-3098; decision R12"
+text = "State of the channel; RDY = run, not severe, not shut down."
+need = ["mmio", "stop"]
+fields = [
+  {bits = "3:2", name = "SHST", access = "RO", reset = "state", at = 3082, text = "stop: 0 none, 1 under way, 2 done"},
+  {bits = "1", name = "BUCFS", access = "RO", reset = "state", at = 3088},
+  {bits = "0", name = "RDY", access = "RO", reset = "state", at = 3094},
+]
+
+[[register]]
+name = "BUCR"
+offset = 0x014
+bytes = 4
+source = "5.9.2.5, l. 3107-3121; decisions R13 and 12:43"
+with = 0x4842_4600
+text = "Reset of the channel. The key reads as 0 and is not kept; the type is an ordinary field that a write without the key changes, too, but only the key starts a reset."
+need = ["mmio", "soft_reset"]
+fields = [
+  {bits = "31:8", name = "BUCRC", access = "WO", reset = 0, at = 3111, text = "0x484246 starts the reset"},
+  {bits = "1:0", name = "UCRST", access = "RW", reset = 0, allowed = "0..2", at = 3117, text = "0 PHY and adapter, 1 the link, too, 2 the channel"},
+]
+test = ["tb/hbf_csr/test_cmd.py::reset_command", "tb/hbf_die/test_die.py::test_bucr"]
+differs = "Table 16 prints R (l. 2897), the section RW (l. 3115): RW, for it could not reset anything otherwise."
+
+[[register]]
+name = "TMON"
+offset = 0x018
+bytes = 4
+source = "5.9.2.6, l. 3125-3137; decision R4"
+text = "Heat: light throttling now; CATTRIP was high since power-up."
+need = ["mmio", "heat", "cattrip"]
+fields = [
+  {bits = "1", name = "LTMS", access = "RO", reset = "state", at = 3130},
+  {bits = "0", name = "CES", access = "W0C", reset = "state", at = 3133, text = "sticky, not cleared by a reset; the host writes 0"},
+]
+test = ["tb/hbf_csr/test_regs.py::things_that_happen"]
+differs = "LTMS is printed as RW (l. 3130-3132), but it shows a state that the device sets and clears: a write has no effect. CES is cleared by writing 0."
+
+[[register]]
+name = "SMEMSA"
+offset = 0x01C
+bytes = 8
+source = "5.9.2.7, l. 3141-3148"
+text = "Start of the scratchpad: there is none."
+need = ["mmio", "scratchpad"]
+fields = [{bits = "63:6", name = "SMEMSA", access = "RO", reset = 0, at = 3145}]
+
+[[register]]
+name = "SMEMSZ"
+offset = 0x024
+bytes = 16
+source = "5.9.2.8, l. 3150-3170"
+text = "Size of the scratchpad: there is none."
+need = ["mmio", "scratchpad"]
+fields = [{bits = "127:0", name = "SMEMSZA", access = "RO", reset = 0, at = 3154}]
+
+[[register]]
+name = "FIOSA"
+offset = 0x034
+bytes = 8
+source = "5.9.2.9, l. 3174-3182"
+text = "Flash starts at address 0."
+need = ["mmio", "geometry"]
+fields = [{bits = "63:12", name = "FIOSA", access = "RO", reset = 0, at = 3178}]
+
+[[register]]
+name = "FIOSZ"
+offset = 0x03C
+bytes = 16
+source = "5.9.2.10, l. 3184-3200; decisions R1 and T4"
+text = "A quarter of the channel for each port, in 4 KiB; every port reaches the whole channel."
+need = ["mmio", "geometry"]
+fields = [
+  {bits = "127:96", name = "FIOSZA4", access = "RO", reset = "1 << PL_LG + BLK_LG + LB_W - 2", at = 3189},
+  {bits = "95:64", name = "FIOSZA3", access = "RO", reset = "1 << PL_LG + BLK_LG + LB_W - 2", at = 3192},
+  {bits = "63:32", name = "FIOSZA2", access = "RO", reset = "1 << PL_LG + BLK_LG + LB_W - 2", at = 3195},
+  {bits = "31:0", name = "FIOSZA1", access = "RO", reset = "1 << PL_LG + BLK_LG + LB_W - 2", at = 3198},
+]
+differs = "The specification prints the reset value 0 for a size that depends on the product."
+
+[[register]]
+name = "SMSZ"
+offset = 0x04C
+bytes = 8
+source = "5.9.2.11, l. 3202-3209"
+text = "The smart log has 128 bytes, format 1."
+need = ["mmio", "admin_log"]
+fields = [{bits = "63:32", name = "SIZE", access = "RO", reset = 128, at = 3206}, {bits = "15:0", name = "REV", access = "RO", reset = 1, at = 3209}]
+
+[[register]]
+name = "VSTSZ"
+offset = 0x054
+bytes = 8
+source = "5.9.2.12, l. 3216-3233"
+text = "Telemetry: snapshots of 64 bytes, 16 are kept, one every minute."
+need = ["mmio", "admin_log"]
+fields = [
+  {bits = "63:40", name = "SIZE", access = "RO", reset = 64, at = 3220},
+  {bits = "39:32", name = "COUNT", access = "RO", reset = 16, at = 3222},
+  {bits = "31:18", name = "VALUE", access = "RW", reset = 1, at = 3224, text = "time between two snapshots, 0: none"},
+  {bits = "17:16", name = "UNIT", access = "RW", reset = 1, allowed = "0..2", at = 3225, text = "0 seconds, 1 minutes, 2 hours"},
+  {bits = "15:0", name = "REV", access = "RO", reset = 1, at = 3233},
+]
+differs = "The specification gives bits 17:16 to the value and to its unit (l. 3224-3225): the unit has them, the value the 14 bits above."
+
+[[register]]
+name = "ESZ"
+offset = 0x05C
+bytes = 8
+source = "5.9.2.13, l. 3237-3248"
+text = "An entry of the error logs has 16 bytes, format 1."
+need = ["mmio", "admin_log"]
+fields = [
+  {bits = "63:48", name = "UCIE_SIZE", access = "RO", reset = 16, at = 3241}, {bits = "47:32", name = "HBF_SIZE", access = "RO", reset = 16, at = 3243},
+  {bits = "31:16", name = "UCIE_REV", access = "RO", reset = 1, at = 3246}, {bits = "15:0", name = "HBF_REV", access = "RO", reset = 1, at = 3248},
+]
+
+[[register]]
+name = "ENC"
+offset = 0x064
+bytes = 4
+source = "5.9.2.14, l. 3252-3259"
+text = "Entries of the error logs: 32 for the link, 64 for the flash."
+need = ["mmio", "admin_log"]
+fields = [{bits = "31:16", name = "UCIE", access = "RO", reset = 32, at = 3257}, {bits = "15:0", name = "HBF", access = "RO", reset = 64, at = 3259}]
+differs = "The table gives it 4 bytes (l. 2908), the section 64 bits, of which the upper half is reserved."
+
+[[register]]
+name = "TMR0"
+offset = 0x100
+bytes = 4
+source = "5.9.2.15, l. 3261-3281; decisions R6 and R16"
+text = "Time limit for the 64 parts of a 4 KiB write: 1,000 us; value 0: none."
+need = ["mmio", "collect"]
+fields = [
+  {bits = "31:8", name = "VALUE", access = "RW", reset = 1000, at = 3267},
+  {bits = "7:0", name = "UNIT", access = "RW", reset = 1, allowed = "0..5", at = 3272, text = "0 ns, 1 us, 2 ms, 3 s, 4 min, 5 h"},
+]
+test = ["tb/hbf_csr/test_tmr.py::every_unit", "tb/hbf_csr/test_regs.py::settings_reach_their_places"]
+
+[[register]]
+name = "TMR1"
+offset = 0x104
+bytes = 4
+source = "5.9.2.15, l. 3261-3281; decision R16"
+text = "Regular reads may wait so long for each other; 0: not at all."
+need = ["mmio", "batch"]
+fields = [
+  {bits = "31:8", name = "VALUE", access = "RW", reset = 0, at = 3267},
+  {bits = "7:0", name = "UNIT", access = "RW", reset = 0, allowed = "0..5", at = 3272},
+]
+test = ["tb/hbf_csr/test_tmr.py::every_unit"]
+
+[[register]]
+name = "TMRX"
+offset = 0x108
+bytes = 56
+source = "5.9.2.15, l. 3261-3281; decision R16"
+text = "Timers 2 to 15 are not used and read 0."
+need = ["mmio"]
+fields = []
+differs = "The section speaks of 64 timers, the table has room for 16 (64 bytes, l. 2910)."
+
+[[register]]
+name = "LOCKOUT"
+offset = 0x140
+bytes = 4
+source = "5.9.2.16, l. 3285-3290; 8.3.4, l. 3766-3770; decision R4"
+text = "Write 1: the direct access port is dead until the power goes; no reset opens it."
+need = ["mmio", "test_ports"]
+fields = [{bits = "0", name = "LOCK", access = "W1S", reset = "state", at = 3290}]
+test = ["tb/hbf_csr/test_regs.py::things_that_happen"]
+differs = "Table and section print RO; 8.3.4 lets the host write 0x01 to byte 0 (l. 3767-3768)."
+
+[[register]]
+name = "MAXPEC"
+offset = 0x144
+bytes = 4
+source = "5.9.2.17, l. 3292-3297; l. 4621-4626; decision R2"
+text = "Rated program and erase cycles of a block: 50,000."
+need = ["mmio", "wear"]
+fields = [{bits = "31:0", name = "PEC", access = "RO", reset = "rated_cycles", at = 3295}]
+differs = "The section says \"current maximum\" (l. 3295), note 2 of table 33 \"static MAXPEC limit\" (l. 4625): the static one; the measured one is PECNOW."
+
+[[register]]
+name = "AVGPEC"
+offset = 0x148
+bytes = 4
+source = "5.9.2.18, l. 3299-3304"
+text = "Average erase cycles of the blocks in use."
+need = ["mmio", "wear"]
+fields = [{bits = "31:0", name = "PEC", access = "RO", reset = "state", at = 3304}]
+
+[[register]]
+name = "REDCAP"
+offset = 0x14C
+bytes = 4
+source = "5.9.2.19, l. 3306-3314"
+text = "1: blocks have been retired."
+need = ["mmio", "reduced"]
+fields = [{bits = "0", name = "REDUCED", access = "RO", reset = "state", at = 3310}]
+
+[[register]]
+name = "TTTEMP"
+offset = 0x150
+bytes = 4
+source = "5.9.2.20, l. 3316-3335; decision S1; LTT by decision of 18:20"
+text = "Heat: severe from 100 C, light from 84 C, back to normal below 80 C (60 C + n/2)."
+need = ["mmio", "heat"]
+fields = [
+  {bits = "23", name = "SEV_EN", access = "RW", reset = 1, at = 3320},
+  {bits = "22:16", name = "STT", access = "RW", reset = 80, at = 3322},
+  {bits = "15", name = "LIGHT_EN", access = "RW", reset = 1, at = 3329},
+  {bits = "14:8", name = "LTT", access = "RW", reset = 48, at = 3331},
+  {bits = "6:0", name = "RTT", access = "RW", reset = 40, at = 3334},
+]
+test = ["tb/hbf_boot/test_hbf_therm.py::states", "tb/hbf_csr/test_regs.py::settings_reach_their_places"]
+places = ["tb/hbf_boot/heat_loop.py#REGS['rtt'][0] => 2 * (x - 60) @6:0", "tb/hbf_boot/heat_loop.py#REGS['ltt'][0] => 2 * (x - 60) @14:8", "tb/hbf_boot/heat_loop.py#REGS['stt'][0] => 2 * (x - 60) @22:16"]
+
+# ---- this product, 0x300 to 0x3FF
+[[register]]
+name = "VID"
+offset = 0x300
+bytes = 4
+source = "plan 3.5: vendor registers"
+text = "Mark and version of the vendor registers."
+need = ["admin_feature"]
+fields = [{bits = "31:16", name = "MARK", access = "RO", reset = 0x4246}, {bits = "15:0", name = "REV", access = "RO", reset = 1}]
+
+[[register]]
+name = "GEO_R1"
+offset = 0x304
+bytes = 4
+source = "5.7, l. 2562; decision R1"
+text = "Core dies of the channel."
+need = ["geometry"]
+fields = [{bits = "31:0", name = "DIES", access = "RO", reset = 4, at = 2562}]
+
+[[register]]
+name = "GEO_R2"
+offset = 0x308
+bytes = 4
+source = "5.7, l. 2563; decision R1"
+text = "Banks (planes) of a core die."
+need = ["geometry"]
+fields = [{bits = "31:0", name = "BANKS", access = "RO", reset = "1 << PL_LG - 2", at = 2563}]
+
+[[register]]
+name = "GEO_R3"
+offset = 0x30C
+bytes = 4
+source = "5.7, l. 2564; decision R1"
+text = "Pages of a block."
+need = ["geometry"]
+fields = [{bits = "31:0", name = "PAGES", access = "RO", reset = "1 << BLK_LG", at = 2564}]
+
+[[register]]
+name = "GEO_R4"
+offset = 0x310
+bytes = 4
+source = "5.7, l. 2565; decision R1"
+text = "Pieces of 64 bytes of a page."
+need = ["geometry"]
+fields = [{bits = "31:0", name = "PIECES", access = "RO", reset = 64, at = 2565}]
+
+[[register]]
+name = "GEO_R5"
+offset = 0x314
+bytes = 4
+source = "5.7, l. 2566; decision R1"
+text = "Pages from one page of a block to the next one of it."
+need = ["geometry"]
+fields = [{bits = "31:0", name = "STRIPE", access = "RO", reset = "1 << PL_LG", at = 2566}]
+
+[[register]]
+name = "MAXDLU"
+offset = 0x318
+bytes = 4
+source = "11.5.2.4, l. 5158"
+text = "Writes of 4 KiB that may be under way."
+need = ["pending"]
+fields = [{bits = "31:0", name = "UNITS", access = "RO", reset = 64, at = 5158}]
+
+[[register]]
+name = "ZONES"
+offset = 0x31C
+bytes = 4
+source = "11.4.1, l. 4964-4965"
+text = "Zones of the channel."
+need = ["zones"]
+fields = [{bits = "31:0", name = "COUNT", access = "RO", reset = "1 << LB_W - ZB_LG", at = 4965}]
+
+[[register]]
+name = "ZONESZ"
+offset = 0x320
+bytes = 4
+source = "11.4.1, l. 4965"
+text = "Pages of a zone."
+need = ["zones"]
+fields = [{bits = "31:0", name = "PAGES", access = "RO", reset = "1 << PL_LG + BLK_LG + ZB_LG", at = 4965}]
+
+[[register]]
+name = "ADMID"
+offset = 0x324
+bytes = 4
+source = "l. 1460-1462; decision 06:23, csr 3"
+text = "The AXI ID to keep for ADMIN commands."
+need = ["admin_reg"]
+fields = [{bits = "13:0", name = "ID", access = "RO", reset = 0x3FFF, at = 1461}]
+
+[[register]]
+name = "RDCFG"
+offset = 0x330
+bytes = 4
+source = "plan 3.5; decisions 08:38 and R15"
+text = "Reading: retries and the advice to refresh."
+need = ["retry", "read_status"]
+fields = [
+  {bits = "10:8", name = "CECC_THR", access = "RW", reset = 5, text = "so many corrected cells in 64 bytes: 0x5; 7: never"},
+  {bits = "6:4", name = "MAX_LVL", access = "RW", reset = 3, text = "last stage of a retry"},
+  {bits = "0", name = "RETRY_HOST", access = "RW", reset = 0, text = "1: the host repeats a damaged read (0x6)"},
+]
+test = ["tb/hbf_csr/test_regs.py::read_settings_wait", "tb/hbf_csr/test_regs.py::settings_reach_their_places"]
+
+[[register]]
+name = "BLKCFG"
+offset = 0x334
+bytes = 4
+source = "plan 3.5; decisions K2, K7 and 06:37"
+text = "Blocks: rewrite beside the old data, limit of lost pages."
+need = ["refresh", "bad_blocks"]
+fields = [
+  {bits = "5:4", name = "LOST_LIMIT", access = "RW", reset = 2, text = "lost pages after which a block is thrown away at its next page 0; 0: never"},
+  {bits = "0", name = "KEEP", access = "RW", reset = 0, text = "1: a block stays readable while it is written again"},
+]
+
+[[register]]
+name = "RDLIM"
+offset = 0x338
+bytes = 4
+source = "plan 3.5; l. 2336-2339"
+text = "Reads of a block after which it should be refreshed."
+need = ["read_count"]
+fields = [{bits = "19:0", name = "READS", access = "RW", reset = "read_limit"}]
+
+[[register]]
+name = "WRCFG"
+offset = 0x33C
+bytes = 4
+source = "plan 3.5"
+text = "Writing: units under way, planes that program or erase at a time."
+need = ["pending"]
+fields = [
+  {bits = "23:16", name = "MAX_ERASE", access = "RW", reset = 16, allowed = "1..255"},
+  {bits = "15:8", name = "MAX_PROG", access = "RW", reset = 128, allowed = "1..255"},
+  {bits = "7:0", name = "MAX_UNITS", access = "RW", reset = 64, allowed = "1..64"},
+]
+test = ["tb/hbf_wr/test_hbf_wr.py::limits", "tb/hbf_wr/test_hbf_wr.py::limits_moving", "tb/hbf_csr/test_regs.py::settings_reach_their_places"]
+
+[[register]]
+name = "THCFG"
+offset = 0x340
+bytes = 4
+source = "plan, heat control; decision of 18:20"
+text = "Heat control: both parts of the controller and the temperature of the shutdown."
+need = ["heat"]
+fields = [
+  {bits = "23:16", name = "PROP", access = "RW", reset = 173, text = "share per 0.5 C, 1/1024"},
+  {bits = "15:8", name = "STEP", access = "RW", reset = 128, text = "share per 0.5 C and period, 1/65536"},
+  {bits = "7:0", name = "SHUT", access = "RW", reset = 210, text = "0.5 C from 0 C: 105 C; 0: never"},
+]
+places = ["tb/hbf_boot/heat_loop.py#REGS['prop'][0] @23:16", "tb/hbf_boot/heat_loop.py#REGS['step'][0] @15:8", "tb/hbf_boot/heat_loop.py#REGS['shut'][0] => 2 * x @7:0"]
+
+[[register]]
+name = "THPER"
+offset = 0x344
+bytes = 4
+source = "plan, heat control; review 2.5"
+text = "Cycles between two steps of the heat control. Every value is taken: 0 counts as 1, and below 40 one step follows right behind the other."
+need = ["heat"]
+fields = [{bits = "23:0", name = "PERIOD", access = "RW", reset = 100_000, text = "100 us at 1 GHz"}]
+places = ["tb/hbf_boot/heat_loop.py#REGS['period'][0] => x * 1000"]
+test = ["tb/hbf_boot/test_hbf_therm.py::periods"]
+
+[[register]]
+name = "THGAP"
+offset = 0x348
+bytes = 4
+source = "plan, heat control"
+text = "Heat control: smallest and largest gap between two senses."
+need = ["heat"]
+fields = [{bits = "31:16", name = "MAX", access = "RW", reset = 2048}, {bits = "15:0", name = "MIN", access = "RW", reset = 21}]
+places = ["tb/hbf_boot/heat_loop.py#REGS['gap_max'][0] @31:16", "tb/hbf_boot/heat_loop.py#REGS['gap_min'][0] @15:0"]
+open = "MIN = 0 makes every gap 0: light throttling does nothing then. No place says whether the register has to refuse it."
+
+[[register]]
+name = "STAT"
+offset = 0x350
+bytes = 4
+source = "decision R12"
+text = "State of the channel in detail."
+need = ["power_up", "stop", "heat"]
+fields = [
+  {bits = "19", name = "DEAD_LOG", access = "RO", reset = "state"}, {bits = "18", name = "DEAD_BLK", access = "RO", reset = "state"},
+  {bits = "17", name = "DEAD_AON", access = "RO", reset = "state"}, {bits = "16", name = "RESET", access = "RO", reset = "state"},
+  {bits = "13", name = "SAFE", access = "RO", reset = "state"}, {bits = "12:10", name = "START", access = "RO", reset = "state", text = "see start_kind"},
+  {bits = "9:8", name = "SHST", access = "RO", reset = "state"}, {bits = "7", name = "RDWAIT", access = "RO", reset = "state"},
+  {bits = "6", name = "STOP", access = "RO", reset = "state"}, {bits = "5", name = "SHUTDOWN", access = "RO", reset = "state"},
+  {bits = "4", name = "SEVERE", access = "RO", reset = "state"}, {bits = "3", name = "LIGHT", access = "RO", reset = "state"},
+  {bits = "2", name = "FATAL", access = "RO", reset = "state"}, {bits = "1", name = "EN", access = "RO", reset = "state"},
+  {bits = "0", name = "RUN", access = "RO", reset = "state"},
+]
+
+[[register]]
+name = "TEMP"
+offset = 0x354
+bytes = 4
+source = "plan, heat control"
+text = "Temperature and the share of the full rate that is allowed."
+need = ["heat"]
+fields = [{bits = "31:16", name = "SHARE", access = "RO", reset = "state"}, {bits = "7:0", name = "TJ", access = "RO", reset = "state", text = "0.5 C from 0 C"}]
+
+[[register]]
+name = "COPY"
+offset = 0x358
+bytes = 4
+source = "plan, saved tables"
+text = "Number of the newest saved copy of the tables."
+need = ["nand_init"]
+fields = [{bits = "31:0", name = "NUMBER", access = "RO", reset = "state"}]
+
+[[register]]
+name = "JOB"
+offset = 0x35C
+bytes = 4
+source = "decision 4; decision 06:23, csr 5"
+text = "How the jobs in the background go: the answer 0x0 to a Secure Erase only says that it has begun."
+need = ["admin_erase", "zones"]
+fields = [
+  {bits = "31", name = "ERASE", access = "RO", reset = "state"}, {bits = "30", name = "REMAP", access = "RO", reset = "state"},
+  {bits = "29:28", name = "SE", access = "RO", reset = "state", text = "0 none, 1 runs, 2 all erased, 3 not all"},
+  {bits = "27:26", name = "CJ", access = "RO", reset = "state", text = "0 none, 1 runs, 2 done, 3 failed or refused"},
+  {bits = "15:0", name = "LEFT", access = "RO", reset = "state"},
+]
+test = ["tb/hbf_csr/test_cmd.py::jobs_of_ctrl", "tb/hbf_csr/test_cmd.py::erase"]
+
+[[register]]
+name = "PECNOW"
+offset = 0x360
+bytes = 4
+source = "decision R2"
+text = "Most erase cycles that a block has had."
+need = ["wear"]
+fields = [{bits = "15:0", name = "PEC", access = "RO", reset = "state"}]
+
+[[register]]
+name = "BLOCKS"
+offset = 0x364
+bytes = 4
+source = "plan 3.5"
+text = "Blocks out of use."
+need = ["bad_blocks", "reduced"]
+fields = [{bits = "31:16", name = "BAD", access = "RO", reset = "state"}, {bits = "15:0", name = "RETIRED", access = "RO", reset = "state"}]
+
+[[register]]
+name = "SPARE"
+offset = 0x368
+bytes = 4
+source = "plan 3.5"
+text = "Spare blocks of the plane that has the fewest."
+need = ["bad_blocks"]
+fields = [{bits = "2:0", name = "MIN", access = "RO", reset = "state"}]
+
+[[register]]
+name = "ISTAT"
+offset = 0x370
+bytes = 4
+source = "plan, interrupt"
+text = "Causes of the interrupt, see interrupt_cause."
+need = ["irq"]
+fields = [{bits = "14:0", name = "CAUSE", access = "W1C", reset = "state"}]
+test = ["tb/hbf_csr/test_log.py::interrupt"]
+
+[[register]]
+name = "IMASK"
+offset = 0x374
+bytes = 4
+source = "plan, interrupt"
+text = "1: this cause raises the interrupt."
+need = ["irq"]
+fields = [{bits = "14:0", name = "CAUSE", access = "RW", reset = 0}]
+test = ["tb/hbf_csr/test_log.py::interrupt"]
+
+[[register]]
+name = "LOGKIND"
+offset = 0x378
+bytes = 4
+source = "plan, events"
+text = "Kinds of events that go into the error log, one bit each, see event_kind."
+need = ["admin_log"]
+fields = [{bits = "10:0", name = "KIND", access = "RW", reset = 0x6EE}]
+
+[[register]]
+name = "CTRL"
+offset = 0x37C
+bytes = 4
+source = "plan 3.5; decisions K10 and 06:23, csr 5"
+text = "Write 1: do it once."
+need = ["admin_log", "refresh"]
+fields = [
+  {bits = "3", name = "RELEASE", access = "WO", reset = 0}, {bits = "2", name = "CLEAR", access = "WO", reset = 0},
+  {bits = "1", name = "FORGET", access = "WO", reset = 0}, {bits = "0", name = "SNAP", access = "WO", reset = 0},
+]
+test = ["tb/hbf_csr/test_cmd.py::jobs_of_ctrl", "tb/hbf_csr/test_log.py::telemetry"]
+
+[[register]]
+name = "NERR"
+offset = 0x380
+bytes = 4
+source = "plan, events"
+text = "Number of the newest entry of the flash error log."
+need = ["admin_log"]
+fields = [{bits = "31:0", name = "NUMBER", access = "RO", reset = "state"}]
+
+[[register]]
+name = "NLINK"
+offset = 0x384
+bytes = 4
+source = "plan, events"
+text = "Number of the newest entry of the link error log."
+need = ["admin_log"]
+fields = [{bits = "31:0", name = "NUMBER", access = "RO", reset = "state"}]
+
+[[register]]
+name = "NSNAP"
+offset = 0x388
+bytes = 4
+source = "plan, events"
+text = "Number of the newest telemetry snapshot."
+need = ["admin_log"]
+fields = [{bits = "31:0", name = "NUMBER", access = "RO", reset = "state"}]
+
+[[register]]
+name = "NLOST"
+offset = 0x38C
+bytes = 4
+source = "plan, events"
+text = "Events that could not be written down."
+need = ["admin_log"]
+fields = [{bits = "31:0", name = "NUMBER", access = "RO", reset = "state"}]
+test = ["tb/hbf_csr/test_log.py::lost_events"]
+
+[[register]]
+name = "TIME"
+offset = 0x390
+bytes = 4
+source = "plan, events"
+text = "Microseconds since power-up, the lower half."
+need = ["admin_log"]
+fields = [{bits = "31:0", name = "US", access = "RO", reset = "state"}]
+
+[[register]]
+name = "JOBZ"
+offset = 0x394
+bytes = 4
+source = "decision K10"
+text = "Zones for the jobs of CTRL, one bit each."
+need = ["refresh", "zones"]
+fields = [{bits = "31:0", name = "ZONES", access = "RW", reset = 0}]
+
+[[register]]
+name = "SCRATCH"
+offset = 0x3F8
+bytes = 4
+source = "plan 3.5"
+text = "For the host, no effect."
+need = ["admin_reg"]
+fields = [{bits = "31:0", name = "DATA", access = "RW", reset = 0}]
+
+# ---- table 15, always-on part, l. 2662-2871; space = "aon"
+[[register]]
+space = "aon"
+name = "ID"
+offset = 0x000
+bytes = 4
+source = "5.9.1.1, l. 2679-2693"
+text = "Device 1; no vendor has been named."
+need = ["always_on"]
+fields = [{bits = "31:16", name = "DEVICE", access = "RO", reset = 1, at = 2685}, {bits = "15:0", name = "VENDOR", access = "RO", reset = 0, at = 2691}]
+
+[[register]]
+space = "aon"
+name = "STS"
+offset = 0x004
+bytes = 4
+source = "5.9.1.2, l. 2702-2723"
+text = "What of the channel is ready; the reset value is that of a channel that has started."
+need = ["always_on", "power_up"]
+fields = [
+  {bits = "7", name = "SPR", access = "RO", reset = 0, at = 2707, text = "no scratchpad"},
+  {bits = "6", name = "CSR", access = "RO", reset = 1, at = 2710, text = "registers: the channel is not in reset"},
+  {bits = "5", name = "ISR", access = "RO", reset = 1, at = 2713, text = "flash"},
+  {bits = "4", name = "CAPS", access = "RO", reset = 0, at = 2716, text = "no list of further capabilities"},
+  {bits = "0", name = "IMR", access = "RO", reset = 1, at = 2721, text = "these registers answer at any time"},
+]
+
+[[register]]
+space = "aon"
+name = "RID"
+offset = 0x008
+bytes = 4
+source = "5.9.1.3, l. 2727-2734"
+text = "Revision 1."
+need = ["always_on"]
+fields = [{bits = "31:0", name = "REV", access = "RO", reset = 1, at = 2732}]
+
+[[register]]
+space = "aon"
+name = "MADDR"
+offset = 0x010
+bytes = 8
+source = "5.9.1.4, l. 2738-2745; decision D12"
+text = "Where the host sees the MMIO registers in register packets of the sideband, in whole 4 KiB."
+need = ["always_on", "sideband"]
+fields = [{bits = "31:12", name = "BASE", access = "RW", reset = 0, at = 2743}]
+test = ["tb/hbf_die/test_die.py::test_maddr"]
+differs = "Bits 11:0 read 0: the space of the registers takes a whole 4 KiB."
+
+[[register]]
+space = "aon"
+name = "PWR"
+offset = 0x018
+bytes = 8
+source = "5.9.1.5, l. 2750-2757; decision D5"
+text = "Power management: kept for the host, nothing stands behind it."
+need = ["always_on"]
+fields = [
+  {bits = "63:32", name = "EXT", access = "RO", reset = 0xFFFF_FFFF, at = 2754},
+  {bits = "31:16", name = "PMCSR", access = "RW", reset = 0, at = 2756},
+  {bits = "15:0", name = "PMC", access = "RW", reset = 0, at = 2757},
+]
+
+[[register]]
+space = "aon"
+name = "UCONFIG"
+offset = 0x058
+bytes = 4
+source = "5.9.1.6, l. 2764-2786; decision D5"
+text = "The link runs at up to 32 GT/s and has 4 AXI ports."
+need = ["always_on", "grades", "ucie"]
+fields = [{bits = "15:8", name = "SPEED", access = "RO", reset = 4, at = 2773}, {bits = "1:0", name = "PORTS", access = "RO", reset = 2, at = 2783}]
+places = ["rtl/hbf/hbf_aon.sv#UCONFIG"]
+
+[[register]]
+space = "aon"
+name = "CAP"
+offset = 0x098
+bytes = 4
+source = "5.9.1.7, l. 2790-2859; decision D5"
+text = "Three kinds of reset; reads and writes of 64 bytes to 4 KiB; no scratchpad."
+need = ["always_on", "read_sizes", "write_sizes"]
+fields = [
+  {bits = "23:20", name = "POWER", access = "RO", reset = 0, at = 2795},
+  {bits = "19:16", name = "RESETS", access = "RO", reset = 7, at = 2798},
+  {bits = "7:6", name = "MAX_READ", access = "RO", reset = 3, at = 2835}, {bits = "5:4", name = "MAX_WRITE", access = "RO", reset = 3, at = 2842},
+  {bits = "3:2", name = "MIN_READ", access = "RO", reset = 0, at = 2849}, {bits = "1:0", name = "MIN_WRITE", access = "RO", reset = 0, at = 2856},
+]
+places = ["rtl/hbf/hbf_aon.sv#CAP"]
+
+[[register]]
+space = "aon"
+name = "VPR"
+offset = 0x200
+bytes = 4
+source = "5.9.1.8, l. 2863-2871; 7.5"
+text = "Five supplies, described from 0x204 on."
+need = ["always_on", "power_up"]
+fields = [{bits = "31:16", name = "OFFSET", access = "RO", reset = 0x204, at = 2867}, {bits = "15:0", name = "COUNT", access = "RO", reset = 5, at = 2870}]
+places = ["rtl/hbf/hbf_aon.sv#VPR"]
+
+[[register]]
+space = "aon"
+name = "VSTART"
+offset = 0x204
+bytes = 8
+source = "7.5, l. 3590-3601"
+text = "First and last entry of the list of supplies."
+need = ["always_on", "power_up"]
+fields = [{bits = "63:32", name = "LAST", access = "RO", reset = 0x220}, {bits = "31:0", name = "FIRST", access = "RO", reset = 0x210}]
+
+[[register]]
+space = "aon"
+name = "VOLT"
+offset = 0x210
+bytes = 20
+source = "table 18, l. 3416, case 1; 7.5, l. 3611-3622; decision D4"
+text = "The supplies VCCE, VCCQ, VCCT, VPPH and VPPL, each as tens, ones, tenths and hundredths of a volt with 8 bits."
+need = ["always_on", "power_up"]
+fields = [
+  {bits = "159:128", name = "VPPL", access = "RO", reset = 0x0005_0000}, {bits = "127:96", name = "VPPH", access = "RO", reset = 0x0102_0000},
+  {bits = "95:64", name = "VCCT", access = "RO", reset = 0x0000_0705}, {bits = "63:32", name = "VCCQ", access = "RO", reset = 0x0001_0200},
+  {bits = "31:0", name = "VCCE", access = "RO", reset = 0x0002_0500},
+]
+
+[[register]]
+space = "aon"
+name = "VOLT_OK"
+offset = 0x240
+bytes = 4
+source = "7.4, l. 3589-3604; decision 1"
+text = "The host says that the supplies are up; 1 after the start."
+need = ["power_up"]
+fields = [{bits = "0", name = "OK", access = "RW", reset = 0}]
+started = 1
+test = ["tb/hbf_die/test_die.py::test_power_up", "tb/hbf_die/test_die.py::test_steps_left_out"]
+
+[[register]]
+space = "aon"
+name = "DIE"
+offset = 0x244
+bytes = 4
+source = "plan, always-on part"
+text = "State of the whole die."
+need = ["always_on"]
+fields = [{bits = "20:0", name = "STATE", access = "RO", reset = "state"}]
+
+[[register]]
+space = "aon"
+name = "CHANNELS"
+offset = 0x248
+bytes = 24
+source = "plan, always-on part"
+text = "One bit per channel in each word: started, given up, stopped, tables kept, in reset; the last word has the cause of the last reset."
+need = ["always_on", "resets"]
+fields = [
+  {bits = "162:160", name = "CAUSE", access = "RO", reset = "state", text = "see reset_cause"}, {bits = "143:128", name = "IN_RESET", access = "RO", reset = "state"},
+  {bits = "111:96", name = "KEPT", access = "RO", reset = "state"}, {bits = "79:64", name = "STOPPED", access = "RO", reset = "state"},
+  {bits = "47:32", name = "FATAL", access = "RO", reset = "state"}, {bits = "15:0", name = "RUNS", access = "RO", reset = "state"},
+]
+
+# ==================================================================================================== sizes that fit together
+# modules: each of them has to refuse the sets in `outside` with $error when the design is put together, and to take those in `inside`.
+[[rule]]
+id = "blocks_of_a_channel"
+kind = "range"
+source = "l. 1584-1620; plan, sizes; review 1.14"
+text = "A channel shows at most 8,192 blocks: PL_LG + LB_W is 13 at most, for the maps of hbf_csr and hbf_log have one bit for each."
+modules = ["hbf_csr", "hbf_log"]
+inside = [{PL_LG = 7, BLK_LG = 10, LB_W = 6, ZB_LG = 1}, {PL_LG = 8, BLK_LG = 10, LB_W = 5, ZB_LG = 1}, {PL_LG = 4, BLK_LG = 4, LB_W = 3, ZB_LG = 1}]
+outside = [{PL_LG = 8, BLK_LG = 9, LB_W = 6, ZB_LG = 1}]
+value = 13
+need = ["geometry", "admin_erase"]
+places = ['rtl/hbf/hbf_csr.sv~PL_LG \+ LB_W at most (\d+)', 'rtl/hbf/hbf_log.sv~PL_LG \+ LB_W at most (\d+)']
+
+[[rule]]
+id = "pages_of_a_channel"
+kind = "range"
+source = "5.7, l. 2550-2566; decision, checked: page address"
+text = "PL_LG + BLK_LG + LB_W is 23 at most, the bits of a page number."
+modules = ["hbf_log"]
+inside = [{PL_LG = 7, BLK_LG = 10, LB_W = 6}]
+outside = [{PL_LG = 8, BLK_LG = 11, LB_W = 5}]
+value = 23
+need = ["geometry"]
+places = ['rtl/hbf/hbf_blk.sv~PL_LG \+ BLK_LG \+ LB_W is (\d+) at most']
+
+[[rule]]
+id = "planes_of_a_channel"
+kind = "range"
+source = "plan, sizes"
+text = "A channel has 16 to 256 planes: PL_LG is 4 to 8."
+modules = ["hbf_boot"]
+inside = [{PL_LG = 7, BLK_LG = 10, LB_W = 6, SPARES = 4}, {PL_LG = 8, BLK_LG = 9, LB_W = 5, SPARES = 4}, {PL_LG = 4, BLK_LG = 4, LB_W = 3, SPARES = 4}]
+outside = [{PL_LG = 3, BLK_LG = 10, LB_W = 6, SPARES = 4}, {PL_LG = 9, BLK_LG = 10, LB_W = 3, SPARES = 4}]
+value = 8
+need = ["geometry"]
+places = ['rtl/hbf/*.sv~2\*\*PL_LG planes[^,\n]*, 4\.\.(\d)', 'rtl/hbf/hbf_rd_port.sv~planes of the channel, 4\.\.(\d)']
+
+[[rule]]
+id = "pages_of_a_block"
+kind = "range"
+source = "plan, sizes"
+text = "A block has 8 to 1,024 pages (BLK_LG is 3 to 10), and a copy of the tables fits in one."
+modules = ["hbf_boot"]
+inside = [{PL_LG = 7, BLK_LG = 10, LB_W = 6, SPARES = 4}, {PL_LG = 4, BLK_LG = 3, LB_W = 3, SPARES = 2}]
+outside = [{PL_LG = 4, BLK_LG = 2, LB_W = 3, SPARES = 2}, {PL_LG = 7, BLK_LG = 11, LB_W = 5, SPARES = 4}]
+value = 10
+need = ["geometry", "nand_init"]
+places = ['rtl/hbf/*.sv~pages of a block, 3\.\.(\d+)']
+
+[[rule]]
+id = "spares_of_a_plane"
+kind = "range"
+source = "plan, sizes; tables"
+text = "Spare blocks and the one for the tables: fewer than the blocks that the host sees, and all together at most 128 of a plane."
+modules = ["hbf_boot"]
+inside = [{PL_LG = 7, BLK_LG = 10, LB_W = 6, SPARES = 4}]
+outside = [{PL_LG = 7, BLK_LG = 10, LB_W = 3, SPARES = 8}]
+need = ["bad_blocks"]
+
+[[rule]]
+id = "planes_with_tables"
+kind = "range"
+source = "plan, saved tables"
+text = "Copies of the tables lie on 4 or 8 planes: TP_LG is 2 or 3."
+modules = ["hbf_boot"]
+inside = [{TP_LG = 3}, {TP_LG = 2}]
+outside = [{TP_LG = 1}, {TP_LG = 4}]
+value = 3
+need = ["nand_init"]
+places = ['rtl/hbf/hbf_boot.sv~planes hold copies of the tables, 2\.\.(\d)']
+
+[[rule]]
+id = "commands_of_the_write_path"
+kind = "range"
+source = "plan, write path"
+text = "hbf_wr_core knows at most 64 commands for each page that waits: CM_LG is UN_LG + 6 at most."
+modules = ["hbf_wr_core"]
+inside = [{UN_LG = 6, CM_LG = 10}, {UN_LG = 4, CM_LG = 10}]
+outside = [{UN_LG = 6, CM_LG = 13}]
+value = 6
+need = ["pending"]
+places = ['rtl/hbf/hbf_wr_core.sv~at most UN_LG \+ (\d+)']
+
+[[rule]]
+id = "classes_of_ids"
+kind = "range"
+source = "table 11, l. 2138"
+text = "The order of the write answers is kept by at most 14 bits of the ID: it has no more."
+modules = ["hbf_wr_ans"]
+inside = [{OID_W = 12}, {OID_W = 14}]
+outside = [{OID_W = 15}]
+value = 14
+need = ["write_answer"]
+places = ['rtl/hbf/hbf_wr_ans.sv~ID bits that make a class, at most (\d+)']
+
+[[rule]]
+id = "wait_for_a_plane"
+kind = "range"
+source = "plan, write path"
+text = "The write path looks at rd_lat 5 cycles after wr_busy at the earliest."
+modules = ["hbf_wr_pln"]
+inside = [{WB_WAIT = 5}, {WB_WAIT = 8}]
+outside = [{WB_WAIT = 4}]
+value = 5
+need = ["raw"]
+places = ['rtl/hbf/hbf_wr_pln.sv~first look at rd_lat, (\d+) at least']
+
+# ==================================================================================================== properties of modules
+[[rule]]
+id = "reset_needs_the_key"
+kind = "invariant"
+source = "5.9.2.5, l. 3111-3115; decision 12:43"
+text = "Without the key, or with the reserved type 3, a write to BUCR starts nothing."
+module = "hbf_csr_regs"
+when = "rg_wdata[31:8] != 24'h484246 || rg_wdata[1:0] == 2'd3"
+then = "!rb_go"
+after = 1
+need = ["soft_reset"]
+test = ["tb/hbf_csr/test_cmd.py::reset_command"]
+
+[[rule]]
+id = "units_stay_in_range"
+kind = "invariant"
+source = "11.5.2.4, l. 5158; review 2.5"
+text = "The write path is never told to take 0 pages or more than 64."
+module = "hbf_csr_regs"
+when = "1'b1"
+then = "cfg_max_units != '0 && cfg_max_units <= 8'd64"
+need = ["pending"]
+test = ["tb/hbf_csr/test_regs.py::every_bit"]
+
+[[rule]]
+id = "planes_may_always_write"
+kind = "invariant"
+source = "plan 3.5, WRCFG"
+text = "The host cannot forbid all programs or all erases: 0 is refused."
+module = "hbf_csr_regs"
+when = "1'b1"
+then = "cfg_max_prog != '0 && cfg_max_erase != '0"
+need = ["pending"]
+test = ["tb/hbf_csr/test_regs.py::every_bit"]
+
+[[rule]]
+id = "wear_levelling_known"
+kind = "invariant"
+source = "5.9.2.3, l. 3067-3072"
+text = "Wear levelling is always one of the two modes that the specification names."
+module = "hbf_csr_regs"
+when = "1'b1"
+then = "cfg_wls == 2'd1 || cfg_wls == 2'd2"
+need = ["wear"]
+test = ["tb/hbf_csr/test_regs.py::every_bit"]
+
+[[rule]]
+id = "lockout_stays"
+kind = "invariant"
+source = "8.3.4, l. 3766-3770; decision R4; review 2.9c"
+text = "LOCKOUT falls only when the power has been off, through every reset."
+module = "hbf_csr_regs"
+reset = ""
+when = "lockout && !(fresh && cold)"
+then = "lockout"
+after = 1
+need = ["test_ports", "mmio"]
+test = ["tb/hbf_csr/test_regs.py::things_that_happen"]
+
+[[rule]]
+id = "read_settings_stand_still"
+kind = "invariant"
+source = "decision 08:38; review 1.13"
+text = "The settings of the read path change only after 16 cycles in a row without a flash command under way and with an idle read path."
+module = "hbf_csr"
+hold = "!(cfg_ask && cfg_n == 5'd15)"
+keep = "{cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait}"
+need = ["retry"]
+test = ["tb/hbf_csr/test_regs.py::read_settings_wait", "tb/hbf_csr/test_route.py::settings_under_traffic"]
+
+[[rule]]
+id = "reset_type_stands_still"
+kind = "invariant"
+source = "5.9.2.5, l. 3117-3121"
+text = "The type of a reset does not change while it is asked for."
+module = "hbf_csr"
+hold = "rst_req"
+keep = "rst_type"
+need = ["soft_reset"]
+test = ["tb/hbf_csr/test_cmd.py::reset_command", "tb/hbf_die/test_die.py::test_second_bucr"]
+
+[[rule]]
+id = "flash_gets_only_flash"
+kind = "invariant"
+source = "table 8, l. 1378-1387"
+text = "Only commands of type 00 reach the read and the write path."
+module = "hbf_route"
+when = "f_ar_valid[{p}] || f_aw_valid[{p}]"
+then = "(!f_ar_valid[{p}] || f_ar_user[{p}][1:0] == 2'd0) && (!f_aw_valid[{p}] || f_aw_user[{p}][1:0] == 2'd0)"
+need = ["types"]
+test = ["tb/hbf_csr/test_route.py::mixed"]
+
+[[rule]]
+id = "closed_means_closed"
+kind = "invariant"
+source = "table 12, l. 2320-2330, l. 2393-2411; decision T5"
+text = "While the channel is off or in severe throttling, no new command goes to flash; an offer made before stands until it is taken."
+module = "hbf_route"
+when = "!ok && !f_ar_valid[{p}] && !f_aw_valid[{p}]"
+then = "ok || !f_ar_valid[{p}] && !f_aw_valid[{p}]"
+after = 1
+need = ["read_status", "stop", "heat"]
+test = ["tb/hbf_csr/test_route.py::on_and_off", "tb/hbf_csr/test_route.py::severe"]
+
+[[rule]]
+id = "read_answers_stand"
+kind = "invariant"
+source = "AXI: a valid beat stands until it is taken"
+text = "A beat for the host does not change before it is taken, unless the link is lost."
+module = "hbf_route"
+hold = "r_valid[{p}] && !r_ready[{p}]"
+keep = "{r_valid[{p}], r_id[{p}], r_resp[{p}], r_last[{p}], r_user[{p}], r_data[{p}]}"
+unless = "flushing"
+need = ["ucie", "read_order"]
+test = ["tb/hbf_csr/test_route.py::nobody_takes_the_answers"]
+
+[[rule]]
+id = "write_answers_stand"
+kind = "invariant"
+source = "AXI: a valid answer stands until it is taken"
+text = "An answer to a write does not change before it is taken, unless the link is lost."
+module = "hbf_route"
+hold = "b_valid[{p}] && !b_ready[{p}]"
+keep = "{b_valid[{p}], b_id[{p}], b_resp[{p}], b_user[{p}]}"
+unless = "flushing"
+need = ["ucie", "write_answer"]
+test = ["tb/hbf_csr/test_route.py::nobody_takes_the_answers"]
+
+[[rule]]
+id = "flush_ends_empty"
+kind = "invariant"
+source = "decision D11; review 1.12"
+text = "A flush shows no answers, and it ends only when none from before is left."
+module = "hbf_route"
+when = "flushing"
+then = "flushing && !r_valid[{p}] && !b_valid[{p}] || r_valid == '0 && b_valid == '0"
+after = 1
+need = ["resets"]
+test = ["tb/hbf_csr/test_route.py::link_lost", "tb/hbf_csr/test_route.py::flush_behind_the_last_answer"]
+
+[[rule]]
+id = "read_status_known"
+kind = "invariant"
+source = "table 12, l. 2316-2421"
+text = "The read path answers only with codes of the table; 0x2 comes from hbf_route alone."
+module = "hbf_rd_core"
+when = "r_valid[{p}]"
+then = "r_user[{p}][5:2] <= 4'hA && r_user[{p}][5:2] != 4'h2"
+need = ["read_status"]
+test = ["tb/hbf/test_hbf_read.py::codes"]
+
+[[rule]]
+id = "read_error_response"
+kind = "invariant"
+source = "table 12; table 10, l. 2113"
+text = "RRESP is an error exactly when the status is neither 0x0 nor 0x5."
+module = "hbf_rd_core"
+when = "r_valid[{p}]"
+then = "(r_resp[{p}] != 3'd0) == (r_user[{p}][5:2] != 4'h0 && r_user[{p}][5:2] != 4'h5)"
+need = ["read_status"]
+test = ["tb/hbf/test_hbf_read.py::codes"]
+
+[[rule]]
+id = "write_status_known"
+kind = "invariant"
+source = "table 13, l. 2433-2547; decision T5"
+text = "The write path answers only with codes of the table and with 0xD of our own."
+module = "hbf_wr_core"
+when = "b_valid[{p}]"
+then = "b_user[{p}][5:2] <= 4'h9 || b_user[{p}][5:2] == 4'hD"
+need = ["write_answer"]
+test = ["tb/hbf_wr/test_hbf_wr.py::storm_faults"]
+
+[[rule]]
+id = "write_error_response"
+kind = "invariant"
+source = "table 13; table 10, l. 2126"
+text = "BRESP is an error exactly when the status is not 0x0."
+module = "hbf_wr_core"
+when = "b_valid[{p}]"
+then = "(b_resp[{p}] != 3'd0) == (b_user[{p}][5:2] != 4'h0)"
+need = ["write_answer"]
+test = ["tb/hbf_wr/test_hbf_wr.py::fields"]
+
+[[rule]]
+id = "severe_from_stt"
+kind = "invariant"
+source = "table 34, l. 4642-4655; figure 36; decision S1"
+text = "At the severe threshold the channel is closed two cycles later."
+module = "hbf_therm"
+when = "cfg_tttemp[23] && st_tj >= 8'd120 + 8'(cfg_tttemp[22:16])"
+then = "severe"
+after = 2
+need = ["heat"]
+test = ["tb/hbf_boot/test_hbf_therm.py::states"]
+
+[[rule]]
+id = "shutdown_at_the_limit"
+kind = "invariant"
+source = "table 34, l. 4642-4655"
+text = "At the temperature of THCFG.SHUT the channel shuts down two cycles later."
+module = "hbf_therm"
+when = "cfg_shut != '0 && st_tj >= cfg_shut"
+then = "shutdown"
+after = 2
+need = ["heat"]
+test = ["tb/hbf_boot/test_hbf_therm.py::states"]
+
+[[rule]]
+id = "shutdown_is_final"
+kind = "invariant"
+source = "table 34, l. 4655"
+text = "Only a reset ends a shutdown; until then the channel stays closed."
+module = "hbf_therm"
+when = "shutdown"
+then = "shutdown && severe"
+after = 1
+need = ["heat"]
+test = ["tb/hbf_boot/test_hbf_therm.py::states"]
+
+[[rule]]
+id = "cattrip_with_severe"
+kind = "invariant"
+source = "table 34; 7.4, note, l. 3607; review 2.4"
+text = "Once the start is over, CATTRIP is high in severe throttling and in a shutdown, also while the channel stops."
+module = "hbf_therm"
+when = "severe && awake"
+then = "cattrip"
+after = 1
+need = ["cattrip"]
+test = ["tb/hbf_boot/test_hbf_boot.py::cattrip_stays", "tb/hbf_boot/test_hbf_therm.py::states"]
+
+[[rule]]
+id = "cattrip_only_with_severe"
+kind = "invariant"
+source = "table 34; 7.4, note, l. 3607"
+text = "CATTRIP is low in all other states and before the start is over."
+module = "hbf_therm"
+when = "!severe || !awake"
+then = "!cattrip"
+after = 1
+need = ["cattrip"]
+test = ["tb/hbf_boot/test_hbf_therm.py::states"]
+
+[[rule]]
+id = "cattrip_pin_waits"
+kind = "invariant"
+source = "7.4, note, l. 3607"
+text = "The pin CATTRIP stays low until the start of the stack is over."
+module = "hbf_aon"
+when = "!booted"
+then = "!cattrip"
+after = 1
+need = ["cattrip", "power_up"]
+test = ["tb/hbf_die/test_die.py::test_heat"]
+
+[[rule]]
+id = "heat_event_stands"
+kind = "invariant"
+source = "plan, events"
+text = "An event of the heat control does not change before the log has taken it."
+module = "hbf_therm"
+hold = "he_valid && !he_ready"
+keep = "{he_valid, he_event}"
+need = ["heat", "admin_log"]
+test = ["tb/hbf_boot/test_hbf_therm.py::states"]
+
+# ==================================================================================================== stored results against bounds
+[[rule]]
+id = "reads_at_full_rate"
+kind = "limit"
+source = "table 2, l. 581-589; tolerance 1 %"
+text = "A complete channel reads pages as fast as the link of speed grade 3 may."
+file = "results/hbf_top_rates.json"
+where = {name = "rate stripe, base die retries"}
+key = "gbs"
+unit = "GB/s"
+min = 190.08
+need = ["rate"]
+goal = ["nand_par", "stack_bw"]
+metric = ["full_n2"]
+test = ["tb/hbf_top/test_hbf_rate.py::rates"]
+quoted = ['docs/hbf_base_die.md~\*\*([\d.]+) GB/s\*\* with 128 planes', 'docs/npu_hbf_design.md~One HBF channel reads ([\d.]+) GB/s in RTL', 'model/explore.py~NAND = \{"2us": ([\d.]+)']
+
+[[rule]]
+id = "reads_beside_registers"
+kind = "limit"
+source = "table 2; tolerance 1 %"
+text = "Reads of registers and logs do not slow the flash down."
+file = "results/hbf_top_rates.json"
+where = {name = "rate stripe with registers and logs"}
+key = "gbs"
+unit = "GB/s"
+min = 190.08
+need = ["rate", "admin_log"]
+goal = ["stack_bw"]
+metric = ["full_regs"]
+test = ["tb/hbf_top/test_hbf_rate.py::beside_registers"]
+quoted = ['docs/hbf_base_die.md~the rate stays at ([\d.]+) GB/s']
+
+[[rule]]
+id = "reads_at_3us"
+kind = "limit"
+source = "128 planes x 4 KiB in 3 us = 174.8 GB/s; tolerance 1 %"
+text = "With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it."
+file = "results/hbf_read_bandwidth.json"
+where = {layout = "stripe", tr_ns = 3000}
+key = "gbs"
+unit = "GB/s"
+min = 173.0
+need = ["rate"]
+goal = ["nand_par"]
+metric = ["die_n3"]
+test = ["tb/hbf/test_hbf_read.py::pages"]
+quoted = ['docs/hbf_base_die.md~at tR 2 µs, ([\d.]+) GB/s at 3 µs', 'model/explore.py~"3us": ([\d.]+)']
+
+[[rule]]
+id = "stack_rate_over_the_link"
+kind = "limit"
+source = "tables 2 and 4, l. 609"
+text = "Sixteen modules together carry more than the effective rate of the specification."
+file = "results/link_stack.json"
+where = {modules = 16, gts = 32, tr_ns = 2000}
+key = "stack_gbs"
+unit = "GB/s"
+min = 3072
+need = ["rate", "ucie"]
+goal = ["ucie_modules"]
+metric = ["mod16"]
+quoted = ['docs/hbf_sg3_plan.md~32 GT/s \| 2 µs \| \*\*([\d.]+) TB/s\*\* \| 3 => 1000 * x', 'docs/npu_hbf_design.md~All 16 together: ([\d.]+) TB/s => 1000 * x']
+
+[[rule]]
+id = "die_through_the_link"
+kind = "limit"
+source = "table 2; tolerance 1 %"
+text = "The whole die gives a channel's full rate through its real link."
+file = "results/hbf_die_rate.json"
+key = ["python tb/hbf_die/run.py func NCH=3", "read pages, four ports"]
+unit = "GB/s"
+min = 190.08
+need = ["rate", "ucie"]
+goal = ["stack_bw"]
+test = ["tb/hbf_die/test_die_link.py::test_link_rate"]
+
+[[rule]]
+id = "lost_bits"
+kind = "limit"
+source = "table 33, l. 4617: UBER 1e-16"
+text = "At a raw error rate of 7.5 x 10^-5 per cell, fewer than one bit in 10^16 is lost."
+file = "results/ecc_strength.json"
+key = ["table", {raw_ber = 7.5e-05}, "uber"]
+max = 1e-16
+need = ["ecc"]
+test = ["tb/hbf_ecc/test_ecc_stat.py::test_stat"]
+
+[[rule]]
+id = "heat_control_holds"
+kind = "limit"
+source = "table 33, l. 4617: data last at 85 C; decision of 18:20"
+text = "With the values after a reset, the heat control brings the hottest flash back below 85 C and keeps it there, at full demand."
+file = "results/hbf_boot_heat_loop.json"
+where = {how = "RTL", name = "~(16 dies, (lower end|middle|upper end)[^,]*|8 dies, .*)"}
+pick = "all"
+key = "settled_max_c"
+unit = "C"
+max = 85
+need = ["heat"]
+goal = ["cool"]
+metric = ["heat_loop"]
+test = ["tb/hbf_boot/test_hbf_therm.py::closed_loop"]
+quoted = ['docs/hbf_base_die.md~until the hottest place stays at ([\d.]+) °C']
+
+[[rule]]
+id = "heat_control_rate"
+kind = "limit"
+source = "the model of the stack in the test allows 0.607 TB/s at 85 C; tolerance 5 % as in the test"
+text = "The heat control lets through what the cooling allows, not less."
+file = "results/hbf_boot_heat_loop.json"
+where = {how = "RTL", name = "16 dies, middle of the draws"}
+key = "tbs"
+unit = "TB/s"
+min = 0.577
+need = ["heat"]
+goal = ["cool"]
+metric = ["heat_loop"]
+test = ["tb/hbf_boot/test_hbf_therm.py::closed_loop"]
+quoted = ['docs/hbf_base_die.md~it lets ([\d.]+) TB/s through']
+
+[[rule]]
+id = "ready_in_time"
+kind = "limit"
+source = "5.9.2.1, l. 2968-2975: BUCCAP.TO; decision R3"
+text = "RDY comes within 500 ms, also when a new device is started for the first time."
+file = "results/hbf_boot_times.json"
+key = ["reset_to_run", "new", "simulated_us"]
+unit = "us"
+max = 500_000
+need = ["power_up"]
+test = ["tb/hbf_boot/test_hbf_boot_time.py::start_times"]
+
+[[rule]]
+id = "scrambler_every_input"
+kind = "limit"
+source = "decision d_scramble: data are scrambled before the error correction"
+text = "For every plane, page and beat the scrambler turns the same cells, whatever the data are: the pattern of the reference model, checked for all 2^24 inputs."
+file = "results/hbf_wr_scr.json"
+key = "not_constant_xor_cells_per_input"
+unit = "cells"
+max = 0
+need = ["ecc"]
+
+[[rule]]
+id = "ready_with_silent_planes"
+kind = "limit"
+source = "5.9.2.1, l. 2968-2975: BUCCAP.TO; decision of 19:26"
+text = "A start ends within 500 ms, whatever flash planes do not answer: with RDY, or with BUCFS if no table can be read."
+file = "results/hbf_boot_times.json"
+key = ["longest_start_calculated_ms", "planes that take commands but give no data"]
+unit = "ms"
+max = 500
+need = ["power_up"]
+test = ["tb/hbf_boot/test_hbf_boot.py::silent_times", "tb/hbf_top/test_hbf_top.py::silent"]
+
+[[rule]]
+id = "crossings_with_a_method"
+kind = "limit"
+source = "plan, clocks and resets; review 2.8, 2.9d"
+text = "Every signal that changes its clock or its reset domain does so in one of the ways agreed."
+file = "results/hbf_die_cdc.json"
+key = "without_method"
+count = true
+max = 0
+need = ["resets"]
+
+[[rule]]
+id = "results_are_exact"
+kind = "limit"
+source = "goal `exact` of the ontology; review 7.1"
+text = "No wrong result came out of the NPU: the number has to stand in the file, a file without it proves nothing."
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json"
+where = {att = 0.235}
+key = "wrong"
+max = 0
+goal = ["exact"]
+metric = ["wrong", "wrong_ds"]
+
+[[rule]]
+id = "clock_typical"
+kind = "limit"
+source = "plan, clock: 1 GHz in the typical corner"
+text = "Every laid out block of the base die reaches 1 GHz in the typical corner, the always-on part 200 MHz."
+file = "results/layout.json"
+where = {node = "asap7", block = "~hbf_(?!die_aon).*"}
+key = "fmax_mhz_TT"
+pick = "all"
+unit = "MHz"
+min = 1000
+goal = ["to_layout"]
+quoted = ['README.md~the blocks reach ([\d.]+) to [\d.]+ GHz in the typical corner => 1000 * x', 'docs/npu_hbf_design.md~the blocks reach ([\d.]+) to [\d.]+ GHz in the typical corner => 1000 * x']
+
+[[rule]]
+id = "clock_slow"
+kind = "limit"
+source = "goal `slow_corner` of the ontology"
+text = "Every laid out block of the base die reaches 1 GHz in the slow corner, too."
+file = "results/layout.json"
+where = {node = "asap7", block = "~hbf_(?!die_aon).*"}
+key = "fmax_mhz_SS"
+pick = "all"
+unit = "MHz"
+min = 1000
+goal = ["slow_corner"]
+quoted = ['README.md~but only ([\d.]+) to [\d.]+ GHz in the slow corner => 1000 * x', 'docs/npu_hbf_design.md~but only ([\d.]+) to [\d.]+ GHz in the slow one => 1000 * x']
+
+[[rule]]
+id = "clock_always_on"
+kind = "limit"
+source = "rule always_on_clock"
+text = "The always-on part reaches 200 MHz in the slow corner."
+file = "results/layout.json"
+where = {node = "asap7", block = "hbf_die_aon"}
+key = "fmax_mhz_SS"
+unit = "MHz"
+min = 200
+need = ["always_on"]
+goal = ["to_layout"]
+
+[[rule]]
+id = "hold_typical"
+kind = "limit"
+source = "plan, layout; review 6.2"
+text = "No register of a laid out block catches a value too early in the typical corner."
+file = "results/layout.json"
+where = {node = "asap7", block = "~(?!noc_wire).*"}
+key = "hold_wns_ps_TT"
+rather = "hold_reg_wns_ps_TT"                    # between registers; the other one also counts the assumed delay at the pins
+pick = "all"
+unit = "ps"
+min = 0
+goal = ["to_layout"]
+
+[[rule]]
+id = "hold_slow"
+kind = "limit"
+source = "plan, layout; review 6.2"
+text = "No register of a laid out block catches a value too early in the slow corner."
+file = "results/layout.json"
+where = {node = "asap7", block = "~(?!noc_wire).*"}
+key = "hold_wns_ps_SS"
+rather = "hold_reg_wns_ps_SS"                    # between registers; the other one also counts the assumed delay at the pins
+pick = "all"
+unit = "ps"
+min = 0
+goal = ["slow_corner"]
+
+[[rule]]
+id = "hold_fast"
+kind = "limit"
+source = "plan, layout; review 6.2"
+text = "No register of a laid out block catches a value too early in the fast corner."
+file = "results/layout.json"
+where = {node = "asap7", block = "~(?!noc_wire).*"}
+key = "hold_wns_ps_FF"
+rather = "hold_reg_wns_ps_FF"                    # between registers; the other one also counts the assumed delay at the pins
+pick = "all"
+unit = "ps"
+min = 0
+goal = ["to_layout"]
+
+[[rule]]
+id = "no_routing_violations"
+kind = "limit"
+source = "goal `to_layout` of the ontology"
+text = "The router leaves no violation."
+file = "results/layout.json"
+where = {}
+key = "route_drc"
+pick = "all"
+max = 0
+goal = ["to_layout"]
+
+[[rule]]
+id = "planted_faults_read"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the read path finds every fault that was planted in it."
+file = "results/hbf_read_bugs.json"
+key = "caught"
+equal = "planted"
+need = ["read_status", "read_order", "retry"]
+
+[[rule]]
+id = "planted_faults_write"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the write path finds every fault that was planted in it."
+file = "results/hbf_wr_bugs.json"
+key = "caught"
+equal = "planted"
+need = ["write_order", "collect", "write_answer"]
+
+[[rule]]
+id = "planted_faults_blocks"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the block table finds every fault that was planted in it."
+file = "results/hbf_blk_bugs.json"
+key = "caught"
+equal = "planted"
+need = ["bad_blocks", "wear", "refresh"]
+
+[[rule]]
+id = "planted_faults_control"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the control block finds every fault that was planted in it."
+file = "results/hbf_csr_bugs.json"
+key = "caught"
+equal = "planted"
+need = ["mmio", "admin_erase", "admin_log"]
+
+[[rule]]
+id = "planted_faults_ecc"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the error correction finds every fault that was planted in it, except those that change no output and no register."
+file = "results/ecc_mutate.json"
+where = {}
+without = "equivalent"                           # a fault that changes nothing has a text there that says why
+key = "failed_tests"
+pick = "all"
+count = true
+min = 1
+need = ["ecc"]
+
+[[rule]]
+id = "planted_faults_channel"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the whole channel finds every fault that was planted where its blocks meet."
+file = "results/hbf_top_bugs.json"
+key = "caught"
+equal = "planted"
+need = ["channels"]
+
+[[rule]]
+id = "planted_faults_die"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the base die finds every fault that was planted in it."
+file = "results/hbf_die_bugs.json"
+key = "found"
+equal = "planted"
+need = ["resets", "power_up"]
+
+[[rule]]
+id = "planted_faults_boot"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the start finds every fault that was planted in it."
+file = "results/hbf_boot_mutants.json"
+where = {}
+key = "caught_by"
+pick = "all"
+count = true
+min = 1
+need = ["nand_init", "power_up"]

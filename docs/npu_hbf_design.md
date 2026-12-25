@@ -21,7 +21,7 @@ Both models in the same package, 4 HBF and 8 HBM4 stacks, 128 requests at once, 
 | For hours, eight stacks of 8 dies and 4 HBM4 | **24.8** (19.1 to 25.5), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
 | For hours at up to 105 °C, if a flash maker confirms it, spare HBM filled | 10.4 | 1,330 | 93.9 | 12,017 |
 
-A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. No simulation of a whole step stands beside these values. The model of one channel behind them agrees with all 109 RTL runs within 2.2 %, and within 0.3 % on average. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
+A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. No simulation of a whole step stands beside these values. The model of one channel behind them agrees with all 113 RTL runs within 2.2 %, and within 0.3 % on average. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
 
 - **The condition is the NAND.** The base configuration assumes 128 planes per channel and a read time (tR) of 2 µs, as the SK hynix America paper does. In the cautious case of 3 µs, the read time in the HyPAIC paper (SK hynix is a co-author), a stack gives 2.80 TB/s if the experts are stored in the order in which they are read. With the 114 planes of published size that fit on a die it is 2.49 TB/s (calculated). No vendor has published the real values of NAND made for HBF.
 - **With M4, reading from HBF sets the speed, not compute.** Without the heat limit, the flash is busy for 89 % of a step, and the FP4 units use only 10 % of their peak. With V4.1-Flash, attention and HBM set it: the flash is busy for 66 % of the time.
@@ -218,13 +218,13 @@ One channel was written in synthesizable SystemVerilog. A stack consists of 16 s
 |---|---|---|---|---|
 | Read lane | Keeps 64 commands for 4 KiB pages in flight and puts the answers, which arrive out of order, in their place. Repeats reads that failed, and asks again later for pages that the base die cannot give yet | `rtl/hbf_rd_lane.sv` | 6,343 µm² (layout) | 1,158 MHz (layout) |
 | Weight staging circuit | Sends weights straight to the tile if their tokens are ready, and to the HBM ring if not. Weights that are used several times and experts pinned in HBM are also fetched here | `rtl/weight_stage.sv` | – | – |
-| FP4 tile | Multiplies the weights by 32 tokens while they stream past. The sums are integers without any rounding. A tile has 4 lanes with 32 rows each; one row serves one token | `rtl/mac_tile_fp4.sv`, version for layout in `wip/fp4_tile/` | 8,447 µm² per row (layout) | 1,232 MHz (row, layout) |
-| Expert engine | Turns the choices of the router into a list for each expert, hands the activations out to the channels, and does everything up to SwiGLU and the sum per token. Runs with 4 channels, not merged with `rtl/` yet | `wip/expert_engine/` | – | – |
+| FP4 tile | Multiplies the weights by 32 tokens while they stream past. The sums are integers without any rounding. A tile has 4 lanes with 32 rows each; one row serves one token | `rtl/mac_tile_fp4.sv`, `rtl/pe_group_fp4.sv`, `rtl/pe_row_fp4.sv` | 8,447 µm² per row (layout) | 1,232 MHz (row, layout) |
+| Expert engine | Turns the choices of the router into a list for each expert, hands the activations out to the channels, and does everything up to SwiGLU and the sum per token. Runs with 4 channels | `rtl/engine/` | – | – |
 | SwiGLU, norm, block choice, routing | Five separate units for everything around the matrix products | `rtl/vec/` | 261 to 14,662 µm² per unit | 1,176 MHz (slowest unit) |
 | FP8 attention tile | 128 rows with 64 multipliers each. The same rows do matrix products and sparse attention (scores, softmax, sum of the values) | `rtl/attn/` | 6,291 µm² per row (layout), 0.52 mm² for the logic of a whole tile | 1,128 MHz (row, layout), 1,229 MHz (slowest part of the tile) |
 | HBM4 controller | Drives 8 pseudo channels as a group and mixes writes and reads of the ring, reads for attention, and refresh | `rtl/hbm/` | – | – |
 | UCIe protocol layer | Adds the ID and user bits that HBF requires to the [open AXI over UCIe core](https://github.com/tenstorrent/tt-oca-harness-aou). Both ends must be this circuit | `rtl/link/` | – | – |
-| UCIe adapter | Fills in the header and CRC of every 256-byte flit, and sends damaged flits again | `rtl/ucie/ucie_adapter*.sv` | 7,798 µm² | 1,212 MHz |
+| UCIe adapter | Fills in the header and CRC of every 256-byte flit, and sends damaged flits again | `rtl/ucie/ucie_adapter*.sv` | 7,871 µm² | 1,277 MHz |
 
 The layout of the read lane belongs to the circuit before it learned to ask again for pages that the base die cannot give yet.
 
@@ -248,14 +248,14 @@ The on-die network and the control processors of the compute die are not started
 ## 8. Verification
 
 - **What is a circuit and what is a model.** In the runs that gave the speeds of the NPU, everything from the read lanes to the FP4 tiles is the circuit. One behavioral model stands for the whole flash side, link included (`tb/hbf_ch_model.sv`), another one for HBM. The read path of the base die has been run as a circuit, with the NPU's read lanes at its ports and a model only for the NAND: 192.0 GB/s per channel at a tR of 2 µs, 174.6 GB/s at 3 µs (`results/hbf_read_bandwidth.json`).
-- **A whole step is calculated.** The model of one channel agrees with all 109 RTL runs within 2.2 %, 0.3 % on average (`model/package_model.py --check`). `model/whole_step.py` builds a step from it, with all work in its real order: attention, routing, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
+- **A whole step is calculated.** The model of one channel agrees with all 113 RTL runs within 2.2 %, 0.3 % on average (`model/package_model.py --check`). `model/whole_step.py` builds a step from it, with all work in its real order: attention, routing, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
 - **Heat is calculated twice.** Two programs with different methods, written separately, give the same speed for hours (`model/heat.py`). Nothing is measured.
 - **References of our own.** Every block is compared with a reference that shares no code with the circuit, in most cases written in Python and bit for bit. The tests are written with cocotb and run on Verilator.
 - **Random traffic.** Each block runs with several seeds, with stalls in random places, reads that fail, flits that get lost, and resets in the middle of the work.
 - **Real sizes.** The experts of nine models ran through the weight path at their real size, with random numbers as weights. Every result was exactly right (section 11).
 - **Gates.** The netlists after routing were simulated in place of the RTL, for the INT4/INT8 row in all three processes and for the read lane in 7 and 2 nm. There was no difference.
 - **HBM4 commands.** A second rule checker, written separately, went through every command of the long runs of the HBM4 controller. It found no violation, and no word was wrong.
-- **Planted faults.** One fault at a time is put into the circuit, and the tests must notice it. The stored runs found 36 of 36 in the FP8 attention tile, 46 of 46 in SwiGLU, norm, block choice and routing, and 21 of 60 in the read path of the base die. In error correction they found 35 of 36; the one left only costs power. In the UCIe adapter they found 74 of 74; [REVIEW.md](../REVIEW.md), section 6, lists the other five.
+- **Planted faults.** One fault at a time is put into the circuit, and the tests must notice it. The stored runs found 36 of 36 in the FP8 attention tile, 46 of 46 in SwiGLU, norm, block choice and routing, and 19 of 60 in the read path of the base die. In error correction they found 35 of 36; the one left only costs power. In the UCIe adapter they found 91 of 91; [REVIEW.md](../REVIEW.md), section 6, lists the other five.
 
 [block_status.md](../docs/block_status.md) shows the state of every block, with its tests, planted faults and layout.
 
@@ -293,14 +293,12 @@ Place and route was done for blocks that are copied unchanged all over the stack
 | FP8 row with clock gates | 7 nm | 860 ps | 1,128 MHz | 739 MHz | 6,291 µm² | 19.9 / 4.3 mW | 0 |
 | Base die, read path: state of a quarter of the planes (`hbf_rd_dir`) | 7 nm | 900 ps | 1,203 MHz | 793 MHz | 7,465 µm² | 11.0 / 4.7 mW | 0 |
 | Base die, read path: one AXI port (`hbf_rd_port`) | 7 nm | 900 ps | 1,103 MHz | 734 MHz | 9,145 µm² | 19.6 / 9.8 mW | 0 |
-| Base die, error correction: one decoder (`hbf_ecc_dec`) | 7 nm | 900 ps | 1,036 MHz | 690 MHz | 25,148 µm² | 52.9 / 2.3 mW | 0 |
 | Base die, write path: list of the waiting pages (`hbf_wr_dir`) | 7 nm | 900 ps | 1,261 MHz | 841 MHz | 9,189 µm² | 15.4 / 8.2 mW | 0 |
 | Base die, write path: control of the planes (`hbf_wr_pln`) | 7 nm | 900 ps | 1,092 MHz | 736 MHz | 5,216 µm² | 11.6 / 5.6 mW | 0 |
-| Base die, write path: control, with 13 memories (`hbf_wr_ctl`) | 7 nm | 1,000 ps | 1,162 MHz | 791 MHz | 45,984 µm² | 31.9 / 16.7 mW | 0 |
 | Base die: block management (`hbf_blk`) | 7 nm | 1,000 ps | 1,094 MHz | 738 MHz | 76,143 µm² | 19.6 / 13.6 mW | 0 |
 | Base die: part that is always on (`hbf_die_aon`) | 7 nm | 5,000 ps | 880 MHz | 581 MHz | 6,009 µm² | – | 0 |
 
-- **The FP4 row was laid out twice.** The first version belongs to `rtl/pe_row_fp4.sv`. The macro belongs to `wip/fp4_tile/`: the clock of its registers is switched off when they have nothing to do, and its pins stand where the next row needs them. Placing 32 of these macros together shows that a tile can be built this way: a group consists of 4 lanes with 8 rows each, and four groups make a tile. The areas and power values of the FP4 units in this document come from the macro.
+- **The FP4 row was laid out twice.** The first version belongs to `rtl/pe_row_fp4.sv`. The macro belongs to today's `rtl/pe_row_fp4.sv`: the clock of its registers is switched off when they have nothing to do, and its pins stand where the next row needs them. Placing 32 of these macros together shows that a tile can be built this way: a group consists of 4 lanes with 8 rows each, and four groups make a tile. The areas and power values of the FP4 units in this document come from the macro.
 - **Slow corner.** The typical corner is 0.70 V and 25 °C. Only 7 nm has a slow corner, 0.63 V and 100 °C, and no block reaches there the 1 GHz that all rates in this document assume: the FP4 macro stops at 812 MHz (first version 730 MHz), the read lane at 810 MHz, the FP8 row at 739 MHz. To carry 192 GB/s, an FP4 tile needs 750 MHz. The first version, which ran in the streaming tests, misses that. The whole base die runs on the clock of the UCIe PHY and needs 1 GHz. Section 10 says what a whole step loses otherwise.
 - **HBF base die.** The layout is under way, block by block after a [floor plan of one channel](hbf_base_die.md#floor-plan-of-a-channel). A block counts as finished only if it meets all of these: no routing violation, 1 GHz in the typical corner, hold time in all three corners, no slow edges, the same circuit as the RTL (proved for all inputs), clean connections, pins where the floor plan wants them. Eight blocks are routed without violations. Four of them meet all criteria; the others are laid out once more:
 
@@ -421,7 +419,7 @@ The commands are in [README.md](../README.md), those for each block in [REVIEW.m
 # one block: layout, sign-off at every corner, design rule check
 flow/run_orfs.sh pe_row_fp4 asap7 1000 60 finish && flow/signoff.sh pe_row_fp4 asap7 1000 && flow/drc.sh pe_row_fp4 1000
 # the FP4 row as a macro with clock gates
-export FILES=wip/fp4_tile/rtl/pe_row_fp4.sv GATE=1 HARD="92.016 91.8" IO_LATENCY=140
+export FILES=rtl/pe_row_fp4.sv GATE=1 HARD="92.016 91.8" IO_LATENCY=140
 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard
 ```
 

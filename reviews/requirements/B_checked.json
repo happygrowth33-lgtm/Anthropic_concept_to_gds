@@ -1,0 +1,2092 @@
+[
+ {
+  "id": "ecc",
+  "statement": "Up to 6 wrong cells in a stored word of 64 bytes are corrected and the host gets the right data.",
+  "spec_line": 695,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_ecc/test_ecc.py:80 test_random_1_to_6",
+   "tb/hbf_ecc/test_ecc.py:80 test_single",
+   "tb/hbf_ecc/test_ecc.py:80 test_double",
+   "tb/hbf_ecc/test_ecc_stat.py:47 test_stat",
+   "tb/hbf/ref.py:276 mixed"
+  ],
+  "results": [
+   "$S/work_hbf_ecc/final2/g2_default.log#test_ecc.test_random_1_to_6",
+   "$S/work_hbf_ecc/final2/g1_default.log#test_ecc.test_single",
+   "$S/work_hbf_ecc/final2/g2_default.log#test_ecc.test_double",
+   "ecc_ind.json#ind",
+   "ecc_stat.json#stat_W6_MW2_WORDS1000000_SEED110_w6m2a",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "A second bench (tb/hbf_ecc/tb_ecc_ind.sv) checks 1.58 million words against a decoder of its own.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "ecc",
+  "statement": "What is written into the array is the code word of the host's data, so what the write path encodes the read path can decode.",
+  "spec_line": 695,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_ecc/test_ecc.py:153 test_encoder",
+   "tb/hbf_wr/ref_wr.py:505 storm_plain",
+   "tb/hbf_top/host.py:394 mixture",
+   "tb/hbf_top/test_hbf_top.py:159 weights"
+  ],
+  "results": [
+   "$S/work_hbf_ecc/final2/g1_default.log#test_ecc.test_encoder",
+   "ecc_ind.json#ind",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/build/hbf_top/log/f1_mixture.log#test_hbf_top.mixture",
+   "$S/build/hbf_top/log/g1_weights.log#test_hbf_top.weights"
+  ],
+  "why": "The bench of the write path has an encoder of its own (tb/hbf_wr/ref_wr.py), so encoder and decoder do not only agree with each other.",
+  "missing_test": "",
+  "changed": "Newest runs named, another witness added. The test weights failed at 15:40, only at its own last line (it wrote 4 of the 8 blocks and allowed no blank page; all data were right). Corrected at 15:57, passed at 16:39."
+ },
+ {
+  "id": "ecc",
+  "statement": "A word that cannot be corrected is answered with 0x4, and its data are not shown.",
+  "spec_line": 2341,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_ecc/test_ecc.py:80 test_seven",
+   "tb/hbf_ecc/test_ecc.py:80 test_heavy",
+   "tb/hbf/ref.py:280 codes",
+   "tb/hbf_top/host.py:394 lost_pages"
+  ],
+  "results": [
+   "$S/work_hbf_ecc/final2/g2_default.log#test_ecc.test_seven",
+   "$S/work_hbf_ecc/final2/g3_default.log#test_ecc.test_heavy",
+   "ecc_ind.json#ind_WORDS1000000_SEED81",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "$S/build/hbf_top/log/f1_lost_pages.log#test_hbf_top.lost_pages"
+  ],
+  "why": "By the nature of the code about 1 of 47,600 words with 8 or more wrong cells is corrected to a wrong word; this share is part of the calculated error rate.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "ecc",
+  "statement": "Data that needed many corrections are answered with 0x5, info 2, and are valid.",
+  "spec_line": 2352,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:270 codes",
+   "tb/hbf_top/test_hbf_top.py:262 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "$S/build/hbf_top/log/f1_read_codes.log#test_hbf_top.read_codes"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "ecc",
+  "statement": "If the read level does not fit, the base die reads the page again at other levels, or tells the host with 0x6 which stage to ask for next.",
+  "spec_line": 2380,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:270 retry_by_base_die",
+   "tb/hbf/ref.py:270 retry_by_host",
+   "tb/hbf_top/test_hbf_top.py:1451 wrong_level"
+  ],
+  "results": [
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "$S/build/hbf_top/log/f1_wrong_level.log#test_hbf_top.wrong_level",
+   "$S/work_hbf_client/snap/results/hbf_client_day.json#case=stages"
+  ],
+  "why": "The models of the core dies draw new wrong cells at every sense (tb/hbf/nand_model.sv:33). In real cells wrong ones stay, so the order of the stages is shown here, not how much a second reading helps real flash.",
+  "missing_test": "",
+  "changed": "Newest run named, line numbers of today. Limit of the model added."
+ },
+ {
+  "id": "ecc",
+  "statement": "A page that is erased is answered with 0x7, and a page that was programmed is never taken for an erased one.",
+  "spec_line": 2387,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_ecc/test_ecc.py:291 test_erased",
+   "tb/hbf_ecc/test_ecc.py:80 test_programmed_never_erased",
+   "tb/hbf_ecc/test_ecc.py:353 test_erased_lookalike",
+   "tb/hbf/ref.py:270 codes"
+  ],
+  "results": [
+   "$S/work_hbf_ecc/final2/g3_default.log#test_ecc.test_erased",
+   "$S/work_hbf_ecc/final2/g3_default.log#test_ecc.test_programmed_never_erased",
+   "$S/work_hbf_ecc/final2/g3_default.log#test_ecc.test_erased_lookalike",
+   "ecc_ind.json#ind",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "ecc",
+  "statement": "A page that no level can bring back is reported once: to the block management and in the error log with its address.",
+  "spec_line": 696,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:316 codes",
+   "tb/hbf_top/test_hbf_top.py:642 lost_pages"
+  ],
+  "results": [
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "$S/build/hbf_top/log/f1_lost_pages.log#test_hbf_top.lost_pages"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "ecc",
+  "statement": "Not more than 1 wrong bit in 10^16 reaches the host unnoticed or uncorrected, with data 24 hours old at 85 C.",
+  "spec_line": 4617,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_ecc/test_ecc.py:80 test_raw_error_rate",
+   "tb/hbf_ecc/test_ecc_stat.py:47 test_stat"
+  ],
+  "results": [
+   "ecc_strength.json#max_raw_ber_for_uber",
+   "$S/heat/ecc/ecc.json#limits_of_the_raw_rate",
+   "$S/work_hbf_ecc/final2/g3_default.log#test_ecc.test_raw_error_rate",
+   "ecc_ind_strength.json#at_the_limit_for_1e-16",
+   "ecc_stat.json#stat_MODE1_P2e-3_WORDS1000000_SEED118_p2e3a",
+   "ecc_stat.json#stat_MODE1_P1e-2_WORDS1000000_SEED122_p1e2"
+  ],
+  "why": "Calculated, not measured, and it depends on the core dies. The code keeps 1 in 10^16 up to 7.5e-5 wrong cells if all pages are alike, up to 3e-5 on average if pages differ as in measured 3D flash. Converted from published measurements (heat/ecc/ecc.md, 16:12 today) cells written with a wide gap stay at or below 5e-6, but the usual mode with one bit per cell has 0.9e-3 to 1.9e-3 after 24 h at 85 C: more than ten times too much. Which kind the core dies of an HBF are is not known. Decided at 17:10 (errata): the correction stays as it is, and it becomes a demand on the core dies: no page above 7.5e-5 at the end of its rated rewrites, after 24 h at 85 C and 500,000 reads of the block. Not shown by anybody: a wide gap at 75 us of program time, and any rate beyond 10,000 rewrites (MAXPEC says 50,000).",
+  "missing_test": "No simulation: the demand has to stand in the product data, and the maker of the core dies has to show it by a measurement (raw rate of every page after MAXPEC cycles, 500,000 reads and 24 h at 85 C). Expected: no page above 7.5e-5; with that tb/hbf_ecc/strength.py gives less than 5.1e-14 of the words lost. If the cells are worse: round two, no. 9 (two check words per page).",
+  "changed": "Stays weak. Text made more exact with the calculation of 16:12 and the decision of 17:10."
+ },
+ {
+  "id": "nand_cmd",
+  "statement": "Every command arrives at the pins of the core dies with the right operation, plane, block, page and read level.",
+  "spec_line": 694,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_cmd.py:220 traffic",
+   "tb/hbf_blk/test_hbf_cmd.py:221 traffic",
+   "tb/hbf_blk/test_hbf_cmd.py:219 traffic"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-2 CASE=every_cycle|reads_first|held_back|never_shut_out python tb/hbf_blk/run.py cmd PL_LG=7 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_cmd",
+  "statement": "The rules of the core dies are kept: no command to a busy plane, pages programmed in order and only when erased, no block that does not exist.",
+  "spec_line": 694,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/nand_full.sv:468 mixture",
+   "tb/hbf_boot/nand_full.sv:488 mixture",
+   "tb/hbf_boot/nand_full.sv:466 mixture",
+   "tb/hbf_boot/nand_full.sv:465 first_start"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_mixture.log#test_hbf_top.mixture",
+   "$S/build/hbf_top/log/f1_first_start.log#test_hbf_top.first_start",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py misuse PL_LG=6",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py wrong PL_LG=4 BLK_LG=3 NBLK=69"
+  ],
+  "why": "The rules are assertions in the model of the core dies, they stop every run of the complete channel; the runs misuse and wrong show that they fire.",
+  "missing_test": "",
+  "changed": "Newest run named, a second run added that shows that the rules fire."
+ },
+ {
+  "id": "nand_cmd",
+  "statement": "A program or erase that the core die reports as failed is noticed and answered: 0x7 for the page, 0x6 for the pages behind it, another block with the next page 0.",
+  "spec_line": 699,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:455 program_fails",
+   "tb/hbf_wr/test_hbf_wr.py:326 program_fails",
+   "tb/hbf_wr/test_hbf_wr.py:342 erase_fails",
+   "tb/hbf_top/test_hbf_top.py:611 failures"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/build/hbf_top/log/f1_failures.log#test_hbf_top.failures"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "nand_cmd",
+  "statement": "Data of different planes never mix or collide on the channels to the core dies.",
+  "spec_line": 698,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/nand_full.sv:600 mixture",
+   "tb/hbf_boot/nand_full.sv:601 mixture",
+   "tb/hbf_boot/nand_full.sv:615 mixture",
+   "tb/hbf_blk/test_hbf_cmd.py:198 traffic"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_mixture.log#test_hbf_top.mixture",
+   "hbf_blk_tests.json#SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_cmd",
+  "statement": "Reads go first, but a program or erase that waits is passed by at most 17 reads.",
+  "spec_line": 698,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_cmd.py:229 never_shut_out",
+   "tb/hbf_blk/test_hbf_cmd.py:444 reads_first",
+   "tb/hbf_blk/test_hbf_cmd.py:506 never_shut_out"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-2 CASE=every_cycle|reads_first|held_back|never_shut_out python tb/hbf_blk/run.py cmd PL_LG=7 STAGES=4"
+  ],
+  "why": "The number 17 is a decision of the design, the specification asks only for scheduling.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_cmd",
+  "statement": "Not more planes program or erase at the same time than the registers allow.",
+  "spec_line": 698,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:578 limits",
+   "tb/hbf_wr/test_hbf_wr.py:615 limits_moving",
+   "tb/hbf_top/test_hbf_top.py:808 heat"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/build/hbf_top/log/f1_heat.log#test_hbf_top.heat"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "read_count",
+  "statement": "Every sense of a page counts 1 for the physical block that was read, also at the end of the scale and with reads of all planes at once.",
+  "spec_line": 702,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:291 mixed",
+   "tb/hbf_blk/test_hbf_cmd.py:171 traffic",
+   "tb/hbf_blk/bench.py:375 counters",
+   "tb/hbf_blk/test_hbf_blk.py:874 counters",
+   "tb/hbf_top/test_hbf_top.py:1318 block_counters"
+  ],
+  "results": [
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "hbf_blk_tests.json#SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newest runs named, a test of the complete channel added."
+ },
+ {
+  "id": "read_count",
+  "statement": "When a block has been written anew its count starts at 0 again.",
+  "spec_line": 5004,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_blk.py:829 counters",
+   "tb/hbf_blk/bench.py:375 random_traffic",
+   "tb/hbf_top/test_hbf_top.py:1318 block_counters"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newest runs named, a test of the complete channel added."
+ },
+ {
+  "id": "read_count",
+  "statement": "The host is told in the status that a block has been read too often: 0x5 info 1 with good data, 0x4 info 1 if the word is lost.",
+  "spec_line": 5007,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:270 codes",
+   "tb/hbf_top/test_hbf_top.py:269 read_codes",
+   "tb/hbf_blk/test_hbf_blk.py:852 counters"
+  ],
+  "results": [
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "$S/build/hbf_top/log/f1_read_codes.log#test_hbf_top.read_codes",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "read_count",
+  "statement": "The limit is a register; a block that is over a lowered limit is reported after at most 64 more reads.",
+  "spec_line": 5006,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_blk.py:899 limit_lowered",
+   "tb/hbf_blk/test_hbf_blk.py:916 limit_lowered"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "64 is a decision of the design.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_count",
+  "statement": "Counts outlive resets of the base die, and an orderly stop saves them.",
+  "spec_line": 702,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/bench.py:375 resets",
+   "tb/hbf_boot/test_hbf_boot.py:298 service",
+   "tb/hbf_top/test_hbf_top.py:1356 block_counters"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-10 CASE=resets python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "A test of the complete channel added."
+ },
+ {
+  "id": "read_count",
+  "statement": "The host can read the read count of every block with a command (here register 0x10000 + 8 x block).",
+  "spec_line": 5006,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:1318 block_counters",
+   "tb/hbf_csr/bench.py:237 blocks_and_zones",
+   "tb/hbf_blk/bench.py:273 questions"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7"
+  ],
+  "why": "In the complete channel, over the main band and over the sideband: reads since the last erase, `over`, cycles and next page of every block against the log of the core dies; after rewrites, 80 rounds of reads with a low RDLIM, an exchange of zones, and a stop with loss of power. 16 planes and 8 blocks per plane; at full size hbf_csr and hbf_blk one by one.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the missing test was written today (block_counters) and has passed at 16:26. Its first run at 16:08 stopped because the bench had read too few blocks too often; all numbers were right."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "Blocks that the maker has marked as bad are never programmed, erased or given to the host.",
+  "spec_line": 560,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:448 bad_from_the_maker",
+   "tb/hbf_boot/nand_full.sv:483 first_start",
+   "tb/hbf_boot/nand_full.sv:503 first_start",
+   "tb/hbf_blk/model.py:509 jobs",
+   "tb/hbf_boot/test_hbf_boot.py:298 life_1"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_bad_from_the_maker.log#test_hbf_top.bad_from_the_maker",
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "Seen in tb/hbf_boot with random lives, and today in the complete channel (bad_from_the_maker). In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "",
+  "changed": "A run of the complete channel added. Newest runs named."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "A block whose program or erase has failed is left, and a spare block takes its place without the host doing more than writing again from page 0.",
+  "spec_line": 560,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/model.py:293 spare_blocks",
+   "tb/hbf_blk/test_hbf_blk.py:388 host_levels",
+   "tb/hbf_top/host.py:394 failures"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "$S/build/hbf_top/log/f1_failures.log#test_hbf_top.failures"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "Only when a plane has no spare block left the write is answered with 0x8, info 1 (one block of capacity).",
+  "spec_line": 2529,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_blk.py:248 spare_blocks",
+   "tb/hbf_blk/model.py:270 spare_blocks",
+   "tb/hbf_wr/test_hbf_wr.py:341 erase_fails",
+   "tb/hbf_top/test_hbf_top.py:483 no_spares_left"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/build/hbf_top/log/g1_no_spares_left.log#test_hbf_top.no_spares_left"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "Every later command to that block is answered with 0x1, also if its pages still lie in the buffers.",
+  "spec_line": 2527,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_blk.py:251 spare_blocks",
+   "tb/hbf_wr/ref_wr.py:596 gone_block",
+   "tb/hbf_top/test_hbf_top.py:488 no_spares_left",
+   "tb/hbf_top/test_hbf_top.py:562 weak_blocks"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/build/hbf_top/log/g1_no_spares_left.log#test_hbf_top.no_spares_left",
+   "$S/build/hbf_top/log/f1_weak_blocks.log#test_hbf_top.weak_blocks"
+  ],
+  "why": "The circuit of 09:48 broke this (pages of such a block were still delivered from the read buffers with status 0). Corrected at 11:17 in rtl/hbf/hbf_wr_dir.sv, both tests pass since.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "A healthy block is not given up because no block is free at the moment: 0x4, and the write succeeds later.",
+  "spec_line": 5213,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_blk.py:261 spare_blocks",
+   "tb/hbf_blk/model.py:270 random_traffic",
+   "tb/hbf_wr/ref_wr.py:455 no_block_now"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "Bad and retired blocks are still known after the power was away, with or without an orderly stop.",
+  "spec_line": 5217,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:298 service",
+   "tb/hbf_boot/test_hbf_boot.py:417 cuts",
+   "tb/hbf_top/test_hbf_top.py:500 no_spares_left",
+   "tb/hbf_top/test_hbf_top.py:518 no_spares_left"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "$S/build/hbf_top/log/g1_no_spares_left.log#test_hbf_top.no_spares_left"
+  ],
+  "why": "If no copy of the tables can be read any more the list is lost; that is decided so in the errata (STAT.START = 5 tells the host). A block that fails in the last moments before a loss of power without a stop can be missing in the list; it is then found again. In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "A read never takes a block away from the host; blocks that lose pages are given up at the next page 0, after another one has been looked for.",
+  "spec_line": 5103,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/bench.py:133 random_traffic",
+   "tb/hbf_blk/test_hbf_blk.py:1024 two_lost_pages",
+   "tb/hbf_top/test_hbf_top.py:644 lost_pages",
+   "tb/hbf_top/test_hbf_top.py:554 weak_blocks"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "$S/build/hbf_top/log/f1_lost_pages.log#test_hbf_top.lost_pages",
+   "$S/build/hbf_top/log/f1_weak_blocks.log#test_hbf_top.weak_blocks"
+  ],
+  "why": "Decision in the errata, 06:37.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "reduced",
+  "statement": "The bitmap has one bit per block, bit 0 of the first word is block 0, 1 means unusable.",
+  "spec_line": 1921,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/bench.py:262 walk_and_bitmap",
+   "tb/hbf_csr/bench.py:237 bist_and_capacity",
+   "tb/hbf_top/test_hbf_top.py:492 no_spares_left"
+  ],
+  "results": [
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/build/hbf_top/log/g1_no_spares_left.log#test_hbf_top.no_spares_left"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "reduced",
+  "statement": "It covers all blocks of the channel: 8,192 bits in 16 beats at the size of the product.",
+  "spec_line": 1857,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/bench.py:262 walk_and_bitmap",
+   "tb/hbf_csr/bench.py:237 bist_and_capacity"
+  ],
+  "results": [
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "reduced",
+  "statement": "A type of report that does not exist is answered with 0x1.",
+  "spec_line": 1899,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/ref.py:187 bist_and_capacity",
+   "tb/hbf_csr/bench.py:237 bist_and_capacity"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "Types 1 and 2 are product specific: blocks read too often and blocks with weak data.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "reduced",
+  "statement": "A wrong start or length is answered with 0x2.",
+  "spec_line": 1901,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/ref.py:191 bist_and_capacity",
+   "tb/hbf_csr/bench.py:237 random_commands"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "reduced",
+  "statement": "After a power cycle the bitmap shows the same blocks.",
+  "spec_line": 1858,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:500 no_spares_left",
+   "tb/hbf_top/test_hbf_top.py:518 no_spares_left"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_no_spares_left.log#test_hbf_top.no_spares_left"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "reduced",
+  "statement": "REDCAP bit 0 is 1 as soon as a block has been retired, else 0.",
+  "spec_line": 3310,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:489 no_spares_left",
+   "tb/hbf_top/test_hbf_top.py:557 weak_blocks",
+   "tb/hbf_csr/bench.py:237 state_of_the_hardware"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_no_spares_left.log#test_hbf_top.no_spares_left",
+   "$S/build/hbf_top/log/f1_weak_blocks.log#test_hbf_top.weak_blocks",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "wear",
+  "statement": "With BLKCFG.WLS = 01 every rewrite of a block takes the free block of the plane that has been erased least.",
+  "spec_line": 3069,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/model.py:293 random_traffic",
+   "tb/hbf_blk/test_hbf_wear.py:114 wear"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py wear PL_LG=4"
+  ],
+  "why": "The spread allowed in the long run (at most 2 erases between any two blocks that take part) is a decision of the design.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "wear",
+  "statement": "With BLKCFG.WLS = 10 a block of the host stays in its physical block, the host levels the wear.",
+  "spec_line": 3071,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/model.py:325 host_levels",
+   "tb/hbf_blk/test_hbf_blk.py:383 host_levels"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "Exceptions by decision: KEEP = 1 (errata K2) and a block that has failed.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "wear",
+  "statement": "The reserved values of WLS (00 and 11) are not taken over.",
+  "spec_line": 3067,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 features",
+   "tb/hbf_csr/bench.py:237 every_bit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "wear",
+  "statement": "The base die copies no data and collects no garbage: one rewrite costs one erase, and nothing else is programmed.",
+  "spec_line": 4958,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/test_hbf_wear.py:111 wear",
+   "tb/hbf_wr/ref_wr.py:490 storm_plain"
+  ],
+  "results": [
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py wear PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write"
+  ],
+  "why": "The tables of the base die are saved in one block per plane of their own; they are no data of the host.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "wear",
+  "statement": "MAXPEC shows the rated number of program/erase cycles and cannot be written.",
+  "spec_line": 3295,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/spec_regs.py:118 after_reset",
+   "tb/hbf_csr/bench.py:237 after_reset",
+   "tb/hbf_csr/bench.py:237 every_bit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "wear",
+  "statement": "AVGPEC shows the average number of cycles over all blocks of the channel, so the host can compare it with MAXPEC.",
+  "spec_line": 3304,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:1323 block_counters",
+   "tb/hbf_top/test_hbf_top.py:1356 block_counters",
+   "tb/hbf_blk/bench.py:444 random_traffic",
+   "tb/hbf_csr/bench.py:237 state_of_the_hardware"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "In the complete channel AVGPEC and PECNOW are compared with the erases in the log of the core dies, five times in a run and again after a stop with loss of power. The average is small there (at least 1); large numbers are checked in tb/hbf_blk.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the missing test was written today (block_counters) and has passed at 16:26."
+ },
+ {
+  "id": "wear",
+  "statement": "The number of erases of every block is kept over a stop, a reset and a loss of power.",
+  "spec_line": 4621,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:471 service",
+   "tb/hbf_boot/test_hbf_boot.py:298 service",
+   "tb/hbf_boot/test_hbf_boot.py:1183 reset_forgets_nothing",
+   "tb/hbf_top/test_hbf_top.py:1356 block_counters"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters"
+  ],
+  "why": "After a loss of power without a stop the erases since the last saved copy are missing in the counts. A new copy is written after every start, after every change in the list of bad blocks, and else after 2^44 cycles (4.9 h at 1 GHz). In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "",
+  "changed": "Text corrected: the time between two copies does not come from THPER, that is the period of the heat control."
+ },
+ {
+  "id": "zones",
+  "statement": "Exchange of zones works only if the host levels the wear (WLS = 10b); else 0x5 and nothing happens.",
+  "spec_line": 1764,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:156 remap",
+   "tb/hbf_csr/bench.py:237 remap"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "zones",
+  "statement": "Two zones change places: only the mapping changes, no data move, and both are empty until the host has written them again.",
+  "spec_line": 1766,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/model.py:426 jobs",
+   "tb/hbf_top/test_hbf_top.py:1275 zones_under_reads"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7",
+   "$S/build/hbf_top/log/f1_zones_under_reads.log#test_hbf_top.zones_under_reads"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "zones",
+  "statement": "A zone number that does not exist, or one that stands in two pairs, gives 0x1, and not one pair is exchanged.",
+  "spec_line": 1835,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:165 remap",
+   "tb/hbf_csr/bench.py:237 remap"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "All 16 pairs are checked before the first exchange (errata R7). A pair with the same number on both sides counts as unused, that is a choice of the design.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "zones",
+  "statement": "A wrong type of exchange gives 0x2.",
+  "spec_line": 1837,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 remap",
+   "tb/hbf_csr/bench.py:237 random_commands"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "zones",
+  "statement": "One command can exchange up to 16 pairs, one after the other in the order of the list.",
+  "spec_line": 1811,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:170 remap"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "zones",
+  "statement": "The capacity is cut into zones of equal size; their number and size stand in ZONES and ZONESZ.",
+  "spec_line": 4964,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/spec_regs.py:131 after_reset",
+   "tb/hbf_csr/spec_regs.py:132 after_reset",
+   "tb/hbf_csr/bench.py:237 after_reset",
+   "tb/hbf_blk/model.py:426 jobs"
+  ],
+  "results": [
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "32 zones of 1 GiB per channel at the size of the product.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "zones",
+  "statement": "Reads that were asked before an exchange get the old contents or none, reads after it wait; nobody ever gets the data of the other zone, also when a reset cuts the exchange.",
+  "spec_line": 4969,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:261 exchange_waits_for_reads",
+   "tb/hbf_top/test_hbf_top.py:1258 zones_under_reads",
+   "tb/hbf_top/test_hbf_top.py:1406 exchange_cut_short"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/build/hbf_top/log/f1_zones_under_reads.log#test_hbf_top.zones_under_reads",
+   "$S/build/hbf_top/log/f1_exchange_cut_short.log#test_hbf_top.exchange_cut_short"
+  ],
+  "why": "Decision in the errata, 06:37.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "zones",
+  "statement": "The host can read the number of cycles of every zone (0x400 + 4 x zone), so it can decide which zones to exchange.",
+  "spec_line": 4965,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:1321 block_counters",
+   "tb/hbf_csr/bench.py:237 blocks_and_zones",
+   "tb/hbf_blk/bench.py:273 questions"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7"
+  ],
+  "why": "In the complete channel, against the log of the core dies, before and after an exchange of two zones and after a stop with loss of power: the numbers go with the physical blocks.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the missing test was written today (block_counters) and has passed at 16:26."
+ },
+ {
+  "id": "refresh",
+  "statement": "Writing a block anew gives the new data, and its read count starts again.",
+  "spec_line": 5004,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:371 refresh",
+   "tb/hbf_top/host.py:394 refresh",
+   "tb/hbf_blk/test_hbf_blk.py:829 counters"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_refresh.log#test_hbf_top.refresh",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "refresh",
+  "statement": "The host learns which blocks have to be written anew: status 0x5, an entry in the error log, an interrupt, and maps of all such blocks.",
+  "spec_line": 5007,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_csr/test_log.py:361 blocks_to_be_written_anew",
+   "tb/hbf_csr/test_log.py:502 interrupt",
+   "tb/hbf_top/test_hbf_top.py:269 read_codes",
+   "tb/hbf_top/test_hbf_top.py:1318 block_counters"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "$S/build/hbf_top/log/f1_read_codes.log#test_hbf_top.read_codes",
+   "$S/build/hbf_top/log/g1_block_counters.log#test_hbf_top.block_counters"
+  ],
+  "why": "In the complete channel only the status 0x5 (read_codes) and the bit `over` of every block (block_counters) are seen. Log entry, interrupt and maps (report types 1 and 2 of ADMIN 0x0A, an own addition) are tested in hbf_csr with made-up events. The one joined test that uses them, tb/hbf_client CASE=life, has never passed. Its last run (07:02, work_hbf_client/s_life4.log) got as far as interrupt, log entry and rewrite of the worn blocks and then stopped at its own last check: a block that is beyond a lowered limit already is reported at every 64th read only. The test was corrected, but not started again.",
+  "missing_test": "tb/hbf_client, CASE=life as in line 24 of work_hbf_client/jobs.txt (complete channel, 16 planes), with the circuit of today. Expected: after more reads than RDLIM the interrupt comes with cause 4, the log has one entry of kind 4 for each worn block, the map of type 2 names the same blocks, and after their rewrite no block is left with `over`.",
+  "changed": "Down from tested to weak: three of the four ways were never seen in a joined run that passed. To be run once on the merged circuits (errata 17:28)."
+ },
+ {
+  "id": "refresh",
+  "statement": "During a rewrite with KEEP the old contents can be read without a gap, also if a program fails on the way.",
+  "spec_line": 4996,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:371 refresh",
+   "tb/hbf_top/test_hbf_top.py:403 refresh_fails",
+   "tb/hbf_top/host.py:394 new_contents_under_reads"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_refresh.log#test_hbf_top.refresh",
+   "$S/build/hbf_top/log/f1_refresh_fails.log#test_hbf_top.refresh_fails",
+   "$S/build/hbf_top/log/f1_new_contents_under_reads.log#test_hbf_top.new_contents_under_reads",
+   "$S/work_hbf_client/snapB/results/hbf_client_day.json#case=refresh"
+  ],
+  "why": "Own addition (BLKCFG bit 8); the specification leaves the copy to the host.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "refresh",
+  "statement": "The base die's own saved tables are written anew before their 24 hours are over.",
+  "spec_line": 4607,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:1654 renewed"
+  ],
+  "results": [],
+  "why": "The test exists (renewed), but it is skipped in every run that is recorded: it needs a build with a small AGE_LG, the bench has 40 and the product 44 (default of hbf_boot, hbf_channel.sv:328 does not set it). By calculation 2^44 cycles are 4.9 h at 1 GHz and 19.5 h at 250 MHz. Such a run stands in the queue of the designer (work_hbf_boot/jobs, name age), not started yet.",
+  "missing_test": "tb/hbf_boot: `CASE=\"renewed|service|silent\" python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 AGE_LG=16`. Expected: with nothing else to save a new copy comes every 2^16 cycles, each on another pair of blocks, and a start from the newest one finds the same tables. Beside it a check that 2^AGE_LG cycles of the product are less than 24 h at the lowest clock.",
+  "changed": "Stays weak. Second search: nothing found but the run in the queue; the value of the product added."
+ },
+ {
+  "id": "refresh",
+  "statement": "The time the core dies hold data with power on and with power off is published by the maker.",
+  "spec_line": 5001,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "No register and no file of the circuit shows it. The plan of the design names 24 h at 85 C with the power on (table 33); a time without power stands nowhere. It cannot be simulated.",
+  "missing_test": "No simulation: a line in the product data (power on: 24 h at 85 C, power off: a number) and a check of the documents that this line is there and agrees with table 33.",
+  "changed": "Second search: nothing found in registers, results and documents but the 24 h with the power on."
+ },
+ {
+  "id": "nand_init",
+  "statement": "After power-up every core die is reset, and it gets no command before it says that it is ready.",
+  "spec_line": 3551,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/nand_full.sv:465 first_start",
+   "tb/hbf_boot/nand_full.sv:465 ram_lost"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "$S/build/hbf_top/log/f1_first_start.log#test_hbf_top.first_start"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_init",
+  "statement": "On a new device the marks of the maker are read, and the tables are made from them.",
+  "spec_line": 700,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:439 first_start",
+   "tb/hbf_boot/test_hbf_boot.py:772 levels"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2"
+  ],
+  "why": "In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "nand_init",
+  "statement": "After an orderly stop and a loss of power the tables come back and all data are readable.",
+  "spec_line": 5217,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:298 service",
+   "tb/hbf_top/test_hbf_top.py:77 stop_and_start",
+   "tb/hbf_die/test_die_real.py:149 test_real_resets"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "$S/build/hbf_top/log/f1_stop_and_start.log#test_hbf_top.stop_and_start",
+   "$S/work_hbf_die/real_old.log#test_die_real.test_real_resets"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_init",
+  "statement": "If the power goes at any moment, or a saved copy is damaged, the newest whole copy is used, and contents of an older time are never taken for valid.",
+  "spec_line": 700,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:394 cuts",
+   "tb/hbf_boot/test_hbf_boot.py:693 damage",
+   "tb/hbf_boot/test_hbf_boot.py:1048 half_a_stop",
+   "tb/hbf_boot/test_hbf_boot.py:1115 damaged_newest"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2"
+  ],
+  "why": "hbf_boot.sv was repaired at 13:02 (a damaged newest copy beside one of a stop); the test for it, damaged_newest, has passed at 13:27. Until 17:42 today there was an exception: planes with saved tables that do not answer at two starts in a row, see the next statement. In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "",
+  "changed": "The exception named."
+ },
+ {
+  "id": "nand_init",
+  "statement": "A table block that does not answer at one start and answers again at a later one does no harm: its old copy is never taken for valid.",
+  "spec_line": 700,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:1271 silent",
+   "tb/hbf_boot/test_hbf_boot.py:1374 silent_again",
+   "tb/hbf_boot/test_hbf_boot.py:1440 silent_lives"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "$S/work_hbf_boot/sil.log#test_hbf_boot.silent_again",
+   "$S/work_hbf_boot/sil2.log#test_hbf_boot.silent_lives"
+  ],
+  "why": "The recorded test silent has planes that do not answer at ONE start, and passes. If another table plane was silent at a later start, the circuit of all runs in results/ (hbf_boot.sv of 13:08, line 541) could believe the old copy of a stop: the random search of the designer over the same rules prints such a case step by step (work_hbf_boot/prand.log: 3 wrong starts in 357,973 with one plane at a time, 7 in 360,821 with two). Repaired today, while this list was being checked (repository 17:42, merged set 17:51, errata 17:46): the first new copy gets a number that is higher by 4,096 (state V_PICK), and as long as an old copy of a stop may still be there a second one follows on another pair before run (end of the state S_CLEAR). By reading it closes the three scenes that failed before; the model gives no wrong start in 480,277 with one silent plane at a time and none with two (prand2.log). Known gap, in the coverage table: if up to three of the eight table blocks have failed for good as well, 5 in 480,272 are left. Runs of the new circuit: silent and silent_again (six scenes) passed at 17:36. The random test silent_lives failed then, by reading through a fault of the bench (it read the tables before the new ones were in the RAM). With the corrected bench it has passed at 18:08 (sil2.log, 20 starts). In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the fault was found by the designer's random model, repaired at 17:42 and tested at two and more starts in a row."
+ },
+ {
+  "id": "nand_init",
+  "statement": "Ready (BUCSTS.RDY, and the pin READY of the die) comes only when the start is over; before that a flash command is refused with 0x2 or 0xD, info 2.",
+  "spec_line": 3094,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:34 first_start",
+   "tb/hbf_csr/test_route.py:382 not_ready",
+   "tb/hbf_die/test_die_real.py:55 test_real_start",
+   "tb/hbf_die/test_die.py:757 test_ready"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_first_start.log#test_hbf_top.first_start",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "$S/work_hbf_die/real_old.log#test_die_real.test_real_start",
+   "$S/work_hbf_die/func3s.log#test_die.test_ready"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_init",
+  "statement": "If the core dies do not answer, the start ends with the bit BUCFS and without RDY; the other channels still come up.",
+  "spec_line": 3088,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:1302 silent",
+   "tb/hbf_boot/test_hbf_boot.py:1308 silent",
+   "tb/hbf_csr/bench.py:237 state_of_the_hardware",
+   "tb/hbf_die/test_die.py:757 test_ready"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "$S/work_hbf_die/func3s.log#test_die.test_ready"
+  ],
+  "why": "Three parts were tested one by one: hbf_boot alone gives up (`fatal`, no run), hbf_csr alone shows `fatal` as BUCFS, and the die level brings up the other channels (with a stand-in channel). No complete channel has ever been started with core dies that do not answer: what a host gets there for flash commands, registers and interrupt is seen nowhere. In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
+  "missing_test": "tb/hbf_top, with the masks cfg_mute and cfg_deaf of tb/hbf_boot/tb_hbf_boot.sv:105 between nand_full and the channel: start with all table planes mute, and once with a core-die channel that never gets ready. Expected within BUCCAP.TO: BUCSTS = 2 (BUCFS = 1, RDY = 0), interrupt cause 13, an entry of kind \"tables\" in the error log, registers answer over both ways, a flash read gets 0xD info 4, nothing hangs; when the core dies answer again, BUCR 10 starts the channel.",
+  "changed": "Down from tested to weak: the three parts were never joined. To be written now (errata 17:28 a)."
+ },
+ {
+  "id": "nand_init",
+  "statement": "CATTRIP stays low until the start is over.",
+  "spec_line": 3607,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:971 test_heat",
+   "tb/hbf_die/test_rst.py:398 test_rst_heat"
+  ],
+  "results": [
+   "$S/work_hbf_die/func3s.log#test_die.test_heat",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3#test_rst_heat"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "nand_init",
+  "statement": "A complete channel works on core dies that have bad blocks from the maker.",
+  "spec_line": 560,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:431 bad_from_the_maker",
+   "tb/hbf_top/test_hbf_top.py:437 bad_from_the_maker",
+   "tb/hbf_top/test_hbf_top.py:448 bad_from_the_maker",
+   "tb/hbf_top/host.py:394 bad_from_the_maker",
+   "tb/hbf_boot/test_hbf_boot.py:298 life_1"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/g1_bad_from_the_maker.log#test_hbf_top.bad_from_the_maker",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2"
+  ],
+  "why": "Complete channel, 16 planes: planes with as many marks as spare blocks, with one more and with two more, and a marked table block. The bitmap, BLOCKS, SPARE and REDCAP agree with the marks, all other blocks are written and read, a marked block is never programmed or erased, a plane with too many marks answers 0x1; the same after a stop, after a loss of power and after new writes.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the missing test was written today (bad_from_the_maker) and has passed. Its first run at 16:12 stopped at a wrong number in the bench (BLOCKS counts the marked table block, too)."
+ },
+ {
+  "id": "nand_init",
+  "statement": "The start takes no longer than BUCCAP.TO says (500 ms), also at the size of the product.",
+  "spec_line": 2968,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot_time.py:99 start_times"
+  ],
+  "results": [
+   "$S/build/lay_host/log/time2.log#test_hbf_boot_time.start_times"
+  ],
+  "why": "At full size (128 planes, 69 blocks of 1,024 pages) with 75 us for a program and 3 ms for an erase: 1.55 ms for a new device, 8.4 ms after an orderly stop, 0.70 ms after a loss of power without one, 0.24 ms after a reset; the test allows 10 % beside the calculation. Run of 14:21 with the layout version of hbf_boot (same function, longer wires); the entry in hbf_boot_tests.json is an older run whose build was stopped.",
+  "missing_test": "",
+  "changed": "Number of blocks corrected (69, not 68)."
+ },
+ {
+  "id": "admin_feature",
+  "statement": "Set Feature writes a register, Get Feature reads it back.",
+  "spec_line": 1495,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 features",
+   "tb/hbf_csr/bench.py:237 random_commands"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_feature",
+  "statement": "Set Feature on a register that does not exist gives 0x1.",
+  "spec_line": 1520,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 features"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_feature",
+  "statement": "Set Feature with a value that is not allowed gives 0x2, and the register keeps its value.",
+  "spec_line": 1521,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 features",
+   "tb/hbf_csr/ref.py:216 features"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_feature",
+  "statement": "Set Feature on a register that can only be read gives 0x3.",
+  "spec_line": 1522,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 features"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_feature",
+  "statement": "Get Feature on a register that does not exist gives 0x1.",
+  "spec_line": 1565,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 features"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "CT = 00 or 01 erases everything, CT = 10 exactly the zones of the bitmap.",
+  "spec_line": 1586,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:66 erase",
+   "tb/hbf_blk/test_hbf_blk.py:449 jobs",
+   "tb/hbf_top/test_hbf_top.py:1529 erase_under_reads"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "$S/build/hbf_top/log/f1_erase_under_reads.log#test_hbf_top.erase_under_reads"
+  ],
+  "why": "CT = 00 (\"Complete AXI Port Capacity\") and 01 cover the whole channel, whatever port asks. Decided at 16:53 (errata, point 1): it stays, and has to be said in the register description, the coverage table and the product data. Whoever wants to erase a part uses CT = 10.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same. The decision of 16:53 added."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "SES = 10 (cryptographic erase) and CT = 11 (scratchpad memory) are not built: they get 0x1, as the reserved SES = 11. SES = 00 erases nothing.",
+  "spec_line": 1622,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:60 erase",
+   "tb/hbf_csr/bench.py:237 erase"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "Codes by the errata, R8.",
+  "missing_test": "",
+  "changed": "Statement made exact: 10 and CT = 11 are no reserved values of the specification, a host may ask for them. Newest run named."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "An empty bitmap or one with zones that do not exist gives 0x2.",
+  "spec_line": 1624,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:59 erase",
+   "tb/hbf_csr/bench.py:237 random_commands"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "A second Secure Erase while one runs gives 0x3.",
+  "spec_line": 1625,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:71 erase",
+   "tb/hbf_csr/test_cmd.py:100 erase"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "After it no old data are left in the array: every block is erased, also the spare ones and those the host has lost.",
+  "spec_line": 5267,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_blk/model.py:556 jobs",
+   "tb/hbf_blk/test_hbf_size.py:147 erase_and_swap",
+   "tb/hbf_top/test_hbf_top.py:573 weak_blocks"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7",
+   "$S/build/hbf_top/log/f1_weak_blocks.log#test_hbf_top.weak_blocks"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "After it no old data come from the read buffers or the write path of the base die.",
+  "spec_line": 5268,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:1529 erase_under_reads",
+   "tb/hbf_top/host.py:394 erase_under_reads",
+   "tb/hbf_wr/ref_wr.py:596 storm_worn"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_erase_under_reads.log#test_hbf_top.erase_under_reads",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "Errata, decision 3.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "The answer 0x0 comes at the start; the end, a failure and an erase that was cut short are seen in JOB, an event and an interrupt.",
+  "spec_line": 1627,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:78 erase",
+   "tb/hbf_csr/test_cmd.py:136 erase_and_reset",
+   "tb/hbf_top/test_hbf_top.py:1224 admin_beside_reads"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/build/hbf_top/log/f1_admin_beside_reads.log#test_hbf_top.admin_beside_reads"
+  ],
+  "why": "Errata, decision 4.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "admin_log",
+  "statement": "A log page that does not exist gives 0x1.",
+  "spec_line": 1676,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 log_pages",
+   "tb/hbf_csr/bench.py:237 random_commands"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_log",
+  "statement": "A wrong offset or length gives 0x2.",
+  "spec_line": 1678,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 log_pages",
+   "tb/hbf_csr/bench.py:237 random_commands"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_log",
+  "statement": "A log without a valid entry gives 0x3.",
+  "spec_line": 1679,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:334 smart_log"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py log PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_log",
+  "statement": "The error log holds every error once: what happened, at which address and, for failed programs and erases, in which physical block, also when many come in one cycle.",
+  "spec_line": 1648,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:155 errors_of_all_sources",
+   "tb/hbf_csr/test_log.py:201 ring",
+   "tb/hbf_csr/test_log.py:230 all_at_once",
+   "tb/hbf_top/test_hbf_top.py:617 failures"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py log PL_LG=7 BLK_LG=10 LB_W=6",
+   "$S/build/hbf_top/log/f1_failures.log#test_hbf_top.failures"
+  ],
+  "why": "In the complete channel failed programs (failures, all_fail) and lost pages (lost_pages) are compared with the log of the core dies. For a page that was read the field \"physical block\" is always 0 (rtl/hbf/hbf_log.sv:375); the description of the format (brief/notes_hbf_csr.md:73) does not say so, and 0 is also the number of a real block. One sentence is missing there.",
+  "missing_test": "",
+  "changed": "Statement made exact: the physical block is not known for pages that were read. Newest run named."
+ },
+ {
+  "id": "admin_log",
+  "statement": "The log of the UCIe link holds the events of the link with their time.",
+  "spec_line": 1649,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:177 link_log",
+   "tb/hbf_csr/test_log.py:180 link_log",
+   "tb/hbf_die/test_die_real.py:314 test_real_marks"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000#test_real_marks"
+  ],
+  "why": "In tb/hbf_csr the events are made up, and every entry is compared. That real events of the link arrive is seen in tb/hbf_die: three damaged sideband packets give at least three new entries (test_real_marks), and every BUCR gives its event (test_bucr).",
+  "missing_test": "",
+  "changed": "A joined run named (test_real_marks). Newest run named."
+ },
+ {
+  "id": "admin_log",
+  "statement": "The smart log shows the health counters: reads, corrections, lost pages, failures, erases, spare blocks, time.",
+  "spec_line": 1647,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_csr/test_log.py:312 smart_log"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py log PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "hbf_log counts right, but with made-up events of the bench; tb/hbf and tb/hbf_wr check that the events of read and write path are right. Nobody compares the numbers of the smart log with what the core dies of a complete channel have seen (tb/hbf_top reads the page for its status only, tb/hbf_client asks for more than 0 pages read). There only the registers for bad, spare and retired blocks and for the cycles are compared.",
+  "missing_test": "tb/hbf_top, at the end of failures, lost_pages and block_counters: ADMIN 0x04 page 0, both beats. Expected: pages read, lost pages, failed programs and erases as counted in the log of the core dies, blocks and cycles as in BLOCKS, SPARE and PECNOW, and no number smaller after a reset.",
+  "changed": "Down from tested to weak: the counters were never compared in a complete channel, only with made-up events. To be written now (errata 17:28 b)."
+ },
+ {
+  "id": "admin_log",
+  "statement": "Snapshots of the telemetry are taken in the set interval, the last 16 are kept, and the sizes in SMSZ, VSTSZ, ESZ and ENC are those of the logs.",
+  "spec_line": 1650,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:431 telemetry",
+   "tb/hbf_csr/test_log.py:472 snapshots_by_the_clock",
+   "tb/hbf_csr/test_cmd.py:476 log_pages"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py log PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_log",
+  "statement": "The logs are still there after a reset, also after one that comes before the first start is over; only a loss of power clears them.",
+  "spec_line": 1648,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:612 reset_at_any_time",
+   "tb/hbf_top/test_hbf_top.py:748 reset_before_ready",
+   "tb/hbf_die/test_die_real.py:307 test_real_marks"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "$S/build/hbf_top/log/f1_reset_before_ready.log#test_hbf_top.reset_before_ready",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000#test_real_marks"
+  ],
+  "why": "Until 13:17 the circuit lost the logs in the first reset after a power-up and in every reset before the first start was over; repaired in hbf_aon and in the input `first` of the channel. test_real_marks asks the same with the die level around the channel and has passed at 14:57.",
+  "missing_test": "",
+  "changed": "Text brought up to date: test_real_marks has passed. Newest runs named."
+ },
+ {
+  "id": "admin_ucie",
+  "statement": "The command delivers the eight counters of the link in one beat, and a wrong length gives 0x2.",
+  "spec_line": 1486,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 link_counters",
+   "tb/hbf_csr/test_cmd.py:460 link_counters"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_ucie",
+  "statement": "The numbers are those of the real link: flits, CRC errors, retries, retrainings as they happened.",
+  "spec_line": 1486,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 link_counters",
+   "tb/hbf_die/test_die.py:174 test_always_on_registers",
+   "tb/hbf_die/test_die.py:175 test_always_on_registers"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/work_hbf_die/func3s.log#test_die.test_always_on_registers"
+  ],
+  "why": "In tb/hbf_csr the eight words are random numbers, in tb/hbf_top and tb/hbf_client they are tied to 0. tb/hbf_die reads the real always-on part, but compares only the status word over both ways and asks two flit counters for \"more than 50\"; test_random damages flits there, but does not read the counters, and ADMIN 0x09 is not used. The adapter's own counters are exact in its own bench.",
+  "missing_test": "tb/hbf_die, real or whole: damage five flits one at a time, each only after the one before has been sent again, and ask for 2 retrainings; then read ADMIN 0x09 over the main band and 0x300 to 0x31C over the sideband. Expected: both the same, CRC errors + 5, retries + 5, retrainings + 2, the flit counters not smaller than the beats sent.",
+  "changed": "Stays weak. Second search: only the two lower limits in tb/hbf_die, now named."
+ },
+ {
+  "id": "admin_reg",
+  "statement": "Every register of table 16 can be read and written with ADMIN 0x20 over the main band.",
+  "spec_line": 1933,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 after_reset",
+   "tb/hbf_csr/bench.py:237 every_bit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_reg",
+  "statement": "An offset that does not exist, or AxADDR[9:8] not 00, gives 0x1 and writes nothing.",
+  "spec_line": 1941,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/ref.py:82 after_reset",
+   "tb/hbf_csr/bench.py:237 after_reset",
+   "tb/hbf_csr/bench.py:237 blocks_and_zones"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_reg",
+  "statement": "A burst reads or writes neighbouring registers, one per beat, each with a status of its own.",
+  "spec_line": 1970,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 bursts"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_reg",
+  "statement": "The same register can be used by all ports and by the sideband at the same time; every read gives a value that was written.",
+  "spec_line": 2926,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:215 the_same_register_at_the_same_time",
+   "tb/hbf_csr/test_regs.py:220 the_same_register_at_the_same_time",
+   "tb/hbf_die/test_die_real.py:80 test_real_start"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "$S/work_hbf_die/real_old.log#test_die_real.test_real_start"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "admin_reg",
+  "statement": "With AxUSER[2] = 0 the always-on registers of table 15 are reached over the main band, with the same values as over the sideband.",
+  "spec_line": 1951,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:303 always_on",
+   "tb/hbf_die/test_die.py:142 test_always_on_registers"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "$S/work_hbf_die/func3s.log#test_die.test_always_on_registers"
+  ],
+  "why": "Tested in two halves: the real hbf_csr with a made-up memory behind it, and the real always-on part with a simple channel in front. The two have never been joined in this test.",
+  "missing_test": "tb/hbf_die real: main_reg(mmio=0) reads and writes of all offsets of table 15, compared with the same reads over the sideband, also while flash traffic runs. Expected: same values, writes change only the fields that are RW, offsets from 0x400 on give 0x1.",
+  "changed": "Stays weak. Second search: main_reg(mmio=0) is used only in tb/hbf_die/test_die.py, always with the stand-in channel. (The list of group C calls the same thing tested.) Newest run named: 17:21 to 17:42, after the last change of the sideband path (16:42)."
+ },
+ {
+  "id": "geometry",
+  "statement": "The registers show the geometry of the channel: 4 core dies, 32 planes each, 1,024 pages of 64 beats, step between pages of one block 128.",
+  "spec_line": 2562,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/spec_regs.py:125 after_reset",
+   "tb/hbf_csr/spec_regs.py:126 after_reset",
+   "tb/hbf_csr/spec_regs.py:127 after_reset",
+   "tb/hbf_csr/spec_regs.py:128 after_reset",
+   "tb/hbf_csr/spec_regs.py:129 after_reset",
+   "tb/hbf_csr/bench.py:237 after_reset"
+  ],
+  "results": [
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "geometry",
+  "statement": "A host that computes its page addresses from these registers can fill blocks in order: every page is accepted.",
+  "spec_line": 2573,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_client/host.py:69 first",
+   "tb/hbf_client/host.py:334 first",
+   "tb/hbf_client/test_day.py:70 stream"
+  ],
+  "results": [
+   "$S/work_hbf_client/snapB/results/hbf_client_day.json#case=first",
+   "$S/work_hbf_client/snap/results/hbf_client_day.json#case=base"
+  ],
+  "why": "The host model of tb/hbf_client reads GEO_R1 to R5 at its start and computes with them. The runs are of 06:22 to 07:44, with the circuit of that time.",
+  "missing_test": "",
+  "changed": "Age of the runs named."
+ },
+ {
+  "id": "geometry",
+  "statement": "After a failure or for a refresh the host can write one block again from page 0 with L2 + k x R5.",
+  "spec_line": 2576,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_client/test_day.py:375 refresh",
+   "tb/hbf_top/host.py:394 failures"
+  ],
+  "results": [
+   "$S/work_hbf_client/snapB/results/hbf_client_day.json#case=refresh",
+   "$S/build/hbf_top/log/f1_failures.log#test_hbf_top.failures"
+  ],
+  "why": "The run of tb/hbf_client is of 07:44; the rewrite after a failure is of this afternoon.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "mmio",
+  "statement": "All registers of table 16 are at their offsets, with the reset value, the fields and the access rights that the table gives.",
+  "spec_line": 2882,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 after_reset",
+   "tb/hbf_csr/bench.py:237 every_bit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py all PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "The table of the bench (spec_regs.py) was written from the specification, not from the circuit. One field differs on purpose: TMON.LTMS is read-only, as in the table of the registers (l. 2898); its field list (l. 3130) says RW. Decided at 16:53 (errata, point 2).",
+  "missing_test": "",
+  "changed": "Newest runs named; the remark on LTMS made exact: the specification contradicts itself there, no violation."
+ },
+ {
+  "id": "mmio",
+  "statement": "They can be read and written over the main band and over the sideband, with the same effect.",
+  "spec_line": 2926,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:266 every_bit",
+   "tb/hbf_die/test_die_real.py:81 test_real_start"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "$S/work_hbf_die/real_old.log#test_die_real.test_real_start"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "mmio",
+  "statement": "BUCC takes only values that BUCCAP allows; a write with a forbidden value changes nothing in that field.",
+  "spec_line": 3038,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 every_bit",
+   "tb/hbf_csr/bench.py:237 features"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "mmio",
+  "statement": "256 commands can be under way at the same time, as BUCCAP.MOCS says.",
+  "spec_line": 2954,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:169 single_reads_outstanding",
+   "tb/hbf/ref.py:170 long_list"
+  ],
+  "results": [
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/push_new/results/hbf_top_tests.json#rates"
+  ],
+  "why": "The read path takes far more (2,048 single reads before the first data come); the 256 are set by the link, 64 reads of each port. The run rates is of 08:01.",
+  "missing_test": "",
+  "changed": "Age of the run named."
+ },
+ {
+  "id": "mmio",
+  "statement": "EN = 1 lets flash commands in; EN = 0 is an orderly stop, its end is shown in SHST, and then the power may go.",
+  "spec_line": 3082,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:413 on_and_off",
+   "tb/hbf_csr/test_cmd.py:782 stop",
+   "tb/hbf_top/test_hbf_top.py:74 stop_and_start"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/build/hbf_top/log/f1_stop_and_start.log#test_hbf_top.stop_and_start"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "mmio",
+  "statement": "RDY is 1 when the start is over and the channel can work, and 0 in severe throttling and shutdown.",
+  "spec_line": 3094,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 state_of_the_hardware",
+   "tb/hbf_top/test_hbf_top.py:34 first_start",
+   "tb/hbf_top/test_hbf_top.py:819 heat"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "$S/build/hbf_top/log/f1_first_start.log#test_hbf_top.first_start",
+   "$S/build/hbf_top/log/f1_heat.log#test_hbf_top.heat"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "mmio",
+  "statement": "A write to BUCR with the key starts the reset of its type, and only with the key; the key reads as 0, type 11 does nothing.",
+  "spec_line": 3111,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:703 reset_command",
+   "tb/hbf_csr/test_cmd.py:704 reset_command",
+   "tb/hbf_die/test_die.py:457 test_bucr",
+   "tb/hbf_top/test_hbf_top.py:716 warm_resets"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/work_hbf_die/func3s.log#test_die.test_bucr",
+   "$S/build/hbf_top/log/f1_warm_resets.log#test_hbf_top.warm_resets"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "mmio",
+  "statement": "TMON.LTMS is 1 in light throttling and 0 else.",
+  "spec_line": 3130,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:167 states",
+   "tb/hbf_top/test_hbf_top.py:804 heat",
+   "tb/hbf_csr/bench.py:237 state_of_the_hardware"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_heat.log#test_hbf_top.heat",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "mmio",
+  "statement": "TMON.CES stays 1 after a CATTRIP over every reset, until the host clears it or the power goes.",
+  "spec_line": 3137,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:142 states",
+   "tb/hbf_die/test_die.py:993 test_heat",
+   "tb/hbf_top/test_hbf_top.py:750 reset_before_ready",
+   "tb/hbf_die/test_die_real.py:306 test_real_marks"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "$S/work_hbf_die/func3s.log#test_die.test_heat",
+   "$S/build/hbf_top/log/f1_reset_before_ready.log#test_hbf_top.reset_before_ready",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000#test_real_marks"
+  ],
+  "why": "Until 13:17 the bit was lost in the first reset after a power-up; repaired. Not tried: an alarm of a channel whose core dies never answer, then BUCR 10.",
+  "missing_test": "",
+  "changed": "Newest runs named; test_real_marks has passed."
+ },
+ {
+  "id": "mmio",
+  "statement": "LOCKOUT, once written with 0x01, stays 1 over all resets, until the power goes.",
+  "spec_line": 3770,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:252 things_that_happen",
+   "tb/hbf_die/review_rst.sv:205 test_review_100mhz",
+   "tb/hbf_die/review_rst.sv:197 test_review_200mhz",
+   "tb/hbf_top/test_hbf_top.py:748 reset_before_ready",
+   "tb/hbf_die/test_die_real.py:306 test_real_marks"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_die_tests.json#python tb/hbf_die/run.py review#test_review_100mhz",
+   "hbf_die_tests.json#python tb/hbf_die/run.py review#test_review_200mhz",
+   "$S/build/hbf_top/log/f1_reset_before_ready.log#test_hbf_top.reset_before_ready",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000#test_real_marks"
+  ],
+  "why": "With the real registers behind the real always-on block (tb/hbf_die review) for BUCR 10, RESETBD_n and RESETSB_n before the tables are there, and for a first start that is cut short. Until 13:17 the circuit lost the bit there; repaired. The complete channel (reset_before_ready, 14:24) and the die level around it (test_real_marks, 14:57) pass the same.",
+  "missing_test": "",
+  "changed": "Newest runs named; test_real_marks has passed."
+ },
+ {
+  "id": "mmio",
+  "statement": "The sizes in FIOSZA1 to 4 add up to the capacity of the channel, and an address behind it gives 0x1.",
+  "spec_line": 3189,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:237 after_reset",
+   "tb/hbf_top/test_hbf_top.py:248 read_codes"
+  ],
+  "results": [
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "$S/build/hbf_top/log/f1_read_codes.log#test_hbf_top.read_codes"
+  ],
+  "why": "Every port reaches the whole channel (errata T4), so the four numbers are parts, not borders.",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "mmio",
+  "statement": "The two timers in use (0x100 time to collect a page, 0x104 longest wait of regular reads for each other) count in the unit that is written with them, also at the ends of the scale.",
+  "spec_line": 3266,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_tmr.py:31 every_unit",
+   "tb/hbf_csr/test_regs.py:146 settings_reach_their_places",
+   "tb/hbf_top/test_hbf_top.py:219 batch_wait"
+  ],
+  "results": [
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py tmr",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "$S/build/hbf_top/log/g1_batch_wait.log#test_hbf_top.batch_wait"
+  ],
+  "why": "0x100 counts in steps of 1,024 cycles, so its limit can come up to 1 us late (errata R6). Timers 2 to 15 are not used and read 0; the specification leaves the number to the product.",
+  "missing_test": "",
+  "changed": "Newest run named, a test of the complete channel added (1 us in TMR1)."
+ },
+ {
+  "id": "mmio",
+  "statement": "The time to collect the 64 beats of a page has an effect: a page that is not complete in time gets 0x5 and does not block the others.",
+  "spec_line": 5171,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:210 late",
+   "tb/hbf_wr/test_hbf_wr.py:235 late_long",
+   "tb/hbf_top/test_hbf_top.py:319 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/build/hbf_top/log/f1_write_codes.log#test_hbf_top.write_codes"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "mmio",
+  "statement": "The thresholds and enable bits of TTTEMP take effect: light throttling from LTT, severe from STT, back to normal at RTT.",
+  "spec_line": 3320,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:167 states",
+   "tb/hbf_top/test_hbf_top.py:819 heat"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "$S/build/hbf_top/log/f1_heat.log#test_hbf_top.heat"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the references: newest run named, line numbers of today (the channel test has grown); the checks are the same."
+ },
+ {
+  "id": "admin_feature",
+  "statement": "An opcode that table 9 does not have, a known one on the wrong AXI channel, or a command of type 01 or 11 gets 0x3, and nothing starts.",
+  "spec_line": 1488,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:41 unknown",
+   "tb/hbf_csr/bench.py:237 unknown"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "All 256 opcodes on both channels. The code 0x3 is a choice of the design; table 9 only says reserved.",
+  "missing_test": "",
+  "changed": "Added: what a host gets for a command that does not exist was not in the list."
+ },
+ {
+  "id": "admin_bist",
+  "statement": "There is no self test: every type of the BIST command gets 0x1, and nothing starts.",
+  "spec_line": 1697,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:443 bist_and_capacity",
+   "tb/hbf_csr/ref.py:160 bist_and_capacity",
+   "tb/hbf_csr/bench.py:237 bist_and_capacity"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py cmd PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "Tested is the refusal, not a self test: that is no. 10 of round two (brief/round2.md). Until then a user cannot check the core dies and the vertical connections in the field.",
+  "missing_test": "",
+  "changed": "Added: a user has to know that this command of table 9 is not there."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "What became of a Secure Erase can be seen after a stop or a reset: complete only if every block has been erased, else cut short. After a loss of power there is no record of it.",
+  "spec_line": 1621,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:136 erase_and_reset",
+   "tb/hbf_csr/test_cmd.py:143 erase_and_reset",
+   "tb/hbf_csr/test_cmd.py:145 erase_and_reset",
+   "tb/hbf_blk/test_hbf_blk.py:486 jobs",
+   "tb/hbf_top/test_hbf_top.py:1224 admin_beside_reads"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "$S/build/hbf_top/log/f1_admin_beside_reads.log#test_hbf_top.admin_beside_reads"
+  ],
+  "why": "Register JOB (0x35C), own addition; errata, decisions 4 and R3. A host that loses power during an erase has to start the erase again, nothing reminds it.",
+  "missing_test": "",
+  "changed": "Added: for a sanitize the end counts, not the answer at the start."
+ },
+ {
+  "id": "mmio",
+  "statement": "The host may change settings while commands run (wear levelling, KEEP, limits, read retry, time to collect a page): no data are harmed, and a page never sees two rules.",
+  "spec_line": 3033,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:948 settings_beside_reads",
+   "tb/hbf_top/test_hbf_top.py:949 settings_beside_reads",
+   "tb/hbf_blk/test_hbf_blk.py:1153 settings_at_any_moment",
+   "tb/hbf_wr/ref_wr.py:505 storm_settings",
+   "tb/hbf_csr/test_route.py:605 settings_under_traffic",
+   "tb/hbf_csr/test_regs.py:358 read_settings_wait",
+   "tb/hbf_csr/test_regs.py:363 read_settings_wait"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_settings_beside_reads.log#test_hbf_top.settings_beside_reads",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_blk_tests.json#SEED=4-10 CASE=random|settings_at python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=11-12 CASE=storm_settings LONG=4 python tb/hbf_wr/run.py write",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "A longer run of storm_settings failed twice this afternoon (seed 11), both times by a fault of the bench (a wait of 0 cycles; a model that did not know the 64 places when the limit is set higher). Corrected at 16:02, both seeds pass.",
+  "missing_test": "",
+  "changed": "Added: every host sets these registers at some time, and not always while the channel is quiet."
+ },
+ {
+  "id": "admin_reg",
+  "statement": "If a part inside the base die does not answer, the command gets 0x4 (info 3) after a time limit, and all other commands go on.",
+  "spec_line": 1627,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:503 nobody_answers",
+   "tb/hbf_csr/test_cmd.py:507 nobody_answers",
+   "tb/hbf_csr/test_cmd.py:515 nobody_answers",
+   "tb/hbf_csr/test_cmd.py:535 jobs_that_do_not_end"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-2 python tb/hbf_csr/run.py cmd PL_LG=4 ASK_LG=12 OLD_LG=13 RUN_LG=14"
+  ],
+  "why": "The specification names 0x4 \"HBF Internal Error (vendor specific)\" for every command, but no time limit.",
+  "missing_test": "",
+  "changed": "Added: a hanging part must not hang the host."
+ },
+ {
+  "id": "admin_erase",
+  "statement": "Reads, writes and other ADMIN commands go on while a Secure Erase runs; only the zones that are being erased are blank.",
+  "spec_line": 1625,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:1176 admin_beside_reads",
+   "tb/hbf_top/host.py:394 admin_beside_reads",
+   "tb/hbf_top/host.py:394 erase_under_reads",
+   "tb/hbf_blk/test_hbf_blk.py:458 jobs",
+   "tb/hbf_blk/test_hbf_blk.py:698 page_0_beside_an_erase"
+  ],
+  "results": [
+   "$S/build/hbf_top/log/f1_admin_beside_reads.log#test_hbf_top.admin_beside_reads",
+   "$S/build/hbf_top/log/f1_erase_under_reads.log#test_hbf_top.erase_under_reads",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "Errata, decision 4. A page 0 on a block that is being erased at that moment gets 0x4 and succeeds later (test_hbf_blk.py:621).",
+  "missing_test": "",
+  "changed": "Added: an erase of the whole channel takes up to 1.5 s, a user wants to know what works meanwhile."
+ },
+ {
+  "id": "bad_blocks",
+  "statement": "The host is warned before the capacity shrinks: event and interrupt when a plane has used its last spare block, and the register SPARE.",
+  "spec_line": 2529,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_blk/bench.py:299 spare_blocks",
+   "tb/hbf_csr/test_log.py:502 interrupt",
+   "tb/hbf_csr/bench.py:237 state_of_the_hardware"
+  ],
+  "results": [
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "Own addition; the specification knows only the status 0x8, when a block is already lost. Tested in two halves: hbf_blk makes the event at the right moment, hbf_csr turns made-up events into log entry and interrupt. In the complete channel nobody has seen the warning.",
+  "missing_test": "tb/hbf_top, no_spares_left: LOGKIND and IMASK set for the spare blocks, SPARE read after every erase that has failed. Expected: SPARE counts down to 0, one log entry (kind 6, code 0) with the right plane and the interrupt when the last spare block goes, and only after that the first 0x8.",
+  "changed": "Added: with this a user can move data in time. To be written now (errata 17:28 c)."
+ }
+]

@@ -1,4 +1,6 @@
-# strip: the register of the next segment stands 370 um behind the edge
-set_input_delay  [expr {0.45 * $clk_period}] -clock io [get_ports {hw_v hw_d* dm*}]
-set_output_delay [expr {0.45 * $clk_period}] -clock io [get_ports {ul_v* hd_d* um*}]
+source /proj/flow/npu_joint.sdc
+joint_in  500 {hw_d* dm*}
+joint_in  280 {hw_v}
+joint_out 500 {hd_d* um*}
+joint_out 280 {ul_v*}
 source /proj/flow/npu_cores.sdc

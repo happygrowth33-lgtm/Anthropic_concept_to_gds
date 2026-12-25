@@ -1,0 +1,42 @@
+[
+ {
+   "id": "1.1",
+   "state": "repaired before",
+   "where": "rtl/hbf/hbf_csr_job.sv:168, rtl/hbf/hbf_route.sv:192, rule in rtl/hbf/hbf_blk.sv:40",
+   "test": "tb/hbf_csr exchange_waits_for_reads, tb/hbf_top zones_under_reads (both not mine)",
+   "why": "Right for the state of 05:34. Block side: hbf_blk still exchanges both entries at once, and may, because no read is under way then any more: since 07:19 hbf_csr_job stops new flash reads (rd_hold), gives the first AD_SWAP only after hbf_route and hbf_rd_core have been empty for 15 cycles, and lets reads go on after the last one. The rule stands in the header of hbf_blk now. Old state planted by the owners of both benches (\"exchange does not wait for older reads\", \"zones exchanged under reads that wait\").",
+   "time": "12:30"
+ },
+ {
+   "id": "1.9",
+   "state": "no fault",
+   "where": "rtl/hbf/hbf_blk_eng.sv:425, rtl/hbf/hbf_blk_eng.sv:746, reason in rtl/hbf/hbf_blk.sv:33",
+   "test": "tb/hbf_blk/test_hbf_blk.py page_0_refused (new), write_path_out_of_order",
+   "why": "The behaviour is as described, but it is meant: `failed` says \"page 0 has to come again\", and the next accepted page 0 clears it. Until then the old contents are read as before and lost pages count (seen in the test; a read never gives a block up any more). With the proposed repair (entry unchanged after 0x4) page 1 of the refused contents goes behind the old page 0 with status 0 if the block had one page, and the repeated page 0 then erases it: data loss. Exactly this is planted as a fault now, twice (both reasons for 0x4), and caught by page_0_refused. Apart from that the write path has one page 0 per plane at most (assertion w_two).",
+   "time": "12:30"
+ },
+ {
+   "id": "1.10",
+   "state": "repaired before",
+   "where": "rtl/hbf/hbf_blk_look.sv:106, rtl/hbf/hbf_blk_eng.sv:563, rtl/hbf/hbf_blk.sv:195",
+   "test": "tb/hbf_blk/test_hbf_blk.py two_lost_pages (new), lost_once_more, lost_pages_all_at_once",
+   "why": "Right for the state of 05:34. Since 07:18 lost pages go through a list to the engine, which counts one per step and reads the count behind the write of the step before; a read never gives a block up (ue_retire is 0), a weak block is given up once, at its next page 0. Test with their stimulus: limit 1 to 3, limit-2 and limit-1 pages lost before, two more 1 to 4 cycles apart on both core-die channels: always counted twice, given up once. Planted (second page dropped while the first one waits; only one counts; the same one counts every time) and caught.",
+   "time": "12:30"
+ },
+ {
+   "id": "1.11",
+   "state": "repaired before",
+   "where": "rtl/hbf/hbf_blk_rdc.sv:82, rtl/hbf/hbf_blk_rdc.sv:79",
+   "test": "tb/hbf_blk/test_hbf_blk.py limit_lowered (new), counters, reported_at_the_end_of_the_scale",
+   "why": "Right for the state of 05:34. Since 07:15 a count above the limit is reported again with every 64th read, and at its end the counter goes round in its last 64 values. So a lowered limit, a report that found the list full and a count at the end of the scale all show within 64 reads. NOTE: their stimulus (5 senses, limit 1, three reads) still shows 0x0 three times; the 60th read is the one that is reported, later ones get 0x5/1. That is meant (64 of 500,000 reads): a report with every read would take up to a quarter of the engine's time. Planted (reported once only) and caught.",
+   "time": "12:30"
+ },
+ {
+   "id": "1.15",
+   "state": "repaired before",
+   "where": "rtl/hbf/hbf_blk_eng.sv:648, rtl/hbf/hbf_blk_eng.sv:182",
+   "test": "tb/hbf_blk/test_hbf_blk.py jobs",
+   "why": "Right for the state of 05:34, found here as well by the same test. Since 07:17 a block without contents that is released stays marked as empty. The old state is planted as a fault now and jobs catches it with the message of the review (\"plane 3: block .. is empty already\"). The failures they counted in results/hbf_blk_tests.json are rows of runs on older files; the file is cleaned with my final runs.",
+   "time": "12:30"
+ }
+]

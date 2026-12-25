@@ -9,5 +9,7 @@ export PLACE_DENSITY = 0.17
 export PRE_RESIZE_TCL = /proj/flow/split_gates.tcl
 export GATE_SINKS = 25
 export PRE_CTS_TCL = /proj/flow/hbf_link_dev_pre_cts.tcl
-# Reserve of the hold times: two finished cores with 20 ps ended at -7.5 and +0.4 ps at FF, and no slower clock cures that
-export HOLD_SLACK_MARGIN = 40
+# Reserve of the hold times: the write path's cores lost 17 to 20 ps from the global routing to the extraction and 11 to 21 ps more at FF, and no slower
+# clock cures that (two finished cores with 20 ps ended at -7.5 and +0.4 ps)
+export HOLD_SLACK_MARGIN = 50
+export PRE_GLOBAL_ROUTE_TCL = /proj/flow/hbf_link_dev_grt.tcl

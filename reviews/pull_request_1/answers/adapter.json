@@ -1,0 +1,50 @@
+[
+ {
+  "id": "3.1a",
+  "state": "repaired now",
+  "where": "rtl/ucie/ucie_adapter_rx.sv:130, rtl/ucie/ucie_adapter_tx.sv:266 (assertion)",
+  "test": "tb/ucie/adapter/number_zero, false_numbers",
+  "why": "Right: the distance of 0 was calculated like that of 255, so an Ack of 0 released 253..255 although nobody had confirmed them. An Ack or Nak with the number 0 now says nothing and is counted in n_crc_err. Their stimulus is in number_zero: half of the acknowledgements say 0 while each flit around the change from 255 to 1 gets lost once; every flit arrives, reference and counters agree. The Python reference had the same gap and is corrected. Only a broken or foreign partner sends 0, ours never does. Planted and caught: \"window: the number 0 taken for the one before 1\".",
+  "time": "19:42"
+ },
+ {
+  "id": "3.1b",
+  "state": "repaired now",
+  "where": "rtl/ucie/ucie_adapter_rx.sv:125, rtl/ucie/ucie_adapter_rx.sv:182",
+  "test": "tb/ucie/adapter/number_zero",
+  "why": "Right. A flit whose CRC fits and that says Ack 0 is still taken, because its own number is right, but its acknowledgement does not count (3.1a). A plain flit that calls itself 0 is treated like one with a wrong CRC: cancelled, asked for again at once, counted. What a receiver does with a number that does not exist the texts we have do not say (the UCIe sections the review names are not among them); dropping and counting is our choice for the safe side. Planted and caught: \"receiver: a flit that calls itself 0 not asked for\"; \"counters: the number 0 not counted\".",
+  "time": "19:42"
+ },
+ {
+  "id": "3.2a",
+  "state": "repaired now",
+  "where": "rtl/ucie/ucie_adapter_sb.sv:130, rtl/ucie/ucie_adapter_sb.sv:123, rtl/ucie/ucie_adapter_sb.sv:149",
+  "test": "tb/ucie/adapter/data_as_message, sideband_bits, sideband_losses, garbled_capabilities",
+  "why": "Half right. Credits: no fault. The bit flips on the wire, and the PHY behind it cuts the 64-bit groups into packets with the same received opcode (rtl/ucie/ucie_sideband_rx.sv:93), so both sides of the RDI count the same packets; the review (and my PHY model until today) flipped the bit behind that cut, where it cannot happen. Cutting by the message code instead would lose credits. A header that gains the bit swallows the next message and is dropped with it: that is repeated, nothing stays out of step. Read as a message: right, the data behind a header that has lost the bit could be taken for a Req.Active. Now nothing behind a header with wrong parity is believed until the last 64 bits, read as a header, are sound and bring no data; dropped, counted in n_sb_err, credit returned, the sender repeats. hbf_sbreg_mux (3.2b) has the same rule. Two wrong bits pass every parity; that matters only for the capabilities: if they do not fit, they are asked for once more and believed the second time in a row (found today by random numbers, test garbled_capabilities). sideband_bits: each bit of each message wrong once, the link comes up after a repeat, one credit per packet. Planted and caught: \"sideband: data behind a damaged header taken for a message\"; \"sideband: the doubt ends with the next packet, whatever it is\"; \"sideband: the doubt never ends\"; \"sideband: the doubt lasts longer than it has to\".",
+  "time": "19:42"
+ },
+ {
+  "id": "3.3",
+  "state": "repaired before",
+  "where": "rtl/ucie/ucie_adapter_lsm.sv:304, rtl/ucie/ucie_adapter_lsm.sv:140 (time limit), rtl/ucie/ucie_adapter_lsm.sv:326 (assertion)",
+  "test": "tb/ucie/adapter/old_answer, late_answer, lost_request, retrain_and_losses",
+  "why": "Right for the state of 05:34, repaired at 09:45 (the review of the base die had found it, too): an answer that comes while the RDI is not Active is ignored. Against one that comes later the PHY has a rule: after a Retrain it shows Active only when the sideband of both directions is empty. Their stimulus is the new test old_answer; assertion and test are new today. Planted and caught: \"link: an answer that comes during a Retrain counts for the next request\".",
+  "time": "19:42"
+ },
+ {
+  "id": "3.6",
+  "state": "repaired now",
+  "where": "rtl/ucie/ucie_adapter_lsm.sv:252, rtl/ucie/ucie_adapter_lsm.sv:176",
+  "test": "tb/ucie/adapter/vendor_message_lost",
+  "why": "Right: one lost vendor message left a direction with plain UCIe flits for good, and only num_mode showed it. The link now waits for that message as well, asks for it again every SB_REPEAT, and takes the partner for one of another make only SB_HOLD (4 ms) after its capabilities. Not right is that the CRC no longer fits then: the receiver tells numbered from plain flits by itself, no data were wrong; what was missing is the protection against vanished and doubled flits. Planted and caught: \"link: goes on without the vendor message of the partner\"; \"link: missing vendor message not asked for\"; \"link: waits for the vendor message up to the time limit\"; \"link: wait for the vendor message begins before the capabilities are there\"; \"link: every repeat of the capabilities lengthens the wait for the vendor message\".",
+  "time": "19:42"
+ },
+ {
+  "id": "3.7",
+  "state": "repaired before",
+  "where": "rtl/ucie/ucie_adapter_tx.sv:143, rtl/ucie/ucie_adapter_tx.sv:121, rtl/ucie/ucie_adapter_tx.sv:268 (assertion)",
+  "test": "tb/ucie/adapter/last_flits, timer_starts_once, nak_at_the_time_out",
+  "why": "Right for the state of 05:34, where their run of last_flits fails; repaired at 05:07 in the working clone, of which that commit still held an older copy: the timer is set back in the cycle in which it fires. No flit was ever wrong, a repeat was started and counted twice. The formal proof then found a rest of the same kind: a Nak in the last cycle before the time-out started the repeat, too, and the timer once more one cycle later; repaired today at 13:55, with a test for exactly that cycle, and proven on the final file for all times, also at the real size (formal/formal.json), while the file before fails. The assertion is new today: a repeat right behind another begins only for a Nak that came in between. So their stricter rule, never two in a row, is not taken over: such a Nak may start the repeat again. Planted and caught: \"repeat: started twice by the timer\"; \"repeat: begins once more when the timer runs out in the cycle in which a Nak starts it\".",
+  "time": "19:42"
+ }
+]

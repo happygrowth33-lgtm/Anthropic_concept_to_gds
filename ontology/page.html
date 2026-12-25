@@ -130,17 +130,22 @@ td.n,th.n{text-align:end}
   </dl>
   <p id="f-split" style="margin-top:14px"></p>
   <p class="note" style="margin-top:12px">All read times go with 128 planes per channel. 2 µs is the base configuration, as assumed in a paper of SK hynix America. 3 µs is the cautious case, with the read time from the HyPAIC paper (SK hynix is a co-author), and 4 µs is our own slower case. No vendor has published these values for NAND made for HBF.</p>
-  <p class="note" style="margin-top:12px">Each dot is one channel run in RTL, times 16: the NPU side is the circuit, flash and link are a model. The four large numbers are calculated. The model of one channel behind them agrees with the RTL runs within 1.5 %; the time for attention, the use of HBM and energy values from the literature come on top. A whole step has not been simulated, and prompts are not modeled. All speeds are for a clock of 1 GHz. The configuration has 4 HBF stacks, 8 HBM4 stacks, an effective 2.5 PFLOPS of FP8 and a context of 294K tokens. For both models, the runs used random weights of the same size and shape. The weights of M4 have not been published yet.</p>
+  <p class="note" style="margin-top:12px">Each dot is one channel run in RTL, times 16: the NPU side is the circuit, flash and link are a model. The four large numbers are calculated, and they are upper limits: all work between two layers counts as if it overlapped. With the work of a step in its real order, a user gets [[chain_tok_m4]] tok/s with M4 and [[chain_tok_ds]] with V4.1-Flash. These are speeds for bursts of some 29 ms. For hours, heat allows [[heat_limit_own:.1f]] TB/s for each stack, and a user gets [[chain_last_m4:.1f]] tok/s with M4 and [[chain_last_ds]] with V4.1-Flash, whose experts mostly fit into HBM. The model of one channel behind all this agrees with the RTL runs within 2.2 %, and within 0.3 % on average; the time for attention, the use of HBM and energy values from the literature come on top. A whole step has not been simulated, and prompts are not modeled. All speeds are for a clock of 1 GHz. The configuration has 4 HBF stacks, 8 HBM4 stacks, an effective [[f8:g]] PFLOPS of FP8 and a context of 294K tokens. For both models, the runs used random weights of the same size and shape. The weights of M4 have not been published yet.</p>
   <details><summary>Show as a table</summary><div class="scroll"><table id="roof-table"></table></div></details>
 </header>
 
 <section class="band paper">
   <h2>Every number can be traced back to its source and its evidence file</h2>
-  <p>The specification and the papers lead to <span id="c-req"></span> requirements. Each one has a formula, a target and the results of the runs. Select a requirement to see where it comes from and how it was checked. A value without an evidence file stops the build of this page with an error.</p>
+  <p>The specification and the papers lead to <span id="c-req"></span> requirements. Each one has a formula, a target and the results of the runs. Select a requirement to see where it comes from and how it was checked. A value without an evidence file stops the build of this page with an error. The check has limits: it cannot see a test bench that reports a pass by mistake, or a number that somebody types into a result file and signs with a new checksum.</p>
   <figure class="net"><svg id="net" aria-label="Links from sources and decisions through requirements to components and verification"></svg></figure>
   <div class="key" id="st-key"></div>
   <div class="axis"><span></span><svg id="axis"></svg><span></span></div>
   <ul class="req" id="req"></ul>
+  <h3 style="margin-top:38px">The base die against the HBF specification</h3>
+  <p>The specification was split into [[spec_statements]] statements that belong to [[spec_needs]] requirements. For each statement a second reader has looked for a test that would notice if the circuit broke it. A statement counts as tested only if such a test has passed on the circuit of today: [[spec_said]].</p>
+  <details><summary>Show the requirements of the specification</summary><div class="scroll"><table><thead><tr><th>Section</th><th>Requirement</th><th>State</th><th>Statements</th></tr></thead><tbody>
+[[spec_rows]]
+  </tbody></table></div></details>
 </section>
 
 <section class="band slab">
@@ -149,6 +154,8 @@ td.n,th.n{text-align:end}
   <ol class="dec" id="dec"></ol>
   <h3 style="margin-top:34px">How the design answered these decisions</h3>
   <ol class="dec" id="dec2" style="margin-top:8px"></ol>
+  <h3 style="margin-top:34px">Not decided yet</h3>
+  <ol class="dec" id="dec3" style="margin-top:8px"></ol>
 </section>
 
 <section class="band">
@@ -190,7 +197,7 @@ td.n,th.n{text-align:end}
 
 <section class="band paper">
   <h2>In <span id="c-space"></span> configurations tried, it is the HBF bandwidth that sets the speed</h2>
-  <p>The search covered 1 to 8 HBF stacks, 2 to 8 HBM4 stacks, 1 to 10 PFLOPS of FP8 and 32 to 256 requests, and kept only what fits the capacity and the length of the die edge. Each dot is one configuration. The line runs along those that no other configuration beats; the ring is the current base configuration.</p>
+  <p>The search covered 1 to 8 HBF stacks, 2 to 8 HBM4 stacks, 1 to 10 PFLOPS of FP8 and 32 to 256 requests, and kept only what fits the capacity, the length of the die edge and the area of the compute dies. Each dot is one configuration, with the same upper limits for its speed as above. The line runs along those that no other configuration beats; the ring is the current base configuration.</p>
   <div class="set" style="margin-top:0"><fieldset id="fs-model2"><legend>Model</legend>
       <label><input type="radio" name="model2" id="model2-m4" value="m4" checked><span>MiniMax M4</span></label>
       <label><input type="radio" name="model2" id="model2-v41f" value="v41f"><span>DeepSeek-V4.1-Flash</span></label>
@@ -272,7 +279,7 @@ function roof(){
    +`<path d="${path(bw)}" fill="none" stroke="var(--claret)" stroke-width="3" stroke-linejoin="round"/>${no?'':`<line x1="${px}" x2="${px}" y1="${py}" y2="${B}" stroke="var(--claret)" stroke-width="1.5"/>`}`
    +`<text x="${R}" y="${ly(PEAK)-10}" text-anchor="end" font-size="14">Compute limit ${f(PEAK)} TFLOPS${small?'':' (32 FP4 tiles)'}</text>`
    +lab(bw,S.nand==='heat'?(small?20:12):small?5.4:4.6,small?`${f(bw,2)} TB/s`:`${f(bw,2)} TB/s, ${nm}`,small?-16:-12,'font-weight="700"')
-   +(S.nand==='heat'?'':lab(NAND.heat[1],95,small?`${f(NAND.heat[1],2)} heat limit`:`${f(NAND.heat[1],2)} TB/s, limit of the published heat model`,18))
+   +(S.nand==='heat'?'':lab(NAND.heat[1],95,small?`${f(NAND.heat[1],2)} heat limit`:`${f(NAND.heat[1],2)} TB/s, what heat allows for hours`,18))
    +lab(LOW,95,small?`${f(LOW,2)} read time 20 µs`:`${f(LOW,2)} TB/s, 128 planes that read as slowly as ordinary NAND (20 µs)`,18)
    +dots
    +`<g font-size="14" paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round">${first===last?'':`<text x="${lx(last.x)-12}" y="${ly(last.y)-10}" text-anchor="end">${many(last.tok,'token')}, measured</text>`}<text x="${lx(first.x)+14}" y="${ly(first.y)+22}">${many(first.tok,'token')}, measured</text></g>`
@@ -295,7 +302,7 @@ for(const k of['nand','n'])document.querySelectorAll(`input[name=${k}]`).forEach
 for(const k of['model','split'])for(const g of[k,k+'2'])document.querySelectorAll(`input[name=${g}]`).forEach(i=>i.addEventListener('change',()=>{S[k]=k==='split'?+i.value:i.value;for(const h of[k,k+'2'])$(h+'-'+i.value).checked=true;roof();space();spaceNote();watts()}));
 
 // ------------------------------------------------------- requirements and chains
-const ST={'confirmed':['confirmed by a run','<circle cx="7" cy="7" r="6" fill="var(--blue)"/>'],'conditional':['depends on the condition','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="var(--blue)"/>'],'calculated':['confirmed by calculation only','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/>'],'missed':['misses the target','<path d="M2 2l10 10M12 2L2 12" stroke="var(--claret)" stroke-width="3"/>'],'open':['not measured yet','<path d="M2 7h10" stroke="var(--soft)" stroke-width="3"/>']};
+const ST={'confirmed':['confirmed by a run','<circle cx="7" cy="7" r="6" fill="var(--blue)"/>'],'conditional':['depends on the condition','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="var(--blue)"/>'],'older':['confirmed by a run of an earlier circuit','<circle cx="7" cy="7" r="6" fill="var(--blue)" opacity=".45"/>'],'calculated':['confirmed by calculation only','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/>'],'missed':['misses the target','<path d="M2 2l10 10M12 2L2 12" stroke="var(--claret)" stroke-width="3"/>'],'open':['not measured yet','<path d="M2 7h10" stroke="var(--soft)" stroke-width="3"/>']};
 const icon=s=>`<svg viewBox="0 0 14 14" aria-hidden="true">${ST[s][1]}</svg>`;
 const REQ=D.obj.requirement,mets=r=>D.obj.metric.filter(m=>m.measures.includes(r.id));
 $('c-req').textContent=REQ.length;
@@ -304,13 +311,14 @@ document.head.insertAdjacentHTML('beforeend','<style>#st-key span::before{displa
 const MAXR=1.6,pct=(v)=>Math.min(v,MAXR)/MAXR*96+2;
 $('axis').innerHTML=[0,.5,1,1.5].map(v=>`<text x="${pct(v)}%" y="14" text-anchor="middle" font-size="13">${v===1?'target':f(v*100)+' %'}</text>`).join('');
 const unit=(v,u)=>f(v,v%1?(v<10?2:0):0)+(u?' '+u:'');
-const plot=r=>{const ms=mets(r).filter(m=>m.value!=null&&!m.reference);return `<svg class="plot" aria-hidden="true"><line x1="2%" x2="98%" y1="17" y2="17" stroke="var(--line)"/><line x1="${pct(1)}%" x2="${pct(1)}%" y1="3" y2="31" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`+ms.map(m=>{const v=m.below?(m.value?m.target/m.value:1):m.value/m.target,c=m.ok?'var(--blue)':'var(--claret)';return `<g data-tip="${esc(unit(m.value,m.unit))}|${esc(m.name+(m.under?', '+by[m.under[0]].name:'')+'. Target '+unit(m.target,m.unit))}"><circle cx="${pct(v)}%" cy="17" r="14" fill="transparent"/><circle cx="${pct(v)}%" cy="17" r="6" fill="${c}" stroke="var(--paper)" stroke-width="2"/></g>`}).join('')+'</svg>'};
+const cond=m=>(m.under||[]).map(i=>', '+by[i].name).join('');
+const plot=r=>{const ms=mets(r).filter(m=>m.value!=null&&!m.reference);return `<svg class="plot" aria-hidden="true"><line x1="2%" x2="98%" y1="17" y2="17" stroke="var(--line)"/><line x1="${pct(1)}%" x2="${pct(1)}%" y1="3" y2="31" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`+ms.map(m=>{const v=m.below?(m.value?m.target/m.value:1):m.value/m.target,c=m.ok?'var(--blue)':'var(--claret)';return `<g data-tip="${esc(unit(m.value,m.unit))}|${esc(m.name+cond(m)+'. Target '+unit(m.target,m.unit))}"><circle cx="${pct(v)}%" cy="17" r="14" fill="transparent"/><circle cx="${pct(v)}%" cy="17" r="6" fill="${c}" stroke="var(--paper)" stroke-width="2"/></g>`}).join('')+'</svg>'};
 const ref=(p,t=esc(p).replace(/[\/_]/g,'$&<wbr>'))=>D.repo?`<a href="${esc(D.repo+'/blob/main/'+p)}">${t}</a>`:t;
-const chain=r=>{const src=r.derived_from.map(i=>by[i]),dec=(r.changed_by||[]).map(i=>by[i]),ms=mets(r),run=[...new Set(ms.flatMap(m=>m.evidence))].map(i=>by[i]);
+const chain=r=>{const src=r.derived_from.map(i=>by[i]),dec=[...(r.changed_by||[]),...(r.waits_for||[])].map(i=>by[i]),ms=mets(r),run=[...new Set(ms.flatMap(m=>m.evidence))].map(i=>by[i]);
  return `<div class="chain"><div><h3>Sources</h3><ul>${src.map(s=>`<li><a href="${esc(s.url)}">${esc(s.name)}</a><small>${esc(s.gave)} (read: ${esc(s.read)})</small></li>`).join('')}</ul></div>
- <div><h3>Requirement</h3><ul><li>${esc(r.why)}</li><li><b>${esc(r.formula)}</b></li>${dec.map(d=>`<li>${esc(d.by==='user'?'Decision':'Design proposal')}: ${esc(d.name)}</li>`).join('')}</ul></div>
+ <div><h3>Requirement</h3><ul><li>${esc(r.why)}</li><li><b>${esc(r.formula)}</b></li>${r.because?`<li>${esc(r.because.join('; '))}</li>`:''}${dec.map(d=>`<li>${esc(d.open?'Still open':d.by==='user'?'Decision':'Design proposal')}: ${esc(d.name)}</li>`).join('')}</ul></div>
  <div><h3>Components in charge</h3><ul>${r.satisfied_by.map(i=>by[i]).map(c=>`<li><b>${esc(c.name)}</b>: ${esc(c.state)}<small>${esc(c.does)}</small></li>`).join('')}</ul></div>
- <div><h3>Values found</h3><ul>${ms.map(m=>`<li>${m.value==null?'no value yet':`<b>${esc(unit(m.value,m.unit))}</b> ${m.reference?'(for comparison)':m.ok?'reaches the target':'falls short'}`}<small>${esc(m.name)}${m.under?', '+esc(by[m.under[0]].name):''}</small>${m.file?`<small>${ref(m.file)}</small>`:''}</li>`).join('')||'<li>Not measured yet</li>'}${run.filter(v=>v.t==='verification').map(v=>`<li>${esc(v.name)}<code>${esc(v.command)}</code></li>`).join('')}</ul></div></div>`};
+ <div><h3>Values found</h3><ul>${ms.map(m=>`<li>${m.value==null?esc('no value yet'+(m.pending?': '+m.pending:'')):`<b>${esc(unit(m.value,m.unit))}</b> ${m.reference?'(for comparison)':m.ok?m.state==='older'?'reached the target; circuit or bench have changed since':'reaches the target':'falls short'}`}<small>${esc(m.name+cond(m))}</small>${m.file?`<small>${ref(m.file)}</small>`:''}</li>`).join('')||'<li>Not measured yet</li>'}${run.filter(v=>v.t==='verification').map(v=>`<li>${esc(v.name)}<code>${esc(v.command)}</code></li>`).join('')}</ul></div></div>`};
 let open='gap';
 function reqs(){$('req').innerHTML=REQ.map(r=>`<li id="r-${r.id}"><button aria-expanded="${r.id===open}" data-r="${r.id}"><b>${esc(r.name)}</b>${plot(r)}<span class="st">${icon(r.status)}${esc(r.status)}</span></button>${r.id===open?chain(r):''}</li>`).join('');tie($('req'))}
 const choose=(id,go)=>{open=open===id&&!go?null:id;reqs();net();const li=$('r-'+id);if(go)li.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});else li.querySelector('button').focus()};
@@ -318,7 +326,7 @@ $('req').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ch
 
 // ------------------------------------------------------------------ the network
 const RUNS=D.obj.verification,used=new Set(REQ.flatMap(r=>r.derived_from)),SRC=D.obj.source.filter(o=>used.has(o.id)),LEFT=[...SRC,null,...D.obj.decision],COL=[LEFT,REQ,D.obj.component,RUNS],HEAD=['Sources','Requirements','Components','Verification'];
-const E=[];for(const r of REQ){for(const s of r.derived_from)E.push([s,r.id,r.id]);for(const d of r.changed_by||[])E.push([d,r.id,r.id]);for(const c of r.satisfied_by)E.push([r.id,c,r.id]);for(const v of new Set(mets(r).flatMap(m=>m.evidence)))if(by[v].t==='verification')E.push([r.id,v,r.id])}
+const E=[];for(const r of REQ){for(const s of r.derived_from)E.push([s,r.id,r.id]);for(const d of [...(r.changed_by||[]),...(r.waits_for||[])])E.push([d,r.id,r.id]);for(const c of r.satisfied_by)E.push([r.id,c,r.id]);for(const v of new Set(mets(r).flatMap(m=>m.evidence)))if(by[v].t==='verification')E.push([r.id,v,r.id])}
 const nm=o=>o.short||o.name;
 function net(){
   const s=$('net'),W=s.clientWidth;if(!W)return;
@@ -342,8 +350,9 @@ $('net').addEventListener('keydown',e=>{const g=e.target.closest('[data-r]');if(
 let day='';const time=a=>{const t=new Date(a),d=t.toLocaleDateString('en-US',{month:'short',day:'numeric'}),h=t.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),out=d===day?h:`${d}<br>${h}`;day=d;return out};
 const move=d=>{const [a,b]=(d.moved||[]).map(i=>by[i]);if(!b||a.unit!=='TB/s'||b.unit!=='TB/s')return '';const m=Math.max(3.072,a.value,b.value);return `<div class="move"><span class="bar"><i style="width:${a.value/m*100}%"></i><i style="width:${b.value/m*100}%"></i></span><b class="num">${f(a.value,2)} → ${f(b.value,2)} TB/s</b></div>`};
 const said=d=>`<div><q>${esc(d.quote_en||d.quote)}</q>${d.quote_en?`<small lang="ko">${esc(d.quote)}</small>`:''}</div>`,turn=d=>d.before?`<dl><dt>Before</dt><dd>${esc(d.before)}</dd><dt>After</dt><dd>${esc(d.after)}</dd></dl>`:'';
-$('dec').innerHTML=D.obj.decision.filter(d=>d.by==='user').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time>${said(d)}<div><p>${esc(d.effect)}</p>${turn(d)}</div>${move(d)}</li>`).join('');
-day='';$('dec2').innerHTML=D.obj.decision.filter(d=>d.by!=='user').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><b style="font-size:18px;line-height:1.45">${esc(d.name)}</b><div><p>${esc(d.effect)}</p></div>${move(d)}</li>`).join('');
+$('dec').innerHTML=D.obj.decision.filter(d=>d.by==='user'&&!d.open).map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time>${said(d)}<div><p>${esc(d.effect)}</p>${turn(d)}</div>${move(d)}</li>`).join('');
+const told=(id,of,more)=>{day='';$(id).innerHTML=D.obj.decision.filter(of).map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><b style="font-size:18px;line-height:1.45">${esc(d.name)}</b><div><p>${esc(d.effect)}</p>${more(d)}</div>${move(d)}</li>`).join('')};
+told('dec2',d=>d.by!=='user'&&!d.open,d=>'');told('dec3',d=>d.open,d=>`<p><b>${esc(d.open)}</b></p>`);
 
 // ------------------------------------------------------------- traffic over time
 function traffic(id,t){
@@ -392,7 +401,7 @@ function space(){
   const pts=D.space[S.model][S.split],top=(k,step)=>Math.ceil(Math.max(...D.space[S.model].flat().map(p=>p[k]))*1.06/step)*step,XS=S.model==='m4'?20:75,YS=S.model==='m4'?2500:12000,XM=top(5,XS/4),YM=top(6,YS/4),ticks=(m,st)=>Array.from({length:Math.floor(m/st)+1},(_,i)=>i*st);
   for(const [k] of PN){
     const s=$('sp-'+k),W=s.clientWidth,H=Math.max(200,Math.min(270,W*.95)),L=44,R=W-10,T=22,B=H-36,x=v=>L+v/XM*(R-L),y=v=>B-v/YM*(B-T);s.style.height=H+'px';
-    const all=pts.filter(p=>p[4]===k),par=all.filter(p=>p[10]).sort((a,b)=>a[5]-b[5]),b=all.find(p=>p[0]===4&&p[1]===8&&p[2]===2.5&&p[3]===128);
+    const all=pts.filter(p=>p[4]===k),par=all.filter(p=>p[10]).sort((a,b)=>a[5]-b[5]),b=all.find(p=>p[0]===4&&p[1]===8&&p[2]===D.f8&&p[3]===128);
     const t=p=>`data-tip="${esc(f(p[5],1)+' tok/s')}|${esc(`${p[0]} HBF, ${p[1]} HBM4, ${p[2]} PFLOPS of FP8, ${p[3]} requests. Package ${f(p[6])} tok/s, HBF utilization ${f(p[7]*100)} %, ${p[9]?`${p[9]} experts per layer pinned in HBM, `:''}${f(p[8])} W`)}"`;
     s.innerHTML=ticks(YM,YS).map(v=>`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+5}" text-anchor="end" font-size="13">${f(v)}</text>`).join('')
      +ticks(XM,XS).map(v=>`<text x="${x(v)}" y="${B+18}" text-anchor="middle" font-size="13">${v}</text>`).join('')
@@ -404,7 +413,7 @@ function space(){
 }
 const at=(k,n=128)=>D.base.find(b=>b.model===S.model&&b.nand===k&&b.n===n&&b.split===S.split);
 function spaceNote(){const best=D.space[S.model][S.split].filter(p=>p[4]==='2us'&&p[0]===6&&p[3]===128&&p[10])[0],B0=at('2us');
-$('space-note').textContent=`At a read time of 2 µs, the base configuration gives a user ${f(B0.tok_s_user,1)} tok/s and uses ${f(B0.util*100)} % of what HBF allows. `+(best?`With ${best[0]} HBF stacks, ${best[1]} HBM4 stacks and ${best[2]} PFLOPS of FP8 it gets faster, up to ${f(best[5],1)} tok/s, but HBF utilization falls to ${f(best[7]*100)} %, and it takes a larger interposer and more power. `:'')+`Slowed down to the heat limit, the base configuration drops to ${f(at('heat').tok_s_user,1)} tok/s. Over both models, ${f(D.dropped.edge||0)} configurations were left out because the die edge is too short, ${f(D.dropped.HBF||0)} because the HBF is too small for weights and key/value cache, and ${f(D.dropped.HBM||0)} because the HBM is too small (counted more than once if several apply).`;tie($('space-note'))}
+$('space-note').textContent=`At a read time of 2 µs, the base configuration gives a user ${f(B0.tok_s_user,1)} tok/s and uses ${f(B0.util*100)} % of what HBF allows. `+(best?`With ${best[0]} HBF stacks, ${best[1]} HBM4 stacks and ${best[2]} PFLOPS of FP8 it gets faster, up to ${f(best[5],1)} tok/s, but HBF utilization falls to ${f(best[7]*100)} %, and it takes a larger interposer and more power. `:'')+`Slowed down to the heat limit, the base configuration drops to ${f(at('heat').tok_s_user,1)} tok/s. Over both models, ${f(D.dropped.edge||0)} configurations were left out because the die edge is too short, ${f(D.dropped.area||0)} because the blocks have no place on the compute dies, ${f(D.dropped.HBF||0)} because the HBF is too small for weights and key/value cache, and ${f(D.dropped.HBM||0)} because the HBM is too small (counted more than once if several apply).`;tie($('space-note'))}
 function watts(){const w=at('2us').watt,rows=[['HBF reads',w.hbf],['HBM4',w.hbm],['FP4 compute',w.fp4],['FP8 compute',w.fp8],['On-chip wires',w.wires],['UCIe links',w.ucie]],mx=Math.max(...rows.map(r=>r[1]));
 $('watts').innerHTML=rows.map(([n,v])=>`<div style="display:grid;grid-template-columns:104px minmax(0,1fr) 62px;gap:12px;align-items:center;min-height:40px;font-size:15px"><span>${n}</span><span class="meter" style="--c:var(--${n.startsWith('HBF')?'claret':'blue'});width:${v/mx*100}%;height:18px;margin:0"></span><b style="text-align:end">${f(v)} W</b></div>`).join('')+`<p style="margin-top:12px">Running ${MN[S.model][1]}, one HBF stack takes ${f(at('2us').hbf_stack_watt)} W. The published heat model allows about 60 W. The read energy must come down to 2.4 pJ/bit before a stack can keep up 3.07 TB/s.</p>`;tie($('watts'))}
 spaceNote();watts();
@@ -423,7 +432,7 @@ o.push(`<g data-tip="${esc('16 UCIe-A ×64 modules')}|${esc('32 GT/s and an effe
 $('pkg').innerHTML=o.join('')}
 
 // ------------------------------------------------------------------- comparison
-{const C=[['Target of this design','4 HBF + 8 HBM4, FP8 as effective rate',2.5,4.19,19.2,288,12.3,2199],['NVIDIA B300','8 HBM3E',5,15,8,279,0,0],['OpenAI Jalapeño','6 HBM4, from an excerpt',3.4,13.4,15.4,216,0,0],['NVIDIA Rubin','8 HBM4',17.5,35,19.2,288,0,0]],
+{const C=[['Target of this design','4 HBF + 8 HBM4, FP8 as effective rate',D.f8,4.19,19.2,288,12.3,2199],['NVIDIA B300','8 HBM3E',5,15,8,279,0,0],['OpenAI Jalapeño','6 HBM4, from an excerpt',3.4,13.4,15.4,216,0,0],['NVIDIA Rubin','8 HBM4',17.5,35,19.2,288,0,0]],
 H=['FP8, PFLOPS','FP4, PFLOPS','HBM, TB/s','HBM, GB','HBF read, TB/s','HBF, GB'],M=[2,3,4,5,6,7].map(k=>Math.max(...C.map(c=>c[k])));
 $('cmp').innerHTML=`<tr><th>Accelerator</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr>`+C.map((c,i)=>`<tr><td>${c[0]}<small style="display:block;font-weight:400">${c[1]}</small></td>${c.slice(2).map((v,k)=>`<td>${v?f(v,v%1?1:0):'none'}<span class="meter" style="width:${v/M[k]*100}%;--c:var(--${i?'soft':'claret'})"></span></td>`).join('')}</tr>`).join('')}
 

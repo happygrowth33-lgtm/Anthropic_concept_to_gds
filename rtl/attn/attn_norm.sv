@@ -12,7 +12,7 @@
 module attn_norm import attn_pkg::*; #(
     parameter int ROWS  = 128,
     parameter int TAG_W = 8,
-    parameter int NGR   = 16,                   // groups of rows
+    parameter int NGR   = 16,                   // groups of rows; the order takes one cycle more for each, and so does the word
     parameter int F_LG  = 5,                    // result FIFO, words, log2; more than the pipeline holds
     localparam int R_W  = $clog2(ROWS)
 ) (
@@ -25,10 +25,12 @@ module attn_norm import attn_pkg::*; #(
     input  wire  [TAG_W-1:0]        j_tag,
     output logic [1:0]              done,       // the bank has been read completely
     // accumulator words of the rows
-    output logic [ROWS-1:0]         dr_re,
+    output logic                    dr_v,
     output logic                    dr_bank,
+    output logic [R_W-1:0]          dr_row,
     output logic [XA_W-1:0]         dr_addr,
-    input  wire  [NGR-1:0][AW_W-1:0] g_dr,      // three cycles after dr_re; zero from the other groups
+    input  wire                     da_v,       // words in the order they were asked for; three cycles later from the first group
+    input  wire  [AW_W-1:0]         da,
     // storage of the result FIFO, a RAM outside
     output logic                    m_we,
     output logic [F_LG-1:0]         m_waddr,
@@ -63,9 +65,13 @@ module attn_norm import attn_pkg::*; #(
     logic [5:0]     word;
     logic [F_LG:0]  used;                       // words on their way or in the FIFO
     logic           issue, row_end, job_end, f_pop;
-    logic [2:0]     end_q;
-    logic [2:0]     end_bank;
-    assign issue   = j_wp != j_rp && !used[F_LG];
+    // Words of the last group take 2 (NGR - 1) cycles longer than those of the first: the next job waits so long, then they
+    // never overtake each other. The bank is free when the last group has read.
+    localparam int GAP = 2 * (NGR - 1);
+    logic [GAP:0]     wait_q;
+    logic [NGR+1:0]   end_q;
+    logic [NGR+1:0]   end_bank;
+    assign issue   = j_wp != j_rp && !used[F_LG] && wait_q[GAP:0] == '0;
     assign row_end = word == 6'(VB - 1);
     assign job_end = row_end && TOK_W'(row) == jr.tok - 1'b1;
     always_ff @(posedge clk or negedge rst_n)
@@ -75,14 +81,16 @@ module attn_norm import attn_pkg::*; #(
             row   <= '0;
             word  <= '0;
             used  <= '0;
-            dr_re <= '0;
+            dr_v  <= 1'b0;
             end_q <= '0;
+            wait_q <= '0;
         end else begin
             j_wp  <= j_wp + 3'(j_valid);
             j_rp  <= j_rp + 3'(issue && job_end);
             used  <= used + (F_LG+1)'(issue) - (F_LG+1)'(f_pop);
-            dr_re <= issue ? ROWS'(1) << row : '0;
-            end_q <= {end_q[1:0], issue && job_end};
+            dr_v  <= issue;
+            end_q <= {end_q[NGR:0], issue && job_end};
+            wait_q <= (GAP+1)'({wait_q, issue && job_end && GAP != 0});
             if (issue) begin
                 word <= row_end ? '0 : word + 1'b1;
                 if (row_end) row <= job_end ? '0 : row + 1'b1;
@@ -91,32 +99,33 @@ module attn_norm import attn_pkg::*; #(
     always_ff @(posedge clk) begin
         if (issue) begin
             dr_bank <= jr.bank;
+            dr_row  <= row;
             dr_addr <= XA_W'(ACC0) + XA_W'(word);
         end
-        end_bank <= {end_bank[1:0], jr.bank};
+        end_bank <= {end_bank[NGR:0], jr.bank};
     end
-    assign done = {end_q[2] & end_bank[2], end_q[2] & ~end_bank[2]};    // after the RAM's last read
+    assign done = {end_q[NGR+1] & end_bank[NGR+1], end_q[NGR+1] & ~end_bank[NGR+1]};    // after the RAM's last read
 
     // -------------------------------------------------- valid bits of the pipeline
     localparam int ND = 10;                     // division stages, one quotient bit each
-    localparam int RD_LAT = 4;                  // dr_re to dr_data
-    logic [RD_LAT:0]  rv, rf;                   // [RD_LAT]: dr_data is here
-    logic [AW_W-1:0]  dr_data, dr_any;
-    always_comb begin
-        dr_any = '0;
-        for (int i = 0; i < NGR; i++) dr_any |= g_dr[i];
+    logic             rv, rf;                   // dr_data is here; it is the first word of a row
+    logic [5:0]       rn;
+    logic [AW_W-1:0]  dr_data;
+    always_ff @(posedge clk) begin
+        if (da_v) dr_data <= da;
+        rf <= rn == '0;
     end
-    always_ff @(posedge clk) dr_data <= dr_any;
     logic [ND+2:1]    v;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            rv <= '0;
+            rv <= 1'b0;
+            rn <= '0;
             v  <= '0;
         end else begin
-            rv <= {rv[RD_LAT-1:0], issue};
-            v  <= {v[ND+1:1], rv[RD_LAT]};
+            rv <= da_v;
+            if (da_v) rn <= rn == 6'(VB - 1) ? '0 : rn + 1'b1;
+            v  <= {v[ND+1:1], rv};
         end
-    always_ff @(posedge clk) rf <= {rf[RD_LAT-1:0], word == '0};
 
     // ------------------------------------- 1: magnitudes; 2: leading one to the top
     localparam int M_W = ACC_W - 1;
@@ -144,7 +153,7 @@ module attn_norm import attn_pkg::*; #(
             z2[g] <= a1[g] == '0 || b1 == '0;                       // no token at all: 0
         end
         s2 <= s1;
-        if (rf[RD_LAT]) b1 <= dr_data[AW_W-1 -: DEN_W];             // stays for the other 47 words
+        if (rv && rf) b1 <= dr_data[AW_W-1 -: DEN_W];             // stays for the other 47 words
         {lb2, b2} <= (6+DEN_W)'(norm({b1, (64-DEN_W)'(0)}) >> (64-DEN_W));
     end
 

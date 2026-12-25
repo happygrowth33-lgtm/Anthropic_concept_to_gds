@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 25 December 2026, 16:00 UTC. **Parts of the HBF base die are still under way.** [docs/block_status.md](docs/block_status.md) says which, so that you do not lose time on them.
+State of 25 December 2026, 23:40 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, some planted faults. Work on it stopped at this state, so nothing changes while you review.
 
 ## 1. What this is
 
@@ -28,32 +28,32 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | Block | Files | Stored results, and what to know |
 |---|---|---|
 | **HBF base die** |  |  |
-| Read path | `rtl/hbf/hbf_rd_*.sv` | `results/hbf_read_*.json`: 192.0 GB/s at a tR of 2 µs. The planted faults were run before the write path was connected |
+| Read path | `rtl/hbf/hbf_rd_*.sv` | `results/hbf_read_*.json`: 192.0 GB/s at a tR of 2 µs. 19 of 60 planted faults have been tried, all 19 were found |
 | Error correction | `rtl/hbf_ecc/` | `results/ecc_*.json`: BCH, 6 wrong cells in 576. One planted fault is not noticed; it only costs power |
-| Write path | `hbf_wr_*.sv`, `hbf_scr.sv` | `results/hbf_wr_tests.json`, `hbf_wr_bugs.json`: 48 of 49 planted faults found; the missed one only costs speed |
+| Write path | `hbf_wr_*.sv`, `hbf_scr.sv` | `results/hbf_wr_tests.json`, `hbf_wr_bugs.json`: all 55 planted faults found, 3.48 GB/s of writes per channel of the 3.50 that the program time allows |
 | Block management, command bus | `hbf_blk*.sv`, `hbf_cmd.sv` | `results/hbf_blk_*.json`; the tests file also keeps older failures |
 | Commands, registers, log | `hbf_route*.sv`, `hbf_csr*.sv`, `hbf_log.sv` | `results/hbf_csr_*.json`; the tests file also keeps older failures |
 | Start-up, saved tables, heat control | `hbf_boot*.sv`, `hbf_therm.sv` | `results/hbf_boot_*.json` |
-| One channel | `hbf_channel.sv`, `hbf_pins.sv` | It runs with all its real parts and reads 192.0 GB/s with 128 planes. The stored runs in `results/hbf_top_tests.json` are older and used a stand-in for the write path; the runs on the final files are under way |
-| Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. Tested with 3 channels that are stand-ins; 16 channels together come next |
+| One channel | `hbf_channel.sv`, `hbf_pins.sv` | All real parts together: 35 of 35 tests on the final files (small size, one seed each), also with failing blocks, power cuts and flash dies that do not answer (`results/hbf_top_tests.json`). 192.0 GB/s with 128 planes. Only 2 of 62 planted faults have been tried on these files, both were found |
+| Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. All 16 channels read at the same time, through the real link and adapter: 3,509 GB/s (measured on 25 December before the last repair of the link start; its repeat on today's files had not ended when this was written). The channels behind the link are stand-ins in this run, the PHY is a model |
 | **Between the dies** |  |  |
-| AXI over UCIe | `rtl/link/`, open core in `third_party/` | `results/link_*.json`: 219.4 GB/s of read data per module. For the layout its buffers are being moved from flip-flops into memories |
+| AXI over UCIe | `rtl/link/`, open core in `third_party/` | `results/link_*.json`: 219.4 GB/s of read data per module. For the layout, the data path was written anew with memories instead of flip-flops; only the start of the link still uses parts of the open core |
 | Die-to-die adapter: CRC, retry | `rtl/ucie/ucie_adapter*.sv` | `results/ucie_adapter_*.json` |
 | PHY logic | `rtl/ucie/ucie_logphy*.sv`, `ucie_sideband_*.sv`, `ucie_phy_pkg.sv` | Unfinished, put aside: **please skip** |
 | **NPU** |  |  |
 | Flash reader | `rtl/hbf_rd_lane.sv` | Asks again for pages that the base die cannot give yet. The outside review found that a dead flash was given up page by page; repaired on 25 December |
-| Ring in HBM | `rtl/weight_stage.sv` | The outside review found that the last word of a group could be read before it was written; repaired on 25 December. It now tracks 128 parts instead of 64: with 64, a layer of real size fell to 176 GB/s when attention held it up for 45 % of its read time. **Known gap:** a slot number can be used again too early (test `table_full` fails). The version in the expert engine is safe against that |
+| Ring in HBM | `rtl/weight_stage.sv` | The outside review found that the last word of a group could be read before it was written; repaired on 25 December. It now tracks 128 parts instead of 64: with 64, a layer of real size fell to 176 GB/s when attention held it up for 45 % of its read time. The test `table_full` fills that table and passes |
 | FP4 tile, expert path | `mac_tile_fp4.sv`, `pe_row_fp4.sv`, `m4_slice.sv` | Experts of eight open models and of MiniMax M4 at real size, every result exact (`results/open_models.json`) |
 | FP8 matrix and attention tile | `rtl/attn/` | Bit for bit equal to an exact reference (`results/attn_*.json`) |
 | SwiGLU, norm, block choice, expert routing | `rtl/vec/` | `results/vec_*.json` |
 | HBM4 controller | `rtl/hbm/`, device model in `tb/hbm/` | Every command of the long runs was checked by a second rule checker (`tb/hbm/trace_check.py`) |
-| Expert engine, 4 channels | `wip/expert_engine/` | Has versions of its own of three files. 190.9 to 192.2 of 192 GB/s per channel, with stand-ins for FP4 tiles, SwiGLU and HBM that keep the timing but do no arithmetic (`wip/expert_engine/results/engine_speed.json`) |
+| Expert engine, 4 channels | `rtl/engine/` | 190.9 to 192.2 of 192 GB/s per channel, with stand-ins for FP4 tiles, SwiGLU and HBM that keep the timing but do no arithmetic (`results/engine_speed.json`) |
 | INT tile | `rtl/mac_tile.sv`, `pe_row.sv`, `npu_hbf_slice.sv` | First version, kept for comparison |
 | Control processors, on-die network | `docs/design/soc.md`, `docs/notes/notes_soc_*.md`, `studies/` | No RTL yet. An independent check found mistakes in the first plan; `docs/design/soc.md` is the repaired one |
 
 **Second engineer.** For every block somebody else is to write a reference and a bench of their own. So far that has begun for error correction: an encoder and a decoder in C++, no wrong answer so far (`results/ecc_ind*.json`).
 
-`tb/quick.py` makes one short run per block and writes the results, with the commit they were made on, to `results/quick.json`. That file is not in the repository yet.
+`tb/quick.py` makes one short run per block and writes the results, with the commit they were made on, to `results/quick.json`. That file is not in the repository. 114 stored results that the documents use come from files older than today's (`merge/results/old_rows.md`).
 
 ## 3. Run it
 
@@ -110,8 +110,8 @@ Ordered by the damage that a mistake would do.
 6. **Clock crossings and resets.** `hbf_sync*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_base_die_ch.sv`. No commercial tool for clock crossings was run on them.
 7. **Our reading of the specification.** Status codes (tables 12 and 13), power-up order (l. 3465 to 3648), registers (tables 15 and 16). `docs/notes/notes_hbf_csr.md` lists choices.
    The header, the flit numbers and the CRC of the UCIe adapter were written from memory: check everything marked `[mem]` in `rtl/ucie/ucie_adapter_pkg.sv` if you have the UCIe specification.
-8. **Weak tests of the adapter.** These planted faults were not noticed: any number accepted as an acknowledgement; a repeat that begins before the last flit is in the buffer; an
-   acknowledgement taken as sent by a flit that does not carry it; still in step after a retrain; answers before the protocol layer listens.
+8. **Two ends that wait for each other.** On 25 December a run with 16 channels showed that a link could stay dead for ever, about one start in 120: each end waited for the other one, and no register said so
+   (`rtl/link/hbf_link_rx.sv`, signal `pending`). It is repaired. Is there any other place where one side waits for the other without a time limit or an error bit?
 9. **The numbers.** Start with our own review, [reviews/2026-12-25_own_roofline_review.md](reviews/2026-12-25_own_roofline_review.md): it lists what was too high and what replaced it. `docs/heat.md` and `model/heat.py` hold the assumptions about heat, `docs/step_model.md` and `model/whole_step.py`
    those about a whole step. Nothing is measured or simulated beside either of them, so a third calculation would help. `docs/notes/notes_soc_models.md` is about other models.
 
@@ -120,12 +120,13 @@ Ordered by the damage that a mistake would do.
 - 128 planes per channel and a read time of 2 µs are assumptions from published papers. No vendor has published them. At 3 µs a stack gives 2.80 TB/s if the parts of the experts are stored in the order in which they are read, and 2.79 with the read path of the base die.
 - **Planes.** 128 planes of the only published size (1.43 mm², 256 MiB) do not fit on a flash die; 114 do. They give 3.07 TB/s at 2 µs and 2.49 at 3 µs, but hold only 457 of the 512 GiB per stack. The address map knows only powers of two, and 64 planes give 2.10 TB/s.
 - **Heat.** For hours, a stack of 16 dies can be read at about 0.6 TB/s (0.47 to 0.79) if its hottest place is to stay at 85 °C, one of 8 dies at about 1.2. This is calculated, nothing is measured ([docs/heat.md](docs/heat.md)). At 3.07 TB/s, 85 °C are reached after 29 ms. Older texts that still say 0.94 TB/s are wrong.
-- **Clock.** All rates are for 1 GHz. After layout in 7 nm, the blocks reach 1.04 to 1.26 GHz in the typical corner and 0.69 to 0.84 GHz in the slow one. A whole channel is slower so far: 541 MHz around the page buffers of the read path, in an estimate after placement. The base die runs on the clock of the UCIe PHY, so a slow one falls back to 16 GT/s: 1.54 TB/s per stack.
+- **Clock.** All rates are for 1 GHz. After layout in 7 nm, the blocks reach 1.04 to 1.26 GHz in the typical corner and 0.69 to 0.84 GHz in the slow one. A whole channel is slower: 795 MHz in the typical corner and 538 MHz in the slow one, estimated with the real pins of all nine blocks. Two connections between blocks set this limit. Each of them needs a register stage; until then, a channel runs at the next lower speed grade even with typical chips. The base die runs on the clock of the UCIe PHY, so a slow one falls back to 16 GT/s: 1.54 TB/s per stack.
 - **Lifetime.** The rewrites that read disturb forces use up the flash. With the 1,024 pages per block and the limit of 500,000 reads of today's base die, it lasts 1.4 years with M4 at the speed that heat allows for hours, and 0.4 years on eight stacks of 8 dies. With 256 pages and 1 million reads it is 11 and 3 years. The target is 5 years.
 - **Error rate of the flash.** The error correction bears 7.5 × 10⁻⁵ wrong cells in any page (`model/ecc_limit.py`). The usual 1-bit mode of today's chips has more, so the flash must be written with a wide gap between its two states. Nobody has shown that at a program time of 75 µs.
 - **Package size.** The interposer takes 4,956 mm² (5.8 reticles). 5.5 reticles are in volume production; 9.5 are announced for 2027.
 - A run in which attention holds up only some of its layers is faster than a step in which it holds up all of them. The rates of such short runs always stand with their number of layers; `model/attention_gap.py` gives the rate for all layers.
 - **A whole step** is calculated (`model/whole_step.py`): 29.8 tok/s per user with M4 and 98.1 with V4.1-Flash if heat were no limit, 6.5 and 29.1 for hours, 90.8 with V4.1-Flash if most of its experts stay in HBM. No simulation of a whole step stands beside these values. `model/package_model.py` lets all work of a layer overlap; its 31.2 and 128.4 are upper limits. `model/explore.py` compares packages with that faster model.
+- **An error in our own step model.** Its formula for the experts is up to 6.9 % too fast for 8 flash stacks of 16 dies with 4 HBM4 at full flash speed. No design named in the documents is one of these; packages that run for hours are off by 1.6 % at the most.
 - The first pass over a long prompt is not modeled. New requests of 650 tokens and the writes of the key/value cache are part of `model/whole_step.py`.
 - Attention, index, router and the function inside an expert exist as circuits only in the form that M4 needs. The whole step of V4.1-Flash is calculated as if the FP8 units could do its attention as well. The plan for
   on-die network, control processors and more general attention tiles would close this gap; none of it is built.
@@ -137,8 +138,7 @@ Ordered by the damage that a mistake would do.
 - Memories are behavioral. The open 7 nm kit has no two-port RAM; areas use 1.5 times its one-port placeholder.
 - All layouts use predictive kits that nobody can manufacture. `hbf_rd_lane` in `gds/` is older than the RTL.
 - Model weights are random numbers of the right size and shape. MiniMax M4's weights are not published.
-- `wip/expert_engine` and `wip/fp4_tile` hold newer versions of some files in `rtl/`. They will be merged.
-- **Newer circuits of the base die follow.** For their layouts, several blocks were split and got more registers. All versions are now one merged set, and its tests are running; [docs/block_status.md](docs/block_status.md) already speaks of it. Two faults in `rtl/hbf/hbf_boot.sv` are repaired only there: after a power-up at which flash dies with saved tables do not answer, the channel could not be started again, not even when they answer later. And if every program or erase fails at a start, the channel stays down until the power is switched off. No data was wrong in either case.
+- **One known way to wrong data after a restart.** It needs three faults at once: six of the eight table planes do not answer at a start, no other copy of the tables can be read, and on both remaining planes a last page is reported as programmed but cannot be read. If the planes then answer again and the power is switched, an outdated copy is believed. Reading every new copy back before the channel runs is planned for the second round.
 
 ## 8. How to report
 

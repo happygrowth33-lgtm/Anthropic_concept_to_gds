@@ -20,9 +20,9 @@ OUT = ROOT / "results/attn_mutants.json"
 BUGS = [  # name, file, correct text, broken text, test set
     # arithmetic
     ("subnormals read as normal numbers", "attn_pkg.sv", "c[6:3] != 0 ? {1'b1, c[2:0]} : {c[2:0], 1'b0}", "{1'b1, c[2:0]}", "tile"),
-    ("sign lost in the sum over beats", "fp8_row.sv", "y_old[Y_W-1:S_W+1] - 1'b1", "y_old[Y_W-1:S_W+1]", "tile"),
-    ("old sums not shifted", "fp8_row.sv", ".en, .d(d_q)", ".en, .d('0)", "tile"),
-    ("running sums not cleared for a new job", "fp8_row.sv", "assign en = v[3] && b3.vp && !b3.j0;", "assign en = v[3] && b3.vp;", "tile"),
+    ("sign lost in the sum over beats", "fp8_row_core.sv", "y_old[Y_W-1:S_W+1] - 1'b1", "y_old[Y_W-1:S_W+1]", "tile"),
+    ("old sums not shifted", "fp8_row_core.sv", ".en, .d(d_q)", ".en, .d('0)", "tile"),
+    ("running sums not cleared for a new job", "fp8_row_core.sv", "assign en = v[3] && b3.vp && !b3.j0;", "assign en = v[3] && b3.vp;", "tile"),
     ("threshold one too high", "attn_exp.sv", "12'd2638", "12'd2639", "exp"),
     ("score rounded towards zero", "attn_exp.sv", "b_s = $signed(b_m[0] + b_m[1]) >>> cfg_k;", "b_s = $signed(b_m[0] + b_m[1]) / $signed(M_W'(1) << cfg_k);", "exp"),
     ("no saturation at the lower end", "attn_exp.sv", "(&b_s[M_W-1:S_W-1] || ~|b_s[M_W-1:S_W-1])", "(b_s[M_W-1] || ~|b_s[M_W-1:S_W-1])", "exp"),
@@ -54,7 +54,7 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("job names overrun", "attn_yport.sv", "i_wp - i_rp <= 3'd2", "i_wp - i_rp <= 3'd3", "tile"),
     ("partial sums out of order", "attn_yport.sv", "pb_d[0] <= pb_v[1] ? pb_d[1] : p_data;", "pb_d[0] <= p_data;", "tile"),
     ("spare word lost", "attn_fifo.sv", "s_v ? !pop : q_v && m_re && !pop;", "s_v ? !pop : q_v && m_re && pop;", "tile"),
-    ("more quotients than room", "attn_norm.sv", "j_wp != j_rp && !used[F_LG];", "j_wp != j_rp;", "norm"),
+    ("more quotients than room", "attn_norm.sv", "j_wp != j_rp && !used[F_LG] &&", "j_wp != j_rp &&", "norm"),
     ("bank released before its last row is read", "attn_norm.sv", "issue && job_end};", "issue && word == '0 && TOK_W'(row) == jr.tok - 1'b1};", "tile"),
     ("rows counted from the first port on", "attn_seq.sv", "N_W1'(int'(tok) - p * NR)", "N_W1'(tok)", "two"),
     ("long product stays in its bank", "attn_seq.sv", "j.bank ^ (WIDE && ob[XA_W-1]);", "j.bank;", "half"),

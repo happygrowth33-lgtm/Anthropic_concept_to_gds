@@ -1,0 +1,302 @@
+
+==========================================================================
+floorplan final report_tns
+--------------------------------------------------------------------------
+tns max 0.00
+
+==========================================================================
+floorplan final report_wns
+--------------------------------------------------------------------------
+wns max 0.00
+
+==========================================================================
+floorplan final report_worst_slack
+--------------------------------------------------------------------------
+worst slack max 199.96
+
+==========================================================================
+floorplan final report_clock_min_period
+--------------------------------------------------------------------------
+clk period_min = 360.64 fmax = 2772.86
+io period_min = 0.00 fmax = inf
+
+==========================================================================
+floorplan final report_checks -path_delay min
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: u_spine (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                        200.00 2800.00 ^ input external delay
+     1    5.00   40.00    0.00 2800.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.00    0.00 2800.00 ^ u_spine/rst_n (npu_spine)
+                               2800.00   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                          0.00 2600.00   clock reconvergence pessimism
+                               2600.00 ^ u_spine/clk (npu_spine)
+                        -60.00 2540.00   library removal time
+                               2540.00   data required time
+-----------------------------------------------------------------------------
+                               2540.00   data required time
+                               -2800.00   data arrival time
+-----------------------------------------------------------------------------
+                                260.00   slack (MET)
+
+
+Startpoint: hd_data[0] (input port clocked by io)
+Endpoint: u_end (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                        200.00 2800.00 ^ input external delay
+     1    1.00   40.00    0.00 2800.00 ^ hd_data[0] (in)
+                                         hd_data[0] (net)
+                 40.00    0.00 2800.00 ^ u_end/hd_data[0] (npu_hbm_end)
+                               2800.00   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                          0.00 2600.00   clock reconvergence pessimism
+                               2600.00 ^ u_end/clk (npu_hbm_end)
+                        200.00 2400.00   macro clock tree delay
+                        140.00 2540.00   library hold time
+                               2540.00   data required time
+-----------------------------------------------------------------------------
+                               2540.00   data required time
+                               -2800.00   data arrival time
+-----------------------------------------------------------------------------
+                                260.00   slack (MET)
+
+
+Startpoint: u_a (rising edge-triggered flip-flop clocked by clk)
+Endpoint: ev_tile[0] (output port clocked by io)
+Path Group: io
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                  0.00    0.00 2600.00 ^ u_a/clk (npu_edge_a)
+     1    0.00    7.97  240.04 2840.04 ^ u_a/ev_tile (npu_edge_a)
+                                         ev_tile[0] (net)
+                  7.97    0.00 2840.04 ^ ev_tile[0] (out)
+                               2840.04   data arrival time
+
+                  0.00    0.00    0.00   clock io (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                          0.00 2600.00   clock reconvergence pessimism
+                       -200.00 2400.00   output external delay
+                               2400.00   data required time
+-----------------------------------------------------------------------------
+                               2400.00   data required time
+                               -2840.04   data arrival time
+-----------------------------------------------------------------------------
+                                440.04   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_checks -path_delay max
+--------------------------------------------------------------------------
+Startpoint: u_spine (rising edge-triggered flip-flop clocked by clk)
+Endpoint: tile[0].seg[0].u_act (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                  0.00    0.00 2600.00 ^ u_spine/clk (npu_spine)
+     1    1.00    9.17  200.64 2800.64 ^ u_spine/rn_s[0] (npu_spine)
+                                         rn_s[0] (net)
+                  9.17    0.00 2800.64 ^ tile[0].seg[0].u_act/rst_n (npu_act_seg)
+                               2800.64   data arrival time
+
+                  0.00 1000.00 1000.00   clock clk (rise edge)
+                       2600.00 3600.00   clock network delay (ideal)
+                          0.00 3600.00   clock reconvergence pessimism
+                               3600.00 ^ tile[0].seg[0].u_act/clk (npu_act_seg)
+                       -210.00 3390.00   macro clock tree delay
+                         50.00 3440.00   library recovery time
+                               3440.00   data required time
+-----------------------------------------------------------------------------
+                               3440.00   data required time
+                               -2800.64   data arrival time
+-----------------------------------------------------------------------------
+                                639.36   slack (MET)
+
+
+Startpoint: ul_d_i[0] (input port clocked by io)
+Endpoint: tile[0].seg[3].u_act (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                        450.00 3050.00 ^ input external delay
+     1    1.00   40.00    0.00 3050.00 ^ ul_d_i[0] (in)
+                                         ul_d_i[0] (net)
+                 40.00    0.00 3050.00 ^ tile[0].seg[3].u_act/ul_d_i[0] (npu_act_seg)
+                               3050.00   data arrival time
+
+                  0.00 1000.00 1000.00   clock clk (rise edge)
+                       2600.00 3600.00   clock network delay (ideal)
+                          0.00 3600.00   clock reconvergence pessimism
+                               3600.00 ^ tile[0].seg[3].u_act/clk (npu_act_seg)
+                       -210.00 3390.00   macro clock tree delay
+                         50.00 3440.00   library setup time
+                               3440.00   data required time
+-----------------------------------------------------------------------------
+                               3440.00   data required time
+                               -3050.00   data arrival time
+-----------------------------------------------------------------------------
+                                390.00   slack (MET)
+
+
+Startpoint: u_mid (rising edge-triggered flip-flop clocked by clk)
+Endpoint: cfg_o[0] (output port clocked by io)
+Path Group: io
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                  0.00    0.00 2600.00 ^ u_mid/clk (npu_mid_core)
+     1    0.00    7.97  200.04 2800.04 ^ u_mid/cfg_o[0] (npu_mid_core)
+                                         cfg_o[0] (net)
+                  7.97    0.00 2800.04 ^ cfg_o[0] (out)
+                               2800.04   data arrival time
+
+                  0.00 1000.00 1000.00   clock io (rise edge)
+                       2600.00 3600.00   clock network delay (ideal)
+                          0.00 3600.00   clock reconvergence pessimism
+                       -600.00 3000.00   output external delay
+                               3000.00   data required time
+-----------------------------------------------------------------------------
+                               3000.00   data required time
+                               -2800.04   data arrival time
+-----------------------------------------------------------------------------
+                                199.96   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_checks -unconstrained
+--------------------------------------------------------------------------
+Startpoint: u_spine (rising edge-triggered flip-flop clocked by clk)
+Endpoint: tile[0].seg[0].u_act (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                  0.00    0.00 2600.00 ^ u_spine/clk (npu_spine)
+     1    1.00    9.17  200.64 2800.64 ^ u_spine/rn_s[0] (npu_spine)
+                                         rn_s[0] (net)
+                  9.17    0.00 2800.64 ^ tile[0].seg[0].u_act/rst_n (npu_act_seg)
+                               2800.64   data arrival time
+
+                  0.00 1000.00 1000.00   clock clk (rise edge)
+                       2600.00 3600.00   clock network delay (ideal)
+                          0.00 3600.00   clock reconvergence pessimism
+                               3600.00 ^ tile[0].seg[0].u_act/clk (npu_act_seg)
+                       -210.00 3390.00   macro clock tree delay
+                         50.00 3440.00   library recovery time
+                               3440.00   data required time
+-----------------------------------------------------------------------------
+                               3440.00   data required time
+                               -2800.64   data arrival time
+-----------------------------------------------------------------------------
+                                639.36   slack (MET)
+
+
+Startpoint: ul_d_i[0] (input port clocked by io)
+Endpoint: tile[0].seg[3].u_act (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                        450.00 3050.00 ^ input external delay
+     1    1.00   40.00    0.00 3050.00 ^ ul_d_i[0] (in)
+                                         ul_d_i[0] (net)
+                 40.00    0.00 3050.00 ^ tile[0].seg[3].u_act/ul_d_i[0] (npu_act_seg)
+                               3050.00   data arrival time
+
+                  0.00 1000.00 1000.00   clock clk (rise edge)
+                       2600.00 3600.00   clock network delay (ideal)
+                          0.00 3600.00   clock reconvergence pessimism
+                               3600.00 ^ tile[0].seg[3].u_act/clk (npu_act_seg)
+                       -210.00 3390.00   macro clock tree delay
+                         50.00 3440.00   library setup time
+                               3440.00   data required time
+-----------------------------------------------------------------------------
+                               3440.00   data required time
+                               -3050.00   data arrival time
+-----------------------------------------------------------------------------
+                                390.00   slack (MET)
+
+
+Startpoint: u_mid (rising edge-triggered flip-flop clocked by clk)
+Endpoint: cfg_o[0] (output port clocked by io)
+Path Group: io
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       2600.00 2600.00   clock network delay (ideal)
+                  0.00    0.00 2600.00 ^ u_mid/clk (npu_mid_core)
+     1    0.00    7.97  200.04 2800.04 ^ u_mid/cfg_o[0] (npu_mid_core)
+                                         cfg_o[0] (net)
+                  7.97    0.00 2800.04 ^ cfg_o[0] (out)
+                               2800.04   data arrival time
+
+                  0.00 1000.00 1000.00   clock io (rise edge)
+                       2600.00 3600.00   clock network delay (ideal)
+                          0.00 3600.00   clock reconvergence pessimism
+                       -600.00 3000.00   output external delay
+                               3000.00   data required time
+-----------------------------------------------------------------------------
+                               3000.00   data required time
+                               -2800.04   data arrival time
+-----------------------------------------------------------------------------
+                                199.96   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_power
+--------------------------------------------------------------------------
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Combinational          0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Clock                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+                           0.0%       0.0%       0.0%

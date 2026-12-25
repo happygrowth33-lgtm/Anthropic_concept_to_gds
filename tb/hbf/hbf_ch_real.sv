@@ -66,13 +66,13 @@ module hbf_ch_model #(
         .thr_severe(1'b0), .idle(),
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid(cr_valid), .r_ready(r_ready & pass), .r_id, .r_data, .r_resp(), .r_last(), .r_user,
-        .lk_valid(), .lk_block(), .lk_retired(1'b0), .lk_over(1'b0), .lk_blank(1'b0), .ev_sense(), .ev_block(),
+        .lk_valid(), .lk_block(), .lk_retired(1'b0), .lk_over(1'b0), .lk_blank(1'b0),
         .ue_valid(), .ue_page(), .ue_retire('0),
         .pe_valid(), .pe_page(), .pe_lvl(), .pe_ncorr(), .pe_uecc(), .pe_erased(),
         .pw_page(), .pw_tag(), .pw_hit(1'b0), .pw_part(1'b0), .fw_valid(1'b0), .fw_ready(), .fw_tag('0), .fw_pair('0), .fw_there('0), .fw_data('0),
         .inv_valid(1'b0), .inv_page('0), .inv_block(1'b0), .wr_busy('0), .rd_pend(), .rd_lat(),
         .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .np_data, .np_idle,
-        .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data);
+        .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .bq_own(1'b0), .bq_sel('0), .bq_data());
 
     nand_model #(.PL_LG(BANK_LG), .MEM_LG(MEM_LG), .WL_PAGES(WL_PAGES), .BLK_WLS(BLK_WLS)) u_nand (
         .clk, .rst_n(rst_i), .cfg_tr, .cfg_tr_blk, .cfg_tr_wl, .cfg_tprog('0), .cfg_ters('0), .cfg_rber(32'(cfg_cecc_pm) * 32'd42950),

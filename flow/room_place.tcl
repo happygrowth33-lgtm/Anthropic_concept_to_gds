@@ -16,7 +16,7 @@ proc room_dump {file} {
     puts $f "C [$m getWidth] [$m getHeight] [string map {\\ {} { } _} [$i getName]] [join [$i getLocation]] [$m getName]"
   }
   foreach net [$block getNets] {
-    if {[$net getSigType] in {POWER GROUND CLOCK}} { continue }
+    if {[$net getSigType] in {POWER GROUND}} { continue }
     set pins {}; set driver {}; set gate 0
     foreach t [$net getITerms] {
       set i [$t getInst]; set out [$t isOutputSignal]
@@ -30,6 +30,7 @@ proc room_dump {file} {
       if {[$t getIoType] eq "INPUT"} { set driver $p } else { lappend pins $p }
       if {[$t getName] eq "clk"} { set driver {} ; break }
     }
+    if {!$gate && [$net getSigType] eq "CLOCK"} { continue }                                    ;# but the nets of copied gates count
     if {$driver ne "" && [llength $pins]} { puts $f "[expr {$gate ? {G} : {N}}] $driver [join $pins]" }
   }
   close $f

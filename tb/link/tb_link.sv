@@ -22,8 +22,11 @@ module tb_link #(
     input  wire  [31:0]       cfg_err,
     input  wire  [9:0]        cfg_trdy_pm,
     input  wire  [7:0]        cfg_skew,
+    input  wire               cfg_late,
+    input  wire               cfg_fill,
     input  wire               do_retrain,
     input  wire               do_linkerror,
+    input  wire  [3:0]        cfg_lost,
     // traffic
     input  wire  [15:0]       test_no,          // part of the file names
     input  wire               log_open,         // start new logs, best during reset
@@ -42,6 +45,11 @@ module tb_link #(
     input  wire  [15:0]       cfg_mjit,         // and up to so many more, at random
     input  wire  [7:0]        cfg_ilv,          // bursts the memory mixes, 1: in order
     input  wire               cfg_meta,         // random response codes and user bits
+    // for host_model.sv only
+    input  wire               cfg_shuffle,
+    input  wire  [9:0]        cfg_holes, cfg_grants, cfg_nops,
+    input  wire  [25:0]       cfg_profile,
+    input  wire  [2:0]        cfg_wrong,
     // state
     output logic [1:0]        link_ready,       // [0] NPU, [1] base die
     output logic [1:0]        link_down,
@@ -83,8 +91,21 @@ module tb_link #(
     logic [1:0][3:0]    lpst, plst;
     logic [1:0][2047:0] lpd, pld;
 
+    // Before the first reset the registers of a finished netlist hold anything. Until then no rule counts, also none of those inside the
+    // modules, and everything but the device under test stays in reset (the memory would take a write from its outputs, and keep it)
+    logic begun, rst_b;
+    initial begin
+        begun = 1'b0;
+        $assertoff;
+    end
+    always @(negedge rst_n) begin
+        begun = 1'b1;
+        $asserton;
+    end
+    assign rst_b = rst_n && begun;
+
     hbf_link_host #(.RX_R(RX_R), .RX_B(RX_B), .CREDIT_GAP(CREDIT_GAP)) u_host (
-        .clk, .rst_n,
+        .clk, .rst_n(rst_b),
         .ar_valid(h_arv), .ar_ready(h_arr), .ar_id(h_ari), .ar_addr(h_ara), .ar_len(h_arn), .ar_user(h_aru),
         .r_valid(h_rv), .r_ready(h_rr), .r_id(h_ri), .r_data(h_rd), .r_resp(h_rs), .r_last(h_rl), .r_user(h_ru),
         .aw_valid(h_awv), .aw_ready(h_awr), .aw_id(h_awi), .aw_addr(h_awa), .aw_len(h_awn), .aw_user(h_awu),
@@ -112,15 +133,15 @@ module tb_link #(
         .csr_valid(csr_valid[1]), .csr_ready(csr_ready[1]), .csr_write, .csr_addr, .csr_wdata, .csr_rdata(csr_rdata[1]));
 
     d2d_model u_d2d (
-        .clk, .rst_n, .cfg_lat, .cfg_err, .cfg_trdy_pm, .cfg_skew, .do_retrain, .do_linkerror,
+        .clk, .rst_n(rst_b), .cfg_lat, .cfg_err, .cfg_trdy_pm, .cfg_skew, .cfg_late, .cfg_fill, .do_retrain, .do_linkerror, .cfg_lost,
         .lp_valid(lpv), .lp_irdy(lpi), .lp_data(lpd), .lp_stallack(lpsa), .lp_state_req(lpst), .lp_wake_req(lpwk),
         .lp_clk_ack(lpca), .lp_rx_active_sts(lpra), .lp_linkerror(lple),
         .pl_valid(plv), .pl_data(pld), .pl_flit_cancel(plc), .pl_trdy(plt), .pl_stallreq(plsr), .pl_state_sts(plst),
         .pl_inband_pres(plib), .pl_clk_req(plcr), .pl_wake_ack(plwa), .pl_rx_active_req(plra),
         .n_flits, .n_replays, .active(fdi_active));
 
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
+    always_ff @(posedge clk or negedge rst_b)
+        if (!rst_b) begin
             cycle    <= '0;
             err_seen <= 1'b0;
         end else begin
@@ -152,7 +173,8 @@ module tb_link #(
     end else if (logging) begin
         for (int s = 0; s < 2; s++) begin
             if (lpv[s] && lpi[s] && plt[s]) $fwrite(f_tx[s], "%u", {lpd[s], cycle});
-            if (plv[s] || plc[s])           $fwrite(f_rx[s], "%u", {30'd0, plc[s], plv[s], cycle});
+            // flits that d2d_model has put into idle cycles do not count
+            if (plv[s] && pld[s][31:0] != 32'd1 || plc[s]) $fwrite(f_rx[s], "%u", {30'd0, plc[s], plv[s], cycle});
         end
         for (int p = 0; p < 4; p++) begin
             if (h_arv[p] && h_arr[p]) $fwrite(f_h[0], "%u", {15'd0, h_aru[p], h_arn[p], 28'd0, h_ara[p], 10'd0, 8'(p), h_ari[p], cycle});
@@ -196,8 +218,8 @@ module tb_link #(
         int          rcnt [16384];
         int          wcnt [16384];
         logic [95:0] c;
-        always_ff @(posedge clk or negedge rst_n)
-            if (!rst_n) begin
+        always_ff @(posedge clk or negedge rst_b)
+            if (!rst_b) begin
                 h_arv[p] <= 0; h_awv[p] <= 0; h_wv[p] <= 0; h_rr[p] <= 0; h_br[p] <= 0;
                 ai = 0; bi = 0; wi = 0; wbeat = 0; agap = 0; bgap = 0; nrd = 0; nwr = 0;
                 n_r[p] <= 0; n_b[p] <= 0;
@@ -266,8 +288,8 @@ module tb_link #(
         int   wd_n;                             // finished write bursts whose request is still to come
         logic [511:0] wbuf [$];                 // write data waiting for its request
         logic         wend [$];
-        always_ff @(posedge clk or negedge rst_n)
-            if (!rst_n) begin
+        always_ff @(posedge clk or negedge rst_b)
+            if (!rst_b) begin
                 now = 0; wb = 0; wd_n = 0;
                 rq.delete(); wq.delete(); bq.delete(); wbuf.delete(); wend.delete();
                 d_arr[p] <= 0; d_awr[p] <= 0; d_wr[p] <= 0; d_rv[p] <= 0; d_bv[p] <= 0;
@@ -349,6 +371,20 @@ module tb_link #(
             end
             return -1;
         endfunction
+    end
+
+
+    // --------------------------------------------- no request leaves the base die before it knows whom it talks to
+    logic seen_ready;
+    always_ff @(posedge clk or negedge rst_b)
+        if (!rst_b) seen_ready <= 1'b0;
+        else        seen_ready <= seen_ready || link_ready[1];
+    a_shut: assert property (@(posedge clk) disable iff (!rst_n) |{d_arv, d_awv} |-> seen_ready || link_ready[1]);
+
+    // --------------------------------------------- a lost link is reported at once, whatever software has written
+    for (genvar s = 0; s < 2; s++) begin : lost
+        a_down: assert property (@(posedge clk) disable iff (!rst_n) $past(plst[s] == 4'hA, 4) |-> link_down[s]);
+        a_shut: assert property (@(posedge clk) disable iff (!rst_n) link_down[s] |-> !link_ready[s]);
     end
 
     // --------------------------------------------- handshake rules on every channel

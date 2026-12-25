@@ -1,0 +1,60 @@
+"""python layout_state.py <repository>: docs/layout_state.md from stages.json, with the pictures of docs/img/layouts/ that exist."""
+import json, sys
+from pathlib import Path
+H = Path(__file__).resolve().parent; REPO = Path(sys.argv[1]); IMG = REPO / "docs/img/layouts"
+S = json.loads((H / "stages.json").read_text()); TIME = (H / "blocks.py").read_text().split('TIME = "')[1].split('"')[0]
+ORDER = ["placed", "clock tree", "global routing", "routing", "routed", "accepted"]
+WORDS = {"none": "trial only", "placed": "placed", "clock tree": "clock tree", "global routing": "global routing", "routing": "in detailed routing", "routed": "routed", "accepted": "**accepted**"}
+f = lambda v, k=0: "" if v is None else f"{v:,.{k}f}"
+
+
+def faults(o):
+    """What is wrong in the state it has reached, in words."""
+    x = []; s = o.get("sign", {})
+    if o["stage"] == "accepted" or (o["stage"] == "routed" and s):
+        h = [s.get(f"hold_reg_wns_ps_{c}") for c in ("TT", "SS", "FF")]; low = min((v for v in h if v is not None), default=0)
+        if low < 0: x.append(f"hold {low:.1f} ps in the worst corner")
+        if s.get("slew_violations_TT"): x.append(f"{s['slew_violations_TT']:.0f} slow edge" + ("s" if s["slew_violations_TT"] > 1 else ""))
+        return "; ".join(["0 routing violations", *x])
+    if o.get("stopped"): return o["stopped"]
+    if o["stage"] == "routing" and o.get("passes"): x.append(f"{o['passes'][-1]:,} routing violations after pass {len(o['passes'])}, router still at work")
+    if o["stage"] == "routed": x.append(f"{o['drc']} routing violations")
+    if o.get("setup_n"): x.append(f"set-up {o['setup_ps']:.0f} ps in {o['setup_n']:,} paths")
+    if (o.get("hold_ps") or 0) < 0: x.append(f"hold {o['hold_ps']:.1f} ps in {o['hold_n']:,} paths")
+    if o.get("slew_n"): x.append(f"{o['slew_n']:,} slow edges")
+    if o.get("cap_n"): x.append(f"{o['cap_n']} loads too large")
+    return "; ".join(x) or ("no result after its clock tree stored" if o.get("cells") is None else "none")
+
+
+def mhz(o):
+    s = o.get("sign", {})
+    if s.get("fmax_mhz_TT"): return f"{s['fmax_mhz_TT']:,.0f} / {s.get('fmax_mhz_SS', 0):,.0f}"
+    v = o.get("quick_mhz") or o.get("mhz"); return f"≈ {v:,.0f}" if v else ""
+
+
+def main():
+    n = {}
+    for o in S: n[o["stage"]] = n.get(o["stage"], 0) + 1
+    out = [f"""# Layout of every block: stage reached and violations
+
+State of {TIME}. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+
+**{n.get('accepted', 0)} blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. {n.get('routed', 0)} more have been routed without a violation and still have to be checked. All others have at least their cells placed.
+**Not begun:** the attention tile as a whole, and both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
+
+- Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted.
+- **Violations** are those of the stage that is named, counted by OpenROAD in the typical corner against the clock that the run aims at (900 to 1,000 ps in most cases), paths to the pins with their share for the neighbour included. Before the routing they are normal; the later steps repair most of them.
+- **Clock**: finished blocks: from the extracted wires, typical / slow corner. Others: estimate from the stage reached (≈, typical corner, register to register).
+"""]
+    big = sorted(p.name for p in IMG.glob("0*.png")) if IMG.exists() else []
+    title = {"01_channel.png": "One channel of the base die, every block in its place", "02_npu_strip.png": "One flash channel of the NPU, every block in its place", "03_die.png": "Base die"}
+    for p in big: out.append(f"**{title.get(p, p)}**\n\n![{title.get(p, p)}](img/layouts/{p})\n")
+    for g in dict.fromkeys(o["group"] for o in S):
+        out.append(f"\n## {g}\n\n| Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |\n|---|---|---|---|---|---|---|---|")
+        for o in (o for o in S if o["group"] == g):
+            name = o["key"].replace("band0", "band (even)").replace("band1", "band (odd)").replace("_c3", "").replace("_core_c3", "_core"); pic = IMG / f"{o['key']}.png"
+            out.append(f"| {f'[`{name}`](img/layouts/{pic.name})' if pic.exists() else f'`{name}`'} | {o['what']} | {WORDS[o['stage']]} | {f(o.get('cells'))} | {f(o.get('macros')) if o.get('macros') else ''} | {mhz(o)} | {faults(o)} | {'`' + o['run'] + '`' if o['run'] else 'trials outside the queue, [npu](handover/npu.md)'} |")
+    (REPO / "docs/layout_state.md").write_text("\n".join(out) + "\n"); print("docs/layout_state.md", n)
+
+
+if __name__ == "__main__": main()

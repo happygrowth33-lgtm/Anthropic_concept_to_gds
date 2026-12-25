@@ -23,7 +23,7 @@ REGS = [
     (0x000, 8, "BUCCAP", 2929, [
         (43, 40, "NCDU", "RO", 2, 2933, "core dies per channel, power of 2: 4"),
         (39, 36, "NCBB", "RO", 1, 2948, "2 page buffers per bank"),
-        (35, 32, "MOCS", "RO", 7, 2954, "256 commands under way: the link hands on 64 reads (and 128 writes) of each port at a time, the others wait"),
+        (35, 32, "MOCS", "RO", 7, 2954, "256 commands under way: the link hands on 64 reads of each port at a time, the others wait; writes: see MAXDLU"),
         (31, 24, "TO", "RO", 1, 2968, "longest wait for RDY in 500 ms; a stop ends a running Secure Erase early"),
         (23, 16, "SSG", "RO", 0x07, 2976, "speed grades 1, 2 and 3"),
         (9, 8, "BCS", "RO", 3, 2984, "bursts for reads and writes"),
@@ -122,8 +122,8 @@ REGS = [
     (0x30C, 4, "GEO_R3", 2559, [(31, 0, "PAGES", "RO", None, 2559, "pages of a block")]),
     (0x310, 4, "GEO_R4", 2560, [(31, 0, "PIECES", "RO", 64, 2560, "64-byte pieces of a page")]),
     (0x314, 4, "GEO_R5", 2561, [(31, 0, "STRIPE", "RO", None, 2561, "pages from one page of a block to the next")]),
-    (0x318, 4, "MAXDLU", 5158, [(31, 0, "UNITS", "RO", 64, 5158, "4 KiB writes that may be under way in the channel; of one port only two if they "
-                                                           "are sent as single 64-byte writes")]),
+    (0x318, 4, "MAXDLU", 5158, [(31, 0, "UNITS", "RO", 64, 5158, "4 KiB writes that may be under way in the channel, with 992 write commands at most: "
+                                                           "15 pages if they are sent as single 64-byte writes. One more gets 0x4")]),
     (0x31C, 4, "ZONES", 4963, [(31, 0, "COUNT", "RO", None, 4963, "zones of the channel")]),
     (0x320, 4, "ZONESZ", 4964, [(31, 0, "PAGES", "RO", None, 4964, "4 KiB pages of a zone")]),
     (0x324, 4, "ADMID", 1461, [

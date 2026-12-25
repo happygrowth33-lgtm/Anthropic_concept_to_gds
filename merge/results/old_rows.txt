@@ -1,0 +1,483 @@
+
+=== stands between a requirement and `confirmed`
+unknown  m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq1.json
+         about 2 min; nobody wrote down on which sources it ran
+         wrong_ds, ds_gap_n3_read
+         MODEL=v41f PACK=64 SEQ=1 ATT=0.18 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=16 TOK=2 TR=3000 NAME=3us_v41f_seq1 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_now_v41f.json
+         about 7 min; 2026-12-25 15:03 UTC, the sources have changed since
+         ds_gap_now, wrong_ds_now
+         MODEL=v41f LAYERS=4 EXPERTS=26 ATT=0.18,0.45 STAGE=1 RING=0.5 TOK=2 NAME=now_v41f python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_now_m4.json
+         about 8 min; 2026-12-25 14:55 UTC, the sources have changed since
+         gap_now, wrong_now
+         MODEL=m4 LAYERS=4 EXPERTS=8 ATT=0,0.235 STAGE=1 RING=0.5 TOK=2 NAME=now_m4 python tb/run.py m4 ROWS=2 HA_W=17
+unknown  m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json
+         about 8 min; nobody wrote down on which sources it ran
+         wrong, gap_n3_read
+         PACK=32 SEQ=1 ATT=0,0.235 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=8 TOK=2 TR=3000 NAME=3us_seq1 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+unknown  link_slice.json
+         the bench that wrote it is not in the repository; the bench that wrote it is not in the repository
+         npu_ucie, npu_ucie_rel, npu_ucie_rel3, npu_ucie_256
+         NAME=ucie python tb/run.py m4 ROWS=2 HA_W=17 LINK=1
+
+=== decides a requirement that is conditional
+unknown  whole_step.json
+         time unknown; nobody knows how the digest of this row was calculated
+         life, life_pub, life_ds, life_pub_ds, life_hot, life_pub_hot, life_ds_hot, life_pub_ds_hot and 28 more
+         python model/whole_step.py
+older    attention_gap.json
+         time unknown; 2026-12-25 16:38 UTC, the sources have changed since
+         gap_all_off, gap_all_on, ds_gap_all_off, ds_gap_all_on, pin_third_all, pin_half_all, gap_base_m4, gap_base_ds
+         python model/attention_gap.py
+older    link_stack.json
+         time unknown; 2026-12-25 04:59 UTC, the sources have changed since
+         mod16, mod16_n3, mod12, mod8, mod16_sg2, mod8_sg1
+         tb/link_stack/run.sh build "+modules=16 +gts=32 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=16 +gts=32 +tr=3000 +groups=100" && tb/link_stack/run.sh run "+modules=12 +gts=32 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=8 +gts=32 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=16 +gts=16 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=8 +gts=8 +tr=2000 +groups=50"
+older    bandwidth_BANK_LG5_base_3us.json
+         time unknown; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_n3, ch_n4, stack_n3
+         TR=3000,4000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted NAME=base_3us python tb/run.py bandwidth BANK_LG=5
+older    m4_ROWS2_BANK_LG2_HA_W17_blk.json
+         about 8 min; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_nblk_m4, stack_nblk_m4
+         ATT=0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 TR=5000 SENSE=250,350 NAME=blk python tb/run.py m4 ROWS=2 BANK_LG=2 HA_W=17
+unknown  m4_ROWS2_HA_W18_PART_LG7_slots7.json
+         about 10 min; nobody wrote down on which sources it ran
+         gap_on45_full, ds_gap_on45_full
+         MODEL=v41f LAYERS=3 EXPERTS=96 ATT=0.45 STAGE=1 RING=0.5 TOK=2 NAME=slots7 python tb/run.py m4 ROWS=2 HA_W=18 PART_LG=7
+older    m4_ROWS2_HA_W17_first.json
+         about 14 min; 2026-12-25 01:46 UTC, the sources have changed since
+         rule_on, gap_first
+         ATT=0.235 STAGE=1 HRATE=96,205 RING=0.5 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_gap_b.json
+         about 28 min; 2026-12-25 01:46 UTC, the sources have changed since
+         gap_on45, gap_on50
+         ATT=0.45,0.5,0.6 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 NAME=gap_b python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_gap_a.json
+         about 32 min; 2026-12-25 01:46 UTC, the sources have changed since
+         gap_off, gap_on
+         ATT=0,0.1,0.235,0.35 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 NAME=gap_a python tb/run.py m4 ROWS=2 HA_W=17
+older    bandwidth_BANK_LG5_skh_2us.json
+         time unknown; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_n2, stack_n2
+         TR=2000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted,m4_8_sorted,m4_1_sorted,m4_1_random NAME=skh_2us python tb/run.py bandwidth BANK_LG=5
+unknown  hbf_top_rates.json#CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4
+         time unknown; nobody wrote down on which sources it ran
+         full_n2, full_64
+         CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4
+older    m4_ROWS2_HA_W17_skew_c.json
+         about 6 min; 2026-12-24 23:31 UTC, the sources have changed since
+         skew_nil
+         ATT=0.235 STAGE=1 LAYERS=6 EXPERTS=8 HOT=4 LOTS=2 NIL=8 NAME=skew_c python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_skew_a.json
+         about 6 min; 2026-12-24 23:31 UTC, the sources have changed since
+         skew_2
+         ATT=0.235 STAGE=1 LAYERS=6 EXPERTS=8 HOT=8 LOTS=2 NAME=skew_a python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_skew_b.json
+         about 6 min; 2026-12-24 23:31 UTC, the sources have changed since
+         skew_4
+         ATT=0.235 STAGE=1 LAYERS=6 EXPERTS=8 HOT=8 LOTS=4 NAME=skew_b python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_first_big.json
+         about 6 min; 2026-12-25 01:46 UTC, the sources have changed since
+         gap_first_big
+         ATT=0.235 STAGE=1 RING=1 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first_big python tb/run.py m4 ROWS=2 HA_W=17
+unknown  m4_ROWS2_HA_W17_MEM_LG21_3us_seq0.json
+         about 9 min; nobody wrote down on which sources it ran
+         gap_n3_expert
+         PACK=32 SEQ=0 ATT=0,0.235 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=8 TOK=2 TR=3000 NAME=3us_seq0 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    hbf_m4_channel.json#HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0.235 STAGE=1 LAYERS=2 RING=0.5 ROWS=2 HA_W=17
+         9 min; an earlier run, the sources have changed since
+         gap_real_read
+         HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0.235 STAGE=1 LAYERS=2 RING=0.5 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_base3.json
+         about 9 min; 2026-12-25 01:46 UTC, the sources have changed since
+         gap_on_n3
+         ATT=0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 TR=3000 NAME=base3 python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_res_v41f_half.json
+         about 11 min; 2026-12-24 23:31 UTC, the sources have changed since
+         pin_half
+         MODEL=v41f ATT=0.66 STAGE=0,1 HRATE=231 RING=0.1,0.3 LAYERS=8 EXPERTS=12 RES=6 NAME=res_v41f_half python tb/run.py m4 ROWS=2 HA_W=17
+older    m4_ROWS2_HA_W17_MEM_LG21_open_m4.json
+         about 12 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_minimax
+         ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=6 PACK=48 NAME=open_m4 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_glm5.json
+         about 13 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_glm5
+         MODEL=glm5 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=20 PACK=48 NAME=open_glm5 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_v41f.json
+         about 13 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_v41flash
+         MODEL=v41f ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=22 PACK=48 NAME=open_v41f python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_k2.json
+         about 13 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_k2
+         MODEL=k2 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=18 PACK=48 NAME=open_k2 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_v4pro.json
+         about 13 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_v4pro
+         MODEL=v4pro ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=12 PACK=48 NAME=open_v4pro python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_v4flash.json
+         about 13 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_v4flash
+         MODEL=v4flash ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=32 PACK=48 NAME=open_v4flash python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_k3.json
+         about 14 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_k3
+         MODEL=k3 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=24 PACK=48 NAME=open_k3 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_gptoss.json
+         about 14 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_gptoss
+         MODEL=gptoss ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=28 PACK=48 NAME=open_gptoss python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_MEM_LG21_open_qwen35.json
+         about 14 min; 2026-12-25 02:10 UTC, the sources have changed since
+         open_qwen35
+         MODEL=qwen35 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=64 PACK=48 NAME=open_qwen35 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    m4_ROWS2_HA_W17_res_v41f.json
+         about 19 min; 2026-12-24 23:31 UTC, the sources have changed since
+         pin_third
+         MODEL=v41f ATT=0.5 STAGE=0,1 HRATE=231 RING=0.1,0.3,0.5 LAYERS=8 EXPERTS=12 RES=4 NAME=res_v41f python tb/run.py m4 ROWS=2 HA_W=17
+older    bandwidth_BANK_LG4_skh_3us.json
+         time unknown; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_n3x64
+         TR=3000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted NAME=skh_3us python tb/run.py bandwidth BANK_LG=4
+older    bandwidth_BANK_LG2_blk.json
+         time unknown; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_nblk
+         TR=5000 SENSE=250,350 LAYOUTS=m4_128_sorted,m4_1_sorted,m4_1_random NAME=blk python tb/run.py bandwidth BANK_LG=2
+older    bandwidth_BANK_LG2_blk_serial.json
+         time unknown; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_nblk_serial
+         TR=5310 SENSE=560,660 LAYOUTS=stripe,m4_128_sorted NAME=blk_serial python tb/run.py bandwidth BANK_LG=2
+older    bandwidth_BANK_LG5_skh_20us.json
+         time unknown; 2026-12-24 21:27 UTC, the sources have changed since
+         ch_nslc
+         TR=20000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted NAME=skh_20us python tb/run.py bandwidth BANK_LG=5
+older    hbf_read_bandwidth.json#TR=2000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5
+         time unknown; 2026-12-25 04:59 UTC, the sources have changed since
+         die_n2
+         TR=2000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5
+older    hbf_read_bandwidth.json#TR=3000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5
+         time unknown; 2026-12-25 04:59 UTC, the sources have changed since
+         die_n3
+         TR=3000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5
+unknown  hbf_top_rates.json#CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4
+         time unknown; nobody wrote down on which sources it ran
+         full_regs
+         CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4
+unknown  layout.json#pe_row_fp4 asap7 1000
+         the command is only a form: this layout has no line of its own; nobody wrote down on which sources it ran
+         fp4_7_ss, fp4_7_tt_run
+         FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>
+
+=== belongs to a requirement that is missed or open
+unknown  explore.json
+         time unknown; the file was changed after the run that results/index.toml describes
+         step294, ds_util294, ds_step294, pin_m4_user, pin_ds_user, interposer, die_area
+         python model/explore.py
+older    m4_ROWS2_HA_W17_v41f.json
+         about 32 min; 2026-12-25 01:46 UTC, the sources have changed since
+         ds_gap_off, ds_gap_on, ds_gap_on45
+         MODEL=v41f ATT=0,0.18,0.35,0.45 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=26 NAME=v41f python tb/run.py m4 ROWS=2 HA_W=17
+unknown  heat.json
+         time unknown; nobody wrote down on which sources it ran
+         heat_limit_own, heat_limit_105, heat_limit_8
+         python model/heat.py
+unknown  layout.json#pe_row_fp4 asap7 800 cg_hard
+         time unknown; nobody wrote down on which sources it ran
+         fp4_7_tt, fp4_7_ss_wip, fp4_7_slow
+         FILES=wip/fp4_tile/rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard
+unknown  m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq0.json
+         about 3 min; nobody wrote down on which sources it ran
+         ds_gap_n3_expert
+         MODEL=v41f PACK=64 SEQ=0 ATT=0.18 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=16 TOK=2 TR=3000 NAME=3us_v41f_seq0 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+older    attn_performance.json
+         time unknown; 2026-12-25 09:27 UTC, the sources have changed since
+         fp8_fit
+         TESTCASE=attention,projections_7168,projection_5120,projection_24576,job_switches python tb/attn/run.py perf ROWS=128 && TESTCASE=memory_latency,index_pooling python tb/attn/run.py perf ROWS=8
+unknown  ppa.json
+         flow/ppa.py is not in the repository; nobody wrote down on which sources it ran
+         base_tt, base_ss, base_watt
+         python flow/ppa.py
+unknown  layout.json#fp8_row asap7 860 cg
+         the command is only a form: this layout has no line of its own; source rtl/attn/fp8_row.sv is not there
+         fp8_7_tt, fp8_7_slow
+         FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>
+unknown  layout.json#hbf_rd_lane asap7 1000
+         the command is only a form: this layout has no line of its own; nobody wrote down on which sources it ran
+         lane7_tt, lane7_slow
+         FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>
+unknown  layout.json#hbf_wr_pln asap7 900 cg_hard
+         the command is only a form: this layout has no line of its own; nobody wrote down on which sources it ran
+         die_tt, die_slow
+         FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>
+older    layout.json#hbf_blk asap7 1000 cg_v3
+         flow/lay.py is not in the repository; an earlier run, the sources have changed since
+         die_tt, die_slow
+         python flow/lay.py add hbf_blk 1000 GATE=1
+older    layout.json#hbf_ecc_dec asap7 900 TAG_W7_cg_hard_d1
+         flow/lay.py is not in the repository; an earlier run, the sources have changed since
+         die_tt, die_slow
+         python flow/lay.py add hbf_ecc_dec 900 PARAMS="TAG_W 7" GATE=1 HARD="105.84 237.6" IO_LATENCY=200 GRID=1
+unknown  layout.json#hbf_rd_lane gt2n 900
+         the command is only a form: this layout has no line of its own; nobody wrote down on which sources it ran
+         lane2_tt
+         FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>
+unknown  layout.json#pe_row_fp4 gt2n 1000
+         the command is only a form: this layout has no line of its own; nobody wrote down on which sources it ran
+         fp4_2_tt
+         FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>
+
+=== only tests of rules, statements and findings
+older    hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write
+         about 8 min; the sources have changed since
+         one_page, singles, all_planes, at_once, fields, twice, skipped, limit and 27 more
+         SEED=1 python tb/hbf_wr/run.py write
+older    ucie_adapter_tests.json#python tb/ucie/adapter/run.py func
+         time unknown; the sources have changed since
+         reference, bring_up, late_answer, old_answer, gapless, false_numbers, number_zero, every_bit and 17 more
+         python tb/ucie/adapter/run.py func
+older    hbf_read_tests.json#DEC=sw SEED=1-10 python tb/hbf/run.py read PL_LG=4
+         about 16 min; the sources have changed since
+         pages, single_reads_outstanding, mixed, mixed_fast, shared, retry_by_host, retry_by_base_die, stages_ahead and 14 more
+         DEC=sw SEED=1-10 python tb/hbf/run.py read PL_LG=4
+older    hbf_csr_tests.json#SEED=1-2 python tb/hbf_csr/run.py cmd PL_LG=4 ASK_LG=12 OLD_LG=13 RUN_LG=14
+         about 2 min; the sources have changed since
+         unknown, erase, erase_and_reset, remap, exchange_waits_for_reads, read_behind_a_write_behind_an_exchange, jobs_of_ctrl, bist_and_capacity and 8 more
+         SEED=1-2 python tb/hbf_csr/run.py cmd PL_LG=4 ASK_LG=12 OLD_LG=13 RUN_LG=14
+older    hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4
+         about 6 min; the sources have changed since
+         flash_alone, mixed, slow_flash_and_equal_ids, admin_passes_slow_flash, nobody_takes_the_answers, read_after_write, read_beside_a_write, read_behind_a_queue_of_writes and 7 more
+         SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4
+older    hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2
+         about 38 min; the sources have changed since
+         life_1, damage, levels, last_pair, half_a_stop, damaged_newest, reset_forgets_nothing, cattrip_stays and 4 more
+         SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2
+older    hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4
+         about 2 min; the sources have changed since
+         after_reset, every_bit, features, settings_reach_their_places, state_of_the_hardware, bursts, the_same_register_at_the_same_time, things_that_happen and 3 more
+         SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4
+older    hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4
+         about 14 min; the sources have changed since
+         errors_of_all_sources, link_log, ring, all_at_once, lost_events, smart_log, blocks_to_be_written_anew, telemetry and 2 more
+         SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4
+older    ucie_adapter_tests.json#python tb/ucie/adapter/run.py link
+         time unknown; the sources have changed since
+         bring_up, equal_low_ids, write_then_read, blocked_port, blocked_channel, lost_flits, retrain, link_lost
+         python tb/ucie/adapter/run.py link
+older    hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2
+         about 28 min; the sources have changed since
+         first_start, service, warm, cuts
+         SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2
+older    hbf_blk_tests.json#SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0
+         about 78 s; the sources have changed since
+         one_by_one, traffic, resets
+         SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0
+older    hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=4 LB_W=6 BLK_LG=5 SPARES=4
+         about 4 min; the sources have changed since
+         walk_and_bitmap, questions, erase_and_swap
+         python tb/hbf_blk/run.py size PL_LG=4 LB_W=6 BLK_LG=5 SPARES=4
+older    hbf_blk_tests.json#SEED=1-2 CASE=every_cycle|reads_first|held_back|never_shut_out python tb/hbf_blk/run.py cmd PL_LG=7 STAGES=4
+         about 5 s; the sources have changed since
+         reads_first, never_shut_out
+         SEED=1-2 CASE=every_cycle|reads_first|held_back|never_shut_out python tb/hbf_blk/run.py cmd PL_LG=7 STAGES=4
+unknown  lasting.json
+         time unknown; nobody wrote down on which sources it ran
+         chain_twelve_m4, chain_twelve_ds
+         python model/explore.py --lasting
+older    hbf_read_tests.json#python tb/hbf/run.py latency PL_LG=7
+         about 34 s; the sources have changed since
+         latency
+         python tb/hbf/run.py latency PL_LG=7
+older    m4_ROWS32_v41f_roof.json
+         about 43 s; 2026-12-24 22:03 UTC, the sources have changed since
+         roof32_ds
+         MODEL=v41f ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=v41f_roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32
+older    hbf_top_tests.json#CASE=unfinished python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 71 s; the sources have changed since
+         unfinished
+         CASE=unfinished python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=batch_wait python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 84 s; the sources have changed since
+         batch_wait
+         CASE=batch_wait python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=all_fail python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         all_fail
+         CASE=all_fail python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=erase_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         erase_under_reads
+         CASE=erase_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         first_start
+         CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=refresh_fails python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         refresh_fails
+         CASE=refresh_fails python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=reset_before_ready python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         reset_before_ready
+         CASE=reset_before_ready python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    m4_ROWS32_roof.json
+         about 2 min; 2026-12-24 21:53 UTC, the sources have changed since
+         roof32
+         ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32
+older    hbf_top_tests.json#CASE=wrong_level python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         wrong_level
+         CASE=wrong_level python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=weak_blocks python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         weak_blocks
+         CASE=weak_blocks python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=refresh$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         refresh
+         CASE=refresh$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=new_contents_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         new_contents_under_reads
+         CASE=new_contents_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=read_among_rewrites python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 2 min; the sources have changed since
+         read_among_rewrites
+         CASE=read_among_rewrites python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_csr_tests.json#SEED=1-2 CASE=snapshots_by_the_clock python tb/hbf_csr/run.py log PL_LG=4 US_NS=8 S_US=1
+         about 3 min; the sources have changed since
+         snapshots_by_the_clock
+         SEED=1-2 CASE=snapshots_by_the_clock python tb/hbf_csr/run.py log PL_LG=4 US_NS=8 S_US=1
+older    hbf_top_tests.json#CASE=link_lost python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         link_lost
+         CASE=link_lost python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=lost_pages python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         lost_pages
+         CASE=lost_pages python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         heat
+         CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         write_codes
+         CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         read_codes
+         CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         no_spares_left
+         CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=settings_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         settings_beside_reads
+         CASE=settings_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_csr_tests.json#python tb/hbf_csr/run.py tmr
+         about 3 min; the sources have changed since
+         every_unit
+         python tb/hbf_csr/run.py tmr
+older    m4_ROWS2_HA_W17_res_v41f_none.json
+         about 3 min; 2026-12-24 23:31 UTC, the sources have changed since
+         pin_none
+         MODEL=v41f ATT=0.333 STAGE=1 HRATE=231 RING=0.5 LAYERS=8 EXPERTS=12 NAME=res_v41f_none python tb/run.py m4 ROWS=2 HA_W=17
+older    hbf_top_tests.json#CASE=refused_then_shutdown python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 3 min; the sources have changed since
+         refused_then_shutdown
+         CASE=refused_then_shutdown python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=block_counters python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 4 min; the sources have changed since
+         block_counters
+         CASE=block_counters python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=failures python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 4 min; the sources have changed since
+         failures
+         CASE=failures python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=zones_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 5 min; the sources have changed since
+         zones_under_reads
+         CASE=zones_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=stop_taken_back python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 5 min; the sources have changed since
+         stop_taken_back
+         CASE=stop_taken_back python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=admin_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 6 min; the sources have changed since
+         admin_beside_reads
+         CASE=admin_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 6 min; the sources have changed since
+         mixture
+         CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=stop_and_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 6 min; the sources have changed since
+         stop_and_start
+         CASE=stop_and_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_boot_tests.json#python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10
+         about 9 min; the sources have changed since
+         start_times
+         python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10
+older    hbf_top_tests.json#CASE=bad_from_the_maker python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 9 min; the sources have changed since
+         bad_from_the_maker
+         CASE=bad_from_the_maker python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=exchange_cut_short python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 9 min; the sources have changed since
+         exchange_cut_short
+         CASE=exchange_cut_short python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+unknown  m4_ROWS2_HA_W18_PART_LG6_slots6.json
+         about 11 min; nobody wrote down on which sources it ran
+         gap_on45_64
+         MODEL=v41f LAYERS=3 EXPERTS=96 ATT=0.45 STAGE=1 RING=0.5 TOK=2 NAME=slots6 python tb/run.py m4 ROWS=2 HA_W=18 PART_LG=6
+older    hbf_blk_tests.json#python tb/hbf_blk/run.py wear PL_LG=4
+         about 11 min; the sources have changed since
+         wear
+         python tb/hbf_blk/run.py wear PL_LG=4
+older    hbf_top_tests.json#CASE=weights python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 16 min; the sources have changed since
+         weights
+         CASE=weights python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    hbf_top_tests.json#CASE=warm_resets python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+         about 17 min; the sources have changed since
+         warm_resets
+         CASE=warm_resets python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4
+older    m4_ROWS2_HA_W17_first_oldrule.json
+         about 22 min; 2026-12-24 21:27 UTC, the sources have changed since
+         rule_off
+         ATT=0.235 STAGE=1 HRATE=96,205 RING=0.5 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first_oldrule python tb/run.py m4 ROWS=2 HA_W=17
+older    hbf_boot_tests.json#python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2
+         about 49 min; the sources have changed since
+         renewed
+         python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2
+older    bandwidth_BANK_LG4.json
+         time unknown; 2026-12-24 19:53 UTC, the sources have changed since
+         stack_old
+         python tb/run.py bandwidth BANK_LG=4
+older    ucie_adapter_tests.json#python tb/ucie/adapter/run.py link bw
+         time unknown; the sources have changed since
+         fewer_ports
+         python tb/ucie/adapter/run.py link bw
+
+=== nothing hangs on it
+111 rows, for example hbf_read_tests.json#python tb/hbf/run.py nand PL_LG=4, hbf_read_tests.json#DEC=sw SEED=1-3 CASE=(high_ids|page_over_all_ports, hbf_boot_tests.json#python tb/hbf_boot/run.py pair PL_LG=6 and 108 more. Nobody has to repeat them
+
+=== tests of rules and statements that no stored row has
+         tb/hbf_die/test_die.py: test_always_on_registers, test_both_ways, test_heat, test_interrupt, test_link_error, test_maddr, test_power_down, test_power_up, test_ready and 6 more
+         tb/hbf_die/test_die_link.py: test_link_error, test_link_rate, test_link_single_writes
+         tb/hbf_die/test_die_real.py: test_real_heat, test_real_resets, test_real_start
+         tb/hbf_die/test_die_stack.py: test_stack
+         tb/hbf_die/test_die_whole.py: test_whole
+         tb/hbf_ecc/test_ecc.py: test_double, test_encoder, test_erased, test_erased_lookalike, test_heavy, test_programmed_never_erased, test_random_1_to_6, test_raw_error_rate, test_seven and 1 more
+         tb/hbf_ecc/test_ecc_stat.py: test_stat
+         tb/hbf_top/test_hbf_top.py: bad_from_the_maker, batch_wait, block_counters, erase_under_reads, new_contents_under_reads, refresh_fails, refused_then_shutdown, reset_before_ready, settings_beside_reads and 2 more
+         tb/hbf_wr/test_wr_rate.py: program
+         tb/ucie/adapter/test_review_adapter.py: lost_request, timer_starts_once
+         tb/ucie/adapter/test_ucie_phy.py: link_error
+
+15 stored results ran on the files of today, 114 on which something hangs did not; 10 of these cannot be repeated as they stand
+known times add up to about 11.9 h on one core, without the builds; 22 have no time

@@ -1,0 +1,269 @@
+# Rules of the NPU side: shape of the experts, tiles, staging ring, attention, HBM, compute dies. How a rule is written stands at the top of rules/hbf.toml.
+
+[[rule]]
+id = "m4_inputs"
+kind = "const"
+source = "MiniMax M4, arXiv 2612.11484, 3.3.3"
+text = "An expert of M4 has 7,168 inputs."
+value = 7168
+places = ["tb/m4.py~\"m4\": parts\\((\\d+), \\d+\\)", "model/package_model.py~expert_w=3 \\* (7\\d+) \\* \\d+", "tb/attn/test_attn_perf.py~\\b(7168)\\b"]
+goal = ["stack_bw"]
+
+[[rule]]
+id = "m4_inner"
+kind = "const"
+source = "MiniMax M4, arXiv 2612.11484, 3.3.3"
+text = "Inside, an expert of M4 is 5,120 wide."
+value = 5120
+places = ["tb/m4.py~\"m4\": parts\\(\\d+, (\\d+)\\)", "model/package_model.py~expert_w=3 \\* 7\\d+ \\* (\\d+)"]
+goal = ["stack_bw"]
+
+[[rule]]
+id = "experts_of_a_layer"
+kind = "const"
+source = "MiniMax M4, arXiv 2612.11484; DeepSeek-V4.1-Flash, arXiv 2609.19969"
+text = "Both models have 384 experts per layer."
+value = 384
+places = ["model/package_model.py~^    experts = (\\d+)$", "tb/m4.py~5,120, (\\d+) experts, 4 per token", "ontology/objects.toml~(\\d+) experts × 64 layers"]
+goal = ["capacity"]
+
+[[rule]]
+id = "tile_rows"
+kind = "const"
+source = "decision: tokens per pass of a tile"
+text = "An FP4 tile works on 32 tokens at a time."
+value = 32
+places = ["rtl/m4_slice.sv#ROWS", "model/package_model.py#ROWS", "docs/npu_hbf_design.md~Multiplies the weights by (\\d+) tokens"]
+goal = ["swallow"]
+metric = ["roof32", "roof32_ds"]
+
+[[rule]]
+id = "tile_input"
+kind = "const"
+source = "decision: four lanes of 64 bytes per cycle"
+text = "An FP4 tile takes in 256 bytes of weights per cycle."
+value = 256
+unit = "bytes per cycle"
+places = ["model/package_model.py#TILE => x / 1000", "ontology/objects.toml~Tile input (\\d+) B/cycle"]
+goal = ["swallow"]
+
+[[rule]]
+id = "row_products"
+kind = "const"
+source = "rtl/pe_row_fp4.sv: 8 outputs x 16 inputs"
+text = "A row of the FP4 tile makes 128 products per cycle."
+value = 128
+places = ["rtl/pe_row_fp4.sv#NIN => 8 * x", "rtl/pe_row_fp4.sv#NOUT => 16 * x", "model/explore.py#PE_MACS"]
+
+[[rule]]
+id = "pages_of_a_lane"
+kind = "const"
+source = "decision: 256 KiB of buffer per lane"
+text = "A read lane keeps up to 64 pages under way."
+value = 64
+places = ["rtl/hbf_rd_lane.sv#SLOT_LG => 1 << x", "rtl/m4_slice.sv#SLOT_LG => 1 << x", "model/package_model.py#SRAM => x / (4 * 4096)"]
+goal = ["stack_bw"]
+
+[[rule]]
+id = "read_levels_of_the_lane"
+kind = "const"
+source = "5.5, l. 2352-2358: the host repeats a read with the next level"
+text = "The lane asks for a page again with a higher read level up to seven times."
+value = 7
+places = ["rtl/hbf_rd_lane_ctl.sv#MAX_RETRY"]
+need = ["retry"]
+
+[[rule]]
+id = "parts_of_the_ring"
+kind = "const"
+source = "decision of 25 December: 64 slots hold a layer of 96 experts back"
+text = "The staging ring keeps 128 parts between the request to the flash and their release."
+value = 128
+places = ["rtl/weight_stage.sv#PART_LG => 1 << x", "rtl/m4_slice.sv#PART_LG => 1 << x"]
+goal = ["gap"]
+
+[[rule]]
+id = "bytes_of_the_ring"
+kind = "const"
+source = "decision: half a layer of M4 per channel"
+text = "The staging ring may take 256 MiB of HBM per channel."
+value = 268435456
+unit = "bytes"
+places = ["rtl/weight_stage.sv#HA_W => 256 << x", "rtl/m4_slice.sv#HA_W => 256 << x"]
+goal = ["gap"]
+
+[[rule]]
+id = "hbm_rate"
+kind = "const"
+source = "arXiv 2611.08299: 19.2 TB/s over 8 stacks"
+text = "An HBM4 stack gives 2.4 TB/s."
+value = 2.4
+unit = "TB/s"
+places = ["model/explore.py#HBM_TBS"]
+goal = ["gap", "beyond"]
+
+[[rule]]
+id = "hbm_bytes"
+kind = "const"
+source = "HBM4, 12 dies high"
+text = "An HBM4 stack holds 36 GB."
+value = 36
+unit = "GB"
+places = ["model/explore.py#HBM_GB", "docs/npu_hbf_design.md~need \\d+ stacks of (\\d+) GB"]
+goal = ["beyond"]
+
+[[rule]]
+id = "compute_dies"
+kind = "const"
+source = "decision: every stack stands at the edge of a compute die"
+text = "The package has 2 compute dies."
+value = 2
+places = ["ontology/objects.toml~compute die, which takes (\\d+) dies"]
+goal = ["fits", "fp8_rate"]
+
+[[rule]]
+id = "die_area"
+kind = "const"
+source = "largest field of a mask, 26 x 33 mm, arXiv 2611.35524"
+text = "A compute die has at most 858 mm2."
+value = 858
+unit = "mm²"
+places = ["model/step/package.py#RETICLE[0] => x * 33", "model/step/package.py#RETICLE[1] => x * 26"]
+goal = ["fits"]
+metric = ["die_area"]
+
+[[rule]]
+id = "attention_rows"
+kind = "const"
+source = "decision: rtl/attn/attn_tile.sv"
+text = "An attention tile has 128 rows."
+value = 128
+places = ["rtl/attn/attn_tile.sv#ROWS", "docs/npu_hbf_design.md~FP8 attention tile \\| (\\d+) rows"]
+goal = ["fp8_rate"]
+
+[[rule]]
+id = "attention_multipliers"
+kind = "const"
+source = "decision: rtl/attn/attn_pkg.sv"
+text = "A row of the attention tile has 64 multipliers."
+value = 64
+places = ["rtl/attn/attn_pkg.sv#NM", "model/explore.py#FP8_MACS", "docs/npu_hbf_design.md~FP8 attention tile \\| \\d+ rows with (\\d+) multipliers"]
+goal = ["fp8_rate"]
+
+[[rule]]
+id = "attention_tile_rate"
+kind = "const"
+source = "128 rows x 64 products and sums x 1 GHz"
+text = "An attention tile makes 16.384 TFLOPS at 1 GHz."
+value = 16.384
+unit = "TFLOPS per attention_tile"
+places = ["rtl/attn/attn_tile.sv#ROWS => x * 0.128", "model/explore.py#FP8_MACS => x * 0.256"]
+goal = ["fp8_rate"]
+metric = ["fp8_fit", "fp8_fit_model"]
+
+[[rule]]
+id = "attention_tiles"
+kind = "const"
+source = "floor plan of the compute die, version 1: 64 places of 2.15 x 1.27 mm between the channels of a die; second review, P1"
+text = "128 attention tiles have a place in the package, 64 on each compute die."
+value = 128
+places = ["docs/design/soc.md~two planes over (\\d+) attention tiles => 2 * x", "model/package_model.py#F8 => round(x * 1000 / 16.384 / 0.85)"]
+goal = ["fp8_rate", "fits"]
+metric = ["fp8_fit", "fp8_fit_model"]
+
+[[rule]]
+id = "attention_use"
+kind = "const"
+source = "assumption of model/explore.py"
+text = "The attention tiles work in 85 % of the cycles."
+value = 0.85
+places = ["model/explore.py#FP8_USE"]
+goal = ["fp8_rate"]
+metric = ["fp8_fit_model"]
+open = "No stored measurement gives this number: the bench has 100 % with a fast memory and 51 to 100 % with answers after 100 to 1,000 cycles."
+
+[[rule]]
+id = "planted_faults_attention"
+kind = "limit"
+source = "every planted fault has to be found"
+text = "The bench of the attention tile finds every fault that was planted in it."
+file = "results/attn_mutants.json"
+key = "caught"
+equal = "planted"
+
+[[rule]]
+id = "planted_faults_vector"
+kind = "limit"
+source = "every planted fault has to be found"
+text = "The bench of the vector tile finds every fault that was planted in it."
+file = "results/vec_bugs.json"
+key = "caught"
+equal = "planted"
+
+# ==================================================================================================== what the documents repeat from the models
+# line: a line of a document; every group of the pattern has its row and field in `values`
+[[rule]]
+id = "steps_in_documents"
+kind = "limit"
+source = "model/whole_step.py, 294,000 tokens"
+text = "The documents repeat the tokens per second that the model of a whole step has stored."
+file = "results/whole_step.json"
+where = {ctx = 294, model = "minimax-m4", case = "base"}
+key = "tok_s_user"
+unit = "tok/s"
+goal = ["step_util", "cool"]
+metric = ["chain_tok_m4", "chain_tok_ds", "chain_hot_m4", "chain_hot_ds", "chain_last_m4", "chain_last_ds", "chain_eight_m4", "chain_eight_ds"]
+[[rule.line]]
+place = 'README.md~If heat were no limit \| ([\d.,]+) \| ([\d.,]+) \| ([\d.,]+) \| ([\d.,]+) \|'
+values = [{key = "tok_s_user"}, {key = "tok_s"}, {model = "deepseek-v4.1-flash"}, {model = "deepseek-v4.1-flash", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~\*\*For hours\*\*, hottest flash at 85 °C \| \*\*([\d.,]+)\*\* \(([\d.]+) to ([\d.]+)\) \| ([\d.,]+) \| ([\d.,]+) \(([\d.]+) to ([\d.]+)\) \| ([\d.,]+) \|'
+values = [{case = "heat limit"}, {case = "heat limit, low end"}, {case = "heat limit, high end"}, {case = "heat limit", key = "tok_s"},
+          {model = "deepseek-v4.1-flash", case = "heat limit"}, {model = "deepseek-v4.1-flash", case = "heat limit, low end"}, {model = "deepseek-v4.1-flash", case = "heat limit, high end"},
+          {model = "deepseek-v4.1-flash", case = "heat limit", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~For hours, spare HBM filled with experts \| ([\d.,]+) \| ([\d.,]+) \| \*\*([\d.,]+)\*\* \(([\d.]+) to ([\d.]+)\) \| ([\d.,]+) \|'
+values = [{case = "heat limit, pinned experts"}, {case = "heat limit, pinned experts", key = "tok_s"}, {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts"},
+          {model = "deepseek-v4.1-flash", case = "heat limit, low end, pinned experts"}, {model = "deepseek-v4.1-flash", case = "heat limit, high end, pinned experts"},
+          {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~For hours, eight stacks of 8 dies and 4 HBM4 \| \*\*([\d.,]+)\*\* \(([\d.]+) to ([\d.]+)\), (\d+) requests \| ([\d.,]+) \| ([\d.,]+), spare HBM filled \| ([\d.,]+) \|'
+values = [{case = "eight stacks of 8 dies, 4 HBM4, heat limit"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit, low end"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit, high end"},
+          {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "requests"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "tok_s"},
+          {model = "deepseek-v4.1-flash", case = "eight stacks of 8 dies, 4 HBM4, heat limit, pinned experts"}, {model = "deepseek-v4.1-flash", case = "eight stacks of 8 dies, 4 HBM4, heat limit, pinned experts", key = "tok_s"}]
+[[rule.line]]
+place = 'docs/npu_hbf_design.md~For hours at up to 105 °C, if a flash maker confirms it, spare HBM filled \| ([\d.,]+) \| ([\d.,]+) \| ([\d.,]+) \| ([\d.,]+) \|'
+values = [{case = "105 C, pinned experts"}, {case = "105 C, pinned experts", key = "tok_s"}, {model = "deepseek-v4.1-flash", case = "105 C, pinned experts"},
+          {model = "deepseek-v4.1-flash", case = "105 C, pinned experts", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~the flash then lasts ([\d.]+) years with M4, ([\d.]+) with V4.1-Flash and experts in HBM, and ([\d.]+) with M4 on eight stacks'
+values = [{case = "heat limit", key = "years_turns"}, {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts", key = "years_turns"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "years_turns"}]
+[[rule.line]]
+place = 'REVIEW.md~it lasts ([\d.]+) years with M4 at the speed that heat allows for hours, and ([\d.]+) years on eight'
+values = [{case = "heat limit", key = "years_turns"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "years_turns"}]
+
+[[rule]]
+id = "heat_in_documents"
+kind = "limit"
+source = "model/heat.py"
+text = "The documents repeat the speeds for hours that model/heat.py has stored."
+file = "results/heat.json"
+key = ["lasting_tbs", "16 dies", "middle"]
+unit = "TB/s"
+goal = ["cool"]
+metric = ["heat_limit_own", "heat_limit_8"]
+[[rule.line]]
+place = 'README.md~For hours, 16 dies, hottest flash at 85 °C\*\* \| \*\*([\d.]+)\*\* \(([\d.]+) to ([\d.]+)\)'
+values = [{key = ["headline_tbs", "16 dies"]}, {key = ["lasting_tbs", "16 dies", "low"]}, {key = ["lasting_tbs", "16 dies", "high"]}]
+[[rule.line]]
+place = 'README.md~For hours, 8 dies \| ([\d.]+) \(([\d.]+) to ([\d.]+)\) of ([\d.]+)'
+values = [{key = ["headline_tbs", "8 dies"]}, {key = ["lasting_tbs", "8 dies", "low"]}, {key = ["lasting_tbs", "8 dies", "high"]}, {key = ["lasting_tbs", "8 dies", "peak"]}]
+[[rule.line]]
+place = 'README.md~but heat allows that for only (\d+) ms'
+values = [{key = ["time", "16 dies, 3.072 TB/s, from rest"]}]
+[[rule.line]]
+place = 'REVIEW.md~can be read at about ([\d.]+) TB/s \(([\d.]+) to ([\d.]+)\) if its hottest place is to stay at 85 °C, one of 8 dies at about (\d+\.\d+)'
+values = [{key = ["headline_tbs", "16 dies"]}, {key = ["lasting_tbs", "16 dies", "low"]}, {key = ["lasting_tbs", "16 dies", "high"]}, {key = ["headline_tbs", "8 dies"]}]
+[[rule.line]]
+place = 'REVIEW.md~85 °C are reached after (\d+) ms'
+values = [{key = ["time", "16 dies, 3.072 TB/s, from rest"]}]

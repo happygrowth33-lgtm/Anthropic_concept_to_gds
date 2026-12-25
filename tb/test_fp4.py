@@ -97,7 +97,13 @@ async def small_jobs(dut):
 
 @cocotb.test()
 async def with_gaps(dut):
-    await run(dut, [(64, 256, ROWS), (32, 384, 2), (64, 128, ROWS)], 2, gap=0.4)
+    await run(dut, [(64, 256, ROWS), (32, 384, 2), (64, 128, ROWS // 2)], 2, gap=0.4)
+
+
+@cocotb.test()
+async def shortest_groups(dut):
+    """Groups follow each other as fast as results can leave: twice as many beats as tokens."""
+    await run(dut, [(128, 16 * 2 * t, t) for t in (4, 8, 16, 32) if t <= ROWS], 8)
 
 
 @cocotb.test()

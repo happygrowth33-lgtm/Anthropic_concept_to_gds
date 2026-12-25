@@ -87,12 +87,12 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("plane handed back although it is wanted again", "pln", "O_BACK:          act = act && «back_rq»;", "lend_on", "jobs|storm_faults"),
     ("planes taken long before their turn", "pln", "can_tk  <= «int'(n_take) < TAKE»;", "1'b1", "at_once"),
     # way to the core dies
-    ("both beats of a pair with one pattern", "ld", ".beat({e_t.pair, «1'(b)»})", "1'b0", "one_page"),
+    ("both beats of a pair with one pattern", "ld", ".beat({e_n.pair, «1'(b)»})", "1'b0", "one_page"),
     ("program gets the row of the next page", "ld", "{OP_PROG, o_t.plane, o_t.phys, «o_t.pg»}", "cur.pg", "chain|all_planes"),
     ("erase lost beside a program", "ld", "room[ec_plane[0]] && «!(o_v[0] && o_t.last && o_t.plane[0] == ec_plane[0])»;", "1'b1", "all_planes|storm"),
     # reads of pages that wait
     ("read takes the data memory from the loader", "fw", "(!fw_valid || fw_ready) && «!dm_busy»;", "1'b1", "look_often|storm_reads"),
-    ("pairs run over a slow reader", "fw", "!rd && («!fw_valid || fw_ready») && !dm_busy;", "1'b1", "look_often|storm_reads"),
+    ("pairs run over a slow reader", "fw", "rd == '0 && («!fw_valid || fw_ready») && !dm_busy;", "1'b1", "look_often|storm_reads"),
 ]
 
 

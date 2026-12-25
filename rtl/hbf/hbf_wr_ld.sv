@@ -12,7 +12,8 @@ module hbf_wr_ld
 #(
     parameter int PL_LG  = 7,
     parameter int BLK_LG = 10,
-    parameter int UN_LG  = 6
+    parameter int UN_LG  = 6,
+    parameter int RL     = 1                    // cycles from dm_re to dm_rdata
 ) (
     input  wire                             clk,
     input  wire                             rst_n,
@@ -33,7 +34,7 @@ module hbf_wr_ld
     input  wire  [PL_LG-1:0]                ec_plane,
     input  wire  [PB_W-1:0]                 ec_phys,
 
-    // data memory, one cycle
+    // data memory, RL cycles
     output logic                            dm_re,
     output logic [UN_LG+4:0]                dm_raddr,       // {page, pair of beats}
     input  wire  [1:0][511:0]               dm_rdata,       // odd beat above
@@ -47,7 +48,7 @@ module hbf_wr_ld
     output logic [1:0]                      wi_valid,
     output logic [1:0][PL_LG-1:0]           wi_plane,
     output logic [1:0][4:0]                 wi_beat,
-    output logic [1:0][2*CW_W-1:0]          wi_data
+    output logic [2*CW_W-1:0]               wi_data         // for both channels: a pair of beats belongs to one of them
 );
     localparam int CL_LG = 2;                               // commands per channel that wait for hbf_cmd
     localparam int ROW_W = PB_W + BLK_LG;
@@ -92,30 +93,48 @@ module hbf_wr_ld
     assign dm_raddr = {cur.unit, pair};
 
     // ------------------------------------------------------------ scramble and encode
-    logic               e_v;
-    tag_t               e_t, o_t;
-    logic [1:0][511:0]  pat;
+    logic               n_v;
+    logic [RL-1:0]      e_v;
+    tag_t [RL-1:0]      e_q;
+    tag_t               e_n, e_t, o_t;
+    logic [511:0]       pat_p, pat_q, pat_0;
+    logic [1:0][511:0]  pat_n, pat_b;
     logic [1:0]         o_v;
     logic [1:0][CW_W-1:0] o_c;
     logic [$bits(tag_t)-1:0] o_t0, unused_t1;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) e_v <= 1'b0;
-        else        e_v <= cur_v;
-    always_ff @(posedge clk) e_t <= '{last: pair == 5'd31, pair: pair, plane: cur.plane, phys: cur.phys, pg: cur.pg};
-    for (genvar b = 0; b < 2; b++) begin : half
-        hbf_scr u_scr (.pg(10'(e_t.pg)), .plane(8'(e_t.plane)), .beat({e_t.pair, 1'(b)}), .pat(pat[b]));
+        if (!rst_n) e_v <= '0;
+        else        e_v <= RL'({e_v, cur_v});
+    always_ff @(posedge clk) begin
+        e_q[0] <= '{last: pair == 5'd31, pair: pair, plane: cur.plane, phys: cur.phys, pg: cur.pg};
+        for (int i = 1; i < RL; i++) e_q[i] <= e_q[i-1];
+        if (n_v) pat_q <= pat_p;
+        pat_b <= pat_n;
     end
-    bch_enc #(.TAG_W($bits(tag_t))) u_enc0 (.clk, .rst_n, .i_valid(e_v), .i_tag(e_t), .i_data(dm_rdata[0] ^ pat[0]),
+    assign e_t = e_q[RL-1];
+    // every bit of the pattern is an XOR of bits of the place: a part of page and plane, and one of the beat. Both are ready a cycle before,
+    // because they go to 1,024 places beside the data memory and the encoders, over 500 um
+    if (RL > 1) begin : g_n
+        assign {n_v, e_n} = {e_v[RL-2], e_q[RL-2]};
+    end else begin : g_n
+        assign {n_v, e_n} = {cur_v, tag_t'{last: 1'b0, pair: pair, plane: cur.plane, phys: '0, pg: cur.pg}};
+    end
+    hbf_scr u_scr_p (.pg(10'(e_n.pg)), .plane(8'(e_n.plane)), .beat('0), .pat(pat_p));
+    hbf_scr u_scr_0 (.pg('0), .plane('0), .beat('0), .pat(pat_0));
+    for (genvar b = 0; b < 2; b++) begin : half
+        hbf_scr u_scr (.pg('0), .plane('0), .beat({e_n.pair, 1'(b)}), .pat(pat_n[b]));
+    end
+    bch_enc #(.TAG_W($bits(tag_t))) u_enc0 (.clk, .rst_n, .i_valid(e_v[RL-1]), .i_tag(e_t), .i_data(dm_rdata[0] ^ pat_q ^ pat_b[0] ^ pat_0),
                                             .o_valid(o_v[0]), .o_tag(o_t0), .o_code(o_c[0]));
-    bch_enc #(.TAG_W($bits(tag_t))) u_enc1 (.clk, .rst_n, .i_valid(e_v), .i_tag(e_t), .i_data(dm_rdata[1] ^ pat[1]),
+    bch_enc #(.TAG_W($bits(tag_t))) u_enc1 (.clk, .rst_n, .i_valid(e_v[RL-1]), .i_tag(e_t), .i_data(dm_rdata[1] ^ pat_q ^ pat_b[1] ^ pat_0),
                                             .o_valid(o_v[1]), .o_tag(unused_t1), .o_code(o_c[1]));
     assign o_t = o_t0;
     for (genvar c = 0; c < 2; c++) begin : wi
         assign wi_valid[c] = o_v[0] && o_t.plane[0] == 1'(c);
         assign wi_plane[c] = o_t.plane;
         assign wi_beat[c]  = o_t.pair;
-        assign wi_data[c]  = o_c;
     end
+    assign wi_data = o_c;
 
     // ------------------------------------------------------------ commands of a channel
     logic [1:0]         f_v, f_rdy, idle_c;
@@ -146,7 +165,7 @@ module hbf_wr_ld
         assign room[c]   = !n[CL_LG];
         assign idle_c[c] = n == '0;
     end
-    assign idle = !cur_v && !nxt_v && !e_v && !o_v[0] && (&idle_c);
+    assign idle = !cur_v && !nxt_v && e_v == '0 && !o_v[0] && (&idle_c);
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */

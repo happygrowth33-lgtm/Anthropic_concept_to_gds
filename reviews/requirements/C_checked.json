@@ -1,0 +1,1755 @@
+[
+ {
+  "id": "channels",
+  "statement": "The die has 16 host channels, each with its own pins and its own data.",
+  "spec_line": 554,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_die/host.py:312 quiet_check, at the end of every die test",
+   "tb/hbf_die/npu_end.sv:298 checker of the NPU end, in every die test with traffic",
+   "tb/hbf_die/test_die_stack.py:55 test_stack (no run yet)"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Not the size of the product: the largest run of the die has 3 channels. run.py stack NCH=16 waits in the queue of the designer, no result is kept. The bench tb_aon.sv of the layout folder has 16 channels, but it compares the netlist of resets and always-on registers with the RTL, not with the specification. The hbf_base_die.sv of the layout numbers the channels from the middle to both sides; its tests had 3 channels, so two exchanged places further out would not show.",
+  "missing_test": "Bench tb/hbf_die, `run.py stack NCH=16`, test_stack, also with the hbf_base_die.sv of the layout: traffic on all 16 channels at once, every channel with its own clock. Expected: every line right, each register mark read back from its own channel, RUN = 0xFFFF, READY high.",
+  "changed": "Stays weak. The layout folder has a bench with 16 channels, it does not help: it only compares the netlist of resets and always-on registers with its RTL."
+ },
+ {
+  "id": "channels",
+  "statement": "A request of one channel never reaches data or registers of another channel.",
+  "spec_line": 645,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/npu_end.sv:298 checker of the NPU end, in every die test with traffic",
+   "tb/hbf_die/host.py:312 quiet_check, at the end of every die test",
+   "tb/hbf_die/test_die.py:197 test_maddr",
+   "tb/hbf_die/test_die.py:348 test_sideband_packets"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "channels",
+  "statement": "Every channel has its own clock, not synchronous with the others or with the reference clock.",
+  "spec_line": 646,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/host.py:122 clocks of the bench: 980 to 1,020 MHz per channel, synchronisers with random delay",
+   "tb/hbf_die/npu_end.sv:298 checker of the NPU end, in every die test with traffic"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_cdc.json#without_method"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "channels",
+  "statement": "A reset or a link error of one channel leaves the others alone: their state stays and their traffic goes on.",
+  "spec_line": 625,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:479 test_bucr",
+   "tb/hbf_die/test_die.py:480 test_bucr",
+   "tb/hbf_die/test_die.py:614 test_link_error",
+   "tb/hbf_die/test_rst.py:142 test_rst_types"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "work_hbf_die/dbg_e12.log (15:26 UTC: test_link_error, seeds 1 to 3 passed)"
+  ],
+  "why": "test_rst_types passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same. The first run with the final adapter (15:20 UTC) failed in test_link_error with seed 1: the test waited 2 us for a link error that comes only after the repeat time of the sideband. The designer has corrected the limit (15:23); seeds 1 to 3 have passed since."
+ },
+ {
+  "id": "channels",
+  "statement": "The channels come up independently: one that cannot run, is silent or has a link error does not hold up the others.",
+  "spec_line": 983,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:761 test_ready",
+   "tb/hbf_die/test_die.py:762 test_ready",
+   "tb/hbf_die/test_die.py:782 test_ready"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected; test_link_error_early taken out, it only looks at the channel with the error itself."
+ },
+ {
+  "id": "channels",
+  "statement": "Every channel has its own always-on registers and its own MMIO registers.",
+  "spec_line": 2654,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:149 test_always_on_registers",
+   "tb/hbf_die/test_die.py:193 test_maddr",
+   "tb/hbf_die/test_die.py:197 test_maddr"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "rate",
+  "statement": "The adapter carries one 256-byte flit per 1 GHz cycle and direction without gaps: 256 GB/s raw per channel.",
+  "spec_line": 585,
+  "verdict": "tested",
+  "tests": [
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:237 gapless",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:247 gapless"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#func",
+   "ucie_repo/results/ucie_adapter_tests.json#rate"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "rate",
+  "statement": "A channel delivers at least 192 GB/s (75 %) of read data through link core and adapter.",
+  "spec_line": 588,
+  "verdict": "tested",
+  "tests": [
+   "lay/rtl_npu/tb/npu/test_flash_end.py:111 comes_up_and_reads (more than 192 GB/s)",
+   "lay/rtl_npu/tb/npu/test_flash_end.py:98 pages (every word right)",
+   "tb/hbf_die/test_die_link.py:161 test_link_rate (no run on the present files)"
+  ],
+  "results": [
+   "lay/npu/sim/flash_end5.log (15:08 UTC: comes_up_and_reads passed, 219.2 GB/s)",
+   "ucie_repo/results/ucie_adapter_link_bandwidth.json#cases"
+  ],
+  "why": "Limits of the proof: the link core is the version of the layout (lay/rtl_link), which is to replace the one in the repository; adapters, keeper and sideband registers are real, the flash channel is a model. The link core of the repository was only measured (219.4 GB/s), its own test with a limit (test_link_rate) failed in its only run before 07:00.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: a test with this limit exists and has passed (15:08 UTC, 219.2 GB/s). It runs with the layout version of the link core."
+ },
+ {
+  "id": "rate",
+  "statement": "The flash side of a channel keeps up: 192 GB/s of checked data from 128 planes, also while registers are read.",
+  "spec_line": 589,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_rate.py:83 rates",
+   "tb/hbf_top/test_hbf_rate.py:136 beside_registers"
+  ],
+  "results": [
+   "push_new/results/hbf_top_tests.json#tests.rates",
+   "push_new/results/hbf_top_tests.json#tests.beside_registers"
+  ],
+  "why": "The limits in the tests are 190.1 and 189.1 GB/s. The kept runs are of 08:01 and 09:06 UTC, on older circuit files.",
+  "missing_test": "",
+  "changed": "Remark added: the tests allow 1 and 1.5 % less than 192 GB/s."
+ },
+ {
+  "id": "rate",
+  "statement": "The stack of 16 channels delivers 3.072 TB/s of read data.",
+  "spec_line": 589,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_die/test_die_stack.py:55 test_stack (no run yet)"
+  ],
+  "results": [
+   "dev7/results/link_stack.json#0"
+  ],
+  "why": "3,482.6 GB/s comes from another bench (ucie_reg/tb/tb_stack.sv: 16 links with models behind them, not hbf_base_die) that prints the rate and checks no limit. The die with 16 channels has never run. For one channel, link (219 GB/s) and flash side (190 to 192 GB/s) were shown apart, never both together.",
+  "missing_test": "Bench tb/hbf_die, `run.py stack NCH=16`, test_stack: whole pages read on all channels at the same time; then `run.py whole` with real link and real flash channel. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right.",
+  "changed": "Stays weak; text made more exact."
+ },
+ {
+  "id": "grades",
+  "statement": "Speed grade 2: 16 channels at 16 GT/s deliver 1.536 TB/s, 96 GB/s per module.",
+  "spec_line": 608,
+  "verdict": "weak",
+  "tests": [
+   "ucie_reg/tb/tb_stack.sv:67 (prints the rate, no check)"
+  ],
+  "results": [
+   "dev7/results/link_stack.json#4"
+  ],
+  "why": "1,755.5 GB/s (slowest module 109.5) was only written down, with models behind the links instead of the base die. The slower speed was imitated by pauses at 1 GHz; the circuit has never run with a slower clock.",
+  "missing_test": "Bench tb/hbf_die, `run.py link` with lclk = 500 MHz and speed grade 2 in BUCC: whole pages over four ports. Expected: at least 96 GB/s per channel, all time limits right with 2 ns per cycle.",
+  "changed": "Stays weak; the rate per module corrected: 1.536 TB/s over 16 modules are 96 GB/s, the 94 GB/s of l. 1151 are rounded down."
+ },
+ {
+  "id": "grades",
+  "statement": "Speed grade 1: 8 channels at 8 GT/s deliver 0.384 TB/s, 48 GB/s per module.",
+  "spec_line": 607,
+  "verdict": "weak",
+  "tests": [
+   "ucie_reg/tb/tb_stack.sv:67 (prints the rate, no check)"
+  ],
+  "results": [
+   "dev7/results/link_stack.json#5"
+  ],
+  "why": "390.2 GB/s (slowest module 48.5) was only written down, with models behind the links; the margin is 1 %. The slower speed was imitated by pauses at 1 GHz. A lclk of 250 MHz next to a reference clock of up to 200 MHz has never been tried in a reset bench.",
+  "missing_test": "Bench tb/hbf_die, `run.py link` and `run.py rst` with lclk = 250 MHz and a reference clock of 200 MHz: rate at least 48 GB/s per channel, all resets carried out.",
+  "changed": "Stays weak; text made more exact."
+ },
+ {
+  "id": "grades",
+  "statement": "A host may use 1, 2 or 4 AXI ports per channel.",
+  "spec_line": 607,
+  "verdict": "weak",
+  "tests": [
+   "tb/link/test_link_bw.py:76 fewer_ports (data checked, rates only written down)",
+   "tb/link/link_lib.py:401 check, used by all link tests"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#link_bw"
+  ],
+  "why": "Data over 1, 2 and 3 of the four ports are right, but the rates are only written down. The host end was never built with 1 or 2 ports (UCONFIG says 4), and the flash channel never ran behind fewer ports.",
+  "missing_test": "Bench tb/link with a host end of 1 and of 2 ports, and bench tb/hbf_top with all commands on port 0, then on ports 0 and 1, addresses of the whole channel. Expected: all data right, at least 48 GB/s per port, no command stuck.",
+  "changed": "Stays weak; test_link_bw.py:76 to 79 does check the data over 1, 2 and 3 active ports, only the rate is not checked."
+ },
+ {
+  "id": "grades",
+  "statement": "UCONFIG tells the host the highest link speed (32 GT/s) and the number of ports (4).",
+  "spec_line": 2768,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:149 test_always_on_registers"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "grades",
+  "statement": "BUCCAP shows the supported speed grades; BUCC takes exactly one of the codes 1, 2, 4 and the time base follows it.",
+  "spec_line": 2976,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:47 after_reset",
+   "tb/hbf_csr/test_regs.py:75 every_bit",
+   "tb/hbf_csr/test_regs.py:144 settings_reach_their_places"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs with three seeds cited (15:14 and 15:34 UTC); the checks are the same."
+ },
+ {
+  "id": "grades",
+  "statement": "Every address of a channel can be reached over every port, interleaved in any multiple of 64 bytes.",
+  "spec_line": 616,
+  "verdict": "tested",
+  "tests": [
+   "tb/link/test_link.py:176 write_then_read",
+   "tb/hbf_top/test_hbf_top.py:153 weights",
+   "tb/hbf_top/test_hbf_top.py:158 weights"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#link_func",
+   "push_new/results/hbf_top_tests.json#tests.weights",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.weights$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "ucie",
+  "statement": "Each side advertises the streaming protocol with flit format 6; a partner without it ends in a link error.",
+  "spec_line": 995,
+  "verdict": "tested",
+  "tests": [
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:98 bring_up",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:887 no_answer"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "ucie",
+  "statement": "The adapter fills in the header and a CRC for each 128 bytes; the protocol layer gets its flit unchanged.",
+  "spec_line": 1014,
+  "verdict": "tested",
+  "tests": [
+   "ucie_repo/tb/ucie/adapter/adapter_ref.py:196 model of the wire, all adapter tests",
+   "ucie_repo/tb/ucie/adapter/adapter_ref.py:214 model of the wire, all adapter tests",
+   "ucie_repo/tb/ucie/adapter/adapter_ref.py:237 model of the FDI, all adapter tests",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:346 every_bit",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:347 every_bit",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:47 reference"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "ucie",
+  "statement": "Data transfer is reliable: damaged, lost and doubled flits are repeated, everything arrives once and in order.",
+  "spec_line": 999,
+  "verdict": "tested",
+  "tests": [
+   "ucie_repo/tb/ucie/adapter/adapter_lib.py:107 clean, used by damage, damage_long, lost_flits, doubled_flits, all_errors",
+   "ucie_repo/tb/ucie/adapter/adapter_lib.py:111 drain, used by the same tests",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:393 lost_flits",
+   "tb/link/test_link.py:227 lost_flits",
+   "tb/link/link_lib.py:401 check, used by lost_flits"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#func",
+   "ucie_repo/results/ucie_adapter_tests.json#link_func",
+   "formal/formal.json#adapter | RETRY_LG=2 REPLAY_TMO=6 | newest"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same. More evidence: a full formal proof of sender and receiver of the adapter, with a small retry buffer (14:47 UTC)."
+ },
+ {
+  "id": "ucie",
+  "statement": "Both sides exchange their parameters independently; lost messages are repeated, and no answer at all ends in a link error.",
+  "spec_line": 1004,
+  "verdict": "tested",
+  "tests": [
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:657 sideband_losses",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:663 sideband_losses",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:666 sideband_losses",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:824 garbled_capabilities",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:834 garbled_capabilities",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:883 no_answer",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:97 bring_up"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#func_seed1",
+   "ucie_repo/results/ucie_adapter_tests.json#func_seed2",
+   "ucie_repo/results/ucie_adapter_tests.json#func_seed3",
+   "ucie_repo/results/ucie_adapter_tests.json#func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected. sideband_losses had failed with seed 2 at 14:53 UTC: one garbled capability message whose single parity bit fitted by chance ended the link. The adapter now asks once more (file of 15:00), the new test garbled_capabilities checks it; seeds 1 to 3 and the full list of 42 tests have passed since (15:28)."
+ },
+ {
+  "id": "ucie",
+  "statement": "The link comes up in stages: nothing is sent before both sides are active, early requests wait and are not lost.",
+  "spec_line": 1064,
+  "verdict": "tested",
+  "tests": [
+   "tb/link/test_link.py:47 bring_up",
+   "ucie_repo/tb/ucie/adapter/link_rules.sv:19 assertion, all tests with the adapter"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#link_func",
+   "ucie_repo/results/ucie_adapter_tests.json#func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "ucie",
+  "statement": "Each AXI channel of each port has its own flow control: a blocked one does not stop the others, nothing is sent without credit.",
+  "spec_line": 3357,
+  "verdict": "tested",
+  "tests": [
+   "tb/link/test_link.py:200 blocked_port",
+   "tb/link/test_link.py:212 blocked_channel",
+   "tb/link/link_lib.py:342 check_credits",
+   "tb/link/link_lib.py:348 check_credits"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#link_func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "ucie",
+  "statement": "Every AXI command is answered with its own ID, user bits, status and last beat.",
+  "spec_line": 1314,
+  "verdict": "tested",
+  "tests": [
+   "tb/link/link_lib.py:394 check, all link tests",
+   "tb/link/link_lib.py:405 check, all link tests",
+   "tb/link/link_lib.py:411 check, all link tests",
+   "tb/hbf_die/npu_end.sv:312 checker of the NPU end",
+   "tb/hbf_die/npu_end.sv:293 checker of the NPU end"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#link_func",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "ucie",
+  "statement": "A dead link is reported on both dies and stays reported; a reset brings it back without leftovers.",
+  "spec_line": 971,
+  "verdict": "tested",
+  "tests": [
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:913 link_error",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:917 link_error",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:957 partner_reset",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:967 partner_reset",
+   "tb/link/test_link.py:279 link_lost"
+  ],
+  "results": [
+   "ucie_repo/results/ucie_adapter_tests.json#func",
+   "ucie_repo/results/ucie_adapter_tests.json#link_func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "ucie",
+  "statement": "The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",
+  "spec_line": 3366,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "Not built. The circuit speaks the basic profile and carries ID and USER in free bits; no test decodes the messages by the HBF profile. In the repository a partner with another profile is accepted without a word; the layout version of the link refuses it (lay/rtl_link/tb/link/test_link_model.py, other_profile, passed 12:19 UTC). Planned for the second round (round2.md, point 11, 15:42 UTC).",
+  "missing_test": "Bench tb/link: decode the flits of the base die with a model written from AoU 0.8 appendix D (sync message first, SYNC in every message, error message after a protocol error). A partner that announces another profile must be refused with a link error.",
+  "changed": "Stays none. The layout version of the link has a check of the partner since 11:52 UTC (errata of 12:51), the repository does not have it yet."
+ },
+ {
+  "id": "ucie",
+  "statement": "Hosts with other AXI data widths than 512 bits can be connected.",
+  "spec_line": 3360,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "Both ends of every bench have 512-bit ports. The notes call it \"not built (core can, 256 to 1024)\".",
+  "missing_test": "Bench tb/link with a host end of 256 and of 1,024 bits: pages and single 64-byte lines, read and written. Expected: all data, IDs and status codes right.",
+  "changed": "Checked, stays none."
+ },
+ {
+  "id": "ucie",
+  "statement": "The adapter manages the power states of the link (L1, L2).",
+  "spec_line": 999,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "Not built, the header of ucie_adapter.sv says so. No test shows what happens when the partner asks for L1 or L2. In the circuit the FDI then shows Retrain, and the state machine waits in S_TRAIN without a time limit (ucie_adapter_lsm.sv:134 and 253 to 256).",
+  "missing_test": "Bench ucie_repo/tb/ucie/adapter: the partner asks for L1 over the sideband, with and without flits under way. Expected: a defined answer (refused is allowed), the link stays or comes back to Active, no flit is lost, no link error.",
+  "changed": "Stays none. Found in the circuit: every state of the PHY other than Active counts as Retrain, without a time limit."
+ },
+ {
+  "id": "ucie",
+  "statement": "The bits for flit format 6 can be read in the UCIe Link Capability register.",
+  "spec_line": 1012,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "No such register exists in the adapter or in the die; format 6 is only announced in a sideband message.",
+  "missing_test": "Bench tb/hbf_die `func`: configuration read of the link capability register over the sideband. Expected: the bits for 256-byte latency-optimised flits with optional bytes are 1.",
+  "changed": "Checked, stays none."
+ },
+ {
+  "id": "always_on",
+  "statement": "Every register of table 15 is at its offset with its value, reserved places read 0, and only writable bits change.",
+  "spec_line": 2662,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:149 test_always_on_registers",
+   "tb/hbf_die/test_die.py:118 table of the expected values"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "always_on",
+  "statement": "STS tells whether the channel is ready for registers and for IO commands: 0x01 before the start, 0x61 when it runs, 0x41 when it cannot.",
+  "spec_line": 2709,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:31 test_power_up",
+   "tb/hbf_die/test_die.py:55 test_power_up",
+   "tb/hbf_die/test_die.py:763 test_ready"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "always_on",
+  "statement": "The registers answer at any time: before the core supplies are there, in a reset and beside a channel that hangs.",
+  "spec_line": 2721,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:27 test_power_up",
+   "tb/hbf_die/test_die.py:32 test_power_up",
+   "tb/hbf_die/test_die.py:971 test_silent_registers"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "always_on",
+  "statement": "The always-on registers are reached only with addr[23:20] = 0xF; anything else gets \"unsupported request\".",
+  "spec_line": 2661,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:363 test_sideband_packets (kind \"space\")"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "always_on",
+  "statement": "MADDR moves the MMIO registers of a channel to the address that the host has written.",
+  "spec_line": 2744,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:197 test_maddr",
+   "tb/hbf_die/test_die.py:199 test_maddr",
+   "tb/hbf_die/test_die.py:200 test_maddr"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "always_on",
+  "statement": "PMCSR and PMC in PCAP can be written and read back.",
+  "spec_line": 2756,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:149 test_always_on_registers"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "always_on",
+  "statement": "All always-on and MMIO registers are reached over the main band and over the sideband, with the same contents.",
+  "spec_line": 2926,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:686 test_both_ways",
+   "tb/hbf_die/test_die.py:668 test_both_ways",
+   "tb/hbf_die/test_die.py:149 test_always_on_registers",
+   "tb/hbf_csr/test_regs.py:303 always_on"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "always_on",
+  "statement": "VPR points to the list of voltages, and every entry has the format of 7.5 (tens, ones, tenths, hundredths).",
+  "spec_line": 2867,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:27 test_power_up",
+   "tb/hbf_die/test_die.py:29 test_power_up",
+   "tb/hbf_die/test_die.py:149 test_always_on_registers"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "sideband",
+  "statement": "Every register access of 32 or 64 bits, configuration or memory, gets exactly one completion with the right data, bytes and status.",
+  "spec_line": 2613,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:363 test_sideband_packets",
+   "tb/hbf_die/test_die.py:264 test_sideband_packets",
+   "tb/hbf_die/test_die.py:258 test_sideband_packets"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py parts"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "sideband",
+  "statement": "Unknown addresses, opcodes and poisoned data get \"unsupported request\"; packets with a wrong parity are dropped and reported.",
+  "spec_line": 2619,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:363 test_sideband_packets",
+   "tb/hbf_die/test_die.py:265 test_sideband_packets",
+   "tb/hbf_die/tb_parts.sv:324 test_parts_sideband",
+   "tb/hbf_die/test_die.py:412 test_sideband_errors"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py parts"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "test_sideband_errors has runs now: seeds 1 to 4 passed."
+ },
+ {
+  "id": "sideband",
+  "statement": "The sideband works on its own: main link down, main band in reset, channel silent.",
+  "spec_line": 2585,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:32 test_power_up",
+   "tb/hbf_die/test_die.py:597 test_link_error",
+   "tb/hbf_die/test_die.py:974 test_silent_registers",
+   "tb/hbf_die/test_die.py:987 test_silent_registers"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "sideband",
+  "statement": "Register packets and messages of the adapter share the wire: none gets lost, none is made up, all credits come back.",
+  "spec_line": 2598,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/tb_parts.sv:234 test_parts_sideband",
+   "tb/hbf_die/tb_parts.sv:301 test_parts_sideband",
+   "tb/hbf_die/tb_parts.sv:304 test_parts_sideband",
+   "ucie_repo/tb/ucie/adapter/test_ucie_adapter.py:856 foreign_packets",
+   "tb/hbf_die/test_die.py:1081 test_random",
+   "ucie_repo/tb/ucie/adapter/link_rules.sv:86 rule on the credits, all adapter tests"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py parts",
+   "ucie_repo/results/ucie_adapter_tests.json#func",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "sideband",
+  "statement": "The protocol layer reaches registers of the other die through mailbox registers in the adapter.",
+  "spec_line": 2607,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "Not built, neither in the adapter nor in the die. Nothing in the base die has to read registers of the host, so it may be meant for the host side only.",
+  "missing_test": "Bench tb/hbf_die `parts` or the adapter bench: write address and trigger of the mailbox over the FDI sideband. Expected: exactly one register request on the wire, and its completion stands in the mailbox.",
+  "changed": "Checked, stays none."
+ },
+ {
+  "id": "irq",
+  "statement": "The interrupt of a channel is high exactly as long as a cause is set that the mask lets through.",
+  "spec_line": 2137,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:502 interrupt",
+   "tb/hbf_csr/test_log.py:503 interrupt",
+   "tb/hbf_csr/test_log.py:507 interrupt"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs with three seeds cited (15:14 and 15:34 UTC); the checks are the same."
+ },
+ {
+  "id": "irq",
+  "statement": "The host clears causes one by one; a cause that comes in the same cycle is not lost.",
+  "spec_line": 2137,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_log.py:511 interrupt",
+   "tb/hbf_csr/test_log.py:515 interrupt",
+   "tb/hbf_csr/test_log.py:545 interrupt"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py log PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs with three seeds cited (15:14 and 15:34 UTC); the checks are the same."
+ },
+ {
+  "id": "irq",
+  "statement": "The level reaches the host for each channel on its own; a lost message is made up for.",
+  "spec_line": 2137,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:710 test_interrupt",
+   "tb/hbf_die/test_die.py:711 test_interrupt",
+   "tb/hbf_die/test_die.py:724 test_interrupt"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "irq",
+  "statement": "The interrupt works without the main link, falls in a reset of the channel and comes back if the cause is still there.",
+  "spec_line": 2137,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:735 test_interrupt",
+   "tb/hbf_die/test_die.py:738 test_interrupt",
+   "tb/hbf_die/test_die.py:739 test_interrupt"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "irq",
+  "statement": "With the real registers: start, link error and heat raise the interrupt at the host, clearing the cause ends it.",
+  "spec_line": 2137,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die_real.py:66 test_real_start",
+   "tb/hbf_die/test_die_real.py:69 test_real_start",
+   "tb/hbf_die/test_die_real.py:116 test_real_resets",
+   "tb/hbf_die/test_die_real.py:163 test_real_heat"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "The results file now only holds test_real_marks of this bench; the run of the three tests is in the log of 14:50 UTC."
+ },
+ {
+  "id": "resets",
+  "statement": "A pulse of 1 us on RESETBD_n or RESETSB_n is enough (tRSTW).",
+  "spec_line": 3524,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:98 test_steps_left_out",
+   "tb/hbf_die/test_die.py:107 test_steps_left_out",
+   "tb/hbf_die/test_die.py:901 test_power_down",
+   "tb/hbf_die/test_rst.py:281 test_rst_pins"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3"
+  ],
+  "why": "test_rst_pins passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "resets",
+  "statement": "Pulses shorter than 100 ns do nothing (tRSTF).",
+  "spec_line": 3530,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:88 test_steps_left_out",
+   "tb/hbf_die/test_die.py:94 test_steps_left_out",
+   "tb/hbf_die/test_die.py:105 test_steps_left_out",
+   "tb/hbf_die/test_rst.py:279 test_rst_pins"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3"
+  ],
+  "why": "test_rst_pins passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "resets",
+  "statement": "RESETBD_n resets every channel but not the sideband and the always-on registers; RESETSB_n resets everything.",
+  "spec_line": 771,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:108 test_steps_left_out",
+   "tb/hbf_die/test_die.py:906 test_power_down",
+   "tb/hbf_die/test_rst.py:296 test_rst_pins"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3"
+  ],
+  "why": "test_rst_pins passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "resets",
+  "statement": "Two resets may follow each other after only 1 us of high level (tRSTH); both are carried out.",
+  "spec_line": 3527,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_die/test_rst.py:248 test_rst_marks (second pulse 25 cycles or more behind the first)",
+   "tb/hbf_die/tb_rst.sv:212 rule: a reset that was asked for takes place"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3"
+  ],
+  "why": "Checked: RESETBD_n twice with 27 cycles between (rst bench, seeds 1 to 6, 100 and 200 MHz), and with the real flash channel a RESETSB_n that ends a start just begun by RESETBD_n. Never checked: RESETSB_n low, high for 1 us, and low again.",
+  "missing_test": "Bench tb/hbf_die `rst` and `func`: two pulses of 1 us on RESETSB_n with 1 us of high level between them, reference clock 100 and 200 MHz. Expected: both carried out, the sideband answers after the second, CAUSE = 0, one clean start after RESETBD_n, READY.",
+  "changed": "Stays weak, but the gap is smaller than written: RESETBD_n twice and RESETBD_n right behind RESETSB_n are checked, at 100 and 200 MHz."
+ },
+ {
+  "id": "resets",
+  "statement": "After a reset at any moment every answered write can be read; what was under way is old or new, never something else.",
+  "spec_line": 3509,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:551 warm_resets, link_lost",
+   "tb/hbf_top/test_hbf_top.py:582 warm_resets",
+   "tb/hbf_die/test_die_real.py:105 test_real_resets",
+   "tb/hbf_blk/test_hbf_blk.py:1095 resets",
+   "tb/hbf_boot/test_hbf_boot.py:1180 reset_forgets_nothing"
+  ],
+  "results": [
+   "push_new/results/hbf_top_tests.json#tests.warm_resets",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "hbf_blk_tests.json#SEED=1-10 CASE=resets python tb/hbf_blk/run.py blk PL_LG=4",
+   "hbf_boot_tests.json#SEED=1-1 CASE='half_a_stop|reset_forgets|last_pair|silent|failing' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.warm_resets$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.link_lost$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs added; the results file now only holds test_real_marks of the bench with the real channel, the other run is in its log."
+ },
+ {
+  "id": "resets",
+  "statement": "After a reset the die starts by itself and shows READY and the ready bit again.",
+  "spec_line": 3511,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:110 test_steps_left_out",
+   "tb/hbf_die/test_die.py:111 test_steps_left_out",
+   "tb/hbf_die/test_die.py:470 test_bucr",
+   "tb/hbf_die/test_die_real.py:125 test_real_resets"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "The results file now only holds test_real_marks of the bench with the real channel, the other run is in its log."
+ },
+ {
+  "id": "resets",
+  "statement": "LOCKOUT and TMON.CES outlive every reset, also one before the first READY; only a loss of power clears them.",
+  "spec_line": 3769,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/review_rst.sv:205 test_review_100mhz, test_review_200mhz (real registers)",
+   "tb/hbf_die/review_rst.sv:211 test_review_100mhz, test_review_200mhz (real registers)",
+   "tb/hbf_die/tb_rst.sv:274 test_rst_marks, test_rst_clock, test_rst_random",
+   "tb/hbf_die/tb_rst.sv:279 test_rst_marks, test_rst_clock, test_rst_random",
+   "tb/hbf_csr/test_regs.py:257 things_that_happen",
+   "tb/hbf_boot/test_hbf_therm.py:103 states",
+   "tb/hbf_die/test_die.py:834 test_heat",
+   "tb/hbf_top/test_hbf_top.py:623 reset_before_ready",
+   "tb/hbf_die/review_rst.sv:207 test_review_100mhz, test_review_200mhz (real registers)",
+   "tb/hbf_die/test_die_real.py:211 test_real_marks (BUCR 10, RESETBD_n, RESETSB_n)",
+   "tb/hbf_die/test_die_real.py:271 test_real_marks (0 after a loss of the supplies)"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py review",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=reset_before_ready python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "Was broken until 13:17: runs of 13:05 and 13:11 failed (every first reset after a start cleared LOCKOUT). The circuit was changed (level `lived` in hbf_aon), and both benches pass since 13:26. Still without a kept run: the complete channel (reset_before_ready). test_rst_random, test_rst_marks, test_rst_clock passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": "Much stronger now: test_real_marks shows it with the real registers and the real flash channel, before and after the first READY (passed 14:57 UTC); reset_before_ready has passed, too."
+ },
+ {
+  "id": "soft_reset",
+  "statement": "BUCR acts only with the key 0x484246 in bits 31:8; any other value and type 11 do nothing.",
+  "spec_line": 3112,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:703 reset_command",
+   "tb/hbf_top/test_hbf_top.py:596 warm_resets"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "push_new/results/hbf_top_tests.json#tests.warm_resets",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.warm_resets$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "soft_reset",
+  "statement": "The key field reads as 0.",
+  "spec_line": 3115,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:704 reset_command",
+   "tb/hbf_csr/test_regs.py:75 every_bit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs with three seeds cited (15:14 and 15:34 UTC); the checks are the same."
+ },
+ {
+  "id": "soft_reset",
+  "statement": "Type 00 resets PHY and adapter, 01 also the AXI layer, 10 the whole channel, and nothing else.",
+  "spec_line": 3118,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:465 test_bucr",
+   "tb/hbf_die/test_die.py:468 test_bucr",
+   "tb/hbf_die/test_die.py:473 test_bucr",
+   "tb/hbf_die/test_rst.py:142 test_rst_types"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3"
+  ],
+  "why": "test_rst_types passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "soft_reset",
+  "statement": "The write to BUCR is answered before the reset begins, over all three ways (main band, sideband, Set Feature).",
+  "spec_line": 3112,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:724 reset_command",
+   "tb/hbf_csr/test_cmd.py:722 reset_command",
+   "tb/hbf_die/tb_rst.sv:222 rule in all tests of the rst bench",
+   "tb/hbf_die/host.py:273 bucr (main band)",
+   "tb/hbf_die/host.py:276 bucr (sideband)"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "test_die.py:464 taken out, it checks CAUSE and not the answer; the answer over main band and sideband is checked in host.py."
+ },
+ {
+  "id": "soft_reset",
+  "statement": "Of two or more requests in a row none is lost, and no part is reset without being asked for.",
+  "spec_line": 3112,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_rst.py:175 test_rst_pairs",
+   "tb/hbf_die/test_rst.py:104 test_rst_random",
+   "tb/hbf_csr/test_cmd.py:747 reset_command",
+   "tb/hbf_csr/test_cmd.py:758 reset_command",
+   "tb/hbf_die/test_die.py:544 test_second_bucr",
+   "tb/hbf_die/test_die.py:546 test_second_bucr",
+   "tb/hbf_die/review_rst.sv:176 test_review_100mhz, test_review_200mhz"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py review"
+  ],
+  "why": "test_rst_pairs, test_rst_random passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
+  "missing_test": "",
+  "changed": "More evidence added. One remark: a type 00 that comes late in the answer time of a type 01 goes along with it and gets no answer time of its own; nothing is lost by that."
+ },
+ {
+  "id": "soft_reset",
+  "statement": "With the real AXI link core the traffic goes on after every type and after a link error, no credit and no command is lost.",
+  "spec_line": 3119,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_die/test_die_link.py:52 test_link_bucr",
+   "tb/hbf_die/test_die_link.py:87 test_link_error (no kept run)",
+   "tb/hbf_die/test_die_stack.py:75 test_stack (no run yet)"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py link NCH=2 RX_W=168 RX_AR=16 RX_AW=16"
+  ],
+  "why": "Only test_link_bucr has a kept run: one seed, always on a link without traffic, on files from before 07:00 with receive buffers of 16 commands (now 44). A link error and BUCR under traffic with the real link core have never run; all newer runs of the die use a stand-in for the link core.",
+  "missing_test": "Bench tb/hbf_die, `run.py stack NCH=2` on the present files (it waits in the queue): test_link_bucr and test_link_error with several seeds. Expected: no command lost after type 00, a new session without leftovers after 01, 10 and LinkError.",
+  "changed": "Stays weak; text made more exact."
+ },
+ {
+  "id": "power_up",
+  "statement": "With only the always-on supplies and the clock the sideband works, and the host reads the list of voltages in rising order.",
+  "spec_line": 3593,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:24 test_power_up",
+   "tb/hbf_die/test_die.py:27 test_power_up",
+   "tb/hbf_die/test_die.py:29 test_power_up",
+   "tb/hbf_die/test_die.py:33 test_power_up"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "power_up",
+  "statement": "Nothing starts before the host has written \"voltages are ready\" and RESETBD_n was low after that.",
+  "spec_line": 3602,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:37 test_power_up",
+   "tb/hbf_die/test_die.py:42 test_power_up",
+   "tb/hbf_die/test_die.py:76 test_steps_left_out",
+   "tb/hbf_die/test_die.py:80 test_steps_left_out",
+   "tb/hbf_die/test_die.py:83 test_steps_left_out"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "power_up",
+  "statement": "The start resets the core dies first, writes nothing into a new device before it is ready, and ends with valid tables.",
+  "spec_line": 3604,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/nand_full.sv:465 rule of the flash model, all start-up tests",
+   "tb/hbf_boot/test_hbf_boot.py:436 first_start",
+   "tb/hbf_boot/test_hbf_boot.py:438 first_start",
+   "tb/hbf_die/test_die_real.py:60 test_real_start",
+   "tb/hbf_boot/nand_full.sv:468 rule of the flash model, all start-up tests",
+   "tb/hbf_boot/test_hbf_boot.py:511 warm"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Two more lines added: the flash model has a rule for programs before the first RESET, and the warm start is checked."
+ },
+ {
+  "id": "power_up",
+  "statement": "READY rises only when the channels can take commands; before that flash commands get \"not ready\".",
+  "spec_line": 3605,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:46 test_power_up",
+   "tb/hbf_die/test_die.py:50 test_power_up",
+   "tb/hbf_die/test_die_real.py:55 test_real_start",
+   "tb/hbf_top/test_hbf_top.py:34 first_start",
+   "tb/hbf_top/test_hbf_top.py:33 first_start"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "push_new/results/hbf_top_tests.json#tests.first_start",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.first_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs added."
+ },
+ {
+  "id": "power_up",
+  "statement": "CATTRIP stays low until the start is over, even if the die is hot.",
+  "spec_line": 3607,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:812 test_heat",
+   "tb/hbf_die/test_die.py:814 test_heat",
+   "tb/hbf_boot/test_hbf_therm.py:128 states"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "power_up",
+  "statement": "It works with every reference clock from 100 to 200 MHz.",
+  "spec_line": 3494,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/host.py:120 reference clock of the die bench: 100, 160 or 200 MHz, drawn by the seed",
+   "tb/hbf_die/test_die.py:1041 test_random (start with READY)",
+   "tb/hbf_die/test_die.py:1064 test_random (READY stays)",
+   "tb/hbf_die/test_die.py:1081 test_random (registers after resets)",
+   "tb/hbf_die/test_rst.py:52 reference clock of the rst bench: 100, 167 or 200 MHz, drawn by the seed",
+   "tb/hbf_die/test_rst.py:279 test_rst_pins (seeds 5 and 6: 100 MHz)",
+   "tb/hbf_die/test_rst.py:281 test_rst_pins (seeds 5 and 6: 100 MHz)",
+   "tb/hbf_die/test_review_rst.py test_review_100mhz"
+  ],
+  "results": [
+   "work_hbf_die/func3r.log (test_random: seeds 4 to 8 passed, seed 9 stopped 9 ns after the begin of the simulation)",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py review"
+  ],
+  "why": "Seed 9 (160 MHz) stopped 9 ns after the begin of the simulation, long before the always-on supply comes (100 ns): a check in the stand-in for the flash channel looked at random start values. A fault of the bench, not of the circuit; the designer has repaired it (channel_light.sv, 15:42 UTC), all seeds are to run again. The real flash channel has only run at 200 MHz.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the whole die has now started and run at 100 MHz (seeds 5 and 6) and at 160 MHz (seed 7), too: test_random on the final circuit files, 15:27 to 15:36 UTC."
+ },
+ {
+  "id": "power_up",
+  "statement": "A full-size channel (128 planes, 69 blocks of 1,024 pages each) starts within BUCCAP.TO = 500 ms.",
+  "spec_line": 2968,
+  "verdict": "tested",
+  "tests": [
+   "lay/rtl_host/tb/hbf_boot/test_hbf_boot_time.py:71 start_times (within 10 % of the calculation)",
+   "lay/rtl_host/tb/hbf_boot/test_hbf_boot_time.py:97 start_times"
+  ],
+  "results": [
+   "lay/rtl_host/results/hbf_boot_tests.json#python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10",
+   "lay/rtl_host/results/hbf_boot_times.json#reset_to_run"
+  ],
+  "why": "New device 1.55 ms, contents given up 0.70 ms, after an orderly stop 8.40 ms, warm 0.24 ms, all within 10 % of a calculation (tR 2 us, tPROG 75 us, tERS 3 ms). The layout version has more registers on the way to the core dies, so it is the slower one. In the repository the kept run still shows \"failed\", because its test has the old formula.",
+  "missing_test": "",
+  "changed": "Upgraded from weak: the run at full size has passed (14:21 UTC) with the layout version of the circuit. Size in the text corrected: 69 blocks of 1,024 pages per plane, not 1,024 blocks."
+ },
+ {
+  "id": "power_up",
+  "statement": "READY tells the host that commands over UCIe are possible, so the links are trained by then.",
+  "spec_line": 3557,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "READY only looks at the flash channels. test_ready (test_die.py:761) sees READY rise before any host end is brought up (l. 766 to 768). Table 6 (l. 776) says \"ready to receive UCIe CMDS\". No decision says what is right.",
+  "missing_test": "Decide first. Then bench tb/hbf_die `func`: all channels run, the host end of one or of all links stays down for 100 us. Expected: READY as decided, and RUN, STS and the link register 0x300 show which link is missing.",
+  "changed": "Stays none; shown by test_die.py:761: READY rises there while no host end is out of its reset."
+ },
+ {
+  "id": "stop",
+  "statement": "With BUCC.EN = 0 no IO command is accepted: reads get 0x2, writes 0xD, registers go on working.",
+  "spec_line": 3074,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:382 not_ready",
+   "tb/hbf_csr/test_route.py:413 on_and_off",
+   "tb/hbf_wr/test_hbf_wr.py:690 stopped",
+   "tb/hbf_top/test_hbf_top.py:38 first_start"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "push_new/results/hbf_top_tests.json#tests.first_start",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.first_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "stop",
+  "statement": "After EN = 0 the pages under way are finished; SHST goes from 0 over 1 to 2, and 2 comes only when everything is saved.",
+  "spec_line": 3084,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:205 Bench.stop, used by service and others",
+   "tb/hbf_boot/test_hbf_boot.py:464 service",
+   "tb/hbf_top/test_hbf_top.py:72 stop_and_start",
+   "tb/hbf_top/test_hbf_top.py:74 stop_and_start",
+   "tb/hbf_die/test_die.py:879 test_power_down"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "push_new/results/hbf_top_tests.json#tests.stop_and_start",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.stop_and_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "stop",
+  "statement": "After SHST = 2 and power off every page is there again.",
+  "spec_line": 3629,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:477 service",
+   "tb/hbf_boot/test_hbf_boot.py:480 service",
+   "tb/hbf_top/test_hbf_top.py:77 stop_and_start",
+   "tb/hbf_top/test_hbf_top.py:88 stop_and_start",
+   "tb/hbf_die/test_die_real.py:144 test_real_resets"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "push_new/results/hbf_top_tests.json#tests.stop_and_start",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.stop_and_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "hbf_boot_protocol.json#rules as they are"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "More evidence: a model of the start and stop rules has no error in 31,710 and 217,752 states; newer runs added."
+ },
+ {
+  "id": "stop",
+  "statement": "A loss of power without a stop is told: data count as erased, wrong data never appear, the wear counts are kept.",
+  "spec_line": 3629,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:491 service",
+   "tb/hbf_boot/test_hbf_boot.py:492 service",
+   "tb/hbf_boot/test_hbf_boot.py:391 cuts, life",
+   "tb/hbf_top/test_hbf_top.py:92 stop_and_start",
+   "tb/hbf_top/test_hbf_top.py:97 stop_and_start"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "push_new/results/hbf_top_tests.json#tests.stop_and_start",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.stop_and_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "hbf_boot_protocol.json#rules as they are, with damaged pages"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "More evidence: a model of the start and stop rules, also with damaged pages; newer run added."
+ },
+ {
+  "id": "stop",
+  "statement": "EN = 1 during or after a stop brings the channel back without loss, and the copy of the stop is no longer believed.",
+  "spec_line": 3076,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:472 service (on again without loss of power)",
+   "tb/hbf_top/test_hbf_top.py:133 stop_taken_back",
+   "tb/hbf_boot/test_hbf_boot.py:215 used by service, half_a_stop, life",
+   "tb/hbf_boot/test_hbf_boot.py:1045 half_a_stop"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='half_a_stop|reset_forgets|last_pair|silent|failing' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.stop_taken_back$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "stop_taken_back has passed runs now."
+ },
+ {
+  "id": "stop",
+  "statement": "A fatal error of a channel shows in BUCSTS.BUCFS, and the channel does not run.",
+  "spec_line": 3088,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:171 state_of_the_hardware",
+   "tb/hbf_boot/test_hbf_boot.py:1302 silent",
+   "tb/hbf_die/test_die.py:762 test_ready"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_boot_tests.json#SEED=1-1 CASE='half_a_stop|reset_forgets|last_pair|silent|failing' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "stop",
+  "statement": "BUCSTS.RDY is 1 only while the channel accepts commands over the main band.",
+  "spec_line": 3094,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:171 state_of_the_hardware",
+   "tb/hbf_csr/test_regs.py:18 expected value",
+   "tb/hbf_top/test_hbf_top.py:36 first_start",
+   "tb/hbf_top/test_hbf_top.py:694 heat"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "push_new/results/hbf_top_tests.json#tests.first_start",
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.first_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer runs added."
+ },
+ {
+  "id": "stop",
+  "statement": "A stop at full size (128 planes, 69 blocks of 1,024 pages each) under full write load ends within BUCCAP.TO = 500 ms.",
+  "spec_line": 2971,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_boot/test_hbf_boot.py:1310 silent (own time limit of the block, small size)"
+  ],
+  "results": [
+   "hbf_boot_tests.json#SEED=1-1 CASE='half_a_stop|reset_forgets|last_pair|silent|failing' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2"
+  ],
+  "why": "Only calculated (about 5 ms) in the notes. All stops run with 16 planes, 8 blocks and shortened flash times, and nothing compares the time with 500 ms.",
+  "missing_test": "Bench tb/hbf_boot or tb/hbf_top with 128 planes, 69 blocks of 1,024 pages and real flash times: EN = 0 while every plane programs and a rewrite with erase is under way. Expected: SHST = 2 and the copy complete well before 500 ms.",
+  "changed": "Stays weak; size in the text corrected."
+ },
+ {
+  "id": "heat",
+  "statement": "Normal, light, severe and shutdown follow the thresholds RTT, LTT and STT with hysteresis in both directions.",
+  "spec_line": 4708,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:128 states",
+   "tb/hbf_boot/test_hbf_therm.py:134 states",
+   "tb/hbf_boot/test_hbf_therm.py:67 expected states"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "heat",
+  "statement": "Light and severe throttling can be switched off separately (TTTEMP bits 15 and 23).",
+  "spec_line": 3330,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:128 states",
+   "tb/hbf_boot/test_hbf_therm.py:56 expected states"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "heat",
+  "statement": "In normal mode nothing is slowed down.",
+  "spec_line": 4667,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:130 states",
+   "tb/hbf_top/test_hbf_top.py:678 heat"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "heat",
+  "statement": "Light throttling slows reads and programs down, every answer stays right, and full speed returns by itself.",
+  "spec_line": 4671,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:678 heat",
+   "tb/hbf_top/test_hbf_top.py:683 heat",
+   "tb/hbf_top/test_hbf_top.py:685 heat",
+   "tb/hbf_top/test_hbf_top.py:686 heat",
+   "tb/hbf_boot/test_hbf_therm.py:242 closed_loop",
+   "tb/hbf_boot/test_hbf_therm.py:252 closed_loop"
+  ],
+  "results": [
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "heat",
+  "statement": "Severe throttling: commands in flight end normally or with 0x9, then the ready signals fall and stay low until CATTRIP falls.",
+  "spec_line": 4679,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:429 severe",
+   "tb/hbf_csr/test_route.py:435 severe",
+   "tb/hbf_csr/test_route.py:463 severe",
+   "tb/hbf_csr/test_route.py:454 severe",
+   "tb/hbf_wr/test_hbf_wr.py:671 severe",
+   "tb/hbf_top/test_hbf_top.py:701 heat",
+   "tb/hbf_top/test_hbf_top.py:705 heat"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "heat",
+  "statement": "In severe throttling the host gets no credits until the die is cooler.",
+  "spec_line": 4683,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_csr/test_route.py:452 severe",
+   "tb/hbf_top/test_hbf_top.py:701 heat"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "push_new/results/hbf_top_tests.json#tests.heat"
+  ],
+  "why": "Only the cause is checked (the ready signals behind the link are low). No test looks at the credits in the flits: every run of the heat with a link uses a stand-in for the link core.",
+  "missing_test": "Bench tb/hbf_die `link` or `whole` with the real link core: full traffic, tj above STT. Count the credits in the flits to the host (link_lib.py can decode them). Expected: after the last answer no credit for AR, AW and W until CATTRIP falls, then traffic goes on without loss.",
+  "changed": "Checked, stays weak."
+ },
+ {
+  "id": "heat",
+  "statement": "Shutdown comes by itself: an orderly stop, a link error at the host, and all data are there after the next start.",
+  "spec_line": 4688,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:848 test_heat",
+   "tb/hbf_die/test_die.py:850 test_heat",
+   "tb/hbf_die/test_die_real.py:173 test_real_heat",
+   "tb/hbf_die/test_die_real.py:174 test_real_heat",
+   "tb/hbf_top/test_hbf_top.py:727 heat",
+   "tb/hbf_top/test_hbf_top.py:737 heat",
+   "tb/hbf_top/test_hbf_top.py:739 heat"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py real NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000",
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected; test_hbf_top.py:714 replaced (it checks the answers in severe throttling), l. 737 and 739 show the data after the next start."
+ },
+ {
+  "id": "heat",
+  "statement": "The temperature range leaves the die on two pins and in the register: 0 normal, 1 light, 2 severe, 3 shutdown.",
+  "spec_line": 555,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:825 test_heat",
+   "tb/hbf_die/test_die.py:852 test_heat"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "heat",
+  "statement": "TMON.LTMS is 1 in light throttling and 0 again in normal mode.",
+  "spec_line": 4657,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:171 state_of_the_hardware",
+   "tb/hbf_top/test_hbf_top.py:679 heat"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Newer run added."
+ },
+ {
+  "id": "cattrip",
+  "statement": "CATTRIP is low in normal and light, high in severe and shutdown, and stays high while the die stops because of the heat.",
+  "spec_line": 4649,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:128 states",
+   "tb/hbf_boot/test_hbf_boot.py:1230 cattrip_stays",
+   "tb/hbf_top/test_hbf_top.py:728 heat",
+   "tb/hbf_die/test_die.py:825 test_heat"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+   "push_new/results/hbf_top_tests.json#tests.heat",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same. Newer run added."
+ },
+ {
+  "id": "cattrip",
+  "statement": "The threshold can be programmed.",
+  "spec_line": 814,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:128 states",
+   "tb/hbf_boot/test_hbf_therm.py:55 expected states",
+   "tb/hbf_csr/test_regs.py:142 settings_reach_their_places"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "More evidence: the register itself reaches the block."
+ },
+ {
+  "id": "cattrip",
+  "statement": "One active-high pin for the whole die; it does not blink when a single channel is reset.",
+  "spec_line": 784,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:825 test_heat",
+   "tb/hbf_die/test_die.py:831 test_heat"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "cattrip",
+  "statement": "CATTRIP is low from the end of the reset until the start is over, also if a shutdown comes at that very moment.",
+  "spec_line": 3607,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:812 test_heat",
+   "tb/hbf_die/test_die.py:814 test_heat",
+   "tb/hbf_die/test_rst.py:365 test_rst_heat",
+   "tb/hbf_die/test_rst.py:372 test_rst_heat"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3"
+  ],
+  "why": "The first run of test_rst_heat (13:32) failed at an assertion in hbf_aon.sv that was one cycle too strict; it was changed at 13:34, and the test passes with 6 seeds since 13:40.",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "cattrip",
+  "statement": "TMON.CES keeps the event after CATTRIP has fallen; only the host clears it, by writing 0 to this bit.",
+  "spec_line": 3133,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_boot/test_hbf_therm.py:103 states",
+   "tb/hbf_boot/test_hbf_therm.py:128 states",
+   "tb/hbf_csr/test_regs.py:243 things_that_happen",
+   "tb/hbf_die/test_die.py:841 test_heat"
+  ],
+  "results": [
+   "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Line numbers corrected, the test file has grown; the checks are the same."
+ },
+ {
+  "id": "cattrip",
+  "statement": "The temperature sensors of the core dies may raise CATTRIP, too.",
+  "spec_line": 816,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "There is no path of its own from the core dies: the die has one input `tj`, described as the hottest sensor of the stack. Nobody has written down who builds this value. The specification says \"may\".",
+  "missing_test": "Once a path exists: bench tb/hbf_die `real`, a core die reports a temperature above STT while the base die is cool. Expected: CATTRIP, CES and severe throttling as with the own sensor. Until then write into the register description that `tj` has to include the core dies.",
+  "changed": "Stays none (\"may\", so not a duty). The input tj is meant as the hottest sensor of the whole stack (hbf_base_die.sv:42)."
+ },
+ {
+  "id": "power_up",
+  "statement": "If the core supplies fail or the host takes its word back, everything is held and READY falls; the next start needs the word and RESETBD_n again and does not believe the old tables.",
+  "spec_line": 3629,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:883 test_power_down",
+   "tb/hbf_die/test_die.py:891 test_power_down",
+   "tb/hbf_die/test_die.py:895 test_power_down",
+   "tb/hbf_die/test_die.py:920 test_power_down",
+   "tb/hbf_die/test_die.py:925 test_power_down",
+   "tb/hbf_die/test_die.py:933 test_power_down",
+   "tb/hbf_die/test_die.py:939 test_power_down",
+   "tb/hbf_die/test_rst.py:206 test_rst_tables",
+   "tb/hbf_die/test_rst.py:207 test_rst_tables",
+   "tb/hbf_die/tb_rst.sv:250 rule in all tests of the rst bench",
+   "tb/hbf_die/review_rst.sv:238 test_review_100mhz, test_review_200mhz"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py review"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: missing in the list."
+ },
+ {
+  "id": "ucie",
+  "statement": "A Retrain of the link costs time only: no command is lost, the session goes on.",
+  "spec_line": 999,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:570 test_link_error",
+   "tb/link/test_link.py:260 retrain",
+   "tb/link/test_link.py:263 retrain",
+   "tb/link/test_link.py:264 retrain"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "ucie_repo/results/ucie_adapter_tests.json#link_func"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: missing in the list."
+ },
+ {
+  "id": "heat",
+  "statement": "In severe throttling IO commands stop, but the registers still answer over the sideband.",
+  "spec_line": 4659,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:703 heat",
+   "tb/hbf_csr/test_route.py:460 severe",
+   "tb/hbf_die/test_die_real.py:169 test_real_heat"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: missing in the list."
+ },
+ {
+  "id": "power_up",
+  "statement": "READY stays high while a single channel is reset; its own STS tells the host which channel is ready.",
+  "spec_line": 983,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_die/test_die.py:463 test_bucr",
+   "tb/hbf_die/test_die.py:763 test_ready",
+   "tb/hbf_die/test_die.py:770 test_ready",
+   "tb/hbf_die/test_rst.py:136 test_rst_types",
+   "tb/hbf_die/test_die_real.py:100 test_real_resets"
+  ],
+  "results": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
+   "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
+   "work_hbf_die/real_old.log (14:50 UTC: test_real_start, test_real_resets, test_real_heat passed)"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: missing in the list."
+ },
+ {
+  "id": "heat",
+  "statement": "The host can read the temperature of the stack (0 to 105 C) through the IEEE 1500 instructions.",
+  "spec_line": 4631,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "The IEEE 1500 port is not built; it is planned for the second round (round2.md, point 10). The temperature can only be read in an own register (TEMP, 0x354) over UCIe, which a host of another maker does not know.",
+  "missing_test": "Once the port exists: read the instructions TEMPERATURE and CHANNEL_TEMPERATURE over the IEEE 1500 pins while tj goes from 0 to 105 C, also with the UCIe links down. Expected: the value of tj.",
+  "changed": "Added: missing in the list."
+ },
+ {
+  "id": "always_on",
+  "statement": "The pins STRAP[3:0] and CHIPID[2:0] reach the die: taken over at the start and readable in register 0x244.",
+  "spec_line": 786,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "The specification names only the pins, the register is our own. Every bench ties both to 0 (host.py:108, tb_rst.sv:65, review_rst.sv:41), and test_die.py masks register 0x244 with 0x7F. Two exchanged or missing wires would not show.",
+  "missing_test": "Bench tb/hbf_die `func`: STRAP = 0x5, CHIPID = 2 at power-up, read 0x244 in every channel, change the pins later, read again, also after RESETBD_n and RESETSB_n. Expected: bits 11:8 = 5 and 14:12 = 2, unchanged.",
+  "changed": "Added: missing in the list."
+ }
+]

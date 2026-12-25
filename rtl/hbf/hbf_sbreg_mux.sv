@@ -39,8 +39,8 @@ module hbf_sbreg_mux
     output logic            r_lp_cfg_crd,
     // this side: to send
     input  wire             t_valid,                    // stands with head and data until t_done
-    input  wire  [63:0]     t_head,
-    input  wire  [63:0]     t_data,
+    input  wire  [63:0]     t_head,                     // the two parities, [63:62], are put in here
+    input  wire  [63:0]     t_data,                     // 0 if the packet has none
     output logic            t_done,                     // one cycle: the last word is on its way to the PHY
     // received, in order
     output logic            x_valid,
@@ -57,8 +57,13 @@ module hbf_sbreg_mux
         return sb_has_data(op) ? W_LG'(SB_WORDS - 1) : W_LG'(1);
     endfunction
 
+    logic on;                                           // adp_on, a cycle later: it moves a lot in here, and hbf_rst gives it more time than that
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) on <= 1'b0;
+        else        on <= adp_on;
+
     logic a_vld, a_crd;
-    hbf_sync_iso #(.W(2)) u_iso (.on(adp_on), .d({a_lp_cfg_vld, a_lp_cfg_crd}), .q({a_vld, a_crd}));
+    hbf_sync_iso #(.W(2)) u_iso (.on, .d({a_lp_cfg_vld, a_lp_cfg_crd}), .q({a_vld, a_crd}));
 
     // ------------------------------------------------------------ to the PHY
     pkt_t             a_mem [SB_CREDITS];
@@ -70,13 +75,14 @@ module hbf_sbreg_mux
     logic [W_LG-1:0]  n;
     logic [CRD_W-1:0] crd;
     logic             a_any, t_any, go, own_nx, last;
+    logic [1:0]       t_par;                            // they stand in the second word, so there is time to make them
     pkt_t             cur;
     assign a_last = a_vld && a_n != '0 && a_n == a_end;
-    assign a_any  = a_wp != a_rp && adp_on;
+    assign a_any  = a_wp != a_rp && on;
     assign t_any  = t_valid && !t_done;
     assign go     = !busy && crd != '0 && (a_any || t_any);
     assign own_nx = t_any && !(a_any && turn);
-    assign cur    = own ? {t_data, t_head} : a_mem[a_rp[P_LG-1:0]];
+    assign cur    = own ? {t_data, t_par, t_head[61:0]} : a_mem[a_rp[P_LG-1:0]];
     assign last   = busy && n == last_word(cur[0][4:0]);
 
     always_ff @(posedge clk or negedge rst_n)
@@ -102,10 +108,10 @@ module hbf_sbreg_mux
             end
             if (last && !own) a_rp <= a_rp + 1'b1;
             t_done       <= last && own;
-            a_pl_cfg_crd <= last && !own && adp_on;
+            a_pl_cfg_crd <= last && !own && on;
             r_lp_cfg_vld <= busy;
             // off for much longer than a packet takes, so one that has started still ends
-            if (!adp_on) begin
+            if (!on) begin
                 a_n <= '0;
                 if (!(busy && !own)) begin a_wp <= '0; a_rp <= '0; end
             end
@@ -113,6 +119,7 @@ module hbf_sbreg_mux
     always_ff @(posedge clk) begin
         if (a_vld) a_mem[a_wp[P_LG-1:0]][a_n] <= a_lp_cfg;
         r_lp_cfg <= cur[n];
+        t_par    <= {^t_data, ^t_head[61:0]};
     end
 
     // ------------------------------------------------------------ from the PHY
@@ -130,8 +137,8 @@ module hbf_sbreg_mux
     // Found out when a packet comes and kept with it, so nothing waits for its header to be read out of the memory again:
     logic [SB_CREDITS-1:0]           x_void, x_mine;    // it goes to nobody; to this side
     logic [SB_CREDITS-1:0][W_LG-1:0] x_len;             // its last word
-    logic [CRD_W-1:0] owed, give;                       // credits: the adapter still has; to be given to the PHY
-    logic             free, freed;                      // this packet's credit is given back by us; a cycle ago
+    logic [CRD_W-1:0] owed, freed, give;                // credits: the adapter still has; come back from here; to be given to the PHY
+    logic             free;                             // this packet's credit is given back by us
     pkt_t             x;
     sb_hdr_t          wh;                               // the word as the first one of a header
     assign x_last = w_vld && x_n != '0 && x_n == x_end;
@@ -148,13 +155,13 @@ module hbf_sbreg_mux
     assign x_valid = x_any && mine;
     assign x_head  = {x[1], x[0]};
     assign x_data  = x_len[x_rp[P_LG-1:0]] != W_LG'(1) ? {x[3], x[2]} : '0;
-    assign free    = x_bad || (x_any && (mine ? x_pop : !adp_on));
+    assign free    = x_bad || (x_any && (mine ? x_pop : !on));
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             x_wp <= '0; x_rp <= '0; x_n <= '0; x_end <= '0; y_n <= '0;
             owed <= '0; give <= '0; r_lp_cfg_crd <= 1'b0; a_pl_cfg_vld <= 1'b0;
-            doubt <= 1'b0; freed <= 1'b0; w_vld <= 1'b0;
+            doubt <= 1'b0; freed <= '0; w_vld <= 1'b0;
         end else begin
             w_vld <= r_pl_cfg_vld;
             if (w_vld) begin
@@ -164,15 +171,16 @@ module hbf_sbreg_mux
                 if (x_last) doubt <= !sure && (doubt || !fine);
             end
             a_pl_cfg_vld <= 1'b0;
-            if (x_any && !mine && adp_on) begin
+            if (x_any && !mine && on) begin
                 a_pl_cfg_vld <= 1'b1;
                 y_n          <= y_last ? '0 : y_n + 1'b1;
             end else y_n <= '0;
-            if (free || (x_any && !mine && adp_on && y_last)) x_rp <= x_rp + 1'b1;
+            if (free || (x_any && !mine && on && y_last)) x_rp <= x_rp + 1'b1;
 
-            owed  <= adp_on ? owed + CRD_W'(x_any && !mine && y_last) - CRD_W'(a_crd) : '0;
-            freed <= free;                              // a credit is in no hurry, and this was the longest way
-            give  <= give + CRD_W'(freed) + CRD_W'(a_crd) + (adp_on ? '0 : owed) - CRD_W'(give != '0);
+            // a credit is in no hurry, and the way from the packet to `give` in one cycle would be the longest in here
+            owed  <= on ? owed + CRD_W'(x_any && !mine && y_last) - CRD_W'(a_crd) : '0;
+            freed <= CRD_W'(free) + (on ? '0 : owed);
+            give  <= give + freed + CRD_W'(a_crd) - CRD_W'(give != '0);
             r_lp_cfg_crd <= give != '0;
         end
     always_ff @(posedge clk) begin
@@ -197,6 +205,7 @@ module hbf_sbreg_mux
     a_crd_max: assert property (@(posedge clk) disable iff (!rst_n || !began) crd <= CRD_W'(SB_CREDITS));
     a_a_room:  assert property (@(posedge clk) disable iff (!rst_n || !began) a_vld |-> (P_LG+1)'(a_wp - a_rp) < (P_LG+1)'(SB_CREDITS));
     a_x_room:  assert property (@(posedge clk) disable iff (!rst_n || !began) w_vld |-> (P_LG+1)'(x_wp - x_rp) < (P_LG+1)'(SB_CREDITS));
+    a_par:     assert property (@(posedge clk) disable iff (!rst_n || !began) busy && own && n == W_LG'(1) |-> t_par == {^t_data, ^t_head[61:0]});
     // whoever holds a credit of the PHY: packets here, at the adapter, on the way back
     a_owed:    assert property (@(posedge clk) disable iff (!rst_n || !began)
         4'((P_LG+1)'(x_wp - x_rp)) + 4'(owed) + 4'(freed) + 4'(give) <= 4'(SB_CREDITS));

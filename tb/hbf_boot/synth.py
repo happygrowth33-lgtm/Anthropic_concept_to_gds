@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FLOW = Path(os.environ.get("FLOW_ROOT", ROOT / "build/flow"))
 NODE, PS = "asap7", 1000
 PKG = ["hbf/hbf_pkg", "hbf/hbf_mgt_pkg"]
-UNITS = {"hbf_boot": (["hbf_ecc/bch_code_pkg", "hbf_ecc/bch_enc", "hbf_ecc/bch_dec", "hbf/hbf_boot_pkg", "hbf/hbf_boot_io", "hbf/hbf_boot_tab",
-                       "hbf/hbf_boot"], "PL_LG 7"),
+UNITS = {"hbf_boot": (["hbf/hbf_boot_pkg", "hbf/hbf_boot_io", "hbf/hbf_boot_tab", "hbf/hbf_boot"], "PL_LG 7"),
+         "hbf_boot_dat": (["hbf_ecc/bch_code_pkg", "hbf_ecc/bch_enc", "hbf_ecc/bch_dec_seq", "hbf/hbf_boot_pkg", "hbf/hbf_boot_dat"], "PL_LG 7"),
          "hbf_therm": (["hbf/hbf_therm"], "")}
 
 

@@ -1,8 +1,8 @@
 """Rate and latency of one complete channel, everything switched on -> results/hbf_top_rate.json.
 
-The pages are written over the four ports first. Rate: beats that the host takes in a window in the middle of the traffic; the
-link brings 192 bytes per ns. The first and the last tenth of the time do not count: the buffers fill and run empty.
-The host has 64 reads per port under way at most, as many as the link hands on (BUCCAP.MOCS = 256 commands per channel).
+16 pages of one block of every plane are written over the four ports first. Rate: beats that the host takes in a window in the middle
+of the traffic; the link brings 192 bytes per ns. The first and the last tenth of the time do not count: the buffers fill and run
+empty. The host has 64 reads per port under way at most, as many as the link hands on (BUCCAP.MOCS = 256 commands per channel).
 """
 import json
 import os
@@ -22,7 +22,8 @@ OPEN = 64
 
 def note(**row):
     """One row per name, planes, stages and array time; the last run counts."""
-    row = {**row, "planes": NP, "stages": STAGES, "tr_ns": TR, "command": os.environ["COMMAND"]}
+    row = {**row, "planes": NP, "stages": STAGES, "tr_ns": TR, "command": os.environ["COMMAND"],
+           "sources": os.environ["SOURCES"], "rtl": os.environ["CIRCUITS"]}
     key = lambda r: (r["name"], r["planes"], r["stages"], r["tr_ns"], str(r.get("open_reads_per_port")))
     have = json.loads(OUT.read_text()) if OUT.exists() else []
     have = sorted([r for r in have if key(r) != key(row)] + [row], key=key)
@@ -31,13 +32,13 @@ def note(**row):
 
 
 async def filled(dut, **cfg):
-    """A channel with one block of every plane written, after the tables have been copied: hbf_boot borrows planes for that,
+    """A channel with 16 pages in every plane, after the tables have been copied: hbf_boot borrows planes for that,
     twice after a start and then every 4.9 hours."""
     h = await Host(dut, cfg_tr=200, cfg_tprog=100, cfg_ters=200, **cfg).power_up()
     await h.enable()
     await h.tables_saved()
     await h.set(cfg_tprog=600, cfg_ters=900)
-    pages = rows(0, range(NP))
+    pages = rows(0, range(NP), range(min(PAGES, 16)))
     await h.play(writes=[c for page in pages for c in h.unit(page, port=page & 3)])
     await h.check()
     await h.set(cfg_tr=TR, cfg_rate=LINK, cfg_r_cmds=OPEN)
@@ -68,7 +69,8 @@ def rate(reads):
 @cocotb.test()
 async def rates(dut):
     h, pages = await filled(dut)
-    for kind, retry_host, n in (("stripe", 1, OPEN), ("stripe", 0, OPEN), ("runs", 1, OPEN), ("runs", 0, OPEN), ("single", 1, OPEN), ("single", 1, 0)):
+    for kind, retry_host, n in (("stripe", 1, OPEN), ("stripe", 0, OPEN), ("runs", 1, OPEN), ("runs", 0, OPEN),
+                                ("single", 1, OPEN), ("single", 1, 0)):
         await h.wr("RDCFG", 0x530 | retry_host)
         await h.set(cfg_r_cmds=n)
         reads = order(h, kind, pages if kind != "single" else pages[:NP if n else 8 * NP])
@@ -121,7 +123,8 @@ async def beside_registers(dut):
         reads = order(h, "stripe", pages)
         if name != "alone":
             for k in range(48):
-                reads.insert(h.rng.randrange(len(reads)), Read(h.rng.randrange(4), 0x3FFF, (1 << 8 if k & 1 else 0x350 << 8) | (4 if k & 1 else 0x20), k & 1, 2 if k & 1 else 6))
+                addr = 1 << 8 | 4 if k & 1 else 0x350 << 8 | 0x20           # a log page, a register
+                reads.insert(h.rng.randrange(len(reads)), Read(h.rng.randrange(4), 0x3FFF, addr, k & 1, 2 if k & 1 else 6))
         await h.play(reads, wait=False)
         n = 0
         while name != "alone" and int(dut.busy_r.value):

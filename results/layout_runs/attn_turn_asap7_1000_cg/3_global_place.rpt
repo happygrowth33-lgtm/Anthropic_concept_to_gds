@@ -1,0 +1,148 @@
+
+==========================================================================
+global place report_tns
+--------------------------------------------------------------------------
+tns max -383002.44
+
+==========================================================================
+global place report_wns
+--------------------------------------------------------------------------
+wns max -288.99
+
+==========================================================================
+global place report_worst_slack
+--------------------------------------------------------------------------
+worst slack max -288.99
+
+==========================================================================
+global place report_clock_min_period
+--------------------------------------------------------------------------
+clk period_min = 0.00 fmax = inf
+io period_min = 0.00 fmax = inf
+
+==========================================================================
+global place report_checks -path_delay min
+--------------------------------------------------------------------------
+Startpoint: g_y_i[1] (input port clocked by io)
+Endpoint: gt_y[1] (output port clocked by io)
+Path Group: io
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                        200.00  200.00 ^ input external delay
+     2   14.51   40.00    0.00  200.00 ^ g_y_i[1] (in)
+                                         g_y_i[1] (net)
+                 75.17   11.10  211.10 ^ _0333_/A (BUFx12f_ASAP7_75t_R)
+     1   25.91   29.49   37.27  248.37 ^ _0333_/Y (BUFx12f_ASAP7_75t_R)
+                                         gt_y[1] (net)
+                 31.62    4.22  252.59 ^ gt_y[1] (out)
+                                252.59   data arrival time
+
+                  0.00    0.00    0.00   clock io (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                          0.00    0.00   clock reconvergence pessimism
+                       -200.00 -200.00   output external delay
+                               -200.00   data required time
+-----------------------------------------------------------------------------
+                               -200.00   data required time
+                               -252.59   data arrival time
+-----------------------------------------------------------------------------
+                                452.59   slack (MET)
+
+
+
+==========================================================================
+global place report_checks -path_delay max
+--------------------------------------------------------------------------
+Startpoint: g_y_i[50] (input port clocked by io)
+Endpoint: g_y_o[50] (output port clocked by io)
+Path Group: path delay
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                        200.00  200.00 v input external delay
+     2   15.94   40.00    0.00  200.00 v g_y_i[50] (in)
+                                         g_y_i[50] (net)
+                 81.00   12.93  212.93 v np_r2450/A (BUFx12f_ASAP7_75t_R)
+     1   18.70   15.31   37.98  250.91 v np_r2450/Y (BUFx12f_ASAP7_75t_R)
+                                         np_r2450_n (net)
+                 68.91   21.03  271.93 v np_r2449/A (BUFx12f_ASAP7_75t_R)
+     1   18.70   14.76   35.49  307.42 v np_r2449/Y (BUFx12f_ASAP7_75t_R)
+                                         np_r2449_n (net)
+                 68.69   21.00  328.43 v np_r2448/A (BUFx12f_ASAP7_75t_R)
+     1   13.11   13.51   34.45  362.88 v np_r2448/Y (BUFx12f_ASAP7_75t_R)
+                                         np_r2448_n (net)
+                 36.73   10.60  373.48 v _0329_/A (BUFx12f_ASAP7_75t_R)
+     1   25.72   24.11   32.06  405.54 v _0329_/Y (BUFx12f_ASAP7_75t_R)
+                                         g_y_o[50] (net)
+                 25.84    3.45  408.99 v g_y_o[50] (out)
+                                408.99   data arrival time
+
+                        320.00  320.00   max_delay
+                       -200.00  120.00   output external delay
+                                120.00   data required time
+-----------------------------------------------------------------------------
+                                120.00   data required time
+                               -408.99   data arrival time
+-----------------------------------------------------------------------------
+                               -288.99   slack (VIOLATED)
+
+
+
+==========================================================================
+global place report_checks -unconstrained
+--------------------------------------------------------------------------
+Startpoint: g_y_i[50] (input port clocked by io)
+Endpoint: g_y_o[50] (output port clocked by io)
+Path Group: path delay
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                        200.00  200.00 v input external delay
+     2   15.94   40.00    0.00  200.00 v g_y_i[50] (in)
+                                         g_y_i[50] (net)
+                 81.00   12.93  212.93 v np_r2450/A (BUFx12f_ASAP7_75t_R)
+     1   18.70   15.31   37.98  250.91 v np_r2450/Y (BUFx12f_ASAP7_75t_R)
+                                         np_r2450_n (net)
+                 68.91   21.03  271.93 v np_r2449/A (BUFx12f_ASAP7_75t_R)
+     1   18.70   14.76   35.49  307.42 v np_r2449/Y (BUFx12f_ASAP7_75t_R)
+                                         np_r2449_n (net)
+                 68.69   21.00  328.43 v np_r2448/A (BUFx12f_ASAP7_75t_R)
+     1   13.11   13.51   34.45  362.88 v np_r2448/Y (BUFx12f_ASAP7_75t_R)
+                                         np_r2448_n (net)
+                 36.73   10.60  373.48 v _0329_/A (BUFx12f_ASAP7_75t_R)
+     1   25.72   24.11   32.06  405.54 v _0329_/Y (BUFx12f_ASAP7_75t_R)
+                                         g_y_o[50] (net)
+                 25.84    3.45  408.99 v g_y_o[50] (out)
+                                408.99   data arrival time
+
+                        320.00  320.00   max_delay
+                       -200.00  120.00   output external delay
+                                120.00   data required time
+-----------------------------------------------------------------------------
+                                120.00   data required time
+                               -408.99   data arrival time
+-----------------------------------------------------------------------------
+                               -288.99   slack (VIOLATED)
+
+
+
+==========================================================================
+global place report_power
+--------------------------------------------------------------------------
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Combinational          1.43e-03   2.53e-03   4.34e-06   3.96e-03 100.0%
+Clock                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  1.43e-03   2.53e-03   4.34e-06   3.96e-03 100.0%
+                          36.0%      63.9%       0.1%

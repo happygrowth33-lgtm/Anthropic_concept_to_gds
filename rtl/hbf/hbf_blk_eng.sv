@@ -1087,9 +1087,10 @@ module hbf_blk_eng
             if (er_ready)           er_valid <= 1'b0;
             if (st == SEP && hit_v) er_valid <= 1'b1;
 
-            // the next plane that wants something; not while a step may still change what one wants
-            if (!ej_v || ej_mark || (go_o && o_g == 3'd4)) sc_ok <= 1'b0;
-            else if (!(st != IDLE && kind == K_SCRUB))     sc_ok <= want[sc_p];
+            // the next plane that wants something; not while a step may still change what one wants. A job for zones that
+            // do not exist looks for nothing: `want` may be left over from a Secure Erase that a reset has ended
+            if (!ej_v || ej_mark || ej_bad || (go_o && o_g == 3'd4)) sc_ok <= 1'b0;
+            else if (!(st != IDLE && kind == K_SCRUB))               sc_ok <= want[sc_p];
         end
     always_ff @(posedge clk) begin
         if (ad_take && ad_op == AD_ERASE) begin

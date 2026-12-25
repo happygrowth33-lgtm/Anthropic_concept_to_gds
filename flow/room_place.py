@@ -16,7 +16,9 @@ neighbour at a port), and what is late or nearly late gets a spring of its own b
 Repeaters: they come later, but their room is kept free from round 4 on: one for every HOP um on the way from the driver of a net to its farthest pin. (Without
 that the second pass had to throw gates out of the crowded channels, up to 107 um aside, and ways that fitted before were 1,100 ps late.)
 `again`: once more with the real repeaters, which the tools have put onto the wires and therefore over the macros. It starts from the places as they
-are, in one round. A repeater may slide along its wire nearly for nothing, a gate or register pays three times for its move.
+are, in one round. A repeater may slide along its wire nearly for nothing, a gate or register pays three times for its move, a cell of the clock tree 25 times.
+With a list of heights the registers in it, and the gates and repeaters that serve nobody else, are first placed anew among all the others: for what the springs
+of the first placement have pulled away from its height (the sense unit of hbf_rd_core: 97 of 104 registers 200 to 600 um too high).
 """
 import os, re, sys, time
 import numpy as np
@@ -69,12 +71,13 @@ for i in range(NX):
     table[i * NY:(i + 1) * NY] = np.argpartition(d, NEAR - 1, axis=1)[:, :NEAR]
 
 # ---------------------------------------------------------------- wished heights
-lo, hi = np.full(n, -1e9), np.full(n, 1e9)
+lo, hi, xlo, xhi = np.full(n, -1e9), np.full(n, 1e9), np.full(n, -1e9), np.full(n, 1e9)
 if WIN not in ("", "-"):
     for line in open(WIN):
         w = line.split("#")[0].split()
         if len(w) < 3: continue
         pat = re.compile(w[2]); hit = np.array([bool(pat.search(x)) for x in names]); lo[hit], hi[hit] = float(w[0]), float(w[1])
+        if len(w) > 4: xlo[hit], xhi[hit] = float(w[3]), float(w[4])                        # and from left to right
         print(f"room_place: {hit.sum()} cells {w[2]} between {w[0]} and {w[1]} um", flush=True)
 
 
@@ -143,12 +146,13 @@ def report(arr, slack):
     for s, c, t in seen.values(): print(f"room_place: {s:7.0f} ps {c:5d}  {t}")
 
 
-def solve(pos, fixed, target, stiff, wish):
-    """One axis: minimum of the bound-to-bound springs of all nets and of the springs to the targets, by conjugate gradients from pos."""
+def solve(pos, fixed, target, stiff, wish, pc=pc, mov=mov, even=None):
+    """One axis: minimum of the bound-to-bound springs of all nets and of the springs to the targets, by conjugate gradients from pos. Pins with mov 0, pc -1 stand still.
+    even: nets with an ordinary spring, which spreads the repeaters of a chain evenly (the others pull with the same force at every length)."""
     p = np.where(mov, pos[pc], fixed); o = np.lexsort((p, pn)); first, last = o[ptr[:-1]], o[ptr[1:] - 1]
     inner = np.ones(len(pn), bool); inner[first] = inner[last] = False; k = np.flatnonzero(inner)
     i = np.r_[first, k, k]; j = np.r_[last, first[pn[k]], last[pn[k]]]
-    w = 1.0 / ((deg[pn[i]] - 1) * np.maximum(np.abs(p[i] - p[j]), 0.5)); k = np.flatnonzero(weight > 0.05)
+    d = np.maximum(np.abs(p[i] - p[j]), 0.5); w = 1.0 / ((deg[pn[i]] - 1) * (d if even is None else np.where(even[pn[i]], HOP, d))); k = np.flatnonzero(weight > 0.05)
     if len(k): i, j, w = np.r_[i, dr[k]], np.r_[j, sk[k]], np.r_[w, weight[k] / np.maximum(np.abs(p[dr[k]] - p[sk[k]]), 2.0)]
     ci, cj = pc[i], pc[j]; both = (ci >= 0) & (cj >= 0) & (ci != cj); one = (ci >= 0) != (cj >= 0)
     c = np.where(ci >= 0, ci, cj)[one]; f = np.where(ci >= 0, p[j], p[i])[one]
@@ -185,10 +189,13 @@ def coming(x, y):
     return ax[k] + np.sign(ex[k]) * u, ay[k] + np.sign(ey[k]) * v, np.where(up, d < Y[k], d >= X[k])
 
 
-def rooms(x, y, limit, turns, more=None):
-    """A bin for every cell, no bin fuller than limit x cap at the end; prices are kept for the next call. more: repeaters to come, which only take room."""
-    global price
-    w0, w1, ar, along, whole = size[:, 0], size[:, 1], area, None, len(x)
+def rooms(x, y, limit, turns, more=None, only=None):
+    """A bin for every cell, no bin fuller than limit x cap at the end; prices are kept for the next call. more: repeaters to come, which only take room.
+    only: the cells to be placed; the others keep the bins of the last call. Returns the new places, what is still too full, and the number of cells moved for that."""
+    global price, where
+    w0, w1, ar, whole, c = size[:, 0], size[:, 1], area, len(x), cap * limit; what = (isrep, dear, DX0, DY0, SX0, SX1, SY0, SY1) if AGAIN else None
+    if only is not None:
+        c = np.maximum(c - np.bincount(where[~only], area[~only], len(box)), 1e-3); x, y, w0, w1, ar, *what = (v[only] for v in (x, y, w0, w1, ar, *what)); whole = len(x); keep_price, price = price, np.zeros(len(box))
     if more is not None:
         m = len(more[0]); x, y = np.r_[x, more[0]], np.r_[y, more[1]]; w0, w1, ar = np.r_[w0, np.full(m, REPEATER[0])], np.r_[w1, np.zeros(m)], np.r_[ar, np.full(m, REPEATER[1])]
         fx, fy = np.ones(len(x)), np.ones(len(x)); fx[whole:], fy[whole:] = np.where(more[2], 1.0, 0.2), np.where(more[2], 0.2, 1.0)
@@ -196,18 +203,22 @@ def rooms(x, y, limit, turns, more=None):
     for q in range(0, N, 8192):
         s = slice(q, q + 8192); b = box[cand[s]]; hw = (w0[s] / 2)[:, None]; X, Y = x[s, None], y[s, None]
         nx = np.clip(X, np.minimum(b[..., 0] + hw, b[..., 2]), np.maximum(b[..., 2] - hw, b[..., 0])); ny = np.clip(Y, b[..., 1], b[..., 3]); ex, ey = np.abs(nx - X), np.abs(ny - Y)
-        if more is not None: c = ex * fx[s, None] + ey * fy[s, None]
+        if more is not None: e = ex * fx[s, None] + ey * fy[s, None]
         elif AGAIN:
             off = lambda v, lo, hi: np.maximum(0, np.maximum(lo[s, None] - v, v - hi[s, None]))                  # to the driver, and to the box of the loads
-            c = np.where(isrep[s, None], off(nx, DX0, DX0) + off(ny, DY0, DY0) + off(nx, SX0, SX1) + off(ny, SY0, SY1) + 0.15 * (ex + ey), 3 * (ex + ey))
-        else: c = ex + ey
-        d[s] = c + 1e4 * (w0[s, None] > b[..., 2] - b[..., 0] - TAPS)             # a repeater of 1.19 um does not fit into a piece of 1.08
-    d -= np.minimum(d.min(1, keepdims=True), 1e3); c = cap * limit
-    me = np.arange(N); take = np.argmin(d + price[cand].astype(np.float32), 1); step = 2.0
+            rep, pay, dx, dy, sx0, sx1, sy0, sy1 = what
+            e = np.where(rep[s, None], off(nx, dx, dx) + off(ny, dy, dy) + off(nx, sx0, sx1) + off(ny, sy0, sy1) + 0.15 * (ex + ey), pay[s, None] * (ex + ey))
+        else: e = ex + ey
+        d[s] = e + 1e4 * (w0[s, None] > b[..., 2] - b[..., 0] - TAPS)             # a repeater of 1.19 um does not fit into a piece of 1.08
+    d -= np.minimum(d.min(1, keepdims=True), 1e3)
+
+    def cheapest(who):
+        p = price.astype(np.float32); return np.concatenate([np.argmin(d[w] + p[cand[w]], 1) for w in np.array_split(who, len(who) // 8192 + 1)])
+    me = np.arange(N); take = cheapest(me); step = 2.0
     for t in range(turns):
         load = np.bincount(cand[me, take], ar, len(box)); over = load / c - 1
         price = np.maximum(0, price + step * np.clip(over, -0.5, 1.5)); step = max(0.15, step * 0.96)
-        some = np.flatnonzero(rng.random(N) < 0.35); take[some] = np.argmin(d[some] + price[cand[some]].astype(np.float32), 1)
+        some = np.flatnonzero(rng.random(N) < 0.35); take[some] = cheapest(some)
     # what is still too full gives cells away to bins with room, the cheapest moves first
     at = cand[me, take]; load = np.bincount(at, ar, len(box)); moved = 0
     for s in np.argsort(-(load / c)) if more is None else ():
@@ -221,9 +232,36 @@ def rooms(x, y, limit, turns, more=None):
             o = cand[i]; ok = np.flatnonzero((load[o] + ar[i] <= c[o]) & (d[i] < 9e3))
             if len(ok): k = o[ok[np.argmin(d[i][ok])]]; at[i] = k; load[s] -= ar[i]; load[k] += ar[i]; moved += 1
     left = np.maximum(0, load - c).sum() / ar.sum(); at, x, y = at[:whole], x[:whole], y[:whole]
-    b = box[at]; m = np.minimum(size[:, 0] / 2, (b[:, 2] - b[:, 0]) / 2); nx = np.clip(x, b[:, 0] + m, b[:, 2] - m)
+    if only is None: where = at
+    else: where[only] = at; price = keep_price
+    w0, w1 = w0[:whole], w1[:whole]; b = box[at]; m = np.minimum(w0 / 2, (b[:, 2] - b[:, 0]) / 2); nx = np.clip(x, b[:, 0] + m, b[:, 2] - m)
     stay = AGAIN & (np.abs(nx - x) <= m + 1e-3) & (x - m >= piece[at, 0] - 1e-3) & (x + m <= piece[at, 1] + 1e-3)      # between two bins of the same row: nothing wrong with that
-    return np.where(stay, x, nx), np.clip(y, b[:, 1] + size[:, 1] / 2, b[:, 3] - size[:, 1] / 2), left, moved
+    return np.where(stay, x, nx), np.clip(y, b[:, 1] + w1 / 2, b[:, 3] - w1 / 2), left, moved
+
+
+def back(x, y, at, stay, least=12.0):
+    """Cells that a crowd has pushed far away from all their neighbours, one channel further or more, go back to the free room nearest to the best place for their wires."""
+    used = np.bincount(at, area, len(box)); pins = np.flatnonzero(mov); pins = pins[np.argsort(pc[pins], kind="stable")]; own = pc[pins]; begin = np.searchsorted(own, np.arange(n + 1)); k = np.diff(begin); has = k > 0; e = pn[pins]; count = 0; saved = 0.0
+    for _ in range(4):
+        gain, best, span = np.zeros(n), [], []
+        for pos, fixed in ((x, px), (y, py)):
+            p = np.where(mov, pos[pc], fixed); q = np.lexsort((p, pn)); f, l, f2, l2 = q[ptr[:-1]], q[ptr[1:] - 1], q[ptr[:-1] + 1], q[ptr[1:] - 2]
+            lo, hi = np.where(f[e] == pins, p[f2[e]], p[f[e]]), np.where(l[e] == pins, p[l2[e]], p[l[e]])             # the net without this pin
+            v = np.r_[lo, hi]; v = v[np.lexsort((v, np.r_[own, own]))]; m1, m2 = pos.copy(), pos.copy(); m1[has], m2[has] = v[2 * begin[:-1][has] + k[has] - 1], v[2 * begin[:-1][has] + k[has]]
+            t = np.clip(pos, m1, m2); best.append(t); span.append((lo, hi)); wire = lambda t: np.bincount(own, np.maximum(hi, t[own]) - np.minimum(lo, t[own]), n); gain += wire(pos) - wire(t)
+        gain[stay] = 0; before = count
+        for v in np.argsort(-gain)[:8000]:
+            if gain[v] < least: break
+            bx, by = best[0][v], best[1][v]; c = table[min(max(int((bx - X0) / G), 0), NX - 1) * NY + min(max(int((by - Y0) / G), 0), NY - 1)]; b = box[c]; w, h = size[v] / 2
+            ok = (used[c] + area[v] <= 0.98 * cap[c]) & (2 * w <= b[:, 2] - b[:, 0] - TAPS)
+            if not ok.any(): continue
+            nx, ny = np.clip(bx, b[:, 0] + w, np.maximum(b[:, 2] - w, b[:, 0] + w)), np.clip(by, b[:, 1] + h, b[:, 3] - h); i = np.argmin(np.where(ok, np.abs(nx - bx) + np.abs(ny - by), 1e9)); s = slice(begin[v], begin[v + 1])
+            f = lambda t, u: (np.maximum(span[0][1][s], t) - np.minimum(span[0][0][s], t) + np.maximum(span[1][1][s], u) - np.minimum(span[1][0][s], u)).sum()
+            win = f(x[v], y[v]) - f(nx[i], ny[i])
+            if win > 0.7 * least: used[at[v]] -= area[v]; at[v] = c[i]; used[c[i]] += area[v]; x[v], y[v] = nx[i], ny[i]; count += 1; saved += win
+        if count - before < 20: break
+    print(f"room_place: {count} moves back to the neighbours, wires {hpwl(x, y) / 1e6:.3f} m, {time.time() - t0:.0f} s", flush=True)
+    return x, y
 
 
 # ---------------------------------------------------------------- rounds
@@ -234,15 +272,46 @@ def middle(pos, w=None):
     return w
 
 
-x, y = np.full(n, box[:, [0, 2]].mean()), np.full(n, box[:, [1, 3]].mean()); zero = np.zeros(n)
+def serve(x, y):
+    """What a step of a cell costs. Repeaters have one net in and one net out: D their driver, S the box of their loads."""
+    global isrep, dear, clock, DX0, DY0, SX0, SX1, SY0, SY1
+    a, b = np.where(mov, x[pc], px), np.where(mov, y[pc], py); s = ptr[:-1]; a2, b2 = a.copy(), b.copy(); a2[s], b2[s] = a[s + 1], b[s + 1]          # without the driver
+    DX0, DY0, SX0, SX1, SY0, SY1 = (np.zeros(n) for _ in range(6)); q = pc[s] >= 0; c = pc[s][q]
+    SX0[c], SX1[c], SY0[c], SY1[c] = np.minimum.reduceat(a2, s)[q], np.maximum.reduceat(a2, s)[q], np.minimum.reduceat(b2, s)[q], np.maximum.reduceat(b2, s)[q]
+    q = sc >= 0; DX0[sc[q]], DY0[sc[q]] = a[dr[q]], b[dr[q]]; drives, driven = np.bincount(c, minlength=n) > 0, np.bincount(sc[q], minlength=n) > 0
+    isrep = np.array([m.startswith("BUF") and not c.startswith("_") for m, c in zip(master, names)]) & drives & driven
+    # cells of the clock tree (their nets are not in the file) keep their places before all others, then clock gates, then gates and registers
+    clock = np.array([m.startswith("ICG") for m in master]); dear = np.where(drives | driven, np.where(clock, 8.0, 3.0), 25.0)
+
+
+def herd(x, y, rounds=12):
+    """Registers with a wished height, and what serves nobody else, once more with the two steps of the first placement; all others stand still. Returns the
+    new places and which cells have a wish now."""
+    rooms(x, y, 1.0, 15); h = lo > -1e8; o = y.copy(), x.copy(); able = comb | clock; outside = lambda pins, other, ins: np.bincount(pins[(pins >= 0) & ~((other >= 0) & ins[np.maximum(other, 0)])], minlength=n)
+    feeds, driven = np.bincount(dc[dc >= 0], minlength=n) > 0, np.bincount(sc[sc >= 0], minlength=n) > 0
+    for g, r in gated.items(): h[g] |= h[r].all()
+    while (new := able & ~h & feeds & (outside(dc, sc, h) == 0)).any(): h |= new                  # all their loads belong to it
+    r, g = h & (lo > -1e8), h & (lo < -1e8) & ~isrep; m = h.copy()
+    while (new := comb & ~m & driven & (outside(sc, dc, m) == 0)).any(): m |= new                 # they carry nothing but its signals: they come along, without a wish of their own
+    # the gates go with their registers: wire alone does not care where on a long way a gate stands, a loop through it does
+    lo[g], hi[g], xlo[g], xhi[g] = lo[r].min(), hi[r].max(), xlo[r].min(), xhi[r].max()
+    own = np.where(mov & m[np.maximum(pc, 0)], pc, -1); even = np.zeros(nets, bool); q = (own >= 0) & isrep[np.maximum(own, 0)]; even[pn[q]] = True        # the pins of all others stand still
+    far = lambda v, a, b, on: (np.where(on & m, 60.0 / np.maximum(np.abs(np.clip(v, a, b) - v), 2.0), 0), np.clip(v, a, b))
+    for k in range(rounds):
+        pull = 0.0 if k < 3 else 0.02 * 1.6 ** (k - 3); tx, ty = x.copy(), y.copy()
+        if pull: tx[m], ty[m] = rooms(x, y, 1.0, 40, only=m)[:2]
+        go = lambda v, t, fix, wish: np.where(m, solve(v, np.where(mov, v[pc], fix), t, np.where(m, pull / np.maximum(np.abs(t - v), 1.0), 1e-6), wish, own, own >= 0, even), v)
+        x, y = go(x, tx, px, far(x, xlo, xhi, xlo > -1e8)), go(y, ty, py, far(y, lo, hi, lo > -1e8)); serve(x, y)
+    r = h & seq; print(f"room_place: {h.sum()} cells of {area[h].sum():.0f} um2 and {(m & ~h).sum()} on their wires placed anew, registers at y {np.percentile(o[0][r], 5):.0f}-{np.percentile(o[0][r], 95):.0f} "
+                       f"-> {np.percentile(y[r], 5):.0f}-{np.percentile(y[r], 95):.0f}, x {np.percentile(x[r], 5):.0f}-{np.percentile(x[r], 95):.0f}; wires {hpwl(o[1], o[0]) / 1e6:.3f} -> {hpwl(x, y) / 1e6:.3f} m, {time.time() - t0:.0f} s", flush=True)
+    return x, y, lo > -1e8
+
+
+placed = np.zeros(n, bool); x, y = np.full(n, box[:, [0, 2]].mean()), np.full(n, box[:, [1, 3]].mean()); zero = np.zeros(n)
 if AGAIN:
     x, y = (np.array(spot) + size / 2).T
-    # repeaters: one net in, one net out; D their driver, S the box of their loads
-    a, b = np.where(mov, x[pc], px), np.where(mov, y[pc], py); s = ptr[:-1]; isrep = np.array([m.startswith("BUF") and not c.startswith("_") for m, c in zip(master, names)])
-    a2, b2 = a.copy(), b.copy(); lo_x, lo_y, hi_x, hi_y = [], [], [], []
-    a2[s], b2[s] = a[s + 1], b[s + 1]; lo_x, hi_x, lo_y, hi_y = np.minimum.reduceat(a2, s), np.maximum.reduceat(a2, s), np.minimum.reduceat(b2, s), np.maximum.reduceat(b2, s)    # without the driver
-    DX0, DY0, SX0, SX1, SY0, SY1 = (np.zeros(n) for _ in range(6)); q = pc[s] >= 0; c = pc[s][q]; SX0[c], SX1[c], SY0[c], SY1[c] = lo_x[q], hi_x[q], lo_y[q], hi_y[q]
-    q = sc >= 0; DX0[sc[q]], DY0[sc[q]] = a[dr[q]], b[dr[q]]; print(f"room_place: {isrep.sum()} repeaters")
+    serve(x, y); print(f"room_place: {isrep.sum()} repeaters, {(dear == 25).sum()} cells of the clock tree")
+    if (lo > -1e8).any(): x, y, placed = herd(x, y); serve(x, y)
 else:
     for _ in range(6): x, y = solve(x, px, x, zero, middle(x)), solve(y, py, y, zero, middle(y))
 print(f"room_place: without room {hpwl(x, y) / 1e6:.3f} m, {time.time() - t0:.0f} s", flush=True)
@@ -257,5 +326,6 @@ for k in range(ROUNDS):
     if k >= 4: weight = np.minimum(12.0, 0.9 * weight + np.clip((SPARE - slacks(x, y)[1]) / 200, 0, 3))
     x = solve(x, px, tx, pull / np.maximum(np.abs(tx - x), 1.0), middle(x)); y = solve(y, py, ty, pull / np.maximum(np.abs(ty - y), 1.0), middle(y, wish))
 if not AGAIN: report(*slacks(tx, ty))
+else: tx, ty = back(tx, ty, where, clock | (dear == 25).any() & seq | placed)                  # behind the clock tree the registers stay where their buffer is
 with open(dst, "w") as f:
     for a, b, (w, h) in zip(tx, ty, size): f.write(f"{int(round((a - w / 2) * U))} {int(round((b - h / 2) * U))}\n")

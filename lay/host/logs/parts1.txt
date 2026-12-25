@@ -1,0 +1,45 @@
+                                              async with self.reg_lock[c]:
+                                                                       ~~~~~~~~~~~~~^^^
+                                                        IndexError: list index out of range
+ 31760.00ns INFO     cocotb.regression                  **************************************************************************************
+                                                        ** TEST                          STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        **************************************************************************************
+                                                        ** test_die.test_heat             FAIL       31760.00           3.14      10106.67  **
+                                                        **************************************************************************************
+                                                        ** TESTS=1 PASS=0 FAIL=1 SKIP=0              31760.00           3.15      10097.89  **
+                                                        **************************************************************************************
+- (null):0: Verilog $finish
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/local/lib/libpython3.13.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '<work>/eda/lib/python3.13/site-packages/cocotb/simulator.cpython-313-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.13.8 interpreter at <work>/eda/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <work>/eda/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Verilator version 5.54
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_die.test_random (1/1)
+                                                            Everything at once: every channel with a life of its own, disturbed links, and now and then a pin or the supplies.
+418398.00ns WARNING  cocotb.regression                  test_die.test_random failed
+                                                        Traceback (most recent call last):
+                                                          File "<work>/lay/rtl_host/tb/hbf_die/test_die.py", line 1319, in test_random
+                                                            await die.volts_up()
+                                                          File "<work>/lay/rtl_host/tb/hbf_die/host.py", line 156, in volts_up
+                                                            assert (await self.wr(0, VOLT_OK, 1))[0] == SC_OK
+                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<work>/lay/rtl_host/tb/hbf_die/host.py", line 227, in wr
+                                                            return await self.reg(c, 1, addr, data, mmio, wide)
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<work>/lay/rtl_host/tb/hbf_die/host.py", line 217, in reg
+                                                            await self.until(lambda: self.get("sp_n", c) != old, ns, f"completion of an access to {addr:#x} in channel {c}", 20, True)
+                                                          File "<work>/lay/rtl_host/tb/hbf_die/host.py", line 114, in until
+                                                            raise AssertionError(f"not within {ns} ns: {why() if callable(why) else why}")
+                                                        AssertionError: not within 100000 ns: completion of an access to 0x240 in channel 0
+418398.00ns INFO     cocotb.regression                  **************************************************************************************
+                                                        ** TEST                          STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        **************************************************************************************
+                                                        ** test_die.test_random           FAIL      418398.00          39.84      10502.88  **
+                                                        **************************************************************************************
+                                                        ** TESTS=1 PASS=0 FAIL=1 SKIP=0             418398.00          39.90      10487.44  **
+                                                        **************************************************************************************
+- (null):0: Verilog $finish
+func: 11 tests, seeds 1..1, failed: test_maddr (seed 1), test_sideband_packets (seed 1), test_sideband_order (seed 1), test_sideband_errors (seed 1), test_interrupt (seed 1), test_ready (seed 1), test_heat (seed 1), test_random (seed 1)

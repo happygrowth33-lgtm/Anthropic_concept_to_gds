@@ -1,0 +1,9 @@
+482c482,483
+<                 S_SENSED: if (io_done || nobody) st <= mq == '1 ? S_PEEK : S_SENSE;
+---
+>                 S_SENSED: if (nobody || (io_done && io_late == '0)) st <= mq == '1 ? S_PEEK : S_SENSE;
+>                           else if (io_done) st <= S_SENSE;      // nothing was sensed: once more, without the plane that is silent
+745c746
+<             S_SENSED: if (io_done || nobody) mq <= mq + 1'b1;
+---
+>             S_SENSED: if (nobody || (io_done && io_late == '0)) mq <= mq + 1'b1;

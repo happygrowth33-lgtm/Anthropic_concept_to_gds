@@ -25,7 +25,8 @@ module hbf_rd_port
     import hbf_pkg::*;
 #(
     parameter int PL_LG  = 7,                   // planes of the channel, 4..8
-    parameter int LST_LG = PL_LG - 1            // lists of 64 commands
+    parameter int LST_LG = PL_LG - 1,           // lists of 64 commands
+    parameter int XD     = 3                    // cycles that the page buffers add to the three of a beat
 ) (
     input  wire                     clk,
     input  wire                     rst_n,
@@ -83,7 +84,7 @@ module hbf_rd_port
     // state of the page buffers {plane[1:0], plane[PL_LG-1:2], entry}
     input  wire  [(2<<PL_LG)-1:0]   pgo,            // the whole page is there, or none is wanted
 
-    // read of a beat, data three cycles after the grant
+    // read of a beat, data 3 + XD cycles after the grant (bq_* out of a skid buffer, see the issuer)
     output logic                    bq_valid,
     input  wire                     bq_ready,
     output logic [PL_LG:0]          bq_b,
@@ -103,7 +104,8 @@ module hbf_rd_port
     localparam int NL    = 1 << LST_LG;
     localparam int IT_LG = ID_W - 5;            // words of the ID table
     localparam int CQ_LG = 3;                   // a command stays in cq for six cycles at full speed
-    localparam int OF_N  = 4;                   // answers under way between grant and RREADY
+    localparam int OF_N  = 4 + XD;              // answers under way between issue and RREADY: one beat per cycle
+    localparam int OF_W  = $clog2(OF_N + 1);
 
     typedef struct packed {
         logic [ID_W-1:0]    id;
@@ -413,14 +415,52 @@ module hbf_rd_port
     } is_t;
     is_t        is, is_nx;
     logic       is_v, is_take, is_adv, is_end, turn, sel_e;
-    logic [2:0] of_occ;                         // beats between grant and RREADY
+    logic [OF_W-1:0] of_occ, of_occ_nx;         // beats between issue and RREADY
+    logic       of_full;                        // of_occ == OF_N, out of a register: bq_valid leaves early
     logic       r_pop;
 
-    assign bq_valid = is_v && !is.err && of_occ != 3'(OF_N);
-    assign bq_b     = is.b;
-    assign bq_beat  = is.beat;
-    assign bq_last  = is.left == '0;
-    assign is_adv   = is.err ? is_v && of_occ != 3'(OF_N) : bq_valid && bq_ready;
+    // A beat that is not granted at once waits in a skid buffer of two, so the issuer never looks at bq_ready: in the
+    // layout the arbiters sit between all four ports, up to 300 um away, and the way there and back is one cycle.
+    // While nothing waits the beat of the issuer goes out in the same cycle.
+    typedef struct packed {
+        logic               err, last, par;
+        logic [B_LG-1:0]    b;
+        logic [BEAT_W-1:0]  beat;
+        logic [ID_W-1:0]    id;
+        logic [3:0]         code;
+        logic [2:0]         info;
+    } sk_t;
+    // The beat goes into a free place whether it has to wait or not, so bq_ready only reaches the few bits that count.
+    sk_t        sk, nw, cur;
+    sk_t        sk_m [2];
+    logic       sk_wp, sk_rp;                   // next place to write, place of the older one
+    logic       sk_v, sk_full, sk_rdy, sk_pop, sk_push, go, gone;
+    assign nw       = '{err: is.err, last: is.left == '0, par: is.par, b: is.b, beat: is.beat, id: is.id, code: is.code, info: is.info};
+    assign sk_rdy   = !sk_full;
+    assign sk       = sk_m[sk_rp];
+    assign is_adv   = is_v && sk_rdy && !of_full;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            sk_v    <= 1'b0;
+            sk_full <= 1'b0;
+            sk_wp   <= 1'b0;
+            sk_rp   <= 1'b0;
+        end else begin
+            sk_v    <= sk_push || sk_full || (sk_v && !sk_pop);
+            sk_full <= !sk_pop && (sk_full || (sk_v && sk_push));
+            sk_wp   <= sk_wp ^ sk_push;
+            sk_rp   <= sk_rp ^ sk_pop;
+        end
+    always_ff @(posedge clk) if (is_adv) sk_m[sk_wp] <= nw;
+    assign cur      = sk_v ? sk : nw;
+    assign go       = sk_v || is_adv;
+    assign gone     = go && (cur.err || bq_ready);  // answers without data need no grant
+    assign sk_pop   = sk_v && gone;
+    assign sk_push  = is_adv && (sk_v || !gone);
+    assign bq_valid = go && !cur.err;
+    assign bq_b     = cur.b;
+    assign bq_beat  = cur.beat;
+    assign bq_last  = cur.last;
     assign is_end   = is_adv && is.left == '0;
     assign is_take  = (!is_v || is_end) && (eq_v || sf_v);
     assign sel_e    = eq_v && (!sf_v || turn);
@@ -442,11 +482,14 @@ module hbf_rd_port
             is_v   <= 1'b0;
             turn   <= 1'b0;
             of_occ <= '0;
+            of_full <= 1'b0;
         end else begin
             is_v   <= is_take || (is_v && !is_end);
             if (is_take) turn <= !sel_e;
-            of_occ <= of_occ + 3'(is_adv) - 3'(r_pop);
+            of_occ <= of_occ_nx;
+            of_full <= of_occ_nx == OF_W'(OF_N);
         end
+    assign of_occ_nx = of_occ + OF_W'(is_adv) - OF_W'(r_pop);
     always_ff @(posedge clk) is <= is_nx;
 
     // ------------------------------------------------------------ what travels next to the data
@@ -456,20 +499,26 @@ module hbf_rd_port
         logic [3:0]         code;
         logic [2:0]         info;
     } wq_t;
-    wq_t        w1, w2;
-    logic       w1_v, w2_v;
+    wq_t                w1, w2;
+    logic               w1_v, w2_v;
+    wq_t  [XD:0]        wd;                     // w1 and the cycles that follow, w2 = the last
+    logic [XD:0]        wd_v;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             w1_v <= 1'b0;
-            w2_v <= 1'b0;
+            wd_v <= '0;
         end else begin
-            w1_v <= is_adv;
-            w2_v <= w1_v;
+            w1_v <= gone;
+            wd_v[0] <= w1_v;
+            for (int k = 1; k <= XD; k++) wd_v[k] <= wd_v[k-1];
         end
     always_ff @(posedge clk) begin
-        w1 <= '{err: is.err, last: is.left == '0, par: is.par, id: is.id, code: is.code, info: is.info};
-        w2 <= w1;
+        w1 <= '{err: cur.err, last: cur.last, par: cur.par, id: cur.id, code: cur.code, info: cur.info};
+        wd[0] <= w1;
+        for (int k = 1; k <= XD; k++) wd[k] <= wd[k-1];
     end
+    assign w2   = wd[XD];
+    assign w2_v = wd_v[XD];
 
     // the ID is free from here on: whatever comes later leaves later
     assign back_v      = w1_v && w1.last;
@@ -528,16 +577,16 @@ module hbf_rd_port
     } of_t;
     of_t        of [OF_N];
     of_t        of_in;
-    logic [2:0] of_n, of_at;
+    logic [OF_W-1:0] of_n, of_at;
     assign of_in   = '{id: w2.id, last: w2.last, bad: st_bad, code: st_code, info: st_info, data: st_bad ? '0 : bd_data};
     assign r_pop   = r_valid && r_ready;
-    assign of_at   = of_n - 3'(r_pop);
+    assign of_at   = of_n - OF_W'(r_pop);
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) of_n <= '0;
-        else        of_n <= of_at + 3'(w2_v);
+        else        of_n <= of_at + OF_W'(w2_v);
     always_ff @(posedge clk)
         for (int i = 0; i < OF_N; i++)
-            if (w2_v && of_at == 3'(i))    of[i] <= of_in;
+            if (w2_v && of_at == OF_W'(i)) of[i] <= of_in;
             else if (r_pop && i < OF_N-1)  of[i] <= of[(i+1) % OF_N];
     assign r_valid = of_n != '0;
     assign r_id    = of[0].id;
@@ -566,7 +615,7 @@ module hbf_rd_port
     // the stores are sized so that they cannot overflow
     a_free:  assert property (@(posedge clk) disable iff (!rst_n) up && rd_last |-> fr_rdy);
     a_wait:  assert property (@(posedge clk) disable iff (!rst_n) pick |-> wt_rdy && !inq[pick_b]);
-    a_of:    assert property (@(posedge clk) disable iff (!rst_n) w2_v |-> of_at < 3'(OF_N));
+    a_of:    assert property (@(posedge clk) disable iff (!rst_n) w2_v |-> of_at < OF_W'(OF_N));
     a_order: assert property (@(posedge clk) disable iff (!rst_n) lr_valid |-> cq_ans != cq_ask);
     a_head:  assert property (@(posedge clk) disable iff (!rst_n) hd_v |-> hd_has == has[hd_b] && (!hd_has || hd_q == lst[hd_b]))
         else $error("the head of the line knows a wrong list");

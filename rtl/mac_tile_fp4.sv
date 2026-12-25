@@ -8,9 +8,19 @@
 // model is written to flash, with one exponent offset per matrix.
 // A segment is a run of output groups (8 outputs per lane) of one expert; segments
 // of different experts may follow each other without a gap. Row t works t cycles
-// after row 0, so a group must last at least ROWS cycles.
+// after row 0, and its result climbs t rows in two halves to leave the tile: a group for n
+// tokens must last at least 2n cycles.
+//
+// mac_tile_fp4_core has no memory. Row t reads its activation word in the cycle in which a
+// beat of weights is t rows away from entering it, and gets it one cycle later. x_gnt = 0
+// holds a beat back because the word cannot be read now; that is decided for row 0 alone, the
+// other rows repeat its reads one cycle later each. w_valid reaches x_req without a register:
+// a tile that has no weights must not keep the other one from a memory they share.
+// mac_tile_fp4 is the core with a RAM of its own for every row.
+// Reset: rst_n reaches the registers of the 3 mm long tile up to three cycles apart. Send nothing
+// (seg_valid, w_valid) in the first eight cycles after it.
 `default_nettype none
-module mac_tile_fp4 #(
+module mac_tile_fp4_core #(
     parameter int ROWS  = 64,
     parameter int XA_W  = 11,                   // activation words (16 numbers and their scale) per row
     parameter int ACC_W = 58,
@@ -28,16 +38,17 @@ module mac_tile_fp4 #(
     input  wire  [6:0]          seg_units,      // inputs / 128, with cfg_s32 inputs / 256
     input  wire  [XA_W-1:0]     seg_x,          // activation address of input 0
     input  wire  [6:0]          seg_tok,        // tokens, 1..ROWS
-    // activations
-    input  wire                 x_we,
-    input  wire  [$clog2(ROWS)-1:0] x_row,
-    input  wire  [XA_W-1:0]     x_addr,
-    input  wire  [71:0]         x_data,         // {scale, 16 x E2M1}
+    // activations, {scale, 16 x E2M1}
+    output logic                x_req,          // the next beat needs the word at x_raddr[0]
+    input  wire                 x_gnt,
+    output logic [ROWS-1:0]     x_re,
+    output logic [ROWS-1:0][XA_W-1:0] x_raddr,
+    input  wire  [ROWS-1:0][71:0] x_rdata,
     // weights: 4 lanes x 64 bytes
     input  wire                 w_valid,
     output logic                w_ready,
     input  wire  [3:0][511:0]   w_data,
-    // results: one token per cycle, 4 lanes x 8 outputs, fixed point with 20 fraction bits
+    // results: a token every other cycle, 4 lanes x 8 outputs, fixed point with 20 fraction bits
     output logic                y_valid,
     output logic [TAG_W-1:0]    y_tag,
     output logic [5:0]          y_grp,
@@ -52,7 +63,8 @@ module mac_tile_fp4 #(
     logic [4:0]       beat, beats;              // 0: scales, then 8 or 16 of weights
     logic [XA_W-1:0]  x_base, xa;
     logic             take, data, grp_end, seg_end, ginf_full;
-    assign w_ready   = act && !ginf_full;
+    assign w_ready   = act && !ginf_full && (beat == 5'd0 || x_gnt);
+    assign x_req     = act && !ginf_full && beat != 5'd0 && w_valid;
     assign take      = w_valid && w_ready;
     assign data      = take && beat != 5'd0;
     assign beats     = cfg_s32 ? 5'd16 : 5'd8;
@@ -114,79 +126,55 @@ module mac_tile_fp4 #(
     assign ev = {ev_q, data};
     assign ea = {ea_q, xa};
     assign et = {et_q, tok};
+    assign x_re    = ev;
+    assign x_raddr = ea;
 
-    logic [ROWS:0]             cv, cf, cl;              // into row t
-    logic [ROWS:0][3:0][511:0] cw;
-    logic [ROWS:0][3:0][63:0]  cs;
-    logic [ROWS:0][6:0]        ct;
-    logic [ROWS-1:0]           yv;
-    logic [ROWS-1:0][3:0][7:0][ACC_W-1:0] yr;
+    // Eight rows of all lanes are one block of the layout.
+    localparam int GN = ROWS < 8 ? ROWS : 8;    // ROWS: a multiple of 8, or less than 8
+    localparam int NG = ROWS / GN;
+    logic [NG:0][3:0]        cv, cf, cl;                // into group g from above
+    logic [NG:0][3:0][511:0] cw;
+    logic [NG:0][3:0][63:0]  cs;
+    logic [NG:0][3:0][6:0]   ct;
+    logic [NG:0][3:0]        g_v;                       // out of group g, upwards
+    logic [NG:0][3:0][3:0][ACC_W-1:0] g_y;              // outputs 0 to 3 of a token, then 4 to 7
+    logic                    t_v, t_up;
+    logic [3:0][7:0][ACC_W-1:0] t_y;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) cv[0] <= 1'b0;
-        else        cv[0] <= data;
+        if (!rst_n) cv[0] <= '0;
+        else        cv[0] <= {4{data}};
     always_ff @(posedge clk)
         if (data) begin
             cw[0] <= w_data;
             for (int p = 0; p < 4; p++) cs[0][p] <= scales[p][{sel, 6'd0} +: 64];
-            cf[0] <= beat == 5'd1 && unit == '0;
-            cl[0] <= grp_end;
-            ct[0] <= tok;
+            cf[0] <= {4{beat == 5'd1 && unit == '0}};
+            cl[0] <= {4{grp_end}};
+            ct[0] <= {4{tok}};
         end
-
-    for (genvar t = 0; t < ROWS; t++) begin : row
-        logic [71:0] x;
-        ram_1r1w #(.AW(XA_W), .DW(72)) u_x (
-            .clk, .we(x_we && x_row == ($clog2(ROWS))'(t)), .waddr(x_addr), .wdata(x_data),
-            .re(ev[t]), .raddr(ea[t]), .rdata(x));
-        for (genvar p = 0; p < 4; p++) begin : lane
-            logic v, f, l, yvp;
-            logic [6:0] k;
-            pe_row_fp4 #(.ACC_W(ACC_W)) u_pe (
-                .clk, .rst_n,
-                .v_i(cv[t]), .first_i(cf[t]), .last_i(cl[t]), .tok_i(ct[t]), .w_i(cw[t][p]), .sw_i(cs[t][p]),
-                .v_o(v), .first_o(f), .last_o(l), .tok_o(k), .w_o(cw[t+1][p]), .sw_o(cs[t+1][p]),
-                .x_i(x[63:0]), .sx_i(x[71:64]), .y_v(yvp), .y(yr[t][p]));
-            if (p == 0) begin : g_ctl
-                assign cv[t+1] = v;
-                assign cf[t+1] = f;
-                assign cl[t+1] = l;
-                assign ct[t+1] = k;
-                assign yv[t]   = yvp;
-            end
+    assign g_v[NG] = '0;
+    assign g_y[NG] = '0;
+    for (genvar g = 0; g < NG; g++) begin : grp8
+        logic [GN-1:0][63:0] x;
+        logic [GN-1:0][7:0]  sx;
+        for (genvar t = 0; t < GN; t++) begin : row
+            assign {sx[t], x[t]} = x_rdata[g*GN+t];
         end
+        pe_group_fp4 #(.N(GN), .ACC_W(ACC_W)) u_grp (
+            .clk, .rst_n,
+            .v_i(cv[g]), .first_i(cf[g]), .last_i(cl[g]), .tok_i(ct[g]), .w_i(cw[g]), .sw_i(cs[g]),
+            .v_o(cv[g+1]), .first_o(cf[g+1]), .last_o(cl[g+1]), .tok_o(ct[g+1]), .w_o(cw[g+1]), .sw_o(cs[g+1]),
+            .x_i(x), .sx_i(sx), .yv_i(g_v[g+1]), .y_i(g_y[g+1]), .y_v(g_v[g]), .y(g_y[g]));
     end
 
-    // ------------------------------------------------- collect: one row per cycle
-    localparam int NG = (ROWS + 7) / 8;
-    localparam int YW = 32 * ACC_W;
-    logic [NG-1:0]          g_v;
-    logic [NG-1:0][YW-1:0]  g_y;
-    logic                   t_v;
-    logic [YW-1:0]          t_y;
+    // the top row hands over the results of all rows
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
-            g_v <= '0;
-            t_v <= 1'b0;
-        end else begin
-            for (int g = 0; g < NG; g++) begin
-                automatic logic any = 1'b0;
-                for (int i = g*8; i < g*8+8 && i < ROWS; i++) any |= yv[i];
-                g_v[g] <= any;
-            end
-            t_v <= |g_v;
-        end
-    always_ff @(posedge clk) begin
-        for (int g = 0; g < NG; g++) begin
-            automatic logic [YW-1:0] a = '0;
-            for (int i = g*8; i < g*8+8 && i < ROWS; i++) a |= yr[i] & {YW{yv[i]}};
-            g_y[g] <= a;
-        end
-        begin
-            automatic logic [YW-1:0] a = '0;
-            for (int g = 0; g < NG; g++) a |= g_y[g] & {YW{g_v[g]}};
-            t_y <= a;
-        end
-    end
+        if (!rst_n) {t_v, t_up} <= '0;
+        else        {t_v, t_up} <= {g_v[0][0] && t_up, g_v[0][0] ^ t_up};
+    always_ff @(posedge clk)
+        if (g_v[0][0])
+            for (int p = 0; p < 4; p++)
+                if (t_up) t_y[p][7:4] <= g_y[0][p];
+                else      t_y[p][3:0] <= g_y[0][p];
 
     // Results leave in the order the groups entered: a short queue names them.
     localparam int QW = TAG_W + 6 + 7;
@@ -215,11 +203,51 @@ module mac_tile_fp4 #(
         end
     always_ff @(posedge clk) if (grp_end) ginf[gi_wp] <= {tag, grp, tok};
 `ifndef SYNTHESIS
-    // Two rows must never finish in the same cycle.
+    // That no two results meet on their way up is checked in pe_row_fp4.
     /* verilator lint_off SYNCASYNCNET */
-    a_one_row: assert property (@(posedge clk) disable iff (!rst_n) $onehot0(yv));
     a_named:   assert property (@(posedge clk) disable iff (!rst_n) !(t_v && gi_n == 0));
     /* verilator lint_on SYNCASYNCNET */
 `endif
+endmodule
+
+module mac_tile_fp4 #(
+    parameter int ROWS  = 64,
+    parameter int XA_W  = 11,
+    parameter int ACC_W = 58,
+    parameter int TAG_W = 8
+) (
+    input  wire                 clk,
+    input  wire                 rst_n,
+    input  wire                 cfg_s32,
+    input  wire                 seg_valid,
+    output logic                seg_ready,
+    input  wire  [TAG_W-1:0]    seg_tag,
+    input  wire  [5:0]          seg_first,
+    input  wire  [5:0]          seg_groups,
+    input  wire  [6:0]          seg_units,
+    input  wire  [XA_W-1:0]     seg_x,
+    input  wire  [6:0]          seg_tok,
+    input  wire                 x_we,           // activations, one word per cycle
+    input  wire  [$clog2(ROWS)-1:0] x_row,
+    input  wire  [XA_W-1:0]     x_addr,
+    input  wire  [71:0]         x_data,
+    input  wire                 w_valid,
+    output logic                w_ready,
+    input  wire  [3:0][511:0]   w_data,
+    output logic                y_valid,
+    output logic [TAG_W-1:0]    y_tag,
+    output logic [5:0]          y_grp,
+    output logic [6:0]          y_row,
+    output logic [3:0][7:0][ACC_W-1:0] y_data
+);
+    logic [ROWS-1:0]           x_re;
+    logic [ROWS-1:0][XA_W-1:0] x_raddr;
+    logic [ROWS-1:0][71:0]     x_rdata;
+    mac_tile_fp4_core #(.ROWS(ROWS), .XA_W(XA_W), .ACC_W(ACC_W), .TAG_W(TAG_W)) u_core (.*, .x_req(), .x_gnt(1'b1));
+    for (genvar t = 0; t < ROWS; t++) begin : row
+        ram_1r1w #(.AW(XA_W), .DW(72)) u_x (
+            .clk, .we(x_we && x_row == ($clog2(ROWS))'(t)), .waddr(x_addr), .wdata(x_data),
+            .re(x_re[t]), .raddr(x_raddr[t]), .rdata(x_rdata[t]));
+    end
 endmodule
 `default_nettype wire

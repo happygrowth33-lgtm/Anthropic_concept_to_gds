@@ -1,0 +1,18 @@
+ok   bytes       +0.000 %, limit 0.000 %   requests of MiniMax M4 with 294,000 tokens by planes: {114: 85, 94: 17, 72: 0}
+FAIL channel     +3.132 %, limit 1.500 %   worst minimax-m4 8000, 8 + 4 stacks, 128 slots, 2.0 us, 0 pinned, 1 expert tiles; channel model: 109 runs, none left out; difference in the rate 2.2 % at most (m4_ROWS2_HA_W17_MEM_LG21_3us_seq0, att0.235_stage1_hbm205_ring0.5), 0.29 % in the mean, below 1.5 % in 102; share through HBM 0.035 at most
+ok   roofline    +0.186 %, limit 0.200 %   38 models, worst ling-3.0-flash
+ok   overlap     +5.634 %, limit 6.000 %   minimax-m4 114400: 3983 and 4023, minimax-m4 294000: 3951 and 4023, deepseek-v4.1-flash 114400: 16772 and 17769, deepseek-v4.1-flash 294000: 15876 and 16824
+ok   order       -0.930 %, limit 0.100 %   38 models, closest two-bit 114400
+ok   more        +0.044 %, limit 0.150 %   1168 pairs, worst: deepseek-v4.1-flash, row 8 +0.04 %; deepseek-v4.1-flash, row 8, one expert tile +0.04 %; minimax-m4, vector x 1.1 +0.00 %; minimax-m4, row 8 +0.00 %
+ok   gap         -0.022 %, limit 0.000 %   worst deepseek-v4.1-flash, 64 against 128 slots
+ok   packages    +0.000 %, limit 0.100 %   worst deepseek-v4.1-flash, 0.6 TB/s, too fast
+ok   writes      +0.000 %, limit 0.100 %   worst wide-latent, 64 at a time
+ok   planted: only rectangles that leave no row of tiles idle: seen by more
+ok   planted: pages of an expert are not filled up: seen by bytes
+ok   planted: reading the ring takes no time of HBM: seen by channel
+ok   planted: one expert tile does the work of two: seen by channel
+ok   planted: writes of the flash cost no time: seen by writes
+ok   planted: work of the attention tiles is left out where all work overlaps: seen by overlap
+1 tests failed
+exit 1, CPU 69 s, peak 93 MB, 1169 s on the clock
+Fri Dec 25 22:47:59 UTC 2026

@@ -1,0 +1,664 @@
+# Which command wrote the files in this folder, from which sources, and what the numbers in them mean.
+# ontology/build.py and rules/check.py believe a file only if it stands here; the words are explained at the top of ontology/stored.py.
+# The lines at, commit, digest, content, seconds and failed belong to ontology/index.py and rules/rerun.py: nobody types them. Runs older than this list (24 and 25 December) have the digest of
+# the commit that brought their file, because they did not write down their sources themselves.
+
+[group.bandwidth]
+start = ["tb/tb_channel.sv", "tb/test_bandwidth.py"]
+unit = {gbs = "GB/s per channel", ideal = "GB/s per channel", stack_tbs = "TB/s"}
+silent = "tb/test_bandwidth.py stops at the first wrong byte before it writes the row"
+
+[group.npu]
+start = ["tb/tb_m4.sv", "tb/test_m4.py"]
+unit = {hbf_gbs = "GB/s per channel", stack_tbs = "TB/s", stack_tflops = "TFLOPS", staged_share = "1", experts = "1", res = "1", wrong = "1", results = "1"}
+some = ["results"]
+silent = "tb/test_m4.py stops at a wrong or missing result before it writes the row; since 25 December the row also has the number of wrong ones"
+
+[group.read_path]
+start = ["tb/tb_channel.sv", "tb/hbf/hbf_ch_real.sv", "tb/hbf/nand_model.sv", "tb/test_bandwidth.py", "tb/hbf/test_hbf_single.py"]
+unit = {gbs = "GB/s per channel", ideal = "GB/s per channel", stack_tbs = "TB/s"}
+silent = "tb/test_bandwidth.py stops at the first wrong byte before it writes the row"
+
+[group.channel]
+start = ["tb/hbf_top/tb_hbf_top.sv", "tb/hbf_top/test_hbf_rate.py"]
+unit = {gbs = "GB/s per channel", ideal = "GB/s per channel", stack_tbs = "TB/s"}
+silent = "the bench compares every line that it reads and stops at a wrong one"
+
+[group.channel_tests]
+start = ["tb/hbf_top/tb_hbf_top.sv", "tb/hbf_top/test_hbf_top.py"]
+unit = {}
+
+[group.ucie_slice]
+start = []
+unit = {hbf_gbs = "GB/s per channel", stack_tbs = "TB/s", stack_tflops = "TFLOPS", staged_share = "1", experts = "1", res = "1", wrong = "1", results = "1", of_direct = "%"}
+some = ["results"]
+lost = "the bench that wrote it is not in the repository"
+
+[group.ucie_stack]
+start = ["tb/link_stack/tb_stack.sv", "tb/link_stack/run.sh"]
+unit = {stack_gbs = "GB/s", module_gbs = "GB/s per channel", slowest_gbs = "GB/s per channel"}
+zero = ["wrong"]
+some = ["bytes_checked", "complete"]
+
+[group.package_model]
+start = ["model/package_model.py", "model/channel.c"]
+unit = {util = "1", stack_tbs = "TB/s", tok_s_user = "tok/s", tok_s = "tok/s", roof_user = "tok/s", fp8_pflops = "PFLOPS"}
+
+[group.ecc_limit]
+start = ["model/ecc_limit.py"]
+unit = {value = "per cell"}
+
+[group.search]
+start = ["model/explore.py", "model/channel.c"]
+unit = {util = "1", stack_tbs = "TB/s", tok_s_user = "tok/s", tok_s = "tok/s", roof_user = "tok/s", interposer = "mm²", compute_mm2 = "mm²", fp8_pflops = "PFLOPS", die_use = "share"}
+
+[group.gap_model]
+start = ["model/attention_gap.py", "model/channel.c"]
+unit = {gbs = "GB/s per channel", tbs = "TB/s"}
+
+[group.open_models]
+start = ["model/open_models.py"]
+unit = {step_ms = "ms", steps_s = "1/s"}
+
+[group.npu_channel]
+start = []
+unit = {gbs = "GB/s per channel", stack_tbs = "TB/s"}
+zero = ["lost"]
+some = ["passed", "results"]
+silent = "the row has its own digest and the verdict of its bench"
+
+[group.ppa]
+start = []
+unit = {value = "MHz", mw = "mW"}
+
+[group.heat]
+start = ["model/heat.py"]
+unit = {low = "TB/s", middle = "TB/s", high = "TB/s"}
+
+[group.heat_loop]
+start = ["tb/hbf_boot/tb_hbf_therm.sv", "tb/hbf_boot/test_hbf_therm.py"]
+unit = {tbs = "TB/s", tbs_allowed = "TB/s"}
+
+[group.die_stack]
+start = ["tb/hbf_die/tb_die.sv", "tb/hbf_die/test_die_stack.py"]
+unit = {sum_GB_s = "GB/s", lowest = "GB/s"}
+silent = "the test stops at a wrong or lost line before it writes the row"
+
+[group.whole_step]
+start = ["model/whole_step.py"]
+unit = {tbs_used = "TB/s", use = "1", tok_s = "tok/s", tok_s_user = "tok/s", step_ms = "ms", years = "years", years_turns = "years", years_published = "years", years_published_turns = "years"}
+
+[group.attention]
+start = ["tb/attn/tb_attn.sv", "tb/attn/test_attn_perf.py"]
+unit = {multipliers_busy = "1"}
+some = ["results_exact"]
+silent = "tb/attn/bench.py compares every result with the exact reference and stops at a wrong one"
+
+[group.layout]
+start = []
+unit = {fmax_mhz_TT = "MHz", fmax_mhz_SS = "MHz", fmax_mhz_FF = "MHz", die_um2 = "µm²", core_um2 = "µm²", power_busy_mw = "mW", power_idle_mw = "mW"}
+zero = ["route_drc"]
+
+[[file]]
+name = "bandwidth_BANK_LG4.json"
+group = "bandwidth"
+command = "python tb/run.py bandwidth BANK_LG=4"
+at = "2026-12-24T19:53"
+commit = "73527ca"
+digest = "0c73e3548154"
+content = "d7d19136d959"
+
+[[file]]
+name = "bandwidth_BANK_LG5_skh_2us.json"
+group = "bandwidth"
+command = "TR=2000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted,m4_8_sorted,m4_1_sorted,m4_1_random NAME=skh_2us python tb/run.py bandwidth BANK_LG=5"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "5e99e3befa50"
+content = "06cd315da9db"
+
+[[file]]
+name = "bandwidth_BANK_LG5_base_3us.json"
+group = "bandwidth"
+command = "TR=3000,4000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted NAME=base_3us python tb/run.py bandwidth BANK_LG=5"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "5e99e3befa50"
+content = "cd421879ab33"
+
+[[file]]
+name = "bandwidth_BANK_LG4_skh_3us.json"
+group = "bandwidth"
+command = "TR=3000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted NAME=skh_3us python tb/run.py bandwidth BANK_LG=4"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "5e99e3befa50"
+content = "68ca654cd9bb"
+
+[[file]]
+name = "bandwidth_BANK_LG2_blk.json"
+group = "bandwidth"
+command = "TR=5000 SENSE=250,350 LAYOUTS=m4_128_sorted,m4_1_sorted,m4_1_random NAME=blk python tb/run.py bandwidth BANK_LG=2"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "5e99e3befa50"
+content = "68e4fcb0007b"
+
+[[file]]
+name = "bandwidth_BANK_LG2_blk_serial.json"
+group = "bandwidth"
+command = "TR=5310 SENSE=560,660 LAYOUTS=stripe,m4_128_sorted NAME=blk_serial python tb/run.py bandwidth BANK_LG=2"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "5e99e3befa50"
+content = "a9a4e06ff8a8"
+
+[[file]]
+name = "bandwidth_BANK_LG5_skh_20us.json"
+group = "bandwidth"
+command = "TR=20000 SENSE=0,0 LAYOUTS=stripe,m4_128_sorted NAME=skh_20us python tb/run.py bandwidth BANK_LG=5"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "5e99e3befa50"
+content = "67fdea08afcd"
+
+[[file]]
+name = "hbf_read_bandwidth.json"
+group = "read_path"
+command = "TR=3000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5"
+at = "2026-12-25T04:59"
+commit = "7d444d3"
+digest = "6ce1aa5b1f67"
+content = "3f731b482f2f"
+
+[[file]]
+name = "hbf_top_rates.json"
+group = "channel"
+writes = "hbf_top_rate.json"
+command = "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4"
+
+[[file]]
+name = "hbf_top_tests.json"
+group = "channel_tests"
+command = "python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+at = "2026-12-25T09:27"
+commit = "3d981e5"
+digest = "40e2f2f135c6"
+content = "0eefe0b9dc81"
+
+[[file]]
+name = "link_slice.json"
+group = "ucie_slice"
+command = "NAME=ucie python tb/run.py m4 ROWS=2 HA_W=17 LINK=1"
+
+[[file]]
+name = "link_stack.json"
+group = "ucie_stack"
+command = 'tb/link_stack/run.sh build "+modules=16 +gts=32 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=16 +gts=32 +tr=3000 +groups=100" && tb/link_stack/run.sh run "+modules=12 +gts=32 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=8 +gts=32 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=16 +gts=16 +tr=2000 +groups=100" && tb/link_stack/run.sh run "+modules=8 +gts=8 +tr=2000 +groups=50"'
+at = "2026-12-25T04:59"
+commit = "7d444d3"
+digest = "257dcff9082a"
+content = "97f4817c75cf"
+
+[[file]]
+name = "m4_ROWS2_BANK_LG2_HA_W17_blk.json"
+group = "npu"
+command = "ATT=0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 TR=5000 SENSE=250,350 NAME=blk python tb/run.py m4 ROWS=2 BANK_LG=2 HA_W=17"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "65b4de070875"
+content = "c917383d37e9"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_glm5.json"
+group = "npu"
+command = "MODEL=glm5 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=20 PACK=48 NAME=open_glm5 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "4753ed9ba673"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_gptoss.json"
+group = "npu"
+command = "MODEL=gptoss ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=28 PACK=48 NAME=open_gptoss python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "0a1c2978666c"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_k2.json"
+group = "npu"
+command = "MODEL=k2 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=18 PACK=48 NAME=open_k2 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "af287528a89e"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_k3.json"
+group = "npu"
+command = "MODEL=k3 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=24 PACK=48 NAME=open_k3 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "1be51f960373"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_m4.json"
+group = "npu"
+command = "ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=6 PACK=48 NAME=open_m4 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "650962e1f507"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_qwen35.json"
+group = "npu"
+command = "MODEL=qwen35 ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=64 PACK=48 NAME=open_qwen35 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "aa0d57a63c7c"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_v41f.json"
+group = "npu"
+command = "MODEL=v41f ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=22 PACK=48 NAME=open_v41f python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "4db0417dff6c"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_v4flash.json"
+group = "npu"
+command = "MODEL=v4flash ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=32 PACK=48 NAME=open_v4flash python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "8fa4cbc10398"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_open_v4pro.json"
+group = "npu"
+command = "MODEL=v4pro ATT=0,0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=12 PACK=48 NAME=open_v4pro python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "e8e788d9ddfa"
+content = "de8fcb156f0a"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_base3.json"
+group = "npu"
+command = "ATT=0.235 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 TR=3000 NAME=base3 python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "6b67470e67d9"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_first.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 HRATE=96,205 RING=0.5 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "15907a02a74a"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_first_big.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 RING=1 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first_big python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "4302a84c8462"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_first_big_oldrule.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 RING=1 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first_big_oldrule python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "65b4de070875"
+content = "080d0ed5b32b"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_first_oldrule.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 HRATE=96,205 RING=0.5 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first_oldrule python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T21:27"
+commit = "ec27ad2"
+digest = "65b4de070875"
+content = "d80239608ad3"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_gap_a.json"
+group = "npu"
+command = "ATT=0,0.1,0.235,0.35 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 NAME=gap_a python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "618e64d345ba"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_gap_b.json"
+group = "npu"
+command = "ATT=0.45,0.5,0.6 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=8 NAME=gap_b python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "7edb794f3e52"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_hbm.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 HRATE=64,96,128,160,256 RING=0.5 LAYERS=4 EXPERTS=8 NAME=hbm python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "0851a4e56c40"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_res_v41f.json"
+group = "npu"
+command = "MODEL=v41f ATT=0.5 STAGE=0,1 HRATE=231 RING=0.1,0.3,0.5 LAYERS=8 EXPERTS=12 RES=4 NAME=res_v41f python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T23:31"
+commit = "cdc8071"
+digest = "bd6df0d3d919"
+content = "6b04fbbff585"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_res_v41f_half.json"
+group = "npu"
+command = "MODEL=v41f ATT=0.66 STAGE=0,1 HRATE=231 RING=0.1,0.3 LAYERS=8 EXPERTS=12 RES=6 NAME=res_v41f_half python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T23:31"
+commit = "cdc8071"
+digest = "bd6df0d3d919"
+content = "f81a98208f89"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_res_v41f_none.json"
+group = "npu"
+command = "MODEL=v41f ATT=0.333 STAGE=1 HRATE=231 RING=0.5 LAYERS=8 EXPERTS=12 NAME=res_v41f_none python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T23:31"
+commit = "cdc8071"
+digest = "bd6df0d3d919"
+content = "9da08c35f801"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_ring.json"
+group = "npu"
+command = "ATT=0.45 STAGE=1 RING=0.25,0.4,0.6,1 LAYERS=4 EXPERTS=8 NAME=ring python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "98c7d058d0d8"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_skew_a.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 LAYERS=6 EXPERTS=8 HOT=8 LOTS=2 NAME=skew_a python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T23:31"
+commit = "cdc8071"
+digest = "bd6df0d3d919"
+content = "55c58f3ce5c5"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_skew_b.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 LAYERS=6 EXPERTS=8 HOT=8 LOTS=4 NAME=skew_b python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T23:31"
+commit = "cdc8071"
+digest = "bd6df0d3d919"
+content = "36ff9585044a"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_skew_c.json"
+group = "npu"
+command = "ATT=0.235 STAGE=1 LAYERS=6 EXPERTS=8 HOT=4 LOTS=2 NIL=8 NAME=skew_c python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-24T23:31"
+commit = "cdc8071"
+digest = "bd6df0d3d919"
+content = "d596a1f01309"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_v41f.json"
+group = "npu"
+command = "MODEL=v41f ATT=0,0.18,0.35,0.45 STAGE=0,1 RING=0.5 LAYERS=4 EXPERTS=26 NAME=v41f python tb/run.py m4 ROWS=2 HA_W=17"
+at = "2026-12-25T01:46"
+commit = "72ce90a"
+digest = "cb033e1b8b6a"
+content = "e7e501bb7e6d"
+
+[[file]]
+name = "m4_ROWS32_roof.json"
+group = "npu"
+command = "ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32"
+at = "2026-12-24T21:53"
+commit = "e02c0d4"
+digest = "1c7726b5f107"
+content = "abf918c580ce"
+
+[[file]]
+name = "m4_ROWS32_v41f_roof.json"
+group = "npu"
+command = "MODEL=v41f ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=v41f_roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32"
+at = "2026-12-24T22:03"
+commit = "88ed034"
+digest = "1c7726b5f107"
+content = "23b875d04416"
+
+[[file]]
+name = "package_model.json"
+group = "package_model"
+command = "python model/package_model.py"
+at = "2026-12-25T19:38"
+commit = "a0997c3"
+digest = "45dae0b863c3"
+seconds = 120
+content = "0ebd5b62c8ff"
+
+[[file]]
+name = "explore.json"
+group = "search"
+command = "python model/explore.py"
+at = "2026-12-25T09:27"
+commit = "3d981e5"
+digest = "8671a67778c1"
+content = "dd1e249dda2e"
+
+[[file]]
+name = "attention_gap.json"
+group = "gap_model"
+command = "python model/attention_gap.py"
+at = "2026-12-25T16:38"
+commit = "a0997c3"
+digest = "051455839d06"
+content = "f1017334043f"
+
+[[file]]
+name = "open_models.json"
+group = "open_models"
+command = "python model/open_models.py"
+at = "2026-12-25T02:10"
+commit = "6aa5282"
+digest = "b19c02e10861"
+content = "47cf084978c3"
+
+[[file]]
+name = "hbf_m4_channel.json"
+group = "npu_channel"
+command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0.235 STAGE=1 LAYERS=2 RING=0.5 ROWS=2 HA_W=17"
+
+[[file]]
+name = "hbf_boot_heat_loop.json"
+group = "heat_loop"
+command = "python tb/hbf_boot/run.py therm"
+
+[[file]]
+name = "hbf_die_stack.json"
+group = "die_stack"
+command = "python tb/hbf_die/run.py stack NCH=16"
+
+[[file]]
+name = "heat.json"
+group = "heat"
+command = "python model/heat.py"
+
+[[file]]
+name = "ecc_limit.json"
+group = "ecc_limit"
+command = "python model/ecc_limit.py"
+at = "2026-12-25T17:24"
+commit = "a0997c3"
+digest = "77c014bbb902"
+content = "43cab856df69"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_now_m4.json"
+group = "npu"
+command = "MODEL=m4 LAYERS=4 EXPERTS=8 ATT=0,0.235 STAGE=1 RING=0.5 TOK=2 NAME=now_m4 python tb/run.py m4 ROWS=2 HA_W=17"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_now_v41f.json"
+group = "npu"
+command = "MODEL=v41f LAYERS=4 EXPERTS=26 ATT=0.18,0.45 STAGE=1 RING=0.5 TOK=2 NAME=now_v41f python tb/run.py m4 ROWS=2 HA_W=17"
+
+[[file]]
+name = "m4_ROWS2_HA_W18_PART_LG7_slots7.json"
+group = "npu"
+command = "MODEL=v41f LAYERS=3 EXPERTS=96 ATT=0.45 STAGE=1 RING=0.5 TOK=2 NAME=slots7 python tb/run.py m4 ROWS=2 HA_W=18 PART_LG=7"
+
+[[file]]
+name = "m4_ROWS2_HA_W18_PART_LG6_slots6.json"
+group = "npu"
+command = "MODEL=v41f LAYERS=3 EXPERTS=96 ATT=0.45 STAGE=1 RING=0.5 TOK=2 NAME=slots6 python tb/run.py m4 ROWS=2 HA_W=18 PART_LG=6"
+
+[[file]]
+name = "ppa.json"
+group = "ppa"
+command = "python flow/ppa.py"
+
+[[file]]
+name = "whole_step.json"
+group = "whole_step"
+command = "python model/whole_step.py"
+
+[[file]]
+name = "lasting.json"
+group = "whole_step"
+command = "python model/explore.py --lasting"
+
+[[file]]
+name = "layout.json"
+group = "layout"
+command = "FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>"
+
+[[file.row]]
+where = {block = "fp8_row", node = "asap7", clock_ps = 860, variant = "cg"}
+start = ["rtl/attn/fp8_row_core.sv"]
+commit = "3d981e5"
+
+[[file.row]]
+where = {block = "hbf_die_aon", node = "asap7", clock_ps = 5000, variant = "cg_hard"}
+start = []
+commit = ""
+
+[[file.row]]
+where = {block = "hbf_rd_lane", node = "asap7", clock_ps = 1000}
+start = ["rtl/hbf_rd_lane.sv"]
+commit = "73527ca"
+
+[[file.row]]
+where = {block = "hbf_rd_lane", node = "gt2n", clock_ps = 900}
+start = ["rtl/hbf_rd_lane.sv"]
+commit = "73527ca"
+
+[[file.row]]
+where = {block = "hbf_rd_lane", node = "gt2n", clock_ps = 1000}
+start = ["rtl/hbf_rd_lane.sv"]
+commit = "73527ca"
+
+[[file.row]]
+where = {block = "hbf_wr_pln", node = "asap7", clock_ps = 900, variant = "cg_hard"}
+start = ["rtl/hbf/hbf_wr_pln.sv"]
+commit = "3d981e5"
+
+[[file.row]]
+where = {block = "noc_wire", node = "asap7", clock_ps = 1000, variant = "L1000"}
+start = ["flow/noc_wire.sv"]
+commit = "3d981e5"
+
+[[file.row]]
+where = {block = "noc_wire", node = "asap7", clock_ps = 1000, variant = "L400"}
+start = ["flow/noc_wire.sv"]
+commit = "3d981e5"
+
+[[file.row]]
+where = {block = "pe_group_fp4", node = "asap7", clock_ps = 1000}
+start = ["rtl/pe_group_fp4.sv"]
+commit = "3d981e5"
+
+[[file.row]]
+where = {block = "pe_row", node = "asap7", clock_ps = 1000}
+start = ["rtl/pe_row.sv"]
+commit = "73527ca"
+
+[[file.row]]
+where = {block = "pe_row", node = "gt2n", clock_ps = 1000}
+start = ["rtl/pe_row.sv"]
+commit = "73527ca"
+
+[[file.row]]
+where = {block = "pe_row", node = "gt3", clock_ps = 1000}
+start = ["rtl/pe_row.sv"]
+commit = "73527ca"
+
+[[file.row]]
+where = {block = "pe_row_fp4", node = "asap7", clock_ps = 800, variant = "cg_hard"}
+command = "FILES=rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard"
+start = ["rtl/pe_row_fp4.sv"]
+commit = "3d981e5"
+
+[[file.row]]
+where = {block = "pe_row_fp4", node = "asap7", clock_ps = 1000}
+start = ["rtl/pe_row_fp4.sv"]
+commit = "ec27ad2"
+
+[[file.row]]
+where = {block = "pe_row_fp4", node = "gt2n", clock_ps = 1000}
+start = ["rtl/pe_row_fp4.sv"]
+commit = "ec27ad2"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_3us_seq0.json"
+group = "npu"
+command = "PACK=32 SEQ=0 ATT=0,0.235 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=8 TOK=2 TR=3000 NAME=3us_seq0 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json"
+group = "npu"
+command = "PACK=32 SEQ=1 ATT=0,0.235 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=8 TOK=2 TR=3000 NAME=3us_seq1 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq0.json"
+group = "npu"
+command = "MODEL=v41f PACK=64 SEQ=0 ATT=0.18 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=16 TOK=2 TR=3000 NAME=3us_v41f_seq0 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+
+[[file]]
+name = "m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq1.json"
+group = "npu"
+command = "MODEL=v41f PACK=64 SEQ=1 ATT=0.18 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=16 TOK=2 TR=3000 NAME=3us_v41f_seq1 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
+
+[[file]]
+name = "attn_performance.json"
+group = "attention"
+command = "TESTCASE=attention,projections_7168,projection_5120,projection_24576,job_switches python tb/attn/run.py perf ROWS=128 && TESTCASE=memory_latency,index_pooling python tb/attn/run.py perf ROWS=8"
+at = "2026-12-25T09:27"
+commit = "3d981e5"
+digest = "913321c489d2"
+content = "7598557aea84"

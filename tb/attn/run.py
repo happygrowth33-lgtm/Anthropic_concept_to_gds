@@ -8,7 +8,7 @@
   python tb/attn/run.py tile ROWS=16 NR=8 YF_LG=4    two result ports with short FIFOs
   python tb/attn/run.py perf ROWS=128            product size at full rate -> results/attn_performance.json
   TESTCASE=<name> python tb/attn/run.py ...      one test of a set
-  NETLIST=<1_2_yosys.v of fp8_row> CELLS=<folder with models of the kit's cells> python tb/attn/run.py tile ROWS=4
+  NETLIST=<1_2_yosys.v of fp8_row_core> CELLS=<folder with models of the kit's cells> python tb/attn/run.py tile ROWS=4
                                                  the synthesised row in place of its RTL
 """
 import os
@@ -37,22 +37,24 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     r = get_runner("verilator")
     # As in tb/run.py: only the bench's own ports are public, the rest stays optimised.
-    # A row is compiled once and used ROWS times (hierarchical build).
+    # A group of eight rows is compiled once and used ROWS / 8 times (hierarchical build).
     hier = top == "tb_attn"
     vlt = build / "public.vlt"
-    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n' + 'hier_block -module "fp8_row"\n' * hier)
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n' + 'hier_block -module "attn_group"\n' * hier)
     commands = r._build_command
     jobs = os.environ.get("JOBS")
     swap = {"--public-flat-rw": str(vlt), "Vtop.mk": "Vtop_hier.mk" if hier else "Vtop.mk"}
     r._build_command = lambda: [[jobs if jobs and c[i-1] == "-j" else swap.get(a, a) for i, a in enumerate(c)] for c in commands()]
     rtl = ROOT / "rtl/attn"
     src = [rtl / "attn_pkg.sv"] + sorted(set(rtl.glob("*.sv")) - {rtl / "attn_pkg.sv"}) + [ROOT / "rtl/ram_1r1w.sv", HERE / f"{top}.sv"]
+    # Seen from outside, every output of a hierarchical block may depend on every input, so two groups in a row look like a loop. All of them are registers.
+    warn = WARN + ["-Wno-UNOPTFLAT"] * hier
     if "NETLIST" in os.environ:
         cells = Path(os.environ["CELLS"])
-        src = [f for f in src if f.stem not in ("fp8_row", "fp8_dot16")]
+        src = [f for f in src if f.stem not in ("fp8_row_core", "fp8_dot16")]
         src = src[:1] + [cells / "cells.vlt", *sorted(cells.glob("*.v")), Path(os.environ["NETLIST"])] + src[1:]
     r.build(sources=src, hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
-            build_args=WARN + ["--hierarchical"] * hier + ["--assert", "--x-initial", "unique", "--x-assign", "unique",
+            build_args=warn + ["--hierarchical"] * hier + ["--assert", "--x-initial", "unique", "--x-assign", "unique",
                                                            "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")], always=True)
     env = {"PYTHONPATH": str(HERE), "RESULTS": str(out), "WORK": str(build),
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}

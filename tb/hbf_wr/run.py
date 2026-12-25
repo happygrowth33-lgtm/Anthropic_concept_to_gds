@@ -3,6 +3,7 @@
 
   python tb/hbf_wr/run.py write  [PL_LG=4 BLK_LG=3 LB_W=3 UN_LG=6 STAGES=4 ...]   functional tests
   python tb/hbf_wr/run.py rate   [PL_LG=7 UN_LG=6 ...]      write rate at full size -> results/hbf_wr_rate.json
+  python tb/hbf_wr/run.py places [UN_LG=3 CM_LG=8 OID_W=4]  more commands than places, small tables
   python tb/hbf_wr/run.py stale                            results that were made from other files than those of today
 
   CASE=<regular expression>   only the tests with matching names
@@ -10,6 +11,8 @@
   KEEP=1                      use the simulator that is there if its sources are the same; BUILD_ONLY=1 build it and stop
   PLUS=<plusargs>             handed to the simulator, see mutate.py
   RTL=<folder>                hbf_wr_*.sv from there instead of rtl/hbf
+  DAT=1                       the parts of the layout, hbf_wr_ctl and hbf_dat, in place of hbf_wr_core and hbf_cmd
+  GL=<folder>[,<folder>]      finished netlists beside their RTL, made by lay/write/gl_pair.py; needs the full size PL_LG=7 BLK_LG=10 LB_W=6
 
 What passed and failed is kept in results/hbf_wr_tests.json, for the last run of every command.
 """
@@ -25,23 +28,41 @@ from cocotb_tools.runner import get_runner
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 HERE = ROOT / "tb/hbf_wr"
-TESTS = {"write": "test_hbf_wr", "rate": "test_wr_rate"}
+TESTS = {"write": "test_hbf_wr", "rate": "test_wr_rate", "places": "test_wr_places"}
 SMALL = {"PL_LG": 4, "BLK_LG": 3, "LB_W": 3}                    # sizes for the function
 FULL = {"PL_LG": 7, "BLK_LG": 3, "LB_W": 2}
-MINE = ["hbf_wr_pkg", "hbf_wr_in", "hbf_wr_ans", "hbf_wr_dir", "hbf_wr_pln", "hbf_wr_ld", "hbf_wr_fw", "hbf_wr_core", "hbf_scr"]
+MINE = ["hbf_wr_pkg", "hbf_wr_in", "hbf_wr_ans", "hbf_wr_dir", "hbf_wr_pln", "hbf_wr_ld", "hbf_wr_fw", "hbf_wr_ctl", "hbf_wr_way", "hbf_wr_dat", "hbf_wr_core",
+        "hbf_scr"]
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 TOP = "tb_hbf_wr"
 
 
+for _a in [x for x in sys.argv if x.split("=")[0] in ("CASE", "SEED", "DAT")]:      # behind the command, too: lay/flow/gate_test.py has no other way
+    sys.argv.remove(_a); os.environ.update([_a.split("=", 1)])
+GL = [Path(x) for x in os.environ.get("GL", "").split(",") if x]
+
+
 def rtl(name):
     other = os.environ.get("RTL")
+    for d in GL:
+        if (d / f"{name}.sv").exists():
+            return d / f"{name}.sv"
     return Path(other) / f"{name}.sv" if other and name in MINE else ROOT / f"rtl/hbf/{name}.sv"
 
 
 def sources():
+    dat = [rtl("hbf_boot_pkg"), *(rtl(m) for m in ("hbf_way", "hbf_boot_dat", "hbf_dat")), HERE / "dut_dat.sv"] if os.environ.get("DAT") else []
+    gl = [f for d in GL for f in sorted(d.glob("*_gl.*v"))]
     return ([rtl("hbf_pkg"), rtl("hbf_mgt_pkg"), rtl("hbf_wr_pkg"), ROOT / "rtl/hbf_ecc/bch_code_pkg.sv", ROOT / "rtl/hbf_ecc/bch_enc.sv",
              HERE / "ram_1r1w.sv"] + [rtl(m) for m in ("hbf_ram_bw", "hbf_rr", "hbf_fifo", *(m for m in MINE if m != "hbf_wr_pkg"), "hbf_cmd", "hbf_pins")]
-            + [ROOT / "tb/hbf_boot/nand_full.sv", HERE / "blk_model.sv", HERE / "rd_model.sv", HERE / f"{TOP}.sv"])
+            + [ROOT / "tb/hbf_boot/nand_full.sv", HERE / "blk_model.sv", HERE / "rd_model.sv", *gl, *dat, HERE / f"{TOP}.sv"])
+
+
+def where():
+    """The bench looks into hbf_wr_ctl, hbf_wr_dir and hbf_dat: with a netlist beside it (GL, or lay/flow/gate_test.py --pair) the RTL is called u_rtl"""
+    names = {b for b in ("hbf_wr_ctl", "hbf_wr_dir", "hbf_dat") if rtl(b).exists() and f"module {b}_rtl" in rtl(b).read_text()}
+    ctl = "u_dut.u_ctl" + ".u_rtl" * ("hbf_wr_ctl" in names)
+    return [f"+define+{m}={p}.u_rtl" for b, m, p in (("hbf_wr_ctl", "CTL", "u_dut.u_ctl"), ("hbf_wr_dir", "DIR", f"{ctl}.u_dir"), ("hbf_dat", "DAT", "u_dut.u_dat")) if b in names]
 
 
 def scripts(kind):
@@ -91,7 +112,7 @@ def main():
     if kind == "stale":
         return stale()
     params = {**(FULL if kind == "rate" else SMALL), **{k: int(v) for k, v in (a.split("=") for a in sys.argv[2:])}}
-    tag = "_".join(["wr"] + [f"{k}{v}" for k, v in params.items()] + (["other"] if os.environ.get("RTL") else []))
+    tag = "_".join(["wr"] + [f"{k}{v}" for k, v in params.items()] + (["other"] if os.environ.get("RTL") else []) + (["dat"] if os.environ.get("DAT") else []) + [f"gl_{d.name}" for d in GL])
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_wr")) / tag
     build.mkdir(parents=True, exist_ok=True)
     lock = open(build / "lock", "w")                            # a second run in the same folder waits
@@ -107,7 +128,7 @@ def main():
         stamp.unlink(missing_ok=True)
         # registers without reset start with random contents, as on silicon
         r.build(sources=sources(), hdl_toplevel=TOP, build_dir=build, parameters=params,
-                build_args=WARN + ["--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique",
+                build_args=WARN + (["+define+WITH_DAT", "-Wno-UNDRIVEN"] if os.environ.get("DAT") else []) + where() + ["--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique",
                                    "-CFLAGS", os.environ.get("SIM_OPT", "-O2")], always=True)
         stamp.write_text(hdl)
     if os.environ.get("BUILD_ONLY"):
@@ -126,12 +147,12 @@ def main():
         tests, ns = results(xml)
         passed, total = passed + sum(s == "passed" for s in tests.values()), total + ns
         failed += [f"{t}, seed {seed}" for t, s in tests.items() if s == "failed"]
-    if not os.environ.get("PLUS") and not os.environ.get("RTL") and (not case or len(seeds) > 1):
+    if not os.environ.get("PLUS") and not os.environ.get("RTL") and not GL and (not case or len(seeds) > 1):
         row = {"passed": passed, "failed": failed, "sources": made_from, "simulated_ns": round(total)}
         rows = build / "rate.json"
         if kind == "rate" and rows.exists():
             row["rows"] = json.loads(rows.read_text())
-        keep("hbf_wr_rate.json" if kind == "rate" else "hbf_wr_tests.json", command("SEED", "CASE", "LONG", "ROUNDS"), row)
+        keep("hbf_wr_rate.json" if kind == "rate" else "hbf_wr_tests.json", command("SEED", "CASE", "LONG", "ROUNDS", "DAT"), row)
     sys.exit(passed == 0 or bool(failed))
 
 

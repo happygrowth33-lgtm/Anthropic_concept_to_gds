@@ -3,7 +3,7 @@
 
   python tb/hbf_ecc/mutate.py             all bugs, one after the other (JOBS=1)
   ONLY=4,7 python tb/hbf_ecc/mutate.py    only these (numbers in BUGS, from 0)
-The result goes to results/ecc_mutate.json. Each mutant is built in its own folder under
+The results go to results/ecc_mutate.json, each as soon as it is known. Each mutant is built in its own folder under
 BUILD_ROOT and tested group by group (each group a short simulation): first the C++ bench, then
 the cocotb tests in three groups. The first group with a failed test or a failed assertion
 catches it, and the later groups are skipped. A mutant that does not build counts as not
@@ -17,6 +17,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "mutants"
@@ -52,8 +53,8 @@ BUGS = [  # name, file, correct text, broken text, kind of bug
     ("syndromes of clean words loaded", "bch_dec.sv", "if (HOLD ? v[1] && any_c : v[1]) syn[2] <= syn_c;",
      "if (v[1]) syn[2] <= syn_c;", "hold logic"),
     ("tag of the previous stage", "bch_dec.sv", "o_tag  <= tag[8];", "o_tag  <= tag[7];", "pipeline alignment"),
-    ("erased data corrected", "bch_dec.sv", "o_data <= d[8] && !er[8] ? data[8] ^ rt : data[8];",
-     "o_data <= d[8] ? data[8] ^ rt : data[8];", "output"),
+    ("erased data corrected", "bch_dec.sv", "o_data <= d[8] && !er[8] ? data8 ^ rt : data8;",
+     "o_data <= d[8] ? data8 ^ rt : data8;", "output"),
     ("parity cell alone not counted", "bch_dec.sv", ": 3'(sp[8]);", ": 3'd0;", "ncorr"),
     ("squaring table entry wrong", "bch_code_pkg.sv", "localparam gf_t SQ [M] = '{\n        10'h001,",
      "localparam gf_t SQ [M] = '{\n        10'h003,", "generated table"),
@@ -75,11 +76,25 @@ BUGS = [  # name, file, correct text, broken text, kind of bug
     ("erased by the markers of the next word", "bch_dec.sv", "er[5] <= mk[4] && ", "er[5] <= mk[3] && ", "erased, neighbours"),
     ("zero in cell 571 not counted", "bch_dec.sv", "            if (8*g + i < N) begin : g_on\n                assign x[i] = c1",
      "            if (8*g + i < N - 1) begin : g_on\n                assign x[i] = c1", "erased counter"),
-    ("stale roots flip clean words", "bch_dec.sv", "o_data <= d[8] && !er[8] ? data[8] ^ rt : data[8];",
-     "o_data <= !er[8] ? data[8] ^ rt : data[8];", "hold, neighbours"),
+    ("stale roots flip clean words", "bch_dec.sv", "o_data <= d[8] && !er[8] ? data8 ^ rt : data8;",
+     "o_data <= !er[8] ? data8 ^ rt : data8;", "hold, neighbours"),
     ("a marker cell in the parity", "bch_dec.sv", "sp[2]   <= ^c1[N:0];", "sp[2]   <= ^c1[N+1:0];", "decoder parity"),
-    ("one bit of one multiplier wrong", "bch_code_pkg.sv", "100'hf51eabd77aef5debbea3d47a8", "100'hf51eabd77aef5d6bbea3d47a8",
-     "generated table, Lambda_5 at one position"),
+    # the root search with neighbour steps (bch_root.sv, written by gen_root.py): after a new run of the generator
+    # these lines may have other numbers, then take other ones
+    ("root search, wrong neighbour in a step", "bch_root.sv", "assign u[142] = u[65] ^ u[141];    // k = 202: 125, 201",
+     "assign u[142] = u[65] ^ u[140];    // k = 202: 125, 201", "root search, one position"),
+    ("root search, wrong input of a shared sum", "bch_root.sv", "assign su[55] = lam[0][8] ^ su[47];",
+     "assign su[55] = lam[0][7] ^ su[47];", "root search, start values of one slice"),
+    ("root search, wrong start value of a bit chain", "bch_root.sv", "assign w[80] = sw[5];    // index 140",
+     "assign w[80] = sw[4];    // index 140", "root search, Lambda_5 in one slice"),
+    ("root search, Lambda_0 missing at one position", "bch_root.sv", "^ l0) ^ u[70];    // k = 130",
+     "^ 10'd0) ^ u[70];    // k = 130", "root search, one position"),
+    ("root search, last slice one place off", "bch_root.sv", "assign root[571:489] = r3[82:0];",
+     "assign root[571:489] = r3[83:1];", "root search, order of the slices"),
+    ("data ring, the next place is read", "bch_dec.sv", "data8 |= data[2+e] & {K{place[e]}};",
+     "data8 |= data[2+e] & {K{place[(e + 1) % 7]}};", "data ring"),
+    ("data ring stops while the last word waits", "bch_dec.sv", "else if (v != '0) place <=", "else if (v[6:1] != '0) place <=",
+     "data ring, single words"),
 ]
 
 
@@ -112,10 +127,14 @@ def verdict(out):
 
 def run(i):
     name, file, good, bad, kind = BUGS[i]
-    d = WORK / f"{i:02d}_{name.replace(' ', '_')}"
+    # always the same folder with one job, so that ccache finds the files that did not change
+    d = WORK / ("one" if int(os.environ.get("JOBS", 1)) == 1 else f"{i:02d}")
     shutil.rmtree(d, ignore_errors=True)
     for sub in ("rtl/hbf_ecc", "tb/hbf_ecc"):
         shutil.copytree(ROOT / sub, d / sub, ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "rtl/hbf").mkdir()
+    for f in ("hbf_pkg.sv", "hbf_ecc_dec.sv"):                    # the block around the decoder, for `ind`
+        shutil.copy(ROOT / "rtl/hbf" / f, d / "rtl/hbf" / f)
     src = d / "rtl/hbf_ecc" / file
     text = src.read_text()
     assert text.count(good) == 1, f"{name}: pattern found {text.count(good)} times"
@@ -143,12 +162,20 @@ def run(i):
             **({"equivalent": EQUIVALENT[name]} if name in EQUIVALENT else {})}
 
 
+def keep(r):
+    """Every result at once: a run that is stopped keeps what it has found."""
+    with LOCK:
+        old = json.loads(PATH.read_text()) if PATH.exists() else {}
+        old = {k: v for k, v in old.items() if k in [b[0] for b in BUGS]} | {r["bug"]: r}
+        PATH.write_text(json.dumps(old, indent=1) + "\n")
+    return r["caught"]
+
+
 only = [int(x) for x in os.environ.get("ONLY", "").split(",") if x]
+PATH, LOCK = ROOT / "results/ecc_mutate.json", Lock()
+PATH.parent.mkdir(exist_ok=True)
+if not only:
+    PATH.unlink(missing_ok=True)
 with ThreadPoolExecutor(int(os.environ.get("JOBS", 1))) as ex:
-    res = list(ex.map(run, only or range(len(BUGS))))
-path = ROOT / "results/ecc_mutate.json"
-old = json.loads(path.read_text()) if path.exists() and only else {}
-old = {k: v for k, v in old.items() if k in [b[0] for b in BUGS]}
-old.update({r["bug"]: r for r in res})
-path.write_text(json.dumps(old, indent=1) + "\n")
-sys.exit(sum(not r["caught"] for r in res))
+    res = list(ex.map(lambda i: keep(run(i)), only or range(len(BUGS))))
+sys.exit(len(res) - sum(res))

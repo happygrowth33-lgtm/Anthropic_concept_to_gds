@@ -180,11 +180,13 @@ module ucie_adapter_tx
             if (!run || start)        fresh <= 1'b1;
             else if (take || rd_take) fresh <= 1'b0;
         end
+    // The 2,048 registers load with pl_trdy, not with take: lp_valid and lp_irdy come late, because the block below us makes them from our
+    // pl_state_sts in the same cycle. pl_trdy means that this stage is free (a_free); without take nobody looks at what was caught.
     always_ff @(posedge clk)
-        if (take || rd_take) begin
-            s_d    <= take ? flit_payload(lp_data) : ram_rdata[PAY_W-1:0];
+        if (pl_trdy || rd_take) begin
+            s_d    <= pl_trdy ? flit_payload(lp_data) : ram_rdata[PAY_W-1:0];
             s_crc  <= ram_rdata[PAY_W +: 2*CRC_W];
-            s_num  <= take ? nxt : rd_num;
+            s_num  <= pl_trdy ? nxt : rd_num;
             s_addr <= wr_ptr;
         end
 
@@ -218,28 +220,33 @@ module ucie_adapter_tx
             alt      <= tell;
         end
 
-    // ------------------------------------------------------------ output with a second place,
-    // so that r_pl_trdy reaches nothing before it in the same cycle
-    logic              k_v, k_v_n;
-    logic [FLIT_W-1:0] k_d;
-    assign go    = !k_v;
+    // ------------------------------------------------------------ output with two places in turn,
+    // so that r_pl_trdy reaches nothing before it in the same cycle. It comes late, over the wires between the PHY and us: it moves the
+    // pointer to the place at the pins, one flip-flop for every 128 bits, and decides nothing about the 4,096 registers of the places.
+    localparam int     PARTS = 16;
+    localparam int     PART  = FLIT_W / PARTS;
+    logic              k_v, k_v_n;              // both places are in use
+    logic              o_in, o_next;            // place for the next flit; the pins get another one
+    logic [PARTS-1:0]  o_at;                    // place at the pins; it stays there when nothing follows, so the wires do not move
+    logic [1:0][FLIT_W-1:0] o_d;
+    assign go     = !k_v;
+    assign o_next = (k_v || send) && (r_pl_trdy || !r_lp_valid);
+    for (genvar p = 0; p < PARTS; p++) begin : part
+        ucie_adapter_turn u_at (.clk, .rst_n, .run, .next(o_next), .at(o_at[p]));
+        assign r_lp_data[p*PART +: PART] = o_d[o_at[p]][p*PART +: PART];
+    end
     assign k_v_n = run && (k_v ? !r_pl_trdy : send && r_lp_valid && !r_pl_trdy);
     assign quiet = !r_lp_valid;                 // the second place is empty then, too
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            r_lp_valid <= 1'b0; k_v <= 1'b0;
+            r_lp_valid <= 1'b0; k_v <= 1'b0; o_in <= 1'b1;
         end else begin
+            o_in       <= !run || (o_in ^ send);
             r_lp_valid <= run && (k_v || send || (r_lp_valid && !r_pl_trdy));
             k_v        <= k_v_n;
         end
-    always_ff @(posedge clk) begin
-        if (r_pl_trdy || !r_lp_valid) begin
-            if (k_v)       r_lp_data <= k_d;
-            else if (send) r_lp_data <= f_d;
-        end
-        if (send && r_lp_valid && !r_pl_trdy) k_d <= f_d;   // send implies that this place is free
-    end
+    always_ff @(posedge clk) if (send) o_d[o_in] <= f_d;    // send implies that this place is free
 
     // New flits only when the header stage is certainly free, the window open and no repeat is due.
     // The flit that may be coming in right now counts as if it had come.
@@ -260,10 +267,20 @@ module ucie_adapter_tx
     // one repeat for each reason: directly behind another it begins only for a Nak that came in between
     a_again:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) ev_replay && $past(ev_replay) |-> $past(hit && ack_nak));
     a_start:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) start |-> !pl_trdy);
-    a_single: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) !(take && rd_take));
-    a_free:   assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) take |-> go);
+    a_free:   assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) pl_trdy |-> go && !rd_take);
     a_write:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) ram_we && ram_re |-> ram_waddr != ram_raddr);
+    a_places: assert property (@(posedge clk) disable iff (!rst_n || !ready[1])
+        o_at == {PARTS{o_at[0]}} && (o_in == o_at[0]) == k_v && (r_lp_valid || !k_v));
     /* verilator lint_on SYNCASYNCNET */
 `endif
+endmodule
+
+// Which of two places comes next. Synthesis keeps the module, so it cannot make one flip-flop out of several that hold the same.
+(* keep_hierarchy *)
+module ucie_adapter_turn (
+    input  wire  clk, rst_n, run, next,
+    output logic at
+);
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) at <= 1'b0; else at <= run && (at ^ next);
 endmodule
 `default_nettype wire

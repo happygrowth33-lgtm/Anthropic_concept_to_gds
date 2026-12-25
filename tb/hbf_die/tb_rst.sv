@@ -247,7 +247,8 @@ module tb_rst #(
             t_start   = $time;
             starts[c] = starts[c] + 1'b1;
             colds[c]  = colds[c] + 16'(c_cold);
-            a_ram: assert (c_cold || t_good > t_doubt || $time - t_doubt < 20 * 64'(ref_half)) else $error("channel %0d believes its RAMs, but the supplies were in doubt since", c);
+            a_ram: assert (c_cold || t_good > t_doubt || $time - t_doubt < 20 * 64'(ref_half))
+                else $error("channel %0d believes its RAMs, but the supplies were in doubt since", c);
         end
 
         // LOCKOUT, CES and the log, written like hbf_csr_regs, hbf_therm and hbf_log. They hold anything when the supplies come

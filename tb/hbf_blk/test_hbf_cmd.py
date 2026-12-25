@@ -17,7 +17,7 @@ from model import Wrong, need
 from start import power_up
 
 P = {k: int(v) for k, v in (p.split("=") for p in os.environ["BLK_PARAMS"].split(","))}
-PL_LG, BLK_LG, LB_W, STAGES, TDL = P["PL_LG"], P["BLK_LG"], P["LB_W"], P["STAGES"], 8
+PL_LG, BLK_LG, LB_W, STAGES, MR_LAT, TDL = P["PL_LG"], P["BLK_LG"], P["LB_W"], P["STAGES"], P["MR_LAT"], 8
 NP, NB, PAGES, W_WAIT = 1 << PL_LG, 1 << LB_W, 1 << BLK_LG, 16
 SENSE, PROG, ERASE, DROP, RESET = range(5)
 INTO, OUT = fields.cmd(PL_LG, BLK_LG, LB_W)
@@ -53,7 +53,8 @@ class Bench:
         self.inp = dict(own=1, cfg_stall_pm=0, cfg_tr=60, cfg_tprog=100, cfg_ters=150, cfg_trst=30) | cfg
         self.cells = CELLS
         self.drops = 0.3                                    # pages that are thrown away instead of read
-        self.count = dict.fromkeys(("reads", "programs", "erases", "beats out", "beats in", "own switched", "resets", "sent while own = 0 by hbf_boot"), 0)
+        self.count = dict.fromkeys(("reads", "programs", "erases", "beats out", "beats in", "own switched", "resets", "sent while own = 0 by hbf_boot",
+                                    "same beat to both channels"), 0)
         self.most = 0
         self.log = []                                       # commands at the pins, for the tests of speed
         self.forget()
@@ -64,7 +65,7 @@ class Bench:
         self.dout = {u: [deque(), deque()] for u in ("rd", "bd")}
         self.reads, self.others = [deque(), deque()], [deque(), deque()]        # taken, not at the pins yet
         self.new = [None, None]                             # read that was taken in the cycle before
-        self.mr = [None, None]
+        self.mr = [deque([None] * (MR_LAT - 1)) for _ in range(2)]
         self.evs = [deque(), deque()]
         self.back = [deque(), deque()]                      # beats on their way back
         self.plane = ["idle"] * NP
@@ -132,13 +133,14 @@ class Bench:
         need(not own or o("bi_ready") == 3, "own = 1 and bi_ready = 0")
         for c in range(2):
             bit = lambda v, k: v(k) >> c & 1
-            # ---------------- look-up, one cycle after a read was taken; the answer has to be there 2 cycles later
+            # ---------------- look-up, one cycle after a read was taken; the answer has to be there MR_LAT cycles later
             x, self.new[c] = self.new[c], None
             need(bit(o, "mp_valid") == (x is not None), f"mp_valid[{c}]")
             if x:
                 need((two(o, "mp_block", c, LB_W + PL_LG), two(o, "mp_page", c, BLK_LG)) == (x.blk << PL_LG | x.p, x.g), "look-up of", x)
-            self.inp["mr_phys"] = self.inp.get("mr_phys", 0) & ~(127 << 7 * c) | (self.mr[c].n if self.mr[c] else self.rng.randrange(128)) << 7 * c
-            self.mr[c] = x
+            self.mr[c].append(x)
+            y = self.mr[c].popleft()
+            self.inp["mr_phys"] = self.inp.get("mr_phys", 0) & ~(127 << 7 * c) | (y.n if y else self.rng.randrange(128)) << 7 * c
             # ---------------- commands that are taken
             for u in ("rc", "wc", "bc"):
                 if bit(i, u + "_valid") and bit(o, u + "_ready"):
@@ -277,8 +279,16 @@ class Bench:
                 return y.op, y.p, y.blk << BLK_LG | y.g, y.lvl
             return y.op, y.p, y.n << BLK_LG | y.g, y.lvl
 
-        for u in ("wi", "bi"):
-            port(u, lambda c: beat(u, c), ("plane", PL_LG), ("beat", 5), ("word", 32))
+        for u in ("wi", "bi"):                              # one bus: a beat goes to one channel, the same one to both
+            first = next((c for c in range(2) if u == "bi" and x["bi_valid"] >> c & 1 and self.din[u][c] and self.kept.get((u, c)) is self.din[u][c][0]),
+                         rng.randrange(2))
+            e = [None, None]
+            for c in (first, 1 - first):
+                q = self.din[u][c]
+                if not e[1 - c] or (q and q[0][2] == e[1 - c][2]):
+                    e[c] = beat(u, c)
+            port(u, lambda c: e[c], ("plane", PL_LG), ("beat", 5), ("word", 32))
+            self.count["same beat to both channels"] += bool(e[0] and e[1])
         for u in ("rd", "bd"):
             port(u, lambda c: out(u, c), ("plane", PL_LG), ("beat", 5), ("free", 1))
         port("rc", lambda c: command("rc", c), ("op", 3), ("plane", PL_LG), ("row", 23 - PL_LG), ("lvl", 3))
@@ -387,7 +397,7 @@ class Bench:
 
 @cocotb.test()
 async def one_by_one(dut):
-    """One command at a time: 5 cycles from the read path to the pins, 2 for programs and erases."""
+    """One command at a time: 3 + MR_LAT cycles from the read path to the pins, 2 for programs and erases."""
     t = await Bench(dut).start()
     p = 3
     async def took(x):
@@ -397,7 +407,7 @@ async def one_by_one(dut):
     need(await took(Cmd("bc", ERASE, p, 5)) == 2, "hbf_boot: not 2 cycles")
     await t.until(lambda: t.ready(p), "the erase")
     await t.switch(0)
-    for op, user, cycles in ((ERASE, "wc", 2), (ERASE, "bc", 2), (SENSE, "rc", 5), (DROP, "rc", 5)):
+    for op, user, cycles in ((ERASE, "wc", 2), (ERASE, "bc", 2), (SENSE, "rc", 3 + MR_LAT), (DROP, "rc", 3 + MR_LAT)):
         n = await took(Cmd(user, op, p, 5, 0, 1, 2))
         need(n == cycles, f"command {op} of {user} took {n} cycles")
         await t.until(lambda: t.np_data >> p & 1 if op == SENSE else t.ready(p), "the plane")
@@ -424,7 +434,7 @@ async def every_cycle(dut):
     for c in range(2):
         mine = [x for x in t.log if x.p & 1 == c]
         need([x.p for x in mine] == list(range(c, NP, 2)), "order of the commands")
-        need(mine[-1].sent - mine[0].sent == NP // 2 - 1 and all(x.sent - x.taken == 5 for x in mine), "not one command per cycle")
+        need(mine[-1].sent - mine[0].sent == NP // 2 - 1 and all(x.sent - x.taken == 3 + MR_LAT for x in mine), "not one command per cycle")
     await t.cycle(2)
     need(not any(t.evs), "reports are late")
     await t.until(lambda: t.np_data == (1 << NP) - 1, "all pages")
@@ -436,7 +446,7 @@ async def reads_first(dut):
     t = await Bench(dut, cfg_tr=2 * NP + 200).start()
     await t.switch(0)
     reads = [t.send(Cmd("rc", SENSE, p, 5, p % PAGES, p % NB, p % 8)) for p in range(NP - 2)]
-    await t.cycle(7)                                        # the first ones are at the pins
+    await t.cycle(5 + MR_LAT)                               # the first ones are at the pins
     erases = [t.send(Cmd("wc", ERASE, p, 5)) for p in (NP - 2, NP - 1)]
     await t.until(lambda: all(x.sent for x in reads + erases), "all commands", 4 * NP)
     for c in range(2):
@@ -448,7 +458,7 @@ async def reads_first(dut):
 
 @cocotb.test()
 async def held_back(dut):
-    """No report is taken for a while: one sense goes out, 8 reads wait in here, the others at the door. None is lost."""
+    """No report is taken for a while: one sense goes out, 2**Q_LG reads wait in here, the others at the door. None is lost."""
     t = await Bench(dut, cfg_tr=2 * NP + 200).start()
     await t.switch(0)
     t.ev = 0.0
@@ -456,7 +466,7 @@ async def held_back(dut):
     await t.cycle(60)
     for c in range(2):
         n = sum(x.taken is not None for x in reads[c::2]), sum(x.sent is not None for x in reads[c::2])
-        need(n == (min(9, NP // 2), 1), f"{n[0]} reads taken, {n[1]} at the pins while no report is taken")
+        need(n == (min(1 + (1 << (MR_LAT + 2).bit_length()), NP // 2), 1), f"{n[0]} reads taken, {n[1]} at the pins while no report is taken")
     t.ev = 1.0
     await t.until(lambda: all(x.sent for x in reads), "all commands", 4 * NP)
     await t.until(lambda: t.np_data == (1 << NP) - 1, "all pages")

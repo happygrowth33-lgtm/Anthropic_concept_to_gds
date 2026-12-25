@@ -51,7 +51,7 @@ module hbf_sbreg_host
     typedef enum logic [1:0] {H_IDLE, H_SEND, H_WAIT, H_ORDER} state_t;
     state_t           st;
     logic             t_valid, t_done, x_valid, sound, mine, is_irq;
-    logic [63:0]      t_head, x_head, x_data;
+    logic [63:0]      t_head, t_data, x_head, x_data;
     logic [LIM_W-1:0] lim;
     logic [4:0]       tag;                              // a new one for each access: a late completion finds no owner
     logic             we, mmio, wide;
@@ -61,7 +61,7 @@ module hbf_sbreg_host
 
     hbf_sbreg_mux u_mux (.clk, .rst_n, .adp_on, .a_lp_cfg, .a_lp_cfg_vld, .a_pl_cfg_crd, .a_pl_cfg, .a_pl_cfg_vld, .a_lp_cfg_crd,
         .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd,
-        .t_valid, .t_head, .t_data(wdata), .t_done, .x_valid, .x_head, .x_data, .x_pop(x_valid), .x_bad());
+        .t_valid, .t_head, .t_data, .t_done, .x_valid, .x_head, .x_data, .x_pop(x_valid), .x_bad());
 
     assign q_ready = st == H_IDLE;
     assign t_valid = st == H_SEND || st == H_ORDER;
@@ -83,7 +83,8 @@ module hbf_sbreg_host
         none.src  = SB_SRC_D2D;
         none.dst  = SB_DST_CPL;
         none.addr = 24'(SB_SUB_NONE);
-        t_head = st == H_ORDER ? sb_seal(none, '0) : sb_seal(q, wdata);
+        t_head = st == H_ORDER ? none : q;
+        t_data = st == H_ORDER ? '0 : wdata;
     end
 
     always_ff @(posedge clk or negedge rst_n)

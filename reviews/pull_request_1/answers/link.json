@@ -1,0 +1,18 @@
+[
+ {
+  "id": "3.4",
+  "state": "repaired now",
+  "where": "lay/rtl_link/rtl/link/hbf_link_cfg.sv:84 (lost), :82 and :148 (write lock), hbf_link_ctl.sv:194, hbf_link_core.sv:260",
+  "test": "tb/link/link_lost (4 states of the FDI, masks written before), bring_up, assertion a_down in tb_link.sv; planted: \"LinkError not seen\", \"a disabled link not seen\", \"software can mask errors and hold requests\"",
+  "why": "Right, for both ends and also for the new device end. hbf_link_cfg now finds the loss itself in pl_state_sts: LinkError at any time, LinkReset, Disabled, L2 or Reset once the link has been Active; Retrain and L1 are no loss. link_down follows within 4 cycles at both ends. Software can read register 0x0C but no longer write it, so link_error cannot be hidden either. Their stimulus (0x7FC written to 0x0C, then LinkError) passes; with the old state planted the die's end stays ready, as they say. Run against the model of the NPU's end and, since 12:52, against the original core at the NPU: all pass.",
+  "time": "12:52"
+ },
+ {
+  "id": "3.5",
+  "state": "repaired now",
+  "where": "lay/rtl_link/rtl/link/hbf_link_rxq.sv:166 (no limit), hbf_link_cfg.sv:82 (check of response IDs locked)",
+  "test": "tb/link/page_in_single_writes (new), many_open_writes, with WR_MO = 128 and 32; planted: \"no more than 32 open writes\"",
+  "why": "First half: right for the state of 05:34; the die has passed WR_MO = 128 since, and the new device end has no limit at all, the parameter has no function there. All 64 single writes of a page per port are at the base die (addresses and data) before the first answer comes, answers 5,000 cycles late, also with WR_MO = 32. Second half: the slave-side lists of 32 entries (RP*_S_*_MO_CNT) only hold requests when software switches on the core's check of response IDs (registers 0x34 + 0x18 p, bit 22, off after reset); software can no longer write these four registers, so the lists never hold a request. Run against the model of the NPU's end and, since 12:52, against the original core at the NPU: all pass.",
+  "time": "12:52"
+ }
+]

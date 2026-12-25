@@ -2,11 +2,13 @@
 import cocotb
 from cocotb.triggers import ClockCycles
 
-from bench import PARAMS, Bench
+from bench import HEAT, PARAMS, Bench
 from ref import ADM
 
 HW = (0x010, 0x018, 0x148, 0x14C, 0x350, 0x354, 0x358, 0x35C, 0x360, 0x364, 0x368, 0x370, 0x380, 0x384, 0x388, 0x38C, 0x390)
 VARY = {0x370, 0x380, 0x384, 0x388, 0x38C, 0x390}       # causes, numbers of log entries and time: test_log.py
+if HEAT:
+    VARY |= {0x010, 0x018, 0x350, 0x354}                # hbf_therm itself says how hot it is, not the test
 
 
 def hardware(b, **s):
@@ -154,7 +156,7 @@ async def state_of_the_hardware(dut):
     await b.start()
     for _ in range(40):
         r = b.rng
-        s = dict(run=r.randrange(2), fatal=r.randrange(2), light=r.randrange(2), severe=r.randrange(2), shutdown=r.randrange(2),
+        s = dict(run=r.randrange(2), fatal=r.randrange(2), light=r.randrange(2), severe=r.randrange(2), shutdown=r.randrange(2) * (not HEAT),
                  shst=r.randrange(3), st_safe=r.randrange(2), st_start=r.randrange(8), st_copy=r.getrandbits(32), ces=r.randrange(2), st_tj=r.getrandbits(8),
                  st_share=r.getrandbits(16), st_avg=r.getrandbits(32), st_retired=r.choice([0, 1, r.getrandbits(16)]),
                  st_bad=r.getrandbits(16), st_pec_max=r.getrandbits(16), st_spare_min=r.randrange(8))
@@ -358,6 +360,7 @@ async def read_settings_wait(dut):
     assert now() == [5, 3, 0, 0]
     b.set(f_hold=0)
     await b.idle()
+    await ClockCycles(dut.clk, 150)                             # the read path ends, question and answer over the link, 16 calm cycles
     s = b.reg_rd(0, 0x350)
     await b.idle()
     assert now() == [3, 2, 1, 700] and s.beats[0][2] >> 7 & 1 == 0

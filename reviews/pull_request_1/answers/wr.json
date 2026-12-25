@@ -1,0 +1,47 @@
+[
+ {
+  "id": "1.2",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_wr_dir.sv:624, rtl/hbf/hbf_wr_dir.sv:692",
+  "test": "tb/hbf_wr/warm_reset (new), look, storm_reads",
+  "why": "Right for the state of 05:34 (marks cleared only when a place was freed). Since then every new page sets none[place], and its first beat writes all 64 marks of the word, so nothing of an earlier page or of the time before a reset is shown. warm_reset repeats their stimulus on all 64 places, 3 resets: 64 of 64 reads got the one beat that had come in, 4,032 beats marked 0xA. Memories of the bench start with random contents.",
+  "time": "11:49",
+  "planted": "tb/hbf_wr/mutate.py, 12:46, beats of the time before a reset are shown: caught by warm_reset"
+ },
+ {
+  "id": "1.4",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_wr_dir.sv:675, rtl/hbf/hbf_wr_dir.sv:680",
+  "test": "tb/hbf_wr/late, rounds, late_long",
+  "why": "Right for the state of 05:34. The place now goes through as many stages as its time (scan4 beside `over`). The old state is planted as a fault (\"time limit hits the page beside it\") and was caught by the test rounds in the complete run of 08:17.",
+  "time": "11:49",
+  "planted": "tb/hbf_wr/mutate.py, 12:46, time limit hits the page beside it: caught by late_long"
+ },
+ {
+  "id": "1.5",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_wr_dir.sv:399, rtl/hbf/hbf_wr_dir.sv:400, rtl/hbf/hbf_wr_dir.sv:270",
+  "test": "tb/hbf_wr/gone_block (new), storm_worn (new)",
+  "why": "Right, found by top as well. An answer of hbf_blk that says \"retired\" (0x8 at the OPEN, 0x1 under a page that is being programmed) now sends inv_block out before the host gets its answer. The model of the read path keeps pages in buffers now, and every read from a buffer is judged in all tests. Both tests pass with 4 seeds; the old line is planted as a fault.",
+  "time": "11:47",
+  "planted": "tb/hbf_wr/mutate.py, 12:46, block without a successor stays in the read buffers, block retired under a page stays in the read buffers: both caught by gone_block"
+ },
+ {
+  "id": "2.3",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_wr_pln.sv:204",
+  "test": "tb/hbf_wr/lend_busy, jobs, storm_faults",
+  "why": "Right for the state of 05:34 (known here since 05:27). A loan is only chosen when its plane is free; until then nothing new begins on that plane and all others go on. lend_busy: a loan waits for a plane that erases for 30 us, then for one that the read path keeps for 30 us; 45 and 56 pages of the other planes are written in the meantime. The old state is planted as a fault and was caught by lend_busy at 08:17.",
+  "time": "11:49",
+  "planted": "tb/hbf_wr/mutate.py, 12:46, loan of a busy plane holds up all others: caught by lend_busy"
+ },
+ {
+  "id": "2.7",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_wr_in.sv:114 (writes; reads: owner top)",
+  "test": "tb/hbf_wr/fields (9 commands more), storm_plain and all other storm tests",
+  "why": "Right for writes, too: AWADDR[5:0] was dropped. Such a command gets 0x3/0 now, its beats are swallowed, nothing of it reaches the page that waits. fields tries each of the six bits, 0x17, a whole page at 0x3F, and one above the capacity as well (0x3 goes before 0x1); the random tests mix such commands in. The old state is planted as a fault.",
+  "time": "12:12",
+  "planted": "tb/hbf_wr/mutate.py, 12:46, address between two pieces taken: caught by fields"
+ }
+]

@@ -2,12 +2,13 @@
 # cells as it takes for the registers behind the pin to tick with the latest ones of the strip. A place in a region without metal 6 gets its tap at
 # the next height where a via from metal 7 comes through (sp_y).
 source /proj/flow/npu_spine_places.tcl
+source /proj/flow/npu_clock_pairs.tcl
 proc cp_delay {name master k} {                          ;# instead of the one of clock_plan.tcl: the chain in rows of five between the edges of the spine
   set tap [$::cp_block findInst cp_t_$name]; set n [[$tap findITerm Y] getNet]; set y [expr {[[$tap getBBox] yMin] / 1000.0}]
   set sinks {}; foreach it [$n getITerms] { if {[$it isInputSignal]} { lappend sinks $it } }
-  for {set i 0} {$i < $k} {incr i} {
+  foreach m [cp_masters $master $k] {
     set j [incr ::cp_n]; set at [expr {[incr ::sp_used($name)] - 1}]; set r [expr {$at / 5}]; set c [expr {$r % 2 ? 4 - $at % 5 : $at % 5}]
-    set n [cp_buf $master $n [expr {0.7 + 0.7 * $c}] [expr {$y + 0.27 * ($r + 1)}] cp_d_${name}_$j]
+    set n [cp_buf $m $n [expr {0.7 + 0.7 * $c}] [expr {$y + 0.27 * ($r + 1)}] cp_d_${name}_$j]
     $n setSigType SIGNAL                                  ;# short wires on the lower metals
   }
   foreach it $sinks { $it disconnect; $it connect $n }

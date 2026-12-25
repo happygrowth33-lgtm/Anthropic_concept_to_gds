@@ -27,7 +27,8 @@ module hbf_rd_plane
 #(
     parameter int ROW_W  = 16,
     parameter int BLK_LG = 10,                  // pages of a plane that are erased together
-    parameter int CNT_W  = 8                    // commands per page, more have to wait
+    parameter int CNT_W  = 8,                   // commands per page, more have to wait
+    parameter bit NP_Q   = 1                    // np_idle, np_data, wr_busy through a register here; 0: they come out of registers
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -148,17 +149,18 @@ module hbf_rd_plane
         xf_e  = st[!sent] == S_SENS ? !sent : sent;
         xf_rq = (st[0] == S_SENS || st[1] == S_SENS) && data_q && !x_guard;
     end
+    if (NP_Q) begin : np_q
+        always_ff @(posedge clk or negedge rst_n)
+            if (!rst_n) {idle_q, data_q, wrb_q} <= '0;
+            else        {idle_q, data_q, wrb_q} <= {np_idle, np_data, wr_busy};
+    end else begin : np_d
+        assign {idle_q, data_q, wrb_q} = {np_idle, np_data, wr_busy};
+    end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            idle_q  <= 1'b0;
-            data_q  <= 1'b0;
-            wrb_q   <= 1'b0;
             s_guard <= 1'b0;
             x_guard <= 1'b0;
         end else begin
-            idle_q  <= np_idle;
-            data_q  <= np_data;
-            wrb_q   <= wr_busy;
             s_guard <= sn_ld || (s_guard && idle_q);
             x_guard <= xf_ld || (x_guard && data_q);
         end

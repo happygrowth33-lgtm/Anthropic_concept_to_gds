@@ -97,6 +97,8 @@ proc tree_split {limit um cell} {
         lassign [tree_box $g] x0 y0 x1 y1
         # half way for a single end that is far away, else in the middle of the group; nothing for a group around the driver
         if {[llength $g] == 1} { set x [expr {($dx + $x0) / 2}]; set y [expr {($dy + $y0) / 2}] } else { set x [expr {($x0 + $x1) / 2}]; set y [expr {($y0 + $y1) / 2}] }
+        # the loads that clock_tree_synthesis adds for balance may stand outside the core until they are placed
+        set c [$block getCoreArea]; set x [expr {max([$c xMin], min($x, [$c xMax] - 2 * $u))}]; set y [expr {max([$c yMin], min($y, [$c yMax] - $u))}]
         if {abs($x - $dx) + abs($y - $dy) < 10 * $u} continue
         insert_buffer -net [get_nets [$net getName]] -load_pins [lmap t $g {get_pins [[$t getInst] getName]/[[$t getMTerm] getName]}] -buffer_cell $cell \
           -location [list [expr {double($x) / $u}] [expr {double($y) / $u}]] -buffer_name tree -net_name tree

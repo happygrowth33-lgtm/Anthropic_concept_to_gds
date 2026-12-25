@@ -17,10 +17,27 @@ As soon as a layout is done the queue adds two jobs by itself:
 | | rtl | netlist of the synthesis = RTL, all inputs and states | `lec_rtl.py` | planted faults in every run |
 | | drc | rules of the kit's deck, unchanged, on an own geometry engine | `drc_asap7.py`, `drc_own.py`, `mdrc.cpp` | `drc_prove.py`: 259 of 266 rules broken on purpose, same places as KLayout; the 7 others can never fire in the deck itself |
 | | drop | voltage drop on VDD and VSS at 1.0 GHz, TT, every hard macro with the power of its own sign-off | `drop.tcl` | known states of the FP4 group with and without the rows' power |
-| `<run>.sim` | sim | the block's own tests with the finished netlist in place of the RTL | `gate_test.py`, `plan/sims.json` | one inverted gate per run, must be seen |
+| `<run>.read` | read | has the synthesis read the RTL as the simulator reads it (runs right after the synthesis, before the routing) | `gate_test.py --read`, `plan/sims.json` (key `read`) | a block with a misread index in it (`sign/lec/test`): its own test passes, `rtl` says equal, `read` names the register |
+| `<run>.sim` | sim | the block's own tests with the finished netlist in place of the RTL | `gate_test.py`, `plan/sims.json` | up to three valid, ready or other one-bit outputs inverted, one per run, every one must be seen |
+
+**What `rtl` does not say.** It compares the netlist with the RTL as slang, the reader of the synthesis, has understood it. Where slang and the simulator understand a line differently, both sides
+of `rtl` are wrong in the same way and it says "equal" (found in the link block: `x[2'(i + k)]` with `int` variables is element -1 for slang and element 3 for the simulator). So there is the step `read`: the design as slang
+has read it, written back as Verilog, runs beside its RTL in the tests of the block, and every register, array word and output is compared at every clock. The result says how many register bits the tests have moved: what stood still has
+not been compared. Behind the tests both get the same random values at all inputs for a million clocks (own small driver, another habit every 256 clocks), which moves what the tests do not reach; a difference there wants an eye first, because
+random values also do what no neighbour does. A block without a bench gets the line `"read": "none"` in `plan/sims.json`: random values only. The same answer give the tests of the block on the netlist of its synthesis (`1_2_yosys.v`); the owner sends the line, `sign/dev/synth_mark.sh <run> <block>` makes the mark of the netlist again, and only then it is entered in
+`plan/synth_tests.json`. It holds for this netlist only: `lay.py` compares the mark. A misread run stops with the state `failed:misread:1` before its routing.
+
+**Why no count of planted faults stands beside the simulation of a netlist** (changed 25 December, 16:45 UTC): a random inverted gate shows how much of the circuit a bench reaches, not whether the netlist is right.
+The two short tests `mixed` saw 1 of 3 such gates in `hbf_rd_dir`; that says something about these tests (rare cases are not in them) and is no evidence for the netlist. Evidence is the chain rtl, lec, connect, whose
+planted faults must all be found or be proved to change nothing. The simulation is a second look with the block's own bench; its self-check only shows that the bench looks at the netlist at all. The raw file `sim.json` keeps everything.
 
 `python3 flow/judge.py` reads all of it and writes `plan/judged.md`, one line per block, against section 5 of `brief/layout.md`. What only eyes can judge
 (picture, remarks) stands in `plan/judged_notes.json`. `FLOW_ROOT=<lay>/runs python3 flow/collect.py` writes the table `results/layout.json`.
+
+## Rules for everybody
+- More than 1 GB of memory only through the queue (`lay.py`), so that it is counted; that holds for simulations, builds, comparisons and scripts of one's own as well, not only for OpenROAD, Yosys and KLayout (main, 25 December, 20:41 UTC).
+  `docker stats --no-stream` shows what every container takes. End what you no longer need, a paused container keeps its memory.
+- A constraint file is read at global level. Whatever names it sets, `signoff.tcl` puts its own back behind it (since 20:50); names of `clock_plan.tcl` and of your own scripts are not protected.
 
 ## Commands
 - one check again, the others stay: `flow/lay.py check <run> --steps "lec rtl drop"`; sign-off again: `flow/lay.py redo <run> --steps signoff`
@@ -30,4 +47,4 @@ As soon as a layout is done the queue adds two jobs by itself:
 ## Numbers of the sign-off (`signoff_<corner>.txt`, lines SIGNOFF)
 Two sets. The first is the kit as it is: no clock uncertainty, no spread, no load at the outputs. `strict_*`: 25 ps (set-up) and 10 ps (hold) clock uncertainty, 5 % spread
 on cells and wires with the common part of the clock paths counted once, 5 fF at every output. The kit has no data for these, the values are ASSUMED; the reasons stand in
-`signoff.tcl`. `setup_pins_rule_ps`: 200 ps of 1,000 for the neighbour at every pin, whatever the block's own .sdc says. `fmax_mhz` is the shortest period between own registers.
+`signoff.tcl`. `setup_pins_rule_ps`: 200 ps of 1,000 for the neighbour at every pin, whatever the block's own .sdc says. `out_edges_over_100_ps`, `out_edge_worst_ps`: edges at our output pins with 30 fF behind them, a number for the level above, no criterion. `fmax_mhz` is the shortest period between own registers.

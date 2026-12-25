@@ -15,3 +15,7 @@ no_inline -module "AOU_TX_AXI_BUFFER"
 no_inline -module "AOU_FIFO_RP"
 no_inline -module "AOU_AXI_SPLIT_TR"
 no_inline -module "AOU_SYNC_FIFO_NS1M"
+// hbf_die_aon sends this reset to the channels from a flip-flop of the falling edge: there it is data, on purpose.
+lint_off -rule SYNCASYNCNET -file "*rtl/hbf/hbf_rst.sv" -match "*aon_rst_n*"
+// The strip tells the always-on part, through a synchroniser, that its channel is out of reset: there the reset is data, on purpose.
+lint_off -rule SYNCASYNCNET -file "*rtl/hbf/hbf_way.sv"

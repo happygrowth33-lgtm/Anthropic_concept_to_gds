@@ -3,5 +3,5 @@
 foreach m [find_macros] {
   regexp {grp8\D*(\d+)} [$m getName] -> g
   place_macro -macro_name [$m getName] -orientation R0 \
-    -location [list 8.64 [expr {2.976 + (3 - $g) * 744.336}]]
+    -location [list 8.64 [expr {3.024 + (3 - $g) * 744.336}]]
 }

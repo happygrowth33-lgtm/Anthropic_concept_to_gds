@@ -128,7 +128,9 @@ module bch_dec
     logic [8:1]             v;                  // valid
     logic [8:2]             d;                  // valid, some syndrome non-zero
     logic [8:1][TAG_W-1:0]  tag;
-    logic [8:2][K-1:0]      data;
+    logic [8:2][K-1:0]      data;               // ring of seven words, see below
+    logic [6:0]             place;              // one-hot: the ring's place that is written and read in this cycle
+    logic [K-1:0]           data8;              // the data of the word in stage 8
     logic [8:2]             sp;                 // parity of c[572:0]
     logic [4:2]             mk;                 // two or three marker cells read 1
     logic [8:5]             er;                 // erased
@@ -164,19 +166,30 @@ module bch_dec
         end
         if (v[1]) begin
             tag[2]  <= tag[1];
-            data[2] <= c1[K-1:0];
             sp[2]   <= ^c1[N:0];
             mk[2]   <= mk_c;
         end
         for (int k = 3; k <= 8; k++)
             if (v[k-1]) begin
                 tag[k]  <= tag[k-1];
-                data[k] <= data[k-1];
                 sp[k]   <= sp[k-1];
             end
         for (int k = 3; k <= 4; k++) if (v[k-1]) mk[k] <= mk[k-1];
         if (v[4]) er[5] <= mk[4] && (z5_d[0] <= 4'(ZMAX));
         for (int k = 6; k <= 8; k++) if (v[k-1]) er[k] <= er[k-1];
+    end
+
+    // The data wait for the decision in a ring, not in a shift register: a word is written once and read once,
+    // seven cycles later, just before the next word takes its place. The ring stands still while no word is
+    // on its way, otherwise the selection would switch 512 nets in every idle cycle.
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n)       place <= 7'd1;
+        else if (v != '0) place <= {place[5:0], place[6]};
+    always_ff @(posedge clk)
+        for (int e = 0; e < 7; e++) if (v[1] && place[e]) data[2+e] <= c1[K-1:0];
+    always_comb begin
+        data8 = '0;
+        for (int e = 0; e < 7; e++) data8 |= data[2+e] & {K{place[e]}};
     end
 
     // ---------------------------------------- erased: zeros in c[571:0], stages 2-5
@@ -227,45 +240,15 @@ module bch_dec
     end
 
     // ------------------------------------------------ stage 8: root search
-    // Position k is a root when Lambda(x) = 0 at x = a^-k. Split
-    //   Lambda(x) = A(x) + L3(x^3) + Lambda_5 x^5
-    //   A(x)  = Lambda_0 + Lambda_1 x + Lambda_2 x^2 + Lambda_4 x^4   affine in the bits of x
-    //   L3(y) = Lambda_3 y + Lambda_6 y^2                             linear in the bits of y
-    // since squaring is linear. A and L3 are read from tables over the two 5-bit halves of
-    // their argument; y = x^3 takes only 341 values. Each bit of Lambda_5 x^5 is one of the
-    // 1024 XOR forms of the bits of Lambda_5, built once. Per position: 3 additions.
+    // Position k is a root when Lambda(x) = 0 at x = a^-k. bch_root (written by gen_root.py) tests the
+    // ten coordinates of Lambda(a^-k) in a basis where each is a sum of five values: U(k), built from
+    // U at two nearby positions with one XOR per bit, three single bits taken from sequences that are
+    // built the same way, and one bit of Lambda_0. Each of four slices along the pins starts from its
+    // own few XOR forms of Lambda, so every wire stays inside its slice.
     gf_t [T:0]          lam;
-    gf_t [M-1:0]        va, vb;                 // A and L3 at x = a^c, without Lambda_0
-    htab_t              a_lo, a_hi, l3_lo, l3_hi;
-    gf_t [Q/3-1:0]      l3;                     // L3 at y = a^(3j)
-    logic [31:0]        f_lo, f_hi;
-    logic [Q:0]         bank5;                  // bit m: XOR of the bits of Lambda_5 selected by m
     logic [N-1:0]       root;
     assign lam = st[7].lam;
-    for (genvar c = 0; c < M; c++) begin : g_col
-        assign va[c] = gf_cmul(lam[1], c) ^ gf_cmul(lam[2], 2*c) ^ gf_cmul(lam[4], 4*c);
-        assign vb[c] = gf_cmul(lam[3], c) ^ gf_cmul(lam[6], 2*c);
-    end
-    assign a_lo  = half_table(lam[0], va[4:0]);
-    assign a_hi  = half_table('0, va[9:5]);
-    assign l3_lo = half_table('0, vb[4:0]);
-    assign l3_hi = half_table('0, vb[9:5]);
-    for (genvar j = 0; j < Q/3; j++) begin : g_l3
-        assign l3[j] = l3_lo[ALPHA[3*j][4:0]] ^ l3_hi[ALPHA[3*j][9:5]];
-    end
-    assign f_lo = xor_forms5(lam[5][4:0]);
-    assign f_hi = xor_forms5(lam[5][9:5]);
-    for (genvar m = 0; m <= Q; m++) begin : g_bank
-        assign bank5[m] = f_lo[m % 32] ^ f_hi[m / 32];
-    end
-    for (genvar k = 0; k < N; k++) begin : g_pos
-        localparam int E = (Q - k) % Q;         // x = a^E
-        gf_t l5;
-        for (genvar b = 0; b < M; b++) begin : g_bit
-            assign l5[b] = bank5[MULMAT[5*E % Q][b*M +: M]];
-        end
-        assign root[k] = (a_lo[ALPHA[E][4:0]] ^ a_hi[ALPHA[E][9:5]] ^ l3[E % (Q/3)] ^ l5) == '0;
-    end
+    bch_root u_root (.lam, .root);
 
     logic [NG-1:0][2:0] pc_d, pc;
     for (genvar g = 0; g < NG; g++) begin : g_cnt
@@ -326,7 +309,7 @@ module bch_dec
     always_ff @(posedge clk)
         if (v[8]) begin
             o_tag  <= tag[8];
-            o_data <= d[8] && !er[8] ? data[8] ^ rt : data[8];
+            o_data <= d[8] && !er[8] ? data8 ^ rt : data8;
         end
 
 `ifndef SYNTHESIS

@@ -1,14 +1,14 @@
 // hbf_csr: ADMIN commands (5.2.4) and registers (5.9.2, table 16) of one HBF channel.
 //
-// Who drives what:  m_*, flushing, fl_idle, rd_none  hbf_route   ao_*, sb_*  hbf_sbreg   lg_*  hbf_log
+// Who drives what:  m_*, flushing, cfg_free, rd_none  hbf_route   ao_*, sb_*  hbf_sbreg   lg_*  hbf_log
 //                   ad_*, bm_*, bq_*, st_pec_max .. st_spare_min  hbf_blk
 //                   run, shst, fatal, st_start, st_copy, stop_req  hbf_boot
 //                   light .. st_share, cfg_tttemp .. cfg_max_prog  hbf_therm
 //
 // One engine does one thing after the other. Its unit of work is one beat of 64 bytes: who asks (a read or a write of
-// one of the four ports, the sideband, a job that is done) -> what is it -> do it -> answer. Every port has a place for a read,
-// a write, a beat of read data and a write answer of its own, so a port that does not take its answers holds up
-// nobody else. Every command gets all its answers, whatever is wrong with it: status and data 0.
+// one of the four ports, the sideband, a job that is done) -> what is it -> do it -> answer. Every port has a place for a read
+// and a write of its own here, one for a beat of read data and a write answer in hbf_route, so a port that does not take its answers
+// holds up nobody else. Every command gets all its answers, whatever is wrong with it: status and data 0.
 //
 //   opcode           data                                 answer {info, status}; info of a status that is not 0:
 //   0x01 Set Feature    address [35:8] = register         1 it is not there, 2 the value, 3 cannot be written
@@ -54,41 +54,29 @@ module hbf_csr
                                                         // are not valid" as for hbf_boot: that is still 1 in a reset during the first
                                                         // start, which they outlive
 
-    // ADMIN commands and all that is not a flash command, four AXI ports (hbf_route)
-    input  wire                         flushing,       // the link was lost: carry out nothing, answer at once
-    input  wire                         fl_idle,        // no flash command is under way
+    // ADMIN commands and all that is not a flash command: serial link to hbf_route, see hbf_adm_rt. flushing, ad_wait and
+    // cfg_free come the same way as m_dn_*, cfg_ask goes the same way as m_up_*
+    input  wire                         flushing,       // the link to the host was lost: carry out nothing, answer at once
     input  wire                         ad_wait,        // an answer of a write from here still stands at a port of the host
     output logic                        rd_hold,        // zones are exchanged: hbf_route lets no flash read go on
     input  wire                         rd_none,        // hbf_route: rd_hold is in effect, no flash read is under way
     input  wire                         rd_idle,        // hbf_rd_core: nothing is under way in there
-    input  wire  [3:0]                  m_ar_valid,
-    output logic [3:0]                  m_ar_ready,
-    input  wire  [3:0][ID_W-1:0]        m_ar_id,
-    input  wire  [3:0][ADDR_W-1:0]      m_ar_addr,
-    input  wire  [3:0][7:0]             m_ar_len,
-    input  wire  [3:0][USER_W-1:0]      m_ar_user,
-    output logic [3:0]                  m_r_valid,
-    input  wire  [3:0]                  m_r_ready,
-    output logic [3:0][ID_W-1:0]        m_r_id,
-    output logic [3:0][511:0]           m_r_data,
-    output logic [3:0][2:0]             m_r_resp,
-    output logic [3:0]                  m_r_last,
-    output logic [3:0][USER_W-1:0]      m_r_user,
-    input  wire  [3:0]                  m_aw_valid,
-    output logic [3:0]                  m_aw_ready,
-    input  wire  [3:0][ID_W-1:0]        m_aw_id,
-    input  wire  [3:0][ADDR_W-1:0]      m_aw_addr,
-    input  wire  [3:0][7:0]             m_aw_len,
-    input  wire  [3:0][USER_W-1:0]      m_aw_user,
-    input  wire  [3:0]                  m_w_valid,
-    output logic [3:0]                  m_w_ready,      // one cycle, after the beat has been dealt with
-    input  wire  [3:0][511:0]           m_w_data,
-    input  wire  [3:0]                  m_w_last,       // not used, a burst ends after AWLEN + 1 beats
-    output logic [3:0]                  m_b_valid,
-    input  wire  [3:0]                  m_b_ready,
-    output logic [3:0][ID_W-1:0]        m_b_id,
-    output logic [3:0][2:0]             m_b_resp,
-    output logic [3:0][USER_W-1:0]      m_b_user,
+    output logic                        cfg_ask,        // settings of the read path are to change: hold back flash commands
+    input  wire                         cfg_free,       // none is under way and none will come while cfg_ask stands
+    input  wire                         m_dn_v,
+    input  wire  [1:0]                  m_dn_kind,      // 0 AR, 1 AW, 2 a beat of W
+    input  wire  [1:0]                  m_dn_port,
+    input  wire  [31:0]                 m_dn_d,
+    input  wire  [3:0]                  m_w_new,        // pulses: a beat of W waits over there,
+    input  wire  [3:0]                  m_r_free,       // a place for an answer is free again
+    input  wire  [3:0]                  m_b_free,
+    output logic                        m_up_v,
+    output logic                        m_up_kind,      // 0 R, 1 B
+    output logic [1:0]                  m_up_port,
+    output logic [31:0]                 m_up_d,
+    output logic [3:0]                  m_ar_free,      // pulses: a place for a command is free again,
+    output logic [3:0]                  m_aw_free,
+    output logic [3:0]                  m_w_go,         // send the beat
 
     // always-on registers for the main band (hbf_sbreg hands them on to hbf_aon): all stands until ao_ack
     output logic                        ao_valid,
@@ -221,29 +209,51 @@ module hbf_csr
         logic [USER_W-1:0] user;
     } cmd_t;
 
-    // ------------------------------------------------------------ one command per port and direction
+    // ------------------------------------------------------------ the link: one register at the pins, then
+    // one command per port and direction
+    logic               in_v, fl_q, ad_q, free_q, in_end;
+    logic [1:0]         in_kind, in_port;
+    logic [31:0]        in_d;
+    logic [3:0]         in_n, w_new, r_free, b_free;
     cmd_t [3:0]         rc, wc;
     logic [3:0]         rc_v, wc_v;
+    logic [3:0]         w_have;                 // the beat of W is not here yet, but it can be fetched
+    logic [3:0]         r_busy, b_busy;         // the place for an answer in hbf_route is taken
     logic [3:0][7:0]    rc_n, wc_n;             // next beat
     logic [3:0][6:0]    wc_code;                // first thing that went wrong in a write burst
-    logic [3:0]         rc_step, wc_step, rc_end, wc_end;
+    logic [3:0]         rc_step, wc_step, rc_end, wc_end, w_go, r_put, b_put;
     logic [6:0]         w_code;
-    assign m_ar_ready = ~rc_v;
-    assign m_aw_ready = ~wc_v;
+    assign in_end = in_v && in_n == (in_kind == 2'd2 ? 4'd15 : 4'd2);
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            {in_v, fl_q, ad_q, free_q, w_new, r_free, b_free} <= '0;
+            {in_n, w_have, r_busy, b_busy}                    <= '0;
+            {m_ar_free, m_aw_free, m_w_go}                    <= '0;
+        end else begin
+            {in_v, fl_q, ad_q, free_q, w_new, r_free, b_free} <= {m_dn_v, flushing, ad_wait, cfg_free, m_w_new, m_r_free, m_b_free};
+            if (in_v) in_n <= in_end ? '0 : in_n + 1'b1;
+            w_have                         <= (w_have & ~w_go) | w_new;
+            r_busy                         <= (r_busy & ~r_free) | r_put;
+            b_busy                         <= (b_busy & ~b_free) | b_put;
+            {m_ar_free, m_aw_free, m_w_go} <= {rc_end, wc_end, w_go};
+        end
+    always_ff @(posedge clk) {in_kind, in_port, in_d} <= {m_dn_kind, m_dn_port, m_dn_d};
     for (genvar p = 0; p < 4; p++) begin : place
+        wire [1:0] here = {in_v && in_kind == 2'd1 && in_port == 2'(p), in_v && in_kind == 2'd0 && in_port == 2'(p)};
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) {rc_v[p], wc_v[p]} <= '0;
             else begin
-                rc_v[p] <= rc_v[p] ? !rc_end[p] : m_ar_valid[p];
-                wc_v[p] <= wc_v[p] ? !wc_end[p] : m_aw_valid[p];
+                rc_v[p] <= rc_v[p] ? !rc_end[p] : here[0] && in_end;
+                wc_v[p] <= wc_v[p] ? !wc_end[p] : here[1] && in_end;
             end
         always_ff @(posedge clk) begin
-            if (m_ar_valid[p] && !rc_v[p]) begin
-                rc[p]   <= {m_ar_id[p], m_ar_addr[p], m_ar_len[p], m_ar_user[p]};
-                rc_n[p] <= '0;
-            end else if (rc_step[p]) rc_n[p] <= rc_n[p] + 1'b1;
-            if (m_aw_valid[p] && !wc_v[p]) begin
-                wc[p]      <= {m_aw_id[p], m_aw_addr[p], m_aw_len[p], m_aw_user[p]};
+            for (int i = 0; i < $bits(cmd_t); i++) begin                // three words, lowest first
+                if (here[0] && in_n[1:0] == 2'(i / 32)) rc[p][i] <= in_d[i % 32];
+                if (here[1] && in_n[1:0] == 2'(i / 32)) wc[p][i] <= in_d[i % 32];
+            end
+            if (here[0])         rc_n[p] <= '0;
+            else if (rc_step[p]) rc_n[p] <= rc_n[p] + 1'b1;
+            if (here[1]) begin
                 wc_n[p]    <= '0;
                 wc_code[p] <= C_OK;
             end else if (wc_step[p]) begin
@@ -254,7 +264,7 @@ module hbf_csr
     end
 
     // ------------------------------------------------------------ who is next
-    typedef enum logic [3:0] {IDLE, LOAD, ADD, FLAG, DEC, REG, ASK, HOLD, MORE, PAIR, START, DONE, ANSWER} st_t;
+    typedef enum logic [3:0] {IDLE, LOAD, ADD, FLAG, DEC, REG, ASK, HOLD, MORE, PAIR, START, DONE, ANSWER, SEND} st_t;
     st_t                st;
     logic [15:0]        rq;
     logic               any, side, wr;          // this one came over the sideband; it is a write
@@ -264,8 +274,8 @@ module hbf_csr
     logic [1:0]         an_port;
     logic [ID_W-1:0]    an_id;
     logic [6:0]         an_code;
-    assign rq = {6'd0, an_valid && !m_b_valid[an_port], sb_valid && !sb_ack,
-                 wc_v & m_w_valid & ~m_w_ready & ~m_b_valid, rc_v & ~m_r_valid};
+    assign rq = {6'd0, an_valid && !b_busy[an_port], sb_valid && !sb_ack, wc_v & w_have & ~b_busy, rc_v & ~r_busy};
+    assign w_go = st == IDLE && any && !idx[3] && idx[2] ? 4'b0001 << idx[1:0] : 4'b0000;
     hbf_rr #(.N(16)) u_rr (.clk, .rst_n, .req(rq), .any, .idx, .done(st == IDLE && any), .done_idx(idx));
 
     // ------------------------------------------------------------ the beat that is being dealt with
@@ -333,7 +343,7 @@ module hbf_csr
         what_nx = W_NONE;
         code_nx = C_3;                                              // unknown
         page_nx = {1'b0, c.addr[9:8]};
-        if (flushing && !side) code_nx = C_MUTE;
+        if (fl_q && !side) code_nx = C_MUTE;
         else if (adm)
             case ({wr, op})
                 {1'b1, 8'h01}: begin                                // Set Feature
@@ -486,7 +496,7 @@ module hbf_csr
     end
     assign jb_go = st == START && code_job == C_OK && (what == W_ERASE || pu != '0);
     hbf_csr_job #(.ASK_LG(ASK_LG), .OLD_LG(OLD_LG), .RUN_LG(RUN_LG)) u_job (
-        .clk, .rst_n, .cold, .run, .flushing, .rd_hold, .rd_none, .rd_idle,
+        .clk, .rst_n, .cold, .run, .flushing(fl_q), .rd_hold, .rd_none, .rd_idle,
         .go(jb_go), .go_remap(what == W_PAIR), .go_port(port), .go_id(c.id), .go_zones(zones), .go_use(pu), .go_a(pa), .go_b(pb),
         .rj_go, .rj_zones, .busy(jb_busy), .erase(jb_erase), .remap(jb_remap), .st_erase(jb_st_erase), .st_reg(jb_st_reg),
         .an_valid, .an_port, .an_id, .an_code, .an_take,
@@ -514,13 +524,22 @@ module hbf_csr
         .lg_count, .cause(lg_cause), .irq);
     hbf_csr_tmr u_tmr (.clk, .rst_n, .tmr0, .tmr1, .grade(lg_grade), .limit(cfg_t_collect), .wait_cyc(w_batch));
 
-    // The read path wants its settings steady while commands are under way, and until it is done itself: when the host has all its
-    // beats a page can still be on its way through the decoder
+    // the read path wants its settings steady while commands are under way: ask hbf_route for a gap. Its reads have been answered then, but
+    // hbf_rd_core may still be busy with the rest of a page: wait until it has been idle for 16 cycles in a row (up to eight registers may
+    // stand in the wire rd_idle, as for hbf_csr_job), change the settings, and give them 16 cycles to get there before the next command
+    logic [4:0] cfg_n;
     assign rd_wait = {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} != {w_retry, w_lvl, w_thr, w_batch};
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n)       {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <=
-                              {hbf_csr_pkg::I_RDCFG[0], hbf_csr_pkg::I_RDCFG[6:4], hbf_csr_pkg::I_RDCFG[10:8], 16'd0};
-        else if (fl_idle && rd_idle) {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <= {w_retry, w_lvl, w_thr, w_batch};
+        if (!rst_n) begin
+            {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <=
+                {hbf_csr_pkg::I_RDCFG[0], hbf_csr_pkg::I_RDCFG[6:4], hbf_csr_pkg::I_RDCFG[10:8], 16'd0};
+            cfg_ask <= 1'b0;
+            cfg_n   <= '0;
+        end else begin
+            if (cfg_n == 5'd15) {cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait} <= {w_retry, w_lvl, w_thr, w_batch};
+            cfg_n   <= cfg_ask && free_q && (rd_idle || cfg_n[4]) ? cfg_n + 1'b1 : '0;
+            cfg_ask <= cfg_ask ? cfg_n != '1 : rd_wait && !free_q;
+        end
 
     // ------------------------------------------------------------ the engine
     logic [6:0] code_rg;                        // what the register file thinks about the access
@@ -545,7 +564,7 @@ module hbf_csr
             dead  <= dead & ~ack;
             case (st)
                 IDLE:   if (any) st <= idx[3] && idx[0] ? ANSWER : LOAD;
-                LOAD:   st <= ADD;
+                LOAD:   if (!wr || side || (in_end && in_kind == 2'd2)) st <= ADD;
                 ADD:    st <= FLAG;
                 FLAG:   st <= DEC;
                 DEC: begin
@@ -572,13 +591,15 @@ module hbf_csr
                 MORE:   st <= ASK;
                 PAIR:   if (k == '1) st <= START;
                 START:  st <= DONE;
-                default: st <= IDLE;                                // DONE, ANSWER
+                DONE, ANSWER: st <= r_put != '0 || b_put != '0 ? SEND : IDLE;
+                default: if (up_n == '0) st <= IDLE;                // SEND
             endcase
         end
 
     always_ff @(posedge clk)
         case (st)
-            LOAD: d <= !wr ? '0 : side ? 512'(sb_wdata) : m_w_data[port];
+            LOAD: if (!wr || side)                     d <= wr ? 512'(sb_wdata) : '0;
+                  else if (in_v && in_kind == 2'd2)    d <= {in_d, d[511:32]};
             DEC: begin
                 what  <= what_nx;
                 code  <= code_nx;
@@ -603,7 +624,8 @@ module hbf_csr
                         end
                     endcase
                 else if (tmo[TMO_LG]) code <= C_MUTE;
-            PAIR:  d <= d >> 32;
+            PAIR, SEND: d <= d >> 32;
+            DONE: if (!good) d <= '0;
             START: begin
                 code  <= code_job;
                 later <= jb_go;
@@ -624,40 +646,41 @@ module hbf_csr
         end
         rc_end = rc_step & {4{last}};
         wc_end = wc_step & {4{last}};
+        r_put  = rc_step;
+        b_put  = an_take ? 4'b0001 << an_port : wc_end & {4{!later}};
     end
 
+    // DONE and ANSWER give the first word; the data follow out of d
+    logic [4:0] up_n;                           // words still to come
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            m_r_valid <= '0;
-            m_b_valid <= '0;
-            m_w_ready <= '0;
-            sb_ack    <= 1'b0;
+            m_up_v <= 1'b0;
+            sb_ack <= 1'b0;
         end else begin
-            m_r_valid <= (m_r_valid & ~m_r_ready) | rc_step;
-            m_b_valid <= (m_b_valid & ~m_b_ready) | (wc_end & {4{!later}}) | (4'(an_take) << an_port);
-            m_w_ready <= wc_step;
-            sb_ack    <= st == DONE && side;
+            m_up_v <= r_put != '0 || b_put != '0 || (st == SEND && up_n != '0);
+            sb_ack <= st == DONE && side;
         end
-    for (genvar p = 0; p < 4; p++) begin : result
-        always_ff @(posedge clk) begin
-            if (rc_step[p]) begin
-                m_r_id[p]   <= c.id;
-                m_r_data[p] <= good ? d : '0;
-                m_r_resp[p] <= good ? RESP_OKAY : RESP_SLVERR;
-                m_r_last[p] <= last;
-                m_r_user[p] <= {code, c.user[1:0]};
+    always_ff @(posedge clk)
+        case (st)
+            DONE: begin
+                m_up_kind <= wr;
+                m_up_port <= port;
+                m_up_d    <= wr ? 32'({w_code, c.user[1:0], w_code == C_OK ? RESP_OKAY : RESP_SLVERR, c.id})
+                                : 32'({code, c.user[1:0], last, good ? RESP_OKAY : RESP_SLVERR, c.id});
+                up_n      <= wr ? '0 : 5'd16;
             end
-            if (an_take && an_port == 2'(p)) begin
-                m_b_id[p]   <= an_id;
-                m_b_resp[p] <= an_code == C_OK ? RESP_OKAY : RESP_SLVERR;
-                m_b_user[p] <= {an_code, 2'b10};
-            end else if (wc_step[p]) begin
-                m_b_id[p]   <= c.id;
-                m_b_resp[p] <= w_code == C_OK ? RESP_OKAY : RESP_SLVERR;
-                m_b_user[p] <= {w_code, c.user[1:0]};
+            ANSWER: begin
+                m_up_kind <= 1'b1;
+                m_up_port <= an_port;
+                m_up_d    <= 32'({an_code, 2'b10, an_code == C_OK ? RESP_OKAY : RESP_SLVERR, an_id});
+                up_n      <= '0;
             end
-        end
-    end
+            SEND: begin
+                m_up_d <= d[31:0];
+                up_n   <= up_n - 1'b1;
+            end
+            default: ;
+        endcase
     always_ff @(posedge clk)
         if (st == DONE) begin
             sb_rdata <= good && !wr ? d[31:0] : '0;
@@ -690,7 +713,7 @@ module hbf_csr
                 rst_type <= rb_next;
                 rb_age   <= '0;
             end else if (rb_wait) begin
-                rb_age <= rb_age + (m_b_valid == '0 && !ad_wait && !(st != IDLE && wr) ? AGE_W'(64) : AGE_W'(1));
+                rb_age <= rb_age + (b_busy == '0 && !ad_q && !(st != IDLE && wr) ? AGE_W'(64) : AGE_W'(1));
                 if (rb_age[AGE_W-1]) begin
                     rb_wait <= 1'b0;
                     rst_req <= 1'b1;
@@ -713,13 +736,11 @@ module hbf_csr
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
+    a_in: assert property (@(posedge clk) disable iff (!rst_n) in_v && in_kind == 2'd2 |-> st == LOAD) else $error("data that nobody has asked for");
     for (genvar p = 0; p < 4; p++) begin : chk
-        a_r: assert property (@(posedge clk) disable iff (!rst_n) m_r_valid[p] && !m_r_ready[p] |=> m_r_valid[p]
-                              && $stable({m_r_id[p], m_r_data[p], m_r_resp[p], m_r_last[p], m_r_user[p]}));
-        a_b: assert property (@(posedge clk) disable iff (!rst_n) m_b_valid[p] && !m_b_ready[p] |=> m_b_valid[p]
-                              && $stable({m_b_id[p], m_b_resp[p], m_b_user[p]}));
-        a_w: assert property (@(posedge clk) disable iff (!rst_n) m_w_ready[p] |-> m_w_valid[p])
-            else $error("a write beat was withdrawn");
+        a_w: assert property (@(posedge clk) disable iff (!rst_n) w_new[p] |-> !w_have[p]) else $error("two beats of W at once");
+        a_f: assert property (@(posedge clk) disable iff (!rst_n) (r_free[p] |-> r_busy[p]) and (b_free[p] |-> b_busy[p]))
+            else $error("an answer was taken that is not there");
     end
     a_ao: assert property (@(posedge clk) disable iff (!rst_n) ao_valid && !ao_ack |=> ao_valid && $stable({ao_we, ao_addr, ao_wdata}));
     a_bm: assert property (@(posedge clk) disable iff (!rst_n) bm_req && !bm_ack |=> bm_req && $stable(bm_idx));

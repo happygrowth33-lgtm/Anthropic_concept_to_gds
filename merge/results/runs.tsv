@@ -1,0 +1,36 @@
+top.build	9ddfa77	0	25-17:51	2468	0	python3 tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4	BUILD_ONLY=1 
+top.first_start	9ddfa77	2	25-18:33	163	0	python3 tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4	CASE=\.first_start$ 
+top.mixture	9ddfa77	2	25-18:35	747	0	python3 tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4	CASE=\.mixture$ 
+link.model	afb2bf7	0	25-18:48	293	0	python3 tb/link/run.py model	
+link.fmodel	afb2bf7	0	25-18:53	107	0	python3 tb/link/run.py func HOST=model	
+csr.parts	afb2bf7	0	25-18:54	620	0	python3 tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4	
+wr.dat	afb2bf7	0	25-19:15	502	0	python3 tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3	DAT=1 
+read.sw	afb2bf7	0	25-19:24	883	0	python3 tb/hbf/run.py read PL_LG=4	DEC=sw 
+blk.cmd	afb2bf7	0	25-19:38	4	1	python3 tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4 MR_LAT=2	
+csr.mgt2	afb2bf7	0	25-19:38	760	1	python3 tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4 MGT=2	
+wr.write	afb2bf7	0	25-19:53	674	0	python3 tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3	
+link.func	afb2bf7	0	25-20:05	117	1	python3 tb/link/run.py func	
+blk.cmd	db4ba0b	0	25-20:07	260	0	python3 tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4 MR_LAT=2	
+csr.mgt2	db4ba0b	0	25-20:12	641	0	python3 tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4 MGT=2	
+wr.write	db4ba0b	0	25-20:22	759	0	python3 tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3	
+npu.flash	db4ba0b	0	25-20:43	512	0	python3 tb/npu/run.py		TESTS=6 PASS=6 FAIL=0 SKIP=0;
+npu.stage	492bd44	0	25-20:51	136	0	python3 tb/run.py stage		TESTS=3 PASS=2 FAIL=0 SKIP=1;
+stage.all	492bd44	0	25-20:53	437	1	bash merge/stage_all.sh		TESTS=35 PASS=33 FAIL=2 SKIP=0;
+wr.dat	492bd44	0	25-21:01	585	0	python3 tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3	DAT=1 	TESTS=46 PASS=46 FAIL=0 SKIP=0;
+npu.channel	492bd44	0	25-21:10	140	0	python3 tb/run.py channel BANK_LG=4		TESTS=12 PASS=10 FAIL=0 SKIP=2;
+stage.hbm	9de903b	0	25-21:17	134	0	bash merge/work/stage_hbm.sh		TESTS=4 PASS=4 FAIL=0 SKIP=0;
+npu.fp4	9de903b	0	25-21:20	458	0	python3 tb/run.py fp4 ROWS=8		TESTS=8 PASS=8 FAIL=0 SKIP=0;
+npu.slice	9de903b	0	25-21:27	550	0	python3 tb/run.py slice ROWS=16		TESTS=7 PASS=7 FAIL=0 SKIP=0;
+eng.out	9de903b	0	25-21:36	61	0	python3 tb/engine/run.py out		TESTS=3 PASS=3 FAIL=0 SKIP=0;
+eng.lists	9de903b	0	25-21:38	28	0	python3 tb/engine/run.py lists		TESTS=6 PASS=6 FAIL=0 SKIP=0;
+vec.swiglu	9de903b	0	25-21:38	141	0	python3 tb/vec/run.py swiglu		TESTS=7 PASS=7 FAIL=0 SKIP=0;
+vec.norm	9de903b	0	25-21:40	160	0	python3 tb/vec/run.py norm AW=7		TESTS=7 PASS=7 FAIL=0 SKIP=0;
+vec.topk	712fde2	0	25-21:43	70	0	python3 tb/vec/run.py topk K=32		TESTS=7 PASS=6 FAIL=0 SKIP=1;
+vec.router	712fde2	0	25-21:45	90	0	python3 tb/vec/run.py router EXPERTS=40 TOK_W=4 ROWS=4		TESTS=7 PASS=7 FAIL=0 SKIP=0;
+vec.fn	712fde2	0	25-21:46	155	0	python3 tb/vec/run.py fn		TESTS=3 PASS=3 FAIL=0 SKIP=0;
+vec.expert	712fde2	0	25-21:49	767	0	python3 tb/vec/run.py expert ROWS=4		TESTS=1 PASS=1 FAIL=0 SKIP=0;
+npu.flash2	712fde2	0	25-22:01	851	0	python3 tb/npu/run.py		TESTS=6 PASS=6 FAIL=0 SKIP=0;
+link.model2	712fde2	0	25-22:16	778	0	python3 tb/link/run.py model		TESTS=4 PASS=4 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=7 PASS=7 FAIL=0 SKIP=0;
+link.fmodel2	a95cbcf	0	25-22:34	619	1	python3 tb/link/run.py func HOST=model		TESTS=2 PASS=2 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=0 FAIL=1 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=5 PASS=5 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=1 PASS=1 FAIL=0 SKIP=0;TESTS=4 PASS=4 FAIL=0 SKIP=0;TESTS=6 PASS=6 FAIL=0 SKIP=0;
+attn.exp	a95cbcf	0	25-22:45	168	0	python3 tb/attn/run.py exp		TESTS=4 PASS=4 FAIL=0 SKIP=0;
+attn.norm	a95cbcf	0	25-22:47	105	0	python3 tb/attn/run.py norm		TESTS=1 PASS=1 FAIL=0 SKIP=0;

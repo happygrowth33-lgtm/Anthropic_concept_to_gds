@@ -13,9 +13,9 @@
 // output within a cycle. The retry buffer is a RAM with one write and one read port outside this
 // module (ucie_adapter_wrap has it), read data one cycle after ram_re.
 //
-// What the adapter does not do: L1/L2, LinkReset and Disable, runtime link testing, register access over the
-// sideband, a second stack or protocol, flit formats other than 6. After LinkError it needs a reset, like
-// the protocol layer behind it.
+// What the adapter does not do: L1/L2 and link tests with parity while the link runs (a partner that asks for them is
+// refused), LinkReset and Disable, register access over the sideband, a second stack or protocol, flit formats other
+// than 6. After LinkError it needs a reset, like the protocol layer behind it.
 `default_nettype none
 module ucie_adapter
     import ucie_adapter_pkg::*;
@@ -108,8 +108,8 @@ module ucie_adapter
     logic       tx_en, fdi_open, link_up, rx_open, rx_idle, heard, tx_quiet, give_up, progress;
     logic [7:0] last, ack_num;
     logic       nak, due, ack_sent, ack_v, ack_nak;
-    logic       put_cap, put_want, put_req, put_rsp, put_wait;
-    logic       got_cap, cap_fits, got_own, own_num, got_want, got_req, got_rsp, got_wait;
+    logic       put_cap, put_want, put_req, put_rsp, put_wait, put_pmnak, put_parnak;
+    logic       got_cap, cap_fits, got_own, own_num, got_want, got_req, got_rsp, got_wait, got_pm, got_parity;
     logic       ev_new, ev_out, ev_nop, ev_replay, ev_good, ev_crc, ev_seq, ev_retrain, ev_bad;
     logic       old_out;
     cause_t     cause;
@@ -136,15 +136,16 @@ module ucie_adapter
         .pl_stallreq, .pl_state_sts, .pl_inband_pres, .pl_clk_req, .pl_wake_ack, .pl_rx_active_req,
         .r_lp_state_req, .r_pl_state_sts, .r_pl_inband_pres, .r_lp_linkerror, .r_pl_trainerror,
         .r_pl_stallreq, .r_lp_stallack, .r_pl_clk_req, .r_lp_clk_ack, .r_lp_wake_req, .r_pl_wake_ack,
-        .put_cap, .put_want, .put_req, .put_rsp, .put_wait, .got_cap, .cap_fits, .got_own, .own_num, .got_want, .got_req, .got_rsp, .got_wait,
+        .put_cap, .put_want, .put_req, .put_rsp, .put_wait, .put_pmnak, .put_parnak,
+        .got_cap, .cap_fits, .got_own, .own_num, .got_want, .got_req, .got_rsp, .got_wait, .got_pm, .got_parity,
         .tx_en, .fdi_open, .num_in_crc(num_mode), .tx_quiet, .give_up, .progress, .link_up, .rx_open, .rx_idle, .heard,
         .cause, .ev_retrain
     );
     assign err_cause = cause;
 
     ucie_adapter_sb #(.NUM_IN_CRC(NUM_IN_CRC)) u_sb (
-        .clk, .rst_n, .put_cap, .put_want, .put_req, .put_rsp, .put_wait,
-        .got_cap, .cap_fits, .got_own, .own_num, .got_want, .got_req, .got_rsp, .got_wait, .ev_bad,
+        .clk, .rst_n, .put_cap, .put_want, .put_req, .put_rsp, .put_wait, .put_pmnak, .put_parnak,
+        .got_cap, .cap_fits, .got_own, .own_num, .got_want, .got_req, .got_rsp, .got_wait, .got_pm, .got_parity, .ev_bad,
         .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd
     );
 

@@ -4,6 +4,7 @@
 module core_dies
     import channel_light_pkg::*;
 #(
+    parameter int NCH    = 1,
     parameter int CHAN   = 0,
     parameter int PL_LG  = 4,
     parameter int BLK_LG = 10,

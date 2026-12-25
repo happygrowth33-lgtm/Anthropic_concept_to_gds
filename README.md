@@ -1,8 +1,8 @@
 # An NPU that reads its weights from HBF: concept to GDS
 
-**Reviewing this design? Start with [REVIEW.md](REVIEW.md).** It says where everything is, how to run every block and where to look first. The design itself is described in
+**Continuing the work? Start with [HANDOVER.md](HANDOVER.md):** what is finished, what is not, the next steps with their commands and how to set up a machine. **Reviewing it? Start with [REVIEW.md](REVIEW.md):** it says where everything is, how to run every block and where to look first. The design itself is described in
 [docs/npu_hbf_design.md](docs/npu_hbf_design.md) (NPU and package) and [docs/hbf_base_die.md](docs/hbf_base_die.md) (logic die of the flash stack). **[docs/block_status.md](docs/block_status.md) shows the state of every block**,
-from the package down to the hard macros: what is done, under way or not started.
+from the package down to the hard macros. **[docs/layout_state.md](docs/layout_state.md) shows the layout of every block** as a picture, with the stage it has reached and its violations.
 
 This repository designs an NPU that reads model weights from High Bandwidth Flash (HBF). It covers the concept, the performance model, RTL, verification, and place and route (GDS), all with open-source tools. The reference model is MiniMax M4. DeepSeek-V4.1-Flash is calculated along with it, in the same package. The weights of the MoE experts are spread over 4 HBF stacks, and every step reads all of them in a fixed order.
 
@@ -43,7 +43,7 @@ The key/value cache of M4 lies in HBF next to the weights, 5.12 GB per request a
 **What misses its target:**
 
 - **Heat.** For hours at a time, heat sets the speed and not the circuit: 0.6 TB/s per stack with 16 dies, calculated with cooling liquid of 35 °C at the stack and 8 pJ per bit read. Earlier versions of this page said 0.94. Eight stacks of 8 dies hold the same 2 TiB and can be read at 9.6 TB/s in all instead of 2.4. They leave room for only four HBM4 stacks and need a new floor plan of the compute dies.
-- **Clock.** After layout in 7 nm, the blocks reach 1.04 to 1.26 GHz in the typical corner, but only 0.69 to 0.84 GHz in the slow corner. A sign-off with reserves takes away another 7 to 9 %. A whole channel is not there yet: the circuit around the page buffers of the read path reaches 541 MHz in the newest estimate, and its first clock tree failed. The base die runs on the clock of the UCIe PHY, so a slow one falls back to the next speed grade, 16 GT/s: 1.54 TB/s per stack at the most. With slow compute dies as well, that is 15.8 tok/s per user with M4 and 64.1 with V4.1-Flash.
+- **Clock.** After layout in 7 nm, the blocks reach 1.04 to 1.26 GHz in the typical corner, but only 0.69 to 0.84 GHz in the slow corner. A sign-off with reserves takes away another 7 to 9 %. A whole channel is slower: 795 MHz in the typical corner and 538 MHz in the slow one, estimated with the real pins of all nine blocks. Two connections between blocks set this limit. Each of them needs a register stage; until then, a channel runs at the next lower speed grade even with typical chips. The base die runs on the clock of the UCIe PHY, so a slow one falls back to the next speed grade, 16 GT/s: 1.54 TB/s per stack at the most. With slow compute dies as well, that is 15.8 tok/s per user with M4 and 64.1 with V4.1-Flash.
 - **Planes.** The circuits of the base die know only powers of two. 128 planes of the published size do not fit on a flash die, and 64 give 2.10 TB/s. An address map for 96 to 114 planes is still missing. The vertical connections would also need 72 mm² at 1 Gb/s per line; with a serializer for 4 Gb/s, which is not designed, they fit.
 - **Lifetime.** Blocks must be written again after a number of reads, and that uses up the flash. The base die is built for blocks of 1,024 pages and a limit of 500,000 reads. At the speeds above for hours, the flash then lasts 1.4 years with M4, 1.7 with V4.1-Flash and experts in HBM, and 0.4 with M4 on eight stacks of 8 dies. With the block size and limit of a [published study](https://arxiv.org/abs/2611.36929) (256 pages, 1 million reads) it is 11, 13 and 3 years. The target is 5 years.
 - **Package size.** The interposer takes 4,956 mm² (5.8 reticles), with eight stacks of 8 dies 5,460 mm² (6.4). 5.5 reticles are in volume production; 9.5 are announced for 2027.
@@ -59,7 +59,7 @@ All targets and how far they are met are in `ontology/`.
 - The FP4 tiles take the inputs of the experts in FP4, too. DeepSeek's engine keeps the inputs in FP8, and vLLM's Ascend implementation keeps them in FP4. No published figure was found for the difference in accuracy between the two on V4.1-Flash.
 - **Experts of other models.** The path that reads expert weights and multiplies with them is not tied to one model. The experts of eight open models (gpt-oss-120b, DeepSeek-V4-Flash, V4.1-Flash and V4-Pro, Qwen3.5-397B, GLM-5.3, Kimi-K2.7-Code, Kimi-K3) and of MiniMax M4, whose weights are not published, ran through the same circuit at their real size, with only the settings changed. Every result was exactly right (RTL, random values, `results/open_models.json`). In these runs of four layers with a gap of 23.5 %, the experts were read at 3.07 TB/s through HBM and at 2.63 to 2.65 TB/s without it; if every layer has the gap, it is about 2.5. The test covers only this path. Attention, routing and the function between the two products of an expert are not part of it.
   - The experts must lie in flash back to back, without gaps, and in the order in which they are read: the first two parts of the next expert come before the third part of this one. At a tR of 3 µs this order gives 2.80 TB/s. Expert behind expert, it is 2.69 with M4 and 2.62 with V4.1-Flash, and 2.60 if every expert starts at the same plane (RTL, `results/m4_ROWS2_HA_W17_MEM_LG21_3us_*.json`, `results/m4_ROWS2_HA_W17_base3.json`).
-  - The expert engine in `wip/`, which sorts the tokens to their experts, is narrower: it has fields for 8 choices per token and 512 experts per layer. Qwen3.5 (10 choices) and Kimi-K3 (16 choices, 896 experts) do not fit it as it is.
+  - The expert engine, which sorts the tokens to their experts, is narrower: it has fields for 8 choices per token and 512 experts per layer. Qwen3.5 (10 choices) and Kimi-K3 (16 choices, 896 experts) do not fit it as it is.
   - The experts of gpt-oss-120b (2,880 × 2,880) are not multiples of 512 and 256, so they were padded with zeros. 12 % of what is read is padding.
 - **All the rest of other models.** Attention, index, router and the function inside an expert exist as circuits only in the form that M4 needs. Of 35 public models that were examined, these units cover only M4 completely. For 19 others, V4.1-Flash among them, they cover the experts but not the rest. 3 need wider fields in the expert engine. The remaining 12 need other functions inside their experts, or have no experts.
   - The whole step of V4.1-Flash is therefore calculated as if the FP8 units could do its attention as well as they do that of M4. 30 other public models are calculated in the same way (`results/whole_step.json`).
@@ -69,7 +69,7 @@ All targets and how far they are met are in `ontology/`.
 
 The logic die under the flash dies is being built in RTL after the OCP specification: read path, write path, error correction, block management, registers, start-up, 16 channels.
 [docs/hbf_base_die.md](docs/hbf_base_die.md) explains it, [docs/hbf_spec_coverage.md](docs/hbf_spec_coverage.md) goes through the specification point by point. The RTL is written,
-except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. The tests of a whole channel are being repeated on the final files, and the layout is under way: the first blocks meet all criteria, and a whole channel has been placed for the first time.
+except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time. Layout: every block of the base die is placed and has its clock tree, seven of 21 blocks meet all criteria ([docs/layout_state.md](docs/layout_state.md)).
 
 ![Block diagram of the base die](docs/img/hbf_base_die.png)
 
@@ -78,15 +78,17 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | Folder | Content |
 |---|---|
 | `ontology/` | Objects and links that lead from sources to decisions, requirements, components, verification and metrics. Open `index.html` in a browser for a visual version |
+| `HANDOVER.md`, `docs/handover/` | Guide for whoever continues; one note per area by the engineer who did it |
 | `REVIEW.md`, `reviews/` | Guide for reviewers; reviews |
-| `rtl/` | NPU: flash reader, ring in HBM, FP4 and INT tiles; `attn/` FP8 matrix and attention tile, `vec/` SwiGLU, norm, block choice, routing, `hbm/` HBM4 controller |
+| `rtl/` | NPU: flash reader, ring in HBM, FP4 and INT tiles; `engine/` expert engine, `npu/` flash end of the compute die, `attn/` FP8 matrix and attention tile, `vec/` SwiGLU, norm, block choice, routing, `hbm/` HBM4 controller |
 | `rtl/hbf/`, `rtl/hbf_ecc/` | HBF base die |
 | `rtl/link/`, `rtl/ucie/` | AXI over UCIe and the die-to-die adapter; the files of the PHY are unfinished |
-| `wip/` | Expert engine and grouped FP4 tile, not merged yet |
 | `tb/` | Models of flash, HBM4 and link, cocotb tests per block, planted faults (`mutate.py`), `quick.py` = one short run of every block |
 | `model/` | **Whole steps with all work in its real order (`whole_step.py`, model files in `step/models/`)**, what heat allows for hours (`heat.py`), upper limit of the package (`package_model.py`), read speed when every layer waits for attention (`attention_gap.py`), search over configurations (`explore.py`), size and upper limit of other public models (`open_models.py`), error rate that the base die can correct (`ecc_limit.py`), the roofline picture (`plot_roofline.py`) |
 | `flow/` | OpenROAD place and route, sign-off, DRC, pictures of the GDS |
-| `gds/` | Results of place and route (7 nm, 3 nm, 2 nm). KLayout opens the `.gds.gz` files directly |
+| `lay/` | Queue of the layouts: a job file for every run, scripts of the engineers |
+| `gds/` | Results of place and route (7 nm, 3 nm, 2 nm). KLayout opens the `.gds.gz` files directly. `views/` holds LEF and Liberty of the finished blocks |
+| `merge/`, `formal/`, `rules/`, `work/` | Which version of every circuit was taken and why; proofs; rules that compare circuits, tests, models and documents; unfinished work |
 | `results/` | Values from tests and from place and route, figures |
 | `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first two; `design/` tasks given to the designers, `notes/` what they report |
 | `tools/` | Fill the first two documents with the values in `results/` |

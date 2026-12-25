@@ -1,13 +1,15 @@
-// hbf_boot with the full core-die model and the real hbf_cmd. Stand-ins for its other neighbours:
+// hbf_boot and hbf_boot_dat, WAY registers in each direction between them, with the full core-die model and the real hbf_cmd.
+// Stand-ins for the other neighbours:
 //   hbf_blk       tables with answers in order after a random time, walk
 //   hbf_wr_core   erases and programs of its own on random planes, lends planes
-//   hbf_rd_core   senses and reads on random planes
+//   hbf_rd_core   senses and reads on random planes, keeps the words that came last for hbf_boot
 //   hbf_aon       keeps tables_ok while there is power
 // hbf_therm is the real one, wired as in hbf_channel.
 //
 // pwr_n is the supply of base die and core dies, rst_n a reset of the base die alone. Without power the RAM
 // contents are gone (cfg_ram: 0 random, 1 zeros, 2 ones).
 `default_nettype none
+/* verilator lint_off SYNCASYNCNET */          // resets stop checks and queues of the bench, too
 module tb_hbf_boot
     import hbf_pkg::*, hbf_mgt_pkg::*;
 #(
@@ -20,7 +22,10 @@ module tb_hbf_boot
     parameter int CALM   = 32,
     parameter int AGE_LG = 40,
     parameter int REST_LG = 4,
-    parameter int STAGES = 4                    // registers each way between hbf_cmd and the core dies
+    parameter int STAGES = 4,                   // registers each way between hbf_cmd and the core dies
+    parameter int WAY    = 2,                   // between hbf_boot and what stands at the core dies
+    parameter int BQ_LAT = 3,
+    parameter int MR_LAT = 2
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
@@ -90,16 +95,48 @@ module tb_hbf_boot
     logic [1:0][PL_LG-1:0]          bc_plane, bd_plane, bi_plane;
     logic [1:0][PB_W+BLK_LG-1:0]    bc_row;
     logic [1:0][4:0]                bd_beat, bi_beat;
-    logic [1:0][1151:0]             nq_data, bi_data;
+    logic [1:0][1151:0]             nq_data;
+    logic [1151:0]                  bi_data;
     logic [NP-1:0]                  np_idle, np_data, np_fail, idle_i, data_i, idle_o;
     hbf_boot #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .TP_LG(TP_LG), .LIMIT(LIMIT), .CALM(CALM), .AGE_LG(AGE_LG),
         .REST_LG(REST_LG)) dut (
-        .clk, .rst_n(rst_i), .cold(cold && !cfg_warm), .tables_ok, .stop_req(stop_all), .quiet(quiet && still && cmd_idle), .own, .run, .shst, .fatal,
-        .tab_dirty(dirty), .st_start, .st_copy, .st_safe, .cfg_max_lvl,
+        .clk, .rst_n(rst_i), .cold(cold && !cfg_warm), .tables_ok, .stop_req(stop_all), .quiet(quiet && still && cmd_idle), .own, .run, .shst, .st_safe, .fatal,
+        .tab_dirty(dirty), .st_start, .st_copy, .cfg_max_lvl,
         .tb_valid, .tb_ready, .tb_we, .tb_sel, .tb_addr, .tb_wdata, .tb_rvalid, .tb_rdata, .walk, .walk_done,
-        .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl, .bd_valid, .bd_plane, .bd_beat, .bd_free, .nq_valid, .nq_data,
-        .bi_valid, .bi_ready, .bi_plane, .bi_beat, .bi_data, .np_idle(idle_o), .np_data(data_i), .np_fail, .nr_ready(nr),
-        .lp_req, .lp_plane, .lp_gnt, .be_valid, .be_ready, .be_event);
+        .bl_o(dn[0].bl), .bl_i(up[WAY].bl),
+        .lp_req(dn[0].lp_req), .lp_plane(dn[0].lp_plane), .lp_gnt(up[WAY].gnt), .be_valid, .be_ready, .be_event);
+    typedef struct packed {logic [99:0] bl; logic lp_req; logic [PL_LG-1:0] lp_plane;} dn_t;
+    typedef struct packed {logic [89:0] bl; logic gnt;} up_t;
+    dn_t [WAY:0]                    dn;
+    up_t [WAY:0]                    up;
+    logic                           own_c;
+    logic [4:0]                     bq_sel;
+    logic [71:0]                    bq_data;
+    hbf_boot_pkg::bl_dn_t           l_dn;
+    hbf_boot_pkg::bl_up_t           l_up;
+    assign l_dn                = dn[WAY].bl[$bits(l_dn)-1:0];
+    assign up[0].bl            = 90'(l_up);
+    assign own_c               = !l_dn.open;
+    assign up[0].gnt           = lp_gnt;
+    assign {lp_req, lp_plane}  = {dn[WAY].lp_req, dn[WAY].lp_plane};
+    for (genvar i = 0; i < WAY; i++) begin : g_way
+        always_ff @(posedge clk or negedge rst_i)
+            if (!rst_i) {dn[i+1], up[i+1]} <= '0;
+            else        {dn[i+1], up[i+1]} <= {dn[i], up[i]};
+    end
+    hbf_boot_dat #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .BQ_LAT(BQ_LAT)) u_dat (
+        .clk, .rst_n(rst_i), .bl_v(l_dn.v), .bl_op(l_dn.op), .bl_d(l_dn.d), .bu_ack(l_up.ack), .bu_left(l_up.left), .bu_v(l_up.v), .bu_d(l_up.d),
+        .bu_idle(l_up.idle), .bu_data(l_up.data), .bu_fail(l_up.fail), .bu_rdy(l_up.rdy), .bu_calm(l_up.calm),
+        .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl, .bd_valid, .bd_plane, .bd_beat, .bd_free,
+        .bi_valid, .bi_ready, .bi_plane, .bi_beat, .bi_data, .np_idle(idle_o), .np_data(data_i), .np_fail, .nr_ready(nr), .nq_valid, .bq_sel, .bq_data);
+    // hbf_rd_core: the registers at the pins, 72 cells of them BQ_LAT cycles after the question
+    logic [1:0][1151:0]             nq_reg;
+    logic [BQ_LAT-1:0][4:0]         bq_way;
+    always_ff @(posedge clk) begin
+        for (int c = 0; c < 2; c++) if (nq_valid[c]) nq_reg[c] <= nq_data[c];
+        bq_way  <= {bq_way[BQ_LAT-2:0], bq_sel};
+        bq_data <= nq_reg[bq_way[BQ_LAT-2][4]][72 * bq_way[BQ_LAT-2][3:0] +: 72];
+    end
     logic [NP-1:0]                  l_data, l_idle;
     logic [1:0]                     l_ready;
     assign idle_i   = l_idle & ~cfg_mute;
@@ -215,6 +252,8 @@ module tb_hbf_boot
             end else if (l_n < 5'd4) l_n <= l_n + 1'b1;
             else if (!rd_lat[lp_plane] && idle_o[lp_plane] && odds(10'd200)) lp_gnt <= 1'b1;
         end
+    logic                           bus;        // whose turn it is on the data bus of the write path
+    always_ff @(posedge clk) bus <= 1'($urandom);
     for (genvar c = 0; c < 2; c++) begin : tr
         typedef enum logic [2:0] {W_REST, W_TAKE, W_ERASE, W_WAIT, W_LOAD, W_PROG, W_END} w_t;
         typedef enum logic [2:0] {R_REST, R_CMD, R_DATA, R_ASK, R_FREE} r_t;
@@ -274,7 +313,7 @@ module tb_hbf_boot
                                 end
                             end
                     W_LOAD: begin
-                                wi_valid[c] <= odds(10'd700);
+                                wi_valid[c] <= odds(10'd700) && bus == 1'(c);
                                 if (wi_valid[c]) wi_beat[c] <= wi_beat[c] + 1'b1;
                                 if (wi_valid[c] && wi_beat[c] == '1) begin
                                     wi_valid[c] <= 1'b0;
@@ -342,29 +381,34 @@ module tb_hbf_boot
     logic [1:0][PB_W+BLK_LG-1:0]    nc_row, wc_row;
     logic [1:0][PAGE_W-PL_LG-1:0]   rc_row;
     logic [1:0][4:0]                nd_beat, ni_beat;
-    logic [1:0][1151:0]             ni_data, wi_data;
+    logic [1:0][1151:0]             ni_data;
+    logic [1151:0]                  wi_data;
     logic [1:0]                     lc_valid, lc_ready, ld_valid, ld_free, li_valid, x_valid;       // between hbf_cmd and hbf_pins
     logic [1:0][2:0]                lc_op, lc_lvl;
     logic [1:0][PL_LG-1:0]          lc_plane, ld_plane, li_plane;
     logic [1:0][PB_W+BLK_LG-1:0]    lc_row;
     logic [1:0][4:0]                ld_beat, li_beat;
-    logic [1:0][1151:0]             li_data, x_data;
+    logic [1151:0]                  li_data;
+    logic [1:0][1151:0]             x_data;
     logic [NP-1:0]                  x_fail;
     logic [1:0][LB_W+PL_LG-1:0]     mp_block, ev_block;
     logic [1:0][BLK_LG-1:0]         mp_page;
-    logic [1:0][PB_W-1:0]           mr_phys, mr_1, ev_phys;
+    logic [1:0][PB_W-1:0]           mr_phys, ev_phys;
+    logic [MR_LAT-1:0][1:0][PB_W-1:0] mr_way;
+    assign mr_phys = mr_way[MR_LAT-1];
+    // both channels may have a beat in the same cycle here: the second one waits, see wi_valid
+    assign wi_data = {36{8'(t_wp[wi_valid[1]]), 24'(wi_beat[wi_valid[1]]) * 24'h234567}};
     for (genvar c = 0; c < 2; c++) begin : cmd
         assign rc_op[c]   = OP_SENSE;
         assign rc_row[c]  = (PAGE_W-PL_LG)'({t_rb[c], t_rpg[c]});
         assign wc_row[c]  = {t_wb[c], t_wpg[c]};
-        assign wi_data[c] = {36{8'(t_wp[c]), 24'(wi_beat[c]) * 24'h234567}};
         always_ff @(posedge clk) begin                                  // every block at its own number
-            mr_1[c]    <= PB_W'(mp_block[c][LB_W+PL_LG-1:PL_LG]);
-            mr_phys[c] <= mr_1[c];
+            mr_way[0][c] <= PB_W'(mp_block[c][LB_W+PL_LG-1:PL_LG]);
+            for (int i = 1; i < MR_LAT; i++) mr_way[i][c] <= mr_way[i-1][c];
         end
     end
-    hbf_cmd #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) u_cmd (
-        .clk, .rst_n(rst_i), .own, .idle(cmd_idle),
+    hbf_cmd #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .MR_LAT(MR_LAT)) u_cmd (
+        .clk, .rst_n(rst_i), .own(own_c), .idle(cmd_idle),
         .rc_valid, .rc_ready, .rc_op, .rc_plane(t_rp), .rc_row, .rc_lvl('0), .rd_valid, .rd_plane(t_rp), .rd_beat, .rd_free,
         .wc_valid, .wc_ready, .wc_op, .wc_plane(t_wp), .wc_row, .wi_valid, .wi_plane(t_wp), .wi_beat, .wi_data,
         .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl, .bd_valid, .bd_plane, .bd_beat, .bd_free,
@@ -378,7 +422,7 @@ module tb_hbf_boot
         .l_nc_valid(lc_valid), .l_nc_ready(lc_ready), .l_nc_op(lc_op), .l_nc_plane(lc_plane), .l_nc_row(lc_row), .l_nc_lvl(lc_lvl),
         .l_nr_ready(l_ready), .l_np_data(l_data), .l_np_idle(l_idle), .l_np_fail(np_fail),
         .l_nd_valid(ld_valid), .l_nd_plane(ld_plane), .l_nd_beat(ld_beat), .l_nd_free(ld_free), .l_nq_valid(nq_valid), .l_nq_data(nq_data),
-        .l_ni_valid(li_valid), .l_ni_plane(li_plane), .l_ni_beat(li_beat), .l_ni_data(li_data),
+        .l_ni_valid(li_valid), .l_ni_plane(li_plane), .l_ni_beat(li_beat), .l_ni_data({2{li_data}}),
         .nc_valid(p_valid), .nc_ready, .nc_op(p_op), .nc_plane(p_plane), .nc_row(p_row), .nc_lvl(p_lvl), .nr_ready, .np_data, .np_idle, .np_fail(x_fail),
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid(x_valid), .nq_data(x_data), .ni_valid, .ni_plane, .ni_beat, .ni_data);
 
@@ -416,7 +460,7 @@ module tb_hbf_boot
                 if (nc_op[c] == OP_PROG && int'(nc_row[c][BLK_LG-1:0]) == D) n_mark = n_mark + 1;
             end
             if (rst_i) begin
-                a_own:  assert (own || !(tb_valid && tb_we || |bd_valid || walk)) else $error("changes the tables or reads without own");
+                a_own:  assert (own_c || !(tb_valid && tb_we || |bd_valid || walk)) else $error("changes the tables or reads without own");
                 a_run:  assert (!run || !own && shst == 2'd0 && tables_ok && !fatal) else $error("run at a wrong time");
                 a_walk: assert (!walk || !tb_valid) else $error("table access during a walk");
                 a_safe: assert (!st_safe || own && !run && shst == 2'd2 && go_n < 3'd4) else $error("st_safe at a wrong time");
@@ -424,7 +468,7 @@ module tb_hbf_boot
                     a_table: assert (!(bc_valid[c] && bc_op[c] inside {OP_ERASE, OP_PROG}) ||
                                      int'(bc_row[c][BLK_LG +: PB_W]) == T && int'(bc_plane[c]) < (1 << TP_LG))
                         else $error("a block that belongs to the host was changed");
-                    a_lent: assert (own || !(bc_valid[c] || bi_valid[c]) || lp_req && lp_gnt && bc_plane[c] == lp_plane) else $error("a plane that was not lent");
+                    a_lent: assert (own_c || !(bc_valid[c] || bi_valid[c]) || lp_req && lp_gnt && bc_plane[c] == lp_plane) else $error("a plane that was not lent");
                 end
             end
         end
@@ -472,7 +516,7 @@ module tb_hbf_boot
                                bc_valid[c] && $stable({bc_op[c], bc_plane[c], bc_row[c], bc_lvl[c]}))
             else $error("command changed before it was taken");
         a_bi: assert property (@(posedge clk) disable iff (!rst_i) bi_valid[c] && !bi_ready[c] |=>
-                               bi_valid[c] && $stable({bi_plane[c], bi_beat[c], bi_data[c]}))
+                               bi_valid[c] && $stable({bi_plane[c], bi_beat[c], bi_data}))
             else $error("beat changed before it was taken");
     end
     /* verilator lint_on SYNCASYNCNET */

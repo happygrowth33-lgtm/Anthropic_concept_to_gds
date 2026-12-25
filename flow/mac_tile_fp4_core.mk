@@ -15,6 +15,8 @@ export AFTER_PDN_TCL       = /proj/flow/mac_tile_fp4_core_pins.tcl
 export PRE_CTS_TCL         = /proj/flow/mac_tile_fp4_core_tree.tcl
 export MAX_ROUTING_LAYER   = M7
 export DONT_BUFFER_PORTS   = 1
+# a strong cell beside every output pin, before the global routing
+export PRE_GLOBAL_ROUTE_TCL = /proj/flow/host_ports.tcl
 # from the clock pin of a group to the tick of its registers (tree of the group and of the row, typical corner), and what one buffer of a chain takes
 export GROUP_PS            = 560
 export PAD_PS              = 17

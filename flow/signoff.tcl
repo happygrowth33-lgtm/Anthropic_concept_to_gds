@@ -18,15 +18,19 @@ switch $node {
 foreach f $libs { read_liberty $f }
 # macros of ours at the same corner (their own sign-off has written the model), memories as outlines
 if {[info exists ::env(MACROS)]} { foreach m $::env(MACROS) { read_liberty /macros/$m/views/${m}_$corner.lib } }
-foreach f [glob -nocomplain /rams/*_$corner.lib] { read_liberty $f }
-set r /work/results/$node/$block/base/6_final
-read_db $r.odb
+source /proj/flow/busy.tcl
+foreach f [glob -nocomplain /rams/*_$corner.lib] { read_ram $f }
+set base /work/results/$node/$block/base/6_final
+read_db $base.odb
 
 proc say {k v} { puts "SIGNOFF $::env(NODE) $::env(BLOCK) $::env(CORNER) $k $v" }
-# the constraints of the layout once more, with other values of CLK_PS and IO_LATENCY; the tree is real now
+# the constraints of the layout once more, with other values of CLK_PS and IO_LATENCY; the tree is real now. They are read at global level and may set any
+# name there (one block's file set "r" and would have lost the extracted wires without a word), so the names of this script are put back behind them
 proc constrain {ps latency} {
+  foreach n {node block corner plat base check_ps latency tree rule} { if {[info exists ::$n]} { set mine($n) [set ::$n] } }
   set ::env(DESIGN_NAME) $::env(BLOCK); set ::env(CLK_PS) $ps; set ::env(IO_LATENCY) $latency
   uplevel #0 source /proj/flow/constraint.sdc
+  foreach {n v} [array get mine] { set ::$n $v }
   set_propagated_clock [get_clocks clk]
   # What drives our pins is a real buffer: 40 ps edges, at the clock too. Measured on hbf_wr_dir: with a clock edge of 0 / 40 / 100 / 300 ps the
   # whole macro runs 0 / 10 / 22 / 46 ps later, and a model made with an ideal edge hides that from the level above.
@@ -34,8 +38,8 @@ proc constrain {ps latency} {
 }
 set check_ps [expr {[info exists ::env(CHECK_PS)] && $::env(CHECK_PS) ne "" ? $::env(CHECK_PS) : 1000}]
 constrain $check_ps 0
-if { [file exists $r.spef] } {
-  read_spef $r.spef                 ;# ASAP7: extracted from the routed wires
+if { [file exists $base.spef] } {
+  read_spef $base.spef              ;# ASAP7: extracted from the routed wires
 } else {                            ;# GT2N, GT3: no extraction rules, estimate
   source [expr {$node eq "gt3" ? "/proj/flow/platforms/gt3" : $plat}]/setRC.tcl
   estimate_parasitics
@@ -123,6 +127,15 @@ set rule ""
 foreach {from to} {io clk clk io io io} { set s [slack max $from $to]; if {$s ne "" && ($rule eq "" || $s < $rule)} { set rule $s } }
 if {$rule ne ""} { say setup_pins_rule_ps $rule }
 
+# Edges at our output pins with 30 fF behind them. repair_design looks at pins of cells only, so a pin of the block at the end of a long wire gets a slow edge
+# without a message (hbf_rd_core: the worst 2,570 ps). A number for the level above, no criterion
+constrain $check_ps $latency; set_load 30 [all_outputs]; set n 0; set worst 0; set where ""
+foreach p [all_outputs] {
+  set s 0; foreach e {slew_max_rise slew_max_fall} { set v [get_property $p $e]; if {[string is double -strict $v] && $v > $s} { set s $v } }
+  if {$s > 100} { incr n }; if {$s > $worst} { set worst $s; set where [get_full_name $p] }
+}
+say out_edges_over_100_ps $n; say out_edge_worst_ps [format %.0f $worst]; if {$worst} { puts "WORST edge at an output $where" }
+
 # The same paths once more, stricter: what a chip has on top of its corner. The kit has no data for it, these values are ASSUMED:
 #   jitter of the clock: 25 ps for set-up (2.5 % of the period: generator about 10, noise of the supply along a tree of 200 to 500 ps about 15),
 #     10 ps for hold (launch and capture are the same edge, only the noise between two branches is left)
@@ -140,10 +153,10 @@ with_output_to_variable t { report_clock_min_period -clocks clk }      ;# not 1 
 if {[regexp {period_min = ([\d.]+) fmax = ([\d.]+)} $t -> a b]} { say strict_fmax_mhz [format %.0f $b] }
 
 # Power, see busy.tcl. The tables of the tool leave our hard macros out (their timing models know no power), the lines power_*_mw have them with
-# what their own sign-off measured.
-source /proj/flow/busy.tcl
+# what their own sign-off measured. power_full_memories_mw: busy, and every memory reads at every clock, an upper bound for what random data do not ask for.
 foreach how {busy idle} {
   $how; puts "POWER $how"; report_power -digits 4; set in 0
   foreach {i m} [hard_macros] { set w [macro_mw $m $corner $how]; if {$w eq ""} { puts "WORST power: nothing known of $m" } else { set in [expr {$in + $w}] } }
   say power_${how}_mw [format %.3f [expr {[power_mw] + $in}]]; if {$in} { say power_${how}_in_macros_mw [format %.3f $in] }
+  if {$how eq "busy" && [memories on]} { say power_full_memories_mw [format %.3f [expr {[power_mw] + $in}]]; memories off }
 }

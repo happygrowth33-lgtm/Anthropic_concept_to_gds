@@ -1,0 +1,139 @@
+# New decision objects for ontology/objects.toml, to be put behind d_plan_soc. Written by the coordinator, 25 December 2026, 17:25 UTC.
+# The five of the user carry their own words and the time of the message. Links (moved = [...]) are for whoever joins them, where the metrics exist.
+
+[[decision]]
+id = "d_proxy"
+short = "Quick estimates for every block"
+name = "A quick estimate of clock, area and power before every full layout"
+by = "user"
+at = "2026-12-25T11:17:55Z"
+quote = "pysical implementation is good enough for iteration loop ? how about proxy model to check performance power area ? current floorplan is okay ? how about function correctness ?"
+effect = "Every block now goes through a short first phase (synthesis, placement, clock tree), and its numbers are corrected with what finished layouts showed. The floor plan of a channel and the tests of every block were checked again"
+before = "Every change waited hours for a full layout"
+after = "An estimate of a block in minutes: the clock is off by 1 % in the middle and 6 % at worst, the power by 2 and 6 %"
+
+[[decision]]
+id = "d_outside"
+short = "Second outside review"
+name = "The review in pull request 1 is answered finding by finding"
+by = "user"
+at = "2026-12-25T11:31:46Z"
+quote = "get pr from github, antigrativy is reviewing this"
+effect = "The owner of each block judged the findings on the circuit and repeated the reviewer's stimulus. What was right was repaired, and the old fault was planted again to see that a test finds it"
+before = "53 findings on commit 7d29c18"
+after = "Every finding has an answer with its test: reviews/2026-12-25_answers_to_pull_request_1.md"
+
+[[decision]]
+id = "d_rulefile"
+short = "One rule file"
+name = "One rule file that keeps circuits, benches, models and documents consistent"
+by = "user"
+at = "2026-12-25T11:33:41Z"
+quote = "architect labs review their methodology proxy model ppa estimation learning( non gradiant ) + agent swarm , custom spec rule to make consistent rtl tb model etc as well"
+effect = "The method of Architect Labs was read (arXiv 2608.26418). Taken over: estimates that are corrected with finished layouts, one machine-readable contract that every part is checked against, and formal proofs of the small control circuits"
+before = "The same number stood in circuits, benches, model and documents and was kept equal by hand"
+after = "rules/ holds the contracts, rules/check.py compares every place with them"
+
+[[decision]]
+id = "d_trace"
+short = "Every requirement traced to a test"
+name = "Every statement of the specification is traced to a test that would fail"
+by = "user"
+at = "2026-12-25T11:33:41Z"
+quote = "how about ontology sysyem ? could we trace them ?"
+effect = "326 statements of the HBF specification were traced to the test that fails if the circuit breaks them. A second reader tried to refute every trace. A number without a file, a unit or a match with today's circuits no longer counts as shown"
+before = "The builder of the ontology passed 40 of 43 wrong inputs without an error"
+after = "286 statements with a real test, 24 with a weak one, 16 with none"
+
+[[decision]]
+id = "d_ownreview"
+short = "Review of the roofline"
+name = "Our own roofline and verification matrix are reviewed from scratch"
+by = "user"
+at = "2026-12-25T11:33:41Z"
+quote = "review our roofline & verifiable matrix"
+effect = "Eight readers checked numbers, model, physics and evidence, and tried to refute each other. The tokens per second of a whole step had been too high, several speeds stood without their conditions, and the heat limit rested on kind assumptions"
+before = "3.07 TB/s and 133.8 tok/s of V4.1-Flash without conditions, 0.94 TB/s for hours"
+after = "Each value with its condition: read time, planes, clock, temperature. A new model of a whole step, in which steps wait for each other"
+
+[[decision]]
+id = "d_slow"
+short = "Slow chips run at speed grade 2"
+name = "A base die that misses 1 GHz falls back to the next speed grade"
+by = "design"
+at = "2026-12-25T13:34:44Z"
+effect = "The base die takes its clock from the UCIe PHY, so it cannot run a little slower: the next step is 16 GT/s"
+before = "The clock of slow chips was taken as 739 MHz with the link at full speed, a working point that does not exist"
+after = "1.54 TB/s per stack for slow chips"
+
+[[decision]]
+id = "d_order"
+short = "Parts stored in reading order"
+name = "The parts of an expert lie in flash in the order in which they are read"
+by = "design"
+at = "2026-12-25T13:17:34Z"
+effect = "The loss at a read time of 3 µs came from the storage order: every expert had started at the same plane. In reading order all planes are equally busy"
+before = "2.60 TB/s at 3 µs"
+after = "2.80 TB/s at 3 µs, the limit of 128 planes"
+
+[[decision]]
+id = "d_slots"
+short = "128 part slots"
+name = "The staging ring keeps track of 128 parts instead of 64"
+by = "design"
+at = "2026-12-25T14:55:00Z"
+effect = "With many small experts the table was full before the ring was. The larger table costs little and removes the limit"
+before = "64 part slots"
+after = "M4 gains 5.3 % over a whole step, V4.1-Flash 0.9 % (calculated)"
+
+[[decision]]
+id = "d_ready"
+short = "READY speaks for the base die"
+name = "The READY signal stands for the base die, not for the link"
+by = "design"
+at = "2026-12-25T16:25:00Z"
+effect = "READY rises when all channels have loaded their tables or given up. A link that is still training does not hold it back, and a request for the sleep states L1 and L2 is refused"
+
+[[decision]]
+id = "d_readwrite"
+short = "Order of reads and writes"
+name = "The host waits for its reads before it writes the same block anew"
+by = "design"
+at = "2026-12-25T15:50:00Z"
+effect = "A read behind a write never gets old data. The other direction is not kept: a read that still waits for a buffer can see the data of a later write. This is a rule for the host and a known deviation from section 5.4.3 of the specification"
+
+[[decision]]
+id = "d_erase"
+short = "Secure Erase clears the channel"
+name = "Secure Erase of a whole port clears the whole channel"
+by = "design"
+at = "2026-12-25T16:53:00Z"
+effect = "All ports of a channel share its flash, so an erase of 'the complete port' takes the data of the others too. Whoever wants to erase a part names zones"
+
+[[decision]]
+id = "d_asread"
+short = "Tests on the circuit as read by the synthesis"
+name = "Every block is tested again on the circuit as the synthesis reads it"
+by = "design"
+at = "2026-12-25T16:55:00Z"
+effect = "In the link receiver, simulation and synthesis read one line differently. The formal comparison could not see it, because both of its sides use the same reader. The line is repaired, and no layout counts as finished before the tests of its block have passed on the synthesis's own reading"
+before = "Formal comparison only"
+after = "One more check for every layout"
+
+[[decision]]
+id = "d_oneset"
+short = "One set of circuits"
+name = "All versions of the circuits are merged, then every stored run is repeated"
+by = "design"
+at = "2026-12-25T16:57:00Z"
+effect = "The layout engineers had changed the circuits in copies of their own, so stored results belonged to different versions. After the merge every result is made again on the same files"
+
+[[decision]]
+id = "d_ecclimit"
+short = "The flash must have a wide gap"
+name = "The error correction stays, and the flash has to meet its limit"
+by = "design"
+at = "2026-12-25T17:10:00Z"
+effect = "The code bears 7.5 × 10⁻⁵ wrong cells in any page. No code that fits on the base die makes up for the usual fast 1-bit mode, which has 1.2 × 10⁻⁴ to 3.0 × 10⁻³. Flash written with a wide gap between its two states stays far below. Stronger codes are a reserve until a flash maker names error rate, spare bytes and rewrites"
+before = "A limit without a demand on the flash"
+after = "A written demand: no page above 7.5 × 10⁻⁵ at the end of its rewrites, after 24 h at 85 °C and 500,000 reads"

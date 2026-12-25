@@ -1,5 +1,6 @@
 # The objects of this design. schema.toml gives the frame, build.py fills in the values from results/*.json.
 # The only numbers written here by hand are values from papers and the specification, and targets.
+# A metric measures a requirement or compares with one; unit, kind of evidence and age of its value come from results/index.toml.
 
 # --------------------------------------------------------------------- sources
 [[source]]
@@ -109,7 +110,7 @@ short = "HBF heat study"
 name = "Study on the heat of an HBF stack"
 url = "https://arxiv.org/abs/2608.11668"
 read = "full text"
-gave = "Throughput at which the stack reaches 85 °C with 8 pJ/bit. Converted to reads only, about 0.94 TB/s per stack"
+gave = "283.5 GB/s with one write in five heat a stack to 85 °C: 59.9 W in the flash at 8 pJ per bit read and 100 per bit written, 5.6 W for the base die. The same 59.9 W for reads only: 0.94 TB/s per stack"
 
 [[source]]
 id = "hbfresh"
@@ -613,7 +614,7 @@ by = "design"
 at = "2026-12-25T06:45:00Z"
 effect = "A reviewer who started from the repository alone sent 14 findings. The most important one: M4's key/value cache lies in HBF, but its size had not been counted. With 128 requests it takes 655 GB and fills the four stacks to 99 %. The feed-forward networks of the dense layers and of the draft model were missing in the time between two steps, and the time that HBM has to spare is now calculated gap by gap. Read speeds from short runs, in which nothing holds up the first layer, now stand next to the speed for a step in which attention holds up every layer"
 before = "M4 31.9 tok/s at 2.93 TB/s, V4.1-Flash 133.2 tok/s at 2.75 TB/s"
-after = "M4 31.4 tok/s at 2.88 TB/s, V4.1-Flash 133.8 tok/s at 2.76 TB/s"
+after = "M4 31.4 tok/s at 2.88 TB/s, V4.1-Flash 133.8 tok/s at 2.76 TB/s. That was still too much: with the work of a step in its real order it is {{chain_tok_m4}} and {{chain_tok_ds}} tok/s"
 moved = ["step294", "ds_step294", "gap_all_off", "ds_gap_all_off", "pin_third_all", "pin_half_all"]
 
 [[decision]]
@@ -637,6 +638,251 @@ effect = "The study behind it compared the circuits of today with 35 public mode
 before = "Attention, index and router only in the form that M4 needs"
 after = "Goal: all 35 models and three invented future ones on the same circuits with the same firmware, for 74 to 82 mm² more per compute die (8.6 to 9.5 %, calculated)"
 
+[[decision]]
+id = "d_proxy"
+short = "Quick estimates for every block"
+name = "A quick estimate of clock, area and power before every full layout"
+by = "user"
+at = "2026-12-25T11:17:55Z"
+quote = "pysical implementation is good enough for iteration loop ? how about proxy model to check performance power area ? current floorplan is okay ? how about function correctness ?"
+effect = "Every block now goes through a short first phase (synthesis, placement, clock tree), and its numbers are corrected with what finished layouts showed. The floor plan of a channel and the tests of every block were checked again"
+before = "Every change waited hours for a full layout"
+after = "An estimate of a block in minutes: the clock is off by 1 % in the middle and 6 % at worst, the power by 2 and 6 %"
+
+[[decision]]
+id = "d_outside"
+short = "Second outside review"
+name = "The review in pull request 1 is answered finding by finding"
+by = "user"
+at = "2026-12-25T11:31:46Z"
+quote = "get pr from github, antigrativy is reviewing this"
+effect = "The owner of each block judged the findings on the circuit and repeated the reviewer's stimulus. What was right was repaired, and the old fault was planted again to see that a test finds it"
+before = "53 findings on commit 7d29c18"
+after = "Every finding has an answer with its test: reviews/2026-12-25_answers_to_pull_request_1.md"
+
+[[decision]]
+id = "d_rulefile"
+short = "One rule file"
+name = "One rule file that keeps circuits, benches, models and documents consistent"
+by = "user"
+at = "2026-12-25T11:33:41Z"
+quote = "architect labs review their methodology proxy model ppa estimation learning( non gradiant ) + agent swarm , custom spec rule to make consistent rtl tb model etc as well"
+effect = "The method of Architect Labs was read (arXiv 2608.26418). Taken over: estimates that are corrected with finished layouts, one machine-readable contract that every part is checked against, and formal proofs of the small control circuits"
+before = "The same number stood in circuits, benches, model and documents and was kept equal by hand"
+after = "rules/ holds the contracts, rules/check.py compares every place with them"
+
+[[decision]]
+id = "d_trace"
+short = "Every requirement traced to a test"
+name = "Every statement of the specification is traced to a test that would fail"
+by = "user"
+at = "2026-12-25T11:33:41Z"
+quote = "how about ontology sysyem ? could we trace them ?"
+effect = "326 statements of the HBF specification were traced to the test that fails if the circuit breaks them. A second reader tried to refute every trace. A number without a file, a unit or a match with today's circuits no longer counts as shown"
+before = "The builder of the ontology passed 40 of 43 wrong inputs without an error"
+after = "284 statements with a real test, 26 with a weak one, 16 with none"
+
+[[decision]]
+id = "d_ownreview"
+short = "Review of the roofline"
+name = "Our own roofline and verification matrix are reviewed from scratch"
+by = "user"
+at = "2026-12-25T11:33:41Z"
+quote = "review our roofline & verifiable matrix"
+effect = "Eight readers checked numbers, model, physics and evidence, and tried to refute each other. The tokens per second of a whole step had been too high, several speeds stood without their conditions, and the heat limit rested on kind assumptions"
+before = "3.07 TB/s and 133.8 tok/s of V4.1-Flash without conditions, 0.94 TB/s for hours"
+after = "Each value with its condition: read time, planes, clock, temperature. A new model of a whole step, in which steps wait for each other"
+
+[[decision]]
+id = "d_slow"
+short = "Slow chips run at speed grade 2"
+name = "A base die that misses 1 GHz falls back to the next speed grade"
+by = "design"
+at = "2026-12-25T13:34:44Z"
+effect = "The base die takes its clock from the UCIe PHY, so it cannot run a little slower: the next step is 16 GT/s"
+before = "The clock of slow chips was taken as 739 MHz with the link at full speed, a working point that does not exist"
+after = "1.54 TB/s per stack for slow chips"
+
+[[decision]]
+id = "d_order"
+short = "Parts stored in reading order"
+name = "The parts of an expert lie in flash in the order in which they are read"
+by = "design"
+at = "2026-12-25T13:17:34Z"
+effect = "The loss at a read time of 3 µs came from the storage order: every expert had started at the same plane. In reading order all planes are equally busy"
+before = "2.60 TB/s at 3 µs"
+after = "2.80 TB/s at 3 µs, the limit of 128 planes"
+moved = ["gap_on_n3", "gap_n3_read"]
+
+[[decision]]
+id = "d_slots"
+short = "128 part slots"
+name = "The staging ring keeps track of 128 parts instead of 64"
+by = "design"
+at = "2026-12-25T14:55:00Z"
+effect = "With many small experts the table was full before the ring was. The larger table costs little and removes the limit"
+before = "64 part slots"
+after = "M4 gains 5.3 % over a whole step, V4.1-Flash 0.9 % (calculated)"
+moved = ["gap_on45_64", "gap_on45_full"]
+
+[[decision]]
+id = "d_ready"
+short = "READY speaks for the base die"
+name = "The READY signal stands for the base die, not for the link"
+by = "design"
+at = "2026-12-25T16:25:00Z"
+effect = "READY rises when all channels have loaded their tables or given up. A link that is still training does not hold it back, and a request for the sleep states L1 and L2 is refused"
+
+[[decision]]
+id = "d_readwrite"
+short = "Order of reads and writes"
+name = "The host waits for its reads before it writes the same block anew"
+by = "design"
+at = "2026-12-25T15:50:00Z"
+effect = "A read behind a write never gets old data. The other direction is not kept: a read that still waits for a buffer can see the data of a later write. This is a rule for the host and a known deviation from section 5.4.3 of the specification"
+
+[[decision]]
+id = "d_erase"
+short = "Secure Erase clears the channel"
+name = "Secure Erase of a whole port clears the whole channel"
+by = "design"
+at = "2026-12-25T16:53:00Z"
+effect = "All ports of a channel share its flash, so an erase of 'the complete port' takes the data of the others too. Whoever wants to erase a part names zones"
+
+[[decision]]
+id = "d_asread"
+short = "Tests on the circuit as read by the synthesis"
+name = "Every block is tested again on the circuit as the synthesis reads it"
+by = "design"
+at = "2026-12-25T16:55:00Z"
+effect = "In the link receiver, simulation and synthesis read one line differently. The formal comparison could not see it, because both of its sides use the same reader. The line is repaired, and no layout counts as finished before the tests of its block have passed on the synthesis's own reading"
+before = "Formal comparison only"
+after = "One more check for every layout"
+
+[[decision]]
+id = "d_oneset"
+short = "One set of circuits"
+name = "All versions of the circuits are merged, then every stored run is repeated"
+by = "design"
+at = "2026-12-25T16:57:00Z"
+effect = "The layout engineers had changed the circuits in copies of their own, so stored results belonged to different versions. After the merge every result is made again on the same files"
+
+[[decision]]
+id = "d_ecclimit"
+short = "The flash must have a wide gap"
+name = "The error correction stays, and the flash has to meet its limit"
+by = "design"
+at = "2026-12-25T17:10:00Z"
+effect = "The code bears 7.5 × 10⁻⁵ wrong cells in any page. No code that fits on the base die makes up for the usual fast 1-bit mode, which has 1.2 × 10⁻⁴ to 3.0 × 10⁻³. Flash written with a wide gap between its two states stays far below. Stronger codes are a reserve until a flash maker names error rate, spare bytes and rewrites"
+before = "A limit without a demand on the flash"
+after = "A written demand: no page above 7.5 × 10⁻⁵ at the end of its rewrites, after 24 h at 85 °C and 500,000 reads"
+
+[[decision]]
+id = "d_tiles"
+short = "64 attention tiles per die"
+name = "Each compute die gets 64 attention tiles"
+by = "design"
+at = "2026-12-25T13:04:00Z"
+effect = "With its rows, memories and network, a tile takes more than twice the area of the first estimate. Between the links, the flash channels and the expert tiles, 64 have a place on each die"
+before = "The search counted with 2.5 PFLOPS of FP8, for which 180 tiles would be needed"
+after = "{{attention_tiles}} tiles in the package, {{fp8_fit_model}} PFLOPS in use. The search counts with that, too"
+
+[[decision]]
+id = "d_heat"
+short = "0.6 TB/s for hours"
+name = "The speed for hours stands beside the peak speed everywhere"
+by = "design"
+at = "2026-12-25T17:58:00Z"
+effect = "Two programs with different methods agree on what a stack of 16 dies bears for hours, with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
+before = "0.94 TB/s, converted from a published curve with cooler water and a base die that takes less power"
+after = "{{heat_limit_own:.1f}} TB/s with 16 dies ({{heat_limit_own.low}} to {{heat_limit_own.high}}), {{heat_limit_8:.1f}} with 8 ({{heat_limit_8.low}} to {{heat_limit_8.high}})"
+moved = ["heat_limit", "heat_limit_own"]
+
+[[decision]]
+id = "d_pins"
+short = "Experts in HBM for hours"
+name = "For hours, a model that fits keeps most of its experts in HBM"
+by = "design"
+at = "2026-12-25T18:08:00Z"
+effect = "What is read from HBM does not heat the flash. V4.1-Flash keeps {{4 * chain_last_ds.pins}} of the 384 experts of every layer there. M4 is too large: {{4 * chain_last_m4.pins}} of 384 find room"
+before = "V4.1-Flash at {{chain_hot_ds}} tok/s per user for hours, M4 at {{chain_hot_m4}}"
+after = "{{chain_last_ds}} and {{chain_last_m4:.1f}} tok/s per user (calculated)"
+moved = ["chain_hot_ds", "chain_last_ds"]
+
+[[decision]]
+id = "d_ltt"
+short = "Heat control starts at 84 °C"
+name = "The heat control starts one degree earlier and acts faster after a reset"
+by = "design"
+at = "2026-12-25T18:20:00Z"
+effect = "With the old values after a reset, the stack would have gone 10 K above the threshold once and settled at 88 °C. The values are ours to choose: LTT 84 °C, step 128, prop 173"
+before = "LTT 85 °C, step 16, prop 16"
+after = "The hottest flash settles at {{heat_loop.settled_max_c:.1f}} °C, and {{heat_loop:.2f}} TB/s get through (circuit with a model of the stack)"
+
+[[decision]]
+id = "d_package"
+short = "Which package for M4?"
+name = "Which package for models that do not fit into HBM?"
+by = "user"
+at = "2026-12-25T20:17:00Z"
+effect = "For hours, M4 gets {{chain_last_m4:.1f}} tok/s per user in the package of today. Eight stacks of 12 dies with four HBM4 give {{chain_twelve_m4}}: the fastest package that lasts 5 years with the published endurance ({{chain_twelve_m4.years_published_turns:.1f}}). Eight stacks of 8 dies give {{chain_eight_m4}}, but last only {{chain_eight_m4.years_published_turns:.1f}} years. Both have half of the HBM and room for {{chain_twelve_m4.requests}} requests instead of 128, and the compute dies need a new floor plan. V4.1-Flash stays with the package of today: {{chain_last_ds}} tok/s against {{chain_twelve_ds}} and {{chain_eight_ds}}"
+open = "For the user to decide"
+
+[[decision]]
+id = "o_hot105"
+short = "Flash up to 105 °C?"
+name = "May the hottest flash get up to 105 °C?"
+by = "user"
+at = "2026-12-25T18:35:00Z"
+effect = "Then {{heat_limit_105:.1f}} TB/s instead of {{heat_limit_own:.1f}} would be possible for hours: {{chain_105_m4}} tok/s per user instead of {{chain_last_m4:.1f}} with M4, {{chain_105_ds}} instead of {{chain_last_ds}} with V4.1-Flash. The specification lets the chips go that far, but promises that data last only for 85 °C. The hottest pages would have to be written again about every 5 hours (converted, not measured)"
+open = "For the user to decide, after a maker of flash has confirmed it"
+
+[[decision]]
+id = "o_blocks"
+short = "Read limit of a block?"
+name = "How many reads may a block bear before it is written again?"
+by = "user"
+at = "2026-12-25T18:35:00Z"
+effect = "With {{read_limit}} reads for {{block_pages}} pages, as built, M4 uses the flash up in {{life_hot:.1f}} years at the speed that heat allows for hours. A read counter for every 256 pages makes that four times as long (decided, first point of round two), and 1,000,000 reads twice as long again: {{life_pub_hot:.0f}} years. Nobody has published what the flash of an HBF stack bears"
+open = "For the user to decide, with what a maker of flash says"
+
+[[decision]]
+id = "o_planes"
+short = "96 to 114 planes?"
+name = "How many planes for each channel, between 96 and 114?"
+by = "user"
+at = "2026-12-25T18:35:00Z"
+effect = "128 planes of the published size do not fit on a flash die, {{planes_fit2}} do. The circuits know only powers of two, and 64 planes give {{64 * page_bytes * channels / 2e6:.2f}} TB/s at a read time of 2 µs. With 96 the link is full at 2 µs, but a stack holds only {{96 * plane_blocks * block_pages * page_bytes * channels / 2**30:.0f}} of the 512 GiB"
+open = "For the user to decide"
+
+[[decision]]
+id = "d_read_counters"
+short = "Read counters per 1 MiB"
+name = "Each block of 256 pages gets a read counter of its own, before anything else in round two"
+by = "design"
+at = "2026-12-25T19:05:00Z"
+effect = "The base die counts the reads of {{block_pages}} pages with one counter. If the flash has blocks of 256 pages, each of them gets only a quarter of these reads, so the rewrite comes four times too early"
+before = "{{life_hot:.1f}} years with M4 at the speed that heat allows for hours"
+after = "{{4 * life_hot:.1f}} years (calculated, not built yet)"
+
+[[decision]]
+id = "d_blind_start"
+short = "A blind start is not believed"
+name = "Tables made while a table plane was silent are not believed by a later start"
+by = "design"
+at = "2026-12-25T19:26:00Z"
+effect = "If no copy of its tables can be read, a channel makes them from the marks of the factory and counts every block of a silent plane as bad. A later start believed these tables, although the last copy could be read again"
+before = "After a start with eight silent planes, a channel stayed without its data until the power went. It never gave wrong data"
+after = "A reset by the host brings it back with the data of the last stop. The circuit comes with the merged set"
+
+[[decision]]
+id = "d_freeze"
+short = "Circuits frozen"
+name = "From now on, only wrong data or a dead channel changes a circuit"
+by = "design"
+at = "2026-12-25T19:41:00Z"
+effect = "Tests, speeds and planted faults confirm something only if they all ran on one set of files. Everything else waits for round two"
+
 # ------------------------------------------------------------- NAND conditions
 [[scenario]]
 id = "n2"
@@ -652,6 +898,7 @@ id = "n3"
 name = "tR 3 µs, 128 planes"
 tr_us = 3.0
 planes = 128
+cautious = true
 origin = "Cautious case. Read time from the HyPAIC paper (SK hynix is a co-author), number of planes as in the base configuration"
 derived_from = ["skh_sim", "skh_hypaic"]
 changed_by = ["real_nand"]
@@ -701,6 +948,102 @@ origin = "The read time of ordinary NAND, but with 128 planes per channel, far m
 derived_from = ["skh_sim"]
 changed_by = ["real_nand"]
 
+[[scenario]]
+id = "n3x114"
+name = "tR 3 µs, 114 planes"
+tr_us = 3.0
+planes = 114
+origin = "As many planes as fit on a die at the published size"
+derived_from = ["skh_hypaic", "flashaccel"]
+changed_by = ["real_nand"]
+
+[[scenario]]
+id = "n2x64"
+name = "tR 2 µs, 64 planes"
+tr_us = 2.0
+planes = 64
+origin = "The largest power of two that fits at the published size; the circuits know only powers of two"
+derived_from = ["skh_sim", "flashaccel"]
+changed_by = ["real_nand"]
+
+# ----------------------------------------------------- other conditions of a value
+[[load]]
+id = "ctx114"
+name = "114K tokens per request"
+ctx = 114
+origin = "Mean length of context in the published decode chart"
+
+[[load]]
+id = "ctx294"
+name = "294K tokens per request"
+ctx = 294
+origin = "Long context: the key/value cache of 128 requests then fills the fourth stack"
+
+[[load]]
+id = "slow"
+name = "slow parts, link at speed grade 2"
+origin = "The slow samples do not reach 1 GHz. The specification knows only 8, 16 and 32 GT/s, so the link falls back to 16"
+
+[[load]]
+id = "pow2"
+name = "address map of today, 64 or 128 planes"
+origin = "PL_LG of the circuits is a power of two; between 94 and 114 planes there is none"
+
+[[load]]
+id = "typical"
+name = "typical corner"
+origin = "Library of the 7 nm process for typical transistors, 0.7 V"
+
+[[load]]
+id = "slowest"
+name = "slow corner"
+origin = "Library of the 7 nm process for slow transistors"
+
+[[load]]
+id = "begin"
+name = "start of a step, the first tokens come one layer late"
+origin = "Setting FIRST = 1 of the bench"
+
+[[load]]
+id = "share45"
+name = "attention blocks 45 % of the time"
+origin = "Twice what the search assumes; the attention tiles that have a place on the die come close to it"
+
+[[load]]
+id = "share50"
+name = "attention blocks half of the time"
+origin = "More than what a ring of half a layer can bridge"
+
+[[load]]
+id = "small"
+name = "single reads of 64 bytes"
+origin = "Specification 5.3.1, rule 1, names them as a normal way to read"
+
+[[load]]
+id = "hot"
+name = "stack steady at 85 °C"
+origin = "model/heat.py: liquid of 35 °C, 8 pJ per bit read, the hottest flash at 85 °C"
+
+[[load]]
+id = "dies8"
+name = "eight flash stacks of 8 dies, 4 HBM4"
+origin = "Another package with the same 2 TiB of flash, not decided"
+
+[[load]]
+id = "dies12"
+name = "eight flash stacks of 12 dies, 4 HBM4"
+origin = "Another package with 3 TiB of flash, not decided"
+
+[[load]]
+id = "whole_die"
+name = "the whole base die at once, flash and PHY as stand-ins"
+origin = "tb/hbf_die/test_die_stack.py: 16 channels with the real link circuits, every channel with a clock of its own"
+
+[[load]]
+id = "newreq"
+name = "new requests come in"
+origin = "650 new input tokens for every 770 tokens of an answer (model/whole_step.py)"
+
 # ---------------------------------------------------------------- requirements
 [[requirement]]
 id = "stack_bw"
@@ -709,6 +1052,7 @@ name = "An HBF stack is read at 3.07 TB/s"
 why = "Speed grade 3 of the specification: 32 GT/s × 64 bits, 75 % transfer efficiency, 16 channels"
 formula = "16 × 192 GB/s = 3.072 TB/s"
 target = 3.072
+aim = "at least"
 unit = "TB/s"
 derived_from = ["ocp"]
 changed_by = ["max_speed"]
@@ -721,6 +1065,7 @@ name = "The 16 UCIe modules of a stack carry 3.07 TB/s together"
 why = "NPU and HBF meet only through UCIe. The specification gives each channel one module, so fewer modules mean less speed and less capacity"
 formula = "16 modules × 64 lanes × 32 GT/s ÷ 8 × 75 % = 3.072 TB/s"
 target = 3.072
+aim = "at least"
 unit = "TB/s"
 derived_from = ["ocp", "ucie_a"]
 changed_by = ["ucie", "ucie_count"]
@@ -733,6 +1078,7 @@ name = "Reading through UCIe does not slow the NPU circuit down"
 why = "The two dies are connected by UCIe modules only. The latency and the headers of the link must not hold up the computation"
 formula = "Read speed through UCIe ÷ read speed with a direct connection = 100 %"
 target = 100.0
+aim = "at least"
 unit = "%"
 derived_from = ["ocp", "ucie_a", "tt_aou"]
 changed_by = ["ucie_count"]
@@ -745,7 +1091,8 @@ name = "The NAND reads as fast as the link"
 why = "One plane delivers 4 KiB every tR"
 formula = "Number of planes × 4 KiB ÷ tR ≥ 192 GB/s"
 target = 192.0
-unit = "GB/s"
+aim = "at least"
+unit = "GB/s per channel"
 derived_from = ["ocp", "skh_sim", "skh_hypaic", "hbfound"]
 changed_by = ["real_nand"]
 satisfied_by = ["nand", "hbf_die"]
@@ -757,9 +1104,11 @@ name = "The experts of M4 and the key/value cache of 128 requests fit into HBF"
 why = "384 experts × 64 layers, 61.9 MB each. The cache takes 256 bytes per token in each of 68 layers, 5.12 GB per request at 294K tokens. The experts alone would fit into 3 stacks"
 formula = "1,527 GB in whole pages + 128 × 5.12 GB = 2,182 GB. ÷ 550 GB = 3.97 → 4 stacks"
 target = 2182.0
+aim = "at least"
 unit = "GB"
 derived_from = ["m4", "mflash", "msa2", "ocp"]
 changed_by = ["use_m4", "d_review"]
+waits_for = ["o_planes"]
 satisfied_by = ["package"]
 
 [[requirement]]
@@ -769,6 +1118,7 @@ name = "The compute tile takes in all the weights that arrive"
 why = "At 1 GHz, one channel delivers 192 bytes per cycle"
 formula = "Tile input 256 B/cycle × clock ≥ 192 GB/s → at least 750 MHz"
 target = 750.0
+aim = "at least"
 unit = "MHz"
 derived_from = ["ocp", "asap7"]
 changed_by = ["npu_too", "use_m4"]
@@ -779,11 +1129,12 @@ id = "gap"
 short = "Reading during attention"
 name = "Reading does not stop while attention is computed"
 why = "The experts can only be computed once attention has finished"
-formula = "Blocked share of time a ≤ 1 ÷ (1 + 192 ÷ HBM bandwidth per channel)"
+formula = "The blocked share of the time stays below 1 ÷ (1 + 192 ÷ HBM bandwidth per channel) and below the part of a layer that the ring holds"
 target = 3.072
+aim = "at least"
 unit = "TB/s"
 derived_from = ["m4", "mflash"]
-changed_by = ["use_m4", "d_ring", "d_rule", "d_review"]
+changed_by = ["use_m4", "d_ring", "d_rule", "d_review", "d_order", "d_slots"]
 satisfied_by = ["stage", "hbm", "tile4"]
 
 [[requirement]]
@@ -793,21 +1144,24 @@ name = "The results are correct to the last bit"
 why = "Speed means nothing if the results are wrong"
 formula = "0 wrong results"
 target = 0.0
+aim = "at most"
 unit = ""
 derived_from = ["m4"]
-changed_by = ["ontology"]
+changed_by = ["ontology", "d_oneset"]
 satisfied_by = ["tile4", "stage", "lane"]
 
 [[requirement]]
 id = "step_util"
 short = "95 % use over the whole step"
-name = "HBF is busy for at least 95 % of a whole step"
+name = "HBF is busy for at least 95 % of a whole step, 294K tokens per request"
 why = "This includes the idle time that the draft model, the dense layers and attention cause"
 formula = "Bytes read ÷ (link speed × step time)"
 target = 0.95
+aim = "at least"
 unit = ""
+under = ["ctx294"]
 derived_from = ["m4", "mflash", "hbm4_bw"]
-changed_by = ["use_m4", "explore", "d_review"]
+changed_by = ["use_m4", "explore", "d_review", "d_ownreview"]
 satisfied_by = ["package", "stage", "attn"]
 
 [[requirement]]
@@ -817,9 +1171,10 @@ name = "The same circuit reads DeepSeek-V4.1-Flash at 95 % or more"
 why = "Its experts are 1/3 the size of M4's and have one scale for every 32 weights. This shows whether the circuit fits only M4"
 formula = "3.072 TB/s × 95 % = 2.92 TB/s"
 target = 2.918
+aim = "at least"
 unit = "TB/s"
 derived_from = ["dsv41", "deepinfer", "vllm_ds", "infx"]
-changed_by = ["deepseek", "d_scale"]
+changed_by = ["deepseek", "d_scale", "d_ownreview"]
 satisfied_by = ["tile4", "stage", "package"]
 
 [[requirement]]
@@ -829,6 +1184,7 @@ name = "The experts of eight open models and of MiniMax M4 are read at 95 % or m
 why = "Models change every year. The circuit must not need a change when the size of the experts or the way they are scaled is different. This holds for the path of the weights; the expert engine has fields for 8 choices per token and 512 experts per layer, too few for Qwen3.5 and Kimi-K3"
 formula = "3.072 TB/s × 95 % = 2.92 TB/s"
 target = 2.918
+aim = "at least"
 unit = "TB/s"
 derived_from = ["m4", "dsv41"]
 changed_by = ["flexible", "d_scale"]
@@ -841,6 +1197,7 @@ name = "Reading keeps its speed even when tokens crowd onto a few experts"
 why = "One tile takes up to 32 tokens, but with skewed routing hundreds of tokens want the same expert. In published routing records only 25 to 59 % of the tokens behave as if they were independent of each other"
 formula = "16 × 192 GB/s, even if one in 8 experts is wanted by 128 tokens"
 target = 3.072
+aim = "at least"
 unit = "TB/s"
 derived_from = ["m4", "dsv41"]
 changed_by = ["use_m4", "d_lots"]
@@ -853,9 +1210,10 @@ name = "Experts pinned in HBM lift the speed above the limit of HBF alone"
 why = "Of the 288 GB of HBM in the base configuration, M4 leaves 137 GB free and V4.1-Flash 232 GB"
 formula = "Per stack: (experts read from HBF + experts pinned in HBM) ÷ time > 3.07 TB/s"
 target = 3.072
+aim = "above"
 unit = "TB/s"
 derived_from = ["m4", "dsv41", "hbm4_bw"]
-changed_by = ["use_m4", "d_pin"]
+changed_by = ["use_m4", "d_pin", "d_pins"]
 satisfied_by = ["stage", "hbm", "package"]
 
 [[requirement]]
@@ -863,47 +1221,54 @@ id = "fp8_rate"
 short = "Speed of FP8 attention"
 name = "Attention finishes within 1/4 of the time it takes to read the experts"
 why = "Attention for 1,024 tokens within the 1.94 ms of a layer"
-formula = "2 × 554M MAC × 1,024 ÷ (0.24 × 1.94 ms) = 2.44 PFLOPS, rounded up to 2.5"
+formula = "2 × 554M MAC × 1,024 ÷ (0.24 × 1.94 ms) = 2.44 PFLOPS, rounded up to 2.5. The {{attention_tiles}} attention tiles that have a place in the package reach {{fp8_fit_model}}, so attention takes longer than planned"
 target = 2.5
+aim = "at least"
 unit = "PFLOPS"
 derived_from = ["m4", "msa2"]
-changed_by = ["use_m4", "real_rtl"]
+changed_by = ["use_m4", "real_rtl", "d_tiles"]
 satisfied_by = ["attn"]
 
 [[requirement]]
 id = "nand_area"
 short = "Area of the planes"
 name = "The planes needed for 3.07 TB/s fit on the die"
-why = "With the published plane size, about 114 fit on one die: (10.975 × 16 − 12) ÷ 1.43. That is less than the 128 that the base configuration assumes"
+why = "With the published plane size, {{planes_fit2}} fit on one die: (10.975 × 16 − 12) ÷ 1.43. That is less than the 128 that the base configuration assumes"
 formula = "Number needed = 192 GB/s × tR ÷ 4 KiB = 94 (2 µs), 141 (3 µs)"
 target = 94.0
+aim = "at least"
 unit = "per die"
 derived_from = ["ocp", "flashaccel"]
 changed_by = ["real_nand"]
+waits_for = ["o_planes"]
 satisfied_by = ["nand"]
 
 [[requirement]]
 id = "cool"
-short = "Heat: 85 °C at most"
-name = "Reading at 3.07 TB/s without a break stays within 85 °C"
-why = "At a read energy of 8 pJ/bit, a stack takes 197 W"
-formula = "The published heat model, converted to reads only, allows 0.94 TB/s"
+short = "Full speed for hours"
+name = "An HBF stack is read at 3.07 TB/s for hours"
+why = "At full speed, the reads heat the flash of a stack with 197 W (8 pJ per bit). The specification promises that data last for 24 hours at 85 °C"
+formula = "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: {{heat_limit_own:.1f}} TB/s ({{heat_limit_own.low}} to {{heat_limit_own.high}}). Calculated with two programs that agree; nobody has measured it"
 target = 3.072
+aim = "at least"
 unit = "TB/s"
 derived_from = ["heat", "skh_hypaic"]
-changed_by = ["real_nand"]
+changed_by = ["real_nand", "d_heat"]
+waits_for = ["d_package", "o_hot105"]
 satisfied_by = ["nand", "package"]
 
 [[requirement]]
 id = "wear"
 short = "Read disturb and lifetime"
 name = "The rewrites caused by read disturb stay within the lifetime"
-why = "Reading everything means that every page is read in every step. DeepSeek-V4.1-Flash reads 5.3 times as often as M4: that gives 0.3 years if the same place is rewritten every time, and about 2 years if the rewrites take turns through the free space. M4 gains nothing that way, because its experts and key/value cache fill the stacks. The target of 5 years is a design assumption taken from the service life of a server"
-formula = "Rewrite after 1 million reads of a block, lifetime of 100,000 writes → about 1.5 years with M4 (blocks of 256 pages)"
+why = "Reading everything means that every page is read in every step, and after a number of reads a block has to be written again. The target of 5 years is a design assumption taken from the service life of a server"
+formula = "Rewrites that a block stands (100,000, published) × reads until the next one ÷ pages of a block × bytes of a stack ÷ read speed. As built ({{block_pages}} pages, {{read_limit}} reads): {{life:.1f}} years with M4 at full speed, {{life_hot:.1f}} at the speed that heat allows for hours. With the published 256 pages and 1,000,000 reads: {{life_pub:.1f}} and {{life_pub_hot:.0f}} years. Our register MAXPEC names {{rated_cycles}} rewrites; then all of these are half as long"
 target = 5.0
+aim = "at least"
 unit = "years"
 derived_from = ["hbfresh"]
-changed_by = ["d_stream"]
+changed_by = ["d_stream", "d_heat", "d_read_counters"]
+waits_for = ["d_package", "o_blocks"]
 satisfied_by = ["hbf_die", "nand"]
 
 [[requirement]]
@@ -913,6 +1278,7 @@ name = "4 HBF and 8 HBM4 stacks fit into the package"
 why = "Every stack must sit at the edge of a compute die, which takes 2 dies (52 × 33 mm). The yardstick is the announced interposer size of 5.5 reticles; the original could not be opened, so it was checked only in a search excerpt"
 formula = "(52 + 2 × 16) × (33 + 2 × 13) = 4,956 mm². 5.5 reticles are 5.5 × 858 = 4,719 mm²"
 target = 4719.0
+aim = "at most"
 unit = "mm²"
 derived_from = ["ocp", "hbm4_bw", "cowos"]
 changed_by = ["use_m4"]
@@ -925,22 +1291,37 @@ name = "The blocks reach GDS in open processes"
 why = "This shows whether the RTL can really be placed and whether it meets timing"
 formula = "0 routing violations, 1 GHz (typical corner)"
 target = 1000.0
+aim = "at least"
 unit = "MHz"
 derived_from = ["asap7", "gt2n"]
-changed_by = ["to_gds", "open_tools"]
+changed_by = ["to_gds", "open_tools", "d_proxy", "d_asread"]
 satisfied_by = ["lane", "tile4", "attn"]
 
 [[requirement]]
 id = "slow_corner"
 short = "1 GHz in the slow corner"
 name = "The blocks reach 1 GHz in the slow corner, too"
-why = "All speeds here are for a clock of 1 GHz. A chip is sold with the clock that its slow samples reach. An FP4 tile needs 750 MHz to keep up with HBF, the link circuit 875 MHz. If every circuit ran at 739 MHz, M4 would drop from 31.4 to 26.9 tok/s per user and V4.1-Flash from 133.8 to 112.3 (calculated)"
+why = "All speeds here are for a clock of 1 GHz. A chip is sold with the clock that its slow samples reach. An FP4 tile needs 750 MHz to keep up with HBF, the link circuit 875 MHz. With a clock of {{chain_slow_m4.clock_mhz}} MHz and the link at the next lower speed grade, M4 drops from {{chain_tok_m4}} to {{chain_slow_m4}} tok/s per user and V4.1-Flash from {{chain_tok_ds}} to {{chain_slow_ds}} (calculated)"
 formula = "1 GHz after layout at 0.63 V and 100 °C. Only the 7 nm kit has a slow corner"
 target = 1000.0
+aim = "at least"
 unit = "MHz"
 derived_from = ["asap7"]
-changed_by = ["to_gds", "d_review"]
+changed_by = ["to_gds", "d_review", "d_slow"]
 satisfied_by = ["lane", "tile4", "attn"]
+
+[[requirement]]
+id = "raw_errors"
+short = "Error rate of the flash"
+name = "The flash has so few wrong cells that the error correction can repair them"
+why = "The base die repairs 6 wrong cells in 64 bytes. The specification allows one lost bit in 10^16 (table 33). That holds as long as no page has more than 75 wrong cells per million. Nobody has published an error rate of flash made for HBF. The usual fast 1-bit mode of chips made for 3 bits per cell has 120 to 3,000; the same chips stay far below 75 when each page is programmed longer, which leaves a wide gap between the two states"
+formula = "wrong cells in the worst page before correction, at the end of the rated rewrites, after 24 h at 85 °C and 500,000 reads of the block"
+target = 75.0
+aim = "at most"
+unit = "per million cells"
+derived_from = ["ocp"]
+changed_by = ["d_ecclimit"]
+satisfied_by = ["nand", "hbf_die"]
 
 # ------------------------------------------------------------------ components
 [[component]]
@@ -948,20 +1329,21 @@ id = "nand"
 name = "HBF NAND dies"
 does = "Hold the experts, with M4 also the key/value cache, and read 4 KiB per plane at a time"
 state = "model"
+changed_by = ["d_ecclimit"]
 
 [[component]]
 id = "hbf_die"
 name = "HBF base die"
 does = "Order of the reads, page buffers, error correction, writes, spare blocks and wear, commands and registers of the specification, start-up, heat control, for 16 channels"
 state = "RTL written; last fixes, tests and layout under way"
-changed_by = ["real_rtl", "d_hbf_first", "d_table", "d_keep", "d_scramble", "d_floor"]
+changed_by = ["real_rtl", "d_hbf_first", "d_table", "d_keep", "d_scramble", "d_floor", "d_ready", "d_readwrite", "d_erase", "d_asread", "d_ecclimit", "d_ltt", "d_blind_start", "d_freeze"]
 
 [[component]]
 id = "link"
 name = "UCIe link (16 modules)"
 does = "Packs AXI into 256-byte flits between base die and NPU, adds check sums (CRC), repeats damaged flits, and sends them over 64 lanes"
 state = "RTL written for protocol layer and adapter, the protocol layer is being rebuilt; model for the PHY"
-changed_by = ["ucie", "ucie_count", "real_rtl", "d_phy", "d_hbf_first"]
+changed_by = ["ucie", "ucie_count", "real_rtl", "d_phy", "d_hbf_first", "d_slow"]
 
 [[component]]
 id = "lane"
@@ -975,7 +1357,7 @@ id = "stage"
 name = "Weight staging circuit"
 does = "Parks weights in the HBM ring until their tokens are ready"
 state = "RTL written, one test still fails"
-changed_by = ["use_m4", "d_ring", "d_rule", "d_lots", "d_pin", "d_slot"]
+changed_by = ["use_m4", "d_ring", "d_rule", "d_lots", "d_pin", "d_slot", "d_order", "d_slots"]
 
 [[component]]
 id = "tile4"
@@ -996,7 +1378,7 @@ id = "attn"
 name = "FP8 attention and vector units"
 does = "Query, key and value computation, online softmax, normalization, quantization"
 state = "RTL done for the form that M4 needs, one row of the tile laid out"
-changed_by = ["real_rtl"]
+changed_by = ["real_rtl", "d_tiles"]
 
 [[component]]
 id = "hbm"
@@ -1017,12 +1399,14 @@ id = "package"
 name = "2.5D package"
 does = "Places 2 compute dies, 8 HBM4 stacks and 4 HBF stacks on an interposer"
 state = "calculation, floor plan under way"
-changed_by = ["use_m4"]
+changed_by = ["use_m4", "d_pins"]
 
 # ---------------------------------------------------------------------- models
 [[workload]]
 id = "m4_model"
 name = "MiniMax M4"
+model = "m4"
+also = ["minimax-m4"]
 facts = "Experts 1.52 TB (FP4), 881M FLOP of expert work per token and layer, every expert is read once per step"
 derived_from = ["m4", "mflash", "msa2"]
 changed_by = ["use_m4"]
@@ -1030,6 +1414,8 @@ changed_by = ["use_m4"]
 [[workload]]
 id = "v41f_model"
 name = "DeepSeek-V4.1-Flash"
+model = "v41f"
+also = ["deepseek-v4.1-flash"]
 facts = "Experts 0.29 TB (FP4), 40 layers, 425M FLOP of expert work per token and layer, a lookup table of 0.20 TB (0.21 TB in whole pages) is in HBF as well. The model is small enough for HBM, and there is a simulation in which it runs cheaper without HBF"
 derived_from = ["dsv41", "deepinfer", "vllm_ds", "infx", "quetta"]
 changed_by = ["deepseek"]
@@ -1038,116 +1424,154 @@ changed_by = ["deepseek"]
 [[verification]]
 id = "v_channel"
 name = "Channel bandwidth"
-command = "TR=2000 SENSE=0,0 NAME=skh_2us python tb/run.py bandwidth BANK_LG=5"
 files = ["results/bandwidth_BANK_LG5_skh_2us.json", "results/bandwidth_BANK_LG5_base_3us.json", "results/bandwidth_BANK_LG4_skh_3us.json",
          "results/bandwidth_BANK_LG2_blk.json", "results/bandwidth_BANK_LG2_blk_serial.json", "results/bandwidth_BANK_LG5_skh_20us.json"]
 
 [[verification]]
 id = "v_die"
 name = "Read path of the HBF base die"
-command = "TR=2000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5\nTR=3000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5"
 files = ["results/hbf_read_bandwidth.json"]
 
 [[verification]]
 id = "v_full"
 name = "Complete HBF channel, built from its real parts"
 short = "Complete HBF channel"
-command = "CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=4 LB_W=2 STAGES=4\npython tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
 files = ["results/hbf_top_rates.json", "results/hbf_top_tests.json"]
 
 [[verification]]
 id = "v_behind"
 name = "NPU circuit behind UCIe (this bench is not in the repository yet)"
 short = "NPU circuit behind UCIe"
-command = "NAME=ucie python tb/run.py m4 ROWS=2 HA_W=17 LINK=1"
 files = ["results/link_slice.json"]
 
 [[verification]]
 id = "v_stack"
 name = "16 UCIe modules together"
-command = "tb/link_stack/run.sh"
 files = ["results/link_stack.json"]
 
 [[verification]]
 id = "v_first"
 name = "Bandwidth of the first version"
-command = "python tb/run.py bandwidth BANK_LG=4"
 files = ["results/bandwidth_BANK_LG4.json"]
 
 [[verification]]
 id = "v_rule"
 name = "HBM rules compared"
-command = "ATT=0.235 STAGE=1 HRATE=96,205 RING=0.5 LAYERS=6 EXPERTS=8 FIRST=1 NAME=first python tb/run.py m4 ROWS=2 HA_W=17"
 files = ["results/m4_ROWS2_HA_W17_first.json", "results/m4_ROWS2_HA_W17_first_oldrule.json", "results/m4_ROWS2_HA_W17_first_big.json", "results/m4_ROWS2_HA_W17_first_big_oldrule.json"]
 
 [[verification]]
 id = "v_explore"
 name = "Configurations explored"
-command = "python model/explore.py"
 files = ["results/explore.json"]
 
 [[verification]]
 id = "v_m4"
 name = "Continuous streaming, M4"
-command = "ATT=0,0.1,0.235,0.35 RING=0.5 LAYERS=4 EXPERTS=8 NAME=gap_a python tb/run.py m4 ROWS=2 HA_W=17"
 files = ["results/m4_ROWS2_HA_W17_gap_a.json", "results/m4_ROWS2_HA_W17_gap_b.json", "results/m4_ROWS2_HA_W17_hbm.json",
          "results/m4_ROWS2_HA_W17_ring.json", "results/m4_ROWS2_HA_W17_base3.json", "results/m4_ROWS2_BANK_LG2_HA_W17_blk.json"]
 
 [[verification]]
 id = "v_ds"
 name = "Continuous streaming, DeepSeek"
-command = "MODEL=v41f ATT=0,0.18,0.35,0.45 RING=0.5 LAYERS=4 EXPERTS=26 NAME=v41f python tb/run.py m4 ROWS=2 HA_W=17"
 files = ["results/m4_ROWS2_HA_W17_v41f.json"]
 
 [[verification]]
 id = "v_gap"
 name = "Read speed when attention holds up every layer"
 short = "Every layer held up"
-command = "python model/attention_gap.py"
 files = ["results/attention_gap.json"]
 
 [[verification]]
 id = "v_open"
 name = "Experts of other open models"
-command = "PACK=48 NAME=open_v4pro MODEL=v4pro ATT=0,0.235 RING=0.5 LAYERS=4 EXPERTS=12 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21"
-files = ["results/open_models.json"]
+files = ["results/m4_ROWS2_HA_W17_MEM_LG21_open_v4pro.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_v4flash.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_k3.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_k2.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_glm5.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_qwen35.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_gptoss.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_v41f.json", "results/m4_ROWS2_HA_W17_MEM_LG21_open_m4.json", "results/open_models.json"]
 
 [[verification]]
 id = "v_skew"
 name = "Tokens crowding onto experts"
-command = "ATT=0.235 RING=0.5 LAYERS=4 EXPERTS=8 HOT=8 LOTS=2 NAME=skew_a python tb/run.py m4 ROWS=2 HA_W=17"
 files = ["results/m4_ROWS2_HA_W17_skew_a.json", "results/m4_ROWS2_HA_W17_skew_b.json", "results/m4_ROWS2_HA_W17_skew_c.json"]
 
 [[verification]]
 id = "v_pin"
 name = "Experts pinned in HBM"
-command = "MODEL=v41f LAYERS=8 EXPERTS=12 RES=4 ATT=0.5 HRATE=231 STAGE=0,1 RING=0.1,0.3,0.5 NAME=res_v41f python tb/run.py m4 ROWS=2 HA_W=17"
 files = ["results/m4_ROWS2_HA_W17_res_v41f.json", "results/m4_ROWS2_HA_W17_res_v41f_half.json", "results/m4_ROWS2_HA_W17_res_v41f_none.json"]
 
 [[verification]]
 id = "v_roof"
 name = "Measured roofline"
-command = "MODEL=m4 ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32\nMODEL=v41f ATT=0 STAGE=0 TOK=1,4,8,16,32 LAYERS=1 EXPERTS=3 NAME=v41f_roof HIER=pe_row_fp4 python tb/run.py m4 ROWS=32"
 files = ["results/m4_ROWS32_roof.json", "results/m4_ROWS32_v41f_roof.json"]
 
 [[verification]]
 id = "v_model"
 name = "Performance model of the package"
-command = "python model/package_model.py --check && python model/package_model.py"
 files = ["results/package_model.json"]
 
 [[verification]]
 id = "v_layout"
 name = "Place-and-route sign-off"
-command = "FILES=wip/fp4_tile/rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard"
 files = ["results/layout.json"]
+
+[[verification]]
+id = "v_heat_loop"
+name = "Heat control with a model of the stack"
+files = ["results/hbf_boot_heat_loop.json"]
+
+[[verification]]
+id = "v_all16"
+name = "All 16 channels at once"
+files = ["results/hbf_die_stack.json"]
+pending = "it has run, the result file follows"
+
+[[verification]]
+id = "v_heat"
+name = "Heat of the stack"
+files = ["results/heat.json"]
+
+[[verification]]
+id = "v_96"
+name = "Layers of real size, attention 45 %"
+files = ["results/m4_ROWS2_HA_W18_PART_LG7_slots7.json", "results/m4_ROWS2_HA_W18_PART_LG6_slots6.json"]
+
+[[verification]]
+id = "v_ecc_limit"
+name = "Which error rate the error correction bears"
+files = ["results/ecc_limit.json"]
+
+[[verification]]
+id = "v_now"
+name = "Continuous streaming with 128 places in the ring"
+files = ["results/m4_ROWS2_HA_W17_now_m4.json", "results/m4_ROWS2_HA_W17_now_v41f.json"]
+
+[[verification]]
+id = "v_ppa"
+name = "Clock, area and power of every block"
+files = ["results/ppa.json"]
+
+[[verification]]
+id = "v_m4_die"
+name = "M4 experts through the real read path of the base die"
+files = ["results/hbf_m4_channel.json"]
+
+[[verification]]
+id = "v_step"
+name = "Whole step in its real order"
+files = ["results/whole_step.json", "results/lasting.json"]
+
+[[verification]]
+id = "v_attn"
+name = "Attention tile at full rate"
+files = ["results/attn_performance.json"]
+
+[[verification]]
+id = "v_order"
+name = "Experts at 3 µs in two orders"
+files = ["results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq0.json", "results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json", "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq0.json", "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq1.json"]
 
 # --------------------------------------------------------------------- metrics
 [[metric]]
 id = "ch_n2"
 name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG5_skh_2us.json"
 where = { layout = "m4_128_sorted" }
 field = "gbs"
@@ -1158,8 +1582,7 @@ evidence = ["v_channel"]
 [[metric]]
 id = "ch_n3"
 name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG5_base_3us.json"
 where = { layout = "m4_128_sorted", tr_ns = 3000 }
 field = "gbs"
@@ -1170,8 +1593,7 @@ evidence = ["v_channel"]
 [[metric]]
 id = "ch_n4"
 name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG5_base_3us.json"
 where = { layout = "m4_128_sorted", tr_ns = 4000 }
 field = "gbs"
@@ -1182,8 +1604,7 @@ evidence = ["v_channel"]
 [[metric]]
 id = "ch_n3x64"
 name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG4_skh_3us.json"
 where = { layout = "m4_128_sorted" }
 field = "gbs"
@@ -1193,9 +1614,8 @@ evidence = ["v_channel"]
 
 [[metric]]
 id = "ch_nblk"
-name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+name = "Channel bandwidth, the best of three orders of reading"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG2_blk.json"
 where = { layout = "m4_128_sorted" }
 field = "gbs"
@@ -1206,8 +1626,7 @@ evidence = ["v_channel"]
 [[metric]]
 id = "ch_nblk_serial"
 name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG2_blk_serial.json"
 where = { layout = "m4_128_sorted" }
 field = "gbs"
@@ -1218,8 +1637,7 @@ evidence = ["v_channel"]
 [[metric]]
 id = "ch_nslc"
 name = "Channel bandwidth"
-unit = "GB/s"
-basis = "rtl"
+unit = "GB/s per channel"
 file = "results/bandwidth_BANK_LG5_skh_20us.json"
 where = { layout = "m4_128_sorted" }
 field = "gbs"
@@ -1231,11 +1649,10 @@ evidence = ["v_channel"]
 id = "stack_n2"
 name = "Stack bandwidth (measured on one channel × 16)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/bandwidth_BANK_LG5_skh_2us.json"
 where = { layout = "m4_128_sorted" }
 field = "gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["stack_bw"]
 under = ["n2"]
 evidence = ["v_channel"]
@@ -1244,11 +1661,10 @@ evidence = ["v_channel"]
 id = "stack_n3"
 name = "Stack bandwidth (measured on one channel × 16)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/bandwidth_BANK_LG5_base_3us.json"
 where = { layout = "m4_128_sorted", tr_ns = 3000 }
 field = "gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["stack_bw"]
 under = ["n3"]
 evidence = ["v_channel"]
@@ -1257,11 +1673,10 @@ evidence = ["v_channel"]
 id = "die_n2"
 name = "Real circuit of the base die with error correction, read by the NPU's read lanes (one channel × 16)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/hbf_read_bandwidth.json"
 where = { layout = "m4_128_sorted", tr_ns = 2000 }
 field = "gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["stack_bw"]
 under = ["n2"]
 evidence = ["v_die"]
@@ -1270,24 +1685,22 @@ evidence = ["v_die"]
 id = "die_n3"
 name = "Real circuit of the base die with error correction, read by the NPU's read lanes (one channel × 16)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/hbf_read_bandwidth.json"
 where = { layout = "m4_128_sorted", tr_ns = 3000 }
 field = "gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["stack_bw"]
 under = ["n3"]
 evidence = ["v_die"]
 
 [[metric]]
 id = "full_n2"
-name = "Complete channel of the base die: reading, writing, block management and registers together (one channel × 16)"
+name = "Complete channel of the base die with all its real parts, reads of 4 KiB only (one channel × 16)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/hbf_top_rates.json"
 where = { name = "rate stripe, base die retries" }
 field = "gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["stack_bw"]
 under = ["n2"]
 evidence = ["v_full"]
@@ -1296,32 +1709,30 @@ evidence = ["v_full"]
 id = "full_regs"
 name = "The same while the host reads registers and logs without a break"
 unit = "TB/s"
-basis = "rtl"
 file = "results/hbf_top_rates.json"
 where = { name = "rate stripe with registers and logs" }
 field = "gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["stack_bw"]
 under = ["n2"]
 evidence = ["v_full"]
 
 [[metric]]
 id = "npu_ucie"
-name = "NPU circuit reads M4 experts through UCIe, attention 23.5 %"
+name = "NPU circuit reads M4 experts through UCIe, attention 23.5 % (one channel × 16, the flash model gives 192 GB/s)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_slice.json"
 where = { ucie = 1, tr_ns = 2000, die_gbs = 192, stage = 1 }
 field = "stack_tbs"
+tell = ["die_gbs"]
 measures = ["stack_bw"]
 under = ["n2"]
 evidence = ["v_behind"]
 
 [[metric]]
 id = "npu_ucie_rel"
-name = "Speed relative to a direct connection, attention 23.5 %"
+name = "Speed relative to a direct connection, attention 23.5 %, a die that gives 192 GB/s"
 unit = "%"
-basis = "rtl"
 file = "results/link_slice.json"
 where = { ucie = 1, tr_ns = 2000, die_gbs = 192, stage = 1 }
 field = "of_direct"
@@ -1333,7 +1744,6 @@ evidence = ["v_behind"]
 id = "npu_ucie_rel3"
 name = "Speed relative to a direct connection, attention 23.5 %"
 unit = "%"
-basis = "rtl"
 file = "results/link_slice.json"
 where = { ucie = 1, tr_ns = 3000, stage = 1 }
 field = "of_direct"
@@ -1345,11 +1755,9 @@ evidence = ["v_behind"]
 id = "mod16"
 name = "16 modules together, 32 GT/s (speed grade 3)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_stack.json"
 where = { modules = 16, gts = 32, tr_ns = 2000 }
 field = "stack_gbs"
-scale = 0.001
 measures = ["ucie_modules"]
 under = ["n2"]
 evidence = ["v_stack"]
@@ -1358,11 +1766,9 @@ evidence = ["v_stack"]
 id = "mod16_n3"
 name = "16 modules together, 32 GT/s (speed grade 3)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_stack.json"
 where = { modules = 16, gts = 32, tr_ns = 3000 }
 field = "stack_gbs"
-scale = 0.001
 measures = ["ucie_modules"]
 under = ["n3"]
 evidence = ["v_stack"]
@@ -1371,148 +1777,134 @@ evidence = ["v_stack"]
 id = "mod12"
 name = "12 modules, 32 GT/s"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_stack.json"
 where = { modules = 12, gts = 32, tr_ns = 2000 }
 field = "stack_gbs"
-scale = 0.001
-measures = ["ucie_modules"]
+compares = ["ucie_modules"]
+why = "fewer modules than the specification asks for"
 under = ["n2"]
 evidence = ["v_stack"]
-reference = true
 
 [[metric]]
 id = "mod8"
 name = "8 modules, 32 GT/s"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_stack.json"
 where = { modules = 8, gts = 32, tr_ns = 2000 }
 field = "stack_gbs"
-scale = 0.001
-measures = ["ucie_modules"]
+compares = ["ucie_modules"]
+why = "fewer modules than the specification asks for"
 under = ["n2"]
 evidence = ["v_stack"]
-reference = true
 
 [[metric]]
 id = "mod16_sg2"
-name = "16 modules, 16 GT/s (speed grade 2)"
+name = "16 modules at speed grade 2, as slow parts need it"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_stack.json"
 where = { modules = 16, gts = 16, tr_ns = 2000 }
 field = "stack_gbs"
-scale = 0.001
 measures = ["ucie_modules"]
-under = ["n2"]
+under = ["n2", "slow"]
 evidence = ["v_stack"]
-reference = true
 
 [[metric]]
 id = "mod8_sg1"
 name = "8 modules, 8 GT/s (speed grade 1)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/link_stack.json"
 where = { modules = 8, gts = 8, tr_ns = 2000 }
 field = "stack_gbs"
-scale = 0.001
-measures = ["ucie_modules"]
+compares = ["ucie_modules"]
+why = "speed grade 1 and half of the modules, only to see the slope"
 under = ["n2"]
 evidence = ["v_stack"]
-reference = true
 
 [[metric]]
 id = "stack_old"
 name = "Stack bandwidth of the first version (64 banks and tR 1 µs, an assumption without a basis)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/bandwidth_BANK_LG4.json"
 where = { layout = "stripe", tr_ns = 1000, burst = 1 }
 field = "gbs"
-scale = 0.016
-measures = ["stack_bw"]
+times = ["channels"]
+compares = ["stack_bw"]
+why = "first version of the circuit"
 evidence = ["v_first"]
-reference = true
 
 [[metric]]
 id = "rule_off"
 name = "With slow HBM, old rule"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_first_oldrule.json"
 where = { hbm_gbs = 96, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
-measures = ["gap"]
+times = ["channels"]
+compares = ["gap"]
+why = "HBM at 96 GB/s per channel, less than the base configuration has"
 under = ["n2"]
 evidence = ["v_rule"]
-reference = true
 
 [[metric]]
 id = "rule_on"
 name = "With slow HBM, new rule"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_first.json"
 where = { hbm_gbs = 96, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
-measures = ["gap"]
+times = ["channels"]
+compares = ["gap"]
+why = "HBM at 96 GB/s per channel, less than the base configuration has"
 under = ["n2"]
 evidence = ["v_rule"]
-reference = true
 
 [[metric]]
 id = "gap_off"
 name = "Attention blocks 23.5 % of the time, without HBM (run of four short layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_gap_a.json"
 where = { att = 0.235, stage = 0 }
 field = "hbf_gbs"
-scale = 0.016
-measures = ["gap"]
+times = ["channels"]
+compares = ["gap"]
+why = "without the ring in HBM"
 under = ["n2"]
 evidence = ["v_m4"]
-reference = true
 
 [[metric]]
 id = "gap_on"
 name = "Attention blocks 23.5 % of the time, through HBM (run of four short layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_gap_a.json"
 where = { att = 0.235, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+tell = ["layers", "experts"]
+times = ["channels"]
 measures = ["gap"]
 under = ["n2"]
 evidence = ["v_m4"]
 
 [[metric]]
 id = "gap_on45"
-name = "Attention blocks 45 % of the time, through HBM (run of four short layers)"
+name = "Attention blocks 45 % of the time, through HBM (run of four layers of only 8 experts)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_gap_b.json"
 where = { att = 0.45, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+tell = ["layers", "experts"]
+times = ["channels"]
 measures = ["gap"]
-under = ["n2"]
+under = ["n2", "share45"]
 evidence = ["v_m4"]
 
 [[metric]]
 id = "gap_on_n3"
 name = "Attention blocks 23.5 % of the time, through HBM (run of four short layers in which every expert starts at the same plane)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_base3.json"
 where = { att = 0.235, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["gap"]
 under = ["n3"]
 evidence = ["v_m4"]
@@ -1521,20 +1913,18 @@ evidence = ["v_m4"]
 id = "gap_all_off"
 name = "Attention blocks 23.5 % of the time in every layer, without HBM"
 unit = "TB/s"
-basis = "model"
 file = "results/attention_gap.json"
 where = { model = "m4", gap = 0.235, stage = 0, hbm_gbs = 205 }
 field = "tbs"
-measures = ["gap"]
+compares = ["gap"]
+why = "without the ring in HBM"
 under = ["n2"]
 evidence = ["v_gap"]
-reference = true
 
 [[metric]]
 id = "gap_all_on"
-name = "Attention blocks 23.5 % of the time in every layer, through HBM"
+name = "Attention blocks 23.5 % of the time in every layer, through HBM, which gives the ring 205 GB/s per channel"
 unit = "TB/s"
-basis = "model"
 file = "results/attention_gap.json"
 where = { model = "m4", gap = 0.235, stage = 1, hbm_gbs = 205 }
 field = "tbs"
@@ -1546,177 +1936,194 @@ evidence = ["v_gap"]
 id = "roof32"
 name = "Compute rate with 32 tokens, M4"
 unit = "TFLOPS"
-basis = "rtl"
 file = "results/m4_ROWS32_roof.json"
 where = { tokens = 32 }
 field = "stack_tflops"
-measures = ["stack_bw"]
+compares = ["stack_bw"]
+why = "a compute rate, not a read speed: a point of the roofline"
 under = ["n2"]
 evidence = ["v_roof"]
-reference = true
 
 [[metric]]
 id = "roof32_ds"
 name = "Compute rate with 32 tokens, V4.1-Flash"
 unit = "TFLOPS"
-basis = "rtl"
 file = "results/m4_ROWS32_v41f_roof.json"
 where = { tokens = 32 }
 field = "stack_tflops"
-measures = ["stack_bw"]
+compares = ["stack_bw"]
+why = "a compute rate, not a read speed: a point of the roofline"
 under = ["n2"]
 evidence = ["v_roof"]
-reference = true
 
 [[metric]]
 id = "wrong"
-name = "Wrong results (about 70,000 results compared in each RTL simulation)"
+name = "Wrong results, MiniMax M4 at 3 µs"
 unit = ""
-basis = "rtl"
-file = "results/m4_ROWS2_HA_W17_gap_a.json"
-where = { att = 0.235, stage = 1 }
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json"
+where = { att = 0.235 }
 field = "wrong"
-default = 0
-below = true
+tell = ["results"]
 measures = ["exact"]
-evidence = ["v_m4", "v_roof"]
+under = ["n3"]
+evidence = ["v_order"]
+
+[[metric]]
+id = "wrong_ds"
+name = "Wrong results, DeepSeek-V4.1-Flash at 3 µs"
+unit = ""
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq1.json"
+where = { att = 0.18 }
+field = "wrong"
+tell = ["results"]
+measures = ["exact"]
+under = ["n3"]
+evidence = ["v_order"]
 
 [[metric]]
 id = "util"
-name = "HBF utilization over the whole step"
+name = "HBF utilization over the whole step, context of 114K tokens"
 unit = ""
-basis = "model"
 file = "results/package_model.json"
-where = { model = "m4", ctx = 114, requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
+where = { model = "m4", ctx = 114, requests = 128, stacks = 4, f8_pflops = 1.78, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
 field = "util"
-measures = ["step_util"]
-under = ["n2"]
+compares = ["step_util"]
+why = "the requirement asks for 294K tokens per request, this context is shorter"
+under = ["n2", "ctx114"]
 evidence = ["v_model"]
 
 [[metric]]
 id = "step294"
-name = "HBF utilization over the whole step, context of 294K tokens"
+name = "HBF utilization over the whole step, MiniMax M4, if all work between two layers overlaps"
 unit = ""
-basis = "model"
 file = "results/explore.json"
-where = { model = "m4", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294, split = 0 }
+where = { model = "m4", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 0 }
 field = "util"
-measures = ["step_util"]
-under = ["n2"]
+compares = ["step_util"]
+why = "an upper limit (model/package_model.py); the model of the whole step has the work in its real order"
+under = ["n2", "ctx294"]
+evidence = ["v_explore"]
+
+[[metric]]
+id = "ds_util294"
+name = "HBF utilization over the whole step, DeepSeek-V4.1-Flash, if all work between two layers overlaps"
+unit = ""
+file = "results/explore.json"
+where = { model = "v41f", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 0 }
+field = "util"
+compares = ["step_util"]
+why = "an upper limit (model/package_model.py); the model of the whole step has the work in its real order"
+under = ["n2", "ctx294"]
 evidence = ["v_explore"]
 
 [[metric]]
 id = "util_nohbm"
 name = "Same conditions, without going through HBM"
 unit = ""
-basis = "model"
 file = "results/package_model.json"
-where = { model = "m4", ctx = 114, requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = false, link_gbs = 192.0 }
+where = { model = "m4", ctx = 114, requests = 128, stacks = 4, f8_pflops = 1.78, hbm_tbs = 19.2, stage = false, link_gbs = 192.0 }
 field = "util"
-measures = ["step_util"]
-under = ["n2"]
+compares = ["step_util"]
+why = "without the ring in HBM"
+under = ["n2", "ctx114"]
 evidence = ["v_model"]
-reference = true
 
 [[metric]]
 id = "ds_gap_off"
 name = "DeepSeek experts, attention blocks 18 % of the time, without HBM (run of four short layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_v41f.json"
 where = { att = 0.18, stage = 0 }
 field = "hbf_gbs"
-scale = 0.016
-measures = ["other_model"]
+times = ["channels"]
+compares = ["other_model"]
+why = "without the ring in HBM"
 under = ["n2"]
 evidence = ["v_ds"]
-reference = true
 
 [[metric]]
 id = "ds_gap_on"
 name = "DeepSeek experts, attention blocks 18 % of the time, through HBM (run of four short layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_v41f.json"
 where = { att = 0.18, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["other_model"]
+part = "a few layers, not the whole step"
 under = ["n2"]
 evidence = ["v_ds"]
 
 [[metric]]
 id = "ds_gap_on45"
-name = "DeepSeek experts, attention blocks 45 % of the time, through HBM (run of four short layers)"
+name = "DeepSeek experts, attention blocks 45 % of the time, through HBM (run of four layers of only 26 experts)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_v41f.json"
 where = { att = 0.45, stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+times = ["channels"]
 measures = ["other_model"]
-under = ["n2"]
+part = "a few layers, not the whole step"
+under = ["n2", "share45"]
 evidence = ["v_ds"]
 
 [[metric]]
 id = "ds_gap_all_off"
 name = "DeepSeek experts, attention blocks 18 % of the time in every layer, without HBM"
 unit = "TB/s"
-basis = "model"
 file = "results/attention_gap.json"
 where = { model = "v41f", gap = 0.18, stage = 0 }
 field = "tbs"
-measures = ["other_model"]
+compares = ["other_model"]
+why = "without the ring in HBM"
 under = ["n2"]
 evidence = ["v_gap"]
-reference = true
 
 [[metric]]
 id = "ds_gap_all_on"
-name = "DeepSeek experts, attention blocks 18 % of the time in every layer, through HBM"
+name = "DeepSeek experts, attention blocks 18 % of the time in every layer, through HBM, which gives the ring 205 GB/s per channel"
 unit = "TB/s"
-basis = "model"
 file = "results/attention_gap.json"
-where = { model = "v41f", gap = 0.18, stage = 1 }
+where = { model = "v41f", gap = 0.18, stage = 1, hbm_gbs = 205 }
 field = "tbs"
 measures = ["other_model"]
+part = "a few layers, not the whole step"
 under = ["n2"]
 evidence = ["v_gap"]
 
 [[metric]]
 id = "ds_step114"
-name = "Read speed over the whole step, context of 114K tokens"
+name = "Read speed over the whole step, context of 114K tokens, if all work between two layers overlaps"
 unit = "TB/s"
-basis = "model"
 file = "results/package_model.json"
-where = { model = "v41f", ctx = 114, requests = 128, stacks = 4, f8_pflops = 2.5, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
+where = { model = "v41f", ctx = 114, requests = 128, stacks = 4, f8_pflops = 1.78, hbm_tbs = 19.2, stage = true, link_gbs = 192.0 }
 field = "util"
-scale = 3.072
-measures = ["other_model"]
-under = ["n2"]
+times = ["stack_rate"]
+compares = ["other_model"]
+why = "an upper limit (model/package_model.py); the model of the whole step has the work in its real order"
+under = ["n2", "ctx114"]
 evidence = ["v_model"]
 
 [[metric]]
 id = "ds_step294"
-name = "Read speed over the whole step, context of 294K tokens"
+name = "Read speed over the whole step, context of 294K tokens, if all work between two layers overlaps"
 unit = "TB/s"
-basis = "model"
 file = "results/explore.json"
-where = { model = "v41f", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294, split = 0 }
+where = { model = "v41f", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 0 }
 field = "stack_tbs"
-measures = ["other_model"]
-under = ["n2"]
+compares = ["other_model"]
+why = "an upper limit (model/package_model.py); the model of the whole step has the work in its real order"
+under = ["n2", "ctx294"]
 evidence = ["v_explore"]
 
 [[metric]]
 id = "open_v4pro"
 name = "DeepSeek-V4-Pro, attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "DeepSeek-V4-Pro" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_v4pro.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
@@ -1725,11 +2132,10 @@ evidence = ["v_open"]
 id = "open_v4flash"
 name = "DeepSeek-V4-Flash, attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "DeepSeek-V4-Flash" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_v4flash.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
@@ -1738,11 +2144,10 @@ evidence = ["v_open"]
 id = "open_k3"
 name = "Kimi-K3, attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "Kimi-K3" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_k3.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
@@ -1751,11 +2156,10 @@ evidence = ["v_open"]
 id = "open_k2"
 name = "Kimi-K2.7-Code, attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "Kimi-K2.7-Code" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_k2.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
@@ -1764,11 +2168,10 @@ evidence = ["v_open"]
 id = "open_glm5"
 name = "GLM-5.3, attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "GLM-5.3" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_glm5.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
@@ -1777,11 +2180,10 @@ evidence = ["v_open"]
 id = "open_qwen35"
 name = "Qwen3.5-397B-A17B, attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "Qwen3.5-397B-A17B" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_qwen35.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
@@ -1790,50 +2192,73 @@ evidence = ["v_open"]
 id = "open_gptoss"
 name = "gpt-oss-120b (padded with zeros), attention 23.5 %"
 unit = "TB/s"
-basis = "rtl"
-file = "results/open_models.json"
-where = { name = "gpt-oss-120b" }
-field = "rtl_gbs"
-scale = 0.016
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_gptoss.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+measures = ["any_model"]
+under = ["n2"]
+evidence = ["v_open"]
+
+[[metric]]
+id = "open_minimax"
+name = "MiniMax M4, in the same set of runs"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_m4.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+measures = ["any_model"]
+under = ["n2"]
+evidence = ["v_open"]
+
+[[metric]]
+id = "open_v41flash"
+name = "DeepSeek-V4.1-Flash, in the same set of runs"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_open_v41f.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
 measures = ["any_model"]
 under = ["n2"]
 evidence = ["v_open"]
 
 [[metric]]
 id = "skew_2"
-name = "One expert in 8 gets two lots of tokens"
+name = "One expert in 8 gets two lots of tokens (six short layers, ring of 1.08 layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_skew_a.json"
 where = { stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+tell = ["layers", "ring_mb"]
+times = ["channels"]
 measures = ["skew"]
 under = ["n2"]
 evidence = ["v_skew"]
 
 [[metric]]
 id = "skew_4"
-name = "One expert in 8 gets four lots of tokens"
+name = "One expert in 8 gets four lots of tokens (six short layers, ring of 1.08 layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_skew_b.json"
 where = { stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+tell = ["layers", "ring_mb"]
+times = ["channels"]
 measures = ["skew"]
 under = ["n2"]
 evidence = ["v_skew"]
 
 [[metric]]
 id = "skew_nil"
-name = "One expert in four gets two lots, one in eight is wanted by nobody"
+name = "One expert in four gets two lots, one in eight is wanted by nobody (six short layers, ring of 1.08 layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_skew_c.json"
 where = { stage = 1 }
 field = "hbf_gbs"
-scale = 0.016
+tell = ["layers", "ring_mb"]
+times = ["channels"]
 measures = ["skew"]
 under = ["n2"]
 evidence = ["v_skew"]
@@ -1842,120 +2267,132 @@ evidence = ["v_skew"]
 id = "pin_none"
 name = "Everything from HBF (V4.1-Flash, run of eight short layers)"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_res_v41f_none.json"
 where = { case = "att0.333_stage1_hbm231_ring0.5" }
 field = "hbf_gbs"
-scale = 0.016
-reference = true
-measures = ["beyond"]
-under = ["n2"]
+times = ["channels"]
+compares = ["beyond"]
+why = "nothing is pinned: the run that the others are compared with"
+under = ["n2", "v41f_model"]
 evidence = ["v_pin"]
 
 [[metric]]
 id = "pin_third"
-name = "1/3 pinned in HBM (V4.1-Flash, run of eight short layers)"
+name = "1/3 pinned in HBM (V4.1-Flash, run of eight short layers), ring of 0.3 of a layer, the best of three sizes"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_res_v41f.json"
 where = { case = "att0.5_stage1_hbm231_ring0.3" }
-field = "hbf_gbs"
-scale = 0.024
+field = "hbf_gbs * experts / (experts - res)"
+times = ["channels"]
 measures = ["beyond"]
-under = ["n2"]
+under = ["n2", "v41f_model"]
 evidence = ["v_pin"]
 
 [[metric]]
 id = "pin_half"
-name = "Half pinned in HBM (V4.1-Flash, run of eight short layers)"
+name = "Half pinned in HBM (V4.1-Flash, run of eight short layers), ring of 0.1 of a layer, the better of two sizes"
 unit = "TB/s"
-basis = "rtl"
 file = "results/m4_ROWS2_HA_W17_res_v41f_half.json"
 where = { case = "att0.66_stage1_hbm231_ring0.1" }
-field = "hbf_gbs"
-scale = 0.032
+field = "hbf_gbs * experts / (experts - res)"
+times = ["channels"]
 measures = ["beyond"]
-under = ["n2"]
+under = ["n2", "v41f_model"]
 evidence = ["v_pin"]
 
 [[metric]]
 id = "pin_third_all"
 name = "1/3 pinned in HBM, attention holds up every layer (V4.1-Flash)"
 unit = "TB/s"
-basis = "model"
 file = "results/attention_gap.json"
 where = { model = "v41f", pinned = 0.333, stage = 1, ring = 0.3 }
 field = "tbs"
 measures = ["beyond"]
-under = ["n2"]
+under = ["n2", "v41f_model"]
 evidence = ["v_gap"]
 
 [[metric]]
 id = "pin_half_all"
 name = "Half pinned in HBM, attention holds up every layer (V4.1-Flash)"
 unit = "TB/s"
-basis = "model"
 file = "results/attention_gap.json"
 where = { model = "v41f", pinned = 0.5, stage = 1, ring = 0.1 }
 field = "tbs"
 measures = ["beyond"]
-under = ["n2"]
+under = ["n2", "v41f_model"]
 evidence = ["v_gap"]
 
 [[metric]]
 id = "pin_m4_user"
-name = "M4 per user, experts pinned in spare HBM"
+name = "M4 per user, experts pinned in spare HBM, if all work between two layers overlaps"
 unit = "tok/s"
-basis = "model"
 file = "results/explore.json"
-where = { model = "m4", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294, split = 1 }
+where = { model = "m4", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 1 }
 field = "tok_s_user"
-target = 33.5
-measures = ["beyond"]
-under = ["n2"]
+compares = ["beyond"]
+why = "an upper limit (model/package_model.py); the model of the whole step has the work in its real order"
+under = ["n2", "m4_model", "ctx294"]
 evidence = ["v_explore"]
 
 [[metric]]
 id = "pin_ds_user"
-name = "V4.1-Flash per user, experts pinned in spare HBM"
+name = "V4.1-Flash per user, experts pinned in spare HBM, if all work between two layers overlaps"
 unit = "tok/s"
-basis = "model"
 file = "results/explore.json"
-where = { model = "v41f", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294, split = 1 }
+where = { model = "v41f", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 1 }
 field = "tok_s_user"
-target = 148.8
-measures = ["beyond"]
-under = ["n2"]
+compares = ["beyond"]
+why = "an upper limit (model/package_model.py); the model of the whole step has the work in its real order"
+under = ["n2", "v41f_model", "ctx294"]
 evidence = ["v_explore"]
 
 [[metric]]
 id = "interposer"
 name = "Interposer needed for the base configuration (without gaps)"
 unit = "mm²"
-basis = "model"
 file = "results/explore.json"
-where = { model = "m4", hbf = 4, hbm = 8, f8 = 2.5, n = 128, nand = "2us", ctx = 294, split = 0 }
+where = { model = "m4", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 0 }
 field = "interposer"
-below = true
 measures = ["fits"]
+under = []
+evidence = ["v_explore"]
+
+[[metric]]
+id = "die_area"
+name = "What stands on a compute die, as a share of what its floor plan has room for"
+unit = "%"
+file = "results/explore.json"
+where = { model = "m4", hbf = 4, hbm = 8, f8 = 1.78, n = 128, nand = "2us", ctx = 294, split = 0 }
+field = "die_use"
+tell = ["tiles_per_die"]
+compares = ["fits"]
+why = "the search refuses every package that needs more"
+under = []
 evidence = ["v_explore"]
 
 [[metric]]
 id = "cap4"
 name = "Capacity of 4 HBF stacks"
 unit = "GB"
-basis = "paper"
-value = 2199.0
+published = "round(4 * stack_bytes / 1e9)"
 measures = ["capacity"]
 evidence = ["ocp"]
+
+[[metric]]
+id = "cap4_114"
+name = "Capacity of 4 HBF stacks with the planes that fit at the published size"
+unit = "GB"
+published = "round(4 * channels * planes * plane_blocks * block_pages * page_bytes / 1e9)"
+measures = ["capacity"]
+under = ["n3x114"]
+evidence = ["ocp", "flashaccel"]
 
 [[metric]]
 id = "planes_fit2"
 name = "Number of planes that fit at the published size"
 unit = "per die"
-basis = "paper"
-value = 114.0
-target = 94.0
+published = "floor((10.975 * 16 - 12) / 1.43)"
+goal = "ceil(channel_rate * tr_us * 1000 / page_bytes)"
 measures = ["nand_area"]
 under = ["n2"]
 evidence = ["flashaccel", "ocp"]
@@ -1964,36 +2401,169 @@ evidence = ["flashaccel", "ocp"]
 id = "planes_fit3"
 name = "Number of planes that fit at the published size"
 unit = "per die"
-basis = "paper"
-value = 114.0
-target = 141.0
+published = "floor((10.975 * 16 - 12) / 1.43)"
+goal = "ceil(channel_rate * tr_us * 1000 / page_bytes)"
 measures = ["nand_area"]
 under = ["n3"]
 evidence = ["flashaccel", "ocp"]
 
 [[metric]]
+id = "planes_fit_built"
+name = "Number of planes that fit at the published size"
+unit = "per die"
+published = "floor((10.975 * 16 - 12) / 1.43)"
+goal = "planes"
+measures = ["nand_area"]
+under = ["n2", "pow2"]
+evidence = ["flashaccel", "ocp"]
+
+[[metric]]
 id = "heat_limit"
-name = "Read speed that the published heat model allows"
+name = "Read speed that a published heat curve allows"
 unit = "TB/s"
-basis = "paper"
-value = 0.94
-measures = ["cool"]
+published = "round(283.5 * (0.8 * read_energy + 0.2 * 100) / read_energy / 1000, 2)"
+compares = ["cool"]
+why = "it counts with water of about 22 °C and 5.6 W for the base die; our own calculation has liquid of 35 °C and the heat of our circuits"
 evidence = ["heat"]
 
 [[metric]]
+id = "heat_limit_own"
+name = "Read speed for hours at 85 °C with the heat of our own base die, the middle of 400 draws of the uncertain values"
+unit = "TB/s"
+file = "results/heat.json"
+at = ["lasting_tbs"]
+where = { entry = "16 dies" }
+field = "middle"
+tell = ["low", "high"]
+measures = ["cool"]
+evidence = ["v_heat"]
+
+[[metric]]
+id = "heat_limit_105"
+name = "The same with the hottest flash at 105 °C"
+unit = "TB/s"
+file = "results/heat.json"
+at = ["lasting_tbs"]
+where = { entry = "16 dies, up to 105 C" }
+field = "middle"
+tell = ["low", "high"]
+compares = ["cool"]
+why = "the requirement asks for 85 °C. The specification allows 105 °C, but the hottest pages then have to be written again about every 5 hours, and a maker of flash has to confirm that"
+evidence = ["v_heat"]
+
+[[metric]]
+id = "heat_limit_8"
+name = "The same for a stack of 8 flash dies"
+unit = "TB/s"
+file = "results/heat.json"
+at = ["lasting_tbs"]
+where = { entry = "8 dies" }
+field = "middle"
+tell = ["low", "high"]
+compares = ["cool"]
+why = "another package: eight stacks of 8 dies instead of four of 16"
+evidence = ["v_heat"]
+
+[[metric]]
 id = "life"
-name = "Lifetime when reading without a break (blocks of 256 pages)"
+name = "Lifetime of the flash at full speed, M4, as the base die is built; the rewrites take turns through the whole stack"
 unit = "years"
-basis = "paper"
-value = 1.5
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "base" }
+field = "years_turns"
+tell = ["block_pages", "reads_allowed"]
 measures = ["wear"]
-evidence = ["hbfresh"]
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_pub"
+name = "The same with blocks of 256 pages and 1,000,000 reads, as published, M4, at full speed"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "base" }
+field = "years_published_turns"
+compares = ["wear"]
+why = "the base die is built for other blocks and starts with a lower limit"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_ds"
+name = "Lifetime of the flash at full speed, V4.1-Flash, as the base die is built; the rewrites take turns through the whole stack"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "base" }
+field = "years_turns"
+tell = ["block_pages", "reads_allowed"]
+measures = ["wear"]
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_pub_ds"
+name = "The same with blocks of 256 pages and 1,000,000 reads, as published, V4.1-Flash, at full speed"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "base" }
+field = "years_published_turns"
+compares = ["wear"]
+why = "the base die is built for other blocks and starts with a lower limit"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_hot"
+name = "Lifetime of the flash at the speed that heat allows for hours, M4, as the base die is built; the rewrites take turns through the whole stack"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "heat limit" }
+field = "years_turns"
+tell = ["block_pages", "reads_allowed"]
+measures = ["wear"]
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_pub_hot"
+name = "The same with blocks of 256 pages and 1,000,000 reads, as published, M4, at the speed that heat allows for hours"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "heat limit" }
+field = "years_published_turns"
+compares = ["wear"]
+why = "the base die is built for other blocks and starts with a lower limit"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_ds_hot"
+name = "Lifetime of the flash at the speed that heat allows for hours, V4.1-Flash with most of its experts in HBM, as the base die is built; the rewrites take turns through the whole stack"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "heat limit, pinned experts" }
+field = "years_turns"
+tell = ["block_pages", "reads_allowed"]
+measures = ["wear"]
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "life_pub_ds_hot"
+name = "The same with blocks of 256 pages and 1,000,000 reads, as published, V4.1-Flash with most of its experts in HBM, at the speed that heat allows for hours"
+unit = "years"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "heat limit, pinned experts" }
+field = "years_published_turns"
+compares = ["wear"]
+why = "the base die is built for other blocks and starts with a lower limit"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
 
 [[metric]]
 id = "lane7_tt"
 name = "Read lane, 7 nm, typical corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "hbf_rd_lane", node = "asap7" }
 field = "fmax_mhz_TT"
@@ -2004,7 +2574,6 @@ evidence = ["v_layout"]
 id = "lane2_tt"
 name = "Read lane, 2 nm, typical corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "hbf_rd_lane", node = "gt2n", clock_ps = 900 }
 field = "fmax_mhz_TT"
@@ -2013,9 +2582,8 @@ evidence = ["v_layout"]
 
 [[metric]]
 id = "fp4_7_tt"
-name = "FP4 row, 7 nm, typical corner"
+name = "FP4 row with clock gates, 7 nm, typical corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "pe_row_fp4", node = "asap7", variant = "cg_hard" }
 field = "fmax_mhz_TT"
@@ -2026,7 +2594,6 @@ evidence = ["v_layout"]
 id = "fp4_2_tt"
 name = "FP4 row, 2 nm, typical corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "pe_row_fp4", node = "gt2n" }
 field = "fmax_mhz_TT"
@@ -2035,20 +2602,30 @@ evidence = ["v_layout"]
 
 [[metric]]
 id = "fp4_7_ss"
-name = "FP4 row, 7 nm, slowest corner"
+name = "FP4 row of the streaming tests, 7 nm, slowest corner"
 unit = "MHz"
-basis = "layout"
+file = "results/layout.json"
+where = { block = "pe_row_fp4", node = "asap7", clock_ps = 1000 }
+field = "fmax_mhz_SS"
+measures = ["swallow"]
+under = ["slowest"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "fp4_7_ss_wip"
+name = "FP4 row with clock gates, 7 nm, slowest corner"
+unit = "MHz"
 file = "results/layout.json"
 where = { block = "pe_row_fp4", node = "asap7", variant = "cg_hard" }
 field = "fmax_mhz_SS"
-measures = ["swallow"]
+compares = ["swallow"]
+why = "the row of today; the streaming tests at real size ran with the version before it"
 evidence = ["v_layout"]
 
 [[metric]]
 id = "fp8_7_tt"
 name = "FP8 row, 7 nm, typical corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "fp8_row", node = "asap7", variant = "cg" }
 field = "fmax_mhz_TT"
@@ -2056,10 +2633,86 @@ measures = ["to_layout"]
 evidence = ["v_layout"]
 
 [[metric]]
+id = "die_tt"
+name = "Blocks of the base die, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "~hbf_(?!rd_lane|die_aon).*", node = "asap7" }
+worst = true
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "tt_hbf_link_dev"
+name = "AXI over UCIe, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "hbf_link_dev", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+pending = "no finished layout"
+
+[[metric]]
+id = "tt_ucie_adapter"
+name = "UCIe adapter, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "ucie_adapter", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+pending = "no finished layout"
+
+[[metric]]
+id = "tt_hbf_rd_core"
+name = "Read path as a whole, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "hbf_rd_core", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+pending = "no finished layout"
+
+[[metric]]
+id = "tt_weight_stage"
+name = "Staging ring, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "weight_stage", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+pending = "no finished layout"
+
+[[metric]]
+id = "tt_hbm_ctrl"
+name = "HBM controller, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "hbm_ctrl", node = "asap7" }
+field = "fmax_mhz_TT"
+measures = ["to_layout"]
+evidence = ["v_layout"]
+pending = "no finished layout"
+
+[[metric]]
+id = "die_slow"
+name = "Blocks of the base die, 7 nm, slow corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "~hbf_(?!rd_lane|die_aon).*", node = "asap7" }
+worst = true
+field = "fmax_mhz_SS"
+measures = ["slow_corner"]
+evidence = ["v_layout"]
+
+[[metric]]
 id = "lane7_slow"
 name = "Read lane, 7 nm, slow corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "hbf_rd_lane", node = "asap7" }
 field = "fmax_mhz_SS"
@@ -2070,7 +2723,6 @@ evidence = ["v_layout"]
 id = "fp4_7_slow"
 name = "FP4 row, 7 nm, slow corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "pe_row_fp4", node = "asap7", variant = "cg_hard" }
 field = "fmax_mhz_SS"
@@ -2081,12 +2733,781 @@ evidence = ["v_layout"]
 id = "fp8_7_slow"
 name = "FP8 row, 7 nm, slow corner"
 unit = "MHz"
-basis = "layout"
 file = "results/layout.json"
 where = { block = "fp8_row", node = "asap7", variant = "cg" }
 field = "fmax_mhz_SS"
 measures = ["slow_corner"]
 evidence = ["v_layout"]
+
+[[metric]]
+id = "fp8_fit"
+name = "Attention tiles that have a place on the compute dies, use as measured with a memory that answers in 100 to 180 cycles"
+unit = "PFLOPS"
+file = "results/attn_performance.json"
+at = ["measured", "attention"]
+field = "multipliers_busy"
+times = ["attention_tile_rate", "attention_tiles"]
+measures = ["fp8_rate"]
+evidence = ["v_attn"]
+
+[[metric]]
+id = "fp8_fit_model"
+name = "The same with the 85 % of use that the search assumes"
+unit = "PFLOPS"
+published = "round(attention_tiles * attention_tile_rate * attention_use / 1000, 2)"
+measures = ["fp8_rate"]
+evidence = ["asap7"]
+
+[[metric]]
+id = "step_114"
+name = "Speed over the whole step with the planes that fit on a die, MiniMax M4: they hold the key/value cache of fewer requests"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "3 us, 114 planes" }
+field = "tbs_used"
+tell = ["requests"]
+measures = ["stack_bw"]
+under = ["n3x114", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "step_64"
+name = "Speed over the whole step with 64 planes, a power of two that fits, V4.1-Flash: M4 has no room in such stacks"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "2 us, 64 planes" }
+field = "tbs_used"
+tell = ["requests"]
+measures = ["stack_bw"]
+under = ["n2x64", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "step_slow"
+name = "Speed over the whole step with slow parts, MiniMax M4"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "slow parts" }
+field = "tbs_used"
+tell = ["clock_mhz"]
+measures = ["stack_bw"]
+under = ["n2", "slow", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "step_hot"
+name = "Speed over the whole step when the stack is hot, MiniMax M4"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "heat limit" }
+field = "tbs_used"
+tell = ["heat_tbs"]
+measures = ["stack_bw"]
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "fp4_7_tt_run"
+name = "FP4 row of the streaming tests, 7 nm, typical corner"
+unit = "MHz"
+file = "results/layout.json"
+where = { block = "pe_row_fp4", node = "asap7", clock_ps = 1000 }
+field = "fmax_mhz_TT"
+measures = ["swallow"]
+under = ["typical"]
+evidence = ["v_layout"]
+
+[[metric]]
+id = "ch_114"
+name = "Channel bandwidth, calculated: a page of every plane per read time"
+unit = "GB/s per channel"
+published = "planes * page_bytes / tr_us / 1000"
+measures = ["nand_par"]
+under = ["n3x114"]
+evidence = ["flashaccel"]
+
+[[metric]]
+id = "stack_114"
+name = "Stack bandwidth, calculated: a page of every plane per read time"
+unit = "TB/s"
+published = "channels * planes * page_bytes / tr_us / 1e6"
+measures = ["stack_bw"]
+under = ["n3x114"]
+evidence = ["flashaccel"]
+
+[[metric]]
+id = "ch_nblk_m4"
+name = "M4 experts through HBM, attention 23.5 %"
+unit = "GB/s per channel"
+file = "results/m4_ROWS2_BANK_LG2_HA_W17_blk.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+measures = ["nand_par"]
+under = ["nblk"]
+evidence = ["v_m4"]
+
+[[metric]]
+id = "stack_nblk_m4"
+name = "M4 experts through HBM, attention 23.5 % (one channel × 16)"
+unit = "TB/s"
+file = "results/m4_ROWS2_BANK_LG2_HA_W17_blk.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+measures = ["stack_bw"]
+under = ["nblk"]
+evidence = ["v_m4"]
+
+[[metric]]
+id = "full_64"
+name = "Complete channel, single reads of 64 bytes, 64 open on each port (one channel × 16)"
+unit = "TB/s"
+file = "results/hbf_top_rates.json"
+where = { name = "rate single, host retries", open_reads_per_port = 64 }
+field = "gbs"
+times = ["channels"]
+measures = ["stack_bw"]
+under = ["n2", "small"]
+evidence = ["v_full"]
+
+[[metric]]
+id = "npu_ucie_256"
+name = "NPU circuit behind UCIe with a die that gives 256 GB/s per channel: what is left in reserve"
+unit = "TB/s"
+file = "results/link_slice.json"
+where = { ucie = 1, tr_ns = 2000, die_gbs = 256, att = 0.235, stage = 1 }
+field = "stack_tbs"
+compares = ["stack_bw"]
+why = "no flash of the base configuration gives that much"
+under = ["n2"]
+evidence = ["v_behind"]
+
+[[metric]]
+id = "gap_real_read"
+name = "M4 experts through the real read path of the base die and the ring in HBM, attention 23.5 %"
+unit = "TB/s"
+file = "results/hbf_m4_channel.json"
+where = { att = 0.235, stage = 1 }
+field = "gbs"
+times = ["channels"]
+tell = ["layers", "experts"]
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_m4_die"]
+
+[[metric]]
+id = "gap_base_m4"
+name = "Attention blocks 23.5 % of the time in every layer, through HBM, which gives the ring only what attention leaves of it"
+unit = "TB/s"
+file = "results/attention_gap.json"
+where = { model = "m4", case = "base" }
+field = "tbs"
+tell = ["hbm_gbs"]
+measures = ["gap"]
+under = ["n2", "ctx294"]
+evidence = ["v_gap"]
+
+[[metric]]
+id = "gap_base_ds"
+name = "DeepSeek experts, attention blocks 18 % of the time in every layer, through HBM, which gives the ring only what attention leaves of it in the layer that reads the most"
+unit = "TB/s"
+file = "results/attention_gap.json"
+where = { model = "v41f", case = "base" }
+field = "tbs"
+tell = ["hbm_gbs"]
+measures = ["other_model"]
+part = "a few layers, not the whole step"
+under = ["n2", "ctx294"]
+evidence = ["v_gap"]
+
+[[metric]]
+id = "gap_on45_full"
+name = "Attention blocks 45 % of the time, through HBM, layers of real size (96 experts of V4.1-Flash), ring with 128 places"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W18_PART_LG7_slots7.json"
+where = { att = 0.45, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["layers", "experts", "results"]
+measures = ["gap"]
+under = ["n2", "share45"]
+evidence = ["v_96"]
+
+[[metric]]
+id = "gap_on45_64"
+name = "The same with 64 places in the ring, as the circuit was until 25 December"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W18_PART_LG6_slots6.json"
+where = { att = 0.45, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["layers", "experts", "results"]
+compares = ["gap"]
+why = "the circuit of today has 128 places"
+under = ["n2", "share45"]
+evidence = ["v_96"]
+
+[[metric]]
+id = "ds_gap_on45_full"
+name = "DeepSeek experts, attention blocks 45 % of the time, through HBM, layers of real size, ring with 128 places"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W18_PART_LG7_slots7.json"
+where = { att = 0.45, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["layers", "experts", "results"]
+measures = ["other_model"]
+part = "a few layers, not the whole step"
+under = ["n2", "share45"]
+evidence = ["v_96"]
+
+[[metric]]
+id = "gap_now"
+name = "Attention blocks 23.5 % of the time, through HBM (run of four short layers), ring with 128 places"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_now_m4.json"
+where = { att = 0.235, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["layers", "experts"]
+measures = ["gap"]
+under = ["n2"]
+evidence = ["v_now"]
+
+[[metric]]
+id = "ds_gap_now"
+name = "DeepSeek experts, attention blocks 18 % of the time, through HBM (run of four short layers), ring with 128 places"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_now_v41f.json"
+where = { att = 0.18, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["layers", "experts"]
+measures = ["other_model"]
+part = "a few layers, not the whole step"
+under = ["n2"]
+evidence = ["v_now"]
+
+[[metric]]
+id = "wrong_now"
+name = "Wrong results, MiniMax M4, ring with 128 places"
+unit = ""
+file = "results/m4_ROWS2_HA_W17_now_m4.json"
+where = { att = 0.235, stage = 1 }
+field = "wrong"
+tell = ["results"]
+measures = ["exact"]
+under = ["n2"]
+evidence = ["v_now"]
+
+[[metric]]
+id = "wrong_ds_now"
+name = "Wrong results, DeepSeek-V4.1-Flash, ring with 128 places"
+unit = ""
+file = "results/m4_ROWS2_HA_W17_now_v41f.json"
+where = { att = 0.45, stage = 1 }
+field = "wrong"
+tell = ["results"]
+measures = ["exact"]
+under = ["n2"]
+evidence = ["v_now"]
+
+[[metric]]
+id = "rber_flash"
+name = "Wrong cells of flash made for HBF"
+unit = "per million cells"
+measures = ["raw_errors"]
+evidence = ["ocp"]
+pending = "nobody has published an error rate of flash made for HBF"
+
+[[metric]]
+id = "rber_code"
+name = "Wrong cells that the error correction bears in every page, at one lost bit in 10^16"
+unit = "per million cells"
+file = "results/ecc_limit.json"
+where = { entry = "pages alike" }
+field = "value"
+at = ["today: limits"]
+compares = ["raw_errors"]
+why = "this is the limit that the flash has to keep, not an error rate of the flash"
+evidence = ["v_ecc_limit"]
+
+[[metric]]
+id = "base_tt"
+name = "Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached"
+unit = "MHz"
+file = "results/ppa.json"
+where = { entry = "mhz_typical" }
+field = "value"
+measures = ["to_layout"]
+evidence = ["v_ppa"]
+
+[[metric]]
+id = "base_ss"
+name = "Slowest block of a channel of the base die, 7 nm, slow corner; blocks without a finished layout forecast from the step they have reached"
+unit = "MHz"
+file = "results/ppa.json"
+where = { entry = "mhz_slow" }
+field = "value"
+measures = ["slow_corner"]
+evidence = ["v_ppa"]
+
+[[metric]]
+id = "base_watt"
+name = "Power of the logic of our base die at 1 GHz, with the activity that the layout flow assumes for every block, partly forecast; memories come on top"
+unit = "W"
+file = "results/ppa.json"
+where = { entry = "die" }
+field = "mw"
+compares = ["cool"]
+why = "no real load; model/heat.py counts with a sum of layouts, synthesis runs and published energies of memories"
+evidence = ["v_ppa"]
+
+[[metric]]
+id = "gap_on50"
+name = "Attention blocks 50 % of the time, through HBM (run of four short layers)"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_gap_b.json"
+where = { att = 0.5, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+measures = ["gap"]
+under = ["n2", "share50"]
+evidence = ["v_m4"]
+
+[[metric]]
+id = "gap_first"
+name = "Attention blocks 23.5 % of the time, through HBM (run of six short layers)"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_first.json"
+where = { hbm_gbs = 205, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+measures = ["gap"]
+under = ["n2", "begin"]
+evidence = ["v_rule"]
+
+[[metric]]
+id = "gap_first_big"
+name = "The same with a ring twice as large"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_first_big.json"
+where = { hbm_gbs = 205, stage = 1 }
+field = "hbf_gbs"
+times = ["channels"]
+measures = ["gap"]
+under = ["n2", "begin"]
+evidence = ["v_rule"]
+
+[[metric]]
+id = "gap_n3_read"
+name = "MiniMax M4, attention blocks 23.5 % of the time, through HBM (short layers), stored in the order of reading"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json"
+where = { att = 0.235 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["results", "wrong"]
+measures = ["gap"]
+under = ["n3"]
+evidence = ["v_order"]
+
+[[metric]]
+id = "gap_n3_expert"
+name = "MiniMax M4, attention blocks 23.5 % of the time, through HBM (short layers), stored expert by expert"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq0.json"
+where = { att = 0.235 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["results", "wrong"]
+measures = ["gap"]
+under = ["n3"]
+evidence = ["v_order"]
+
+[[metric]]
+id = "ds_gap_n3_read"
+name = "DeepSeek experts, attention blocks 18 % of the time, through HBM (short layers), stored in the order of reading"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq1.json"
+where = { att = 0.18 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["results", "wrong"]
+measures = ["other_model"]
+part = "a few layers, not the whole step"
+under = ["n3"]
+evidence = ["v_order"]
+
+[[metric]]
+id = "ds_gap_n3_expert"
+name = "DeepSeek experts, attention blocks 18 % of the time, through HBM (short layers), stored expert by expert"
+unit = "TB/s"
+file = "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq0.json"
+where = { att = 0.18 }
+field = "hbf_gbs"
+times = ["channels"]
+tell = ["results", "wrong"]
+measures = ["other_model"]
+part = "a few layers, not the whole step"
+under = ["n3"]
+evidence = ["v_order"]
+
+[[metric]]
+id = "chain_use"
+name = "HBF utilization over the whole step in its real order, MiniMax M4"
+unit = ""
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "base" }
+field = "use"
+tell = ["requests"]
+measures = ["step_util"]
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_use_ds"
+name = "HBF utilization over the whole step in its real order, DeepSeek-V4.1-Flash"
+unit = ""
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "base" }
+field = "use"
+tell = ["requests"]
+measures = ["step_util"]
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_ds"
+name = "Read speed over the whole step in its real order, context of 294K tokens"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "base" }
+field = "tbs_used"
+tell = ["requests"]
+measures = ["other_model"]
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_ds_n3"
+name = "Read speed over the whole step in its real order, context of 294K tokens"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "3 us, 128 planes" }
+field = "tbs_used"
+tell = ["requests"]
+measures = ["other_model"]
+under = ["n3", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_m4"
+name = "Read speed over the whole step in its real order, MiniMax M4"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "base" }
+field = "tbs_used"
+tell = ["requests"]
+measures = ["stack_bw"]
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_pin_m4"
+name = "Whole step in its real order, MiniMax M4, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "pinned experts" }
+field = "tok_s_user"
+tell = ["pins"]
+goal = { field = "tok_s_user", where = { case = "all work overlaps" } }
+measures = ["beyond"]
+under = ["n2", "ctx294", "m4_model"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_pin_ds"
+name = "Whole step in its real order, DeepSeek-V4.1-Flash, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "pinned experts" }
+field = "tok_s_user"
+tell = ["pins"]
+goal = { field = "tok_s_user", where = { case = "all work overlaps" } }
+measures = ["beyond"]
+under = ["n2", "ctx294", "v41f_model"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_last_m4"
+name = "M4 per user for hours, whole step in its real order: stacks at 85 °C, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "heat limit, pinned experts" }
+field = "tok_s_user"
+tell = ["heat_tbs", "pins"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294", "m4_model"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_last_ds"
+name = "V4.1-Flash per user for hours, whole step in its real order: stacks at 85 °C, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "heat limit, pinned experts" }
+field = "tok_s_user"
+tell = ["heat_tbs", "pins"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294", "v41f_model"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_tok_m4"
+name = "M4 per user, whole step in its real order, if heat were no limit"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "base" }
+field = "tok_s_user"
+tell = ["requests"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_tok_ds"
+name = "V4.1-Flash per user, whole step in its real order, if heat were no limit"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "base" }
+field = "tok_s_user"
+tell = ["requests"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_use_n3"
+name = "HBF utilization over the whole step in its real order, MiniMax M4"
+unit = ""
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "3 us, 128 planes" }
+field = "use"
+tell = ["requests"]
+measures = ["step_util"]
+under = ["n3", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_use_ds_n3"
+name = "HBF utilization over the whole step in its real order, DeepSeek-V4.1-Flash"
+unit = ""
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "3 us, 128 planes" }
+field = "use"
+tell = ["requests"]
+measures = ["step_util"]
+under = ["n3", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_new_m4"
+name = "HBF utilization over the whole step in its real order while new requests come in, M4"
+unit = ""
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "with new requests" }
+field = "use"
+tell = ["tok_s_user"]
+measures = ["step_util"]
+under = ["n2", "ctx294", "newreq"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_new_ds"
+name = "HBF utilization over the whole step in its real order while new requests come in, V4.1-Flash"
+unit = ""
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "with new requests" }
+field = "use"
+tell = ["tok_s_user"]
+measures = ["step_util"]
+under = ["n2", "ctx294", "newreq"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_slow_m4"
+name = "M4 per user with slow parts, whole step in its real order"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "slow parts" }
+field = "tok_s_user"
+tell = ["clock_mhz"]
+compares = ["slow_corner"]
+why = "what slow parts cost, not a clock"
+under = ["n2", "slow", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_slow_ds"
+name = "V4.1-Flash per user with slow parts, whole step in its real order"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "slow parts" }
+field = "tok_s_user"
+tell = ["clock_mhz"]
+compares = ["slow_corner"]
+why = "what slow parts cost, not a clock"
+under = ["n2", "slow", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_hot_m4"
+name = "M4 per user for hours, whole step in its real order: stacks at 85 °C, all experts in flash"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "heat limit" }
+field = "tok_s_user"
+tell = ["heat_tbs", "requests"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_hot_ds"
+name = "V4.1-Flash per user for hours, whole step in its real order: stacks at 85 °C, all experts in flash"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "heat limit" }
+field = "tok_s_user"
+tell = ["heat_tbs", "requests"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_eight_m4"
+name = "M4 per user for hours with eight stacks of 8 dies"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "eight stacks of 8 dies, 4 HBM4, heat limit" }
+field = "tok_s_user"
+tell = ["heat_tbs", "requests", "years_turns", "years_published_turns"]
+compares = ["cool"]
+why = "another package"
+under = ["n2", "hot", "ctx294", "dies8"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_eight_ds"
+name = "V4.1-Flash per user for hours with eight stacks of 8 dies, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "eight stacks of 8 dies, 4 HBM4, heat limit, pinned experts" }
+field = "tok_s_user"
+tell = ["heat_tbs", "requests", "years_turns", "years_published_turns"]
+compares = ["cool"]
+why = "another package"
+under = ["n2", "hot", "ctx294", "dies8"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_105_m4"
+name = "M4 per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "105 C, pinned experts" }
+field = "tok_s_user"
+tell = ["heat_tbs", "requests"]
+compares = ["cool"]
+why = "the specification promises data only for 85 °C"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_105_ds"
+name = "V4.1-Flash per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "105 C, pinned experts" }
+field = "tok_s_user"
+tell = ["heat_tbs", "requests"]
+compares = ["cool"]
+why = "the specification promises data only for 85 °C"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_twelve_m4"
+name = "M4 per user for hours with eight stacks of 12 dies"
+unit = "tok/s"
+file = "results/lasting.json"
+where = { model = "minimax-m4", ctx = 294, case = "85 C: 8 stacks of 12 dies, 4 HBM4 of 36 GB" }
+field = "tok_s_user"
+at = ["rows"]
+tell = ["heat_tbs", "requests", "years_turns", "years_published_turns"]
+compares = ["cool"]
+why = "another package"
+under = ["n2", "hot", "ctx294", "dies12"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_twelve_ds"
+name = "V4.1-Flash per user for hours with eight stacks of 12 dies, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/lasting.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "85 C: 8 stacks of 12 dies, 4 HBM4 of 36 GB, pinned experts" }
+field = "tok_s_user"
+at = ["rows"]
+tell = ["heat_tbs", "requests", "years_turns", "years_published_turns"]
+compares = ["cool"]
+why = "another package"
+under = ["n2", "hot", "ctx294", "dies12"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "chain_ds_114"
+name = "Read speed over the whole step in its real order, context of 114K tokens"
+unit = "TB/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 114, case = "base" }
+field = "tbs_used"
+tell = ["requests"]
+measures = ["other_model"]
+under = ["n2", "ctx114"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "all16"
+name = "Reads of all 16 channels at once, with the real link circuits"
+unit = "TB/s"
+file = "results/hbf_die_stack.json"
+where = { entry = "reads of whole pages" }
+field = "sum_GB_s"
+at = ["python tb/hbf_die/run.py stack NCH=16"]
+tell = ["lowest"]
+measures = ["ucie_modules"]
+under = ["whole_die"]
+evidence = ["v_all16"]
+pending = "it has run, the result file follows"
+
+[[metric]]
+id = "heat_loop"
+name = "What the heat control lets through for hours, with a model of the stack that follows model/heat.py"
+unit = "TB/s"
+file = "results/hbf_boot_heat_loop.json"
+where = { name = "16 dies, middle of the draws", how = "RTL" }
+field = "tbs"
+tell = ["tbs_allowed", "settled_max_c"]
+compares = ["cool"]
+why = "it shows that the control reaches what heat allows, not what heat allows"
+evidence = ["v_heat_loop"]
 
 # ----------------------------------------------------------- processes and GDS
 [[process]]

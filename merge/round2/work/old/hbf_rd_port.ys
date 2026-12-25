@@ -1,0 +1,6 @@
+read_slang -D SYNTHESIS --keep-hierarchy --compat=vcs --ignore-assertions --empty-blackboxes --top hbf_rd_port /w/bch_code_pkg.sv /w/hbf_pkg.sv /w/hbf_mgt_pkg.sv /w/hbf_csr_pkg.sv /w/hbf_boot_pkg.sv /w/hbf_wr_pkg.sv /w/hbf_fifo.sv /w/hbf_rd_port.sv /w/hbf_rr.sv /w/ram_1r1w.box.sv
+hierarchy -check -top hbf_rd_port
+proc; opt_expr; opt_clean
+setattr -unset src *; setattr -mod -unset src *; setattr -unset full_case *; rename -enumerate -pattern n%_
+stat
+write_verilog -noattr /w/hbf_rd_port.v

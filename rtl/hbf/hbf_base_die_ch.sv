@@ -13,6 +13,12 @@
 // help, 8 error inside the AXI-over-UCIe layer, 9 sideband packet damaged, 10 BUCR type 00 was carried out, 11 type 01,
 // 12 link error: the other die has reset its adapter alone.
 `default_nettype none
+// In the layout adapter and link are macros of one size and know no parameters.
+`ifdef SYNTHESIS
+`define SIZE(p)
+`else
+`define SIZE(p) #p
+`endif
 module hbf_base_die_ch
     import hbf_mgt_pkg::*;
 #(
@@ -114,15 +120,18 @@ module hbf_base_die_ch
     output logic [1:0]                      ni_valid,
     output logic [1:0][PL_LG-1:0]           ni_plane,
     output logic [1:0][4:0]                 ni_beat,
-    output logic [1:0][1151:0]              ni_data
+    output logic [1:0][1151:0]              ni_data,
+    output logic [1:0]                      pins_clk,           // lclk as the registers here have it, and their reset: for the
+    output logic [1:0]                      pins_rst_n          // registers on the way to each core-die channel (hbf_die_chain)
 );
     localparam int PORTS = 4;
 
     // ------------------------------------------------------------ resets and connections, in lclk
-    logic rst_sb_n, rst_ch_n, rst_link_n, rst_adp_n;
+    logic rst_sb_n, rst_chan_n, rst_ch_n, rst_link_n, rst_adp_n;
     logic l_adp, l_link, l_ch;                          // *_on
     hbf_sync_rst u_rst_sb   (.clk(lclk), .arst_n(sb_rst_n), .srst_n(1'b1),       .rst_n(rst_sb_n));
-    hbf_sync_rst u_rst_ch   (.clk(lclk), .arst_n(sb_rst_n), .srst_n(ch_rst_n),   .rst_n(rst_ch_n));
+    hbf_sync_rst u_rst_ch   (.clk(lclk), .arst_n(sb_rst_n), .srst_n(ch_rst_n),   .rst_n(rst_chan_n));
+    hbf_rst_way  u_rst_way  (.clk(lclk), .rst_n(rst_chan_n), .q(rst_ch_n));     // as in hbf_channel, for what belongs to it in here
     hbf_sync_rst u_rst_link (.clk(lclk), .arst_n(sb_rst_n), .srst_n(link_rst_n), .rst_n(rst_link_n));
     hbf_sync_rst u_rst_adp  (.clk(lclk), .arst_n(sb_rst_n), .srst_n(adp_rst_n),  .rst_n(rst_adp_n));
     hbf_sync #(.W(3)) u_part (.clk(refclk), .rst_n(aon_rst_n), .d({rst_ch_n, rst_link_n, rst_adp_n}), .q(part_rst_n));
@@ -144,7 +153,7 @@ module hbf_base_die_ch
     logic          c_shutdown, i_shutdown;              // of the channel; the second one behind its gate
     logic [7:0]    k_level;                             // levels of the channel behind gate and register; [0] is the shutdown
     assign err_cause[3] = 1'b0;
-    ucie_adapter_wrap #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .CNT_W(CNT_W)) u_adapter (
+    ucie_adapter_wrap `SIZE((.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .CNT_W(CNT_W))) u_adapter (
         .clk(lclk), .rst_n(rst_adp_n),
         .lp_valid(l_valid), .lp_irdy(l_irdy), .lp_data(l_data), .pl_trdy(f_trdy), .pl_valid(f_valid), .pl_data(f_data),
         .pl_flit_cancel(f_cancel), .lp_state_req(f_state_req), .pl_state_sts(f_state), .pl_stallreq(f_stallreq),
@@ -179,7 +188,7 @@ module hbf_base_die_ch
         .pl_rx_active_req(p_rx_req), .pl_stallreq(p_stallreq), .pl_trdy(p_trdy), .pl_valid(p_valid), .pl_flit_cancel(p_cancel),
         .lp_stallack(l_stallack), .lp_wake_req(l_wake_req), .lp_clk_ack(l_clk_ack), .lp_rx_active_sts(l_rx_sts));
 
-    hbf_link_dev #(.PORTS(PORTS), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .RD_MO(RD_MO), .WR_MO(WR_MO)) u_link (.clk(lclk), .rst_n(rst_link_n),
+    hbf_link_dev `SIZE((.PORTS(PORTS), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .RD_MO(RD_MO), .WR_MO(WR_MO))) u_link (.clk(lclk), .rst_n(rst_link_n),
         .ar_valid(l_ar_valid), .ar_ready(l_ar_ready), .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid(l_r_valid), .r_ready(l_r_ready), .r_id, .r_data, .r_resp, .r_last, .r_user,
         .aw_valid(l_aw_valid), .aw_ready(l_aw_ready), .aw_id, .aw_addr, .aw_len, .aw_user,
@@ -197,8 +206,7 @@ module hbf_base_die_ch
     // the commands that are still under way: nobody waits for them, and the next session uses the same IDs again.
     typedef enum logic [2:0] {G_SHUT, G_OPEN, G_FLUSH, G_WAIT, G_DRAIN} gate_t;
     gate_t  gate;
-    logic   open, flush, flushing, k_ready, k_down, k_error;
-    assign open  = gate == G_OPEN;
+    logic   flush, flushing, k_ready, k_down, k_error;
     assign flush = gate == G_FLUSH;
     hbf_sync_iso #(.W(3)) u_iso_state (.on(l_link), .d({link_ready, link_down, link_error}), .q({k_ready, k_down, k_error}));
     always_ff @(posedge lclk or negedge rst_ch_n)
@@ -206,14 +214,24 @@ module hbf_base_die_ch
         else case (gate)
             G_SHUT:  if (k_ready && !k_down) gate <= G_OPEN;
             G_OPEN:  if (!l_link || k_down)  gate <= G_FLUSH;
-            G_FLUSH: gate <= G_WAIT;                    // flushing follows a cycle later
-            G_WAIT:  gate <= G_DRAIN;
+            G_FLUSH: gate <= G_WAIT;
+            G_WAIT:  if (flushing) gate <= G_DRAIN;     // it follows some cycles later (registers at the pins of hbf_route)
             default: if (!flushing) gate <= G_SHUT;
         endcase
-    hbf_sync_iso #(.W(3*PORTS)) u_iso_req (.on(open), .d({l_ar_valid, l_aw_valid, l_w_valid}), .q({ar_valid, aw_valid, w_valid}));
-    hbf_sync_iso #(.W(2*PORTS)) u_iso_rsp (.on(open), .d({l_r_ready, l_b_ready}), .q({r_ready, b_ready}));
-    assign {l_ar_ready, l_aw_ready, l_w_ready} = {ar_ready, aw_ready, w_ready} & {3*PORTS{open}};
-    assign {l_r_valid, l_b_valid}              = {r_valid, b_valid} & {2*PORTS{open}};
+    // gate == G_OPEN, once more as a register at the pins of every port, [0] for reads and [1] for writes: the gap between link and route is
+    // 0.63 mm long, and with the way of one register to all the ports nothing of the cycle would be left
+    logic [1:0][PORTS-1:0] open;
+    logic                  open_d;
+    assign open_d = !k_down && (gate == G_SHUT ? k_ready : gate == G_OPEN && l_link);
+    for (genvar p = 0; p < PORTS; p++) begin : g_port
+        for (genvar i = 0; i < 2; i++) begin : g_copy
+            hbf_way_open u_open (.clk(lclk), .rst_n(rst_ch_n), .d(open_d), .q(open[i][p]));
+        end
+        hbf_sync_iso #(.W(2)) u_iso_rd (.on(open[0][p]), .d({l_ar_valid[p], l_r_ready[p]}), .q({ar_valid[p], r_ready[p]}));
+        hbf_sync_iso #(.W(3)) u_iso_wr (.on(open[1][p]), .d({l_aw_valid[p], l_w_valid[p], l_b_ready[p]}), .q({aw_valid[p], w_valid[p], b_ready[p]}));
+        assign {l_ar_ready[p], l_r_valid[p]}                = {ar_ready[p], r_valid[p]} & {2{open[0][p]}};
+        assign {l_aw_ready[p], l_w_ready[p], l_b_valid[p]}  = {aw_ready[p], w_ready[p], b_valid[p]} & {3{open[1][p]}};
+    end
 
     // ------------------------------------------------------------ flash channel
     logic             c_irq, ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_we, sb_mmio, sb_err;
@@ -227,7 +245,7 @@ module hbf_base_die_ch
     logic [3:0]       lk_event_code;
     logic [7:0][31:0] lk_stat;
     hbf_channel #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) u_channel (
-        .clk(lclk), .rst_n(rst_ch_n), .cold(c_cold), .first(!c_lived),
+        .clk(lclk), .rst_n(rst_chan_n), .cold(c_cold), .first(!c_lived),
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_resp, .r_last, .r_user,
         .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid, .w_ready, .w_data, .w_last,
         .b_valid, .b_ready, .b_id, .b_resp, .b_user, .flush, .flushing,
@@ -236,7 +254,7 @@ module hbf_base_die_ch
         .rst_req(c_rst_req), .rst_type(c_rst_type), .tj(c_tj), .cattrip(c_cattrip), .light(c_light), .shutdown(c_shutdown),
         .run(c_run), .fatal(c_fatal), .shst(c_shst), .tables_ok(c_tables), .lk_event_valid, .lk_event_code, .lk_stat,
         .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,
-        .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
+        .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data, .pins_clk, .pins_rst_n);
 
     // ------------------------------------------------------------ registers and interrupt over the sideband
     logic        s_valid, s_done, s_we, ev_bad;
@@ -256,7 +274,7 @@ module hbf_base_die_ch
     // ------------------------------------------------------------ to and from the reference clock
     // Each level gets a register behind its gate, so nothing but registers crosses.
     localparam int CLEAR_LG = 7;                        // 2**CLEAR_LG cycles: hbf_csr and hbf_therm need one to clear what `first`
-    logic [CLEAR_LG:0] age;                             // tells them to, hbf_log 64 for its memory
+    logic [CLEAR_LG:0] age;                             // tells them to, hbf_log 64 for its memory; the ways of `first` and of the resets in hbf_channel take 10
     logic       i_req, k_req, i_shut, k_quiet, i_run, i_fatal, i_stop, i_tables, i_awake, i_cattrip, i_light;
     logic [1:0] i_type, k_type;
     hbf_sync_iso #(.W(12)) u_iso_ch (.on(l_ch),
@@ -346,8 +364,10 @@ module hbf_base_die_ch
     logic began;
     initial began = 1'b0;
     always @(posedge lclk) if (!rst_sb_n) began <= 1'b1;
-    a_gate: assert property (@(posedge lclk) disable iff (!rst_sb_n || !began) !rst_link_n |-> !open);
+    a_gate: assert property (@(posedge lclk) disable iff (!rst_sb_n || !began) !rst_link_n |-> open == '0);
+    a_open: assert property (@(posedge lclk) disable iff (!rst_sb_n || !began) open == {2*PORTS{gate == G_OPEN}});
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule
+`undef SIZE
 `default_nettype wire

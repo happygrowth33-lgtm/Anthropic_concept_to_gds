@@ -264,7 +264,7 @@ def message(header, data):
     assert header >> 29 & 7 == 1 and header >> 56 & 7 == 5, "source and destination"
     assert header & 0x18000000 == 0 and header >> 5 & 0x1FF == 0 and header >> 22 & 31 == 0 and header >> 59 & 7 == 0, "fields that are not used"
     assert (header & 31 == 0b11011) == (data is not None)
-    name = {(1, 0): "cap", (3, 1): "req", (4, 1): "rsp", (0xFF, 0x51): "own"}[code, sub]
+    name = {(1, 0): "cap", (3, 1): "req", (4, 1): "rsp", (0xFF, 0x51): "own", (4, 2): "no power state", (8, 1): "no parity test"}[code, sub]
     if name == "rsp" and info == 0xFFFF:
         return "wait", None
     if name == "own":

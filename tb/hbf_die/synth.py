@@ -9,7 +9,7 @@ ASAP7 typical, clock 1000 ps with 200 ps taken at each port, no wires. The die-t
 repository and one unit needs stand-ins, so every run gets a folder of its own with the files it reads.
 
 hbf_base_die_ch is the glue of one channel: adapter, link core and flash channel are registers only (stubs), whose area is
-not counted; its reference clock has 5000 ps. hbf_rst and hbf_aon run at that clock, too: 1000 ps shows how much is left.
+not counted; its reference clock has 5000 ps. hbf_rst, hbf_aon and hbf_die_aon run at that clock, too: 1000 ps shows how much is left.
 """
 import json
 import os
@@ -29,9 +29,12 @@ SBREG = ["hbf_pkg", "hbf_csr_pkg", "hbf_sbreg_pkg", *SYNC[:2], "hbf_sbreg_mux"]
 UNITS = {  # name: files besides its own, parameters, how many the die has
     "hbf_rst": (SYNC[:1], "NCH 16", 1),
     "hbf_aon": (["hbf_pkg", "hbf_csr_pkg", "hbf_sbreg_pkg"], "NCH 16", 1),
+    "hbf_die_aon": (["hbf_pkg", "hbf_csr_pkg", "hbf_sbreg_pkg", "hbf_die_pkg", *SYNC, "hbf_rst", "hbf_aon"], "NCH 16",
+                    1),    # these two and what is around them
     "hbf_sbreg": (SBREG, "", 16),
     "hbf_base_die_fdi": (SYNC[1:2], "", 16),
-    "hbf_base_die_ch": (["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_sbreg_pkg", *SYNC, "hbf_sbreg_mux", "hbf_sbreg", "hbf_base_die_fdi"],
+    "hbf_base_die_ch": (["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_sbreg_pkg", *SYNC, "hbf_sbreg_mux", "hbf_sbreg", "hbf_base_die_fdi",
+                         "hbf_way"],
                         "PL_LG 4", 16),                 # as in cdc.py; it changes only the width of wires that pass through
     "hbf_sbreg_host": (SBREG, "", 0),                   # for the NPU end
     "hbf_link_dev": (None, "", 16),
@@ -53,7 +56,7 @@ def stubs(folder):
     mods = json.loads((folder / "flat.json").read_text())["modules"]
     text = "// Made by tb/hbf_die/synth.py: ports of the parts below hbf_base_die_ch, registers behind them.\n`default_nettype none\n"
     for name, m in mods.items():
-        if name not in cdc.BOXES:
+        if name not in cdc.BOXES or name == "hbf_die_chain":
             continue
         cell = next(c for c in mods[cdc.TOP]["cells"].values() if c["type"] == name)
         ports = [(n, p["direction"], len(p["bits"])) for n, p in m["ports"].items()]
@@ -65,7 +68,8 @@ def stubs(folder):
                  f"    reg [{n_in - 1}:0] i_q; reg [{n_out - 1}:0] o_q;\n"
                  f"    always @(posedge clk) begin i_q <= {{{', '.join(n for n, _ in ins)}}}; o_q <= {{o_q[{n_out - 2}:0], ^i_q[63:0]}}; end\n"
                  f"    (* keep *) reg [{(n_in + 63) // 64 - 1}:0] p_q;\n"
-                 f"    always @(posedge clk) for (int k = 0; k < {(n_in + 63) // 64}; k++) p_q[k] <= ^({n_in + 64}'(i_q) >> 64 * k & 64'hFFFF_FFFF_FFFF_FFFF);\n"
+                 f"    always @(posedge clk) for (int k = 0; k < {(n_in + 63) // 64}; k++) p_q[k] <= ^({n_in
+                                                                                                        + 64}'(i_q) >> 64 * k & 64'hFFFF_FFFF_FFFF_FFFF);\n"
                  f"    assign {{{', '.join(n for n, _ in outs)}}} = o_q;\nendmodule\n")
     return text + "`default_nettype wire\n"
 

@@ -12,7 +12,10 @@ module tb_hbf_rd
     parameter int BLK_LG = 10,
     parameter int LST_LG = PL_LG - 1,
     parameter int TDL    = 8,
-    parameter bit SCR    = 0                    // data in the array are scrambled
+    parameter bit SCR    = 0,                   // data in the array are scrambled
+    parameter bit LAY    = 1,                   // the registers of the layout in hbf_rd_core (0: timing of the first version)
+    parameter int LK_LAT = LAY ? 4 : 1,         // the hooks answer lk_* and pw_* this many cycles after lk_valid
+    parameter bit UE_RET = !LAY                 // ue_retire counts (hbf_blk answers 0 since 07:15)
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -92,16 +95,48 @@ module tb_hbf_rd
     logic [1:0][4:0]            nd_beat;
     logic [1:0][1151:0]         nq_data;
 
-    hbf_rd_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LST_LG(LST_LG), .SCR(SCR)) u_core (
+    logic [71:0]                bq_data;
+    logic [4:0]                 bq_sel;
+    assign ev_sense = u_core.u_sense.ev_sense;      // not a port of the core any more
+    assign ev_block = u_core.u_sense.ev_block;
+    hbf_rd_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LST_LG(LST_LG), .SCR(SCR), .LK_LAT(LK_LAT), .UE_RET(UE_RET),
+                  .XD(LAY ? 3 : 0), .XQ_LO(LAY ? 1 : 0), .CH_D(LAY ? 1 : 0), .W_UP(LAY), .PIN_R(LAY), .RST_D(LAY ? 4 : 0)) u_core (
         .clk, .rst_n(rst_i), .cfg_retry_host, .cfg_max_lvl, .cfg_cecc_thr, .cfg_batch_wait, .cfg_thr_gap, .thr_severe, .idle,
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid, .r_ready, .r_id, .r_data, .r_resp, .r_last, .r_user,
-        .lk_valid, .lk_block, .lk_retired, .lk_over, .lk_blank, .ev_sense, .ev_block, .ue_valid, .ue_page, .ue_retire,
+        .lk_valid, .lk_block, .lk_retired, .lk_over, .lk_blank, .ue_valid, .ue_page, .ue_retire,
         .pe_valid, .pe_page, .pe_lvl, .pe_ncorr, .pe_uecc, .pe_erased,
         .pw_page, .pw_tag, .pw_hit, .pw_part, .fw_valid, .fw_ready, .fw_tag, .fw_pair, .fw_there, .fw_data,
         .inv_valid, .inv_page, .inv_block, .wr_busy, .rd_pend, .rd_lat,
         .nc_valid(rc_valid), .nc_ready(nc_ready & ~wa_on), .nc_op(rc_op), .nc_plane(rc_plane), .nc_row(rc_row), .nc_lvl(rc_lvl),
-        .np_data, .np_idle, .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data);
+        .np_data, .np_idle, .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data,
+        .bq_own(1'b0), .bq_sel, .bq_data);
+
+    // hbf_boot's way to the last beat of a channel: every piece in turn, compared two cycles later
+    logic [1:0][1151:0]         nq_last;
+    logic [1:0]                 nq_seen;
+    logic [4:0]                 bq_sel_q;
+    logic [71:0]                bq_exp;
+    logic [1:0]                 bq_chk;
+    always_ff @(posedge clk or negedge rst_i)
+        if (!rst_i) begin
+            bq_sel  <= '0;
+            nq_seen <= '0;
+            bq_chk  <= '0;
+        end else begin
+            bq_sel  <= bq_sel + 5'd7;
+            nq_seen <= nq_seen | nq_valid;
+            bq_chk  <= {bq_chk[0], nq_seen[bq_sel_q[4]] && LAY};
+        end
+    always_ff @(posedge clk) begin
+        for (int c = 0; c < 2; c++) if (nq_valid[c]) nq_last[c] <= nq_data[c];
+        bq_sel_q <= bq_sel;
+        bq_exp   <= nq_last[bq_sel_q[4]][72 * bq_sel_q[3:0] +: 72];
+    end
+    /* verilator lint_off SYNCASYNCNET */
+    a_bq: assert property (@(posedge clk) disable iff (!rst_i) bq_chk[0] |-> bq_data == bq_exp)
+        else $error("bq_data is not the piece of the last beat");
+    /* verilator lint_on SYNCASYNCNET */
 
     nand_model #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(TDL)) u_nand (
         .clk, .rst_n(rst_i), .cfg_tr, .cfg_tr_blk, .cfg_tr_wl, .cfg_tprog, .cfg_ters, .cfg_rber, .cfg_shift_pm, .cfg_shift_max,
@@ -134,22 +169,20 @@ module tb_hbf_rd
         hash ^= hash >> 15; hash *= 32'h2C1B_3C6D; hash ^= hash >> 12;
     endfunction
     bit dead [int];                                 // blocks given up in this run
+    logic [LK_LAT-1:0][4:0] k_ans;                  // answers of the hooks, one cycle older each
+    assign {lk_retired, lk_over, lk_blank, pw_hit, pw_part} = k_ans[LK_LAT-1];
     always_ff @(posedge clk or negedge rst_i)
         if (!rst_i) begin
             dead.delete();
-            lk_retired <= 1'b0;
-            lk_over    <= 1'b0;
-            lk_blank   <= 1'b0;
-            pw_part    <= 1'b0;
-            pw_hit     <= 1'b0;
+            k_ans      <= '0;
             ue_retire  <= '0;
         end else begin
             for (int c = 0; c < 2; c++) if (ue_valid[c] && cfg_dead) dead[int'(ue_block[c])] = 1;
-            lk_retired <= hash(32'(lk_block), 7) % 1000 < 32'(cfg_retired_pm) || dead.exists(int'(lk_block));
-            lk_over    <= hash(32'(lk_block), 8) % 1000 < 32'(cfg_over_pm);
-            lk_blank   <= hash(32'(lk_block), 10) % 1000 < 32'(cfg_blank_pm);
-            pw_hit     <= unfinished(pw_page);
-            pw_part    <= unfinished(pw_page) && any_there(pw_page);
+            k_ans[0]   <= {hash(32'(lk_block), 7) % 1000 < 32'(cfg_retired_pm) || dead.exists(int'(lk_block)),
+                           hash(32'(lk_block), 8) % 1000 < 32'(cfg_over_pm),
+                           hash(32'(lk_block), 10) % 1000 < 32'(cfg_blank_pm),
+                           unfinished(pw_page), unfinished(pw_page) && any_there(pw_page)};
+            for (int k = 1; k < LK_LAT; k++) k_ans[k] <= k_ans[k-1];
             ue_retire  <= {2{cfg_dead}};
         end
 
@@ -173,11 +206,16 @@ module tb_hbf_rd
     job_t       job [$];
     logic [4:0] at;
     int         fw_wait;
+    // the writer sends the pairs of a page from the cycle after its answer on pw_* on (LK_LAT after lk_valid), not earlier
+    localparam int JI = LK_LAT >= 2 ? LK_LAT - 2 : 0;
+    job_t [LK_LAT-1:0] jd;
+    logic [LK_LAT-1:0] jd_v;
     always_ff @(posedge clk or negedge rst_i)
         if (!rst_i) begin
             fw_valid <= 1'b0;
             fw_wait  = 0;
             at       = '0;
+            jd_v    <= '0;
             job.delete();
         end else begin
             if (fw_valid && fw_ready) begin
@@ -197,21 +235,32 @@ module tb_hbf_rd
                 if (at == '0) void'(job.pop_front());
                 fw_wait = $urandom_range(7) == 0 ? $urandom_range(20) : 0;
             end
-            if (lk_valid && unfinished(pw_page) && any_there(pw_page)) job.push_back('{tag: pw_tag, page: pw_page});
+            jd_v[0] <= lk_valid && unfinished(pw_page) && any_there(pw_page);
+            jd[0]   <= '{tag: pw_tag, page: pw_page};
+            for (int k = 1; k < LK_LAT; k++) {jd_v[k], jd[k]} <= {jd_v[k-1], jd[k-1]};
+            if (LK_LAT == 1 ? lk_valid && unfinished(pw_page) && any_there(pw_page) : jd_v[JI])
+                job.push_back(LK_LAT == 1 ? '{tag: pw_tag, page: pw_page} : jd[JI]);
         end
 
     // ------------------------------------------------------------ what a writer relies on
     // rd_lat is high as long as reads use the array or a latch of a plane, rd_pend whenever they
     // want something from it. A plane that has been handed over gets no command from the reads.
+    // the writer waits 4 cycles after wr_busy, 8 with the registers of the layout, before it looks at rd_lat
+    localparam int WB = LAY ? 7 : 3;
     logic [(1<<PL_LG)-1:0] given;
-    logic [3:0][(1<<PL_LG)-1:0] wrb_q;
+    logic [WB-1:0][(1<<PL_LG)-1:0] wrb_q;
+    logic [(1<<PL_LG)-1:0] wrb_all;                 // wr_busy in each of the last WB cycles
+    always_comb begin
+        wrb_all = '1;
+        for (int k = 0; k < WB; k++) wrb_all &= wrb_q[k];
+    end
     always_ff @(posedge clk or negedge rst_i)
         if (!rst_i) begin
             given <= '0;
             wrb_q <= '0;
         end else begin
-            wrb_q <= {wrb_q[2:0], wr_busy};
-            given <= wr_busy & (given | (wrb_q[2] & wrb_q[1] & wrb_q[0] & ~rd_lat));
+            wrb_q <= {wrb_q[WB-2:0], wr_busy};
+            given <= wr_busy & (given | (wrb_all & ~rd_lat));
         end
     /* verilator lint_off SYNCASYNCNET */
     a_pend: assert property (@(posedge clk) disable iff (!rst_i) (rd_lat & ~rd_pend) == '0)
@@ -257,7 +306,11 @@ module tb_hbf_rd
         if (flush && !flush_q) $fflush(rdlog);
     end
     /* verilator lint_off SYNCASYNCNET */
-    a_idle: assert property (@(posedge clk) disable iff (!rst_i) idle |-> n_ar == n_rl) else $error("idle with a command inside");
+    // with the registers of the layout idle leaves through one more register (hbf_mgt allows up to 8)
+    logic [31:0] n_ar_q, n_rl_q;
+    always_ff @(posedge clk) {n_ar_q, n_rl_q} <= {n_ar, n_rl};
+    a_idle: assert property (@(posedge clk) disable iff (!rst_i) idle |-> (LAY ? n_ar_q == n_rl_q : n_ar == n_rl))
+        else $error("idle with a command inside");
     /* verilator lint_on SYNCASYNCNET */
 
     for (genvar p = 0; p < 4; p++) begin : port

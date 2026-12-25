@@ -9,6 +9,7 @@ module tb_hbf_cmd
     parameter int BLK_LG = 3,
     parameter int LB_W   = 3,
     parameter int STAGES = 4,
+    parameter int MR_LAT = 2,
     parameter int TDL    = 8
 ) (
     input  wire rst_n,                          // of the base die
@@ -42,7 +43,10 @@ module tb_hbf_cmd
     logic [1:0][PL_LG-1:0]           nc_plane, nd_plane, ni_plane;
     logic [1:0][PB_W+BLK_LG-1:0]     nc_row;
     logic [1:0][4:0]                 nd_beat, ni_beat;
-    logic [1:0][1151:0]              nq_data, ni_data, wi_data, bi_data, c_ni, c_nq;
+    logic [1:0][1151:0]              nq_data, ni_data, c_nq;
+    logic [1151:0]                   wi_data, bi_data, c_ni;           // one bus for both channels
+    assign wi_data = wide(i.wi_word[i.wi_valid[1]]);
+    assign bi_data = wide(i.bi_word[i.bi_valid[1]]);
     logic [(1<<PL_LG)-1:0]           np_data, np_idle, np_fail;
     // between hbf_cmd and hbf_pins
     logic [1:0]                      l_nc_valid, l_nc_ready, l_nd_valid, l_nd_free, l_ni_valid;
@@ -56,15 +60,13 @@ module tb_hbf_cmd
     assign {o.nd_valid, o.nd_plane, o.nd_beat, o.nd_free, o.ni_valid, o.ni_plane, o.ni_beat, o.np_idle} =
            {l_nd_valid, l_nd_plane, l_nd_beat, l_nd_free, l_ni_valid, l_ni_plane, l_ni_beat, l_np_idle};
     for (genvar c = 0; c < 2; c++) begin : cells
-        assign wi_data[c]   = wide(i.wi_word[c]);
-        assign bi_data[c]   = wide(i.bi_word[c]);
-        assign o.ni_word[c] = c_ni[c][31:0];
-        assign o.ni_same[c] = c_ni[c] == wide(c_ni[c][31:0]);
+        assign o.ni_word[c] = c_ni[31:0];
+        assign o.ni_same[c] = c_ni == wide(c_ni[31:0]);
         assign o.nq_word[c] = c_nq[c][31:0];
         assign o.nq_same[c] = c_nq[c] == wide(c_nq[c][31:0]);
     end
 
-    hbf_cmd #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) dut (
+    hbf_cmd #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .MR_LAT(MR_LAT)) dut (
         .clk, .rst_n, .own(i.own), .idle(o.idle),
         .rc_valid(i.rc_valid), .rc_ready(o.rc_ready), .rc_op(i.rc_op), .rc_plane(i.rc_plane), .rc_row(i.rc_row), .rc_lvl(i.rc_lvl),
         .rd_valid(i.rd_valid), .rd_plane(i.rd_plane), .rd_beat(i.rd_beat), .rd_free(i.rd_free),
@@ -85,7 +87,7 @@ module tb_hbf_cmd
         .l_nc_valid, .l_nc_ready, .l_nc_op, .l_nc_plane, .l_nc_row, .l_nc_lvl,
         .l_nr_ready(o.nr_ready), .l_np_data(o.np_data), .l_np_idle(c_np_idle), .l_np_fail(o.np_fail),
         .l_nd_valid, .l_nd_plane, .l_nd_beat, .l_nd_free, .l_nq_valid(o.nq_valid), .l_nq_data(c_nq),
-        .l_ni_valid, .l_ni_plane, .l_ni_beat, .l_ni_data(c_ni),
+        .l_ni_valid, .l_ni_plane, .l_ni_beat, .l_ni_data({2{c_ni}}),
         .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
 

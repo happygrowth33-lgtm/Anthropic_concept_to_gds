@@ -1,0 +1,57 @@
+# name | settings | command     (merge/runs_queue.py; REPO is the frozen state the run uses)
+npu.flash    | REPO=merge/runs/s2 | python3 tb/npu/run.py
+npu.stage    | REPO=merge/runs/s3 | python3 tb/run.py stage
+stage.all    | REPO=merge/runs/s3 | bash merge/stage_all.sh
+wr.dat       | REPO=merge/runs/s3 DAT=1 | python3 tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3
+npu.channel  | REPO=merge/runs/s3 | python3 tb/run.py channel BANK_LG=4
+stage.hbm    | REPO=merge/runs/s4 | bash merge/work/stage_hbm.sh
+npu.fp4      | REPO=merge/runs/s4 | python3 tb/run.py fp4 ROWS=8
+npu.slice    | REPO=merge/runs/s4 | python3 tb/run.py slice ROWS=16
+eng.out      | REPO=merge/runs/s4 | python3 tb/engine/run.py out
+eng.lists    | REPO=merge/runs/s4 | python3 tb/engine/run.py lists
+vec.swiglu   | REPO=merge/runs/s4 | python3 tb/vec/run.py swiglu
+vec.norm     | REPO=merge/runs/s5 | python3 tb/vec/run.py norm AW=7
+vec.topk     | REPO=merge/runs/s5 | python3 tb/vec/run.py topk K=32
+vec.router   | REPO=merge/runs/s5 | python3 tb/vec/run.py router EXPERTS=40 TOK_W=4 ROWS=4
+vec.fn       | REPO=merge/runs/s5 | python3 tb/vec/run.py fn
+vec.expert   | REPO=merge/runs/s5 | python3 tb/vec/run.py expert ROWS=4
+npu.flash2   | REPO=merge/runs/s5 | python3 tb/npu/run.py
+link.model2  | REPO=merge/runs/s5 | python3 tb/link/run.py model
+link.fmodel2 | REPO=merge/runs/s6 | python3 tb/link/run.py func HOST=model
+attn.exp     | REPO=merge/runs/s6 | python3 tb/attn/run.py exp
+attn.norm    | REPO=merge/runs/s6 | python3 tb/attn/run.py norm
+ecc.func     | REPO=merge/runs/s6 | python3 tb/hbf_ecc/run.py func
+read.nand    | REPO=merge/runs/s6 | python3 tb/hbf/run.py nand
+wr.places    | REPO=merge/runs/s6 | python3 tb/hbf_wr/run.py places UN_LG=3 CM_LG=8 OID_W=4
+csr.tmr      | REPO=merge/runs/s6 | python3 tb/hbf_csr/run.py tmr
+npu.m4       | REPO=merge/runs/s6 FUNC=1 MODEL=small LAYERS=3 EXPERTS=6 | python3 tb/run.py m4 ROWS=4 HA_W=9 FIFO_LG=5
+link.func    | REPO=merge/runs/s6 | python3 tb/link/run.py func
+npu.m4s32    | REPO=merge/runs/s6 FUNC=1 MODEL=small32 LAYERS=3 EXPERTS=6 | python3 tb/run.py m4 ROWS=4 HA_W=9 FIFO_LG=5
+m4.v41f3us   | REPO=merge/runs/s6 MODEL=v41f PACK=64 SEQ=1 ATT=0.18 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=16 TOK=2 TR=3000 NAME=3us_v41f_seq1 | python3 tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+wr.scr       | REPO=merge/runs/s6 | python3 tb/hbf_wr/scr_check.py
+csr.asread   | REPO=merge/runs/s6 | python3 tb/hbf_csr/as_read.py PL_LG=4
+csr.parts    | REPO=merge/runs/s6 | python3 tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4
+csr.mgt1     | REPO=merge/runs/s6 | python3 tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4 MGT=1
+read.client  | REPO=merge/runs/s6 | python3 tb/hbf/run.py client BANK_LG=4
+read.latency | REPO=merge/runs/s6 | python3 tb/hbf/run.py latency PL_LG=7
+attn.tile    | REPO=merge/runs/s6 | python3 tb/attn/run.py tile ROWS=4
+client.read  | REPO=merge/runs/s6 HBF=read NPU=slice CASE=first | python3 tb/hbf_client/run.py experts ROWS=2 BANK_LG=4
+m4.now_v41f  | REPO=merge/runs/s6 MODEL=v41f LAYERS=4 EXPERTS=26 ATT=0.18,0.45 STAGE=1 RING=0.5 TOK=2 NAME=now_v41f | python3 tb/run.py m4 ROWS=2 HA_W=17
+m4.now_m4    | REPO=merge/runs/s6 MODEL=m4 LAYERS=4 EXPERTS=8 ATT=0,0.235 STAGE=1 RING=0.5 TOK=2 NAME=now_m4 | python3 tb/run.py m4 ROWS=2 HA_W=17
+m4.3us       | REPO=merge/runs/s6 PACK=32 SEQ=1 ATT=0,0.235 STAGE=1 RING=0.5 LAYERS=4 EXPERTS=8 TOK=2 TR=3000 NAME=3us_seq1 | python3 tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21
+eng.dispatch | REPO=merge/runs/s6 | python3 tb/engine/run.py dispatch NCH=2 ROWS=4
+ecc.hold0    | REPO=merge/runs/s6 HOLD=0 | python3 tb/hbf_ecc/run.py func
+ecc.stat     | REPO=merge/runs/s6 | python3 tb/hbf_ecc/run.py stat
+eng.engine   | REPO=merge/runs/s6 | python3 tb/engine/run.py engine NCH=2 ROWS=4
+stage.all2   | REPO=merge/runs/s6 | bash merge/stage_all.sh
+link.lanes   | REPO=merge/runs/s6 | python3 tb/link/run.py lanes
+adp.phy      | REPO=merge/runs/s6 | python3 tb/ucie/adapter/run.py phy
+adp.plain    | REPO=merge/runs/s6 | python3 tb/ucie/adapter/run.py plain
+adp.link     | REPO=merge/runs/s6 | python3 tb/ucie/adapter/run.py link
+blk.reset    | REPO=merge/runs/s6 | python3 tb/hbf_blk/run.py reset PL_LG=4
+wr.rate      | REPO=merge/runs/s6 | python3 tb/hbf_wr/run.py rate
+blk.size     | REPO=merge/runs/s6 | python3 tb/hbf_blk/run.py size PL_LG=7
+blk.wear     | REPO=merge/runs/s6 | python3 tb/hbf_blk/run.py wear PL_LG=4
+boot.nand    | REPO=merge/runs/s6 | python3 tb/hbf_boot/run.py nand PL_LG=6
+boot.full    | REPO=merge/runs/s6 | python3 tb/hbf_boot/run.py full PL_LG=4 BLK_LG=3
+csr.bugs     | REPO=merge/runs/s6 MINUTES=90 | python3 tb/hbf_csr/mutate.py

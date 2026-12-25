@@ -1,0 +1,83 @@
+<!-- model/whole_step.py and model/explore.py write the two tables; change the rest here. -->
+
+# How long a whole decode step takes
+
+A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit and no simulation has run a whole step yet.
+
+<!-- steps -->
+| 128 requests of 294,000 tokens | MiniMax M4, tok/s per user | per package | TB/s per stack | DeepSeek-V4.1-Flash, tok/s per user | per package | TB/s per stack |
+|---|---|---|---|---|---|---|
+| Upper limit (`package_model.py`) | 31.2 | 3,991 | 2.86 | 128.4 | 16,437 | 2.65 |
+| The same work, all of it at once | 30.1 | 3,851 | 2.76 | 111.6 | 14,285 | 2.30 |
+| **Base case: work in its real order** | 29.8 | 3,818 | 2.74 | 98.1 | 12,555 | 2.02 |
+| Experts in spare HBM | 31.8 | 4,070 | 2.71 | 101.3 | 12,968 | 1.33 |
+| With new requests | 25.7 | 3,296 | 2.36 | 75.0 | 9,601 | 1.55 |
+| 3 µs to read a page, 114 planes that fit on a die | 24.9 (85 requests) | 2,114 | 2.28 | 92.9 | 11,895 | 1.92 |
+| Compute die and flash stacks from the slow corner | 15.8 | 2,022 | 1.45 | 64.1 | 8,210 | 1.32 |
+| For hours, flash at 85 °C (0.60 TB/s per stack at most) | 6.5 | 833 | 0.60 | 29.1 | 3,719 | 0.60 |
+| For hours at 85 °C, experts in spare HBM (0.60 TB/s per stack at most) | 7.0 | 897 | 0.60 | 90.8 | 11,623 | 0.51 |
+| For hours at 105 °C (0.90 TB/s per stack at most) | 9.7 | 1,236 | 0.89 | 43.2 | 5,526 | 0.89 |
+| For hours at 85 °C, eight stacks of 8 dies, 4 HBM4 (1.20 TB/s per stack at most) | 24.8 (96 requests) | 2,385 | 1.14 | 81.4 | 10,420 | 0.84 |
+<!-- end of steps -->
+
+Every row, with its planes, its GiB per stack, its number of requests and what holds it up most, is in `results/whole_step.json`. The rows "for hours" let a stack read no faster than heat allows, on average over every layer. An average over a whole step would not do, because a step at full speed heats the flash above its limit. The rates are calculated with two independent programs; nothing is measured. At 105 °C data last about 5 hours. Blocks with experts are written again within half an hour anyway, because reads disturb them. But the maker of the flash has to confirm how many reads and writes a block stands at that temperature.
+
+## Which package keeps its speed for hours
+
+<!-- packages -->
+| For hours at 85 °C | MiniMax M4, tok/s per user | life in years | tok/s per user for 5 years | DeepSeek-V4.1-Flash, tok/s per user | life in years | tok/s per user for 5 years | Interposer |
+|---|---|---|---|---|---|---|---|
+| 4 stacks of 16 dies, 8 HBM4 | 7.0 | 1.4 / 11.4 | 2.0 / 7.0 | 90.8 | 1.7 / 13.4 | 32.9 / 90.8 | 4,956 mm² |
+| 6 stacks of 16 dies, 6 HBM4 | 9.8 | 1.4 / 11.5 | 2.8 / 9.8 | 79.7 | 1.6 / 12.8 | 25.5 / 79.7 | 5,460 mm² |
+| 8 stacks of 16 dies, 4 HBM4 | 12.8 (110 requests) | 1.4 / 11.6 | 3.7 / 12.8 | 68.7 | 1.6 / 12.8 | 22.0 / 68.7 | 5,460 mm² |
+| 8 stacks of 12 dies, 4 HBM4 | 17.4 (110 requests) | 0.8 / 6.4 | 2.8 / 17.4 | 87.9 | 1.0 / 7.7 | 17.2 / 87.9 | 5,460 mm² |
+| 8 stacks of 8 dies, 4 HBM4 | 25.0 (110 requests) | 0.4 / 3.0 | 1.9 / 14.5 | 88.2 | 0.6 / 5.0 | 11.5 / 81.5 | 5,460 mm² |
+<!-- end of packages -->
+
+Every row is the fastest package with so many stacks: HBM4 of 36 GB, one or two expert tiles per flash channel (today's circuit has two; one that does the work of both is only calculated), as many attention tiles as have a place beside them, with or without experts in HBM. The first number of a pair is for the flash as built (blocks of 1,024 pages that stand 0.5 million reads), the second for published values (256 pages, 1 million reads). The columns "for 5 years" slow the package down until its flash lives that long.
+
+- **MiniMax M4** reads nearly all its experts from flash. For hours it needs many stacks with few dies. Eight stacks of 8 dies hold no more flash than today's four of 16 but read it four times as fast, so they wear out four times as soon.
+- **DeepSeek-V4.1-Flash** has most of its experts in spare HBM when the flash has to stay cool. The package of today remains the fastest.
+- As built, wear is a harder limit than heat for every package. The size of a block and the reads that it stands decide how fast a package may be for years.
+- Stacks of 8 dies need two UCIe modules in each of the four groups at the edge of the die, a new floor plan of the compute die, and a larger interposer than today's package.
+
+All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.json`.
+
+## What it counts
+
+- **Order.** A layer is a chain: matrix products and attention on the FP8 tiles, then a program on the vector tiles, then the next product. Each part waits for its operands. Up to four groups of requests pass through the chain at the same time. The experts of the next layer come from flash meanwhile and wait in a ring in HBM until the router has chosen.
+- **Shapes.** A product is cut into rectangles of tiles and whole rounds of requests; outputs are filled up to 32, 64 or 128. This is why 128 tiles do not work all the time.
+- **HBM.** The rates that the circuit of the controller reached, the share it gave attention while the ring was filling, and at most half a layer or 128 half experts in the ring.
+- **Two dies.** The fixed weights stand in one place, small matrices in both dies. Operands and results cross at 236 GB/s each way.
+- **End of a step.** Output matrix for every token that is computed (15 per request with M4), draft model, 60 µs for the control processors.
+- **Other work of the flash.** Blocks that are written again after too many reads, and new keys and values. They go into the pauses of the reads; what does not fit makes the step longer.
+- **Crowded experts.** Every token chooses its experts at random. An expert with more than 32 tokens (16 with 8-bit inputs) is computed again from HBM, and the busiest stack ends the layer.
+- **Room.** Requests that fit into HBM and flash, blocks that fit on the compute dies, stacks that fit on the interposer.
+
+## What it leaves out
+
+- The first pass over a long prompt. The row "with new requests" adds 650 new input tokens for every 770 tokens of an answer ([trace](https://arxiv.org/abs/2612.09588), section 8.1).
+- Second reads after errors, refresh of old data, and channels that differ from each other: the slowest one would set the time.
+- Attention that waits longer than the measured shares of HBM say, when all parts run together for the first time.
+
+Assumed or calculated, not measured: 0.8 µs between two parts of a chain, 95 % of the cycles for a tile that has its operands, 3 ms to erase a block, and the network on the compute die, which is not built. The accepted tokens per step are published values; for M4 they come from a simulation (4.16) and were measured between 4.23 and 4.6.
+
+## How far it is tested
+
+`python model/whole_step.py --check` runs these tests on all model files and ends with an error if one fails:
+
+- The experts take as long as in `model/channel.c`, within 1.5 %, with two expert tiles per flash channel and with one. That program meets every run of the circuit of one channel within 2.2 %. The circuit has two tiles; no circuit with one is built.
+- With everything but the flash free, the flash never waits (0.2 %). With all work at once, the step meets `package_model.py` within 6 %; the difference is tiles that are not filled, which that model does not know.
+- More of any part never makes a step longer (0.15 %), and half of it never shorter. A longer pause between two layers never makes it shorter.
+- Writes of the flash, the heat limit and stacks of 8 dies change the step by what they take.
+- Six errors are planted, one after the other. Each of them is found.
+
+## Other models, other packages
+
+A model is one file: its layers, its experts, what it keeps per token. `model/step/models/` holds the public ones that we described and, in `future/`, some that do not exist yet. `model/step/format.toml` explains every field; a new kind of layer is written down as a list of its products and reads. Every part of the package can be changed on the command line:
+
+```
+python model/whole_step.py kimi-k3 ctx=32000 requests=64 flash=6 hbm=6 fp4=1 tiles=80 tr=3 planes=96
+```
+
+`python model/explore.py kimi-k3` prints the packages of the table above for any model file. Without a name, `model/explore.py` searches through thousands of packages for MiniMax M4 and DeepSeek-V4.1-Flash with the fast model and calculates the best ones again with this one (`results/explore.json`). The fast model knows only these two.

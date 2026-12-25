@@ -14,6 +14,7 @@ import math, sys
 from pathlib import Path
 
 TWO_PORTS, SLOWER = 1.5, 1.15                   # assumptions, see above
+REST = 0.03                                     # assumption: what the clock costs a memory that neither reads nor writes, as a part of one access
 CELL = {"TT": 1.0, "SS": 1.52, "FF": 0.72}      # delay against typical: the ratios of our FP4 row between the same corners
 VOLT = {"TT": (0.7, 25), "SS": (0.63, 100), "FF": (0.77, 0)}
 GRID = 0.048                                    # pitch of metal 4
@@ -62,7 +63,7 @@ def lef(name, words, bits, mask):
 def lib(name, words, bits, mask, corner):
     w, h = size(words, bits, mask); aw = math.ceil(math.log2(words)); v, t = VOLT[corner]
     tco, su, ho = 0.218 * SLOWER * CELL[corner], 0.050 * CELL[corner], 0.050 * min(1, CELL[corner])
-    e = 1.345 * bits / 128 * SLOWER                     # energy of one access as in the kit's file, scaled with the bits
+    e = 1.345 * bits / 128 * SLOWER                     # energy of one access as in the kit's file, scaled with the bits; reading and writing count one each
     cons = lambda kind, val: (f"timing() {{ related_pin : clk; timing_type : {kind}; rise_constraint(scalar) {{ values(\"{val:.3f}\"); }} "
                               f"fall_constraint(scalar) {{ values(\"{val:.3f}\"); }} }}")
     both = cons("setup_rising", su) + "\n      " + cons("hold_rising", ho)
@@ -78,7 +79,8 @@ def lib(name, words, bits, mask, corner):
             f"  cell({name}) {{\n    area : {w * h:.3f}; interface_timing : true; cell_leakage_power : {128.9 * words * bits / 262144 * TWO_PORTS:.3f};\n"
             f"    memory() {{ type : ram; address_width : {aw}; word_width : {bits}; }}\n"
             f"    pin(clk) {{ direction : input; capacitance : 0.025; clock : true; min_period : {0.157 * 2 * CELL[corner]:.3f};\n"
-            f"      internal_power() {{ rise_power(scalar) {{ values(\"{e:.3f}\"); }} fall_power(scalar) {{ values(\"{e:.3f}\"); }} }} }}\n" +
+            + "".join(f"      internal_power() {{ when : \"{w}\"; rise_power(scalar) {{ values(\"{e * n:.4f}\"); }} fall_power(scalar) {{ values(\"{e * n:.4f}\"); }} }}\n"
+                      for w, n in (("re & we", 2), ("re & !we", 1), ("!re & we", 1), ("!re & !we", REST))) + "    }\n" +
             pin("we") + pin("re") + bus("waddr", "ADDR") + bus("raddr", "ADDR") + bus("wdata", "DATA") + (bus("wmask", "DATA") if mask else "") +
             f"    bus(rdata) {{ bus_type : DATA; direction : output; max_capacitance : 0.500;\n      memory_read() {{ address : raddr; }}\n"
             f"      timing() {{ related_pin : clk; timing_type : rising_edge; timing_sense : non_unate;\n        cell_rise(scalar) {{ values(\"{tco:.3f}\"); }} cell_fall(scalar) {{ values(\"{tco:.3f}\"); }}\n"

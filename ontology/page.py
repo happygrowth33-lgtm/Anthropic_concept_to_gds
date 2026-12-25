@@ -8,6 +8,7 @@ entry of TEXT, so a number in the text cannot drift from the run it came from. /
 charts draw.
 """
 import base64
+import html as web
 import json
 import re
 import subprocess
@@ -19,11 +20,14 @@ ROOT = HERE.parent
 RES = ROOT / "results"
 
 graph = json.loads((HERE / "graph.json").read_text())
+for o in graph["objects"]:                        # the page shows a value that only compares beside the ones that count
+    if o["type"] == "metric":
+        o["reference"], o["measures"] = bool(o.get("compares")), o.get("measures", []) + o.get("compares", [])
 obj = {o["id"]: o for o in graph["objects"]}
 load = lambda name: json.loads((RES / name).read_text())
 sys.path.insert(0, str(ROOT / "model"))
 from explore import HBF_GB, NAND, PE, PE_MACS, PJ_WIRE   # noqa: E402
-from package_model import MODELS, roof_points   # noqa: E402
+from package_model import F8, MODELS, roof_points   # noqa: E402
 
 
 def pick(rows, **want):
@@ -36,7 +40,7 @@ def pick(rows, **want):
 roof = {m: roof_points(m) for m in MODELS}
 explore = load("explore.json")
 base = [{k: r[k] for k in ("model", "n", "nand", "split", "pins", "fails", "hbf_fill", "hbm_need", "util", "stack_tbs", "tok_s_user", "tok_s", "roof_user", "step_ms", "watt", "memory_watt", "mj_token", "hbf_stack_watt", "fp4_pflops")}
-        for r in explore if (r["hbf"], r["hbm"], r["f8"], r["ctx"]) == (4, 8, 2.5, 294)]
+        for r in explore if (r["hbf"], r["hbm"], r["f8"], r["ctx"]) == (4, 8, F8, 294)]
 space = {m: [[[r["hbf"], r["hbm"], r["f8"], r["n"], r["nand"], r["tok_s_user"], r["tok_s"], r["util"], r["memory_watt"], r["pins"], int(bool(r.get("pareto")))]
               for r in explore if not r["fails"] and r["ctx"] == 294 and r["model"] == m and r["split"] == s] for s in (0, 1)] for m in MODELS}
 # published serving speeds: M4 report, section 3; DeepSeek's decode chart, 128 requests per GPU
@@ -45,12 +49,12 @@ PUB = {"m4": ("1,589", "Ascend 950DT, 100 tok/s per user"), "v41f": ("about 23,9
 models = {k: dict(gb=round(m.model_b / 1e9), extra=round(m.flash_extra / 1e9), stacks=-int(-(m.model_b + m.flash_extra + 128 * m.kv_flash(294)) // (HBF_GB * 1e9)),
                   fixed=round(m.fixed_w / 1e9, 1), kv=round(m.kv(294) / 1e9, 2), kvf=round(m.kv_flash(294) / 1e9, 3),
                   room=int((4 * HBF_GB * 1e9 - m.model_b - m.flash_extra) // m.kv_flash(294)) if m.kv_flash(294) else None, qtok=m.qtok, topk=m.topk, accept=m.accept, slot=round(m.model_b / m.experts / 1e9, 3), pub=PUB[k]) for k, m in MODELS.items()}
-small = {k: min((r for r in explore if (r["model"], r["n"], r["nand"], r["ctx"], r["f8"], r["split"]) == (k, 128, "2us", 294, 2.5, 0) and not r["fails"]), key=lambda r: (r["interposer"], r["hbf"] + r["hbm"]))
+small = {k: min((r for r in explore if (r["model"], r["n"], r["nand"], r["ctx"], r["f8"], r["split"]) == (k, 128, "2us", 294, F8, 0) and not r["fails"]), key=lambda r: (r["interposer"], r["hbf"] + r["hbm"]))
          for k in MODELS}
-dropped = {}                                      # reason: HBF or HBM too small, or no room at the die edge
+dropped = {}                                      # reason: HBF or HBM too small, no room at the die edge or on the compute dies
 for r in explore:
     for f in r["fails"] if r["split"] == 0 else ():
-        f = f[:3] if f[:3] in ("HBF", "HBM") else "edge"
+        f = f[:3] if f[:3] in ("HBF", "HBM") else "area" if f == "compute die area" else "edge"
         dropped[f] = dropped.get(f, 0) + 1
 
 # ---------------------------------------------------- one channel over time, 5 us means
@@ -81,23 +85,42 @@ url = subprocess.run(["git", "-C", ROOT, "remote", "get-url", "origin"], capture
 repo = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
 repo = f"https://github.com/{repo[1]}" if repo else None
 
-keep = {"source": ("name", "url", "read", "gave"), "decision": ("name", "by", "at", "quote", "quote_en", "effect", "before", "after", "moved"),
-        "requirement": ("name", "why", "formula", "target", "unit", "status", "derived_from", "changed_by", "satisfied_by"),
-        "component": ("name", "does", "state", "changed_by"), "scenario": ("name", "origin", "tr_us", "planes", "derived_from"),
-        "metric": ("name", "unit", "basis", "value", "target", "ok", "measures", "under", "evidence", "reference", "below", "file"),
+keep = {"source": ("name", "url", "read", "gave"), "decision": ("name", "by", "at", "quote", "quote_en", "effect", "before", "after", "moved", "open"),
+        "requirement": ("name", "why", "formula", "target", "unit", "status", "because", "older", "derived_from", "changed_by", "waits_for", "satisfied_by"),
+        "component": ("name", "does", "state", "changed_by"), "scenario": ("name", "origin", "tr_us", "planes", "derived_from"), "load": ("name",), "workload": ("name",),
+        "metric": ("name", "unit", "basis", "value", "target", "ok", "state", "pending", "measures", "under", "evidence", "reference", "below", "file"),
         "verification": ("name", "command", "found")}
-data = dict(obj={t: [{"id": o["id"], **{k: o[k] for k in ks + ("short",) if k in o}} for o in graph["objects"] if o["type"] == t] for t, ks in keep.items()},
+data = dict(obj={t: [{"id": o["id"], **{k: o[k] for k in ks + ("short",) if o.get(k) not in (None, [])}} for o in graph["objects"] if o["type"] == t] for t, ks in keep.items()},
             nand={k: round(v * 0.016, 3) for k, v in NAND.items()}, peak=round(PE * PE_MACS * 2 / 1e3, 1),    # TB/s per stack; TFLOPS per stack at 1 GHz
-            repo=repo, roof=roof, base=base, space=space, models=models, small=small, open=load("open_models.json"), stack_gb=HBF_GB, dropped=dropped, designs=sum((r["ctx"], r["split"]) == (294, 0) for r in explore),
+            repo=repo, f8=F8, roof=roof, base=base, space=space, models=models, small=small, open=load("open_models.json"), stack_gb=HBF_GB, dropped=dropped, designs=sum((r["ctx"], r["split"]) == (294, 0) for r in explore),
             off=trace(0.235, 0), on=trace(0.235, 1), shots=shots,
             behind=load("link_slice.json"),
             link=[r | dict(spec=round(r["modules"] * r["gts"] * 6 / 1000, 3)) for r in load("link_stack.json")])      # a x64 module carries 64 lanes x 75 %
 
 
-TEXT = {"wire_pj": PJ_WIRE, "wire_low": 0.15 / PJ_WIRE, "wire_high": 0.25 / PJ_WIRE}      # pJ per bit and mm, and how far the literature lies above it
+known = {o["id"] for os in data["obj"].values() for o in os}
+if lost := {i for os in data["obj"].values() for o in os for k in ("under", "measures", "evidence", "derived_from", "changed_by", "waits_for", "satisfied_by") for i in o.get(k, []) if i not in known}:
+    sys.exit(f"the page would not know the names of {', '.join(sorted(lost))}")
+
+# ------------------------------------------------------------- the specification, statement by statement
+sys.path.insert(0, str(HERE))
+from coverage import NAMES, said   # noqa: E402
+needs, count = [o for o in graph["objects"] if o["type"] == "need"], {}
+for o in needs:
+    for k, n in o.get("count", {}).items():
+        count[k] = count.get(k, 0) + n
+if not needs or not count:
+    sys.exit("graph.json has no requirements of the specification: run python ontology/build.py")
+SPEC = {"spec_statements": str(sum(count.values())), "spec_needs": str(len(needs)), "spec_said": said(count),
+        "spec_rows": "\n".join("<tr>" + "".join(f"<td>{web.escape(str(x))}</td>" for x in (o["at"], o["text"], NAMES.get(o["state"], o["state"]) + (f": {o['why']}" if o["state"] in ("out", "part") else ""),
+                                                                                      said(o.get("count", {})))) + "</tr>" for o in needs)}
+
+TEXT = {"f8": F8, "wire_pj": PJ_WIRE, "wire_low": 0.15 / PJ_WIRE, "wire_high": 0.25 / PJ_WIRE}      # pJ per bit and mm, and how far the literature lies above it
 
 
 def value(m):
+    if m[1] in SPEC:
+        return SPEC[m[1]]
     if m[1] in TEXT:
         return format(TEXT[m[1]], m[2])
     o = obj[m[1]]

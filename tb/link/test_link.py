@@ -4,12 +4,15 @@ Every test ends in link_lib.check (requests, data, responses, order, compared on
 both sides of the link and against the contents of the addressed memory) and
 check_credits (read from the flits).
 """
+import os
+
 import cocotb
 import numpy as np
 from cocotb.triggers import RisingEdge, Timer
 
 from link_lib import *
 
+WITH_REGISTERS = [1] if os.environ.get("HOST") == "model" else [0, 1]      # sides, 0: the NPU's
 HIGH = 1 << 35                                      # writes stay in the upper half, reads below
 
 
@@ -26,10 +29,11 @@ def random_cmds(rng, n, high=False, gap=0, single=0.3):
 
 
 @cocotb.test()
-async def bring_up(dut):
-    """No die says ready before it has heard from the other one; early requests wait and are not lost."""
+@cocotb.parametrize(late=[0, 1])
+async def bring_up(dut, late):
+    """No die says ready before it has heard from the other one, whose flits come before the own FDI is Active; early requests wait and are not lost."""
     lat = 30
-    await reset(dut, wait_up=False, cfg_lat=lat, cfg_skew=100)
+    await reset(dut, wait_up=False, cfg_lat=lat, cfg_skew=100, cfg_late=late, cfg_fill=1)
     ar = [pages(8, p) for p in range(4)]
     none = [cmds(0)] * 4
     since = await start(dut, ar, none)
@@ -50,25 +54,64 @@ async def bring_up(dut):
     check(log, ar, none)
     check_credits(log)
     assert not int(dut.err_seen.value)
-    for side in range(2):
+    for side in WITH_REGISTERS:
         assert await csr(dut, side, 0x00) == 0x00010000, "version register"
         for p in range(4):
             assert await csr(dut, side, 0x20 + 0x18 * p) == 0xFFFF, "burst limits"
         assert await csr(dut, side, 0x04) == 0x800 | DEPTH["CREDIT_GAP"] << 12, "flit mode"
         init = await csr(dut, side, 0x08)
         assert init & 0b1100 == 0b0100, f"side {side} is not activated: {init:x}"
-        # what software writes is kept
-        assert await csr(dut, side, 0x0C) == 0      # interrupt masks
-        await csr(dut, side, 0x0C, 0x7FC)
-        assert await csr(dut, side, 0x0C) == 0x7FC and await csr(dut, 1 - side, 0x0C) in (0, 0x7FC)
+        # what software writes is kept, but not where it would hide errors (interrupt masks) or hold requests (check of response IDs)
+        for addr in [0x0C] + [0x34 + 0x18 * p for p in range(4)]:
+            await csr(dut, side, addr, 0x4007FC)
+            assert await csr(dut, side, addr) == 0, f"software has changed register {addr:#x}"
+        await csr(dut, side, 0x1C, 0x50003)         # a timer that is not used
+        assert await csr(dut, side, 0x1C) == 0x50003
+
+
+@cocotb.test()
+async def starts(dut):
+    """300 starts: either side up to 80 cycles late, so that the first flits come before or after the own FDI is Active, wires of 1 to 60
+    cycles, with and without empty flits in the idle cycles. Every tenth time some pages are read as well."""
+    rng = np.random.default_rng(16)
+    for n in range(300):
+        case = dict(cfg_lat=int(rng.integers(1, 61)), cfg_skew=int(rng.integers(0, 81)), cfg_late=int(rng.integers(2)), cfg_fill=int(rng.integers(2)))
+        try:
+            await reset(dut, **case)
+            if n % 10 == 0:
+                check(*await play(dut, [pages(2, p) for p in range(4)]))
+        except AssertionError as e:
+            raise AssertionError(f"start {n}, {case}: {e}") from None
+        assert not int(dut.err_seen.value) and not int(dut.link_down.value)
+
+
+@cocotb.test(skip=WITH_REGISTERS != [0, 1])
+async def second_session(dut):
+    """Software ends the session at both ends and starts another one, four times, with empty flits all the time."""
+    await reset(dut, cfg_lat=20, cfg_fill=1)
+    rng = np.random.default_rng(17)
+    for n in range(4):
+        check(*await play(dut, [random_cmds(rng, 40) for p in range(4)], [random_cmds(rng, 20, high=True) for p in range(4)]))
+        for what, order, bit in (("stopped", 2, 3), ("activated", 1, 2)):
+            for side in (n % 2, 1 - n % 2):
+                await csr(dut, side, 0x08, order)
+            for side in (0, 1):
+                for _ in range(300):
+                    if await csr(dut, side, 0x08) >> bit & 1:
+                        break
+                else:
+                    assert False, f"session {n}: side {side} is not {what}: {await csr(dut, side, 0x08):x}"
+    check(*await play(dut, [pages(10, p) for p in range(4)]))
+    assert not int(dut.err_seen.value) and int(dut.link_ready.value) == 3
 
 
 @cocotb.test()
 async def registers_before_the_link(dut):
     """The other die never answers: software can still read why, and nothing is taken from the AXI ports."""
     await reset(dut, wait_up=False, cfg_skew=255, cfg_lat=255)
-    assert await csr(dut, 0, 0x00) == 0x00010000
-    assert await csr(dut, 0, 0x08) & 0b100 == 0 and int(dut.link_ready.value) == 0, "read too late to prove anything"
+    first = WITH_REGISTERS[0]
+    assert await csr(dut, first, 0x00) == 0x00010000
+    assert await csr(dut, first, 0x08) & 0b100 == 0 and int(dut.link_ready.value) == 0, "read too late to prove anything"
     assert await csr(dut, 1, 0x38) == 0xFFFF
     for _ in range(3000):
         await RisingEdge(dut.clk)
@@ -117,13 +160,56 @@ async def same_id_in_order(dut):
 @cocotb.test()
 async def deep_memory(dut):
     """A slow memory: all 64 page slots of a lane are in service at the base die at the same time."""
-    await reset(dut, cfg_mlat=1500, cfg_ilv=8, cfg_mjit=100)
+    await reset(dut, cfg_mlat=1500, cfg_ilv=8, cfg_mjit=100, cfg_max_rd=1000, cfg_same_id=1)       # the NPU asks for more than that
     log, ar, aw = await play(dut, [pages(150, p) for p in range(4)])
     check(log, ar, aw)
     for p in range(4):
         first = port(log.d_r, p)["t"][0]
         n = int((port(log.d_ar, p)["t"] < first).sum())
         assert n == 64, f"port {p}: {n} reads in service at the base die"
+
+
+@cocotb.test()
+async def page_in_single_writes(dut):
+    """One page per port, written line by line, and not one answer before its last line is there: 64 open writes per port.
+
+    Software has tried to switch on the core's check of response IDs, which would hold the 33rd write at the NPU."""
+    await reset(dut, cfg_mlat=5000)
+    for side in WITH_REGISTERS:
+        for p in range(4):
+            await csr(dut, side, 0x34 + 0x18 * p, 1 << 22)
+    ar, aw = [cmds(0)] * 4, [singles(64, p, first=HIGH >> 14) for p in range(4)]
+    since = await start(dut, ar, aw)
+    await finish(dut, ar, aw, quiet=12000)
+    log = await logs(dut, since)
+    check(log, ar, aw)
+    check_credits(log)
+    for p in range(4):
+        first = port(log.d_b, p)["t"][0]
+        n = [int((port(x, p)["t"] < first).sum()) for x in (log.d_aw, log.d_w)]
+        assert n == [64, 64], f"port {p}: {n} addresses and lines at the base die before the first answer"
+    assert not int(dut.err_seen.value)
+
+
+@cocotb.test()
+async def many_open_writes(dut):
+    """200 single writes to four pages in turns through one port, and nothing is answered before all have arrived.
+
+    hbf_wr_core answers a write only when its page is complete, so the link must not limit the open ones: with a limit of
+    128 the four pages of 64 lines would never fill up."""
+    n = 200
+    await reset(dut, cfg_mlat=2500, cfg_max_wr=1000)
+    k = np.arange(n)
+    aw = [cmds(n if p == 1 else 0) for p in range(4)]
+    aw[1]["id"] = ((k % 4) << 6) | (k // 4)
+    aw[1]["addr"] = HIGH + (k % 4).astype(np.uint64) * np.uint64(4096) + (k // 4).astype(np.uint64) * np.uint64(64)
+    since = await start(dut, [cmds(0)] * 4, aw)
+    await finish(dut, [cmds(0)] * 4, aw, quiet=6000)
+    log = await logs(dut, since)
+    check(log, [cmds(0)] * 4, aw)
+    check_credits(log)
+    first = log.d_b["t"][0]
+    assert int((log.d_aw["t"] < first).sum()) == n and int((log.d_w["t"] < first).sum()) == n, "not all writes were open at once"
 
 
 async def random_run(dut, seed, n=220, **kw):
@@ -154,6 +240,21 @@ async def random_stalls(dut):
 async def random_slow_npu(dut):
     """Read data and responses are hardly taken: the buffers fill up, the credits run out."""
     log = await random_run(dut, 12, n=120, hr_pm=[850, 0, 850, 500])
+
+
+@cocotb.test()
+async def responses_wait(dut):
+    """The NPU takes no response for a while: no more of them leave the base die than the NPU has places for."""
+    await reset(dut, cfg_mlat=5, cfg_ilv=2, cfg_max_wr=1000, b_pm=1000)
+    ar, aw = [cmds(0)] * 4, [singles(150, p, first=HIGH >> 14) for p in range(4)]
+    since = await start(dut, ar, aw)
+    await Timer(1500, "ns")
+    assert max(int(dut.n_b[p].value) for p in range(4)) == 0, "the test did not hold anything back"
+    await configure(dut, b_pm=0)
+    await finish(dut, ar, aw)
+    log = await logs(dut, since)
+    check(log, ar, aw)
+    check_credits(log)
 
 
 @cocotb.test()
@@ -266,17 +367,23 @@ async def retrain(dut):
 
 
 @cocotb.test()
-async def link_lost(dut):
-    """A dead link is reported on both dies and stays reported; a reset brings it back."""
-    await reset(dut, cfg_mlat=10)
+@cocotb.parametrize(state=[10, 9, 12, 0])
+async def link_lost(dut, state):
+    """A dead link is reported on both dies within four cycles and stays reported, whatever software has written; a reset brings it back.
+
+    The FDI shows LinkError, LinkReset, Disabled or Reset."""
+    await reset(dut, cfg_mlat=10, cfg_lost=state)
+    for side in WITH_REGISTERS:
+        await csr(dut, side, 0x0C, 0x7FC)           # all interrupts of the core masked, if it could
     ar, none = [pages(100, p) for p in range(4)], [cmds(0)] * 4
     await start(dut, ar, none)
     await Timer(500, "ns")
     dut.do_linkerror.value = 1
     await RisingEdge(dut.clk)
     dut.do_linkerror.value = 0
-    await Timer(50, "ns")
-    assert int(dut.link_down.value) == 3 and int(dut.link_ready.value) == 0
+    for _ in range(5):                              # one of them until the FDI shows it
+        await RisingEdge(dut.clk)
+    assert int(dut.link_down.value) == 3 and int(dut.link_ready.value) == 0, f"down {dut.link_down.value}, ready {dut.link_ready.value}"
     await Timer(500, "ns")
     assert int(dut.link_down.value) == 3 and int(dut.link_ready.value) == 0
     await reset(dut, cfg_mlat=10)
@@ -286,7 +393,7 @@ async def link_lost(dut):
 
 
 @cocotb.test()
-@cocotb.parametrize(lat=[1, 40, 90], skew=[0, 7])
+@cocotb.parametrize(lat=[1, 40, 90], skew=[-7, 7])
 async def other_latencies(dut, lat, skew):
     """Short and long wires, the dies not coming up at the same moment."""
-    await random_run(dut, 100 + lat, n=60, cfg_lat=lat, cfg_skew=min(skew, lat))
+    await random_run(dut, 100 + lat, n=60, cfg_lat=lat, cfg_skew=abs(skew), cfg_late=int(skew > 0))

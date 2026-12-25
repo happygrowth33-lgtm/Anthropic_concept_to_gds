@@ -1,0 +1,69 @@
+# blk: block management of one host channel of the HBF base die (`hbf_blk*`) and the way of all commands to the core dies (`hbf_cmd`)
+
+What it does, in one paragraph: 128 planes, 64 host blocks and 4 spare ones per plane. `hbf_blk` turns host blocks into physical blocks (fixed 2 cycles), counts erases and reads of every physical block, chooses the least worn free block for each rewrite, keeps the old contents readable during a rewrite (KEEP), does zone swap, Secure Erase, clear and release, and repairs its tables after every reset (walk). `hbf_cmd` is the only driver of the command pins. Read first: `docs/notes/notes_hbf_blk.md` (table of block states, interfaces, times), then the head comment of `rtl/hbf/hbf_blk_eng.sv`.
+
+## 1. What I own (md5, first 8 digits)
+- FINAL circuits, the same in the repository folder and in the frozen common set: `rtl/hbf/` hbf_blk 2b31eb90, hbf_blk_core a8eceb2d, hbf_blk_eng 01037ce5, hbf_blk_look 5a4d4271, hbf_blk_rdc 949db1b8, hbf_blk_ram 1d384afe, hbf_rr 8a10a616.
+- `rtl/hbf/hbf_cmd.sv`: TWO forms. Frozen set (this one is the chip): 2f098b04, one data bus for both core-die channels and parameter MR_LAT (cycles from mp_valid to mr_phys, 2). Repository folder until the merge: b0a56fda. I have read 2f098b04 line by line: at MR_LAT = 2 it does the same cycle by cycle.
+- Bench `tb/hbf_blk/`: run.py b156aa05, bench.py db3147cf, model.py 82db5adb, start.py 77aec9d4, fields.py a9e242bb, test_hbf_blk.py 4081e557 (28 tests), test_hbf_reset.py 99bbda82 (3), test_hbf_size.py bf0baa9a (3), test_hbf_wear.py 0962928c (1), test_hbf_cmd.py d18861d2 (8), mutate.py f0ac819f (75 planted faults), synth.py 6b5214ef. The frozen set has its own run.py, mutate.py, test_hbf_cmd.py, tb_hbf_cmd.sv (for the new hbf_cmd); all other bench files are equal.
+- Results: `results/hbf_blk_{tests,bugs,cover,times,wear,synth}.json`. `python tb/hbf_blk/run.py stale` lists stored rows that belong to older files.
+
+## 2. State (25 Dec, 22:45 UTC; nothing of mine is running any more)
+Finished on the final files, no failure (rows in `results/hbf_blk_tests.json`, sources 6aac6ece):
+- all 28 tests with 3 seeds: 84 of 84; `resets` 10 seeds; `random|resets|settings` seeds 11-14: 16 of 16; `random|settings_at` seeds 4-10: 14 of 14.
+- random mixes of the whole traffic (`any_mix`, three mixes per seed): 17 seeds at 16 planes x 8+2 blocks x 8 pages, 6 seeds with one spare block, 4 seeds at 32 planes x 16+3 x 16 pages.
+- the design as the synthesis reads it beside the RTL, small size: 9 of 9 tests, 239 registers, 0 differences, 2,685 of 3,298 bits seen at 0 and 1, then 1,000,000 clocks of random inputs, 0 differences (`work/hbf_blk/read/result.json`).
+- the same at FULL SIZE (22:30): the final circuit beside the design that layout v3 was made from, all three tests of the kind `size` (walk, bitmap, all questions, zone swap, Secure Erase of 4 zones): 3 of 3, 997,788 clocks, 336 registers, 0 differences, all 25 times equal to `results/hbf_blk_times.json`. 2,208 of 5,418 bits were seen at 0 and at 1, 34 registers never moved (list in `work/hbf_blk/read/result_full.json`: settings, copies of outputs, the queue of refresh reports); no random inputs in this run.
+- all 105 registers without a reset filled with random numbers during every reset (`work/hbf_blk/scramble.py`): 15 of 15 runs pass.
+- Layout `hbf_blk_asap7_1000_cg_v3` (logic of today's files): accepted, 1,094 MHz typical, 738 slow, hold met at three corners, netlist = RTL proved in 14,794 functions. NOT clean: 11,596 rule markers of the kit (1,577 on wires), in the strict set hold is missed by up to 28.3 ps. It was made from the `hbf_blk_eng.sv` directly before the last change (`work/hbf_blk/hbf_blk_eng_of_layout_v3.sv`, only to repeat that comparison: at sizes with fewer than 32 zones it has the fault described below). The change is one term, constant at full size; both are read to the same logic. Layout v4 with the final file stood at the placement at 21:52; it is only needed if somebody wants the same md5.
+- resets in every step of the engine (`reset_in_every_step`, final circuit, final test): seeds 4 and 5 passed at 22:44 (seed 6 was stopped with the work). At 18:43 the kind `reset` had 17 of 18 with 6 seeds; the one failure, seed 4, was the test itself: it left it to chance whether a Secure Erase came in time. The stored row still shows that older run; lines of the new one in `work/hbf_blk/runs_of_the_day.txt`.
+NOT repeated on the final files:
+- the 75 planted faults as one run (before the last change 73 of 73; the three new or changed ones were caught alone). `results/hbf_blk_bugs.json` still shows the 73.
+- wear with 10^5 rewrites (passed at 15:57 on the file before; it runs with 32 zones, where the changed term is constant), larger size with other tests than the mixes, coverage (13:55: 412 of 414 points of `hbf_blk*`, 48 of 48 of `hbf_cmd`).
+- `walk_cut_short` and `resets_one_after_the_other` since the test file has changed (6 seeds each passed on the final circuit at 18:43; these two tests are as they were).
+- `hbf_cmd` of the frozen set has ONE run: 8 of 8 tests, one seed, 16 planes, 4 stages (integration, 20:07). Its planted faults, 0 and 8 stages, 32 and 128 planes, coverage have only run on the older form b0a56fda.
+NOT proven at all: random traffic at full size (only directed tests there); expressions and toggles in the coverage; anything with real flash; the model was written by the author of the RTL.
+The two findings of the last test runs, plainly:
+- `reset` seed 3 was a FAULT OF THE CIRCUIT, repaired at 17:11: a Secure Erase of a zone that does not exist, as the first one after the start or after one that a reset had cut, could start an erase of a block nobody could read and answered before it was over. No data at risk, impossible at full size (all 32 zones exist). Test `erase_of_no_zone`; planted fault "Secure Erase of no zone looks for blocks".
+- `any_mix` seed 11 was an ERROR OF THE CHECK in the model: it took the erase of an old block without contents for a mistake while page 0 was on its way to another block. The check now holds the exact condition; the two real dangers beside it are planted and caught: "Secure Erase erases a block whose own page 0 is on its way" (test `page_0_beside_an_erase`) and "Secure Erase erases the new block of a page 0" (`old_block_is_erased_meanwhile`, `page_0_beside_an_erase`).
+- Since then 30 runs of `any_mix` (90 mixes) without a failure: 20 seeds at 16 planes x 8+2 blocks x 8 pages (3 of them inside the full list), 6 seeds at 16 x 8+1 x 8, 4 seeds at 32 x 16+3 x 16.
+
+## 3. Next steps in order
+`export PATH=<eda>/bin:$PATH JOBS=1 KEEP=1`, in the repository root. Times: wall clock here with nice 10 at a load of 40 to 45 on 4 cores, where a run gets only a few hundredths of a core (measured on the full-size comparison: 2,273 s of wall clock, about 75 s of processor time); expect a small part of these times on a free machine. Memory of every one: under 200 MB. Passed = exit code 0; the row is stored by itself.
+1. `python tb/hbf_blk/mutate.py` in the frozen set (its own `mutate.py` fits its `hbf_cmd`) 60 to 75 min: the last line must say "75 of 75 bugs caught". Then `SEED=1-6 python tb/hbf_blk/run.py reset PL_LG=4` 35 min at 18:10, twice as long at the load of 22:35.
+2. `SEED=1-2 CASE='random|resets|any_tables|full_rate|any_moment|settings' python tb/hbf_blk/run.py blk PL_LG=5 LB_W=4 BLK_LG=4 SPARES=3` 25 min; `COVER=1 python tb/hbf_blk/run.py blk PL_LG=4` 12 min.
+3. `python tb/hbf_blk/run.py size PL_LG=7` 15 min (only to have the row stored, the numbers are confirmed); `python tb/hbf_blk/run.py wear PL_LG=4` 15 min (hbf_blk_wear.json).
+4. With the hbf_cmd of the frozen set: `SEED=1-2 ... cmd PL_LG=4 STAGES=4`; `cmd PL_LG=4 STAGES=0`; `STAGES=8`; `cmd PL_LG=5 STAGES=0`; `SEED=1-2 CASE='every_cycle|reads_first|held_back|never_shut_out' ... cmd PL_LG=7 STAGES=4`; `COVER=1 ... cmd PL_LG=4 STAGES=4`: 40 min together.
+5. `run.py stale` must list nothing; then `work/hbf_blk/clean.py write` deletes the rows of older files from the JSON (they contain failures of the day that are repaired; it refuses as long as one of them has no run on today's files) and `work/hbf_blk/finish.py write` fills the second half of the notes from the result files. Both find their files by themselves; without `write` they only show what they would do. `clean.py` wants the python that has cocotb.
+6. Synthesis `hbf_blk_core_asap7_1000_PL_LG7_blk2` (in the queue): only to renew the hash in `hbf_blk_synth.json`; the logic is the same (`work/hbf_blk/same.py`: 4,965 statements equal). For the reading check of any layout of `hbf_blk` take `tb/hbf_blk/run.py size PL_LG=7` as the test (`work/hbf_blk/read/go_full.py`): it moves 2,208 bits instead of the 1,612 of the two tests used for v3.
+
+## 4. Plan for the read counters per flash block (point 6 of round two)
+**Decision I would take: count exactly, 4 x 20 bits in one word, but in a memory with ONE port.** Areas with the model of `lay/flow/ram_macro.py` (0.0423 um2 per bit, second port x 1.5, both assumptions there), per host channel, 2 x 4,608 words:
+| word | ports | bits more | area more | remark |
+|---|---|---|---|---|
+| 80, exact | 2 | 552,960 | +35,100 um2 | way a of `planes.md` |
+| 64, one read in 16 counted | 2 | 405,504 | +25,700 um2 | way b; limit 3 % lower |
+| **80, exact** | **1** | 552,960 | **+19,500 um2** | no random numbers, no margin |
+| 64, one read in 16 counted | 1 | 405,504 | +13,300 um2 | if the strip has no room for the line above |
+Why one port is enough: a plane is sensed once in 2 us at most, so 64 planes give 1 count in 31 cycles; the port of today is idle 97 % of the time. Only bursts matter (64 senses in 64 cycles when all planes start together): two banks by the lowest plane bit above the channel bit, write back three cycles after the read, so neighbours never want the same bank in the same cycle; test `counters` (one read per cycle) must keep passing, else the senses wait at `ev_ready` and cost bandwidth.
+**Keep everybody else out of it:** the engine, `hbf_boot` (tables saved at a stop), the question of the registers (`bq_phy.reads`) and `phy_t` stay at 20 bits: reading gives the LARGEST of the four, writing sets all four. After a stop a refresh comes a little early, never late.
+Order of work:
+1. Tests first, in `tb/hbf_blk` (they must fail): reads spread evenly over a unit -> reported after 4 x limit; all on one quarter -> after 1 x limit; two quarters pass the limit -> marked once; saved and loaded -> the largest one counts. `model.py`: `Phy.reads` becomes a list of four; `Bench` sends the quarter with every event.
+2. `hbf_cmd`: new output `ev_sub[c]` = the top SB_LG bits of the page, beside `ev_phys` (one line, the queue has the page already). `hbf_channel`: one wire. SB_LG = 0 must give today's circuit bit for bit (check with `same.py`); a port of width 0 is not allowed, so make it one bit wide then and leave it open.
+3. `hbf_blk_rdc`: word of RDC_W << SB_LG bits, add one to a quarter, compare that quarter with the limit, largest of four for the engine (one more register, so the step XR3 waits one cycle: `BQ`, `TB` and the walk get one cycle longer). `hbf_blk.sv`: the memory. Reports for a unit that is marked already do nothing today, so two quarters need no new logic.
+4. Planted faults: wrong quarter counted; only quarter 0 compared; smallest instead of largest saved; a rewrite clears one quarter only; bank conflict loses a count.
+5. Erase: `hbf_blk` goes on asking for ONE erase per unit (`er_*`, answer `ed_*`; `wa_erase` for page 0) and counts one; `hbf_wr` makes four ERASE commands of it and lets reads in between them for `er_*`, none between them for page 0; one failure = unit bad. So nothing changes in the tables, and a reset between two erases is what it is today: the unit is erased again as a whole. Owner wr; common test in `tb/hbf_top`.
+6. Text of RDLIM: reads of one flash block. Area: ask chan for +19,500 um2 in the column of hbf_blk (146.88 um wide: 133 um more height); a way to win 4,100 um2 back is one port for `u_pst` too (only the engine uses it).
+Afterwards all of section 3 and the runs of `runs_of_the_day.txt` again (those took 4.3 hours of wall clock here, the ones of section 3 are estimated at 3.5), then synthesis and layout of `hbf_blk`. Lifetimes that result are in `docs/design/planes.md`.
+Also agreed for round two: page 1 behind a page 0 that was refused with 0x4 gets information 1, not 2 (needs one state more than `failed`; two tests expect 2 today); planes 96 or 112 (`docs/design/planes.md`): the walk, Secure Erase and bitmap must end at P - 1.
+
+## 5. Traps
+- A register without a reset that lives longer than one step is a trap: `want` was one. Everything else of that kind stands behind a valid bit; `ad_left` shows an arbitrary number until the first Secure Erase.
+- The settings (WLS, KEEP, limits) count in the cycle of the decision, not of the question; the bench samples them there. A false alarm of the model is as likely as a fault: both kinds happened today, look at the wave of the step before changing either.
+- `KEEP=1` reuses a build if its sources are the same; a change of a parameter makes another folder. Two runs in the same folder wait for each other (lock file).
+- A single seed with CASE= and every run with PLUS= are not stored; a changed `model.py` or `bench.py` makes all rows stale, a changed test file only its kind.
+- A reset that is low from time 0 has no falling edge in the simulator: `start.py` gives one. Benches that do not do that start with random registers.
+- `yosys -p "help read_slang"` returns 0 even if the command is missing: always `yosys -m slang`.
+- The memory model for the layouts books a whole access at every clock edge: power of `hbf_blk` at rest (13.6 mW) contains 8.2 mW of accesses that do not take place.
+
+FINAL 22:51 UTC

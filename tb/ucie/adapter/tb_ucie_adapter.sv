@@ -53,6 +53,12 @@ module tb_ucie_adapter #(
     input  wire  [1:0]         sb_late,         // with sb_alien, one cycle: a Rsp.Active out of the past comes to this side
     input  wire  [1:0]         sb_fake,         // with sb_alien, one cycle: a damaged packet whose data read like a Req.Active
     input  wire                sb_fake2,        // the same with one packet more in between
+    input  wire                sb_mix,          // sb_mixer in the path without packets for others, for the pulses alone
+    input  wire  [1:0]         sb_ask,          // with sb_alien or sb_mix, one cycle: the message sb_what (code, subcode) comes to this side
+    input  wire  [15:0]        sb_what,
+    input  wire  [15:0]        sb_watch,        // count this message in n_said
+    input  wire  [1:0]         phy_show,        // the RDI of this side shows phy_state, whatever the PHY does
+    input  wire  [3:0]         phy_state,
 
     output logic [1:0][3:0]    state,           // at the FDI
     output logic [1:0][31:0]   n_sent,          // by sending side: accepted at the FDI
@@ -65,6 +71,7 @@ module tb_ucie_adapter #(
     output logic [1:0][31:0]   phy_sent, phy_hurt,
     output logic [31:0]        n_trains, n_sb_hurt,
     output logic [1:0][31:0]   n_alien,
+    output logic [1:0][31:0]   n_said, said_at, // how often this side has sent the message sb_watch, and in which cycle the last one
     output logic [1:0][2:0]    cause,
     output logic [1:0]         num_mode,
     output logic [1:0][47:0]   c_tx, c_rx, c_replays, c_repeated, c_nops, c_crc, c_seq, c_idle, c_retrains, c_sb,
@@ -76,9 +83,13 @@ module tb_ucie_adapter #(
                          r_pl_clk_req, r_lp_clk_ack, r_lp_wake_req, r_pl_wake_ack, r_lp_linkerror, r_pl_trainerror,
                          r_lp_cfg_vld, r_pl_cfg_crd, r_pl_cfg_vld, r_lp_cfg_crd;
     logic [1:0][2047:0]  r_lp_data, r_pl_data;
-    logic [1:0][3:0]     r_lp_state_req, r_pl_state_sts;
+    logic [1:0][3:0]     r_lp_state_req, r_pl_state_sts, p_pl_state_sts;
+    for (genvar s = 0; s < 2; s++) begin : show
+        assign r_pl_state_sts[s] = phy_show[s] ? phy_state : p_pl_state_sts[s];
+        assign up[s]             = r_pl_state_sts[s] inside {4'h1, 4'h3};       // Active, Active.PMNAK
+    end
     logic [1:0][31:0]    r_lp_cfg, r_pl_cfg, m_lp_cfg, p_pl_cfg;
-    logic [1:0]          p_pl_cfg_vld, p_lp_cfg_crd;
+    logic [1:0]          p_pl_cfg_vld, p_lp_cfg_crd, up;
     logic [1:0][9:0][47:0] count;
 
     for (genvar s = 0; s < 2; s++) begin : side
@@ -104,18 +115,25 @@ module tb_ucie_adapter #(
             .lat_min(lat_min[s]), .lat_max(lat_max[s]), .lat_sum(lat_sum[s]));
 
         sb_mixer u_mixer (
-            .clk, .rst_n(rst_n && !die_rst[s]), .on(sb_alien), .late(sb_late[s]), .fake(sb_fake[s]), .fake2(sb_fake2), .phy(p_pl_cfg[s]), .phy_vld(p_pl_cfg_vld[s]), .phy_crd(p_lp_cfg_crd[s]),
+            .clk, .rst_n(rst_n && !die_rst[s]), .on(sb_alien || sb_mix), .alien(sb_alien), .late(sb_late[s]), .fake(sb_fake[s]), .fake2(sb_fake2),
+            .ask(sb_ask[s]), .what(sb_what), .phy(p_pl_cfg[s]), .phy_vld(p_pl_cfg_vld[s]), .phy_crd(p_lp_cfg_crd[s]),
             .cfg(r_pl_cfg[s]), .cfg_vld(r_pl_cfg_vld[s]), .cfg_crd(r_lp_cfg_crd[s]), .n(n_alien[s]));
 
         // A partner without retry: bit 5 of the capabilities taken out and the parity of the data corrected with it.
         logic [1:0] w;
         logic       cap, cap_q;
+        logic [7:0] code_q;
         assign cap = w == 2'd0 ? r_lp_cfg[s][4:0] == 5'b11011 : cap_q;
         always_ff @(posedge clk or negedge rst_n)
-            if (!rst_n) begin w <= '0; cap_q <= 1'b0; end
+            if (!rst_n) begin w <= '0; cap_q <= 1'b0; n_said[s] <= '0; said_at[s] <= '0; end
             else if (r_lp_cfg_vld[s]) begin
                 cap_q <= cap;
                 w     <= w == (cap ? 2'd3 : 2'd1) ? 2'd0 : w + 2'd1;
+                if (w == 2'd0) code_q <= r_lp_cfg[s][21:14];
+                if (w == 2'd1 && {code_q, r_lp_cfg[s][7:0]} == sb_watch) begin
+                    n_said[s]  <= n_said[s] + 1;
+                    said_at[s] <= cycle;
+                end
             end
         assign m_lp_cfg[s] = r_lp_cfg[s] ^ (!cap || !swap_cap[s] ? 32'h0 : w == 2'd2 ? 32'h20 : w == 2'd1 ? 32'h8000_0000 : 32'h0);
     end
@@ -127,7 +145,7 @@ module tb_ucie_adapter #(
         .clk, .rst_n, .cfg_lat, .cfg_sb_lat, .cfg_trdy_pm, .cfg_skew, .cfg_cut, .cfg_err, .cfg_lose, .cfg_twice, .cfg_frame, .cfg_kinds,
         .cfg_stuck, .cfg_stuck_lane, .cfg_sb_lose, .cfg_sb_err, .do_retrain, .do_stall, .do_linkerror, .plan_on,
         .lp_valid(r_lp_valid), .lp_irdy(r_lp_irdy), .lp_data(r_lp_data), .pl_trdy(r_pl_trdy), .pl_valid(r_pl_valid), .pl_data(r_pl_data),
-        .pl_error(r_pl_error), .lp_state_req(r_lp_state_req), .pl_state_sts(r_pl_state_sts), .pl_inband_pres(r_pl_inband_pres),
+        .pl_error(r_pl_error), .lp_state_req(r_lp_state_req), .pl_state_sts(p_pl_state_sts), .pl_inband_pres(r_pl_inband_pres),
         .lp_linkerror(r_lp_linkerror), .pl_trainerror(r_pl_trainerror), .pl_stallreq(r_pl_stallreq), .lp_stallack(r_lp_stallack),
         .pl_clk_req(r_pl_clk_req), .lp_clk_ack(r_lp_clk_ack), .lp_wake_req(r_lp_wake_req), .pl_wake_ack(r_pl_wake_ack),
         .lp_cfg(m_lp_cfg), .lp_cfg_vld(r_lp_cfg_vld), .pl_cfg_crd(r_pl_cfg_crd), .pl_cfg(p_pl_cfg), .pl_cfg_vld(p_pl_cfg_vld),
@@ -160,15 +178,15 @@ module tb_ucie_adapter #(
         end
         v_q <= out_v;
         d_q <= out_d;
-        for (int s = 0; s < 2; s++) up_q[s] <= r_pl_state_sts[s] == 4'h1;
+        up_q  <= up;
         open_q <= open;
         if (log && rst_n) for (int s = 0; s < 2; s++) begin
             if (acc_v[s])                                      $fwrite(f_acc[s], "%u", {acc_d[s], 32'd0, cycle});
             if (v_q[s])                                        $fwrite(f_out[s], "%u", {d_q[s], 31'd0, out_c[s], cycle});
             if (r_lp_valid[s] && r_lp_irdy[s] && r_pl_trdy[s]) $fwrite(f_rtx[s], "%u", {r_lp_data[s], 32'd0, cycle});
-            if (r_pl_state_sts[s] == 4'h1 && (r_pl_valid[s] || r_pl_error[s]))
+            if (up[s] && (r_pl_valid[s] || r_pl_error[s]))
                 $fwrite(f_rrx[s], "%u", {r_pl_data[s], 28'd0, !open_q[s], 1'b0, r_pl_error[s], r_pl_valid[s], cycle});
-            if (r_pl_state_sts[s] != 4'h1 && up_q[s])          $fwrite(f_rrx[s], "%u", {2048'd0, 32'd4, cycle});
+            if (!up[s] && up_q[s])                             $fwrite(f_rrx[s], "%u", {2048'd0, 32'd4, cycle});
             if (r_lp_cfg_vld[s])                               $fwrite(f_sb[s], "%u", {r_lp_cfg[s], cycle});
         end
     end
@@ -258,9 +276,11 @@ module adapter_die #(
     end
 endmodule
 
-// Packets on the way from the PHY to the adapter, and with `on` others among them that are not for the adapter: accesses
-// to registers, completions, the vendor packet of HBF, messages for the PHY that look like ours but for the receiver, a
-// request the adapter does not know. Their credits end here, the PHY gets only those of its own packets.
+// Packets on the way from the PHY to the adapter, and with `alien` others among them that are not for the adapter: accesses
+// to registers, completions, the vendor packet of HBF, messages for the PHY that look like ours but for the receiver, or
+// wishes of another kind of partner: L1, L2 and the link test with parity, which are refused, LinkReset and Disable, which
+// the adapter does not know. Their credits end here, the PHY gets only those of its own packets.
+// A pulse on `ask` puts in the message `what` (code, subcode).
 // A pulse on `late` puts in one Rsp.Active, as a PHY would that delivers an old message after the return to Active.
 // A pulse on `fake` puts in what a PHY makes of a message with data whose opcode has lost the bit "data follow": the
 // header with wrong parity, then the data as a packet of their own, here with everything a Req.Active needs. With
@@ -271,7 +291,8 @@ endmodule
 //   Copyright (c) 2026, The Regents of the University of California (Regents)
 //   BSD 3-Clause License, see third_party/ucb-ucie/LICENSE
 module sb_mixer (
-    input  wire         clk, rst_n, on, late, fake, fake2,
+    input  wire         clk, rst_n, on, alien, late, fake, fake2, ask,
+    input  wire  [15:0] what,
     input  wire  [31:0] phy,
     input  wire         phy_vld,
     output logic        phy_crd,
@@ -294,6 +315,7 @@ module sb_mixer (
     localparam logic [4:0] REG [15] = '{0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 16, 17, 25};
     localparam logic [7:0] CODE [4] = '{8'h01, 8'h03, 8'h04, 8'hFF};
     localparam logic [7:0] SUB [3]  = '{8'h00, 8'h01, 8'h51};
+    localparam logic [15:0] WISH [5] = '{16'h0304, 16'h0308, 16'h0700, 16'h0309, 16'h030C};
     function automatic logic with_data(input logic [4:0] op);
         return op inside {5'd1, 5'd3, 5'd5, 5'd9, 5'd11, 5'd13, 5'd17, 5'd24, 5'd25, 5'd27};
     endfunction
@@ -309,7 +331,7 @@ module sb_mixer (
                 other[39:32] = SUB[$urandom_range(2)];
                 other[57:56] = 2'(2 + $urandom_range(2));       // 2, 3 or 0
             end
-            default: begin other[4:0] = 5'b10010; other[21:14] = 8'h03; other[39:32] = 8'h04; end
+            default: begin other[4:0] = 5'b10010; {other[21:14], other[39:32]} = WISH[$urandom_range(4)]; end
         endcase
         if (!with_data(other[4:0])) other[127:64] = '0;
         other[62] = ^other[61:0];
@@ -332,6 +354,7 @@ module sb_mixer (
         end else if (on) begin
             if (phy_vld) words.push_back(phy);
             if (late) mine.push_back({64'd0, head(5'b10010, 8'h04, 8'h01, '0)});
+            if (ask)  mine.push_back({64'd0, head(5'b10010, what[15:8], what[7:0], '0)});
             if (fake) begin
                 automatic logic [63:0] req  = head(5'b10010, 8'h03, 8'h01, '0);
                 automatic logic [63:0] more = head(5'b11011, 8'h02, 8'h00, req);
@@ -345,7 +368,7 @@ module sb_mixer (
                     pkt  = mine.pop_front();
                     left = with_data(pkt[4:0]) ? 4 : 2;
                     theirs.push_back(1'b0);
-                end else if ($urandom_range(7) == 0) begin
+                end else if (alien && $urandom_range(7) == 0) begin
                     pkt  = other();
                     left = with_data(pkt[4:0]) ? 4 : 2;
                     theirs.push_back(1'b0);

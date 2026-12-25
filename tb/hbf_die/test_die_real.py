@@ -6,7 +6,7 @@ is read is compared with what was written; the pages are written in the order in
 import cocotb
 from cocotb.triggers import Timer
 
-from host import BUCC, BUCSTS, CAUSE, DIE, FATAL, ISTAT, KEPT, RUNS, SC_OK, ST_ACTIVE, ST_ERROR, STOPPED, TMON, VOLT_OK, Die, packet
+from host import AON, BUCC, BUCSTS, CAUSE, DIE, FATAL, ISTAT, KEPT, LINK, RUNS, SC_OK, ST_ACTIVE, ST_ERROR, STOPPED, TMON, VOLT_OK, Die, packet
 
 BUSY, ERASED, SEVERE = 2, 7, 9                                          # AxUSER status, table 12
 STAT, IMASK, SCRATCH, LOCKOUT, NERR, NLINK, TIME = 0x350, 0x374, 0x3F8, 0x140, 0x380, 0x384, 0x390
@@ -68,6 +68,8 @@ async def test_real_start(dut):
     assert (await die.main_reg(0, 1, ISTAT, 1 << 11))[0] == 0
     await die.until(lambda: not die.get("h_irq", 0), 2000, "the interrupt ends", 10)
     await die.enable(0)
+    now = lambda: cocotb.utils.get_sim_time("us")
+    clock, begun = (await die.rd(0, TIME, mmio=1))[1], now()
     assert (await die.cmd(0, 0, 0))[0] == ERASED
     await filled(die, 40)
     # reads and writes at the same time, registers on both ways in between
@@ -80,7 +82,10 @@ async def test_real_start(dut):
         await Timer(1, "us")
     await die.drain(0, 200_000)
     await readable(die)
-    dut._log.info(f"{die.get('n_wr', 0)} pages written, {die.get('n_rd', 0)} reads, {die.get('n_beats', 0)} beats compared")
+    # BUCC.SSG says how long a cycle is: the clock of the log counts microseconds at every speed grade, as well as the lclk of this bench allows
+    clock, real = (await die.rd(0, TIME, mmio=1))[1] - clock, now() - begun
+    assert real > 20 and abs(clock - real) < 2 + 0.03 * real, f"the clock of the log went on by {clock} us in {real:.1f} us"
+    dut._log.info(f"{die.get('n_wr', 0)} pages written, {die.get('n_rd', 0)} reads, {die.get('n_beats', 0)} beats compared; {clock} us in {real:.1f} us")
     die.quiet_check()
 
 
@@ -183,6 +188,98 @@ async def test_real_heat(dut):
     await die.enable(0)
     await readable(die)
     await filled(die, 8)
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_real_always_on(dut):
+    """5.9.1 over the main band (ADMIN 0x20 with MMIO = 0), the real registers of the channel in between, while the flash is read: the same values as over the
+    sideband, what is written over one way is read over the other, and from 0x400 on there is nothing."""
+    die = Die(dut)
+    await begin(die)
+    await die.until(lambda: die.one("ready"), 2_000_000, "READY")
+    await die.enable(0)
+    await filled(die, 24)
+    dut.tr_wr_pm.value = 0
+    die.traffic(1)
+    rng, state = die.rng, range(LINK, LINK + 0x18, 4)                   # of the link: state and errors; its flits are counted all the time
+    unused = rng.sample([a for a in range(0, 0x400, 4) if a not in AON and not LINK <= a < LINK + 0x20], 12)
+
+    async def same(a):
+        st, v = await die.main_reg(0, 0, a, mmio=0)
+        side = await die.aon(a)
+        assert (st, v) == (0, side), f"register {a:#x}: status {st}, {v:#x} over the main band, {side:#x} over the sideband"
+        return v
+    want = {a: await same(a) for a in rng.sample([*AON, *state, *unused], len(AON) + len(state) + len(unused))}
+    first = {a: v for a, (v, _) in AON.items() if v is not None} | {0x018: 0x600D_CAFE}         # written in begin()
+    assert {a: v for a, v in want.items() if a in first} == first
+    assert not any(want[a] for a in unused) and want[LINK] & 0xF == ST_ACTIVE
+    # everything is written, by turns over both ways; VOLT_OK would take the die down
+    todo = [a for a in want if a != VOLT_OK]
+    for i, a in enumerate(rng.sample(todo, len(todo))):
+        v, rw = rng.getrandbits(32), AON.get(a, (0, 0))[1]
+        st = (await die.main_reg(0, 1, a, v, mmio=0))[0] if i % 2 else (await die.wr(0, a, v))[0]
+        want[a] = want[a] & ~rw | v & rw
+        assert st == 0 and await same(a) == want[a], f"register {a:#x} after writing {v:#x}"
+        if rw and a == 0x010:                                           # MADDR: the window of the MMIO registers has moved, for this channel only
+            assert await die.rd(0, want[a] & 0xFF000 | SCRATCH, mmio=1) == (SC_OK, 0)
+            assert (await die.main_reg(0, 1, a, 0, mmio=0))[0] == 0
+            want[a] = 0
+    assert {a: await same(a) for a in want} == want
+    for a in (0x400, 0x404, rng.randrange(0x400, 1 << 20, 4)):
+        for we in (0, 1):
+            assert (await die.main_reg(0, we, a, 0, mmio=0))[0] == 1, f"there is no always-on register {a:#x}"
+    await die.drain(0)
+    assert die.get("n_refused", 0) == 0
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_real_link_counters(dut):
+    """ADMIN 0x09 (l. 1486) and the registers 0x300 to 0x31C tell what has happened at the link: five damaged flits to the base die, three to the NPU, two
+    retrainings, all under traffic. The counters of the NPU's own adapter are the witness."""
+    die = Die(dut)
+    await begin(die)
+    await die.until(lambda: die.one("ready"), 2_000_000, "READY")
+    await die.enable(0)
+    await filled(die, 24)
+    CRC, GAP, AGAIN, TRAIN, SIDE, SENT, CAME = range(7)                 # 0x304 to 0x31C
+
+    async def counters():
+        """Base die, over both ways, and NPU. Nothing is under way."""
+        await Timer(3, "us")
+        low = [await die.aon(LINK + 4 * i) for i in range(8)]
+        st, v = await die.cmd(0, 0, 0x09, 0b010, bits=256)
+        main = [v >> 32 * i & 0xFFFFFFFF for i in range(8)]
+        await Timer(1, "us")
+        high = [await die.aon(LINK + 4 * i) for i in range(8)]
+        assert st == 0 and main[:6] == low[:6] == high[:6], f"status {st}: {main} over the main band, {low} and {high} over the sideband"
+        assert all(a <= b <= c for a, b, c in zip(low[6:], main[6:], high[6:])) and low[7] < main[7], "the command itself has come in flits"
+        npu = die.fields("h_link", 0)
+        assert (high[1 + SENT], high[1 + CAME]) == (npu[CAME], npu[SENT]), "every flit has arrived once"
+        return high[1:], npu
+    old = await counters()
+    dut.tr_wr_pm.value = 300
+    die.traffic(1)
+    for i, to_die in enumerate((1, 0, 1, 1, 0, 1, 0, 1)):
+        n = die.fields("h_link", 0)
+        die.turn("bad_n" if to_die else "bad_d", 0)
+        k = AGAIN if to_die else CRC
+        await die.until(lambda: die.fields("h_link", 0)[k] == n[k] + 1, 20_000, "the damaged flit is asked for again", 10)
+        await Timer(1, "us")
+        if i in (2, 5):
+            die.put("do_retrain", 1, 0)
+            await Timer(2, "ns")
+            die.put("do_retrain", 0, 0)
+            await die.until(lambda: die.fields("h_link", 0)[TRAIN] == n[TRAIN] + 1 and die.get("h_state", 0) == ST_ACTIVE, 20_000, "retrained", 10)
+    await die.drain(0, 200_000)
+    new = await counters()
+    base, npu = ([b - a for a, b in zip(x, y)] for x, y in zip(old, new))
+    dut._log.info(f"wrong check sum, gap in the numbers, sent again, retrained, bad messages, flits sent, flits received: base die {base}, NPU {npu}")
+    # one repeat for every damaged flit, and one more for a training during which flits were on their way: all of them are sent again then
+    for k, wrong, again in ((base, 5, 3), (npu, 3, 5)):
+        assert [k[i] for i in (CRC, TRAIN, SIDE)] == [wrong, 2, 0] and again <= k[AGAIN] <= again + 2
+    assert base[SENT] > 100 and base[CAME] > 100 and die.get("n_refused", 0) == 0 and die.get("n_lost", 0) == 0
     die.quiet_check()
 
 

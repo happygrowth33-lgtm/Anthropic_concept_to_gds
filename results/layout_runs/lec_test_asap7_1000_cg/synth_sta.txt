@@ -1,0 +1,72 @@
+clk period_min = 458.38 fmax = 2181.58
+io period_min = 0.00 fmax = inf
+Startpoint: rst_n (input port clocked by io)
+Endpoint: half$_DFF_NN1_ (recovery check against rising-edge clock clk')
+Path Group: asynchronous
+Path Type: max
+ Delay   Time   Description
+-------------------------------------------------------
+   0.0    0.0   clock io (rise edge)
+   0.0    0.0   clock network delay (ideal)
+ 200.0  200.0 ^ input external delay
+   0.0  200.0 ^ rst_n (in)
+   0.0  200.0 ^ half$_DFF_NN1_/SETN (DFFASRHQNx1_ASAP7_75t_R)
+        200.0   data arrival time
+ 500.0  500.0   clock clk' (rise edge)
+   0.0  500.0   clock network delay (ideal)
+   0.0  500.0   clock reconvergence pessimism
+        500.0 ^ half$_DFF_NN1_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  -3.7  496.3   library recovery time
+        496.3   data required time
+-------------------------------------------------------
+        496.3   data required time
+       -200.0   data arrival time
+-------------------------------------------------------
+        296.3   slack (MET)
+Startpoint: sel (input port clocked by io)
+Endpoint: half$_DFF_NN1_ (rising edge-triggered flip-flop clocked by clk')
+Path Group: clk
+Path Type: max
+ Delay   Time   Description
+-------------------------------------------------------
+   0.0    0.0   clock io (rise edge)
+   0.0    0.0   clock network delay (ideal)
+ 200.0  200.0 ^ input external delay
+   0.0  200.0 ^ sel (in)
+   0.0  200.0 ^ half$_DFF_NN1_/D (DFFASRHQNx1_ASAP7_75t_R)
+        200.0   data arrival time
+ 500.0  500.0   clock clk' (rise edge)
+   0.0  500.0   clock network delay (ideal)
+   0.0  500.0   clock reconvergence pessimism
+        500.0 ^ half$_DFF_NN1_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+ -22.0  478.0   library setup time
+        478.0   data required time
+-------------------------------------------------------
+        478.0   data required time
+       -200.0   data arrival time
+-------------------------------------------------------
+        278.0   slack (MET)
+Startpoint: half$_DFF_NN1_ (rising edge-triggered flip-flop clocked by clk')
+Endpoint: half (output port clocked by io)
+Path Group: io
+Path Type: max
+ Delay   Time   Description
+-------------------------------------------------------
+ 500.0  500.0   clock clk' (rise edge)
+   0.0  500.0   clock network delay (ideal)
+   0.0  500.0 ^ half$_DFF_NN1_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  49.8  549.8 v half$_DFF_NN1_/QN (DFFASRHQNx1_ASAP7_75t_R)
+   8.0  557.8 ^ _827_/Y (INVx1_ASAP7_75t_R)
+   0.0  557.8 ^ half (out)
+        557.8   data arrival time
+1000.0 1000.0   clock io (rise edge)
+   0.0 1000.0   clock network delay (ideal)
+   0.0 1000.0   clock reconvergence pessimism
+-200.0  800.0   output external delay
+        800.0   data required time
+-------------------------------------------------------
+        800.0   data required time
+       -557.8   data arrival time
+-------------------------------------------------------
+        242.2   slack (MET)
+Design area 82 um^2 100% utilization.

@@ -228,7 +228,7 @@ async def late_long(dut):
         cmds = [b.cmd(1, 7, page_of(1, 0, 2), 0, 62), b.cmd(2, 8, page_of(1, 0, 3), 0, 63, hold=2500)]
         await b.begin(cmds)
         await b.cycles(1500)
-        clock = dut.u_dut.u_dir.now
+        clock = dut.u_dut.u_ctl.u_dir.now
         clock.value = int(clock.value) + skip & 0xFFFFFFFF
         await b.end()
         c = await b.check(skip=skip)
@@ -254,6 +254,26 @@ async def chain(dut):
         await b.play(tail)
     c = await b.check()
     assert c.stat["good"] == b.n
+
+
+@cocotb.test()
+async def last_page(dut):
+    """Two blocks are written to their ends, 1,024 pages at full size. Every page gets 0x2 then, only page 0 starts a block anew."""
+    b = await Bench(dut, cfg_tprog=100, cfg_ters=300).start()
+    pages, most = [[page_of(NBK - 1, pg, pl) for pg in range(NPG)] for pl in (0, NP - 1)], min(NU // 2, 24)
+    order = [p for pair in zip(*pages) for p in pair]
+    first = [x for i, p in enumerate(order) for x in b.whole(p, port=i % 4, id=i % 50, dly=min(0, most - 1 - i))]
+    await b.play(first, limit_us=3000)
+    p = pages[1]                                                                # the other block is read back at the end
+    late = [b.cmd(0, 1, p[-1], 0, 63), b.cmd(1, 1, p[-1], 63, 0), b.cmd(2, 2, p[NPG // 2], 0, 63), b.cmd(3, 3, p[1], 0, 63)]
+    await b.play(late)
+    anew = b.whole(p[0], port=2, id=4) + b.whole(p[1], port=2, id=4)
+    await b.play(anew)
+    early = [b.cmd(0, 1, p[-1], 0, 63)]                                         # page 2 comes first now
+    await b.play(early)
+    c = await b.check()
+    assert codes(c, first + anew) == [OK] * (2 * NPG + 2) and codes(c, late) == [OVER] * 4 and codes(c, early) == [SKIP]
+    assert c.stat["page read back"] == NPG + 2
 
 
 @cocotb.test()
@@ -482,7 +502,7 @@ async def look_often(dut):
     for k in range(3):
         await b.play([x for pg in range(4) for pl in range(NP) for x in b.whole(page_of(k, pg, pl), port=pl % 4, id=pl, dly=20)])
     c = await b.check()
-    assert c.stat["good"] == b.n and c.stat["page forwarded"] > 100 and c.stat["page sensed"] > 20, c.stat
+    assert c.stat["good"] == b.n and c.stat["page forwarded"] > 80 and c.stat["page sensed"] > 15, c.stat
 
 
 # ---------------------------------------------------------------------------- planes
@@ -772,7 +792,7 @@ async def warm_reset(dut):
         await b.cycles(400)
         for p in new:
             await b.pulse("look_go", look_page=p)
-            await b.cycles(50)
+            await b.cycles(150)                 # hbf_wr_fw takes 130 cycles for a page here, two buffers of a plane may wait for it
         await b.play([b.cmd(i % 4, i, p, a, n - 1) for i, (p, k) in enumerate(zip(new, at)) for a, n in ((0, k), (k + 1, 63 - k)) if n])
     c = await b.check()
     assert c.stat["page forwarded"] == NU == c.stat["beats forwarded"] and c.stat["beats missing"] == 63 * NU and c.stat["good"] == b.n

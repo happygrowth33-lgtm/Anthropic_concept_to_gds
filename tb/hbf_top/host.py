@@ -14,17 +14,18 @@ from ref_top import Log, Memory, Read, Unit, Write
 P = dict(p.split("=") for p in os.environ["TOP_PARAMS"].split(",") if p)
 PL_LG, BLK_LG, LB_W, SPARES = int(P.get("PL_LG", 4)), int(P.get("BLK_LG", 4)), int(P.get("LB_W", 2)), int(P.get("SPARES", 2))
 STAGES = int(P.get("STAGES", 4))
+BOOT_LIMIT = int(P.get("BOOT_LIMIT", 16_000_000))               # cycles that hbf_boot waits for an answer of the core dies, see run.py
 NP, PAGES, NB = 1 << PL_LG, 1 << BLK_LG, 1 << LB_W              # planes, pages of a block, blocks of a plane
 HOST_PAGES = 1 << PL_LG + BLK_LG + LB_W                         # pages that the host sees
 WORK = Path(os.environ["WORK"])
-A = dict(BUCCAP=0x00, BUCC=0x0C, BUCSTS=0x10, BUCR=0x14, TMON=0x18, TMR0=0x100, TMR1=0x104, REDCAP=0x14C, TTTEMP=0x150,
+A = dict(BUCCAP=0x00, BUCC=0x0C, BUCSTS=0x10, BUCR=0x14, TMON=0x18, TMR0=0x100, TMR1=0x104, AVGPEC=0x148, REDCAP=0x14C, TTTEMP=0x150,
          RDCFG=0x330, BLKCFG=0x334, RDLIM=0x338, WRCFG=0x33C, THCFG=0x340, THPER=0x344, THGAP=0x348, STAT=0x350, TEMP=0x354, COPY=0x358,
-         JOB=0x35C, PECNOW=0x360, BLOCKS=0x364, SPARE=0x368, ISTAT=0x370, IMASK=0x374, LOGKIND=0x378, CTRL=0x37C, NERR=0x380, NLINK=0x384, NSNAP=0x388, NLOST=0x38C, TIME=0x390,
-         JOBZ=0x394, SCRATCH=0x3F8)
+         JOB=0x35C, PECNOW=0x360, BLOCKS=0x364, SPARE=0x368, ISTAT=0x370, IMASK=0x374, LOGKIND=0x378, CTRL=0x37C, NERR=0x380,
+         NLINK=0x384, NSNAP=0x388, NLOST=0x38C, TIME=0x390, JOBZ=0x394, SCRATCH=0x3F8)
 DEFAULT = dict(cfg_tr=300, cfg_tr_blk=0, cfg_tr_wl=0, cfg_tprog=3000, cfg_ters=5000, cfg_rber=0, cfg_trst_up=200, cfg_trst=200,
-               cfg_shift_pm=0, cfg_shift_max=3, cfg_pfail_pm=0, cfg_nstall_pm=0, cfg_fbad_pm=0, cfg_new=1, bk_valid=0, bk_op=0,
-               bk_page=0, bk_beat=0, bk_data=0, go_r=0, go_w=0, cfg_r_cmds=0, cfg_w_free=0, cfg_w_units=64, cfg_w_cmds=128, cfg_w_turn=24,
-               cfg_rstall_pm=0, cfg_bstall_pm=0, cfg_rhold=0,
+               cfg_shift_pm=0, cfg_shift_max=3, cfg_pfail_pm=0, cfg_nstall_pm=0, cfg_fbad_pm=0, cfg_new=1, cfg_mute=0, cfg_deaf=0,
+               bk_valid=0, bk_op=0, bk_page=0, bk_beat=0, bk_data=0, go_r=0, go_w=0, cfg_r_cmds=0, cfg_w_free=0, cfg_w_units=64,
+               cfg_w_cmds=128, cfg_w_turn=24, cfg_rstall_pm=0, cfg_bstall_pm=0, cfg_rhold=0,
                cfg_rate=0, log_flush=0, sb_go=0, sb_we=0, sb_mmio=1, sb_addr=0, sb_wdata=0, tj=50, flush=0, lk_event_valid=0, lk_event_code=0,
                lk_stat=0)
 
@@ -35,6 +36,9 @@ def size(name):
 
 
 class Host:
+    since = 0                                                   # lines of the log of the core dies that belong to the start
+    on = 0                                                      # when they got their power: the time in their log starts there
+
     def __init__(self, dut, **cfg):
         self.d, self.cfg = dut, {**DEFAULT, **cfg}
         self.rng = random.Random(cocotb.RANDOM_SEED)
@@ -51,17 +55,23 @@ class Host:
         d = self.d
         for k, v in self.cfg.items():
             getattr(d, k).value = v
-        cocotb.start_soon(Clock(d.clk, 1, "ns").start())
         d.rst_n.value = 1
+        d.pwr_n.value = 1
+        await Timer(1, "ns")
         d.pwr_n.value = 0
+        await Timer(1, "ns")
+        cocotb.start_soon(Clock(d.clk, 1, "ns").start())
         await Timer(5, "ns")
         await self.flushed()
         self.log = Log(WORK / "top.log")
         self.log.at, self.nand_at = size("top.log"), size("nand.log")
         await ClockCycles(d.clk, 3)
-        d.pwr_n.value = 1
+        await self.power_on(wait=False)
         if wait:
             await self.ready()
+            await self.flushed()
+            self.dies += self.nand()
+            self.since = len(self.dies)
         return self
 
     async def power_off(self, cycles=20):
@@ -70,6 +80,7 @@ class Host:
 
     async def power_on(self, wait=True):
         self.d.pwr_n.value = 1
+        self.on = self.now()
         if wait:
             await self.ready()
 
@@ -178,7 +189,8 @@ class Host:
                 k += n
             rng.shuffle(parts)
         for k, n in parts:
-            u.cmds.append(Write(rng.choice(ports), rng.randrange(0x3000) if ids is None else ids, page << 12 | k << 6, (u.data * 2)[k:k+n], user, gap, unit=u))
+            u.cmds.append(Write(rng.choice(ports), rng.randrange(0x3000) if ids is None else ids, page << 12 | k << 6, (u.data * 2)[k:k+n],
+                                user, gap, unit=u))
         self.units.append(u)
         return list(u.cmds)
 
@@ -254,6 +266,16 @@ class Host:
                 if w >> 31:
                     out.append((n, (w >> 27 & 15, w >> 23 & 15, w >> 20 & 7, w >> 17 & 7, p >> 23 & 127, p & 0x7FFFFF)))
         return [e for _, e in sorted(out)]
+
+    async def smart(self):
+        """The smart log (ADMIN 0x04, page 0, two beats) by names; the places are those of `num` in hbf_log.sv."""
+        got = await self.admin_r(0x04, len=1)
+        assert [g[:2] for g in got] == [(0, 0)] * 2, got
+        w = [g[2] >> 32 * i & 0xFFFFFFFF for g in got for i in range(16)]
+        s = dict(zip(("corrected", "many", "retried", "lost", "erased", "units", "programs", "erases", "prog_failed", "erase_failed"), w[6:16]))
+        s |= dict(run=w[0] & 1, en=w[0] >> 1 & 1, fatal=w[0] >> 2 & 1, starts=w[0] >> 16, us=w[3] << 32 | w[2], read=w[5] << 32 | w[4])
+        s |= dict(blocks=w[16], pec_max=w[17] & 0xFFFF, spare=w[17] >> 16, average=w[18], cycles=w[19], entries=w[20], missed=w[23], copy=w[24])
+        return s
 
     async def recover(self):
         """What a host does after a reset or the loss of the link: it sends every page once more that has not been

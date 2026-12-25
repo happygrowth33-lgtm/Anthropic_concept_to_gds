@@ -45,11 +45,11 @@ PARAMS = ("ROWS", "BANK_LG", "SLOT_LG", "MEM_LG", "HA_W", "BLK_LG", "LB_W", "SPA
 LISTS = ("TR", "ATT", "STAGE", "RBER", "SHIFT", "RING", "CASE")
 FUNCTION = ("first", "life", "later", "mixed", "greedy", "crowded", "stages")       # cases that begin with a new device
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
-ONCE = ["bch_dec", "bch_enc", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill", "hbf_scr", "hbf_rd_lane"]   # translated once each
+ONCE = ["bch_dec", "bch_enc", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill", "hbf_scr", "hbf_rd_lane_ctl"]   # translated once each
 READ = ["hbf_pkg", "hbf_rr", "hbf_fifo", "hbf_ram_bw", "hbf_scr", "hbf_ecc_dec", "hbf_rd_port", "hbf_rd_xbar", "hbf_rd_plane", "hbf_rd_dir",
         "hbf_rd_sense", "hbf_rd_fill", "hbf_rd_core"]
 PKG = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_boot_pkg", "hbf_wr_pkg"]
-PART = ["hbf_fifo", "hbf_rr", "hbf_ram_bw", "hbf_scr", "hbf_ecc_dec", "hbf_rd_*", "hbf_wr_*", "hbf_blk*", "hbf_cmd", "hbf_csr*", "hbf_route*",
+PART = ["hbf_fifo", "hbf_rr", "hbf_way", "hbf_tap", "hbf_adm_rt", "hbf_mgt", "hbf_dat", "hbf_ram_bw", "hbf_scr", "hbf_ecc_dec", "hbf_rd_*", "hbf_wr_*", "hbf_blk*", "hbf_cmd", "hbf_csr*", "hbf_route*",
         "hbf_log", "hbf_boot*", "hbf_therm", "hbf_pins", "hbf_channel"]
 
 
@@ -59,10 +59,10 @@ def hbf(name):
 
 def sources(side=SIDE, npu=NPU):
     slice_ = npu == "slice"
-    npu = [NPU_ROOT / f"rtl/{f}.sv" for f in (["pe_row_fp4", "mac_tile_fp4", "weight_stage", "m4_slice"] if slice_ else [])]
-    npu += [ROOT / "rtl/hbf_rd_lane.sv"] + ([NPU_ROOT / "tb/hbm_model.sv"] if slice_ else [])
+    npu = [NPU_ROOT / f"rtl/{f}.sv" for f in (["pe_row_fp4", "pe_group_fp4", "mac_tile_fp4", "engine/eng_fifo", "weight_stage_ctl", "weight_stage", "m4_slice"] if slice_ else [])]
+    npu += [ROOT / f"rtl/{f}.sv" for f in ("hbf_rd_lane", "hbf_rd_lane_ctl", "hbf_rd_lane_dp", "npu_ramfifo")] + ([NPU_ROOT / "tb/hbm_model.sv"] if slice_ else [])
     bench = [HERE / f"{f}.sv" for f in ("npu_hbf_join", "npu_copy", "mon_pages", "hbf_side", TOP)]
-    ecc = [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_dec")]
+    ecc = [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_root", "bch_dec")]
     # the NPU before the models of the core dies: their last `unroll_disable` also hits the next loop of another file
     if side == "model":
         return [ROOT / "rtl/ram_1r1w.sv"] + npu + [NPU_ROOT / "tb/hbf_ch_model.sv"] + bench
@@ -72,7 +72,7 @@ def sources(side=SIDE, npu=NPU):
     for part in PART:
         found = {f.stem for f in (ROOT / "rtl/hbf").glob(part + ".sv")} | {f.stem for f in (OVER / "hbf").glob(part + ".sv")}
         names += [n for n in sorted(found) if n not in names]
-    return [ROOT / "tb/hbf_top/ram_1r1w.sv"] + npu + ecc + [ROOT / "rtl/hbf_ecc/bch_enc.sv"] + [hbf(n) for n in names] + \
+    return [ROOT / "tb/hbf_top/ram_1r1w.sv"] + npu + ecc + [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_dec_seq", "bch_enc")] + [hbf(n) for n in names] + \
         bench[:3] + [ROOT / "tb/hbf_boot/nand_full.sv"] + bench[3:]
 
 

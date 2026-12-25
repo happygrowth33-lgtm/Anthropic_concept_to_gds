@@ -2,6 +2,7 @@
 // without data. What the tests want to know about the channel is looked up inside the die.
 `default_nettype none
 module core_dies #(
+    parameter int NCH    = 1,                   // channels of the die, for the place of this one in it
     parameter int CHAN   = 0,
     parameter int PL_LG  = 4,
     parameter int BLK_LG = 4,
@@ -59,29 +60,34 @@ module core_dies #(
     nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(8), .NBLK(NBLK)) u_nand (
         .clk, .rst_n(power), .cfg_tr(16'd300), .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_tprog(32'd3000), .cfg_ters(32'd5000), .cfg_rber(32'd400_000),
         .cfg_shift_pm(10'd0), .cfg_shift_max(3'd3), .cfg_bad_page('1), .cfg_pfail_pm(10'd0), .cfg_stall_pm(10'd100), .cfg_use_mem(1'b0), .cfg_new(1'b1),
-        .cfg_fbad_pm(10'd0), .cfg_trst_up(32'd200), .cfg_trst(32'd200), .bk_valid(1'b0), .bk_op(3'd0), .bk_page('0), .bk_beat('0), .bk_data('0), .bk_q(), .bk_next(),
-        .nr_ready, .nc_valid(m_valid), .nc_ready(m_ready), .nc_op(m_op), .nc_plane(m_plane), .nc_row(m_row), .nc_lvl(m_lvl), .np_data, .np_idle, .np_fail, .nd_valid, .nd_plane, .nd_beat, .nd_free,
+        .cfg_fbad_pm(10'd0), .cfg_trst_up(32'd200), .cfg_trst(32'd200), .bk_valid(1'b0), .bk_op(3'd0), .bk_page('0), .bk_beat('0),
+        .bk_data('0), .bk_q(), .bk_next(),
+        .nr_ready, .nc_valid(m_valid), .nc_ready(m_ready), .nc_op(m_op), .nc_plane(m_plane), .nc_row(m_row), .nc_lvl(m_lvl),
+        .np_data, .np_idle, .np_fail, .nd_valid, .nd_plane, .nd_beat, .nd_free,
         .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data, .senses(), .opens(), .sense_ns());
+    // where channel CHAN stands in hbf_base_die: side, pair, strip, counted from the middle
+    localparam int LEFT = NCH / 2, K = CHAN < LEFT ? LEFT - 1 - CHAN : CHAN - LEFT, SIDE = CHAN < LEFT ? 0 : 1, J = K / 2 % 2 == 0 ? 1 - K % 2 : K % 2;
     logic up, up_q, cold;
 `ifdef HBF_STACK                                // the channel is a block of its own: what the die level hears from it
-    assign up       = tb_die.u_die.ch_rst_n[CHAN];
-    assign run      = tb_die.u_die.run[CHAN];
-    assign fatal    = tb_die.u_die.fatal[CHAN];
-    assign shst     = {tb_die.u_die.stopped[CHAN], 1'b0};
-    assign cold     = tb_die.u_die.cold[CHAN];
+    assign up       = tb_die.u_die.u_aon.ch_rst_n[CHAN];
+    assign run      = tb_die.u_die.u_aon.run[CHAN];
+    assign fatal    = tb_die.u_die.u_aon.fatal[CHAN];
+    assign shst     = {tb_die.u_die.u_aon.stopped[CHAN], 1'b0};
+    assign cold     = tb_die.u_die.u_aon.cold[CHAN];
     assign events   = '0;
 `else
     if (CHAN == 0) begin : supply               // the RAMs of all channels forget
         always_comb hbf_top_env::dark = !power;
     end
-    assign up       = tb_die.u_die.channel[CHAN].u_ch.rst_ch_n;
-    assign run      = tb_die.u_die.channel[CHAN].u_ch.c_run;
-    assign fatal    = tb_die.u_die.channel[CHAN].u_ch.c_fatal;
-    assign shst     = tb_die.u_die.channel[CHAN].u_ch.c_shst;
-    assign cold     = tb_die.u_die.channel[CHAN].u_ch.c_cold;
+    assign up       = tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.rst_ch_n;
+    assign run      = tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.c_run;
+    assign fatal    = tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.c_fatal;
+    assign shst     = tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.c_shst;
+    assign cold     = tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.c_cold;
     initial events = '0;
-    always @(posedge clk) if (up && tb_die.u_die.channel[CHAN].u_ch.lk_event_valid)
-        events[tb_die.u_die.channel[CHAN].u_ch.lk_event_code] <= events[tb_die.u_die.channel[CHAN].u_ch.lk_event_code] + 1'b1;
+    always @(posedge clk) if (up && tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.lk_event_valid)
+        events[tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.lk_event_code] <=
+            events[tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.u_ch.lk_event_code] + 1'b1;
 `endif
     assign in_reset = !up;
     assign en       = run;                      // the test asks the register

@@ -1,0 +1,415 @@
+# Faults that the outside review of 25 December named (commit 7d29c18), in one sentence each. Whether a fault is real and what became of it stands in
+# rules/answers.json, which the owners of the circuits fill in; python ontology/take.py brings their answers here.
+# rule: rules that the fault breaks. A finding without a rule is a hole: nothing written down would have caught it.
+# Faults that we found ourselves stand at the end. They have a list `until`: the rules and the statements of the specification that such a fault breaks count
+# as failed until every test in this list has passed on the sources of that day. While the list is empty, the fault is open whatever else has passed.
+
+[[finding]]
+id = "1.1"
+severity = "critical"
+text = "Reads during an exchange of two zones get data of the other zone with status 0"
+at = ["rtl/hbf/hbf_rd_plane.sv", "rtl/hbf/hbf_blk_eng.sv", "rtl/hbf/hbf_blk.sv", "rtl/hbf/hbf_blk_look.sv"]
+rule = ["read_status"]
+
+[[finding]]
+id = "1.2"
+severity = "critical"
+text = "Pieces of a page that stood in the write buffer before a reset go into the next page"
+at = ["rtl/hbf/hbf_wr_core.sv", "rtl/hbf/hbf_wr_dir.sv", "rtl/hbf/hbf_wr_fw.sv"]
+rule = []
+
+[[finding]]
+id = "1.3"
+severity = "critical"
+text = "A dip of the supply is remembered as a warm start, although the memories have lost their contents"
+at = ["rtl/hbf/hbf_aon.sv", "rtl/hbf/hbf_rst.sv", "rtl/hbf/hbf_base_die.sv"]
+rule = ["start_kind"]
+
+[[finding]]
+id = "1.4"
+severity = "critical"
+text = "The clock for unfinished pages looks at the wrong unit and ends writes with a timeout"
+at = ["rtl/hbf/hbf_wr_dir.sv"]
+rule = ["write_status"]
+
+[[finding]]
+id = "1.5"
+severity = "critical"
+text = "Pages of a block that went out of use are still served from the buffer with status 0"
+at = ["rtl/hbf/hbf_wr_dir.sv", "rtl/hbf/hbf_blk_eng.sv"]
+rule = ["read_status"]
+
+[[finding]]
+id = "1.6"
+severity = "critical"
+text = "A copy of the tables that failed on its last page can be believed at the next start"
+at = ["rtl/hbf/hbf_boot.sv"]
+rule = []
+
+[[finding]]
+id = "1.7"
+severity = "critical"
+text = "With one pair of table blocks left, saving overwrites the newest copy"
+at = ["rtl/hbf/hbf_boot.sv"]
+rule = []
+
+[[finding]]
+id = "1.8"
+severity = "critical"
+text = "A warm reset forgets failed table blocks and erase counts"
+at = ["rtl/hbf/hbf_boot.sv"]
+rule = []
+
+[[finding]]
+id = "1.9"
+severity = "critical"
+text = "A write to a block that is busy marks the block as failed for good"
+at = ["rtl/hbf/hbf_blk_eng.sv"]
+rule = ["write_status"]
+
+[[finding]]
+id = "1.10"
+severity = "critical"
+text = "Two errors in one block at the same time: a wrong count or a block that is not taken out of use"
+at = ["rtl/hbf/hbf_blk_look.sv"]
+rule = ["write_status", "block_state"]
+
+[[finding]]
+id = "1.11"
+severity = "high"
+text = "The read counter misses a lowered limit and stops counting at its largest value"
+at = ["rtl/hbf/hbf_blk_rdc.sv"]
+rule = ["read_counter_bits", "read_limit"]
+
+[[finding]]
+id = "1.12"
+severity = "high"
+text = "A flush of one cycle leaves old answers in the output queues"
+at = ["rtl/hbf/hbf_route.sv", "rtl/hbf/hbf_route_join.sv"]
+rule = ["flush_ends_empty"]
+
+[[finding]]
+id = "1.13"
+severity = "high"
+text = "Settings of the reads change while reads are under way"
+at = ["rtl/hbf/hbf_channel.sv", "rtl/hbf/hbf_csr.sv"]
+rule = ["read_settings_stand_still"]
+
+[[finding]]
+id = "1.14a"
+severity = "high"
+text = "Block numbers of the status registers overlap when the module is built with more blocks than fit"
+at = ["rtl/hbf/hbf_csr.sv"]
+rule = ["blocks_of_a_channel"]
+
+[[finding]]
+id = "1.14b"
+severity = "high"
+text = "The log cuts block numbers that are too long for its entry"
+at = ["rtl/hbf/hbf_log.sv"]
+rule = ["blocks_of_a_channel"]
+
+[[finding]]
+id = "1.15"
+severity = "high"
+text = "A block that is already empty is given back for a second erase"
+at = ["rtl/hbf/hbf_blk_eng.sv"]
+rule = ["block_state"]
+
+[[finding]]
+id = "2.1"
+severity = "critical"
+text = "The channel hangs when it saves its tables during a thermal shutdown"
+at = ["rtl/hbf/hbf_rd_port.sv", "rtl/hbf/hbf_rd_sense.sv", "rtl/hbf/hbf_route_ord.sv", "rtl/hbf/hbf_channel.sv"]
+rule = ["closed_means_closed"]
+
+[[finding]]
+id = "2.2"
+severity = "critical"
+text = "Severe throttling blocks the whole mainband, commands and refusals included"
+at = ["rtl/hbf/hbf_route.sv"]
+rule = ["closed_means_closed", "refusal_info"]
+
+[[finding]]
+id = "2.3"
+severity = "critical"
+text = "Lending a plane to the reads has priority for ever, so writes wait up to 16 ms"
+at = ["rtl/hbf/hbf_wr_pln.sv"]
+rule = ["wait_for_a_plane"]
+
+[[finding]]
+id = "2.4"
+severity = "critical"
+text = "CATTRIP goes back to 0 as soon as the thermal shutdown starts"
+at = ["rtl/hbf/hbf_channel.sv", "rtl/hbf/hbf_therm.sv"]
+rule = ["cattrip_with_severe", "shutdown_is_final"]
+
+[[finding]]
+id = "2.5"
+severity = "high"
+text = "THPER = 0 is accepted and becomes the longest period instead of the shortest"
+at = ["rtl/hbf/hbf_csr_regs.sv", "rtl/hbf/hbf_therm.sv"]
+rule = ["reg_thper"]
+
+[[finding]]
+id = "2.6"
+severity = "high"
+text = "BUCR changes without the key and does not read as 0"
+at = ["rtl/hbf/hbf_csr_regs.sv"]
+rule = ["reset_needs_the_key", "reg_bucr"]
+
+[[finding]]
+id = "2.7"
+severity = "high"
+text = "Flash addresses that are not on 64 bytes are rounded and answered with status 0"
+at = ["rtl/hbf/hbf_rd_port.sv", "rtl/hbf/hbf_wr_in.sv"]
+rule = ["read_status", "write_status"]
+
+[[finding]]
+id = "2.8"
+severity = "high"
+text = "The two bits of the reset type cross into the other clock one by one, and a second request makes a second reset"
+at = ["rtl/hbf/hbf_base_die_ch.sv", "rtl/hbf/hbf_rst.sv"]
+rule = ["reset_type_stands_still", "crossings_with_a_method"]
+
+[[finding]]
+id = "2.9a"
+severity = "high"
+text = "The adapter is cut off in the middle of a handshake with the link"
+at = ["rtl/hbf/hbf_base_die_fdi.sv"]
+rule = ["fdi_state"]
+
+[[finding]]
+id = "2.9b"
+severity = "high"
+text = "A flush waits for a job that never starts, and an exchange of zones goes on after its answer"
+at = ["rtl/hbf/hbf_csr_job.sv"]
+rule = ["flush_ends_empty"]
+
+[[finding]]
+id = "2.9c"
+severity = "high"
+text = "A warm reset before the end of the start clears LOCKOUT and the log"
+at = ["rtl/hbf/hbf_csr_regs.sv", "rtl/hbf/hbf_log.sv", "rtl/hbf/hbf_aon.sv"]
+rule = ["lockout_stays"]
+
+[[finding]]
+id = "2.9d"
+severity = "high"
+text = "Signals cross between clocks and resets without a method"
+at = ["rtl/hbf/hbf_base_die_ch.sv", "rtl/hbf/hbf_rst.sv"]
+rule = ["crossings_with_a_method"]
+
+[[finding]]
+id = "3.1a"
+severity = "critical"
+text = "An acknowledgement with number 0 takes flits out of the retry buffer that nobody has received"
+at = ["rtl/ucie/ucie_adapter_rx.sv", "rtl/ucie/ucie_adapter_tx.sv"]
+rule = ["ack_never_zero"]
+
+[[finding]]
+id = "3.1b"
+severity = "critical"
+text = "A flit with number 0 is taken"
+at = ["rtl/ucie/ucie_adapter_rx.sv"]
+rule = ["first_number"]
+
+[[finding]]
+id = "3.2a"
+severity = "critical"
+text = "The adapter cuts sideband packets by an operation code that it has not checked"
+at = ["rtl/ucie/ucie_adapter_sb.sv"]
+rule = ["sideband_credits"]
+
+[[finding]]
+id = "3.2b"
+severity = "critical"
+text = "The same in the multiplexer of the base die: data can be taken for a command"
+at = ["rtl/hbf/hbf_sbreg_mux.sv"]
+rule = ["sideband_credits", "sideband_answer"]
+
+[[finding]]
+id = "3.3"
+severity = "critical"
+text = "After a retraining the adapter believes an old answer and starts before its partner"
+at = ["rtl/ucie/ucie_adapter_lsm.sv"]
+rule = ["fdi_state"]
+
+[[finding]]
+id = "3.4"
+severity = "critical"
+text = "The link reports a lost connection only through an interrupt that software can mask"
+at = ["rtl/link/hbf_link_core.sv"]
+rule = ["fdi_state"]
+
+[[finding]]
+id = "3.5"
+severity = "high"
+text = "The link takes 32 open writes, but a page in single writes needs 64 before the first answer"
+at = ["rtl/link/hbf_link_dev.sv", "rtl/link/hbf_link_core.sv"]
+rule = ["writes_under_way"]
+
+[[finding]]
+id = "3.6"
+severity = "high"
+text = "One lost message at the start leaves one direction of the link without sequence numbers"
+at = ["rtl/ucie/ucie_adapter_lsm.sv", "rtl/ucie/ucie_adapter_sb.sv"]
+rule = []
+
+[[finding]]
+id = "3.7"
+severity = "high"
+text = "The timer of the retry starts the same repetition twice"
+at = ["rtl/ucie/ucie_adapter_tx.sv"]
+rule = ["replay_time"]
+
+[[finding]]
+id = "4.1"
+severity = "critical"
+text = "Weights are read from HBM before they are written there"
+at = ["rtl/weight_stage.sv"]
+rule = ["results_are_exact"]
+
+[[finding]]
+id = "4.2"
+severity = "high"
+text = "The read lane counts its rounds again for every page, so a dead channel costs 134 ms per page"
+at = ["rtl/hbf_rd_lane.sv"]
+rule = []
+
+[[finding]]
+id = "4.3"
+severity = "medium"
+text = "A page with different codes in its beats raises two reports that exclude each other"
+at = ["rtl/hbf_rd_lane.sv", "rtl/hbf/hbf_rd_port.sv"]
+rule = ["read_status"]
+
+[[finding]]
+id = "4.4"
+severity = "medium"
+text = "Mixed codes in one page use up all attempts without a pause"
+at = ["rtl/hbf_rd_lane.sv"]
+rule = ["read_status"]
+
+[[finding]]
+id = "4.5a"
+severity = "critical"
+text = "Registers of the column scheduler have no reset"
+at = ["rtl/hbm/hbm_cols.sv"]
+rule = []
+
+[[finding]]
+id = "4.5b"
+severity = "critical"
+text = "Registers of the row scheduler have no reset"
+at = ["rtl/hbm/hbm_rows.sv"]
+rule = []
+
+[[finding]]
+id = "5.1"
+severity = "critical"
+text = "Part of the key/value cache is in no memory of the package model"
+at = ["model/package_model.py"]
+rule = ["stack_bytes"]
+
+[[finding]]
+id = "5.2"
+severity = "critical"
+text = "The rewrites that read disturb asks for are not in the model"
+at = ["model/package_model.py"]
+rule = ["read_limit", "nand_erase_time"]
+
+[[finding]]
+id = "5.3"
+severity = "high"
+text = "The check of the model leaves out 45 of 101 measured rows, those at 3 µs included"
+at = ["model/package_model.py", "model/explore.py"]
+rule = ["reads_at_3us"]
+
+[[finding]]
+id = "5.4"
+severity = "high"
+text = "Blocks of attention wait longer for HBM than the attention tile allows"
+at = ["model/package_model.py"]
+rule = []
+
+[[finding]]
+id = "5.5"
+severity = "high"
+text = "The draft model and the dense layers have too little work in the model"
+at = ["model/package_model.py"]
+rule = []
+
+[[finding]]
+id = "5.6"
+severity = "high"
+text = "The search leaves out the power of HBM at rest, of attention and of the network"
+at = ["model/explore.py"]
+rule = []
+
+[[finding]]
+id = "6.1"
+severity = "critical"
+text = "The voltage drop of the FP4 group was calculated with 1.06 mW instead of 786 mW"
+at = ["rtl/pe_group_fp4.sv"]
+rule = []
+
+[[finding]]
+id = "6.2"
+severity = "critical"
+text = "Hold time is missed in the slow corner, and clock uncertainty and loads are not in the constraints"
+at = ["rtl/attn/fp8_row_core.sv", "rtl/pe_row_fp4.sv"]
+rule = ["hold_slow", "hold_fast", "clock_slow"]
+
+[[finding]]
+id = "6.3"
+severity = "high"
+text = "The floor plan of the base die leaves out 12 % of its memories"
+at = ["rtl/hbf/hbf_channel.sv"]
+rule = []
+
+[[finding]]
+id = "7.1"
+severity = "critical"
+text = "The state \"exact\" came from a key that is in no result file and counted as 0"
+at = ["ontology/build.py", "ontology/objects.toml"]
+rule = ["results_are_exact"]
+
+[[finding]]
+id = "7.2"
+severity = "high"
+text = "Stored results are failures or were made from other sources than those of the repository"
+at = ["results/hbf_die_tests.json", "results/hbf_boot_tests.json"]
+rule = []
+
+# Rows of the review's list of test runs (matrix A) that failed as a whole
+[[finding]]
+id = "A13"
+severity = "critical"
+text = "No test of the whole channel that writes passes: 0 of 12"
+at = ["rtl/hbf/hbf_wr_dir.sv", "tb/hbf_top/test_hbf_top.py"]
+rule = ["write_status"]
+
+[[finding]]
+id = "A14"
+severity = "high"
+text = "Eight of eleven tests of the whole channel fail with the stand-in for the write path"
+at = ["tb/hbf_top/run.py"]
+rule = []
+
+[[finding]]
+id = "A15"
+severity = "critical"
+text = "The test of the whole channel in severe heat never ends"
+at = ["rtl/hbf/hbf_route.sv", "rtl/hbf/hbf_rd_port.sv", "tb/hbf_top/test_hbf_top.py"]
+rule = ["read_status"]
+
+# ---------------------------------------------------------------- found by ourselves
+[[finding]]
+id = "own.1"
+severity = "critical"
+text = "The start of a link can lock up, about one of 120 starts of a channel: the receivers count empty flits as something that waits, both ends wait for ever, and no error bit says so. Found on 25 December at 21:08 in the new receive path (hbf_link_rx.sv, npu_host_rx.sv), which comes with the merged set; the receive path that is here now does not have it, but has no test of many starts either. Settled when 1,000 starts have passed, with the first flit before and after the own Active, after power-up and after BUCR type 01"
+at = []
+rule = ["link_starts_every_time"]
+statements = ["ucie_1064", "soft_reset_3119", "power_up_3557"]
+until = ["tb/hbf_die/test_die_link.py::test_link_start"]

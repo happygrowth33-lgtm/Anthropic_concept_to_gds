@@ -35,9 +35,9 @@ def sources(kind, top):
     rtl += sorted(f for f in (ROOT / "rtl/hbm").glob("*.sv") if f.name != "hbm_pkg.sv") + [ROOT / "rtl/ram_1r1w.sv"]
     bench = model + [HERE / "hbm4_phy.sv"]
     if kind == "stage":
-        return rtl + bench + [HERE / "hbm4_slice.sv", HERE / "hbm_model_is_slice.sv", ROOT / "rtl/weight_stage.sv", ROOT / "tb/tb_stage.sv"]
+        return rtl + bench + [HERE / "hbm4_slice.sv", HERE / "hbm_model_is_slice.sv", ROOT / "rtl/engine/eng_fifo.sv", ROOT / "rtl/npu_ramfifo.sv", ROOT / "rtl/weight_stage_ctl.sv", ROOT / "rtl/weight_stage.sv", ROOT / "tb/tb_stage.sv"]
     if kind == "m4":                            # hbm4_slice under the name that tb_m4.sv instantiates
-        others = [f for f in sorted((ROOT / "rtl").glob("*.sv")) if f.name != "ram_1r1w.sv"]
+        others = [f for f in sorted((ROOT / "rtl").glob("*.sv")) if f.name != "ram_1r1w.sv"] + [ROOT / "rtl/engine/eng_fifo.sv"]
         return rtl + bench + [HERE / "hbm4_slice.sv", HERE / "hbm_model_is_slice.sv", ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/tb_m4.sv"] + others
     return rtl + bench + [HERE / f"{top}.sv"]
 

@@ -177,7 +177,7 @@ module tb_stage #(
     weight_stage #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG)) u_dut (
         .clk, .rst_n, .cfg_stage(1'b1), .cfg_ring((HA_W+1)'(1 << HA_W)), .cfg_grps(c_grps), .cfg_s32, .cfg_units(c_units), .cfg_pad(c_pad),
         .pt_valid, .pt_ready, .pt_kind(n_pt[0]), .pt_layer(2'(n_pt / 16'd12)), .pt_slot,
-        .tk_valid, .tk_slot, .tk_tok(7'd1), .tk_x('0), .tk_last(1'b1), .nx_valid(), .nx_slot(),
+        .tk_valid, .tk_ready(), .tk_slot, .tk_tag({2'd0, tk_slot}), .tk_tok(7'd1), .tk_x('0), .tk_last(1'b1), .nx_valid(), .nx_slot(), .ev_part(), .y_room('1),
         .rj_valid(1'b0), .rj_ready(), .rj_tag('0), .rj_kind(1'b0), .rj_layer('0), .rj_addr('0), .rj_tok('0), .rj_x('0),
         .i_valid, .i_ready, .i_data(2048'(s)),
         .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid,

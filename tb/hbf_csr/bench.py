@@ -5,7 +5,7 @@ from collections import defaultdict, deque
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, Event, RisingEdge
+from cocotb.triggers import ClockCycles, Event, RisingEdge, Timer
 
 from ref import ADM, Csr, flash_status
 
@@ -13,6 +13,9 @@ PARAMS = dict(PL_LG=4, BLK_LG=4, LB_W=3, ZB_LG=1, CNT_W=10, TMO_LG=12, SEV_LG=6,
               ASK_LG=20, OLD_LG=14, RUN_LG=26)
 PARAMS.update((k, int(v)) for k, v in (a.split("=") for a in os.environ.get("HBF_PARAMS", "").split(",") if a))
 SRC = dict(we=0, lv=1, be=2, he=3)
+HEAT = bool(os.environ.get("HBF_HEAT"))         # hbf_therm is in the design (MGT=2): the tests set the temperature, it finds the state and
+if HEAT:                                        # sends the events of source `he`
+    del SRC["he"]
 EV = dict(READ=1, PROG=2, ERASE=3, REFRESH=4, RETIRE=5, SPARE=6, HEAT=7, LINK=8, TABLE=9, JOB=10)
 
 
@@ -45,12 +48,19 @@ class Bench:
         self.cmds = []
 
     def set(self, **kv):
+        if HEAT and kv.keys() & {"light", "severe", "shutdown"}:        # 0.5 C a step, default thresholds: 84, 100, 105 C
+            self.hot = getattr(self, "hot", {}) | {k: v for k, v in kv.items() if k in ("light", "severe", "shutdown")}
+            kv["st_tj"] = max((v for k, v in dict(light=180, severe=205, shutdown=215).items() if self.hot.get(k)),
+                              default=kv.get("st_tj", 50) % 160)
         for k, v in kv.items():
             getattr(self.dut, k).value = v
 
     async def start(self, cold=True, **kv):
         """Clock, reset, first cycles."""
         if self.trace is None:
+            for level in (1, 0):                # an edge of the reset before the first one of the clock: until then the registers hold
+                self.dut.rst_n.value = level    # anything, and a check that joins two properties with "and" speaks during a reset, too
+                await Timer(1, "ns")
             cocotb.start_soon(Clock(self.clk, 1, "ns").start())
             await ClockCycles(self.clk, 2)
             self.trace = open(os.environ["TRACE"])
@@ -60,9 +70,10 @@ class Bench:
                   "st_bad st_pec_max p_ar p_aw p_w p_r p_b p_fa p_fr p_sb p_ev w_late r_stop b_stop f_hold h_stop lost ao_dead bm_dead "
                   "bq_dead ad_hold er_hold sj_hold n_way pe_both ad_bad_e ad_bad_s ad_bad_at tr_flash pu_go lk_stat far").split():
             getattr(d, s).value = 0
+        self.hot = {}
         self.set(st_spare_min=4, st_share=0xFFFF, st_tj=50, f_lat=40, d_ao=6, d_bq=6, d_ad=30, d_ask=6, d_rest=20, pe_gap=32, lk_gap=40,
                  run=1)
-        self.set(cold=int(cold), rst_n=0, tr_flush=1, **kv)
+        self.set(cold=int(cold), rst_n=0, tr_flush=1, n_link=self.rng.choice((0, 1, 2, 2, 3, 7)), **kv)
         await ClockCycles(self.clk, 5)
         self.set(tr_flush=0)
         self.trace.seek(0, 2)           # what earlier tests of this run have written
@@ -72,7 +83,7 @@ class Bench:
     async def reset(self, cold=False, **kv):
         """A reset in the middle of everything: nothing of what was under way is answered."""
         self.push_q.clear()
-        self.set(cold=int(cold), rst_n=0, **kv)
+        self.set(cold=int(cold), rst_n=0, n_link=self.rng.choice((0, 1, 2, 2, 3, 7)), **kv)
         await ClockCycles(self.clk, 5)
         await self.sync()
         self.open.clear()
@@ -130,7 +141,7 @@ class Bench:
 
     def event(self, src, kind, code=0, info=0, lvl=0, phys=0, page=0):
         e = EV[kind] << 40 | code << 36 | info << 33 | lvl << 30 | phys << 23 | page
-        self.push(3, SRC[src], e)
+        self.push(3, SRC.get(src, SRC["be"]), e)
         return e
 
     def page(self, ch, page, lvl=0, ncorr=0, uecc=0, erased=0):
@@ -203,7 +214,7 @@ class Bench:
         """Does the block management work, or is it asked to?"""
         return int(self.dut.er_on.value) or int(self.dut.sj_on.value) or int(self.dut.ad_valid.value)
 
-    async def idle(self, limit=20_000, side=True):
+    async def idle(self, limit=40_000, side=True):
         """Until everything has been answered."""
         d = self.dut
         left = limit

@@ -15,6 +15,11 @@
 //
 // READY belongs to the whole stack: it comes when every channel runs or has reported that it cannot, and stays
 // when a single channel is reset later on; which one is ready stands in its STS and in 0x248.
+//
+// READY and STS.RDY speak for the base die, not for the links. This is our reading of figure 31: READY comes right behind the
+// core-die operations, and no training of the main band stands before it. The host takes part in that training, and one
+// module that is left unconnected must not hold up the stack. So both may be 1 while a link is still down; which link is
+// missing stands in the link state of its channel, 0x300.
 `default_nettype none
 module hbf_aon #(
     parameter int          NCH        = 16,
@@ -29,6 +34,8 @@ module hbf_aon #(
     input  wire                     vdd_ok,             // on-die detector: the supplies behind "voltages are ready" are there;
                                                         // 1 without a detector. Low: the RAMs have lost their contents
     // pins (table 6), synchronised
+    // STRAP and CHIPID: every RESETSB_n takes them over anew, like a power-up; through RESETBD_n and while the die runs they
+    // stay as they were taken over (table 6, note 3 leaves it open).
     input  wire  [3:0]              strap,
     input  wire  [2:0]              chipid,
     output logic                    ready,
@@ -59,8 +66,8 @@ module hbf_aon #(
     input  wire  [NCH-1:0]          ch_cattrip,
     input  wire  [NCH-1:0]          light,
     input  wire  [NCH-1:0]          shutdown,
-    output logic [NCH-1:0]          cold,               // the tables in the RAMs of the channel are not valid; changes
-                                                        // only while the channel is in reset
+    output logic [NCH-1:0]          cold,               // the tables in the RAMs of the channel are not valid. Changes only while ch_rst_n
+                                                        // is low; the channel looks at it when it has come out of the reset
     /* verilator lint_off SYNCASYNCNET */               // low, it also resets a synchroniser, see hbf_base_die_ch
     output logic [NCH-1:0]          lived               // it has been awake since the supplies came up: what outlives a reset (LOCKOUT,
                                                         // CES, the logs) is its own. Before that it holds anything and must be cleared

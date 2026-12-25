@@ -44,7 +44,7 @@ def main():
         f = x.get("finished") or {}
         if not (f.get("cell_um2") or x["cell_um2"]): continue            # just begun
         if x["step"] in ("synthesis",) and x["block"] in best: continue
-        if x["step"] == "placement" and x["block"] in best and best[x["block"]]["step"] != "synthesis": continue
+        if x["step"] == "placement" and x["block"] in best and best[x["block"]]["step"] not in ("synthesis", "placement"): continue
         d = done.get(x["run"]) if f else None
         if not d and best.get(x["block"], {}).get("step") == "layout": continue        # a measured layout stays until a newer one is finished
         e = dict(run=x["run"], step="layout" if d else x["step"], cells=x["cells"], cell=f.get("cell_um2") or x["cell_um2"], macro=x["macro_um2"] or 0,

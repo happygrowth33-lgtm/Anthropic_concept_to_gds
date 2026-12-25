@@ -12,6 +12,10 @@
 //   TRAIN   wait for RDI and protocol layer to come back
 //   ERROR   LinkError, held until reset
 //
+// How long a Retrain may take is the PHY's business; it ends in Active or LinkError. LinkReset and Disabled at the RDI, by
+// which the other die takes the link down, count like LinkError. Any other state is none we have asked for: we wait for
+// Active as in a Retrain, but only for SB_LIMIT cycles.
+//
 // The RDI follows the PHY on its own in all states: request NOP, then Active after every fall, and a
 // stall request is answered as soon as the sender is quiet. So a Retrain may come at any time.
 //
@@ -27,8 +31,8 @@
 // A partner that asks for our capabilities after it has asked for Active was reset while we were not. Its
 // numbers begin anew and may by chance look like acknowledgements of ours: LinkError before any flit is lost.
 //
-// Exchange of Req/Rsp.Active and of the parameters: as in the adapter of the UCIe generator of UC Berkeley,
-// AdapterInitSM.scala and AdapterLSM.scala (commit in ucie_adapter_pkg); repeating the requests is our addition.
+// Exchange of Req/Rsp.Active and of the parameters, refusal of L1 and L2: as in the adapter of the UCIe generator of UC Berkeley,
+// AdapterInitSM.scala, AdapterLSM.scala and AdapterLSMResponder.scala (commit in ucie_adapter_pkg); repeating the requests is our addition.
 //   Copyright (c) 2026, The Regents of the University of California (Regents)
 //   BSD 3-Clause License, see third_party/ucb-ucie/LICENSE
 `default_nettype none
@@ -69,8 +73,8 @@ module ucie_adapter_lsm
     output logic        r_lp_wake_req,
     input  wire         r_pl_wake_ack,
     // sideband messages
-    output logic        put_cap, put_want, put_req, put_rsp, put_wait,
-    input  wire         got_cap, cap_fits, got_own, own_num, got_want, got_req, got_rsp, got_wait,
+    output logic        put_cap, put_want, put_req, put_rsp, put_wait, put_pmnak, put_parnak,
+    input  wire         got_cap, cap_fits, got_own, own_num, got_want, got_req, got_rsp, got_wait, got_pm, got_parity,
     // sender and receiver
     output logic        tx_en,                  // flits may go out
     output logic        fdi_open,               // the protocol layer may send
@@ -91,16 +95,28 @@ module ucie_adapter_lsm
     state_t st;
 
     // ------------------------------------------------------------ RDI
-    logic up, up_q;                             // RDI is Active, now and one cycle ago
+    // The state of the PHY comes late in the cycle, over wires without a register between it and us. The state machine sees
+    // it one cycle later; only the flits (tx_en, link_up) follow it at once.
+    logic now_up;                               // RDI is Active in this cycle
+    logic up, up_q;                             // ... as the state machine sees it, and what it saw one cycle ago
+    logic pres, woke;                           // the PHY has trained; it is awake
+    logic gone;                                 // the PHY tells the end of the link
+    logic away;                                 // neither Active nor Retrain
     logic ask_train;                            // we want a Retrain
-    assign up      = r_pl_state_sts == ST_ACTIVE;
-    assign link_up = up;
+    assign now_up  = r_pl_state_sts == ST_ACTIVE || r_pl_state_sts == ST_PMNAK;
+    assign link_up = now_up;
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            up_q <= 1'b0; r_lp_state_req <= ST_RESET; r_lp_stallack <= 1'b0; r_lp_clk_ack <= 1'b0;
+            {up, up_q, pres, woke, gone, away} <= '0;
+            r_lp_state_req <= ST_RESET; r_lp_stallack <= 1'b0; r_lp_clk_ack <= 1'b0;
         end else begin
+            up           <= now_up;
             up_q         <= up;
+            pres         <= r_pl_inband_pres;
+            woke         <= r_pl_wake_ack;
+            gone         <= r_pl_trainerror || r_pl_state_sts == ST_LINKERROR || r_pl_state_sts == ST_LINKRESET || r_pl_state_sts == ST_DISABLED;
+            away         <= !now_up && r_pl_state_sts != ST_RETRAIN;
             r_lp_clk_ack <= r_pl_clk_req;
             // the PHY leaves Retrain only after it has seen "no request" and then Active
             if (st == S_RESET || st == S_WAKE || st == S_ERROR || (up_q && !up)) r_lp_state_req <= ST_RESET;
@@ -123,15 +139,33 @@ module ucie_adapter_lsm
     // request got lost, and a partner misled by an old answer will not ask again.
     assign owing  = rsp_in ? own_in && !req_in && !rsp_out : req_out;
 
+    // ------------------------------------------------------------ wishes we refuse
+    // There are no power states here and no link test with parity. A partner that asks for them is told so; without an answer it
+    // would take the link down after its own time limit. For us nothing changes, the flits go on. The answer to L1 and L2
+    // has to wait, so that a protocol layer that wants the same can say so in time (ours never does).
+    localparam int PM_W = $clog2(PMNAK_WAIT + 1);
+    logic            pm_in, pm_end;             // a wish is open; its time is over
+    logic [PM_W-1:0] pm_cnt;
+    assign pm_end = pm_cnt == PM_W'(PMNAK_WAIT);
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            pm_in <= 1'b0; pm_cnt <= '0;
+        end else begin
+            pm_in  <= got_pm || (pm_in && !pm_end);
+            pm_cnt <= pm_in && !pm_end ? pm_cnt + 1'b1 : '0;
+        end
+
     // ------------------------------------------------------------ time limits
+    logic starting;                             // the RDI has not been Active yet
+    assign starting = st == S_RESET || st == S_WAKE || st == S_PHYUP;
     localparam int WAIT_W = $clog2(SB_LIMIT + 1);
     localparam int REP_W  = $clog2(SB_REPEAT + 1);
     localparam int HOLD_W = $clog2(SB_HOLD + 1);
-    logic [WAIT_W-1:0] wait_cnt;                // since we wait for the partner, or since its "not yet" or first capabilities
+    logic [WAIT_W-1:0] wait_cnt;                // since we wait for partner or PHY, or since its "not yet" or first capabilities
     logic [REP_W-1:0]  rep_cnt;
     logic [HOLD_W-1:0] hold_cnt;                // since the partner's request
     logic              waiting, repeat_now, too_long, hold_long;
-    assign waiting    = st == S_PARAM || (st == S_SHAKE && up && owing) || ask_train;
+    assign waiting    = st == S_PARAM || (st == S_SHAKE && up && owing) || ask_train || (away && !starting);
     assign repeat_now = rep_cnt == REP_W'(SB_REPEAT);
     assign too_long   = wait_cnt == WAIT_W'(SB_LIMIT);
     assign hold_long  = hold_cnt == HOLD_W'(SB_HOLD);
@@ -151,11 +185,11 @@ module ucie_adapter_lsm
     always_comb begin
         fault = E_NONE;
         if (give_up && st == S_ACTIVE && !ask_train && trains == TRN_W'(RETRAIN_TRIES)) fault = E_RETRY;
-        if (too_long)                                                fault = E_TIME;
+        if (too_long)                                                fault = away ? E_PHY : E_TIME;
         if (met && got_want)                                         fault = E_PART;
         if ((cap_in && !cap_ok) || (too_long && cap_no))             fault = E_CAP;
         if (lp_linkerror)                                            fault = E_PROT;
-        if (r_pl_trainerror || r_pl_state_sts == ST_LINKERROR)       fault = E_PHY;
+        if (gone)                                                    fault = E_PHY;
     end
 
     assign ev_retrain = st == S_ACTIVE && !up && fault == E_NONE;
@@ -170,12 +204,14 @@ module ucie_adapter_lsm
             st <= S_RESET; cause <= E_NONE;
             pl_stallreq <= 1'b0; pl_state_sts <= ST_RESET; pl_inband_pres <= 1'b0; pl_clk_req <= 1'b0;
             pl_wake_ack <= 1'b0; pl_rx_active_req <= 1'b0; r_lp_linkerror <= 1'b0; r_lp_wake_req <= 1'b0;
-            {put_cap, put_want, put_req, put_rsp, put_wait} <= '0;
+            {put_cap, put_want, put_req, put_rsp, put_wait, put_pmnak, put_parnak} <= '0;
             {cap_in, cap_ok, cap_no, own_in, met, req_in, rsp_in, req_out, rsp_out} <= '0;
             tx_en <= 1'b0; num_in_crc <= 1'b0; rx_open <= 1'b0; ask_train <= 1'b0; trains <= '0;
         end else begin
             pl_wake_ack <= lp_wake_req;
             {put_cap, put_req, put_rsp, put_wait} <= '0;
+            put_pmnak   <= pm_in && pm_end;
+            put_parnak  <= got_parity;
 
             if (got_own) begin
                 own_in     <= 1'b1;
@@ -192,7 +228,7 @@ module ucie_adapter_lsm
             if (got_rsp) rsp_in <= 1'b1;
             if (progress) trains <= '0;
 
-            tx_en   <= up && !r_pl_stallreq && partner_open && st != S_ERROR && fault == E_NONE;
+            tx_en   <= now_up && !r_pl_stallreq && partner_open && st != S_ERROR && fault == E_NONE;
             rx_open <= listen && (st == S_SHAKE || st == S_ACTIVE || (st == S_STALL && !lp_stallack));
 
             // the partner's Req.Active is answered as soon as our protocol layer listens, a repeated one again
@@ -203,11 +239,11 @@ module ucie_adapter_lsm
             end else if (hold_long && up) put_wait <= 1'b1;
 
             case (st)
-                S_RESET: if (r_pl_inband_pres) begin
+                S_RESET: if (pres) begin
                     r_lp_wake_req <= 1'b1;
                     st            <= S_WAKE;
                 end
-                S_WAKE:  if (r_pl_wake_ack) st <= S_PHYUP;
+                S_WAKE:  if (woke) st <= S_PHYUP;
                 S_PHYUP: if (up) begin
                     put_cap  <= 1'b1;
                     put_want <= !cap_in;
@@ -259,7 +295,7 @@ module ucie_adapter_lsm
 
             // The partner misses our capabilities or vendor message although we have sent them: they got lost. (Up to
             // PARAM they are still to come or on their way, or repeated without being asked for.)
-            if (got_want && st != S_RESET && st != S_WAKE && st != S_PHYUP && st != S_PARAM) begin
+            if (got_want && !starting && st != S_PARAM) begin
                 put_cap  <= 1'b1;
                 put_want <= 1'b0;
             end
@@ -278,7 +314,7 @@ module ucie_adapter_lsm
                 tx_en            <= 1'b0;
                 r_lp_linkerror   <= 1'b1;       // the PHY tells the other die
             end
-            if (st == S_ERROR) {put_cap, put_req, put_rsp, put_wait} <= '0;
+            if (st == S_ERROR) {put_cap, put_req, put_rsp, put_wait, put_pmnak, put_parnak} <= '0;
         end
 
 `ifndef SYNTHESIS

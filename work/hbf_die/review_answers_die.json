@@ -1,0 +1,50 @@
+[
+ {
+  "id": "1.3",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_aon.sv:165 (kept), rtl/hbf/hbf_aon.sv:167 (lived, new, same rule)",
+  "test": "tb/hbf_die: rst/test_rst_tables, review/test_review_100mhz, func/test_power_down",
+  "why": "Right for the state of 05:34, repaired after it and before the review reached us: `kept` is taken over only while the word of the host stands and the whole die is not held (volt_ok && !bd_off), so nothing can set it again in the cycles in which the channels are still connected, neither after VOLT_OK = 0 nor after a dip of vdd_ok of one cycle. Their stimulus (word taken back, supplies away, start: KEPT 0 and a cold start) and the dip between two clock edges are in the three tests. Planted and in the list of mutate.py: \"tables believed after the host's word was taken back\", \"tables believed after a loss of power\", \"short dip of the supplies not seen\".",
+  "time": "14:58"
+ },
+ {
+  "id": "2.8",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_rst.sv:133 (take), rtl/hbf/hbf_rst.sv:159 (stronger type takes over); rtl/hbf/hbf_base_die_ch.sv:279 (type stands still)",
+  "test": "tb/hbf_die: rst/test_rst_pairs (new), review/test_review_200mhz, test_review_100mhz, func/test_second_bucr (new)",
+  "why": "Half right. Second BUCR: right, their stimulus (type 10 again during the answer time) gave two resets, the second one after the host was back at work. A request that comes before the resets end is now served by the pass under way; a stronger type takes over with a full answer time of its own; what this pass does not cover is carried out afterwards. A pin or a loss of supplies has always cleared a waiting request (bd_off). Skew of k_type: no fault: the type is loaded in the cycle in which the request rises, stands still from then on, and hbf_rst looks at it one cycle after it has seen the edge; all benches delay every synchronised bit by a cycle at random (HBF_CDC_RANDOM), and the planted fault \"type taken before all its bits are there\" shows that they would see it. Limit: an equal or weaker second BUCR does not lengthen the answer time, so its own answer over the main band is not certain.",
+  "time": "14:58"
+ },
+ {
+  "id": "2.9a",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_base_die_fdi.sv:75 (rx_open), rtl/hbf/hbf_base_die_fdi.sv:84",
+  "test": "tb/hbf_die: parts/test_parts_fdi_core (new, 468 cases, with the bring-up controller of the real link core), parts/test_parts_fdi_slow (new, 468, a partner that takes its time)",
+  "why": "Right: when the adapter was cut off in the one cycle of the handshake, pl_rx_active_req fell before lp_rx_active_sts. It now stays until the link layer has answered. The same gap was there, not named by the review, for pl_clk_req, pl_wake_ack and pl_inband_pres; closed as well. The bench cuts the adapter off in every single cycle of a start and checks the rules of the FDI. Planted: \"wish for the receiver taken back\", \"... stays after an error\", \"wish for the clock taken back\", \"answer to the wake-up taken back\", \"presence taken back\".",
+  "time": "14:58"
+ },
+ {
+  "id": "2.9c",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_aon.sv:167 (lived), rtl/hbf/hbf_base_die_ch.sv:271 (awake: 128 cycles out of reset), rtl/hbf/hbf_base_die_ch.sv:288 (first)",
+  "test": "tb/hbf_die: rst/test_rst_marks (new), review/test_review_200mhz and _100mhz (part `marks`, real hbf_csr), real/test_real_marks (new, real channel: passed 14:57, seed 1: LOCKOUT, CES and the log stay through BUCR 10 before and after RDY, RESETBD_n and RESETSB_n, and are 0 after a loss of the supplies, also if the first start afterwards is cut short after 95 to 140 ns)",
+  "why": "Right, and wider than they say: the first reset after EVERY power-up lost LOCKOUT, CES and the log, also with the tables ready, because `fresh && cold` clears as long as the reset lasts and `cold` changed only during it. The first proposal of csr (a second level, also changed during the reset) had the same fault: 6 of 44 answers wrong in `marks`. Now `lived` rises while the channel lives (echo `awake` after 128 of its cycles, hbf_log needs 64), is not touched by any reset, and falls at once, also without a clock, when the supplies are in doubt. csr.json describes the part of the registers.",
+  "time": "14:58"
+ },
+ {
+  "id": "2.9d",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_base_die_ch.sv:152 (1), rtl/hbf/hbf_base_die_ch.sv:202 (2), rtl/hbf/hbf_base_die_ch.sv:311 (3), rtl/hbf/hbf_rst.sv:159 (4)",
+  "test": "tb/hbf_die/cdc.py (on the repaired files, 14:09: 3,867 flip-flops of a die with two channels, 243 kinds of crossings, none without a method, 17 of 17 planted holes found); func/test_heat, test_bucr, test_random; stack/test_link_bucr (passed on the files of 06:57; the run on the repaired files follows)",
+  "why": "Four points. (1) raw shutdown: same clock, other reset; no harm was possible, because every reset of the channel takes the adapter along, but it now goes through the gate of the channel like everything else. (2) link state behind the gate of the adapter only: harmless for the same reason (a reset of the link takes the adapter along), now gated by its own `on` as well. (3) events 10 / 11 out of three synchronisers: repaired before: an event is told only when all three are on again, from which of them had been off in between, so a cycle more or less at either edge cannot make one; the benches delay each bit at random. (4) type 00 after a fixed answer time: no fault but the contract of 7.3 and 5.9.2.5: type 00 resets PHY and adapter only, the host stops its traffic first; type 01 is there for a link with commands under way and waits for them (test_bucr_with_commands). With the real link core on both sides several resets of type 00 in a row lose no credit (test_link_bucr).",
+  "time": "14:58"
+ },
+ {
+  "id": "3.2b",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_sbreg_mux.sv:133 (sound, sure), rtl/hbf/hbf_sbreg_mux.sv:158 (doubt); rtl/hbf/hbf_sbreg_host.sv:108 (NPU end)",
+  "test": "tb/hbf_die: parts/test_parts_sideband (new, 1,043 cases), func/test_sideband_packets, test_sideband_errors, test_sideband_order (new)",
+  "why": "Half right. Credits: no fault: the bit turns on the wire, the PHY behind it cuts the packets by the same received opcode and gives one credit for each, so PHY, multiplexer and adapter count the same packets (3.2a says the same). Data taken for a packet: right. Behind a header with wrong parity nothing is believed any more until the last 64 bits, read as a header, are sound and bring no data, or until a sound access with 32-bit data (its last word is 0) proves the cut; dropped, reported as event 9, credits returned. What can still happen is that small numbers which are written look like headers for ever: the NPU end therefore sends one message without data after an access that got no answer, then the order is back (H_ORDER). The adapter behind the multiplexer never sees such packets. Planted: \"data behind a damaged header taken for a packet\", \"opcode believed although the parity is wrong\", \"order believed again too early\", \"whoever only reads waits for ever\", \"no order after an access without an answer\".",
+  "time": "14:58"
+ }
+]

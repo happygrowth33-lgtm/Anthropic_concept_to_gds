@@ -9,7 +9,8 @@ module hbf_wr_fw
     import hbf_pkg::*;
 #(
     parameter int PL_LG = 7,
-    parameter int UN_LG = 6
+    parameter int UN_LG = 6,
+    parameter int RL    = 1                 // cycles from dm_re to dm_rdata, 1 to 3
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
@@ -56,7 +57,7 @@ module hbf_wr_fw
     logic [PL_LG:0]         tag;
     logic [63:0]            mask;
     logic [4:0]             pair;
-    logic                   rd, rd_last;                // a read of the data memory in the last cycle
+    logic [RL-1:0]          rd, rd_last;                // reads of the data memory in the last cycles, one at a time
     logic                   next;
     assign fr_we    = fq_valid;
     assign fr_waddr = wp;
@@ -66,7 +67,7 @@ module hbf_wr_fw
     assign ar_re    = st == F_MASK && !(ar_wr && ar_wunit == unit);
     assign ar_raddr = unit;
     // the next pair is read when the output is empty, or is being emptied and no other pair is on its way there
-    assign next     = st == F_RUN && !rd && (!fw_valid || fw_ready) && !dm_busy;
+    assign next     = st == F_RUN && rd == '0 && (!fw_valid || fw_ready) && !dm_busy;
     assign dm_re    = next;
     assign dm_raddr = {unit, pair};
     always_ff @(posedge clk or negedge rst_n)
@@ -76,8 +77,8 @@ module hbf_wr_fw
             wp       <= '0;
             rp       <= '0;
             pair     <= '0;
-            rd       <= 1'b0;
-            rd_last  <= 1'b0;
+            rd       <= '0;
+            rd_last  <= '0;
             fw_valid <= 1'b0;
             fd_valid <= 1'b0;
         end else begin
@@ -94,25 +95,25 @@ module hbf_wr_fw
             default: st <= F_IDLE;
             endcase
             if (next) pair <= pair + 1'b1;
-            rd      <= next;
-            rd_last <= next && pair == 5'd31;
-            if (rd)            fw_valid <= 1'b1;
+            rd      <= RL'({rd, next});
+            rd_last <= RL'({rd_last, next && pair == 5'd31});
+            if (rd[RL-1])      fw_valid <= 1'b1;
             else if (fw_ready) fw_valid <= 1'b0;
-            fd_valid <= rd_last;                        // the last pair is in the output register
+            fd_valid <= rd_last[RL-1];                        // the last pair is in the output register
         end
     always_ff @(posedge clk) begin
         if (st == F_HEAD) {unit, tag} <= fr_rdata;
         if (st == F_LIST) mask <= ar_rdata;
-        if (rd) begin
+        if (rd[RL-1]) begin
             fw_data  <= dm_rdata;
             fw_there <= mask[1:0];
             fw_pair  <= pair - 1'b1;
             fw_tag   <= tag;
             mask     <= mask >> 2;
         end
-        if (rd_last) fd_unit <= unit;
+        if (rd_last[RL-1]) fd_unit <= unit;
     end
-    assign idle = st == F_IDLE && n == '0 && !fw_valid && !rd;
+    assign idle = st == F_IDLE && n == '0 && !fw_valid && rd == '0;
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */

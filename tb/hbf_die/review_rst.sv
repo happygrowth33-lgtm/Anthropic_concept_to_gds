@@ -98,11 +98,10 @@ module review_rst
         always @(negedge rst_link_n) n_rst[c][1]++;
         always @(negedge rst_ch_n)   n_rst[c][2]++;
 
-        hbf_csr u_csr (.clk(lclk), .rst_n(rst_ch_n), .cold(!c_lived), .flushing(1'b0), .fl_idle(1'b1), .ad_wait(1'b0), .rd_hold(),
-            .rd_none(1'b1), .rd_idle(1'b1), .m_ar_valid('0), .m_ar_ready(), .m_ar_id('0), .m_ar_addr('0), .m_ar_len('0), .m_ar_user('0),
-            .m_r_valid(), .m_r_ready('1), .m_r_id(), .m_r_data(), .m_r_resp(), .m_r_last(), .m_r_user(), .m_aw_valid('0), .m_aw_ready(),
-            .m_aw_id('0), .m_aw_addr('0), .m_aw_len('0), .m_aw_user('0), .m_w_valid('0), .m_w_ready(), .m_w_data('0), .m_w_last('0),
-            .m_b_valid(), .m_b_ready('1), .m_b_id(), .m_b_resp(), .m_b_user(), .ao_valid(), .ao_ack(1'b0), .ao_we(), .ao_addr(), .ao_wdata(),
+        hbf_csr u_csr (.clk(lclk), .rst_n(rst_ch_n), .cold(!c_lived), .flushing(1'b0), .ad_wait(1'b0), .rd_hold(),
+            .rd_none(1'b1), .rd_idle(1'b1), .cfg_ask(), .cfg_free(1'b1), .m_dn_v(1'b0), .m_dn_kind('0), .m_dn_port('0), .m_dn_d('0),
+            .m_w_new('0), .m_r_free('0), .m_b_free('0), .m_up_v(), .m_up_kind(), .m_up_port(), .m_up_d(), .m_ar_free(), .m_aw_free(), .m_w_go(),
+            .ao_valid(), .ao_ack(1'b0), .ao_we(), .ao_addr(), .ao_wdata(),
             .ao_rdata('0), .sb_valid(sb_valid && c == 0), .sb_ack(sb_ack[c]), .sb_we, .sb_mmio(1'b1), .sb_addr, .sb_wdata,
             .sb_rdata(), .sb_err(sb_err[c]), .rst_req(c_rst_req), .rst_type(c_rst_type), .en(), .stop_req(), .run(i_run), .shst('0),
             .fatal(1'b0), .lk_stat('0), .st_start('0), .st_copy('0), .st_safe(1'b0), .irq(), .lockout(lockout[c]), .cfg_retry_host(), .cfg_max_lvl(),

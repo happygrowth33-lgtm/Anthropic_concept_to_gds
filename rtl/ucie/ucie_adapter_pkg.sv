@@ -150,6 +150,8 @@ package ucie_adapter_pkg;
     // ------------------------------------------------------------------ states at FDI and RDI
     // [doc] AOU_FDI_BRINGUP_CTRL.sv (UCIe r1.1 table 8-1). A request of 0 means "no request".
     localparam logic [3:0] ST_RESET = 4'h0, ST_ACTIVE = 4'h1, ST_LINKERROR = 4'hA, ST_RETRAIN = 4'hB;
+    // Active after a refused wish for L1 or L2: all rules of Active hold (Berkeley AdapterLSM.scala). L1 is 4'h4, L2 4'h8.
+    localparam logic [3:0] ST_PMNAK = 4'h3, ST_LINKRESET = 4'h9, ST_DISABLED = 4'hC;
 
     // ------------------------------------------------------------------ sideband packets
     // [doc] Berkeley, see the top. Header: opcode [4:0], code [21:14], srcid [31:29], subcode [39:32],
@@ -160,6 +162,12 @@ package ucie_adapter_pkg;
     localparam logic [2:0] SB_ID_D2D   = 3'b001;        // bit 2 of dstid: the other die
     localparam logic [7:0] SB_ADVCAP   = 8'h01, SB_REQ = 8'h03, SB_RSP = 8'h04, SB_VENDOR = 8'hFF;
     localparam logic [7:0] SB_SUB_CAP  = 8'h00, SB_SUB_ACTIVE = 8'h01;
+    localparam logic [7:0] SB_SUB_L1   = 8'h04, SB_SUB_L2 = 8'h08, SB_SUB_PMNAK = 8'h02;    // wish for a power state; its refusal
+    localparam logic [7:0] SB_PARITY_REQ = 8'h07, SB_PARITY_RSP = 8'h08;                    // link test with parity while running ...
+    localparam logic [7:0] SB_SUB_PARITY = 8'h00, SB_SUB_PARITY_NAK = 8'h01;                // ... and its refusal
+    // [doc] Berkeley UcieTiming.scala: a wish for L1 or L2 is refused 1 us after it at the earliest, 2 us at the latest.
+    // Cycles at 1 GHz; with a slower clock it takes longer, and the partner has 8 ms of patience.
+    localparam int          PMNAK_WAIT    = 1000;
     localparam logic [15:0] SB_INFO_STALL = 16'hFFFF;   // "not yet": only restarts the partner's time limit
     // vendor-defined message of ours: this subcode, and no vendor number, because we have none
     localparam logic [7:0]  SB_SUB_OURS   = 8'h51;      // [own]

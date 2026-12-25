@@ -1,0 +1,51 @@
+--- model/step/step.py
++++ model/step/step.py
+@@ -93,17 +93,24 @@
+         s.results = tok * step.sums / p.groups / 32 * ns                # sums leave a group at 32 bytes per cycle
+         s.b_rate = 224 / ns * step.channels                             # HBM to tile B: 224 bytes per cycle and channel
+         s.slow = max(1 / s.b_rate, 1 / step.rd)                         # us per byte that tile B takes out of the ring
++        # When the gap ends, the ring is full and the first parts of its last two experts are not done yet. Their second parts have to go through the ring, too, and
++        # each byte waits until HBM has read another one. Between the two comes the first part of a new expert, straight to tile A; it leaves the second one some room
++        first, second = (2 / 3, 1 / 3) if e.get("gated", True) else (1 / 2, 1 / 2)
++        one = s.fresh / max(per_group - p.pins, 1)
++        turn, room = 1 / step.rd + 1 / step.wr, min(second, first / s.slow / step.stream)
++        s.late = 2 * second * one
++        s.stall = one * (max(0.0, second * (turn - 1 / step.stream)) + max(0.0, room / min(step.stream, step.wr) + (second - room) * turn - second / step.stream))
+         s.beside, s.data = step.chain(kind, 1, q, False).beside()
+         s.rings = s.sizes()
+ 
+     def sizes(s):
+         """Sizes of the ring that can be best: so large that the rest of the stream takes as long as the slowest of the other parts, or all that has a place."""
+-        t, stay, out = s.step, s.all - s.fresh, {s.most}
++        t, stay, out = s.step, s.all - s.fresh, {0.0, s.most}
+         for more, again, rate in s.ways:
+             fixed = max((1 + again) * s.all / rate, s.network, s.beside + 2.5 * t.latency)
+-            b = stay + again * s.all
+-            x = min(s.fresh - t.stream * fixed, *((s.read - c) / (a + 1 / t.stream) for a, c in
+-                    ((1 / s.b_rate, b / s.b_rate), (1 / t.rd, (b + s.data) / t.rd + more * s.fresh / t.wr + s.sums))))
++            b = stay + again * s.all + s.late
++            x = min(s.fresh - t.stream * (fixed - s.stall), *((s.read + s.stall - c) / (a + 1 / t.stream) for a, c in
++                    ((1 / s.b_rate, b / s.b_rate), (1 / t.rd, (b + s.data) / t.rd + (more * s.fresh + s.late) / t.wr + s.sums))))
+             out |= {min(s.most, max(0.0, x)), min(s.most, max(0.0, x), s.places / t.stream / s.slow)}
+         if t.p.fp4 == 1:                                                # stream and ring end together
+             out.add(min(s.most, max(0.0, s.fresh - s.places)))
+@@ -132,12 +139,14 @@
+         """us of the layer, and of HBM's time after the gap, for arrays of gaps and of bytes in the ring. work: us of the gap in which the flash programs."""
+         t, stay, best = s.step, s.all - s.fresh, None
+         ring = np.minimum(ring, np.maximum(0.0, gap - work) * t.stream)
+-        rest = (s.fresh - ring) / t.stream                              # the stream waits if the places of older parts become free too slowly
+-        rest = np.maximum(rest, np.minimum(ring * s.slow + rest - s.places / t.stream, (s.fresh - s.places) * s.slow))
++        late = np.where(ring > 0, s.late, 0.0)
++        rest = (s.fresh - ring) / t.stream + np.where(ring > 0, s.stall, 0.0)
++        rest = np.maximum(  # the stream waits if the places of older parts become free too slowly
++            rest, np.minimum(ring * s.slow + rest - s.places / t.stream, (s.fresh - s.places) * s.slow))
+         for more, again, rate in s.ways:
+-            b = ring + stay + again * s.all
+-            hbm = (b + s.data) / t.rd + more * s.fresh / t.wr + s.sums
+-            tiles = np.maximum(rest, b / s.b_rate) if t.p.fp4 > 1 else s.single(ring, stay + again * s.all, rate)
++            b = ring + late + stay + again * s.all
++            hbm = (b + s.data) / t.rd + (more * s.fresh + late) / t.wr + s.sums
++            tiles = np.maximum(rest, b / s.b_rate) if t.p.fp4 > 1 else np.maximum(rest, s.single(ring, stay + again * s.all, rate))
+             left = np.maximum(tiles, np.maximum(hbm, max((1 + again) * s.all / rate, s.network)))
+             best = (left, hbm) if best is None else (np.minimum(best[0], left), np.where(left < best[0], hbm, best[1]))
+         return np.maximum(np.maximum(work + s.read, s.results), gap + np.maximum(best[0], s.beside + 2.5 * t.latency)), best[1]

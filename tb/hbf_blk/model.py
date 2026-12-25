@@ -501,12 +501,15 @@ class Model:
         """er_*: this block goes to be erased."""
         j, x = self.job_e, self.f[p][n]
         need(j and not j["todo"], "erase before every block is marked")
+        need(not j["wrong"], "erase for a zone that does not exist")
         need(n < self.NX and self.fly[p] is None, f"plane {p}: second erase")
         need((p, n) not in j["erased"], f"plane {p}: block {n} erased twice")
         need(n not in self.empty[p], f"plane {p}: block {n} is empty already")
         owner = [b for b in range(self.NB) if n in (self.e[b, p].phys, self.e[b, p].old if self.e[b, p].keep else None) and not self.e[b, p].retired]
         need(x.state != BAD or x.pec, f"plane {p}: block {n} is bad from the factory and must not be touched")
-        need(x.state == BAD or all(self.e[b, p].blank and not self.e[b, p].busy for b in owner), f"plane {p}: block {n} in use is erased")
+        # busy without contents: its page 0 is on the way, into this block or, if `op` says so, into another one; then this one is nobody's
+        need(x.state == BAD or all(self.e[b, p].blank and (self.opening(b, p) or not self.e[b, p].busy) for b in owner),
+             f"plane {p}: block {n} in use is erased")
         need(self.op[p] is None or self.op[p][1] != n, f"plane {p}: block {n} is waiting for its page 0")
         self.wipe(p, n)
         x.pec = min(x.pec + 1, 0xFFFF)

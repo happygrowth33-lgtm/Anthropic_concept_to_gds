@@ -107,6 +107,7 @@ async def with_writes(dut):
 
 @cocotb.test()
 async def writes_only(dut):
+    await case(dut, "write_bursts_1_port", None, [pages(60 * (p == 0), p, first=HIGH >> 14) for p in range(4)])
     await case(dut, "write_bursts_4_ports", None, [pages(120, p, first=HIGH >> 14) for p in range(4)])
 
 

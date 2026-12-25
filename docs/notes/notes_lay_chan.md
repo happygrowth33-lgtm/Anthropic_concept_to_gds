@@ -21,12 +21,12 @@ of the clock), `_depths_<corner>.txt` (clock depth of every core, written by `tr
 
 **Long ways round macros** (`flow/way_plan.tcl`, for every block with much macro and little free room). Placer and resizer see straight lines: they put registers and repeaters of long ways over the macros, and
 the legaliser moves them to any side. First trial: 10,384 places without a track after 10 rounds of global routing. The plan places the registers of the ways before the placer (`wp_regs <box> <names>`), afterwards
-finds the free rooms between the macros, moves cells off the macros and puts a repeater (BUFx8) every 120 um along the free way. In the strip: 2,618 nets, 7,531 repeaters, 0 cells over a macro, 5 minutes.
+finds the free rooms between the macros, moves cells off the macros and puts a repeater (BUFx12f, since t5) every 120 um along the free way. In the strip: 2,618 nets, 7,531 repeaters, 0 cells over a macro, 5 minutes.
 The pairs of synchronisers have to stand together BEFORE the plan works, else it puts a repeater into their closed net (ODB-0373): `hbf_base_die_ch_post_gp.tcl` does it. The search for a free place in the
 common `sync_pairs.tcl` looks at every row for every fixed cell: 5 hours in the strip (38,680 fixed cells, 13,004 rows); the hook has a sorted one, 22 s.
 A chain of reset registers that stands completely at its far block gives its first register the whole way in one cycle (-78 ps over 1.5 mm): `wp_regs` takes names with an index, so the first ones stand half way.
 
-**Clock of a block full of macros** (`flow/clock_plan.tcl`). One automatic tree over 2.5 mm is useless. The plan names lines of repeaters (BUFx24 every 170 um), a branch to every macro and to every
+**Clock of a block full of macros** (`flow/clock_plan.tcl`). One automatic tree over 2.5 mm is useless. The plan names lines of repeaters (BUFx16f every 120 um since t5, before BUFx24 every 170), a branch to every macro and to every
 group of flat registers. clock_tree_synthesis builds only the trees of the groups (`-clk_nets`). Afterwards the arrival at the pin + the depth of the core (CLOCK_DEPTHS, made by `libsum.py -d` from the
 Liberty model: the time from the clock pin to the tick that fits hold and set-up of all its pins) is made equal over all branches with delay cells (HB4xp67, then BUFx4f).
 Traps: clock_tree_synthesis skips every net behind an instance with source type TIMING; it finds nothing behind a net with one sink, so the nets have to be named; dummy loads have an open output;
@@ -60,3 +60,24 @@ then 337 ps inside hbf_blk (`u_way_ib`: a request that stands until its answer, 
 **lived / awake** (review of the die level): `lived` low = the channel has never lived since power came; it starts a reset through a chain of its own and nothing hangs on it but this and the first start of hbf_mgt (`first`). `awake` is the answer.
 
 **Times at the pins in the three corners.** What the die gives (constraint.sdc: `$early` = 0.75 at FF, else 1) counts for the earliest arrival of what comes from the core dies; without it hold at FF looks better than it is.
+
+**Real pins before the cores are finished** (`early.sh <block> <run> <corner>`). As soon as a core has its clock tree, its model with estimated wires stands in for the outline: 4 minutes for each corner. Outlines had assumed
+200 ps at every pin; real pins need up to 760 ps before the tick. `trial.sh` takes for every core the finished layout, else the early model, else the outline. `fresh.sh` says when a core has a new clock tree.
+`WHATIF=1 see/paths.sh <run> <step>` puts the newest models on the cells of an older trial with an ideal clock: the ways that are too slow for the real pins, in three minutes instead of a new trial.
+Trap: with an ideal clock OpenSTA starts a way out of a macro at its first leaf and ends it at the last one, so ways that start in cores look too fast by the spread of the tree (up to 191 ps in hbf_dat). `paths.tcl` takes it off.
+
+**What the real pins showed** (t4's cells, TT, 1,000 ps): adapter -> link -> adapter -500 ps (pl_state_sts to lp_valid through the link without a register; repaired in the adapter: its header stage loads with pl_trdy);
+nc_ready of channel 0 -402 (508 um and 557 ps deep; hbf_dat v4 has a stage at the pins); hbf_dat's mp_valid -169 (the synthesis had merged it with an equal register 780 um away; v4 stores the inverse); the way
+ad_op -> hbf_blk -> ad_ready -> hbf_mgt -46 (two cycles allowed, because ad_op stands still as long as ad_valid is high: assertion a_ad_op); reset of hbf_dat 1,435 ps before the tick (four cycles allowed).
+
+**Repeaters.** ps per um of a long wire on M4 to M7 at TT (`see/repeat.py`): BUFx12f every 90 to 140 um 0.45, BUFx16f 0.47, BUFx6f and x10 0.50, BUFx24 0.51, BUFx8 0.55, BUFx4f 0.57.
+Between pins that all stand fixed (`wp_fixed_net`: the 4,260 ways from hbf_dat to the lower edge) the way is cut into equal pieces, up - across at a height of its own - up; the synthesis has put buffers in front of ports, they count
+as ends (`wp_port_buf`). Gaps too narrow for the general plan: `wp_gap <pin> <x> <y0> <y1> <number> <cell>`.
+
+**Clock for the core dies.** It passes through hbf_dat, because nothing else can reach the lower edge. Up to t4 hbf_dat's pins drove the two ports over bare wires of 525 and 203 um; now `cp_out` gives each a way with repeaters and `cp_beside` makes both
+arrive at the same time, 30 ps after the tick of hbf_dat. Delay cells pass the falling edge later than the rising one (HB4xp67 66 against 53 ps): t4 left 307 to 419 of 500 ps low at the cores (TT); an inverter behind every delay cell,
+in pairs, makes it even. `CORNER=<c> see/paths.sh` prints tick and low phase at every core.
+
+**Corners measured on finished blocks**: clock tree SS / TT 1.25 to 1.33, FF / TT 0.81 to 0.85; from the clock to an output 1.36 and 0.75 to 0.79.
+
+**Whole channel.** `whole.py [file with the worst ways of the strip]`: MHz and hold of every block at three corners from the newest layout, and which block sets the clock. `same.py`: every file that the layouts read against the merged set, module by module.

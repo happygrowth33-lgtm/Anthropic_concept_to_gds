@@ -8,6 +8,13 @@
 // is exact: it does not depend on the order or the grouping of the blocks.
 //
 //   y = acc * 2**-20      acc = sum over blocks of (sum 2w*2x) * Sw * Sx * 2**18
+//
+// Rows stand in a column, and every wire between them ends at the next one. Weights go down, one
+// row per cycle; results climb from row to row to the top, one row per cycle as well. Row t
+// finishes t cycles after row 0 and its result needs t more to get there, so there is one result
+// every other cycle: it climbs in two halves, on half the wires. Results never meet when an
+// output group lasts at least twice as many cycles as it has tokens, and there must be a cycle
+// without weights between two groups. Activations run through to the same row of the next lane.
 `default_nettype none
 module pe_row_fp4 #(
     parameter int NOUT  = 8,
@@ -34,10 +41,17 @@ module pe_row_fp4 #(
     // this row's activations, together with w_i
     input  wire  [NIN*4-1:0]            x_i,
     input  wire  [7:0]                  sx_i,
-    // result, valid for one cycle
-    output logic                        y_v,
-    output logic [NOUT-1:0][ACC_W-1:0]  y
+    output logic [NIN*4-1:0]            x_o,
+    output logic [7:0]                  sx_o,
+    // result of a row further down, and one cycle later that or the own one: two cycles for each,
+    // the lower outputs first
+    input  wire                           yv_i,
+    input  wire  [NOUT/2-1:0][ACC_W-1:0]  y_i,
+    output logic                          y_v,
+    output logic [NOUT/2-1:0][ACC_W-1:0]  y
 );
+    assign {x_o, sx_o} = {x_i, sx_i};
+
     logic               act;
     logic [NIN*4-1:0]   x_q;
     logic [7:0]         sx_q;
@@ -90,6 +104,7 @@ module pe_row_fp4 #(
     logic [NOUT-1:0][12:0]         a_t, q_t;    // |sum of 16| <= 2304
     logic [NOUT-1:0][20:0]         r_p;
     logic [NOUT-1:0][48:0]         s_p;
+    logic [NOUT-1:0][ACC_W-1:0]    acc;
     always_comb
         for (int o = 0; o < NOUT; o++) begin
             for (int q = 0; q < NQ; q++) begin
@@ -145,8 +160,20 @@ module pe_row_fp4 #(
             for (int o = 0; o < NOUT; o++) s_p[o] <= 49'($signed(r_p[o])) << r_e[o];
         end
         if (v[4])
-            for (int o = 0; o < NOUT; o++) y[o] <= (f[4] ? '0 : y[o]) + ACC_W'($signed(s_p[o]));
+            for (int o = 0; o < NOUT; o++) acc[o] <= (f[4] ? '0 : acc[o]) + ACC_W'($signed(s_p[o]));
     end
-    assign y_v = v[5];
+
+    logic v6;                                   // upper half of the own result
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) {y_v, v6} <= '0;
+        else        {y_v, v6} <= {v[5] || v6 || yv_i, v[5]};
+    always_ff @(posedge clk)
+        if (v[5] || v6 || yv_i) y <= v[5] ? acc[NOUT/2-1:0] : v6 ? acc[NOUT-1:NOUT/2] : y_i;
+`ifndef SYNTHESIS
+    /* verilator lint_off SYNCASYNCNET */
+    a_alone: assert property (@(posedge clk) disable iff (!rst_n) !((v[5] || v6) && yv_i));
+    a_held:  assert property (@(posedge clk) disable iff (!rst_n) !(v[5] && v[4]));     // acc waits for its upper half
+    /* verilator lint_on SYNCASYNCNET */
+`endif
 endmodule
 `default_nettype wire

@@ -8,3 +8,5 @@ unset_input_delay  -clock io $far_i
 unset_output_delay -clock io $far_o
 set_input_delay  0    -clock ref $far_i
 set_output_delay 8800 -clock ref $far_o
+# The neighbour touches us: every output drives the wire inside it up to its first cell, up to 28 fF (die/look/edge_load.py).
+set_load 30 [all_outputs]

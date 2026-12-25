@@ -1,0 +1,66 @@
+[
+ {
+  "id": "1.12",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_route.sv:368 (p_empty), rtl/hbf/hbf_route_join.sv:54 (o_left)",
+  "test": "tb/hbf_csr route/flush_behind_the_last_answer (new), rule a_clean in tb_hbf_csr.sv; planted: \"last beats of reads come out behind a flush\", \"last answers of writes come out behind a flush\"",
+  "why": "Right: with nothing under way but two beats in the output queue, a flush of one cycle threw only one of them away. A flush now ends only when these queues are empty, too (two cycles more at most). My random test had one-cycle flushes, but never in this state. Their second remark (a command dispatched in the cycle of the flush edge) is no fault: it is counted from the next cycle on (fl_none, am_v, lc_v, stick in hbf_route_ord), so the flush waits for it and its answer is thrown away.",
+  "time": "12:45"
+ },
+ {
+  "id": "1.14a",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_csr.sv:204 (g_sizes)",
+  "test": "python tb/hbf_csr/run.py sizes (new)",
+  "why": "PL_LG = 8 with LB_W = 6 (16,384 blocks, 64 GiB) is no size of this channel: the brief and the specification have 128 planes per channel, 32 GiB, and the window of the block states has room for 8,192. Range: PL_LG 4 to 8, PL_LG + LB_W at most 13, at most 32 zones; 256 planes with 32 blocks each are supported and in the regression. A wrong size stops at elaboration since 05:49, after the state they looked at. New: a test that 4 wrong sizes are refused and 3 right ones pass, and the range stands at the parameter. The default of the package is 7, not 8.",
+  "time": "12:45"
+ },
+ {
+  "id": "1.14b",
+  "state": "repaired before",
+  "where": "rtl/hbf/hbf_log.sv:116 (g_sizes)",
+  "test": "python tb/hbf_csr/run.py sizes (new)",
+  "why": "As 1.14a: 13 bits are enough for the 8,192 blocks of the largest channel, more stop at elaboration with the message of the module, also with BLK_LG = 9, where nothing was said before.",
+  "time": "12:45"
+ },
+ {
+  "id": "2.2",
+  "state": "no fault",
+  "where": "rtl/hbf/hbf_route.sv:170, :190",
+  "test": "tb/hbf_csr route/severe (16 rounds of random traffic; all ports low, sideband read answered, everything answered after the end); tb/hbf_top heat (owner top) for the whole channel",
+  "why": "Specification 9.2, l. 4679-4684, asks for exactly this: all commands in flight are completed (regularly or with 0x9), then the AXI ready signals go low \"until CATTRIP signal goes low\", and \"the credits to the host shall not be given until the system comes out of severe throttling mode\". It is not permanent: the counter is cleared as soon as severe is 0 and the ports are open one cycle later; their stimulus held 102.5 C for ever. The host is not locked out from the state: all registers answer over the sideband (note 2 of table 34: only maintenance), and CATTRIP is a pin.",
+  "time": "12:45"
+ },
+ {
+  "id": "2.5",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_therm.sv:166 (owner boot); rtl/hbf/gen_csr.py (text of THPER)",
+  "test": "tb/hbf_boot therm/periods (owner boot, ten periods from 0 to 1,000)",
+  "why": "Right. Repaired where the subtraction was: hbf_therm now regulates with every period, 0 counts as 1, and a step that takes 40 cycles is never begun twice. So there is no forbidden value, and the register goes on to take all 24 bits. I looked at the other settings of the heat control as well: hbf_therm bears any order of RTT, LTT and STT, and THGAP.MAX = 0 is what it says, no gap.",
+  "time": "12:45"
+ },
+ {
+  "id": "2.6",
+  "state": "no fault",
+  "where": "rtl/hbf/hbf_csr_regs.sv:198, :213",
+  "test": "tb/hbf_csr regs/every_bit (keyless words by both ways), cmd/reset_command (only the key starts a reset)",
+  "why": "Specification l. 3111-3121: only the field BUCRC [31:8] \"shall return the value 0x0 when read\"; UCRST [1:0] is an ordinary RW field with reset value 0. A write without the key has \"no functional effect\": it changes the field that can be read back and starts nothing, and the type of a reset is always the one written together with the key. Over the main band a write without the key is refused (0x3) and changes nothing. Our own words in errata R13 (\"reading gives 0\") were too short; corrected there at 12:43.",
+  "time": "12:45"
+ },
+ {
+  "id": "2.9b",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_csr_job.sv:114",
+  "test": "tb/hbf_csr cmd/link_lost_before_a_job_is_taken (new, 24 rounds: remapping and Secure Erase); planted: \"flush waits for a job that is not taken\", \"second answer after a job taken late\"",
+  "why": "First half right: while the block management did not take the job the flush waited for the answer, up to 2**20 cycles; now the answer is given up at once. Second half as decided, no fault: a command that has been taken completely is carried out to its end although the link is gone, as every write is. An offer cannot be taken back, and stopping between two pairs would leave the host with an unknown part of the list; now it is all or, before the first offer, nothing. Register JOB shows when it is over. Written into the header.",
+  "time": "12:45"
+ },
+ {
+  "id": "2.9c",
+  "state": "repaired now",
+  "where": "rtl/hbf/hbf_aon.sv:165 (lived), rtl/hbf/hbf_base_die_ch.sv (awake, u_lived), rtl/hbf/hbf_channel.sv:264, :337, :341 (pins cold of u_csr, u_therm, u_log)",
+  "test": "tb/hbf_die test_rst_marks and review_rst (owner die); tb/hbf_top reset_before_ready, planted: \"LOCKOUT forgotten with a reset before the first start is over\" (owner top); tb/hbf_csr regs/things_that_happen for my part",
+  "why": "Right, for LOCKOUT, the log, JOB.ERASE and TMON.CES of hbf_therm. The wire was made from tables_ok (\"the tables are not valid\"), which only hbf_boot needs. Now hbf_boot keeps cold, and the three others get first: it falls when the channel has been out of its reset for 128 cycles, so it is 0 before any later reset begins. My first proposal (a level that changes in the reset) was not enough: my modules clear these registers all through a reset, not only in the cycle after it. Die found that with the real hbf_csr behind the real hbf_aon and built it differently (errata 13:42). The port comments in hbf_csr, hbf_csr_regs, hbf_csr_job and hbf_log now state the rule; their function is unchanged.",
+  "time": "14:35"
+ }
+]

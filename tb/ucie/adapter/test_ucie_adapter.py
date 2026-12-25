@@ -8,9 +8,9 @@ import itertools
 
 import adapter_ref as ref
 import numpy as np
-from adapter_lib import (ACTIVE, ANY, CAP, E_CAP, E_PART, E_PHY, E_PROT, E_RETRY, E_TIME, FLIP, GONE, HOLE, JUNK, LIE, LINKERROR, LOSE,
-                         MARK, NAK, ONLY, OWN, PAIR, REQ, RESET, RETRAIN, RSP, SLOTS, TWICE, WORK, ZERO, dice, share, test, write_plan,
-                         write_sb_plan)
+from adapter_lib import (ACTIVE, ANY, CAP, DISABLED, E_CAP, E_PART, E_PHY, E_PROT, E_RETRY, E_TIME, FLIP, GONE, HOLE, JUNK, L1, L2, LIE,
+                         LINKERROR, LINKRESET, LOSE, MARK, NAK, ONLY, OWN, PAIR, PMNAK, REQ, RESET, RETRAIN, RSP, SLOTS, TWICE, WORK,
+                         ZERO, dice, share, test, write_plan, write_sb_plan)
 
 
 async def logged(link, n, limit=200000, steady=True, **cfg):
@@ -100,6 +100,9 @@ async def bring_up(link):
     await link.up()
 
 
+REFUSALS = "no power state", "no parity test"               # names of the answers to foreign wishes
+
+
 def messages(s):
     """names of what adapter s has sent over the sideband while the files were open"""
     words = np.fromfile(f"{WORK}/sb{s}.bin", np.uint32).reshape(-1, 2)[:, 1]
@@ -157,7 +160,7 @@ async def late_answer(link):
     are repeated, none is lost. If its new request gets lost at the same time, it will not ask again. Then the Retrain for
     repeats in vain mends the link, and without any flits the other side gives up at its time limit."""
     for side, lost, flits in itertools.product(range(2), (0, 1), (0, 200)):
-        await link.reset(sb_alien=1, cfg_skew=40)
+        await link.reset(sb_mix=1, cfg_skew=40)
         await link.up()
         link.push(200)
         await link.drain()
@@ -199,7 +202,7 @@ async def old_answer(link):
     """An answer from before a Retrain comes while the RDI is down: it does not count for the new request. This side waits for
     the new answer, so none of its flits meets a partner that does not listen yet."""
     for side, wait in itertools.product(range(2), (0, 1, 7, 40)):
-        await link.reset(sb_alien=1, cfg_skew=40)
+        await link.reset(sb_mix=1, cfg_skew=40)
         await link.up()
         link.push(200)
         await link.drain()
@@ -741,7 +744,8 @@ async def data_as_message(link):
             link.set(sb_fake=0)
             await link.cycles(300)
             await link.stop_log()
-            assert [messages(s) for s in range(2)] == [[], []], (two, i)
+            said = [[m[0] for m in messages(s) if m[0] not in REFUSALS] for s in range(2)]
+            assert said == [[], []], (two, i, said)
             assert [x["sb"] - y["sb"] for x, y in zip(await link.quiet(), before)] == [2 + two] * 2, (two, i, link.state())
         link.set(do_retrain=1)
         await link.cycles(1)
@@ -855,6 +859,201 @@ async def foreign_packets(link):
         c = await link.quiet()
         assert [x["sb"] for x in c] == [0, 0] == link.get("cause", 3), c
         assert min(link.get("n_alien")) > 100, link.get("n_alien")
+
+
+WISH_L1, WISH_L2, WISH_PARITY, WISH_RESET, WISH_DISABLE = 0x0304, 0x0308, 0x0700, 0x0309, 0x030C       # code and subcode of the messages
+NO_POWER, NO_PARITY = 0x0402, 0x0801
+
+
+async def wish(link, what, sides=3):
+    """the message `what` of the partner comes to the adapters of these sides; the cycle"""
+    link.set(sb_what=what, sb_ask=sides)
+    await link.cycles(1)
+    link.set(sb_ask=0)
+    return int(link.dut.cycle.value)
+
+
+@test
+async def power_states(link):
+    """The partner asks for L1 or L2, which we do not have. It gets the refusal 1 to 2 us later, our link stays Active, and the
+    flits go on without a gap: with none under way, both directions full, in the middle of repeats, before, during and right
+    after a Retrain. Wishes while one is open get one answer together, a later one gets its own."""
+    rng = dice(101)
+    asked = lambda what: dict(sb_mix=1, sb_watch=NO_POWER, cfg_lat=8)
+    for what, sides in itertools.product((WISH_L1, WISH_L2), (1, 2, 3)):
+        want = [sides & 1, sides >> 1]
+        # nothing under way; every message that goes out
+        await link.reset(**asked(what))
+        await link.up()
+        link.push(20)
+        await link.drain()
+        await link.quiet()
+        link.set(log=1)
+        t = await wish(link, what, sides)
+        await link.cycles(2500)
+        await link.stop_log()
+        assert [tuple(m[0] for m in messages(s)) for s in range(2)] == [REFUSALS[:1] * n for n in want], (what, sides)
+        assert all(1000 <= at - t <= 1020 for at, n in zip(link.get("said_at"), want) if n), (t, link.get("said_at"))
+        # both directions full
+        since = int(link.dut.cycle.value)
+        link.push(5000)
+        await link.cycles(rng.randint(100, 3500))
+        await wish(link, what, sides)
+        await link.drain(step=1)
+        assert int(link.dut.cycle.value) - since <= 5000 + 8 + 12, "gaps"
+        c = await link.quiet()
+        assert link.get("n_said") == [2 * n for n in want] and [x["repeated"] for x in c] == [0, 0], (what, sides, link.get("n_said"))
+        # more than half of the time in a repeat, one wish after the other
+        link.push(12000, cfg_err=share(0.05))
+        for k in range(8):
+            t = await wish(link, what, sides)
+            await link.until(lambda: link.get("n_said") == [(3 + k) * n for n in want], 1100)
+            assert all(1000 <= at - t <= 1020 for at, n in zip(link.get("said_at"), want) if n), (t, link.get("said_at"))
+            await link.cycles(rng.randint(1, 60))
+        assert min(link.get("n_good")) < link.goal[0], "all flits were through before the last wish"
+        await link.drain()
+        c = await link.quiet()
+        assert min(x["replays"] for x in c) > 200 and [x["retrains"] for x in c] == [0, 0] == link.get("cause", 3), c
+    # a Retrain begins so many cycles before or after the wish; it takes about 550
+    for what, k in itertools.product((WISH_L1, WISH_L2), (-640, -555, -545, -500, -300, -60, -1, 0, 1, 300, 600, 990, 1000, 1010)):
+        await link.reset(**asked(what), cfg_err=share(0.01))
+        await link.up()
+        link.push(4000)
+        await link.cycles(100)
+        for step in sorted(((0, "wish"), (k, "train"))):
+            if step[1] == "wish":
+                t = await wish(link, what)
+            else:
+                link.set(do_retrain=1)
+                await link.cycles(1)
+                link.set(do_retrain=0)
+            await link.cycles(max(abs(k) - 1, 0) * (step[0] == min(k, 0)))
+        await link.until(lambda: link.get("n_said") == [1, 1], 1200)
+        assert all(1000 <= at - t <= 1020 for at in link.get("said_at")), (what, k, t, link.get("said_at"))
+        await link.drain()
+        c = await link.quiet()
+        assert [x["retrains"] for x in c] == [1, 1] and link.get("cause", 3) == [0, 0] and link.get("state", 4) == [ACTIVE] * 2, (what, k, c)
+    # several wishes
+    await link.reset(**asked(0))
+    await link.up()
+    link.push(60000)
+    t = await wish(link, WISH_L1)
+    for what in (WISH_L1, WISH_L2, WISH_L1):
+        await link.cycles(300)
+        await wish(link, what)
+    await link.cycles(1500)
+    assert link.get("n_said") == [1, 1] and all(1000 <= at - t <= 1020 for at in link.get("said_at")), (t, link.get("said_at"))
+    for k in range(985, 1015):                              # the second one comes when the answer to the first goes out
+        n = link.get("n_said")
+        first = await wish(link, WISH_L2)
+        await link.cycles(k)
+        t = await wish(link, WISH_L1)
+        await link.cycles(1100)
+        own = t - first > 1000                              # the time of the first is over: no more part of it, not even in that very cycle
+        assert link.get("n_said") == [x + 1 + own for x in n], (k, t - first, n, link.get("n_said"))
+        assert all(1000 <= at - (t if own else first) <= 1020 for at in link.get("said_at")), (k, first, t, link.get("said_at"))
+    await link.drain()
+    c = await link.quiet()
+    assert [x["retrains"] for x in c] == [0, 0] == link.get("cause", 3), c
+
+
+@test
+async def other_wishes(link):
+    """A partner that wants to test the link with parity while it runs is refused at once. LinkReset and Disable over the sideband
+    get no answer (a PHY that takes the link down shows it at the RDI, see phy_states). The link stays Active."""
+    for what, answer in ((WISH_PARITY, REFUSALS[1:]), (WISH_RESET, ()), (WISH_DISABLE, ())):
+        await link.reset(sb_mix=1, sb_watch=NO_PARITY)
+        await link.up()
+        await link.cycles(300)
+        link.set(log=1)
+        link.push(2000)
+        await link.cycles(100)
+        t = await wish(link, what)
+        await link.drain(step=1)
+        c = await link.quiet()
+        await link.stop_log()
+        assert [tuple(m[0] for m in messages(s)) for s in range(2)] == [answer] * 2, what
+        assert not answer or max(link.get("said_at")) <= t + 20
+        assert [x["retrains"] for x in c] == [x["repeated"] for x in c] == [0, 0] == link.get("cause", 3), c
+
+
+@test
+async def phy_states(link):
+    """States of the RDI the adapter has not asked for. Active.PMNAK is Active. In L1, L2, Reset or a state without a name the PHY is asked
+    for Active: if it comes back that is a Retrain and no flit is lost, if not, the link ends at the time limit. LinkReset
+    and Disabled end it at once. Before the first Active there is no limit."""
+    rng = dice(103)
+    rdi = lambda: [int(link.dut.r_lp_state_req.value) >> 4 * s & 15 for s in range(2)]
+    await link.reset(phy_show=3, phy_state=RESET)
+    await link.cycles(40000)                                # the limit is 16,000
+    assert link.get("state", 4) == [RESET] * 2 and link.get("cause", 3) == [0, 0], link.state()
+    link.set(phy_show=0)
+    await link.up(2000)
+    since = int(link.dut.cycle.value)
+    link.push(4000)
+    await link.cycles(500)
+    link.set(phy_show=3, phy_state=PMNAK)
+    await link.drain(step=1)
+    assert int(link.dut.cycle.value) - since <= 4000 + 8 + 12, "gaps"
+    c = await link.quiet()
+    assert [x["retrains"] for x in c] == [x["repeated"] for x in c] == [0, 0], c
+    for state in (L1, L2, RESET, 2, 5, 6, 7, 13, 14, 15):
+        await link.reset()
+        await link.up()
+        for k, stay in enumerate((rng.choice([1, 2, 3, 5]), rng.randint(50, 3000), 14000 if state in (L1, L2) else 300)):
+            link.push(1000)
+            await link.cycles(rng.randint(50, 700))
+            link.set(phy_show=3, phy_state=state)
+            await link.cycles(stay)
+            if stay > 50:
+                assert link.get("state", 4) == [RETRAIN] * 2 and rdi() == [ACTIVE] * 2, (state, stay, link.state())
+            link.set(phy_show=0)
+            await link.until(lambda: [x["retrains"] for x in link.counters()] == [k + 1] * 2, 100)
+            await link.up(1500)
+            await link.drain()
+            await link.quiet()
+        assert link.get("cause", 3) == [0, 0]
+    for state, when in itertools.product((L1, L2, RESET), ("Active", "before the capabilities are there")):
+        await link.reset()
+        if when == "Active":
+            await link.up()
+            link.push(300)
+            await link.cycles(100)
+        else:
+            await link.until(lambda: rdi() == [ACTIVE] * 2, 1000, step=1)
+            await link.until(lambda: int(link.dut.r_pl_state_sts.value) == ACTIVE * 17, 1000, step=1)
+        link.set(phy_show=3, phy_state=state)
+        t = await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 20000)
+        t -= 100 * (when != "Active")                       # the capabilities still come in, and the time counts from there
+        assert 16000 <= t <= 16060 and link.get("cause", 3) == [E_PHY] * 2, (state, when, t, link.state())
+    for state in (LINKRESET, DISABLED, LINKERROR):
+        await link.reset()
+        await link.up()
+        link.push(5000)
+        await link.cycles(rng.randint(100, 900))
+        link.set(phy_show=3, phy_state=state)
+        t = await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 20, step=1)
+        await link.cycles(100)
+        assert t <= 4 and link.get("cause", 3) == [E_PHY] * 2 and [x["retrains"] for x in link.counters()] == [0, 0], (state, t, link.state())
+    # A PHY against the rule: only one of the two sees it. The other knows of no new beginning and does not ask for one. With flits
+    # the Retrain for repeats in vain mends the link, without any it ends at the time limit.
+    for side, flits in itertools.product(range(2), (0, 500)):
+        await link.reset()
+        await link.up()
+        link.push(flits)
+        await link.cycles(60)
+        link.set(phy_show=1 << side, phy_state=L2)
+        await link.cycles(300)
+        link.set(phy_show=0)
+        if flits:
+            await link.drain()
+            await link.up()
+            c = await link.quiet()
+            # one real Retrain; this side was not Active again by then and does not count it, so each has one
+            assert [x["retrains"] for x in c] == [1, 1] and int(link.dut.n_trains.value) == 1, (side, link.state())
+        else:
+            await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 20000)
+            assert (link.get("cause", 3)[side], link.get("cause", 3)[1 - side]) == (E_TIME, E_PHY), (side, link.state())
 
 
 @test

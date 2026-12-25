@@ -262,7 +262,7 @@ The commands are in [README.md](../../README.md), those for each block in [REVIE
 # one block: layout, sign-off at every corner, design rule check
 flow/run_orfs.sh pe_row_fp4 asap7 1000 60 finish && flow/signoff.sh pe_row_fp4 asap7 1000 && flow/drc.sh pe_row_fp4 1000
 # the FP4 row as a macro with clock gates
-export FILES=wip/fp4_tile/rtl/pe_row_fp4.sv GATE=1 HARD="92.016 91.8" IO_LATENCY=140
+export FILES=rtl/pe_row_fp4.sv GATE=1 HARD="92.016 91.8" IO_LATENCY=140
 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard
 ```
 

@@ -26,6 +26,7 @@ module phy_model #(
     input  wire  [7:0]         cfg_lat,                 // cycles, 1..255
     input  wire  [9:0]         cfg_trdy_pm,             // cycles per 1000 without pl_trdy
     input  wire  [31:0]        cfg_err,                 // share of damaged flits, in 1/2**32
+    input  wire  [1:0]         bad_go,                  // changes: the next flit of that side with something in it is damaged
     input  wire  [15:0]        cfg_sb_lat,
     input  wire  [31:0]        cfg_sb_lose,             // sideband packets, in 1/2**32
     input  wire  [31:0]        cfg_sb_err,
@@ -40,6 +41,7 @@ module phy_model #(
     output logic [127:0]       log_q,
     output logic [1:0][31:0]   n_sb,                    // packets by sender
     output logic [1:0][31:0]   n_flits,
+    output logic [2:0][31:0]   n_crd,                   // credits in the headers of the base die's flits: write requests, read requests, write data
     output logic               active,                  // the main band is Active at both sides
     output logic [15:0]        state,                   // for messages: requests [2][4], partner missed [2], LinkError [2], phase
 
@@ -140,13 +142,25 @@ module phy_model #(
     // ------------------------------------------------------------ main band: flits
     typedef struct {int t; logic [2047:0] d;} flit_t;
     flit_t air [2][$];
-    initial begin n_flits[0] = 0; n_flits[1] = 0; end
+    logic [1:0] bad_q, bad;
+    initial begin n_flits = '0; n_crd = '0; bad_q = '0; bad = '0; end
+    // Header of a flit of the AXI-over-UCIe link: bytes 128 and 129, three bits for each kind of credit, 0 1 4 8 16 32 64 128. Sent again
+    // means counted again.
+    function automatic logic [31:0] worth(input logic [2:0] code);
+        return code < 3'd2 ? 32'(code) : 32'd1 << code;
+    endfunction
     always @(posedge clk) begin
         now <= now + 1;
         for (int d = 0; d < 2; d++) begin
             if (lp_valid[d] && lp_irdy[d] && pl_trdy[d]) begin
                 automatic flit_t f = '{now + int'(cfg_lat) - 1, lp_data[d]};
-                if (chance(cfg_err)) for (int i = 0; i < 1 + int'($urandom_range(3)); i++) f.d[$urandom_range(2047)] ^= 1'b1;
+                automatic logic  full = lp_data[d][7:6] == 2'b11;       // from the protocol layer, not one of the adapter's own
+                if (chance(cfg_err) || (bad[d] && full)) for (int i = 0; i < 1 + int'($urandom_range(3)); i++) begin
+                    automatic int b = 512 * i + int'($urandom_range(511));  // never the same bit twice
+                    f.d[b] ^= 1'b1;
+                end
+                if (full) bad[d] <= 1'b0;
+                if (d == 1 && full) for (int k = 0; k < 3; k++) n_crd[k] <= n_crd[k] + worth(lp_data[1][1024 + 3*k +: 3]);
                 air[d].push_back(f);
                 n_flits[d] <= n_flits[d] + 1;
             end
@@ -159,6 +173,8 @@ module phy_model #(
             end
             pl_trdy[d] <= (phase == P_ACTIVE || phase == P_STALL) && !(pl_stallreq[d] && lp_stallack[d]) && $urandom_range(999) >= 32'(cfg_trdy_pm);
         end
+        bad_q <= bad_go;
+        for (int d = 0; d < 2; d++) if (bad_go[d] != bad_q[d]) bad[d] <= 1'b1;
         if (phase == P_OFF || phase == P_DEAD || mb != '1) begin
             air[0].delete(); air[1].delete(); pl_trdy <= '0; pl_valid <= '0;
         end
@@ -216,7 +232,7 @@ module phy_model #(
                     n_in = 0;
                 end
             end else if (n_in != 0) begin
-                if (sb[s]) assert (0) else $error("side %0d: gap inside a sideband packet", s);
+                if (sb[s] && sb_rst_n[s]) assert (0) else $error("side %0d: gap inside a sideband packet", s);      // the reset may cut one
             end
             if (s == 0 && inj_go != inj_q) begin
                 automatic pkt_t p = '{now + int'(cfg_sb_lat), inj_n != 0 ? 32'(inj_n) : has_data(inj_d[4:0]) ? 4 : 2, 1'b0, 1'b1, inj_d};

@@ -13,6 +13,8 @@ from ref import CECC, DEAD, ERASED, FIELD, OK, PENDW, RETRY, UECC, ADDR
 P = dict(p.split("=") for p in os.environ["HBF_PARAMS"].split(",") if p)
 PL_LG, BLK_LG, TDL = int(P.get("PL_LG", 7)), int(P.get("BLK_LG", 10)), int(P.get("TDL", 8))
 LST_LG = int(P.get("LST_LG", PL_LG - 1))
+LAY = int(P.get("LAY", 1))                       # registers of the layout in hbf_rd_core
+UE_RET = int(P.get("UE_RET", 1 - LAY))           # without it no read gives a block up (hbf_blk since 07:15): no 0x8
 NP, ROWS = 1 << PL_LG, 1 << 23 - PL_LG
 WORK = Path(os.environ["WORK"])
 NO_PAGE = 0xFFFFFF
@@ -314,14 +316,14 @@ async def stages_ahead(dut):
 async def codes(dut):
     """Status codes of table 12 from the hooks and from bad fields, mixed with good reads."""
     b = await Bench(dut, cfg_retired_pm=150, cfg_pend_pm=100, cfg_blank_pm=100, cfg_over_pm=500, cfg_cecc_thr=2, cfg_rber=int(1.5e-3 * 2**32),
-                    cfg_dead=1, cfg_max_lvl=0, cfg_shift_pm=100, cfg_rstall_pm=100).start()
+                    cfg_dead=UE_RET, cfg_max_lvl=0, cfg_shift_pm=100, cfg_rstall_pm=100).start()
     rng = b.rng
     cmds = spoil(rng, traffic(rng, 1200, lambda pl: pl % 4, ids=100, kinds="bsp", rows=9, pitch=(1 << BLK_LG) // 2), 5)
     await b.play(cmds)
     c = b.check()
     odd = [x for x in c.log.cmds if x.addr & 63 and not x.addr >> 35 and x.beat + x.len < 64 and not x.user & 0x3B]
     assert len(odd) > 30 and all(x.got() == [(FIELD, 0)] * (x.len + 1) for x in odd), "an address inside a beat was served"
-    for code in (OK, ADDR, FIELD, CECC, ERASED, DEAD, PENDW):
+    for code in (OK, ADDR, FIELD, CECC, ERASED, PENDW) + ((DEAD,) if UE_RET else ()):
         assert c.stat[code] > 0, (code, dict(c.stat))
 
 
@@ -526,7 +528,7 @@ async def throttle_severe(dut):
     """9.2: what is in flight is completed, whatever comes gets 0x9. The door of the channel is not in here (hbf_route), and
     it is shut only when every command offered before has been taken and answered: none may be left standing."""
     b = await Bench(dut, cfg_rstall_pm=300).start()
-    n = 100
+    n = max(100, NP)
     cmds = [(p, 20, i, adr(page_of((4 * i + p) % NP, i // (NP // 4))), 63, 0) for i in range(n) for p in range(4)]
     await b.begin(cmds)
     await b.cycles(900)
@@ -575,7 +577,7 @@ async def take_plane(b, pl):
     d = b.d
     b.busy = getattr(b, "busy", 0) | 1 << pl
     d.wr_busy.value = b.busy
-    await b.cycles(4)
+    await b.cycles(8 if LAY else 4)
     while int(d.rd_lat.value) >> pl & 1 or not int(d.np_idle.value) >> pl & 1:
         await RisingEdge(d.clk)
 
@@ -714,15 +716,23 @@ async def unfinished_writes(dut):
 async def gap_for_pieces(dut):
     """A core-die channel that brings pages without any gap still lets the pieces of an unfinished write in."""
     b = await Bench(dut, cfg_tr=40, cfg_pend_pm=20, cfg_there_pm=999).start()
-    n = 150
-    pages = [page_of(2 * (i % (NP // 2)), 1 + i // (NP // 2)) for i in range(NP // 2 * n)]
+    pages = [page_of(2 * (i % (NP // 2)), 1 + i // (NP // 2)) for i in range(1200)]
     await b.play([(k % 4, 0, k % 4096, adr(page, k % 64), 0, 0) for k, page in enumerate(pages)])
     assert b.log().other["G"], "there was always a gap"
     c = b.check(shared=True)
     assert c.stat["pieces"] > 10
     late = [x.beats[-1][0] - x.t for x in c.log.cmds if x.fwd]
     others = [x.beats[-1][0] - x.t for x in c.log.cmds if not x.fwd]
-    assert max(late) < max(others) + 3000, (max(late), max(others))
+    # A channel that never pauses gives the pieces one gap in 64 cycles: 2.1 us for the 32 pairs of beats of a page, and pages that wait together
+    # go one after the other. (With 16 planes there is hardly ever more than one of them, with 128 there are several.)
+    span = {}
+    for x in c.log.cmds:
+        if x.fwd:
+            a, e = span.get(x.page, (x.t, 0))
+            span[x.page] = min(a, x.t), max(e, x.beats[-1][0])
+    queue = max(sum(a <= t < e for a, e in span.values()) for t, _ in span.values())
+    b.d._log.info("pieces: %d pages, at most %d at a time, last beat after %d ns, of the others %d ns", len(span), queue, max(late), max(others))
+    assert max(late) < max(others) + 3000 + 2100 * (queue - 1), (max(late), max(others), queue)
 
 
 async def rewrite(b, rng, pages, inv):
@@ -765,7 +775,7 @@ async def anything(dut):
                    cfg_rber=int(pick((0, 5e-4, 3e-3)) * 2**32), cfg_shift_pm=pick((0, 300)), cfg_shift_max=rng.randrange(1, 8),
                    cfg_nstall_pm=pick((0, 300)), cfg_rstall_pm=pick((0, 200, 700)), cfg_retired_pm=pick((0, 100)),
                    cfg_over_pm=pick((0, 500)), cfg_pend_pm=pick((0, 100, 500)), cfg_there_pm=pick((0, 500, 999)),
-                   cfg_pend_end=pick((0, 3000, 20000)), cfg_blank_pm=pick((0, 100)), cfg_dead=pick((0, 1)))
+                   cfg_pend_end=pick((0, 3000, 20000)), cfg_blank_pm=pick((0, 100)), cfg_dead=pick((0, UE_RET)))
         shared, planes = pick((False, True)), rng.sample(range(NP), pick((3, 7, NP)))
         own = [rng.randrange(4) for _ in range(NP)]
         load = dict(rows=pick((3, 9)), ids=pick((3, 40, 16384)), kinds=pick(("s", "b", "bsp", "bsssspp")), dly=pick((0, 4, 60)),

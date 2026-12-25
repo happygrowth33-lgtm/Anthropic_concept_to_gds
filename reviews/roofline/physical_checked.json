@@ -1,0 +1,1291 @@
+{
+ "question": "Does the roofline survive the physical results?",
+ "what": "First review of the physical results, checked a second time by the sceptic. second_check = how I checked; verdict_of_first_review only where I changed it",
+ "read_utc": "2026-12-25 13:37 to 14:42",
+ "repository": "scratchpad/push_new (documents 09:45 to 11:15 UTC, results/layout.json 11:00 UTC); newer runs of the engineers under scratchpad/lay are named with their time",
+ "method": "Every fault recalculated from the files; every entry of the table opened again; own reruns of model/package_model.py in a copy (scripts in roofreview/physical_check_work). Read only, no simulation, no layout.",
+ "counts": {
+  "checked": 95,
+  "right": 51,
+  "wrong": 25,
+  "open": 2,
+  "right but incomplete": 17
+ },
+ "question_nobody_asked": {
+  "question": "Can one flash die hold both the planes for the speed and the bits for the model?",
+  "answer": "With the published plane that our documents use (1.43 mm2, 256 MiB, 4 us, arXiv 2607.10186 Table III) no. 128 planes give the 32 GiB per die of the specification but need 195 of 175.6 mm2.",
+  "requests_of_m4_in_four_stacks": {
+   "128 planes (do not fit)": 132,
+   "121 planes (limit of the circuits under the planes)": 108,
+   "114 planes (limit of the area)": 85,
+   "94 planes (needed for 3.07 TB/s at 2 us)": 17,
+   "72 planes (with today's vertical connections)": 0,
+   "64 planes (today's circuits)": 0
+  },
+  "speed": {
+   "M4, 85 requests, 114 planes, 2 us": "2.92 TB/s, 31.9 tok/s per user, 2,707 per package",
+   "M4, 85 requests, 114 planes, 4 us": "1.84 TB/s, 20.1, 1,707",
+   "V4.1-Flash, 128 requests, 114 planes, 4 us": "1.80 TB/s, 87.2, 11,167"
+  },
+  "needed": "114 planes of 285 MiB (11 % more bits than published, 18 % with our spare blocks) and an address map for 114, or 128 planes of 256 MiB on at most 1.28 mm2 of array and 1.20 mm2 of circuits; read in 2 us"
+ },
+ "error_in_the_brief": "scratchpad/brief/step_model.md, point 3h, lets the compute dies run at 676 MHz in the slow corner. 676 is hbf_wr_ctl in the base die; the slowest finished block of the compute die is the FP8 row with 739 MHz",
+ "steady_state": {
+  "note": "heat limit, 128 attention tiles, no experts kept in HBM, documents' model",
+  "at_0_94": "M4 10.1 (1,292; 865 with 85 requests), V4.1-Flash 44.9 (5,743)",
+  "at_0_87": "M4 9.4 (1,198; 801 with 85 requests), V4.1-Flash 41.6 (5,331)"
+ },
+ "answers": {
+  "clock of the finished blocks": "typical 1.02 to 1.23 GHz, slow 0.68 to 0.81 GHz (between registers); with margin 7 to 9 % less",
+  "ceilings in the slow corner": "memory 1.54 TB/s (speed grade 2; 1.76 with our link), FP4 851 TFLOPS (about 787 with margin), bend at 554 operations per byte",
+  "blocks on the 3.07 TB/s path without a layout": [
+   "hbf_link_dev / hbf_link_host (last run failed 11:50 UTC)",
+   "ucie_adapter",
+   "UCIe PHY and HBM PHY (models)",
+   "bch_dec, the decoder (in routing since 10:50 UTC)",
+   "hbf_rd_core with crossbar, sense, fill",
+   "hbf_route and hbf_cmd",
+   "hbf_pins with the serializer that is missing",
+   "weight_stage",
+   "HBM controller",
+   "FP4 tile (the row and a group exist)",
+   "attention tile (the row exists)",
+   "read lane in its present version",
+   "page buffers and all other memories (outlines only, the kit has none)",
+   "hbf_dat (write data) and hbf_base_die_ch, the strip that joins all blocks: estimate 937 MHz typical"
+  ],
+  "compute ceilings on measured areas": "FP4 yes (row and group), FP8 only the bare row; the tile is 3.4 times as large",
+  "floor plans": "hold 4,096 FP4 rows per stack and 64 UCIe modules opposite each other; do not hold 180 attention tiles (128), the 2,810 vertical connections without a serializer, and 128 published planes (114)",
+  "power": "consistent with the measured rows, a lower limit; 533 W at the heat limit. The base die is estimated at 12.8 W, the heat limit grants it 5.6",
+  "voltage drop of the FP4 group": "not meaningful as published"
+ },
+ "table": [
+  {
+   "id": "A01",
+   "topic": "clock",
+   "claim": "FP4 row, macro: 1,232 MHz typical, 812 MHz slow",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,232 / 812 between registers; typical 1,111 MHz when a fifth of the period is kept for the neighbour (scratchpad/dbg/fp4sign/pe_row_fp4_TT.txt, 09:44 UTC), slow 812 with 295 slow edges",
+   "how": "results/layout.json: pe_row_fp4 cg_hard, clock 800 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "results/layout.json and the sign-off file (period 811.43 ps)"
+  },
+  {
+   "id": "A02",
+   "topic": "clock",
+   "claim": "FP4 row, first version: 1,092 / 730 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,092 / 730; belongs to rtl/pe_row_fp4.sv, superseded by the macro",
+   "how": "results/layout.json: pe_row_fp4, 1,000 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json; replaced by the macro"
+  },
+  {
+   "id": "A03",
+   "topic": "clock",
+   "claim": "FP8 row: 1,128 / 739 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,128 / 739; hold -21.0 ps at the pins in the slow corner, +49.5 ps between registers",
+   "how": "results/layout.json: fp8_row cg, 860 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "results/layout/fp8_row_signoff_SS.txt read: period 1,352.61 ps, hold -21.0 at the pins, +49.5 between registers"
+  },
+  {
+   "id": "A04",
+   "topic": "clock",
+   "claim": "Read lane of the NPU: 1,158 / 810 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,158 / 810; layout is older than the RTL (declared)",
+   "how": "results/layout.json: hbf_rd_lane, 1,000 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json; slack plus period give 1,000 ps"
+  },
+  {
+   "id": "A05",
+   "topic": "clock",
+   "claim": "INT4/INT8 row: 1,212 / 798 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,212 / 798",
+   "how": "results/layout.json: pe_row, 1,000 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json"
+  },
+  {
+   "id": "A06",
+   "topic": "clock",
+   "claim": "hbf_rd_dir: 1,183 / 780 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,183 / 780; circuit changed since (declared). A third layout (13:35 UTC) reaches 1,203 / 793 and meets the engineers' criteria",
+   "how": "results/layout.json: hbf_rd_dir, 900 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json; a third layout of 13:35 UTC reaches 1,203 / 793, with its pins 880 / 696"
+  },
+  {
+   "id": "A07",
+   "topic": "clock",
+   "claim": "hbf_rd_port: 1,151 / 754 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,151 / 754; hold -2.3 ps fast corner (declared as 2 ps)",
+   "how": "results/layout.json: hbf_rd_port, 900 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json; signed off at 1,000 ps"
+  },
+  {
+   "id": "A08",
+   "topic": "clock",
+   "claim": "hbf_wr_dir: 1,165 / 794 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,165 / 794 between registers; with pins 968 / 709, the table does not say so",
+   "how": "results/layout.json: hbf_wr_dir, 900 ps, fmax_pins_mhz; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json; newest sign-off with pins 954 / 701"
+  },
+  {
+   "id": "A09",
+   "topic": "clock",
+   "claim": "hbf_wr_pln: 1,092 / 736 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,092 / 736",
+   "how": "results/layout.json: hbf_wr_pln, 900 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json"
+  },
+  {
+   "id": "A10",
+   "topic": "clock",
+   "claim": "hbf_wr_ctl: 1,018 / 676 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,018 / 676; hold -5.6 ps fast corner (declared as 6 ps). Newest sign-off of the same layout (13:18 UTC, 40 ps edges at the inputs): 993 / 670, with margin 905 / 619",
+   "how": "results/layout.json: hbf_wr_ctl cg, 1,000 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json and newest sign-off"
+  },
+  {
+   "id": "A11",
+   "topic": "clock",
+   "claim": "hbf_blk: 1,021 / 692 MHz, a settings input 68 ps late",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "1,021 / 692, -67.5 ps; second layout of 12:12 UTC: 1,144 / 759, with margin 1,043 / 700 and hold short by 11 to 24 ps",
+   "how": "results/layout.json: hbf_blk cg, 1,000 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json and sign-off of the second layout"
+  },
+  {
+   "id": "A12",
+   "topic": "clock",
+   "claim": "hbf_die_aon: 880 / 581 MHz, own clock 200 MHz",
+   "where": "docs/npu_hbf_design.md:258-289",
+   "found": "880 / 581, with pins 295 / 258: above its 200 MHz",
+   "how": "results/layout.json: hbf_die_aon, 5,000 ps; recalculated from the slack in results/layout/*signoff*.txt where the report is in the repository",
+   "verdict": "right",
+   "second_check": "layout.json and judged.md"
+  },
+  {
+   "id": "A13",
+   "topic": "clock",
+   "claim": "Layout table of the design document",
+   "where": "docs/npu_hbf_design.md:258-276",
+   "found": "84 of 85 cells equal results/layout.json; the missing one is the power of hbf_die_aon (0.8 / 0.5 mW known, table says '-')",
+   "how": "own script tables.py compares every cell",
+   "verdict": "right",
+   "second_check": "own script: 68 cells of clock, area and violations and 14 pairs of power agree"
+  },
+  {
+   "id": "A14",
+   "topic": "clock",
+   "claim": "Blocks reach 1.1 to 1.2 GHz typical, 0.73 to 0.82 GHz slow; base die 736 to 794 MHz",
+   "where": "README.md:28; REVIEW.md:123; docs/npu_hbf_design.md:318",
+   "found": "1.02 to 1.23 GHz typical (with pins from 0.97), 0.68 to 0.81 GHz slow; base die 676 to 794 MHz. hbf_wr_ctl and hbf_blk are left out. Newest sign-off of hbf_wr_ctl: 993 / 670",
+   "how": "minimum and maximum over the finished 7 nm rows of results/layout.json",
+   "verdict": "wrong",
+   "fault": "P4",
+   "second_check": "own minimum and maximum over layout.json"
+  },
+  {
+   "id": "A15",
+   "topic": "clock",
+   "claim": "Under slow conditions the finished blocks reach about 740 to 810 MHz",
+   "where": "docs/block_status.md:6",
+   "found": "676 to 812 MHz",
+   "how": "results/layout.json",
+   "verdict": "wrong",
+   "fault": "P4",
+   "second_check": "as A14"
+  },
+  {
+   "id": "A16",
+   "topic": "clock",
+   "claim": "739 MHz (FP8 row) is the slowest block of the final versions",
+   "where": "tools/filldoc.py:146",
+   "found": "hbf_wr_ctl 676 MHz, hbf_blk 692 (new layout 759), hbf_wr_pln 736",
+   "how": "results/layout.json",
+   "verdict": "wrong",
+   "fault": "P4",
+   "second_check": "filldoc.py:146 read; layout.json"
+  },
+  {
+   "id": "A17",
+   "topic": "clock",
+   "claim": "No block reaches 1 GHz in the slow corner",
+   "where": "docs/npu_hbf_design.md:279",
+   "found": "right: highest is 812 MHz. The ratio slow to typical is 0.655 to 0.70, so 1 GHz slow needs about 1.5 GHz typical",
+   "how": "results/layout.json",
+   "verdict": "right",
+   "second_check": "own ratios 0.655 to 0.70"
+  },
+  {
+   "id": "A18",
+   "topic": "clock",
+   "claim": "The group of 32 FP4 rows meets 1 GHz typical, 13 ps of hold time are missing in the fast corner",
+   "where": "docs/npu_hbf_design.md:292",
+   "found": "TT 1,342 MHz (1,257 with pins), SS 895, FF hold -13.1 ps from row 4 to row 5 of lane 1",
+   "how": "scratchpad/dbg/fp4sign/pe_group_fp4_{TT,SS,FF}.txt (10:18 UTC; not in the repository)",
+   "verdict": "right",
+   "second_check": "the three corner reports of the group read"
+  },
+  {
+   "id": "A19",
+   "topic": "clock",
+   "claim": "Group of 32 rows: layout done, '1 GHz, other corners not run yet'",
+   "where": "docs/block_status.md:47",
+   "found": "corners were run at 10:18 UTC and hold fails by 13.1 ps; drawn wires do not meet the pins at 4,096 row pins",
+   "how": "scratchpad/dbg/fp4sign/pe_group_fp4_FF.txt; docs/npu_hbf_design.md:292-293",
+   "verdict": "wrong",
+   "fault": "P11",
+   "second_check": "block_status.md:47 against the corner reports"
+  },
+  {
+   "id": "A20",
+   "topic": "clock",
+   "claim": "The clock values can be used as they stand (1 GHz typical, 812 MHz slow)",
+   "where": "results/layout.json; flow/*.sdc",
+   "found": "no uncertainty, no spread, no input edge, no load in flow/. The check added by the engineers at 12:18 UTC takes 7 to 9 % off (typical / slow): hbf_wr_ctl 905 / 619, hbf_blk 1,043 / 700, hbf_rd_port 1,053 / 698, all three with hold missing in every corner (up to -44, -24, -27 ps); hbf_wr_dir 1,066 / 734, hbf_rd_dir 1,092 / 728",
+   "how": "grep over flow/ finds none of the four commands; lay/flow/signoff.tcl:33,126-127; lay/runs/*/signoff_*.txt (12:41 to 13:28 UTC)",
+   "verdict": "wrong",
+   "fault": "P6",
+   "second_check": "grep over flow/: none of the four commands; strict values read in the sign-off files"
+  },
+  {
+   "id": "A21",
+   "topic": "clock",
+   "claim": "Blocks without a layout: only synthesis values without wires",
+   "where": "results/*_synth.json; docs/block_status.md",
+   "found": "decoder 790 ps, adapter 825 ps, read core 746 ps, start-up 819 ps. On 19 finished runs the clock after layout is 0.88 (median) of the estimate before placement. By that the decoder would reach about 1,060 to 1,110 MHz typical and 700 to 740 slow, the adapter 1,020 to 1,060 and 680 to 700",
+   "how": "own estimate from scratchpad/proxy/stages.json (first and last step of each layout) times 0.665 for the slow corner",
+   "verdict": "open",
+   "second_check": "compared with the engineers' newer estimate lay/plan/ppa.md (14:17 UTC): decoder 1,098 / 727, read core 1,058 / 700, link 1,061 / 702, strip 937 / 620, wires to the PHY 993 / 657"
+  },
+  {
+   "id": "B01",
+   "topic": "need",
+   "claim": "An FP4 tile needs 750 MHz for 192 GB/s",
+   "where": "docs/npu_hbf_design.md:45, 279",
+   "found": "192 / 256 bytes per cycle = 750 MHz",
+   "how": "calculation; four ports of 64 bytes in rtl and wip/fp4_tile",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "B02",
+   "topic": "need",
+   "claim": "The link circuit needs 875 MHz for 192 GB/s",
+   "where": "docs/npu_hbf_design.md:279",
+   "found": "arithmetic right (192 / 219.4 = 0.875), but the link circuit runs on the clock of the PHY: at 32 GT/s it needs 1,000 MHz, not 875",
+   "how": "docs/hbf_sg3_plan.md:102; calculation",
+   "verdict": "right but incomplete",
+   "verdict_of_first_review": "right",
+   "fault": "P3",
+   "second_check": "calculation; clock of the link circuit read in rtl/hbf/hbf_base_die_ch.sv:178"
+  },
+  {
+   "id": "B03",
+   "topic": "need",
+   "claim": "The channel runs at 1 GHz because that is the clock of the UCIe PHY at speed grade 3",
+   "where": "docs/design/hbf_die.md:46, 147",
+   "found": "right; speed grade 2 gives 500 MHz. Speed grades are only 8, 16 and 32 GT/s; the register UCONFIG also lists 4, 24, 40 and 64 GT/s, and 24 GT/s would need 750 MHz",
+   "how": "spec.txt l. 599-612 (Table 4)",
+   "verdict": "right",
+   "second_check": "spec.txt l. 599-612, 2765-2777, 2976-2981 read"
+  },
+  {
+   "id": "B04",
+   "topic": "need",
+   "claim": "At 739 MHz the link would carry 162 GB/s per channel",
+   "where": "README.md:28; docs/npu_hbf_design.md:318",
+   "found": "arithmetic right (219.4 x 0.739 = 162.1), but no speed grade has this clock; a slower part falls back to speed grade 2 = 500 MHz: 96 GB/s by specification, 109.7 with our link",
+   "how": "spec.txt Table 4; results/link_stack.json (16 modules, 16 GT/s: 1,755.5 GB/s)",
+   "verdict": "wrong",
+   "fault": "P3",
+   "second_check": "spec.txt; link_stack.json"
+  },
+  {
+   "id": "B05",
+   "topic": "need",
+   "claim": "If every circuit ran at 739 MHz: 26.9 tok/s with M4, 112.3 with V4.1-Flash",
+   "where": "README.md:28; REVIEW.md:124; docs/npu_hbf_design.md:318; ontology/objects.toml:937",
+   "found": "reproduces only if link and FP8 alone are slowed; with tile input and HBM port as well 26.0 / 110.6; at the real slowest block (676 MHz) 23.8 / 101.2. The base-die blocks do reach the 500 MHz of speed grade 2, also with margin (619)",
+   "how": "own runs of model/package_model.py (pk2.py, pk3.py); tools/filldoc.py:146-149",
+   "verdict": "wrong",
+   "fault": "P3",
+   "second_check": "own runs of package_model.py"
+  },
+  {
+   "id": "B06",
+   "topic": "need",
+   "claim": "Speed grade 2 measured: 1.76 TB/s per stack, 110 GB/s per channel",
+   "where": "docs/hbf_sg3_plan.md:66-83",
+   "found": "1,755.5 GB/s = 219.4 bytes x 0.5 GHz x 16",
+   "how": "results/link_stack.json; calculation",
+   "verdict": "right",
+   "second_check": "results/link_stack.json"
+  },
+  {
+   "id": "B07",
+   "topic": "need",
+   "claim": "The tile swallows all weights: 812 MHz against 750 MHz, confirmed",
+   "where": "ontology/objects.toml:766, 2037",
+   "found": "812 is right for the bare row. With the stricter check about 751 MHz (estimate, factor 0.925); the tile has no layout, the group no slow-corner value in the repository",
+   "how": "graph.json#swallow; results/layout.json",
+   "verdict": "right but incomplete",
+   "fault": "P6",
+   "second_check": "own estimate 749 to 757 MHz"
+  },
+  {
+   "id": "C01",
+   "topic": "ceiling",
+   "claim": "Memory ceiling 3.072 TB/s per stack",
+   "where": "docs/npu_hbf_design.md:31-41",
+   "found": "16 channels x 192 GB/s at 1 GHz",
+   "how": "spec.txt Table 4; calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "C02",
+   "topic": "ceiling",
+   "claim": "FP4 ceiling 1,049 TFLOPS per stack",
+   "where": "docs/npu_hbf_design.md:144; model/plot_roofline.py",
+   "found": "4,096 rows x 128 x 2 x 1 GHz = 1,048.6",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "C03",
+   "topic": "ceiling",
+   "claim": "4.2 PFLOPS of FP4 in the package",
+   "where": "README.md:19",
+   "found": "4 x 1,048.6 = 4,194 TFLOPS",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "C04",
+   "topic": "ceiling",
+   "claim": "Bend of the roofline at 341 operations per byte",
+   "where": "docs/npu_hbf_design.md:31-34",
+   "found": "1,048.6 / 3.072 = 341.3",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "C05",
+   "topic": "ceiling",
+   "claim": "Compute and memory ceiling hold in the slow corner",
+   "where": "docs/npu_hbf_design.md:31; results/roofline.png",
+   "found": "the picture shows only 1 GHz. FP4: 851 TFLOPS at 812 MHz (787 with margin, estimate). Memory: 1.54 TB/s (speed grade 2) to 1.76 (our link)",
+   "how": "results/layout.json; calculation",
+   "verdict": "right but incomplete",
+   "fault": "P7",
+   "second_check": "picture and layout.json"
+  },
+  {
+   "id": "C06",
+   "topic": "ceiling",
+   "claim": "2.44 PFLOPS of FP8 needed, rounded up to 2.5",
+   "where": "docs/npu_hbf_design.md:47",
+   "found": "2 x 554e6 x 1,024 / (0.24 x 1.94 ms) = 2.44",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "C07",
+   "topic": "ceiling",
+   "claim": "2.5 PFLOPS of FP8 effective",
+   "where": "README.md:19; docs/npu_hbf_design.md:145, 154, 368; model/explore.py:162",
+   "found": "needs 180 tiles of 128 rows; the only plan of the compute die has a place for 128: 1.78 PFLOPS. By plain area 180 would fit",
+   "how": "lay/plan/npu_die.json#checks; scratchpad/brief/soc.md section 4",
+   "verdict": "wrong",
+   "fault": "P1",
+   "second_check": "npu_die.json"
+  },
+  {
+   "id": "C08",
+   "topic": "ceiling",
+   "claim": "22,978 FP8 rows take 145 mm2",
+   "where": "docs/npu_hbf_design.md:146",
+   "found": "22,978 x 6,290.6 um2 = 144.5 mm2 is the bare rows. With memories, turns, head and network 2.72 mm2 per 128 rows = 490 mm2; the 2.72 is itself a plan, no group of rows has a layout",
+   "how": "results/layout.json#fp8_row; npu_die.json",
+   "verdict": "wrong",
+   "fault": "P1",
+   "second_check": "calculation; layout.json"
+  },
+  {
+   "id": "C09",
+   "topic": "ceiling",
+   "claim": "FP4 units: 35 mm2 per stack, 138 mm2 in all",
+   "where": "docs/npu_hbf_design.md:144",
+   "found": "4,096 x 8,447.1 um2 = 34.6 mm2, bare rows. Groups 37.0, outlines of the tiles 38.4, whole strips with read lanes and expert engine 83.7 mm2 per stack (335 in all)",
+   "how": "results/layout.json; npu_die.json#strip",
+   "verdict": "right but incomplete",
+   "fault": "P15",
+   "second_check": "layout.json, npu_die.json"
+  },
+  {
+   "id": "C10",
+   "topic": "ceiling",
+   "claim": "Whole step of V4.1-Flash: 2.76 TB/s, 133.8 tok/s per user, 17,125 per package",
+   "where": "README.md:17; docs/npu_hbf_design.md:16-18, 154",
+   "found": "reproduces with model/package_model.py as an upper end. The chain model with 64 tiles per die gives 12,772 (2.06 TB/s, 99.8). Its blocked time in the documents' model: 13,993 (2.26 TB/s, 109.3)",
+   "how": "scratchpad/work_soc_arch/final.json#base (12:01 UTC); own run pk8.py",
+   "verdict": "wrong",
+   "fault": "P2",
+   "second_check": "own runs; final.json read; the cross-check repeated (13,993)"
+  },
+  {
+   "id": "C11",
+   "topic": "ceiling",
+   "claim": "Whole step of M4: 2.88 TB/s, 31.4 tok/s per user, 4,014 per package",
+   "where": "README.md:17; docs/npu_hbf_design.md:16-18, 154",
+   "found": "about 2.5 % too high by the same two calculations: 2.80 to 2.81 TB/s, 30.5 to 30.6, 3,908 to 3,917. 128 tiles instead of 180 change nothing in the documents' model",
+   "how": "as C10",
+   "verdict": "right but incomplete",
+   "fault": "P2",
+   "second_check": "own runs; final.json read; the cross-check repeated (3,908)"
+  },
+  {
+   "id": "C12",
+   "topic": "ceiling",
+   "claim": "Laid-out version of the FP4 row reaches the roofline point",
+   "where": "wip/fp4_tile/results/m4_ROWS32_HA_W17_t4.json",
+   "found": "192.0 GB/s per channel and 348.4 TFLOPS with 32 tokens",
+   "how": "read in the result file",
+   "verdict": "right",
+   "second_check": "result file read"
+  },
+  {
+   "id": "C13",
+   "topic": "ceiling",
+   "claim": "At tR 3 us a stack gives 2.80 TB/s, the step 29.3 / 123.9 tok/s",
+   "where": "README.md:23; REVIEW.md:120; docs/npu_hbf_design.md:58",
+   "found": "right for 128 planes, but these do not fit on the die (docs/npu_hbf_design.md:320); with 114 planes 2.49 TB/s and 26.2 / 112.4, with 64 planes 1.40 TB/s and 15.0 / 66.3",
+   "how": "own run pk5.py, calc_numbers.py",
+   "verdict": "wrong",
+   "fault": "P5",
+   "second_check": "own runs"
+  },
+  {
+   "id": "D01",
+   "topic": "floor plan",
+   "claim": "4,096 FP4 rows per stack have a place",
+   "where": "docs/npu_hbf_design.md:144",
+   "found": "32 strips per die, 2 FP4 tiles of 128 rows each: 8,192 rows for the two stacks of a die",
+   "how": "lay/plan/npu_die.json#strip, blocks",
+   "verdict": "right",
+   "second_check": "npu_die.json"
+  },
+  {
+   "id": "D02",
+   "topic": "floor plan",
+   "claim": "16 UCIe modules per stack stand opposite each other, 64 in all",
+   "where": "docs/npu_hbf_design.md:143",
+   "found": "groups at -3.905 / -1.310 / 1.315 / 3.905 mm on both dies; way 0.95 mm plus the gap, limit 2 mm",
+   "how": "npu_die.json#checks; channel plan of the base die",
+   "verdict": "right",
+   "second_check": "npu_die.json#checks"
+  },
+  {
+   "id": "D03",
+   "topic": "floor plan",
+   "claim": "Two flash stacks fit along the 33 mm edge of a compute die",
+   "where": "docs/npu_hbf_design.md:141-150",
+   "found": "x 4.70 to 15.67 and 17.33 to 28.30 mm, 1.66 mm between them",
+   "how": "npu_die.json#checks",
+   "verdict": "right",
+   "second_check": "npu_die.json#checks"
+  },
+  {
+   "id": "D04",
+   "topic": "floor plan",
+   "claim": "Room for the attention tiles that the model assumes",
+   "where": "model/explore.py:133, 162",
+   "found": "64 tiles per die are drawn; 180 / 2 = 90 would need 245 mm2, between the channels are 171 to 175",
+   "how": "npu_die.json#checks; brief/soc.md section 4",
+   "verdict": "wrong",
+   "fault": "P1",
+   "second_check": "npu_die.json#checks"
+  },
+  {
+   "id": "D05",
+   "topic": "floor plan",
+   "claim": "96 attention tiles per die, 1.40 x 1.27 mm each",
+   "where": "docs/design/soc.md:16, 234",
+   "found": "a tile needs 2.72 mm2, not 1.78; 96 need 261 mm2",
+   "how": "npu_die.json#checks",
+   "verdict": "wrong",
+   "fault": "P1",
+   "second_check": "npu_die.json#checks; soc.md:16, 234"
+  },
+  {
+   "id": "D06",
+   "topic": "floor plan",
+   "claim": "Wires fit through the narrow places of the compute die",
+   "where": "lay/plan/npu_die.json#cuts",
+   "found": "at most 59.4 % of the tracks used, no overlap of blocks",
+   "how": "npu_die.json#cuts, blocks",
+   "verdict": "right",
+   "second_check": "npu_die.json#cuts: highest 59.4 %"
+  },
+  {
+   "id": "D07",
+   "topic": "floor plan",
+   "claim": "Channel strips of the base die fit between the UCIe groups",
+   "where": "docs/hbf_base_die.md, floor plan of a channel",
+   "found": "strips of 643.68 um leave 2.3 to 37 um",
+   "how": "lay/die/out; plan/channel.md",
+   "verdict": "right",
+   "second_check": "calculation: four strips take 2,574.7 um, the pitch of the groups is 2,590 to 2,625"
+  },
+  {
+   "id": "D08",
+   "topic": "floor plan",
+   "claim": "The floor plan in the repository is version 2",
+   "where": "docs/hbf_base_die.md:55",
+   "found": "flow/plan/channel.md says version 1; version 2 lies only in the engineers' folder",
+   "how": "first line of both files",
+   "verdict": "wrong",
+   "fault": "P16",
+   "second_check": "first lines of both files"
+  },
+  {
+   "id": "D09",
+   "topic": "floor plan",
+   "claim": "Picture of the floor plan that the review guide links",
+   "where": "REVIEW.md:21",
+   "found": "the old picture: 7 of its 12 areas are guesses; 84,632 um2 of memories per channel are missing by the outside count, about 100,000 against today's plan",
+   "how": "docs/img/src/base_floor.json; results/hbf_top_rams.json",
+   "verdict": "wrong",
+   "fault": "P17",
+   "second_check": "base_floor.json: 7 of 12 areas 'guess'; memories 710,530 um2 against 810,000 in today's plan"
+  },
+  {
+   "id": "D10",
+   "topic": "floor plan",
+   "claim": "Floor plan of the compute die under way",
+   "where": "docs/block_status.md, NPU compute die",
+   "found": "exists since 09:36 UTC, but no document shows it or its result of 64 tiles; it calls the FP4 tile the outline of a finished layout, the tile has none",
+   "how": "grep for npu_die in the repository: nothing",
+   "verdict": "right but incomplete",
+   "fault": "P18",
+   "second_check": "grep: no file of the repository names npu_die"
+  },
+  {
+   "id": "D11",
+   "topic": "floor plan",
+   "claim": "2,810 vertical signals per channel at 1 Gb/s take 72 mm2 at 40 um, a serializer is missing",
+   "where": "docs/hbf_base_die.md:96; REVIEW.md:131",
+   "found": "16 x 2,810 x (40 um)^2 = 71.9 mm2, published 12 mm2",
+   "how": "calculation; lay/die/out/table.txt",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "D12",
+   "topic": "floor plan",
+   "claim": "About 114 planes fit on one die",
+   "where": "docs/npu_hbf_design.md:320; ontology/objects.toml:874, 1953",
+   "found": "(175.6 - 12) / 1.43 = 114.4 holds only with 12 mm2 for the connections, 72 planes with the 72 mm2 of today's circuit. The same published plane holds only 256 MiB, see S01",
+   "how": "calculation",
+   "verdict": "right but incomplete",
+   "fault": "P5",
+   "second_check": "calculation"
+  },
+  {
+   "id": "D13",
+   "topic": "floor plan",
+   "claim": "94 planes are needed at 2 us, 141 at 3 us",
+   "where": "docs/npu_hbf_design.md:320",
+   "found": "192 GB/s x tR / 4 KiB = 93.75 and 140.6",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "D14",
+   "topic": "floor plan",
+   "claim": "The 94 needed planes fit, so 3.07 TB/s are possible at 2 us",
+   "where": "docs/npu_hbf_design.md:320; graph.json#nand_area",
+   "found": "the circuits know only 64 or 128 planes (2**PL_LG). 128 need 195 mm2 of 175.6; 64 give 2.10 TB/s and hold only 256 GiB per stack",
+   "how": "rtl/hbf/hbf_cmd.sv:22, hbf_blk.sv:53, hbf_channel.sv:23; docs/design/hbf_read.md:16; calculation",
+   "verdict": "wrong",
+   "fault": "P5",
+   "second_check": "rtl/hbf/hbf_cmd.sv:22, hbf_channel.sv:23; calculation"
+  },
+  {
+   "id": "D15",
+   "topic": "floor plan",
+   "claim": "2,992 of 5,200 designs fit",
+   "where": "README.md:19; docs/npu_hbf_design.md:150",
+   "found": "the filter looks at capacity and die edge, not at the area of the compute dies: 1,224 of the 2,992 need more than their dies have, at most 1,768 fit (1,928 with the smallest tile)",
+   "how": "own script area_check.py; model/explore.py:141",
+   "verdict": "wrong",
+   "fault": "P8",
+   "second_check": "own count over results/explore.json: 1,224 (1,064 if a tile took only the 2.07 mm2 of its rows and head)"
+  },
+  {
+   "id": "D16",
+   "topic": "floor plan",
+   "claim": "Table rows '6 HBF, 6 HBM4, 10 PFLOPS' and '8 HBF, 4 HBM4, 5 PFLOPS'",
+   "where": "docs/npu_hbf_design.md:158-159",
+   "found": "need 2,617 and 1,781 mm2 of 1,716; at 1.78 PFLOPS they give 36.5 / 145.6 and 46.4 / 173.4 tok/s",
+   "how": "area_check.py, pk4.py",
+   "verdict": "wrong",
+   "fault": "P8",
+   "second_check": "own count and own runs"
+  },
+  {
+   "id": "D17",
+   "topic": "floor plan",
+   "claim": "Interposer 4,956 mm2, 5.8 reticles, above the 4,719 announced",
+   "where": "docs/npu_hbf_design.md:321; graph.json#fits",
+   "found": "arithmetic holds, verdict 'missed' is right",
+   "how": "model/explore.py; calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "D18",
+   "topic": "floor plan",
+   "claim": "Base configuration: blocks fit on two compute dies",
+   "where": "results/explore.json",
+   "found": "by plain area yes: 1,010 of 1,716 mm2 with 180 tiles; by the drawn plan no (D04)",
+   "how": "area_check.py",
+   "verdict": "right but incomplete",
+   "fault": "P1",
+   "second_check": "own count: 1,011 mm2"
+  },
+  {
+   "id": "E01",
+   "topic": "power",
+   "claim": "1,349 W (M4) and 1,343 W (V4.1-Flash)",
+   "where": "docs/npu_hbf_design.md:20, 154, 168-174",
+   "found": "sum of the six items is right; it is a lower limit (E06, E08) and cannot last (heat limit: 533 / 548 W)",
+   "how": "results/explore.json#watt",
+   "verdict": "right but incomplete",
+   "fault": "P12",
+   "second_check": "explore.json#watt"
+  },
+  {
+   "id": "E02",
+   "topic": "power",
+   "claim": "HBF reads 737 W",
+   "where": "docs/npu_hbf_design.md:168",
+   "found": "2.88 TB/s x 4 x 8 bit x 8 pJ",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "E03",
+   "topic": "power",
+   "claim": "UCIe 28 W, HBM4 298 W with 8.4 W per stack at rest",
+   "where": "docs/npu_hbf_design.md:169-170",
+   "found": "27.6 W and 298.3 W, of it 67.4 W at rest",
+   "how": "results/explore.json; calculation",
+   "verdict": "right",
+   "second_check": "explore.json, calculation"
+  },
+  {
+   "id": "E04",
+   "topic": "power",
+   "claim": "FP4 units 66 W",
+   "where": "docs/npu_hbf_design.md:171",
+   "found": "16,384 rows x (2.23 + 0.104 x 17.41) mW = 66 W; row power as measured after layout",
+   "how": "results/layout.json#pe_row_fp4; calculation",
+   "verdict": "right",
+   "second_check": "calculation 66.2 W"
+  },
+  {
+   "id": "E05",
+   "topic": "power",
+   "claim": "FP8 units 192 W",
+   "where": "docs/npu_hbf_design.md:172",
+   "found": "22,978 x (4.26 + 0.262 x 15.61) mW = 192 W. For the 16,384 rows that have a place about 164 W",
+   "how": "results/layout.json#fp8_row; calculation",
+   "verdict": "right but incomplete",
+   "fault": "P12",
+   "second_check": "calculation 191.8 W; 163.8 with 16,384 rows"
+  },
+  {
+   "id": "E06",
+   "topic": "power",
+   "claim": "Wires on the compute dies 28 W, a lower limit",
+   "where": "docs/npu_hbf_design.md:173, 176",
+   "found": "declared; 180 to 300 W with published wire energy",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation 179 to 298 W"
+  },
+  {
+   "id": "E07",
+   "topic": "power",
+   "claim": "197 W per stack at 8 pJ/bit and full speed",
+   "where": "docs/npu_hbf_design.md:317",
+   "found": "3.072 TB/s x 64 pJ per byte = 196.6 W",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "E08",
+   "topic": "power",
+   "claim": "SRAM, control and base die are not in the sum",
+   "where": "docs/npu_hbf_design.md:177, 325",
+   "found": "declared. The finished blocks and the decoders take 3.9 to 4.7 W per stack; the engineers' estimate for the whole base die is 12.8 W without PHY = 51 W per package",
+   "how": "results/layout.json; results/ecc_power.json",
+   "verdict": "right",
+   "second_check": "own sum over layout.json and ecc_power.json: 3.9 to 4.7 W"
+  },
+  {
+   "id": "E09",
+   "topic": "heat",
+   "claim": "A stack can be read at 0.94 TB/s without a break at 85 C",
+   "where": "README.md:27; docs/npu_hbf_design.md:317; REVIEW.md:121",
+   "found": "the conversion is right (59.9 W / 64 pJ per byte = 0.936 TB/s), but it leaves only 5.6 W for the base die; ours is estimated at 8 to 10 W at this speed",
+   "how": "facts of arXiv 2608.11668 in scratchpad/brief; calculation",
+   "verdict": "right but incomplete",
+   "verdict_of_first_review": "right",
+   "fault": "P21",
+   "second_check": "paper read (Section 8.1): 283.5 GB/s, 65.5 W; own conversion"
+  },
+  {
+   "id": "E10",
+   "topic": "heat",
+   "claim": "2.4 pJ/bit would be needed",
+   "where": "docs/npu_hbf_design.md:317",
+   "found": "59.88 W / (3.072 TB/s x 8) = 2.44 pJ/bit",
+   "how": "calculation",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "E11",
+   "topic": "heat",
+   "claim": "At the heat limit 10.2 tok/s (1,300) with M4 and 45.2 (5,784) with V4.1-Flash",
+   "where": "README.md:27; docs/npu_hbf_design.md:156, 317",
+   "found": "reproduces; with 128 tiles 10.1 / 44.9. With experts kept in the spare HBM V4.1-Flash reaches 134.7 at 0.67 TB/s (results/explore.json), which the documents do not say",
+   "how": "own run of package_model.py",
+   "verdict": "right",
+   "second_check": "own run"
+  },
+  {
+   "id": "E12",
+   "topic": "heat",
+   "claim": "The heat control of the base die holds the limit",
+   "where": "results/hbf_boot_therm.json",
+   "found": "0.947 TB/s steady at 85.5 C against the ceiling of 0.936 at 85.0",
+   "how": "result file",
+   "verdict": "right",
+   "second_check": "results/hbf_boot_therm.json: 0.947 TB/s at 85.5 C"
+  },
+  {
+   "id": "E13",
+   "topic": "heat",
+   "claim": "The logic of the base die stays within the 5.6 W that the heat budget leaves",
+   "where": "ontology/objects.toml:1976; tb/hbf_boot/test_hbf_therm.py:22",
+   "found": "by the engineers' newest estimate no: 12.8 W at full activity, 8.4 to 10.4 W at the heat limit with the PHY (own estimate, rest = 0.56 of busy)",
+   "how": "sum over results/layout.json and results/ecc_power.json; 0.3 pJ/bit",
+   "verdict": "wrong",
+   "verdict_of_first_review": "open",
+   "fault": "P21",
+   "second_check": "plan/ppa.md (14:17 UTC) and own estimate"
+  },
+  {
+   "id": "E14",
+   "topic": "heat",
+   "claim": "Slow corner and heat limit act together",
+   "where": "nowhere stated",
+   "found": "speed grade 2 (1.54 TB/s) lies above the heat limit (0.94): in steady running the slow corner costs almost nothing (M4 10.1 to 10.0 tok/s, V4.1-Flash 44.9 to 44.3)",
+   "how": "own run pk9.py",
+   "verdict": "right",
+   "verdict_of_first_review": "open",
+   "second_check": "own run"
+  },
+  {
+   "id": "E15",
+   "topic": "heat",
+   "claim": "How long 3.07 TB/s can last from a cold stack",
+   "where": "nowhere stated",
+   "found": "55 to 60 ms (time constant 152 ms), less than half of a step of M4 (133 ms); two steps of V4.1-Flash",
+   "how": "own calculation with the constants of tb/hbf_boot/test_hbf_therm.py:24 (0.687 K/W, 0.222 J/K, coolant 40 C)",
+   "verdict": "right",
+   "verdict_of_first_review": "open",
+   "second_check": "own calculation: 59.7 ms from 40 C, 55.4 ms from rest"
+  },
+  {
+   "id": "E16",
+   "topic": "power",
+   "claim": "FP4 row 19.6 / 2.2 mW at 1 GHz, FP8 row 19.9 / 4.3 mW",
+   "where": "docs/npu_hbf_design.md:267, 269",
+   "found": "24.55 / 2.79 mW x 0.8 and 23.11 / 4.95 mW x 0.86",
+   "how": "results/layout.json",
+   "verdict": "right",
+   "second_check": "calculation"
+  },
+  {
+   "id": "F01",
+   "topic": "voltage drop",
+   "claim": "Group of 32 rows: 0.73 % (VDD), 0.77 % (VSS)",
+   "where": "results/layout/pe_group_fp4_report.txt:51-69",
+   "found": "calculated with 1.06 mW; the 32 rows count as zero. Real power 628.5 mW at 1 GHz (593 times), 785.5 at 800 ps (741 times)",
+   "how": "report line 51; 32 x 24.55 mW (results/layout.json)",
+   "verdict": "wrong",
+   "fault": "P10",
+   "second_check": "report line 51"
+  },
+  {
+   "id": "F02",
+   "topic": "voltage drop",
+   "claim": "Same group with the power of the rows",
+   "where": "lay/sign/ir/old_group/drop_1.json (12:14 UTC)",
+   "found": "786.6 mW: worst drop again 5.09 and 5.37 mV, at the rows 4.04 / 4.31. The worst place is a cell of the group itself. An ideal supply at every crossing of the straps is assumed, so the number says nothing about the metal above",
+   "how": "drop_1.json against drop_2.json (rows left out)",
+   "verdict": "right but incomplete",
+   "fault": "P10",
+   "second_check": "drop_1.json and drop_2.json compared"
+  },
+  {
+   "id": "F03",
+   "topic": "voltage drop",
+   "claim": "The voltage drops by at most 1.84 mV, 0.26 %, hbf_wr_dir with 15.3 mW",
+   "where": "docs/npu_hbf_design.md:294; docs/parts/gds_section.md:25",
+   "found": "that run used 13.3 mW and names VDD only; VSS adds 1.69 mV. At 15.3 mW 2.1 mV. hbf_wr_ctl reaches 4.23 mV, hbf_blk 5.93 mV (0.85 %, 13:20 UTC)",
+   "how": "lay/sign/ir/wr_dir.txt:61-79, hbf_wr_ctl/drop.json, hbf_blk/drop.json",
+   "verdict": "wrong",
+   "fault": "P13",
+   "second_check": "wr_dir.txt, two drop.json"
+  },
+  {
+   "id": "F04",
+   "topic": "voltage drop",
+   "claim": "The new power grid breaks none of the 266 rules, also in hbf_die_aon",
+   "where": "docs/npu_hbf_design.md:294",
+   "found": "0 of the 17,513 markers on hbf_die_aon come from the grid: 17,016 from cells of the kit, 497 from wires",
+   "how": "lay/runs/hbf_die_aon_asap7_5000_cg_hard.check/drc.json#origin; docs/npu_hbf_design.md:301-306",
+   "verdict": "right",
+   "second_check": "judged.md: 497 + 0 + 17,016 markers"
+  },
+  {
+   "id": "F05",
+   "topic": "power",
+   "claim": "hbf_wr_ctl 15.0 / 7.5 mW",
+   "where": "docs/npu_hbf_design.md:258-276; results/layout.json",
+   "found": "without the hbf_wr_dir inside it; with it 30.4 mW busy and about 15.8 idle",
+   "how": "lay/sign/ir/hbf_wr_ctl/drop.json (30.36 mW, 15.34 of it the inner block)",
+   "verdict": "wrong",
+   "fault": "P14",
+   "second_check": "drop.json"
+  },
+  {
+   "id": "G01",
+   "topic": "rule check",
+   "claim": "Violations of the kit's rules in the older layouts: 17,861 (pe_row), 30,713 (read lane)",
+   "where": "results/layout.json:273, 692 (klayout_markers); docs/npu_hbf_design.md:299-306",
+   "found": "counts right, most come from the cells and the old power grid of the kit; the document says that the number is not 0",
+   "how": "results/layout.json",
+   "verdict": "right",
+   "second_check": "layout.json:273, 692"
+  },
+  {
+   "id": "G02",
+   "topic": "rule check",
+   "claim": "FP4 and FP8 rows have no rule check yet",
+   "where": "docs/npu_hbf_design.md:299; docs/block_status.md:50",
+   "found": "still true at 13:09 UTC",
+   "how": "list of runs",
+   "verdict": "right",
+   "second_check": "list of runs at 13:57 UTC"
+  },
+  {
+   "id": "G03",
+   "topic": "rule check",
+   "claim": "Drawn wires do not meet the pins of inner blocks: 4,096 pins in the group, 697 in hbf_wr_ctl",
+   "where": "docs/npu_hbf_design.md:293",
+   "found": "declared; repaired in the working flow, new layouts of both are missing",
+   "how": "docs; brief/layout_news.md:107",
+   "verdict": "right",
+   "second_check": "docs line 293; brief/layout_news.md:107"
+  },
+  {
+   "id": "G04",
+   "topic": "rule check",
+   "claim": "What is still wrong with the six base-die blocks",
+   "where": "docs/npu_hbf_design.md:283-289",
+   "found": "agrees with the engineers' judgement of 14:04 UTC: seven layouts not accepted. New: the third layout of hbf_rd_dir meets all criteria (ready.md, 13:56 UTC)",
+   "how": "lay/plan/judged.md (11:05 and 13:27 UTC)",
+   "verdict": "right",
+   "second_check": "judged.md of 14:04 UTC"
+  },
+  {
+   "id": "H01",
+   "topic": "ontology",
+   "claim": "The blocks reach GDS: confirmed",
+   "where": "graph.json#to_layout; ontology/objects.toml:922",
+   "found": "evidence is five clock values of a row, a row and the read lane (older than its RTL). No metric for violations, none for tile, group or any base-die block",
+   "how": "links of to_layout in graph.json",
+   "verdict": "wrong",
+   "fault": "P9",
+   "second_check": "graph.json: five metrics, none for violations"
+  },
+  {
+   "id": "H02",
+   "topic": "ontology",
+   "claim": "1 GHz in the slow corner: missed",
+   "where": "graph.json#slow_corner",
+   "found": "verdict right; the metrics leave out the slowest blocks (676, 692 MHz)",
+   "how": "graph.json",
+   "verdict": "right but incomplete",
+   "fault": "P4",
+   "second_check": "graph.json"
+  },
+  {
+   "id": "H03",
+   "topic": "ontology",
+   "claim": "Heat: missed; package size: missed",
+   "where": "graph.json#cool, fits",
+   "found": "both right",
+   "how": "graph.json; E09, D17",
+   "verdict": "right",
+   "second_check": "graph.json"
+  },
+  {
+   "id": "H04",
+   "topic": "ontology",
+   "claim": "Speed of FP8 attention: open",
+   "where": "graph.json#fp8_rate",
+   "found": "can be judged now: 1.78 of 2.5 PFLOPS have a place, so missed",
+   "how": "C07",
+   "verdict": "right but incomplete",
+   "fault": "P1",
+   "second_check": "graph.json"
+  },
+  {
+   "id": "H05",
+   "topic": "ontology",
+   "claim": "Area of the planes: conditional",
+   "where": "graph.json#nand_area",
+   "found": "verdict fair, but the condition (12 mm2 for connections, a number of planes that is no power of two) is not named",
+   "how": "D12, D14",
+   "verdict": "right but incomplete",
+   "fault": "P5",
+   "second_check": "graph.json"
+  },
+  {
+   "id": "H06",
+   "topic": "roofline page",
+   "claim": "The page draws the heat limit",
+   "where": "ontology/page.html:265",
+   "found": "dashed line for 0.94 TB/s; no slow corner",
+   "how": "source of the page",
+   "verdict": "right",
+   "second_check": "page.html read"
+  },
+  {
+   "id": "H07",
+   "topic": "roofline picture",
+   "claim": "Five memory lines 3.07, 2.80, 1.83, 1.40, 0.42 TB/s",
+   "where": "results/roofline.png; model/plot_roofline.py:29-33",
+   "found": "values right, all are flash conditions at 1 GHz; heat (0.94) and slow parts (1.54) are missing",
+   "how": "source of the picture",
+   "verdict": "right but incomplete",
+   "fault": "P7",
+   "second_check": "picture and script read"
+  },
+  {
+   "id": "H08",
+   "topic": "clock",
+   "claim": "FP4 row 824 MHz in the slow corner",
+   "where": "docs/design/soc.md:394; docs/design/soc_study.md:25; docs/notes/notes_soc_noc.md:62",
+   "found": "812 MHz since the repeated layout",
+   "how": "results/layout.json",
+   "verdict": "wrong",
+   "fault": "P19",
+   "second_check": "soc.md:394, soc_study.md:25, notes_soc_noc.md:62"
+  },
+  {
+   "id": "S01",
+   "topic": "flash die",
+   "claim": "Experts and cache of 128 requests of M4 (2,182 GB) fill four stacks to 99 %, 131 requests fit",
+   "where": "README.md:21; docs/npu_hbf_design.md:19, 44, 88, 148; ontology/objects.toml:754",
+   "found": "holds with the 512 GiB of the specification only. The published plane (1.43 mm2) holds 256 MiB: 114 planes fit = 457 GiB per stack = 1,962 GB in four, enough for 85 requests",
+   "how": "arXiv 2607.10186, Table III: 192 x 342 pages of 4 KB; calculation; own run",
+   "verdict": "wrong",
+   "fault": "P20",
+   "second_check": "new entry"
+  },
+  {
+   "id": "S02",
+   "topic": "clock",
+   "claim": "A whole channel holds 1 GHz with typical parts, so 3.07 TB/s are possible",
+   "where": "README.md:28; REVIEW.md:123; ontology/objects.toml:922",
+   "found": "not shown: the engineers' newest estimate for a channel is 937 MHz typical, 620 slow (strip hbf_base_die_ch, after clock tree)",
+   "how": "lay/plan/ppa.md, 14:17 UTC",
+   "verdict": "open",
+   "fault": "P9",
+   "second_check": "new entry"
+  },
+  {
+   "id": "S03",
+   "topic": "roofline picture",
+   "claim": "For both models, the limit is the read speed of HBF, not compute",
+   "where": "model/plot_roofline.py:82; docs/npu_hbf_design.md:24",
+   "found": "holds for M4 (flash busy 91 %). With V4.1-Flash the flash stands still for a third of the step (0.67)",
+   "how": "scratchpad/work_soc_arch/final.json#base at 294K tokens",
+   "verdict": "right but incomplete",
+   "fault": "P2",
+   "second_check": "new entry"
+  }
+ ],
+ "faults": [
+  {
+   "id": "P2",
+   "severity": "headline",
+   "where": "README.md:17; docs/npu_hbf_design.md:16-18, 24, 154, 359; ontology/objects.toml:616, 1700 (ds_step294); results/roofline.png (open marks and title, model/plot_roofline.py:82)",
+   "claim": "Whole step of V4.1-Flash: 2.76 TB/s, 133.8 tok/s per user, 17,125 per package (M4: 2.88 TB/s, 31.4, 4,014). 'For both models, the limit is the read speed of HBF, not compute'",
+   "finding": "This is the upper end, not the expected value. model/package_model.py lets all work between two layers overlap, counts only FP8 products and HBM reads, and has 180 attention tiles. The architects' chain model (scratchpad/work_soc_arch/final.json#base, same context and requests, the 128 tiles that have a place) keeps the flash waiting 19.8 instead of 8.2 ms per step. I repeated the cross-check: their waiting time in package_model.py gives 13,993 for V4.1-Flash and 3,908 for M4. The order of the work alone explains little of it (at 114K tokens 14,701 with everything overlapping, 13,346 without). Most is work that the first model does not count (vector units, link between the dies) and the missing tiles. With V4.1-Flash the flash stands still for a third of the step, so the title holds only for M4.",
+   "right_value": "V4.1-Flash 2.06 TB/s, 99.8 tok/s per user, 12,772 per package (cross-check 2.26, 109, 13,993); M4 2.81 TB/s, 30.6, 3,917. Calculated, not checked against RTL",
+   "fix": "Put the chain model and its results into the repository and take README.md:17, the tables and ds_step294 from it. Call the old values 'upper limit, all work overlaps'. Line 359: the flash is busy for 0.67 (294K tokens) to 0.70 (114K) with 64 tiles per die, 0.77 with 96. New title: 'M4 is limited by the read speed of HBF, V4.1-Flash for two thirds of the step'."
+  },
+  {
+   "id": "P20",
+   "severity": "headline",
+   "where": "README.md:21; docs/npu_hbf_design.md:19, 44, 88, 148, 320; ontology/objects.toml:754 (capacity), 874 (nand_area); results/explore.json#hbf_fill",
+   "claim": "Experts and cache of 128 requests of M4 (2,182 GB) fill four stacks to 99 %, 131 requests fit; and the planes for 3.07 TB/s fit on the flash die",
+   "finding": "New. The two sentences need two different flash dies. The capacity is the 512 GiB of the specification, the area comes from arXiv 2607.10186. In its Table III a plane of 1.43 mm2 holds 192 x 342 pages of 4 KB = 256 MiB. 512 GiB need 128 such planes per die = 195 of 175.6 mm2. The 114 that fit hold 457 GiB per stack, 1,962 GB in four. The spare blocks of our own base die (4 of 68 per plane) are not even subtracted. The same table reads a page in 4 us, not 2. Smaller cells alone do not save the 128 planes either: the circuits under each plane take 1.26 mm2, so at most 121 fit.",
+   "right_value": "With the published plane M4 gets at most 85 requests: 2,707 instead of 4,014 tok/s per package, 31.9 per user (114 planes, 2 us); 17 requests with the 94 planes that the speed needs; none with 72 or 64, where not even the experts fit. V4.1-Flash (500 GB) always fits. With every value from that one paper (114 planes, 4 us): 1.87 TB/s, M4 20, V4.1-Flash 87 tok/s per user",
+   "fix": "Write the condition beside the 99 % and into capacity and nand_area: 114 planes with 285 MiB each (11 % more bits per plane than published, 18 % with our spare blocks) and an address map for 114, or 128 planes of at most 1.28 mm2 (published 1.43) over 1.20 mm2 of circuits (published 1.26); both read in 2 us. In explore.py calculate the capacity as planes x size of a plane, with the number of planes as a parameter, and show M4 with 85 requests as well."
+  },
+  {
+   "id": "P5",
+   "severity": "headline",
+   "where": "README.md:23; REVIEW.md:120; docs/npu_hbf_design.md:58, 320; ontology/objects.toml:874, 1953, 1964 (nand_area, planes_fit2, planes_fit3)",
+   "claim": "About 114 planes fit on a die, so the 94 needed for 3.07 TB/s at 2 us fit; at 3 us a stack gives 2.80 TB/s",
+   "finding": "Our circuits know only powers of two (2**PL_LG: rtl/hbf/hbf_cmd.sv:22, hbf_channel.sv:23), so 64 or 128 planes, and 128 do not fit. The 114 also grant only 12 mm2 to the vertical connections. The 2,810 signals per channel of today's base die need 72 mm2 at 40 um (docs/hbf_base_die.md:96), which leaves 72 planes. 2.80 TB/s at 3 us belongs to 128 planes.",
+   "right_value": "Today's circuits with the published plane: 64 planes, 2.10 TB/s at 2 us (V4.1-Flash 96.8 tok/s per user; M4 does not fit, P20) and 1.40 at 3 us. With an address map for any number: 114 planes give 3.07 at 2 us and 2.49 at 3 us, 72 planes 2.36 at 2 us",
+   "fix": "Name three conditions beside 3.07 TB/s: number of planes (address map for 94 to 114, or a smaller plane), a serializer for the vertical connections, 2 us. At 3 us write 2.49 TB/s. Put the power of two into nand_area."
+  },
+  {
+   "id": "P3",
+   "severity": "headline",
+   "where": "README.md:28; REVIEW.md:124; docs/npu_hbf_design.md:279, 318 (source docs/parts/npu_hbf_design.in.md:168); ontology/objects.toml:937; tools/filldoc.py:146-149",
+   "claim": "If every circuit ran at 739 MHz, the link would carry 162 GB/s per channel, M4 26.9 and V4.1-Flash 112.3 tok/s per user; the link circuit needs 875 MHz",
+   "finding": "This working point does not exist. The whole channel of the base die runs on the clock of the UCIe PHY (rtl/hbf/hbf_base_die_ch.sv:37, docs/design/hbf_die.md:46), 1 GHz at 32 GT/s. So the need is 1,000 MHz, not 875, and a base die that stops at 676 MHz falls back to 16 GT/s, the next speed grade (spec.txt l. 599-612). The first review said that no other rate exists. That holds for speed grades only: the register UCONFIG (l. 2765-2777) also lists 24 GT/s = 750 MHz, but three finished blocks miss that too (hbf_wr_ctl 676, hbf_blk 692, hbf_wr_pln 736 MHz). filldoc.py slows only link and FP8, not every circuit.",
+   "right_value": "Slow parts = speed grade 2: 1.54 TB/s per stack by specification, 1.76 with our link (results/link_stack.json). In the documents' model M4 16.3 to 18.5 and V4.1-Flash 71 to 80 tok/s per user. At 24 GT/s, once all blocks reach 750 MHz: 2.30 to 2.63 TB/s, 24 to 27 and 102 to 114",
+   "fix": "filldoc.py: slow case with a link of 96 and 109.7 GB/s and the compute dies at 739 MHz (FP8 row; the 676 MHz belong to the base die). Text: 'A base die from the slow corner runs at speed grade 2'. Targets: 750 MHz slow for 24 GT/s first, then 1 GHz slow (about 1.5 GHz typical)."
+  },
+  {
+   "id": "P1",
+   "severity": "headline",
+   "where": "README.md:19; docs/npu_hbf_design.md:47, 145, 146, 154, 368 (source docs/parts/npu_hbf_design.in.md:132, 133, 218); docs/design/soc.md:16, 234; model/explore.py:162; ontology/objects.toml:862 (fp8_rate)",
+   "claim": "2.5 PFLOPS of FP8 effective, from 22,978 rows on 145 mm2",
+   "finding": "145 mm2 are the bare rows (22,978 x 6,290.6 um2, results/layout.json). A tile of 128 rows with memories, head and network is planned with 2.72 mm2, so 180 tiles take 490 mm2. That size is a plan too: no group of rows has a finished layout. The only plan of the compute die (scratchpad/lay/plan/npu_die.json#checks, 09:36 UTC) has places for 64 tiles per die. 90 would need 245 mm2, between the memory channels there are 171. By plain area they would fit (1,011 of 1,716 mm2), so this means 'no place in today's plan', not 'impossible'. docs/design/soc.md still says 96 tiles per die.",
+   "right_value": "128 tiles = 16,384 rows: 1.78 PFLOPS effective (2.10 peak) on 348 mm2. In the documents' model V4.1-Flash falls from 133.8 to 127.8 tok/s per user (17,125 to 16,362 per package), M4 stays at 31.4",
+   "fix": "model/explore.py: BASE f8 = 1.78 and 2.72 mm2 per 128 rows, then run explore.py, tools/filldoc.py and ontology/build.py. Or draw a plan with 90 tiles per die. Give fp8_rate a metric (1.78 of 2.5: missed)."
+  },
+  {
+   "id": "P9",
+   "severity": "important",
+   "where": "ontology/objects.toml:922 (to_layout); ontology/graph.json#to_layout; docs/block_status.md",
+   "claim": "The blocks reach GDS with 0 routing violations and 1 GHz typical: confirmed",
+   "finding": "The evidence is five clock values of the read lane (older than its RTL), the FP4 row and the FP8 row. No metric holds violations, none stands for a base-die block. On the way of the 3.07 TB/s these have no finished layout at 14:24 UTC: decoder (in routing since 10:50), AXI over UCIe (last run failed 11:50), UCIe adapter, command routing, read core, write data, the strip that joins them, pins to the flash dies, staging ring, HBM controller, FP4 tile, attention tile. PHYs and all memories are models. One base-die layout now meets the engineers' criteria (hbf_rd_dir, third version, scratchpad/lay/plan/ready.md 13:56), seven do not (judged.md 14:04). Their newest estimate for a whole channel is 937 MHz typical and 620 slow (ppa.md 14:17).",
+   "right_value": "conditional. 1 GHz is not yet shown for a whole channel, not even with typical parts",
+   "fix": "One set of metrics per block (violations, clock with margin in two corners, hash of the RTL), status from the worst of them; link hbf_die, link, stage and hbm to the requirement."
+  },
+  {
+   "id": "P6",
+   "severity": "important",
+   "where": "results/layout.json (all fmax values); docs/npu_hbf_design.md:258-279; flow/*.sdc, flow/signoff.tcl; ontology/objects.toml:766, 2037 (swallow: confirmed)",
+   "claim": "FP4 row 812 MHz in the slow corner, so the tile takes in 192 GB/s (needs 750 MHz): confirmed. All blocks above 1 GHz typical",
+   "finding": "The values have no reserve: flow/ sets no clock uncertainty, no spread, no input edge and no load. The stricter check of the engineers (scratchpad/lay/flow/signoff.tcl:134-135; assumed values: 25 and 10 ps, 5 %, 5 fF, 40 ps edges) costs 7 to 9 %: hbf_wr_ctl 905 / 619 MHz, hbf_blk 1,043 / 700, hbf_rd_port 1,053 / 698, all three with hold missing in every corner; hbf_wr_dir 1,066 / 734, hbf_rd_dir 1,092 / 728. The FP4 row has not been through it, and 812 is the bare row, neither group nor tile.",
+   "right_value": "FP4 row with the same loss about 750 MHz slow (estimate): exactly the need, no reserve. hbf_wr_ctl then misses 1 GHz also in the typical corner (905)",
+   "fix": "Move the new signoff.tcl to flow/, run it on every finished block, publish strict_fmax_mhz and judge swallow, to_layout and slow_corner with it. Until then swallow = conditional."
+  },
+  {
+   "id": "P4",
+   "severity": "important",
+   "where": "README.md:28; REVIEW.md:123; docs/npu_hbf_design.md:318 (against its own table, lines 258-276); docs/block_status.md:6; tools/filldoc.py:146; metrics of ontology/objects.toml:934 (slow_corner)",
+   "claim": "After layout the blocks reach 1.1 to 1.2 GHz typical and 0.73 to 0.82 GHz slow; base die 736 to 794 MHz; slowest block 739 MHz",
+   "finding": "results/layout.json: hbf_wr_ctl (1,018 / 676 MHz) and hbf_blk (1,021 / 692) are left out. hbf_wr_dir reaches only 968 / 709 MHz with a fifth of the period kept for its neighbour (fmax_pins_mhz). The newest sign-off of hbf_wr_ctl (13:18 UTC) gives 993 / 670.",
+   "right_value": "1.02 to 1.23 GHz typical (0.97 with pins), 0.68 to 0.81 GHz slow; base die 676 to 794 MHz. The second layout of hbf_blk (not in the repository) reaches 1,144 / 759",
+   "fix": "filldoc.py: minimum and maximum over all finished 1 GHz rows of layout.json, with pins where present. Add hbf_wr_ctl and hbf_blk as metrics of slow_corner. Correct README, REVIEW, design document and block status."
+  },
+  {
+   "id": "P21",
+   "severity": "important",
+   "where": "README.md:27; REVIEW.md:121; docs/npu_hbf_design.md:156, 317; ontology/objects.toml:886 (cool), 1975 (heat_limit); model/explore.py#HEAT_TBS; tb/hbf_boot/test_hbf_therm.py:24",
+   "claim": "A stack can be read at 0.94 TB/s without a break at 85 C",
+   "finding": "New. The conversion of the paper is right: 65.5 W in all, 59.9 of them for the flash. That leaves 5.6 W for the base die. The engineers' newest estimate for ours is 12.8 W at full activity, without the PHY (scratchpad/lay/plan/ppa.md, 14:17 UTC). The finished blocks take 0.56 of their power at rest. By that ratio the base die takes 8.4 to 10.4 W at the heat limit, PHY included.",
+   "right_value": "About 0.88 TB/s (0.86 to 0.89): M4 9.5, V4.1-Flash 42 tok/s per user, without experts kept in HBM. An estimate: the activity is assumed and the finished blocks are few",
+   "fix": "Calculate HEAT_TBS from 65.5 W minus the power of the base die; until it is measured write '0.94 TB/s with a base die of 5.6 W'. Lower the power at rest with clock gates."
+  },
+  {
+   "id": "P12",
+   "severity": "important",
+   "where": "docs/npu_hbf_design.md:20, 154, 164-177; results/explore.json#memory_watt",
+   "claim": "Power of the package 1,349 W with M4, 1,343 W with V4.1-Flash",
+   "finding": "The sum of the six items is right, but neither complete nor lasting, and line 20 says neither. 192 W for FP8 belong to 22,978 rows; the 16,384 with a place take about 164 W. Base dies (about 51 W for four by the newest estimate), SRAM, network and vector units are missing; wires would take 180 to 300 W instead of 28 with published values. The heat limit allows only the row with 533 / 548 W.",
+   "right_value": "In short bursts about 1,320 W by the same count with 128 tiles, about 1,370 W with the base dies, more with the missing parts; steady at 85 C 533 W (M4) and 548 W (V4.1-Flash)",
+   "fix": "Line 20: 'at least, at full speed; 533 W at the heat limit'. Add decoders and base-die blocks (results/ecc_power.json, layout.json) to explore.py."
+  },
+  {
+   "id": "P8",
+   "severity": "important",
+   "where": "README.md:19; docs/npu_hbf_design.md:150, 158, 159; model/explore.py:141; results/explore.json",
+   "claim": "5,200 designs were calculated, and 2,992 of them fit",
+   "finding": "The filter checks capacity and die edge, not the area of the compute dies. With the sizes of the plan (2.72 mm2 per attention tile, 83.7 per stack for the FP4 strips, 6.5 for UCIe, 20 per HBM PHY, nothing for free space) 1,224 of the 2,992 are larger than their dies; still 1,064 if a tile took only the 2.07 mm2 of its rows and head. '6 HBF, 6 HBM4, 10 PFLOPS' needs 2,617 of 1,716 mm2 (2,150 with the small tile), '8 HBF, 4 HBM4, 5 PFLOPS' 1,781 (1,547).",
+   "right_value": "At most 1,768 fit (1,928 with the small tile). With the 1.78 PFLOPS that have a place, the two rows give 36.5 / 145.6 and 46.4 / 173.4 tok/s per user (M4 / V4.1-Flash)",
+   "fix": "Add 'compute die area' to r['fails'] in explore.py, run it again and replace the two table rows."
+  },
+  {
+   "id": "P7",
+   "severity": "important",
+   "where": "results/roofline.png; model/plot_roofline.py:29-33; docs/npu_hbf_design.md:31-36; slow corner also missing in ontology/page.html",
+   "claim": "Memory lines of 3.07, 2.80, 1.83, 1.40 and 0.42 TB/s, one compute line of 1,049 TFLOPS",
+   "finding": "The values are right, but all lines are flash conditions at 1 GHz. The two limits that the physical results set are not in the picture: heat (0.94 TB/s, steady at 85 C) and speed grade 2 in the slow corner. The page draws the heat, the document does not. Nobody says either that heat lies below speed grade 2: in steady running the slow corner costs almost nothing (V4.1-Flash 44.9 to 44.3 tok/s).",
+   "right_value": "Add 0.94 and 1.54 TB/s; compute line in the slow corner 851 TFLOPS (812 MHz)",
+   "fix": "Two dashed entries in LINES, a second horizontal line, two sentences in section 2; slow corner on the page."
+  },
+  {
+   "id": "P11",
+   "severity": "important",
+   "where": "docs/block_status.md:47 (against docs/npu_hbf_design.md:292-293); results/layout.json:672 (pe_group_fp4)",
+   "claim": "FP4 group: green, 1 GHz, 255 ps of margin, other corners not run yet",
+   "finding": "The corners were run at 10:18 UTC (scratchpad/dbg/fp4sign): hold misses by 13.1 ps in the fast corner. The drawn wires also miss the pins of the rows at 4,096 places. The design document already says so.",
+   "right_value": "Not done: 1,342 MHz typical (1,257 with pins), hold missed. In the slow corner 895 MHz between the rows, but the rows inside stop at 812",
+   "fix": "Set the row to yellow with these values, copy the corner reports to results/layout and the values into layout.json."
+  },
+  {
+   "id": "P10",
+   "severity": "small",
+   "where": "results/layout/pe_group_fp4_report.txt:51-69 (no document quotes it any more)",
+   "claim": "Voltage drop of the FP4 group 0.73 % (VDD) and 0.77 % (VSS)",
+   "finding": "Not meaningful. It was calculated with 1.06 mW because the timing model of the 32 rows knows no power; real are 628.5 mW at 1 GHz (785.5 at 800 ps). The engineers' repeat with 786.6 mW (scratchpad/lay/sign/ir/old_group/drop_1.json) gives the same worst 5.09 / 5.37 mV: the worst cell belongs to the group itself, and an ideal supply is assumed at every strap. So the number neither proves the grid nor shows a collapse.",
+   "right_value": "At the rows 4.0 + 4.3 mV, inside a row about 3.4 + 3.5 more, together 2.2 % of 0.70 V below an ideal M6. Metal above, bumps and package are open",
+   "fix": "Replace the lines of the report by drop_1.json with its assumptions; put the calculation into flow/."
+  },
+  {
+   "id": "P13",
+   "severity": "small",
+   "where": "docs/npu_hbf_design.md:294; docs/parts/gds_section.md:25",
+   "claim": "The voltage drops by at most 1.84 mV, 0.26 %, calculated for hbf_wr_dir with 15.3 mW",
+   "finding": "That run used 13.3 mW (scratchpad/lay/sign/ir/wr_dir.txt:61), and 1.84 mV is VDD alone, VSS adds 1.69. Larger blocks drop more: hbf_wr_ctl 3.53 + 4.23 mV, hbf_blk 5.71 + 5.93 mV (drop.json, 13:20 UTC).",
+   "right_value": "Up to 5.9 mV per rail (0.85 %), 11.6 mV for both rails of hbf_blk (1.7 %)",
+   "fix": "Give the largest value over all blocks, both rails, with power and assumptions."
+  },
+  {
+   "id": "P14",
+   "severity": "small",
+   "where": "docs/npu_hbf_design.md:274; results/layout.json:433 (hbf_wr_ctl)",
+   "claim": "hbf_wr_ctl takes 15.0 / 7.5 mW",
+   "finding": "The block hbf_wr_dir inside it is counted as zero (scratchpad/lay/sign/ir/hbf_wr_ctl/drop.json: 30.36 mW, 15.34 of it inside), while the area includes it.",
+   "right_value": "30.4 mW busy, about 15.8 mW idle",
+   "fix": "Take power_busy_mw with the inner blocks, as the new signoff.tcl does."
+  },
+  {
+   "id": "P15",
+   "severity": "small",
+   "where": "docs/npu_hbf_design.md:144",
+   "claim": "FP4 units: 35 mm2 per stack, 138 mm2 for four",
+   "finding": "These are the bare rows (4,096 x 8,447 um2). The strips of the plan also hold tiles, read lanes and expert engine (npu_die.json#strip).",
+   "right_value": "37 mm2 as groups, 38 as tiles, 84 per stack with everything around them, 335 in all",
+   "fix": "Write 'rows alone' and add the strips."
+  },
+  {
+   "id": "P16",
+   "severity": "small",
+   "where": "docs/hbf_base_die.md:55; flow/plan/",
+   "claim": "The floor plan of a channel is version 2",
+   "finding": "flow/plan/channel.md in the repository is version 1; version 2 lies only in scratchpad/lay/plan.",
+   "right_value": "version 1 in the repository",
+   "fix": "Copy lay/plan (channel.*, pins) to flow/plan."
+  },
+  {
+   "id": "P17",
+   "severity": "small",
+   "where": "REVIEW.md:21; docs/img/hbf_base_die_floorplan.png",
+   "claim": "Picture of the floor plan of the base die",
+   "finding": "It is the old picture: 7 of 12 areas are guesses (docs/img/src/base_floor.json), and memories are missing: 84,632 um2 per channel by the outside count, about 100,000 against today's plan (810,000 um2). The new one is docs/img/hbf_channel_floorplan.svg.",
+   "right_value": "link to the new picture",
+   "fix": "Change the link, remove the old picture or mark it as old."
+  },
+  {
+   "id": "P18",
+   "severity": "small",
+   "where": "docs/block_status.md:38 (NPU compute die); scratchpad/lay/plan/npu_die.py",
+   "claim": "Floor plan of the compute die: under way",
+   "finding": "The plan has existed since 09:36 UTC, but no file of the repository names it, and its result (64 attention tiles per die) contradicts the documents. It also marks the FP4 tile as a finished layout; the tile has none.",
+   "right_value": "plan exists, 64 attention tiles per die, FP4 tile not finished",
+   "fix": "Put npu_die.* into flow/plan and docs/img, correct the label, name the 64 tiles."
+  },
+  {
+   "id": "P19",
+   "severity": "small",
+   "where": "docs/design/soc.md:394; docs/design/soc_study.md:25; docs/notes/notes_soc_noc.md:62",
+   "claim": "FP4 row 824 MHz in the slow corner (1,245 typical)",
+   "finding": "Values of an older layout; results/layout.json has 1,232 / 812.",
+   "right_value": "812 MHz (1,232 typical)",
+   "fix": "Replace; the 158 GB/s that notes_soc_noc.md derives from it become 156."
+  }
+ ],
+ "outside_claims": [
+  {
+   "id": "5.6",
+   "verdict": "was true, repaired",
+   "why": "In git at 7d29c18 model/explore.py counts only HBF, UCIe, FP4 and the moved HBM bits. Today HBM at rest (67.4 W), FP8 (192 W) and wires (28 W) are in: 287 W, inside their 234 to 363. Still out: decoders and the rest of the base dies (about 51 W per package by the newest estimate), SRAM, network and vector units; docs lines 177 and 325 say so."
+  },
+  {
+   "id": "6.1",
+   "verdict": "partly true",
+   "why": "The under-count is true: 1.06 mW instead of 785.5 (628.5 at 1 GHz). The report in results/layout is unchanged and the corners of the group are not published. The feared collapse is not true: with 786.6 mW the worst drop stays at 5.1 / 5.4 mV under an ideal supply on M6. No document quotes the 0.73 % any more."
+  },
+  {
+   "id": "6.2",
+   "verdict": "partly true",
+   "why": "The numbers are right, the conclusion is too hard. The -21.0 ps of hold in fp8_row are at the pins, between registers it is +49.5. 730 MHz is the replaced row (now 812). -26.7 and -11.4 ps count against 860 and 800 ps; both rows meet 1 GHz typical. The '-min 0.26 T' line is gone; the real miss in the fast corner is 13.1 ps between rows of the group. Still true: no uncertainty, spread, input edge or load in flow/, LEC_CHECK = 0 (flow/config.mk:16), no rule check of the FP4 and FP8 rows. The engineers have the first two in their own folder, not in the repository."
+  },
+  {
+   "id": "6.3",
+   "verdict": "partly true",
+   "why": "The missing memories are true: the old picture has 710,530 um2 per channel, today's plan 810,000. The overlap is wrong: only the pitch boxes (4 x 0.65 mm) overlap by 5 and 10 um, the drawn strips leave 30 to 65 um. The 50 um at the package edge are true (2 x 10.975 of 22 mm). The link area was a guess (100,000 um2); now it is synthesized and placed (15,300 of cells, 16,800 of memories), but not routed. REVIEW.md:21 still links the old picture."
+  }
+ ],
+ "missing": [
+  "Answer to the question nobody asked, 'Can one flash die hold both the planes for the speed and the bits for the model?': with the published plane that our documents use no, see P20. Speed, read time, area and capacity of the base configuration come from different sources, and nobody checked them against each other.",
+  "A roofline with the physical limits: heat (0.88 to 0.94 TB/s), slow parts (1.54), planes and connections (2.10 to 2.49), compute line at 812 MHz.",
+  "One table that says which condition each headline number needs: 1 GHz in every block, 2 us, 94 or more planes, 256 MiB per plane, a serializer, short bursts.",
+  "How long 3.07 TB/s can last: with the constants of our own heat test a cold stack reaches 85 C after 55 to 60 ms, less than half of one step of M4 (133 ms).",
+  "What to do about heat: results/explore.json already holds V4.1-Flash with 292 experts per layer kept in HBM: 134.7 tok/s per user at 0.67 TB/s, inside the heat limit. No document says it.",
+  "The floor plan of the compute die with its 64 attention tiles, in the repository.",
+  "Clock values with margin for the FP4 and FP8 rows, and a clock for a whole channel after layout (estimate today 937 MHz typical, 620 slow).",
+  "GDS and corner reports of the base-die blocks and corner reports of the FP4 group.",
+  "The power of the base die against the 5.6 W that the heat budget leaves, and a heat model of the whole package with compute dies and HBM beside the flash.",
+  "Voltage drop from the bumps to M6 and the dynamic drop when all rows start together.",
+  "Real memories: the kit has only outlines, so area, speed and power of page buffers, tile stores and staging are assumptions.",
+  "The serializer for the vertical connections, and an address map for a number of planes that is no power of two.",
+  "Rule check and comparison with the circuit for FP4 row, FP8 row and group; which RTL version each value of area, clock and power belongs to."
+ ],
+ "summary": "The shape of the roofline survives the physical results, its level does not. All 19 faults of the first review stand, seven of them with corrected values or causes (P1, P2, P3, P5, P9, P11, P12), and two are new (P20, P21). Headline numbers: (1) The whole step of V4.1-Flash is 12,800 to 14,000 tok/s per package (100 to 109 per user), not 17,125; M4 3,910, not 4,014. (2) New, the question nobody asked: can one flash die hold both the planes for the speed and the bits for the model? With the published plane that our documents use, no. 114 planes fit, but they hold 457 GiB per stack instead of 512, so M4 gets 85 requests and 2,707 tok/s per package instead of 128 and 4,014. V4.1-Flash always fits. (3) Today's circuits know only 64 or 128 planes; 64 give 2.10 TB/s. At 3 us it is 2.49 TB/s, not 2.80. (4) Slow parts run at speed grade 2, 1.54 to 1.76 TB/s; the 162 GB/s at 739 MHz do not exist. 24 GT/s (750 MHz) would be the nearest step up. (5) FP8: 1.78 PFLOPS have a place in the only floor plan, not 2.5. Right are: 3.07 TB/s, 1,049 TFLOPS and the bend at 341 operations per byte at 1 GHz, the clocks and areas in the layout table, the power sum of the listed parts, the conversion of the heat paper. The FP4 ceiling rests on measured rows. Not shown yet: 1 GHz for a whole channel. The engineers' estimate is 937 MHz with typical parts. Of the base-die layouts they have judged, one meets their own criteria and seven do not. In steady running heat is the lowest line: 0.94 TB/s, about 0.88 with the estimated power of our base die. The voltage drop of the FP4 group (0.73 %) means nothing."
+}

@@ -36,6 +36,8 @@ module tb_hbf_top
     input  wire  [9:0]          cfg_shift_pm, cfg_pfail_pm, cfg_nstall_pm, cfg_fbad_pm,
     input  wire  [2:0]          cfg_shift_max,
     input  wire                 cfg_new,        // as delivered: everything erased
+    input  wire  [(1<<PL_LG)-1:0] cfg_mute,     // planes that never answer: neither idle nor data
+    input  wire  [1:0]          cfg_deaf,       // channels of the core dies that never get ready
     input  wire                 bk_valid,
     input  wire  [2:0]          bk_op,
     input  wire  [31:0]         bk_page,        // {physical block, page of the block, plane}
@@ -79,8 +81,11 @@ module tb_hbf_top
     // Registers start with random contents, so nothing counts before the first loss of power has ended.
     logic began, pwr_i, rst_i, rst_q, pwr_q, link_i, link_q;
     initial began = 1'b0;
+    int n_on;
+    initial begin n_on = 0; $assertoff; end
+    always @(posedge clk) if (n_on < 8) begin n_on <= n_on + 1; if (n_on == 7) $asserton; end
     always @(posedge clk or negedge pwr_n) if (!pwr_n) began <= 1'b1;
-    assign pwr_i  = pwr_n && began;
+    assign pwr_i  = pwr_n || !began;
     assign rst_i  = rst_n && pwr_i;
     assign link_i = !flush && !flushing;
     always_comb hbf_top_env::dark = !pwr_i;
@@ -103,10 +108,14 @@ module tb_hbf_top
     logic [1:0][PB_W+BLK_LG-1:0] nc_row;
     logic [1:0][4:0]            nd_beat, ni_beat;
     logic [1:0][2*CW_W-1:0]     nq_data, ni_data;
-    logic [(1<<PL_LG)-1:0]      np_data, np_idle, np_fail;
+    logic [(1<<PL_LG)-1:0]      np_data, np_idle, np_fail, l_data, l_idle;
+    logic [1:0]                 l_ready, pins_clk, pins_rst_n;
+    assign np_data  = l_data & ~cfg_mute;
+    assign np_idle  = l_idle & ~cfg_mute;
+    assign nr_ready = l_ready & ~cfg_deaf;
     hbf_channel #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) dut (.*, .rst_n(rst_i));
 
-    assign idles = {dut.fl_idle, dut.rd_idle, dut.wr_idle, dut.blk_idle, dut.cmd_idle, dut.quiet, dut.own};
+    assign idles = {dut.fl_idle, dut.rd_idle, dut.wr_idle, dut.blk_idle, dut.dat_idle, dut.quiet, dut.own};
     a_cfg: assert property (@(posedge clk) disable iff (!rst_i)
             !$stable({dut.cfg_retry_host, dut.cfg_max_lvl, dut.cfg_cecc_thr, dut.cfg_batch_wait}) |-> $past(dut.fl_idle && dut.rd_idle))
         else $error("the settings of the reads changed while the read path was at work");
@@ -136,7 +145,8 @@ module tb_hbf_top
     nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(TDL), .NBLK((1 << LB_W) + SPARES + 1)) dies (
         .*, .rst_n(pwr_i), .cfg_bad_page('1), .cfg_stall_pm(cfg_nstall_pm), .cfg_use_mem(1'b0), .bk_page(bk_page[PB_W+BLK_LG+PL_LG-1:0]),
         .nc_valid(nc_valid | h_valid), .nc_op({d_nc[1].op, d_nc[0].op}), .nc_plane({d_nc[1].plane, d_nc[0].plane}),
-        .nc_row({d_nc[1].row, d_nc[0].row}), .nc_lvl({d_nc[1].lvl, d_nc[0].lvl}));
+        .nc_row({d_nc[1].row, d_nc[0].row}), .nc_lvl({d_nc[1].lvl, d_nc[0].lvl}),
+        .np_data(l_data), .np_idle(l_idle), .nr_ready(l_ready));
 
     // ------------------------------------------------------------ always-on part of the die (hbf_aon)
     // The tables count as long as there was power since the channel has last had them ready. `first` is 1 from a loss of the

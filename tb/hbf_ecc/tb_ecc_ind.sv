@@ -1,5 +1,7 @@
-// tb_ecc_ind: bch_enc and bch_dec with their ports and nothing around them, for the C++
+// tb_ecc_ind: bch_enc and the decoder with their ports and nothing around them, for the C++
 // bench ind_bench.cpp, and two functions of bch_code_pkg that it tries for every argument.
+// The decoder is hbf_ecc_dec, the block of the layout, so flow/gate_test.py can put its finished
+// netlist here; HOLD=0 has bch_dec alone, which the block does not offer.
 `default_nettype none
 module tb_ecc_ind
     import bch_code_pkg::*;
@@ -37,10 +39,17 @@ module tb_ecc_ind
         .clk, .rst_n, .i_valid(e_valid), .i_tag(e_tag), .i_data(e_data),
         .o_valid(eo_valid), .o_tag(eo_tag), .o_code(eo_code));
 
-    bch_dec #(.TAG_W(TAG_W), .HOLD(HOLD != 0)) u_dec (
-        .clk, .rst_n, .i_valid(d_valid), .i_tag(d_tag), .i_code(d_code),
-        .o_valid(do_valid), .o_tag(do_tag), .o_data(do_data), .o_ncorr(do_ncorr),
-        .o_uecc(do_uecc), .o_erased(do_erased));
+    if (HOLD != 0) begin : g_dec
+        hbf_ecc_dec #(.TAG_W(TAG_W)) u_dec (
+            .clk, .rst_n, .v(d_valid), .tag(d_tag), .code(d_code),
+            .o_v(do_valid), .o_tag(do_tag), .o_data(do_data), .o_ncorr(do_ncorr),
+            .o_uecc(do_uecc), .o_erased(do_erased));
+    end else begin : g_dec
+        bch_dec #(.TAG_W(TAG_W), .HOLD(1'b0)) u_dec (
+            .clk, .rst_n, .i_valid(d_valid), .i_tag(d_tag), .i_code(d_code),
+            .o_valid(do_valid), .o_tag(do_tag), .o_data(do_data), .o_ncorr(do_ncorr),
+            .o_uecc(do_uecc), .o_erased(do_erased));
+    end
 
     assign f_mul = gf_mul(f_a, f_b);
     assign f_sq  = gf_sq(f_a);

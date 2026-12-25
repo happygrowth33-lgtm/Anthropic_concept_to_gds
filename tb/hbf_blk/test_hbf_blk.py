@@ -491,6 +491,85 @@ async def jobs(dut):
 
 
 @cocotb.test()
+async def old_block_is_erased_meanwhile(dut):
+    """Page 0 of a block without contents is on its way to another physical block when a Secure Erase takes the old one, in which nobody can
+    read anything any more. Each end of page 0, before and after the end of that erase, which fails or not."""
+    t = Bench(dut, wls=1, keep=0)
+    m, held, b = t.m, set(), 2
+
+    def er_go(p, n):
+        held.add(p) if n == b else t.ed_todo.append((t.k + 20, p, 0))
+    t.er_go = er_go
+    for p in range(NP):
+        plane(t, p, 1 if p % 4 == 3 else 2)
+        m.f[p][b].pec = 100                                 # so page 0 goes to a free one
+    await t.start()                                         # from here on every block may hold old data
+    for p in range(NP):
+        expect((await t.question(OPEN, b, p, 0))[0], 0, "OPEN of page 0")
+        expect((m.e[b, p].phys, m.op[p]), (b, (b, NB)), "old block, block for page 0")
+    await t.job_done(ERASE, zones=1, wait=False)            # of other blocks
+    await t.until(lambda: len(held) == NP, "erases of the old blocks")
+
+    async def erase_ends(p):
+        t.ed_todo.append((t.k + 1, p, p >> 3 & 1))
+        await t.until(lambda: m.fly[p] != b, "end of the erase")
+    for p in range(NP):
+        end, late, bad = p % 4, p >> 2 & 1, p >> 3 & 1
+        if late:
+            await erase_ends(p)
+        await t.cycle(WAIT_EV)
+        if end == 0:
+            expect((await t.question(DONE, b, p, 0))[0], 0, "DONE of page 0")
+            expect(m.e[b, p].phys, NB, "block of the new contents")
+        elif end == 1:
+            expect((await t.question(FAIL, b, p, 0))[0], 7, "FAIL of page 0")
+            expect((m.e[b, p].phys, m.f[p][NB].state), (b, BAD), "block of the entry, state of the new one")
+        else:                                               # the erase before page 0 has failed: is there another block?
+            want = (0, NB + 1) if end == 2 else (4, None) if not late else (8, None) if bad else (0, b)
+            a = await t.question(ERFAIL, b, p, 0)
+            expect((a[0], None if a[0] else a[2]), want, "ERFAIL, other block for page 0")
+            if a[0] == 0:
+                await t.cycle(WAIT_EV)
+                expect((await t.question(DONE, b, p, 0))[0], 0, "DONE of page 0")
+        await t.read_all([p])
+        if not late:
+            await erase_ends(p)
+        expect(m.f[p][b].state == BAD, bool(bad), "the old block is bad")
+    await t.until(lambda: ERASE in t.done, "end of the Secure Erase", 60000)
+    expect(t.done[ERASE][0], 2, "status: some erases have failed")
+    for p in range(NP):
+        if p & 11 == 11:                                    # one spare block, and that one and the old one are bad
+            expect(await t.write(b, p, 0), 1 if p & 4 else 8, "page 0 without any block")
+            continue
+        for g in range(m.e[b, p].next, PAGES):
+            expect(await t.write(b, p, g), 0, "the rest of the block")
+    await t.read_all()
+    await t.rest()
+    said(t)
+
+
+@cocotb.test()
+async def erase_of_no_zone(dut):
+    """A Secure Erase of a zone that does not exist, right after the start and after a Secure Erase that a reset has ended, with the engine
+    busy when it comes. Nothing is erased for it. Three times in a row: the end of one lets the search of the next one go first."""
+    t = Bench(dut)
+    tables(t, bad=0)
+    await t.start()
+    for _ in range(6):
+        n = len(t.erased)
+        for _ in range(3):
+            for _ in range(4):
+                t.ask(ASK, 0, t.rng.randrange(NP), 0)
+            await t.cycle(t.rng.randrange(8))
+            expect(await t.job_done(ERASE, zones=1 << ZONES), 1, "Secure Erase of a zone that does not exist")
+            await t.cycle(100)
+            expect(len(t.erased), n, "erases")
+        await t.job_done(ERASE, zones=(1 << ZONES) - 1, wait=False)
+        await t.until(lambda: len(t.erased) > n + 3, "second part of a Secure Erase")
+        await t.reset()
+
+
+@cocotb.test()
 async def jobs_meet_every_state(dut):
     """Zone jobs on blocks that are empty, half written, half rewritten, failed or retired. Some have a page under way,
     page 0 or another one: those are waited for."""
@@ -1025,6 +1104,34 @@ async def random_traffic(dut):
         await f.rest()
         t.settings(**anything(t.rng))
     said(t)
+
+
+@cocotb.test()
+async def any_mix(dut):
+    """The traffic itself at random: how often each thing happens, from hardly ever to all the time, how slow the others answer, how many
+    spare blocks there are. After each piece everything rests and is compared, or a reset ends it."""
+    r = random.Random(cocotb.RANDOM_SEED)
+    often = lambda low, high: low * (high / low) ** r.random()
+    for _ in range(3):
+        t = Bench(dut, seed=r.getrandbits(32))
+        tables(t, bad=r.choice((0, 0.1, 0.2)), lost=r.choice((0, 0.1, 0.5)))
+        t.settings(**anything(t.rng))
+        await t.start()
+        mix = dict(write=often(0.01, 0.3), look=r.random(), ev=r.random(), lost=often(0.0005, 0.05), fail=often(0.005, 0.3), erfail=often(0.01, 0.4),
+                   jobs=often(0.0001, 0.03), regs=often(0.0005, 0.05), wrong=often(0.01, 0.3), slow=r.choice((0, 0.3, 0.9)), hot=r.random(),
+                   settings=r.choice((0, 0.001, 0.02)))
+        dut._log.info("mix: %s", {k: round(v, 4) for k, v in mix.items()})
+        f = Traffic(t, **mix)
+        for _ in range(4):
+            await f.run(r.randrange(500, 3000))
+            if r.random() < 0.5:
+                await t.reset()
+                f.clear()
+                await t.read_all()
+            else:
+                await f.rest()
+        await f.rest()
+        said(t)
 
 
 @cocotb.test()

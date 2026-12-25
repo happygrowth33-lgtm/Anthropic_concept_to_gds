@@ -72,9 +72,11 @@ def main():
             return [verilate, compile]
         compile = ["Vtop_hier.mk" if a == "Vtop.mk" else a for a in compile]
         first = ["1" if compile[i-1] == "-j" else a for i, a in enumerate(compile)] + ["hier_verilation"]
-        return [verilate + ["--hierarchical"], first, compile]      # its rule for a block has two targets: with more jobs the block is translated twice at once
+        # a module compiled once counts as one combinational block: rows that pass weights down and
+        # results up look like a loop, although every output on that way is a register
+        return [verilate + ["--hierarchical", "-Wno-UNOPTFLAT"], first, compile]      # its rule for a block has two targets: with more jobs the block is translated twice at once
     r._build_command = build_command
-    src = [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", ROOT / f"tb/{top}.sv"] + sorted((ROOT / "rtl").glob("*.sv"))
+    src = [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", ROOT / f"tb/{top}.sv"] + sorted((ROOT / "rtl").glob("*.sv")) + [ROOT / "rtl/engine/eng_fifo.sv"]
     warn, defines, opt = WARN, {}, "-O2"
     if gates:
         src += sorted(Path(gates).glob("*.v"))
@@ -84,7 +86,7 @@ def main():
     env = {"PYTHONPATH": str(ROOT / "tb"), "RESULTS": str(out), "TAG": result, "WORK": str(build),
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()),
            # go into every stored row: which circuit and which bench it was, and when
-           "SOURCES": f"rtl {digest([f for f in src if f.parent.name == 'rtl'])}, bench {digest([f for f in src if f.parent.name == 'tb'])}",
+           "SOURCES": f"rtl {digest([f for f in src if f.is_relative_to(ROOT / 'rtl')])}, bench {digest([f for f in src if f.parent.name == 'tb'])}",
            "SLOTS": str(1 << int(params.get("PART_LG", 7))),               # as in rtl/weight_stage.sv
            "DATE": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
     plus = [f"+y={build}/y.hex", f"+mem={build}/mem.hex"]

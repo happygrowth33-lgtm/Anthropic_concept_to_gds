@@ -50,13 +50,15 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
     logic [3:0][7:0]  arl;
     logic [3:0][8:0]  aru, ru;
     logic [3:0][511:0] rd;
-    logic hwv, hwr, hrv, hrr, hdv, ptv, ptr, ptk, tkv, tkl, nxv, rjv, rjr;
+    logic hwv, hwr, hrv, hrr, hdv, ptv, ptr, ptk, tkv, tkr, tkl, nxv, rjv, rjr;
     logic [6:0] tkn;
     logic [1:0] yv, evt;
     logic [HM_W-1:0] hwa, hra;
     logic [2047:0] hwd, hdd;
     logic [21:0] ptp;
     logic [PART_LG-1:0] pts, tks, nxs;
+    logic [PART_LG+1:0] tkg;                            // {lot modulo 4, slot}
+    logic [3:0]         x_v;
     logic [XA_W-1:0] tkx;
     logic [1:0][PART_LG+2:0] ytag;
     logic [1:0][5:0] ygrp;
@@ -76,14 +78,19 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
     m4_slice #(.ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .PART_LG(PART_LG), .HM_W(HM_W)) dut (
         .clk, .rst_n, .cfg_stage, .cfg_ring(cfg_ring[HA_W:0]), .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages,
         .pt_valid(ptv), .pt_ready(ptr), .pt_kind(ptk), .pt_layer(2'(an_l)), .pt_page(ptp), .pt_slot(pts),
-        .tk_valid(tkv), .tk_slot(tks), .tk_tok(tkn), .tk_x(tkx), .tk_last(tkl), .nx_valid(nxv), .nx_slot(nxs),
+        .tk_valid(tkv), .tk_ready(tkr), .tk_slot(tks), .tk_tag(tkg), .tk_tok(tkn), .tk_x(tkx), .tk_last(tkl), .nx_valid(nxv), .nx_slot(nxs),
         .rj_valid(rjv), .rj_ready(rjr), .rj_tag(rj.tag), .rj_kind(rj.k), .rj_layer(2'(rj.l)), .rj_addr(rj.addr), .rj_tok(cfg_tok), .rj_x(rj.x),
-        .x_we, .x_row, .x_addr, .x_data,
+        .x_we(x_v), .x_row({4{x_row}}), .x_addr({4{x_addr[XA_W-1:2]}}), .x_data({4{x_data}}),
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru),
         .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru),
         .hw_valid(hwv), .hw_ready(hwr), .hw_addr(hwa), .hw_data(hwd), .hr_valid(hrv), .hr_ready(hrr), .hr_addr(hra),
         .hd_valid(hdv), .hd_data(hdd),
-        .y_valid(yv), .y_tag(ytag), .y_grp(ygrp), .y_row(yrow), .y_data(yd), .ev_fatal, .ev_refresh(evr), .ev_tile(evt));
+        .y_room(2'b11), .yg_valid(), .yg_tok(),
+        .y_valid(yv), .y_tag(ytag), .y_grp(ygrp), .y_row(yrow), .y_data(yd), .ev_fatal, .ev_refresh(evr), .ev_part(), .ev_tile(evt));
+    assign x_v = {3'd0, x_we} << x_addr[1:0];
+    /* verilator lint_off SYNCASYNCNET */
+    a_next: assert property (@(posedge clk) disable iff (!rst_n) tkv |-> tkr);      // nx_valid came before
+    /* verilator lint_on SYNCASYNCNET */
 
     // ------------------------------------------------ announce parts in flash order
     // step 0: GU0, then GU1 D0 GU2 D1 ... and D(n-1) at the end
@@ -245,6 +252,7 @@ module tb_m4 #(parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int 
             if (hit >= 0) begin
                 automatic int xw = (int'(cfg_units[0]) + int'(cfg_units[1])) * (cfg_s32 ? 16 : 8);     // activations of one lot
                 tks <= PART_LG'(hit);
+                tkg <= {2'(slot_j[hit]), PART_LG'(hit)};
                 tkn <= lots(slot_e[hit]) == 0 ? '0 : cfg_tok;
                 tkl <= slot_j[hit] >= lots(slot_e[hit]) - 1;
                 tkx <= XA_W'((slot_k[hit] ? int'(cfg_units[0]) * (cfg_s32 ? 16 : 8) : 0) + (slot_j[hit] % 2) * xw);

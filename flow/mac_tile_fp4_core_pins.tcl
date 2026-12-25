@@ -12,6 +12,13 @@ for {set p 0} {$p < 4} {incr p} {
     put $name M5 $x $::top; incr k
   }
 }
+# heights of the address pins above the lower edge of their group, all free between those of x_rdata
+set f [open /proj/flow/npu_tile_addr_y.txt]
+foreach line [split [read $f] "\n"] {
+  if {[string match "#*" $line] || [llength $line] != 3} continue
+  lassign $line row k y; set addr_y($row,$k) $y
+}
+close $f
 set rest {}
 foreach bterm [$::block getBTerms] {
   set name [$bterm getName]
@@ -19,10 +26,9 @@ foreach bterm [$::block getBTerms] {
   if {[regexp {^x_rdata} $name]} {
     put $name M4 0 [lindex [opposite $bterm] 1]
   } elseif {[regexp {^x_(re|raddr)\[(\d+)\]} $name -> kind i]} {
-    # M6, in the middle of the row
+    # M4, straight across to the pins of npu_act_seg: the step of the groups is a multiple of its pitch, not of that of M6
     if {$kind eq "re"} { set t $i; set k 0 } else { set t [expr {$i / 12}]; set k [expr {1 + $i % 12}] }
-    set y [expr {2.976 + (3 - $t / 8) * 744.336 + 0.432 + (7 - $t % 8) * 92.88 + 45.9}]
-    put $name M6 0 [expr {0.016 + 0.064 * round(($y + ($k - 6) * 0.64) / 0.064)}]
+    put $name M4 0 [expr {3.024 + (3 - $t / 8) * 744.336 + $addr_y([expr {$t % 8}],$k)}]
   } else { lappend rest $name }
 }
 # the clock enters at half height, in the gap between groups 1 and 2: from the top the way down to the last group is twice as long

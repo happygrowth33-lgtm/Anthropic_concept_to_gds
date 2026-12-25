@@ -1,0 +1,2121 @@
+[
+ {
+  "id": "read_sizes",
+  "statement": "A read of one beat returns exactly the 64 bytes of its address.",
+  "spec_line": 2199,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:172 single_reads_outstanding",
+   "tb/hbf/ref.py:276 (reference model: data of every beat)",
+   "tb/hbf_top/test_hbf_top.py:158 weights"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "$S/push_new/results/hbf_top_tests.json#tests.weights",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.weights$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_sizes",
+  "statement": "A burst of 1 to 64 beats from any 64-byte address of the page brings every beat once and in order, RLAST comes with the last beat only.",
+  "spec_line": 547,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:183 mixed",
+   "tb/hbf/test_hbf_read.py:192 mixed_fast",
+   "tb/hbf/ref.py:151 (reference model: ID of every beat, order inside an ID)",
+   "tb/hbf/ref.py:155 (reference model: RLAST)",
+   "tb/hbf/ref.py:170 (reference model: every command is answered)",
+   "tb/hbf/ref.py:276 (reference model: data of every beat)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_sizes",
+  "statement": "A burst that runs over the end of its 4 KiB page gets 0x3 for all beats and no data.",
+  "spec_line": 548,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:295 codes",
+   "tb/hbf/ref.py:210 (reference model: what gets 0x3)",
+   "tb/hbf/ref.py:280 (reference model: zeros with every bad status)",
+   "tb/hbf_top/test_hbf_top.py:182 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_sizes",
+  "statement": "A burst of more than 64 beats gets 0x3.",
+  "spec_line": 2201,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:138 spoil (commands for codes and anything)",
+   "tb/hbf/ref.py:210 (reference model: what gets 0x3)",
+   "tb/hbf/test_hbf_read.py:295 codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_sizes",
+  "statement": "64 single reads with different IDs bring a whole page, and the page is sensed once.",
+  "spec_line": 2199,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:154 pages",
+   "tb/hbf/test_hbf_read.py:172 single_reads_outstanding",
+   "tb/hbf/ref.py:276 (reference model: data of every beat)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_sizes",
+  "statement": "The reads of a page may differ in the low or in the high six bits of the ID; IDs that differ in a single bit do not hold each other up.",
+  "spec_line": 2205,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:169 single_reads_outstanding (IDs 0 to 511 of a port at 16 planes, 0 to 4,095 at 128 planes)",
+   "tb/hbf/test_hbf_read.py:425 same_id",
+   "tb/hbf/test_hbf_read.py:449 id_table",
+   "tb/hbf/ref.py:151 (reference model: ID of every beat, order inside an ID)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "The low bits are covered: 4,096 single reads of a port with the IDs 0 to 4,095 are all taken before the first data come (single_reads_outstanding at 128 planes), that is bits 0 to 11. No test numbers the pieces of a page in the high six bits (ID = k * 256), and no test sees whether bits 12 and 13 are compared: in same_id a command that is held up still lets two more in behind it, so the last three of its IDs (bits 11 to 13) show nothing, and id_table looks only at data and order. A circuit that took such IDs for equal would pass all tests and only be slower. By reading, hbf_rd_port.sv compares all 14 bits.",
+  "missing_test": "tb/hbf, one port, data held back (cfg_rhold): 64 single reads of one page with the IDs k * 256 (k = 0 to 63). Expected: all 64 are taken before the first beat goes out, and the page is sensed once.",
+  "changed": "Down from tested to weak: the high six bits are only half covered (see why)."
+ },
+ {
+  "id": "read_sizes",
+  "statement": "All 14 bits of the ID come back with every beat.",
+  "spec_line": 2202,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:151 (reference model: ID of every beat, order inside an ID)",
+   "tb/hbf/test_hbf_read.py:192 mixed_fast",
+   "tb/hbf/test_hbf_read.py:425 same_id",
+   "tb/link/test_link.py:106 equal_low_ids"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "The link test has no entry in a JSON file; it passed at 13:03 UTC in lay/link/after_review.log, with the new device end of the link.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_sizes",
+  "statement": "An address that is not a multiple of 64 bytes gets 0x3 and no data.",
+  "spec_line": 547,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:293 codes",
+   "tb/hbf/ref.py:210 (reference model: what gets 0x3)",
+   "tb/hbf_top/test_hbf_top.py:183 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "The new lines in tb/hbf_top have passed on the repaired circuit (14:29 UTC)."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "One burst of 64 beats on a 4 KiB boundary writes one page.",
+  "spec_line": 546,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:33 one_page",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "64 single writes of 64 bytes, in any order, write one page.",
+  "spec_line": 2270,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:45 singles",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "Bursts of every length make up a page, also when its pieces come over several ports.",
+  "spec_line": 612,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:58 all_planes",
+   "tb/hbf_wr/test_hbf_wr.py:45 singles (pieces of a page over all four ports)",
+   "tb/hbf_wr/test_hbf_wr.py:827 storm_plain",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)",
+   "tb/hbf_top/test_hbf_top.py:917 mixture",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)",
+   "tb/hbf_top/test_hbf_top.py:158 weights"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/push_new/results/hbf_top_tests.json#tests.weights",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.weights$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "all_planes sends each page over one port; pieces over several ports come from singles, storm_plain and mixture."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "A burst over the end of its page, or of more than 64 beats, gets 0x3, and nothing of it is kept.",
+  "spec_line": 2447,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:103 fields",
+   "tb/hbf_wr/ref_wr.py:169 (reference model: what gets 0x3)",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)",
+   "tb/hbf_top/test_hbf_top.py:234 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "Nothing goes to the core die before all 4 KiB of a page are there.",
+  "spec_line": 2270,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:407 (reference model: only complete pages leave)",
+   "tb/hbf_boot/nand_full.sv:482 (assertion in the NAND model)",
+   "tb/hbf_wr/test_hbf_wr.py:45 singles"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "A write address that is not a multiple of 64 bytes gets 0x3, and nothing of it is kept.",
+  "spec_line": 546,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:103 fields",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)",
+   "tb/hbf_top/test_hbf_top.py:235 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "The new lines in tb/hbf_top have passed on the repaired circuit (14:33 UTC), and fields at product size (14:39)."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "A WLAST that does not fit AWLEN is noticed (WLAST marks the last beat of a write).",
+  "spec_line": 1435,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "hbf_route counts AWLEN + 1 beats and ignores WLAST (rtl/hbf/hbf_route.sv:80). Every bench sends a WLAST that fits, and the new device end of the link makes WLAST itself from the length, so a wrong WLAST of the host is not seen anywhere. No decision says what shall happen.",
+  "missing_test": "tb/hbf_csr (route) and tb/hbf_top: a write with AWLEN = 3 whose WLAST comes with beat 2, and one without WLAST, each followed by a good write. Expected, once it is decided: either 0x3 and nothing programmed, or WLAST documented as ignored; the good write behind it must get 0x0 and its own data.",
+  "changed": "Second search: nothing found."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "A page can also be written with 64 single writes over one port when they come through the UCIe link.",
+  "spec_line": 2270,
+  "verdict": "weak",
+  "tests": [
+   "tb/link/test_link.py:153 page_in_single_writes",
+   "tb/link/test_link.py:175 many_open_writes",
+   "tb/hbf_die/test_die_link.py:110 test_link_single_writes"
+  ],
+  "results": [],
+  "why": "Three pieces, never together: tb/link proves for the new device end of the link that 64 and 200 single writes of a port may be open (13:03 UTC, only in lay/rtl_link, only a log), but the base die behind it is a model with a late answer. The link in the repository is still the old one and stops at WR_MO = 128. test_link_single_writes, the only test with a channel behind the link, has no result that passed. A run with the new link end is being prepared in the die bench (its build began at 15:36 UTC), but it also has a stand-in for the flash channel.",
+  "missing_test": "tb/hbf_die, build `link` with the new link and the real channel: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back.",
+  "changed": "Second search: nothing more; reason brought up to date."
+ },
+ {
+  "id": "types",
+  "statement": "Type 00: the command goes unchanged to the flash, in the order of its port.",
+  "spec_line": 1379,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:78 flash_alone"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "types",
+  "statement": "Type 10: the command goes to the registers and ADMIN commands, also in the middle of flash traffic.",
+  "spec_line": 1381,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:95 mixed",
+   "tb/hbf_top/test_hbf_top.py:1090 admin_beside_reads"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=admin_beside_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "types",
+  "statement": "Type 01 (scratchpad, optional, not built) gets 0x3.",
+  "spec_line": 1380,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:41 unknown",
+   "tb/hbf_csr/ref.py:115 (reference model)",
+   "tb/hbf_top/test_hbf_top.py:181 read_codes"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "types",
+  "statement": "Type 11 (reserved) gets 0x3.",
+  "spec_line": 1382,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_cmd.py:41 unknown",
+   "tb/hbf_csr/ref.py:115 (reference model)",
+   "tb/hbf_top/test_hbf_top.py:181 read_codes"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "types",
+  "statement": "Every answer repeats the type of its command in RUSER[1:0] or BUSER[1:0].",
+  "spec_line": 1439,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/bench.py:170 (bench: every answer)",
+   "tb/hbf_top/ref_top.py:251 (host log: reads)",
+   "tb/hbf_top/ref_top.py:280 (host log: writes)",
+   "tb/hbf_wr/ref_wr.py:325 (reference model)",
+   "tb/hbf/ref.py:270 (reference model: status, information and type of every beat)"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "types",
+  "statement": "Reserved user bits that are set get 0x3.",
+  "spec_line": 1388,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:295 codes",
+   "tb/hbf/ref.py:210 (reference model: what gets 0x3)",
+   "tb/hbf_wr/test_hbf_wr.py:103 fields",
+   "tb/hbf_top/test_hbf_top.py:181 read_codes",
+   "tb/hbf_top/test_hbf_top.py:233 write_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "types",
+  "statement": "AWUSER[2] set in a flash write is accepted (decision W6).",
+  "spec_line": 1414,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:104 fields"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "batch",
+  "statement": "Regular reads wait until the set time has passed and then go to the core die together.",
+  "spec_line": 2234,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:461 batch"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "batch",
+  "statement": "A batch read does not wait for the timer.",
+  "spec_line": 2240,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:465 batch"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "Checked only for a plane with a free page buffer. When both buffers of its plane are held by regular reads that wait for the timer, or when a refused command stands in front of it at its port, the batch read does wait for the timer (see the violation at hbf_rd_dir.sv). Seen by reading, not simulated.",
+  "missing_test": "tb/hbf, cfg_batch_wait = 500: two regular reads to two pages of one plane, 50 cycles later a batch read to a third page of the same plane. Expected: the first sense less than 30 cycles after the batch read; today it comes only after the 500 cycles.",
+  "changed": "Second search: nothing found; violation confirmed in the circuit."
+ },
+ {
+  "id": "batch",
+  "statement": "A batch read takes along all regular reads that wait, also those of other planes and ports.",
+  "spec_line": 2244,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:471 batch"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "The test has two regular reads that already have a page buffer when the batch read comes. A regular read that came before the batch read and still waits for a buffer of its plane is not taken along: it is marked as waiting only when it gets its buffer (rtl/hbf/hbf_rd_plane.sv:205), and then the whole time runs again (hbf_rd_sense.sv:135-136). See the violation at hbf_rd_dir.sv.",
+  "missing_test": "tb/hbf, cfg_batch_wait = 500: three regular reads to three pages of one plane, 50 cycles later a batch read to another plane. Expected: the third page is sensed as soon as the first one has been delivered; by reading, it is sensed only about 500 cycles later.",
+  "changed": "Down from tested to weak: true only for reads that already have a page buffer."
+ },
+ {
+  "id": "batch",
+  "statement": "The first regular read behind batch reads ends the batch: it waits for the timer again.",
+  "spec_line": 2241,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "No test sends a regular read behind a batch read and looks at its time; the random runs with a timer look at data and status only. By reading, the circuit does it right (hbf_rd_plane.sv:205 marks every regular read as waiting).",
+  "missing_test": "tb/hbf, cfg_batch_wait = 500: a batch read, 10 and more cycles later regular reads to other planes. Expected: the batch page is sensed within 30 cycles, the regular ones together 500 to 540 cycles after the first of them.",
+  "changed": "Second search: nothing found."
+ },
+ {
+  "id": "batch",
+  "statement": "The host sets the waiting time, and it works in the whole channel.",
+  "spec_line": 2240,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:147 settings_reach_their_places",
+   "tb/hbf_csr/test_regs.py:363 read_settings_wait",
+   "tb/hbf_csr/test_tmr.py:34 every_unit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py tmr"
+  ],
+  "why": "TMR1 is tested up to the output of the register block, and the read path with the waiting time at its input. No test of the whole channel ever writes TMR1 (default 0: nothing waits), so register and read path have never worked together with a waiting time.",
+  "missing_test": "tb/hbf_top: TMR1 = 1 us, then eight regular reads to eight planes and later one batch read. Expected: first sense 1 us after the first regular read, for the batch read within 30 cycles of the read path; with TMR1 = 0 at once.",
+  "changed": "Second search: no test of the whole channel writes TMR1."
+ },
+ {
+  "id": "batch",
+  "statement": "The batch bit changes neither the data nor the status of a read.",
+  "spec_line": 1383,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:928 mixture",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)",
+   "tb/hbf/test_hbf_read.py:473 batch",
+   "tb/hbf/ref.py:276 (reference model: data of every beat)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Note: in the whole channel TMR1 is always 0, so nothing waits there; with a timer only tb/hbf (batch, anything) does it."
+ },
+ {
+  "id": "batch",
+  "statement": "Reads of one page that wait at the same time are served from one sense.",
+  "spec_line": 2199,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:406 long_list",
+   "tb/hbf/test_hbf_read.py:154 pages",
+   "tb/hbf/test_hbf_read.py:172 single_reads_outstanding"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_order",
+  "statement": "Reads with the same ID are answered in the order in which they were sent.",
+  "spec_line": 2214,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:418 same_id",
+   "tb/hbf/ref.py:151 (reference model: ID of every beat, order inside an ID)",
+   "tb/hbf/test_hbf_read.py:439 id_comes_back",
+   "tb/hbf_csr/bench.py:170 (bench: every answer)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_order",
+  "statement": "Reads with different IDs may overtake each other.",
+  "spec_line": 2214,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:318 cache_rules",
+   "tb/hbf/test_hbf_read.py:349 independent"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_order",
+  "statement": "A hit in a page buffer is served at once, also while the plane senses another page.",
+  "spec_line": 2224,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:318 cache_rules",
+   "tb/hbf/test_hbf_latency.py:27 latency"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7",
+   "hbf_read_tests.json#python tb/hbf/run.py latency PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_order",
+  "statement": "A hit is served at once although an older command with another ID still waits at the same port.",
+  "spec_line": 2224,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "All hits in the tests come at a port with nothing waiting in front of them. The circuit holds such a hit up (see the violation at hbf_rd_port.sv).",
+  "missing_test": "tb/hbf, one port: three pages of one plane (the third has to wait for a buffer), behind them a read with another ID of a page that stands in a buffer of another plane. Expected: its beat in less than 25 cycles; today it comes only when the third page has its buffer.",
+  "changed": "Second search: nothing found; violation confirmed in the circuit."
+ },
+ {
+  "id": "read_order",
+  "statement": "After a miss the page is sensed when the read before it in the same bank is done, one sense at a time.",
+  "spec_line": 2217,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:336 cache_rules"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_order",
+  "statement": "The senses of a bank come in the order of the requests.",
+  "spec_line": 2219,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:384 (reference model: which page is sensed, at which stage, in which order)",
+   "tb/hbf/test_hbf_read.py:334 cache_rules",
+   "tb/hbf/test_hbf_read.py:379 turns"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "Between ports it is the order in which the questions reach the directory; AXI knows no other.",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_order",
+  "statement": "Each bank keeps two pages; a third one takes the place of the first only after all beats asked of it have been delivered.",
+  "spec_line": 2221,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:327 cache_rules",
+   "tb/hbf/test_hbf_read.py:331 cache_rules",
+   "tb/hbf/ref.py:504 (reference model: rule 7)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "read_order",
+  "statement": "Flash reads and ADMIN commands with the same ID are answered in order, in both directions.",
+  "spec_line": 1461,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:111 slow_flash_and_equal_ids",
+   "tb/hbf_csr/test_route.py:118 slow_flash_and_equal_ids",
+   "tb/hbf_csr/test_route.py:124 slow_flash_and_equal_ids"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_order",
+  "statement": "A port that takes no data does not stop the other ports on other planes.",
+  "spec_line": 612,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:349 independent",
+   "tb/hbf_csr/test_route.py:188 nobody_takes_the_answers"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "Known limit: the two page buffers of a plane are shared by all ports, so other ports do wait for the planes of the port that stands still (notes_hbf.md, open points). The specification does not ask for more.",
+  "missing_test": "",
+  "changed": "Reworded: the old sentence is not true for planes that the ports share, and no test claims it."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x1 for an address behind the capacity.",
+  "spec_line": 2322,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:180 read_codes",
+   "tb/hbf/ref.py:212 (reference model)",
+   "tb/hbf/ref.py:270 (reference model: status, information and type of every beat)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x1 for a block that has been taken out of use.",
+  "spec_line": 2325,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:356 no_spares_left",
+   "tb/hbf/test_hbf_read.py:295 codes",
+   "tb/hbf_blk/test_hbf_blk.py:251 spare_blocks"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x2 while the core dies are not ready or EN is 0; the information names the reason.",
+  "spec_line": 2327,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:382 not_ready",
+   "tb/hbf_csr/test_route.py:383 not_ready",
+   "tb/hbf_top/test_hbf_top.py:33 first_start",
+   "tb/hbf_top/test_hbf_top.py:38 first_start"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "$S/work_hbf_top/fz9/results/hbf_top_tests.json#CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.first_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "$S/work_hbf_top/fz9/results/hbf_top_tests.json#CASE=stop_and_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.stop_and_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x3 for a field that is not allowed.",
+  "spec_line": 2332,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:295 codes",
+   "tb/hbf/ref.py:210 (reference model: what gets 0x3)",
+   "tb/hbf_top/test_hbf_top.py:181 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x4 when a page can not be corrected; information 1 if the block was read more often than the limit, else 2.",
+  "spec_line": 2335,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:216 read_codes",
+   "tb/hbf_top/test_hbf_top.py:221 read_codes",
+   "tb/hbf/ref.py:334 (reference model)",
+   "tb/hbf/test_hbf_read.py:230 retry_by_host"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x5 when many cells were wrong but could be corrected; the data are good and are shown, information as with 0x4.",
+  "spec_line": 2352,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:194 read_codes",
+   "tb/hbf/ref.py:332 (reference model)",
+   "tb/hbf/ref.py:276 (reference model: data of every beat)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x5 with information 1 also without a wrong cell when the block has been read more often than the limit.",
+  "spec_line": 5007,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:201 read_codes",
+   "tb/hbf/ref.py:332 (reference model)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x6 when the host is to repeat the read with another stage.",
+  "spec_line": 2380,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:228 retry_by_host",
+   "tb/hbf/ref.py:323 (reference model)",
+   "tb/hbf_top/test_hbf_top.py:207 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x7 for a page that is erased, and it is not sensed.",
+  "spec_line": 2387,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:44 first_start",
+   "tb/hbf_top/test_hbf_top.py:45 first_start",
+   "tb/hbf/test_hbf_read.py:295 codes",
+   "tb/hbf/ref.py:300 (reference model)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz9/results/hbf_top_tests.json#CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.first_start$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "A read never takes a block out of use: lost pages get 0x4 and the others stay readable; 0x8 is not used for reads (decision of 06:37).",
+  "spec_line": 2390,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:519 lost_pages",
+   "tb/hbf_top/test_hbf_top.py:421 weak_blocks",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz9/results/hbf_top_tests.json#CASE=lost_pages python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.lost_pages$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=weak_blocks python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Note: weak_blocks failed at 12:37 UTC in the copy for the layout (old data of a retired block); that copy took over the repair of 11:17 only later. The present circuit passed at 14:43."
+ },
+ {
+  "id": "read_status",
+  "statement": "0x9 with information 1 for new flash reads in severe throttling.",
+  "spec_line": 2401,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:463 severe",
+   "tb/hbf_csr/test_route.py:468 severe",
+   "tb/hbf_top/test_hbf_top.py:714 heat",
+   "tb/hbf/test_hbf_read.py:507 throttle_severe"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "0xA for a part of a page that is being written and has not arrived yet.",
+  "spec_line": 2408,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:997 unfinished",
+   "tb/hbf_top/ref_top.py:190 (memory model: what a beat may show)",
+   "tb/hbf/test_hbf_read.py:669 unfinished_writes"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=unfinished python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "read_status",
+  "statement": "RRESP is an error with every status but 0x0 and 0x5, and then no data are shown.",
+  "spec_line": 1437,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:273 (reference model: RRESP)",
+   "tb/hbf/ref.py:280 (reference model: zeros with every bad status)",
+   "tb/hbf_top/host.py:390 (host model)",
+   "tb/hbf_top/host.py:381 (host model)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "retry",
+  "statement": "0x6 names the stage with which the host shall read again.",
+  "spec_line": 2380,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:228 retry_by_host",
+   "tb/hbf/ref.py:323 (reference model)",
+   "tb/hbf_top/test_hbf_top.py:207 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "retry",
+  "statement": "A read with this stage is sensed again with it and brings the data.",
+  "spec_line": 5094,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:384 (reference model: which page is sensed, at which stage, in which order)",
+   "tb/hbf/test_hbf_read.py:232 retry_by_host",
+   "tb/hbf_top/test_hbf_top.py:207 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "retry",
+  "statement": "When the last stage has failed the answer is 0x4.",
+  "spec_line": 2341,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:230 retry_by_host",
+   "tb/hbf/test_hbf_read.py:250 retry_by_base_die"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "retry",
+  "statement": "The base die repeats by itself when it is set so, and the host never sees 0x6.",
+  "spec_line": 2226,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:244 retry_by_base_die",
+   "tb/hbf_top/test_hbf_top.py:210 read_codes",
+   "tb/hbf_top/test_hbf_top.py:508 lost_pages"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz9/results/hbf_top_tests.json#CASE=lost_pages python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.lost_pages$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "retry",
+  "statement": "The host chooses with a register who repeats, and how many stages there are.",
+  "spec_line": 2226,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_regs.py:142 settings_reach_their_places",
+   "tb/hbf_top/test_hbf_top.py:205 read_codes",
+   "tb/hbf_top/test_hbf_top.py:210 read_codes"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "retry",
+  "statement": "A page is judged as a whole: below the last stage all its beats get 0x6, also those that look good (decision of 08:38).",
+  "spec_line": 5086,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/ref.py:321 (reference model)",
+   "tb/hbf/test_hbf_read.py:228 retry_by_host",
+   "tb/hbf_top/test_hbf_top.py:1245 wrong_level"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz9/results/hbf_top_tests.json#CASE=wrong_level python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "retry",
+  "statement": "A stage above the highest one gets 0x3.",
+  "spec_line": 1389,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:272 stages_ahead",
+   "tb/hbf/ref.py:210 (reference model: what gets 0x3)",
+   "tb/hbf_top/test_hbf_top.py:181 read_codes"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "retry",
+  "statement": "A read with a high number of corrected errors (0x5) can be repeated, by the base die or by the host with a later stage.",
+  "spec_line": 2226,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "The specification names high correctable errors beside UECC as a reason to repeat. In the circuit only an uncorrectable word starts a repetition (hbf_rd_plane.sv:119), and a host that reads such a page with a later stage gets the page buffer again, without a new sense. The reference model takes this as right, and no decision is written down. Table 12 and 11.5.1.5 ask the host only to refresh the block.",
+  "missing_test": "tb/hbf: a page with more wrong cells than CECC_THR at stage 0, read again with ARUSER[8:6] = 1 while it is still in its buffer. Expected: a new sense at stage 1; or a written decision that 0x5 is only a hint and is not repeated.",
+  "changed": "Second search: nothing found."
+ },
+ {
+  "id": "raw",
+  "statement": "A read of a piece that has been collected returns the new data.",
+  "spec_line": 2307,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:997 unfinished",
+   "tb/hbf_top/ref_top.py:190 (memory model: what a beat may show)",
+   "tb/hbf_wr/test_hbf_wr.py:475 look",
+   "tb/hbf_wr/ref_wr.py:576 (reference model)",
+   "tb/hbf/test_hbf_read.py:670 unfinished_writes"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=unfinished python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "A read of a piece that is still missing gets 0xA, decided for every 64 bytes.",
+  "spec_line": 2309,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:579 (reference model)",
+   "tb/hbf_wr/ref_wr.py:574 (reference model)",
+   "tb/hbf_top/test_hbf_top.py:997 unfinished",
+   "tb/hbf_top/ref_top.py:190 (memory model: what a beat may show)",
+   "tb/hbf_wr/test_hbf_wr.py:778 warm_reset"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=unfinished python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "After the program a read gets the data from the array, never an old copy from a buffer.",
+  "spec_line": 2305,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:596 (reference model)",
+   "tb/hbf_wr/ref_wr.py:599 (reference model)",
+   "tb/hbf/test_hbf_read.py:604 writer",
+   "tb/hbf/test_hbf_read.py:654 forgotten_copies",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=new_contents_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "A read that follows a write to the same address at the same port never gets the old data, also with another ID.",
+  "spec_line": 2305,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:224 order (used by three tests)",
+   "tb/hbf_csr/test_route.py:257 read_after_write",
+   "tb/hbf_csr/test_route.py:286 read_beside_a_write",
+   "tb/hbf_csr/test_route.py:305 read_behind_a_queue_of_writes",
+   "tb/hbf_csr/test_cmd.py:375 read_behind_a_write_behind_an_exchange",
+   "tb/hbf_top/ref_top.py:190 (memory model: what a beat may show)"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "A read behind a write that can not go on ends with 0xA after a bounded time (decision of 06:23).",
+  "spec_line": 2309,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_route.py:330 read_does_not_wait_for_ever",
+   "tb/hbf_csr/test_route.py:326 read_does_not_wait_for_ever"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "Between two ports a read gets the new data from the answer to the write on (decision of 08:50: no order between ports before that).",
+  "spec_line": 2305,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/ref_top.py:190 (memory model: what a beat may show)",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)",
+   "tb/hbf_top/test_hbf_top.py:957 mixture",
+   "tb/hbf_top/test_hbf_top.py:158 weights"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/push_new/results/hbf_top_tests.json#tests.weights",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.weights$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4"
+  ],
+  "why": "The specification knows no such limit; the errata and the design document have settled it and ask the host to wait for the answer.",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "While pages are written again, reads show old or new contents, 0xA or 0x7, and never anything else with a good status.",
+  "spec_line": 2305,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/ref_top.py:190 (memory model: what a beat may show)",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)",
+   "tb/hbf_top/test_hbf_top.py:850 read_among_rewrites",
+   "tb/hbf_top/test_hbf_top.py:1287 new_contents_under_reads",
+   "tb/hbf_top/test_hbf_top.py:1322 erase_under_reads"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=read_among_rewrites python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=new_contents_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=erase_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "raw",
+  "statement": "A write that follows a read of the same address does not change what this read gets.",
+  "spec_line": 2305,
+  "verdict": "none",
+  "tests": [],
+  "results": [],
+  "why": "No test could notice it: the reference models allow both results on purpose (tb/hbf_top/ref_top.py, beat(); tb/hbf_csr/test_route.py, order()). The circuit does not keep this order (see the violation at hbf_rd_plane.sv), and no decision says that it need not.",
+  "missing_test": "tb/hbf_top with a long cfg_tr: three pages of one plane, so that the read of page P (page 0 of a written block) has to wait for a buffer; after its ARREADY a write to P. Expected: the old contents with 0x0; today 0xA or the new data.",
+  "changed": "Second search: nothing found; violation confirmed in the circuit."
+ },
+ {
+  "id": "collect",
+  "statement": "The pieces of many pages may come mixed.",
+  "spec_line": 2270,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:160 limit",
+   "tb/hbf_wr/test_hbf_wr.py:827 storm_plain",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "collect",
+  "statement": "A page that is not complete in time gets 0x5, and all its commands get this answer.",
+  "spec_line": 2276,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:210 late",
+   "tb/hbf_top/test_hbf_top.py:249 write_codes (a page in two commands)",
+   "tb/hbf_wr/test_hbf_wr.py:875 storm_settings (pages in many pieces)",
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)",
+   "tb/hbf_top/test_hbf_top.py:251 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "late has only one command per page; several commands of one page come from write_codes and storm_settings."
+ },
+ {
+  "id": "collect",
+  "statement": "The time counts from the first piece of the page; the answer comes neither too early nor much too late.",
+  "spec_line": 2276,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:437 (reference model)",
+   "tb/hbf_wr/ref_wr.py:439 (reference model)",
+   "tb/hbf_wr/test_hbf_wr.py:235 late_long"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "results/hbf_wr_tests.json#DAT=1 python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": ""
+ },
+ {
+  "id": "collect",
+  "statement": "The host sets the time.",
+  "spec_line": 2277,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/test_tmr.py:31 every_unit (all units, limits of the register)",
+   "tb/hbf_csr/test_regs.py:146 settings_reach_their_places",
+   "tb/hbf_top/test_hbf_top.py:248 write_codes"
+  ],
+  "results": [
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py tmr",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "collect",
+  "statement": "0 means no limit (decision R6).",
+  "spec_line": 2277,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:217 late"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "collect",
+  "statement": "A page that is complete never runs into the time limit, however long it waits for its plane.",
+  "spec_line": 2278,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:441 (reference model)",
+   "tb/hbf_wr/ref_wr.py:467 (reference model)",
+   "tb/hbf_wr/test_hbf_wr.py:210 late",
+   "tb/hbf_wr/test_hbf_wr.py:875 storm_settings (short limits, planes in use)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "storm_settings added: there complete pages really wait longer than the limit."
+ },
+ {
+  "id": "collect",
+  "statement": "After 0x5 the host can send the whole page again and gets 0x0.",
+  "spec_line": 5174,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:252 write_codes",
+   "tb/hbf_wr/test_hbf_wr.py:875 storm_settings"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "collect",
+  "statement": "Later pages of the block that wait behind the page that was too late get 0x6 with information 1 (decision W2).",
+  "spec_line": 2477,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:210 late"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "pending",
+  "statement": "The largest number of 4 KiB units that may wait is published in a register (MAXDLU = 64).",
+  "spec_line": 5158,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_csr/spec_regs.py:130 (expected contents)",
+   "tb/hbf_csr/test_regs.py:47 after_reset",
+   "tb/hbf_csr/test_regs.py:70 every_bit"
+  ],
+  "results": [
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
+   "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "pending",
+  "statement": "So many units may wait in a channel; the first piece of one more gets 0x4.",
+  "spec_line": 2452,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:160 limit",
+   "tb/hbf_wr/ref_wr.py:390 (reference model: never more than the limit)",
+   "tb/hbf_wr/ref_wr.py:460 (reference model: 0x4 only at the limit)",
+   "tb/hbf_top/test_hbf_top.py:258 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "pending",
+  "statement": "At the limit further pieces of the units that wait are still taken.",
+  "spec_line": 5164,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:160 limit",
+   "tb/hbf_top/test_hbf_top.py:259 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "pending",
+  "statement": "As soon as one unit has been answered a new one is taken.",
+  "spec_line": 5167,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:161 limit",
+   "tb/hbf_wr/test_hbf_wr.py:197 limit_edge"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "results/hbf_wr_tests.json#DAT=1 python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "pending",
+  "statement": "The host can set a lower maximum (WRCFG.MAX_UNITS).",
+  "spec_line": 2280,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:177 limit_small",
+   "tb/hbf_wr/test_hbf_wr.py:875 storm_settings",
+   "tb/hbf_top/test_hbf_top.py:255 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "results/hbf_wr_tests.json#DAT=1 python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "pending",
+  "statement": "Commands beyond the 992 that the channel can keep get 0x4, and those that wait are not disturbed (own limit; a host within MOCS = 256 never gets there).",
+  "spec_line": 2954,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:445 many_commands",
+   "tb/hbf_wr/test_hbf_wr.py:449 many_commands"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "results/hbf_wr_tests.json#DAT=1 python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Note: the reference model allows 0x4 only when at least 992 commands wait (ref_wr.py:460)."
+ },
+ {
+  "id": "pending",
+  "statement": "Units that wait can always be completed, also with 64-byte writes through the UCIe link.",
+  "spec_line": 5164,
+  "verdict": "weak",
+  "tests": [
+   "tb/link/test_link.py:175 many_open_writes",
+   "tb/hbf_die/test_die_link.py:110 test_link_single_writes"
+  ],
+  "results": [],
+  "why": "The device end of the link in the repository hands on only 128 writes of a port at a time, so three mixed pages of single writes on one port stop each other until the time limit. The new device end (lay/rtl_link, errata 12:51) has no such limit and passes many_open_writes with four pages, but with a model in place of the base die, and it is not in the repository yet. A run with the new link end is being prepared in the die bench (its build began at 15:36 UTC), but it also has a stand-in for the flash channel. When it is taken over, the text of MAXDLU (\"of one port only two\") is out of date.",
+  "missing_test": "tb/hbf_die, build `link` with the new link and the real channel: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4.",
+  "changed": "Second search: nothing more; reason brought up to date."
+ },
+ {
+  "id": "write_order",
+  "statement": "A page that comes before its turn gets 0x6 with information 1, all its commands.",
+  "spec_line": 2477,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:139 skipped",
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)",
+   "tb/hbf_top/test_hbf_top.py:239 write_codes",
+   "tb/hbf_blk/test_hbf_blk.py:17 first_steps"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "The next page is accepted while the one before it still waits or is being programmed.",
+  "spec_line": 5178,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:256 chain"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "A piece that waits already gets 0x2.",
+  "spec_line": 2442,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:123 twice",
+   "tb/hbf_top/test_hbf_top.py:244 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "A page that has been written gets 0x2.",
+  "spec_line": 5145,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:124 twice",
+   "tb/hbf_top/test_hbf_top.py:239 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "A refused write leaves the data that are there unharmed.",
+  "spec_line": 2445,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:123 twice",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)",
+   "tb/hbf_top/test_hbf_top.py:273 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "Page 0 begins the block again and erases it by itself.",
+  "spec_line": 2274,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:278 rounds",
+   "tb/hbf_boot/nand_full.sv:485 (assertion in the NAND model)",
+   "tb/hbf_top/test_hbf_top.py:1287 new_contents_under_reads"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=new_contents_under_reads python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "Several blocks can be written at the same time, each in its own order.",
+  "spec_line": 5177,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:79 at_once",
+   "tb/hbf_wr/test_hbf_wr.py:827 storm_plain",
+   "tb/hbf_top/test_hbf_top.py:957 mixture"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "The pages of a block are programmed one after the other without a gap.",
+  "spec_line": 2285,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:406 (reference model: order of the pages)",
+   "tb/hbf_boot/nand_full.sv:488 (assertion in the NAND model)",
+   "tb/hbf_wr/test_hbf_wr.py:256 chain"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "The rules hold up to the end of a block of 1,024 pages: page 1,023 is the last one, then only page 0 is accepted.",
+  "spec_line": 2285,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:256 chain",
+   "tb/hbf_top/test_hbf_top.py:158 weights",
+   "tb/hbf_blk/test_hbf_blk.py:708 page_0_refused"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/push_new/results/hbf_top_tests.json#tests.weights",
+   "$S/build/lay_chan/repo/results/hbf_top_tests.json#CASE=\\.weights$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4",
+   "$S/build/lay_write/blk8.log#page_0_refused passed"
+  ],
+  "why": "Since 14:39 UTC the write path has also passed at product size on the present circuit, but its tests write only the first pages of a block (chain: 8, storm_few_blocks: some dozens); higher page numbers come only in writes that are refused. Blocks of 1,024 pages are written to the end only in the block table alone (page_0_refused in the layout variant, 7,188 pages). An error in the upper bits of the page number in the write path would not be noticed.",
+  "missing_test": "tb/hbf_wr with PL_LG=7 BLK_LG=10 LB_W=6 and a short program time: pages 0 to 1,023 of one block, then page 1,023 again, then page 0. Expected: 0x0 for all 1,024 pages, 0x2, and 0x0 with a new start of the block.",
+  "changed": "New reason: there is a run at product size now, but not to the end of a block."
+ },
+ {
+  "id": "write_order",
+  "statement": "After a page 0 that was refused with 0x4 the later pages of the block are refused until page 0 comes again, with information 1, because no program has failed.",
+  "spec_line": 5184,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:382 no_block_now",
+   "tb/hbf_blk/test_hbf_blk.py:657 write_path_out_of_order",
+   "tb/hbf_blk/test_hbf_blk.py:677 page_0_refused"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "That these pages are refused is tested, but not with the right information. Pages that wait already get 1 (no_block_now); pages that come later get 2 (program failure on the page before) from the block table, and the tests of tb/hbf_blk expect just that (see the violation at hbf_blk_eng.sv). In the tests of the whole channel page 0 is never refused with 0x4.",
+  "missing_test": "tb/hbf_top with KEEP = 1: in one plane as many rewrites begun and not finished as there are spare blocks, and another block of this plane with LOST_LIMIT lost pages; write its page 0, and page 1 after the answer. Expected: 0x4, then 0x6 with information 1, the old pages still readable; after one of the rewrites is finished page 0 and page 1 again: 0x0.",
+  "changed": "Second search: nothing better; the two tests of tb/hbf_blk expect the wrong information."
+ },
+ {
+  "id": "program_fail",
+  "statement": "When a program fails all commands of the page get 0x7.",
+  "spec_line": 2498,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:306 program_fails",
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)",
+   "tb/hbf_top/test_hbf_top.py:266 write_codes",
+   "tb/hbf_top/test_hbf_top.py:486 failures",
+   "tb/hbf_top/test_hbf_top.py:1018 all_fail"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=failures python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=all_fail python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "program_fail",
+  "statement": "All later pages of the block get 0x6 with information 2 until page 0 comes again.",
+  "spec_line": 2502,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:306 program_fails",
+   "tb/hbf_top/test_hbf_top.py:267 write_codes",
+   "tb/hbf_blk/test_hbf_blk.py:27 first_steps"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "program_fail",
+  "statement": "The host starts again with page 0, and the block then lies on another physical block.",
+  "spec_line": 2509,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:306 program_fails",
+   "tb/hbf_top/test_hbf_top.py:1031 all_fail",
+   "tb/hbf_top/test_hbf_top.py:272 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=all_fail python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "program_fail",
+  "statement": "The pages before the failure can still be read.",
+  "spec_line": 5202,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:1028 all_fail",
+   "tb/hbf_top/test_hbf_top.py:270 write_codes",
+   "tb/hbf_blk/test_hbf_blk.py:551 bad_blocks_with_data",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=all_fail python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "program_fail",
+  "statement": "The host does not notice a failed erase as long as another block is left.",
+  "spec_line": 2529,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:322 erase_fails",
+   "tb/hbf_blk/test_hbf_blk.py:311 spare_blocks"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "program_fail",
+  "statement": "When no block is left page 0 gets 0x8 with information 1.",
+  "spec_line": 2519,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:348 no_spares_left",
+   "tb/hbf_top/test_hbf_top.py:351 no_spares_left",
+   "tb/hbf_wr/test_hbf_wr.py:321 erase_fails",
+   "tb/hbf_wr/test_hbf_wr.py:363 gone_block",
+   "tb/hbf_blk/test_hbf_blk.py:248 spare_blocks"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "program_fail",
+  "statement": "From then on all commands to this block get 0x1.",
+  "spec_line": 2531,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_top/test_hbf_top.py:356 no_spares_left",
+   "tb/hbf_top/test_hbf_top.py:437 weak_blocks (reads of a retired block whose pages still stood in the page buffers)",
+   "tb/hbf_wr/test_hbf_wr.py:321 erase_fails",
+   "tb/hbf_blk/test_hbf_blk.py:251 spare_blocks"
+  ],
+  "results": [
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=weak_blocks python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "weak_blocks added: it is the test that found old data after 0x8 this morning (repaired 11:17 UTC, passed 14:43)."
+ },
+ {
+  "id": "program_fail",
+  "statement": "Other blocks are not harmed by a failure.",
+  "spec_line": 5177,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:321 erase_fails",
+   "tb/hbf_top/test_hbf_top.py:484 failures",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=failures python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "Every write command gets exactly one answer, whatever its length.",
+  "spec_line": 2266,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:453 (reference model: every command is answered)",
+   "tb/hbf_wr/ref_wr.py:321 (reference model)",
+   "tb/hbf_top/ref_top.py:277 (host log: writes)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "0x0 comes only after the data have been written to the core die.",
+  "spec_line": 2269,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:306 program_fails",
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)",
+   "tb/hbf_wr/ref_wr.py:490 (reference model: table against answers)",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)",
+   "tb/hbf_top/test_hbf_top.py:486 failures",
+   "tb/hbf_top/host.py:394 (host model: every beat of every read)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=failures python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "The strongest proof added: a page whose program fails never gets 0x0, and the planted fault \"failed program reported as good\" is caught."
+ },
+ {
+  "id": "write_answer",
+  "statement": "No answer comes before the last beat of its burst.",
+  "spec_line": 1449,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:323 (reference model)",
+   "tb/hbf_top/ref_top.py:279 (host log)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "BID, type, status and BRESP are right; BRESP is an error with every status but 0x0.",
+  "spec_line": 1452,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:321 (reference model: ID)",
+   "tb/hbf_wr/ref_wr.py:325 (reference model: type)",
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)",
+   "tb/hbf_wr/ref_wr.py:327 (reference model: BRESP)",
+   "tb/hbf_top/ref_top.py:282 (host log)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "Commands with the same ID are answered in order, others may overtake them.",
+  "spec_line": 1461,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:401 same_id",
+   "tb/hbf_wr/test_hbf_wr.py:412 one_id",
+   "tb/hbf_wr/ref_wr.py:322 (reference model: the oldest command of the ID gets the answer)",
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Place corrected: line 323 is about the last beat; the order is checked by lines 322 and 455, and an assertion in hbf_wr_ans.sv (a_last)."
+ },
+ {
+  "id": "write_answer",
+  "statement": "All commands of a page get the same status.",
+  "spec_line": 2463,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/ref_wr.py:455 (reference model: status of every command)",
+   "tb/hbf_top/host.py:336 (host model)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=mixture python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "Commands that are refused are answered in their turn, too.",
+  "spec_line": 2447,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:412 one_id",
+   "tb/hbf_wr/test_hbf_wr.py:103 fields",
+   "tb/hbf_wr/ref_wr.py:453 (reference model: every command is answered)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "A port that takes no answers holds up only itself.",
+  "spec_line": 612,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:430 port_blocked",
+   "tb/hbf_csr/test_route.py:188 nobody_takes_the_answers"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "results/hbf_wr_tests.json#DAT=1 python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "0x1 for an address behind the capacity.",
+  "spec_line": 2437,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:103 fields",
+   "tb/hbf_top/test_hbf_top.py:232 write_codes"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_answer",
+  "statement": "0x9 with information 1 for writes in severe throttling.",
+  "spec_line": 2537,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:671 severe",
+   "tb/hbf_top/test_hbf_top.py:714 heat",
+   "tb/hbf_csr/test_route.py:463 severe"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "results/hbf_wr_tests.json#DAT=1 python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6",
+   "$S/work_hbf_top/fz10/results/hbf_top_tests.json#CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4",
+   "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Only the result: newest run named."
+ },
+ {
+  "id": "write_order",
+  "statement": "After 0x6 with information 1 the host sends the missing page and then the refused pages again, and the block goes on where it stood.",
+  "spec_line": 5181,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf_wr/test_hbf_wr.py:139 skipped",
+   "tb/hbf_wr/ref_wr.py:505 (reference model: what stands in the array, page by page)"
+  ],
+  "results": [
+   "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
+   "hbf_wr_tests.json#SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: the way out that the specification gives the host was not in the list."
+ },
+ {
+  "id": "read_status",
+  "statement": "At the last stage every beat has its own status: good beats of a page are delivered beside beats with 0x4 (decision of 08:38).",
+  "spec_line": 2341,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:250 retry_by_base_die (pages in which only some words are damaged)",
+   "tb/hbf/ref.py:332 (reference model)",
+   "tb/hbf/ref.py:334 (reference model)",
+   "tb/hbf/ref.py:276 (reference model: data of every beat)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: a host has to know that one page can come back with two kinds of status."
+ },
+ {
+  "id": "read_order",
+  "statement": "Four ports that ask for ever new pages of one bank get its places in turn, none is shut out.",
+  "spec_line": 2219,
+  "verdict": "tested",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:379 turns"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "",
+  "missing_test": "",
+  "changed": "Added: own requirement; the specification only orders the senses inside a bank."
+ },
+ {
+  "id": "read_sizes",
+  "statement": "A page whose pieces are read over all four ports is sensed only once.",
+  "spec_line": 616,
+  "verdict": "weak",
+  "tests": [
+   "tb/hbf/test_hbf_read.py:203 shared",
+   "tb/hbf/test_hbf_read.py:395 crowd",
+   "tb/hbf/ref.py:536 (reference model: only an upper limit, one sense per command)"
+  ],
+  "results": [
+   "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
+   "hbf_read_tests.json#python tb/hbf/run.py read PL_LG=7"
+  ],
+  "why": "The specification lets the host spread addresses over the AXI channels in steps of 64 bytes. The tests with one page at several ports check data and status only; the number of senses is counted but only compared with the number of commands. All tests that count senses exactly read a page over one port. By reading, the circuit does it right (one directory serves all four ports). An error would cost speed, not data.",
+  "missing_test": "tb/hbf: 32 pages as 64 single reads each, beat k over port k mod 4, all at once. Expected: right data and exactly 32 senses.",
+  "changed": "Added: 64-byte interleaving over the ports is named in the specification."
+ },
+ {
+  "id": "write_sizes",
+  "statement": "Whole pages written and read back come through the UCIe adapter, the link core and the flash channel together.",
+  "spec_line": 553,
+  "verdict": "none",
+  "tests": [
+   "tb/hbf_die/test_die_whole.py:14 test_whole (never run)"
+  ],
+  "results": [],
+  "why": "No run has the real link core and the real flash channel in one simulation. All tests of this group put AXI straight on the channel or on one of its parts; the die bench with the real channel (real) has a stand-in for the link core, and the ones with the real link (link, stack) have a stand-in for the channel. The bench for all of it exists (run.py whole) and stands in the queue (work_hbf_die/queue.txt), not started at 15:35 UTC.",
+  "missing_test": "python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000, with the link that will be built. Expected: 0x0 for every write, every page read back equals what was written, no command lost.",
+  "changed": "Added: reads and writes of the host reach the die only this way."
+ }
+]

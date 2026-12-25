@@ -24,7 +24,9 @@ parameters of `hbf_rd_core`; the values of the first version stand in brackets.
 
 * `hbf_rd_dir` has `LAT_Q` (0 in the core): `rd_lat` and `rd_pend` come straight from the planes, because they meet registers on their way. With the register
   inside, the word "this plane has a sense for the reads" reached the write path a cycle after the sense itself, and the bench stopped at `a_sense`.
-* `hbf_rd_fill` gives the notes for the directories one cycle early (`fn_*`), so that they cross the field in time.
+* `hbf_rd_fill` gives the notes for the directories one cycle early (`fn_*`), so that they cross the field in time. The page of the next decoded word is read out of
+  registers a cycle ahead (`ot`, `dp`; the words come out in order, an assertion compares with the tag of the decoder): before, 12 gates followed the tag, -159 ps.
+* `hbf_rd_sense` compares the distance of senses under throttling (`cfg_thr_gap`) in registers of its own; a new setting counts one cycle later.
 * `ev_sense`, `ev_block` are no ports of the core any more (`hbf_cmd` reports the senses); new: `bq_own`, `bq_sel`, `bq_data` (72 of 1,152 bits for the start-up).
 * Ways of the data from the lower half: memory 251 ps, half select 50, 1,743 um of wire (1,340 ps), last multiplexer 60, port 125 behind its clock tree:
   about 1,890 ps, so one register between memory and port (`XD` 2, tried first) is not enough at 1,000 ps with a reserve of 60 ps per cycle.
@@ -51,20 +53,62 @@ Cells have 9 % of the area, in channels of 4.10 um and three bands. The global p
 driven steps), and `repair_design` puts the repeaters onto the wires, that is over the macros, up to 80 um from the next row, while the detailed placement looks
 27 um far. `flow/room_place.py` (numpy and scipy, 220 lines, 5 to 10 minutes, 1 GB) does the three steps instead, called by hooks:
 1. `room_place.tcl` replaces `global_placement`: wire length by a quadratic program with bound-to-bound springs; every piece of a row is a bin, cells are pushed
-   out of full bins; registers of long ways have wished heights (`hbf_rd_core_rooms.txt`); 0.6 full in the bands, 0.4 in the channels, 0.3 at the edges, the rest is for repeaters.
-2. A timing estimate inside it (gates 20 ps, wire 0.55 ps/um, pins of macros from their .lib): springs between driver and load of late ways. Without it the 512-bit
+   out of full bins; registers of long ways have wished heights (`hbf_rd_core_rooms.txt`). Bins may be 0.75 full in the bands, 0.7 in the channels, 0.5 at the edges, with the
+   repeaters that will come counted at the places where they will be wanted (one for every 100 um from the driver on). Without that the second pass threw gates up to 107 um
+   aside out of crowded channels: worst way -77 ps in the estimate, -1,127 ps behind the repeaters.
+2. A timing estimate inside it (gates 32 ps, wire 0.55 ps/um and 30 ps for its first repeater, pins of macros from their .lib with their own clock tree taken off): springs between driver and load of late ways. Without it the 512-bit
    ways were good and the small control loops bad: gates up to 1.7 mm from their registers, -1,708 ps.
-3. `room_again.tcl` after `repair_design`, `room_dpl.tcl` before every later detailed placement: what stands over a macro goes to the nearest free room.
+3. `room_again.tcl` after `repair_design`, `room_dpl.tcl` before every later detailed placement: what stands over a macro goes to the nearest free room; a repeater slides
+   along its wire nearly for nothing, gates and registers pay three times their way.
 
 Measured on the way:
 * The kit's estimate for signal wires is 26.6 Ohm/um (M2, M3). Its extraction rules have M4 18.0, M5 19.0, M6 11.9, M7 12.5: with 16.5 Ohm/um (`long_wires_rc.tcl`) the
   core needs 37,626 repeaters instead of 43,563.
 * One clock gate for 1,152 registers over the whole width costs 600 ps on its enable: `split_gates.tcl` cuts gates by place into groups of 25 registers.
 
+## Clock tree of the core
+`clock_tree_synthesis` alone is not usable here: registers ticked 890 to 1,529 ps after the pin (run c1), because its buffers have to go round the memories. The clock goes by
+plan (`flow/hbf_rd_core_clock.tcl` for the tool `flow/clock_plan.tcl` of the strip): from the pin along the middle band to the channel between the memory columns 2 and 3, a line
+up and a line down, at every row of memories a branch to each of its four memories and to the registers of each channel: 124 branches.
+
+**When does a branch tick?** Not all at the same time. The farthest one (decoder 0: 680 um down, 240 um over the decoders, 268 um to the left, 243 ps inside) ticks at 1,020 ps, the
+memories next to the middle at 154 ps after the pin (TT). To make all equally late took some 60 ns of delay cells (every 600 ps chain differs by its corner) and 30,958 hold
+buffers, the step gave up (c2, 17:46). `flow/clock_sched.tcl` measures the ways between all branches with the tree as it stands (a second process, 33,000 ways) and
+`flow/clock_sched.py` computes the smallest delays with which they fit: set-up slack + d[to] - d[from], hold slack + d[from] - d[to], both in one convex sum. Hold gets 15 % of
+the time by which the catching branch ticks later as a reserve, because delay cells grow by 1.51 at SS and the ways by 1.3. Twice: behind the tree, and with real places.
+Measured in c2 at TT, before any hold repair: ways with hold below 0 from 3,429 to 24 (expected by the program; a dry run measured 101 for expected 21), 13.2 ns of delay in 83 branches.
+* The clock of the pins (`CS_PINS` 850 ps) and hold at the pins are the business of the strip: hold there is a false path in this step and in the sign-off a number for the strip.
+* Clock gates and plain registers of a region are branches of their own: registers behind a gate tick 70 to 220 ps after its pin.
+* `flow/gate_groups.tcl` divides the registers of every gate again right before the tree (25 registers, 30 um): `clock_tree_synthesis` copies gates whose registers stand more
+  than 50 um apart, and its copies then hang in the tree of another region (260 ps).
+* Taps with a small input (BUFx5) and steps of 97 um: with BUFx12f taps and 120 um the line cost 0.73 ps/um, now 0.53, and the farthest decoder came 134 ps earlier.
+* 900 ps for the latest register (the coordinator's wish) is not reachable: 243 ps are inside the decoder and its clock pin is at its lower edge.
+
+## Traps found with this core
+* `room_place.py again` took the buffers of the clock tree for repeaters without nets and pulled them towards the corner (0, 0): branches at 1,189 to 2,158 ps. Cells without nets in its file
+  now cost 25 times their way.
+* **Output pins get slow edges that no report shows.** `repair_design` looks at edges at cells only. With `DONT_BUFFER_PORTS = 1` and 30 fF at the pins 433 of 2,739 outputs were slower than 100 ps,
+  the worst 2,570 ps, also with `set_max_transition` on the ports. `flow/port_buffers.tcl` puts a buffer at every pin whose driver is far away: worst 169 ps.
+* The placer's estimate lets all registers and pins tick together. It left the sense unit 200 to 600 um above its wished height (97 of 104 registers), and `nc_ready` -> `nc_valid` -> pin was 268 ps too
+  long as a loop, which no schedule can repair. A list of heights in mode `again` (`flow/hbf_rd_core_herd.txt`) places such a unit anew.
+
 ## Commands
 `cd lay; read/add.sh port|dir|core --tag <tag>` queues a layout with its macros (`KV="KEY=value"` for changes), `read/paths.sh <run> <step>` lists the late ways by group with
-the rows and macros they touch, `read/pins_time.py <lib>` compares the pins of a macro with the budgets, `read/room/dump.sh` and `run.sh` try the placer without the flow.
+the rows and macros they touch, `read/pins_time.py <lib>` compares the pins of a macro with the budgets, `read/room/dump.sh` and `run.sh` try the placer without the flow,
+`read/plan_try.sh <run> 3_place [TIES=1] [WAY_ONLY=1]` the clock plan, `read/clock.sh <run> <step>` shows when the registers tick.
 Tests: `lay/rtl_read/tb/hbf/run.py read|latency|chan|client`, logs in `build/lay_read/t_*.txt`.
+
+## State of the core at the end of 25 December (runs c2 and c3): placed, clock tree built, never routed
+Behind the clock tree, places legal, wires estimated, 1,000 ps, register to register, decoder d1; measured with `lay/read/three.sh`, `pin_window.sh`, `slew_now.sh`:
+
+| run | set-up TT / FF / SS (ps) | hold TT / FF / SS (ps) | hold cells |
+|---|---|---|---|
+| c2 | -102.2 / +125.9 / -519.1 | +40.0 / +4.1 / -19.1 | 423 (TT) |
+| c3 | +32.5 / +200.2 / -411.2 | +21.0 / +15.1 / -2.6 | 346 (TT) + 38 (SS, FF) |
+
+c3 against c2: the schedule of the clock knows the clock gates (c2 was late only at enables of gates), 156 registers of the sense unit stand at their pins (`hbf_rd_core_herd.txt`), buffers at the outputs before the tree, and `flow/corner_hold.tcl` behind the repair:
+it measures hold at SS and FF in a second process and puts HB1 to HB4 delay cells where 12 ps are missing (on c2: 10 cells, SS -19.1 to +12.5). In c3 4 ends stayed below 0 at SS, worst -2.6 ps, cause not looked at.
+Open in c3 at TT: 7 pins with edges of 320 to 365 ps (limit 320), 168 of 2,739 outputs slower than 100 ps (worst 169). 200 ps are left for the neighbour at every pin (table `lay/read/window_c3_TT.txt`).
 
 ## What the neighbours have to keep
 See the line of 10:24 in `layout_news.md`: look-up answers exactly 4 cycles after `lk_valid`, `fw_*` of a page not before the cycle after its answer, `rd_lat` and

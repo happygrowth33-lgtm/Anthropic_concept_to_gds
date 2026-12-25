@@ -6,11 +6,12 @@
 set plat /OpenROAD-flow-scripts/flow/platforms/asap7; set b $::env(BLOCK); set r /work/results/asap7/$b/base/6_final; set l $plat/lib/NLDM/asap7sc7p5t
 foreach f [list {*}[glob ${l}_{AO,OA,SIMPLE}_RVT_TT_nldm_211120.lib.gz] ${l}_INVBUF_RVT_TT_nldm_220122.lib.gz ${l}_SEQ_RVT_TT_nldm_220123.lib] { read_liberty $f }
 if {[info exists ::env(MACROS)]} { foreach m $::env(MACROS) { read_liberty /macros/$m/views/${m}_TT.lib } }
-foreach f [glob -nocomplain /rams/*_TT.lib] { read_liberty $f }
+source /proj/flow/busy.tcl
+foreach f [glob -nocomplain /rams/*_TT.lib] { read_ram $f }
 read_db $r.odb
 set ::env(DESIGN_NAME) $b; set ::env(IO_LATENCY) 0; set ::env(CLK_PS) [expr {[info exists ::env(CHECK_PS)] && $::env(CHECK_PS) ne "" ? $::env(CHECK_PS) : 1000}]
-source /proj/flow/constraint.sdc; set_propagated_clock [get_clocks clk]; read_spef $r.spef; source $plat/setRC.tcl
-source /proj/flow/busy.tcl; busy; set own [power_mw]; set in 0; set lines {}; set missing {}
+set mine [list b $b r $r plat $plat]; source /proj/flow/constraint.sdc; foreach {n v} $mine { set $n $v }; set_propagated_clock [get_clocks clk]; read_spef $r.spef; source $plat/setRC.tcl
+busy; memories on; set own [power_mw]; set in 0; set lines {}; set missing {}
 foreach {i m} [hard_macros] {
   set w [macro_mw $m TT busy]; if {$w eq ""} { lappend missing $m; continue }
   set_pdnsim_inst_power -inst $i -power [expr {1e-3 * $w}]; set in [expr {$in + $w}]

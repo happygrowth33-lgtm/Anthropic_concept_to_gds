@@ -10,9 +10,12 @@
 // it is dropped, a NAK travels back (cfg_lat), and the sender repeats from that flit
 // on (cfg_lat again). While it repeats, pl_trdy is low.
 //
-// Bring-up as in UCIe: in-band presence, wake, state request, rx-active, Active.
+// Bring-up as in UCIe: in-band presence, wake, state request, rx-active, Active. The two sides need not become Active together: side
+// cfg_late does so cfg_skew cycles after the other one, or as soon as it has heard a flit, whatever comes first (ucie_adapter_lsm does the
+// same). So the first flits of the early side stand at the FDI of the late one a few cycles before that is Active. With cfg_fill a side
+// sends an empty flit in every cycle in which it has nothing else, as the open core does until it is ENABLED.
 // do_retrain stops both senders (stall handshake) and trains the link again;
-// do_linkerror breaks the link for good.
+// do_linkerror breaks the link for good; pl_state_sts then shows cfg_lost.
 `default_nettype none
 module d2d_model #(
     parameter int RETRY_LG = 9                  // flits a sender keeps until they are acknowledged
@@ -22,9 +25,12 @@ module d2d_model #(
     input  wire  [7:0]          cfg_lat,        // 1..255
     input  wire  [31:0]         cfg_err,        // share of flits that arrive broken, in 1/2**32
     input  wire  [9:0]          cfg_trdy_pm,    // cycles per 1000 with pl_trdy low
-    input  wire  [7:0]          cfg_skew,       // side 1 comes up this many cycles after side 0
+    input  wire  [7:0]          cfg_skew,       // one side comes up this many cycles after the other,
+    input  wire                 cfg_late,       // this one
+    input  wire                 cfg_fill,       // empty flits in all idle cycles
     input  wire                 do_retrain,
     input  wire                 do_linkerror,
+    input  wire  [3:0]          cfg_lost,       // LinkError, LinkReset, Disabled or Reset
 
     input  wire  [1:0]          lp_valid,
     input  wire  [1:0]          lp_irdy,
@@ -64,7 +70,8 @@ module d2d_model #(
     typedef struct {int t; int seq; logic nak;} ack_t;
     flit_t         air [2][$];
     ack_t          back [2][$];
-    logic          run, run_d;                  // senders may start flits
+    logic [1:0]    run;                         // side s may start flits
+    logic          run_d;
     logic [1:0]    cancel;                      // the flit handed over now is broken
     typedef enum logic [2:0] {P_RESET, P_WAKE, P_RX, P_ACTIVE, P_STALL, P_TRAIN, P_ERROR} phase_t;
     phase_t        state;
@@ -86,7 +93,7 @@ module d2d_model #(
             pl_valid <= '0; pl_flit_cancel <= '0; pl_trdy <= '0; run_d <= 1'b0; cancel <= '0;
         end else begin
             now   <= now + 1;
-            run_d <= run;
+            run_d <= |run;
             for (int d = 0; d < 2; d++) begin   // from side d to side 1-d
                 automatic int lat = int'(cfg_lat);
                 pl_valid[1-d]       <= 1'b0;
@@ -104,6 +111,9 @@ module d2d_model #(
                     mem[d][wr[d] % DEPTH] = lp_data[d];
                     wr[d]++;
                     n_flits[d] <= n_flits[d] + 1;
+                end else if (cfg_fill && pl_trdy[d]) begin
+                    mem[d][wr[d] % DEPTH] = {{63{$urandom()}}, 32'd1};      // bits 7:6: empty; the rest may be anything, the 1 is for the log
+                    wr[d]++;
                 end
                 if (snd[d] != wr[d]) begin
                     automatic logic bad = (cfg_err != 0) && ($urandom() < cfg_err);
@@ -127,7 +137,7 @@ module d2d_model #(
                     cancel[1-d]         <= 1'b0;
                 end
                 // nothing new while flits are repeated or the buffer is nearly full
-                pl_trdy[d] <= run && snd[d] == wr[d] && (wr[d] - acked[d] < DEPTH - 4)
+                pl_trdy[d] <= run[d] && snd[d] == wr[d] && (wr[d] - acked[d] < DEPTH - 4)
                               && ($urandom_range(999) >= 32'(cfg_trdy_pm));
             end
             if (state == P_ERROR) begin
@@ -139,19 +149,20 @@ module d2d_model #(
     // ------------------------------------------------------- bring-up, both sides
     int         cnt;
     logic       drained;
-    logic [1:0] up;                             // side s reports Active
-    assign run     = state == P_ACTIVE && (&up) && !do_retrain && !do_linkerror;
+    logic [1:0] up, heard;                      // side s reports Active, has got a flit since the last training
+    assign run     = up & {2{state == P_ACTIVE && !do_retrain && !do_linkerror}};
     assign active  = state == P_ACTIVE && (&up);
     assign drained = wr[0] == exp_seq[0] && wr[1] == exp_seq[1] && !run_d;
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            state <= P_RESET; cnt <= 0; up <= '0;
+            state <= P_RESET; cnt <= 0; up <= '0; heard <= '0;
             pl_inband_pres <= '0; pl_clk_req <= '0; pl_wake_ack <= '0; pl_rx_active_req <= '0; pl_stallreq <= '0;
             pl_state_sts <= {2{ST_RESET}};
         end else begin
             cnt         <= cnt + 1;
             pl_wake_ack <= lp_wake_req;
+            heard       <= state == P_ACTIVE ? heard | pl_valid : '0;
             case (state)
                 P_RESET: if (cnt == TRAIN) begin
                     pl_inband_pres <= '1;
@@ -167,9 +178,10 @@ module d2d_model #(
                     cnt   <= 0;
                 end
                 P_ACTIVE: begin
-                    up[0] <= 1'b1;
-                    up[1] <= up[1] || cnt >= int'(cfg_skew);
-                    for (int s = 0; s < 2; s++) if (up[s] || s == 0) pl_state_sts[s] <= ST_ACTIVE;
+                    for (int s = 0; s < 2; s++) begin
+                        if (s != int'(cfg_late) || cnt >= int'(cfg_skew) || heard[s]) up[s] <= 1'b1;
+                        if (up[s]) pl_state_sts[s] <= ST_ACTIVE;
+                    end
                     if (do_retrain) begin
                         pl_stallreq <= '1;
                         state       <= P_STALL;
@@ -193,7 +205,7 @@ module d2d_model #(
             endcase
             if (do_linkerror || lp_linkerror != '0) begin
                 state        <= P_ERROR;
-                pl_state_sts <= {2{ST_LINKERROR}};
+                if (state != P_ERROR) pl_state_sts <= {2{do_linkerror ? cfg_lost : ST_LINKERROR}};
                 pl_stallreq  <= '0;
                 up           <= '0;
             end

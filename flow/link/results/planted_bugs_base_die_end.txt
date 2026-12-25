@@ -1,0 +1,53 @@
+no bug: all tests used here pass
+caught  fifo: word read before it is there: random_free: Assertion failed in tb_link.u_dev.u_rx.a_start: 'assert' failed.
+caught  fifo: word on offer replaced: random_stalls: Assertion failed in tb_link.rule[2].r8.a_hold: 'assert' failed.
+caught  rx: empty flits counted as waiting: no start if one comes before our FDI is Active: bring_up: Assertion failed in tb_link.u_dev.u_rx.a_start: 'assert' failed.
+caught  rx: cancelled flits used: lost_flits: Assertion failed in tb_link.u_dev.u_rx.u_w.lane[4].u_fifo.a_full: 'assert' failed.
+caught  rx: empty flits taken apart: model:any_packing: Assertion failed in tb_link.u_host.arrived.unnamedblk9: read data without credit
+caught  rx: rest of a beat in the next flit lost: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [33, 37, 108, 110] of [110, 110, 110, 110]
+caught  rx: two beats in a lane not marked: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [2, 0, 1, 0] of [110, 110, 110, 110]
+caught  rx: request over the end of a flit lost: model:any_packing: AssertionError: stuck: beats [8701, 8363, 8459, 9127] of [8701, 8363, 8459, 9174], responses [150, 150, 150, 150] of [150, 150, 150,
+caught  rx: requests before the own four not counted: model:dense_requests: AssertionError: stuck: beats [1, 3, 6, 16] of [600, 600, 600, 600], responses [9, 16, 9, 57] of [600, 600, 600, 600]
+caught  rx: good flits reported: random_free: AssertionError: the core reported an error
+caught  rx: unknown messages not reported: model:wrong_message: AssertionError: not reported
+caught  rx: two CrdtGrants in a flit not reported: model:wrong_message: AssertionError: not reported
+caught  rx: CrdtGrants across the end of a flit and behind it not reported: model:wrong_message: AssertionError: not reported
+caught  rx: upper ID bits of a request lost: equal_low_ids: AssertionError: stuck: beats [464, 436, 432, 433] of [5018, 5495, 5318, 5817], responses [0, 0, 0, 0] of [0, 0, 0, 0]
+caught  rxw: start of the next beat dropped with the end of this one: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [2, 0, 1, 0] of [110, 11
+caught  rxw: beat taken before its end is there: lost_flits: Assertion failed in tb_link.u_dev.u_rx.u_w.lane[0].u_fifo.a_empty: 'assert' failed.
+caught  rxw: last beat one early: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [30, 50, 34, 37] of [110, 110, 110, 110]
+caught  rxw: list of the burst lengths runs over: model:stopped_requests: AssertionError: stuck: beats [7663, 7867, 7994, 7665] of [7663, 7867, 7994, 7665], responses [0, 16, 16, 16] of [400, 400, 400
+caught  rxq: no limit of the reads in service: deep_memory: AssertionError: port 0: 150 reads in service at the base die
+caught  rxq: two requests into one FIFO at once: model:dense_requests: AssertionError: stuck: beats [559, 560, 560, 560] of [600, 600, 600, 600], responses [559, 559, 559, 562] of [600, 600, 600, 600]
+caught  rxq: the fifth request passes older ones: model:dense_requests: AssertionError: stuck: beats [588, 583, 595, 590] of [600, 600, 600, 600], responses [597, 595, 593, 597] of [600, 600, 600, 600
+caught  rxq: a column forgets that its request has left: model:dense_requests: AssertionError: stuck: beats [600, 600, 600, 600] of [600, 600, 600, 600], responses [600, 599, 597, 599] of [600, 600, 6
+caught  rxq: every flit starts at the first memory: random_free: Assertion failed in tb_link.u_dev.u_rx.u_q.ring[0].u_fifo.a_full: 'assert' failed.
+caught  rxq: requests leave before the profile is known: model:other_profile: Assertion failed in tb_link.a_shut: 'assert' failed.
+caught  rxq: too few places in front of the ports: model:stopped_requests: AssertionError: stuck: beats [7526, 7692, 7795, 7385] of [7663, 7867, 7994, 7665], responses [395, 394, 393, 394] of [400, 40
+caught  rxq: no more than 32 open writes: page_in_single_writes: AssertionError: port 0: [33, 33] addresses and lines at the base die before the first answer
+caught  tx: read data without credit: random_slow_npu: Assertion failed in tb_link.u_host.arrived.unnamedblk9: read data without credit
+caught  tx: second beat without credit: random_slow_npu: Assertion failed in tb_link.u_host.arrived.unnamedblk9: read data without credit
+caught  tx: a beat paid late: random_slow_npu: Assertion failed in tb_link.u_host.arrived.unnamedblk9: read data without credit
+caught  tx: responses without credit: responses_wait: Assertion failed in tb_link.u_host.arrived: response without credit
+caught  tx: rest of a beat not sent: pages_out_of_order: AssertionError: R port 2: data differs at transfer 4: [2908768530 113276736 1568660244 2768422133 2008524020 489885435
+caught  tx: response in the place of a beat: with_writes: Assertion failed in tb_link.u_host.take.unnamedblk11.unnamedblk12: a message begins inside another one
+caught  tx: second beat of a port lost: random_free: AssertionError: R port 0: id differs at transfer 9: 9015 became 12511
+caught  tx: waiting flit overwritten: random_stalls: Assertion failed in tb_link.u_d2d.rule[1].a_hold: 'assert' failed.
+caught  tx: credits sent twice: random_free: AssertionError: stuck: beats [1127, 1254, 1168, 7272] of [6016, 7255, 5710, 7272], responses [1, 0, 1, 110] of [110, 110, 110, 110]
+caught  tx: third response bit lost: random_free: AssertionError: R port 0: resp differs at transfer 1: 6 became 2
+caught  ctl: stall request of the PHY ignored: retrain: AssertionError: assert 0
+caught  ctl: credits for the port next to it: random_free: AssertionError: stuck: beats [6016, 6084, 5710, 5778] of [6016, 7255, 5710, 7272], responses [110, 110, 110, 110] of [110, 110, 110, 110]
+caught  give: a beat gives credit for one granule less: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [4, 2, 5, 5] of [110, 110, 110, 110]
+caught  give: what the CrdtGrant says is given again: random_free: AssertionError: side 1 plane 0 wreq: 260 credits for 132 granules
+caught  give: credits of a header not taken off: random_free: Assertion failed in tb_link.u_dev.u_rx.u_w.u_rec.a_full: 'assert' failed.
+caught  give: credits for another port: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [110, 85, 99, 98] of [110, 110, 110, 110]
+caught  cfg: another profile accepted: model:other_profile: AssertionError: ready with a partner that speaks another profile
+caught  cfg: profile of two ports looked at: model:other_profile: AssertionError: ready with a partner that speaks another profile
+caught  cfg: ready before the other die: bring_up: AssertionError: ready {1: 39, 0: 142}, first flits {1: 46, 0: 76}
+caught  cfg: LinkError not seen: link_lost: AssertionError: down 01, ready 10
+caught  cfg: a disabled link not seen: link_lost: AssertionError: down 01, ready 10
+caught  cfg: software can mask errors and hold requests: bring_up: AssertionError: software has changed register 0xc
+caught  cfg: lost link still ready: link_lost: Assertion failed in tb_link.lost[1].a_shut: 'assert' failed.
+caught  dev: WLAST of the port next to it: random_free: AssertionError: stuck: beats [6016, 7255, 5710, 7272] of [6016, 7255, 5710, 7272], responses [94, 98, 110, 104] of [110, 110, 110, 110]
+50 bugs planted, 50 caught
+end 21:37:58 rc=0

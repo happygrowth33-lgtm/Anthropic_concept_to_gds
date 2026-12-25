@@ -50,7 +50,7 @@ KEYS = ("banks", "slots", "tr_ns", "tr_wl", "tr_blk", "layout", "burst", "window
 
 
 def sources(top):
-    ecc = [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_dec")]
+    ecc = [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_root", "bch_dec")]
     if os.environ.get("DEC") == "sw":
         ecc = [ROOT / "tb/hbf/bch_dec_sw.sv"]
     rtl = ecc + [ROOT / f"rtl/hbf/{f}.sv" for f in READ] + [ROOT / "rtl/ram_1r1w.sv"]
@@ -60,7 +60,7 @@ def sources(top):
     if top == "tb_channel":
         channel = [ROOT / "rtl/ram_1r1w.sv", ROOT / "tb/hbf_ch_model.sv"] if os.environ.get("MODEL") else \
             rtl + nand + [ROOT / "tb/hbf/hbf_ch_real.sv"]
-        return channel + [ROOT / "rtl/hbf_rd_lane.sv", ROOT / "tb/tb_channel.sv"]
+        return channel + [ROOT / f"rtl/{f}.sv" for f in ("hbf_rd_lane", "hbf_rd_lane_ctl", "hbf_rd_lane_dp", "npu_ramfifo")] + [ROOT / "tb/tb_channel.sv"]
     return rtl + nand + [ROOT / f"tb/hbf/{top}.sv"]
 
 

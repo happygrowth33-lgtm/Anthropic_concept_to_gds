@@ -2,3 +2,6 @@
 CORE_W = 190.08
 CORE_H = 241.92
 include /proj/flow/hbf_wr_cores.mk
+# v2, extracted: one wire of 150 um side by side with others had 329 ps in place of the 176 of global routing; hold 20 ps less than there
+export SLEW_MARGIN       = 55
+export HOLD_SLACK_MARGIN = 40

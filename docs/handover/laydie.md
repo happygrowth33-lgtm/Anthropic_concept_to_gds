@@ -1,0 +1,69 @@
+# laydie: layout of the whole HBF base die (10,975 x 16,000 um, module hbf_base_die), 25 December 2026, 22:48 UTC
+
+Corners everywhere: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C. Kit ASAP7, clock 1.0 GHz at TT. "First phase" = synthesis, placement, clock tree, wires only estimated.
+
+## 1. What I own
+Circuits (all byte for byte equal to `merge/repo`, md5, first 8 digits):
+hbf_base_die 68597c01 (top, structural), hbf_die_pkg 55fc0fac, hbf_die_aon cb4bf23b (hbf_aon ae2c70f9 + hbf_rst 174cc16e + registers for 16 strips), hbf_die_band 691184ae, hbf_die_pins 18eb80df, hbf_die_chain 096f7516, hbf_die_kit f1e78689;
+hbf_base_die_ch 561fb0ad is shared with the strip (from me: outputs pins_clk, pins_rst_n). Bench of the parts `tb/hbf_die_parts` (run.sh 3fea5c94, tb_aon d04c91c6, tb_band 6c3879fa, tb_chain dccf90dc, way 1524d5a0).
+Flow files `lay/flow/hbf_die_*` (17 files). Die itself: `lay/die` (scripts), `lay/docs/notes/notes_lay_die.md` (all findings and choices; read it first).
+
+How the die is put together (`lay/die/build.py`, geometry in `geo.py`, x = 0 in the middle, from the top):
+16 PHY frames 388.8 x 1,043 (empty, RDI pins at the lower edge) - 8 bands 1,296 x 198.72 (each for two PHYs and two strips) - 8.64 um straight wires (`jog.py`) - 16 strips 643.68 x 2,488.32, pitch 648 - 8.64 um -
+4 rows of hbf_die_pins 321.84 x 604.8 (two per channel and row, 128 in all) - field of vertical connections 1,235.52 high in the middle of the die. Always-on macro 30.24 x 198.72 in the corridor between the bands. Half of the parts mirrored, none turned.
+`lay/die/runs.json` names the layout each macro is taken from:
+- hbf_die_aon -> hbf_die_aon_asap7_5000_cg_hard
+- hbf_die_band_0 -> hbf_die_band_asap7_1000_ODD0_hard_v2; hbf_die_band_1 -> hbf_die_band_asap7_1000_ODD1_hard (band 0/1 = parameter ODD, they alternate along the die)
+- hbf_die_pins -> hbf_die_pins_asap7_1000_cg_hard
+- strip: NOT entered yet (no strip is routed; trial t5 of the strip engineer has a clock tree). Until then `inside.py` draws it from the floor plan `lay/plan/channel.json`; `inside.json` names the run of every block in it: a routed block comes with its wires from M4 up,
+  every other one as an outline with the stage it has reached, routed macros inside it at the places its run has given them. When the strip is finished add `"hbf_base_die_ch": "<run>"` to `runs.json`. If its pins moved: `pinmap.py <strip.lef>` first, then pins and bands have to be laid out again.
+A macro of the die without a finished layout is drawn as outline with pins; as soon as its run is finished, `build.py` takes the layout, nothing has to be changed.
+
+## 2. State
+| part | state | numbers |
+|---|---|---|
+| hbf_die_pins | clock tree and global routing done; detailed routing stopped at 21:45 in track assignment by the container's memory limit (peak 2,972 MB); since 22:10 in the queue again with 2,400 MB announced (limit 3,600), goes on at 5_2_route | 43,000 cells, 967 MHz TT against its own budgets, 16.7 mW, no slew or load over the limit (estimated wires) |
+| band ODD 0 (v2) | detailed routing running since 21:36: 12,187 violations after iteration 0 (normal there), iteration 1 at 22:40, peak 2.9 GB | 54,205 cells, set-up -43 ps against own budgets, hold +479, 23.4 mW (estimated) |
+| band ODD 1 | first phase done, waits in the queue | 53,963 cells, set-up +10 TT / -227 SS / +104 FF, hold above +524, 31.3 mW (estimated) |
+| hbf_die_aon | first phase done, waits in the queue | 17,218 cells, 5,000 ps clock: worst set-up slack +1,133 TT / +972 SS / +1,224 FF, hold +12.2 / +24.5 / +1.7 ps (estimated wires; FF is thin) |
+| die drawing | built again at 22:41 with everything that is routed: `lay/die/out/hbf_base_die.gds.gz`, 10,891,995 bytes. 16 strips at their places, in each: hbf_wr_ctl (v2_e1, with 1 hbf_wr_dir), hbf_blk (v3) and, inside the outline of hbf_rd_core (c3), 4 hbf_ecc_dec (d1), 4 hbf_rd_dir (p3), 4 hbf_rd_port (p3), all with M4 to M7 and their cuts; outlines: ucie_adapter_wrap, hbf_link_dev, hbf_route, hbf_rd_core, hbf_mgt, hbf_boot, hbf_dat, all memories, all macros of the die. Complete layouts of the routed blocks: GDS of their runs | picture `lay/die/out/hbf_base_die_now.png` (541,582 bytes): whole die and one strip with the stage of every block |
+No macro of the die has a finished layout in its present version. No ready.md line is written.
+
+Proven (simulation):
+- netlists of the synthesis beside the RTL, every output in every cycle, two seeds each, 0 differences: hbf_die_pins 60,000 cycles, bands 6,000 vectors each, hbf_die_aon 2,000,000 cycles; planted faults are found by the benches of aon and band; for the bench of the pins no fault was planted. The bands contain no logic, only repeaters, so their test says little. Marks in `lay/plan/synth_tests.json` (aon handed in 21:42). Results `lay/die/out/synth/*.txt`.
+- die level before the merge (the circuits of section 1 are unchanged since, only hbf_base_die_ch and the channel below it have changed; the rows on the merged set are run by the die-level engineer): rst 9 of 9, func NCH=3 23 of 23, func with every always-on wire 6.7 ns long 23 of 23, real channel NCH=1 STAGES=4 all 6 (two after their expectation was corrected; those with 3 seeds).
+Checked on the drawing with outlines: 8 bands x 68,158 nets and 5,159 always-on nets: 0 shorts, 0 opens, 0 loose wires, connected as the netlist of the RTL says (`out/check.json`, repeated at 22:20 on the drawing of 17:29; the drawing of 22:41 has the same wires between the parts, not checked again); 17,292 bumps, no rail mixed (`out/check_power.json`); nine windows of the kit's rule deck clean (`out/rules.json`).
+Timing between the parts, early models, all four macros in, ps set-up/hold TT; SS; FF: down 652/127; 440/209; 752/76 - commands 499/339; 239/520; 634/233 - up -3/840; -308/1,052; 179/694 (up misses 1 GHz by 3 ps at TT, with estimated wires: 1,003 ps needed; the narrowest place of the die).
+lclk PHY to strip 223..434 TT; reference clock to the strips 286..3,550 TT, up to 4,651 SS. Slews and loads over the limit at pins between the parts: 0 in all corners. File `out/sta/table.txt`.
+
+NOT proven: anything with extracted wires; `real` with STAGES=4 on the merged channel (nobody has run it: with STAGES=0 the hbf_die_pins are only wires); rule check of the whole die (only windows); voltage drop with real strip power
+(estimate 12 to 19 mV at the outermost strip for 0.3 to 0.5 W, `ir.py`); the way of rails VCCQ, VCC, VPPH, VPPL through the logic is not laid out (30 / 34 / 51 / 54 % of their bumps lie above logic; needs islands in the strips or a second thick metal).
+Assumptions of ours: field of vertical connections in the middle, 4:1 serialisation to 4 Gb/s (758 connections per channel + as many supply, pitch 22.464 um, 12.7 mm2; serialisers and drivers left out), logic on rail VCCT 0.75 V, thick metal 0.02 ohm per square, seal ring, places of the global bumps, PHY as empty frame.
+
+## 3. Next steps in order
+Memory = peak of the container measured here, processor time from the logs. `cd lay/die`.
+1. hbf_die_pins: stands in the queue (mem 2400), goes on at 5_2_route by itself. After a stop: delete `lay/runs/<run>/state`. Peak 2,972 MB in track assignment; global routing 3 min, detailed routing not measured yet. From the start on another machine: `./add_pins.sh` (6 min of processor time to 5_1_grt).
+2. bands: `./add_band.sh 0 88`, `./add_band.sh 1 80`; placement 4 to 5 min and 1.1 GB, global routing 4 min and 2.8 GB; detailed routing is running, not measured yet. First band of an older version ended with 0 violations and 3.6 m of wire.
+3. hbf_die_aon: `./add_aon.sh`; 1.6 min and 0.4 GB for the first phase. If hold fails at FF: `lay.py eco <run>`.
+4. For each: `python3 lay/flow/lay.py wait <run> --max 540`, then `lay.py status` (accepted = connect sides lec rtl read drc drop); netlist: `tb/hbf_die_parts/run.sh chain <gl.v.gz>`, `ODD=0 run.sh band <gl.v.gz>`, `run.sh aon <gl.v.gz>`: must say "0 differences" or "0 wrong".
+5. Timing between the parts from the finished models: `./sta.sh "TT SS FF"` (about 10 min at a load of 45, 0.6 GB). Must hold: hold >= 0 in all corners, set-up >= 0 at TT, 0 slews, 0 loads over the limit. The narrow place is "up".
+6. Strip finished: enter it in `runs.json`, then `./c.sh build.py`, `./c.sh check.py`, `./c.sh check_power.py`, `./c.sh rules.py`, `./c.sh picture.py`, `./c.sh label.py`, `./sta.sh`, `python3 table.py`. build.py 3 min and 0.55 GB as it is now, check.py 4 min and less than 1 GB, check_power.py 10 min (load 45 to 50; `c.sh` prints the peak memory; `MEM=3000m ./c.sh ...` gives more). Full layouts of 128 pins and 8 bands will need more. All must report 0.
+7. `real` with the pins in place: `./tests.sh real` (build about 50 min at a load of 50; takes the bench in `lay/rtl_die`, better the newer one of the die-level engineer).
+
+## 4. Traps
+- Container memory is the first limit of these macros: many pins (6,000 to 27,000 per macro) cost memory in global and detailed routing, not cells.
+- Pins of the parts follow from `channel.json` through `pinmap.py` into `lay/flow/*.pins`; never edit a `.pins` file by hand.
+- `write_timing_model` writes the way of a clock that leaves a macro as an arc of the pin to itself, the level above takes 0 ps. `sta.py` (`clock_through`) repairs it; without it 380 ps per macro are missing and hold looks good when it is not.
+- Parts that touch load each other with up to 28 fF inside the neighbour: `set_load 30` at every output and the first cell within 150 um behind every input. Neither part sees this in its own sign-off.
+- Wires side by side for 100 to 200 um carry 0.26 fF/um after extraction, the estimate says 0.17: 187 slews over the limit in the first band. Cure: M2 and M3 nearly closed for the router (`hbf_die_*_grt.tcl`), SLEW_MARGIN 45 to 60.
+- `clock_tree_synthesis -clk_nets` stops at clock gates, name the nets behind them too; `cts.tcl` sets the forbidden cells after the PRE_CTS hook.
+- Data that run beside their own clock from macro to macro fail in hold; what goes down is registered with the falling edge. Do not "clean this up".
+- `hbf_die_aon` takes everything from the channels through two flip-flops. No simulation shows the need (way there and back up to 8.6 ns, reference period 5 to 10 ns). Do not remove them.
+- The kit's own power grid breaks its own rules; `lay/flow/pdn.tcl` holds the cure.
+- Changing `inside.json` or a finished run changes nothing by itself: the die has to be built again; `build.py`, `check.py` and `table.py` read `runs.json` and never complain about an old picture.
+- `lay.py add --fresh` of a run whose job still has the steps of a `redo` may start with those: look at the state afterwards.
+- `lint_die.sh` answers with warning counts, "0 0 0" is clean.
+
+FINAL 22:55 UTC
+
+FINAL 22:55 UTC

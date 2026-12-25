@@ -29,6 +29,11 @@ def tests_of(run, mark):
     return out
 
 
+def code(text):
+    """A source file without comments and spaces: what changes only these changes no circuit."""
+    return re.sub(rb"\s+", b" ", re.sub(rb"//[^\n]*|/\*.*?\*/", b" ", text, flags=re.S)).strip()
+
+
 def judge(job, notes):
     run = job["run"]; d = lay.rows(run); w = lay.RUNS / run; c = lay.RUNS / f"{run}.check"; bad, open_, hints, g = [], [], [], d.get
     base = lay.layout_of(job).parent; lef = base / f"{job['block']}.lef"; m = re.search(r"SIZE\s+([\d.]+)\s+BY\s+([\d.]+)", lef.read_text()) if lef.exists() else None
@@ -58,6 +63,7 @@ def judge(job, notes):
     for k, a, b in (("rtl", "netlist of the synthesis", "RTL"), ("lec", "finished netlist", "netlist of the synthesis")):
         q = json.loads((c / f"{k}.json").read_text()) if (c / f"{k}.json").exists() else None
         if not q: open_.append(f"proof {a} = {b}")
+        elif q["equal"] is None and k == "rtl" and notes.get(run, {}).get("rtl_exception"): hints.append(notes[run]["rtl_exception"])          # decided by the coordinator for one block, with conditions
         elif not q["equal"]: bad.append(f"{a} {'differs from' if q['equal'] is False else 'not proved equal to'} {b}: {q['difference'][:160]}")
         elif not all(f["found"] or f["neutral"] for f in q["faults"]): bad.append(f"proof {a} = {b} misses a planted fault")
         else: same[k] = q
@@ -72,21 +78,35 @@ def judge(job, notes):
     if not r: open_.append("rule check")
     gl = w / f"gates/{job['block']}_gl.v.gz"; done = []
     if gl.exists(): import gzip; done = tests_of(run, hashlib.sha256(gzip.open(gl).read()).hexdigest()[:12])
-    if not done and len(same) < 2: open_.append("tests of the finished netlist")      # what is proved equal to the RTL passes the tests of the RTL
+    # The proofs start from the RTL as slang has read it. Whether it read what the simulator reads show the tests: with the design as read (lay.py read) or, just as good, with the finished netlist
+    q = lay.read_of(run, job["block"]); early = lay.tested(run, job["block"]); early = early if early and "synthesis" in early else None; by_netlist = early or any(t["passed"] and not t["failed"] for t in done)
+    if q and q["equal"] is False: bad.append(f"the synthesis reads the RTL differently from the simulator, first in {q['differences'][0]['name']} ({len(q['differences'])} registers and outputs)")
+    elif not by_netlist and not (q and q["equal"]): open_.append("read" + (f" ({q['error']})" if q and q.get("error") else f" (its bench did not run through: {q['tests']} tests, {q['clocks']} clocks)" if q else "" if job["block"] in lay.sims() else " (no test in plan/sims.json)"))
+    y = (q or {}).get("random") or {}
+    if y.get("differences"): hints.append(f"under random values at its inputs, which also do what no neighbour does, the two readings differ first in {y['differences'][0]['name']} ({len(y['differences'])} places): to be looked at")
+    if q and q["x_read_at"]: hints.append(f"slang reads x at {len(q['x_read_at'])} places, first {q['x_read_at'][0]}")
     for t in done:
+        if any(f["gate"].startswith("output ") and not f["seen"] for f in t["faults"]): bad.append("tests of the netlist do not react to an inverted output")
         if t["failed"] or t["returncode"] and not t.get("fail_with_the_rtl_too"): bad.append(f"netlist fails {t['failed']} of {t['tests']} tests ({t['test']})")
-    old = [Path(f).name for f, h in json.loads((w / "sources.json").read_text()).items() if not Path(job["src"], f).exists() or hashlib.sha256(Path(job["src"], f).read_bytes()).hexdigest() != h] if (w / "sources.json").exists() else []
-    n = notes.get(run, {}); bad += n.get("faults", [])
+    n = notes.get(run, {}); bad += n.get("faults", []); known = n.get("rtl_today", {}); old, still = [], []          # rtl_today {file: md5}: a later text of which somebody has proved that it is still this netlist
+    for f, h in json.loads((w / "sources.json").read_text()).items() if (w / "sources.json").exists() else ():
+        x = Path(job["src"], f); x = x.read_bytes() if x.exists() else b""; mine = w / "src" / f
+        if hashlib.sha256(x).hexdigest() != h and not (mine.exists() and code(x) == code(mine.read_bytes())): (still if known.get(Path(f).name) == hashlib.md5(x).hexdigest()[:8] else old).append(Path(f).name)
     if not n.get("picture"): open_.append("look at the picture")
     f = lambda k, u="": f"{g(k):,.0f}{u}" if g(k) is not None else "?"
     text = f"{job['block']} | {run} | "
     text += "NOT ACCEPTED: " + "; ".join(bad) if bad else "accepted" if not open_ else "good so far"
-    if open_: text += " | still open: " + ", ".join(open_)
+    if open_: text += " | waits for: " + ", ".join(open_)
     if hints: text += " | remarks: " + "; ".join(hints)
     if old: text += " | RTL changed since: " + " ".join(old)
+    if still: text += " | newer text of " + " ".join(still) + " is still this netlist, proved"
     text += f" | {f'{float(m[1]):g} x {float(m[2]):g} um, ' if m else ''}{f('cells')} cells, {g('macros', 0)} macros | MHz with pins TT/SS/FF " + "/".join(f(f"fmax_pins_mhz_{k}") if g(f"fmax_pins_mhz_{k}") else f(f"fmax_mhz_{k}") if g(f"fmax_mhz_{k}") else f(f"fmax_{k}") for k in ("TT", "SS", "FF"))
     text += " | hold ps " + "/".join(str(g(f"hold_reg_wns_ps_{k}", "?")) for k in ("TT", "SS", "FF")) + f" | routing {g('route_drc', '?')}"
+    if g("out_edges_over_100_ps_TT") is not None: text += f" | outputs with 30 fF: {g('out_edges_over_100_ps_TT'):.0f} edges over 100 ps, the slowest {g('out_edge_worst_ps_TT'):.0f} ps (TT)"
     if g("strict_setup_reg_ps_TT") is not None: text += " | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz " + "/".join(f(f"strict_fmax_mhz_{k}") for k in ("TT", "SS", "FF")) + ", hold ps " + "/".join(str(g(f"strict_hold_reg_ps_{k}", "?")) for k in ("TT", "SS", "FF"))
+    if q and q["equal"]: text += f" | read by the synthesis as by the simulator: {q['registers']:,} registers and all outputs equal at {q['clocks']:,} clocks of {q['tests']} tests ({q['test']}), {q['bits_seen_at_0_and_1']:,} of {q['bits']:,} register bits seen at 0 and at 1" + (f", {', '.join(q['failed_tests'])} fails with the RTL too" if q["failed"] else "")
+    if y.get("clocks") and not y["differences"]: text += f"; the same for {y['clocks']:,} clocks with random values at all inputs, together {q['bits_seen_at_0_and_1_with_random']:,} bits seen"
+    if early: text += f" | read by the synthesis as by the simulator: {early['passed']} of {early['tests']} tests of the block pass with the netlist of the synthesis ({early['test']})"
     if len(same) == 2: text += f" | finished netlist = RTL, proved for all inputs and states ({same['rtl']['registers']:,} registers, {same['rtl']['compared_functions']:,} and {same['lec']['compared_functions']:,} functions)"
     elif same: text += " | proved equal: " + "; ".join(f"{dict(rtl='RTL and synthesis', lec='synthesis and finished netlist')[k]} in {q['compared_functions']:,} functions" for k, q in same.items())
     if e: text += f" | voltage drop {e[0]:.1f} mV at {e[1]:.1f} mW"
@@ -97,20 +117,24 @@ def judge(job, notes):
 
 
 def main():
-    p = PLAN / "judged_notes.json"; notes = json.loads(p.read_text()) if p.exists() else {}; lines = []
-    for q in sorted(lay.JOBS.glob("*.json")):
-        j = json.loads(q.read_text())
+    p = PLAN / "judged_notes.json"; notes = json.loads(p.read_text()) if p.exists() else {}; lines, old = [], []
+    jobs = [json.loads(q.read_text()) for q in sorted(lay.JOBS.glob("*.json"))]
+    jobs = [j for j in jobs if j.get("of") or lay.layout_of(j).exists()]      # a newer version that only waits or runs replaces nothing yet
+    last = {(j["block"], j["kv"].get("PARAMS")): j["run"] for j in reversed(lay.newest(jobs))}; runs = set(last.values())
+    for j in jobs:
         if j.get("of") or not lay.layout_of(j).exists() or lay.state(j["run"]) != "done": continue
-        lines.append(judge(j, notes)[0])
+        if j["run"] in runs: lines.append(judge(j, notes)[0]); continue
+        new = next((r for (b, _), r in last.items() if b == j["block"]), None); old.append(f"{j['block']} | {j['run']} | replaced by {new} ({lay.state(new)})")
     import time
     head = f"""# Finished layouts against section 5 of the brief ({time.strftime('%m-%d %H:%M', time.gmtime())} UTC, made by flow/judge.py)
 Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for the neighbour at every pin; hold >= 0 at TT, SS, FF; no slews and loads over the limit at TT;
-connectivity clean, macros inside are the checked ones; pins on their sides; RTL = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
+connectivity clean, macros inside are the checked ones; pins on their sides; the synthesis has read the RTL as the simulator does (tests of the block on the design as read, beside its RTL,
+every register compared at every clock, or on the netlist of the synthesis or of the layout); RTL as read = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
 both supplies together (assumed: 5 % of 0.70 V); picture looked at. Corners: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C.
 Rule check: the kit's own deck; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
 
 """
-    (PLAN / "judged.md").write_text(head + "".join(f"- {l}\n" for l in lines)); print(head + "\n".join(lines))
+    (PLAN / "judged.md").write_text(head + "".join(f"- {l}\n" for l in lines) + "\nOlder versions, not to be used:\n" + "".join(f"- {l}\n" for l in old)); print(head + "\n".join(lines))
 
 
 if __name__ == "__main__":

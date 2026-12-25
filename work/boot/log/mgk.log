@@ -1,0 +1,31 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/local/lib/libpython3.13.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '$S/eda/lib/python3.13/site-packages/cocotb/simulator.cpython-313-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.13.8 interpreter at $S/eda/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $S/eda/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Verilator version 5.54
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_hbf_boot.known_not_read_back (1/2)
+                                                            KNOWN FAULT. Six table planes are silent at a start, among them those with the copy of an orderly stop; on both planes of the pair that is
+620223.50ns INFO     cocotb.regression                  test_hbf_boot.known_not_read_back passed: errored as expected (result was Known)
+                                                        Traceback (most recent call last):
+                                                          File "$S/work_hbf_boot/mg/tb/hbf_boot/test_hbf_boot.py", line 1778, in known_not_read_back
+                                                            raise Known(f"contents of the stop believed after a run, {ran}, copies {await b.copies()}")
+                                                        test_hbf_boot.Known: contents of the stop believed after a run, [1, 1], copies {2: (6, 0), 3: (6, 0), 4: (3, 0), 7: (4, 0)}
+620223.50ns INFO     cocotb.regression                  running test_hbf_boot.known_partner_lost (2/2)
+                                                            KNOWN FAULT. New device, one plane without tables does not answer. The sense for its pair is given up before a command has gone out, nobody
+776335.00ns INFO     cocotb.regression                  test_hbf_boot.known_partner_lost passed: errored as expected (result was Known)
+                                                        Traceback (most recent call last):
+                                                          File "$S/work_hbf_boot/mg/tb/hbf_boot/test_hbf_boot.py", line 1794, in known_partner_lost
+                                                            raise Known(f"planes {sorted(bad)} are given up, only plane {j} is silent")
+                                                        test_hbf_boot.Known: planes [14, 15] are given up, only plane 14 is silent
+776335.00ns INFO     cocotb.regression                  *******************************************************************************************
+                                                        ** TEST                               STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *******************************************************************************************
+                                                        ** test_hbf_boot.known_not_read_back   PASS      620223.50          55.52      11171.29  **
+                                                        ** test_hbf_boot.known_partner_lost    PASS      156111.50          13.36      11681.34  **
+                                                        *******************************************************************************************
+                                                        ** TESTS=2 PASS=2 FAIL=0 SKIP=0                  776335.00          68.96      11258.43  **
+                                                        *******************************************************************************************
+- (null):0: Verilog $finish

@@ -1,58 +1,144 @@
 # HBF base die against the OCP HBF specification v0.7.0
 
-Made by `ontology/coverage.py` from `ontology/hbf_requirements.toml` and the files in `results/`. *Built* means that the circuit is there; it does not mean that somebody has checked this requirement. Which tests exist: `REVIEW.md`, section 2.
+Made by `ontology/build.py` from `ontology/hbf_requirements.toml`, `rules/clauses.json` and the stored results. Every requirement is split into statements of the specification; a second reader has checked which test would notice if the circuit broke one. `python ontology/trace.py <line of the specification>` shows the tests and the stored rows behind it.
 
-42 built, 7 left out, 1 part.
+**50 requirements**: 4 tested, 7 older, 29 open, 2 failed, 1 part, 7 left out. **326 statements**: 202 tested, 72 older, 9 without a stored result, 25 weak, 16 without a test, 2 failed.
 
-| Section | Requirement | Circuit | State | Tests or reason |
+- *tested*: every statement has a test that would notice a breach, and its stored result is from today's sources.
+- *older*: the same, but the circuit or the bench has changed since the run.
+- *open*: a statement has no test, or a weak one that would not notice every breach, or a test without a stored result.
+- *failed*: the newest stored result of a test is a failure.
+- *part, left out*: decided, see the reason.
+
+| Section | Requirement | Circuit | State | Statements | Reason |
+|---|---|---|---|---|---|
+| 4.1, 4.3 | 16 channels that work and are clocked independently of each other | `hbf_base_die` | open | 1 tested, 4 older, 1 weak |  |
+| Table 2, 4 | 3.072 TB/s of user data at speed grade 3: 192 GB/s in every channel | `hbf_rd_core`, `hbf_link_dev` | open | 2 tested, 1 older, 1 weak |  |
+| Table 4 | Speed grades 1, 2 and 3 (8, 16, 32 GT/s) and 1, 2 or 4 AXI ports per channel | `hbf_link_dev`, `ucie_adapter` | open | 1 tested, 2 older, 3 weak |  |
+| 4.1, 5.3.1 | Reads of 64 bytes to 4 KiB in steps of 64, inside one page | `hbf_rd_port`, `hbf_rd_core` | open | 7 tested, 2 weak |  |
+| 4.1, 4.6, 5.4.1 | Writes in pieces of 64 bytes to 4 KiB that make up whole 4 KiB pages | `hbf_wr_core` | open | 6 tested, 1 weak, 2 without a test |  |
+| 5.2.4, Table 8 | AxUSER chooses flash, scratchpad or administration; answers repeat the type | `hbf_route` | open | 5 tested, 1 older, 1 without a stored result |  |
+| 5.1, 5.2.1 | UCIe streaming protocol: AXI over UCIe, die-to-die adapter with CRC and retry | `hbf_link_dev`, `ucie_adapter` | open | 5 tested, 3 older, 1 without a stored result, 4 without a test |  |
+| 4.4 | UCIe PHY, 64 lanes at up to 32 GT/s |  | left out |  | Put aside on the user's word (25 December). The adapter ends at the PHY's standard interface; a model of the wires stands in its place. |
+| 4.1, 11.3 | Scratchpad memory in the base die |  | left out |  | Optional and product specific. Its size register reads 0, commands to it are refused with status 0x3. |
+| 5.3.2, Table 8 | Batch hint: reads of one page that belong together are served from one sense | `hbf_rd_sense`, `hbf_rd_port` | open | 3 tested, 3 weak, 1 without a test |  |
+| 5.2.4, 5.3.1 | Answers with the same ID stay in order, others may overtake | `hbf_rd_port`, `hbf_route` | open | 8 tested, 1 older, 1 without a test |  |
+| 5.5, Table 12 | Status of every read: retired, restricted, bad field, lost, corrected, retry, erased, capacity retired, blocked, write pending | `hbf_rd_port`, `hbf_rd_core`, `hbf_blk`, `hbf_therm` | open | 13 tested, 1 without a stored result |  |
+| 5.5, 11.5.1.6 | Read retry at shifted levels, by the base die or by the host | `hbf_rd_sense`, `hbf_rd_core` | open | 7 tested, 1 without a test |  |
+| 5.4.3, Table 12 | A read after a write to the same address gets the new data or status 0xA, never the old data | `hbf_wr_core`, `hbf_route`, `hbf_rd_core` | open | 5 tested, 2 older, 1 without a test |  |
+| 5.4.1, 11.5.2.5 | Collects 4 KiB from any mix of pieces; a time limit set by the host ends an unfinished page with 0x5 | `hbf_wr_core` | tested | 8 tested |  |
+| 11.5.2.4 | Publishes how many 4 KiB units may wait and refuses more with 0x4 | `hbf_wr_core`, `hbf_csr` | open | 5 tested, 1 older, 1 weak |  |
+| 11.5.2.2, 11.5.2.6 | Pages of a block in order: 0x2 for a page already written, 0x6 for one that is skipped | `hbf_wr_core`, `hbf_blk` | open | 10 tested, 1 weak |  |
+| 11.5.2.7 | A failed program is answered with 0x7, everything behind it with 0x6, and the block can be written again from page 0 | `hbf_wr_core`, `hbf_blk` | tested | 8 tested |  |
+| 5.4.1 | The answer to a write comes only after the page is in the flash | `hbf_wr_core` | open | 6 tested, 4 without a stored result |  |
+| 4.4, Table 33 | Error correction for less than one lost bit in 1e16 | `bch_enc`, `bch_dec`, `hbf_ecc_dec` | open | 7 tested, 1 weak |  |
+| 4.4 | Commands and data for the core dies: sense, program, erase, scheduling | `hbf_cmd`, `hbf_rd_sense`, `hbf_wr_core` | tested | 6 tested |  |
+| 4.1, 4.4, 11.5 | Counts the reads of every block, warns the host, lets it read the count | `hbf_blk`, `hbf_csr` | tested | 6 tested |  |
+| 4.1, 11.5.2.8 | Replaces bad blocks by spare ones; without a spare the block is retired and reported | `hbf_blk` | open | 7 tested, 1 weak |  |
+| 5.2.4.7, 11.5.1.8 | Bitmap of retired blocks, also after a loss of power (ADMIN 0x0A) | `hbf_blk`, `hbf_csr`, `hbf_boot` | older | 3 tested, 3 older |  |
+| 11.4 | Wear levelling by the base die or by the host | `hbf_blk` | older | 5 tested, 2 older |  |
+| 5.2.4.6, 11.4.1 | Zones that the host can swap (ADMIN 0x08), erase cycles per zone | `hbf_blk`, `hbf_csr` | older | 4 tested, 4 older |  |
+| 11.5, Table 33 | The host rewrites data every 24 hours or after too many reads; here the old copy stays readable meanwhile | `hbf_blk`, `hbf_wr_core` | open | 2 tested, 2 weak, 1 without a test |  |
+| 4.4, 7.4 | Starts the core dies after power-up, finds factory marks, restores the tables | `hbf_boot` | failed | 7 tested, 1 without a stored result, 1 weak, 1 failed |  |
+| 4.1, 4.4 | Finds failed through-silicon vias and maps spare ones |  | left out |  | Needs the maker's via map and test structures; nothing about them is public. |
+| 5.2.4.1, 5.2.4.2 | Set Feature and Get Feature (0x01, 0x02) | `hbf_csr` | older | 6 older |  |
+| 5.2.4.3, 12.2 | Secure Erase of a channel or of zones (0x03), data in buffers included | `hbf_csr`, `hbf_blk`, `hbf_wr_core` | older | 6 tested, 3 older |  |
+| 5.2.4.4 | Log pages (0x04): health, errors, link errors, telemetry | `hbf_csr`, `hbf_log` | open | 2 tested, 5 older, 1 weak |  |
+| 5.2.4.5, 8.9 | Built-in self test (0x07) |  | left out | 1 older | The command is decoded and refused; the test patterns belong to the maker's memory and wafer test. |
+| Table 9 | UCIe error counters (0x09) | `hbf_csr`, `ucie_adapter` | open | 1 older, 1 weak |  |
+| 5.2.4.8, 5.2.4.9 | Registers through the main band (0x20) | `hbf_csr` | open | 5 older, 1 weak |  |
+| 5.7 | Registers that tell the host dies, planes, pages and the interleaving | `hbf_csr` | older | 1 tested, 2 older |  |
+| 5.9.2, Table 16 | Registers of a channel: capability, control, status, reset, temperature, timers, wear, capacity | `hbf_csr` | older | 12 tested, 3 older |  |
+| 5.9.1, Table 15 | Registers that work before the core supplies are on | `hbf_aon` | open | 8 older, 1 without a test |  |
+| 5.8 | Register access over the UCIe sideband, vendor messages | `hbf_sbreg` | open | 2 tested, 2 older, 1 without a test |  |
+| Table 11 | Interrupt to the host | `hbf_csr`, `hbf_log` | open | 4 older, 1 without a stored result |  |
+| 7.3 | Two reset pins with a glitch filter; a reset loses no page that was answered | `hbf_rst`, `hbf_blk` | open | 5 tested, 1 older, 1 weak |  |
+| 5.9.2.5 | Resets by register: PHY and adapter, link, channel | `hbf_rst`, `hbf_csr` | open | 3 tested, 2 older, 1 weak |  |
+| 7.4, 7.5 | Power-up in eleven steps: voltage list, voltages ready, second reset, start of the dies, READY | `hbf_aon`, `hbf_rst`, `hbf_boot` | failed | 6 tested, 2 older, 1 without a test, 1 failed |  |
+| 5.9.2.3, 5.9.2.4, 7.6 | Orderly stop: finishes what is under way and saves the tables | `hbf_boot`, `hbf_wr_core` | open | 6 tested, 1 older, 1 weak |  |
+| 9.2, Table 34 | Normal, light, severe, shutdown with programmable limits | `hbf_therm` | open | 8 tested, 1 older, 1 weak, 1 without a test |  |
+| 4.5.2, 9.2 | CATTRIP pin and its sticky bit | `hbf_therm`, `hbf_aon` | open | 4 tested, 1 older, 1 without a test |  |
+| 4.1, 8.3 to 8.7 | IEEE 1500 port and direct-access port |  | left out |  | Production test and debug; the wrapper depends on the maker's test plan. |
+| 8.8 | Firmware download |  | left out |  | This base die has no firmware: every function above is a circuit. |
+| 12 | Encryption, power-on erase |  | left out |  | Optional. Secure Erase is built. |
+| 10.1 to 10.3 | 16 x 10.975 mm, four groups of four UCIe modules at one edge |  | part |  | Floor plan only; blocks are laid out one by one. |
+
+## Statements without a full test
+
+| Line | Requirement | Statement | State | What would settle it |
 |---|---|---|---|---|
-| 4.1, 4.3 | 16 channels that work and are clocked independently of each other | `hbf_base_die` | built |  |
-| Table 2, 4 | 3.072 TB/s of user data at speed grade 3: 192 GB/s in every channel | `hbf_rd_core`, `hbf_link_dev` | built |  |
-| Table 4 | Speed grades 1, 2 and 3 (8, 16, 32 GT/s) and 1, 2 or 4 AXI ports per channel | `hbf_link_dev`, `ucie_adapter` | built |  |
-| 4.1, 5.3.1 | Reads of 64 bytes to 4 KiB in steps of 64, inside one page | `hbf_rd_port`, `hbf_rd_core` | built |  |
-| 4.1, 4.6, 5.4.1 | Writes in pieces of 64 bytes to 4 KiB that make up whole 4 KiB pages | `hbf_wr_core` | built |  |
-| 5.2.4, Table 8 | AxUSER chooses flash, scratchpad or administration; answers repeat the type | `hbf_route` | built |  |
-| 5.1, 5.2.1 | UCIe streaming protocol: AXI over UCIe, die-to-die adapter with CRC and retry | `hbf_link_dev`, `ucie_adapter` | built |  |
-| 4.4 | UCIe PHY, 64 lanes at up to 32 GT/s |  | left out | Put aside on the user's word (25 December). The adapter ends at the PHY's standard interface; a model of the wires stands in its place. |
-| 4.1, 11.3 | Scratchpad memory in the base die |  | left out | Optional and product specific. Its size register reads 0, commands to it are refused with status 0x3. |
-| 5.3.2, Table 8 | Batch hint: reads of one page that belong together are served from one sense | `hbf_rd_sense`, `hbf_rd_port` | built |  |
-| 5.2.4, 5.3.1 | Answers with the same ID stay in order, others may overtake | `hbf_rd_port`, `hbf_route` | built |  |
-| 5.5, Table 12 | Status of every read: retired, restricted, bad field, lost, corrected, retry, erased, capacity retired, blocked, write pending | `hbf_rd_port`, `hbf_rd_core`, `hbf_blk`, `hbf_therm` | built |  |
-| 5.5, 11.5.1.6 | Read retry at shifted levels, by the base die or by the host | `hbf_rd_sense`, `hbf_rd_core` | built |  |
-| 5.4.3, Table 12 | A read after a write to the same address gets the new data or status 0xA, never the old data | `hbf_wr_core`, `hbf_route`, `hbf_rd_core` | built |  |
-| 5.4.1, 11.5.2.5 | Collects 4 KiB from any mix of pieces; a time limit set by the host ends an unfinished page with 0x5 | `hbf_wr_core` | built |  |
-| 11.5.2.4 | Publishes how many 4 KiB units may wait and refuses more with 0x4 | `hbf_wr_core`, `hbf_csr` | built |  |
-| 11.5.2.2, 11.5.2.6 | Pages of a block in order: 0x2 for a page already written, 0x6 for one that is skipped | `hbf_wr_core`, `hbf_blk` | built |  |
-| 11.5.2.7 | A failed program is answered with 0x7, everything behind it with 0x6, and the block can be written again from page 0 | `hbf_wr_core`, `hbf_blk` | built |  |
-| 5.4.1 | The answer to a write comes only after the page is in the flash | `hbf_wr_core` | built |  |
-| 4.4, Table 33 | Error correction for less than one lost bit in 1e16 | `bch_enc`, `bch_dec`, `hbf_ecc_dec` | built |  |
-| 4.4 | Commands and data for the core dies: sense, program, erase, scheduling | `hbf_cmd`, `hbf_rd_sense`, `hbf_wr_core` | built |  |
-| 4.1, 4.4, 11.5 | Counts the reads of every block, warns the host, lets it read the count | `hbf_blk`, `hbf_csr` | built |  |
-| 4.1, 11.5.2.8 | Replaces bad blocks by spare ones; without a spare the block is retired and reported | `hbf_blk` | built |  |
-| 5.2.4.7, 11.5.1.8 | Bitmap of retired blocks, also after a loss of power (ADMIN 0x0A) | `hbf_blk`, `hbf_csr`, `hbf_boot` | built |  |
-| 11.4 | Wear levelling by the base die or by the host | `hbf_blk` | built |  |
-| 5.2.4.6, 11.4.1 | Zones that the host can swap (ADMIN 0x08), erase cycles per zone | `hbf_blk`, `hbf_csr` | built |  |
-| 11.5, Table 33 | The host rewrites data every 24 hours or after too many reads; here the old copy stays readable meanwhile | `hbf_blk`, `hbf_wr_core` | built |  |
-| 4.4, 7.4 | Starts the core dies after power-up, finds factory marks, restores the tables | `hbf_boot` | built |  |
-| 4.1, 4.4 | Finds failed through-silicon vias and maps spare ones |  | left out | Needs the maker's via map and test structures; nothing about them is public. |
-| 5.2.4.1, 5.2.4.2 | Set Feature and Get Feature (0x01, 0x02) | `hbf_csr` | built |  |
-| 5.2.4.3, 12.2 | Secure Erase of a channel or of zones (0x03), data in buffers included | `hbf_csr`, `hbf_blk`, `hbf_wr_core` | built |  |
-| 5.2.4.4 | Log pages (0x04): health, errors, link errors, telemetry | `hbf_csr`, `hbf_log` | built |  |
-| 5.2.4.5, 8.9 | Built-in self test (0x07) |  | left out | The command is decoded and refused; the test patterns belong to the maker's memory and wafer test. |
-| Table 9 | UCIe error counters (0x09) | `hbf_csr`, `ucie_adapter` | built |  |
-| 5.2.4.8, 5.2.4.9 | Registers through the main band (0x20) | `hbf_csr` | built |  |
-| 5.7 | Registers that tell the host dies, planes, pages and the interleaving | `hbf_csr` | built |  |
-| 5.9.2, Table 16 | Registers of a channel: capability, control, status, reset, temperature, timers, wear, capacity | `hbf_csr` | built |  |
-| 5.9.1, Table 15 | Registers that work before the core supplies are on | `hbf_aon` | built |  |
-| 5.8 | Register access over the UCIe sideband, vendor messages | `hbf_sbreg` | built |  |
-| Table 11 | Interrupt to the host | `hbf_csr`, `hbf_log` | built |  |
-| 7.3 | Two reset pins with a glitch filter; a reset loses no page that was answered | `hbf_rst`, `hbf_blk` | built |  |
-| 5.9.2.5 | Resets by register: PHY and adapter, link, channel | `hbf_rst`, `hbf_csr` | built |  |
-| 7.4, 7.5 | Power-up in eleven steps: voltage list, voltages ready, second reset, start of the dies, READY | `hbf_aon`, `hbf_rst`, `hbf_boot` | built |  |
-| 5.9.2.3, 5.9.2.4, 7.6 | Orderly stop: finishes what is under way and saves the tables | `hbf_boot`, `hbf_wr_core` | built |  |
-| 9.2, Table 34 | Normal, light, severe, shutdown with programmable limits | `hbf_therm` | built |  |
-| 4.5.2, 9.2 | CATTRIP pin and its sticky bit | `hbf_therm`, `hbf_aon` | built |  |
-| 4.1, 8.3 to 8.7 | IEEE 1500 port and direct-access port |  | left out | Production test and debug; the wrapper depends on the maker's test plan. |
-| 8.8 | Firmware download |  | left out | This base die has no firmware: every function above is a circuit. |
-| 12 | Encryption, power-on erase |  | left out | Optional. Secure Erase is built. |
-| 10.1 to 10.3 | 16 x 10.975 mm, four groups of four UCIe modules at one edge |  | part | Floor plan only; blocks are laid out one by one. |
+| 553 | write_sizes | Whole pages written and read back come through the UCIe adapter, the link core and the flash channel together. | without a test | python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000, with the link that will be built. Expected: 0x0 for every write, every page read back equals what was written, no command lost. |
+| 554 | channels | The die has 16 host channels, each with its own pins and its own data. | weak | Bench tb/hbf_die, `run.py stack NCH=16`, test_stack, also with the hbf_base_die.sv of the layout: traffic on all 16 channels at once, every channel with its own clock. Expected: every line right, each register mark read back from its own channel, RUN = 0xFFFF, READY high. |
+| 589 | rate | The stack of 16 channels delivers 3.072 TB/s of read data. | weak | Bench tb/hbf_die, `run.py stack NCH=16`, test_stack: whole pages read on all channels at the same time; then `run.py whole` with real link and real flash channel. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right. |
+| 607 | grades | A host may use 1, 2 or 4 AXI ports per channel. | weak | Bench tb/link with a host end of 1 and of 2 ports, and bench tb/hbf_top with all commands on port 0, then on ports 0 and 1, addresses of the whole channel. Expected: all data right, at least 48 GB/s per port, no command stuck. |
+| 607 | grades | Speed grade 1: 8 channels at 8 GT/s deliver 0.384 TB/s, 48 GB/s per module. | weak | Bench tb/hbf_die, `run.py link` and `run.py rst` with lclk = 250 MHz and a reference clock of 200 MHz: rate at least 48 GB/s per channel, all resets carried out. |
+| 608 | grades | Speed grade 2: 16 channels at 16 GT/s deliver 1.536 TB/s, 96 GB/s per module. | weak | Bench tb/hbf_die, `run.py link` with lclk = 500 MHz and speed grade 2 in BUCC: whole pages over four ports. Expected: at least 96 GB/s per channel, all time limits right with 2 ns per cycle. |
+| 616 | read_sizes | A page whose pieces are read over all four ports is sensed only once. | weak | tb/hbf: 32 pages as 64 single reads each, beat k over port k mod 4, all at once. Expected: right data and exactly 32 senses. |
+| 786 | always_on | The pins STRAP[3:0] and CHIPID[2:0] reach the die: taken over at the start and readable in register 0x244. | without a test | Bench tb/hbf_die `func`: STRAP = 0x5, CHIPID = 2 at power-up, read 0x244 in every channel, change the pins later, read again, also after RESETBD_n and RESETSB_n. Expected: bits 11:8 = 5 and 14:12 = 2, unchanged. |
+| 816 | cattrip | The temperature sensors of the core dies may raise CATTRIP, too. | without a test | Once a path exists: bench tb/hbf_die `real`, a core die reports a temperature above STT while the base die is cool. Expected: CATTRIP, CES and severe throttling as with the own sensor. Until then write into the register description that `tj` has to include the core dies. |
+| 999 | ucie | The adapter manages the power states of the link (L1, L2). | without a test | Bench tb/ucie/adapter: the partner asks for L1 over the sideband, with and without flits under way. Expected: a defined answer (refused is allowed), the link stays or comes back to Active, no flit is lost, no link error. |
+| 1012 | ucie | The bits for flit format 6 can be read in the UCIe Link Capability register. | without a test | Bench tb/hbf_die `func`: configuration read of the link capability register over the sideband. Expected: the bits for 256-byte latency-optimised flits with optional bytes are 1. |
+| 1435 | write_sizes | A WLAST that does not fit AWLEN is noticed (WLAST marks the last beat of a write). | without a test | tb/hbf_csr (route) and tb/hbf_top: a write with AWLEN = 3 whose WLAST comes with beat 2, and one without WLAST, each followed by a good write. Expected, once it is decided: either 0x3 and nothing programmed, or WLAST documented as ignored; the good write behind it must get 0x0 and its own data. |
+| 1486 | admin_ucie | The numbers are those of the real link: flits, CRC errors, retries, retrainings as they happened. | weak | tb/hbf_die, real or whole: damage five flits one at a time, each only after the one before has been sent again, and ask for 2 retrainings; then read ADMIN 0x09 over the main band and 0x300 to 0x31C over the sideband. Expected: both the same, CRC errors + 5, retries + 5, retrainings + 2, the flit counters not smaller than the beats sent. |
+| 1647 | admin_log | The smart log shows the health counters: reads, corrections, lost pages, failures, erases, spare blocks, time. | weak | tb/hbf_top, at the end of failures, lost_pages and block_counters: ADMIN 0x04 page 0, both beats. Expected: pages read, lost pages, failed programs and erases as counted in the log of the core dies, blocks and cycles as in BLOCKS, SPARE and PECNOW, and no number smaller after a reset. |
+| 1951 | admin_reg | With AxUSER[2] = 0 the always-on registers of table 15 are reached over the main band, with the same values as over the sideband. | weak | tb/hbf_die real: main_reg(mmio=0) reads and writes of all offsets of table 15, compared with the same reads over the sideband, also while flash traffic runs. Expected: same values, writes change only the fields that are RW, offsets from 0x400 on give 0x1. |
+| 2205 | read_sizes | The reads of a page may differ in the low or in the high six bits of the ID; IDs that differ in a single bit do not hold each other up. | weak | tb/hbf, one port, data held back (cfg_rhold): 64 single reads of one page with the IDs k * 256 (k = 0 to 63). Expected: all 64 are taken before the first beat goes out, and the page is sensed once. |
+| 2224 | read_order | A hit is served at once although an older command with another ID still waits at the same port. | without a test | tb/hbf, one port: three pages of one plane (the third has to wait for a buffer), behind them a read with another ID of a page that stands in a buffer of another plane. Expected: its beat in less than 25 cycles; today it comes only when the third page has its buffer. |
+| 2226 | retry | A read with a high number of corrected errors (0x5) can be repeated, by the base die or by the host with a later stage. | without a test | tb/hbf: a page with more wrong cells than CECC_THR at stage 0, read again with ARUSER[8:6] = 1 while it is still in its buffer. Expected: a new sense at stage 1; or a written decision that 0x5 is only a hint and is not repeated. |
+| 2240 | batch | A batch read does not wait for the timer. | weak | tb/hbf, cfg_batch_wait = 500: two regular reads to two pages of one plane, 50 cycles later a batch read to a third page of the same plane. Expected: the first sense less than 30 cycles after the batch read; today it comes only after the 500 cycles. |
+| 2240 | batch | The host sets the waiting time, and it works in the whole channel. | weak | tb/hbf_top: TMR1 = 1 us, then eight regular reads to eight planes and later one batch read. Expected: first sense 1 us after the first regular read, for the batch read within 30 cycles of the read path; with TMR1 = 0 at once. |
+| 2241 | batch | The first regular read behind batch reads ends the batch: it waits for the timer again. | without a test | tb/hbf, cfg_batch_wait = 500: a batch read, 10 and more cycles later regular reads to other planes. Expected: the batch page is sensed within 30 cycles, the regular ones together 500 to 540 cycles after the first of them. |
+| 2244 | batch | A batch read takes along all regular reads that wait, also those of other planes and ports. | weak | tb/hbf, cfg_batch_wait = 500: three regular reads to three pages of one plane, 50 cycles later a batch read to another plane. Expected: the third page is sensed as soon as the first one has been delivered; by reading, it is sensed only about 500 cycles later. |
+| 2270 | write_sizes | A page can also be written with 64 single writes over one port when they come through the UCIe link. | weak | tb/hbf_die, build `link` with the new link and the real channel: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back. |
+| 2305 | raw | A write that follows a read of the same address does not change what this read gets. | without a test | tb/hbf_top with a long cfg_tr: three pages of one plane, so that the read of page P (page 0 of a written block) has to wait for a buffer; after its ARREADY a write to P. Expected: the old contents with 0x0; today 0xA or the new data. |
+| 2529 | bad_blocks | The host is warned before the capacity shrinks: event and interrupt when a plane has used its last spare block, and the register SPARE. | weak | tb/hbf_top, no_spares_left: LOGKIND and IMASK set for the spare blocks, SPARE read after every erase that has failed. Expected: SPARE counts down to 0, one log entry (kind 6, code 0) with the right plane and the interrupt when the last spare block goes, and only after that the first 0x8. |
+| 2607 | sideband | The protocol layer reaches registers of the other die through mailbox registers in the adapter. | without a test | Bench tb/hbf_die `parts` or the adapter bench: write address and trigger of the mailbox over the FDI sideband. Expected: exactly one register request on the wire, and its completion stands in the mailbox. |
+| 2968 | nand_init | The start takes no longer than BUCCAP.TO says (500 ms), also at the size of the product. | failed | At full size (128 planes, 69 blocks of 1,024 pages) with 75 us for a program and 3 ms for an erase: 1.55 ms for a new device, 8.4 ms after an orderly stop, 0.70 ms after a loss of power without one, 0.24 ms after a reset; the test allows 10 % beside the calculation. Run of 14:21 with the layout version of hbf_boot (same function, longer wires); the entry in hbf_boot_tests.json is an older run whose build was stopped. |
+| 2968 | power_up | A full-size channel (128 planes, 69 blocks of 1,024 pages each) starts within BUCCAP.TO = 500 ms. | failed | New device 1.55 ms, contents given up 0.70 ms, after an orderly stop 8.40 ms, warm 0.24 ms, all within 10 % of a calculation (tR 2 us, tPROG 75 us, tERS 3 ms). The layout version has more registers on the way to the core dies, so it is the slower one. In the repository the kept run still shows "failed", because its test has the old formula. |
+| 2971 | stop | A stop at full size (128 planes, 69 blocks of 1,024 pages each) under full write load ends within BUCCAP.TO = 500 ms. | weak | Bench tb/hbf_boot or tb/hbf_top with 128 planes, 69 blocks of 1,024 pages and real flash times: EN = 0 while every plane programs and a rewrite with erase is under way. Expected: SHST = 2 and the copy complete well before 500 ms. |
+| 3088 | nand_init | If the core dies do not answer, the start ends with the bit BUCFS and without RDY; the other channels still come up. | weak | tb/hbf_top, with the masks cfg_mute and cfg_deaf of tb/hbf_boot/tb_hbf_boot.sv:105 between nand_full and the channel: start with all table planes mute, and once with a core-die channel that never gets ready. Expected within BUCCAP.TO: BUCSTS = 2 (BUCFS = 1, RDY = 0), interrupt cause 13, an entry of kind "tables" in the error log, registers answer over both ways, a flash read gets 0xD info 4, nothing hangs; when the core dies answer again, BUCR 10 starts the channel. |
+| 3119 | soft_reset | With the real AXI link core the traffic goes on after every type and after a link error, no credit and no command is lost. | weak | Bench tb/hbf_die, `run.py stack NCH=2` on the present files (it waits in the queue): test_link_bucr and test_link_error with several seeds. Expected: no command lost after type 00, a new session without leftovers after 01, 10 and LinkError. |
+| 3360 | ucie | Hosts with other AXI data widths than 512 bits can be connected. | without a test | Bench tb/link with a host end of 256 and of 1,024 bits: pages and single 64-byte lines, read and written. Expected: all data, IDs and status codes right. |
+| 3366 | ucie | The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message. | without a test | Bench tb/link: decode the flits of the base die with a model written from AoU 0.8 appendix D (sync message first, SYNC in every message, error message after a protocol error). A partner that announces another profile must be refused with a link error. |
+| 3527 | resets | Two resets may follow each other after only 1 us of high level (tRSTH); both are carried out. | weak | Bench tb/hbf_die `rst` and `func`: two pulses of 1 us on RESETSB_n with 1 us of high level between them, reference clock 100 and 200 MHz. Expected: both carried out, the sideband answers after the second, CAUSE = 0, one clean start after RESETBD_n, READY. |
+| 3557 | power_up | READY tells the host that commands over UCIe are possible, so the links are trained by then. | without a test | Decide first. Then bench tb/hbf_die `func`: all channels run, the host end of one or of all links stays down for 100 us. Expected: READY as decided, and RUN, STS and the link register 0x300 show which link is missing. |
+| 4607 | refresh | The base die's own saved tables are written anew before their 24 hours are over. | weak | tb/hbf_boot: `CASE="renewed\|service\|silent" python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 AGE_LG=16`. Expected: with nothing else to save a new copy comes every 2^16 cycles, each on another pair of blocks, and a start from the newest one finds the same tables. Beside it a check that 2^AGE_LG cycles of the product are less than 24 h at the lowest clock. |
+| 4617 | ecc | Not more than 1 wrong bit in 10^16 reaches the host unnoticed or uncorrected, with data 24 hours old at 85 C. | weak | No simulation: the demand has to stand in the product data, and the maker of the core dies has to show it by a measurement (raw rate of every page after MAXPEC cycles, 500,000 reads and 24 h at 85 C). Expected: no page above 7.5e-5; with that tb/hbf_ecc/strength.py gives less than 5.1e-14 of the words lost. If the cells are worse: round two, no. 9 (two check words per page). |
+| 4631 | heat | The host can read the temperature of the stack (0 to 105 C) through the IEEE 1500 instructions. | without a test | Once the port exists: read the instructions TEMPERATURE and CHANNEL_TEMPERATURE over the IEEE 1500 pins while tj goes from 0 to 105 C, also with the UCIe links down. Expected: the value of tj. |
+| 4683 | heat | In severe throttling the host gets no credits until the die is cooler. | weak | Bench tb/hbf_die `link` or `whole` with the real link core: full traffic, tj above STT. Count the credits in the flits to the host (link_lib.py can decode them). Expected: after the last answer no credit for AR, AW and W until CATTRIP falls, then traffic goes on without loss. |
+| 5001 | refresh | The time the core dies hold data with power on and with power off is published by the maker. | without a test | No simulation: a line in the product data (power on: 24 h at 85 C, power off: a number) and a check of the documents that this line is there and agrees with table 33. |
+| 5007 | refresh | The host learns which blocks have to be written anew: status 0x5, an entry in the error log, an interrupt, and maps of all such blocks. | weak | tb/hbf_client, CASE=life as in line 24 of work_hbf_client/jobs.txt (complete channel, 16 planes), with the circuit of today. Expected: after more reads than RDLIM the interrupt comes with cause 4, the log has one entry of kind 4 for each worn block, the map of type 2 names the same blocks, and after their rewrite no block is left with `over`. |
+| 5164 | pending | Units that wait can always be completed, also with 64-byte writes through the UCIe link. | weak | tb/hbf_die, build `link` with the new link and the real channel: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4. |
+| 5184 | write_order | After a page 0 that was refused with 0x4 the later pages of the block are refused until page 0 comes again, with information 1, because no program has failed. | weak | tb/hbf_top with KEEP = 1: in one plane as many rewrites begun and not finished as there are spare blocks, and another block of this plane with LOST_LIMIT lost pages; write its page 0, and page 1 after the answer. Expected: 0x4, then 0x6 with information 1, the old pages still readable; after one of the rewrites is finished page 0 and page 1 again: 0x0. |
+
+## Our reading, and where we leave the specification
+
+| Line | Requirement | | |
+|---|---|---|---|
+| 700 | nand_init | known gap | Table planes that are silent at successive starts, together with up to three table blocks that fail for good, can bring back an old copy of an orderly stop: 5 wrong of 480,272 random lives, each with at least four independent faults. Two silent planes alone could do that too (2 of 238,423 random orders); the repair comes with the merged set of circuits. |
+| 816 | cattrip | our reading | The input `tj` has to contain the temperature of the core dies, too. That is a demand on whoever drives it. |
+| 999 | ucie | to be repaired | L1 and L2 are not built. A partner that asks for them has to be refused, as UCIe provides. Here it gets no answer, and if the PHY itself shows L1 or L2, the FDI shows Retrain without a time limit. The repair (a refusal over the sideband, an end after 8 ms) comes with the merged set of circuits. |
+| 1435 | write_sizes | our reading | WLAST is not looked at: the device end of the link makes it from AWLEN, so a wrong one cannot arrive. |
+| 1586 | admin_erase | our reading | Secure Erase with CT 00 or 01 erases the whole channel, whichever AXI port asks: every port reaches every address, so no part belongs to one port. Whoever wants to erase a part uses zones (CT 10). |
+| 2224 | read_order | different on purpose | A hit waits behind an older command of the same port with another ID. It costs time, not order. Agreed change 8 of `docs/design/round2.md`. |
+| 2226 | retry | our reading | 0x5 is a hint to refresh the block: its data are right. Nobody senses the page again while it stands in a buffer, also not for a read with a later stage. |
+| 2241 | batch | to be repaired | Only with TMR1 > 0: a batch read that gets no page buffer, or stands behind a refused read, waits for the timer instead of ending the wait at once. It costs time, the data are right. Agreed change 1 of `docs/design/round2.md`. |
+| 2305 | raw | different on purpose | A write behind a read of the same page: a read that still waits for a buffer can get the new data, or 0xA. The host waits for the answers to the reads of a block before it writes its page 0 with other contents. Between two ports there is no order before the answer to the write. Agreed change 7 of `docs/design/round2.md`. |
+| 2309 | raw | different on purpose | A read behind a chain of writes of 64 bytes to the same page waits up to 256 cycles and is then refused as a whole with 0xA, because whole pages are compared, not the 64 bytes. The host repeats the read; it never gets wrong data. Point 15 of round two. |
+| 2607 | sideband | our reading | Mailbox registers belong to the host side: nothing in the base die has to read registers of the host. |
+| 3130 | mmio | our reading | TMON.LTMS is read-only, a state that the device sets and clears. Table 16 prints it as writable, the text of the field does not. |
+| 3557 | power_up | our reading | READY and STS.RDY speak for the base die, not for the links: one module that is left unconnected must not hold up the stack. Which link is missing stands in the state of the channel. |
+| 4617 | ecc | asked of others | This is a demand on the flash, not a property of the circuit: no page may have more than 75 wrong cells per million before correction, at the end of its rated rewrites, after 24 h at 85 °C and 500,000 reads of the block. The 512 spare bytes for every page of 4 KiB that hold the check cells are our assumption. |
+| 5007 | refresh | our reading | When a block is written anew is for the host to decide (l. 4990-5012). The base die counts the reads and says which blocks are due; it rewrites only its own tables by itself. |
+| 5184 | write_order | to be repaired | Pages that come after a refused page 0 get information 2 (program failure before) instead of 1 (out of turn). Agreed change 2 of `docs/design/round2.md`. |
+| | planes | different on purpose | A channel has 128 planes: at a read time of 2 us this fills the link. Table 3 has 16 banks per channel (l. 594). With one plane in each, a page per 2 us gives 33 GB/s, so every bank has to hold 8 planes. |
+| | reg_buccap | different on purpose | What the channel can do. TO: the specification prints the reset value 0, which it calls reserved itself (l. 2972-2973). |
+| | reg_bucr | different on purpose | Reset of the channel. The key reads as 0 and is not kept; the type is an ordinary field that a write without the key changes, too, but only the key starts a reset. Table 16 prints R (l. 2897), the section RW (l. 3115): RW, for it could not reset anything otherwise. |
+| | reg_tmon | different on purpose | Heat: light throttling now; CATTRIP was high since power-up. LTMS is printed as RW (l. 3130-3132), but it shows a state that the device sets and clears: a write has no effect. CES is cleared by writing 0. |
+| | reg_fiosz | different on purpose | A quarter of the channel for each port, in 4 KiB; every port reaches the whole channel. The specification prints the reset value 0 for a size that depends on the product. |
+| | reg_vstsz | different on purpose | Telemetry: snapshots of 64 bytes, 16 are kept, one every minute. The specification gives bits 17:16 to the value and to its unit (l. 3224-3225): the unit has them, the value the 14 bits above. |
+| | reg_enc | different on purpose | Entries of the error logs: 32 for the link, 64 for the flash. The table gives it 4 bytes (l. 2908), the section 64 bits, of which the upper half is reserved. |
+| | reg_tmrx | different on purpose | Timers 2 to 15 are not used and read 0. The section speaks of 64 timers, the table has room for 16 (64 bytes, l. 2910). |
+| | reg_lockout | different on purpose | Write 1: the direct access port is dead until the power goes; no reset opens it. Table and section print RO; 8.3.4 lets the host write 0x01 to byte 0 (l. 3767-3768). |
+| | reg_maxpec | different on purpose | Rated program and erase cycles of a block: 50,000. The section says "current maximum" (l. 3295), note 2 of table 33 "static MAXPEC limit" (l. 4625): the static one; the measured one is PECNOW. |
+| | reg_maddr | different on purpose | Where the host sees the MMIO registers in register packets of the sideband, in whole 4 KiB. Bits 11:0 read 0: the space of the registers takes a whole 4 KiB. |

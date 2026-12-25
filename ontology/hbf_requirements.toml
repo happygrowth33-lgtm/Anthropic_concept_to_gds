@@ -1,11 +1,15 @@
 # What the OCP HBF specification v0.7.0 asks of the base die, and where it is met.
-# at      section or table of the specification
-# rtl     modules in rtl/ (hbf/ unless a folder is given)
-# tests   filled in from the engineers' and the verifiers' result files: "file.json#key"
-# state   built | part | out ("why" is then required); coverage.py checks modules and tests
-
-# unfinished  modules that are still being written: what needs them does not count as built
-unfinished = []
+# at          section or table of the specification
+# rtl         modules in rtl/ (hbf/ unless a folder is given)
+# state       part | out: a decision, `why` is then required. Everything else follows from the statements
+# statements  written by ontology/take.py from the traces that a second reader has checked; their texts, tests and stored rows stand in rules/clauses.json
+#
+# [[reading]] at the end of the file: how we read a statement, or where we leave it on purpose
+# [[added]]   a test that was written after the statements were checked. A weak statement, or one without a test, counts as tested as soon as the bench has
+#             this test and it has passed; until then the statement stays what it is and says that its test is on the way
+# statement   its name; kind: reading (the specification leaves a choice or contradicts itself) | deviation (we do it differently, decided) | fault (to be repaired)
+#             | gap (known, very rare, left as it is) | demand (others have to keep it, not the circuit). {{name}} in the text: the value of a metric or a rule
+# later       number of the agreed change in docs/design/round2.md
 
 # ---- host interface ----
 [[need]]
@@ -13,36 +17,43 @@ id = "channels"
 at = "4.1, 4.3"
 text = "16 channels that work and are clocked independently of each other"
 rtl = ["hbf_base_die"]
+statements = ["channels_554", "channels_625", "channels_645", "channels_646", "channels_983", "channels_2654"]
 [[need]]
 id = "rate"
 at = "Table 2, 4"
 text = "3.072 TB/s of user data at speed grade 3: 192 GB/s in every channel"
 rtl = ["hbf_rd_core", "link/hbf_link_dev"]
+statements = ["rate_585", "rate_588", "rate_589", "rate_589_2"]
 [[need]]
 id = "grades"
 at = "Table 4"
 text = "Speed grades 1, 2 and 3 (8, 16, 32 GT/s) and 1, 2 or 4 AXI ports per channel"
 rtl = ["link/hbf_link_dev", "ucie/ucie_adapter"]
+statements = ["grades_607", "grades_607_2", "grades_608", "grades_616", "grades_2768", "grades_2976"]
 [[need]]
 id = "read_sizes"
 at = "4.1, 5.3.1"
 text = "Reads of 64 bytes to 4 KiB in steps of 64, inside one page"
 rtl = ["hbf_rd_port", "hbf_rd_core"]
+statements = ["read_sizes_547", "read_sizes_547_2", "read_sizes_548", "read_sizes_616", "read_sizes_2199", "read_sizes_2199_2", "read_sizes_2201", "read_sizes_2202", "read_sizes_2205"]
 [[need]]
 id = "write_sizes"
 at = "4.1, 4.6, 5.4.1"
 text = "Writes in pieces of 64 bytes to 4 KiB that make up whole 4 KiB pages"
 rtl = ["hbf_wr_core"]
+statements = ["write_sizes_546", "write_sizes_546_2", "write_sizes_553", "write_sizes_612", "write_sizes_1435", "write_sizes_2270", "write_sizes_2270_2", "write_sizes_2270_3", "write_sizes_2447"]
 [[need]]
 id = "types"
 at = "5.2.4, Table 8"
 text = "AxUSER chooses flash, scratchpad or administration; answers repeat the type"
 rtl = ["hbf_route"]
+statements = ["types_1379", "types_1380", "types_1381", "types_1382", "types_1388", "types_1414", "types_1439"]
 [[need]]
 id = "ucie"
 at = "5.1, 5.2.1"
 text = "UCIe streaming protocol: AXI over UCIe, die-to-die adapter with CRC and retry"
 rtl = ["link/hbf_link_dev", "ucie/ucie_adapter"]
+statements = ["ucie_971", "ucie_995", "ucie_999", "ucie_999_2", "ucie_999_3", "ucie_1004", "ucie_1012", "ucie_1014", "ucie_1064", "ucie_1314", "ucie_3357", "ucie_3360", "ucie_3366"]
 [[need]]
 id = "phy"
 at = "4.4"
@@ -62,26 +73,31 @@ id = "batch"
 at = "5.3.2, Table 8"
 text = "Batch hint: reads of one page that belong together are served from one sense"
 rtl = ["hbf_rd_sense", "hbf_rd_port"]
+statements = ["batch_1383", "batch_2199", "batch_2234", "batch_2240", "batch_2240_2", "batch_2241", "batch_2244"]
 [[need]]
 id = "read_order"
 at = "5.2.4, 5.3.1"
 text = "Answers with the same ID stay in order, others may overtake"
 rtl = ["hbf_rd_port", "hbf_route"]
+statements = ["read_order_612", "read_order_1461", "read_order_2214", "read_order_2214_2", "read_order_2217", "read_order_2219", "read_order_2219_2", "read_order_2221", "read_order_2224", "read_order_2224_2"]
 [[need]]
 id = "read_status"
 at = "5.5, Table 12"
 text = "Status of every read: retired, restricted, bad field, lost, corrected, retry, erased, capacity retired, blocked, write pending"
 rtl = ["hbf_rd_port", "hbf_rd_core", "hbf_blk", "hbf_therm"]
+statements = ["read_status_1437", "read_status_2322", "read_status_2325", "read_status_2327", "read_status_2332", "read_status_2335", "read_status_2341", "read_status_2352", "read_status_2380", "read_status_2387", "read_status_2390", "read_status_2401", "read_status_2408", "read_status_5007"]
 [[need]]
 id = "retry"
 at = "5.5, 11.5.1.6"
 text = "Read retry at shifted levels, by the base die or by the host"
 rtl = ["hbf_rd_sense", "hbf_rd_core"]
+statements = ["retry_1389", "retry_2226", "retry_2226_2", "retry_2226_3", "retry_2341", "retry_2380", "retry_5086", "retry_5094"]
 [[need]]
 id = "raw"
 at = "5.4.3, Table 12"
 text = "A read after a write to the same address gets the new data or status 0xA, never the old data"
 rtl = ["hbf_wr_core", "hbf_route", "hbf_rd_core"]
+statements = ["raw_2305", "raw_2305_2", "raw_2305_3", "raw_2305_4", "raw_2305_5", "raw_2307", "raw_2309", "raw_2309_2"]
 
 # ---- writes ----
 [[need]]
@@ -89,26 +105,31 @@ id = "collect"
 at = "5.4.1, 11.5.2.5"
 text = "Collects 4 KiB from any mix of pieces; a time limit set by the host ends an unfinished page with 0x5"
 rtl = ["hbf_wr_core"]
+statements = ["collect_2270", "collect_2276", "collect_2276_2", "collect_2277", "collect_2277_2", "collect_2278", "collect_2477", "collect_5174"]
 [[need]]
 id = "pending"
 at = "11.5.2.4"
 text = "Publishes how many 4 KiB units may wait and refuses more with 0x4"
 rtl = ["hbf_wr_core", "hbf_csr"]
+statements = ["pending_2280", "pending_2452", "pending_2954", "pending_5158", "pending_5164", "pending_5164_2", "pending_5167"]
 [[need]]
 id = "write_order"
 at = "11.5.2.2, 11.5.2.6"
 text = "Pages of a block in order: 0x2 for a page already written, 0x6 for one that is skipped"
 rtl = ["hbf_wr_core", "hbf_blk"]
+statements = ["write_order_2274", "write_order_2285", "write_order_2285_2", "write_order_2442", "write_order_2445", "write_order_2477", "write_order_5145", "write_order_5177", "write_order_5178", "write_order_5181", "write_order_5184"]
 [[need]]
 id = "program_fail"
 at = "11.5.2.7"
 text = "A failed program is answered with 0x7, everything behind it with 0x6, and the block can be written again from page 0"
 rtl = ["hbf_wr_core", "hbf_blk"]
+statements = ["program_fail_2498", "program_fail_2502", "program_fail_2509", "program_fail_2519", "program_fail_2529", "program_fail_2531", "program_fail_5177", "program_fail_5202"]
 [[need]]
 id = "write_answer"
 at = "5.4.1"
 text = "The answer to a write comes only after the page is in the flash"
 rtl = ["hbf_wr_core"]
+statements = ["write_answer_612", "write_answer_1449", "write_answer_1452", "write_answer_1461", "write_answer_2266", "write_answer_2269", "write_answer_2437", "write_answer_2447", "write_answer_2463", "write_answer_2537"]
 
 # ---- flash side ----
 [[need]]
@@ -116,46 +137,55 @@ id = "ecc"
 at = "4.4, Table 33"
 text = "Error correction for less than one lost bit in 1e16"
 rtl = ["hbf_ecc/bch_enc", "hbf_ecc/bch_dec", "hbf_ecc_dec"]
+statements = ["ecc_695", "ecc_695_2", "ecc_696", "ecc_2341", "ecc_2352", "ecc_2380", "ecc_2387", "ecc_4617"]
 [[need]]
 id = "nand_cmd"
 at = "4.4"
 text = "Commands and data for the core dies: sense, program, erase, scheduling"
 rtl = ["hbf_cmd", "hbf_rd_sense", "hbf_wr_core"]
+statements = ["nand_cmd_694", "nand_cmd_694_2", "nand_cmd_698", "nand_cmd_698_2", "nand_cmd_698_3", "nand_cmd_699"]
 [[need]]
 id = "read_count"
 at = "4.1, 4.4, 11.5"
 text = "Counts the reads of every block, warns the host, lets it read the count"
 rtl = ["hbf_blk", "hbf_csr"]
+statements = ["read_count_702", "read_count_702_2", "read_count_5004", "read_count_5006", "read_count_5006_2", "read_count_5007"]
 [[need]]
 id = "bad_blocks"
 at = "4.1, 11.5.2.8"
 text = "Replaces bad blocks by spare ones; without a spare the block is retired and reported"
 rtl = ["hbf_blk"]
+statements = ["bad_blocks_560", "bad_blocks_560_2", "bad_blocks_2527", "bad_blocks_2529", "bad_blocks_2529_2", "bad_blocks_5103", "bad_blocks_5213", "bad_blocks_5217"]
 [[need]]
 id = "reduced"
 at = "5.2.4.7, 11.5.1.8"
 text = "Bitmap of retired blocks, also after a loss of power (ADMIN 0x0A)"
 rtl = ["hbf_blk", "hbf_csr", "hbf_boot"]
+statements = ["reduced_1857", "reduced_1858", "reduced_1899", "reduced_1901", "reduced_1921", "reduced_3310"]
 [[need]]
 id = "wear"
 at = "11.4"
 text = "Wear levelling by the base die or by the host"
 rtl = ["hbf_blk"]
+statements = ["wear_3067", "wear_3069", "wear_3071", "wear_3295", "wear_3304", "wear_4621", "wear_4958"]
 [[need]]
 id = "zones"
 at = "5.2.4.6, 11.4.1"
 text = "Zones that the host can swap (ADMIN 0x08), erase cycles per zone"
 rtl = ["hbf_blk", "hbf_csr"]
+statements = ["zones_1764", "zones_1766", "zones_1811", "zones_1835", "zones_1837", "zones_4964", "zones_4965", "zones_4969"]
 [[need]]
 id = "refresh"
 at = "11.5, Table 33"
 text = "The host rewrites data every 24 hours or after too many reads; here the old copy stays readable meanwhile"
 rtl = ["hbf_blk", "hbf_wr_core"]
+statements = ["refresh_4607", "refresh_4996", "refresh_5001", "refresh_5004", "refresh_5007"]
 [[need]]
 id = "nand_init"
 at = "4.4, 7.4"
 text = "Starts the core dies after power-up, finds factory marks, restores the tables"
 rtl = ["hbf_boot"]
+statements = ["nand_init_560", "nand_init_700", "nand_init_700_2", "nand_init_700_3", "nand_init_2968", "nand_init_3088", "nand_init_3094", "nand_init_3551", "nand_init_3607", "nand_init_5217"]
 [[need]]
 id = "tsv"
 at = "4.1, 4.4"
@@ -169,57 +199,68 @@ id = "admin_feature"
 at = "5.2.4.1, 5.2.4.2"
 text = "Set Feature and Get Feature (0x01, 0x02)"
 rtl = ["hbf_csr"]
+statements = ["admin_feature_1488", "admin_feature_1495", "admin_feature_1520", "admin_feature_1521", "admin_feature_1522", "admin_feature_1565"]
 [[need]]
 id = "admin_erase"
 at = "5.2.4.3, 12.2"
 text = "Secure Erase of a channel or of zones (0x03), data in buffers included"
 rtl = ["hbf_csr", "hbf_blk", "hbf_wr_core"]
+statements = ["admin_erase_1586", "admin_erase_1621", "admin_erase_1622", "admin_erase_1624", "admin_erase_1625", "admin_erase_1625_2", "admin_erase_1627", "admin_erase_5267", "admin_erase_5268"]
 [[need]]
 id = "admin_log"
 at = "5.2.4.4"
 text = "Log pages (0x04): health, errors, link errors, telemetry"
 rtl = ["hbf_csr", "hbf_log"]
+statements = ["admin_log_1647", "admin_log_1648", "admin_log_1648_2", "admin_log_1649", "admin_log_1650", "admin_log_1676", "admin_log_1678", "admin_log_1679"]
 [[need]]
 id = "admin_bist"
 at = "5.2.4.5, 8.9"
 text = "Built-in self test (0x07)"
 state = "out"
 why = "The command is decoded and refused; the test patterns belong to the maker's memory and wafer test."
+statements = ["admin_bist_1697"]
 [[need]]
 id = "admin_ucie"
 at = "Table 9"
 text = "UCIe error counters (0x09)"
 rtl = ["hbf_csr", "ucie/ucie_adapter"]
+statements = ["admin_ucie_1486", "admin_ucie_1486_2"]
 [[need]]
 id = "admin_reg"
 at = "5.2.4.8, 5.2.4.9"
 text = "Registers through the main band (0x20)"
 rtl = ["hbf_csr"]
+statements = ["admin_reg_1627", "admin_reg_1933", "admin_reg_1941", "admin_reg_1951", "admin_reg_1970", "admin_reg_2926"]
 [[need]]
 id = "geometry"
 at = "5.7"
 text = "Registers that tell the host dies, planes, pages and the interleaving"
 rtl = ["hbf_csr"]
+statements = ["geometry_2562", "geometry_2573", "geometry_2576"]
 [[need]]
 id = "mmio"
 at = "5.9.2, Table 16"
 text = "Registers of a channel: capability, control, status, reset, temperature, timers, wear, capacity"
 rtl = ["hbf_csr"]
+statements = ["mmio_2882", "mmio_2926", "mmio_2954", "mmio_3033", "mmio_3038", "mmio_3082", "mmio_3094", "mmio_3111", "mmio_3130", "mmio_3137", "mmio_3189", "mmio_3266", "mmio_3320", "mmio_3770", "mmio_5171"]
 [[need]]
 id = "always_on"
 at = "5.9.1, Table 15"
 text = "Registers that work before the core supplies are on"
 rtl = ["hbf_aon"]
+statements = ["always_on_786", "always_on_2661", "always_on_2662", "always_on_2709", "always_on_2721", "always_on_2744", "always_on_2756", "always_on_2867", "always_on_2926"]
 [[need]]
 id = "sideband"
 at = "5.8"
 text = "Register access over the UCIe sideband, vendor messages"
 rtl = ["hbf_sbreg"]
+statements = ["sideband_2585", "sideband_2598", "sideband_2607", "sideband_2613", "sideband_2619"]
 [[need]]
 id = "irq"
 at = "Table 11"
 text = "Interrupt to the host"
 rtl = ["hbf_csr", "hbf_log"]
+statements = ["irq_2137", "irq_2137_2", "irq_2137_3", "irq_2137_4", "irq_2137_5"]
 
 # ---- clocks, resets, power, heat ----
 [[need]]
@@ -227,31 +268,37 @@ id = "resets"
 at = "7.3"
 text = "Two reset pins with a glitch filter; a reset loses no page that was answered"
 rtl = ["hbf_rst", "hbf_blk"]
+statements = ["resets_771", "resets_3509", "resets_3511", "resets_3524", "resets_3527", "resets_3530", "resets_3769"]
 [[need]]
 id = "soft_reset"
 at = "5.9.2.5"
 text = "Resets by register: PHY and adapter, link, channel"
 rtl = ["hbf_rst", "hbf_csr"]
+statements = ["soft_reset_3112", "soft_reset_3112_2", "soft_reset_3112_3", "soft_reset_3115", "soft_reset_3118", "soft_reset_3119"]
 [[need]]
 id = "power_up"
 at = "7.4, 7.5"
 text = "Power-up in eleven steps: voltage list, voltages ready, second reset, start of the dies, READY"
 rtl = ["hbf_aon", "hbf_rst", "hbf_boot"]
+statements = ["power_up_983", "power_up_2968", "power_up_3494", "power_up_3557", "power_up_3593", "power_up_3602", "power_up_3604", "power_up_3605", "power_up_3607", "power_up_3629"]
 [[need]]
 id = "stop"
 at = "5.9.2.3, 5.9.2.4, 7.6"
 text = "Orderly stop: finishes what is under way and saves the tables"
 rtl = ["hbf_boot", "hbf_wr_core"]
+statements = ["stop_2971", "stop_3074", "stop_3076", "stop_3084", "stop_3088", "stop_3094", "stop_3629", "stop_3629_2"]
 [[need]]
 id = "heat"
 at = "9.2, Table 34"
 text = "Normal, light, severe, shutdown with programmable limits"
 rtl = ["hbf_therm"]
+statements = ["heat_555", "heat_3330", "heat_4631", "heat_4657", "heat_4659", "heat_4667", "heat_4671", "heat_4679", "heat_4683", "heat_4688", "heat_4708"]
 [[need]]
 id = "cattrip"
 at = "4.5.2, 9.2"
 text = "CATTRIP pin and its sticky bit"
 rtl = ["hbf_therm", "hbf_aon"]
+statements = ["cattrip_784", "cattrip_814", "cattrip_816", "cattrip_3133", "cattrip_3607", "cattrip_4649"]
 
 # ---- test, start of firmware, security, outline ----
 [[need]]
@@ -279,3 +326,77 @@ text = "16 x 10.975 mm, four groups of four UCIe modules at one edge"
 rtl = []
 state = "part"
 why = "Floor plan only; blocks are laid out one by one."
+
+# ---- our reading, and where we leave the specification ----
+[[reading]]
+statement = "write_sizes_1435"
+kind = "reading"
+text = "WLAST is not looked at: the device end of the link makes it from AWLEN, so a wrong one cannot arrive."
+[[reading]]
+statement = "read_order_2224_2"
+kind = "deviation"
+text = "A hit waits behind an older command of the same port with another ID. It costs time, not order."
+later = 8
+[[reading]]
+statement = "retry_2226"
+kind = "reading"
+text = "0x5 is a hint to refresh the block: its data are right. Nobody senses the page again while it stands in a buffer, also not for a read with a later stage."
+[[reading]]
+statement = "batch_2241"
+kind = "fault"
+text = "Only with TMR1 > 0: a batch read that gets no page buffer, or stands behind a refused read, waits for the timer instead of ending the wait at once. It costs time, the data are right."
+later = 1
+[[reading]]
+statement = "raw_2305_2"
+kind = "deviation"
+text = "A write behind a read of the same page: a read that still waits for a buffer can get the new data, or 0xA. The host waits for the answers to the reads of a block before it writes its page 0 with other contents. Between two ports there is no order before the answer to the write."
+later = 7
+[[reading]]
+statement = "write_order_5184"
+kind = "fault"
+text = "Pages that come after a refused page 0 get information 2 (program failure before) instead of 1 (out of turn)."
+later = 2
+[[reading]]
+statement = "admin_erase_1586"
+kind = "reading"
+text = "Secure Erase with CT 00 or 01 erases the whole channel, whichever AXI port asks: every port reaches every address, so no part belongs to one port. Whoever wants to erase a part uses zones (CT 10)."
+[[reading]]
+statement = "mmio_3130"
+kind = "reading"
+text = "TMON.LTMS is read-only, a state that the device sets and clears. Table 16 prints it as writable, the text of the field does not."
+[[reading]]
+statement = "power_up_3557"
+kind = "reading"
+text = "READY and STS.RDY speak for the base die, not for the links: one module that is left unconnected must not hold up the stack. Which link is missing stands in the state of the channel."
+[[reading]]
+statement = "ucie_999_3"
+kind = "fault"
+text = "L1 and L2 are not built. A partner that asks for them has to be refused, as UCIe provides. Here it gets no answer, and if the PHY itself shows L1 or L2, the FDI shows Retrain without a time limit. The repair (a refusal over the sideband, an end after 8 ms) comes with the merged set of circuits."
+[[reading]]
+statement = "sideband_2607"
+kind = "reading"
+text = "Mailbox registers belong to the host side: nothing in the base die has to read registers of the host."
+[[reading]]
+statement = "cattrip_816"
+kind = "reading"
+text = "The input `tj` has to contain the temperature of the core dies, too. That is a demand on whoever drives it."
+[[reading]]
+statement = "nand_init_700"
+kind = "gap"
+text = "Table planes that are silent at successive starts, together with up to three table blocks that fail for good, can bring back an old copy of an orderly stop: 5 wrong of 480,272 random lives, each with at least four independent faults. Two silent planes alone could do that too (2 of 238,423 random orders); the repair comes with the merged set of circuits."
+[[reading]]
+statement = "raw_2309_2"
+kind = "deviation"
+text = "A read behind a chain of writes of 64 bytes to the same page waits up to 256 cycles and is then refused as a whole with 0xA, because whole pages are compared, not the 64 bytes. The host repeats the read; it never gets wrong data. Point 15 of round two."
+[[reading]]
+statement = "refresh_5007"
+kind = "reading"
+text = "When a block is written anew is for the host to decide (l. 4990-5012). The base die counts the reads and says which blocks are due; it rewrites only its own tables by itself."
+[[reading]]
+statement = "ecc_4617"
+kind = "demand"
+text = "This is a demand on the flash, not a property of the circuit: no page may have more than {{rber_code:.0f}} wrong cells per million before correction, at the end of its rated rewrites, after 24 h at 85 °C and {{read_limit}} reads of the block. The 512 spare bytes for every page of 4 KiB that hold the check cells are our assumption."
+
+[[added]]
+statement = "write_order_2285_2"
+test = ["tb/hbf_wr/test_hbf_wr.py::last_page"]

@@ -1,0 +1,310 @@
+
+==========================================================================
+floorplan final report_tns
+--------------------------------------------------------------------------
+tns max -26477.80
+
+==========================================================================
+floorplan final report_wns
+--------------------------------------------------------------------------
+wns max -22.50
+
+==========================================================================
+floorplan final report_worst_slack
+--------------------------------------------------------------------------
+worst slack max -22.50
+
+==========================================================================
+floorplan final report_clock_min_period
+--------------------------------------------------------------------------
+clk period_min = 899.14 fmax = 1112.17
+clk_o period_min = 0.00 fmax = inf
+io period_min = 0.00 fmax = inf
+
+==========================================================================
+floorplan final report_checks -path_delay min
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: rst_n_o$_DFF_PN0_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                         50.00  350.00 ^ input external delay
+   201  126.73   60.00    0.00  350.00 ^ rst_n (in)
+                                         rst_n (net)
+                 60.00    0.00  350.00 ^ rst_n_o$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+                                350.00   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                          0.00  300.00   clock reconvergence pessimism
+                                300.00 ^ rst_n_o$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                         28.02  328.02   library removal time
+                                328.02   data required time
+-----------------------------------------------------------------------------
+                                328.02   data required time
+                               -350.00   data arrival time
+-----------------------------------------------------------------------------
+                                 21.98   slack (MET)
+
+
+Startpoint: d_np_data[0] (input port clocked by clk_o)
+Endpoint: u_np_data[0]$_DFF_PN0_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk_o (rise edge)
+                        200.00  200.00   clock network delay (ideal)
+                        100.00  300.00 v input external delay
+     1    0.48   60.00    0.00  300.00 v d_np_data[0] (in)
+                                         d_np_data[0] (net)
+                 60.00    0.00  300.00 v u_np_data[0]$_DFF_PN0_/D (DFFASRHQNx1_ASAP7_75t_R)
+                                300.00   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                          0.00  300.00   clock reconvergence pessimism
+                                300.00 ^ u_np_data[0]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                          4.82  304.82   library hold time
+                                304.82   data required time
+-----------------------------------------------------------------------------
+                                304.82   data required time
+                               -300.00   data arrival time
+-----------------------------------------------------------------------------
+                                 -4.82   slack (VIOLATED)
+
+
+Startpoint: d_nd[0]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by clk')
+Endpoint: d_nd[0] (output port clocked by clk_o)
+Path Group: clk_o
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                  0.00    0.00  800.00 ^ d_nd[0]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+     1    0.45   15.35   43.35  843.35 ^ d_nd[0]$_DFFE_PP_/QN (DFFHQNx1_ASAP7_75t_R)
+                                         _2519_ (net)
+                 15.35    0.00  843.35 ^ _4055_/A (INVx1_ASAP7_75t_R)
+     1   30.00  201.05  104.44  947.80 v _4055_/Y (INVx1_ASAP7_75t_R)
+                                         d_nd[0] (net)
+                201.05    0.00  947.80 v d_nd[0] (out)
+                                947.80   data arrival time
+
+                  0.00  500.00  500.00   clock clk_o (fall edge)
+                        200.00  700.00   clock network delay (ideal)
+                          0.00  700.00   clock reconvergence pessimism
+                        300.00 1000.00   output external delay
+                               1000.00   data required time
+-----------------------------------------------------------------------------
+                               1000.00   data required time
+                               -947.80   data arrival time
+-----------------------------------------------------------------------------
+                                -52.20   slack (VIOLATED)
+
+
+
+==========================================================================
+floorplan final report_checks -path_delay max
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: d_nd_valid$_DFF_PN0_ (recovery check against rising-edge clock clk')
+Path Group: asynchronous
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                        500.00  800.00 ^ input external delay
+   201  148.70   60.00    0.00  800.00 ^ rst_n (in)
+                                         rst_n (net)
+                 60.00    0.00  800.00 ^ d_nd_valid$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+                                800.00   data arrival time
+
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                          0.00  800.00   clock reconvergence pessimism
+                                800.00 ^ d_nd_valid$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                         17.00  817.00   library recovery time
+                                817.00   data required time
+-----------------------------------------------------------------------------
+                                817.00   data required time
+                               -800.00   data arrival time
+-----------------------------------------------------------------------------
+                                 17.00   slack (MET)
+
+
+Startpoint: u_nd[0] (input port clocked by clk)
+Endpoint: d_nd[0]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by clk')
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                        500.00  800.00 ^ input external delay
+     1    0.56   60.00    0.00  800.00 ^ u_nd[0] (in)
+                                         u_nd[0] (net)
+                 60.00    0.00  800.00 ^ d_nd[0]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                                800.00   data arrival time
+
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                          0.00  800.00   clock reconvergence pessimism
+                                800.00 ^ d_nd[0]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+                        -22.50  777.50   library setup time
+                                777.50   data required time
+-----------------------------------------------------------------------------
+                                777.50   data required time
+                               -800.00   data arrival time
+-----------------------------------------------------------------------------
+                                -22.50   slack (VIOLATED)
+
+
+Startpoint: d_nd_valid$_DFF_PN0_
+            (rising edge-triggered flip-flop clocked by clk')
+Endpoint: d_nd_valid (output port clocked by clk_o)
+Path Group: clk_o
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                  0.00    0.00  800.00 ^ d_nd_valid$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+     1    0.62   20.29   49.80  849.80 v d_nd_valid$_DFF_PN0_/QN (DFFASRHQNx1_ASAP7_75t_R)
+                                         _1157_ (net)
+                 20.29    0.00  849.80 v _5260_/A (INVx1_ASAP7_75t_R)
+     1   30.00  263.00  128.00  977.79 ^ _5260_/Y (INVx1_ASAP7_75t_R)
+                                         d_nd_valid (net)
+                263.00    0.00  977.79 ^ d_nd_valid (out)
+                                977.79   data arrival time
+
+                  0.00 1500.00 1500.00   clock clk_o (fall edge)
+                        200.00 1700.00   clock network delay (ideal)
+                          0.00 1700.00   clock reconvergence pessimism
+                       -550.00 1150.00   output external delay
+                               1150.00   data required time
+-----------------------------------------------------------------------------
+                               1150.00   data required time
+                               -977.79   data arrival time
+-----------------------------------------------------------------------------
+                                172.21   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_checks -unconstrained
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: d_nd_valid$_DFF_PN0_ (recovery check against rising-edge clock clk')
+Path Group: asynchronous
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                        500.00  800.00 ^ input external delay
+   201  148.70   60.00    0.00  800.00 ^ rst_n (in)
+                                         rst_n (net)
+                 60.00    0.00  800.00 ^ d_nd_valid$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+                                800.00   data arrival time
+
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                          0.00  800.00   clock reconvergence pessimism
+                                800.00 ^ d_nd_valid$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                         17.00  817.00   library recovery time
+                                817.00   data required time
+-----------------------------------------------------------------------------
+                                817.00   data required time
+                               -800.00   data arrival time
+-----------------------------------------------------------------------------
+                                 17.00   slack (MET)
+
+
+Startpoint: u_nd[0] (input port clocked by clk)
+Endpoint: d_nd[0]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by clk')
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        300.00  300.00   clock network delay (ideal)
+                        500.00  800.00 ^ input external delay
+     1    0.56   60.00    0.00  800.00 ^ u_nd[0] (in)
+                                         u_nd[0] (net)
+                 60.00    0.00  800.00 ^ d_nd[0]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                                800.00   data arrival time
+
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                          0.00  800.00   clock reconvergence pessimism
+                                800.00 ^ d_nd[0]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+                        -22.50  777.50   library setup time
+                                777.50   data required time
+-----------------------------------------------------------------------------
+                                777.50   data required time
+                               -800.00   data arrival time
+-----------------------------------------------------------------------------
+                                -22.50   slack (VIOLATED)
+
+
+Startpoint: d_nd_valid$_DFF_PN0_
+            (rising edge-triggered flip-flop clocked by clk')
+Endpoint: d_nd_valid (output port clocked by clk_o)
+Path Group: clk_o
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00  500.00  500.00   clock clk' (rise edge)
+                        300.00  800.00   clock network delay (ideal)
+                  0.00    0.00  800.00 ^ d_nd_valid$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+     1    0.62   20.29   49.80  849.80 v d_nd_valid$_DFF_PN0_/QN (DFFASRHQNx1_ASAP7_75t_R)
+                                         _1157_ (net)
+                 20.29    0.00  849.80 v _5260_/A (INVx1_ASAP7_75t_R)
+     1   30.00  263.00  128.00  977.79 ^ _5260_/Y (INVx1_ASAP7_75t_R)
+                                         d_nd_valid (net)
+                263.00    0.00  977.79 ^ d_nd_valid (out)
+                                977.79   data arrival time
+
+                  0.00 1500.00 1500.00   clock clk_o (fall edge)
+                        200.00 1700.00   clock network delay (ideal)
+                          0.00 1700.00   clock reconvergence pessimism
+                       -550.00 1150.00   output external delay
+                               1150.00   data required time
+-----------------------------------------------------------------------------
+                               1150.00   data required time
+                               -977.79   data arrival time
+-----------------------------------------------------------------------------
+                                172.21   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_power
+--------------------------------------------------------------------------
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             1.81e-03   3.44e-05   6.28e-07   1.84e-03  46.7%
+Combinational          3.24e-05   1.65e-03   1.44e-07   1.68e-03  42.5%
+Clock                  7.81e-05   3.50e-04   1.23e-08   4.28e-04  10.8%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  1.92e-03   2.03e-03   7.84e-07   3.95e-03 100.0%
+                          48.6%      51.4%       0.0%

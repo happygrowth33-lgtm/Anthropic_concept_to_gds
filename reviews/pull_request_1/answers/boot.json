@@ -1,0 +1,42 @@
+[
+ {
+   "id": "1.6",
+   "state": "repaired now",
+   "where": "rtl/hbf/hbf_boot.sv:596 (ended), :322 (pick_ok), :390 (st_safe), :556 (number), :439",
+   "test": "tb/hbf_boot half_a_stop (8 scenes, new), damaged_newest (8 scenes, new); search of all orders of events: python tb/hbf_boot/protocol.py; planted: \"half a copy of a stop forgotten\" and 8 others around it",
+   "why": "Right. A copy of a stop whose last page fails can be readable all the same, and the channel then went on without a newer one: after the next loss of power the old contents were believed. Now a copy of a stop counts as the newest as soon as its last page has been tried: before run a newer one is written, else fatal; all tries of one stop have the same number, st_safe = 1 only if one was written without a failure. Their stimulus with 1 or 2 failing planes, other table blocks good or dead. A search of all orders of failures, losses of power and resets found two more cases of this kind (the newest copy is damaged while one of a stop is still there), repaired as well at 13:08.",
+   "time": "13:27"
+ },
+ {
+   "id": "1.7",
+   "state": "repaired before",
+   "where": "rtl/hbf/hbf_boot.sv:221 (lone_sd), :322",
+   "test": "tb/hbf_boot last_pair (48 losses of power); planted: \"last pair written by turns of the number\" (the reviewed state), \"planes of the last pair do not take turns\"",
+   "why": "Right for the state of 05:34. Since 07:20 the last pair is written on the plane that does not have the newest copy, whatever its number; with a single plane left it is not overwritten as long as an older copy of a stop could be believed instead.",
+   "time": "12:31"
+ },
+ {
+   "id": "1.8",
+   "state": "repaired now",
+   "where": "rtl/hbf/hbf_boot.sv:773 (t_bad, more); :797, :798, :808 (undone, unchanged)",
+   "test": "tb/hbf_boot reset_forgets_nothing (new), reset_before_run; planted: \"table blocks that have failed forgotten in a reset\", \"erases count twice after a loss of power\", \"erases count twice after a loss of the RAM\", \"cold start forgotten by a reset\"",
+   "why": "Right for t_bad and more: both now outlive a warm reset and are cleared only by a cold start, which reads them from a copy. (Since 19:41 with one exception: if all eight table blocks have failed, a reset tries them once more, because then perhaps only the supply for erase and program was missing.) No fault for undone: it has to outlive the reset, or a cold start that a reset interrupts would be reported as a warm one and the host would never hear that its data are gone; the reset term they propose is one of the planted bugs.",
+   "time": "12:34"
+ },
+ {
+   "id": "2.4",
+   "state": "repaired before",
+   "where": "rtl/hbf/hbf_therm.sv:103 (awake), :113 (cattrip)",
+   "test": "tb/hbf_boot therm/states, cattrip_stays; planted: \"CATTRIP falls in a stop\" (the reviewed state)",
+   "why": "Right for the reviewed commit. Since 05:28 CATTRIP depends on armed only until the first run after a reset (7.4, note: low during the start) and then stays 1 in severe throttling and shutdown (table 34), also when run falls.",
+   "time": "12:38"
+ },
+ {
+   "id": "2.5",
+   "state": "repaired now",
+   "where": "rtl/hbf/hbf_therm.sv:172",
+   "test": "tb/hbf_boot therm/periods (0, 1, 2, 7, 39, 40, 41, 64, 100, 1000; new); planted: \"period 0 goes round to the longest one\" (the reviewed state)",
+   "why": "Right (therm side). THPER = 0 counted as 2**32 cycles and stopped the control for 4.3 s; now 0 counts as 1, and a period that is made shorter than the time already counted takes effect at once. Refusing the value in the register is csr's part.",
+   "time": "12:38"
+ }
+]

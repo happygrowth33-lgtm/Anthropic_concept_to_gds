@@ -103,7 +103,8 @@ module ucie_adapter_rx
                 ref_p <= ref_e;
             end
         end
-    always_ff @(posedge clk) if (r_pl_valid) pl_data <= r_pl_data;
+    // not "if (r_pl_valid)": it comes late, over the wires between the PHY and us, too late for the enables of 2,048 registers. in_v needs rx_open
+    always_ff @(posedge clk) if (rx_open) pl_data <= r_pl_data;
 
     assign rx_idle = !c_v && !pl_flit_cancel;
 

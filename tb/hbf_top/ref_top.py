@@ -14,7 +14,9 @@ OK, ADDR, BUSY, FIELD, UECC, CECC, RETRY, ERASED, RETIRED, SEVERE, PENDW = range
 W_OVER, W_FIELD, W_MANY, W_TIME, W_ORDER, W_PROG, W_SPARE, W_SEVERE, W_VENDOR = 2, 3, 4, 5, 6, 7, 8, 9, 13   # BUSER[5:2]
 FAR = 1 << 60
 ZERO = "0" * 128
-SETTLE = 200        # and its data to the buffer from which reads get them
+SETTLE = 200        # from the arrival of data to the buffer from which reads get them
+DENY = 256          # so long a read waits in hbf_route behind write commands of its port to the same page
+LEAVE = 60          # hbf_wr_dir takes a command every 7 cycles, the ports in turn; two of a port stand in its queue
 
 
 class Read:
@@ -59,6 +61,22 @@ class Unit:
         self.begun = [min((c.t for c in begun if c.p == p), default=None) for p in range(4)]     # first command at each port
         self.status = {(c.status, c.info) for c in begun if c.status is not None}
 
+    def held(self, p, t0, t1):
+        """hbf_route compares pages, not beats: a read waits while a write command for its page stands in the queue of its port, and is
+        refused as a whole after DENY cycles, also where the data have come. One command may stand there for long, because the host has
+        not sent the data of those in front of it, or one follows the other. Seen from outside, a command has left the queue at the
+        latest LEAVE cycles after its own first beat was taken."""
+        since, till = 0, -1
+        for c in sorted((c for c in self.cmds if c.p == p and c.t is not None and c.t < t1), key=lambda c: c.t):
+            leaves = min(t1, c.d[0] + LEAVE if c.d else FAR)
+            if leaves < t0:
+                continue
+            if c.t > till + 1:
+                since = max(c.t, t0)
+            till = max(till, leaves)
+            if till - since >= DENY:
+                return True
+        return False
 
     def known(self):
         """From when on a read has to see this page: per port, see above."""
@@ -96,6 +114,7 @@ class Memory:
         self.was = defaultdict(lambda: [Was("blank", 0)])
         self.block = defaultdict(Block)
         self.open = defaultdict(list)                           # page -> units, in the order of their first command
+        self.settled = 0                                        # the longest time that data had come and were still answered with 0xA
 
     def split(self, page):
         """page of the channel -> block of the host, page of the block"""
@@ -195,7 +214,10 @@ class Memory:
             came = u.came.get(k, FAR)
             if status in (OK, *soft) and data == u.data[k] and came < t1:
                 return None
-            if status == PENDW and came > t0 - SETTLE and data == ZERO:
+            if status == PENDW and data == ZERO and u.held(p, t0, t1):
+                return None
+            if status == PENDW and data == ZERO and came > t0 - SETTLE:
+                self.settled = max(self.settled, t0 - came)
                 return None
         for w in reversed(self.was[page]):
             if w.first > t1 or w.last[p] < t0:

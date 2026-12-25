@@ -259,7 +259,7 @@ module hbf_sbreg
             th.addr = 24'(sc);
             t_data  = sc != SC_OK ? 64'(h) : wr ? '0 : d;        // a request that failed goes back with its header
         end
-        t_head = sb_seal(th, t_data);
+        t_head = th;
     end
 endmodule
 `default_nettype wire

@@ -198,7 +198,13 @@ module tb_stage;
     assign sg_ready = '1;
     logic [1:0] slow;
     always_ff @(posedge clk) for (int t = 0; t < 2; t++) slow[t] <= $urandom_range(999) >= 32'(tile_pm);
-    assign w_ready = ~slow;
+    // Tile B takes words only for a segment that it has, like mac_tile_fp4 (w_ready needs `act`): weight_stage shows them as soon as they lie there,
+    // with a fast memory before the segment.
+    int owed;
+    always_ff @(posedge clk)
+        if (!rst_n) owed <= 0;
+        else        owed <= owed + (sg_valid[1] && sg_ready[1] ? beats_of(int'(sg_units[1])) : 0) - (w_valid[1] && w_ready[1] ? 1 : 0);
+    assign w_ready = ~slow & {owed != 0, 1'b1};
     longint quiet_for, n_i, t_i0, t_i1;             // words from flash, when the first and the last was taken
     string  verdict = "ok";
     // the first result of a group leaves the tile nine cycles after its last word: whom does its slot number mean then?

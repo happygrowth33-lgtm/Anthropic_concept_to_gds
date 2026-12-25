@@ -47,14 +47,17 @@ HBF, HERE = "rtl/hbf", "tb/hbf_boot"
 PKG = [f"{HBF}/hbf_pkg.sv", f"{HBF}/hbf_mgt_pkg.sv"]
 SRC = {"tb_nand_full": PKG[1:] + [f"{HERE}/nand_full.sv", f"{HERE}/tb_nand_full.sv"],
        "tb_nand_pair": PKG[1:] + ["tb/hbf/nand_model.sv", f"{HERE}/nand_full.sv", f"{HERE}/tb_nand_pair.sv"],
-       "tb_hbf_boot": PKG + ["rtl/hbf_ecc/bch_code_pkg.sv", "rtl/hbf_ecc/bch_enc.sv", "rtl/hbf_ecc/bch_dec.sv", f"{HBF}/hbf_fifo.sv",
-                             f"{HBF}/hbf_cmd.sv", f"{HBF}/hbf_pins.sv", f"{HBF}/hbf_boot_pkg.sv", f"{HBF}/hbf_boot_io.sv", f"{HBF}/hbf_boot_tab.sv", f"{HBF}/hbf_boot.sv", f"{HBF}/hbf_therm.sv",
+       "tb_hbf_boot": PKG + ["rtl/hbf_ecc/bch_code_pkg.sv", "rtl/hbf_ecc/bch_enc.sv", "rtl/hbf_ecc/bch_dec_seq.sv", f"{HBF}/hbf_fifo.sv",
+                             f"{HBF}/hbf_cmd.sv", f"{HBF}/hbf_pins.sv", f"{HBF}/hbf_boot_pkg.sv", f"{HBF}/hbf_boot_io.sv", f"{HBF}/hbf_boot_tab.sv", f"{HBF}/hbf_boot.sv", f"{HBF}/hbf_boot_dat.sv", f"{HBF}/hbf_therm.sv",
                              f"{HERE}/nand_full.sv", f"{HERE}/tb_hbf_boot.sv"],
        "tb_hbf_therm": PKG + [f"{HBF}/hbf_therm.sv", f"{HERE}/tb_hbf_therm.sv"]}
 
 
+SHADOW = os.environ.get("SHADOW", "").split()     # finished netlists beside their RTL, every output compared in every cycle
+
+
 def sources(top):
-    return [ROOT / f for f in SRC[top]]
+    return [ROOT / f for f in SRC[top]] + [Path(f) for f in SHADOW]     # lay/host/shadow.py makes them
 
 
 def digest(files):
@@ -80,18 +83,26 @@ def command(*names):
 
 
 def results(xml):
-    """{test: passed, failed or skipped}, simulated ns"""
+    """{test: passed, failed, skipped or known}, simulated ns. known: a test of a known fault has found it (known_* in test_hbf_boot.py), which
+    the simulator's list calls passed; if it does not find it any more it has failed there, and here. A scene of a test: "cuts scene=stop"."""
     tests, ns = {}, 0
     for t in ElementTree.parse(xml).iter("testcase"):
-        tests[t.get("name")] = next((s for tag, s in (("failure", "failed"), ("error", "failed"), ("skipped", "skipped"))
-                                     if t.find(tag) is not None), "passed")
+        tests[t.get("name").replace("/", " ")] = next((s for tag, s in (("failure", "failed"), ("error", "failed"), ("skipped", "skipped"))
+                                     if t.find(tag) is not None), "known" if t.get("name").startswith("known_") else "passed")
         ns += sum(float(p.get("value")) for p in t.iter("property") if p.get("name") == "sim_time_duration")
     return tests, ns
+
+
+def circuit(top):
+    """{file: md5} of the parts under test, as the notes and the news of the layout name them."""
+    return {f.name: hashlib.md5(f.read_bytes()).hexdigest()[:8] for f in sources(top) if re.match(r"hbf_(boot|therm)", f.name)}
 
 
 def keep(passed, failed, made_from, ns=None):
     """One line per command in the list of tests."""
     row = {"passed": passed, "failed": failed, "sources": made_from}
+    if md5 := circuit(SETS[sys.argv[1]][0]):
+        row["md5"] = md5
     if ns:
         row["simulated_ns"] = round(ns)
     with open(RES, "a+") as f:
@@ -135,7 +146,7 @@ def main():
     env = {"RESULTS": str(ROOT / "results"), "COMMAND": command(), "SOURCES": made_from, "WORK": str(build), "KIND": kind,
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
-    plus = ["+verilator+rand+reset+2"] + os.environ.get("PLUS", "").split()
+    plus = [f"+verilator+rand+reset+{0 if SHADOW else 2}"] + os.environ.get("PLUS", "").split()
     if kind in ("nand", "misuse", "full", "wrong"):
         mem = build / "mem.hex"                 # contents for the test of +mem=
         rng = random.Random(1)
@@ -144,7 +155,7 @@ def main():
         plus += [f"+mem={mem}", f"+nandlog={build}/nand.log"]
     case = os.environ.get("CASE")
     if kind not in MISUSE:
-        passed, failed, total = 0, [], 0
+        passed, failed, known, total = 0, [], [], 0
         for seed in range(seeds[0], seeds[-1] + 1):
             xml = build / f"{kind}.xml"
             xml.unlink(missing_ok=True)
@@ -153,9 +164,10 @@ def main():
             tests, ns = results(xml)
             passed, total = passed + sum(s == "passed" for s in tests.values()), total + ns
             failed += [f"{t}, seed {seed}" for t, s in tests.items() if s == "failed"]
+            known += [f"{t} (known fault, round two), seed {seed}" for t, s in tests.items() if s == "known"]
         if not os.environ.get("PLUS") and (not case or len(seeds) > 1):
-            keep(passed, failed, made_from, total)
-        sys.exit(passed == 0 or bool(failed))
+            keep(passed, failed + known, made_from, total)      # a known fault is no success, whoever counts
+        sys.exit(not (passed or known) or bool(failed))
     caught, n_all = 0, MISUSE[kind]
     for n in range(n_all):                      # the simulation must die, with a message of the model
         log = build / f"misuse{n}.log"

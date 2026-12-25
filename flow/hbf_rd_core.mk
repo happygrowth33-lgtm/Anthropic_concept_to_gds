@@ -32,11 +32,19 @@ export ROOM_DENSITY        = 0.75,0.7,0.5
 export POST_RESIZE_TCL     = /proj/flow/room_again.tcl
 export LAYER_PARASITICS_FILE = /proj/flow/long_wires_rc.tcl
 export GPL_TIMING_DRIVEN   = 0
-# clock tree and reserves of the level-2 cores of the write path (strong buffers, ends moved to the nearest last buffer)
+# reserves of the level-2 cores of the write path; the clock by plan
 include /proj/flow/hbf_wr_cores_tree.mk
-# and buffers for the enables of the copied clock gates right behind the tree (measured on hbf_link_dev: 0 slews over the limit after the tree)
+export CLOCK_PORT          = clk
+export CLOCK_PLAN          = /proj/flow/hbf_rd_core_clock.tcl
+export CLOCK_DEPTHS        = /proj/flow/hbf_rd_core_depths.txt
 export PRE_CTS_TCL         = /proj/flow/hbf_rd_core_pre_cts.tcl
+export POST_CTS_TCL        = /proj/flow/hbf_rd_core_post_cts.tcl
+export SKIP_CTS_REPAIR_TIMING = 1
 export PRE_GLOBAL_ROUTE_TCL = /proj/flow/hbf_rd_core_pre_grt.tcl
 # a cell in the middle of a memory has 51 um to the next row (the default ends at 27)
 export DETAIL_PLACEMENT_ARGS = -max_displacement {1100 300}
-export HOLD_SLACK_MARGIN   = 40
+export HOLD_SLACK_MARGIN   = 50
+# clock of the neighbours at the pins, ps after our clock pin (chan's strip counts on 850); clock_sched.tcl fits the branches to it
+export CS_PINS             = 850
+# hold wanted between branches: more than the repair wants (50), so that small errors of the estimate do not cost a delay cell at each of 1,700 registers of the decoders
+export CS_HOLD             = 65

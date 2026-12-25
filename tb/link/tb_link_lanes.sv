@@ -76,7 +76,7 @@ module tb_link_lanes #(
             .link_ready(up[1]), .link_down(), .link_error(bad[1]),
             .csr_valid(1'b0), .csr_ready(), .csr_write(1'b0), .csr_addr('0), .csr_wdata('0), .csr_rdata());
         d2d_model u_d2d (
-            .clk, .rst_n, .cfg_lat(cfg_wire), .cfg_err, .cfg_trdy_pm('0), .cfg_skew('0), .do_retrain(1'b0), .do_linkerror(1'b0),
+            .clk, .rst_n, .cfg_lat(cfg_wire), .cfg_err, .cfg_trdy_pm('0), .cfg_skew('0), .cfg_late(1'b1), .cfg_fill(1'b0), .do_retrain(1'b0), .do_linkerror(1'b0), .cfg_lost(4'hA),
             .lp_valid(lpv), .lp_irdy(lpi), .lp_data(lpd), .lp_stallack(lpsa), .lp_state_req(lpst), .lp_wake_req(lpwk),
             .lp_clk_ack(lpca), .lp_rx_active_sts(lpra), .lp_linkerror(lple),
             .pl_valid(plv), .pl_data(pld), .pl_flit_cancel(plc), .pl_trdy(plt), .pl_stallreq(plsr), .pl_state_sts(plst),

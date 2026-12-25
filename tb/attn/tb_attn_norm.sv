@@ -1,4 +1,4 @@
-// Drain and division alone: attn_norm and attn_gather against a memory with the timing of the rows.
+// Drain and division alone: attn_norm against a memory with the timing of the groups (here four rows each).
 `default_nettype none
 module tb_attn_norm import attn_pkg::*; #(
     parameter int ROWS = 8,
@@ -22,23 +22,26 @@ module tb_attn_norm import attn_pkg::*; #(
     output logic [78+R_W:0]     o_bus           // {last, tag, row, word, 4 x BF16}
 );
     logic [216:0]           mem [ROWS][2][48];
-    logic [ROWS-1:0]        dr_re, re_q;
-    logic                   dr_bank;
+    logic                   dr_v, dr_bank, da_v;
+    logic [R_W-1:0]         dr_row;
     logic [6:0]             dr_addr;
-    logic [ROWS-1:0][216:0] dr, dr_m;
-    logic [NGR-1:0][216:0]  g_dr;
+    logic [216:0]           da;
     always_ff @(posedge clk) if (a_we) mem[a_row][a_bank][a_word] <= a_data;
-    // as in fp8_row: RAM read, then an output register that is zero unless this row was read
-    for (genvar r = 0; r < ROWS; r++) begin : g_r
-        always_ff @(posedge clk) begin
-            re_q[r] <= dr_re[r];
-            dr_m[r] <= dr_re[r] ? mem[r][dr_bank][6'(dr_addr - 7'd16)] : 'x;
-            dr[r]   <= re_q[r] ? dr_m[r] : '0;
+    // as attn_group: register, RAM read, register towards the head; group g takes 2 g cycles more
+    logic [2+2*NGR:0]          p_v;
+    logic [2+2*NGR:0][216:0]   p_d;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) p_v <= '0;
+        else begin
+            p_v <= {p_v[1+2*NGR:0], 1'b0};
+            if (dr_v) p_v[2*NGR-2*(int'(dr_row)/4)] <= 1'b1;
         end
+    always_ff @(posedge clk) begin
+        p_d <= {p_d[1+2*NGR:0], 217'd0};
+        if (dr_v) p_d[2*NGR-2*(int'(dr_row)/4)] <= mem[dr_row][dr_bank][6'(dr_addr - 7'd16)];
     end
-    for (genvar g = 0; g < NGR; g++) begin : g_g
-        attn_gather #(.N(4)) u_g (.clk, .rst_n, .y_v('0), .y('0), .dr(dr[4*g +: 4]), .g_v(), .g_y(), .g_dr(g_dr[g]));
-    end
+    assign da_v = p_v[2+2*NGR];
+    assign da   = p_v[2+2*NGR] ? p_d[2+2*NGR] : '0;
     logic               m_we, m_re, o_last;
     logic [4:0]         m_waddr, m_raddr;
     logic [63:0]        m_wdata, m_rdata;

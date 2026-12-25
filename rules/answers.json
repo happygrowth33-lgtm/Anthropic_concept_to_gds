@@ -1,0 +1,958 @@
+{
+ "1.1": [
+  {
+   "by": "blk",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_csr_job.sv:168",
+    "rtl/hbf/hbf_route.sv:192",
+    "rtl/hbf/hbf_blk.sv:40"
+   ],
+   "tests": [
+    "tb/hbf_csr/test_cmd.py::exchange_waits_for_reads",
+    "tb/hbf_top/test_hbf_top.py::zones_under_reads"
+   ],
+   "test": "tb/hbf_csr exchange_waits_for_reads, tb/hbf_top zones_under_reads (both not mine)",
+   "why": "Right for the state of 05:34. Block side: hbf_blk still exchanges both entries at once, and may, because no read is under way then any more: since 07:19 hbf_csr_job stops new flash reads (rd_hold), gives the first AD_SWAP only after hbf_route and hbf_rd_core have been empty for 15 cycles, and lets reads go on after the last one. The rule stands in the header of hbf_blk now. Old state planted by the owners of both benches (\"exchange does not wait for older reads\", \"zones exchanged under reads that wait\")."
+  },
+  {
+   "by": "top",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_csr_job.sv:168",
+    "rtl/hbf/hbf_route.sv:192",
+    "rtl/hbf/hbf_channel.sv:251"
+   ],
+   "tests": [
+    "tb/hbf_top/test_hbf_top.py::zones_under_reads",
+    "tb/hbf_top/test_hbf_top.py::exchange_cut_short",
+    "tb/hbf_top/test_hbf_top.py::admin_beside_reads"
+   ],
+   "test": "tb/hbf_top zones_under_reads (begins with your stimulus: zone 0 full of 1111.., zone 1 of 2222.., exchange 1, 700, 1600, 2400 and 3100 cycles after the read), exchange_cut_short, admin_beside_reads; planted (its run follows): \"zones exchanged under reads that wait\"",
+   "why": "Right for the state of 05:34. Since 07:23 hbf_csr_job stops new flash reads before it exchanges anything and waits until none is under way in hbf_route and the read core: a read taken before the exchange still gets the old zone, one taken later finds both zones blank (0x7). The test with your stimulus passes on the files of 11:32 as well as on those of today."
+  }
+ ],
+ "1.2": [
+  {
+   "by": "wr",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_wr_dir.sv:624",
+    "rtl/hbf/hbf_wr_dir.sv:692"
+   ],
+   "tests": [
+    "tb/hbf_wr/test_hbf_wr.py::warm_reset",
+    "tb/hbf_wr/test_hbf_wr.py::look",
+    "tb/hbf_wr/test_hbf_wr.py::storm_reads"
+   ],
+   "test": "tb/hbf_wr/warm_reset (new), look, storm_reads",
+   "why": "Right for the state of 05:34 (marks cleared only when a place was freed). Since then every new page sets none[place], and its first beat writes all 64 marks of the word, so nothing of an earlier page or of the time before a reset is shown. warm_reset repeats their stimulus on all 64 places, 3 resets: 64 of 64 reads got the one beat that had come in, 4,032 beats marked 0xA. Memories of the bench start with random contents."
+  }
+ ],
+ "1.3": [
+  {
+   "by": "die",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_aon.sv:165",
+    "rtl/hbf/hbf_aon.sv:167"
+   ],
+   "tests": [
+    "tb/hbf_die/test_rst.py::test_rst_tables",
+    "tb/hbf_die/test_review_rst.py::test_review_100mhz",
+    "tb/hbf_die/test_die.py::test_power_down"
+   ],
+   "test": "tb/hbf_die: rst/test_rst_tables, review/test_review_100mhz, func/test_power_down",
+   "why": "Right for the state of 05:34, repaired after it and before the review reached us: `kept` is taken over only while the word of the host stands and the whole die is not held (volt_ok && !bd_off), so nothing can set it again in the cycles in which the channels are still connected, neither after VOLT_OK = 0 nor after a dip of vdd_ok of one cycle. Their stimulus (word taken back, supplies away, start: KEPT 0 and a cold start) and the dip between two clock edges are in the three tests. Planted and in the list of mutate.py: \"tables believed after the host's word was taken back\", \"tables believed after a loss of power\", \"short dip of the supplies not seen\"."
+  }
+ ],
+ "1.4": [
+  {
+   "by": "wr",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_wr_dir.sv:675",
+    "rtl/hbf/hbf_wr_dir.sv:680"
+   ],
+   "tests": [
+    "tb/hbf_wr/test_hbf_wr.py::late",
+    "tb/hbf_wr/test_hbf_wr.py::rounds",
+    "tb/hbf_wr/test_hbf_wr.py::late_long"
+   ],
+   "test": "tb/hbf_wr/late, rounds, late_long",
+   "why": "Right for the state of 05:34. The place now goes through as many stages as its time (scan4 beside `over`). The old state is planted as a fault (\"time limit hits the page beside it\") and was caught by the test rounds in the complete run of 08:17."
+  }
+ ],
+ "1.5": [
+  {
+   "by": "wr",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_wr_dir.sv:399",
+    "rtl/hbf/hbf_wr_dir.sv:400",
+    "rtl/hbf/hbf_wr_dir.sv:270"
+   ],
+   "tests": [
+    "tb/hbf_wr/test_hbf_wr.py::gone_block",
+    "tb/hbf_wr/test_hbf_wr.py::storm_worn"
+   ],
+   "test": "tb/hbf_wr/gone_block (new), storm_worn (new)",
+   "why": "Right, found by top as well. An answer of hbf_blk that says \"retired\" (0x8 at the OPEN, 0x1 under a page that is being programmed) now sends inv_block out before the host gets its answer. The model of the read path keeps pages in buffers now, and every read from a buffer is judged in all tests. Both tests pass with 4 seeds; the old line is planted as a fault."
+  }
+ ],
+ "1.6": [
+  {
+   "by": "boot",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_boot.sv:596"
+   ],
+   "tests": [
+    "tb/hbf_boot/test_hbf_boot.py::half_a_stop",
+    "tb/hbf_boot/test_hbf_boot.py::damaged_newest"
+   ],
+   "test": "tb/hbf_boot half_a_stop (8 scenes, new), damaged_newest (8 scenes, new); search of all orders of events: python tb/hbf_boot/protocol.py; planted: \"half a copy of a stop forgotten\" and 8 others around it",
+   "why": "Right. A copy of a stop whose last page fails can be readable all the same, and the channel then went on without a newer one: after the next loss of power the old contents were believed. Now a copy of a stop counts as the newest as soon as its last page has been tried: before run a newer one is written, else fatal; all tries of one stop have the same number, st_safe = 1 only if one was written without a failure. Their stimulus with 1 or 2 failing planes, other table blocks good or dead. A search of all orders of failures, losses of power and resets found two more cases of this kind (the newest copy is damaged while one of a stop is still there), repaired as well at 13:08."
+  }
+ ],
+ "1.7": [
+  {
+   "by": "boot",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_boot.sv:221"
+   ],
+   "tests": [
+    "tb/hbf_boot/test_hbf_boot.py::last_pair"
+   ],
+   "test": "tb/hbf_boot last_pair (48 losses of power); planted: \"last pair written by turns of the number\" (the reviewed state), \"planes of the last pair do not take turns\"",
+   "why": "Right for the state of 05:34. Since 07:20 the last pair is written on the plane that does not have the newest copy, whatever its number; with a single plane left it is not overwritten as long as an older copy of a stop could be believed instead."
+  }
+ ],
+ "1.8": [
+  {
+   "by": "boot",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_boot.sv:773"
+   ],
+   "tests": [
+    "tb/hbf_boot/test_hbf_boot.py::reset_forgets_nothing",
+    "tb/hbf_boot/test_hbf_boot.py::reset_before_run"
+   ],
+   "test": "tb/hbf_boot reset_forgets_nothing (new), reset_before_run; planted: \"table blocks that have failed forgotten in a reset\", \"erases count twice after a loss of power\", \"erases count twice after a loss of the RAM\", \"cold start forgotten by a reset\"",
+   "why": "Right for t_bad and more: both now outlive a warm reset and are cleared only by a cold start, which reads them from a copy. (Since 19:41 with one exception: if all eight table blocks have failed, a reset tries them once more, because then perhaps only the supply for erase and program was missing.) No fault for undone: it has to outlive the reset, or a cold start that a reset interrupts would be reported as a warm one and the host would never hear that its data are gone; the reset term they propose is one of the planted bugs."
+  }
+ ],
+ "1.9": [
+  {
+   "by": "blk",
+   "state": "no fault",
+   "where": [
+    "rtl/hbf/hbf_blk_eng.sv:425",
+    "rtl/hbf/hbf_blk_eng.sv:746",
+    "rtl/hbf/hbf_blk.sv:33"
+   ],
+   "tests": [
+    "tb/hbf_blk/test_hbf_blk.py::page_0_refused",
+    "tb/hbf_blk/test_hbf_blk.py::write_path_out_of_order"
+   ],
+   "test": "tb/hbf_blk/test_hbf_blk.py page_0_refused (new), write_path_out_of_order",
+   "why": "The behaviour is as described, but it is meant: `failed` says \"page 0 has to come again\", and the next accepted page 0 clears it. Until then the old contents are read as before and lost pages count (seen in the test; a read never gives a block up any more). With the proposed repair (entry unchanged after 0x4) page 1 of the refused contents goes behind the old page 0 with status 0 if the block had one page, and the repeated page 0 then erases it: data loss. Exactly this is planted as a fault now, twice (both reasons for 0x4), and caught by page_0_refused. Apart from that the write path has one page 0 per plane at most (assertion w_two)."
+  }
+ ],
+ "1.10": [
+  {
+   "by": "blk",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_blk_look.sv:106",
+    "rtl/hbf/hbf_blk_eng.sv:563",
+    "rtl/hbf/hbf_blk.sv:195"
+   ],
+   "tests": [
+    "tb/hbf_blk/test_hbf_blk.py::two_lost_pages",
+    "tb/hbf_blk/test_hbf_blk.py::lost_once_more",
+    "tb/hbf_blk/test_hbf_blk.py::lost_pages_all_at_once"
+   ],
+   "test": "tb/hbf_blk/test_hbf_blk.py two_lost_pages (new), lost_once_more, lost_pages_all_at_once",
+   "why": "Right for the state of 05:34. Since 07:18 lost pages go through a list to the engine, which counts one per step and reads the count behind the write of the step before; a read never gives a block up (ue_retire is 0), a weak block is given up once, at its next page 0. Test with their stimulus: limit 1 to 3, limit-2 and limit-1 pages lost before, two more 1 to 4 cycles apart on both core-die channels: always counted twice, given up once. Planted (second page dropped while the first one waits; only one counts; the same one counts every time) and caught."
+  }
+ ],
+ "1.11": [
+  {
+   "by": "blk",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_blk_rdc.sv:82",
+    "rtl/hbf/hbf_blk_rdc.sv:79"
+   ],
+   "tests": [
+    "tb/hbf_blk/test_hbf_blk.py::limit_lowered",
+    "tb/hbf_blk/test_hbf_blk.py::counters",
+    "tb/hbf_blk/test_hbf_blk.py::reported_at_the_end_of_the_scale"
+   ],
+   "test": "tb/hbf_blk/test_hbf_blk.py limit_lowered (new), counters, reported_at_the_end_of_the_scale",
+   "why": "Right for the state of 05:34. Since 07:15 a count above the limit is reported again with every 64th read, and at its end the counter goes round in its last 64 values. So a lowered limit, a report that found the list full and a count at the end of the scale all show within 64 reads. NOTE: their stimulus (5 senses, limit 1, three reads) still shows 0x0 three times; the 60th read is the one that is reported, later ones get 0x5/1. That is meant (64 of 500,000 reads): a report with every read would take up to a quarter of the engine's time. Planted (reported once only) and caught."
+  }
+ ],
+ "1.12": [
+  {
+   "by": "csr",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_route.sv:368",
+    "rtl/hbf/hbf_route_join.sv:54"
+   ],
+   "tests": [
+    "tb/hbf_csr/test_route.py::flush_behind_the_last_answer"
+   ],
+   "test": "tb/hbf_csr route/flush_behind_the_last_answer (new), rule a_clean in tb_hbf_csr.sv; planted: \"last beats of reads come out behind a flush\", \"last answers of writes come out behind a flush\"",
+   "why": "Right: with nothing under way but two beats in the output queue, a flush of one cycle threw only one of them away. A flush now ends only when these queues are empty, too (two cycles more at most). My random test had one-cycle flushes, but never in this state. Their second remark (a command dispatched in the cycle of the flush edge) is no fault: it is counted from the next cycle on (fl_none, am_v, lc_v, stick in hbf_route_ord), so the flush waits for it and its answer is thrown away."
+  }
+ ],
+ "1.13": [
+  {
+   "by": "top",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_csr.sv:521",
+    "rtl/hbf/hbf_channel.sv:265"
+   ],
+   "tests": [
+    "tb/hbf_top/test_hbf_top.py::settings_beside_reads"
+   ],
+   "test": "tb/hbf_top settings_beside_reads (new), assertion a_cfg in tb/hbf_top/tb_hbf_top.sv; planted (its run follows): \"settings of the reads change under them\"",
+   "why": "Right against errata R15: the settings went out with fl_idle alone. Wrong data could not be shown: since 09:31 a command is answered only when its page is complete, so the read core is only some cycles behind (by reading), and the test passes on the old wiring, too. Now they change only when nothing is under way in the read core either, and an assertion watches it."
+  }
+ ],
+ "1.14a": [
+  {
+   "by": "csr",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_csr.sv:204"
+   ],
+   "tests": [],
+   "test": "python tb/hbf_csr/run.py sizes (new)",
+   "why": "PL_LG = 8 with LB_W = 6 (16,384 blocks, 64 GiB) is no size of this channel: the brief and the specification have 128 planes per channel, 32 GiB, and the window of the block states has room for 8,192. Range: PL_LG 4 to 8, PL_LG + LB_W at most 13, at most 32 zones; 256 planes with 32 blocks each are supported and in the regression. A wrong size stops at elaboration since 05:49, after the state they looked at. New: a test that 4 wrong sizes are refused and 3 right ones pass, and the range stands at the parameter. The default of the package is 7, not 8."
+  }
+ ],
+ "1.14b": [
+  {
+   "by": "csr",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_log.sv:116"
+   ],
+   "tests": [],
+   "test": "python tb/hbf_csr/run.py sizes (new)",
+   "why": "As 1.14a: 13 bits are enough for the 8,192 blocks of the largest channel, more stop at elaboration with the message of the module, also with BLK_LG = 9, where nothing was said before."
+  }
+ ],
+ "1.15": [
+  {
+   "by": "blk",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_blk_eng.sv:648",
+    "rtl/hbf/hbf_blk_eng.sv:182"
+   ],
+   "tests": [
+    "tb/hbf_blk/test_hbf_blk.py::jobs"
+   ],
+   "test": "tb/hbf_blk/test_hbf_blk.py jobs",
+   "why": "Right for the state of 05:34, found here as well by the same test. Since 07:17 a block without contents that is released stays marked as empty. The old state is planted as a fault now and jobs catches it with the message of the review (\"plane 3: block .. is empty already\"). The failures they counted in results/hbf_blk_tests.json are rows of runs on older files; the file is cleaned with my final runs."
+  }
+ ],
+ "2.1": [
+  {
+   "by": "top",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_rd_port.sv:156",
+    "rtl/hbf/hbf_rd_sense.sv:142"
+   ],
+   "tests": [
+    "tb/hbf/test_hbf_read.py::throttle_severe",
+    "tb/hbf_top/test_hbf_top.py::refused_then_shutdown"
+   ],
+   "test": "tb/hbf throttle_severe (your ten refused bursts, then severe at four distances), tb/hbf_top refused_then_shutdown (new: ten refused reads and ten refused writes, then tj = 220); planted (their run follows): \"door shut on commands that are refused anyway\", \"read port shuts its door before a channel that wants to stop\"",
+   "why": "Right, and reproduced on the files of 11:32 with your numbers (shst stays 1, idles 0111100). In severe heat the ports of the read core shut their own ARREADY while hbf_route stood there with an offer that it must not take back. The read core has no door of its own any more: it takes the command and refuses it with 0x9; the door of the channel is that of hbf_route. The stop ends, the tables are saved, the next start loads them."
+  }
+ ],
+ "2.2": [
+  {
+   "by": "csr",
+   "state": "no fault",
+   "where": [
+    "rtl/hbf/hbf_route.sv:170"
+   ],
+   "tests": [
+    "tb/hbf_csr/test_route.py::severe"
+   ],
+   "test": "tb/hbf_csr route/severe (16 rounds of random traffic; all ports low, sideband read answered, everything answered after the end); tb/hbf_top heat (owner top) for the whole channel",
+   "why": "Specification 9.2, l. 4679-4684, asks for exactly this: all commands in flight are completed (regularly or with 0x9), then the AXI ready signals go low \"until CATTRIP signal goes low\", and \"the credits to the host shall not be given until the system comes out of severe throttling mode\". It is not permanent: the counter is cleared as soon as severe is 0 and the ports are open one cycle later; their stimulus held 102.5 C for ever. The host is not locked out from the state: all registers answer over the sideband (note 2 of table 34: only maintenance), and CATTRIP is a pin."
+  },
+  {
+   "by": "top",
+   "state": "no fault",
+   "where": [
+    "rtl/hbf/hbf_route.sv:170"
+   ],
+   "tests": [
+    "tb/hbf_top/test_hbf_top.py::refused_then_shutdown"
+   ],
+   "test": "tb/hbf_top heat, refused_then_shutdown (last part)",
+   "why": "The specification asks for it: the device halts all operations by taking the AXI ready signals low until CATTRIP falls, and gives no credits. Commands under way are answered before that (0x9 is for them). The registers can be read over the sideband all the time, and the ports open again as soon as severe has ended. The hanging test `heat` had two other causes: finding 2.1, and commands of the old bench that waited for a ready that rightly did not come."
+  }
+ ],
+ "2.3": [
+  {
+   "by": "wr",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_wr_pln.sv:204"
+   ],
+   "tests": [
+    "tb/hbf_wr/test_hbf_wr.py::lend_busy",
+    "tb/hbf_wr/test_hbf_wr.py::jobs",
+    "tb/hbf_wr/test_hbf_wr.py::storm_faults"
+   ],
+   "test": "tb/hbf_wr/lend_busy, jobs, storm_faults",
+   "why": "Right for the state of 05:34 (known here since 05:27). A loan is only chosen when its plane is free; until then nothing new begins on that plane and all others go on. lend_busy: a loan waits for a plane that erases for 30 us, then for one that the read path keeps for 30 us; 45 and 56 pages of the other planes are written in the meantime. The old state is planted as a fault and was caught by lend_busy at 08:17."
+  }
+ ],
+ "2.4": [
+  {
+   "by": "boot",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_therm.sv:103"
+   ],
+   "tests": [
+    "tb/hbf_boot/test_hbf_therm.py::states",
+    "tb/hbf_boot/test_hbf_boot.py::cattrip_stays"
+   ],
+   "test": "tb/hbf_boot therm/states, cattrip_stays; planted: \"CATTRIP falls in a stop\" (the reviewed state)",
+   "why": "Right for the reviewed commit. Since 05:28 CATTRIP depends on armed only until the first run after a reset (7.4, note: low during the start) and then stays 1 in severe throttling and shutdown (table 34), also when run falls."
+  },
+  {
+   "by": "top",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_therm.sv:98"
+   ],
+   "tests": [
+    "tb/hbf_top/test_hbf_top.py::refused_then_shutdown",
+    "tb/hbf_top/test_hbf_top.py::reset_before_ready"
+   ],
+   "test": "tb/hbf_top heat, refused_then_shutdown (CATTRIP rises and falls again in the stopped channel), reset_before_ready (CES); block tests by boot",
+   "why": "Right for the state of 05:34. Since then (boot) CATTRIP and CES only ask whether the channel has been up once since the reset, not whether it runs now: they stay in the shutdown, in a stop and with EN = 0."
+  }
+ ],
+ "2.5": [
+  {
+   "by": "boot",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_therm.sv:172"
+   ],
+   "tests": [
+    "tb/hbf_boot/test_hbf_therm.py::periods"
+   ],
+   "test": "tb/hbf_boot therm/periods (0, 1, 2, 7, 39, 40, 41, 64, 100, 1000; new); planted: \"period 0 goes round to the longest one\" (the reviewed state)",
+   "why": "Right (therm side). THPER = 0 counted as 2**32 cycles and stopped the control for 4.3 s; now 0 counts as 1, and a period that is made shorter than the time already counted takes effect at once. Refusing the value in the register is csr's part."
+  },
+  {
+   "by": "csr",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_therm.sv:166",
+    "rtl/hbf/gen_csr.py"
+   ],
+   "tests": [
+    "tb/hbf_boot/test_hbf_therm.py::periods"
+   ],
+   "test": "tb/hbf_boot therm/periods (owner boot, ten periods from 0 to 1,000)",
+   "why": "Right. Repaired where the subtraction was: hbf_therm now regulates with every period, 0 counts as 1, and a step that takes 40 cycles is never begun twice. So there is no forbidden value, and the register goes on to take all 24 bits. I looked at the other settings of the heat control as well: hbf_therm bears any order of RTT, LTT and STT, and THGAP.MAX = 0 is what it says, no gap."
+  }
+ ],
+ "2.6": [
+  {
+   "by": "csr",
+   "state": "no fault",
+   "where": [
+    "rtl/hbf/hbf_csr_regs.sv:198"
+   ],
+   "tests": [
+    "tb/hbf_csr/test_regs.py::every_bit",
+    "tb/hbf_csr/test_cmd.py::reset_command"
+   ],
+   "test": "tb/hbf_csr regs/every_bit (keyless words by both ways), cmd/reset_command (only the key starts a reset)",
+   "why": "Specification l. 3111-3121: only the field BUCRC [31:8] \"shall return the value 0x0 when read\"; UCRST [1:0] is an ordinary RW field with reset value 0. A write without the key has \"no functional effect\": it changes the field that can be read back and starts nothing, and the type of a reset is always the one written together with the key. Over the main band a write without the key is refused (0x3) and changes nothing. Our own words in errata R13 (\"reading gives 0\") were too short; corrected there at 12:43."
+  }
+ ],
+ "2.7": [
+  {
+   "by": "top",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_rd_port.sv:160",
+    "rtl/hbf/hbf_wr_in.sv:114"
+   ],
+   "tests": [
+    "tb/hbf_top/test_hbf_top.py::read_codes",
+    "tb/hbf_top/test_hbf_top.py::write_codes"
+   ],
+   "test": "tb/hbf codes, anything; tb/hbf_top read_codes, write_codes (each of the six bits, bursts of 1 and 64 beats); planted: \"address inside a beat read as the one below\" in both lists (caught by codes; the run of the channel follows)",
+   "why": "Right: 4.1 and 5.3.1 rule 4 allow only addresses on 64 bytes, and the low bits were dropped without a word. Now 0x3 at every beat, and nothing is sensed or collected. Both channel tests fail on the files of 11:32."
+  },
+  {
+   "by": "wr",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_wr_in.sv:114"
+   ],
+   "tests": [
+    "tb/hbf_wr/test_hbf_wr.py::fields",
+    "tb/hbf_wr/test_hbf_wr.py::storm_plain"
+   ],
+   "test": "tb/hbf_wr/fields (9 commands more), storm_plain and all other storm tests",
+   "why": "Right for writes, too: AWADDR[5:0] was dropped. Such a command gets 0x3/0 now, its beats are swallowed, nothing of it reaches the page that waits. fields tries each of the six bits, 0x17, a whole page at 0x3F, and one above the capacity as well (0x3 goes before 0x1); the random tests mix such commands in. The old state is planted as a fault."
+  }
+ ],
+ "2.8": [
+  {
+   "by": "die",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_rst.sv:133",
+    "rtl/hbf/hbf_rst.sv:159",
+    "rtl/hbf/hbf_base_die_ch.sv:279"
+   ],
+   "tests": [
+    "tb/hbf_die/test_rst.py::test_rst_pairs",
+    "tb/hbf_die/test_review_rst.py::test_review_200mhz",
+    "tb/hbf_die/test_review_rst.py::test_review_100mhz",
+    "tb/hbf_die/test_die.py::test_second_bucr"
+   ],
+   "test": "tb/hbf_die: rst/test_rst_pairs (new), review/test_review_200mhz, test_review_100mhz, func/test_second_bucr (new)",
+   "why": "Half right. Second BUCR: right, their stimulus (type 10 again during the answer time) gave two resets, the second one after the host was back at work. A request that comes before the resets end is now served by the pass under way; a stronger type takes over with a full answer time of its own; what this pass does not cover is carried out afterwards. A pin or a loss of supplies has always cleared a waiting request (bd_off). Skew of k_type: no fault: the type is loaded in the cycle in which the request rises, stands still from then on, and hbf_rst looks at it one cycle after it has seen the edge; all benches delay every synchronised bit by a cycle at random (HBF_CDC_RANDOM), and the planted fault \"type taken before all its bits are there\" shows that they would see it. Limit: an equal or weaker second BUCR does not lengthen the answer time, so its own answer over the main band is not certain."
+  }
+ ],
+ "2.9a": [
+  {
+   "by": "die",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_base_die_fdi.sv:75",
+    "rtl/hbf/hbf_base_die_fdi.sv:84"
+   ],
+   "tests": [
+    "tb/hbf_die/test_parts.py::test_parts_fdi_core",
+    "tb/hbf_die/test_parts.py::test_parts_fdi_slow"
+   ],
+   "test": "tb/hbf_die: parts/test_parts_fdi_core (new, 468 cases, with the bring-up controller of the real link core), parts/test_parts_fdi_slow (new, 468, a partner that takes its time)",
+   "why": "Right: when the adapter was cut off in the one cycle of the handshake, pl_rx_active_req fell before lp_rx_active_sts. It now stays until the link layer has answered. The same gap was there, not named by the review, for pl_clk_req, pl_wake_ack and pl_inband_pres; closed as well. The bench cuts the adapter off in every single cycle of a start and checks the rules of the FDI. Planted: \"wish for the receiver taken back\", \"... stays after an error\", \"wish for the clock taken back\", \"answer to the wake-up taken back\", \"presence taken back\"."
+  }
+ ],
+ "2.9b": [
+  {
+   "by": "csr",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_csr_job.sv:114"
+   ],
+   "tests": [
+    "tb/hbf_csr/test_cmd.py::link_lost_before_a_job_is_taken"
+   ],
+   "test": "tb/hbf_csr cmd/link_lost_before_a_job_is_taken (new, 24 rounds: remapping and Secure Erase); planted: \"flush waits for a job that is not taken\", \"second answer after a job taken late\"",
+   "why": "First half right: while the block management did not take the job the flush waited for the answer, up to 2**20 cycles; now the answer is given up at once. Second half as decided, no fault: a command that has been taken completely is carried out to its end although the link is gone, as every write is. An offer cannot be taken back, and stopping between two pairs would leave the host with an unknown part of the list; now it is all or, before the first offer, nothing. Register JOB shows when it is over. Written into the header."
+  }
+ ],
+ "2.9c": [
+  {
+   "by": "csr",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_aon.sv:165",
+    "rtl/hbf/hbf_base_die_ch.sv",
+    "rtl/hbf/hbf_channel.sv:264"
+   ],
+   "tests": [
+    "tb/hbf_die/test_rst.py::test_rst_marks",
+    "tb/hbf_top/test_hbf_top.py::reset_before_ready",
+    "tb/hbf_csr/test_regs.py::things_that_happen"
+   ],
+   "test": "tb/hbf_die test_rst_marks and review_rst (owner die); tb/hbf_top reset_before_ready, planted: \"LOCKOUT forgotten with a reset before the first start is over\" (owner top); tb/hbf_csr regs/things_that_happen for my part",
+   "why": "Right, for LOCKOUT, the log, JOB.ERASE and TMON.CES of hbf_therm. The wire was made from tables_ok (\"the tables are not valid\"), which only hbf_boot needs. Now hbf_boot keeps cold, and the three others get first: it falls when the channel has been out of its reset for 128 cycles, so it is 0 before any later reset begins. My first proposal (a level that changes in the reset) was not enough: my modules clear these registers all through a reset, not only in the cycle after it. Die found that with the real hbf_csr behind the real hbf_aon and built it differently (errata 13:42). The port comments in hbf_csr, hbf_csr_regs, hbf_csr_job and hbf_log now state the rule; their function is unchanged."
+  },
+  {
+   "by": "die",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_aon.sv:167",
+    "rtl/hbf/hbf_base_die_ch.sv:271",
+    "rtl/hbf/hbf_base_die_ch.sv:288"
+   ],
+   "tests": [
+    "tb/hbf_die/test_rst.py::test_rst_marks",
+    "tb/hbf_die/test_review_rst.py::test_review_200mhz",
+    "tb/hbf_die/test_die_real.py::test_real_marks"
+   ],
+   "test": "tb/hbf_die: rst/test_rst_marks (new), review/test_review_200mhz and _100mhz (part `marks`, real hbf_csr), real/test_real_marks (new, real channel: passed 14:57, seed 1: LOCKOUT, CES and the log stay through BUCR 10 before and after RDY, RESETBD_n and RESETSB_n, and are 0 after a loss of the supplies, also if the first start afterwards is cut short after 95 to 140 ns)",
+   "why": "Right, and wider than they say: the first reset after EVERY power-up lost LOCKOUT, CES and the log, also with the tables ready, because `fresh && cold` clears as long as the reset lasts and `cold` changed only during it. The first proposal of csr (a second level, also changed during the reset) had the same fault: 6 of 44 answers wrong in `marks`. Now `lived` rises while the channel lives (echo `awake` after 128 of its cycles, hbf_log needs 64), is not touched by any reset, and falls at once, also without a clock, when the supplies are in doubt. csr.json describes the part of the registers."
+  }
+ ],
+ "2.9d": [
+  {
+   "by": "die",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_base_die_ch.sv:152",
+    "rtl/hbf/hbf_base_die_ch.sv:202",
+    "rtl/hbf/hbf_base_die_ch.sv:311",
+    "rtl/hbf/hbf_rst.sv:159"
+   ],
+   "tests": [
+    "tb/hbf_die/test_die.py::test_heat",
+    "tb/hbf_die/test_die.py::test_bucr",
+    "tb/hbf_die/test_die.py::test_random",
+    "tb/hbf_die/test_die_link.py::test_link_bucr"
+   ],
+   "test": "tb/hbf_die/cdc.py (on the repaired files, 14:09: 3,867 flip-flops of a die with two channels, 243 kinds of crossings, none without a method, 17 of 17 planted holes found); func/test_heat, test_bucr, test_random; stack/test_link_bucr (passed on the files of 06:57; the run on the repaired files follows)",
+   "why": "Four points. (1) raw shutdown: same clock, other reset; no harm was possible, because every reset of the channel takes the adapter along, but it now goes through the gate of the channel like everything else. (2) link state behind the gate of the adapter only: harmless for the same reason (a reset of the link takes the adapter along), now gated by its own `on` as well. (3) events 10 / 11 out of three synchronisers: repaired before: an event is told only when all three are on again, from which of them had been off in between, so a cycle more or less at either edge cannot make one; the benches delay each bit at random. (4) type 00 after a fixed answer time: no fault but the contract of 7.3 and 5.9.2.5: type 00 resets PHY and adapter only, the host stops its traffic first; type 01 is there for a link with commands under way and waits for them (test_bucr_with_commands). With the real link core on both sides several resets of type 00 in a row lose no credit (test_link_bucr)."
+  }
+ ],
+ "3.1a": [
+  {
+   "by": "adapter",
+   "state": "repaired now",
+   "where": [
+    "rtl/ucie/ucie_adapter_rx.sv:130",
+    "rtl/ucie/ucie_adapter_tx.sv:266"
+   ],
+   "tests": [
+    "tb/ucie/adapter/test_ucie_adapter.py::number_zero",
+    "tb/ucie/adapter/test_ucie_adapter.py::false_numbers"
+   ],
+   "test": "tb/ucie/adapter/number_zero, false_numbers",
+   "why": "Right: the distance of 0 was calculated like that of 255, so an Ack of 0 released 253..255 although nobody had confirmed them. An Ack or Nak with the number 0 now says nothing and is counted in n_crc_err. Their stimulus is in number_zero: half of the acknowledgements say 0 while each flit around the change from 255 to 1 gets lost once; every flit arrives, reference and counters agree. The Python reference had the same gap and is corrected. Only a broken or foreign partner sends 0, ours never does. Planted and caught: \"window: the number 0 taken for the one before 1\"."
+  }
+ ],
+ "3.1b": [
+  {
+   "by": "adapter",
+   "state": "repaired now",
+   "where": [
+    "rtl/ucie/ucie_adapter_rx.sv:125",
+    "rtl/ucie/ucie_adapter_rx.sv:182"
+   ],
+   "tests": [
+    "tb/ucie/adapter/test_ucie_adapter.py::number_zero"
+   ],
+   "test": "tb/ucie/adapter/number_zero",
+   "why": "Right. A flit whose CRC fits and that says Ack 0 is still taken, because its own number is right, but its acknowledgement does not count (3.1a). A plain flit that calls itself 0 is treated like one with a wrong CRC: cancelled, asked for again at once, counted. What a receiver does with a number that does not exist the texts we have do not say (the UCIe sections the review names are not among them); dropping and counting is our choice for the safe side. Planted and caught: \"receiver: a flit that calls itself 0 not asked for\"; \"counters: the number 0 not counted\"."
+  }
+ ],
+ "3.2a": [
+  {
+   "by": "adapter",
+   "state": "repaired now",
+   "where": [
+    "rtl/ucie/ucie_adapter_sb.sv:130",
+    "rtl/ucie/ucie_adapter_sb.sv:123",
+    "rtl/ucie/ucie_adapter_sb.sv:149"
+   ],
+   "tests": [
+    "tb/ucie/adapter/test_ucie_adapter.py::data_as_message",
+    "tb/ucie/adapter/test_ucie_adapter.py::sideband_bits",
+    "tb/ucie/adapter/test_ucie_adapter.py::sideband_losses",
+    "tb/ucie/adapter/test_ucie_adapter.py::garbled_capabilities"
+   ],
+   "test": "tb/ucie/adapter/data_as_message, sideband_bits, sideband_losses, garbled_capabilities",
+   "why": "Half right. Credits: no fault. The bit flips on the wire, and the PHY behind it cuts the 64-bit groups into packets with the same received opcode (rtl/ucie/ucie_sideband_rx.sv:93), so both sides of the RDI count the same packets; the review (and my PHY model until today) flipped the bit behind that cut, where it cannot happen. Cutting by the message code instead would lose credits. A header that gains the bit swallows the next message and is dropped with it: that is repeated, nothing stays out of step. Read as a message: right, the data behind a header that has lost the bit could be taken for a Req.Active. Now nothing behind a header with wrong parity is believed until the last 64 bits, read as a header, are sound and bring no data; dropped, counted in n_sb_err, credit returned, the sender repeats. hbf_sbreg_mux (3.2b) has the same rule. Two wrong bits pass every parity; that matters only for the capabilities: if they do not fit, they are asked for once more and believed the second time in a row (found today by random numbers, test garbled_capabilities). sideband_bits: each bit of each message wrong once, the link comes up after a repeat, one credit per packet. Planted and caught: \"sideband: data behind a damaged header taken for a message\"; \"sideband: the doubt ends with the next packet, whatever it is\"; \"sideband: the doubt never ends\"; \"sideband: the doubt lasts longer than it has to\"."
+  }
+ ],
+ "3.2b": [
+  {
+   "by": "die",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/hbf_sbreg_mux.sv:133",
+    "rtl/hbf/hbf_sbreg_mux.sv:158",
+    "rtl/hbf/hbf_sbreg_host.sv:108"
+   ],
+   "tests": [
+    "tb/hbf_die/test_parts.py::test_parts_sideband",
+    "tb/hbf_die/test_die.py::test_sideband_packets",
+    "tb/hbf_die/test_die.py::test_sideband_errors",
+    "tb/hbf_die/test_die.py::test_sideband_order"
+   ],
+   "test": "tb/hbf_die: parts/test_parts_sideband (new, 1,043 cases), func/test_sideband_packets, test_sideband_errors, test_sideband_order (new)",
+   "why": "Half right. Credits: no fault: the bit turns on the wire, the PHY behind it cuts the packets by the same received opcode and gives one credit for each, so PHY, multiplexer and adapter count the same packets (3.2a says the same). Data taken for a packet: right. Behind a header with wrong parity nothing is believed any more until the last 64 bits, read as a header, are sound and bring no data, or until a sound access with 32-bit data (its last word is 0) proves the cut; dropped, reported as event 9, credits returned. What can still happen is that small numbers which are written look like headers for ever: the NPU end therefore sends one message without data after an access that got no answer, then the order is back (H_ORDER). The adapter behind the multiplexer never sees such packets. Planted: \"data behind a damaged header taken for a packet\", \"opcode believed although the parity is wrong\", \"order believed again too early\", \"whoever only reads waits for ever\", \"no order after an access without an answer\"."
+  }
+ ],
+ "3.3": [
+  {
+   "by": "adapter",
+   "state": "repaired before",
+   "where": [
+    "rtl/ucie/ucie_adapter_lsm.sv:304",
+    "rtl/ucie/ucie_adapter_lsm.sv:140",
+    "rtl/ucie/ucie_adapter_lsm.sv:326"
+   ],
+   "tests": [
+    "tb/ucie/adapter/test_ucie_adapter.py::old_answer",
+    "tb/ucie/adapter/test_ucie_adapter.py::late_answer",
+    "tb/ucie/adapter/test_review_adapter.py::lost_request",
+    "tb/ucie/adapter/test_ucie_adapter.py::retrain_and_losses"
+   ],
+   "test": "tb/ucie/adapter/old_answer, late_answer, lost_request, retrain_and_losses",
+   "why": "Right for the state of 05:34, repaired at 09:45 (the review of the base die had found it, too): an answer that comes while the RDI is not Active is ignored. Against one that comes later the PHY has a rule: after a Retrain it shows Active only when the sideband of both directions is empty. Their stimulus is the new test old_answer; assertion and test are new today. Planted and caught: \"link: an answer that comes during a Retrain counts for the next request\"."
+  }
+ ],
+ "3.4": [
+  {
+   "by": "link",
+   "state": "repaired now",
+   "where": [
+    "rtl/link/hbf_link_cfg.sv:84"
+   ],
+   "tests": [
+    "tb/link/test_link.py::link_lost",
+    "tb/link/test_link.py::bring_up"
+   ],
+   "test": "tb/link/link_lost (4 states of the FDI, masks written before), bring_up, assertion a_down in tb_link.sv; planted: \"LinkError not seen\", \"a disabled link not seen\", \"software can mask errors and hold requests\"",
+   "why": "Right, for both ends and also for the new device end. hbf_link_cfg now finds the loss itself in pl_state_sts: LinkError at any time, LinkReset, Disabled, L2 or Reset once the link has been Active; Retrain and L1 are no loss. link_down follows within 4 cycles at both ends. Software can read register 0x0C but no longer write it, so link_error cannot be hidden either. Their stimulus (0x7FC written to 0x0C, then LinkError) passes; with the old state planted the die's end stays ready, as they say. Run against the model of the NPU's end and, since 12:52, against the original core at the NPU: all pass."
+  }
+ ],
+ "3.5": [
+  {
+   "by": "link",
+   "state": "repaired now",
+   "where": [
+    "rtl/link/hbf_link_rxq.sv:166"
+   ],
+   "tests": [],
+   "test": "tb/link/page_in_single_writes (new), many_open_writes, with WR_MO = 128 and 32; planted: \"no more than 32 open writes\"",
+   "why": "First half: right for the state of 05:34; the die has passed WR_MO = 128 since, and the new device end has no limit at all, the parameter has no function there. All 64 single writes of a page per port are at the base die (addresses and data) before the first answer comes, answers 5,000 cycles late, also with WR_MO = 32. Second half: the slave-side lists of 32 entries (RP*_S_*_MO_CNT) only hold requests when software switches on the core's check of response IDs (registers 0x34 + 0x18 p, bit 22, off after reset); software can no longer write these four registers, so the lists never hold a request. Run against the model of the NPU's end and, since 12:52, against the original core at the NPU: all pass."
+  }
+ ],
+ "3.6": [
+  {
+   "by": "adapter",
+   "state": "repaired now",
+   "where": [
+    "rtl/ucie/ucie_adapter_lsm.sv:252",
+    "rtl/ucie/ucie_adapter_lsm.sv:176"
+   ],
+   "tests": [
+    "tb/ucie/adapter/test_ucie_adapter.py::vendor_message_lost"
+   ],
+   "test": "tb/ucie/adapter/vendor_message_lost",
+   "why": "Right: one lost vendor message left a direction with plain UCIe flits for good, and only num_mode showed it. The link now waits for that message as well, asks for it again every SB_REPEAT, and takes the partner for one of another make only SB_HOLD (4 ms) after its capabilities. Not right is that the CRC no longer fits then: the receiver tells numbered from plain flits by itself, no data were wrong; what was missing is the protection against vanished and doubled flits. Planted and caught: \"link: goes on without the vendor message of the partner\"; \"link: missing vendor message not asked for\"; \"link: waits for the vendor message up to the time limit\"; \"link: wait for the vendor message begins before the capabilities are there\"; \"link: every repeat of the capabilities lengthens the wait for the vendor message\"."
+  }
+ ],
+ "3.7": [
+  {
+   "by": "adapter",
+   "state": "repaired before",
+   "where": [
+    "rtl/ucie/ucie_adapter_tx.sv:143",
+    "rtl/ucie/ucie_adapter_tx.sv:121",
+    "rtl/ucie/ucie_adapter_tx.sv:268"
+   ],
+   "tests": [
+    "tb/ucie/adapter/test_ucie_adapter.py::last_flits",
+    "tb/ucie/adapter/test_review_adapter.py::timer_starts_once",
+    "tb/ucie/adapter/test_ucie_adapter.py::nak_at_the_time_out"
+   ],
+   "test": "tb/ucie/adapter/last_flits, timer_starts_once, nak_at_the_time_out",
+   "why": "Right for the state of 05:34, where their run of last_flits fails; repaired at 05:07 in the working clone, of which that commit still held an older copy: the timer is set back in the cycle in which it fires. No flit was ever wrong, a repeat was started and counted twice. The formal proof then found a rest of the same kind: a Nak in the last cycle before the time-out started the repeat, too, and the timer once more one cycle later; repaired today at 13:55, with a test for exactly that cycle, and proven on the final file for all times, also at the real size (formal/formal.json), while the file before fails. The assertion is new today: a repeat right behind another begins only for a Nak that came in between. So their stricter rule, never two in a row, is not taken over: such a Nak may start the repeat again. Planted and caught: \"repeat: started twice by the timer\"; \"repeat: begins once more when the timer runs out in the cycle in which a Nak starts it\"."
+  }
+ ],
+ "4.1": [
+  {
+   "by": "npu",
+   "state": "repaired before",
+   "where": [
+    "rtl/weight_stage.sv:244"
+   ],
+   "tests": [
+    "tb/test_stage.py::writes_held_back"
+   ],
+   "test": "tb/stage/run.sh +shape=4 +close_pm=0 +late=20 +hold=20 (their stimulus, group only stored) and +early=1 +lots=2 +hold=60 (stored and delivered); in push_new also tb/test_stage.py writes_held_back, planted: \"word read back before it is written\"",
+   "why": "Right for the state of 05:34, repaired at 06:54 in another way: when the read-back of a group begins, only the last word of the group can still stand at the write port; r_wait remembers that and the last read waits until the word is gone. The rule looks at the port, not at the state of the stream, so it covers S_STORE, S_BOTH and the last beat of a group; the assertion compares the two addresses in every simulation. Reviewed file: 68 wrong words in 200 groups when stored only, 200 in 400 when stored and delivered. Today's file: 0 in both, 0 in 40 runs with random stalls over all four group shapes, 0 in 6 runs in front of the real controller, which closed the write port for up to 555 cycles. Speed is the same in both files (254.9 GB/s, one 256-byte word per cycle). The two copies in wip/ of the reviewed commit had the fault, engine_repo and tile4 have the same repair."
+  }
+ ],
+ "4.2": [
+  {
+   "by": "npu",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf_rd_lane.sv:331"
+   ],
+   "tests": [],
+   "test": "tb/stage/lane.sh rtl/hbf_rd_lane.sv +mode=0 (their stimulus: P=\"-GLATER_LG=3 -GROUNDS_LG=3\" +mode=0 +pages=6 +lat=20), +mode=1, +mode=4; four faults planted around this line, all caught; push_new: tb/run.py channel, 12 of 12",
+   "why": "Right. Their six pages: given up one by one every 512 ns up to 3,323 ns, now all in the same round, last beat at 1,244 ns. 100 pages: 892.6 us before, 15.2 us now. The version pushed at 08:33 cured this case but opened another one: any retry started the wait again, so a page that gets \"retry\" and \"not now\" in turns was asked for without end (2,436 questions in 2 ms, never given up) and kept the others waiting. Now only the end of a page starts the wait again, and a page that is given up for \"not now\" does not count."
+  }
+ ],
+ "4.3": [
+  {
+   "by": "npu",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf_rd_lane.sv:305"
+   ],
+   "tests": [],
+   "test": "tb/stage/lane.sh rtl/hbf_rd_lane.sv +mode=2 (pages 1 to 3 and 8, also alone with +first=<p> +pages=1), +mode=3 (random answers on every beat); planted: page lost and to be refreshed together",
+   "why": "Right, also in the version of 08:33: pages 1 to 3 of the test reported both events. A page now has exactly one verdict, the worst of its 64 beats: lost, later, retry, good. Only a good page can ask for a refresh. A lost page reports the final error, never the code of a beat that says \"not now\"."
+  }
+ ],
+ "4.4": [
+  {
+   "by": "npu",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf_rd_lane.sv:306"
+   ],
+   "tests": [],
+   "test": "tb/stage/lane.sh rtl/hbf_rd_lane.sv +mode=2 (pages 4, 5, 8, 11), +mode=4 (their stimulus for ever), +mode=3; planted: retry before later",
+   "why": "Right, also in the version of 08:33: one beat with \"retry\" and 63 with \"blocked\" was asked for eight times at once and reported as 0x4 after 4.6 us. Now \"not now\" goes first: the whole page waits, comes again from the first read level on and keeps all seven retries. If the block never ends it is given up after one waiting time with the real status (0x9). Random answers on every beat: 43 errors in 300 pages before, 0 in 10,200 pages now."
+  }
+ ],
+ "4.5": [
+  {
+   "by": "npu",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbm/hbm_rows.sv:308",
+    "rtl/hbm/hbm_cols.sv:416"
+   ],
+   "tests": [
+    "tb/hbm/test_ctrl.py::reset_forgets_everything"
+   ],
+   "test": "tb/hbm/x_start.py (four-state simulation of the netlist, as cells and as gates), tb/hbm/test_ctrl.py reset_forgets_everything; planted in tb/hbm/mutate.py: \"last rows of the streams outlive a reset\"",
+   "why": "Right for both. Netlist of this morning's files: the first row command has unknown bits and none of the 84 requests is ever answered; with a reset only in hbm_rows the first column command does the same. Repaired: no unknown control output, all answered in cycle 355. In silicon pv_wr and pv_sid are harmless, because the counter behind them starts at \"long ago\" and every distance fits; w_at and r_at can disturb rows and refreshes until each stream has opened its first row. All other registers without a reset are only read behind a valid bit that has one. The whole suite with random start values: 20 of 20 (one pseudo-channel)."
+  }
+ ],
+ "5.1": [
+  {
+   "by": "main",
+   "state": "repaired before",
+   "where": [
+    "model/package_model.py:91",
+    "model/explore.py"
+   ],
+   "tests": [],
+   "test": "python3 model/package_model.py --check",
+   "why": "Right for 7d29c18: the part of M4's key/value cache that HBM does not hold stood nowhere. It is counted since commit 3d981e5 (09:27 UTC, before the review arrived): 5.12 GB per request at 294K tokens, 655 GB for 128 requests, 2,182 of 2,199 GB (99.2 %) of the four stacks. 192 requests do not fit into four stacks, the smallest package for them has six. Their numbers for the fill (94.7 % for 128 requests) are lower than ours because they leave out the spare blocks. Reading the cache is in the step (205.9 MB for 128 requests, 0.01 %). Still open: the writes of new cache blocks are not in the step."
+  }
+ ],
+ "5.2": [
+  {
+   "by": "main",
+   "state": "open",
+   "where": [
+    "model/package_model.py",
+    "model/step/"
+   ],
+   "tests": [],
+   "test": "none yet; planned: own rows in results/whole_step.json",
+   "why": "Right: the rewrites for read disturb are not in the model. Own calculation: 2,810 erases per second and stack, at any moment 8.4 planes erase and 54 program, 99.6 % of M4's layers meet at least one. The programs cost more than the erases, which the finding does not say. Without a plan the loss is 43 to 48 % of the rate; if the rewrites run in the pause between two steps it is 0 to 6 %, so the outcome is a question of scheduling, and nothing in the circuit does this scheduling yet. The blocks of the base die have 1,024 pages, not 256, which makes it worse and shortens the life (see 'lifetime' in our own review of the same day)."
+  }
+ ],
+ "5.3": [
+  {
+   "by": "main",
+   "state": "repaired now",
+   "where": [
+    "model/flash_order.py",
+    "model/package_model.py"
+   ],
+   "tests": [],
+   "test": "python3 model/package_model.py --check: 107 runs, none left out, rate at most 2.2 % off, 0.30 % on average; fails above 3 %",
+   "why": "Half right. The check did leave out 45 of 101 rows without saying so; now every stored run is compared. The lower rate at 3 us was measured correctly, but its cause is the order in which the test bench had stored the experts (every part began on the same plane), not the circuit and not the flash: stored in the order in which they are read, one channel reaches 174.8 GB/s (M4) and 174.9 GB/s (V4.1-Flash) at 3 us with 128 planes, 0 wrong results, which is the limit of the planes (2.80 TB/s per stack). The model now knows the order and predicts all variants. The bandwidth in explore.py is not computed with 2 us when 3 us is asked for; the remaining fixed 2.0 changes the result by 0.01 tokens per second."
+  }
+ ],
+ "5.4": [
+  {
+   "by": "main",
+   "state": "open",
+   "where": [
+    "model/package_model.py"
+   ],
+   "tests": [],
+   "test": "none yet for the three together",
+   "why": "Partly right. The 1,098 to 52,771 cycles are the longest wait of single commands under a load that always keeps 32 blocks waiting, so most of it is their own queue, not a pause of the data. Calculated through: M4 loses nothing, V4.1-Flash 4 to 9 %, because its layers are short. What stands: the tile, the controller and the ring have never run together, and the model did not carry this loss. It becomes a named correction of the whole-step model, and the common bench is on the list."
+  }
+ ],
+ "5.5": [
+  {
+   "by": "main",
+   "state": "repaired now",
+   "where": [
+    "model/package_model.py:79",
+    "model/whole_step.py"
+   ],
+   "tests": [],
+   "test": "own recalculation of the step, reviews/2026-12-25_own_roofline_review.md",
+   "why": "Partly right. (a) 'Six to eight times too low' is wrong: M4's draft model computes its seven positions in one pass (report of M4, section on speculative decoding), its layers are read once. Only the output matrix was counted for 8 instead of 15 positions, 0.8 % of the rate. (b) Right: fixed weights lie in one of two dies and the traffic between the dies was missing; with copies on both dies M4 loses 2.6 % and V4.1-Flash about 7 %. (c) 4.16 accepted tokens per step is a published simulation (arXiv 2612.09588), M4's own report measures 4.23 to 4.42. (d) Without a draft model M4 gives 7.8 tokens per second and user, as they say; we now name that number."
+  }
+ ],
+ "5.6": [
+  {
+   "by": "main",
+   "state": "repaired before",
+   "where": [
+    "model/package_model.py",
+    "model/explore.py"
+   ],
+   "tests": [],
+   "test": "python3 model/package_model.py --check (power within 0.6 % in 16 runs of the HBM part)",
+   "why": "Was right for 7d29c18. In commit 3d981e5 (09:27 UTC) 287 W were added: HBM at rest 67 W, FP8 units 192 W, wires on the dies 28 W. Error correction is only 6 to 8 W. Base die, buffers, network and vector units are still missing, so every power number now carries the words 'at least'."
+  }
+ ],
+ "6.1": [
+  {
+   "by": "sign",
+   "state": "repaired now",
+   "where": [
+    "flow/drop.tcl:16",
+    "flow/busy.tcl:18",
+    "flow/all.sh"
+   ],
+   "tests": [],
+   "test": "lay/sign/ir/old_group.sh: the layout of the review, once with the power of the rows (lay/sign/ir/old_group/drop_1.json), once as before (drop_2.json, the planted fault: the report names pe_row_fp4 under macros_without_power, and flow/judge.py keeps the block open)",
+   "why": "Right: the timing model of a row knows no power, so 1.06 mW of glue logic were analysed instead of 786.6 mW (32 rows x 24.55 mW + 1.06, TT 0.70 V, 1.0 GHz, new data on every bus in every cycle). Recomputed on the same layout: at the pins of the rows 4.0 mV on VDD and 4.3 mV on VSS (before: 0.0); worst place 5.1 mV and 5.4 mV as before, because that place is in the glue logic, not at the rows. So the method was wrong and the grid is not collapsing: 10.5 mV on both supplies together, 1.5 % of 0.70 V. Not in this number: the drop inside a row, and M7 and everything above (taken as ideal straps every 4.35 um). Every block gets this step by itself now and shows the sum with the drop inside its macros. Sign-off of the group at three corners was missing, as the review says: the new run pe_group_fp4_asap7_1000_v2 writes it, it is still in the queue."
+  }
+ ],
+ "6.2": [
+  {
+   "by": "sign",
+   "state": "repaired now",
+   "where": [
+    "flow/signoff.tcl:118",
+    "flow/constraint.sdc:14",
+    "flow/lec.py",
+    "flow/drc_asap7.py"
+   ],
+   "tests": [],
+   "test": "numbers: lay/runs/<run>/signoff_{TT,SS,FF}.txt, lines strict_*; lay/sign/lec/run.sh <run> <faults> (4 finished blocks equal, 15 of 15 planted faults found: lay/sign/lec/*.json); lay/runs/drc_proof/prove.json (all 266 rules, 259 broken on purpose, 7 cannot be broken, 0 differences to KLayout)",
+   "why": "(1) fp8_row SS: the number is right, the conclusion is not. -21.0 ps is at an input pin, register to register it is +49.5 ps (results/layout/fp8_row_signoff_SS.txt); hold at a pin is decided where the real neighbour is known, in the level above with the timing model of the same corner. The set-up misses are real: our target is 1.0 GHz at TT, SS is reported and not met. (2) pe_row_fp4 730 MHz at SS is right, new layout queued. (3) Right: 260 ps earliest arrival is a TT number. Measured on three macros the first output comes 0.77 to 0.79 times as late at FF, so about 60 ps were hidden at the group's edge; the factor is in the common constraints as $early, the owner of pe_group_fp4.sdc has to use it. (4) Right for 05:34: no uncertainty, derate, slew or load. Now both sets stand side by side. The stricter one: clock uncertainty 25 ps set-up and 10 ps hold, 5 % slower or faster on every cell and wire (common clock path counted once), 5 fF at outputs. These values are assumed, the kit has no statistical data. Register to register, MHz TT/SS/FF today -> stricter, worst hold in ps over all corners today -> stricter: hbf_wr_dir 1165/794/1517 -> 1066/734/1374, 23.3 -> 0.3; hbf_rd_dir 1183/780/1658 -> 1092/728/1509, 32.2 -> 13.0; hbf_rd_port 1151/754/1583 -> 1053/698/1430, -2.3 -> -26.8 (old layout, being repeated). (5) No check after routing: right. Now every finished netlist is compared formally with the netlist of the synthesis, for all inputs and states: hbf_die_aon 7,958 functions, hbf_wr_dir 17,210, hbf_wr_ctl 9,760, hbf_blk 9,436, all equal. RTL against synthesis stays with the tests on the finished netlist, no result yet. (6) Markers: every block is checked now (1.5 processor minutes for hbf_rd_dir instead of 80). Most came from the vias of the old power grid: hbf_blk 259,364 -> 11,515 with the new one; what is left: 0 from the grid, 10,029 inside the kit's own cells, 1,486 from the router, whose rule file does not know these rules."
+  }
+ ],
+ "6.3": [
+  {
+   "by": "sign",
+   "state": "repaired before",
+   "where": [
+    "docs/img/src/base_floor."
+   ],
+   "tests": [],
+   "test": "lay/plan/channel.py (stops at overlaps, line 149), lay/die/check.py (assembled die: pins, nets, opens, shorts); the layouts themselves: a block whose memories do not fit its box cannot be placed",
+   "why": "(1) Memories: right for the old plan, seven of twelve areas in it were estimates. In the new one every box is the outline of a circuit whose netlist holds all its memories, area of memories and hard macros in the box: hbf_rd_core 742,111 of 817,861 um2 (56), hbf_dat 134,425 of 168,701 (11), hbf_blk 56,344 of 76,143 (15), hbf_wr_ctl 25,204 of 45,984 (13), hbf_link_dev 16,799 of 184,265 (57). Not laid out yet, so not proved: hbf_mgt, hbf_boot, hbf_route, ucie_adapter_wrap. (2) Overlap: only the grid cells of 650 um overlapped by 5 and 10 um between the groups; the strips drawn in them were 610 um wide and stood 30 to 65 um apart. New: 643.68 um wide, 4.32 um apart, 34.56 um in the middle. (3) Margin of 50 um: not in this file, there it was 302 um; now 290.5 um. (4) AOU_TOP: right, an estimate. Our own hbf_link_dev replaces it at the base die: it keeps only bring-up, activation and registers of the open core, 15,312 um2 of cells and 16,799 um2 of memories after the clock tree (lay/runs/hbf_link_dev_asap7_1000_RX_W168_cg_d18); its layout is not finished."
+  }
+ ],
+ "7.1.1": [
+  {
+   "by": "main",
+   "state": "repaired now",
+   "where": [
+    "tb/test_m4.py",
+    "ontology/build.py"
+   ],
+   "tests": [],
+   "test": "ontology/test_build.py (planted wrong inputs)",
+   "why": "Right, and our own check found it to be worse: of 43 wrong inputs that we planted, 40 passed the old builder without an error. A missing field counted as 0. The bench now writes the number of wrong results into every row, and the builder is being rewritten so that a missing file, field or unit is an error. The results themselves were bit-exact in every run (the bench stops at the first difference); what was missing was the proof in the file."
+  }
+ ],
+ "7.1.2": [
+  {
+   "by": "main",
+   "state": "repaired now",
+   "where": [
+    "ontology/objects.toml"
+   ],
+   "tests": [],
+   "test": "ontology/build.py (units have to be equal)",
+   "why": "Right: compute in TFLOPS was compared with a bandwidth in TB/s. The verdict happened to be the same with the right unit."
+  }
+ ],
+ "7.1.3": [
+  {
+   "by": "main",
+   "state": "open",
+   "where": [
+    "ontology/hbf_requirements.toml"
+   ],
+   "tests": [],
+   "test": "tb/quick.py and the benches named per requirement",
+   "why": "Right: none of the 50 requirements of the HBF specification was linked to a test. Being repaired: 26 requirements are split into 201 single statements so far; 171 have a test that would fail if the circuit broke them, for the other 30 the missing test is written down. 'Built' is taken away where the function does not exist."
+  }
+ ],
+ "7.1.4": [
+  {
+   "by": "main",
+   "state": "repaired now",
+   "where": [],
+   "tests": [],
+   "test": "tb/quick.py",
+   "why": "Partly right. results/quick.json is written by the reviewer's own run, the text now says so. The 22 stored failures of hbf_blk belong to older versions of the file (every row has the digest of its sources); the newest runs, 75 of 75 with three seeds, belong to the present one. The headline runs used a model of the flash side, which was said; the real read path has its own run with M4's experts (hbf_m4_channel.json, 192.0 GB/s). The rule of the FP4 group (twice as many cycles per lot as tokens) is a limit for the length of a lot, not a break for models with short expert inputs."
+  }
+ ],
+ "7.2": [
+  {
+   "by": "main",
+   "state": "repaired now",
+   "where": [
+    "rtl/hbf/",
+    "tb/hbf_"
+   ],
+   "tests": [],
+   "test": "tb/hbf_top, tb/hbf_boot, tb/hbf_die, newest rows",
+   "why": "Seven of their eight causes are right. The faults in the circuit (1.4, 1.11, 1.12) and the two faults in the benches of hbf_boot are repaired. The eighth, hbf_top/heat, is no fault of the circuit: the specification (9.2, l. 4679-4684) asks for exactly these closed ports while the stack is in severe throttling (see 2.2); the test had to open the ports again by cooling. The old rows are being replaced by the runs of the final files."
+  }
+ ],
+ "A13": [
+  {
+   "by": "top",
+   "state": "repaired before",
+   "where": [
+    "rtl/hbf/hbf_wr_dir.sv:674"
+   ],
+   "tests": [],
+   "test": "all tests of tb/hbf_top that write",
+   "why": "The 0 of 12 was one fault: the time to collect a page was judged with the age of the place beside it, so every write got 0x5. Your state of 05:34 of the repository still had it."
+  }
+ ],
+ "A14": [
+  {
+   "by": "top",
+   "state": "repaired before",
+   "where": [
+    "tb/hbf_top/run.py"
+   ],
+   "tests": [],
+   "test": "tb/hbf_top, all tests with the real write path",
+   "why": "WR=easy was a stand-in for the write path from the time before hbf_wr_core was there. It is gone since 07:50; the eight tests that failed with it run with the real parts."
+  }
+ ],
+ "A15": [
+  {
+   "by": "top",
+   "state": "repaired now",
+   "where": [
+    "tb/hbf_top/test_hbf_top.py",
+    "rtl/hbf/hbf_rd_port.sv:156"
+   ],
+   "tests": [
+    "tb/hbf_top/test_hbf_top.py::refused_then_shutdown"
+   ],
+   "test": "tb/hbf_top heat, refused_then_shutdown",
+   "why": "See 2.1 and 2.2: the old test sent commands that could never be taken in severe heat and waited for their answers; behind it stood the dead-lock of 2.1."
+  }
+ ]
+}

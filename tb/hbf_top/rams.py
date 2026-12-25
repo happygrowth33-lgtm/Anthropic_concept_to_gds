@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parents[2]
 FULL = dict(PL_LG=7, BLK_LG=10, LB_W=6)
 PKG  = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_boot_pkg", "hbf_wr_pkg"]
 RAMS = {"ram_1r1w": False, "hbf_ram_bw": True}                  # wrapper: has write enables per bit
-UNITS = ["hbf_route", "hbf_csr", "hbf_log", "hbf_therm", "hbf_boot", "hbf_blk", "hbf_cmd", "hbf_pins", "hbf_rd_core", "hbf_rd_port", "hbf_rd_dir",
-         "hbf_rd_xbar", "hbf_rd_sense", "hbf_rd_fill", "bch_dec", "bch_enc", "hbf_scr", "hbf_wr_core", "hbf_wr_in", "hbf_wr_dir", "hbf_wr_pln", "hbf_wr_ld",
-         "hbf_wr_ans", "hbf_wr_fw"]
+UNITS = ["hbf_route", "hbf_mgt", "hbf_csr", "hbf_log", "hbf_therm", "hbf_boot", "hbf_blk", "hbf_dat", "hbf_cmd", "hbf_boot_dat", "hbf_pins",
+         "hbf_rd_core", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_xbar", "hbf_rd_sense", "hbf_rd_fill", "bch_dec", "bch_dec_seq", "bch_enc", "hbf_scr",
+         "hbf_wr_ctl", "hbf_wr_dat",
+         "hbf_wr_in", "hbf_wr_dir", "hbf_wr_pln", "hbf_wr_ld", "hbf_wr_ans", "hbf_wr_fw"]
 
 
 def tree(params):
@@ -26,10 +27,11 @@ def tree(params):
     hbf = ROOT / "rtl/hbf"
     out = {"hbf_base_die", "hbf_base_die_ch", "hbf_base_die_fdi", "hbf_base_die_gate", "hbf_aon", "hbf_rst", "hbf_sbreg"}
     files = [ROOT / "rtl/hbf_ecc/bch_code_pkg.sv", *(hbf / f"{p}.sv" for p in PKG), ROOT / "rtl/ram_1r1w.sv"]
-    files += [ROOT / "rtl/hbf_ecc/bch_dec.sv", ROOT / "rtl/hbf_ecc/bch_enc.sv"]
-    files += [f for f in sorted(hbf.glob("*.sv")) if f.stem not in out and not f.stem.startswith("hbf_base_die") and f not in files]
+    files += [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_root", "bch_dec", "bch_dec_seq", "bch_enc")]
+    files += [f for f in sorted(hbf.glob("*.sv")) if f.stem not in out and not f.stem.startswith(("hbf_base_die", "hbf_die_")) and f not in files]
     with tempfile.TemporaryDirectory() as d:
-        subprocess.run(["verilator", "--json-only", "--json-only-output", f"{d}/t.json", "--json-only-meta-output", f"{d}/m.json", "-Wno-fatal", "-Wno-lint",
+        subprocess.run(["verilator", "--json-only", "--json-only-output", f"{d}/t.json", "--json-only-meta-output", f"{d}/m.json",
+                        "-Wno-fatal", "-Wno-lint",
                         *(f"-G{k}={v}" for k, v in params.items()), *map(str, files), "--top-module", "hbf_channel"], check=True, capture_output=True)
         return json.loads(Path(f"{d}/t.json").read_text())
 
@@ -93,8 +95,10 @@ def main():
     print("units:", ", ".join(f"{u} x{units[u]}" for u in UNITS if units[u]))
     if params == FULL:
         (ROOT / "results/hbf_top_rams.json").write_text(
-            '{\n "command": "python tb/hbf_top/rams.py",\n "parameters": ' + json.dumps(params) + f',\n "memories": {sum(r["count"] for r in rows)},\n "kibit_per_channel": {kbit:.0f},\n'
-            ' "rams": [\n' + ",\n".join("  " + json.dumps(r) for r in rows) + '\n ],\n "units": ' + json.dumps({u: units[u] for u in UNITS if units[u]}) + "\n}\n")
+            '{\n "command": "python tb/hbf_top/rams.py",\n "parameters": ' + json.dumps(params)
+            + f',\n "memories": {sum(r["count"] for r in rows)},\n "kibit_per_channel": {kbit:.0f},\n'
+            ' "rams": [\n' + ",\n".join("  " + json.dumps(r) for r in rows)
+            + '\n ],\n "units": ' + json.dumps({u: units[u] for u in UNITS if units[u]}) + "\n}\n")
 
 
 if __name__ == "__main__":

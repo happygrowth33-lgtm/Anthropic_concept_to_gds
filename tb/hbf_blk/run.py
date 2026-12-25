@@ -2,6 +2,7 @@
 """Build and run the tests of the block management with Verilator + cocotb.
 
   python tb/hbf_blk/run.py blk  PL_LG=4       hbf_blk against model.py: every transition, random traffic, jobs, resets
+  python tb/hbf_blk/run.py reset PL_LG=4      a reset in every step of the engine, and more of them in every step of the walk that follows
   python tb/hbf_blk/run.py cmd  PL_LG=4 STAGES=4    hbf_cmd, the registers of hbf_pins, the core-die model tb/hbf_boot/nand_full.sv
   python tb/hbf_blk/run.py wear PL_LG=4       a hundred thousand rewrites of random blocks -> results/hbf_blk_wear.json
   python tb/hbf_blk/run.py size PL_LG=7       full size: times of walk, bitmap, Secure Erase -> results/hbf_blk_times.json
@@ -36,7 +37,7 @@ for a in [a for a in sys.argv[2:] if a.startswith(("CASE=", "SEED="))]:
     os.environ.update([a.split("=", 1)])
 
 SETS = {"blk": ("tb_hbf_blk", "test_hbf_blk"), "cmd": ("tb_hbf_cmd", "test_hbf_cmd"), "wear": ("tb_hbf_wear", "test_hbf_wear"),
-        "size": ("tb_hbf_blk", "test_hbf_size")}
+        "size": ("tb_hbf_blk", "test_hbf_size"), "reset": ("tb_hbf_blk", "test_hbf_reset")}
 BLK = [f"rtl/hbf/{f}.sv" for f in ("hbf_pkg", "hbf_mgt_pkg", "hbf_fifo", "hbf_rr", "hbf_blk_ram", "hbf_blk_rdc", "hbf_blk_look", "hbf_blk_eng",
                                    "hbf_blk_core", "hbf_blk")] + ["tb/hbf_blk/ram_1r1w.sv"]
 CMD = [f"rtl/hbf/{f}.sv" for f in ("hbf_pkg", "hbf_mgt_pkg", "hbf_fifo", "hbf_cmd", "hbf_pins")] + ["tb/hbf_boot/nand_full.sv"]
@@ -53,7 +54,8 @@ def sources(kind):
 
 def scripts(kind):
     here = ROOT / "tb/hbf_blk"
-    return [here / f for f in ("start.py", "fields.py", "model.py", "bench.py", SETS[kind][1] + ".py") if (here / f).exists()]
+    more = ["test_hbf_blk.py"] * (kind == "reset")             # its traffic
+    return [here / f for f in ("start.py", "fields.py", "model.py", "bench.py", *more, SETS[kind][1] + ".py") if (here / f).exists()]
 
 
 def digest(files):
@@ -132,7 +134,7 @@ def main():
     if kind == "wear":
         size = SIZE | {"LB_W": 6, "SPARES": 4} | params
     if kind == "cmd":
-        size = {"STAGES": 4} | {k: v for k, v in size.items() if k != "SPARES"}
+        size = {"STAGES": 4, "MR_LAT": 2} | {k: v for k, v in size.items() if k != "SPARES"}
     cover, points = ["--coverage-line", "-Wno-UNOPTFLAT"] if os.environ.get("COVER") else [], {}
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_blk")) / "_".join(
         [top.removeprefix("tb_")] + [f"{k}{v}" for k, v in size.items()] + ["cover"] * bool(cover))

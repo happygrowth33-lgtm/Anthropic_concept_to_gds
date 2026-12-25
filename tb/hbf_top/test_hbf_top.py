@@ -4,10 +4,11 @@ import random
 from collections import Counter
 
 import cocotb
+from cocotb.triggers import RisingEdge
 
 import ref_top as ref
-from host import BLK_LG, HOST_PAGES, LB_W, NB, NP, PAGES, PL_LG, SPARES, STAGES, Host, Read
-from ref_top import ADDR, BUSY, CECC, ERASED, FIELD, OK, PENDW, RETRY, SEVERE, UECC, Write
+from host import BLK_LG, BOOT_LIMIT, HOST_PAGES, LB_W, NB, NP, PAGES, PL_LG, SPARES, STAGES, Host, Read
+from ref_top import ADDR, BUSY, CECC, DENY, ERASED, FIELD, OK, PENDW, RETRY, SEVERE, UECC, Write
 
 
 def page_of(block, n, plane):
@@ -403,6 +404,34 @@ async def refresh_fails(dut):
     assert back == sum(bad.values()) - len(planes) and not st[ERASED] and not st[UECC], (back, dict(st))
 
 
+async def health(h):
+    """The smart log (5.2.4.4) against the log of the core dies since the start: pages read, read at another level, corrected and lost, programs
+    and erases and how many of them failed. The state of the blocks as the registers have it."""
+    await h.check()
+    s = await h.smart()
+    mine = [l for l in h.dies[h.since:] if int(l[2]) >> PL_LG + BLK_LG < NB + SPARES]           # without the blocks of the tables
+    sensed, cells, broken = [], [], {}                          # cells: wrong ones in the worst word, 6 can be corrected
+    for l in mine:
+        block, page = (int(l[2]) >> PL_LG + BLK_LG, int(l[2]) & NP - 1), int(l[2])
+        if l[0] == "E":
+            broken.pop(block, None)
+        elif l[0] == "P" and l[3] == "1":                       # what a failed program leaves can never be corrected
+            broken.setdefault(block, set()).add(page)
+        elif l[0] == "S":
+            sensed.append(l)
+            cells.append(15 if page in broken.get(block, ()) else max(int(a, 16) + (int(b, 16) & 1) for a, b in zip(l[5], l[6])))
+    want = dict(read=len(sensed), retried=sum(l[3] != "0" for l in sensed), lost=sum(n > 6 and int(l[3]) >= 3 for n, l in zip(cells, sensed)),
+                programs=sum(l[0] == "P" and l[3] == "0" for l in mine), prog_failed=sum(l[0] == "P" and l[3] == "1" for l in mine),
+                erases=sum(l[0] == "E" and l[3] == "0" for l in mine), erase_failed=sum(l[0] == "E" and l[3] == "1" for l in mine))
+    assert {k: s[k] for k in want} == want, "smart log and core dies"
+    assert sum(0 < n <= 6 for n in cells) >= s["corrected"] >= sum(0 < n <= 6 and int(l[5], 16) > 0 for n, l in zip(cells, sensed)), s
+    regs = dict(blocks="BLOCKS", spare="SPARE", pec_max="PECNOW", average="AVGPEC", entries="NERR", missed="NLOST")
+    assert {k: s[k] for k in regs} == {k: await h.rd(r) for k, r in regs.items()}, "smart log and registers"
+    assert (s["run"], s["en"], s["fatal"], s["starts"]) == (1, 1, 0, 1) and s["units"] >= s["programs"], s
+    h.d._log.info(f"smart log: {s}")
+    return s
+
+
 async def bitmap(h):
     """Reduced Capacity: one bit for every block of the host that has no physical block any more."""
     got = await h.admin_r(0x0A, len=max(NB * NP // 512, 1) - 1)
@@ -474,13 +503,49 @@ async def no_spares_left(dut):
     h = await Host(dut).power_up()
     await h.enable()
     await fill(h, rows(1, (3, 4), range(3)))
-    for b in range(NB + SPARES):
-        await h.back(3, b, 0, 3, data=1)
-    n = len(h.dies)
-    await h.play(writes=h.unit(page_of(1, 0, 3), port=2, want=(8, 1)))
-    st = await h.check()
-    bad = [l for l in h.dies[n:] if l[0] == "E" and l[3] == "1"]
-    assert len(bad) >= SPARES + 1, f"only {len(bad)} erases were tried"
+
+    async def last_try(p):
+        """Page 0 on a plane whose blocks all fail now. The host is warned when the last spare block goes: entry in the error log and
+        interrupt. Only then comes the refusal. Returns what SPARE has shown meanwhile, with times, and when the erases failed."""
+        for b in range(NB + SPARES):
+            await h.back(3, b, 0, p, data=1)
+        await h.wr("ISTAT", 0x7FFF)
+        await h.wr("IMASK", 1 << 6)
+        assert not int(dut.irq.value) and not [e for e in await h.errors() if e[0] == 6]
+        rises, n, seen = [], len(h.dies), []
+
+        async def watch():
+            while True:
+                await RisingEdge(dut.irq)
+                rises.append(h.now())
+        task = cocotb.start_soon(watch())
+        w = h.unit(page_of(1, 0, p), port=2, want=(8, 1))
+        await h.play(writes=w, wait=False)
+        for _ in range(20_000):
+            t = h.now()
+            seen.append((await h.rd("SPARE"), t, h.now()))
+            if int(dut.n_b.value) == int(dut.n_aw.value) and seen[-1][0] < SPARES:
+                break
+        await h.finished()
+        await h.check()
+        task.cancel()
+        bad = [h.on + int(l[1]) + h.cfg["cfg_ters"] for l in h.dies[n:] if l[0] == "E" and l[3] == "1"]
+        assert len(bad) >= SPARES + 1, f"only {len(bad)} erases were tried"
+        last, end = bad[SPARES - 1], w[-1].end
+        assert len(rises) == 1 and last < rises[0] < last + 500 < end, f"interrupt at {rises}, erases failed at {bad}, answer at {end}"
+        assert await h.rd("ISTAT") >> 6 & 1 and int(dut.irq.value)
+        told = [e for e in await h.errors() if e[0] == 6]
+        assert len(told) == 1 and told[0][1] == 0 and told[0][5] & NP - 1 == p, f"error log: {told}"
+        await h.wr("ISTAT", 1 << 6)
+        await h.cycles(20)
+        assert not int(dut.irq.value)
+        return seen, bad
+    assert await h.rd("SPARE") == SPARES
+    seen, bad = await last_try(3)
+    assert sorted({v for v, _, _ in seen}, reverse=True) == list(range(SPARES, -1, -1)), "SPARE counts down"
+    for v, t0, t1 in seen:
+        least, most = (max(SPARES - sum(x <= t for x in bad), 0) for t in (t1, t0 - 300))
+        assert least <= v <= most, f"SPARE {v} at {t0}..{t1}, erases failed at {bad}"
     h.mem.gone((1 << PL_LG) | 3, h.now())
     await h.play(h.spread(rows(1, (3, 4)), style="any"))
     await h.play(writes=h.unit(page_of(1, 0, 3), port=0, want=(1, 0)) + h.unit(page_of(1, 1, 3), port=0, want=(1, 0)))
@@ -501,11 +566,8 @@ async def no_spares_left(dut):
     await h.play(h.spread(rows(1, (3, 4)), style="any"))
     await h.check()
     # the same for the next plane, but now the power goes without a stop, soon after the tables have been saved by themselves
-    for b in range(NB + SPARES):
-        await h.back(3, b, 0, 4, data=1)
     copy = await h.rd("COPY")
-    await h.play(writes=h.unit(page_of(1, 0, 4), port=2, want=(8, 1)))
-    await h.check()
+    assert {v for v, _, _ in (await last_try(4))[0]} == {0}, "plane 3 has none already"
     for _ in range(400):
         if await h.rd("COPY") >= copy + 2:
             break
@@ -616,7 +678,8 @@ async def failures(dut):
     assert len(told) == len(want) if len(want) < 40 else told, f"{len(told)} failed programs in the log, {len(want)} in the core dies"
     assert [(e[4], e[5] & NP - 1) for e in told] == want[-len(told):], "physical blocks and planes in the log"
     await h.play(h.spread([page_of(b, n, p) for b, p in blocks for n in range(PAGES)]))
-    await h.check()
+    s = await health(h)
+    assert s["prog_failed"] == fails and s["read"] > 100, s
 
 
 @cocotb.test()
@@ -657,6 +720,8 @@ async def lost_pages(dut):
         await fill(h, [page_of(0, 0, p) for _, p in twice])
         seen |= {(h.phys[0, p], p) for _, p in twice}
     assert not seen & {(old[0, p], p) for _, p in twice}, "a block that was given up is in use again"
+    s = await health(h)
+    assert s["lost"] == len(lost + twice) and s["retried"] > s["lost"] and s["corrected"] > 50, s
     await h.play(h.spread([page_of(0, 0, p) for p in planes]))
     await h.check()
 
@@ -686,6 +751,130 @@ async def complete(h, old, todo):
     await h.check()
 
 
+@cocotb.test(skip=BOOT_LIMIT > 1_000_000)
+async def silent(dut):
+    """Core dies that do not answer (3551, 3088). The start ends with BUCFS and without RDY within BUCCAP.TO (2968). Every flash command is
+    refused at once, registers and commands answer over both ways, there is one interrupt and one entry in the error log. The alarm of the
+    heat still works, and that it was seen outlives the reset. When the core dies answer again, the host starts the channel with BUCR and
+    finds the data of the last stop. The same if they answer, but cannot erase: then there is one entry more for every table block.
+    A single plane that does not answer costs only itself. (Build with a small BOOT_LIMIT, see run.py.)"""
+    h = await Host(dut, cfg_tr=200, cfg_tprog=500, cfg_ters=900).power_up()
+    await h.enable()
+    rng, rises, pages = h.rng, [], rows(1, range(0, NP, 3), range(4))
+    await fill(h, pages)
+
+    async def watch():
+        while True:
+            await RisingEdge(dut.irq)
+            rises.append(h.now())
+    cocotb.start_soon(watch())
+
+    async def refused(info):
+        """Flash commands of every form, at every port."""
+        w = [c for p in range(4) for c in h.unit(page_of(0, 0, p), port=p, style=rng.choice(("burst", "mixed", "single")), want=(13, info))]
+        r = [Read(p, rng.randrange(0x3000), rng.choice(pages) << 12, rng.choice((0, 7, 63)), user=rng.choice((0, 4)), want=(BUSY, info))
+             for p in range(4) for _ in range(20)]
+        t = h.now()
+        await h.play(r, w)
+        await h.check()
+        assert h.now() - t < 20_000, "refused, but late"
+
+    async def dead_start(code, masks):
+        """The host waits for RDY; what it finds instead."""
+        t, n = h.now(), len(rises)
+        await h.wr("IMASK", 1 << 13)
+        await h.enable(wls=2)                                   # Zone Remapping wants wear levelling by the host
+        await refused(2)
+        await h.until(dut.fatal, 1, 100 * BOOT_LIMIT, "the start does not end")
+        limits = (h.now() - t) / BOOT_LIMIT
+        dut._log.info(f"{masks}: given up after {limits:.2f} time limits, that is {limits * 16:.0f} ms with the true limit of 16 ms")
+        assert limits * 16 < 500 * (await h.rd("BUCCAP") >> 24), "BUCCAP.TO is over"
+        await refused(4)
+        for (status, info, data), in (await h.admin_r(0x20, 0x10, user=2 | 4), await h.admin_r(0x02, 0x10)):
+            assert (status, info, data & 0xFFFFFFFF) == (0, 0, 2), "BUCFS, not RDY"
+        assert await h.rd("BUCSTS") == 2
+        s = await h.smart()
+        assert (s["run"], s["en"], s["fatal"], s["starts"], s["read"], s["programs"], s["erases"]) == (0, 1, 1, 0, 0, 0, 0), s
+        told = await h.errors()
+        blocks = [(9, 4, 0, p) for p in range(8)] if "cfg_pfail_pm" in masks else []
+        assert sorted((*e[:3], e[5]) for e in told) == [*blocks, (9, code, 0, 0)], f"error log: {told}"
+        assert await h.admin_w(0x03, 0b0110, 1) == await h.admin_w(0x08, 0, 0 | 1 << 16) == (4, 2), "Secure Erase, Zone Remapping"
+        assert len(rises) == n + 1 and int(dut.irq.value) and await h.rd("ISTAT") == 1 << 13 | 1 << 9, f"interrupts at {rises}"
+        await h.wr("ISTAT", 1 << 13)
+        await h.wr("THPER", 64)                                 # faster samples than in the real device
+        await h.set(tj=205)
+        await h.until(dut.cattrip, 1, 20_000, "no alarm")
+        await h.set(tj=60)
+        await h.until(dut.cattrip, 0, 20_000, "the alarm stays")
+        await refused(4)
+        await h.cycles(3000)
+        assert len(rises) == n + 1 and not int(dut.irq.value) and not int(dut.run.value), "nothing more comes of it"
+
+    async def again():
+        """The host asks for a reset of the channel."""
+        await h.wr("BUCR", 0x48424602)
+        await h.until(dut.rst_req, 1, 100_000, "BUCR does nothing")
+        await h.reset(wait=False)
+
+    for code, masks in ((6, dict(cfg_deaf=2)), (6, dict(cfg_deaf=1)), (5, dict(cfg_mute=(1 << 8) - 1)), (5, dict(cfg_pfail_pm=1000))):
+        await h.stop()
+        await h.power_off()
+        await h.set(**masks)
+        await h.power_on(wait=False)
+        await dead_start(code, masks)
+        if "cfg_mute" in masks:                                 # still dead: the same once more, with a reset when the new tables stand
+            await again()
+            await h.until(dut.fatal, 0, 1000, "BUCFS after a reset")
+            await h.until(dut.tables_ok, 1, 100 * BOOT_LIMIT, "no tables")
+            await h.reset(wait=False)
+            await h.until(dut.fatal, 1, 100 * BOOT_LIMIT, "the start does not end")
+            await refused(4)
+        await h.set(cfg_mute=0, cfg_deaf=0, cfg_pfail_pm=0)
+        await again()
+        await h.ready()
+        await h.enable()
+        h.opened()
+        assert await h.rd("BUCSTS") == 1 and await h.rd("STAT") >> 10 & 7 == 3, "the tables of the stop"
+        assert await h.rd("TMON") & 1, "TMON.CES has to stay until the host clears it or the power goes"
+        await h.wr("TMON", 0)
+        assert await h.rd("TMON") & 1 == 0
+        await h.play(h.spread(pages, style="any"))
+        assert (await h.check())[OK]
+    # one plane with tables and one without do not answer
+    await h.stop()
+    await h.power_off()
+    await h.set(cfg_mute=1 << 3 | 1 << 12)
+    t = h.now()
+    await h.power_on(wait=False)
+    await h.until(dut.run, 1, 100 * BOOT_LIMIT, "two planes stop the whole channel")
+    assert (h.now() - t) / BOOT_LIMIT * 16 < 500
+    await h.enable()
+    h.opened()
+    good = [p for p in range(NP) if p not in (3, 12)]
+    more = rows(2 % NB, good, range(3))
+    await fill(h, more)
+    await h.play(h.spread([page for page in pages if page & NP - 1 in good] + more, style="any"))
+    await h.check()
+
+
+@cocotb.test(skip=BOOT_LIMIT > 1_000_000)
+async def half_silent(dut):
+    """A new device in which one plane of every pair does not answer. The start waits its whole time limit for each of those that could have
+    a copy of the tables and an eighth of it for each of the others: with 128 planes 184 ms, BUCCAP.TO is 500. The other half works."""
+    dead = range(0, NP, 2)
+    h = await Host(dut, cfg_tr=200, cfg_tprog=500, cfg_ters=900, cfg_mute=sum(1 << p for p in dead)).power_up(wait=False)
+    t, limits = h.now(), 4 + (len(dead) - 4) / 8
+    await h.until(dut.run, 1, 100 * BOOT_LIMIT, "the start does not end")
+    dut._log.info(f"run after {(h.now() - t) / BOOT_LIMIT:.2f} time limits, {limits:.2f} of them for the silent planes")
+    assert 0 < h.now() - t - limits * BOOT_LIMIT < 100_000, "the rest is the start itself"
+    assert await h.rd("STAT") >> 10 & 7 == 1, "a new device"
+    await h.enable()
+    pages = rows(1, range(1, NP, 2), range(4))
+    await fill(h, pages)
+    await h.play(h.spread(pages, style="any"))
+    assert (await h.check())[OK]
+
+
 @cocotb.test()
 async def warm_resets(dut):
     """Resets at any moment while pages are written and read: what was answered is there, what was not is old or new,
@@ -697,6 +886,7 @@ async def warm_resets(dut):
     await fill(h, old)
     for k in range(9):
         todo = [page_of(1 + k // 3 % (NB - 1), k % 3 * 4 + i, p) for i in range(4) for p in planes]
+        before = await h.smart()
         await open_pages(h, old, todo, 400)
         await h.cycles(h.rng.randrange(1, 9000))
         if k % 3 == 2:                                          # the host asks for it over the register
@@ -705,6 +895,9 @@ async def warm_resets(dut):
         h.closed.append([h.now(), ref.FAR, BUSY])
         await h.reset(cycles=h.rng.randrange(2, 40))
         assert await h.rd("STAT") >> 10 & 7 == 4, "a start without loss of power"
+        after = await h.smart()
+        less = [x for x in after if after[x] < before[x] and x not in ("run", "en")]
+        assert not less and after["starts"] == before["starts"] + 1, f"smaller after a reset: {less}, {before}, {after}"
         await h.play(h.spread(h.rng.sample(old, 8) + h.rng.sample(todo, 4)))
         await h.enable()
         h.opened()
@@ -1095,16 +1288,19 @@ async def mixture(dut):
     await h.set(cfg_rstall_pm=0, cfg_bstall_pm=0, tj=60)
     await h.play(h.spread([h.mem.join(b, n) for b in blocks for n in range(PAGES)]))
     await h.check()
+    dut._log.info(f"beats by status: {dict(h.stat)}; 0xA up to {h.mem.settled} cycles after the data had come")
 
 
 @cocotb.test()
 async def unfinished(dut):
     """Reads that meet a page of which a part has arrived (5.4.3): they get this part from the write path and 0xA for the
-    rest, before and after they are in the array, on every port and with every ID."""
+    rest, before and after they are in the array, on every port and with every ID. Four turns at least, and as many as it takes until
+    500 beats have met the case: how many do in one turn depends on the time that data and commands need on their ways."""
     h = await Host(dut, cfg_tr=300, cfg_tprog=1500).power_up()
     await h.enable()
-    rng, planes = h.rng, range(0, NP, 3)
-    for n in range(4):
+    rng, planes, n = h.rng, range(0, NP, 3), 0
+    while n < 4 or h.stat[PENDW] <= 500:
+        assert n < min(12, PAGES), f"the case is met too rarely: {h.stat}"
         pages, w = rows(1, planes, (n,)), []
         for page in pages:
             unit = h.unit(page, port=page & 3, style=rng.choice(("single", "mixed", "shuffled")))
@@ -1112,14 +1308,39 @@ async def unfinished(dut):
                 c.gap = rng.choice((0, 0, 3, 20, 150))
             w += unit
         r = []
-        for _ in range(250):
+        for _ in range(300):
             k = rng.randrange(64)
             r.append(Read(rng.randrange(4), rng.randrange(0x3000), rng.choice(pages) << 12 | k << 6, rng.choice((0, 0, min(1, 63 - k), 63 - k)),
-                          gap=rng.randrange(200)))
+                          gap=rng.randrange(80)))
         await h.play(r, w)
         await h.play(h.spread(pages))
         await h.check()
-    assert h.stat[PENDW] > 500 and h.stat[OK] > 500 + 64 * len(planes) * 4, h.stat
+        n += 1
+    dut._log.info(f"{n} turns, beats by status: {dict(h.stat)}; 0xA up to {h.mem.settled} cycles after the data had come")
+    assert h.stat[OK] > 500 + 64 * len(planes) * n, h.stat
+
+
+@cocotb.test()
+async def data_held_back(dut):
+    """The host sends the first eight beats of a page and then the commands for the rest, but not their data. A read of these eight beats
+    gets them at another port. At the same port it stands behind commands for its page that cannot go on: it waits for 256 cycles
+    and is refused with 0xA, for the host may want to see it before it sends the data. Never the old contents."""
+    h = await Host(dut, cfg_tr=300, cfg_tprog=1500).power_up()
+    await h.enable()
+    for turn in range(8):
+        p, pages = turn & 3, [page_of(turn >> 2, 0, k) for k in range(turn & 3, NP, 4)][:3]
+        for page in pages:
+            w = h.unit(page, port=p, parts=[(0, 8)] + [(8 * k, 8) for k in range(1, 8)])
+            w[1].gaps = [3000] + [0] * 7                        # the data of the second piece, and with them all that follow
+            same, other = Read(p, 1, page << 12, 7, gap=600), Read(p ^ 1 + turn % 3, 2, page << 12, 7, gap=600)
+            await h.play([same, other], w)
+            await h.check()
+            got = [{b[4] for b in c.beats} for c in (same, other)]
+            assert got == [{PENDW}, {OK}], (got, same.t, [c.t for c in w], [c.d[0] for c in w])
+            assert DENY <= same.beats[0][0] - same.t < DENY + 40, "it waits, but not for ever"
+            await h.play([Read(p, 3, page << 12, 63)])
+            await h.check()
+    assert h.stat[PENDW] == 8 * 8 * 3
 
 
 @cocotb.test()
@@ -1348,12 +1569,18 @@ async def block_counters(dut):
         await write(b, rng.sample(range(NP), 6), 2)
     _, numbers = await compare("before the stop")
     assert numbers[0] >= 1, numbers
+    s = await health(h)
+    assert (s["average"], s["pec_max"]) == numbers and s["cycles"] == s["erases"] and s["lost"] == s["blocks"] == 0 and s["spare"] == SPARES, s
+    assert abs(s["us"] - h.now() // 1000) < 10, f"{s['us']} us of life at {h.now()} ns"
     await h.stop()
     await h.power_off()
     await h.power_on()
     await h.enable(wls=2)
     h.opened()
     assert (await compare("after the loss of power"))[1] == numbers
+    now = await h.smart()
+    assert all(now[k] == s[k] for k in ("average", "pec_max", "cycles", "blocks", "spare")), f"{now}, before {s}"
+    assert not any(now[k] for k in ("read", "retried", "lost", "programs", "erases", "prog_failed", "erase_failed")), f"after a power-up: {now}"
 
 
 @cocotb.test()
@@ -1406,7 +1633,8 @@ async def exchange_cut_short(dut):
             assert seen in ({OK}, {ERASED}), f"after {cut}: block {x:x} shows {seen}"
             if seen == {ERASED}:
                 h.mem.erased(x, t, end)
-            assert swap.status is None or (swap.status == 0) == (seen == {ERASED}), f"after {cut}: block {x:x} {seen}, answer {swap.status:x}/{swap.info}"
+            assert swap.status is None or (swap.status == 0) == (seen == {ERASED}), \
+                f"after {cut}: block {x:x} {seen}, answer {swap.status:x}/{swap.info}"
             fate[cut, "blank" if seen == {ERASED} else "kept"] += 1
         await h.check()
     dut._log.info(f"{hit} of 15 cuts fell into an exchange; blocks afterwards: {dict(fate)}")

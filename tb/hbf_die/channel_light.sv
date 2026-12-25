@@ -119,7 +119,9 @@ module hbf_channel
     output logic [1:0]                      ni_valid,
     output logic [1:0][PL_LG-1:0]           ni_plane,
     output logic [1:0][4:0]                 ni_beat,
-    output logic [1:0][2*CW_W-1:0]          ni_data
+    output logic [1:0][2*CW_W-1:0]          ni_data,
+    output logic [1:0]                      pins_clk,       // for the registers on the way to the core dies: tb_die has none (STAGES = 0)
+    output logic [1:0]                      pins_rst_n
 );
     localparam logic [19:0] REG_CAP = 20'h000, REG_BUCC = 20'h00C, REG_STS = 20'h010, REG_BUCR = 20'h014, REG_TMON = 20'h018,
                             REG_IRQ = 20'h310, REG_PLAY = 20'h300, REG_KEEP = 20'h304, REG_ISTAT = 20'h370, REG_LAST = 20'h3FC;
@@ -134,8 +136,11 @@ module hbf_channel
     int starts, wrong, n_reads, n_writes, n_wbeats, flushed;
     int events [13];
     logic was_cold, en, tab_good;
+    int   stale;
     logic [31:0] play, keep;
     initial begin now = 0; starts = 0; wrong = 0; n_reads = 0; n_writes = 0; n_wbeats = 0; flushed = 0; tab_good = 1'b0; was_cold = 1'b0; keep = $urandom(); end
+    assign pins_clk   = {2{clk}};
+    assign pins_rst_n = {2{rst_n}};
     always_comb begin
         sts = '0;
         for (int i = 0; i < 13; i++) sts.events[i] = 16'(events[i]);
@@ -156,7 +161,8 @@ module hbf_channel
         return mem.exists(a) ? mem[a] : pattern(a);
     endfunction
 
-    typedef struct {logic [ID_W-1:0] id; logic [ADDR_W-1:0] addr; int len; logic [USER_W-1:0] user; int t; int left; logic [3:0] status; logic [31:0] val;} cmd_t;
+    typedef struct {logic [ID_W-1:0] id; logic [ADDR_W-1:0] addr; int len; logic [USER_W-1:0] user; int t; int left;
+        logic [3:0] status; logic [31:0] val;} cmd_t;
     cmd_t rdq [4][$];                                           // reads: in the order in which they came
     cmd_t awq [4][$];                                           // writes whose data are still to come
     cmd_t bq  [4][$];                                           // writes to be answered at time t
@@ -176,7 +182,7 @@ module hbf_channel
     cmd_t  adm_c;
     logic [31:0] adm_d;
     logic [1:0] bucr_type;
-    logic  irq_reg, was_on, flush_q;
+    logic  irq_reg, was_on;
     logic  ces;                                                 // CATTRIP was high since power-up: write 0 to clear
     logic [14:0] istat;                                         // causes: all set after a reset, write 1 to clear
     assign irq = (irq_reg || cfg.irq) && rst_n;
@@ -211,6 +217,11 @@ module hbf_channel
         endcase
     endtask
 
+    logic       fl;                                             // `flush` as it arrives: hbf_channel has registers on the way, and
+    logic [6:0] fl_way;                                         // nobody outside may count on their number
+    logic [2:0] fl_n;
+    assign fl = 1'({fl_way, flush} >> fl_n);
+
     int busy;                                                   // commands under way
     always_comb begin
         busy = adm != A_IDLE ? 1 : 0;
@@ -242,7 +253,7 @@ module hbf_channel
             act <= '0; ar_ready <= '0; aw_ready <= '0; w_ready <= '0; r_valid <= '0; b_valid <= '0; r_last <= '0;
             adm <= A_IDLE; ao_valid <= 1'b0; sb_ack <= 1'b0; sb_err <= 1'b0; rst_req <= 1'b0; rst_type <= '0; bucr <= 1'b0; sb_bucr <= 1'b0;
             en <= 1'b0; play <= '0; irq_reg <= 1'b0; istat <= '1; run <= 1'b0; fatal <= 1'b0; shst <= '0; tables_ok <= 1'b0; flushing <= 1'b0;
-            cattrip <= 1'b0; light <= 1'b0; shutdown <= 1'b0; was_on <= 1'b0; flush_q <= 1'b0; stop_left <= 0;
+            cattrip <= 1'b0; light <= 1'b0; shutdown <= 1'b0; was_on <= 1'b0; fl_way <= '0; fl_n <= '0; stop_left <= 0;
             req_left <= 0; sb_wait <= 0; boot_left <= NEVER; tokens <= 0;
             for (int i = 0; i < 13; i++) events[i] <= 0;
         end else if (!born) low = 0;
@@ -265,7 +276,10 @@ module hbf_channel
                 if (cfg.broken) fatal <= 1'b1;
                 else begin run <= 1'b1; tables_ok <= 1'b1; tab_good <= 1'b1; end
             end
-            if (boot_left != NEVER && cold != was_cold) begin wrong = wrong + 1; $error("cold changes in operation"); end
+            // Beside a slow lclk the level for the next start may arrive here some cycles before the reset does; hbf_boot looks at it only
+            // 32 cycles after the start.
+            stale <= boot_left == NEVER || cold == was_cold ? 0 : stale + 1;
+            if (stale == 6) begin wrong = wrong + 1; $error("cold changes in operation"); end
             if (!cfg.supply) tab_good <= 1'b0;
             was_on <= en;
             for (int p = 0; p < 4; p++) left += rdq[p].size() + awq[p].size() + bq[p].size() + int'(act[p]);
@@ -285,7 +299,8 @@ module hbf_channel
             tokens <= tokens + int'(cfg.rate) > 8192 ? 8192 : tokens + int'(cfg.rate);
             for (int p = 0; p < 4; p++) begin
                 if (ar_valid[p] && ar_ready[p]) begin
-                    automatic cmd_t c = '{ar_id[p], ar_addr[p], int'(ar_len[p]) + 1, ar_user[p], now + int'(cfg.lat) + int'($urandom_range(32'(cfg.lat) / 4)), 0, 4'd0, '0};
+                    automatic cmd_t c = '{ar_id[p], ar_addr[p], int'(ar_len[p]) + 1, ar_user[p],
+                        now + int'(cfg.lat) + int'($urandom_range(32'(cfg.lat) / 4)), 0, 4'd0, '0};
                     if (ar_user[p][1:0] == 2'b10) c.t = NEVER;
                     else if (!run || !en) begin c.status = 4'd2; c.t = now + 4; end
                     c.left = c.len;
@@ -320,11 +335,11 @@ module hbf_channel
                 if (cfg.unit) for (int i = 0; i < bq[p].size(); i++)
                     if (bq[p][i].t == NEVER && bq[p][i].user[1:0] != 2'b10 && unit.exists(bq[p][i].addr[35:12]) && unit[bq[p][i].addr[35:12]] >= 64)
                         bq[p][i].t = now + int'(cfg.prog);
-                ar_ready[p] <= rdq[p].size() < 64 && !flush && !flushing;
-                aw_ready[p] <= awq[p].size() < 4 && bq[p].size() < B_MAX && !flush && !flushing;
+                ar_ready[p] <= rdq[p].size() < 64 && !fl && !flushing;
+                aw_ready[p] <= awq[p].size() < 4 && bq[p].size() < B_MAX && !fl && !flushing;
                 w_ready[p]  <= awq[p].size() != 0 && !(w_valid[p] && w_ready[p] && awq[p].size() == 1 && awq[p][0].left <= 1) && awq[p][0].left > 1
                                || (awq[p].size() != 0 && awq[p][0].left == 1 && !(w_valid[p] && w_ready[p]));
-                if (flush || flushing) w_ready[p] <= 1'b0;
+                if (fl || flushing) w_ready[p] <= 1'b0;
                 // ------------------------------------------ answers to reads: one burst after the other
                 if (r_valid[p] && r_ready[p]) begin
                     r_valid[p] <= 1'b0;
@@ -415,31 +430,35 @@ module hbf_channel
                 sb_rdata <= sb_we ? $urandom() : reg_rd(sb_addr);
                 if (sb_we && reg_ok(sb_addr)) begin reg_wr(sb_addr, sb_wdata, again); if (again) sb_bucr <= 1'b1; end
             end
-            // the reset request follows the answer to the write
-            if (sb_bucr) begin sb_bucr <= 1'b0; req_left <= 2 * GAP; rst_type <= bucr_type; end
-            if (bucr && b_valid[adm_port] && b_ready[adm_port]) begin bucr <= 1'b0; req_left <= 2 * GAP; rst_type <= bucr_type; end
-            if (req_left != 0) req_left <= req_left - 1;
+            // The reset request follows the answer to the write; of two that come before it has gone the stronger one, as hbf_csr does it.
+            if (sb_bucr || (bucr && b_valid[adm_port] && b_ready[adm_port])) begin
+                if (sb_bucr) sb_bucr <= 1'b0; else bucr <= 1'b0;
+                req_left <= 2 * GAP;
+                if (req_left == 0 || bucr_type > rst_type) rst_type <= bucr_type;
+            end else if (req_left != 0) req_left <= req_left - 1;
             rst_req <= req_left != 0 && req_left <= GAP;
             // ---------------------------------------------- the link is gone: throw away
-            flush_q <= flush;
-            if (flush) begin
+            fl_way <= {fl_way[5:0], flush};
+            if (fl_way == '0 && !flush) fl_n <= 3'($urandom());
+            if (fl) begin
                 flushing <= 1'b1;
                 for (int p = 0; p < 4; p++) begin
                     flushed <= flushed + left;
                     for (int i = 0; i < awq[p].size(); i++) awq[p][i].left = 0;     // data that never come
                 end
             end
-            if (flushing || flush) begin
+            if (flushing || fl) begin
                 automatic int alive = 0;
                 r_valid <= '0; b_valid <= '0;
                 for (int p = 0; p < 4; p++) begin
                     cur[p].left = 0; act[p] <= 1'b0; awq[p].delete();
-                    for (int i = rdq[p].size() - 1; i >= 0; i--) if (rdq[p][i].t <= now || rdq[p][i].t == NEVER || rdq[p][i].user[1:0] == 2'b10) rdq[p].delete(i);
+                    for (int i = rdq[p].size() - 1; i >= 0; i--)
+                        if (rdq[p][i].t <= now || rdq[p][i].t == NEVER || rdq[p][i].user[1:0] == 2'b10) rdq[p].delete(i);
                     for (int i = bq[p].size() - 1; i >= 0; i--)  if (bq[p][i].t <= now || bq[p][i].t == NEVER) bq[p].delete(i);
                     alive += rdq[p].size() + bq[p].size();
                 end
                 unit.delete();
-                if (alive == 0 && adm == A_IDLE && !flush) flushing <= 1'b0;
+                if (alive == 0 && adm == A_IDLE && !fl) flushing <= 1'b0;
             end
         end
 endmodule

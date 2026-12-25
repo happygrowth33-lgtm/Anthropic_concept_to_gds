@@ -1,21 +1,31 @@
 # Frame of the ontology: object types, links and the things one can do (actions).
 # The objects themselves are in objects.toml, measured values in results/*.json. build.py joins the two.
+# need: has to be there. may: allowed. Everything else is an error, so that a slip of the pen does not switch off a check.
 
 [types.source]
 name = "source"
 need = ["name", "url", "read", "gave"]          # read: full text | excerpt | copy, gave: what was taken from it
+may = ["short"]
 
 [types.decision]
 name = "decision"
 need = ["name", "at", "by", "effect"]           # by: user | design. quote: the user's words as written, quote_en: their translation
+may = ["short", "quote", "quote_en", "before", "after", "open"]       # open: not decided yet, who has to do it; `by` is then who will decide
 
 [types.requirement]
 name = "requirement"
-need = ["name", "why", "target"]
+need = ["name", "why", "target", "aim"]         # aim: at least | at most | above
+may = ["short", "formula", "unit"]
 
 [types.scenario]
 name = "NAND condition"
 need = ["name", "tr_us", "planes", "origin"]
+may = ["cautious"]                              # nothing is confirmed that was not measured under this one as well
+
+[types.load]
+name = "operating condition"
+need = ["name", "origin"]
+may = ["ctx"]
 
 [types.component]
 name = "component"
@@ -23,15 +33,18 @@ need = ["name", "does", "state"]                # state: RTL | GDS | model | non
 
 [types.workload]
 name = "model"
-need = ["name", "facts"]
+need = ["name", "facts", "model"]               # model: its name in the result files
+may = ["also"]                                  # further names of it: model/whole_step.py has its own
 
 [types.metric]
 name = "metric"
-need = ["name", "unit", "basis"]                # basis: rtl | gate | layout | model | paper | open
+need = ["name"]
+may = ["unit", "file", "at", "where", "worst", "field", "times", "published", "goal", "pending", "why", "part", "tell"]      # explained at the top of build.py
 
 [types.verification]
 name = "verification"
-need = ["name", "command", "files"]
+need = ["name", "files"]                        # the commands stand in results/index.toml
+may = ["short", "pending"]
 
 [types.layout]
 name = "GDS"
@@ -40,6 +53,28 @@ need = ["name", "file"]
 [types.process]
 name = "process"
 need = ["name", "limits"]
+
+# The following ones are not in objects.toml: chain.py makes them from the rule files, the benches and the results.
+[types.rule]
+name = "rule"                                   # state: worst cell of rules/matrix.md
+
+[types.clause]
+name = "statement of the specification"         # state: tested | older | no result | weak | no test | failed
+
+[types.need]
+name = "section of the specification"
+
+[types.module]
+name = "source file"
+
+[types.test]
+name = "test"                                   # state: ok | older | failed | not run
+
+[types.run]
+name = "layout"                                 # state: today | older | unknown
+
+[types.finding]
+name = "finding of a review"                    # state: repaired now | repaired before | no fault | open | not answered
 
 # Links: from where to where, and what they mean
 [links.derived_from]
@@ -50,6 +85,11 @@ to = ["source"]
 [links.changed_by]
 name = "changed by this decision"
 from = ["requirement", "scenario", "workload", "component", "metric", "verification", "process"]
+to = ["decision"]
+
+[links.waits_for]
+name = "waits for"
+from = ["requirement", "component"]
 to = ["decision"]
 
 [links.moved]
@@ -67,15 +107,20 @@ name = "what it measures"
 from = ["metric"]
 to = ["requirement"]
 
-[links.under]
-name = "NAND condition"
+[links.compares]
+name = "shown beside it, does not count"
 from = ["metric"]
-to = ["scenario"]
+to = ["requirement"]
+
+[links.under]
+name = "condition"
+from = ["metric", "requirement"]
+to = ["scenario", "load", "workload"]
 
 [links.evidence]
 name = "evidence"
 from = ["metric"]
-to = ["verification", "source"]                 # a source only if basis is paper
+to = ["verification", "source"]                 # a source if the value is calculated from published numbers
 
 [links.layout_of]
 name = "GDS of this component"
@@ -87,9 +132,64 @@ name = "process"
 from = ["layout"]
 to = ["process"]
 
+[links.states]
+name = "is this sentence as a rule"
+from = ["rule"]
+to = ["clause"]
+
+[links.belongs_to]
+name = "section"
+from = ["rule", "clause"]
+to = ["need"]
+
+[links.governs]
+name = "file that has to follow it"
+from = ["rule"]
+to = ["module"]
+
+[links.built_in]
+name = "built in"
+from = ["need"]
+to = ["module"]
+
+[links.part_of]
+name = "component"
+from = ["module"]
+to = ["component"]
+
+[links.tested_by]
+name = "test"
+from = ["rule", "clause", "finding"]
+to = ["test"]
+
+[links.serves]
+name = "requirement that needs it"
+from = ["rule"]
+to = ["requirement"]
+
+[links.shows_in]
+name = "metric in which it shows"
+from = ["rule"]
+to = ["metric"]
+
+[links.laid_out_as]
+name = "layout"
+from = ["module"]
+to = ["run"]
+
+[links.found_in]
+name = "found in"
+from = ["finding"]
+to = ["module"]
+
+[links.breaks]
+name = "rule or statement that it breaks"
+from = ["finding"]
+to = ["rule", "clause"]
+
 [actions.rerun]
 name = "Measure again"
-how = "Run the command of the verification object as it stands, then python ontology/build.py"
+how = "python rules/rerun.py --list shows what is older than the circuits of today, --run <file> repeats its command and notes the sources, or that it failed. Then python ontology/build.py"
 
 [actions.change_condition]
 name = "Change a condition"

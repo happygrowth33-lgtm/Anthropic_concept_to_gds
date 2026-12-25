@@ -7,6 +7,8 @@
   python tb/hbf_csr/run.py log   PL_LG=4      events from all sources, logs, snapshots, counters, interrupt
   python tb/hbf_csr/run.py all   PL_LG=4      everything at the same time
   python tb/hbf_csr/run.py tmr                the timers: registers to cycles, every unit and speed grade
+  ... MGT=1                                   hbf_mgt as a whole in place of its parts, only the heat is set by hand; MGT=2: with hbf_therm
+  python tb/hbf_csr/run.py regs,cmd PL_LG=4   several groups with one build
   python tb/hbf_csr/run.py sizes              geometries that do not fit are refused when the design is put together
   python tb/hbf_csr/run.py stale              results that were made from other files than those of today
 
@@ -14,6 +16,8 @@
   SEED=<number>               or <first>-<last>, one run after the other
   KEEP=1                      use the simulator that is there if its sources are the same; BUILD_ONLY=1 build it and stop
   PLUS=<plusargs>             handed to the simulator, see mutate.py
+  PAIR=1                      with MGT: the bench looks into the RTL beside the netlist (lay/flow/gate_test.py --pair)
+  SHADOW=<files>              finished netlists beside their RTL, every output compared in every cycle (lay/host/shadow.py)
 
 What passed and failed is kept in results/hbf_csr_tests.json, for the last run of every command. Not kept: single tests (CASE) with
 one seed, and runs with PLUS.
@@ -34,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 HERE = Path(__file__).resolve().parent
 KINDS = ("regs", "cmd", "route", "log", "all", "tmr", "sizes")
 RTL = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_rr", "hbf_fifo", "hbf_csr_job", "hbf_csr_regs", "hbf_csr_tmr", "hbf_csr",
-       "hbf_route_ord", "hbf_route_join", "hbf_route", "hbf_log"]
+       "hbf_tap", "hbf_adm_rt", "hbf_route_ord", "hbf_route_join", "hbf_route", "hbf_log"]
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME",
         "-Wno-MULTIDRIVEN"]                     # the bench moves the time of hbf_log forward (test wrap)
 # does it fit? At most 32 zones and 2**13 blocks of the host in a channel
@@ -45,10 +49,15 @@ SIZES = {"hbf_csr": [("PL_LG=7 LB_W=6 BLK_LG=10 ZB_LG=1", True), ("PL_LG=8 LB_W=
                      ("PL_LG=8 LB_W=6 BLK_LG=10", False), ("PL_LG=8 LB_W=6 BLK_LG=9", False), ("PL_LG=7 LB_W=6 BLK_LG=11", False)]}
 
 
+SHADOW = os.environ.get("SHADOW", "").split()
+MGT = next((a[4:] for a in sys.argv if a.startswith("MGT=")), "")
+
+
 def sources(top):
     if top == "hbf_csr_tmr":
         return [ROOT / "rtl/hbf/hbf_csr_tmr.sv"]
-    return [ROOT / f"rtl/hbf/{f}.sv" for f in RTL] + [ROOT / "rtl/ram_1r1w.sv", HERE / "tb_hbf_csr.sv"]
+    whole = {"": [], "1": ["hbf_way", "hbf_mgt"], "2": ["hbf_way", "hbf_therm", "hbf_mgt"]}[MGT]
+    return [ROOT / f"rtl/hbf/{f}.sv" for f in RTL + whole] + [ROOT / "rtl/ram_1r1w.sv", HERE / "tb_hbf_csr.sv", *map(Path, SHADOW)]
 
 
 def digest(files):
@@ -114,11 +123,14 @@ def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
     if kind == "stale":
         return stale()
+    if "," in kind:                             # one after the other, with the same simulator
+        sys.exit(max(subprocess.call([sys.executable, __file__, k, *sys.argv[2:]], env=os.environ | {"KEEP": "1"}) for k in kind.split(",")))
     assert kind in KINDS, kind
     if kind == "sizes":
         return sizes()
     top = "hbf_csr_tmr" if kind == "tmr" else "tb_hbf_csr"
     tag = "_".join([top.removeprefix("tb_")] + [f"{k}{v}" for k, v in sorted(params.items())])
+    params.pop("MGT", None)
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_csr")) / tag
     build.mkdir(parents=True, exist_ok=True)
     lock = open(build / "lock", "w")            # a second run in the same folder waits
@@ -135,15 +147,16 @@ def main():
         stamp.unlink(missing_ok=True)
         # registers without reset start with random contents, as on silicon
         r.build(sources=sources(top), hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
+                defines={"": {}, "1": {"MGT": 1, "HEAT": 1}, "2": {"MGT": 1}}[MGT] | ({"PAIR": 1} if os.environ.get("PAIR") else {}),
                 build_args=WARN + ["--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique",
                                    "-CFLAGS", os.environ.get("SIM_OPT", "-O1")], always=True)
         stamp.write_text(hdl)
     if os.environ.get("BUILD_ONLY"):
         return
     sys.path.insert(1, str(HERE))
-    env = {"HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "TRACE": str(build / "trace.txt")}
+    env = {"HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "TRACE": str(build / "trace.txt"), "HBF_HEAT": "1" if MGT == "2" else ""}
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
-    plus = [f"+trace={build}/trace.txt", "+verilator+rand+reset+2"] + os.environ.get("PLUS", "").split()
+    plus = [f"+trace={build}/trace.txt", f"+verilator+rand+reset+{0 if SHADOW else 2}"] + os.environ.get("PLUS", "").split()
     passed, failed, total = 0, [], 0
     for seed in range(seeds[0], seeds[-1] + 1):
         xml = build / f"{kind}.xml"
@@ -153,7 +166,7 @@ def main():
         tests, ns = results(xml)
         passed, total = passed + sum(s == "passed" for s in tests.values()), total + ns
         failed += [f"{t}, seed {seed}" for t, s in tests.items() if s == "failed"]
-    if not os.environ.get("PLUS") and (not os.environ.get("CASE") or len(seeds) > 1):
+    if not os.environ.get("PLUS") and not SHADOW and (not os.environ.get("CASE") or len(seeds) > 1):
         keep({"passed": passed, "failed": failed, "sources": made_from(kind), "simulated_ns": round(total)})
     sys.exit(passed == 0 or bool(failed))
 

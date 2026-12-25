@@ -1,0 +1,42 @@
+[
+ {
+  "id": "4.1",
+  "state": "repaired before",
+  "where": "rtl/weight_stage.sv:244 (hr_valid), :260 (r_wait), :515 (assertion a_order)",
+  "test": "tb/stage/run.sh +shape=4 +close_pm=0 +late=20 +hold=20 (their stimulus, group only stored) and +early=1 +lots=2 +hold=60 (stored and delivered); in push_new also tb/test_stage.py writes_held_back, planted: \"word read back before it is written\"",
+  "why": "Right for the state of 05:34, repaired at 06:54 in another way: when the read-back of a group begins, only the last word of the group can still stand at the write port; r_wait remembers that and the last read waits until the word is gone. The rule looks at the port, not at the state of the stream, so it covers S_STORE, S_BOTH and the last beat of a group; the assertion compares the two addresses in every simulation. Reviewed file: 68 wrong words in 200 groups when stored only, 200 in 400 when stored and delivered. Today's file: 0 in both, 0 in 40 runs with random stalls over all four group shapes, 0 in 6 runs in front of the real controller, which closed the write port for up to 555 cycles. Speed is the same in both files (254.9 GB/s, one 256-byte word per cycle). The two copies in wip/ of the reviewed commit had the fault, engine_repo and tile4 have the same repair.",
+  "time": "20:13"
+ },
+ {
+  "id": "4.2",
+  "state": "repaired now",
+  "where": "rtl/hbf_rd_lane.sv:331 (rounds), rule in the header :14",
+  "test": "tb/stage/lane.sh rtl/hbf_rd_lane.sv +mode=0 (their stimulus: P=\"-GLATER_LG=3 -GROUNDS_LG=3\" +mode=0 +pages=6 +lat=20), +mode=1, +mode=4; four faults planted around this line, all caught; push_new: tb/run.py channel, 12 of 12",
+  "why": "Right. Their six pages: given up one by one every 512 ns up to 3,323 ns, now all in the same round, last beat at 1,244 ns. 100 pages: 892.6 us before, 15.2 us now. The version pushed at 08:33 cured this case but opened another one: any retry started the wait again, so a page that gets \"retry\" and \"not now\" in turns was asked for without end (2,436 questions in 2 ms, never given up) and kept the others waiting. Now only the end of a page starts the wait again, and a page that is given up for \"not now\" does not count.",
+  "time": "20:13"
+ },
+ {
+  "id": "4.3",
+  "state": "repaired now",
+  "where": "rtl/hbf_rd_lane.sv:305 (one verdict per page), rule in the header :7",
+  "test": "tb/stage/lane.sh rtl/hbf_rd_lane.sv +mode=2 (pages 1 to 3 and 8, also alone with +first=<p> +pages=1), +mode=3 (random answers on every beat); planted: page lost and to be refreshed together",
+  "why": "Right, also in the version of 08:33: pages 1 to 3 of the test reported both events. A page now has exactly one verdict, the worst of its 64 beats: lost, later, retry, good. Only a good page can ask for a refresh. A lost page reports the final error, never the code of a beat that says \"not now\".",
+  "time": "20:13"
+ },
+ {
+  "id": "4.4",
+  "state": "repaired now",
+  "where": "rtl/hbf_rd_lane.sv:306 (later before retry), rule in the header :10",
+  "test": "tb/stage/lane.sh rtl/hbf_rd_lane.sv +mode=2 (pages 4, 5, 8, 11), +mode=4 (their stimulus for ever), +mode=3; planted: retry before later",
+  "why": "Right, also in the version of 08:33: one beat with \"retry\" and 63 with \"blocked\" was asked for eight times at once and reported as 0x4 after 4.6 us. Now \"not now\" goes first: the whole page waits, comes again from the first read level on and keeps all seven retries. If the block never ends it is given up after one waiting time with the real status (0x9). Random answers on every beat: 43 errors in 300 pages before, 0 in 10,200 pages now.",
+  "time": "20:13"
+ },
+ {
+  "id": "4.5",
+  "state": "repaired now",
+  "where": "rtl/hbm/hbm_rows.sv:308 (w_at, r_at), rtl/hbm/hbm_cols.sv:416 (pv_wr, pv_sid)",
+  "test": "tb/hbm/x_start.py (four-state simulation of the netlist, as cells and as gates), tb/hbm/test_ctrl.py reset_forgets_everything; planted in tb/hbm/mutate.py: \"last rows of the streams outlive a reset\"",
+  "why": "Right for both. Netlist of this morning's files: the first row command has unknown bits and none of the 84 requests is ever answered; with a reset only in hbm_rows the first column command does the same. Repaired: no unknown control output, all answered in cycle 355. In silicon pv_wr and pv_sid are harmless, because the counter behind them starts at \"long ago\" and every distance fits; w_at and r_at can disturb rows and refreshes until each stream has opened its first row. All other registers without a reset are only read behind a valid bit that has one. The whole suite with random start values: 20 of 20 (one pseudo-channel).",
+  "time": "20:13"
+ }
+]

@@ -145,7 +145,7 @@ def link(args):
         shutil.copytree(source / sub, src / sub, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
     sums = {sub.replace("/", "_"): check_sum(sorted(p for p in (source / sub).glob("*") if p.suffix in (".sv", ".py"))) for sub in ("rtl/link", "tb/link")}
     sums["bench"] = check_sum(UNDER_LINK)
-    for f in ("rtl/hbf_rd_lane.sv", "rtl/ram_1r1w.sv", "tb/hbf_ch_model.sv"):
+    for f in ("rtl/hbf_rd_lane.sv", "rtl/hbf_rd_lane_ctl.sv", "rtl/hbf_rd_lane_dp.sv", "rtl/npu_ramfifo.sv", "rtl/ram_1r1w.sv", "tb/hbf_ch_model.sv"):
         shutil.copy2(ROOT / f, src / f)
     # CORE_FROM: a repository in which the link was built before, to compile the open core not once more
     core = (Path(os.environ.get("CORE_FROM", ROOT)) / "third_party").resolve()

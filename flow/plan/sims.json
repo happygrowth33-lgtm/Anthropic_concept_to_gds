@@ -1,0 +1,202 @@
+{
+ "hbf_rd_dir": {
+  "test": "tb/hbf/run.py read PL_LG=7",
+  "known": "gap_for_pieces",
+  "fault_test": "CASE=mixed tb/hbf/run.py read PL_LG=7",
+  "faults": 3,
+  "mem": 1500
+ },
+ "hbf_rd_port": {
+  "test": "tb/hbf/run.py read PL_LG=7",
+  "known": "gap_for_pieces",
+  "fault_test": "CASE=mixed tb/hbf/run.py read PL_LG=7",
+  "faults": 3,
+  "mem": 1500
+ },
+ "hbf_rd_core": {
+  "test": "tb/hbf/run.py read PL_LG=7",
+  "fault_test": "CASE=mixed tb/hbf/run.py read PL_LG=7",
+  "faults": 3,
+  "mem": 2500,
+  "read": "CASE=pages|single_reads|mixed$|shared|retry_by_host|retry_by_base_die|repeats|codes|cache_rules|independent|first_come|turns|crowd|long_list|same_id|id_comes_back|id_table|batch|writer|forgotten|reset_in_flight tb/hbf/run.py read PL_LG=7"
+ },
+ "hbf_link_dev": {
+  "test": "tb/link/run.py func HOST=model RX_W=168 WR_MO=0",
+  "faults": 3,
+  "mem": 2500,
+  "fault_test": "REUSE=1 TESTCASE=bring_up,registers_before_the_link,random_free,random_stalls tb/link/run.py func HOST=model RX_W=168 WR_MO=0"
+ },
+ "hbf_mgt": {
+  "test": "tb/gates.py mgt",
+  "src": "lay/rtl_host",
+  "pair": true,
+  "faults": 3,
+  "mem": 1800
+ },
+ "hbf_route": {
+  "test": "tb/gates.py route",
+  "src": "lay/rtl_host",
+  "faults": 3,
+  "mem": 1800
+ },
+ "hbf_boot": {
+  "test": "tb/gates.py boot",
+  "src": "lay/rtl_host",
+  "faults": 2,
+  "mem": 1800
+ },
+ "hbf_cmd": {
+  "test": "tb/gates.py cmd",
+  "src": "lay/rtl_host",
+  "faults": 3,
+  "mem": 1300
+ },
+ "ucie_adapter_wrap": {
+  "test": "tb/ucie/adapter/run.py func SB_REPEAT=1000000 SB_HOLD=4000000 SB_LIMIT=8000000",
+  "src": "$S/build/lay_host/ucie_gates",
+  "known": "slow_partner,late_answer,number_zero,sideband_losses,retrain_and_losses,sideband_bits,vendor_message_lost,sideband_damage,garbled_capabilities,foreign_packets,phy_states,no_answer,lost_request",
+  "faults": 3,
+  "mem": 2000
+ },
+ "hbf_wr_dir": {
+  "read": "tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 CASE=one_page|singles|fields|twice|skipped|limit$|limit_small|erase_fails|no_block_now|same_id|one_id|port_blocked|many_commands|look$|taken_away|given_up|flushed|reset",
+  "mem": 1800
+ },
+ "hbf_wr_ctl": {
+  "read": "tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 CASE=one_page|singles|fields|twice|skipped|limit$|limit_small|erase_fails|no_block_now|same_id|one_id|port_blocked|many_commands|look$|taken_away|given_up|flushed|reset",
+  "mem": 1800
+ },
+ "hbf_dat": {
+  "read": "tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 DAT=1 CASE=one_page|singles|fields|twice|skipped|limit$|limit_small|erase_fails|no_block_now|same_id|one_id|port_blocked|many_commands|look$|taken_away|given_up|flushed|reset",
+  "mem": 2200
+ },
+ "hbf_blk": {
+  "read": "tb/hbf_blk/run.py blk PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 CASE=first_steps|read_too_often_too_late",
+  "mem": 1800
+ },
+ "hbf_ecc_dec": {
+  "read": "CASE=mixed|pages|codes|retry_by_host tb/hbf/run.py read PL_LG=7",
+  "mem": 2200
+ },
+ "npu_act_seg": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_edge_a": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_edge_b": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_hbm_end": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_rd_lane": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "weight_stage_ctl": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "eng_reduce": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_disp": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_spine": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_mid_core": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed NCH=16",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed NCH=16",
+  "faults": 2,
+  "mem": 2600
+ },
+ "npu_link_host": {
+  "read": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "test": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "faults": 2,
+  "mem": 2200
+ },
+ "npu_flash_end": {
+  "read": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "test": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "faults": 2,
+  "mem": 2200
+ },
+ "attn_group": {
+  "read": "tb/attn/run.py perf ROWS=128 BANK_LG=6",
+  "test": "tb/attn/run.py perf ROWS=128 BANK_LG=6",
+  "faults": 2,
+  "mem": 2600
+ },
+ "attn_head": {
+  "read": "tb/attn/run.py perf ROWS=128 BANK_LG=6",
+  "test": "tb/attn/run.py perf ROWS=128 BANK_LG=6",
+  "faults": 2,
+  "mem": 2600
+ },
+ "fp8_row_core": {
+  "read": "tb/attn/run.py tile ROWS=8",
+  "test": "tb/attn/run.py tile ROWS=8",
+  "faults": 3,
+  "mem": 1800
+ },
+ "swiglu_lane": {
+  "read": "tb/vec/run.py swiglu",
+  "test": "tb/vec/run.py swiglu",
+  "faults": 3,
+  "mem": 1500
+ },
+ "router_top4": {
+  "read": "tb/vec/run.py router",
+  "test": "tb/vec/run.py router",
+  "faults": 3,
+  "mem": 1500
+ },
+ "block_topk": {
+  "read": "tb/vec/run.py topk",
+  "test": "tb/vec/run.py topk",
+  "faults": 3,
+  "mem": 1500
+ },
+ "norm_rope_unit": {
+  "read": "tb/vec/run.py norm",
+  "test": "tb/vec/run.py norm",
+  "faults": 3,
+  "mem": 1500
+ },
+ "hbf_base_die_ch": {
+  "read": "REF=0 tb/hbf_strip/run.py SEEDS=1-3 N=60000",
+  "test": "tb/hbf_strip/run.py SEEDS=1-3 N=60000",
+  "src": "lay/rtl_chan",
+  "faults": 3,
+  "mem": 2000
+ }
+}

@@ -10,7 +10,8 @@
                                                        (ind_bench.cpp), writes results/ecc_ind.json
 TESTS=a,b runs only those tests. For stat, MW wrong marker cells (mode 0) and NAME, a suffix
 of the result file, are optional; its settings are ports, so all stat runs share one build.
-For ind, STOP=1 ends the run after the first test with a wrong answer.
+For ind, STOP=1 ends the run after the first test with a wrong answer. Its decoder is hbf_ecc_dec, so
+flow/gate_test.py runs it on the finished netlist of a layout as well (TAG_W=7).
 Environment as in tb/run.py: BUILD_ROOT, JOBS, SIM_OPT; ALWAYS=1 rebuilds even when the build
 looks up to date.
 """
@@ -36,7 +37,8 @@ def ind(params):
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / tag
     build.mkdir(parents=True, exist_ok=True)
     rtl = ROOT / "rtl/hbf_ecc"
-    src = [rtl / "bch_code_pkg.sv", rtl / "bch_enc.sv", rtl / "bch_dec.sv"]
+    src = [rtl / "bch_code_pkg.sv", rtl / "bch_enc.sv", rtl / "bch_root.sv", rtl / "bch_dec.sv",
+           ROOT / "rtl/hbf/hbf_pkg.sv", ROOT / "rtl/hbf/hbf_ecc_dec.sv"]
     opt = os.environ.get("SIM_OPT", "-O2")      # for the model only; its slow half runs once, at the start
     subprocess.run(["verilator", "--cc", "--exe", "--build", "-j", os.environ.get("JOBS", "0"), "-O3", "--assert", *WARN,
                     "--x-initial", "unique", "--top-module", "tb_ecc_ind", *(f"-G{k}={v}" for k, v in hdl.items()),
@@ -54,8 +56,11 @@ def ind(params):
         path.parent.mkdir(exist_ok=True)
         allr = json.loads(path.read_text()) if path.exists() else {}
         name = "_".join([tag] + [f"{k}{v}" for k, v in params.items()])
-        allr.setdefault(name, {}).update(json.loads(part.read_text()))
+        now = json.loads(part.read_text())
+        allr.setdefault(name, {}).update(now)
         path.write_text(json.dumps(allr, indent=1) + "\n")
+        wrong = [t for t, r in now.items() if r["wrong_answers"]]      # the same words as cocotb, for flow/gate_test.py
+        print("".join(f"** ind_bench.{t} FAIL \n" for t in wrong) + f"** TESTS={len(now)} PASS={len(now) - len(wrong)} FAIL={len(wrong)} SKIP=0", flush=True)
     sys.exit(code)
 
 
@@ -81,7 +86,7 @@ def main():
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
                                  for i, a in enumerate(c)] for c in commands()]
     rtl = ROOT / "rtl/hbf_ecc"
-    src = [rtl / "bch_code_pkg.sv", rtl / "bch_enc.sv", rtl / "bch_dec.sv", HERE / f"{top}.sv"]
+    src = [rtl / "bch_code_pkg.sv", rtl / "bch_enc.sv", rtl / "bch_root.sv", rtl / "bch_dec.sv", HERE / f"{top}.sv"]
     r.build(sources=src, hdl_toplevel=top, build_dir=build,
             parameters={k: int(v) for k, v in params.items()} if hdl else {},
             build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")],

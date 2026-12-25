@@ -1,0 +1,16 @@
+STATE: 25 Dec, 22:50 UTC: the circuits of this part are final; the start of the link was repaired at 21:27 (`hbf_link_rx`, `npu_host_rx`). What has not been run since then is named below
+CDC: merged set, die with two channels: 4,121 flip-flops, 289 kinds of crossings, none without a method; 21 of 21 planted holes found
+RST: 9 tests: every order of the pins and supplies, all pairs of resets, clocks that stand still, marks that outlive a reset, CATTRIP. Merged set: seeds 1 and 2 passed; before the merge seeds 1 to 6 and both slower clocks
+REVIEW: 44 questions of both outside reviews about resets, tables, marks and two BUCR in a row, at 100 and 200 MHz: passed on the merged set
+FUNC: 23 tests with three channels: power-up, registers over both ways, BUCR, LinkError, heat, interrupt, damaged and lost sideband packets, random events. Merged set: 23 of 23 at 1,000, 500 and 250 MHz
+PARTS: 3 tests, passed on the merged set: the adapter goes away in every cycle of its start (2 x 468 cases), every bit of a sideband header damaged (1,043)
+LINK: `test_link_start`, repaired files: 256 starts here and 1,024 with the kind `npu` (the compute die's own end), none dead (874 BUCR 01, 246 BUCR 10, 160 power-ups; first flit before the own Active in 429 at the base die, in 849 at the other end). With the old `hbf_link_rx` it fails at the very first power-up (flit 3 cycles before the own Active); the old `npu_host_rx` passes against this base die, which sends no empty flits. The five other tests passed at 19:14 with the old `hbf_link_rx` and have NOT been repeated
+STACK: NOT run with the repaired link. 19:50, old `hbf_link_rx`: all 16 channels at once 3,509 GB/s of read pages, the lowest 215.6 GB/s; 13 while 3 are reset 2,846 GB/s; then one link stayed dead after a BUCR (the fault repaired at 21:27)
+REAL: 4 tests passed before the merge (`hbf_channel` of 25 Dec, 14:57); all 6 passed at the layout engineer of the die on the set of 19:10; NOT repeated on the final set
+WHOLE: NOT built and NOT run on the merged set
+BUGS: 90 (`tb/hbf_die/mutate.py`), NOT run on the merged set
+LINT: no message about the die level (merged set, one channel, integration engineer, 25 Dec 17:42)
+RATES: One channel at 1 GHz with the link core of 19:14 (`run.py stack NCH=2`, `results/hbf_die_rate.json`), PHYs 8 cycles each way: read pages through four ports 219.4 GB/s, through one port 64.0, single beats 35.2; write pages through one port 17.3 GB/s, single beats 17.4, through four ports 64.0. With 16 cycles each way: write pages through one port 12.7, read pages through four ports 219.4. BUCR until the link is up again: type 00 2.6 to 2.9 us, 01 and 10 3.1 us.
+SYNTH: `hbf_aon` (16 channels) 911 um2, 604 ps; `hbf_rst` (16 channels) 744 um2, 3,171 ps with a clock of 5,000 ps (a net to a port that the synthesis leaves without a buffer); `hbf_sbreg` with its mux 1,107 um2, 454 ps; `hbf_sbreg_host` (NPU side) 969 um2, 560 ps; `hbf_base_die_fdi` 12 um2, 502 ps. No RAM bits. The strip: only from its layout.
+ASREAD: NOT run on the merged set
+ADPRAM: 64 words x 2,032 bits, 1 write 1 read, no bit enables

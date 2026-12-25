@@ -1,0 +1,111 @@
+--- a/tb/hbf_wr/rd_model.sv
++++ b/tb/hbf_wr/rd_model.sv
+@@ -76,6 +76,7 @@
+ );
+     localparam int NP = 1 << PL_LG;
+     localparam int IN_W = PL_LG + BLK_LG + LB_W;
++    localparam int LK = 4;                                  // cycles from a look-up to its answer; it looks one cycle after the pins
+     typedef enum logic [2:0] {R_IDLE, R_CMD, R_WAIT, R_READ, R_FREE, R_OCC} st_t;    // R_FREE: until np_data has fallen
+     st_t                st      [NP];
+     int                 left    [NP];                       // R_OCC: cycles
+@@ -100,9 +101,25 @@
+         logic [4:0]         pair;
+     } exp_t;
+     exp_t               exq     [2][$];                     // what comes on nq_*
+-    logic               q1;                                 // a look-up whose answer comes now
++    typedef struct packed {
++        logic               ok, keep;                       // keep: no inv_* has hit the page since
++        logic [PAGE_W-1:0]  page;
++        logic [PL_LG:0]     tag;
++    } ask_t;
++    ask_t               qs      [LK];                       // look-ups on their way, the answer of the last one comes now
++    logic               q1;
+     logic [PAGE_W-1:0]  q1_page;
+     logic [PL_LG:0]     q1_tag;
++    assign q1      = qs[LK-1].ok;
++    assign q1_page = qs[LK-1].page;
++    assign q1_tag  = qs[LK-1].tag;
++    function automatic logic asked(input logic [PL_LG:0] t);        // a look-up for this buffer has no answer yet
++        for (int i = 0; i < LK - 1; i++) if (qs[i].ok && qs[i].tag == t) return 1'b1;
++        return pw_valid && pw_tag == t;
++    endfunction
++    function automatic logic leaves(input logic [PAGE_W-1:0] x);    // inv_* means this page
++        return inv_valid && (inv_block ? {x[PAGE_W-1:PL_LG+BLK_LG], x[PL_LG-1:0]} == {inv_page[PAGE_W-1:PL_LG+BLK_LG], inv_page[PL_LG-1:0]} : x == inv_page);
++    endfunction
+ 
+     function automatic int plane_of(input logic [PL_LG:0] t);       // {kr_b, group}, two buffers per plane
+         return int'({t[PL_LG:3], t[1:0]});
+@@ -122,7 +139,7 @@
+                 exq[c].delete();
+             end
+             n_rec    = 0;
+-            q1       = 0;
++            for (int i = 0; i < LK; i++) qs[i] <= '0;
+             pw_valid <= 1'b0;
+             fw_ready <= 1'b0;
+             rc_valid <= '0;
+@@ -169,15 +186,12 @@
+                 n_rec++;
+             end
+             // ---- pages that leave the buffers, also if they are still on their way from the array
+-            if (inv_valid)
+-                for (int i = 0; i < 2 * NP; i++)
+-                    if (inv_block ? {held[i].page[PAGE_W-1:PL_LG+BLK_LG], held[i].page[PL_LG-1:0]} == {inv_page[PAGE_W-1:PL_LG+BLK_LG], inv_page[PL_LG-1:0]}
+-                                  : held[i].page == inv_page) held[i].ok = 1'b0;
++            for (int i = 0; i < 2 * NP; i++) if (leaves(held[i].page)) held[i].ok = 1'b0;
+             // ---- the answer of a look-up
+             if (q1) begin
+                 automatic int p = int'(q1_page[PL_LG-1:0]);
+                 automatic int n;
+-                $fwrite(fd, "K %0d %0d %0d %0d %0d\n", now - 1, q1_page, q1_tag, pw_hit, pw_part);
++                $fwrite(fd, "K %0d %0d %0d %0d %0d\n", now - 48'(LK - 1), q1_page, q1_tag, pw_hit, pw_part);
+                 if (pw_hit && pw_part) want[q1_tag] = 0;
+                 else if (!pw_hit && st[p] == R_IDLE && !b3[p] && np_idle[p] && !rc_valid[p % 2] && 23'(q1_page >> IN_W) == '0
+                          && int'(q1_page[PL_LG +: BLK_LG]) < nx_next) begin
+@@ -188,13 +202,14 @@
+                     rc_plane[p % 2] <= PL_LG'(p);
+                     rc_row[p % 2]   <= q1_page[PAGE_W-1:PL_LG];
+                     rc_lvl[p % 2]   <= '0;
+-                    $fwrite(fd, "s %0d %0d\n", now - 1, q1_page);
++                    $fwrite(fd, "s %0d %0d\n", now - 48'(LK - 1), q1_page);
+                     n = 2 * p + int'($urandom_range(1));
+                     for (int i = 2 * p; i < 2 * p + 2; i++) if (!held[i].ok || held[i].page == q1_page) n = i;     // a free place first
+-                    held[n] = '{ok: 1'b1, page: q1_page, t: now - 1};
++                    held[n] = '{ok: qs[LK-1].keep && !leaves(q1_page), page: q1_page, t: now - 48'(LK - 1)};
+                 end
+             end
+-            q1 = 0;
++            qs[0] <= '{ok: pw_valid, keep: !leaves(pw_page), page: pw_page, tag: pw_tag};
++            for (int i = 1; i < LK; i++) qs[i] <= '{ok: qs[i-1].ok, keep: qs[i-1].keep && !leaves(qs[i-1].page), page: qs[i-1].page, tag: qs[i-1].tag};
+             // ---- a new look-up
+             pw_valid <= 1'b0;
+             if (look_go || int'($urandom_range(999)) < int'(cfg_pw_pm)) begin
+@@ -209,17 +224,12 @@
+                     if (held[i].ok && held[i].page == x) $fwrite(fd, "h %0d %0d %0d\n", now, x, held[i].t);
+                 t = tag_of(int'(x[PL_LG-1:0]), 1'($urandom));
+                 if (look_go && want[t] >= 0) t[2] = !t[2];
+-                if (want[t] < 0 && !(pw_valid && pw_tag == t)) begin
++                if (want[t] < 0 && !asked(t)) begin
+                     pw_valid <= 1'b1;
+                     pw_page  <= x;
+                     pw_tag   <= t;
+                 end
+             end
+-            if (pw_valid) begin
+-                q1      = 1;
+-                q1_page = pw_page;
+-                q1_tag  = pw_tag;
+-            end
+             // ---- data of a page that waits
+             fw_ready <= int'($urandom_range(999)) >= int'(cfg_fstall_pm);
+             if (fw_valid && fw_ready) begin
+@@ -284,7 +294,8 @@
+             end
+         end
+     always_comb begin
+-        idle = !pw_valid && !q1;
++        idle = !pw_valid;
++        for (int i = 0; i < LK; i++) if (qs[i].ok) idle = 1'b0;
+         for (int p = 0; p < NP; p++) if ((st[p] != R_IDLE && st[p] != R_OCC) || turn[p] > 0) idle = 1'b0;
+         for (int t = 0; t < 2 * NP; t++) if (want[t] >= 0) idle = 1'b0;
+         for (int c = 0; c < 2; c++) if (exq[c].size() != 0) idle = 1'b0;

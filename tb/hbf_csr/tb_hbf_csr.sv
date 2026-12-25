@@ -55,6 +55,7 @@ module tb_hbf_csr
     int                 d_ao = 6, d_bq = 6, d_ad = 30, d_ask = 6;           // largest delays of the others
     int                 d_rest = 20;            // read path: busy after its last answer, at most
     logic [3:0]         n_way = 0;              // registers in the wires rd_hold, rd_none and rd_idle
+    logic [2:0]         n_link = 0;             // in the serial link, each way; new values only in a reset
     logic               ao_dead = 0, bm_dead = 0, bq_dead = 0;
     logic               ad_hold = 0, er_hold = 0, sj_hold = 0;              // no job is taken; a Secure Erase, a short job does not end
     logic [3:0]         ad_bad_e = 0, ad_bad_s = 0;                         // status of the next jobs
@@ -84,14 +85,26 @@ module tb_hbf_csr
     logic [3:0][USER_W-1:0]     f_ar_user, f_r_user, f_aw_user, f_b_user;
     logic [3:0][511:0]          f_r_data, f_w_data;
     logic [3:0][2:0]            f_r_resp, f_b_resp;
-    logic [3:0]                 m_ar_valid, m_ar_ready, m_r_valid, m_r_ready, m_r_last, m_aw_valid, m_aw_ready, m_w_valid, m_w_ready, m_w_last,
-                                m_b_valid, m_b_ready;
-    logic [3:0][ID_W-1:0]       m_ar_id, m_r_id, m_aw_id, m_b_id;
-    logic [3:0][ADDR_W-1:0]     m_ar_addr, m_aw_addr;
-    logic [3:0][7:0]            m_ar_len, m_aw_len;
-    logic [3:0][USER_W-1:0]     m_ar_user, m_r_user, m_aw_user, m_b_user;
-    logic [3:0][511:0]          m_r_data, m_w_data;
-    logic [3:0][2:0]            m_r_resp, m_b_resp;
+    // serial link between hbf_route and hbf_csr, n_link registers in each direction. m_* are the wires at hbf_route
+    logic                       m_dn_v, m_up_v, m_up_kind, cfg_ask, cfg_free;
+    logic [1:0]                 m_dn_kind, m_dn_port, m_up_port;
+    logic [31:0]                m_dn_d, m_up_d;
+    logic [3:0]                 m_w_new, m_r_free, m_b_free, m_ar_free, m_aw_free, m_w_go;
+    typedef struct packed {logic v; logic [1:0] kind, port; logic [31:0] d; logic [3:0] w_new, r_free, b_free; logic flushing, ad_wait, cfg_free;} dn_t;
+    typedef struct packed {logic v, kind; logic [1:0] port; logic [31:0] d; logic [3:0] ar_free, aw_free, w_go; logic cfg_ask;} up_t;
+    dn_t [7:0]                  l_dn;
+    up_t [7:0]                  l_up;
+    dn_t                        e_dn;           // at the other end
+    up_t                        e_up;
+    assign e_dn = l_dn[n_link];
+    assign e_up = l_up[n_link];
+    assign l_dn[0] = {m_dn_v, m_dn_kind, m_dn_port, m_dn_d, m_w_new, m_r_free, m_b_free, flushing, ad_wait, cfg_free};
+    assign {m_up_v, m_up_kind, m_up_port, m_up_d, m_ar_free, m_aw_free, m_w_go, cfg_ask} = e_up;
+    for (genvar i = 0; i < 7; i++) begin : g_link
+        always_ff @(posedge clk or negedge rst_n)
+            if (!rst_n) {l_dn[i+1], l_up[i+1]} <= '0;
+            else        {l_dn[i+1], l_up[i+1]} <= {l_dn[i], l_up[i]};
+    end
     logic                       rd_hold, rd_none, rd_idle, rd_hold_d, rt_none, rc_idle;
     logic [2:0][15:0]           way = '0;       // rd_hold on its way to hbf_route, rd_none and rd_idle to hbf_csr
     always @(posedge clk)
@@ -99,7 +112,7 @@ module tb_hbf_csr
     assign rd_hold_d = n_way == '0 ? rd_hold : way[0][n_way-4'd1];
     assign rd_none   = n_way == '0 ? rt_none : way[1][n_way-4'd1];
     assign rd_idle   = n_way == '0 ? rc_idle : way[2][n_way-4'd1];
-    logic                       flushing, fl_idle, ad_wait, en, stop_req, irq, lockout, rst_req, ces_clr;
+    logic                       flushing, f_flushing, fl_idle, ad_wait, en, stop_req, irq, lockout, rst_req, ces_clr;
     logic [1:0]                 rst_type;
     logic                       ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_we, sb_mmio, sb_err;
     logic [11:0]                ao_addr;
@@ -144,10 +157,44 @@ module tb_hbf_csr
     logic [127:0]               lm_wdata, lm_rdata;
 
     hbf_route #(.CNT_W(CNT_W), .SEV_LG(SEV_LG), .WAIT_LG(WAIT_LG)) u_route (.rd_hold(rd_hold_d), .rd_none(rt_none), .*);
+`ifdef MGT
+    // hbf_mgt as it stands in the layout, with the registers at its pins. What the tests set or look at inside goes past them
+`ifdef PAIR
+    `define MGT_RTL u_mgt.u_rtl             // u_mgt is the finished netlist, with the RTL beside it (lay/flow/gate_test.py --pair)
+`else
+    `define MGT_RTL u_mgt
+`endif
+    `define CSR `MGT_RTL.u_csr
+    `define LOG `MGT_RTL.u_log
+    logic [2:0]                 lk_idx = 0;
+    logic [31:0]                lk_word;
+    always @(posedge clk) begin
+        lk_idx  <= lk_idx + 1'b1;
+        lk_word <= lk_stat[lk_idx + 3'd1];
+    end
+    hbf_mgt #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .ZB_LG(ZB_LG), .RST_GAP(RST_GAP), .TMO_LG(TMO_LG),
+              .ASK_LG(ASK_LG), .OLD_LG(OLD_LG), .RUN_LG(RUN_LG), .US_NS(US_NS), .S_US(S_US)) u_mgt (.*,
+              .m_dn_v(e_dn.v), .m_dn_kind(e_dn.kind), .m_dn_port(e_dn.port), .m_dn_d(e_dn.d), .m_w_new(e_dn.w_new),
+              .m_r_free(e_dn.r_free), .m_b_free(e_dn.b_free), .flushing(e_dn.flushing), .ad_wait(e_dn.ad_wait),
+              .cfg_free(e_dn.cfg_free), .m_up_v(l_up[0].v), .m_up_kind(l_up[0].kind), .m_up_port(l_up[0].port), .m_up_d(l_up[0].d),
+              .m_ar_free(l_up[0].ar_free), .m_aw_free(l_up[0].aw_free), .m_w_go(l_up[0].w_go), .cfg_ask(l_up[0].cfg_ask),
+              .tj(st_tj), .cattrip(), .light(), .severe(), .shutdown(), .thr_gap(), .thr_max_prog());
+    assign {cfg_tttemp, cfg_shut, cfg_period, cfg_step, cfg_prop, cfg_gap_min, cfg_gap_max, cfg_max_prog} =
+           {`MGT_RTL.cfg_tttemp, `MGT_RTL.cfg_shut, `MGT_RTL.cfg_period, `MGT_RTL.cfg_step, `MGT_RTL.cfg_prop, `MGT_RTL.cfg_gap_min, `MGT_RTL.cfg_gap_max, `MGT_RTL.cfg_max_prog};
+    assign {lockout, ces_clr, lg_snap, lg_forget, lg_cause, he_ready, lg_grade, lg_interval, lg_kind} =
+           {`CSR.lockout, `MGT_RTL.ces_clr, `MGT_RTL.lg_snap, `MGT_RTL.lg_forget, `MGT_RTL.lg_cause, `MGT_RTL.he_ready, `MGT_RTL.lg_grade, `MGT_RTL.lg_interval, `MGT_RTL.lg_kind};
+`else
+    `define CSR u_csr
+    `define LOG u_log
     hbf_csr #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .ZB_LG(ZB_LG), .RST_GAP(RST_GAP), .TMO_LG(TMO_LG),
-              .ASK_LG(ASK_LG), .OLD_LG(OLD_LG), .RUN_LG(RUN_LG)) u_csr (.*);
+              .ASK_LG(ASK_LG), .OLD_LG(OLD_LG), .RUN_LG(RUN_LG)) u_csr (.*,
+              .m_dn_v(e_dn.v), .m_dn_kind(e_dn.kind), .m_dn_port(e_dn.port), .m_dn_d(e_dn.d), .m_w_new(e_dn.w_new),
+              .m_r_free(e_dn.r_free), .m_b_free(e_dn.b_free), .flushing(e_dn.flushing), .ad_wait(e_dn.ad_wait),
+              .cfg_free(e_dn.cfg_free), .m_up_v(l_up[0].v), .m_up_kind(l_up[0].kind), .m_up_port(l_up[0].port), .m_up_d(l_up[0].d),
+              .m_ar_free(l_up[0].ar_free), .m_aw_free(l_up[0].aw_free), .m_w_go(l_up[0].w_go), .cfg_ask(l_up[0].cfg_ask));
     hbf_log #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .US_NS(US_NS), .S_US(S_US)) u_log (.*);
     ram_1r1w #(.AW(8), .DW(128)) u_mem (.clk, .we(lm_we), .waddr(lm_waddr), .wdata(lm_wdata), .re(lm_re), .raddr(lm_raddr), .rdata(lm_rdata));
+`endif
 
     // ------------------------------------------------------------ trace
     int cyc = 0, fd;
@@ -341,7 +388,7 @@ module tb_hbf_csr
                 if (f_w_valid[p] && f_w_ready[p]) begin
                     if (fw[p].size() == 0) $error("flash data without a command");
                     else begin
-                        if (!flushing && f_w_data[p] != tag(2'(p), fw[p][0], wb[p])) $error("port %0d: wrong flash data, beat %0d", p, wb[p]);
+                        if (!f_flushing && f_w_data[p] != tag(2'(p), fw[p][0], wb[p])) $error("port %0d: wrong flash data, beat %0d", p, wb[p]);
                         if (f_w_last[p] != (wb[p] == fw[p][0].len)) $error("port %0d: wlast in the wrong place", p);
                         wb[p] = wb[p] + 1'b1;
                         if (f_w_last[p]) begin
@@ -605,8 +652,8 @@ module tb_hbf_csr
         if (rst_n && lv_now != lv_was) $fwrite(fd, "X %0d %b %0d\n", cyc, lv_now, rst_type);
         if (rst_n && (ces_clr || lg_snap || lg_forget)) $fwrite(fd, "Y %0d %b%b%b\n", cyc, ces_clr, lg_snap, lg_forget);
         if (rst_n && lg_cause != '0) $fwrite(fd, "C %0d %h\n", cyc, lg_cause);
-        if (rst_n && u_csr.jb_go) $fwrite(fd, "G %0d\n", cyc);
-        if (rst_n && u_csr.u_regs.clear != '0) $fwrite(fd, "I %0d %h\n", cyc, u_csr.u_regs.clear);
+        if (rst_n && `CSR.jb_go) $fwrite(fd, "G %0d\n", cyc);
+        if (rst_n && `CSR.u_regs.clear != '0) $fwrite(fd, "I %0d %h\n", cyc, `CSR.u_regs.clear);
     end
 
     // numbers that nobody can wait for: time and entries just before they turn round
@@ -614,19 +661,19 @@ module tb_hbf_csr
     logic [47:0] far_us = 0;
     logic [31:0] far_n = 0;
     always @(negedge clk) if (far) begin
-        u_log.us    = far_us;
-        u_log.n_err = far_n;
-        u_log.w_err = 1'b1;
+        `LOG.us    = far_us;
+        `LOG.n_err = far_n;
+        `LOG.w_err = 1'b1;
     end
 
-    // the settings of the read path stand still while flash commands are under way
+    // the settings of the read path stand still while flash commands are under way and until the read path is idle, which may take longer
     a_steady: assert property (@(posedge clk) disable iff (!rst_n) f_ar_valid != '0 || f_aw_valid != '0 || f_open != 0 || !rc_idle |=>
                                $stable({cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait}))
         else $error("read settings changed under way");
     // while two zones are exchanged no flash read is under way: it could get the data of the other one. Only an exchange that
     // takes too long has to let them go on
     int  xch_t;
-    always @(posedge clk) xch_t <= u_csr.u_job.remap ? xch_t + 1 : 0;
+    always @(posedge clk) xch_t <= `CSR.u_job.remap ? xch_t + 1 : 0;
     a_alone: assert property (@(posedge clk) disable iff (!rst_n)
                               ((ad_valid && ad_op == AD_SWAP) || (sj_on && sj_op == AD_SWAP)) && xch_t < (1 << RUN_LG)
                               |-> f_ar_valid == '0 && n_rd == 0 && rc_idle)
@@ -648,19 +695,33 @@ module tb_hbf_csr
         a_aw: assert property (@(posedge clk) disable iff (!rst_n) f_aw_valid[p] && !f_aw_ready[p] |=> f_aw_valid[p]
                                && $stable({f_aw_id[p], f_aw_addr[p], f_aw_len[p], f_aw_user[p]}));
         a_w:  assert property (@(posedge clk) disable iff (!rst_n) f_w_valid[p] && !f_w_ready[p] |=> f_w_valid[p] && $stable(f_w_last[p])
-                               && (flushing || $stable(f_w_data[p])));
-        a_ma: assert property (@(posedge clk) disable iff (!rst_n) m_ar_valid[p] && !m_ar_ready[p] |=> m_ar_valid[p]
-                               && $stable({m_ar_id[p], m_ar_addr[p], m_ar_len[p], m_ar_user[p]}));
-        a_mw: assert property (@(posedge clk) disable iff (!rst_n) m_aw_valid[p] && !m_aw_ready[p] |=> m_aw_valid[p]
-                               && $stable({m_aw_id[p], m_aw_addr[p], m_aw_len[p], m_aw_user[p]}));
-        a_md: assert property (@(posedge clk) disable iff (!rst_n) m_w_valid[p] && !m_w_ready[p] |=> m_w_valid[p]
-                               && (flushing || $stable(m_w_data[p])));
+                               && (f_flushing || $stable(f_w_data[p])));
         // but for a lost link: nobody looks at them then
         a_r:  assert property (@(posedge clk) disable iff (!rst_n) r_valid[p] && !r_ready[p] |=> flushing || (r_valid[p]
                                && $stable({r_id[p], r_data[p], r_resp[p], r_last[p], r_user[p]})));
         a_b:  assert property (@(posedge clk) disable iff (!rst_n) b_valid[p] && !b_ready[p] |=> flushing || (b_valid[p]
                                && $stable({b_id[p], b_resp[p], b_user[p]})));
-        a_no: assert property (@(posedge clk) disable iff (!rst_n) flushing |-> !r_valid[p] && !b_valid[p]) else $error("an answer in a flush");
+        a_no: assert property (@(posedge clk) disable iff (!rst_n) f_flushing |-> !r_valid[p] && !b_valid[p]) else $error("an answer in a flush");
     end
 endmodule
+
+`ifdef HEAT
+// Stands in for hbf_therm inside hbf_mgt: here the tests set the heat by hand
+module hbf_therm
+    import hbf_mgt_pkg::*;
+(
+    input  wire                 clk, rst_n, cold, armed, ces_clr, he_ready,
+    input  wire  [7:0]          tj, cfg_shut, cfg_step, cfg_prop, cfg_max_prog,
+    input  wire  [23:0]         cfg_tttemp, cfg_period,
+    input  wire  [15:0]         cfg_gap_min, cfg_gap_max,
+    output logic [15:0]         thr_gap, st_share,
+    output logic [7:0]          thr_max_prog, st_tj,
+    output logic                light, severe, cattrip, shutdown, ces, he_valid,
+    output event_t              he_event
+);
+    assign {light, severe, shutdown, ces, st_tj, st_share} = {tb_hbf_csr.light, tb_hbf_csr.severe, tb_hbf_csr.shutdown, tb_hbf_csr.ces, tb_hbf_csr.st_tj, tb_hbf_csr.st_share};
+    assign {he_valid, he_event} = {tb_hbf_csr.he_valid, tb_hbf_csr.he_event};
+    assign {thr_gap, thr_max_prog, cattrip} = '0;
+endmodule
+`endif
 `default_nettype wire

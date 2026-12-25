@@ -1,0 +1,595 @@
+
+==========================================================================
+resizer report_tns
+--------------------------------------------------------------------------
+tns max 0.00
+
+==========================================================================
+resizer report_wns
+--------------------------------------------------------------------------
+wns max 0.00
+
+==========================================================================
+resizer report_worst_slack
+--------------------------------------------------------------------------
+worst slack max 193.67
+
+==========================================================================
+resizer report_clock_min_period
+--------------------------------------------------------------------------
+clk period_min = 580.81 fmax = 1721.72
+io period_min = 674.90 fmax = 1481.70
+
+==========================================================================
+resizer report_checks -path_delay min
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: nd_valid[1]$_DFF_PN0_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 ^ input external delay
+     1    1.56   40.00    0.00  350.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.45    0.14  350.14 ^ input1730/A (BUFx3_ASAP7_75t_R)
+     3    4.31   17.93   30.17  380.31 ^ input1730/Y (BUFx3_ASAP7_75t_R)
+                                         net1729 (net)
+                 17.94    0.15  380.46 ^ nd_valid[1]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+                                380.46   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                          0.00  170.00   clock reconvergence pessimism
+                                170.00 ^ nd_valid[1]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                         24.26  194.26   library removal time
+                                194.26   data required time
+-----------------------------------------------------------------------------
+                                194.26   data required time
+                               -380.46   data arrival time
+-----------------------------------------------------------------------------
+                                186.20   slack (MET)
+
+
+Startpoint: ch[0].v[1]$_DFF_PN0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: ch[0].v[2]$_DFF_PN0_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                  0.00    0.00  170.00 ^ ch[0].v[1]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+     1    0.54   16.85   48.25  218.25 ^ ch[0].v[1]$_DFF_PN0_/QN (DFFASRHQNx1_ASAP7_75t_R)
+                                         _01792_ (net)
+                 16.85    0.02  218.27 ^ _13891_/A (INVx1_ASAP7_75t_R)
+     1    0.57    8.48    8.70  226.97 v _13891_/Y (INVx1_ASAP7_75t_R)
+                                         ch[0].v[1] (net)
+                  8.48    0.02  226.99 v ch[0].v[2]$_DFF_PN0_/D (DFFASRHQNx1_ASAP7_75t_R)
+                                226.99   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                          0.00  170.00   clock reconvergence pessimism
+                                170.00 ^ ch[0].v[2]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                          9.22  179.22   library hold time
+                                179.22   data required time
+-----------------------------------------------------------------------------
+                                179.22   data required time
+                               -226.99   data arrival time
+-----------------------------------------------------------------------------
+                                 47.77   slack (MET)
+
+
+Startpoint: ni_data[934]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: ni_data[934] (output port clocked by io)
+Path Group: io
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock clk (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                  0.00    0.00  170.00 ^ ni_data[934]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+     1    0.48   16.25   41.89  211.89 v ni_data[934]$_DFFE_PP_/QN (DFFHQNx1_ASAP7_75t_R)
+                                         _02009_ (net)
+                 16.25    0.01  211.90 v _14108_/A (INVx1_ASAP7_75t_R)
+     1    0.51    9.69    9.50  221.40 ^ _14108_/Y (INVx1_ASAP7_75t_R)
+                                         net4236 (net)
+                  9.69    0.02  221.42 ^ output4238/A (BUFx3_ASAP7_75t_R)
+     1    0.41    5.96   15.29  236.71 ^ output4238/Y (BUFx3_ASAP7_75t_R)
+                                         ni_data[934] (net)
+                  5.96    0.02  236.73 ^ ni_data[934] (out)
+                                236.73   data arrival time
+
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                          0.00  170.00   clock reconvergence pessimism
+                       -180.00  -10.00   output external delay
+                                -10.00   data required time
+-----------------------------------------------------------------------------
+                                -10.00   data required time
+                               -236.73   data arrival time
+-----------------------------------------------------------------------------
+                                246.73   slack (MET)
+
+
+
+==========================================================================
+resizer report_checks -path_delay max
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: guard[64]$_DFF_PN0_ (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 ^ input external delay
+     1    1.72   40.00    0.00  350.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.52    0.16  350.16 ^ input1730/A (BUFx3_ASAP7_75t_R)
+     3    5.22   20.55   31.51  381.68 ^ input1730/Y (BUFx3_ASAP7_75t_R)
+                                         net1729 (net)
+                 20.55    0.16  381.84 ^ wire4812/A (BUFx16f_ASAP7_75t_R)
+    21   23.22   22.47   24.65  406.48 ^ wire4812/Y (BUFx16f_ASAP7_75t_R)
+                                         net4810 (net)
+                 34.64    8.71  415.19 ^ wire4811/A (BUFx16f_ASAP7_75t_R)
+    25   23.72   23.35   29.93  445.12 ^ wire4811/Y (BUFx16f_ASAP7_75t_R)
+                                         net4809 (net)
+                 25.66    3.82  448.94 ^ place4780/A (BUFx3_ASAP7_75t_R)
+    32   31.24  102.18   60.47  509.41 ^ place4780/Y (BUFx3_ASAP7_75t_R)
+                                         net4778 (net)
+                103.13    5.61  515.01 ^ guard[64]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+                                515.01   data arrival time
+
+                  0.00  900.00  900.00   clock clk (rise edge)
+                        170.00 1070.00   clock network delay (ideal)
+                          0.00 1070.00   clock reconvergence pessimism
+                               1070.00 ^ guard[64]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                         19.12 1089.12   library recovery time
+                               1089.12   data required time
+-----------------------------------------------------------------------------
+                               1089.12   data required time
+                               -515.01   data arrival time
+-----------------------------------------------------------------------------
+                                574.11   slack (MET)
+
+
+Startpoint: own (input port clocked by io)
+Endpoint: ni_data[368]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 v input external delay
+     1    1.75   40.00    0.00  350.00 v own (in)
+                                         own (net)
+                 40.54    0.17  350.17 v input1641/A (BUFx3_ASAP7_75t_R)
+     2    2.41   11.30   29.86  380.03 v input1641/Y (BUFx3_ASAP7_75t_R)
+                                         net1640 (net)
+                 11.31    0.19  380.23 v _08280_/A (INVx2_ASAP7_75t_R)
+    22   24.43  122.09   45.81  426.04 ^ _08280_/Y (INVx2_ASAP7_75t_R)
+                                         _06795_ (net)
+                122.12    1.17  427.20 ^ _09870_/B (OA21x2_ASAP7_75t_R)
+    16   30.69  155.06   91.74  518.94 ^ _09870_/Y (OA21x2_ASAP7_75t_R)
+                                         _08088_ (net)
+                165.54   21.49  540.44 ^ place4741/A (BUFx3_ASAP7_75t_R)
+    32   26.28   91.01   71.70  612.13 ^ place4741/Y (BUFx3_ASAP7_75t_R)
+                                         net4739 (net)
+                 98.92   14.20  626.33 ^ place4740/A (BUFx3_ASAP7_75t_R)
+    39   27.33   90.21   69.03  695.37 ^ place4740/Y (BUFx3_ASAP7_75t_R)
+                                         net4738 (net)
+                 90.42    2.65  698.01 ^ place4739/A (BUFx6f_ASAP7_75t_R)
+    38   25.75   45.66   48.68  746.69 ^ place4739/Y (BUFx6f_ASAP7_75t_R)
+                                         net4737 (net)
+                 46.02    2.26  748.95 ^ place4738/A (BUFx3_ASAP7_75t_R)
+    35   23.56   76.40   56.62  805.57 ^ place4738/Y (BUFx3_ASAP7_75t_R)
+                                         net4736 (net)
+                 76.55    1.96  807.53 ^ _12986_/B (AND2x2_ASAP7_75t_R)
+     1    0.64   10.51   33.29  840.82 ^ _12986_/Y (AND2x2_ASAP7_75t_R)
+                                         _05854_ (net)
+                 10.51    0.02  840.85 ^ _12987_/B (AO21x1_ASAP7_75t_R)
+     1    0.62   11.33   15.23  856.08 ^ _12987_/Y (AO21x1_ASAP7_75t_R)
+                                         _00806_ (net)
+                 11.33    0.02  856.10 ^ ni_data[368]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                                856.10   data arrival time
+
+                  0.00  900.00  900.00   clock clk (rise edge)
+                        170.00 1070.00   clock network delay (ideal)
+                          0.00 1070.00   clock reconvergence pessimism
+                               1070.00 ^ ni_data[368]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+                        -20.23 1049.77   library setup time
+                               1049.77   data required time
+-----------------------------------------------------------------------------
+                               1049.77   data required time
+                               -856.10   data arrival time
+-----------------------------------------------------------------------------
+                                193.67   slack (MET)
+
+
+Startpoint: own (input port clocked by io)
+Endpoint: bi_ready[1] (output port clocked by io)
+Path Group: io
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 v input external delay
+     1    1.75   40.00    0.00  350.00 v own (in)
+                                         own (net)
+                 40.54    0.17  350.17 v input1641/A (BUFx3_ASAP7_75t_R)
+     2    2.41   11.30   29.86  380.03 v input1641/Y (BUFx3_ASAP7_75t_R)
+                                         net1640 (net)
+                 11.31    0.19  380.23 v _08280_/A (INVx2_ASAP7_75t_R)
+    22   24.43  122.09   45.81  426.04 ^ _08280_/Y (INVx2_ASAP7_75t_R)
+                                         _06795_ (net)
+                122.12    1.17  427.20 ^ _09870_/B (OA21x2_ASAP7_75t_R)
+    16   30.69  155.06   91.74  518.94 ^ _09870_/Y (OA21x2_ASAP7_75t_R)
+                                         _08088_ (net)
+                160.70   16.19  535.13 ^ _09872_/A (INVx2_ASAP7_75t_R)
+    13   20.52  123.12   78.20  613.33 v _09872_/Y (INVx2_ASAP7_75t_R)
+                                         net2966 (net)
+                125.65    9.93  623.26 v output2968/A (BUFx3_ASAP7_75t_R)
+     1    0.44   10.85   41.62  664.88 v output2968/Y (BUFx3_ASAP7_75t_R)
+                                         bi_ready[1] (net)
+                 10.85    0.02  664.90 v bi_ready[1] (out)
+                                664.90   data arrival time
+
+                  0.00  900.00  900.00   clock io (rise edge)
+                        170.00 1070.00   clock network delay (ideal)
+                          0.00 1070.00   clock reconvergence pessimism
+                       -180.00  890.00   output external delay
+                                890.00   data required time
+-----------------------------------------------------------------------------
+                                890.00   data required time
+                               -664.90   data arrival time
+-----------------------------------------------------------------------------
+                                225.10   slack (MET)
+
+
+
+==========================================================================
+resizer report_checks -unconstrained
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: guard[64]$_DFF_PN0_ (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 ^ input external delay
+     1    1.72   40.00    0.00  350.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.52    0.16  350.16 ^ input1730/A (BUFx3_ASAP7_75t_R)
+     3    5.22   20.55   31.51  381.68 ^ input1730/Y (BUFx3_ASAP7_75t_R)
+                                         net1729 (net)
+                 20.55    0.16  381.84 ^ wire4812/A (BUFx16f_ASAP7_75t_R)
+    21   23.22   22.47   24.65  406.48 ^ wire4812/Y (BUFx16f_ASAP7_75t_R)
+                                         net4810 (net)
+                 34.64    8.71  415.19 ^ wire4811/A (BUFx16f_ASAP7_75t_R)
+    25   23.72   23.35   29.93  445.12 ^ wire4811/Y (BUFx16f_ASAP7_75t_R)
+                                         net4809 (net)
+                 25.66    3.82  448.94 ^ place4780/A (BUFx3_ASAP7_75t_R)
+    32   31.24  102.18   60.47  509.41 ^ place4780/Y (BUFx3_ASAP7_75t_R)
+                                         net4778 (net)
+                103.13    5.61  515.01 ^ guard[64]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+                                515.01   data arrival time
+
+                  0.00  900.00  900.00   clock clk (rise edge)
+                        170.00 1070.00   clock network delay (ideal)
+                          0.00 1070.00   clock reconvergence pessimism
+                               1070.00 ^ guard[64]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+                         19.12 1089.12   library recovery time
+                               1089.12   data required time
+-----------------------------------------------------------------------------
+                               1089.12   data required time
+                               -515.01   data arrival time
+-----------------------------------------------------------------------------
+                                574.11   slack (MET)
+
+
+Startpoint: own (input port clocked by io)
+Endpoint: ni_data[368]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 v input external delay
+     1    1.75   40.00    0.00  350.00 v own (in)
+                                         own (net)
+                 40.54    0.17  350.17 v input1641/A (BUFx3_ASAP7_75t_R)
+     2    2.41   11.30   29.86  380.03 v input1641/Y (BUFx3_ASAP7_75t_R)
+                                         net1640 (net)
+                 11.31    0.19  380.23 v _08280_/A (INVx2_ASAP7_75t_R)
+    22   24.43  122.09   45.81  426.04 ^ _08280_/Y (INVx2_ASAP7_75t_R)
+                                         _06795_ (net)
+                122.12    1.17  427.20 ^ _09870_/B (OA21x2_ASAP7_75t_R)
+    16   30.69  155.06   91.74  518.94 ^ _09870_/Y (OA21x2_ASAP7_75t_R)
+                                         _08088_ (net)
+                165.54   21.49  540.44 ^ place4741/A (BUFx3_ASAP7_75t_R)
+    32   26.28   91.01   71.70  612.13 ^ place4741/Y (BUFx3_ASAP7_75t_R)
+                                         net4739 (net)
+                 98.92   14.20  626.33 ^ place4740/A (BUFx3_ASAP7_75t_R)
+    39   27.33   90.21   69.03  695.37 ^ place4740/Y (BUFx3_ASAP7_75t_R)
+                                         net4738 (net)
+                 90.42    2.65  698.01 ^ place4739/A (BUFx6f_ASAP7_75t_R)
+    38   25.75   45.66   48.68  746.69 ^ place4739/Y (BUFx6f_ASAP7_75t_R)
+                                         net4737 (net)
+                 46.02    2.26  748.95 ^ place4738/A (BUFx3_ASAP7_75t_R)
+    35   23.56   76.40   56.62  805.57 ^ place4738/Y (BUFx3_ASAP7_75t_R)
+                                         net4736 (net)
+                 76.55    1.96  807.53 ^ _12986_/B (AND2x2_ASAP7_75t_R)
+     1    0.64   10.51   33.29  840.82 ^ _12986_/Y (AND2x2_ASAP7_75t_R)
+                                         _05854_ (net)
+                 10.51    0.02  840.85 ^ _12987_/B (AO21x1_ASAP7_75t_R)
+     1    0.62   11.33   15.23  856.08 ^ _12987_/Y (AO21x1_ASAP7_75t_R)
+                                         _00806_ (net)
+                 11.33    0.02  856.10 ^ ni_data[368]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                                856.10   data arrival time
+
+                  0.00  900.00  900.00   clock clk (rise edge)
+                        170.00 1070.00   clock network delay (ideal)
+                          0.00 1070.00   clock reconvergence pessimism
+                               1070.00 ^ ni_data[368]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+                        -20.23 1049.77   library setup time
+                               1049.77   data required time
+-----------------------------------------------------------------------------
+                               1049.77   data required time
+                               -856.10   data arrival time
+-----------------------------------------------------------------------------
+                                193.67   slack (MET)
+
+
+Startpoint: own (input port clocked by io)
+Endpoint: bi_ready[1] (output port clocked by io)
+Path Group: io
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                        170.00  170.00   clock network delay (ideal)
+                        180.00  350.00 v input external delay
+     1    1.75   40.00    0.00  350.00 v own (in)
+                                         own (net)
+                 40.54    0.17  350.17 v input1641/A (BUFx3_ASAP7_75t_R)
+     2    2.41   11.30   29.86  380.03 v input1641/Y (BUFx3_ASAP7_75t_R)
+                                         net1640 (net)
+                 11.31    0.19  380.23 v _08280_/A (INVx2_ASAP7_75t_R)
+    22   24.43  122.09   45.81  426.04 ^ _08280_/Y (INVx2_ASAP7_75t_R)
+                                         _06795_ (net)
+                122.12    1.17  427.20 ^ _09870_/B (OA21x2_ASAP7_75t_R)
+    16   30.69  155.06   91.74  518.94 ^ _09870_/Y (OA21x2_ASAP7_75t_R)
+                                         _08088_ (net)
+                160.70   16.19  535.13 ^ _09872_/A (INVx2_ASAP7_75t_R)
+    13   20.52  123.12   78.20  613.33 v _09872_/Y (INVx2_ASAP7_75t_R)
+                                         net2966 (net)
+                125.65    9.93  623.26 v output2968/A (BUFx3_ASAP7_75t_R)
+     1    0.44   10.85   41.62  664.88 v output2968/Y (BUFx3_ASAP7_75t_R)
+                                         bi_ready[1] (net)
+                 10.85    0.02  664.90 v bi_ready[1] (out)
+                                664.90   data arrival time
+
+                  0.00  900.00  900.00   clock io (rise edge)
+                        170.00 1070.00   clock network delay (ideal)
+                          0.00 1070.00   clock reconvergence pessimism
+                       -180.00  890.00   output external delay
+                                890.00   data required time
+-----------------------------------------------------------------------------
+                                890.00   data required time
+                               -664.90   data arrival time
+-----------------------------------------------------------------------------
+                                225.10   slack (MET)
+
+
+
+==========================================================================
+resizer report_check_types -max_slew -max_cap -max_fanout -violators
+--------------------------------------------------------------------------
+
+==========================================================================
+resizer max_slew_check_slack
+--------------------------------------------------------------------------
+144.30722045898438
+
+==========================================================================
+resizer max_slew_check_limit
+--------------------------------------------------------------------------
+320.0
+
+==========================================================================
+resizer max_slew_check_slack_limit
+--------------------------------------------------------------------------
+0.4510
+
+==========================================================================
+resizer max_fanout_check_slack
+--------------------------------------------------------------------------
+1.0000000150474662e+30
+
+==========================================================================
+resizer max_fanout_check_limit
+--------------------------------------------------------------------------
+1.0000000150474662e+30
+
+==========================================================================
+resizer max_capacitance_check_slack
+--------------------------------------------------------------------------
+20.527851104736328
+
+==========================================================================
+resizer max_capacitance_check_limit
+--------------------------------------------------------------------------
+23.040000915527344
+
+==========================================================================
+resizer max_capacitance_check_slack_limit
+--------------------------------------------------------------------------
+0.8910
+
+==========================================================================
+resizer max_slew_violation_count
+--------------------------------------------------------------------------
+max slew violation count 0
+
+==========================================================================
+resizer max_fanout_violation_count
+--------------------------------------------------------------------------
+max fanout violation count 0
+
+==========================================================================
+resizer max_cap_violation_count
+--------------------------------------------------------------------------
+max cap violation count 0
+
+==========================================================================
+resizer setup_violation_count
+--------------------------------------------------------------------------
+setup violation count 0
+
+==========================================================================
+resizer hold_violation_count
+--------------------------------------------------------------------------
+hold violation count 0
+
+==========================================================================
+resizer report_checks -path_delay max reg to reg
+--------------------------------------------------------------------------
+Startpoint: ch[1].u_q.rp[2]$_DFFE_PN0P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: nc_row[18]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock clk (rise edge)
+ 170.00  170.00   clock network delay (ideal)
+   0.00  170.00 ^ ch[1].u_q.rp[2]$_DFFE_PN0P_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  49.05  219.05 ^ ch[1].u_q.rp[2]$_DFFE_PN0P_/QN (DFFASRHQNx1_ASAP7_75t_R)
+  70.44  289.49 ^ place4759/Y (BUFx3_ASAP7_75t_R)
+  93.48  382.97 v _09462_/Y (INVx2_ASAP7_75t_R)
+  75.60  458.57 v _09960_/Y (OA211x2_ASAP7_75t_R)
+  33.11  491.68 v _09961_/Y (OR3x1_ASAP7_75t_R)
+  36.44  528.12 v _09969_/Y (AO22x2_ASAP7_75t_R)
+  77.06  605.18 v _09998_/Y (OA21x2_ASAP7_75t_R)
+  23.03  628.21 ^ _09999_/Y (NOR2x1_ASAP7_75t_R)
+  54.76  682.97 ^ place4671/Y (BUFx3_ASAP7_75t_R)
+  47.47  730.44 ^ _10439_/Y (AO21x2_ASAP7_75t_R)
+   0.07  730.51 ^ nc_row[18]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+         730.51   data arrival time
+
+ 900.00  900.00   clock clk (rise edge)
+ 170.00 1070.00   clock network delay (ideal)
+   0.00 1070.00   clock reconvergence pessimism
+        1070.00 ^ nc_row[18]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+ -20.31 1049.69   library setup time
+        1049.69   data required time
+---------------------------------------------------------
+        1049.69   data required time
+        -730.51   data arrival time
+---------------------------------------------------------
+         319.19   slack (MET)
+
+
+
+==========================================================================
+resizer report_checks -path_delay min reg to reg
+--------------------------------------------------------------------------
+Startpoint: ch[0].v[1]$_DFF_PN0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: ch[0].v[2]$_DFF_PN0_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock clk (rise edge)
+ 170.00  170.00   clock network delay (ideal)
+   0.00  170.00 ^ ch[0].v[1]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  48.25  218.25 ^ ch[0].v[1]$_DFF_PN0_/QN (DFFASRHQNx1_ASAP7_75t_R)
+   8.72  226.97 v _13891_/Y (INVx1_ASAP7_75t_R)
+   0.02  226.99 v ch[0].v[2]$_DFF_PN0_/D (DFFASRHQNx1_ASAP7_75t_R)
+         226.99   data arrival time
+
+   0.00    0.00   clock clk (rise edge)
+ 170.00  170.00   clock network delay (ideal)
+   0.00  170.00   clock reconvergence pessimism
+         170.00 ^ ch[0].v[2]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+   9.22  179.22   library hold time
+         179.22   data required time
+---------------------------------------------------------
+         179.22   data required time
+        -226.99   data arrival time
+---------------------------------------------------------
+          47.77   slack (MET)
+
+
+
+==========================================================================
+resizer critical path target clock latency max path
+--------------------------------------------------------------------------
+170.0000
+
+==========================================================================
+resizer critical path target clock latency min path
+--------------------------------------------------------------------------
+170.0000
+
+==========================================================================
+resizer critical path source clock latency min path
+--------------------------------------------------------------------------
+170.0000
+
+==========================================================================
+resizer critical path delay
+--------------------------------------------------------------------------
+856.1023
+
+==========================================================================
+resizer critical path slack
+--------------------------------------------------------------------------
+193.6676
+
+==========================================================================
+resizer slack div critical path delay
+--------------------------------------------------------------------------
+22.622016
+
+==========================================================================
+resizer report_power
+--------------------------------------------------------------------------
+[WARNING STA-2402] power activity propagation through registers did not converge after 50 passes.
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             2.35e-03   1.33e-04   5.42e-07   2.48e-03  54.6%
+Combinational          8.76e-04   7.38e-04   1.69e-06   1.62e-03  35.5%
+Clock                  5.00e-05   4.03e-04   1.68e-08   4.53e-04   9.9%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  3.28e-03   1.27e-03   2.25e-06   4.55e-03 100.0%
+                          72.0%      28.0%       0.0%

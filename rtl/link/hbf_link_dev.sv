@@ -1,7 +1,21 @@
 // hbf_link_dev: base-die end of one HBF channel's UCIe link.
 //
-// The UCIe FDI on one side, four AXI manager ports towards the base-die logic on
-// the other. All AXI signals pass a register slice.
+// The UCIe FDI on one side, four AXI manager ports towards the base-die logic on the
+// other. The messages on the link are those of hbf_link_core at the NPU (AXI over UCIe,
+// Basic Profile, the additions of HBF in the free bits). The data path is our own: the
+// open core keeps its buffers in 200,000 flip-flops, because it must take any message of
+// any width. The base die only receives read requests, write requests and beats of 64
+// bytes without strobes, only sends beats of 64 bytes and write responses, and has
+// memories for what must wait:
+//
+//   flits in  -> hbf_link_rx -> hbf_link_rxq -> AR, AW
+//                            -> hbf_link_rxw -> W
+//   flits out <- hbf_link_tx <- R, B
+//   hbf_link_ctl: bring-up, activation, registers (modules of the open core); credits, hbf_link_give
+//
+// AXI outputs come from the output registers of memories, AXI inputs go into registers.
+// Data of a write burst are offered only when its address is or was on offer. Open
+// writes are not limited here, open reads to RD_MO per port.
 `default_nettype none
 module hbf_link_dev #(
     parameter int PORTS = 4,
@@ -10,7 +24,7 @@ module hbf_link_dev #(
     parameter int RX_W  = 960,                  // write data, 5-byte granules, 14 per beat
     parameter int RD_MO = 64,                   // read bursts in service at a port: the 64 page
                                                 // slots of an hbf_rd_lane
-    parameter int WR_MO = 32,
+    parameter int WR_MO = 0,                    // no longer used: there is no limit
     parameter int CREDIT_GAP = 0                // see hbf_link_cfg
 ) (
     input  wire                      clk,
@@ -76,53 +90,70 @@ module hbf_link_dev #(
     input  wire  [31:0]              csr_wdata,
     output logic [31:0]              csr_rdata
 );
-    // The base die never asks for anything, so no response ever arrives here.
-    localparam int ONE_MSG  = 2;                // smallest FIFO the core can build
-    localparam int ONE_BEAT = 48;               // granules: one flit
-
-    logic [PORTS-1:0]        arv, arr, rv, rr, rl, awv, awr, wv, wr, wl, bv, br;
-    logic [PORTS-1:0][13:0]  ari, ri, awi, bi;
-    logic [PORTS-1:0][35:0]  ara, awa;
-    logic [PORTS-1:0][7:0]   arn, awn;
-    logic [PORTS-1:0][8:0]   aru, ru, awu, bu;
-    logic [PORTS-1:0][2:0]   rs, bs;
-    logic [PORTS-1:0][511:0] rd, wd;
-
-    for (genvar p = 0; p < PORTS; p++) begin : port
-        hbf_link_slice #(.W(14+36+8+9)) u_ar (.clk, .rst_n,
-            .i_valid(arv[p]), .i_ready(arr[p]), .i_data({ari[p], ara[p], arn[p], aru[p]}),
-            .o_valid(ar_valid[p]), .o_ready(ar_ready[p]), .o_data({ar_id[p], ar_addr[p], ar_len[p], ar_user[p]}));
-        hbf_link_slice #(.W(14+36+8+9)) u_aw (.clk, .rst_n,
-            .i_valid(awv[p]), .i_ready(awr[p]), .i_data({awi[p], awa[p], awn[p], awu[p]}),
-            .o_valid(aw_valid[p]), .o_ready(aw_ready[p]), .o_data({aw_id[p], aw_addr[p], aw_len[p], aw_user[p]}));
-        hbf_link_slice #(.W(512+1)) u_w (.clk, .rst_n,
-            .i_valid(wv[p]), .i_ready(wr[p]), .i_data({wd[p], wl[p]}),
-            .o_valid(w_valid[p]), .o_ready(w_ready[p]), .o_data({w_data[p], w_last[p]}));
-        hbf_link_slice #(.W(14+512+3+1+9)) u_r (.clk, .rst_n,
-            .i_valid(r_valid[p]), .i_ready(r_ready[p]), .i_data({r_id[p], r_data[p], r_resp[p], r_last[p], r_user[p]}),
-            .o_valid(rv[p]), .o_ready(rr[p]), .o_data({ri[p], rd[p], rs[p], rl[p], ru[p]}));
-        hbf_link_slice #(.W(14+3+9)) u_b (.clk, .rst_n,
-            .i_valid(b_valid[p]), .i_ready(b_ready[p]), .i_data({b_id[p], b_resp[p], b_user[p]}),
-            .o_valid(bv[p]), .o_ready(br[p]), .o_data({bi[p], bs[p], bu[p]}));
+    // the parts below always have four ports; those that are not there stay silent, because the other end gets no credits for them
+    logic [3:0]           arv, awv, wv, wl, arr, awr, wr, rv, rr, rl, bv, br;
+    logic [3:0][13:0]     ari, awi, ri, bi;
+    logic [3:0][35:0]     ara, awa;
+    logic [3:0][7:0]      arn, awn;
+    logic [3:0][8:0]      aru, awu, ru, bu;
+    logic [3:0][511:0]    wd, rd;
+    logic [3:0][2:0]      rs, bs;
+    for (genvar p = 0; p < 4; p++) begin : port
+        if (p < PORTS) begin : on
+            assign ar_valid[p] = arv[p];
+            assign aw_valid[p] = awv[p];
+            assign w_valid[p]  = wv[p];
+            assign {ar_id[p], ar_addr[p], ar_len[p], ar_user[p]} = {ari[p], ara[p], arn[p], aru[p]};
+            assign {aw_id[p], aw_addr[p], aw_len[p], aw_user[p]} = {awi[p], awa[p], awn[p], awu[p]};
+            assign {w_data[p], w_last[p]} = {wd[p], wl[p]};
+            assign {arr[p], awr[p], wr[p], rv[p], bv[p]} = {ar_ready[p], aw_ready[p], w_ready[p], r_valid[p], b_valid[p]};
+            assign {r_ready[p], b_ready[p]} = {rr[p], br[p]};
+            assign {ri[p], rd[p], rs[p], rl[p], ru[p]} = {r_id[p], r_data[p], r_resp[p], r_last[p], r_user[p]};
+            assign {bi[p], bs[p], bu[p]} = {b_id[p], b_resp[p], b_user[p]};
+        end else begin : off
+            assign {arr[p], awr[p], wr[p], rv[p], bv[p]} = '0;
+            assign {ri[p], rd[p], rs[p], rl[p], ru[p], bi[p], bs[p], bu[p]} = '0;
+        end
     end
 
-    hbf_link_core #(.PORTS(PORTS), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .RX_R(ONE_BEAT), .RX_B(ONE_MSG),
-                    .RD_MO(RD_MO), .WR_MO(WR_MO), .CREDIT_GAP(CREDIT_GAP)) u_core (
+    logic             rx_flush, rx_open, rx_idle, rx_pending, rx_bad, rx_mc_valid, grant_valid, act_valid, act_prop;
+    logic [3:0]       ar_free, aw_free, w_free, r_done, b_done, act_op;
+    logic [1:0]       rx_mc_port, rx_mc_b;
+    logic [2:0]       rx_mc_r;
+    logic [3:0][2:0]  grant_r;
+    logic [3:0][1:0]  grant_b;
+    logic [3:0][25:0] act_profile;
+    logic             tx_enable, tx_forget, misc_valid, misc_ready, mc_valid, mc_ready, tx_owes, tx_busy, flit_valid, flit_ready;
+    logic [3:0][8:0]  r_credit;
+    logic [3:0][4:0]  b_credit;
+    logic [79:0]      misc;
+    logic [15:0]      mc;
+    logic [7:0]       mc_gap;
+
+    hbf_link_rx #(.RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .RD_MO(RD_MO)) u_rx (
+        .clk, .rst_n, .pl_valid, .pl_data, .pl_flit_cancel, .flush(rx_flush), .open(rx_open),
+        .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arn), .ar_user(aru),
+        .aw_valid(awv), .aw_ready(awr), .aw_id(awi), .aw_addr(awa), .aw_len(awn), .aw_user(awu),
+        .w_valid(wv), .w_ready(wr), .w_data(wd), .w_last(wl), .r_done, .b_done,
+        .ar_free, .aw_free, .w_free, .idle(rx_idle), .pending(rx_pending), .bad(rx_bad),
+        .mc_valid(rx_mc_valid), .mc_port(rx_mc_port), .mc_r(rx_mc_r), .mc_b(rx_mc_b),
+        .grant_valid, .grant_r, .grant_b, .act_valid, .act_op, .act_prop, .act_profile);
+
+    hbf_link_tx u_tx (
         .clk, .rst_n,
-        .s_ar_valid('0), .s_ar_ready(), .s_ar_id('0), .s_ar_addr('0), .s_ar_len('0), .s_ar_user('0),
-        .s_r_valid(), .s_r_ready('0), .s_r_id(), .s_r_data(), .s_r_resp(), .s_r_last(), .s_r_user(),
-        .s_aw_valid('0), .s_aw_ready(), .s_aw_id('0), .s_aw_addr('0), .s_aw_len('0), .s_aw_user('0),
-        .s_w_valid('0), .s_w_ready(), .s_w_data('0), .s_w_last('0),
-        .s_b_valid(), .s_b_ready('0), .s_b_id(), .s_b_resp(), .s_b_user(),
-        .m_ar_valid(arv), .m_ar_ready(arr), .m_ar_id(ari), .m_ar_addr(ara), .m_ar_len(arn), .m_ar_user(aru),
-        .m_r_valid(rv), .m_r_ready(rr), .m_r_id(ri), .m_r_data(rd), .m_r_resp(rs), .m_r_last(rl), .m_r_user(ru),
-        .m_aw_valid(awv), .m_aw_ready(awr), .m_aw_id(awi), .m_aw_addr(awa), .m_aw_len(awn), .m_aw_user(awu),
-        .m_w_valid(wv), .m_w_ready(wr), .m_w_data(wd), .m_w_last(wl),
-        .m_b_valid(bv), .m_b_ready(br), .m_b_id(bi), .m_b_resp(bs), .m_b_user(bu),
-        .pl_valid, .pl_data, .pl_flit_cancel, .pl_trdy, .pl_stallreq, .pl_state_sts, .pl_inband_pres, .pl_clk_req,
-        .pl_wake_ack, .pl_rx_active_req, .lp_valid, .lp_irdy, .lp_data, .lp_stallack, .lp_state_req, .lp_wake_req,
-        .lp_clk_ack, .lp_rx_active_sts, .lp_linkerror,
-        .link_ready, .link_down, .link_error,
-        .csr_valid, .csr_ready, .csr_write, .csr_addr, .csr_wdata, .csr_rdata);
+        .r_valid(rv), .r_ready(rr), .r_id(ri), .r_data(rd), .r_resp(rs), .r_last(rl), .r_user(ru),
+        .b_valid(bv), .b_ready(br), .b_id(bi), .b_resp(bs), .b_user(bu),
+        .enable(tx_enable), .forget(tx_forget), .r_credit, .b_credit, .misc_valid, .misc, .misc_ready,
+        .mc_valid, .mc, .mc_ready, .mc_gap, .owes(tx_owes), .busy(tx_busy), .r_done, .b_done,
+        .flit_valid, .flit_ready, .flit(lp_data));
+
+    hbf_link_ctl #(.PORTS(PORTS), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .CREDIT_GAP(CREDIT_GAP)) u_ctl (
+        .clk, .rst_n, .pl_trdy, .pl_stallreq, .pl_state_sts, .pl_inband_pres, .pl_clk_req, .pl_wake_ack, .pl_rx_active_req,
+        .lp_valid, .lp_irdy, .lp_stallack, .lp_state_req, .lp_wake_req, .lp_clk_ack, .lp_rx_active_sts, .lp_linkerror,
+        .rx_flush, .rx_open, .ar_free, .aw_free, .w_free, .rx_idle, .rx_pending, .rx_bad, .rx_mc_valid, .rx_mc_port, .rx_mc_r, .rx_mc_b,
+        .grant_valid, .grant_r, .grant_b, .act_valid, .act_op, .act_prop, .act_profile,
+        .tx_enable, .tx_forget, .r_credit, .b_credit, .misc_valid, .misc, .misc_ready, .mc_valid, .mc, .mc_ready, .mc_gap,
+        .tx_owes, .tx_busy, .flit_valid, .flit_ready,
+        .link_ready, .link_down, .link_error, .csr_valid, .csr_ready, .csr_write, .csr_addr, .csr_wdata, .csr_rdata);
 endmodule
 `default_nettype wire

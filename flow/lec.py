@@ -35,8 +35,16 @@ def libraries(tmp):
     return out
 
 
+def dots(netlist, out):
+    """A module that the synthesis keeps (keep_hierarchy, SYNTH_KEEP_MODULES) is an instance of its own in the first netlist, and Yosys joins the names with a dot when it
+    flattens it; OpenROAD has flattened it with a slash (u_ff.meta, u_ff/meta). One form for both, and no two names may become one."""
+    t = open(netlist).read(); names = set(re.findall(r"\\\S+", t)); short = {n.replace("/", ".") for n in names}
+    if len(short) != len(names): sys.exit(f"{len(names) - len(short)} names in {netlist} differ only in / and .")
+    open(out, "w").write(re.sub(r"\\\S+", lambda m: m[0].replace("/", "."), t)); return out
+
+
 def cut(netlist, top, libs, blif):
-    s = blif + ".ys"; open(s, "w").write("\n".join([*libs, f"read_verilog {netlist}", f"hierarchy -check -top {top}", "flatten", "expose -evert c:* t:$* %d", "aigmap", "opt_clean -purge", f"write_blif {blif}"]) + "\n")
+    netlist = dots(netlist, blif + ".v"); s = blif + ".ys"; open(s, "w").write("\n".join([*libs, f"read_verilog {netlist}", f"hierarchy -check -top {top}", "setattr -mod -unset keep_hierarchy *", "flatten", "expose -evert c:* t:$* %d", "aigmap", "opt_clean -purge", f"write_blif {blif}"]) + "\n")
     r = subprocess.run([TOOLS + "/yosys", "-q", s], capture_output=True, text=True)
     if r.returncode: sys.exit("yosys: " + (r.stderr or r.stdout)[-800:])
 
@@ -51,8 +59,9 @@ def copies(a, b, out):
     in the first netlist, and then gives the same clock: ask the first for the original's pins once more, and join the outputs in the second."""
     (ai, ao), (bi, bo) = ends(a), ends(b); more = collections.defaultdict(dict)
     for n in bo - ao:
-        g, _, p = n.rpartition("."); m = re.fullmatch(r"splitgate_(.+)_\d+|(.+)_s\d+", g); o = m and (m[1] or m[2])
-        if o and f"{o}.{p}" in ao: more[g][p] = o
+        g, _, p = n.rpartition("."); o = g
+        while f"{o}.{p}" not in ao and (m := re.fullmatch(r"splitgate_(.+)_\d+|(.+)_s\d+", o)): o = m[1] or m[2]      # a copy of a copy as well
+        if o != g and f"{o}.{p}" in ao: more[g][p] = o
     if not more: return a, b, 0
     ta, tb = open(a).read(), open(b).read(); i = ta.index("\n.outputs") + 9; j = ta.rindex(".end")
     ta = ta[:i] + "".join(f" {g}.{p}" for g, v in more.items() for p in v) + ta[i:j] + "".join(f".names {o}.{p} {g}.{p}\n1 1\n" for g, v in more.items() for p, o in v.items()) + ta[j:]
@@ -72,7 +81,7 @@ def cec(a, b, limit=1500):
         if more: t = open(f).read(); i = t.index("\n.outputs"); open(f, "w").write(t[:i] + " \\\n" + " ".join(sorted(more)) + t[i:])
     r = subprocess.run([TOOLS + "/yosys-abc", "-c", f"cec -T {limit} {a} {b}"], capture_output=True, text=True); t = r.stdout + r.stderr
     if "Networks are equivalent" in t: return True, ""
-    if "NOT EQUIVALENT" in t: return False, " ".join(l.strip() for l in t.splitlines() if "failed" in l or "NOT EQ" in l or "output" in l.lower())[:300]
+    if "NOT EQUIVALENT" in t: return False, " ".join(re.sub(r"\s*INPUT:.*", "", l).strip() for l in t.splitlines() if re.match(r"\W*(Networks are NOT|Verification failed|Output )", l))[:600]
     return None, t[-300:]
 
 

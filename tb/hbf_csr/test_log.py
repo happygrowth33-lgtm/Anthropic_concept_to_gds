@@ -3,7 +3,7 @@ Everything that goes in is in the trace; ref.Log says what has to come out."""
 import cocotb
 from cocotb.triggers import ClockCycles
 
-from bench import EV, PARAMS, SRC, Bench
+from bench import EV, HEAT, PARAMS, SRC, Bench
 from ref import Log, entry
 
 US = PARAMS["US_NS"]                    # cycles of a microsecond at 1 ns
@@ -167,6 +167,7 @@ async def link_log(dut):
     seen = 0
     for turn in range(8):
         b.link_counters()
+        await ClockCycles(dut.clk, 12)                          # hbf_mgt gets one counter per cycle, over two registers
         n = b.rng.randrange(1, 9)
         for _ in range(n):
             b.link(b.rng.randrange(1, 12))
@@ -228,7 +229,7 @@ async def all_at_once(dut):
             b.link(1 + i)
         want, got = await b.feed()
         assert got == want
-        n = 64 + 8 + 8
+        n = 16 * len(SRC) + 8 + 8
         assert await b.reg(0x380) == n * (turn + 1)
         out = await b.errors()
         for s, q in b.log.err.items():                  # the older ones are not in the log any more
@@ -287,7 +288,9 @@ async def smart_log(dut):
         for i in range(3):
             d = r.choice([0, 1, r.getrandbits(10), r.getrandbits(31)])
             tot[i], raw[i] = (tot[i] + d) & 0xFFFFFFFF, (raw[i] + d) & 0xFFFFFFFF
-        b.set(**{k: v for k, v in s.items() if k != "en"}, st_units=raw[0], st_pages=raw[1], st_erases=raw[2])
+        if HEAT:                                        # hbf_therm finds these itself, below 80 C nothing happens
+            s |= dict(light=0, shutdown=0, ces=0, st_tj=s["st_tj"] % 160, st_share=0xFFFF)
+        b.set(**{k: v for k, v in s.items() if k not in ("en", *(["light", "severe", "shutdown"] if HEAT else []))}, st_units=raw[0], st_pages=raw[1], st_erases=raw[2])
         await ClockCycles(dut.clk, 20)
         await b.feed()
         b.set(pe_both=1)                                # two pages in one cycle, of the same kind or not
@@ -403,14 +406,14 @@ async def telemetry(dut):
     top = 50
     for turn in range(20):
         b.some(10)
-        s = dict(light=r.randrange(2), ces=r.randrange(2), st_share=r.getrandbits(16), st_retired=r.getrandbits(16), st_bad=r.getrandbits(16),
+        s = dict(light=r.randrange(2) * (not HEAT), ces=r.randrange(2) * (not HEAT), st_share=0xFFFF if HEAT else r.getrandbits(16), st_retired=r.getrandbits(16), st_bad=r.getrandbits(16),
                  st_spare_min=r.randrange(8))
         for i in range(3):
-            tj = r.getrandbits(8)
+            tj = r.randrange(160) if HEAT else r.getrandbits(8)         # below light throttling
             b.set(st_tj=tj)
             await ClockCycles(dut.clk, 3)
             top = max(top, tj)
-        b.set(**s)
+        b.set(**{k: v for k, v in s.items() if k != "light" or not HEAT})
         await b.feed()
         cyc = int(dut.cyc.value)
         await b.write(0x37C, 1)
@@ -435,13 +438,12 @@ async def telemetry(dut):
     b.lines["C"].clear()
     b.lines["Y"].clear()
     for d in range(120):
+        b.reg_wr(d & 3, 0x37C, 1)                               # over the link: 25 to 60 cycles
+        await ClockCycles(dut.clk, 14 + d // 3)
         for s in SRC:
             for i in range(4):
-                b.event(s, "PROG")
-        await ClockCycles(dut.clk, 14)
+                b.event(s, "PROG")                              # so that the log is busy when the wishes come
         b.sb(1, 0x37C, 1)
-        await ClockCycles(dut.clk, d // 8)
-        b.reg_wr(d & 3, 0x37C, 1)
         await ClockCycles(dut.clk, 160)
     await b.quiet()
     asked = [int(x[0]) for x in b.lines["Y"]]
@@ -634,8 +636,9 @@ async def wrap(dut):
     b.set(far_us=(5 << 32) - 1, far_n=0xFFFFFFFD, far=1)
     await ClockCycles(dut.clk, 2)
     b.set(far=0)
-    nums, times = [], []
+    nums, times, cycs = [], [], []
     for i in range(6):
+        cycs.append(int(dut.cyc.value))
         b.event("we", "PROG", i)
         await b.quiet()
         await ClockCycles(dut.clk, 500)
@@ -645,7 +648,7 @@ async def wrap(dut):
         nums.append(n)
         times.append(w[1] | (w[2] & 0xFFFF) << 32)
     assert nums == [0xFFFFFFFE, 0xFFFFFFFF, 0, 1, 2, 3]
-    assert times[0] in ((5 << 32) - 1, 5 << 32) and times[-1] - times[0] in (3, 4, 5) and times == sorted(times)
+    assert times[0] in ((5 << 32) - 1, 5 << 32) and abs(times[-1] - times[0] - (cycs[-1] - cycs[0]) / US) <= 1 and times == sorted(times)
 
 
 @cocotb.test()
@@ -661,3 +664,43 @@ async def slower_clocks(dut):
             await ClockCycles(dut.clk, 20_000)
             d = await b.reg(0x390) - t
             assert abs(d - (int(dut.cyc.value) - c0) / cycles * 1000 / US) <= 1.1, (ssg, d)
+
+
+@cocotb.test(skip=not HEAT)
+async def heat_by_itself(dut):
+    """The real hbf_therm in hbf_mgt: the temperature wanders over the default thresholds (80, 84, 100 C) while the settings of the controller
+    change. STAT and TMON follow it, every new state is in the log, and shutdown at 105 C stays until the next reset."""
+    b = LogBench(dut)
+    await b.start()
+    r, state, changes, ces = b.rng, 0, 0, 0
+    look = lambda: (b.sb(0, 0x350), b.sb(0, 0x018))             # the sideband works in every state
+    for turn in range(150):
+        if turn % 10 == 0:
+            b.sb(1, 0x340, r.getrandbits(16) << 8 | 210)
+            b.sb(1, 0x344, r.choice([0, 64, 100, 1000]))
+            b.sb(1, 0x348, r.getrandbits(16) << 16 | r.choice([1, 21, 300]))
+            await b.idle()
+        tj = r.randrange(155, 206)                              # 0.5 C a step
+        b.set(st_tj=tj)
+        await ClockCycles(dut.clk, r.choice([12, 100, 100, 4000]))
+        was = state
+        for _ in range(3):
+            state = 2 if tj >= 200 else (int(tj >= 168), int(tj > 160), 2 if tj >= 168 else 1)[state]
+        changes += state != was
+        ces |= state == 2
+        stat, tmon = look()
+        await b.idle()
+        assert (stat["data"] >> 3 & 7, tmon["data"] & 3) == (state, (state == 1) << 1 | ces), (turn, tj, state)
+    b.set(st_tj=215)
+    await ClockCycles(dut.clk, 20)
+    b.set(st_tj=50)
+    await ClockCycles(dut.clk, 20)
+    stat, _ = look()
+    await b.idle()
+    assert stat["data"] >> 3 & 7 == 6
+    await b.warm()
+    stat, tmon = look()
+    await b.idle()
+    assert (stat["data"] >> 3 & 7, tmon["data"] & 3) == (0, 1)
+    n = await b.reg(0x380)
+    assert changes > 30 and changes < n < 3 * changes, (n, changes)

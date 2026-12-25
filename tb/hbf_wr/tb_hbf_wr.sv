@@ -8,6 +8,21 @@
 // number n is pattern(n, i), a pattern that Python knows. Everything that happens goes to one log file, which ref_wr.py
 // reads: first letter = what, then the cycle.
 `default_nettype none
+// where the RTL is: with a finished netlist beside it (GL in run.py) one level deeper
+`ifndef CTL
+`define CTL u_dut.u_ctl
+`endif
+`ifndef DIR
+`define DIR `CTL.u_dir
+`endif
+`ifndef DAT
+`define DAT u_dut.u_dat
+`endif
+`ifdef WITH_DAT
+`define LEND_GAP 16
+`else
+`define LEND_GAP 0
+`endif
 module tb_hbf_wr
     import hbf_pkg::*, hbf_mgt_pkg::*;
 #(
@@ -69,6 +84,9 @@ module tb_hbf_wr
     initial began = 1'b0;
     always @(posedge clk or negedge rst_n) if (!rst_n) began <= 1'b1;
     assign rst_i = rst_n && began;
+    // Behind a netlist the reset needs some edges to reach the blocks inside; until then their assertions would judge registers with random contents.
+    initial $assertoff;
+    always @(posedge clk) if (now == 48'd2) $asserton;
 
     logic [3:0]                 aw_valid, aw_ready, w_valid, w_ready, w_last, b_valid, b_ready;
     logic [3:0][ID_W-1:0]       aw_id, b_id;
@@ -102,6 +120,7 @@ module tb_hbf_wr
     logic [1:0][2*CW_W-1:0]     wi_data;
     logic [NP-1:0]              l_np_idle, l_np_fail, l_np_data;
 
+`ifndef WITH_DAT
     hbf_wr_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .UN_LG(UN_LG), .CM_LG(CM_LG), .OID_W(OID_W)) u_dut (
         .clk, .rst_n(rst_i), .wr_idle, .cfg_max_units, .cfg_t_collect, .cfg_max_prog, .cfg_max_erase, .cfg_severe, .stop, .flush,
         .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid, .w_ready, .w_data, .w_last,
@@ -113,7 +132,8 @@ module tb_hbf_wr
         .lp_req, .lp_plane, .lp_gnt,
         .wc_valid, .wc_ready, .wc_op, .wc_plane, .wc_row, .wi_valid, .wi_plane, .wi_beat, .wi_data,
         .np_idle(np_idle_o), .np_fail(l_np_fail), .we_valid, .we_ready, .we_event, .st_units, .st_pages, .st_erases);
-    assign up = u_dut.up;
+`endif
+    assign up = `CTL.up;
 
     // ------------------------------------------------------------ models and the way to the core dies
     int                         fd;
@@ -148,16 +168,31 @@ module tb_hbf_wr
     logic [1:0][PB_W+BLK_LG-1:0] l_nc_row;
     logic [1:0][4:0]            l_nd_beat, l_ni_beat;
     logic [1:0][2*CW_W-1:0]     l_nq_data, l_ni_data;
+    logic [2*CW_W-1:0]          ni_one;                     // hbf_cmd has one register for both core-die channels
+    assign l_ni_data = {2{ni_one}};
+`ifdef WITH_DAT
+    // the parts of the layout: hbf_wr_ctl and hbf_dat, which has hbf_cmd inside
+    dut_dat #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .UN_LG(UN_LG), .CM_LG(CM_LG), .OID_W(OID_W)) u_dut (
+        .rst_n(rst_i), .idle(cmd_idle), .ev_ready(2'b11), .nr_ready(l_nr_ready), .nq_valid(l_nq_valid),
+        .np_idle(l_np_idle), .np_data(l_np_data), .np_fail(l_np_fail),
+        .nc_valid(l_nc_valid), .nc_ready(l_nc_ready), .nc_op(l_nc_op), .nc_plane(l_nc_plane), .nc_row(l_nc_row), .nc_lvl(l_nc_lvl),
+        .nd_valid(l_nd_valid), .nd_plane(l_nd_plane), .nd_beat(l_nd_beat), .nd_free(l_nd_free),
+        .ni_valid(l_ni_valid), .ni_plane(l_ni_plane), .ni_beat(l_ni_beat), .ni_data(ni_one), .*);
+    assign bi_ready = '0;
+    assign {wc_valid, wc_ready, wc_op, wc_plane, wc_row} = {`DAT.wc_valid, `DAT.wc_ready, `DAT.wc_op, `DAT.wc_plane, `DAT.wc_row};
+    assign {wi_valid, wi_plane, wi_beat, wi_data} = {`DAT.wi_valid, `DAT.wi_plane, `DAT.wi_beat, {2{`DAT.wi_data}}};
+`else
     hbf_cmd #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) u_cmd (
         .clk, .rst_n(rst_i), .own(1'b0), .idle(cmd_idle),
         .rc_valid, .rc_ready, .rc_op, .rc_plane, .rc_row, .rc_lvl, .rd_valid, .rd_plane, .rd_beat, .rd_free,
-        .wc_valid, .wc_ready, .wc_op, .wc_plane, .wc_row, .wi_valid, .wi_plane, .wi_beat, .wi_data,
+        .wc_valid, .wc_ready, .wc_op, .wc_plane, .wc_row, .wi_valid, .wi_plane, .wi_beat, .wi_data(wi_data[0]),
         .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl('0), .bd_valid('0), .bd_plane('0), .bd_beat('0), .bd_free('0),
         .bi_valid('0), .bi_ready, .bi_plane('0), .bi_beat('0), .bi_data('0),
         .mp_valid, .mp_block, .mp_page, .mr_phys, .ev_valid, .ev_ready(2'b11), .ev_block, .ev_phys,
         .nc_valid(l_nc_valid), .nc_ready(l_nc_ready), .nc_op(l_nc_op), .nc_plane(l_nc_plane), .nc_row(l_nc_row), .nc_lvl(l_nc_lvl),
         .nd_valid(l_nd_valid), .nd_plane(l_nd_plane), .nd_beat(l_nd_beat), .nd_free(l_nd_free),
-        .ni_valid(l_ni_valid), .ni_plane(l_ni_plane), .ni_beat(l_ni_beat), .ni_data(l_ni_data), .np_idle(l_np_idle), .np_idle_o);
+        .ni_valid(l_ni_valid), .ni_plane(l_ni_plane), .ni_beat(l_ni_beat), .ni_data(ni_one), .np_idle(l_np_idle), .np_idle_o);
+`endif
 
     logic [1:0]                 nc_valid, nc_ready, nd_valid, nd_free, nq_valid, ni_valid, nr_ready;
     logic [1:0][2:0]            nc_op, nc_lvl;
@@ -216,7 +251,7 @@ module tb_hbf_wr
                 end else if (l_n == 0 && lp_plane[1]) begin             // some give up before they are served
                     ls     <= L_GAP;
                     lp_req <= 1'b0;
-                    l_n    <= int'($urandom_range(12));
+                    l_n    <= `LEND_GAP + int'($urandom_range(12));
                 end
             end
             L_CMD: if (|(bc_valid & bc_ready)) begin
@@ -229,9 +264,15 @@ module tb_hbf_wr
                        $fwrite(fd, "l %0d %0d\n", now, lp_plane);
                        lp_req <= 1'b0;
                        ls     <= L_GAP;
-                       l_n    <= int'($urandom_range(12));
+                       l_n    <= `LEND_GAP + int'($urandom_range(12));
                    end
+`ifdef WITH_DAT
+            // registers on the way: like hbf_boot, no new question before lp_gnt has been low for 16 cycles
+            L_GAP: if (lp_gnt) l_n <= 16;
+                   else if (l_n > 0) l_n <= l_n - 1;
+`else
             L_GAP: if (l_n > 0) l_n <= l_n - 1;             // lp_req is low for 2 cycles or more
+`endif
                    else ls <= L_IDLE;
             default: ;
             endcase
@@ -386,14 +427,14 @@ module tb_hbf_wr
             if (we_valid && we_ready) $fwrite(fd, "H %0d %0d %0d %0d %0d %0d\n", now, we_event.kind, we_event.code, we_event.info, we_event.phys, we_event.page);
             if (ib_valid && ib_ready) $fwrite(fd, "y %0d %0d\n", now, ib_block);
             // the steps of hbf_wr_dir, in their order: S_ACT = 8
-            if (u_dut.u_dir.st == 4'd8 && u_dut.u_dir.act) begin
-                if (u_dut.u_dir.op == 4'd0)
-                    $fwrite(fd, "O %0d 0 %0d %0d %0d %0d %0d\n", now, u_dut.u_dir.cu, u_dut.u_dir.k, u_dut.u_dir.ref_v, u_dut.u_dir.ref_c, u_dut.u_dir.hit);
-                else if (u_dut.u_dir.op == 4'd8) begin
-                    if (u_dut.u_dir.pl_set) $fwrite(fd, "O %0d 8 %0d %0d 0 0 0\n", now, u_dut.u_dir.u, u_dut.u_dir.k);
+            if (`DIR.st == 4'd8 && `DIR.act) begin
+                if (`DIR.op == 4'd0)
+                    $fwrite(fd, "O %0d 0 %0d %0d %0d %0d %0d\n", now, `DIR.cu, `DIR.k, `DIR.ref_v, `DIR.ref_c, `DIR.hit);
+                else if (`DIR.op == 4'd8) begin
+                    if (`DIR.pl_set) $fwrite(fd, "O %0d 8 %0d %0d 0 0 0\n", now, `DIR.u, `DIR.k);
                 end else
-                    $fwrite(fd, "O %0d %0d %0d %0d %0d %0d %0d\n", now, u_dut.u_dir.op, u_dut.u_dir.u, u_dut.u_dir.k, u_dut.u_dir.k_u, u_dut.u_dir.kc_u,
-                            {u_dut.u_dir.a_next, u_dut.u_dir.a_info, u_dut.u_dir.a_status});
+                    $fwrite(fd, "O %0d %0d %0d %0d %0d %0d %0d\n", now, `DIR.op, `DIR.u, `DIR.k, `DIR.k_u, `DIR.kc_u,
+                            {`DIR.a_next, `DIR.a_info, `DIR.a_status});
             end
         end
     // rules of the interfaces

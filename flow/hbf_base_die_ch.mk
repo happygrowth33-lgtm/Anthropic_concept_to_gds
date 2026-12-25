@@ -30,6 +30,10 @@ export POST_GLOBAL_PLACE_TCL = /proj/flow/hbf_base_die_ch_post_gp.tcl
 export GPL_TIMING_DRIVEN   = 0
 export GPL_ROUTABILITY_DRIVEN = 0
 export MAX_ROUTING_LAYER   = M7
+# hold loses 17 to 20 ps from the global routing to the extraction and up to 20 more at FF (measured by write in three cores)
+export HOLD_SLACK_MARGIN   = 40
+# the strip has nearly only long ways, M4 to M7: 16.5 Ohm/um in place of the 26.6 of M2 and M3 until they are routed
+export LAYER_PARASITICS_FILE = /proj/flow/long_wires_rc.tcl
 export DONT_BUFFER_PORTS   = 1
 # clock by plan: lines and branches before clock_tree_synthesis, all branches made equally late and the timing repaired after it
 export CLOCK_PORT          = lclk

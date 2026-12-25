@@ -8,6 +8,10 @@
   TESTCASE=<name>,... python tb/link/run.py func some tests only
 
   REUSE=1 python tb/link/run.py func             run what was built before
+  python tb/link/run.py model                    against a model of the NPU's end (host_model.sv) instead of the open core: more
+                                                 kinds of flits than the open core sends, another profile
+  python tb/link/run.py func HOST=model          any other set with this model: built in a minute, but without the registers of
+                                                 the NPU's end (HOST=model may also stand in the environment)
 
 BUILD_ROOT, JOBS and SIM_OPT as in tb/run.py. AOU_ASSERT=0 leaves out the checks inside the open core. PLUSARGS go to the
 simulation.
@@ -29,16 +33,22 @@ ROOT = HERE.parent.parent
 AOU = ROOT / "third_party/tt-oca-harness-aou/RTL"
 SETS = {  # bench, tests, result file
     "func": ("tb_link", "test_link", "link_func"),
+    "model": ("tb_link", "test_link_model", "link_model"),
     "bw": ("tb_link", "test_link_bw", "link_bandwidth"),
     "lanes": ("tb_link_lanes", "test_link_lanes", "link_lanes")}
+PARAMS = dict(a.split("=") for a in sys.argv[2:] if "=" in a)
+MODEL = PARAMS.pop("HOST", os.environ.get("HOST")) == "model" or sys.argv[1] == "model"
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
 def sources(top):
     """The open core in the order of its own file list, then ours, then the bench."""
     aou = [AOU / "packet_def_pkg.sv"] + sorted(p for p in AOU.rglob("*.*v") if p.name != "packet_def_pkg.sv")
-    own = sorted((ROOT / "rtl/link").glob("*.sv"))
-    lanes = [ROOT / "rtl/hbf_rd_lane.sv", ROOT / "rtl/ram_1r1w.sv", ROOT / "tb/hbf_ch_model.sv"] if top == "tb_link_lanes" else []
+    own = [ROOT / "rtl/ram_1r1w.sv"] + sorted((ROOT / "rtl/link").glob("hbf_*.sv"))       # npu_* is the compute die's end, tested in tb/npu
+    if MODEL:                                   # only what hbf_link_dev uses of the open core
+        aou = [p for p in aou if p.stem in ("packet_def_pkg", "AOU_FDI_BRINGUP_CTRL", "AOU_TX_FDI_IF", "AOU_ACTIVATION_CTRL", "AOU_CORE_SFR", "AOU_SYNC_FIFO_NS1M")]
+        own = [p for p in own if p.stem not in ("hbf_link_host", "hbf_link_core")] + [HERE / "host_model.sv"]
+    lanes = [ROOT / f"rtl/{f}.sv" for f in ("hbf_rd_lane", "hbf_rd_lane_ctl", "hbf_rd_lane_dp", "npu_ramfifo")] + [ROOT / "tb/hbf_ch_model.sv"] if top == "tb_link_lanes" else []
     return aou + own + lanes + [HERE / "d2d_model.sv", HERE / f"{top}.sv"]
 
 
@@ -66,15 +76,15 @@ def keep_times(build):
 def main():
     if sys.argv[1] == "--keep-times":
         return keep_times(Path(sys.argv[2]))
-    kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
+    kind, params = sys.argv[1], PARAMS
     top, module, tag = SETS[kind]
     tag = "_".join([tag] + [f"{k}{v}" for k, v in params.items()])
     name = os.environ.get("NAME")
     result = f"{tag}_{name}" if name else tag
-    build = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "_".join(["link", top] + [f"{k}{v}" for k, v in params.items()])
+    build = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "_".join(["link", top] + ["model"] * MODEL + [f"{k}{v}" for k, v in params.items()])
     out = Path(os.environ.get("RESULTS", ROOT / "results"))
     out.mkdir(exist_ok=True)
-    default = build.parent / f"link_{top}"
+    default = build.parent / "_".join(["link", top] + ["model"] * MODEL)
     if params and not build.exists() and (default / "times.json").exists():
         shutil.copytree(default, build)         # most of the core does not depend on the parameters
     build.mkdir(parents=True, exist_ok=True)
@@ -102,7 +112,7 @@ def main():
         return
     work = build / (name or "run")              # request files and logs
     work.mkdir(exist_ok=True)
-    env = {"PYTHONPATH": str(HERE), "RESULTS": str(out), "TAG": result, "WORK": str(work),
+    env = {"HOST": "model" if MODEL else "core", "PYTHONPATH": str(HERE), "RESULTS": str(out), "TAG": result, "WORK": str(work),
            "LINK_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     names = re.findall(r"@cocotb\.test\(.*\)\n(?:@.*\n)*async def (\w+)", (HERE / f"{module}.py").read_text())
     if os.environ.get("TESTCASE"):

@@ -9,7 +9,8 @@ import cocotb
 from cocotb.triggers import Timer
 
 T_ANSWER, T_DRAIN, FILTER = 60, 800, 21
-VOLT_OK, KEPT, CAUSE = 0x240, 0x254, 0x25C
+PWR, VOLT_OK, KEPT, CAUSE = 0x018, 0x240, 0x254, 0x25C
+LCLK = int(os.environ.get("LCLK", 1000))                    # MHz, see run.py
 
 
 class Bench:
@@ -49,9 +50,11 @@ class Bench:
         for name in "por_n resetsb_n vdd_ok stop stop_mb go kind busy good hot too_hot wr_go wr_we wr_addr wr_data".split():
             getattr(d, name).value = 0
         d.resetbd_n.value = 1
-        self.half = self.rng.choice([2500, 3000, 5000])
+        self.half = 2500 if LCLK < 1000 else self.rng.choice([2500, 3000, 5000])        # the slower lclk, the harder is a fast one
         d.ref_half.value = self.half
-        d.l_half.value = sum(self.rng.randrange(430, 700) << 16 * c for c in self.all)
+        low, high = (430, 700) if LCLK == 1000 else (490_000 // LCLK, 510_000 // LCLK)
+        d.l_half.value = sum(self.rng.randrange(low, high) << 16 * c for c in self.all)
+        self.turn = 128 * high / self.half                  # reference cycles in which the registers of a channel pass on one request
         for c in self.all:
             self.bit("good", c, 1)
         await self.cycles(20)
@@ -139,7 +142,8 @@ async def test_rst_types(dut):
         after = [b.resets(i) for i in b.all]
         want = [1, kind >= 1, kind == 2 or (kind == 1 and stuck)]
         for i in b.all:
-            assert [y - x for x, y in zip(before[i], after[i])] == [w * (i == c) for w in want], f"BUCR {kind} in channel {c}, commands stuck {stuck}: channel {i} {before[i]} -> {after[i]}"
+            assert [y - x for x, y in zip(before[i], after[i])] == [w * (i == c) for w in want], (
+                f"BUCR {kind} in channel {c}, commands stuck {stuck}: channel {i} {before[i]} -> {after[i]}")
         cause = b.field("cause", c)
         assert cause == (7 if kind == 1 and stuck else 4 + kind), f"cause {cause}"
         assert b.field("colds", c) == colds, "the tables were good and are not believed"
@@ -170,9 +174,9 @@ async def test_rst_pairs(dut):
             new = [y - x for x, y in zip(before, b.resets(c))]
             for p, name in enumerate(("adapter", "link", "channel")):
                 asked = sum(k >= p for k in kinds)
-                # the registers of the channel pass on one request in 128 of their cycles
-                most = min(asked, 1) if max(after, (len(kinds) - 1) * 128 * 700 / b.half) + 8 < T_ANSWER else asked
-                assert (new[p] >= 1) == (asked >= 1) and new[p] <= most, f"BUCR {kinds}, the last {after:.0f} cycles after the first: {name} reset {new[p]} times"
+                most = min(asked, 1) if max(after, (len(kinds) - 1) * b.turn) + 8 < T_ANSWER else asked
+                assert (new[p] >= 1) == (asked >= 1) and new[p] <= most, (
+                    f"BUCR {kinds}, the last {after:.0f} cycles after the first: {name} reset {new[p]} times")
 
 
 @cocotb.test()
@@ -307,6 +311,37 @@ async def test_rst_pins(dut):
 
 
 @cocotb.test()
+async def test_rst_twice(dut):
+    """Table 23: RESETSB_n low for 1 us (tRSTW), high for 1 us (tRSTH), low for 1 us again, at 100 and at 200 MHz. Each of the two pulses clears the
+    registers and holds the die, one RESETBD_n makes one start, and the tables in the RAMs are still believed."""
+    b = Bench(dut)
+    await b.begin()
+    for half in (5000, 2500, 5000, 2500):
+        b.half = dut.ref_half.value = half
+        await b.cycles(20)
+        us = 1_000_000 / (2 * half)                         # cycles
+        n, colds = [b.field("starts", c) for c in b.all], [b.field("colds", c) for c in b.all]
+        for c in b.all:
+            if b.rng.random() < 0.5:
+                b.ask(c, b.rng.randrange(3))                # a request that was under way goes with it
+        await b.reg(PWR, 0xFFFF_FFFF)
+        for _ in range(2):
+            await b.pin("resetsb_n", us)
+            end = cocotb.utils.get_sim_time("ps") + 1_000_000
+            await b.cycles(0.4 * us)
+            assert await b.reg(PWR) == 0 and await b.reg(VOLT_OK) == 0 and b.one("bd_off") and not b.one("ready")
+            await b.reg(PWR, b.rng.getrandbits(32) | 1)
+            await b.reg(VOLT_OK, 1)
+            await Timer(end - cocotb.utils.get_sim_time("ps"), "ps")
+        await b.cycles(400)
+        assert [b.field("starts", c) for c in b.all] == n, "a start without RESETBD_n"
+        await b.pin("resetbd_n", us)
+        await b.settle()
+        assert [b.field("starts", c) for c in b.all] == [i + 1 for i in n], "not one start"
+        assert [b.field("colds", c) for c in b.all] == colds and all(b.field("cause", c) == 0 for c in b.all)
+
+
+@cocotb.test()
 async def test_rst_clock(dut):
     """The clock of a channel stands still: a reset waits for it, is not lost, and is not told before it has happened."""
     b = Bench(dut)
@@ -434,4 +469,5 @@ async def test_rst_random(dut):
         await b.settle()
         for c in b.all:
             b.bit("busy", c, 0)
-    dut._log.info(f"resets {[b.resets(c) for c in b.all]}, starts {[b.field('starts', c) for c in b.all]}, of these cold {[b.field('colds', c) for c in b.all]}, events {count}")
+    dut._log.info(f"resets {[b.resets(c) for c in b.all]}, starts {[b.field('starts', c) for c in b.all]}, of these cold {[b.field('colds', c)
+                                                                                                                           for c in b.all]}, events {count}")

@@ -1,0 +1,4591 @@
+{
+ "properties": [
+  {
+   "module": "hbf_fifo",
+   "property": "words leave in the order in which they came; none is lost, none comes twice, none is taken when all places are full",
+   "assertions": [
+    "a_order",
+    "a_made",
+    "a_inside",
+    "a_room",
+    "a_stands"
+   ],
+   "result": "for all times",
+   "sizes proven": "2, 4, 8, 16, 32, 64, 128 places",
+   "sizes used": "2, 4, 8, 32, 64 places",
+   "proof": "fifo",
+   "wall_s": 157,
+   "md5": {}
+  },
+  {
+   "module": "hbf_fifo",
+   "property": "it takes a word whenever a place is free and shows one whenever one is inside",
+   "assertions": [
+    "a_ready",
+    "a_valid"
+   ],
+   "result": "for all times",
+   "sizes proven": "2, 4, 8, 16, 32, 64, 128 places",
+   "sizes used": "2, 4, 8, 32, 64 places",
+   "proof": "fifo",
+   "wall_s": 157,
+   "md5": {}
+  },
+  {
+   "module": "hbf_rr",
+   "property": "it chooses one of the requests: the first one behind the last that was served",
+   "assertions": [
+    "a_any",
+    "a_one",
+    "a_first"
+   ],
+   "result": "for all times",
+   "sizes proven": "4, 8, 16, 32, 64, 128, 256 inputs; `done` one or more cycles late: 4, 16, 64, 128",
+   "sizes used": "4, 8, 16, 64, 128 inputs",
+   "proof": "rr",
+   "wall_s": 1416,
+   "md5": {}
+  },
+  {
+   "module": "hbf_rr",
+   "property": "nobody waits longer than one round, one more if `done` comes late",
+   "assertions": [
+    "a_fair"
+   ],
+   "result": "for all times",
+   "sizes proven": "4, 8, 16, 32, 64, 128, 256 inputs; `done` one or more cycles late: 4, 16, 64, 128",
+   "sizes used": "4, 8, 16, 64, 128 inputs",
+   "proof": "rr",
+   "wall_s": 1416,
+   "md5": {}
+  },
+  {
+   "module": "hbf_link_slice",
+   "property": "order, no loss, no word twice; it stops the input only if the output stood still in the cycle before",
+   "assertions": [
+    "a_order",
+    "a_made",
+    "a_inside",
+    "a_room",
+    "a_stands",
+    "a_flow",
+    "a_shows"
+   ],
+   "result": "for all times",
+   "sizes proven": "any width: one word is followed, nothing looks at it",
+   "sizes used": "all widths",
+   "proof": "slice",
+   "wall_s": 4,
+   "md5": {}
+  },
+  {
+   "module": "hbf_pins",
+   "property": "commands keep their order, none is lost, and none overtakes data",
+   "assertions": [
+    "a_order",
+    "a_made",
+    "a_inside",
+    "a_room",
+    "a_stands",
+    "a_behind"
+   ],
+   "result": "PL_LG=1 ROW_W=1 DAT_W=1 STAGES=2: not shown; the other sizes for all times",
+   "sizes proven": "1, 2, 4 stages; 2 planes, rows and data of 1 bit",
+   "sizes used": "4 stages; 128 planes, rows of 17 bits, data of 1,152 bits",
+   "proof": "pins",
+   "wall_s": 99,
+   "md5": {}
+  },
+  {
+   "module": "hbf_pins",
+   "property": "everything else comes exactly STAGES cycles later",
+   "assertions": [
+    "a_ndv",
+    "a_nd",
+    "a_niv",
+    "a_ni",
+    "a_nqv",
+    "a_nq",
+    "a_state"
+   ],
+   "result": "PL_LG=1 ROW_W=1 DAT_W=1 STAGES=2: not shown; the other sizes for all times",
+   "sizes proven": "1, 2, 4 stages; 2 planes, rows and data of 1 bit",
+   "sizes used": "4 stages; 128 planes, rows of 17 bits, data of 1,152 bits",
+   "proof": "pins",
+   "wall_s": 99,
+   "md5": {}
+  },
+  {
+   "module": "ucie_adapter_tx, _rx",
+   "property": "a flit leaves the window when, and only when, the partner has named it or a newer one that was sent; number 0 never gets to the sender (after 255 comes 1)",
+   "assertions": [
+    "a_leaves",
+    "a_goes",
+    "a_window",
+    "a_zero"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 and 64 places, time-out 6 and 375 cycles",
+   "sizes used": "64 places, time-out 375 cycles",
+   "proof": "adapter",
+   "wall_s": 512,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439",
+    "ucie_adapter_rx.sv": "b434a51c"
+   },
+   "finding": "3.1",
+   "old file": "7d29c18: fails, a_leaves at cycle 260"
+  },
+  {
+   "module": "ucie_adapter_tx, _rx",
+   "property": "every repeat has a reason of its own: the link came up, a Nak, or the full time without progress; so one repeat per time-out",
+   "assertions": [
+    "a_reason",
+    "a_time",
+    "a_single"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 and 64 places, time-out 6 and 375 cycles",
+   "sizes used": "64 places, time-out 375 cycles",
+   "proof": "adapter",
+   "wall_s": 512,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439",
+    "ucie_adapter_rx.sv": "b434a51c"
+   },
+   "finding": "3.7"
+  },
+  {
+   "module": "ucie_adapter_tx, _rx",
+   "property": "flits leave in the order of their numbers, after a repeat from the first one that is not acknowledged, each with the payload that was taken under its number",
+   "assertions": [
+    "a_order",
+    "a_keeps",
+    "a_same"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 and 64 places, time-out 6 and 375 cycles",
+   "sizes used": "64 places, time-out 375 cycles",
+   "proof": "adapter",
+   "wall_s": 512,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439",
+    "ucie_adapter_rx.sv": "b434a51c"
+   }
+  },
+  {
+   "module": "ucie_adapter_tx, _rx",
+   "property": "the same from the reset over the wrap 255 -> 1, without any help of an induction",
+   "assertions": [
+    "a_leaves",
+    "a_zero"
+   ],
+   "result": "to cycle 264",
+   "sizes proven": "16 places, time-out 20 cycles",
+   "sizes used": "64 places, time-out 375 cycles",
+   "proof": "adapter",
+   "wall_s": 600,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439",
+    "ucie_adapter_rx.sv": "b434a51c"
+   }
+  },
+  {
+   "module": "ucie_adapter_tx, _rx",
+   "property": "the two places at the pins are used in turn: order, no loss, no flit twice",
+   "assertions": [
+    "u_pins.*"
+   ],
+   "result": "for all times",
+   "sizes proven": "any size: the sender before them is open",
+   "sizes used": "64 places, time-out 375 cycles",
+   "proof": "adapter",
+   "wall_s": 59,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439",
+    "ucie_adapter_rx.sv": "b434a51c"
+   }
+  },
+  {
+   "module": "ucie_adapter_tx, _rx",
+   "property": "pl_trdy is 1 only when the header stage is free and nothing comes from the buffer: so it may load its data with pl_trdy",
+   "assertions": [
+    "a_free"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 and 64 places, time-out 6 and 375 cycles",
+   "sizes used": "64 places, time-out 375 cycles",
+   "proof": "adapter",
+   "wall_s": 512,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439",
+    "ucie_adapter_rx.sv": "b434a51c"
+   }
+  },
+  {
+   "module": "ucie_adapter_tx",
+   "property": "with that change every pin has the same value in every cycle as before, data where they are valid",
+   "assertions": [
+    "a_pins",
+    "a_rdi",
+    "a_write",
+    "a_store",
+    "a_read"
+   ],
+   "result": "to cycle 3",
+   "sizes proven": "64 places, time-out 375 cycles, 256 bytes",
+   "sizes used": "the same",
+   "proof": "adapter_eq",
+   "wall_s": 642,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_tx.sv": "d1773439"
+   }
+  },
+  {
+   "module": "hbf_route, hbf_route_join, hbf_route_ord",
+   "property": "every answer belongs to a command that this port has taken since the last flush, with this ID; also after a flush of one cycle",
+   "assertions": [
+    "a_read",
+    "a_write"
+   ],
+   "result": "for all times",
+   "sizes proven": "IDs of 1 bit, up to 3 commands open",
+   "sizes used": "IDs of 14 bits, up to 1,023 open",
+   "proof": "route",
+   "wall_s": 176,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_route_ord.sv": "ad0a38de",
+    "hbf_route_join.sv": "9312f1b0",
+    "hbf_route.sv": "543a2f07"
+   },
+   "finding": "1.12",
+   "old file": "7d29c18: fails, a_write at cycle 8"
+  },
+  {
+   "module": "hbf_route, hbf_route_join, hbf_route_ord",
+   "property": "nothing goes in or out during a flush",
+   "assertions": [
+    "a_shut"
+   ],
+   "result": "for all times",
+   "sizes proven": "IDs of 1 bit, up to 3 commands open",
+   "sizes used": "IDs of 14 bits, up to 1,023 open",
+   "proof": "route",
+   "wall_s": 176,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_route_ord.sv": "ad0a38de",
+    "hbf_route_join.sv": "9312f1b0",
+    "hbf_route.sv": "543a2f07"
+   }
+  },
+  {
+   "module": "hbf_rst",
+   "property": "no reset without a request that came after the last one; also if it came during the answer",
+   "assertions": [
+    "a_why"
+   ],
+   "result": "for all times",
+   "sizes proven": "1 channel, filter 2, answer 5, cut 2, reset 3, drain 7 cycles",
+   "sizes used": "16 channels, filter 21, answer 400, cut 16, reset 64, drain 1,000,000 cycles",
+   "proof": "rst",
+   "wall_s": 44,
+   "md5": {
+    "hbf_sync.sv": "06b9618d",
+    "hbf_rst.sv": "174cc16e"
+   },
+   "finding": "2.8",
+   "old file": "7d29c18: fails, a_why at cycle 39"
+  },
+  {
+   "module": "hbf_rst",
+   "property": "the host has its time for the answer, the parts go off and on in their order, nothing is reported that has not happened",
+   "assertions": [
+    "a_time",
+    "a_nest",
+    "a_told"
+   ],
+   "result": "for all times",
+   "sizes proven": "1 channel, filter 2, answer 5, cut 2, reset 3, drain 7 cycles",
+   "sizes used": "16 channels, filter 21, answer 400, cut 16, reset 64, drain 1,000,000 cycles",
+   "proof": "rst",
+   "wall_s": 44,
+   "md5": {
+    "hbf_sync.sv": "06b9618d",
+    "hbf_rst.sv": "174cc16e"
+   }
+  },
+  {
+   "module": "hbf_rst",
+   "property": "every request is served, in a limited time",
+   "assertions": [
+    "a_serve"
+   ],
+   "result": "for all times",
+   "sizes proven": "1 channel, filter 2, answer 2, cut 1, reset 1, drain 3 cycles",
+   "sizes used": "16 channels, filter 21, answer 400, cut 16, reset 64, drain 1,000,000 cycles",
+   "proof": "rst",
+   "wall_s": 177,
+   "md5": {
+    "hbf_sync.sv": "06b9618d",
+    "hbf_rst.sv": "174cc16e"
+   }
+  },
+  {
+   "module": "weight_stage",
+   "property": "a word is never asked for while its write still waits at the port",
+   "assertions": [
+    "a_first"
+   ],
+   "result": "for all times",
+   "sizes proven": "2 slots; rings of 8 and 32 words; groups of 2 and 3, 9 and 18 words; 2 groups",
+   "sizes used": "64 slots; 2**20 words; 504 and 360; 20 and 14",
+   "proof": "stage",
+   "wall_s": 518,
+   "md5": {
+    "weight_stage.sv": "e2e98829"
+   },
+   "finding": "4.1",
+   "old file": "7d29c18: fails, a_first at cycle 26"
+  },
+  {
+   "module": "weight_stage",
+   "property": "what HBM holds at a place when a read of it is taken is the word that the read wants; no write goes to a place while a read of it is under way",
+   "assertions": [
+    "a_right",
+    "a_over"
+   ],
+   "result": "for all times",
+   "sizes proven": "2 slots; rings of 8 and 32 words; groups of 2 and 3, 9 and 18 words; 2 groups",
+   "sizes used": "64 slots; 2**20 words; 504 and 360; 20 and 14",
+   "proof": "stage",
+   "wall_s": 518,
+   "md5": {
+    "weight_stage.sv": "e2e98829"
+   }
+  },
+  {
+   "module": "weight_stage",
+   "property": "the ring and the places for the words from HBM never overflow; parts that stay are read from their own area",
+   "assertions": [
+    "a_ring",
+    "a_place",
+    "a_area"
+   ],
+   "result": "for all times",
+   "sizes proven": "2 slots; rings of 8 and 32 words; groups of 2 and 3, 9 and 18 words; 2 groups",
+   "sizes used": "64 slots; 2**20 words; 504 and 360; 20 and 14",
+   "proof": "stage",
+   "wall_s": 518,
+   "md5": {
+    "weight_stage.sv": "e2e98829"
+   }
+  },
+  {
+   "module": "hbf_wr_dir",
+   "property": "the pages of a block that is given up, written anew or taken away have left the read buffers before anybody gets an answer that says so",
+   "assertions": [
+    "a_gone",
+    "a_free",
+    "a_job"
+   ],
+   "result": "for all times",
+   "sizes proven": "2 planes, 2 blocks each, 2 pages, 2 places",
+   "sizes used": "128 planes, 64 blocks each, 1,024 pages, 64 places",
+   "proof": "wr_dir",
+   "wall_s": 51,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_wr_pkg.sv": "487d0dbd",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_rr.sv": "8a10a616",
+    "hbf_wr_dir.sv": "99b59a0b"
+   },
+   "finding": "1.5",
+   "old file": "7d29c18: fails, a_gone at cycle 27"
+  },
+  {
+   "module": "hbf_wr_dir",
+   "property": "one page per plane is between its OPEN and its end, and what is reported is this page",
+   "assertions": [
+    "a_open",
+    "a_rep"
+   ],
+   "result": "for all times",
+   "sizes proven": "2 planes, 2 blocks each, 2 pages, 2 places",
+   "sizes used": "128 planes, 64 blocks each, 1,024 pages, 64 places",
+   "proof": "wr_dir",
+   "wall_s": 51,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_wr_pkg.sv": "487d0dbd",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_rr.sv": "8a10a616",
+    "hbf_wr_dir.sv": "99b59a0b"
+   }
+  },
+  {
+   "module": "hbf_blk_look",
+   "property": "every lost page goes to the engine once, in order, with its block and page, also two in a row (up to 8 may wait)",
+   "assertions": [
+    "a_order",
+    "a_made",
+    "a_inside",
+    "a_room",
+    "a_stands"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each, 2 pages; and the size of the design",
+   "sizes used": "128 planes, 64 blocks each, 1,024 pages",
+   "proof": "lost",
+   "wall_s": 40,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_blk_look.sv": "5a4d4271"
+   },
+   "finding": "1.10",
+   "old file": "7d29c18: fails, a_once at cycle 3, a_limit at cycle 3"
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "every lost page counts once, in the physical block it was read from",
+   "assertions": [
+    "a_lost"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 1784,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   },
+   "finding": "1.10"
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "a block is retired once, by a command that is told so, with one event, and stays retired",
+   "assertions": [
+    "a_retire",
+    "a_reason",
+    "a_told"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 1784,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   },
+   "finding": "1.10"
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "no physical block belongs to two blocks of the host",
+   "assertions": [
+    "a_own"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 1784,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   }
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "no block is erased, by a write or by Secure Erase, that can still be read or that a page 0 is on its way to; only a page 0 is told to erase first",
+   "assertions": [
+    "a_safe",
+    "a_scrub",
+    "a_erase"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 1784,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   }
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "no new contents go into a bad block or one that has lost as many pages as allowed; a bad block stays bad",
+   "assertions": [
+    "a_weak",
+    "a_bad"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 1784,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   }
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "after every step the tables agree with each other, and no change of an entry loses another one; every step ends",
+   "assertions": [
+    "a_rules",
+    "a_fine",
+    "a_alter",
+    "a_quiet",
+    "a_len"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 1784,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   }
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "a second page 0 in a plane is never on its way: the answer 0x4 of this case does not occur with hbf_wr_dir",
+   "assertions": [
+    "a_never"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "blk",
+   "wall_s": 241,
+   "md5": {
+    "hbf_blk_eng.sv": "01037ce5",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_rr.sv": "8a10a616"
+   }
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "Secure Erase: an erase begins only for a job that runs, for zones that exist, and the end of the job is not reported before its last erase has ended",
+   "assertions": [
+    "a_runs",
+    "a_begin"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "erase",
+   "wall_s": 63,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_rr.sv": "8a10a616",
+    "hbf_blk_eng.sv": "01037ce5"
+   },
+   "old file": "a0997c3: fails, a_begin at cycle 11"
+  },
+  {
+   "module": "hbf_blk_eng",
+   "property": "Secure Erase: every block of every plane is looked at before the end is reported, every one that has to be erased is erased; an erase that failed is not reported as done",
+   "assertions": [
+    "a_once",
+    "a_all",
+    "a_next",
+    "a_looks",
+    "a_full",
+    "a_fails"
+   ],
+   "result": "for all times",
+   "sizes proven": "4 planes, 4 blocks each and 1 spare, 2 pages",
+   "sizes used": "128 planes, 64 blocks each and 4 spares, 1,024 pages",
+   "proof": "erase",
+   "wall_s": 63,
+   "md5": {
+    "hbf_pkg.sv": "d70f0e53",
+    "hbf_mgt_pkg.sv": "58ea2015",
+    "hbf_fifo.sv": "5c348da5",
+    "hbf_rr.sv": "8a10a616",
+    "hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  {
+   "module": "hbf_link_rx, npu_host_rx (pending), AOU_ACTIVATION_CTRL",
+   "property": "once both FDIs are Active and both starts are asked for, both ends are ENABLED within 20 cycles, whatever came before and in between (empty and cancelled flits too)",
+   "assertions": [
+    "a_start"
+   ],
+   "result": "to cycle 32",
+   "sizes proven": "first start; a flit is 1 or 2 cycles on its way, a message waits up to 1 cycle for the sender",
+   "sizes used": "longer ways: PHY and adapter on both sides",
+   "proof": "start",
+   "wall_s": 280,
+   "md5": {
+    "AOU_SYNC_FIFO_NS1M.sv": "83cad982",
+    "AOU_ACTIVATION_CTRL.sv": "4ca1bc1c",
+    "hbf_link_ctl.sv": "b94543f9",
+    "hbf_link_rx.sv": "37ed890f",
+    "npu_host_ctl.sv": "b136eeee",
+    "npu_host_rx.sv": "d3bf79f7"
+   },
+   "old file": "6407012: fails, a_start at cycle 44"
+  },
+  {
+   "module": "hbf_link_rx, npu_host_rx (pending), AOU_ACTIVATION_CTRL",
+   "property": "nothing that comes before the first request counts as pending, so nothing holds up the own ActivateReq",
+   "assertions": [
+    "a_quiet"
+   ],
+   "result": "for all times",
+   "sizes proven": "first start; a flit is 1 or 2 cycles on its way, a message waits up to 1 cycle for the sender",
+   "sizes used": "longer ways: PHY and adapter on both sides",
+   "proof": "start",
+   "wall_s": 30,
+   "md5": {
+    "AOU_SYNC_FIFO_NS1M.sv": "83cad982",
+    "AOU_ACTIVATION_CTRL.sv": "4ca1bc1c",
+    "hbf_link_ctl.sv": "b94543f9",
+    "hbf_link_rx.sv": "37ed890f",
+    "npu_host_ctl.sv": "b136eeee",
+    "npu_host_rx.sv": "d3bf79f7"
+   }
+  }
+ ],
+ "open": [
+  {
+   "proof": "stage",
+   "module": "weight_stage",
+   "assertions": [
+    "h_need",
+    "h_keep"
+   ],
+   "size": "ring of 2**20 words, groups of 504 and 360 words",
+   "text": "two helping inequalities about the fill of the ring; no answer in 10 minutes each (Yices, Bitwuzla); the third one, h_base, holds"
+  },
+  {
+   "proof": "start",
+   "module": "hbf_link_rx, npu_host_rx (pending), AOU_ACTIVATION_CTRL",
+   "assertions": [
+    "a_start"
+   ],
+   "size": "ways of 3 cycles and more, any delay",
+   "text": "the limit for the first start"
+  },
+  {
+   "proof": "start",
+   "module": "hbf_link_rx, npu_host_rx (pending), AOU_ACTIVATION_CTRL",
+   "assertions": [
+    "a_left",
+    "a_data",
+    "a_act",
+    "a_cred"
+   ],
+   "size": "without ONCE",
+   "text": "a deactivation with data right before it, and a second start: never run"
+  },
+  {
+   "proof": "adapter_eq",
+   "module": "ucie_adapter_tx",
+   "assertions": [
+    "a_pins",
+    "a_rdi",
+    "a_write",
+    "a_store",
+    "a_read"
+   ],
+   "size": "64 places, time-out 375 cycles, 256 bytes",
+   "text": "for all times: the induction ended by time-out with 41 of 95 goals shown, none failed; shown to cycle 3"
+  }
+ ],
+ "results": {
+  "adapter | 3.1 | 7d29c18": {
+   "files": {
+    "props/ucie_adapter.sv": "9b99baa422c46217",
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_rx.sv": "3bc0bbff8edc0304",
+    "rtl/ucie/ucie_adapter_tx.sv": "644964dad2d84bdf"
+   },
+   "model_s": 21.3,
+   "proof": "adapter",
+   "runs": [
+    {
+     "cpu_s": 10.9,
+     "depth": 268,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_leaves"
+     ],
+     "from": 255,
+     "only": [
+      "a_leaves"
+     ],
+     "peak_mb": 228,
+     "result": "fail",
+     "step": 260,
+     "trace": "bmc.vcd",
+     "wall_s": 290.5
+    }
+   ],
+   "size": "3.1",
+   "source": "7d29c18",
+   "time": "2026-12-25 13:34 UTC",
+   "verdict": "fails"
+  },
+  "adapter | RETRY_LG=2 REPLAY_TMO=6 | before the second repair": {
+   "files": {
+    "props/ucie_adapter.sv": "fe2156a629a21cdc",
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_rx.sv": "dba976929e211452",
+    "rtl/ucie/ucie_adapter_tx.sv": "5f38aa9e484909c7"
+   },
+   "model_s": 22.1,
+   "proof": "adapter",
+   "runs": [
+    {
+     "cpu_s": 1.9,
+     "depth": 16,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_single"
+     ],
+     "peak_mb": 55,
+     "result": "fail",
+     "step": 11,
+     "trace": "bmc.vcd",
+     "wall_s": 49.7
+    }
+   ],
+   "size": "RETRY_LG=2 REPLAY_TMO=6",
+   "source": "before the second repair",
+   "time": "2026-12-25 15:53 UTC",
+   "verdict": "fails"
+  },
+  "adapter | RETRY_LG=2 REPLAY_TMO=6 | newest": {
+   "proof": "adapter",
+   "size": "RETRY_LG=2 REPLAY_TMO=6",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_tx.sv": "4ed948bca4c51f2c",
+    "rtl/ucie/ucie_adapter_rx.sv": "513a5fe72aede610",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/ucie_adapter.sv": "7a2cbbd39db97429",
+    "setup": "1365831f553dad1c"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_tx.sv": "d1773439",
+    "rtl/ucie/ucie_adapter_rx.sv": "b434a51c"
+   },
+   "model_s": 30.4,
+   "absent": [
+    "a_inside",
+    "a_made",
+    "a_room",
+    "a_stands",
+    "c_full",
+    "c_out",
+    "r_ack",
+    "r_good",
+    "r_run"
+   ],
+   "assertions": [
+    "h_mem",
+    "h_q",
+    "u_rx.u_props.a_zero",
+    "u_tx.u_props.a_free",
+    "u_tx.u_props.a_goes",
+    "u_tx.u_props.a_keeps",
+    "u_tx.u_props.a_leaves",
+    "u_tx.u_props.a_order",
+    "u_tx.u_props.a_reason",
+    "u_tx.u_props.a_same",
+    "u_tx.u_props.a_single",
+    "u_tx.u_props.a_time",
+    "u_tx.u_props.a_window",
+    "u_tx.u_props.h_data",
+    "u_tx.u_props.h_exp",
+    "u_tx.u_props.h_head",
+    "u_tx.u_props.h_left",
+    "u_tx.u_props.h_mark",
+    "u_tx.u_props.h_new",
+    "u_tx.u_props.h_nums",
+    "u_tx.u_props.h_part",
+    "u_tx.u_props.h_ptr",
+    "u_tx.u_props.h_tmo",
+    "u_tx.u_props.h_trdy",
+    "u_tx.u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 16,
+     "wall_s": 147.0,
+     "cpu_s": 5.0,
+     "peak_mb": 79,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 3,
+     "wall_s": 33.9,
+     "cpu_s": 1.1,
+     "peak_mb": 79,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 14,
+     "wall_s": 29.0,
+     "cpu_s": 0.8,
+     "peak_mb": 79,
+     "result": "pass",
+     "covered": {
+      "c_ack": 3,
+      "c_start2": 7,
+      "c_again": 8,
+      "c_time": 11
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 18:54 UTC",
+   "verdict": "proven, full"
+  },
+  "adapter | RETRY_LG=6 REPLAY_TMO=375 | newest": {
+   "proof": "adapter",
+   "size": "RETRY_LG=6 REPLAY_TMO=375",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_tx.sv": "4ed948bca4c51f2c",
+    "rtl/ucie/ucie_adapter_rx.sv": "513a5fe72aede610",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/ucie_adapter.sv": "7a2cbbd39db97429",
+    "setup": "72d75f34605ebbd2"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_tx.sv": "d1773439",
+    "rtl/ucie/ucie_adapter_rx.sv": "b434a51c"
+   },
+   "model_s": 39.7,
+   "absent": [
+    "a_inside",
+    "a_made",
+    "a_room",
+    "a_stands",
+    "c_full",
+    "c_out",
+    "r_ack",
+    "r_good",
+    "r_run"
+   ],
+   "assertions": [
+    "h_mem",
+    "h_q",
+    "u_rx.u_props.a_zero",
+    "u_tx.u_props.a_free",
+    "u_tx.u_props.a_goes",
+    "u_tx.u_props.a_keeps",
+    "u_tx.u_props.a_leaves",
+    "u_tx.u_props.a_order",
+    "u_tx.u_props.a_reason",
+    "u_tx.u_props.a_same",
+    "u_tx.u_props.a_single",
+    "u_tx.u_props.a_time",
+    "u_tx.u_props.a_window",
+    "u_tx.u_props.h_data",
+    "u_tx.u_props.h_exp",
+    "u_tx.u_props.h_head",
+    "u_tx.u_props.h_left",
+    "u_tx.u_props.h_mark",
+    "u_tx.u_props.h_new",
+    "u_tx.u_props.h_nums",
+    "u_tx.u_props.h_part",
+    "u_tx.u_props.h_ptr",
+    "u_tx.u_props.h_tmo",
+    "u_tx.u_props.h_trdy",
+    "u_tx.u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 8,
+     "wall_s": 20.6,
+     "cpu_s": 0.5,
+     "peak_mb": 79,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 3,
+     "wall_s": 310.2,
+     "cpu_s": 8.3,
+     "peak_mb": 79,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 10,
+     "wall_s": 29.1,
+     "cpu_s": 0.7,
+     "peak_mb": 79,
+     "result": "pass",
+     "covered": {
+      "c_ack": 3,
+      "c_start2": 7,
+      "c_again": 8
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 19:15 UTC",
+   "verdict": "proven, full"
+  },
+  "adapter | places at the pins | newest": {
+   "proof": "adapter",
+   "size": "places at the pins",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_tx.sv": "4ed948bca4c51f2c",
+    "rtl/ucie/ucie_adapter_rx.sv": "513a5fe72aede610",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/ucie_adapter.sv": "7a2cbbd39db97429",
+    "setup": "27b89683cbbc0704"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_tx.sv": "d1773439",
+    "rtl/ucie/ucie_adapter_rx.sv": "b434a51c"
+   },
+   "model_s": 155.4,
+   "absent": [
+    "r_ack",
+    "r_good",
+    "r_run"
+   ],
+   "assertions": [
+    "h_mem",
+    "h_q",
+    "u_rx.u_props.a_zero",
+    "u_tx.u_pins.a_flow",
+    "u_tx.u_pins.a_quiet",
+    "u_tx.u_pins.h_data",
+    "u_tx.u_pins.h_held",
+    "u_tx.u_pins.h_place",
+    "u_tx.u_pins.u_s.a_inside",
+    "u_tx.u_pins.u_s.a_made",
+    "u_tx.u_pins.u_s.a_order",
+    "u_tx.u_pins.u_s.a_room",
+    "u_tx.u_pins.u_s.a_stands",
+    "u_tx.u_props.a_free",
+    "u_tx.u_props.a_goes",
+    "u_tx.u_props.a_keeps",
+    "u_tx.u_props.a_leaves",
+    "u_tx.u_props.a_order",
+    "u_tx.u_props.a_reason",
+    "u_tx.u_props.a_same",
+    "u_tx.u_props.a_single",
+    "u_tx.u_props.a_time",
+    "u_tx.u_props.a_window",
+    "u_tx.u_props.h_data",
+    "u_tx.u_props.h_exp",
+    "u_tx.u_props.h_head",
+    "u_tx.u_props.h_left",
+    "u_tx.u_props.h_mark",
+    "u_tx.u_props.h_new",
+    "u_tx.u_props.h_nums",
+    "u_tx.u_props.h_part",
+    "u_tx.u_props.h_ptr",
+    "u_tx.u_props.h_tmo",
+    "u_tx.u_props.h_trdy",
+    "u_tx.u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 8,
+     "wall_s": 45.2,
+     "cpu_s": 1.1,
+     "peak_mb": 108,
+     "result": "pass",
+     "tag": "bmc",
+     "only": [
+      "u_pins.*"
+     ]
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 14.1,
+     "cpu_s": 0.3,
+     "peak_mb": 108,
+     "result": "pass",
+     "tag": "ind",
+     "only": [
+      "u_pins.*"
+     ]
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 10,
+     "wall_s": 38.0,
+     "cpu_s": 0.8,
+     "peak_mb": 108,
+     "result": "pass",
+     "covered": {
+      "c_ack": 3,
+      "c_out": 3,
+      "c_full": 4
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 19:12 UTC",
+   "verdict": "proven, full: u_pins.*"
+  },
+  "adapter | wrap | newest": {
+   "proof": "adapter",
+   "size": "wrap",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_tx.sv": "4ed948bca4c51f2c",
+    "rtl/ucie/ucie_adapter_rx.sv": "513a5fe72aede610",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/ucie_adapter.sv": "7a2cbbd39db97429",
+    "setup": "b13925f91c386ac0"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_tx.sv": "d1773439",
+    "rtl/ucie/ucie_adapter_rx.sv": "b434a51c"
+   },
+   "model_s": 38.3,
+   "absent": [
+    "a_inside",
+    "a_made",
+    "a_room",
+    "a_stands",
+    "c_full",
+    "c_out"
+   ],
+   "assertions": [
+    "h_mem",
+    "h_q",
+    "u_rx.u_props.a_zero",
+    "u_tx.u_props.a_free",
+    "u_tx.u_props.a_goes",
+    "u_tx.u_props.a_keeps",
+    "u_tx.u_props.a_leaves",
+    "u_tx.u_props.a_order",
+    "u_tx.u_props.a_reason",
+    "u_tx.u_props.a_same",
+    "u_tx.u_props.a_single",
+    "u_tx.u_props.a_time",
+    "u_tx.u_props.a_window",
+    "u_tx.u_props.h_data",
+    "u_tx.u_props.h_exp",
+    "u_tx.u_props.h_head",
+    "u_tx.u_props.h_left",
+    "u_tx.u_props.h_mark",
+    "u_tx.u_props.h_new",
+    "u_tx.u_props.h_nums",
+    "u_tx.u_props.h_part",
+    "u_tx.u_props.h_ptr",
+    "u_tx.u_props.h_tmo",
+    "u_tx.u_props.h_trdy",
+    "u_tx.u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 268,
+     "wall_s": 600.3,
+     "cpu_s": 3.0,
+     "peak_mb": 79,
+     "result": "time-out",
+     "reached": 264,
+     "tag": "bmc",
+     "only": [
+      "a_leaves",
+      "a_zero"
+     ],
+     "from": 255
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 268,
+     "wall_s": 600.1,
+     "cpu_s": 5.1,
+     "peak_mb": 79,
+     "result": "time-out",
+     "reached": 254,
+     "covered": [
+      "u_rx.u_props.c_ack"
+     ],
+     "tag": "cover",
+     "from": 255
+    }
+   ],
+   "time": "2026-12-25 19:46 UTC",
+   "verdict": "proven to depth 264, the first 252 cycles run straight on: a_leaves a_zero"
+  },
+  "adapter_eq | RETRY_LG=6 REPLAY_TMO=375 | newest": {
+   "proof": "adapter_eq",
+   "size": "RETRY_LG=6 REPLAY_TMO=375",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_tx.sv": "4ed948bca4c51f2c",
+    "props/ref/ucie_adapter_tx_ref.sv": "9fde590044777738",
+    "props/ucie_adapter_eq.sv": "c7636673c9d7ca93",
+    "setup": "e56013410ccd8c2b"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_tx.sv": "d1773439"
+   },
+   "model_s": 685.6,
+   "absent": [],
+   "assertions": [
+    "a_free",
+    "a_pins",
+    "a_read",
+    "a_write",
+    "h_flit",
+    "h_free",
+    "h_new",
+    "h_num",
+    "h_out",
+    "h_place",
+    "h_ptr",
+    "h_rep",
+    "h_stage",
+    "part[0].a_rdi",
+    "part[0].a_store",
+    "part[0].h_data",
+    "part[0].h_first",
+    "part[0].h_secnd",
+    "part[10].a_rdi",
+    "part[10].a_store",
+    "part[10].h_data",
+    "part[10].h_first",
+    "part[10].h_secnd",
+    "part[11].a_rdi",
+    "part[11].a_store",
+    "part[11].h_data",
+    "part[11].h_first",
+    "part[11].h_secnd",
+    "part[12].a_rdi",
+    "part[12].a_store",
+    "part[12].h_data",
+    "part[12].h_first",
+    "part[12].h_secnd",
+    "part[13].a_rdi",
+    "part[13].a_store",
+    "part[13].h_data",
+    "part[13].h_first",
+    "part[13].h_secnd",
+    "part[14].a_rdi",
+    "part[14].a_store",
+    "part[14].h_data",
+    "part[14].h_first",
+    "part[14].h_secnd",
+    "part[15].a_rdi",
+    "part[15].a_store",
+    "part[15].h_data",
+    "part[15].h_first",
+    "part[15].h_secnd",
+    "part[1].a_rdi",
+    "part[1].a_store",
+    "part[1].h_data",
+    "part[1].h_first",
+    "part[1].h_secnd",
+    "part[2].a_rdi",
+    "part[2].a_store",
+    "part[2].h_data",
+    "part[2].h_first",
+    "part[2].h_secnd",
+    "part[3].a_rdi",
+    "part[3].a_store",
+    "part[3].h_data",
+    "part[3].h_first",
+    "part[3].h_secnd",
+    "part[4].a_rdi",
+    "part[4].a_store",
+    "part[4].h_data",
+    "part[4].h_first",
+    "part[4].h_secnd",
+    "part[5].a_rdi",
+    "part[5].a_store",
+    "part[5].h_data",
+    "part[5].h_first",
+    "part[5].h_secnd",
+    "part[6].a_rdi",
+    "part[6].a_store",
+    "part[6].h_data",
+    "part[6].h_first",
+    "part[6].h_secnd",
+    "part[7].a_rdi",
+    "part[7].a_store",
+    "part[7].h_data",
+    "part[7].h_first",
+    "part[7].h_secnd",
+    "part[8].a_rdi",
+    "part[8].a_store",
+    "part[8].h_data",
+    "part[8].h_first",
+    "part[8].h_secnd",
+    "part[9].a_rdi",
+    "part[9].a_store",
+    "part[9].h_data",
+    "part[9].h_first",
+    "part[9].h_secnd"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 3,
+     "wall_s": 41.6,
+     "cpu_s": 1.0,
+     "peak_mb": 401,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 1,
+     "wall_s": 600.2,
+     "cpu_s": 0.3,
+     "peak_mb": 401,
+     "goals": 41,
+     "result": "time-out",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 7,
+     "wall_s": 67.1,
+     "cpu_s": 1.7,
+     "peak_mb": 401,
+     "result": "pass",
+     "covered": {
+      "c_differ": 1,
+      "c_sent": 4
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 19:33 UTC",
+   "verdict": "proven to depth 3"
+  },
+  "blk | one step: ASK | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "c62b044dc5646f1f"
+   },
+   "md5": {
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_rr.sv": "8a10a616"
+   },
+   "model_s": 35.0,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 0.7,
+     "depth": 7,
+     "engine": "bmc (yices)",
+     "peak_mb": 40,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 19.9
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 7,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 40,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 17.4
+    }
+   ],
+   "size": "one step: ASK",
+   "source": "newest",
+   "time": "2026-12-25 18:14 UTC",
+   "verdict": "proven, full"
+  },
+  "blk | one step: DONE | newest": {
+   "absent": [],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "4c5db3040957aeb7"
+   },
+   "md5": {
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_rr.sv": "8a10a616"
+   },
+   "model_s": 41.3,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 5.0,
+     "depth": 17,
+     "engine": "bmc (yices)",
+     "peak_mb": 51,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 149.6
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 17,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 51,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 16.3
+    }
+   ],
+   "size": "one step: DONE",
+   "source": "newest",
+   "time": "2026-12-25 18:25 UTC",
+   "verdict": "proven, full",
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ]
+  },
+  "blk | one step: ERFAIL | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "9eb9eb8af2657c6a"
+   },
+   "model_s": 35.5,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 11.7,
+     "depth": 27,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 340.8
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 27,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 17.0
+    }
+   ],
+   "size": "one step: ERFAIL",
+   "source": "newest",
+   "time": "2026-12-25 17:18 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: FAIL | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "3035f13aeb153957"
+   },
+   "model_s": 36.7,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 1.6,
+     "depth": 12,
+     "engine": "bmc (yices)",
+     "peak_mb": 51,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 46.3
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 12,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 51,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 18.2
+    }
+   ],
+   "size": "one step: FAIL",
+   "source": "newest",
+   "time": "2026-12-25 17:16 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: OPEN | newest": {
+   "absent": [],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "props/hbf_blk_eng_open.sv": "077425aba6eb2530",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "b6f97e466a4df82d"
+   },
+   "md5": {
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_rr.sv": "8a10a616"
+   },
+   "model_s": 38.5,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 8.0,
+     "depth": 21,
+     "engine": "bmc (yices)",
+     "peak_mb": 51,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 240.8
+    },
+    {
+     "covered": {
+      "c_done": 5,
+      "c_first": 3
+     },
+     "cpu_s": 0.8,
+     "depth": 21,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 51,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 23.7
+    }
+   ],
+   "size": "one step: OPEN",
+   "source": "newest",
+   "time": "2026-12-25 18:20 UTC",
+   "verdict": "proven, full",
+   "assertions": [
+    "u_open.a_never",
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ]
+  },
+  "blk | one step: clear | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "b2e47767bed78a73"
+   },
+   "model_s": 41.8,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 3.0,
+     "depth": 16,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 90.3
+    },
+    {
+     "covered": {
+      "c_done": 3
+     },
+     "cpu_s": 0.5,
+     "depth": 16,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 14.0
+    }
+   ],
+   "size": "one step: clear",
+   "source": "newest",
+   "time": "2026-12-25 17:32 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: erase | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "d229255884a3b5bb"
+   },
+   "model_s": 39.0,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 6.1,
+     "depth": 19,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 177.9
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 19,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 18.3
+    }
+   ],
+   "size": "one step: erase",
+   "source": "newest",
+   "time": "2026-12-25 17:47 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: free | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "b4c041fa3f7bf20e"
+   },
+   "model_s": 38.1,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 2.6,
+     "depth": 16,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 79.2
+    },
+    {
+     "covered": {
+      "c_done": 3
+     },
+     "cpu_s": 0.4,
+     "depth": 16,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 13.0
+    }
+   ],
+   "size": "one step: free",
+   "source": "newest",
+   "time": "2026-12-25 17:35 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: lost page | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "ed035e8979108f64"
+   },
+   "model_s": 37.9,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 1.9,
+     "depth": 14,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 56.4
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 14,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 17.1
+    }
+   ],
+   "size": "one step: lost page",
+   "source": "newest",
+   "time": "2026-12-25 17:24 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: mark | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "1bddcf1f383d01a0"
+   },
+   "model_s": 39.7,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 2.8,
+     "depth": 16,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 81.0
+    },
+    {
+     "covered": {
+      "c_done": 3
+     },
+     "cpu_s": 0.4,
+     "depth": 16,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 11.3
+    }
+   ],
+   "size": "one step: mark",
+   "source": "newest",
+   "time": "2026-12-25 17:37 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: questions | newest": {
+   "proof": "blk",
+   "size": "one step: questions",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "props/hbf_blk_eng_ask.sv": "3c97851b3cd4824b",
+    "setup": "95a15718a07817cf"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   },
+   "model_s": 55.9,
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 22,
+     "wall_s": 217.6,
+     "cpu_s": 6.2,
+     "peak_mb": 53,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 22,
+     "wall_s": 19.9,
+     "cpu_s": 0.5,
+     "peak_mb": 53,
+     "result": "pass",
+     "covered": {
+      "c_bm": 0,
+      "c_done": 4
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 20:47 UTC",
+   "verdict": "proven, full"
+  },
+  "blk | one step: read limit | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "f410380df0d13821"
+   },
+   "model_s": 35.7,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 0.9,
+     "depth": 9,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 27.9
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 9,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 18.9
+    }
+   ],
+   "size": "one step: read limit",
+   "source": "newest",
+   "time": "2026-12-25 17:26 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: swap | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "3c1ad10b0b1808bb"
+   },
+   "model_s": 35.5,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 7.3,
+     "depth": 26,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 209.2
+    },
+    {
+     "covered": {
+      "c_done": 3
+     },
+     "cpu_s": 0.4,
+     "depth": 26,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 12.6
+    }
+   ],
+   "size": "one step: swap",
+   "source": "newest",
+   "time": "2026-12-25 17:28 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "blk | one step: tables | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_alter",
+    "u_props.a_bad",
+    "u_props.a_erase",
+    "u_props.a_fine",
+    "u_props.a_len",
+    "u_props.a_lost",
+    "u_props.a_own",
+    "u_props.a_quiet",
+    "u_props.a_reason",
+    "u_props.a_retire",
+    "u_props.a_rules",
+    "u_props.a_safe",
+    "u_props.a_scrub",
+    "u_props.a_told",
+    "u_props.a_weak"
+   ],
+   "files": {
+    "props/hbf_blk_eng.sv": "88b2f358fbd3e9de",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "faf72aef04aeba45"
+   },
+   "model_s": 35.8,
+   "proof": "blk",
+   "runs": [
+    {
+     "cpu_s": 1.3,
+     "depth": 11,
+     "engine": "bmc (yices)",
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 46.9
+    },
+    {
+     "covered": {
+      "c_done": 5
+     },
+     "cpu_s": 0.6,
+     "depth": 11,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 63,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 16.0
+    }
+   ],
+   "size": "one step: tables",
+   "source": "newest",
+   "time": "2026-12-25 17:58 UTC",
+   "verdict": "proven, full",
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   }
+  },
+  "erase | 4 planes 5 blocks | newest": {
+   "proof": "erase",
+   "size": "4 planes 5 blocks",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "rtl/hbf/hbf_blk_eng.sv": "6e6791b5bb50ad99",
+    "props/hbf_blk_eng_job.sv": "004e9d991febff75",
+    "setup": "e0c779c6585a3e47"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "01037ce5"
+   },
+   "model_s": 42.3,
+   "absent": [],
+   "assertions": [
+    "u_job.a_all",
+    "u_job.a_begin",
+    "u_job.a_fails",
+    "u_job.a_full",
+    "u_job.a_looks",
+    "u_job.a_next",
+    "u_job.a_once",
+    "u_job.a_runs",
+    "u_job.h_books",
+    "u_job.h_count",
+    "u_job.h_cut",
+    "u_job.h_end",
+    "u_job.h_fail",
+    "u_job.h_first",
+    "u_job.h_hit0",
+    "u_job.h_j",
+    "u_job.h_left",
+    "u_job.h_n",
+    "u_job.h_none",
+    "u_job.h_ok",
+    "u_job.h_out",
+    "u_job.h_pipe",
+    "u_job.h_pos",
+    "u_job.h_read",
+    "u_job.h_sc",
+    "u_job.h_se1",
+    "u_job.h_sepk",
+    "u_job.h_sepn",
+    "u_job.h_step",
+    "u_job.h_thr",
+    "u_job.h_wp",
+    "u_job.h_write"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 8,
+     "wall_s": 37.5,
+     "cpu_s": 0.8,
+     "peak_mb": 39,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 1,
+     "wall_s": 25.1,
+     "cpu_s": 0.5,
+     "peak_mb": 39,
+     "goals": 32,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 122,
+     "wall_s": 600.4,
+     "cpu_s": 3.3,
+     "peak_mb": 70,
+     "result": "time-out",
+     "reached": 119,
+     "covered": [],
+     "tag": "cover",
+     "from": 120
+    }
+   ],
+   "time": "2026-12-25 20:07 UTC",
+   "verdict": "proven, full"
+  },
+  "erase | job for no zone | a0997c3": {
+   "proof": "erase",
+   "size": "job for no zone",
+   "source": "a0997c3",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "rtl/hbf/hbf_blk_eng.sv": "03d67580dc6dcdc4",
+    "props/hbf_blk_eng_job.sv": "004e9d991febff75",
+    "setup": "764e621506801441"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_blk_eng.sv": "4558e6f8"
+   },
+   "model_s": 42.0,
+   "absent": [],
+   "assertions": [
+    "u_job.a_all",
+    "u_job.a_begin",
+    "u_job.a_fails",
+    "u_job.a_full",
+    "u_job.a_looks",
+    "u_job.a_next",
+    "u_job.a_once",
+    "u_job.a_runs",
+    "u_job.h_books",
+    "u_job.h_count",
+    "u_job.h_cut",
+    "u_job.h_end",
+    "u_job.h_fail",
+    "u_job.h_first",
+    "u_job.h_hit0",
+    "u_job.h_j",
+    "u_job.h_left",
+    "u_job.h_n",
+    "u_job.h_none",
+    "u_job.h_ok",
+    "u_job.h_out",
+    "u_job.h_pipe",
+    "u_job.h_pos",
+    "u_job.h_read",
+    "u_job.h_sc",
+    "u_job.h_se1",
+    "u_job.h_sepk",
+    "u_job.h_sepn",
+    "u_job.h_step",
+    "u_job.h_thr",
+    "u_job.h_wp",
+    "u_job.h_write"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 46.2,
+     "cpu_s": 1.2,
+     "peak_mb": 39,
+     "result": "fail",
+     "failed": [
+      "a_begin"
+     ],
+     "step": 11,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_runs",
+      "a_begin"
+     ]
+    }
+   ],
+   "time": "2026-12-25 20:39 UTC",
+   "verdict": "fails"
+  },
+  "fifo | W=2 LG=1 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "setup": "bda10417c0dcf50c"
+   },
+   "model_s": 1.0,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 2.4
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 1.5
+    },
+    {
+     "covered": {
+      "c_full": 3,
+      "c_out": 2
+     },
+     "cpu_s": 0.1,
+     "depth": 12,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 2.1
+    }
+   ],
+   "size": "W=2 LG=1",
+   "source": "newest",
+   "time": "2026-12-25 12:40 UTC",
+   "verdict": "proven, full"
+  },
+  "fifo | W=2 LG=2 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632"
+   },
+   "model_s": 0.9,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 2.6
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 1.8
+    },
+    {
+     "covered": {
+      "c_full": 5,
+      "c_out": 2
+     },
+     "cpu_s": 0.1,
+     "depth": 12,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 2.6
+    }
+   ],
+   "size": "W=2 LG=2",
+   "source": "newest",
+   "time": "2026-12-25 12:41 UTC",
+   "verdict": "proven, full"
+  },
+  "fifo | W=2 LG=3 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "setup": "bbd27de12bc7cd1b"
+   },
+   "model_s": 1.0,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 2.6
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 2.4
+    },
+    {
+     "covered": {
+      "c_full": 9,
+      "c_out": 2
+     },
+     "cpu_s": 0.1,
+     "depth": 12,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "cover",
+     "wall_s": 3.3
+    }
+   ],
+   "size": "W=2 LG=3",
+   "source": "newest",
+   "time": "2026-12-25 12:41 UTC",
+   "verdict": "proven, full"
+  },
+  "fifo | W=2 LG=4 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632"
+   },
+   "model_s": 1.1,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 3.0
+    },
+    {
+     "cpu_s": 0.2,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 4.9
+    },
+    {
+     "covered": {
+      "c_out": 2
+     },
+     "cpu_s": 0.2,
+     "depth": 12,
+     "engine": "cover (yices)",
+     "missed": [
+      "c_full"
+     ],
+     "peak_mb": 25,
+     "result": "fail",
+     "wall_s": 4.2
+    }
+   ],
+   "size": "W=2 LG=4",
+   "source": "newest",
+   "time": "2026-12-25 12:41 UTC",
+   "verdict": "proven, full"
+  },
+  "fifo | W=2 LG=5 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632"
+   },
+   "model_s": 1.1,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.2,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 5.1
+    },
+    {
+     "cpu_s": 0.4,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 25,
+     "result": "pass",
+     "wall_s": 11.1
+    },
+    {
+     "covered": {
+      "c_out": 2
+     },
+     "cpu_s": 0.2,
+     "depth": 12,
+     "engine": "cover (yices)",
+     "missed": [
+      "c_full"
+     ],
+     "peak_mb": 25,
+     "result": "fail",
+     "wall_s": 4.2
+    }
+   ],
+   "size": "W=2 LG=5",
+   "source": "newest",
+   "time": "2026-12-25 12:41 UTC",
+   "verdict": "proven, full"
+  },
+  "fifo | W=2 LG=6 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "setup": "4de0f257ccc6df96"
+   },
+   "model_s": 1.4,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.2,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 4.9
+    },
+    {
+     "cpu_s": 1.2,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 31.0
+    }
+   ],
+   "size": "W=2 LG=6",
+   "source": "newest",
+   "time": "2026-12-25 12:41 UTC",
+   "verdict": "proven, full"
+  },
+  "fifo | W=2 LG=7 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_ready",
+    "u_props.a_valid",
+    "u_props.h_held",
+    "u_props.h_mark",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_fifo.sv": "bdb1d9e6f9009268",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "setup": "8f6de647311d731f"
+   },
+   "model_s": 1.8,
+   "proof": "fifo",
+   "runs": [
+    {
+     "cpu_s": 0.3,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 7.8
+    },
+    {
+     "cpu_s": 2.8,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 76.0
+    }
+   ],
+   "size": "W=2 LG=7",
+   "source": "newest",
+   "time": "2026-12-25 12:42 UTC",
+   "verdict": "proven, full"
+  },
+  "lost | 1.10 | 7d29c18": {
+   "files": {
+    "props/hbf_blk_look.sv": "6b28b070cd08a25b",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_blk_look.sv": "471c46d078077889",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b"
+   },
+   "model_s": 1.7,
+   "proof": "lost",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 10,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_once"
+     ],
+     "only": [
+      "a_once"
+     ],
+     "peak_mb": 27,
+     "result": "fail",
+     "step": 3,
+     "trace": "once.vcd",
+     "wall_s": 3.5
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 10,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_limit"
+     ],
+     "only": [
+      "a_limit"
+     ],
+     "peak_mb": 27,
+     "result": "fail",
+     "step": 3,
+     "trace": "limit.vcd",
+     "wall_s": 5.0
+    }
+   ],
+   "size": "1.10",
+   "source": "7d29c18",
+   "time": "2026-12-25 14:27 UTC",
+   "verdict": "fails"
+  },
+  "lost | 4 planes 2 pages | newest": {
+   "proof": "lost",
+   "size": "4 planes 2 pages",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_blk_look.sv": "f6ad4d46fdd29dd3",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/hbf_blk_look.sv": "fe08fedec7662504",
+    "setup": "281f5c71a79f4d27"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_blk_look.sv": "5a4d4271"
+   },
+   "model_s": 3.1,
+   "absent": [],
+   "assertions": [
+    "u_props.ch[0].h_held",
+    "u_props.ch[0].h_in",
+    "u_props.ch[0].h_mark",
+    "u_props.ch[0].u_list.a_inside",
+    "u_props.ch[0].u_list.a_made",
+    "u_props.ch[0].u_list.a_order",
+    "u_props.ch[0].u_list.a_room",
+    "u_props.ch[0].u_list.a_stands",
+    "u_props.ch[1].h_held",
+    "u_props.ch[1].h_in",
+    "u_props.ch[1].h_mark",
+    "u_props.ch[1].u_list.a_inside",
+    "u_props.ch[1].u_list.a_made",
+    "u_props.ch[1].u_list.a_order",
+    "u_props.ch[1].u_list.a_room",
+    "u_props.ch[1].u_list.a_stands"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 6,
+     "wall_s": 5.6,
+     "cpu_s": 0.1,
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 6.0,
+     "cpu_s": 0.2,
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 12,
+     "wall_s": 13.8,
+     "cpu_s": 0.4,
+     "peak_mb": 25,
+     "result": "pass",
+     "covered": {
+      "c_out": 3,
+      "c_full": 10
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 20:40 UTC",
+   "verdict": "proven, full"
+  },
+  "lost | real size | newest": {
+   "proof": "lost",
+   "size": "real size",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_blk_look.sv": "f6ad4d46fdd29dd3",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/hbf_blk_look.sv": "fe08fedec7662504",
+    "setup": "25601f01400b3d7e"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_blk_look.sv": "5a4d4271"
+   },
+   "model_s": 3.3,
+   "absent": [],
+   "assertions": [
+    "u_props.ch[0].h_held",
+    "u_props.ch[0].h_in",
+    "u_props.ch[0].h_mark",
+    "u_props.ch[0].u_list.a_inside",
+    "u_props.ch[0].u_list.a_made",
+    "u_props.ch[0].u_list.a_order",
+    "u_props.ch[0].u_list.a_room",
+    "u_props.ch[0].u_list.a_stands",
+    "u_props.ch[1].h_held",
+    "u_props.ch[1].h_in",
+    "u_props.ch[1].h_mark",
+    "u_props.ch[1].u_list.a_inside",
+    "u_props.ch[1].u_list.a_made",
+    "u_props.ch[1].u_list.a_order",
+    "u_props.ch[1].u_list.a_room",
+    "u_props.ch[1].u_list.a_stands"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 6,
+     "wall_s": 9.9,
+     "cpu_s": 0.3,
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 18.7,
+     "cpu_s": 0.5,
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 12,
+     "wall_s": 14.4,
+     "cpu_s": 0.4,
+     "peak_mb": 25,
+     "result": "pass",
+     "covered": {
+      "c_out": 3,
+      "c_full": 10
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 20:41 UTC",
+   "verdict": "proven, full"
+  },
+  "pins | PL_LG=1 ROW_W=1 DAT_W=1 STAGES=1 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_state",
+    "u_props.ch[0].a_behind",
+    "u_props.ch[0].a_nd",
+    "u_props.ch[0].a_ndv",
+    "u_props.ch[0].a_ni",
+    "u_props.ch[0].a_niv",
+    "u_props.ch[0].a_nq",
+    "u_props.ch[0].a_nqv",
+    "u_props.ch[0].u_s.a_inside",
+    "u_props.ch[0].u_s.a_made",
+    "u_props.ch[0].u_s.a_order",
+    "u_props.ch[0].u_s.a_room",
+    "u_props.ch[0].u_s.a_stands",
+    "u_props.ch[1].a_behind",
+    "u_props.ch[1].a_nd",
+    "u_props.ch[1].a_ndv",
+    "u_props.ch[1].a_ni",
+    "u_props.ch[1].a_niv",
+    "u_props.ch[1].a_nq",
+    "u_props.ch[1].a_nqv",
+    "u_props.ch[1].u_s.a_inside",
+    "u_props.ch[1].u_s.a_made",
+    "u_props.ch[1].u_s.a_order",
+    "u_props.ch[1].u_s.a_room",
+    "u_props.ch[1].u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_pins.sv": "7d411ff4e4acb04d",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_pins.sv": "01fdb89ec2d9509f"
+   },
+   "model_s": 1.9,
+   "proof": "pins",
+   "runs": [
+    {
+     "cpu_s": 2.1,
+     "depth": 14,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 57.3
+    },
+    {
+     "cpu_s": 0.6,
+     "engine": "abc pdr",
+     "invariant": {
+      "clauses": 355,
+      "flops": 0,
+      "frame": 6
+     },
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 16.4
+    }
+   ],
+   "size": "PL_LG=1 ROW_W=1 DAT_W=1 STAGES=1",
+   "source": "newest",
+   "time": "2026-12-25 13:08 UTC",
+   "verdict": "proven, full"
+  },
+  "pins | PL_LG=1 ROW_W=1 DAT_W=1 STAGES=2 | newest": {
+   "files": {
+    "props/hbf_pins.sv": "7d411ff4e4acb04d",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_pins.sv": "01fdb89ec2d9509f"
+   },
+   "model_s": 2.2,
+   "proof": "pins",
+   "runs": [
+    {
+     "cpu_s": 12.6,
+     "depth": 14,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 343.5
+    },
+    {
+     "cpu_s": 4.3,
+     "engine": "abc pdr",
+     "invariant": {
+      "clauses": 1192,
+      "flops": 0,
+      "frame": 8
+     },
+     "peak_mb": 37,
+     "result": "pass",
+     "wall_s": 109.9
+    }
+   ],
+   "size": "PL_LG=1 ROW_W=1 DAT_W=1 STAGES=2",
+   "source": "newest",
+   "time": "2026-12-25 13:10 UTC",
+   "verdict": "proven, full"
+  },
+  "pins | PL_LG=1 ROW_W=1 DAT_W=1 STAGES=4 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_help.hc[0].h_held",
+    "u_help.hc[0].hd[1].h_dd",
+    "u_help.hc[0].hd[1].h_id",
+    "u_help.hc[0].hd[1].h_qd",
+    "u_help.hc[0].hd[2].h_dd",
+    "u_help.hc[0].hd[2].h_id",
+    "u_help.hc[0].hd[2].h_qd",
+    "u_help.hc[0].hd[3].h_dd",
+    "u_help.hc[0].hd[3].h_id",
+    "u_help.hc[0].hd[3].h_qd",
+    "u_help.hc[0].hd[4].h_dd",
+    "u_help.hc[0].hd[4].h_id",
+    "u_help.hc[0].hd[4].h_qd",
+    "u_help.hc[0].hs[0].h_d",
+    "u_help.hc[0].hs[0].h_n",
+    "u_help.hc[0].hs[0].h_way",
+    "u_help.hc[0].hs[1].h_d",
+    "u_help.hc[0].hs[1].h_n",
+    "u_help.hc[0].hs[1].h_way",
+    "u_help.hc[0].hs[2].h_d",
+    "u_help.hc[0].hs[2].h_n",
+    "u_help.hc[0].hs[2].h_way",
+    "u_help.hc[0].hs[3].h_d",
+    "u_help.hc[0].hs[3].h_n",
+    "u_help.hc[0].hs[3].h_way",
+    "u_help.hc[1].h_held",
+    "u_help.hc[1].hd[1].h_dd",
+    "u_help.hc[1].hd[1].h_id",
+    "u_help.hc[1].hd[1].h_qd",
+    "u_help.hc[1].hd[2].h_dd",
+    "u_help.hc[1].hd[2].h_id",
+    "u_help.hc[1].hd[2].h_qd",
+    "u_help.hc[1].hd[3].h_dd",
+    "u_help.hc[1].hd[3].h_id",
+    "u_help.hc[1].hd[3].h_qd",
+    "u_help.hc[1].hd[4].h_dd",
+    "u_help.hc[1].hd[4].h_id",
+    "u_help.hc[1].hd[4].h_qd",
+    "u_help.hc[1].hs[0].h_d",
+    "u_help.hc[1].hs[0].h_n",
+    "u_help.hc[1].hs[0].h_way",
+    "u_help.hc[1].hs[1].h_d",
+    "u_help.hc[1].hs[1].h_n",
+    "u_help.hc[1].hs[1].h_way",
+    "u_help.hc[1].hs[2].h_d",
+    "u_help.hc[1].hs[2].h_n",
+    "u_help.hc[1].hs[2].h_way",
+    "u_help.hc[1].hs[3].h_d",
+    "u_help.hc[1].hs[3].h_n",
+    "u_help.hc[1].hs[3].h_way",
+    "u_help.hst[1].h_st",
+    "u_help.hst[2].h_st",
+    "u_help.hst[3].h_st",
+    "u_props.a_state",
+    "u_props.ch[0].a_behind",
+    "u_props.ch[0].a_nd",
+    "u_props.ch[0].a_ndv",
+    "u_props.ch[0].a_ni",
+    "u_props.ch[0].a_niv",
+    "u_props.ch[0].a_nq",
+    "u_props.ch[0].a_nqv",
+    "u_props.ch[0].u_s.a_inside",
+    "u_props.ch[0].u_s.a_made",
+    "u_props.ch[0].u_s.a_order",
+    "u_props.ch[0].u_s.a_room",
+    "u_props.ch[0].u_s.a_stands",
+    "u_props.ch[1].a_behind",
+    "u_props.ch[1].a_nd",
+    "u_props.ch[1].a_ndv",
+    "u_props.ch[1].a_ni",
+    "u_props.ch[1].a_niv",
+    "u_props.ch[1].a_nq",
+    "u_props.ch[1].a_nqv",
+    "u_props.ch[1].u_s.a_inside",
+    "u_props.ch[1].u_s.a_made",
+    "u_props.ch[1].u_s.a_order",
+    "u_props.ch[1].u_s.a_room",
+    "u_props.ch[1].u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_pins.sv": "c4507b42073ae5bc",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_pins.sv": "01fdb89ec2d9509f"
+   },
+   "model_s": 7.7,
+   "proof": "pins",
+   "runs": [
+    {
+     "cpu_s": 0.5,
+     "depth": 6,
+     "engine": "bmc (yices)",
+     "peak_mb": 27,
+     "result": "pass",
+     "wall_s": 12.7
+    },
+    {
+     "cpu_s": 0.5,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 27,
+     "result": "pass",
+     "wall_s": 12.3
+    }
+   ],
+   "size": "PL_LG=1 ROW_W=1 DAT_W=1 STAGES=4",
+   "source": "newest",
+   "time": "2026-12-25 15:52 UTC",
+   "verdict": "proven, full"
+  },
+  "route | 1.12 | 7d29c18": {
+   "files": {
+    "props/hbf_route.sv": "be4c3cabf6d73576",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_route.sv": "a52f886567bf2e03",
+    "rtl/hbf/hbf_route_join.sv": "f6eb5d160790ba39",
+    "rtl/hbf/hbf_route_ord.sv": "8fde7576fcce4469"
+   },
+   "model_s": 21.2,
+   "proof": "route",
+   "runs": [
+    {
+     "cpu_s": 1.1,
+     "depth": 14,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_write"
+     ],
+     "peak_mb": 51,
+     "result": "fail",
+     "step": 8,
+     "trace": "bmc.vcd",
+     "wall_s": 27.9
+    }
+   ],
+   "size": "1.12",
+   "source": "7d29c18",
+   "time": "2026-12-25 13:41 UTC",
+   "verdict": "fails"
+  },
+  "route | ID_W=1 CNT_W=2 | newest": {
+   "proof": "route",
+   "size": "ID_W=1 CNT_W=2",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_route_ord.sv": "ee3dda35e519eabe",
+    "rtl/hbf/hbf_route_join.sv": "221494f8ec2cf222",
+    "rtl/hbf/hbf_route.sv": "7e2af51252827c53",
+    "props/hbf_route.sv": "e5d31ae055fc988d",
+    "setup": "c5a9540e6f7f8633"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_route_ord.sv": "ad0a38de",
+    "rtl/hbf/hbf_route_join.sv": "9312f1b0",
+    "rtl/hbf/hbf_route.sv": "543a2f07"
+   },
+   "model_s": 48.4,
+   "absent": [],
+   "assertions": [
+    "u_help.h_bam",
+    "u_help.h_blc",
+    "u_help.h_bn",
+    "u_help.h_bst",
+    "u_help.h_fifo",
+    "u_help.h_mid0",
+    "u_help.h_mid1",
+    "u_help.h_open",
+    "u_help.h_ram",
+    "u_help.h_rlc",
+    "u_help.h_rn",
+    "u_help.h_rst",
+    "u_help.h_sel",
+    "u_help.id[0].h_b",
+    "u_help.id[0].h_ba",
+    "u_help.id[0].h_big",
+    "u_help.id[0].h_r",
+    "u_help.id[0].h_ra",
+    "u_help.id[1].h_b",
+    "u_help.id[1].h_ba",
+    "u_help.id[1].h_big",
+    "u_help.id[1].h_r",
+    "u_help.id[1].h_ra",
+    "u_props.a_read",
+    "u_props.a_shut",
+    "u_props.a_write"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 9,
+     "wall_s": 152.2,
+     "cpu_s": 4.0,
+     "peak_mb": 54,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 1,
+     "wall_s": 23.3,
+     "cpu_s": 0.6,
+     "peak_mb": 54,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 20,
+     "wall_s": 42.0,
+     "cpu_s": 1.1,
+     "peak_mb": 54,
+     "result": "pass",
+     "covered": {
+      "c_again": 11
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 20:43 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=128 late | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_near",
+    "u_props.h_nr2",
+    "u_props.h_old",
+    "u_props.h_sum1"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "0ee693a4d5f34b7e"
+   },
+   "model_s": 7.0,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 1.3,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 36.5
+    },
+    {
+     "cpu_s": 14.6,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 392.3
+    }
+   ],
+   "size": "N=128 late",
+   "source": "newest",
+   "time": "2026-12-25 13:01 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=128 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "1de0d6f7f60af10e"
+   },
+   "model_s": 6.5,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 3.9,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 28,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 103.6
+    },
+    {
+     "cpu_s": 2.6,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 28,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 67.2
+    }
+   ],
+   "size": "N=128",
+   "source": "newest",
+   "time": "2026-12-25 12:45 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=16 late | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_near",
+    "u_props.h_nr2",
+    "u_props.h_old",
+    "u_props.h_sum1"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4"
+   },
+   "model_s": 1.4,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 3.4
+    },
+    {
+     "cpu_s": 0.2,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 4.2
+    }
+   ],
+   "size": "N=16 late",
+   "source": "newest",
+   "time": "2026-12-25 12:59 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=16 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4"
+   },
+   "model_s": 1.3,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "wall_s": 2.8
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "wall_s": 2.7
+    }
+   ],
+   "size": "N=16",
+   "source": "newest",
+   "time": "2026-12-25 12:44 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=256 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "c84d57c355203ec5"
+   },
+   "model_s": 17.5,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 10.2,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 278.9
+    },
+    {
+     "cpu_s": 13.3,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 355.8
+    }
+   ],
+   "size": "N=256",
+   "source": "newest",
+   "time": "2026-12-25 12:48 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=32 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "5ced4b426a007f30"
+   },
+   "model_s": 1.8,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.2,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 5.8
+    },
+    {
+     "cpu_s": 0.3,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 8.5
+    }
+   ],
+   "size": "N=32",
+   "source": "newest",
+   "time": "2026-12-25 12:44 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=4 late | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_near",
+    "u_props.h_nr2",
+    "u_props.h_old",
+    "u_props.h_sum1"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4"
+   },
+   "model_s": 1.0,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 2.4
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 1.8
+    }
+   ],
+   "size": "N=4 late",
+   "source": "newest",
+   "time": "2026-12-25 12:59 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=4 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4"
+   },
+   "model_s": 0.8,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "wall_s": 2.2
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "wall_s": 1.9
+    }
+   ],
+   "size": "N=4",
+   "source": "newest",
+   "time": "2026-12-25 12:44 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=64 late | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_near",
+    "u_props.h_nr2",
+    "u_props.h_old",
+    "u_props.h_sum1"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "8771bb3dd18d132e"
+   },
+   "model_s": 3.4,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.5,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 14.0
+    },
+    {
+     "cpu_s": 3.0,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 83.4
+    }
+   ],
+   "size": "N=64 late",
+   "source": "newest",
+   "time": "2026-12-25 12:59 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=64 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "setup": "18fc84a56182d101"
+   },
+   "model_s": 2.9,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.7,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 27,
+     "result": "pass",
+     "tag": "bmc",
+     "wall_s": 18.9
+    },
+    {
+     "cpu_s": 0.9,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 27,
+     "result": "pass",
+     "tag": "ind",
+     "wall_s": 24.3
+    }
+   ],
+   "size": "N=64",
+   "source": "newest",
+   "time": "2026-12-25 12:44 UTC",
+   "verdict": "proven, full"
+  },
+  "rr | N=8 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_any",
+    "u_props.a_fair",
+    "u_props.a_first",
+    "u_props.a_one",
+    "u_props.h_mask",
+    "u_props.h_sum"
+   ],
+   "files": {
+    "props/hbf_rr.sv": "e349af0f1f175c87",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4"
+   },
+   "model_s": 0.8,
+   "proof": "rr",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 4,
+     "engine": "bmc (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "wall_s": 2.8
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 26,
+     "result": "pass",
+     "wall_s": 2.3
+    }
+   ],
+   "size": "N=8",
+   "source": "newest",
+   "time": "2026-12-25 12:44 UTC",
+   "verdict": "proven, full"
+  },
+  "rst | 2.8 | 7d29c18": {
+   "files": {
+    "props/hbf_rst.sv": "5455ec4e53fe77f5",
+    "rtl/hbf/hbf_rst.sv": "51ceac7474f52a85",
+    "rtl/hbf/hbf_sync.sv": "1f95fb3995e29067"
+   },
+   "model_s": 2.8,
+   "proof": "rst",
+   "runs": [
+    {
+     "cpu_s": 5.3,
+     "depth": 60,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_why"
+     ],
+     "only": [
+      "a_why"
+     ],
+     "peak_mb": 26,
+     "result": "fail",
+     "step": 39,
+     "trace": "bmc.vcd",
+     "wall_s": 150.5
+    }
+   ],
+   "size": "2.8",
+   "source": "7d29c18",
+   "time": "2026-12-25 13:57 UTC",
+   "verdict": "fails"
+  },
+  "rst | NCH=1 short times | newest": {
+   "proof": "rst",
+   "size": "NCH=1 short times",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_sync.sv": "7f52d2c924ff1e08",
+    "rtl/hbf/hbf_rst.sv": "51a61ba04448c758",
+    "props/hbf_rst.sv": "9f51513c2a7f1980",
+    "setup": "0c27e750d72f2c56"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sync.sv": "06b9618d",
+    "rtl/hbf/hbf_rst.sv": "174cc16e"
+   },
+   "model_s": 4.4,
+   "absent": [],
+   "assertions": [
+    "u_props.a_nest",
+    "u_props.a_serve",
+    "u_props.a_time",
+    "u_props.a_told",
+    "u_props.a_why"
+   ],
+   "runs": [
+    {
+     "engine": "abc pdr",
+     "wall_s": 44.3,
+     "cpu_s": 1.1,
+     "peak_mb": 60,
+     "result": "pass",
+     "invariant": {
+      "frame": 27,
+      "clauses": 243
+     },
+     "tag": "pdr",
+     "only": [
+      "a_why",
+      "a_time",
+      "a_nest",
+      "a_told"
+     ]
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 50,
+     "wall_s": 49.0,
+     "cpu_s": 1.5,
+     "peak_mb": 60,
+     "result": "pass",
+     "covered": {
+      "c_two": 8,
+      "c_ch": 20,
+      "c_adp": 20,
+      "c_link": 21,
+      "c_took": 28
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 20:56 UTC",
+   "verdict": "proven, full: a_nest a_time a_told a_why"
+  },
+  "rst | NCH=1 shortest times | newest": {
+   "proof": "rst",
+   "size": "NCH=1 shortest times",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_sync.sv": "7f52d2c924ff1e08",
+    "rtl/hbf/hbf_rst.sv": "51a61ba04448c758",
+    "props/hbf_rst.sv": "9f51513c2a7f1980",
+    "setup": "9b1029186704fe7e"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sync.sv": "06b9618d",
+    "rtl/hbf/hbf_rst.sv": "174cc16e"
+   },
+   "model_s": 3.8,
+   "absent": [],
+   "assertions": [
+    "u_props.a_nest",
+    "u_props.a_serve",
+    "u_props.a_time",
+    "u_props.a_told",
+    "u_props.a_why"
+   ],
+   "runs": [
+    {
+     "engine": "abc pdr",
+     "wall_s": 177.4,
+     "cpu_s": 8.7,
+     "peak_mb": 129,
+     "result": "pass",
+     "invariant": {
+      "frame": 62,
+      "clauses": 525
+     },
+     "tag": "pdr",
+     "only": [
+      "a_serve"
+     ]
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 40,
+     "wall_s": 14.5,
+     "cpu_s": 0.7,
+     "peak_mb": 129,
+     "result": "pass",
+     "covered": {
+      "c_two": 6,
+      "c_adp": 13,
+      "c_ch": 13,
+      "c_link": 14,
+      "c_took": 17
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 21:14 UTC",
+   "verdict": "proven, full: a_serve"
+  },
+  "slice | W=2 | newest": {
+   "absent": [],
+   "assertions": [
+    "u_props.a_flow",
+    "u_props.a_shows",
+    "u_props.h_held",
+    "u_props.h_out",
+    "u_props.h_sec",
+    "u_props.u_s.a_inside",
+    "u_props.u_s.a_made",
+    "u_props.u_s.a_order",
+    "u_props.u_s.a_room",
+    "u_props.u_s.a_stands"
+   ],
+   "files": {
+    "props/hbf_link_slice.sv": "61791266f4e9f270",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "rtl/link/hbf_link_slice.sv": "d3f0b5ca158f8bbc"
+   },
+   "model_s": 0.9,
+   "proof": "slice",
+   "runs": [
+    {
+     "cpu_s": 0.1,
+     "depth": 8,
+     "engine": "bmc (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 2.3
+    },
+    {
+     "cpu_s": 0.1,
+     "depth": 2,
+     "engine": "ind (yices)",
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 1.6
+    },
+    {
+     "covered": {
+      "c_full": 3,
+      "c_out": 2
+     },
+     "cpu_s": 0.1,
+     "depth": 10,
+     "engine": "cover (yices)",
+     "missed": [],
+     "peak_mb": 33,
+     "result": "pass",
+     "wall_s": 2.0
+    }
+   ],
+   "size": "W=2",
+   "source": "newest",
+   "time": "2026-12-25 13:08 UTC",
+   "verdict": "proven, full"
+  },
+  "stage | 2 and 3 words a group | newest": {
+   "proof": "stage",
+   "size": "2 and 3 words a group",
+   "source": "newest",
+   "files": {
+    "rtl/weight_stage.sv": "25153e3924f581f5",
+    "props/weight_stage.sv": "c86aa59612dba9d5",
+    "setup": "5aac12081692b3cd"
+   },
+   "md5": {
+    "rtl/weight_stage.sv": "e2e98829"
+   },
+   "model_s": 18.2,
+   "absent": [],
+   "assertions": [
+    "u_help.h_beats",
+    "u_help.h_done",
+    "u_help.h_far",
+    "u_help.h_grp",
+    "u_help.h_how",
+    "u_help.h_job",
+    "u_help.h_left",
+    "u_help.h_load",
+    "u_help.h_look",
+    "u_help.h_mem",
+    "u_help.h_num",
+    "u_help.h_ord",
+    "u_help.h_pick",
+    "u_help.h_port",
+    "u_help.h_read",
+    "u_help.h_ring",
+    "u_help.h_room",
+    "u_help.h_snap",
+    "u_help.h_took",
+    "u_help.h_u",
+    "u_help.h_w",
+    "u_help.h_wait",
+    "u_help.slot[0].h_all",
+    "u_help.slot[0].h_asks",
+    "u_help.slot[0].h_base",
+    "u_help.slot[0].h_cnt",
+    "u_help.slot[0].h_dead",
+    "u_help.slot[0].h_keep",
+    "u_help.slot[0].h_need",
+    "u_help.slot[0].h_new",
+    "u_help.slot[0].h_next",
+    "u_help.slot[0].h_ra",
+    "u_help.slot[0].h_rdy",
+    "u_help.slot[0].h_some",
+    "u_help.slot[0].h_str",
+    "u_help.slot[1].h_all",
+    "u_help.slot[1].h_asks",
+    "u_help.slot[1].h_base",
+    "u_help.slot[1].h_cnt",
+    "u_help.slot[1].h_dead",
+    "u_help.slot[1].h_keep",
+    "u_help.slot[1].h_need",
+    "u_help.slot[1].h_new",
+    "u_help.slot[1].h_next",
+    "u_help.slot[1].h_ra",
+    "u_help.slot[1].h_rdy",
+    "u_help.slot[1].h_some",
+    "u_help.slot[1].h_str",
+    "u_props.a_area",
+    "u_props.a_first",
+    "u_props.a_over",
+    "u_props.a_place",
+    "u_props.a_right",
+    "u_props.a_ring"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 156.8,
+     "cpu_s": 4.1,
+     "peak_mb": 35,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 1,
+     "wall_s": 134.0,
+     "cpu_s": 3.9,
+     "peak_mb": 35,
+     "goals": 54,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 40,
+     "wall_s": 600.2,
+     "cpu_s": 0.9,
+     "peak_mb": 35,
+     "result": "time-out",
+     "reached": 22,
+     "covered": [
+      "u_props.c_job",
+      "u_props.c_lot",
+      "u_props.c_wait"
+     ],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 21:00 UTC",
+   "verdict": "proven, full"
+  },
+  "stage | 4.1 | 7d29c18": {
+   "files": {
+    "props/weight_stage.sv": "8ceed8c435eb9add",
+    "rtl/weight_stage.sv": "8e300334bd04c965"
+   },
+   "model_s": 7.7,
+   "proof": "stage",
+   "runs": [
+    {
+     "cpu_s": 20.7,
+     "depth": 34,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_first"
+     ],
+     "only": [
+      "a_first"
+     ],
+     "peak_mb": 35,
+     "result": "fail",
+     "step": 26,
+     "trace": "bmc.vcd",
+     "wall_s": 568.8
+    }
+   ],
+   "size": "4.1",
+   "source": "7d29c18",
+   "time": "2026-12-25 13:47 UTC",
+   "verdict": "fails"
+  },
+  "stage | 9 and 18 words a group | newest": {
+   "proof": "stage",
+   "size": "9 and 18 words a group",
+   "source": "newest",
+   "files": {
+    "rtl/weight_stage.sv": "25153e3924f581f5",
+    "props/weight_stage.sv": "c86aa59612dba9d5",
+    "setup": "230430f71b5093c5"
+   },
+   "md5": {
+    "rtl/weight_stage.sv": "e2e98829"
+   },
+   "model_s": 21.0,
+   "absent": [],
+   "assertions": [
+    "u_help.h_beats",
+    "u_help.h_done",
+    "u_help.h_far",
+    "u_help.h_grp",
+    "u_help.h_how",
+    "u_help.h_job",
+    "u_help.h_left",
+    "u_help.h_load",
+    "u_help.h_look",
+    "u_help.h_mem",
+    "u_help.h_num",
+    "u_help.h_ord",
+    "u_help.h_pick",
+    "u_help.h_port",
+    "u_help.h_read",
+    "u_help.h_ring",
+    "u_help.h_room",
+    "u_help.h_snap",
+    "u_help.h_took",
+    "u_help.h_u",
+    "u_help.h_w",
+    "u_help.h_wait",
+    "u_help.slot[0].h_all",
+    "u_help.slot[0].h_asks",
+    "u_help.slot[0].h_base",
+    "u_help.slot[0].h_cnt",
+    "u_help.slot[0].h_dead",
+    "u_help.slot[0].h_keep",
+    "u_help.slot[0].h_need",
+    "u_help.slot[0].h_new",
+    "u_help.slot[0].h_next",
+    "u_help.slot[0].h_ra",
+    "u_help.slot[0].h_rdy",
+    "u_help.slot[0].h_some",
+    "u_help.slot[0].h_str",
+    "u_help.slot[1].h_all",
+    "u_help.slot[1].h_asks",
+    "u_help.slot[1].h_base",
+    "u_help.slot[1].h_cnt",
+    "u_help.slot[1].h_dead",
+    "u_help.slot[1].h_keep",
+    "u_help.slot[1].h_need",
+    "u_help.slot[1].h_new",
+    "u_help.slot[1].h_next",
+    "u_help.slot[1].h_ra",
+    "u_help.slot[1].h_rdy",
+    "u_help.slot[1].h_some",
+    "u_help.slot[1].h_str",
+    "u_props.a_area",
+    "u_props.a_first",
+    "u_props.a_over",
+    "u_props.a_place",
+    "u_props.a_right",
+    "u_props.a_ring"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 29.0,
+     "cpu_s": 3.1,
+     "peak_mb": 35,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 1,
+     "wall_s": 198.4,
+     "cpu_s": 22.7,
+     "peak_mb": 35,
+     "goals": 54,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 34,
+     "wall_s": 352.1,
+     "cpu_s": 34.9,
+     "peak_mb": 51,
+     "result": "pass",
+     "covered": {
+      "c_job": 4,
+      "c_lot": 19,
+      "c_wait": 26
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 21:24 UTC",
+   "verdict": "proven, full"
+  },
+  "start | empty flits hold up the start | 6407012": {
+   "proof": "start",
+   "size": "empty flits hold up the start",
+   "source": "6407012",
+   "files": {
+    "third_party/tt-oca-harness-aou/RTL/AOU_SYNC_FIFO_NS1M.sv": "19e747b94a9a6614",
+    "third_party/tt-oca-harness-aou/RTL/AOU_ACTIVATION_CTRL.sv": "faeb9cb205d9753d",
+    "rtl/link/hbf_link_ctl.sv": "5194263dd8fb0e7c",
+    "rtl/link/hbf_link_rx.sv": "d965b1dba5b0ed66",
+    "rtl/link/npu_host_ctl.sv": "6aa6dad936a8d8d4",
+    "rtl/link/npu_host_rx.sv": "cd6d8df7ca1580d8",
+    "props/link_start.sv": "48f0730a19f3c09c",
+    "setup": "6ccf45d14f2a1176"
+   },
+   "md5": {
+    "third_party/tt-oca-harness-aou/RTL/AOU_SYNC_FIFO_NS1M.sv": "83cad982",
+    "third_party/tt-oca-harness-aou/RTL/AOU_ACTIVATION_CTRL.sv": "4ca1bc1c",
+    "rtl/link/hbf_link_ctl.sv": "b94543f9",
+    "rtl/link/hbf_link_rx.sv": "fb45e7cc",
+    "rtl/link/npu_host_ctl.sv": "b136eeee",
+    "rtl/link/npu_host_rx.sv": "381774b3"
+   },
+   "model_s": 18.7,
+   "absent": [],
+   "assertions": [
+    "a_left",
+    "a_start",
+    "each_end[0].a_act",
+    "each_end[0].a_cred",
+    "each_end[0].a_data",
+    "each_end[0].a_kind",
+    "each_end[0].a_once",
+    "each_end[0].a_quiet",
+    "each_end[0].a_valid",
+    "each_end[0].a_wait",
+    "each_end[0].h_flit",
+    "each_end[0].h_none",
+    "each_end[1].a_act",
+    "each_end[1].a_cred",
+    "each_end[1].a_data",
+    "each_end[1].a_kind",
+    "each_end[1].a_once",
+    "each_end[1].a_quiet",
+    "each_end[1].a_valid",
+    "each_end[1].a_wait",
+    "each_end[1].h_flit",
+    "each_end[1].h_none",
+    "way[0].u_way.bound.h_room",
+    "way[0].u_way.each[0].h_plain",
+    "way[0].u_way.each[1].h_place",
+    "way[0].u_way.each[1].h_plain",
+    "way[1].u_way.bound.h_room",
+    "way[1].u_way.each[0].h_plain",
+    "way[1].u_way.each[1].h_place",
+    "way[1].u_way.each[1].h_plain"
+   ],
+   "runs": [
+    {
+     "engine": "abc abmc",
+     "wall_s": 10.8,
+     "cpu_s": 0.3,
+     "peak_mb": 33,
+     "result": "fail",
+     "step": 44,
+     "trace": "abmc.aiw",
+     "depth": 52,
+     "failed": [
+      "a_start"
+     ],
+     "tag": "abmc",
+     "only": [
+      "a_start"
+     ]
+    }
+   ],
+   "time": "2026-12-25 22:37 UTC",
+   "verdict": "fails"
+  },
+  "start | first start, up to 2 cycles on the way | newest": {
+   "proof": "start",
+   "size": "first start, up to 2 cycles on the way",
+   "source": "newest",
+   "files": {
+    "third_party/tt-oca-harness-aou/RTL/AOU_SYNC_FIFO_NS1M.sv": "19e747b94a9a6614",
+    "third_party/tt-oca-harness-aou/RTL/AOU_ACTIVATION_CTRL.sv": "faeb9cb205d9753d",
+    "rtl/link/hbf_link_ctl.sv": "5194263dd8fb0e7c",
+    "rtl/link/hbf_link_rx.sv": "35023e133c472554",
+    "rtl/link/npu_host_ctl.sv": "6aa6dad936a8d8d4",
+    "rtl/link/npu_host_rx.sv": "65c79384081c8368",
+    "props/link_start.sv": "b5e3e8d70dd79a1d",
+    "setup": "ea64a10a416b108f"
+   },
+   "md5": {
+    "third_party/tt-oca-harness-aou/RTL/AOU_SYNC_FIFO_NS1M.sv": "83cad982",
+    "third_party/tt-oca-harness-aou/RTL/AOU_ACTIVATION_CTRL.sv": "4ca1bc1c",
+    "rtl/link/hbf_link_ctl.sv": "b94543f9",
+    "rtl/link/hbf_link_rx.sv": "37ed890f",
+    "rtl/link/npu_host_ctl.sv": "b136eeee",
+    "rtl/link/npu_host_rx.sv": "d3bf79f7"
+   },
+   "model_s": 22.7,
+   "absent": [],
+   "assertions": [
+    "a_left",
+    "a_start",
+    "each_end[0].a_act",
+    "each_end[0].a_cred",
+    "each_end[0].a_data",
+    "each_end[0].a_kind",
+    "each_end[0].a_once",
+    "each_end[0].a_quiet",
+    "each_end[0].a_valid",
+    "each_end[0].a_wait",
+    "each_end[0].h_flit",
+    "each_end[0].h_none",
+    "each_end[1].a_act",
+    "each_end[1].a_cred",
+    "each_end[1].a_data",
+    "each_end[1].a_kind",
+    "each_end[1].a_once",
+    "each_end[1].a_quiet",
+    "each_end[1].a_valid",
+    "each_end[1].a_wait",
+    "each_end[1].h_flit",
+    "each_end[1].h_none",
+    "way[0].u_way.bound.h_room",
+    "way[0].u_way.each[0].h_plain",
+    "way[0].u_way.each[1].h_place",
+    "way[0].u_way.each[1].h_plain",
+    "way[1].u_way.bound.h_room",
+    "way[1].u_way.each[0].h_plain",
+    "way[1].u_way.each[1].h_place",
+    "way[1].u_way.each[1].h_plain"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 4,
+     "wall_s": 15.9,
+     "cpu_s": 0.2,
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "quiet_base",
+     "only": [
+      "a_quiet",
+      "h_none",
+      "h_flit",
+      "h_plain",
+      "h_place"
+     ]
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 3,
+     "wall_s": 13.9,
+     "cpu_s": 0.2,
+     "peak_mb": 33,
+     "result": "pass",
+     "tag": "quiet_ind",
+     "only": [
+      "a_quiet",
+      "h_none",
+      "h_flit",
+      "h_plain",
+      "h_place"
+     ]
+    },
+    {
+     "engine": "abc abmc",
+     "wall_s": 280.2,
+     "cpu_s": 12.7,
+     "peak_mb": 54,
+     "result": "pass",
+     "reached": 32,
+     "depth": 32,
+     "tag": "abmc",
+     "only": [
+      "a_start"
+     ]
+    }
+   ],
+   "time": "2026-12-25 22:35 UTC",
+   "verdict": "proven, full: a_quiet h_flit h_none h_place h_plain"
+  },
+  "wr_dir | 1.5 | 7d29c18": {
+   "files": {
+    "props/hbf_wr_dir.sv": "6426b73bef91f63b",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "rtl/hbf/hbf_wr_dir.sv": "6bc099be5a4ffa04",
+    "rtl/hbf/hbf_wr_pkg.sv": "c75f0d84b1cf828f"
+   },
+   "model_s": 12.2,
+   "proof": "wr_dir",
+   "runs": [
+    {
+     "cpu_s": 5.2,
+     "depth": 32,
+     "engine": "bmc (yices)",
+     "failed": [
+      "a_gone"
+     ],
+     "only": [
+      "a_gone"
+     ],
+     "peak_mb": 40,
+     "result": "fail",
+     "step": 27,
+     "trace": "bmc.vcd",
+     "wall_s": 139.2
+    }
+   ],
+   "size": "1.5",
+   "source": "7d29c18",
+   "time": "2026-12-25 15:54 UTC",
+   "verdict": "fails"
+  },
+  "wr_dir | 2 places | newest": {
+   "proof": "wr_dir",
+   "size": "2 places",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_pkg.sv": "d8ebbfdde12aa02b",
+    "rtl/hbf/hbf_mgt_pkg.sv": "25166d620a01b9f5",
+    "rtl/hbf/hbf_wr_pkg.sv": "c75f0d84b1cf828f",
+    "rtl/hbf/hbf_fifo.sv": "d5ffd88fe29d2632",
+    "rtl/hbf/hbf_rr.sv": "ad3aa4bd7f9462f4",
+    "rtl/hbf/hbf_wr_dir.sv": "da69abab513452ac",
+    "props/hbf_wr_dir.sv": "d0445a633922df2c",
+    "setup": "48c44026cf13716b"
+   },
+   "md5": {
+    "rtl/hbf/hbf_pkg.sv": "d70f0e53",
+    "rtl/hbf/hbf_mgt_pkg.sv": "58ea2015",
+    "rtl/hbf/hbf_wr_pkg.sv": "487d0dbd",
+    "rtl/hbf/hbf_fifo.sv": "5c348da5",
+    "rtl/hbf/hbf_rr.sv": "8a10a616",
+    "rtl/hbf/hbf_wr_dir.sv": "99b59a0b"
+   },
+   "model_s": 31.5,
+   "absent": [],
+   "assertions": [
+    "u_help.h_ask",
+    "u_help.h_blk",
+    "u_help.h_er",
+    "u_help.h_fr",
+    "u_help.h_fu",
+    "u_help.h_go",
+    "u_help.h_head",
+    "u_help.h_ib",
+    "u_help.h_k",
+    "u_help.h_op",
+    "u_help.h_owed",
+    "u_help.h_pb",
+    "u_help.h_pg",
+    "u_help.h_q",
+    "u_help.h_qu",
+    "u_help.h_rep",
+    "u_help.h_sets",
+    "u_help.h_st",
+    "u_help.h_wait",
+    "u_help.plane[0].h_busy",
+    "u_help.plane[0].h_open",
+    "u_help.plane[1].h_busy",
+    "u_help.plane[1].h_open",
+    "u_help.unit[0].h_askp",
+    "u_help.unit[0].h_first",
+    "u_help.unit[0].h_hand",
+    "u_help.unit[0].h_life",
+    "u_help.unit[0].h_plane",
+    "u_help.unit[0].h_way",
+    "u_help.unit[1].h_askp",
+    "u_help.unit[1].h_first",
+    "u_help.unit[1].h_hand",
+    "u_help.unit[1].h_life",
+    "u_help.unit[1].h_plane",
+    "u_help.unit[1].h_way",
+    "u_help.unit[1].pair[0].h_apart",
+    "u_props.a_free",
+    "u_props.a_gone",
+    "u_props.a_job",
+    "u_props.a_open",
+    "u_props.a_rep"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 10,
+     "wall_s": 37.1,
+     "cpu_s": 0.7,
+     "peak_mb": 32,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 14.2,
+     "cpu_s": 0.3,
+     "peak_mb": 32,
+     "goals": 41,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 45,
+     "wall_s": 600.2,
+     "cpu_s": 2.0,
+     "peak_mb": 40,
+     "result": "time-out",
+     "reached": 32,
+     "covered": [
+      "u_props.c_erf",
+      "u_props.c_job",
+      "u_props.c_ret"
+     ],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-25 20:27 UTC",
+   "verdict": "proven, full"
+  }
+ }
+}

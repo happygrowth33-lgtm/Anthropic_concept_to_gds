@@ -1,0 +1,40 @@
+.00ns INFO     cocotb.regression                  test_hbf_cmd.every_cycle passed
+  1575.00ns INFO     cocotb.regression                  running test_hbf_cmd.reads_first (3/8)
+                                                            An erase that comes into a stream of reads waits for its end, but not for more than W_WAIT of them.
+  1906.50ns INFO     cocotb.regression                  test_hbf_cmd.reads_first passed
+  1906.50ns INFO     cocotb.regression                  running test_hbf_cmd.held_back (4/8)
+                                                            No report is taken for a while: one sense goes out, 2**Q_LG reads wait in here, the others at the door. None is lost.
+  2562.00ns INFO     cocotb.regression                  test_hbf_cmd.held_back passed
+  2562.00ns INFO     cocotb.regression                  running test_hbf_cmd.reset_of_the_core_dies (5/8)
+                                                            OP_RESET ends whatever is on its way to the planes of its channel. None of them may stay marked as busy,
+  8065.50ns INFO     cocotb.regression                  test_hbf_cmd.reset_of_the_core_dies passed
+  8065.50ns INFO     cocotb.regression                  running test_hbf_cmd.never_shut_out (6/8)
+                                                            The read path has always something for the bus; programs and erases get through all the same.
+ 11366.00ns INFO     cocotb.tb_hbf_cmd                  at most 3 reads before a program or an erase; 1506 commands in 3295 cycles; {'reads': 688, 'programs': 100, 'erases': 28, 'beats out': 0, 'beats in': 3200, 'own switched': 1, 'resets': 2, 'sent while own = 0 by hbf_boot': 5, 'same beat to both channels': 0}
+ 11366.00ns INFO     cocotb.regression                  test_hbf_cmd.never_shut_out passed
+ 11366.00ns INFO     cocotb.regression                  running test_hbf_cmd.traffic (7/8)
+                                                            All users at once, with stalls at the pins, slow reports and gaps; own changes hands at quiet moments.
+ 20275.51ns INFO     cocotb.tb_hbf_cmd                  8904 cycles, at most 3 reads before a program; {'reads': 356, 'programs': 245, 'erases': 46, 'beats out': 7392, 'beats in': 7840, 'own switched': 4, 'resets': 2, 'sent while own = 0 by hbf_boot': 52, 'same beat to both channels': 0}
+ 29068.01ns INFO     cocotb.tb_hbf_cmd                  8787 cycles, at most 1 reads before a program; {'reads': 327, 'programs': 234, 'erases': 45, 'beats out': 7296, 'beats in': 7488, 'own switched': 4, 'resets': 2, 'sent while own = 0 by hbf_boot': 61, 'same beat to both channels': 0}
+ 37644.51ns INFO     cocotb.tb_hbf_cmd                  8571 cycles, at most 1 reads before a program; {'reads': 349, 'programs': 235, 'erases': 42, 'beats out': 7872, 'beats in': 7520, 'own switched': 4, 'resets': 2, 'sent while own = 0 by hbf_boot': 57, 'same beat to both channels': 0}
+ 47171.01ns INFO     cocotb.tb_hbf_cmd                  9521 cycles, at most 1 reads before a program; {'reads': 305, 'programs': 193, 'erases': 42, 'beats out': 6688, 'beats in': 6176, 'own switched': 4, 'resets': 2, 'sent while own = 0 by hbf_boot': 49, 'same beat to both channels': 0}
+ 47171.01ns INFO     cocotb.regression                  test_hbf_cmd.traffic passed
+ 47171.01ns INFO     cocotb.regression                  running test_hbf_cmd.resets (8/8)
+                                                            A reset at any moment; the core dies go on, until hbf_boot sends OP_RESET.
+ 61990.51ns INFO     cocotb.tb_hbf_cmd                  14794 cycles; {'reads': 663, 'programs': 348, 'erases': 126, 'beats out': 12520, 'beats in': 11482, 'own switched': 10, 'resets': 22, 'sent while own = 0 by hbf_boot': 20, 'same beat to both channels': 0}
+ 61990.51ns INFO     cocotb.regression                  test_hbf_cmd.resets passed
+ 61990.51ns INFO     cocotb.regression                  *********************************************************************************************
+                                                        ** TEST                                 STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *********************************************************************************************
+                                                        ** test_hbf_cmd.one_by_one               PASS        1402.50           1.33       1052.33  **
+                                                        ** test_hbf_cmd.every_cycle              PASS         172.50           0.18        968.87  **
+                                                        ** test_hbf_cmd.reads_first              PASS         331.50           0.33        989.99  **
+                                                        ** test_hbf_cmd.held_back                PASS         655.50           0.61       1076.27  **
+                                                        ** test_hbf_cmd.reset_of_the_core_dies   PASS        5503.50           5.44       1011.11  **
+                                                        ** test_hbf_cmd.never_shut_out           PASS        3300.50           4.35        757.99  **
+                                                        ** test_hbf_cmd.traffic                  PASS       35805.00          48.58        737.10  **
+                                                        ** test_hbf_cmd.resets                   PASS       14819.50          18.96        781.56  **
+                                                        *********************************************************************************************
+                                                        ** TESTS=8 PASS=8 FAIL=0 SKIP=0                     61990.51          79.82        776.62  **
+                                                        *********************************************************************************************
+- (null):0: Verilog $finish

@@ -1,0 +1,15 @@
+# Tests of the write path and the block management run for the layouts: last line of each log (cocotb: tests, simulated ns, seconds, ns per second), 24 and 25 December 2026
+# write path: sh lay/write/wr_test.sh <log> write PL_LG=4 BLK_LG=3 LB_W=3 (DAT=1 in front: with the parts of the layout, hbf_wr_ctl and hbf_dat); hbf_blk: tb/hbf_blk/run.py
+way2 | DAT=0, registers between the parts (hbf_wr_way) |  TESTS=45 PASS=45 FAIL=0 SKIP=0 3634635.04 315.98 11502.71 
+dat3 | DAT=1; the one failure (warm_reset) was a waiting time of the bench, see warm1 |  TESTS=45 PASS=44 FAIL=1 SKIP=0 3615917.04 313.57 11531.51 
+warm1 | warm_reset alone after the change of the bench |  TESTS=1 PASS=1 FAIL=0 SKIP=0 157270.00 10.07 15613.50 
+dat4 | DAT=1, newest benches of that day |  TESTS=46 PASS=46 FAIL=0 SKIP=0 3654281.04 330.76 11048.02 
+dat5 | DAT=1, hbf_dat.sv 5fa7a3c4 (final), hbf_wr_ld.sv before 90eddafc |  TESTS=46 PASS=46 FAIL=0 SKIP=0 3651163.04 383.12 9529.99 
+look4 | look-ups of the read path with their answer 4 cycles later |  TESTS=1 PASS=1 FAIL=0 SKIP=0 43365.00 7.23 5996.10 
+blk1 | hbf_blk, small size |  TESTS=18 PASS=18 FAIL=0 SKIP=0 346541.02 178.11 1945.69 
+synth_ctl_noassert | hbf_wr_ctl v2, netlist of the synthesis at full size |  TESTS=19 PASS=19 FAIL=0 SKIP=0 800226.02 631.20 1267.79 
+hbf_dat v4 | netlist of the synthesis beside the RTL at full size (job .read), final circuits | read equal, 550 registers at 801,268 clocks, 19 of 19 tests
+hbf_blk v4 | the same | read equal, 336 registers at 815,941 clocks, 2 of 2 tests
+hbf_wr_ld 90eddafc against 2c774c66, formal (ld_proof/run.py), RL=3, real encoders, full size | every pin in every cycle | equivalence proven, 5,973 of 5,973 points
+the same with RL=1 | | equivalence proven, 5,911 of 5,911 points
+the same with a planted fault (pattern one cycle late) | | seen: 742 points unproven

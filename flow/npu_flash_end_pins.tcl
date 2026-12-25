@@ -13,8 +13,8 @@ puts $f "top M5 [expr {$a + 206.0}] [expr {$a + 229.0}] r_lp_valid r_lp_irdy r_p
 puts $f "top M5 560.0 630.0 r_lp_cfg r_lp_cfg_vld r_pl_cfg_crd r_pl_cfg r_pl_cfg_vld r_lp_cfg_crd phy_rst_n"
 set y [expr {86.4 + 1021.248 + 1.296}]                          ;# lower edge of npu_link_host
 foreach {side in out} {left i o right o i} { puts $f "$side M4 [expr {$y + 30.0}] [expr {$y + 50.0}] cs_v_$in cs_$in ca_v_$out ca_$out irq_$out" }
-puts $f "bottom M7 1.8 3.4 clk"
-puts $f "bottom M5 1.0 4.0 rst_n"
+puts $f "bottom M7 3.02 3.03 clk"                                 ;# straight above the pins of npu_spine (npu_spine_pins.tcl)
+puts $f "bottom M5 3.37 3.375 rst_n"
 set ::joint_x $x0
 source /proj/flow/npu_edge_pins.tcl
 strip_joint $f bottom {{l_v[0] l_d[0:511]} {l_v[1] l_d[512:1023]} {l_v[2] l_d[1024:1535]} {l_v[3] l_d[1536:2047]}} {} {} um lc {}

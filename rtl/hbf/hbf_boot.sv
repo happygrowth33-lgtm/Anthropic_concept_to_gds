@@ -4,8 +4,10 @@
 //   reset -> RESET of the core dies -> which copies are there?
 //     cold   newest copy that is whole, else (new device, or none can be read) factory marks and new tables
 //     warm   the tables in the RAM are good; if they are not after all, as cold. From then on every start is cold until
-//            the RAM is filled again: a reset in between would find older tables that look good
-//   -> tables checked, consistent -> [new copy] -> [old copies of a stop erased] -> walk -> run
+//            the RAM is filled again: a reset in between would find older tables that look good. The same until the
+//            channel has run if the contents had to be given up while a plane with table blocks did not answer: at the
+//            next start it may answer and have the copy of the stop
+//   -> tables checked, consistent -> [new copy, or two] -> [old copies of a stop erased] -> walk -> run
 //   stop_req -> all is quiet -> copy, "stopped" -> shst = 2 -> stop_req falls -> new copy -> as above -> run
 //   run -> copies beside the traffic: two after a start, two when a block has become bad or retired, one when the
 //   newest copy is old
@@ -18,18 +20,21 @@
 // - Before run comes there is no copy of a stop any more that could be believed later. A copy without `stopped` is
 //   written first, on another pair of planes, then the block with the old one is erased; also every block whose page D
 //   holds something that cannot be read. Nothing is ever programmed on top of a page whose program may have been cut.
-// - If a plane with table blocks does not answer, a new copy has to be there before run as well: its number is higher
-//   than any that could be on that plane, should it come back.
+// - If a plane with table blocks does not answer, a new copy has to be there before run as well, with a number far above
+//   any that could be on that plane, should it come back.
 // - Every save goes to another pair of planes, so the newest whole copy survives a loss of power during a save. If a
 //   single pair is left its planes take turns, if a single plane is left the copy is overwritten.
-// - A block that cannot be erased may keep the copy of a stop. From the next run on that copy lies, so there is always a
-//   newer one: with a single plane left nothing is saved any more then, the last copy stays.
+// - A block that cannot be erased may keep the copy of a stop, a plane that does not answer as well. From the next run on
+//   that copy lies, so there is always a newer one: with a single plane left nothing is saved any more then, the last copy
+//   stays. And before run there are two newer ones on two pairs, if there is a second pair: the next plane that does not
+//   answer may be the one that has the first.
 // - A copy of a stop whose last page has failed may be readable all the same. Before run it is outnumbered like one that is
 //   whole. Everything that one stop tries has the same number: until the next run all of it is true.
 // - The same if a damaged copy had to be left aside while there is one of a stop. The damaged one is not overwritten before
 //   the new one is there: nothing else may outnumber the copy of the stop.
 // - Which table blocks have failed, and how often the others have been erased, is known until the power goes: these
-//   registers, as the RAM, are not touched by a reset, which begins in step with clk (hbf_sync_rst).
+//   registers, as the RAM, are not touched by a reset, which begins in step with clk (hbf_sync_rst). If all have failed
+//   a reset tries them once more: perhaps only the supply for erase and program was missing.
 //
 // What the others have to keep to:
 // - own = 1: hbf_cmd takes commands from here only. It is 1 from the reset on, falls with run, and rises again in a stop
@@ -54,7 +59,8 @@ module hbf_boot
     parameter int SPARES = 4,                   // blocks behind them; the next one holds tables
     parameter int TP_LG  = 3,                   // 2**TP_LG planes hold copies of the tables, 2..3
     parameter int LIMIT  = 16_000_000,          // cycles that a core die may take for an answer
-    parameter int AGE_LG = 44,                  // a copy is renewed after 2**AGE_LG cycles: data are promised for a day at 85 C
+    parameter int AGE_LG = 44,                  // a copy is renewed after 2**AGE_LG cycles, 4.9 h at 1 GHz, 19.5 h at 250 MHz: at 85 C data
+                                                // are promised for a day
     parameter int CALM   = 32,                  // cycles without any activity before a stop goes on
     parameter int REST_LG = 10                  // 2**REST_LG cycles between two loans of a plane
 ) (
@@ -92,28 +98,9 @@ module hbf_boot
     output logic                            walk,       // level until walk_done
     input  wire                             walk_done,
 
-    // core dies, by way of hbf_cmd; the np_* and nq_* may come straight from the pins
-    output logic [1:0]                      bc_valid,
-    input  wire  [1:0]                      bc_ready,
-    output logic [1:0][2:0]                 bc_op,
-    output logic [1:0][PL_LG-1:0]           bc_plane,
-    output logic [1:0][PB_W+BLK_LG-1:0]     bc_row,
-    output logic [1:0][2:0]                 bc_lvl,
-    output logic [1:0]                      bd_valid,
-    output logic [1:0][PL_LG-1:0]           bd_plane,
-    output logic [1:0][4:0]                 bd_beat,
-    output logic [1:0]                      bd_free,
-    input  wire  [1:0]                      nq_valid,
-    input  wire  [1:0][2*CW_W-1:0]          nq_data,
-    output logic [1:0]                      bi_valid,
-    input  wire  [1:0]                      bi_ready,
-    output logic [1:0][PL_LG-1:0]           bi_plane,
-    output logic [1:0][4:0]                 bi_beat,
-    output logic [1:0][2*CW_W-1:0]          bi_data,
-    input  wire  [(1<<PL_LG)-1:0]           np_idle,
-    input  wire  [(1<<PL_LG)-1:0]           np_data,
-    input  wire  [(1<<PL_LG)-1:0]           np_fail,
-    input  wire  [1:0]                      nr_ready,
+    // core dies, by way of hbf_boot_dat and hbf_cmd. Any number of registers in these wires, all of one direction the same
+    output logic [99:0]                     bl_o,       // bl_dn_t, the rest is 0
+    input  wire  [89:0]                     bl_i,       // bl_up_t
     // hbf_wr_core lends a plane while the channel runs. lp_plane is steady while lp_req is high; the plane is ours from
     // lp_gnt until lp_req falls. lp_req may fall without an answer. It rises again 2**REST_LG cycles later or more, and
     // not before lp_gnt has been low for 16 cycles; often for another plane
@@ -138,6 +125,7 @@ module hbf_boot
     localparam int J_W  = TP_LG - 1;            // number of a pair of planes
     localparam int C_W  = $clog2(CALM);
     localparam int L_W  = $clog2(LIMIT);
+    localparam logic [31:0] LEAP = 32'd4096;    // more copies than silent planes can hide; a million such starts until 2**32
     if (AGE_LG <= L_W || REST_LG >= L_W) begin : g_age
         $error("hbf_boot: waiting times do not fit together");
     end
@@ -167,7 +155,9 @@ module hbf_boot
     st_t                st, r_ret;
 
     // ------------------------------------------------------------ units
-    logic               io_go, io_done, io_denied, io_mark, io_wv, io_wr, io_rv, io_rr, io_lost, io_erased;
+    bl_dn_t             dn;
+    bl_up_t             up;
+    logic               io_go, io_done, io_denied, io_mark, io_wv, io_wr, io_rv, io_rr, io_lost, io_erased, io_calm;
     io_op_t             io_op;
     logic [1:0]         io_side, io_fail, io_late;
     logic [511:0]       io_wd, io_rd;
@@ -187,6 +177,7 @@ module hbf_boot
     logic [PL_LG-2:0]   mq;
     logic               loading;                // R_*: entries for the RAM, else looking for marks
     logic               live;                   // this save goes on beside the traffic, on one plane
+    logic               second;                 // before run: one more copy, it has to go to another pair than the newest
     logic [31:0]        top;                    // highest number of all copies so far
     logic [NP-1:0]      gone;                   // planes that did not answer in time: left alone from then on
     logic [NT-1:0]      t_bad;                  // table blocks that must not be used: outlives a reset
@@ -218,6 +209,7 @@ module hbf_boot
     wire                marks   = io_op == IO_SENSE || io_op == IO_PEEK;
     wire  [PL_LG-2:0]   io_pair = marks ? mq : (PL_LG-1)'(pr);
     wire  [1:0]         alive   = ~{gone[{io_pair, 1'b1}], gone[{io_pair, 1'b0}]};
+    wire                nobody  = gone[{mq, 1'b1}] && gone[{mq, 1'b0}];
     always_comb unique case (io_op)
         IO_RESET: io_side = 2'b11;
         IO_ERASE: io_side = clearing ? clear_sd : save_sd;
@@ -231,9 +223,12 @@ module hbf_boot
         .clk, .rst_n, .go(io_go), .op(io_op), .side(io_side), .pair(io_pair), .blk(marks ? PB_W'(mb) : PB_W'(T)),
         .page(marks ? '0 : pg), .lvl(marks ? 3'd0 : lv), .lend(live), .done(io_done), .fail(io_fail), .late(io_late), .denied(io_denied),
         .mark(io_mark), .wi_valid(io_wv), .wi_ready(io_wr), .wi_data(io_wd),
-        .wo_valid(io_rv), .wo_ready(io_rr), .wo_data(io_rd), .wo_lost(io_lost), .wo_erased(io_erased), .lp_req, .lp_plane, .lp_gnt,
-        .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl, .bd_valid, .bd_plane, .bd_beat, .bd_free, .nq_valid, .nq_data,
-        .bi_valid, .bi_ready, .bi_plane, .bi_beat, .bi_data, .np_idle, .np_data, .np_fail, .nr_ready);
+        .wo_valid(io_rv), .wo_ready(io_rr), .wo_data(io_rd), .wo_lost(io_lost), .wo_erased(io_erased), .calm(io_calm), .lp_req, .lp_plane, .lp_gnt,
+        .bl_v(dn.v), .bl_op(dn.op), .bl_d(dn.d), .bu_ack(up.ack), .bu_left(up.left), .bu_v(up.v), .bu_d(up.d),
+        .bu_idle(up.idle), .bu_data(up.data), .bu_fail(up.fail), .bu_rdy(up.rdy), .bu_calm(up.calm));
+    assign dn.open = !own;
+    assign bl_o    = 100'(dn);
+    assign up      = bl_up_t'(bl_i[$bits(bl_up_t)-1:0]);
 
     hbf_boot_tab #(.PL_LG(PL_LG), .LB_W(LB_W), .SPARES(SPARES), .TP_LG(TP_LG)) u_tab (
         .clk, .rst_n, .go(tab_go), .op(tab_op), .busy(tab_busy), .fix, .broken(tab_broken),
@@ -282,7 +277,9 @@ module hbf_boot
     logic [1:0]         failed;
     logic [2:0]         how;
     logic               undone;                 // no run since the last cold start: outlives a reset
-    logic               remake;                 // the RAM had lost its contents and is being filled: outlives a reset
+    logic               remake;                 // the next start is cold, whatever `cold` says: the RAM had lost its contents
+                                                // and is being filled, or they were given up without having seen all copies,
+                                                // and no run yet. Outlives a reset
     logic [C_W-1:0]     calm;
     logic               calm_now;
     logic               news;                   // something that must not be forgotten may be missing in the newest copy
@@ -293,6 +290,8 @@ module hbf_boot
     wire  [J_W-1:0]     from = limited ? best.pair : last;                  // the next copy goes to a pair behind this one: the
                                                                             // copy that was loaded is the last to be overwritten
     wire                blind = gone[NT-1:0] != '0;                         // there may be copies that we cannot see
+    wire                hidden = held != '0 || blind;                       // S_CLEAR is over: the copy of a stop may still be there
+    wire                again  = hidden && !second;                         // then one more new copy
     assign li_v  = st == R_TAKE && loading && !head;
     assign io_rr = st == R_TAKE && (!loading || head || li_r);
     wire                hit  = loading ? !w_bad : w_good;                   // R_EVAL: as it should be
@@ -349,6 +348,7 @@ module hbf_boot
             be_valid   <= 1'b0;
             stopping   <= 1'b0;
             live       <= 1'b0;
+            second     <= 1'b0;
             loading    <= 1'b0;
             gone       <= '0;
             stale      <= '0;
@@ -476,10 +476,10 @@ module hbf_boot
                 // -------------------- page 0 of one block of every plane at a time
                 S_SENSE: begin
                     io_op <= IO_SENSE;
-                    io_go <= 1'b1;
+                    io_go <= !nobody;
                     st    <= S_SENSED;
                 end
-                S_SENSED: if (io_done) st <= mq == '1 ? S_PEEK : S_SENSE;
+                S_SENSED: if (io_done || nobody) st <= mq == '1 ? S_PEEK : S_SENSE;
                 S_PEEK: begin
                     io_op <= IO_PEEK;
                     io_go <= !gone[{mq, sd}];
@@ -524,7 +524,8 @@ module hbf_boot
                         if (pr == '1) begin
                             clearing <= 1'b0;
                             pr       <= from;
-                            st       <= S_WALK;
+                            second   <= again;
+                            st       <= again ? V_PICK : S_WALK;
                         end
                     end
                 end
@@ -538,8 +539,12 @@ module hbf_boot
                 V_PICK: begin
                     pr   <= pick;
                     lone <= has_last && pick == last;
-                    if (!(stopping && ended)) top <= top + (blind ? 32'(NT + 1) : 32'd1);
+                    if (!(stopping && ended)) top <= top + (blind && !live && !stopping && !second ? LEAP : 32'd1);
                     st   <= pick_ok ? V_ERASE : V_NONE;
+                    if (second && pick == last) begin       // there is no other pair
+                        pr <= '0;
+                        st <= S_CLEAR;
+                    end
                 end
                 V_ERASE: begin
                     pg    <= '0;
@@ -613,7 +618,7 @@ module hbf_boot
                 S_WALK: begin
                     walk <= !walk_done;
                     if (walk_done) begin
-                        lies     <= held != '0 || blind;    // what is still there could not be erased, or not even be seen
+                        lies     <= hidden;
                         own      <= 1'b0;
                         run      <= 1'b1;
                         shst     <= 2'd0;
@@ -682,7 +687,7 @@ module hbf_boot
 
     // ------------------------------------------------------------ registers that need no reset
     always_ff @(posedge clk) begin
-        calm_now <= quiet && (np_idle == '1 || age[AGE_LG:L_W] != '0);
+        calm_now <= quiet && (io_calm || age[AGE_LG:L_W] != '0);
         // -------------------- words of a page
         k_seal  <= io_rd == seal(rm);
         k_magic <= rm.magic == MAGIC;
@@ -737,7 +742,7 @@ module hbf_boot
                 mq <= '0;
                 sd <= 1'b0;
             end
-            S_SENSED: if (io_done) mq <= mq + 1'b1;
+            S_SENSED: if (io_done || nobody) mq <= mq + 1'b1;
             S_PEEK:   p_bad <= 1'b1;
             S_PEEKED: p_bad <= io_mark || io_late != '0;
             S_PUTTED: if (tab_rest) begin
@@ -751,7 +756,8 @@ module hbf_boot
             seen.side <= sc;
         end
         // -------------------- table blocks. A cold start knows nothing but what it reads from a copy
-        if (st == S_SCAN && !warm) {t_bad, more} <= '0;
+        if (st == S_SCAN && (!warm || t_bad == '1)) t_bad <= '0;
+        if (st == S_SCAN && !warm)                  more  <= '0;
         if (f_bad_v && f_bad && f_plane < PL_LG'(NT))         t_bad[f_plane[TP_LG-1:0]] <= 1'b1;
         if (st == V_FAIL && failed != '0 && ev_free)          t_bad[{pr, !failed[0]}]   <= 1'b1;
         if (st == V_SAVE && tab_rest && !live)                more <= '0;       // hbf_blk knows them now
@@ -784,8 +790,8 @@ module hbf_boot
             how <= 3'd3;
         end
         if (st == S_REBUILD) how <= trace ? 3'd5 : 3'd1;
-        if (st == S_RUN) undone <= 1'b0;
-        if (st == S_FIXED && tab_rest) remake <= warm && tab_broken;
+        if (st == S_FIXED && tab_rest) remake <= warm ? tab_broken : blind && fix != FIX_KEEP;
+        if (st == S_RUN) {undone, remake} <= '0;
         if (st == V_PAGED && io_done && !io_denied && io_fail == '0 && pg == P_MARK) begin
             last <= pr;
             on   <= save_sd;

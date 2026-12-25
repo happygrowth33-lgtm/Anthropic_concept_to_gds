@@ -11,4 +11,6 @@ export IO_CONSTRAINTS      =
 export POST_PDN_TCL        = /proj/flow/hbf_wr_cores_post_pdn.tcl
 export MAX_ROUTING_LAYER   = M7
 export DONT_BUFFER_PORTS   = 1
+# instead of a buffer at every pin: one where the driver of an output stands far away
+export PRE_GLOBAL_ROUTE_TCL = /proj/flow/hbf_wr_cores_pre_grt.tcl
 include /proj/flow/hbf_wr_cores_tree.mk

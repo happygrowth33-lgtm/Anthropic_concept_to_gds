@@ -1,7 +1,8 @@
 """The die level with the real link core (run.py link and stack): what the stand-in of test_die.py cannot show.
 
-Reset of the adapter below a living link core (BUCR 00), sessions of the link core after resets and after a lost link,
-64 single writes per unit, and the size of the receive buffers in the base die. All channels work at the same time.
+Reset of the adapter below a living link core (BUCR 00), sessions of the link core after resets and after a lost link, starts
+with the two ends far apart, 64 single writes per unit, and the size of the receive buffers in the base die. All channels work
+at the same time.
 """
 import json
 import os
@@ -10,7 +11,8 @@ from pathlib import Path
 import cocotb
 from cocotb.triggers import Timer
 
-from host import BUCSTS, CAUSE, LINK, REG_KEEP, REG_PLAY, SC_OK, ST_ERROR, Die
+from host import (AON, BUCR, BUCSTS, CAUSE, GRADE_RATE, LCLK, LINK, REG_KEEP, REG_PLAY, RESET_KEY, SC_OK, SLOW, ST_ACTIVE, ST_ERROR, VPR,
+                  Die)
 
 
 async def registers(die, c):
@@ -96,6 +98,103 @@ async def test_link_error(dut):
 
 
 @cocotb.test()
+async def test_link_start(dut):
+    """Some 64 starts of a link and none may hang: after BUCR 01 and 10 and after a loss of the supplies, each with another clock, the NPU's
+    end before or after the base die's, while the host reads registers over the sideband. These packets hold up the messages of the
+    adapters, so that now one end and now the other is Active first and sends flits to an end that is not Active yet."""
+    die = Die(dut)
+    watch = Path(os.environ["WORK"]) / "starts.txt"         # start_watch.sv adds a line for every start, at both ends
+    await die.power_up()
+    rng, busy, done = die.rng, set(die.all), {}
+    dut.tr_len.value, dut.tr_wr_pm.value, dut.c_lat.value = 4, 300, 50
+    watch.write_text("")
+
+    def clock(c):
+        """Half a period of 490 to 510 ps at 1 GHz: the clocks of all channels of test_stack are among them."""
+        die.put("l_half", round(rng.randint(490, 510) * SLOW), c)
+
+    async def read(c):
+        while c in busy:
+            assert await die.aon(VPR, c) == AON[VPR][0]
+            await Timer(rng.randint(1, round(400 * SLOW)), "ns")
+
+    async def alive(c, how):
+        await die.link_up(c)
+        await die.works(c, 4)
+        await die.drain(c)
+        done[how] = done.get(how, 0) + 1
+
+    async def own_end(c, late):
+        """The NPU's end comes up, at once or when the base die waits for it."""
+        await Timer(rng.randint(1, late if rng.random() < 0.3 else 50), "ns")
+        await die.host_up(c)
+
+    async def resets(c, times):
+        for kind in rng.choices((1, 2), (4, 1), k=times):
+            sc, _ = await die.wr(c, BUCR, RESET_KEY | kind, mmio=1)
+            assert sc == SC_OK, f"BUCR over the sideband: status {sc}"
+            die.put("h_adp_on", 0, c)
+            await die.until(lambda: die.get("h_state", c) != ST_ACTIVE, 50_000, f"channel {c} of the base die goes down", 20)
+            await die.host_down(c)
+            clock(c)
+            await own_end(c, 2500)
+            await die.link_up(c)
+            if kind == 2:
+                await die.until(lambda: die.get("s_run", c), 20_000, "the channel runs again")
+                await die.enable(c)
+            await alive(c, f"BUCR {kind:02b}")
+
+    async def supplies():
+        dut.resetbd_n.value, dut.vdd_ok.value = 0, 0
+        await die.until(lambda: die.one("phy_mb_rst_n") == 0, 3000, "no supplies, but a channel is not held")
+        await die.every(die.host_down)
+        await Timer(rng.randint(100, 1500), "ns")
+        dut.ref_half.value = 2500 if LCLK < 1000 else rng.choice((2500, 3123, 5000))
+        for c in die.all:
+            clock(c)
+        dut.resetbd_n.value = 1
+        await die.volts_up()
+        ends = [cocotb.start_soon(own_end(c, 4000)) for c in die.all]
+        await die.pulse_bd(rng.randint(1000, 1500))
+        for t in ends:
+            await t
+        await die.every(die.link_up)
+        await die.until(lambda: die.one("ready"), 60_000, "READY")
+        await die.every(die.enable)
+        await die.every(lambda c: alive(c, "power-up"))
+
+    readers = [cocotb.start_soon(read(c)) for c in die.all]
+    for _ in range(4):
+        await die.every(lambda c: resets(c, max(1, 16 // die.n - 1)))
+        await supplies()
+    busy.clear()
+    for t in readers:
+        await t
+    die.quiet_check()
+
+    # which end was first
+    lines, out = [line.split() for line in watch.read_text().splitlines()], {"starts": done}
+    for end, name in (("0", "base die"), ("1", "NPU")):
+        came = [int(cycles) for e, cycles, _ in lines if e == end]
+        assert len(came) == sum(done.values()), f"{name}: {len(came)} starts seen, {done} made"
+        out[name] = {"first flit came before Active": sum(n <= 0 for n in came), "after it": sum(n > 0 for n in came),
+                     "cycles after Active": [min(came), max(came)]}
+    dut._log.info(f"starts of links: {out}")
+    f = Path(os.environ["RESULTS"]) / "hbf_die_starts.json"
+    d = json.loads(f.read_text()) if f.exists() else {}
+    e = d.get(os.environ["DIE_COMMAND"], {})
+    if e.get("sources") != os.environ["DIE_SOURCES"]:
+        e = {"sources": os.environ["DIE_SOURCES"], "note": "a seed stands here when all its links have started and answered commands", "seeds": {}}
+    e["seeds"][os.environ["DIE_SEED"]] = out
+    runs = list(e["seeds"].values())
+    e["all"] = {"starts": sum(sum(r["starts"].values()) for r in runs),
+                **{f"{end}: {what}": sum(r[end][what] for r in runs) for end in ("base die", "NPU")
+                   for what in ("first flit came before Active", "after it")}}
+    d[os.environ["DIE_COMMAND"]] = e
+    f.write_text(json.dumps(d, indent=1) + "\n")
+
+
+@cocotb.test()
 async def test_link_single_writes(dut):
     """Units of 4 KiB as 64 single writes that are answered together: one and two at a time per port come to an end."""
     die = Die(dut)
@@ -106,7 +205,8 @@ async def test_link_single_writes(dut):
         t0, n0 = cocotb.utils.get_sim_time("ns"), die.get("n_wr", c)
         await die.works(c, 64 * 4 * units * 3, 60_000)
         await die.drain(c)
-        dut._log.info(f"channel {c}, {units} units at a time per port: {die.get('n_wr', c) - n0} single writes in {cocotb.utils.get_sim_time('ns') - t0:.0f} ns")
+        n, ns = die.get("n_wr", c) - n0, cocotb.utils.get_sim_time("ns") - t0
+        dut._log.info(f"channel {c}, {units} units at a time per port: {n} single writes in {ns:.0f} ns")
         assert die.get("n_refused", c) == 0
     for units in (1, 2):
         dut.tr_units.value = units
@@ -118,7 +218,7 @@ async def test_link_single_writes(dut):
 async def test_link_rate(dut):
     """Sustained rates, and what the receive buffers of the base die allow through one port."""
     die = Die(dut)
-    await die.start(skew=False)                             # 1 GHz, so bytes per cycle are GB/s
+    await die.start(skew=False)                             # at 1 GHz bytes per cycle are GB/s
     await die.pins_up()
     await die.volts_up()
     await die.pulse_bd()
@@ -135,6 +235,7 @@ async def test_link_rate(dut):
         dut.tr_ports.value, dut.tr_len.value, dut.tr_wr_pm.value, dut.tr_mo.value = ports, length, 1000 if write else 0, 16 if length == 64 else 120
         # bursts have a random length up to tr_len; whole pages are always 64
         die.traffic(1)
+        warm, window = round(warm * SLOW), round(window * SLOW)
         await Timer(warm, "ns")
         count = (lambda c: die.get("s_beats", c)) if write else (lambda c: die.get("n_beats", c))
         n0 = [count(c) for c in die.all]
@@ -156,7 +257,7 @@ async def test_link_rate(dut):
     die.quiet_check()
     f = Path(os.environ["RESULTS"]) / "hbf_die_rate.json"
     d = json.loads(f.read_text()) if f.exists() else {}
-    d[os.environ["DIE_COMMAND"]] = {"unit": "GB/s per channel, 1 GHz, 8 cycles each way in the PHYs unless said otherwise", **out}
+    d[os.environ["DIE_COMMAND"]] = {"unit": f"GB/s per channel, {LCLK} MHz, 8 cycles each way in the PHYs unless said otherwise", **out}
     f.write_text(json.dumps(d, indent=1) + "\n")
-    assert out["read pages, four ports"] >= 191, out
-    assert out["write pages, one port"] >= 14 and out["write single beats, one port"] >= 14, out
+    assert out["read pages, four ports"] >= GRADE_RATE, out
+    assert min(out["write pages, one port"], out["write single beats, one port"]) >= 14 / SLOW, out

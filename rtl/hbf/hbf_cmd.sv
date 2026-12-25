@@ -1,6 +1,6 @@
 // hbf_cmd: the only one that talks to the core dies of a channel.
 //
-//   reads (block of the host) -> look-up in hbf_blk, 2 cycles -> 8 places -> |      |
+//   reads (block of the host) -> look-up in hbf_blk, MR_LAT cycles ---------> |      |
 //   programs, erases (physical rows) --------------------------> 2 places -> | pick | -> nc_*
 //   hbf_boot (physical rows) ----------------------------------/             |      |
 //
@@ -9,8 +9,9 @@
 // bi_ready, and the program may be sent only when the last beat has been taken (while own = 1: together with it).
 //
 // Reads go first, but at most W_WAIT of them while a program or an erase waits. A read is at the pins
-// 5 cycles after it was taken, a program or an erase 2; nd_* and ni_* pass through one register, so the last
+// 3 + MR_LAT cycles after it was taken, a program or an erase 2; nd_* and ni_* pass through one register, so the last
 // data of a page are there before its program. Every sense is reported to the read counters in hbf_blk.
+// The data for the core dies are one bus: a beat of the write path or of hbf_boot goes to one channel, or the same to both.
 //
 // Rules for the three users: commands of a plane come from one of them at a time (wr_busy and rd_lat of the
 // read path); SENSE, PROG and ERASE only while np_idle_o of the plane is high. `own` changes only while idle = 1.
@@ -22,7 +23,8 @@ module hbf_cmd
     parameter int PL_LG  = 7,                   // 2**PL_LG planes, plane p on core-die channel p[0]
     parameter int BLK_LG = 10,                  // pages of a block
     parameter int LB_W   = 6,                   // 2**LB_W blocks of a plane that the host sees
-    parameter int W_WAIT = 16                   // reads that may overtake a program or an erase
+    parameter int W_WAIT = 16,                  // reads that may overtake a program or an erase
+    parameter int MR_LAT = 2                    // cycles from mp_valid to mr_phys, with all registers on the way
 ) (
     input  wire                             clk,
     input  wire                             rst_n,
@@ -49,7 +51,7 @@ module hbf_cmd
     input  wire  [1:0]                      wi_valid,
     input  wire  [1:0][PL_LG-1:0]           wi_plane,
     input  wire  [1:0][4:0]                 wi_beat,
-    input  wire  [1:0][2*CW_W-1:0]          wi_data,
+    input  wire  [2*CW_W-1:0]               wi_data,
     // hbf_boot; physical rows
     input  wire  [1:0]                      bc_valid,
     output logic [1:0]                      bc_ready,
@@ -62,12 +64,12 @@ module hbf_cmd
     input  wire  [1:0][4:0]                 bd_beat,
     input  wire  [1:0]                      bd_free,
     input  wire  [1:0]                      bi_valid,
-    output logic [1:0]                      bi_ready,   // always 1 while own = 1
+    output logic [1:0]                      bi_ready,   // always 1 while own = 1; both sides are the same
     input  wire  [1:0][PL_LG-1:0]           bi_plane,
     input  wire  [1:0][4:0]                 bi_beat,
-    input  wire  [1:0][2*CW_W-1:0]          bi_data,
+    input  wire  [2*CW_W-1:0]               bi_data,
 
-    // hbf_blk: where is this page? The answer comes exactly 2 cycles later
+    // hbf_blk: where is this page? The answer comes exactly MR_LAT cycles later
     output logic [1:0]                      mp_valid,
     output logic [1:0][LB_W+PL_LG-1:0]      mp_block,   // {block of the plane, plane}
     output logic [1:0][BLK_LG-1:0]          mp_page,
@@ -92,14 +94,14 @@ module hbf_cmd
     output logic [1:0]                      ni_valid,
     output logic [1:0][PL_LG-1:0]           ni_plane,
     output logic [1:0][4:0]                 ni_beat,
-    output logic [1:0][2*CW_W-1:0]          ni_data,
+    output logic [2*CW_W-1:0]               ni_data,
     // np_idle of the core dies, and what everybody else has to look at instead: low from the cycle after a
     // SENSE, PROG or ERASE was taken here until the plane is really done with it
     input  wire  [(1<<PL_LG)-1:0]           np_idle,
     output logic [(1<<PL_LG)-1:0]           np_idle_o
 );
     localparam int NP   = 1 << PL_LG;
-    localparam int Q_LG = 3;                    // places for looked-up reads: more than the 5 cycles of the round trip
+    localparam int Q_LG = $clog2(MR_LAT + 3);   // places for reads: one can go in every cycle, MR_LAT + 2 after it was taken
     localparam int W_W  = $clog2(W_WAIT + 1);
 
     typedef struct packed {                     // a command as the core dies want it
@@ -125,35 +127,39 @@ module hbf_cmd
     logic [NP-1:0]  g_set, g_clr;
     logic [1:0]     quiet;                      // channel c has nothing under way
 
+    // the write path goes first with its data
+    wire            wi_go = wi_valid != '0 && !own;
+    always_ff @(posedge clk) if (wi_go || bi_valid != '0) ni_data <= wi_go ? wi_data : bi_data;
+
     for (genvar c = 0; c < 2; c++) begin : ch
         // -------------------------------------------------------- reads: look the block up
-        rd_t                s1, s2, s3;
-        logic               s1_v, s2_v, s3_v;
+        rd_t                s, r;
+        logic [MR_LAT:0]    v;                  // [0] the look-up starts, [MR_LAT] its answer is here
         logic [Q_LG:0]      held;               // reads in here, up to 2**Q_LG
-        logic               q_v, q_take, q_rdy;
+        logic               q_v, q_take, s_rdy, p_rdy;
+        logic [PB_W-1:0]    q_phys;
         cmd_t               q;
-        logic [LB_W-1:0]    q_blk;
         wire                take = rc_valid[c] && rc_ready[c];
         assign rc_ready[c] = !held[Q_LG] && !own;
-        assign mp_valid[c] = s1_v;
-        assign mp_block[c] = {s1.blk, s1.plane};
-        assign mp_page[c]  = s1.page;
+        assign mp_valid[c] = v[0];
+        assign mp_block[c] = {s.blk, s.plane};
+        assign mp_page[c]  = s.page;
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) begin
-                {s1_v, s2_v, s3_v} <= '0;
-                held               <= '0;
+                v    <= '0;
+                held <= '0;
             end else begin
-                {s1_v, s2_v, s3_v} <= {take, s1_v, s2_v};
+                v <= {v[MR_LAT-1:0], take};
                 if (take != q_take) held <= take ? held + 1'b1 : held - 1'b1;
             end
-        always_ff @(posedge clk) begin
-            s1 <= '{op: rc_op[c], lvl: rc_lvl[c], plane: rc_plane[c], blk: rc_row[c][BLK_LG +: LB_W], page: rc_row[c][BLK_LG-1:0]};
-            s2 <= s1;
-            s3 <= s2;
-        end
-        hbf_fifo #(.W($bits(cmd_t) + LB_W), .LG(Q_LG)) u_q (
-            .clk, .rst_n, .i_valid(s3_v), .i_ready(q_rdy), .i_data({s3.blk, s3.op, s3.lvl, s3.plane, mr_phys[c], s3.page}),
-            .o_valid(q_v), .o_ready(q_take), .o_data({q_blk, q}));
+        always_ff @(posedge clk)
+            s <= '{op: rc_op[c], lvl: rc_lvl[c], plane: rc_plane[c], blk: rc_row[c][BLK_LG +: LB_W], page: rc_row[c][BLK_LG-1:0]};
+        // the command waits in one queue, the answer comes into the other one
+        hbf_fifo #(.W($bits(rd_t)), .LG(Q_LG)) u_q (
+            .clk, .rst_n, .i_valid(v[0]), .i_ready(s_rdy), .i_data(s), .o_valid(), .o_ready(q_take), .o_data(r));
+        hbf_fifo #(.W(PB_W), .LG(Q_LG)) u_p (
+            .clk, .rst_n, .i_valid(v[MR_LAT]), .i_ready(p_rdy), .i_data(mr_phys[c]), .o_valid(q_v), .o_ready(q_take), .o_data(q_phys));
+        assign q = '{op: r.op, lvl: r.lvl, plane: r.plane, phys: q_phys, page: r.page};
 
         // -------------------------------------------------------- programs and erases, or hbf_boot
         logic   w_v, w_take, w_rdy, wc_go;
@@ -192,13 +198,12 @@ module hbf_cmd
         always_ff @(posedge clk) begin
             if (load) {nc_op[c], nc_lvl[c], nc_plane[c], nc_row[c]} <= w_take ? w : q;
             if (ev_free) begin
-                ev_block[c] <= {q_blk, q.plane};
+                ev_block[c] <= {r.blk, r.plane};
                 ev_phys[c]  <= q.phys;
             end
         end
 
         // -------------------------------------------------------- data, one register
-        wire    wi_go = wi_valid[c] && !own;
         assign bi_ready[c] = !wi_go;
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) begin
@@ -206,12 +211,11 @@ module hbf_cmd
                 ni_valid[c] <= 1'b0;
             end else begin
                 nd_valid[c] <= own ? bd_valid[c] : rd_valid[c];
-                ni_valid[c] <= wi_go || bi_valid[c];
+                ni_valid[c] <= wi_go ? wi_valid[c] : bi_valid[c];
             end
         always_ff @(posedge clk) begin
             {nd_plane[c], nd_beat[c], nd_free[c]} <= own ? {bd_plane[c], bd_beat[c], bd_free[c]} : {rd_plane[c], rd_beat[c], rd_free[c]};
-            if (wi_go || bi_valid[c])
-                {ni_plane[c], ni_beat[c], ni_data[c]} <= wi_go ? {wi_plane[c], wi_beat[c], wi_data[c]} : {bi_plane[c], bi_beat[c], bi_data[c]};
+            {ni_plane[c], ni_beat[c]} <= wi_go ? {wi_plane[c], wi_beat[c]} : {bi_plane[c], bi_beat[c]};
         end
 
         assign quiet[c] = held == '0 && !w_v && !nc_valid[c] && !ev_valid[c] && !nd_valid[c] && !ni_valid[c];
@@ -219,7 +223,7 @@ module hbf_cmd
 `ifndef SYNTHESIS
         // verilator lint_off SYNCASYNCNET
         always @(posedge clk) if (rst_n) begin
-            q_full:  assert (!s3_v || q_rdy);
+            q_full:  assert ((!v[0] || s_rdy) && (!v[MR_LAT] || p_rdy));
             rc_side: assert (!rc_valid[c] || own || rc_plane[c][0] == 1'(c)) else $error("read of plane %0d on channel %0d", rc_plane[c], c);
             rc_busy: assert (!take || !uses_array(rc_op[c]) || np_idle_o[rc_plane[c]]) else $error("read command for busy plane %0d", rc_plane[c]);
             w_busy:  assert (!((wc_go || bc_valid[c]) && w_rdy && uses_array(w_in.op)) || np_idle_o[w_in.plane])

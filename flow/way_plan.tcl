@@ -5,13 +5,17 @@
 #       wp_regs <x0 y0 x1 y1> <pattern> ...   registers whose names (without or with index) match one of the regular expressions, spread over the box
 #                                             in the order of the pins they are connected to, so that the wires do not cross
 #       wp_near <y0 y1> <pattern> ...         the same between two heights, each register at the x of the pin it is connected to
-#       wp_skip <port> ...                    nets that are not touched (clocks)
+#       wp_skip <name> ...                    nets that are not touched (clocks); * and ? as in file names
+#       wp_gap <pin of a macro> <x> <y0> <y1> <n> <cell>   the way to this pin runs through a gap between two macros that is too narrow for the usual
+#                                             repeater: n of <cell> at x, evenly between the two heights
 #   after it                 cells over a macro go to the nearest free room, and every net between two rooms gets repeaters along the free
-#                            way: to the spine, along it, into the other room
+#                            way: to the spine, along it, into the other room. Nets between pins of macros and ports in one room get them, too:
+#                            nothing can shorten such a way, and the resizer comes too late for it (it looks for slews over the limit, not for time)
 # Needs GPL_TIMING_DRIVEN = 0 (the placer would take the repeaters out again).
 set ::wp_block [ord::get_db_block]
-set ::wp_step 120; set ::wp_buf BUFx8_ASAP7_75t_R            ;# um between repeaters
-if {![info exists ::wp_n]} { set ::wp_n 0; set ::wp_skipped {} }
+# Repeater and distance: BUFx12f every 90 to 140 um is the fastest of all, 0.45 ps/um, BUFx8 0.55, BUFx24 0.51 (tables of the kit, lay/chan/see/repeat.py)
+set ::wp_step 120; set ::wp_piece 120; set ::wp_buf BUFx12f_ASAP7_75t_R  ;# um between repeaters, on the ways and between fixed pins
+if {![info exists ::wp_n]} { set ::wp_n 0; set ::wp_skipped {}; set ::wp_gaps {}; array unset ::wp_keep }
 
 proc wp_mid {b} { return [list [expr {([$b xMin] + [$b xMax]) / 2000.0}] [expr {([$b yMin] + [$b yMax]) / 2000.0}]] }
 proc wp_name {i} { return [regsub -all {\$_.*|\[\d+\]} [string map {\\ {}} [$i getName]] {}] }
@@ -98,6 +102,7 @@ proc wp_regs {x0 y0 x1 y1 args} {
   puts [format "way plan: %4d registers in %.0f %.0f %.0f %.0f, %d columns of %d rows, every %d rows: %s" $n $x0 $y0 $x1 $y1 $c $each $step [lindex $args 0]]
 }
 proc wp_skip {args} { lappend ::wp_skipped {*}$args }
+proc wp_gap {args} { lappend ::wp_gaps $args }
 
 # ---------------------------------------------------------------- repeaters
 proc wp_rep {net x y} {                                      ;# a repeater at x y (some rows up or down, so that they do not pile up); its output net
@@ -115,7 +120,13 @@ proc wp_walk {net run x0 y0 x1 y1} {                         ;# along a straight
   }
   return [list $net [expr {$run + $len - $at}]]
 }
-proc wp_connect {terms net} { foreach t $terms { $t disconnect; $t connect $net } }
+proc wp_connect {terms net} {
+  foreach t $terms {
+    set old [$t getNet]; $t disconnect; $t connect $net
+    # the net at a port keeps the name of the port: else the written netlist has two nets of this name
+    if {[string match *BTerm* $t] && [$old getName] eq [$t getName]} { set name [$old getName]; $old rename wp_o[incr ::wp_on]; $net rename $name }
+  }
+}
 proc wp_way {net} {
   set d [$net getFirstOutput]
   if {$d eq "NULL"} { foreach b [$net getBTerms] { if {[$b getIoType] eq "INPUT"} { set d $b } } }
@@ -162,6 +173,62 @@ proc wp_way {net} {
   return [expr {$::wp_n - $before}]
 }
 
+proc wp_port_buf {t} {                                       ;# the port behind a buffer of the synthesis (a net that leaves through two ports), else nothing
+  set i [$t getInst]; if {![string match BUF* [[$i getMaster] getName]]} { return "" }
+  set o [[$i getFirstOutput] getNet]; if {$o eq "NULL"} { return "" }
+  set b [$o getBTerms]; return [expr {[llength $b] == 1 && [$o getITermCount] == 1 ? [lindex $b 0] : ""}]
+}
+proc wp_fixed_net {net} {                                    ;# all ends are pins of macros or ports, in one room: up or down, across at a height of its own, up or down
+  set d [$net getFirstOutput]; set ends {}
+  foreach t [concat [$net getITerms] [$net getBTerms]] {
+    if {[string match *ITerm* $t] && ![wp_macro [$t getInst]]} { if {$t eq $d || [set b [wp_port_buf $t]] eq ""} { return 0 }; set port($t) $b }
+    if {[string match *BTerm* $t] && [$t getIoType] eq "INPUT"} { set d $t }
+    lappend ends $t
+  }
+  if {$d eq "NULL" || [llength $ends] < 2} { return 0 }
+  lassign [wp_xy $d] xd yd; lassign [wp_room $xd $yd] rd far; if {$far > 5} { return 0 }
+  set reach 0; set sinks {}; set ys [list $yd]
+  foreach t $ends {
+    if {$t eq $d} { continue }
+    lassign [wp_xy [expr {[info exists port($t)] ? $port($t) : $t}]] x y; lassign [wp_room $x $y] r far; if {$far > 5 || $r != $rd} { return 0 }
+    if {[info exists port($t)]} { set y [expr {$y < $yd ? min($y + $::wp_piece / 2, $yd) : max($y - $::wp_piece / 2, $yd)}] }      ;# the buffer stands half a piece before its port
+    set l [expr {abs($x - $xd) + abs($y - $yd)}]; set reach [expr {max($reach, $l)}]; lappend sinks [list $l $t $x $y]; lappend ys $y
+  }
+  if {$reach <= $::wp_piece} { return 0 }
+  set before $::wp_n; set step $::wp_step; set ::wp_step [expr {$reach / ceil($reach / $::wp_piece) + 0.01}]
+  lassign [lindex $::wp_rooms $rd] x0 lo hi; set k [incr ::wp_col(fixed$rd)]
+  set ys [lsort -real $ys]; set y0 [lindex $ys 0]; set part [expr {fmod($k * 0.618034, 1.0)}]; set high [expr {[lindex $ys end] - $y0}]
+  # across somewhere between the ends; if they stand at the same edge, at most 23 um away from it
+  set yk [expr {$high > 30 ? $y0 + 6 + $part * ($high - 12) : $yd - $lo > $hi - $yd ? $yd - 3 - $part * 20 : $yd + 3 + $part * 20}]
+  foreach side {left right} {
+    set l [lmap s $sinks { expr {([lindex $s 2] < $xd) == ($side eq "left") ? $s : [continue]} }]
+    if {![llength $l]} { continue }
+    lassign [wp_walk $net 0.0 $xd $yd $xd $yk] n run; set at $xd
+    foreach s [lsort -real -index 0 $l] {
+      lassign $s - t x y
+      lassign [wp_walk $n $run $at $yk $x $yk] n run; set at $x
+      lassign [wp_walk $n $run $x $yk $x $y] m -; wp_connect [list $t] $m
+    }
+  }
+  set ::wp_step $step
+  foreach s $sinks {
+    lassign $s - t x y; if {![info exists port($t)]} { continue }
+    set i [$t getInst]; $i swapMaster [[ord::get_db] findMaster $::wp_buf]; wp_put $i $x [expr {$y + 0.27 * ($k * 7 % 31 - 15)}] PLACED
+  }
+  return [expr {$::wp_n - $before}]
+}
+proc wp_do_gap {pin x y0 y1 n cell} {
+  set at [string last / $pin]; set who [string range $pin 0 $at-1]; set t {}
+  foreach i [$::wp_block getInsts] { if {[wp_macro $i] && [string map {\\ {}} [$i getName]] eq $who} { foreach j [$i getITerms] { if {[string map {\\ {}} [[$j getMTerm] getName]] eq [string range $pin $at+1 end]} { set t $j } } } }
+  if {$t eq ""} { error "way plan: no pin is called $pin" }
+  set net [$t getNet]
+  for {set k 0} {$k < $n} {incr k} {
+    set i [odb::dbInst_create $::wp_block [[ord::get_db] findMaster $cell] wp_b[incr ::wp_n]]; wp_put $i $x [expr {$y0 + ($k + 0.5) * ($y1 - $y0) / $n}] PLACED
+    [$i findITerm A] connect $net; set net [odb::dbNet_create $::wp_block wp_n$::wp_n]; [$i findITerm Y] connect $net
+  }
+  wp_connect [list $t] $net
+}
+
 # ---------------------------------------------------------------- the two calls
 if {![info exists ::wp_planned]} {
   set ::wp_planned 1; set ::wp_fixed {}; array unset ::wp_ff
@@ -171,7 +238,7 @@ if {![info exists ::wp_planned]} {
 } else {
   wp_find_rooms; foreach r $::wp_rooms { puts [format "way plan: room from x %.1f, y %.1f .. %.1f" {*}$r] }
   set moved 0; set snapped 0
-  foreach i $::wp_fixed { $i setPlacementStatus PLACED }                                     ;# the legaliser may shift them
+  foreach i $::wp_fixed { if {![info exists ::wp_keep([$i getName])]} { $i setPlacementStatus PLACED } }   ;# the legaliser may shift them, but not one of a pair
   foreach i [$::wp_block getInsts] {
     if {[wp_macro $i] || [$i isFixed]} { continue }
     lassign [wp_mid [$i getBBox]] x y; lassign [wp_room $x $y] r far
@@ -191,11 +258,14 @@ if {![info exists ::wp_planned]} {
       }
     }
   }
-  set ways 0; set reps 0
+  set ways 0; set reps 0; set fixed 0; set more 0
   foreach net [$::wp_block getNets] {
-    if {[$net getSigType] in {POWER GROUND CLOCK} || [$net getName] in $::wp_skipped} { continue }
-    if {[set k [wp_way $net]]} { incr ways; incr reps $k }
+    if {[$net getSigType] in {POWER GROUND CLOCK}} { continue }
+    set name [string map {\\ {}} [$net getName]]; set skip 0; foreach p $::wp_skipped { if {[string match $p $name]} { set skip 1; break } }
+    if {$skip} { continue }
+    if {[set k [wp_way $net]]} { incr ways; incr reps $k } elseif {[set k [wp_fixed_net $net]]} { incr fixed; incr more $k }
   }
+  foreach g $::wp_gaps { wp_do_gap {*}$g }
   global_connect
-  puts "way plan: $moved cells moved off the macros, $snapped inverters put beside their registers, $ways nets got $reps repeaters"
+  puts "way plan: $moved cells moved off the macros, $snapped inverters put beside their registers, $ways nets got $reps repeaters, $fixed between fixed pins got $more, [llength $::wp_gaps] in narrow gaps"
 }

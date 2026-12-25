@@ -33,8 +33,8 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("a border between two scales", "fp4_quant.sv", "8'(f >= 7'd87)", "8'(f >= 7'd88)", "fn"),
     ("sign of the cosine in one quadrant", "rope_angles.sv", "q6[1] ^ q6[0]", "q6[1]", "fn"),
     # swiglu_q4
-    ("gate meets the up number of its neighbour", "swiglu_q4.sv", ".a(y1[p][k+4])", ".a(y1[p][(k+1)%4+4])", "swiglu"),
-    ("up number a cycle too early", "swiglu_q4.sv", "16'({1'b1, ud[7][6:0]})", "16'({1'b1, ud[6][6:0]})", "swiglu"),
+    ("gate meets the up number of its neighbour", "swiglu_lane.sv", ".a(y1[k+4])", ".a(y1[(k+1)%4+4])", "swiglu"),
+    ("up number a cycle too early", "swiglu_lane.sv", "16'({1'b1, ud[7][6:0]})", "16'({1'b1, ud[6][6:0]})", "swiglu"),
     ("side band runs ahead of its word", "swiglu_q4.sv", ".ready(x_valid && x_ready)", ".ready(x_ready)", "swiglu"),
     ("one place too many in a queue", "vec_queue.sv", "free  <= (LG+1)'(1 << LG);", "free  <= (LG+1)'(1 << LG) + 1'b1;", "swiglu"),
     ("a word pushes out the one that waits", "vec_queue.sv", "assign pull = n != '0 && (!valid || ready);", "assign pull = n != '0;", "swiglu"),
@@ -107,7 +107,7 @@ def run(name, file, good, bad, kind):
     shutil.rmtree(d, ignore_errors=True)
     for sub in ("rtl", "tb"):
         shutil.copytree(ROOT / sub / "vec", d / sub / "vec", ignore=shutil.ignore_patterns("__pycache__"))
-    for f in ("rtl/ram_1r1w.sv", "rtl/mac_tile_fp4.sv", "rtl/pe_row_fp4.sv", "tb/m4.py"):
+    for f in ("rtl/ram_1r1w.sv", "rtl/mac_tile_fp4.sv", "rtl/pe_group_fp4.sv", "rtl/pe_row_fp4.sv", "tb/m4.py"):
         shutil.copy(ROOT / f, d / f)
     if file:
         src = d / ("tb/vec" if file.startswith("tb_") else "rtl/vec") / file

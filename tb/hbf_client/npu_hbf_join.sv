@@ -65,9 +65,11 @@ module npu_hbf_join (
             end
 `ifndef SYNTHESIS
         /* verilator lint_off SYNCASYNCNET */
-        a_ids: assert property (@(posedge clk) disable iff (!rst_n)
-            (rd_ar_valid[p] |-> rd_ar_id[p][5:0] != CP) and (cp_ar_valid[p] |-> cp_ar_id[p][5:0] == CP))
-            else $error("npu_hbf_join: an ID that belongs to the other user");
+        // two checks, not one joined with `and`: that one is not switched off by `disable iff` when both halves fail at the first edge (Verilator 5.054)
+        a_id_rd: assert property (@(posedge clk) disable iff (!rst_n) rd_ar_valid[p] |-> rd_ar_id[p][5:0] != CP)
+            else $error("npu_hbf_join: a reader uses the ID of the control processor");
+        a_id_cp: assert property (@(posedge clk) disable iff (!rst_n) cp_ar_valid[p] |-> cp_ar_id[p][5:0] == CP)
+            else $error("npu_hbf_join: the control processor uses an ID of the readers");
         a_ar: assert property (@(posedge clk) disable iff (!rst_n)
             ar_valid[p] && !ar_ready[p] |=> ar_valid[p] && $stable({ar_id[p], ar_addr[p], ar_len[p], ar_user[p]}))
             else $error("npu_hbf_join: a command changed before it was taken");

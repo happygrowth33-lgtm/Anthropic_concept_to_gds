@@ -12,7 +12,10 @@ module hbf_rd_dir
 #(
     parameter int PL_LG  = 7,                   // planes of the channel
     parameter int BLK_LG = 10,                  // pages of a plane that are erased together
-    parameter int CNT_W  = 8                    // commands per page, more have to wait
+    parameter int CNT_W  = 8,                   // commands per page, more have to wait
+    parameter bit NP_Q   = 1,                   // np_idle, np_data, wr_busy through a register in here (0: in the layout they come out of one)
+    parameter bit LAT_Q  = 1                    // rd_lat, rd_pend out of a register (0: straight from the planes, in the layout they meet
+                                                // registers on the way; rd_lat must not reach the pins of the core later than a sense)
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
@@ -77,7 +80,7 @@ module hbf_rd_dir
     // a pair of beats is being written into the page buffer
     input  wire                         fe_valid,
     input  wire  [PL_LG-2:0]            fe_b,
-    input  wire  [4:0]                  fe_pair,
+    input  wire                         fe_last,        // the last pair of its page
     input  wire                         fe_bad,         // something uncorrectable so far
     input  wire                         fe_copy,        // from an unfinished write; these come between the others
     input  wire                         dd_valid,       // uncorrectable at the last stage,
@@ -133,7 +136,7 @@ module hbf_rd_dir
         done[g1_b] = g1_valid && g1_last;
     end
     for (genvar p = 0; p < NP; p++) begin : pl
-        hbf_rd_plane #(.ROW_W(ROW_W), .BLK_LG(BLK_LG), .CNT_W(CNT_W)) u_plane (
+        hbf_rd_plane #(.ROW_W(ROW_W), .BLK_LG(BLK_LG), .CNT_W(CNT_W), .NP_Q(NP_Q)) u_plane (
             .clk, .rst_n, .cfg_retry_host, .cfg_max_lvl, .cfg_gather, .go_all,
             .n_row(l1_page[PAGE_W-3:LP_LG]), .n_blk(l1_blk), .n_stage(l1_stage),
             .q_ask(ask && sel[p]), .q_inv(l2_inv && sel[p]), .q_twin(l2_twin), .q_row(l2_row), .q_stage(l2_stage),
@@ -143,7 +146,7 @@ module hbf_rd_dir
             .ck_rq(ck_rq[p]), .sn_rq(sn_rq[p]), .xf_rq(xf_rq[p]), .ck_e(ck_e[p]), .sn_e(sn_e[p]), .xf_e(xf_e[p]),
             .ck_ld(ck_go[p]), .sn_ld(sn_go[p]), .xf_ld(xf_go[p]),
             .kr_valid(kr_valid && kr_b[LP_LG:1] == lp_t'(p)), .kr_e(kr_b[0]), .kr_retired, .kr_over, .kr_blank, .kr_pend, .kr_part,
-            .fe_valid(fe_valid && fe_b[LP_LG:1] == lp_t'(p)), .fe_e(fe_b[0]), .fe_last(&fe_pair), .fe_bad,
+            .fe_valid(fe_valid && fe_b[LP_LG:1] == lp_t'(p)), .fe_e(fe_b[0]), .fe_last, .fe_bad,
             .dd_valid(dd_valid && dd_retire && dd_b[LP_LG:1] == lp_t'(p)), .dd_e(dd_b[0]),
             .full(pgo[2*p +: 2]), .held_any(hld[p]), .row(row[2*p +: 2]), .lvl(lvl[2*p +: 2]), .over(over[2*p +: 2]),
             .err(err[2*p +: 2]), .bad(bad[2*p +: 2]), .dead(dead[2*p +: 2]));
@@ -187,16 +190,20 @@ module hbf_rd_dir
     end
 
     // ------------------------------------------------------------ pickers
-    // What is offered stays in its buffer until it has been taken, so row and stage need no copy.
+    // What is offered stays in its buffer until it has been taken, so row and stage need no copy. The number of the
+    // buffer comes out of a register, also behind the queue: row and stage leave for a way of more than a millimetre.
     // Pages leave the latches in the order in which they came from the array; a plane has one
     // latch, so there is room for all of them in the queue.
     lp_t    ck_p, sn_p, xf_p;
-    logic   ck_any, sn_any, xf_ld, xf_rdy, ck_ld, sn_ld;
+    logic   ck_any, sn_any, xf_ld, xf_rdy, ck_ld, sn_ld, xq_v, xf_free;
+    b_t     xq_b;
     hbf_rr #(.N(NP)) u_ck (.clk, .rst_n, .req(ck_rq), .any(ck_any), .idx(ck_p), .done(ck_ld), .done_idx(ck_p));
     hbf_rr #(.N(NP)) u_sn (.clk, .rst_n, .req(sn_rq), .any(sn_any), .idx(sn_p), .done(sn_ld), .done_idx(sn_p));
     hbf_rr #(.N(NP)) u_xf (.clk, .rst_n, .req(xf_rq), .any(xf_ld), .idx(xf_p), .done(xf_ld), .done_idx(xf_p));
     hbf_fifo #(.W(LP_LG+1), .LG(LP_LG)) u_xq (
-        .clk, .rst_n, .i_valid(xf_ld), .i_ready(xf_rdy), .i_data({xf_p, xf_e[xf_p]}), .o_valid(xf_valid), .o_ready(xf_take), .o_data(xf_b));
+        .clk, .rst_n, .i_valid(xf_ld && (xq_v || !xf_free)), .i_ready(xf_rdy), .i_data({xf_p, xf_e[xf_p]}),
+        .o_valid(xq_v), .o_ready(xf_free), .o_data(xq_b));
+    assign xf_free = !xf_valid || xf_take;
     assign ck_ld = ck_any && !ck_valid;
     assign sn_ld = sn_any && !sn_valid;
     always_comb
@@ -209,13 +216,16 @@ module hbf_rd_dir
         if (!rst_n) begin
             ck_valid <= 1'b0;
             sn_valid <= 1'b0;
+            xf_valid <= 1'b0;
         end else begin
+            xf_valid <= !xf_free || xq_v || xf_ld;
             ck_valid <= ck_ld || (ck_valid && !ck_take);
             sn_valid <= sn_ld || (sn_valid && !sn_take);
         end
     always_ff @(posedge clk) begin
         if (ck_ld) ck_b <= {ck_p, ck_e[ck_p]};
         if (sn_ld) sn_b <= {sn_p, sn_e[sn_p]};
+        if (xf_free) xf_b <= xq_v ? xq_b : {xf_p, xf_e[xf_p]};
     end
     assign ck_row = row[ck_b];
     assign sn_row = row[sn_b];
@@ -233,14 +243,17 @@ module hbf_rd_dir
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            rd_pend  <= '0;
-            rd_lat   <= '0;
             any_held <= 1'b0;
         end else begin
-            rd_pend  <= pend;
-            rd_lat   <= lat;
             any_held <= |hld;
         end
+    if (LAT_Q) begin : lat_q
+        always_ff @(posedge clk or negedge rst_n)
+            if (!rst_n) {rd_pend, rd_lat} <= '0;
+            else        {rd_pend, rd_lat} <= {pend, lat};
+    end else begin : lat_now
+        assign {rd_pend, rd_lat} = {pend, lat};
+    end
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */

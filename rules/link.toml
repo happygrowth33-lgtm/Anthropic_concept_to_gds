@@ -1,0 +1,183 @@
+# Rules of the UCIe link: flits and acknowledgements of the adapter (rtl/ucie). How a rule is written stands at the top of rules/hbf.toml.
+# The adapter was written from memory of the UCIe specification where rtl/ucie/ucie_adapter_pkg.sv says [mem]. Nobody has compared these numbers with
+# the document yet, so agreement here only means that circuit and bench say the same. `open` marks them.
+
+[[rule]]
+id = "flit_bytes"
+kind = "const"
+source = "5.1.1.3, l. 1008-1031: 256-byte flits"
+text = "A flit has 256 bytes."
+value = 256
+unit = "bytes"
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter_pkg.sv#FLIT_W => x / 8"]
+
+[[rule]]
+id = "flit_payload"
+kind = "const"
+source = "5.1.1.3, l. 1008-1031; rtl/ucie/ucie_adapter_pkg.sv, flit format 6"
+text = "250 bytes of a flit belong to the protocol layer: 256 without 2 of header and twice 2 of CRC."
+value = 250
+unit = "bytes"
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter_pkg.sv#PAY_W => x / 8"]
+
+[[rule]]
+id = "first_number"
+kind = "const"
+source = "UCIe, retry; written from memory; review 3.1"
+text = "The first flit after a start has number 1. 0 is not a number."
+value = 1
+need = ["ucie"]
+test = ["tb/ucie/adapter/test_ucie_adapter.py::number_zero"]
+places = ["rtl/ucie/ucie_adapter_pkg.sv#SEQ_FIRST"]
+open = "Not compared with the UCIe document."
+
+[[rule]]
+id = "last_number"
+kind = "const"
+source = "UCIe, retry; written from memory"
+text = "Behind number 255 comes number 1 again."
+value = 255
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter_pkg.sv#SEQ_LAST", "tb/ucie/adapter/adapter_ref.py#WAYS"]
+open = "Not compared with the UCIe document."
+
+[[rule]]
+id = "flits_under_way"
+kind = "const"
+source = "UCIe, retry; written from memory"
+text = "At most 127 flits are on the way without an acknowledgement, less than half of the numbers."
+value = 127
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter_pkg.sv#MAX_UNACKED", "tb/ucie/adapter/adapter_lib.py~SLOTS = min\\(1 << RETRY_LG, (\\d+)\\)"]
+open = "Not compared with the UCIe document."
+
+[[rule]]
+id = "crc_polynomial"
+kind = "const"
+source = "UCIe, CRC of a flit; written from memory"
+text = "The CRC of a flit is x^16 + x^15 + x^2 + 1 with a start value of 0."
+value = 0x8005
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter_pkg.sv#CRC_POLY", "tb/ucie/adapter/adapter_ref.py#POLY => x - 65536"]
+open = "Not compared with the UCIe document."
+
+[[rule]]
+id = "retry_places"
+kind = "const"
+source = "decision of the adapter"
+text = "The retry buffer keeps 64 flits."
+value = 64
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter*.sv#RETRY_LG => 1 << x", "tb/ucie/adapter/adapter_lib.py~PARAMS.get\\(\"RETRY_LG\", (\\d+)\\) => 1 << x"]
+
+[[rule]]
+id = "acknowledge_flits"
+kind = "const"
+source = "decision of the adapter"
+text = "An acknowledgement goes out after 8 good flits at the latest."
+value = 8
+need = ["ucie"]
+places = ["rtl/ucie/ucie_adapter*.sv#ACK_FLITS", "tb/ucie/adapter/test_ucie_rate.py~PARAMS.get\\(\"ACK_FLITS\", (\\d+)\\)"]
+
+[[rule]]
+id = "replay_time"
+kind = "const"
+source = "decision of the adapter; review 3.7"
+text = "When nothing is acknowledged for 375 cycles, the flits on the way are sent again. One reason starts one repeat."
+value = 375
+unit = "cycles"
+need = ["ucie"]
+test = ["tb/ucie/adapter/test_review_adapter.py::timer_starts_once", "tb/ucie/adapter/test_ucie_adapter.py::last_flits"]
+places = ["rtl/ucie/ucie_adapter*.sv#REPLAY_TMO"]
+
+[[rule]]
+id = "flit_kind"
+kind = "code"
+source = "UCIe, header of a flit; written from memory"
+text = "What the number in the header of a flit says."
+codes = { number_of_the_flit = 0, acknowledged = 1, again = 2 }
+need = ["ucie"]
+open = "Not compared with the UCIe document."
+
+[[rule.place]]
+file = "rtl/ucie/ucie_adapter_pkg.sv"
+names = "number_of_the_flit=K_EXPL acknowledged=K_ACK again=K_NAK"
+only = "K_\\w+"
+
+[[rule.place]]
+file = "tb/ucie/adapter/adapter_ref.py"
+names = "number_of_the_flit=EXPL acknowledged=ACK again=NAK"
+
+[[rule]]
+id = "link_given_up"
+kind = "code"
+source = "decision of the adapter"
+text = "Why the adapter has given up the link."
+codes = { nothing = 0, phy = 1, protocol = 2, capabilities = 3, time = 4, retry = 5, partner_reset = 6 }
+need = ["ucie"]
+
+[[rule.place]]
+file = "rtl/ucie/ucie_adapter_pkg.sv"
+names = "nothing=E_NONE phy=E_PHY protocol=E_PROT capabilities=E_CAP time=E_TIME retry=E_RETRY partner_reset=E_PART"
+only = "E_\\w+"
+
+[[rule.place]]
+file = "tb/ucie/adapter/adapter_lib.py"
+names = "phy=E_PHY protocol=E_PROT capabilities=E_CAP time=E_TIME retry=E_RETRY partner_reset=E_PART"
+
+[[rule]]
+id = "ack_never_zero"
+kind = "invariant"
+source = "UCIe, retry; review 3.1"
+text = "An acknowledgement never names flit 0."
+module = "ucie_adapter_rx"
+reset = "rst_n"
+when = "ack_v"
+then = "ack_num != 8'd0"
+need = ["ucie"]
+test = ["tb/ucie/adapter/test_ucie_adapter.py::number_zero", "tb/ucie/adapter/test_ucie_adapter.py::false_numbers"]
+
+[[rule]]
+id = "number_never_zero"
+kind = "invariant"
+source = "UCIe, retry; review 3.1"
+text = "The receiver never waits for flit 0 and never reports it as the last good one."
+module = "ucie_adapter_rx"
+reset = "rst_n"
+when = "link_up"
+then = "want != 8'd0 && last != 8'd0"
+need = ["ucie"]
+test = ["tb/ucie/adapter/test_ucie_adapter.py::number_zero"]
+
+[[rule]]
+id = "timer_starts_again"
+kind = "invariant"
+source = "review 3.7"
+text = "When the time limit has started a repeat, it counts from 0 again."
+module = "ucie_adapter_tx"
+reset = "rst_n"
+when = "late"
+then = "tmo == '0"
+after = 1
+need = ["ucie"]
+test = ["tb/ucie/adapter/test_review_adapter.py::timer_starts_once"]
+
+[[rule]]
+id = "planted_faults_adapter"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the UCIe adapter finds every fault that was planted in it."
+file = "results/ucie_adapter_mutants.json"
+key = "caught"
+equal = "planted"
+need = ["ucie"]
+
+[[rule]]
+id = "link_starts_every_time"
+kind = "limit"
+source = "5.1.1.4, l. 1064; 5.9.2.3, l. 3118-3119; 7.2, l. 3557; decision of 25 December, 21:08"
+text = "Every one of the 16 channels gets its link after power-up and after BUCR type 01, whichever end sends its first flit first."
+need = ["ucie", "soft_reset"]
+test = ["tb/hbf_die/test_die_link.py::test_link_start"]

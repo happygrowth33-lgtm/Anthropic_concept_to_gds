@@ -1,0 +1,77 @@
+ (link) -> channel[*].u_ch.u_sbreg.ao_rdata (sb)
+  channel[*].u_ch.u_link.link_error (link) -> channel[*].u_ch.due (ch)
+  channel[*].u_ch.u_link.link_error (link) -> channel[*].u_ch.e_err_q (ch)
+  channel[*].u_ch.u_link.link_error (link) -> channel[*].u_ch.u_channel.lk_stat (ch)
+  channel[*].u_ch.u_link.link_error (link) -> channel[*].u_ch.u_sbreg.ao_rdata (sb)
+  channel[*].u_ch.u_link.link_ready (link) -> channel[*].u_ch.gate (ch)
+  channel[*].u_ch.u_link.link_ready (link) -> channel[*].u_ch.u_channel.lk_stat (ch)
+  channel[*].u_ch.u_link.link_ready (link) -> channel[*].u_ch.u_sbreg.ao_rdata (sb)
+  channel[*].u_ch.u_link.r_ready (link) -> channel[*].u_ch.u_channel.r_ready (ch)
+  channel[*].u_ch.u_link.w_valid (link) -> channel[*].u_ch.u_channel.w_valid (ch)
+
+reset domain: looked at only with ao_valid, which passes u_iso_ch
+  channel[*].u_ch.u_channel.ao_addr (ch) -> channel[*].u_ch.u_sbreg.aq_addr (sb)
+  channel[*].u_ch.u_channel.ao_addr (ch) -> channel[*].u_ch.u_sbreg.aq_valid (sb)
+  channel[*].u_ch.u_channel.ao_wdata (ch) -> channel[*].u_ch.u_sbreg.aq_wdata (sb)
+  channel[*].u_ch.u_channel.ao_we (ch) -> channel[*].u_ch.u_sbreg.aq_we (sb)
+
+reset domain: looked at only with sb_ack, which passes u_iso_ch
+  channel[*].u_ch.u_channel.sb_err (ch) -> channel[*].u_ch.u_sbreg.sc (sb)
+  channel[*].u_ch.u_channel.sb_err (ch) -> channel[*].u_ch.u_sbreg.ts (sb)
+  channel[*].u_ch.u_channel.sb_rdata (ch) -> channel[*].u_ch.u_sbreg.d (sb)
+
+reset domain: taken only with ar_valid, aw_valid, w_valid, which pass u_iso_req
+  channel[*].u_ch.u_link.ar_addr (link) -> channel[*].u_ch.u_channel.ar_addr (ch)
+  channel[*].u_ch.u_link.ar_id (link) -> channel[*].u_ch.u_channel.ar_id (ch)
+  channel[*].u_ch.u_link.ar_len (link) -> channel[*].u_ch.u_channel.ar_len (ch)
+  channel[*].u_ch.u_link.ar_user (link) -> channel[*].u_ch.u_channel.ar_user (ch)
+  channel[*].u_ch.u_link.aw_addr (link) -> channel[*].u_ch.u_channel.aw_addr (ch)
+  channel[*].u_ch.u_link.aw_id (link) -> channel[*].u_ch.u_channel.aw_id (ch)
+  channel[*].u_ch.u_link.aw_len (link) -> channel[*].u_ch.u_channel.aw_len (ch)
+  channel[*].u_ch.u_link.aw_user (link) -> channel[*].u_ch.u_channel.aw_user (ch)
+  channel[*].u_ch.u_link.w_data (link) -> channel[*].u_ch.u_channel.w_data (ch)
+  channel[*].u_ch.u_link.w_last (link) -> channel[*].u_ch.u_channel.w_last (ch)
+
+reset domain: taken only with pl_valid, which passes the gate in hbf_base_die_fdi
+  channel[*].u_ch.u_adapter.pl_data (adp) -> channel[*].u_ch.u_link.pl_data (link)
+
+reset domain: taken only with r_lp_cfg_vld, which passes u_iso
+  channel[*].u_ch.u_adapter.r_lp_cfg (adp) -> channel[*].u_ch.u_sbreg.u_mux.a_end (sb)
+  channel[*].u_ch.u_adapter.r_lp_cfg (adp) -> channel[*].u_ch.u_sbreg.u_mux.a_mem[0] (sb)
+  channel[*].u_ch.u_adapter.r_lp_cfg (adp) -> channel[*].u_ch.u_sbreg.u_mux.a_mem[1] (sb)
+  channel[*].u_ch.u_adapter.r_lp_cfg (adp) -> channel[*].u_ch.u_sbreg.u_mux.a_mem[2] (sb)
+  channel[*].u_ch.u_adapter.r_lp_cfg (adp) -> channel[*].u_ch.u_sbreg.u_mux.a_mem[3] (sb)
+
+reset domain: the reset comes from a flip-flop of the same slow clock, so the way through it is timed like data
+  registers reset by RESETSB_n (aon) -> u_aon.cold (por)
+  registers reset by RESETSB_n (aon) -> u_aon.kept (por)
+  registers reset by RESETSB_n (aon) -> u_aon.rq_rdata (por)
+
+several bits: does not change while the supplies are on
+  pin chipid -> u_pins
+  pin strap -> u_pins
+
+several bits: every bit is a level of its own
+  channel[*].u_ch.k_level -> channel[*].u_ch.u_level
+
+several bits: looked at once, a cycle after its request has been seen: then both bits are there
+  channel[*].u_ch.k_type -> channel[*].u_ch.u_rq
+
+3813 flip-flops looked at, 235 kinds of crossings, 0 without a method
+hole: run without a synchroniser: channel[*].u_ch.k_level (lclk[0]) -> u_aon.booted (refclk): another clock, no synchroniser
+hole: logic before a synchroniser: channel[*].u_ch.k_quiet (lclk[0]) -> channel[*].u_ch.u_rq.g_bit[3].u_ff.meta (refclk): another clock, no synchroniser
+hole: temperature as single bits: pin tj -> channel[*].u_ch.u_tj: 8 bits of one number, each through its own synchroniser
+hole: connection signal of the other clock: channel[*].u_ch.u_adapter.r_lp_cfg_crd (adp) -> channel[*].u_ch.u_sbreg.u_mux.give (sb): can be reset while the reader works, no gate
+hole: reset of the other clock: channel[*].u_ch.u_link.rst_n: u_rst.channel[*].rst_n is no root of a reset domain
+hole: logic in a reset: channel[*].u_ch.u_adapter.rst_n: its reset does not come straight from a flip-flop
+hole: answer of the always-on registers past the bridge: u_aon.rq_rdata (refclk) -> channel[*].u_ch.u_sbreg.ao_rdata (lclk[0]): another clock, no synchroniser
+hole: interrupt of a channel in reset: channel[*].u_ch.u_channel.irq (ch) -> channel[*].u_ch.u_sbreg.lvl (sb): can be reset while the reader works, no gate
+hole: commands of a link in reset: channel[*].u_ch.u_link.ar_valid (link) -> channel[*].u_ch.u_channel.ar_valid (ch): can be reset while the reader works, no gate
+hole: gate closed by the wrong part: channel[*].u_ch.u_adapter.pl_clk_req (adp) -> channel[*].u_ch.u_link.pl_clk_req (link): can be reset while the reader works, no gate
+hole: counters of an adapter in reset: channel[*].u_ch.u_adapter.err_cause (adp) -> channel[*].u_ch.u_channel.lk_stat (ch): can be reset while the reader works, no gate
+hole: pins without a synchroniser: pin chipid (any time) -> u_aon.chipid_q (refclk): another clock, no synchroniser
+hole: dip of the supplies without a synchroniser: u_dip.rst_n (any time) -> u_aon.kept (refclk): another clock, no synchroniser
+hole: power-on reset that ends at any time: u_aon.cold (refclk): reset by pin por_n of another clock
+hole: connected although the part may be in reset: channel[*].u_ch.u_on_adp.g_bit[0].u_ff.meta: says that the part adp is connected, but has the reset of sb
+hole: tables flag of the other clock: u_aon.cold (refclk) -> channel[*].u_ch.u_channel.cold (lclk[0]): another clock, no synchroniser
+16 of 16 planted holes found

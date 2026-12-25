@@ -6,8 +6,9 @@
 // responses and 9 user bits (tables 10 and 11), so the rest travels in FLEX:
 //   AR, AW   FLEX = {3'b0, id[13:10], user[8:0]}
 //   R, B     FLEX = {2'b0, resp[2], id[13:10], user[8:0]}
-// Both ends must be this module. A die that implements the HBF profile (AoU
-// appendix D: sync message, SYNC field, error message) will not understand it.
+// Both ends must do so: this module, or hbf_link_dev at the base die. A die that
+// implements the HBF profile (AoU appendix D: sync message, SYNC field, error
+// message) will not understand it; hbf_link_cfg notices and keeps the link shut.
 //
 // Every request is one 64-byte beat or a burst of them; strobes are always set.
 // The FDI is 256 bytes wide: one flit per cycle, 256 GB/s at 1 GHz.
@@ -110,7 +111,8 @@ module hbf_link_core #(
     // status and registers
     output logic                     link_ready,     // both dies are activated
     output logic                     link_down,      // lost while in use; needs a reset of both ends
-    output logic                     link_error,     // the core reports an error in one of its registers
+    output logic                     link_error,     // the core reports an error in one of its registers, or the other
+                                                     // die speaks another profile (see hbf_link_cfg)
     input  wire                      csr_valid,
     output logic                     csr_ready,
     input  wire                      csr_write,
@@ -126,14 +128,14 @@ module hbf_link_core #(
     localparam logic [2:0] SIZE = 3'd6;         // 64 bytes per beat
     localparam logic [1:0] INCR = 2'b01;
 
-    logic        psel, penable, pwrite, pready, wake, lost;
+    logic        psel, penable, pwrite, pready, wake;
     logic [15:0] paddr;
     logic [31:0] pwdata, prdata;
-    logic        e_reset, e_sid, e_mid, e_early, e_wdt;
+    logic        e_reset, e_sid, e_mid, e_early, e_wdt, e_profile;
 
     hbf_link_cfg #(.PORTS(PORTS), .CREDIT_GAP(CREDIT_GAP)) u_cfg (
         .clk, .rst_n, .psel, .penable, .pwrite, .paddr, .pwdata, .pready, .prdata,
-        .wake, .lost, .ready(link_ready), .down(link_down),
+        .wake, .pl_state_sts, .ready(link_ready), .down(link_down), .mismatch(e_profile),
         .csr_valid, .csr_ready, .csr_write, .csr_addr, .csr_wdata, .csr_rdata);
 
     logic [PORTS-1:0][AOU_ID-1:0]   s_arid, s_awid, s_rid, s_bid, m_arid, m_awid, m_rid, m_bid;
@@ -188,7 +190,7 @@ module hbf_link_core #(
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) link_error <= 1'b0;
-        else        link_error <= e_reset || e_sid || e_mid || e_early || e_wdt || lp_linkerror;
+        else        link_error <= e_reset || e_sid || e_mid || e_early || e_wdt || e_profile || lp_linkerror;
 
     AOU_TOP #(
         .RP_COUNT(PORTS), .FDI_CONFIG(packet_def_pkg::FDI_CFG_SP_256B),
@@ -255,7 +257,7 @@ module hbf_link_core #(
         .O_FDI_FSM_STATE(), .O_FDI_LINK_UP(),
         .INT_REQ_LINKRESET(e_reset), .INT_SI0_ID_MISMATCH(e_sid), .INT_MI0_ID_MISMATCH(e_mid),
         .INT_EARLY_RESP_ERR(e_early), .INT_EARLY_WDT_ERR(e_wdt),
-        .INT_ACTIVATE_START(), .INT_DEACTIVATE_START(), .INT_FDI_LINK_DOWN(lost),
+        .INT_ACTIVATE_START(), .INT_DEACTIVATE_START(), .INT_FDI_LINK_DOWN(),
         .TIEL_DFT_MODESCAN(1'b0));
 endmodule
 `default_nettype wire

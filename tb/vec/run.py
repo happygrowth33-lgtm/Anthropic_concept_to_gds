@@ -47,7 +47,7 @@ def main():
     src = sorted((ROOT / "rtl/vec").glob("*.sv")) + [ROOT / "rtl/ram_1r1w.sv", ROOT / f"tb/vec/{top}.sv"]
     args = WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")]
     if kind == "expert":
-        src += [ROOT / "rtl/mac_tile_fp4.sv", ROOT / "rtl/pe_row_fp4.sv"]
+        src += [ROOT / "rtl/pe_group_fp4.sv", ROOT / "rtl/mac_tile_fp4.sv", ROOT / "rtl/pe_row_fp4.sv"]
         args += ["-DTILE_HAS_S32"] * ("cfg_s32" in src[-2].read_text())     # newer tiles take both scale formats
     gates = [Path(g) for g in os.environ.get("GATES", "").split(":") if g]
     src = [f for f in src if f.stem not in [g.stem for g in gates]] + gates

@@ -1,0 +1,31 @@
+attn_tile8m | python tb/attn/run.py tile ROWS=8
+attn_tile16m | python tb/attn/run.py tile ROWS=16 NR=8 YF_LG=4 BANK_LG=6
+attn_tile32m | python tb/attn/run.py tile ROWS=32 NR=16 YF_LG=5 BANK_LG=6
+link_func | cd lay/npu/link && HOST=model python tb/link/run.py func
+link_lanes | cd lay/npu/link && HOST=model NPU_TOP=1 python tb/link/run.py lanes
+speed_m4b | MODEL=m4 python tb/engine/run.py speed
+engine_n2 | TESTS=many_tokens python tb/engine/run.py engine NCH=2 ROWS=4
+engine_n2_all | REUSE=1 python tb/engine/run.py engine NCH=2 ROWS=4
+speed_m4 | MODEL=m4 python tb/engine/run.py speed
+engine_fin | python tb/engine/run.py engine NCH=2 ROWS=4
+engine_fin2 | python tb/engine/run.py engine NCH=2 ROWS=4
+flash_end | LINK=lay/rtl_link python tb/npu/run.py
+flash_end2 | LINK=lay/rtl_link python tb/npu/run.py
+speed_m4c | MODEL=m4 python tb/engine/run.py speed
+flash_end3 | LINK=lay/rtl_link python tb/npu/run.py
+speed_m4d | MODEL=m4 python tb/engine/run.py speed
+flash_end4 | LINK=lay/rtl_link python tb/npu/run.py
+flash_end5 | LINK=lay/rtl_link python tb/npu/run.py
+speed_m4e | MODEL=m4 python tb/engine/run.py speed
+speed_m4f | MODEL=m4 python tb/engine/run.py speed
+engine_fin3 | python tb/engine/run.py engine NCH=2 ROWS=4
+flash_end6 | LINK=lay/rtl_link python tb/npu/run.py
+speed_m4g | MODEL=m4 python tb/engine/run.py speed
+engine_fin5 | python tb/engine/run.py engine NCH=2 ROWS=4
+flash_end7 | LINK=lay/rtl_link python tb/npu/run.py
+speed_read4 | DEFINES=NETLISTS python3 lay/npu/as_read.py npu_act_seg npu_edge_a npu_edge_b npu_mid_core:NCH=4 npu_hbm_end npu_rd_lane weight_stage_ctl eng_reduce -- MODEL=m4 tb/engine/run.py speed
+speed_m4h | MODEL=m4 python tb/engine/run.py speed
+engine_fin6 | python tb/engine/run.py engine NCH=2 ROWS=4
+flash_end8 | LINK=lay/rtl_link python tb/npu/run.py
+flash_end_lay | LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS='comes_up_and_reads|registers_of_the_base_die|lost_page' python tb/npu/run.py
+chan_patch | python tb/run.py bandwidth BANK_LG=5

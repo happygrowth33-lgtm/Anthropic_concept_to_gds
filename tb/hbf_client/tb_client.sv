@@ -197,11 +197,13 @@ module tb_client #(
 
 `ifndef NPU_LANES
     // ------------------------------------------------------------ the NPU slice
-    logic               hwv, hwr, hrv, hrr, hdv, tkv, nxv;
+    logic               hwv, hwr, hrv, hrr, hdv, tkv, tkr, nxv;
     logic [HA_W:0]      hwa, hra;
     logic [2047:0]      hwd, hdd;
     logic [PART_LG-1:0] pts, tks, nxs;
     logic [XA_W-1:0]    tkx;
+    logic [PART_LG+1:0] tkg;                            // name of a lot of tokens, a running number; its results bring it back
+    logic [3:0]         x_v;                            // one word per bank of the slice and cycle; the bench writes one in all
     logic [1:0]         yv, evt;
     logic [1:0][PART_LG+2:0] ytag;
     logic [1:0][5:0]    ygrp;
@@ -216,17 +218,24 @@ module tb_client #(
     m4_slice #(.ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .PART_LG(PART_LG), .HM_W(HA_W + 1)) dut (
         .clk, .rst_n(st_n), .cfg_stage, .cfg_ring(cfg_ring[HA_W:0]), .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages,
         .pt_valid(ptv), .pt_ready(ptr), .pt_kind(ptk), .pt_layer(2'(an_l)), .pt_page(ptp), .pt_slot(pts),
-        .tk_valid(tkv), .tk_slot(tks), .tk_tok(cfg_tok), .tk_x(tkx), .tk_last(1'b1), .nx_valid(nxv), .nx_slot(nxs),
+        .tk_valid(tkv), .tk_ready(tkr), .tk_slot(tks), .tk_tag(tkg), .tk_tok(cfg_tok), .tk_x(tkx), .tk_last(1'b1), .nx_valid(nxv), .nx_slot(nxs),
         .rj_valid(1'b0), .rj_ready(), .rj_tag('0), .rj_kind(1'b0), .rj_layer('0), .rj_addr('0), .rj_tok('0), .rj_x('0),
-        .x_we, .x_row, .x_addr, .x_data,
+        .x_we(x_v), .x_row({4{x_row}}), .x_addr({4{x_addr[XA_W-1:2]}}), .x_data({4{x_data}}),
         .ar_valid(rav), .ar_ready(rar), .ar_id(rai), .ar_addr(raa), .ar_len(ral), .ar_user(rau),
         .r_valid(rrv), .r_ready(rrr), .r_id(ri), .r_data(rd), .r_user(ru),
         .hw_valid(hwv), .hw_ready(hwr), .hw_addr(hwa), .hw_data(hwd), .hr_valid(hrv), .hr_ready(hrr), .hr_addr(hra),
         .hd_valid(hdv), .hd_data(hdd),
-        .y_valid(yv), .y_tag(ytag), .y_grp(ygrp), .y_row(yrow), .y_data(yd), .ev_fatal(evf), .ev_refresh(evr), .ev_tile(evt));
+        .y_room(2'b11), .yg_valid(), .yg_tok(),
+        .y_valid(yv), .y_tag(ytag), .y_grp(ygrp), .y_row(yrow), .y_data(yd), .ev_fatal(evf), .ev_refresh(evr), .ev_part(), .ev_tile(evt));
+    assign x_v = {3'd0, x_we} << x_addr[1:0];
+    /* verilator lint_off SYNCASYNCNET */
+    a_tokens: assert property (@(posedge clk) disable iff (!st_n) tkv |-> tkr);     // a slot takes the tokens of its part at once
+    /* verilator lint_on SYNCASYNCNET */
 
     int     slot_l [1 << PART_LG], slot_e [1 << PART_LG];
     bit     slot_k [1 << PART_LG], slot_open [1 << PART_LG];
+    int     lot_l [4 << PART_LG], lot_e [4 << PART_LG], n_lot;      // layer and expert of a lot
+    bit     lot_k [4 << PART_LG];
     longint t_now, gu_t [256], d_t [256][64];           // when a part may start: gate+up of a layer, down of an expert
     int     left_l [256], left_e [256][64];             // results still missing
     int     fd, hit;
@@ -237,7 +246,7 @@ module tb_client #(
     end
     always_ff @(posedge clk or negedge st_n)
         if (!st_n) begin
-            t_now = 0; tkv <= 1'b0; n_y <= 0; done <= 1'b0;
+            t_now = 0; n_lot = 0; tkv <= 1'b0; n_y <= 0; done <= 1'b0;
             for (int l = 0; l < 256; l++) begin
                 gu_t[l] = -1;
                 left_l[l] = -1;
@@ -252,8 +261,8 @@ module tb_client #(
             end
             // results: count them, decide what may start next
             for (int t = 0; t < 2; t++) if (yv[t]) begin
-                automatic int l = slot_l[ytag[t][PART_LG-1:0]], e = slot_e[ytag[t][PART_LG-1:0]];
-                automatic bit k = slot_k[ytag[t][PART_LG-1:0]];
+                automatic int l = lot_l[ytag[t][PART_LG+1:0]], e = lot_e[ytag[t][PART_LG+1:0]];
+                automatic bit k = lot_k[ytag[t][PART_LG+1:0]];
                 $fdisplay(fd, "%0d %0d %0d %0d %0d %0464h", l, e, k, ygrp[t], yrow[t], yd[t]);
                 if (left_l[l] < 0) left_l[l] = int'(cfg_experts) * int'(cfg_tok) * (int'(cfg_grps[0]) + int'(cfg_grps[1]));
                 if (left_e[l][e] < 0) left_e[l][e] = int'(cfg_tok) * int'(cfg_grps[0]);
@@ -281,6 +290,9 @@ module tb_client #(
             tkv <= hit >= 0;
             if (hit >= 0) begin
                 tks <= PART_LG'(hit);
+                tkg <= (PART_LG+2)'(n_lot);
+                lot_l[n_lot] = slot_l[hit]; lot_e[n_lot] = slot_e[hit]; lot_k[n_lot] = slot_k[hit];
+                n_lot = (n_lot + 1) % (4 << PART_LG);
                 tkx <= XA_W'(slot_k[hit] ? int'(cfg_units[0]) * (cfg_s32 ? 16 : 8) : 0);
                 slot_open[hit] = 0;
             end
