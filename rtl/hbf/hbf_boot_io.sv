@@ -13,7 +13,8 @@ module hbf_boot_io
 #(
     parameter int PL_LG  = 7,
     parameter int BLK_LG = 10,
-    parameter int LIMIT  = 16_000_000           // cycles; longer than any erase
+    parameter int LIMIT  = 16_000_000,          // cycles; longer than any erase
+    parameter int REST_LG = 10                  // 2**REST_LG cycles before a plane is asked for (again)
 ) (
     input  wire                             clk,
     input  wire                             rst_n,
@@ -193,9 +194,10 @@ module hbf_boot_io
                     end
                 end
                 // ------------------------------------ commands
-                I_LEND: begin                   // the answer to an older request, also to one that was taken back, is over
+                I_LEND: begin
+                    // the answer to an older request is over, and the write path had time to take that plane back
                     gap <= lp_gnt ? '0 : gap + 1'b1;
-                    if (gap == '1) lp_req <= 1'b1;
+                    if (gap == '1 && wait_n[LIM_W-1:REST_LG] != '0) lp_req <= 1'b1;
                     if (lp_req && lp_gnt) begin
                         wait_n <= '0;
                         st     <= I_FREE;

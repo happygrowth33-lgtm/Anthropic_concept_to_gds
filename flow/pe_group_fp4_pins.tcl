@@ -1,6 +1,5 @@
 # Every signal pin stands opposite the macro pin it leads to; clock and reset come from the left.
 source /proj/flow/pins.tcl
-drop_port_buffers
 foreach bterm [$::block getBTerms] {
   set name [$bterm getName]
   switch -regexp -- $name {

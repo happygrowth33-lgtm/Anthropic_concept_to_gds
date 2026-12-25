@@ -6,7 +6,7 @@
 //   RDI sideband  <----------- adapter's messages, register packets, interrupt ----------------> hbf_sbreg
 //
 // hbf_rst says when a part is cut off (*_on) and when it is reset. What a part says to one that may live longer passes
-// an hbf_sync_iso with the *_on of the speaker.
+// an hbf_sync_iso with the *_on of the speaker, apart from data that count only together with a valid that does.
 //
 // Codes of the link events for hbf_log (kind EV_LINK): 1 link up, 2 retrain, 3 link error: PHY, 4 asked for by the
 // protocol layer (also shutdown), 5 partner cannot do what we need, 6 no answer over the sideband, 7 repeats did not
@@ -23,6 +23,10 @@ module hbf_base_die_ch
     parameter int RD_MO      = 64,              // read bursts per port that the link hands on without an answer
     parameter int WR_MO      = 128,             // write bursts; 64 single writes of one 4 KiB unit are answered together, so
                                                 // less than 64 would never end
+    parameter int RX_AR      = 16,              // receive buffers of the link per port: read and write requests,
+    parameter int RX_AW      = 16,
+    parameter int RX_W       = 168,             // write data in pieces of 5 bytes, 14 per beat. One port gets RX_W / 14 beats
+                                                // per round trip of a credit: 14 GB/s need up to 54 cycles for it
     parameter int IRQ_REPEAT = 65_536,          // hbf_sbreg
     parameter int CSR_LIMIT  = 65_536,
     parameter int SB_REPEAT  = 1_000_000,       // ucie_adapter_wrap, cycles
@@ -43,6 +47,7 @@ module hbf_base_die_ch
     output logic                            rq_valid,
     output logic [1:0]                      rq_type,
     output logic                            quiet,
+    output logic [2:0]                      part_rst_n,         // {ch, link, adp}: the resets as the parts have them
     // hbf_aon, in refclk
     output logic                            aq_valid,
     output logic                            aq_we,
@@ -117,7 +122,12 @@ module hbf_base_die_ch
     hbf_sync_rst u_rst_ch   (.clk(lclk), .arst_n(sb_rst_n), .srst_n(ch_rst_n),   .rst_n(rst_ch_n));
     hbf_sync_rst u_rst_link (.clk(lclk), .arst_n(sb_rst_n), .srst_n(link_rst_n), .rst_n(rst_link_n));
     hbf_sync_rst u_rst_adp  (.clk(lclk), .arst_n(sb_rst_n), .srst_n(adp_rst_n),  .rst_n(rst_adp_n));
-    hbf_sync #(.W(3)) u_on (.clk(lclk), .rst_n(rst_sb_n), .d({ch_on, link_on, adp_on}), .q({l_ch, l_link, l_adp}));
+    hbf_sync #(.W(3)) u_part (.clk(refclk), .rst_n(aon_rst_n), .d({rst_ch_n, rst_link_n, rst_adp_n}), .q(part_rst_n));
+    // The `on` of a part has the reset of the same part. In operation it is low long before that one begins and rises long
+    // after it. If the PHY stops the clock in between, it is still never high while the part is in reset.
+    hbf_sync u_on_ch   (.clk(lclk), .rst_n(rst_ch_n),   .d(ch_on),   .q(l_ch));
+    hbf_sync u_on_link (.clk(lclk), .rst_n(rst_link_n), .d(link_on), .q(l_link));
+    hbf_sync u_on_adp  (.clk(lclk), .rst_n(rst_adp_n),  .d(adp_on),  .q(l_adp));
 
     // ------------------------------------------------------------ adapter
     logic [3:0]    f_state, f_state_req, err_cause;
@@ -165,7 +175,7 @@ module hbf_base_die_ch
         .pl_rx_active_req(p_rx_req), .pl_stallreq(p_stallreq), .pl_trdy(p_trdy), .pl_valid(p_valid), .pl_flit_cancel(p_cancel),
         .lp_stallack(l_stallack));
 
-    hbf_link_dev #(.PORTS(PORTS), .RD_MO(RD_MO), .WR_MO(WR_MO)) u_link (.clk(lclk), .rst_n(rst_link_n),
+    hbf_link_dev #(.PORTS(PORTS), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W), .RD_MO(RD_MO), .WR_MO(WR_MO)) u_link (.clk(lclk), .rst_n(rst_link_n),
         .ar_valid(l_ar_valid), .ar_ready(l_ar_ready), .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid(l_r_valid), .r_ready(l_r_ready), .r_id, .r_data, .r_resp, .r_last, .r_user,
         .aw_valid(l_aw_valid), .aw_ready(l_aw_ready), .aw_id, .aw_addr, .aw_len, .aw_user,
@@ -241,12 +251,12 @@ module hbf_base_die_ch
 
     // ------------------------------------------------------------ to and from the reference clock
     // Each level gets a register behind its gate, so nothing but registers crosses.
-    logic       i_req, k_req, k_quiet, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown;
+    logic       i_req, k_req, i_shut, k_quiet, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown;
     logic [1:0] i_type, k_type;
     logic [6:0] k_level;
-    hbf_sync_iso #(.W(10)) u_iso_ch (.on(l_ch),
-        .d({c_rst_req, c_rst_type, c_run, c_fatal, c_shst == 2'd2, c_tables, c_cattrip, c_light, c_shutdown}),
-        .q({i_req, i_type, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown}));
+    hbf_sync_iso #(.W(11)) u_iso_ch (.on(l_ch),
+        .d({gate == G_SHUT, c_rst_req, c_rst_type, c_run, c_fatal, c_shst == 2'd2, c_tables, c_cattrip, c_light, c_shutdown}),
+        .q({i_shut, i_req, i_type, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown}));
     always_ff @(posedge lclk or negedge rst_sb_n)
         if (!rst_sb_n) begin
             k_level <= '0; k_req <= 1'b0; k_type <= '0; k_quiet <= 1'b0;
@@ -254,7 +264,7 @@ module hbf_base_die_ch
             k_level <= {i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown};
             k_req   <= i_req;
             if (i_req && !k_req) k_type <= i_type;      // stands still until the next request
-            k_quiet <= l_ch && gate == G_SHUT && !l_link;
+            k_quiet <= i_shut && !l_link;
         end
     hbf_sync #(.W(7)) u_level (.clk(refclk), .rst_n(aon_rst_n), .d(k_level), .q({run, fatal, stopped, tables_ok, cattrip, light, shutdown}));
     hbf_sync #(.W(4)) u_rq    (.clk(refclk), .rst_n(aon_rst_n), .d({k_req, k_type, k_quiet}), .q({rq_valid, rq_type, quiet}));
@@ -274,11 +284,14 @@ module hbf_base_die_ch
     end
 
     // Events: each has a place to wait, because several may come at once and hbf_log takes one per cycle.
+    // The three `on` bits arrive in any order, each through its own synchroniser, so a part that was away is told when
+    // all are there again. After a reset of the channel itself everything was away: that is no BUCR of type 00 or 01.
     localparam logic [3:0] FDI_ACTIVE = 4'h1, FDI_ERROR = 4'hA, FDI_RETRAIN = 4'hB;
     logic [11:1] due, now;
     logic [3:0]  e_state, e_state_q, pick;
     logic [2:0]  e_cause;
-    logic        e_err, e_err_q, e_adp_q, e_link_q;
+    logic        e_err, e_err_q, all_on, e_known, e_adp, e_link;
+    assign all_on = l_ch && l_link && l_adp;
     hbf_sync_iso #(.W(7)) u_iso_ev  (.on(l_adp),  .d({f_state, err_cause[2:0]}), .q({e_state, e_cause}));
     hbf_sync_iso #(.W(1)) u_iso_err (.on(l_link), .d(link_error), .q(e_err));
     always_comb begin
@@ -288,14 +301,14 @@ module hbf_base_die_ch
         for (int i = 1; i <= 5; i++) now[i + 2] = e_state == FDI_ERROR && e_state_q != FDI_ERROR && e_cause == 3'(i);
         now[8]  = e_err && !e_err_q;
         now[9]  = ev_bad;
-        now[10] = l_adp && !e_adp_q && e_link_q;        // the link layer stayed on, and so did the channel
-        now[11] = l_link && !e_link_q;
+        now[10] = all_on && e_known && !e_adp && e_link;
+        now[11] = all_on && e_known && !e_link;
         pick    = '0;
         for (int i = 11; i >= 1; i--) if (due[i]) pick = 4'(i);
     end
     always_ff @(posedge lclk or negedge rst_ch_n)
         if (!rst_ch_n) begin
-            due <= '0; e_state_q <= '0; e_err_q <= 1'b0; e_adp_q <= 1'b1; e_link_q <= 1'b1;
+            due <= '0; e_state_q <= '0; e_err_q <= 1'b0; e_known <= 1'b0; e_adp <= 1'b1; e_link <= 1'b1;
             lk_event_valid <= 1'b0; lk_event_code <= '0;
         end else begin
             due            <= now;
@@ -304,8 +317,19 @@ module hbf_base_die_ch
             lk_event_code  <= pick;
             e_state_q      <= e_state;
             e_err_q        <= e_err;
-            // after a reset of the channel itself the parts are off for a while: not a BUCR of type 00 or 01
-            if (l_ch) begin e_adp_q <= l_adp; e_link_q <= l_link; end
+            e_known        <= e_known || all_on;
+            e_adp          <= all_on || (e_adp && l_adp);
+            e_link         <= all_on || (e_link && l_link);
         end
+
+`ifndef SYNTHESIS
+    /* verilator lint_off SYNCASYNCNET */
+    // `open` gates what the link layer says, so it has to be low before that one is reset (tb/hbf_die/cdc.py relies on it).
+    logic began;
+    initial began = 1'b0;
+    always @(posedge lclk) if (!rst_sb_n) began <= 1'b1;
+    a_gate: assert property (@(posedge lclk) disable iff (!rst_sb_n || !began) !rst_link_n |-> !open);
+    /* verilator lint_on SYNCASYNCNET */
+`endif
 endmodule
 `default_nettype wire

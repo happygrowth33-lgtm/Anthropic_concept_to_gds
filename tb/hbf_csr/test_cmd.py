@@ -1,4 +1,7 @@
 """Every ADMIN command with every answer it can give, jobs in the background, reset command, stop."""
+from collections import Counter
+from itertools import product
+
 import cocotb
 from cocotb.triggers import ClockCycles
 
@@ -116,10 +119,7 @@ async def one_quiet(b, off):
 
 async def over(b, limit=20_000):
     """Until no job runs."""
-    while int(b.dut.er_on.value) or int(b.dut.sj_on.value) or int(b.dut.ad_valid.value):
-        await ClockCycles(b.clk, 20)
-        limit -= 20
-        assert limit > 0
+    await b.until(lambda: not b.job_runs(), "end of the jobs", limit)
     await ClockCycles(b.clk, 20)
 
 
@@ -187,8 +187,7 @@ async def remap(dut):
     assert await one(b, 0, True, 0x0403) == [(0, 0, 0)]
     b.lines["J"].clear()
     c = b.cmd(0, True, 0x08, data=pairs((0, 1), (2, 3)))
-    while not int(dut.sj_on.value):
-        await ClockCycles(dut.clk, 1)
+    await b.until(lambda: int(dut.sj_on.value), "the exchange begins", 2_000, 1)
     b.set(ad_hold=1)
     d = b.cmd(1, True, 0x08, data=pairs((0, 1)))
     e = b.cmd(2, True, 0x0403)
@@ -198,7 +197,18 @@ async def remap(dut):
     await b.idle()
     assert (c.beats, d.beats, e.beats) == ([(0, 0, 0)], [(6, 6, 0)], [(3, 0, 0)]) and job.beats[0][2] >> 30 == 3
     assert swaps() == [(0, 1), (2, 3)]
+    # the erase ends, and fails, in the middle of an exchange: that is not the end of the exchange
+    b.set(sj_hold=1, ad_bad_e=2)
+    c = b.cmd(0, True, 0x08, data=pairs((0, 1), (2, 3)))
+    await b.until(lambda: int(dut.sj_on.value), "the exchange begins", 2_000, 1)
     b.set(er_hold=0)
+    await b.until(lambda: not int(dut.er_on.value), "end of the erase")
+    await ClockCycles(dut.clk, 300)
+    await b.sync()
+    assert not c.done and len(swaps()) == 3
+    b.set(sj_hold=0, ad_bad_e=0)
+    await b.idle()
+    assert c.beats == [(0, 0, 0)] and len(swaps()) == 4
     await over(b)
     # a Secure Erase while an exchange runs
     b.set(d_ad=1000)
@@ -215,8 +225,158 @@ async def remap(dut):
 
 
 @cocotb.test()
+async def exchange_waits_for_reads(dut):
+    """A flash read that waits for its plane while two zones are exchanged would get the data of the other zone, with status 0 (seen in
+    the assembled channel by an outside review). So an exchange begins when every older read has its answer, and the younger ones
+    wait for its end, good or bad. Writes, ADMIN commands and the sideband go on."""
+    b = Bench(dut)
+    await b.start()
+    hardware(b)
+    b.reg_wr(0, 0x00C, WLS_HOST | 1)
+    await b.idle()
+    b.cmds = []
+    page = lambda: b.rng.randrange(1 << 10)
+    gone = lambda: [int(x[3], 16) for x in b.lines["a"]]        # addresses of the reads that the cores have got
+    for how, bad in product(("answers", "offers", "none"), (0, 1)):
+        for x in "JDaw":
+            b.lines[x].clear()
+        b.set(tr_flash=1, sj_hold=1, ad_bad_s=bad, ad_bad_at=int(dut.sj_n.value) + 1 if bad else 0, d_rest=b.rng.choice([0, 300]))
+        b.set(f_hold=15 * (how == "answers"), p_fa=256 * (how == "offers"))      # the cores are busy, or do not even take the reads
+        # with "offers" one read of each port: the next ones would wait in the route and count as younger ones
+        old = [b.flash(p, False, page(), 0, b.rng.randrange(1, 5), i) for i in range(dict(answers=3, offers=1, none=0)[how]) for p in range(4)]
+        await ClockCycles(dut.clk, 100)
+        c = b.cmd(1, True, 0x08, data=pairs((0, 1), (2, 3)))
+        await ClockCycles(dut.clk, 100)
+        young = [b.flash(p, False, page(), 0, 2, 9) for p in range(4)]
+        wr = [b.flash(p, True, page(), 0, 2, 9) for p in range(4)]
+        side = b.sb(0, 0x300)
+        adm = [b.reg_wr(p, 0x3F8, 7) for p in range(4)]
+        await ClockCycles(dut.clk, 600)
+        await b.sync()
+        assert not c.done and not any(x.done for x in young) and side["data"] == 0x42460001
+        assert how == "offers" or len(b.lines["w"]) == 4 and all(x.done for x in adm if x.port != 1), "writes do not wait"
+        if old:
+            assert not b.lines["J"], "begun beside reads that are under way"
+            b.set(f_hold=0, p_fa=0)
+            await b.until(lambda: int(dut.sj_on.value), "the exchange begins", 5_000, 1)
+            await ClockCycles(dut.clk, 300)
+            await b.sync()
+        begin = int(b.lines["J"][0][0])
+        assert all(x.done and x.done < begin for x in old), f"{how}: begun at {begin}, older reads answered at {[x.done for x in old]}"
+        assert len(b.lines["J"]) == 1 and Counter(gone()) == Counter(x.addr for x in old), "reads wait for the end of the exchange"
+        b.set(sj_hold=0)
+        await b.idle()
+        assert c.beats == [((4, 4, 0) if bad else (0, 0, 0))] and len(b.lines["D"]) == 2 - bad
+        end = int(b.lines["D"][-1][0])
+        assert all(int(x[0]) > end for x in b.lines["a"][len(old):]) and len(b.lines["a"]) == len(old) + 4
+        b.check_flash()
+        b.check(adm)
+        b.cmds = []
+    # an older read is never answered: nothing is exchanged, the younger ones go on
+    limit = 1 << PARAMS["OLD_LG"]
+    b.set(f_hold=1, ad_bad_at=0)
+    b.lines["J"].clear()
+    old = b.flash(0, False, 5)
+    await ClockCycles(dut.clk, 50)
+    t = int(dut.cyc.value)
+    c = b.cmd(1, True, 0x08, data=pairs((0, 1)))
+    await ClockCycles(dut.clk, 50)
+    young = b.flash(2, False, 6)
+    await ClockCycles(dut.clk, limit - 300)
+    job = b.reg_rd(3, 0x35C)
+    await ClockCycles(dut.clk, 100)
+    await b.sync()
+    assert not c.done and not young.done and job.beats[0][2] >> 30 & 1
+    await ClockCycles(dut.clk, 400)
+    await b.sync()
+    assert c.beats == [(6, 3, 0)] and limit <= c.done - t < limit + 100 and young.done and not old.done
+    # it has to stop while an exchange waits: nothing is exchanged either
+    c = b.cmd(1, True, 0x08, data=pairs((0, 1)))
+    await ClockCycles(dut.clk, 100)
+    b.set(run=0)
+    await ClockCycles(dut.clk, 50)
+    await b.sync()
+    assert c.beats == [(4, 2, 0)]
+    b.set(run=1, f_hold=0)
+    await b.idle()
+    assert old.done and not b.lines["J"]
+    # too hot while zones are exchanged: reads are refused, they do not wait
+    b.set(sj_hold=1)
+    c = b.cmd(1, True, 0x08, data=pairs((0, 1)))
+    await b.until(lambda: int(dut.sj_on.value), "the exchange begins", 2_000, 1)
+    young = [b.flash(p, False, page()) for p in range(4)]
+    await ClockCycles(dut.clk, 50)
+    b.set(severe=1)
+    await ClockCycles(dut.clk, 50)
+    await b.sync()
+    assert all(x.beats == [(9, 1, 0)] for x in young) and not c.done
+    b.set(severe=0, sj_hold=0)
+    await b.idle()
+    assert c.beats == [(0, 0, 0)]
+
+
+@cocotb.test()
+async def exchange_after_exchange(dut):
+    """Two exchanges in short succession, and reads that wait for the end of the first one: some of them go on in between, and the
+    second one waits for them. Also with up to 15 registers in the wires between the units."""
+    b = Bench(dut)
+    await b.start()
+    hardware(b)
+    b.reg_wr(0, 0x00C, WLS_HOST | 1)
+    await b.idle()
+    b.cmds = []
+    b.set(f_lat=100, d_ad=0, d_rest=0)
+    seen = Counter()
+    for turn in range(120):
+        far = b.rng.choice([0, 0, 4, 15, 15])
+        await ClockCycles(dut.clk, 40)                  # nothing is under way in these wires
+        b.set(n_way=far)
+        c = b.cmd(1, True, 0x08, data=pairs((0, 1)))
+        await ClockCycles(dut.clk, 40 + 3 * far)
+        for i in range(12):
+            b.flash(i % 4, False, b.rng.randrange(1 << 10), 0, 1, i)
+        await ClockCycles(dut.clk, b.rng.randrange(80))
+        d = b.cmd(2, True, 0x08, data=pairs((2, 3)))
+        await b.idle()
+        assert c.beats == [(0, 0, 0)]
+        seen[d.beats[0]] += 1
+        b.check_flash()
+        b.cmds = []
+    assert set(seen) <= {(0, 0, 0), (6, 6, 0)} and seen[0, 0, 0] > 30, seen
+
+
+@cocotb.test()
+async def read_behind_a_write_behind_an_exchange(dut):
+    """A host that keeps one ID for its ADMIN commands: two zones are exchanged, a register write waits for the end of that, and the
+    write of a page stands behind it in the route. A read of this page may not show what was there before (found by an outside review)."""
+    b = Bench(dut)
+    await b.start()
+    hardware(b)
+    b.reg_wr(0, 0x00C, WLS_HOST | 1)
+    await b.idle()
+    b.cmds = []
+    b.set(tr_flash=1, sj_hold=1)
+    c = b.cmd(0, True, 0x08, data=pairs((0, 1)))
+    reg = b.reg_wr(0, 0x3F8, 5)
+    w = b.flash(0, True, 6, 0, 64, 7)
+    await ClockCycles(dut.clk, 40)
+    r = b.flash(0, False, 6, 0, 1, 99)
+    await ClockCycles(dut.clk, 600)
+    await b.sync()
+    assert r.beats == [(0xA, 0, 0)] and not b.lines["a"] and not b.lines["w"] and not c.done and not reg.done
+    b.set(sj_hold=0)
+    await b.idle()
+    again = b.flash(0, False, 6, 0, 1, 99)
+    await b.idle()
+    assert c.beats == reg.beats == [(0, 0, 0)]
+    b.check_flash()
+    assert r.refused and not w.refused and not again.refused
+
+
+@cocotb.test()
 async def jobs_of_ctrl(dut):
-    """CTRL starts AD_CLEAR and op 3 for the zones in JOBZ; JOB tells what became of it."""
+    """CTRL starts AD_CLEAR and op 3 for the zones in JOBZ; JOB tells what became of it. Both in one write are refused (found by an
+    outside review: one was lost and JOB said "done"), what else is in that write is done."""
     b = Bench(dut)
     await b.start()
     hardware(b)
@@ -231,16 +391,25 @@ async def jobs_of_ctrl(dut):
         await over(b)
         assert [(int(x[1]), int(x[4], 16)) for x in b.lines["J"]] == [(op, zones)]
         assert (await state()) >> 26 & 3 == 2
+        b.lines["J"].clear()
+        b.lines["Y"].clear()
+        c = b.cmd(0, True, 0x37C01, data=13) if bit == 4 else b.reg_wr(0, 0x37C, 13)     # CLEAR, RELEASE and SNAP
+        await b.idle()
+        await ClockCycles(dut.clk, 200)
+        await b.sync()
+        assert c.beats == [(0, 0, 0)] and not b.lines["J"] and [x[1] for x in b.lines["Y"]] == ["010"]
+        assert (await state()) >> 26 & 3 == 3
     b.set(d_ad=2000)
     b.reg_wr(0, 0x37C, 4)
     await b.idle()
     await ClockCycles(dut.clk, 50)
     assert (await state()) >> 26 & 3 == 1
-    b.reg_wr(0, 0x37C, 8)                               # refused: one is running
-    await b.idle()
-    assert (await state()) >> 26 & 3 == 3
+    for bits in (8, 12):                                # refused: one is running
+        b.reg_wr(0, 0x37C, bits)
+        await b.idle()
+        assert (await state()) >> 26 & 3 == 3
     await over(b)
-    assert (await state()) >> 26 & 3 == 3, "the end of the first one says nothing about the second"
+    assert (await state()) >> 26 & 3 == 3, "the end of the first one says nothing about the others"
     b.set(d_ad=5, ad_bad_s=1, ad_bad_at=int(dut.sj_n.value) + 1)
     b.reg_wr(0, 0x37C, 4)
     await b.idle()
@@ -307,29 +476,31 @@ async def log_pages(dut):
 @cocotb.test()
 async def nobody_answers(dut):
     """A part inside that does not answer: 0x4 with info 3 after the time limit, at once from then on, and all is well as soon
-    as the late answer has come. Nothing else is held up."""
+    as the late answer has come. Nothing else is held up, and the question that still stands does not change."""
     b = Bench(dut)
     await b.start()
     hardware(b)
     limit = 1 << PARAMS["TMO_LG"]
-    b.aon(0, 0x1234)
-    for dead, flag, ask in (("ao_dead", 17, lambda: b.reg_rd(0, 0, mmio=0)), ("bm_dead", 18, lambda: b.cmd(0, False, 0x0A)),
-                            ("bq_dead", 18, lambda: b.reg_rd(0, 0x10008))):
+    for i in range(3):
+        b.aon(4 * i, 0x1234 + i)
+    pieces = max(1, b.ref.blocks // 512)
+    for dead, flag, ask in (("ao_dead", 17, lambda i: b.reg_rd(0, 4 * i, mmio=0)), ("bm_dead", 18, lambda i: b.cmd(0, False, i % pieces << 16 | 0x0A)),
+                            ("bq_dead", 18, lambda i: b.reg_rd(0, 0x10008 + 8 * i))):
         b.set(**{dead: 1})
-        c = ask()
+        c = ask(0)
         await ClockCycles(dut.clk, 40)
         other = b.sb(0, 0x3F8)
         await b.idle(3 * limit)
         assert c.beats == [(4, 3, 0)] and other["err"] == 0
         t = int(dut.cyc.value)
-        c = ask()
+        c = ask(1)
         await b.idle()
         assert c.beats == [(4, 3, 0)] and c.done - t < 100
         assert (await one_quiet(b, 0x350)) >> 17 & 7 == 1 << flag - 17
         b.set(**{dead: 0})
         await ClockCycles(dut.clk, 200)
         b.cmds = []
-        c = ask()
+        c = ask(2)
         await b.idle()
         b.check()
         assert c.beats[0][0] == 0 and (await one_quiet(b, 0x350)) >> 17 & 7 == 0
@@ -343,7 +514,7 @@ async def jobs_that_do_not_end(dut):
     b = Bench(dut)
     await b.start()
     hardware(b)
-    b.reg_wr(0, 0x00C, WLS_HOST)
+    b.reg_wr(0, 0x00C, WLS_HOST | 1)
     await b.idle()
     b.cmds = []
     ask, runs = 1 << PARAMS["ASK_LG"], 1 << PARAMS["RUN_LG"]
@@ -361,13 +532,26 @@ async def jobs_that_do_not_end(dut):
     b.set(ad_hold=1)
     await ClockCycles(dut.clk, ask + 100)
     assert (await one_quiet(b, 0x35C)) >> 26 & 3 == 3
-    # an exchange that takes too long goes on, its answer does not wait for it
+    # the second pair has its own time to be taken, however long the first one took
+    b.set(ad_hold=0, d_ad=0, sj_hold=1)
+    b.lines["J"].clear()
+    c = b.cmd(0, True, 0x08, data=pairs((0, 1), (2, 3)))
+    await ClockCycles(dut.clk, ask + 200)
+    b.set(ad_hold=1, sj_hold=0)
+    await ClockCycles(dut.clk, 100)
+    b.set(ad_hold=0)
+    await b.idle()
+    assert c.beats == [(0, 0, 0)] and len(b.lines["J"]) == 2
+    b.lines["J"].clear()
+    # an exchange that takes too long goes on; its answer does not wait for it, nor do the reads of other zones
     b.set(ad_hold=0, d_ad=0)
     b.set(sj_hold=1)
     t = int(dut.cyc.value)
     c = b.cmd(0, True, 0x08, data=pairs((0, 1), (2, 3)))
+    await b.until(lambda: int(dut.sj_on.value), "the exchange begins", 2_000, 1)
+    r = b.flash(2, False, 7)
     await b.idle(3 * runs)
-    assert c.beats == [(4, 3, 0)] and runs <= c.done - t < runs + 200
+    assert c.beats == [(4, 3, 0)] and runs <= c.done - t < runs + 200 and t + runs < r.done
     d = b.cmd(0, True, 0x08, data=pairs((0, 1)))
     await b.idle()
     assert d.beats == [(6, 6, 0)] and len(b.lines["J"]) == 1
@@ -382,8 +566,70 @@ async def jobs_that_do_not_end(dut):
 
 
 @cocotb.test()
+async def link_lost_during_a_remapping(dut):
+    """The flush does not wait for the exchange; it goes on to its end, and holds the place of the next one until then."""
+    b = Bench(dut)
+    await b.start()
+    hardware(b)
+    b.reg_wr(0, 0x00C, WLS_HOST)
+    await b.idle()
+    b.cmds = []
+    b.set(sj_hold=1)
+    b.cmd(0, True, 0x08, data=pairs((0, 1), (2, 3)))
+    await ClockCycles(dut.clk, 200)
+    b.set(flush=1, lost=1)
+    await ClockCycles(dut.clk, 3)
+    await b.sync()
+    b.open.clear()
+    b.cmds = []
+    b.set(flush=0)
+    for t in range(200):
+        await ClockCycles(dut.clk, 1)
+        if not int(dut.flushing.value):
+            break
+    assert not int(dut.flushing.value), "the flush waits for the exchange"
+    b.set(lost=0)
+    c = b.cmd(0, True, 0x08, data=pairs((0, 1)))
+    await b.idle()
+    assert c.beats == [(6, 6, 0)] and (await one_quiet(b, 0x35C)) >> 30 & 1
+    b.set(sj_hold=0)
+    await over(b)
+    await b.sync()
+    assert [(int(x[2]), int(x[3])) for x in b.lines["J"]] == [(0, 1), (2, 3)]
+    c = b.cmd(0, True, 0x08, data=pairs((0, 1)))
+    await b.idle()
+    assert c.beats == [(0, 0, 0)]
+    # the link is lost while the exchange waits for an older read: it does not begin any more
+    b.lines["J"].clear()
+    b.reg_wr(0, 0x00C, WLS_HOST | 1)
+    await b.idle()
+    b.set(f_hold=1)
+    b.flash(0, False, 5)
+    await ClockCycles(dut.clk, 50)
+    b.cmd(1, True, 0x08, data=pairs((0, 1)))
+    await ClockCycles(dut.clk, 100)
+    b.set(flush=1, lost=1)
+    await ClockCycles(dut.clk, 3)
+    await b.sync()
+    b.open.clear()
+    b.cmds = []
+    b.set(flush=0)
+    await ClockCycles(dut.clk, 100)
+    assert int(dut.flushing.value) and not int(dut.rd_hold.value)
+    b.set(f_hold=0)
+    await b.until(lambda: not int(dut.flushing.value), "end of the flush", 2_000)
+    b.set(lost=0)
+    r = b.flash(0, False, 6)
+    await b.idle()
+    assert r.done and not b.lines["J"]
+    c = b.cmd(0, True, 0x08, data=pairs((0, 1)))
+    await b.idle()
+    assert c.beats == [(0, 0, 0)]
+
+
+@cocotb.test()
 async def reset_command(dut):
-    """BUCR: only with its key; the answer leaves first; every type; a second one while the first is under way."""
+    """BUCR: only with its key; the answer leaves first; every type; more of them while the first is under way."""
     b = Bench(dut)
     await b.start()
     hardware(b)
@@ -450,6 +696,17 @@ async def reset_command(dut):
     await ClockCycles(dut.clk, 10 * gap + 600)
     await b.sync()
     assert [x[2] for x in pulses()] == [0, 2]
+    # up to four while the first one is on its way: of those that wait the one that resets most is carried out, it covers the others
+    for types in [(2, 0), (0, 2, 1), (0, 1, 2), (1, 1, 0), (2, 1, 0, 0)] + [[b.rng.randrange(3) for _ in range(b.rng.randrange(2, 5))]
+                                                                            for _ in range(8)]:
+        b.lines["X"].clear()
+        a = [b.sb(1, 0x014, 0x48424600 | typ) for typ in types]
+        await b.idle()
+        await ClockCycles(dut.clk, 10 * gap + 600)
+        await b.sync()
+        p = pulses()
+        assert a[-1]["done"] < p[0][1], "the last one came too late for this test"
+        assert [x[2] for x in p] == [types[0], max(types[1:])], types
     b.cmds = []
 
 

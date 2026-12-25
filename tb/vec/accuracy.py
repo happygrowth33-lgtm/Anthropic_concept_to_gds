@@ -35,6 +35,11 @@ def log2(v):
     return round(float(np.log2(v)), 2)
 
 
+def wrong_way(y, rising=True):
+    """Neighbours in the wrong order, y in the order of rising inputs. An approximation in pieces could do that."""
+    return int(((np.diff(y) < 0) if rising else (np.diff(y) > 0)).sum())
+
+
 def e4m3_nearest(v):
     """float64 to the nearest E4M3 value, ties to even, at most 448."""
     u = ulp(v, 3, -6, 8)
@@ -62,6 +67,9 @@ def functions():
     err = np.abs(got - y)[big] / ulp(y[big], 7)
     silu = summary(err, as_rounded=round(float((got == ref.value(ref.from_float(y)))[big].mean()), 4), below_2_to_minus_126="0 or the smallest number"
                    if set(np.unique(np.abs(got[~big]))) <= {0.0, 2.0**-126} else "WRONG")
+    order = np.argsort(x, kind="stable")
+    x, got = x[order], got[order]                           # falls to its smallest value at -1.2785, rises from there
+    silu["steps_in_the_wrong_direction"] = wrong_way(got[x < -1.2785], False) + wrong_way(got[x > -1.2784])
 
     code = np.arange(1 << 20)
     code = code[(code >> 11 & 255) < 127 + 7]               # from 128 on the result is below 2**-184
@@ -69,6 +77,8 @@ def functions():
     _, n, q = ref.sigmoid_parts(code, 12)
     rel = np.abs(q * np.exp2(-13.0 - n) * (1 + np.exp(a)) - 1)
     sig = dict(largest_relative_error=f"2**{log2(rel.max())}", rms=f"2**{log2(np.sqrt((rel**2).mean()))}", n=int(rel.size))
+    order = np.argsort(ref.value(code, 12), kind="stable")  # the score that the router compares, both signs
+    sig["router_scores_in_the_wrong_order"] = wrong_way(ref.gate_parts(code)[2][order])
 
     a = np.arange(1 << 15, 1 << 16)
     rel = []
@@ -79,6 +89,9 @@ def functions():
             rel.append(np.abs(m * np.exp2(-14.0 - h) * np.sqrt(v.astype(float)) - 1))
     rel = np.concatenate(rel)
     root = dict(largest_relative_error=f"2**{log2(rel.max())}", rms=f"2**{log2(np.sqrt((rel**2).mean()))}", n=int(rel.size))
+    m, h = ref.rsqrt_int(np.concatenate([a << 21, a << 22]))
+    y = m * np.exp2(-14.0 - h)
+    root |= dict(steps_in_the_wrong_direction=wrong_way(y, False), of=len(y) - 1, largest_of_them=f"2**{log2((np.diff(y) / y[1:]).max())} of the value")
 
     cos, sin = ref.angles(1, np.arange(1 << 16) << 20)
     err = []
@@ -154,6 +167,32 @@ def norm():
     return out
 
 
+def norm_any_size():
+    """The same for tiny and huge vectors and for uneven ones, 256 numbers each, without rotation."""
+    d, n, out = 256, 2000, {}
+    normal = lambda size: r.normal(0, 1, (n, d)) * np.exp2(size)
+    size = lambda low, high: r.uniform(low, high, (n, 1))
+    peak = normal(size(-10, 10))
+    peak[np.arange(n), r.integers(0, d, n)] *= np.exp2(r.uniform(2, 16, n))
+    slope = np.arange(d) / d * 30 - 15
+    cases = {"bf16_from_2_to_-118_to_2_to_124": (normal(size(-118, 124)), 0), "sums_from_2_to_-16_to_2_to_30": (normal(size(-16, 30)), 0),
+             "one_number_4_to_65536_times_larger": (peak, 0), "numbers_growing_2_to_30_times": (normal(slope), 0),
+             "numbers_shrinking_2_to_30_times": (normal(slope[::-1]), 0), "eps_1e-6_and_numbers_of_1e-4_to_1e-2": (normal(size(-13.3, -6.6)), 1e-6)}
+    for name, (x, eps) in cases.items():
+        if name.startswith("bf16"):
+            code = ref.from_bf16(ref.from_float(x))
+            x = ref.value(code, 12)
+        else:
+            whole = np.clip(np.rint(x * 2.0**18), -2.0**51, 2.0**51 - 1).astype(np.int64)
+            code, x = ref.from_fixed(whole, 18, 12), whole / 2.0**18
+        gain = ref.fp16_code(np.clip(r.normal(1, 0.25, x.shape), 0.05, 4) * np.sqrt(d))
+        length = np.sqrt((x**2).sum(1, keepdims=True) + d * eps)
+        exact = np.divide(x * ref.fp16_value(gain), length, out=np.zeros_like(x), where=length > 0)
+        got = ref.e4m3_value(ref.norm_rope(code, gain, ref.deps_code(d * eps))[0])
+        out[name] = summary(np.abs(got - exact) / ulp(exact, 3, -6, 8), as_rounded=round(float((got == e4m3_nearest(exact)).mean()), 5))
+    return out
+
+
 def topk():
     n, k = 65536, 128
     v = np.rint(r.normal(0, 4, (n,)) * 2**20).astype(np.int64)
@@ -190,6 +229,7 @@ def router():
 
 if __name__ == "__main__":
     res = dict(functions=functions(), swiglu_q4=swiglu(), norm_rope_q8=norm(), block_topk=topk(), router_top4=router())
+    res["norm_rope_q8"]["any_size_e4m3_ulp"] = norm_any_size()
     OUT.mkdir(exist_ok=True)
     (OUT / "vec_accuracy.json").write_text(json.dumps(res, indent=1) + "\n")
     print(json.dumps(res, indent=1))

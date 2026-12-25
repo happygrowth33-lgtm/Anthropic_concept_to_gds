@@ -5,8 +5,9 @@
   python tb/vec/synth.py swiglu_q4 ...         only these; the others keep their entry in the result file
   python tb/vec/synth.py --read [unit ...]     no new runs, read those that are there
 
-Writes results/vec_synth.json. Runs lie in $FLOW_ROOT (flow/run_orfs.sh). A run that is older than the RTL is not
-read. All units have their full size (the default parameters).
+Writes results/vec_synth.json. Runs lie in $FLOW_ROOT (flow/run_orfs.sh). Before a run is read, the RTL as it is now
+is elaborated once more (seconds): if the design is not the one that the run has started from, the run is not read.
+All units have their full size (the default parameters).
 """
 import json
 import os
@@ -55,10 +56,16 @@ def timing(top):
 
 
 def fresh(top):
-    """The run has read the RTL as it is now."""
-    seen = folder(top) / f"results/asap7/{top}/base/1_1_yosys_canonicalize.rtlil"
-    done = folder(top) / f"results/asap7/{top}/base/1_synth.odb"
-    return done.exists() and done.stat().st_mtime > seen.stat().st_mtime > max((ROOT / f).stat().st_mtime for f in files(top))
+    """The run has started from the RTL as it is now, line numbers aside, and has come to its end."""
+    base = f"results/asap7/{top}/base"
+    design = f"{base}/1_1_yosys_canonicalize.rtlil"
+    if not (folder(top) / base / "1_synth.odb").exists():
+        return False
+    (FLOW / "check" / folder(top).name / design).unlink(missing_ok=True)
+    subprocess.run(["nice", "-n", "10", str(ROOT / "flow/run_orfs.sh"), top, "asap7", str(PS), "60", f"/work/{design}"],
+                   env={**environment(top), "FLOW_ROOT": str(FLOW / "check")}, check=True)
+    lines = [[t for t in open(f / design) if "attribute \\src" not in t] for f in (folder(top), FLOW / "check" / folder(top).name)]
+    return lines[0] == lines[1]
 
 
 def read(top):

@@ -5,6 +5,7 @@
   python tb/hbf_blk/run.py cmd  PL_LG=4 STAGES=4    hbf_cmd, the registers of hbf_pins, the core-die model tb/hbf_boot/nand_full.sv
   python tb/hbf_blk/run.py wear PL_LG=4       a hundred thousand rewrites of random blocks -> results/hbf_blk_wear.json
   python tb/hbf_blk/run.py size PL_LG=7       full size: times of walk, bitmap, Secure Erase -> results/hbf_blk_times.json
+  python tb/hbf_blk/run.py stale              results that were made from other files than those of today
 
   CASE=<regular expression>   only the tests with matching names
   SEED=<number>               or <first>-<last>, one run after the other
@@ -18,6 +19,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -64,6 +66,17 @@ def results(xml):
     return tests, ns
 
 
+def transitions(file):
+    """What the tests of a run have counted, one line per test: how often every transition came about."""
+    total = {}
+    for line in file.read_text().splitlines():
+        for k, n in json.loads(line).items():
+            total[k] = total.get(k, 0) + n
+    hit = [k for k in total if k.startswith("reset in state ")]
+    resets = {f"reset in one of {len(hit)} states of the engine": sum(total.pop(k) for k in hit)} if hit else {}
+    return dict(sorted(total.items())) | resets
+
+
 def keep(row):
     with open(ROOT / "results/hbf_blk_tests.json", "a+") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -74,11 +87,22 @@ def keep(row):
         f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(rows[k])}" for k in sorted(rows)) + "\n}\n")
 
 
+def stale():
+    for cmd, row in json.loads((ROOT / "results/hbf_blk_tests.json").read_text()).items():
+        kind = cmd.split("tb/hbf_blk/run.py ")[1].split()[0]
+        if row["sources"] != digest(sources(kind) + scripts(kind)):
+            print("to be repeated:", cmd)
+
+
 def main():
     kind = sys.argv[1]
+    if kind == "stale":
+        return stale()
     top, module = SETS[kind]
     params = {k: int(v) for k, v in (a.split("=") for a in sys.argv[2:])}
     size = (FULL if params.get("PL_LG") == 7 else SIZE) | params
+    if kind == "wear":
+        size = SIZE | {"LB_W": 6, "SPARES": 4} | params
     if kind == "cmd":
         size = {"STAGES": 4} | {k: v for k, v in size.items() if k != "SPARES"}
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_blk")) / "_".join([top.removeprefix("tb_")] + [f"{k}{v}" for k, v in size.items()])
@@ -105,16 +129,21 @@ def main():
     env = {"RESULTS": str(ROOT / "results"), "WORK": str(build), "RTL": str(ROOT / "rtl/hbf"), "BLK_PARAMS": ",".join(f"{k}={v}" for k, v in size.items())}
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
     case, passed, failed, total = os.environ.get("CASE"), 0, [], 0
+    counts = build / "count.txt"
+    counts.write_text("")
     for seed in range(seeds[0], seeds[-1] + 1):
         xml = build / f"{kind}.xml"
         xml.unlink(missing_ok=True)
         r.test(hdl_toplevel=top, hdl_toplevel_lang="verilog", test_module=module, build_dir=build, extra_env=env, seed=seed, test_filter=case,
-               results_xml=str(xml), plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed}"] + os.environ.get("PLUS", "").split())
+               results_xml=str(xml), plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed}", f"+seq={build}/seq.hex", f"+out={build}/pec.txt"]
+               + os.environ.get("PLUS", "").split())
         tests, ns = results(xml)
         passed, total = passed + sum(s == "passed" for s in tests.values()), total + ns
         failed += [f"{t}, seed {seed}" for t, s in tests.items() if s == "failed"]
     if not os.environ.get("PLUS") and (not case or len(seeds) > 1):
-        keep({"passed": passed, "failed": failed, "sources": digest(sources(kind) + scripts(kind)), "simulated_cycles": round(total)})
+        row = {"passed": passed, "failed": failed, "date": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+               "sources": digest(sources(kind) + scripts(kind)), "simulated_cycles": round(total)}
+        keep(row | ({"transitions": transitions(counts)} if counts.stat().st_size else {}))
     sys.exit(passed == 0 or bool(failed))
 
 

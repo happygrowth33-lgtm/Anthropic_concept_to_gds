@@ -25,7 +25,6 @@ module hbf_blk_core
     output logic                            lk_blank,
     input  wire  [1:0]                      ue_valid,
     input  wire  [1:0][PAGE_W-1:0]          ue_page,
-    output logic [1:0]                      ue_retire,
     input  wire  [1:0]                      mp_valid,
     input  wire  [1:0][LB_W+PL_LG-1:0]      mp_block,
     input  wire  [1:0][BLK_LG-1:0]          mp_page,
@@ -115,12 +114,6 @@ module hbf_blk_core
     output logic [1:0]                      mpl_re,         // {keep, next, phys, old}, one per core-die channel
     output logic [1:0][LB_W+PL_LG-2:0]      mpl_ra,
     input  wire  [1:0][25:0]                mpl_rd,
-    output logic [1:0]                      ueb_re,         // {not at rest, lost pages}, one per core-die channel
-    output logic [1:0][LB_W+PL_LG-2:0]      ueb_ra,
-    input  wire  [1:0][2:0]                 ueb_rd,
-    output logic                            ue_we,
-    output logic [LB_W+PL_LG-1:0]           ue_wa,
-    output logic [2:0]                      ue_wd,
     output logic                            pst_re,         // physical blocks, {number, plane}
     output logic [PB_W+PL_LG-1:0]           pst_ra,
     input  wire  [PEC_W+4:0]                pst_rd,
@@ -129,10 +122,10 @@ module hbf_blk_core
     output logic [PEC_W+4:0]                pst_wd,
     output logic                            plr_re,         // planes
     output logic [PL_LG-1:0]                plr_ra,
-    input  wire  [LB_W+4*PB_W+2:0]          plr_rd,
+    input  wire  [LB_W+5*PB_W+BLK_LG+2:0]   plr_rd,
     output logic                            plr_we,
     output logic [PL_LG-1:0]                plr_wa,
-    output logic [LB_W+4*PB_W+2:0]          plr_wd,
+    output logic [LB_W+5*PB_W+BLK_LG+2:0]   plr_wd,
     output logic [1:0]                      rdc_re,         // read counters, {number, plane >> 1}, one per core-die channel
     output logic [1:0][PB_W+PL_LG-2:0]      rdc_ra,
     input  wire  [1:0][RDC_W-1:0]           rdc_rd,
@@ -142,11 +135,10 @@ module hbf_blk_core
 );
     localparam int B_W = LB_W + PL_LG;
 
-    logic [1:0]             uq_valid, uq_ready, uq_retire, ov_valid, ov_ready, x_req, x_gnt, c_idle;
+    logic [1:0]             uq_valid, uq_ready, ov_valid, ov_ready, x_req, x_gnt, c_idle;
     logic [1:0][B_W-1:0]    uq_block, ov_block;
     logic [1:0][BLK_LG-1:0] uq_page;
     logic [1:0][PB_W-1:0]   ov_phys;
-    logic [(1<<PL_LG)-1:0]  dry;
     logic                   x_we, e_idle;
     logic [PB_W+PL_LG-2:0]  x_addr;
     logic [RDC_W-1:0]       x_wdata;

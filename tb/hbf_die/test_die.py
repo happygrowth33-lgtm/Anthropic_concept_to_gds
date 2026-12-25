@@ -1,6 +1,6 @@
 """Function of the die level: power-up, resets, registers over the sideband, READY, CATTRIP, interrupt (tb_die.sv, run.py func)."""
 import cocotb
-from cocotb.triggers import Timer
+from cocotb.triggers import FallingEdge, Timer
 
 from host import (BUCC, BUCR, BUCSTS, CAUSE, DIE, FATAL, IN_RESET, ISTAT, KEPT, LINK, REG_CAP, REG_IRQ, REG_KEEP, REG_PLAY, RESET_KEY, RUNS, SC_CA,
                   SC_OK, SC_TIME, SC_UR, ST_ACTIVE, ST_ERROR, STOPPED, STS, TMON, VOLT_OK, VPR, Die, Interrupted, packet, unpack)
@@ -309,7 +309,7 @@ async def test_sideband_packets(dut):
         first += 1
     await Timer(20, "us")
     assert die.get("log_n", c) == first, "answers that nobody has asked for"
-    assert die.get("s_events", c) >> (16 * 9) & 0xFFFF == bad, "events for damaged packets"
+    assert die.event(c, 9) == bad, "events for damaged packets"
     dut._log.info(f"{sent} requests answered, {bad} damaged ones dropped")
     # nothing of this has reached another channel, and the main band still works
     assert await die.rd(1, REG_PLAY, mmio=1) == (SC_OK, 0)
@@ -344,7 +344,8 @@ async def test_bucr(dut):
             play, mark = rng.getrandbits(32), rng.getrandbits(32)
             assert (await die.wr(c, REG_PLAY, play, mmio=1))[0] == SC_OK
             assert (await die.wr(c, REG_KEEP, mark, mmio=1))[0] == SC_OK
-            before = {n: [die.get(n, i) for i in die.all] for n in ("s_starts", "n_lost", "n_refused", "h_replays")}
+            before = {n: [die.get(n, i) for i in die.all] for n in ("s_starts", "n_lost", "n_refused", "h_replays", "s_events")}
+            log = {code: die.event(c, code) for code in range(1, 12)}
             done = [die.get("n_rd", i) + die.get("n_wr", i) for i in die.all]
             for i in others:
                 die.put("gap_clr", 1, i)
@@ -356,6 +357,9 @@ async def test_bucr(dut):
             assert die.one("ready"), "READY belongs to the whole stack"
             assert await die.aon(CAUSE, c) == 4 + kind
             assert die.get("s_starts", c) == before["s_starts"][c] + (kind == 2), "reset of the flash channel"
+            if kind != 2:                               # for the log: 10 or 11 for this BUCR, 1 for the new link, no error
+                new = {code: die.event(c, code) - n for code, n in log.items() if die.event(c, code) != n}
+                assert new == {1: 1, 10 + kind: 1}, f"link events (code: how often) {new}"
             if kind == 2:
                 await die.until(lambda: die.get("s_run", c), 20_000, "the channel runs again")
                 assert not die.get("s_was_cold", c)
@@ -417,11 +421,50 @@ async def test_bucr_with_commands(dut):
 
 
 @cocotb.test()
+async def test_second_bucr(dut):
+    """A second BUCR while the first one still waits for its answer to leave: both answers were OKAY, so both are carried out."""
+    die = Die(dut)
+    await die.power_up()
+    dut.ref_half.value = 5000                           # T_ANSWER is 1 us
+    for first, second in ((2, 0), (2, 1), (1, 0), (0, 2), (0, 1), (1, 2)):
+        c = die.rng.randrange(die.n)
+        starts, links = die.get("s_starts", c), die.event(c, 11)
+        for kind in (first, second):
+            assert (await die.main_reg(c, 1, BUCR, RESET_KEY | kind))[0] == 0
+            await Timer(die.rng.randint(150, 250), "ns")
+        assert die.get("phy_mb_rst_n", c), "the first reset has already begun: this is not what we want to test"
+        die.put("h_adp_on", 0, c)
+        await die.until(lambda: die.get("h_state", c) != ST_ACTIVE, 20_000, "the base die goes down", 20)
+        await die.host_down(c)
+        await Timer(8, "us")
+        await die.host_up(c)
+        await die.link_up(c)
+        assert die.get("s_starts", c) == starts + (2 in (first, second)), f"BUCR {first} and {second}: resets of the channel"
+        assert await die.aon(CAUSE, c) == 4 + second, "both one after the other"
+        if 2 not in (first, second):
+            assert die.event(c, 11) == links + 1, f"BUCR {first} and {second}: resets of the link layer"
+        await die.until(lambda: die.get("s_run", c), 20_000, "the channel runs")
+        await die.enable(c)
+        await die.works(c, 40)
+        await die.drain(c)
+    die.quiet_check()
+
+
+@cocotb.test()
 async def test_link_error(dut):
     """LinkError of one channel, by the PHY, by a partner that was reset, by the NPU's protocol layer: the others work on, BUCR 01 heals it."""
     die = Die(dut)
     await die.power_up()
     dut.tr_wr_pm.value = 300
+    for c in die.all:                               # a Retrain costs time and nothing else
+        await die.works(c, 20)
+        seen, lost = die.event(c, 2), die.get("n_lost", c)
+        die.put("do_retrain", 1, c)
+        await Timer(5, "ns")
+        die.put("do_retrain", 0, c)
+        await die.until(lambda: die.event(c, 2) == seen + 1, 2000, "the event for a Retrain", 10)
+        await die.works(c, 50)
+        assert die.get("n_lost", c) == lost and die.event(c, 1) == 1
     for how in ("phy", "partner", "phy", "twice"):
         c = die.rng.randrange(die.n)
         for i in die.all:
@@ -451,7 +494,7 @@ async def test_link_error(dut):
         await die.link_up(c)
         assert await die.aon(CAUSE, c) == 5
         assert die.get("s_starts", c) == before["s_starts"][c], "the flash channel must not be reset"
-        assert die.get("s_events", c) >> 16 * 3 & 0xFFFF >= 1, "no event for the log"
+        assert die.event(c, 3) >= 1 and die.event(c, 11) >= 1, "no event for the log"
         if how != "partner":
             assert die.get("n_lost", c) > before["n_lost"][c]
         await die.works(c, 100)
@@ -460,6 +503,81 @@ async def test_link_error(dut):
                 assert all(die.get(n, i) == v[i] for n, v in before.items()), f"channel {i} was disturbed"
     for c in die.all:
         await die.drain(c)
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_link_error_early(dut):
+    """LinkError at any moment of the way up, also before a link layer has ever seen Active: BUCR 01 heals that, too."""
+    die = Die(dut)
+    await die.power_up()
+    rng = die.rng
+    for n in range(24):
+        c = n % die.n
+        await die.host_down(c)
+        await Timer(rng.randint(300, 1500), "ns")
+        await die.bucr(c, 1, recover=False)
+        await Timer(rng.randint(500, 2500), "ns")
+        await die.host_up(c)
+        await Timer(rng.randint(1, 700), "ns")
+        die.put("do_linkerror", 1, c)                   # does nothing as long as the PHYs have not met
+        await Timer(3, "ns")
+        die.put("do_linkerror", 0, c)
+        await Timer(rng.randint(1, 1500), "ns")
+        await die.host_down(c)
+        await die.bucr(c, 1, recover=False)
+        await Timer(3, "us")                            # it has nothing to wait for
+        await die.host_up(c)
+        await die.link_up(c)
+        if n >= 18:
+            await die.works(c, 40)
+            await die.drain(c)
+    die.quiet_check()
+
+
+@cocotb.test()
+async def test_both_ways(dut):
+    """Registers over the sideband and over the main band of the same channel at the same time."""
+    die = Die(dut)
+    await die.power_up()
+    fixed = {a: v for a, (v, w) in AON.items() if v is not None and not w and a not in (0x25C,)}
+
+    async def side(c, rng):
+        pwr = 0
+        for _ in range(60):
+            if rng.random() < 0.3:
+                pwr = rng.getrandbits(32)
+                assert (await die.wr(c, 0x018, pwr))[0] == SC_OK
+            elif rng.random() < 0.3:
+                assert await die.aon(0x018, c) == pwr
+            elif rng.random() < 0.3:
+                v = rng.getrandbits(32)
+                assert await die.wr(c, REG_PLAY, v, mmio=1) == (SC_OK, 0)
+                assert await die.rd(c, REG_PLAY, mmio=1) == (SC_OK, v)
+            else:
+                a = rng.choice(list(fixed))
+                assert await die.aon(a, c) == fixed[a], hex(a)
+            await Timer(rng.randint(1, 200), "ns")
+
+    async def main(c, rng, going):
+        maddr = 0
+        while going():
+            if rng.random() < 0.2:
+                maddr = 0                           # it moves the registers for the other way: only 0 here
+                assert (await die.main_reg(c, 1, 0x010, maddr, mmio=0))[0] == 0
+            elif rng.random() < 0.3:
+                v = rng.getrandbits(32)
+                assert (await die.main_reg(c, 1, REG_KEEP, v))[0] == 0
+                assert await die.main_reg(c, 0, REG_KEEP) == (0, v)
+            else:
+                a = rng.choice(list(fixed))
+                assert await die.main_reg(c, 0, a, mmio=0) == (0, fixed[a]), hex(a)
+            await Timer(rng.randint(1, 100), "ns")
+
+    tasks = [cocotb.start_soon(side(c, die.rng)) for c in die.all]
+    others = [cocotb.start_soon(main(c, die.rng, lambda: not all(t.done() for t in tasks))) for c in die.all]
+    for t in tasks + others:
+        await t
     die.quiet_check()
 
 
@@ -618,9 +736,11 @@ async def test_heat(dut):
         await die.until(lambda: die.get("h_state", c) == ST_ERROR, 2000, f"link error of channel {c}", 10)
         assert die.get("h_cause", c) in (1, 2)
         assert (await die.aon(LINK, c)) & 0x7F == 0x2A, "the protocol layer has asked for it"
+        assert die.event(c, 4) == 1
     assert await die.aon(DIE) & 0xF == 0xF and die.one("temp_range") == 3 and die.one("cattrip")
-    # cool again: RESETBD_n brings everything back, the tables are still there
+    # cool again: CATTRIP stays high, the die is still off. RESETBD_n brings everything back, the tables are still there
     dut.tj.value = 100
+    await die.stays(lambda: die.one("cattrip") and die.one("temp_range") == 3, 3000, "CATTRIP during the shutdown", 10)
     await die.pulse_bd()
     await die.restart()
     assert die.one("ready") and not die.one("cattrip") and die.one("temp_range") == 0 and die.one("s_was_cold") == 0
@@ -676,6 +796,21 @@ async def test_power_down(dut):
     await die.pulse_bd()
     await die.restart()
     assert die.one("s_was_cold") == 0
+    # The word taken back, and a dip between two edges of the reference clock. The detector says nothing at all or not for long.
+    for dip in (False, True):
+        if dip:
+            await FallingEdge(dut.refclk)
+            dut.vdd_ok.value = 0
+            await Timer(1, "ns")
+            dut.vdd_ok.value = 1
+        else:
+            assert (await die.wr(0, VOLT_OK, 0))[0] == SC_OK
+        await die.until(lambda: not die.one("ready") and die.one("phy_mb_rst_n") == 0, 1000, f"held after {'a dip' if dip else 'the word of the host'}")
+        assert await die.aon(KEPT) == 0 and await die.aon(VOLT_OK) == 0
+        await die.volts_up()
+        await die.pulse_bd()
+        await die.restart()
+        assert die.one("s_was_cold") == full
     # the supplies fail in full work: everything is held at once, and the next start is a cold one
     for c in die.all:
         await die.works(c)

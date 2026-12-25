@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""온톨로지를 검사하고 결과 파일의 값을 채워 graph.json을 만든다.
+"""Check the ontology and write graph.json with the values filled in from the result files.
 
-  python ontology/build.py           graph.json을 쓰고 요구사항별 상태를 출력
-  python ontology/build.py --check   쓰지 않고 검사만. 오류가 있으면 종료 코드 1
+  python ontology/build.py           writes graph.json and prints the state of every requirement
+  python ontology/build.py --check   checks only, writes nothing. Exit code 1 if there is an error
 
-규칙
-  1. 모든 지표에는 증거가 있어야 한다. 측정·계산 지표의 값은 결과 파일에서만 온다.
-  2. 그 결과 파일은 증거로 연결된 검증 객체의 files에 들어 있어야 한다.
-  3. 연결의 양 끝은 schema.toml이 허용하는 유형이어야 한다.
+Rules
+  1. Every metric needs evidence. Measured and calculated values come from result files only.
+  2. That result file must be listed in `files` of the verification object that is linked as evidence.
+  3. Both ends of a link must have a type that schema.toml allows.
 """
 import hashlib
 import json
@@ -17,8 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARD = {"rtl", "gate", "layout"}                 # 설계를 실제로 돌려 얻은 값
-TOL = 0.01                                       # 목표의 1 % 이내면 도달로 본다
+HARD = {"rtl", "gate", "layout"}                 # values from actually running the design
+TOL = 0.01                                       # within 1 % of the target counts as reached
 
 schema = tomllib.loads((HERE / "schema.toml").read_text())
 raw = tomllib.loads((HERE / "objects.toml").read_text())
@@ -27,13 +27,13 @@ errors, pending = [], []
 objects = {}
 for kind, rows in raw.items():
     if kind not in schema["types"]:
-        errors.append(f"schema에 없는 유형: {kind}")
+        errors.append(f"type not in the schema: {kind}")
         continue
     for o in rows:
         if o["id"] in objects:
-            errors.append(f"id가 겹침: {o['id']}")
+            errors.append(f"id used twice: {o['id']}")
         objects[o["id"]] = o | {"type": kind}
-        errors += [f"{o['id']}: {f} 없음" for f in schema["types"][kind]["need"] if f not in o]
+        errors += [f"{o['id']}: {f} is missing" for f in schema["types"][kind]["need"] if f not in o]
 
 links = []
 for o in objects.values():
@@ -41,21 +41,21 @@ for o in objects.values():
         for to in o.get(name, []):
             t = objects.get(to)
             if t is None:
-                errors.append(f"{o['id']} -{name}-> {to}: 없는 객체")
+                errors.append(f"{o['id']} -{name}-> {to}: no such object")
             elif o["type"] not in rule["from"] or t["type"] not in rule["to"]:
-                errors.append(f"{o['id']} -{name}-> {to}: {o['type']}에서 {t['type']}로는 쓸 수 없는 연결")
+                errors.append(f"{o['id']} -{name}-> {to}: this link is not allowed from {o['type']} to {t['type']}")
             else:
                 links.append({"from": o["id"], "to": to, "link": name})
 
 
 def lookup(m):
-    """지표의 값을 결과 파일에서 찾는다. 조건에 맞는 줄이 정확히 하나여야 한다."""
+    """Find the value of a metric in its result file. Exactly one row must match the conditions."""
     path = ROOT / m["file"]
     if not path.exists():
         return None
     rows = [r for r in json.loads(path.read_text()) if all(r.get(k) == v for k, v in m.get("where", {}).items())]
     if len(rows) > 1:
-        errors.append(f"{m['id']}: 조건에 맞는 줄이 {len(rows)}개")
+        errors.append(f"{m['id']}: {len(rows)} rows match the conditions")
     if not rows:
         return None
     v = rows[0].get(m["field"], m.get("default"))
@@ -64,15 +64,15 @@ def lookup(m):
 
 for m in (o for o in objects.values() if o["type"] == "metric"):
     if not m.get("evidence"):
-        errors.append(f"{m['id']}: 증거가 없는 지표")
+        errors.append(f"{m['id']}: metric without evidence")
     if m["basis"] == "paper":
         if any(objects[e]["type"] != "source" for e in m.get("evidence", []) if e in objects):
-            errors.append(f"{m['id']}: 문헌값의 증거는 출처여야 함")
+            errors.append(f"{m['id']}: the evidence of a value from the literature must be a source")
     else:
         if "value" in m:
-            errors.append(f"{m['id']}: 측정·계산 지표에 값을 직접 적음")
+            errors.append(f"{m['id']}: the value of a measured or calculated metric was written by hand")
         if not any(m.get("file") in objects[e].get("files", []) for e in m.get("evidence", []) if e in objects):
-            errors.append(f"{m['id']}: {m.get('file')}이 연결된 검증의 files에 없음")
+            errors.append(f"{m['id']}: {m.get('file')} is not in files of the linked verification")
         m["value"] = lookup(m)
     if m["value"] is None:
         pending.append(m["id"])
@@ -87,38 +87,38 @@ for r in (o for o in objects.values() if o["type"] == "requirement"):
     ms = [o for o in objects.values() if o["type"] == "metric" and r["id"] in o["measures"] and not o.get("reference") and o["ok"] is not None]
     good = [m for m in ms if m["ok"]]
     if not ms:
-        r["status"] = "아직"
+        r["status"] = "open"
     elif not good:
-        r["status"] = "미달"
+        r["status"] = "missed"
     elif len(good) < len(ms):
-        r["status"] = "조건부"
+        r["status"] = "conditional"
     elif any(m["basis"] in HARD for m in good):
-        r["status"] = "확인"
+        r["status"] = "confirmed"
     else:
-        r["status"] = "계산만"
+        r["status"] = "calculated"
 
 for v in (o for o in objects.values() if o["type"] == "verification"):
     v["found"] = [{"file": f, "sha256": hashlib.sha256((ROOT / f).read_bytes()).hexdigest()[:12]} for f in v["files"] if (ROOT / f).exists()]
 for g in (o for o in objects.values() if o["type"] == "layout"):
     if not (ROOT / g["file"]).exists():
-        errors.append(f"{g['id']}: {g['file']} 없음")
+        errors.append(f"{g['id']}: {g['file']} is missing")
 
 if __name__ == "__main__":
     for r in (o for o in objects.values() if o["type"] == "requirement"):
-        print(f"{r['status']:4s} {r['name']}")
+        print(f"{r['status']:11s} {r['name']}")
         for m in objects.values():
             if m["type"] == "metric" and r["id"] in m["measures"]:
                 cond = " / ".join(objects[s]["name"] for s in m.get("under", []))
-                shown = "값 없음" if m["value"] is None else f"{m['value']:g} {m['unit']}"
-                print(f"       {'기준' if m.get('reference') else '도달' if m['ok'] else '모자람' if m['ok'] is False else '대기'}  {shown:14s} {m['name']}" + (f" [{cond}]" if cond else ""))
+                shown = "no value" if m["value"] is None else f"{m['value']:g} {m['unit']}"
+                print(f"       {'reference' if m.get('reference') else 'reached' if m['ok'] else 'short' if m['ok'] is False else 'waiting':9s}  {shown:14s} {m['name']}" + (f" [{cond}]" if cond else ""))
     count = {}
     for o in objects.values():
         count[o["type"]] = count.get(o["type"], 0) + 1
-    print("객체", count, "연결", len(links))
+    print("objects", count, "links", len(links))
     if pending:
-        print("값을 기다리는 지표:", ", ".join(pending))
+        print("metrics waiting for a value:", ", ".join(pending))
     for e in errors:
-        print("오류:", e)
+        print("error:", e)
     if "--check" not in sys.argv and not errors:
         graph = {"objects": list(objects.values()), "links": links, "types": {k: v["name"] for k, v in schema["types"].items()},
                  "link_names": {k: v["name"] for k, v in schema["links"].items()}, "tolerance": TOL}

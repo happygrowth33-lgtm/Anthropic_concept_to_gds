@@ -1,15 +1,16 @@
 // hbf_wr_pln: the planes. Takes them away from the read path, one job each, and gives them back.
 //
 //   page of hbf_wr_dir (go_*), erase of a job of hbf_blk (er_*), page of the tables (lp_*, the plane is only lent)
-//     -> a free plane: wr_busy up, 5 cycles, then wait for rd_lat = 0 and np_idle = 1
+//     -> a free plane: wr_busy up, WB_WAIT cycles, then wait for rd_lat = 0 and np_idle = 1
 //     -> erase (page 0 and jobs) -> hbf_wr_ld: load and program -> np_idle again: np_fail counts -> report
 //
 // How long a plane is away from the read path: only TAKE planes at a time are taken without working yet, so none waits
-// longer than for the loads of the others (32 cycles each). The plane goes back in the cycle after the array is done,
+// longer than for the loads of TAKE - 1 others (32 cycles each). The plane goes back in the cycle after the array is done,
 // before the report; only the one of a page 0 stays until hbf_wr_dir says so (rel_*), because the read path may not see
-// the block between its erase and the answer to DONE. Then it is left alone for 64 to 96 cycles, so that reads that
-// wait for it have their turn between two programs. A plane whose reads do not come to an end in 2**GIVE to 2**(GIVE+1)
-// cycles is given up for now and tried again later: others go first.
+// the block between its erase and the answer to DONE. Then it is left alone for 64 to 96 cycles. If a read waits for it by
+// then (rd_pend), it is left alone until a sense has begun there: in a channel that is throttled many others may stand
+// before that read. But not longer than 3 to 4 times 2**TURN cycles, so writes go on, too. A plane whose reads do not come
+// to an end in 2**GIVE to 2**(GIVE+1) cycles is given up for now and tried again later: others go first.
 //
 // Pages and erases of jobs take turns if both want a plane. Each plane is a small state machine; one step at a time is
 // done for all that need a shared resource (counters, memory, loader): 4 cycles per step, some 5 steps per page.
@@ -23,7 +24,9 @@ module hbf_wr_pln
     parameter int UN_LG  = 6,
     parameter int TAKE   = 4,                   // planes that are taken and do not work yet
     parameter int WAIT   = 8,                   // pages behind OPEN that have not begun: they can not be given up any more
-    parameter int GIVE   = 12
+    parameter int WB_WAIT = 5,                  // cycles from wr_busy to the first look at rd_lat, 5 at least
+    parameter int GIVE   = 12,
+    parameter int TURN   = 16
 ) (
     input  wire                             clk,
     input  wire                             rst_n,
@@ -62,6 +65,7 @@ module hbf_wr_pln
     // read path, core dies
     output logic [(1<<PL_LG)-1:0]           wr_busy,
     input  wire  [(1<<PL_LG)-1:0]           rd_lat,
+    input  wire  [(1<<PL_LG)-1:0]           rd_pend,        // reads wait for the plane or use it
     input  wire  [(1<<PL_LG)-1:0]           np_idle,
     input  wire  [(1<<PL_LG)-1:0]           np_fail,
 
@@ -96,6 +100,8 @@ module hbf_wr_pln
     output logic [31:0]                     st_erases
 );
     localparam int NP = 1 << PL_LG;
+    localparam int SW = $clog2(WB_WAIT + 3);
+    localparam logic [SW-1:0] LOOK = SW'(WB_WAIT), LOST = SW'(WB_WAIT + 2);
     typedef logic [PL_LG-1:0] plane_t;
     typedef struct packed {
         logic [UN_LG-1:0]   unit;
@@ -120,21 +126,25 @@ module hbf_wr_pln
     // ------------------------------------------------------------ per plane
     pst_t  [NP-1:0]         st;
     kind_t [NP-1:0]         kd;
-    logic  [NP-1:0][2:0]    sub;                // cycles or ticks in P_TAKE and P_REST. P_GOT: 0 if the plane was kept
+    logic  [NP-1:0][SW-1:0] sub;                // cycles or ticks in P_TAKE and P_REST. P_GOT: 0 if the plane was kept
     logic  [NP-1:0]         own;
     logic  [NP-1:0]         pu, pz;             // a page is here, and it is a page 0
     logic  [NP-1:0]         pe;                 // a job wants an erase
     logic  [NP-1:0]         jl;                 // the last one was a job
     logic  [NP-1:0]         bad;
     logic  [NP-1:0]         job;                // the next one is a job
-    logic  [NP-1:0]         lat_q, idl_q, fl_q;
+    logic  [NP-1:0]         had;                // P_REST: the reads have had their turn
+    logic  [NP-1:0]         nw;                 // taken, but nothing has begun there yet
+    logic  [NP-1:0]         lat_q, pnd_q, idl_q, fl_q;
     assign wr_busy = own;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             lat_q <= '1;
+            pnd_q <= '0;
             idl_q <= '0;
         end else begin
             lat_q <= rd_lat;
+            pnd_q <= rd_pend;
             idl_q <= np_idle;
         end
     always_ff @(posedge clk) fl_q <= np_fail;
@@ -144,7 +154,8 @@ module hbf_wr_pln
     logic [5:0]             any;
     logic                   can_pg, can_er, can_tk, after;
     logic                   lend_on;            // a plane is lent, or being taken for that
-    plane_t                 lnp;
+    plane_t                 lnp, lnp_n;         // this one,
+    logic                   lsame;              // and it is still wanted
     logic                   lrq, lend_rq, back_rq;
     always_comb
         for (int p = 0; p < NP; p++) begin
@@ -155,7 +166,7 @@ module hbf_wr_pln
             rq[O_END][p]     = st[p] == P_END && !(bad[p] && we_valid);
             rq[O_TAKE][p]    = st[p] == P_FREE && (pu[p] || pe[p]) && can_tk && (job[p] || pz[p] ? can_er : can_pg && !after)
                                && !(lrq && lp_plane == plane_t'(p));
-            rq[O_GIVE][p]    = st[p] == P_TAKE && sub[p] == 3'd7;
+            rq[O_GIVE][p]    = st[p] == P_TAKE && sub[p] == LOST;
         end
     // a page 0 whose erase is done waits for the loader: no new planes for programs until it is served
     logic [NP-1:0]          aft;
@@ -175,18 +186,22 @@ module hbf_wr_pln
     logic [$clog2(WAIT+3)-1:0] n_wait;
     hbf_rr #(.N(NP)) u_rr (.clk, .rst_n, .req(rq[op < O_LEND ? op : O_LOAD]), .any(rr_any), .idx(rr_idx),
                            .done(act && op == O_TAKE), .done_idx(ix));
-    assign lend_rq = lrq && !lend_on;
-    assign back_rq = lend_on && !lrq;
+    assign back_rq = lend_on && !lsame;                             // it is over, or the next loan is another plane
+    assign lnp_n   = act && op == O_LEND ? ix : lnp;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             est   <= E_PICK;
             any   <= '0;
             after <= 1'b0;
             lrq   <= 1'b0;
+            lsame <= 1'b0;
+            lend_rq <= 1'b0;
         end else begin
             for (int i = 0; i < 6; i++) any[i] <= |rq[i];
             after <= |aft;
             lrq   <= lp_req;
+            lsame <= lp_req && lp_plane == lnp_n;
+            lend_rq <= lrq && !lend_on && st[lp_plane] == P_FREE;       // until then the others go on, and nothing new begins there
             case (est)
             E_PICK:  if (any != '0 || lend_rq || back_rq) est <= E_SEL;
             E_SEL:   est <= E_RD;
@@ -225,8 +240,8 @@ module hbf_wr_pln
         O_LOAD, O_AFTER: act = act && ld_ready;
         O_ERASE:         act = act && ec_ready;
         O_TAKE:          act = act && tk_ok;
-        O_LEND:          act = act && !lend_on && (s_st == P_FREE || s_st == P_REST);
-        O_BACK:          act = act && lend_on;
+        O_LEND:          act = act && !lend_on && s_st == P_FREE;
+        O_BACK:          act = act && back_rq;      // it may be wanted again by now
         default: ;
         endcase
     end
@@ -238,17 +253,18 @@ module hbf_wr_pln
     assign ec_phys  = q.phys;
 
     // ------------------------------------------------------------ the planes themselves
-    logic [GIVE-1:0]        pre;
-    logic                   tick_s, tick_l;     // every 32 cycles, every 2**GIVE
+    logic [TURN-1:0]        pre;
+    logic                   tick_s, tick_l, tick_x;     // every 32 cycles, 2**GIVE, 2**TURN
     logic [1:0]             wt;
     logic [1:0][PL_LG-1:0]  wt_p;
     assign tick_s = &pre[4:0];
-    assign tick_l = &pre;
+    assign tick_l = &pre[GIVE-1:0];
+    assign tick_x = &pre;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             pre     <= '0;
             wt      <= '0;
-            {own, pu, pz, pe, jl} <= '0;
+            {own, pu, pz, pe, jl, had, nw} <= '0;
             lend_on <= 1'b0;
             lp_gnt  <= 1'b0;
             for (int p = 0; p < NP; p++) begin
@@ -260,24 +276,29 @@ module hbf_wr_pln
             pre <= pre + 1'b1;
             wt  <= wc_taken;
             for (int p = 0; p < NP; p++) begin
+                had[p] <= st[p] == P_REST && (had[p] || lat_q[p]);
                 case (st[p])
                 P_TAKE:
-                    if (sub[p] < 3'd5) sub[p] <= sub[p] + 1'b1;
-                    else if (sub[p] != 3'd7) begin
+                    if (sub[p] < LOOK) sub[p] <= sub[p] + 1'b1;
+                    else if (sub[p] != LOST) begin
                         if (!lat_q[p] && idl_q[p]) st[p] <= P_GOT;
                         else if (tick_l)           sub[p] <= sub[p] + 1'b1;
                     end
-                P_CMD: if (wt[p % 2] && wt_p[p % 2] == plane_t'(p)) st[p] <= P_RUN;
+                P_CMD:
+                    if (wt[p % 2] && wt_p[p % 2] == plane_t'(p)) begin
+                        st[p] <= P_RUN;
+                        nw[p] <= 1'b0;
+                    end
                 P_RUN:
                     if (idl_q[p]) begin
                         st[p] <= P_END;
                         if (kd[p] == K_JOB || !pz[p]) own[p] <= 1'b0;
                     end
                 P_REST:
-                    if (tick_s) begin
-                        sub[p] <= sub[p] + 1'b1;
-                        if (sub[p] == 3'd2) st[p] <= P_FREE;
-                    end
+                    if (sub[p] < SW'(3)) begin
+                        if (tick_s) sub[p] <= sub[p] + 1'b1;
+                    end else if (!pnd_q[p] || had[p] || sub[p] == SW'(7)) st[p] <= P_FREE;
+                    else if (tick_x) sub[p] <= sub[p] + 1'b1;
                 default: ;
                 endcase
                 if (er_valid && er_ready && er_plane == plane_t'(p)) pe[p] <= 1'b1;
@@ -318,6 +339,7 @@ module hbf_wr_pln
                     st[ix]  <= P_TAKE;
                     sub[ix] <= '0;
                     own[ix] <= 1'b1;
+                    nw[ix]  <= op == O_TAKE;
                     kd[ix]  <= op == O_LEND ? K_LEND : t_kd;
                     if (op == O_LEND) lend_on <= 1'b1;
                 end
@@ -325,33 +347,37 @@ module hbf_wr_pln
                     st[ix]  <= P_REST;
                     sub[ix] <= '0;
                     own[ix] <= 1'b0;
+                    nw[ix]  <= 1'b0;
                     if (s_kd == K_LEND) lend_on <= 1'b0;
                 end
                 endcase
-            lp_gnt <= lend_on && lrq && st[lnp] == P_GOT;
+            lp_gnt <= lend_on && lsame && st[lnp] == P_GOT;
         end
     always_ff @(posedge clk) begin
         wt_p <= wc_plane;
         for (int p = 0; p < NP; p++) if (st[p] == P_RUN && idl_q[p]) bad[p] <= fl_q[p];
-        if (act && op == O_LEND) lnp <= ix;
+        lnp <= lnp_n;
     end
 
     // ------------------------------------------------------------ how many
-    logic ended, given;
+    typedef logic [$clog2(TAKE+1)-1:0] nt_t;
+    logic       ended, given;
+    logic [1:0] begun;                          // of this channel a plane that was counted in n_take works now
     assign ended = act && op == O_END;
     assign given = act && op == O_GIVE;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             {n_prog, n_er, n_take, n_wait} <= '0;
             {can_pg, can_er, can_tk, pl_room} <= '0;
+            begun <= '0;
             idle <= 1'b0;
         end else begin
             if ((act && op == O_TAKE && t_kd == K_PROG) || (act && op == O_AFTER))              n_prog <= n_prog + 1'b1;
             else if ((ended || given) && s_kd == K_PROG)                                        n_prog <= n_prog - 1'b1;
             if ((act && op == O_TAKE && t_kd != K_PROG) || (act && op == O_ERASE && !s_new))     n_er <= n_er + 1'b1;
             else if ((ended || given) && (s_kd == K_ERASE || s_kd == K_JOB))                    n_er <= n_er - 1'b1;
-            if (act && op == O_TAKE)                                                            n_take <= n_take + 1'b1;
-            else if ((given && s_kd != K_LEND) || (act && (op == O_LOAD || (op == O_ERASE && s_new)))) n_take <= n_take - 1'b1;
+            for (int c = 0; c < 2; c++) begun[c] <= wt[c] && nw[wt_p[c]];
+            n_take <= n_take + nt_t'(act && op == O_TAKE) - nt_t'(given && s_kd != K_LEND) - nt_t'(begun[0]) - nt_t'(begun[1]);
             if (go_valid != (act && (op == O_LOAD || (op == O_ERASE && s_kd == K_ERASE))))
                 n_wait <= go_valid ? n_wait + 1'b1 : n_wait - 1'b1;
             can_pg  <= n_prog < lim_pg;
@@ -414,6 +440,7 @@ module hbf_wr_pln
     a_own:  assert property (@(posedge clk) disable iff (!rst_n) act && (op == O_LOAD || op == O_AFTER || op == O_ERASE) |-> own[ix] && s_st == P_GOT);
     a_end:  assert property (@(posedge clk) disable iff (!rst_n) act && op == O_END |-> s_st == P_END);
     a_cnt:  assert property (@(posedge clk) disable iff (!rst_n) idle |-> n_prog == '0 && n_er == '0 && n_take == '0 && n_wait == '0);
+    a_take: assert property (@(posedge clk) disable iff (!rst_n) $countones(nw) <= TAKE) else $error("too many planes taken in advance");
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

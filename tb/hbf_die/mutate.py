@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Plant bugs in a copy of the die level, one at a time; the tests of run.py rst and func must catch every one.
+
+  python tb/hbf_die/mutate.py         all of them, with three channels
+  ONLY=<regular expression>           bugs with matching names; KEEP=1 with the copy that is already built
+
+The copy is built once for each of the two benches, with all bugs in it. A plusarg, +bug=<number>, switches one of them on;
+with none the copy must pass all tests, which is run first. For each bug the test that ought to find it runs first, then, if it
+does not, all the others with two seeds. A complete run is kept in results/hbf_die_bugs.json.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_die")) / "mutants"
+OUT = Path(os.environ.get("RESULTS", ROOT / "results"))
+NCH = "NCH=3"
+SWITCH = """
+package hbf_bug;
+    function automatic int from_plusarg();
+        int k;
+        return $value$plusargs("bug=%d", k) != 0 ? k : 0;
+    endfunction
+    int n = from_plusarg();
+endpackage
+"""
+BUGS = [  # name, file, text with the part to be broken between the marks, what stands there instead, test to begin with
+    # hbf_rst
+    ("start without RESETBD_n", "hbf_rst.sv", "seen   <= volt_ok && «(seen || !good[0])»;", "1'b1", "test_rst_pins"),
+    ("spikes on the pins count", "hbf_rst.sv", "else if («n == ($clog2(FILTER))'(FILTER - 1)») begin", "1'b1", "test_rst_pins"),
+    ("reset before the answer has left", "hbf_rst.sv", "st   <= S_ANSWER; left <= «CNT_W'(T_ANSWER)»;", "'0", "test_rst_types"),
+    ("type looked at when the wait is over", "hbf_rst.sv", "case («kind»)", "rq_type[c]", "test_rst_pairs"),
+    ("weaker request replaces the one that waits", "hbf_rst.sv", "kind_nx <= «pend && st != S_RUN && kind_nx > rq_type[c]» ?", "1'b0", "test_rst_pairs"),
+    ("type taken before all its bits are there", "hbf_rst.sv", "assign request = «req_q == 2'b01» &&", "rq_valid[c] && !req_q[0]", "test_rst_types"),
+    ("type 01 does not wait for the commands", "hbf_rst.sv", "S_DRAIN: if («quiet[c] || over») begin", "1'b1", "test_rst_types"),
+    ("type 01 waits for ever", "hbf_rst.sv", "S_DRAIN: if (quiet[c] «|| over») begin", "", "test_rst_types"),
+    ("link reset under commands that never end", "hbf_rst.sv", "part <= «quiet[c] ? P_LINK  : P_CH»;", "P_LINK", "test_rst_types"),
+    ("request during a reset forgotten", "hbf_rst.sv", "«if (request) pend <= 1'b1;»", "if (request && st == S_RUN) pend <= 1'b1;", "test_rst_pairs"),
+    ("old request survives the pin", "hbf_rst.sv", "«if (bd_off) pend <= 1'b0;»", "", "test_rst_random"),
+    ("channel reset while still connected", "hbf_rst.sv", "part <= P_CH;  on <= «~P_CH»;  why <= C_CH;", "'1", "test_rst_types"),
+    ("RESETSB_n hits running channels", "hbf_rst.sv", "sb_off  <= !good[1];\n            sb_left <= «SB_W'(T_OFF)»;", "'0", "test_rst_pins"),
+    ("connected while the reset still lasts", "hbf_rst.sv", "if («left == CNT_W'(T_CUT)») on <= '1;", "1'b1", "test_rst_types"),
+    ("reset told before it has happened", "hbf_rst.sv", "«rst_n <= rst_n & ~part;»", "rst_n <= rst_n & ~part; cause[c] <= why;", "test_rst_clock"),
+    ("reset that no clock edge has seen", "hbf_rst.sv", "S_RESET: if («(part & part_rst_n[c]) != '0») left", "1'b0", "test_rst_clock"),
+    # hbf_aon
+    ("READY waits for a broken channel", "hbf_aon.sv", "(booted || late || &(up «| bad»));", "", "test_ready"),
+    ("READY waits for a silent channel", "hbf_aon.sv", "(booted «|| late» || &(up | bad));", "", "test_ready"),
+    ("READY without any channel", "hbf_aon.sv", "(ready || (booted «&& |up»));", "", "test_ready"),
+    ("READY falls with one channel", "hbf_aon.sv", "<= !bd_off && «(ready || (booted && |up))»;", "&up", "test_ready"),
+    ("CATTRIP during the start", "hbf_aon.sv", "cattrip    <= !bd_off && «booted» && hot;", "1'b1", "test_heat"),
+    ("CATTRIP falls at the shutdown", "hbf_aon.sv", "assign hot  = |(ch_cattrip & «~ch_off»);", "~ch_off & ~shutdown", "test_heat"),
+    ("one MADDR for all channels", "hbf_aon.sv", "maddr[«turn»] <= {wd[31:12], 12'd0};", "CH_W'(0)", "test_maddr"),
+    ("the host's word outlives the supplies", "hbf_aon.sv", "if («vdd_q && !vdd_ok»)  ", "1'b0", "test_rst_tables"),
+    ("tables believed after a loss of power", "hbf_aon.sv", "if («!vdd_ok ||» (volt_bit && wr", "", "test_rst_tables"),
+    ("tables believed after the host's word was taken back", "hbf_aon.sv", "if («volt_ok && !bd_off») kept <=", "1'b1", "test_rst_tables"),
+    ("tables of a running channel declared lost", "hbf_aon.sv", "if («!ch_rst_n[c]») cold[c] <= !kept[c];", "1'b1", "test_power_up"),
+    ("state of a channel in reset still counts", "hbf_aon.sv", "assign bad   = fatal «& ~ch_off»;", "", "test_ready"),
+    # hbf_sbreg
+    ("damaged packet carried out", "hbf_sbreg.sv", "if («!sound ||» !sb_is_req(h.op)) begin", "", "test_sideband_packets"),
+    ("poisoned data written", "hbf_sbreg.sv", "(cfg || h.op[2:1] == 2'b00) && «!h.ep» &&", "1'b1", "test_sideband_packets"),
+    ("other address space answered", "hbf_sbreg.sv", "&& «h.addr[23:20] == SB_SPACE»", "1'b1", "test_sideband_packets"),
+    ("crooked address answered", "hbf_sbreg.sv", "&& !(«wide && h.addr[2]»)", "1'b0", "test_sideband_packets"),
+    ("byte enables ignored", "hbf_sbreg.sv", "assign part   = «wr && be != 4'hF»;", "1'b0", "test_sideband_packets"),
+    ("byte enables of the low half for both", "hbf_sbreg.sv", "assign be     = «high ? h.be[7:4] : h.be[3:0]»;", "h.be[3:0]", "test_sideband_packets"),
+    ("flags cleared by a write beside them", "hbf_sbreg.sv", "«if (wr && !cfg && sb_addr[11:0] == hbf_csr_pkg::A_ISTAT) keep    = '0;»", "",
+     "test_sideband_packets"),
+    ("CES cleared by a write beside it", "hbf_sbreg.sv", "«if (wr && !cfg && sb_addr[11:0] == hbf_csr_pkg::A_TMON)  keep[0] = 1'b1;»", "", "test_heat"),
+    ("MADDR not looked at", "hbf_sbreg.sv", ": «h.addr[19:12] == maddr»);", "1'b1", "test_maddr"),
+    ("late answer taken for the next one", "hbf_sbreg.sv", "else if (m_req && lim == LIM_W'(CSR_LIMIT)) stuck <= «1'b1»;", "1'b0", "test_silent_registers"),
+    ("no limit for the registers of the channel", "hbf_sbreg.sv", "|| c_sb_ack «|| lim == LIM_W'(CSR_LIMIT)»);", "", "test_silent_registers"),
+    ("interrupt never repeated", "hbf_sbreg.sv", "if (lvl != sent «|| rep == REP_W'(IRQ_REPEAT - 1)») due <= 1'b1;", "", "test_interrupt"),
+    ("answer for the main band given to the sideband", "hbf_sbreg.sv", "assign t_ack  = as == A_GAP && «!a_main»;", "1'b1", "test_both_ways"),
+    ("second answer while the first one waits", "hbf_sbreg.sv", "default: if (t_done «&& !t_irq») ts <= T_IDLE;", "", "test_sideband_packets"),
+    # hbf_sbreg_mux, both ends
+    ("credits owed by an adapter in reset are lost", "hbf_sbreg_mux.sv", "+ CRD_W'(a_crd) + «(adp_on ? '0 : owed)» -", "'0", "test_link_error_early"),
+    ("sends without a credit", "hbf_sbreg_mux.sv", "assign go     = !busy && «crd != '0» && (a_any || t_any);", "1'b1", "test_sideband_packets"),
+    ("packet for an adapter in reset stays", "hbf_sbreg_mux.sv", "assign free    = x_any && (mine ? x_pop : «!adp_on»);", "1'b0", "test_link_error_early"),
+    ("rest of a cut packet put before the next", "hbf_sbreg_mux.sv", "«a_n <= '0;\n                if (!(busy && !own)) begin a_wp <= '0; a_rp <= '0; end»", "",
+     "test_link_error_early"),
+    # hbf_sbreg_host
+    ("completion of an older access taken", "hbf_sbreg_host.sv", "sb_is_cpl(x.op) «&& x.tag == tag» && st != H_IDLE;", "", "test_silent_registers"),
+    # hbf_base_die_fdi, both ends
+    ("adapter in reset shown to the link", "hbf_base_die_fdi.sv", "else if (st == K_HOLD && sts == ST_RESET) pl_state_sts = «ST_RETRAIN»;", "ST_RESET", "test_bucr"),
+    ("link not stopped before the reset", "hbf_base_die_fdi.sv", "pl_stallreq      = «last == ST_ACTIVE»;", "1'b0", "test_bucr"),
+    ("LinkError in the last cycle of a reset forgotten", "hbf_base_die_fdi.sv", "st == K_PASS ? adp_on : «st == K_HOLD && sts != ST_RESET») last <= sts;", "1'b0",
+     "test_link_error_early"),
+    ("LinkError before Active forgotten", "hbf_base_die_fdi.sv", "if (sts == ST_ACTIVE «|| sts == ST_ERROR») used <= 1'b1;", "", "test_link_error_early"),
+    # hbf_base_die_ch
+    ("answers of the old session kept", "hbf_base_die_ch.sv", "assign flush = «gate == G_FLUSH»;", "1'b0", "test_link_error"),
+    ("quiet with commands under way", "hbf_base_die_ch.sv", "default: if («!flushing») gate <= G_SHUT;", "1'b1", "test_bucr_with_commands"),
+    ("shutdown not shown to the host", "hbf_base_die_ch.sv", ".lp_linkerror(l_linkerror «|| c_shutdown»),", "", "test_heat"),
+    ("link error not told", "hbf_base_die_ch.sv", "now[i + 2] = e_state == FDI_ERROR && e_state_q != FDI_ERROR && «e_cause == 3'(i)»;", "1'b0", "test_link_error"),
+    # hbf_base_die
+    ("short dip of the supplies not seen", "hbf_base_die.sv", ".d(«vdd_held»), .q(supplies));", "vdd_ok", "test_power_down"),
+    ("reset of the neighbour", "hbf_base_die.sv", ".ch_rst_n(«ch_rst_n[c]»),", "ch_rst_n[0]", "test_bucr"),
+    ("tables of the neighbour", "hbf_base_die.sv", ".cold(«cold[c]»),", "cold[0]", "test_random"),
+    # hbf_sync*
+    ("number read while it changes", "hbf_sync_bus.sv", "if («d_req != d_req_q») d_q <= «»s_hold;", "1'b1", "test_heat"),
+    ("next change before the last one is seen", "hbf_sync_bus.sv", "end else if («s_req == s_ack» && s_hold != s_d) begin", "1'b1", "test_heat"),
+    ("request copied while it changes", "hbf_sync_req.sv", "if («!s_busy») s_hold <= s_q;", "1'b1", "test_always_on_registers"),
+]
+
+
+def switched(k, good, bad):
+    """Text that behaves as `bad` with bug k switched on, otherwise as `good`."""
+    on = f"hbf_bug::n == {k}"
+    if good.rstrip().endswith((";", "end")):
+        return f"if ({on}) begin {bad} end else begin {good} end"
+    if good.startswith(("&& ", "|| ", "& ", "| ")):                             # a term that is left out
+        op, term = good.split(" ", 1)
+        none = ("1'b1" if op[0] == "&" else "1'b0") if len(op) == 2 else f"{{$bits({term}){{1'b{int(op == '&')}}}}}"
+        return f"{op} ({on} ? {none} : ({term}))"
+    if good.endswith("||"):
+        return f"({on} ? 1'b0 : ({good[:-2]})) ||"
+    return f"({on} ? ({bad}) : ({good}))"
+
+
+def render(text, a, b, edits):
+    """text[a:b] with the edits that lie in it; an edit may stand inside another one."""
+    out, edits = "", sorted((e for e in edits if a <= e[0] and e[1] <= b), key=lambda e: (e[0], -e[1]))
+    while edits:
+        x, y, k, bad = edits[0]
+        inside = [e for e in edits[1:] if e[0] < y]
+        assert all(e[1] <= y for e in inside), f"bugs {k} and {inside[0][2]} cross"
+        out += text[a:x] + switched(k, render(text, x, y, inside), bad)
+        a, edits = y, [e for e in edits[1:] if e[0] >= y]
+    return out + text[a:b]
+
+
+def plant():
+    """Copy of the sources with a switch around every place."""
+    shutil.rmtree(WORK, ignore_errors=True)
+    (WORK / "rtl").mkdir(parents=True)
+    shutil.copytree(ROOT / "rtl/hbf", WORK / "rtl/hbf", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "tb/hbf_die", WORK / "tb/hbf_die", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(ROOT / "rtl/ram_1r1w.sv", WORK / "rtl")
+    (WORK / "third_party").symlink_to(ROOT / "third_party")
+    edits = {}
+    for k, (name, file, where, bad, _) in enumerate(BUGS, 1):
+        where = where.replace("«»", "")
+        head, good, tail = re.split("[«»]", where)
+        text = (ROOT / "rtl/hbf" / file).read_text()
+        assert text.count(head + good + tail) == 1, f"{name}: pattern found {text.count(head + good + tail)} times"
+        at = text.index(head + good + tail) + len(head)
+        edits.setdefault(file, []).append((at, at + len(good), k, bad))
+    for file, es in edits.items():
+        text = (ROOT / "rtl/hbf" / file).read_text()
+        (WORK / "rtl/hbf" / file).write_text(render(text, 0, len(text), es))
+    f = WORK / "rtl/hbf/hbf_sync.sv"                                            # read before all others, by both benches
+    f.write_text(SWITCH + f.read_text())
+
+
+def run(kind, **env):
+    p = subprocess.run([sys.executable, str(WORK / "tb/hbf_die/run.py"), kind, NCH], cwd=WORK, capture_output=True, text=True,
+                       env={"JOBS": "1", **os.environ, "BUILD_ROOT": str(WORK / "build"), "RESULTS": str(WORK / "results"), "STOP": "1", **env}, timeout=3600)
+    return p.returncode, p.stdout + p.stderr
+
+
+def verdict(out):
+    """Which test has failed, and by what."""
+    failed = re.findall(r"^(?:rst|func): .*failed: (\w+)", out, re.M)
+    why = re.findall(r"Assertion failed in \S+: (.*)", out)[:1] or re.findall(r"AssertionError: (.*)", out)[:1] or ["?"]
+    return f"{failed[0]}: {why[0][:110]}" if failed and failed[0] != "none" else ""
+
+
+def main():
+    if not os.environ.get("KEEP"):
+        plant()
+    for kind in ("rst", "func"):
+        if not os.environ.get("KEEP"):
+            rc, out = run(kind, BUILD_ONLY="1")
+            assert rc == 0, out[-3000:]
+        rc, out = run(kind, REUSE="1", PLUS="+bug=0")
+        assert rc == 0, f"{kind}: the copy without a bug fails: " + verdict(out)
+        print(f"{kind}: no bug, all tests pass", flush=True)
+    todo = [(k, b) for k, b in enumerate(BUGS, 1) if re.search(os.environ.get("ONLY", ""), b[0])]
+    result, missed = {}, []
+    for k, (name, *_, first) in todo:
+        rc, out = run("rst" if first.startswith("test_rst") else "func", REUSE="1", PLUS=f"+bug={k}", TESTCASE=first)
+        for kind in ("rst", "func"):
+            if rc == 0:
+                rc, out = run(kind, REUSE="1", PLUS=f"+bug={k}", SEED="1-2")
+        result[name] = verdict(out) if rc else "NOT FOUND"
+        missed += [] if rc else [name]
+        print(f"{k:3d} {name}: {result[name]}", flush=True)
+    print(f"{len(todo) - len(missed)} of {len(todo)} found{'; missed: ' + ', '.join(missed) if missed else ''}")
+    if "ONLY" not in os.environ:
+        OUT.mkdir(exist_ok=True)
+        (OUT / "hbf_die_bugs.json").write_text(json.dumps({"command": "python tb/hbf_die/mutate.py", "planted": len(todo), "found": len(todo) - len(missed),
+                                                           "bugs": result}, indent=1) + "\n")
+    return len(missed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

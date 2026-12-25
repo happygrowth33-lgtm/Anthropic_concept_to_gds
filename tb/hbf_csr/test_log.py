@@ -124,10 +124,10 @@ class LogBench(Bench):
         # the source is written into three bits of the physical block, so that the model can tell who has sent it
         self.event(src, kind, r.randrange(16), r.randrange(8), r.randrange(8), SRC[src] << 4 | r.randrange(16), self.any_page())
 
-    def random_page(self, bad=0.5):
+    def random_page(self, bad=0.5, ch=None):
         r = self.rng
         lost = r.random() < bad
-        self.page(r.randrange(2), self.any_page(), r.randrange(3, 8) if lost else r.randrange(5), r.randrange(8),
+        self.page(r.randrange(2) if ch is None else ch, self.any_page(), r.randrange(3, 8) if lost else r.randrange(5), r.randrange(8),
                   int(lost or r.random() < 0.2), int(r.random() < 0.1))
 
     def some(self, n, bad=0.5):
@@ -215,7 +215,7 @@ async def all_at_once(dut):
     await b.start()
     await b.write(0x378, 0x7FF)
     b.log.kinds = 0x7FF
-    b.set(p_ev=0, lk_gap=1)
+    b.set(p_ev=0, lk_gap=1, pe_both=1)
     for turn in range(12):
         b.set(run=1)
         for i in range(16):
@@ -290,6 +290,11 @@ async def smart_log(dut):
         b.set(**{k: v for k, v in s.items() if k != "en"}, st_units=raw[0], st_pages=raw[1], st_erases=raw[2])
         await ClockCycles(dut.clk, 20)
         await b.feed()
+        b.set(pe_both=1)                                # two pages in one cycle, of the same kind or not
+        for i in range(24):
+            b.random_page(0.5, i & 1)
+        await b.feed()
+        b.set(pe_both=0)
         top = max(top, s["st_tj"])
         n = b.log.n
         before = int(dut.cyc.value)
@@ -424,6 +429,26 @@ async def telemetry(dut):
         top = tj
     w = await b.read_log(3, 16)
     assert sorted(w[::16]) == list(range(5, 21))
+    # wishes close together, between events of all sources: each is followed by a snapshot that begins after it, 8 cycles
+    # before its cause
+    b.set(p_ev=0)
+    b.lines["C"].clear()
+    b.lines["Y"].clear()
+    for d in range(120):
+        for s in SRC:
+            for i in range(4):
+                b.event(s, "PROG")
+        await ClockCycles(dut.clk, 14)
+        b.sb(1, 0x37C, 1)
+        await ClockCycles(dut.clk, d // 8)
+        b.reg_wr(d & 3, 0x37C, 1)
+        await ClockCycles(dut.clk, 160)
+    await b.quiet()
+    asked = [int(x[0]) for x in b.lines["Y"]]
+    done = [int(x[0]) for x in b.lines["C"] if int(x[1], 16) >> 14]
+    assert len(asked) == 240 and all(any(t + 8 <= u < t + 60 for u in done) for t in asked)
+    assert sum(any(u - 7 <= t < u for u in done) for t in asked) > 10, "no wish while a snapshot is taken"
+    assert await b.reg(0x388) == 20 + len(done)
 
 
 @cocotb.test()
@@ -490,12 +515,16 @@ async def interrupt(dut):
     assert await b.reg(0x370) == 1 | 1 << 1 | 1 << 4
     # events and clears without order: what stands in the end is what has come since the last clear, and in its cycle
     b.set(pe_gap=32, run=1, shst=0, fatal=0)
-    same = 0
-    for turn in range(120):
+    same = last = 0
+    for turn in range(240):
         b.lines["C"].clear()
         b.lines["I"].clear()
         await b.write(0x370, 0x7FFF)
-        for i in range(12):
+        if turn & 1:                                    # one of each; they meet if the event comes 3 cycles later
+            b.sb(1, 0x370, 1 << 2)
+            await ClockCycles(dut.clk, b.rng.randrange(8))
+            b.event("we", "PROG")
+        for i in range(0 if turn & 1 else 12):
             what = b.rng.randrange(4)
             if what < 2:
                 b.sb(1, 0x370, b.rng.choice([0x7FFF, 1 << 2, 1 << 8 | 1 << 2]))
@@ -512,8 +541,9 @@ async def interrupt(dut):
             model = model | bits if setting else model & ~bits
         times = [t for t, k, _ in log]
         same += len(times) - len(set(times))
+        last += log[-1][0] == log[-2][0]
         assert await b.reg(0x370) == model
-    assert same > 3, "no clear in the cycle of a cause"
+    assert same > 3 and last > 3, "no clear in the cycle of a cause"
 
 
 @cocotb.test()
@@ -528,10 +558,15 @@ async def read_while_it_is_written(dut):
             b.event("we", "PROG", i & 15, i >> 4 & 7, 0, turn, turn << 12 | i)
         got = []
         while int(dut.n_ev.value) or b.push_q:
+            assert len(got) < 2_000, "events are not taken"
             c = [b.cmd(p, False, 1 << 8 | 4, 2, 15) for p in (0, 1)] + [b.cmd(2, False, 4, 2, 1)]
-            while not all(x.done for x in c):
+            for _ in range(500):
                 await ClockCycles(dut.clk, 20)
                 await b.sync()
+                if all(x.done for x in c):
+                    break
+            else:
+                raise AssertionError("logs are not answered")
             got += c[:2]
             smart = b.words(c[2])
             assert smart[14] >= turn * 200

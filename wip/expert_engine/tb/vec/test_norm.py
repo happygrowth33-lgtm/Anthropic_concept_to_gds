@@ -8,7 +8,7 @@ from cocotb.triggers import RisingEdge
 from streams import Sink, Source, play, reset, rng, save, words
 
 P = dict(kv.split("=") for kv in os.environ["VEC_PARAMS"].split(",") if kv)
-AW, GAW, FW = int(P.get("AW", 10)), int(P.get("GAW", 12)), int(P.get("FW", 36))
+AW, GAW, FW, VW, TAG_W, POS_W, Q_LG = (int(P.get(k, v)) for k, v in (("AW", 10), ("GAW", 12), ("FW", 36), ("VW", 8), ("TAG_W", 8), ("POS_W", 20), ("Q_LG", 4)))
 HIDDEN = 7168
 
 
@@ -42,7 +42,7 @@ class Job:
     """One command: vectors as sums (int64) or BF16 codes, and what has to come out."""
 
     def __init__(self, x, tag=0, bf16=False, plain=False, pos=None, e4m3=True, fp4=False, gain=0, same=False, deps=(0, 0), exp_i=0):
-        self.x, self.tag, self.bf16, self.plain, self.pos = x, tag, bf16, plain, pos
+        self.x, self.tag, self.bf16, self.plain, self.pos = x, tag % (1 << TAG_W), bf16, plain, pos
         self.e4m3, self.fp4, self.gain, self.same, self.deps, self.exp_i = e4m3, fp4, gain, same, deps, exp_i
 
     def command(self):
@@ -105,7 +105,7 @@ async def one_token(dut):
     await start(dut, freq)
     gains = gains_like(r, 256)
     await load_gains(dut, gains)
-    pos = int(r.integers(1 << 20))
+    pos = int(r.integers(1 << POS_W))
     jobs = [Job(sums(r, (24, 256), 3.0), 1, pos=pos, gain=0, deps=EPS(256, 1e-6)),
             Job(sums(r, (1, 256), 1.0), 2, pos=pos, gain=100),
             Job(sums(r, (16, 128), 2.0), 3, pos=pos, gain=200, e4m3=False, fp4=True),
@@ -130,10 +130,10 @@ async def random_commands(dut):
             bf, plain, rope = r.random() < 0.3, r.random() < 0.2, d >= 64 and r.random() < 0.6
             x = ref.from_float(r.normal(0, 1, (n, d)) * 2.0**r.uniform(-30, 30)) if bf else sums(r, (n, d), 2.0**r.uniform(-12, 25))
             fmt = int(r.integers(1, 4)) if d % 16 == 0 else 1
-            jobs.append(Job(x, int(r.integers(256)), bf, plain, int(r.integers(1 << 20)) if rope else None, bool(fmt & 1), bool(fmt & 2),
+            jobs.append(Job(x, int(r.integers(256)), bf, plain, int(r.integers(1 << POS_W)) if rope else None, bool(fmt & 1), bool(fmt & 2),
                             int(r.integers((1 << GAW) - 200)), bool(r.integers(2)), EPS(d, 10.0**r.uniform(-12, 0)) if r.random() < 0.5 else (0, 0)))
         await run(dut, jobs, gains, freq, 100 + k, gap=(0, 0.4, 0, 0.1)[k], stall=(0, 0, 0.5, 0.1)[k], cmd_gap=(0, 0.3, 0, 0.7)[k])
-    jobs = [Job(sums(r, (1, 64 + 8 * (i % 3)), 2.0), i, pos=int(r.integers(1 << 20)), gain=i) for i in range(60)]
+    jobs = [Job(sums(r, (1, 64 + 8 * (i % 3)), 2.0), i, pos=int(r.integers(1 << POS_W)), gain=i) for i in range(60)]
     await run(dut, jobs, gains, freq, 110)              # the shortest vectors that are turned, a position each, back to back
 
 
@@ -156,7 +156,7 @@ async def corners(dut):
     grow = (sums(r, (4, 256), 1.0) >> 6) << (np.arange(256) // 8)
     x = np.concatenate([z, one, top, low, mix, wide, grow, grow[:, ::-1]])
     jobs = []
-    for pos in (0, 1, (1 << 20) - 1, None):
+    for pos in (0, 1, (1 << POS_W) - 1, None):
         for deps in ((0, 0), EPS(256, 1e-6), (254, 255)):
             jobs.append(Job(x, len(jobs), pos=pos, deps=deps, fp4=True, gain=5, same=True))
     jobs.append(Job(x, 20, pos=77, fp4=True, gain=(1 << GAW) - 32, same=True))
@@ -200,7 +200,7 @@ async def reset_in_traffic(dut):
     r, freq = rng(47), yarn_like()
     gains = gains_like(r, 128)
     for k in range(4):
-        jobs = [Job(sums(r, (3, 128), 2.0), t, pos=int(r.integers(1 << 20)), fp4=True, gain=7 * t) for t in range(12)]
+        jobs = [Job(sums(r, (3, 128), 2.0), t, pos=int(r.integers(1 << POS_W)), fp4=True, gain=7 * t) for t in range(12)]
         await start(dut, freq)
         await load_gains(dut, gains[:128])
         await run(dut, jobs, gains, freq, 70 + k, stall=(0, 0.5, 0.95, 0.2)[k], cut=(70, 150, 200, 333)[k])
@@ -214,7 +214,7 @@ async def rates(dut):
     r, freq = rng(46), yarn_like()
     gains = gains_like(r, 256)
     res = {}
-    cases = {"query_heads": [Job(sums(r, (128, 256), 3.0), t, pos=1000 + t) for t in range(2)],
+    cases = {"query_heads": [Job(sums(r, (min(128, 1 << VW), 256), 3.0), t, pos=1000 + t) for t in range(2)],
              "key_value": [Job(sums(r, (1, 256), 3.0), t, pos=2000 + t) for t in range(64)],
              "index_query": [Job(sums(r, (16, 128), 3.0), t, pos=3000 + t, e4m3=False, fp4=True) for t in range(16)],
              "index_key": [Job(sums(r, (1, 128), 3.0), t, pos=4000 + t, e4m3=False, fp4=True) for t in range(64)]}
@@ -229,5 +229,5 @@ async def rates(dut):
         res[name] = dict(numbers=n, cycles_in=xs.last - xs.first + 1, cycles_out=out.last - out.first + 1,
                          first_in_to_first_out=out.first - xs.first, numbers_per_cycle=round(n / (xs.last - xs.first + 1), 3))
         dut._log.info(f"NORM {name} {res[name]}")
-    assert res["query_heads"]["numbers_per_cycle"] > 7.99
+    assert res["query_heads"]["numbers_per_cycle"] > 7.99 or Q_LG < 4      # a shorter queue costs speed, not results
     save("norm", res)

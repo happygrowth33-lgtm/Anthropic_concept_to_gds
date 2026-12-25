@@ -3,7 +3,7 @@
 //   normal --tj >= LTT--> light --tj >= STT--> severe        any state --tj >= shutdown threshold--> shutdown
 //      ^--tj <= RTT------  ^--tj < LTT-------                                       (stays until reset)
 //
-// Where severe throttling ends is only in figure 36 of the specification; LTT is an assumption.
+// Where severe throttling ends (LTT) is only in figure 36 of the specification.
 //
 // Light: the stack should deliver what the cooling allows, not a fixed low rate. A controller sets the share of the
 // full rate so that tj stays at LTT. Once per period, with e = tj - LTT:
@@ -22,7 +22,8 @@ module hbf_therm
     input  wire                 clk,
     input  wire                 rst_n,
     input  wire                 cold,           // as for hbf_boot: first start since power-up, forget CES
-    input  wire                 armed,          // the start is over (run or fatal of hbf_boot): CATTRIP may rise (7.4, note)
+    input  wire                 armed,          // the start is over (run or fatal of hbf_boot): from now on CATTRIP may
+                                                // rise (7.4, note). It may fall again, as run does in a stop
     input  wire  [7:0]          tj,             // hottest sensor of the stack, may come from another clock domain
 
     input  wire  [23:0]         cfg_tttemp,     // register TTTEMP: {severe on, STT, light on, LTT, 0, RTT}
@@ -81,6 +82,7 @@ module hbf_therm
     typedef enum logic [1:0] {NORMAL, LIGHT, SEVERE, SHUT} state_t;
     state_t             st, told;
     logic               first;                  // the first cycle after a reset
+    logic               awake;                  // armed has been 1 since the reset
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             st       <= NORMAL;
@@ -88,8 +90,10 @@ module hbf_therm
             he_valid <= 1'b0;
             cattrip  <= 1'b0;
             first    <= 1'b1;
+            awake    <= 1'b0;
         end else begin
             first <= 1'b0;
+            awake <= awake || armed;
             unique case (st)
                 NORMAL:  if (on_severe && over_stt)     st <= SEVERE;
                          else if (on_light && over_ltt) st <= LIGHT;
@@ -99,7 +103,7 @@ module hbf_therm
                 default: ;                      // SHUT
             endcase
             if (over_shut) st <= SHUT;
-            cattrip <= armed && (st == SEVERE || st == SHUT);
+            cattrip <= awake && (st == SEVERE || st == SHUT);
             // the log may be slow: it hears of the state that is reached, not of all in between
             if (he_ready) he_valid <= 1'b0;
             if (!he_valid && told != st) begin

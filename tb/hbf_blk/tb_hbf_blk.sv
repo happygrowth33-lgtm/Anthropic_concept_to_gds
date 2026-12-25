@@ -11,6 +11,7 @@ module tb_hbf_blk
 ) (
     input  wire         clk,
     input  wire         rst_n,
+    input  wire         misuse,     // 1: the assertions about the write path are off, its mistakes get their answers
     output logic [511:0] bm_data
 );
 `include "fields.svh"
@@ -19,6 +20,9 @@ module tb_hbf_blk
     initial began = 1'b0;
     always @(posedge clk or negedge rst_n) if (!rst_n) began <= 1'b1;
     assign rst_i = rst_n && began;
+
+    always @(posedge misuse) $assertoff;
+    always @(negedge misuse) $asserton;
 
     logic [$bits(in_t)-1:0]  drv, mon_i;
     logic [$bits(out_t)-1:0] mon_o;
@@ -63,7 +67,6 @@ module tb_hbf_blk
     assign o.s_bo     = dut.u_core.u_eng.b_o;
     assign o.s_p      = dut.u_core.u_eng.p;
     assign o.s_pg     = dut.u_core.u_eng.pg;
-    assign o.s_ret    = dut.u_core.u_eng.u_ret;
     assign o.s_second = dut.u_core.u_eng.second;
     assign o.s_phys   = dut.u_core.u_eng.o_phys;
 endmodule

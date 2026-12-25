@@ -271,11 +271,17 @@ module block_topk #(
         .d({qu2.tag, key2, len2, last2}), .valid(b_valid), .ready(b_ready),
         .q({b_tag, b_score, b_block, b_len, b_last}));
 
+    if (K < 16 || K != 1 << K_LG || HPP < 2 || HPP != 1 << H_LG || 1 << Q_LG < HPP || BN_W <= B_LG) begin : g_size
+        $error("size not supported");
+    end
+
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     for (genvar p = 0; p < PORTS; p++) begin : rule
         a_hold: assert property (@(posedge clk) disable iff (!rst_n) s_valid[p] && !s_ready[p] |=> s_valid[p] && $stable(s_data[p]));
         a_load: assert property (@(posedge clk) disable iff (!rst_n) lane[p].load |-> lane[p].left <= 1);
+        a_cfg:  assert property (@(posedge clk) disable iff (!rst_n)
+            lane[p].head != '0 || lane[p].v != '0 || lane[p].out_v || lane[p].w != '0 |-> $stable(cfg_exp_i));
     end
     for (genvar r = 0; r < ROWS; r++) begin : order
         for (genvar i = 1; i < CELLS; i++) begin : pair

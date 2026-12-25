@@ -17,6 +17,8 @@
 // other rows repeat its reads one cycle later each. w_valid reaches x_req without a register:
 // a tile that has no weights must not keep the other one from a memory they share.
 // mac_tile_fp4 is the core with a RAM of its own for every row.
+// Reset: rst_n reaches the registers of the 3 mm long tile up to three cycles apart. Send nothing
+// (seg_valid, w_valid) in the first eight cycles after it.
 `default_nettype none
 module mac_tile_fp4_core #(
     parameter int ROWS  = 64,

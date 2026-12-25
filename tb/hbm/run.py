@@ -5,9 +5,9 @@
   python tb/hbm/run.py ctrl  N_PC=8 RATE=9375        controller + models: functional tests against a Python reference
   python tb/hbm/run.py soak  N_PC=1 RATE=9375        long random traffic, every command checked (SEED, US, PRESET)
   python tb/hbm/run.py eff   N_PC=1 RATE=9375        sustained bandwidth per traffic pattern (US, ONLY=<case>,..., KNOBS=w_len=64,...)
-  python tb/hbm/run.py stage N_PC=1 k_load=1024 k_share=51  weight_stage alone with the real controller (SHAPE, PARTS, LATE, SEEDS, see tb/test_stage.py)
   python tb/hbm/run.py m4    ROWS=2 HA_W=17          tb/tb_m4.sv unchanged, HBM = controller + eight models; k_load=1024, k_seq=1 and
                                                      k_share add attention traffic; ATT, RING, SMALL, FUNC as for tb/run.py m4
+  python tb/hbm/run.py stage N_PC=1 k_load=1024      weight_stage alone in front of the controller, with bench tb/tb_stage.sv
 
 Parameters are those of the bench: RATE (Mb/s per pin), PRESET (0 slow, 1 ccdl4, 2 fast), N_PC, WB_LG ...
 """
@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SETS = {"pc": ("tb_hbm_pc", "test_pc"), "ctrl": ("tb_hbm", "test_ctrl"), "soak": ("tb_hbm", "test_soak"),
         "eff": ("tb_hbm", "test_eff"), "m4": ("tb_m4", "test_m4"), "stage": ("tb_stage", "test_stage")}
-SLICE = ("RATE", "PRESET", "WB_LG", "N_PC")             # parameters of hbm4_slice.sv for kind m4; names in small letters are its run-time options
+SLICE = ("RATE", "PRESET", "WB_LG", "N_PC")     # parameters of hbm4_slice.sv for kinds m4 and stage; names in small letters are its run-time options
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -50,7 +50,8 @@ def main():
     tag = "_".join([kind] + [f"{k}{v}" for k, v in {**params, **slice_params}.items()])
     name = os.environ.get("NAME")
     result = "_".join(["hbm", tag] + [f"{k}{v}" for k, v in options.items()] + ([name] if name else []))
-    build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbm")) / tag
+    folder = tag.replace(kind, "bench", 1) if top == "tb_hbm" else tag     # ctrl, soak and eff share one program
+    build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbm")) / folder
     out = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
     out.mkdir(exist_ok=True)
     build.mkdir(parents=True, exist_ok=True)
@@ -60,12 +61,12 @@ def main():
     vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n')
     commands = r._build_command
     jobs = os.environ.get("JOBS")
-    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
-                                 for i, a in enumerate(c)] for c in commands()]
+    r._build_command = lambda: [] if os.environ.get("NOBUILD") else [
+        [str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] for c in commands()]
     r.build(sources=sources(kind, top), hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
             defines={**{f"SLICE_{k}": int(v) for k, v in slice_params.items()}, **({"STAGE_HBM": 1} if kind == "stage" else {})},
-            build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")],
-            always=not os.environ.get("REUSE"))         # REUSE=1: build only what is out of date
+            build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")] + os.environ.get("VLT_ARGS", "").split(),
+            always=not os.environ.get("REUSE"))         # REUSE=1: build only what is out of date; NOBUILD=1: take the program that is there
     env = {"PYTHONPATH": ":".join(filter(None, [str(HERE), str(ROOT / "tb"), os.environ.get("MODULE_PATH")])), "RESULTS": str(build if kind == "m4" else out), "TAG": result, "WORK": str(build),
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "HBM_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     plus = [f"+trace={build}/{name or 'cmd'}.trace", f"+list={build}/list.hex"] + os.environ.get("PLUS", "").split()
@@ -80,9 +81,14 @@ def main():
         plus.append(f"+profile={build}/ring.hex")
     if kind == "m4":
         import m4
-        m4.write_mem(build / "mem.hex")
+        m4.write_mem(build / "mem.hex", **({"small": True} if os.environ.get("SMALL") else {}))
         plus += [f"+y={build}/y.hex", f"+mem={build}/mem.hex", f"+slice={build}/slice.json"]
+        if hasattr(m4, "write_res"):            # experts that stay in HBM
+            m4.write_res(build / "res.hex")
+            plus.append(f"+res={build}/res.hex")
         (build / "slice.json").unlink(missing_ok=True)
+    for old in build.glob("*.trace"):           # the tests read the one that is there
+        old.unlink()
     xml = build / "results.xml"
     r.test(hdl_toplevel=top, test_module=module, build_dir=build, extra_env=env, plusargs=plus, results_xml=str(xml))
     n, failed = get_results(xml)

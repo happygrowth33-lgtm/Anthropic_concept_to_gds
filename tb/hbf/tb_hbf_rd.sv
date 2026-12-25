@@ -105,7 +105,7 @@ module tb_hbf_rd
 
     nand_model #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(TDL)) u_nand (
         .clk, .rst_n(rst_i), .cfg_tr, .cfg_tr_blk, .cfg_tr_wl, .cfg_tprog, .cfg_ters, .cfg_rber, .cfg_shift_pm, .cfg_shift_max,
-        .cfg_bad_page, .cfg_pfail_pm, .cfg_stall_pm(cfg_nstall_pm), .cfg_use_mem(1'b0),
+        .cfg_bad_page, .cfg_pfail_pm, .cfg_stall_pm(cfg_nstall_pm), .cfg_use_mem(1'b0), .cfg_alias(1'b1), .cfg_max_lvl,
         .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .np_data, .np_idle, .np_fail,
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data,
         .ni_valid(niv), .ni_plane({2{wa_plane}}), .ni_beat({2{ni_beat}}), .ni_data({2{ni_data}}),

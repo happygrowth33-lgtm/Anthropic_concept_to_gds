@@ -26,7 +26,7 @@ MODS = {"fp8_row": (["fp8_dot16"], ROWS), "attn_exp": ([], ROWS // 4), "attn_gat
         "attn_norm": (["attn_fifo"], 1), "attn_seq": ([], 1), "attn_load": ([], 1), "attn_kvbuf": ([], 1)}
 # RAM bits of a tile: name -> (words, bits, how many)
 RAMS = {"operands (BANK_LG=7)": (128, 512, 2 * ROWS), "KV buffer": (128, 32, 64), "result FIFOs": (128, 52, ROWS // 64), "quotient FIFO": (32, 64, 1)}
-BIT = 0.043                                         # um2 per bit, assumed: ASAP7 dummy macros, a lower bound (NPU_HBF_공동설계.md, area table)
+BIT = 0.043                                         # um2 per bit, assumed: ASAP7 dummy macros, a lower bound (docs/npu_hbf_design.md, section 12)
 PE_ROW_FP4 = 4138.39                                # um2, 128 FP4 x FP4 MACs with block scales (rtl/pe_row_fp4.sv), same kit, same way of measuring
 
 

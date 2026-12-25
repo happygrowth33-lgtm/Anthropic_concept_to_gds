@@ -20,7 +20,7 @@
 module ucie_adapter
     import ucie_adapter_pkg::*;
 #(
-    parameter int   RETRY_LG      = 6,          // 2**RETRY_LG flits of 250 bytes, see design rule in the notes
+    parameter int   RETRY_LG      = 6,          // places for flits, 2**RETRY_LG (7: 127); no gaps with 2 * (cycles RDI to RDI) + 16 or more
     parameter int   ACK_FLITS     = 8,
     parameter int   ACK_CYCLES    = 16,
     parameter int   REPLAY_TMO    = 375,        // cycles, must be longer than the round trip

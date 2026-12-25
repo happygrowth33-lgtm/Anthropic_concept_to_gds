@@ -6,11 +6,17 @@
 //   AW -> two places -> order -> f_aw, m_aw -> list of the write bursts    B <- u_b <- f_b, m_b, refused
 //   W  -> u_w -> to where the oldest burst of the list went
 //
-// Order of equal IDs: see hbf_route_ord. A read does not overtake a write to the same page that came in
-// at the same port before it and still stands in here (for 2**WAIT_LG cycles at most: AXI knows no such order, and
-// a write can stand here for long behind a Secure Erase with the same ID).
+// Order of equal IDs: see hbf_route_ord. A read never overtakes a write to the same page that stands in here at the
+// same port: it would get the old contents, for the write path does not know the write yet (5.4.3). It waits for
+// 2**WAIT_LG cycles, for a host may want to see it before it sends the data that hold up the write; if the
+// write still stands here then, the read is refused with 0xA. Between two ports there is no order, as in AXI: a host that
+// writes at one port and reads the page at another one has to wait for the answer to the write.
+//
+// rd_hold: hbf_csr exchanges two zones. No flash read goes to the cores: one that had to wait there for its plane would
+// come back with the data of the other zone. What is under way ends as always; rd_none says that nothing is left.
 //
 // Flash commands are answered in here, without data, when they cannot be served:
+//   read behind a write to its page  0xA "write is pending", see above
 //   core dies not ready, or EN = 0   read 0x2 "temporarily restricted", write 0xD (vendor code; no other
 //                                    code of table 13 fits); info 1: EN is 0, 2: start is under way,
 //                                    3: stopping or stopped, 4: the core dies do not answer
@@ -18,6 +24,8 @@
 //                                    that commands still on their way through the link are answered too, all ready
 //                                    signals go low until the stack is cooler (9.2)
 // ADMIN commands go on in all these cases, but for the last one.
+// run, en and severe reach the offers to the cores and fl_idle within the cycle, so that fl_idle is never 1 while an offer
+// stands; they are levels that change rarely. No other input reaches an output without a register.
 //
 // flush (one cycle or longer): the link was lost, nobody waits for the answers. Nothing new is taken until all that
 // is under way has ended: answers are thrown away and write data that never came are made up. hbf_csr does
@@ -42,6 +50,8 @@ module hbf_route
     output logic                        flushing,
     output logic                        fl_idle,    // no flash command is under way in the cores
     output logic                        ad_wait,    // an answer of hbf_csr to a write still waits for the host
+    input  wire                         rd_hold,    // hbf_csr: level, no flash read goes to the cores
+    output logic                        rd_none,    // rd_hold is in effect and no flash read is under way in the cores
 
     // host: AXI over UCIe (hbf_link_dev), table 11
     input  wire  [3:0]                  ar_valid,
@@ -146,7 +156,7 @@ module hbf_route
     typedef enum logic [1:0] {D_FLASH, D_ADMIN, D_LOCAL} dst_t;
 
     // ------------------------------------------------------------ state of the channel
-    logic                   ok, open, open_w, closed, empty, off;
+    logic                   ok, open, open_w, closed, empty, off, stop_rd;
     logic [3:0]             ar_none, aw_none, ar_fl0, aw_fl0, p_empty;
     logic [SEV_LG:0]        cool;               // cycles since the cores are empty, in severe throttling
     logic [2:0]             off_info;
@@ -170,12 +180,16 @@ module hbf_route
             flushing <= 1'b0;
             open     <= 1'b0;
             open_w   <= 1'b0;
+            stop_rd  <= 1'b0;
+            rd_none  <= 1'b0;
         end else begin
             if (!severe)                                       cool <= '0;
             else if ((&ar_fl0) && (&aw_fl0) && !closed)        cool <= cool + 1'b1;
             flushing <= flush || (flushing && !empty);
             open     <= !flush && !(flushing && !empty) && !(severe && closed);
             open_w   <= !flush && !(flushing && !empty);        // data of older commands still come in
+            stop_rd  <= rd_hold;
+            rd_none  <= rd_hold && stop_rd && (&ar_fl0) && f_ar_valid == '0;
         end
 
     for (genvar p = 0; p < 4; p++) begin : port
@@ -193,7 +207,7 @@ module hbf_route
             .i_data({ar_id[p], ar_addr[p], ar_len[p], ar_user[p]}), .o_valid(ar_v), .o_ready(ar_pop), .o_data(ar));
 
         hbf_route_ord #(.ADM_ID(ADM_ID), .CNT_W(CNT_W)) u_ar_ord (
-            .clk, .rst_n, .ok, .hold(flushing), .fl_hold(a_same && !a_age[WAIT_LG]),
+            .clk, .rst_n, .ok, .hold(flushing), .fl_hold(a_same || stop_rd), .fl_deny(a_same && a_age[WAIT_LG]),
             .h_valid(ar_v), .h_id(ar.id), .h_flash(ar.user[1:0] == 2'b00),
             .to_flash(a_fl), .to_admin(a_ad), .to_local(a_lc),
             .fl_take(a_fl && f_ar_ready[p]), .ad_take(a_ad && m_ar_ready[p]), .lc_take(a_lc),
@@ -223,7 +237,7 @@ module hbf_route
             if (a_lc) begin
                 lr_id   <= ar.id;
                 lr_left <= ar.len;
-                lr_code <= rd_code;
+                lr_code <= ok ? {3'd0, ST_PENDW} : rd_code;
             end else if (lr_v && r_ir[2]) lr_left <= lr_left - 1'b1;
 
         assign r_iv = {lr_v, m_r_valid[p], f_r_valid[p]};
@@ -278,7 +292,7 @@ module hbf_route
         assign a_same = (aq_v[0] && hit(aq[0], ar)) || (aq_v[1] && hit(aq[1], ar));
 
         hbf_route_ord #(.ADM_ID(ADM_ID), .CNT_W(CNT_W)) u_aw_ord (
-            .clk, .rst_n, .ok, .hold(flushing || !d_ir), .fl_hold(1'b0),
+            .clk, .rst_n, .ok, .hold(flushing || !d_ir), .fl_hold(1'b0), .fl_deny(1'b0),
             .h_valid(aw_v), .h_id(aw.id), .h_flash(aw.user[1:0] == 2'b00),
             .to_flash(w_fl), .to_admin(w_ad), .to_local(w_lc),
             .fl_take(w_fl && f_aw_ready[p]), .ad_take(w_ad && m_aw_ready[p]), .lc_take(w_lc),

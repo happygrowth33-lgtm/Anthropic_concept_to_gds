@@ -8,7 +8,8 @@
 //
 // Any broken timing rule, clash on shared pins or wrong word stops the simulation. At the end the
 // totals since the last reset go to +slice=<file> as one JSON line. +k_share, +w_hi, +w_len, +r_len
-// and +ref_max try other settings of the controller.
+// and +ref_max try other settings of the controller. With fewer than eight pseudo-channels the timing
+// is the same and the upper part of each word is missing: enough for benches that look at the lower one.
 `default_nettype none
 module hbm4_slice
     import hbm_pkg::*, hbm4_pkg::*, hbm4_cfg_pkg::*;
@@ -17,7 +18,7 @@ module hbm4_slice
     parameter int RATE    = 9375,           // Mb/s per pin
     parameter int PRESET  = 0,              // 0 slow, 1 ccdl4, 2 fast
     parameter int WB_LG   = 7,
-    parameter int N_PC    = 8               // pseudo-channels; with fewer the upper part of a word is left out, the timing is the same
+    parameter int N_PC    = 8
 ) (
     input  wire               clk,
     input  wire               rst_n,
@@ -89,10 +90,7 @@ module hbm4_slice
 
     // ------------------------------------------------------------------ port K: attention beside the ring
     function automatic logic [DW-1:0] untouched(input int a);
-        int c;
-        c = a / 64;
-        for (int i = 0; i < N_PC; i++)
-            untouched[256*i +: 256] = init_cell(i, cell_key(2'(c % HBM4_SID), 1'(a % 2), 3'(c / HBM4_SID % 8), 14'(c / HBM4_SID / 8), 5'(a % 64 / 2)));
+        for (int i = 0; i < N_PC; i++) untouched[256*i +: 256] = init_cell(i, word_key(a, HBM4_SID));
     endfunction
     bit     busy [1 << TAG_W];
     int     at [1 << TAG_W];

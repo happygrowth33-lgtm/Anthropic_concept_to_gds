@@ -1,12 +1,14 @@
 """hbf_route with hbf_csr behind it: flash commands and all others mixed on the four ports. bench.py checks for every answer
 that it belongs to the oldest open command with its port, direction and ID, and that bursts are not broken up."""
+from collections import Counter
+
 import cocotb
 from cocotb.triggers import ClockCycles
 
 from bench import PARAMS, Bench
 from ref import ADM
 
-ON, OFF = 0x0D040041, 0x0D040040
+ON, OFF = 0x07040041, 0x07040040
 
 
 async def ready(dut, **kv):
@@ -19,8 +21,7 @@ async def ready(dut, **kv):
 
 async def enable(b, v, bucc=OFF):
     c = b.sb(1, 0x00C, bucc | v)
-    while int(b.dut.en.value) != v:
-        await ClockCycles(b.clk, 1)
+    await b.until(lambda: int(b.dut.en.value) == v, "EN", 20_000, 1)
     return c
 
 
@@ -74,7 +75,7 @@ async def flash_alone(dut):
         for letter, wr in (("a", False), ("w", True)):
             for p in range(4):
                 got = [(int(x[2], 16), int(x[3], 16), int(x[4]), int(x[5], 16)) for x in b.lines[letter] if int(x[1]) == p]
-                assert got == [(c.id, c.addr, c.ln, c.user) for c in b.cmds if c.wr == wr and c.port == p]
+                assert got == [(c.id, c.addr, c.ln, c.user) for c in b.cmds if c.wr == wr and c.port == p and not c.refused]
             b.lines[letter].clear()
         b.cmds = []
 
@@ -193,57 +194,144 @@ async def nobody_takes_the_answers(dut):
         b.cmds = []
 
 
+def order(b):
+    """5.4.3 at every port: a read goes on to the cores after all writes to its page that came in before it. It is refused with 0xA
+    only if a write to its page still stood in the route 2**WAIT_LG cycles after it came in, and then the cores never see it. Needs
+    the trace of flash commands; everything has been answered. Returns how many reads met a write, waited for it, were refused."""
+    b.check_flash()
+    n = Counter()
+    for p in range(4):
+        came, went, cmds = {}, {}, {}
+        for wr in (False, True):
+            came[wr] = [int(x[0]) for x in b.lines["H"] if (x[1] == "1", int(x[2]), int(x[5], 16) & 3) == (wr, p, 0)]
+            went[wr] = [(int(x[0]), int(x[3], 16)) for x in b.lines["w" if wr else "a"] if int(x[1]) == p]
+            cmds[wr] = [c for c in b.cmds if c.flash and c.port == p and c.wr == wr]
+            assert len(came[wr]) == len(cmds[wr])
+            assert [a for _, a in went[wr]] == [c.addr for c in cmds[wr] if not c.refused], "not what the cores should have got"
+        writes = [(c.addr >> 12, t, out) for c, t, (out, _) in zip(cmds[True], came[True], went[True])]
+        left = iter(went[False])
+        for c, t in zip(cmds[False], came[False]):
+            mine = [(t_in, t_out) for page, t_in, t_out in writes if page == c.addr >> 12]
+            older = [t_out for t_in, t_out in mine if t_in <= t]
+            n["met"] += any(x > t for x in older)
+            if c.refused:
+                assert any(t_in < c.done and t_out > t + (1 << PARAMS["WAIT_LG"]) for t_in, t_out in mine), f"{c}: refused too early"
+                n["refused"] += 1
+            else:
+                out, _ = next(left)
+                assert all(x < out for x in older), f"{c}: came at {t} and went on at {out}, writes to its page went on at {older}"
+                n["waited"] += any(x > t + 2 for x in older)
+    return n
+
+
 @cocotb.test()
 async def read_after_write(dut):
-    """A read does not overtake a write to its page that came in before it at the same port, for 2**WAIT_LG cycles."""
+    """A read never overtakes a write to its page that came in before it at the same port."""
     b = await ready(dut)
     b.set(tr_flash=1)
-    met = waited = 0
-    for turn in range(30):
+    n = Counter()
+    for turn in range(36):
         b.pauses()
-        if turn % 3 == 0:                               # writes stand in the route for long
+        b.set(f_lat=b.rng.choice([0, 40, 400]))
+        most = 1
+        if turn % 3 == 0:                               # commands stand in the route because the cores are slow to take them ...
             b.set(p_fa=240, p_ar=0, p_aw=0)
+        if turn % 3 == 1:                               # ... or because the data of older ones are missing
+            b.set(p_w=240, p_ar=b.rng.choice([0, 200]), p_aw=0)
+            most = b.rng.choice([8, 24])
+        if turn % 3 == 2:                               # ... or a register write waits for the answer to an older one with its ID
+            b.set(f_lat=b.rng.choice([100, 400]), p_ar=b.rng.choice([0, 100]), p_aw=0)
         for _ in range(60):
-            b.flash(0, bool(b.rng.randrange(2)), b.rng.randrange(3), b.rng.randrange(64), 1, b.rng.randrange(3))
-        await b.idle(200_000)
-        b.check_flash()
-        came = [(int(x[0]), x[1] == "1", int(x[4], 16)) for x in b.lines["H"]]
-        went = {w: [int(x[0]) for x in b.lines["w" if w else "a"]] for w in (False, True)}
-        n = {False: 0, True: 0}
-        writes = []                                     # (page, cycle in which it went on)
-        for t, wr, addr in came:
-            out = went[wr][n[wr]]
-            n[wr] += 1
-            if wr:
-                writes.append((addr >> 12, t, out))
-                continue
-            for page, t_in, t_out in writes[-8:]:
-                if page == addr >> 12 and t_in < t and t_out > t:
-                    met += 1
-                    waited += out > t_out
-                    assert out >= t_out or out - t >= 1 << PARAMS["WAIT_LG"], f"read at {t}, on its way at {out}, write {t_in} to {t_out}"
+            if turn % 3 == 2 and b.rng.random() < 0.15:
+                b.reg_wr(b.rng.randrange(2), 0x3F8, b.rng.getrandbits(32), cid=b.rng.randrange(3))
+            ln = b.rng.randrange(1, most + 1)
+            b.flash(b.rng.randrange(2), bool(b.rng.randrange(2)), b.rng.randrange(3), b.rng.randrange(64 - ln + 1), ln, b.rng.randrange(3))
+        await b.idle(400_000)
+        n += order(b)
+        assert all(c.beats == [(0, 0, 0)] for c in b.cmds if not c.flash)
         for x in "Haw":
             b.lines[x].clear()
         b.cmds = []
-    assert met > 50 and waited > 20
-    dut._log.info(f"{met} reads met an older write to their page, {waited} waited for it")
+    assert n["met"] > 150 and n["waited"] > 100 and n["refused"] > 10, n
+    dut._log.info(f"{n['met']} reads met a write to their page: {n['waited']} waited for it, {n['refused']} were refused")
+
+
+@cocotb.test()
+async def read_behind_a_queue_of_writes(dut):
+    """Six pages at one port, then a read of the last one. The write path takes a beat of this port in one of four cycles, as it does
+    when all four ports write: the read cannot wait until its write goes on (found by an outside review: it went on alone)."""
+    b = await ready(dut)
+    b.set(tr_flash=1, p_fa=192)
+    for i in range(6):                                  # the data of four are under way, the commands of two stand in the route
+        b.flash(0, True, 10 + i, 0, 64, i)
+    await ClockCycles(dut.clk, 100)
+    r = b.flash(0, False, 15, 0, 3, 99)
+    await b.idle(200_000)
+    assert r.beats == [(0xA, 0, 0)]                     # one line for the whole burst, see _line of the bench
+    assert order(b)["refused"] == 1
+    r = b.flash(0, False, 15, 0, 3, 99)                 # now nothing is in its way
+    await b.idle()
+    assert order(b) == Counter(met=1, refused=1) and not r.refused
 
 
 @cocotb.test()
 async def read_does_not_wait_for_ever(dut):
-    """The write cannot go on (a Secure Erase with its ID stands before it and is not taken): the read goes after 2**WAIT_LG cycles."""
+    """The write cannot go on (a Secure Erase with its ID stands before it and is not taken): the read is refused after 2**WAIT_LG
+    cycles, as soon as the older reads of the port have their answers; what comes after it is served."""
     b = await ready(dut)
-    b.set(ad_hold=1)
-    e = b.cmd(0, True, 0x0403, cid=5)
-    w = b.flash(0, True, 6, 0, 1, 5)
-    await ClockCycles(dut.clk, 30)
-    r = b.flash(0, False, 6, 1, 1, 6)
-    await ClockCycles(dut.clk, 2 * (1 << PARAMS["WAIT_LG"]) + 200)
-    await b.sync()
-    assert r.done and not w.done and not e.done
-    b.set(ad_hold=0)
-    await b.idle()
-    b.check_flash()
+    for busy in (0, 1):
+        b.set(ad_hold=1, tr_flash=1, f_hold=busy)
+        e = b.cmd(0, True, 0x0403, cid=5)
+        w = b.flash(0, True, 6, 0, 1, 5)
+        old = [b.flash(0, False, 40 + i, 0, 2, i) for i in range(3 * busy)]
+        await ClockCycles(dut.clk, 30)
+        t = int(dut.cyc.value)
+        r = [b.flash(0, False, 6, 1, 1, 6), b.flash(0, False, 7, 1, 1, 6)]
+        await ClockCycles(dut.clk, (1 << PARAMS["WAIT_LG"]) - 10)
+        await b.sync()
+        assert not r[0].done and not r[1].done
+        await ClockCycles(dut.clk, 200)
+        await b.sync()
+        assert bool(r[0].done) != bool(busy), "refused while an older read of the port has no answer: the order of equal IDs is lost"
+        b.set(f_hold=0)
+        await ClockCycles(dut.clk, 200)
+        await b.sync()
+        assert r[0].beats == [(0xA, 0, 0)] and r[1].done and all(c.done for c in old) and not w.done and not e.done
+        dut._log.info(f"refused {r[0].done - t} cycles after it was sent")
+        b.set(ad_hold=0)
+        await b.idle()
+        again = b.flash(0, False, 6, 1, 1, 6)
+        await b.idle()
+        assert order(b)["refused"] == 1 and not again.refused
+        await b.until(lambda: not b.job_runs(), "end of the erase")
+        for x in "Haw":
+            b.lines[x].clear()
+        b.cmds = []
+
+
+@cocotb.test()
+async def register_write_within_a_page(dut):
+    """A page comes as 64 writes, each with an ID of its own, and a register write in the middle of them. The page is answered when all
+    of it is there. With the ID that register ADMID names the rest of it gets past the register write. Another ID may have to wait for
+    answers to the flash commands (limit of the design, see hbf_route_ord): then the page ends with its time limit."""
+    b = await ready(dut)
+    for cid in (int(b.ref.read(0x324)), 32):
+        b.set(tr_flash=1, f_hold=1)                     # no answer as long as something of the page is missing
+        ids = [i for i in range(65) if i != 32]
+        for i in range(40):
+            b.flash(0, True, 3, i, 1, ids[i])
+        c = b.reg_wr(0, 0x3F8, 5, cid=cid)
+        for i in range(40, 64):
+            b.flash(0, True, 3, i, 1, ids[i])
+        await ClockCycles(dut.clk, 2000)
+        await b.sync()
+        if cid != 32:
+            assert len(b.lines["w"]) == 64 and c.done, f"{len(b.lines['w'])} of 64 pieces have reached the write path"
+        b.set(f_hold=0, f_lat=5)                        # all pieces that are there get their answer, as at the time limit
+        await b.idle()
+        b.check_flash()
+        b.check()
+        b.lines["w"].clear()
 
 
 @cocotb.test()
@@ -301,7 +389,25 @@ async def severe(dut):
     """Severe throttling: every command that was taken gets its answer, what comes then 0x9, and in the end all ready signals of the
     ports are low. The sideband works all the time."""
     b = await ready(dut)
+    # first the commands in flight are completed, then the ready signals fall (l. 4681): not while the cores are at work
+    b.set(f_hold=15)
+    old = [b.flash(p, wr, p, 0, 1, 1) for p in range(4) for wr in (False, True)]
+    await ClockCycles(dut.clk, 200)
+    b.set(severe=1)
+    await ClockCycles(dut.clk, 20 << PARAMS["SEV_LG"])
+    assert (int(dut.ar_ready.value), int(dut.aw_ready.value)) == (15, 15)
+    adm = [b.reg_rd(p, 0x300) for p in range(4)]
+    await ClockCycles(dut.clk, 300)
+    await b.sync()
+    assert all(c.done for c in adm) and not any(c.done for c in old)
+    b.set(f_hold=0)
+    await b.until(lambda: not (int(dut.ar_ready.value) or int(dut.aw_ready.value)), "all ports closed")
+    b.set(severe=0)
+    await b.idle()
+    b.check_flash()
+    b.check()
     b.set(tr_flash=1)
+    b.lines["H"].clear()
     refused = served = early = 0
     for turn in range(16):
         b.pauses(100)
@@ -310,8 +416,7 @@ async def severe(dut):
             flash(b) if b.rng.random() < 0.8 else other(b)
         await ClockCycles(dut.clk, b.rng.randrange(400))
         b.set(severe=1)
-        while int(dut.ar_ready.value) or int(dut.aw_ready.value) or int(dut.f_open.value):
-            await ClockCycles(dut.clk, 50)
+        await b.until(lambda: not (int(dut.ar_ready.value) or int(dut.aw_ready.value) or int(dut.f_open.value)), "all ports closed", step=50)
         await ClockCycles(dut.clk, 20_000)              # the last data come in
         assert int(dut.ar_ready.value) == 0 and int(dut.aw_ready.value) == 0
         await b.sync()
@@ -396,8 +501,7 @@ async def commands_during_a_flush(dut):
         b.open.clear()
         b.cmds = []
         b.set(flush=0)
-        while int(dut.flushing.value):
-            await ClockCycles(dut.clk, 10)
+        await b.until(lambda: not int(dut.flushing.value), "end of the flush", step=10)
         b.set(lost=0, p_w=0)
         c = b.reg_rd(0, 0x3F8)
         await b.idle()
@@ -405,8 +509,7 @@ async def commands_during_a_flush(dut):
         # values the host has really sent; made-up data would show here
         assert v == 0x1111 + turn or any(v == (0xBAD0000 + i + k * 0x11111111) & 0xFFFFFFFF for i in range(6) for k in range(4)), hex(v)
         b.set(d_ad=1)
-        while int(dut.er_on.value) or int(dut.ad_valid.value):
-            await ClockCycles(dut.clk, 20)
+        await b.until(lambda: not b.job_runs(), "end of the jobs")
         await b.sync()
         b.cmds = []
 
@@ -440,7 +543,7 @@ async def rate(dut):
     for i in range(n):
         for p in range(4):
             b.flash(p, False, i, 0, 64, 1)
-            b.flash(p, True, i, 0, 64, 1)
+            b.flash(p, True, n + i, 0, 64, 1)
             if i % 20 == 10:
                 b.reg_rd(p, 0x300)
                 b.reg_wr(p, 0x3F8, 1)

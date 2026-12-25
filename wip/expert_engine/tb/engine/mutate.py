@@ -33,7 +33,8 @@ BUGS = [  # name, file under rtl, correct text, broken text, test set
     # arithmetic of the sums
     ("rest of the smaller number dropped", E + "eng_fadd.sv", "{wide[51:26], wide[25:0] != '0}", "{wide[51:26], 1'b0}", "out"),
     ("ties always up", E + "eng_fadd.sv", "assign up   = sh[0][3] && (sh[0][4] || sh[0][2:0] != '0);", "assign up   = sh[0][3];", "out"),
-    ("first term added to the last sum", E + "eng_reduce.sv", ".a(sd[3].first ? '0 : acc[sd[3].n][k])", ".a(acc[sd[3].n][k])", "out"),
+    ("first term added to the last sum", E + "eng_reduce.sv", "a3    <= sd[2].first ? '0 : fresh ? y : acc[sd[2].n];", "a3    <= fresh ? y : acc[sd[2].n];", "out"),
+    ("sum that is just leaving the adder overlooked", E + "eng_reduce.sv", "fresh <= v[5] && sd[5].n == sd[1].n;", "fresh <= 1'b0;", "out"),
     ("results stored told one group early", E + "eng_out.sv", "assign full = grps[o_sd.q] + 1'b1 == cfg_gd;", "assign full = grps[o_sd.q] + 2'd2 == cfg_gd;", "engine"),
     # channel
     ("empty part overwrites the tokens of lot 0", E + "eng_channel.sv", "tk_valid && tk_ready && tk.tok != '0", "tk_valid && tk_ready", "engine"),

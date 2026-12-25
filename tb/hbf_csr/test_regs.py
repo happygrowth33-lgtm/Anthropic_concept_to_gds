@@ -11,7 +11,7 @@ VARY = {0x370, 0x380, 0x384, 0x388, 0x38C, 0x390}       # causes, numbers of log
 
 def hardware(b, **s):
     """The registers that show the state of the hardware, from the levels that drive the design."""
-    v = dict(run=1, fatal=0, light=0, severe=0, shutdown=0, shst=0, st_start=0, st_copy=0, ces=0, st_tj=50, st_share=0xFFFF, st_avg=0,
+    v = dict(run=1, fatal=0, light=0, severe=0, shutdown=0, shst=0, st_safe=0, st_start=0, st_copy=0, ces=0, st_tj=50, st_share=0xFFFF, st_avg=0,
              st_retired=0, st_bad=0, st_pec_max=0, st_spare_min=4, stop=0, rdwait=0, en=0) | s
     ready = v["run"] and not v["severe"] and not v["shutdown"]          # 9.2: the ready signals are low in severe throttling
     b.ref.hw = {
@@ -19,7 +19,7 @@ def hardware(b, **s):
         0x018: v["light"] << 1 | v["ces"],
         0x148: v["st_avg"],
         0x14C: int(v["st_retired"] != 0),
-        0x350: v["st_start"] << 10 | v["shst"] << 8 | v["rdwait"] << 7 | (v["stop"] or v["shutdown"]) << 6 | v["shutdown"] << 5
+        0x350: v["st_safe"] << 13 | v["st_start"] << 10 | v["shst"] << 8 | v["rdwait"] << 7 | (v["stop"] or v["shutdown"]) << 6 | v["shutdown"] << 5
         | v["severe"] << 4 | v["light"] << 3 | v["fatal"] << 2 | v["en"] << 1 | v["run"],
         0x354: v["st_share"] << 16 | v["st_tj"],
         0x358: v["st_copy"],
@@ -155,7 +155,7 @@ async def state_of_the_hardware(dut):
     for _ in range(40):
         r = b.rng
         s = dict(run=r.randrange(2), fatal=r.randrange(2), light=r.randrange(2), severe=r.randrange(2), shutdown=r.randrange(2),
-                 shst=r.randrange(3), st_start=r.randrange(8), st_copy=r.getrandbits(32), ces=r.randrange(2), st_tj=r.getrandbits(8),
+                 shst=r.randrange(3), st_safe=r.randrange(2), st_start=r.randrange(8), st_copy=r.getrandbits(32), ces=r.randrange(2), st_tj=r.getrandbits(8),
                  st_share=r.getrandbits(16), st_avg=r.getrandbits(32), st_retired=r.choice([0, 1, r.getrandbits(16)]),
                  st_bad=r.getrandbits(16), st_pec_max=r.getrandbits(16), st_spare_min=r.randrange(8))
         b.set(**s)
@@ -338,7 +338,7 @@ async def read_settings_wait(dut):
     """RDCFG and TMR1 reach the read path only when no flash command is under way, and STAT says so."""
     b = Bench(dut)
     await b.start()
-    b.reg_wr(0, 0x00C, 0x0D040041)
+    b.reg_wr(0, 0x00C, 0x07040041)
     await b.idle()
     b.set(f_hold=15)
     b.flash(1, 0, 5, n=64)

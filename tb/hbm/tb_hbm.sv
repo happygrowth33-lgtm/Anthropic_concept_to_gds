@@ -128,11 +128,7 @@ module tb_hbm
         for (int i = 0; i < 8 * N_PC; i++) pat[32*i +: 32] = i == 0 ? a : i == 1 ? v : (x ^ (x >> 11)) + i * 32'h6C078965;
     endfunction
     function automatic logic [DW-1:0] blank(input int a);
-        int chunk, off, key;
-        chunk = a / 64;
-        off   = a % 64;
-        key   = cell_key(2'(chunk % HBM4_SID), 1'(off % 2), 3'(chunk / HBM4_SID % 8), 14'(chunk / HBM4_SID / 8), 5'(off / 2));
-        for (int i = 0; i < N_PC; i++) blank[256*i +: 256] = init_cell(i, key);
+        for (int i = 0; i < N_PC; i++) blank[256*i +: 256] = init_cell(i, word_key(a, HBM4_SID));
     endfunction
 
     int     ver [int];                              // serial number of the last accepted write per address

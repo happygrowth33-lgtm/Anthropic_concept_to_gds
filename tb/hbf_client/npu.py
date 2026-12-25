@@ -31,6 +31,17 @@ def shape_cfg():
 
 SHAPE = shape_cfg()
 PAGES = 4 * sum(SHAPE["pages"])                 # of an expert on this channel
+IMAGE = 1 << PARAMS["MEM_LG"] - 6               # pages of the flash image
+
+
+def each():
+    """The runs of one simulation, one after the other. EACH=ATT=0:LAYERS=1/ATT=0.235 makes two, with these settings on top of
+    the others; without EACH there is one. CASE holds the settings of the present run."""
+    whole = dict(CASE)
+    for part in whole.pop("EACH", "").split("/"):
+        CASE.clear()
+        CASE.update(whole | dict(x.split("=", 1) for x in part.split(":") if x))
+        yield len(part)
 
 
 def pack(a, bits):
@@ -42,15 +53,15 @@ class Npu:
 
     def __init__(self, dut):
         self.d = dut
-        self.at = {n: 0 for n in ("y.hex", "pages.log", "trace.log", "host.log")}
+        self.at = {n: 0 for n in ("y.hex", "pages.log", "trace.log", "host.log", "nand.log")}
 
     async def start(self, **cfg):
         d = self.d
         base = dict(cfg_tr=2000, cfg_tr_blk=0, cfg_tr_wl=0, cfg_lat=100, cfg_tprog=75_000, cfg_ters=3_000_000, cfg_rber=0, cfg_shift_pm=0,
                     cfg_stall_pm=0, cfg_pfail_pm=0, cfg_rate=LINK, cfg_hold_pm=0, bk_valid=0, bk_op=0, bk_page=0, bk_data=0, tj=100,
                     w_go=0, r_go=0, w_addr0=0, w_step=4096, r_addr0=0, r_step=4096, w_len=63, w_most=64, r_len=63, r_most=64, w_user=0, r_user=0,
-                    w_mem=0, w_mstep=64, w_n=0, w_gap=0, r_mem=0, r_mstep=64, r_n=0, r_gap=0, hm_we=0, hm_addr=0, hm_d=0,
-                    sb_go=0, sb_we=0, sb_mmio=1, sb_addr=0, sb_wdata=0, go=0, cfg_stage=1, cfg_ring=1 << PARAMS["HA_W"], cfg_s32=int(m4.PER == 32),
+                    w_mem=0, w_mstep=64, w_n=0, w_gap=0, w_span=0, r_mem=0, r_mstep=64, r_n=0, r_gap=0, r_span=0, hm_we=0, hm_addr=0, hm_d=0,
+                    sb_go=0, sb_we=0, sb_mmio=1, sb_addr=0, sb_wdata=0, again=0, go=0, cfg_stage=1, cfg_ring=1 << PARAMS["HA_W"], cfg_s32=int(m4.PER == 32),
                     cfg_grps=pack(SHAPE["grps"], 6), cfg_units=pack(SHAPE["units"], 7), cfg_pad=pack(SHAPE["pad"], 6), cfg_pages=pack(SHAPE["pages"], 16),
                     cfg_hrate=205, cfg_hlat=150, cfg_layers=2, cfg_experts=8, cfg_first=0, cfg_att=0, cfg_gather=1000, cfg_kinds=2, cfg_pitch=m4.PITCH,
                     cfg_tok=min(4, PARAMS["ROWS"]), cfg_use=0, x_we=0, x_row=0, x_addr=0, x_data=0, flush=0)
@@ -69,6 +80,13 @@ class Npu:
         d.hbf_rst_n.value = 1
         d.rst_n.value = 1
         await ClockCycles(d.clk, 2)
+
+    async def again(self):
+        """Reader and sequencer from the start, for one more stream. Channel and control processor do not notice."""
+        await self.set(go=0, again=1)
+        await ClockCycles(self.d.clk, 4)
+        await self.set(again=0)
+        await ClockCycles(self.d.clk, 4)
 
     async def set(self, **kw):
         for k, v in kw.items():
@@ -99,18 +117,26 @@ class Npu:
         await self.set(cfg_layers=layers, cfg_experts=experts)
         total = layers * experts * PAGES
         t0 = int(d.now.value)
+        ends = []
+
+        async def end():
+            await RisingEdge(d.done)
+            ends.append(int(d.now.value) - t0)
+        watch = cocotb.start_soon(end())
         await self.set(go=1)
         last, still, patience = None, 0, 40 + 3 * (self.cfg["cfg_att"] + self.cfg["cfg_first"]) // 5000
         patience = max(patience, (limit_us or 0) // 5)
-        while not (int(d.done.value) and int(d.n_page.value) + int(d.n_lost.value) >= total):
+        while not (ends and int(d.n_page.value) + int(d.n_lost.value) >= total):
             await Timer(5000, "ns")
             now = [int(getattr(d, k).value) for k in ("n_y", "n_beat", "n_hr")]
             still = still + 1 if now == last else 0
             last = now
-            assert still < patience, f"stuck: results, beats, HBM words {now}, pages lost {int(d.n_lost.value)}"
+            if still >= patience:
+                watch.cancel()
+                raise AssertionError(f"stuck: results, beats, HBM words {now}, pages lost {int(d.n_lost.value)}")
         await self.set(go=0)
         await ClockCycles(d.clk, 20)
-        return dict(pages=total, finish_us=round((int(d.now.value) - t0) / 1000, 1))
+        return dict(pages=total, finish_us=round(ends[0] / 1000, 1))
 
     async def flushed(self):
         """The log of the monitor is complete now."""
@@ -157,7 +183,7 @@ class Npu:
                                                    "open_max", "open_sum", "senses", "n_fatal", "n_refresh")}
         pg = await self.pages()
         span = v["t_last"] - v["t_first"]
-        good = pg[pg[:, 5] <= 10] if len(pg) else pg
+        good = pg[np.isin(pg[:, 5], (0, 2, 6, 9, 10))]          # worst status on the way: also those that came later
         lat = np.sort(good[:, 1] - good[:, 0])
         q = lambda f: int(lat[min(len(lat) - 1, int(f * len(lat)))])
         return dict(gbs=round(v["n_page"] * 4096 / span, 1), stack_tbs=round(v["n_page"] * 4096 / span * 16 / 1000, 3),

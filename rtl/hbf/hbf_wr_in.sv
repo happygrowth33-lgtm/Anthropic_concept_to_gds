@@ -206,7 +206,7 @@ module hbf_wr_in
                 if (wl_end[p] && l[p].refused) rf_v[p] <= 1'b1;
                 else if (rf_ready[p])          rf_v[p] <= 1'b0;
             end
-        always_ff @(posedge clk) if (wl_end[p]) rf_x[p] <= l[p].x;
+        always_ff @(posedge clk) if (wl_end[p] && l[p].refused) rf_x[p] <= l[p].x;
     end
     assign w_ready  = g;
     assign rf_valid = rf_v;

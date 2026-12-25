@@ -10,6 +10,7 @@
 // the reference itself is held to the definition first: up to 6 wrong cells of c[572:0] give the
 // data back, 7 give uecc. Idle cycles carry garbage on the inputs, registers start with random
 // contents. The program ends with exit code 1 when anything is wrong.
+#pragma GCC optimize("O2")                      // keeps the reference fast in builds with SIM_OPT=-O0
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>

@@ -1,13 +1,19 @@
-// tb_die: the base die with NCH channels, and for every channel a PHY model, an NPU end and a clock of its own.
+// tb_die: the base die with NCH channels, and for every channel a PHY model, an NPU end, core dies and a clock of its own.
 // The clocks are made here; everything else comes from the test. Numbers per channel are packed, channel 0 lowest.
+// The flash channel, the link core and the core dies (`core_dies`) are the real ones, models or stand-ins, as run.py wants it.
 `timescale 1ps/1ps
 `default_nettype none
-module tb_die
-    import channel_light_pkg::*;
-#(
+module tb_die #(
     parameter int NCH        = 3,
     parameter int PL_LG      = 4,
+    parameter int BLK_LG     = 10,
+    parameter int LB_W       = 6,
+    parameter int SPARES     = 4,
+    parameter int AREA_LG    = 8,               // the traffic uses 2**AREA_LG pages of 4 KiB
     parameter int WR_MO      = 128,
+    parameter int RX_AR      = 16,              // receive buffers of the link in the base die, per port
+    parameter int RX_AW      = 16,
+    parameter int RX_W       = 168,
     parameter int T_ANSWER   = 100,             // hbf_rst, cycles of the reference clock
     parameter int T_DRAIN    = 5_000,
     parameter int BOOT_LIMIT = 20_000,          // hbf_aon
@@ -42,6 +48,7 @@ module tb_die
     input  wire  [7:0]              tr_mo,
     input  wire  [6:0]              tr_len,
     input  wire  [1:0]              tr_units,
+    input  wire  [3:0]              tr_ports,
     input  wire  [NCH-1:0]          gap_clr,
     output logic [NCH-1:0][31:0]    n_rd, n_wr, n_refused, n_beats, n_lost, n_open, gap_max, n_irq,
     input  wire  [NCH-1:0]          dc_go,
@@ -74,7 +81,7 @@ module tb_die
     output logic [NCH-1:0][31:0]    log_n,
     input  wire  [7:0]              log_ch, log_i,
     output logic [127:0]            log_q,
-    // flash channels: settings and state, through the pins of the core dies
+    // flash channels: settings (stand-in only) and state
     input  wire  [NCH-1:0]          c_irq, c_hang, c_silent, c_broken,
     input  wire                     c_unit,
     input  wire  [15:0]             c_rate, c_prog, c_lat,
@@ -82,14 +89,12 @@ module tb_die
     output logic [NCH-1:0]          s_run, s_fatal, s_en, s_in_reset, s_was_cold,
     output logic [NCH-1:0][1:0]     s_shst,
     output logic [NCH-1:0][15:0]    s_starts, s_chan, s_wrong,
-    output logic [NCH-1:0][31:0]    s_reads, s_writes, s_flushed,
+    output logic [NCH-1:0][31:0]    s_reads, s_writes, s_beats, s_flushed,
     output logic [NCH-1:0][11:0][15:0] s_events
 );
     initial refclk = 1'b0;
     always begin #(ref_half == '0 ? 16'd5000 : ref_half) refclk = !refclk; end      // 0: before the test has set it
 
-    localparam int BLK_LG = 10;
-    localparam int STS_W  = $bits(chan_sts_t);
     logic [NCH-1:0]         hclk, lclk;                 // the PHY of the base die gives no clock while its sideband is in reset
     // RDI: n_ at the NPU, d_ at the base die
     logic [NCH-1:0]         n_lp_valid, n_lp_irdy, n_lp_stallack, n_lp_clk_ack, n_lp_wake_req, n_lp_linkerror, n_lp_cfg_vld,
@@ -104,14 +109,20 @@ module tb_die
     logic [NCH-1:0][2047:0] d_lp_data, d_pl_data;
     logic [NCH-1:0][3:0]    d_lp_state_req, d_pl_state_sts;
     logic [NCH-1:0][31:0]   d_lp_cfg, d_pl_cfg;
-    logic [NCH-1:0][1:0][1151:0] nq_data, ni_data;
-    logic [NCH-1:0][1:0]    nc_valid, nd_valid, ni_valid;
+    // core dies
+    logic [NCH-1:0][1:0]    nc_valid, nc_ready, nr_ready, nd_valid, nd_free, nq_valid, ni_valid;
+    logic [NCH-1:0][1:0][2:0] nc_op, nc_lvl;
+    logic [NCH-1:0][1:0][PL_LG-1:0] nc_plane, nd_plane, ni_plane;
     logic [NCH-1:0][1:0][6+BLK_LG:0] nc_row;
+    logic [NCH-1:0][1:0][4:0] nd_beat, ni_beat;
+    logic [NCH-1:0][(1<<PL_LG)-1:0] np_data, np_idle, np_fail;
+    logic [NCH-1:0][1:0][1151:0] nq_data, ni_data;
     logic [NCH-1:0][127:0]  log_all;
     logic [NCH-1:0][1:0][31:0] n_sb, n_flits;
     assign log_q = 32'(log_ch) < NCH ? log_all[log_ch] : '0;
 
-    hbf_base_die #(.NCH(NCH), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .WR_MO(WR_MO), .IRQ_REPEAT(IRQ_REPEAT), .CSR_LIMIT(CSR_LIMIT),
+    hbf_base_die #(.NCH(NCH), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .WR_MO(WR_MO), .RX_AR(RX_AR), .RX_AW(RX_AW), .RX_W(RX_W),
+                   .IRQ_REPEAT(IRQ_REPEAT), .CSR_LIMIT(CSR_LIMIT),
                    .SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .T_ANSWER(T_ANSWER), .T_DRAIN(T_DRAIN),
                    .BOOT_LIMIT(BOOT_LIMIT)) u_die (
         .refclk, .resetsb_n, .resetbd_n, .strap, .chipid, .ready, .cattrip, .por_n, .vdd_ok, .tj, .temp_range, .phy_sb_rst_n, .phy_mb_rst_n, .lclk,
@@ -121,8 +132,8 @@ module tb_die
         .r_pl_clk_req(d_pl_clk_req), .r_lp_clk_ack(d_lp_clk_ack), .r_lp_wake_req(d_lp_wake_req), .r_pl_wake_ack(d_pl_wake_ack),
         .r_lp_linkerror(d_lp_linkerror), .r_pl_trainerror(d_pl_trainerror), .r_lp_cfg(d_lp_cfg), .r_lp_cfg_vld(d_lp_cfg_vld),
         .r_pl_cfg_crd(d_pl_cfg_crd), .r_pl_cfg(d_pl_cfg), .r_pl_cfg_vld(d_pl_cfg_vld), .r_lp_cfg_crd(d_lp_cfg_crd),
-        .nc_valid, .nc_ready('1), .nc_op(), .nc_plane(), .nc_row, .nc_lvl(), .nr_ready('1), .np_data('0), .np_idle('1), .np_fail('0),
-        .nd_valid, .nd_plane(), .nd_beat(), .nd_free(), .nq_valid('0), .nq_data, .ni_valid, .ni_plane(), .ni_beat(), .ni_data);
+        .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,
+        .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
 
     for (genvar c = 0; c < NCH; c++) begin : ch
         initial {hclk[c], lclk[c]} = '0;
@@ -136,7 +147,7 @@ module tb_die
             alive = phy_sb_rst_n || !por_n;             // before power-up: resets are levels in silicon, but edges in a simulator
         end
 
-        phy_model u_phy (.clk(hclk[c]), .sb_rst_n({phy_sb_rst_n, h_sb_rst_n}), .mb_rst_n({phy_mb_rst_n[c], h_mb_rst_n[c]}),
+        phy_model u_phy (.clk(hclk[c]), .sb_rst_n({phy_sb_rst_n && por_n, h_sb_rst_n}), .mb_rst_n({phy_mb_rst_n[c] && por_n, h_mb_rst_n[c]}),
             .cfg_lat, .cfg_trdy_pm, .cfg_err, .cfg_sb_lat, .cfg_sb_lose, .cfg_sb_err, .cfg_drop_irq, .do_retrain(do_retrain[c]),
             .do_linkerror(do_linkerror[c]), .inj_go(inj_go[c]), .inj_d, .log_n(log_n[c]), .log_i, .log_q(log_all[c]), .n_sb(n_sb[c]),
             .n_flits(n_flits[c]), .active(active[c]), .state(phy_state[c]),
@@ -152,10 +163,10 @@ module tb_die
             .pl_cfg_crd({d_pl_cfg_crd[c], n_pl_cfg_crd[c]}), .pl_cfg({d_pl_cfg[c], n_pl_cfg[c]}),
             .pl_cfg_vld({d_pl_cfg_vld[c], n_pl_cfg_vld[c]}), .lp_cfg_crd({d_lp_cfg_crd[c], n_lp_cfg_crd[c]}));
 
-        npu_end #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .REG_LIMIT(REG_LIMIT)) u_npu (
+        npu_end #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .REG_LIMIT(REG_LIMIT), .AREA_LG(AREA_LG), .ROW_LG(PL_LG + BLK_LG)) u_npu (
             .clk(hclk[c]), .chan(16'(c)), .sb_rst_n(h_sb_rst_n), .adp_rst_n(h_adp_rst_n[c]), .link_rst_n(h_link_rst_n[c]), .adp_on(h_adp_on[c]),
             .link_ready(h_ready[c]), .link_down(h_down[c]), .link_error(h_error[c]), .fdi_state(h_state[c]), .err_cause(h_cause[c]),
-            .n_replays(h_replays[c]), .tr_on(tr_on[c]), .tr_wr_pm, .tr_mo, .tr_len, .tr_gap_pm, .tr_stall_pm, .tr_units, .n_rd(n_rd[c]),
+            .n_replays(h_replays[c]), .tr_on(tr_on[c]), .tr_wr_pm, .tr_mo, .tr_len, .tr_gap_pm, .tr_stall_pm, .tr_units, .tr_ports, .n_rd(n_rd[c]),
             .n_wr(n_wr[c]), .n_refused(n_refused[c]), .n_beats(n_beats[c]), .n_lost(n_lost[c]), .n_open(n_open[c]), .gap_max(gap_max[c]),
             .gap_clr(gap_clr[c]), .dc_go(dc_go[c]), .dc_port, .dc_we, .dc_addr, .dc_user, .dc_wdata, .dr_n(dr_n[c]), .dr_lost(dr_lost[c]),
             .dr_status(dr_status[c]), .dr_data(dr_data[c]), .sr_go(sr_go[c]), .sr_we, .sr_mmio, .sr_wide, .sr_addr, .sr_wdata, .sp_n(sp_n[c]),
@@ -168,33 +179,22 @@ module tb_die
             .r_pl_trainerror(n_pl_trainerror[c]), .r_lp_cfg(n_lp_cfg[c]), .r_lp_cfg_vld(n_lp_cfg_vld[c]),
             .r_pl_cfg_crd(n_pl_cfg_crd[c]), .r_pl_cfg(n_pl_cfg[c]), .r_pl_cfg_vld(n_pl_cfg_vld[c]), .r_lp_cfg_crd(n_lp_cfg_crd[c]));
 
-        // settings and state of the flash channel, through the pins of the core dies
-        chan_cfg_t cfg;
-        chan_sts_t sts;
-        assign cfg = '{supply: vdd_ok, irq: c_irq[c], unit: c_unit, hang: c_hang[c], silent: c_silent[c], broken: c_broken[c], rate: c_rate,
-                       prog: c_prog, lat: c_lat, boot: c_boot[c], chan: 16'(c)};
-        assign nq_data[c][0] = 1152'(cfg);
-        assign nq_data[c][1] = 1152'(16'hC0DE ^ 16'(c));
-        assign sts           = chan_sts_t'(ni_data[c][0][STS_W-1:0]);
-        assign {s_run[c], s_fatal[c], s_en[c], s_in_reset[c], s_was_cold[c], s_shst[c]} =
-               {sts.run, sts.fatal, sts.en, sts.in_reset, sts.was_cold, sts.shst};
-        assign {s_starts[c], s_chan[c], s_wrong[c], s_reads[c], s_writes[c], s_flushed[c], s_events[c]} =
-               {sts.starts, sts.chan, sts.wrong, sts.n_reads, sts.n_writes, sts.flushed, sts.events};
-        always_ff @(posedge lclk[c]) if (phy_sb_rst_n) begin
-            a_pins: assert (ni_data[c][1][15:0] == (16'hC0DE ^ 16'(c)) && nc_row[c][1] == (7 + BLK_LG)'(c));
-        end
-
-        // rules of RDI and FDI at the base die
-        rdi_rules u_rdi (.clk(lclk[c]), .rst_n(u_die.channel[c].u_ch.rst_adp_n), .lp_valid(d_lp_valid[c]), .lp_irdy(d_lp_irdy[c]),
-            .lp_data(d_lp_data[c]), .pl_trdy(d_pl_trdy[c]), .lp_state_req(d_lp_state_req[c]), .pl_state_sts(d_pl_state_sts[c]),
-            .pl_stallreq(d_pl_stallreq[c]), .lp_stallack(d_lp_stallack[c]), .lp_cfg_vld(u_die.channel[c].u_ch.a_lp_cfg_vld),
-            .pl_cfg_vld(u_die.channel[c].u_ch.a_pl_cfg_vld), .lp_cfg_crd(u_die.channel[c].u_ch.a_lp_cfg_crd), .pl_cfg(u_die.channel[c].u_ch.a_pl_cfg));
-        fdi_rules u_fdi (.clk(lclk[c]), .rst_n(u_die.channel[c].u_ch.rst_link_n), .lp_valid(u_die.channel[c].u_ch.l_valid),
-            .lp_irdy(u_die.channel[c].u_ch.l_irdy), .lp_data(u_die.channel[c].u_ch.l_data), .pl_trdy(u_die.channel[c].u_ch.p_trdy),
-            .pl_valid(u_die.channel[c].u_ch.p_valid), .pl_flit_cancel(u_die.channel[c].u_ch.p_cancel),
-            .lp_state_req(u_die.channel[c].u_ch.f_state_req), .pl_state_sts(u_die.channel[c].u_ch.p_state),
-            .pl_stallreq(u_die.channel[c].u_ch.p_stallreq), .lp_stallack(u_die.channel[c].u_ch.l_stallack),
-            .pl_rx_active_req(u_die.channel[c].u_ch.p_rx_req), .lp_rx_active_sts(u_die.channel[c].u_ch.l_rx_sts));
+        core_dies #(.CHAN(c), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .NBLK((1 << LB_W) + SPARES + 1)) u_dies (.clk(lclk[c]), .rst_n(phy_sb_rst_n), .power(vdd_ok),
+            .irq(c_irq[c]), .hang(c_hang[c]), .silent(c_silent[c]), .broken(c_broken[c]), .unit(c_unit), .rate(c_rate), .prog(c_prog), .lat(c_lat), .boot(c_boot[c]),
+            .nc_valid(nc_valid[c]), .nc_ready(nc_ready[c]), .nc_op(nc_op[c]), .nc_plane(nc_plane[c]), .nc_row(nc_row[c]), .nc_lvl(nc_lvl[c]),
+            .nr_ready(nr_ready[c]), .np_data(np_data[c]), .np_idle(np_idle[c]), .np_fail(np_fail[c]), .nd_valid(nd_valid[c]), .nd_plane(nd_plane[c]),
+            .nd_beat(nd_beat[c]), .nd_free(nd_free[c]), .nq_valid(nq_valid[c]), .nq_data(nq_data[c]), .ni_valid(ni_valid[c]), .ni_plane(ni_plane[c]),
+            .ni_beat(ni_beat[c]), .ni_data(ni_data[c]),
+            .run(s_run[c]), .fatal(s_fatal[c]), .en(s_en[c]), .in_reset(s_in_reset[c]), .was_cold(s_was_cold[c]), .shst(s_shst[c]), .starts(s_starts[c]),
+            .chan(s_chan[c]), .wrong(s_wrong[c]), .n_reads(s_reads[c]), .n_writes(s_writes[c]), .n_wbeats(s_beats[c]), .flushed(s_flushed[c]), .events(s_events[c]));
     end
 endmodule
+
+// Rules of RDI and FDI at the base die; they stand inside the channel, which may be a block of its own (run.py stack).
+bind hbf_base_die_ch rdi_rules u_rdi_rules (.clk(lclk), .rst_n(rst_adp_n), .lp_valid(r_lp_valid), .lp_irdy(r_lp_irdy), .lp_data(r_lp_data),
+    .pl_trdy(r_pl_trdy), .lp_state_req(r_lp_state_req), .pl_state_sts(r_pl_state_sts), .pl_stallreq(r_pl_stallreq), .lp_stallack(r_lp_stallack),
+    .lp_cfg_vld(a_lp_cfg_vld), .pl_cfg_vld(a_pl_cfg_vld), .lp_cfg_crd(a_lp_cfg_crd), .pl_cfg(a_pl_cfg));
+bind hbf_base_die_ch fdi_rules u_fdi_rules (.clk(lclk), .rst_n(rst_link_n), .lp_valid(l_valid), .lp_irdy(l_irdy), .lp_data(l_data),
+    .pl_trdy(p_trdy), .pl_valid(p_valid), .pl_flit_cancel(p_cancel), .lp_state_req(f_state_req), .pl_state_sts(p_state), .pl_stallreq(p_stallreq),
+    .lp_stallack(l_stallack), .pl_rx_active_req(p_rx_req), .lp_rx_active_sts(l_rx_sts));
 `default_nettype wire

@@ -77,6 +77,7 @@ module hbf_csr_regs
     input  wire                 stop_req,
     input  wire  [2:0]          st_start,
     input  wire  [31:0]         st_copy,
+    input  wire                 st_safe,        // the contents would survive a loss of power now
     input  wire                 light,
     input  wire                 severe,
     input  wire                 shutdown,
@@ -297,7 +298,7 @@ module hbf_csr_regs
         w[A_THCFG[9:2]]    = {8'd0, cfg_prop, cfg_step, cfg_shut};
         w[A_THPER[9:2]]    = {8'd0, cfg_period};
         w[A_THGAP[9:2]]    = {cfg_gap_max, cfg_gap_min};
-        w[A_STAT[9:2]]     = {12'd0, dead, rst_wanted, 3'd0, st_start, shst, rd_wait, stop_req, shutdown, severe, light, fatal, en, run};
+        w[A_STAT[9:2]]     = {12'd0, dead, rst_wanted, 2'd0, st_safe, st_start, shst, rd_wait, stop_req, shutdown, severe, light, fatal, en, run};
         w[A_TEMP[9:2]]     = {st_share, 8'd0, st_tj};
         w[A_COPY[9:2]]     = st_copy;
         w[A_JOB[9:2]]      = {job_erase, job_remap, st_erase, st_reg, 10'd0, ad_left};

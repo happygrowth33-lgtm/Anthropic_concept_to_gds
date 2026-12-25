@@ -1,11 +1,15 @@
 """One copy of the fixed weights in the package (operands and results of the matrix products cross between the dies and wait in HBM) against one copy on each die
 (nothing of that crosses, but both dies read the weights, HBM holds them twice, and a die cuts its 48 tiles per half for its own tokens only)."""
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, "$S/work_soc_models")
+import perf3                                                            # perf2 with the weights read once per copy
+sys.modules["perf2"] = perf3
 from exchange import *
 def two(fi, fo, fq, fv):
     inner = passing(fi, fo, fq, fv)
     def c(*a, **k):
         x = inner(*a, **k)
-        x["weights"] = 2 * x["weights"]
         return x
     return c
 own = lambda f: (lambda tok: f(math.ceil(tok / 2)))
@@ -13,7 +17,7 @@ def factor2(port, line):                                                # as loa
     memo = {}
     def f(m, o, tok):
         k = max(1, 96 // math.ceil(tok / 2 / 128))
-        key = (m["file"], id(o), k)
+        key = (m["file"], repr(o), k)
         if key not in memo:
             i, r = cyc(m, o, k, port, line, halves=2)
             memo[key] = r / i if i else 1.0

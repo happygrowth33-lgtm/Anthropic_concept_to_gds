@@ -15,7 +15,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
 import fields
-from model import (ASK, BAD, CLEAR, DONE, ERASE, ERFAIL, FAIL, FREE, LETGO, NONE, OPEN, SWAP, TABLE, USED, Entry, Model, Phy, Wrong, need)
+from model import (ASK, BAD, CLEAR, DONE, ERASE, ERFAIL, FAIL, FREE, FULL, LETGO, NONE, OPEN, SWAP, TABLE, USED, Entry, Model, Phy, Wrong, need)
 
 P = dict(p.split("=") for p in os.environ["BLK_PARAMS"].split(",") if p)
 PL_LG, BLK_LG, LB_W, SPARES = (int(P.get(k, d)) for k, d in (("PL_LG", 4), ("BLK_LG", 3), ("LB_W", 3), ("SPARES", 2)))
@@ -45,7 +45,7 @@ class Bench:
         self.m = Model(PL_LG, BLK_LG, LB_W, SPARES, ZB)
         self.inp = {}
         self.k = 0
-        self.last = dict.fromkeys(("st", "kind", "s_b", "s_bo", "s_p", "s_pg", "s_ret", "s_second", "s_phys", "er_valid"), 0)
+        self.last = dict.fromkeys(("st", "kind", "s_b", "s_bo", "s_p", "s_pg", "s_second", "s_phys", "er_valid"), 0)
         self.last["st"] = "IDLE"
         self.settings(wls=wls, keep=keep, rd_limit=rd_limit, lost_limit=lost_limit)
         self.forget()
@@ -53,7 +53,7 @@ class Bench:
         self.erased = []
         self.stop = 0
         self.adopt, self.torn = False, {}
-        self.work = 0
+        self.work = {}                      # {what: cycles since when it is under way}
 
     def settings(self, **kw):
         for k, v in kw.items():
@@ -74,10 +74,11 @@ class Bench:
         self.inp["lv_ready"] = 1
         self.wq = deque()                   # questions of the write path: (op, block, plane, page, what happens with the answer)
         self.asked = None
-        self.lk, self.mp, self.ue = None, [None, None], [None, None]       # look-ups of the last cycles, with the right answers
+        self.lk, self.mp = None, [None, None]       # look-ups of the last cycles, with the right answers
         self.mp1 = [None, None]
         self.evq = [deque(), deque()]
         self.lk_q, self.mp_q, self.ue_q = deque(), [deque(), deque()], [deque(), deque()]
+        self.gone = [deque(), deque()]      # lost pages on their way to the engine: (page, the list may have been full)
         self.ev_at = [-99] * NP             # last cycle with a read of this plane
         self.events = []
         self.tb, self.tb_in = deque(), deque()
@@ -106,14 +107,15 @@ class Bench:
     def sample(self, vi, vo):
         self.k += 1
         self.vo = vo
-        self.work = self.work + 1 if self.asked or self.m.job_e or self.m.job_s or self.m.ib else 0
+        for what, there in (("question", self.asked), ("erase", self.m.job_e), ("job", self.m.job_s), ("ib", self.m.ib)):
+            self.work[what] = self.work.get(what, 0) + 1 if there else 0
         i = lambda k: vi >> AT_I[k][0] & AT_I[k][1]
         o = lambda k: vo >> AT_O[k][0] & AT_O[k][1]
         try:
             self.look_back(o)
             self.step(i, o)
             self.pins(i, o)
-            need(not o("idle") or self.work < 5, "idle, although there is work:", self.asked, self.m.job_e, self.m.job_s, self.m.ib)
+            need(not o("idle") or max(self.work.values()) < 5, "idle, although there is work:", self.work)
             self.look(i)
         except Wrong as e:
             raise Wrong(f"cycle {self.k}: {e}") from None
@@ -131,12 +133,19 @@ class Bench:
                 need(dont or got == n, f"page {g} of block {b}.{p} looked for in {got} instead of {n}")
                 if not dont:
                     self.answered(b, p, g, n)
-            if self.ue[c]:
-                b, p, g, right = self.ue[c]
-                got = o("ue_retire") >> c & 1
-                need(got in right, f"lost page {g} of block {b}.{p}: retire = {got};", self.m.e.get((b, p)))
-                self.told[c].append(got) if b < NB else None
-        self.lk, self.mp1, self.mp, self.ue = None, self.mp, [None, None], [None, None]
+        need(o("ue_retire") == 0, "a read gives a block up")
+        self.lk, self.mp1, self.mp = None, self.mp, [None, None]
+
+    def heard(self, b, p, g):
+        """The engine deals with a lost page. Those before it have been left out, which is allowed only with a full list."""
+        q = self.gone[p & 1]
+        while q:
+            page, full = q.popleft()
+            if page == (b, p, g):
+                return
+            need(full, f"lost page {page[2]} of block {page[0]}.{page[1]} forgotten")
+            self.m.did("lost page left out, the list was full")
+        raise Wrong(f"lost page {g} of block {b}.{p}, which nobody has reported")
 
     def answered(self, b, p, g, n):
         """For the tests: the sense that follows a look-up."""
@@ -153,12 +162,15 @@ class Bench:
             ans = tuple(o(k) for k in ("wa_status", "wa_info", "wa_phys", "wa_erase", "wa_next"))
             m.wb(op, wb, wp, wg, ans)
             self.latency.setdefault((op, wg == 0), []).append(self.k - t0)
+            self.work["question"] = 0
             if then:
                 then(*ans)
         k, s = was["kind"], was["st"]
         passed = s == "DEC" and st == "IDLE"
+        if k == "K_UE" and (s == "ACT" or passed):
+            self.heard(b, p, g)
         if k == "K_UE" and s == "ACT":
-            m.lost(b, p, g, was["s_ret"])
+            m.lost(b, p, g)
         elif k == "K_OV" and s == "DEC":
             m.too_often(b, p, was["s_phys"])
         elif k in ("K_SWAP", "K_FREE", "K_MARK", "K_CLEAR") and passed:
@@ -185,7 +197,7 @@ class Bench:
             m.finish(o("ad_dop"), o("ad_status"), o("ad_left"))
             self.done[o("ad_dop")] = (o("ad_status"), o("ad_left"))
         self.last = dict(st=st, kind=kind, er_valid=o("er_valid") and not i("er_ready"),
-                         **{x: o(x) for x in ("s_b", "s_bo", "s_p", "s_pg", "s_ret", "s_second", "s_phys")})
+                         **{x: o(x) for x in ("s_b", "s_bo", "s_p", "s_pg", "s_second", "s_phys")})
 
     # ---------------------------------------------------------------- pins with a handshake
     def pins(self, i, o):
@@ -202,7 +214,7 @@ class Bench:
         for c in range(2):
             if i("ev_valid") >> c & 1 and o("ev_ready") >> c & 1:
                 b, p, n = self.evq[c].popleft()
-                m.f[p][n].reads = min(m.f[p][n].reads + 1, 0xFFFFF)
+                m.read(p, n)
                 self.ev_at[p] = self.k
         self.pair("ev", [q[0] if q else None for q in self.evq], ("ev_block", LB_W + PL_LG, lambda e: num(e[0], e[1])), ("ev_phys", PB, lambda e: e[2]))
         # Secure Erase
@@ -316,12 +328,8 @@ class Bench:
             if i("ue_valid") >> c & 1:
                 v = i("ue_page") >> c * 23 & 0x7FFFFF
                 p, g, b = v & NP - 1, v >> PL_LG & PAGES - 1, v >> PL_LG + BLK_LG
-                right = {0}
                 if b < NB:
-                    right = {m.gives_up(b, p)}
-                    if self.last["st"] != "IDLE" and self.last["s_p"] == p:
-                        right = {0, 1}              # a step in this plane is half way
-                self.ue[c] = (b, p, g, right)
+                    self.gone[c].append(((b, p, g), len(self.gone[c]) >= 8))
         x = self.inp
         x["lk_valid"] = 0
         if self.lk_q:
@@ -352,11 +360,18 @@ class Bench:
                 x.state = BAD
             if "lost" in free and got.lost == 0:
                 x.lost = 0
-            if x.reads - 6 <= got.reads <= x.reads or ("reads" in free and got.reads == 0):
+            if self.before(x.reads, got.reads, 6) or ("reads" in free and got.reads == 0):
                 x.reads = got.reads
         late = 6 if self.k - self.ev_at[p] < 12 else 0      # reads that are still on their way to the counter
-        need((got.state, got.lost, got.pec) == (x.state, x.lost, x.pec) and x.reads - late <= got.reads <= x.reads,
+        need((got.state, got.lost, got.pec) == (x.state, x.lost, x.pec) and self.before(x.reads, got.reads, late),
              f"{who}: physical block {n} of plane {p}: {got} instead of {x}")
+
+    @staticmethod
+    def before(now, then, reads):
+        """Was the count `then`, at most so many reads ago?"""
+        if then > now >= FULL - 63:                         # it has gone round
+            then -= 64
+        return now - reads <= then <= now
 
     def check_tb(self, sel, n, p, v):
         (self.same_phy(p, n, v, "tb") if sel else self.same(n, p, v, "tb"))
@@ -377,9 +392,9 @@ class Bench:
 
     # ---------------------------------------------------------------- longer things
     async def start(self, tables=None):
-        self.told = [deque(), deque()]
         cocotb.start_soon(Clock(self.d.clk, 1, "ns").start())
         self.d.rst_n.value = 0
+        self.d.misuse.value = 0
         self.drive()
         await Timer(5, "ns")
         await FallingEdge(self.d.clk)
@@ -450,7 +465,6 @@ class Bench:
         self.last |= dict(st="IDLE", kind="K_TB", er_valid=0)
         await self.cycle(self.rng.randrange(2, 6))
         self.d.rst_n.value = 1
-        self.told = [deque(), deque()]
         await self.cycle(2)
         self.adopt = True                   # reads that were on their way to the counters are lost
         await self.walk()
@@ -506,4 +520,5 @@ class Bench:
         self.numbers()
         await self.compare()
         need(not self.m.events and not self.events, "events", self.events, self.m.events)
+        need(all(full for q in self.gone for _, full in q), "lost pages that the engine has not heard of", self.gone)
         self.m.invariants()

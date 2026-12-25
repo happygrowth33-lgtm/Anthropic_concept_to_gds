@@ -3,6 +3,7 @@
 
   python tb/ucie/adapter/mutate.py               all of them
   ONLY='<regular expression>' python ...         some of them; the record keeps what is known of the others
+  GO_ON=1 python ...                             after an interruption: with the build of before, the bugs not caught yet
 
 One build holds all bugs, each behind a switch of its own that a simulation sets when it starts (+bug=<number>). So
 the list costs one build and not one for every bug. With all switches off the copy has to pass every test used here
@@ -16,6 +17,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from run import version
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "adapter_mutants"
@@ -41,11 +44,13 @@ BUGS = [  # name, file, correct text, the same with the bug behind its switch BU
      "rd_ptr <= wr_ptr - RETRY_LG'(cnt) + RETRY_LG'(BUG);\n            rd_num <= BUG ? seq_next(seq_next(ackd)) : seq_next(ackd);", "damage"),
     ("repeat: last flit left out", TX, "start ? cnt : left", "start ? cnt - CNT_W'(BUG) : left", "last_flits"),
     ("repeat: does not begin with an explicit number", TX, "if (!run || start) ", "if (!run || (start && !BUG)) ", "damage"),
-    ("repeat: begins while a flit is still being accepted", TX, "want && run && !pl_trdy && !s_new;", "want && run && (!pl_trdy || BUG) && !s_new;", "damage"),
-    ("repeat: new flits in the middle of it", TX, "&& !want_n && left_n == '0 && !rd_v_n;", "&& !want_n && (BUG || (left_n == '0 && !rd_v_n));", "damage"),
+    ("repeat: a flit accepted while it begins", TX, "&& !want_n && left_n", "&& (!want_n || BUG) && left_n", "damage"),
+    ("repeat: new flits in the middle of it", TX, "left_n == '0 && !rd_v_n;", "(BUG || (left_n == '0 && !rd_v_n));", "damage"),
     ("repeat: Nak ignored", TX, "(hit && ack_nak && cnt_a != '0)", "(hit && ack_nak && cnt_a != '0 && !BUG)", "repeat_lost"),
     ("repeat: timer missing", TX, " || late;", " || (late && !BUG);", "last_flits"),
-    ("repeat: timer not set back by an acknowledgement", TX, "busy || progress || cnt == '0) ? '0 : late", "busy || (progress && !BUG) || cnt == '0) ? '0 : late", "gapless"),
+    ("repeat: started twice by the timer", TX, "progress || late || cnt == '0) ? '0 : tmo + 1'b1;",
+     "progress || (late && !BUG) || cnt == '0) ? '0 : late ? tmo : tmo + 1'b1;", "last_flits"),
+    ("repeat: timer not set back by an acknowledgement", TX, "(!run || busy || progress ||", "(!run || busy || (progress && !BUG) ||", "gapless"),
     ("repeat: patience not set back by an acknowledgement", TX, "since   <= (!run || progress ||", "since   <= (!run || (progress && !BUG) ||", "gapless"),
     ("repeat: nothing after a stop", TX, "tx_en && cnt_a != '0", "tx_en && cnt_a != '0 && !BUG", "retrain_any_time"),
     ("repeat: CRC in the buffer with an old header", TX, "assign ram_wdata = {t1, t0, s_d};", "assign ram_wdata = {t1, t0 ^ (BUG ? crc_hdr(hdr) : '0), s_d};", "damage"),
@@ -124,26 +129,38 @@ def copy():
 
 
 def main():
-    only = os.environ.get("ONLY", "")
-    bugs = [(k, b) for k, b in enumerate(BUGS, 1) if re.search(only, b[0])]
-    copy()
-    failed, out = run("", BUILD_ONLY="1")
-    if failed:
-        sys.exit("the build failed:\n" + out[-3000:])
-    failed, why = run(",".join(sorted({t for _, b in bugs for t in b[4].split(",")})), REUSE="1")
-    if failed:
-        sys.exit(f"with all switches off fail {failed}: {why}")
-    print("with all switches off the copy passes all tests used here", flush=True)
-    f, rows, missed = OUT / "ucie_adapter_mutants.json", {}, 0
-    if only and f.exists():
-        rows = {r["bug"]: r for r in json.loads(f.read_text())["bugs"]}
+    only, go_on = os.environ.get("ONLY", ""), os.environ.get("GO_ON") == "1"
+    f, note = OUT / "ucie_adapter_mutants.json", WORK / "state.json"         # the note: sources and tests of the build in WORK
+    old = json.loads(f.read_text()) if (only or go_on) and f.exists() else {}
+    rows = {r["bug"]: r for r in old["bugs"]} if {k: old.get(k) for k in version()} == version() else {}      # only from today's sources
+    bugs = [(k, b) for k, b in enumerate(BUGS, 1) if re.search(only, b[0]) and not (go_on and rows.get(b[0], {}).get("caught_by"))]
+    state = json.loads(note.read_text()) if go_on else {**version(), "good": []}
+    if {k: state[k] for k in version()} != version():
+        sys.exit("the sources have changed since the build")
+    if not go_on:
+        note.unlink(missing_ok=True)
+        copy()
+        failed, out = run("", BUILD_ONLY="1")
+        if failed:
+            sys.exit("the build failed:\n" + out[-3000:])
+    todo = sorted({t for _, b in bugs for t in b[4].split(",")} - set(state["good"]))
+    if todo:
+        failed, why = run(",".join(todo), REUSE="1")
+        if failed:
+            sys.exit(f"with all switches off fail {failed}: {why}")
+        print(f"with all switches off the copy passes {', '.join(todo)}", flush=True)
+    note.write_text(json.dumps({**state, "good": sorted(state["good"] + todo)}))
+    missed = 0
     OUT.mkdir(exist_ok=True)
     for k, (name, file, good, bad, tests) in bugs:
-        failed, why = run(tests, k, REUSE="1")
+        for t in tests.split(","):              # the first test that fails is enough
+            failed, why = run(t, k, REUSE="1")
+            if failed:
+                break
         missed += not failed
         rows[name] = dict(bug=name, file=file, correct=good, planted=bad, tests=tests, caught_by=failed, first_message=why)
         known = [rows[b[0]] for b in BUGS if b[0] in rows]
-        f.write_text(json.dumps(dict(planted=len(known), caught=sum(bool(r["caught_by"]) for r in known), bugs=known), indent=1) + "\n")
+        f.write_text(json.dumps(dict(planted=len(known), caught=sum(bool(r["caught_by"]) for r in known), **version(), bugs=known), indent=1) + "\n")
         print(f"{'caught' if failed else 'MISSED'}  {name}: {', '.join(failed) or tests}: {why}", flush=True)
     print(f"{len(bugs)} bugs planted, {len(bugs) - missed} caught")
     return missed

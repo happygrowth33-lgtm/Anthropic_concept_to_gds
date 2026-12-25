@@ -13,7 +13,7 @@
 | `hbf_rd_lane_7nm_asap7.gds.gz` | HBF read lane; older than the RTL, which was changed on 25 December | ASAP7 | 79.6 × 79.6 µm |
 | `hbf_rd_lane_2nm_gt2n.gds.gz` | as above | GT2N | 51.8 × 51.8 µm |
 
-- KLayout opens the files directly. The names of the 7 nm layers are in `flow/platforms/asap7/KLayout/asap7.lyp` of OpenROAD-flow-scripts.
+- KLayout opens the files directly. The names of the 7 nm layers are not in this repository. They are in a file inside the container `openroad/orfs`: `/OpenROAD-flow-scripts/flow/platforms/asap7/KLayout/asap7.lyp`.
 - All three processes are **predictive PDKs for research that cannot be manufactured**. The router reports no violation in any of them. The separate design rule check (KLayout) for 7 nm does not come out at 0,
   and has not been run on the first three files. For 3 nm and 2 nm there is no public rule file.
 - The group of 32 rows is signed off by the router's own timing only; the other corners are still to be run. Reports: `results/layout/`.

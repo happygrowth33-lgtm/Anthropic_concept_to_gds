@@ -2,10 +2,28 @@
  "command": "python tb/vec/mutate.py",
  "planted": 46,
  "caught": 46,
- "rules_broken": 18,
+ "rules_broken": 19,
  "assertion_fired": 18,
- "wrong_sizes": 10,
+ "impossible_sizes": 10,
  "refused": 10,
+ "runs": [
+  {
+   "start": "2026-12-25 04:05 UTC",
+   "only": "",
+   "pick": "",
+   "bugs": 46,
+   "rules": 18,
+   "sizes": 10
+  },
+  {
+   "start": "2026-12-25 08:03 UTC",
+   "only": "swiglu",
+   "pick": "setting",
+   "bugs": 0,
+   "rules": 2,
+   "sizes": 0
+  }
+ ],
  "caught_by": {
   "vec_fix2f.sv: halfway cases always rounded up": [
    "sums_to_floats"
@@ -331,7 +349,8 @@
   ]
  },
  "rules": {
-  "swiglu a_cfg: a setting changes under way": true,
+  "swiglu a_cfg: a setting changes under way": false,
+  "swiglu a_walk: a word right behind a new setting": true,
   "norm a_cfg: a setting changes under way": true,
   "norm a_x: numbers change while they wait": true,
   "norm a_cmd: a command changes while it waits": true,
@@ -349,5 +368,17 @@
   "router a_hold: logits change while they wait": true,
   "router a_in: logit that is no number": true,
   "router a_range: experts of the stack in the wrong order": true
+ },
+ "sizes": {
+  "topk K=24": true,
+  "topk K=8": true,
+  "topk K=32 Q_LG=2": true,
+  "topk K=32 BN_W=3": true,
+  "router EXPERTS=36": true,
+  "router EXPERTS=32": true,
+  "router EXPERTS=40 ROWS=24": true,
+  "norm AW=3": true,
+  "norm FW=35": true,
+  "swiglu Q_LG=0": true
  }
 }

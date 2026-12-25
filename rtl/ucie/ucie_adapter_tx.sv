@@ -120,10 +120,10 @@ module ucie_adapter_tx
     assign busy   = want || left != '0 || rd_v;
     assign late   = tmo == TMO_W'(REPLAY_TMO);
     assign spent  = since == PAT_W'(PATIENCE);
-    // Not before the last accepted flit is in the buffer. A new reason during a repeat starts it anew.
-    assign start  = want && run && !pl_trdy && !s_new;
-    assign want_n = !run ? tx_en && cnt_a != '0
-                         : (want && !start) || (hit && ack_nak && cnt_a != '0) || late;
+    // It begins one cycle after its reason. No flit comes in then, because want_n holds pl_trdy down;
+    // one accepted just before is repeated with the others. A new reason during a repeat starts it anew.
+    assign start  = want && run;
+    assign want_n = !run ? tx_en && cnt_a != '0 : (hit && ack_nak && cnt_a != '0) || late;
 
     assign rd_take = rd_v && go;
     assign ram_re  = left != '0 && (go || !rd_v);
@@ -140,7 +140,7 @@ module ucie_adapter_tx
             left    <= left_n;
             rd_v    <= rd_v_n;
             // the clock runs while flits wait for their acknowledgement and nothing else is going on
-            tmo     <= (!run || busy || progress || cnt == '0) ? '0 : late ? tmo : tmo + 1'b1;
+            tmo     <= (!run || busy || progress || late || cnt == '0) ? '0 : tmo + 1'b1;
             since   <= (!run || progress || cnt == '0) ? '0 : spent ? since : since + 1'b1;
             give_up <= run && spent;
         end
@@ -246,7 +246,7 @@ module ucie_adapter_tx
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) pl_trdy <= 1'b0;
         else        pl_trdy <= run && fdi_open && !k_v_n && cnt + CNT_W'(pl_trdy) < CNT_W'(SLOTS)
-                               && !want && !want_n && left_n == '0 && !rd_v_n;
+                               && !want_n && left_n == '0 && !rd_v_n;
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
@@ -256,6 +256,7 @@ module ucie_adapter_tx
     if (RETRY_LG < 2 || RETRY_LG > 7) begin : g_bad $error("RETRY_LG has to be 2 to 7"); end
     a_window: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) cnt <= CNT_W'(SLOTS));
     a_count:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) cnt == seq_dist(newest, ackd) && nxt == seq_next(newest));
+    a_start:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) start |-> !pl_trdy);
     a_single: assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) !(take && rd_take));
     a_free:   assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) take |-> go);
     a_write:  assert property (@(posedge clk) disable iff (!rst_n || !ready[1]) ram_we && ram_re |-> ram_waddr != ram_raddr);

@@ -13,9 +13,10 @@
 // ring, and not in the bank pairs that the ring reaches next, because a row that waits there would
 // stop it. Up to K_AHEAD blocks wait in open rows while port K is served; otherwise one row is
 // ready for a gap, well away from the ring. If the last write phase left writes behind and port R
-// has work too, port K opens none: its row would wait until the writes stand before it. While port
-// K is behind its guaranteed share its rows go first, in any bank pair, and twice as many. If the
-// ring or a late refresh meets a row of port K, that row is reported and served first.
+// has work too, port K opens none: its row would wait until the writes stand before it. Like port
+// R it stays out of the next PATH bank pairs of the write stream while a write phase is near. While
+// port K is behind its guaranteed share its rows go first, in any bank pair, and twice as many. If
+// the ring or a late refresh meets a row of port K, that row is reported and served first.
 //
 // Refresh: one bank pair is due every t_refi cycles, each once per round. An idle pair is taken
 // that no block and no stream needs soon, so the refresh hides behind the other banks. When
@@ -47,7 +48,7 @@ module hbm_rows
     input  wire kjob_t [KS-1:0]     kj,
     input  wire [KS-1:0][KS-1:0]    kj_after,
     input  wire                     w_open,         // a write phase is near or running
-    input  wire                     w_behind,         // the last one left writes behind
+    input  wire                     w_behind,       // the last one left writes behind
     input  wire                     r_done,
     input  wire                     k_run,          // port K is being served
     input  wire                     k_late,         // it is behind its guaranteed share
@@ -81,8 +82,8 @@ module hbm_rows
     localparam int SETTLE = 5;
     localparam int URGENT = 72;                     // due refreshes
     // Rows of a stream that are kept free ahead of it: by port K while it is served, by refreshes
-    // that are not late, by port K while it only waits for a gap; and by port R ahead of due writes,
-    // for 2**HELD_W cycles per row at most
+    // that are not late, by port K while it only waits for a gap; and by both read ports ahead of the
+    // write stream while a write phase is near or running, by port R for 2**HELD_W cycles at most
     localparam int NEAR = 3, SOON = 4, FAR = 6, PATH = 4;
     localparam int HELD_W = 10;
 
@@ -321,7 +322,10 @@ module hbm_rows
                     if (i <= NEAR) near[p] <= 1'b1;
                     if (i <= SOON) soon[p] <= 1'b1;
                     far[p] <= 1'b1;
-                    if (i <= PATH && w_run && w_at[(in_order(p) + NP - i) % NP]) w_path[p] <= 1'b1;
+                    if (i <= PATH && w_run && w_at[(in_order(p) + NP - i) % NP]) begin
+                        w_path[p] <= 1'b1;
+                        if (w_open) near[p] <= 1'b1;
+                    end
                 end
             for (int i = 0; i < KS; i++) if (k_run && kj[i].v && !kj[i].act && kj[i].pb == PB_W'(p)) soon[p] <= 1'b1;
         end

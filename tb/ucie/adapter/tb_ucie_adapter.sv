@@ -68,7 +68,7 @@ module tb_ucie_adapter #(
     output logic [1:0][47:0]   c_tx, c_rx, c_replays, c_repeated, c_nops, c_crc, c_seq, c_idle, c_retrains, c_sb,
     output logic [31:0]        cycle
 );
-    logic [1:0]          acc_v, out_v, out_c;
+    logic [1:0]          acc_v, out_v, out_c, open;
     logic [1:0][2047:0]  acc_d, out_d;
     logic [1:0]          r_lp_valid, r_lp_irdy, r_pl_trdy, r_pl_valid, r_pl_error, r_pl_stallreq, r_lp_stallack, r_pl_inband_pres,
                          r_pl_clk_req, r_lp_clk_ack, r_lp_wake_req, r_pl_wake_ack, r_lp_linkerror, r_pl_trainerror,
@@ -86,7 +86,7 @@ module tb_ucie_adapter #(
         ) u_die (
             .clk, .rst_n(rst_n && !die_rst[s]), .start(start[s]), .cfg_slow, .cfg_rate(cfg_rate[s]), .send(send[s]), .limit(limit[s]),
             .p_linkerror(p_linkerror[s]), .p_retrain(p_retrain[s]), .p_hold(p_hold[s]), .mem_hit(mem_hit[s]), .mem_bit,
-            .acc_v(acc_v[s]), .acc_d(acc_d[s]), .out_v(out_v[s]), .out_d(out_d[s]), .out_c(out_c[s]), .state(state[s]), .n_sent(n_sent[s]),
+            .acc_v(acc_v[s]), .acc_d(acc_d[s]), .out_v(out_v[s]), .out_d(out_d[s]), .out_c(out_c[s]), .open(open[s]), .state(state[s]), .n_sent(n_sent[s]),
             .r_lp_valid(r_lp_valid[s]), .r_lp_irdy(r_lp_irdy[s]), .r_lp_data(r_lp_data[s]), .r_pl_trdy(r_pl_trdy[s]),
             .r_pl_valid(r_pl_valid[s]), .r_pl_data(r_pl_data[s]), .r_pl_error(r_pl_error[s]), .r_lp_state_req(r_lp_state_req[s]),
             .r_pl_state_sts(r_pl_state_sts[s]), .r_pl_stallreq(r_pl_stallreq[s]), .r_lp_stallack(r_lp_stallack[s]),
@@ -139,13 +139,14 @@ module tb_ucie_adapter #(
     always_ff @(posedge clk or negedge rst_n) if (!rst_n) cycle <= '0; else cycle <= cycle + 1;
 
     // ------------------------------------------------------------ files
-    // record: 2048 bits of data, 32 bits of flags, 32 bits of cycle. In rrx also a record without a flit, flag 4,
-    // when the RDI leaves Active
+    // record: 2048 bits of data, 32 bits of flags, 32 bits of cycle.
+    // Flags in out: 1 cancelled; in rrx: 1 valid, 2 framing error, 4 no flit, the RDI leaves Active, 8 the protocol
+    // layer does not listen
     int    f_acc [2], f_out [2], f_rtx [2], f_rrx [2], f_sb [2];
     string dir;
     logic  log_q;
     initial if (!$value$plusargs("dir=%s", dir)) dir = ".";
-    logic [1:0]          v_q, up_q;
+    logic [1:0]          v_q, up_q, open_q;
     logic [1:0][2047:0]  d_q;
     always @(posedge clk) begin
         log_q <= log;
@@ -162,12 +163,13 @@ module tb_ucie_adapter #(
         v_q <= out_v;
         d_q <= out_d;
         for (int s = 0; s < 2; s++) up_q[s] <= r_pl_state_sts[s] == 4'h1;
+        open_q <= open;
         if (log && rst_n) for (int s = 0; s < 2; s++) begin
             if (acc_v[s])                                      $fwrite(f_acc[s], "%u", {acc_d[s], 32'd0, cycle});
             if (v_q[s])                                        $fwrite(f_out[s], "%u", {d_q[s], 31'd0, out_c[s], cycle});
             if (r_lp_valid[s] && r_lp_irdy[s] && r_pl_trdy[s]) $fwrite(f_rtx[s], "%u", {r_lp_data[s], 32'd0, cycle});
             if (r_pl_state_sts[s] == 4'h1 && (r_pl_valid[s] || r_pl_error[s]))
-                $fwrite(f_rrx[s], "%u", {r_pl_data[s], 30'd0, r_pl_error[s], r_pl_valid[s], cycle});
+                $fwrite(f_rrx[s], "%u", {r_pl_data[s], 28'd0, !open_q[s], 1'b0, r_pl_error[s], r_pl_valid[s], cycle});
             if (r_pl_state_sts[s] != 4'h1 && up_q[s])          $fwrite(f_rrx[s], "%u", {2048'd0, 32'd4, cycle});
             if (r_lp_cfg_vld[s])                               $fwrite(f_sb[s], "%u", {r_lp_cfg[s], cycle});
         end
@@ -197,6 +199,7 @@ module adapter_die #(
     output logic         out_v,                 // flit shown
     output logic [2047:0] out_d,
     output logic         out_c,                 // the one of the cycle before is cancelled
+    output logic         open,                  // the protocol layer takes flits
     output logic [3:0]   state,
     output logic [31:0]  n_sent,
     // RDI
@@ -235,6 +238,7 @@ module adapter_die #(
     assign out_v = pl_valid;
     assign out_d = pl_data;
     assign out_c = pl_flit_cancel;
+    assign open  = pl_rx_active_req && lp_rx_active_sts && !lp_stallack;
 
     prot_model u_prot (.do_linkerror(p_linkerror), .do_retrain(p_retrain), .hold(p_hold), .*);
     ucie_adapter_wrap #(

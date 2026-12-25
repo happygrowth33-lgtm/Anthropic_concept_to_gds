@@ -135,6 +135,8 @@ class Everything(LogBench):
             elif c.beats[0][:2] == (0, 0):
                 sure += c.job
                 self.seen["jobs done"] += 1
+                ends = Counter((0, int(x[2]), int(x[3])) for x in self.lines["D"] if int(x[0]) < c.done and x[1] == "0")
+                assert not Counter({k: n for k, n in c.job.items() if k[0] == 0}) - ends, f"{c}: answered before its end"
             else:
                 assert c.beats[0][:2] in ((3, 0), (4, 6), (6, 6), (4, 2), (4, 3)), c
                 if c.beats[0][:2] == (4, 3):            # flush or run = 0 in the middle of it
@@ -143,6 +145,7 @@ class Everything(LogBench):
         assert not did - sure - maybe, f"nobody wanted it: {did - sure - maybe}"
         self.jobs = []
         self.lines["J"].clear()
+        self.lines["D"].clear()
 
 
 @cocotb.test()
@@ -156,8 +159,10 @@ async def everything(dut):
     b.sided = []
     count = Counter()
     for turn in range(70):
+        await ClockCycles(dut.clk, 40)                      # nothing is under way in the wires that n_way makes longer
+        b.set(n_way=b.rng.choice([0, 0, 5, 15]))
         b.pauses(200)
-        b.set(f_lat=b.rng.choice([0, 40, 400]), d_ad=b.rng.choice([5, 200]))
+        b.set(f_lat=b.rng.choice([0, 40, 400]), d_ad=b.rng.choice([5, 200]), d_rest=b.rng.choice([0, 20, 200]))
         what = b.rng.choice(["none", "none", "flush", "reset", "severe", "enable", "stop"])
         count[what] += 1
         off_ok = set()
@@ -185,8 +190,7 @@ async def everything(dut):
             b.burst = [None] * 4
             b.set(flush=0)
             await ClockCycles(dut.clk, 2)
-            while int(dut.flushing.value) or int(dut.er_on.value) or int(dut.sj_on.value) or int(dut.ad_valid.value):
-                await ClockCycles(dut.clk, 20)
+            await b.until(lambda: not int(dut.flushing.value) and not b.job_runs(), "end of the flush")
             b.set(lost=0)
         elif what == "severe":
             b.set(severe=1)
@@ -216,8 +220,7 @@ async def everything(dut):
             b.sided = []
             continue
         await b.quiet(400_000)
-        while int(dut.er_on.value) or int(dut.sj_on.value) or int(dut.ad_valid.value):
-            await ClockCycles(dut.clk, 20)
+        await b.until(lambda: not b.job_runs(), "end of the jobs")
         await b.sync()
         b.sided = [a for a in b.sided if a["off"] != 0x00C]
         b.judge(off_ok, lost)

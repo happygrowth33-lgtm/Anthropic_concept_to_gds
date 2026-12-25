@@ -8,7 +8,7 @@ def passing(fi, fo, fq, fv):
     memo = {}
     def c(op, m, ctx, q, state_macs=4, grain=None, streams=None):
         x = base(op, m, ctx, q, state_macs=state_macs, grain=grain, streams=streams)
-        k = (m["file"], id(op))
+        k = (m["file"], repr(op))
         if k not in memo:
             memo[k] = flows(m, op)[:4]
         I, O, qs, vs = memo[k]

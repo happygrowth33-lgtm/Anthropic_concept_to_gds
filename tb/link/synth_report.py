@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 FLOW = Path(os.environ["FLOW_ROOT"])
 OUT = Path(os.environ.get("RESULTS", ROOT / "results")) / "link_synth.json"
 STAND_IN = ".u_tpsram."
-BIT = 0.043                 # um2 per RAM bit, assumed: the figure of NPU_HBF_공동설계.md, a lower bound and hardly reached by RAMs of 18 rows
+BIT = 0.043                 # um2 per RAM bit, assumed: the figure of docs/npu_hbf_design.md, a lower bound and hardly reached by RAMs of 18 rows
 STORES = (960, 48)          # granules per port: the data class that arrives, and the one that never does (hbf_link_host, hbf_link_dev)
 
 

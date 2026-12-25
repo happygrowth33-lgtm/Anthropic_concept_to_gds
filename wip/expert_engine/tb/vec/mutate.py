@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Plant one bug at a time in a copy of the function units; every one must be caught.
 Then let the bench break one rule of the ports at a time; the assertion for that rule must fire.
+Last, ask for sizes that a module cannot have; the build has to stop.
 
   python tb/vec/mutate.py            all of them; ONLY=norm,topk picks test sets, BUILD_ROOT is the place to work in
 
-The unchanged copy runs first in every configuration: its tests have to pass there. A run of all of them
-writes results/vec_bugs.json.
+The unchanged copy runs first in every configuration: its tests have to pass there. Writes results/vec_bugs.json;
+sets that did not run keep their entries.
 """
 import json
 import os
@@ -71,7 +72,9 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("two readers of the table at once", "expert_lists.sv", "ASK:     if (!fill_rd) es <= GET;", "ASK:     es <= GET;", "router"),
 ]
 RULES = [  # assertion, what the neighbour does, bench, correct text, broken text, test set
-    ("a_cfg", "a setting changes under way", "tb_swiglu.sv", "dut (.*);", "dut (.cfg_exp_i(y_valid ? cfg_exp_i : ~cfg_exp_i), .*);", "swiglu"),
+    ("a_cfg", "a setting changes under way", "tb_swiglu.sv", "dut (.*);", "dut (.cfg_exp_i(x_valid ? ~cfg_exp_i : cfg_exp_i), .*);", "swiglu"),
+    ("a_walk", "a word right behind a new setting", "tb_swiglu.sv", "dut (.*);", "dut (.cfg_exp_o(y_valid ? cfg_exp_o : ~cfg_exp_o), .*);", "swiglu"),
+    ("a_cfg", "a setting changes under way", "tb_norm.sv", "dut (.*);", "dut (.cfg_exp_i(x_valid ? cfg_exp_i : ~cfg_exp_i), .*);", "norm"),
     ("a_x", "numbers change while they wait", "tb_norm.sv", "dut (.*);", "dut (.x_data(x_ready ? x_data : ~x_data), .*);", "norm"),
     ("a_cmd", "a command changes while it waits", "tb_norm.sv", "dut (.*);", "dut (.cmd_pos(cmd_ready ? cmd_pos : ~cmd_pos), .*);", "norm"),
     ("a_fp4", "odd number of beats for FP4", "tb_norm.sv", "dut (.*);", "dut (.cmd_beats(cmd_beats & ~AW'(cmd_fp4)), .*);", "norm"),
@@ -79,12 +82,18 @@ RULES = [  # assertion, what the neighbour does, bench, correct text, broken tex
     ("a_out", "command without an output format", "tb_norm.sv", "dut (.*);", "dut (.cmd_e4m3(1'b0), .*);", "norm"),
     ("a_in", "BF16 input that is no number", "tb_norm.sv", "dut (.*);", "dut (.x_data(x_data | {8{52'h7f80}}), .*);", "norm"),
     ("a_g", "gain that is no number", "tb_norm.sv", "dut (.*);", "dut (.gw_data(gw_data | {8{16'h7c00}}), .*);", "norm"),
+    ("a_cmd", "the start value changes while a command waits", "tb_norm.sv", "dut (.*);", "dut (.cmd_deps(cmd_ready ? cmd_deps : ~cmd_deps), .*);", "norm"),
+    ("a_cfg", "a setting changes under way", "tb_topk.sv", ".s_data({s1_data, s0_data}),", ".s_data({s1_data, s0_data}), .cfg_exp_i(s0_valid ? cfg_exp_i : ~cfg_exp_i),", "topk"),
     ("a_hold", "scores change while they wait", "tb_topk.sv", ".s_data({s1_data, s0_data})", ".s_data({s1_data, s0_ready ? s0_data : ~s0_data})", "topk"),
     ("a_query", "a query changes while it waits", "tb_topk.sv", ".s_data({s1_data, s0_data}),", ".s_data({s1_data, s0_data}), .q_tag(q_ready ? q_tag : ~q_tag),", "topk"),
+    ("a_cfg", "a setting changes under way", "tb_router.sv", "dut (.*);", "dut (.cfg_bf16(l_valid ? cfg_bf16 : !cfg_bf16), .*);", "router"),
+    ("a_share", "the experts of the stack change under way", "tb_router.sv", "dut (.*);", "dut (.cfg_first(l_valid ? cfg_first : '0), .*);", "router"),
     ("a_hold", "logits change while they wait", "tb_router.sv", "dut (.*);", "dut (.l_data(l_ready ? l_data : ~l_data), .*);", "router"),
     ("a_in", "logit that is no number", "tb_router.sv", "dut (.*);", "dut (.l_data(l_data | {8{52'h7f80}}), .*);", "router"),
     ("a_range", "experts of the stack in the wrong order", "tb_router.sv", "dut (.*);", "dut (.cfg_last(cfg_first - 1'b1), .*);", "router"),
 ]
+REFUSED = ["topk K=24", "topk K=8", "topk K=32 Q_LG=2", "topk K=32 BN_W=3", "router EXPERTS=36", "router EXPERTS=32",
+           "router EXPERTS=40 ROWS=24", "norm AW=3", "norm FW=35", "swiglu Q_LG=0"]         # sizes the modules cannot have
 ARGS = {"fn": [], "swiglu": [], "expert": ["ROWS=4"], "norm": ["AW=7"], "topk": ["K=32"], "router": ["EXPERTS=40", "TOK_W=4", "ROWS=4"]}
 
 
@@ -115,7 +124,7 @@ def run(name, file, good, bad, kind):
 
 ONLY = [k for k in os.environ.get("ONLY", "").split(",") if k]
 kinds = [k for k in ARGS if not ONLY or k in ONLY]
-missed, caught_by, fired = 0, {}, {}
+missed, caught_by, fired, stopped = 0, {}, {}, {}
 for k in kinds:
     failed = run(f"unchanged {k}", None, "", "", k)
     print(f"{'FAILED' if failed else 'passed'}  unchanged design, {k} {' '.join(ARGS[k])}: {', '.join(failed) or 'all tests'}", flush=True)
@@ -132,8 +141,25 @@ for rule, name, file, good, bad, kind in (r for r in RULES if r[5] in kinds):
     print(f"{'fired ' if ok else 'SILENT'}  {kind:7} {rule}: {name}", flush=True)
     missed += not ok
 print(f"{len(fired)} rules broken, {sum(not v for v in fired.values())} without a word")
-if not ONLY:
-    out = Path(os.environ.get("RESULTS", ROOT / "results")) / "vec_bugs.json"
-    out.write_text(json.dumps(dict(command="python tb/vec/mutate.py", planted=len(BUGS), caught=sum(map(bool, caught_by.values())), rules_broken=len(fired), assertion_fired=sum(fired.values()),
-                                   caught_by=caught_by, rules=fired), indent=1) + "\n")
+for size in REFUSED:
+    p = subprocess.run([sys.executable, str(ROOT / "tb/vec/run.py"), *size.split()], capture_output=True, text=True,
+                       env={**os.environ, "BUILD_ROOT": str(WORK / "refused"), "RESULTS": str(WORK / "refused"), "JOBS": "1"}, timeout=1200)
+    stopped[size] = p.returncode != 0 and "size not supported" in p.stdout + p.stderr
+    print(f"{'refused' if stopped[size] else 'BUILT'}  {size}", flush=True)
+    missed += not stopped[size]
+shutil.rmtree(WORK / "refused", ignore_errors=True)
+
+file = Path(os.environ.get("RESULTS", ROOT / "results")) / "vec_bugs.json"
+old = json.loads(file.read_text()) if ONLY and file.exists() else {}
+
+
+def merged(part, new, order):
+    both = {**old.get(part, {}), **new}
+    return {k: both[k] for k in order if k in both}
+
+
+bugs = merged("caught_by", caught_by, [f"{b[1]}: {b[0]}" for b in BUGS])
+rules = merged("rules", fired, [f"{r[2][3:-3]} {r[0]}: {r[1]}" for r in RULES])
+file.write_text(json.dumps(dict(command="python tb/vec/mutate.py", planted=len(bugs), caught=sum(map(bool, bugs.values())), rules_broken=len(rules), assertion_fired=sum(rules.values()),
+                                impossible_sizes=len(stopped), refused=sum(stopped.values()), caught_by=bugs, rules=rules, sizes=stopped), indent=1) + "\n")
 sys.exit(missed)

@@ -4,8 +4,8 @@
 // the product by themselves. The phase is cut to 16 bits (2 for the quadrant, 14 for the table);
 // the table stands for the middle of each step. Largest error of a cosine or sine: 2**-11.8.
 // The frequencies (rescaled for long contexts) sit in a small memory outside, two per word.
-// Two angles per cycle: 16 cycles for a set, as long as the shortest vector that is turned
-// (128 numbers). The results go out four at a time, as one beat of a vector needs them.
+// Two angles per cycle: 16 cycles for a set, as long as a vector of 128 numbers takes; only
+// shorter ones wait for it. The results go out four at a time, as one beat of a vector needs them.
 `default_nettype none
 module rope_angles #(
     parameter int FW      = 36,                 // even

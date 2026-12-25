@@ -100,7 +100,7 @@ module tb_dispatch import eng_pkg::*; #(parameter int NCH = 2, parameter int ROW
             .up_v_o(up_v[i]), .up_q_o(up_q[i]), .up_row_o(up_row[i]), .up_addr_o(up_addr[i]), .up_data_o(up_data[i]), .ev_o(ev[i]),
             .g_valid, .g_ready, .g_lane, .g_q, .g_row, .g_addr, .g_data, .pt_valid, .pt_ready, .pt, .tk_valid, .tk_ready, .tk, .rj_valid, .rj_ready, .rj,
             .rd_valid, .rd_ready, .rd, .ev_part, .ev_down);
-        ch_model #(.NCH(NCH), .CH(i), .ROWS(ROWS), .PART_LG(PART_LG)) u_ch (.clk, .rst_n, .load, .cfg_nf, .cfg_nr, .cfg_pitch, .cfg_down, .cfg_rwords, .cfg_rdown, .cfg_rbase,
+        ch_model #(.NCH(NCH), .ROWS(ROWS), .PART_LG(PART_LG)) u_ch (.clk, .cfg_ch(4'(i)), .rst_n, .load, .cfg_nf, .cfg_nr, .cfg_pitch, .cfg_down, .cfg_rwords, .cfg_rdown, .cfg_rbase,
             .cfg_lines, .cfg_qa, .cfg_g, .cfg_tl(cfg_tl[i%4]), .cfg_tb(cfg_tb[i%4]), .cfg_ring, .cfg_rest, .cfg_seed, .cfg_first(16'(cfg_first)), .cfg_k(16'(cfg_k)),
             .x_v(dn_v[i+1]), .x_row(dn_row[i+1]), .x_addr(dn_addr[i+1]), .x_data(dn_data[i+1]),
             .pt_valid, .pt_ready, .pt, .tk_valid, .tk_ready, .tk, .rj_valid, .rj_ready, .rj, .rd_valid, .rd_ready, .rd,

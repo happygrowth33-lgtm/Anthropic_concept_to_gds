@@ -25,6 +25,7 @@ package channel_light_pkg;
     typedef struct packed {
         logic [11:0][15:0] events;              // link events by code since the reset
         logic [31:0] n_reads, n_writes;         // commands answered since power-up
+        logic [31:0] n_wbeats;                  // beats of write data taken
         logic [31:0] flushed;                   // commands whose answers were thrown away
         logic [15:0] starts;                    // resets that have ended
         logic [15:0] chan;                      // as it has arrived here
@@ -128,15 +129,15 @@ module hbf_channel
     chan_sts_t sts;
     assign cfg = chan_cfg_t'(nq_data[0][$bits(chan_cfg_t)-1:0]);
     int now;
-    int starts, wrong, n_reads, n_writes, flushed;
+    int starts, wrong, n_reads, n_writes, n_wbeats, flushed;
     int events [12];
     logic was_cold, en, tab_good;
     logic [31:0] play, keep;
-    initial begin now = 0; starts = 0; wrong = 0; n_reads = 0; n_writes = 0; flushed = 0; tab_good = 1'b0; was_cold = 1'b0; keep = $urandom(); end
+    initial begin now = 0; starts = 0; wrong = 0; n_reads = 0; n_writes = 0; n_wbeats = 0; flushed = 0; tab_good = 1'b0; was_cold = 1'b0; keep = $urandom(); end
     always_comb begin
         sts = '0;
         for (int i = 0; i < 12; i++) sts.events[i] = 16'(events[i]);
-        sts.n_reads = n_reads; sts.n_writes = n_writes; sts.flushed = flushed; sts.starts = 16'(starts); sts.chan = cfg.chan;
+        sts.n_reads = n_reads; sts.n_writes = n_writes; sts.n_wbeats = n_wbeats; sts.flushed = flushed; sts.starts = 16'(starts); sts.chan = cfg.chan;
         sts.wrong = 16'(wrong); sts.was_cold = was_cold; sts.en = en; sts.run = run; sts.fatal = fatal; sts.shst = shst; sts.in_reset = !rst_n;
         ni_data = '0;
         ni_data[0][$bits(chan_sts_t)-1:0] = sts;
@@ -216,6 +217,7 @@ module hbf_channel
     logic    lived;                                             // the clock runs and the first reset is over
     logic    born;                                              // it has begun: before that the registers hold anything
     initial  begin lived = 1'b0; born = 1'b0; end
+`ifndef HBF_STACK                                               // a block that is built once cannot wait for a time
     always @(negedge rst_n) begin
         automatic logic off = lived && $realtime != t_edge;
         #1ps;                                                   // without supplies nothing needs to be in step
@@ -224,6 +226,7 @@ module hbf_channel
             $error("the reset of the channel falls between two clock edges");
         end
     end
+`endif
 
     always @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -265,7 +268,7 @@ module hbf_channel
             end
             // ---------------------------------------------- heat
             light    <= int'(tj) >= LIGHT && int'(tj) < SEVERE;
-            cattrip  <= int'(tj) >= SEVERE;
+            cattrip  <= int'(tj) >= SEVERE || shutdown;         // a shutdown lasts until the next reset
             shutdown <= shutdown || int'(tj) >= SHUT;
             if (lk_event_valid) begin
                 if (lk_event_code > 4'd11 || lk_event_code == 4'd0) begin wrong = wrong + 1; $error("unknown link event"); end
@@ -287,6 +290,7 @@ module hbf_channel
                     awq[p].push_back(c);
                 end
                 if (w_valid[p] && w_ready[p]) begin
+                    n_wbeats = n_wbeats + 1;
                     if (awq[p].size() == 0) begin wrong = wrong + 1; $error("write data without a command"); end
                     else begin
                         automatic int          k = 64 * (awq[p][0].len - awq[p][0].left);
@@ -317,7 +321,7 @@ module hbf_channel
                 // ------------------------------------------ answers to reads: one burst after the other
                 if (r_valid[p] && r_ready[p]) begin
                     r_valid[p] <= 1'b0;
-                    if (r_last[p]) begin act[p] <= 1'b0; n_reads <= n_reads + 1; end
+                    if (r_last[p]) begin act[p] <= 1'b0; n_reads = n_reads + 1; end
                 end
                 if (!act[p] || (r_valid[p] && r_ready[p] && r_last[p])) begin
                     automatic int hit = -1;
@@ -342,7 +346,7 @@ module hbf_channel
                     if (cur[p].user[1:0] != 2'b10) tokens <= tokens + int'(cfg.rate) - 1024;    // one beat per cycle too many at most
                 end
                 // ------------------------------------------ answers to writes
-                if (b_valid[p] && b_ready[p]) begin b_valid[p] <= 1'b0; n_writes <= n_writes + 1; end
+                if (b_valid[p] && b_ready[p]) begin b_valid[p] <= 1'b0; n_writes = n_writes + 1; end
                 if ((!b_valid[p] || b_ready[p]) && bq[p].size() != 0) begin
                     automatic int hit = -1;
                     for (int i = 0; i < bq[p].size() && hit < 0; i++) if (bq[p][i].t <= now) begin

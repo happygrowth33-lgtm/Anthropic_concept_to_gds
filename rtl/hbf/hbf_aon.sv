@@ -154,7 +154,8 @@ module hbf_aon #(
             kept <= '0;
             cold <= '1;
         end else begin
-            kept <= kept | (tables_ok & ~ch_off);
+            // From the moment the supplies are in doubt a channel may still say for some cycles that its tables are good.
+            if (volt_ok && !bd_off) kept <= kept | (tables_ok & ~ch_off);
             if (!vdd_ok || (volt_bit && wr && addr[11:2] == 10'(12'h240 >> 2) && !wd[0])) kept <= '0;
             for (int c = 0; c < NCH; c++) if (!ch_rst_n[c]) cold[c] <= !kept[c];
         end
@@ -176,5 +177,12 @@ module hbf_aon #(
             cattrip    <= !bd_off && booted && hot;     // low until the start is over (7.4, note)
             temp_range <= |(shutdown & ~ch_off) ? 2'd3 : hot ? 2'd2 : |(light & ~ch_off) ? 2'd1 : 2'd0;
         end
+
+`ifndef SYNTHESIS
+    /* verilator lint_off SYNCASYNCNET */
+    // 9.2: the pin stays high at a shutdown, although no channel runs any more. The levels arrive a cycle apart.
+    a_trip: assert property (@(posedge clk) disable iff (!rst_n || bd_off) booted && $past(temp_range, 2) == 2'd3 && temp_range == 2'd3 |-> cattrip);
+    /* verilator lint_on SYNCASYNCNET */
+`endif
 endmodule
 `default_nettype wire

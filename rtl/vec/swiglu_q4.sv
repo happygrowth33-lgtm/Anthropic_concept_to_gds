@@ -90,6 +90,7 @@ module swiglu_q4 #(
     /* verilator lint_off SYNCASYNCNET */
     a_side: assert property (@(posedge clk) disable iff (!rst_n) x_valid |-> side_v);
     a_cfg:  assert property (@(posedge clk) disable iff (!rst_n) v != '0 |-> $stable({cfg_exp_i, cfg_exp_o}));
+    a_walk: assert property (@(posedge clk) disable iff (!rst_n) take |-> ei == {4{cfg_exp_i}} && eo == {4{10'(cfg_exp_o) - 10'd254}});
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

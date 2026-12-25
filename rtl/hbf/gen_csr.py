@@ -23,7 +23,7 @@ REGS = [
     (0x000, 8, "BUCCAP", 2929, [
         (43, 40, "NCDU", "RO", 2, 2933, "core dies per channel, power of 2: 4"),
         (39, 36, "NCBB", "RO", 1, 2948, "2 page buffers per bank"),
-        (35, 32, "MOCS", "RO", 0xD, 2954, "16,384 commands under way; the link hands on 64 reads and 128 writes of a port at a time, the others wait"),
+        (35, 32, "MOCS", "RO", 7, 2954, "256 commands under way: the link hands on 64 reads (and 128 writes) of each port at a time, the others wait"),
         (31, 24, "TO", "RO", 1, 2968, "longest wait for RDY in 500 ms; a stop ends a running Secure Erase early"),
         (23, 16, "SSG", "RO", 0x07, 2976, "speed grades 1, 2 and 3"),
         (9, 8, "BCS", "RO", 3, 2984, "bursts for reads and writes"),
@@ -37,10 +37,11 @@ REGS = [
         (15, 0, "MNR", "RO", 7, 3025, ""),
     ]),
     (0x00C, 4, "BUCC", 3033, [
-        (27, 24, "MOCS", "RW", 0xD, 3038, "commands under way; kept for the host, sets no limit here"),
+        (27, 24, "MOCS", "RW", 7, 3038, "commands under way; kept for the host, sets no limit here"),
         (23, 16, "SSG", "RW", 0x04, 3055, "speed grade: turns times into cycles of the channel clock"),
         (7, 6, "WLS", "RW", 1, 3067, "01 wear levelling by the base die, 10 by the host"),
-        (0, 0, "EN", "RW", 0, 3074, "1: flash commands are taken. 1 -> 0: orderly stop, tables are saved"),
+        (0, 0, "EN", "RW", 0, 3074, "1: flash commands are taken. 1 -> 0: orderly stop, the tables are saved. What a stop has saved serves for one "
+                                    "start: before the power goes again, write 1 and then 0, also if nothing was read or written (STAT.SAFE)"),
     ]),
     (0x010, 4, "BUCSTS", 3078, [
         (3, 2, "SHST", "RO", 0, 3082, "stop: 0 none, 1 under way, 2 done"),
@@ -100,7 +101,10 @@ REGS = [
     ]),
     (0x144, 4, "MAXPEC", 3292, [(31, 0, "PEC", "RO", None, 3295, "rated erase cycles of a block (l. 4621)")]),
     (0x148, 4, "AVGPEC", 3299, [(31, 0, "PEC", "RO", None, 3304, "average erase cycles of all blocks in use")]),
-    (0x14C, 4, "REDCAP", 3306, [(0, 0, "REDUCED", "RO", None, 3310, "blocks have been retired: read the bitmap")]),
+    (0x14C, 4, "REDCAP", 3306, [
+        (0, 0, "REDUCED", "RO", None, 3310, "blocks have been retired: read the bitmap (ADMIN 0x0A). It is kept in the flash; if the stack may be without "
+                                            "power for so long that the flash forgets (STAT.START = 5), keep a list of your own"),
+    ]),
     (0x150, 4, "TTTEMP", 3316, [
         (23, 23, "SEV_EN", "RW", 1, 3320, "severe throttling on"),
         (22, 16, "STT", "RW", 80, 3322, "60 C + n/2: 100 C"),
@@ -122,16 +126,22 @@ REGS = [
                                                            "are sent as single 64-byte writes")]),
     (0x31C, 4, "ZONES", 4963, [(31, 0, "COUNT", "RO", None, 4963, "zones of the channel")]),
     (0x320, 4, "ZONESZ", 4964, [(31, 0, "PAGES", "RO", None, 4964, "4 KiB pages of a zone")]),
-    (0x324, 4, "ADMID", 1461, [(13, 0, "ID", "RO", None, 1461, "keep this AXI ID for ADMIN commands")]),
+    (0x324, 4, "ADMID", 1461, [
+        (13, 0, "ID", "RO", None, 1461, "keep this AXI ID for ADMIN commands: one with another ID may wait until the flash commands of its port are "
+                                        "answered, also if none of them has its ID"),
+    ]),
     (0x330, 4, "RDCFG", 0, [
         (10, 8, "CECC_THR", "RW", 5, 0, "so many corrected bits in 64 bytes: advise a refresh; 7: never"),
         (6, 4, "MAX_LVL", "RW", 3, 0, "last read-retry stage"),
-        (0, 0, "RETRY_HOST", "RW", 0, 0, "1: the host repeats a failed read, 0: the base die"),
+        (0, 0, "RETRY_HOST", "RW", 0, 0, "1: the host repeats a failed read (0x6), 0: the base die. In both cases: if one beat of a page says "
+                                         "0x4, throw the whole page away"),
     ]),
     (0x334, 4, "BLKCFG", 0, [
-        (5, 4, "LOST_LIMIT", "RW", 2, 0, "so many lost pages make a block bad; 0: never"),
-        (0, 0, "KEEP", "RW", 0, 0, "1: a block can be read while it is rewritten: the new contents go to another physical block, also with "
-                                   "BUCC.WLS = 10. The rewrite has to go on to the last page, or be ended with CTRL.RELEASE"),
+        (5, 4, "LOST_LIMIT", "RW", 2, 0, "a block with so many lost pages gets another physical block when page 0 is written next; 0: never"),
+        (0, 0, "KEEP", "RW", 0, 0, "1: a block can be read while the same contents are written again (refresh): they go to another physical "
+                                   "block, also with BUCC.WLS = 10. The rewrite has to go on to the last page, or be ended with CTRL.RELEASE. "
+                                   "With new contents take care: when it starts again at page 0, all pages behind show the contents from before "
+                                   "the rewrite once more, also those that were answered as written. Read first what is still needed"),
     ]),
     (0x338, 4, "RDLIM", 0, [(19, 0, "READS", "RW", 500_000, 0, "more reads of a block than this: refresh it")]),
     (0x33C, 4, "WRCFG", 0, [
@@ -154,8 +164,10 @@ REGS = [
         (18, 18, "DEAD_BLK", "RO", None, 0, "the block management did not answer"),
         (17, 17, "DEAD_AON", "RO", None, 0, "the always-on registers did not answer"),
         (16, 16, "RESET", "RO", None, 0, "a reset has been asked for with BUCR"),
-        (12, 10, "START", "RO", None, 0, "last start: 0 not finished, 1 new device, 2 tables loaded, data lost, "
-                                         "3 tables loaded, data kept, 4 without loss of power, 5 no tables found, made new"),
+        (13, 13, "SAFE", "RO", None, 0, "the contents would survive a loss of power now: a stop has saved the tables"),
+        (12, 10, "START", "RO", None, 0, "last start: 0 not finished, 1 new device, 2 tables loaded, data lost, 3 tables loaded, data kept, "
+                                         "4 without loss of power, 5 no tables found, made new: blocks that have gone bad since delivery are "
+                                         "forgotten, too, and are found again when they fail"),
         (9, 8, "SHST", "RO", None, 0, "as BUCSTS"),
         (7, 7, "RDWAIT", "RO", None, 0, "new values of RDCFG or TMR1 wait until no flash command is under way"),
         (6, 6, "STOP", "RO", None, 0, "a stop is wanted"),
@@ -173,10 +185,11 @@ REGS = [
     (0x358, 4, "COPY", 0, [(31, 0, "NUMBER", "RO", None, 0, "newest saved copy of the tables")]),
     (0x35C, 4, "JOB", 0, [
         (31, 31, "ERASE", "RO", None, 0, "a Secure Erase runs"),
-        (30, 30, "REMAP", "RO", None, 0, "a zone remapping runs"),
+        (30, 30, "REMAP", "RO", None, 0, "a zone remapping runs; flash reads wait until it is over, also those of other zones"),
         (29, 28, "SE", "RO", None, 0, "last Secure Erase since power-up (its answer 0x0 only says that it has begun): 0 there was none, 1 runs, "
                                       "2 all blocks erased, 3 not all of them: a block failed, or a stop or reset came in between"),
-        (27, 26, "CJ", "RO", 0, 0, "last job started with CTRL: 0 none, 1 runs, 2 done, 3 failed or refused"),
+        (27, 26, "CJ", "RO", 0, 0, "last job started with CTRL: 0 none, 1 runs, 2 done, 3 failed, or refused: another job runs, or CLEAR and "
+                                   "RELEASE in one write"),
         (15, 0, "LEFT", "RO", None, 0, "blocks still to erase"),
     ]),
     (0x360, 4, "PECNOW", 3295, [(15, 0, "PEC", "RO", None, 3295, "most erase cycles any block has had")]),
@@ -189,8 +202,8 @@ REGS = [
     (0x374, 4, "IMASK", 0, [(14, 0, "CAUSE", "RW", 0, 0, "1: this cause raises the interrupt")]),
     (0x378, 4, "LOGKIND", 0, [(10, 0, "KIND", "RW", 0x6EE, 0, "which events go into the HBF error log")]),
     (0x37C, 4, "CTRL", 0, [
-        (3, 3, "RELEASE", "WO", 0, 0, "write 1: end unfinished rewrites (KEEP) in the zones of JOBZ, free the old blocks"),
-        (2, 2, "CLEAR", "WO", 0, 0, "write 1: forget the lost pages of the zones of JOBZ"),
+        (3, 3, "RELEASE", "WO", 0, 0, "write 1: end unfinished rewrites (KEEP) in the zones of JOBZ, free the old blocks. Not together with CLEAR"),
+        (2, 2, "CLEAR", "WO", 0, 0, "write 1: forget the lost pages of the zones of JOBZ. Not together with RELEASE; JOB.CJ tells how it went"),
         (1, 1, "FORGET", "WO", 0, 0, "write 1: clear the refresh map"),
         (0, 0, "SNAP", "WO", 0, 0, "write 1: take a telemetry snapshot"),
     ]),

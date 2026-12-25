@@ -105,9 +105,9 @@ FIELDS = {
 # there), for 2**pl planes, 2**lb blocks of a plane, 2**bk pages of a block and 2**zb blocks of a plane in a zone.
 # Sources: hbf_die.md 3.5 and errata.
 PRODUCT = {
-    "BUCCAP": [None, 2, None, 0xD, 1, 7, None, 3, 3, 0, 0, 1],      # 4 core dies, 16,384 commands, 500 ms, grades 1 to 3
+    "BUCCAP": [None, 2, None, 0x7, 1, 7, None, 3, 3, 0, 0, 1],      # 4 core dies, 256 commands (64 reads of each port), 500 ms, grades 1 to 3
     "VS": [0, 7],
-    "BUCC": [0, 0xD, 4, 0, 1, None, None],                          # grade 3, wear levelling by the base die
+    "BUCC": [0, 0x7, 4, 0, 1, None, None],                          # as BUCCAP; grade 3, wear levelling by the base die
     "BUCSTS": [None, None, 0, None],
     "FIOSA": [0, None],
     "SMSZ": [128, None, 1],

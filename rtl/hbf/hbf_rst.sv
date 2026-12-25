@@ -13,10 +13,11 @@
 //   ANSWER  the host gets the answer to its write of BUCR
 //   DRAIN   type 01 only: no new commands, wait until the channel has finished the old ones
 //   CUT     *_on low: nobody listens any more to the parts that will be reset
-//   RESET   their resets
+//   RESET   their resets. When every part has told from its own clock that it is in reset, the main band of the PHY
+//           follows: a PHY that stops its clock with it cannot make us miss a reset
 //   FREE    resets end, *_on follows when they surely have; the PHY is let go last, so nothing arrives before
-// A request that comes in the meantime is carried out afterwards. RESETBD_n and RESETSB_n break in everywhere, and
-// take the same way from CUT on.
+// Requests that come in the meantime are carried out afterwards, as one of the strongest kind: 10 covers 01, 01 covers
+// 00. RESETBD_n and RESETSB_n break in everywhere, and take the same way from CUT on.
 //
 // Power-up (7.4, figure 31): RESETBD_n is high from the beginning and says nothing. No channel starts before the
 // host has written "voltages are ready" and RESETBD_n has been low since then (or was low at that time).
@@ -41,8 +42,9 @@ module hbf_rst #(
 
     // channels
     input  wire  [NCH-1:0]          rq_valid,           // its rising edge is a request
-    input  wire  [NCH-1:0][1:0]     rq_type,            // BUCR[1:0], looked at when the time for the answer is over
+    input  wire  [NCH-1:0][1:0]     rq_type,            // BUCR[1:0], looked at one cycle after the edge has been seen; 11 is no request
     input  wire  [NCH-1:0]          quiet,              // cut off from the link, and no command of it is under way
+    input  wire  [NCH-1:0][2:0]     part_rst_n,         // {ch, link, adp}: the resets as the parts have them
     output logic [NCH-1:0]          adp_on,             // the part is connected
     output logic [NCH-1:0]          link_on,
     output logic [NCH-1:0]          ch_on,
@@ -119,19 +121,23 @@ module hbf_rst #(
         logic [2:0]       part;                         // what this pass resets
         logic [2:0]       on, rst_n;
         logic             all;                          // this pass serves the pin
-        logic             req_q, pend, over;
+        logic [1:0]       req_q;
+        logic             request, pend, over;
+        logic [1:0]       kind, kind_nx;                // of the request that is carried out, and of the one that waits
         assign {ch_on[c], link_on[c], adp_on[c]}          = on;
         assign {ch_rst_n[c], link_rst_n[c], adp_rst_n[c]} = rst_n;
         assign over = left == '0;
+        assign request = req_q == 2'b01 && rq_type[c] != 2'b11;
 
         always_ff @(posedge clk or negedge aon_rst_n)
             if (!aon_rst_n) begin
                 st <= S_RESET; left <= CNT_W'(T_RESET); part <= P_CH; all <= 1'b1;
                 on <= '0; rst_n <= '0; phy_rst_n[c] <= 1'b0;
-                req_q <= 1'b0; pend <= 1'b0; why <= C_POWER; cause[c] <= C_POWER;
+                req_q <= '0; pend <= 1'b0; kind <= '0; kind_nx <= '0; why <= C_POWER; cause[c] <= C_POWER;
             end else begin
-                req_q <= rq_valid[c];
-                if (rq_valid[c] && !req_q) pend <= 1'b1;
+                req_q <= {req_q[0], rq_valid[c]};
+                if (request) pend <= 1'b1;
+                if (request) kind_nx <= pend && st != S_RUN && kind_nx > rq_type[c] ? kind_nx : rq_type[c];
                 if (!over) left <= left - 1'b1;
 
                 if (bd_off && !(all && (st == S_CUT || st == S_RESET))) begin
@@ -141,15 +147,15 @@ module hbf_rst #(
                 end else case (st)
                     S_RUN: if (pend) begin
                         st   <= S_ANSWER; left <= CNT_W'(T_ANSWER);
-                        pend <= rq_valid[c] && !req_q;
+                        pend <= request;
+                        kind <= kind_nx;
                     end
                     S_ANSWER: if (over) begin
                         st <= S_CUT; left <= CNT_W'(T_CUT);
-                        case (rq_type[c])
+                        case (kind)
                             2'b00:   begin part <= P_ADP; on <= ~P_ADP; why <= C_ADP; end
                             2'b01:   begin st <= S_DRAIN; left <= CNT_W'(T_DRAIN); on <= 3'b101; end
-                            2'b10:   begin part <= P_CH;  on <= ~P_CH;  why <= C_CH;  end
-                            default: st <= S_RUN;       // reserved, hbf_csr should not have passed it on
+                            default: begin part <= P_CH;  on <= ~P_CH;  why <= C_CH;  end
                         endcase
                     end
                     S_DRAIN: if (quiet[c] || over) begin
@@ -159,14 +165,17 @@ module hbf_rst #(
                         why  <= quiet[c] ? C_LINK  : C_MORE;
                     end
                     S_CUT: if (over) begin
-                        st           <= S_RESET; left <= CNT_W'(T_RESET);
-                        rst_n        <= rst_n & ~part;
-                        phy_rst_n[c] <= 1'b0;
-                        cause[c]     <= why;
+                        st    <= S_RESET; left <= CNT_W'(T_RESET);
+                        rst_n <= rst_n & ~part;
                     end
-                    S_RESET: if (over && !bd_off) begin
-                        st    <= S_FREE; left <= CNT_W'(2 * T_CUT);
-                        rst_n <= '1;
+                    S_RESET: if ((part & part_rst_n[c]) != '0) left <= CNT_W'(T_RESET);
+                    else begin                          // it is true now, so it may be told
+                        cause[c]     <= why;
+                        phy_rst_n[c] <= 1'b0;
+                        if (over && !bd_off) begin
+                            st    <= S_FREE; left <= CNT_W'(2 * T_CUT);
+                            rst_n <= '1;
+                        end
                     end
                     default: begin                      // S_FREE
                         if (left == CNT_W'(T_CUT)) on <= '1;
@@ -201,8 +210,13 @@ module hbf_rst #(
             a_cut:  assert property (@(posedge clk) disable iff (!aon_rst_n || !began) rn_q[p] && !rn[p] |-> !on[p] && still[p] >= T_CUT - 1);
             a_free: assert property (@(posedge clk) disable iff (!aon_rst_n || !began) !on_q[p] && on[p] |-> rn[p] && still[p] >= T_CUT - 1);
         end
-        a_order: assert property (@(posedge clk) disable iff (!aon_rst_n || !began)
-            (rn[0] || !phy_rst_n[c]) && (rn[1] || !rn[0]) && (rn[2] || !rn[1]) && (adp_on[c] || !phy_rst_n[c] || rn[0]));
+        a_order: assert property (@(posedge clk) disable iff (!aon_rst_n || !began) (rn[1] || !rn[0]) && (rn[2] || !rn[1]));
+        a_phy:   assert property (@(posedge clk) disable iff (!aon_rst_n || !began)
+            ($fell(phy_rst_n[c]) |-> !rn[0] && !$past(part_rst_n[c][0])) and ($rose(phy_rst_n[c]) |-> &rn && &on));
+        // no reset is reported that has not happened
+        a_told:  assert property (@(posedge clk) disable iff (!aon_rst_n || !began)
+            $changed(cause[c]) |-> !$past(part_rst_n[c][0]) && (cause[c] == 3'(C_ADP) || !$past(part_rst_n[c][1])) &&
+                                   (cause[c] == 3'(C_ADP) || cause[c] == 3'(C_LINK) || !$past(part_rst_n[c][2])));
     end
     /* verilator lint_on SYNCASYNCNET */
 `endif

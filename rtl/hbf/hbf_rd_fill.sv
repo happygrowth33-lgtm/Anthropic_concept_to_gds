@@ -8,6 +8,10 @@
 // place: the directory has reserved the buffer before the sense. Pages stay in order from
 // the request to the page buffer, so counting the answers tells which page they belong to.
 //
+// The code notices 7 wrong cells in a word, always. With more it takes one word in about 47,600 for another code word. A page
+// that was read at a wrong level is full of such words, so below the last stage one failed word is enough: the other half of its
+// pair and all words behind it count as failed, too, and the next stage brings them again.
+//
 // Behind the decoders the pattern of hbf_scr is taken off again. Pieces of unfinished writes (cp_*) use the
 // cycles in which the decoders deliver nothing; if there is none, one request in 64 cycles is left out for them.
 `default_nettype none
@@ -163,7 +167,7 @@ module hbf_rd_fill
     // ------------------------------------------------------------ decoded words to the page buffer
     pg_t                dp;
     logic [1:0]         unc;                    // an erased word is no code word, but nothing is wrong with it
-    logic               bad, first_bad, all_er;
+    logic               bad, bad_nx, first_bad, all_er, lost;
     logic [2:0]         most, most_nx, big;
     logic               f_v, cp_go;
     pg_t                f;
@@ -171,6 +175,8 @@ module hbf_rd_fill
     assign dp        = pg[dq_tag[SL_LG+4:5]];
     assign unc       = dq_uecc & ~dq_erased;
     assign first_bad = |unc && !(bad && dq_tag[4:0] != '0);
+    assign bad_nx    = |unc || (bad && dq_tag[4:0] != '0);
+    assign lost      = bad_nx && dp.lvl < cfg_max_lvl;
     assign big       = dq_ncorr[1] > dq_ncorr[0] ? dq_ncorr[1] : dq_ncorr[0];
     assign most_nx   = dq_tag[4:0] == '0 || big > most ? big : most;
     assign pg_end    = f_v && (&fe_pair);
@@ -199,11 +205,11 @@ module hbf_rd_fill
         if (dq_v) begin
             f       <= dp;
             fe_pair <= dq_tag[4:0];
-            bad     <= |unc || (bad && dq_tag[4:0] != '0);
+            bad     <= bad_nx;
             most    <= most_nx;
             all_er  <= &dq_erased && (all_er || dq_tag[4:0] == '0);
             for (int i = 0; i < 2; i++)
-                fe_data[i] <= {dq_erased[i] ? W_ERASED : dq_uecc[i] ? W_UECC
+                fe_data[i] <= {dq_erased[i] ? W_ERASED : dq_uecc[i] || lost ? W_UECC
                                : dq_ncorr[i] >= cfg_cecc_thr && cfg_cecc_thr != 3'd7 ? W_CECC : W_OK, dq_data[i] ^ mask[i]};
         end else if (cp_go) begin
             f.h     <= cp_h;

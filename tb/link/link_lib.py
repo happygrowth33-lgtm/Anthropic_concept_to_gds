@@ -1,9 +1,11 @@
 """Requests, logs and checks of the link bench.
 
 Nothing here is taken from the RTL: what must come out follows from the AXI rules
-and from the requests, and the flits are read by the message formats of the
-AXI-over-UCIe specification (0.7, chapters 4 to 6: flit geometry, protocol header,
-message layouts, credit codes).
+and from the requests, and the flits are read by the message formats of AXI over
+UCIe 0.7 (chapters 4 to 6: flit geometry, protocol header, message layouts, credit
+codes). The specification itself was not at hand. The formats are those that the
+maker of the open core wrote down from it for his own checker, separate from the
+design (hw/ip/aou/dv/uvm/env/checker/aou_fdi_wire_pkg.sv in his repository).
 """
 import os
 from pathlib import Path

@@ -1,7 +1,9 @@
 // npu_copy: the copy engine that the control processor of the NPU has for one HBF channel, behavioural. Python (host.py)
 // gives it jobs and reads the answers from the file +hostlog=. Its memory stands for a piece of HBM.
 //
-// A job is `n` bursts of len + 1 beats: burst k goes to addr + k * step, its data lie at beat mem + k * mstep. Flash
+// A job is `n` bursts of len + 1 beats: burst k goes to addr + k * step, its data lie at beat mem + k * mstep. With a
+// span it goes to addr + (k * step) mod span (reads that jump about in a piece of the flash, or first halves of some
+// pages and then their second halves); written data then lie in the memory as they will in the flash. Flash
 // commands take turns on the four ports, ADMIN commands (user[1:0] = 10) all go to port 0 and have one ID.
 // One job of each direction can run at a time; at most `most` bursts of it are under way.
 //   W now k status info ns       answer to burst k of the write job
@@ -19,6 +21,7 @@ module npu_copy #(
     input  wire  [7:0]          w_len,
     input  wire  [8:0]          w_user,
     input  wire  [31:0]         w_mem, w_mstep, w_n, w_gap,     // w_gap: cycles between the starts of two bursts
+    input  wire  [35:0]         w_span,         // bytes, 0: no limit
     input  wire  [7:0]          w_most,
     output logic                w_busy,
     output logic [31:0]         w_done, w_bad,
@@ -28,6 +31,7 @@ module npu_copy #(
     input  wire  [7:0]          r_len,
     input  wire  [8:0]          r_user,
     input  wire  [31:0]         r_mem, r_mstep, r_n, r_gap,
+    input  wire  [35:0]         r_span,         // bytes, 0: no limit
     input  wire  [7:0]          r_most,
     output logic                r_busy,
     output logic [31:0]         r_done, r_bad,
@@ -79,6 +83,9 @@ module npu_copy #(
         now  <= now + 1;
         hm_q <= mem[HM_LG'(hm_addr)];
     end
+    function automatic logic [35:0] jump(input int k, input logic [35:0] step, span);
+        return span == '0 ? 36'(k) * step : 36'(64'(k) * 64'(step) % 64'(span));
+    endfunction
     function automatic logic [13:0] id_of(input int k, input logic [8:0] user);
         return {user[1:0] == 2'b10 ? 8'hFF : 8'(k % 255), CP};
     endfunction
@@ -95,11 +102,11 @@ module npu_copy #(
         for (int p = 0; p < 4; p++) begin
             aw_valid[p] = w_act[p] && !w_aw[p];
             aw_id[p]    = id_of(w_k[p], w_user);
-            aw_addr[p]  = w_addr0 + 36'(w_k[p]) * w_step;
+            aw_addr[p]  = w_addr0 + jump(w_k[p], w_step, w_span);
             aw_len[p]   = w_len;
             aw_user[p]  = w_user;
             wd_valid[p] = w_act[p] && w_beat[p] <= int'(w_len);
-            wd_data[p]  = mem[HM_LG'(w_mem + 32'(w_k[p]) * w_mstep + 32'(w_beat[p]))];
+            wd_data[p]  = mem[HM_LG'(w_mem + (w_span == '0 ? 32'(w_k[p]) * w_mstep : 32'(jump(w_k[p], w_step, w_span) >> 6)) + 32'(w_beat[p]))];
             wd_last[p]  = w_beat[p] == int'(w_len);
         end
     always_ff @(posedge clk or negedge rst_n)
@@ -156,7 +163,7 @@ module npu_copy #(
     always_comb
         for (int p = 0; p < 4; p++) begin
             ar_id[p]   = id_of(r_k[p], r_user);
-            ar_addr[p] = r_addr0 + 36'(r_k[p]) * r_step;
+            ar_addr[p] = r_addr0 + jump(r_k[p], r_step, r_span);
             ar_len[p]  = r_len;
             ar_user[p] = r_user;
         end

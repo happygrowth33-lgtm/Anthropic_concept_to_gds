@@ -106,10 +106,12 @@ class Client:
                 self.values(a).append(v)
                 self.wq.pop(0)
                 self.accepted["w"] += 1
+        waits = self.wq[0][0] if w and not int(d.hw_ready.value) else None      # a write that is offered and not taken
         if r:
             a = self.rq[0]
             d.x_hr_addr.value = a
             if int(d.hr_ready.value):
+                assert a != waits, f"port R: a read passes the write to its word {a}, which waits at the port"
                 self.want_r.append((a, self.values(a)[-1], self.now))
                 self.rq.pop(0)
                 self.accepted["r"] += 1
@@ -119,6 +121,7 @@ class Client:
                 self.tag = self.rng.choice([t for t in range(32) if t not in self.want_k])
             d.x_kr_addr.value, d.x_kr_tag.value = b, self.tag
             if int(d.kr_ready.value):
+                assert waits is None or b != waits // 16, f"port K: a read passes the write to its block {b}, which waits at the port"
                 self.want_k[self.tag] = (b, [len(self.values(16 * b + i)) - 1 for i in range(16)], 0, self.now)
                 self.kq.pop(0)
                 self.accepted["k"] += 1
@@ -238,6 +241,23 @@ async def newest_value(dut):
         c.block(4 * 77)
     await c.finish()
     clean(snap(dut), "newest value")
+
+
+@cocotb.test()
+async def read_behind_a_waiting_write(dut):
+    """A write and a read of its word are offered together while the write port is closed: the read sees the write."""
+    c = await client(dut, 12)
+    closed = 0
+    for i in range(400):                        # single words in many rows close the write port again and again
+        a = 64 * c.rng.randrange(CAPACITY // 64) + c.rng.randrange(64)
+        c.write(a)
+        c.read(a) if i % 3 else c.block(a // 16)
+        while c.wq or c.rq or c.kq:
+            await c.cycle()
+            closed += c.held[0]
+    await c.finish()
+    assert closed > 1000, "the write port was hardly ever closed"
+    clean(snap(dut), "read behind a waiting write")
 
 
 @cocotb.test()
@@ -381,6 +401,8 @@ async def sustained_rates(dut):
 @cocotb.test()
 async def flash_never_waits(dut):
     """Weights come from flash at 192 GB/s while the ring or port K reads as fast as possible: all of them are written in time."""
+    # The page buffer of the flash reader holds 4,096 words per channel (m4_slice.sv, SLOT_LG); 4 us of sensing take
+    # 3,072 of them at 192 GB/s. Half of what is left may be needed to ride out a delay: 512 words.
     await start(dut)
     rest = limits()["read_beside_write_192"]
     for d in (0, 1, 4, 12, 20):                 # rows between the two streams at the start
@@ -400,6 +422,9 @@ async def flash_never_waits(dut):
         assert r["write"] >= 0.99 * 192, f"{name}, {d} rows apart, hold up the flash stream: {r['write']} GB/s"
         assert r["late"] <= 512, f"writes are {r['late']} words late beside {name}, {d} rows apart"
         assert r["read"] + r["attention"] >= 0.5 * rest, f"{name}, {d} rows apart, get {r['read'] + r['attention']} of {rest} GB/s"
+    # successive blocks run ahead of the writes from row to row; port K has to step aside (200 words late, 320 if it does not)
+    late = beside["successive blocks", 0]["late"]
+    assert late <= 256, f"successive blocks delay the writes by {late} words"
 
 
 @cocotb.test()
@@ -426,11 +451,13 @@ async def share_of_port_k(dut):
         cocotb.log.info("k_share %d/256: port K gets %.3f of %.1f GB/s, write %.1f read %.1f", share, part, r["total"], r["write"], r["read"])
         assert low <= part <= high, f"share {share}: {part:.3f}"
         assert r["read"] >= 0.9 * r["write"] * c["r_len"] / c["w_len"], "the reads of the ring starve"
-    # no share is large enough to starve the ring: per phase port K goes first for 31 blocks of 8 pairs
+    # No share is large enough to starve the ring. Between two write phases port K gets 31 blocks of 8 pairs
+    # while writes are due, and before that what fits in until w_hi pairs have come in, half a pair per cycle.
     r = await measure(dut, n=40000, on=7, o_k_share=255)
+    pairs = 31 * 8 + 2 * c["w_hi"] * CK_PER_CYCLE / 4
     cocotb.log.info("k_share 255/256: port K gets %.3f of %.1f GB/s, write %.1f read %.1f", r["attention"] / r["total"], r["total"], r["write"], r["read"])
-    assert r["write"] >= 0.8 * r["attention"] * c["w_len"] / (31 * 8), "the writes of the ring starve"
-    assert r["read"] >= 0.8 * r["attention"] * c["r_len"] / (31 * 8), "the reads of the ring starve"
+    assert r["write"] >= 0.8 * r["attention"] * c["w_len"] / pairs, "the writes of the ring starve"
+    assert r["read"] >= 0.8 * r["attention"] * c["r_len"] / pairs, "the reads of the ring starve"
 
 
 @cocotb.test()

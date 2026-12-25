@@ -6,7 +6,7 @@ def factor(W, best=False):
     def f(m, o, tok):
         g = math.ceil(tok / 128)
         k = max(1, 192 // g)
-        key = (m["file"], id(o), k)
+        key = (m["file"], repr(o), k)
         if key not in memo:
             i, r = cycles(m, o, k, W, best)
             memo[key] = r / i if i else 1.0

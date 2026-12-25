@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every run behind the numbers in results/vec_*.json, in the right order, one at a time.
 
-  python tb/vec/all.py            tests in all sizes, then accuracy.py and performance.py
+  python tb/vec/all.py            tests in all sizes, then check_ref.py, accuracy.py and performance.py
   python tb/vec/all.py norm ...   only these test sets
 
 Writes results/vec_tests.json. The sizes other than the default ones leave their measurements in the
@@ -57,7 +57,7 @@ def main():
     file.write_text(json.dumps(dict(command="python tb/vec/all.py", **count, runs=runs), indent=1) + "\n")
     print(count)
     if not kinds:
-        for script in ("accuracy.py", "performance.py"):
+        for script in ("check_ref.py", "accuracy.py", "performance.py"):
             subprocess.run([sys.executable, str(ROOT / "tb/vec" / script)], check=True, stdout=subprocess.DEVNULL)
     sys.exit(bool(count["failed"]))
 

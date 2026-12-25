@@ -14,7 +14,8 @@
   KEEP=1                      use the simulator that is there if its sources are the same; BUILD_ONLY=1 build it and stop
   PLUS=<plusargs>             handed to the simulator, see mutate.py
 
-What passed and failed is kept in results/hbf_csr_tests.json, for the last run of every command.
+What passed and failed is kept in results/hbf_csr_tests.json, for the last run of every command. Not kept: single tests (CASE) with
+one seed, and runs with PLUS.
 """
 import fcntl
 import hashlib

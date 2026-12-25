@@ -1,0 +1,15 @@
+tokens/s against one copy without any detour, geometric mean at 8K, 32K, 114K, 294K; use of the flash at 8K / 114K of deepseek-v4.1-flash, minimax-m4, deepseek-v4-pro, deepseek-v3.2, glm-5.4, glm-5.3-flash, deepseek-v4-flash
+1 copy, crossing + queries wait in HBM          -0.7   -0.7   -0.3   -0.2 | 0.90/0.87  0.96/0.96  0.94/0.91  0.70/0.78  0.61/0.84  0.53/0.52  0.64/0.54
+1 copy, everything through HBM                  -1.8   -1.5   -0.8   -0.6 | 0.86/0.84  0.96/0.96  0.90/0.89  0.67/0.78  0.59/0.82  0.53/0.52  0.64/0.54
+1 per die, queries wait in HBM                  -2.1   -2.8   -5.6   -6.8 | 0.90/0.87  0.96/0.96  0.94/0.90  0.65/0.74  0.61/0.83  0.52/0.52  0.61/0.52
+1 per die, queries + results                    -3.0   -3.6   -6.0   -7.0 | 0.87/0.84  0.96/0.96  0.91/0.89  0.65/0.74  0.59/0.82  0.52/0.52  0.61/0.52
+1 per die, queries + operands                   -2.4   -3.1   -5.8   -6.9 | 0.89/0.86  0.96/0.96  0.93/0.90  0.65/0.74  0.61/0.83  0.52/0.52  0.61/0.52
+1 per die, everything through HBM               -3.4   -3.9   -6.2   -7.2 | 0.85/0.83  0.96/0.96  0.89/0.88  0.65/0.74  0.58/0.81  0.52/0.52  0.61/0.52
+better of the two crossing + queries wait in HBM   -0.7   -0.7   -0.3   -0.2 | one per die wins for [2, 2, 2, 2] of [34, 34, 34, 22]
+   one per die against one, 8000 : dots3-note -10%, deepseek-v3.2 -7%, deepseek-v4-flash -4%, longcat-flash -3%, glm-4.7 -3%, llama-4-maverick -3%, ergo -2%, hy3 -2% ... muse-spark-open +0%, qwen3-235b +0%, inkling-2-mini +0%, deepseek-v4.1-flash +0%
+   one per die against one, 114400 : kimi-k3.1-pro -26%, qwen3.8-2.4t -23%, kimi-k3 -13%, deepseek-v3.2 -12%, mistral-large-4 -10%, glm-5.4 -9%, glm-5.3 -9%, dots3-note -9% ... gpt-oss-120b +0%, minimax-m4 +0%, inkling-2-mini +0%, deepseek-v4.1-flash +0%
+   one per die against one, 294000 : kimi-k3.1-pro -28%, mistral-large-4 -13%, kimi-k3 -13%, minimax-m3 -10%, dots3-note -9%, ergo -9%, glm-5.4 -8%, glm-5.3 -8% ... beam-1.0 -1%, minimax-m4 +0%, inkling-2-mini +0%, deepseek-v4.1-flash +0%
+better of the two everything through HBM         -1.8   -1.5   -0.8   -0.6 | one per die wins for [0, 1, 1, 1] of [34, 34, 34, 22]
+   one per die against one, 8000 : dots3-note -10%, deepseek-v4-flash -4%, glm-4.7 -3%, deepseek-v3.2 -3%, llama-4-maverick -3%, longcat-flash -3%, ergo -2%, hy3 -2% ... mimo-v2.6-pro +0%, minimax-m4 +0%, muse-spark-open +0%, qwen3-235b +0%
+   one per die against one, 114400 : kimi-k3.1-pro -26%, qwen3.8-2.4t -23%, kimi-k3 -13%, deepseek-v3.2 -12%, mistral-large-4 -10%, glm-5.4 -9%, glm-5.3 -9%, dots3-note -9% ... inkling-2-small -0%, gpt-oss-120b +0%, minimax-m4 +0%, inkling-2-mini +0%
+   one per die against one, 294000 : kimi-k3.1-pro -28%, mistral-large-4 -13%, kimi-k3 -13%, minimax-m3 -10%, ergo -9%, glm-5.4 -8%, glm-5.3 -8%, nemotron-3-ultra -8% ... beam-1.0 -1%, deepseek-v4.1-flash -1%, minimax-m4 +0%, inkling-2-mini +0%

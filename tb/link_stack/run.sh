@@ -14,7 +14,7 @@ if [ "$1" != run ]; then
   verilator --main --exe --timing --hierarchical --top-module tb_stack -Mdir obj --assert -O3 --timescale 1ns/1ps -Wall -Wno-fatal -Wno-lint \
     -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-PINCONNECTEMPTY -Wno-BLKSEQ -Wno-DECLFILENAME -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC \
     +incdir+$A/AXI4MUX_3X1 +incdir+$A/LIB/ASYNC_APB_BRIDGE --unroll-count 48 --output-split 5000 --output-split-cfuncs 500 \
-    $T/lint.vlt -f files.f > build.log 2>&1 || { tail -5 build.log; exit 1; }
+    $root/tb/link/lint.vlt -f files.f > build.log 2>&1 || { tail -5 build.log; exit 1; }
   # one job here: the rule for the block has two targets and would run twice at the same time
   make -C obj -f Vtb_stack_hier.mk OPT_FAST=-O2 OPT_SLOW=-O0 OPT_GLOBAL=-O1 CFG_CXXFLAGS_COROUTINES=-fcoroutines -j 1 Vucie_module_a/Vucie_module_a.mk Vtb_stack.mk >> build.log 2>&1
   make -C obj -f Vtb_stack_hier.mk OPT_FAST=-O2 OPT_SLOW=-O0 OPT_GLOBAL=-O1 CFG_CXXFLAGS_COROUTINES=-fcoroutines -j ${JOBS:-3} hier_build >> build.log 2>&1

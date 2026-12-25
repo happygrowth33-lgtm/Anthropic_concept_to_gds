@@ -12,6 +12,7 @@ ASK, OPEN, DONE, FAIL, ERFAIL = range(5)
 SWAP, ERASE, CLEAR, LETGO = range(4)
 EV_ERASE, EV_REFRESH, EV_RETIRE, EV_SPARE, EV_JOB = 3, 4, 5, 6, 10
 NONE = 127                                  # a block of the host without a physical one
+FULL = 0xFFFFF                              # end of the scale of a read counter
 JUNK = "junk"                               # page that a program or an erase has left in no defined state
 
 
@@ -78,6 +79,7 @@ class Model:
         self.f = [[Phy(FREE if n < self.NX else TABLE) for n in range(self.NX + 1)] for p in range(self.NP)]
         self.op = [None] * self.NP          # page 0 on its way: (block, new physical block)
         self.fly = [None] * self.NP         # Secure Erase: physical block that is being erased
+        self.noted = [None] * self.NP       # (physical block, page) of the last lost page that was counted
         self.empty = [set() for _ in range(self.NP)]        # blocks that a Secure Erase has emptied and nobody has used since
         self.events = []
         self.nand = [[[None] * self.PAGES for _ in range(self.NX + 1)] for _ in range(self.NP)]     # None: erased
@@ -88,6 +90,7 @@ class Model:
         self.job_s = None                   # swap, clear
         self.ib = []                        # blocks whose contents are gone, for the write path
         self.dirty = 0                      # blocks that became bad or retired
+        self.strict = True                  # questions in a wrong order are a mistake of the test
         self.count = {}                     # how often each row of the table was used
 
     def did(self, what):
@@ -113,12 +116,6 @@ class Model:
     def where(self, b, p, g):
         e = self.e[b, p]
         return e.old if e.keep and g >= e.next else e.phys
-
-    def gives_up(self, b, p):
-        """Would a page that is lost now cost the block?"""
-        e = self.e[b, p]
-        rest = not (e.retired or e.failed or e.blank or e.over or e.keep or self.opening(b, p))
-        return int(bool(rest and self.lost_limit and self.f[p][e.phys].lost + 1 >= self.lost_limit and self.spare(p) <= 0))
 
     def stats(self):
         good = [x for p in range(self.NP) for x in self.f[p][:self.NX] if x.state in (FREE, USED)]
@@ -175,14 +172,37 @@ class Model:
         x.state = USED
         x.pec = min(x.pec + 1, 0xFFFF)
         self.empty[p].discard(n)
+        self.forget(p, n)
+
+    def forget(self, p, n):
+        """New contents, or the host says so: a page that is lost in this block counts, even if it was the last one."""
+        if self.noted[p] and self.noted[p][0] == n:
+            self.noted[p] = None
 
     # ---------------------------------------------------------------- write path
+    def misuse(self, op, b, p, g):
+        """What must not happen between hbf_blk and the write path; the answer, or None if all is well."""
+        e = self.e[b, p]
+        if op == ASK or e.retired:
+            return None
+        if e.busy == (op == OPEN):          # a page is open already, or none is
+            return [6, 1]
+        if op == OPEN and g == 0 and self.op[p] is not None:
+            e.failed = 1                    # as with every page 0 that is not taken
+            return [4, 0]
+        return None
+
     def wb(self, op, b, p, g, ans):
         status, info, phys, erase, nxt = ans
         e = self.e[b, p]
         is0 = f"{'ASK OPEN DONE FAIL ERFAIL'.split()[op]} {'0' if g == 0 else 'p'}"
         want = [0, 0]
-        if op == ASK:
+        wrong = self.misuse(op, b, p, g)
+        if wrong:
+            need(not self.strict, f"bench: {is0} of block {b}.{p};", e, self.op[p])
+            want = wrong
+            is0 += ", out of order"
+        elif op == ASK:
             if e.retired:
                 want = [1, 0]
             elif e.failed and not self.opening(b, p) and g:
@@ -205,43 +225,31 @@ class Model:
             if e.retired:
                 want = [1, 0]
             else:
-                need(not e.busy and self.op[p] is None, "bench: OPEN of a second page 0")
                 want = self.choose(b, p, ans)
         elif op == DONE and g:
-            need(e.busy, "bench: DONE without OPEN")
             e.busy = 0
-            if e.retired:
-                want = [1, 0]
-            else:
-                self.program(b, p, g, e.phys)
-                e.next = g + 1
-                if g == self.PAGES - 1 and e.keep:
-                    self.did("rewrite complete, old block released")
-                    old, e.keep, e.old, e.over = e.old, 0, 0, 0
-                    self.release(p, old)
+            self.program(b, p, g, e.phys)
+            e.next = g + 1
+            if g == self.PAGES - 1 and e.keep:
+                self.did("rewrite complete, old block released")
+                old, e.keep, e.old, e.over = e.old, 0, 0, 0
+                self.release(p, old)
         elif op == DONE:
-            want = self.done0(b, p)
+            self.done0(b, p)
         elif op == FAIL or op == ERFAIL:
-            need(e.busy, "bench: report without OPEN")
             if self.opening(b, p) and g == 0:
                 target, self.op[p] = self.op[p][1], None
             else:
                 target = e.phys
-            if e.retired:
-                want = [1, 0]
-                e.busy = 0
-                if target != e.phys:
-                    self.bad(p, target)
+            self.nand[p][target] = self.nand[p][target][:g] + [JUNK] * (self.PAGES - g) if g else [JUNK] * self.PAGES
+            self.bad(p, target)
+            if op == FAIL:
+                want = [7, 0]
+                e.busy, e.failed = 0, 1
+                if g and not e.keep:
+                    self.seen[b, p][g:] = [JUNK] * (self.PAGES - g)
             else:
-                self.nand[p][target] = self.nand[p][target][:g] + [JUNK] * (self.PAGES - g) if g else [JUNK] * self.PAGES
-                self.bad(p, target)
-                if op == FAIL:
-                    want = [7, 0]
-                    e.busy, e.failed = 0, 1
-                    if g and not e.keep:
-                        self.seen[b, p][g:] = [JUNK] * (self.PAGES - g)
-                else:
-                    want = self.choose(b, p, ans)
+                want = self.choose(b, p, ans)
         need([status, info] == want, f"{is0} of block {b}.{p}: status {status}/{info} instead of {want[0]}/{want[1]};", e)
         self.did(f"{is0}: {status:x}.{info}")
 
@@ -314,14 +322,8 @@ class Model:
 
     def done0(self, b, p):
         e = self.e[b, p]
-        need(e.busy, "bench: DONE without OPEN")
         if self.opening(b, p):
             n, self.op[p] = self.op[p][1], None
-            if e.retired:
-                self.release(p, n)
-                e.busy = 0
-                self.nand[p][n][0] = JUNK
-                return [1, 0]
             kept = self.keep and not e.blank
             if kept:
                 old = e.old if e.keep else e.phys
@@ -337,38 +339,29 @@ class Model:
             e.__init__(n, blank=0, next=1, over=over, keep=int(kept), old=old if kept else 0)
         else:
             n = e.phys
-            e.busy = 0
-            if e.retired:
-                return [1, 0]
             self.seen[b, p] = [None] * self.PAGES
             e.__init__(n, blank=0, next=1)
         self.f[p][n].reads = 0
         self.nand[p][n] = [None] * self.PAGES
         self.program(b, p, 0, n)
-        return [0, 0]
 
     # ---------------------------------------------------------------- reads
-    def lost(self, b, p, g, told):
-        """A page was lost; told: the host has been told that the block is gone."""
-        e = self.e[b, p]
-        if e.retired:
-            return
-        n = (e.old if e.keep else e.phys) if told else self.where(b, p, g)
-        if told:
-            self.event(EV_RETIRE, 8, 1, n, b, p)
-            self.dirty += 1
-            was = self.f[p][n].state if n < self.NX else BAD
-            if was != BAD:
-                self.f[p][n].state = BAD            # a block less, and a block of the host less that wants one
-            other = e.phys if e.keep else None
-            busy = e.busy
-            e.empty(retired=1, busy=busy)
-            if other is not None:
-                self.release(p, other)
-            self.did("retired by a read")
-        elif n < self.NX and not e.blank and not e.over and self.f[p][n].state == USED:
+    def lost(self, b, p, g):
+        """A page was lost: one more for the block it was read from, unless that is to say the same thing twice."""
+        e, n = self.e[b, p], self.where(b, p, g)
+        if n >= self.NX or e.blank or e.over or self.f[p][n].state != USED:
+            self.did("lost page, the block is not to blame, or bad anyway")
+        elif self.noted[p] == (n, g):
+            self.did("lost page once more")
+        else:
+            self.noted[p] = (n, g)
             self.f[p][n].lost = min(3, self.f[p][n].lost + 1)
-            self.did("lost page counted")
+            self.did("lost page counted" + (", old block of a rewrite" if n == e.old and e.keep else ""))
+
+    def read(self, p, n):
+        """One more, and at the end of the scale round in the last 64 values."""
+        x = self.f[p][n]
+        x.reads = x.reads + 1 if x.reads < FULL else FULL - 63
 
     def too_often(self, b, p, n):
         e = self.e[b, p]
@@ -377,6 +370,8 @@ class Model:
             e.over = 1
             self.event(EV_REFRESH, 5, 1, n, b, p)
             self.did("read too often")
+        elif not e.over:
+            self.did("read too often, the block has moved on")
 
     # ---------------------------------------------------------------- jobs
     def zone_blocks(self, zones):
@@ -466,6 +461,7 @@ class Model:
         for n in [e.phys] + [e.old] * e.keep:
             if n < self.NX:
                 self.f[p][n].lost = 0
+                self.forget(p, n)
 
     def mark(self, b, p):
         j, e = self.job_e, self.e[b, p]
@@ -560,7 +556,8 @@ class Model:
     def walk(self):
         """What the walk makes of the tables."""
         for p in range(self.NP):
-            self.empty[p].clear()                   # not in the tables that are kept
+            self.empty[p].clear()                   # these two are not in the tables that are kept
+            self.noted[p] = None
             refs = set()
             for b in range(self.NB):
                 e = self.e[b, p]

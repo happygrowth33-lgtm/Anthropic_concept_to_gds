@@ -7,7 +7,7 @@ import ref
 from streams import Sink, Source, play, reset, rng, save, words
 
 P = dict(kv.split("=") for kv in os.environ["VEC_PARAMS"].split(",") if kv)
-K = int(P.get("K", 128))
+K, BN_W, TAG_W, Q_LG = (int(P.get(k, v)) for k, v in (("K", 128), ("BN_W", 16), ("TAG_W", 8), ("Q_LG", 5)))
 HEADS, WIN = 16, 4
 
 
@@ -16,7 +16,7 @@ class Query:
 
     def __init__(self, scores, own, length=16, local=1, tag=0):
         self.scores = scores[:, :(own | 7) + 1]
-        self.own, self.length, self.local, self.tag = own, length, local, tag
+        self.own, self.length, self.local, self.tag = own, length, local, tag % (1 << TAG_W)
 
     def beats(self, port):
         s = self.scores[8*port:8*port+8]
@@ -50,6 +50,7 @@ async def run(dut, queries, seed, gap=(0.0, 0.0), stall=0.0, qgap=0.0, exp=0, cu
 
 def random_query(r, blocks, spread, tag):
     """spread: scores are multiples of 2**-6 up to about this many; small numbers give many ties."""
+    blocks = min(blocks, 1 << BN_W)
     n = -(-blocks // 8) * 8
     s = np.rint(r.normal(0, spread, (HEADS, n, WIN))).astype(np.int64) << 14
     return Query(s, blocks - 1, int(r.integers(1, 17)), int(r.integers(0, min(K, 40))), tag)
@@ -121,11 +122,11 @@ async def rates(dut):
     for blocks, n in ((7168, 3), (1024, 8), (K, 20), (16, 40)):
         qs = [random_query(r, blocks, 1e6, i) for i in range(n)]
         ports, snk = await run(dut, qs, 40)
-        cycles = ports[0].last - ports[0].first + 1
-        res[f"{blocks}_blocks"] = dict(queries=n, beats_per_port=n * blocks, cycles=cycles, cycles_per_query=round(cycles / n, 2), blocks_per_cycle=round(n * blocks / cycles, 4),
+        cycles, beats = ports[0].last - ports[0].first + 1, ports[0].sent
+        res[f"{blocks}_blocks"] = dict(queries=n, beats_per_port=beats, cycles=cycles, cycles_per_query=round(cycles / n, 2), blocks_per_cycle=round(beats / cycles, 4),
                                        last_score_to_last_block=snk.last - ports[1].last)
         dut._log.info(f"TOPK {blocks} blocks: {res[f'{blocks}_blocks']}")
-    assert res["7168_blocks"]["blocks_per_cycle"] > 0.99
+    assert res["7168_blocks"]["blocks_per_cycle"] > 0.99 or Q_LG < 5       # a shorter queue costs speed, not results
     save("topk", res)
 
 
@@ -134,6 +135,6 @@ async def full_context(dut):
     """One query over 65,536 blocks (1M tokens)."""
     r = rng(206)
     ports, snk = await run(dut, [random_query(r, 1 << 16, 1e6, 1)], 50)
-    res = dict(blocks=1 << 16, cycles=ports[0].last - ports[0].first + 1, last_score_to_first_block=snk.first - ports[1].last, last_score_to_last_block=snk.last - ports[1].last)
+    res = dict(blocks=ports[0].sent, cycles=ports[0].last - ports[0].first + 1, last_score_to_first_block=snk.first - ports[1].last, last_score_to_last_block=snk.last - ports[1].last)
     dut._log.info(f"TOPK {res}")
     save("topk_full", res)

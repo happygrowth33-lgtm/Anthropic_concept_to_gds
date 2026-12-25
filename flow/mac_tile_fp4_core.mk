@@ -1,7 +1,7 @@
 # The FP4 tile: four groups on top of each other, 32 rows of four lanes. Control, the registers in
 # front of the first row and those of the results stand in the strip above, the addresses of the
 # activations in the channel on the left. The run of the group is mounted at /macro.
-#   MACRO_RUN=<run of pe_group_fp4> FILES=rtl/mac_tile_fp4.sv \
+#   MACRO_RUN=<run of pe_group_fp4> FILES="rtl/pe_row_fp4.sv rtl/pe_group_fp4.sv rtl/mac_tile_fp4.sv" \
 #   PARAMS="ROWS 32 XA_W 12" flow/run_orfs.sh mac_tile_fp4_core asap7 1000
 export ADDITIONAL_LEFS     = /macro/results/$(NODE)/pe_group_fp4/base/pe_group_fp4.lef
 export ADDITIONAL_LIBS     = /macro/results/$(NODE)/pe_group_fp4/base/pe_group_fp4_typ.lib

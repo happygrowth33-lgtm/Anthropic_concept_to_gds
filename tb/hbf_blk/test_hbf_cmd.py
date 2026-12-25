@@ -201,6 +201,8 @@ class Bench:
                 self.count["beats out"] += 1
         for x in self.open:
             need(not self.idle or x.taken > self.k - 2, "idle, but not finished:", x)
+        for x in (x for q in self.evs for x in q):
+            need(not self.idle or x.taken > self.k - 2, "idle, but not reported yet:", x)
         self.open = [x for x in self.open if x.sent is None or (x.op in (SENSE, PROG, ERASE) and self.plane[x.p] == "taken")]
 
     def planes(self, idle, idle_o):
@@ -428,6 +430,66 @@ async def every_cycle(dut):
     await t.cycle(2)
     need(not any(t.evs), "reports are late")
     await t.until(lambda: t.np_data == (1 << NP) - 1, "all pages")
+
+
+@cocotb.test()
+async def reads_first(dut):
+    """An erase that comes into a stream of reads waits for its end, but not for more than W_WAIT of them."""
+    t = await Bench(dut, cfg_tr=2 * NP + 200).start()
+    await t.switch(0)
+    reads = [t.send(Cmd("rc", SENSE, p, 5, p % PAGES, p % NB, p % 8)) for p in range(NP - 2)]
+    await t.cycle(7)                                        # the first ones are at the pins
+    erases = [t.send(Cmd("wc", ERASE, p, 5)) for p in (NP - 2, NP - 1)]
+    await t.until(lambda: all(x.sent for x in reads + erases), "all commands", 4 * NP)
+    for c in range(2):
+        behind = sum(x.sent > erases[c].taken for x in reads[c::2])
+        need(behind > 2 and erases[c].passed in (min(behind, W_WAIT), min(behind, W_WAIT + 1)), f"{erases[c].passed} of {behind} reads went first")
+        t.cells[NP - 2 + c][5] = []
+    await t.until(lambda: t.np_data == (1 << NP - 2) - 1 and t.ready(NP - 2) and t.ready(NP - 1), "all planes")
+
+
+@cocotb.test()
+async def held_back(dut):
+    """No report is taken for a while: one sense goes out, 8 reads wait in here, the others at the door. None is lost."""
+    t = await Bench(dut, cfg_tr=2 * NP + 200).start()
+    await t.switch(0)
+    t.ev = 0.0
+    reads = [t.send(Cmd("rc", SENSE, p, 5, p % PAGES, p % NB, p % 8)) for p in range(NP)]
+    await t.cycle(60)
+    for c in range(2):
+        n = sum(x.taken is not None for x in reads[c::2]), sum(x.sent is not None for x in reads[c::2])
+        need(n == (min(9, NP // 2), 1), f"{n[0]} reads taken, {n[1]} at the pins while no report is taken")
+    t.ev = 1.0
+    await t.until(lambda: all(x.sent for x in reads), "all commands", 4 * NP)
+    await t.until(lambda: t.np_data == (1 << NP) - 1, "all pages")
+    need(not any(t.evs), "a report is missing")
+    t.ev = 0.0                                              # a report that waits all by itself keeps `idle` low
+    for c in range(2):
+        t.send(Cmd("rc", DROP, c))
+    await t.until(lambda: not t.np_data & 3, "two empty planes")
+    for c in range(2):
+        t.send(Cmd("rc", SENSE, c, 5, 1, 1, 1))
+    await t.until(lambda: t.np_data & 3 == 3, "two pages")
+    need(all(len(q) == 1 for q in t.evs), "a report too early")
+    t.ev = 1.0
+    await t.until(lambda: t.idle, "idle", 20)
+
+
+@cocotb.test()
+async def reset_of_the_core_dies(dut):
+    """OP_RESET ends whatever is on its way to the planes of its channel. None of them may stay marked as busy,
+    not even one that has never said that it is busy."""
+    t = await Bench(dut).start()
+    for k in range(2 * (12 + 4 * STAGES)):
+        gap, planes = k // 2, [t.rng.randrange(NP) & ~1 | c for c in range(2)]
+        t.inp["deaf"] = sum(1 << p for p in planes) if k & 1 else 0
+        for c, p in enumerate(planes):
+            x = t.send(Cmd("bc", SENSE, p, 5, 0))
+            await t.until(lambda: x.taken, "the sense", 100)
+            await t.cycle(gap)
+            t.send(Cmd("bc", RESET, t.rng.randrange(NP)), c)
+        await t.cycle(20 + 4 * STAGES + t.inp["cfg_trst"])
+        await t.until(lambda: t.nr_ready == 3 and t.np_idle_o == (1 << NP) - 1 and t.idle, "planes that are free again", 200)
 
 
 @cocotb.test()

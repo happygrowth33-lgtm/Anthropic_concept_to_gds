@@ -7,6 +7,7 @@
   python tb/hbf_boot/run.py pair    PL_LG=6             old and new model side by side, every pin in every cycle
   python tb/hbf_boot/run.py speed   PL_LG=7 ONLY=2      simulated cycles per second, ONLY=1 the old model
   python tb/hbf_boot/run.py boot    PL_LG=4 BLK_LG=3 .. hbf_boot with the core dies
+  python tb/hbf_boot/run.py time    PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10    from reset to run, full size
   python tb/hbf_boot/run.py therm                       hbf_therm with a thermal model of the stack
 
   CASE=<regular expression>   only the tests with matching names
@@ -21,6 +22,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -36,6 +38,7 @@ SETS = {"nand": ("tb_nand_full", "test_nand"),
         "pair": ("tb_nand_pair", "test_nand_pair"),
         "speed": ("tb_nand_pair", "test_nand_pair"),
         "boot": ("tb_hbf_boot", "test_hbf_boot"),
+        "time": ("tb_hbf_boot", "test_hbf_boot_time"),
         "therm": ("tb_hbf_therm", "test_hbf_therm")}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 MISUSE = {"misuse": 10, "wrong": 6}             # cases in test_nand.py and in test_nand_full.py
@@ -44,7 +47,7 @@ PKG = [f"{HBF}/hbf_pkg.sv", f"{HBF}/hbf_mgt_pkg.sv"]
 SRC = {"tb_nand_full": PKG[1:] + [f"{HERE}/nand_full.sv", f"{HERE}/tb_nand_full.sv"],
        "tb_nand_pair": PKG[1:] + ["tb/hbf/nand_model.sv", f"{HERE}/nand_full.sv", f"{HERE}/tb_nand_pair.sv"],
        "tb_hbf_boot": PKG + ["rtl/hbf_ecc/bch_code_pkg.sv", "rtl/hbf_ecc/bch_enc.sv", "rtl/hbf_ecc/bch_dec.sv", f"{HBF}/hbf_fifo.sv",
-                             f"{HBF}/hbf_cmd.sv", f"{HBF}/hbf_pins.sv", f"{HBF}/hbf_boot_pkg.sv", f"{HBF}/hbf_boot_io.sv", f"{HBF}/hbf_boot_tab.sv", f"{HBF}/hbf_boot.sv",
+                             f"{HBF}/hbf_cmd.sv", f"{HBF}/hbf_pins.sv", f"{HBF}/hbf_boot_pkg.sv", f"{HBF}/hbf_boot_io.sv", f"{HBF}/hbf_boot_tab.sv", f"{HBF}/hbf_boot.sv", f"{HBF}/hbf_therm.sv",
                              f"{HERE}/nand_full.sv", f"{HERE}/tb_hbf_boot.sv"],
        "tb_hbf_therm": PKG + [f"{HBF}/hbf_therm.sv", f"{HERE}/tb_hbf_therm.sv"]}
 
@@ -58,8 +61,15 @@ def digest(files):
 
 
 def scripts(module):
-    here = [ROOT / HERE / f"{m}.py" for m in (module, "ref_boot")] + [ROOT / f"tb/hbf/{m}.py" for m in (module, "ref")]
-    return [f for f in here if f.exists()]
+    """The test and what it imports from the two folders of tests."""
+    out, todo = [], [module]
+    while todo:
+        name = todo.pop(0)
+        f = next((p for p in (ROOT / HERE / f"{name}.py", ROOT / f"tb/hbf/{name}.py") if p.exists()), None)
+        if f and f not in out:
+            out.append(f)
+            todo += re.findall(r"^(?:import|from) (\w+)", f.read_text(), re.M)
+    return out
 
 
 def command(*names):
@@ -119,7 +129,7 @@ def main():
     if os.environ.get("BUILD_ONLY"):
         return
     sys.path[1:1] = [str(ROOT / "tb/hbf"), str(ROOT / "tb")]    # the simulator looks for the tests where this script would
-    env = {"RESULTS": str(ROOT / "results"), "WORK": str(build), "KIND": kind,
+    env = {"RESULTS": str(ROOT / "results"), "COMMAND": command(), "WORK": str(build), "KIND": kind,
            "HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
     plus = ["+verilator+rand+reset+2"] + os.environ.get("PLUS", "").split()

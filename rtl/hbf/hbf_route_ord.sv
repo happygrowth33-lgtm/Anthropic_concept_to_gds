@@ -13,10 +13,13 @@
 //   ADMIN with a new ID   goes as soon as no flash command under way can have this ID. That is known
 //                         without a list of them: for every bit of the ID there are two counters, how many
 //                         have a 0 and how many a 1 there. One counter at zero that should not be is enough.
-//                         Without this a page of which only a part has been sent could be held up for ever:
-//                         the ADMIN command would wait for its answer, and the rest of the page
-//                         behind the ADMIN command
-//   refused in here       (`local`: flash is off) only when no flash command is under way
+//                         With many IDs under way none may be at zero although nobody has the new ID. Then
+//                         the command waits until flash commands of the port have been answered. A page of
+//                         which only a part has been sent has no answer; if the rest of it stands behind the
+//                         ADMIN command, the page ends with its time limit (0x5). So a host has to keep one ID
+//                         for ADMIN commands (register ADMID); that one never waits
+//   refused in here       (`local`: flash is off, or a read has waited too long for a write to its page) only
+//                         when no flash command is under way
 `default_nettype none
 module hbf_route_ord
     import hbf_pkg::*;
@@ -29,6 +32,7 @@ module hbf_route_ord
     input  wire                 ok,             // flash commands go to the cores
     input  wire                 hold,           // no new offer in this cycle
     input  wire                 fl_hold,        // nor one to flash
+    input  wire                 fl_deny,        // with fl_hold: the flash command at the head is refused in here
 
     input  wire                 h_valid,
     input  wire  [ID_W-1:0]     h_id,
@@ -65,7 +69,7 @@ module hbf_route_ord
     assign turn     = h_valid && !h_flash && !is_aid && foreign;
     // `stick`: an offer is not taken back, whatever happens to `ok` and `hold`
     assign to_flash = h_valid && h_flash && (stick || (ok && !hold && !fl_hold && !lc_v && !same && !full));
-    assign to_local = h_valid && h_flash && !stick && !ok && !hold && !lc_v && !same && fl_none;
+    assign to_local = h_valid && h_flash && !stick && (!ok || fl_deny) && !hold && !lc_v && !same && fl_none;
     assign to_admin = h_valid && !h_flash && (stick || (is_aid && z_aid && !hold && !lc_v && !same && !(&am_v)));
 
     // the next value and whether it is 0: all candidates are calculated at the same time, `up` comes late
@@ -139,6 +143,7 @@ module hbf_route_ord
     a_adm:   assert property (@(posedge clk) disable iff (!rst_n) to_admin && !ad_take |=> to_admin)
         else $error("an ADMIN offer was taken back");
     a_one:   assert property (@(posedge clk) disable iff (!rst_n) $onehot0({to_flash, to_admin, to_local}));
+    a_deny:  assert property (@(posedge clk) disable iff (!rst_n) fl_deny |-> fl_hold);
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

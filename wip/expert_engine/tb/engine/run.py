@@ -13,6 +13,7 @@ import os
 import sys
 from pathlib import Path
 
+from cocotb_tools.check_results import get_results
 from cocotb_tools.runner import get_runner
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +21,7 @@ SETS = {"lists": ("tb_lists", "test_lists"), "dispatch": ("tb_dispatch", "test_d
         "speed": ("tb_engine", "test_speed")}
 PRODUCT = dict(NCH=16, ROWS=32, XA_W=12, PART_LG=7, HA_W=20, HAD_W=24, FIFO_LG=9, BUF_LG=5)
 SPEED = {**PRODUCT, "NCH": 4, "MEM_LG": 10, "STORE_LG": 4}      # four channels are enough, see test_speed.py
+SHARED = ["pe_row_fp4", "mac_tile_fp4_core", "swiglu_q4", "hbf_rd_lane", "weight_stage", "eng_fadd", "vec_fix2f"]     # compiled once, however often they stand in the design
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -37,7 +39,7 @@ def main():
     r = get_runner("verilator")
     # cocotb makes every signal public, which stops Verilator from optimising: expose the bench alone.
     vlt = build / "public.vlt"
-    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n')
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n' + "".join(f'no_inline -module "{m}"\n' for m in SHARED))
     commands = r._build_command
     jobs = os.environ.get("JOBS")
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
@@ -55,6 +57,9 @@ def main():
     env = {"RESULTS": str(out), "WORK": str(build), "STANDINS": str(int(kind == "speed")), "ENG_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
     r.test(hdl_toplevel=top, hdl_toplevel_lang="verilog", test_module=module, build_dir=build, extra_env=env, plusargs=[f"+work={build}", *os.environ.get("PLUS", "").split()],
            test_filter=os.environ.get("TESTS"), results_xml=str(build / "results.xml"))
+    done, failed = get_results(build / "results.xml")   # with a file name given, the runner does not look at it
+    if failed or not done:
+        sys.exit(f"{failed} of {done} tests failed")
 
 
 if __name__ == "__main__":

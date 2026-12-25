@@ -218,7 +218,7 @@ def deps_code(v):
     """d*eps as (e, m) with v = m * 2**(16 + 2*(e-138)), m of 7 to 8 bits: within 0.8 % of v."""
     if v <= 0:
         return 0, 0
-    e = math.floor((math.log2(v) - 14) / 2) + 138          # m in 64 .. 256
+    e = math.floor((math.log2(v) - 22) / 2) + 138          # m in 64 .. 256
     m = round(v / 2.0**(16 + 2 * (e - 138)))
     return e, min(m, 255)
 

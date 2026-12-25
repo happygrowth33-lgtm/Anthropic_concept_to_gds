@@ -143,6 +143,7 @@ module hbf_channel
 
     // who is idle, start and stop
     logic                       fl_idle, rd_idle, wr_idle, blk_idle, cmd_idle, quiet, own, en, stop_req, ad_wait;
+    logic                       rd_hold, rd_none;           // no flash reads while two zones are exchanged
     logic [2:0]                 st_start;
     logic [31:0]                st_copy;
 
@@ -172,7 +173,7 @@ module hbf_channel
     logic [4:0]                 fw_pair;
     logic [1:0]                 fw_there;
     logic [1:0][511:0]          fw_data;
-    logic [NP-1:0]              wr_busy, rd_lat;
+    logic [NP-1:0]              wr_busy, rd_lat, rd_pend;
 
     // write path and block management
     logic                       wb_valid, wb_ready, wa_valid, wa_erase, er_valid, er_ready, ed_valid, ed_fail, ib_valid, ib_ready;
@@ -243,7 +244,7 @@ module hbf_channel
 
     // ------------------------------------------------------------ host side
     hbf_route u_route (
-        .clk, .rst_n, .run, .en, .shst, .fatal, .severe, .flush, .flushing, .fl_idle, .ad_wait,
+        .clk, .rst_n, .run, .en, .shst, .fatal, .severe, .flush, .flushing, .fl_idle, .rd_hold, .rd_none, .ad_wait,
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_resp, .r_last, .r_user,
         .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid, .w_ready, .w_data, .w_last,
         .b_valid, .b_ready, .b_id, .b_resp, .b_user,
@@ -257,7 +258,7 @@ module hbf_channel
         .m_b_valid, .m_b_ready, .m_b_id, .m_b_resp, .m_b_user);
 
     hbf_csr #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W)) u_csr (
-        .clk, .rst_n, .cold, .flushing, .fl_idle, .ad_wait, .lk_stat,
+        .clk, .rst_n, .cold, .flushing, .fl_idle, .rd_hold, .rd_none, .rd_idle, .ad_wait, .lk_stat,
         .m_ar_valid, .m_ar_ready, .m_ar_id, .m_ar_addr, .m_ar_len, .m_ar_user,
         .m_r_valid, .m_r_ready, .m_r_id, .m_r_data, .m_r_resp, .m_r_last, .m_r_user,
         .m_aw_valid, .m_aw_ready, .m_aw_id, .m_aw_addr, .m_aw_len, .m_aw_user, .m_w_valid, .m_w_ready, .m_w_data, .m_w_last,
@@ -284,7 +285,7 @@ module hbf_channel
         .lk_valid, .lk_block, .lk_retired, .lk_over, .lk_blank, .ev_sense(), .ev_block(),       // hbf_cmd reports the senses
         .ue_valid, .ue_page, .ue_retire, .pe_valid, .pe_page, .pe_lvl, .pe_ncorr, .pe_uecc, .pe_erased,
         .pw_page, .pw_tag, .pw_hit, .pw_part, .fw_valid, .fw_ready, .fw_tag, .fw_pair, .fw_there, .fw_data,
-        .inv_valid, .inv_page, .inv_block, .wr_busy, .rd_pend(), .rd_lat,
+        .inv_valid, .inv_page, .inv_block, .wr_busy, .rd_pend, .rd_lat,
         .nc_valid(rc_valid), .nc_ready(rc_ready), .nc_op(rc_op), .nc_plane(rc_plane), .nc_row(rc_row), .nc_lvl(rc_lvl),
         .np_data(l_np_data), .np_idle(np_idle_o),
         .nd_valid(rd_valid), .nd_plane(rd_plane), .nd_beat(rd_beat), .nd_free(rd_free),
@@ -298,7 +299,7 @@ module hbf_channel
         .w_valid(f_w_valid), .w_ready(f_w_ready), .w_data(f_w_data), .w_last(f_w_last),
         .b_valid(f_b_valid), .b_ready(f_b_ready), .b_id(f_b_id), .b_resp(f_b_resp), .b_user(f_b_user),
         .pw_valid(lk_valid), .pw_page, .pw_tag, .pw_hit, .pw_part, .fw_valid, .fw_ready, .fw_tag, .fw_pair, .fw_there, .fw_data,
-        .inv_valid, .inv_page, .inv_block, .wr_busy, .rd_lat,
+        .inv_valid, .inv_page, .inv_block, .wr_busy, .rd_lat, .rd_pend,
         .wb_valid, .wb_ready, .wb_op, .wb_block, .wb_page, .wa_valid, .wa_status, .wa_info, .wa_phys, .wa_erase, .wa_next,
         .er_valid, .er_ready, .er_plane, .er_phys, .ed_valid, .ed_plane, .ed_fail, .ib_valid, .ib_ready, .ib_block,
         .lp_req, .lp_plane, .lp_gnt, .wc_valid, .wc_ready, .wc_op, .wc_plane, .wc_row, .wi_valid, .wi_plane, .wi_beat, .wi_data,

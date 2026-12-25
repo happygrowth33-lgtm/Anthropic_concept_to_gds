@@ -3,7 +3,8 @@
 //
 //   reset -> RESET of the core dies -> which copies are there?
 //     cold   newest copy that is whole, else (new device, or none can be read) factory marks and new tables
-//     warm   the tables in the RAM are good; if they are not after all, as cold
+//     warm   the tables in the RAM are good; if they are not after all, as cold. From then on every start is cold until
+//            the RAM is filled again: a reset in between would find older tables that look good
 //   -> tables checked, consistent -> [new copy] -> [old copies of a stop erased] -> walk -> run
 //   stop_req -> all is quiet -> copy, "stopped" -> shst = 2 -> stop_req falls -> new copy -> as above -> run
 //   run -> copies beside the traffic: two after a start, two when a block has become bad or retired, one when the
@@ -19,8 +20,10 @@
 //   holds something that cannot be read. Nothing is ever programmed on top of a page whose program may have been cut.
 // - If a plane with table blocks does not answer, a new copy has to be there before run as well: its number is higher
 //   than any that could be on that plane, should it come back.
-// - Every save goes to another pair of planes, so the newest whole copy survives a loss of power during a save.
-//   Only if a single pair is left it is overwritten.
+// - Every save goes to another pair of planes, so the newest whole copy survives a loss of power during a save. If a
+//   single pair is left its planes take turns, if a single plane is left the copy is overwritten.
+// - A block that cannot be erased may keep the copy of a stop. There is always a newer copy then: with a single plane
+//   left nothing is saved any more, the last copy stays.
 //
 // What the others have to keep to:
 // - own = 1: hbf_cmd takes commands from here only. It is 1 from the reset on, falls with run, and rises again in a stop
@@ -46,7 +49,8 @@ module hbf_boot
     parameter int TP_LG  = 3,                   // 2**TP_LG planes hold copies of the tables, 2..3
     parameter int LIMIT  = 16_000_000,          // cycles that a core die may take for an answer
     parameter int AGE_LG = 44,                  // a copy is renewed after 2**AGE_LG cycles: data are promised for a day at 85 C
-    parameter int CALM   = 32                   // cycles without any activity before a stop goes on
+    parameter int CALM   = 32,                  // cycles without any activity before a stop goes on
+    parameter int REST_LG = 10                  // 2**REST_LG cycles between two loans of a plane
 ) (
     input  wire                             clk,
     input  wire                             rst_n,
@@ -65,6 +69,8 @@ module hbf_boot
                                                         // data lost, 3 tables loaded, data kept, 4 no loss of power,
                                                         // 5 no copy was readable: rebuilt from the factory marks
     output logic [31:0]                     st_copy,    // number of the newest copy of the tables
+    output logic                            st_safe,    // level: stopped, and the copy that says so is written. The contents
+                                                        // of the blocks would survive a loss of power now
     input  wire  [2:0]                      cfg_max_lvl,// last read-retry stage
 
     // tables in hbf_blk: sel 0 map_t, 1 phy_t (right-aligned); addr = {block, plane}; answers in order
@@ -102,7 +108,8 @@ module hbf_boot
     input  wire  [(1<<PL_LG)-1:0]           np_fail,
     input  wire  [1:0]                      nr_ready,
     // hbf_wr_core lends a plane while the channel runs. lp_plane is steady while lp_req is high; the plane is ours from
-    // lp_gnt until lp_req falls. lp_req may fall without an answer, and rises again 16 cycles after lp_gnt is low
+    // lp_gnt until lp_req falls. lp_req may fall without an answer. It rises again 2**REST_LG cycles later or more, and
+    // not before lp_gnt has been low for 16 cycles; often for another plane
     output logic                            lp_req,
     output logic [PL_LG-1:0]                lp_plane,
     input  wire                             lp_gnt,
@@ -124,8 +131,8 @@ module hbf_boot
     localparam int J_W  = TP_LG - 1;            // number of a pair of planes
     localparam int C_W  = $clog2(CALM);
     localparam int L_W  = $clog2(LIMIT);
-    if (AGE_LG <= L_W) begin : g_age
-        $error("hbf_boot: copies are renewed too often");
+    if (AGE_LG <= L_W || REST_LG >= L_W) begin : g_age
+        $error("hbf_boot: waiting times do not fit together");
     end
     localparam logic [BLK_LG-1:0] P_MARK = BLK_LG'(D);
     if (D + 1 > (1 << BLK_LG)) begin : g_block
@@ -177,6 +184,7 @@ module hbf_boot
     logic [NP-1:0]      gone;                   // planes that did not answer in time: left alone from then on
     logic [NT-1:0]      t_bad;                  // table blocks that must not be used
     logic [NT-1:0]      stale;                  // to be erased before run: copy of a stop, or something unreadable in page D
+    logic [NT-1:0]      held;                   // copy of a stop. Both stay 1 if the block cannot be erased
     logic               clearing;
     logic [NT-1:0][MORE_W-1:0] more;            // erases that hbf_blk does not know of
 
@@ -192,10 +200,13 @@ module hbf_boot
     wire  [NT-1:0]      t_ok    = ~(t_bad | gone[NT-1:0]);
     wire  [1:0]         usable  = t_ok[{pr, 1'b0} +: 2];
     wire                live_sd = usable[top[J_W]] ? top[J_W] : !top[J_W];              // takes turns
-    wire  [1:0]         save_sd = !live ? usable : live_sd ? 2'b10 : 2'b01;
+    logic               lone;                   // only the pair with the newest copy is left
+    logic [1:0]         on;                     // planes of that pair that have it
+    wire  [1:0]         lone_sd = usable != 2'b11 ? usable : on[0] ? 2'b10 : 2'b01;
+    wire  [1:0]         save_sd = lone ? lone_sd : !live ? usable : live_sd ? 2'b10 : 2'b01;
     wire  [1:0]         clear_sd = stale[{pr, 1'b0} +: 2] & usable;
     wire                read_sd = loading ? best.side ^ sd : sc;
-    wire                away    = gone[NT-1:0][{pr, read_sd}];
+    wire                away    = gone[PL_LG'({pr, read_sd})];
     wire                marks   = io_op == IO_SENSE || io_op == IO_PEEK;
     wire  [PL_LG-2:0]   io_pair = marks ? mq : (PL_LG-1)'(pr);
     wire  [1:0]         alive   = ~{gone[{io_pair, 1'b1}], gone[{io_pair, 1'b0}]};
@@ -208,7 +219,7 @@ module hbf_boot
         default:  io_side = sd ? 2'b10 : 2'b01;
     endcase
 
-    hbf_boot_io #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LIMIT(LIMIT)) u_io (
+    hbf_boot_io #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LIMIT(LIMIT), .REST_LG(REST_LG)) u_io (
         .clk, .rst_n, .go(io_go), .op(io_op), .side(io_side), .pair(io_pair), .blk(marks ? PB_W'(mb) : PB_W'(T)),
         .page(marks ? '0 : pg), .lvl(marks ? 3'd0 : lv), .lend(live), .done(io_done), .fail(io_fail), .late(io_late), .denied(io_denied),
         .mark(io_mark), .wi_valid(io_wv), .wi_ready(io_wr), .wi_data(io_wd),
@@ -259,6 +270,7 @@ module hbf_boot
     logic [1:0]         failed;
     logic [2:0]         how;
     logic               undone;                 // no run since the last cold start: outlives a reset
+    logic               remake;                 // the RAM had lost its contents and is being filled: outlives a reset
     logic [C_W-1:0]     calm;
     logic               calm_now;
     logic               news;                   // something that must not be forgotten may be missing in the newest copy
@@ -275,10 +287,12 @@ module hbf_boot
     // ------------------------------------------------------------ where the next copy goes
     logic [J_W-1:0]     pick;
     logic               pick_ok;
+    wire  [1:0]         rest_ok = t_ok[{last, 1'b0} +: 2];
+    wire                stuck   = (held & t_bad) != '0;
     always_comb begin
         automatic logic [J_W-1:0] j;
         pick    = last;
-        pick_ok = has_last && t_ok[{last, 1'b0} +: 2] != '0;
+        pick_ok = has_last && rest_ok != '0 && !(stuck && (rest_ok & ~on) == '0 && rest_ok != 2'b11);
         for (int i = 1 << J_W; i > 0; i--) begin                            // the nearest one behind pr wins
             j = pr + J_W'(i);
             if (t_ok[{j, 1'b0} +: 2] != '0 && !(has_last && j == last)) begin
@@ -316,6 +330,7 @@ module hbf_boot
             fatal      <= 1'b0;
             st_start   <= 3'd0;
             st_copy    <= '0;
+            st_safe    <= 1'b0;
             walk       <= 1'b0;
             be_valid   <= 1'b0;
             stopping   <= 1'b0;
@@ -324,7 +339,9 @@ module hbf_boot
             gone       <= '0;
             t_bad      <= '0;
             stale      <= '0;
+            held       <= '0;
             clearing   <= 1'b0;
+            lone       <= 1'b0;
             ended      <= 1'b0;
             more       <= '0;
             top        <= '0;
@@ -343,6 +360,7 @@ module hbf_boot
             tab_go     <= 1'b0;
             page_go    <= 1'b0;
             page_again <= 1'b0;
+            st_safe    <= st == S_STOPPED && ended;
             if (be_ready) be_valid <= 1'b0;
             if (io_done && io_op != IO_RESET)
                 for (int s = 0; s < 2; s++) begin
@@ -354,11 +372,15 @@ module hbf_boot
             if (!age[AGE_LG]) age  <= age + 1'b1;
             if (tab_dirty)    news <= 1'b1;
             unique case (st)
-                S_UP: begin
-                    warm  <= !cold;
+                S_UP: begin                                 // by the end everybody is out of the reset, and `cold` is there
+                    calm  <= calm + 1'b1;
+                    warm  <= !cold && !remake;
                     io_op <= IO_RESET;
-                    io_go <= 1'b1;
-                    st    <= S_RESET;
+                    if (calm == C_W'(CALM - 1)) begin
+                        calm  <= '0;
+                        io_go <= 1'b1;
+                        st    <= S_RESET;
+                    end
                 end
                 S_RESET: if (io_done) st <= io_late != '0 ? S_DEAD : stopping ? V_PICK : S_SCAN;
 
@@ -378,6 +400,7 @@ module hbf_boot
                 S_SEEN: begin
                     have            <= r_good;
                     stale[{pr, sc}] <= !away && !r_clean && !(r_good && !seen.stopped);
+                    held[{pr, sc}]  <= r_good && seen.stopped;
                     if (!r_clean && !away) trace <= 1'b1;
                     st              <= S_COMPARE;
                 end
@@ -498,24 +521,31 @@ module hbf_boot
                     end
                 end
                 S_CLEARED: if (io_done) begin
-                    stale[{pr, 1'b0} +: 2] <= '0;
+                    stale[{pr, 1'b0} +: 2] <= stale[{pr, 1'b0} +: 2] & ~(clear_sd & ~io_fail);
+                    held[{pr, 1'b0} +: 2]  <= held[{pr, 1'b0} +: 2] & ~(clear_sd & ~io_fail);
                     st                     <= io_fail == '0 ? S_CLEAR : V_FAIL;
                 end
 
                 // -------------------- a new copy on another pair; any failure: again on the next one
                 V_PICK: begin
-                    pr  <= pick;
-                    top <= top + (blind ? 32'(NT + 1) : 32'd1);
-                    st  <= pick_ok ? V_ERASE : V_NONE;
+                    pr   <= pick;
+                    lone <= has_last && pick == last;
+                    top  <= top + (blind ? 32'(NT + 1) : 32'd1);
+                    st   <= pick_ok ? V_ERASE : V_NONE;
                 end
                 V_ERASE: begin
-                    stale[{pr, 1'b0} +: 2] <= stale[{pr, 1'b0} +: 2] & ~save_sd;
                     pg    <= '0;
                     io_op <= IO_ERASE;
                     io_go <= 1'b1;
                     st    <= V_ERASED;
                 end
-                V_ERASED: if (io_done) st <= io_denied ? S_RUN : io_fail != '0 ? V_FAIL : V_BUMP;
+                V_ERASED: if (io_done) begin
+                    if (!io_denied) begin
+                        stale[{pr, 1'b0} +: 2] <= stale[{pr, 1'b0} +: 2] & ~(save_sd & ~io_fail);
+                        held[{pr, 1'b0} +: 2]  <= held[{pr, 1'b0} +: 2] & ~(save_sd & ~io_fail);
+                    end
+                    st <= io_denied ? S_RUN : io_fail != '0 ? V_FAIL : V_BUMP;
+                end
                 V_BUMP: if (tab_rest) begin                 // a save that was given up may still have waited for an entry
                     tab_op <= TB_BUMP;
                     tab_go <= !live;
@@ -534,7 +564,10 @@ module hbf_boot
                 end
                 V_PAGED: if (io_done) begin
                     pg <= pg + 1'b1;
-                    if (stopping && pg == P_MARK) stale[{pr, 1'b0} +: 2] <= stale[{pr, 1'b0} +: 2] | save_sd;
+                    if (stopping && pg == P_MARK) begin
+                        stale[{pr, 1'b0} +: 2] <= stale[{pr, 1'b0} +: 2] | save_sd;
+                        held[{pr, 1'b0} +: 2]  <= held[{pr, 1'b0} +: 2] | save_sd;
+                    end
                     if (io_denied)          st <= S_RUN;
                     else if (io_fail != '0) st <= V_FAIL;
                     else if (pg != P_MARK)  st <= V_PAGE;
@@ -715,6 +748,7 @@ module hbf_boot
         if (st == S_OLDER) lim_num <= best.num;
         if (st == S_CHOOSE) begin
             last <= have_best ? best.pair : '1;
+            on   <= best.side ? 2'b10 : 2'b01;
             // what is known about the contents
             fix  <= warm || have_best && kept ? FIX_KEEP : have_best ? FIX_LOST : FIX_NEW;
             if (!(warm && undone)) how <= warm ? 3'd4 : kept ? 3'd3 : 3'd2;
@@ -722,7 +756,11 @@ module hbf_boot
         end
         if (st == S_REBUILD) how <= trace ? 3'd5 : 3'd1;
         if (st == S_RUN) undone <= 1'b0;
-        if (st == V_PAGED && io_done && !io_denied && io_fail == '0 && pg == P_MARK) last <= pr;
+        if (st == S_FIXED && tab_rest) remake <= warm && tab_broken;
+        if (st == V_PAGED && io_done && !io_denied && io_fail == '0 && pg == P_MARK) begin
+            last <= pr;
+            on   <= save_sd;
+        end
         // -------------------- events and failures
         if (st == V_ERASED || st == V_PAGED || st == S_CLEARED) failed <= io_fail;
         else if (st == V_FAIL && ev_free)                       failed <= failed & {failed[0], 1'b0};

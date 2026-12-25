@@ -50,7 +50,7 @@ async def tick(dut, n=1):
 
 
 def next_state(s, tj, cfg):
-    """Table 34, figure 36 and its text; where severe ends is an assumption (LTT)."""
+    """Table 34, figure 36 and its text."""
     t = cfg["cfg_tttemp"]
     stt, ltt, rtt = (120 + (t >> k & 127) for k in (16, 8, 0))
     severe_on, light_on = t >> 23 & 1, t >> 15 & 1
@@ -81,7 +81,7 @@ async def states(dut):
             cfg["cfg_tttemp"] = cfg["cfg_tttemp"] & 0x808000 | s << 16 | l << 8 | r
         for k, v in cfg.items():
             getattr(dut, k).value = v
-        dut.armed.value = armed = int(rng.random() < 0.8)
+        dut.armed.value = armed = int(rng.random() < 0.6)   # it counts from its first 1 on, whatever it does later
         dut.cold.value = cold = rng.randrange(2)
         was = int(dut.ces.value) & 1
         dut.tj_in.value = 100
@@ -107,11 +107,14 @@ async def states(dut):
             dut.tj_in.value = tj
             dut.he_ready.value = ready = rng.randrange(2)
             clr = rng.random() < 0.2
+            now = int(rng.random() < 0.1)
+            dut.armed.value = now
             dut.ces_clr.value = int(clr)
             await tick(dut, 1)
             dut.ces_clr.value = 0
             if clr and not (armed and s in (SEVERE, SHUT)):
                 ces = 0
+            armed |= now
             old, end = s, None
             for _ in range(4):                  # it settles within a few steps
                 s, end = next_state(s, tj, cfg), s

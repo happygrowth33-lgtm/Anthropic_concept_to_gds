@@ -26,11 +26,11 @@ def rate(name, tr, layout="stripe"):
     return next(r["stack_tbs"] for r in load(f"bandwidth_{name}.json") if r["tr_ns"] == tr and r["layout"] == layout)
 
 
-LINES = [(rate("BANK_LG5_skh_2us", 2000), "tR 2 µs, 플레인 128개"),
-         (rate("BANK_LG5_base_3us", 3000), "tR 3 µs, 플레인 128개"),
-         (rate("BANK_LG2_blk_serial", 5310), "같은 블록 0.35 µs, 직렬 명령"),
-         (rate("BANK_LG4_skh_3us", 3000), "tR 3 µs, 플레인 64개"),
-         (rate("BANK_LG5_skh_20us", 20000), "일반 낸드 SLC 20 µs")]
+LINES = [(rate("BANK_LG5_skh_2us", 2000), "tR 2 µs, 128 planes"),
+         (rate("BANK_LG5_base_3us", 3000), "tR 3 µs, 128 planes"),
+         (rate("BANK_LG2_blk_serial", 5310), "same block 0.35 µs, commands one at a time"),
+         (rate("BANK_LG4_skh_3us", 3000), "tR 3 µs, 64 planes"),
+         (rate("BANK_LG5_skh_20us", 20000), "tR 20 µs as ordinary NAND, 128 planes")]
 
 have = {x.name for x in font_manager.fontManager.ttflist}
 plt.rcParams["font.family"] = [f for f in ("NanumGothic", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo") if f in have][:1] + ["DejaVu Sans"]
@@ -46,16 +46,16 @@ for n, (bw, name) in enumerate(LINES):
     x0 = max(X0, Y0 / bw)
     ax.plot([x0, PEAK / bw], [x0 * bw, PEAK], color=CLARET if n == 0 else SOFT, lw=2.4 if n == 0 else 1.2, alpha=1 if n == 0 else .7, zorder=3)
 ax.plot([PEAK / LINES[0][0], X1], [PEAK, PEAK], color=CLARET, lw=2.4, zorder=3)
-ax.text(X1 * .97, PEAK * 1.1, f"연산 한계 {PEAK:,.0f} TFLOPS (FP4 타일 32개)", ha="right", color=INK, fontsize=10)
+ax.text(X1 * .97, PEAK * 1.1, f"Compute limit {PEAK:,.0f} TFLOPS (32 FP4 tiles)", ha="right", color=INK, fontsize=10)
 
 for key, mark in (("m4", "o"), ("v41f", "D")):
     d = pm.roof_points(key)
-    ax.scatter([r["x"] for r in d], [r["y"] for r in d], s=44, marker=mark, color=BLUE, edgecolor=BG, linewidth=1.4, zorder=5, label=f"{pm.MODELS[key].name}, RTL 실측")
+    ax.scatter([r["x"] for r in d], [r["y"] for r in d], s=44, marker=mark, color=BLUE, edgecolor=BG, linewidth=1.4, zorder=5, label=f"{pm.MODELS[key].name}, measured in RTL")
     p = pm.package(key, n=128, ctx=294)
     y = p["fp4_pflops"] * 1000 / p["stacks"]
     ax.scatter([y / p["stack_tbs"]], [y], s=130, marker=mark, facecolor="none", edgecolor=CLARET, linewidth=2.2, zorder=6)
-    callouts.append(ax.annotate(f"{pm.MODELS[key].name}, 요청 128개\n{y:.0f} TFLOPS, {p['stack_tbs']:.2f} TB/s", (y / p["stack_tbs"], y), xytext=(-8, 40) if key == "v41f" else (-20, 10),
-                                textcoords="offset points", ha="right", color=INK, fontsize=9.5, zorder=7))
+    callouts.append(ax.annotate(f"{pm.MODELS[key].name}, 128 requests\n{y:.0f} TFLOPS, {p['stack_tbs']:.2f} TB/s", (y / p["stack_tbs"], y), xytext=(-8, 40) if key == "v41f" else (-20, 10),
+                                textcoords="offset points", ha="right", color=INK, fontsize=9.5, linespacing=1.4, zorder=7))
 
 fig.canvas.draw()
 a, b = ax.transData.transform((10, 10)), ax.transData.transform((100, 100))
@@ -77,10 +77,10 @@ for s in ("top", "right", "left"):
     ax.spines[s].set_visible(False)
 ax.spines["bottom"].set_color(GRID)
 ax.tick_params(colors=SOFT, length=0, labelsize=10)
-ax.set_xlabel("HBF에서 읽은 1바이트당 연산 횟수", color=SOFT, fontsize=10, labelpad=8)
-ax.set_ylabel("스택당 TFLOPS", color=SOFT, fontsize=10)
-fig.text(.07, .95, "두 모델 모두 연산이 아니라 HBF 읽기 속도에 걸린다", fontsize=15, color=INK, weight="bold")
-fig.text(.07, .912, "HBF 스택 하나와 FP4 타일 32개, 1 GHz. 선은 낸드 조건마다 RTL로 잰 읽기 속도(채널 하나 × 16), 빈 표식은 한 스텝 전체의 모델 계산", fontsize=9.5, color=SOFT)
+ax.set_xlabel("Operations per byte read from HBF", color=SOFT, fontsize=10, labelpad=8)
+ax.set_ylabel("TFLOPS per stack", color=SOFT, fontsize=10)
+fig.text(.07, .95, "For both models, the limit is the read speed of HBF, not compute", fontsize=15, color=INK, weight="bold")
+fig.text(.07, .932, "One HBF stack and 32 FP4 tiles, 1 GHz. Lines: read speed measured in RTL for each NAND condition (one channel × 16).\nOpen marks: a whole step, calculated with the model", fontsize=9.5, color=SOFT, va="top", linespacing=1.5)
 ax.legend(loc="lower right", frameon=False, fontsize=10, labelcolor=INK, handletextpad=.4)
 fig.savefig(ROOT / "results/roofline.png", facecolor=BG)
 print(ROOT / "results/roofline.png")

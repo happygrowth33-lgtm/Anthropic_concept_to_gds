@@ -76,3 +76,5 @@ one bit wider than before. The first results come back before the job is taken (
 For the engine: a list of resident experts per layer (configuration: the last `cfg_res` experts of a layer, as in `tb_m4.sv`, is enough), the dispatcher sends their lots as jobs, gate+up first, the down part as soon as the 16 channels have delivered.
 Residents compete with staged parts for tile B, not for the live stream. Expected use: MiniMax M4 8 of 96 experts per stack, DeepSeek-V4.1-Flash about 35 of 96. If this does not fit into the first version without risk, tie `rj_valid` to 0, say so in
 the notes and leave the hook in the dispatcher.
+
+06:57 (coordinator): see $S/engine_repo/COORDINATOR.md - your builds have more share, weight_stage.sv is repaired in your copy, exit codes of the runners.

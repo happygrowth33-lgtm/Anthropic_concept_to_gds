@@ -12,6 +12,10 @@
 //   given up  -> with its code: time-out, stop, severe, failed. The pages of its block behind it, which can never be
 //                written any more, get the code that belongs to them (0x6/1, 0x6/2, 0x1)
 //
+// A page counts against the limit until its last answer is known (un_done), so a host may send the next page as soon as it
+// has that answer. Its place is free a little later, when hbf_blk and hbf_wr_fw are done with it; a new page that finds
+// no place is looked at again from the start, everything else goes on.
+//
 // "Open" and "closed": when a page 0 comes in while older pages of its block still wait, these are closed. They keep
 // their order, new commands do not meet them any more, and the page 0 (open) has its turn when the last one is gone. If
 // the page 0 is given up before, they are open again. There are never more than two such generations of a block.
@@ -174,6 +178,7 @@ module hbf_wr_dir
     logic [NU-1:0]          to, young;          // over the time limit; its time has not been looked at since it came
     logic [NU-1:0]          hold;               // its plane has another page under way
     logic [NU-1:0]          fr, askp;           // to be freed; ASK not answered yet
+    logic [NU-1:0]          none;               // no beat has come in: its word in the memory of beats is still an old one
     key_t [NU-1:0]          key;
     code_t [NU-1:0]         code;
     logic [NU-1:0][6:0]     ca, cc;             // beats that came, beats that are claimed
@@ -185,8 +190,8 @@ module hbf_wr_dir
     // time limit, see below
     logic [9:0]             pre;
     logic [31:0]            now, tm_q, age;
-    unit_t                  scan, scan1, scan2, scan3;
-    logic                   y1, y2, y3, over, to_set;
+    unit_t                  scan, scan1, scan2, scan3, scan4;
+    logic                   y1, y2, y3, y4, over, to_set;
 
     // ------------------------------------------------------------ the operation under way
     typedef enum logic [3:0] {S_PICK, S_KEY, S_KP, S_CAM, S_DEC, S_RD, S_OV, S_IV, S_ACT} st_t;
@@ -220,7 +225,7 @@ module hbf_wr_dir
     logic [NP-1:0]          pl_st;              // a page of this plane is between OPEN and its end
     logic                   q_free;             // the next question may be chosen; a page whose turn it is keeps it free
     logic                   rep_take;
-    logic                   fr_go;              // a place is cleared and free again
+    logic                   fr_go;              // a place is free again
     assign q_free   = qst == Q_IDLE && !pick_start && !(st != S_PICK && op == O_START);
     assign rep_take = q_free && rep_any;
     // registered results of the search and of the decision
@@ -240,7 +245,7 @@ module hbf_wr_dir
     unit_t                  fu;
     logic                   ref_v;
     code_t                  ref_c;
-    logic                   new_u;
+    logic                   new_u, again;
 
     logic [NU-1:0]          bm_n, pm_n, gt_n, lo, hv, fs_n;
     always_comb begin
@@ -333,6 +338,7 @@ module hbf_wr_dir
     assign ib_ready = st == S_ACT && op == O_IB;
 
     // a command is refused, or goes into unit u of the table (fu if the page is new)
+    assign again = st == S_ACT && op == O_CMD && new_u && !ref_v && !fu_v;
     assign ref_v = c_ref || (hit ? ovl : full_t);
     assign ref_c = c_ref ? c_code : hit ? C_OVER : C_LIMIT;
     wire             acc   = st == S_ACT && op == O_CMD && act && !ref_v;
@@ -393,7 +399,7 @@ module hbf_wr_dir
             S_RD:    st <= S_OV;
             S_OV:    st <= S_ACT;
             S_IV:    if (ivo_done) st <= S_ACT;
-            S_ACT:   if (act) st <= S_PICK;
+            S_ACT:   if (act || again) st <= S_PICK;
             default: st <= S_PICK;
             endcase
 
@@ -517,7 +523,7 @@ module hbf_wr_dir
     unit_t          fu_ni;
     hbf_rr #(.N(NU)) u_fu   (.clk, .rst_n, .req(~used), .any(fu_n), .idx(fu_ni), .done(1'b0), .done_idx('0));
     // the choice is a cycle old: a unit that has just been taken or freed is not chosen again
-    assign fr_go = fr_any && fr[fr_i] && !bt_valid;
+    assign fr_go = fr_any && fr[fr_i];
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             {kill_any, cand_any, rep_any, fr_any, fu_v} <= '0;
@@ -555,7 +561,7 @@ module hbf_wr_dir
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            {used, live, dead, judged, head, started, closed, spoil, to, young, hold, fr, askp} <= '0;
+            {used, live, dead, judged, head, started, closed, spoil, to, young, hold, fr, askp, none} <= '0;
             for (int v = 0; v < NU; v++) begin
                 ca[v]  <= '0;
                 cc[v]  <= '0;
@@ -572,7 +578,8 @@ module hbf_wr_dir
                 if (st == S_ACT && c_clr && bm[v]) closed[v] <= 1'b0;
                 if (fresh && c_set && bm[v] && live[v]) closed[v] <= 1'b1;
                 if (bt_valid && bt_x[UN_LG+5:6] == unit_t'(v)) begin
-                    ca[v] <= ca[v] + 1'b1;
+                    ca[v]   <= ca[v] + 1'b1;
+                    none[v] <= 1'b0;
                     if (bt_junk) spoil[v] <= 1'b1;
                 end
                 if (st == S_ACT && pl_clr) hold[v] <= 1'b0;
@@ -580,8 +587,8 @@ module hbf_wr_dir
                     fc[v] <= fq_valid && fq_unit == unit_t'(v) ? fc[v] + 1'b1 : fc[v] - 1'b1;
                 if (rp_valid && rp_unit == unit_t'(v)) rep[v] <= rp_kind;
                 else if (rep_take && rep_i == unit_t'(v)) rep[v] <= R_NONE;
-                if (to_set && scan3 == unit_t'(v)) to[v] <= 1'b1;
-                if (y3 && scan3 == unit_t'(v)) young[v] <= 1'b0;
+                if (to_set && scan4 == unit_t'(v)) to[v] <= 1'b1;
+                if (y4 && scan4 == unit_t'(v)) young[v] <= 1'b0;
             end
             if (st == S_ACT) begin
                 if (d_ok || k_u) begin
@@ -610,6 +617,7 @@ module hbf_wr_dir
                 live[fu]    <= 1'b1;
                 askp[fu]    <= 1'b1;
                 young[fu]   <= 1'b1;
+                none[fu]    <= 1'b1;
                 {dead[fu], judged[fu], head[fu], started[fu], closed[fu], spoil[fu], to[fu], hold[fu]} <= '0;
                 ca[fu]      <= '0;
             end
@@ -624,7 +632,7 @@ module hbf_wr_dir
     end
     assign un_code = code[un_unit];
 
-    // units in use
+    // pages that have not been answered
     logic [UN_LG:0] n_used;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -633,10 +641,10 @@ module hbf_wr_dir
             st_units <= '0;
             idle   <= 1'b0;
         end else begin
-            if (fresh != fr_go) n_used <= fresh ? n_used + 1'b1 : n_used - 1'b1;
+            if (fresh != un_done) n_used <= fresh ? n_used + 1'b1 : n_used - 1'b1;
             full_t <= 9'(n_used) + 9'(fresh) >= 9'(cfg_max_units) || n_used[UN_LG];
             if (fresh) st_units <= st_units + 1'b1;
-            idle   <= n_used == '0 && st == S_PICK && qst == Q_IDLE && !ask_v;
+            idle   <= n_used == '0 && fr == '0 && st == S_PICK && qst == Q_IDLE && !ask_v;
         end
 
     // pages whose commands can be answered: given up or good, and all their data are in
@@ -651,40 +659,46 @@ module hbf_wr_dir
             pre  <= '0;
             now  <= '0;
             scan <= '0;
-            {y1, y2, y3} <= '0;
+            {y1, y2, y3, y4} <= '0;
         end else begin
             pre  <= pre + 1'b1;
             if (&pre) now <= now + 1'b1;
             scan <= scan + 1'b1;
-            {y1, y2, y3} <= {young[scan], y1, y2};
+            {y1, y2, y3, y4} <= {young[scan], y1, y2, y3};
         end
     always_ff @(posedge clk) begin
-        {scan1, scan2, scan3} <= {scan, scan1, scan2};
+        {scan1, scan2, scan3, scan4} <= {scan, scan1, scan2, scan3};
         tm_q <= tm_rdata;
         age  <= now - tm_q;
         over <= cfg_t_collect != '0 && age > cfg_t_collect;
     end
-    assign to_set    = over && live[scan3] && !young[scan3];
+    assign to_set    = over && live[scan4] && !young[scan4];
     assign tm_re     = 1'b1;
     assign tm_raddr  = scan;
     assign tm_we     = fresh;
     assign tm_waddr  = fu;
     assign tm_wdata  = now;
 
-    // ------------------------------------------------------------ pieces that have come in
+    // ------------------------------------------------------------ pieces that have come in: the first beat clears the others
     always_comb begin
-        ar_we    = bt_valid || fr_go;
-        ar_waddr = bt_valid ? bt_x[UN_LG+5:6] : fr_i;
-        ar_wmask = bt_valid ? 64'd1 << bt_x[5:0] : '1;
-        ar_wdata = bt_valid && !bt_junk ? '1 : '0;
+        ar_we    = bt_valid;
+        ar_waddr = bt_x[UN_LG+5:6];
+        ar_wdata = bt_junk ? '0 : 64'd1 << bt_x[5:0];
+        ar_wmask = none[ar_waddr] ? '1 : 64'd1 << bt_x[5:0];
     end
 
     // ------------------------------------------------------------ reads of a waiting page
-    logic [NU-1:0]  pwm, pwm_q, pwo_q;
+    // If it waits twice, the open one counts, even if nothing of it has come in: the other one holds older data.
+    logic [NU-1:0]  pwm, pwo, pwm_q;
+    logic           pw_some;
     logic           pw_v1, pw_v2;
     logic [PL_LG:0] tag1, tag2;
     unit_t          pu2;
-    always_comb for (int v = 0; v < NU; v++) pwm[v] = live[v] && pw_page == PAGE_W'(key[v]);
+    always_comb begin
+        for (int v = 0; v < NU; v++) pwm[v] = live[v] && pw_page == PAGE_W'(key[v]);
+        pwo     = pwm & ~closed;
+        pw_some = |pwo ? |(pwo & ~none) : |(pwm & ~none);
+    end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             pw_hit  <= 1'b0;
@@ -692,16 +706,15 @@ module hbf_wr_dir
             {pw_v1, pw_v2} <= '0;
         end else begin
             pw_hit  <= |pwm || pw_in;
-            pw_part <= |pwm;
-            pw_v1   <= pw_valid && |pwm;
+            pw_part <= pw_some;
+            pw_v1   <= pw_valid && pw_some;
             pw_v2   <= pw_v1;
         end
     always_ff @(posedge clk) begin
-        pwm_q <= pwm;
-        pwo_q <= pwm & ~closed;
+        pwm_q <= |pwo ? pwo : pwm;
         tag1  <= pw_tag;
         tag2  <= tag1;
-        pu2   <= enc(|pwo_q ? pwo_q : pwm_q);
+        pu2   <= enc(pwm_q);
     end
     assign fq_valid = pw_v2;
     assign fq_unit  = pu2;
@@ -711,7 +724,7 @@ module hbf_wr_dir
     /* verilator lint_off SYNCASYNCNET */
     a_hv:   assert property (@(posedge clk) disable iff (!rst_n) st == S_DEC && op inside {O_CMD, O_ASKED, O_DONE} |-> $onehot0(hv))
         else $error("a page twice in the table");
-    a_pwo:  assert property (@(posedge clk) disable iff (!rst_n) pw_v1 |-> $onehot0(pwo_q)) else $error("a page twice, open");
+    a_pwo:  assert property (@(posedge clk) disable iff (!rst_n) pw_v1 |-> $onehot(pwm_q)) else $error("a page twice, open");
     a_ask:  assert property (@(posedge clk) disable iff (!rst_n) fresh |-> ask_rdy);
     a_beat: assert property (@(posedge clk) disable iff (!rst_n) bt_valid |-> used[bt_x[UN_LG+5:6]] && ca[bt_x[UN_LG+5:6]] < cc[bt_x[UN_LG+5:6]])
         else $error("beat for a page that does not wait for it");

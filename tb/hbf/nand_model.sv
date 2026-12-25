@@ -37,6 +37,8 @@ module nand_model #(
     input  wire  [9:0]                  cfg_pfail_pm,   // PROG and ERASE per 1000 that fail
     input  wire  [9:0]                  cfg_stall_pm,   // cycles per 1000 with nc_ready low
     input  wire                         cfg_use_mem,
+    input  wire                         cfg_alias = 1'b0,   // see read_array
+    input  wire  [2:0]                  cfg_max_lvl = 3'd0, // last retry stage of the base die
 
     input  wire  [1:0]                  nc_valid,
     output logic [1:0]                  nc_ready,
@@ -180,9 +182,13 @@ module nand_model #(
     endfunction
 
     // Reads the page into the sense latch, with errors. Seven wrong cells in a word are the
-    // fewest that the code cannot correct, and it always notices them.
+    // fewest that the code cannot correct, and it always notices them. With many more it takes one word in about 47,600
+    // for another code word. cfg_alias makes this happen all the time: at a wrong level a word can come from another page,
+    // free of errors. But never at the last stage, and never before a word that the code notices, or without one in the
+    // first damaged pair: nobody could tell then.
     logic [63:0][3:0] errs;                     // wrong cells per word among c[571:0], 15 = 15 or more
     logic [63:0][3:0] errx;                     // {wrong marker cells, parity cell wrong}
+    logic [63:0]      hurt, swap;               // damaged words, those from another page
     int               logfile;
     string            lfn;
     initial if ($value$plusargs("nandlog=%s", lfn)) logfile = $fopen(lfn, "w"); else logfile = 0;
@@ -192,8 +198,10 @@ module nand_model #(
         automatic bit          bad    = {1'b0, page} == cfg_bad_page;
         automatic bit          moved  = h % 1000 < 32'(cfg_shift_pm)
                                      && lvl != 3'(1 + (h >> 12) % (cfg_shift_max == 0 ? 1 : 32'(cfg_shift_max)));
+        automatic int          pair = 0, sure;
         errs = '0;
         errx = '0;
+        swap = '0;
         /* verilator unroll_disable */
         for (int k = 0; k < 32; k++) sl_d[p][k] = cells(page, k);
         if (cfg_rber != 0) begin
@@ -208,8 +216,20 @@ module nand_model #(
         end
         if (!erased && (bad || moved)) begin
             /* verilator unroll_disable */
+            for (int w = 63; w >= 0; w--) begin
+                hurt[w] = bad || w == int'(h[31:26]) || (hash(page, 32'(w) + 100) & 32'(h[25:24])) != 0;
+                swap[w] = hurt[w] && !bad && cfg_alias && lvl < cfg_max_lvl && $urandom_range(3) == 0;
+                if (hurt[w]) pair = w / 2;
+            end
+            sure = 2*pair + (hurt[2*pair] && hurt[2*pair+1] ? int'($urandom_range(1)) : int'(hurt[2*pair+1]));
+            swap[sure] = 1'b0;
+            /* verilator unroll_disable */
             for (int w = 0; w < 64; w++)
-                if (bad || w == int'(h[31:26]) || (hash(page, 32'(w) + 100) & 32'(h[25:24])) != 0) begin
+                if (swap[w]) begin
+                    sl_d[p][w/2][576*(w%2) +: 576] = encode(pattern(~page, 6'(w)));
+                    errs[w] = 4'd0;
+                    errx[w] = 4'd0;
+                end else if (hurt[w]) begin
                     automatic word_t clean = word_t'(cells(page, w/2) >> (576*(w%2)));
                     automatic int    at    = int'($urandom_range(572));
                     errs[w] = 4'd7;
@@ -226,7 +246,7 @@ module nand_model #(
                 end
         end
         if (logfile != 0) begin
-            $fwrite(logfile, "S %0d %0d %0d %0d %h %h\n", now, page, lvl, erased, errs, errx);
+            $fwrite(logfile, "S %0d %0d %0d %0d %h %h %h\n", now, page, lvl, erased, errs, errx, swap);
             $fflush(logfile);
         end
     endtask

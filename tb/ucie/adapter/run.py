@@ -11,11 +11,14 @@
   TESTCASE=<name>,... python tb/ucie/adapter/run.py ...   some tests only
   REUSE=1 ...                                             run what was built before
   SEED=<n> ...                                            other random numbers in func and plain
+  python tb/ucie/adapter/run.py version                   check sums of today's RTL (without comments) and of today's tests
 
-Which tests passed goes to results/ucie_adapter_tests.json, set by set (RESULTS=<folder>: elsewhere).
+Which tests passed goes to results/ucie_adapter_tests.json, set by set (RESULTS=<folder>: elsewhere). Every result names the
+check sums of the RTL and of the tests it was made with.
 BUILD_ROOT, JOBS and SIM_OPT as in tb/run.py. `link` works on a copy of the sources in which only
 tb/link/d2d_model.sv is exchanged for d2d_adapter.sv (same module name and ports); D2D_LG=<n> sets RETRY_LG there.
 """
+import hashlib
 import json
 import os
 import re
@@ -36,19 +39,41 @@ SETS = {"func": ("tb_ucie_adapter", "test_ucie_adapter"), "rate": ("tb_ucie_adap
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 RTL = [ROOT / "rtl/ram_1r1w.sv"] + [ROOT / f"rtl/ucie/ucie_adapter{n}.sv" for n in ("_pkg", "_tx", "_rx", "_sb", "_lsm", "", "_wrap")]
 
+BENCH = [HERE / f for f in ("rdi_model.sv", "link_rules.sv", "prot_model.sv", "tb_ucie_adapter.sv", "d2d_adapter.sv", "adapter_lib.py",
+                            "adapter_ref.py", "test_ucie_adapter.py", "test_ucie_rate.py", "test_ucie_plain.py")]
 MODEL = [HERE / "rdi_model.sv"]
 # the RTL of the logical PHY with the lanes between two of them, behind the ports of rdi_model
 REAL = [ROOT / f"rtl/ucie/ucie_{n}.sv" for n in ("phy_pkg", "logphy_tx", "logphy_rx", "logphy_align", "logphy_ltsm", "sideband_tx",
                                                  "sideband_rx", "logphy")] + [ROOT / "tb/ucie/lane_model.sv", ROOT / "tb/ucie/phy/rdi_phy.sv"]
 
 
+def check_sum(files):
+    """of the text; Verilog without comments and blanks"""
+    text = "".join(re.sub(r"//[^\n]*|\s", "", f.read_text()) if f.suffix == ".sv" else f.read_text() for f in files)
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
+def version():
+    return {"rtl": check_sum(RTL), "bench": check_sum(BENCH)}
+
+
+def stamp(folder):
+    """Notes from which Verilog sources the build in this folder was made; with REUSE=1 it has to be today's."""
+    f, now = folder / "version.txt", check_sum(RTL + [b for b in BENCH if b.suffix == ".sv"])
+    if os.environ.get("REUSE") != "1":
+        f.write_text(now)
+    elif not f.exists() or f.read_text() != now:
+        sys.exit(f"the build in {folder} was made from other sources: run without REUSE=1")
+
+
 def record(name, verdicts):
-    """What passed and what failed; a run of some tests only leaves the other ones of its set as they were."""
+    """What passed and what failed; a run of some tests only leaves the others of its set as they were, if they had the same sources."""
     f = OUT / "ucie_adapter_tests.json"
     d = json.loads(f.read_text()) if f.exists() else {}
-    old = d.get(name, {}).get("tests", {}) if os.environ.get("TESTCASE") else {}
+    sums, old = version(), d.get(name, {}) if os.environ.get("TESTCASE") else {}
+    kept = old["tests"] if {k: old.get(k) for k in sums} == sums else {}
     more = " ".join(f"{k}={os.environ[k]}" for k in ("PHY", "D2D_LG", "SEED") if os.environ.get(k))
-    d[name] = {"command": f"{more} python tb/ucie/adapter/run.py {' '.join(sys.argv[1:])}".strip(), "tests": {**old, **verdicts}}
+    d[name] = {"command": f"{more} python tb/ucie/adapter/run.py {' '.join(sys.argv[1:])}".strip(), **sums, "tests": {**kept, **verdicts}}
     OUT.mkdir(exist_ok=True)
     f.write_text(json.dumps(d, indent=1) + "\n")
 
@@ -75,6 +100,7 @@ def bench(kind, params):
                 hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()}, always=True,
                 build_args=WARN + ["--timescale", "1ns/1ps", "--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique",
                                    "-CFLAGS", os.environ.get("SIM_OPT", "-O2")])
+    stamp(build)
     if os.environ.get("BUILD_ONLY") == "1":
         return 0
     work = build / kind
@@ -98,7 +124,10 @@ def bench(kind, params):
         total += k
         bad += [n] * bool(f or not k)
         verdicts[n] = "failed" if f or not k else "passed"
-    record(tag + (f"_seed{seed}" if seed else ""), verdicts)
+        record(tag + (f"_seed{seed}" if seed else ""), verdicts)        # at once: a run may be interrupted
+    values = OUT / f"ucie_adapter_{tag}.json"
+    if values.exists():
+        values.write_text(json.dumps({**json.loads(values.read_text()), **version()}, indent=1) + "\n")
     print(f"ucie_adapter_{tag}: {len(names)} test functions, {total} tests, failed: {', '.join(bad) or 'none'}")
     return len(bad)
 
@@ -121,6 +150,7 @@ def link(args):
     if kind == "bw":
         top = top.replace("MORE     = 1", "MORE     = 0")   # comparable with the model: one kind of loss
     (src / "tb/link/d2d_model.sv").write_text("".join(p.read_text() for p in parts) + top)
+    stamp(src)
     out = src / "results"
     p = subprocess.Popen([sys.executable, "-B", str(script), kind, *args[1:]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          env={**os.environ, "BUILD_ROOT": str(BUILD), "RESULTS": str(out)})
@@ -135,6 +165,7 @@ def link(args):
     OUT.mkdir(exist_ok=True)
     for f in out.glob("*.json"):
         data = json.loads(f.read_text())
+        data.update(version())
         data["below_the_fdi"] = (f"two ucie_adapter with {1 << int(lg)} places in the retry buffer, "
                                  + ("two ucie_logphy and lane_model" if real else "behavioural PHY"))
         (OUT / f"ucie_adapter_{f.stem}{'' if lg == '6' else '_LG' + lg}{'_phy' * real}.json").write_text(json.dumps(data, indent=1) + "\n")
@@ -144,4 +175,6 @@ def link(args):
 
 if __name__ == "__main__":
     kind, rest = sys.argv[1], sys.argv[2:]
+    if kind == "version":
+        sys.exit(print(version()))
     sys.exit(link(rest) if kind == "link" else bench(kind, dict(a.split("=") for a in rest)))

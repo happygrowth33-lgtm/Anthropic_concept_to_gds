@@ -18,6 +18,8 @@
 // Port K (attention, weights): reads of 4 KiB blocks; a block comes back with its tag, words in
 // order, blocks in any order. It sees every write accepted before its request or in the same
 // cycle, and perhaps later ones: nothing holds a write back for it.
+// Reads are taken only in cycles in which writes can be taken, too. So neither port ever passes a
+// write that was offered before or together with the read and still waits.
 // Neither hd nor kd can be stopped: ask only for what there is room for.
 //
 // Addresses count words of 256 bytes. The top part of the address range has no memory behind it

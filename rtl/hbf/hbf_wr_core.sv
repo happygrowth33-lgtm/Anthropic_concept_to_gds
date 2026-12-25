@@ -34,7 +34,8 @@
 // - inv_*: one page (2 cycles after AWREADY), or all pages of a block, may not be used for new reads any more, also
 //   if they are on their way from the array into a buffer.
 // - wr_busy: raised, then the write path waits 4 cycles, then for rd_lat = 0 and np_idle = 1. If a plane does not come
-//   free, others go first.
+//   free, others go first. rd_pend: a plane that was given back is not taken again before a read that waits for it has
+//   had its turn, see hbf_wr_pln.
 // For hbf_blk: questions in the order in which the pages arrived. The plane is given back when the program has ended,
 //   for a page 0 when DONE has been answered and the block has been taken out of the read buffers. er_* is always taken.
 // After a reset AWREADY comes when the tables have been cleared, 2**(OID_W+2) cycles later.
@@ -100,6 +101,7 @@ module hbf_wr_core
     output logic                            inv_block,      // every page of the block of inv_page
     output logic [(1<<PL_LG)-1:0]           wr_busy,
     input  wire  [(1<<PL_LG)-1:0]           rd_lat,
+    input  wire  [(1<<PL_LG)-1:0]           rd_pend = '0,   // may stay open: then a read that waits has 64 cycles for its turn
 
     // hbf_blk: questions and reports, erases of its jobs, blocks whose contents are gone
     output logic                            wb_valid,
@@ -125,7 +127,8 @@ module hbf_wr_core
     input  wire  [LB_W+PL_LG-1:0]           ib_block,
 
     // hbf_boot borrows a plane for a page of its tables while the channel runs: raised like wr_busy above, then nothing
-    // of the write path runs there until lp_req falls. Boot may let lp_req fall before the grant
+    // of the write path runs there until lp_req falls. Boot may let lp_req fall before the grant. 2 cycles or more between
+    // two requests: then lp_gnt always belongs to the plane that is on lp_plane
     input  wire                             lp_req,
     input  wire  [PL_LG-1:0]                lp_plane,       // steady while lp_req = 1
     output logic                            lp_gnt,
@@ -263,7 +266,7 @@ module hbf_wr_core
         .clk, .rst_n, .idle(pln_idle), .cfg_max_prog, .cfg_max_erase,
         .pl_room, .go_valid, .go_unit, .go_page, .go_phys, .go_erase, .rel_valid, .rel_plane, .rp_valid, .rp_unit, .rp_kind,
         .er_valid, .er_ready, .er_plane, .er_phys, .ed_valid, .ed_plane, .ed_fail, .lp_req, .lp_plane, .lp_gnt,
-        .wr_busy, .rd_lat, .np_idle, .np_fail,
+        .wr_busy, .rd_lat, .rd_pend, .np_idle, .np_fail,
         .ld_room, .ec_room, .ld_valid, .ld_ready, .ld_unit, .ld_plane, .ld_pg, .ld_phys, .ec_valid, .ec_ready, .ec_plane, .ec_phys,
         .wc_taken(wc_valid & wc_ready), .wc_plane,
         .in_we(if_we), .in_waddr(if_waddr), .in_wdata(if_wdata), .in_re(if_re), .in_raddr(if_raddr), .in_rdata(if_rdata),

@@ -433,12 +433,18 @@ module norm_rope_q8 #(
     vec_queue #(.W(TAG_W+73), .LG(Q_LG)) u_q4 (.clk, .rst_n, .room(room4), .take(go && o_fp4 && m_beat[0]), .put(w[L] && w_fp4[L]),
         .d({w_tag[L], w_last[L], r4}), .valid(y4_valid), .ready(y4_ready), .q({y4_tag, y4_last, y4_data}));
 
+    if (AW < 4) begin : g_size
+        $error("size not supported");
+    end
+
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     a_fp4:   assert property (@(posedge clk) disable iff (!rst_n) cmd_valid && cmd_fp4 |-> cmd_beats[0]);
     a_rope:  assert property (@(posedge clk) disable iff (!rst_n) cmd_valid && cmd_rope |-> cmd_beats >= AW'(7));
     a_out:   assert property (@(posedge clk) disable iff (!rst_n) cmd_valid |-> cmd_e4m3 || cmd_fp4);
-    a_cmd:   assert property (@(posedge clk) disable iff (!rst_n) cmd_valid && !cmd_ready |=> cmd_valid && $stable({cmd_tag, cmd_beats, cmd_vecs, cmd_pos, cmd_gain}));
+    a_cmd:   assert property (@(posedge clk) disable iff (!rst_n) cmd_valid && !cmd_ready |=> cmd_valid && $stable({cmd_tag, cmd_beats, cmd_vecs, cmd_bf16, cmd_plain, cmd_rope,
+                                                                             cmd_pos, cmd_e4m3, cmd_fp4, cmd_gain, cmd_gain_same, cmd_deps}));
+    a_cfg:   assert property (@(posedge clk) disable iff (!rst_n) v != '0 |-> $stable(cfg_exp_i));
     a_x:     assert property (@(posedge clk) disable iff (!rst_n) x_valid && !x_ready |=> x_valid && $stable(x_data));
     logic [BANK_LG:0] banks_full;                // commands whose angles are complete
     always_ff @(posedge clk or negedge rst_n)

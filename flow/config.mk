@@ -44,9 +44,9 @@ ifneq ($(strip $(HARD)),)
 # wires and power up to M5, so that M6 of the larger block can feed it
 export DIE_AREA          = 0 0 $(HARD)
 export CORE_AREA         = 1.08 1.08 $(shell python3 -c "print(*(round(float(v) - 1.08, 3) for v in '$(HARD)'.split()))")
-export IO_CONSTRAINTS    = /proj/flow/$(BLOCK)_pins.tcl
+export IO_CONSTRAINTS    = $(if $(wildcard /proj/flow/pins/$(BLOCK).txt),/proj/flow/pins_by_side.tcl,/proj/flow/$(BLOCK)_pins.tcl)
 export PDN_TCL           = $(PLATFORM_DIR)/openRoad/pdn/BLOCK_grid_strategy.tcl
-export MAX_ROUTING_LAYER = M5
+export MAX_ROUTING_LAYER = $(or $(strip $(TOP_LAYER)),M5)
 endif
 # macros: blocks of ours laid out before (MACRO_RUNS) and memories that are only an outline (RAMS)
 ifneq ($(strip $(MACROS)$(wildcard /rams/rams.sv)),)
@@ -61,6 +61,14 @@ endif
 # floorplan of a block that is made of hard macros
 -include /proj/flow/$(BLOCK).mk
 export TNS_END_PERCENT   = 100
+# Reserves, because the flow repairs with estimated wires and at the typical corner only. Measured on routed blocks: slews up
+# to 23 % longer after extraction (hbf_rd_dir: 103 pins over the limit, none before routing); hold 12 to 19 ps shorter at the
+# fast corner (hbf_rd_port: +10 ps typical, -2 ps fast).
+ifeq ($(NODE),asap7)
+export SLEW_MARGIN       ?= 25
+export CAP_MARGIN        ?= 10
+export HOLD_SLACK_MARGIN ?= 20
+endif
 ifneq ($(NODE),asap7)
 export PLACE_DENSITY_LB_ADDON = 0.20
 endif

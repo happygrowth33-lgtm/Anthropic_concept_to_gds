@@ -3,10 +3,12 @@
 Then let the bench break one rule of the ports at a time; the assertion for that rule must fire.
 Last, ask for sizes that a module cannot have; the build has to stop.
 
-  python tb/vec/mutate.py            all of them; ONLY=norm,topk picks test sets, BUILD_ROOT is the place to work in
+  python tb/vec/mutate.py            all of them
+  ONLY=norm,topk PICK=<regular expression>          these test sets, names that match
+  BUILD_ROOT is the place to work in; SIM_OPT=-O0 compiles faster and simulates slower
 
-The unchanged copy runs first in every configuration: its tests have to pass there. A run of all of them
-writes results/vec_bugs.json.
+The unchanged copy runs first in every configuration: its tests have to pass there. Writes results/vec_bugs.json;
+what did not run keeps its entry, "runs" tells what ran when.
 """
 import json
 import os
@@ -14,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,7 +75,8 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("two readers of the table at once", "expert_lists.sv", "ASK:     if (!fill_rd) es <= GET;", "ASK:     es <= GET;", "router"),
 ]
 RULES = [  # assertion, what the neighbour does, bench, correct text, broken text, test set
-    ("a_cfg", "a setting changes under way", "tb_swiglu.sv", "dut (.*);", "dut (.cfg_exp_i(y_valid ? cfg_exp_i : ~cfg_exp_i), .*);", "swiglu"),
+    ("a_cfg", "a setting changes under way", "tb_swiglu.sv", "dut (.*);", "dut (.cfg_exp_i(dut.v != '0 && !y_valid ? ~cfg_exp_i : cfg_exp_i), .*);", "swiglu"),
+    ("a_walk", "a word right behind a new setting", "tb_swiglu.sv", "dut (.*);", "dut (.cfg_exp_o(y_valid ? cfg_exp_o : ~cfg_exp_o), .*);", "swiglu"),
     ("a_cfg", "a setting changes under way", "tb_norm.sv", "dut (.*);", "dut (.cfg_exp_i(x_valid ? cfg_exp_i : ~cfg_exp_i), .*);", "norm"),
     ("a_x", "numbers change while they wait", "tb_norm.sv", "dut (.*);", "dut (.x_data(x_ready ? x_data : ~x_data), .*);", "norm"),
     ("a_cmd", "a command changes while it waits", "tb_norm.sv", "dut (.*);", "dut (.cmd_pos(cmd_ready ? cmd_pos : ~cmd_pos), .*);", "norm"),
@@ -93,6 +97,7 @@ RULES = [  # assertion, what the neighbour does, bench, correct text, broken tex
 ]
 REFUSED = ["topk K=24", "topk K=8", "topk K=32 Q_LG=2", "topk K=32 BN_W=3", "router EXPERTS=36", "router EXPERTS=32",
            "router EXPERTS=40 ROWS=24", "norm AW=3", "norm FW=35", "swiglu Q_LG=0"]         # sizes the modules cannot have
+LIMIT = 7200            # seconds for one run; a loaded machine can need twenty minutes for what takes one
 ARGS = {"fn": [], "swiglu": [], "expert": ["ROWS=4"], "norm": ["AW=7"], "topk": ["K=32"], "router": ["EXPERTS=40", "TOK_W=4", "ROWS=4"]}
 
 
@@ -110,7 +115,7 @@ def run(name, file, good, bad, kind):
         assert text.count(good) == 1, f"{name}: pattern found {text.count(good)} times"
         src.write_text(text.replace(good, bad))
     p = subprocess.run([sys.executable, str(d / "tb/vec/run.py"), kind, *ARGS[kind]], cwd=d, capture_output=True, text=True,
-                       env={**os.environ, "BUILD_ROOT": str(d / "build"), "RESULTS": str(d / "results"), "SIM_OPT": "-O1", "JOBS": "1"}, timeout=1200)
+                       env={**os.environ, "BUILD_ROOT": str(d / "build"), "RESULTS": str(d / "results"), "SIM_OPT": os.environ.get("SIM_OPT", "-O1"), "JOBS": "1"}, timeout=LIMIT)
     out = p.stdout + p.stderr
     rows = [l.split() for l in out.splitlines() if l.strip().startswith("** test_")]
     rules = set(re.findall(r"Assertion failed in [\w.\[\]]*?\b(a_\w+)", out))
@@ -122,34 +127,55 @@ def run(name, file, good, bad, kind):
 
 
 ONLY = [k for k in os.environ.get("ONLY", "").split(",") if k]
-kinds = [k for k in ARGS if not ONLY or k in ONLY]
+PICK = os.environ.get("PICK", "")
+
+
+def picked(entries, kind, name):
+    return [e for e in entries if (not ONLY or kind(e) in ONLY) and re.search(PICK, name(e))]
+
+
+bugs, rules = picked(BUGS, lambda b: b[4], lambda b: b[0]), picked(RULES, lambda r: r[5], lambda r: r[1])
+sizes = picked(REFUSED, lambda z: z.split()[0], str)
+start = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
 missed, caught_by, fired, stopped = 0, {}, {}, {}
-for k in kinds:
+for k in [k for k in ARGS if k in {b[4] for b in bugs} | {r[5] for r in rules}]:
     failed = run(f"unchanged {k}", None, "", "", k)
     print(f"{'FAILED' if failed else 'passed'}  unchanged design, {k} {' '.join(ARGS[k])}: {', '.join(failed) or 'all tests'}", flush=True)
     missed += bool(failed)
-for bug in (b for b in BUGS if b[4] in kinds):
+for bug in bugs:
     failed = run(*bug)
     caught_by[f"{bug[1]}: {bug[0]}"] = failed
     print(f"{'caught' if failed else 'MISSED'}  {bug[4]:7} {bug[0]}: {', '.join(failed)}", flush=True)
     missed += not failed
-print(f"{sum(b[4] in kinds for b in BUGS)} bugs planted, {missed} missed")
-for rule, name, file, good, bad, kind in (r for r in RULES if r[5] in kinds):
-    ok = f"assertion {rule}" in run(name, file, good, bad, kind)
+print(f"{len(bugs)} bugs planted, {sum(not f for f in caught_by.values())} missed")
+for rule, name, file, good, bad, kind in rules:
+    found = run(name, file, good, bad, kind)
+    ok = f"assertion {rule}" in found
     fired[f"{file[3:-3]} {rule}: {name}"] = ok
-    print(f"{'fired ' if ok else 'SILENT'}  {kind:7} {rule}: {name}", flush=True)
+    print(f"{'fired ' if ok else 'SILENT'}  {kind:7} {rule}: {name}" + ("" if ok else f", instead: {', '.join(found) or 'nothing'}"), flush=True)
     missed += not ok
-print(f"{len(fired)} rules broken, {sum(not v for v in fired.values())} without a word")
-for size in (z for z in REFUSED if z.split()[0] in kinds):
+print(f"{len(rules)} rules broken, {sum(not v for v in fired.values())} without a word")
+for size in sizes:
     p = subprocess.run([sys.executable, str(ROOT / "tb/vec/run.py"), *size.split()], capture_output=True, text=True,
-                       env={**os.environ, "BUILD_ROOT": str(WORK / "refused"), "RESULTS": str(WORK / "refused"), "JOBS": "1"}, timeout=1200)
+                       env={**os.environ, "BUILD_ROOT": str(WORK / "refused"), "RESULTS": str(WORK / "refused"), "JOBS": "1"}, timeout=LIMIT)
     stopped[size] = p.returncode != 0 and "size not supported" in p.stdout + p.stderr
     print(f"{'refused' if stopped[size] else 'BUILT'}  {size}", flush=True)
     missed += not stopped[size]
 shutil.rmtree(WORK / "refused", ignore_errors=True)
-if not ONLY:
-    out = Path(os.environ.get("RESULTS", ROOT / "results")) / "vec_bugs.json"
-    out.write_text(json.dumps(dict(command="python tb/vec/mutate.py", planted=len(BUGS), caught=sum(map(bool, caught_by.values())), rules_broken=len(fired), assertion_fired=sum(fired.values()),
-                                   wrong_sizes=len(stopped), refused=sum(stopped.values()),
-                                   caught_by=caught_by, rules=fired), indent=1) + "\n")
-sys.exit(missed)
+
+file = Path(os.environ.get("RESULTS", ROOT / "results")) / "vec_bugs.json"
+old = json.loads(file.read_text()) if (ONLY or PICK) and file.exists() else {}
+
+
+def merged(part, new, order):
+    both = {**old.get(part, {}), **new}
+    return {k: both[k] for k in order if k in both}
+
+
+b = merged("caught_by", caught_by, [f"{b[1]}: {b[0]}" for b in BUGS])
+r = merged("rules", fired, [f"{r[2][3:-3]} {r[0]}: {r[1]}" for r in RULES])
+z = merged("sizes", stopped, REFUSED)
+log = old.get("runs", []) + [dict(start=start, only=",".join(ONLY), pick=PICK, bugs=len(bugs), rules=len(rules), sizes=len(sizes))]
+file.write_text(json.dumps(dict(command="python tb/vec/mutate.py", planted=len(b), caught=sum(map(bool, b.values())), rules_broken=len(r), assertion_fired=sum(r.values()),
+                                impossible_sizes=len(z), refused=sum(z.values()), runs=log, caught_by=b, rules=r, sizes=z), indent=1) + "\n")
+sys.exit(bool(missed))

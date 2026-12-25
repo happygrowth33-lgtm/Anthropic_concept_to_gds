@@ -39,11 +39,14 @@ def ind(params):
     gates = os.environ.get("GATES")            # folder with bch_enc.v and bch_dec.v after synthesis
     rtl = ROOT / "rtl/hbf_ecc"
     src = [rtl / "bch_code_pkg.sv"] + ([rtl / "bch_enc.sv", rtl / "bch_dec.sv"] if not gates else sorted(Path(gates).glob("*.v")))
-    opt = os.environ.get("SIM_OPT", "-O2")
+    opt = os.environ.get("SIM_OPT", "-O2")      # for the model only; its slow half runs once, at the start
     subprocess.run(["verilator", "--cc", "--exe", "--build", "-j", os.environ.get("JOBS", "0"), "-O3", "--assert",
                     *(WARN if not gates else ["-Wno-fatal", "-Wno-lint", "-Wno-style", "+define+GATES"]),
                     "--x-initial", "unique", "--top-module", "tb_ecc_ind", *(f"-G{k}={v}" for k, v in hdl.items()),
-                    "-CFLAGS", f"-std=c++17 {opt} -I{HERE}", "--Mdir", str(build), "-o", "ind_bench",
+                    "-CFLAGS", f"-std=c++17 -I{HERE}",
+                    # small files, compiled one by one: with OBJCACHE=ccache a planted bug costs one or two of them
+                    "--output-split", "5000", "-MAKEFLAGS", f"VM_PARALLEL_BUILDS=1 OPT_FAST={opt} OPT_SLOW=-O0",
+                    "--Mdir", str(build), "-o", "ind_bench",
                     *map(str, src), str(HERE / "tb_ecc_ind.sv"), str(HERE / "ind_bench.cpp")], check=True,
                    stdout=subprocess.DEVNULL)
     part = build / "out.json"

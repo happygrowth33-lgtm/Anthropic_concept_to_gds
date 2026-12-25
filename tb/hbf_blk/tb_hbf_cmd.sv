@@ -55,7 +55,8 @@ module tb_hbf_cmd
     logic [1:0][PL_LG-1:0]           l_nc_plane, l_nd_plane, l_ni_plane;
     logic [1:0][PB_W+BLK_LG-1:0]     l_nc_row;
     logic [1:0][4:0]                 l_nd_beat, l_ni_beat;
-    logic [(1<<PL_LG)-1:0]           l_np_idle;
+    logic [(1<<PL_LG)-1:0]           l_np_idle, c_np_idle;
+    assign l_np_idle = c_np_idle | i.deaf;      // a deaf plane never says that it is busy
     assign {o.nc_valid, o.nc_ready, o.nc_op, o.nc_plane, o.nc_row, o.nc_lvl} = {l_nc_valid, l_nc_ready, l_nc_op, l_nc_plane, l_nc_row, l_nc_lvl};
     assign {o.nd_valid, o.nd_plane, o.nd_beat, o.nd_free, o.ni_valid, o.ni_plane, o.ni_beat, o.np_idle} =
            {l_nd_valid, l_nd_plane, l_nd_beat, l_nd_free, l_ni_valid, l_ni_plane, l_ni_beat, l_np_idle};
@@ -87,7 +88,7 @@ module tb_hbf_cmd
     hbf_pins #(.PL_LG(PL_LG), .ROW_W(PB_W + BLK_LG), .DAT_W(1152), .STAGES(STAGES)) u_pins (
         .clk, .rst_n(rst_i),
         .l_nc_valid, .l_nc_ready, .l_nc_op, .l_nc_plane, .l_nc_row, .l_nc_lvl,
-        .l_nr_ready(o.nr_ready), .l_np_data(o.np_data), .l_np_idle, .l_np_fail(o.np_fail),
+        .l_nr_ready(o.nr_ready), .l_np_data(o.np_data), .l_np_idle(c_np_idle), .l_np_fail(o.np_fail),
         .l_nd_valid, .l_nd_plane, .l_nd_beat, .l_nd_free, .l_nq_valid(o.nq_valid), .l_nq_data(c_nq),
         .l_ni_valid, .l_ni_plane, .l_ni_beat, .l_ni_data(c_ni),
         .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,

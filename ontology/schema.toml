@@ -1,36 +1,36 @@
-# 온톨로지의 틀: 객체 유형, 연결, 할 수 있는 일(action).
-# 실제 객체는 objects.toml에, 측정값은 results/*.json에 있다. build.py가 둘을 합친다.
+# Frame of the ontology: object types, links and the things one can do (actions).
+# The objects themselves are in objects.toml, measured values in results/*.json. build.py joins the two.
 
 [types.source]
-name = "출처"
-need = ["name", "url", "read", "gave"]          # read: 원문 | 발췌 | 사본, gave: 무엇을 가져왔나
+name = "source"
+need = ["name", "url", "read", "gave"]          # read: full text | excerpt | copy, gave: what was taken from it
 
 [types.decision]
-name = "결정"
-need = ["name", "at", "by", "effect"]           # by: 사용자 | 설계
+name = "decision"
+need = ["name", "at", "by", "effect"]           # by: user | design. quote: the user's words as written, quote_en: their translation
 
 [types.requirement]
-name = "요구사항"
+name = "requirement"
 need = ["name", "why", "target"]
 
 [types.scenario]
-name = "낸드 조건"
+name = "NAND condition"
 need = ["name", "tr_us", "planes", "origin"]
 
 [types.component]
-name = "구성품"
-need = ["name", "does", "state"]                # state: RTL | GDS | 모델 | 없음
+name = "component"
+need = ["name", "does", "state"]                # state: RTL | GDS | model | none
 
 [types.workload]
-name = "모델"
+name = "model"
 need = ["name", "facts"]
 
 [types.metric]
-name = "지표"
+name = "metric"
 need = ["name", "unit", "basis"]                # basis: rtl | gate | layout | model | paper | open
 
 [types.verification]
-name = "검증"
+name = "verification"
 need = ["name", "command", "files"]
 
 [types.layout]
@@ -38,63 +38,63 @@ name = "GDS"
 need = ["name", "file"]
 
 [types.process]
-name = "공정"
+name = "process"
 need = ["name", "limits"]
 
-# 연결: 어디서 어디로, 무슨 뜻으로
+# Links: from where to where, and what they mean
 [links.derived_from]
-name = "근거"
+name = "basis"
 from = ["requirement", "scenario", "workload"]
 to = ["source"]
 
 [links.changed_by]
-name = "이 결정이 바꿈"
+name = "changed by this decision"
 from = ["requirement", "scenario", "workload", "component", "metric", "verification", "process"]
 to = ["decision"]
 
 [links.moved]
-name = "움직인 값 (전, 후)"
+name = "values it moved (before, after)"
 from = ["decision"]
 to = ["metric"]
 
 [links.satisfied_by]
-name = "담당 구성품"
+name = "component in charge"
 from = ["requirement"]
 to = ["component"]
 
 [links.measures]
-name = "재는 대상"
+name = "what it measures"
 from = ["metric"]
 to = ["requirement"]
 
 [links.under]
-name = "낸드 조건"
+name = "NAND condition"
 from = ["metric"]
 to = ["scenario"]
 
 [links.evidence]
-name = "증거"
+name = "evidence"
 from = ["metric"]
-to = ["verification", "source"]                 # source는 basis가 paper일 때만
+to = ["verification", "source"]                 # a source only if basis is paper
 
 [links.layout_of]
-name = "이 구성품의 GDS"
+name = "GDS of this component"
 from = ["layout"]
 to = ["component"]
 
 [links.made_in]
-name = "공정"
+name = "process"
 from = ["layout"]
 to = ["process"]
 
 [actions.rerun]
-name = "다시 재기"
-how = "검증 객체의 command를 그대로 실행한 뒤 python ontology/build.py"
+name = "Measure again"
+how = "Run the command of the verification object as it stands, then python ontology/build.py"
 
 [actions.change_condition]
-name = "조건 바꾸기"
-how = "scenario의 tr_us, planes를 바꾸거나 새로 추가하고, TR과 BANK_LG를 맞춰 다시 잰다"
+name = "Change a condition"
+how = "Change tr_us and planes of a scenario or add a new one, then measure again with matching TR and BANK_LG"
 
 [actions.record_decision]
-name = "결정 기록"
-how = "objects.toml에 [[decision]]을 추가하고, 바뀐 객체의 changed_by에 id를 적는다"
+name = "Record a decision"
+how = "Add a [[decision]] to objects.toml and enter its id in changed_by of every object it changed"

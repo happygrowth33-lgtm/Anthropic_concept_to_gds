@@ -9,7 +9,6 @@
   SEED=<number>               or <first>-<last>, one run after the other
   KEEP=1                      use the simulator that is there if its sources are the same; BUILD_ONLY=1 build it and stop
   RTL=<folder>                take the design from there and not from rtl/
-  WR=easy                     the simple write path wr_easy.sv of this folder in place of hbf_wr_core
   PLUS=<plusargs>             handed to the simulator
 
 What passed and failed is kept in results/hbf_top_tests.json, for the last run of every command.
@@ -38,15 +37,14 @@ PART = ["hbf_fifo", "hbf_rr", "hbf_ram_bw", "hbf_scr", "hbf_ecc_dec", "hbf_rd_*"
 
 def sources():
     rtl  = Path(os.environ.get("RTL", ROOT / "rtl"))
-    easy = os.environ.get("WR") == "easy"
     pkg  = [rtl / f"hbf/{p}.sv" for p in PKG]
     for f in sorted((rtl / "hbf").glob("hbf_wr_pkg.sv")):
         pkg.append(f)
     rest = []
     for part in PART:
-        rest += [f for f in sorted((rtl / "hbf").glob(part + ".sv")) if f not in pkg + rest and not (easy and f.name.startswith("hbf_wr_"))]
+        rest += [f for f in sorted((rtl / "hbf").glob(part + ".sv")) if f not in pkg + rest]
     return [rtl / f"hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_dec", "bch_enc")] + [HERE / "ram_1r1w.sv"] + pkg + rest \
-        + [HERE / "wr_easy.sv"] * easy + [ROOT / "tb/hbf_boot/nand_full.sv", HERE / f"{TOP}.sv"]
+        + [ROOT / "tb/hbf_boot/nand_full.sv", HERE / f"{TOP}.sv"]
 
 
 def digest(files):
@@ -77,7 +75,7 @@ def keep(passed, failed, made_from, ns):
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         rows = json.loads(f.read() or "{}")
-        rows[command("SEED", "CASE", "WR")] = {"passed": passed, "failed": failed, "sources": made_from, "simulated_ns": round(ns)}
+        rows[command("SEED", "CASE")] = {"passed": passed, "failed": failed, "sources": made_from, "simulated_ns": round(ns)}
         f.truncate(0)
         f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(rows[k])}" for k in sorted(rows)) + "\n}\n")
 
@@ -85,7 +83,7 @@ def keep(passed, failed, made_from, ns):
 def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
     module = SETS[kind]
-    tag = "_".join(["top"] + [f"{k}{v}" for k, v in params.items()] + ([os.environ["WR"]] if os.environ.get("WR") else []))
+    tag = "_".join(["top"] + [f"{k}{v}" for k, v in params.items()])
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_top")) / tag
     build.mkdir(parents=True, exist_ok=True)
     lock = open(build / "lock", "w")            # a second run in the same folder waits, they share the log files
@@ -110,7 +108,7 @@ def main():
         return
     sys.path[1:1] = [str(HERE)]                 # the simulator looks for the tests where this script would
     env = {"RESULTS": str(ROOT / "results"), "WORK": str(build), "TOP_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()),
-           "COMMAND": command("SEED", "CASE", "WR")}
+           "COMMAND": command("SEED", "CASE")}
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
     passed, failed, total = 0, [], 0
     for seed in range(seeds[0], seeds[-1] + 1):

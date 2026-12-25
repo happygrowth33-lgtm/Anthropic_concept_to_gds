@@ -10,7 +10,7 @@
 // number is back from the adder after four cycles, when the same place of the next term comes.
 `default_nettype none
 module eng_reduce import eng_pkg::*; #(
-    parameter int BUF_LG = 4                    // words asked for or waiting; latency / 4 for full speed
+    parameter int BUF_LG = 5                    // words asked for or waiting; latency / 4 for full speed
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -117,6 +117,10 @@ module eng_reduce import eng_pkg::*; #(
     logic [7:0][15:0]   x1;
     logic [7:0][31:0]   y;
     logic [3:0][7:0][31:0] acc;                 // sums so far
+    // The sum a term is added to stands in a register in front of the adder. It is chosen a cycle earlier, when the sum of
+    // the term before may just be leaving the adder: then it is taken from there (the same place is always four terms apart).
+    logic [7:0][31:0]   a3;
+    logic               fresh;                  // the number in cycle 6 belongs to the same place as the one in cycle 2
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) v <= '0;
         else        v <= {v[6:1], d_go};
@@ -126,6 +130,8 @@ module eng_reduce import eng_pkg::*; #(
         g1 <= gate[db][di];
         x1 <= b_data[n];
         if (v[6]) acc[sd[6].n] <= y;
+        fresh <= v[5] && sd[5].n == sd[1].n;
+        a3    <= sd[2].first ? '0 : fresh ? y : acc[sd[2].n];
     end
     for (genvar k = 0; k < 8; k++) begin : lane
         logic        s2, z2;
@@ -140,7 +146,7 @@ module eng_reduce import eng_pkg::*; #(
             m2 <= 16'({1'b1, g1[6:0]}) * 16'({1'b1, x1[k][6:0]});
             p3 <= z2 || e3[9] || e3 == '0 ? '0 : e3 >= 10'd255 ? {s2, 8'hFE, 23'h7FFFFF} : {s2, e3[7:0], m2[15] ? {m2[14:0], 8'd0} : {m2[13:0], 9'd0}};
         end
-        eng_fadd u_add (.clk, .a(sd[3].first ? '0 : acc[sd[3].n][k]), .b(p3), .y(y[k]));
+        eng_fadd u_add (.clk, .a(a3[k]), .b(p3), .y(y[k]));
     end
     vec_queue #(.W(256 + TOK_W + GD_W + 3), .LG(3)) u_q (.clk, .rst_n, .room(o_room), .take(d_go && sum_end), .put(v[7] && sd[7].last),
         .d({sd[7].end_, sd[7].token, sd[7].grp, sd[7].n, acc[sd[7].n]}), .valid(o_valid), .ready(o_ready), .q({o_last, o_token, o_index, o_data}));

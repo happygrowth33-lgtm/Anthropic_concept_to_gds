@@ -62,7 +62,8 @@ module hbm4_pc
     longint ref_full [4];
     logic [27:0] v;                                 // rules broken by the command at hand
 
-    logic [255:0] mem [int];
+    logic [255:0] mem [int];                        // cells that were written
+    logic [255:0] image [int];                      // cells that the bench filled before the start, kept over a reset
     typedef struct { longint due; int key; logic [255:0] data; } burst_t;
     burst_t rq [$], wq [$];
     int fd;
@@ -73,6 +74,9 @@ module hbm4_pc
         fd = 0;
         if ($value$plusargs("trace=%s", file) && ID == 0) fd = $fopen(file, "wb");
     end
+    function automatic void put(input int key, input logic [255:0] d);
+        image[key] = d;
+    endfunction
 
     function automatic void rule(input bit broken, input viol_e r);
         if (broken) v[r] = 1'b1;
@@ -226,7 +230,7 @@ module hbm4_pc
             g_rd[g] = now;
             t_rd[b] = now;
             q.due   = now + longint'(T.RL) + longint'(T.BL);
-            q.data  = mem.exists(key) != 0 ? mem[key] : init_cell(ID, key);
+            q.data  = mem.exists(key) != 0 ? mem[key] : image.exists(key) != 0 ? image[key] : init_cell(ID, key);
             rq.push_back(q);
             stat.rd = stat.rd + 1;
         end

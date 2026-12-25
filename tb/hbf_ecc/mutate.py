@@ -62,7 +62,7 @@ BUGS = [  # name, file, correct text, broken text, kind of bug
      "            v[7:1] <= '0;\n            d <= '0;", "reset"),
     ("reset leaves the uecc flag", "bch_dec.sv", "            o_uecc   <= 1'b0;\n", "", "reset"),
     ("reset leaves a word in the encoder", "bch_enc.sv", "            v1      <= 1'b0;\n", "", "reset"),
-    ("reset leaves the encoder's answer", "bch_enc.sv", "            o_valid <= 1'b0;\n", "", "reset"),
+    ("reset leaves the encoder answer", "bch_enc.sv", "            o_valid <= 1'b0;\n", "", "reset"),
     ("Lambda_5 dropped after step 2", "bch_code_pkg.sv", "if (i > 2*s + 1) bm_trim.lam[i] = '0;",
      "if (i > 2*s + 1 - int'(s == 2)) bm_trim.lam[i] = '0;", "BM, rare path"),
     ("B_5 dropped after step 2", "bch_code_pkg.sv", "if (i < 1 || i > 2*s + 2) bm_trim.b[i] = '0;",
@@ -70,9 +70,9 @@ BUGS = [  # name, file, correct text, broken text, kind of bug
     ("register length wraps at 8", "bch_code_pkg.sv", "bm_step.len = swap ? 4'(2*s + 1) - st.len : st.len;",
      "bm_step.len = swap ? {1'b0, 3'(2*s + 1) - st.len[2:0]} : st.len;", "BM length"),
     ("length 7 let through", "bch_dec.sv", "|| ncb > 4'(T);", "|| (ncb > 4'(T) && len != 4'd7);", "decision"),
-    ("zero count waits for the next word's markers", "bch_dec.sv", "if (v[2] && mk[2]) z3 <= z3_d[8:0];",
+    ("zero count waits for the markers of the next word", "bch_dec.sv", "if (v[2] && mk[2]) z3 <= z3_d[8:0];",
      "if (v[2] && mk_c) z3 <= z3_d[8:0];", "erased, neighbours"),
-    ("erased by the next word's markers", "bch_dec.sv", "er[5] <= mk[4] && ", "er[5] <= mk[3] && ", "erased, neighbours"),
+    ("erased by the markers of the next word", "bch_dec.sv", "er[5] <= mk[4] && ", "er[5] <= mk[3] && ", "erased, neighbours"),
     ("zero in cell 571 not counted", "bch_dec.sv", "            if (8*g + i < N) begin : g_on\n                assign x[i] = c1",
      "            if (8*g + i < N - 1) begin : g_on\n                assign x[i] = c1", "erased counter"),
     ("stale roots flip clean words", "bch_dec.sv", "o_data <= d[8] && !er[8] ? data[8] ^ rt : data[8];",
@@ -125,8 +125,8 @@ def run(i):
     for g, tests in enumerate(GROUPS):
         bench, tests = ("ind", "") if tests == "ind" else ("func", tests)
         p = subprocess.run([sys.executable, str(d / "tb/hbf_ecc/run.py"), bench], cwd=d, capture_output=True, text=True,
-                           env={**os.environ, "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1",
-                                "TESTS": tests, "STOP": "1"}, timeout=1800)
+                           env={**os.environ, "BUILD_ROOT": str(d / "build"), "JOBS": "1", "TESTS": tests, "STOP": "1",
+                                "SIM_OPT": "-O0" if bench == "ind" else "-O1"}, timeout=1800)
         out = p.stdout + p.stderr
         f = verdict(out)
         if f is None:
@@ -148,6 +148,7 @@ with ThreadPoolExecutor(int(os.environ.get("JOBS", 1))) as ex:
     res = list(ex.map(run, only or range(len(BUGS))))
 path = ROOT / "results/ecc_mutate.json"
 old = json.loads(path.read_text()) if path.exists() and only else {}
+old = {k: v for k, v in old.items() if k in [b[0] for b in BUGS]}
 old.update({r["bug"]: r for r in res})
 path.write_text(json.dumps(old, indent=1) + "\n")
 sys.exit(sum(not r["caught"] for r in res))

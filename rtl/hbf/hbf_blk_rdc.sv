@@ -3,7 +3,8 @@
 // that are close to each other belong to different blocks (they do: a plane senses one page at a time).
 //
 // A counter that passes the limit is reported to the engine; so is every 64th read after that,
-// in case the report was lost or the limit has been lowered.
+// in case the report was lost or the limit has been lowered. At the end of the scale it goes round
+// in its last 64 values, so that these reports go on.
 // The engine gets the RAM for one access when nothing is under way in here.
 `default_nettype none
 module hbf_blk_rdc
@@ -75,7 +76,7 @@ module hbf_blk_rdc
     assign rdc_ra = x_gnt ? x_addr : h_a;
     assign rdc_we = w_v || (x_gnt && x_we);
     assign rdc_wa = w_v ? w_a : x_addr;
-    assign rdc_wd = w_v ? (&cnt ? cnt : cnt + 1'b1) : x_wdata;
+    assign rdc_wd = w_v ? (&cnt ? {cnt[RDC_W-1:6], 6'd0} : cnt + 1'b1) : x_wdata;
 
     // cnt is the count before this read
     assign o_v = w_v && (cnt == cfg_rd_limit || (cnt > cfg_rd_limit && cnt[5:0] == '0));

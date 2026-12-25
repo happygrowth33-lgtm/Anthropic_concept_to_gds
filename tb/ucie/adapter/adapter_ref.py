@@ -96,7 +96,7 @@ def need(ok, *what):
 
 
 def load(path):
-    """records of 2048 bits data, 32 bits flags, 32 bits cycle -> data[n][256], flags[n], cycle[n]"""
+    """records of 2048 bits data, 32 bits flags, 32 bits cycle -> data[n][256], flags[n], cycle[n]; flags: see the bench"""
     raw = np.fromfile(path, np.uint8).reshape(-1, 264)
     words = raw[:, :8].copy().view("<u4")
     return raw[:, 8:], words[:, 1], words[:, 0].astype(np.int64)
@@ -117,8 +117,9 @@ def receive(wire):
     want, step, asked, newest = 0, False, False, None       # counts, not numbers
     shown, asks, kept = [], 0, []
     for i, f in enumerate(wire.flit):
-        if wire.flags[i] & 4:                               # the link was stopped: anew, out of step
-            step, asked, newest = False, False, None
+        if wire.flags[i] & 12:                              # the link was stopped: anew, out of step; or nobody listens
+            if wire.flags[i] & 4:
+                step, asked, newest = False, False, None
             kept.append(want)
             continue
         valid, err = wire.flags[i] & 1, wire.flags[i] >> 1 & 1
@@ -219,6 +220,8 @@ def check_run(work, slots, steady=True, trdy=True):
         # ---- what side s hands over
         shown, asks, kept = model[s]
         flag, cyc = out[s][1], out[s][2]
+        # A Rsp.Active from before a Retrain may arrive after it. Then the partner starts too early, its flits are repeated.
+        need(not steady or not (rx[s].flags & 8).any(), f"side {s}: flits come before the protocol layer listens")
         need(len(shown) == len(cyc), f"side {s}: {len(cyc)} flits on the FDI, expected {len(shown)}")
         for (i, keep), g, t, d in zip(shown, flag, cyc, out[s][0]):
             need(rx[s].cycle[i] + 2 == t and bool(g) != keep, f"side {s}: cycle {t}, cancel {g}, expected {not keep} for flit {i}")
@@ -228,7 +231,7 @@ def check_run(work, slots, steady=True, trdy=True):
         sent = acc[o][0][:, useful]
         need(got.shape == sent.shape and (got == sent).all(), f"side {s}: {len(got)} flits handed over, {len(sent)} sent to it, or not the same")
         need(new == len(a_data), f"side {s}: {new} of {len(a_data)} accepted flits sent")
-        bad = sum(1 for g, f in zip(rx[s].flags, rx[s].flit) if g != 4 and (g != 1 or not f.ok))
+        bad = sum(1 for g, f in zip(rx[s].flags, rx[s].flit) if not g & 12 and (g != 1 or not f.ok))
         res[s] = {"tx": len(a_data), "rx": len(got), "nops": nops, "repeated": again, "crc": bad, "naks": naks, "asks": asks,
                   "lag": (min(lag), max(lag)) if lag else None, "cancel": int(flag.sum())}
     return res

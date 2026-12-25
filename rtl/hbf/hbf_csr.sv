@@ -1,6 +1,6 @@
 // hbf_csr: ADMIN commands (5.2.4) and registers (5.9.2, table 16) of one HBF channel.
 //
-// Who drives what:  m_*, flushing, fl_idle  hbf_route   ao_*, sb_*  hbf_sbreg   lg_*  hbf_log
+// Who drives what:  m_*, flushing, fl_idle, rd_none  hbf_route   ao_*, sb_*  hbf_sbreg   lg_*  hbf_log
 //                   ad_*, bm_*, bq_*, st_pec_max .. st_spare_min  hbf_blk
 //                   run, shst, fatal, st_start, st_copy, stop_req  hbf_boot
 //                   light .. st_share, cfg_tttemp .. cfg_max_prog  hbf_therm
@@ -16,7 +16,8 @@
 //   0x03 Secure Erase   runs in the background            1 SES, CT, 2 bitmap, 3 another one runs
 //   0x04 Get Log Page   hbf_log                           1 page, 2 place, 3 empty
 //   0x07 BIST           there is none                     1
-//   0x08 Zone Remapping hbf_blk                           1 zone, 2 type, 5 WLS is not 10, 6 another job runs
+//   0x08 Zone Remapping hbf_blk                           1 zone, 2 type, 5 WLS is not 10, 6 not now, nothing is exchanged:
+//                                                           info 6 another job runs, 3 older reads get no answer
 //   0x09 UCIe errors    the eight counters lk_stat        2 length
 //   0x0A Reduced Capacity: 0 retired blocks, 1 blocks to be refreshed, 2 the same and forget them    1 type, 2 place
 //   0x20 registers      user[2]: 0 always-on, 1 here      1 not there
@@ -42,6 +43,7 @@ module hbf_csr
     parameter int              RST_LEN   = 256,     // cycles that rst_req stands
     parameter int              TMO_LG    = 16,      // 2**TMO_LG cycles for an answer of another block
     parameter int              ASK_LG    = 20,      // 2**ASK_LG cycles for hbf_blk to take a job
+    parameter int              OLD_LG    = 22,      // 2**OLD_LG cycles that a remapping waits for older flash reads
     parameter int              RUN_LG    = 26       // 2**RUN_LG cycles until a remapping is answered, done or not
 ) (
     input  wire                         clk,
@@ -52,6 +54,9 @@ module hbf_csr
     input  wire                         flushing,       // the link was lost: carry out nothing, answer at once
     input  wire                         fl_idle,        // no flash command is under way
     input  wire                         ad_wait,        // an answer of a write from here still stands at a port of the host
+    output logic                        rd_hold,        // zones are exchanged: hbf_route lets no flash read go on
+    input  wire                         rd_none,        // hbf_route: rd_hold is in effect, no flash read is under way
+    input  wire                         rd_idle,        // hbf_rd_core: nothing is under way in there
     input  wire  [3:0]                  m_ar_valid,
     output logic [3:0]                  m_ar_ready,
     input  wire  [3:0][ID_W-1:0]        m_ar_id,
@@ -111,6 +116,7 @@ module hbf_csr
     input  wire  [7:0][31:0]            lk_stat,        // counters of the link (hbf_base_die_ch)
     input  wire  [2:0]                  st_start,
     input  wire  [31:0]                 st_copy,
+    input  wire                         st_safe = 1'b0, // hbf_boot: stopped, and the tables are saved
     output logic                        irq,            // level, to the host
     output logic                        lockout,        // LOCKOUT: the direct access port stays shut
 
@@ -193,6 +199,9 @@ module hbf_csr
     localparam logic [31:0] Z_ALL = 32'((64'd1 << NZ) - 64'd1);
     localparam int MAP_N = NB_LG > 9 ? 1 << (NB_LG - 9) : 1;            // beats of a map with one bit per block
     localparam logic [23:0] O_SUM = 24'h400, O_BLK = 24'h1_0000;        // MMIO offsets behind the registers
+    if (NZ_LG < 0 || NZ_LG > 5 || NB_LG > 13) begin : g_sizes
+        $error("hbf_csr: at most 32 zones and 8,192 blocks");
+    end
 
     // {info, status}
     localparam logic [6:0] C_OK    = 7'h00;
@@ -472,8 +481,8 @@ module hbf_csr
         end
     end
     assign jb_go = st == START && code_job == C_OK && (what == W_ERASE || pu != '0);
-    hbf_csr_job #(.ASK_LG(ASK_LG), .RUN_LG(RUN_LG)) u_job (
-        .clk, .rst_n, .cold, .run, .flushing,
+    hbf_csr_job #(.ASK_LG(ASK_LG), .OLD_LG(OLD_LG), .RUN_LG(RUN_LG)) u_job (
+        .clk, .rst_n, .cold, .run, .flushing, .rd_hold, .rd_none, .rd_idle,
         .go(jb_go), .go_remap(what == W_PAIR), .go_port(port), .go_id(c.id), .go_zones(zones), .go_use(pu), .go_a(pa), .go_b(pb),
         .rj_go, .rj_zones, .busy(jb_busy), .erase(jb_erase), .remap(jb_remap), .st_erase(jb_st_erase), .st_reg(jb_st_reg),
         .an_valid, .an_port, .an_id, .an_code, .an_take,
@@ -495,7 +504,7 @@ module hbf_csr
         .cfg_retry_host(w_retry), .cfg_max_lvl(w_lvl), .cfg_cecc_thr(w_thr), .cfg_keep, .cfg_lost_limit, .cfg_rd_limit,
         .cfg_max_units, .cfg_max_prog, .cfg_max_erase, .cfg_tttemp, .cfg_shut, .cfg_step, .cfg_prop, .cfg_period,
         .cfg_gap_min, .cfg_gap_max, .rb_go, .rb_type, .ces_clr, .lg_snap, .lg_forget, .rj_go, .rj_zones, .lockout,
-        .run, .fatal, .shst, .stop_req, .st_start, .st_copy, .light, .severe, .shutdown, .ces, .st_tj, .st_share,
+        .run, .fatal, .shst, .stop_req, .st_start, .st_copy, .st_safe, .light, .severe, .shutdown, .ces, .st_tj, .st_share,
         .rst_wanted, .rd_wait, .dead({dead[3], dead[2] | dead[1], dead[0]}), .job_erase(jb_erase), .job_remap(jb_remap),
         .st_erase(jb_st_erase), .st_reg(jb_st_reg), .ad_left, .st_pec_max, .st_avg, .st_retired, .st_bad, .st_spare_min,
         .lg_count, .cause(lg_cause), .irq);
@@ -652,13 +661,15 @@ module hbf_csr
 
     // ------------------------------------------------------------ BUCR: a reset, after the answers have left
     // 64 steps per cycle without a waiting answer, one per cycle with one: a host that does not take an answer
-    // cannot put the reset off for ever
+    // cannot put the reset off for ever. While one is on its way one more is kept, of two the one with the higher type: it
+    // resets all that the other one would, too
     localparam int AGE_W = $clog2(64 * RST_GAP) + 1;
-    logic             rb_want, rb_wait;
+    logic             rb_want, rb_wait, rb_free;     // one is wanted, one is on its way, the next one can go
     logic [1:0]       rb_next;
     logic [AGE_W-1:0] rb_age;
     logic [$clog2(RST_LEN):0] rb_len;
     assign rst_wanted = rb_want || rb_wait || rst_req;
+    assign rb_free    = !rb_wait && !rst_req;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             {rb_want, rb_wait, rst_req} <= '0;
@@ -667,9 +678,9 @@ module hbf_csr
         end else begin
             if (rb_go) begin
                 rb_want <= 1'b1;
-                rb_next <= rb_type;
-            end else if (rb_want && !rb_wait && !rst_req) rb_want <= 1'b0;
-            if (rb_want && !rb_wait && !rst_req) begin
+                if (rb_free || !rb_want || rb_type > rb_next) rb_next <= rb_type;
+            end else if (rb_free) rb_want <= 1'b0;
+            if (rb_want && rb_free) begin
                 rb_wait  <= 1'b1;
                 rst_type <= rb_next;
                 rb_age   <= '0;

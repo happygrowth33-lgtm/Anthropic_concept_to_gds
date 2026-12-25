@@ -6,25 +6,27 @@ on the base die is a circuit, except the UCIe PHY, which is left out for now.
 
 ![Block diagram of the base die](img/hbf_base_die.png)
 
-- Requirement by requirement, with the module that meets it and the test that shows it: [hbf_spec_coverage.md](hbf_spec_coverage.md)
+- Requirement by requirement, with the module that should meet it (the column for the tests is not filled in yet): [hbf_spec_coverage.md](hbf_spec_coverage.md)
+- State of every block, with its tests, planted faults and layout: [block_status.md](block_status.md)
 - Source: `rtl/hbf/`, `rtl/hbf_ecc/`, `rtl/link/`, `rtl/ucie/`; tests: `tb/hbf_*`; results: `results/hbf_*.json`
 
 ## What happens to a command
 
 **Read, 64 bytes to 4 KiB.** `hbf_rd_port` checks the command and asks the directory of the plane whether one of its two page buffers holds the page.
-If not, the plane is sensed (2 us in our main case), the page crosses the vertical connections at 128 bytes per ns, each 64 bytes are corrected, the
+If not, the plane is sensed (2 µs in the base configuration), the page crosses the vertical connections at 128 bytes per ns, each 64 bytes are corrected, the
 scrambling is taken away, and the data leave while the rest of the page is still arriving. Reads of the same page share one sense. A page that cannot be
 corrected is read again at other levels, by the base die or by the host; if nothing helps, the answer names the reason and the page number goes to
 the log, so that the host can write it again.
 
 **Write.** The host sends the 64 pieces of a 4 KiB page in any order, on any port. `hbf_wr_core` collects them, asks `hbf_blk` where the page goes,
 scrambles, encodes and programs it. Every command gets exactly one answer, after the program has ended well. Pages of a block come in ascending order, as
-the specification asks. A read of a page that is still being written gets the new data or "write pending", never the old data.
+the specification asks. As soon as the write path has taken the command, a read of the page gets the new data or "write pending", never the old data. Before that moment a write can still
+wait in the link or in front of the write path, and a read that overtakes it gets the old data. A host that has to be sure waits for the answer to its write.
 
 **Rewrite without a gap.** Weights have to be written again before the retention time ends (24 h at 85 °C) while the NPU keeps reading them. With `KEEP`
 set, a rewrite goes to a spare block, and pages that are not rewritten yet are still read from the old one. The old block becomes free with the
-last page. Once a day, a channel needs 5 s of programming for this if all its planes work together, 10 s with 64 at a time (calculated: 32 GiB, 75 us
-per page, 3 ms per erase). A read that meets a plane at that moment waits up to 75 us, or 3 ms during an erase.
+last page. Once a day, a channel needs 5 s of programming for this if all its planes work together, 10 s with 64 at a time (calculated: 32 GiB, 75 µs
+per page, 3 ms per erase). A read that meets a plane at that moment waits up to 75 µs, or 3 ms during an erase.
 
 **A block fails.** Four spare blocks per plane take the place of blocks that fail while programming or erasing. The one with the fewest erase cycles comes
 first, so wear spreads by itself. Without a spare the block of the host is retired and reported once with status 0x8.
@@ -35,16 +37,32 @@ first, so wear spreads by itself. Without a spare the block of the host is retir
 |---|---|---|---|
 | `hbf_rd_core` | reads: four AXI ports, two page buffers per plane, order of the senses, retry | 40,600 µm² | 746 ps |
 | `bch_dec` x 4, `bch_enc` x 2 | error correction: up to 6 wrong cells in 576 | 46,600 µm² | 790 ps |
-| `hbf_wr_core` | writes: collects 4 KiB, encodes, programs | **being written** | - |
-| `hbf_blk`, `hbf_cmd` | block table with spare blocks, wear, counters; command bus to the flash dies | not synthesised yet | - |
-| `hbf_route` | splits flash and administration commands, keeps the answers in order | 9,580 µm² | 833 ps |
-| `hbf_csr` | registers and administration commands | 3,740 µm² | 607 ps |
+| `hbf_wr_core` | writes: collects 4 KiB, encodes, programs | 13,500 µm² | - |
+| `hbf_blk`, `hbf_cmd` | block table with spare blocks, wear, counters; command bus to the flash dies | 5,100 µm² | - |
+| `hbf_route` | splits flash and administration commands, keeps the answers in order | 9,795 µm² | 688 ps |
+| `hbf_csr` | registers and administration commands | 3,881 µm² | 642 ps |
 | `hbf_log` | events, error logs, interrupt | 1,550 µm² | 713 ps |
-| `hbf_boot`, `hbf_therm` | start, saved tables; heat stages | not synthesised yet | - |
-| `hbf_link_dev` | AXI over UCIe, base-die end | synthesis is running | - |
-| `ucie_adapter` | check sums, repeats, state of the link | 7,810 µm² | 824 ps |
+| `hbf_boot` | start, saved tables | 16,052 µm² | 819 ps |
+| `hbf_therm` | heat stages | 305 µm² | 753 ps |
+| `hbf_link_dev` | AXI over UCIe, base-die end | being rebuilt | - |
+| `ucie_adapter` | check sums, repeats, state of the link | 7,800 µm² | 825 ps |
 
 ASAP7, typical corner, after synthesis, without wires and without memories. 1,000 ps are needed. 746 ps is the slowest part of `hbf_rd_core`, not the whole core.
+
+## Floor plan of a channel
+
+One channel is a strip of 643.68 × 2,488.32 µm, with the UCIe side at the top and the flash dies at the bottom. The 16 strips stand in four groups of four behind the
+UCIe modules. This is version 1 of 25 December 2026. The sizes of the blocks are plans from synthesis and from the outlines of the memories, not finished layouts.
+
+<img src="img/hbf_channel_floorplan.svg" alt="Floor plan of one channel: UCIe adapter, link and command routing at the top, the read path as a tall column on the left, write control, registers, block management, start-up and write data on the right" width="560">
+
+- The read path (`hbf_rd_core`) fills the left column. The write path is cut in two: its control (`hbf_wr_ctl`) sits at the top, its data (`hbf_dat`) at the bottom, where they go to the flash dies.
+- `hbf_mgt` holds registers, logs and heat control in one block, so that their 1,100 wires stay inside.
+- No other wire can pass over a finished block, and only 1.7 µm are left between the two columns. So all long ways run down the right edge, and the zone at the bottom holds only wires and repeaters.
+- At the tightest place, beside `hbf_wr_ctl`, 57 % of the wire tracks are used. The limit of the plan is 60 %.
+
+The layout itself is under way. Page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), plane scheduler (`hbf_wr_pln`) and the table of open pages (`hbf_wr_dir`) are laid out without routing violations; [npu_hbf_design.md](npu_hbf_design.md), section 9, gives
+their clocks. The always-on part of the die, which has a clock of 200 MHz, is laid out as well. All of them are repeated once more, because their circuits have changed since or some of their edges are slow.
 
 ## Start, stop and loss of power
 
@@ -53,29 +71,32 @@ ASAP7, typical corner, after synthesis, without wires and without memories. 1,00
    from every block and new tables are built.
 3. The channel reports ready. `READY` rises when all 16 are ready or have given up.
 4. `BUCC.EN` = 0 stops a channel in order: open pages are finished, the tables are saved with the mark "stopped", and the data are still valid at the next
-   start. After any other loss of power all data count as lost, as the specification allows; wear counts and bad blocks survive.
+   start. After any other loss of power all data count as lost, as the specification allows. Wear counts and the list of bad blocks survive as long as one copy of the
+   tables can be read; if none can, the start says so, and the host has to use its own list.
 5. A reset without loss of power keeps the data. The other 15 channels go on at full rate.
 
 ## Results
 
-**Not final: the write path is missing, so the assembled channel has only run with a stand-in for it.** What is measured on the parts, all in RTL simulation:
+**Not final: tests are still under way.** One channel runs with all its real parts: it starts a new device, takes data on all four ports and returns them, stops, starts again after a power cut, and reads
+**192.0 GB/s** with 128 planes at tR 2 µs, the full rate. With reads of registers and logs beside it, the rate stays at 191.9 GB/s. A random mixture of all commands passes too, as do failing planes and the exchange of zones under reads ([tests](../results/hbf_top_tests.json), [rates](../results/hbf_top_rates.json)).
+All of it will be repeated on the final files. What is measured on the parts, all in RTL simulation with a model of the NAND dies and at a clock of 1 GHz:
 
-- **Reading, one channel** with the NPU's real flash readers at its ports: 192.0 GB/s at tR 2 us, 174.6 GB/s at 3 us. Sixteen channels are independent of each other, so a stack gives 3.07 or
-  2.79 TB/s (calculated). Besides tR a page needs 46 ns until its first and 109 ns until its last data if the host repeats damaged reads, 77 and 140 ns if the base die does it. From a buffer it is 18 and 81 ns.
+- **Reading, one channel** with the NPU's real flash readers at its ports: 192.0 GB/s at tR 2 µs, 174.6 GB/s at 3 µs. Sixteen channels are independent of each other, so a stack gives 3.07 or
+  2.79 TB/s (calculated). The other documents give 2.80 TB/s at 3 µs: that value comes from the NPU's tests, in which one simple model stands for the whole flash side. Besides tR a page needs 46 ns until its first and 109 ns until its last data if the host repeats damaged reads, 77 and 140 ns if the base die does it. From a buffer it is 18 and 81 ns.
 - **Error correction:** one lost bit in 10^16 up to a raw error rate of 7.5 x 10^-5 per cell (calculated from the exact strength of the code, which was confirmed in simulation).
-- **Heat:** with a model of the stack at 8 pJ per bit, the control holds the die between 85.3 and 86.7 C and lets 0.95 TB/s through. Without a better heat path or cheaper reads, heat and not the circuit sets the
+- **Heat:** with a model of the stack at 8 pJ per bit, the control holds the die between 85.3 and 86.7 °C and lets 0.95 TB/s through. Without a better heat path or cheaper reads, heat and not the circuit sets the
   long-term speed.
-- **Start:** a new device comes up, takes its first data and returns them.
 
-Which tests pass and which fail today: [REVIEW.md](../REVIEW.md), section 2.
+Files and stored results of every block: [REVIEW.md](../REVIEW.md), section 2.
 
 ## Not built, and assumptions
 
-- **UCIe PHY.** The adapter ends at the interface to the PHY (RDI). The simulation uses a behavioural PHY with adjustable delay.
-- **Vertical connections.** 2,810 signals per channel at 1 Gb/s each. No area is published for such a large number; at 40 um pitch it would be 72 mm² per
-  die, against 12 mm² in a published design. A product needs 4 Gb/s or more per line, that is a serialiser that we do not have.
-- **Flash.** 2 us read, 75 us program, 3 ms erase, 128 planes per channel. SK hynix has published none of these; sources and other values are in
-  [npu_hbf_design.md](npu_hbf_design.md).
+- **UCIe PHY.** The adapter ends at the interface to the PHY (RDI). The simulation uses a behavioral PHY with adjustable delay.
+- **Vertical connections.** 2,810 signals per channel at 1 Gb/s each. No area is published for such a large number; at 40 µm pitch it would be 72 mm² per
+  die, against 12 mm² in a published design. A product needs 4 Gb/s or more per line, that is a serializer that we do not have.
+- **Flash.** 2 µs read, 75 µs program, 3 ms erase, 128 planes per channel. No vendor has published these values for flash made for HBF. The 75 µs are from [arXiv 2607.10186](https://arxiv.org/abs/2607.10186),
+  which takes them, together with a read time of 4 µs, from a published chip with 1 bit per cell. The 3 ms are our own assumption. Sources of the read time and of the number of planes:
+  [npu_hbf_design.md](npu_hbf_design.md), section 4.
 - **Memories.** The open 7 nm kit has no memory with two ports. Areas use 1.5 times its placeholder with one port.
 - **Optional parts of the specification** that are left out: scratchpad, security (chapter 12).
 - **Second round:** test port (IEEE 1500), self test, spare vertical connections.

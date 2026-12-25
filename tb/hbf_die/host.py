@@ -99,7 +99,7 @@ class Die:
     async def start(self, skew=True):
         d, rng = self.dut, self.rng
         zero = ("por_n resetsb_n vdd_ok strap chipid tj h_sb_rst_n h_mb_rst_n h_adp_rst_n h_link_rst_n h_adp_on tr_on tr_wr_pm tr_gap_pm tr_stall_pm "
-                "tr_units gap_clr dc_go dc_port dc_we dc_addr dc_user dc_wdata sr_go sr_we sr_mmio sr_wide sr_addr sr_wdata cfg_trdy_pm cfg_err "
+                "tr_units tr_ports gap_clr dc_go dc_port dc_we dc_addr dc_user dc_wdata sr_go sr_we sr_mmio sr_wide sr_addr sr_wdata cfg_trdy_pm cfg_err "
                 "cfg_sb_lose cfg_sb_err cfg_drop_irq do_retrain do_linkerror inj_go inj_d log_ch log_i c_irq c_hang c_silent c_broken c_unit")
         for name in zero.split():
             getattr(d, name).value = 0
@@ -161,7 +161,8 @@ class Die:
                                     "h_state", "h_ready", "h_down", "h_error", "h_cause", "phy_state", "phy_mb_rst_n", "h_mb_rst_n")))
 
     async def enable(self, c):
-        assert (await self.wr(c, BUCC, 1, mmio=1))[0] == SC_OK
+        sc, v = await self.rd(c, BUCC, mmio=1)
+        assert sc == SC_OK and (await self.wr(c, BUCC, v | 1, mmio=1))[0] == SC_OK
         await self.until(lambda: self.get("s_run", c) and self.get("s_en", c), 60_000, f"channel {c} runs")
 
     async def power_up(self, wait_ready=True):
@@ -287,6 +288,10 @@ class Die:
             await self.link_up(c)
             await self.until(lambda: self.get("s_run", c), 100_000, f"channel {c} runs")
             await self.enable(c)
+
+    def event(self, c, code):
+        """How often the channel was told of a link event (codes in hbf_base_die_ch) since its last reset."""
+        return self.get("s_events", c) >> 16 * code & 0xFFFF
 
     def quiet_check(self):
         """At the end of every test: nothing went wrong inside the bench."""

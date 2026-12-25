@@ -42,6 +42,9 @@ module vec_queue #(
         if (put)  mem[wp] <= d;
         if (pull) q <= mem[rp];
     end
+    if (LG < 1) begin : g_size
+        $error("size not supported");
+    end
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     a_take: assert property (@(posedge clk) disable iff (!rst_n) take |-> room);

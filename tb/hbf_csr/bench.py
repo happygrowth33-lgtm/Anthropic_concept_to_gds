@@ -9,7 +9,8 @@ from cocotb.triggers import ClockCycles, Event, RisingEdge
 
 from ref import ADM, Csr, flash_status
 
-PARAMS = dict(PL_LG=4, BLK_LG=4, LB_W=3, ZB_LG=1, CNT_W=10, TMO_LG=12, SEV_LG=6, WAIT_LG=8, RST_GAP=64, US_NS=1000, S_US=20, ASK_LG=20, RUN_LG=26)
+PARAMS = dict(PL_LG=4, BLK_LG=4, LB_W=3, ZB_LG=1, CNT_W=10, TMO_LG=12, SEV_LG=6, WAIT_LG=8, RST_GAP=64, US_NS=1000, S_US=20,
+              ASK_LG=20, OLD_LG=14, RUN_LG=26)
 PARAMS.update((k, int(v)) for k, v in (a.split("=") for a in os.environ.get("HBF_PARAMS", "").split(",") if a))
 SRC = dict(we=0, lv=1, be=2, he=3)
 EV = dict(READ=1, PROG=2, ERASE=3, REFRESH=4, RETIRE=5, SPARE=6, HEAT=7, LINK=8, TABLE=9, JOB=10)
@@ -55,11 +56,12 @@ class Bench:
             self.trace = open(os.environ["TRACE"])
             cocotb.start_soon(self._pusher())
         d = self.dut
-        for s in ("fatal light severe shutdown ces flush shst st_start st_copy st_avg st_units st_pages st_erases st_pec_sum st_retired "
+        for s in ("fatal light severe shutdown ces flush shst st_safe st_start st_copy st_avg st_units st_pages st_erases st_pec_sum st_retired "
                   "st_bad st_pec_max p_ar p_aw p_w p_r p_b p_fa p_fr p_sb p_ev w_late r_stop b_stop f_hold h_stop lost ao_dead bm_dead "
-                  "bq_dead ad_hold er_hold sj_hold ad_bad_e ad_bad_s ad_bad_at tr_flash pu_go lk_stat far").split():
+                  "bq_dead ad_hold er_hold sj_hold n_way pe_both ad_bad_e ad_bad_s ad_bad_at tr_flash pu_go lk_stat far").split():
             getattr(d, s).value = 0
-        self.set(st_spare_min=4, st_share=0xFFFF, st_tj=50, f_lat=40, d_ao=6, d_bq=6, d_ad=30, d_ask=6, pe_gap=32, lk_gap=40, run=1)
+        self.set(st_spare_min=4, st_share=0xFFFF, st_tj=50, f_lat=40, d_ao=6, d_bq=6, d_ad=30, d_ask=6, d_rest=20, pe_gap=32, lk_gap=40,
+                 run=1)
         self.set(cold=int(cold), rst_n=0, tr_flush=1, **kv)
         await ClockCycles(self.clk, 5)
         self.set(tr_flush=0)
@@ -177,7 +179,7 @@ class Bench:
             last = 1
             c.beats.append((st, info, int(w[7], 16)))
             assert int(w[5]) == c.ln + 1 and w[6] == "1", f"{c}: beats of the flash burst: {w}"
-            if st not in (2, 9):
+            if st not in (2, 9, 0xA):
                 assert int(w[7], 16) == c.addr, f"{c}: data of address {w[7]}, not in order"
         else:
             last = 1
@@ -188,6 +190,18 @@ class Bench:
         if last:
             c.done = cyc
             q.popleft()
+
+    async def until(self, done, what, limit=200_000, step=20):
+        """Wait for something, but not for ever."""
+        for _ in range(0, limit, step):
+            if done():
+                return
+            await ClockCycles(self.clk, step)
+        raise AssertionError(f"{what}: not within {limit} cycles")
+
+    def job_runs(self):
+        """Does the block management work, or is it asked to?"""
+        return int(self.dut.er_on.value) or int(self.dut.sj_on.value) or int(self.dut.ad_valid.value)
 
     async def idle(self, limit=20_000, side=True):
         """Until everything has been answered."""
@@ -206,10 +220,7 @@ class Bench:
     async def quiet(self, limit=20_000):
         """... and no event is waiting any more."""
         await self.idle(limit)
-        while int(self.dut.n_ev.value):
-            await ClockCycles(self.clk, 20)
-            limit -= 20
-            assert limit > 0, "events are not taken"
+        await self.until(lambda: not int(self.dut.n_ev.value), "all events taken", limit)
         await ClockCycles(self.clk, 200)
         await self.sync()
 
@@ -230,12 +241,18 @@ class Bench:
             self.cmds = []
 
     def check_flash(self, cmds=None, refused=()):
-        """Flash commands: answered by the cores, or refused with one of these {(status of a read, of a write, info)}."""
+        """Flash commands: answered by the cores, or refused with one of these {(status of a read, of a write, info)}. A read is also
+        refused with 0xA, but only if there is a write to its page at its port (when: see order in test_route.py)."""
+        writes = {(c.port, c.addr >> 12) for c in self.cmds if c.flash and c.wr}
         for c in self.cmds if cmds is None else cmds:
             if not c.flash:
                 continue
             assert c.done is not None, f"{c}: not answered"
             st, info = c.beats[0][:2]
+            if not c.wr and c.beats[0] == (0xA, 0, 0):
+                assert (c.port, c.addr >> 12) in writes, f"{c}: no write to its page is pending"
+                c.refused = True
+                continue
             if (st, info) in {(w if c.wr else r, i) for r, w, i in refused} and (c.wr or c.beats[0][2] == 0):
                 c.refused = True
                 continue

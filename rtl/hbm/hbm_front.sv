@@ -8,6 +8,10 @@
 // so what is read is exactly what was written before; a write counts as older than a read that
 // is accepted in the same cycle. Port K sees all writes accepted before its request or in the
 // same cycle.
+//
+// While writes cannot be taken, no read is taken either. Otherwise a client that has offered a write
+// and then reads the same word could get the old contents, because the read passes the write that
+// still waits at the port.
 `default_nettype none
 module hbm_front
     import hbm_pkg::*;
@@ -81,6 +85,9 @@ module hbm_front
     logic [DW-1:0]  w0_d;
     logic [WJ_LG:0] wj_cnt;
     logic [RJ_LG:0] rj_cnt;
+    logic           w_room;
+    // three words can be on their way when the counters are looked at, each may open a job
+    assign w_room = wj_cnt <= (WJ_LG+1)'(WJ - 3) && w_used <= (WB_LG+1)'((1 << WB_LG) - 3);
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             w0_v     <= 1'b0;
@@ -91,9 +98,8 @@ module hbm_front
         end else begin
             w0_v     <= hw_valid && hw_ready;
             r0_v     <= hr_valid && hr_ready;
-            // three words can be on their way when the counters are looked at, each may open a job
-            hw_ready <= wj_cnt <= (WJ_LG+1)'(WJ - 3) && w_used <= (WB_LG+1)'((1 << WB_LG) - 3);
-            hr_ready <= rj_cnt <= (RJ_LG+1)'(RJ - 3);
+            hw_ready <= w_room;
+            hr_ready <= w_room && rj_cnt <= (RJ_LG+1)'(RJ - 3);
             w_stuck  <= !hw_ready;
         end
     always_ff @(posedge clk) begin
@@ -301,7 +307,7 @@ module hbm_front
             kq_cnt   <= '0;
             k0_v     <= 1'b0;
         end else begin
-            kr_ready <= kq_cnt <= (KQ_LG+1)'((1 << KQ_LG) - 2);
+            kr_ready <= w_room && kq_cnt <= (KQ_LG+1)'((1 << KQ_LG) - 2);
             kq_wp    <= kq_wp + KQ_LG'(kr_valid && kr_ready);
             kq_rp    <= kq_rp + KQ_LG'(k0_load);
             kq_cnt   <= kq_cnt + (KQ_LG+1)'(kr_valid && kr_ready) - (KQ_LG+1)'(k0_load);
@@ -410,6 +416,7 @@ module hbm_front
     a_rj:   assert property (@(posedge clk) disable iff (!rst_n) r_new |-> !rv[r_ni]);
     a_wbuf: assert property (@(posedge clk) disable iff (!rst_n) int'(w_used) <= 1 << WB_LG);
     a_kq:   assert property (@(posedge clk) disable iff (!rst_n) int'(kq_cnt) <= 1 << KQ_LG);
+    a_pass: assert property (@(posedge clk) disable iff (!rst_n) hr_ready || kr_ready |-> hw_ready);
     a_wseal: assert property (@(posedge clk) disable iff (!rst_n) w_done |-> wseal[w_done_idx] && wv[w_done_idx]);
     a_rseal: assert property (@(posedge clk) disable iff (!rst_n) r_done |-> rseal[r_done_idx] && rv[r_done_idx]);
     // verilator lint_on SYNCASYNCNET

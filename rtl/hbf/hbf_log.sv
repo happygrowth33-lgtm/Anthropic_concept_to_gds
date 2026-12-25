@@ -113,6 +113,9 @@ module hbf_log
     input  wire  [127:0]                lm_rdata
 );
     localparam logic [3:0] PE_LOST = ST_UECC, PE_MANY = ST_CECC;        // codes of EV_READ
+    if (LB_W + PL_LG > 13 || PL_LG + BLK_LG + LB_W > PAGE_W) begin : g_sizes
+        $error("hbf_log: the map has one bit for each of at most 8,192 blocks");
+    end
 
     logic fresh, forget;                        // first cycle after a reset; after the first one since power-up
     assign forget = fresh && cold;
@@ -321,6 +324,7 @@ module hbf_log
                 IDLE: begin
                     k <= '0;
                     if (any) st <= idx == 4'd7 ? PAGE : idx == 4'd8 ? SNAP : idx == 4'd9 ? WIPE : TAKE;
+                    if (any && idx == 4'd8) snap_want <= 1'b0;      // who asks from now on gets one more
                 end
                 TAKE: st <= SORT;
                 SORT: begin
@@ -339,9 +343,8 @@ module hbf_log
                 SNAP: begin
                     lm_we <= k >= 6'd2;
                     if (k == 6'd5) begin
-                        st        <= IDLE;
-                        snapped   <= 1'b1;
-                        snap_want <= lg_snap || snap_due;
+                        st      <= IDLE;
+                        snapped <= 1'b1;
                     end
                 end
                 default: begin                  // PAGE: asked for at k = 0 .. 3, there at k = 2 .. 5

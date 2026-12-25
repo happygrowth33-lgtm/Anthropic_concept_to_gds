@@ -34,7 +34,7 @@ module tb_client #(
     output logic [47:0] sense_ns,
     // control processor: jobs of the copy engine and registers
     input  wire         w_go, r_go,
-    input  wire  [35:0] w_addr0, w_step, r_addr0, r_step,
+    input  wire  [35:0] w_addr0, w_step, w_span, r_addr0, r_step, r_span,
     input  wire  [7:0]  w_len, w_most, r_len, r_most,
     input  wire  [8:0]  w_user, r_user,
     input  wire  [31:0] w_mem, w_mstep, w_n, w_gap, r_mem, r_mstep, r_n, r_gap,
@@ -50,6 +50,7 @@ module tb_client #(
     output logic        sb_done, sb_bad,
     output logic [31:0] sb_q,
     // expert stream
+    input  wire         again,                          // 1: reader, monitor and sequencer in reset, for one more stream
     input  wire         go,
     input  wire         cfg_stage,
     input  wire  [31:0] cfg_ring,                       // 256-byte words, at most 2**HA_W
@@ -92,6 +93,9 @@ module tb_client #(
     logic [3:0][3:0]    evc;
     logic [3:0][21:0]   evp;
 
+    logic               st_n;
+    assign st_n = rst_n && !again;
+
     // ------------------------------------------------------------ HBF side
     logic        sb_valid, sb_ack, sb_err, sb_go_q;
     logic [31:0] sb_rdata;
@@ -111,15 +115,15 @@ module tb_client #(
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru), .r_valid(rv), .r_ready(rr), .r_id(ri));
 
     npu_copy #(.HM_LG(HM_LG)) u_copy (
-        .clk, .rst_n, .w_go, .w_addr0, .w_step, .w_len, .w_user, .w_mem, .w_mstep, .w_n, .w_gap, .w_most, .w_busy, .w_done, .w_bad,
-        .r_go, .r_addr0, .r_step, .r_len, .r_user, .r_mem, .r_mstep, .r_n, .r_gap, .r_most, .r_busy, .r_done, .r_bad, .cfg_hold_pm,
+        .clk, .rst_n, .w_go, .w_addr0, .w_step, .w_len, .w_user, .w_mem, .w_mstep, .w_n, .w_gap, .w_span, .w_most, .w_busy, .w_done, .w_bad,
+        .r_go, .r_addr0, .r_step, .r_len, .r_user, .r_mem, .r_mstep, .r_n, .r_gap, .r_span, .r_most, .r_busy, .r_done, .r_bad, .cfg_hold_pm,
         .hm_we, .hm_addr, .hm_d, .hm_q,
         .ar_valid(cav), .ar_ready(car), .ar_id(cai), .ar_addr(caa), .ar_len(cal), .ar_user(cau), .r_valid(crv), .r_ready(crr), .r_id(ri), .r_data(rd), .r_st(ru),
         .aw_valid(awv), .aw_ready(awr), .aw_id(awi), .aw_addr(awa), .aw_len(awl), .aw_user(awu), .wd_valid(wv), .wd_ready(wr), .wd_data(wd), .wd_last(wl),
         .b_valid(bv), .b_ready(br), .b_id(bi), .b_user(bu));
 
     mon_pages #(.PL_LG(BANK_LG + 2)) u_mon (
-        .clk, .rst_n, .flush, .ar_valid(rav), .ar_ready(rar), .ar_id(rai), .ar_addr(raa), .ar_len(ral), .ar_user(rau),
+        .clk, .rst_n(st_n), .flush, .ar_valid(rav), .ar_ready(rar), .ar_id(rai), .ar_addr(raa), .ar_len(ral), .ar_user(rau),
         .r_valid(rrv), .r_ready(rrr), .r_id(ri), .r_user(ru),
         .n_cmd, .n_page, .n_beat, .n_again, .n_later, .n_advice, .n_lost, .now, .t_first, .t_last, .open, .open_max, .open_sum);
 
@@ -139,8 +143,8 @@ module tb_client #(
             end
         end
 
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) {n_fatal, n_refresh, cycles, ev_code, ev_page} <= '0;
+    always_ff @(posedge clk or negedge st_n)
+        if (!st_n) {n_fatal, n_refresh, cycles, ev_code, ev_page} <= '0;
         else begin
             cycles    <= cycles + 1;
             n_fatal   <= n_fatal + 32'($countones(evf));
@@ -161,8 +165,8 @@ module tb_client #(
         ptp = 22'(((an_l * int'(cfg_experts) + an_e) % int'(cfg_kinds)) * int'(cfg_pitch)) + (ptk ? 22'(cfg_pages[0]) : 22'd0);
         ptv = go && an_l < int'(cfg_layers);
     end
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
+    always_ff @(posedge clk or negedge st_n)
+        if (!st_n) begin
             an_l <= 0; an_s <= 0;
         end else if (ptv && ptr) begin
             if (an_s == 2*int'(cfg_experts) - 1) begin an_s <= 0; an_l <= an_l + 1; end
@@ -177,15 +181,15 @@ module tb_client #(
         if (!$value$plusargs("trace=%s", tn)) tn = "trace.log";
         ft = $fopen(tn, "w");
     end
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
+    always_ff @(posedge clk or negedge st_n)
+        if (!st_n) begin
             tnow = 0; us = 0; c_hbf = 0; q_hw = 0; q_hr = 0;
         end else begin
             tnow++;
             c_hbf += $countones(rrv & rrr);
+            if (flush) $fflush(ft);
             if (tnow % 1000 == 0) begin
                 $fwrite(ft, "%0d %0d %0d %0d\n", us, c_hbf*64/1000, (int'(n_hw)-q_hw)*256/1000, (int'(n_hr)-q_hr)*256/1000);
-                if (us % 50 == 0) $fflush(ft);
                 us++; c_hbf = 0; q_hw = int'(n_hw); q_hr = int'(n_hr);
             end
         end
@@ -207,10 +211,10 @@ module tb_client #(
     assign evp     = '0;
     assign n_wrong = '0;
     hbm_model #(.A_W(HA_W + 1)) u_hbm (
-        .clk, .rst_n, .cfg_rate(cfg_hrate), .cfg_lat(cfg_hlat), .cfg_stop_pm('0), .w_valid(hwv), .w_ready(hwr), .w_addr(hwa), .w_data(hwd),
+        .clk, .rst_n(st_n), .cfg_rate(cfg_hrate), .cfg_lat(cfg_hlat), .cfg_stop_pm('0), .w_valid(hwv), .w_ready(hwr), .w_addr(hwa), .w_data(hwd),
         .r_valid(hrv), .r_ready(hrr), .r_addr(hra), .d_valid(hdv), .d_data(hdd), .n_w(n_hw), .n_r(n_hr));
     m4_slice #(.ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .PART_LG(PART_LG), .HM_W(HA_W + 1)) dut (
-        .clk, .rst_n, .cfg_stage, .cfg_ring(cfg_ring[HA_W:0]), .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages,
+        .clk, .rst_n(st_n), .cfg_stage, .cfg_ring(cfg_ring[HA_W:0]), .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages,
         .pt_valid(ptv), .pt_ready(ptr), .pt_kind(ptk), .pt_layer(2'(an_l)), .pt_page(ptp), .pt_slot(pts),
         .tk_valid(tkv), .tk_slot(tks), .tk_tok(cfg_tok), .tk_x(tkx), .tk_last(1'b1), .nx_valid(nxv), .nx_slot(nxs),
         .rj_valid(1'b0), .rj_ready(), .rj_tag('0), .rj_kind(1'b0), .rj_layer('0), .rj_addr('0), .rj_tok('0), .rj_x('0),
@@ -231,8 +235,8 @@ module tb_client #(
         if (!$value$plusargs("y=%s", fn)) fn = "y.hex";
         fd = $fopen(fn, "w");
     end
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
+    always_ff @(posedge clk or negedge st_n)
+        if (!st_n) begin
             t_now = 0; tkv <= 1'b0; n_y <= 0; done <= 1'b0;
             for (int l = 0; l < 256; l++) begin
                 gu_t[l] = -1;
@@ -295,8 +299,8 @@ module tb_client #(
     logic [15:0]        q_n    [64];
     logic [15:0]        o_pg;
     logic [5:0]         o_bt;
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
+    always_ff @(posedge clk or negedge st_n)
+        if (!st_n) begin
             n_part = 0; n_out = 0; credit <= 0; o_pg <= '0; o_bt <= '0; n_wrong <= '0; done <= 1'b0;
         end else begin
             credit <= (credit > 1024 ? 1024 : credit) + int'(cfg_use) - (take ? 256 : 0);
@@ -307,6 +311,9 @@ module tb_client #(
             end
             if (take) begin
                 n_wrong <= n_wrong + 32'($countones(mis));
+                for (int p = 0; p < 4; p++)
+                    if (mis[p] && n_wrong < 8)
+                        $display("tb_client: wrong data, page %h beat %0d", {q_page[n_out % 64] + 22'(o_pg), 2'(p)}, o_bt);
                 o_bt    <= o_bt + 1'b1;
                 if (&o_bt) begin
                     o_pg <= o_pg + 1'b1;
@@ -328,7 +335,7 @@ module tb_client #(
         // the image is that of the copy engine: what it has written last
         assign mis[p] = wd4[p] != u_copy.mem[HM_LG'(MEM_LG'({22'(q_page[n_out % 64] + 22'(o_pg)), 2'(p), o_bt}))];
         hbf_rd_lane #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) u_rd (
-            .clk, .rst_n, .lane_id(2'(p)), .cfg_burst(1'b1), .cmd_valid(pt_go), .cmd_ready(rdy[p]),
+            .clk, .rst_n(st_n), .lane_id(2'(p)), .cfg_burst(1'b1), .cmd_valid(pt_go), .cmd_ready(rdy[p]),
             .cmd_page(ptp), .cmd_groups(cfg_pages[ptk]), .cmd_grp_pages((SLOT_LG+1)'(1)), .cmd_replay(8'd1),
             .ar_valid(rav[p]), .ar_ready(rar[p]), .ar_id(rai[p]), .ar_addr(raa[p]), .ar_len(ral[p]), .ar_user(rau[p]),
             .r_valid(rrv[p]), .r_ready(rrr[p]), .r_id(ri[p]), .r_data(rd[p]), .r_user(ru[p]),

@@ -16,6 +16,7 @@ typedef struct {
     int layers, experts, flash, *todo;                  // experts of a layer, those that come from flash
     double *ready, *left, t, dt, gather, att_end;       // ready, left: per part, a layer has 2 x experts of them; attention runs until att_end
     const double *gaps;
+    int gap;                                            // the attention gap that began last: the one before this layer
 } work_t;
 
 // position in the stream -> 2 x expert + (0: gate+up, 1: down): G0 G1 D0 G2 D1 ... D(n-1)
@@ -31,7 +32,7 @@ static void finish(work_t *w, int p, double n) {
     if (w->left[p] >= 1) return;
     if (p % 2 == 0) w->ready[p + 1] = w->t + w->dt + w->gather;
     if (--w->todo[L] == 0 && L + 1 < w->layers) {
-        w->att_end = w->t + w->dt + w->gaps[L + 1];
+        w->att_end = w->t + w->dt + w->gaps[L + 1], w->gap = L + 1;
         for (int e = 0; e < w->experts; e++) w->ready[(L + 1) * per + 2 * e] = w->att_end;
     }
 }
@@ -55,12 +56,12 @@ static double pinned(work_t *w, int *L, int per_s, double b) {
 }
 
 // size[2]: bytes of a part on this channel, grp[2]: bytes of a group. out: us per layer, share of the link, ring peak, share through HBM
-// Reads and writes take turns on HBM: hbm[2] is its rate when it only reads and when it only writes, share[2] the part of its
-// time that this stream may use while attention runs and in the rest of the time.
+// Reads and writes take turns on HBM: hbm[2] is its rate when it only reads and when it only writes, share[L] the part of its
+// time that this stream may use while attention runs before layer L; in the rest of the time it has all of it.
 int channel(const double *gaps, int layers, int experts, const double *size, const double *grp, int stage, int yields, int pins, const double *hbm,
             const double *share, double ring, double link, double tile, double buf_cap, double gather, double dt, int warm, double *out) {
     long all = 2L * layers * experts, parts = 2L * layers * (experts - pins), i = 0;       // in the model, in the stream
-    work_t w = {layers, experts, experts - pins, malloc(layers * sizeof(int)), malloc(all * sizeof(double)), malloc(all * sizeof(double)), 0, dt, gather, gaps[0], gaps};
+    work_t w = {layers, experts, experts - pins, malloc(layers * sizeof(int)), malloc(all * sizeof(double)), malloc(all * sizeof(double)), 0, dt, gather, gaps[0], gaps, 0};
     staged_t *s = malloc(parts * sizeof(staged_t));
     double *marks = calloc(layers, sizeof(double));
     int n_s = 0, per = 2 * experts, per_s = per - 2 * pins, rc = 0, L_p = pins ? 0 : layers;      // L_p: oldest layer with pinned parts to do
@@ -77,7 +78,7 @@ int channel(const double *gaps, int layers, int experts, const double *size, con
             buf += n, arrived += n;
             if (arrived >= total - 1 && t_end < 0) t_end = w.t + dt;
         }
-        double h = share[w.t >= w.att_end] * dt, a = tile * dt, b = tile * dt;      // h: time of HBM
+        double h = (w.t < w.att_end ? share[w.gap] : 1) * dt, a = tile * dt, b = tile * dt;      // h: time of HBM
         if (yields && i < parts)                        // reads that hold up the next layer
             for (int k = 0; k < n_s; k++) {
                 if (s[k].part / per == part_at(&w, i) / per || min(b, h) <= 0) break;

@@ -6,7 +6,8 @@
 // the back door of the core dies.
 //
 // Files (in +dir=):  rd<p>.txt  "pause id addr len user"     commands of port p, pause in cycles
-//                    wr<p>.txt  the same                     for the write address channel
+//                    wr<p>.txt  "pause id addr len user page n"   for the write address channel; n commands belong to
+//                               this page (a number of the bench, -1: none)
 //                    wd<p>.txt  "pause last data"            one line per beat
 // Log top.log:       A now port id addr len user             read command taken
 //                    R now port id last resp user data       beat delivered
@@ -45,9 +46,14 @@ module tb_hbf_top
     output logic [31:0]         senses, opens,
     // host
     input  wire                 go_r, go_w,     // rising edge: play the files
+    input  wire  [9:0]          cfg_r_cmds,     // the host has at most so many reads per port under way, the link has no more; 0: no limit
     input  wire                 cfg_w_free,     // write data may come before their command
+    input  wire  [7:0]          cfg_w_units,    // the host has at most so many pages begun and not answered; 0: no limit
+    input  wire  [9:0]          cfg_w_cmds,     // and so many commands per port; 0: no limit
+    input  wire  [7:0]          cfg_w_turn,     // cycles from the last answer to a page until the host sends another one for it
     input  wire  [9:0]          cfg_rstall_pm, cfg_bstall_pm,   // cycles per 1000 in which an answer is not taken
     input  wire  [3:0]          cfg_rhold,      // no read data are taken at this port
+    input  wire  [9:0]          cfg_rate,       // bytes per cycle that the link brings to the host, all ports together; 0: no limit
     output logic                busy_r, busy_w, // files not finished, or answers missing
     output logic [31:0]         n_ar, n_rl, n_aw, n_b,
     output logic [47:0]         now,
@@ -163,11 +169,92 @@ module tb_hbf_top
         if (link_q && !link_i && rst_i) $fwrite(fd, "X %0d 2\n", now);
         if (!link_q && link_i && rst_i) $fwrite(fd, "X %0d 3\n", now);
         if (pwr_q  && !pwr_i)           $fwrite(fd, "X %0d 4\n", now);
-        if (log_flush && !log_q)        $fflush(fd);
+        if (log_flush && !log_q) begin
+            $fflush(fd);
+            if (dies.logfile != 0) $fflush(dies.logfile);
+        end
     end
 
     // ------------------------------------------------------------ host
     logic [3:0] act_r, act_w, end_r, end_b, new_r, new_w;
+
+    // Pages that the host has begun: how many of the answers to a page are missing, and to which page does an answer
+    // belong (the oldest command with its port and ID).
+    int unsigned open_u;
+    int          left_u [int], of_u [longint], head_u [int], tail_u [int], open_c [4];
+    longint      over_u [$];                                // answered, but the host has not heard of it yet: until when
+    int          ask_u [4], ask_n [4], now_u [4];           // page of the next command, how many it has; page of the one that is offered
+    logic [3:0]  ask;
+    int          who, uu;
+    function automatic logic may(int p, int u);             // the command may go out
+        return (u < 0 || left_u.exists(u) != 0) && (cfg_w_cmds == '0 || open_c[p] < int'(cfg_w_cmds));
+    endfunction
+    always @(posedge clk or negedge rst_i)
+        if (!rst_i || !link_i) begin
+            open_u = 0;
+            left_u.delete(); of_u.delete(); head_u.delete(); tail_u.delete(); over_u.delete();
+            for (int p = 0; p < 4; p++) open_c[p] = 0;
+        end else begin
+            for (int p = 0; p < 4; p++) begin
+                if (new_w[p]) begin
+                    who = p << ID_W | int'(aw_id[p]);
+                    if (tail_u.exists(who) == 0) begin
+                        tail_u[who] = 0;
+                        head_u[who] = 0;
+                    end
+                    of_u[longint'(who) << 32 | longint'(tail_u[who])] = now_u[p];
+                    tail_u[who]++;
+                    open_c[p]++;
+                end
+                if (end_b[p]) begin
+                    who = p << ID_W | int'(b_id[p]);
+                    if (head_u.exists(who) != 0) begin
+                        uu = of_u[longint'(who) << 32 | longint'(head_u[who])];
+                        of_u.delete(longint'(who) << 32 | longint'(head_u[who]));
+                        head_u[who]++;
+                        open_c[p]--;
+                        if (uu >= 0) begin
+                            left_u[uu]--;
+                            if (left_u[uu] == 0) over_u.push_back(longint'(now) + longint'(cfg_w_turn));
+                        end
+                    end
+                end
+            end
+            while (over_u.size() > 0 && over_u[0] <= longint'(now)) begin
+                void'(over_u.pop_front());
+                open_u--;
+            end
+            for (int p = 0; p < 4; p++)
+                if (ask[p] && ask_u[p] >= 0 && left_u.exists(ask_u[p]) == 0 && (cfg_w_units == '0 || open_u < 32'(cfg_w_units))) begin
+                    left_u[ask_u[p]] = ask_n[p];
+                    open_u++;
+                end
+        end
+
+    // the link: a token bucket as in tb/hbf/hbf_ch_real.sv, the ports with data in turn
+    int         credit, left;
+    logic [1:0] rot, rot_nx;
+    logic [3:0] pass, r_ok;
+    always_comb begin
+        left   = credit + int'(cfg_rate) > 512 ? 512 : credit + int'(cfg_rate);
+        pass   = '0;
+        rot_nx = rot;
+        for (int i = 0; i < 4; i++)
+            if (r_valid[2'(rot + 2'(i))] && r_ok[2'(rot + 2'(i))] && (left >= 64 || cfg_rate == '0)) begin
+                pass[2'(rot + 2'(i))] = 1'b1;
+                left  -= 64;
+                rot_nx = 2'(rot + 2'(i) + 2'd1);
+            end
+    end
+    assign r_ready = pass;
+    always_ff @(posedge clk or negedge rst_i)
+        if (!rst_i) begin
+            credit <= 0;
+            rot    <= '0;
+        end else begin
+            credit <= cfg_rate == '0 ? 0 : left;
+            rot    <= rot_nx;
+        end
     for (genvar p = 0; p < 4; p++) begin : port
         int                 fr, fa, fw, nr, nw, wait_r, wait_a, wait_w, ahead;       // ahead: commands taken minus bursts of data begun
         logic               have_r, have_a, have_w, first;
@@ -177,6 +264,7 @@ module tb_hbf_top
         logic [USER_W-1:0]  usr_r, usr_a;
         logic               lst;
         logic [511:0]       dat;
+        int                 unit, cmds, open_r;             // open_r: reads whose last beat has not come
         assign new_r[p] = ar_valid[p] && ar_ready[p] && link_i;
         assign new_w[p] = aw_valid[p] && aw_ready[p] && link_i;
         assign end_r[p] = r_valid[p] && r_ready[p] && r_last[p] && link_i;
@@ -184,10 +272,11 @@ module tb_hbf_top
 
         always_ff @(posedge clk or negedge rst_i)
             if (!rst_i) begin
-                fr = 0; have_r = 0; wait_r = 0; act_r[p] <= 1'b0; ar_valid[p] <= 1'b0;
+                fr = 0; have_r = 0; wait_r = 0; open_r = 0; act_r[p] <= 1'b0; ar_valid[p] <= 1'b0;
             end else if (!link_i) begin             // the link is gone: the host forgets what it was doing
-                fr = 0; have_r = 0; wait_r = 0; act_r[p] <= 1'b0; ar_valid[p] <= 1'b0;
+                fr = 0; have_r = 0; wait_r = 0; open_r = 0; act_r[p] <= 1'b0; ar_valid[p] <= 1'b0;
             end else begin
+                open_r += int'(new_r[p]) - int'(end_r[p]);
                 if (new_r[p]) begin
                     $fwrite(fd, "A %0d %0d %0d %0h %0d %0d\n", now, p, ar_id[p], ar_addr[p], ar_len[p], ar_user[p]);
                     ar_valid[p] <= 1'b0;
@@ -203,7 +292,7 @@ module tb_hbf_top
                         fr = 0; wait_r = 0;
                     end
                 end
-                if (have_r && wait_r == 0) begin
+                if (have_r && wait_r == 0 && (cfg_r_cmds == '0 || open_r < int'(cfg_r_cmds))) begin
                     ar_valid[p] <= 1'b1;
                     {ar_id[p], ar_addr[p], ar_len[p], ar_user[p]} <= {id_r, adr_r, len_r, usr_r};
                 end
@@ -213,10 +302,10 @@ module tb_hbf_top
         always_ff @(posedge clk or negedge rst_i)
             if (!rst_i) begin
                 fa = 0; fw = 0; have_a = 0; have_w = 0; wait_a = 0; wait_w = 0; ahead = 0; first = 1;
-                act_w[p] <= 1'b0; aw_valid[p] <= 1'b0; w_valid[p] <= 1'b0;
+                act_w[p] <= 1'b0; aw_valid[p] <= 1'b0; w_valid[p] <= 1'b0; ask[p] <= 1'b0;
             end else if (!link_i) begin
                 fa = 0; fw = 0; have_a = 0; have_w = 0; wait_a = 0; wait_w = 0; ahead = 0; first = 1;
-                act_w[p] <= 1'b0; aw_valid[p] <= 1'b0; w_valid[p] <= 1'b0;
+                act_w[p] <= 1'b0; aw_valid[p] <= 1'b0; w_valid[p] <= 1'b0; ask[p] <= 1'b0;
             end else begin
                 if (new_w[p]) begin
                     $fwrite(fd, "W %0d %0d %0d %0h %0d %0d\n", now, p, aw_id[p], aw_addr[p], aw_len[p], aw_user[p]);
@@ -237,8 +326,8 @@ module tb_hbf_top
                 if (wait_a > 0) wait_a--;
                 if (wait_w > 0) wait_w--;
                 if (fa != 0 && !have_a) begin
-                    nw = $fscanf(fa, "%d %d %h %d %d", wait_a, id_a, adr_a, len_a, usr_a);
-                    if (nw == 5) have_a = 1;
+                    nw = $fscanf(fa, "%d %d %h %d %d %d %d", wait_a, id_a, adr_a, len_a, usr_a, unit, cmds);
+                    if (nw == 7) have_a = 1;
                     else begin
                         $fclose(fa);
                         fa = 0; wait_a = 0;
@@ -252,8 +341,12 @@ module tb_hbf_top
                         fw = 0; wait_w = 0;
                     end
                 end
-                if (have_a && wait_a == 0) begin
+                ask[p]   <= have_a && wait_a == 0;
+                ask_u[p] <= unit;
+                ask_n[p] <= cmds;
+                if (have_a && wait_a == 0 && may(p, unit)) begin
                     aw_valid[p] <= 1'b1;
+                    now_u[p]    <= unit;
                     {aw_id[p], aw_addr[p], aw_len[p], aw_user[p]} <= {id_a, adr_a, len_a, usr_a};
                 end
                 if (have_w && wait_w == 0 && (!first || ahead > 0 || cfg_w_free) && !(w_valid[p] && !w_ready[p])) begin
@@ -267,10 +360,10 @@ module tb_hbf_top
 
         always_ff @(posedge clk or negedge rst_i)
             if (!rst_i) begin
-                r_ready[p] <= 1'b0;
+                r_ok[p]    <= 1'b0;
                 b_ready[p] <= 1'b0;
             end else begin
-                r_ready[p] <= $urandom_range(999) >= 32'(cfg_rstall_pm) && !cfg_rhold[p] && link_i;
+                r_ok[p]    <= $urandom_range(999) >= 32'(cfg_rstall_pm) && !cfg_rhold[p] && link_i;
                 b_ready[p] <= $urandom_range(999) >= 32'(cfg_bstall_pm) && link_i;
                 if (r_valid[p] && r_ready[p] && link_i)
                     $fwrite(fd, "R %0d %0d %0d %0d %0d %0d %h\n", now, p, r_id[p], r_last[p], r_resp[p], r_user[p], r_data[p]);

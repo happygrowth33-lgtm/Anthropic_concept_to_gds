@@ -5,8 +5,8 @@
   ONLY=<regular expression>           bugs with matching names; KEEP=1 with the copies that are already built
 
 The copy is built with all bugs in it, a plusarg, +bug=<number>, switches one of them on; with none the copy must pass all
-tests, which is run first. A bug is given to the groups of tests of its file, one after the other, until one fails.
-A complete run is kept in results/hbf_csr_bugs.json.
+tests, which is run first. A bug is first given to the test that caught it in the run before, if there was one, then to the
+groups of tests of its file, one after the other, until one fails. A complete run is kept in results/hbf_csr_bugs.json.
 """
 import json
 import os
@@ -20,6 +20,7 @@ from run import RTL
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_csr")) / "mutants"
+KEPT = ROOT / "results/hbf_csr_bugs.json"
 SWITCH = """
 package hbf_bug;
     function automatic int from_plusarg();
@@ -31,17 +32,27 @@ endpackage
 """
 BASE = "PL_LG=4"
 RUNS = {        # groups of tests for the bugs of a file, in this order
-    "hbf_route.sv": ["route", "all"], "hbf_route_ord.sv": ["route", "all"], "hbf_route_join.sv": ["route", "all"],
+    "hbf_route.sv": ["route", "cmd", "all"], "hbf_route_ord.sv": ["route", "cmd", "all"], "hbf_route_join.sv": ["route", "cmd", "all"],
     "hbf_csr.sv": ["cmd", "regs", "route", "all"], "hbf_csr_regs.sv": ["regs", "cmd", "log"], "hbf_csr_job.sv": ["cmd", "all"],
     "hbf_csr_tmr.sv": ["tmr"], "hbf_log.sv": ["log", "all"]}
-SPECIAL = {     # bugs that only show in a special build: group of tests and parameters
-    "counter of flash commands overflows": ("route", "CNT_W=3"),
-    "full one command too late": ("route", "CNT_W=3"),
-    "minutes are hours": ("log", "US_NS=8 S_US=1"),
-    "waits for ever for a job to be taken": ("cmd", "ASK_LG=8 RUN_LG=10"),
-    "waits for ever for the end of a remapping": ("cmd", "ASK_LG=8 RUN_LG=10")}
+FEW, FAST, SHORT = ("route", "CNT_W=3", ""), ("log", "US_NS=8 S_US=1", "snapshots_by_the_clock"), ("cmd", "ASK_LG=12 OLD_LG=13 RUN_LG=14", "")
+SPECIAL = {     # bugs that only show in a special build: group of tests, parameters, name of the test if only one makes sense
+    "counter of flash commands overflows": FEW,
+    "full one command too late": FEW,
+    "minutes are hours": FAST,
+    "waits for ever for a job to be taken": SHORT,
+    "time for the second pair counted from the first one": SHORT,
+    "waits for ever for the end of a remapping": SHORT,
+    "reads wait for ever with an exchange that hangs": SHORT}
 BUGS = [  # name, file, text with the part to be broken between the marks, what stands there instead
-    ("read overtakes a write to its page", "hbf_route.sv", ".fl_hold(«a_same && !a_age[WAIT_LG]»)", "1'b0"),
+    ("read overtakes a write to its page", "hbf_route.sv", ".fl_hold(«a_same» || stop_rd)", "1'b0"),
+    ("read overtakes a write after the longest time", "hbf_route.sv", "assign a_same = «(aq_v[0] && hit(aq[0], ar))» ||",
+     "aq_v[0] && hit(aq[0], ar) && !a_age[WAIT_LG]"),
+    ("read behind a write refused at once", "hbf_route.sv", ".fl_deny(«a_same && a_age[WAIT_LG]»)", "a_same"),
+    ("reads go on beside an exchange of zones", "hbf_route.sv", ".fl_hold(a_same || «stop_rd»)", "1'b0"),
+    ("read that is being offered not counted", "hbf_route.sv", "stop_rd && (&ar_fl0) && «f_ar_valid == '0»;", "1'b1"),
+    ("reads under way in the cores not counted", "hbf_route.sv", "stop_rd && «(&ar_fl0)» && f_ar_valid", "1'b1"),
+    ("read that waited too long gets another code", "hbf_route.sv", "lr_code <= «ok ? {3'd0, ST_PENDW} : rd_code»;", "rd_code"),
     ("second waiting write not compared", "hbf_route.sv", "|| «(aq_v[1] && hit(aq[1], ar))»;", "1'b0"),
     ("read waits for ever behind a write", "hbf_route.sv", "else if (ar_v && !a_age[WAIT_LG])     «a_age <= a_age + 1'b1;»", "a_age <= a_age;"),
     ("refused write gets the code of a read", "hbf_route.sv", "off ? {off_info, «ST_WOFF»}", "ST_RESTR"),
@@ -88,6 +99,8 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("question changed before its answer", "hbf_csr.sv", "if (st == ASK && «(dead & ask) == '0») begin", "1'b1"),
     ("reset before the answer has left", "hbf_csr.sv", "(m_b_valid == '0 && «!ad_wait» &&", "1'b1"),
     ("second reset command forgotten", "hbf_csr.sv", "if («rb_go») begin\n                rb_want <= 1'b1;", "rb_go && !rb_wait && !rst_req"),
+    ("lower type of two waiting resets kept", "hbf_csr.sv", "!rb_want || «rb_type > rb_next») rb_next", "rb_type < rb_next"),
+    ("type of the last reset kept for the next one", "hbf_csr.sv", "if (rb_free || «!rb_want» || rb_type > rb_next)", "1'b0"),
     ("read settings change under way", "hbf_csr.sv", "else if («fl_idle») {cfg_retry_host", "1'b1"),
     ("stop although EN was never 1", "hbf_csr.sv", "shutdown || («was_en» && !en);", "1'b1"),
     ("erase cycles of retired blocks added", "hbf_csr.sv", "W_SUM:   if («!bq_map.retired»)", "1'b1"),
@@ -101,16 +114,26 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("lockout lost in a reset", "hbf_csr_regs.sv", "if («fresh && cold»)                       lockout <= 1'b0;", "fresh"),
     ("lockout set by writing 0", "hbf_csr_regs.sv", "wr && a == A_LOCKOUT && «d[0]»", "1'b1"),
     ("reset without its key", "hbf_csr_regs.sv", "a == A_BUCR && type_ok && «d[31:8] == KEY»;", "1'b1"),
+    ("tables that are saved not shown", "hbf_csr_regs.sv", "2'd0, «st_safe», st_start,", "1'b0"),
     ("refused Set Feature writes", "hbf_csr_regs.sv", "assign wr = p2 && rg_we && «!(rg_strict && (rg_none || rg_ro || rg_bad))»;", "1'b1"),
     ("ready in severe throttling", "hbf_csr_regs.sv", "fatal, run && «!severe» && !shutdown};", "1'b1"),
     ("bad and retired blocks swapped", "hbf_csr_regs.sv", "= «{st_bad, st_retired}»;", "{st_retired, st_bad}"),
+    ("exchange does not wait for older reads", "hbf_csr_job.sv", "calm <= st == DRAIN && rd_hold && «rd_none» && rd_idle ?", "1'b1"),
+    ("exchange does not wait for the read path", "hbf_csr_job.sv", "calm <= st == DRAIN && rd_hold && rd_none && «rd_idle» ?", "1'b1"),
+    ("answer of the exchange before taken for a new one", "hbf_csr_job.sv", "else if (st == DRAIN && «!rd_none»)  rd_hold", "1'b1"),
+    ("reads go on after the first pair", "hbf_csr_job.sv", "if («ended» || age[RUN_LG])          rd_hold", "ended || done"),
+    ("reads wait for ever with an exchange that hangs", "hbf_csr_job.sv", "if (ended || «age[RUN_LG]»)          rd_hold", "1'b0"),
+    ("exchange waits for ever for older reads", "hbf_csr_job.sv", "if (flushing || !run || «age[OLD_LG]») begin", "1'b0"),
+    ("exchange begun after the link was lost", "hbf_csr_job.sv", "if («flushing» || !run || age[OLD_LG]) begin", "1'b0"),
+    ("one of two jobs in one write lost", "hbf_csr_job.sv", "(go || («^rj_go» && !an_valid));", "|rj_go"),
     ("pair exchanged again and again", "hbf_csr_job.sv", "left[pick] <= «1'b0»;", "1'b1"),
     ("goes on after a pair that failed", "hbf_csr_job.sv", "ended = !remap || «ad_status != '0» || left == '0;", "1'b0"),
     ("end of an erase taken for that of an exchange", "hbf_csr_job.sv", "assign done  = ad_done && «ad_dop != AD_ERASE»;", "1'b1"),
     ("erase cut short looks complete", "hbf_csr_job.sv", "st_erase == 2'd1 ? «2'd3» : st_erase;", "2'd2"),
     ("refused job shows the end of the other", "hbf_csr_job.sv", "ended && regjob && «st_reg == 2'd1»)", "1'b1"),
-    ("job waits for core dies that are off", "hbf_csr_job.sv", "else if («!run» || age[ASK_LG]) begin", "1'b0"),
-    ("waits for ever for a job to be taken", "hbf_csr_job.sv", "|| «age[ASK_LG]») begin", "1'b0"),
+    ("job waits for core dies that are off", "hbf_csr_job.sv", "else if («!run» || offer[ASK_LG]) begin", "1'b0"),
+    ("waits for ever for a job to be taken", "hbf_csr_job.sv", "|| «offer[ASK_LG]») begin", "1'b0"),
+    ("time for the second pair counted from the first one", "hbf_csr_job.sv", "offer    <= «'0»;\n                end", "(ASK_LG+1)'(age)"),
     ("waits for ever for the end of a remapping", "hbf_csr_job.sv", "(flushing || «age[RUN_LG]»)", "1'b0"),
     ("two pages in one cycle counted once", "hbf_log.sv", "return «32'(x[0]) + 32'(x[1])»;", "32'(|x)"),
     ("entries numbered from 0", "hbf_log.sv", "(to_lnk ? n_lnk : n_err) + «32'd1»};", "32'd0"),
@@ -126,13 +149,15 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("time ignores the speed grade", "hbf_log.sv", "(11'd1 << «lg_grade»);", "2'd0"),
     ("minutes are hours", "hbf_log.sv", "lg_interval[1:0] == 2'd1 ? «min_t» : h_t;", "h_t"),
     ("all kinds go into the error log", "hbf_log.sv", ": «e.kind > 4'd10 || lg_kind[e.kind]»;", "1'b1"),
-    ("snapshot by hand forgotten while one is taken", "hbf_log.sv", "snap_want <= «lg_snap || snap_due»;", "1'b0"),
+    ("snapshot asked for while one is taken forgotten", "hbf_log.sv", "if (lg_snap || snap_due) snap_want <= «1'b1»;", "st != SNAP"),
+    ("wish for a snapshot kept until its end", "hbf_log.sv", "if («any && idx == 4'd8») snap_want", "st == SNAP && k == 6'd5"),
     ("event of the link given to nobody", "hbf_log.sv", "to_lnk <= «e.kind == EV_LINK»;", "1'b0"),
-    ("limit rounded down", "hbf_csr_tmr.sv", "x <= (x + «((XW'(1) << sh) - 1'b1)») >> sh;", "XW'(0)"),
+    ("limit rounded down", "hbf_csr_tmr.sv", "ADD:   x <= x + «t»;", "XW'(0)"),
     ("limit counted in single cycles", "hbf_csr_tmr.sv", "assign sh   = {«!sel», 1'b0,", "1'b0"),
-    ("no limit looks like the longest one", "hbf_csr_tmr.sv", "limit    <= «zero» ? '0 : over", "1'b0"),
+    ("no limit becomes the shortest one", "hbf_csr_tmr.sv", "limit    <= over ? '1 : «x[31:0]»;", "x[31:0] | 32'(x == '0)"),
     ("minute of 64 seconds", "hbf_csr_tmr.sv", "t <= by60 ? «x << 2» :", "'0"),
-    ("very long limit turns round", "hbf_csr_tmr.sv", "assign over = «big» ||", "1'b0"),
+    ("very long limit turns round", "hbf_csr_tmr.sv", "assign over = «x[XW-1:32] != '0»;", "1'b0"),
+    ("calculation runs over its width", "hbf_csr_tmr.sv", "sixty == '0) || «x[XW-1:TOP] != '0» ? ROUND", "1'b0"),
 ]
 
 
@@ -179,8 +204,10 @@ def plant():
     (WORK / "tb/hbf_csr/run.py").write_text(run.replace(old, '        return [ROOT / "rtl/hbf/hbf_bug.sv", ROOT / "rtl/hbf/hbf_csr_tmr.sv"]\n'))
 
 
-def run(kind, params="", **env):
+def run(kind, params="", case="", **env):
     args = [] if kind == "tmr" else [BASE] + params.split()
+    if case:
+        env["CASE"] = case
     p = subprocess.run([sys.executable, str(WORK / "tb/hbf_csr/run.py"), kind, *args], cwd=WORK, capture_output=True, text=True,
                        env={"JOBS": "1", **os.environ, "BUILD_ROOT": str(WORK / "build"), "KEEP": "1", **env}, timeout=900)
     return p.returncode, p.stdout + p.stderr
@@ -192,24 +219,40 @@ def verdict(out):
     return failed + fired
 
 
+good = set()
+
+
+def passes(what):
+    """The copy without a bug passes these tests."""
+    if what not in good:
+        rc, out = run(*what, PLUS="+bug=0")
+        assert rc == 0 and not verdict(out) and "FAIL=0" in out, "the copy fails without a bug: " + out[-3000:]
+        good.add(what)
+
+
 def main():
     if not os.environ.get("KEEP"):
         plant()
-    for kind, params in [(k, "") for k in ("tmr", "regs", "cmd", "route", "log", "all")] + sorted(set(SPECIAL.values())):
-        rc, out = run(kind, params, PLUS="+bug=0")
-        assert rc == 0 and not verdict(out) and "FAIL=0" in out, "the copy fails without a bug: " + out[-3000:]
+    for what in [(k, "", "") for k in ("tmr", "regs", "cmd", "route", "log", "all")] + sorted(set(SPECIAL.values())):
+        passes(what)
     print("copy without a bug: all tests pass", flush=True)
+    before = json.loads(KEPT.read_text())["bugs"] if KEPT.exists() else {}
     missed, found = [], {}
     todo = [(k, b[0]) for k, b in enumerate(BUGS, 1) if re.search(os.environ.get("ONLY", ""), b[0])]
     for k, name in todo:
         file, why = BUGS[k-1][1], []
-        for kind, params in [SPECIAL[name]] if name in SPECIAL else [(r, "") for r in RUNS[file]]:
+        plan = [SPECIAL[name]] if name in SPECIAL else [(r, "", "") for r in RUNS[file]]
+        if before.get(name, {}).get("caught_by"):
+            kind, test = before[name]["caught_by"][0].split(": ")
+            plan = [(k, params, rf"\.{test}$") for k, params, _ in plan if k == kind] + plan
+        for what in plan:
             try:
-                why = verdict(run(kind, params, PLUS=f"+bug={k}", COCOTB_MAX_FAILURES="1")[1])
+                why = verdict(run(*what, PLUS=f"+bug={k}", COCOTB_MAX_FAILURES="1")[1])
             except subprocess.TimeoutExpired:
                 why = ["the simulation does not end"]
             if why:
-                why = [f"{kind}: {why[0]}"] + why[1:]
+                passes(what)
+                why = [f"{what[0]}: {why[0]}"] + why[1:]
                 break
         print(f"{'caught' if why else 'MISSED'}  {k:2d} {name}: {', '.join(why)}", flush=True)
         found[name] = {"file": file, "caught_by": why}
@@ -218,7 +261,7 @@ def main():
     print(f"{len(todo) - len(missed)} of {len(todo)} bugs caught")
     if len(todo) == len(BUGS):
         rows = ",\n".join(f"  {json.dumps(n)}: {json.dumps(x)}" for n, x in found.items())
-        (ROOT / "results/hbf_csr_bugs.json").write_text(
+        KEPT.write_text(
             f'{{\n "command": "python tb/hbf_csr/mutate.py",\n "planted": {len(todo)},\n "caught": {len(todo) - len(missed)},\n'
             f' "bugs": {{\n{rows}\n }}\n}}\n')
     sys.exit(bool(missed))

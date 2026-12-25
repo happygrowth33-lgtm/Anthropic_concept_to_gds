@@ -59,6 +59,7 @@ class Model:
     fixed_w: float                       # bytes of weights that stay in HBM
     kv: callable                         # context -> bytes of HBM per request
     flash_extra: float = 0               # bytes in HBF next to the routed experts
+    kv_flash: callable = lambda ctx: 0   # context -> bytes of HBF per request, key/value blocks that HBM does not keep
 
     experts = 384
 
@@ -79,12 +80,13 @@ class Model:
 # per layer at 114.4K tokens are derived from them. Four dense layers and the draft model (five
 # layers, width not published, M4's assumed) fall between two steps; so does the LM head, for
 # which 200K entries as in MiniMax M2 are assumed.
-_M4_ATT = 554e6
+_M4_ATT, _M4_FFN = 554e6, 110.1e6         # per token and layer: attention; shared expert, in the dense layers the feed-forward network
 M4 = Model("MiniMax M4", layers=64, topk=4, qtok=8, accept=4.16, expert_w=3 * 7168 * 5120, pages=(158, 79), grps=(20, 14),
            att_macs=lambda layer, ctx: _M4_ATT,
            att_req=lambda layer, ctx: 7.6e6 + 18 * (ctx - 114.4) * 1e3,          # 18 B of index per token of context
-           att_w=541.3e6, shared_macs=110.1e6, end_macs=8 * (9 * _M4_ATT + 7168 * 200e3), end_w=9 * 541.3e6 + 7168 * 200e3,
-           fixed_w=37.8e9, kv=lambda ctx: {114: 0.475e9, 294: 0.787e9}[ctx])
+           att_w=541.3e6, shared_macs=_M4_FFN, end_macs=8 * (9 * (_M4_ATT + _M4_FFN) + 7168 * 200e3), end_w=9 * 541.3e6 + 7168 * 200e3,
+           fixed_w=37.8e9, kv=lambda ctx: {114: 0.475e9, 294: 0.787e9}[ctx],
+           kv_flash=lambda ctx: 68 * 256 * ctx * 1e3)                            # 256 bytes per token and layer; the draft model's are not published
 
 # DeepSeek-V4.1-Flash: arXiv 2609.19969 and DeepSeek's engine DeepInfer (commit cdd32f0c); the same
 # for the 0909, 1017 and 1214 weights. Layers 0, 1: window only. 2, 8, 14, 20: full scan of the
@@ -147,21 +149,21 @@ def controller(run=HBM_RUN):
 HBM = controller()
 
 
-def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0, share=(1, 1)):
+def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0, share=None):
     """gaps[L]: time between the last result of layer L-1 and the first token of layer L.
 
     Returns time per layer, share of the link used, ring space used, bytes through the ring.
     The first `warm` layers are left out of the average. yields=False is the rule of the first
     version, writes before reads in every case: a slow HBM then never empties the ring.
-    pins: experts of a layer that stay in HBM. hbm: its rate, B/us, or a pair: only reads, only writes. share: the part of HBM's
-    time that the stream may use during the gaps and in the rest.
+    pins: experts of a layer that stay in HBM. hbm: its rate, B/us, or a pair: only reads, only writes. share[L]: the part of HBM's
+    time that the stream may use during the gap before layer L; all of it without a list.
     """
     d = ctypes.c_double
     rates = hbm if isinstance(hbm, tuple) else (hbm, hbm)
     out = (d * 4)()
     buf_cap = SRAM - link * tr                                      # pages on their way occupy slots too
     if LIB.channel((d * len(gaps))(*gaps), len(gaps), experts, (d * 2)(*m.size), (d * 2)(*(s / g for s, g in zip(m.size, m.grps))), int(stage),
-                   int(yields), pins, (d * 2)(*rates), (d * 2)(*share), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
+                   int(yields), pins, (d * 2)(*rates), (d * len(gaps))(*(share or [1] * len(gaps))), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
         raise RuntimeError("no progress")
     return dict(zip(("layer_us", "util", "ring", "staged"), out))
 
@@ -183,9 +185,10 @@ def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True,
     read = [m.att_w + n * m.att_req(i, ctx) for i in range(m.layers)]
     att = [gap(m.qtok * m.att_macs(i, ctx), r) for i, r in enumerate(read)]
     end = gap(m.end_macs, m.end_w)
-    left = 1 - (sum(read) + m.end_w) / rd / (sum(att) + end)        # HBM's time that attention does not need while it runs
-    gaps = ([end + att[0]] + att[1:]) * 2                            # the first step warms up, the second one counts
-    r = channel(gaps, experts, stage, hbm=(rd / channels, wr / channels), share=(left, 1), ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m, pins=pins)
+    gaps = [end + att[0]] + att[1:]
+    left = [1 - b / rd / g for b, g in zip([m.end_w + read[0]] + read[1:], gaps)]      # HBM's time that attention leaves free in each gap
+    r = channel(gaps * 2, experts, stage, hbm=(rd / channels, wr / channels), share=left * 2,   # the first step warms up, the second one counts
+                ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m, pins=pins)
     step = r["layer_us"] * m.layers
     rate = m.accept / (step * 1e-6)
     ring_b = r["ring"] * channels
@@ -194,8 +197,8 @@ def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True,
                 layer_us=round(t_layer, 1), att_share=round((sum(att) + end) / m.layers / t_layer, 3), util=round(r["util"], 3),
                 stack_tbs=round(r["util"] * link * CH / 1e6, 2), step_ms=round(step / 1e3, 1),
                 tok_s_user=round(rate, 1), tok_s=round(rate * n), roof_user=round(m.accept * channels * link * 1e6 / flash_b, 1),
-                ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(left * wr / channels / 1e3),
-                hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b + pin_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra) / 1e9),
+                ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(min(left) * wr / channels / 1e3),
+                hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b + pin_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra + n * m.kv_flash(ctx)) / 1e9),
                 hbm_step_gb=round((sum(read) + m.end_w + 2 * r["staged"] * flash_b + pin_b) / 1e9, 1), hbf_step_gb=round(flash_b / 1e9, 1),
                 hbm_block_gb=round(n * sum(m.att_req(i, ctx) for i in range(m.layers)) / 1e9, 1),      # of hbm_step_gb: 4 KiB blocks
                 tok_per_expert=round(n * m.qtok * m.topk / m.experts, 1),

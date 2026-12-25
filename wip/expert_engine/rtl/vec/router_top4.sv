@@ -276,9 +276,14 @@ module router_top4 #(
     vec_queue #(.W(TOK_W+E_W+19), .LG(Q_LG)) u_q (.clk, .rst_n, .room, .take(take && beat < B_W'(4)), .put(p_v), .d(p_d),
         .valid(r_valid), .ready(r_ready), .q({r_token, r_slot, r_expert, r_gate, r_last}));
 
+    if (EXPERTS < 40 || EXPERTS % 8 != 0 || Q_LG < 2) begin : g_size
+        $error("size not supported");
+    end
+
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     a_hold: assert property (@(posedge clk) disable iff (!rst_n) l_valid && !l_ready |=> l_valid && $stable({l_data, l_last}));
+    a_cfg:  assert property (@(posedge clk) disable iff (!rst_n) v != '0 |-> $stable({cfg_exp_i, cfg_bf16}));
     a_sum:  assert property (@(posedge clk) disable iff (!rst_n) a_go |-> !a_run || a_done);
     a_div:  assert property (@(posedge clk) disable iff (!rst_n) a_done |-> !b_run || (b_end && b_k == 2'd3));
     a_den:  assert property (@(posedge clk) disable iff (!rst_n) b_run && b_step != '0 |-> den[25] && rem < {den, 1'b0});

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Collect the finished layout runs into results/layout.json. What follows the clock in the name of a run
-(cg: clock gates, L1000: a strip of 1,000 um, TAG_W7: a parameter) becomes "variant".
+(cg: clock gates, L1000: a strip of 1,000 µm, TAG_W7: a parameter) becomes "variant".
 
   FLOW_ROOT=<runs>[:<more runs>] python flow/collect.py
 
@@ -37,15 +37,16 @@ for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.na
             w = line.split()
             if w[:1] == ["SIGNOFF"]:
                 corner, d[f"{w[4]}_{w[3]}"] = w[3], float(w[5])
-            elif "fmax" in w:
-                d[f"fmax_mhz_{corner}"] = round(float(w[-1]))
+            elif "fmax" in w:                      # one line per clock; a macro has a second one for its pins: the slower counts
+                if w[-1] != "inf":                 # a clock without a path, as the pins of noc_wire have
+                    d[f"fmax_mhz_{corner}"] = min(d.get(f"fmax_mhz_{corner}", 10**6), round(float(w[-1])))
             elif m[2] == "gt3" and w[:1] in (["POWER"], ["Total"], ["Clock"], ["Sequential"]):
                 continue
             elif w[:1] == ["POWER"]:
                 mode = w[1]
             elif w[:1] == ["Total"] and corner == "TT":
                 d[f"power_{mode}_mw"] = round(float(w[4]) * 1000, 2)
-            elif w[:1] in (["Clock"], ["Sequential"]) and corner == "TT":
+            elif w[:1] in (["Clock"], ["Sequential"]) and corner == "TT" and mode and len(w) > 4:      # not the report of the clock tree
                 d[f"power_{mode}_{w[0].lower()}_mw"] = round(float(w[4]) * 1000, 2)
     out.append(d)
 (ROOT / "results/layout.json").write_text(json.dumps(out, indent=1))

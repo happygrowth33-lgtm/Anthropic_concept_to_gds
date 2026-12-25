@@ -23,6 +23,8 @@ async def first_steps(dut):
     await t.read_all([0])
     await t.write(2, 0, 4, fail=1)
     need(await t.write(2, 0, 5) == 6, "a page behind a failed one")
+    for g, want in ((0, (0, 0)), (5, (6, 2))):
+        expect((await t.question(ASK, 2, 0, g))[:2], want, "ASK for a block that has failed")
     await t.read_all([0])
     await t.fill(2, 0)
     await t.read_all([0])
@@ -37,6 +39,7 @@ class Traffic:
         self.write, self.look, self.ev, self.lost, self.fail, self.erfail = write, look, ev, lost, fail, erfail
         self.jobs, self.regs, self.wrong, self.slow, self.hot = jobs, regs, wrong, slow, hot
         self.on = True
+        self.long = self.r.choice((120, 120, 1500))     # an erase takes up to so many cycles
         self.clear()
         t.er_take = t.ib_take = t.lv_take = lambda: self.r.random() >= self.slow
         t.er_go = self.er_go
@@ -47,10 +50,11 @@ class Traffic:
         self.unit = {}                      # {(b, p): [phase, page, cycle]}
         self.zero = {}                      # {p: block whose page 0 is on its way}
         self.tokens = [8, 8]                # lost pages that the design has to be able to take
+        self.again = [None, None]           # the last one
 
     def er_go(self, p, n):
         t, r = self.t, self.r
-        t.ed_todo.append((t.k + WAIT_EV + r.randrange(120), p, int(r.random() < self.erfail)))
+        t.ed_todo.append((t.k + WAIT_EV + r.randrange(self.long), p, int(r.random() < self.erfail)))
         t.ed_todo = deque(sorted(t.ed_todo))
 
     def answered(self, b, p, g, n):
@@ -122,7 +126,9 @@ class Traffic:
             if self.tokens[c] >= 1 and r.random() < self.lost:
                 self.tokens[c] -= 1
                 b, p = self.block()
-                t.ue_q[c].append((r.choice((b,) * 9 + (NB + r.randrange(NB),)), p & ~1 | c, r.randrange(PAGES)))
+                if self.again[c] is None or r.random() < 0.7:
+                    self.again[c] = r.choice((b,) * 9 + (NB + r.randrange(NB),)), p & ~1 | c, r.randrange(PAGES)
+                t.ue_q[c].append(self.again[c])
         if r.random() < self.jobs and t.job is None:
             self.job()
         if t.stop:
@@ -153,10 +159,12 @@ class Traffic:
             a = r.randrange(32)
         t.job = (op, a, b, zones)
 
-    async def run(self, cycles):
+    async def run(self, cycles, until=lambda: False):
         for _ in range(cycles):
             await self.t.cycle()
             self.tick()
+            if until():
+                break
 
     async def rest(self):
         self.on, self.t.stop = False, 0
@@ -204,12 +212,11 @@ def lose(t, b, p, g):
     t.ue_q[p & 1].append((b, p, g))
 
 
-async def lost(t, b, p, g, told):
-    """A lost page. Is the host told that the block is gone?"""
-    t.told[p & 1].clear()
-    lose(t, b, p, g)
-    await t.cycle(30)
-    need(list(t.told[p & 1]) == [told], f"ue_retire = {list(t.told[p & 1])} instead of {told}")
+async def lost(t, b, p, *pages):
+    """Pages that are lost, one after the other."""
+    for g in pages:
+        lose(t, b, p, g)
+        await t.cycle(30)
 
 
 def expect(got, want, what):
@@ -255,12 +262,15 @@ async def spare_blocks(dut):
     await t.fill(1, 2)
     await t.read_all([2])
 
-    # plane 3: no spare block, two lost pages: the second one costs the block
+    # plane 3: no spare block, two lost pages. All others can be read until the next page 0; that is when the block is lost
     await t.fill(2, 3)
-    await lost(t, 2, 3, 1, 0)
-    await lost(t, 2, 3, 1, 1)
-    await lost(t, 2, 3, 1, 0)
-    expect((await t.question(OPEN, 2, 3, 0))[0], 1, "block given up by a read")
+    await lost(t, 2, 3, 1, 1, 1)
+    expect(m.f[3][2].lost, 1, "one page that is lost, read three times")
+    await lost(t, 2, 3, 4)
+    expect((m.f[3][2].lost, m.f[3][2].state, m.flags(2, 3)), (2, USED, (0, 0, 0)), "lost pages, state and flags of a weak block")
+    await t.read_all([3])
+    expect(await t.write(2, 3, 0), 8, "page 0 of a weak block, and there is no other one")
+    expect((await t.question(OPEN, 2, 3, 0))[0], 1, "retired block")
     await t.read_all([3])
 
     # plane 4: a rewrite with KEEP fails in the middle, there is no other block: it goes back to the old one
@@ -278,10 +288,9 @@ async def spare_blocks(dut):
     for g in range(3):
         expect(await t.write(5, 5, g), 0, "rewrite with KEEP")
     e = m.e[5, 5]
-    await lost(t, 5, 5, 1, 0)                               # in the new block
+    await lost(t, 5, 5, 1)                                  # in the new block
     expect((m.f[5][e.phys].lost, m.f[5][e.old].lost), (1, 0), "lost pages of the new and the old block")
-    for _ in range(2):
-        await lost(t, 5, 5, 6, 0)                           # in the old one
+    await lost(t, 5, 5, 6, 7)                               # in the old one
     expect((m.f[5][e.phys].lost, m.f[5][e.old].lost), (1, 2), "lost pages of the new and the old block")
     old = e.old
     for g in range(3, PAGES):
@@ -315,6 +324,12 @@ async def host_levels(dut):
     await t.fill(3, 2)
     need(m.e[3, 2].phys >= NB, "a bad block is left")
     await t.read_all([2])
+    await t.change(keep=1)                                  # KEEP wins: a rewrite moves the block all the same
+    n = m.e[3, 2].phys
+    for g in range(PAGES - 1):
+        expect(await t.write(3, 2, g), 0, "rewrite with KEEP")
+        need(m.e[3, 2].phys != n and m.e[3, 2].old == n, "KEEP with WLS = 10b: the block has not moved")
+    await t.read_all([2])
     await t.rest()
 
 
@@ -332,7 +347,7 @@ async def jobs(dut):
         for g in range(3):
             expect(await t.write(1, p, g), 0, "rewrite")
     expect(await t.write(1, 3, 3, fail=1), 7, "failed program")
-    await lost(t, 2, 6, 0, 0)
+    await lost(t, 2, 6, 0)
 
     # zones 0 and 1 change places: both are empty afterwards
     expect(await t.job_done(SWAP, 0, 1), 0, "swap")
@@ -352,10 +367,17 @@ async def jobs(dut):
     expect(sum(x.state == FREE for x in m.f[1]), free + 1, "free blocks")
     await t.read_all()
     expect(await t.write(4, 1, 2), 0, "the block goes on from there")
-    # lost pages forgotten
-    need(any(x.lost for f in m.f for x in f), "no lost page to be forgotten")
-    expect(await t.job_done(CLEAR, zones=(1 << ZONES) - 1), 0, "clear")
-    need(not any(m.f[p][m.e[b, p].phys].lost for b, p in m.e), "lost pages not forgotten")
+    # lost pages forgotten, also those of the old block of a rewrite. From then on they count again
+    await t.fill(5, 4)
+    expect(await t.write(5, 4, 0), 0, "rewrite")
+    e = m.e[5, 4]
+    for g, n in ((0, e.phys), (3, e.old)):
+        for _ in range(2):
+            await lost(t, 5, 4, g, g)
+            expect(m.f[4][n].lost, 1, "lost pages of the block")
+            await t.rest()                                  # a look into the tables, before the count is gone again
+            expect(await t.job_done(CLEAR, zones=(1 << ZONES) - 1), 0, "clear")
+            need(not any(m.f[p][n].lost for b, p in m.e for n in (m.e[b, p].phys, m.e[b, p].old)), "lost pages not forgotten")
     # one zone is erased, its neighbours stay
     await t.fill(6, 0)
     await t.fill(6, 1)
@@ -378,29 +400,85 @@ async def jobs(dut):
     need(all(m.e[k].blank for k in m.e), "not everything is empty")
     need(all(g is None for p in range(NP) for n in range(NX) if m.f[p][n].state != BAD for g in m.nand[p][n]), "not everything is erased")
     expect(m.f[0][NB].pec, 0, "erases of a block that is bad from the factory")
+    n = len(t.erased)
+    expect(await t.job_done(ERASE, zones=(1 << ZONES) - 1), 0, "Secure Erase of nothing")
+    expect(len(t.erased), n, "erases of blocks that are empty already")
     # with failures: a good block, then only one that is bad anyway
-    for bad, want in (({(3, 2)}, 2), ({(3, 2)}, 3), (set(), 0)):
+    await t.fill(1, 3, 2)
+    n = m.e[1, 3].phys
+    for bad, want in (({(3, n)}, 2), ({(3, n)}, 3), (set(), 0)):
         t.er_go = lambda p, n, bad=bad: t.ed_todo.append((t.k + 40, p, int((p, n) in bad)))
         expect(await t.job_done(ERASE, zones=1), want, "Secure Erase with failures")
-    expect(m.f[3][2].state, BAD, "a block whose erase has failed")
+    expect(m.f[3][n].state, BAD, "a block whose erase has failed")
     # an orderly stop ends it early
-    await t.job_done(ERASE, zones=1, wait=False)
+    for p in range(NP):
+        for b in range(NB):
+            await t.fill(b, p, 1)
+    t.erased.clear()
+    await t.job_done(ERASE, zones=(1 << ZONES) - 1, wait=False)
     await t.until(lambda: m.job_e and len(m.job_e["erased"]) >= 2 * NP, "half of the Secure Erase")
     t.stop = 1
     await t.until(lambda: ERASE in t.done, "end of a Secure Erase that is cut short", 1000)
     status, left = t.done[ERASE]
     need(status == 4 and 0 < left < NP * NX, f"Secure Erase cut short: status {status}, {left} blocks left")
     t.stop = 0
-    expect(await t.job_done(ERASE, zones=1), 0, "Secure Erase after one that was cut short")
+    expect(await t.job_done(ERASE, zones=(1 << ZONES) - 1), 0, "Secure Erase after one that was cut short")
     await t.rest()
+    said(t)
+
+
+@cocotb.test()
+async def jobs_meet_every_state(dut):
+    """Zone jobs on blocks that are empty, half written, half rewritten, failed or retired. Some have a page under way,
+    page 0 or another one: those are waited for."""
+    t = Bench(dut, wls=1, lost_limit=3)
+    m, r = t.m, t.rng
+    for p in range(1, NP, 4):                               # no spare block here, and one block of the host is retired
+        plane(t, p, 0)
+        m.f[p][3].state = BAD
+        m.e[3, p].empty(retired=1)
+    await t.start()
+    def page(b, p):
+        e = m.e[b, p]
+        return 0 if e.blank or e.failed or e.next == PAGES else e.next
+    for op in (SWAP, CLEAR, LETGO, ERASE) * 2:
+        planes, late = r.sample(range(NP), NP // 2), []
+        await t.change(keep=0)
+        for p in planes:
+            for b in range(4):
+                for _ in range(r.randrange(4)):
+                    await t.write(b, p, page(b, p))
+        await t.change(keep=1)
+        for p in planes:
+            for b in range(4):
+                for g in range(r.choice((0, 0, 1, 2))):
+                    await t.write(b, p, g)
+                if r.random() < 0.1:
+                    await t.write(b, p, page(b, p), fail=1)
+            zero = False                                    # one page 0 in a plane
+            for b in r.sample(range(4), 2):
+                g = 0 if r.random() < 0.5 else page(b, p)
+                if (g or not zero) and (await t.question(OPEN, b, p, g))[0] == 0:
+                    late.append((b, p, g))
+                    zero |= g == 0
+        await t.job_done(op, 0, 1, 3, wait=False)
+        r.shuffle(late)
+        for b, p, g in late:
+            await t.cycle(r.randrange(80))
+            t.ask(FAIL if r.random() < 0.1 else DONE, b, p, g)
+        await t.until(lambda: op in t.done, "ad_done", 60000)
+        expect(t.done[op][0], 0, "status")
+        await t.rest()
+        await t.read_all(planes)
     said(t)
 
 
 @cocotb.test()
 async def bad_blocks_with_data(dut):
     """A block that has failed still holds the pages before the failure. A Secure Erase of other zones must leave them."""
-    t = Bench(dut, wls=1, keep=0)
+    t = Bench(dut, wls=1, keep=0, lost_limit=3)
     m = t.m
+    plane(t, 2, 0)
     await t.start()
     await t.fill(0, 1)
     await t.fill(7, 1, 4)
@@ -413,7 +491,112 @@ async def bad_blocks_with_data(dut):
     t.erased.clear()
     expect(await t.job_done(ERASE, zones=1), 0, "Secure Erase of zone 0")
     need((1, n) in t.erased, "a bad block with old data was not erased")
+    # plane 2: a block with old data is given up at the page 0 of its new owner, because too many of its pages are lost
+    await t.fill(0, 2, 2)
+    await lost(t, 0, 2, 0, 1)
+    expect(await t.job_done(SWAP, 0, 1), 0, "swap")
+    expect(m.e[2, 2].phys, 0, "physical block")
+    await t.change(lost_limit=2)
+    expect(await t.write(2, 2, 0), 8, "no block left")
+    expect(m.f[2][0].state, BAD, "the block that was given up")
+    t.erased.clear()
+    expect(await t.job_done(ERASE, zones=(1 << ZONES) - 1), 0, "Secure Erase")
+    need((2, 0) in t.erased, "a block that was given up with old data was not erased")
     await t.rest()
+
+
+@cocotb.test()
+async def read_too_often_too_late(dut):
+    """The report about a block that was read too often waits so long that the block has changed hands: nobody is marked for it."""
+    t = Bench(dut, wls=1, keep=0, rd_limit=9)
+    m = t.m
+    await t.start()
+    for b, p in ((0, 1), (0, 3), (1, 3), (0, 5), (1, 5), (0, 7)):
+        await t.fill(b, p, 2)
+    def read(b, p, times):
+        t.evq[p & 1].extend([(b, p, m.e[b, p].phys)] * times)
+    old = m.e[0, 1].phys
+    expect((await t.question(OPEN, 0, 1, 0))[0], 0, "OPEN of page 0")
+    t.lv_take = lambda: 0                                   # the log takes nothing: after three events the engine stands still
+    for b, p in ((0, 3), (1, 3), (0, 5)):
+        read(b, p, 10)
+    await t.until(lambda: sum(e.over for e in m.e.values()) == 3, "three blocks that were read too often")
+    read(0, 1, 10)
+    await t.until(lambda: not any(t.evq), "reads")
+    await t.cycle(WAIT_EV + 20)
+    need(m.e[0, 1].phys == old and not m.e[0, 1].over, "the engine should stand still")
+    t.ask(DONE, 0, 1, 0)
+    await t.cycle(20)
+    t.lv_take = lambda: 1
+    await t.rest()
+    need(m.e[0, 1].phys != old and m.f[1][old].reads == 10 and not m.e[0, 1].over, "block 0.1 has moved")
+    expect(m.count.get("read too often, the block has moved on"), 1, "reports about a block that has moved on")
+    said(t)
+
+
+@cocotb.test()
+async def page_0_beside_an_erase(dut):
+    """The block that a Secure Erase has in hand is not taken for a page 0, whoever it belongs to."""
+    t = Bench(dut, wls=1, keep=0)
+    m, held, hold = t.m, [], {(1, NB), (2, 2), (3, 2)}
+
+    def er_go(p, n):
+        held.append((p, n)) if (p, n) in hold else t.ed_todo.append((t.k + 20, p, 0))
+    t.er_go = er_go
+    for p, spares in ((1, 2), (2, 0), (3, 1)):
+        plane(t, p, spares)
+    m.f[1][NB + 1].pec = 50
+    await t.start()                                         # from here on every block may hold old data
+    await t.fill(0, 1, 2)
+    await t.fill(1, 3, 2)
+    await t.job_done(ERASE, zones=2, wait=False)
+    await t.until(lambda: len(held) == len(hold), "erases of these blocks")
+    # plane 1: the free block with the fewest cycles is not there
+    expect(await t.write(0, 1, 0), 0, "page 0")
+    expect(m.e[0, 1].phys, NB + 1, "physical block")
+    # plane 2: it is the block's own one, and there is no other
+    expect(await t.write(2, 2, 0), 4, "page 0 of a block that is being erased")
+    # plane 3: the same with a spare block. The one that is being erased is free then, but still not to be had
+    await t.fill(2, 3, 2)
+    expect((m.e[2, 3].phys, m.f[3][2].state), (NB, FREE), "new block, state of the old one")
+    expect(await t.write(1, 3, 0), 0, "page 0")
+    expect(m.e[1, 3].phys, 1, "physical block")
+    t.ed_todo.extend((t.k + 1 + p, p, 0) for p, _ in held)
+    hold.clear()
+    await t.until(lambda: ERASE in t.done, "end of the Secure Erase", 60000)
+    expect(t.done[ERASE][0], 0, "Secure Erase")
+    await t.fill(2, 2, 2)
+    await t.read_all([1, 2, 3])
+    await t.rest()
+    said(t)
+
+
+@cocotb.test()
+async def write_path_out_of_order(dut):
+    """Mistakes of the write path. They get their answer and do no harm to the tables, nor to the pages that are under way."""
+    t = Bench(dut, wls=1, keep=1)
+    m = t.m
+    await t.start()
+    await t.fill(0, 1, 3)
+    await t.fill(1, 1, 2)
+    await t.fill(2, 1, 2)
+    dut.misuse.value, m.strict = 1, False
+    for op, g in ((DONE, 3), (DONE, 0), (FAIL, 3), (ERFAIL, 0)):
+        expect((await t.question(op, 0, 1, g))[:2], (6, 1), "report without a page")
+    expect((await t.question(OPEN, 0, 1, 3))[0], 0, "OPEN of page 3")
+    expect((await t.question(OPEN, 0, 1, 3))[:2], (6, 1), "OPEN of page 3 for the second time")
+    expect((await t.question(OPEN, 0, 1, 0))[:2], (6, 1), "OPEN of page 0 while page 3 is under way")
+    expect((await t.question(DONE, 0, 1, 3))[0], 0, "DONE of page 3")
+    expect((await t.question(OPEN, 1, 1, 0))[0], 0, "OPEN of page 0")
+    expect((await t.question(OPEN, 2, 1, 0))[:2], (4, 0), "OPEN of another page 0 in the same plane")
+    await t.read_all([1])
+    expect((await t.question(DONE, 1, 1, 0))[0], 0, "DONE of page 0")
+    expect((await t.question(OPEN, 2, 1, 2))[:2], (6, 2), "OPEN of page 2 behind a page 0 that was refused")
+    dut.misuse.value, m.strict = 0, True
+    await t.fill(2, 1)
+    await t.read_all([1])
+    await t.rest()
+    said(t)
 
 
 @cocotb.test()
@@ -448,7 +631,7 @@ async def counters(dut):
     """Reads at full rate on both core-die channels, counted exactly; the limit; the largest value."""
     t = Bench(dut, rd_limit=100)
     m, r = t.m, t.rng
-    full = 0xFFFFF
+    full = FULL
     m.f[4][2].reads, m.f[5][3].reads = full - 3, full
     await t.start()
     await t.fill(2, 4, 2)                                   # sets the count back to 0
@@ -497,7 +680,39 @@ async def counters(dut):
         t.evq[0].append((1, 6, n))
     await t.until(lambda: not any(t.evq), "ev_ready")
     await t.rest()
-    expect(m.f[6][n].reads, full, "reads at the end of the scale")
+    expect(m.f[6][n].reads, full - 63 + 4, "reads behind the end of the scale")
+
+
+@cocotb.test()
+async def reported_at_the_end_of_the_scale(dut):
+    """A block is written again with KEEP while the host reads it all the time, and that takes long: the new physical block has
+    been read more than 2**20 times before its last page is there. The host still has to hear that it wants a refresh."""
+    t = Bench(dut, keep=1, rd_limit=1 << 19)
+    m, (b, p) = t.m, (1, 6)
+    await t.start()
+    await t.fill(b, p)
+    for g in range(3):
+        expect(await t.write(b, p, g), 0, "rewrite")
+    await t.rest()                                          # two seconds of reads: by way of the tables
+    t.inp["own"] = 1
+    await t.cycle(3)
+    n = m.e[b, p].phys
+    m.f[p][n].reads = FULL - 65
+    t.load()
+    await t.until(lambda: not t.tb, "writes of the tables")
+    await t.walk()
+
+    async def read(times):
+        t.evq[0].extend([(b, p, n)] * times)
+        await t.until(lambda: not any(t.evq), "ev_ready")
+        await t.rest()
+    await read(100)
+    expect(m.e[b, p].over, 1, "reported during the rewrite")
+    for g in range(3, PAGES):
+        expect(await t.write(b, p, g), 0, "rewrite")
+    expect((m.e[b, p].phys, m.e[b, p].keep, m.e[b, p].over), (n, 0, 0), "the rewrite is complete")
+    await read(64)
+    expect(m.e[b, p].over, 1, f"over, after {m.f[p][n].reads} reads and more")
 
 
 @cocotb.test()
@@ -516,8 +731,56 @@ async def full_rate_looks(dut):
 
 
 @cocotb.test()
+async def lost_once_more(dut):
+    """Whoever reads a lost page again does not make the block any worse. With new contents in it the same page counts again."""
+    t = Bench(dut, wls=2, keep=0, lost_limit=3)             # rewrites stay in place
+    m = t.m
+    await t.start()
+    for b, p in ((1, 2), (4, 2), (1, 3)):
+        await t.fill(b, p)
+    count = lambda b, p: m.f[p][m.e[b, p].phys].lost
+    await lost(t, 1, 2, 5, 5, 5)
+    expect(count(1, 2), 1, "one page, read three times")
+    await lost(t, 1, 3, 5)
+    await lost(t, 1, 2, 5)
+    expect((count(1, 3), count(1, 2)), (1, 1), "a page of another plane, and the first one again")
+    await lost(t, 4, 2, 5)
+    expect(count(4, 2), 1, "the same page of another block")
+    await lost(t, 1, 2, 6)
+    expect(count(1, 2), 2, "another page of the block")
+    await t.fill(4, 2)
+    await lost(t, 1, 2, 6)
+    expect(count(1, 2), 2, "once more, behind a rewrite of another block")
+    await t.fill(1, 2)
+    await lost(t, 1, 2, 6)
+    expect(count(1, 2), 3, "the same page of the new contents")
+    await t.rest()
+    await t.read_all([2, 3])
+
+
+@cocotb.test()
+async def lost_pages_all_at_once(dut):
+    """More of them than the list to the engine holds. Some are not counted then, no block is harmed."""
+    t = Bench(dut, wls=1, lost_limit=1)
+    m = t.m
+    await t.start()
+    for p in range(NP):
+        for b in range(NB):
+            await t.fill(b, p, 1)
+    for b in range(NB):
+        for p in range(NP):
+            lose(t, b, p, 0)
+    await t.until(lambda: not any(t.ue_q), "lost pages")
+    await t.rest()
+    n = sum(x.lost for f in m.f for x in f[:NX])
+    need(16 < n < NB * NP, f"{n} of {NB * NP} lost pages counted: the list was never full")
+    await t.read_all()
+    said(t)
+
+
+@cocotb.test()
 async def lost_at_any_moment(dut):
-    """The last lost page of a block that has no spare, in every cycle around OPEN and DONE of its page 0 and its page 1."""
+    """A block becomes weak (limit: one lost page) in every cycle around OPEN and the report of its page 0 and its page 1; no spare block."""
     for wls, keep in ((1, 0), (2, 0), (1, 1)):
         t = Bench(dut, wls=wls, keep=keep, lost_limit=1)
         m = t.m
@@ -543,12 +806,15 @@ async def lost_at_any_moment(dut):
                 if ans[0][0] == 0:
                     await t.cycle(WAIT_EV)
                     ans.clear()
-                    t.ask(DONE, b, p, g, lambda *a: ans.append(a))
+                    op = t.rng.choice((DONE, DONE, FAIL, FAIL if g else ERFAIL))
+                    t.ask(op, b, p, g, lambda *a: ans.append(a))
                     for k in range(30):
                         if k == d // 2 % 30:
                             lose(t, b, p, g)
                         await t.cycle()
                     await t.until(lambda: ans, "wa_valid")
+                    if op == ERFAIL and ans[0][0] == 0:     # there is another block for it
+                        await t.question(DONE, b, p, 0)
                 d += 1
         await t.read_all()
         await t.rest()
@@ -578,8 +844,11 @@ async def resets(dut):
     t.settings(**anything(t.rng))
     await t.start()
     f = Traffic(t, write=0.15, jobs=0.002, fail=0.05, erfail=0.15)
+    steps = [s for s in STEPS if s[:2] != "W_"]             # all but those of the walk
     for _ in range(12):
-        await f.run(t.rng.randrange(300, 1500))
+        await f.run(t.rng.randrange(200, 800))
+        step = t.rng.choice(steps)                          # the reset comes right behind this step, if it comes about
+        await f.run(1000, until=lambda: STEPS[t.out("st")] == step)
         await t.reset()
         f.clear()
         await t.read_all()

@@ -113,5 +113,9 @@ module fp4_quant #(
             q[4*i +: 4] <= {s5[i] && c != '0, c};
         end
     end
+
+    if (N < 8 || N != 1 << $clog2(N)) begin : g_size
+        $error("size not supported");
+    end
 endmodule
 `default_nettype wire

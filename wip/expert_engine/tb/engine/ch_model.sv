@@ -4,8 +4,9 @@
 //   input of gate and up   {1, layer, token, word}
 //   input of down          {2, layer, expert, token, word}
 `default_nettype none
-module ch_model import eng_pkg::*; #(parameter int NCH = 2, parameter int CH = 0, parameter int ROWS = 4, parameter int PART_LG = 6) (
+module ch_model import eng_pkg::*; #(parameter int NCH = 2, parameter int ROWS = 4, parameter int PART_LG = 6) (
     input  wire               clk,
+    input  wire  [3:0]        cfg_ch,                       // number of this channel
     input  wire               rst_n,
     input  wire               load,                         // reference choices have been written
     input  wire  [E_W:0]      cfg_nf, cfg_nr,
@@ -51,6 +52,7 @@ module ch_model import eng_pkg::*; #(parameter int NCH = 2, parameter int CH = 0
     output logic              o_valid,                      // the sum of a token is complete
     output logic [31:0]       n_stop, n_store, n_live, n_job, n_err
 );
+    /* verilator no_inline_module */            // the channels share one piece of code, or 16 of them take long to build
     localparam int NP = 1 << PART_LG;
     typedef struct {
         int kind, layer, e;                     // the part
@@ -83,7 +85,7 @@ module ch_model import eng_pkg::*; #(parameter int NCH = 2, parameter int CH = 0
 
     function automatic void fail(input string s);
         err = err + 1;
-        if (err < 10) $error("channel %0d: %s", CH, s);
+        if (err < 10) $error("channel %0d: %s", int'(cfg_ch), s);
     endfunction
     logic [31:0] rnd;                           // own generator: a run can be repeated alone
     function automatic int random(input int below);
@@ -124,7 +126,7 @@ module ch_model import eng_pkg::*; #(parameter int NCH = 2, parameter int CH = 0
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            a_ptr = 0; s_ptr = 0; f_ptr = 0; used = 0; s_grp = 0; s_left = 0; s_mode = 0; j_grp = 0; k = 0; err = 0; rnd = cfg_seed ^ (32'h9E3779B9 * (CH + 1));
+            a_ptr = 0; s_ptr = 0; f_ptr = 0; used = 0; s_grp = 0; s_left = 0; s_mode = 0; j_grp = 0; k = 0; err = 0; rnd = cfg_seed ^ (32'h9E3779B9 * (int'(cfg_ch) + 1));
             for (int i = 0; i < 2; i++) begin run[i].left = 0; out[i].delete(); end
             for (int i = 0; i < NQ; i++) done[i] = 0;
             for (int i = 0; i < (1 << (ID_W+1)); i++) begin pw[i] = -1; pn[i] = 0; end
@@ -258,7 +260,7 @@ module ch_model import eng_pkg::*; #(parameter int NCH = 2, parameter int CH = 0
                     end
                 end else if (!g_valid || g_ready) begin
                     automatic res_t o = out[g].pop_front();
-                    automatic int b = o.grp * NCH + CH;
+                    automatic int b = o.grp * NCH + int'(cfg_ch);
                     g_valid <= 1'b1;
                     g_lane  <= 2'(b);
                     g_q     <= Q_W'(o.q);

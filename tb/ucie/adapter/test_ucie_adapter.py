@@ -372,6 +372,18 @@ async def last_flits(link):
         await link.cycles(2500)
         c = await link.quiet()
         assert c[0]["replays"] == 1 and c[0]["retrains"] == 0, c
+    for i in range(4):                                      # and the repeat loses its last flit: the others are answered all the same
+        n = rng.randint(2, 40)
+        write_plan(0, {2 * n - 1: (LOSE, 0)})
+        write_plan(1, {})
+        await link.reset(cfg_lat=8, plan_on=1, cfg_lose=(0, share(1)))
+        await link.up()
+        link.push((n, 0))
+        await link.cycles(100)
+        link.set(cfg_lose=0)
+        await link.cycles(2500)
+        c = await link.quiet()
+        assert c[0]["replays"] == 1 and c[0]["repeated"] == n and c[0]["retrains"] == 0, (n, c)
 
 
 @test

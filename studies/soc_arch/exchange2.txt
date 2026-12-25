@@ -1,14 +1,14 @@
 tokens/s against one copy without any detour, geometric mean at 8K, 32K, 114K, 294K; then the use of the flash at 8K / 114K of some models: deepseek-v4.1-flash, minimax-m4, deepseek-v4-pro, deepseek-v3.2, glm-5.4, glm-5.3-flash, deepseek-v4-flash
-1 copy, only what crosses waits in HBM                           -0.6   -0.5   -0.2   -0.2 | 0.91/0.88  0.96/0.96  0.94/0.91  0.70/0.78  0.62/0.84  0.53/0.52  0.64/0.54
-1 copy, crossing + queries                                       -0.8   -0.7   -0.3   -0.2 | 0.90/0.87  0.96/0.96  0.94/0.91  0.70/0.78  0.61/0.84  0.53/0.52  0.64/0.54
+1 copy, only what crosses waits in HBM                           -0.6   -0.5   -0.3   -0.2 | 0.91/0.88  0.96/0.96  0.94/0.91  0.70/0.78  0.62/0.84  0.53/0.52  0.64/0.54
+1 copy, crossing + queries                                       -0.7   -0.7   -0.3   -0.2 | 0.90/0.87  0.96/0.96  0.94/0.91  0.70/0.78  0.61/0.84  0.53/0.52  0.64/0.54
 1 copy, crossing + queries + own operands                        -1.1   -0.9   -0.5   -0.3 | 0.88/0.86  0.96/0.96  0.93/0.91  0.69/0.78  0.61/0.83  0.53/0.52  0.64/0.54
-1 copy, crossing + queries + own results                         -1.0   -0.9   -0.4   -0.3 | 0.89/0.87  0.96/0.96  0.93/0.91  0.69/0.78  0.61/0.83  0.53/0.52  0.64/0.54
-1 copy, crossing + queries + own results + attention results     -1.4   -1.1   -0.6   -0.4 | 0.87/0.85  0.96/0.96  0.92/0.90  0.68/0.78  0.60/0.82  0.53/0.52  0.64/0.54
-1 copy, everything                                               -1.8   -1.5   -0.8   -0.5 | 0.86/0.84  0.96/0.96  0.90/0.89  0.67/0.78  0.59/0.82  0.53/0.52  0.64/0.54
-2 copies, nothing                                                -0.0   -0.9   -3.8   -5.0 | 0.93/0.90  0.96/0.96  0.96/0.91  0.70/0.80  0.64/0.86  0.53/0.52  0.64/0.54
+1 copy, crossing + queries + own results                         -1.0   -0.9   -0.5   -0.3 | 0.89/0.87  0.96/0.96  0.93/0.91  0.69/0.78  0.61/0.83  0.53/0.52  0.64/0.54
+1 copy, crossing + queries + own results + attention results     -1.4   -1.2   -0.6   -0.4 | 0.87/0.85  0.96/0.96  0.92/0.90  0.68/0.78  0.60/0.82  0.53/0.52  0.64/0.54
+1 copy, everything                                               -1.8   -1.5   -0.8   -0.6 | 0.86/0.84  0.96/0.96  0.90/0.89  0.67/0.78  0.59/0.82  0.53/0.52  0.64/0.54
+2 copies, nothing                                                +0.0   -0.9   -3.8   -5.0 | 0.93/0.90  0.96/0.96  0.96/0.91  0.70/0.80  0.64/0.86  0.53/0.52  0.64/0.54
 2 copies, queries                                                -0.2   -1.0   -3.9   -5.1 | 0.92/0.89  0.96/0.96  0.95/0.91  0.70/0.80  0.63/0.86  0.53/0.52  0.64/0.54
-2 copies, queries + results                                      -1.1   -1.8   -4.2   -5.3 | 0.88/0.86  0.96/0.96  0.93/0.91  0.69/0.80  0.61/0.84  0.53/0.52  0.64/0.54
+2 copies, queries + results                                      -1.0   -1.8   -4.2   -5.3 | 0.88/0.86  0.96/0.96  0.93/0.91  0.69/0.80  0.61/0.84  0.53/0.52  0.64/0.54
 2 copies, everything                                             -1.4   -2.1   -4.4   -5.4 | 0.87/0.85  0.96/0.96  0.92/0.90  0.68/0.80  0.60/0.84  0.53/0.52  0.64/0.54
-better of '1 copy, crossing + queries' and '2 copies, queries'                                                             -0.2   -0.2   -0.2   -0.1 | 0.92/0.89  0.96/0.96  0.95/0.91  0.70/0.78  0.63/0.84  0.53/0.52  0.64/0.54 | two copies win for [24, 22, 9, 3] of [34, 34, 34, 22]
-better of '1 copy, everything' and '2 copies, everything'                                                                  -1.4   -1.2   -0.7   -0.5 | 0.87/0.85  0.96/0.96  0.92/0.90  0.68/0.78  0.60/0.82  0.53/0.52  0.64/0.54 | two copies win for [26, 22, 9, 3] of [34, 34, 34, 22]
-better of '1 copy, crossing + queries + own results + attention results' and '2 copies, queries + results'                 -1.1   -0.8   -0.5   -0.4 | 0.88/0.86  0.96/0.96  0.93/0.91  0.69/0.78  0.61/0.82  0.53/0.52  0.64/0.54 | two copies win for [25, 20, 10, 2] of [34, 34, 34, 22]
+better of '1 copy, crossing + queries' and '2 copies, queries'                                                             -0.2   -0.2   -0.2   -0.1 | 0.92/0.89  0.96/0.96  0.95/0.91  0.70/0.78  0.63/0.84  0.53/0.52  0.64/0.54 | two copies win for [25, 22, 9, 3] of [34, 34, 34, 22]
+better of '1 copy, everything' and '2 copies, everything'                                                                  -1.4   -1.2   -0.7   -0.5 | 0.87/0.85  0.96/0.96  0.92/0.90  0.68/0.78  0.60/0.82  0.53/0.52  0.64/0.54 | two copies win for [26, 22, 10, 3] of [34, 34, 34, 22]
+better of '1 copy, crossing + queries + own results + attention results' and '2 copies, queries + results'                 -1.0   -0.9   -0.5   -0.4 | 0.88/0.86  0.96/0.96  0.93/0.91  0.69/0.78  0.61/0.82  0.53/0.52  0.64/0.54 | two copies win for [25, 21, 11, 3] of [34, 34, 34, 22]

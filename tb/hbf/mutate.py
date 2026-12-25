@@ -87,6 +87,8 @@ BUGS = [  # name, file, text with the part to be broken between the marks, what 
     ("commands taken when shut", "hbf_rd_sense.sv", "assign shut = «&still»;", "1'b0"),
     ("wrong block counted", "hbf_rd_sense.sv", "ev_block <= {sn_row[«sn_g»][", "2'd0"),
     ("lost page reported twice", "hbf_rd_fill.sv", "= |unc && «!(bad && dq_tag[4:0] != '0)»;", "1'b1"),
+    ("words behind a failed one keep a good status", "hbf_rd_fill.sv", "dq_uecc[i] || «lost» ?", "1'b0"),
+    ("other half of the failed pair keeps a good status", "hbf_rd_fill.sv", "assign lost      = «bad_nx» &&", "bad && dq_tag[4:0] != '0"),
     ("threshold off by one", "hbf_rd_fill.sv", "«dq_ncorr[i] >= cfg_cecc_thr» &&", "dq_ncorr[i] > cfg_cecc_thr"),
     ("latch freed a beat early", "hbf_rd_fill.sv", "assign last = «&beat» && !hole;", "beat == 5'd30"),
     ("lost page told with the plane of the other half", "hbf_rd_fill.sv", "ue_page   = {f.row, f.b[PL_LG-2:1], «f.h», ch};", "!f.h"),

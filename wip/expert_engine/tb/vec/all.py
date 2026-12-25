@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every run behind the numbers in results/vec_*.json, in the right order, one at a time.
 
-  python tb/vec/all.py            tests in all sizes, then accuracy.py and performance.py
+  python tb/vec/all.py            tests in all sizes, then check_ref.py, accuracy.py and performance.py
   python tb/vec/all.py norm ...   only these test sets
 
 Writes results/vec_tests.json. The sizes other than the default ones leave their measurements in the
@@ -17,8 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RES = Path(os.environ.get("RESULTS", ROOT / "results"))
 BUILD = Path(os.environ.get("BUILD_ROOT", ROOT / "build/vec"))
-RUNS = [("fn", ""), ("expert", "ROWS=4"), ("swiglu", ""), ("norm", ""), ("norm", "AW=7"), ("topk", ""), ("topk", "K=16"), ("topk", "K=32"),
-        ("router", ""), ("router", "EXPERTS=40 TOK_W=4 ROWS=4"), ("router", "EXPERTS=64 TOK_W=5 ROWS=8")]
+# The last size of a unit has every width and queue different from the default, the queues too short for full speed.
+RUNS = [("fn", ""), ("expert", "ROWS=4"), ("swiglu", ""), ("swiglu", "SB_W=9 Q_LG=2"),
+        ("norm", ""), ("norm", "AW=7"), ("norm", "AW=8 GAW=11 VW=6 TAG_W=3 POS_W=17 FW=32 BANK_LG=1 Q_LG=2"),
+        ("topk", ""), ("topk", "K=16"), ("topk", "K=32"), ("topk", "K=64 BN_W=12 TAG_W=3 Q_LG=3"),
+        ("router", ""), ("router", "EXPERTS=40 TOK_W=4 ROWS=4"), ("router", "EXPERTS=64 TOK_W=5 ROWS=8"), ("router", "EXPERTS=72 TOK_W=3 ROWS=2")]
 
 
 def bench(kind, params):
@@ -54,7 +57,7 @@ def main():
     file.write_text(json.dumps(dict(command="python tb/vec/all.py", **count, runs=runs), indent=1) + "\n")
     print(count)
     if not kinds:
-        for script in ("accuracy.py", "performance.py"):
+        for script in ("check_ref.py", "accuracy.py", "performance.py"):
             subprocess.run([sys.executable, str(ROOT / "tb/vec" / script)], check=True, stdout=subprocess.DEVNULL)
     sys.exit(bool(count["failed"]))
 

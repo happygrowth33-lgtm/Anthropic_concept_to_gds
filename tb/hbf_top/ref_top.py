@@ -4,6 +4,9 @@ Everything is said with times. A page has a history of contents (class Was); eac
 on, at the earliest, and by reads accepted until `last`, at the latest. A write that is under way (class Unit) can be
 seen, too: pieces that have arrived with their data, the others as 0xA (5.4.3 of the specification). A beat of a read
 that was accepted at t0 and delivered at t1 has to show something that was possible in between.
+
+Order of a read behind a write to its page (hbf_route.sv): at the port of the write it holds from the cycle in which the
+write command was accepted; between two ports only from the answer to the write on, as in AXI. So `last` counts per port.
 """
 from collections import defaultdict, deque
 
@@ -11,17 +14,17 @@ OK, ADDR, BUSY, FIELD, UECC, CECC, RETRY, ERASED, RETIRED, SEVERE, PENDW = range
 W_OVER, W_FIELD, W_MANY, W_TIME, W_ORDER, W_PROG, W_SPARE, W_SEVERE, W_VENDOR = 2, 3, 4, 5, 6, 7, 8, 9, 13   # BUSER[5:2]
 FAR = 1 << 60
 ZERO = "0" * 128
-PIPE = 40           # cycles a write command may need from the port to the look-up of the reads
 SETTLE = 200        # and its data to the buffer from which reads get them
 
 
 class Read:
-    """One read command; `beats` = [(time, last, resp, info, status, data)]."""
-    __slots__ = "p", "id", "addr", "len", "user", "gap", "t", "beats", "want"
+    """One read command; `beats` = [(time, last, resp, info, status, data)]. want: status or (status, info) of every beat,
+    without it the memory says what is right; some: (status, info) that at least one beat has to show, the others are right."""
+    __slots__ = "p", "id", "addr", "len", "user", "gap", "t", "beats", "want", "some"
 
-    def __init__(self, p, id, addr, len=0, user=0, gap=0, want=None):
+    def __init__(self, p, id, addr, len=0, user=0, gap=0, want=None, some=None):
         self.p, self.id, self.addr, self.len, self.user, self.gap = p, id, addr, len, user, gap
-        self.t, self.beats, self.want = None, [], want
+        self.t, self.beats, self.want, self.some = None, [], want, some
 
 
 class Write:
@@ -39,6 +42,7 @@ class Unit:
     def __init__(self, page, data, want=None):
         self.page, self.data, self.cmds, self.want = page, data, [], want
         self.again = None                                       # an earlier try whose fate the host does not know
+        self.number = None                                      # for the players of the bench, which count the open pages
 
     def settle(self):
         """Times and status, once the log has been read."""
@@ -52,7 +56,13 @@ class Unit:
         ends = [c.end for c in begun if c.end is not None]
         self.end = max(ends) if begun and len(ends) == len(begun) else None      # the host knows: only then it is over
         self.first_end = min(ends, default=None)
+        self.begun = [min((c.t for c in begun if c.p == p), default=None) for p in range(4)]     # first command at each port
         self.status = {(c.status, c.info) for c in begun if c.status is not None}
+
+
+    def known(self):
+        """From when on a read has to see this page: per port, see above."""
+        return [self.end if t is None else t for t in self.begun]
 
 
 class Was:
@@ -61,11 +71,16 @@ class Was:
     __slots__ = "what", "first", "last", "data"
 
     def __init__(self, what, first, data=None):
-        self.what, self.first, self.last, self.data = what, first, FAR, data
+        self.what, self.first, self.last, self.data = what, first, [FAR] * 4, data
+
+    def until(self, last):
+        """Reads that are accepted later do not see it any more; last: one time or one per port."""
+        last = last if isinstance(last, list) else [last] * 4
+        self.last = [min(a, max(b, self.first)) for a, b in zip(self.last, last)]
 
     def __repr__(self):
         what = self.what if isinstance(self.what, str) else f"data {self.what[0][:8]}"
-        return f"<{what} {self.first}..{'' if self.last == FAR else self.last}>"
+        return f"<{what} {self.first}..{'' if self.last == [FAR] * 4 else self.last}>"
 
 
 class Block:
@@ -90,12 +105,12 @@ class Memory:
         return (block >> self.pl) << self.pl + self.bl | n << self.pl | block & (1 << self.pl) - 1
 
     def set(self, page, what, first, last, data=None):
-        """From `first` on at the earliest, for every read that is accepted after `last`."""
+        """From `first` on at the earliest, for every read that is accepted after `last` (one time or one per port)."""
         h = self.was[page]
         if h[-1].what is what or h[-1].what == what and isinstance(what, str):
             return
         for w in h:
-            w.last = min(w.last, max(last, w.first))
+            w.until(last)
         h.append(Was(what, first, data))
 
     def show(self, block, n, first, last):
@@ -118,7 +133,7 @@ class Memory:
         b.next = n + 1
         if b.next == self.pages:
             b.old = None
-        self.set(u.page, u.data, u.t0, u.t0 + PIPE)
+        self.set(u.page, u.data, u.t0, u.known())
         if n == 0:
             for k in range(1, self.pages):
                 self.show(block, k, u.full, u.end)
@@ -136,7 +151,7 @@ class Memory:
             if n and n == b.next and not b.old:                 # the page itself is half written now
                 self.set(u.page, "noise", u.full, u.end, u.data)
                 return
-        before.last = min(before.last, max(u.t0 + PIPE, before.first))
+        before.until(u.known())
         w = Was(before.what, max(u.came.values(), default=u.t0), before.data)
         h.append(w)
 
@@ -172,8 +187,8 @@ class Memory:
         self.block[block] = Block()
 
     # ------------------------------------------------------------ checks
-    def beat(self, page, k, t0, t1, info, status, data, soft=()):
-        """None if this beat of a page may look like that, or a text."""
+    def beat(self, p, page, k, t0, t1, info, status, data, soft=()):
+        """None if this beat of a page may look like that at port p, or a text."""
         for u in self.open.get(page, ()):
             if u.t0 > t1 or u.end is not None and u.end < t0:
                 continue
@@ -183,7 +198,7 @@ class Memory:
             if status == PENDW and came > t0 - SETTLE and data == ZERO:
                 return None
         for w in reversed(self.was[page]):
-            if w.first > t1 or w.last < t0:
+            if w.first > t1 or w.last[p] < t0:
                 continue
             if w.what == "blank":
                 if status == ERASED and data == ZERO:
@@ -196,7 +211,7 @@ class Memory:
                     return None
             elif status in (OK, *soft) and data == w.what[k]:
                 return None
-        return (f"page {page:x} beat {k}, read at {t0}, answered at {t1}: status {status:x}/{info}, data {data[:16]}..{data[-8:]}; "
+        return (f"page {page:x} beat {k}, read at port {p} at {t0}, answered at {t1}: status {status:x}/{info}, data {data[:16]}..{data[-8:]}; "
                 f"history {self.was[page][-4:]}, writes {[(u.t0, u.end, u.came.get(k), sorted(u.status)) for u in self.open.get(page, ())][-3:]}")
 
 

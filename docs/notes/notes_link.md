@@ -18,7 +18,7 @@ AoU, not the HBF profile. Our 14-bit IDs and 3-bit responses travel in its free 
 | 1 | UCIe-A x64, 32 GT/s, 256 B/ns raw per direction | Table 2, l. 582-586 | FDI 256 B x 1 GHz |
 | 2 | Interface efficiency 75 % = 192 GB/s; "188 GB/s" in 5.1.2.3 | l. 588-589; l. 1216 | 219.4 GB/s measured |
 | 3 | Flit format 6, latency-optimised 256 B with optional bytes, streaming | 5.1.1.3 l. 1008-1014, ch. 6 l. 3345 | met by the core |
-| 4 | Four AXI ports per UCIe module, about 1000 MHz, 64 GB/s each | 5.1.2.3 option 3, l. 1260-1266 | met |
+| 4 | Four AXI ports per UCIe module, about 1000 MHz, 64 GB/s each | 5.1.2.3 option 3, l. 1260-1266 | met in simulation; clock of the core not proven |
 | 5 | Signals and widths: ID 14, address 36, length 8, user 9, data 512, resp 3 | Tables 10/11, l. 2075-2200 | met at our ports |
 | 6 | `irq`, 1 bit, base die to NPU | Table 11, row 1 | **no path in the core** |
 | 7 | Independent flow control per AXI channel | ch. 6 l. 3359, 5.2.1 l. 1320-1330 | met, tested per channel |
@@ -48,9 +48,12 @@ AoU, not the HBF profile. Our 14-bit IDs and 3-bit responses travel in its free 
 - AXI: `[PORTS-1:0][w-1:0]` arrays `ar_ r_ aw_ w_ b_` with the names of `rtl/m4_slice.sv`; plus `r_resp[2:0]`, `r_last`, `w_last`.
   Strobes, size and burst type do not exist (width 0 in table 11): every beat is 64 bytes, every burst INCR and inside one 4 KiB page.
 - FDI: `pl_*`/`lp_*` with the UCIe names, 2048-bit data, one flit per cycle; `pl_flit_cancel` one cycle after a broken flit.
+  One path runs from input to output without a register, in the open core (`AOU_TX_FDI_IF.sv` l. 91, 119-120, found by reading): from
+  `pl_state_sts` to `lp_valid` and `lp_irdy`. The core is unmodified, so the adapter has to send its state from registers.
 - `link_ready` (traffic may start; requests wait before that), `link_down` (lost, sticky, reset both ends), `link_error`.
 - `csr_valid` held until `csr_ready`, 16-bit byte address, 32-bit data; registers in the upstream MAS chapter 7.
-- One clock for AXI and FDI (1 GHz). `rst_n` asynchronous; both dies have to be reset after a link loss.
+- One clock for AXI and FDI (1 GHz). `rst_n` asynchronous. After `link_down` both ends have to be reset, and with the NPU end its four
+  `hbf_rd_lane`: a lane frees a page only when its last beat has arrived, and those of the lost link never come.
 
 ## The open core, as found
 | Question | Answer | Where |
@@ -84,7 +87,7 @@ Reproduce with `export PATH=$S/eda/bin:$PATH BUILD_ROOT=$S/build/link JOBS=1`, t
 | Bytes used, NPU to base die | 0.24 % for the requests, but **a flit in every cycle** to return credits; `CREDIT_GAP=1` halves the flits at the same speed, 7 is too few (75.5 GB/s) |
 | Latency added to a read | 44 cycles idle, 22 of them wire (24 with 1 cycle of wire); under full load the data take 26 instead of 23 cycles |
 | Wire latency 5/11/20/30/40/60/83 | 219.4 up to 30, then 182.5/130.5/96.7 with 960 granules of buffer; with 480: 219.4 up to 11, 156.7 at 20 |
-| Read buffer needed per port | 24 x wire latency + 158 granules of 5 bytes (calculated from the credit left in those runs) |
+| Read buffer needed per port | 24 x wire latency + 158 granules of 5 bytes (calculated from the credit left in those runs). The sender counts at most 2,048 of them (`AOU_CORE.sv` l. 57-80, no parameter of `AOU_TOP`): full speed ends at about 78 cycles of wire |
 | One flit in 1000 / 200 broken | 215.7 / 198.2 GB/s, no data lost; 21 flit slots per repeat, i.e. 4e-11 of the bandwidth at a bit error rate of 1e-15 (calculated) |
 | One port blocked | the other three keep 192.0 GB/s; any blocked channel leaves the opposite direction running (`blocked_channel`) |
 
@@ -93,26 +96,46 @@ With four `hbf_rd_lane` and `tb/hbf_ch_model.sv` at the ends (`run.py lanes`, an
 reads with tR 200 ns 68.8 (256.0): the core serves `RD_MO` = 64 requests per port at a time, so single reads live on 16 KiB in flight.
 
 ## Synthesis (ASAP7, typical corner, 1,000 ps, no wires)
-@@SYNTH@@
+| Module | Cells | Area | Minimum period |
+|---|---|---|---|
+| `hbf_link_cfg`, 4 ports | 511 | 68.5 um2 | 371.6 ps |
+| `hbf_link_slice`, 539 bits (the R channel; 20 slices per end) | 5,280 | 661.2 um2 | 369.4 ps |
+| `hbf_link_host`, `hbf_link_dev` | **size: see the layout notes** | | |
+There is **no figure for the open core**. The flat run of one port was ended by decision of the main session after the logic optimisation
+(16 minutes of processor time), before the mapping to cells. The engineer of the layout replaces the core's data path at the die by one with
+memories (same ports and messages, `$S/lay/rtl_link`); his parts are synthesised instead. The tests and `bw` have to be repeated with them.
+Upstream names 97,000 um2 for one and 197,000 for two planes on a 64-byte FDI, technology not named (MAS, PPA appendix, table 10).
+Files for `FILES=`: `packet_def_pkg.sv` first, the rest of the core without `AOU_TPSRAM.sv`, `rtl/link/*.sv`, `rtl/link/synth/aou_tpsram_edge.sv`
+(flip-flops at the pins of the RAM, so that the paths to and from it are timed; `synth_report.py` takes them out of the area).
+The RAMs stay inside the core because it is unmodified: 7 banks of 18 x 320 bits and 7 of 1 x 320 per port, 170,240 bits per end.
 
 ## Verification
-`python tb/link/run.py func`: 18 test functions, 27 tests. `tb/link/link_lib.py` rebuilds the expected traffic from the request list alone and
-decodes every flit from the AoU message tables, so it does not share code with the RTL. Checked: all data, IDs, order per ID, response
-codes, user bits, `last`; every credit handed out and used; handshake rules on 40 channels; the core's own assertions.
-@@MUTATE@@
+`python tb/link/run.py func`: 18 test functions, 27 tests, all passed with the final files. `tb/link/link_lib.py` rebuilds the expected traffic from
+the request list alone and decodes every flit by the AoU 0.7 formats as upstream wrote them down for its checker (`aou_fdi_wire_pkg.sv`), so it
+shares nothing with the RTL. The AoU text itself was not at hand: nobody here has checked the core against it. Checked: all data, IDs, order
+per ID, response codes, user bits, `last`; every credit handed out and used; handshake rules on 40 channels; the core's own assertions.
+Planted bugs (`python tb/link/mutate.py`): 19 run, one at a time. 18 were caught at once; "ready before the other die" was missed, the test
+`bring_up` now times both sides and catches it. Two more in the list (smaller buffer, fewer bursts in service) need builds of their own and
+have not been run; a build with half the read buffer against the tests of the full one fails as it should.
 
 ## Assumptions
 - One 256-byte flit per ns: the FDI runs at 1 GHz with 2048 bits, the same clock as AXI. A PHY with another FDI needs a gearbox.
 - Wire latency 11 cycles per direction (adapter + PHY + PHY + adapter): upstream MAS figure 29. Their figure does not name the clock. The
-  open UCIe PHY model of Berkeley has 83 cycles (`UcieLinkModel.scala` l. 20); then the buffers must grow to about 2,150 granules.
-- Lost flits are modelled at rates far above 1e-15 and scaled; the retry protocol itself is a model, not RTL.
+  open UCIe PHY model of Berkeley has 83 cycles (`UcieLinkModel.scala` l. 20): 96.7 GB/s with our buffers, about 209 GB/s with the
+  largest ones the core can use (2,048 granules, calculated). Get this number from the PHY supplier before the buffers are fixed.
+- Lost flits are modelled at rates far above 1e-15 and scaled. The retry is a model here; an adapter in RTL came later (`notes_ucie_adapter.md`).
 - Both ends are ours and of the same version; both are reset together.
 
 ## Open points for the next person
 1. Use 64-beat bursts (`cfg_burst = 1` in `hbf_rd_lane`). Single reads lose 42 % at the link and far more behind a real NAND.
 2. The base die has to drive `r_last` and `r_resp`; `hbf_rd_core` has both. It must accept 64 bursts per port at any time.
+   Writes: the core hands over at most `WR_MO` bursts per port before the first answer. A die that answers complete pages needs 64 or more
+   for a page sent as single writes; our default of 32 is for 4 KiB bursts. The base die sets 128: two open pages per port, three block.
 3. `irq` needs a wire of its own, a sideband message, or polling by reads of the register window.
 4. Replace `AOU_TPSRAM` (7 banks of 18 x 320 bits per port and direction of data) by a macro, and the cells in `RTL/LIB`.
 5. Buy or build the die-to-die adapter and PHY behind `pl_*`/`lp_*`; `tb/link/d2d_model.sv` shows what the core expects from it.
-6. HBF profile: needs AoU 0.8 appendix D. Until then this link cannot talk to a base die of another maker.
-7. For less power on the idle direction set `CREDIT_GAP = 1`; it costs about 100 granules of buffer and sends flits also when idle.
+6. HBF profile: needs AoU 0.8 appendix D. Until then this link cannot talk to a base die of another maker, and does not notice one:
+   `hbf_link_cfg` should compare the profile that the other die announced (registers 0x110 to 0x11C) before `link_ready`. Found by the
+   review of the base die; the engineer of the layout has this change in a copy, it is not in the files measured here.
+7. The device end can be smaller: `RX_W` = 960 is for writes at full speed. The base die uses 168 (one port, slow NAND).
+8. For less power on the idle direction set `CREDIT_GAP = 1`; it costs about 100 granules of buffer and sends flits also when idle.

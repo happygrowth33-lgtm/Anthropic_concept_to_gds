@@ -7,6 +7,7 @@
 // The link is the same in all three: cfg_rate bytes per cycle over the four R ports together, 192 for the channel of
 // table 2 (256 GB/s, 75 % efficient). SIDE_CHAN has the same share once more for the W ports.
 `default_nettype none
+/* verilator lint_off SYNCASYNCNET */
 module hbf_side #(
     parameter int PL_LG  = 7,                   // planes, log2
     parameter int MEM_LG = 17,                  // 64-byte words of the +mem= file, contents of the array at the start
@@ -92,9 +93,7 @@ module hbf_side #(
         .cfg_stall_pm, .cfg_bad_page('1), .cfg_use_mem(1'b1),
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid(rv), .r_ready, .r_id, .r_data, .r_user,
         .viol, .senses, .opens, .sense_ns);
-    /* verilator lint_off SYNCASYNCNET */
     a_rules: assert property (@(posedge clk) disable iff (!rst_n) viol == '0) else $error("the reader broke a rule: %b", viol);
-    /* verilator lint_on SYNCASYNCNET */
     assign r_pass = '1;
     assign r_last = '0;                         // this model has none
     assign run    = 1'b1;
@@ -198,6 +197,17 @@ module hbf_side #(
         .nr_ready, .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .np_data, .np_idle, .np_fail,
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data,
         .senses, .opens, .sense_ns);
+
+    // what the core dies hold at the end goes to the file +keep=, for a simulation that starts from there with +image=
+    string kfn;
+    final if ($value$plusargs("keep=%s", kfn)) begin
+        automatic int f = $fopen(kfn, "w");
+        automatic int q;
+        if (u_nand.store.first(q) != 0)
+            do for (int k = 0; k < 32; k++) $fwrite(f, "%h %h %h\n", q, k, u_nand.store[q][k]);
+            while (u_nand.store.next(q) != 0);
+        $fclose(f);
+    end
 
     link_rate u_w (.clk, .rst_n(rst_i), .cfg_rate, .valid(w_valid), .ready(wr_i), .pass(w_pass));
 `endif

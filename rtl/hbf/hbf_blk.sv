@@ -13,6 +13,13 @@
 // was until DONE; the new number waits in a list with one place per plane. For page 0 into the same block the entry is
 // blank from OPEN on. A reset in between leaves the block failed, with the contents it showed before.
 //
+// KEEP is meant for writing the same contents again (refresh). A rewrite that starts again at page 0 shows the contents
+// from before the rewrite in all pages behind it, also in those that had been answered as written.
+//
+// A lost page counts for the physical block it was read from; the page that was the last one counted in its plane does not
+// count again. With cfg_lost_limit of them a block is weak: it is read as before, but the next page 0 goes to another
+// block, and only if none is left then, the block of the host is retired. A read never takes a block away.
+//
 // A block number is {block of the plane, plane}, a page number {block of the plane, page, plane}. Tables are right only
 // after a `walk`; until then and while own = 1 no wb_*, ad_*, bm_*, bq_* is taken. lk_*, mp_*, ue_*, ev_* are always served.
 //
@@ -24,8 +31,8 @@
 //              0x6/2; 0x8/1 the block is retired by this command; 0x4 later again: the block of the host is bad and
 //              other rewrites with KEEP hold the spare blocks of the plane, or another page 0 of the plane is
 //              between OPEN and DONE/FAIL
-//   DONE       0 (0x1 if a read has given the block up in the meantime)
-//   FAIL       0x7 (0x1 as above): hand it to the host. The physical block is out of use from now on
+//   DONE       0
+//   FAIL       0x7: hand it to the host. The physical block is out of use from now on
 //   ERFAIL     page 0 only; like OPEN, with another block
 // ad_* jobs, on the blocks of zones; a block with a page under way is waited for, retired ones stay as they are:
 //   AD_SWAP    the two zones exchange their physical blocks; both are blank afterwards. So is a block whose partner
@@ -57,7 +64,7 @@ module hbf_blk
     input  wire  [1:0]                      cfg_wls,        // 10: the host levels the wear, else the base die does
     input  wire                             cfg_keep,       // the old block stays readable while it is rewritten
     input  wire  [RDC_W-1:0]                cfg_rd_limit,   // more reads than this: refresh the block
-    input  wire  [1:0]                      cfg_lost_limit, // so many lost pages make a block bad; 0: never
+    input  wire  [1:0]                      cfg_lost_limit, // no new contents into a block that has lost so many pages; 0: no limit
 
     // flags for the read path, one cycle later
     input  wire                             lk_valid,
@@ -65,8 +72,8 @@ module hbf_blk
     output logic                            lk_retired,     // also for blocks outside the capacity
     output logic                            lk_over,
     output logic                            lk_blank,       // holds nothing: 0x7 without a sense
-    // page lost at the last stage: is the block given up for it? one cycle later. At most one per 16 cycles
-    // and core-die channel in the long run (a page takes 32)
+    // page lost at the last stage. At most one per 16 cycles and core-die channel in the long run (a page takes 32).
+    // ue_retire is always 0
     input  wire  [1:0]                      ue_valid,
     input  wire  [1:0][PAGE_W-1:0]          ue_page,
     output logic [1:0]                      ue_retire,
@@ -160,20 +167,20 @@ module hbf_blk
     output logic [31:0]                     st_avg,         // st_pec_sum / blocks that are not bad, rounded down
     output logic [15:0]                     st_retired,     // blocks of the host
     output logic [15:0]                     st_bad,         // physical blocks
-    output logic [2:0]                      st_spare_min    // spare blocks of the plane that has the fewest, 7: or more
+    output logic [2:0]                      st_spare_min    // spare blocks of the plane with the fewest, 7: or more
 );
     localparam int B_W = LB_W + PL_LG;
     localparam int X_W = $clog2(SPARES + 1);        // spares and the block of hbf_boot
-    localparam int J_W = LB_W + 4 * PB_W + 3;       // what is kept per plane
+    localparam int J_W = LB_W + 5 * PB_W + BLK_LG + 3;      // what is kept per plane
 
-    logic                           map_re, map_we, fl_re, ue_we, pst_re, pst_we, plr_re, plr_we, map_c, fl_c, pst_c;
-    logic [B_W-1:0]                 map_ra, map_wa, fl_ra, ue_wa;
+    logic                           map_re, map_we, fl_re, pst_re, pst_we, plr_re, plr_we, map_c, fl_c, pst_c;
+    logic [B_W-1:0]                 map_ra, map_wa, fl_ra;
     map_t                           map_rd, map_wd;
-    logic [2:0]                     fl_rd, ue_wd;
-    logic [1:0]                     mpl_re, ueb_re, rdc_re, rdc_we;
-    logic [1:0][B_W-2:0]            mpl_ra, ueb_ra;
+    logic [2:0]                     fl_rd;
+    logic [1:0]                     mpl_re, rdc_re, rdc_we;
+    logic [1:0][B_W-2:0]            mpl_ra;
     logic [1:0][25:0]               mpl_rd;
-    logic [1:0][2:0]                ueb_rd, fl_q;
+    logic [1:0][2:0]                fl_q;
     map_t [1:0]                     map_q;
     logic [1:0][PEC_W+4:0]          pst_q;
     logic [PB_W+PL_LG-1:0]          pst_ra, pst_wa;
@@ -183,6 +190,7 @@ module hbf_blk
     logic [1:0][PB_W+PL_LG-2:0]     rdc_ra, rdc_wa;
     logic [1:0][RDC_W-1:0]          rdc_rd, rdc_wd;
 
+    assign ue_retire = '0;
     hbf_blk_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .ZB_LG(ZB_LG)) u_core (.*);
 
     // one word per plane
@@ -212,9 +220,6 @@ module hbf_blk
         ram_1r1w #(.AW(B_W-1), .DW(26)) u_mpl (
             .clk, .we(t_we), .waddr(t_wa), .wdata({map_wd.keep, map_wd.next, map_wd.phys, map_wd.old}),
             .re(mpl_re[c]), .raddr(mpl_ra[c]), .rdata(mpl_rd[c]));
-        ram_1r1w #(.AW(B_W-1), .DW(3)) u_ueb (
-            .clk, .we(ue_we && ue_wa[0] == 1'(c)), .waddr({ue_wa[B_W-1:PL_LG], ue_wa[PL_LG-1:1]}), .wdata(ue_wd),
-            .re(ueb_re[c]), .raddr(ueb_ra[c]), .rdata(ueb_rd[c]));
         // physical blocks
         hbf_blk_ram #(.P_W(PL_LG-1), .LB_W(LB_W), .X_W(X_W), .PB_W(PB_W), .DW(PEC_W+5)) u_pst (
             .clk, .we(pst_we && pst_wa[0] == 1'(c)), .waddr({pst_wa[PB_W+PL_LG-1:PL_LG], pst_wa[PL_LG-1:1]}), .wdata(pst_wd),

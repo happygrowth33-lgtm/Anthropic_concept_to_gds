@@ -31,8 +31,6 @@ module hbf_blk_eng
     output logic [1:0]                      uq_ready,
     input  wire  [1:0][LB_W+PL_LG-1:0]      uq_block,
     input  wire  [1:0][BLK_LG-1:0]          uq_page,
-    input  wire  [1:0]                      uq_retire,
-    output logic [(1<<PL_LG)-1:0]           dry,            // planes without a spare block
     input  wire  [1:0]                      ov_valid,
     output logic [1:0]                      ov_ready,
     input  wire  [1:0][LB_W+PL_LG-1:0]      ov_block,
@@ -110,9 +108,6 @@ module hbf_blk_eng
     output logic                            map_we,
     output logic [LB_W+PL_LG-1:0]           map_wa,
     output map_t                            map_wd,
-    output logic                            ue_we,          // copy for hbf_blk_look, same address space as map
-    output logic [LB_W+PL_LG-1:0]           ue_wa,
-    output logic [2:0]                      ue_wd,          // {not at rest, lost pages}
     output logic                            pst_re,
     output logic [PB_W+PL_LG-1:0]           pst_ra,
     input  wire  [PEC_W+4:0]                pst_rd,
@@ -121,10 +116,10 @@ module hbf_blk_eng
     output logic [PEC_W+4:0]                pst_wd,
     output logic                            plr_re,
     output logic [PL_LG-1:0]                plr_ra,
-    input  wire  [LB_W+4*PB_W+2:0]          plr_rd,
+    input  wire  [LB_W+5*PB_W+BLK_LG+2:0]   plr_rd,
     output logic                            plr_we,
     output logic [PL_LG-1:0]                plr_wa,
-    output logic [LB_W+4*PB_W+2:0]          plr_wd,
+    output logic [LB_W+5*PB_W+BLK_LG+2:0]   plr_wd,
     // read counters, in hbf_blk_rdc of the channel
     output logic [1:0]                      x_req,
     output logic                            x_we,
@@ -140,7 +135,7 @@ module hbf_blk_eng
     localparam int Z_W   = LB_W - ZB_LG;        // 2**Z_W zones
     localparam logic [PB_W-1:0] NONE = '1;      // a block of the host without a physical one
     localparam logic [PB_W-1:0] LAST = PB_W'(NX - 1);
-    localparam int STEP = 16;                   // blocks that Secure Erase looks at in one step
+    localparam int STEP = NB > 16 ? 16 : 4;     // blocks that Secure Erase looks at in one step: always less than all of a plane
 
     typedef struct packed {                     // a physical block, without its read counter
         logic               stale;              // has contents, as far as is known, and nobody can read them any more
@@ -156,6 +151,8 @@ module hbf_blk_eng
         logic [PB_W-1:0]    er_phys;
         logic [PB_W-1:0]    pos;                // and this one is looked at next
         logic signed [PB_W:0] spare;            // good blocks - blocks of the host in use
+        logic [PB_W-1:0]    lu_phys;            // the last lost page that was counted, in this block (NONE: no such page):
+        logic [BLK_LG-1:0]  lu_page;            // whoever reads it again does not make the block any worse
     } plr_t;
 
     localparam logic [1:0] AD_FREE = 2'd3;      // give up the old blocks of rewrites that were not finished
@@ -166,7 +163,7 @@ module hbf_blk_eng
         SC0, SCN, SC1, SC2, SEL, PUT, NON1, NON2, NON3,                         // choice of a block
         SE1, SE2, SEP,                                                          // next block to erase
         XR1, XR2, XR3, BMR, BM1, JEND, TBW,                                     // questions, end of a job, hbf_boot
-        W_PL, W_M1, W_M2, W_M3, W_M4, W_M5, W_M6, W_P, W_P1, W_P2, W_PE         // walk
+        W_PL, W_M1, W_M2, W_M3, W_M4, W_P, W_P1, W_P2, W_PE                     // walk
     } st_t;
 
     // ------------------------------------------------------------ small functions
@@ -181,19 +178,14 @@ module hbf_blk_eng
         bad.stale = stale;
         bad.state = PB_BAD;
     endfunction
-    // released: free, or bad if it is known to lose pages
-    function automatic pst_t rel(input pst_t x, input logic [1:0] lim);
+    // released: free, or bad if it is known to lose pages. filled: something could be read in it until now
+    function automatic pst_t rel(input pst_t x, input logic filled, input logic [1:0] lim);
         rel       = x;
-        rel.stale = 1'b1;
-        rel.state = PB_FREE;
-        if (x.state == PB_BAD || leaky(x, lim)) rel = bad(x, 1'b1);
+        rel.stale = x.stale || filled;
+        rel.state = x.state == PB_BAD || leaky(x, lim) ? PB_BAD : PB_FREE;
     endfunction
     function automatic logic [PEC_W-1:0] plus1(input logic [PEC_W-1:0] x);
         return &x ? x : x + 1'b1;
-    endfunction
-    // a lost page does not give up the block: it is not at rest or not to blame
-    function automatic logic skip(input map_t m, input logic opening);
-        return m.retired || m.failed || m.blank || m.over || m.keep || opening;
     endfunction
     function automatic map_t blank_map(input logic [PB_W-1:0] phys);
         blank_map       = '0;
@@ -266,7 +258,8 @@ module hbf_blk_eng
     logic [PL_LG-1:0]   p;
     logic [BLK_LG-1:0]  pg;
     logic [PB_W-1:0]    n;                      // address of pst
-    logic               u_ret, u_old;           // lost page: the host has lost the block; the page was in m.old
+    logic               u_old, u_same;          // lost page: it was in m.old; it has been counted already
+    logic               lu_a, lu_o;             // the plane's last lost page is in m.phys, in m.old
     logic [PB_W-1:0]    o_phys;
     map_t               m, m2;                  // entry; the other one of a swap
     plr_t               j;
@@ -274,7 +267,7 @@ module hbf_blk_eng
     logic [PB_W-1:0]    xn;                     // number of x; address for the read counter
     logic               opening;                // j.op_blk is this block
     logic               hold;                   // KEEP is wanted and there is something to keep
-    logic [2:0]         r, r_nx;                // to be released: {x, a, o}
+    logic [1:0]         r, r_nx;                // to be released: {a, o}
     logic               t_sel;
     logic [39:0]        t_wd;
 
@@ -305,9 +298,8 @@ module hbf_blk_eng
     logic               bm_v, bm_out;           // this bit comes out of the RAM; it is outside the capacity
 
     // ------------------------------------------------------------ what a state writes
-    logic               mw, uw, pw, jw, wv, evp;
+    logic               mw, pw, jw, wv, evp;
     map_t               md;
-    logic [2:0]         ud;
     logic [PB_W-1:0]    pn;
     pst_t               pd;
     plr_t               jd;
@@ -361,14 +353,15 @@ module hbf_blk_eng
     assign opening = j.op_v && j.op_blk == b;
     assign hold    = cfg_keep && !m.blank;
     assign u_old   = m.keep && NEXT_W'(pg) >= m.next;
+    assign lu_a    = j.lu_phys == m.phys;
+    assign lu_o    = m.keep && j.lu_phys == m.old;
+    assign u_same  = (u_old ? lu_o : lu_a) && j.lu_page == pg;
     assign ib_new  = st == ACT && kind inside {K_SWAP, K_FREE, K_MARK} && !m.retired;
     always_comb begin
         nx  = st;
         r_nx = '0;
         mw  = 1'b0;
         md  = m;
-        uw  = 1'b0;
-        ud  = 3'b100;
         pw  = 1'b0;
         pn  = n;
         pd  = a;
@@ -416,7 +409,7 @@ module hbf_blk_eng
                     nx  = IDLE;
                     wv  = 1'b1;
                     wnx = m.failed || opening ? '0 : m.next;
-                    if (m.retired && !(m.busy && wop != WB_ASK && wop != WB_OPEN)) ws = 4'h1;
+                    if (m.retired) ws = 4'h1;
                     else case (wop)
                         WB_ASK: if (m.failed && !opening && !p0) {ws, wi} = {4'h6, 3'd2};
                         WB_OPEN:
@@ -432,7 +425,6 @@ module hbf_blk_eng
                                 ws        = 4'h4;                       // one page 0 per plane at a time
                                 mw        = 1'b1;
                                 md.failed = 1'b1;
-                                uw        = 1'b1;
                             end else begin
                                 wv = 1'b0;
                                 nx = SCN;
@@ -445,8 +437,7 @@ module hbf_blk_eng
                             end else begin
                                 mw      = 1'b1;
                                 md.busy = 1'b0;
-                                if (m.retired) ws      = 4'h1;
-                                else           md.next = m.next + 1'b1;
+                                md.next = m.next + 1'b1;
                                 wnx     = md.next;
                             end
                         default:                                        // WB_FAIL, WB_ERFAIL
@@ -463,12 +454,11 @@ module hbf_blk_eng
                     if (!m.retired && !m.blank && !m.over && (o_phys == m.phys || (m.keep && o_phys == m.old))) begin
                         mw      = 1'b1;
                         md.over = 1'b1;
-                        uw      = 1'b1;
                         evp     = 1'b1;
                         evd     = ev(EV_REFRESH, 4'h5, 3'd1, o_phys, b, p);
                     end
                 end
-                K_SWAP: nx = (m.busy && !m.retired) || (m2.busy && !m2.retired) ? IDLE : F1;
+                K_SWAP: nx = m.busy || m2.busy ? IDLE : F1;
                 K_CLEAR: begin
                     nx = IDLE;
                     if (m.retired) sj_step = 1'b1;
@@ -500,7 +490,7 @@ module hbf_blk_eng
             F2: nx = F3;
             F3: nx = F4;
             F4: case (kind)
-                    K_WB:    nx = wop == WB_DONE && p0 && !m.retired ? CLR : ACT;
+                    K_WB:    nx = wop == WB_DONE && p0 ? CLR : ACT;
                     K_SCRUB: nx = ed_bad[p] ? ACT : CLR;
                     K_BQ:    nx = XR1;
                     default: nx = ACT;
@@ -516,56 +506,42 @@ module hbf_blk_eng
                 case (kind)
                     K_WB: begin
                         wv = 1'b1;
+                        mw = 1'b1;
                         if (wop == WB_DONE && !p0) begin                // last page: the old block is not read any more
-                            mw      = 1'b1;
                             md.busy = 1'b0;
-                            if (m.retired) ws = 4'h1;
-                            else begin
-                                md.keep = 1'b0;
-                                md.over = 1'b0;
-                                md.old  = '0;
-                                md.next = m.next + 1'b1;
-                                uw      = 1'b1;
-                                ud      = {1'b0, a.lost};
-                                wnx     = md.next;
-                                r_nx    = 3'b001;
-                                nx      = REL;
-                            end
+                            md.keep = 1'b0;
+                            md.over = 1'b0;
+                            md.old  = '0;
+                            md.next = m.next + 1'b1;
+                            wnx     = md.next;
+                            r_nx    = 2'b01;
+                            nx      = REL;
                         end else if (wop == WB_DONE) begin
-                            mw = 1'b1;
-                            if (m.retired) begin
-                                ws      = 4'h1;
-                                md.busy = 1'b0;
-                            end else begin
-                                md      = '0;
-                                md.next = NEXT_W'(1);
-                                md.phys = xn;
-                                if (hold) begin
-                                    md.keep = 1'b1;
-                                    md.over = m.over;
-                                    md.old  = m.keep ? m.old : m.phys;
-                                end
-                                uw  = 1'b1;
-                                ud  = {hold, x.lost};
-                                wph = xn;
-                                wnx = NEXT_W'(1);
+                            md      = '0;
+                            md.next = NEXT_W'(1);
+                            md.phys = xn;
+                            if (hold) begin
+                                md.keep = 1'b1;
+                                md.over = m.over;
+                                md.old  = m.keep ? m.old : m.phys;
                             end
+                            wph = xn;
+                            wnx = NEXT_W'(1);
                             if (opening) begin
                                 jw      = 1'b1;
                                 jd.op_v = 1'b0;
-                                r_nx    = m.retired ? 3'b100 : {1'b0, m.keep || !hold, m.keep && !hold};
+                                r_nx    = {m.keep || !hold, m.keep && !hold};
                                 nx      = REL;
                             end
                         end else begin                                  // the block that was used is bad
-                            // (a block that a read has given up meanwhile has let go of m.phys)
-                            pw = opening || !m.retired;
+                            pw = 1'b1;
                             pn = xn;
                             pd = bad(x, opening || m.blank);            // the pages before this one stay readable
                             if (opening) begin
                                 jw      = 1'b1;
                                 jd.op_v = 1'b0;
                             end
-                            if (pw && x.state != PB_BAD) begin
+                            if (x.state != PB_BAD) begin
                                 s_dec    = 1'b1;
                                 s_pec    = x.pec;
                                 jw       = 1'b1;
@@ -573,56 +549,33 @@ module hbf_blk_eng
                                 evp      = j.spare == 1;
                                 evd      = ev(EV_SPARE, 4'd0, 3'd0, xn, '0, p);
                             end
-                            if (m.retired || wop == WB_FAIL) begin
-                                mw        = 1'b1;
-                                uw        = 1'b1;
+                            if (wop == WB_FAIL) begin
                                 md.busy   = 1'b0;
-                                md.failed = !m.retired;
-                                ws        = m.retired ? 4'h1 : 4'h7;
+                                md.failed = 1'b1;
+                                ws        = 4'h7;
                             end else begin
                                 wv = 1'b0;
+                                mw = 1'b0;
                                 nx = SC0;
                             end
                         end
                     end
                     K_UE: begin
-                        pn = m.keep ? m.old : m.phys;
-                        if (u_ret) begin                                // there was only one block when it was read
-                            mw         = 1'b1;
-                            md         = blank_map(m.phys);
-                            md.retired = 1'b1;
-                            md.busy    = m.busy;
-                            uw         = 1'b1;
-                            s_ret      = 1'b1;
-                            pd         = bad(m.keep ? o : a, 1'b1);
-                            s_pec      = m.keep ? o.pec : a.pec;
-                            pw         = exists(pn);
-                            if ((m.keep ? o.state : a.state) != PB_BAD) s_dec = 1'b1;
-                            else begin
-                                jw       = 1'b1;
-                                jd.spare = j.spare + 1'b1;
-                            end
-                            evp = 1'b1;
-                            evd  = ev(EV_RETIRE, 4'h8, 3'd1, pn, b, p);
-                            r_nx = {1'b0, m.keep, 1'b0};
-                            nx   = REL;
-                        end else if (!m.blank && !m.over && (u_old ? o.state : a.state) == PB_USED) begin
-                            pn      = u_old ? m.old : m.phys;
-                            pd      = u_old ? o : a;
-                            pd.lost = &pd.lost ? pd.lost : pd.lost + 1'b1;
-                            pw      = 1'b1;
-                            uw      = !u_old;
-                            ud      = {skip(m, opening), pd.lost};
-                        end
+                        pn      = u_old ? m.old : m.phys;
+                        pd      = u_old ? o : a;
+                        pw      = !m.blank && !m.over && pd.state == PB_USED && !u_same;    // over: the block is not to blame
+                        pd.lost = &pd.lost ? pd.lost : pd.lost + 1'b1;
+                        jw      = pw;
+                        jd.lu_phys = pn;
+                        jd.lu_page = pg;
                     end
                     K_SWAP: begin                                       // holds nothing any more, in the block of the other one
                         mw       = !m.retired;
                         md       = blank_map(m2.retired ? m.phys : m2.phys);
-                        uw       = !m.retired;
                         pw       = !m.retired && exists(m.phys);
                         pn       = m.phys;
                         pd.stale = a.stale || !m.blank;
-                        r_nx     = {2'b00, m.keep && !m.retired};
+                        r_nx     = {1'b0, m.keep && !m.retired};
                         nx       = REL;
                     end
                     K_FREE: begin                                       // nothing behind `next` from now on
@@ -630,30 +583,27 @@ module hbf_blk_eng
                         md.keep = 1'b0;
                         md.over = 1'b0;
                         md.old  = '0;
-                        uw      = 1'b1;
-                        ud      = {skip(md, 1'b0), a.lost};
                         sj_step = 1'b1;
-                        r_nx    = 3'b001;
+                        r_nx    = 2'b01;
                         nx      = REL;
                     end
                     K_CLEAR: begin
                         pw      = exists(m.phys);
                         pn      = m.phys;
                         pd.lost = 2'd0;
-                        uw      = 1'b1;
-                        ud      = {skip(m, opening), 2'd0};
+                        jw      = lu_a || lu_o;
+                        jd.lu_phys = NONE;
                         if (m.keep) nx = ACT2;
                         else        sj_step = 1'b1;
                     end
                     K_MARK: begin
                         mw       = 1'b1;
                         md       = blank_map(m.phys);
-                        uw       = 1'b1;
                         pw       = exists(m.phys);
                         pn       = m.phys;
                         pd.stale = a.stale || !m.blank;
                         ej_step  = 1'b1;
-                        r_nx     = {2'b00, m.keep};
+                        r_nx     = {1'b0, m.keep};
                         nx       = REL;
                     end
                     default: begin                                      // K_SCRUB: an erase has come to its end
@@ -694,10 +644,10 @@ module hbf_blk_eng
                 endcase
             end
             REL: begin                                                  // one released block per cycle
-                pn = r[2] ? xn : r[1] ? m.phys : m.old;
-                pd = rel(r[2] ? x : r[1] ? a : o, cfg_lost_limit);
+                pn = r[1] ? m.phys : m.old;
+                pd = rel(r[1] ? a : o, !r[1] || !m.blank, cfg_lost_limit);
                 pw = r != '0 && exists(pn);
-                if (pw && pd.state == PB_BAD && (r[2] ? x.state : r[1] ? a.state : o.state) != PB_BAD) begin
+                if (pw && pd.state == PB_BAD && (r[1] ? a.state : o.state) != PB_BAD) begin
                     s_dec    = 1'b1;
                     s_pec    = pd.pec;
                     jw       = 1'b1;
@@ -705,7 +655,7 @@ module hbf_blk_eng
                     evp      = j.spare == 1;
                     evd      = ev(EV_SPARE, 4'd0, 3'd0, pn, '0, p);
                 end
-                r_nx = r[2] ? {1'b0, r[1:0]} : r[1] ? {2'b00, r[0]} : 3'b000;
+                r_nx = r[1] ? {1'b0, r[0]} : 2'b00;
                 if (r_nx == '0) begin
                     nx      = kind == K_SWAP && !second ? SWP : IDLE;
                     sj_step = kind == K_SWAP && second;
@@ -724,14 +674,13 @@ module hbf_blk_eng
                 wv  = 1'b1;
                 wer = 1'b1;
                 mw  = 1'b1;
-                uw  = 1'b1;
                 pw  = 1'b1;
                 case (pick)
                     IP_A, IP_O: begin                                   // same block, its contents are gone from now on
                         pn       = pick == IP_A ? m.phys : m.old;
                         pd       = pick == IP_A ? a : o;
                         md       = blank_map(pn);
-                        r_nx     = !m.keep ? 3'b000 : pick == IP_A ? 3'b001 : 3'b010;
+                        r_nx     = !m.keep ? 2'b00 : pick == IP_A ? 2'b01 : 2'b10;
                         nx       = m.keep ? REL : IDLE;
                         evp      = hold;
                         evd      = ev(EV_SPARE, 4'd1, 3'd0, pn, b, p);
@@ -748,10 +697,14 @@ module hbf_blk_eng
                         evd        = ev(EV_SPARE, 4'd1, 3'd0, pn, b, p);
                     end
                     default: begin
-                        {wv, mw, uw, pw} = '0;
+                        {wv, mw, pw} = '0;
                         nx = NON1;
                     end
                 endcase
+                if (pw && j.lu_phys == pn) begin                        // it gets new contents
+                    jw         = 1'b1;
+                    jd.lu_phys = NONE;
+                end
                 md.busy  = 1'b1;
                 s_inc    = pw && !(&pd.pec);
                 s_max    = pw;
@@ -764,7 +717,7 @@ module hbf_blk_eng
             NON1, NON2: begin                                           // none at all: weak ones count as bad from now on
                 nx    = st == NON1 ? NON2 : NON3;
                 pn    = st == NON1 ? m.phys : m.old;
-                pd    = bad(st == NON1 ? a : o, 1'b0);
+                pd    = st == NON1 ? bad(a, a.stale) : bad(o, o.stale);
                 s_pec = pd.pec;
                 if (st == NON1 ? wk_a : wk_o) begin
                     pw       = 1'b1;
@@ -779,7 +732,6 @@ module hbf_blk_eng
                 nx = IDLE;
                 wv = 1'b1;
                 mw = 1'b1;
-                uw = 1'b1;
                 if (j.spare < 0 && !fly_a) begin                        // and there never will be one
                     md         = blank_map(m.phys);
                     md.retired = 1'b1;
@@ -789,7 +741,7 @@ module hbf_blk_eng
                     {ws, wi}   = {4'h8, 3'd1};
                     evp        = 1'b1;
                     evd        = ev(EV_RETIRE, 4'h8, 3'd1, m.phys, b, p);
-                    r_nx       = {2'b01, m.keep};
+                    r_nx       = {1'b1, m.keep};
                     nx         = REL;
                 end else begin                                          // others hold two, one will come back
                     md.busy   = 1'b0;
@@ -853,12 +805,8 @@ module hbf_blk_eng
             W_M1: nx = W_M2;
             W_M2: nx = W_M3;
             W_M3: nx = W_M4;
-            W_M4: nx = W_M5;
-            W_M5: nx = W_M6;
-            W_M6: begin
+            W_M4: begin
                 mw = 1'b1;
-                uw = 1'b1;
-                ud = {skip(m, 1'b0), a.lost};
                 nx = b == '1 ? W_P : W_M1;
             end
             W_P: if (n == PB_W'(NX)) nx = W_P1;
@@ -868,6 +816,7 @@ module hbf_blk_eng
                 jw       = 1'b1;
                 jd       = '0;
                 jd.spare = $signed(goods) - $signed((PB_W+1)'(hosts));
+                jd.lu_phys = NONE;
                 nx       = p == '1 ? IDLE : W_PL;
             end
             default: nx = IDLE;
@@ -894,7 +843,7 @@ module hbf_blk_eng
     assign map_ra = st == BMR ? bm_blk[B_W-1:0] : {b, p};
     assign plr_re = st == RD1;
     assign plr_ra = p;
-    assign pst_re = st inside {F1, F2, F3, SCN, XR1, W_M4, W_P} || (st == SE2 && n != s_end && !hit_v);
+    assign pst_re = st inside {F1, F2, F3, SCN, XR1, W_P} || (st == SE2 && n != s_end && !hit_v);
     assign pst_ra = {n, p};
     assign x_addr = {xn, p[PL_LG-1:1]};
     assign x_wdata = st == TBW ? t_wd[RDC_W-1:0] : '0;
@@ -969,7 +918,6 @@ module hbf_blk_eng
                     kind   <= K_UE;
                     {b, p} <= uq_valid[0] ? uq_block[0]  : uq_block[1];
                     pg     <= uq_valid[0] ? uq_page[0]   : uq_page[1];
-                    u_ret  <= uq_valid[0] ? uq_retire[0] : uq_retire[1];
                 end else if (pick_w) begin
                     kind   <= K_WB;
                     wop    <= wq_op;
@@ -1037,7 +985,6 @@ module hbf_blk_eng
             W_M2: m <= map_rd;
             W_M3: begin
                 m <= fix;
-                n <= fix.phys;
                 if (!m.retired) begin
                     hosts <= hosts + 1'b1;
                     if (!lost_p) begin
@@ -1050,8 +997,7 @@ module hbf_blk_eng
                     end
                 end
             end
-            W_M5: a <= q;
-            W_M6: begin
+            W_M4: begin
                 b <= b + 1'b1;
                 n <= '0;
             end
@@ -1086,10 +1032,9 @@ module hbf_blk_eng
     logic w_over;                                                   // the walk comes to its end
     assign w_over = st == W_PE && p == '1;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) {map_we, ue_we, pst_we, plr_we, wa_valid, turn, walked, wk_seen, walk_done, tab_dirty} <= '0;
+        if (!rst_n) {map_we, pst_we, plr_we, wa_valid, turn, walked, wk_seen, walk_done, tab_dirty} <= '0;
         else begin
             map_we    <= mw;
-            ue_we     <= uw;
             pst_we    <= pw;
             plr_we    <= jw;
             wa_valid  <= wv;
@@ -1102,14 +1047,11 @@ module hbf_blk_eng
     always_ff @(posedge clk) begin
         map_wa <= {b, p};
         map_wd <= md;
-        ue_wa  <= {b, p};
-        ue_wd  <= ud;
         pst_wa <= {pn, p};
         pst_wd <= pd;
         plr_wa <= p;
         plr_wd <= jd;
         {wa_status, wa_info, wa_phys, wa_erase, wa_next} <= {ws, wi, wph, wer, wnx};
-        if (jw) dry[p] <= jd.spare <= 0;
     end
 
     // ------------------------------------------------------------ jobs of the ADMIN commands
@@ -1247,17 +1189,15 @@ module hbf_blk_eng
     // ------------------------------------------------------------ statistics, one cycle later
     logic               q_inc, q_max, q_dec, q_ret, q_good, q_bad, q_wret, q_clr;
     logic [PEC_W-1:0]   q_pec;
-    logic               h_add, h_sub;                               // spare blocks: planes by their number
-    logic [2:0]         h_new, h_old;
-    logic [7:0][PL_LG:0] hist;
+    logic               h_v;                                        // spare blocks: a plane never gets back above 0,
+    logic [2:0]         h_new;                                      // so the lowest number so far is the lowest one
     function automatic logic [2:0] clamp(input logic signed [PB_W:0] v);
         return v < 0 ? 3'd0 : v > 7 ? 3'd7 : v[2:0];
     endfunction
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            {q_inc, q_max, q_dec, q_ret, q_good, q_bad, q_wret, q_clr, h_add, h_sub} <= '0;
-            {st_pec_sum, st_pec_max, st_good, st_bad, st_retired, st_spare_min}      <= '0;
-            hist <= '0;
+            {q_inc, q_max, q_dec, q_ret, q_good, q_bad, q_wret, q_clr, h_v}     <= '0;
+            {st_pec_sum, st_pec_max, st_good, st_bad, st_retired, st_spare_min} <= '0;
             idle <= 1'b0;
         end else begin
             q_inc  <= s_inc;
@@ -1268,11 +1208,10 @@ module hbf_blk_eng
             q_bad  <= w_bad;
             q_wret <= st == W_M3 && m.retired;
             q_clr  <= st == IDLE && nx == W_PL;
-            h_add  <= jw && (st == W_PE || jd.spare != j.spare);
-            h_sub  <= jw && st != W_PE && jd.spare != j.spare;
+            h_v    <= jw;
             if (q_clr) begin
                 {st_pec_sum, st_pec_max, st_good, st_bad, st_retired} <= '0;
-                hist <= '0;
+                st_spare_min <= '1;
             end else begin
                 if      (q_good) st_pec_sum <= st_pec_sum + 32'(q_pec);
                 else if (q_dec)  st_pec_sum <= st_pec_sum - 32'(q_pec);
@@ -1281,28 +1220,23 @@ module hbf_blk_eng
                 if (q_good || q_dec) st_good <= q_good ? st_good + 1'b1 : st_good - 1'b1;
                 if (q_bad || q_dec)  st_bad  <= st_bad + 1'b1;
                 if (q_ret || q_wret) st_retired <= st_retired + 1'b1;
-                for (int i = 0; i < 8; i++)
-                    if ((h_add && h_new == 3'(i)) != (h_sub && h_old == 3'(i)))
-                        hist[i] <= h_add && h_new == 3'(i) ? hist[i] + 1'b1 : hist[i] - 1'b1;
+                if (h_v && h_new < st_spare_min) st_spare_min <= h_new;
             end
-            st_spare_min <= 3'd7;
-            for (int i = 7; i >= 0; i--) if (hist[i] != '0) st_spare_min <= 3'(i);
             idle <= st == IDLE && walked && !own && !wq_v && !sj_v && !ej_v && !ib_valid && !ib2_v && uq_valid == '0 && ov_valid == '0;
         end
     always_ff @(posedge clk) begin
         q_pec <= s_pec;
         h_new <= clamp(jd.spare);
-        h_old <= clamp(j.spare);
     end
 
 `ifndef SYNTHESIS
     // verilator lint_off SYNCASYNCNET
     // What the write path has to keep to. The answer is an error then, but it should not come to that.
     always @(posedge clk) if (rst_n && st == DEC && kind == K_WB) begin
-        w_open: assert (wop != WB_OPEN || !m.busy || m.retired) else $error("OPEN of block %0d.%0d, page %0d: the one before is not reported yet", b, p, pg);
+        w_open: assert (wop != WB_OPEN || !m.busy) else $error("OPEN of block %0d.%0d, page %0d: the one before is not reported yet", b, p, pg);
         w_two:  assert (wop != WB_OPEN || !p0 || !j.op_v || m.retired) else $error("OPEN of block %0d.%0d: page 0 of block %0d is on its way in this plane", b, p, j.op_blk);
         w_done: assert (wop inside {WB_ASK, WB_OPEN} || m.busy) else $error("report %0d for block %0d.%0d, page %0d, that was not opened", wop, b, p, pg);
-        w_page: assert (wop inside {WB_ASK, WB_OPEN} || !m.busy || m.retired || (opening || m.blank ? p0 : m.next == NEXT_W'(pg)))
+        w_page: assert (wop inside {WB_ASK, WB_OPEN} || !m.busy || (opening || m.blank ? p0 : m.next == NEXT_W'(pg)))
                     else $error("report %0d for block %0d.%0d, page %0d instead of %0d", wop, b, p, pg, m.next);
         w_op:   assert (wop <= WB_ERFAIL && (wop != WB_ERFAIL || p0)) else $error("report %0d for page %0d", wop, pg);
     end

@@ -49,4 +49,10 @@ package hbm4_pkg;
     function automatic int cell_key(input logic [1:0] sid, input logic bg, input logic [2:0] ba, input logic [13:0] row, input logic [4:0] col);
         return int'({7'd0, sid, bg, ba, row, col});
     endfunction
+    // the cell of a word under the address map of the controller, written a second time with plain divisions
+    function automatic int word_key(input int a, input int n_sid);
+        int chunk;
+        chunk = a / 64;
+        word_key = cell_key(2'(chunk % n_sid), 1'(a % 2), 3'(chunk / n_sid % 8), 14'(chunk / n_sid / 8), 5'(a % 64 / 2));
+    endfunction
 endpackage

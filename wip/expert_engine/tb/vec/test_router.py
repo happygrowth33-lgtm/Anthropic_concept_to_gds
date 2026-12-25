@@ -22,6 +22,7 @@ async def run(dut, batches, bias, seed, first=0, last=EXPERTS - 1, bf16=0, exp=0
     swept: first let the lists clear their table, as they do once after reset.
     """
     r = rng(300, seed)
+    batches = [p for x in batches for p in np.array_split(x, -(-len(x) // (1 << TOK_W)))]       # what the lists can hold
     await reset(dut, cfg_exp_i=exp, cfg_bf16=bf16, cfg_first=first, cfg_last=last, bw_en=0, l_valid=0, t_ready=0)
     for a, w in enumerate(words(bias.reshape(-1, 8), 24)):
         dut.bw_en.value, dut.bw_addr.value, dut.bw_data.value = 1, a, w

@@ -22,6 +22,7 @@ module tb_hbf_csr
     parameter int WAIT_LG = 8,
     parameter int CNT_W   = 10,
     parameter int ASK_LG  = 20,
+    parameter int OLD_LG  = 14,
     parameter int RUN_LG  = 26,
     parameter int US_NS   = 1000,               // nanoseconds that count as a microsecond
     parameter int S_US    = 20                  // microseconds that count as a second
@@ -38,6 +39,7 @@ module tb_hbf_csr
 
     // ------------------------------------------------------------ set by Python
     logic               rst_n = 0, cold = 1, run = 0, fatal = 0, light = 0, severe = 0, shutdown = 0, ces = 0, flush = 0;
+    logic               st_safe = 0;
     logic [1:0]         shst = 0;
     logic [2:0]         st_start = 0, st_spare_min = 4;
     logic [31:0]        st_copy = 0, st_avg = 0, st_units = 0, st_pages = 0, st_erases = 0, st_pec_sum = 0;
@@ -51,11 +53,14 @@ module tb_hbf_csr
     logic               lost = 0;               // the link is gone: the host is silent, its commands are forgotten
     int                 f_lat = 40;             // flash: largest delay of an answer
     int                 d_ao = 6, d_bq = 6, d_ad = 30, d_ask = 6;           // largest delays of the others
+    int                 d_rest = 20;            // read path: busy after its last answer, at most
+    logic [3:0]         n_way = 0;              // registers in the wires rd_hold, rd_none and rd_idle
     logic               ao_dead = 0, bm_dead = 0, bq_dead = 0;
     logic               ad_hold = 0, er_hold = 0, sj_hold = 0;              // no job is taken; a Secure Erase, a short job does not end
     logic [3:0]         ad_bad_e = 0, ad_bad_s = 0;                         // status of the next jobs
     int                 ad_bad_at = 0;          // this short job (from 1) fails with ad_bad_s
     int                 pe_gap = 32, lk_gap = 40;               // cycles between two pages of a channel, two events of the link
+    logic               pe_both = 0;                            // pages of the two channels only come together, in one cycle
     logic               tr_flush = 0, tr_flash = 0;
     // one command per clock
     logic               pu_go = 0;
@@ -87,6 +92,13 @@ module tb_hbf_csr
     logic [3:0][USER_W-1:0]     m_ar_user, m_r_user, m_aw_user, m_b_user;
     logic [3:0][511:0]          m_r_data, m_w_data;
     logic [3:0][2:0]            m_r_resp, m_b_resp;
+    logic                       rd_hold, rd_none, rd_idle, rd_hold_d, rt_none, rc_idle;
+    logic [2:0][15:0]           way = '0;       // rd_hold on its way to hbf_route, rd_none and rd_idle to hbf_csr
+    always @(posedge clk)
+        for (int i = 0; i < 3; i++) way[i] <= rst_n ? {way[i][14:0], i == 0 ? rd_hold : i == 1 ? rt_none : rc_idle} : '0;
+    assign rd_hold_d = n_way == '0 ? rd_hold : way[0][n_way-4'd1];
+    assign rd_none   = n_way == '0 ? rt_none : way[1][n_way-4'd1];
+    assign rd_idle   = n_way == '0 ? rc_idle : way[2][n_way-4'd1];
     logic                       flushing, fl_idle, ad_wait, en, stop_req, irq, lockout, rst_req, ces_clr;
     logic [1:0]                 rst_type;
     logic                       ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_we, sb_mmio, sb_err;
@@ -131,9 +143,9 @@ module tb_hbf_csr
     logic [7:0]                 lm_waddr, lm_raddr;
     logic [127:0]               lm_wdata, lm_rdata;
 
-    hbf_route #(.CNT_W(CNT_W), .SEV_LG(SEV_LG), .WAIT_LG(WAIT_LG)) u_route (.*);
+    hbf_route #(.CNT_W(CNT_W), .SEV_LG(SEV_LG), .WAIT_LG(WAIT_LG)) u_route (.rd_hold(rd_hold_d), .rd_none(rt_none), .*);
     hbf_csr #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .ZB_LG(ZB_LG), .RST_GAP(RST_GAP), .TMO_LG(TMO_LG),
-              .ASK_LG(ASK_LG), .RUN_LG(RUN_LG)) u_csr (.*);
+              .ASK_LG(ASK_LG), .OLD_LG(OLD_LG), .RUN_LG(RUN_LG)) u_csr (.*);
     hbf_log #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .US_NS(US_NS), .S_US(S_US)) u_log (.*);
     ram_1r1w #(.AW(8), .DW(128)) u_mem (.clk, .we(lm_we), .waddr(lm_waddr), .wdata(lm_wdata), .re(lm_re), .raddr(lm_raddr), .rdata(lm_rdata));
 
@@ -253,7 +265,7 @@ module tb_hbf_csr
                         end
                         good = r_resp[p] == (r_user[p][5:2] == '0 ? 3'd0 : 3'd2) && r_user[p] == r_user0[p]
                             && (r_data[p] == '0 || r_data[p] == tag(2'(p), {r_id[p], r_addr0[p], 17'd0}, 8'(rn[p])))
-                            && (r_data[p] == '0) == (r_user[p][5:2] inside {4'h2, 4'h9});
+                            && (r_data[p] == '0) == (r_user[p][5:2] inside {4'h2, 4'h9, 4'hA});
                         r_same[p] = r_same[p] && good;
                         if (r_last[p])
                             $fwrite(fd, "F %0d %0d %h %h %0d %b %h\n", cyc, p, r_id[p], r_user[p], rn[p] + 1, r_same[p], r_addr0[p]);
@@ -284,6 +296,7 @@ module tb_hbf_csr
     logic [7:0]  rb [4], wb [4];
     logic [3:0]  rc_v = '0;
     int          f_open;                                    // flash commands under way
+    int          n_rd, rd_rest;                             // reads among them; cycles until the read path is idle
     function automatic int choose(input cmd_t q [$], input int t [$]);
         int i;
         if (q.size() == 0) return -1;
@@ -304,6 +317,7 @@ module tb_hbf_csr
         automatic cmd_t c;
         automatic logic rv, bv;                             // valid of the next cycle
         f_open = 0;
+        n_rd   = 0;
         for (int p = 0; p < 4; p++) begin
             if (!rst_n) begin
                 {f_ar_ready[p], f_aw_ready[p], f_w_ready[p], f_r_valid[p], f_b_valid[p]} <= '0;
@@ -382,7 +396,11 @@ module tb_hbf_csr
                 f_w_ready[p]  <= !pause(p_fa);
             end
             f_open += fr[p].size() + fw[p].size() + fb[p].size() + int'(rc_v[p]) + int'(bv);
+            n_rd   += fr[p].size() + int'(rc_v[p]);
         end
+        if (n_rd != 0)        rd_rest = delay(d_rest);
+        else if (rd_rest > 0) rd_rest = rd_rest - 1;
+        rc_idle <= n_rd == 0 && rd_rest == 0;
     end
 
     // ------------------------------------------------------------ always-on registers
@@ -442,6 +460,7 @@ module tb_hbf_csr
     int          er_t, sj_t, ask_t, sj_n;
     logic        er_on, sj_on;
     logic [1:0]  sj_op;
+    logic [ZN_W-1:0] sj_a, sj_b;
     assign ad_busy = er_on;
     assign ad_left = er_on ? 16'(er_t) : '0;
     always @(posedge clk) begin : jobs
@@ -464,6 +483,8 @@ module tb_hbf_csr
                 end else begin
                     sj_on <= 1'b1;
                     sj_op <= ad_op;
+                    sj_a  <= ad_a;
+                    sj_b  <= ad_b;
                     sj_t  <= 1 + delay(d_ad);
                     sj_n  = sj_n + 1;
                 end
@@ -471,6 +492,7 @@ module tb_hbf_csr
             if (sj_on && sj_t > 0 && !sj_hold) sj_t <= sj_t - 1;
             if (er_on && er_t > 0 && !er_hold) er_t <= er_t - 1;
             if (sj_on && sj_t == 0 && !sj_hold) begin
+                $fwrite(fd, "D %0d %0d %0d %0d\n", cyc, sj_op, sj_a, sj_b);
                 sj_on     <= 1'b0;
                 ad_done   <= 1'b1;
                 ad_dop    <= sj_op;
@@ -528,6 +550,7 @@ module tb_hbf_csr
     always @(posedge clk) begin : events
         automatic pg_t g;
         automatic logic [3:0] k;
+        automatic logic both;
         if (pu_go && pu_kind == 4'd3) evq[pu_port].push_back(event_t'(pu_data[43:0]));
         if (pu_go && pu_kind == 4'd4) pgq[pu_port[0]].push_back(pg_t'(pu_data[30:0]));
         if (pu_go && pu_kind == 4'd5) lkq.push_back(pu_data[3:0]);
@@ -548,12 +571,13 @@ module tb_hbf_csr
             end
             n_ev += evq[s].size() + int'(ev_v[s]);
         end
+        both = pgq[0].size() != 0 && pgq[1].size() != 0 && cyc >= pg_t0[0] && cyc >= pg_t0[1];
         for (int c = 0; c < 2; c++) begin
             pe_valid[c] <= 1'b0;
             if (!rst_n) begin
                 pgq[c].delete();
                 pg_t0[c] <= 0;
-            end else if (cyc >= pg_t0[c] && pgq[c].size() != 0 && !pause(p_ev)) begin
+            end else if (pe_both ? both : cyc >= pg_t0[c] && pgq[c].size() != 0 && !pause(p_ev)) begin
                 g = pgq[c].pop_front();
                 pe_valid[c] <= 1'b1;
                 {pe_uecc[c], pe_erased[c], pe_ncorr[c], pe_lvl[c], pe_page[c]} <= g;
@@ -598,6 +622,14 @@ module tb_hbf_csr
     a_steady: assert property (@(posedge clk) disable iff (!rst_n) f_ar_valid != '0 || f_aw_valid != '0 || f_open != 0 |=>
                                $stable({cfg_retry_host, cfg_max_lvl, cfg_cecc_thr, cfg_batch_wait}))
         else $error("read settings changed under way");
+    // while two zones are exchanged no flash read is under way: it could get the data of the other one. Only an exchange that
+    // takes too long has to let them go on
+    int  xch_t;
+    always @(posedge clk) xch_t <= u_csr.u_job.remap ? xch_t + 1 : 0;
+    a_alone: assert property (@(posedge clk) disable iff (!rst_n)
+                              ((ad_valid && ad_op == AD_SWAP) || (sj_on && sj_op == AD_SWAP)) && xch_t < (1 << RUN_LG)
+                              |-> f_ar_valid == '0 && n_rd == 0 && rc_idle)
+        else $error("a flash read beside an exchange of zones");
     // offers of the route are not taken back
     for (genvar p = 0; p < 4; p++) begin : keep
         a_ar: assert property (@(posedge clk) disable iff (!rst_n) f_ar_valid[p] && !f_ar_ready[p] |=> f_ar_valid[p]

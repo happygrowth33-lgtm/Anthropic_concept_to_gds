@@ -171,10 +171,20 @@ module expert_lists #(
     assign e_re    = es == NODE;
     assign e_raddr = {eb, id};
 
+    if (ROWS < 2 || ROWS != 1 << R_W) begin : g_size
+        $error("size not supported");
+    end
+
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     a_hold:  assert property (@(posedge clk) disable iff (!rst_n) r_valid && !r_ready |=> r_valid && $stable({r_token, r_slot, r_expert, r_gate, r_last}));
     a_range: assert property (@(posedge clk) disable iff (!rst_n) cfg_first <= cfg_last && (E_W+1)'(cfg_last) < (E_W+1)'(EXPERTS));
+    logic begun;                                // a batch is partly in
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n)                  begun <= 1'b0;
+        else if (r_valid && r_ready) begun <= !r_last;
+    a_share: assert property (@(posedge clk) disable iff (!rst_n)
+        begun || full != '0 || fs == LOOK || fs == WAIT || fs == HANG |-> $stable({cfg_first, cfg_last}));
     a_count: assert property (@(posedge clk) disable iff (!rst_n) fs == HANG |-> f_n < (TOK_W+1)'(1 << TOK_W));
     /* verilator lint_on SYNCASYNCNET */
 `endif

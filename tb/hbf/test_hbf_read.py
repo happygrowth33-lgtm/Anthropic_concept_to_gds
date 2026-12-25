@@ -213,7 +213,7 @@ async def retry_by_host(dut):
     cmds = [(pg % 4, 0, pg // 4 % 1024, adr(pg), 63, 0) for pg in range(3 * NP)]
     rounds = await retry_until_done(b, cmds)
     c = b.check()
-    assert rounds == 4 and c.stat[RETRY] > 100, (rounds, dict(c.stat))
+    assert rounds == 4 and c.stat[RETRY] > 100 and c.stat["alien"] > 100, (rounds, dict(c.stat))
     last = [x for x in c.log.cmds if x.page == bad][-1]
     assert last.stage == 3 and last.status() == UECC
     done = {x.page for x in c.log.cmds if all(y[3] >> 2 & 15 in (OK, CECC) for y in x.beats)}       # 0x5: also for blocks read too often

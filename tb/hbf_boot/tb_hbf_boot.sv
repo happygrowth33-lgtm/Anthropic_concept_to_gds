@@ -3,6 +3,7 @@
 //   hbf_wr_core   erases and programs of its own on random planes, lends planes
 //   hbf_rd_core   senses and reads on random planes
 //   hbf_aon       keeps tables_ok while there is power
+// hbf_therm is the real one, wired as in hbf_channel.
 //
 // pwr_n is the supply of base die and core dies, rst_n a reset of the base die alone. Without power the RAM
 // contents are gone (cfg_ram: 0 random, 1 zeros, 2 ones).
@@ -18,6 +19,7 @@ module tb_hbf_boot
     parameter int LIMIT  = 20000,
     parameter int CALM   = 32,
     parameter int AGE_LG = 40,
+    parameter int REST_LG = 4,
     parameter int STAGES = 4                    // registers each way between hbf_cmd and the core dies
 ) (
     input  wire                         clk,
@@ -50,7 +52,10 @@ module tb_hbf_boot
     input  wire  [9:0]                  cfg_wr_pm, cfg_rd_pm,   // traffic: chance per 1000 cycles that the next one starts
     input  wire  [PL_LG:0]              cfg_hot,        // it uses planes below this one only
     input  wire                         cfg_lend,       // the write path lends planes
-    output logic                        tables_ok, own, run, fatal, cold,
+    input  wire  [7:0]                  tj,
+    input  wire                         cfg_sev,        // TTTEMP[23]: severe throttling on
+    output logic                        cattrip, hot, ces,
+    output logic                        tables_ok, own, run, fatal, cold, st_safe,
     output logic [1:0]                  shst,
     output logic [2:0]                  st_start,
     output logic [31:0]                 st_copy,
@@ -87,9 +92,10 @@ module tb_hbf_boot
     logic [1:0][4:0]                bd_beat, bi_beat;
     logic [1:0][1151:0]             nq_data, bi_data;
     logic [NP-1:0]                  np_idle, np_data, np_fail, idle_i, data_i, idle_o;
-    hbf_boot #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .TP_LG(TP_LG), .LIMIT(LIMIT), .CALM(CALM), .AGE_LG(AGE_LG)) dut (
-        .clk, .rst_n(rst_i), .cold(cold && !cfg_warm), .tables_ok, .stop_req, .quiet(quiet && still && cmd_idle), .own, .run, .shst, .fatal,
-        .tab_dirty(dirty), .st_start, .st_copy, .cfg_max_lvl,
+    hbf_boot #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .TP_LG(TP_LG), .LIMIT(LIMIT), .CALM(CALM), .AGE_LG(AGE_LG),
+        .REST_LG(REST_LG)) dut (
+        .clk, .rst_n(rst_i), .cold(cold && !cfg_warm), .tables_ok, .stop_req(stop_all), .quiet(quiet && still && cmd_idle), .own, .run, .shst, .fatal,
+        .tab_dirty(dirty), .st_start, .st_copy, .st_safe, .cfg_max_lvl,
         .tb_valid, .tb_ready, .tb_we, .tb_sel, .tb_addr, .tb_wdata, .tb_rvalid, .tb_rdata, .walk, .walk_done,
         .bc_valid, .bc_ready, .bc_op, .bc_plane, .bc_row, .bc_lvl, .bd_valid, .bd_plane, .bd_beat, .bd_free, .nq_valid, .nq_data,
         .bi_valid, .bi_ready, .bi_plane, .bi_beat, .bi_data, .np_idle(idle_o), .np_data(data_i), .np_fail, .nr_ready(nr),
@@ -107,6 +113,16 @@ module tb_hbf_boot
         if (!pwr_i)         kept <= 1'b0;
         else if (tables_ok) kept <= 1'b1;
     assign cold = !kept;
+
+    // ------------------------------------------------------------ hbf_therm: `armed` as in hbf_channel, the stop as in hbf_csr
+    logic stop_hot, stop_all;
+    always_ff @(posedge clk or negedge rst_i) if (!rst_i) stop_hot <= 1'b0; else stop_hot <= hot;
+    assign stop_all = stop_req || stop_hot;
+    hbf_therm u_therm (
+        .clk, .rst_n(rst_i), .cold, .armed(run || fatal), .tj, .cfg_tttemp({cfg_sev, 7'd80, 1'b1, 7'd50, 1'b0, 7'd40}), .cfg_shut(8'd210),
+        .cfg_period(24'd1000), .cfg_step(8'd83), .cfg_prop(8'd173), .cfg_gap_min(16'd21), .cfg_gap_max(16'd1024), .cfg_max_prog(8'd64),
+        .thr_gap(), .thr_max_prog(), .light(), .severe(), .cattrip, .shutdown(hot), .ces, .ces_clr(1'b0), .st_tj(), .st_share(),
+        .he_valid(), .he_ready(1'b1), .he_event());
 
     // ------------------------------------------------------------ hbf_blk: tables
     logic [39:0]    map_m [1 << (LB_W + PL_LG)];
@@ -177,7 +193,7 @@ module tb_hbf_boot
     logic [1:0][31:0]               t_nw, t_nr;
     logic                           flows;
     logic [4:0]                     l_n;
-    assign flows   = run && shst == 2'd0 && !stop_req;
+    assign flows   = run && shst == 2'd0 && !stop_all;
     assign wr_busy = busy_w | busy_l;
     assign still   = w_rest == '1 && r_rest == '1 && rd_lat == '0;
     assign n_wr    = t_nw[0] + t_nw[1];
@@ -341,7 +357,7 @@ module tb_hbf_boot
         assign rc_op[c]   = OP_SENSE;
         assign rc_row[c]  = (PAGE_W-PL_LG)'({t_rb[c], t_rpg[c]});
         assign wc_row[c]  = {t_wb[c], t_wpg[c]};
-        assign wi_data[c] = {36{t_wp[c], 28'(wi_beat[c]) * 28'h1234567}};
+        assign wi_data[c] = {36{8'(t_wp[c]), 24'(wi_beat[c]) * 24'h234567}};
         always_ff @(posedge clk) begin                                  // every block at its own number
             mr_1[c]    <= PB_W'(mp_block[c][LB_W+PL_LG-1:PL_LG]);
             mr_phys[c] <= mr_1[c];
@@ -375,6 +391,8 @@ module tb_hbf_boot
 
     // ------------------------------------------------------------ what may never happen
     /* verilator lint_off SYNCASYNCNET */
+    logic [2:0] go_n;                                                   // cycles since the end of the request to stop
+    always_ff @(posedge clk) go_n <= stop_all ? '0 : go_n == '1 ? '1 : go_n + 1'b1;
     always_ff @(posedge clk or negedge pwr_i)
         if (!pwr_i) {n_erase, n_prog, n_sense, n_mark} = '0;
         else begin
@@ -388,6 +406,7 @@ module tb_hbf_boot
                 a_own:  assert (own || !(tb_valid && tb_we || |bd_valid || walk)) else $error("changes the tables or reads without own");
                 a_run:  assert (!run || !own && shst == 2'd0 && tables_ok && !fatal) else $error("run at a wrong time");
                 a_walk: assert (!walk || !tb_valid) else $error("table access during a walk");
+                a_safe: assert (!st_safe || own && !run && shst == 2'd2 && go_n < 3'd4) else $error("st_safe at a wrong time");
                 for (int c = 0; c < 2; c++) begin
                     a_table: assert (!(bc_valid[c] && bc_op[c] inside {OP_ERASE, OP_PROG}) ||
                                      int'(bc_row[c][BLK_LG +: PB_W]) == T && int'(bc_plane[c]) < (1 << TP_LG))
@@ -400,14 +419,35 @@ module tb_hbf_boot
     always @(posedge clk) for (int c = 0; c < 2; c++)
         if (pwr_i && nc_valid[c] && nc_ready[c] && nc_op[c] == OP_ERASE && int'(nc_row[c][BLK_LG +: PB_W]) == T)
             t_erases[nc_plane[c][TP_LG-1:0]] <= t_erases[nc_plane[c][TP_LG-1:0]] + 1'b1;
+    // every program or erase of a table block that fails is told to the log, and no other
+    logic [(1<<TP_LG)-1:0] t_mine, t_failed, t_told, t_idle;
+    logic [6:0]            t_rest;
+    always_ff @(posedge clk or negedge rst_i)
+        if (!rst_i) {t_mine, t_failed, t_told, t_rest, t_idle} <= '0;
+        else begin
+            t_idle <= np_idle[(1<<TP_LG)-1:0];
+            for (int j = 0; j < (1 << TP_LG); j++) if (np_idle[j] && !t_idle[j]) begin
+                if (t_mine[j] && x_fail[j]) t_failed[j] <= 1'b1;
+                t_mine[j] <= 1'b0;
+            end
+            for (int c = 0; c < 2; c++)
+                if (nc_valid[c] && nc_ready[c] && nc_op[c] inside {OP_ERASE, OP_PROG} && int'(nc_plane[c]) < (1 << TP_LG))
+                    t_mine[nc_plane[c][TP_LG-1:0]] <= int'(nc_row[c][BLK_LG +: PB_W]) == T;
+            if (be_valid && be_ready && be_event.code == 4'd4) t_told[be_event.page[TP_LG-1:0]] <= 1'b1;
+            t_rest <= !run || lp_req || be_valid ? '0 : t_rest == '1 ? '1 : t_rest + 1'b1;
+            a_told: assert (t_rest != '1 || t_failed == t_told) else $error("table blocks that failed: %b, told: %b", t_failed, t_told);
+        end
     a_tb: assert property (@(posedge clk) disable iff (!rst_i) tb_valid && !tb_ready |=> tb_valid && $stable({tb_we, tb_sel, tb_addr}))
         else $error("table request changed before it was taken");
     a_be: assert property (@(posedge clk) disable iff (!rst_i) be_valid && !be_ready |=> be_valid && $stable(be_event))
         else $error("event changed before it was taken");
     a_lp: assert property (@(posedge clk) disable iff (!rst_i) lp_req && $past(lp_req) |-> $stable(lp_plane))
         else $error("lp_plane changed");
-    a_lr: assert property (@(posedge clk) disable iff (!rst_i) $rose(lp_req) |-> !$past(lp_gnt))
-        else $error("lp_req rises before the old answer is over");
+    int gnt_low;
+    always_ff @(posedge clk) begin
+        gnt_low <= lp_gnt || !rst_i ? 0 : gnt_low + 1;
+        a_lr: assert (!rst_i || !$rose(lp_req) || gnt_low >= 15) else $error("lp_req rises before the old answer is over");
+    end
     for (genvar c = 0; c < 2; c++) begin : hold
         a_bc: assert property (@(posedge clk) disable iff (!rst_i) bc_valid[c] && !bc_ready[c] |=>
                                bc_valid[c] && $stable({bc_op[c], bc_plane[c], bc_row[c], bc_lvl[c]}))

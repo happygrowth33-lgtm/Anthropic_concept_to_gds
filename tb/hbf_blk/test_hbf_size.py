@@ -74,7 +74,7 @@ async def questions(dut):
     # wb_valid -> wa_valid; one cycle for wb_ready is in it
     keep(**{f"answer_{names[op]}_{'page_0' if g else 'other_page'}_cycles_at_rest": max(v) for (op, g), v in sorted(t.latency.items())})
     t.latency.clear()
-    busy = [0]
+    busy, asked, maps = [0], [None], []
 
     def crowd():
         """Lost pages, reads over the limit, a swap, a Secure Erase, a bitmap and an entry for the registers, all the time."""
@@ -83,7 +83,9 @@ async def questions(dut):
         if r.random() < 0.002:                              # far more often than pages are ever lost
             t.ue_q[p & 1].append((r.randrange(NB), p, 0))
         if t.bm is None and t.bm_new is None:
-            t.bm_new = r.randrange(NP * NB // 512)
+            if asked[0]:
+                maps.append(t.k - asked[0])
+            t.bm_new, asked[0] = r.randrange(max(1, NP * NB // 512)), t.k
         if t.bq is None and t.bq_new is None:
             t.bq_new = (r.randrange(NB), p)
         if t.job is None and m.job_s is None:
@@ -107,6 +109,7 @@ async def questions(dut):
     for p in range(8, 14):
         await every_kind(p, 20)
     t.cycle = cycle
+    keep(bitmap_512_bits_cycles_when_busy=max(maps))
     keep(**{f"answer_{names[op]}_{'page_0' if g else 'other_page'}_cycles_when_busy": max(v) for (op, g), v in sorted(t.latency.items())})
     await t.until(lambda: m.job_e is None and m.job_s is None and t.job is None, "the end of the jobs", 400000)
     await t.cycle(100)

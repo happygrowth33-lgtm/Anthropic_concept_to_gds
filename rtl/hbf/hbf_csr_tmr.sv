@@ -2,7 +2,7 @@
 // clock: 1, 2 or 4 ns, depending on the selected speed grade.
 //
 // It calculates all the time, one timer after the other, so that nothing has to tell it that a
-// register has changed; a new value is there after 40 cycles at most. Results are rounded up and
+// register has changed; a new value is there after 64 cycles at most. Results are rounded up and
 // stop at the largest number that the user of the timer can count to:
 //   limit      in steps of 1,024 cycles, up to 2**32 - 1 (73 minutes at 1 GHz); 0 only for value 0: no limit
 //   wait_cyc   in cycles, up to 65,535; 0 for value 0
@@ -19,16 +19,16 @@ module hbf_csr_tmr (
     localparam int TOP = 32 + 10 + 2;           // 2**32 steps of 1,024 cycles of 4 ns
     localparam int XW  = TOP + 10;              // and one more factor of 1,000
 
-    typedef enum logic [2:0] {LOAD, TEST, PART, MULT, ROUND, STORE} st_t;
+    typedef enum logic [2:0] {LOAD, TEST, PART, MULT, ROUND, ADD, SHIFT, STORE} st_t;
     st_t            st;
-    logic           sel, big, zero, by60;
+    logic           sel, by60;
     logic [1:0]     g, kilo, sixty;             // factors of 1,000 and of 60 still to go
     logic [XW-1:0]  x, t;
     logic [31:0]    src;
     logic           over;
     logic [3:0]     sh;                         // 2**sh ns per count
     assign src  = sel ? tmr1 : tmr0;
-    assign over = big || x[XW-1:32] != '0;
+    assign over = x[XW-1:32] != '0;             // also if the calculation was cut short: 2**TOP / 2**12 = 2**32
     assign sh   = {!sel, 1'b0, !sel, 1'b0} + 4'(g);
 
     always_ff @(posedge clk or negedge rst_n)
@@ -40,13 +40,15 @@ module hbf_csr_tmr (
         end else
             case (st)
                 LOAD:    st <= TEST;
-                TEST:    st <= (kilo == '0 && sixty == '0) || big || x[XW-1:TOP] != '0 ? ROUND : PART;
+                TEST:    st <= (kilo == '0 && sixty == '0) || x[XW-1:TOP] != '0 ? ROUND : PART;
                 PART:    st <= MULT;
                 MULT:    st <= TEST;
-                ROUND:   st <= STORE;
+                ROUND:   st <= ADD;
+                ADD:     st <= SHIFT;
+                SHIFT:   st <= STORE;
                 default: begin
-                    if (!sel) limit    <= zero ? '0 : over ? '1 : x[31:0];
-                    else      wait_cyc <= zero ? '0 : over || x[31:16] != '0 ? '1 : x[15:0];
+                    if (!sel) limit    <= over ? '1 : x[31:0];
+                    else      wait_cyc <= over || x[31:16] != '0 ? '1 : x[15:0];
                     sel <= !sel;
                     st  <= LOAD;
                 end
@@ -55,16 +57,11 @@ module hbf_csr_tmr (
         case (st)
             LOAD: begin
                 x     <= XW'(src[31:8]);
-                zero  <= src[31:8] == '0;
                 kilo  <= src[2:0] >= 3'd3 ? 2'd3 : src[1:0];
                 sixty <= src[2:0] == 3'd4 ? 2'd1 : src[2:0] == 3'd5 ? 2'd2 : 2'd0;
                 g     <= grade;
-                big   <= 1'b0;
             end
-            TEST: begin
-                big  <= big || x[XW-1:TOP] != '0;
-                by60 <= kilo == '0;
-            end
+            TEST: by60 <= kilo == '0;
             // 1000 x = 1024 x - 24 x,  60 x = 64 x - 4 x
             PART: t <= by60 ? x << 2 : (x << 4) + (x << 3);
             MULT: begin
@@ -72,7 +69,9 @@ module hbf_csr_tmr (
                 if (by60) sixty <= sixty - 1'b1;
                 else      kilo  <= kilo - 1'b1;
             end
-            ROUND: x <= (x + ((XW'(1) << sh) - 1'b1)) >> sh;
+            ROUND: t <= (XW'(1) << sh) - 1'b1;
+            ADD:   x <= x + t;
+            SHIFT: x <= x >> sh;
             default: ;
         endcase
 endmodule

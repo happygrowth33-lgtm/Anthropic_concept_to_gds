@@ -5,14 +5,16 @@
 //   hbf_boot (physical rows) ----------------------------------/             |      |
 //
 // hbf_boot has everything for itself while own = 1. While own = 0 its programs, erases and data go in wherever the write
-// path leaves a cycle free, on planes that the write path has left to it; it cannot read then.
+// path leaves a cycle free, on planes that the write path has left to it; it cannot read then. A beat counts only with
+// bi_ready, and the program may be sent only when the last beat has been taken (while own = 1: together with it).
 //
 // Reads go first, but at most W_WAIT of them while a program or an erase waits. A read is at the pins
 // 5 cycles after it was taken, a program or an erase 2; nd_* and ni_* pass through one register, so the last
 // data of a page are there before its program. Every sense is reported to the read counters in hbf_blk.
 //
 // Rules for the three users: commands of a plane come from one of them at a time (wr_busy and rd_lat of the
-// read path); SENSE, PROG and ERASE only while np_idle_o of the plane is high.
+// read path); SENSE, PROG and ERASE only while np_idle_o of the plane is high. `own` changes only while idle = 1.
+// After a reset, data that were asked for before it may still arrive from the core dies: whoever counts them has to wait.
 `default_nettype none
 module hbf_cmd
     import hbf_pkg::*, hbf_mgt_pkg::*;

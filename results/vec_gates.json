@@ -1,0 +1,59 @@
+{
+ "what": "tests of the full-size units with the netlist after synthesis (ASAP7) in the place of the RTL, compared with ref.py bit by bit",
+ "command": "GATES=<netlist from tb/vec/gates.sh> SIM_OPT=-O0 python tb/vec/run.py <bench>",
+ "note": "Run before the last change of the files (size checks, assertions, other sizes in the benches). That the final RTL elaborates to the design synthesised here is checked by tb/vec/synth.py --read.",
+ "passed": 27,
+ "failed": 0,
+ "units": {
+  "swiglu_q4": {
+   "bench": "tb/vec/run.py swiglu",
+   "tests": {
+    "typical_values": "passed",
+    "every_size": "passed",
+    "corners": "passed",
+    "moved_binary_point": "passed",
+    "long_stop": "passed",
+    "reset_in_traffic": "passed",
+    "full_rate": "passed"
+   }
+  },
+  "norm_rope_q8": {
+   "bench": "tb/vec/run.py norm",
+   "tests": {
+    "one_token": "passed",
+    "halfway": "passed",
+    "moved_binary_point": "passed",
+    "reset_in_traffic": "passed",
+    "random_commands": "passed",
+    "corners": "passed",
+    "rates": "passed"
+   }
+  },
+  "block_topk": {
+   "bench": "tb/vec/run.py topk",
+   "tests": {
+    "hard_orders": "passed",
+    "corner_values": "passed",
+    "reset_in_traffic": "passed",
+    "random_queries": "passed",
+    "blocked_output": "passed",
+    "rates": "passed"
+   },
+   "not_run": [
+    "full_context"
+   ]
+  },
+  "router_top4 + expert_lists": {
+   "bench": "tb/vec/run.py router",
+   "tests": {
+    "ties": "passed",
+    "corners": "passed",
+    "other_inputs": "passed",
+    "random_tokens": "passed",
+    "crowds": "passed",
+    "reset_in_traffic": "passed",
+    "rates": "passed"
+   }
+  }
+ }
+}

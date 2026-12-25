@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>HBF roofline 추적</title>
-<meta name="claude:search" content="HBF 메모리 스택 하나에서 3.07 TB/s를 끌어내는 NPU 설계를 추적하는 페이지. 큰 roofline 그래프에서 낸드 조건과 요청 수를 바꿔 보고, 요구사항을 눌러 출처, 식, 증거 파일까지 되짚고, 설계를 바꾼 결정들을 시간순으로 읽는다. 분홍 바탕의 신문 그래픽 형식. 설계 대시보드, 추적표, architecture exploration.">
+<title>HBF roofline trace</title>
+<meta name="description" content="Traces the design of an NPU that gets 3.07 TB/s out of one HBF memory stack: a roofline chart with a choice of NAND conditions and number of requests, every requirement with its source, formula and evidence file, and the decisions that changed the design.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
 <style>
@@ -17,6 +17,7 @@ body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.6 "Noto Sans
 .band{padding:clamp(28px,4vw,60px) max(16px,4vw,(100% - 1240px)/2)}
 .paper{background:var(--paper)}.slab{background:var(--slab);color:var(--onslab)}
 h1,h2,h3,.num{font-family:"Libre Franklin","Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-weight:800;letter-spacing:-.01em}
+h1,h2{text-wrap:balance}
 h1{font-size:clamp(32px,4.6vw,52px);line-height:1.12;margin:0 0 10px;max-width:22em}
 h2{font-size:clamp(25px,3vw,36px);line-height:1.2;margin:0 0 10px;max-width:24em}
 h3{font-size:17px;line-height:1.35;margin:0 0 6px}
@@ -26,10 +27,10 @@ a{color:inherit;text-decoration-color:var(--claret);text-underline-offset:3px}
 figure{margin:0}figcaption,.note{font-size:14px;color:var(--soft);max-width:60em}
 .slab .note{color:inherit}
 svg{display:block;width:100%;overflow:visible}svg text{font-family:inherit;fill:var(--ink)}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto}.u{white-space:nowrap}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.set{display:flex;flex-wrap:wrap;gap:12px 28px;margin:14px 0 6px}
+.set{display:flex;flex-wrap:wrap;gap:12px 28px;margin:14px 0 18px}
 fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}
 legend{float:left;font-weight:700;padding:0 8px 0 0;line-height:44px}
 fieldset label{position:relative;cursor:pointer}
@@ -38,22 +39,22 @@ fieldset span{display:block;min-width:44px;line-height:24px;padding:10px 12px;te
 fieldset input:checked+span{border-color:var(--claret);font-weight:700}
 fieldset input:focus-visible+span{outline:3px solid var(--blue)}
 small{font-size:13px}.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0 0;border-top:2px solid var(--ink)}
-.figs div{padding:12px 16px 0 0}.figs dt{font-size:14px}.figs dd{margin:0}.figs .num{font-size:clamp(26px,3.4vw,42px);line-height:1.15}.figs small{font-size:14px;color:var(--soft);display:block}
-@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div{padding-bottom:10px}}
+.figs div{padding:12px 16px 0 0}.figs dt{font-size:14px}.figs dd{margin:0}.figs .num{font-size:clamp(22px,3.2vw,42px);line-height:1.15}.figs small{font-size:14px;color:var(--soft);display:block}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div{padding-bottom:10px}.figs .num{font-size:clamp(23px,6.3vw,40px)}}
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--ground);padding:8px 11px;font-size:14px;line-height:1.45;max-width:280px;display:none}
 #tip b{display:block;font-size:16px}
 details>summary{cursor:pointer;line-height:44px;font-weight:500}
-table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;overflow-wrap:break-word;font-size:15px;font-variant-numeric:tabular-nums}
 th,td{text-align:start;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700}
 td.n,th.n{text-align:end}
 .net{margin:22px 0 26px}.net g[role=button]{cursor:pointer}.net g[role=button]:hover text{font-weight:700}
-@media(max-width:940px){.net{display:none}}
+@media(max-width:1080px){.net{display:none}}
 .req{list-style:none;padding:0;margin:0;border-top:2px solid var(--ink)}
 .req>li{border-bottom:1px solid var(--line)}
-.req>li>button{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 92px;gap:6px 20px;align-items:center;width:100%;min-height:56px;padding:8px 0;border:0;background:none;text-align:start;cursor:pointer}
+.req>li>button{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 112px;gap:6px 20px;align-items:center;width:100%;min-height:56px;padding:8px 0;border:0;background:none;text-align:start;cursor:pointer}
 .req b{font-weight:700}.req svg{height:34px}
 .st{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;white-space:nowrap}.st svg{width:14px;height:14px;flex:none}
-.axis{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 92px;gap:20px;font-size:13px;color:var(--soft)}.axis svg{height:20px}
+.axis{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 112px;gap:20px;font-size:13px;color:var(--soft)}.axis svg{height:20px}
 @media(max-width:700px){.req>li>button{grid-template-columns:minmax(0,1fr) auto}.req .plot{grid-column:1/-1;grid-row:2}.axis{grid-template-columns:minmax(0,1fr)}.axis>:first-child,.axis>:last-child{display:none}}
 .chain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 34px;padding:8px 0 26px}
 .chain>div{position:relative}.chain>div+div::before{content:"";position:absolute;inset-inline-start:-24px;top:9px;width:13px;height:7px;background:var(--claret);clip-path:polygon(0 35%,60% 35%,60% 0,100% 50%,60% 100%,60% 65%,0 65%)}
@@ -65,7 +66,8 @@ td.n,th.n{text-align:end}
 .dec li{display:grid;grid-template-columns:76px minmax(0,5fr) minmax(0,6fr);gap:4px 24px;padding:14px 0;border-bottom:1px solid var(--slabline)}
 .dec time{font-size:14px;font-variant-numeric:tabular-nums;padding-top:3px}
 .dec q{font-size:18px;line-height:1.45;font-weight:700;quotes:"“" "”"}
-.dec dl{margin:0;display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 10px;font-size:15px;align-content:start}.dec dt{opacity:.8}.dec dd{margin:0}
+.dec small{display:block;font-size:14px;margin-top:5px;opacity:.85}
+.dec dl{margin:0;display:grid;grid-template-columns:50px minmax(0,1fr);gap:2px 10px;font-size:15px;align-content:start}.dec dt{opacity:.8}.dec dd{margin:0}
 .dec p{margin:0 0 4px;font-size:15px}
 .dec .move{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;margin-top:4px}
 @media(max-width:760px){.dec li{grid-template-columns:minmax(0,1fr)}.dec .move{grid-column:1}}
@@ -74,125 +76,156 @@ td.n,th.n{text-align:end}
 @media(max-width:900px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}@media(max-width:420px){.four{gap:18px 14px}}
 .key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin:6px 0 10px}.key span::before{content:"";display:inline-block;width:18px;height:4px;margin-inline-end:7px;vertical-align:middle;background:var(--c)}.key .dot::before{width:10px;height:10px;border-radius:50%}
 .cmp td:first-child{width:150px;font-weight:700}
-.fit{list-style:none;margin:0;padding:0}.fit li{display:grid;grid-template-columns:172px minmax(0,1fr) 96px;gap:16px;align-items:center;min-height:36px;font-size:15px}
+.fit{list-style:none;margin:0;padding:0}.fit li{display:grid;grid-template-columns:172px minmax(0,1fr) 108px;gap:16px;align-items:center;min-height:36px;font-size:15px}
 .fit .bar{position:relative;height:36px;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--slabline) calc(25% - 1px) 25%)}.fit .bar i{position:absolute;inset:9px auto 9px 0;background:currentColor;opacity:.55}.fit .on{font-weight:700}.fit .on i{opacity:1}
 .fit .bar span{position:absolute;top:50%;translate:0 -50%;padding-inline-start:8px;white-space:nowrap;font-size:14px}.fit b{text-align:end}
 @media(max-width:620px){.fit li{grid-template-columns:minmax(0,1fr) auto;row-gap:0;padding-top:8px}.fit .bar{grid-column:1/-1;grid-row:2;height:30px}.fit .bar i{inset:6px auto 6px 0}}
-.pair th,.pair td{border-color:var(--slabline);width:31%}.pair td:first-child,.pair th:first-child{width:38%}.pair b{font-size:18px}.pair small{display:block;opacity:.85}
+.mods{list-style:none;margin:18px 0 0;padding:0}.mods li{display:grid;grid-template-columns:256px minmax(0,1fr) 84px;gap:0 18px;align-items:center;font-size:15px}.mods b{text-align:end}
+.mods .bar{height:44px;background:none}.mods .bar i{inset:12px auto 12px 0;background:var(--soft);opacity:.6}.mods .on i{background:var(--blue);opacity:1}
+.mods .bar::after{content:"";position:absolute;inset:0 auto 0 calc(3.072/3.6*100%);border-inline-start:2px dashed var(--claret)}
+.mods .bar u{position:absolute;inset:6px auto 6px 0;width:3px;background:var(--ink)}
+@media(max-width:700px){.mods li{grid-template-columns:minmax(0,1fr) auto;padding-top:8px}.mods .bar{grid-column:1/-1;grid-row:2;height:34px}.mods .bar i{inset:8px auto 8px 0}.mods .bar u{inset:3px auto 3px 0}}
+.pair th,.pair td{border-color:var(--slabline);width:31%}.pair td:first-child,.pair th:first-child{width:38%}.pair b{font-size:clamp(16px,2.4vw,18px)}.pair small{display:block;opacity:.85}
 .meter{display:block;height:8px;background:var(--c,var(--blue));margin-top:4px}
 .shots{display:flex;flex-wrap:wrap;align-items:flex-end;gap:22px}.shots figure{flex:0 1 auto}.shots img{display:block;max-width:100%;height:auto;background:#fff}
 .parts{columns:3 260px;column-gap:40px;list-style:none;margin:0;padding:0}.parts li{break-inside:avoid;padding:9px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
 #runs{gap:0 40px}.run{border-top:1px solid var(--line);padding:10px 0 6px}pre{overflow-x:auto;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;margin:0;padding:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:600px){table{font-size:14px}.scroll table{min-width:560px}.scroll td:first-child,.scroll th:first-child{position:sticky;inset-inline-start:0;background:var(--ground)}.scroll .pair{min-width:0}.pair td:first-child,.pair th:first-child{background:none!important}.cmp td:first-child{width:128px}}
+@media(max-width:600px){table{font-size:14px}.scroll table{min-width:560px}.scroll td:first-child,.scroll th:first-child{position:sticky;inset-inline-start:0;background:var(--ground)}.scroll .pair{min-width:0}.pair th,.pair td{width:35%;padding-inline-end:8px}.pair td:first-child,.pair th:first-child{width:30%}.pair td:first-child,.pair th:first-child{background:none!important}.cmp td:first-child{width:128px}}
 </style>
 </head>
 <body>
 
 <header class="band">
-  <h1>3.07 TB/s, 회로는 따라간다. 남은 벽은 낸드와 열이다</h1>
-  <p class="dek"><span id="dek"></span> 스텝마다 전부 읽을 때, 스택 하나가 만들어 내는 연산량이다. 파란 점은 모두 RTL 시뮬레이션에서 잰 값이다.</p>
+  <h1>3.07 TB/s: the circuits keep up. The walls that remain are NAND and heat</h1>
+  <p class="dek"><span id="dek"></span> The chart shows how much compute one stack feeds in this way. All blue dots were measured in RTL simulation.</p>
   <div class="set">
-    <fieldset id="fs-model"><legend>모델</legend>
+    <fieldset id="fs-model"><legend>Model</legend>
       <label><input type="radio" name="model" id="model-m4" value="m4" checked><span>MiniMax M4</span></label>
       <label><input type="radio" name="model" id="model-v41f" value="v41f"><span>DeepSeek-V4.1-Flash</span></label>
     </fieldset>
-    <fieldset id="fs-nand"><legend>낸드</legend>
-      <label><input type="radio" name="nand" id="nand-2us" value="2us" checked><span>읽기 2 µs</span></label>
+    <fieldset id="fs-nand"><legend>NAND</legend>
+      <label><input type="radio" name="nand" id="nand-2us" value="2us" checked><span>read 2 µs</span></label>
       <label><input type="radio" name="nand" id="nand-3us" value="3us"><span>3 µs</span></label>
       <label><input type="radio" name="nand" id="nand-4us" value="4us"><span>4 µs</span></label>
-      <label><input type="radio" name="nand" id="nand-heat" value="heat"><span>발열 한계</span></label>
+      <label><input type="radio" name="nand" id="nand-heat" value="heat"><span>heat limit</span></label>
     </fieldset>
-    <fieldset id="fs-n"><legend>동시 요청</legend>
+    <fieldset id="fs-n"><legend>Requests at once</legend>
       <label><input type="radio" name="n" id="n-32" value="32"><span>32</span></label>
       <label><input type="radio" name="n" id="n-64" value="64"><span>64</span></label>
       <label><input type="radio" name="n" id="n-128" value="128" checked><span>128</span></label>
       <label><input type="radio" name="n" id="n-192" value="192"><span>192</span></label>
       <label><input type="radio" name="n" id="n-256" value="256"><span>256</span></label>
     </fieldset>
+    <fieldset id="fs-split"><legend>Spare HBM</legend>
+      <label><input type="radio" name="split" id="split-0" value="0" checked><span>left empty</span></label>
+      <label><input type="radio" name="split" id="split-1" value="1"><span>experts pinned</span></label>
+    </fieldset>
   </div>
-  <figure><svg id="roof" role="img" aria-label="스택 하나의 roofline. 가로축은 읽은 바이트당 연산, 세로축은 초당 연산량"></svg></figure>
+  <figure><svg id="roof" role="img" aria-label="Roofline of one stack. Horizontal axis: operations per byte read. Vertical axis: operations per second"></svg></figure>
   <dl class="figs">
-    <div><dt>스택 하나가 읽는 속도</dt><dd><span class="num" id="f-bw"></span><small id="f-bw2"></small></dd></div>
-    <div><dt>사용자 한 명</dt><dd><span class="num" id="f-user"></span><small id="f-user2"></small></dd></div>
-    <div><dt>패키지 전체</dt><dd><span class="num" id="f-all"></span><small id="f-all2"></small></dd></div>
-    <div><dt>메모리와 FP4 연산의 전력</dt><dd><span class="num" id="f-w"></span><small id="f-w2"></small></dd></div>
+    <div><dt>Read speed of one stack</dt><dd><span class="num" id="f-bw"></span><small id="f-bw2"></small></dd></div>
+    <div><dt>One user</dt><dd><span class="num" id="f-user"></span><small id="f-user2"></small></dd></div>
+    <div><dt>Whole package</dt><dd><span class="num" id="f-all"></span><small id="f-all2"></small></dd></div>
+    <div><dt>Power of memory, compute and wiring</dt><dd><span class="num" id="f-w"></span><small id="f-w2"></small></dd></div>
   </dl>
-  <p class="note" style="margin-top:12px">점은 채널 하나를 RTL로 돌려 16배 한 값이다. 큰 숫자 네 개는 계산값으로, RTL 측정과 0.5 % 안에서 맞는 채널 모델에 어텐션 시간, HBM 사용량, 문헌의 에너지 값을 더했다. 구성은 HBF 4개, HBM4 8개, 실효 FP8 2.5 PFLOPS, 문맥 294K 토큰이다. 가중치는 두 모델 모두 크기와 모양이 같은 임의 값으로 돌렸다. M4의 가중치는 아직 공개되지 않았다.</p>
-  <details><summary>표로 보기</summary><div class="scroll"><table id="roof-table"></table></div></details>
+  <p id="f-split" style="margin-top:14px"></p>
+  <p class="note" style="margin-top:12px">All read times go with 128 planes per channel. 2 µs is the base configuration, as assumed in a paper of SK hynix America. 3 µs is the cautious case, with the read time from the HyPAIC paper (SK hynix is a co-author), and 4 µs is our own slower case. No vendor has published these values for NAND made for HBF.</p>
+  <p class="note" style="margin-top:12px">Each dot is one channel run in RTL, times 16: the NPU side is the circuit, flash and link are a model. The four large numbers are calculated. The model of one channel behind them agrees with the RTL runs within 1.5 %; the time for attention, the use of HBM and energy values from the literature come on top. A whole step has not been simulated, and prompts are not modeled. All speeds are for a clock of 1 GHz. The configuration has 4 HBF stacks, 8 HBM4 stacks, an effective 2.5 PFLOPS of FP8 and a context of 294K tokens. For both models, the runs used random weights of the same size and shape. The weights of M4 have not been published yet.</p>
+  <details><summary>Show as a table</summary><div class="scroll"><table id="roof-table"></table></div></details>
 </header>
 
 <section class="band paper">
-  <h2>모든 숫자는 출처와 증거 파일까지 되짚을 수 있다</h2>
-  <p>규격과 논문에서 요구사항 <span id="c-req"></span>개를 뽑고, 각각에 식과 목표값을 적은 뒤 돌려 본 결과를 붙였다. 요구사항을 누르면 어디서 나와 무엇으로 확인했는지 펼쳐진다. 증거 파일이 없는 값은 이 페이지를 만드는 단계에서 오류로 막힌다.</p>
-  <figure class="net"><svg id="net" aria-label="출처와 결정에서 요구사항을 거쳐 구성품과 검증으로 이어지는 연결"></svg></figure>
+  <h2>Every number can be traced back to its source and its evidence file</h2>
+  <p>The specification and the papers lead to <span id="c-req"></span> requirements. Each one has a formula, a target and the results of the runs. Select a requirement to see where it comes from and how it was checked. A value without an evidence file stops the build of this page with an error.</p>
+  <figure class="net"><svg id="net" aria-label="Links from sources and decisions through requirements to components and verification"></svg></figure>
   <div class="key" id="st-key"></div>
   <div class="axis"><span></span><svg id="axis"></svg><span></span></div>
   <ul class="req" id="req"></ul>
 </section>
 
 <section class="band slab">
-  <h2>판단이 설계를 바꾼 순간들</h2>
-  <p>실제로 한 말과 그 말이 바꾼 것을 시간순으로 적었다. 근거 없이 3.07 TB/s가 나오던 가정은 “실제 SK hynix 낸드 기준으로”에서 사라졌고, 지금 구조는 “M4로, HBM도 넣어서, 2.5D로”에서 나왔다.</p>
+  <h2>The moments when a judgment changed the design</h2>
+  <p>What was said and what it changed, in order of time. The words are translated; where they were Korean, the original stands below. An assumption without a basis had produced 3.07 TB/s. It ended with “the actual SK Hynix NAND spec”. Today’s structure came from “with MiniMax M4”, “put HBM in” and “2.5D”.</p>
   <ol class="dec" id="dec"></ol>
-  <h3 style="margin-top:34px">그 결정들에 맞춰 설계가 내놓은 답</h3>
+  <h3 style="margin-top:34px">How the design answered these decisions</h3>
   <ol class="dec" id="dec2" style="margin-top:8px"></ol>
 </section>
 
 <section class="band">
-  <h2>어텐션을 계산하는 동안 온 가중치는 HBM에 잠시 둔다</h2>
-  <p>전문가 계산은 어텐션이 끝나야 시작할 수 있어서, 그대로 두면 레이어마다 HBF가 멈춘다. HBM에 잠시 돌려 두면 멈추지 않는다. 아래는 같은 채널을 RTL로 두 번 돌려 5 µs마다 잰 것이다.</p>
-  <div class="key"><span style="--c:var(--claret)">HBF에서 읽는 속도</span><span style="--c:var(--blue)">HBM을 거쳐 가는 양</span></div>
+  <h2>Weights that arrive while attention is computed wait in HBM</h2>
+  <p>The experts can only be computed once attention has finished. If nothing is done about it, HBF stops in every layer. If the weights are parked in HBM for that time, it does not stop. Below, the same channel was run twice in RTL and measured every 5 µs.</p>
+  <div class="key"><span style="--c:var(--claret)">read from HBF</span><span style="--c:var(--blue)">passing through HBM</span></div>
   <div class="two">
-    <figure><h3>HBM 없이: 스택당 [[gap_off:.2f]] TB/s</h3><svg id="t-off" role="img" aria-label="HBM 없이 돌리면 HBF 읽기가 레이어마다 멈춘다"></svg></figure>
-    <figure><h3>HBM을 거쳐: 스택당 [[gap_on:.2f]] TB/s</h3><svg id="t-on" role="img" aria-label="HBM을 거치면 HBF 읽기가 멈추지 않는다"></svg></figure>
+    <figure><h3>Without HBM: [[gap_off:.2f]] TB/s per stack</h3><svg id="t-off" role="img" aria-label="Without HBM, reading from HBF stops in every layer"></svg></figure>
+    <figure><h3>Through HBM: [[gap_on:.2f]] TB/s per stack</h3><svg id="t-on" role="img" aria-label="Through HBM, reading from HBF does not stop"></svg></figure>
   </div>
-</section>
-
-<section class="band slab">
-  <h2>같은 패키지에서 두 공개 모델</h2>
-  <p>M4는 가중치가 커서 HBF가 있어야 패키지 하나에 들어간다. DeepSeek-V4.1-Flash는 스택 하나면 담기고, 스택을 늘리는 이유는 속도다.</p>
-  <div class="scroll"><table class="pair" id="pair"></table></div>
-  <p class="note" style="margin-top:12px">DeepSeek의 엔진은 GPU 64개에 나눠 담아 칩당으로도 이 패키지보다 빠르다. 이 패키지의 장점은 하나만으로 모델 전체를 돌린다는 것이다. 두 모델 모두 문맥 294K 토큰, 낸드 읽기 2 µs. DeepSeek의 공식 엔진은 전문가의 입력을 FP8로 두지만, 이 설계의 타일은 입력도 FP4다. vLLM의 Ascend 구현이 같은 모델을 이 방식으로 돌리며, 그때의 정확도 차이는 공개된 값이 없다. 채택 3.51개는 9월 가중치에서 잰 값이고, 12월 가중치에서는 한 사용자가 요청 39개로 <a href="https://github.com/J-M-Recipes/recipes/blob/57ae39c10a144d46fdebb8ad63f3c905d119e13f/research/recipe-69b-gb300/data/w6-dspark.json">3.50개</a>를 쟀다. M4의 4.16개는 논문의 초안 모델 값에서 가정했다.</p>
-  <h3 style="margin-top:38px">다른 공개 모델이 차지하는 자리와 속도의 상한</h3>
-  <p style="margin-bottom:14px">막대는 FP4로 둔 전문가 가중치 전체, 세로선은 HBF 스택 하나씩의 용량(550 GB)이다. 오른쪽은 스택 4개에서 전문가를 모두 읽는 스텝을 초당 몇 번 돌 수 있는지다. 한 스텝에 토큰을 여러 개 채택하면 사용자당 속도는 그만큼 곱해진다.</p>
-  <ul class="fit" id="fit"></ul>
-  <p class="note" style="margin-top:12px">어텐션, HBM 용량, 연산 한계는 넣지 않은 상한이다. Qwen3.5와 Kimi-K2.7은 AMD가 FP4로 바꾼 가중치가 있고, GLM-5.3은 같은 형식으로 바꿨다고 보고 계산만 했다. 나머지는 원래 FP4다. V4.1-Flash의 스택에는 찾아보기 표 210 GB도 들어가야 한다.</p>
+  <p class="note" style="margin-top:14px">These runs have four layers, and nothing holds up the first one. When attention holds up every layer, as in a real step, a stack reads [[gap_all_off:.2f]] TB/s without HBM and still [[gap_all_on:.2f]] TB/s through HBM. These two values are calculated with the model of one channel.</p>
 </section>
 
 <section class="band paper">
-  <h2>구성을 <span id="c-space"></span>가지 돌려 보면, 속도를 정하는 것은 HBF 대역폭이다</h2>
-  <p>HBF 1~8개, HBM4 2~8개, FP8 1~10 PFLOPS, 요청 32~256개를 바꿔 가며 용량과 다이 가장자리 길이에 맞는 구성만 남겼다. 점 하나가 구성 하나다. 선은 더 나은 구성이 없는 경계, 고리는 지금 기준 구성이다.</p>
-  <div class="set" style="margin-top:0"><fieldset id="fs-model2"><legend>모델</legend>
+  <h2>Only UCIe connects HBF and NPU, and a stack needs all 16 modules</h2>
+  <p>The specification ties one ×64 module to each channel. One module carries an effective 192 GB/s, so 3.07 TB/s takes all 16. The bars below were measured with all modules running at once.</p>
+  <div class="key"><span style="--c:var(--blue)">configuration for the top speed of the specification</span><span style="--c:var(--soft)">fewer modules or a lower speed</span><span style="--c:var(--ink)">effective speed set by the specification</span><span style="--c:var(--claret)">target 3.07 TB/s</span></div>
+  <ul class="mods" id="mods"></ul>
+  <p class="note" style="margin-top:14px">The protocol layer is RTL on both dies. The NAND, with 128 planes per channel, is a model, and in this run so are the adapter and the PHY of UCIe. The effective speed of the specification is 75 % of the raw line rate. A link that only reads can carry up to 85.7 % of it (219.4 of 256 GB/s), so the bars go past the mark. One module with the real adapter, which adds the check sums and repeats damaged flits, reaches the same 219.4 GB/s.</p>
+  <h3>The NPU circuit is just as fast behind UCIe</h3>
+  <p>One channel reads M4 experts of real size and computes them all the way through the FP4 tiles, in runs of three layers. Attention blocks 23.5 % of the time, and the weights that arrive meanwhile go through HBM. Every expert of these runs starts at the same plane. At a read time of 3 µs, that costs speed: experts that lie back to back reach 2.80 instead of 2.61 TB/s.</p>
+  <div class="scroll"><table id="behind"></table></div>
+  <details><summary>Show modules and speeds as a table</summary><div class="scroll"><table id="mods-table"></table></div></details>
+</section>
+
+<section class="band slab">
+  <h2>Two models in the same package</h2>
+  <p>The weights of M4 are so large that they fit into one package only with HBF. DeepSeek-V4.1-Flash fits into a single stack; more stacks are there for speed.</p>
+  <div class="scroll"><table class="pair" id="pair"></table></div>
+  <p class="note" style="margin-top:12px">DeepSeek’s engine spreads the model over 64 GPUs and is faster than this package even per chip. The advantage of this design is that a single package runs the whole model. The step of V4.1-Flash is calculated as if the FP8 units could do its attention, too; the circuits of today cover attention only in the form that M4 needs. For both models: a context of 294K tokens and a NAND read time of 2 µs. DeepSeek’s official engine keeps the inputs of the experts in FP8, but the tiles of this design take FP4 inputs, too. vLLM’s Ascend implementation runs the same model in this way; no figure for the difference in accuracy has been published. The 3.51 accepted tokens were measured with the September weights; with the December weights a third party measured <a href="https://github.com/J-M-Recipes/recipes/blob/57ae39c10a144d46fdebb8ad63f3c905d119e13f/research/recipe-69b-gb300/data/w6-dspark.json">3.50</a> over 39 requests. The 4.16 of M4 is an assumption based on the draft model in the paper.</p>
+  <h3 style="margin-top:38px">Other models: the room they take and the upper limit of their speed</h3>
+  <p style="margin-bottom:14px">A bar shows all expert weights of a model in FP4, and each vertical line marks the capacity of one more HBF stack (550 GB). The number on the right says how many steps per second are possible when each step reads all experts from 4 stacks. If a step gives several accepted tokens, the speed per user is that many times higher.</p>
+  <ul class="fit" id="fit"></ul>
+  <p class="note" style="margin-top:12px">This is an upper limit: attention, HBM capacity and compute limits are left out. For Qwen3.5 and Kimi-K2.7 there are weights that AMD converted to FP4; GLM-5.3 was only calculated as if it had been converted to the same format. The others are in FP4 from the start. The weights of MiniMax M4 have not been published; all other models in the list are open. Two things need room in the stacks as well: for V4.1-Flash a lookup table of 203 GB (210 GB in whole pages of 4 KiB), and for M4 the key/value cache, 655 GB for 128 requests.</p>
+  <h3 style="margin-top:38px">What the circuits of today cover</h3>
+  <p>The path that reads and multiplies expert weights takes them all. Attention, index, router and the function inside an expert exist only in the form that M4 needs. Of 35 public models that were examined, today’s circuits cover M4 completely, the experts of 19 others (V4.1-Flash is one of them), and those of 3 more if the expert engine gets wider fields. The remaining 12 need other functions inside their experts, or have no experts.</p>
+  <p style="margin-top:12px">A plan for an on-die network, control processors and more general attention tiles is written and being checked. According to it, all 35 models run on the same circuits with the same firmware, for 74 to 82 mm² more per compute die. This is calculated; none of it is built.</p>
+</section>
+
+<section class="band paper">
+  <h2>In <span id="c-space"></span> configurations tried, it is the HBF bandwidth that sets the speed</h2>
+  <p>The search covered 1 to 8 HBF stacks, 2 to 8 HBM4 stacks, 1 to 10 PFLOPS of FP8 and 32 to 256 requests, and kept only what fits the capacity and the length of the die edge. Each dot is one configuration. The line runs along those that no other configuration beats; the ring is the current base configuration.</p>
+  <div class="set" style="margin-top:0"><fieldset id="fs-model2"><legend>Model</legend>
       <label><input type="radio" name="model2" id="model2-m4" value="m4" checked><span>MiniMax M4</span></label>
       <label><input type="radio" name="model2" id="model2-v41f" value="v41f"><span>DeepSeek-V4.1-Flash</span></label>
+  </fieldset><fieldset id="fs-split2"><legend>Spare HBM</legend>
+      <label><input type="radio" name="split2" id="split2-0" value="0" checked><span>left empty</span></label>
+      <label><input type="radio" name="split2" id="split2-1" value="1"><span>experts pinned</span></label>
   </fieldset></div>
   <div class="four" id="space"></div>
   <p class="note" id="space-note" style="margin-top:14px"></p>
   <div class="two" style="margin-top:34px">
-    <figure><h3>기준 구성의 패키지, 실제 비율</h3><svg id="pkg" viewBox="0 0 880 640" role="img" aria-label="연산 다이 두 개를 HBM4 여덟 개와 HBF 네 개가 둘러싼 2.5D 패키지"></svg><figcaption>HBF는 폭 10.975 mm인 변을 연산 다이에 붙인다. UCIe 링크가 2 mm까지만 닿기 때문이다. HBM4 외곽 11 × 13 mm는 논문의 가정값이다.</figcaption></figure>
-    <figure><h3>기준 구성의 메모리와 FP4 전력</h3><div id="watts"></div><figcaption style="margin-top:12px">HBF 읽기는 8 pJ/bit(시제품 논문값, 공개된 범위는 6.1~20), HBM4는 3.9 pJ/bit로 계산했다. FP4 연산부는 7 nm 배치배선 결과의 전력이다. FP8 연산부, 온칩 배선, 전원 손실은 아직 빠져 있다.</figcaption></figure>
+    <figure><h3>Package of the base configuration, to scale</h3><svg id="pkg" viewBox="0 0 880 640" role="img" aria-label="2.5D package: two compute dies surrounded by eight HBM4 stacks and four HBF stacks"></svg><figcaption>HBF puts its 10.975 mm edge against the compute die, because the UCIe link reaches only 2 mm. The small marks that face each other are the UCIe modules, 16 for each HBF stack. They stand in four groups of four, as in the bump map of the specification, and take 9.4 mm of the edge. The modules of the compute die must stand opposite. The HBM4 outline of 11 × 13 mm is an assumption from a paper.</figcaption></figure>
+    <figure><h3>Power of the base configuration</h3><div id="watts"></div><figcaption style="margin-top:12px">HBF reads take 8 pJ/bit (from a paper on a prototype; published values range from 6.1 to 20). HBM4 was calculated from the number of commands counted in the controller test (4.2 to 5.0 pJ/bit for reads and 2.9 for writes, plus standby power and 0.9 pJ/bit on the compute die side). The FP4 and FP8 compute units and the on-chip wiring come from 7 nm place-and-route results. The wire lengths are assumptions (3 mm to the tiles, 20 mm to HBM). The wire energy was measured on straight wires without detours ([[wire_pj:.3f]] pJ/bit/mm), so it is a lower limit; with the values in the literature (0.15 to 0.25) the wiring takes [[wire_low:.0f]] to [[wire_high:.0f]] times the power. SRAM and supply losses are still missing.</figcaption></figure>
   </div>
 </section>
 
 <section class="band">
-  <h2>필요한 연산은 B300급 이하, 다른 점은 모델 전체가 패키지 안에 있다는 것</h2>
+  <h2>The compute it needs is that of a B300 or less. What is different: the whole model is inside the package</h2>
   <div class="scroll"><table class="cmp" id="cmp"></table></div>
-  <p class="note" style="margin-top:12px">이 설계의 연산량은 목표 크기이고 칩 전체를 배치한 결과가 아니다. FP4는 HBF가 주는 가중치를 받아 내는 데 필요한 타일의 합이다. FP8은 어텐션에 필요한 실효값이고 다른 칩은 최대값이라, 효율을 절반으로 보면 B300과 비슷한 크기가 된다. B300과 루빈은 <a href="https://arxiv.org/abs/2609.26829">가속기 비교 논문</a>의 값이다. Jalapeño는 원문을 열지 못해 <a href="https://flopper.io/gpu/openai-jalapeno/spec-sheet">검색 결과에 실린 발췌</a>를 옮겼다.</p>
+  <p class="note" style="margin-top:12px">The compute of this design is a target size, not the result of laying out a whole chip. FP4 is the sum of the tiles needed to take in the weights that HBF delivers. FP8 is the effective rate that attention needs, while the other chips are listed with their peak; at an efficiency of one half, the size comes close to a B300. The values of B300 and Rubin are from a <a href="https://arxiv.org/abs/2609.26829">paper that compares accelerators</a>. For Jalapeño the original could not be opened, so the values are from an <a href="https://flopper.io/gpu/openai-jalapeno/spec-sheet">excerpt in the search results</a>.</p>
 </section>
 
 <section class="band paper">
-  <h2>배치배선까지 간 블록</h2>
-  <p>HBF 채널 하나의 읽기 레인과 M4용 FP4 연산 한 행이다. 네 그림의 축척은 같다. 두 공정 모두 연구용 예측 PDK라 실제로 만들 수는 없고, 칩 전체의 GDS도 아직 없다.</p>
+  <h2>Blocks that were placed and routed</h2>
+  <p>A read lane of one HBF channel, one FP4 compute row for the experts, and one FP8 row for attention. All pictures have the same scale. The FP4 row with clock gates is a macro: 32 of them were also placed and routed together. Both processes are predictive PDKs for research, so nothing here can really be manufactured, and there is no GDS of the whole chip yet. All speeds on this page are for 1 GHz; in the slow corner of the 7 nm process, the blocks stay at [[fp8_7_slow]] to [[fp4_7_slow]] MHz. For the HBF base die, the layout is under way: the first two blocks of its read path are laid out without routing violations.</p>
   <div class="shots" id="shots"></div>
-  <h3 style="margin-top:36px">무엇이 실제 회로이고 무엇이 모델인가</h3>
+  <h3 style="margin-top:36px">What is a real circuit and what is a model</h3>
   <ul class="parts" id="parts"></ul>
+  <p class="note" style="margin-top:14px">A page in the folder docs/ of the repository shows the state of every block, from the package down to the hard macros.</p>
 </section>
 
 <footer class="band">
-  <h2>다시 돌려 보기</h2>
-  <p>모든 코드와 결과는 <a id="repo">GitHub 저장소</a>에 있다. 아래 명령은 이 페이지의 값을 만든 것 그대로다.</p>
+  <h2>Run it again</h2>
+  <p>All code and results are in the <a id="repo">GitHub repository</a>. The commands below are exactly those that produced the values on this page.</p>
   <div id="runs" class="two"></div>
-  <p class="note" style="margin-top:14px">출처와 결정, 요구사항, 구성품, 검증, 지표를 유형이 있는 객체와 연결로 관리한다. 팔란티어 온톨로지의 방식을 따랐고, 팔란티어 소프트웨어는 쓰지 않았다.</p>
+  <p class="note" style="margin-top:14px">Sources, decisions, requirements, components, verification and metrics are kept as typed objects with links between them. This follows the approach of the Palantir ontology; no Palantir software was used.</p>
 </footer>
 
 <div id="tip" role="status"></div>
@@ -202,19 +235,23 @@ td.n,th.n{text-align:end}
 const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const by={};for(const [t,l] of Object.entries(D.obj))for(const o of l)by[o.id]={...o,t};
-const f=(v,d=0)=>Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
-const NAND={'2us':['읽기 2 µs'],'3us':['읽기 3 µs'],'4us':['읽기 4 µs'],heat:['발열 한계']};for(const k in NAND)NAND[k][1]=D.nand[k];
-const S={model:'m4',nand:'2us',n:128},MN={m4:['M4','MiniMax M4'],v41f:['V4.1-Flash','DeepSeek-V4.1-Flash']},PEAK=D.peak,LOW=by.ch_nslc.value*.016,pen=document.createElement('canvas').getContext('2d');
+const f=(v,d=0)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+// a number stays on one line with its unit
+const UNIT=/\d (?:%|[µmn]?[sm]|m?[WJ]|pJ(?:\/bit)?|(?:[KMGT]i?B|GT|tok|steps)(?:\/s)?|[TP]FLOPS|[MG]Hz)(?![A-Za-z])/;
+const tie=e=>{const w=document.createTreeWalker(e,4),l=[];for(let t;t=w.nextNode();)if(UNIT.test(t.data)&&!t.parentElement.closest('svg,script,style,pre,code,.figs .num,.u'))l.push(t);
+  for(const t of l){const s=document.createElement('i');s.innerHTML=esc(t.data).replace(RegExp('[\\d.,]*'+UNIT.source,'g'),'<bdi class="u">$&</bdi>');t.replaceWith(...s.childNodes)}};
+const NAND={'2us':['read time 2 µs'],'3us':['read time 3 µs'],'4us':['read time 4 µs'],heat:['heat limit']},many=(n,w)=>n+' '+w+(+n===1?'':'s');for(const k in NAND)NAND[k][1]=D.nand[k];
+const S={model:'m4',nand:'2us',n:128,split:0},MN={m4:['M4','MiniMax M4'],v41f:['V4.1-Flash','DeepSeek-V4.1-Flash']},PEAK=D.peak,LOW=by.ch_nslc.value*.016,pen=document.createElement('canvas').getContext('2d');
 
 // tooltip shared by every chart: data-tip holds "value|text"
 const tip=$('tip');
-const show=(e,x,y)=>{const [a,...b]=e.dataset.tip.split('|');tip.textContent='';const s=document.createElement('b');s.textContent=a;tip.append(s,b.join('|'));tip.style.display='block';const r=tip.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x+14))+'px';tip.style.top=(y+16+r.height>innerHeight?y-r.height-12:y+16)+'px'};
+const show=(e,x,y)=>{const [a,...b]=e.dataset.tip.split('|');tip.textContent='';const s=document.createElement('b');s.textContent=a;tip.append(s,b.join('|'));tie(tip);tip.style.display='block';const r=tip.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x+14))+'px';tip.style.top=(y+16+r.height>innerHeight?y-r.height-12:y+16)+'px'};
 document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');t?show(t,e.clientX,e.clientY):tip.style.display='none'});
 document.addEventListener('focusin',e=>{const t=e.target.closest?.('[data-tip]');if(t){const r=t.getBoundingClientRect();show(t,r.right,r.top)}else tip.style.display='none'});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')tip.style.display='none'});
 
 // ---------------------------------------------------------------- roofline
-const cur=()=>D.base.find(b=>b.model===S.model&&b.n===S.n&&b.nand===S.nand);
+const cur=(split=S.split)=>D.base.find(b=>b.model===S.model&&b.n===S.n&&b.nand===S.nand&&b.split===split);
 function roof(){
   const s=$('roof'),W=s.clientWidth,small=W<620,H=small?380:Math.min(520,Math.max(400,innerHeight*.52));s.style.height=H+'px';
   const L=small?44:58,R=W-(small?10:20),T=26,B=H-46,lx=v=>L+(Math.log10(v)-Math.log10(2.5))/(Math.log10(700)-Math.log10(2.5))*(R-L),ly=v=>B-(Math.log10(v)-Math.log10(3))/(Math.log10(2000)-Math.log10(3))*(B-T);
@@ -223,59 +260,64 @@ function roof(){
   const line=(bw)=>`M${lx(2.5)} ${ly(Math.max(3,bw*2.5))}L${lx(PEAK/bw)} ${ly(PEAK)}H${R}`;
   const start=bw=>bw*2.5<3?lx(3/bw):lx(2.5),path=bw=>`M${start(bw)} ${ly(Math.max(3,bw*2.5))}L${lx(Math.min(700,PEAK/bw))} ${ly(Math.min(PEAK,bw*700))}${PEAK/bw<700?'H'+R:''}`;
   const ang=-Math.atan2((B-T)/(Math.log10(2000)-Math.log10(3)),(R-L)/(Math.log10(700)-Math.log10(2.5)))*180/Math.PI;
-  const [nm,bw]=NAND[S.nand],b=cur(),M=D.models[S.model],y0=b.fp4_pflops*250,x0=y0/b.stack_tbs;
-  const lab=(bw,x,t,dy,extra='')=>`<text transform="translate(${lx(x)} ${ly(bw*x)+dy}) rotate(${ang})" font-size="14" ${extra} paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round">${esc(t)}</text>`;
+  const [nm,bw]=NAND[S.nand],b=cur(),M=D.models[S.model],no=b.fails.length>0,y0=b.fp4_pflops*250,x0=y0/b.stack_tbs;
+  const lab=(bw,x,t,dy,extra='')=>{pen.font=(extra?700:400)+' 14px "Noto Sans KR",sans-serif';const a=ang*Math.PI/180,back=Math.max(0,lx(x)+pen.measureText(t).width*Math.cos(a)-R);return `<text transform="translate(${lx(x)-back} ${ly(bw*x)+dy-back*Math.tan(a)}) rotate(${ang})" font-size="14" ${extra} paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round">${esc(t)}</text>`};
   const others=Object.entries(NAND).filter(([k])=>k!==S.nand).map(([k,v])=>`<path d="${path(v[1])}" fill="none" stroke="var(--soft)" stroke-width="1.5" ${k==='heat'?'stroke-dasharray="6 4"':'opacity=".55"'}/>`).join('');
   const low=`<path d="${path(LOW)}" fill="none" stroke="var(--soft)" stroke-width="1.5" opacity=".55"/>`;
-  const pts=D.roof[S.model],dots=pts.map(r=>`<g tabindex="0" data-tip="${esc(f(r.y,1)+' TFLOPS')}|${esc(`토큰 ${r.tok}개를 한 번에 계산, 바이트당 ${f(r.x,1)}번 연산, 읽기 ${f(r.bw,2)} TB/s. RTL 실측`)}"><circle cx="${lx(r.x)}" cy="${ly(r.y)}" r="16" fill="transparent"/><circle cx="${lx(r.x)}" cy="${ly(r.y)}" r="6" fill="var(--blue)" stroke="var(--ground)" stroke-width="2"/></g>`).join('');
+  const pts=D.roof[S.model],dots=pts.map(r=>`<g tabindex="0" data-tip="${esc(f(r.y,1)+' TFLOPS')}|${esc(`${many(r.tok,'token')} computed at once, ${f(r.x,1)} operations per byte, reading at ${f(r.bw,2)} TB/s. Measured in RTL`)}"><circle cx="${lx(r.x)}" cy="${ly(r.y)}" r="16" fill="transparent"/><circle cx="${lx(r.x)}" cy="${ly(r.y)}" r="6" fill="var(--blue)" stroke="var(--ground)" stroke-width="2"/></g>`).join('');
   const last=pts[pts.length-1],first=pts[0];
-  const px=lx(x0),py=ly(y0),call=`${MN[S.model][0]}, 요청 ${S.n}개: ${f(y0,0)} TFLOPS`;pen.font='700 15px "Noto Sans KR",sans-serif';const cw=pen.measureText(call).width,cx=px+14+cw<=R?px+14:px-14-cw>=L+4?px-14-cw:R-cw;
-  s.innerHTML=grid+`<text x="${L}" y="14" font-size="13">초당 연산량, TFLOPS</text><text x="${R}" y="${B+40}" text-anchor="end" font-size="13">읽은 1바이트당 연산 횟수</text>`
+  const px=lx(x0),py=ly(y0),call=no?`${S.n} requests do not fit into 4 HBF stacks`:`${MN[S.model][0]}, ${S.n} requests: ${f(y0,0)} TFLOPS`;pen.font='700 15px "Noto Sans KR",sans-serif';const cw=pen.measureText(call).width,cx=no?R-cw:px+14+cw<=R?px+14:px-14-cw>=L+4?px-14-cw:R-cw;
+  s.innerHTML=grid+`<text x="${L}" y="14" font-size="13">Compute rate, TFLOPS</text><text x="${R}" y="${B+40}" text-anchor="end" font-size="13">Operations per byte read</text>`
    +`<path d="${path(bw)}V${B}H${start(bw)}Z" fill="var(--claret)" opacity=".07"/>`+low+others
-   +`<path d="${path(bw)}" fill="none" stroke="var(--claret)" stroke-width="3" stroke-linejoin="round"/>`
-   +`<text x="${R}" y="${ly(PEAK)-10}" text-anchor="end" font-size="14">연산 한계 ${f(PEAK)} TFLOPS${small?'':' (FP4 타일 32개)'}</text>`
-   +lab(bw,small?5.4:4.6,small?`${f(bw,2)} TB/s`:`${f(bw,2)} TB/s, ${nm}`,small?-16:-12,'font-weight="700"')
-   +(S.nand==='heat'?'':lab(NAND.heat[1],95,small?`${f(NAND.heat[1],2)} 발열 한계`:`${f(NAND.heat[1],2)} TB/s, 공개된 발열 모델의 한계`,18))
-   +lab(LOW,95,small?`${f(LOW,2)} 일반 낸드`:`${f(LOW,2)} TB/s, 일반 낸드의 SLC 모드 (20 µs)`,18)
+   +`<path d="${path(bw)}" fill="none" stroke="var(--claret)" stroke-width="3" stroke-linejoin="round"/>${no?'':`<line x1="${px}" x2="${px}" y1="${py}" y2="${B}" stroke="var(--claret)" stroke-width="1.5"/>`}`
+   +`<text x="${R}" y="${ly(PEAK)-10}" text-anchor="end" font-size="14">Compute limit ${f(PEAK)} TFLOPS${small?'':' (32 FP4 tiles)'}</text>`
+   +lab(bw,S.nand==='heat'?(small?20:12):small?5.4:4.6,small?`${f(bw,2)} TB/s`:`${f(bw,2)} TB/s, ${nm}`,small?-16:-12,'font-weight="700"')
+   +(S.nand==='heat'?'':lab(NAND.heat[1],95,small?`${f(NAND.heat[1],2)} heat limit`:`${f(NAND.heat[1],2)} TB/s, limit of the published heat model`,18))
+   +lab(LOW,95,small?`${f(LOW,2)} read time 20 µs`:`${f(LOW,2)} TB/s, 128 planes that read as slowly as ordinary NAND (20 µs)`,18)
    +dots
-   +`<g font-size="14" paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round">${first===last?'':`<text x="${lx(last.x)-12}" y="${ly(last.y)-10}" text-anchor="end">토큰 ${last.tok}개, 실측</text>`}<text x="${lx(first.x)+14}" y="${ly(first.y)+22}">토큰 ${first.tok}개, 실측</text></g>`
-   +`<line x1="${px}" x2="${px}" y1="${py}" y2="${B}" stroke="var(--claret)" stroke-width="1.5"/>`
-   +`<g tabindex="0" data-tip="${esc(f(y0,0)+' TFLOPS')}|${esc(`${MN[S.model][0]}, 요청 ${S.n}개. 전문가 하나가 토큰 ${f(S.n*M.qtok*M.topk/384,1)}개를 맡아 바이트당 ${f(x0,1)}번 연산한다. 모델 계산`)}"><circle cx="${px}" cy="${py}" r="18" fill="transparent"/><circle cx="${px}" cy="${py}" r="9" fill="var(--ground)" stroke="var(--claret)" stroke-width="4"/></g>`
+   +`<g font-size="14" paint-order="stroke" stroke="var(--ground)" stroke-width="5" stroke-linejoin="round">${first===last?'':`<text x="${lx(last.x)-12}" y="${ly(last.y)-10}" text-anchor="end">${many(last.tok,'token')}, measured</text>`}<text x="${lx(first.x)+14}" y="${ly(first.y)+22}">${many(first.tok,'token')}, measured</text></g>`
+   +(no?'':`<g tabindex="0" data-tip="${esc(f(y0,0)+' TFLOPS')}|${esc(`${MN[S.model][0]}, ${S.n} requests. On average an expert handles ${f(S.n*M.qtok*M.topk/384,1)} tokens, which makes ${f(x0,1)} operations per byte. Calculated with the model`)}"><circle cx="${px}" cy="${py}" r="18" fill="transparent"/><circle cx="${px}" cy="${py}" r="9" fill="var(--ground)" stroke="var(--claret)" stroke-width="4"/></g>`)
    +`<text x="${cx}" y="${B-14}" font-size="15" font-weight="700" paint-order="stroke" stroke="var(--ground)" stroke-width="5">${call}</text>`;
-  $('dek').textContent=`${MN[S.model][1]}의 전문가 가중치 ${f(M.gb/1000,M.gb<1000?2:1)} TB를 HBF 스택 4개에 나눠 담고`;
-  $('f-bw').textContent=f(b.stack_tbs,2)+' TB/s';$('f-bw2').textContent=`${nm}에서 낼 수 있는 ${f(bw,2)}의 ${f(b.util*100,0)} %`;
-  $('f-user').textContent=f(b.tok_s_user,1)+' tok/s';$('f-user2').textContent=`HBF가 허용하는 한계 ${f(b.roof_user,1)}`;
-  $('f-all').textContent=f(b.tok_s)+' tok/s';$('f-all2').textContent=`한 스텝 ${f(b.step_ms,0)} ms`;
-  $('f-w').textContent=f(b.memory_watt)+' W';$('f-w2').textContent=`토큰당 ${f(b.mj_token/1000,2)} J, HBF 스택당 ${f(b.hbf_stack_watt)} W`;
-  $('roof-table').innerHTML='<tr><th>낸드</th><th class="n">요청</th><th class="n">스택 읽기, TB/s</th><th class="n">사용률</th><th class="n">사용자당 tok/s</th><th class="n">패키지 tok/s</th><th class="n">전력, W</th></tr>'+D.base.filter(r=>r.model===S.model).map(r=>`<tr><td>${NAND[r.nand][0]}</td><td class="n">${r.n}</td><td class="n">${f(r.stack_tbs,2)}</td><td class="n">${f(r.util*100,0)} %</td><td class="n">${f(r.tok_s_user,1)}</td><td class="n">${f(r.tok_s)}</td><td class="n">${f(r.memory_watt)}</td></tr>`).join('');
+  $('dek').textContent=`The ${f(M.gb/1000,M.gb<1000?2:1)} TB of expert weights of ${MN[S.model][1]} are spread over 4 HBF stacks and read in full in every step.`;
+  const put=(k,big,note)=>{$('f-'+k).textContent=no?'–':big;$('f-'+k+'2').textContent=no?'does not fit':note};
+  put('bw',f(b.stack_tbs,2)+' TB/s',`${f(b.util*100,0)} % of the ${f(bw,2)} possible at ${S.nand==='heat'?'the '+nm:nm}`);
+  put('user',f(b.tok_s_user,1)+' tok/s',`limit set by HBF: ${f(b.roof_user,1)}`);
+  put('all',f(b.tok_s)+' tok/s',`${f(b.step_ms,0)} ms for one step`);
+  put('w',f(b.memory_watt)+' W',`${f(b.mj_token/1000,2)} J per token, ${f(b.hbf_stack_watt)} W per HBF stack`);
+  const c0=cur(0),c1=cur(1),full=c1.pins*D.models[S.model].slot;
+  $('f-split').textContent=no?`The experts of ${MN[S.model][1]} take ${f(M.gb)} GB and the key/value cache of ${S.n} requests ${f(S.n*M.kvf)} GB. Together that is ${f(b.hbf_fill*100)} % of the four HBF stacks. There is room for ${M.room} requests at 294K tokens.`
+   :(M.kvf?`Experts and key/value cache fill the HBF to ${f(b.hbf_fill*100)} %. `:'')+(c1.pins?(S.split?`In the spare part of the 288 GB of HBM, ${c1.pins} of the 384 experts of every layer (${f(full)} GB) are pinned. That much less has to be read from HBF, and the speed per user rises from ${f(c0.tok_s_user,1)} to ${f(c1.tok_s_user,1)} tok/s.`:`Only ${f(c0.hbm_need)} GB of the 288 GB of HBM are used. With ${c1.pins} experts per layer pinned in the spare HBM, a user gets ${f(c1.tok_s_user,1)} tok/s.`):'Under these conditions there is no spare HBM.');
+  $('roof-table').innerHTML='<tr><th>NAND</th><th class="n">Requests</th><th class="n">HBF used</th><th class="n">Stack read, TB/s</th><th class="n">Utilization</th><th class="n">tok/s per user</th><th class="n">tok/s per package</th><th class="n">Power, W</th></tr>'+D.base.filter(r=>r.model===S.model&&r.split===S.split).map(r=>`<tr><td>${NAND[r.nand][0]}</td><td class="n">${r.n}</td><td class="n">${f(r.hbf_fill*100)} %</td>${r.fails.length?'<td class="n" colspan="5">does not fit</td>':`<td class="n">${f(r.stack_tbs,2)}</td><td class="n">${f(r.util*100,0)} %</td><td class="n">${f(r.tok_s_user,1)}</td><td class="n">${f(r.tok_s)}</td><td class="n">${f(r.memory_watt)}</td>`}</tr>`).join('');
+  tie(s.closest('header'));
 }
 for(const k of['nand','n'])document.querySelectorAll(`input[name=${k}]`).forEach(i=>i.addEventListener('change',()=>{S[k]=k==='n'?+i.value:i.value;roof()}));
-for(const k of['model','model2'])document.querySelectorAll(`input[name=${k}]`).forEach(i=>i.addEventListener('change',()=>{S.model=i.value;for(const g of['model','model2'])$(g+'-'+i.value).checked=true;roof();space();spaceNote();watts()}));
+// these two switches stand at the top and again at the design space
+for(const k of['model','split'])for(const g of[k,k+'2'])document.querySelectorAll(`input[name=${g}]`).forEach(i=>i.addEventListener('change',()=>{S[k]=k==='split'?+i.value:i.value;for(const h of[k,k+'2'])$(h+'-'+i.value).checked=true;roof();space();spaceNote();watts()}));
 
 // ------------------------------------------------------- requirements and chains
-const ST={'확인':['돌려서 확인','<circle cx="7" cy="7" r="6" fill="var(--blue)"/>'],'조건부':['조건에 따라 다름','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="var(--blue)"/>'],'계산만':['계산으로만 확인','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/>'],'미달':['목표에 못 미침','<path d="M2 2l10 10M12 2L2 12" stroke="var(--claret)" stroke-width="3"/>'],'아직':['아직 재지 않음','<path d="M2 7h10" stroke="var(--soft)" stroke-width="3"/>']};
+const ST={'confirmed':['confirmed by a run','<circle cx="7" cy="7" r="6" fill="var(--blue)"/>'],'conditional':['depends on the condition','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="M7 1.5a5.5 5.5 0 0 0 0 11z" fill="var(--blue)"/>'],'calculated':['confirmed by calculation only','<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--blue)" stroke-width="2"/>'],'missed':['misses the target','<path d="M2 2l10 10M12 2L2 12" stroke="var(--claret)" stroke-width="3"/>'],'open':['not measured yet','<path d="M2 7h10" stroke="var(--soft)" stroke-width="3"/>']};
 const icon=s=>`<svg viewBox="0 0 14 14" aria-hidden="true">${ST[s][1]}</svg>`;
 const REQ=D.obj.requirement,mets=r=>D.obj.metric.filter(m=>m.measures.includes(r.id));
 $('c-req').textContent=REQ.length;
 $('st-key').innerHTML=Object.keys(ST).map(s=>`<span class="st" style="--c:transparent">${icon(s)}${ST[s][0]} ${REQ.filter(r=>r.status===s).length}</span>`).join('');
 document.head.insertAdjacentHTML('beforeend','<style>#st-key span::before{display:none}</style>');
 const MAXR=1.6,pct=(v)=>Math.min(v,MAXR)/MAXR*96+2;
-$('axis').innerHTML=[0,.5,1,1.5].map(v=>`<text x="${pct(v)}%" y="14" text-anchor="middle" font-size="13">${v===1?'목표':f(v*100)+' %'}</text>`).join('');
+$('axis').innerHTML=[0,.5,1,1.5].map(v=>`<text x="${pct(v)}%" y="14" text-anchor="middle" font-size="13">${v===1?'target':f(v*100)+' %'}</text>`).join('');
 const unit=(v,u)=>f(v,v%1?(v<10?2:0):0)+(u?' '+u:'');
-const plot=r=>{const ms=mets(r).filter(m=>m.value!=null&&!m.reference);return `<svg class="plot" aria-hidden="true"><line x1="2%" x2="98%" y1="17" y2="17" stroke="var(--line)"/><line x1="${pct(1)}%" x2="${pct(1)}%" y1="3" y2="31" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`+ms.map(m=>{const v=m.below?(m.value?m.target/m.value:1):m.value/m.target,c=m.ok?'var(--blue)':'var(--claret)';return `<g data-tip="${esc(unit(m.value,m.unit))}|${esc(m.name+(m.under?', '+by[m.under[0]].name:'')+'. 목표 '+unit(m.target,m.unit))}"><circle cx="${pct(v)}%" cy="17" r="14" fill="transparent"/><circle cx="${pct(v)}%" cy="17" r="6" fill="${c}" stroke="var(--paper)" stroke-width="2"/></g>`}).join('')+'</svg>'};
-const ref=p=>D.repo?`<a href="${esc(D.repo+'/blob/main/'+p)}">${esc(p)}</a>`:esc(p);
+const plot=r=>{const ms=mets(r).filter(m=>m.value!=null&&!m.reference);return `<svg class="plot" aria-hidden="true"><line x1="2%" x2="98%" y1="17" y2="17" stroke="var(--line)"/><line x1="${pct(1)}%" x2="${pct(1)}%" y1="3" y2="31" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`+ms.map(m=>{const v=m.below?(m.value?m.target/m.value:1):m.value/m.target,c=m.ok?'var(--blue)':'var(--claret)';return `<g data-tip="${esc(unit(m.value,m.unit))}|${esc(m.name+(m.under?', '+by[m.under[0]].name:'')+'. Target '+unit(m.target,m.unit))}"><circle cx="${pct(v)}%" cy="17" r="14" fill="transparent"/><circle cx="${pct(v)}%" cy="17" r="6" fill="${c}" stroke="var(--paper)" stroke-width="2"/></g>`}).join('')+'</svg>'};
+const ref=(p,t=esc(p).replace(/[\/_]/g,'$&<wbr>'))=>D.repo?`<a href="${esc(D.repo+'/blob/main/'+p)}">${t}</a>`:t;
 const chain=r=>{const src=r.derived_from.map(i=>by[i]),dec=(r.changed_by||[]).map(i=>by[i]),ms=mets(r),run=[...new Set(ms.flatMap(m=>m.evidence))].map(i=>by[i]);
- return `<div class="chain"><div><h3>출처</h3><ul>${src.map(s=>`<li><a href="${esc(s.url)}">${esc(s.name)}</a><small>${esc(s.gave)} (${esc(s.read)}을 읽음)</small></li>`).join('')}</ul></div>
- <div><h3>요구사항</h3><ul><li>${esc(r.why)}</li><li><b>${esc(r.formula)}</b></li>${dec.map(d=>`<li>${esc(d.by==='사용자'?'결정':'설계 제안')}: ${esc(d.name)}</li>`).join('')}</ul></div>
- <div><h3>맡은 구성품</h3><ul>${r.satisfied_by.map(i=>by[i]).map(c=>`<li><b>${esc(c.name)}</b> ${esc(c.state)}<small>${esc(c.does)}</small></li>`).join('')}</ul></div>
- <div><h3>확인한 값</h3><ul>${ms.map(m=>`<li>${m.value==null?'아직 값이 없음':`<b>${esc(unit(m.value,m.unit))}</b> ${m.reference?'(비교 기준)':m.ok?'도달':'모자람'}`}<small>${esc(m.name)}${m.under?', '+esc(by[m.under[0]].name):''}</small>${m.file?`<small>${ref(m.file)}</small>`:''}</li>`).join('')||'<li>아직 재지 않았다</li>'}${run.filter(v=>v.t==='verification').map(v=>`<li>${esc(v.name)}<code>${esc(v.command)}</code></li>`).join('')}</ul></div></div>`};
+ return `<div class="chain"><div><h3>Sources</h3><ul>${src.map(s=>`<li><a href="${esc(s.url)}">${esc(s.name)}</a><small>${esc(s.gave)} (read: ${esc(s.read)})</small></li>`).join('')}</ul></div>
+ <div><h3>Requirement</h3><ul><li>${esc(r.why)}</li><li><b>${esc(r.formula)}</b></li>${dec.map(d=>`<li>${esc(d.by==='user'?'Decision':'Design proposal')}: ${esc(d.name)}</li>`).join('')}</ul></div>
+ <div><h3>Components in charge</h3><ul>${r.satisfied_by.map(i=>by[i]).map(c=>`<li><b>${esc(c.name)}</b>: ${esc(c.state)}<small>${esc(c.does)}</small></li>`).join('')}</ul></div>
+ <div><h3>Values found</h3><ul>${ms.map(m=>`<li>${m.value==null?'no value yet':`<b>${esc(unit(m.value,m.unit))}</b> ${m.reference?'(for comparison)':m.ok?'reaches the target':'falls short'}`}<small>${esc(m.name)}${m.under?', '+esc(by[m.under[0]].name):''}</small>${m.file?`<small>${ref(m.file)}</small>`:''}</li>`).join('')||'<li>Not measured yet</li>'}${run.filter(v=>v.t==='verification').map(v=>`<li>${esc(v.name)}<code>${esc(v.command)}</code></li>`).join('')}</ul></div></div>`};
 let open='gap';
-function reqs(){$('req').innerHTML=REQ.map(r=>`<li id="r-${r.id}"><button aria-expanded="${r.id===open}" data-r="${r.id}"><b>${esc(r.name)}</b>${plot(r)}<span class="st">${icon(r.status)}${esc(r.status)}</span></button>${r.id===open?chain(r):''}</li>`).join('')}
+function reqs(){$('req').innerHTML=REQ.map(r=>`<li id="r-${r.id}"><button aria-expanded="${r.id===open}" data-r="${r.id}"><b>${esc(r.name)}</b>${plot(r)}<span class="st">${icon(r.status)}${esc(r.status)}</span></button>${r.id===open?chain(r):''}</li>`).join('');tie($('req'))}
 const choose=(id,go)=>{open=open===id&&!go?null:id;reqs();net();const li=$('r-'+id);if(go)li.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});else li.querySelector('button').focus()};
 $('req').addEventListener('click',e=>{const b=e.target.closest('button');if(b)choose(b.dataset.r)});
 
 // ------------------------------------------------------------------ the network
-const RUNS=D.obj.verification,used=new Set(REQ.flatMap(r=>r.derived_from)),SRC=D.obj.source.filter(o=>used.has(o.id)),LEFT=[...SRC,null,...D.obj.decision],COL=[LEFT,REQ,D.obj.component,RUNS],HEAD=['출처','요구사항','구성품','검증'];
+const RUNS=D.obj.verification,used=new Set(REQ.flatMap(r=>r.derived_from)),SRC=D.obj.source.filter(o=>used.has(o.id)),LEFT=[...SRC,null,...D.obj.decision],COL=[LEFT,REQ,D.obj.component,RUNS],HEAD=['Sources','Requirements','Components','Verification'];
 const E=[];for(const r of REQ){for(const s of r.derived_from)E.push([s,r.id,r.id]);for(const d of r.changed_by||[])E.push([d,r.id,r.id]);for(const c of r.satisfied_by)E.push([r.id,c,r.id]);for(const v of new Set(mets(r).flatMap(m=>m.evidence)))if(by[v].t==='verification')E.push([r.id,v,r.id])}
 const nm=o=>o.short||o.name;
 function net(){
@@ -286,21 +328,22 @@ function net(){
   const on=new Set([open]);for(const [a,b,r] of E)if(r===open){on.add(a);on.add(b)}
   const col=i=>({source:'var(--blue)',decision:'var(--claret)'})[by[i].t]||'var(--ink)';
   // a run hangs on the requirement it measures, so its line passes the component column
-  const curve=(a,b)=>{const [x1,y1]=pos[a],[x2,y2]=pos[b],p=x1+wd(by[a])+8,q=x2-6,m=(p+q)/2;return `M${p} ${y1}C${m} ${y1} ${m} ${y2} ${q} ${y2}`};
-  s.innerHTML=HEAD.map((t,c)=>`<text x="${xs[c]}" y="14" font-size="15" font-weight="700">${t}</text>`).join('')+`<text x="0" y="${34+(SRC.length+.5)*row+5}" font-size="15" font-weight="700">결정과 제안</text>`
+  const curve=(a,b)=>{const [x1,y1]=pos[a],[x2,y2]=pos[b],p=x1+wd(by[a])+8,q=x2-6,e=x1===xs[0]?Math.max(p,Math.min(x1+cw[0]+8,q-60)):p,m=(e+q)/2;return `M${p} ${y1}H${e}C${m} ${y1} ${m} ${y2} ${q} ${y2}`};
+  s.innerHTML=HEAD.map((t,c)=>`<text x="${xs[c]}" y="14" font-size="15" font-weight="700">${t}</text>`).join('')+`<text x="0" y="${34+(SRC.length+.5)*row+5}" font-size="15" font-weight="700">Decisions and proposals</text>`
    +E.filter(e=>e[2]!==open).map(([a,b])=>`<path d="${curve(a,b)}" fill="none" stroke="var(--line)"/>`).join('')
    +E.filter(e=>e[2]===open).map(([a,b])=>`<path d="${curve(a,b)}" fill="none" stroke="${col(a)}" stroke-width="2"/>`).join('')
    +COL.flat().filter(Boolean).map(o=>{const [x,y]=pos[o.id],q=by[o.id].t==='requirement',h=on.has(o.id);return `<g ${q?`role="button" tabindex="0" data-r="${o.id}" aria-label="${esc(o.name)}"`:''} data-tip="${esc(o.name)}|${esc(by[o.id].gave||by[o.id].effect||by[o.id].why||by[o.id].does||by[o.id].command||'')}"><rect x="${x}" y="${y-row/2}" width="${wd(o)+4}" height="${row}" fill="transparent"/><circle cx="${x+4}" cy="${y}" r="${h?5:3.5}" fill="${h?col(o.id):'var(--soft)'}"/><text x="${x+14}" y="${y+5}" font-size="14" ${h?'font-weight="700"':'opacity=".85"'} paint-order="stroke" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round">${esc(nm(o))}</text></g>`}).join('');
 }
-document.fonts?.ready.then(()=>net());
+document.fonts?.ready.then(()=>{roof();net()});
 $('net').addEventListener('click',e=>{const g=e.target.closest('[data-r]');if(g)choose(g.dataset.r,1)});
 $('net').addEventListener('keydown',e=>{const g=e.target.closest('[data-r]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();choose(g.dataset.r,1)}});
 
 // -------------------------------------------------------------------- decisions
-let day='';const time=a=>{const t=new Date(a),d=t.toLocaleDateString('ko-KR',{month:'long',day:'numeric'}),h=t.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false}),out=d===day?h:`${d}<br>${h}`;day=d;return out};
-const move=d=>{if(!d.moved)return '';const [a,b]=d.moved.map(i=>by[i]);return `<div class="move"><span class="bar"><i style="width:${a.value/3.072*100}%"></i><i style="width:${b.value/3.072*100}%"></i></span><b class="num">${f(a.value,2)} → ${f(b.value,2)} TB/s</b></div>`};
-$('dec').innerHTML=D.obj.decision.filter(d=>d.by==='사용자').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><q>${esc(d.quote)}</q><div><p>${esc(d.effect)}</p><dl><dt>전</dt><dd>${esc(d.before)}</dd><dt>후</dt><dd>${esc(d.after)}</dd></dl></div>${move(d)}</li>`).join('');
-day='';$('dec2').innerHTML=D.obj.decision.filter(d=>d.by!=='사용자').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><b style="font-size:18px;line-height:1.45">${esc(d.name)}</b><div><p>${esc(d.effect)}</p></div>${move(d)}</li>`).join('');
+let day='';const time=a=>{const t=new Date(a),d=t.toLocaleDateString('en-US',{month:'short',day:'numeric'}),h=t.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),out=d===day?h:`${d}<br>${h}`;day=d;return out};
+const move=d=>{const [a,b]=(d.moved||[]).map(i=>by[i]);if(!b||a.unit!=='TB/s'||b.unit!=='TB/s')return '';const m=Math.max(3.072,a.value,b.value);return `<div class="move"><span class="bar"><i style="width:${a.value/m*100}%"></i><i style="width:${b.value/m*100}%"></i></span><b class="num">${f(a.value,2)} → ${f(b.value,2)} TB/s</b></div>`};
+const said=d=>`<div><q>${esc(d.quote_en||d.quote)}</q>${d.quote_en?`<small lang="ko">${esc(d.quote)}</small>`:''}</div>`,turn=d=>d.before?`<dl><dt>Before</dt><dd>${esc(d.before)}</dd><dt>After</dt><dd>${esc(d.after)}</dd></dl>`:'';
+$('dec').innerHTML=D.obj.decision.filter(d=>d.by==='user').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time>${said(d)}<div><p>${esc(d.effect)}</p>${turn(d)}</div>${move(d)}</li>`).join('');
+day='';$('dec2').innerHTML=D.obj.decision.filter(d=>d.by!=='user').map(d=>`<li><time datetime="${d.at}">${time(d.at)}</time><b style="font-size:18px;line-height:1.45">${esc(d.name)}</b><div><p>${esc(d.effect)}</p></div>${move(d)}</li>`).join('');
 
 // ------------------------------------------------------------- traffic over time
 function traffic(id,t){
@@ -308,68 +351,84 @@ function traffic(id,t){
   const rows=t.rows,step=k=>rows.map((r,i)=>`${i?'L':'M'}${x(i*t.dt)} ${y(k(r))}L${x((i+1)*t.dt)} ${y(k(r))}`).join('');
   s.innerHTML=[0,100,200].map(v=>`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+5}" text-anchor="end" font-size="13">${v}</text>`).join('')
    +[0,200,400,600].map(v=>`<text x="${x(v)}" y="${H-12}" text-anchor="middle" font-size="13">${v}${v===600?' µs':''}</text>`).join('')
-   +`<text x="${L}" y="10" font-size="13" dy="-2">채널당 GB/s</text>`
+   +`<text x="${L}" y="10" font-size="13" dy="-2">GB/s per channel</text>`
    +`<path d="${step(r=>r[1]+r[2])}V${B}H${L}Z" fill="var(--blue)" opacity=".22"/><path d="${step(r=>r[1]+r[2])}" fill="none" stroke="var(--blue)" stroke-width="1.5"/>`
    +`<path d="${step(r=>r[0])}" fill="none" stroke="var(--claret)" stroke-width="2.5"/>`
-   +`<text x="${x(t.us)}" y="${y(228)}" text-anchor="end" font-size="14" font-weight="700" paint-order="stroke" stroke="var(--ground)" stroke-width="5">${f(t.us)} µs에 끝</text>`
-   +rows.map((r,i)=>`<rect x="${x(i*t.dt)}" y="${T}" width="${(R-L)/end*t.dt}" height="${B-T}" fill="transparent" data-tip="${esc(r[0]+' GB/s')}|${esc(`${i*t.dt} µs, HBM에 쓰기 ${r[1]}, HBM에서 읽기 ${r[2]} GB/s`)}"/>`).join('');
+   +`<text x="${x(t.us)}" y="${y(228)}" text-anchor="end" font-size="14" font-weight="700" paint-order="stroke" stroke="var(--ground)" stroke-width="5">done at ${f(t.us)} µs</text>`
+   +rows.map((r,i)=>`<rect x="${x(i*t.dt)}" y="${T}" width="${(R-L)/end*t.dt}" height="${B-T}" fill="transparent" data-tip="${esc(r[0]+' GB/s')}|${esc(`At ${i*t.dt} µs: ${r[1]} GB/s written to HBM, ${r[2]} GB/s read from HBM`)}"/>`).join('');
 }
 
+// ------------------------------------------------------------------ the NPU circuit with and without the UCIe link
+{const P=D.behind.filter(r=>r.stage),k=r=>[r.tr_ns,r.die_gbs]+'',u=P.filter(r=>r.ucie),d=r=>P.find(q=>!q.ucie&&k(q)===k(r));
+$('behind').innerHTML='<tr><th>NAND read time</th><th class="n">Base die delivers, GB/s</th><th class="n">Direct connection, GB/s</th><th class="n">Through UCIe, GB/s</th><th class="n">Stack through UCIe, TB/s</th><th class="n">Finished at, µs (direct / UCIe)</th></tr>'+u.map(r=>`<tr><td>${r.tr_ns/1000} µs</td><td class="n">${r.die_gbs===192?'192, effective rate of the specification':`no limit, up to ${r.die_gbs}`}</td><td class="n">${f(d(r).hbf_gbs,1)}</td><td class="n">${f(r.hbf_gbs,1)}</td><td class="n">${f(r.stack_tbs,2)}</td><td class="n">${f(d(r).finish_us)} / ${f(r.finish_us)}</td></tr>`).join('')}
+
+// ------------------------------------------------------------------ all UCIe modules of a stack at once
+{const M=D.link,W=3.6,nm=m=>`${m.modules} modules, ${m.gts} GT/s, NAND ${m.tr_ns/1000} µs`,pc=v=>v/W*100+'%';
+$('mods').innerHTML=M.map(m=>`<li class="${m.modules===16&&m.gts===32?'on':''}" data-tip="${esc(f(m.stack_gbs/1000,2)+' TB/s')}|${esc(`${nm(m)}. ${f(m.slowest_gbs,1)} to ${f(m.fastest_gbs,1)} GB/s per module; all ${f(m.bytes_checked/1e6,1)} MB compared, ${many(m.wrong,'wrong value')}`)}"><span>${nm(m)}</span><span class="bar"><i style="width:${pc(m.stack_gbs/1000)}"></i><u style="inset-inline-start:calc(${pc(m.spec)} - 2px)"></u></span><b class="num">${f(m.stack_gbs/1000,2)} TB/s</b></li>`).join('');
+$('mods-table').innerHTML='<tr><th>Configuration</th><th class="n">Measured, TB/s</th><th class="n">Effective rate of the specification, TB/s</th><th class="n">One module, GB/s</th><th class="n">Compared, MB</th><th class="n">Wrong values</th></tr>'+M.map(m=>`<tr><td>${nm(m)}</td><td class="n">${f(m.stack_gbs/1000,2)}</td><td class="n">${f(m.spec,2)}</td><td class="n">${f(m.module_gbs,1)}</td><td class="n">${f(m.bytes_checked/1e6,1)}</td><td class="n">${m.wrong}</td></tr>`).join('')}
+
 // ------------------------------------------------------------------ two models, one package
-{const m=['m4','v41f'].map(k=>D.models[k]),b=['m4','v41f'].map(k=>D.base.find(r=>r.model===k&&r.n===128&&r.nand==='2us')),sm=['m4','v41f'].map(k=>D.small[k]);
-const rows=[['스텝마다 HBF에서 읽는 전문가 가중치',m.map(x=>[f(x.gb)+' GB',''])],
- ['모두 담는 데 필요한 HBF 스택',m.map(x=>[x.stacks+'개',x.extra?`찾아보기 표 ${f(x.extra)} GB 포함`:''])],
- ['HBM에 두는 양',m.map(x=>[f(x.fixed,1)+' GB',`요청마다 ${f(x.kv,2)} GB 더`])],
- ['요청마다 한 스텝에 계산하는 토큰',m.map(x=>[x.qtok+'개',`그중 ${f(x.accept,2)}개 채택`])],
- ['기준 구성, 요청 128개일 때 사용자 한 명',b.map(x=>[f(x.tok_s_user,1)+' tok/s',`한계 ${f(x.roof_user,1)}, HBF 사용률 ${f(x.util*100)} %`])],
- ['기준 구성의 패키지 전체',b.map(x=>[f(x.tok_s)+' tok/s',`${f(x.memory_watt)} W, 토큰당 ${f(x.mj_token/1000,2)} J`])],
- ['살펴본 것 중 가장 작은 구성, 요청 128개',sm.map(x=>[`HBF ${x.hbf} + HBM4 ${x.hbm}`,`사용자당 ${f(x.tok_s_user,1)}, 전체 ${f(x.tok_s)} tok/s, ${f(x.memory_watt)} W`])],
- ['공개된 서비스 결과, 칩 하나당',m.map(x=>[x.pub[0]+' tok/s',x.pub[1]])]];
+{const m=['m4','v41f'].map(k=>D.models[k]),[b,b1]=[0,1].map(q=>['m4','v41f'].map(k=>D.base.find(r=>r.model===k&&r.n===128&&r.nand==='2us'&&r.split===q))),sm=['m4','v41f'].map(k=>D.small[k]);
+const rows=[['Expert weights read from HBF in every step',m.map(x=>[f(x.gb)+' GB',''])],
+ ['HBF stacks needed for 128 requests',m.map(x=>[x.stacks,x.extra?`including a lookup table of 203 GB (${f(x.extra)} GB in whole pages)`:`including ${f(128*x.kvf)} GB of key/value cache`])],
+ ['Key/value cache of one request',m.map(x=>x.kvf?[f(x.kvf,2)+' GB in HBF',`plus ${f(x.kv,2)} GB in HBM: its index and the blocks used most`]:[f(x.kv,2)+' GB in HBM',''])],
+ ['Weights kept in HBM',m.map(x=>[f(x.fixed,1)+' GB',''])],
+ ['Tokens computed per request in one step',m.map(x=>[x.qtok,`${f(x.accept,2)} of them accepted`])],
+ ['One user, base configuration with 128 requests',b.map(x=>[f(x.tok_s_user,1)+' tok/s',`limit ${f(x.roof_user,1)}, HBF utilization ${f(x.util*100)} %`])],
+ ['Whole package in the base configuration',b.map(x=>[f(x.tok_s)+' tok/s',`${f(x.memory_watt)} W, ${f(x.mj_token/1000,2)} J per token`])],
+ ['One user, with experts pinned in spare HBM',b1.map(x=>[f(x.tok_s_user,1)+' tok/s',`${x.pins} of 384 pinned, package ${f(x.tok_s)} tok/s, ${f(x.memory_watt)} W`])],
+ ['Smallest configuration tried, 128 requests',sm.map(x=>[`${x.hbf} HBF + ${x.hbm} HBM4`,`${f(x.tok_s_user,1)} tok/s per user, ${f(x.tok_s)} in total, ${f(x.memory_watt)} W`])],
+ ['Published serving result, per chip',m.map(x=>[x.pub[0]+' tok/s',x.pub[1]])]];
 $('pair').innerHTML=`<tr><th></th>${Object.values(MN).map(n=>`<th>${n[1]}</th>`).join('')}</tr>`+rows.map(([t,c])=>`<tr><td>${t}</td>${c.map(([a,b])=>`<td><b class="num">${esc(a)}</b>${b?`<small>${esc(b)}</small>`:''}</td>`).join('')}</tr>`).join('')}
 
 $('fit').innerHTML=D.open.map(m=>{const w=m.routed_gb/(4*D.stack_gb)*100,own=Object.values(MN).some(n=>n[1]===m.name);
-return `<li class="${own?'on':''}" data-tip="${esc(m.name)}|${esc(`전문가 ${m.experts}개 × ${m.layers} 레이어, 하나가 ${f(m.expert_mb,1)} MB. 스택 ${m.stacks}개 이상, 전부 읽는 데 ${f(m.step_ms,1)} ms`)}"><span><a href="${esc(m.url)}">${esc(m.name)}</a></span><span class="bar"><i style="width:${w}%"></i><span style="inset-inline-start:${w}%">${f(m.routed_gb)} GB</span></span><b class="num">${f(m.steps_s,1)} 스텝/s</b></li>`}).join('');
+return `<li class="${own?'on':''}" data-tip="${esc(m.name)}|${esc(`${m.experts} experts × ${m.layers} layers, ${f(m.expert_mb,1)} MB each. At least ${many(m.stacks,'stack')}, ${f(m.step_ms,1)} ms to read everything`)}"><span><a href="${esc(m.url)}">${esc(m.name)}</a></span><span class="bar"><i style="width:${w}%"></i><span style="inset-inline-start:${w}%">${f(m.routed_gb)} GB</span></span><b class="num">${f(m.steps_s,1)} steps/s</b></li>`}).join('');
 
 // ------------------------------------------------------------------ design space
 $('c-space').textContent=f(D.designs);
-const PN=[['2us','읽기 2 µs'],['3us','읽기 3 µs'],['4us','읽기 4 µs'],['heat','발열 한계']];
-$('space').innerHTML=PN.map(([k,t])=>`<figure><h3>${t}</h3><svg id="sp-${k}" role="img" aria-label="${t}에서 사용자당 속도와 패키지 전체 속도"></svg></figure>`).join('');
+const PN=[['2us','Read time 2 µs'],['3us','Read time 3 µs'],['4us','Read time 4 µs'],['heat','Heat limit']];
+$('space').innerHTML=PN.map(([k,t])=>`<figure><h3>${t}</h3><svg id="sp-${k}" role="img" aria-label="${t}: speed per user against speed of the whole package"></svg></figure>`).join('');
 function space(){
-  const pts=D.space[S.model],top=(k,step)=>Math.ceil(Math.max(...pts.map(p=>p[k]))*1.06/step)*step,XS=S.model==='m4'?20:75,YS=S.model==='m4'?2500:12000,XM=top(5,XS/4),YM=top(6,YS/4),ticks=(m,st)=>Array.from({length:Math.floor(m/st)+1},(_,i)=>i*st);
+  const pts=D.space[S.model][S.split],top=(k,step)=>Math.ceil(Math.max(...D.space[S.model].flat().map(p=>p[k]))*1.06/step)*step,XS=S.model==='m4'?20:75,YS=S.model==='m4'?2500:12000,XM=top(5,XS/4),YM=top(6,YS/4),ticks=(m,st)=>Array.from({length:Math.floor(m/st)+1},(_,i)=>i*st);
   for(const [k] of PN){
     const s=$('sp-'+k),W=s.clientWidth,H=Math.max(200,Math.min(270,W*.95)),L=44,R=W-10,T=22,B=H-36,x=v=>L+v/XM*(R-L),y=v=>B-v/YM*(B-T);s.style.height=H+'px';
     const all=pts.filter(p=>p[4]===k),par=all.filter(p=>p[10]).sort((a,b)=>a[5]-b[5]),b=all.find(p=>p[0]===4&&p[1]===8&&p[2]===2.5&&p[3]===128);
-    const t=p=>`data-tip="${esc(f(p[5],1)+' tok/s')}|${esc(`HBF ${p[0]}개, HBM4 ${p[1]}개, FP8 ${p[2]} PFLOPS, 요청 ${p[3]}개. 패키지 ${f(p[6])} tok/s, HBF 사용률 ${f(p[7]*100)} %, ${f(p[8])} W`)}"`;
+    const t=p=>`data-tip="${esc(f(p[5],1)+' tok/s')}|${esc(`${p[0]} HBF, ${p[1]} HBM4, ${p[2]} PFLOPS of FP8, ${p[3]} requests. Package ${f(p[6])} tok/s, HBF utilization ${f(p[7]*100)} %, ${p[9]?`${p[9]} experts per layer pinned in HBM, `:''}${f(p[8])} W`)}"`;
     s.innerHTML=ticks(YM,YS).map(v=>`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+5}" text-anchor="end" font-size="13">${f(v)}</text>`).join('')
      +ticks(XM,XS).map(v=>`<text x="${x(v)}" y="${B+18}" text-anchor="middle" font-size="13">${v}</text>`).join('')
-     +`<text x="${L}" y="10" font-size="13">패키지 tok/s</text><text x="${R}" y="${H-3}" text-anchor="end" font-size="13">사용자당 tok/s</text>`
+     +`<text x="${L}" y="10" font-size="13">tok/s per package</text><text x="${R}" y="${H-3}" text-anchor="end" font-size="13">tok/s per user</text>`
      +`<path d="${par.map((p,i)=>(i?'L':'M')+x(p[5])+' '+y(p[6])).join('')}" fill="none" stroke="var(--claret)" stroke-width="2"/>`
      +all.map(p=>`<circle cx="${x(p[5])}" cy="${y(p[6])}" r="4" fill="${p[10]?'var(--claret)':'var(--soft)'}" ${p[10]?'':'opacity=".45"'} ${t(p)}/>`).join('')
      +(b?`<circle cx="${x(b[5])}" cy="${y(b[6])}" r="9" fill="transparent" stroke="var(--blue)" stroke-width="3" ${t(b)}/>`:'');
   }
 }
-const at=(k,n=128)=>D.base.find(b=>b.model===S.model&&b.nand===k&&b.n===n);
-function spaceNote(){const best=D.space[S.model].filter(p=>p[4]==='2us'&&p[0]===6&&p[3]===128&&p[10])[0],B0=at('2us');
-$('space-note').textContent=`기준 구성은 읽기 2 µs에서 사용자당 ${f(B0.tok_s_user,1)} tok/s로, HBF가 허용하는 한계의 ${f(B0.util*100)} %를 쓴다. `+(best?`HBF ${best[0]}개와 HBM4 ${best[1]}개, FP8 ${best[2]} PFLOPS로 바꾸면 ${f(best[5],1)} tok/s까지 빨라지지만, HBF 사용률은 ${f(best[7]*100)} %로 내려가고 인터포저와 전력이 더 든다. `:'')+`발열 한계까지 낮추면 기준 구성은 ${f(at('heat').tok_s_user,1)} tok/s로 떨어진다. 두 모델을 합쳐 다이 가장자리가 모자라 뺀 구성이 ${f(D.dropped['다이 가장자리']||0)}개, HBM 용량이 모자라 뺀 구성이 ${f(D.dropped['HBM 용량']||0)}개다(둘 다 해당하면 두 번 셈).`}
-function watts(){const w=at('2us').watt,rows=[['HBF 읽기',w.hbf],['HBM4',w.hbm],['FP4 연산',w.fp4],['UCIe 링크',w.ucie]],mx=w.hbf;
-$('watts').innerHTML=rows.map(([n,v])=>`<div style="display:grid;grid-template-columns:86px minmax(0,1fr) 62px;gap:12px;align-items:center;min-height:40px;font-size:15px"><span>${n}</span><span class="meter" style="--c:var(--${n.startsWith('HBF')?'claret':'blue'});width:${v/mx*100}%;height:18px;margin:0"></span><b style="text-align:end">${f(v)} W</b></div>`).join('')+`<p style="margin-top:12px">${MN[S.model][1]}을 돌릴 때 HBF 스택 하나가 ${f(at('2us').hbf_stack_watt)} W를 쓴다. 공개된 발열 모델은 약 60 W까지 허용한다. 읽기 에너지가 2.4 pJ/bit까지 내려가야 3.07 TB/s를 계속 낼 수 있다.</p>`}
+const at=(k,n=128)=>D.base.find(b=>b.model===S.model&&b.nand===k&&b.n===n&&b.split===S.split);
+function spaceNote(){const best=D.space[S.model][S.split].filter(p=>p[4]==='2us'&&p[0]===6&&p[3]===128&&p[10])[0],B0=at('2us');
+$('space-note').textContent=`At a read time of 2 µs, the base configuration gives a user ${f(B0.tok_s_user,1)} tok/s and uses ${f(B0.util*100)} % of what HBF allows. `+(best?`With ${best[0]} HBF stacks, ${best[1]} HBM4 stacks and ${best[2]} PFLOPS of FP8 it gets faster, up to ${f(best[5],1)} tok/s, but HBF utilization falls to ${f(best[7]*100)} %, and it takes a larger interposer and more power. `:'')+`Slowed down to the heat limit, the base configuration drops to ${f(at('heat').tok_s_user,1)} tok/s. Over both models, ${f(D.dropped.edge||0)} configurations were left out because the die edge is too short, ${f(D.dropped.HBF||0)} because the HBF is too small for weights and key/value cache, and ${f(D.dropped.HBM||0)} because the HBM is too small (counted more than once if several apply).`;tie($('space-note'))}
+function watts(){const w=at('2us').watt,rows=[['HBF reads',w.hbf],['HBM4',w.hbm],['FP4 compute',w.fp4],['FP8 compute',w.fp8],['On-chip wires',w.wires],['UCIe links',w.ucie]],mx=Math.max(...rows.map(r=>r[1]));
+$('watts').innerHTML=rows.map(([n,v])=>`<div style="display:grid;grid-template-columns:104px minmax(0,1fr) 62px;gap:12px;align-items:center;min-height:40px;font-size:15px"><span>${n}</span><span class="meter" style="--c:var(--${n.startsWith('HBF')?'claret':'blue'});width:${v/mx*100}%;height:18px;margin:0"></span><b style="text-align:end">${f(v)} W</b></div>`).join('')+`<p style="margin-top:12px">Running ${MN[S.model][1]}, one HBF stack takes ${f(at('2us').hbf_stack_watt)} W. The published heat model allows about 60 W. The read energy must come down to 2.4 pJ/bit before a stack can keep up 3.07 TB/s.</p>`;tie($('watts'))}
 spaceNote();watts();
 
 // ----------------------------------------------------------------- floor plan, mm x 10
 function plan(){const o=[],fs=Math.max(1,13.5*880/$('pkg').clientWidth/18),box=(x,y,w,h,c,t,t2)=>o.push(`<g data-tip="${esc(t)}|${esc(t2)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/><text x="${x+w/2}" y="${y+h/2+6}" text-anchor="middle" font-size="${19*fs}" font-weight="700" style="fill:var(--paper)">${t}</text></g>`);
-const X=180,Y=155;o.push(`<rect x="5" y="10" width="870" height="620" fill="none" stroke="var(--soft)" stroke-width="2"/><text x="16" y="${20+18*fs}" font-size="${18*fs}">인터포저</text>`);
-for(let i=0;i<2;i++)o.push(`<rect x="${X+i*260+1}" y="${Y}" width="258" height="330" fill="var(--ground)" stroke="var(--ink)" stroke-width="2.5"/><text x="${X+i*260+130}" y="${Y+160}" text-anchor="middle" font-size="${22*fs}" font-weight="700">연산 다이</text><text x="${X+i*260+130}" y="${Y+162+26*fs}" text-anchor="middle" font-size="${18*fs}">26 × 33 mm</text>`);
-for(let i=0;i<4;i++){const x=X+20+i*123;for(const y of[Y-137,Y+337])box(x,y,110,130,'var(--blue)',$('pkg').clientWidth<340?'HBM':'HBM4','2.4 TB/s, 36 GB, 12단')}
-for(const y of[Y+50,Y+170])for(const x of[X-167,X+527])box(x,y,160,109.75,'var(--claret)','HBF','3.07 TB/s, 512 GiB, 16단, 10.975 × 16 mm');
+const X=180,Y=155;o.push(`<rect x="5" y="10" width="870" height="620" fill="none" stroke="var(--soft)" stroke-width="2"/><text x="16" y="${20+18*fs}" font-size="${18*fs}">interposer</text>`);
+for(let i=0;i<2;i++){const c=X+i*260+130,F=Math.min(22*fs,38),L=$('pkg').clientWidth<500?['compute','die']:['compute die'],d=(L.length-1)*F/2;     // two lines where the marks leave little room
+o.push(`<rect x="${X+i*260+1}" y="${Y}" width="258" height="330" fill="var(--ground)" stroke="var(--ink)" stroke-width="2.5"/>${L.map((t,k)=>`<text x="${c}" y="${Y+160-d+k*F}" text-anchor="middle" font-size="${F}" font-weight="700">${t}</text>`).join('')}<text x="${c}" y="${Y+162+26*fs+d}" text-anchor="middle" font-size="${18*fs}">26 × 33 mm</text>`)}
+for(let i=0;i<4;i++){const x=X+20+i*123;for(const y of[Y-137,Y+337])box(x,y,110,130,'var(--blue)',$('pkg').clientWidth<340?'HBM':'HBM4','2.4 TB/s, 36 GB, 12 dies high')}
+for(const y of[Y+50,Y+170])for(const x of[X-167,X+527])box(x,y,160,109.75,'var(--claret)','HBF','3.07 TB/s, 512 GiB, 16 dies high, 10.975 × 16 mm');
+// sixteen UCIe modules of 388.8 um on either side of every gap, 1.04 mm deep. Bump map of the specification: four groups of four from
+// -4.69 to +4.69 mm along the edge of the base die, 0.85 mm away from it. The compute die has them right at its edge: at most 2 mm in between
+for(const y of[Y+50,Y+170])for(const r of[0,1]){const e=r?X+519:X+1,m=[];for(const g of[-46.9,-21,5.2,31.2])for(let k=0;k<4;k++){const q=y+54.875+g+k*3.888;m.push(`<rect x="${r?e-10.4:e}" y="${q}" width="10.4" height="2.7" fill="var(--ink)"/><rect x="${r?e+16.5:e-27.1}" y="${q}" width="10.6" height="2.7" fill="var(--paper)"/>`)}
+o.push(`<g data-tip="${esc('16 UCIe-A ×64 modules')}|${esc('32 GT/s and an effective 192 GB/s per module. All 16 together: 3.07 TB/s. In four groups of four they take 9.4 mm of the 10.975 mm edge')}"><rect x="${e-30}" y="${y+6}" width="60" height="98" fill="transparent"/>${m.join('')}</g>`)}
 $('pkg').innerHTML=o.join('')}
 
 // ------------------------------------------------------------------- comparison
-{const C=[['이 설계의 목표','HBF 4 + HBM4 8, FP8은 실효값',2.5,4.19,19.2,288,12.3,2199],['NVIDIA B300','HBM3E 8',5,15,8,279,0,0],['OpenAI Jalapeño','HBM4 6, 발췌값',3.4,13.4,15.4,216,0,0],['NVIDIA Rubin','HBM4 8',17.5,35,19.2,288,0,0]],
-H=['FP8, PFLOPS','FP4, PFLOPS','HBM, TB/s','HBM, GB','HBF 읽기, TB/s','HBF, GB'],M=[2,3,4,5,6,7].map(k=>Math.max(...C.map(c=>c[k])));
-$('cmp').innerHTML=`<tr><th>가속기</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr>`+C.map((c,i)=>`<tr><td>${c[0]}<small style="display:block;font-weight:400">${c[1]}</small></td>${c.slice(2).map((v,k)=>`<td>${v?f(v,v%1?1:0):'없음'}<span class="meter" style="width:${v/M[k]*100}%;--c:var(--${i?'soft':'claret'})"></span></td>`).join('')}</tr>`).join('')}
+{const C=[['Target of this design','4 HBF + 8 HBM4, FP8 as effective rate',2.5,4.19,19.2,288,12.3,2199],['NVIDIA B300','8 HBM3E',5,15,8,279,0,0],['OpenAI Jalapeño','6 HBM4, from an excerpt',3.4,13.4,15.4,216,0,0],['NVIDIA Rubin','8 HBM4',17.5,35,19.2,288,0,0]],
+H=['FP8, PFLOPS','FP4, PFLOPS','HBM, TB/s','HBM, GB','HBF read, TB/s','HBF, GB'],M=[2,3,4,5,6,7].map(k=>Math.max(...C.map(c=>c[k])));
+$('cmp').innerHTML=`<tr><th>Accelerator</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr>`+C.map((c,i)=>`<tr><td>${c[0]}<small style="display:block;font-weight:400">${c[1]}</small></td>${c.slice(2).map((v,k)=>`<td>${v?f(v,v%1?1:0):'none'}<span class="meter" style="width:${v/M[k]*100}%;--c:var(--${i?'soft':'claret'})"></span></td>`).join('')}</tr>`).join('')}
 
 // ------------------------------------------------------------- layouts and parts
-$('shots').innerHTML=D.shots.map(s=>`<figure><img src="${s.src}" width="${Math.round(s.side*3.1)}" alt="${s.block==='pe_row_fp4'?'FP4 연산 행':'HBF 읽기 레인'} ${s.node==='asap7'?'7 nm':'2 nm'} 배선 그림"><figcaption style="color:inherit;max-width:${Math.max(180,Math.round(s.side*3.1))}px;margin-top:8px"><b>${s.block==='pe_row_fp4'?'FP4 연산 한 행':'읽기 레인'}, ${s.node==='asap7'?'7 nm':'2 nm'}</b><br>한 변 ${f(s.side)} µm, 셀 ${f(s.cells)}개<br>${f(s.tt)} MHz${s.ss?`, 느린 조건 ${f(s.ss)}`:''}<br>${f(s.mw,1)} mW, 배선 오류 ${s.drc}</figcaption></figure>`).join('');
+$('shots').innerHTML=D.shots.map(s=>`<figure><img src="${s.src}" width="${Math.round(s.side*2.9)}" alt="${esc(s.title)}: picture of the wires"><figcaption style="color:inherit;max-width:${Math.max(172,Math.round(s.side*2.9))}px;margin-top:8px"><b>${esc(s.title)}</b><br>${f(s.side)} µm on a side, ${f(s.cells)} cells<br>${f(s.tt)} MHz${s.ss?`, ${f(s.ss)} in the slow corner`:''}<br>${f(s.mw,1)} mW at 1 GHz, ${many(s.drc,'routing violation')}</figcaption></figure>`).join('');
 $('parts').innerHTML=D.obj.component.map(c=>`<li><b>${esc(c.name)}</b>: ${esc(c.state)}<br>${esc(c.does)}</li>`).join('');
 if(D.repo)$('repo').href=D.repo;
 $('runs').innerHTML=RUNS.map(v=>`<div class="run"><b>${esc(v.name)}</b><pre>${esc(v.command)}</pre></div>`).join('');
@@ -377,7 +436,7 @@ $('runs').innerHTML=RUNS.map(v=>`<div class="run"><b>${esc(v.name)}</b><pre>${es
 reqs();
 const draw=()=>{roof();net();plan();traffic('t-off',D.off);traffic('t-on',D.on);space()};
 // a frame that is still hidden has no width: wait until it has one
-let last=0;const fit=()=>{const w=document.body.clientWidth;if(w>100&&w!==last){last=w;draw()}};new ResizeObserver(fit).observe(document.body);fit();
+let last=0;const fit=()=>{const w=document.body.clientWidth;if(w>100&&w!==last){last=w;draw()}};new ResizeObserver(fit).observe(document.body);fit();tie(document.body);
 }
 </script>
 </body>

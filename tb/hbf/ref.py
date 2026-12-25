@@ -114,19 +114,23 @@ class Cmd:
 
 
 class Sense:
-    __slots__ = ("t", "page", "lvl", "erased", "n", "mark", "bad", "final")
+    __slots__ = ("t", "page", "lvl", "erased", "n", "mark", "bad", "first", "alien", "final")
 
     def __init__(self, t, page, lvl):
         self.t, self.page, self.lvl = t, page, lvl
 
-    def cells(self, erased, errs, errx):
-        """Wrong cells of each word: among the 573 cells of the code, and among the markers."""
+    def cells(self, erased, errs, errx, alien="0"):
+        """Wrong cells of each word: among the 573 cells of the code, and among the markers. alien: words of another
+        page; the decoder finds nothing wrong with them."""
         self.erased = erased
         e = [int(c, 16) for c in reversed(errs)]
         x = [int(c, 16) for c in reversed(errx)]
         self.n = [a if erased else a + (b & 1) for a, b in zip(e, x)]
         self.mark = [b >> 1 for b in x]
-        self.bad = any(self.beat(i) == UECC for i in range(64))
+        self.first = next((i & ~1 for i in range(64) if self.beat(i) == UECC), 64)      # pair of the first failed word
+        self.bad = self.first < 64
+        self.alien = int(alien, 16)
+        assert not self.alien & (1 << self.first) - 1, "a wrong word before the first one that fails"
 
     def beat(self, i):
         if self.erased and self.n[i] <= 8 and self.mark[i] <= 1:
@@ -169,7 +173,7 @@ class Log:
         assert len(s) == len(self.senses)
         for a, f in zip(self.senses, s):
             assert (a.page, a.lvl) == (int(f[2]), int(f[3]))
-            a.cells(f[4] == "1", f[5], f[6])
+            a.cells(f[4] == "1", *f[5:8])
 
 
 class Check:
@@ -318,14 +322,16 @@ class Check:
         out = []
         for i in range(c.beat, c.beat + c.len + 1):
             k = s.beat(i)
+            lost = g["cfg_retry_host"] and s.lvl < g["cfg_max_lvl"] and i >= s.first    # nothing behind a failed word counts
+            self.stat["alien"] += lost and s.alien >> i & 1
             if k == ERASED:
                 out.append((ERASED, 0))
+            elif lost:
+                out.append((RETRY, s.lvl + 1))
             elif k == OK:
                 thr = g["cfg_cecc_thr"]
                 # a block that has been read too often is told with good data, too (11.5)
                 out.append((CECC, over) if thr < 7 and s.n[i] >= thr or over == 1 else (OK, 0))
-            elif g["cfg_retry_host"] and s.lvl < g["cfg_max_lvl"]:
-                out.append((RETRY, s.lvl + 1))
             else:
                 out.append((DEAD, 1) if g["cfg_dead"] else (UECC, over))
         return out

@@ -18,7 +18,7 @@ def cmd(pl, blk, lb):
             ("bc_valid", *vec(2)), ("bc_op", *two(3)), ("bc_plane", *two(pl)), ("bc_row", *two(row)), ("bc_lvl", *two(3)),
             ("bd_valid", *vec(2)), ("bd_plane", *two(pl)), ("bd_beat", *two(5)), ("bd_free", *vec(2)),
             ("bi_valid", *vec(2)), ("bi_plane", *two(pl)), ("bi_beat", *two(5)), ("bi_word", *two(32)),
-            ("mr_phys", *two(PB_W)), ("ev_ready", *vec(2))]
+            ("mr_phys", *two(PB_W)), ("ev_ready", *vec(2)), ("deaf", *vec(1 << pl))]
     out = [("idle", *vec(1)), ("rc_ready", *vec(2)), ("wc_ready", *vec(2)), ("bc_ready", *vec(2)), ("bi_ready", *vec(2)),
            ("mp_valid", *vec(2)), ("mp_block", *two(lb + pl)), ("mp_page", *two(blk)),
            ("ev_valid", *vec(2)), ("ev_block", *two(lb + pl)), ("ev_phys", *two(PB_W)),
@@ -45,7 +45,7 @@ def lists(pl, blk, lb):
             ("lv_ready", *vec(1))]
     # the engine first: which step it works on. Only the order of the steps is taken from it, what they do is checked
     out = [("st", *vec(6)), ("kind", *vec(4)), ("s_b", *vec(lb)), ("s_bo", *vec(lb)), ("s_p", *vec(pl)), ("s_pg", *vec(blk)),
-           ("s_ret", *vec(1)), ("s_second", *vec(1)), ("s_phys", *vec(PB_W)),
+           ("s_second", *vec(1)), ("s_phys", *vec(PB_W)),
            ("idle", *vec(1)), ("lk_retired", *vec(1)), ("lk_over", *vec(1)), ("lk_blank", *vec(1)), ("ue_retire", *vec(2)), ("mr_phys", *two(PB_W)),
            ("ev_ready", *vec(2)), ("wb_ready", *vec(1)), ("wa_valid", *vec(1)), ("wa_status", *vec(4)), ("wa_info", *vec(3)), ("wa_phys", *vec(PB_W)),
            ("wa_erase", *vec(1)), ("wa_next", *vec(NEXT_W)), ("er_valid", *vec(1)), ("er_plane", *vec(pl)), ("er_phys", *vec(PB_W)),

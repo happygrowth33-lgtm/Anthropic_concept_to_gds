@@ -5,6 +5,8 @@
 // pattern of channel_light until it has been written, then pattern xor version. After a loss of the link the
 // answers of the old session must not appear any more (IDs have a random part), and lines whose writes were under way
 // are not checked until they have been written again.
+// For the real flash channel (tr_units = 3): whole pages, written in the order in which a flash takes them, and reads of
+// pages that stand. Port p has the pages whose number ends in p, so each plane belongs to one port.
 // A single command, ADMIN or flash, can be put in between by the test (dc_*).
 `default_nettype none
 module npu_end #(
@@ -12,7 +14,8 @@ module npu_end #(
     parameter int SB_HOLD   = 16_000,
     parameter int SB_LIMIT  = 32_000,
     parameter int REG_LIMIT = 60_000,                   // hbf_sbreg_host
-    parameter int AREA_LG   = 8
+    parameter int AREA_LG   = 8,
+    parameter int ROW_LG    = 8                         // 2**ROW_LG pages: one block of every plane, for tr_units = 3
 ) (
     input  wire                 clk,
     input  wire  [15:0]         chan,
@@ -33,7 +36,9 @@ module npu_end #(
     input  wire  [6:0]          tr_len,                 // longest burst; 64: whole pages only
     input  wire  [9:0]          tr_gap_pm,              // cycles per 1000 without a new command
     input  wire  [9:0]          tr_stall_pm,            // and without r_ready, b_ready
-    input  wire  [1:0]          tr_units,               // not 0: 64 single writes to each of so many units at a time, per port
+    input  wire  [1:0]          tr_units,               // 1, 2: 64 single writes to each of so many units at a time, per port
+                                                        // 3: pages in order, see above; with tr_mo = 0: the flash is blank again
+    input  wire  [3:0]          tr_ports,               // ports with traffic; 0: all
     output logic [31:0]         n_rd, n_wr,             // commands answered with success
     output logic [31:0]         n_refused,              // answered with another status
     output logic [31:0]         n_beats,
@@ -188,6 +193,7 @@ module npu_end #(
     logic        unk [logic [29:0]];                    // nobody knows
     int          un_unit [4][2], un_beat [4];
     logic        un_act [4];
+    int          seq [4];                               // tr_units = 3: next page of a port, in steps of 4
     logic        dc_q, dc_wait, up_q, c_we;
     logic [1:0]  c_port;
     logic [35:0] c_addr;
@@ -203,10 +209,12 @@ module npu_end #(
         return pm != 0 && $urandom_range(999) < 32'(pm);
     endfunction
     task automatic forget();
+        automatic logic torn = 1'b0;
         for (int p = 0; p < 4; p++) begin
             free[p].delete(); wq[p].delete(); un_act[p] = 1'b0;
             for (int s = 0; s < SLOTS; s++) begin
                 if (tab[p][s].v) begin
+                    torn |= tab[p][s].we && s != DIRECT;
                     if (s == DIRECT) c_dr_lost++; else c_lost++;
                     if (tab[p][s].we) for (int i = 0; i < tab[p][s].len; i++) unk[tab[p][s].line + 30'(i)] = 1'b1;
                 end
@@ -215,13 +223,19 @@ module npu_end #(
             end
             open_n[p] = 0;
         end
+        // nobody knows how far the block has got whose pages were under way: go on with the next one
+        if (torn && tr_units == 2'd3) begin
+            automatic int far = 0;
+            for (int p = 0; p < 4; p++) if (seq[p] > far) far = seq[p];
+            for (int p = 0; p < 4; p++) seq[p] = (((far - 4) >> ROW_LG) + 1) << ROW_LG | p;
+        end
         for (int u = 0; u < UNITS; u++) begin rd_n[u] = 0; wr_n[u] = 0; end
     endtask
     initial begin
         dc_q = 1'b0; dc_wait = 1'b0; up_q = 1'b0; c_rd = 0; c_wr = 0; c_refused = 0; c_beats = 0; c_lost = 0; c_dr = 0; c_dr_lost = 0;
         gap = 0; gap_max = '0; n_open = '0; {ar_valid, aw_valid, w_valid, r_ready, b_ready} = '0;
         for (int p = 0; p < 4; p++) for (int s = 0; s < SLOTS; s++) tab[p][s].v = 1'b0;
-        for (int p = 0; p < 4; p++) begin open_n[p] = 0; un_act[p] = 1'b0; end
+        for (int p = 0; p < 4; p++) begin open_n[p] = 0; un_act[p] = 1'b0; seq[p] = p; end
         for (int u = 0; u < UNITS; u++) begin rd_n[u] = 0; wr_n[u] = 0; end
     end
 
@@ -321,9 +335,20 @@ module npu_end #(
                     end else begin
                         ar_valid[p] <= 1'b1; ar_id[p] <= {7'(DIRECT), r.rnd}; ar_addr[p] <= c_addr; ar_len[p] <= '0; ar_user[p] <= c_user;
                     end
+                end else if (tr_units == 2'd3) begin
+                    if (tr_mo == '0) begin
+                        ver.delete(); unk.delete(); seq[p] = p;
+                    end else if (tr_on && (tr_ports == '0 || tr_ports[p]) && open_n[p] < int'(tr_mo) && free[p].size() != 0 && !often(tr_gap_pm)) begin
+                        automatic int          u   = $urandom_range(UNITS - 1);
+                        automatic int          len = $urandom_range(int'(tr_len), 1);
+                        automatic logic [29:0] a   = 30'(64 * u + $urandom_range(64 - len));
+                        if (seq[p] < UNITS && often(tr_wr_pm)) begin
+                            if ((!aw_valid[p] || aw_ready[p]) && wq[p].size() < 256) begin start(p, 1'b1, 30'(64 * seq[p]), 64); seq[p] += 4; end
+                        end else if ((!ar_valid[p] || ar_ready[p]) && ver.exists(a) && !unk.exists(a) && wr_n[u] == 0) start(p, 1'b0, a, len);
+                    end
                 end else if (tr_units != 0) begin
                     // 64 single writes of one unit; with two units in turns
-                    if (!un_act[p] && tr_on) begin
+                    if (!un_act[p] && tr_on && (tr_ports == '0 || tr_ports[p])) begin
                         automatic int a = $urandom_range(UNITS - 1), b = $urandom_range(UNITS - 1);
                         if (a != b && rd_n[a] == 0 && wr_n[a] == 0 && rd_n[b] == 0 && wr_n[b] == 0) begin
                             un_act[p] = 1'b1; un_beat[p] = 0; un_unit[p][0] = a; un_unit[p][1] = b;
@@ -339,7 +364,7 @@ module npu_end #(
                             wr_n[un_unit[p][0]]--; if (tr_units == 2) wr_n[un_unit[p][1]]--;
                         end
                     end
-                end else if (tr_on && open_n[p] < int'(tr_mo) && free[p].size() != 0 && !often(tr_gap_pm)) begin
+                end else if (tr_on && (tr_ports == '0 || tr_ports[p]) && open_n[p] < int'(tr_mo) && free[p].size() != 0 && !often(tr_gap_pm)) begin
                     automatic logic we  = often(tr_wr_pm);
                     automatic int   u   = $urandom_range(UNITS - 1);
                     automatic int   len = tr_len == 64 ? 64 : $urandom_range(int'(tr_len), 1);
