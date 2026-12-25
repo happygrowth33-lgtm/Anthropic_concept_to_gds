@@ -1,0 +1,188 @@
+{
+ "command": "python tb/attn/mutate.py",
+ "planted": 36,
+ "run": 36,
+ "caught": 36,
+ "bugs": {
+  "subnormals read as normal numbers": {
+   "file": "attn_pkg.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "matmul_first"
+  },
+  "sign lost in the sum over beats": {
+   "file": "fp8_row.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "matmul_first"
+  },
+  "old sums not shifted": {
+   "file": "fp8_row.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "reset_in_the_middle"
+  },
+  "running sums not cleared for a new job": {
+   "file": "fp8_row.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "reset_in_the_middle"
+  },
+  "threshold one too high": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "every_fraction, references"
+  },
+  "score rounded towards zero": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "scaling"
+  },
+  "no saturation at the lower end": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "scaling"
+  },
+  "half of the smallest number rounded up": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "every_fraction"
+  },
+  "rise beyond 63 wraps": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "scaling, references"
+  },
+  "quotient rounded without the remainder": {
+   "file": "attn_norm.sv",
+   "test_set": "norm ROWS=8",
+   "caught_by": "quotients"
+  },
+  "empty denominator not caught": {
+   "file": "attn_norm.sv",
+   "test_set": "norm ROWS=8",
+   "caught_by": "quotients"
+  },
+  "masked token counts in the maximum": {
+   "file": "attn_exp.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "attention_masks"
+  },
+  "masked token gets a probability": {
+   "file": "attn_exp.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "reset_in_the_middle"
+  },
+  "mask of the block after": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "scaling, references"
+  },
+  "old maximum survives a new job": {
+   "file": "attn_exp.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "reset_in_the_middle"
+  },
+  "reference of an empty start": {
+   "file": "attn_exp.sv",
+   "test_set": "exp",
+   "caught_by": "scaling, references"
+  },
+  "value pass too early": {
+   "file": "attn_pkg.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_prob in attention_masks"
+  },
+  "bank reused before its sums are out": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_drain in attention_same_query"
+  },
+  "bank released before the last row is through": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_use in matmul_first"
+  },
+  "outputs follow each other too closely": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_one in matmul_first"
+  },
+  "weights taken before they have come": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "matmul_first"
+  },
+  "words counted over all blocks": {
+   "file": "attn_kvbuf.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "matmul_random"
+  },
+  "last block of the weights one beat short": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_nan_w in matmul_first"
+  },
+  "sums collide with a load": {
+   "file": "attn_load.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_load in loads_meet_sums"
+  },
+  "result FIFO overruns": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_used in matmul_random"
+  },
+  "room promised twice": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=8 NR=8 YF_LG=4",
+   "caught_by": "assertion a_used in matmul_change_of_rows"
+  },
+  "job names overrun": {
+   "file": "attn_yport.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_info in matmul_tiny_jobs"
+  },
+  "partial sums out of order": {
+   "file": "attn_yport.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "matmul_slices"
+  },
+  "spare word lost": {
+   "file": "attn_fifo.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_named in matmul_first"
+  },
+  "more quotients than room": {
+   "file": "attn_norm.sv",
+   "test_set": "norm ROWS=8",
+   "caught_by": "assertion a_room in quotients"
+  },
+  "bank released before its last row is read": {
+   "file": "attn_norm.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_drain in attention_random"
+  },
+  "rows counted from the first port on": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=16 NR=8 YF_LG=4",
+   "caught_by": "assertion a_used in matmul_random"
+  },
+  "long product stays in its bank": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4 BANK_LG=6",
+   "caught_by": "matmul_first"
+  },
+  "forbidden code among the inputs": {
+   "file": "tb/attn/ref.py",
+   "test_set": "tile ROWS=4",
+   "caught_by": "assertion a_nan_x in matmul_first"
+  },
+  "value pass reads the wrong tokens": {
+   "file": "attn_kvbuf.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "reset_in_the_middle"
+  },
+  "job does not wait for its last operand word": {
+   "file": "attn_seq.sv",
+   "test_set": "tile ROWS=4",
+   "caught_by": "loads_meet_sums"
+  }
+ }
+}

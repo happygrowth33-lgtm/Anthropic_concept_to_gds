@@ -1,0 +1,237 @@
+{
+ "measured": {
+  "attention": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "jobs": 2,
+   "blocks_per_job": 128,
+   "beats": 28672,
+   "cycles": 28672,
+   "multipliers_busy": 1.0,
+   "cycles_per_job": 14336.0,
+   "kv_blocks_read": 256,
+   "results_exact": 49152
+  },
+  "W_Q": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "W_KV": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "index_2048": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "index_128": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "shared_up_and_gate": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "shared_down": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 5120,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 3200,
+   "cycles": 3200,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 80.0,
+   "blocks_read": 50,
+   "results_exact": 5120
+  },
+  "W_O": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 24576,
+   "slices": 3,
+   "slices_simulated": 2,
+   "outputs_simulated": 16,
+   "beats": 4096,
+   "cycles": 4096,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 384.0,
+   "blocks_read": 64,
+   "results_exact": 4096
+  },
+  "multipliers_busy_against_memory_latency": {
+   "rows": 8,
+   "attention": {
+    "100": 1.0,
+    "200": 1.0,
+    "300": 1.0,
+    "400": 1.0,
+    "500": 1.0,
+    "600": 1.0,
+    "700": 0.9581,
+    "800": 0.8797,
+    "900": 0.8132,
+    "1000": 0.756
+   },
+   "matrix product": {
+    "100": 1.0,
+    "200": 1.0,
+    "300": 1.0,
+    "400": 1.0,
+    "500": 0.8949,
+    "600": 0.7796,
+    "700": 0.6906,
+    "800": 0.6198,
+    "900": 0.5622,
+    "1000": 0.5144
+   }
+  },
+  "job_switches": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "cycles_lost": {
+    "matrix to matrix": 0,
+    "matrix to attention": 0,
+    "attention to matrix": 0
+   }
+  }
+ },
+ "command": "TESTCASE=<part> python tb/attn/run.py perf ROWS=<rows of the part>",
+ "calculated": {
+  "assumed_clock_ghz": 1.0,
+  "cycles_per_token_and_layer": {
+   "attention": 14336.0,
+   "W_Q": 28672.0,
+   "W_KV": 224.0,
+   "index_2048": 1792.0,
+   "index_128": 112.0,
+   "W_O": 21504.0,
+   "shared_up_and_gate": 8960.0,
+   "shared_down": 4480.0
+  },
+  "cycles_attention_path": 66640.0,
+  "cycles_with_shared_expert": 80080.0,
+  "hbm_bytes_per_token_and_layer_one_tile_alone": {
+   "attention": 524288,
+   "W_Q": 1835008.0,
+   "W_KV": 14336.0,
+   "index_2048": 114688.0,
+   "index_128": 7168.0,
+   "W_O": 1376256.0,
+   "shared_up_and_gate": 573440.0,
+   "shared_down": 286720.0
+  },
+  "tiles_that_take_the_same_weights": 8,
+  "weight_bytes_per_layer_read_once": 538574848,
+  "macs_per_token_and_layer_attention_path": 545914880,
+  "macs_per_token_and_layer_shared_expert": 110100480,
+  "half_operand_ram": {
+   "cycles_to_load_operands_of_128_tokens": {
+    "x for W_Q, W_KV and the index": 14336,
+    "W_O": 49152,
+    "shared_up_and_gate": 14336,
+    "shared_down": 10240
+   },
+   "share_of_all_cycles_if_none_of_it_overlaps": 0.0086
+  },
+  "tiles_for_1024_tokens_per_layer": {
+   "20% of 1.94 ms": {
+    "attention_path": 175.9,
+    "with_shared_expert": 211.3,
+    "hbm_tb_per_s_attention_path": 2.49,
+    "hbm_tb_per_s_with_shared_expert": 2.77
+   },
+   "30% of 1.94 ms": {
+    "attention_path": 117.2,
+    "with_shared_expert": 140.9,
+    "hbm_tb_per_s_attention_path": 1.66,
+    "hbm_tb_per_s_with_shared_expert": 1.85
+   },
+   "100% of 1.94 ms": {
+    "attention_path": 35.2,
+    "with_shared_expert": 42.3,
+    "hbm_tb_per_s_attention_path": 0.5,
+    "hbm_tb_per_s_with_shared_expert": 0.55
+   }
+  },
+  "share_of_peak_over_a_layer_with_shared_expert": 1.0
+ }
+}

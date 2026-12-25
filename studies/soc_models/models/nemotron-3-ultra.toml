@@ -1,0 +1,56 @@
+format = 1
+
+[model]
+name = "Nemotron-3-Ultra-550B-A55B"
+date = "2026-06"
+hidden = 8192
+vocab = 131072
+context = 1048576
+layers = "(linear moe linear moe attention linear moe linear moe)*12"
+
+[formats]
+fixed = "bf16"                      # attention and latent projections stay in BF16, shared experts and the linear layers in FP8
+kv = "fp8"
+
+[moe]
+experts = 512
+choices = 22
+input = 2048                        # latent
+width = 5120
+shared = 10240
+shared_weight = "fp8"
+gated = false                       # relu(x)^2: two matrices, no gate
+weight = "fp4_16"
+act = "fp4"                         # trained with 4-bit weights and activations
+function = "relu2"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.linear]                      # Mamba-2
+attention = { kind = "mamba2", heads = 256, value = 64, state = 128, groups = 8, conv = 4, bytes = 2, weight = "fp8" }
+
+[layer.attention]
+attention = { kind = "gqa", heads = 64, kv = 2, dim = 128, reads = [{ from = "all" }] }
+
+[layer.moe]
+experts = true
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 7
+accept = { 7 = 4.872 }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+
+[published]
+total_b = 550
+active_b = 55
+
+[source]
+shape = "https://arxiv.org/abs/2606.15007, table 1"
+formats = "same, table 12"
+accept = "same, table 6, coding, temperature 1"
+assumed = ["order of the layers", "vocab from the configuration class"]

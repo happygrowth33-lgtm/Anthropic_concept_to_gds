@@ -1,0 +1,281 @@
+# What the OCP HBF specification v0.7.0 asks of the base die, and where it is met.
+# at      section or table of the specification
+# rtl     modules in rtl/ (hbf/ unless a folder is given)
+# tests   filled in from the engineers' and the verifiers' result files: "file.json#key"
+# state   built | part | out ("why" is then required); coverage.py checks modules and tests
+
+# unfinished  modules that are still being written: what needs them does not count as built
+unfinished = ["hbf_wr_core"]
+
+# ---- host interface ----
+[[need]]
+id = "channels"
+at = "4.1, 4.3"
+text = "16 channels that work and are clocked independently of each other"
+rtl = ["hbf_base_die"]
+[[need]]
+id = "rate"
+at = "Table 2, 4"
+text = "3.072 TB/s of user data at speed grade 3: 192 GB/s in every channel"
+rtl = ["hbf_rd_core", "link/hbf_link_dev"]
+[[need]]
+id = "grades"
+at = "Table 4"
+text = "Speed grades 1, 2 and 3 (8, 16, 32 GT/s) and 1, 2 or 4 AXI ports per channel"
+rtl = ["link/hbf_link_dev", "ucie/ucie_adapter"]
+[[need]]
+id = "read_sizes"
+at = "4.1, 5.3.1"
+text = "Reads of 64 bytes to 4 KiB in steps of 64, inside one page"
+rtl = ["hbf_rd_port", "hbf_rd_core"]
+[[need]]
+id = "write_sizes"
+at = "4.1, 4.6, 5.4.1"
+text = "Writes in pieces of 64 bytes to 4 KiB that make up whole 4 KiB pages"
+rtl = ["hbf_wr_core"]
+[[need]]
+id = "types"
+at = "5.2.4, Table 8"
+text = "AxUSER chooses flash, scratchpad or administration; answers repeat the type"
+rtl = ["hbf_route"]
+[[need]]
+id = "ucie"
+at = "5.1, 5.2.1"
+text = "UCIe streaming protocol: AXI over UCIe, die-to-die adapter with CRC and retry"
+rtl = ["link/hbf_link_dev", "ucie/ucie_adapter"]
+[[need]]
+id = "phy"
+at = "4.4"
+text = "UCIe PHY, 64 lanes at up to 32 GT/s"
+state = "out"
+why = "Put aside on the user's word (25 December). The adapter ends at the PHY's standard interface; a model of the wires stands in its place."
+[[need]]
+id = "scratchpad"
+at = "4.1, 11.3"
+text = "Scratchpad memory in the base die"
+state = "out"
+why = "Optional and product specific. Its size register reads 0, commands to it are refused with status 0x3."
+
+# ---- reads ----
+[[need]]
+id = "batch"
+at = "5.3.2, Table 8"
+text = "Batch hint: reads of one page that belong together are served from one sense"
+rtl = ["hbf_rd_sense", "hbf_rd_port"]
+[[need]]
+id = "read_order"
+at = "5.2.4, 5.3.1"
+text = "Answers with the same ID stay in order, others may overtake"
+rtl = ["hbf_rd_port", "hbf_route"]
+[[need]]
+id = "read_status"
+at = "5.5, Table 12"
+text = "Status of every read: retired, restricted, bad field, lost, corrected, retry, erased, capacity retired, blocked, write pending"
+rtl = ["hbf_rd_port", "hbf_rd_core", "hbf_blk", "hbf_therm"]
+[[need]]
+id = "retry"
+at = "5.5, 11.5.1.6"
+text = "Read retry at shifted levels, by the base die or by the host"
+rtl = ["hbf_rd_sense", "hbf_rd_core"]
+[[need]]
+id = "raw"
+at = "5.4.3, Table 12"
+text = "A read after a write to the same address gets the new data or status 0xA, never the old data"
+rtl = ["hbf_wr_core", "hbf_route", "hbf_rd_core"]
+
+# ---- writes ----
+[[need]]
+id = "collect"
+at = "5.4.1, 11.5.2.5"
+text = "Collects 4 KiB from any mix of pieces; a time limit set by the host ends an unfinished page with 0x5"
+rtl = ["hbf_wr_core"]
+[[need]]
+id = "pending"
+at = "11.5.2.4"
+text = "Publishes how many 4 KiB units may wait and refuses more with 0x4"
+rtl = ["hbf_wr_core", "hbf_csr"]
+[[need]]
+id = "write_order"
+at = "11.5.2.2, 11.5.2.6"
+text = "Pages of a block in order: 0x2 for a page already written, 0x6 for one that is skipped"
+rtl = ["hbf_wr_core", "hbf_blk"]
+[[need]]
+id = "program_fail"
+at = "11.5.2.7"
+text = "A failed program is answered with 0x7, everything behind it with 0x6, and the block can be written again from page 0"
+rtl = ["hbf_wr_core", "hbf_blk"]
+[[need]]
+id = "write_answer"
+at = "5.4.1"
+text = "The answer to a write comes only after the page is in the flash"
+rtl = ["hbf_wr_core"]
+
+# ---- flash side ----
+[[need]]
+id = "ecc"
+at = "4.4, Table 33"
+text = "Error correction for less than one lost bit in 1e16"
+rtl = ["hbf_ecc/bch_enc", "hbf_ecc/bch_dec", "hbf_ecc_dec"]
+[[need]]
+id = "nand_cmd"
+at = "4.4"
+text = "Commands and data for the core dies: sense, program, erase, scheduling"
+rtl = ["hbf_cmd", "hbf_rd_sense", "hbf_wr_core"]
+[[need]]
+id = "read_count"
+at = "4.1, 4.4, 11.5"
+text = "Counts the reads of every block, warns the host, lets it read the count"
+rtl = ["hbf_blk", "hbf_csr"]
+[[need]]
+id = "bad_blocks"
+at = "4.1, 11.5.2.8"
+text = "Replaces bad blocks by spare ones; without a spare the block is retired and reported"
+rtl = ["hbf_blk"]
+[[need]]
+id = "reduced"
+at = "5.2.4.7, 11.5.1.8"
+text = "Bitmap of retired blocks, also after a loss of power (ADMIN 0x0A)"
+rtl = ["hbf_blk", "hbf_csr", "hbf_boot"]
+[[need]]
+id = "wear"
+at = "11.4"
+text = "Wear levelling by the base die or by the host"
+rtl = ["hbf_blk"]
+[[need]]
+id = "zones"
+at = "5.2.4.6, 11.4.1"
+text = "Zones that the host can swap (ADMIN 0x08), erase cycles per zone"
+rtl = ["hbf_blk", "hbf_csr"]
+[[need]]
+id = "refresh"
+at = "11.5, Table 33"
+text = "The host rewrites data every 24 hours or after too many reads; here the old copy stays readable meanwhile"
+rtl = ["hbf_blk", "hbf_wr_core"]
+[[need]]
+id = "nand_init"
+at = "4.4, 7.4"
+text = "Starts the core dies after power-up, finds factory marks, restores the tables"
+rtl = ["hbf_boot"]
+[[need]]
+id = "tsv"
+at = "4.1, 4.4"
+text = "Finds failed through-silicon vias and maps spare ones"
+state = "out"
+why = "Needs the maker's via map and test structures; nothing about them is public."
+
+# ---- administration ----
+[[need]]
+id = "admin_feature"
+at = "5.2.4.1, 5.2.4.2"
+text = "Set Feature and Get Feature (0x01, 0x02)"
+rtl = ["hbf_csr"]
+[[need]]
+id = "admin_erase"
+at = "5.2.4.3, 12.2"
+text = "Secure Erase of a channel or of zones (0x03), data in buffers included"
+rtl = ["hbf_csr", "hbf_blk", "hbf_wr_core"]
+[[need]]
+id = "admin_log"
+at = "5.2.4.4"
+text = "Log pages (0x04): health, errors, link errors, telemetry"
+rtl = ["hbf_csr", "hbf_log"]
+[[need]]
+id = "admin_bist"
+at = "5.2.4.5, 8.9"
+text = "Built-in self test (0x07)"
+state = "out"
+why = "The command is decoded and refused; the test patterns belong to the maker's memory and wafer test."
+[[need]]
+id = "admin_ucie"
+at = "Table 9"
+text = "UCIe error counters (0x09)"
+rtl = ["hbf_csr", "ucie/ucie_adapter"]
+[[need]]
+id = "admin_reg"
+at = "5.2.4.8, 5.2.4.9"
+text = "Registers through the main band (0x20)"
+rtl = ["hbf_csr"]
+[[need]]
+id = "geometry"
+at = "5.7"
+text = "Registers that tell the host dies, planes, pages and the interleaving"
+rtl = ["hbf_csr"]
+[[need]]
+id = "mmio"
+at = "5.9.2, Table 16"
+text = "Registers of a channel: capability, control, status, reset, temperature, timers, wear, capacity"
+rtl = ["hbf_csr"]
+[[need]]
+id = "always_on"
+at = "5.9.1, Table 15"
+text = "Registers that work before the core supplies are on"
+rtl = ["hbf_aon"]
+[[need]]
+id = "sideband"
+at = "5.8"
+text = "Register access over the UCIe sideband, vendor messages"
+rtl = ["hbf_sbreg"]
+[[need]]
+id = "irq"
+at = "Table 11"
+text = "Interrupt to the host"
+rtl = ["hbf_csr", "hbf_log"]
+
+# ---- clocks, resets, power, heat ----
+[[need]]
+id = "resets"
+at = "7.3"
+text = "Two reset pins with a glitch filter; a reset loses no page that was answered"
+rtl = ["hbf_rst", "hbf_blk"]
+[[need]]
+id = "soft_reset"
+at = "5.9.2.5"
+text = "Resets by register: PHY and adapter, link, channel"
+rtl = ["hbf_rst", "hbf_csr"]
+[[need]]
+id = "power_up"
+at = "7.4, 7.5"
+text = "Power-up in eleven steps: voltage list, voltages ready, second reset, start of the dies, READY"
+rtl = ["hbf_aon", "hbf_rst", "hbf_boot"]
+[[need]]
+id = "stop"
+at = "5.9.2.3, 5.9.2.4, 7.6"
+text = "Orderly stop: finishes what is under way and saves the tables"
+rtl = ["hbf_boot", "hbf_wr_core"]
+[[need]]
+id = "heat"
+at = "9.2, Table 34"
+text = "Normal, light, severe, shutdown with programmable limits"
+rtl = ["hbf_therm"]
+[[need]]
+id = "cattrip"
+at = "4.5.2, 9.2"
+text = "CATTRIP pin and its sticky bit"
+rtl = ["hbf_therm", "hbf_aon"]
+
+# ---- test, start of firmware, security, outline ----
+[[need]]
+id = "test_ports"
+at = "4.1, 8.3 to 8.7"
+text = "IEEE 1500 port and direct-access port"
+state = "out"
+why = "Production test and debug; the wrapper depends on the maker's test plan."
+[[need]]
+id = "firmware"
+at = "8.8"
+text = "Firmware download"
+state = "out"
+why = "This base die has no firmware: every function above is a circuit."
+[[need]]
+id = "security"
+at = "12"
+text = "Encryption, power-on erase"
+state = "out"
+why = "Optional. Secure Erase is built."
+[[need]]
+id = "outline"
+at = "10.1 to 10.3"
+text = "16 x 10.975 mm, four groups of four UCIe modules at one edge"
+rtl = []
+state = "part"
+why = "Floor plan only; blocks are laid out one by one."

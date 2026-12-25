@@ -1,0 +1,200 @@
+{
+ "parameters": {
+  "RX_R": 960,
+  "RX_B": 44,
+  "RX_AR": 44,
+  "RX_AW": 44,
+  "RX_W": 960,
+  "RD_MO": 64,
+  "WR_MO": 32,
+  "CREDIT_GAP": 7
+ },
+ "clock_GHz": 1.0,
+ "fdi_bytes_per_cycle": 256,
+ "cases": {
+  "read_64B_4_ports": {
+   "read_GBps": 128.0,
+   "write_GBps": 0.0,
+   "read_of_raw": 0.5,
+   "write_of_raw": 0.0,
+   "writes_among_bytes": 0.0,
+   "window": [
+    2279,
+    7479
+   ],
+   "read_GBps_per_port": [
+    32.0,
+    32.0,
+    32.0,
+    32.0
+   ],
+   "die_to_npu": {
+    "slots": 5200,
+    "flits": 5200,
+    "payload": 0.5,
+    "messages": {
+     "read_data": 0.54688
+    },
+    "message_bytes": 0.54688
+   },
+   "npu_to_die": {
+    "slots": 5200,
+    "flits": 5200,
+    "payload": 0.0,
+    "messages": {
+     "ar": 0.11719
+    },
+    "message_bytes": 0.11719
+   },
+   "note": "64 requests in service per port at the base die",
+   "bytes_checked": 1024000,
+   "least_credit_left": {
+    "npu sends rreq": 64,
+    "die sends rdata": 600
+   }
+  },
+  "read_64B_1_port": {
+   "read_GBps": 64.0,
+   "write_GBps": 0.0,
+   "read_of_raw": 0.25,
+   "write_of_raw": 0.0,
+   "writes_among_bytes": 0.0,
+   "window": [
+    1282,
+    3882
+   ],
+   "read_GBps_per_port": [
+    64.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "die_to_npu": {
+    "slots": 2600,
+    "flits": 2600,
+    "payload": 0.25,
+    "messages": {
+     "read_data": 0.27344
+    },
+    "message_bytes": 0.27344
+   },
+   "npu_to_die": {
+    "slots": 2600,
+    "flits": 2600,
+    "payload": 0.0,
+    "messages": {
+     "ar": 0.05859
+    },
+    "message_bytes": 0.05859
+   },
+   "note": "",
+   "bytes_checked": 256000,
+   "least_credit_left": {
+    "npu sends rreq": 5,
+    "die sends rdata": 324
+   }
+  },
+  "latency_idle_wire_11": {
+   "link_adds_cycles": [
+    44,
+    44
+   ],
+   "request_cycles": [
+    21,
+    21
+   ],
+   "data_cycles": [
+    23,
+    23
+   ],
+   "of_which_wire": 22,
+   "note": "one 64-byte read at a time"
+  },
+  "latency_idle_wire_1": {
+   "link_adds_cycles": [
+    24,
+    24
+   ],
+   "request_cycles": [
+    11,
+    11
+   ],
+   "data_cycles": [
+    13,
+    13
+   ],
+   "of_which_wire": 2,
+   "note": "one 64-byte read at a time"
+  },
+  "latency_full_load": {
+   "data_cycles": {
+    "p50": 46.0,
+    "p99": 46.0,
+    "max": 46.0
+   },
+   "request_cycles": {
+    "p50": 21.0,
+    "p99": 25.0,
+    "max": 25.0
+   },
+   "note": "64-beat reads on four ports; request cycles include waiting for one of the places in service"
+  },
+  "read_bursts_4_ports": {
+   "read_GBps": 75.46,
+   "write_GBps": 0.0,
+   "read_of_raw": 0.2948,
+   "write_of_raw": 0.0,
+   "writes_among_bytes": 0.0,
+   "window": [
+    13384,
+    48668
+   ],
+   "read_GBps_per_port": [
+    18.87,
+    18.86,
+    18.86,
+    18.87
+   ],
+   "die_to_npu": {
+    "slots": 35284,
+    "flits": 35284,
+    "payload": 0.29476,
+    "messages": {
+     "read_data": 0.32239
+    },
+    "message_bytes": 0.32239
+   },
+   "npu_to_die": {
+    "slots": 35284,
+    "flits": 4550,
+    "payload": 0.0,
+    "messages": {
+     "ar": 0.00082
+    },
+    "message_bytes": 0.00082
+   },
+   "note": "",
+   "bytes_checked": 4096000,
+   "least_credit_left": {
+    "npu sends rreq": 64,
+    "die sends rdata": 0
+   }
+  }
+ },
+ "summary": {
+  "raw_per_direction": 256.0,
+  "specification": {
+   "table_2_efficiency": 0.75,
+   "table_2": 192.0,
+   "section_5_1_2_3": 188.0
+  },
+  "read_64_beat_bursts_4_ports": 75.46,
+  "read_64_beat_bursts_share_of_raw": 0.2948,
+  "read_by_burst_length_4_ports": {
+   "1": 128.0,
+   "64": 75.46
+  },
+  "read_with_10_percent_writes": null,
+  "read_by_wire_latency": {}
+ }
+}

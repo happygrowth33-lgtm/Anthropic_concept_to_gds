@@ -1,0 +1,311 @@
+// hbf_base_die_ch: everything behind one UCIe module: adapter, AXI over UCIe, sideband registers, flash channel. Only here
+// two clocks meet, the reference clock and the clock of the RDI, and only in modules called hbf_sync*.
+//
+//             reset domain  adp                link                 ch               sb (sideband, always-on supply)
+//   RDI main band <-> ucie_adapter_wrap <-> hbf_link_dev <-> hbf_channel <-> core dies
+//   RDI sideband  <----------- adapter's messages, register packets, interrupt ----------------> hbf_sbreg
+//
+// hbf_rst says when a part is cut off (*_on) and when it is reset. What a part says to one that may live longer passes
+// an hbf_sync_iso with the *_on of the speaker.
+//
+// Codes of the link events for hbf_log (kind EV_LINK): 1 link up, 2 retrain, 3 link error: PHY, 4 asked for by the
+// protocol layer (also shutdown), 5 partner cannot do what we need, 6 no answer over the sideband, 7 repeats did not
+// help, 8 error inside the AXI-over-UCIe layer, 9 sideband packet damaged, 10 BUCR type 00 was carried out, 11 type 01.
+`default_nettype none
+module hbf_base_die_ch
+    import hbf_mgt_pkg::*;
+#(
+    parameter int PL_LG      = 7,
+    parameter int BLK_LG     = 10,
+    parameter int LB_W       = 6,
+    parameter int SPARES     = 4,
+    parameter int STAGES     = 4,               // registers on the way to the core dies and back
+    parameter int RD_MO      = 64,              // read bursts per port that the link hands on without an answer
+    parameter int WR_MO      = 128,             // write bursts; 64 single writes of one 4 KiB unit are answered together, so
+                                                // less than 64 would never end
+    parameter int IRQ_REPEAT = 65_536,          // hbf_sbreg
+    parameter int CSR_LIMIT  = 65_536,
+    parameter int SB_REPEAT  = 1_000_000,       // ucie_adapter_wrap, cycles
+    parameter int SB_HOLD    = 4_000_000,
+    parameter int SB_LIMIT   = 8_000_000
+) (
+    input  wire                             refclk,
+    input  wire                             lclk,               // from the PHY; runs as soon as its sideband is alive
+    // hbf_rst, in refclk
+    input  wire                             aon_rst_n,
+    input  wire                             sb_rst_n,
+    input  wire                             adp_on,
+    input  wire                             link_on,
+    input  wire                             ch_on,
+    input  wire                             adp_rst_n,
+    input  wire                             link_rst_n,
+    input  wire                             ch_rst_n,
+    output logic                            rq_valid,
+    output logic [1:0]                      rq_type,
+    output logic                            quiet,
+    // hbf_aon, in refclk
+    output logic                            aq_valid,
+    output logic                            aq_we,
+    output logic [11:0]                     aq_addr,
+    output logic [31:0]                     aq_wdata,
+    input  wire                             aq_ack,
+    input  wire  [31:0]                     aq_rdata,
+    input  wire                             cold,
+    output logic                            run,
+    output logic                            fatal,
+    output logic                            stopped,
+    output logic                            tables_ok,
+    output logic                            cattrip,
+    output logic                            light,
+    output logic                            shutdown,
+    input  wire  [7:0]                      tj,                 // hottest sensor of the stack, 0.5 C per step
+
+    // RDI, in lclk
+    output logic                            r_lp_valid,
+    output logic                            r_lp_irdy,
+    output logic [2047:0]                   r_lp_data,
+    input  wire                             r_pl_trdy,
+    input  wire                             r_pl_valid,
+    input  wire  [2047:0]                   r_pl_data,
+    input  wire                             r_pl_error,
+    output logic [3:0]                      r_lp_state_req,
+    input  wire  [3:0]                      r_pl_state_sts,
+    input  wire                             r_pl_stallreq,
+    output logic                            r_lp_stallack,
+    input  wire                             r_pl_inband_pres,
+    input  wire                             r_pl_clk_req,
+    output logic                            r_lp_clk_ack,
+    output logic                            r_lp_wake_req,
+    input  wire                             r_pl_wake_ack,
+    output logic                            r_lp_linkerror,
+    input  wire                             r_pl_trainerror,
+    output logic [31:0]                     r_lp_cfg,
+    output logic                            r_lp_cfg_vld,
+    input  wire                             r_pl_cfg_crd,
+    input  wire  [31:0]                     r_pl_cfg,
+    input  wire                             r_pl_cfg_vld,
+    output logic                            r_lp_cfg_crd,
+
+    // core dies of this channel, in lclk (3.1 of the plan)
+    output logic [1:0]                      nc_valid,
+    input  wire  [1:0]                      nc_ready,
+    output logic [1:0][2:0]                 nc_op,
+    output logic [1:0][PL_LG-1:0]           nc_plane,
+    output logic [1:0][PB_W+BLK_LG-1:0]     nc_row,
+    output logic [1:0][2:0]                 nc_lvl,
+    input  wire  [1:0]                      nr_ready,
+    input  wire  [(1<<PL_LG)-1:0]           np_data,
+    input  wire  [(1<<PL_LG)-1:0]           np_idle,
+    input  wire  [(1<<PL_LG)-1:0]           np_fail,
+    output logic [1:0]                      nd_valid,
+    output logic [1:0][PL_LG-1:0]           nd_plane,
+    output logic [1:0][4:0]                 nd_beat,
+    output logic [1:0]                      nd_free,
+    input  wire  [1:0]                      nq_valid,
+    input  wire  [1:0][1151:0]              nq_data,
+    output logic [1:0]                      ni_valid,
+    output logic [1:0][PL_LG-1:0]           ni_plane,
+    output logic [1:0][4:0]                 ni_beat,
+    output logic [1:0][1151:0]              ni_data
+);
+    localparam int PORTS = 4;
+
+    // ------------------------------------------------------------ resets and connections, in lclk
+    logic rst_sb_n, rst_ch_n, rst_link_n, rst_adp_n;
+    logic l_adp, l_link, l_ch;                          // *_on
+    hbf_sync_rst u_rst_sb   (.clk(lclk), .arst_n(sb_rst_n), .srst_n(1'b1),       .rst_n(rst_sb_n));
+    hbf_sync_rst u_rst_ch   (.clk(lclk), .arst_n(sb_rst_n), .srst_n(ch_rst_n),   .rst_n(rst_ch_n));
+    hbf_sync_rst u_rst_link (.clk(lclk), .arst_n(sb_rst_n), .srst_n(link_rst_n), .rst_n(rst_link_n));
+    hbf_sync_rst u_rst_adp  (.clk(lclk), .arst_n(sb_rst_n), .srst_n(adp_rst_n),  .rst_n(rst_adp_n));
+    hbf_sync #(.W(3)) u_on (.clk(lclk), .rst_n(rst_sb_n), .d({ch_on, link_on, adp_on}), .q({l_ch, l_link, l_adp}));
+
+    // ------------------------------------------------------------ adapter
+    logic [3:0]    f_state, f_state_req, err_cause;
+    logic          f_inband, f_clk_req, f_wake_ack, f_rx_req, f_stallreq, f_trdy, f_valid, f_cancel;
+    logic          l_valid, l_irdy, l_stallack, l_clk_ack, l_wake_req, l_rx_sts, l_linkerror, num_mode;
+    logic [2047:0] f_data, l_data;
+    logic [31:0]   a_lp_cfg, a_pl_cfg;
+    logic          a_lp_cfg_vld, a_pl_cfg_crd, a_pl_cfg_vld, a_lp_cfg_crd;
+    localparam int CNT_W = 32;                          // counters for software, which takes differences
+    logic [CNT_W-1:0] n_tx, n_rx, n_replays, n_crc, n_seq, n_train, n_sb;
+    logic          c_shutdown;
+    assign err_cause[3] = 1'b0;
+    ucie_adapter_wrap #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .CNT_W(CNT_W)) u_adapter (
+        .clk(lclk), .rst_n(rst_adp_n),
+        .lp_valid(l_valid), .lp_irdy(l_irdy), .lp_data(l_data), .pl_trdy(f_trdy), .pl_valid(f_valid), .pl_data(f_data),
+        .pl_flit_cancel(f_cancel), .lp_state_req(f_state_req), .pl_state_sts(f_state), .pl_stallreq(f_stallreq),
+        .lp_stallack(l_stallack), .pl_inband_pres(f_inband), .pl_clk_req(f_clk_req), .lp_clk_ack(l_clk_ack),
+        .lp_wake_req(l_wake_req), .pl_wake_ack(f_wake_ack), .pl_rx_active_req(f_rx_req), .lp_rx_active_sts(l_rx_sts),
+        .lp_linkerror(l_linkerror || c_shutdown),       // 9.2: at shutdown the host sees a link error
+        .r_lp_valid, .r_lp_irdy, .r_lp_data, .r_pl_trdy, .r_pl_valid, .r_pl_data, .r_pl_error,
+        .r_lp_state_req, .r_pl_state_sts, .r_pl_stallreq, .r_lp_stallack, .r_pl_inband_pres, .r_pl_clk_req,
+        .r_lp_clk_ack, .r_lp_wake_req, .r_pl_wake_ack, .r_lp_linkerror, .r_pl_trainerror,
+        .r_lp_cfg(a_lp_cfg), .r_lp_cfg_vld(a_lp_cfg_vld), .r_pl_cfg_crd(a_pl_cfg_crd),
+        .r_pl_cfg(a_pl_cfg), .r_pl_cfg_vld(a_pl_cfg_vld), .r_lp_cfg_crd(a_lp_cfg_crd),
+        .err_cause(err_cause[2:0]), .num_mode, .n_tx_flits(n_tx), .n_rx_flits(n_rx), .n_replays(n_replays), .n_repeated(), .n_nops(),
+        .n_crc_err(n_crc), .n_seq_err(n_seq), .n_idle(), .n_retrains(n_train), .n_sb_err(n_sb));
+
+    // ------------------------------------------------------------ AXI over UCIe
+    logic [3:0]    p_state;
+    logic          p_inband, p_clk_req, p_wake_ack, p_rx_req, p_stallreq, p_trdy, p_valid, p_cancel;
+    logic          link_ready, link_down, link_error;
+    logic [PORTS-1:0]        l_ar_valid, l_ar_ready, l_r_valid, l_r_ready, l_aw_valid, l_aw_ready, l_w_valid, l_w_ready, l_b_valid, l_b_ready;
+    logic [PORTS-1:0]        ar_valid, ar_ready, r_valid, r_ready, r_last, aw_valid, aw_ready, w_valid, w_ready, w_last, b_valid, b_ready;
+    logic [PORTS-1:0][13:0]  ar_id, r_id, aw_id, b_id;
+    logic [PORTS-1:0][35:0]  ar_addr, aw_addr;
+    logic [PORTS-1:0][7:0]   ar_len, aw_len;
+    logic [PORTS-1:0][8:0]   ar_user, r_user, aw_user, b_user;
+    logic [PORTS-1:0][2:0]   r_resp, b_resp;
+    logic [PORTS-1:0][511:0] r_data, w_data;
+
+    hbf_base_die_fdi u_fdi (.clk(lclk), .rst_n(rst_link_n), .adp_on(l_adp),
+        .a_pl_state_sts(f_state), .a_pl_inband_pres(f_inband), .a_pl_clk_req(f_clk_req), .a_pl_wake_ack(f_wake_ack),
+        .a_pl_rx_active_req(f_rx_req), .a_pl_stallreq(f_stallreq), .a_pl_trdy(f_trdy), .a_pl_valid(f_valid), .a_pl_flit_cancel(f_cancel),
+        .pl_state_sts(p_state), .pl_inband_pres(p_inband), .pl_clk_req(p_clk_req), .pl_wake_ack(p_wake_ack),
+        .pl_rx_active_req(p_rx_req), .pl_stallreq(p_stallreq), .pl_trdy(p_trdy), .pl_valid(p_valid), .pl_flit_cancel(p_cancel),
+        .lp_stallack(l_stallack));
+
+    hbf_link_dev #(.PORTS(PORTS), .RD_MO(RD_MO), .WR_MO(WR_MO)) u_link (.clk(lclk), .rst_n(rst_link_n),
+        .ar_valid(l_ar_valid), .ar_ready(l_ar_ready), .ar_id, .ar_addr, .ar_len, .ar_user,
+        .r_valid(l_r_valid), .r_ready(l_r_ready), .r_id, .r_data, .r_resp, .r_last, .r_user,
+        .aw_valid(l_aw_valid), .aw_ready(l_aw_ready), .aw_id, .aw_addr, .aw_len, .aw_user,
+        .w_valid(l_w_valid), .w_ready(l_w_ready), .w_data, .w_last,
+        .b_valid(l_b_valid), .b_ready(l_b_ready), .b_id, .b_resp, .b_user,
+        .pl_valid(p_valid), .pl_data(f_data), .pl_flit_cancel(p_cancel), .pl_trdy(p_trdy), .pl_stallreq(p_stallreq),
+        .pl_state_sts(p_state), .pl_inband_pres(p_inband), .pl_clk_req(p_clk_req), .pl_wake_ack(p_wake_ack),
+        .pl_rx_active_req(p_rx_req), .lp_valid(l_valid), .lp_irdy(l_irdy), .lp_data(l_data), .lp_stallack(l_stallack),
+        .lp_state_req(f_state_req), .lp_wake_req(l_wake_req), .lp_clk_ack(l_clk_ack), .lp_rx_active_sts(l_rx_sts),
+        .lp_linkerror(l_linkerror), .link_ready, .link_down, .link_error,
+        .csr_valid(1'b0), .csr_ready(), .csr_write(1'b0), .csr_addr('0), .csr_wdata('0), .csr_rdata());
+
+    // ------------------------------------------------------------ between link and channel
+    // Shut while the link is cut off or lost (BUCR 01, LinkError, shutdown). hbf_route then throws away the answers to
+    // the commands that are still under way: nobody waits for them, and the next session uses the same IDs again.
+    typedef enum logic [2:0] {G_SHUT, G_OPEN, G_FLUSH, G_WAIT, G_DRAIN} gate_t;
+    gate_t  gate;
+    logic   open, flush, flushing, k_ready, k_down;
+    assign open  = gate == G_OPEN;
+    assign flush = gate == G_FLUSH;
+    hbf_sync_iso #(.W(2)) u_iso_state (.on(l_link), .d({link_ready, link_down}), .q({k_ready, k_down}));
+    always_ff @(posedge lclk or negedge rst_ch_n)
+        if (!rst_ch_n) gate <= G_SHUT;
+        else case (gate)
+            G_SHUT:  if (k_ready && !k_down) gate <= G_OPEN;
+            G_OPEN:  if (!l_link || k_down)  gate <= G_FLUSH;
+            G_FLUSH: gate <= G_WAIT;                    // flushing follows a cycle later
+            G_WAIT:  gate <= G_DRAIN;
+            default: if (!flushing) gate <= G_SHUT;
+        endcase
+    hbf_sync_iso #(.W(3*PORTS)) u_iso_req (.on(open), .d({l_ar_valid, l_aw_valid, l_w_valid}), .q({ar_valid, aw_valid, w_valid}));
+    hbf_sync_iso #(.W(2*PORTS)) u_iso_rsp (.on(open), .d({l_r_ready, l_b_ready}), .q({r_ready, b_ready}));
+    assign {l_ar_ready, l_aw_ready, l_w_ready} = {ar_ready, aw_ready, w_ready} & {3*PORTS{open}};
+    assign {l_r_valid, l_b_valid}              = {r_valid, b_valid} & {2*PORTS{open}};
+
+    // ------------------------------------------------------------ flash channel
+    logic             c_irq, ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_we, sb_mmio, sb_err;
+    logic [11:0]      ao_addr;
+    logic [31:0]      ao_wdata, ao_rdata, sb_wdata, sb_rdata;
+    logic [19:0]      sb_addr;
+    logic             c_rst_req, c_run, c_fatal, c_tables, c_cattrip, c_light, c_cold;
+    logic [1:0]       c_rst_type, c_shst;
+    logic [7:0]       c_tj;
+    logic             lk_event_valid;
+    logic [3:0]       lk_event_code;
+    logic [7:0][31:0] lk_stat;
+    hbf_channel #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) u_channel (
+        .clk(lclk), .rst_n(rst_ch_n), .cold(c_cold),
+        .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_resp, .r_last, .r_user,
+        .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid, .w_ready, .w_data, .w_last,
+        .b_valid, .b_ready, .b_id, .b_resp, .b_user, .flush, .flushing,
+        .irq(c_irq), .ao_valid, .ao_ack, .ao_we, .ao_addr, .ao_wdata, .ao_rdata,
+        .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err,
+        .rst_req(c_rst_req), .rst_type(c_rst_type), .tj(c_tj), .cattrip(c_cattrip), .light(c_light), .shutdown(c_shutdown),
+        .run(c_run), .fatal(c_fatal), .shst(c_shst), .tables_ok(c_tables), .lk_event_valid, .lk_event_code, .lk_stat,
+        .nc_valid, .nc_ready, .nc_op, .nc_plane, .nc_row, .nc_lvl, .nr_ready, .np_data, .np_idle, .np_fail,
+        .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
+
+    // ------------------------------------------------------------ registers and interrupt over the sideband
+    logic        s_valid, s_done, s_we, ev_bad;
+    logic [11:0] s_addr;
+    logic [31:0] s_wdata, s_rdata;
+    hbf_sbreg #(.IRQ_REPEAT(IRQ_REPEAT), .CSR_LIMIT(CSR_LIMIT)) u_sbreg (.clk(lclk), .rst_n(rst_sb_n), .adp_on(l_adp), .ch_on(l_ch),
+        .a_lp_cfg, .a_lp_cfg_vld, .a_pl_cfg_crd, .a_pl_cfg, .a_pl_cfg_vld, .a_lp_cfg_crd,
+        .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd,
+        .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err,
+        .ao_valid, .ao_ack, .ao_we, .ao_addr, .ao_wdata, .ao_rdata,
+        .aq_valid(s_valid), .aq_ack(s_done), .aq_we(s_we), .aq_addr(s_addr), .aq_wdata(s_wdata), .aq_rdata(s_rdata),
+        .irq(c_irq), .lk_stat, .ev_bad);
+    hbf_sync_req #(.QW(1 + 12 + 32), .AW(32)) u_aq (
+        .s_clk(lclk), .s_rst_n(rst_sb_n), .s_valid(s_valid), .s_q({s_we, s_addr, s_wdata}), .s_done(s_done), .s_a(s_rdata),
+        .d_clk(refclk), .d_rst_n(aon_rst_n), .d_valid(aq_valid), .d_q({aq_we, aq_addr, aq_wdata}), .d_ack(aq_ack), .d_a(aq_rdata));
+
+    // ------------------------------------------------------------ to and from the reference clock
+    // Each level gets a register behind its gate, so nothing but registers crosses.
+    logic       i_req, k_req, k_quiet, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown;
+    logic [1:0] i_type, k_type;
+    logic [6:0] k_level;
+    hbf_sync_iso #(.W(10)) u_iso_ch (.on(l_ch),
+        .d({c_rst_req, c_rst_type, c_run, c_fatal, c_shst == 2'd2, c_tables, c_cattrip, c_light, c_shutdown}),
+        .q({i_req, i_type, i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown}));
+    always_ff @(posedge lclk or negedge rst_sb_n)
+        if (!rst_sb_n) begin
+            k_level <= '0; k_req <= 1'b0; k_type <= '0; k_quiet <= 1'b0;
+        end else begin
+            k_level <= {i_run, i_fatal, i_stop, i_tables, i_cattrip, i_light, i_shutdown};
+            k_req   <= i_req;
+            if (i_req && !k_req) k_type <= i_type;      // stands still until the next request
+            k_quiet <= l_ch && gate == G_SHUT && !l_link;
+        end
+    hbf_sync #(.W(7)) u_level (.clk(refclk), .rst_n(aon_rst_n), .d(k_level), .q({run, fatal, stopped, tables_ok, cattrip, light, shutdown}));
+    hbf_sync #(.W(4)) u_rq    (.clk(refclk), .rst_n(aon_rst_n), .d({k_req, k_type, k_quiet}), .q({rq_valid, rq_type, quiet}));
+    hbf_sync #(.W(1), .RST(1'b1)) u_cold (.clk(lclk), .rst_n(rst_sb_n), .d(cold), .q(c_cold));
+    hbf_sync_bus #(.W(8)) u_tj (.s_clk(refclk), .s_rst_n(aon_rst_n), .s_d(tj), .d_clk(lclk), .d_rst_n(rst_sb_n), .d_q(c_tj));
+
+    // ------------------------------------------------------------ state of the link for software (0x300..0x31C) and hbf_log
+    // [1] flits with a wrong check sum, [2] with a wrong number, [3] times that flits were sent again, [4] retrains,
+    // [5] damaged messages between the adapters, [6] flits sent, [7] flits received
+    logic [7:0][31:0] lk_adp;                           // all 0 while the adapter is off
+    hbf_sync_iso #(.W($bits(lk_adp))) u_iso_lk (.on(l_adp),
+        .d({n_rx, n_tx, n_sb, n_train, n_replays, n_seq, n_crc,
+            21'd0, link_error, link_down, link_ready, num_mode, err_cause[2:0], f_state}), .q(lk_adp));
+    always_comb begin
+        lk_stat           = lk_adp;
+        lk_stat[0][14:12] = {l_ch, l_link, l_adp};
+    end
+
+    // Events: each has a place to wait, because several may come at once and hbf_log takes one per cycle.
+    localparam logic [3:0] FDI_ACTIVE = 4'h1, FDI_ERROR = 4'hA, FDI_RETRAIN = 4'hB;
+    logic [11:1] due, now;
+    logic [3:0]  e_state, e_state_q, pick;
+    logic [2:0]  e_cause;
+    logic        e_err, e_err_q, e_adp_q, e_link_q;
+    hbf_sync_iso #(.W(7)) u_iso_ev  (.on(l_adp),  .d({f_state, err_cause[2:0]}), .q({e_state, e_cause}));
+    hbf_sync_iso #(.W(1)) u_iso_err (.on(l_link), .d(link_error), .q(e_err));
+    always_comb begin
+        now     = '0;
+        now[1]  = e_state == FDI_ACTIVE  && e_state_q != FDI_ACTIVE && e_state_q != FDI_RETRAIN;
+        now[2]  = e_state == FDI_RETRAIN && e_state_q != FDI_RETRAIN;
+        for (int i = 1; i <= 5; i++) now[i + 2] = e_state == FDI_ERROR && e_state_q != FDI_ERROR && e_cause == 3'(i);
+        now[8]  = e_err && !e_err_q;
+        now[9]  = ev_bad;
+        now[10] = l_adp && !e_adp_q && e_link_q;        // the link layer stayed on, and so did the channel
+        now[11] = l_link && !e_link_q;
+        pick    = '0;
+        for (int i = 11; i >= 1; i--) if (due[i]) pick = 4'(i);
+    end
+    always_ff @(posedge lclk or negedge rst_ch_n)
+        if (!rst_ch_n) begin
+            due <= '0; e_state_q <= '0; e_err_q <= 1'b0; e_adp_q <= 1'b1; e_link_q <= 1'b1;
+            lk_event_valid <= 1'b0; lk_event_code <= '0;
+        end else begin
+            due            <= now;
+            for (int i = 1; i <= 11; i++) if (due[i] && pick != 4'(i)) due[i] <= 1'b1;
+            lk_event_valid <= pick != '0;
+            lk_event_code  <= pick;
+            e_state_q      <= e_state;
+            e_err_q        <= e_err;
+            // after a reset of the channel itself the parts are off for a while: not a BUCR of type 00 or 01
+            if (l_ch) begin e_adp_q <= l_adp; e_link_q <= l_link; end
+        end
+endmodule
+`default_nettype wire

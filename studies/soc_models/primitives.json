@@ -1,0 +1,4963 @@
+[
+ {
+  "model": "Beam-1.0-501B-A23B",
+  "ctx": 114400,
+  "requests": 16,
+  "tokens_per_step": 128,
+  "step_ms": 25.44,
+  "use": 0.9047,
+  "gap_share": 0.242,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 92783852,
+    "layers": 52,
+    "unit": "MAC",
+    "rate_per_die_us": 12137761.8
+   },
+   "softmax attention": {
+    "per_token_layer": 248504950,
+    "layers": 52,
+    "unit": "MAC",
+    "rate_per_die_us": 32508823.7
+   },
+   "exponentials": {
+    "per_token_layer": 970722,
+    "layers": 52,
+    "unit": "scores",
+    "rate_per_die_us": 126987.6
+   },
+   "LM head": {
+    "per_token_layer": 777912320,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1957012.1
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 151936,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 382.2
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 2484356332,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 5468708.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 314572800,
+    "layers": 49,
+    "unit": "MAC",
+    "rate_per_die_us": 38777527.5
+   },
+   "expert activation function": {
+    "per_token_layer": 20480,
+    "layers": 49,
+    "unit": "numbers",
+    "rate_per_die_us": 2524.6
+   },
+   "expert inputs and results": {
+    "per_token_layer": 81920,
+    "layers": 49,
+    "unit": "numbers",
+    "rate_per_die_us": 10098.3
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 49,
+    "unit": "scores",
+    "rate_per_die_us": 31.6
+   },
+   "vector: norm": {
+    "per_token_layer": 10240,
+    "layers": 52,
+    "unit": "numbers",
+    "rate_per_die_us": 1339.6
+   },
+   "vector: rope": {
+    "per_token_layer": 7168,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 775.4
+   },
+   "vector: act": {
+    "per_token_layer": 20480,
+    "layers": 3,
+    "unit": "numbers",
+    "rate_per_die_us": 154.6
+   },
+   "vector: add": {
+    "per_token_layer": 10240,
+    "layers": 52,
+    "unit": "numbers",
+    "rate_per_die_us": 1339.6
+   },
+   "vector: round": {
+    "per_token_layer": 16212,
+    "layers": 52,
+    "unit": "numbers",
+    "rate_per_die_us": 2120.8
+   }
+  },
+  "hbm_tbs": 1.59,
+  "lanes_mean": {
+   "norm": 2.7,
+   "rope": 1.6,
+   "gate": 0.0,
+   "act": 0.6,
+   "add": 1.3,
+   "mix": 0.0,
+   "round": 2.1,
+   "router": 0.1
+  },
+  "lanes_total": 8,
+  "lanes_in_gap": 35,
+  "fixed_blocks_lanes": 6,
+  "other_lanes": 2,
+  "other_lanes_in_gap": 9
+ },
+ {
+  "model": "DeepSeek-V3.2",
+  "ctx": 114400,
+  "requests": 47,
+  "tokens_per_step": 188,
+  "step_ms": 33.32,
+  "use": 0.9,
+  "gap_share": 0.55,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 222302409,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 38255762.8
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 44040192,
+    "layers": 58,
+    "unit": "MAC",
+    "rate_per_die_us": 7206096.2
+   },
+   "softmax attention": {
+    "per_token_layer": 285212672,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 49081916.6
+   },
+   "exponentials": {
+    "per_token_layer": 262144,
+    "layers": 61,
+    "unit": "scores",
+    "rate_per_die_us": 45112.1
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 937164800,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 161275599.1
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 61,
+    "unit": "scores",
+    "rate_per_die_us": 19687.0
+   },
+   "LM head": {
+    "per_token_layer": 926679040,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2614280.6
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 129280,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 364.7
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 1469317120,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 5069559.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 352321536,
+    "layers": 58,
+    "unit": "MAC",
+    "rate_per_die_us": 57648769.9
+   },
+   "expert activation function": {
+    "per_token_layer": 16384,
+    "layers": 58,
+    "unit": "numbers",
+    "rate_per_die_us": 2680.8
+   },
+   "expert inputs and results": {
+    "per_token_layer": 114688,
+    "layers": 58,
+    "unit": "numbers",
+    "rate_per_die_us": 18765.9
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 58,
+    "unit": "scores",
+    "rate_per_die_us": 41.9
+   },
+   "vector: norm": {
+    "per_token_layer": 16384,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 2819.5
+   },
+   "vector: rope": {
+    "per_token_layer": 8256,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 1420.8
+   },
+   "vector: act": {
+    "per_token_layer": 2854,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 491.1
+   },
+   "vector: add": {
+    "per_token_layer": 14336,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 2467.1
+   },
+   "vector: round": {
+    "per_token_layer": 126569,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 21781.1
+   }
+  },
+  "hbm_tbs": 2.23,
+  "lanes_mean": {
+   "norm": 5.6,
+   "rope": 2.8,
+   "gate": 0.0,
+   "act": 2.0,
+   "add": 2.5,
+   "mix": 0.0,
+   "round": 21.8,
+   "router": 0.2
+  },
+  "lanes_total": 35,
+  "lanes_in_gap": 63,
+  "fixed_blocks_lanes": 30,
+  "other_lanes": 5,
+  "other_lanes_in_gap": 8
+ },
+ {
+  "model": "DeepSeek-V4-Flash",
+  "ctx": 114400,
+  "requests": 85,
+  "tokens_per_step": 510,
+  "step_ms": 13.28,
+  "use": 0.9021,
+  "gap_share": 0.456,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 117038151,
+    "layers": 43,
+    "unit": "MAC",
+    "rate_per_die_us": 96635793.0
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 25165824,
+    "layers": 43,
+    "unit": "MAC",
+    "rate_per_die_us": 20778860.0
+   },
+   "softmax attention": {
+    "per_token_layer": 55324958,
+    "layers": 43,
+    "unit": "MAC",
+    "rate_per_die_us": 45680584.5
+   },
+   "exponentials": {
+    "per_token_layer": 54028,
+    "layers": 43,
+    "unit": "scores",
+    "rate_per_die_us": 44609.9
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 234291200,
+    "layers": 20,
+    "unit": "MAC",
+    "rate_per_die_us": 89976289.2
+   },
+   "index scores into top-k": {
+    "per_token_layer": 28600,
+    "layers": 20,
+    "unit": "scores",
+    "rate_per_die_us": 10983.4
+   },
+   "LM head": {
+    "per_token_layer": 529530880,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 10167949.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 129280,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 2482.4
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 1449035633,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 23186752.4
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 150994944,
+    "layers": 43,
+    "unit": "MAC",
+    "rate_per_die_us": 124673159.7
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 10145.9
+   },
+   "expert inputs and results": {
+    "per_token_layer": 49152,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 40583.7
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 43,
+    "unit": "scores",
+    "rate_per_die_us": 211.4
+   },
+   "vector: norm": {
+    "per_token_layer": 9216,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 7609.4
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 3434.8
+   },
+   "vector: act": {
+    "per_token_layer": 3072,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 2536.5
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 6764.0
+   },
+   "vector: mix": {
+    "per_token_layer": 196608,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 162334.8
+   },
+   "vector: round": {
+    "per_token_layer": 51820,
+    "layers": 43,
+    "unit": "numbers",
+    "rate_per_die_us": 42786.2
+   }
+  },
+  "hbm_tbs": 1.22,
+  "lanes_mean": {
+   "norm": 15.2,
+   "rope": 6.9,
+   "gate": 0.0,
+   "act": 10.1,
+   "add": 6.8,
+   "mix": 162.3,
+   "round": 42.8,
+   "router": 0.8
+  },
+  "lanes_total": 245,
+  "lanes_in_gap": 537,
+  "fixed_blocks_lanes": 65,
+  "other_lanes": 180,
+  "other_lanes_in_gap": 395
+ },
+ {
+  "model": "DeepSeek-V4-Pro",
+  "ctx": 114400,
+  "requests": 128,
+  "tokens_per_step": 768,
+  "step_ms": 69.12,
+  "use": 0.976,
+  "gap_share": 0.346,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 317592828,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 107628680.5
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 66060288,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 22387097.6
+   },
+   "softmax attention": {
+    "per_token_layer": 142039074,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 48135463.8
+   },
+   "exponentials": {
+    "per_token_layer": 138710,
+    "layers": 61,
+    "unit": "scores",
+    "rate_per_die_us": 47007.3
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 234291200,
+    "layers": 29,
+    "unit": "MAC",
+    "rate_per_die_us": 37746915.6
+   },
+   "index scores into top-k": {
+    "per_token_layer": 28600,
+    "layers": 29,
+    "unit": "scores",
+    "rate_per_die_us": 4607.8
+   },
+   "LM head": {
+    "per_token_layer": 926679040,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 5148216.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 129280,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 718.2
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 2837908631,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 13138465.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 396361728,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 134322585.6
+   },
+   "expert activation function": {
+    "per_token_layer": 18432,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 6246.4
+   },
+   "expert inputs and results": {
+    "per_token_layer": 86016,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 29149.9
+   },
+   "router scores into top-k": {
+    "per_token_layer": 384,
+    "layers": 61,
+    "unit": "scores",
+    "rate_per_die_us": 130.1
+   },
+   "vector: norm": {
+    "per_token_layer": 15872,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 5378.8
+   },
+   "vector: rope": {
+    "per_token_layer": 8256,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 2797.9
+   },
+   "vector: act": {
+    "per_token_layer": 4096,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 1388.1
+   },
+   "vector: add": {
+    "per_token_layer": 14336,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 4858.3
+   },
+   "vector: mix": {
+    "per_token_layer": 344064,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 116599.5
+   },
+   "vector: round": {
+    "per_token_layer": 96578,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 32729.2
+   }
+  },
+  "hbm_tbs": 0.8,
+  "lanes_mean": {
+   "norm": 10.8,
+   "rope": 5.6,
+   "gate": 0.0,
+   "act": 5.6,
+   "add": 4.9,
+   "mix": 116.6,
+   "round": 32.7,
+   "router": 0.5
+  },
+  "lanes_total": 177,
+  "lanes_in_gap": 510,
+  "fixed_blocks_lanes": 49,
+  "other_lanes": 128,
+  "other_lanes_in_gap": 368
+ },
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "ctx": 114400,
+  "requests": 128,
+  "tokens_per_step": 768,
+  "step_ms": 24.86,
+  "use": 0.9491,
+  "gap_share": 0.308,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 131111322,
+    "layers": 40,
+    "unit": "MAC",
+    "rate_per_die_us": 81008443.3
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 35389440,
+    "layers": 40,
+    "unit": "MAC",
+    "rate_per_die_us": 21865720.0
+   },
+   "softmax attention": {
+    "per_token_layer": 40265318,
+    "layers": 40,
+    "unit": "MAC",
+    "rate_per_die_us": 24878330.3
+   },
+   "exponentials": {
+    "per_token_layer": 39322,
+    "layers": 40,
+    "unit": "scores",
+    "rate_per_die_us": 24295.2
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 179986432,
+    "layers": 8,
+    "unit": "MAC",
+    "rate_per_die_us": 22241284.0
+   },
+   "index scores into top-k": {
+    "per_token_layer": 43942,
+    "layers": 8,
+    "unit": "scores",
+    "rate_per_die_us": 5430.0
+   },
+   "LM head": {
+    "per_token_layer": 661913600,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 10224248.7
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 129280,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 1996.9
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 1635100000,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 21047144.0
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 212336640,
+    "layers": 40,
+    "unit": "MAC",
+    "rate_per_die_us": 131194319.8
+   },
+   "expert activation function": {
+    "per_token_layer": 13824,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 8541.3
+   },
+   "expert inputs and results": {
+    "per_token_layer": 61440,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 37961.3
+   },
+   "router scores into top-k": {
+    "per_token_layer": 384,
+    "layers": 40,
+    "unit": "scores",
+    "rate_per_die_us": 237.3
+   },
+   "vector: norm": {
+    "per_token_layer": 11520,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 7117.7
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 2570.3
+   },
+   "vector: act": {
+    "per_token_layer": 2394,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 1478.9
+   },
+   "vector: add": {
+    "per_token_layer": 10240,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 6326.9
+   },
+   "vector: mix": {
+    "per_token_layer": 245760,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 151845.3
+   },
+   "vector: round": {
+    "per_token_layer": 49232,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 30418.5
+   },
+   "table lookups": {
+    "per_token_layer": 48,
+    "layers": 1,
+    "unit": "rows",
+    "rate_per_die_us": 0.7
+   }
+  },
+  "hbm_tbs": 0.87,
+  "lanes_mean": {
+   "norm": 14.2,
+   "rope": 5.1,
+   "gate": 0.0,
+   "act": 5.9,
+   "add": 6.3,
+   "mix": 151.8,
+   "round": 30.4,
+   "router": 0.9
+  },
+  "lanes_total": 215,
+  "lanes_in_gap": 696,
+  "fixed_blocks_lanes": 50,
+  "other_lanes": 165,
+  "other_lanes_in_gap": 535
+ },
+ {
+  "model": "dots3-note",
+  "ctx": 114400,
+  "requests": 39,
+  "tokens_per_step": 156,
+  "step_ms": 13.97,
+  "use": 0.9008,
+  "gap_share": 0.362,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 111349938,
+    "layers": 46,
+    "unit": "MAC",
+    "rate_per_die_us": 28598681.3
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 23592960,
+    "layers": 45,
+    "unit": "MAC",
+    "rate_per_die_us": 5927794.5
+   },
+   "softmax attention": {
+    "per_token_layer": 130251375,
+    "layers": 46,
+    "unit": "MAC",
+    "rate_per_die_us": 33453252.3
+   },
+   "exponentials": {
+    "per_token_layer": 97592,
+    "layers": 46,
+    "unit": "scores",
+    "rate_per_die_us": 25065.1
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 937164800,
+    "layers": 13,
+    "unit": "MAC",
+    "rate_per_die_us": 68023271.8
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 13,
+    "unit": "scores",
+    "rate_per_die_us": 8303.6
+   },
+   "LM head": {
+    "per_token_layer": 778567680,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 4347049.3
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 152064,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 849.0
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 1390673920,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 9083796.2
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 188743680,
+    "layers": 45,
+    "unit": "MAC",
+    "rate_per_die_us": 47422356.2
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 3087.4
+   },
+   "expert inputs and results": {
+    "per_token_layer": 81920,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 20582.6
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 45,
+    "unit": "scores",
+    "rate_per_die_us": 64.3
+   },
+   "vector: norm": {
+    "per_token_layer": 12143,
+    "layers": 46,
+    "unit": "numbers",
+    "rate_per_die_us": 3118.8
+   },
+   "vector: rope": {
+    "per_token_layer": 5318,
+    "layers": 46,
+    "unit": "numbers",
+    "rate_per_die_us": 1365.7
+   },
+   "vector: act": {
+    "per_token_layer": 1803,
+    "layers": 46,
+    "unit": "numbers",
+    "rate_per_die_us": 463.1
+   },
+   "vector: add": {
+    "per_token_layer": 10240,
+    "layers": 46,
+    "unit": "numbers",
+    "rate_per_die_us": 2630.0
+   },
+   "vector: round": {
+    "per_token_layer": 105162,
+    "layers": 46,
+    "unit": "numbers",
+    "rate_per_die_us": 27009.3
+   }
+  },
+  "hbm_tbs": 1.29,
+  "lanes_mean": {
+   "norm": 6.2,
+   "rope": 2.7,
+   "gate": 0.0,
+   "act": 1.9,
+   "add": 2.6,
+   "mix": 0.0,
+   "round": 27.0,
+   "router": 0.3
+  },
+  "lanes_total": 41,
+  "lanes_in_gap": 112,
+  "fixed_blocks_lanes": 36,
+  "other_lanes": 5,
+  "other_lanes_in_gap": 13
+ },
+ {
+  "model": "Ergo",
+  "ctx": 114400,
+  "requests": 19,
+  "tokens_per_step": 114,
+  "step_ms": 51.73,
+  "use": 0.9045,
+  "gap_share": 0.315,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 161447936,
+    "layers": 64,
+    "unit": "MAC",
+    "rate_per_die_us": 11385309.7
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 134217728,
+    "layers": 63,
+    "unit": "MAC",
+    "rate_per_die_us": 9317144.0
+   },
+   "softmax attention": {
+    "per_token_layer": 474873856,
+    "layers": 64,
+    "unit": "MAC",
+    "rate_per_die_us": 33488108.0
+   },
+   "exponentials": {
+    "per_token_layer": 1854976,
+    "layers": 64,
+    "unit": "scores",
+    "rate_per_die_us": 130812.9
+   },
+   "LM head": {
+    "per_token_layer": 2147483648,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2366258.8
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 262144,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 288.8
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 5989695488,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 5499913.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 536870912,
+    "layers": 63,
+    "unit": "MAC",
+    "rate_per_die_us": 37268576.2
+   },
+   "expert activation function": {
+    "per_token_layer": 32768,
+    "layers": 63,
+    "unit": "numbers",
+    "rate_per_die_us": 2274.7
+   },
+   "expert inputs and results": {
+    "per_token_layer": 131072,
+    "layers": 63,
+    "unit": "numbers",
+    "rate_per_die_us": 9098.8
+   },
+   "norm of every expert's result": {
+    "per_token_layer": 65536,
+    "layers": 63,
+    "unit": "numbers",
+    "rate_per_die_us": 4549.4
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 63,
+    "unit": "scores",
+    "rate_per_die_us": 17.8
+   },
+   "vector: norm": {
+    "per_token_layer": 50048,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 3529.4
+   },
+   "vector: rope": {
+    "per_token_layer": 9216,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 487.4
+   },
+   "vector: act": {
+    "per_token_layer": 8576,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 604.8
+   },
+   "vector: add": {
+    "per_token_layer": 16384,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 1155.4
+   },
+   "vector: mix": {
+    "per_token_layer": 32768,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 2310.8
+   },
+   "vector: round": {
+    "per_token_layer": 19324,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 1362.7
+   }
+  },
+  "hbm_tbs": 1.81,
+  "lanes_mean": {
+   "norm": 7.1,
+   "rope": 1.0,
+   "gate": 0.0,
+   "act": 2.4,
+   "add": 1.2,
+   "mix": 2.3,
+   "round": 1.4,
+   "router": 0.1
+  },
+  "lanes_total": 15,
+  "lanes_in_gap": 49,
+  "fixed_blocks_lanes": 9,
+  "other_lanes": 6,
+  "other_lanes_in_gap": 19
+ },
+ {
+  "model": "GLM-4.7",
+  "ctx": 114400,
+  "requests": 1,
+  "tokens_per_step": 4,
+  "step_ms": 16.66,
+  "use": 0.905,
+  "gap_share": 0.548,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 143262052,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 1582246.0
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 23592960,
+    "layers": 89,
+    "unit": "MAC",
+    "rate_per_die_us": 252073.6
+   },
+   "softmax attention": {
+    "per_token_layer": 2811494400,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 31051318.7
+   },
+   "exponentials": {
+    "per_token_layer": 10982400,
+    "layers": 92,
+    "unit": "scores",
+    "rate_per_die_us": 121294.2
+   },
+   "LM head": {
+    "per_token_layer": 775946240,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 93150.8
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 151552,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 18.2
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 2972221440,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 337470.1
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 188743680,
+    "layers": 89,
+    "unit": "MAC",
+    "rate_per_die_us": 2016589.1
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 89,
+    "unit": "numbers",
+    "rate_per_die_us": 131.3
+   },
+   "expert inputs and results": {
+    "per_token_layer": 81920,
+    "layers": 89,
+    "unit": "numbers",
+    "rate_per_die_us": 875.3
+   },
+   "router scores into top-k": {
+    "per_token_layer": 160,
+    "layers": 89,
+    "unit": "scores",
+    "rate_per_die_us": 1.7
+   },
+   "vector: norm": {
+    "per_token_layer": 23552,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 260.1
+   },
+   "vector: rope": {
+    "per_token_layer": 6656,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 73.5
+   },
+   "vector: act": {
+    "per_token_layer": 1887,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 20.8
+   },
+   "vector: add": {
+    "per_token_layer": 10240,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 113.1
+   },
+   "vector: round": {
+    "per_token_layer": 20579,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 227.3
+   }
+  },
+  "hbm_tbs": 2.22,
+  "lanes_mean": {
+   "norm": 0.5,
+   "rope": 0.1,
+   "gate": 0.0,
+   "act": 0.1,
+   "add": 0.1,
+   "mix": 0.0,
+   "round": 0.2,
+   "router": 0.0
+  },
+  "lanes_total": 1,
+  "lanes_in_gap": 2,
+  "fixed_blocks_lanes": 1,
+  "other_lanes": 0,
+  "other_lanes_in_gap": 0
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "ctx": 114400,
+  "requests": 103,
+  "tokens_per_step": 618,
+  "step_ms": 16.36,
+  "use": 0.9001,
+  "gap_share": 0.531,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 146343344,
+    "layers": 45,
+    "unit": "MAC",
+    "rate_per_die_us": 124382897.5
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 25165824,
+    "layers": 42,
+    "unit": "MAC",
+    "rate_per_die_us": 19963451.3
+   },
+   "softmax attention": {
+    "per_token_layer": 134217728,
+    "layers": 11,
+    "unit": "MAC",
+    "rate_per_die_us": 27885455.8
+   },
+   "exponentials": {
+    "per_token_layer": 131072,
+    "layers": 11,
+    "unit": "scores",
+    "rate_per_die_us": 27231.9
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 29286400,
+    "layers": 11,
+    "unit": "MAC",
+    "rate_per_die_us": 6084625.5
+   },
+   "index scores into top-k": {
+    "per_token_layer": 7150,
+    "layers": 11,
+    "unit": "scores",
+    "rate_per_die_us": 1485.5
+   },
+   "linear attention with a state": {
+    "per_token_layer": 4194304,
+    "layers": 34,
+    "unit": "MAC",
+    "rate_per_die_us": 2693481.5
+   },
+   "LM head": {
+    "per_token_layer": 634388480,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 11982031.8
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 154880,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 2925.3
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 168951808,
+    "layers": 5,
+    "unit": "MAC",
+    "rate_per_die_us": 12644261.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 201326592,
+    "layers": 42,
+    "unit": "MAC",
+    "rate_per_die_us": 159707610.7
+   },
+   "expert activation function": {
+    "per_token_layer": 16384,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 12997.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 65536,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 51988.2
+   },
+   "router scores into top-k": {
+    "per_token_layer": 288,
+    "layers": 42,
+    "unit": "scores",
+    "rate_per_die_us": 228.5
+   },
+   "vector: norm": {
+    "per_token_layer": 27261,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 23170.3
+   },
+   "vector: gate": {
+    "per_token_layer": 8192,
+    "layers": 34,
+    "unit": "numbers",
+    "rate_per_die_us": 5260.7
+   },
+   "vector: act": {
+    "per_token_layer": 33727,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 28665.5
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 6962.7
+   },
+   "vector: mix": {
+    "per_token_layer": 270882,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 230233.3
+   },
+   "vector: round": {
+    "per_token_layer": 55074,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 46809.9
+   }
+  },
+  "hbm_tbs": 1.65,
+  "lanes_mean": {
+   "norm": 46.3,
+   "rope": 0.0,
+   "gate": 15.8,
+   "act": 114.7,
+   "add": 7.0,
+   "mix": 230.2,
+   "round": 46.8,
+   "router": 0.9
+  },
+  "lanes_total": 462,
+  "lanes_in_gap": 869,
+  "fixed_blocks_lanes": 93,
+  "other_lanes": 369,
+  "other_lanes_in_gap": 694
+ },
+ {
+  "model": "GLM-5.3",
+  "ctx": 114400,
+  "requests": 48,
+  "tokens_per_step": 288,
+  "step_ms": 36.18,
+  "use": 0.9297,
+  "gap_share": 0.503,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 177766400,
+    "layers": 78,
+    "unit": "MAC",
+    "rate_per_die_us": 55187180.9
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 37748736,
+    "layers": 75,
+    "unit": "MAC",
+    "rate_per_die_us": 11268279.4
+   },
+   "softmax attention": {
+    "per_token_layer": 142606336,
+    "layers": 78,
+    "unit": "MAC",
+    "rate_per_die_us": 44271817.7
+   },
+   "exponentials": {
+    "per_token_layer": 131072,
+    "layers": 78,
+    "unit": "scores",
+    "rate_per_die_us": 40691.0
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 468582400,
+    "layers": 21,
+    "unit": "MAC",
+    "rate_per_die_us": 39165096.1
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 21,
+    "unit": "scores",
+    "rate_per_die_us": 9561.8
+   },
+   "LM head": {
+    "per_token_layer": 951582720,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 3787393.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 154880,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 616.4
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 824901632,
+    "layers": 5,
+    "unit": "MAC",
+    "rate_per_die_us": 5892153.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 301989888,
+    "layers": 75,
+    "unit": "MAC",
+    "rate_per_die_us": 90146235.2
+   },
+   "expert activation function": {
+    "per_token_layer": 16384,
+    "layers": 75,
+    "unit": "numbers",
+    "rate_per_die_us": 4890.7
+   },
+   "expert inputs and results": {
+    "per_token_layer": 98304,
+    "layers": 75,
+    "unit": "numbers",
+    "rate_per_die_us": 29344.5
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 75,
+    "unit": "scores",
+    "rate_per_die_us": 76.4
+   },
+   "vector: norm": {
+    "per_token_layer": 14848,
+    "layers": 78,
+    "unit": "numbers",
+    "rate_per_die_us": 4609.5
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 78,
+    "unit": "numbers",
+    "rate_per_die_us": 1291.5
+   },
+   "vector: act": {
+    "per_token_layer": 2442,
+    "layers": 78,
+    "unit": "numbers",
+    "rate_per_die_us": 758.1
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 78,
+    "unit": "numbers",
+    "rate_per_die_us": 3814.8
+   },
+   "vector: round": {
+    "per_token_layer": 76878,
+    "layers": 78,
+    "unit": "numbers",
+    "rate_per_die_us": 23866.5
+   }
+  },
+  "hbm_tbs": 1.73,
+  "lanes_mean": {
+   "norm": 9.2,
+   "rope": 2.6,
+   "gate": 0.0,
+   "act": 3.0,
+   "add": 3.8,
+   "mix": 0.0,
+   "round": 23.9,
+   "router": 0.3
+  },
+  "lanes_total": 43,
+  "lanes_in_gap": 85,
+  "fixed_blocks_lanes": 36,
+  "other_lanes": 7,
+  "other_lanes_in_gap": 14
+ },
+ {
+  "model": "GLM-5.4",
+  "ctx": 114400,
+  "requests": 48,
+  "tokens_per_step": 288,
+  "step_ms": 47.75,
+  "use": 0.9511,
+  "gap_share": 0.492,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 174814807,
+    "layers": 106,
+    "unit": "MAC",
+    "rate_per_die_us": 55882161.5
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 37748736,
+    "layers": 103,
+    "unit": "MAC",
+    "rate_per_die_us": 11725429.4
+   },
+   "softmax attention": {
+    "per_token_layer": 144960686,
+    "layers": 106,
+    "unit": "MAC",
+    "rate_per_die_us": 46338846.3
+   },
+   "exponentials": {
+    "per_token_layer": 133236,
+    "layers": 106,
+    "unit": "scores",
+    "rate_per_die_us": 42590.9
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 468582400,
+    "layers": 21,
+    "unit": "MAC",
+    "rate_per_die_us": 29675249.8
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 21,
+    "unit": "scores",
+    "rate_per_die_us": 7244.9
+   },
+   "LM head": {
+    "per_token_layer": 951582720,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2869694.5
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 154880,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 467.1
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 346947584,
+    "layers": 5,
+    "unit": "MAC",
+    "rate_per_die_us": 3263322.2
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 301989888,
+    "layers": 103,
+    "unit": "MAC",
+    "rate_per_die_us": 93803434.9
+   },
+   "expert activation function": {
+    "per_token_layer": 16384,
+    "layers": 103,
+    "unit": "numbers",
+    "rate_per_die_us": 5089.2
+   },
+   "expert inputs and results": {
+    "per_token_layer": 98304,
+    "layers": 103,
+    "unit": "numbers",
+    "rate_per_die_us": 30535.0
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 103,
+    "unit": "scores",
+    "rate_per_die_us": 79.5
+   },
+   "vector: norm": {
+    "per_token_layer": 14848,
+    "layers": 106,
+    "unit": "numbers",
+    "rate_per_die_us": 4746.4
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 106,
+    "unit": "numbers",
+    "rate_per_die_us": 1329.8
+   },
+   "vector: act": {
+    "per_token_layer": 2338,
+    "layers": 106,
+    "unit": "numbers",
+    "rate_per_die_us": 747.3
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 106,
+    "unit": "numbers",
+    "rate_per_die_us": 3928.0
+   },
+   "vector: round": {
+    "per_token_layer": 76265,
+    "layers": 106,
+    "unit": "numbers",
+    "rate_per_die_us": 24379.4
+   }
+  },
+  "hbm_tbs": 1.68,
+  "lanes_mean": {
+   "norm": 9.5,
+   "rope": 2.7,
+   "gate": 0.0,
+   "act": 3.0,
+   "add": 3.9,
+   "mix": 0.0,
+   "round": 24.4,
+   "router": 0.3
+  },
+  "lanes_total": 44,
+  "lanes_in_gap": 89,
+  "fixed_blocks_lanes": 37,
+  "other_lanes": 7,
+  "other_lanes_in_gap": 15
+ },
+ {
+  "model": "gpt-oss-120b",
+  "ctx": 114400,
+  "requests": 5,
+  "tokens_per_step": 40,
+  "step_ms": 6.42,
+  "use": 0.9036,
+  "gap_share": 0.381,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 26910720,
+    "layers": 36,
+    "unit": "MAC",
+    "rate_per_die_us": 3018024.7
+   },
+   "softmax attention": {
+    "per_token_layer": 469106688,
+    "layers": 36,
+    "unit": "MAC",
+    "rate_per_die_us": 52610095.9
+   },
+   "exponentials": {
+    "per_token_layer": 3664896,
+    "layers": 36,
+    "unit": "scores",
+    "rate_per_die_us": 411016.4
+   },
+   "LM head": {
+    "per_token_layer": 579133440,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1804154.0
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 201088,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 626.4
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 1075150848,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2930707.1
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 99532800,
+    "layers": 36,
+    "unit": "MAC",
+    "rate_per_die_us": 11162557.0
+   },
+   "expert activation function": {
+    "per_token_layer": 11520,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 1292.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 23040,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 2583.9
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 36,
+    "unit": "scores",
+    "rate_per_die_us": 14.4
+   },
+   "vector: norm": {
+    "per_token_layer": 5760,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 646.0
+   },
+   "vector: rope": {
+    "per_token_layer": 4608,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 516.8
+   },
+   "vector: add": {
+    "per_token_layer": 5760,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 646.0
+   },
+   "vector: round": {
+    "per_token_layer": 8128,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 911.6
+   }
+  },
+  "hbm_tbs": 1.96,
+  "lanes_mean": {
+   "norm": 1.3,
+   "rope": 1.0,
+   "gate": 0.0,
+   "act": 0.0,
+   "add": 0.6,
+   "mix": 0.0,
+   "round": 0.9,
+   "router": 0.1
+  },
+  "lanes_total": 4,
+  "lanes_in_gap": 10,
+  "fixed_blocks_lanes": 3,
+  "other_lanes": 1,
+  "other_lanes_in_gap": 2
+ },
+ {
+  "model": "Hy3",
+  "ctx": 114400,
+  "requests": 1,
+  "tokens_per_step": 3,
+  "step_ms": 13.68,
+  "use": 0.9456,
+  "gap_share": 0.528,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 78318797,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 687007.0
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 18874368,
+    "layers": 79,
+    "unit": "MAC",
+    "rate_per_die_us": 163495.1
+   },
+   "softmax attention": {
+    "per_token_layer": 1874329600,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 16441487.7
+   },
+   "exponentials": {
+    "per_token_layer": 7321600,
+    "layers": 80,
+    "unit": "scores",
+    "rate_per_die_us": 64224.6
+   },
+   "LM head": {
+    "per_token_layer": 494927872,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 54268.4
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 120832,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 13.2
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 1969487872,
+    "layers": 2,
+    "unit": "MAC",
+    "rate_per_die_us": 180147.3
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 150994944,
+    "layers": 79,
+    "unit": "MAC",
+    "rate_per_die_us": 1307960.6
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 79,
+    "unit": "numbers",
+    "rate_per_die_us": 106.4
+   },
+   "expert inputs and results": {
+    "per_token_layer": 65536,
+    "layers": 79,
+    "unit": "numbers",
+    "rate_per_die_us": 567.7
+   },
+   "router scores into top-k": {
+    "per_token_layer": 192,
+    "layers": 79,
+    "unit": "scores",
+    "rate_per_die_us": 1.7
+   },
+   "vector: norm": {
+    "per_token_layer": 17408,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 152.7
+   },
+   "vector: rope": {
+    "per_token_layer": 9216,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 80.8
+   },
+   "vector: act": {
+    "per_token_layer": 1683,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 14.8
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 71.9
+   },
+   "vector: round": {
+    "per_token_layer": 14910,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 130.8
+   }
+  },
+  "hbm_tbs": 1.94,
+  "lanes_mean": {
+   "norm": 0.3,
+   "rope": 0.2,
+   "gate": 0.0,
+   "act": 0.1,
+   "add": 0.1,
+   "mix": 0.0,
+   "round": 0.1,
+   "router": 0.0
+  },
+  "lanes_total": 1,
+  "lanes_in_gap": 1,
+  "fixed_blocks_lanes": 1,
+  "other_lanes": 0,
+  "other_lanes_in_gap": 0
+ },
+ {
+  "model": "Inkling-2-Mini",
+  "ctx": 114400,
+  "requests": 1,
+  "tokens_per_step": 8,
+  "step_ms": 2.98,
+  "use": 0.9397,
+  "gap_share": 0.314,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 27426816,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 1767096.9
+   },
+   "softmax attention": {
+    "per_token_layer": 122388480,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 7885432.3
+   },
+   "exponentials": {
+    "per_token_layer": 478080,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 30802.5
+   },
+   "LM head": {
+    "per_token_layer": 463159296,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 621690.3
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 201024,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 269.8
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 912605184,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1071851.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 63700992,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 4104225.0
+   },
+   "expert activation function": {
+    "per_token_layer": 9216,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 593.8
+   },
+   "expert inputs and results": {
+    "per_token_layer": 36864,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 2375.1
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 8.2
+   },
+   "vector: norm": {
+    "per_token_layer": 17920,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 1154.6
+   },
+   "vector: gate": {
+    "per_token_layer": 3072,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 197.9
+   },
+   "vector: act": {
+    "per_token_layer": 18432,
+    "layers": 24,
+    "unit": "numbers",
+    "rate_per_die_us": 593.8
+   },
+   "vector: add": {
+    "per_token_layer": 4608,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 296.9
+   },
+   "vector: mix": {
+    "per_token_layer": 109568,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 7059.4
+   },
+   "vector: round": {
+    "per_token_layer": 19968,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 1286.5
+   }
+  },
+  "hbm_tbs": 1.13,
+  "lanes_mean": {
+   "norm": 2.3,
+   "rope": 0.0,
+   "gate": 0.6,
+   "act": 2.4,
+   "add": 0.3,
+   "mix": 7.1,
+   "round": 1.3,
+   "router": 0.0
+  },
+  "lanes_total": 14,
+  "lanes_in_gap": 44,
+  "fixed_blocks_lanes": 4,
+  "other_lanes": 10,
+  "other_lanes_in_gap": 33
+ },
+ {
+  "model": "Inkling-2-Small",
+  "ctx": 114400,
+  "requests": 25,
+  "tokens_per_step": 200,
+  "step_ms": 34.52,
+  "use": 0.9038,
+  "gap_share": 0.249,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 96141312,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 13368432.7
+   },
+   "softmax attention": {
+    "per_token_layer": 244776960,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 34036193.7
+   },
+   "exponentials": {
+    "per_token_layer": 956160,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 132953.9
+   },
+   "LM head": {
+    "per_token_layer": 926318592,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2683425.8
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 201024,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 582.3
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 2630909952,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 6668731.8
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 254803968,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 35430447.5
+   },
+   "expert activation function": {
+    "per_token_layer": 18432,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 2563.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 73728,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 10251.9
+   },
+   "router scores into top-k": {
+    "per_token_layer": 384,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 53.4
+   },
+   "vector: norm": {
+    "per_token_layer": 16384,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 2278.2
+   },
+   "vector: gate": {
+    "per_token_layer": 6144,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 854.3
+   },
+   "vector: add": {
+    "per_token_layer": 9216,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 1281.5
+   },
+   "vector: mix": {
+    "per_token_layer": 192512,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 26768.8
+   },
+   "vector: round": {
+    "per_token_layer": 19328,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 2687.6
+   }
+  },
+  "hbm_tbs": 1.6,
+  "lanes_mean": {
+   "norm": 4.6,
+   "rope": 0.0,
+   "gate": 2.6,
+   "act": 0.0,
+   "add": 1.3,
+   "mix": 26.8,
+   "round": 2.7,
+   "router": 0.2
+  },
+  "lanes_total": 38,
+  "lanes_in_gap": 153,
+  "fixed_blocks_lanes": 7,
+  "other_lanes": 31,
+  "other_lanes_in_gap": 124
+ },
+ {
+  "model": "Kimi-K2.7",
+  "ctx": 114400,
+  "requests": 16,
+  "tokens_per_step": 64,
+  "step_ms": 48.38,
+  "use": 0.9144,
+  "gap_share": 0.543,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 110327170,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 4451398.0
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 44040192,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 1747771.2
+   },
+   "softmax attention": {
+    "per_token_layer": 7965900800,
+    "layers": 61,
+    "unit": "MAC",
+    "rate_per_die_us": 321402198.5
+   },
+   "exponentials": {
+    "per_token_layer": 7321600,
+    "layers": 61,
+    "unit": "scores",
+    "rate_per_die_us": 295406.4
+   },
+   "LM head": {
+    "per_token_layer": 1174405120,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 776787.2
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 163840,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 108.4
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 9293951312,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 4610476.1
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 352321536,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 13982169.3
+   },
+   "expert activation function": {
+    "per_token_layer": 16384,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 650.2
+   },
+   "expert inputs and results": {
+    "per_token_layer": 114688,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 4551.5
+   },
+   "router scores into top-k": {
+    "per_token_layer": 384,
+    "layers": 60,
+    "unit": "scores",
+    "rate_per_die_us": 15.2
+   },
+   "vector: norm": {
+    "per_token_layer": 16384,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 661.0
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 167.8
+   },
+   "vector: act": {
+    "per_token_layer": 2317,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 93.5
+   },
+   "vector: add": {
+    "per_token_layer": 14336,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 578.4
+   },
+   "vector: round": {
+    "per_token_layer": 63628,
+    "layers": 61,
+    "unit": "numbers",
+    "rate_per_die_us": 2567.2
+   }
+  },
+  "hbm_tbs": 1.55,
+  "lanes_mean": {
+   "norm": 1.3,
+   "rope": 0.3,
+   "gate": 0.0,
+   "act": 0.4,
+   "add": 0.6,
+   "mix": 0.0,
+   "round": 2.6,
+   "router": 0.1
+  },
+  "lanes_total": 5,
+  "lanes_in_gap": 10,
+  "fixed_blocks_lanes": 4,
+  "other_lanes": 1,
+  "other_lanes_in_gap": 2
+ },
+ {
+  "model": "Kimi-K3.1-Pro",
+  "ctx": 114400,
+  "requests": 100,
+  "tokens_per_step": 600,
+  "step_ms": 123.37,
+  "use": 0.9693,
+  "gap_share": 0.352,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 455943465,
+    "layers": 93,
+    "unit": "MAC",
+    "rate_per_die_us": 103111150.9
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 132120576,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 29557655.0
+   },
+   "softmax attention": {
+    "per_token_layer": 213909504,
+    "layers": 24,
+    "unit": "MAC",
+    "rate_per_die_us": 12483978.5
+   },
+   "exponentials": {
+    "per_token_layer": 196608,
+    "layers": 24,
+    "unit": "scores",
+    "rate_per_die_us": 11474.2
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 468582400,
+    "layers": 24,
+    "unit": "MAC",
+    "rate_per_die_us": 27346950.5
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 24,
+    "unit": "scores",
+    "rate_per_die_us": 6676.5
+   },
+   "linear attention with a state": {
+    "per_token_layer": 6291456,
+    "layers": 69,
+    "unit": "MAC",
+    "rate_per_die_us": 1055630.5
+   },
+   "LM head": {
+    "per_token_layer": 1174405120,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2855812.1
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 163840,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 398.4
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 5011596057,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 10155621.4
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 528482304,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 118230620.0
+   },
+   "expert activation function": {
+    "per_token_layer": 49152,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 10996.2
+   },
+   "expert inputs and results": {
+    "per_token_layer": 114688,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 25657.7
+   },
+   "router scores into top-k": {
+    "per_token_layer": 896,
+    "layers": 92,
+    "unit": "scores",
+    "rate_per_die_us": 200.5
+   },
+   "vector: norm": {
+    "per_token_layer": 45761,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 10348.7
+   },
+   "vector: rope": {
+    "per_token_layer": 6208,
+    "layers": 24,
+    "unit": "numbers",
+    "rate_per_die_us": 362.3
+   },
+   "vector: gate": {
+    "per_token_layer": 12288,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 2778.9
+   },
+   "vector: act": {
+    "per_token_layer": 52097,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 11781.7
+   },
+   "vector: add": {
+    "per_token_layer": 14336,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 3242.1
+   },
+   "vector: mix": {
+    "per_token_layer": 338779,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 76614.5
+   },
+   "vector: round": {
+    "per_token_layer": 90672,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 20505.3
+   }
+  },
+  "hbm_tbs": 1.17,
+  "lanes_mean": {
+   "norm": 20.7,
+   "rope": 0.7,
+   "gate": 8.3,
+   "act": 47.1,
+   "add": 3.2,
+   "mix": 76.6,
+   "round": 20.5,
+   "router": 0.8
+  },
+  "lanes_total": 178,
+  "lanes_in_gap": 506,
+  "fixed_blocks_lanes": 42,
+  "other_lanes": 136,
+  "other_lanes_in_gap": 387
+ },
+ {
+  "model": "Kimi-K3",
+  "ctx": 114400,
+  "requests": 19,
+  "tokens_per_step": 114,
+  "step_ms": 132.1,
+  "use": 0.9052,
+  "gap_share": 0.336,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 454023895,
+    "layers": 93,
+    "unit": "MAC",
+    "rate_per_die_us": 18219384.3
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 132120576,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 5244816.8
+   },
+   "softmax attention": {
+    "per_token_layer": 11948851200,
+    "layers": 24,
+    "unit": "MAC",
+    "rate_per_die_us": 123739806.5
+   },
+   "exponentials": {
+    "per_token_layer": 10982400,
+    "layers": 24,
+    "unit": "scores",
+    "rate_per_die_us": 113731.4
+   },
+   "linear attention with a state": {
+    "per_token_layer": 6291456,
+    "layers": 69,
+    "unit": "MAC",
+    "rate_per_die_us": 187314.9
+   },
+   "LM head": {
+    "per_token_layer": 1174405120,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 506745.6
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 163840,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 70.7
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 19539236005,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 7025841.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 528482304,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 20979267.2
+   },
+   "expert activation function": {
+    "per_token_layer": 49152,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 1951.2
+   },
+   "expert inputs and results": {
+    "per_token_layer": 114688,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 4552.8
+   },
+   "router scores into top-k": {
+    "per_token_layer": 896,
+    "layers": 92,
+    "unit": "scores",
+    "rate_per_die_us": 35.6
+   },
+   "vector: norm": {
+    "per_token_layer": 45761,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 1836.3
+   },
+   "vector: rope": {
+    "per_token_layer": 6208,
+    "layers": 24,
+    "unit": "numbers",
+    "rate_per_die_us": 64.3
+   },
+   "vector: gate": {
+    "per_token_layer": 12288,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 493.1
+   },
+   "vector: act": {
+    "per_token_layer": 52097,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 2090.6
+   },
+   "vector: add": {
+    "per_token_layer": 14336,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 575.3
+   },
+   "vector: mix": {
+    "per_token_layer": 338779,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 13594.8
+   },
+   "vector: round": {
+    "per_token_layer": 89574,
+    "layers": 93,
+    "unit": "numbers",
+    "rate_per_die_us": 3594.5
+   }
+  },
+  "hbm_tbs": 0.71,
+  "lanes_mean": {
+   "norm": 3.7,
+   "rope": 0.1,
+   "gate": 1.5,
+   "act": 8.4,
+   "add": 0.6,
+   "mix": 13.6,
+   "round": 3.6,
+   "router": 0.1
+  },
+  "lanes_total": 32,
+  "lanes_in_gap": 94,
+  "fixed_blocks_lanes": 7,
+  "other_lanes": 24,
+  "other_lanes_in_gap": 72
+ },
+ {
+  "model": "Ling-3.0-flash",
+  "ctx": 114400,
+  "requests": 7,
+  "tokens_per_step": 28,
+  "step_ms": 6.21,
+  "use": 0.9082,
+  "gap_share": 0.339,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 61319851,
+    "layers": 42,
+    "unit": "MAC",
+    "rate_per_die_us": 5806130.8
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 5898240,
+    "layers": 40,
+    "unit": "MAC",
+    "rate_per_die_us": 531886.4
+   },
+   "softmax attention": {
+    "per_token_layer": 3982950400,
+    "layers": 7,
+    "unit": "MAC",
+    "rate_per_die_us": 62854933.8
+   },
+   "exponentials": {
+    "per_token_layer": 3660800,
+    "layers": 7,
+    "unit": "scores",
+    "rate_per_die_us": 57771.1
+   },
+   "linear attention with a state": {
+    "per_token_layer": 2097152,
+    "layers": 35,
+    "unit": "MAC",
+    "rate_per_die_us": 165475.8
+   },
+   "LM head": {
+    "per_token_layer": 402391040,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 907161.8
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 157184,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 354.4
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 4022124544,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 7481065.0
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 47185920,
+    "layers": 40,
+    "unit": "MAC",
+    "rate_per_die_us": 4255091.0
+   },
+   "expert activation function": {
+    "per_token_layer": 6144,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 554.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 40960,
+    "layers": 40,
+    "unit": "numbers",
+    "rate_per_die_us": 3693.7
+   },
+   "router scores into top-k": {
+    "per_token_layer": 512,
+    "layers": 40,
+    "unit": "scores",
+    "rate_per_die_us": 46.2
+   },
+   "vector: norm": {
+    "per_token_layer": 15445,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 1462.5
+   },
+   "vector: rope": {
+    "per_token_layer": 2112,
+    "layers": 7,
+    "unit": "numbers",
+    "rate_per_die_us": 33.3
+   },
+   "vector: gate": {
+    "per_token_layer": 4096,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 387.8
+   },
+   "vector: act": {
+    "per_token_layer": 18117,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 1715.5
+   },
+   "vector: add": {
+    "per_token_layer": 5120,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 484.8
+   },
+   "vector: mix": {
+    "per_token_layer": 49152,
+    "layers": 35,
+    "unit": "numbers",
+    "rate_per_die_us": 3878.3
+   },
+   "vector: round": {
+    "per_token_layer": 25387,
+    "layers": 42,
+    "unit": "numbers",
+    "rate_per_die_us": 2403.8
+   }
+  },
+  "hbm_tbs": 1.04,
+  "lanes_mean": {
+   "norm": 2.9,
+   "rope": 0.1,
+   "gate": 1.2,
+   "act": 6.9,
+   "add": 0.5,
+   "mix": 3.9,
+   "round": 2.4,
+   "router": 0.2
+  },
+  "lanes_total": 18,
+  "lanes_in_gap": 53,
+  "fixed_blocks_lanes": 5,
+  "other_lanes": 13,
+  "other_lanes_in_gap": 37
+ },
+ {
+  "model": "Llama-3.3-70B",
+  "ctx": 114400,
+  "requests": 11,
+  "tokens_per_step": 66,
+  "step_ms": 22.97,
+  "use": null,
+  "gap_share": 1.0,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 855638016,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 98340634.0
+   },
+   "softmax attention": {
+    "per_token_layer": 1874329600,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 215421425.5
+   },
+   "exponentials": {
+    "per_token_layer": 7321600,
+    "layers": 80,
+    "unit": "scores",
+    "rate_per_die_us": 841489.9
+   },
+   "LM head": {
+    "per_token_layer": 1050673152,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1509456.4
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 128256,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 184.3
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 14700511232,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 17599654.3
+   },
+   "vector: norm": {
+    "per_token_layer": 16384,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 1883.1
+   },
+   "vector: rope": {
+    "per_token_layer": 9216,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 1059.2
+   },
+   "vector: act": {
+    "per_token_layer": 28672,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 3295.3
+   },
+   "vector: add": {
+    "per_token_layer": 16384,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 1883.1
+   },
+   "vector: round": {
+    "per_token_layer": 83968,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 9650.7
+   }
+  },
+  "hbm_tbs": 11.96,
+  "lanes_mean": {
+   "norm": 3.8,
+   "rope": 2.1,
+   "gate": 0.0,
+   "act": 13.2,
+   "add": 1.9,
+   "mix": 0.0,
+   "round": 9.7
+  },
+  "lanes_total": 31,
+  "lanes_in_gap": 31,
+  "fixed_blocks_lanes": 16,
+  "other_lanes": 15,
+  "other_lanes_in_gap": 15
+ },
+ {
+  "model": "Llama-4-Maverick",
+  "ctx": 114400,
+  "requests": 9,
+  "tokens_per_step": 54,
+  "step_ms": 18.41,
+  "use": 0.9075,
+  "gap_share": 0.461,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 189071360,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 13309966.5
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 125829120,
+    "layers": 24,
+    "unit": "MAC",
+    "rate_per_die_us": 4428966.3
+   },
+   "softmax attention": {
+    "per_token_layer": 324321280,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 22831090.7
+   },
+   "exponentials": {
+    "per_token_layer": 1266880,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 89183.9
+   },
+   "LM head": {
+    "per_token_layer": 1034485760,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1517170.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 202048,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 296.3
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 3916021760,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 4786012.5
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 125829120,
+    "layers": 24,
+    "unit": "MAC",
+    "rate_per_die_us": 4428966.3
+   },
+   "expert activation function": {
+    "per_token_layer": 8192,
+    "layers": 24,
+    "unit": "numbers",
+    "rate_per_die_us": 288.3
+   },
+   "expert inputs and results": {
+    "per_token_layer": 10240,
+    "layers": 24,
+    "unit": "numbers",
+    "rate_per_die_us": 360.4
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 24,
+    "unit": "scores",
+    "rate_per_die_us": 4.5
+   },
+   "vector: norm": {
+    "per_token_layer": 10240,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 720.9
+   },
+   "vector: rope": {
+    "per_token_layer": 6144,
+    "layers": 36,
+    "unit": "numbers",
+    "rate_per_die_us": 324.4
+   },
+   "vector: act": {
+    "per_token_layer": 12288,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 865.0
+   },
+   "vector: add": {
+    "per_token_layer": 10240,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 720.9
+   },
+   "vector: round": {
+    "per_token_layer": 31296,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 2203.1
+   }
+  },
+  "hbm_tbs": 2.18,
+  "lanes_mean": {
+   "norm": 1.4,
+   "rope": 0.6,
+   "gate": 0.0,
+   "act": 3.5,
+   "add": 0.7,
+   "mix": 0.0,
+   "round": 2.2,
+   "router": 0.0
+  },
+  "lanes_total": 8,
+  "lanes_in_gap": 18,
+  "fixed_blocks_lanes": 4,
+  "other_lanes": 4,
+  "other_lanes_in_gap": 9
+ },
+ {
+  "model": "LongCat-Flash",
+  "ctx": 114400,
+  "requests": 5,
+  "tokens_per_step": 30,
+  "step_ms": 25.24,
+  "use": 0.9331,
+  "gap_share": 0.523,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 638844928,
+    "layers": 28,
+    "unit": "MAC",
+    "rate_per_die_us": 10630541.6
+   },
+   "softmax attention": {
+    "per_token_layer": 15931801600,
+    "layers": 28,
+    "unit": "MAC",
+    "rate_per_die_us": 265109218.4
+   },
+   "exponentials": {
+    "per_token_layer": 14643200,
+    "layers": 28,
+    "unit": "scores",
+    "rate_per_die_us": 243666.6
+   },
+   "LM head": {
+    "per_token_layer": 805306368,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 478589.4
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 131072,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 77.9
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 83658539008,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 41431526.8
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 452984832,
+    "layers": 28,
+    "unit": "MAC",
+    "rate_per_die_us": 7537782.5
+   },
+   "expert activation function": {
+    "per_token_layer": 24576,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 409.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 147456,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 2453.7
+   },
+   "router scores into top-k": {
+    "per_token_layer": 768,
+    "layers": 28,
+    "unit": "scores",
+    "rate_per_die_us": 12.8
+   },
+   "vector: norm": {
+    "per_token_layer": 14336,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 238.6
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 69.2
+   },
+   "vector: act": {
+    "per_token_layer": 12288,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 204.5
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 204.5
+   },
+   "vector: round": {
+    "per_token_layer": 185216,
+    "layers": 28,
+    "unit": "numbers",
+    "rate_per_die_us": 3082.0
+   }
+  },
+  "hbm_tbs": 1.46,
+  "lanes_mean": {
+   "norm": 0.5,
+   "rope": 0.1,
+   "gate": 0.0,
+   "act": 0.8,
+   "add": 0.2,
+   "mix": 0.0,
+   "round": 3.1,
+   "router": 0.1
+  },
+  "lanes_total": 5,
+  "lanes_in_gap": 9,
+  "fixed_blocks_lanes": 4,
+  "other_lanes": 1,
+  "other_lanes_in_gap": 2
+ },
+ {
+  "model": "MiMo-V2.6-Pro",
+  "ctx": 114400,
+  "requests": 20,
+  "tokens_per_step": 160,
+  "step_ms": 48.35,
+  "use": 0.9003,
+  "gap_share": 0.284,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 276183684,
+    "layers": 70,
+    "unit": "MAC",
+    "rate_per_die_us": 31988182.6
+   },
+   "softmax attention": {
+    "per_token_layer": 673897326,
+    "layers": 70,
+    "unit": "MAC",
+    "rate_per_die_us": 78052223.9
+   },
+   "exponentials": {
+    "per_token_layer": 2105929,
+    "layers": 70,
+    "unit": "scores",
+    "rate_per_die_us": 243913.2
+   },
+   "LM head": {
+    "per_token_layer": 937426944,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1551068.4
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 152576,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 252.5
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 5687831991,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 8234710.2
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 301989888,
+    "layers": 69,
+    "unit": "MAC",
+    "rate_per_die_us": 34477439.1
+   },
+   "expert activation function": {
+    "per_token_layer": 16384,
+    "layers": 69,
+    "unit": "numbers",
+    "rate_per_die_us": 1870.5
+   },
+   "expert inputs and results": {
+    "per_token_layer": 98304,
+    "layers": 69,
+    "unit": "numbers",
+    "rate_per_die_us": 11223.1
+   },
+   "router scores into top-k": {
+    "per_token_layer": 384,
+    "layers": 69,
+    "unit": "scores",
+    "rate_per_die_us": 43.8
+   },
+   "vector: norm": {
+    "per_token_layer": 12288,
+    "layers": 70,
+    "unit": "numbers",
+    "rate_per_die_us": 1423.2
+   },
+   "vector: rope": {
+    "per_token_layer": 8704,
+    "layers": 70,
+    "unit": "numbers",
+    "rate_per_die_us": 1008.1
+   },
+   "vector: act": {
+    "per_token_layer": 24576,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 40.7
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 70,
+    "unit": "numbers",
+    "rate_per_die_us": 1423.2
+   },
+   "vector: round": {
+    "per_token_layer": 34448,
+    "layers": 70,
+    "unit": "numbers",
+    "rate_per_die_us": 3989.9
+   }
+  },
+  "hbm_tbs": 1.67,
+  "lanes_mean": {
+   "norm": 2.8,
+   "rope": 2.0,
+   "gate": 0.0,
+   "act": 0.2,
+   "add": 1.4,
+   "mix": 0.0,
+   "round": 4.0,
+   "router": 0.2
+  },
+  "lanes_total": 11,
+  "lanes_in_gap": 37,
+  "fixed_blocks_lanes": 9,
+  "other_lanes": 2,
+  "other_lanes_in_gap": 6
+ },
+ {
+  "model": "MiniMax-M2",
+  "ctx": 114400,
+  "requests": 1,
+  "tokens_per_step": 6,
+  "step_ms": 10.36,
+  "use": 0.9804,
+  "gap_share": 0.51,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 44826624,
+    "layers": 62,
+    "unit": "MAC",
+    "rate_per_die_us": 804802.3
+   },
+   "softmax attention": {
+    "per_token_layer": 1405747200,
+    "layers": 62,
+    "unit": "MAC",
+    "rate_per_die_us": 25238318.5
+   },
+   "exponentials": {
+    "per_token_layer": 5491200,
+    "layers": 62,
+    "unit": "scores",
+    "rate_per_die_us": 98587.2
+   },
+   "LM head": {
+    "per_token_layer": 614596608,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 177972.0
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200064,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 57.9
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 7867465728,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1898519.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 113246208,
+    "layers": 62,
+    "unit": "MAC",
+    "rate_per_die_us": 2033184.8
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 220.6
+   },
+   "expert inputs and results": {
+    "per_token_layer": 49152,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 882.5
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 62,
+    "unit": "scores",
+    "rate_per_die_us": 4.6
+   },
+   "vector: norm": {
+    "per_token_layer": 13312,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 239.0
+   },
+   "vector: rope": {
+    "per_token_layer": 3584,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 64.3
+   },
+   "vector: add": {
+    "per_token_layer": 6144,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 110.3
+   },
+   "vector: round": {
+    "per_token_layer": 11520,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 206.8
+   }
+  },
+  "hbm_tbs": 1.68,
+  "lanes_mean": {
+   "norm": 0.5,
+   "rope": 0.1,
+   "gate": 0.0,
+   "act": 0.0,
+   "add": 0.1,
+   "mix": 0.0,
+   "round": 0.2,
+   "router": 0.0
+  },
+  "lanes_total": 1,
+  "lanes_in_gap": 2,
+  "fixed_blocks_lanes": 1,
+  "other_lanes": 0,
+  "other_lanes_in_gap": 0
+ },
+ {
+  "model": "MiniMax-M3.1-Flash",
+  "ctx": 114400,
+  "requests": 33,
+  "tokens_per_step": 264,
+  "step_ms": 21.01,
+  "use": 0.9037,
+  "gap_share": 0.549,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 122958643,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 46350902.1
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 56623104,
+    "layers": 57,
+    "unit": "MAC",
+    "rate_per_die_us": 20277593.3
+   },
+   "softmax attention": {
+    "per_token_layer": 35651584,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 13439340.6
+   },
+   "exponentials": {
+    "per_token_layer": 139264,
+    "layers": 60,
+    "unit": "scores",
+    "rate_per_die_us": 52497.4
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 58572800,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 22079799.0
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 60,
+    "unit": "scores",
+    "rate_per_die_us": 43124.6
+   },
+   "LM head": {
+    "per_token_layer": 1229193216,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 7722679.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200064,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 1256.9
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 2042118144,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 11226303.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 226492416,
+    "layers": 57,
+    "unit": "MAC",
+    "rate_per_die_us": 81110373.1
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 57,
+    "unit": "numbers",
+    "rate_per_die_us": 4400.5
+   },
+   "expert inputs and results": {
+    "per_token_layer": 49152,
+    "layers": 57,
+    "unit": "numbers",
+    "rate_per_die_us": 17602.1
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 57,
+    "unit": "scores",
+    "rate_per_die_us": 45.8
+   },
+   "vector: norm": {
+    "per_token_layer": 12288,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 4632.1
+   },
+   "vector: rope": {
+    "per_token_layer": 4352,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 1640.5
+   },
+   "vector: act": {
+    "per_token_layer": 3533,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 1331.7
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 4632.1
+   },
+   "vector: round": {
+    "per_token_layer": 17658,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 6656.3
+   }
+  },
+  "hbm_tbs": 2.32,
+  "lanes_mean": {
+   "norm": 9.3,
+   "rope": 3.3,
+   "gate": 0.0,
+   "act": 5.3,
+   "add": 4.6,
+   "mix": 0.0,
+   "round": 6.7,
+   "router": 0.2
+  },
+  "lanes_total": 29,
+  "lanes_in_gap": 53,
+  "fixed_blocks_lanes": 19,
+  "other_lanes": 10,
+  "other_lanes_in_gap": 18
+ },
+ {
+  "model": "MiniMax-M3",
+  "ctx": 114400,
+  "requests": 20,
+  "tokens_per_step": 120,
+  "step_ms": 19.96,
+  "use": 0.9043,
+  "gap_share": 0.548,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 122762035,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 22141449.2
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 56623104,
+    "layers": 57,
+    "unit": "MAC",
+    "rate_per_die_us": 9701954.7
+   },
+   "softmax attention": {
+    "per_token_layer": 127585485,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 23011410.1
+   },
+   "exponentials": {
+    "per_token_layer": 498381,
+    "layers": 60,
+    "unit": "scores",
+    "rate_per_die_us": 89888.3
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 58572800,
+    "layers": 57,
+    "unit": "MAC",
+    "rate_per_die_us": 10036020.8
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 57,
+    "unit": "scores",
+    "rate_per_die_us": 19601.6
+   },
+   "LM head": {
+    "per_token_layer": 1229193216,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 3694969.6
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200064,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 601.4
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 1588976845,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 3980402.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 226492416,
+    "layers": 57,
+    "unit": "MAC",
+    "rate_per_die_us": 38807818.8
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 57,
+    "unit": "numbers",
+    "rate_per_die_us": 2105.5
+   },
+   "expert inputs and results": {
+    "per_token_layer": 49152,
+    "layers": 57,
+    "unit": "numbers",
+    "rate_per_die_us": 8421.8
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 57,
+    "unit": "scores",
+    "rate_per_die_us": 21.9
+   },
+   "vector: norm": {
+    "per_token_layer": 12288,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 2216.3
+   },
+   "vector: rope": {
+    "per_token_layer": 4352,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 784.9
+   },
+   "vector: act": {
+    "per_token_layer": 3533,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 637.2
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 2216.3
+   },
+   "vector: round": {
+    "per_token_layer": 17626,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 3179.0
+   }
+  },
+  "hbm_tbs": 2.54,
+  "lanes_mean": {
+   "norm": 4.4,
+   "rope": 1.6,
+   "gate": 0.0,
+   "act": 2.5,
+   "add": 2.2,
+   "mix": 0.0,
+   "round": 3.2,
+   "router": 0.1
+  },
+  "lanes_total": 14,
+  "lanes_in_gap": 26,
+  "fixed_blocks_lanes": 9,
+  "other_lanes": 5,
+  "other_lanes_in_gap": 9
+ },
+ {
+  "model": "MiniMax M4",
+  "ctx": 114400,
+  "requests": 128,
+  "tokens_per_step": 1024,
+  "step_ms": 129.39,
+  "use": 0.9603,
+  "gap_share": 0.272,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 437541466,
+    "layers": 68,
+    "unit": "MAC",
+    "rate_per_die_us": 117732774.5
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 110100480,
+    "layers": 64,
+    "unit": "MAC",
+    "rate_per_die_us": 27882931.7
+   },
+   "softmax attention": {
+    "per_token_layer": 117440512,
+    "layers": 68,
+    "unit": "MAC",
+    "rate_per_die_us": 31600655.9
+   },
+   "exponentials": {
+    "per_token_layer": 262144,
+    "layers": 68,
+    "unit": "scores",
+    "rate_per_die_us": 70537.2
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 58572800,
+    "layers": 68,
+    "unit": "MAC",
+    "rate_per_die_us": 15760650.8
+   },
+   "index scores into top-k": {
+    "per_token_layer": 28600,
+    "layers": 68,
+    "unit": "scores",
+    "rate_per_die_us": 7695.6
+   },
+   "LM head": {
+    "per_token_layer": 1433600000,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 5672797.0
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200000,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 791.4
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 2770000000,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 10960970.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 440401920,
+    "layers": 64,
+    "unit": "MAC",
+    "rate_per_die_us": 111531726.7
+   },
+   "expert activation function": {
+    "per_token_layer": 20480,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 5186.6
+   },
+   "expert inputs and results": {
+    "per_token_layer": 57344,
+    "layers": 64,
+    "unit": "numbers",
+    "rate_per_die_us": 14522.4
+   },
+   "router scores into top-k": {
+    "per_token_layer": 384,
+    "layers": 64,
+    "unit": "scores",
+    "rate_per_die_us": 97.2
+   },
+   "vector: norm": {
+    "per_token_layer": 47360,
+    "layers": 68,
+    "unit": "numbers",
+    "rate_per_die_us": 12743.5
+   },
+   "vector: rope": {
+    "per_token_layer": 8256,
+    "layers": 68,
+    "unit": "numbers",
+    "rate_per_die_us": 2221.5
+   },
+   "vector: act": {
+    "per_token_layer": 5120,
+    "layers": 68,
+    "unit": "numbers",
+    "rate_per_die_us": 1377.7
+   },
+   "vector: add": {
+    "per_token_layer": 14336,
+    "layers": 68,
+    "unit": "numbers",
+    "rate_per_die_us": 3857.5
+   },
+   "vector: round": {
+    "per_token_layer": 43753,
+    "layers": 68,
+    "unit": "numbers",
+    "rate_per_die_us": 11773.1
+   }
+  },
+  "hbm_tbs": 0.77,
+  "lanes_mean": {
+   "norm": 25.5,
+   "rope": 4.4,
+   "gate": 0.0,
+   "act": 5.5,
+   "add": 3.9,
+   "mix": 0.0,
+   "round": 11.8,
+   "router": 0.4
+  },
+  "lanes_total": 51,
+  "lanes_in_gap": 189,
+  "fixed_blocks_lanes": 42,
+  "other_lanes": 10,
+  "other_lanes_in_gap": 36
+ },
+ {
+  "model": "Mistral-Large-4-1T-A52B",
+  "ctx": 114400,
+  "requests": 44,
+  "tokens_per_step": 176,
+  "step_ms": 45.78,
+  "use": 0.9741,
+  "gap_share": 0.513,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 143709525,
+    "layers": 72,
+    "unit": "MAC",
+    "rate_per_die_us": 19889549.0
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 113246208,
+    "layers": 71,
+    "unit": "MAC",
+    "rate_per_die_us": 15455707.9
+   },
+   "softmax attention": {
+    "per_token_layer": 142606336,
+    "layers": 72,
+    "unit": "MAC",
+    "rate_per_die_us": 19736866.4
+   },
+   "exponentials": {
+    "per_token_layer": 131072,
+    "layers": 72,
+    "unit": "scores",
+    "rate_per_die_us": 18140.5
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 468582400,
+    "layers": 72,
+    "unit": "MAC",
+    "rate_per_die_us": 64852295.5
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 72,
+    "unit": "scores",
+    "rate_per_die_us": 15833.1
+   },
+   "LM head": {
+    "per_token_layer": 1258291200,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2418733.6
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 204800,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 393.7
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 3858006016,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 5562000.8
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 452984832,
+    "layers": 71,
+    "unit": "MAC",
+    "rate_per_die_us": 61822831.6
+   },
+   "expert activation function": {
+    "per_token_layer": 24576,
+    "layers": 71,
+    "unit": "numbers",
+    "rate_per_die_us": 3354.1
+   },
+   "expert inputs and results": {
+    "per_token_layer": 49152,
+    "layers": 71,
+    "unit": "numbers",
+    "rate_per_die_us": 6708.2
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 71,
+    "unit": "scores",
+    "rate_per_die_us": 17.5
+   },
+   "vector: norm": {
+    "per_token_layer": 12800,
+    "layers": 72,
+    "unit": "numbers",
+    "rate_per_die_us": 1771.5
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 72,
+    "unit": "numbers",
+    "rate_per_die_us": 575.7
+   },
+   "vector: act": {
+    "per_token_layer": 6400,
+    "layers": 72,
+    "unit": "numbers",
+    "rate_per_die_us": 885.8
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 72,
+    "unit": "numbers",
+    "rate_per_die_us": 1700.7
+   },
+   "vector: round": {
+    "per_token_layer": 61022,
+    "layers": 72,
+    "unit": "numbers",
+    "rate_per_die_us": 8445.5
+   }
+  },
+  "hbm_tbs": 1.77,
+  "lanes_mean": {
+   "norm": 3.5,
+   "rope": 1.2,
+   "gate": 0.0,
+   "act": 3.5,
+   "add": 1.7,
+   "mix": 0.0,
+   "round": 8.4,
+   "router": 0.1
+  },
+  "lanes_total": 18,
+  "lanes_in_gap": 36,
+  "fixed_blocks_lanes": 13,
+  "other_lanes": 5,
+  "other_lanes_in_gap": 10
+ },
+ {
+  "model": "Muse-Spark-Open-816B-A42B",
+  "ctx": 114400,
+  "requests": 14,
+  "tokens_per_step": 84,
+  "step_ms": 38.11,
+  "use": 0.9061,
+  "gap_share": 0.326,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 220200960,
+    "layers": 62,
+    "unit": "MAC",
+    "rate_per_die_us": 15046006.3
+   },
+   "softmax attention": {
+    "per_token_layer": 508593185,
+    "layers": 62,
+    "unit": "MAC",
+    "rate_per_die_us": 34751421.0
+   },
+   "exponentials": {
+    "per_token_layer": 3973384,
+    "layers": 62,
+    "unit": "scores",
+    "rate_per_die_us": 271495.5
+   },
+   "LM head": {
+    "per_token_layer": 1655177216,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1824126.0
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 202048,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 222.7
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 5299147941,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 4866706.3
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 402653184,
+    "layers": 62,
+    "unit": "MAC",
+    "rate_per_die_us": 27512697.2
+   },
+   "expert activation function": {
+    "per_token_layer": 32768,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 2239.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 65536,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 4478.0
+   },
+   "norm of every expert's result": {
+    "per_token_layer": 32768,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 2239.0
+   },
+   "router scores into top-k": {
+    "per_token_layer": 256,
+    "layers": 62,
+    "unit": "scores",
+    "rate_per_die_us": 17.5
+   },
+   "vector: norm": {
+    "per_token_layer": 46080,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 3148.6
+   },
+   "vector: rope": {
+    "per_token_layer": 9216,
+    "layers": 46,
+    "unit": "numbers",
+    "rate_per_die_us": 467.2
+   },
+   "vector: gate": {
+    "per_token_layer": 24576,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 1679.2
+   },
+   "vector: add": {
+    "per_token_layer": 16384,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 1119.5
+   },
+   "vector: round": {
+    "per_token_layer": 30976,
+    "layers": 62,
+    "unit": "numbers",
+    "rate_per_die_us": 2116.5
+   }
+  },
+  "hbm_tbs": 1.83,
+  "lanes_mean": {
+   "norm": 6.3,
+   "rope": 0.9,
+   "gate": 5.0,
+   "act": 0.0,
+   "add": 1.1,
+   "mix": 0.0,
+   "round": 2.1,
+   "router": 0.1
+  },
+  "lanes_total": 16,
+  "lanes_in_gap": 48,
+  "fixed_blocks_lanes": 9,
+  "other_lanes": 6,
+  "other_lanes_in_gap": 19
+ },
+ {
+  "model": "Nemotron-3-Ultra-550B-A55B",
+  "ctx": 114400,
+  "requests": 23,
+  "tokens_per_step": 184,
+  "step_ms": 30.59,
+  "use": 0.9033,
+  "gap_share": 0.546,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 219501909,
+    "layers": 108,
+    "unit": "MAC",
+    "rate_per_die_us": 71296860.8
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 167772160,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 24219740.4
+   },
+   "softmax attention": {
+    "per_token_layer": 1874329600,
+    "layers": 12,
+    "unit": "MAC",
+    "rate_per_die_us": 67644978.0
+   },
+   "exponentials": {
+    "per_token_layer": 7321600,
+    "layers": 12,
+    "unit": "scores",
+    "rate_per_die_us": 264238.2
+   },
+   "linear attention with a state": {
+    "per_token_layer": 8388608,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 1210987.0
+   },
+   "LM head": {
+    "per_token_layer": 1073741824,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 3229298.7
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 131072,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 394.2
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 205520896,
+    "layers": 7,
+    "unit": "MAC",
+    "rate_per_die_us": 3366480.8
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 461373440,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 66604286.1
+   },
+   "expert activation function": {
+    "per_token_layer": 112640,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 16260.8
+   },
+   "expert inputs and results": {
+    "per_token_layer": 90112,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 13008.6
+   },
+   "router scores into top-k": {
+    "per_token_layer": 512,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 73.9
+   },
+   "vector: norm": {
+    "per_token_layer": 16384,
+    "layers": 108,
+    "unit": "numbers",
+    "rate_per_die_us": 5321.7
+   },
+   "vector: act": {
+    "per_token_layer": 22784,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 6578.2
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 108,
+    "unit": "numbers",
+    "rate_per_die_us": 2660.9
+   },
+   "vector: mix": {
+    "per_token_layer": 90112,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 13008.6
+   },
+   "vector: round": {
+    "per_token_layer": 25884,
+    "layers": 108,
+    "unit": "numbers",
+    "rate_per_die_us": 8407.6
+   }
+  },
+  "hbm_tbs": 1.88,
+  "lanes_mean": {
+   "norm": 10.6,
+   "rope": 0.0,
+   "gate": 0.0,
+   "act": 26.3,
+   "add": 2.7,
+   "mix": 13.0,
+   "round": 8.4,
+   "router": 0.3
+  },
+  "lanes_total": 61,
+  "lanes_in_gap": 112,
+  "fixed_blocks_lanes": 19,
+  "other_lanes": 42,
+  "other_lanes_in_gap": 77
+ },
+ {
+  "model": "Qwen3-235B-A22B",
+  "ctx": 114400,
+  "requests": 1,
+  "tokens_per_step": 6,
+  "step_ms": 10.28,
+  "use": 0.9735,
+  "gap_share": 0.513,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 71827456,
+    "layers": 94,
+    "unit": "MAC",
+    "rate_per_die_us": 1970364.1
+   },
+   "softmax attention": {
+    "per_token_layer": 1874329600,
+    "layers": 94,
+    "unit": "MAC",
+    "rate_per_die_us": 51416434.6
+   },
+   "exponentials": {
+    "per_token_layer": 7321600,
+    "layers": 94,
+    "unit": "scores",
+    "rate_per_die_us": 200845.4
+   },
+   "LM head": {
+    "per_token_layer": 622329856,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 181613.8
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 151936,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 44.3
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 10353115136,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 2517780.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 150994944,
+    "layers": 94,
+    "unit": "MAC",
+    "rate_per_die_us": 4142079.2
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 94,
+    "unit": "numbers",
+    "rate_per_die_us": 337.1
+   },
+   "expert inputs and results": {
+    "per_token_layer": 65536,
+    "layers": 94,
+    "unit": "numbers",
+    "rate_per_die_us": 1797.8
+   },
+   "router scores into top-k": {
+    "per_token_layer": 128,
+    "layers": 94,
+    "unit": "scores",
+    "rate_per_die_us": 3.5
+   },
+   "vector: norm": {
+    "per_token_layer": 16896,
+    "layers": 94,
+    "unit": "numbers",
+    "rate_per_die_us": 463.5
+   },
+   "vector: rope": {
+    "per_token_layer": 8704,
+    "layers": 94,
+    "unit": "numbers",
+    "rate_per_die_us": 238.8
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 94,
+    "unit": "numbers",
+    "rate_per_die_us": 224.7
+   },
+   "vector: round": {
+    "per_token_layer": 13440,
+    "layers": 94,
+    "unit": "numbers",
+    "rate_per_die_us": 368.7
+   }
+  },
+  "hbm_tbs": 1.74,
+  "lanes_mean": {
+   "norm": 0.9,
+   "rope": 0.5,
+   "gate": 0.0,
+   "act": 0.0,
+   "add": 0.2,
+   "mix": 0.0,
+   "round": 0.4,
+   "router": 0.0
+  },
+  "lanes_total": 2,
+  "lanes_in_gap": 4,
+  "fixed_blocks_lanes": 2,
+  "other_lanes": 0,
+  "other_lanes_in_gap": 0
+ },
+ {
+  "model": "Qwen3.5-397B-A17B",
+  "ctx": 114400,
+  "requests": 8,
+  "tokens_per_step": 48,
+  "step_ms": 20.34,
+  "use": 0.9073,
+  "gap_share": 0.347,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 116785152,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 8267975.4
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 12582912,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 890825.6
+   },
+   "softmax attention": {
+    "per_token_layer": 1874329600,
+    "layers": 15,
+    "unit": "MAC",
+    "rate_per_die_us": 33173975.2
+   },
+   "exponentials": {
+    "per_token_layer": 3660800,
+    "layers": 15,
+    "unit": "scores",
+    "rate_per_die_us": 64792.9
+   },
+   "linear attention with a state": {
+    "per_token_layer": 4194304,
+    "layers": 45,
+    "unit": "MAC",
+    "rate_per_die_us": 222706.4
+   },
+   "LM head": {
+    "per_token_layer": 1017118720,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1200140.1
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 248320,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 293.0
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 1993867264,
+    "layers": 5,
+    "unit": "MAC",
+    "rate_per_die_us": 2960654.9
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 125829120,
+    "layers": 60,
+    "unit": "MAC",
+    "rate_per_die_us": 8908256.3
+   },
+   "expert activation function": {
+    "per_token_layer": 10240,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 725.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 81920,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 5799.6
+   },
+   "router scores into top-k": {
+    "per_token_layer": 512,
+    "layers": 60,
+    "unit": "scores",
+    "rate_per_die_us": 36.2
+   },
+   "vector: norm": {
+    "per_token_layer": 19584,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 1386.5
+   },
+   "vector: rope": {
+    "per_token_layer": 2176,
+    "layers": 15,
+    "unit": "numbers",
+    "rate_per_die_us": 38.5
+   },
+   "vector: gate": {
+    "per_token_layer": 8192,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 580.0
+   },
+   "vector: act": {
+    "per_token_layer": 10384,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 735.2
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 580.0
+   },
+   "vector: mix": {
+    "per_token_layer": 49152,
+    "layers": 45,
+    "unit": "numbers",
+    "rate_per_die_us": 2609.8
+   },
+   "vector: round": {
+    "per_token_layer": 24416,
+    "layers": 60,
+    "unit": "numbers",
+    "rate_per_die_us": 1728.6
+   }
+  },
+  "hbm_tbs": 1.14,
+  "lanes_mean": {
+   "norm": 2.8,
+   "rope": 0.1,
+   "gate": 1.7,
+   "act": 2.9,
+   "add": 0.6,
+   "mix": 2.6,
+   "round": 1.7,
+   "router": 0.1
+  },
+  "lanes_total": 13,
+  "lanes_in_gap": 36,
+  "fixed_blocks_lanes": 5,
+  "other_lanes": 8,
+  "other_lanes_in_gap": 23
+ },
+ {
+  "model": "Qwen3.8-2.4T-A95B",
+  "ctx": 114400,
+  "requests": 27,
+  "tokens_per_step": 108,
+  "step_ms": 117.29,
+  "use": 0.9024,
+  "gap_share": 0.343,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 437780480,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 18542871.7
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 50331648,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 2131875.1
+   },
+   "softmax attention": {
+    "per_token_layer": 3748659200,
+    "layers": 23,
+    "unit": "MAC",
+    "rate_per_die_us": 39695069.7
+   },
+   "exponentials": {
+    "per_token_layer": 7321600,
+    "layers": 23,
+    "unit": "scores",
+    "rate_per_die_us": 77529.4
+   },
+   "linear attention with a state": {
+    "per_token_layer": 8388608,
+    "layers": 69,
+    "unit": "MAC",
+    "rate_per_die_us": 266484.4
+   },
+   "LM head": {
+    "per_token_layer": 2034237440,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 936557.4
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 248320,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 114.3
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 4222615552,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 2160478.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 503316480,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 21318750.7
+   },
+   "expert activation function": {
+    "per_token_layer": 20480,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 867.5
+   },
+   "expert inputs and results": {
+    "per_token_layer": 163840,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 6939.7
+   },
+   "router scores into top-k": {
+    "per_token_layer": 512,
+    "layers": 92,
+    "unit": "scores",
+    "rate_per_die_us": 21.7
+   },
+   "vector: norm": {
+    "per_token_layer": 36096,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 1528.9
+   },
+   "vector: rope": {
+    "per_token_layer": 4352,
+    "layers": 23,
+    "unit": "numbers",
+    "rate_per_die_us": 46.1
+   },
+   "vector: gate": {
+    "per_token_layer": 16384,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 694.0
+   },
+   "vector: act": {
+    "per_token_layer": 17696,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 749.5
+   },
+   "vector: add": {
+    "per_token_layer": 16384,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 694.0
+   },
+   "vector: mix": {
+    "per_token_layer": 81920,
+    "layers": 69,
+    "unit": "numbers",
+    "rate_per_die_us": 2602.4
+   },
+   "vector: round": {
+    "per_token_layer": 45248,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 1916.5
+   }
+  },
+  "hbm_tbs": 1.72,
+  "lanes_mean": {
+   "norm": 3.1,
+   "rope": 0.1,
+   "gate": 2.1,
+   "act": 3.0,
+   "add": 0.7,
+   "mix": 2.6,
+   "round": 1.9,
+   "router": 0.1
+  },
+  "lanes_total": 14,
+  "lanes_in_gap": 39,
+  "fixed_blocks_lanes": 5,
+  "other_lanes": 8,
+  "other_lanes_in_gap": 25
+ },
+ {
+  "model": "Qwen3.8-Flash-Next-125B-A6B",
+  "ctx": 114400,
+  "requests": 39,
+  "tokens_per_step": 156,
+  "step_ms": 7.42,
+  "use": 0.9011,
+  "gap_share": 0.461,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 64163840,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 32375932.2
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 4915200,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 2480122.5
+   },
+   "softmax attention": {
+    "per_token_layer": 25165824,
+    "layers": 12,
+    "unit": "MAC",
+    "rate_per_die_us": 3174556.8
+   },
+   "exponentials": {
+    "per_token_layer": 49152,
+    "layers": 12,
+    "unit": "scores",
+    "rate_per_die_us": 6200.3
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 14643200,
+    "layers": 12,
+    "unit": "MAC",
+    "rate_per_die_us": 1847174.6
+   },
+   "index scores into top-k": {
+    "per_token_layer": 28600,
+    "layers": 12,
+    "unit": "scores",
+    "rate_per_die_us": 3607.8
+   },
+   "linear attention with a state": {
+    "per_token_layer": 3145728,
+    "layers": 36,
+    "unit": "MAC",
+    "rate_per_die_us": 1190458.8
+   },
+   "LM head": {
+    "per_token_layer": 635699200,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 6682552.2
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 248320,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 2610.4
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 104034304,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 5832130.7
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 49152000,
+    "layers": 48,
+    "unit": "MAC",
+    "rate_per_die_us": 24801224.8
+   },
+   "expert activation function": {
+    "per_token_layer": 6400,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 3229.3
+   },
+   "expert inputs and results": {
+    "per_token_layer": 51200,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 25834.6
+   },
+   "router scores into top-k": {
+    "per_token_layer": 512,
+    "layers": 48,
+    "unit": "scores",
+    "rate_per_die_us": 258.3
+   },
+   "vector: norm": {
+    "per_token_layer": 14464,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 7298.3
+   },
+   "vector: rope": {
+    "per_token_layer": 1664,
+    "layers": 12,
+    "unit": "numbers",
+    "rate_per_die_us": 209.9
+   },
+   "vector: gate": {
+    "per_token_layer": 6144,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 3100.2
+   },
+   "vector: act": {
+    "per_token_layer": 8428,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 4252.6
+   },
+   "vector: add": {
+    "per_token_layer": 5120,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 2583.5
+   },
+   "vector: mix": {
+    "per_token_layer": 71680,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 36168.5
+   },
+   "vector: round": {
+    "per_token_layer": 29480,
+    "layers": 48,
+    "unit": "numbers",
+    "rate_per_die_us": 14875.1
+   },
+   "table lookups": {
+    "per_token_layer": 16,
+    "layers": 1,
+    "unit": "rows",
+    "rate_per_die_us": 0.2
+   }
+  },
+  "hbm_tbs": 1.62,
+  "lanes_mean": {
+   "norm": 14.6,
+   "rope": 0.4,
+   "gate": 9.3,
+   "act": 17.0,
+   "add": 2.6,
+   "mix": 36.2,
+   "round": 14.9,
+   "router": 1.0
+  },
+  "lanes_total": 96,
+  "lanes_in_gap": 208,
+  "fixed_blocks_lanes": 30,
+  "other_lanes": 66,
+  "other_lanes_in_gap": 143
+ },
+ {
+  "model": "Step-5-Preview",
+  "ctx": 114400,
+  "requests": 34,
+  "tokens_per_step": 136,
+  "step_ms": 29.89,
+  "use": 0.9014,
+  "gap_share": 0.346,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 115404622,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 24154276.2
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 18874368,
+    "layers": 89,
+    "unit": "MAC",
+    "rate_per_die_us": 3821601.7
+   },
+   "softmax attention": {
+    "per_token_layer": 33645613,
+    "layers": 92,
+    "unit": "MAC",
+    "rate_per_die_us": 7042052.6
+   },
+   "exponentials": {
+    "per_token_layer": 87619,
+    "layers": 92,
+    "unit": "scores",
+    "rate_per_die_us": 18338.7
+   },
+   "index scan, 8-bit keys": {
+    "per_token_layer": 117145600,
+    "layers": 22,
+    "unit": "MAC",
+    "rate_per_die_us": 5863158.8
+   },
+   "index scores into top-k": {
+    "per_token_layer": 114400,
+    "layers": 22,
+    "unit": "scores",
+    "rate_per_die_us": 5725.7
+   },
+   "LM head": {
+    "per_token_layer": 527958016,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1201108.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 128896,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 293.2
+   },
+   "draft: one more layer with experts per drafted token": {
+    "per_token_layer": 140115968,
+    "layers": 3,
+    "unit": "MAC",
+    "rate_per_die_us": 1139905.4
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 150994944,
+    "layers": 89,
+    "unit": "MAC",
+    "rate_per_die_us": 30572813.7
+   },
+   "expert activation function": {
+    "per_token_layer": 12288,
+    "layers": 89,
+    "unit": "numbers",
+    "rate_per_die_us": 2488.0
+   },
+   "expert inputs and results": {
+    "per_token_layer": 65536,
+    "layers": 89,
+    "unit": "numbers",
+    "rate_per_die_us": 13269.5
+   },
+   "router scores into top-k": {
+    "per_token_layer": 352,
+    "layers": 89,
+    "unit": "scores",
+    "rate_per_die_us": 71.3
+   },
+   "vector: norm": {
+    "per_token_layer": 21248,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 4447.2
+   },
+   "vector: rope": {
+    "per_token_layer": 4352,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 910.9
+   },
+   "vector: gate": {
+    "per_token_layer": 12288,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 2571.9
+   },
+   "vector: act": {
+    "per_token_layer": 1937,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 405.4
+   },
+   "vector: add": {
+    "per_token_layer": 8192,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 1714.6
+   },
+   "vector: round": {
+    "per_token_layer": 19666,
+    "layers": 92,
+    "unit": "numbers",
+    "rate_per_die_us": 4116.1
+   }
+  },
+  "hbm_tbs": 1.9,
+  "lanes_mean": {
+   "norm": 8.9,
+   "rope": 1.8,
+   "gate": 7.7,
+   "act": 1.6,
+   "add": 1.7,
+   "mix": 0.0,
+   "round": 4.1,
+   "router": 0.3
+  },
+  "lanes_total": 26,
+  "lanes_in_gap": 76,
+  "fixed_blocks_lanes": 15,
+  "other_lanes": 11,
+  "other_lanes_in_gap": 33
+ },
+ {
+  "model": "Future C: linear attention everywhere, looped layers",
+  "ctx": 114400,
+  "requests": 128,
+  "tokens_per_step": 1024,
+  "step_ms": 169.21,
+  "use": 0.9842,
+  "gap_share": 0.279,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 312016896,
+    "layers": 132,
+    "unit": "MAC",
+    "rate_per_die_us": 124622362.1
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 37748736,
+    "layers": 132,
+    "unit": "MAC",
+    "rate_per_die_us": 15077185.6
+   },
+   "linear attention with a state": {
+    "per_token_layer": 6291456,
+    "layers": 132,
+    "unit": "MAC",
+    "rate_per_die_us": 2512864.3
+   },
+   "LM head": {
+    "per_token_layer": 1228800000,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 3718134.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200000,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 605.2
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 3009085440,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 7966847.6
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 452984832,
+    "layers": 132,
+    "unit": "MAC",
+    "rate_per_die_us": 180926227.1
+   },
+   "expert activation function": {
+    "per_token_layer": 24576,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 9815.9
+   },
+   "expert inputs and results": {
+    "per_token_layer": 147456,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 58895.3
+   },
+   "router scores into top-k": {
+    "per_token_layer": 768,
+    "layers": 132,
+    "unit": "scores",
+    "rate_per_die_us": 306.7
+   },
+   "vector: norm": {
+    "per_token_layer": 49152,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 19631.8
+   },
+   "vector: gate": {
+    "per_token_layer": 12288,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 4907.9
+   },
+   "vector: act": {
+    "per_token_layer": 63584,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 25396.0
+   },
+   "vector: add": {
+    "per_token_layer": 12288,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 4907.9
+   },
+   "vector: mix": {
+    "per_token_layer": 147456,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 58895.3
+   },
+   "vector: round": {
+    "per_token_layer": 68704,
+    "layers": 132,
+    "unit": "numbers",
+    "rate_per_die_us": 27441.0
+   }
+  },
+  "hbm_tbs": 0.84,
+  "lanes_mean": {
+   "norm": 39.3,
+   "rope": 0.0,
+   "gate": 14.7,
+   "act": 101.6,
+   "add": 4.9,
+   "mix": 58.9,
+   "round": 27.4,
+   "router": 1.2
+  },
+  "lanes_total": 248,
+  "lanes_in_gap": 891,
+  "fixed_blocks_lanes": 67,
+  "other_lanes": 181,
+  "other_lanes_in_gap": 651
+ },
+ {
+  "model": "Future B: 2-bit experts",
+  "ctx": 114400,
+  "requests": 1,
+  "tokens_per_step": 8,
+  "step_ms": 163.44,
+  "use": 0.7218,
+  "gap_share": 0.059,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 212140032,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 415350.0
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 125829120,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 246361.5
+   },
+   "softmax attention": {
+    "per_token_layer": 285212672,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 558419.3
+   },
+   "exponentials": {
+    "per_token_layer": 262144,
+    "layers": 80,
+    "unit": "scores",
+    "rate_per_die_us": 513.3
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 117145600,
+    "layers": 20,
+    "unit": "MAC",
+    "rate_per_die_us": 57340.0
+   },
+   "index scores into top-k": {
+    "per_token_layer": 28600,
+    "layers": 20,
+    "unit": "scores",
+    "rate_per_die_us": 14.0
+   },
+   "LM head": {
+    "per_token_layer": 1638400000,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 40097.9
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200000,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 4.9
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 4900741120,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 104947.3
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 1006632960,
+    "layers": 80,
+    "unit": "MAC",
+    "rate_per_die_us": 1970891.7
+   },
+   "expert activation function": {
+    "per_token_layer": 40960,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 80.2
+   },
+   "expert inputs and results": {
+    "per_token_layer": 131072,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 256.6
+   },
+   "router scores into top-k": {
+    "per_token_layer": 512,
+    "layers": 80,
+    "unit": "scores",
+    "rate_per_die_us": 1.0
+   },
+   "vector: norm": {
+    "per_token_layer": 18432,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 36.1
+   },
+   "vector: rope": {
+    "per_token_layer": 8256,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 16.2
+   },
+   "vector: act": {
+    "per_token_layer": 5120,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 10.0
+   },
+   "vector: add": {
+    "per_token_layer": 16384,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 32.1
+   },
+   "vector: round": {
+    "per_token_layer": 118376,
+    "layers": 80,
+    "unit": "numbers",
+    "rate_per_die_us": 231.8
+   }
+  },
+  "hbm_tbs": 0.17,
+  "lanes_mean": {
+   "norm": 0.1,
+   "rope": 0.0,
+   "gate": 0.0,
+   "act": 0.0,
+   "add": 0.0,
+   "mix": 0.0,
+   "round": 0.2,
+   "router": 0.0
+  },
+  "lanes_total": 0,
+  "lanes_in_gap": 7,
+  "fixed_blocks_lanes": 0,
+  "other_lanes": 0,
+  "other_lanes_in_gap": 1
+ },
+ {
+  "model": "Future A: many small latent experts",
+  "ctx": 114400,
+  "requests": 35,
+  "tokens_per_step": 280,
+  "step_ms": 163.99,
+  "use": 0.9975,
+  "gap_share": 0.18,
+  "primitives": {
+   "matrix, FP8 or BF16 weights": {
+    "per_token_layer": 273481728,
+    "layers": 96,
+    "unit": "MAC",
+    "rate_per_die_us": 22413527.8
+   },
+   "shared expert, dense, beside the routed ones": {
+    "per_token_layer": 201326592,
+    "layers": 96,
+    "unit": "MAC",
+    "rate_per_die_us": 16499965.8
+   },
+   "softmax attention": {
+    "per_token_layer": 142606336,
+    "layers": 96,
+    "unit": "MAC",
+    "rate_per_die_us": 11687475.8
+   },
+   "exponentials": {
+    "per_token_layer": 131072,
+    "layers": 96,
+    "unit": "scores",
+    "rate_per_die_us": 10742.2
+   },
+   "index scan, 4-bit keys": {
+    "per_token_layer": 117145600,
+    "layers": 24,
+    "unit": "MAC",
+    "rate_per_die_us": 2400202.5
+   },
+   "index scores into top-k": {
+    "per_token_layer": 28600,
+    "layers": 24,
+    "unit": "scores",
+    "rate_per_die_us": 586.0
+   },
+   "LM head": {
+    "per_token_layer": 1638400000,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 1398719.4
+   },
+   "sampling: logits looked at": {
+    "per_token_layer": 200000,
+    "layers": 1,
+    "unit": "numbers",
+    "rate_per_die_us": 170.7
+   },
+   "draft: a small model without streamed experts": {
+    "per_token_layer": 4871905280,
+    "layers": 1,
+    "unit": "MAC",
+    "rate_per_die_us": 3639297.5
+   },
+   "routed experts, 4-bit weights": {
+    "per_token_layer": 603979776,
+    "layers": 96,
+    "unit": "MAC",
+    "rate_per_die_us": 49499897.5
+   },
+   "expert activation function": {
+    "per_token_layer": 65536,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 5371.1
+   },
+   "expert inputs and results": {
+    "per_token_layer": 196608,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 16113.2
+   },
+   "router scores into top-k": {
+    "per_token_layer": 2048,
+    "layers": 96,
+    "unit": "scores",
+    "rate_per_die_us": 167.8
+   },
+   "vector: norm": {
+    "per_token_layer": 22016,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 1804.3
+   },
+   "vector: rope": {
+    "per_token_layer": 4160,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 340.9
+   },
+   "vector: act": {
+    "per_token_layer": 8192,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 671.4
+   },
+   "vector: add": {
+    "per_token_layer": 16384,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 1342.8
+   },
+   "vector: round": {
+    "per_token_layer": 90728,
+    "layers": 96,
+    "unit": "numbers",
+    "rate_per_die_us": 7435.7
+   }
+  },
+  "hbm_tbs": 0.56,
+  "lanes_mean": {
+   "norm": 3.6,
+   "rope": 0.7,
+   "gate": 0.0,
+   "act": 2.7,
+   "add": 1.3,
+   "mix": 0.0,
+   "round": 7.4,
+   "router": 0.7
+  },
+  "lanes_total": 16,
+  "lanes_in_gap": 91,
+  "fixed_blocks_lanes": 12,
+  "other_lanes": 5,
+  "other_lanes_in_gap": 26
+ }
+]

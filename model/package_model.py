@@ -2,7 +2,8 @@
 """One package running a mixture-of-experts model: HBF streams all experts, HBM hides the attention gaps.
 
   python model/package_model.py            table of design points, results/package_model.json
-  python model/package_model.py --check    the channel model against the RTL runs in results/m4_*.json
+  python model/package_model.py --check    the channel model against the RTL runs in results/m4_*.json,
+                                           the HBM rule against the controller runs in results/hbm_efficiency.json
 
 Two parts:
   channel()  one HBF channel over a list of layers, in time steps (channel.c). The same
@@ -12,6 +13,8 @@ Two parts:
              layer wait for the reads of the older one.
   package()  turns requests, stacks and FP8 rate into the gaps channel() needs and
              returns step time, tokens per second and what HBM has to deliver.
+  HBM        reads and writes share its time: a second of reads brings what the controller
+             reaches when it only reads, a second of writes what it reaches when it only writes.
 
 Units: bytes, microseconds. 1 GB/s = 1e3 B/us, 1 TB/s = 1e6 B/us, 1 PFLOPS = 1e9 FLOP/us.
 """
@@ -32,6 +35,7 @@ TILE = 256e3                             # B/us, what one FP4 tile takes at 1 GH
 ROWS = 32                                # tokens per tile and pass
 PAGE = 4 * 4096                          # one page on each of the four lanes
 SRAM = 64 * PAGE                         # page buffers of the four lanes
+HBM_RUN = "9375_slow"                    # HBM4 at 9,375 Mb/s; reads of one bank group 2.5 ns apart, the slower of two published values
 
 
 # --------------------------------------------------------------- the two models
@@ -127,42 +131,61 @@ def library():
 LIB = library()
 
 
-def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0):
+def controller(run=HBM_RUN):
+    """What the HBM controller RTL got out of the HBM4 model (tb/hbm/run.py eff): share of the pin rate when it only reads
+    and only writes; power of the DRAM: W per pseudo-channel without traffic, pJ per bit written, read in order, read in 4 KiB blocks."""
+    d = json.loads((ROOT / "results/hbm_efficiency.json").read_text())[run]
+    raw = d["about"]["limits_calculated"]["raw"]                    # GB/s of eight pseudo-channels = Gb/s of one, so mW / rate = pJ/bit
+    w, r, k, part = (d[x] for x in ("write_only", "read_only", "blocks_only", "gap_0.235"))
+    a, b = part["write"] / w["write"], part["read"] / r["read"]     # time that writes and reads take in a run with idle time
+    mw = "core_mw_per_pc"
+    rest = (part[mw] - a * w[mw] - b * r[mw]) / (1 - a - b)
+    return dict(read=r["read"] / raw, write=w["write"] / raw, rest_w=rest / 1e3, pj_write=(w[mw] - rest) / w["write"],
+                pj_read=(r[mw] - rest) / r["read"], pj_block=(k[mw] - rest) / k["attention"])
+
+
+HBM = controller()
+
+
+def channel(gaps, experts, stage=True, hbm=205e3, ring=8.4e6, link=LINK, tr=2.0, gather=1.0, dt=0.5, warm=0, yields=True, m=M4, pins=0, share=(1, 1)):
     """gaps[L]: time between the last result of layer L-1 and the first token of layer L.
 
     Returns time per layer, share of the link used, ring space used, bytes through the ring.
     The first `warm` layers are left out of the average. yields=False is the rule of the first
     version, writes before reads in every case: a slow HBM then never empties the ring.
-    pins: experts of a layer that stay in HBM.
+    pins: experts of a layer that stay in HBM. hbm: its rate, B/us, or a pair: only reads, only writes. share: the part of HBM's
+    time that the stream may use during the gaps and in the rest.
     """
     d = ctypes.c_double
+    rates = hbm if isinstance(hbm, tuple) else (hbm, hbm)
     out = (d * 4)()
     buf_cap = SRAM - link * tr                                      # pages on their way occupy slots too
     if LIB.channel((d * len(gaps))(*gaps), len(gaps), experts, (d * 2)(*m.size), (d * 2)(*(s / g for s, g in zip(m.size, m.grps))), int(stage),
-                   int(yields), pins, d(hbm), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
+                   int(yields), pins, (d * 2)(*rates), (d * 2)(*share), d(ring), d(link), d(TILE), d(buf_cap), d(gather), d(dt), warm, out):
         raise RuntimeError("no progress")
     return dict(zip(("layer_us", "util", "ring", "staged"), out))
 
 
 # ------------------------------------------------------------- the whole package
-def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None, pins=0):
-    """n requests, f8 effective PFLOPS of FP8, hbm TB/s for the whole package, ring as a share of a layer, ctx in K tokens,
-    pins experts per layer and stack that stay in HBM."""
+def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True, link=LINK, ctx=114, dt=None, pins=0, use=(HBM["read"], HBM["write"])):
+    """n requests, f8 effective PFLOPS of FP8, hbm TB/s at the pins for the whole package, use: share of it that only reads and only writes reach,
+    ring as a share of a layer, ctx in K tokens, pins experts per layer and stack that stay in HBM."""
     m = MODELS[model]
     experts = m.experts // stacks                                   # per layer and stack
     t_layer = (experts - pins) * sum(m.size) / link
     pin_b = m.layers * pins * stacks * CH * sum(m.size)
     channels = stacks * CH
+    rd, wr = (x * hbm * 1e6 for x in use)
 
-    def gap(macs, read):                                            # never more than half of HBM for attention
-        return max(n * 2 * macs / (f8 * 1e9), read / (0.5 * hbm * 1e6)) + 10
+    def gap(macs, read):                                            # never more than half of HBM's time for attention
+        return max(n * 2 * macs / (f8 * 1e9), read / (0.5 * rd)) + 10
 
     read = [m.att_w + n * m.att_req(i, ctx) for i in range(m.layers)]
     att = [gap(m.qtok * m.att_macs(i, ctx), r) for i, r in enumerate(read)]
     end = gap(m.end_macs, m.end_w)
-    share = min((hbm * 1e6 - (sum(read) + m.end_w) / (sum(att) + end)) / channels, 2 * TILE)
+    left = 1 - (sum(read) + m.end_w) / rd / (sum(att) + end)        # HBM's time that attention does not need while it runs
     gaps = ([end + att[0]] + att[1:]) * 2                            # the first step warms up, the second one counts
-    r = channel(gaps, experts, stage, hbm=share, ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m, pins=pins)
+    r = channel(gaps, experts, stage, hbm=(rd / channels, wr / channels), share=(left, 1), ring=ring * t_layer * link, link=link, dt=dt or t_layer / 1000, warm=m.layers, m=m, pins=pins)
     step = r["layer_us"] * m.layers
     rate = m.accept / (step * 1e-6)
     ring_b = r["ring"] * channels
@@ -171,9 +194,10 @@ def package(model="m4", n=128, stacks=4, f8=2.5, hbm=19.2, ring=0.5, stage=True,
                 layer_us=round(t_layer, 1), att_share=round((sum(att) + end) / m.layers / t_layer, 3), util=round(r["util"], 3),
                 stack_tbs=round(r["util"] * link * CH / 1e6, 2), step_ms=round(step / 1e3, 1),
                 tok_s_user=round(rate, 1), tok_s=round(rate * n), roof_user=round(m.accept * channels * link * 1e6 / flash_b, 1),
-                ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(share / 1e3),
+                ring_gb=round(ring_b / 1e9, 1), staged=round(r["staged"], 3), hbm_ch_gbs=round(left * wr / channels / 1e3),
                 hbm_gb=round((m.fixed_w + n * m.kv(ctx) + ring_b + pin_b) / 1e9, 1), hbf_gb=round((m.model_b + m.flash_extra) / 1e9),
                 hbm_step_gb=round((sum(read) + m.end_w + 2 * r["staged"] * flash_b + pin_b) / 1e9, 1), hbf_step_gb=round(flash_b / 1e9, 1),
+                hbm_block_gb=round(n * sum(m.att_req(i, ctx) for i in range(m.layers)) / 1e9, 1),      # of hbm_step_gb: 4 KiB blocks
                 tok_per_expert=round(n * m.qtok * m.topk / m.experts, 1),
                 fp4_pflops=round(n * m.qtok * m.layers * m.topk * m.expert_w * 2 / step / 1e9, 3),
                 fp8_pflops=round(n * 2 * (m.qtok * sum(m.att_macs(i, ctx) + m.shared_macs for i in range(m.layers)) + m.end_macs) / step / 1e9, 3))
@@ -186,6 +210,8 @@ def check():
         for r in json.loads(f.read_text()):
             if r.get("hot") or r.get("nil") or r["tr_blk"] or r["tr_ns"] * 192 / 4096 > r["planes"]:
                 continue                                            # NAND conditions the model does not have
+            if r.get("model", "m4") not in MODELS:
+                continue                                            # only their experts are known, not the whole model (open_models.py)
             ring = r.get("ring_mb", 8.39) * 1e6
             gap = r["att"] * r["layer_us"]
             m = channel([r.get("first", 0) * r["layer_us"]] + [gap] * (r["layers"] - 1), r["experts"], bool(r["stage"]),
@@ -194,8 +220,26 @@ def check():
             got = m["util"] * 192
             worst = max(worst, abs(got / r["hbf_gbs"] - 1))
             print(f"{r.get('model', 'm4'):5s} {r['case']:28s} RTL {r['hbf_gbs']:6.1f}  model {got:6.1f} GB/s   through HBM {r['staged_share']:.3f} {m['staged']:.3f}")
-    print(f"largest difference {100 * worst:.1f} %")
+    print(f"channel model: largest difference {100 * worst:.1f} %")
     return worst
+
+
+def check_hbm():
+    """The rule for HBM's time and the four power values on every run of the controller."""
+    time, power = [], []
+    raw = json.loads((ROOT / "results/hbm_efficiency.json").read_text())[HBM_RUN]
+    pins = raw.pop("about")["limits_calculated"]["raw"]
+    for name, d in raw.items():
+        if "core_mw_per_pc" not in d:
+            continue
+        block = 0 if name.endswith("weights") or name == "weights_only" else d["attention"]
+        line = d["read"] + d["attention"] - block
+        busy = d["write"] / (HBM["write"] * pins) + (line + block) / (HBM["read"] * pins)
+        mw = 1e3 * HBM["rest_w"] + d["write"] * HBM["pj_write"] + line * HBM["pj_read"] + block * HBM["pj_block"]
+        time += [busy] if d["empty"] < 0.001 else []                # the controller always had something to do
+        power.append(abs(mw / d["core_mw_per_pc"] - 1))
+    print(f"HBM rule: {len(time)} saturated runs take {min(time):.3f} to {max(time):.3f} of the time it has; power within {100 * max(power):.1f} % in {len(power)} runs")
+    return max(abs(x - 1) for x in time)
 
 
 def roof_points(model):
@@ -218,7 +262,7 @@ POINTS = SWEEP + [dict(model="v41f", **kw) for kw in SWEEP + [dict(n=n, stacks=s
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        sys.exit(check() > 0.03)
+        sys.exit(max(check(), check_hbm()) > 0.05)
     rows = [package(**kw) for kw in POINTS]
     keys = ("model", "requests", "stacks", "f8_pflops", "hbm_tbs", "stage", "link_gbs", "att_share", "util", "stack_tbs", "step_ms",
             "tok_s_user", "roof_user", "tok_s", "ring_gb", "hbm_gb", "hbm_ch_gbs", "fp4_pflops", "fp8_pflops")

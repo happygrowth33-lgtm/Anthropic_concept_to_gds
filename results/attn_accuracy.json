@@ -1,0 +1,147 @@
+{
+ "what": "relative error |o - ref| / |ref| of the 192 outputs of a head, over heads and seeds",
+ "unit_error": "reference: float64 softmax with the same E4M3 inputs",
+ "scheme_error": "reference: float64 softmax with unrounded inputs",
+ "heads": 512,
+ "tokens": 2048,
+ "c": 47274,
+ "k": 25,
+ "command": "python tb/attn/accuracy.py 4",
+ "cases": {
+  "random scores, standard deviation 1 nat": {
+   "unit_error": {
+    "median": 0.013378084918693123,
+    "p99": 0.017355454965494083,
+    "largest": 0.018508459972163684
+   },
+   "scheme_error": {
+    "median": 0.0350873919226478,
+    "p99": 0.04302486297709316,
+    "largest": 0.04731379379852579
+   },
+   "tokens_that_count": 780.2353642168923,
+   "blocks_that_raise_the_reference": 2.083984375,
+   "inputs_beyond_448": 0.0
+  },
+  "random scores, 2 nats": {
+   "unit_error": {
+    "median": 0.015953501040242596,
+    "p99": 0.031088053379460485,
+    "largest": 0.03577319727933238
+   },
+   "scheme_error": {
+    "median": 0.05468843421817839,
+    "p99": 0.12178309261189889,
+    "largest": 0.16947634016151178
+   },
+   "tokens_that_count": 91.11581961690615,
+   "blocks_that_raise_the_reference": 2.884765625,
+   "inputs_beyond_448": 0.0
+  },
+  "random scores, 4 nats": {
+   "unit_error": {
+    "median": 0.015794846517383887,
+    "p99": 0.03273444505486059,
+    "largest": 0.04211006213712105
+   },
+   "scheme_error": {
+    "median": 0.08871786746316848,
+    "p99": 0.2560722088945852,
+    "largest": 0.2860395634111014
+   },
+   "tokens_that_count": 6.114927431266473,
+   "blocks_that_raise_the_reference": 3.607421875,
+   "inputs_beyond_448": 0.0
+  },
+  "best blocks first (order of the block selection), 1.5 nats": {
+   "unit_error": {
+    "median": 0.009927881493310352,
+    "p99": 0.012865828239028852,
+    "largest": 0.014044922673751443
+   },
+   "scheme_error": {
+    "median": 0.023238480716116415,
+    "p99": 0.030683210442004952,
+    "largest": 0.03313993739585367
+   },
+   "tokens_that_count": 283.7176328105694,
+   "blocks_that_raise_the_reference": 0.001953125,
+   "inputs_beyond_448": 0.0
+  },
+  "flat: all tokens alike": {
+   "unit_error": {
+    "median": 0.0017231555175077694,
+    "p99": 0.0018177200222019901,
+    "largest": 0.0018177200222019901
+   },
+   "scheme_error": {
+    "median": 0.02768684513208152,
+    "p99": 0.028573254639377474,
+    "largest": 0.028573254639377474
+   },
+   "tokens_that_count": 2048.0,
+   "blocks_that_raise_the_reference": 0.0,
+   "inputs_beyond_448": 0.0
+  },
+  "one token 25 nats above all others": {
+   "unit_error": {
+    "median": 3.278490969944664e-08,
+    "p99": 4.1874332924176044e-08,
+    "largest": 4.386127055009923e-08
+   },
+   "scheme_error": {
+    "median": 0.026717517105399585,
+    "p99": 0.028304796273191008,
+    "largest": 0.028304796298611642
+   },
+   "tokens_that_count": 1.000000065607665,
+   "blocks_that_raise_the_reference": 1.0,
+   "inputs_beyond_448": 0.0
+  },
+  "maximum rises slowly, 16 nats over all blocks": {
+   "unit_error": {
+    "median": 0.004153260423820815,
+    "p99": 0.004737231155336427,
+    "largest": 0.004875232679197959
+   },
+   "scheme_error": {
+    "median": 0.009140791092841407,
+    "p99": 0.010763172148869089,
+    "largest": 0.011240324917391796
+   },
+   "tokens_that_count": 256.2197877458226,
+   "blocks_that_raise_the_reference": 22.98828125,
+   "inputs_beyond_448": 0.0
+  },
+  "maximum rises in every block, 0.7 nats each": {
+   "unit_error": {
+    "median": 0.002178221805810932,
+    "p99": 0.002522130618589849,
+    "largest": 0.0026355537495816304
+   },
+   "scheme_error": {
+    "median": 0.006463598852250563,
+    "p99": 0.008360678916722328,
+    "largest": 0.008872770230875042
+   },
+   "tokens_that_count": 46.35650703721325,
+   "blocks_that_raise_the_reference": 121.423828125,
+   "inputs_beyond_448": 0.0
+  },
+  "maximum rises 3 nats per block": {
+   "unit_error": {
+    "median": 0.001623509074966943,
+    "p99": 0.0018816483050269333,
+    "largest": 0.002067832870390549
+   },
+   "scheme_error": {
+    "median": 0.010878451148632041,
+    "p99": 0.012573208542235363,
+    "largest": 0.012819744329065519
+   },
+   "tokens_that_count": 10.359650119399337,
+   "blocks_that_raise_the_reference": 127.0,
+   "inputs_beyond_448": 0.0
+  }
+ }
+}

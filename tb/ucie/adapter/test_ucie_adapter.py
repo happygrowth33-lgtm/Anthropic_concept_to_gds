@@ -1,0 +1,666 @@
+"""Two die-to-die adapters against each other through a behavioural PHY that damages, loses and doubles flits.
+
+The bench compares every flit at the FDIs (exactly once, in order, all 250 bytes). Where a run is written to
+files, adapter_ref.check_run also checks every flit on the RDI: CRC, header, number, acknowledgement, window,
+begin of repeats, and predicts flit by flit what the receivers show and cancel.
+"""
+import itertools
+
+import adapter_ref as ref
+import numpy as np
+from adapter_lib import (ACTIVE, E_CAP, E_PART, E_PHY, E_PROT, E_RETRY, E_TIME, FLIP, HOLE, JUNK, LIE, LINKERROR, LOSE, MARK, RESET,
+                         RETRAIN, SLOTS, TWICE, WORK, dice, share, test, write_plan)
+
+
+async def logged(link, n, limit=200000, steady=True, **cfg):
+    """n flits each way from bring-up on with files; check them; returns what the reference counted.
+    steady: no Retrain may take place; False: any may; None: it may, and if none does, the strict rules hold"""
+    link.set(log=1)
+    await link.up()
+    link.push(n, **cfg)
+    await link.drain(limit)
+    counters = await link.quiet()
+    await link.stop_log()
+    trained = int(link.dut.n_trains.value) > 0
+    assert not (steady and trained), "a Retrain without need"
+    steady = not trained if steady is None else steady
+    res = ref.check_run(WORK, SLOTS, steady=steady, trdy=int(link.dut.cfg_trdy_pm.value) == 0)
+    for c, r in zip(counters, res):
+        assert c["tx"] == r["tx"] and c["rx"] == r["rx"], (c, r)
+        if steady:                                  # a stall drops flits that were counted when they left
+            assert c["nops"] == r["nops"] and c["repeated"] == r["repeated"] and c["crc"] == r["crc"], (c, r)
+    return res, counters
+
+
+@test
+async def reference(link):
+    """the reference itself: CRC against a division bit by bit, single bytes, header positions, sideband parity"""
+    rng = np.random.default_rng(3)
+    for n in (0, 1, 77, 255):
+        body = rng.integers(0, 256, 126, np.uint8)
+        bits = [int(body[i // 8]) >> i % 8 & 1 for i in range(1008)] + [n >> b & 1 for b in range(8)] + [0] * 8
+        reg = 0                                     # bits 126*8.. are bytes 126 and 127: the number and zero
+        for b in reversed(bits):                    # highest power first
+            top = reg >> 15 & 1
+            reg = (reg << 1 & 0xFFFF) ^ (0x8005 if top ^ b else 0)
+        assert reg == ref.crc(body, n)
+        half = np.r_[body, np.uint8(reg & 255), np.uint8(reg >> 8)]
+        assert ref.NUMBER[int(ref.remainders(np.tile(half, 2))[0, 0])] == n
+    f = ref.Flit(bytes([0xC5, 0x4A]) + bytes(254))
+    assert (f.pid, f.kind, f.s, f.nop) == (3, ref.ACK, 0x5A, False)
+    assert ref.steps(1, 255) == 1 and ref.after(255) == 1 and ref.steps(3, 254) == 4 and ref.number_of(255) == 1
+
+
+@test
+async def crc_strength(link):
+    """which damage the CRC finds for certain, counted with the reference: 1 to 3 bits of a half, whatever one lane
+    does during a flit, up to 8 neighbouring lanes in one unit interval"""
+    one = [ref.mod(1 << (16 + k)) for k in range(1008)] + [1 << k for k in range(16)]      # remainder of each single bit
+    assert 0 not in one and len(set(one)) == 1024
+    x = np.array(one)
+    pairs = (x[:, None] ^ x[None, :])[np.triu_indices(1024, 1)]
+    assert not np.isin(pairs, x).any()
+
+    def hidden(bits):
+        """number of patterns on these bits of a flit (without the empty one) that leave both halves without a remainder"""
+        free = 0
+        for h in (0, 1):
+            rows = []
+            for c in (one[b % 1024] for b in bits if b // 1024 == h):
+                for r in rows:
+                    c = min(c, c ^ r)
+                rows += [c] * (c != 0)
+                free += c == 0
+        return (1 << free) - 1
+    bit = lambda lane, ui: ((ui // 8) * 64 + lane) * 8 + ui % 8
+    assert all(hidden([bit(l, u) for u in range(32)]) == 0 for l in range(64))
+    assert all(hidden([bit(l + m, u) for m in range(8)]) == 0 for l in range(57) for u in range(32))
+    assert max(hidden([bit(l + m, u + v) for m in range(2) for v in range(8)]) for l in range(63) for u in range(25)) == 1     # of 65535
+    assert hidden([bit(l, 5) for l in range(64)]) == (1 << 48) - 1                      # all lanes at once: 2**-16 escape
+
+
+@test
+async def bring_up(link):
+    """both ways of starting, fast and slow partners, short and long wires; the messages on the sideband"""
+    rng = dice(5)
+    for sb_lat, slow in itertools.product((1, 7, 100, 700), (0, 3, 60, 255)):
+        cfg = dict(cfg_lat=rng.choice([1, 2, 8, 30]), cfg_sb_lat=sb_lat, cfg_skew=rng.choice([0, 1, 7, 200]), cfg_slow=slow,
+                   start=rng.choice([3, 1, 2, 0]))
+        await link.reset(**cfg)
+        res, c = await logged(link, 150, limit=30000)
+        assert [x["repeated"] for x in res] == [0, 0], (cfg, res)
+        for s in range(2):
+            sent = messages(s)
+            names = [m[0] for m in sent]
+            assert names[:2] == ["own", "cap"] and sorted(set(names)) == ["cap", "own", "req", "rsp"], names
+            assert dict(sent)["cap"] == 1 << 4 | 1 << 5 | 1 << 7 | 1 << 27
+    await link.reset(start=0, cfg_lat=8)                    # nobody has anything to send: the link comes up all the same
+    await link.up()
+
+
+def messages(s):
+    """names of what adapter s has sent over the sideband while the files were open"""
+    words = np.fromfile(f"{WORK}/sb{s}.bin", np.uint32).reshape(-1, 2)[:, 1]
+    return [ref.message(h, d) for h, d in ref.packets(words)]
+
+
+@test
+async def slow_partner(link):
+    """a protocol layer that takes longer to answer than the time limit of the link: the other side is told to wait, does
+    so, and the link comes up later; after the reset and in a Retrain"""
+    for s in range(2):
+        await link.reset(p_hold=1 << s)
+        link.set(log=1)
+        await link.cycles(40000)                            # the limit is 16,000
+        assert link.get("state", 4) == [RESET, RESET], link.state()
+        link.set(p_hold=0)
+        await link.up(5000)
+        await link.stop_log()
+        assert "wait" in [m[0] for m in messages(s)] and "wait" not in [m[0] for m in messages(1 - s)]
+        link.push(300)
+        await link.drain()
+        link.set(p_hold=1 << s, do_retrain=1)
+        await link.cycles(1)
+        link.set(do_retrain=0)
+        await link.cycles(40000)
+        state = link.get("state", 4)
+        assert (state[s], state[1 - s]) == (ACTIVE, RETRAIN), link.state()      # it has not even stopped yet
+        link.set(p_hold=0)
+        await link.up(5000)
+        link.push(300)
+        await link.drain()
+        assert [x["retrains"] for x in await link.quiet()] == [1, 1]
+
+
+@test
+async def gapless(link):
+    """one flit per cycle in both directions at once, no NOP flits, 3 cycles more than the wire"""
+    for lat in [x for x in (1, 8, 20) if 2 * x + 16 <= SLOTS]:      # as far as the retry buffer reaches
+        await link.reset(cfg_lat=lat)
+        await link.up()
+        link.push(300)
+        await link.drain()
+        a, since = await link.quiet(), int(link.dut.cycle.value)
+        link.set(lat_clr=1)
+        await link.cycles(2)
+        link.set(lat_clr=0)
+        link.push(6000)
+        t = await link.drain(step=1)
+        b = await link.quiet()
+        assert t <= 6000 + lat + 12, t
+        assert link.get("lat_min") == [lat + 3] * 2 and link.get("lat_max") == [lat + 3] * 2
+        nops = [y["nops"] - x["nops"] for x, y in zip(a, b)]
+        # only at the end, for the flits that were still on the way when the own ones had run out
+        assert max(nops) <= (lat + 5) // 8 + 2 and b[0]["repeated"] == b[1]["repeated"] == 0, nops
+        assert [y["idle"] - x["idle"] for x, y in zip(a, b)] == [int(link.dut.cycle.value) - since - 6000] * 2
+        # one direction alone: an acknowledgement for every 8 flits
+        link.push((4000, 0))
+        t = await link.drain(step=1)
+        c = await link.quiet()
+        assert t <= 4000 + lat + 12, t
+        assert 500 <= c[1]["nops"] - b[1]["nops"] <= 502 and c[0]["nops"] == b[0]["nops"]
+
+
+@test
+async def random_traffic(link):
+    """rates, stalls by the PHY, latencies; nothing broken"""
+    rng = dice(11)
+    for i in range(10):
+        await link.reset(cfg_lat=rng.randint(1, 40), cfg_slow=rng.choice([0, 10]), cfg_trdy_pm=rng.choice([0, 0, 30, 300, 700]))
+        rate = (rng.choice([1000, 900, 500, 100, 10]), rng.choice([1000, 900, 500, 100, 10]))
+        n = [max(60, 4 * r) for r in rate]
+        res, c = await logged(link, n, cfg_rate=rate)
+        assert [x["crc"] for x in res] == [0, 0] and [x["seq"] for x in c] == [0, 0]
+        assert [x["repeated"] for x in res] == [0, 0], res
+
+
+@test
+async def single_flits(link):
+    """One flit alone in each direction, at every distance. Every second one names its own number and cannot carry the
+    acknowledgement that is due: it has to go out behind it. The same with a loss and the Nak."""
+    for lat in (1, 8):
+        await link.reset(cfg_lat=lat)
+        await link.up()
+        for k in [k for k in range(40) for _ in range(2)]:
+            link.push((1, 0))
+            await link.cycles(k)
+            link.push((0, 1))
+            await link.cycles(435)                          # longer than the timer
+        c = await link.quiet()
+        assert [x["replays"] for x in c] == [0, 0], c
+        for k in [k for k in range(40) for _ in range(2)]:
+            link.set(cfg_lose=(share(1), 0))
+            link.push((1, 0))
+            await link.cycles(8)
+            link.set(cfg_lose=0)
+            link.push((1, 0))                               # shows that one is missing
+            await link.cycles(k)
+            link.push((0, 1))
+            await link.drain(150, step=1)                   # by the Nak: the timer takes 375
+            await link.cycles(40)
+        c = await link.quiet()
+        assert [x["replays"] for x in c] == [80, 0], c
+
+
+@test
+async def false_numbers(link):
+    """Acks and Naks with a CRC that fits, but for flits that are acknowledged long since or were never sent: passed over"""
+    rng = dice(89)
+    write_plan(0, {})
+    for rate in (1000, 100, 1000):
+        # moved on by more than is in the buffer, but not so far that it comes round to the ones that may be new
+        write_plan(1, {i: (LIE, rng.randint(SLOTS + 1, 234) + 256 * rng.randint(0, 1)) for i in range(60, 4000, 7)})
+        await link.reset(cfg_lat=8, plan_on=1)
+        res, c = await logged(link, 3000, cfg_rate=(1000, rate))
+        assert [x["replays"] for x in c] == [0, 0] and link.get("phy_hurt")[1] > 50, (c, link.get("phy_hurt"))
+
+
+@test
+async def every_bit(link):
+    """each of the 2048 bits of a flit inverted once: found, repeated once, handed over once"""
+    order = list(range(2048))
+    for d in range(2):
+        dice(d).shuffle(order)
+        write_plan(d, {50 + 60 * i: (FLIP, bit) for i, bit in enumerate(order)})
+    await link.reset(cfg_lat=8, plan_on=1)
+    await link.up()
+    link.push(90000)
+    await link.drain(400000, step=100)
+    c = await link.quiet()
+    # each found by the CRC, no flit taken, one repeat each, one cancel at most
+    assert link.get("phy_hurt") == [2048, 2048], link.state()
+    assert [x["crc"] for x in c] == [2048, 2048] and [x["replays"] for x in c] == [2048, 2048], c
+    assert max(link.get("n_cancel")) <= 2048
+
+
+@test
+async def damage(link):
+    """every kind of damage, alone and mixed, one flit in 20 to one in 1000, with files for the reference"""
+    rng = dice(23)
+    for i, kinds in enumerate([1, 2, 4, 8, 16, 32, 64, 127, 127, 127]):
+        rate = rng.choice([0.05, 0.02, 0.005, 0.001])
+        await link.reset(cfg_lat=rng.choice([1, 3, 8, 20]), cfg_kinds=kinds, cfg_err=(share(rate), share(rate * rng.choice([1, 0.1, 2]))),
+                         cfg_trdy_pm=rng.choice([0, 0, 100]))
+        res, c = await logged(link, (3000, 3000), cfg_rate=(rng.choice([1000, 1000, 600]), rng.choice([1000, 1000, 100])))
+        assert [x["retrains"] for x in c] == [0, 0], c
+
+
+@test
+async def damage_long(link):
+    """150,000 flits each way, one in 100 damaged"""
+    await link.reset(cfg_lat=8, cfg_err=share(0.01))
+    await link.up()
+    link.push(150000)
+    await link.drain(900000, step=200)
+    c = await link.quiet()
+    assert c[0]["replays"] > 1000 and c[1]["replays"] > 1000 and c[0]["retrains"] == 0, c
+
+
+@test
+async def lost_flits(link):
+    """flits that vanish without a trace, singly and in runs, also Acks, Naks and whole repeats"""
+    rng, trains = dice(31), 0
+    for i in range(8):
+        for d in range(2):
+            plan, at = {}, 100
+            while at < 4000:
+                run = rng.choice([1, 1, 2, 3, 7, 8, 9, 16, 40])
+                plan.update({at + k: (LOSE, 0) for k in range(run)})
+                at += run + rng.choice([1, 2, 5, 20, 100, 400])
+            write_plan(d, plan)
+        await link.reset(cfg_lat=rng.choice([1, 8, 20]), plan_on=1)
+        # 40 lost flits are more than five repeats if they are all acknowledgements: then a Retrain is due
+        await logged(link, 2500, steady=None, cfg_rate=(1000, rng.choice([1000, 300, 30])))
+        trains += int(link.dut.n_trains.value)
+    assert trains <= 2
+    await link.reset(cfg_lat=8, cfg_lose=share(1 / 60))
+    res, c = await logged(link, 6000)
+    assert c[0]["seq"] > 20 and c[1]["seq"] > 20, c
+
+
+@test
+async def doubled_flits(link):
+    """flits that come twice"""
+    rng = dice(37)
+    for rate in (0.3, 0.02, 0.001):
+        await link.reset(cfg_lat=rng.choice([1, 8, 20]), cfg_twice=share(rate))
+        res, c = await logged(link, 4000, cfg_rate=(1000, 700))
+    await link.reset(cfg_lat=8, cfg_twice=share(0.05), cfg_lose=share(0.02), cfg_err=share(0.02))
+    await logged(link, 4000)
+
+
+@test
+async def framing_errors(link):
+    """pl_error with and without a flit"""
+    for rate in (0.05, 0.002):
+        await link.reset(cfg_lat=8, cfg_frame=share(rate))
+        await logged(link, 4000)
+
+
+@test
+async def second_error(link):
+    """a second error at every distance from the first, in the same and in the other direction: hits what is on
+    the way, the Nak, the repeat, the acknowledgements and the timer's repeat"""
+    rng = dice(41)
+    for one, two in [(FLIP, FLIP), (LOSE, LOSE), (LOSE, FLIP), (FLIP, LOSE), (FLIP, TWICE), (LOSE, MARK), (HOLE, JUNK)]:
+        for other in (0, 1):
+            plan = ({}, {})
+            for k in range(1, 90):
+                at = 100 + 250 * k
+                plan[0][at] = (one, rng.randrange(2048))
+                plan[other][at + k - (30 if other else 0)] = (two, rng.randrange(2048))
+            for d in range(2):
+                write_plan(d, plan[d])
+            await link.reset(cfg_lat=8, plan_on=1)
+            await link.up()
+            link.push(24000)
+            await link.drain(300000, step=100)
+            c = await link.quiet()
+            assert c[0]["retrains"] == 0 and c[0]["replays"] >= 80, c
+
+
+@test
+async def repeat_lost(link):
+    """the first flit of the repeat is lost, too, up to four times in a row: asked for again at once, not by the timer"""
+    plan, worst = {500: (LOSE, 0)}, []
+    write_plan(1, {})
+    for k in range(4):
+        write_plan(0, plan)
+        await link.reset(cfg_lat=8, plan_on=1)
+        await logged(link, 1500)
+        worst.append(link.get("lat_max")[0])
+        c = link.counters()
+        assert c[0]["replays"] == k + 1, (k, c)
+        flits = ref.Wire(f"{WORK}/rtx0.bin").flit               # where did the last repeat begin?
+        num = [f.number for f in flits]
+        starts = [i for i in range(1, len(num)) if ref.steps(num[i], num[i - 1]) != 1 and not flits[i].nop]
+        plan[starts[-1]] = (LOSE, 0)
+    assert all(x <= 8 + 3 + (k + 1) * (2 * 8 + 15) for k, x in enumerate(worst)), worst
+
+
+@test
+async def all_errors(link):
+    """everything at once, at rates up to one flit in 10"""
+    rng = dice(43)
+    for i in range(8):
+        r = rng.choice([0.1, 0.03, 0.01])
+        await link.reset(cfg_lat=rng.choice([1, 5, 8, 24]), cfg_err=(share(r), share(r * rng.random())), cfg_lose=share(r * rng.random()),
+                         cfg_twice=share(r * rng.random()), cfg_frame=share(r * rng.random()), cfg_trdy_pm=rng.choice([0, 200]))
+        await logged(link, 2500, limit=600000, steady=False, cfg_rate=(rng.choice([1000, 200]), rng.choice([1000, 200])))
+
+
+@test
+async def last_flits(link):
+    """the end of a transfer is lost: only the timer can notice it"""
+    rng = dice(47)
+    for i in range(12):
+        n = rng.randint(1, 40)
+        write_plan(0, {n - 1 - k: (LOSE, 0) for k in range(rng.randint(1, n))} if i % 3 else {n - 1: (FLIP, 700)})
+        write_plan(1, {})
+        await link.reset(cfg_lat=8, plan_on=1)
+        await link.up()
+        link.push((n, 0))
+        t = await link.drain(5000)
+        assert t < 600, t
+        await link.quiet()
+    for i in range(4):                                      # or they arrive and nobody hears of it: acknowledged once more
+        await link.reset(cfg_lat=8, cfg_lose=(0, share(1)))
+        await link.up()
+        link.push((rng.randint(1, 40), 0))
+        await link.cycles(100)
+        link.set(cfg_lose=0)
+        await link.cycles(2500)
+        c = await link.quiet()
+        assert c[0]["replays"] == 1 and c[0]["retrains"] == 0, c
+
+
+@test
+async def retrain_any_time(link):
+    """the PHY trains again, with and without losing what is on the way, while flits, repeats and handshakes run"""
+    rng = dice(53)
+    for i in range(10):
+        r = rng.choice([0, 0.01, 0.05])
+        await link.reset(cfg_lat=rng.choice([1, 8, 20]), cfg_cut=i % 2, cfg_err=share(r), cfg_lose=share(r / 2), cfg_skew=rng.choice([0, 3, 40]),
+                         cfg_slow=rng.choice([0, 0, 30]), cfg_sb_lat=rng.choice([10, 100, 400]), cfg_trdy_pm=rng.choice([0, 200]))
+        link.set(log=1)
+        await link.up()
+        link.push(4000, cfg_rate=(1000, rng.choice([1000, 300])))
+        for k in range(8):
+            await link.cycles(rng.choice([1, 3, 10, 60, 200, 700]))
+            if k % 4 != 3:
+                n = int(link.dut.n_trains.value)
+                link.set(do_retrain=1)                      # at the first cycle in which the PHY is Active, or later
+                await link.until(lambda: int(link.dut.n_trains.value) > n, 5000, step=1)
+            else:                                           # wish of a protocol layer
+                link.set(p_retrain=rng.choice([1, 2, 3]))
+                await link.cycles(1)
+            link.set(do_retrain=0, p_retrain=0)
+        await link.drain(200000)
+        c = await link.quiet()
+        await link.stop_log()
+        ref.check_run(WORK, SLOTS, steady=False, trdy=False)
+        n = int(link.dut.n_trains.value)                    # a side that was not Active again yet does not count one
+        assert n >= 6 and all(1 <= x["retrains"] <= n for x in c), (n, [x["retrains"] for x in c])
+
+
+@test
+async def pause(link):
+    """the PHY stops the traffic for a while and stays Active"""
+    rng = dice(59)
+    await link.reset(cfg_lat=8, cfg_err=share(0.003), cfg_trdy_pm=100)
+    link.set(log=1)
+    await link.up()
+    link.push(6000, cfg_rate=(1000, 500))
+    for k in range(25):
+        await link.cycles(rng.choice([1, 5, 40, 200]))
+        link.set(do_stall=1)
+        await link.cycles(1)
+        link.set(do_stall=0)
+    await link.drain()
+    c = await link.quiet()
+    await link.stop_log()
+    ref.check_run(WORK, SLOTS, steady=False, trdy=False)
+    assert c[0]["retrains"] == 0 and c[0]["replays"] > 10
+
+
+@test
+async def dead_direction(link):
+    """nothing gets through any more in one direction: repeats, one Retrain, then LinkError on both sides; or all is
+    well again after the Retrain"""
+    for heals in (True, False):
+        for d in range(2):
+            await link.reset(cfg_lat=8)
+            await link.up()
+            link.push(100000)
+            await link.cycles(500)
+            link.set(cfg_lose=[share(1) if k == d else 0 for k in range(2)])
+            t = await link.until(lambda: int(link.dut.n_trains.value) == 1, 20000)
+            assert 4 * 375 < t < 5 * 375 + 300, t           # REPLAY_TRIES repeats, each after its time
+            if heals:
+                link.set(cfg_lose=0)
+                await link.drain(300000, step=200)
+                c = await link.quiet()
+                assert c[0]["retrains"] == c[1]["retrains"] == 1
+            else:
+                await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 20000)
+                # either side may be the first, as the acknowledgements of the other direction are lost, too
+                assert set(link.get("cause", 3)) in ({E_PHY, E_RETRY}, {E_RETRY}), link.state()
+                assert int(link.dut.n_trains.value) <= 2        # one attempt for each side
+                link.clean()
+
+
+@test
+async def stuck_lane(link):
+    """a lane at 0: every flit is found broken, nothing wrong goes through, the link is given up in the end"""
+    lanes = [0, 1, 17, 62, 63] + dice(61).sample(range(64), 4)
+    for lane in lanes:
+        d = lane % 2
+        await link.reset(cfg_lat=8)
+        await link.up()
+        link.push(100000)
+        await link.cycles(300)
+        link.set(cfg_stuck=1 << d, cfg_stuck_lane=lane)
+        await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 40000)
+        link.clean()
+        assert set(link.get("cause", 3)) in ({E_PHY, E_RETRY}, {E_RETRY}), link.state()
+        assert 1 <= int(link.dut.n_trains.value) <= 2, link.state()
+        crc = link.counters()[1 - d]["crc"]
+        assert crc > 200, crc
+
+
+@test
+async def buffer_bit(link):
+    """a bit flips in the retry buffer: without a repeat nobody sees it, with one the flit is never taken for good"""
+    await link.reset(cfg_lat=8)
+    await link.up()
+    link.push(3000)
+    for bit in (0, 991, 992, 1999, 1000):
+        await link.cycles(200)
+        link.set(mem_hit=1, mem_bit=bit)
+        await link.cycles(1)
+        link.set(mem_hit=0)
+    await link.drain()
+    for bit in (3, 1500, 991, 992, 2000 - 1):
+        await link.reset(cfg_lat=8)
+        await link.up()
+        link.push(100000)
+        await link.cycles(500)
+        link.set(cfg_lose=(share(1), 0), mem_bit=bit)
+        await link.cycles(40)                               # window closed, all flits of the buffer on their way
+        link.set(cfg_lose=0, mem_hit=1)
+        await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 40000)
+        link.clean()
+        assert link.get("cause", 3)[0] == E_RETRY, link.state()
+
+
+@test
+async def sideband_losses(link):
+    """messages get lost or damaged: the link comes up all the same, and again after a Retrain"""
+    rng = dice(67)
+    hurt = 0
+    for i in range(12):
+        await link.reset(cfg_lat=8, cfg_sb_lose=share([0.15, 0, 0.07][i % 3]), cfg_sb_err=share([0, 0.15, 0.07][i % 3]),
+                         cfg_slow=rng.choice([0, 100]), cfg_sb_lat=rng.choice([20, 300]))
+        await link.up(60000)
+        for k in range(2):
+            link.push(500)
+            await link.drain(60000)
+            link.set(do_retrain=1)
+            await link.cycles(1)
+            link.set(do_retrain=0)
+            await link.until(lambda: int(link.dut.n_trains.value) == k + 1, 200)
+        link.push(500)
+        await link.drain(60000)
+        c = await link.quiet()
+        hurt += int(link.dut.n_sb_hurt.value)
+    assert hurt > 20, hurt
+
+
+@test
+async def sideband_damage(link):
+    """a wrong bit in the capabilities is no reason to give up: the packet is dropped and asked for again; and a
+    sideband so slow that requests are repeated before the answer can be there"""
+    for sides in (1, 2, 3):
+        await link.reset(hurt_cap=sides)
+        t = await link.up(9000)
+        assert t > 2000, t
+        link.push(300)
+        await link.drain()
+        c = await link.quiet()
+        assert [x["sb"] for x in c] == [sides >> 1, sides & 1], c
+    await link.reset(cfg_sb_lat=3000)
+    await link.up(60000)
+    link.push(300)
+    await link.drain()
+    await link.quiet()
+
+
+@test
+async def foreign_packets(link):
+    """register accesses, completions, vendor packets and messages for others on the sideband: the adapter passes
+    over them, gives their credits back (rule in link_rules) and does its own work as if they were not there"""
+    for i in range(8):
+        await link.reset(sb_alien=1, cfg_sb_lat=(100, 300)[i % 2], cfg_sb_lose=share((0, 0.1)[i // 4]))
+        await link.up(60000)
+        for k in range(2):
+            link.push(500)
+            await link.drain(60000)
+            link.set(do_retrain=1)
+            await link.cycles(1)
+            link.set(do_retrain=0)
+            await link.until(lambda: int(link.dut.n_trains.value) == k + 1, 200)
+        link.push(500)
+        await link.drain(60000)
+        c = await link.quiet()
+        assert [x["sb"] for x in c] == [0, 0] == link.get("cause", 3), c
+        assert min(link.get("n_alien")) > 100, link.get("n_alien")
+
+
+@test
+async def wish_to_retrain(link):
+    """a protocol layer asks for a Retrain"""
+    await link.reset(cfg_lat=8)
+    await link.up()
+    link.push(20000)
+    for k, side in enumerate((1, 2, 3)):
+        await link.cycles(500)
+        link.set(p_retrain=side)
+        await link.cycles(1)
+        link.set(p_retrain=0)
+        await link.until(lambda: link.get("state", 4) == [RETRAIN, RETRAIN], 1000, step=1)
+        await link.up()
+        assert int(link.dut.n_trains.value) == k + 1
+    await link.drain()
+    assert [x["retrains"] for x in await link.quiet()] == [3, 3]
+
+
+@test
+async def no_answer(link):
+    """a partner that never answers, or cannot retry"""
+    await link.reset(cfg_sb_lose=share(1))
+    t = await link.until(lambda: LINKERROR in link.get("state", 4), 40000)
+    assert 16000 < t < 17000 and E_TIME in link.get("cause", 3), (t, link.state())
+    for side in range(2):
+        await link.reset(swap_cap=1 << side)
+        await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 5000)
+        assert link.get("cause", 3)[1 - side] == E_CAP and link.get("cause", 3)[side] == E_PHY, link.state()
+
+
+@test
+async def link_error(link):
+    """LinkError from the PHY and from either protocol layer reaches both ends, whatever is going on; a reset helps"""
+    rng = dice(71)
+    for i in range(24):
+        await link.reset(cfg_lat=8, cfg_sb_lat=50, cfg_err=share(0.02))
+        if i >= 3:
+            await link.up()
+            link.push(100000)
+        await link.cycles(rng.randint(100, 900))
+        if i >= 9:                                      # in any moment of a Retrain
+            link.set(do_retrain=1)
+            await link.cycles(1)
+            link.set(do_retrain=0)
+            await link.cycles(rng.randint(1, 600))
+        what = ("do_linkerror", "p_linkerror")[i % 3 > 0]
+        side = i % 3 - 1
+        link.set(**{what: 1 if i % 3 == 0 else 1 << side})
+        await link.cycles(1)
+        link.set(**{what: 0})
+        t = await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 1000, step=1)
+        assert t < (10 if i % 3 == 0 else 70), t
+        cause = link.get("cause", 3)
+        assert cause == [E_PHY, E_PHY] if i % 3 == 0 else (cause[side], cause[1 - side]) == (E_PROT, E_PHY), (i, cause)
+        link.clean()
+        n = link.get("phy_sent")
+        await link.cycles(300)
+        assert link.get("state", 4) == [LINKERROR] * 2 and link.get("phy_sent") == n
+        link.clean()
+    await link.reset()
+    await link.up()
+    link.push(500)
+    await link.drain()
+
+
+@test
+async def reset_any_time(link):
+    """a reset of both dies in the middle of traffic, errors and repeats"""
+    rng = dice(73)
+    for i in range(12):
+        await link.reset(cfg_lat=8, cfg_err=share(0.05), cfg_lose=share(0.02))
+        await link.cycles(rng.randint(10, 400))
+        if i % 3:
+            await link.up()
+            link.push(100000)
+            await link.cycles(rng.randint(1, 900))
+        link.clean()
+    await link.reset()
+    await logged(link, 500)
+
+
+@test
+async def partner_reset(link):
+    """One die alone is reset, as the HBF register BUCR allows. The numbers of the two do not fit any more: the
+    link has to end, before the other die takes a Nak of the new beginning for an acknowledgement."""
+    rng = dice(79)
+    for i in range(16):
+        s = i % 2
+        await link.reset(cfg_lat=rng.choice([1, 8, 20]))
+        await link.up()
+        link.push(100000, cfg_rate=(rng.choice([1000, 300]), rng.choice([1000, 300])))
+        await link.cycles(rng.randint(300, 1300))       # the last sideband packets have arrived by then
+        link.set(die_rst=1 << s)
+        await link.cycles(rng.randint(1, 60))
+        link.set(die_rst=0)
+        await link.until(lambda: link.get("state", 4) == [LINKERROR] * 2, 2000, step=1)
+        cause = link.get("cause", 3)
+        assert (cause[1 - s], cause[s]) == (E_PART, E_PHY), (i, cause)
+        link.clean()
+    for late in (1, 40, 300, 5000):                     # after the reset of both, one die may come back later
+        for s in range(2):
+            await link.reset(die_rst=1 << s)
+            await link.cycles(late)
+            link.set(die_rst=0)
+            await link.up()
+            link.push(300)
+            await link.drain()
+            assert link.get("cause", 3) == [0, 0]

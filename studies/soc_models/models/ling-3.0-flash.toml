@@ -1,0 +1,57 @@
+format = 1
+
+[model]
+name = "Ling-3.0-flash"
+date = "2026-08"
+hidden = 2560
+vocab = 157184
+context = 262144
+layers = "linear_dense*2 linear*3 full (linear*5 full)*6"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 512
+choices = 8
+input = 2560
+width = 768
+shared = 768
+weight = "fp4_32"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.5
+
+[layer.linear]                      # the forget gate is one full matrix, without a small rank
+attention = { kind = "delta", heads = 32, key = 128, value = 128, forget = "channel", conv = 4, gate = "full", bytes = 2 }
+experts = true
+
+[layer.linear_dense]
+attention = { kind = "delta", heads = 32, key = 128, value = 128, forget = "channel", conv = 4, gate = "full", bytes = 2 }
+ffn = 6144
+
+[layer.full]
+attention = { kind = "mla", heads = 32, kv_rank = 512, nope = 128, rope = 64, value = 128, gate = "head", reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 3
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+rope_theta = 6000000.0
+
+[published]
+total_b = 124.4
+active_b = 5.5
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/inclusionAI/Ling-3.0-flash.yaml; transformers 5.27.1, bailing_hybrid defaults"
+assumed = ["accepted tokens: median of the published curves", "month of release"]

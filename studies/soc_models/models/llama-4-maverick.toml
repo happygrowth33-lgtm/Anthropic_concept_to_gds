@@ -1,0 +1,56 @@
+format = 1
+
+[model]
+name = "Llama-4-Maverick"
+date = "2025-04"
+hidden = 5120
+vocab = 202048
+context = 1048576
+layers = "(chunk_dense chunk chunk_dense full)*12"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 128
+choices = 1
+input = 5120
+width = 8192
+shared = 8192
+weight = "bf16"
+weight_run = "fp4_32"
+act = "bf16"
+function = "silu"
+router = "sigmoid"
+router_bias = false
+router_norm = false
+
+[layer.chunk]                       # a token sees its own chunk of 8,192 tokens: half of it on average
+attention = { kind = "gqa", heads = 40, kv = 8, dim = 128, rope = 128, reads = [{ from = "window", count = 4096 }] }
+experts = true
+
+[layer.chunk_dense]
+attention = { kind = "gqa", heads = 40, kv = 8, dim = 128, rope = 128, reads = [{ from = "window", count = 4096 }] }
+ffn = 16384
+
+[layer.full]
+attention = { kind = "gqa", heads = 40, kv = 8, dim = 128, reads = [{ from = "all" }] }
+experts = true
+
+[draft]
+kind = "none"
+tokens = 5
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-05
+rope_theta = 500000.0
+
+[published]
+total_b = 400
+active_b = 17
+
+[source]
+config = "transformers 5.27.1, llama4 defaults; earlier derivation in research/derive.py"
+assumed = ["a draft model of five layers", "accepted tokens: median of the published curves", "an FP4 build of the experts with a scale per 32"]

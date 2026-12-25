@@ -1,15 +1,20 @@
-# GDS 파일
+# GDS files
 
-| 파일 | 블록 | 공정 | 크기 |
+| File | Block | Process | Size |
 |---|---|---|---|
-| `pe_row_7nm_asap7.gds` | MAC 행 (INT8 64개 / INT4 128개) | ASAP7 | 84.3 × 84.3 µm |
-| `pe_row_3nm_gt3.gds` | 같음 | GT3 | 54.65 × 54.65 µm |
-| `pe_row_2nm_gt2n.gds` | 같음 | GT2N | 54.65 × 54.65 µm |
-| `hbf_rd_lane_7nm_asap7.gds` | HBF 읽기 레인 | ASAP7 | 79.6 × 79.6 µm |
-| `hbf_rd_lane_2nm_gt2n.gds` | 같음 | GT2N | 51.8 × 51.8 µm |
-| `pe_row_fp4_7nm_asap7.gds` | M4용 FP4 연산 행 (FP4 128개) | ASAP7 | 87.0 × 87.0 µm |
-| `pe_row_fp4_2nm_gt2n.gds` | 같음 | GT2N | 57.5 × 57.5 µm |
+| `pe_group_fp4_7nm_asap7.gds.gz` | 32 FP4 rows, built from the row macro below; belongs to `wip/fp4_tile` | ASAP7 | 389.2 × 743.0 µm |
+| `pe_row_fp4_macro_7nm_asap7.gds.gz` | FP4 compute row (128 FP4) as a hard macro with clock gating; belongs to `wip/fp4_tile` | ASAP7 | 92.0 × 91.8 µm |
+| `fp8_row_7nm_asap7.gds.gz` | FP8 row of the attention tile (64 multipliers), `rtl/attn/fp8_row.sv` | ASAP7 | 79.3 × 79.3 µm |
+| `pe_row_fp4_7nm_asap7.gds.gz` | FP4 compute row, first version | ASAP7 | 87.0 × 87.0 µm |
+| `pe_row_fp4_2nm_gt2n.gds.gz` | as above | GT2N | 57.5 × 57.5 µm |
+| `pe_row_7nm_asap7.gds.gz` | MAC row (64 INT8 or 128 INT4) | ASAP7 | 84.3 × 84.3 µm |
+| `pe_row_3nm_gt3.gds.gz` | as above | GT3 | 54.65 × 54.65 µm |
+| `pe_row_2nm_gt2n.gds.gz` | as above | GT2N | 54.65 × 54.65 µm |
+| `hbf_rd_lane_7nm_asap7.gds.gz` | HBF read lane; older than the RTL, which was changed on 25 December | ASAP7 | 79.6 × 79.6 µm |
+| `hbf_rd_lane_2nm_gt2n.gds.gz` | as above | GT2N | 51.8 × 51.8 µm |
 
-- KLayout으로 연다. 7nm 층 이름은 OpenROAD-flow-scripts의 `flow/platforms/asap7/KLayout/asap7.lyp`에 있다.
-- 세 공정 모두 **제조할 수 없는 연구용 예측 PDK**다. 7nm 규칙 검사(DRC)는 0건이 아니고, 3nm·2nm는 공개 규칙 파일이 없어 검사하지 못했다. 자세한 내용은 `NPU_HBF_공동설계.md` 7절에 있다.
-- 표준 셀 그림은 각 PDK의 것이고 BSD-3 라이선스를 따른다(`LICENSE.*`).
+- KLayout opens the files directly. The names of the 7 nm layers are in `flow/platforms/asap7/KLayout/asap7.lyp` of OpenROAD-flow-scripts.
+- All three processes are **predictive PDKs for research that cannot be manufactured**. The router reports no violation in any of them. The separate design rule check (KLayout) for 7 nm does not come out at 0,
+  and has not been run on the first three files. For 3 nm and 2 nm there is no public rule file.
+- The group of 32 rows is signed off by the router's own timing only; the other corners are still to be run. Reports: `results/layout/`.
+- The standard cells in the layouts belong to these PDKs and are under the BSD-3 license (`LICENSE.*`).

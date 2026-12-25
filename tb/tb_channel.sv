@@ -3,7 +3,8 @@
 module tb_channel #(
     parameter int BANK_LG = 4,                  // banks per lane
     parameter int SLOT_LG = 6,
-    parameter int WIN     = 8
+    parameter int WIN     = 8,
+    parameter int LATER_LG = 12, ROUNDS_LG = 15 // as in hbf_rd_lane
 ) (
     input  wire         clk,
     input  wire         rst_n,
@@ -21,6 +22,7 @@ module tb_channel #(
     output logic [31:0] beats, mismatches, fatals, refreshes, senses, opens, cycles, cmds,
     output logic [47:0] sense_ns,
     output logic [7:0]  viol,
+    output logic [3:0]  ev_code,                // of the last lost page
     output logic        idle
 );
     logic [3:0] arv, arr, rv, rr, wv, wr, rdy, evf, evr, exp_idle;
@@ -30,6 +32,7 @@ module tb_channel #(
     logic [3:0][8:0]  aru, ru;
     logic [3:0][511:0] rd, wd;
     logic [3:0] mis;
+    logic [3:0][3:0] evc;
     assign cmd_ready = &rdy;
     assign idle      = &exp_idle;
 
@@ -52,18 +55,18 @@ module tb_channel #(
                 .r_valid(rv[p]), .r_ready(rr[p]), .r_id(rid[p]), .r_data(rd[p]), .r_user(ru[p]),
                 .buf_we(bwe), .buf_waddr(bwa), .buf_wdata(bwd), .buf_re(bre), .buf_raddr(bra), .buf_rdata(brd),
                 .w_valid(wv[p]), .w_ready(wr[p]), .w_data(wd[p]),
-                .ev_fatal(evf[p]), .ev_refresh(evr[p]), .ev_code(), .ev_page());
+                .ev_fatal(evf[p]), .ev_refresh(evr[p]), .ev_code(evc[p]), .ev_page());
         end else
 `endif
         begin : dut
-            hbf_rd_lane #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .WIN(WIN)) u_rd (
+            hbf_rd_lane #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .WIN(WIN), .LATER_LG(LATER_LG), .ROUNDS_LG(ROUNDS_LG)) u_rd (
                 .clk, .rst_n, .lane_id(2'(p)), .cfg_burst, .cmd_valid(cmd_valid && cmd_ready), .cmd_ready(rdy[p]),
                 .cmd_page, .cmd_groups, .cmd_grp_pages((SLOT_LG+1)'(cmd_grp_pages)), .cmd_replay,
                 .ar_valid(arv[p]), .ar_ready(arr[p]), .ar_id(ari[p]), .ar_addr(ara[p]), .ar_len(arl[p]), .ar_user(aru[p]),
                 .r_valid(rv[p]), .r_ready(rr[p]), .r_id(rid[p]), .r_data(rd[p]), .r_user(ru[p]),
                 .buf_we(bwe), .buf_waddr(bwa), .buf_wdata(bwd), .buf_re(bre), .buf_raddr(bra), .buf_rdata(brd),
                 .w_valid(wv[p]), .w_ready(wr[p]), .w_data(wd[p]),
-                .ev_fatal(evf[p]), .ev_refresh(evr[p]), .ev_code(), .ev_page());
+                .ev_fatal(evf[p]), .ev_refresh(evr[p]), .ev_code(evc[p]), .ev_page());
         end
         ram_1r1w #(.AW(SLOT_LG+6), .DW(512)) u_buf (
             .clk, .we(bwe), .waddr(bwa), .wdata(bwd), .re(bre), .raddr(bra), .rdata(brd));
@@ -120,6 +123,7 @@ module tb_channel #(
             mismatches <= mismatches + $countones(mis);
             fatals     <= fatals + $countones(evf);
             refreshes  <= refreshes + $countones(evr);
+            for (int p = 0; p < 4; p++) if (evf[p]) ev_code <= evc[p];
         end
 endmodule
 `default_nettype wire

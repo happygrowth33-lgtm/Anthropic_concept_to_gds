@@ -3,7 +3,7 @@
 
   python model/explore.py      sweep for both models, results/explore.json, table of the Pareto points
 
-Performance comes from package_model.package(), whose channel model reproduces the RTL runs within 0.5 %.
+Performance comes from package_model.package(), whose channel model reproduces the RTL runs within 1.5 %.
 This file adds what a package has to pay for it: HBF and HBM capacity, die edge, interposer,
 power per token and heat. Every constant names its source; "assumed" marks our own choice.
 

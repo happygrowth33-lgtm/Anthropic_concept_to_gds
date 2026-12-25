@@ -1,0 +1,212 @@
+{
+ "load": {
+  "clock_ghz": 1.0,
+  "stacks": 4,
+  "tokens_per_layer": 1024,
+  "layer_us": 1935.4,
+  "expert_us": 20.16,
+  "tokens_per_expert": 10.7,
+  "note": "calculated from the brief: 96 experts per stack and layer at 20.16 us; the windows are the time the unit may take, as a share of a layer"
+ },
+ "swiglu_q4": {
+  "measured": {
+   "words": 2000,
+   "cycles_in": 2000,
+   "cycles_out": 2000,
+   "latency": 19
+  },
+  "cycles_per_token_and_expert": 320.0,
+  "share_of_the_time_of_an_average_expert": 0.169,
+  "cycles_per_layer": 1310720,
+  "units_per_package": {
+   "whole_layer": 0.68,
+   "30_percent": 2.26,
+   "20_percent": 3.39
+  },
+  "units_per_stack": {
+   "whole_layer": 0.17,
+   "30_percent": 0.56,
+   "20_percent": 0.85
+  },
+  "placed": "one per channel, 16 per stack: the sums of a tile are 1,856 wires wide and cannot wait; each is then busy for the share below",
+  "busy_with_16_per_stack": 0.0106
+ },
+ "norm_rope_q8": {
+  "measured": {
+   "query_heads": {
+    "numbers": 65536,
+    "cycles_in": 8192,
+    "cycles_out": 8192,
+    "first_in_to_first_out": 59,
+    "numbers_per_cycle": 8.0
+   },
+   "key_value": {
+    "numbers": 16384,
+    "cycles_in": 2048,
+    "cycles_out": 2048,
+    "first_in_to_first_out": 59,
+    "numbers_per_cycle": 8.0
+   },
+   "index_query": {
+    "numbers": 32768,
+    "cycles_in": 4096,
+    "cycles_out": 4095,
+    "first_in_to_first_out": 48,
+    "numbers_per_cycle": 8.0
+   },
+   "index_key": {
+    "numbers": 8192,
+    "cycles_in": 1024,
+    "cycles_out": 1023,
+    "first_in_to_first_out": 48,
+    "numbers_per_cycle": 8.0
+   },
+   "layer_input": {
+    "numbers": 28672,
+    "cycles_in": 3584,
+    "cycles_out": 3584,
+    "first_in_to_first_out": 923,
+    "numbers_per_cycle": 8.0
+   }
+  },
+  "cycles_per_token": {
+   "query heads, 128 x 256": 4096,
+   "key/value vector, 256": 32,
+   "index queries, 16 x 128": 256,
+   "index keys, 128, before pooling": 16,
+   "layer inputs, 3 x 7,168 (attention, index of a later layer, experts)": 2688
+  },
+  "cycles_per_token_total": 7088,
+  "cycles_per_layer": 7258112,
+  "units_per_package": {
+   "whole_layer": 3.75,
+   "30_percent": 12.5,
+   "20_percent": 18.75
+  },
+  "units_per_stack": {
+   "whole_layer": 0.94,
+   "30_percent": 3.12,
+   "20_percent": 4.69
+  },
+  "with_attention_results_rounded_here_too": {
+   "cycles_per_token_total": 10160,
+   "cycles_per_layer": 10403840,
+   "units_per_package": {
+    "whole_layer": 5.38,
+    "30_percent": 17.92,
+    "20_percent": 26.88
+   },
+   "units_per_stack": {
+    "whole_layer": 1.34,
+    "30_percent": 4.48,
+    "20_percent": 6.72
+   }
+  }
+ },
+ "block_topk": {
+  "measured": {
+   "7168_blocks": {
+    "queries": 3,
+    "beats_per_port": 21504,
+    "cycles": 21504,
+    "cycles_per_query": 7168.0,
+    "blocks_per_cycle": 1.0,
+    "last_score_to_last_block": 153
+   },
+   "1024_blocks": {
+    "queries": 8,
+    "beats_per_port": 8192,
+    "cycles": 8192,
+    "cycles_per_query": 1024.0,
+    "blocks_per_cycle": 1.0,
+    "last_score_to_last_block": 158
+   },
+   "128_blocks": {
+    "queries": 20,
+    "beats_per_port": 2560,
+    "cycles": 2564,
+    "cycles_per_query": 128.2,
+    "blocks_per_cycle": 0.9984,
+    "last_score_to_last_block": 166
+   },
+   "16_blocks": {
+    "queries": 40,
+    "beats_per_port": 640,
+    "cycles": 662,
+    "cycles_per_query": 16.55,
+    "blocks_per_cycle": 0.9668,
+    "last_score_to_last_block": 56
+   }
+  },
+  "cycles_per_token_and_block": 1.0,
+  "context of 114K tokens": {
+   "cycles_per_layer": 7340032,
+   "units_per_package": {
+    "whole_layer": 3.79,
+    "30_percent": 12.64,
+    "20_percent": 18.96
+   },
+   "units_per_stack": {
+    "whole_layer": 0.95,
+    "30_percent": 3.16,
+    "20_percent": 4.74
+   }
+  },
+  "context of 294K tokens": {
+   "cycles_per_layer": 18816000,
+   "units_per_package": {
+    "whole_layer": 9.72,
+    "30_percent": 32.41,
+    "20_percent": 48.61
+   },
+   "units_per_stack": {
+    "whole_layer": 2.43,
+    "30_percent": 8.1,
+    "20_percent": 12.15
+   }
+  },
+  "context of 1M tokens": {
+   "cycles_per_layer": 67108864,
+   "units_per_package": {
+    "whole_layer": 34.68,
+    "30_percent": 115.58,
+    "20_percent": 173.38
+   },
+   "units_per_stack": {
+    "whole_layer": 8.67,
+    "30_percent": 28.89,
+    "20_percent": 43.34
+   }
+  },
+  "fp4_multipliers_that_feed_one_unit": 8192,
+  "note": "two ports x 8 blocks x 4 pooled keys x 128 dimensions per cycle, 64 pe_row_fp4; the index is computed ahead of its layer, so the whole layer may be used"
+ },
+ "router_top4": {
+  "measured": {
+   "tokens": 1024,
+   "experts": 384,
+   "beats_per_token": 48,
+   "cycles": 49152,
+   "cycles_per_token": 48.0,
+   "last_logit_to_last_choice": 72,
+   "last_logit_to_first_list_beat": 81,
+   "experts_on_stack": 96,
+   "list_beats": 1001,
+   "list_cycles": 2192
+  },
+  "cycles_per_token": 48.0,
+  "cycles_per_layer": 49152,
+  "units_per_package": {
+   "whole_layer": 0.03,
+   "30_percent": 0.08,
+   "20_percent": 0.13
+  },
+  "units_per_stack": {
+   "whole_layer": 0.01,
+   "30_percent": 0.02,
+   "20_percent": 0.03
+  },
+  "us_from_first_logit_to_last_list_of_a_batch": 51.4,
+  "placed": "one core per package, one expert_lists per stack"
+ }
+}

@@ -11,10 +11,16 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "mutants"
 BUGS = [  # name, file, correct text, broken text, test set
     ("three pages per bank", "hbf_rd_lane.sv", "!bank_cnt[win_page[i][BANK_LG-1:0]][1]", "!(&bank_cnt[win_page[i][BANK_LG-1:0]])", "channel"),
-    ("retry status ignored", "hbf_rd_lane.sv", "assign cp_done = cp_v && (cp_fatal || cp_give_up || !cp_retry);", "assign cp_done = cp_v;", "channel"),
+    ("retry status ignored", "hbf_rd_lane.sv", "assign cp_done = cp_v && (cp_fatal || cp_give_up || !(cp_retry || cp_later));", "assign cp_done = cp_v;", "channel"),
     ("retry stage not copied", "hbf_rd_lane.sv", "retry_v ? retry_stage[retry_slot] : 3'd0", "3'd0", "channel"),
     ("slot freed on first pass", "hbf_rd_lane.sv", "assign slot_free    = dr_pg_end && dr_last_pass;", "assign slot_free    = dr_pg_end;", "channel"),
     ("output FIFO overruns", "hbf_rd_lane.sv", "2'(pop)) < 2'd2;", "2'(pop)) < 2'd3;", "channel"),
+    ("page that comes later taken as lost", "hbf_rd_lane.sv", "assign st_later = st inside {ST_OFF, ST_BLOCKED, ST_PENDING};", "assign st_later = 1'b0;", "later"),
+    ("later page never asked for again", "hbf_rd_lane.sv", "retry_pend | later;", "retry_pend;", "later"),
+    ("later pages asked for at once", "hbf_rd_lane.sv", "assign later_go = &later_t;", "assign later_go = 1'b1;", "later"),
+    ("old retry stage for new data", "hbf_rd_lane.sv", "if (cp_v && !cp_retry) retry_stage[cp_slot]  <= '0;", "", "later"),
+    ("never gives up", "hbf_rd_lane.sv", "cp_later && (&rounds);", "1'b0;", "later"),
+    ("gives up although pages come", "hbf_rd_lane.sv", "if (cp_done)                       rounds <= '0;\n            else if", "if", "later"),
     ("INT4 low nibble unsigned", "pe_row.sv", "{neg[o*NIN+i], w[3:0]}", "{1'b0, w[3:0]}", "slice"),
     ("accumulator not cleared", "pe_row.sv", "y_hi[o] <= (s_first ? '0 : y_hi[o])", "y_hi[o] <= y_hi[o]", "slice"),
     ("wrong token batch on replay", "mac_tile.sv", "x_base <= pass_end ? '0 : xa + 1'b1;", "x_base <= '0;", "slice"),
@@ -53,7 +59,7 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("later layer does not give way", "weight_stage.sv", "w_hold <= hr_valid && r_lay != p_layer[s_i];", "w_hold <= 1'b0;", "m4rate"),
 ]
 FUNC = dict(FUNC="1", LAYERS="3", EXPERTS="6")
-KIND = {"channel": ("channel", ["BANK_LG=4"], {}), "slice": ("slice", ["ROWS=16"], {}), "fp4": ("fp4", ["ROWS=8"], {}),
+KIND = {"channel": ("channel", ["BANK_LG=4"], {}), "later": ("channel", ["BANK_LG=4", "LATER_LG=9", "ROUNDS_LG=4"], {}), "slice": ("slice", ["ROWS=16"], {}), "fp4": ("fp4", ["ROWS=8"], {}),
         "m4": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small")),
         "m4s32": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small32")),
         # real experts, results/m4_ROWS2_HA_W17_first*.json: 142.2 GB/s with the rule, 80.3 without

@@ -5,6 +5,8 @@ export DESIGN_NICKNAME = $(BLOCK)
 export PLATFORM      = $(NODE)
 export VERILOG_FILES = $(if $(strip $(FILES)),$(addprefix /proj/,$(FILES)),/proj/rtl/$(BLOCK).sv)
 export SYNTH_HDL_FRONTEND = slang
+# the open AXI-over-UCIe core has loops with more steps than the front end allows by itself (4,000)
+export SYNTH_SLANG_ARGS   = --unroll-limit=200000
 ifneq ($(strip $(PARAMS)),)
 export VERILOG_TOP_PARAMS = $(PARAMS)
 endif
@@ -22,7 +24,7 @@ export CORE_AREA      = 1.08 1.08 $(shell expr $(LENGTH) - 2) 19.44
 export IO_CONSTRAINTS = /proj/flow/wire_pins.tcl
 # the first placement, without pins, finds no minimum in a strip that is almost empty
 export GPL_PLACE_IOS  = 1
-else
+else ifeq ($(strip $(HARD)$(wildcard /proj/flow/$(BLOCK).mk)),)
 export CORE_UTILIZATION  = $(UTIL)
 export CORE_ASPECT_RATIO = 1
 export CORE_MARGIN       = 2
@@ -32,6 +34,32 @@ ifneq ($(strip $(GATE)),)
 export INFER_CLKGATES              = 1
 export INFER_CLKGATES_MIN_NET_SIZE = 8
 endif
+ifneq ($(strip $(KEEP)),)
+# large designs: synthesise module by module, each kind once
+export SYNTH_HIERARCHICAL      = 1
+export SYNTH_MINIMUM_KEEP_SIZE = $(KEEP)
+endif
+ifneq ($(strip $(HARD)),)
+# a block that a larger one uses as a macro: width and height in HARD, pins in fixed places,
+# wires and power up to M5, so that M6 of the larger block can feed it
+export DIE_AREA          = 0 0 $(HARD)
+export CORE_AREA         = 1.08 1.08 $(shell python3 -c "print(*(round(float(v) - 1.08, 3) for v in '$(HARD)'.split()))")
+export IO_CONSTRAINTS    = /proj/flow/$(BLOCK)_pins.tcl
+export PDN_TCL           = $(PLATFORM_DIR)/openRoad/pdn/BLOCK_grid_strategy.tcl
+export MAX_ROUTING_LAYER = M5
+endif
+# macros: blocks of ours laid out before (MACRO_RUNS) and memories that are only an outline (RAMS)
+ifneq ($(strip $(MACROS)$(wildcard /rams/rams.sv)),)
+R = /macros/$(1)/results/$(NODE)/$(1)/base
+export ADDITIONAL_LEFS  = $(foreach m,$(MACROS),$(call R,$(m))/$(m).lef) $(wildcard /rams/*.lef)
+export ADDITIONAL_LIBS  = $(foreach m,$(MACROS),$(call R,$(m))/$(m)_typ.lib) $(wildcard /rams/*_TT.lib)
+export ADDITIONAL_GDS   = $(foreach m,$(MACROS),$(call R,$(m))/6_final.gds)
+export SYNTH_BLACKBOXES = $(MACROS)
+export GDS_ALLOW_EMPTY  = ram2p_.*
+export VERILOG_FILES   += $(wildcard /rams/rams.sv)
+endif
+# floorplan of a block that is made of hard macros
+-include /proj/flow/$(BLOCK).mk
 export TNS_END_PERCENT   = 100
 ifneq ($(NODE),asap7)
 export PLACE_DENSITY_LB_ADDON = 0.20

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Build and run one group of tests of hbf_route, hbf_csr and hbf_log with Verilator + cocotb.
+
+  python tb/hbf_csr/run.py regs  PL_LG=4      every register, over the main band and the sideband
+  python tb/hbf_csr/run.py cmd   PL_LG=4      every ADMIN command with every answer it can give, jobs, resets, stop
+  python tb/hbf_csr/run.py route PL_LG=4      flash and other commands mixed: order, all answers, EN, heat, lost link
+  python tb/hbf_csr/run.py log   PL_LG=4      events from all sources, logs, snapshots, counters, interrupt
+  python tb/hbf_csr/run.py all   PL_LG=4      everything at the same time
+  python tb/hbf_csr/run.py tmr                the timers: registers to cycles, every unit and speed grade
+  python tb/hbf_csr/run.py stale              results that were made from other files than those of today
+
+  CASE=<regular expression>   only the tests with matching names
+  SEED=<number>               or <first>-<last>, one run after the other
+  KEEP=1                      use the simulator that is there if its sources are the same; BUILD_ONLY=1 build it and stop
+  PLUS=<plusargs>             handed to the simulator, see mutate.py
+
+What passed and failed is kept in results/hbf_csr_tests.json, for the last run of every command.
+"""
+import fcntl
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+from xml.etree import ElementTree
+
+from cocotb_tools.runner import get_runner
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+HERE = Path(__file__).resolve().parent
+KINDS = ("regs", "cmd", "route", "log", "all", "tmr")
+RTL = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_rr", "hbf_fifo", "hbf_csr_job", "hbf_csr_regs", "hbf_csr_tmr", "hbf_csr",
+       "hbf_route_ord", "hbf_route_join", "hbf_route", "hbf_log"]
+WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME",
+        "-Wno-MULTIDRIVEN"]                     # the bench moves the time of hbf_log forward (test wrap)
+
+
+def sources(top):
+    if top == "hbf_csr_tmr":
+        return [ROOT / "rtl/hbf/hbf_csr_tmr.sv"]
+    return [ROOT / f"rtl/hbf/{f}.sv" for f in RTL] + [ROOT / "rtl/ram_1r1w.sv", HERE / "tb_hbf_csr.sv"]
+
+
+def digest(files):
+    return hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:8]
+
+
+def made_from(kind):
+    top = "hbf_csr_tmr" if kind == "tmr" else "tb_hbf_csr"
+    return digest(sources(top) + [HERE / f"{f}.py" for f in ("bench", "ref", "spec_regs", f"test_{kind}")])
+
+
+def results(xml):
+    """{test: passed, failed or skipped}, simulated ns"""
+    tests, ns = {}, 0
+    for t in ElementTree.parse(xml).iter("testcase"):
+        tests[t.get("name")] = next((s for tag, s in (("failure", "failed"), ("error", "failed"), ("skipped", "skipped"))
+                                     if t.find(tag) is not None), "passed")
+        ns += sum(float(p.get("value")) for p in t.iter("property") if p.get("name") == "sim_time_duration")
+    return tests, ns
+
+
+def command():
+    return " ".join([f"{k}={os.environ[k]}" for k in ("SEED", "CASE") if k in os.environ] + ["python", "tb/hbf_csr/run.py", *sys.argv[1:]])
+
+
+def keep(row):
+    with open(ROOT / "results/hbf_csr_tests.json", "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        rows = json.loads(f.read() or "{}")
+        rows[command()] = row
+        f.truncate(0)
+        f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(rows[k])}" for k in sorted(rows)) + "\n}\n")
+
+
+def stale():
+    for cmd, row in json.loads((ROOT / "results/hbf_csr_tests.json").read_text()).items():
+        words = cmd.split()
+        if row.get("sources") != made_from(words[words.index("tb/hbf_csr/run.py") + 1]):
+            print("to be repeated:", cmd)
+
+
+def main():
+    kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
+    if kind == "stale":
+        return stale()
+    assert kind in KINDS, kind
+    top = "hbf_csr_tmr" if kind == "tmr" else "tb_hbf_csr"
+    tag = "_".join([top.removeprefix("tb_")] + [f"{k}{v}" for k, v in sorted(params.items())])
+    build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbf_csr")) / tag
+    build.mkdir(parents=True, exist_ok=True)
+    lock = open(build / "lock", "w")            # a second run in the same folder waits
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    r = get_runner("verilator")
+    vlt = build / "public.vlt"                  # only the bench itself is visible to Python
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n')
+    commands = r._build_command
+    jobs = os.environ.get("JOBS")
+    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
+                                 for i, a in enumerate(c)] for c in commands()]
+    hdl, stamp = digest(sources(top)), build / "sources"
+    if not (os.environ.get("KEEP") and stamp.exists() and stamp.read_text() == hdl):
+        stamp.unlink(missing_ok=True)
+        # registers without reset start with random contents, as on silicon
+        r.build(sources=sources(top), hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
+                build_args=WARN + ["--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique",
+                                   "-CFLAGS", os.environ.get("SIM_OPT", "-O1")], always=True)
+        stamp.write_text(hdl)
+    if os.environ.get("BUILD_ONLY"):
+        return
+    sys.path.insert(1, str(HERE))
+    env = {"HBF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "TRACE": str(build / "trace.txt")}
+    seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
+    plus = [f"+trace={build}/trace.txt", "+verilator+rand+reset+2"] + os.environ.get("PLUS", "").split()
+    passed, failed, total = 0, [], 0
+    for seed in range(seeds[0], seeds[-1] + 1):
+        xml = build / f"{kind}.xml"
+        xml.unlink(missing_ok=True)
+        r.test(hdl_toplevel=top, hdl_toplevel_lang="verilog", test_module=f"test_{kind}", build_dir=build, extra_env=env, seed=seed,
+               test_filter=os.environ.get("CASE"), results_xml=str(xml), plusargs=plus + [f"+verilator+seed+{seed}"])
+        tests, ns = results(xml)
+        passed, total = passed + sum(s == "passed" for s in tests.values()), total + ns
+        failed += [f"{t}, seed {seed}" for t, s in tests.items() if s == "failed"]
+    if not os.environ.get("PLUS") and (not os.environ.get("CASE") or len(seeds) > 1):
+        keep({"passed": passed, "failed": failed, "sources": made_from(kind), "simulated_ns": round(total)})
+    sys.exit(passed == 0 or bool(failed))
+
+
+if __name__ == "__main__":
+    main()

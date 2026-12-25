@@ -1,0 +1,52 @@
+== 1. rates
+M4: 490 layers/s; 47 K experts/s and stack, one every 21.2 us; choices 4096 a layer, 2.0 M/s; activation lines 114688 a layer, 56 M/s; steps/s 7.7; requests done/s at 500 tokens each (assumed) 8
+V4.1F: 1520 layers/s; 146 K experts/s and stack, one every 6.9 us; choices 4608 a layer, 7.0 M/s; activation lines 61440 a layer, 93 M/s; steps/s 38.0; requests done/s at 500 tokens each (assumed) 34
+== 2. lead times
+M4: part table lets the announcer finish a layer 1293 us before the stream does; the next record is needed 8.5 us before; four queued layers last 8.2 ms
+V4.1F: part table lets the announcer finish a layer 390 us before the stream does; the next record is needed 8.5 us before; four queued layers last 2.6 ms
+tile: queue of 4 attention jobs 57 us at 1 GHz; layer work of M4 456 us on 180 tiles
+== 3. jobs of the attention tiles
+M4: 2644 records of 16 B = 41 KiB a layer, 1.3 M/s; 220 a cluster, one every 2.59 us of the attention window (571 us); a job costs 108 ns: load 4 %, one core for a die would have 25 %; with 300 instructions a job 22 %
+V4.1F: 2644 records of 16 B = 41 KiB a layer, 4.0 M/s; 220 a cluster, one every 1.05 us of the attention window (230 us); a job costs 108 ns: load 10 %, one core for a die would have 62 %; with 300 instructions a job 54 %
+block lists: 131072 entries = 524 kB a layer of M4; 20 instructions each (assumed) would be 8 cores
+== 4. who may stand in the loop of a layer: 12 waits a layer (assumed)
+hardware counters, 0.1 us (assumed): 1.2 us a layer = 0.06 % (M4), 0.18 % (V4.1F)
+firmware, 0.7 us (assumed): 8.4 us a layer = 0.41 % (M4), 1.28 % (V4.1F)
+host over PCIe, 3 us (assumed): 36.0 us a layer = 1.77 % (M4), 5.47 % (V4.1F)
+== 5. model table, bytes
+M4: header 64 + engine constants 64 + 73 layers x 64 + 3 programs x 14 operators x 32 = 6144
+V4.1F: header 64 + engine constants 64 + 45 layers x 64 + 5 programs x 14 operators x 32 = 5248
+bytes across the chip per layer: layer record 64, broadcast; four engine records of 16; together 128
+== 6. flash
+refresh, 24 h retention: 6.4 MB/s and stack = 1.5 blocks/s
+refresh, plus read disturb, low: 800.0 MB/s and stack = 190.7 blocks/s
+refresh, plus read disturb, high: 3400.0 MB/s and stack = 810.6 blocks/s
+M4: 11.7 TB/s x 8 x UBER 1e-16: one uncorrectable page every 107 s and package
+V4.1F: 11.03 TB/s x 8 x UBER 1e-16: one uncorrectable page every 113 s and package
+M4: context of a request 0.787 GB = 188 blocks; read back from four stacks 64 us; written at 0.8 to 3.4 GB/s and stack 58 to 246 ms
+V4.1F: context of a request 0.265 GB = 63 blocks; read back from four stacks 22 us; written at 0.8 to 3.4 GB/s and stack 19 to 83 ms
+loading M4, 1.57 TB: 115 to 491 s at the same write rates; 31 s at 50 GB/s from the host (assumed)
+== 7. sampling and routing in vector units
+M4: logits 205 M a step; LM head 0.99 ms on all tiles; to the host 410 MB = 3.1 GB/s; router 393 K logits a layer = 0.19 G/s
+   another activation function: 21.0 M hidden numbers a layer; two sums out (BF16) and one FP4 back = 47 GB/s; 10 operations each (assumed) = 0.10 TFLOPS
+   norm and rotation: 58 M numbers a layer; 6 operations each (assumed) = 0.17 TFLOPS, 0.61 within the window
+V4.1F: logits 99 M a step; LM head 0.34 ms on all tiles; to the host 199 MB = 7.6 GB/s; router 295 K logits a layer = 0.45 G/s
+   another activation function: 10.6 M hidden numbers a layer; two sums out (BF16) and one FP4 back = 74 GB/s; 10 operations each (assumed) = 0.16 TFLOPS
+   norm and rotation: 31 M numbers a layer; 6 operations each (assumed) = 0.28 TFLOPS, 0.81 within the window
+== 8. area in 7 nm
+one core maxperf 32.48 kGE 4328 um2, maxperf-pmp-bmfull 8798 um2; control macro: two cores in lockstep 0.0176 + rest 0.0200 + 128 KiB with ECC 0.0550 = 0.093 mm2
+a die: 9 macros 0.83 + 1 MiB with ECC 0.44 = 1.27 mm2 = 0.15 % of 858 mm2; without lockstep and ECC 1.03 mm2
+   to compare: Snitch 21 kGE 2798 um2, CVA6 210 kGE 0.028 mm2, with caches 904 kGE 0.120 mm2
+power at the density of hbf_rd_lane (measured 16.76 mW busy, 11.22 idle at 1 GHz), no clock gating, RAM not counted: 55 mW a macro, 0.49 W a die, 0.99 W = 0.09 % of 1,140 W
+== 9. programmable vector unit: Spatz clusters of 2 cores x 4 FPUs, 128 KiB
+a cluster 0.37 mm2; 32 GFLOPS FP32, 64 BF16 at 1 GHz; sixteen on a die 5.9 mm2 = 0.69 %; the package 32 clusters: 1.02 TFLOPS FP32, 2.05 BF16, at most 5.2 W (15.7 GFLOPS at 95.7 GFLOPS/W in 12 nm, published)
+softmax in the vector units: 31 K scores per token and layer; M4 needs 128 heads x 2,048 = 262 K, 9 times as many
+== 10. lost pages, block map, other small things
+M4: a lost page costs the step again, 130 ms, and rewriting its 4 MiB block, 102 ms, every 107 s: 0.22 %
+V4.1F: a lost page costs the step again, 26 ms, and rewriting its 4 MiB block, 102 ms, every 113 s: 0.11 %
+block map: 8,192 blocks x 6 bits = 49 Kbit a channel = 0.0021 mm2, 64 channels 0.14 mm2; one spare of 64 blocks of a plane = 1.6 % of the capacity; M4 fills 71 % of 2.2 TB
+operands of 128 tokens for one product: 128 x 7,168 bytes = 918 kB, wanted by 22.5 tiles at once: multicast saves a factor of 22
+tile address: 288 GB / 64 ports = 4.5 GB = 21 bits of 4 KiB blocks; the package needs 6 more = 27 bits, attn_tile has HA_W = 21
+counter messages: 12 waits x 12 clusters x 18 controllers x 1,520 layers/s = 3.9 M/s; step record and batch table: 64 B + 1,024 x 8 B = 8 KB a step
+draft model of M4: 7 passes x 5 layers = 35 short layers in the 4.4 ms after the last layer
+refresh with read disturb keeps 20 to 83 of the 2,048 planes of a stack busy with programming at tPROG = 100 us (assumed) = 1.0 to 4.1 %

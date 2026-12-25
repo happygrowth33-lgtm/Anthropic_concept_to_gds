@@ -1,0 +1,90 @@
+format = 1
+
+[model]
+name = "Inkling-2-Mini"
+date = "2026-12"
+hidden = 2304
+vocab = 201024
+context = 1048576
+layers = "(window*5 full)*3 window*2 window8*3 full8"                    # the last four layers keep 8-bit experts
+loop = { from = 6, to = 17, times = 3, as = { window = "window_later", full = "full_later" } }   # every pass keeps its own keys and values
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 128
+choices = 8
+input = 2304
+width = 1152
+shared = 0
+weight = "fp4_16"
+act = "fp4"                         # trained with 4-bit weights and activations
+function = "situ"
+router = "sigmoid"
+router_bias = false
+router_norm = true
+router_scale = 8.0
+
+[residual]
+kind = "blocks"
+blocks = 4
+
+[layer.window]
+attention = { kind = "gqa", heads = 24, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "window", count = 1024 }], bias = true, sink = true }
+experts = true
+vec = { mix = 26624 }                # four short convolutions of four taps
+once = 39936.0
+
+[layer.window8]
+attention = { kind = "gqa", heads = 24, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "window", count = 1024 }], bias = true, sink = true }
+experts = true
+moe = { weight = "mxfp8", act = "fp8" }
+vec = { mix = 26624 }                # four short convolutions of four taps
+once = 39936.0
+
+[layer.full]
+attention = { kind = "gqa", heads = 24, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "all" }], bias = true, sink = true }
+experts = true
+vec = { mix = 26624 }                # four short convolutions of four taps
+once = 39936.0
+
+[layer.full8]
+attention = { kind = "gqa", heads = 24, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "all" }], bias = true, sink = true }
+experts = true
+moe = { weight = "mxfp8", act = "fp8" }
+vec = { mix = 26624 }                # four short convolutions of four taps
+once = 39936.0
+
+# Later passes start again from the state before the loop. Queries, keys, values and the input of the experts each take a message of the pass before through a gate of rank 64.
+[layer.window_later]
+attention = { kind = "gqa", heads = 24, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "window", count = 1024 }], bias = true, sink = true }
+experts = true
+matrix = [{ n = "message_down", i = 4608, o = 64, w = "bf16", a = "bf16", x = 4 }, { n = "message_up", i = 64, o = 4608, w = "bf16", a = "bf16", x = 4 }]
+vec = { norm = 18432, act = 18432, mix = 118784 }
+once = 39936.0
+
+[layer.full_later]
+attention = { kind = "gqa", heads = 24, kv = 8, dim = 128, qk_norm = 1, gate = "full", reads = [{ from = "all" }], bias = true, sink = true }
+experts = true
+matrix = [{ n = "message_down", i = 4608, o = 64, w = "bf16", a = "bf16", x = 4 }, { n = "message_up", i = 64, o = 4608, w = "bf16", a = "bf16", x = 4 }]
+vec = { norm = 18432, act = 18432, mix = 118784 }
+once = 39936.0
+
+[draft]
+kind = "block"
+layers = 3
+tokens = 7
+accept = { }
+
+[firmware]                          # defaults of the configuration class; the checkpoint's own file wins
+norm_eps = 1.0e-06
+
+[published]
+total_b = 26
+active_b = 3.5
+
+[source]
+shape = "https://github.com/vllm-project/vllm, recipes/models/thinkingmachines/Inkling-2-Mini.yaml; transformers 5.27.1, inkling2_loop defaults"
+assumed = ["month of release"]

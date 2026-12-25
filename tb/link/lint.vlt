@@ -1,0 +1,16 @@
+`verilator_config
+// The open link core is used unmodified; its own authors switch these off for it.
+lint_off -file "*/third_party/*"
+lint_off -rule WIDTHCONCAT -file "*/third_party/*"
+// The assertions of the bench look at the reset on the clock edge.
+lint_off -rule SYNCASYNCNET -file "*/tb/link/*"
+// Built once and used by every instance: the generated code would be 100 MB otherwise.
+no_inline -module "AOU_RX_GRANULE_STORE"
+no_inline -module "AOU_CORE_RP"
+no_inline -module "AOU_CORE_TOP"
+no_inline -module "AOU_TX_CORE"
+no_inline -module "AOU_RX_CORE"
+no_inline -module "AOU_TX_AXI_BUFFER"
+no_inline -module "AOU_FIFO_RP"
+no_inline -module "AOU_AXI_SPLIT_TR"
+no_inline -module "AOU_SYNC_FIFO_NS1M"

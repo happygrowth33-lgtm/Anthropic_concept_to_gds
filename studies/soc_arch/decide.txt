@@ -1,0 +1,21 @@
+geometric mean of tokens/s against the first line, in brackets models with 0.9 or more of the flash; 8K, 32K, 114K, 294K tokens; then the models that change most at 114K
+study's proposal, mixing BF16                                        +2.4 ( 9)   +2.2 ( 4)   +1.4 ( 7)   +1.1 ( 8) | glm-5.3-flash 0.55->0.62, qwen3.8-flash-next 0.71->0.75, ling-3.0-flash 0.27->0.29, inkling-2-mini 0.09->0.09
+F: 88 tiles, 24 clusters, ring link 224, else as the study           +0.0 ( 8)   +0.0 ( 4)   +0.0 ( 7)   +0.0 ( 7) | 
+F, 92 tiles as 4 per half                                            +0.4 ( 8)   +0.5 ( 4)   +0.4 ( 7)   +0.4 ( 7) | longcat-flash 0.12->0.12, kimi-k2.7 0.34->0.34, kimi-k3 0.41->0.41, nemotron-3-ultra 0.42->0.43
+F, ring link 1,536 bits (192)                                        -0.0 ( 8)   -0.0 ( 4)   -0.0 ( 7)   +0.0 ( 7) | 
+F, ring link 2,048 bits (256)                                        +0.0 ( 8)   +0.0 ( 4)   +0.0 ( 7)   +0.0 ( 7) | 
+F, slow corner 824 MHz: link of 1,792 bits 184                       -0.0 ( 8)   -0.0 ( 4)   -0.1 ( 7)   -0.1 ( 7) | kimi-k2.7 0.34->0.34
+F, HBM pieces of 512 bytes                                           -2.0 ( 6)   -1.5 ( 3)   -1.2 ( 5)   -0.3 ( 7) | glm-5.4 0.95->0.85, glm-5.3 0.93->0.84, deepseek-v3.2 0.88->0.82, mistral-large-4 0.97->0.92
+F, HBM blocks of 4 KiB                                               -2.7 ( 5)   -4.5 ( 2)   -3.3 ( 3)   -1.7 ( 5) | glm-5.4 0.95->0.72, glm-5.3 0.93->0.71, deepseek-v3.2 0.88->0.74, mistral-large-4 0.97->0.85
+F, attention unit one score per cycle and 4 rows                     -0.5 ( 8)   -0.9 ( 4)   -1.1 ( 7)   -0.5 ( 7) | gpt-oss-120b 0.19->0.15, muse-spark-open 0.60->0.53
+F, two scores                                                        +0.0 ( 8)   +0.0 ( 4)   +0.0 ( 7)   +0.0 ( 7) | 
+F, one list of keys                                                  -4.3 ( 7)   -6.9 ( 4)   -9.5 ( 7)   -8.6 ( 7) | inkling-2-mini 0.09->0.06, beam-1.0 0.45->0.32, llama-4-maverick 0.41->0.29, minimax-m2 0.30->0.22
+F, two lists of keys                                                 -0.9 ( 7)   -1.9 ( 4)   -2.7 ( 7)   -2.3 ( 7) | qwen3-235b 0.30->0.25, qwen3.5-397b 0.40->0.36, beam-1.0 0.45->0.41, inkling-2-mini 0.09->0.08
+F, 32 clusters                                                       +2.1 ( 9)   +1.7 ( 4)   +0.9 ( 7)   +0.7 ( 7) | glm-5.3-flash 0.55->0.62, qwen3.8-flash-next 0.71->0.75, inkling-2-mini 0.09->0.09, ling-3.0-flash 0.27->0.28
+F, 16 clusters                                                       -3.8 ( 7)   -3.2 ( 3)   -2.1 ( 7)   -1.3 ( 7) | glm-5.3-flash 0.55->0.45, qwen3.8-flash-next 0.71->0.62, inkling-2-mini 0.09->0.08, deepseek-v4-flash 0.66->0.61
+F, index on FP4 tiles (FP4 0.93, FP8 0.47) or FP8 tiles              -0.1 ( 8)   -0.1 ( 4)   -0.4 ( 7)   -0.5 ( 5) | minimax-m3 0.85->0.81, step-5-preview 0.87->0.83, qwen3.8-flash-next 0.71->0.69
+F, index only on FP4 tiles                                           -0.1 ( 8)   -2.1 ( 4)   -6.1 ( 4)   -9.4 ( 2) | deepseek-v3.2 0.88->0.43, dots3-note 0.60->0.31, glm-5.3 0.93->0.78, glm-5.4 0.95->0.83
+F, index only on FP4 tiles, FP8 keys and queries as FP4              -0.1 ( 8)   +0.2 ( 4)   -2.3 ( 7)   -5.1 ( 5) | dots3-note 0.60->0.47, deepseek-v3.2 0.88->0.70, deepseek-v4-flash 0.66->0.58, minimax-m3 0.85->0.81
+F, not joined                                                       -16.1 ( 6)  -12.8 ( 4)   -3.7 ( 7)   -3.0 ( 7) | glm-5.3-flash 0.55->0.40, nemotron-3-ultra 0.42->0.31, deepseek-v4-flash 0.66->0.54, gpt-oss-120b 0.19->0.16
+F, ring not first                                                    -7.3 ( 8)  -11.8 ( 4)  -15.0 ( 5)  -11.5 ( 5) | gpt-oss-120b 0.19->0.11, qwen3-235b 0.30->0.19, inkling-2-mini 0.09->0.05, minimax-m2 0.30->0.19
+F, rows8 = 32                                                        +6.2 (11)   +5.0 ( 6)   +1.6 ( 7)   +1.4 ( 9) | deepseek-v4-flash 0.66->0.78, glm-5.3-flash 0.55->0.61, dots3-note 0.60->0.64, qwen3.5-397b 0.40->0.43

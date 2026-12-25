@@ -1,0 +1,998 @@
+"""hbf_boot with the core dies: starts, stops, loss of power and resets at any moment, damaged pages, bad blocks, planes
+that do not answer. What a start may find is worked out by class Life from the operations seen at the pins."""
+import os
+import random
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer, ValueChange
+from cocotb.utils import get_sim_time
+
+import ref
+import ref_boot as rb
+
+P = {k: int(v) for k, v in (p.split("=") for p in os.environ["HBF_PARAMS"].split(",") if p)}
+SZ = rb.Sizes(P.get("PL_LG", 4), P.get("BLK_LG", 3), P.get("LB_W", 3), P.get("SPARES", 2), P.get("TP_LG", 3))
+LIMIT, AGE_LG = 20000, P.get("AGE_LG", 40)
+SEED = int(os.environ.get("SEED", "1").split("-")[0])
+LOOK, POKE, MARK, DEAD, KILL, NEED, WIPE, FORGET = range(8)
+OLDER, REBUILT, FOREIGN, BLOCK, UNSAVED, SILENT, GIVEN_UP = range(1, 8)
+NEWDEV, LOST, KEPT, WARM, FROM_MARKS = range(1, 6)
+ONES = (1 << 576) - 1
+CFG = dict(cfg_tr=100, cfg_tprog=300, cfg_ters=600, cfg_rber=0, cfg_trst_up=300, cfg_trst=50, cfg_shift_pm=0, cfg_shift_max=3, cfg_pfail_pm=0,
+           cfg_stall_pm=0, cfg_fbad_pm=0, bk_valid=0, bk_op=0, bk_page=0, bk_beat=0, bk_data=0, cfg_mute=0, cfg_deaf=0, cfg_ram=0, cfg_slow=0,
+           cfg_warm=0, stop_req=0, quiet=1, dirty=0, cfg_max_lvl=3, cfg_walk=20, cfg_ev_pm=0, cfg_wr_pm=0, cfg_rd_pm=0, cfg_hot=SZ.nt, cfg_lend=1)
+renews = cocotb.test(skip=AGE_LG >= 30)         # copies are renewed all the time: only tests that do not count them
+counts = cocotb.test(skip=AGE_LG < 30)
+
+
+class Bench:
+    def __init__(self, dut, seed=1, **cfg):
+        self.d, self.rng, self.cfg, self.num = dut, random.Random(1000 * SEED + seed), {**CFG, **cfg}, 0
+
+    async def start(self, power=True):
+        d = self.d
+        self.set(**self.cfg)
+        d.rst_n.value, d.pwr_n.value = 0, 1
+        self.clock = cocotb.start_soon(Clock(d.clk, 1, "ns").start())
+        await Timer(2, "ns")
+        await FallingEdge(d.clk)
+        d.pwr_n.value = 0
+        await self.tick(4)
+        await self.fresh()
+        self.e0, self.ev0 = [int(d.t_erases[j].value) for j in range(SZ.nt)], int(d.ev_n.value)
+        if power:
+            await self.power_on()
+        return self
+
+    # -------------------------------------------------------- time and wires
+    def set(self, **cfg):
+        for k, v in cfg.items():
+            getattr(self.d, k).value = v
+
+    async def tick(self, n=1):
+        if n > 3:                               # most of the way in one step, then to the edge
+            await Timer(1000 * int(n) - 750, "ps")
+            n = 1
+        for _ in range(n):
+            await FallingEdge(self.d.clk)
+
+    async def until(self, sig, value=1, limit=4_000_000):
+        s, t = getattr(self.d, sig), get_sim_time("ns")
+        end = Timer(limit, "ns")
+        while int(s.value) != value:
+            assert sig == "fatal" or not int(self.d.fatal.value), "fatal"
+            r = await First(ValueChange(s), end, *([] if sig == "fatal" else [RisingEdge(self.d.fatal)]))
+            assert r is not end, f"{sig} does not become {value}"
+        await self.tick()
+        return get_sim_time("ns") - t
+
+    async def ops(self, n, limit=400_000):
+        """Until n more erases and programs of table blocks have been taken; False if they do not come."""
+        d, end = self.d, Timer(limit, "ns")
+        last = int(d.n_erase.value) + int(d.n_prog.value) + n
+        while int(d.n_erase.value) + int(d.n_prog.value) < last:
+            if await First(ValueChange(d.n_erase), ValueChange(d.n_prog), end) is end:
+                return False
+        await self.tick()
+        return True
+
+    def events(self):
+        """[(code, page)] since the last call."""
+        d, n = self.d, int(self.d.ev_n.value)
+        assert n - self.ev0 <= 256
+        out = []
+        for i in range(self.ev0, n):
+            e = int(d.ev_q[i % 256].value)
+            code, page = e >> 36 & 15, e & 0x7FFFFF
+            assert e >> 40 == 9 and e >> 30 & 0x3F == 0 and e >> 23 & 127 == (SZ.t if code == BLOCK else 0), hex(e)
+            out.append((code, page))
+        self.ev0 = n
+        return out
+
+    # -------------------------------------------------------- the array, by the back door of the core dies
+    async def bk(self, op, page, data=0, beat=0):
+        d = self.d
+        d.bk_valid.value, d.bk_op.value, d.bk_page.value, d.bk_beat.value, d.bk_data.value = 1, op, page, beat, data
+        await self.tick()
+        d.bk_valid.value = 0
+        return int(d.bk_q.value), int(d.bk_next.value)
+
+    async def fresh(self):
+        """As delivered. The back door works while the dies have power and the base die is in reset."""
+        self.d.pwr_n.value = 1
+        await self.tick(2)
+        for p in range(SZ.np):
+            for b in range(SZ.t + 1):
+                for op in (FORGET, MARK, DEAD):
+                    await self.bk(op, SZ.page(b, 0, p))
+        for j in range(SZ.nt):
+            for pg in range(1 << SZ.blk_lg):
+                await self.bk(KILL, SZ.page(SZ.t, pg, j))
+                await self.bk(NEED, SZ.page(SZ.t, pg, j))
+        self.d.pwr_n.value = 0
+        await self.tick(3)
+
+    async def factory(self, share):
+        """Marks blocks at random; then the base die starts."""
+        self.d.rst_n.value, self.d.pwr_n.value = 0, 1
+        await self.tick(2)
+        marks = {p: {b for b in range(SZ.t + 1) if self.rng.random() < share} for p in range(SZ.np)}
+        for p, bad in marks.items():
+            for b in bad:
+                await self.bk(MARK, SZ.page(b, 0, p), 1)
+        self.d.rst_n.value = 1
+        return marks
+
+    async def page_cells(self, page, words=64):
+        out = []
+        for k in range((words + 1) // 2):
+            q, _ = await self.bk(LOOK, page, beat=k)
+            out += [q & ONES, q >> 576]
+        return out[:words]
+
+    async def copies(self):
+        """{plane: (number, stopped)} for all blocks whose page D begins with a clean mark."""
+        out = {}
+        for j in range(SZ.nt):
+            c, = await self.page_cells(SZ.page(SZ.t, SZ.d, j), 1)
+            m = (c ^ rb.pattern(SZ.d, 0)) & (1 << 512) - 1
+            num, stopped = m >> 416 & 0xFFFFFFFF, m >> 448 & 1
+            if m == SZ.mark(num, stopped, m >> 384 & 0xFFFFFFFF):
+                out[j] = (num, stopped)
+        return out
+
+    async def check_copy(self, plane, tables, num, stopped):
+        """The copy cell by cell; `tables` without the entries of the table blocks, their erases are counted at the pins."""
+        t = {p: (m, list(y)) for p, (m, y) in tables.items()}
+        for j in range(SZ.nt):
+            y = self.table_block(j, tables)
+            if y["state"] == rb.TABLE:
+                t[j][1][SZ.t] = rb.pack({**y, "pec": self.erases(j)}, rb.PHY)
+        want = rb.cells_of(SZ, rb.entries_of(SZ, t), num, stopped)
+        for pg in range(SZ.d + 1):
+            assert await self.page_cells(SZ.page(SZ.t, pg, plane)) == want[64 * pg:64 * pg + 64], f"page {pg} of the copy on plane {plane}"
+
+    def erases(self, plane):
+        return int(self.d.t_erases[plane].value) - self.e0[plane]
+
+    # -------------------------------------------------------- power, reset, stop
+    async def power_on(self):
+        self.d.pwr_n.value = 1
+        self.d.rst_n.value = 1
+        await self.tick()
+
+    async def power_off(self, n=10):
+        self.d.pwr_n.value = 0
+        self.d.rst_n.value = 0
+        self.d.stop_req.value = 0
+        await self.tick(n)
+
+    async def reset(self, n=5):
+        """Of the base die alone."""
+        self.d.rst_n.value = 0
+        self.d.stop_req.value = 0
+        await self.tick(n)
+        self.d.rst_n.value = 1
+        await self.tick()
+
+    async def cycle(self):
+        """Loss of power and a start; how it went."""
+        await self.power_off()
+        await self.power_on()
+        await self.until("run")
+        return int(self.d.st_start.value)
+
+    async def stop(self):
+        self.d.stop_req.value = 1
+        await self.until("shst", 2)
+
+    async def go_on(self):
+        self.d.stop_req.value = 0
+        await self.until("run")
+
+    async def saved(self, n):
+        """Waits for n more copies."""
+        self.num += n
+        await self.until("st_copy", self.num)
+
+    # -------------------------------------------------------- tables of hbf_blk
+    def tables(self):
+        m, y = self.d.map_m, self.d.phy_m
+        return {p: ([int(m[b << SZ.pl_lg | p].value) & (1 << 31) - 1 for b in range(SZ.h)],
+                    [int(y[b << SZ.pl_lg | p].value) for b in range(SZ.t + 1)]) for p in range(SZ.np)}
+
+    def put_tables(self, t):
+        for p, (m, y) in t.items():
+            for b, x in enumerate(m):
+                self.d.map_m[b << SZ.pl_lg | p].value = x
+            for b, x in enumerate(y[:SZ.t]):
+                self.d.phy_m[b << SZ.pl_lg | p].value = x
+
+    def used(self, busy=False):
+        """Tables after a while of service: blocks moved, worn, bad, retired, writes that failed or were given up.
+        busy: also what a reset leaves behind when it cuts a write or an exchange of two blocks short."""
+        rng, out = self.rng, {}
+        for p, (m, y) in self.tables().items():
+            y = [rb.unpack(x, rb.PHY) for x in y]
+            m = [rb.unpack(x, rb.MAP) for x in m]
+            for b in range(SZ.t):
+                if y[b]["state"] != rb.BAD:
+                    y[b].update(state=rb.FREE, pec=min(65535, y[b]["pec"] + rng.randrange(9)), reads=rng.getrandbits(20), lost=rng.randrange(4))
+                    if rng.random() < 0.03:
+                        y[b]["state"] = rb.BAD
+            free = [b for b in range(SZ.t) if y[b]["state"] == rb.FREE]
+            rng.shuffle(free)
+            for h in range(SZ.h):
+                if m[h]["retired"] or not free:
+                    m[h] = dict(blank=rng.randrange(2), retired=1, phys=rng.getrandbits(7))
+                    continue
+                m[h] = dict(phys=free.pop(), next=rng.randrange(1025), blank=rng.randrange(2), failed=int(rng.random() < 0.2),
+                            over=int(rng.random() < 0.1), busy=int(busy and rng.random() < 0.3), old=rng.getrandbits(7))
+                # a block whose program has failed stays with the block of the host until page 0 is written again
+                y[m[h]["phys"]]["state"] = rb.BAD if m[h]["failed"] and rng.random() < 0.7 else rb.USED
+                if len(free) > SZ.h - h - 1 and rng.random() < 0.3:
+                    m[h].update(keep=1, old=free.pop())
+                    y[m[h]["old"]]["state"] = rb.USED
+            sound = [h for h in range(SZ.h) if not m[h].get("retired")]
+            if len(sound) > 2 and rng.random() < 0.3:               # no block at the moment
+                m[sound[0]].update(blank=1, failed=1, phys=127)
+            if busy and len(sound) > 2 and rng.random() < 0.3:      # an exchange, cut in two
+                m[sound[2]]["phys"] = m[sound[1]]["phys"]
+            out[p] = ([rb.pack(x, rb.MAP) for x in m], [rb.pack(x, rb.PHY) for x in y])
+        self.put_tables(out)
+        return out
+
+    async def service(self, busy=False):
+        """Some time of service, with news that hbf_blk reports."""
+        t = self.used(busy)
+        self.d.dirty.value = 1
+        await self.tick()
+        self.d.dirty.value = 0
+        return t
+
+    def table_block(self, plane, tables=None):
+        return rb.unpack((tables or self.tables())[plane][1][SZ.t], rb.PHY)
+
+
+def difference(got, want, table_blocks=False):
+    if not table_blocks:
+        got, want = rb.without_table_blocks(SZ, got), rb.without_table_blocks(SZ, want)
+    for p in want:
+        for name, g, w in zip(("map", "phy"), got[p], want[p]):
+            fields = rb.MAP if name == "map" else rb.PHY
+            for b, (x, y) in enumerate(zip(g, w)):
+                if x != y:
+                    return f"{name} of block {b}, plane {p}: {rb.unpack(x, fields)} instead of {rb.unpack(y, fields)}"
+    return ""
+
+
+def same(got, want, what, table_blocks=False):
+    diff = difference(got, want, table_blocks)
+    assert not diff, f"{what}: {diff}"
+
+
+class Life:
+    """Keeps count of the copies that are complete and of the tables they hold, and says what a start has to find."""
+
+    def __init__(self, b, marks=None):
+        self.b, self.marks = b, marks or {p: set() for p in range(SZ.np)}
+        self.versions, self.copies = [], {}     # copies[number] = (first version, last version, stopped)
+        self.since = 0                          # version when the last copy was complete: the next one is newer
+        self.marked, self.found, self.newest, self.hot, self.held = 0, 0, 0, False, False
+        self.pending, self.undone, self.tally, self.told = None, None, {}, []
+        self.tasks = [cocotb.start_soon(f()) for f in (self.watch_copies, self.watch_run, self.watch_own)]
+
+    def end(self):
+        for t in self.tasks:
+            t.cancel()
+
+    async def watch_copies(self):
+        d = self.b.d
+        while True:
+            await ValueChange(d.st_copy)
+            num, n = int(d.st_copy.value), int(d.n_mark.value)
+            if not num:
+                continue
+            if n == self.marked:                # nothing was written: this is what the start has found
+                self.found = num
+            else:
+                self.marked = n
+                self.copies[num] = (self.since, len(self.versions) - 1, int(d.shst.value) == 1)
+                self.since = len(self.versions) - 1
+
+    async def watch_run(self):                  # from now on writes may change the contents
+        while True:
+            await RisingEdge(self.b.d.run)
+            self.hot = True
+
+    async def watch_own(self):                  # the stop has got as far as that: nothing changes any more
+        while True:
+            await RisingEdge(self.b.d.own)
+            if int(self.b.d.shst.value) == 1:
+                self.hot = False
+
+    async def service(self, **kw):
+        self.versions.append(await self.b.service(**kw))
+
+    def cut(self, warm):
+        """Call it at the moment of the loss of power or of the reset."""
+        d = self.b.d
+        self.held = warm and int(d.cold.value) == 0
+        self.was_hot, self.newest = self.hot, max(self.copies, default=0)
+        self.pending = (self.since, len(self.versions) - 1, int(d.shst.value) == 1) if int(d.n_mark.value) != self.marked else None
+        self.found = 0
+        if self.held:                           # the RAM as it is now
+            self.ram = self.b.tables()
+        else:
+            self.undone = None
+        self.note(f"{'reset' if warm else 'power lost'}: complete {self.copies}, pending {self.pending}, shst {int(d.shst.value)}, run {int(d.run.value)}")
+
+    def note(self, text):
+        if os.environ.get("NOTES"):
+            self.b.d._log.info(text)
+
+    async def lose_power(self, n=10):
+        self.cut(False)
+        await self.b.power_off(n)
+        self.marked = 0
+        await self.b.power_on()
+
+    async def reset(self):
+        self.cut(True)
+        self.marked = int(self.b.d.n_mark.value)
+        await self.b.reset()
+
+    async def started(self):
+        """Waits for run and looks at what the start has made of it."""
+        b, d = self.b, self.b.d
+        await b.until("run")
+        st, got = int(d.st_start.value), b.tables()
+        self.note(f"start {st}, found {self.found}, in the array {await b.copies()}")
+        if self.held:
+            assert st == (self.undone or WARM), st
+            same(got, self.ram, "no loss of power")
+        else:
+            assert self.found >= self.newest, f"copy {self.found} found, but {self.newest} was complete"
+            if self.found > self.newest:
+                assert self.pending, "a copy that nobody has written"
+                self.copies[self.found] = self.pending
+            if not self.found:
+                assert st in (NEWDEV, FROM_MARKS), st
+                same(got, rb.new_tables(SZ, self.marks), "tables from the factory marks")
+            else:
+                first, last, stopped = self.copies[self.found]
+                assert st == (KEPT if stopped else LOST), (st, self.found, stopped)
+                if stopped:
+                    assert not self.was_hot, "contents were changed after the stop"
+                    same(got, self.versions[last], "kept")
+                else:
+                    diffs = [difference(got, rb.blanked(SZ, self.versions[v])) for v in range(max(first, 0), last + 1)]
+                    if len(diffs) == 1:
+                        assert not diffs[0], "given up: " + diffs[0]
+                    elif all(diffs):            # changed while it was being saved: at least what was bad before is bad
+                        for p, (_, y) in got.items():
+                            for k in range(SZ.t):
+                                old, new, now = (rb.unpack(z[p][1][k], rb.PHY)["state"] == rb.BAD for z in
+                                                 (self.versions[max(first, 0)], self.versions[last], got))
+                                assert old <= now <= new, f"block {k} of plane {p}: bad {old}, {new}, found {now}"
+        self.undone = None if int(d.run.value) else st
+        self.versions.append(got)
+        self.since = len(self.versions) - 1
+        self.tally[st] = self.tally.get(st, 0) + 1
+        self.told += b.events()
+        for j, (num, stopped) in (await b.copies()).items():
+            assert not stopped or (BLOCK, j) in self.told, f"copy {num} of a stop on plane {j} could be believed later"
+        return st
+
+
+# ================================================================ one thing after the other
+@counts
+async def first_start(dut):
+    """New device with factory marks: tables, nothing written before run, then two copies bit by bit, no event."""
+    for seed, share in enumerate((0.0, 0.03, 0.25)):
+        b = await Bench(dut, seed).start(power=False)
+        marks = await b.factory(share)
+        for j in (0, 2):                                    # at least two good table blocks
+            await b.bk(MARK, SZ.page(SZ.t, 0, j))
+            marks[j].discard(SZ.t)
+        t = await b.until("run")
+        assert int(dut.st_start.value) == NEWDEV and int(dut.st_copy.value) == 0 and int(dut.n_prog.value) == int(dut.n_erase.value) == 0
+        got = b.tables()
+        same(got, rb.new_tables(SZ, marks), "first start", True)
+        await b.saved(2)
+        await b.tick(2000)
+        assert int(dut.st_copy.value) == 2 and b.events() == []
+        same(b.tables(), got, "a copy changes nothing", True)
+        cop = await b.copies()
+        assert sorted(cop.values()) == [(1, 0), (2, 0)] and len({j // 2 for j in cop}) == 2, cop
+        await b.check_copy(max(cop, key=cop.get), got, 2, 0)
+        dut._log.info(f"{sum(map(len, marks.values()))} bad blocks, run after {t:.0f} ns, copies {cop}")
+
+
+@counts
+async def service(dut):
+    """Stop, power off, on: all is kept. Loss of power in service: contents given up, wear and bad blocks from the last copy."""
+    b = await Bench(dut, 3, cfg_stall_pm=100, cfg_slow=200, cfg_ev_pm=500, cfg_wr_pm=20, cfg_rd_pm=50).start()
+    await b.until("run")
+    times = {}
+    for turn in range(6):
+        await b.saved(2)
+        t = await b.service()
+        if turn != 4:                                       # else the stop comes at once
+            await b.saved(2)
+        await b.stop()
+        b.num = int(dut.st_copy.value) if turn == 4 else b.num + 1
+        assert int(dut.own.value) and not int(dut.run.value) and int(dut.st_copy.value) == b.num
+        stopped = b.tables()
+        same(stopped, t, "a stop changes nothing")
+        cop = await b.copies()
+        mine = [j for j in cop if cop[j] == (b.num, 1)]
+        assert len(mine) == 2 and mine[0] // 2 == mine[1] // 2 and sum(s for _, s in cop.values()) == 2, cop
+        assert all(b.table_block(j)["pec"] == b.erases(j) for j in range(SZ.nt)), "erases of the table blocks"
+        for j in mine:
+            await b.check_copy(j, stopped, b.num, 1)
+        if turn % 3 == 2:                                   # on again without loss of power
+            await b.go_on()
+        else:
+            await b.power_off()
+            await b.power_on()
+            times.setdefault("kept", await b.until("run"))
+            assert int(dut.st_start.value) == KEPT
+        b.num += 1
+        assert int(dut.st_copy.value) == b.num
+        same(b.tables(), stopped, "kept")
+        cop = await b.copies()
+        assert sum(s for _, s in cop.values()) == 0 and list(cop.values()).count((b.num, 0)) == 2, cop
+        assert b.events() == []
+        t = await b.service()                               # reported and saved ...
+        await b.saved(2)
+        n = {j: b.erases(j) for j in range(SZ.nt)}
+        b.used()                                            # ... and then changes that nobody saves
+        await b.power_off()
+        await b.power_on()
+        times.setdefault("given up", await b.until("run"))
+        assert int(dut.st_start.value) == LOST and int(dut.st_copy.value) == b.num
+        same(b.tables(), rb.blanked(SZ, t), "given up")
+        assert all(b.table_block(j)["pec"] == n[j] for j in range(SZ.nt)), "erases of the table blocks"
+        await b.until("ev_n", b.ev0 + 1)
+        assert b.events() == [(GIVEN_UP, 0)]
+    dut._log.info(f"copies {b.num}, from power-up to run {times} ns, since then {int(dut.n_wr.value)} programs and erases, {int(dut.n_rd.value)} reads")
+
+
+@counts
+async def warm(dut):
+    """Reset of the base die in service: the tables stay as they are, nothing is written before run."""
+    b = await Bench(dut, 4, cfg_slow=100).start()
+    await b.until("run")
+    for k in range(5):
+        if k % 2:
+            await b.until("st_copy", int(dut.st_copy.value) + 1)
+        t = b.used(busy=True)
+        await b.tick(3)                         # tables_ok has to get through to the registers that are always on
+        n = int(dut.n_mark.value), int(dut.n_erase.value)
+        await b.reset()
+        time = await b.until("run")
+        assert int(dut.st_start.value) == WARM
+        assert int(dut.n_mark.value) == n[0] and int(dut.n_erase.value) - n[1] <= 1, "written before run"
+        same(b.tables(), t, "warm")
+    assert b.events() == []
+    dut._log.info(f"run {time:.0f} ns after the reset")
+
+
+# ================================================================ loss of power at every step
+async def prepare(dut, seed, **cfg):
+    """A channel in service with both copies complete, and what is known about it."""
+    b = await Bench(dut, seed, **cfg).start(power=False)
+    life = Life(b)
+    await b.power_on()
+    await life.started()
+    await b.until("st_copy", 2)
+    return b, life
+
+
+async def rest(b):
+    """Until nothing is owed any more."""
+    while await b.ops(1, 6000):
+        pass
+    b.num = int(b.d.st_copy.value)
+
+
+@counts
+async def cuts(dut):
+    """Every erase and every program of every save, power cut at five points of each: what was promised is there, nothing
+    else is claimed. Scenes: first copies, copies after news, a stop, the start after a stop, and that start cut twice."""
+    b, life = await prepare(dut, 7)
+    tally = {}
+    for scene in os.environ.get("SCENES", "first news stop start twice").split():
+        done = [False] * 5                      # per fraction: the scene is over before the cut comes
+        for op in range(1, 16):
+            for f, part in enumerate((0.02, 0.3, 0.6, 0.93, 1.1)):
+                if done[f]:
+                    continue
+                if scene == "first":            # a new device again
+                    life.end()
+                    await b.power_off()
+                    await b.fresh()
+                    life = Life(b)
+                    await b.power_on()
+                    await life.started()
+                elif scene == "news":
+                    await rest(b)
+                    await life.service()
+                else:
+                    await rest(b)
+                    if scene == "stop":
+                        await life.service()
+                        await rest(b)
+                        dut.stop_req.value = 1
+                    else:
+                        await b.stop()
+                        await life.lose_power()
+                before = int(dut.n_erase.value)
+                over = not await b.ops(op, 30000)
+                if over or scene in ("start", "twice") and int(dut.run.value):
+                    done[f] = True
+                await b.tick(1 + part * (600 if int(dut.n_erase.value) != before else 300) + b.rng.randrange(8))
+                if scene == "stop" and int(dut.shst.value) == 2:
+                    tally[scene, "complete"] = tally.get((scene, "complete"), 0) + 1
+                await life.lose_power()
+                if scene == "twice":            # and once more during the start after it
+                    await b.ops(b.rng.randrange(1, 7), 9000)
+                    await b.tick(b.rng.randrange(1, 700))
+                    await life.lose_power()
+                st = await life.started()
+                tally[scene, st] = tally.get((scene, st), 0) + 1
+            if all(done):
+                break
+    codes = {c for c, _ in life.told + b.events()}
+    assert codes <= {GIVEN_UP, REBUILT}, codes
+    dut._log.info(f"starts after a cut: {tally}")
+    if "SCENES" in os.environ:
+        return
+    assert tally["news", LOST] > 25 and tally["stop", KEPT] > 5 and tally["stop", LOST] > 5 and tally["start", KEPT] > 5 and tally["start", LOST] > 5 and tally["twice", KEPT] > 3
+    life.end()
+
+
+async def live(dut, seed, turns, **cfg):
+    """Random life of a channel: writes, news, stops, resets and losses of power at any moment, also during a start."""
+    b = await Bench(dut, seed, **cfg).start(power=False)
+    marks = await b.factory(b.rng.choice((0, 0.04)))
+    for j in b.rng.sample(range(SZ.nt // 2), 3):            # three pairs of table blocks are good to begin with
+        for side in range(2):
+            await b.bk(MARK, SZ.page(SZ.t, 0, 2 * j + side))
+            marks[2 * j + side].discard(SZ.t)
+    life, rng = Life(b, marks), b.rng
+    t_boot = 30000
+    for turn in range(turns):
+        while rng.random() < 0.35:                          # never gets to run
+            if rng.random() < 0.5:
+                await b.ops(rng.randrange(1, 8), t_boot)
+                await b.tick(rng.randrange(1, 700))
+            else:
+                await b.tick(1 + int(t_boot * rng.random() ** 2))
+            await (life.reset() if rng.random() < 0.4 else life.lose_power(rng.choice((1, 10, 50))))
+        t0 = get_sim_time("ns")
+        await life.started()
+        t_boot = get_sim_time("ns") - t0 + 1000
+        for _ in range(rng.randrange(5)):                   # service
+            what = rng.random()
+            if what < 0.45:
+                await life.service(busy=rng.random() < 0.3)
+            elif what < 0.65:
+                await b.tick(rng.randrange(1, 9000))
+            else:
+                dut.stop_req.value = 1
+                if rng.random() < 0.3:                      # something else happens before it is over
+                    await b.tick(rng.randrange(1, 12000))
+                    break
+                await b.until("shst", 2)
+                if rng.random() < 0.5:
+                    break
+                await b.tick(rng.randrange(1, 300))
+                dut.stop_req.value = 0
+                if rng.random() < 0.3:
+                    await b.tick(rng.randrange(1, 9000))
+                    break
+                await b.until("run")
+        await (life.reset() if rng.random() < 0.3 else life.lose_power(rng.choice((1, 10, 50))))
+    await life.started()
+    n = {}
+    for c, _ in life.told + b.events():
+        n[c] = n.get(c, 0) + 1
+    dut._log.info(f"starts {life.tally}, events {n}, copies {len(life.copies)}, bad table blocks "
+                  f"{[j for j in range(SZ.nt) if b.table_block(j)['state'] == rb.BAD]}")
+    life.end()
+    return n
+
+
+@cocotb.test()
+async def life_1(dut):
+    """Random life, core dies without faults, neighbours that take their time."""
+    n = await live(dut, 11, 25, cfg_stall_pm=100, cfg_slow=100, cfg_ev_pm=300, cfg_wr_pm=20, cfg_rd_pm=50)
+    assert set(n) <= {GIVEN_UP, REBUILT}, n
+
+
+@cocotb.test()
+async def life_2(dut):
+    """Random life with raw errors and moved read levels."""
+    n = await live(dut, 12, 25, cfg_rber=round(1e-3 * 2**32), cfg_shift_pm=300, cfg_wr_pm=30, cfg_walk=200)
+    assert set(n) <= {GIVEN_UP, REBUILT}, n
+
+
+@cocotb.test()
+async def life_3(dut):
+    """Random life in which every 100th program or erase fails, until there may be no table block left."""
+    n = await live(dut, 13, 25, cfg_pfail_pm=10, cfg_ev_pm=300)
+    assert set(n) <= {GIVEN_UP, REBUILT, BLOCK}, n
+
+
+# ================================================================ damaged copies
+async def where(b, num):
+    """Planes that have copy num."""
+    return sorted(j for j, c in (await b.copies()).items() if c[0] == num)
+
+
+@counts
+async def damage(dut):
+    """Pages of copies that cannot be read any more: other plane, other copy, older tables, factory marks."""
+    b, life = await prepare(dut, 21)
+    life.end()
+    b.num = 2
+    t = b.tables()
+
+    async def again(kill, st, events, want, planes=()):
+        """Loses power, damages pages, starts, repairs them."""
+        await b.power_off(3)
+        dut.pwr_n.value = 1
+        await b.tick(2)
+        for pg, j in kill:
+            await b.bk(KILL, SZ.page(SZ.t, pg, j), 1)
+        await b.power_on()
+        await b.until("run")
+        got = int(dut.st_start.value)
+        assert got == st, (got, st, kill)
+        for pg, j in kill:
+            await b.bk(KILL, SZ.page(SZ.t, pg, j), 0)
+        same(b.tables(), want, f"after damage {kill}")
+        await b.tick(5)
+        assert b.events() == events, (kill, events)
+
+    for pg in range(SZ.d + 1):                              # the newest copy, on one plane: the one before it knows as much
+        old, t = t, await b.service()
+        await b.saved(2)
+        (j,), (k,) = await where(b, b.num), await where(b, b.num - 1)
+        await again([(pg, j)], LOST, [(OLDER, 0)] * (pg < SZ.d) + [(GIVEN_UP, 0)], rb.blanked(SZ, t))
+        await rest(b)
+        t = await b.service()
+        await b.saved(2)
+        old, t = t, await b.service()                       # both copies that know of the last news
+        await b.saved(2)
+        (j,), (k,) = await where(b, b.num), await where(b, b.num - 1)
+        await again([(pg, j), (pg, k)], LOST, [(OLDER, 0)] * 2 * (pg < SZ.d) + [(GIVEN_UP, 0)], rb.blanked(SZ, old))
+        await rest(b)
+        for both in (False, True):                          # the copy of a stop, on two planes
+            t = await b.service()
+            await b.saved(2)
+            await b.stop()
+            b.num += 1
+            j, k = await where(b, b.num)
+            if both:
+                await again([(pg, j), (pg, k)], LOST, [(OLDER, 0)] * (pg < SZ.d) + [(GIVEN_UP, 0)], rb.blanked(SZ, t))
+            else:
+                await again([(pg, j if pg else k)], KEPT, [], t)
+            await rest(b)
+    await b.stop()                                          # different pages on the two planes
+    b.num += 1
+    j, k = await where(b, b.num)
+    await again([(0, j), (SZ.d, k)] if SZ.d < 2 else [(0, j), (1, k)], LOST if SZ.d < 2 else KEPT,
+                [(OLDER, 0), (GIVEN_UP, 0)] if SZ.d < 2 else [], rb.blanked(SZ, t) if SZ.d < 2 else t)
+    await rest(b)
+    await b.stop()
+    everything = [(pg, j) for pg in range(SZ.d + 1) for j in range(SZ.nt)]
+    await again(everything, FROM_MARKS, [(REBUILT, 0)], rb.new_tables(SZ, {p: set() for p in range(SZ.np)}))
+
+
+@counts
+async def levels(dut):
+    """Pages that can only be read at one of the other levels; more levels than cfg_max_lvl are not tried."""
+    b, life = await prepare(dut, 22, cfg_rber=round(5e-4 * 2**32))
+    life.end()
+    for lvl in (1, 2, 3, 3):
+        t = await b.service()
+        await b.until("st_copy", int(dut.st_copy.value) + 2)
+        await b.stop()
+        num = int(dut.st_copy.value)
+        most = 3 if b.rng.random() < 0.5 else lvl
+        await b.power_off(3)
+        dut.pwr_n.value = 1
+        await b.tick(2)
+        for j in range(SZ.nt):
+            for pg in range(SZ.d + 1):
+                await b.bk(NEED, SZ.page(SZ.t, pg, j), lvl)
+        b.set(cfg_max_lvl=most)
+        await b.power_on()
+        await b.until("run")
+        assert int(dut.st_start.value) == KEPT and int(dut.st_copy.value) == num + 1
+        same(b.tables(), t, f"level {lvl}")
+        assert b.events() == []
+        for j in range(SZ.nt):
+            for pg in range(SZ.d + 1):
+                await b.bk(NEED, SZ.page(SZ.t, pg, j), 0)
+    await b.stop()
+    await b.power_off(3)
+    dut.pwr_n.value = 1
+    await b.tick(2)
+    n = len(await b.copies())
+    for j in range(SZ.nt):
+        for pg in range(SZ.d + 1):                          # of page D a single good word is enough, the others count in full
+            await b.bk(NEED, SZ.page(SZ.t, pg, j), 3)
+    b.set(cfg_max_lvl=2)
+    await b.power_on()
+    await b.until("run")
+    assert int(dut.st_start.value) == FROM_MARKS and b.events() == [(OLDER, 0)] * (n - 1) + [(REBUILT, 0)]
+
+
+# ================================================================ table blocks that fail
+@counts
+async def failing(dut):
+    """Table blocks that fail when they are erased; none left; none left when the copy of a stop has to go."""
+    b, life = await prepare(dut, 31)
+    life.end()
+    cop = await b.copies()
+    last = next(j for j in cop if cop[j][0] == 2)
+    dead = [j for j in range(SZ.nt) if j // 2 != last // 2]             # all but the pair with the newest copy
+    for j in dead:
+        await b.bk(DEAD, SZ.page(SZ.t, 0, j), 1)
+    t = await b.service()
+    while int(dut.st_copy.value) == 2 or sum(b.table_block(j)["state"] == rb.BAD for j in range(SZ.nt)):
+        if not await b.ops(1, 20000):
+            break
+    ev = b.events()
+    assert {p for c, p in ev if c == BLOCK} == set(dead) and len(ev) == len(dead), ev
+    (first,) = {j for j in await where(b, int(dut.st_copy.value))}
+    assert first // 2 == last // 2, "only one pair is left"
+    assert await b.cycle() == LOST
+    same(b.tables(), rb.blanked(SZ, t), "saved on the last pair")
+    assert {j for j in range(SZ.nt) if b.table_block(j)["state"] == rb.BAD} == set(dead)
+    b.events()
+    await rest(b)
+    t = await b.service()                                               # the stop and the start after it on the same pair
+    await b.stop()
+    assert await b.cycle() == KEPT
+    same(b.tables(), t, "kept on the last pair")
+    assert not any(s for _, s in (await b.copies()).values())
+    b.events()
+    for j in range(SZ.nt):                                              # nothing is left
+        await b.bk(DEAD, SZ.page(SZ.t, 0, j), 1)
+    await b.service()
+    await b.until("ev_n", b.ev0 + 3)
+    assert sorted(b.events()) == sorted([(BLOCK, last // 2 * 2), (BLOCK, last // 2 * 2 + 1), (UNSAVED, 0)])
+    await b.tick(3000)
+    assert int(dut.run.value) and b.events() == []                      # goes on without
+    await b.service()
+    await b.until("ev_n", b.ev0 + 1)
+    await b.stop()
+    await b.tick(5)
+    assert b.events() == [(UNSAVED, 0)] * 2
+    await b.go_on()
+
+    b, life = await prepare(dut, 32)                                    # the copy of the stop cannot be replaced
+    life.end()
+    await b.stop()
+    await b.power_off(3)
+    dut.pwr_n.value = 1
+    await b.tick(2)
+    for j in range(SZ.nt):
+        await b.bk(DEAD, SZ.page(SZ.t, 0, j), 1)
+    await b.power_on()
+    await b.until("fatal")
+    await b.tick(5)
+    ev = b.events()
+    assert ev[-1] == (UNSAVED, 0) and sorted(p for c, p in ev[:-1] if c == BLOCK) == list(range(SZ.nt)) and not int(dut.run.value), ev
+
+    b = await Bench(dut, 33).start(power=False)                         # bad from the factory, all of them
+    dut.rst_n.value, dut.pwr_n.value = 0, 1
+    await b.tick(2)
+    marks = {p: {SZ.t} if p < SZ.nt else set() for p in range(SZ.np)}
+    for p in range(SZ.nt):
+        await b.bk(MARK, SZ.page(SZ.t, 0, p), 1)
+    dut.rst_n.value = 1
+    await b.until("run")
+    same(b.tables(), rb.new_tables(SZ, marks), "no table block", True)
+    await b.tick(3000)
+    assert b.events() == [(UNSAVED, 0)] and int(dut.n_erase.value) == 0 and int(dut.n_prog.value) == 0
+    assert await b.cycle() == NEWDEV
+
+
+# ================================================================ core dies that do not answer
+@counts
+async def silent(dut):
+    """Planes that never answer, a core-die channel that never gets ready, a plane that stays busy during a stop."""
+    b, life = await prepare(dut, 41)
+    life.end()
+    t = await b.service()
+    await b.saved(4)
+    await b.stop()
+    num = int(dut.st_copy.value)
+    j, k = await where(b, num)
+    await b.power_off()                                     # one plane with the copy of the stop does not answer
+    b.set(cfg_mute=1 << j)
+    await b.power_on()
+    await b.until("run")
+    assert int(dut.st_start.value) == KEPT and int(dut.st_copy.value) == num + SZ.nt + 1
+    same(b.tables(), t, "kept, one plane silent")
+    b.set(cfg_mute=0)                                       # it is back, with its old copy
+    assert await b.cycle() == LOST
+    assert not any(s for _, s in (await b.copies()).values())
+    await b.stop()
+    num = int(dut.st_copy.value)
+    j, k = await where(b, num)
+    await b.power_off()                                     # both do not answer: a copy with a higher number is there before run
+    b.set(cfg_mute=1 << j | 1 << k)
+    b.events()
+    await b.power_on()
+    await b.until("run")
+    assert int(dut.st_start.value) == LOST and int(dut.st_copy.value) > num and b.events() == [(GIVEN_UP, 0)]
+    b.used()
+    b.set(cfg_mute=0)
+    assert await b.cycle() == LOST, "the copy of the stop was believed after a run"
+    b.events()
+    await b.power_off()                                     # none of the planes with tables
+    b.set(cfg_mute=(1 << SZ.nt) - 1)
+    await b.power_on()
+    await b.until("fatal")
+    await b.tick(3)
+    assert b.events() == [(UNSAVED, 0)] and not int(dut.run.value)
+    await b.power_off()
+    b.set(cfg_mute=0, cfg_deaf=2)                           # a channel
+    await b.power_on()
+    await b.until("fatal")
+    await b.tick(3)
+    assert b.events() == [(SILENT, 0)] and not int(dut.run.value) and int(dut.own.value)
+    await b.power_off()
+    b.set(cfg_deaf=0)
+    await b.power_on()
+    await b.until("run")
+    await rest(b)
+    b.set(cfg_mute=1 << SZ.nt)                              # nobody works with this plane, but it does not get idle
+    dut.stop_req.value = 1
+    assert await b.until("shst", 2) > LIMIT
+    b.set(cfg_mute=0)
+    assert await b.cycle() == KEPT
+    dut.stop_req.value = 1                                  # not quiet: the stop waits
+    dut.quiet.value = 0
+    await b.tick(3 * LIMIT)
+    assert int(dut.shst.value) == 1 and not int(dut.own.value)
+    dut.quiet.value = 1
+    await b.until("shst", 2)
+
+
+# ================================================================ what is found is not ours
+@counts
+async def foreign(dut):
+    """Tables of a device with other sizes: they are not used, and there is an event."""
+    for change in (dict(pl_lg=SZ.pl_lg + 1), dict(blk_lg=SZ.blk_lg + 1), dict(lb_w=SZ.lb_w - 1), dict(spares=SZ.spares + 1), {}):
+        b = await Bench(dut, 51).start(power=False)
+        d = dut
+        d.rst_n.value, d.pwr_n.value = 0, 1
+        await b.tick(2)
+        other = rb.Sizes(**{**dict(pl_lg=SZ.pl_lg, blk_lg=SZ.blk_lg, lb_w=SZ.lb_w, spares=SZ.spares), **change})
+        cells = rb.cells_of(other, [b.rng.getrandbits(39) for _ in range(other.entries)], 77, 0)
+        for j in (2, 5):
+            for pg in range(min(other.d + 1, 1 << SZ.blk_lg)):
+                for k in range(32):
+                    await b.bk(POKE, SZ.page(SZ.t, pg, j), cells[64 * pg + 2 * k] | cells[64 * pg + 2 * k + 1] << 576, k)
+        d.rst_n.value = 1
+        await b.until("run")
+        if change:
+            assert int(d.st_start.value) == FROM_MARKS and b.events() == [(FOREIGN, 0)] * 2 + [(REBUILT, 0)], change
+            same(b.tables(), rb.new_tables(SZ, {p: set() for p in range(SZ.np)}), "other sizes")
+        else:                                               # the same cells with our own sizes are a copy
+            assert int(d.st_start.value) == LOST and int(d.st_copy.value) == 77
+            assert b.events() == [(GIVEN_UP, 0)]
+
+
+@counts
+async def ram_lost(dut):
+    """The always-on logic says that the tables are still there, but they are not: a cold start after all."""
+    b, life = await prepare(dut, 61)
+    life.end()
+    for ram in (0, 1, 2, 0, 1, 2):
+        t = await b.service()
+        await b.until("st_copy", int(dut.st_copy.value) + 2)
+        stop = b.rng.random() < 0.5
+        if stop:
+            await b.stop()
+        b.events()
+        await b.power_off()
+        b.set(cfg_ram=ram, cfg_warm=1)
+        await b.power_off(3)
+        await b.power_on()
+        await b.until("run")
+        assert int(dut.st_start.value) == (KEPT if stop else LOST), ram
+        same(b.tables(), t if stop else rb.blanked(SZ, t), f"RAM lost, contents {ram}")
+        b.set(cfg_warm=0)
+
+
+# ================================================================ copies beside the traffic
+@counts
+async def lending(dut):
+    """The write path does not lend a plane for a long time; a stop comes meanwhile."""
+    b, life = await prepare(dut, 71, cfg_wr_pm=30, cfg_rd_pm=50, cfg_stall_pm=100)
+    life.end()
+    b.set(cfg_lend=0)
+    t = await b.service()
+    n = int(dut.n_erase.value)
+    await b.tick(3 * LIMIT)
+    assert int(dut.n_erase.value) == n and int(dut.st_copy.value) == 2 and b.events() == [] and int(dut.run.value)
+    b.set(cfg_lend=1)
+    await rest(b)
+    num = int(dut.st_copy.value)
+    assert num > 4
+    assert await b.cycle() == LOST
+    same(b.tables(), rb.blanked(SZ, t), "saved in the end")
+    b.set(cfg_lend=0)
+    await b.tick(500)
+    t = b.tables()
+    dut.stop_req.value = 1                                  # the wait ends first, then comes the stop
+    assert await b.until("shst", 2) < LIMIT + 9000
+    assert await b.cycle() == KEPT
+    same(b.tables(), t, "kept")
+    b.set(cfg_lend=1)
+    for wait in (100, 1000, 2500, 4000):                    # a stop at some moment of a copy
+        t = await b.service()
+        await b.tick(wait)
+        await b.stop()
+        assert await b.cycle() == KEPT
+        same(b.tables(), t, f"stop {wait} ns after news")
+
+
+@counts
+async def reset_before_run(dut):
+    """A reset during a cold start: the host still gets to know that the contents are gone."""
+    b, life = await prepare(dut, 81)
+    life.end()
+    for st in (LOST, KEPT, FROM_MARKS):
+        await b.service()
+        await rest(b)
+        if st == KEPT:
+            await b.stop()
+        await b.power_off()
+        if st == FROM_MARKS:
+            dut.pwr_n.value = 1
+            await b.tick(2)
+            for j in range(SZ.nt):
+                await b.bk(KILL, SZ.page(SZ.t, SZ.d, j), 1)
+        b.set(cfg_walk=5000)
+        await b.power_on()
+        await b.until("tables_ok")
+        await b.tick(3)
+        for _ in range(2):
+            await b.reset()
+            await b.tick(b.rng.randrange(500, 9000))
+        await b.reset()
+        await b.until("run")
+        assert int(dut.st_start.value) == st
+        await b.tick(3)
+        b.set(cfg_walk=20)
+        await b.reset()
+        await b.until("run")
+        assert int(dut.st_start.value) == WARM
+
+
+@renews
+async def renewed(dut):
+    """The newest copy is never older than 2**AGE_LG cycles and what its writing takes."""
+    b, life = await prepare(dut, 91, cfg_wr_pm=20)
+    await rest(b)
+    last, gaps = get_sim_time("ns"), []
+    for _ in range(6):
+        await ValueChange(dut.st_copy)
+        gaps.append(get_sim_time("ns") - last)
+        last += gaps[-1]
+    assert max(gaps[1:]) < (1 << AGE_LG) + 8000 and min(gaps[1:]) > (1 << AGE_LG), gaps
+    await life.lose_power()
+    await life.started()
+    assert life.tally[LOST] == 1 and life.told + b.events() == [(GIVEN_UP, 0)]
+    life.end()

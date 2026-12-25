@@ -1,0 +1,70 @@
+format = 1
+
+[model]
+name = "GLM-5.4"
+date = "2026-12"
+hidden = 6144
+vocab = 154880
+context = 1048576
+layers = "dense_own*3 reuse*3 (own reuse*3)*18"
+loop = { from = 26, to = 53, times = 2, as = { own = "second", reuse = "second" } }   # layers 27 to 54 run twice
+
+[formats]
+fixed = "mxfp8"
+kv = "fp8"
+
+[moe]
+experts = 256
+choices = 8
+input = 6144
+width = 2048
+shared = 2048
+weight = "mxfp8"
+weight_run = "fp4_32"               # a build with MXFP4 experts and FP8 for the rest is published (412 GB)
+build_fp4 = "Inferact/GLM-5.4-NVFP4"
+act = "fp8"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+router_scale = 2.5
+
+[layer.own]
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+experts = true
+
+[layer.reuse]                       # one index serves four layers
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+experts = true
+
+[layer.second]                      # second pass: one softmax over the entries that the first pass chose and stored, and over the last 128 tokens of its own
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }, { from = "window", count = 128 }] }
+experts = true
+grow = 0.0
+once = 73728.0
+
+[layer.dense_own]
+attention = { kind = "mla", heads = 64, q_rank = 2048, kv_rank = 512, nope = 192, rope = 64, value = 256, reads = [{ from = "select", count = 2048 }] }
+index = { heads = 32, dim = 128, every = 1, top = 2048, unit = 1, fmt = "fp8" }
+ffn = 12288
+
+[draft]
+kind = "mtp"
+layers = 1
+tokens = 5
+accept = { 1 = 1.84, 2 = 2.53, 3 = 2.98, 4 = 3.34, 5 = 3.60, 6 = 3.80, 7 = 3.92, 8 = 4.05 }
+
+[firmware]                          # as GLM-5.3
+norm_eps = 1.0e-05
+
+[published]
+checkpoint_gb = 780
+total_b = 744
+active_b = 40
+
+[source]
+shape = "https://github.com/zai-org/GLM-5, README and resources/model_54.png (26 layers, 28 twice, 24); sizes as GLM-5, https://arxiv.org/abs/2602.15763"
+recipe = "https://github.com/vllm-project/vllm, recipes/models/zai-org/GLM-5.4.yaml"
+accept = "InferenceX golden_al_distribution, glm-5.4-mxfp8, MTP"
+assumed = ["the gate at the end of a pass gives one number per token and is left out"]

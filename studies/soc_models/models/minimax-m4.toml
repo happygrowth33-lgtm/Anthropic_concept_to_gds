@@ -1,0 +1,57 @@
+format = 1
+
+[model]
+name = "MiniMax M4"
+date = "2026-12"
+hidden = 7168
+vocab = 200000
+context = 1048576
+layers = "dense*4 moe*64"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+attention = "fp8"                   # trained with FP8 keys, values and scores
+
+[moe]
+experts = 384
+choices = 4
+input = 7168
+width = 5120
+shared = 5120
+weight = "fp4_16"                  # E2M1, one E4M3 scale per 16
+act = "fp4"                        # trained with 4-bit activations
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.moe]
+attention = { kind = "shared", heads = 128, key = 256, value = 192, stored = 256, rope = 64, qk_norm = 1, reads = [{ from = "select", count = 2048, unit = 16 }] }
+index = { heads = 16, dim = 128, every = 4, top = 128, unit = 16, fmt = "fp4_16", weights = false, score = "max" }
+experts = true
+
+[layer.dense]
+attention = { kind = "shared", heads = 128, key = 256, value = 192, stored = 256, rope = 64, qk_norm = 1, reads = [{ from = "select", count = 2048, unit = 16 }] }
+index = { heads = 16, dim = 128, every = 4, top = 128, unit = 16, fmt = "fp4_16", weights = false, score = "max" }
+ffn = 5120
+
+[kv]                                # what stays in HBM; the full key/value blocks live in flash
+per_token = 1733
+fixed = 277.4e6
+
+[draft]
+kind = "block"
+layers = 5
+tokens = 7
+macs = 2770e6                       # five layers of 554e6 per token
+runs = 8                            # tokens per step that pass the draft
+accept = { 7 = 4.16 }
+
+[published]
+kv_note = "0.475 GB per request at 114.4K tokens, 0.787 GB at 294K"
+
+[source]
+shape = "https://arxiv.org/abs/2612.11484"
+memory = "https://arxiv.org/abs/2612.07395"
+assumed = ["vocab (as MiniMax M2)", "width of the four dense layers and of the draft layers", "4.16 accepted tokens at 7 drafted, taken from package_model.py"]

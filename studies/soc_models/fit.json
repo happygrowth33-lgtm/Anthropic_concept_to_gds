@@ -1,0 +1,889 @@
+{
+ "models": [
+  {
+   "model": "Beam-1.0-501B-A23B",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.5",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "DeepSeek-V3.2",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.5",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "select 2048",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "64 x 128, key per 1, top 2048 of 1 tokens"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "DeepSeek-V4-Flash",
+   "missing_today": {
+    "router: number of choices other than 4": 6,
+    "router: other score than sigmoid + bias, normalised": "sqrt_softplus, bias True, norm True, scale 1.5",
+    "engine: other function than SiLU x up": "silu, limit 10.0",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "512/512",
+    "attention: entries that are not blocks of 16 tokens": "pooled 128, window 128",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "64 x 128, key per 4, top 512 of 1 tokens",
+    "vector: residual streams, gates or blocks": "hyper"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "DeepSeek-V4-Pro",
+   "missing_today": {
+    "router: number of choices other than 4": 6,
+    "router: other score than sigmoid + bias, normalised": "sqrt_softplus, bias True, norm True, scale 2.5",
+    "engine: other function than SiLU x up": "silu, limit 10.0",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "512/512",
+    "attention: entries that are not blocks of 16 tokens": "pooled 128, window 128",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "64 x 128, key per 4, top 1024 of 1 tokens",
+    "vector: residual streams, gates or blocks": "hyper"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "DeepSeek-V4.1-Flash",
+   "missing_today": {
+    "router: number of choices other than 4": 6,
+    "router: other score than sigmoid + bias, normalised": "sqrt_softplus, bias True, norm True, scale 1.5",
+    "engine: other function than SiLU x up": "silu, limit 10.0",
+    "engine: 8-bit activations": "fp8",
+    "attention: other key and value sizes than 256 and 192": "512/512",
+    "attention: entries that are not blocks of 16 tokens": "select 512, window 128",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 288,
+    "index: other form than M4's": "32 x 128, key per 1, top 512 of 1 tokens",
+    "vector: residual streams, gates or blocks": "hyper",
+    "table lookups in flash": 48
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "dots3-note",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "engine: 8-bit activations": "fp8",
+    "attention: other key and value sizes than 256 and 192": "1088/1024",
+    "attention: entries that are not blocks of 16 tokens": "window 512",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "64 x 128, key per 1, top 2048 of 1 tokens"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Ergo",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.828",
+    "engine: experts without a gate": true,
+    "engine: other function than SiLU x up": "relu2, limit -",
+    "engine: a norm of every expert's result": true,
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "vector: residual streams, gates or blocks": "scaled"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "GLM-4.7",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "GLM-5.3-Flash",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.5",
+    "engine: other function than SiLU x up": "silu, limit 10.0",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "512/512",
+    "index: other form than M4's": "32 x 128, key per 16, top 128 of 16 tokens",
+    "vector: gates on the attention output": true,
+    "vector: residual streams, gates or blocks": "hyper"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "GLM-5.3",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.5",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "select 2048",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "32 x 128, key per 1, top 2048 of 1 tokens"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "GLM-5.4",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.5",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "select 2048",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "32 x 128, key per 1, top 2048 of 1 tokens"
+   },
+   "notes": [
+    "experts released in mxfp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "gpt-oss-120b",
+   "missing_today": {
+    "router: other score than sigmoid + bias, normalised": "softmax, bias False, norm True, scale 1.0",
+    "engine: other function than SiLU x up": "silu, limit 7.0",
+    "engine: 8-bit activations": "fp8",
+    "attention: other key and value sizes than 256 and 192": "64/64",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "attention: sink or bias in the softmax": "sink"
+   },
+   "notes": [
+    "expert 2880 x 2880 is padded to 3072 x 3072",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Hy3",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.826",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Inkling-2-Mini",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias False, norm True, scale 8.0",
+    "engine: other function than SiLU x up": "situ, limit -",
+    "engine: experts of some layers in 8 bits": true,
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "attention: sink or bias in the softmax": "sink",
+    "vector: gates on the attention output": true,
+    "vector: residual streams, gates or blocks": "blocks"
+   },
+   "notes": [
+    "expert 2304 x 1152 is padded to 2560 x 1280",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Inkling-2-Small",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias False, norm True, scale 8.0",
+    "engine: other function than SiLU x up": "situ, limit -",
+    "engine: experts of some layers in 8 bits": true,
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "attention: sink or bias in the softmax": "sink",
+    "vector: gates on the attention output": true,
+    "vector: residual streams, gates or blocks": "blocks"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Kimi-K2.7",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.827",
+    "engine: 8-bit activations": "fp8",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in int4_32, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Kimi-K3.1-Pro",
+   "missing_today": {
+    "router: number of choices other than 4": 16,
+    "engine: more than 8 choices": 16,
+    "engine: more than 512 experts": 896,
+    "engine: other function than SiLU x up": "situ, limit -",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "select 2048",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "32 x 128, key per 1, top 2048 of 1 tokens",
+    "vector: gates on the attention output": true,
+    "vector: residual streams, gates or blocks": "blocks"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Kimi-K3",
+   "missing_today": {
+    "router: number of choices other than 4": 16,
+    "engine: more than 8 choices": 16,
+    "engine: more than 512 experts": 896,
+    "engine: other function than SiLU x up": "situ, limit -",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "vector: gates on the attention output": true,
+    "vector: residual streams, gates or blocks": "blocks"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Ling-3.0-flash",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.5",
+    "engine: 8-bit activations": "fp8",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "vector: gates on the attention output": true
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Llama-3.3-70B",
+   "missing_today": {
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Llama-4-Maverick",
+   "missing_today": {
+    "router: number of choices other than 4": 1,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias False, norm False, scale 1.0",
+    "engine: 8-bit activations": "bf16",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in bf16, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "LongCat-Flash",
+   "missing_today": {
+    "router: number of choices other than 4": 12,
+    "router: other score than sigmoid + bias, normalised": "softmax, bias True, norm False, scale 6.0",
+    "engine: more than 8 choices": 12,
+    "engine: choices without weights": 256,
+    "engine: 8-bit activations": "fp8",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "MiMo-V2.6-Pro",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "engine: 8-bit activations": "fp8",
+    "attention: other key and value sizes than 256 and 192": "192/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "attention: sink or bias in the softmax": "sink"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "MiniMax-M2",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias False, norm True, scale 1.0",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 8,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "MiniMax-M3.1-Flash",
+   "missing_today": {
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.0",
+    "engine: other function than SiLU x up": "silu, limit 7.0",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 4,
+    "attention: entries that are not blocks of 16 tokens": "select 2176",
+    "index: other form than M4's": "4 x 128, key per 1, top 16 of 128 tokens"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "MiniMax-M3",
+   "missing_today": {
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias True, norm True, scale 2.0",
+    "engine: other function than SiLU x up": "silu, limit 7.0",
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 4,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "index: other form than M4's": "4 x 128, key per 1, top 16 of 128 tokens"
+   },
+   "notes": [
+    "experts released in mxfp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "MiniMax M4",
+   "missing_today": {},
+   "notes": [],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Mistral-Large-4-1T-A52B",
+   "missing_today": {
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "576/512",
+    "attention: entries that are not blocks of 16 tokens": "select 2048",
+    "memory: chosen pieces that are not whole 4 KiB blocks": 576,
+    "index: other form than M4's": "32 x 128, key per 1, top 2048 of 1 tokens"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Muse-Spark-Open-816B-A42B",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "sigmoid, bias False, norm True, scale 1.0",
+    "engine: a norm of every expert's result": true,
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "64/64",
+    "attention: several key/value heads": 16,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "vector: residual streams, gates or blocks": "scaled"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Nemotron-3-Ultra-550B-A55B",
+   "missing_today": {
+    "router: number of choices other than 4": 22,
+    "engine: more than 8 choices": 22,
+    "engine: experts without a gate": true,
+    "engine: other function than SiLU x up": "relu2, limit -",
+    "attention: linear, a state per request": "mamba2",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 2,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Qwen3-235B-A22B",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "router: other score than sigmoid + bias, normalised": "softmax, bias False, norm True, scale 1.0",
+    "engine: 8-bit activations": "bf16, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "128/128",
+    "attention: several key/value heads": 4,
+    "attention: entries that are not blocks of 16 tokens": "all"
+   },
+   "notes": [
+    "experts released in bf16, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Qwen3.5-397B-A17B",
+   "missing_today": {
+    "router: number of choices other than 4": 10,
+    "router: other score than sigmoid + bias, normalised": "softmax, bias False, norm True, scale 1.0",
+    "engine: more than 8 choices": 10,
+    "engine: 8-bit activations": "bf16, a build with 4-bit activations is published",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "256/256",
+    "attention: several key/value heads": 2,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "vector: gates on the attention output": true
+   },
+   "notes": [
+    "experts released in bf16, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Qwen3.8-2.4T-A95B",
+   "missing_today": {
+    "router: number of choices other than 4": 10,
+    "router: other score than sigmoid + bias, normalised": "softmax, bias False, norm True, scale 1.0",
+    "engine: more than 8 choices": 10,
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "256/256",
+    "attention: several key/value heads": 4,
+    "attention: entries that are not blocks of 16 tokens": "all",
+    "vector: gates on the attention output": true
+   },
+   "notes": [
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Qwen3.8-Flash-Next-125B-A6B",
+   "missing_today": {
+    "router: number of choices other than 4": 10,
+    "router: other score than sigmoid + bias, normalised": "softmax, bias False, norm True, scale 1.0",
+    "engine: more than 8 choices": 10,
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: linear, a state per request": "delta",
+    "attention: other key and value sizes than 256 and 192": "256/256",
+    "attention: several key/value heads": 2,
+    "attention: entries that are not blocks of 16 tokens": "select 2048",
+    "index: other form than M4's": "4 x 128, key per 4, top 512 of 4 tokens",
+    "vector: gates on the attention output": true,
+    "vector: residual streams, gates or blocks": "gated",
+    "table lookups in flash": 16
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "expert 2560 x 640 is padded to 2560 x 768",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  },
+  {
+   "model": "Step-5-Preview",
+   "missing_today": {
+    "router: number of choices other than 4": 8,
+    "engine: 8-bit activations": "fp8, a build with 4-bit activations is published",
+    "attention: other key and value sizes than 256 and 192": "192/192",
+    "attention: several key/value heads": 4,
+    "attention: entries that are not blocks of 16 tokens": "select 4096",
+    "index: other form than M4's": "4 x 256, key per 1, top 512 of 8 tokens",
+    "vector: gates on the attention output": true
+   },
+   "notes": [
+    "experts released in fp8, a fp4_32 build is run",
+    "attention scores in BF16 in the maker's or common engines"
+   ],
+   "beyond_proposed": []
+  }
+ ],
+ "needed_by": {
+  "attention: other key and value sizes than 256 and 192": [
+   "Beam-1.0-501B-A23B",
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "dots3-note",
+   "Ergo",
+   "GLM-4.7",
+   "GLM-5.3-Flash",
+   "GLM-5.3",
+   "GLM-5.4",
+   "gpt-oss-120b",
+   "Hy3",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K2.7",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Ling-3.0-flash",
+   "Llama-3.3-70B",
+   "Llama-4-Maverick",
+   "LongCat-Flash",
+   "MiMo-V2.6-Pro",
+   "MiniMax-M2",
+   "MiniMax-M3.1-Flash",
+   "MiniMax-M3",
+   "Mistral-Large-4-1T-A52B",
+   "Muse-Spark-Open-816B-A42B",
+   "Nemotron-3-Ultra-550B-A55B",
+   "Qwen3-235B-A22B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "attention: entries that are not blocks of 16 tokens": [
+   "Beam-1.0-501B-A23B",
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "dots3-note",
+   "Ergo",
+   "GLM-4.7",
+   "GLM-5.3",
+   "GLM-5.4",
+   "gpt-oss-120b",
+   "Hy3",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K2.7",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Ling-3.0-flash",
+   "Llama-3.3-70B",
+   "Llama-4-Maverick",
+   "LongCat-Flash",
+   "MiMo-V2.6-Pro",
+   "MiniMax-M2",
+   "MiniMax-M3.1-Flash",
+   "MiniMax-M3",
+   "Mistral-Large-4-1T-A52B",
+   "Muse-Spark-Open-816B-A42B",
+   "Nemotron-3-Ultra-550B-A55B",
+   "Qwen3-235B-A22B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "router: number of choices other than 4": [
+   "Beam-1.0-501B-A23B",
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "dots3-note",
+   "Ergo",
+   "GLM-4.7",
+   "GLM-5.3-Flash",
+   "GLM-5.3",
+   "GLM-5.4",
+   "Hy3",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K2.7",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Ling-3.0-flash",
+   "Llama-4-Maverick",
+   "LongCat-Flash",
+   "MiMo-V2.6-Pro",
+   "MiniMax-M2",
+   "Muse-Spark-Open-816B-A42B",
+   "Nemotron-3-Ultra-550B-A55B",
+   "Qwen3-235B-A22B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "engine: 8-bit activations": [
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "dots3-note",
+   "Ergo",
+   "GLM-4.7",
+   "GLM-5.3-Flash",
+   "GLM-5.3",
+   "GLM-5.4",
+   "gpt-oss-120b",
+   "Hy3",
+   "Kimi-K2.7",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Ling-3.0-flash",
+   "Llama-4-Maverick",
+   "LongCat-Flash",
+   "MiMo-V2.6-Pro",
+   "MiniMax-M2",
+   "MiniMax-M3",
+   "Mistral-Large-4-1T-A52B",
+   "Muse-Spark-Open-816B-A42B",
+   "Qwen3-235B-A22B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "router: other score than sigmoid + bias, normalised": [
+   "Beam-1.0-501B-A23B",
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "Ergo",
+   "GLM-5.3-Flash",
+   "GLM-5.3",
+   "GLM-5.4",
+   "gpt-oss-120b",
+   "Hy3",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K2.7",
+   "Ling-3.0-flash",
+   "Llama-4-Maverick",
+   "LongCat-Flash",
+   "MiniMax-M2",
+   "MiniMax-M3.1-Flash",
+   "MiniMax-M3",
+   "Muse-Spark-Open-816B-A42B",
+   "Qwen3-235B-A22B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B"
+  ],
+  "attention: several key/value heads": [
+   "Beam-1.0-501B-A23B",
+   "Ergo",
+   "GLM-4.7",
+   "gpt-oss-120b",
+   "Hy3",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Llama-3.3-70B",
+   "Llama-4-Maverick",
+   "MiMo-V2.6-Pro",
+   "MiniMax-M2",
+   "MiniMax-M3.1-Flash",
+   "MiniMax-M3",
+   "Muse-Spark-Open-816B-A42B",
+   "Nemotron-3-Ultra-550B-A55B",
+   "Qwen3-235B-A22B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "index: other form than M4's": [
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "dots3-note",
+   "GLM-5.3-Flash",
+   "GLM-5.3",
+   "GLM-5.4",
+   "Kimi-K3.1-Pro",
+   "MiniMax-M3.1-Flash",
+   "MiniMax-M3",
+   "Mistral-Large-4-1T-A52B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "engine: other function than SiLU x up": [
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "Ergo",
+   "GLM-5.3-Flash",
+   "gpt-oss-120b",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "MiniMax-M3.1-Flash",
+   "MiniMax-M3",
+   "Nemotron-3-Ultra-550B-A55B"
+  ],
+  "vector: residual streams, gates or blocks": [
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "Ergo",
+   "GLM-5.3-Flash",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Muse-Spark-Open-816B-A42B",
+   "Qwen3.8-Flash-Next-125B-A6B"
+  ],
+  "vector: gates on the attention output": [
+   "GLM-5.3-Flash",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Ling-3.0-flash",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B",
+   "Step-5-Preview"
+  ],
+  "memory: chosen pieces that are not whole 4 KiB blocks": [
+   "DeepSeek-V3.2",
+   "DeepSeek-V4-Flash",
+   "DeepSeek-V4-Pro",
+   "DeepSeek-V4.1-Flash",
+   "dots3-note",
+   "GLM-5.3",
+   "GLM-5.4",
+   "Kimi-K3.1-Pro",
+   "Mistral-Large-4-1T-A52B"
+  ],
+  "attention: linear, a state per request": [
+   "GLM-5.3-Flash",
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "Ling-3.0-flash",
+   "Nemotron-3-Ultra-550B-A55B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B"
+  ],
+  "engine: more than 8 choices": [
+   "Kimi-K3.1-Pro",
+   "Kimi-K3",
+   "LongCat-Flash",
+   "Nemotron-3-Ultra-550B-A55B",
+   "Qwen3.5-397B-A17B",
+   "Qwen3.8-2.4T-A95B",
+   "Qwen3.8-Flash-Next-125B-A6B"
+  ],
+  "attention: sink or bias in the softmax": [
+   "gpt-oss-120b",
+   "Inkling-2-Mini",
+   "Inkling-2-Small",
+   "MiMo-V2.6-Pro"
+  ],
+  "table lookups in flash": [
+   "DeepSeek-V4.1-Flash",
+   "Qwen3.8-Flash-Next-125B-A6B"
+  ],
+  "engine: experts without a gate": [
+   "Ergo",
+   "Nemotron-3-Ultra-550B-A55B"
+  ],
+  "engine: a norm of every expert's result": [
+   "Ergo",
+   "Muse-Spark-Open-816B-A42B"
+  ],
+  "engine: experts of some layers in 8 bits": [
+   "Inkling-2-Mini",
+   "Inkling-2-Small"
+  ],
+  "engine: more than 512 experts": [
+   "Kimi-K3.1-Pro",
+   "Kimi-K3"
+  ],
+  "engine: choices without weights": [
+   "LongCat-Flash"
+  ]
+ }
+}

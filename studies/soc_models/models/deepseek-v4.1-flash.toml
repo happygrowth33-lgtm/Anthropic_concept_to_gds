@@ -1,0 +1,91 @@
+format = 1
+
+[model]
+name = "DeepSeek-V4.1-Flash"
+date = "2026-09"
+hidden = 5120
+vocab = 129280
+context = 1048576
+layers = "window*2 own2 (reuse*5 own2)*2 reuse*5 own1 (reuse*3 again)*4 reuse*3"
+
+[formats]
+fixed = "fp8"
+kv = "fp4_16"
+
+[moe]
+experts = 384
+choices = 6
+input = 5120
+width = 2304
+shared = 2304
+weight = "fp4_32"                  # E2M1, one power of two per 32
+act = "fp8"                        # DeepSeek's engine feeds FP8; FP4 activations run on Ascend and in SGLang
+function = "silu"
+limit = 10.0                       # gate at most 10, up between -10 and 10
+router = "sqrt_softplus"
+router_bias = true
+router_norm = true
+router_scale = 1.5
+
+[residual]
+kind = "hyper"
+streams = 4
+sinkhorn = 20
+
+# window: 128 last tokens, 512 numbers and 16 scales each. Compressed entries: 288 bytes in FP4, shared by groups of layers.
+[layer.window]
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, rope = 64, out_groups = 8, out_rank = 1024, reads = [{ from = "window", count = 128, bytes = 528 }] }
+experts = true
+
+[layer.own2]                        # makes a compressed entry and an index key for every 2 tokens, scans all keys
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, rope = 64, out_groups = 8, out_rank = 1024, compress = 2, reads = [{ from = "window", count = 128, bytes = 528 }, { from = "select", count = 512, bytes = 288 }] }
+index = { heads = 32, dim = 128, every = 2, top = 512, unit = 1, fmt = "fp4_32", key_in = 512 }
+experts = true
+grow = 178.0
+once = 67584.0
+
+[layer.own1]                        # one entry and one key for every token
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, rope = 64, out_groups = 8, out_rank = 1024, compress = 1, reads = [{ from = "window", count = 128, bytes = 528 }, { from = "select", count = 512, bytes = 288 }] }
+index = { heads = 32, dim = 128, every = 1, top = 512, unit = 1, fmt = "fp4_32", key_in = 512 }
+experts = true
+grow = 356.0
+once = 67584.0
+
+[layer.again]                       # scores 2,048 blocks of 8 candidates again
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, rope = 64, out_groups = 8, out_rank = 1024, reads = [{ from = "window", count = 128, bytes = 528 }, { from = "select", count = 512, bytes = 288 }] }
+index = { heads = 32, dim = 128, every = 1, limit = 16384, top = 512, unit = 1, fmt = "fp4_32", own = false }
+experts = true
+grow = 0.0
+once = 67584.0
+
+[layer.reuse]                       # attends the entries another layer chose
+attention = { kind = "shared", heads = 64, key = 512, value = 512, stored = 512, q_rank = 1280, rope = 64, out_groups = 8, out_rank = 1024, reads = [{ from = "window", count = 128, bytes = 528 }, { from = "select", count = 512, bytes = 288 }] }
+experts = true
+grow = 0.0
+once = 67584.0
+
+[table]                             # Engram: n-gram embeddings
+rows = 768022850
+bytes = 264
+lookups = 48                        # per token, in two modules
+matrix = [{ n = "table", i = 6144, o = 25600, x = 2 }]
+
+[draft]
+kind = "block"
+layers = 3
+tokens = 5
+macs = 1635.1e6
+weights = 7.93e9                    # three layers with 128 experts each, read from HBM in every step
+accept = { 1 = 1.81, 2 = 2.43, 3 = 2.90, 4 = 3.26, 5 = 3.51 }
+
+[published]
+checkpoint_gb = 510.3
+kv = 890
+total_b = 552
+active_b = 16
+
+[source]
+shape = "https://arxiv.org/abs/2609.19969"
+arithmetic = "DeepSeek's engine DeepInfer, commit cdd32f0c"
+accept = "InferenceX golden_al_distribution, DSpark, block verification, thinking on"
+assumed = []

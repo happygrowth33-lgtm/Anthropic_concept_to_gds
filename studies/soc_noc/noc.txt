@@ -1,0 +1,78 @@
+cases solved by hand (hand, model)
+  one packet, 11 links, 1,024 bits: cycles: 37  37
+  line with one sink: shares of the sources, nearest first: [0.5, 0.25, 0.125, 0.125]  [0.5, 0.25, 0.125, 0.125]
+    and packets per cycle at the sink: 1.0  1.001
+  8 x 8 mesh, uniform: load of the busiest link per packet sent by a node: 2.0  2.0
+    packets per node and cycle when all sources push (hand: at most 0.5): 0.5  0.382
+  queue of four inputs in front of one output, load 0.5: mean wait: 0.375  0.392
+  queue of four inputs in front of one output, load 0.8: mean wait: 1.5  1.573
+  two inputs, copies to the same two outputs, packets of one word: cycles: 2  2
+    packets of two words: stuck  stuck
+traffic
+    MiniMax M4 {'step_ms': 130.5, 'layer_us': 2039, 'attention_us': 573, 'kv_mean_tbs': 0.263, 'index_mean_tbs': 0.417, 'fixed_mean_tbs': 0.313, 'kv_worst_half_die_tbs': 1.65, 'fixed_worst_half_die_from_hbm_tbs': 1.44, 'fixed_worst_half_die_into_tiles_tbs': 2.88, 'fixed_between_halves_one_copy_per_die_tbs': 0.72, 'fixed_between_dies_one_copy_tbs': 0.72, 'weights_direct_tbs': 8.92, 'ring_each_way_tbs': 2.78, 'ring_worst_channel_gbs': 182, 'operands_mb_per_tile_and_layer': 5.64, 'operands_us_at_512_bit': 88.1, 'activations_mb_per_stack_and_layer': 2.82, 'activations_us_at_36_bytes': 78.4, 'activations_us_at_64_bytes': 44.1, 'activations_other_die_mb_per_layer': 1.94, 'new_kv_gbs': 0.129, 'block_requests_gbs': 1.9}
+    DeepSeek-V4.1-Flash {'step_ms': 26.3, 'layer_us': 658, 'attention_us': 229, 'kv_mean_tbs': 0.692, 'index_mean_tbs': 0.0, 'fixed_mean_tbs': 0.624, 'kv_worst_half_die_tbs': 2.88, 'fixed_worst_half_die_from_hbm_tbs': 1.92, 'fixed_worst_half_die_into_tiles_tbs': 2.88, 'fixed_between_halves_one_copy_per_die_tbs': 0.96, 'fixed_between_dies_one_copy_tbs': 0.96, 'weights_direct_tbs': 8.47, 'ring_each_way_tbs': 2.56, 'ring_worst_channel_gbs': 171, 'operands_mb_per_tile_and_layer': 0, 'operands_us_at_512_bit': 0.0, 'activations_mb_per_stack_and_layer': 1.82, 'activations_us_at_36_bytes': 50.5, 'activations_us_at_64_bytes': 28.4, 'activations_other_die_mb_per_layer': 1.09, 'new_kv_gbs': 0.026, 'block_requests_gbs': 2.6}
+    GLM-4.5, 131K, 8 requests {'step_ms': 17.2, 'layer_us': 186, 'attention_us': 186, 'kv_mean_tbs': 11.52, 'index_mean_tbs': 0.0, 'fixed_mean_tbs': 0.729, 'kv_worst_half_die_tbs': 2.88, 'fixed_worst_half_die_from_hbm_tbs': 2.88, 'fixed_worst_half_die_into_tiles_tbs': 2.88, 'fixed_between_halves_one_copy_per_die_tbs': 2.88, 'fixed_between_dies_one_copy_tbs': None, 'weights_direct_tbs': 0, 'ring_each_way_tbs': 0, 'ring_worst_channel_gbs': 0, 'operands_mb_per_tile_and_layer': 0, 'operands_us_at_512_bit': 0.0, 'activations_mb_per_stack_and_layer': 0.17, 'activations_us_at_36_bytes': 4.6, 'activations_us_at_64_bytes': 2.6, 'activations_other_die_mb_per_layer': 0.09, 'new_kv_gbs': 0.703, 'block_requests_gbs': 23.9}
+mean ways, mm
+    near_to_tiles 13.1, near_to_tiles_round_the_array 21.7, far_to_tiles 6.9, tile_to_tile 5.2, strip_to_near 8.3, strip_to_far 16.0, tile_to_engine 10.4, half_to_half 20.7, tile_to_other_die 18.9, host_to_near 21.0, host_to_far 32.0
+power of the big flows of a die, W
+    ring_mean_w 7.5, ring_worst_w 15.7, hbf_to_strips_worst_w 6.1, near_to_array_worst_w 10.7
+moving the queries to the cache instead
+    M4, a token and layer: 128 blocks, 128 heads, 192 sums and the weight {'cache_mb': 0.52, 'sums_mb': 1.58, 'ratio': 3.016}
+    GLM-4.5 at 131K tokens, a request and layer: 8 tokens, 96 heads, 128 sums and the weight {'cache_mb': 268.44, 'sums_mb': 6.34, 'ratio': 0.024}
+attention phase of half a die, 45 tiles, 16 controllers
+    kind 1x2048, case M4, flow_link 0.893, flow_entry 0.402, tile_busy 0.721, into_tiles_tbs 1.187, from_hbm_tbs 1.187, hbm_busy 0.371, block_latency 430, block_latency_p99 1622, busiest_link 0.72, waiting_at_entry_kib 120.5, watt 2.92, pj_per_bit 0.307
+    kind 1x2048, case dense, flow_link 1.562, flow_entry 0.703, tile_busy 0.431, into_tiles_tbs 1.241, from_hbm_tbs 1.241, hbm_busy 0.388, block_latency 593, block_latency_p99 1818, busiest_link 0.734, waiting_at_entry_kib 134.2, watt 2.73, pj_per_bit 0.275
+    kind 2x1024, case M4, flow_link 0.714, flow_entry 0.804, tile_busy 0.883, into_tiles_tbs 1.453, from_hbm_tbs 1.453, hbm_busy 0.454, block_latency 410, block_latency_p99 1102, busiest_link 0.845, waiting_at_entry_kib 87.8, watt 3.36, pj_per_bit 0.289
+    kind 2x1024, case dense, flow_link 1.25, flow_entry 1.406, tile_busy 0.571, into_tiles_tbs 1.645, from_hbm_tbs 1.645, hbm_busy 0.514, block_latency 660, block_latency_p99 1155, busiest_link 0.849, waiting_at_entry_kib 105.8, watt 3.55, pj_per_bit 0.27
+    kind trunk, case M4, flow_link 0.5, flow_entry 0.402, tile_busy 0.953, into_tiles_tbs 1.568, from_hbm_tbs 1.568, hbm_busy 0.49, block_latency 350, block_latency_p99 875, busiest_link 0.627, waiting_at_entry_kib 68.5, watt 3.6, pj_per_bit 0.287
+    kind trunk, case dense, flow_link 0.875, flow_entry 0.703, tile_busy 0.638, into_tiles_tbs 1.838, from_hbm_tbs 1.838, hbm_busy 0.575, block_latency 455, block_latency_p99 1133, busiest_link 0.64, waiting_at_entry_kib 102.8, watt 3.87, pj_per_bit 0.263
+    kind 2x2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.98, into_tiles_tbs 2.822, from_hbm_tbs 2.822, hbm_busy 0.882, block_latency 229, block_latency_p99 335, busiest_link 0.629, waiting_at_entry_kib 4.2, watt 5.84, pj_per_bit 0.259
+    kind 1y1024, case M4, flow_link 0.714, flow_entry 0.804, tile_busy 0.728, into_tiles_tbs 1.198, from_hbm_tbs 1.198, hbm_busy 0.374, block_latency 607, block_latency_p99 1259, busiest_link 0.697, waiting_at_entry_kib 117.5, watt 2.85, pj_per_bit 0.297
+    kind 1y1024, case dense, flow_link 1.25, flow_entry 1.406, tile_busy 0.48, into_tiles_tbs 1.382, from_hbm_tbs 1.382, hbm_busy 0.432, block_latency 763, block_latency_p99 1574, busiest_link 0.662, waiting_at_entry_kib 106.2, watt 2.85, pj_per_bit 0.258
+    kind 1y2048, case M4, flow_link 0.357, flow_entry 0.402, tile_busy 0.966, into_tiles_tbs 1.59, from_hbm_tbs 1.59, hbm_busy 0.497, block_latency 190, block_latency_p99 262, busiest_link 0.466, waiting_at_entry_kib 3.0, watt 3.72, pj_per_bit 0.292
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.972, into_tiles_tbs 2.8, from_hbm_tbs 2.8, hbm_busy 0.875, block_latency 213, block_latency_p99 431, busiest_link 0.608, waiting_at_entry_kib 44.5, watt 5.48, pj_per_bit 0.245
+    kind 1y2048, case weights x2, flow_link 0.625, flow_entry 0.359, tile_busy 0.98, into_tiles_tbs 2.821, from_hbm_tbs 1.411, hbm_busy 0.441, block_latency 193, block_latency_p99 267, busiest_link 0.621, waiting_at_entry_kib 5.2, watt 4.96, pj_per_bit 0.22
+  chosen net: one clock; same source, any phase, short queues; one more cycle in the router, two depths; own clocks with Gray pointers, two depths; 8 x 6 tiles
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.98, into_tiles_tbs 2.822, from_hbm_tbs 2.822, hbm_busy 0.882, block_latency 215, block_latency_p99 384, busiest_link 0.619, waiting_at_entry_kib 38.5, watt 5.5, pj_per_bit 0.244, hop 3, credit 2, depth 8
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.445, into_tiles_tbs 1.282, from_hbm_tbs 1.282, hbm_busy 0.401, block_latency 849, block_latency_p99 1563, busiest_link 0.315, waiting_at_entry_kib 113.2, watt 2.68, pj_per_bit 0.261, depth 4
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.972, into_tiles_tbs 2.799, from_hbm_tbs 2.799, hbm_busy 0.875, block_latency 240, block_latency_p99 482, busiest_link 0.607, waiting_at_entry_kib 48.8, watt 5.39, pj_per_bit 0.241, hop 6
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.982, into_tiles_tbs 2.827, from_hbm_tbs 2.827, hbm_busy 0.884, block_latency 226, block_latency_p99 385, busiest_link 0.62, waiting_at_entry_kib 28.8, watt 5.54, pj_per_bit 0.245, hop 6, depth 12
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.878, into_tiles_tbs 2.528, from_hbm_tbs 2.528, hbm_busy 0.79, block_latency 321, block_latency_p99 772, busiest_link 0.537, waiting_at_entry_kib 77.2, watt 4.72, pj_per_bit 0.233, hop 7, credit 6
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.703, tile_busy 0.98, into_tiles_tbs 2.821, from_hbm_tbs 2.821, hbm_busy 0.882, block_latency 232, block_latency_p99 319, busiest_link 0.635, waiting_at_entry_kib 1.2, watt 5.65, pj_per_bit 0.251, hop 7, credit 6, depth 16
+    kind 1y2048, case dense, flow_link 0.625, flow_entry 0.75, tile_busy 0.978, into_tiles_tbs 3.003, from_hbm_tbs 3.003, hbm_busy 0.938, block_latency 270, block_latency_p99 391, busiest_link 0.63, waiting_at_entry_kib 7.2, watt 6.26, pj_per_bit 0.26, cols 8, rows 6
+wires over a tile, routers of a tile
+    kind 1x512, wires_ew 1104, wires_ns 1104, m6 0.088, m7 0.093, mm2_per_tile 0.038, of_tile 0.03, mm2_per_die 3.4, crossing_4_words_um2 6557, crossing_gray_8_words_um2 14179
+    kind 1y1024, wires_ew 2128, wires_ns 2128, m6 0.17, m7 0.179, mm2_per_tile 0.119, of_tile 0.093, mm2_per_die 10.7, crossing_4_words_um2 12638, crossing_gray_8_words_um2 27331
+    kind 1y2048, wires_ew 4176, wires_ns 4176, m6 0.334, m7 0.351, mm2_per_tile 0.175, of_tile 0.137, mm2_per_die 15.7, crossing_4_words_um2 24802, crossing_gray_8_words_um2 53635
+    kind 2x1024, wires_ew 4256, wires_ns 4256, m6 0.34, m7 0.357, mm2_per_tile 0.239, of_tile 0.187, mm2_per_die 21.5, crossing_4_words_um2 25277, crossing_gray_8_words_um2 54662
+    kind trunk, wires_ew 4768, wires_ns 5280, m6 0.381, m7 0.443, mm2_per_tile 0.273, of_tile 0.214, mm2_per_die 24.6, crossing_4_words_um2 29838, crossing_gray_8_words_um2 64526
+    kind 2x2048, wires_ew 8352, wires_ns 8352, m6 0.668, m7 0.701, mm2_per_tile 0.349, of_tile 0.273, mm2_per_die 31.4, crossing_4_words_um2 49603, crossing_gray_8_words_um2 107270
+    kind control 64, wires_ew 208, wires_ns 208, m6 0.017, m7 0.017, mm2_per_tile 0.007, of_tile 0.006, mm2_per_die 0.6, crossing_4_words_um2 1235, crossing_gray_8_words_um2 2671
+routers of the wide net with the queues that each clock scheme needs
+    one clock {'words': 8, 'mm2_per_die': 13.6}, same source, any phase {'words': 10, 'mm2_per_die': 15.7}, own clocks {'words': 16, 'mm2_per_die': 22.2}
+other structures
+    want_tbs 2.88
+    switch 16 x 45, a private link of 512 bit per tile {'tracks_m7_top_row': 0.232, 'switch_wires': 33408, 'channel_mm': 3.02, 'channel_mm2': 30.7, 'link_load': 1.0}
+    the same with 2,048 bit per tile {'tracks_m7_top_row': 0.877, 'switch_wires': 33408, 'channel_mm': 3.02, 'link_load': 0.25}
+    ring of 2,048 bit, both ways {'most_tbs': 2.048, 'of_wanted': 0.71, 'rings_needed_at_80_percent': 2, 'mean_stops': 15.2}
+    matrix weights for 2 and 4 tiles at once {'from_hbm_tbs': [1.44, 0.72], 'without_copies_in_the_net_tbs': 2.88}
+narrow places of the plan
+    ring links of 2 x 1536 bit {'load_at_1_ghz': 0.95, 'gbs_at_824_mhz': 158, 'above_fp4_wires': 69344, 'above_fp4_mm': 6.58, 'above_fp4_of_9_88_mm': 0.67, 'above_fp4_of_11_88_mm': 0.55, 'left_of_array_wires': 44128, 'left_of_array_mm': 3.99, 'left_of_array_of_8_35_mm': 0.48, 'channel_above_array_mm': 2.8, 'channel_below_array_mm': 2.1}
+    ring links of 2 x 2048 bit {'load_at_1_ghz': 0.71, 'gbs_at_824_mhz': 211, 'above_fp4_wires': 85728, 'above_fp4_mm': 8.14, 'above_fp4_of_9_88_mm': 0.82, 'above_fp4_of_11_88_mm': 0.69, 'left_of_array_wires': 52320, 'left_of_array_mm': 4.73, 'left_of_array_of_8_35_mm': 0.57, 'channel_above_array_mm': 3.8, 'channel_below_array_mm': 2.1}
+    trunk between the halves, 4 links of 2,048 bit each way {'wires': 16704, 'mm': 1.59, 'tbs_each_way': 1.02}
+    other die: UCIe modules of 188 GB/s each way {4: {'tbs': 0.75, 'mm_of_edge': 1.6}, 6: {'tbs': 1.13, 'mm_of_edge': 2.3}, 8: {'tbs': 1.5, 'mm_of_edge': 3.1}}
+clock crossings
+    same source, any phase: 3 words, start after 2 {'margin_early_ps': 1762, 'margin_late_ps': -19, 'swing_allowed_ps': 0, 'cycles': 2.53}
+    same source, any phase: 4 words, start after 2 {'margin_early_ps': 1762, 'margin_late_ps': 981, 'swing_allowed_ps': 980, 'cycles': 2.53}
+    same source, any phase: 5 words, start after 2 {'margin_early_ps': 1762, 'margin_late_ps': 1981, 'swing_allowed_ps': 1760, 'cycles': 2.53}
+    same source, any phase: 8 words, start after 2 {'margin_early_ps': 1762, 'margin_late_ps': 4981, 'swing_allowed_ps': 1760, 'cycles': 2.53}
+    same source, any phase: 8 words, start after 3 {'margin_early_ps': 2762, 'margin_late_ps': 3981, 'swing_allowed_ps': 2760, 'cycles': 3.53}
+    Gray pointers: 4 words, 2 registers, 0 cycle of link {'rate': 0.801, 'cycles': 2.5}
+    Gray pointers: 8 words, 2 registers, 0 cycle of link {'rate': 1.0, 'cycles': 3.71}
+    Gray pointers: 8 words, 3 registers, 0 cycle of link {'rate': 1.0, 'cycles': 3.98}
+    Gray pointers: 8 words, 2 registers, 1 cycle of link {'rate': 1.0, 'cycles': 3.98}
+    Gray pointers: 8 words, 3 registers, 1 cycle of link {'rate': 0.889, 'cycles': 4.51}
+    Gray pointers: 16 words, 3 registers, 1 cycle of link {'rate': 1.0, 'cycles': 6.37}
+    one tree for the die {'ps_per_mm': 767, 'centre_to_corner_mm': 29.5, 'cycles_deep': 22.6, 'ps_if_two_branches_differ_by_5_percent': 1132}
+    phase swing of two neighbours, ps {'1.23 mm of trunk not shared': 479, '6.15 mm of trunk not shared': 1234, '16.00 mm of trunk not shared': 2745}
+seconds, wall and processor [56.4, 22.7]
