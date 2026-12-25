@@ -142,6 +142,9 @@ if E("FUNC"):                                           # short runs that visit 
              ("lots_apart", dict(att=0.25, hot=1, nlots=3, pause=1000, hstop=5)),
              ("lots_quick", dict(att=0.25, hot=1, nlots=3, pause=1000, hlat=4, hrate=1000)),
              ("nobody", dict(att=0.6, nil=2)), ("nobody_no_hbm", dict(att=0.3, stage=0, nil=3)),
+             # a slot used again: its last part, wanted by nobody, left groups in the ring (expert 1 of a layer), the next one, 64 parts
+             # later, has its tokens before its weights (expert 6)
+             ("slots_again", dict(att=0.4, nil=2, experts=9, layers=6)),
              # some experts stay in HBM: alone with the stream, with staging, with lots and without tokens
              ("res_live", dict(att=0.0, gather=0, res=2)), ("res_staged", dict(att=0.5, res=2)), ("res_no_ring", dict(att=0.3, stage=0, res=3)),
              ("res_lots", dict(att=0.4, res=3, hot=2, nlots=3, nil=5)), ("res_most", dict(att=0.5, res=5, hrate=512))]

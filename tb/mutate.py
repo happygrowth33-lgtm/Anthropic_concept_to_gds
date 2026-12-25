@@ -40,6 +40,7 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("next lot asked for too early", "weight_stage.sv", "!p_last[i] && p_str[i] && p_st[i] == p_rp[i];", "!p_last[i] && p_st[i] == p_rp[i];", "m4"),
     ("weights nobody wants reach the tile", "weight_stage.sv", "ss == S_PICK && s_rdy && !s_nil &&", "ss == S_PICK && s_rdy &&", "m4"),
     ("weights nobody wants fetched back", "weight_stage.sv", "want[i] <= p_rdy[i] && !p_nil[i] &&", "want[i] <= p_rdy[i] &&", "m4"),
+    ("slot keeps the counts of its last part", "weight_stage.sv", "p_st[pt_slot]   <= '0;", "", "m4"),
     # experts that stay in HBM
     ("resident address wraps like the ring", "weight_stage.sv", "hr_addr <= r_job ? hr_addr + 1'b1 :", "hr_addr <=", "m4"),
     ("resident group counted for a slot", "weight_stage.sv", "if (rq_push && !r_job) p_rp[r_i]", "if (rq_push) p_rp[r_i]", "m4"),

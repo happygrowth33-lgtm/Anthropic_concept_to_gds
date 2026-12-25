@@ -26,6 +26,9 @@ if { [file exists $r.spef] } {
 proc say {k v} { puts "SIGNOFF $::env(NODE) $::env(BLOCK) $::env(CORNER) $k $v" }
 say setup_wns_ps [format %.1f [expr {[worst_slack -max]}]]
 say hold_wns_ps [format %.1f [expr {[worst_slack -min]}]]
+# The block's pins are timed against a clock without delay. A register behind a pin then looks as if its clock came
+# too late by the whole depth of the tree, although the neighbour's clock is as late. So also: register to register.
+say hold_reg_wns_ps [format %.1f [get_property [lindex [find_timing_paths -path_delay min -from [all_registers -clock_pins]] 0] slack]]
 report_clock_min_period -include_port_paths
 
 # Busy: new random data on every bus each cycle. Idle: only the clock moves.

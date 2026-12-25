@@ -328,14 +328,12 @@ module weight_stage #(
                 p_rdy[pt_slot]  <= 1'b0;
                 p_last[pt_slot] <= 1'b0;
                 p_str[pt_slot]  <= 1'b0;
+                p_st[pt_slot]   <= '0;                  // here and not when the stream arrives: tokens may be earlier,
+                p_rp[pt_slot]   <= '0;                  // and a part nobody wants leaves groups that were never fetched
             end
             if (tk_valid) begin
                 p_rdy[tk_slot]  <= 1'b1;
                 p_last[tk_slot] <= tk_last;
-            end
-            if (ss == S_NEXT && s_ptr != a_ptr) begin
-                p_st[s_i] <= '0;
-                p_rp[s_i] <= '0;
             end
             if (ss == S_STORE && s_end) p_st[s_i] <= p_st[s_i] + 1'b1;
             if (s_end && s_last && ss != S_PAD) p_str[s_i] <= 1'b1;

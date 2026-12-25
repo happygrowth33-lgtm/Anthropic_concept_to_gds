@@ -18,6 +18,7 @@ import os
 import sys
 from pathlib import Path
 
+from cocotb_tools.check_results import get_results
 from cocotb_tools.runner import get_runner
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,9 +54,14 @@ def main():
                    + "".join(f'hier_block -module "{m}"\n' for m in (hier or "").split(",") if m))
     commands = r._build_command
     jobs = os.environ.get("JOBS")              # compiler processes, default all cores
-    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else
-                                 "Vtop_hier.mk" if hier and a == "Vtop.mk" else a
-                                 for i, a in enumerate(c)] + (["--hierarchical"] if hier and "-cc" in c else []) for c in commands()]
+    def build_command():
+        verilate, compile = [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] for c in commands()]
+        if not hier:
+            return [verilate, compile]
+        compile = ["Vtop_hier.mk" if a == "Vtop.mk" else a for a in compile]
+        first = ["1" if compile[i-1] == "-j" else a for i, a in enumerate(compile)] + ["hier_verilation"]
+        return [verilate + ["--hierarchical"], first, compile]      # its rule for a block has two targets: with more jobs the block is translated twice at once
+    r._build_command = build_command
     src = [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", ROOT / f"tb/{top}.sv"] + sorted((ROOT / "rtl").glob("*.sv"))
     warn, defines, opt = WARN, {}, "-O2"
     if gates:
@@ -77,6 +83,8 @@ def main():
         plus.append(f"+res={build}/res.hex")
     r.test(hdl_toplevel=top, test_module=module, build_dir=build, extra_env=env, plusargs=plus,
            results_xml=str(build / "results.xml"))
+    if get_results(build / "results.xml")[1]:   # test() returns quietly when a test has failed
+        sys.exit(1)
 
 
 main()
