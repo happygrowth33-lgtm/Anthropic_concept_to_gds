@@ -9,9 +9,11 @@
 Prints one line per run and writes results/quick.json (with the commit it was made on). The complete lists of tests, with many seeds, planted bugs and
 full sizes, are in tb/<block>/run.py and tb/<block>/mutate.py.
 """
+import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -19,6 +21,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if not shutil.which("verilator"):                       # the Python package keeps the program in a folder of its own
+    pkg = importlib.util.find_spec("verilator")
+    if not pkg: sys.exit("verilator is missing, see section 3 of REVIEW.md")
+    os.environ["PATH"] = str(Path(pkg.origin).parent / "bin") + os.pathsep + os.environ["PATH"]
 git = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 RUNS = {  # name: (command, environment)
     # the way of the weights through the NPU

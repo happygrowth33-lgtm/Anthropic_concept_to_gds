@@ -52,6 +52,7 @@ Needed: Linux, g++ 13 or newer with C++20 coroutines, make, Python 3.11 or newer
 
 ```bash
 python3 -m venv venv && . venv/bin/activate && pip install verilator==5.54.0 cocotb==2.1.0 numpy
+export PATH="$(python -c 'import os, verilator; print(os.path.dirname(verilator.__file__))')/bin:$PATH"      # the package does not do that
 python tb/quick.py --list          # one short command per block
 JOBS=4 python tb/quick.py          # run them all, four at a time; result in results/quick.json
 python tb/quick.py hbf_csr         # only the blocks whose name starts like that

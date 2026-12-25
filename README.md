@@ -58,6 +58,7 @@ left out for now.
 
 ```bash
 pip install verilator==5.54.0 cocotb==2.1.0 numpy
+export PATH="$(python -c 'import os, verilator; print(os.path.dirname(verilator.__file__))')/bin:$PATH"
 JOBS=4 python tb/quick.py                                                 # one short run of every block
 NAME=skh_2us TR=2000 SENSE=0,0 python tb/run.py bandwidth BANK_LG=5        # channel bandwidth
 ATT=0.235 RING=0.5 LAYERS=4 EXPERTS=8 python tb/run.py m4 ROWS=2 HA_W=17   # M4 experts, through HBM and without it
