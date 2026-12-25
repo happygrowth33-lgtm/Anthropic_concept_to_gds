@@ -2,6 +2,7 @@
 """Plant one bug at a time in a copy of the RTL; every one must be caught."""
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "mutants"
+LIMIT = int(os.environ.get("LIMIT", 1200))                  # seconds for the build and the tests of one bug
 BUGS = [  # name, file, correct text, broken text, test set
     ("three pages per bank", "hbf_rd_lane.sv", "!bank_cnt[win_page[i][BANK_LG-1:0]][1]", "!(&bank_cnt[win_page[i][BANK_LG-1:0]])", "channel"),
     ("retry status ignored", "hbf_rd_lane.sv", "assign cp_done = cp_v && (cp_fatal || cp_give_up || !(cp_retry || cp_later));", "assign cp_done = cp_v;", "channel"),
@@ -20,7 +22,9 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("later pages asked for at once", "hbf_rd_lane.sv", "assign later_go = &later_t;", "assign later_go = 1'b1;", "later"),
     ("old retry stage for new data", "hbf_rd_lane.sv", "if (cp_v && !cp_retry) retry_stage[cp_slot]  <= '0;", "", "later"),
     ("never gives up", "hbf_rd_lane.sv", "cp_later && (&rounds);", "1'b0;", "later"),
-    ("gives up although pages come", "hbf_rd_lane.sv", "if (cp_done)                       rounds <= '0;\n            else if", "if", "later"),
+    ("gives up although pages come", "hbf_rd_lane.sv", "if (used == '0 || cp_v && !(cp_later && !cp_fatal && !cp_retry)) rounds <= '0;\n            else if", "if (used == '0) rounds <= '0;\n            else if", "later"),
+    ("dead flash given up page by page", "hbf_rd_lane.sv", "cp_v && !(cp_later && !cp_fatal && !cp_retry)) rounds", "cp_done) rounds", "later"),
+    ("no patience after an outage", "hbf_rd_lane.sv", "if (used == '0 || cp_v", "if (cp_v", "later"),
     ("INT4 low nibble unsigned", "pe_row.sv", "{neg[o*NIN+i], w[3:0]}", "{1'b0, w[3:0]}", "slice"),
     ("accumulator not cleared", "pe_row.sv", "y_hi[o] <= (s_first ? '0 : y_hi[o])", "y_hi[o] <= y_hi[o]", "slice"),
     ("wrong token batch on replay", "mac_tile.sv", "x_base <= pass_end ? '0 : xa + 1'b1;", "x_base <= '0;", "slice"),
@@ -37,6 +41,7 @@ BUGS = [  # name, file, correct text, broken text, test set
     ("staged group misnamed", "weight_stage.sv", "{1'b0, p_lot[r_i], r_i, p_rp[r_i],", "{1'b0, p_lot[r_i], r_i, 6'd0,", "m4"),
     ("staged weights meet wrong tokens", "weight_stage.sv", "sg_x[1]     <= o_x;", "sg_x[1]     <= sg_x[0];", "m4"),
     ("page padding taken as weights", "weight_stage.sv", "else if (cfg_pad[s_kind] != '0)  ss <= S_PAD;", "else if (1'b0)  ss <= S_PAD;", "m4"),
+    ("word read back before it is written", "weight_stage.sv", " && !(r_last && r_wait);", ";", "stage"),
     # several lots of tokens, and none
     ("weights of a further lot not kept", "weight_stage.sv", "ss <= s_more ? S_BOTH : S_LIVE;", "ss <= S_LIVE;", "m4"),
     ("ring freed before the last lot", "weight_stage.sv", "snap_p <= !p_last[f_i] ? p_base[f_i] :", "snap_p <= !p_last[f_i] ? p_ra[f_i] :", "m4"),
@@ -60,6 +65,7 @@ BUGS = [  # name, file, correct text, broken text, test set
 ]
 FUNC = dict(FUNC="1", LAYERS="3", EXPERTS="6")
 KIND = {"channel": ("channel", ["BANK_LG=4"], {}), "later": ("channel", ["BANK_LG=4", "LATER_LG=9", "ROUNDS_LG=4"], {}), "slice": ("slice", ["ROWS=16"], {}), "fp4": ("fp4", ["ROWS=8"], {}),
+        "stage": ("stage", [], dict(COCOTB_TEST_FILTER="writes_held_back")),
         "m4": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small")),
         "m4s32": ("m4", ["ROWS=4", "HA_W=9", "FIFO_LG=5"], FUNC | dict(MODEL="small32")),
         # real experts, results/m4_ROWS2_HA_W17_first*.json: 142.2 GB/s with the rule, 80.3 without
@@ -77,9 +83,15 @@ def run(bug):
     assert text.count(good) == 1, f"{name}: pattern found {text.count(good)} times"
     src.write_text(text.replace(good, bad))
     tests, args, env = KIND[kind]
-    p = subprocess.run([sys.executable, str(d / "tb/run.py"), tests, *args], cwd=d, capture_output=True, text=True,
-                       env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1"}, timeout=1200)
-    out = p.stdout + p.stderr
+    p = subprocess.Popen([sys.executable, str(d / "tb/run.py"), tests, *args], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                         env={**os.environ, **env, "BUILD_ROOT": str(d / "build"), "SIM_OPT": "-O1", "JOBS": "1", "RESULTS_DIR": str(d / "results")})
+    try:
+        out = p.communicate(timeout=LIMIT)[0]
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)        # the compiler or the simulator as well
+        p.communicate()
+        print(f"OPEN    {name}: not decided after {LIMIT} s, set LIMIT", flush=True)
+        return True
     failed = sorted({l.split()[1].split(".")[1] for l in out.splitlines() if " FAIL " in l and l.strip().startswith("**")})
     print(f"{'caught' if failed else 'MISSED'}  {name}: {', '.join(failed) or out[-300:]}", flush=True)
     return not failed

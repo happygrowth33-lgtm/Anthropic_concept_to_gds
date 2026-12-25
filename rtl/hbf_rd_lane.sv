@@ -15,7 +15,7 @@ module hbf_rd_lane #(
     parameter int WIN     = 8,          // pages the scheduler looks ahead over
     parameter int PAGE_W  = 22,         // lane-local page index
     parameter int LATER_LG  = 12,       // 4 us; programming a page takes 50 to 200, an erase 1,000 to 3,000
-    parameter int ROUNDS_LG = 15        // 134 ms without a single page: give up
+    parameter int ROUNDS_LG = 15        // 134 ms without a single page: give up all that is asked for
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -260,7 +260,8 @@ module hbf_rd_lane #(
     page_t      cp_page;
     logic [3:0] cp_code;
     logic       cp_give_up;
-    logic [ROUNDS_LG-1:0] rounds;                      // since a page last came through
+    logic [ROUNDS_LG-1:0] rounds;                      // since the flash last answered anything but "later", or the lane was empty.
+                                                       // A page that is given up does not count: all others follow at once
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             beat_cnt <= '0;
@@ -312,7 +313,7 @@ module hbf_rd_lane #(
             later_t <= later == '0 ? '0 : later_t + 1'b1;
             if (later_go)                      later          <= '0;
             if (cp_v && !cp_done && !cp_retry) later[cp_slot] <= 1'b1;
-            if (cp_done)                       rounds <= '0;
+            if (used == '0 || cp_v && !(cp_later && !cp_fatal && !cp_retry)) rounds <= '0;
             else if (later_go && !(&rounds))   rounds <= rounds + 1'b1;
         end
 

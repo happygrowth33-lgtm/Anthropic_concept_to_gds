@@ -20,7 +20,7 @@ module m4_slice #(
     input  wire                 clk,
     input  wire                 rst_n,
     input  wire                 cfg_stage,
-    input  wire  [HA_W:0]       cfg_ring,       // HBM words the ring may use
+    input  wire  [HA_W:0]       cfg_ring,       // how full the ring may get, in words; all 2**HA_W words belong to it
     input  wire                 cfg_s32,        // a scale per 32 weights (MXFP4) instead of 16
     input  wire  [1:0][5:0]     cfg_grps,
     input  wire  [1:0][6:0]     cfg_units,

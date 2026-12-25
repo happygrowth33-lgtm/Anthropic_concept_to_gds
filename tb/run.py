@@ -11,6 +11,7 @@
   PACK=48 MODEL=v4pro LAYERS=4 EXPERTS=12 python tb/run.py m4 ROWS=2 HA_W=17 MEM_LG=21    other open models, names in tb/m4.py
   GATES=<run dir>/gates python tb/run.py channel BANK_LG=4   lane 2 as gates, the rest RTL
   GATES=<run dir>/gates python tb/run.py pe_gates            MAC row, gates against RTL
+  python tb/run.py stage                         weight_stage alone: order at the HBM port, reuse of slot numbers
   CEIL=SG3 python tb/run.py roofline ROWS=64     measured roofline (CEIL: SG3, SG2, NAND)
   HIER=pe_row_fp4 ...                            compile that module once for all rows: with ROWS=32 the build
                                                  takes minutes instead of most of an hour
@@ -29,7 +30,8 @@ SETS = {"channel": ("tb_channel", "test_channel"),
         "roofline": ("tb_slice", "test_roofline"),
         "pe_gates": ("tb_pe_gates", "test_pe_gates"),
         "fp4": ("tb_fp4", "test_fp4"),
-        "m4": ("tb_m4", "test_m4")}
+        "m4": ("tb_m4", "test_m4"),
+        "stage": ("tb_stage", "test_stage")}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -43,7 +45,7 @@ def main():
     if gates:
         tag, result = tag + "_gates", result + "_gates"
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / tag
-    out = ROOT / "results"
+    out = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
     out.mkdir(exist_ok=True)
     build.mkdir(parents=True, exist_ok=True)
     r = get_runner("verilator")

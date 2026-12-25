@@ -15,6 +15,7 @@ import os
 import sys
 from pathlib import Path
 
+from cocotb_tools.check_results import get_results
 from cocotb_tools.runner import get_runner
 
 HERE = Path(__file__).resolve().parent
@@ -59,6 +60,8 @@ def main():
     r.test(hdl_toplevel=top, test_module=module, build_dir=build, extra_env=env,
            plusargs=["+verilator+rand+reset+2", "+verilator+seed+" + os.environ.get("SEED", "1")],
            testcase=os.environ.get("TESTCASE"), results_xml=str(build / f"results_{kind}.xml"))
+    if get_results(build / f"results_{kind}.xml")[1]:   # test() returns quietly when a test has failed
+        sys.exit(1)
 
 
 main()

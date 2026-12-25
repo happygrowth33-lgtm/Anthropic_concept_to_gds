@@ -139,6 +139,36 @@ async def page_that_never_comes(dut):
     assert got["fatals"] == 1 and int(dut.ev_code.value) in (0x2, 0x9, 0xA), (got, int(dut.ev_code.value))
 
 
+@cocotb.test(skip=not MODEL or GIVE_UP > 100_000)
+async def channel_that_never_comes(dut):
+    """No page comes any more, as after a shut-down of the flash: a lane says so for all pages after one waiting time."""
+    pages = 12
+    await start(dut, later_pm=1001, later_ns=1_000_000_000)
+    await command(dut, 0, pages)
+    at = []                                      # when the k-th page of every lane had been given up
+    for now in range(1, (pages + 4) * GIVE_UP // 1000 + 2):
+        await Timer(1000, "ns")
+        lost = int(dut.fatals.value) // 4
+        at += [now] * (lost - len(at))
+        if lost == pages:
+            break
+    dut._log.info(f"waiting time {GIVE_UP / 1000} us, pages given up at {at} us")
+    assert len(at) == pages and at[-1] < 3 * GIVE_UP / 1000, at
+
+    # The flash is back, but busy: the next command gets the whole patience again.
+    lost = int(dut.fatals.value)
+    await Timer(200, "ns")
+    dut.u_hbf.later_ns.value = 3 * AGAIN
+    await RisingEdge(dut.clk)                    # stay aligned, or a command is taken twice
+    beats = await command(dut, 1000, 50)
+    for _ in range(1000):
+        await Timer(1000, "ns")
+        if int(dut.idle.value) == 1:
+            break
+    assert int(dut.fatals.value) == lost, f"{int(dut.fatals.value) - lost} pages given up although they came"
+    assert int(dut.beats.value) == pages * 256 + beats and int(dut.idle.value) == 1
+
+
 @cocotb.test()
 async def random_stress(dut):
     rng = random.Random(20261224)

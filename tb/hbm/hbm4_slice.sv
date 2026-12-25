@@ -16,7 +16,8 @@ module hbm4_slice
     parameter int A_W     = 15,             // ring of 2**A_W words of 256 bytes, from address 0
     parameter int RATE    = 9375,           // Mb/s per pin
     parameter int PRESET  = 0,              // 0 slow, 1 ccdl4, 2 fast
-    parameter int WB_LG   = 7
+    parameter int WB_LG   = 7,
+    parameter int N_PC    = 8               // pseudo-channels; with fewer the upper part of a word is left out, the timing is the same
 ) (
     input  wire               clk,
     input  wire               rst_n,
@@ -33,7 +34,7 @@ module hbm4_slice
     output logic [2047:0]     d_data,
     output logic [31:0]       n_w, n_r
 );
-    localparam int N_PC = 8, DW = 256 * N_PC, C_AW = 25, TAG_W = 5, PH = 4;
+    localparam int DW = 256 * N_PC, C_AW = 25, TAG_W = 5, PH = 4;
     localparam int BLOCKS = 1 << 18;        // port K reads 1 GiB above the ring
     localparam int K_BASE = (1 << A_W) / 16;
 
@@ -74,7 +75,7 @@ module hbm4_slice
     stat_t [N_PC-1:0]               devs;
     hbm_stat_t                      stat;
     hbm_ctrl_ram #(.N_PC(N_PC), .A_W(C_AW), .N_SID(HBM4_SID), .WB_LG(WB_LG), .TAG_W(TAG_W)) u_ctrl (
-        .hw_valid(w_valid), .hw_addr(C_AW'(w_addr)), .hw_data(w_data), .hr_valid(r_valid), .hr_addr(C_AW'(r_addr)), .*);
+        .hw_valid(w_valid), .hw_addr(C_AW'(w_addr)), .hw_data(w_data[DW-1:0]), .hr_valid(r_valid), .hr_addr(C_AW'(r_addr)), .*);
     hbm4_phy #(.N_PC(N_PC), .RATE(RATE), .PRESET(PRESET), .PH(PH)) u_phy (.*, .n_err(n_pin));
     for (genvar i = 0; i < N_PC; i++) begin : g_pc
         hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(PH), .ID(i)) u_pc (
@@ -84,7 +85,7 @@ module hbm4_slice
     assign w_ready = hw_ready;
     assign r_ready = hr_ready;
     assign d_valid = hd_valid;
-    assign d_data  = hd_data;
+    assign d_data  = 2048'(hd_data);
 
     // ------------------------------------------------------------------ port K: attention beside the ring
     function automatic logic [DW-1:0] untouched(input int a);

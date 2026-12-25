@@ -21,8 +21,8 @@
 //
 // Space that HBM has left can hold some experts for good. They have no place in the
 // stream: once the tokens of such a part are there it is given to tile B as a job
-// (rj_*), which is read when no group in the ring can be used. The ring starts at
-// address 0 of HBM, resident parts lie behind it.
+// (rj_*), which is read when no group in the ring can be used. The ring is the words
+// 0 to 2**HA_W - 1 of HBM, whatever cfg_ring says; resident parts start at 2**HA_W.
 //
 // HBM serves two masters. A write for the layer that is being computed goes first,
 // because the live stream waits behind it. A write for a later layer gives way to
@@ -30,7 +30,8 @@
 // Without this rule a slow HBM never empties the ring, every weight takes the detour
 // and the stream falls below the speed it has without HBM.
 //
-// HBM port: a read that is accepted after a write to the same address returns the new data.
+// HBM port: a read that is accepted after a write to the same address returns the new data. The memory may take no writes
+// for hundreds of cycles and go on with reads, so no word is asked for while its write still waits at the port.
 `default_nettype none
 module weight_stage #(
     parameter int PART_LG = 6,                  // parts between flash request and release
@@ -42,13 +43,14 @@ module weight_stage #(
     input  wire                 clk,
     input  wire                 rst_n,
     input  wire                 cfg_stage,      // 0: the stream waits for its tokens
-    input  wire  [HA_W:0]       cfg_ring,       // ring space in use, at most 2**HA_W words
+    input  wire  [HA_W:0]       cfg_ring,       // how full the ring may get. It limits the fill, not the addresses: all 2**HA_W words belong to it
     input  wire  [1:0][5:0]     cfg_grps,       // [0] gate+up, [1] down: groups on this channel
     input  wire                 cfg_s32,        // 0: a scale per 16 weights, 1: per 32
     input  wire  [1:0][6:0]     cfg_units,      // inputs / 128, nine beats each; with cfg_s32 inputs / 256, 17 beats
     input  wire  [1:0][5:0]     cfg_pad,        // beats that fill the last flash page
 
-    // parts in stream order; the slot number names the part until it is released
+    // Parts in stream order. A slot number names a part up to the release of its last group to a tile. The tile
+    // still computes then, and the slot may already belong to a new part: do not name results by it alone.
     input  wire                 pt_valid,
     output logic                pt_ready,
     input  wire                 pt_kind,
@@ -206,6 +208,7 @@ module weight_stage #(
 
     // ----------------------------------------------------------- writes to HBM
     logic [HA_W-1:0] hw_next;
+    logic            hw_last;                   // the word at the port ends its group
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             hw_valid <= 1'b0;
@@ -218,6 +221,7 @@ module weight_stage #(
         if (s_ring && i_take) begin
             hw_addr <= HM_W'(hw_next);
             hw_data <= i_data;
+            hw_last <= s_cnt == 10'd1;
         end
 
     // ------------------------------ fetch back: the oldest part that can be used
@@ -232,10 +236,11 @@ module weight_stage #(
     ptr_t                r_ra;                  // ring address of the group
     logic                j_last;
     logic [9:0]          r_beats, r_cnt;
+    logic                r_last, r_wait;        // the last word is next; it may be the one that waits at the write port
     logic                hr_take, rq_room, rq_push;
     logic [FIFO_LG:0]    f_res, f_have;         // asked for or arrived, arrived; both not yet sent
     logic                f_pop;
-    assign hr_valid = rs == R_READ && !f_res[FIFO_LG];       // every word asked for has a place
+    assign hr_valid = rs == R_READ && !f_res[FIFO_LG] && !(r_last && r_wait);       // every word asked for has a place
     assign hr_take  = hr_valid && hr_ready;
     always_ff @(posedge clk) begin
         for (int i = 0; i < NP; i++) want[i] <= p_rdy[i] && !p_nil[i] && p_st[i] != p_rp[i];
@@ -250,6 +255,10 @@ module weight_stage #(
             r_lay   <= r_job ? rj_layer : p_layer[r_i];
             r_ra    <= p_ra[r_i];
         end
+        // A group counts as stored when its last word enters the register at the write port, all others are in HBM by then
+        r_wait <= hw_valid && !hw_ready && (rs == R_LOAD ? hw_last : r_wait);
+        if (rs == R_LOAD)     r_last <= 1'b0;
+        else if (hr_take)     r_last <= r_cnt == 10'd2;
         if (rs == R_LOAD)  begin
             r_cnt   <= r_beats;
             hr_addr <= r_job ? j_at : HM_W'(r_ra[HA_W-1:0]);
@@ -280,7 +289,7 @@ module weight_stage #(
                 R_LOOK:  if (!settle) rs <= R_PICK;
                 R_PICK:  rs <= r_any || r_job ? R_LOAD : R_LOOK;
                 R_LOAD:  if (rq_push) rs <= R_READ;
-                default: if (hr_take && r_cnt == 10'd1) begin
+                default: if (hr_take && r_last) begin
                              rs     <= R_LOOK;
                              settle <= 1'b1;
                          end
@@ -502,6 +511,7 @@ module weight_stage #(
     a_fifo: assert property (@(posedge clk) disable iff (!rst_n) f_have <= f_res && f_res <= (FIFO_LG+1)'(1 << FIFO_LG));
     a_rdy:  assert property (@(posedge clk) disable iff (!rst_n) !(tk_valid && p_rdy[tk_slot]));
     a_more: assert property (@(posedge clk) disable iff (!rst_n) !(tk_valid && !tk_last && (tk_tok == '0 || !cfg_stage)));
+    a_order: assert property (@(posedge clk) disable iff (!rst_n) !(hr_valid && hw_valid && hw_addr == hr_addr));    // HBM has it first
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

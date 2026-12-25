@@ -31,6 +31,8 @@ RUNS = {  # name: (command, environment)
     "npu_reader": ("tb/run.py channel BANK_LG=4 LATER_LG=9 ROUNDS_LG=4", {}),
     "npu_tile_int": ("tb/run.py slice ROWS=16", {}),
     "npu_tile_fp4": ("tb/run.py fp4 ROWS=8", {}),
+    "npu_ring": ("tb/run.py stage", {}),
+    "npu_ring_hbm": ("tb/hbm/run.py stage N_PC=1 k_load=1024 k_share=51", {"SHAPE": "small", "PARTS": "400", "LATE": "600"}),
     "npu_experts": ("tb/run.py m4 ROWS=4 HA_W=9 FIFO_LG=5", {"FUNC": "1", "MODEL": "small"}),
     # HBF base die
     "hbf_read": ("tb/hbf/run.py read PL_LG=4", {"DEC": "sw"}),

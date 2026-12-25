@@ -5,6 +5,7 @@
   python tb/hbm/run.py ctrl  N_PC=8 RATE=9375        controller + models: functional tests against a Python reference
   python tb/hbm/run.py soak  N_PC=1 RATE=9375        long random traffic, every command checked (SEED, US, PRESET)
   python tb/hbm/run.py eff   N_PC=1 RATE=9375        sustained bandwidth per traffic pattern (US, ONLY=<case>,..., KNOBS=w_len=64,...)
+  python tb/hbm/run.py stage N_PC=1 k_load=1024 k_share=51  weight_stage alone with the real controller (SHAPE, PARTS, LATE, SEEDS, see tb/test_stage.py)
   python tb/hbm/run.py m4    ROWS=2 HA_W=17          tb/tb_m4.sv unchanged, HBM = controller + eight models; k_load=1024, k_seq=1 and
                                                      k_share add attention traffic; ATT, RING, SMALL, FUNC as for tb/run.py m4
 
@@ -20,8 +21,8 @@ from cocotb_tools.runner import get_results, get_runner
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SETS = {"pc": ("tb_hbm_pc", "test_pc"), "ctrl": ("tb_hbm", "test_ctrl"), "soak": ("tb_hbm", "test_soak"),
-        "eff": ("tb_hbm", "test_eff"), "m4": ("tb_m4", "test_m4")}
-SLICE = ("RATE", "PRESET", "WB_LG")             # parameters of hbm4_slice.sv for kind m4; names in small letters are its run-time options
+        "eff": ("tb_hbm", "test_eff"), "m4": ("tb_m4", "test_m4"), "stage": ("tb_stage", "test_stage")}
+SLICE = ("RATE", "PRESET", "WB_LG", "N_PC")             # parameters of hbm4_slice.sv for kind m4; names in small letters are its run-time options
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -32,6 +33,8 @@ def sources(kind, top):
         return rtl + model + [HERE / f"{top}.sv"]
     rtl += sorted(f for f in (ROOT / "rtl/hbm").glob("*.sv") if f.name != "hbm_pkg.sv") + [ROOT / "rtl/ram_1r1w.sv"]
     bench = model + [HERE / "hbm4_phy.sv"]
+    if kind == "stage":
+        return rtl + bench + [HERE / "hbm4_slice.sv", HERE / "hbm_model_is_slice.sv", ROOT / "rtl/weight_stage.sv", ROOT / "tb/tb_stage.sv"]
     if kind == "m4":                            # hbm4_slice under the name that tb_m4.sv instantiates
         others = [f for f in sorted((ROOT / "rtl").glob("*.sv")) if f.name != "ram_1r1w.sv"]
         return rtl + bench + [HERE / "hbm4_slice.sv", HERE / "hbm_model_is_slice.sv", ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/tb_m4.sv"] + others
@@ -42,7 +45,7 @@ def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
     top, module = SETS[kind]
     module = os.environ.get("MODULE", module)           # another test on the same bench
-    slice_params = {k: params.pop(k) for k in list(params) if kind == "m4" and k in SLICE}
+    slice_params = {k: params.pop(k) for k in list(params) if kind in ("m4", "stage") and k in SLICE}
     options = {k: params.pop(k) for k in list(params) if k.islower()}
     tag = "_".join([kind] + [f"{k}{v}" for k, v in {**params, **slice_params}.items()])
     name = os.environ.get("NAME")
@@ -60,7 +63,7 @@ def main():
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
                                  for i, a in enumerate(c)] for c in commands()]
     r.build(sources=sources(kind, top), hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
-            defines={f"SLICE_{k}": int(v) for k, v in slice_params.items()},
+            defines={**{f"SLICE_{k}": int(v) for k, v in slice_params.items()}, **({"STAGE_HBM": 1} if kind == "stage" else {})},
             build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")],
             always=not os.environ.get("REUSE"))         # REUSE=1: build only what is out of date
     env = {"PYTHONPATH": ":".join(filter(None, [str(HERE), str(ROOT / "tb"), os.environ.get("MODULE_PATH")])), "RESULTS": str(build if kind == "m4" else out), "TAG": result, "WORK": str(build),
@@ -77,7 +80,7 @@ def main():
         plus.append(f"+profile={build}/ring.hex")
     if kind == "m4":
         import m4
-        m4.write_mem(build / "mem.hex", small=bool(os.environ.get("SMALL")))
+        m4.write_mem(build / "mem.hex")
         plus += [f"+y={build}/y.hex", f"+mem={build}/mem.hex", f"+slice={build}/slice.json"]
         (build / "slice.json").unlink(missing_ok=True)
     xml = build / "results.xml"
