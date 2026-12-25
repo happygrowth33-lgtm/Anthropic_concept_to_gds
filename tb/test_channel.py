@@ -10,6 +10,8 @@ P = dict(p.split("=") for p in os.environ["HBF_PARAMS"].split(",") if p)
 WIDE = int(P.get("SLOT_LG", 6)) > 6              # more slots than single reads have IDs for
 AGAIN = 1 << int(P.get("LATER_LG", 12))          # ns until a page that was not there is asked for again
 GIVE_UP = AGAIN << int(P.get("ROUNDS_LG", 15))
+MODEL = hasattr(cocotb.top, "u_hbf")             # tb/hbf_ch_model.sv, which can put pages off for a while; not there when
+                                                 # tb/hbf/run.py puts the real read path in its place
 
 DEFAULT = dict(cfg_burst=1, cfg_tr=200, cfg_tr_blk=0, cfg_tr_wl=0, cfg_lat=50, cfg_rate=192, cfg_retry_pm=0, cfg_cecc_pm=0,
                cfg_stall_pm=0, cfg_wstall_pm=0, cfg_bad_page=0xFFFFFF, cfg_shuffle=0)
@@ -17,8 +19,9 @@ DEFAULT = dict(cfg_burst=1, cfg_tr=200, cfg_tr_blk=0, cfg_tr_wl=0, cfg_lat=50, c
 
 async def start(dut, later_pm=0, later_ns=0, later_page=0xFFFFFF, **kw):
     cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
-    dut.u_hbf.later_pm.value, dut.u_hbf.later_ns.value, dut.u_hbf.later_page.value = later_pm, later_ns, later_page
-    dut.u_hbf.nlater.value = 0
+    if MODEL:
+        dut.u_hbf.later_pm.value, dut.u_hbf.later_ns.value, dut.u_hbf.later_page.value = later_pm, later_ns, later_page
+        dut.u_hbf.nlater.value = 0
     for k, v in {**DEFAULT, **kw}.items():
         getattr(dut, k).value = v
     dut.cmd_valid.value = 0
@@ -107,7 +110,7 @@ async def dead_page_is_reported(dut):
     assert got["fatals"] == 1
 
 
-@cocotb.test()
+@cocotb.test(skip=not MODEL)
 async def pages_not_there_yet(dut):
     """Pages that are being written again: asked for again without haste, nothing is lost, nothing is wrong."""
     wait = 5 * AGAIN
@@ -120,14 +123,14 @@ async def pages_not_there_yet(dut):
     assert 20 <= n <= 0.25 * pages * most, f"{n} answers of the kind 'later'"
 
 
-@cocotb.test()
+@cocotb.test(skip=not MODEL)
 async def later_and_retry_mixed(dut):
     await start(dut, later_pm=200, later_ns=2 * AGAIN, cfg_retry_pm=300, cfg_cecc_pm=100, cfg_stall_pm=100, cfg_shuffle=1)
     got = await finish(dut, await command(dut, 5000, 60), limit_us=4000)
     assert got["fatals"] == 0 and got["refreshes"] > 0 and int(dut.u_hbf.nlater.value) > 20, got
 
 
-@cocotb.test(skip=GIVE_UP > 100_000)
+@cocotb.test(skip=not MODEL or GIVE_UP > 100_000)
 async def page_that_never_comes(dut):
     """One page stays away: one event with its status, the stream goes on."""
     page = (41 << 2) | 1
