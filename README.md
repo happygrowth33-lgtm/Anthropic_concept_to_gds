@@ -1,6 +1,6 @@
 # Layout databases: go on from here
 
-State of 26 December 2026, 05:50 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block, two for `hbf_mgt` and `npu_disp` (58 archives, 507 MB).
+State of 26 December 2026, 09:33 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block, two for `hbf_mgt`, `npu_disp` and `hbf_die_pins` (59 archives, 663 MB).
 Circuits, scripts, results, finished GDS and pictures are in the branch [`main`](../../tree/main); start with its [HANDOVER.md](../../blob/main/HANDOVER.md).
 
 7 nm (ASAP7, a predictive kit that nobody can manufacture). OpenROAD of the image named in HANDOVER.md, section 3. Another version may refuse the databases.
@@ -68,7 +68,7 @@ cat lay/runs/<run>/state                                                        
 |---|---|---|---|---|---|---|
 | `hbf_die_band0` | routed | 54,222 | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins | `hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz` | 34.3 |
 | `hbf_die_band1` | clock tree | 53,963 | ≈ 1,028 | none | `hbf_die_band_asap7_1000_ODD1_hard.tar.xz` | 5.1 |
-| `hbf_die_pins` | routed | 43,000 | 921 | 0 DRC; NOT ACCEPTED: set-up -217.6 ps TT, hold -53.4 ps SS, -13.0 ps FF | `hbf_die_pins_asap7_1000_cg_hard.tar.xz` | 38.6 |
+| `hbf_die_pins` | accepted | 43,000 | 1,003 / 869, pin to pin | 0 routing violations. 118 pieces of supply strap added since; the run before that: `hbf_die_pins_asap7_1000_cg_hard.tar.xz` | `hbf_die_pins_asap7_1000_cg_hard_e1.tar.xz` | 19.0 |
 | `hbf_die_aon` | accepted | 17,244 | 1,147 / 773 | 0 routing violations | `hbf_die_aon_asap7_5000_cg_hard_e1.tar.xz` | 5.4 |
 | `hbf_base_die_fdi` | accepted | 170 | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg.tar.xz` | 0.7 |
 
@@ -100,7 +100,7 @@ cat lay/runs/<run>/state                                                        
 | `swiglu_lane` | accepted | 23,706 | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard.tar.xz` | 11.6 |
 | `eng_reduce` | accepted | 35,510 | 1,249 / 830 | 0 routing violations | `eng_reduce_asap7_900_cg_hard.tar.xz` | 26.3 |
 | `router_top4` | accepted | 41,810 | 1,121 / 746 | 0 routing violations | `router_top4_asap7_900_cg_hard.tar.xz` | 32.1 |
-| `block_topk` | accepted | 75,599 | 1,114 / 744 | 0 routing violations | `block_topk_asap7_900_cg_hard.tar.xz` | 55.4 |
+| `block_topk` | accepted | 75,599 | 1,186 / 783 | 0 routing violations | `block_topk_asap7_900_cg_hard.tar.xz` | 55.4 |
 | `norm_rope_unit` | clock tree | 92,791 | ≈ 992 | 12 slow edges | `norm_rope_unit_asap7_1000_cg.tar.xz` | 7.7 |
 
 ### NPU, attention tile
