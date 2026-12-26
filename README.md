@@ -68,7 +68,7 @@ cat lay/runs/<run>/state                                                        
 |---|---|---|---|---|---|---|
 | `hbf_die_band0` | routed | 54,222 | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins | `hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz` | 34.3 |
 | `hbf_die_band1` | clock tree | 53,963 | ≈ 1,028 | none | `hbf_die_band_asap7_1000_ODD1_hard.tar.xz` | 5.1 |
-| `hbf_die_pins` | global routing | 43,000 | ≈ 983 | set-up -11 ps in 2 paths | `hbf_die_pins_asap7_1000_cg_hard.tar.xz` | 9.0 |
+| `hbf_die_pins` | routed | 43,000 | 921 | 0 DRC; NOT ACCEPTED: set-up -217.6 ps TT, hold -53.4 ps SS, -13.0 ps FF | `hbf_die_pins_asap7_1000_cg_hard.tar.xz` | 38.6 |
 | `hbf_die_aon` | accepted | 17,244 | 1,147 / 773 | 0 routing violations | `hbf_die_aon_asap7_5000_cg_hard_e1.tar.xz` | 5.4 |
 | `hbf_base_die_fdi` | accepted | 170 | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg.tar.xz` | 0.7 |
 
