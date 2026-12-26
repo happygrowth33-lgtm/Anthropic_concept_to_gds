@@ -2,7 +2,7 @@
 
 State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**16 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
+**16 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 3 more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -75,7 +75,7 @@ State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`npu_hbm_end`](img/layouts/npu_hbm_end.png) | end of the wires at the HBM port | clock tree | 26,389 | 24 | ≈ 1,426 | none | `npu_hbm_end_asap7_1000_cg` |
 | [`weight_stage_ctl`](img/layouts/weight_stage_ctl.png) | control of the ring in HBM | clock tree | 83,132 |  | ≈ 1,094 | 25 slow edges | `weight_stage_ctl_asap7_900_cg_hard` |
 | [`npu_mid_core`](img/layouts/npu_mid_core.png) | middle of the strip, between its two FP4 tiles | clock tree | 74,023 | 5 | ≈ 951 | set-up -144 ps in 342 paths; 288 slow edges; 1 load too large | `npu_mid_core_asap7_1000_cg` |
-| [`npu_disp`](img/layouts/npu_disp.png) | dispatcher and the lists of the layers, one per stack | clock tree | 27,812 | 7 | ≈ 1,176 | 130 slow edges | `npu_disp_asap7_1000_cg` |
+| [`npu_disp`](img/layouts/npu_disp.png) | dispatcher and the lists of the layers, one per stack | routed | 27,891 | 7 | 1,139 / 779 | 0 routing violations | `npu_disp_asap7_1000_cg` |
 | [`npu_edge_a`](img/layouts/npu_edge_a.png) | memories and wires at the weight edge of tile A | clock tree | 43,526 | 31 | ≈ 1,479 | set-up -118 ps in 14 paths | `npu_edge_a_asap7_1000_cg` |
 | [`npu_edge_b`](img/layouts/npu_edge_b.png) | memories and wires at the weight edge of tile B | clock tree | 51,320 | 36 | ≈ 1,047 | set-up -517 ps in 20 paths; 35 slow edges; 2 loads too large | `npu_edge_b_asap7_1000_cg` |
 | [`npu_act_seg`](img/layouts/npu_act_seg.png) | activations of eight rows, and a step of the wires along the strip | clock tree | 66,317 | 32 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg` |
