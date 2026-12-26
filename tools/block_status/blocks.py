@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 14:42 UTC"
+TIME = "26 December 2026, 15:30 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -45,7 +45,7 @@ B = [
  (3, "SwiGLU lanes", "swiglu_lane", ok("written"), ok("with routing"), go("with routing"), ok("1.12 GHz"), "Accepted, the first compute block of the NPU; 748 MHz under slow conditions"),
  (3, "FP4 tile, 16,384 MACs", "mac_tile_fp4", ok("written"), ok("8 of 8"), go("5 of 5, not stored"), go("clock tree"), "0.4 × 3.0 mm, clock tree by another agent. 1.11 GHz in the estimate, 97 % full, and 1,511 paths are up to 360 ps too slow at its pins. Waits for its group and row"),
  (4, "Group of 32 rows ×4", "pe_group_fp4", ok("written"), N, N, go("to repeat"), "The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial"),
- (5, "Row of 128 MACs ×32", "pe_row_fp4", ok("written"), N, N, go("routed"), "Routed by another agent on 26 December: 1.25 GHz, 828 MHz under slow conditions, no violation, six checks passed; the reading test is missing. An earlier version was also laid out in 2 nm"),
+ (5, "Row of 128 MACs ×32", "pe_row_fp4", ok("written"), N, N, ok("1.25 GHz"), "Routed by another agent on 26 December, 828 MHz under slow conditions, no violation, every check passed. An earlier version was also laid out in 2 nm"),
  (2, "Attention unit, FP8", "attn_tile", ok("written"), ok("18 of 18"), go("36 of 36, earlier version"), go("wires drawn"), "Equal to the exact reference bit by bit, with 8, 16, 32 and 128 rows. Two result ports are too few for matrices of fewer than 4,864 inputs: V4.1-Flash falls from 97.8 to 86.5 tokens per second and user, M4 loses nothing. Eight ports repair it. Another agent has drawn the wires between its 34 blocks: every signal is connected, both supplies still lie in four pieces, and its clock has not been checked"),
  (3, "FP8 row", "fp8_row_core", ok("written"), N, N, ok("1.09 GHz"), "Accepted, the first block of the attention unit; 720 MHz under slow conditions. A tile holds many of these rows side by side"),
  (3, "Groups of rows, head, wires", "attn_group attn_head attn_turn attn_spine", ok("written"), N, N, go("three of four"), "Head, turns and the wires for clock and reset are accepted, routed by another agent. The head runs at 1.04 GHz, 700 MHz under slow conditions; its checks were repeated here. It has two result ports; with eight, which V4.1-Flash needs, it has to be laid out again. In the turns the supply grid was repaired after the routing. The groups (1.01 GHz in the estimate) have their clock tree. The wires along the upper edge (attn_trunk) are routed, but have to be made again: all their results are inverted"),

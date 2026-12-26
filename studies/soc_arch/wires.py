@@ -1,6 +1,7 @@
 """Lengths of ring links and near links on the floor plan of npu_die.py (09:36): along the two directions of the die, from the lower end of a strip or from the inner side of a controller."""
 import json, itertools
-d = json.load(open("$S/lay/plan/npu_die.json"))
+from pathlib import Path
+d = json.loads((Path(__file__).resolve().parents[2] / "flow/plan/npu_die.json").read_text())
 B = d["blocks"]
 left = lambda n: sorted([b for b in B if b["name"] == n and b["x"] < 16.0], key=lambda b: (b["x"], b["d"]))
 strips = left("strip"); hbm = left("HBM controller"); far = left("HBM port"); mesh = left("mesh port")

@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 14:42 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 15:30 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**26 layouts are accepted, 25 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 3 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**27 layouts are accepted, 26 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 2 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -90,7 +90,7 @@ State of 26 December 2026, 14:42 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | routed | 38,452 |  | 1,247 / 828 | 0 routing violations | `pe_row_fp4_asap7_800_cg_hard_v2` |
+| [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | **accepted** | 38,452 |  | 1,247 / 828 | 0 routing violations | `pe_row_fp4_asap7_800_cg_hard_v2` |
 | [`pe_group_fp4`](img/layouts/pe_group_fp4.png) | 32 rows with their wires | trial only |  |  |  | no result after its clock tree stored | `pe_group_fp4_asap7_1000_v2` |
 | [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | clock tree | 55,315 | 4 | ≈ 1,109 | set-up -360 ps in 1,511 paths | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` |
 | [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | **accepted** | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |

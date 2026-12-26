@@ -3,7 +3,7 @@ Cells and RAM in mm2; what a block needs on the die = that / 0.65 (filling of th
 import contextlib, io, json
 from pathlib import Path
 with contextlib.redirect_stdout(io.StringIO()): from geo2 import router, DENS, RAM, M6, M7
-P = json.loads((Path(__file__).resolve().parents[1] / "lay/plan/npu_die.json").read_text())
+P = json.loads((Path(__file__).resolve().parents[2] / "flow/plan/npu_die.json").read_text())
 FILL, HM, HS = .65, 68, 58
 rm, rs = router(2048, HM), router(576, HS)
 gen, scan = .0509, 128 * 180 / DENS / 1e6

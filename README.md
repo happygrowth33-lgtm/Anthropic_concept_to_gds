@@ -81,7 +81,7 @@ All targets and how far they are met are in `ontology/`.
 
 The logic die under the flash dies is being built in RTL after the OCP specification: read path, write path, error correction, block management, registers, start-up, 16 channels.
 [docs/hbf_base_die.md](docs/hbf_base_die.md) explains it, [docs/hbf_spec_coverage.md](docs/hbf_spec_coverage.md) goes through the specification point by point. The RTL is written,
-except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time, with stand-ins for the flash behind the link and for the compute die in front of it. What has been tested with both dies, and what has not: [chip_level](docs/handover/chip_level.md). Layout: every block of the base die is placed and has its clock tree. On 26 December, 14:42 UTC, twenty-five blocks met all criteria, fourteen of the base die and eleven of the NPU; [docs/layout_state.md](docs/layout_state.md) has the current list.
+except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time, with stand-ins for the flash behind the link and for the compute die in front of it. What has been tested with both dies, and what has not: [chip_level](docs/handover/chip_level.md). Layout: every block of the base die is placed and has its clock tree. On 26 December, 15:30 UTC, twenty-six blocks met all criteria, fourteen of the base die and twelve of the NPU; [docs/layout_state.md](docs/layout_state.md) has the current list.
 
 ![Block diagram of the base die](docs/img/hbf_base_die.png)
 
@@ -102,7 +102,7 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | `gds/` | Results of place and route (7 nm, 3 nm, 2 nm). KLayout opens the `.gds.gz` files directly. `views/` holds LEF and Liberty of the finished blocks |
 | `merge/`, `formal/`, `rules/`, `work/` | Which version of every circuit was taken and why; proofs; rules that compare circuits, tests, models and documents; unfinished work |
 | `results/` | Values from tests and from place and route, figures |
-| `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), heat (`heat.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first three; `design/` tasks given to the designers, `notes/` what they report |
+| `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), heat (`heat.md`), width of every bus (`bus_widths.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first three; `design/` tasks given to the designers, `notes/` what they report |
 | `tools/` | Fill the first three documents with the values in `results/` |
 | `studies/`, `third_party/` | Studies for control processors, network and other models; code of others |
 | `hbf_bw_model.py` | First estimate: read speed of a stack over speed grade, number of banks and read time |

@@ -4,6 +4,7 @@
   python tb/hbf_top/run.py top  PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4     every function, small sizes
   python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4    rate and latency with all planes
                                                                      -> results/hbf_top_rate.json
+  python tb/hbf_top/run.py widths PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4  the same reads at four rates of the link -> results/hbf_top_widths.json
   CASE='silent$' python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000
   python tb/hbf_top/run.py start PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000
                                                                      core dies that do not answer. hbf_boot gives them 16 ms for every answer,
@@ -36,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 RES = ROOT / "results/hbf_top_tests.json"
 TOP = "tb_hbf_top"
-SETS = {"top": "test_hbf_top", "start": "test_hbf_top_start", "rate": "test_hbf_rate"}
+SETS = {"top": "test_hbf_top", "start": "test_hbf_top_start", "rate": "test_hbf_rate", "widths": "test_hbf_widths"}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 ONCE = ["bch_dec", "bch_enc", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill", "hbf_scr"]    # translated once each
 PKG = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_boot_pkg"]
