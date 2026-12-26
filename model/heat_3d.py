@@ -4,14 +4,14 @@ grid, other values for most layers and other estimates for the memories and wire
 the 0.3 pJ per bit of the link and the 8 pJ per bit read come from the same sources.
 
     python3 model/heat_3d.py            everything -> results/heat_3d.json (a minute or two on four cores; numpy only)
-    python3 model/heat_3d.py --check    the cases again, except the one with the fine grid, compared with the stored file; the one with the inputs of
-                                        model/heat.py also with results/heat.json. The random draws are not checked (10 to 30 seconds)
+    python3 model/heat_3d.py --check    everything again and compared with the stored file, except the case with the fine grid and the random draws; the case
+                                        with the inputs of model/heat.py also with results/heat.json (10 to 30 seconds)
 
 Everything is calculated. Nobody has published heat measurements of a real HBF stack.
 
 A quarter of the package with four HBF stacks, eight HBM4 stacks and two compute dies, in cells of 0.5 mm: one sheet each for the interposer, the base dies
 and every flash die, two for the copper of the cold plate. Heat leaves only through the liquid above. All equations are linear: the temperature is a sum of
-maps, one for each kind of heat, and the rate follows from the flash cell that reaches the limit first.
+maps, one for each kind of heat, and the rate follows from the first cell that reaches its limit: 85, 95 or 105 C in the flash, 105 C in the base die.
 
 Units: mm, W, K. Resistance of an area: mm2 K/W. Numbers such as 2611.35524 are papers on arxiv.org.
 """
@@ -31,7 +31,7 @@ READ = 8.0                                      # pJ per bit read, measured on a
 
 # name: friendly, middle, unfriendly, where from. The draws take triangles between the ends, in the logarithm where marked with *
 VALUES = {
-    "layers": (10.0, 16.0, 36.0, "* mm2K/W from one flash die to the next, without its silicon: bond 8 (10 um at 1.25 W/mK: 2 W/mK measured on an HBM2 in 2303.06785, but figure 16 of the OCP "
+    "layers": (10.0, 16.0, 36.0, "* mm2K/W from one flash die to the next, without its silicon: bond 8 (10 um at 1.25 W/mK, assumed; figure 16 of the OCP "
                "coolant paper implies a bond of about 12), wiring 3 (6 um at 2 W/mK; such layers have 1 to 3, 2610.26647), word lines 5 (10 um at 2 W/mK, own estimate). 10: bumps of 3.6 as in 2609.24343, word lines at 3 W/mK. "
                "36: assumed, between the 17 to 20 that the curve of 2608.11668 needs if its cold plate is as good as here (model/heat.py reads the same curve as a weak plate and layers of 2 to 9.4) "
                "and the 53 to 60 of the model in 2609.09800"),
@@ -39,7 +39,7 @@ VALUES = {
     "plate": (0.150, 0.080, 0.040, "* W/mm2K from the copper into the liquid: 40,000 to 100,000 W/m2K in 2611.35524, 150,000 assumed"),
     "inlet": (25.0, 35.0, 45.0, "C, liquid at the inlet (assumed)"),
     "warming": (2.4, 4.8, 7.2, "K that the liquid has gained at the stack: half of what 1.5 l/min for each kW allow (OCP coolant paper, p. 15); ends assumed"),
-    "lines": (0.02, 0.05, 0.15, "share of the read heat in a strip of 1 mm in the middle of every flash die, where the vertical lines are (assumed)"),
+    "lines": (0.15, 0.05, 0.02, "share of the read heat in a strip of 1 mm in the middle of every flash die, where the vertical lines are (assumed)"),
     "base": (0.5, 1.0, 1.9, "* times the heat of the base die in the table of its parts (assumed)"),
     "compute": (300.0, 300.0, 600.0, "W of both compute dies together, spread evenly over them (assumed); drawn evenly"),
     "hbm": (37.0, 37.0, 60.0, "W of one HBM4 stack (assumed); drawn evenly"),
@@ -71,7 +71,7 @@ EVEN = OWN | dict(parts={k: (*p[:2], 0.0, DEPTH, "") for k, p in PARTS.items()})
 
 
 def maps(v, dies=16, cell=0.5, plan=OWN):
-    """Kelvins in every flash cell for: 1 W of reads, the base die at rest, the base die for each TB/s, 1 W of both compute dies, 1 W of every HBM stack."""
+    """Kelvins in every cell of the base die and of the flash dies for: 1 W of reads, the base die at rest, the base die for each TB/s, 1 W of both compute dies, 1 W of every HBM stack."""
     parts, y, base = plan["parts"], plan["y"], plan["base"]
     nx, ny = round(51 / cell), round(38.5 / cell)                               # a quarter of the package (43 x 30.5 mm), the cold plate reaches 8 mm further
     cx, cy = np.meshgrid((np.arange(nx) + 0.5) * cell, (np.arange(ny) + 0.5) * cell, indexing="ij")
@@ -164,19 +164,19 @@ def maps(v, dies=16, cell=0.5, plan=OWN):
         for watt, sheets, where in source:
             for n in sheets:
                 heat[n] += watt / len(sheets) * where / where.sum()
-        each[name] = solve(heat)[2:dies + 2, stack]
+        each[name] = solve(heat)[1:dies + 2, stack]
     return each | dict(depth=cx[stack] - near)
 
 
 def lasting(m, v, limit=85.0, dies=16, read=READ, parts=PARTS):
-    """TB/s at which the first flash cell settles at the limit, the watts of flash and base die then, and where that cell is.
-    A stack of 8 dies has half the channels, so its base die takes half as much at rest and its link allows half the rate."""
-    room = limit - v["inlet"] - v["warming"] - m["compute"] * v["compute"] - m["hbm"] * v["hbm"] - m["rest"] * v["base"] * dies / 16
+    """TB/s at which the first cell settles at its limit, the watts of flash and base die then, and where that cell is. The limit is that of the flash; the base
+    die may have 105 C (OCP HBF, section 9.1), so it decides only at 105 C. A stack of 8 dies has half the channels, so its base die takes half as much at rest and its link allows half the rate."""
+    room = np.r_[105.0, np.full(dies, limit)][:, None] - v["inlet"] - v["warming"] - m["compute"] * v["compute"] - m["hbm"] * v["hbm"] - m["rest"] * v["base"] * dies / 16
     rate = room / (8 * read * m["reads"] + m["rate"] * v["base"])
     die, place = np.unravel_index(rate.argmin(), rate.shape)
     tbs = min(max(0.0, float(rate.min())), FULL * dies / 16)
     rest, per = (v["base"] * sum(p[n] for p in parts.values() if p[2] >= 0) for n in (0, 1))
-    return dict(tbs=round(tbs, 3), flash_w=round(8 * read * tbs, 1), base_w=round(rest * dies / 16 + per * tbs, 1), hottest=f"flash die {die + 1}, {m['depth'][place]:.2f} mm behind the edge")
+    return dict(tbs=round(tbs, 3), flash_w=round(8 * read * tbs, 1), base_w=round(rest * dies / 16 + per * tbs, 1), hottest=f"{f'flash die {die}' if die else 'base die'}, {m['depth'][place]:.2f} mm behind the edge")
 
 
 def case(change=None, dies=16, cell=0.5, read=READ, plan=OWN):
@@ -219,30 +219,48 @@ def one_draw(v):
     return [lasting(m, v, limit)["tbs"] for limit in (85, 95, 105)]
 
 
+def inputs():
+    """What the file holds beside the cases and the draws."""
+    return dict(values={k: dict(friendly=v[0], middle=v[1], unfriendly=v[2], source=v[3].lstrip("* ")) for k, v in VALUES.items()},
+                base_die={k: dict(w_at_rest=p[0], w_per_tbs=p[1], mm_behind_the_edge=[p[2], p[3]], source=p[4]) for k, p in PARTS.items()})
+
+
+def unlike(new, old, where=""):
+    """Every place where two results differ by more than the rounding of another machine, 0.002 TB/s or 0.1 W."""
+    if isinstance(new, dict) and isinstance(old, dict):
+        return [line for k in [*new, *(k for k in old if k not in new)] for line in unlike(new.get(k), old.get(k), f"{where} / {k}")]
+    if isinstance(new, float) and isinstance(old, float) and abs(new - old) < (0.0025 if where.endswith("tbs") else 0.15 if where.endswith("_w") else 0):
+        return []
+    return [] if new == old else [f"{where[3:]}: {new}, stored {old}"]
+
+
 def check():
-    """The cases against the stored file, the one with the inputs of model/heat.py against its result, too."""
-    old = json.loads(FILE.read_text())["cases"]
+    """Everything but the fine grid and the draws against the stored file, the case with the inputs of model/heat.py against its results, too."""
+    fine = {name for name, kw in CASES.items() if "cell" in kw}
     with Pool(4) as pool:
-        new = {name: pool.apply_async(case, kwds=kw) for name, kw in CASES.items() if "cell" not in kw}
+        new = {name: pool.apply_async(case, kwds=kw) for name, kw in CASES.items() if name not in fine}
         new = {name: job.get() for name, job in new.items()}
-    wrong = [f"{name}, {k}: {v['tbs']} TB/s, stored {old.get(name, {}).get(k, {}).get('tbs')}" for name, r in new.items() for k, v in r.items()
-             if abs(v["tbs"] - old.get(name, {}).get(k, {}).get("tbs", -1)) > 0.002]                         # room for the rounding of another machine
-    print("\n".join(wrong) or f"{len(new)} of {len(CASES)} cases as stored; not checked: the case with the fine grid and the random draws")
-    ours, theirs = new["16 dies, inputs of model/heat.py"]["85 C"]["tbs"], json.loads(THEIR_FILE.read_text())["package"]["4 stacks of 16 dies"]["tbs"]
-    print(f"with the inputs of model/heat.py: {ours} TB/s at 85 C, there {theirs}")
-    return bool(wrong) or abs(ours / theirs - 1) > 0.03
+    old = json.loads(FILE.read_text())
+    wrong = unlike(dict(cases=new, **inputs()), {k: v if k != "cases" else {n: r for n, r in v.items() if n not in fine} for k, v in old.items() if k not in ("about", "draws")})
+    wrong += [f"{x} is missing" for x in fine - old["cases"].keys() | {"85 C", "95 C", "105 C"} - old.get("draws", {}).keys()]
+    print("\n".join(wrong) or f"{len(new)} of {len(CASES)} cases and all inputs as stored; not calculated again: the case with the fine grid and the random draws")
+    for limit, name in (("85 C", "4 stacks of 16 dies"), ("105 C", "limit 105 C, also for the base die")):
+        ours, theirs = new["16 dies, inputs of model/heat.py"][limit]["tbs"], json.loads(THEIR_FILE.read_text())["package"][name]["tbs"]
+        print(f"with the inputs of model/heat.py: {ours} TB/s at {limit}, there {theirs}")
+        wrong += [name] * (abs(ours / theirs - 1) > 0.03)
+    return bool(wrong)
 
 
 def main():
     if sys.argv[1:] == ["--check"]:
         sys.exit(check())
+    if sys.argv[1:]:
+        sys.exit("the only option is --check")
     with Pool(4) as pool:
         cases = {name: pool.apply_async(case, kwds=kw) for name, kw in CASES.items()}
         draws = np.array(pool.map(one_draw, drawn(), chunksize=1))
         cases = {name: job.get() for name, job in cases.items()}
-    out = dict(about="TB/s that an HBF stack can be read with for hours. Calculated by model/heat_3d.py, a third calculation with inputs of its own; nobody has measured a real stack.", cases=cases, draws={f"{limit} C": {f"{q} %": round(float(np.percentile(draws[:, n], q)), 2) for q in (10, 25, 50, 75, 90)} for n, limit in enumerate((85, 95, 105))} | {"draws": len(draws)},
-               values={k: dict(friendly=v[0], middle=v[1], unfriendly=v[2], source=v[3].lstrip("* ")) for k, v in VALUES.items()},
-               base_die={k: dict(w_at_rest=p[0], w_per_tbs=p[1], mm_behind_the_edge=[p[2], p[3]], source=p[4]) for k, p in PARTS.items()})
+    out = dict(about="TB/s that an HBF stack can be read with for hours. Calculated by model/heat_3d.py, a third calculation with inputs of its own; nobody has measured a real stack.", cases=cases, draws={f"{limit} C": {f"{q} %": round(float(np.percentile(draws[:, n], q)), 2) for q in (10, 25, 50, 75, 90)} for n, limit in enumerate((85, 95, 105))} | {"draws": len(draws)}, **inputs())
     FILE.write_text(json.dumps(out, indent=1) + "\n")
     for name, r in cases.items():
         print(f"{name}: " + ", ".join(f"{k} {v['tbs']:.2f} TB/s ({v['flash_w']} + {v['base_w']} W)" for k, v in r.items()) + f"; {r['85 C']['hottest']}")

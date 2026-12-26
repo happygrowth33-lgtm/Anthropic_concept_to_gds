@@ -29,7 +29,7 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 |---|---|---|
 | Peak: NAND read time (tR) 2 µs, 94 planes or more per channel, circuits at 1 GHz, flash still cool | 3.07 | RTL simulation, one channel × 16. The NPU side is the circuit; flash and link are a behavioral model (`tb/hbf_ch_model.sv`) |
 | **For hours, 16 dies, hottest flash at 85 °C** | **0.6** (0.47 to 0.79) | Calculated with 8 pJ per bit read, not measured. A second program gets the same speed from the same inputs, but less with its own ones: 0.31 (0.07 to 0.50) ([docs/heat.md](docs/heat.md)) |
-| For hours, 8 dies | 1.2 (0.91 to 1.49) of 1.54 | As above |
+| For hours, 8 dies | 1.2 (0.91 to 1.49) of 1.54 | Calculated in the same way, not measured. With its own inputs, the second program gives 0.98 where ours gives 1.37 (every input at its middle value) |
 | tR 3 µs, 128 planes / the 114 planes that fit on a die | 2.80 / 2.49 | RTL, experts stored in the order in which they are read / calculated |
 | Chips from the slow corner, link at half speed | 1.54 | Next speed grade of the specification |
 | Attention holds up every layer for 23.5 % of its read time (M4) | 3.07 through HBM, 2.5 without HBM | Model of one channel (`model/attention_gap.py`). RTL runs of four short layers gave 3.07 and 2.64. The value through HBM needs 205 GB/s of HBM per channel. The base configuration has 173 GB/s left with M4 while attention runs: 3.00 TB/s |

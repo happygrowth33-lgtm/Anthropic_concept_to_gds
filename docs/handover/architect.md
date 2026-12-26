@@ -10,7 +10,7 @@ Every speed here is calculated. Nothing of the package was measured; the RTL run
 | model/package_model.py | the fast model: all work between two layers overlaps, so it is an upper limit | acf9f8df |
 | model/step/ (step.py, chain.py, chain.c, package.py, modelfile.py, flash.py, check.py, format.toml, models/*.toml) | the step model: all work of a decode step in its real order | step.py f49ad3c5, package.py aa307840, chain.py 4a2b0550, chain.c 4a9c49f0 |
 | model/whole_step.py | cases, tables and tests of the step model | 63deca2b |
-| model/explore.py | search over packages, packages that keep their speed for hours | 14d0d313 |
+| model/explore.py | search over packages, packages that keep their speed for hours | d6428b28 |
 | results/package_model.json, whole_step.json, gap_curve.json, lasting.json, explore.json | made by the three programs above | |
 | docs/step_model.md | one page: what is counted, what is left out, how far it is tested | |
 

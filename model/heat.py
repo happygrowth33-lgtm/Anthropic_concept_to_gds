@@ -73,7 +73,7 @@ VALUES = {
     "copper": (2.0, 4.0, 0.5, "mm", "assumed",
         "base of the cold plate: 0.3 mm in 2408.15024, 4 mm in 2608.22787"),
     "read energy": (8.0, 2.4, 20.0, "pJ per bit read", "measured",
-        "2607.10186, which cites a measured flash prototype with hybrid bonds (another chip). Others: 3 (2512.03608), 6.8 and 10.2 (2609.39131), 10.5 (2609.09800), "
+        "2607.10186, which cites a measured flash prototype with hybrid bonds (another chip). Others: 3 (2512.03608), 6.8 (2609.39131, which also tries 10.2 and 13.6), 10.5 (2609.09800), "
         "20 (2612.02987 and 2608.25062, assumed), 30 (2608.11668, last point of a sweep; 2603.01175 names about 30 for today's flash). 2.4 is a what-if value. "
         "Drawn at random only in the last case of the draws; the rows for single changes show it"),
     "interposer": (0.110, 0.110, 0.110, "mm of silicon", "modelled", "110 um at 100 W/mK, bumps of 10 um at 1.6 W/mK (2608.23977, table IX); in the draws 0.045 to 0.165 mm"),

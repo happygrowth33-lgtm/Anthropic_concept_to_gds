@@ -103,7 +103,7 @@ F |= {"heat.draws": heat["draws"]["16 dies"]["draws"], "heat.ms": f"{times['16 d
       "heat.8.spread": f"{heat['eight']['8 stacks of 8 dies, two channels in each group']['tbs']:.2f}", "heat.8.half": f"{heat['eight']['the same, channels 0 to 7 of figure 37']['tbs']:.2f}", "heat.hbm": f"{min(heat['hbm'].values()):.0f} to {max(heat['hbm'].values()):.0f}",
       "heat.rest_gain": f"{100 * (change['rest heat halved']['tbs'] / change['base: compute die beside it, gap 0.5 mm']['tbs'] - 1):.0f}"}
 third = load("heat_3d")                                                                       # a calculation of its own, values of 85 C
-F |= {f"third.{k}": f"{third['cases'][n]['85 C']['tbs']:.2f}" for k, n in {"16": "16 dies", "8": "8 dies", "same": "16 dies, inputs of model/heat.py",
+F |= {f"third.{k}": f"{third['cases'][n]['85 C']['tbs']:.2f}" for k, n in {"16": "16 dies", "8": "8 dies", "even": "16 dies, heat of the base die spread evenly over it", "same": "16 dies, inputs of model/heat.py",
       "ours": "16 dies, that liquid and 9.9 mm2K/W from die to die, as in model/heat.py"}.items()}
 F |= {f"third.{k}": f"{third['draws']['85 C'][q]:.2f}" for k, q in dict(low="10 %", half="50 %", high="90 %").items()}
 CHANGE = [("2.4 pJ/bit", "2.4 pJ per bit read instead of 8"), ("20 pJ/bit", "20 pJ per bit read, as some papers assume"),
@@ -112,7 +112,7 @@ CHANGE = [("2.4 pJ/bit", "2.4 pJ per bit read instead of 8"), ("20 pJ/bit", "20 
           ("rest heat halved", "Base die takes half as much power at rest"), ("memories as in our layouts, 5.7 W", "Memories of the base die as in our own layouts, not as published"),
           ("strips spread", "Channel circuits spread over the whole base die"), ("no silicon under the gap", "No silicon under the gap between stack and compute die"),
           ("plate 10", "Best published cold plate"), ("plate 85 (11,700 W/m2K)", "Weak cold plate"), ("liquid 30 C", "Liquid of 30 °C at the stack instead of 35"), ("liquid 45 C", "Liquid of 45 °C"),
-          ("limit 95 C", "Hottest flash at 95 °C instead of 85"), ("limit 105 C, also for the base die", "Hottest place at 105 °C"),
+          ("limit 95 C", "Hottest flash at 95 °C instead of 85"), ("limit 105 C, also for the base die", "Base die at 105 °C, hottest flash at about 102 °C"),
           ("all ends friendly", "All values at their friendly end"), ("all ends unfriendly", "All values at their unfriendly end")]
 F["table.heat"] = "\n".join(["| Change | TB/s |", "|---|---|"] + [f"| {text} | {change[name]['tbs']:.2f} |" for name, text in CHANGE])
 arxiv = lambda s: re.sub(r"\b(2\d{3}\.\d{5})\b", r"[\1](https://arxiv.org/abs/\1)", s)
