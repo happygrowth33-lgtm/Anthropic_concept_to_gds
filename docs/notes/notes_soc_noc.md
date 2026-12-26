@@ -35,7 +35,7 @@ Bytes per second are for the package unless marked. "Half" = worst moment of hal
 | 10 between the halves of a die | - | 0.72 / 0.96 TB/s each way, one copy of the fixed weights per die | 0 if a copy per half | 20.7 | by placement | 400 cycles | 4 links of 2,048 bits each way = 1.02 TB/s |
 | 11 to the other compute die | activations 1.9 / 1.1 MB per layer | 0.72 / 0.96 TB/s with one copy per package | - | 18.9 | by token | 1 us | 8 UCIe modules, 1.5 TB/s, 3.1 of 11 mm edge |
 | 12 new KV to HBM | 0.13 / 0.03 GB/s | - | 0.70 GB/s | same as 4 | by request | a step | 512-bit plane |
-| 13 load a model, save KV, refresh flash; prompts and tokens | -; at most 0.04 GB/s (C from A) | 0.8 to 3.4 GB/s per stack (A), 2 to 8 minutes for 1.57 TB | same | 21 to 32 | by host | seconds | 512-bit plane |
+| 13 load a model, save KV, refresh flash; prompts and tokens | -; at most 0.04 GB/s (C from A) | 0.8 to 3.4 GB/s per stack (A), 2 to 8 minutes for 1.57 TB; writing worn blocks again takes 5.7 (M4) and 4.6 (V4.1-Flash) at full speed, 1.2 and 1.0 at the heat limit (C, corrected on 26 December) | same | 21 to 32 | by host | seconds | 512-bit plane |
 | 14 requests for blocks, 8 bytes each | 1.9 / 2.6 GB/s | 11 GB/s per die | 24 GB/s | same as 4 | by request | in rows 3, 4 | 512-bit plane |
 | 15 control, status, debug | 128 bytes per layer over the chip (`notes_soc_cpu.md`) | traces | same | whole die | fixed | 8.5 us and more | own 64-bit network |
 

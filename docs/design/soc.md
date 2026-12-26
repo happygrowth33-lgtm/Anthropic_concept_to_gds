@@ -35,7 +35,7 @@ Labels: (M) measured, (P) published, (C) calculated by the named script of $W or
 | R18 | speed | every hardened block at least 1.15 GHz after synthesis (typical corner, no wires); controller 500 MHz | `common.md` |
 | R19 | lost flash page | logged with stack, channel, lane and page; the step is repeated; final results as without the fault | S, UBER 1e-16 (P) |
 | R20 | size | at most 60 mm2 of new cells and RAM per die, at most 60 % of the tracks in any channel or over a tile, die 33 x 26 mm | C (56.1; 59, 55, 43 and 39 %) |
-| R21, R22 | flash care in the background; host | 0.8 to 3.4 GB/s per stack of copies while R1 holds within 1 %; host commands of 64 bytes, logits never leave the chip | A, `notes_soc_cpu.md`; C: logits would be 3 to 8 GB/s |
+| R21, R22 | flash care in the background; host | worn blocks written again: 5.7 GB/s per stack for M4 and 4.6 for V4.1-Flash at full speed, 1.2 and 1.0 at the speed that heat allows for hours, while R1 holds within 1 %; host commands of 64 bytes, logits never leave the chip | C: 0.205 % of all page reads (blocks of 1,024 pages, written again after 500,000 reads; with the published 256 pages and 1 million reads an eighth of it). Corrected on 26 December: "0.8 to 3.4" stood here (A), too small for reads at full speed; logits would be 3 to 8 GB/s |
 | R23 | order, repeatability | a read asked for after the `ADD` of a write sees this write; same bits for other delays, clock phases and stalls | needed by the rule of section 1, and for tests |
 ## 3. Which flow goes where
 | Flow | Size (C, `loads5.py`: average over the time between two streams of weights; 1.0 = 256 or 64 bytes per cycle) | Way |

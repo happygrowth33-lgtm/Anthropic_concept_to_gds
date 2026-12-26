@@ -759,7 +759,7 @@ at = "2026-12-26T09:54:23Z"
 quote = "is there cpu or bus at system now ? / I think dma feature is needed as well for real performance / Check all is really done with risc c cpu mesh bus , source synchronous way , dma feature , check bus data width for performance as well / check new rtl in parrelel, compare floorplan and status in parrelel."
 effect = "Until then the control processor (RISC-V), the network between the tiles, its links and the DMA were a plan (docs/design/soc.md) without a line of circuit, although all speeds count on them: somebody has to place the rewrites of worn blocks into the pauses between reads. Now each block has a designer and an independent checker who work at the same time, the widths of all buses are checked for speed, and the floor plans are compared with the real layouts"
 before = "No processor, no bus between the tiles and no DMA on either die"
-after = "In work since 26 December, 10:08 UTC. docs/design/soc.md says what stands and what does not"
+after = "In work since 26 December, 10:08 UTC: circuits written, tests under way, nothing finished. The unfinished files are saved on the branch work/cpu-mesh-dma, its WIP.md says what stands"
 
 [[decision]]
 id = "d_hbf_ctl"
@@ -770,7 +770,7 @@ at = "2026-12-26T09:55:16Z"
 quote = "how about hbf side cpu & dma check this as well"
 effect = "The base die works with fixed circuits. The specification expects a controller with firmware for start-up, temperature, self test and updates (8.5.1, 8.8), and it does not support moving data from one place in the flash to another (11.4): rewriting worn blocks is the host's work. So the base die needs a small processor for these duties, away from the data, and the DMA belongs first of all on the compute die"
 before = "Fixed circuits only; the firmware of the specification was a point for the second round"
-after = "Decision page with numbers, processor and, if the numbers speak for it, a copy engine are in work since 26 December: docs/design/hbf_ctl.md"
+after = "Decided the same day, two engineers calculated it independently: no copy engine, it would save 0.18 % of the link, 0.35 % of the HBM ports and about 0.5 of 227 W per stack, and no time, because a program takes 75 us whoever brings the data. One small processor per stack, yes: for the sensors, new firmware, self test and one view over all channels; held in reset, the die is the die of today. It is being built and tested, nothing of it is finished; the unfinished files are on the branch work/cpu-mesh-dma"
 
 [[decision]]
 id = "d_full_sim"
