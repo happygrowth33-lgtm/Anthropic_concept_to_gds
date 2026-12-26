@@ -59,7 +59,7 @@ class Table:
         """Head of 128 bytes (table_t of sw/ctl/ctl.h), entries, raw packets."""
         h, n = dict(self.head), len(self.entries)
         w = [0x314C4254, n, self.end[1] << 16 | self.end[0], self.quiet[1] << 16 | self.quiet[0], h.pop("window", 0), h.pop("lead", 0), n if self.setup else 0, len(self.setup), n + len(self.setup) if self.skip else 0, len(self.skip),
-             h.pop("share", 0), care, h.pop("errors", 0), h.pop("tokens", 0), numbers, requests]
+             h.pop("share", 0), care, h.pop("errors", 0), h.pop("tokens", 0), numbers, requests, h.pop("shape", 0), *h.pop("holders", (0, 0)), h.pop("n_numbers", 0), h.pop("pause", 0), h.pop("may_wait", 0)]
         assert not h, h
         w[6] += bool(self.setup)
         w[8] += bool(self.skip)

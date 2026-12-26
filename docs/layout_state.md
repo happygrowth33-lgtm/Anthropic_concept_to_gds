@@ -35,7 +35,7 @@ State of 26 December 2026, 12:40 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 |---|---|---|---|---|---|---|---|
 | [`ucie_adapter_wrap`](img/layouts/ucie_adapter_wrap.png) | UCIe adapter: CRC, repeat, start of the link | clock tree | 60,426 | 16 | ≈ 1,066 | 44 slow edges; 9 of 4,476 output pins too slow with the wire of the neighbour | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` |
 | [`hbf_link_dev`](img/layouts/hbf_link_dev.png) | AXI over UCIe, side of the flash | global routing | 127,542 | 57 | ≈ 1,070 | none | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` |
-| [`hbf_route`](img/layouts/hbf_route.png) | sends what arrives to the read path, the write path or the registers | clock tree | 72,683 |  | ≈ 1,133 | none | `hbf_route_asap7_900_cg_hard` |
+| [`hbf_route`](img/layouts/hbf_route.png) | sends what arrives to the read path, the write path or the registers | routed | 72,683 |  | 1,027 / 709 | 0 routing violations; 7 TT slews (-4%); connect/sides/drc/drop/synth_tests pass; lec/rtl wait for proof-script fix | `hbf_route_asap7_900_cg_hard` |
 | [`hbf_rd_core`](img/layouts/hbf_rd_core_c3.png) | read path: ports, directories, decoders and 44 memories for the pages | clock tree | 157,703 | 56 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3` |
 | [`hbf_wr_ctl`](img/layouts/hbf_wr_ctl.png) | write path, the host's half: commands, waiting pages, answers | **accepted** | 22,927 | 13 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1` |
 | [`hbf_dat`](img/layouts/hbf_dat.png) | write data, encoders and the arbiter at the flash dies | clock tree | 98,004 | 11 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4` |

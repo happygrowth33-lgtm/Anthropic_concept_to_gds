@@ -178,10 +178,30 @@ def write_test(work, cmds, parts=(), windows=(), lost=(), pfail=None, hbm=None, 
     (work / "hbm.txt").write_text("".join(f"{w} {to_hex(v)}\n" for w, v in sorted((hbm or {}).items())))
 
 
-def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=False):
+def each_write(work, seen, answered, order_w, cut):
+    """Every single write of a copy to HBM: as often as the commands say, and each while a command that has ordered it is open."""
+    given = {int(s[1]): int(s[2]) for s in seen if s[0] == "S"}
+    times, late, n_late = {}, [], 0
+    for ln in (work / "hbm.log").read_text().splitlines():
+        w, t = map(int, ln.split())
+        times.setdefault(w, []).append(t)
+        if not any(given.get(n, 1 << 60) <= t < answered.get(n, (0, 1 << 60))[1] for n in order_w.get(w, ())):
+            n_late += 1
+            if len(late) < 3:
+                late.append(f"HBM word {w} is written at {t}, but no command for it is open; its commands: {[(n, given.get(n), answered.get(n, (0, 0))[1]) for n in order_w.get(w, ())][:4]}")
+    if n_late:
+        late.append(f"{n_late} writes to HBM outside of the time of their command")
+    often = [w for w, n in order_w.items() if len(times.get(w, ())) != len(n) and not set(n) & cut]
+    if often:
+        w = often[0]
+        late.append(f"{len(often)} words of HBM are not written as often as they are ordered, word {w}: {len(times.get(w, ()))} instead of {len(order_w[w])} times")
+    return late
+
+
+def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=False, notes=None):
     """-> list of what is wrong. mem: contents at the start; it is changed into what must be there at the end. late: cycles that a program may
     end behind the end of its window (0). lo, hi: words of HBM that copies and lists may touch. some: pages that are lost by the dozen need not be told one by
-    one, as long as the command says that something is missing.
+    one, as long as the command says that something is missing. notes: a dictionary that gets the shortest time from the last word of a copy to its answer.
     A command with tag 256 is a reset: commands that were given before it and not answered have no meaning, their places may hold the old or the new."""
     bad = []
     seen = [ln.split() for ln in (work / "seen.out").read_text().splitlines()]
@@ -190,6 +210,7 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
     wrong, answer = {}, {}
     allowed_w, allowed_b, wins, torn = set(), set(), {}, set()
     last_w, last_p = {}, {}                                     # word, page: the command that has written it last
+    order_w = {}                                                # word: the commands that write it, one entry for every time
     resets = [n for n, c in enumerate(cmds) if c.tag == 256]
     has_answer = {int(s[1]) for s in seen if s[0] == "D"}
     cut = {n for n, c in enumerate(cmds) if n not in has_answer and any(z > n for z in resets)}
@@ -200,6 +221,9 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
         if n in cut:
             for pg, words in c.pages(lo, hi):
                 torn.add(pg)
+                if not c.write:
+                    for w in {w for w, _ in words}:
+                        order_w.setdefault(w, []).append(n)
                 if c.write:
                     b = mem.block(pg)
                     allowed_b.add(b)
@@ -217,6 +241,9 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
             if c.refused(part, lo, hi):
                 errs.append((part[0], 15))
                 continue
+            if not c.write:
+                for w in {w for _, words in c.pages_of(part) for w, _ in words}:
+                    order_w.setdefault(w, []).append(n)
             for pg, words in c.pages_of(part):
                 if c.write:
                     allowed_b.add(mem.block(pg))
@@ -262,12 +289,18 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
                 bad.append(f"command {n}: page {pg} must be reported with code {code} before cycle {t}; seen for this page: {near}")
     bad += [f"page {e[0]} is reported with code {e[1]} at cycle {e[2]} without a reason" for e in errors if e[0] not in torn]
     # HBM
-    got, early = {}, []                                         # early: the answer has come before the work was done
+    got, early, near = {}, [], 1 << 60                          # early: the answer has come before the work was done; near: the shortest time between the two
     for ln in (work / "hbm.out").read_text().splitlines():
         w, n, t, d = ln.split()
         got[int(w)] = (int(n), from_hex(d).reshape(4, 16))
-        if int(w) in last_w and int(n) and int(t) >= answered.get(last_w[int(w)], (0, 1 << 60))[1]:
+        after = answered.get(last_w.get(int(w)), (0, 1 << 60))[1] - int(t) if int(n) else 1 << 60
+        near = min(near, after)
+        if after <= 0:
             early.append(f"HBM word {w} is written at {t}, after the answer of command {last_w[int(w)]}")
+    if (work / "hbm.log").exists():
+        bad += each_write(work, seen, answered, order_w, cut)
+    if notes is not None:
+        notes["cycles_from_word_to_answer"] = near if near < 1 << 50 else None
     n_bad = 0
     for w, (n, d) in got.items():
         if w < ring:

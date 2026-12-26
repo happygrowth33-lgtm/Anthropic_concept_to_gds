@@ -1,7 +1,7 @@
 // common.c: what the ROM and the image share: check sums, tests that change nothing, the commands of the host. No variables, so that it fits into the ROM.
 #include "hbf.h"
 
-// The usual CRC-32, four bits at a time: 1.6 ms for a full image at 200 MHz.
+// The usual CRC-32, four bits at a time: some 100 cycles for a word, 4 ms for a full image at 200 MHz.
 u32 crc32(const u32 *p, u32 words, u32 crc)
 {
     static const u32 t[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,

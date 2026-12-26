@@ -15,6 +15,7 @@
   BUILD_ROOT, RESULTS_DIR     where the simulator and the results go;  SLOT=<command> put before builds and runs
 
 What passed and failed is kept in results/soc_ctl_tests.json, for the last run of every command."""
+import fcntl
 import hashlib
 import json
 import os
@@ -86,12 +87,18 @@ def main():
     slot = os.environ.get("SLOT")
     r._build_command = lambda: [([slot] if slot else []) + [str(vlt) if a == "--public-flat-rw" else os.environ.get("JOBS", "1") if c[i - 1] == "-j" else a for i, a in enumerate(c)] for c in commands()]
     hdl, stamp = digest(src), build / "sources"
+    lock = open(build / "lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)                        # who comes while another run builds here waits until the simulator is there
+    if os.environ.get("KEEP") and stamp.exists() and stamp.read_text() != hdl and (build / "old_ok").exists():
+        print(f"runs on the simulator of the sources {stamp.read_text()}, although they are {hdl} now")
+        hdl = stamp.read_text()
     if not (os.environ.get("KEEP") and stamp.exists() and stamp.read_text() == hdl):
         stamp.unlink(missing_ok=True)
         r.build(sources=src, includes=inc, defines={"RVFI": 1, **({"TILE": 1} if tile else {}), **({"FAULTS": 1} if os.environ.get("RTL") else {})}, hdl_toplevel=top, build_dir=build, parameters=params, always=True, log_file=str(build / "build.log"),
                 build_args=WARN + QUIET + ["--timing", "--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique", "-CFLAGS", os.environ.get("SIM_OPT", "-O1") + " -std=gnu++20 -fcoroutines"])
         stamp.write_text(hdl)
         for g in build.glob("*.gch"): g.unlink()                 # compiled headers, 200 MB, of use only while it builds
+    lock.close()
     if os.environ.get("BUILD_ONLY"): return
     seeds = [int(s) for s in os.environ.get("SEED", "1").split("-")]
     sim = build

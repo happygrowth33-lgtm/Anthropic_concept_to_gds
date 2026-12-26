@@ -13,7 +13,7 @@ It shares the data of `model/step` (shapes of the models, times measured in RTL)
 
 | Part | How it is played | Numbers from |
 |---|---|---|
-| Planes | 128 per channel, each busy with one read, program or erase at a time; two reads may wait for a plane; pages in the order of the stream G0 G1 D0 G2 D1 ... over all planes | `docs/design/hbf_channel.md`, `model/step/package.py`: 2 us, 75 us, 3 ms (A) |
+| Planes | 128 per channel, each busy with one read, program or erase at a time; a weak page is read 2 to 4 times; two reads may wait for a plane; pages in the order of the stream G0 G1 D0 G2 D1 ... over all planes | `docs/design/hbf_channel.md`, `model/step/package.py`: 2 us, 75 us, 3 ms (A) |
 | Link and lanes | 192 GB/s per channel, 64 pages ahead per lane, window of 8 pages out of order; a second mode sends flit by flit with credits | `tb/link`, `results/link_bandwidth.json` |
 | Stage | parts of experts wait in 128 slots; a part goes to tile A if its activations are there, else into the ring in HBM; experts with more tokens than the tile has rows go through HBM for every further lot | `rtl/weight_stage_ctl.sv`, `rtl/weight_stage.sv` |
 | FP4 tiles | A takes the live stream, B only words from HBM (ring, experts that stay in HBM); 32 rows each, 16 with FP8 activations; one word per cycle | `rtl/engine`, `results/engine_speed.json` |
@@ -32,14 +32,16 @@ A step has 128 requests x 8 tokens (MiniMax M4) or x 6 (DeepSeek-V4.1-Flash). Be
 
 | Part | Rows | Rates and times: error in the middle | worst |
 |---|---|---|---|
-| One channel, HBM as a plain rate (`results/m4_*.json`) | 82 | 0.2 % | 1.2 % |
+| One channel, HBM as a plain rate (`results/m4_*.json`) | 82, of them 51 rates | 0.2 % | 1.2 % (parts of the stream that go through the ring: up to 8 %) |
 | One channel with the HBM4 controller (`results/hbm_m4.json`) | 32 | 0.2 % | 4.4 % (rate of the attention blocks; the stream itself 0.9 %) |
 | HBM port alone (`results/hbm_efficiency.json`, `model/step/hbm_share`) | 58 | 0.5 % and 1.1 % | 8.2 % if attention has a share of 32/256 or more. **Without a share the model is wrong by up to 100 %** (what attention gets then: 61.6 instead of 35.6 GB/s); the package never runs so |
 | Link with credits (`results/link_bandwidth.json`) | 14 | 0.0 % | 1.2 % (wires of 40 cycles) |
 | 16 link modules with all planes (`results/link_stack.json`) | 4 | 0.7 % | 0.8 % at 16, 24 and 32 GT/s; +12.4 % at 8 GT/s, reason not found, speed not used |
 | Engine of a stack, 16 channels, one layer (`results/engine_speed.json`) | 2 | time of the layer 0.0 % | part of the weights that goes through the ring 8 and 14 % too low |
 
-There is no RTL run yet of a complete channel with controller, attention and flash together: the bench in `tb/perf` had no result when this was written. **What decides most in DeepSeek-V4.1-Flash, pieces of 512 bytes at the port of attention, does not exist in RTL at all** (section 5, 1): both models use 9 ns per row for them.
+@@FULL@@
+
+**What decides most in DeepSeek-V4.1-Flash, pieces of 512 bytes at the port of attention, does not exist in RTL at all** (section 5, 1): both models use 9 ns per row for them.
 
 ## 4. Results
 Contexts of 8K, 114K and 294K tokens, 128 requests unless the row says otherwise. "The link waits" = time without a page on the wire, per layer of experts.
@@ -150,8 +152,9 @@ One thing changed at a time, layers of one kind in a row, 294K (`python3 model/s
 
 ## 10. Commands
 ```
-python3 model/sim/package_sim.py table                         # all cases with one seed into results/package_sim.json, about 6 minutes of a processor
+python3 model/sim/package_sim.py table                         # all cases with one seed into results/package_sim.json, about 7 minutes of a processor
 python3 model/sim/package_sim.py table name=base model=minimax-m4 seed=2 part=1 steps=3      # one case: three whole steps, 2.5 minutes of a processor
+python3 model/sim/package_sim.py try model=minimax-m4 retry=.00001 ring=.4      # one run by hand, nothing is stored; every setting of `Case` and of channel.h
 python3 model/sim/package_sim.py why                           # one thing changed at a time
 python3 model/sim/care.py                                      # rewriting worn blocks as the circuits do it
 python3 model/sim/package_sim.py layers                        # the layers of the calculated step beside them

@@ -141,7 +141,7 @@ def layer(M, W, r, req, pos, lists, old):
     for t in range(n): old[req[t]][pos[t]] = kv[t]                      # all new entries are there before anybody looks at them
     o = np.zeros((n, H, 192), I)
     for t in range(n):
-        have, e = old[req[t]], np.asarray(lists[t])[:, None] * 16 + np.arange(16)
+        have, e = old[req[t]], np.array([u for u in lists[t] if u * 16 <= pos[t]], int)[:, None] * 16 + np.arange(16)       # units behind the token's own one are not read; the list may name them, in a later step they count
         o[t] = softmax(q[t], have[e], e <= pos[t], M["c"], M["k"])
     xo = e4m3_of(o, W["exp_a"]).reshape(n, -1)
     if "OA" in W:                                                       # W_O as a grouped matrix, one group per head, and one that mixes them

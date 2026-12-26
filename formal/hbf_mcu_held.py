@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Proof that the processor of the base die changes nothing while it is held in reset (docs/design/hbf_ctl.md): for all times, every input, every relation of the clocks.
 
-  python formal/hbf_mcu_held.py [--rtl folder with hbf_mcu_mid.sv ...] [--work folder] [--faults] [ch | mid | mid0 | die ...]
+  python formal/hbf_mcu_held.py [--rtl folder with hbf_mcu_mid.sv ...] [--work folder] [--faults] [ch | mid | mid0 | wild ...]
+  python formal/hbf_mcu_held.py --old <folder> --new <folder> [--nch 16] [--faults] die
 ch: hbf_mcu_ch, no wire down ever moves. mid: hbf_mcu_mid at the real size, with any sensors; mid0: without sensors, as the die is today.
-die: hbf_base_die of today against the one with the processor (--old, --new: folders with their files), where hbf_mcu and hbf_mcu_ch are replaced by what the three
-others prove about them; adapter, link core and channel are black boxes. Every flip-flop, every pin of a black box and every output has to be equal.
+wild: hbf_mcu_mid with a program that does anything: what it cannot do as long as the host keeps the lock H_CTL[3] closed.
+die: hbf_base_die without the processor against the one with it (--old, --new: folders with hbf_base_die.sv, hbf_base_die_ch.sv and hbf_die_band.sv of before and
+after; a file that is not there comes from rtl/hbf). hbf_mcu and hbf_mcu_ch are replaced by what the first three prove about them; adapter, link core and channel are
+black boxes. Every flip-flop, every pin of a black box and every output has to be equal. The new wires themselves are not looked at: tb/soc/hbf/tb_mcu_die.sv does that.
 --faults plants faults; each has to be found. Tools as in run.py: YOSYS (with the slang front end), YOSYS_ABC, or formal/tools.
 """
 import argparse
@@ -19,25 +22,32 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 RTL = [f"{n}.sv" for n in ("hbf_die_pkg", "hbf_mcu_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sync_rst", "hbf_sync_req", "hbf_mcu_link", "hbf_mcu_ch", "hbf_mcu_win", "hbf_mcu_fw", "hbf_mcu_heat", "hbf_mcu_mid")]
-RUNS = {"ch": ("held_ch", ""), "mid": ("held_mid", "-G SENSORS=1"), "mid0": ("held_mid", "-G SENSORS=0")}
+RUNS = {"ch": ("held_ch", ""), "mid": ("held_mid", "-G SENSORS=1"), "mid0": ("held_mid", "-G SENSORS=0"), "wild": ("wild_mid", "")}
 FAULTS = [("ch", "hbf_mcu_ch.sv", "used && irq_r != told", "irq_r != told", "tells of its interrupt although nobody has asked"),
           ("ch", "hbf_mcu_ch.sv", "assign h_ack    = sb_ack && !mine;", "assign h_ack    = sb_ack && !mine && ch_on;", "the answer to the host waits for the channel"),
           ("ch", "hbf_mcu_ch.sv", "{mine, asks, late, lim} <= '0;\n", "{asks, late, lim} <= '0;\n", "the port has no owner after a reset"),
           ("mid", "hbf_mcu_mid.sv", "go              <= s_strap[0];", "go              <= s_strap[0] || s_strap[1];", "BOOT alone starts the processor"),
           ("mid", "hbf_mcu_win.sv", "b_rsp[s][k].aq_addr[11:7] == 5'b0010_1", "b_rsp[s][k].aq_addr[11:8] == 4'b0010", "the window begins at 0x200"),
-          ("mid", "hbf_mcu_heat.sv", "assign tj_out = tj > own ? tj : own;", "assign tj_out = top != '0 ? own : tj;", "a cool sensor hides tj"),
-          ("mid0", "hbf_mcu_heat.sv", "return a[8] && a[7:0] > b;", "return a[7:0] > b;", "a sensor that is not there counts"),
-          ("mid", "hbf_mcu_link.sv", "line[c] = st == S_SEND && d[0];", "line[c] = st != S_IDLE && d[0] || refuse;", "a wire down moves without an access")]
+          ("mid", "hbf_mcu_heat.sv", "assign tj_out = tj > own ? tj : own;", "assign tj_out = top != '0 ? own : tj;", "a cool sensor hides tj", "-G NTS=2"),
+          ("mid0", "hbf_mcu_heat.sv", "return a[8] && a[7:0] > b;", "return a[7:0] > b;", "a sensor that is not there counts", "-G NTS=2"),
+          ("mid", "hbf_mcu_link.sv", "line[c] = st == S_SEND && d[0];", "line[c] = st != S_IDLE && d[0] || refuse;", "a wire down moves without an access"),
+          ("wild", "hbf_mcu_mid.sv", "deny <= reg_write && !(open && &reg_strb);", "deny <= reg_write && !open && &reg_strb;", "a write of some bytes passes the lock"),
+          ("wild", "hbf_mcu_mid.sv", "if (h_we && h_a == H_CTL) {open, rom_only, go} <= {h_d[3], h_d[1], h_d[0]};", "if (h_we && h_a == H_CTL) {open, rom_only, go} <= {|h_d[3:2], h_d[1], h_d[0]};",
+           "a new start opens the lock"),
+          ("wild", "hbf_mcu_fw.sv", "m_we[b] = mine ? c_we && open : writing;", "m_we[b] = c_we && !mine || (mine ? c_we && open : writing);", "the program writes into the other image")]
 
 
 STUBS = {"hbf_mcu.sv": "assign {tj_aon, cattrip, b_all} = {tj, cattrip_aon, a_all}; assign {b_dn, tdo, tdo_oe} = '0; assign uart_tx = 1'b1;",
          "hbf_mcu_ch.sv": "assign {sb_valid, sb_we, sb_mmio, sb_addr, sb_wdata, h_ack, h_rdata, h_err, up} = {h_valid, h_we, h_mmio, h_addr, h_wdata, sb_ack, sb_rdata, sb_err, 1'b0};"}
 NEW_PINS = "ts test_en tck tms trst_n tdi tdo tdo_oe uart_rx uart_tx"
 REWIRED = [("hbf_base_die_ch.sv", ".sb_err(h_err),", ".sb_err(1'b0),", "an error of the registers does not reach the host"),
-           ("hbf_base_die.sv", "assign {all[0], cmd[0]} = {b_all[s], a_cmd[s]};", "assign {all[0], cmd[0]} = {b_all[1-s], a_cmd[s]};", "left and right exchanged behind the processor")]
+           ("hbf_base_die.sv", ".tj(a_tj), .ready, .cattrip(a_cattrip), .temp_range,", ".tj(a_tj), .ready, .cattrip(), .temp_range,", "CATTRIP of the always-on part ends at the processor"),
+           ("hbf_base_die.sv", ".tj, .tj_aon(a_tj), .ts,", ".tj, .tj_aon(), .ts,", "the temperature of the base die ends at the processor"),
+           ("hbf_base_die.sv", "assign {all[0], cmd[0]} = {b_all[s], a_cmd[s]};", "assign {all[0], cmd[0]} = {b_all[0], a_cmd[0]};", "the right half gets the commands of the left"),
+           ("hbf_base_die_ch.sv", ".h_valid, .h_ack, .h_we, .h_mmio,", ".h_valid, .h_ack, .h_we(1'b0), .h_mmio,", "the host's writes arrive as reads")]
 
 
-def rest(work, new, nch, fault=None):
+def rest(work, old, new, nch, fault=None):
     """The die of today and the one with a silent processor are the same netlist."""
     sys.path.insert(0, str(ROOT / "tb/hbf_die"))
     import cdc
@@ -53,11 +63,11 @@ def rest(work, new, nch, fault=None):
                     head = head[:head.index("\n);\n", head.index("module ")) + 4]
                     (work / side / m).write_text(head + body + "\nendmodule\n")
                     names[side].append(f"{side}/{m}")
-            if side == "new" and (new / f.name).exists():
-                text = (new / f.name).read_text()
-                if fault and fault[0] == f.name:
-                    assert text.count(fault[1]) == 1, fault
-                    text = text.replace(fault[1], fault[2])
+            if ({"old": old, "new": new}[side] / f.name).exists():
+                text = ({"old": old, "new": new}[side] / f.name).read_text()
+            if side == "new" and fault and fault[0] == f.name:
+                assert text.count(fault[1]) == 1, fault
+                text = text.replace(fault[1], fault[2])
             (work / side / f.name).write_text(text)
             names[side].append(f"{side}/{f.name}")
         if side == "new":
@@ -65,12 +75,15 @@ def rest(work, new, nch, fault=None):
             shutil.copy(ROOT / "rtl/hbf/hbf_mcu_pkg.sv", work / side)
     # A flip-flop is a box like the others: the same clock, reset and input make the same output.
     boxes = " ".join(f"--blackboxed-module {b}" for b in cdc.BOXES if b != "ctl_core")
-    (work / "flops.v").write_text("module FLOP (input CLK, D, output Q); endmodule\nmodule FLOP_R (input CLK, ARST, D, output Q); endmodule\nmodule FLOP_L (input CLK, ALOAD, AD, D, output Q); endmodule\n")
+    par, d, q = "parameter WIDTH = 1, CLK_POLARITY = 1", "input [WIDTH-1:0] D", "output [WIDTH-1:0] Q"
+    (work / "flops.v").write_text(f"module FLOP #({par}) (input CLK, {d}, {q}); endmodule\n"
+                                  f"module FLOP_R #({par}, ARST_POLARITY = 1, ARST_VALUE = 0) (input CLK, ARST, {d}, {q}); endmodule\n"
+                                  f"module FLOP_L #({par}, ALOAD_POLARITY = 1) (input CLK, ALOAD, input [WIDTH-1:0] AD, {d}, {q}); endmodule\n")
 
     def yosys(name, lines):
         (work / name).write_text("\n".join(lines) + "\n")
         p = subprocess.run([tool("YOSYS", "yosys/bin/yosys", "yosys"), "-Q", "-q", "-s", name], cwd=work, capture_output=True, text=True)
-        if p.returncode:
+        if p.returncode or "Resizing" in p.stdout + p.stderr:           # a port that is cut would hide what hangs on the rest
             sys.exit(f"die: yosys has failed\n{(p.stdout + p.stderr)[-2500:]}")
     for side in ("old", "new"):
         yosys(f"{side}.ys", ["plugin -i slang", f"read_slang --top {cdc.TOP} -G NCH={nch} -G PL_LG=4 {boxes} " + " ".join(names[side]), "proc", "flatten", "memory_collect", "memory_map", "opt_clean",
@@ -78,7 +91,7 @@ def rest(work, new, nch, fault=None):
                              *(["delete -port " + " ".join(f"new/w:{p}" for p in NEW_PINS.split())] if side == "new" else []), f"write_rtlil {side}.il"])
         il = (work / f"{side}.il").read_text()          # they are matched by name, and the front end's names of them begin with a $
         (work / f"{side}.il").write_text(re.sub(r"^(\s*cell \\FLOP\w* )\$(?:driver\$|memory\\)(.*?)(?:\$\d+)?$", r"\1\\flop:\2", il, flags=re.M))
-    yosys("both.ys", ["read_verilog -lib flops.v", "read_rtlil old.il", "read_rtlil -overwrite new.il", "equiv_make old new both", "hierarchy -top both", "opt_clean", "equiv_simple",
+    yosys("both.ys", ["read_verilog -lib flops.v", "read_rtlil old.il", "read_rtlil -overwrite new.il", "equiv_make old new both", "hierarchy -top both", "opt_clean", "opt_merge", "opt_clean", "equiv_simple",
                       "tee -o after.txt equiv_status both", "tee -o stat.txt stat both"])
     flops = len(re.findall(r"^\s*cell \\FLOP", (work / "old.il").read_text(), re.M)), len(re.findall(r"^\s*cell \\FLOP", (work / "new.il").read_text(), re.M))
     after = (work / "after.txt").read_text()
@@ -95,6 +108,7 @@ def tool(var, *places):
 
 def prove(kind, work, dirs, limit, fault=None):
     top, par = RUNS[kind]
+    par += " " + fault[5] if fault and len(fault) > 5 else ""       # a round over fewer sensors: 16 steps instead of 256
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     for f in RTL:
@@ -130,16 +144,21 @@ def main():
     ap.add_argument("--work", type=Path, default=HERE / "work/hbf_mcu_held")
     ap.add_argument("--faults", action="store_true")
     ap.add_argument("--limit", type=int, default=600)
-    ap.add_argument("--new", type=Path, default=ROOT / "rtl/hbf", help="die: the files with the processor, if they are not in rtl/hbf")
+    ap.add_argument("--old", type=Path, default=ROOT / "rtl/hbf")
+    ap.add_argument("--new", type=Path, default=ROOT / "rtl/hbf")
     ap.add_argument("--nch", type=int, default=2)
     a = ap.parse_args()
     dirs, bad = [*a.rtl, ROOT / "rtl/hbf"], 0
     for k in a.kinds or RUNS:
-        how, more = rest(a.work / k, a.new, a.nch) if k == "die" else prove(k, a.work / k, dirs, a.limit)
+        how, more = rest(a.work / k, a.old, a.new, a.nch) if k == "die" else prove(k, a.work / k, dirs, a.limit)
         bad += not how.startswith("proven")
         print(f"{k}: {how}; {more}", flush=True)
     if a.faults:
-        for f in FAULTS:
+        for f in REWIRED if "die" in a.kinds else []:
+            how, more = rest(a.work / "fault", a.old, a.new, a.nch, f)
+            bad += not how.startswith("FAILS")
+            print(f"planted fault, {f[3]}: {how if how.startswith('FAILS') else 'NOT FOUND, ' + how}", flush=True)
+        for f in [f for f in FAULTS if f[0] in a.kinds]:
             how, more = prove(f[0], a.work / "fault", dirs, a.limit, f)
             bad += not how.startswith("FAILS")
             print(f"planted fault, {f[4]}: {how if how.startswith('FAILS') else 'NOT FOUND, ' + how}", flush=True)

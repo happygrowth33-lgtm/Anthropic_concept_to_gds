@@ -10,10 +10,10 @@ DeepSeek-V4.1-Flash ask for, and what half or twice the width would do to the sp
 
 <!-- answer -->
 1. **The widths of the plan are right, three widths of today's circuits are too small** (lines 5 and 6). Half the width of any bus in the sweep costs the mean of all 38 model files 0.2 to 21.7 %, twice the width brings at most 1.0 %.
-2. **Bottleneck today: the link to the flash stacks**, counted with the 192 GB/s per channel that the HBF standard promises. In the busiest millisecond M4 \| V4.1-Flash use 100 \| 87 % of it, but only 75 \| 65 % of the buses before and behind it. 25 % more would bring M4 +18.1 \| +15.6 \| +13.5 % (8K \| 114K \| 294K tokens), 25 % more of anything else at most +0.9 %.
-3. **Next: the HBM port.** 98 \| 94 % of its time is taken, and HBM4 fixes its width. V4.1-Flash is there already: 25 % more HBM would bring it +8.0 \| +7.3 \| +6.9 %, 25 % more link +6.5 \| +5.9 \| +5.6 %. No bus that we could widen on the chip brings either model more than 1.8 %.
-4. **First change, 0 mm²: count with the whole rate of the link.** Both ends carry 219.4 GB/s in RTL, the base die behind them 256. M4 +12.2 \| +11.1 \| +9.0 %, V4.1-Flash +3.4 \| +3.2 \| +3.0 % (at 114K 3,848 to 4,277 and 13,099 to 13,513 tok/s), mean of all files +2.5 \| +3.6 % (8K \| 114K). Only with our own base die, and only if a sense takes at most 2.4 µs (128 planes).
-5. **Second change, 0.34 mm² per die: eight result ports in the attention tile** (`NR` = 16 in `rtl/attn/attn_tile.sv`, today 64). Today's two cost V4.1-Flash 12.3 \| 11.9 \| 11.5 % (11,539 instead of 13,099 tok/s at 114K), the mean 10.3 \| 6.4 %, M4 nothing. In RTL an output then takes 17.7 cycles instead of 75.2.
+2. **Bottleneck today: the link to the flash stacks**, counted with the 192 GB/s per channel that the HBF standard promises. In the busiest millisecond M4 \| V4.1-Flash use 100 \| 87 % of it, but only 75 \| 65 % of the buses before and behind it. 25 % more would bring M4 +18.1 \| +15.6 \| +13.5 % (8K \| 114K \| 294K tokens), 25 % more of anything else at most +0.9 % (in the simulation of single pages the link brings nothing, HBM +3.2 %, at 294K).
+3. **Next: the HBM port.** 98 \| 94 % of its time is taken, and HBM4 fixes its width. V4.1-Flash is there already: 25 % more HBM would bring it +8.0 \| +7.3 \| +6.9 %, 25 % more link +6.5 \| +5.9 \| +5.6 % (in the simulation of single pages the link brings +1.3 %, HBM +4.8 %, at 294K). No bus that we could widen on the chip brings either model more than 1.8 %.
+4. **First change, 0 mm²: count with the whole rate of the link.** Both ends carry 219.4 GB/s in RTL, the base die behind them 256. M4 +12.2 \| +11.1 \| +9.0 %, V4.1-Flash +3.4 \| +3.2 \| +3.0 % (at 114K 3,848 to 4,277 and 13,099 to 13,513 tok/s), mean of all files +2.5 \| +3.6 % (8K \| 114K). In the simulation of single pages it is less, +6.4 and +1.4 % at 294K, and M4 needs a new share of HBM for it (`k_share` 96). Only with our own base die, and only if a sense takes at most 2.4 µs (128 planes).
+5. **Second change, 0.34 mm² per die: eight result ports in the attention tile** (`NR` = 16 in `rtl/attn/attn_tile.sv`, today 64). Today's two cost V4.1-Flash 12.3 \| 11.9 \| 11.5 % (11,539 instead of 13,099 tok/s at 114K), the mean 10.3 \| 6.4 %, M4 nothing (10.1 % for V4.1-Flash in the simulation of single pages, 294K). In RTL an output then takes 17.7 cycles instead of 75.2.
 6. **Third change: the way of the activations.** 576 bits into their store (`xw_data` in `rtl/engine/expert_engine.sv`, today 288): V4.1-Flash loses 3.7 \| 3.5 \| 3.4 % without it. Eight lanes of the chain (`eng_xnet.sv`, today four): the mean loses 3.5 \| 1.4 % without them. All three widths of today together cost V4.1-Flash 15.9 \| 15.4 \| 14.9 % (11,086 tok/s at 114K), the mean 15.8 \| 8.8 %, M4 nothing.
 7. **The network keeps 2,048 and 576 bits.** A memory plane of 1,024 bits saves 8 mm² per die, but costs M4 0.8 \| 1.7 \| 4.8 %, V4.1-Flash 11.3 \| 11.0 \| 10.7 % and the mean 13.5 \| 13.1 % (with the rate of its RTL at full load 10.0 \| 9.9 %). Open is where its wires go: if not over the tiles, they share the tracks of the ring and near links and fill 93 %, with 1,024 bits 80 %; the plan allows 60 %.
 8. **The ring link keeps 1,792 bits in both directions**; in RTL they carry 224 GB/s, enough for the whole rate of the flash link. 896 would cost M4 9.0 \| 9.9 \| 11.5 %, V4.1-Flash 4.3 \| 4.1 \| 4.0 %. But both ways together never fill more than 86 % of one of them: one set of wires would cost no speed and fill 37 instead of 59 % of the tracks, if our cell library had a driver that can let go of a wire.
@@ -46,14 +46,14 @@ the plan.
 | Second plane, its busiest line | 576 | docs/design/soc.md:68 | 1 GHz | 62.1 | 64 of 72 bytes, 3 % for the change of clock | - | one packet per cycle and line | - |
 | Words into an attention tile | 2,048 | rtl/attn/attn_tile.sv:70 (kd_data, 2,048) | 1 GHz | 256 | - | - | the tile uses 64 bytes per cycle | - |
 | Operands into the rows of an attention tile | 512 | rtl/attn/attn_tile.sv:45 (x_data, 512) | 1 GHz | 64 | - | - | one word of 64 bytes per cycle | - |
-| Result ports of an attention tile | 8 x 52 (today 2 x 52) | rtl/attn/attn_tile.sv:28 (NR, 64)<br>docs/design/soc.md:230 | 1 GHz | 16 (today 4) | - | 3.4 with 2 ports; 14.4 with 8 ports | one sum per cycle and port, room for two outputs a port | - |
+| Result ports of an attention tile | 8 x 52 (today 2 x 52) | rtl/attn/attn_tile.sv:28 (NR, 64)<br>docs/design/soc.md:230 | 1 GHz | 16 (today 4) | - | 3.4 with 2 ports; 7 with 4 ports; 14.4 with 8 ports | one sum per cycle and port, room for two outputs a port | - |
 | Bridge to the other die, memory words | 2,117 | docs/design/soc.md:266 | 1 GHz | 236 | 250 of 256 bytes of a flit, 2,048 of 2,117 bits | - | one UCIe module each way | - |
 | Bridge to the other die, small packets | 3 x 634 | docs/design/soc.md:266 | 1 GHz | 188 | three packets in a flit | - | one UCIe module each way | - |
 | Activations into the store of a stack | 576 (today 288) | rtl/engine/expert_engine.sv:71 (xw_data, 288)<br>docs/design/soc.md:255 | 1 GHz | 72 (today 36) | scales counted | - | a packet of 128 activations per cycle | - |
 | Chain of the activations past the expert tiles of a stack | 8 x 72 (today 4 x 72) | rtl/engine/eng_xnet.sv:26 (dn_data_o, 288)<br>rtl/engine/eng_xnet.sv:41 (up_data_o, 288)<br>docs/design/soc.md:256 | 1 GHz | 72 (today 36) | scales counted | 2.6 M4, four lanes, need of the bench; 6 V4.1-Flash, four lanes, need of the bench | eight words of 72 bits per cycle, four today | - |
-| Sums of the experts of a stack to HBM | 256 | rtl/npu/npu_strip.sv:101 (o_data, 256)<br>docs/design/soc.md:302 | 1 GHz | 31 | places for words under way | - | 16 words a port under way | - |
+| Sums of the experts of a stack to HBM | 256 | rtl/npu/npu_strip.sv:101 (o_data, 256)<br>docs/design/soc.md:304 | 1 GHz | 31 | places for words under way | - | 16 words a port under way | - |
 | Results of the down matrices, strip to HBM and back | 128 | rtl/npu/npu_edge_b.sv:32 (pd_d, 128)<br>rtl/npu/npu_strip.sv:90 (pw_data, 512) | 1 GHz | 16 | - | - | a beat of 128 bits per cycle | - |
-| Writes to flash, four lanes of 128 bits | 4 x 128 | rtl/link/npu_link_host.sv:30 (wr_d, 512)<br>rtl/npu/npu_rd_core.sv:46 (wr, 516) | 1 GHz | 51.2 | an address word for every four of data | 3.481 into the flash; 64 link, four ports | the flash: 64 pages of 4 KiB in 75 us | - |
+| Writes to flash, four lanes of 128 bits | 4 x 128 | rtl/link/npu_link_host.sv:30 (wr_d, 512)<br>rtl/npu/npu_rd_core.sv:46 (wr, 516) | 1 GHz | 51.2 | an address word for every four of data | 3.481 into the flash; 6.6 with 128 pages at a time; 64 link, four ports | the flash: 64 pages of 4 KiB in 75 us | - |
 | Registers: chain past the strips, sideband of the link | 32 | rtl/npu/npu_channel.sv:46 (ca_i, 32)<br>rtl/hbf/hbf_base_die_ch.sv:96 (r_lp_cfg, 32) | 1 GHz; sideband 800 MHz | 0.1 | one access at a time | - | sideband of UCIe: 800 Mb/s | - |
 | Link to the host | 512 | docs/design/soc.md:267 | 1 GHz | 64 | - | - | a word of 64 bytes per cycle; matters only when a model is loaded | - |
 <!-- end of buses -->
@@ -161,7 +161,7 @@ arithmetic; 114,400 tokens.
 | Operands of an attention tile 256 bits | +0.0 \| +0.0 \| -2.7 | -5.0 \| -6.4 \| -7.4 | -2.2 \| -2.5 | 26 \| 30 | - | - | 0 | 191.0 \| 40.8 |
 | Operands of an attention tile 1,024 bits | +0.0 \| +0.0 \| +0.1 | +1.8 \| +1.7 \| +1.6 | +0.9 \| +1.0 | 14 \| 14 | - | - | 0 | 190.3 \| 40.4 |
 | Attention tile with 2 result ports (RTL of today) | +0.0 \| +0.0 \| -0.1 | -12.3 \| -11.9 \| -11.5 | -10.3 \| -6.4 | 53 \| 59 | - | - | -0.3 | 191.4 \| 41.1 |
-| Attention tile with 4 result ports | +0.0 \| +0.0 \| +0.0 | -3.6 \| -3.5 \| -3.4 | -2.8 \| -1.7 | 32 \| 40 | - | - | -0.2 | 191.5 \| 40.8 |
+| Attention tile with 4 result ports | +0.0 \| +0.0 \| +0.0 | -3.5 \| -3.4 \| -3.3 | -2.7 \| -1.6 | 32 \| 40 | - | - | -0.2 | 191.5 \| 40.8 |
 | Attention tile with 8 result ports (plan) | +0.0 \| +0.0 \| +0.0 | +0.0 \| +0.0 \| +0.0 | -0.5 \| -0.4 | 16 \| 20 | - | - | 0 | 191.5 \| 40.5 |
 | Strip words 1,024 bits, expert tiles half as fast | -31.0 \| -31.0 \| -30.4 | -16.9 \| -15.4 \| -14.8 | -21.7 \| -16.0 | 100 \| 99 | -2,048 | 30 to 15 | 0 | 179.4 \| 43.6 |
 | Core-die bus and decoders 1,024 bits | -31.0 \| -31.0 \| -30.4 | -15.1 \| -12.6 \| -12.0 | -11.6 \| -13.1 | 100 \| 100 | - | - | 0 | 179.4 \| 41.8 |
@@ -247,6 +247,27 @@ from flash. Right: as many experts as are best stay in spare HBM.
 | Flash link used at 219.4 GB/s | +0.0 \| +0.0 \| +0.0 | +0.0 \| +0.0 \| +0.0 | +0.0 \| +0.0 \| +0.0 | +0.0 \| +0.0 \| +0.0 |
 <!-- end of hours -->
 
+## The changes that count, page by page
+
+The tables above come from the step model: rates and the best order of the work, no single page. `model/sim` moves every page of a step through all 64 channels
+(`docs/notes/notes_package_sim.md`). The same changes there, 128 requests of 294,000 tokens, writes in the pauses of the stream:
+
+<!-- whole -->
+| Change | M4: step model, % | M4: page by page, % | V4.1-Flash: step model, % | V4.1-Flash: page by page, % |
+|---|---|---|---|---|
+| as planned, tok/s | 3,818 | 3,809 | 12,555 | 11,452 |
+| Flash link used at 219.4 GB/s | +9.0 | +6.4 (`k_share` 96) | +3.0 | +1.4 |
+| Flash link 25 % faster | +13.5 | -4.2 (`k_share` 128) | +5.6 | +1.3 |
+| HBM 25 % faster | +0.9 | +3.2 | +6.9 | +4.8 |
+| Attention tile with 2 result ports (RTL of today) | -0.1 | 0 | -11.5 | -10.1 |
+| Attention tile with 4 result ports | 0 | - | -3.3 | -2.0 |
+| Attention tile with 8 result ports (plan) | 0 | - | 0 | -0.1 |
+`k_share` is the part of HBM that the attention tiles are sure of, in 1/256; ring is the room in HBM for experts on their way, in parts of what a layer reads
+from flash. As planned: M4 `k_share` 64, ring 0.7; V4.1-Flash `k_share` 224, ring 0.33. A faster link needs another share: with the 64 that is best at 192 GB/s
+M4 loses 9.7 % at 219.4 GB/s, with 96 it gains 6.4 %. With 240 GB/s M4 was slower than with 192 at every share that was tried (96, 128, 192): the stream then
+waits for HBM, which writes at most 214 GB/s in RTL (table of the HBM port below).
+<!-- end of whole -->
+
 ## Rates measured in RTL
 
 <!-- rates -->
@@ -284,6 +305,7 @@ for each row, every word compared.
 |---|---|---|---|---|---|---|---|---|
 | rows alone | 1 | 4 | 8 | 16 | 32 | 64 | 76 | 112 |
 | 2 | 75.21 | 75.21 | 75.21 | 75.21 | 75.21 | 75.21 | 76 | 112.59 |
+| 4 | 36.38 | 36.38 | 36.38 | 36.38 | 36.38 | 64 | 76.41 | 112.26 |
 | 8 | 17.74 | 17.74 | 17.74 | 17.74 | 32 | 64 | 76 | 112 |
 
 **HBM port** (controller in RTL with the HBM4 model): the ring takes the flash stream, the attention tiles read blocks of 4 KiB at random places as fast as they
@@ -323,6 +345,8 @@ Below the 97 %: 95.9 % (all nodes, words for any set of columns and rows).
 
 One link alone carries a word in every cycle with wires of 0 to 1,500 ps each way.
 
+A word takes 5.3 cycles per link with wires of 500 and 300 ps (the plan counts 6) and 3.3 more from socket to socket.
+
 **Copies between flash and HBM** (`rtl/soc/chan_dma.sv`, bench of the DMA: the strip with its readers and the DMA between models of both memories, 128 planes):
 
 | What | Measured | Needed |
@@ -332,9 +356,15 @@ One link alone carries a word in every cycle with wires of 0 to 1,500 ps each wa
 | flash to HBM alone, list of 1,024 groups of four pages (resident experts) | 36.25 GB/s | - |
 | flash to HBM alone, list of 1,024 scattered single pages | 9.062 GB/s | - |
 | flash to HBM alone, share 1 | 1.056 GB/s | about 1 |
+| HBM to flash alone, 640 pages, 64 pages at a time in the base die | 3.341 GB/s | - |
+| HBM to flash alone, 640 pages, 128 pages at a time in the base die | 6.194 GB/s | >= 6.29 (90 % of 6.99) |
+| HBM to flash alone, 2,048 pages, 128 pages at a time in the base die | 6.633 GB/s | >= 6.29 (90 % of 6.99) |
+| weights while 1 % as many pages are written again, in windows, 64 pages at a time | 123.7 GB/s | - |
+| weights while 1 % as many pages are written again, in windows, 128 pages at a time | 140.7 GB/s | - |
 
-A run of pages comes at the rate of the link. Lists reach less over the same wires, so it is not the width that limits them. `share` = 1 is the setting for
-copies beside a running step.
+A run of pages comes at the rate of the link. Lists reach less over the same wires, because eight orders are under way at most. It is not the width either that
+limits the writes: 128 pages at a time bring twice as much as 64 over the same lanes, which could carry 51 GB/s. Beside writes the weights wait for planes that
+program, not for a wire. `share` = 1 is the setting for copies beside a running step.
 <!-- end of rates -->
 
 ## Memory plane in a cycle model
@@ -412,6 +442,9 @@ The links along the columns have reserve in this picture, but every port puts it
 - **Step model** (`model/step`): it counts rates, not single words. Waiting that comes from short bursts is in it only as a fixed latency. The share of HBM's
   time that attention gets while the ring fills was measured with 192 GB/s of ring writes (`model/step/hbm_share.json`). With 219.4 GB/s it is the same within 3
   % (table above), and the gain of the faster link does not change when these shares are used.
+- **Single pages**: the step model does not know them. The table "The changes that count, page by page" shows what that hides: the gain of a faster link
+  shrinks, comes only with a new share of HBM and ends for M4 between 219 and 240 GB/s; more HBM brings M4 more, V4.1-Flash less than the step model says. The
+  settings of the share and the ring were tried by hand, a few values each.
 - **Network** (`studies/soc_noc/noc.py`): one plane, half a die, no vector tiles, no results on their way back, ports filled evenly. A plane of 4,096 bits is
   the one of 2,048 bits with a clock twice as fast.
 - **Attention tile**: the first row of the sweep has no limit for its result ports. The row with eight ports has the rate that was measured in RTL.
@@ -436,6 +469,17 @@ python model/bus_widths.py --check    # reads the widths from the RTL and the pl
 
 `--part limits`, `sweep`, `pairs` or `hours` calculates one of the tables again. Rows of a bench come onto the page with `--rates base_die=FILE links=FILE
 result_ports=FILE hbm_shares=FILE mesh_rtl=FILE dma_rtl=FILE`. They stay there until new ones come, like the runs of the cycle model.
+
+The rates of base die, result ports, HBM port and packed link come from these benches; those of the network and of the copies from the benches of these blocks
+(`tb/soc/mesh`, `tb/soc/dma`):
+
+```
+CASE='widths$' python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4             # base die at four rates of the link
+python tb/attn/run.py ports ROWS=128 NR=64                                                  # tile with two result ports; NR=32 four, NR=16 eight
+MODULE=share_219 US=24 python tb/hbm/run.py eff N_PC=1 RATE=9375 PRESET=0                    # HBM port, ring at 219.4 GB/s
+tb/soc/mesh/tb_ring.sv                                                                      # packed link; its first lines name the command
+python model/sim/package_sim.py try model=minimax-m4 link=219.4 share=96 ring=.7            # one change, page by page; least=75.2 two result ports
+```
 
 `--check` fails if a width in the RTL or in `docs/design/soc.md` no longer agrees with the table, if the step model gives other numbers, or if this page shows
 others than `results/bus_widths.json`.

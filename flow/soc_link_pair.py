@@ -51,7 +51,24 @@ for t in "ab":
 (d / "pair.v").write_text("\n".join(v) + "\nendmodule\n")
 
 # ---- wires
+def with_map(text):
+    """the estimate of the global routes writes full names: give them numbers, as the extraction does"""
+    ids, part, lines = {}, "", []
+    def num(tok):
+        name, sep, sub = tok.replace("\\", "").rpartition(":") if ":" in tok else (tok.replace("\\", ""), "", "")
+        return f"*{ids.setdefault(name, len(ids) + 1)}{sep}{sub}"
+    head, body = text[:text.index("*PORTS")], text[text.index("*D_NET"):]
+    for line in body.splitlines():
+        w = line.split()
+        if not w: continue
+        if w[0] == "*D_NET": line = f"*D_NET {num(w[1])} {w[2]}"
+        elif w[0] in ("*CONN", "*CAP", "*RES", "*END"): part = w[0]
+        elif part == "*CONN": line = " ".join([w[0], num(w[1])] + w[2:])
+        else: line = " ".join([w[0]] + [num(x) for x in w[1:-1]] + [w[-1]])
+        lines.append(line)
+    return head + "*NAME_MAP\n" + "\n".join(f"*{v} {k}" for k, v in ids.items()) + "\n\n" + "\n".join(lines) + "\n"
 text = (d / "tile.spef").read_text()
+if "*NAME_MAP" not in text: text = with_map(text)
 head, body = text.split("*NAME_MAP", 1)
 names = {m[1]: m[2].replace("\\", "") for m in re.finditer(r"^\*(\d+) (\S+)$", body, re.M)}
 unit = "\n".join(x for x in head.splitlines() if re.match(r"\*(T|C|R|L)_UNIT", x))

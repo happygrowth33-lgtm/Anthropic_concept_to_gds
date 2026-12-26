@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core import ROOT, sim  # noqa: E402
 
 RES = ROOT / "results"
+START = {"m4": dict(start=2800, live_lead=1), "v41f": dict(start=2800, live_lead=2)}      # start of the experts as in the first runs of tb/perf: tile B begins 2.8 us after the last choice; cfg_lead of the two models
 M4 = dict(pages=[158, 79], grps=[20, 14], words=[504, 360], rows=2)
 V41F = dict(pages=[48, 24], grps=[9, 10], words=[340, 153], rows=2)
 CCDL4 = dict(g_rr=4, g_turn_rw=33 - 2)                                          # reads of one bank group without the longer distance
@@ -66,13 +67,30 @@ def channels():
                 add("channel", f, name + ": part through the ring", r["staged_share"], s["staged"], "of the weights")
 
 
+def full():
+    """One channel with all its circuits, controller, attention and flash cells: results/perf_channel.json of tb/perf (the runs that are there)."""
+    if not (RES / "perf_channel.json").exists():
+        return
+    for r in json.loads((RES / "perf_channel.json").read_text()):
+        s, m, n = r["setting"], M4 if r["setting"]["model"] == "m4" else V41F, len(r["layer_us"])
+        k = dict(m, ne=s["experts"], pins=s["resident"], all_experts=384, tokens=s["tokens"], choices=s["choices"], choose=s["tokens"] * s["choices"], rows=32, simple=0, share=s["k_share"] / 256, tr=s["tr"], planes=s["planes"],
+                 ring=s["ring_words"], pauses=[p / 1000 for p in s["pause_cycles"]], blocks=s["attention_blocks"], layers=s["layers"], retry=s["shift_pm"] / 1000)
+        name = f"{r['name']}: {s['experts']} experts of {s['model']}" + (f", {s['resident']} in HBM" if s["resident"] else "") + (f", read time {s['tr'] / 1000:g} us" if s["tr"] != 2000 else "") + (
+            f", second read for {s['shift_pm']} of 1,000 pages" if s["shift_pm"] else "")
+        for how, more in (("", START[s["model"]]), (" (every part live at once)", dict(start=300))):
+            got = [sim("channel", **k, **more, seed=i) for i in range(1, 6)]
+            mean = lambda f: statistics.mean(f(g) for g in got)
+            add("full channel", "perf_channel", name + ": time of a layer" + how, r["layer_us_mean"], mean(lambda g: (g["ends_us"][-1] - g["ends_us"][-1 - n]) / n), "us")
+            add("full channel", "perf_channel", name + ": part through the ring" + how, r["staged"], mean(lambda g: g["staged"]), "of the weights")
+
+
 def with_controller():
     d = json.loads((RES / "hbm_m4.json").read_text())
     for key, v in d.items():
         if "RATE9375" not in key or "try" in key:
             continue
         r, h = v["m4"][0], v["hbm"]
-        s = channel(r, M4, simple=0, kload=int(h["k_load"] > 0), share=h["k_share"] / 256, k_seq=h["k_seq"], **(CCDL4 if h["preset"] else {}))
+        s = channel(r, M4, simple=0, kload=int(h["k_load"] > 0), share=h["k_share"] / 256, **(CCDL4 if h["preset"] else {}))
         name = f"{'fast' if h['preset'] else 'slow'} columns, {r['case'].split('_')[0]}" + (", attention as fast as possible" + (", rows in order" if h["k_seq"] else "") if h["k_load"] else "")
         name += f", share {h['k_share']}/256" if h["k_share"] else ""
         add("channel with HBM4 controller", "hbm_m4", name, r["hbf_gbs"], s["gbs"])
@@ -129,7 +147,7 @@ def engine():
 
 
 def everything():
-    channels(), with_controller(), port(), link(), engine()
+    channels(), with_controller(), full(), port(), link(), engine()
     return OUT
 
 

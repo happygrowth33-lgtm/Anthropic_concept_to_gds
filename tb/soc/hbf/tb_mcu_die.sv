@@ -39,7 +39,7 @@ module tb_mcu_die
     logic [NCH-1:0][1:0][4:0]                nd_beat, ni_beat;
     logic [NCH-1:0][1:0][1151:0]             nq_data = '0, ni_data;
     hbf_base_die #(.NCH(NCH), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(2), .SPARES(2), .STAGES(1), .T_ANSWER(40), .T_DRAIN(300), .BOOT_LIMIT(3000), .NTS(NTS), .BANK_LG(BANK_LG),
-        .WD_START(100_000), .LIFE(60_000)) u_die (.*);
+        .WD_START(400_000), .LIFE(60_000)) u_die (.*);
 
     initial forever #5000 refclk = !refclk;
     logic [1:0] base = '0;                              // two clocks for the channels, as fast as needed only
@@ -67,7 +67,7 @@ module tb_mcu_die
     task automatic command(input int c, input logic [31:0] cmd, input logic [31:0] arg, output logic [15:0] ans, output logic [31:0] data);
         logic [31:0] q; automatic int t = 0;
         host(c, 1, at(H_ARG), arg, q); host((c + 5) % NCH, 1, at(H_CMD), cmd, q);
-        do begin settle(40); host((c + 11) % NCH, 0, at(H_ANS), 0, q); t++; end while (q[31] && t < 2000);
+        do begin settle(40); host((c + 11) % NCH, 0, at(H_ANS), 0, q); t++; end while (q[31] && t < 6000);     // the first one waits until the ROM has checked itself
         if (q[31]) bad($sformatf("no answer to the command %h", cmd));
         ans = q[15:0];
         host((c + 2) % NCH, 0, at(H_DATA), 0, data);
@@ -106,7 +106,12 @@ module tb_mcu_die
             r_pl_cfg[c][8] = 1'b1; settle(20);
         end
         command(7 % NCH, 2, 32'h30, ans, d); want("interrupts, all fallen", d, 0);
+        command(7 % NCH, 4, 32'h1F, ans, d); want("self test of the ROM while every channel tells its own number", {d[15:0], ans}, 32'h0004_0001);
+        for (int c = 0; c < NCH; c++) r_pl_cfg[c][7] = 1'b1;
+        settle(4);
         command(7 % NCH, 4, 32'h1F, ans, d); want("self test of the ROM with the wires to all channels", {d[15:0], ans}, 1);
+        r_pl_cfg[NCH - 1][7] = 1'b0; settle(4);
+        command(7 % NCH, 4, 32'h1F, ans, d); want("self test of the ROM, the last channel is not like the others", {d[15:0], ans}, 32'h0004_0001);
         // sensors of the core dies
         for (int i = 0; i < NTS; i++) ts[i] = {2'b01, 8'(20 + i)};
         settle(1000);

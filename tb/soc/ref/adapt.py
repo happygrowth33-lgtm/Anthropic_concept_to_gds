@@ -25,6 +25,5 @@ def rebuild(data, cap=1024):
         else: w.update(QA=data["wqa"][a], gr=data["gr"][a], QB=data["wqb"][a], OA=list(data["woa"][a]), OB=data["wob"][a], exp_qa=e["q_a"], exp_q=e["q_b"], exp_a=e["att"] + e["relay"], exp_oa=e["o_a"], exp_b=e["relay_o"], exp_o=e["o_b"])
         W.append(w)
     old = [{rho: np.concatenate([np.asarray(data["old"][a][rho], I), np.zeros((cap - len(data["old"][a][rho]), 256), I)]) for rho in range(R)} for a in range(layers)]
-    pos = (np.asarray(data["len"])[:, None] + np.arange(q)).ravel()     # units behind the token's own one give nothing and need not exist
-    lists = [[[int(u) for u in li if u * 16 <= p] for li, p in zip(np.asarray(data["lists"][a]).reshape(R * q, -1), pos)] for a in range(layers)]
+    lists = [[[int(u) for u in li] for li in np.asarray(data["lists"][a]).reshape(R * q, -1)] for a in range(layers)]
     return M, W, dict(num=np.asarray(data["num"], I), len=np.asarray(data["len"], I), old=old, lists=lists)

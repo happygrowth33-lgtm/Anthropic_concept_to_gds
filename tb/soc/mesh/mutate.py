@@ -47,6 +47,7 @@ FAULTS = [
     ("gray", "gray_port.sv", "sender does not count its words", "sg <= gray(sb_n);", "sg <= $F ? sg : gray(sb_n);"),
     # two ports that touch hear each other at the same time, whoever wakes up first; so this one shows only when a station on the way leaves its reset later
     ("gray", "link_hello.sv", "credits go out before the other side is awake", "open <= open | (hq & heard);", "open <= open | (hq & (heard | $F));"),
+    ("gray", "gray_port.sv", "station sends the clock on during its reset", "link_clk u_clk (.clk(ci_clk), .rst_n, .lo_clk(co_clk));", "link_clk u_clk (.clk(ci_clk), .rst_n(rst_n | $F), .lo_clk(co_clk));"),
     ("gray", "link_hello.sv", "one short pulse is enough for `I hear you`", "if (len == LW'(1) && one) heard <= 1'b1;", "if (len == LW'(1) && (one | $F)) heard <= 1'b1;"),
     ("router", "mesh_router.sv", "copy to the north keeps rows that lie in the south", "h[P_NORTH][i][HDR_YM_LSB +: YM_W] = keep ? ym : ym & y_up;", "h[P_NORTH][i][HDR_YM_LSB +: YM_W] = keep | $F ? ym : ym & y_up;"),
     ("router", "mesh_router.sv", "copy to the east keeps the other rows", "h[P_EAST][i][HDR_YM_LSB +: YM_W]  = turn ? y_me : ym;", "h[P_EAST][i][HDR_YM_LSB +: YM_W]  = turn & !$F ? y_me : ym;"),
@@ -64,6 +65,8 @@ FAULTS = [
     ("pack", "beat_pack.sv", "beat 7 takes a new word", "wire              full = j == 3'd7;", "wire              full = j == 3'd7 && !$F;"),
     ("pack", "beat_pack.sv", "first beat of a group taken for a whole word", "o_valid <= i_valid & !i_first;", "o_valid <= i_valid & (!i_first | $F);"),
 ]
+# Changes that do no harm in this design, with the reason. They run as well and must not be found: if one is, the reason is wrong
+HARMLESS = {"one short pulse is enough for `I hear you`": "ports and stations hold their clock back until their reset ends and hello_rx waits for a zero first, so no pulse ever arrives cut"}
 # parameters instead of text: name, bench, parameters, runs that have to fail
 SHAPES = [("ring one entry shorter on each side (4 instead of 6)", "link", {"RING": 4}, [({"mode": "flow", "cycles": 20000}, 4)])]
 # for crossings.py: file, what, text, text with the fault, tops
@@ -136,7 +139,12 @@ def main():
             if bb != b: continue
             t = time.time()
             found, by, said = tries(prog, runs, i)
-            n += 1; bad += not found
+            why = HARMLESS.get(what)
+            if why and not found:
+                print(f"{b:8} no harm   {f}: {what}  [{why}]", flush=True)
+                record(what=what, file=f, by=b, found=found, harmless=why, seconds=round(time.time() - t, 1))
+                continue
+            n += 1; bad += not found or bool(why)
             print(f"{b:8} {'found    ' if found else 'NOT FOUND'} {f}: {what}  [{by}: {said[:150]}]", flush=True)
             record(what=what, file=f, by=b, found=found, run=by, first=said[:200], seconds=round(time.time() - t, 1))
     os.environ["FAULT"] = "0"

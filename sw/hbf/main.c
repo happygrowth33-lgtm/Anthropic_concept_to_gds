@@ -4,6 +4,7 @@
 #ifndef TICKS
 #define TICKS 100000                            // cycles of a round: 1 ms at 100 MHz
 #endif
+#define PIECE (TICKS / 3200 + 1)                // words of the image that are added up in a round: 32, some 32 us at 100 MHz
 #define ALARM 168                               // 84 C: light throttling begins (TTTEMP of a channel after a reset)
 #define TRIP 210                                // 105 C: CATTRIP, whatever limits the host has given to the channels (severe throttling: 100 C)
 
@@ -93,6 +94,19 @@ static void changes(void)
     for (u32 c = 0; r; c++, r >>= 1) if (r & 1) { u32 v = 0; channel(c, A_ISTAT, &v); note(E_IRQ, c, 0, v, 0); }   // the host clears it
 }
 
+// The sum of the image again and again, a piece in every round, so that neither heat nor the host waits for it: 0 if a bit of the program has turned over.
+static u32 still_good(void)
+{
+    static u32 at, crc, words;
+    const u32 *w = (const u32 *)RAM_BASE;
+    if (!words) words = w[1] / 4 - 1;           // looked at once: the self test has just found the image good
+    u32 n = words - at < PIECE ? words - at : PIECE, ok = 1;
+    crc = crc32(w + at, n, crc);
+    at += n;
+    if (at == words) { ok = crc == w[words]; at = crc = 0; }
+    return ok;
+}
+
 int main(void)
 {
     M_SAYS = SAY_IMAGE;
@@ -126,20 +140,21 @@ int main(void)
             HOST(H_TEL + W_SHARE) = s;
         }
         HOST(H_TEL + W_BAD) = M_BAD >> 16;
-        if (!(rounds & 1023) && !image_good()) {        // once a second: a bit of the program has turned over. The ROM finds the same and takes the other image
+        if (!still_good()) {                    // the ROM finds the same and takes the other image
             note(E_IMAGE, 0, 0, M_FW, 0);
             for (;;) M_IMAGE = AGAIN;
         }
         if (rounds == 8) { M_IMAGE = CONFIRM; M_SAYS = SAY_READY; }                 // it has worked for some rounds: from now on it is the good one
         next += TICKS;
-        TIMECMP_HI = 0;
-        TIMECMP_LO = next;                      // the high word stays 0: 43 s at 100 MHz, then the loop goes round without a pause for one time
-        while ((int)(TIME_LO - next) < 0) {
+        u32 hi = TIME_HI, now = TIME_LO;        // in this order: if the low word turns over between them, the alarm comes too early and not 43 s too late
+        TIMECMP_HI = (int)(next - now) > 0 ? hi + (next < now) : 0;
+        TIMECMP_LO = next;
+        do {                                    // at least once: the host is served although a round has taken too long
             if (M_CAUSE & C_HOST) { command(IMAGE_VERSION, more); continue; }
             if (M_CAUSE & (C_CHAN | C_MOVED)) { changes(); continue; }
             if (M_CAUSE & M_ENABLE & C_HEAT) { heat(); M_ENABLE &= ~(u32)C_HEAT; }  // a level: looked at once, then again in the next round
             wfi();
-        }
+        } while ((int)(TIME_LO - next) < 0);
         M_ENABLE = C_HOST | C_CHAN | C_MOVED | C_HEAT;
     }
 }

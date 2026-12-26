@@ -34,7 +34,7 @@ struct Rng {                                            // xorshift64*, one per 
 struct Set {                                            // settings, read by name from the input
     // flash and link
     int nl = 1, planes = 128, slots = 64, win = 8, aside = 0, aside_run = 1, seq = 1;
-    double tr = 2000, link = 192, lane_max = 64, lat = 100, back = 6, retry = 0, deeper = 0.5;       // retry: part of the pages that need another read level, deeper: of these, those that need one more
+    double tr = 2000, link = 192, lane_max = 64, lat = 100, back = 6, retry = 0;                         // retry: part of the pages that need another read level
     double cool = 0;                                    // GB/s that a channel may read on average because of the heat, at full speed in between; 0: no limit
     double program = 75000, erase = 3e6;
     int units = 64, erases = 16, block = 1024;
@@ -55,7 +55,10 @@ struct Set {                                            // settings, read by nam
     double k_open = 32, k_lat = 35, store = 64;         // ns to open a row, way of the data to the edge of the port, GB/s that the network brings in
     double port = 1;                                    // ns per word at the port
     double w_age = 2048, quiet = 16, k_turn = 13;       // and what a change to blocks costs on top, because their rows are not open yet (fitted to hbm_share.json)
-    double patience = 0;                                // not in the circuit: ns that the stream waits for the activations of a down part before it goes through HBM
+    double patience = 0; int patient = 0;               // not in the circuit: ns that the stream waits for the activations of a down part before it goes through HBM; 1: only if the
+                                                        // gate+up part of this expert went straight into tile A, because only then they come soon
+    double start = 0; int live_lead = 0;                // start of the experts as rtl/engine/eng_maker.sv: ns from the last choice's token to the first tokens in the tiles; a part goes straight
+                                                        // into tile A only if it comes at least `live_lead` parts after the one that arrives then (0: at once, every part)
     // planted errors for the test of the comparison (test_sim.py)
     int bug = 0;
 };
@@ -88,7 +91,7 @@ struct Unit {
     Lane lane[4];
     struct Sense { double t; uint32_t page; int16_t lane; int16_t level; };
     Sense sq[1024]; uint32_t sh = 0, se = 0;            // senses under way, sorted by their end
-    vector<double> pend; vector<uint8_t> pcnt;          // plane: free from, pages asked for
+    vector<double> pend, erased; vector<uint8_t> pcnt;  // plane: free from, end of its last erase, pages asked for
     double lk_t = INF, lk_at = 0;                       // next end of a page on the link, time of the last update
     int lk_n = 0;
     double avail[64]; uint8_t arrv[64];
@@ -119,7 +122,7 @@ struct Unit {
     double c_link = 0, c_ringw = 0, c_ringr = 0, c_k = 0, c_nw = 0, c_busyA = 0, c_busyB = 0, c_turn = 0, c_senses = 0, c_retry = 0, c_job = 0, c_pin = 0;
     double c_first = INF, c_last = 0, c_maxfill = 0;
     double idle[8] = {0}; double idle_at = 0; int idle_why = 0; bool link_idle = true;      // why the link stands still
-    double c_prog = 0, c_erase = 0, c_copy = 0; double due_e = 0;       // pages programmed, blocks erased, pages copied; end of the batch under way
+    double c_prog = 0, c_erase = 0, c_copy = 0; double due_t = 0, due_e = 0;       // pages programmed, blocks erased, pages copied; start and end of the batch under way
     // time line for a picture: 0 pages on the link, 1 tile A computes, 2 tile B computes, 3 weights go into the ring, 4 the flash is written; pauses of less than 3 us are not shown
     struct Mark { int what, layer; double a, b; };
     vector<Mark> marks; int last_mark[5] = {-1, -1, -1, -1, -1}; bool draw = false;
@@ -242,8 +245,8 @@ struct Unit {
                 if (c_first == INF) c_first = t - page_bytes() / c->link;
                 c_last = t;
                 int pl = pl_of[l][k & 63];
-                if (c->retry > 0 && level[l][k & 63] < 3 && rng.uni() < (level[l][k & 63] ? c->deeper : nl() == 1 ? 1 - std::pow(1 - c->retry, 4) : c->retry)) {
-                    level[l][k & 63]++;                 // the page is asked for again at once with the next read level, three times at most
+                if (c->retry > 0 && level[l][k & 63] < 3 && rng.uni() < (level[l][k & 63] == 1 ? 2 / 3.0 : level[l][k & 63] ? 0.5 : nl() == 1 ? 1 - std::pow(1 - c->retry, 4) : c->retry)) {
+                    level[l][k & 63]++;                 // the page is asked for again at once with the next read level; 1, 2 or 3 more reads, as tb/hbf/nand_model.sv
                     c_retry++;
                     sense(t + 10, k, l, level[l][k & 63], pl);
                 } else {
@@ -290,6 +293,8 @@ struct Unit {
         }
         if (w_ring && fill + ring_need() <= c->ring) st_t = min(st_t, t), w_ring = false;
     }
+    bool gu_live[256] = {};                             // the expert's gate+up part went straight into tile A
+    uint64_t live_l = ~0ull, live_from = 0;             // layer whose choices are there, its first part that can go straight into tile A
     double since = 0; uint64_t since_p = ~0ull;         // the part at the head of the stream waits since then
     double x_ring[256];                                 // words of a part that still take room in the ring
     int ring_need() const { return c->words[p_kind[sp % np]]; }
@@ -327,17 +332,27 @@ struct Unit {
         double r = token_time(sp, 0);
         int w = c->words[p_kind[sp % np]];
         bool room = fill + w <= c->ring;
+        if (c->live_lead) {                                 // the maker of live lots begins behind the part that arrives when the choices are there
+            uint64_t L = sp / np;
+            if (st->go[L & 7] <= t && live_l != L) live_l = L, live_from = sp + c->live_lead;
+            if (p_kind[sp % np] == 0 && live_l == L && sp < live_from) {
+                if (!room) { w_ring = true, st_t = INF; return false; }
+                r = INF;
+            }
+        }
         if (r <= t) {
             if (x.lots == 0) mode = 4;
             else if (x.lots == 1) mode = 1;
             else if (room) mode = 3;
             else { w_ring = true, st_t = INF; return false; }
-        } else if (c->patience > 0 && p_kind[sp % np] == 1 && st->go[sp / np & 7] <= t && t < (since_p == sp ? since : (since_p = sp, since = t)) + c->patience) {
+        } else if (c->patience > 0 && p_kind[sp % np] == 1 && st->go[sp / np & 7] <= t && (!c->patient || gu_live[p_exp[sp % np] & 255])
+                   && t < (since_p == sp ? since : (since_p = sp, since = t)) + c->patience) {
             w_tok = true, st_t = min(r, since + c->patience);
             return false;
         } else if (c->stage && room) mode = 2;
         else { w_tok = true, w_ring = c->stage, st_t = r; return false; }
         if (mode == 2 || mode == 3) fill += w, x_ring[sp & 255] += w, c_maxfill = max(c_maxfill, fill);
+        if (bool &live = gu_live[p_exp[sp % np] & 255]; p_kind[sp % np] == 0) live = mode != 2 && (sg == 0 || live);
         gl = w;
         return true;
     }
@@ -599,7 +614,7 @@ struct Unit {
     bool nil_waits() const { return fp < sp && part[fp & 255].str && part[fp & 255].lots == 0; }
     // n pages are programmed, `at_once` of them at the same time, each in a plane of its own; nobody reads meanwhile
     void program(double t, int n, int at_once) {
-        due_e = t + n / at_once * c->program;
+        due_t = t, due_e = t + n / at_once * c->program;
         for (double &x : pend) x = max(x, due_e);
         c_prog += n;
         if (draw && n) mark(4, 0, t, due_e);
@@ -609,7 +624,7 @@ struct Unit {
         c_prog += n;
     }
     void erase(double t, int n = 1) {                    // n blocks at the same time
-        for (int i = 0, a = rng.below(c->planes); i < n; i++) { double &x = pend[(a + i) % c->planes]; x = max(x, t) + c->erase; }
+        for (int i = 0, a = rng.below(c->planes); i < n; i++) { int p = (a + i) % c->planes; double &x = pend[p]; x = max(x, t) + c->erase; erased[p] = x; }
         c_erase += n;
     }
     // the planes that the layer under way leaves out take programs and erases as long as they end before the stream comes back to them
@@ -624,8 +639,16 @@ struct Unit {
             else if (left >= c->program && pages - c_prog >= w) x = t + c->program, c_prog += w;
         }
     }
-    // a page of keys and values on its way into HBM: it goes before all weights that have not been asked for yet
-    void add_copy(double t, int id) { sense(t, 0x80000000u | (uint32_t)id, (int)rng.below(nl()), 0, (int)rng.below(nl() == 1 ? c->planes / 4 : c->planes)); }
+    // a page of keys and values on its way into HBM: it goes before all weights that have not been asked for yet. While a batch of programs runs, half of the planes are free in every round of it
+    void add_copy(double t, int id) {
+        int l = rng.below(nl()), pl = rng.below(nl() == 1 ? c->planes / 4 : c->planes);
+        uint32_t page = 0x80000000u | (uint32_t)id;
+        if (t >= due_e) { sense(t, page, l, 0, pl); return; }
+        double k = std::floor((t - due_t) / c->program), held = pend[pl];
+        pend[pl] = max(erased[pl], (int)k % 2 == pl % 2 ? due_t + (k + 1) * c->program : t);
+        sense(t, page, l, 0, pl);
+        pend[pl] = max(held, pend[pl]);
+    }
     double next_time() const { return min(min(sh != se ? sq[sh & 1023].t : INF, lk_t), min(st_t, pt_t)); }
     void run(double t1) {
         for (;;) {
@@ -647,7 +670,7 @@ inline int Unit::lots_of(uint64_t p) const {
 inline int Unit::tokens_of(uint64_t p, int lot) const { return min(c->rows, st->ntok[p / np & 7][p_exp[p % np]] - lot * c->rows); }
 inline double Unit::token_time(uint64_t p, int lot) const {
     int s = p % np, L = p / np & 7;
-    if (p_kind[s] == 0 || st->ntok[L][p_exp[s]] == 0) return st->go[L];         // that nobody wants an expert is known with the layer
+    if (p_kind[s] == 0 || st->ntok[L][p_exp[s]] == 0) return st->go[L] + c->start;         // that nobody wants an expert is known with the layer
     return st->down[L][p_exp[s] * 16 + lot];
 }
 inline void Unit::init(const Set *s, Stack *st_, int stack_, int ch_, uint64_t seed, int layers_) {
@@ -666,7 +689,7 @@ inline void Unit::init(const Set *s, Stack *st_, int stack_, int ch_, uint64_t s
     }
     layer_str = at;
     straight = c->seq && !c->aside && (nl() == 4 || c->planes % 4 == 0);
-    pend.assign(c->planes, 0.0), pcnt.assign(c->planes, 0);
+    pend.assign(c->planes, 0.0), erased.assign(c->planes, 0.0), pcnt.assign(c->planes, 0);
     std::fill(avail, avail + 64, INF), std::memset(arrv, 0, 64), std::memset(level, 0, sizeof level), std::memset(x_ring, 0, sizeof x_ring);
     part.assign(256, Part());
     job_begun.assign(c->ne * 16, 0);

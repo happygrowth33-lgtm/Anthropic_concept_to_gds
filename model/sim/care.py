@@ -20,6 +20,7 @@ from model.step import modelfile as mf  # noqa: E402
 
 PLANES, PAGES, CHUNK = 128, 1024, 8
 PROGRAM, WAY, ERASE = 77.0, 21.0, 3000.0                        # us: a round of programs, the way of the first 64 pages (4 KiB at 12.5 GB/s), an erase
+PAUSE = {M4: 8000, V41F: 500}                                   # us: longest pause that costs least (tried from 0.2 to 200 ms)
 T_PROG, T_ERASE = 1220 * .064, 46875 * .064                     # us that must be left for a page, and beside that for a page 0 (`dma_regs`)
 
 
@@ -74,6 +75,40 @@ def pause(window, steps, **k):
     return best
 
 
+def program(window, lead, steps, most, may_wait, at_once=64, rows=40):
+    """The pause as the controller program takes it (`pause` in sw/ctl/play.c): if more rows of blocks wait in a channel than allowed, the next step begins later, until fewer wait or `most` us
+    are over (head word 20 = lead + most). lead: the last part of the window, after the step has begun. Returns the us per step that this costs, the longest pause, how many rows waited at most."""
+    extra, longest, wait, high, zero, done, due = 0.0, 0.0, 0, 0, 0, 0, 0.0
+    total = int(rows * steps)
+    for step in range(total):
+        due += 1 / steps
+        if due >= 1:
+            due, wait = due - 1, wait + 1
+        high = max(high, wait)
+        held = wait > may_wait                                  # decided when the step before is over
+        left, t, over = window + (most if held else 0), WAY * at_once / 64, 0.0
+        while wait:
+            if zero < PLANES:
+                if t + T_ERASE + T_PROG > left:
+                    break
+                t, zero, done = t + ERASE + PROGRAM, zero + 16, done + 16
+            elif done < PLANES * PAGES:
+                if t + T_PROG > left:
+                    break
+                t, done = t + PROGRAM, done + at_once
+                t += WAY * at_once / 64 if done % (PLANES * CHUNK) < at_once else 0
+            if done >= PLANES * PAGES:
+                wait, zero, done = wait - 1, 0, 0
+                if held and wait <= may_wait:                   # the step begins now, the window stays open as long as without a pause
+                    held, over = False, min(most, max(0.0, t - (window - lead)))
+                    left = window + over
+        if held:
+            over = most
+        if step >= total // 2:                                  # the first half is there to reach the lasting state
+            extra, longest = extra + over, max(longest, over)
+    return extra / (total - total // 2), longest, high
+
+
 def table():
     d = json.loads(FILE.read_text())
     out = []
@@ -95,15 +130,22 @@ def table():
             end, whole = 1000 * r["end_ms"] - fill, 1000 * r["end_ms"] + first["gap_us"] - fill
             t0 = 1000 * r["step_ms"]
             speed = lambda us: round(accept / (t0 + us) * 1e6, 1)
+            line = dict(model=model, ctx=ctx, due_pages=round(due), of_them_keys_and_values=round(keys), steps_per_row_due=round(steps, 1), tok_s_user_without_writes=speed(0))
+            price = lambda us: dict(pause_ms=round(us / 1000, 2), tok_s_user=speed(us), tok_s=round(accept / (t0 + us) * 1e6 * c.requests), loss_pct=round(100 * us / (t0 + us), 1))
             for name, w in (("only the end of a step", end), ("up to the first read of the next step", whole)):
                 for way, k in (("64 at a time, as built", {}), ("128 at a time", dict(at_once=128)), ("64 at a time, erases beside programs", dict(beside=True)), ("128 at a time, erases beside programs", dict(at_once=128, beside=True))):
                     n = windows(w, w, **k)[0]
                     done = PLANES * PAGES / n
                     p = pause(w, steps, **k)
-                    out.append(dict(model=model, ctx=ctx, window=name, window_ms=round(w / 1000, 2), way=way, due_pages=round(due), of_them_keys_and_values=round(keys), done_pages=round(min(done, due)),
-                                    undone_pages=round(max(0, due - done)), steps_per_row_due=round(steps, 1), steps_per_row_needed=round(n, 1) if n < 1e9 else None,
-                                    tok_s_user_without_writes=speed(0), pause_ms=round(p[0] / 1000, 2), pause_with_pages_0_ms=round(p[1] / 1000, 2), pause_other_ms=round(p[2] / 1000, 2),
-                                    tok_s_user=speed(p[0]), tok_s=round(accept / (t0 + p[0]) * 1e6 * c.requests), loss_pct=round(100 * p[0] / (t0 + p[0]), 1)))
+                    out.append(line | price(p[0]) | dict(window=name, window_ms=round(w / 1000, 2), way=way, done_pages=round(min(done, due)), undone_pages=round(max(0, due - done)),
+                                                         steps_per_row_needed=round(n, 1) if n < 1e9 else None, pause_with_pages_0_ms=round(p[1] / 1000, 2), pause_other_ms=round(p[2] / 1000, 2)))
+            for most, may in ((PAUSE[model], 1), (PAUSE[model], 0), (20000, 1), (20000, 0)):
+                us, longest, high = program(whole, first["gap_us"], steps, most, may)
+                n = windows(whole, whole)[0]
+                out.append(line | price(us) | dict(window="up to the first read of the next step", window_ms=round(whole / 1000, 2), done_pages=round(min(PLANES * PAGES / n, due)),
+                                                   way=f"pause of the program: at most {most / 1000:g} ms, {'one row' if may else 'no row'} may wait in a channel", undone_pages=round(max(0, due - PLANES * PAGES / n)),
+                                                   steps_per_row_needed=round(n, 1) if n < 1e9 else None, longest_pause_ms=round(longest / 1000, 2), rows_waited_at_most=high,
+                                                   head_word_20=round(1000 * (first["gap_us"] + most))))
     return out
 
 
@@ -114,4 +156,4 @@ if __name__ == "__main__":
     save(d)
     for r in rows:
         print(f"{r['model'][:12]:12s} {r['ctx']}K {r['window']:38s} {r['window_ms']:5.2f} ms {r['way']:38s} due {r['due_pages']:6d} undone {r['undone_pages']:6d}  row due in {r['steps_per_row_due']:5.1f} steps, takes "
-              f"{r['steps_per_row_needed']}  pause {r['pause_ms']:5.2f} ms ({r['pause_with_pages_0_ms']:.2f} / {r['pause_other_ms']:.2f})  {r['tok_s_user_without_writes']:.1f} -> {r['tok_s_user']:.1f} tok/s per user, {r['tok_s']} package, -{r['loss_pct']} %")
+              f"{r['steps_per_row_needed']}  pause {r['pause_ms']:5.2f} ms ({r.get('pause_with_pages_0_ms', r.get('longest_pause_ms')):.2f} / {r.get('pause_other_ms', 0):.2f})  {r['tok_s_user_without_writes']:.1f} -> {r['tok_s_user']:.1f} tok/s per user, {r['tok_s']} package, -{r['loss_pct']} %")

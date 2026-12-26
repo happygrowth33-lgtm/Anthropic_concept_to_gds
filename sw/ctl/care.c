@@ -190,9 +190,9 @@ void care_want(u32 c, u32 block, u32 host) {
     irq_back(was);
 }
 
-u32 care_behind(void) {
+u32 care_behind(void) {                         // only what a pause can help: nothing is written in a stack that is too hot
     u32 n = 0;
-    for (care_t *k = care; k < care + NCH; k++) if (!k->off) n += (u32)__builtin_popcount(k->want[0]) + (u32)__builtin_popcount(k->want[1]);
+    for (u32 c = 0; c < NCH; c++) if (!care[c].off && !(care_hot >> (c >> 4) & 1)) n += (u32)__builtin_popcount(care[c].want[0]) + (u32)__builtin_popcount(care[c].want[1]);
     return n;
 }
 

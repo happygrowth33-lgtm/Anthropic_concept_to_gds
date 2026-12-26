@@ -31,9 +31,9 @@ M32 = 0xFFFFFFFF
 class Die:
     """Registers of hbf_mcu_mid, start and stop of the core, two images, 16 channels."""
 
-    def __init__(self, rom, seed=1, strap=1):
+    def __init__(self, rom, seed=1, strap=1, t=0):
         self.rom, self.rnd = rom, random.Random(seed)
-        self.t, self.strap, self.ctl = 0, strap, strap & 1
+        self.t, self.strap, self.ctl, self.steps = t, strap, strap & 1, 0
         self.images, self.good, self.active, self.next = [bytes(self.rnd.randbytes(BANK)) for _ in range(2)], [0, 0], 0, 0
         self.host, self.tel, self.told, self.bell = [0] * 16, [0] * 16, False, False
         self.why = self.tries = self.bites = self.says = self.sure = 0
@@ -43,10 +43,11 @@ class Die:
         self.scratch = [0xC0DE0000 + c for c in range(NCH)]
         self.dead = set()                       # channels that do not answer
         self.hole = {}                          # {(channel, address)}: wrong value
-        self.wd_limit, self.fed, self.bitten = 200_000, 0, False
+        self.wd_limit, self.fed, self.bitten = 200_000 if A.bank <= 12 else 1 << 20, 0, False      # the die: 1 << 22; the test of 32 KiB alone takes 0.4 million cycles
         self.cmp, self.starts, self.said, self.writes = (1 << 64) - 1, 0, [], []
         self.data = bytearray(self.rnd.randbytes(BANK))
-        self.stuck = None                       # (byte offset, bit): a cell of the data memory that is always 1
+        self.stuck = None                       # (byte offset, bit, value): a cell of the data memory that stays what it is
+        self.blind = 0                          # address bits that the data memory does not look at
         self.shift = 0
         self.start(0)
 
@@ -74,9 +75,11 @@ class Die:
     def read(self, a, n):
         if 0x10000000 <= a < 0x10000000 + BANK: return int.from_bytes(self.images[self.active][a - 0x10000000:][:n], "little")
         if 0x10000000 + BANK <= a < 0x10000000 + 2 * BANK:
-            i = a - 0x10000000 - BANK
+            i = (a - 0x10000000 - BANK) & ~self.blind
             v = bytearray(self.data[i:i + n])
-            if self.stuck and i <= self.stuck[0] < i + n: v[self.stuck[0] - i] |= 1 << self.stuck[1]
+            if self.stuck and i <= self.stuck[0] < i + n:
+                k, one = self.stuck[0] - i, 1 << self.stuck[1]
+                v[k] = v[k] | one if self.stuck[2] else v[k] & ~one
             return int.from_bytes(v, "little")
         base = a & ~3
         w = self.word(base)
@@ -101,8 +104,7 @@ class Die:
 
     def write(self, a, n, v):
         if 0x10000000 + BANK <= a < 0x10000000 + 2 * BANK:
-            self.data[a - 0x10000000 - BANK:][:n] = b""
-            i = a - 0x10000000 - BANK
+            i = (a - 0x10000000 - BANK) & ~self.blind
             self.data[i:i + n] = (v & ((1 << 8 * n) - 1)).to_bytes(n, "little")
             return
         if n != 4: raise Fault()
@@ -164,6 +166,7 @@ class Die:
         end = self.t + cycles
         while self.t < end and not (until and until()):
             d = self.hart.step()
+            self.steps += 1
             self.t += 1 if self.t & 1 else 2                    # 1.5
             if d.trap is not None: self.traps = getattr(self, "traps", 0) + 1
             if self.jump: self.start(self.jump)
@@ -237,14 +240,15 @@ def rom_finds():
 
 
 def ram_bad():
-    """A cell of the data memory that is always 1, in 6 places: told, and the die is left alone."""
-    for k in range(6):
+    """A cell of the data memory that is always 1 or always 0, an address bit that it does not look at: told, and the die is left alone."""
+    for k in range(9):
         d = Die(ROM)
-        d.stuck = (d.rnd.choice([0, 1, BANK - 1, d.rnd.randrange(BANK), d.rnd.randrange(BANK)]), d.rnd.randrange(8))
+        if k < 6: d.stuck = ([0, BANK - 1, d.rnd.randrange(BANK)][k // 2], d.rnd.randrange(8), k & 1)
+        else: d.blind = [4, 1 << A.bank - 1, 1 << d.rnd.randrange(3, A.bank - 1)][k - 6]
         up(d, 0xE1)
-        eq("address", d.tel[12] & ~3, 0x10000000 + BANK + (d.stuck[0] & ~3))
-        d.go(3 * d.wd_limit); eq("starts", d.starts, 1)
-    return ""
+        if d.stuck: eq("address", d.tel[12] & ~3, 0x10000000 + BANK + (d.stuck[0] & ~3))
+        if k in (0, 7): d.go(3 * d.wd_limit); eq("starts", d.starts, 1)
+    return "6 cells, 3 address bits"
 
 
 def image_runs():
@@ -301,18 +305,43 @@ def hangs():
 
 
 def turned():
-    """A bit of the program turns over while it runs, in a place that is not executed: found within 1,024 rounds; the other image runs, then the ROM."""
+    """A bit of the program turns over while it runs, in a place that is not executed: found; the other image runs, then the ROM."""
     d = Die(ROM); d.load(IMG); d.start(1); up(d); d.load(IMG); d.start(1); up(d); eq("two good images", (d.good, d.active), ([1, 1], 0))
     text = IMG.index(b"\0" * 4, 16)                              # a word of zeros is no instruction
     for left, say in (([0, 1], 0x11), ([0, 0], 0x01)):
         b = bytearray(d.images[d.active]); b[text] ^= 1; d.images[d.active] = bytes(b)
         n = d.starts; t = d.t
-        assert d.go(1100 * TICKS, lambda: d.starts > n), "it is not found"
+        most = 2 * (len(IMG) // 4 // (TICKS // 3200 + 1) + 20)       # rounds: twice around, a piece in each
+        assert d.go(most * TICKS, lambda: d.starts > n), "it is not found"
         t = d.t - t; d.go(6_000_000, lambda: d.good == left and d.says == say); eq("good images", (d.good, d.says), (left, say))
     return f"found after {t} cycles"
 
 
-TESTS = [rom_alone, rom_finds, ram_bad, image_runs, heat, back, hangs, turned]
+def full():
+    """An image that fills its memory: its sum takes the longest time, and the watchdog must not bite."""
+    b = bytearray(IMG[:-4]); struct.pack_into("<I", b, 4, BANK); b += random.Random(3).randbytes(BANK - 4 - len(b)); b += struct.pack("<I", zlib.crc32(b))
+    d = Die(ROM); d.load(bytes(b)); d.start(1); up(d)
+    eq("starts", (d.starts, d.bites, d.tries), (2, 0, 0)); eq("self test", d.ask(4), (1, 0)); t = d.t
+    d.go(1100 * TICKS); eq("goes on", (d.starts, d.good), (2, [0, 1]))
+    return f"confirmed after {t} cycles, {len(b)} bytes"
+
+
+def clock():
+    """The low word of the timer turns over (after 43 s): the rounds go on, and the core still sleeps between them."""
+    ticks, n = 20_000, 40                                       # rounds of 2,000 cycles leave no time to sleep
+    with tempfile.TemporaryDirectory() as t: img = build(Path(t), "--ticks", ticks)[1]
+    d = Die(ROM, t=(1 << 32) - 1_500_000); d.load(img); d.start(1); up(d)
+    done = []
+    for over in range(2):
+        s, b = d.steps, d.tel[1]
+        d.go(n * ticks); done.append((d.steps - s, d.tel[1] - b)); eq("on this side", d.t >> 32, over)
+        d.go(1 << 32, lambda: d.t >> 32)
+    assert all(abs(r - n) < 3 for _, r in done), f"rounds: {done}"
+    assert done[1][0] < 1.2 * done[0][0], f"the core does not sleep any more, {done[0][0]} and {done[1][0]} instructions"
+    return f"{done[0][0]} instructions in {n} rounds before, {done[1][0]} after it"
+
+
+TESTS = [rom_alone, rom_finds, ram_bad, image_runs, heat, back, hangs, turned, full, clock]
 if __name__ == "__main__":
     out = A.keep or Path(tempfile.mkdtemp(prefix="fw_"))
     ROM, IMG = build(out)

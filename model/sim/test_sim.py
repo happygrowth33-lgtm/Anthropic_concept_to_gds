@@ -54,7 +54,7 @@ def table(**more):
     real, cp.OUT[:] = cp.sim, []
     slow = more.pop("slower", 1)
     def sim(mode, **k):
-        k = {**k, **more}
+        k = {**k, **{n: v for n, v in more.items() if (n in ("credits", "delay")) == (mode == "link")}}
         if slow != 1:
             k["tr"] = k.get("tr", 2000) * slow
         return real(mode, **k)

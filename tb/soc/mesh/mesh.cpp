@@ -4,7 +4,8 @@
 //   mesh mode=hop                                    time of single words over 1, 2, .. links, nothing else on the way
 //   mesh mode=load pattern=uniform|groups|dense|own  how much gets through when every sender always has a word (compare with ONE_CLOCK=1), or load=78 words in 100 cycles
 //   mesh mode=port16 ports=1 split=0                 memory ports, each sends to a block of w x h tiles
-//   mesh mode=random row6=1 asserts=0                forbidden traffic: writes also to the row of the bridge. This one has to stop (nx=8 ny=13)
+//   mesh mode=random row6=1 asserts=0                forbidden traffic: writes also to the row of the bridge. The mesh has to stop then, sooner or later, so exit code 1 is right:
+//                                                    Y_MID=2 TURN_N=1 TURN_S=3 nx=3 ny=5 is the smallest mesh with the pattern of the real one (2 of 3 seeds stop within 20,000 cycles)
 // dx, dy: delay of all wires of a link between columns, between rows, in ps (below 950).
 // Reference: the targets are all pairs of xm and ym (soc.md 5.2). Which way a word takes does not matter here; router.cpp looks at the ways.
 // The bridge: there is one die only. What crosses the bridge comes back into the same die, in the row in which the other die would get it. A circle of waiting links across two
@@ -159,7 +160,8 @@ struct Bench {
         put(d, 0, 40, w.id); fill(d, 40, n - 40, k); h.to(d, n, H_OF[plane]);
     }
     static u64 lane_of(int plane, int cls, int tx, int ty, int src) { return u64(plane) << 40 | u64(cls) << 36 | u64(tx) << 28 | u64(ty) << 20 | u64(src); }
-    static int cls_of(const Pkt &p) { return p.far ? 2 : p.plane == MEM && p.kind == KIND_HWR ? 1 : 0; }     // other ways through the mesh: no order between them
+    // Two words of one plane from the same sender to the same target keep their order (soc.md 5.4). A word over the bridge has a target on the other die, so it has a row of its own
+    static int cls_of(const Pkt &p) { return p.far; }
     void enter(Unit &m, int plane) {                                                      // the network has taken the word: from now on every target waits for it
         const Word w = m.out[plane].front();
         m.out[plane].pop_front();
@@ -181,7 +183,7 @@ struct Bench {
         }
         if (h.addr != (u32(k) & 0x1ffffff) || h.bad != (k >> 50 & 1) || (plane == 0 && h.place != (u32(k >> 32) & 1023)) || h.far) f.add(now, "header changed", "at " + at(m));
         if (!(h.xm >> m.x & 1) || !(h.ym >> m.y & 1)) f.add(now, "own place not in the masks", "at " + at(m));
-        for (int cls = 0; cls < 3; cls++) {
+        for (int cls = 0; cls < 2; cls++) {
             auto q = due.find(lane_of(plane, cls, m.x, m.y, src));
             if (q == due.end() || q->second.empty() || q->second.front().serial != u32(id)) continue;
             if (q->second.front().kind != h.kind) f.add(now, "header changed", "kind at " + at(m));
@@ -192,7 +194,7 @@ struct Bench {
             return;
         }
         std::string why = "a copy that nobody expects (a second one, or at the wrong place)";
-        for (int cls = 0; cls < 3; cls++) {
+        for (int cls = 0; cls < 2; cls++) {
             auto q = due.find(lane_of(plane, cls, m.x, m.y, src));
             if (q != due.end()) for (auto &e : q->second) if (e.serial == u32(id)) {
                 const Due &a = q->second.front();

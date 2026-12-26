@@ -137,6 +137,9 @@ async def commands(dut):
             no = await b.rd(REFUSED)
             await b.wr(REFUSED, no)
             assert no & ~m == 0
+            r = await b.rd(GO)
+            now = [len(given[c]) + ((m & ~no) >> c & 1) for c in range(nc)]             # commands whose answer the program has not read
+            assert r in (0, sum((now[c] < DQ) << c for c in range(nc))), f"lap {lap}, command {k}: GO shows room {r:08x}, but open are {now}"
             for c in range(nc):
                 if (m & ~no) >> c & 1:
                     assert written, "the command was given to a channel although its fields could not be written: an old command is repeated"

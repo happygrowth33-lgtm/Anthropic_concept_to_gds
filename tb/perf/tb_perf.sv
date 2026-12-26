@@ -280,8 +280,9 @@ module tb_perf import eng_pkg::*, perf_pkg::*; #(
     assign c_last   = at == int'(cfg_tokens) * (int'(cfg_ktop) + 1) - 1;
     assign finished = started && ly == int'(cfg_layers);
     assign at_layer = 32'(ly);
-    logic [TOK_W-1:0] lst [1 << E_W][$];                        // the lists as the dispatcher ought to have them: tokens of an expert in the order of their choices
-    logic [TOK_W-1:0] who [NQ][ROWS];                           // the tokens of a lot
+    logic [TOK_W-1:0] lst [1 << E_W][$];                        // the tokens of an expert in the order of their choices
+    logic [TOK_W-1:0] who [NQ][ROWS];                           // names of the rows of a lot for the words of the other channels: from the front of that list. The dispatcher takes its
+                                                                // tokens from the end, so a row bears the name of another token of the lists; ref_perf.py counts in the same way
     logic [E_W-1:0]   lot_e [NQ];
     int               t_pause, t_pick, t_picked, t_lists, t_sums, t_k, f_layers;
     wire              here = c_expert >= cfg_first && c_expert < cfg_first + G_W'(cfg_nf) + G_W'(cfg_nr);

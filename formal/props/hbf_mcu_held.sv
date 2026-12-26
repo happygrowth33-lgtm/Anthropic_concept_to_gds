@@ -97,3 +97,68 @@ module held_mid
                                                 dut.u_heat.best != '0 || dut.u_heat.own != '0 || dut.lift != '0));
     end
 endmodule
+
+// The middle with a program that does anything it can, at any time, with any watchdog: it asks for any register, writes anywhere, hangs. STRAP[2] = 0 (no debugger), and the
+// host has never written a 1 into H_CTL[3]. It can write no register of a channel and no image, cannot hide tj or CATTRIP, and no answer to the host changes outside the window.
+module wild_mid
+    import hbf_die_pkg::*;
+#(
+    parameter int NCH = 16, FAR = 8, NTS = 16, BANK_LG = 15
+) (
+    input  wire                     ck, clk, por_n, vdd_ok, ready, cattrip_aon, hang, any_ack,
+    input  wire  [3:0]              strap_i,
+    input  wire  [7:0]              tj,
+    input  wire  [NTS-1:0][9:0]     ts,
+    input  wire  [1:0]              temp_range,
+    input  all_t [1:0]              all_i,
+    input  cmd_t [1:0][FAR-1:0]     cmd_i,
+    input  rsp_t [1:0][FAR-1:0]     rsp_i,
+    input  wire  [$clog2(FAR):0]    who,
+    input  wire  [1:0][FAR-1:0]     b_up,
+    input  wire                     asks, reg_write, c_ce, c_we,
+    input  wire  [23:0]             reg_addr,
+    input  wire  [31:0]             reg_wdata, c_d,
+    input  wire  [3:0]              reg_strb, c_be,
+    input  wire  [BANK_LG-3:0]      c_a,
+    input  wire  [1:0][31:0]        m_q
+);
+    logic                   begun, cattrip;
+    logic [7:0]             tj_aon;
+    all_t [1:0]             a_all, b_all;
+    cmd_t [1:0][FAR-1:0]    a_cmd;
+    rsp_t [1:0][FAR-1:0]    b_rsp;
+    logic [1:0]             win, m_we;
+    initial begun = 1'b0;
+    always_ff @(posedge ck) begun <= 1'b1;
+    always_comb begin
+        a_all = all_i; a_cmd = cmd_i; b_rsp = rsp_i; win = '0;
+        for (int s = 0; s < 2; s++) begin
+            a_all[s].refclk    = clk;
+            a_all[s].aon_rst_n = all_i[0].aon_rst_n && begun;
+            for (int k = 0; k < FAR; k++) begin
+                a_cmd[s][k].aq_ack = any_ack && int'(who) == s * FAR + k;
+                if (rsp_i[s][k].aq_we && rsp_i[s][k].aq_addr[11:2] == 10'h0A0) b_rsp[s][k].aq_wdata[3] = 1'b0;     // H_CTL[3] stays 0
+                win[s] |= a_cmd[s][k].aq_ack && b_rsp[s][k].aq_addr >= 12'h280 && b_rsp[s][k].aq_addr < 12'h300;
+            end
+        end
+    end
+    hbf_mcu_mid #(.NCH(NCH), .FAR(FAR), .NTS(NTS), .BANK_LG(BANK_LG)) dut (.clk, .por_n(por_n && begun), .vdd_ok, .strap({strap_i[3], 1'b0, strap_i[1:0]}), .tj, .tj_aon, .ts, .ready,
+        .cattrip_aon, .cattrip, .temp_range, .a_all, .b_all, .a_cmd, .b_rsp, .b_dn(), .b_up, .core_rst_n(), .hang, .core_strap(), .irq(),
+        .reg_valid(asks), .reg_ready(), .reg_write, .reg_addr, .reg_wdata, .reg_strb, .reg_rdata(),
+        .c_ce, .c_we, .c_be, .c_a, .c_d, .c_q(), .m_ce(), .m_we, .m_be(), .m_a(), .m_d(), .m_q);
+    for (genvar s = 0; s < 2; s++) begin : side
+        all_t was, is;
+        always_comb begin
+            was = a_all[s]; is = b_all[s];
+            if (win != '0) {was.aq_rdata, is.aq_rdata} = '0;
+            a_all_same: assert (is == was);
+        end
+    end
+    always_comb begin
+        a_lock:  assert (!(dut.l_valid && dut.we));                     // hbf_mcu_link never sees a write
+        a_frame: assert (!(dut.u_link.st == 2'd1 && dut.u_link.n == 6'd49));    // and never sends the 50 bits of one
+        a_image: assert (!m_we[dut.u_fw.active] && (m_we == '0 || dut.u_fw.code == 4'd2));
+        a_trip:  assert (cattrip || !cattrip_aon);
+        a_tj:    assert (tj_aon >= tj);
+    end
+endmodule

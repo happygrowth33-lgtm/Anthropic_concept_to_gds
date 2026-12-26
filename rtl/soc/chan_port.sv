@@ -65,7 +65,7 @@ module chan_port #(
     input  wire  [2047:0]       hd_data
 );
     localparam int PL_LG = BANK_LG + 2, P_W = 9 + 22 - BANK_LG + A_W;
-    logic             cw_valid, cw_ready, cr_valid, cr_ready, cd_valid, t_we, t_re, p_we, p_re;
+    logic             cw_valid, cw_ready, soon, cr_valid, cr_ready, cd_valid, t_we, t_re, p_we, p_re;
     logic [A_W-1:0]   cw_addr, cr_addr;
     logic [2047:0]    cw_data, cd_data;
     logic [5:0]       w_wa, w_ra;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whole steps of the real models on the package, simulated page by page: docs/notes/notes_package_sim.md.
 
-    python3 model/sim/package_sim.py table      all cases into results/package_sim.json (about 25 minutes of one processor; one case: name=CASE model=... seed=...)
+    python3 model/sim/package_sim.py table      all cases into results/package_sim.json (about 7 minutes of a processor; one case: name=CASE_WITH_UNDERSCORES model=... seed=...)
     python3 model/sim/package_sim.py show       the table calculated / simulated / difference
     python3 model/sim/package_sim.py trace      the time line of one step into results/package_sim_trace.json
 """
@@ -264,22 +264,33 @@ def tune(c, kind, shares, rings, ways=WAYS):
 BEST = {V41F: Case(model=V41F, share=224, ring=.33, waves=4, lag=1, owed=.03, part=4, steps=1), M4: Case(model=M4, share=64, ring=.5, waves=2, lag=1, tail=2, owed=1.0, part=10, steps=1)}
 SLOW, HEAT = dict(tr=3.0, planes=114), dict(link=37.5)                              # 0.60 TB/s per stack is what 85 C allow (model/heat_3d.py)
 # name of the case: name of the row in results/whole_step.json, settings for V4.1-Flash, settings for M4
+WAITS = (("patience", 20000), ("patient", 1))                                       # section 6, 1 of the notes: not in the circuit
 CASES = {
     "base": ("base", {}, {}),
+    "ring of 0.7 of a layer": ("base", None, dict(ring=.7)),
     "two result ports per attention tile": ("two result ports per attention tile", dict(least=75.5), dict(least=75.5)),
+    "30 experts in HBM": (None, dict(pins=30, ring=.05), None),
     "pinned experts": ("pinned experts", dict(pins=35, ring=.05), dict(pins=7, share=96, ring=.4)),
     "3 us, 114 planes": ("3 us, 114 planes", dict(SLOW, ring=.45, owed=1.0), dict(SLOW, requests=85, share=32)),
     "heat limit": ("heat limit", dict(HEAT, owed=1.0), HEAT),            # owed: the stream leaves no pause in the layers, so all writes come before the first one
     "heat limit, pinned experts": ("heat limit, pinned experts", dict(HEAT, pins=70, ring=.2), dict(HEAT, pins=7, share=96, ring=.4)),
     "heat limit on average, pinned experts": ("heat limit, pinned experts", dict(cool=37.5, pins=70, ring=.05, part=1), None),
+    "heat limit on average, 64 experts in HBM": (None, dict(cool=37.5, pins=64, ring=.05, part=1), None),
     "no writes": (None, dict(writes=""), dict(writes="")),
     "writes spread over the planes": ("writes spread over the planes", dict(writes="spread", aside=8, run=4), dict(writes="spread", aside=8, run=2, requests=105)),
-    "writes at any moment, page by page": ("nobody plans the writes, one channel", dict(writes="any"), dict(writes="any", part=16)),
-    "writes at any moment, 64 pages at once": (None, dict(writes="any64"), dict(writes="any64", part=16)),
+    "writes at any moment, page by page": ("nobody plans the writes, one channel", dict(writes="any"), dict(writes="any", owed=.01, part=16)),
+    "writes at any moment, 64 pages at once": (None, dict(writes="any64"), dict(writes="any64", owed=.01, part=16)),
+    "a second read for 1 page in 100,000": (None, dict(retry=.00001), dict(retry=.00001)),
+    "a second read for 1 page in 10,000": (None, dict(retry=.0001), dict(retry=.0001)),
     "a second read for 1 page in 1,000": (None, dict(retry=.001), dict(retry=.001)),
     "a second read for 1 page in 100": (None, dict(retry=.01), dict(retry=.01)),
-    "units of keys and values from flash, the layer waits": (None, None, dict(paging="wait")),
-    "units of keys and values from flash, chosen two layers ahead": (None, None, dict(paging="ahead")),
+    "the stage waits for late activations (proposed)": (None, dict(more=WAITS), dict(more=WAITS)),
+    "the stage waits (proposed), 1 page in 100,000": (None, dict(retry=.00001, more=WAITS), dict(retry=.00001, more=WAITS)),
+    "the stage waits (proposed), 1 page in 10,000": (None, dict(retry=.0001, more=WAITS), dict(retry=.0001, more=WAITS)),
+    "the stage waits (proposed), 1 page in 1,000": (None, dict(retry=.001, more=WAITS), dict(retry=.001, more=WAITS)),
+    "start of the experts as in the full channel": (None, dict(more=(("start", 2300), ("live_lead", 2))), dict(more=(("start", 2300), ("live_lead", 1)))),
+    "units of keys and values from flash, the layer waits": (None, None, dict(paging="wait", ring=.4)),
+    "units of keys and values from flash, chosen two layers ahead": (None, None, dict(paging="ahead", ring=.4)),
 }
 FILE = ROOT / "results/package_sim.json"
 KEY = ("model", "ctx", "name", "seed", "steps", "layers_played")
@@ -316,7 +327,7 @@ def one(name, model, **more):
     own = own[model == M4]
     if own is None:
         return
-    c = replace(BEST[model], **{**own, **more})
+    c = replace(BEST[model], **{**own, **more, "more": own.get("more", ()) + more.get("more", ())})
     r = run(c)
     show(r)
     x = dict(name=name, **row(r))
@@ -357,6 +368,19 @@ def why(name):
         keep([x], "one_change", ("case", "change"))
 
 
+def joined(rows, pause):
+    """Pieces of the same channel, work and layer become one if the pause between them is short; `pause` in us for every kind of work."""
+    out, last = [], {}
+    for stack, channel, w, layer, x, y in sorted(rows, key=lambda r: r[4]):
+        p = last.get((stack, channel, w, layer))
+        if p and x - p[5] < pause[w]:
+            p[5] = max(p[5], y)
+        else:
+            p = last[stack, channel, w, layer] = [stack, channel, w, layer, x, y]
+            out.append(p)
+    return sorted(out)
+
+
 def picture(c):
     """The time line of a step: what the records of the chain, the links, the tiles and the rings do, from when to when."""
     r = run(replace(c, more=c.more + (("draw", 1),)))
@@ -365,9 +389,9 @@ def picture(c):
     what = ["pages on the link", "tile A computes", "tile B computes", "weights into the ring", "flash is written"]
     head = dict(what=f"one step of {c.model}, {c.ctx // 1000}K, {c.requests} requests, simulated: python3 model/sim/package_sim.py trace model={c.model}", unit="us",
                 layers_are="kind, start of the chain, activations in the stacks, end of the layer", records_are="layer, name, half of the package, from, to", names=names,
-                channels_are="stack, channel, what, layer of the weights, from, to; pauses of less than 3 us are left out", what_is=what, tok_s_user=round(r["user"], 1))
+                channels_are="stack, channel, what, layer of the weights, from, to; pauses of less than 3 us are left out, 15 us for the ring", what_is=what, tok_s_user=round(r["user"], 1))
     rows = dict(layers=[[k, *(round(r[x][i], 1) for x in ("start", "go", "end"))] for i, k in enumerate(r["kinds"])], records=[[a, t, h, x, y] for a, t, h, x, y in r["spans"]],
-                channels=[[u // 16, u % 16, w, a, x, y] for u, w, a, x, y in r["marks"]])
+                channels=joined([[u // 16, u % 16, w, a, x, y] for u, w, a, x, y in r["marks"]], (3, 3, 3, 15, 3)))
     text = ",\n".join(f'"{k}": {json.dumps(v)}' for k, v in head.items()) + ",\n" + ",\n".join(f'"{k}": [\n' + ",\n".join(json.dumps(x, separators=(",", ":")) for x in v) + "\n]" for k, v in rows.items())
     (ROOT / "results/package_sim_trace.json").write_text("{\n" + text + "\n}\n")
     print({k: len(v) for k, v in rows.items()}, "rows")
@@ -416,14 +440,18 @@ def notes():
            "layers": ["| model | case | layer | how many | from its start to the activations, us: calculated / simulated | whole layer, us: calculated / simulated | shortest and longest layer |", "|---|---|---|---|---|---|---|"],
            "why": ["| case | what is changed | a layer, us | from its start to the activations | the link waits, us: ring or activations / HBM / planes | part of the weights that goes through the ring |", "|---|---|---|---|---|---|"],
            "care": ["| model | context | window | writes | pages due per step and channel | left undone without a pause | pause per step, ms | tok/s per user without any writes -> with them | package |", "|---|---|---|---|---|---|---|---|---|"]}
+    least = {}                                          # the shortest run of a case stands in the first table, longer ones of the base case in the second
+    for r in rows:
+        k = r["model"], r["name"], r["ctx"]
+        least[k] = min(least.get(k, 999), r["layers_played"])
     for r in rows:
         k, w = r.get("calculated"), list(r["link_waits_us_per_layer"].values())
-        if r["seed"] == 1 and r["steps"] == 1:
+        if r["seed"] == 1 and r["steps"] == 1 and r["layers_played"] == least[r["model"], r["name"], r["ctx"]]:
             out["cases"].append(f"| {NAMES[r['model']]} | {r['ctx']}K | {r['name']} | {k['tok_s_user'] if k else '-'} | {r['tok_s_user']:.1f} | {format(r['difference_pct'], '+.1f') + ' %' if k else '-'} | "
                                 f"{r['tok_s']:,} | {r['step_ms']:.1f} | {r['tbs_used']:.2f} | {w[0]:.0f} / {w[1]:.0f} / {w[2] + w[3]:.0f} |")
         if r["name"] == "base":
             out["steps"].append(f"| {NAMES[r['model']]} | {r['ctx']}K | {r['seed']} | {r['steps']} x {r['layers_played']} | {', '.join(format(x, '.2f') for x in r['steps_ms'])} | {r['tok_s_user']:.1f} | {r['tok_s']:,} | {100 * r['of_read']:.0f} % |")
-    base = {(r["model"], r["name"]): r for r in rows if r["ctx"] == 294 and r["seed"] == 1 and r["steps"] == 1 and r["layers_played"] < r["layers"]}
+    base = {(r["model"], r["name"]): r for r in rows if r["ctx"] == 294 and r["seed"] == 1 and r["steps"] == 1 and r["layers_played"] == least[r["model"], r["name"], 294]}
     for k in d.get("calculated_layers", []):
         r, kind = base.get((k["model"], k["name"])), k["kind"].split("+")
         if r and k["kind"] in r["kinds"]:
@@ -431,7 +459,7 @@ def notes():
             first = f" (with {len(kind) - 1} dense ones before it)" if len(kind) > 1 else ""
             out["layers"].append(f"| {NAMES[k['model']]} | {k['name']} | {KINDS[kind[-1]]}{first}{', the first one with the end of the step before' if e else ''} | {k['n']} | "
                                  f"{k['gap_us']:,.0f} / {x['gap_us']:,.0f} | {k['layer_us']:,.0f} / {x['layer_us']:,.0f} | {x['layer_us_min']:,.0f} to {x['layer_us_max']:,.0f} |")
-    for r in sorted(d.get("one_change", []), key=lambda r: list(WHY).index(r["case"])):
+    for r in sorted(d.get("one_change", []), key=lambda r: list(WHY).index(r["case"])):          # the changes stay in the order in which they ran
         w = r["link_waits_us"]
         out["why"].append(f"| {r['case'].replace('V41F', 'V4.1-Flash').replace('M4', 'M4')} | {r['change']} | {r['layer_us']:,.0f} ± {r['error_us']:.0f} | {r['gap_us']:.0f} | {w[0]:.0f} / {w[1]:.0f} / {w[2] + w[3]:.0f} | {r['through_ring']:.2f} |")
     for r in d.get("care", []):

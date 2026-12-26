@@ -47,6 +47,11 @@ A page starts only when its plane has no other one under way. So pages of a bloc
 base die (the program sets it once) every page 0 goes to a spare block and the old one stays readable for all pages that have not come yet. It takes one spare block per plane, so one row at a time. The run has to go on to the last page of the row, in any
 number of windows, or the program ends it with `CTRL.RELEASE` (`docs/notes/notes_hbf_csr.md`).
 
+### The HBM port: the strip first, pages of a window soon
+The strip takes its places first, and a copy that has waited 256 cycles gets the next one. Inside a window that would not do. There the stream of weights stands still, the tiles live on the ring, and they may want the port in every cycle: the 2,048 words
+for the pages of 128 planes would take 2,048 x 256 cycles = 524 us (C), and pages that began in time would be programmed behind the window. So while a page of a window waits for words, a copy's read waits at most 16 cycles. The planes take
+6.99 GB/s at most, 3.4 % of the 205 GB/s of the port (C); only that much the strip gives away, and never more than one place in 17.
+
 ## 2. Wires
 
 All of them were free before. A = flash end to middle, B = middle to HBM end.
@@ -76,7 +81,7 @@ The fields are those of the controller's interface: `cp_d` = {tag 8, win, list, 
   waits for before the parts of the experts that may not fit into the ring any more: the keys and values of a layer go out before the weights of the layer in front of it.
 
 **Settings** (`chan_port`): `cfg_t_prog` and `cfg_t_erase` in units of 64 cycles: a page starts if the window stays open for longer than `cfg_t_prog`, page 0 of a block needs both. The reserve in `cfg_t_prog` must hold the way of a page
-(1,300 to 2,600 cycles) and one read of the flash. `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
+(1,300 cycles, 2,600 with another page in front of it in its lane), the wait for its words at the HBM port and one read of the flash. `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
 `cfg_erases`: pages 0 among them, at least 1. The base die lets 16 planes erase at a time (`WRCFG` [23:16]); one page 0 more would wait there for a whole erase and end 3 ms behind the window. A page 0 that has to wait holds up what
 stands behind it in its command.
 

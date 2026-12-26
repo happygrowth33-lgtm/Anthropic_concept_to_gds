@@ -1,9 +1,17 @@
-# Netlist and wires of a routed soc_trial for soc_link_pair.py. Called by soc_link_sta.sh.
+# Netlist and wires of a routed soc_trial for soc_link_pair.py. Called by soc_link_sta.sh. WIRES=grt: wires from the global routes instead of the extraction.
 set plat /OpenROAD-flow-scripts/flow/platforms/asap7
 read_db $::env(ODB)
-define_process_corner -ext_model_index 0 X
-extract_parasitics -ext_model_file $plat/rcx_patterns.rules
-write_spef /out/tile.spef
+if {[info exists ::env(WIRES)] && $::env(WIRES) eq "grt"} {
+  # not routed in detail yet: every wire with the layers of its global route
+  read_liberty $plat/lib/NLDM/asap7sc7p5t_INVBUF_RVT_TT_nldm_220122.lib.gz
+  source $plat/setRC.tcl
+  read_guides $::env(GUIDES)
+  estimate_parasitics -global_routing -spef_file /out/tile.spef
+} else {
+  define_process_corner -ext_model_index 0 X
+  extract_parasitics -ext_model_file $plat/rcx_patterns.rules
+  write_spef /out/tile.spef
+}
 set block [ord::get_db_block]
 set f [open /out/tile.net w]
 foreach n [$block getNets] {

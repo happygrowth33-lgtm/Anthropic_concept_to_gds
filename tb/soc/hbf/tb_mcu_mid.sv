@@ -116,10 +116,13 @@ module tb_mcu_mid
     logic [31:0]    m_data [NCH];
     bit             turning = 0;                        // the host turns the lock while a write is under way
     // host over the sideband of a channel
-    logic [NCH-1:0]       h_req = '0, h_we = '0, h_done, claim = '0, h_bg = '0;
+    logic [NCH-1:0]       h_req = '0, h_we = '0, h_done;
     logic [NCH-1:0][11:0] h_a = '0;
     logic [NCH-1:0][31:0] h_d = '0, h_q;
     logic                 calm = 1;                     // no background traffic
+    bit                   f_req [NCH], f_we [NCH], f_ok [NCH];      // what host() wants; the process of the channel does it, in its own clock
+    logic [11:0]          f_a [NCH];
+    logic [31:0]          f_d [NCH], f_q [NCH];
     for (genvar c = 0; c < NCH; c++) begin : ch
         localparam int S = c < LEFT ? 0 : 1, K = c < LEFT ? LEFT - 1 - c : c - LEFT;
         always @(base[c % 2]) lclk[c] = base[c % 2];
@@ -147,7 +150,7 @@ module tb_mcu_mid
         hbf_mcu_ch #(.CSR_LIMIT(600)) u_end (.refclk(clk), .aon_rst_n(aon), .dn(b_dn[S][K]), .up(b_up[S][K]), .lclk(lclk[c]), .rst_n(rst_sb_n), .ch_on(s_on), .irq(l_irq[c]),
             .h_valid(1'b0), .h_ack(), .h_we(1'b0), .h_mmio(1'b0), .h_addr('0), .h_wdata('0), .h_rdata(), .h_err(), .sb_valid(sv), .sb_ack(sa), .sb_we(sw), .sb_mmio(),
             .sb_addr(sadr), .sb_wdata(sd), .sb_rdata(sq), .sb_err(se));
-        initial begin m_exec[c] = 0; m_count[c] = 0; end
+        initial begin m_exec[c] = 0; m_count[c] = 0; f_req[c] = 0; end
         always @(posedge lclk[c]) begin
             sa <= 0;
             if (!sv || sa || !rst_sb_n) n <= rnd(1, 9);
@@ -166,20 +169,28 @@ module tb_mcu_mid
                 end
             end
         end
-        // background: the host looks at registers of today at any time, over all channels at once
+        // The host: what host() wants, otherwise registers of today at any time, over all channels at once
         initial begin
+            automatic int idle = 5;
+            automatic bit mine;
             #1;
             forever begin
-                repeat (rnd(5, 400)) @(posedge lclk[c]);
-                if (!calm && !claim[c] && rst_sb_n && !h_req[c]) begin
-                    h_bg[c] = 1;
-                    h_we[c] <= one_in(4);
-                    h_a[c]  <= 12'($urandom_range(0, 1) == 0 ? 12'h244 + 4 * rnd(0, 6) : 4 * rnd(0, 159));     // 0x000 to 0x27C
-                    h_d[c]  <= 32'($urandom()) | 32'd1;                                                        // the voltages stay ready
-                    h_req[c] <= 1;
-                    do @(posedge lclk[c]); while (!h_done[c] && rst_sb_n);
-                    h_req[c] <= 0;
-                    h_bg[c] = 0;
+                @(posedge lclk[c]);
+                idle--;
+                mine = f_req[c];
+                if (mine || idle < 0 && !calm && rst_sb_n) begin
+                    if (aon_ok()) begin
+                        h_we[c]  <= mine ? f_we[c] : one_in(4);
+                        h_a[c]   <= mine ? f_a[c] : 12'(one_in(2) ? 12'h244 + 4 * rnd(0, 6) : 4 * rnd(0, 159));    // 0x000 to 0x27C
+                        h_d[c]   <= mine ? f_d[c] : 32'($urandom()) | 32'd1;                                       // the voltages stay ready
+                        h_req[c] <= 1;
+                        do @(posedge lclk[c]); while (!h_done[c] && aon_ok());
+                        f_ok[c]  = h_done[c] && aon_ok();
+                        f_q[c]   = h_q[c];
+                        h_req[c] <= 0;
+                    end else f_ok[c] = 0;
+                    if (mine) f_req[c] = 0;
+                    idle = rnd(5, 400);
                 end
             end
         end
@@ -193,18 +204,11 @@ module tb_mcu_mid
     // One access of the host. ok = 0: a reset came in between
     task automatic host(input logic we, input logic [11:0] a, input logic [31:0] d, output logic [31:0] q, output bit ok, input int over = -1);
         automatic int c = over < 0 ? rnd(0, NCH - 1) : over;
-        ok = 0; q = 'x;
-        claim[c] = 1;
-        while (h_bg[c] || h_req[c]) @(posedge lclk[c]);
-        if (aon_ok()) begin
-            @(posedge lclk[c]);
-            h_we[c] <= we; h_a[c] <= a; h_d[c] <= d; h_req[c] <= 1;
-            do @(posedge lclk[c]); while (!h_done[c] && aon_ok());
-            ok = h_done[c] && aon_ok();
-            q  = h_q[c];
-            h_req[c] <= 0;
-        end
-        claim[c] = 0;
+        while (f_req[c]) @(posedge clk);
+        f_we[c] = we; f_a[c] = a; f_d[c] = d; f_req[c] = 1;
+        while (f_req[c]) @(posedge clk);
+        ok = f_ok[c]; q = ok ? f_q[c] : 'x;
+        #(rnd(1, 2 * half - 1));                        // the next step at any time of the cycle
     endtask
     function automatic bit aon_ok(); return a_all[0].aon_rst_n; endfunction
     task automatic hwr(input logic [4:0] n, input logic [31:0] d); logic [31:0] q; bit ok; host(1, {5'b00101, n, 2'b00}, d, q, ok); endtask
@@ -237,6 +241,7 @@ module tb_mcu_mid
     logic [WORDS-1:0] known = '0;
     logic        look = 0;
     bit          tidy = 0;                              // no writes of the core into its image for a while
+    bit          write_now = 0;                         // but one now
     logic [AW-1:0] look_a;
     always @(posedge clk) begin
         look   <= c_ce && !c_we && core_rst_n;
@@ -248,8 +253,9 @@ module tb_mcu_mid
             seen[look_a]  <= c_q;
             known[look_a] <= 1;
         end
-        c_ce <= core_rst_n && one_in(2);
-        c_we <= !tidy && one_in(64) && !m_strap[2];     // FW_DBG: then the debugger may change the image
+        c_ce <= core_rst_n && (write_now || one_in(2));
+        c_we <= write_now || !tidy && one_in(64) && !m_strap[2];    // FW_DBG: then the debugger may change the image
+        write_now = 0;
         c_a  <= AW'(one_in(3) ? rnd(0, 3) : rnd(0, WORDS - 1));
     end
 
@@ -659,7 +665,7 @@ module tb_mcu_mid
         tidy = 1; settle(4);                            // cause 4 and 5: a download has ended, the program has written into its image
         pwr(24'h070, 1); pwr(24'h044, 7); prd(24'h008, q); want("causes 4 and 5, cleared", {30'd0, q[5:4]}, 0);
         x = one_in(2) ? 0 : 4 * WORDS + 4; hwr(H_FWS, x); prd(24'h008, q); want("cause 4 after a download", {30'd0, q[5:4]}, 1);
-        @(posedge clk); c_ce <= 1; c_we <= 1; @(posedge clk); c_we <= 0; settle(3);
+        write_now = 1; settle(5);
         if (core_rst_n) begin
             prd(24'h044, q); want("a write into the image", {29'd0, q[2:0]}, m_strap[2] ? 0 : 4);
             prd(24'h008, q); want("cause 5 with it", {31'd0, q[5]}, {31'd0, !m_strap[2]});
@@ -823,6 +829,7 @@ module tb_mcu_mid
         if (!m_go || !core_rst_n) return;
         c = rnd(0, NCH - 1); c2 = rnd(0, NCH - 1);
         if (!ch_on[c] || !ch_on[c2] || dead[c] || dead[c2]) return;
+        tidy = 1; settle(4);
         lock(!one_in(4));
         pwr(24'h044, 7);
         a = {6'($urandom()), 10'($urandom()), 2'b00}; if (a[11:8] == 5) a[8] = 0;
@@ -831,7 +838,7 @@ module tb_mcu_mid
             bus(1, {2'b01, 4'(c), a}, x, q, ok);
             begin settle(rnd(0, 110)); lock(!m_open); end
         join
-        if (!ok) begin turning = 0; return; end
+        if (!ok) begin turning = 0; tidy = 0; return; end
         if (m_count[c] == n0 + 1) begin
             n_kept++;
             if (m_last[c] != {2'b00, a} || m_we_q[c] !== 1 || m_data[c] !== x) bad($sformatf("the lock was turned during a write of %h to register %h of channel %0d: %h came to %h", x, a, c, m_data[c], m_last[c]));
@@ -844,7 +851,7 @@ module tb_mcu_mid
         bus(0, {2'b01, 4'(c2), 18'h00300}, 0, q, ok); if (ok) want("the read behind a write during which the lock was turned", q, {12'(c2 + 1), 20'h00300});
         if (m_count[c2] != n0 + 1) bad("the read behind a write during which the lock was turned was not executed once");
         settle(150);
-        turning = 0;
+        turning = 0; tidy = 0;
     endtask
 
     // ------------------------------------------------------------ a reset of the core or of the stack while an access is under way

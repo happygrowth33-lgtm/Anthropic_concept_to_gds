@@ -73,6 +73,8 @@ def build(params, defines=(), bench=("dma_tb_pkg", "dma_hbm", "dma_flash", "dma_
     src += [HERE / f"{b}.sv" for b in bench if b != "dma_beh" or "DMA_BEH" in defines]
     if "REAL_BASE" in defines:
         src = src[:1] + base_die() + src[1:-1] + [HERE / "dma_base.sv", src[-1]]
+        if not os.environ.get("REAL_ECC"):
+            change = {"bch_dec.sv": HERE / "dma_ecc.sv"} | (change or {})      # half of the program, see there
     if "LINK" in defines:
         src = src[:1] + link_ends() + src[1:]
     src = list(dict.fromkeys(src))                              # packages of the base die stand in both lists
@@ -84,7 +86,8 @@ def build(params, defines=(), bench=("dma_tb_pkg", "dma_hbm", "dma_flash", "dma_
     once = out / "once.vlt"
     once.write_text("`verilator_config\n" + "".join(f'no_inline -module "{m}"\n' for m in ([] if "DMA_BEH" in defines else ONCE) + (ONCE_BASE if "REAL_BASE" in defines else []) + (["ucie_adapter_wrap"] if "LINK" in defines else [])))
     cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique", "-j", os.environ.get("JOBS", "1"), "-CFLAGS", "-std=c++20 -fcoroutines", "-MAKEFLAGS", f"OPT_FAST={os.environ.get('SIM_OPT', '-O1')} OPT_SLOW=-O0 OPT_GLOBAL=-O1",
-           "--top-module", top, "--Mdir", str(out), "-o", "sim", *WARN, *(["-Wno-UNUSEDLOOP"] if {"REAL_BASE", "LINK"} & set(defines) else []), *(["-Wno-SYNCASYNCNET", "--timescale", "1ns/1ps"] if "LINK" in defines else []), *(f"-G{k}={v}" for k, v in params.items()), *(f"-D{d}" for d in defines), str(once), *map(str, src)]
+           "--top-module", top, "--Mdir", str(out), "-o", "sim", *WARN, *(["-Wno-UNUSEDLOOP"] if {"REAL_BASE", "LINK"} & set(defines) else []), *(["-Wno-SYNCASYNCNET", "--timescale", "1ns/1ps"] if "LINK" in defines else []), *(["--output-groups", "12"] if {"REAL_BASE", "LINK"} & set(defines) else []),
+           *(f"-G{k}={v}" for k, v in params.items()), *(f"-D{d}" for d in defines), str(once), *map(str, src)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     (out / "build.log").write_text(" ".join(cmd) + "\n" + r.stdout + r.stderr)
     if r.returncode:

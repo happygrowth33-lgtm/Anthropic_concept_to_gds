@@ -41,10 +41,9 @@ get = lambda x, lsb, n: x >> lsb & (1 << n) - 1
 
 # ------------------------------------------------------------------------------------------------------------------------------ tokens and addresses
 def home(z, T):
-    """token number -> die, half, line"""
+    """token number -> die, half, line. v = {T[10:3], T[1:0]} on the chip: everything but the half, so the die is a bit of the line"""
     T = np.asarray(T, I)
-    line = (T >> z.lg << z.vt | get(T, z.low + z.half, z.vt)) << z.low | get(T, 0, z.low)
-    return get(T, z.low + z.half + z.vt, z.die), get(T, z.low, z.half), line
+    return get(T, z.low + z.half + z.vt, z.die), get(T, z.low, z.half), T >> z.low + z.half << z.low | get(T, 0, z.low)
 
 
 def token(z, d, h, u):
@@ -293,7 +292,8 @@ def main():
         T = np.concatenate([token(z, d, h, u) for d in range(z.dies) for h in range(z.halves)])
         assert (np.sort(T) == np.arange(z.sets << z.lg)).all()
         d, h, v = home(z, T)
-        assert (d == np.repeat(np.arange(z.dies), len(T) // z.dies)).all() and len(np.unique(d << 20 | h << 16 | v)) == len(T) and v.max() < len(T) // z.dies // z.halves
+        assert (d == np.repeat(np.arange(z.dies), len(T) // z.dies)).all() and len(np.unique(d << 20 | h << 16 | v)) == len(T) and v.max() < len(T) // z.halves
+        if z is CHIP: assert (v == (T >> 3 << 2 | T & 3)).all() and (d == T >> 6 & 1).all() and (h == T >> 2 & 1).all() and v.max() < 1024          # section 7, word for word
         print(f"{name}: {len(T)} tokens, every one with a line of its own; blocks and ports one to one")
     t = tokens(CHIP, 32, 8)
     for what, a in (("W_Q of M4", (32768, 7168, 2, 2, 8)), ("the same, one set on 32 tiles", (32768, 7168, 8, 4, 8)), ("W_O of M4", (7168, 8192, 2, 1, 8)), ("own weights", (11264, 512, 2, 2, 4, 2, 1))):

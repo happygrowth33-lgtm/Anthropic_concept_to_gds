@@ -1449,6 +1449,10 @@
      "what": "with 2 ports"
     },
     {
+     "gbs": 7.0,
+     "what": "with 4 ports"
+    },
+    {
      "gbs": 14.4,
      "what": "with 8 ports"
     }
@@ -1787,7 +1791,7 @@
    "clock": "1 GHz",
    "where": [
     "rtl/npu/npu_strip.sv:101 (o_data, 256)",
-    "docs/design/soc.md:302"
+    "docs/design/soc.md:304"
    ],
    "planned": true,
    "carries_gbs": 31.0,
@@ -2013,6 +2017,10 @@
     {
      "gbs": 3.481,
      "what": "into the flash"
+    },
+    {
+     "gbs": 6.6,
+     "what": "with 128 pages at a time"
     },
     {
      "gbs": 64.0,
@@ -4503,7 +4511,7 @@
    "name": "Attention tile with 4 result ports",
    "bus": "result",
    "change": {
-    "least": 37.0
+    "least": 36.4
    },
    "tok_s": {
     "minimax-m4": [
@@ -4512,9 +4520,9 @@
      3818
     ],
     "deepseek-v4.1-flash": [
-     13404,
-     12643,
-     12127
+     13420,
+     12658,
+     12141
     ]
    },
    "gain_pct": {
@@ -4524,30 +4532,30 @@
      0.0
     ],
     "deepseek-v4.1-flash": [
-     -3.6,
      -3.5,
-     -3.4
+     -3.4,
+     -3.3
     ]
    },
    "mean_pct": [
-    -2.8,
-    -1.7
+    -2.7,
+    -1.6
    ],
    "lose_most": [
     [
      "dots3-note",
      8000,
-     -14.6
+     -14.3
     ],
     [
      "dots3-note",
      114400,
-     -11.6
+     -11.3
     ],
     [
-     "glm-5.3",
+     "qwen3.8-flash-next",
      8000,
-     -9.7
+     -9.5
     ]
    ],
    "win_most": [
@@ -7068,6 +7076,86 @@
   },
   {
    "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 64,
+   "beats_per_output": 1,
+   "outputs": 40,
+   "cycles_per_output": 36.38,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 256,
+   "beats_per_output": 4,
+   "outputs": 40,
+   "cycles_per_output": 36.38,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 512,
+   "beats_per_output": 8,
+   "outputs": 40,
+   "cycles_per_output": 36.38,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 1024,
+   "beats_per_output": 16,
+   "outputs": 40,
+   "cycles_per_output": 36.38,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 2048,
+   "beats_per_output": 32,
+   "outputs": 40,
+   "cycles_per_output": 36.38,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 4096,
+   "beats_per_output": 64,
+   "outputs": 40,
+   "cycles_per_output": 64.0,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 4864,
+   "beats_per_output": 76,
+   "outputs": 40,
+   "cycles_per_output": 76.41,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
+   "rows_per_port": 32,
+   "ports": 4,
+   "inputs": 7168,
+   "beats_per_output": 112,
+   "outputs": 40,
+   "cycles_per_output": 112.26,
+   "sums_exact": 5120
+  },
+  {
+   "rows": 128,
    "rows_per_port": 16,
    "ports": 8,
    "inputs": 64,
@@ -7519,6 +7607,60 @@
    "unit": "GB/s",
    "needed": 200,
    "run_bits": 2048
+  },
+  {
+   "what": "cycles per link, memory plane, without wires",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 4.9975,
+   "unit": "cycles",
+   "needed": 6,
+   "run_bits": 64
+  },
+  {
+   "what": "cycles per link, second plane, without wires",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 5.0137,
+   "unit": "cycles",
+   "needed": 6,
+   "run_bits": 64
+  },
+  {
+   "what": "cycles from socket to socket on top of that, memory plane, without wires",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 3.0297,
+   "unit": "cycles",
+   "needed": null,
+   "run_bits": 64
+  },
+  {
+   "what": "cycles per link, memory plane, wires 500 ps between columns, 300 ps between rows",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 5.3239,
+   "unit": "cycles",
+   "needed": 6,
+   "run_bits": 64
+  },
+  {
+   "what": "cycles per link, second plane, wires 500 ps between columns, 300 ps between rows",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 5.3485,
+   "unit": "cycles",
+   "needed": 6,
+   "run_bits": 64
+  },
+  {
+   "what": "cycles from socket to socket on top of that, memory plane, wires 500 ps between columns, 300 ps between rows",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 3.3062,
+   "unit": "cycles",
+   "needed": null,
+   "run_bits": 64
   }
  ],
  "dma_rtl": [
@@ -7528,7 +7670,8 @@
    "clock_ghz": 1.0,
    "value": 189.532,
    "unit": "GB/s",
-   "needed": ">= 180"
+   "needed": ">= 180",
+   "command": "ONLY=read python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
   },
   {
    "what": "flash -> HBM alone, one run of 8,192 pages, behind the first page",
@@ -7536,7 +7679,8 @@
    "clock_ghz": 1.0,
    "value": 191.8,
    "unit": "GB/s",
-   "needed": null
+   "needed": null,
+   "command": "ONLY=read python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
   },
   {
    "what": "flash -> HBM alone, list of 1,024 groups of four pages (resident experts)",
@@ -7544,7 +7688,8 @@
    "clock_ghz": 1.0,
    "value": 36.247,
    "unit": "GB/s",
-   "needed": null
+   "needed": null,
+   "command": "ONLY=read python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
   },
   {
    "what": "flash -> HBM alone, list of 1,024 scattered single pages",
@@ -7552,7 +7697,8 @@
    "clock_ghz": 1.0,
    "value": 9.062,
    "unit": "GB/s",
-   "needed": null
+   "needed": null,
+   "command": "ONLY=read python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
   },
   {
    "what": "flash -> HBM alone, share 1",
@@ -7560,7 +7706,319 @@
    "clock_ghz": 1.0,
    "value": 1.056,
    "unit": "GB/s",
-   "needed": "about 1"
+   "needed": "about 1",
+   "command": "ONLY=read python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
+  },
+  {
+   "what": "HBM -> flash alone, 640 pages, 64 pages at a time in the base die",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 3.341,
+   "unit": "GB/s",
+   "needed": null,
+   "command": "UNITS=64,128 ONLY=write python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
+  },
+  {
+   "what": "HBM -> flash alone, 640 pages, 128 pages at a time in the base die",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 6.194,
+   "unit": "GB/s",
+   "needed": ">= 6.29 (90 % of 6.99)",
+   "command": "UNITS=128 ROWS=5 (16) ONLY=write python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
+  },
+  {
+   "what": "HBM -> flash alone, 2,048 pages, 128 pages at a time in the base die",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 6.633,
+   "unit": "GB/s",
+   "needed": ">= 6.29 (90 % of 6.99)",
+   "command": "UNITS=128 ROWS=5 (16) ONLY=write python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
+  },
+  {
+   "what": "weights while 1 % as many pages are written again, in windows, 64 pages at a time",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 123.701,
+   "unit": "GB/s",
+   "needed": null,
+   "command": "UNITS=64 W=1 ONLY=window python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
+  },
+  {
+   "what": "weights while 1 % as many pages are written again, in windows, 128 pages at a time",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 140.685,
+   "unit": "GB/s",
+   "needed": null,
+   "command": "UNITS=128 W=1 ONLY=window python tb/soc/dma/run.py rates PL_LG=7 BLK_LG=10"
+  }
+ ],
+ "whole_package": [
+  {
+   "change": "As planned",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 64,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3724,
+   "step_ms": 142.97,
+   "gain_pct": -2.2
+  },
+  {
+   "change": "As planned",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 96,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3682,
+   "step_ms": 144.62,
+   "gain_pct": -3.3
+  },
+  {
+   "change": "As planned",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 64,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 3809,
+   "step_ms": 139.78,
+   "gain_pct": 0.0
+  },
+  {
+   "change": "As planned",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11452,
+   "step_ms": 39.23,
+   "gain_pct": 0.0
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 64,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3361,
+   "step_ms": 158.45,
+   "gain_pct": -11.8
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 96,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3950,
+   "step_ms": 134.81,
+   "gain_pct": 3.7
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 128,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3947,
+   "step_ms": 134.89,
+   "gain_pct": 3.6
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 96,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 4053,
+   "step_ms": 131.38,
+   "gain_pct": 6.4
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 128,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 4053,
+   "step_ms": 131.39,
+   "gain_pct": 6.4
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11612,
+   "step_ms": 38.69,
+   "gain_pct": 1.4
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 10584,
+   "step_ms": 42.45,
+   "gain_pct": -7.6
+  },
+  {
+   "change": "Flash link used at 219.4 GB/s",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 192,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11609,
+   "step_ms": 38.7,
+   "gain_pct": 1.4
+  },
+  {
+   "change": "Link to the flash stacks",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 96,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 3334,
+   "step_ms": 159.73,
+   "gain_pct": -12.5
+  },
+  {
+   "change": "Link to the flash stacks",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 128,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 3650,
+   "step_ms": 145.87,
+   "gain_pct": -4.2
+  },
+  {
+   "change": "Link to the flash stacks",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 128,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3436,
+   "step_ms": 154.96,
+   "gain_pct": -9.8
+  },
+  {
+   "change": "Link to the flash stacks",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 192,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 3568,
+   "step_ms": 149.24,
+   "gain_pct": -6.3
+  },
+  {
+   "change": "Link to the flash stacks",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11605,
+   "step_ms": 38.71,
+   "gain_pct": 1.3
+  },
+  {
+   "change": "HBM ports",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 64,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 3931,
+   "step_ms": 135.46,
+   "gain_pct": 3.2
+  },
+  {
+   "change": "HBM ports",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11996,
+   "step_ms": 37.45,
+   "gain_pct": 4.8
+  },
+  {
+   "change": "Attention tile with 2 result ports (RTL of today)",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 64,
+   "ring_of_a_layer": 0.5,
+   "tok_s": 3726,
+   "step_ms": 142.92,
+   "gain_pct": -2.2
+  },
+  {
+   "change": "Attention tile with 2 result ports (RTL of today)",
+   "model": "minimax-m4",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 64,
+   "ring_of_a_layer": 0.7,
+   "tok_s": 3808,
+   "step_ms": 139.82,
+   "gain_pct": -0.0
+  },
+  {
+   "change": "Attention tile with 2 result ports (RTL of today)",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 10301,
+   "step_ms": 43.62,
+   "gain_pct": -10.1
+  },
+  {
+   "change": "Attention tile with 4 result ports",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11227,
+   "step_ms": 40.02,
+   "gain_pct": -2.0
+  },
+  {
+   "change": "Attention tile with 8 result ports (plan)",
+   "model": "deepseek-v4.1-flash",
+   "context": 294000,
+   "requests": 128,
+   "k_share": 224,
+   "ring_of_a_layer": 0.33,
+   "tok_s": 11435,
+   "step_ms": 39.29,
+   "gain_pct": -0.1
   }
  ],
  "mesh": [

@@ -7,9 +7,11 @@ import ctypes
 import json
 import os
 import shutil
+import signal
 import sys
 import time
 import traceback
+import warnings
 from pathlib import Path
 
 import cocotb
@@ -18,6 +20,7 @@ from cocotb.triggers import Timer
 import faults
 from test_two import QUICK, errors, layers, lost, up
 
+C = ctypes.CDLL(None)
 PASSED = 100                                                            # what a child returns that has played its scene to the end
 AT_ONCE = int(os.environ.get("JOBS", 2))
 
@@ -40,9 +43,11 @@ SCENES = {f.__name__: f for f in (layers, errors, lost, reset)}         # after 
 
 
 def own_files(folder):
-    """A folder for this child with all that the bench writes into; the file of the sums is open already."""
+    """A folder for this child with all that the bench reads and writes; the file of the sums is open already."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
+    for f in [*Path().glob("flash*.hex"), *Path().glob("hbm*.hex")]:    # nobody writes them any more
+        (folder / f.name).symlink_to(f.resolve())
     shutil.copy("sums.txt", folder)
     for fd in os.listdir("/proc/self/fd"):
         try:
@@ -56,7 +61,9 @@ def own_files(folder):
 
 
 async def child(t, k, scene):
-    """Never returns: the process ends with the scene."""
+    """Never returns: the process ends with the scene, also when an assertion of the circuits ends the simulation and with it this coroutine."""
+    end = 1
+    signal.alarm(3 * 3600)
     try:
         t.dut.u_bug.n.value = k
         await Timer(10, "ns")
@@ -65,9 +72,10 @@ async def child(t, k, scene):
     except Exception as e:
         traceback.print_exc()
         print(f"VERDICT {type(e).__name__}: {e}")
-        end = 1
-    sys.stdout.flush()
-    os._exit(end)
+    finally:
+        sys.stdout.flush()
+        C.fflush(None)
+        os._exit(end)
 
 
 async def play(t, jobs):
@@ -77,7 +85,7 @@ async def play(t, jobs):
         if left and len(running) < AT_ONCE:
             k, scene = left.pop(0)
             sys.stdout.flush()
-            ctypes.CDLL(None).fflush(None)                              # or the child would print again what waits in the buffers
+            C.fflush(None)                                              # or the child would print again what waits in the buffers
             folder, pid = Path(f"{k}_{scene.__name__}"), os.fork()
             if not pid:
                 own_files(folder)
@@ -87,6 +95,7 @@ async def play(t, jobs):
         pid, status = os.wait()
         k, scene, folder, t0 = running.pop(pid)
         end = os.waitstatus_to_exitcode(status)
+        assert end in (1, PASSED), f"fault {k}, {scene.__name__}: the simulator has ended with code {end}, see {folder / 'log'}"
         said[k, scene] = "" if end == PASSED else faults.why((folder / "log").read_text(errors="replace"))
         t.log(f"fault {k}, {scene.__name__}: {said[k, scene][:300] or 'passed'} ({time.time() - t0:.0f} s, exit code {end})")
         if end == PASSED:
@@ -97,10 +106,11 @@ async def play(t, jobs):
 @cocotb.test(timeout_time=10, timeout_unit="ms")
 async def hunt(dut):
     """Every fault has to be found by a scene."""
+    warnings.filterwarnings("ignore", "This process .* is multi-threaded")                      # the other threads of the simulator only sleep
     dut.u_bug.n.value = 0
     t = await up(dut, 704, **QUICK)
     listed = {k: faults.FAULTS[k - 1] for k in wanted() if k}
-    said = await play(t, [(k, writing) for k, f in listed.items() if f[5] == "writing"])
+    said = await play(t, [(0, writing)] * (0 in wanted()) + [(k, writing) for k, f in listed.items() if f[5] == "writing"])
     await t.load()
     jobs = [(0, scene) for scene in (errors, lost, reset)] * (0 in wanted())
     said |= await play(t, jobs + [(k, SCENES[f[5]]) for k, f in listed.items() if f[5] in SCENES])

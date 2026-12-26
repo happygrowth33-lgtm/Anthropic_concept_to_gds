@@ -45,6 +45,7 @@ module chan_dma #(
     input  wire              cw_ready,
     output logic [A_W-1:0]   cw_addr,
     output logic [2047:0]    cw_data,
+    output logic             soon,             // see chan_mem
     output logic             cr_valid,
     input  wire              cr_ready,
     output logic [A_W-1:0]   cr_addr,
@@ -186,7 +187,7 @@ module chan_dma #(
     chan_dma_wr #(.A_W(A_W), .BLK_LG(BLK_LG), .BANK_LG(BANK_LG)) u_wr (.clk, .rst_n, .share, .cfg_open, .cfg_erases, .win_ok(win_p), .win_ok0(win_e),
         .ru_v(ru_v[3:2]), .ru_page(ru_page[3:2]), .ru_lane(ru_lane[3:2]), .ru_gb(ru_gb[3:2]), .ad_v(ad_v[3:2]), .dec(dec[3:2]), .bad(bad[3:2]), .up_v, .up_r, .up_k, .up_d,
         .fr_w(cs_q[3:0]), .fr_a, .an_v, .an_lane(m_lq), .an_bank(sh[8:4]), .an_code(sh[3:0]), .er_v(xw_v), .er_r(xw_r), .er_page(xw_page), .er_lane(xw_lane), .er_code(xw_code),
-        .rq_v, .rq_r, .rq_a, .here, .wa, .bf_v, .bf_r, .bf_a, .bf_hold, .bf_d(w_rd[bf_b]), .p_we, .p_wa, .p_wd, .p_re, .p_ra, .p_rd);
+        .rq_v, .rq_r, .rq_a, .soon, .here, .wa, .bf_v, .bf_r, .bf_a, .bf_hold, .bf_d(w_rd[bf_b]), .p_we, .p_wa, .p_wd, .p_re, .p_ra, .p_rd);
 
     // ------------------------------------------------------------- wires up the strip: orders first, then questions, then pages
     logic cu_free;

@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
         if (f.sum() > 10) break;
     }
     if (in != out && !f.sum()) f.add(now, "words lost", std::to_string(in) + " in, " + std::to_string(out) + " out");
-    const double rate = double(full_in) / double(full_cyc);
+    const double rate = full_cyc ? double(full_in) / double(full_cyc) : 0;
     if (!f.sum() && rate < 0.87) f.add(now, "too slow", std::to_string(rate));
     Json q;
     q.t("bench", "pack").n("seed", double(seed)).n("W", W).n("words", double(in)).n("beats", double(beats)).n("groups", double(groups)).n("longest_group", longest).n("words_per_cycle_full", rate).n("faults", double(f.sum())).n("asserts", errs)

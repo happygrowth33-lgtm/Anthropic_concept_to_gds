@@ -3,7 +3,7 @@
 // (both happen in the real controller during a refresh and when it turns the bus around).
 // The memory is sparse: 32 GiB would not fit. What was never written is fill(1, ..). At the end every word that anybody has written goes to a file; with +sums=1
 // only a check sum of it, and nothing is kept (copies of hundreds of megabytes; who reads such a word again gets what was there before).
-// A line of the file: word, how often it was written, when it was written last, contents.
+// A line of the file: word, how often it was written, when it was written last, contents. With +wlog=<word> every write from this word on goes to hbm.log: word, time.
 `default_nettype none
 module dma_hbm import dma_tb_pkg::*; #(
     parameter int A_W = 25
@@ -32,7 +32,8 @@ module dma_hbm import dma_tb_pkg::*; #(
     longint        wtime [int];
     int unsigned   total [int];                 // +sums: 64 numbers of 32 bits, number j times 2 j + 1
     bit            sums;
-    initial sums = $test$plusargs("sums") != 0;
+    int            wlog, flog;
+    initial begin sums = $test$plusargs("sums") != 0; if (!$value$plusargs("wlog=%d", wlog)) wlog = 1 << 30; end
     logic [2047:0] dq [$];
     longint        tq [$];
     longint        now;
@@ -54,6 +55,7 @@ module dma_hbm import dma_tb_pkg::*; #(
             if (sums) begin if (total.first(a) != 0) do $fwrite(f, "%0d %0d %0d %0d\n", a, wcount[a], wtime[a], total[a]); while (total.next(a) != 0); end
             else if (mem.first(a) != 0) do $fwrite(f, "%0d %0d %0d %h\n", a, wcount[a], wtime[a], mem[a]); while (mem.next(a) != 0);
             $fclose(f);
+            if (wlog < 1 << 30) $fflush(flog);
         end
     end
     always_ff @(posedge clk or negedge rst_n)
@@ -62,6 +64,7 @@ module dma_hbm import dma_tb_pkg::*; #(
                 automatic int f, a;
                 automatic logic [2047:0] d;
                 if (!$value$plusargs("work=%s", dir)) dir = ".";
+                if (wlog < 1 << 30) flog = $fopen({dir, "/hbm.log"}, "w");
                 f = $fopen({dir, "/hbm.txt"}, "r");
                 if (f != 0) begin while ($fscanf(f, "%d %h", a, d) == 2) mem[a] = d; $fclose(f); end
                 loaded = 1;
@@ -78,6 +81,7 @@ module dma_hbm import dma_tb_pkg::*; #(
                 end else mem[int'(w_addr)] = w_data;
                 wcount[int'(w_addr)] = wcount.exists(int'(w_addr)) ? wcount[int'(w_addr)] + 1 : 1;
                 wtime[int'(w_addr)] = t_now;
+                if (int'(w_addr) >= wlog) $fwrite(flog, "%0d %0d\n", w_addr, t_now);
                 credit -= 256; n_w <= n_w + 1;
             end
             if (r_valid && r_ready) begin

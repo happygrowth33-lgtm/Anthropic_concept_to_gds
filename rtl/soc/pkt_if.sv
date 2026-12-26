@@ -350,7 +350,7 @@ module pkt_if #(
         end
     always_ff @(posedge clk) begin
         if (g_go) l_a[g_l] <= g_a;
-        if (v_need && v_here) p_a <= v_a + 1'b1;
+        if (v_need && v_here && ws != W_OLD) p_a <= v_a + 1'b1;
         else if (!v_get)      p_a <= p_a + 31'(p_on);
     end
 
@@ -362,7 +362,7 @@ module pkt_if #(
     assign ev_any   = ev_n != '0;
     assign row      = v_need ? {1'b1, v_l, v_addr[7:6]} : {1'b0, ev_r};
     assign row_need = v_need ? v_here : ev_any && ((rd && is_rx) || (wr && is_drop));
-    assign take_now = wr && is_take && v_need && v_here && row_ok && !tx_pend;
+    assign take_now = wr && is_take && ws == W_IDLE && v_need && v_here && row_ok && !tx_pend;      // in W_OLD the row is the one that a store waits for
     assign ev_take  = wr && is_drop && ev_any && row_ok && !v_need && !ak_pend;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) ak_pend <= 1'b0;

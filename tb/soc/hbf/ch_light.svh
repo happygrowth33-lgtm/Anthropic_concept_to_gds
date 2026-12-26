@@ -1,7 +1,7 @@
     // What tb_mcu_die has in place of the inside of hbf_base_die_ch (small.py puts it behind the ports of the real one): the end of the processor's wires with a
     // few registers, and the host's way to the always-on registers. Everything between here and the pins is the real die.
     // The bench talks to it over the wires of the PHY, so the channel learns its number from the pins:
-    //   r_pl_cfg [4:0] number, [8] run, [9] fatal, [10] interrupt;  r_pl_data [0] request, [1] write, [13:2] address, [45:14] data;  r_lp_data [0] done, [32:1] data
+    //   r_pl_cfg [4:0] number, [7] a constant in place of the number, [8] run, [9] fatal, [10] interrupt;  r_pl_data [0] request, [1] write, [13:2] address, [45:14] data;  r_lp_data [0] done, [32:1] data
     logic        rst_sb_n, rst_ch_n, l_ch, sv, sa, sw, se;
     logic [19:0] sadr;
     logic [31:0] sd, sq, scratch, h_q;
@@ -22,7 +22,7 @@
             sa <= sv && !sa && n == 3'd5;
             n  <= sv && !sa ? n + 1'b1 : '0;
             if (sv && !sa && n == 3'd5) begin
-                sq <= sw ? '0 : sadr[17:0] == 18'h3F8 ? scratch : {4'hA, 3'd0, r_pl_cfg[4:0], sadr};
+                sq <= sw ? '0 : sadr[17:0] == 18'h3F8 ? scratch : {4'hA, 3'd0, r_pl_cfg[7] ? 5'd0 : r_pl_cfg[4:0], sadr};
                 if (sw && sadr[17:0] == 18'h3F8) scratch <= sd;
             end
         end

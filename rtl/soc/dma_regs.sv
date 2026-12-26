@@ -72,9 +72,9 @@ module dma_regs #(
     // ------------------------------------------------------------ commands
     logic [75:0]            cmd, field;            // the command that the channels see; the fields as the program writes them
     logic [NC-1:0]          room, refused, waits, go;
-    logic [NC-1:0][DQ_LG:0] open_n, wait_n;     // commands that the program has not heard of; that the DMA has not answered
+    logic [NC-1:0][DQ_LG:0] open_n, wait_n;     // commands whose answer the program has not read; that the DMA has not answered
     logic                   cmd_free;
-    logic [NC-1:0]          pop, dn_v, er_v;
+    logic [NC-1:0]          pop, heard, dn_v, er_v;
     logic [NC-1:0][27:0]    er_q, eh;           // errors: {code, lane, page}, as they come; the one that waits
     logic [NC-1:0]          eh_v, lost;
     assign w_go = s1_we && s1_a == 5'h08;
@@ -89,7 +89,7 @@ module dma_regs #(
             cmd_free <= go == '0 && (cp_valid & ~cp_ready) == '0;
             refused  <= (refused & ~(s1_we && s1_a == 5'h09 ? s1_d[NC-1:0] : '0)) | (w_go ? s1_d[NC-1:0] & ~go : '0);
             for (int c = 0; c < NC; c++) begin
-                automatic logic [DQ_LG:0] n = open_n[c] + (DQ_LG+1)'(go[c]) - (DQ_LG+1)'(pop[c]);
+                automatic logic [DQ_LG:0] n = open_n[c] + (DQ_LG+1)'(go[c]) - (DQ_LG+1)'(heard[c]);
                 open_n[c] <= n;
                 room[c]   <= int'(n) < DQ;
                 wait_n[c] <= wait_n[c] + (DQ_LG+1)'(go[c]) - (DQ_LG+1)'(dn_v[c]);
@@ -137,9 +137,10 @@ module dma_regs #(
         assign dn_some[c] = n != '0;
         assign dn_head[c] = f[r];
         assign pop[c]     = h_some && !o_v && at_q == NC_LG'(c);
+        assign heard[c]   = o_take && o_d[NC_LG+11:12] == NC_LG'(c);
     end
     // look at one channel per cycle, take what it has in the next one: 32 cycles for a round are short against any program
-    assign o_take = s1 && !s1_hole && s1_a == 5'h0B;
+    assign o_take = s1 && !s1_hole && s1_a == 5'h0B && o_v;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) {at, at_q, h_some, o_v} <= '0;
         else begin

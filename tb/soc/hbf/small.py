@@ -11,9 +11,12 @@
   -P NAME=VALUE      parameters of the bench
   CTL=<folder>       the work copy with rtl/soc/ctl_core.sv and third_party/, if it is another one
   DIE=<folder>       files of the die that are not in rtl/hbf yet
+  RESULTS=<folder>   every run is written into soc_hbf_tests.json there; default results/
 """
 import argparse
+import hashlib
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -99,6 +102,22 @@ def run(prog, seed, ops=None, mut=None, limit=900, plus=()):
     return bool(re.search(r"^PASSED", text, re.M)), "\n".join(ln for ln in text.split("\n") if ln and not ln.startswith("- "))
 
 
+def sources(kind):
+    """Check sum of the circuits and the bench."""
+    h = hashlib.sha256()
+    for f in [*(next(f for d in [*DIE, ROOT / "rtl/hbf"] if (f := d / f"{m}.sv").exists()) for m in FILES[kind]), HERE / f"tb_mcu_{kind}.sv", *(sorted((ROOT / "sw/hbf").glob("*.[cSh]")) if kind == "core" else [])]:
+        h.update(f.read_bytes())
+    return h.hexdigest()[:8]
+
+
+def store(name, entry):
+    f = Path(os.environ.get("RESULTS", ROOT / "results")) / "soc_hbf_tests.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    table = json.loads(f.read_text()) if f.exists() else {}
+    table[name] = entry
+    f.write_text("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(table[k])}" for k in sorted(table)) + "\n}\n")
+
+
 def seeds(text):
     a = [int(x) for x in text.split("-")]
     return range(a[0], a[-1] + 1)
@@ -130,14 +149,20 @@ def main():
     if a.kind == "core":
         programs(out / "prog")
     print(f"{a.kind}{' with random synchronisers' if a.cdc else ''}: built in {time.time() - t:.0f} s", flush=True)
-    bad = 0
+    bad, table = 0, {"seeds": a.seeds, "passed": 0, "failed": [], "sources": sources(a.kind), "said": []}
+    name = " ".join([f"python tb/soc/hbf/small.py {a.kind}", *(["--cdc"] if a.cdc else []), *([f"--ops {a.ops}"] if a.ops else []), *(f"-P {x}" for x in a.P), *([f'--plus "{a.plus}"'] if a.plus else [])])
     for s in seeds(a.seeds):
         t = time.time()
         ok, text = run(prog, s, a.ops, a.mut, a.limit, a.plus.split())
         lines = text.split("\n")
         bad += not ok
+        table["passed"] += ok
+        table["failed"] += [] if ok else [s]
+        table["said"].append(f"seed {s}: " + " ".join(ln.strip() for ln in lines if not re.search(r"\$finish|PASSED|FAILED", ln))[:900])
         print(f"seed {s}: {'passed' if ok else 'FAILED'} ({time.time() - t:.0f} s)\n  " + "\n  ".join(lines[:a.lines] if not ok else lines[-4:]), flush=True)
     print(f"{a.kind}: seeds {a.seeds}, {'all passed' if not bad else f'{bad} failed'}")
+    if a.mut is None:
+        store(name, table)
     return bad
 
 

@@ -46,7 +46,7 @@ WRITE, MMIO, READY, DOWN, ERROR = 1 << 31, 1 << 30, 1 << 16, 1 << 17, 1 << 18
 CFG = ("cfg_nf", "cfg_nr", "cfg_first", "cfg_ktop", "cfg_s32", "cfg_grps", "cfg_units", "cfg_pad", "cfg_pages", "cfg_exp_i", "cfg_exp_o", "cfg_exp_d", "cfg_ring", "cfg_rwords", "cfg_rdown",
        "cfg_qmask", "cfg_smask", "cfg_lead", "cfg_qa", "cfg_sa", "cfg_layers", "cfg_tokens", "cfg_wrap")
 COUNTERS = ("tx flits", "rx flits", "replays", "repeated", "nops", "crc errors", "sequence errors", "idle", "retrains", "sideband errors")
-BUCC, BUCSTS, VID, FIOSZ, MAXDLU, RDCFG, BLKCFG, WRCFG, ISTAT = 0x00C, 0x010, 0x300, 0x03C, 0x318, 0x330, 0x334, 0x33C, 0x370
+BUCC, BUCSTS, VID, FIOSZ, MAXDLU, RDCFG, BLKCFG, WRCFG, COPY, ISTAT = 0x00C, 0x010, 0x300, 0x03C, 0x318, 0x330, 0x334, 0x33C, 0x358, 0x370
 
 
 def E(name, default=None):
@@ -103,6 +103,14 @@ class Host:
         for a, v in ((RDCFG, 5 << 8 | 3 << 4), (BLKCFG, 2 << 4 | 1), (WRCFG, 128 << 16 | 128 << 8 | units), (ISTAT, 0x7FFF)):
             await self.side(WRITE, a, v)
         await self.side(WRITE, BUCC, await self.side(0, BUCC) & ~0xC1 | 1 << 6 | 1)
+
+    async def settled(self, ns=2_000_000):
+        """A start without saved tables owes two copies of them, written beside the traffic: one plane is away for an erase and for every program, 3 ms and 75 us in a
+        product. The firmware waits until that is over (tb/hbf_client/host.py), here with the short array times of the start."""
+        t0 = now()
+        while (n := await self.side(0, COPY)) < 2:
+            await Timer(5, "us")
+            assert now() - t0 < ns, f"the tables are not saved: copy {n}"
 
     async def counters(self):
         return {n: await self.reg(CNT + 4 * k) for k, n in enumerate(COUNTERS)}
@@ -181,6 +189,8 @@ async def both_dies(d):
     d._log.info(f"PERF link up at {t_link:.0f} ns, channel runs at {now():.0f} ns, {time.time() - w0:.0f} s")
     await host.open_channel()
     d._log.info(f"PERF channel open at {now():.0f} ns, {time.time() - w0:.0f} s")
+    await host.settled()
+    d._log.info(f"PERF tables saved at {now():.0f} ns, {time.time() - w0:.0f} s")
     return host
 
 
@@ -217,6 +227,8 @@ async def layers_of(dut, host, folder, others=()):
         dut.f_tr.value, dut.f_tprog.value, dut.f_ters.value = int(E("TR", 2000)), 75_000, 3_000_000
         dut.f_shift_pm.value, dut.f_rber.value = int(E("SHIFT", 0)), int(float(E("RBER", 0)) * 2**32)
 
+    lock = open(BASE / "lock", "w")                     # copies that run side by side share the files from which the bench loads
+    fcntl.flock(lock, fcntl.LOCK_EX)
     att, pause, blocks, pace = pauses()
     (BASE / "c.hex").write_text("\n".join(f"{int(g) << 16 | int(e):08x}" for p, q in zip(picks, gates) for e, g in zip(p.ravel(), q.ravel())) + "\n")
     lots = [(int((n := np.bincount(p.ravel(), minlength=STACKS * SHARE)[:experts]).sum()), int((-(-n // 32)).sum()), int(n.max()), int((n == 0).sum())) for p in picks]
@@ -232,10 +244,13 @@ async def layers_of(dut, host, folder, others=()):
         getattr(d, n).value = int(v)
     d.load.value = 1
     cells()
+    await Timer(5, "ns")
+    lock.close()
     await Timer(1, "us")
     before = await host.counters()
     d.start.value = 1
     t0, w0, cpu, c0 = now(), time.time(), time.process_time(), int(d.cycles.value)
+    c1 = c0                                             # w0, cpu and c1: from where the speed of the simulation counts
     watch, moved, last = ("n_take", "n_words", "n_live", "n_back", "n_hr", "n_sum", "at_layer"), now(), None
     said, checked, right, bad = 0, 0, 0, []
     n = E("SAMPLE", "8")
@@ -255,16 +270,21 @@ async def layers_of(dut, host, folder, others=()):
     while not int(d.finished.value):
         await First(RisingEdge(d.finished), Timer(1 if others else 10, "us"))
         if others and int(d.n_take.value) > nf * words - 3000:                      # the first layer is nearly done
+            w1 = time.time()
             copy, others = copies(d, others, folder, bad), ()
+            w0 += time.time() - w1                      # the original has waited for its copies
             if copy:
+                w0, cpu, c1 = time.time(), time.process_time(), int(d.cycles.value)
                 bad.clear()
-                folder, layers = copy, int(E("LAYERS", 3))
+                folder, layers, lock = copy, int(E("LAYERS", 3)), open(BASE / "lock", "w")
+                fcntl.flock(lock, fcntl.LOCK_EX)
                 att, pause, blocks, pace = pauses()
                 cells()
                 d.cfg_layers.value, d.load.value = layers, 0
                 await Timer(5, "ns")
                 d.load.value = 1
                 await Timer(5, "ns")
+                lock.close()
         if checked < int(d.at_layer.value) - 1:         # everything of this layer has left the buffers of the files
             right, checked = right + sums(checked), checked + 1
         at = [int(getattr(d, n).value) for n in watch]
@@ -274,10 +294,10 @@ async def layers_of(dut, host, folder, others=()):
         assert int(d.n_wrong.value) == 0 and int(d.n_lost.value) == 0, f"wrong words from the lanes: {int(d.n_wrong.value)}, first {int(d.wrong.value):#x}, lost pages {int(d.n_lost.value)}"
         if time.time() - said > 60:
             said = time.time()
-            d._log.info(f"PERF {E('AS')} cycle {c}, {c / (time.time() - w0 + 1e-9):.0f} per s, {c / (time.process_time() - cpu + 1e-9):.0f} per s of a processor, {dict(zip(watch, at))}")
+            d._log.info(f"PERF {E('AS')} cycle {c}, {(c + c0 - c1) / (time.time() - w0 + 1e-9):.0f} per s, {(c + c0 - c1) / (time.process_time() - cpu + 1e-9):.0f} per s of a processor, {dict(zip(watch, at))}")
         if stop and c >= stop:
             break
-    speed, alone = ((int(d.cycles.value) - c0) / t for t in (time.time() - w0, time.process_time() - cpu))
+    speed, alone = ((int(d.cycles.value) - c1) / t for t in (time.time() - w0, time.process_time() - cpu))
     await Timer(1, "us")
     after = await host.counters()
     link = {n: after[n] - before[n] for n in COUNTERS}

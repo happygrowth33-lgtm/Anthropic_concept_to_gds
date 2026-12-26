@@ -79,6 +79,10 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     logic [31:0]         f_tr, f_lat, f_tprog, f_terase;
     logic [9:0]          f_pfail, f_rate, f_retry, f_cecc, f_stall, f_wstall, f_full, h_rate, h_stop, h_wstop;
     logic [19:0]         f_hot, f_link;
+    logic [15:0]         f_stop;
+    logic [9:0]          f_store;                       // cycles per 1,000 in which words of the store take the wires up
+    logic                cu_busy = 0;
+    always @(posedge clk) cu_busy <= $urandom_range(999) < 32'(f_store);
     logic                f_keep, f_shuffle, f_half;
     logic [24:0]         f_cap;
     logic [7:0]          f_units, f_mprog, f_merase;
@@ -94,7 +98,7 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
 `else
     assign up = 1'b1;
     dma_flash #(.PL_LG(PL_LG), .BLK_LG(BLK_LG)) u_flash (.clk, .rst_n, .t_now, .cfg_half(f_half), .cfg_tr(f_tr), .cfg_lat(f_lat), .cfg_tprog(f_tprog), .cfg_terase(f_terase), .cfg_rate(f_rate), .cfg_shuffle(f_shuffle),
-        .cfg_retry_pm(f_retry), .cfg_cecc_pm(f_cecc), .cfg_stall_pm(f_stall), .cfg_wstall_pm(f_wstall), .cfg_full_pm(f_full), .cfg_hot_ppm(f_hot), .cfg_link_ppm(f_link), .cfg_keep(f_keep), .cfg_cap(f_cap),
+        .cfg_retry_pm(f_retry), .cfg_cecc_pm(f_cecc), .cfg_stall_pm(f_stall), .cfg_wstall_pm(f_wstall), .cfg_full_pm(f_full), .cfg_hot_ppm(f_hot), .cfg_link_ppm(f_link), .cfg_stop(f_stop), .cfg_keep(f_keep), .cfg_cap(f_cap),
         .cfg_max_units(f_units), .cfg_max_prog(f_mprog), .cfg_max_erase(f_merase), .dump, .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid, .r_ready, .r_id, .r_data, .r_user, .aw_valid, .aw_ready, .aw, .w_valid, .w_ready, .w, .b_valid, .b_d(b), .viol(f_viol), .n_sense, .n_prog, .n_erase, .max_plane);
 `endif
@@ -114,6 +118,8 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     endfunction
     int     limit, er_max, n_er = 0;            // the run is given up after so many cycles without an answer, or so many lost pages
     int     progress;                           // a line on the screen every so many cycles
+    int     rows;                               // tokens with up to so many rows want the parts, so the tiles work and the ring in HBM is read; 0: nobody wants any part
+    int     lots, n_lot = 0, n_q = 0;           // lots of tokens for every part: each reads it out of the ring again, while nothing comes from the flash; given for this one; all
     int     shake, p_after, tk_after;           // shake: chance per 1,000 cycles that the firmware sets another share; the weights start, and get their tokens, when so many commands have their answer
     initial begin
         automatic int f, k, p, n;
@@ -123,14 +129,14 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         void'($urandom(arg("seed", 1)));
         f_tr = arg("tr", 300); f_lat = arg("lat", 40); f_tprog = arg("tprog", 2000); f_terase = arg("terase", 5000); f_rate = 10'(arg("rate", 192));
         f_shuffle = arg("shuffle", 0) != 0; f_retry = 10'(arg("retry", 0)); f_cecc = 10'(arg("cecc", 0)); f_stall = 10'(arg("stall", 0)); f_wstall = 10'(arg("wstall", 0));
-        f_full = 10'(arg("full", 0)); f_hot = 20'(arg("hot", 0)); f_link = 20'(arg("link", 0)); f_half = arg("half", 0) != 0; cfg_err = 32'(arg("err", 0)); f_pfail = 10'(arg("pfail", 0));
+        f_full = 10'(arg("full", 0)); f_hot = 20'(arg("hot", 0)); f_link = 20'(arg("link", 0)); f_stop = 16'(arg("stop", 0)); f_store = 10'(arg("store", 0)); f_half = arg("half", 0) != 0; cfg_err = 32'(arg("err", 0)); f_pfail = 10'(arg("pfail", 0));
         p_after = arg("parts_after", 0); tk_after = arg("tokens_after", 0); img = arg("img", 0) != 0; img_page = arg("img_page", 0); img_word = arg("img_word", 0);
         f_keep = arg("keep", 1) != 0; f_cap = 25'(arg("cap", 1 << 24));
         f_units = 8'(arg("units", 64)); f_mprog = 8'(arg("mprog", 128)); f_merase = 8'(arg("merase", 16));
         h_rate = 10'(arg("hrate", 205)); h_lat = 16'(arg("hlat", 100)); h_stop = 10'(arg("hstop", 0)); h_wstop = 10'(arg("wstop", 0));
         share = 8'(arg("share", 16)); shake = arg("shake", 0); cfg_t_prog = 16'(arg("t_prog", (int'(f_tprog + f_tr) + 3000) / 64 + 1)); cfg_t_erase = 16'(arg("t_erase", int'(f_terase) / 64 + 1)); cfg_t_read = 16'(arg("t_read", 0));
         cfg_open = 8'(arg("open", 64)); cfg_erases = 8'(arg("erases", 16)); cfg_lo = 25'(arg("lo", 1 << HA_W)); cfg_hi = 25'(arg("hi", 18_874_368));
-        cfg_ring = (HA_W+1)'(arg("ring", 4320)); limit = arg("limit", 200_000); er_max = arg("er_max", 5000); progress = arg("progress", 0);
+        cfg_ring = (HA_W+1)'(arg("ring", 4320)); limit = arg("limit", 200_000); er_max = arg("er_max", 5000); progress = arg("progress", 0); rows = arg("rows", 0); lots = arg("lots", 1);
         cfg_grps = {6'(arg("grps1", 16)), 6'(arg("grps0", 20))}; cfg_units = {7'(arg("units1", 5)), 7'(arg("units0", 8))};
         cfg_pad = {6'(arg("pad1", 48)), 6'(arg("pad0", 32))}; cfg_pages = {16'(arg("pages1", 12)), 16'(arg("pages0", 23))};
         fo = $fopen({dir, "/seen.out"}, "w");
@@ -160,13 +166,14 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     logic [31:0] wq [$];                        // first page and beat of the words that the staging must see next: {page of a lane, beat} of every page
     int     w_beat = 0;
     logic   idle;
+    logic [NQ-1:0] lot = '0;                    // lots of a down part whose results are not all in the store
     logic [2047:0] want;
     logic [15:0]   left;
     initial begin
         /* verilator unroll_disable */ for (int i = 0; i < 256; i++) by_tag[i] = -1;
         cp_valid = 1'b0; cp_d = '0; cm_v = 1'b0; cm_op = '0; cm_d = '0; win_open = 1'b0; win_close_in = '0;
     end
-    assign idle = at_cmd == cmds.size() && first_open == cmds.size() && n_pt == parts.size() && n_come == parts.size();
+    assign idle = at_cmd == cmds.size() && first_open == cmds.size() && n_pt == parts.size() && n_come == parts.size() && (rows == 0 || n_tk == parts.size() && lot == '0);
 
     // what was seen at this edge
     logic cp_go;
@@ -197,6 +204,8 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
             if (ev[EV_PT]) begin pt_free++; n_known++; end
             if (ev[EV_TK]) tk_free++;
             if (ev[EV_PART]) n_come++;
+            lot &= ~ev[EV_DOWN +: NQ];
+            if (hd_valid) still = 0;
             if (st_v) begin                     // a word goes into the staging
                 if (wq.size() == 0) begin
                     if (bad_words == 0) $display("%0d: a word for the staging that nobody asked for", now);
@@ -252,7 +261,7 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
                 /* verilator unroll_disable */ for (int i = 0; i <= at_cmd; i++) cmds[i].done = 1;
                 /* verilator unroll_disable */ for (int i = 0; i < 256; i++) by_tag[i] = -1;
                 at_cmd++;
-                n_pt = 0; n_tk = 0; n_known = 0; n_come = 0; pt_free = 1 << PT_LG; tk_free = 1 << TK_LG; wq.delete(); w_beat = 0;       // the parts begin anew
+                n_pt = 0; n_tk = 0; n_lot = 0; n_q = 0; n_known = 0; n_come = 0; pt_free = 1 << PT_LG; tk_free = 1 << TK_LG; wq.delete(); w_beat = 0; lot = '0;       // the parts begin anew
             end else if (by_tag[cmds[at_cmd].tag] < 0) begin
                 cp_valid = 1'b1;
                 cp_d = {8'(cmds[at_cmd].tag), 1'(cmds[at_cmd].win), 1'(cmds[at_cmd].list), 1'(cmds[at_cmd].write), 24'(cmds[at_cmd].page), 25'(cmds[at_cmd].word), 16'(cmds[at_cmd].count)};
@@ -277,11 +286,14 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         // the stream of weights: first the order for a part, then what becomes of it
         cm_v = 1'b0;
         if (rst_n && fresh == 64 && first_open >= p_after) begin
-            if (n_tk < n_known && first_open >= tk_after && tk_free > 0 && (parts[n_tk].nil != 0 || n_come > n_tk)) begin       // never before the part is known, as in eng_lots
+            if (n_tk < n_known && first_open >= tk_after && tk_free > 0 && (parts[n_tk].nil != 0 || n_come > n_tk) && !lot[Q_W'(n_q)]) begin        // never before the part is known, as in eng_lots
                 automatic tk_t t = '0;
-                t.kind = 1'(parts[n_tk].kind); t.last = 1'b1; t.part = PN_W'(n_tk);
+                automatic logic want = rows != 0 && (n_lot != 0 || $urandom_range(7) != 0);
+                t.kind = 1'(parts[n_tk].kind); t.last = !want || n_lot == lots - 1; t.part = PN_W'(n_tk);
+                if (want) begin t.tok = (ROW_W+1)'($urandom_range(rows, 1)); t.q = Q_W'(n_q); lot[t.q] = t.kind; n_q++; end
                 cm_v = 1'b1; cm_op = TK; cm_d = CM_W'(t);
-                tk_free--; n_tk++;
+                tk_free--;
+                if (t.last) begin n_tk++; n_lot = 0; end else n_lot++;
             end else if (n_pt < parts.size() && pt_free > 0 && n_pt - n_tk < 16) begin
                 automatic pt_t t;
                 t = '{kind: 1'(parts[n_pt].kind), layer: 2'd0, page: 22'(parts[n_pt].page)};

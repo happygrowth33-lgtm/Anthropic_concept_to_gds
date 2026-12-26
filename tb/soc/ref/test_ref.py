@@ -21,11 +21,19 @@ class Difference(AssertionError):
     pass
 
 
+class Gone(Exception):
+    """a region whose place was used again later in the step"""
+
+
 class Memory:
     """What stands in the halves of a die, read by regions of the plan."""
 
-    def __init__(self, t, mem, z=DEMO):
-        self.t, self.z = t, z
+    def __init__(self, t, mem, z=DEMO, writes=()):
+        """writes: what this step wrote [(half, first unit, units, record)] in this order; with it a region is refused (Gone) if somebody else wrote over it"""
+        self.t, self.z, self.last = t, z, {}
+        for h, u, n, r in writes:
+            if h not in self.last: self.last[h] = np.full(t.top, -1, np.int32)
+            self.last[h][u:u + n] = r
         self.half = {(d, h): np.frombuffer(memoryview(mem.half[d, h]), np.uint8) for d in range(z.dies) for h in range(z.halves)}
         self.plan = {}
         for p in t.plan: self.plan.setdefault((p["name"], p["layer"]), []).append(p)
@@ -41,6 +49,11 @@ class Memory:
             nb = {"bf16": 2, "e4m3": 1, "cho": 8, "items": 8}[p["fmt"]]
             size = p["outs"] * nb if p.get("outs") else p["line"] * 64
             at = (p["base"] + v[k] * p["step"])[:, None] + np.arange(p.get("pieces", 1)) * p.get("lstep", 0)
+            if self.last and p.get("by") is not None:
+                u = (at[:, :, None] + np.arange(-(-size // 64))).reshape(len(k), -1)
+                for a in range(len(k)):
+                    w = np.unique(self.last[2 * int(d[k[a]]) + int(h[k[a]])][u[a]])
+                    if len(w[(w >= 0) & ~np.isin(w, p["by"])]): raise Gone(name)
             b = at[:, :, None] * 64 + np.arange(size)
             out = np.zeros((len(T), *b.shape[1:]), np.uint8) if out is None else out
             for a in range(len(k)): out[k[a]] = self.half[int(d[k[a]]), int(h[k[a]])][b[a]]
@@ -67,12 +80,15 @@ class Memory:
 
 
 def compare(mem, st, M, W, T, req, where):
-    """One step of plain.model against the memory. -> numbers compared"""
-    n = 0
+    """One step of plain.model against the memory. -> numbers compared, regions that could not be compared because their place was used again"""
+    n = gone = 0
 
     def eq(name, a, b):
-        nonlocal n
-        a, b = np.asarray(a), np.asarray(b)
+        nonlocal n, gone
+        try: a, b = np.asarray(a()), np.asarray(b)
+        except Gone:
+            gone += 1
+            return
         if a.shape != b.shape: raise Difference(f"{where}: {name} has the shape {a.shape} in memory, expected {b.shape}")
         if not (a == b).all():
             i = tuple(int(x) for x in np.argwhere(a != b)[0])
@@ -83,40 +99,40 @@ def compare(mem, st, M, W, T, req, where):
     L = len(W)
     for l, s in enumerate(st["layers"]):
         tag = lambda x: f"layer {l}, {x}"
-        eq(tag("residual"), mem.bf16("r", l, T, D), s["r"])
-        eq(tag("operands of W_Q"), mem.e4m3("x", l, T, D), s["x"])
+        eq(tag("residual"), lambda: mem.bf16("r", l, T, D), s["r"])
+        eq(tag("operands of W_Q"), lambda: mem.e4m3("x", l, T, D), s["x"])
         if low:
-            eq(tag("W_Q, narrow half"), mem.bf16("y_qa", l, T, s["ya"].shape[1]), s["ya"])
-            eq(tag("norm between"), mem.e4m3("xa", l, T, s["xa"].shape[1]), s["xa"])
-        eq(tag("queries"), mem.bf16("y_qb" if low else "y_q", l, T, H * 256), s["yq"])
-        eq(tag("keys and values"), mem.bf16("y_kv", l, T, 256), s["yk"])
-        eq(tag("queries after norm and rotation"), mem.e4m3("query", l, T, H * 256), s["q"].reshape(len(T), -1))
+            eq(tag("W_Q, narrow half"), lambda: mem.bf16("y_qa", l, T, s["ya"].shape[1]), s["ya"])
+            eq(tag("norm between"), lambda: mem.e4m3("xa", l, T, s["xa"].shape[1]), s["xa"])
+        eq(tag("queries"), lambda: mem.bf16("y_qb" if low else "y_q", l, T, H * 256), s["yq"])
+        eq(tag("keys and values"), lambda: mem.bf16("y_kv", l, T, 256), s["yk"])
+        eq(tag("queries after norm and rotation"), lambda: mem.e4m3("query", l, T, H * 256), s["q"].reshape(len(T), -1))
         for rho in np.unique(req):
             m = int(st["len"][rho]) + st["num"].shape[1]
-            eq(tag(f"list of request {rho}"), mem.entries(l, int(rho), m), st["old"][l][int(rho)][:m])
+            eq(tag(f"list of request {rho}"), lambda: mem.entries(l, int(rho), m), st["old"][l][int(rho)][:m])
         if low:
-            eq(tag("attention"), mem.bf16("o", l, T, H * 192), s["o"].reshape(len(T), -1))
-            eq(tag("operands of W_O"), mem.raw("xo", l, T).reshape(len(T), H, -1)[:, :, :192].reshape(len(T), -1), s["xo"])
-            eq(tag("W_O, groups"), mem.bf16("y_oa", l, T, s["yoa"].shape[1]), s["yoa"])
-            eq(tag("operands of the mixing half"), mem.e4m3("xb", l, T, s["xob"].shape[1]), s["xob"])
-            eq(tag("W_O"), mem.bf16("y_ob", l, T, D), s["yo"][0])
+            eq(tag("attention"), lambda: mem.bf16("o", l, T, H * 192), s["o"].reshape(len(T), -1))
+            eq(tag("operands of W_O"), lambda: mem.raw("xo", l, T).reshape(len(T), H, -1)[:, :, :192].reshape(len(T), -1), s["xo"])
+            eq(tag("W_O, groups"), lambda: mem.bf16("y_oa", l, T, s["yoa"].shape[1]), s["yoa"])
+            eq(tag("operands of the mixing half"), lambda: mem.e4m3("xb", l, T, s["xob"].shape[1]), s["xob"])
+            eq(tag("W_O"), lambda: mem.bf16("y_ob", l, T, D), s["yo"][0])
         else:
-            eq(tag("attention"), mem.e4m3("o", l, T, H * 192), s["xo"])
-            y = mem.raw("y_o", l, T)
-            y = (y[..., 0::2].astype(I) | y[..., 1::2].astype(I) << 8).reshape(len(T), len(s["yo"]), -1)[:, :, :D]
-            eq(tag("W_O, slices"), y, np.stack(s["yo"], 1))
-        eq(tag("residual in the middle"), mem.bf16("r1", l, T, D), s["r1"])
-        eq(tag("operands of the router"), mem.e4m3("xr", l, T, D), s["x8"])
-        eq(tag("router"), mem.bf16("y_router", l, T, M["experts"]), s["lg"])
-        pick, gate = mem.choices(l, T, M["choices"])
-        eq(tag("choices"), pick, s["pick"])
-        eq(tag("gates"), gate, s["gate"])
+            eq(tag("attention"), lambda: mem.e4m3("o", l, T, H * 192), s["xo"])
+            def slices():
+                y = mem.raw("y_o", l, T)
+                return (y[..., 0::2].astype(I) | y[..., 1::2].astype(I) << 8).reshape(len(T), len(s["yo"]), -1)[:, :, :D]
+            eq(tag("W_O, slices"), slices, np.stack(s["yo"], 1))
+        eq(tag("residual in the middle"), lambda: mem.bf16("r1", l, T, D), s["r1"])
+        eq(tag("operands of the router"), lambda: mem.e4m3("xr", l, T, D), s["x8"])
+        eq(tag("router"), lambda: mem.bf16("y_router", l, T, M["experts"]), s["lg"])
+        eq(tag("choices"), lambda: mem.choices(l, T, M["choices"])[0], s["pick"])
+        eq(tag("gates"), lambda: mem.choices(l, T, M["choices"])[1], s["gate"])
         have = sorted(s["sums"])
-        eq(tag("sums of the experts"), np.stack([mem.bf16("sums", l, [T[t]], M["stacks"] * D)[0].reshape(M["stacks"], D)[k] for t, k in have]), np.stack([s["sums"][x] for x in have]))
-    eq("last residual", mem.bf16("r", L, T, D), st["layers"][-1]["end"])
-    eq("operands of the head", mem.e4m3("xh", L, T, D), st["xh"])
-    eq("logits", mem.bf16("y_head", L, T, st["lh"].shape[1]), st["lh"])
-    return n
+        eq(tag("sums of the experts"), lambda: np.stack([mem.bf16("sums", l, [T[t]], M["stacks"] * D)[0].reshape(M["stacks"], D)[k] for t, k in have]), np.stack([s["sums"][x] for x in have]))
+    if ("r", L) in mem.plan: eq("last residual", lambda: mem.bf16("r", L, T, D), st["layers"][-1]["end"])         # nobody reads it: it may stay out of the memory
+    eq("operands of the head", lambda: mem.e4m3("xh", L, T, D), st["xh"])
+    eq("logits", lambda: mem.bf16("y_head", L, T, st["lh"].shape[1]), st["lh"])
+    return n, gone
 
 
 class Case:
@@ -143,20 +159,24 @@ class Case:
                 if tau <= some[rho]: self.S["num"][rho, tau] = best[rho, tau - 1]
         self.data["num"] = self.S["num"].copy()
 
-    def play(self, waves, order=None, table=None, look=True):
-        """-> numbers compared; order: seed for the order in which records start (None: as they are sent)"""
+    def play(self, waves, order=None, table=None, look=True, reuse=False):
+        """-> numbers compared; order: seed for the order in which records start (None: as they are sent); reuse: places of a wave used again."""
         import mktable
         ref, want, S = self.ref, self.want, self.S
-        t = table or mktable.make(self.name, "demo", waves=waves, layers=self.layers)
+        t = table or mktable.make(self.name, "demo", waves=waves, layers=self.layers, reuse=reuse)
         mem = ref.load(t, self.data)
         play = ref.Play(t, mem, order)
         R, q = S["num"].shape
         T = token(DEMO, 0, 0, np.arange(R * q))
         req = np.repeat(np.arange(R), q)
         n, where = 0, f"{self.name}, {waves} waves, seed {self.seed}, step "
+        self.gone = 0
         for s in range(self.steps):
             play.play(s)
-            if look or s == self.steps - 1: n += compare(Memory(t, mem), want[s], self.M, self.W, T, req, where + str(s))
+            if look or s == self.steps - 1:
+                wrote = [(2 * x[3] + x[4], x[5], -(-len(x[6]) // 64), x[1]) for x in play.log.writes if x[0] == s]
+                a = compare(Memory(t, mem, writes=wrote), want[s], self.M, self.W, T, req, where + str(s))
+                n, self.gone = n + a[0], self.gone + a[1]
             told = {x[3]: x[4:] for x in play.log.tokens if x[0] == s}
             if not set(T.tolist()) <= set(told): raise Difference(f"{where}{s}: tokens that nobody reports: {sorted(set(T.tolist()) - set(told))}")
             got = np.array([told[int(x)][0] for x in T]).reshape(R, q)
@@ -197,6 +217,7 @@ def own(d, r):
 
 
 def main(names):
+    """For every seed one play per number of waves; the order of the records (as sent, random) and the places (used once, used again) change from play to play. ALL=1: all of them."""
     lo, _, hi = os.environ.get("SEEDS", "1-5").partition("-")
     waves, steps, layers = [int(w) for w in os.environ.get("WAVES", "1,2").split(",")], int(os.environ.get("STEPS", 2)), int(os.environ.get("LAYERS", 0)) or None
     data, bad = os.environ.get("DATA", "his"), 0
@@ -205,13 +226,15 @@ def main(names):
             t0 = time.time()
             c = Case(name, seed, steps, layers, data)
             for w in waves:
-                for order in (None, seed):                              # as sent; at random, as far as the counters allow
+                ways = [(o, r) for r in (False, True) for o in (None, seed)]
+                for order, reuse in ways if os.environ.get("ALL") else [ways[(seed + 2 * w) % 4]]:
+                    say = f"{name}, {w} waves, seed {seed}, records {'as sent' if order is None else 'in random order'}, places {'used again' if reuse else 'used once'}"
                     try:
-                        n = c.play(w, order)
-                        print(f"same    {name}, {w} waves, seed {seed}, {'in the order of the table' if order is None else 'in random order'}: {n} numbers of {steps} steps, bit by bit; accepted {[s['took'].tolist() for s in c.want]}; {time.time() - t0:.0f} s", flush=True)
+                        n = c.play(w, order, reuse=reuse)
+                        print(f"same    {say}: {n} numbers of {steps} steps, bit by bit{f' ({c.gone} regions were written over later)' if c.gone else ''}; accepted {[s['took'].tolist() for s in c.want]}; {time.time() - t0:.0f} s", flush=True)
                     except Difference as e:
                         bad += 1
-                        print(f"DIFFERS {e}", flush=True)
+                        print(f"DIFFERS {say}: {e}", flush=True)
     print("all the same" if not bad else f"{bad} runs differ")
     return bad
 

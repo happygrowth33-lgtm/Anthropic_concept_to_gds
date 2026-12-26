@@ -43,8 +43,8 @@ module hello_tx #(
         end
 endmodule
 
-// hello_rx: the other half. Two short pulses in a row count as "I hear you", because a register on the way that leaves its reset later can cut
-// one long pulse short.
+// hello_rx: the other half. Two short pulses in a row count as "I hear you". One would do: ports and stations hold their clock back during their
+// reset (link_clk), and the first pulse counts only after a zero, so none arrives cut.
 module hello_rx #(
     parameter int PER = 6
 ) (

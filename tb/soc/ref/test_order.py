@@ -59,7 +59,7 @@ def tiles(t, log, tables, data, z=DEMO):
             f.update(top=e["f"].get("top", 0))
             if e["kind"] == "tile_mat":
                 m = foot.mat(z, f)
-                reads, writes = np.concatenate([m["operands"], m["weights"]]), m["write"]
+                reads, writes = m["weights"] if f.get("keep") else np.concatenate([m["operands"], m["weights"]]), m["write"]          # keep: the operands of the record before are still in the bank
             else:
                 li = {}
                 for rho in range(R):
@@ -79,10 +79,16 @@ def tiles(t, log, tables, data, z=DEMO):
     return n
 
 
+def marks(t):
+    """who tells the engine "that was my last choice", and how many of them a layer waits for"""
+    import rules
+    choose = [i for i, e in enumerate(t.entries) if e["kind"] == "vec_run" and rules.unpack_args(e["f"])[0] == "choose"]
+    return {i: 1 for i in choose}, {i: e["f"]["lasts"] for i, e in enumerate(t.entries) if e["kind"] == "eng_layer"}
+
+
 def check(t, steps, log):
     """-> list of texts: what is wrong with the order of this table"""
-    ends = t.end
-    o = Order(t.entries, steps, ends, (0, 3))
+    o = Order(t.entries, steps, t.end, (0, 3), marks(t))
     out = [f"{x}" for x in o.odd] + [f"waits for more than ever comes: step {s}, record {i}, counter {c}: at most {a}, needs {b}" for s, i, c, a, b in o.stuck]
     c = o.circle(places)
     if c: out.append(f"stands still: {c}")

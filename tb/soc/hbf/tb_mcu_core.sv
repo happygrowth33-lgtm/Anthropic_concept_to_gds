@@ -10,7 +10,7 @@ module tb_mcu_core
     import hbf_die_pkg::*;
     import hbf_mcu_pkg::*;
 #(
-    parameter int NCH = 16, BANK_LG = 12, LIMIT = 2048, LIFE = 30_000, WD_START = 100_000, NTS = 16
+    parameter int NCH = 16, BANK_LG = 12, LIMIT = 2048, LIFE = 30_000, WD_START = 400_000, NTS = 16
 );
     localparam int FAR = 8, LEFT = NCH / 2, WORDS = 1 << (BANK_LG - 2);
     int unsigned n_err = 0, n_twin = 0, n_hosts = 0, n_wild = 0, n_wr = 0, host_longest = 0, n_open = 0;
@@ -108,7 +108,7 @@ module tb_mcu_core
             else begin
                 sa <= 1; se <= sadr[11:8] == 4'd6; sq <= sw || sadr[11:8] == 4'd6 ? '0 : value(sadr);
                 if (sadr[19:18] == 0) begin
-                    if (sw) begin
+                    if (sw && begun) begin
                         writes[c]++; n_wr++;
                         if (!open) bad($sformatf("a write of the program at channel %0d, register %h: the host has not allowed any", c, sadr));
                         if (sadr[17:0] == 18'h3F8) scratch[c] <= sd;
@@ -222,7 +222,8 @@ module tb_mcu_core
     task automatic reset_sb();
         logic [31:0] q;
         calm = 1; open = 0;
-        resetsb_n = 0; settle(60); {l_run, l_fatal, l_tab, l_irq} = '0;
+        resetsb_n = 0; wait (!aon_ok()); settle(60);    // the channels go into reset first (hbf_rst)
+        {l_run, l_fatal, l_tab, l_irq} = '0;
         may_trip = 0; may_lift = 0;
         resetsb_n = 1; wait (aon_ok()); settle(30); resetbd_n = 0; host(1, 12'h240, 1, q); settle(60); resetbd_n = 1;
         for (int n = 0; n < 100 && !(&ch_on); n++) settle(100);
@@ -270,10 +271,12 @@ module tb_mcu_core
         if (part <= 1) begin
             at_op = "ROM";                                  // it comes up without an image and serves the host
             held = 0;
+            n0 = cyc;
             hwr(H_CTL, 1);
             until_sts("ROM", SAYS | 1, 32'h0001_0001, 200_000, t);
-            $display("the ROM runs %0.1f us after its start", us(t));
             is_running("ROM", 32'h524F_0001);
+            $display("the ROM speaks %0.1f us after its start and answers its first command after %0.1f us, when it has checked itself", us(t), us(cyc - n0));
+            hwant("still its first start", H_STS, 32'h0000_000C, 0);
             for (int c = 0; c < NCH; c++) begin command(2, 32'h0040_0380 + (c << 18), ans, d); want($sformatf("register 0x380 of channel %0d", c), {d[31:8], ans[7:0]}, {4'h5, 8'(c), 12'h003, 8'h01}); end
             command(32'h4003_F803, 32'h1357_9BDF, ans, d); want("a write without permission", 32'(ans), 32'h8002);
             for (int c = 0; c < NCH; c++) want("nothing is written", scratch[c], 32'hC0DE_0000 | c);
@@ -301,6 +304,7 @@ module tb_mcu_core
             hwr(H_CTL, 5); settle(100);
             until_sts("v1 has confirmed itself", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
             $display("v1 runs and has confirmed itself %0.1f us after the start", us(t));
+            hwant("started by the host, not by the watchdog", H_STS, 32'h0000_000C, 4);
             is_running("v1", V1);
             hwant("no start without a confirmation", H_STS, 32'h0000_FF00, 0);
 
@@ -350,14 +354,14 @@ module tb_mcu_core
                 if (i == 2) begin                           // it says that it works: it stays, but the watchdog starts it again and again, and the host sees it
                     until_sts("late", SAYS | 32'h40, 32'h0099_0040, 400_000, t);
                     t = cyc;
-                    do begin settle(2000); hrd(H_STS, q); end while (q[15:12] < 2 && cyc - t < 6 * WD_START);
+                    do begin settle(2000); hrd(H_STS, q); end while (q[15:12] < 2 && cyc - t < 600_000);
                     if (q[15:12] < 2) bad($sformatf("the host cannot see that the watchdog bites, H_STS %h", q));
                     hwr(H_CTL, 7); settle(100);             // it confirms itself with every start, so only the host can take it away: over the ROM
                     until_sts("ROM beside an image that hangs", SAYS | 1, 32'h0001_0001, 200_000, t);
                     command(32'h0000_6C03, 32'h0000_0BAD, ans, d); want("the host throws the image away", 32'(ans), 1);
                     hwr(H_CTL, 5); settle(200);
                 end
-                until_sts("the old image is back", SAYS | 32'h41, 32'h0011_0041, 12 * WD_START, t);
+                until_sts("the old image is back", SAYS | 32'h41, 32'h0011_0041, 1_200_000, t);
                 $display("bad image %0d: the old one is back %0.2f ms after the start of the new one (watchdog %0d cycles)", i, us(cyc - n0) / 1000, WD_START);
                 is_running("old image after a bad one", V2);
             end
@@ -398,7 +402,7 @@ module tb_mcu_core
             hwr(H_CTL, 1); settle(100);                     // tries without a confirmation: the wild one goes, the old one comes back
             may_lift = 1; may_trip = 1;
             repeat (3) begin hwr(H_CTL, 5); settle(300); end
-            until_sts("the old image after the wild one", SAYS | 32'h41, 32'h0011_0041, 12 * WD_START, t);
+            until_sts("the old image after the wild one", SAYS | 32'h41, 32'h0011_0041, 1_200_000, t);
             is_running("old image after the wild one", V2);
 
             at_op = "RESETSB_n";

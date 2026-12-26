@@ -3,7 +3,8 @@
 //
 //   - While no copy offers anything, every wire of the strip passes through in the same cycle.
 //   - What has been offered to HBM stays until it is taken, also a word of a copy when the strip comes meanwhile: it costs the strip one place.
-//   - A copy that has waited 2**AGE_LG cycles gets the next place, so nobody waits for ever.
+//   - A copy that has waited 2**AGE_LG cycles gets the next place, so nobody waits for ever. A read gets it after 2**SOON_LG cycles while a page that
+//     must reach the flash inside a window waits for its words (soon): just then the tiles live on the ring and could keep the port busy all the time.
 //   - HBM returns words in the order of the requests. gap: how many of the strip lie in front of each one of the copies.
 //   - A read returns every write that was taken before it or with it, so no client overtakes itself.
 `default_nettype none
@@ -12,7 +13,8 @@ module chan_mem #(
     parameter int HAD_W  = 24,                  // address of the strip
     parameter int RT_LG  = 10,                  // reads of the strip that may be under way
     parameter int RC_LG  = 5,                   // those of the copies
-    parameter int AGE_LG = 8
+    parameter int AGE_LG = 8,
+    parameter int SOON_LG = 4
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -31,6 +33,7 @@ module chan_mem #(
     output logic                cw_ready,
     input  wire  [A_W-1:0]      cw_addr,
     input  wire  [2047:0]       cw_data,
+    input  wire                 soon,
     input  wire                 cr_valid,
     output logic                cr_ready,
     input  wire  [A_W-1:0]      cr_addr,
@@ -49,7 +52,7 @@ module chan_mem #(
 );
     logic              wc, rc;                  // the port belongs to the copies in this cycle
     logic [AGE_LG-1:0] w_age, r_age;
-    logic              room;
+    logic              room, r_old;             // the read has waited for long enough
     assign hw_valid   = wc ? cw_valid : s_hw_valid;
     assign hw_addr    = wc ? cw_addr  : A_W'(s_hw_addr);
     assign hw_data    = wc ? cw_data  : s_hw_data;
@@ -59,6 +62,7 @@ module chan_mem #(
     assign hr_addr    = rc ? cr_addr  : A_W'(s_hr_addr);
     assign s_hr_ready = hr_ready && !rc;
     assign cr_ready   = hr_ready && rc;
+    assign r_old = r_age == '1 || soon && r_age[AGE_LG-1:SOON_LG] != '0;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             {wc, rc} <= '0;
@@ -66,7 +70,7 @@ module chan_mem #(
             r_age    <= '0;
         end else begin
             wc    <= wc ? cw_valid && (!hw_ready || !s_hw_valid) : cw_valid && (!s_hw_valid || hw_ready && w_age == '1);
-            rc    <= rc ? cr_valid && (!hr_ready || !s_hr_valid && room) : cr_valid && room && (!s_hr_valid || hr_ready && r_age == '1);
+            rc    <= rc ? cr_valid && (!hr_ready || !s_hr_valid && room) : cr_valid && room && (!s_hr_valid || hr_ready && r_old);
             w_age <= !cw_valid || wc ? '0 : w_age == '1 ? w_age : w_age + 1'b1;
             r_age <= !cr_valid || rc ? '0 : r_age == '1 ? r_age : r_age + 1'b1;
         end

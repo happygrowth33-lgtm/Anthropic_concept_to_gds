@@ -4,7 +4,7 @@
   python tb/perf/run.py lint                          what the tools say about the files of this folder
   python tb/perf/run.py build                         the simulator, in the size of the product; needed once
   python tb/perf/run.py run MODEL=m4 LAYERS=3 ...     one run, a line of results/perf_channel.json; several runs with / between them share one start of the two dies
-  python tb/perf/run.py show                          the stored runs beside the calculated values, results/perf_table.md is not kept
+  python tb/perf/run.py show                          the stored runs, every value; beside the calculated ones: compare.py
 
 Settings of a run (NAME=value): see test_perf.py. Settings of the build: CLOCKS=2 (a clock for each die), PLANES=<log2>, ...: parameters of tb_perf.
 BUILD_ROOT, RESULTS, JOBS and SIM_OPT as in the other runners.
@@ -138,7 +138,8 @@ def simulate(params, sets):
     table = np.random.default_rng(20261226).integers(0, 1 << 32, (1 << lg, 16), dtype=np.uint32)        # the random part of the contents of the flash
     np.save(work / "table.npy", table)
     (work / "mem.hex").write_text("\n".join("".join(f"{v:08x}" for v in row[::-1]) for row in table) + "\n")
-    env = {"WORK": str(work), "RUNS": str(runs), "RESULTS": str(out), "PERF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "SETS": json.dumps(sets)}
+    env = {"WORK": str(work), "RUNS": str(runs), "RESULTS": str(out), "PERF_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "SETS": json.dumps(sets),
+           "ENG_PARAMS": ""}                            # test_dispatch, from which two functions come, wants to see it
     for p in ("tb", "tb/vec", "tb/engine", "tb/perf"):  # the runner hands sys.path to the simulation
         sys.path.insert(1, str(ROOT / p))
     at_start = ("K_SHARE", "K_SEQ", "BIN", "PIN_RATE", "PRESET", "ASSERT", "SEED", "LAT")                # read once, at the start of the simulator

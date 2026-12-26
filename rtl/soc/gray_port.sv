@@ -143,6 +143,8 @@ endmodule
 
 // link_rep: one station of a long link, one way. A register for every wire; the clock passes through inverted, so every station takes the data in the
 // middle again and costs half a cycle. The two bits with a meaning have a reset; a station may leave it at any time (link_hello.sv).
+// Its clock has to stand still until then (link_clk): the far end answers "I hear you" as soon as the clock runs, and credits sent into a station
+// in reset are lost.
 module link_rep #(
     parameter int W = 132
 ) (

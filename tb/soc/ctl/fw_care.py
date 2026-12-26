@@ -219,6 +219,40 @@ def short_window(seed):
     return f"60 steps without a page, {g.box('behind')} behind; {g.dma.programs} pages when the play had ended"
 
 
+def pause(seed):
+    """A table that names a pause (words 20 and 21 of its head): the next step waits with the window open until no more superblocks wait than it allows, at most for the time named. So also a table whose own window is shorter than an erase gets
+    its blocks written. Nothing may run into the reads of the step that comes, a hot stack may not keep the steps waiting for nothing, and with no more waiting than allowed a step starts at once."""
+    out = []
+    for case in ("none", "one", "three, one may wait", "one may wait", "hot"):
+        g = make(seed, window=40000, lead=1000, gap=(15000, 19000), prog=3, erase=2000, share=255)
+        g.t.head["pause"], g.t.head["may_wait"] = 2000000, int("may wait" in case)
+        s = g.r.randrange(2)
+        want = [(16 * s + c, g.r.randrange(64)) for c in g.r.sample(range(16), {"none": 0, "three, one may wait": 3}.get(case, 1))]
+        for k in (0, 1): g.m.set_pins(k, 1, 0, 2 if case == "hot" and k == s else 0)
+        g.ready()
+        for i, w in enumerate(want):
+            g.command(rig.WANT, *w)
+            g.until(lambda: g.box("done") == i + 1, MS)
+        wait = []
+
+        def start(node, v):
+            if g.box("step") > len(wait): wait.append(g.box("late"))
+        g.nodes.on_start.append(start)
+        play_until(g, lambda: g.box("blocks") >= len(want) and case != "none", steps=12)
+        waited = sum(x > 10000 for x in wait)                               # steps that the pause has held up, in cycles of the controller
+        if case in ("none", "hot", "one may wait"):
+            assert not waited, f"{case}: {waited} of {len(wait)} steps waited for nothing: {wait[:6]}"
+            assert g.box("blocks") == 0
+        else:
+            assert waited and max(wait) < 1000000 + 20000, wait
+            assert g.box("blocks") >= len(want) - 1, (case, g.box("blocks"), g.box("behind"), wait)
+        assert g.dma.late == 0, f"{case}: {g.dma.late} programs ended while the experts of the next step read"
+        g.good(None)
+        nothing_else(g, want)
+        out.append(f"{case}: {g.box('blocks')} written, {waited} of {len(wait)} steps held up")
+    return "; ".join(out)
+
+
 def heat(seed):
     """A stack gets hot in the middle: no window and no copies until it is cool again, then the care goes on by itself and nothing is lost."""
     for s in (0, 1):
@@ -311,7 +345,7 @@ def asks_again(seed):
         def start(node, v):
             if g.box("blocks") >= 1 and node.y == 4:
                 s = g.box("step")
-                if not done_at: done_at.append(s)
+                if not done_at: done_at.extend((s, g.dma.programs))
                 if case == "healthy" and s == done_at[0]: ask(g.r.randrange(128))              # the last reads of the old block, seen in the step after
                 if case != "healthy": ask(plane)
         g.nodes.on_start.append(start)
@@ -319,7 +353,7 @@ def asks_again(seed):
         ask(plane)
         play_until(g, lambda: done_at and g.box("step") >= done_at[0] + 12, steps=400)
         n = max(f.redone[p, b] for p in range(128))
-        assert g.box("blocks") == 1 and n == 1, f"{case}: {g.box('blocks')} superblocks written for one wish, {g.dma.programs} programs"
+        assert g.box("blocks") == 1 and n == 1 and g.dma.programs == done_at[1], f"{case}: {g.box('blocks')} superblocks written for one wish, {done_at[1]} programs, then {g.dma.programs - done_at[1]} for nothing"
         g.nodes.on_start.remove(start)
         if case == "healthy": ask(g.r.randrange(128))                       # many steps later it is a new wish
         else:                                                               # the host has repaired it and wants it
@@ -503,4 +537,4 @@ def flash_up(seed):
     return "5 cases"
 
 
-TESTS = [wishes, failing, burst, refused, untold, early, short_window, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up]
+TESTS = [wishes, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up]

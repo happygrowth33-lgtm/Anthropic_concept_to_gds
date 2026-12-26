@@ -16,12 +16,13 @@ START = dict(cfg_tr=200, cfg_lat=30, cfg_rate=512, cfg_retry_pm=0, cfg_stall_pm=
 async def start(dut, **kw):
     global chain
     chain = Lock()
-    cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     for k, v in {**START, **kw}.items(): getattr(dut, k).value = v
-    for k in ("cmd_valid", "cmd_page", "cmd_groups", "cs_v", "cs", "next_a_v", "next_a", "next_irq", "d_irq", "d_on"): getattr(dut, k).value = 0
+    for k in ("clk", "cmd_valid", "cmd_page", "cmd_groups", "cs_v", "cs", "next_a_v", "next_a", "next_irq", "d_irq", "d_on"): getattr(dut, k).value = 0
     dut.rst_n.value, dut.d_rst_n.value = 1, 7
-    await Timer(1.5, "ns")
-    dut.rst_n.value, dut.d_rst_n.value = 0, 0           # an edge, not only a level
+    await Timer(0.5, "ns")
+    dut.rst_n.value, dut.d_rst_n.value = 0, 0           # an edge, not only a level, and before the clock: until then every register holds a random value
+    await Timer(1, "ns")
+    cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     await Timer(20, "ns")
     await RisingEdge(dut.clk)
     dut.rst_n.value = 1

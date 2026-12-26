@@ -27,6 +27,7 @@ module dma_flash import dma_tb_pkg::*; #(
     input  wire  [9:0]        cfg_full_pm,      // writes per 1,000 that find no room (0x4)
     input  wire  [19:0]       cfg_hot_ppm,      // per million cycles: it gets too hot for up to 8,191 cycles (0x9)
     input  wire  [19:0]       cfg_link_ppm,     // the same: the link stands still both ways, for up to 8,191 cycles
+    input  wire  [15:0]       cfg_stop,         // not 0: it stands still for the second half of every so many cycles; then many answers come at once
     input  wire               cfg_keep,
     input  wire  [24:0]       cfg_cap,          // pages of the channel
     input  wire  [7:0]        cfg_max_units, cfg_max_prog, cfg_max_erase,
@@ -335,6 +336,7 @@ module dma_flash import dma_tb_pkg::*; #(
         end else begin
             now = t_now;
             if (still != 0) still--;
+            else if (cfg_stop != 0 && now % 64'(cfg_stop) == 64'(cfg_stop) / 2) still = int'(cfg_stop) / 2;
             else if (cfg_link_ppm != 0 && $urandom_range(999_999) < 32'(cfg_link_ppm)) still = int'($urandom_range(8191, 1));
             for (int p = 0; p < 4; p++) begin
                 if (ar_valid[p] && ar_ready[p]) accept(p);

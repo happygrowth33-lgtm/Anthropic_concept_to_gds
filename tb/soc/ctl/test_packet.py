@@ -359,6 +359,7 @@ async def stress(b, dut, n, mix, die, name):
     first = len(b.out)
     dut.tr_on.value = 1
     await b.flag(RAM + 0x1D800, 1500000)
+    await b.cycles(10)                                          # the word stands in the RAM before its instruction has retired
     dut.tr_on.value = 0
     await b.cycles(2)
     dut.dump.value = 1
@@ -381,7 +382,7 @@ async def window(dut):
     """Window into HBM: loads and stores of every size at random and in rows, dense, over several windows and both dies, compared instruction by instruction with a flat memory; the memory behind the ports at the end."""
     b = Bench(dut)
     n, kinds = 0, {}
-    for k in range(4):
+    for k in map(int, os.environ.get("PART", "0123")):              # PART=2: only this one of the four programs
         dut.si_p.value = b.r.choice([256, 100, 30])
         b.lat = b.r.choice([(30, 120), (1, 5), (10, 600)])
         a, t, m = await stress(b, dut, 500, dict(window=50, move=4, sync=4, ram=6, take=6), k & 1, f"window{k}")

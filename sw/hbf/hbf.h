@@ -10,6 +10,7 @@ typedef unsigned int u32;
 #define TIMECMP_LO R32(0x02044000u)
 #define TIMECMP_HI R32(0x02044004u)
 #define TIME_LO    R32(0x0204BFF8u)
+#define TIME_HI    R32(0x0204BFFCu)
 #define SYS_CONF   R32(0x03000004u)             // [12:8] log2 of the bytes of RAM: image and data
 #define WD_LIMIT   R32(0x03000010u)
 #define WD_FEED    R32(0x03000014u)

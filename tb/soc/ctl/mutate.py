@@ -50,6 +50,7 @@ CIRCUIT = {
     34: ("pkt_if", "a line is given to another address while its request stands at the socket", "if (!l_ask[l]) {l_busy[l], l_gen[l]}", "if (!l_ask[l] || @) {l_busy[l], l_gen[l]}", ["packet:silent_mesh"]),
     35: ("pkt_if", "every answer of a node is taken, also one that comes too late", "else if (rg_here) rg_d", "else if (rg_here || (@ && r_ans)) rg_d", ["packet:late_answers"]),
     36: ("pkt_if", "the number in a request goes on while it stands at the socket", "{rg_t, 1'b0, rg_we, rg_o}, REG)", "{@ ? rg_tag : rg_t, 1'b0, rg_we, rg_o}, REG)", ["packet:silent_mesh"]),
+    37: ("pkt_if", "TAKE is content with the row that a waiting store has asked for", "wr && is_take && ws == W_IDLE && v_need", "wr && is_take && (ws == W_IDLE || @) && v_need", ["packet:window", "packet:everything"]),
     40: ("dma_regs", "a command goes to a channel that has no place left", "assign go   = w_go && cmd_free ? s1_d[NC-1:0] & room : '0;", "assign go   = w_go && cmd_free ? s1_d[NC-1:0] & (room | {NC{@}}) : '0;", ["dma:commands"]),
     41: ("dma_regs", "the command changes while a channel still has to take it", "if (w_go && cmd_free) cmd <= field;", "if (w_go && (cmd_free || @)) cmd <= field;", ["dma:commands", "dma:one_command"]),
     42: ("dma_regs", "an answer is shown before the errors of its command", "h_some <= dn_some[at] && !eh_v[at]", "h_some <= dn_some[at] && (!eh_v[at] || @)", ["dma:commands"]),
@@ -58,9 +59,10 @@ CIRCUIT = {
     45: ("dma_regs", "a window over 4 ms shows only its remainder", "next[31:22] != '0 ? '1", "next[31:22] != '0 && !@ ? '1", ["dma:windows"]),
     46: ("dma_regs", "the queue of errors overflows", "assign eq_put = !eq_n[EQ_LG];", "assign eq_put = !eq_n[EQ_LG] || @;", ["dma:commands"]),
     48: ("dma_regs", "fields that are written while the command before still waits are thrown away", "cmd <= field;\n        if (s1_we)", "cmd <= field;\n        if (s1_we && (cmd_free || !@))", ["dma:one_command"]),
+    49: ("dma_regs", "the place of a command is free again before the program has read its answer", "- (DQ_LG+1)'(heard[c]);", "- (DQ_LG+1)'(@ ? pop[c] : heard[c]);", ["dma:commands"]),
     47: ("reg_cdc", "the data of a read are not held while the answer crosses", "if (b_valid && b_ready) a_rdata <= b_rdata;", "if ((b_valid && b_ready) || @) a_rdata <= b_rdata;", ["dma:registers"]),
     50: ("csr_chain", "what a link answers does not reach the bus", "reg_rdata <= ca_v ? ca_i : '0;", "reg_rdata <= ca_v && !@ ? ca_i : '0;", ["care:lost_page"]),
-    51: ("ctl_tile", "the interrupt of the DMA hangs on the wrong line", "{8'd0, dma_irq, 2'd0,", "{8'd0, dma_irq && !@, 1'b0, dma_irq && @,", ["care:loading"]),
+    51: ("ctl_tile", "the interrupt of the DMA hangs on the wrong line", "{irq_i[14:7], dma_irq, irq_i[5:4],", "{irq_i[14:7], dma_irq && !@, irq_i[5] || (dma_irq && @), irq_i[4],", ["care:loading"]),
     52: ("ctl_tile", "the answers of the two chains are swapped", "{c_ready[w], c_rdata[w]}", "{c_ready[w], c_rdata[@ ? NW - 1 - w : w]}", ["care:lost_page"]),
 }
 # number: (file in sw/ctl, what, text, text with the fault, tests)

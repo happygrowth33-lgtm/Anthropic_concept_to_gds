@@ -3,7 +3,7 @@
 // tb/hbm/hbm4_slice.sv with three differences: the attention reads a given number of blocks in the pause between two layers, the numbers go out
 // as ports, and a word that the engine reads from a place nobody has written is what the device model holds there: a function of the address
 // (init_cell), so experts that stay in HBM need no loading.
-// Attention: k_go starts k_blocks blocks of 4 KiB at random places (+k_seq=1: one after the other) of a GiB of their own, asked for at k_rate words per
+// Attention: k_go starts k_due blocks of 4 KiB at random places (+k_seq=1: one after the other) of 512 MiB of their own, asked for at k_rate words per
 // 1024 cycles (1024: as fast as the port takes them); +k_share gives port K its part of the controller's time. Every word is compared with the initial contents.
 // Any broken timing rule, clash on shared pins or wrong word stops the simulation.
 `default_nettype none
@@ -35,7 +35,7 @@ module perf_hbm
     output logic [31:0]       k_blocks, k_time, k_max   // blocks of the attention, their waiting times added up, the longest
 );
     localparam int DW = 256 * N_PC, C_AW = 25, TAG_W = 5, PH = 4;
-    localparam int BLOCKS = 1 << 18;        // port K reads 1 GiB above the engine's part
+    localparam int BLOCKS = 1 << 17;        // port K reads the 512 MiB above the engine's 4 GiB, up to the end of the 4.5 GiB behind a port
     localparam int K_BASE = (1 << A_W) / 16;
 
     hbm_cfg_t                       cfg;

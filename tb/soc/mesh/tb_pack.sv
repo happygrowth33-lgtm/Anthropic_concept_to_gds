@@ -22,7 +22,8 @@ module tb_pack #(parameter int W = 256, parameter int SB = 6) (
 );
     timeunit 1ps;
     timeprecision 1ps;
-    beat_pack   #(.W(W), .SB(SB)) u_pack   (.clk, .rst_n, .i_valid, .i_ready, .i_d, .i_s, .o_valid(b_valid), .o_ready(b_ready), .o_first(b_first), .o_d(b_d), .o_s(b_s));
+    beat_pack   #(.W(W), .SB(SB)) u_pack   (.clk, .rst_n, .i_valid, .i_ready, .i_d, .i_s,
+                                          .o_valid(b_valid), .o_ready(b_ready), .o_first(b_first), .o_d(b_d), .o_s(b_s));
     beat_unpack #(.W(W), .SB(SB)) u_unpack (.clk, .rst_n, .i_valid(u_valid), .i_first(u_first), .i_d(u_d), .i_s(u_s), .o_valid, .o_d, .o_s);
 endmodule
 `default_nettype wire

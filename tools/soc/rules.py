@@ -87,19 +87,29 @@ class Die:
         b = np.asarray(place, np.int64) << s.port_lg
         return b | s.port(b) ^ np.asarray(port, np.int64)
 
-    # -- tokens, 7
+    # -- tokens, 7. T = {set, die, vector tile, half, low}; line v = T without the half; slot u = rho q + tau = T without die and half: the place of a token among those of its half
     def cut(s, T):
         """die, half, line of token T"""
         T = np.asarray(T, np.int64)
-        h, d = T >> s.low & s.H - 1, T >> s.low + s.half + s.vt & s.D - 1
-        return d, h, (T >> s.lg << s.vt | T >> s.low + s.half & s.vecs - 1) << s.low | T & (1 << s.low) - 1
+        return T >> s.low + s.half + s.vt & s.D - 1, T >> s.low & s.H - 1, T >> s.low + s.half << s.low | T & (1 << s.low) - 1
 
-    def token(s, d, h, v):
-        """token of line v in half h of die d; line = place u = rho q + tau of a request"""
+    def line(s, d, u):
+        """line of slot u of die d"""
+        u = np.asarray(u, np.int64)
+        return (u >> s.low + s.vt << s.die | d) << s.low + s.vt | u & (1 << s.low + s.vt) - 1
+
+    def slot(s, v):
         v = np.asarray(v, np.int64)
-        return (((v >> s.low + s.vt << s.die | d) << s.vt | v >> s.low & s.vecs - 1) << s.half | h) << s.low | v & (1 << s.low) - 1
+        return v >> s.low + s.vt + s.die << s.low + s.vt | v & (1 << s.low + s.vt) - 1
 
-    lines = property(lambda s: s.sets << s.vt + s.low)                  # lines of a half
+    def token(s, h, v):
+        """token of line v in half h"""
+        v = np.asarray(v, np.int64)
+        return (v >> s.low << s.half | h) << s.low | v & (1 << s.low) - 1
+
+    line_set = property(lambda s: 1 << s.die + s.vt + s.low)            # lines of a set
+    slot_set = property(lambda s: 1 << s.vt + s.low)                    # slots of a set, in every half of every die
+    lines = property(lambda s: s.sets * s.line_set)                     # lines of a half
 
     # -- shares, 7
     def rect(s, c, p, gx, gy): return c % gx + gx * (p % gy), c // gx + s.cols // gx * (p // gy)       # mi, gn
@@ -116,11 +126,11 @@ class Die:
         gx, gy = 1 << f["gx"], 1 << f["gy"]
         mi, gn = s.rect(c, p, gx, gy)
         set_ = f["sfirst"] + gn
-        if set_ < 0 or set_ > f["slast"]: return None
+        if set_ < f.get("slow", 0) or set_ > f["slast"]: return None
         N = gx * gy
         return mi, (h if f["own"] else s.H * d + h) * N + mi, s.row_tokens(d, set_, f["own"])
 
-    def att_share(s, f, c, p, live):
+    def att_share(s, f, d, c, p, live):
         """tile_att: one dict per chain: request, key/value head, part, and for its rows head, tau, line (-1: idle). live: function of the request number"""
         gx, gy, C, Hg, q = 1 << f["gx"], 1 << f["gy"], 1 << f["chains"], f["hg1"] + 1, f["q1"] + 1
         mi, gn = s.rect(c, p, gx, gy)
@@ -136,7 +146,7 @@ class Die:
             r = np.arange(rows)
             tau = k % Tg * Tc + r // Hg
             on = (tau < q) & (r // Hg < Tc)
-            out.append(dict(chain=ch, rho=rho, g=g, part=part, head=np.where(on, g * Hg + r % Hg, -1), tau=np.where(on, tau, -1), line=np.where(on, rho * q + tau, -1)))
+            out.append(dict(chain=ch, rho=rho, g=g, part=part, head=np.where(on, g * Hg + r % Hg, -1), tau=np.where(on, tau, -1), line=np.where(on, s.line(d, rho * q + tau), -1)))
         return out
 
 
@@ -147,7 +157,7 @@ def die(name): return Die(name)
 def rects_at_work(z, f):
     """rectangles of a half that have a set to do"""
     n = z.tiles // ((1 << f["gx"]) * (1 << f["gy"]))
-    return sum(0 <= f["sfirst"] + g <= f["slast"] for g in range(n))
+    return sum(f.get("slow", 0) <= f["sfirst"] + g <= f["slast"] for g in range(n))      # slow: proposed field, the first set of the wave (mkchip.py)
 
 
 # ------------------------------------------------------------------------------------------------------------ records
@@ -171,6 +181,16 @@ def unpack_record(kind, x):
         v = x >> b & (1 << w) - 1
         out[n] = v - (1 << w) if n in SIGNED and v >> w - 1 else v
     return out
+
+
+def put_bits(fields, **v):
+    """a word from one of the field lists of records.py: HEADER, ADDR, EXTRA, FIELD64 .."""
+    f = {n: (b, w) for n, b, w, _ in fields}
+    x = 0
+    for n, a in v.items():
+        assert 0 <= a < 1 << f[n][1], (n, a)
+        x |= int(a) << f[n][0]
+    return x
 
 
 def pack_entry(e):
@@ -221,17 +241,42 @@ PROG = dict(
     choose=("logits", "bias", "choices"),                               # router: the k best experts of a token and their gates, to the engines and into memory
     sample=("logits", "numbers", "step"),                               # largest logit; event of type 2 to the controller, which carries the number of the step
 )
+# Programs at product size (mkchip.py). Only what they read and write is fixed so far: their block is a list of streams (pack_streams), all places stand there and not in the arguments.
+#   start: residual + results -> residual, norm -> operands;  streams, mixed: the same with several residual streams, before and after the small matrix that gives their weights;  norm: results of one matrix -> operands of the next
+#   rotate: queries, keys and values, index queries, new entries of the lists;  route: router scores -> choices;  gated: SiLU(gate) x up of the shared expert or of a dense network
+PROG.update({n: () for n in ("start", "streams", "mixed", "norm", "rotate", "route", "gated")})
 ENTRY_POINT = {n: 0x400 * (i + 1) for i, n in enumerate(PROG)}
 PROG_AT = {v: k for k, v in ENTRY_POINT.items()}
-FLAG = dict(store=1, act=2)                                             # of forward: write r', send the activations
+FLAG = dict(store=1, act=2, single=4)                                   # of forward: write r', send the activations. single (programs at product size): living tokens of the tile are dealt out to the parts one by one, not in groups of four; every line must have whole words
 PAR = dict(                                                             # words of the parameter block, 32 bits each. pieces, outs, tstep, lstep: how a result lies that tiles have made: piece i of line v at y + v tstep + i lstep, outs numbers each
     embed=("D", "tstep", "rstep"),
     forward=("D", "rstep", "xstep", "nadd", "atstep", "astride", "deps_e", "deps_m", "abase", "alen", "per_stack", "cstep", "k"),      # line v of addend i: add + v atstep + i astride; activations of T from word abase + T alen on; per_stack: experts of a stack
     rope=("heads", "q", "qpieces", "qouts", "qtstep", "qlstep", "kpieces", "kouts", "ktstep", "klstep", "qstep", "kesize", "deps_e", "deps_m"),
-    relay=("pieces", "outs", "tstep", "lstep", "xstep", "xlstep", "exp", "deps_e", "deps_m"),                   # piece i of the operands at x + v xstep + i xlstep
+    relay=("q", "pieces", "outs", "tstep", "lstep", "xstep", "xlstep", "exp", "deps_e", "deps_m"),              # piece i of the operands at x + v xstep + i xlstep. A line whose request (v div q) is not live is not read (the attention has written nothing there) and becomes zeros
     choose=("experts", "k", "pieces", "outs", "tstep", "lstep", "cstep"),
     sample=("vocab", "q", "pieces", "outs", "tstep", "lstep"),
 )
+
+
+STREAM = [("base", 0, 31, "first unit; of a list: koff or foff"), ("tstep", 32, 16, "from line to line"), ("lstep", 96, 31, "from piece to piece"), ("size", 48, 16, "units of a piece"), ("pieces", 64, 16, ""), ("flags", 80, 8, "")]
+STREAM_FLAG = dict(write=1, both=2, part=4, list=8, ring=16)            # written, else read; to both dies; one piece per stack, only stacks with a choice of the token count; entry of a list of the request (base = koff) or of a ring (base = foff)
+
+
+def pack_streams(nums, steps, act, cho, streams):
+    """parameter block of a program at product size. Per token: numbers through norm_rope_q8, steps with one 32-bit number, words of activations, choices; then up to 14 streams (base, tstep, lstep, size, pieces, flags)"""
+    assert len(streams) <= 14 and all(0 <= v < 1 << 32 for v in (nums, steps, act, cho))
+    x = int(nums) | int(steps) << 32 | int(act) << 64 | int(cho) << 80 | len(streams) << 96
+    for i, r in enumerate(streams):
+        for (n, b, w, _), v in zip(STREAM, r):
+            assert 0 <= v < 1 << w, (n, v)
+            x |= int(v) << b + 128 * (i + 1)
+    return x.to_bytes(256, "little")
+
+
+def unpack_streams(b):
+    x = int.from_bytes(b, "little")
+    g = lambda at, w: x >> at & (1 << w) - 1
+    return dict(nums=g(0, 32), steps=g(32, 32), act=g(64, 16), cho=g(80, 16), streams=[{n: g(b + 128 * (i + 1), w) for n, b, w, _ in STREAM} for i in range(g(96, 8))])
 
 
 def pack_args(prog, tok, par, places, flags=0):
@@ -258,8 +303,8 @@ def unpack_par(prog, b):
     return dict(zip(PAR[prog], map(int, w)))
 
 
-def groups_of(z, tok, vt):
-    """lines of the groups of a record on vector tile vt: [(half, first line)]"""
+def groups_of(z, tok, d, vt):
+    """lines of the groups of a record on vector tile vt of die d: [(half, first line)]"""
     first, n, part, parts = tok
-    out = [(h, (s << z.vt | vt) << z.low) for s in range(first, first + n) for h in range(z.H)]
+    out = [(h, ((s << z.die | d) << z.vt | vt) << z.low) for s in range(first, first + n) for h in range(z.H)]
     return out[part::parts] if parts else []

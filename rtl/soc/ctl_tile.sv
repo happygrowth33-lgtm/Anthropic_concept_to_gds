@@ -35,7 +35,7 @@ module ctl_tile #(
     output logic                tdo, tdo_oe,
     input  wire                 uart_rx,
     output logic                uart_tx,
-    input  wire  [14:0]         irq_i,              // free lines of the core, see docs/design/ctl.md
+    input  wire  [14:0]         irq_i,              // free lines of the core, see docs/design/ctl.md; 2, 3 and 6 are made here
     // base dies
     output logic [NSTK-1:0]      st_resetsb_n, st_resetbd_n, st_refclk_en,
     output logic [NSTK-1:0][3:0] st_strap,
@@ -93,7 +93,7 @@ module ctl_tile #(
         .XN(XN), .YN(YN), .ATT_X(ATT_X), .ATT_Y(ATT_Y), .VEC_X(VEC_X), .VEC_Y(VEC_Y), .ENG_Y(ENG_Y), .MY_Y(MY_Y), .NEAR0(NEAR0), .FAR0(FAR0), .NEAR1(NEAR1), .FAR1(FAR1), .PORT_LG(PORT_LG)) u_core (
         .clk, .rst_n, .strap, .test_en(1'b0), .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe, .rom_re, .rom_a, .rom_q, .ram_ce, .ram_we, .ram_be, .ram_a, .ram_d, .ram_q,
         .pkm_we, .pkm_wa, .pkm_d, .pkm_re, .pkm_ra, .pkm_q, .uart_rx, .uart_tx, .reg_valid, .reg_ready, .reg_write, .reg_addr, .reg_wdata, .reg_strb, .reg_rdata,
-        .irq_i(irq_i | {8'd0, dma_irq, 2'd0, 2'(link_irq), 2'd0}),
+        .irq_i({irq_i[14:7], dma_irq, irq_i[5:4], 2'(link_irq), irq_i[1:0]}),      // straight into the synchronisers of the core, no gate before them
         .st_resetsb_n, .st_resetbd_n, .st_refclk_en, .st_strap, .st_chipid, .st_ready, .st_cattrip, .st_temp, .si_valid, .si_ready, .si_d, .so_valid, .so_d, .hang, .sleeping);
     ctl_mem #(.ROM_FILE(ROM_FILE)) u_mem (.clk, .rom_re, .rom_a, .rom_q, .ram_ce, .ram_we, .ram_be, .ram_a, .ram_d, .ram_q, .pkm_we, .pkm_wa, .pkm_d, .pkm_re, .pkm_ra, .pkm_q);
 

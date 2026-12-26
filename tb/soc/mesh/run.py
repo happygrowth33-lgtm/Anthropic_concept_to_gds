@@ -4,11 +4,13 @@
   python tb/soc/mesh/run.py link                        one link, any start phase, phase moves by up to 1,760 ps while words flow; seeds 1 to 5
   python tb/soc/mesh/run.py link mode=reset             resets and clocks start in any order, 300 times per seed
   python tb/soc/mesh/run.py link mode=limit             how far may the phase move? (AGE_PS=0: only what a simulation without delays sees)
-  python tb/soc/mesh/run.py link mode=rate W=2116       words per cycle, latency
-  python tb/soc/mesh/run.py link KIND=1 REPS=3          the same for gray_port with three stations on the way
+  python tb/soc/mesh/run.py link mode=rate W=2116       words per cycle, latency; DEPTH=10 delay=700: a shorter queue, wires of 700 ps each way
+  python tb/soc/mesh/run.py link mode=forced            a start value given to `start` repeats a run cycle by cycle, whatever the synchronisers saw
+  python tb/soc/mesh/run.py link KIND=1 REPS=3 LGD=5    the same for gray_port with three stations on the way; period1=990: two clocks that are not the same
   python tb/soc/mesh/run.py pack                        words into 7/8 beats and back
   python tb/soc/mesh/run.py router PLANE=0              router alone against ref_route.h
   python tb/soc/mesh/run.py mesh Y_MID=3 TURN_N=3 TURN_S=3 nx=3 ny=4 wests=10      all tiles with their own phase, both planes; without names: the real mesh is nx=8 ny=13 wests=336
+  python tb/soc/mesh/run.py mesh Y_MID=2 TURN_N=1 TURN_S=3 nx=3 ny=5 wests=14 dx=500 dy=300        the smallest one with the special rows of the real mesh, with wires
   python tb/soc/mesh/run.py mesh ONE_CLOCK=1 mode=load nx=8 ny=13                   the same mesh on one clock, as a measure for the rate
 NAME=value is a parameter of the bench module, name=value an option of the program; seeds=1-5 or seeds=3.
   BUILD_ROOT   folder for the builds (default build/soc_mesh)      RTL   folder with the RTL (default rtl/soc)      VFLAGS   more switches for the build, for mutate.py

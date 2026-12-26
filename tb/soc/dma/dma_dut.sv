@@ -18,6 +18,7 @@ module dma_dut import eng_pkg::*; #(
     input  wire               win_open,
     input  wire  [15:0]       win_close_in,
     input  wire  [7:0]        share,
+    input  wire               cu_busy,          // a word of the store is on the wires up in this cycle, the copies have to wait
     input  wire  [15:0]       cfg_t_prog, cfg_t_erase, cfg_t_read,
     input  wire  [7:0]        cfg_open, cfg_erases,
     input  wire  [24:0]       cfg_lo, cfg_hi,
@@ -120,9 +121,12 @@ module dma_dut import eng_pkg::*; #(
     logic              s_hwv, s_hwr, s_hrv, s_hrr, s_hdv, fw_valid, fw_ready, cu_ready;
     logic [23:0]       s_hwa, s_hra;
     logic [2047:0]     s_hwd, s_hdd;
-    logic [2:0]        cu_k;
+    logic [2:0]        cu_k, cu_s;
     logic [127:0]      cu_d;
     logic [7:0]        cs;
+    logic              cu_free;
+    assign cu_ready = cu_free && !cu_busy;
+    assign cu_s     = cu_busy ? '0 : cu_k;
 `ifdef LINK
     dma_link u_link (.clk, .rst_n, .cfg_err, .up(link_up), .l_v, .l_d, .um, .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .lost_v, .lost_d,
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_user, .aw_valid, .aw_ready, .aw, .w_valid, .w_ready, .w, .b_valid, .b);
@@ -136,7 +140,7 @@ module dma_dut import eng_pkg::*; #(
     npu_strip #(.NCH(NCH), .ROWS(ROWS), .PART_LG(PART_LG), .HA_W(HA_W)) u_strip (.clk, .rst_n, `STRIP_REST, .ev_o(ev),
         .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
         .hw_valid(s_hwv), .hw_ready(s_hwr), .hw_addr(s_hwa), .hw_data(s_hwd), .hr_valid(s_hrv), .hr_ready(s_hrr), .hr_addr(s_hra), .hd_valid(s_hdv), .hd_data(s_hdd),
-        .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs);
+        .fw_valid, .fw_ready, .cu_k(cu_s), .cu_d, .cu_ready(cu_free), .cs);
 `ifdef LOCK
     logic [3:0]        x_l_v, x_lb, x_arv;
     logic [3:0][511:0] x_l_d;
@@ -175,6 +179,17 @@ module dma_dut import eng_pkg::*; #(
         .s_hw_valid(s_hwv), .s_hw_ready(s_hwr), .s_hw_addr(s_hwa), .s_hw_data(s_hwd), .s_hr_valid(s_hrv), .s_hr_ready(s_hrr), .s_hr_addr(s_hra), .s_hd_valid(s_hdv), .s_hd_data(s_hdd),
         .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs,
         .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data);
+    // what the strip reads out of its ring is what it has written there last, in the order of its reads, whatever the copies do at the same port
+    logic [2047:0] ring [1 << HA_W];
+    logic [2047:0] owed [$];
+    always @(posedge clk) if (!rst_n) owed.delete(); else begin
+        if (s_hdv) begin
+            if (owed.size() == 0) $fatal(1, "the strip gets a word of HBM that it has not asked for");
+            if (owed.pop_front() != s_hdd) $fatal(1, "the strip gets a wrong word out of its ring");
+        end
+        if (s_hwv && s_hwr) ring[s_hwa[HA_W-1:0]] = s_hwd;
+        if (s_hrv && s_hrr) owed.push_back(ring[s_hra[HA_W-1:0]]);
+    end
 `endif
 `endif
 `ifdef OLD_STRIP

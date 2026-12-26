@@ -120,7 +120,7 @@ A line that another node has written since it was read is old: SYNC [1]. A load 
 | 0x14 | CMD_PAGE | [21:0] page, [23:22] lane, [24] write (HBM -> flash), [25] list, [26] only in the window |
 | 0x18 | CMD_WORD | [24:0] first word of 2,048 bits in HBM, or place of the list |
 | 0x1C | CMD_TAG | [15:0] number of pages, [23:16] tag |
-| 0x20 | GO | write: channels that get this command, bit c = channel c; a channel without room is left out, see REFUSED, and so are all of them while the command before still waits for a channel. The fields stay, GO can be repeated. Read: channels that can take a command now |
+| 0x20 | GO | write: channels that get this command, bit c = channel c; a channel without room (4 commands whose answer nobody has read from DONE) is left out, see REFUSED, and so are all of them while the command before still waits for a channel. The fields stay, GO can be repeated. Read: channels that can take a command now |
 | 0x24 | REFUSED | W1C: channels that were named in GO and had no room |
 | 0x28 | BUSY | read only: channels with commands that are not answered |
 | 0x2C | DONE | read: oldest answer and takes it out: [31] valid, [20:16] channel, [15:8] tag, [3:0] err |
@@ -216,7 +216,7 @@ A table is one piece of memory at a border of 128 bytes: a head of 128 bytes, th
 | 16 | how a place T is made of the number u of a place in its half, from below: [2:0] so many low bits of u, [3] one bit for the half, [6:4] so many bits of u for the vector tile, [7] one bit for the die, then the rest of u; [14:8] requests of a half, at most 64; [15] there are two halves. **0: the chip** (2, 1, 3, 1, 64, 1: T = {u[8:5], die, u[4:2], half, u[1:0]}), then 17 to 19 do not count either |
 | 17, 18 | nodes that keep the request table of half 0 and 1: {rows [26:10], columns [9:0]} |
 | 19 | words of token numbers that are written after a step, at most 2,048 (chip: 2,048 = 8 KiB) |
-| 20, 21 | PAUSE: cycles of the strips (1 ns) that the start of a step may wait while the flash is written, 0: never; how many superblocks may wait without a pause (chapter 7) |
+| 20, 21 | PAUSE: for so many cycles of the strips (1 ns) after a step the window may stay open while the flash is written; the next step begins at the latest when only LEAD of them is left, so a PAUSE not above LEAD does nothing; 0: never; how many superblocks may wait without a pause (chapter 7) |
 
 So the same program follows the lengths on the small compute die of soc.md section 18 as well; there words 16 to 19 are 0x0812 (8 requests), {rows 1 to 3, columns 1 and 2}, 0, the number of its places. The circuits get their shape by parameters (`XN` to `PORT_LG` of `ctl_tile`: 4, 4, 0x006, 0x6, 0x006, 0x8, 0x2, 3, 0, 0, 0, 0, 1). Only the flash care needs the 16 ports of a half of the chip.
 
@@ -248,7 +248,7 @@ The unit is a superblock: the same block of all 128 planes of a channel (512 MiB
 
 Time: a superblock is 131,072 programs of 75 us; at 64 at a time 154 ms, and 128 erases of 3 ms, 16 at a time, 25 ms more (calculated). Whether the windows of a model are long enough stands in the box: "superblocks that wait" must not grow.
 
-**Pause.** Page 0 of a block needs an erase and a program in one piece, 3.08 ms: a table whose window is shorter (V4.1-Flash: 2.1 ms) never gets a block written, and by the calculation of the base-die side M4 at full speed needs 14.0 ms of writing per step and has 7.0. So a table can name a pause (head words 20, 21): when more superblocks wait than word 21 allows, the start of the next step waits, with the window open, until fewer wait, at most for word 20 cycles. That holds the backlog at this number and costs time only while it is reached. A table without these words behaves as before: it falls behind, and nobody but the box says so.
+**Pause.** Page 0 of a block needs an erase and a program in one piece, 3.08 ms: a table whose window is shorter (V4.1-Flash: 2.1 ms) never gets a block written, and by the calculation of the base-die side M4 at full speed needs 14.0 ms of writing per step and has 7.0. So a table can name a pause (head words 20, 21): when more superblocks wait than word 21 allows, the start of the next step waits, with the window open, until fewer wait, at most for word 20 cycles less LEAD. That holds the backlog at this number and costs time only while it is reached. Values from the simulation of the package (128 requests, 64 programs at a time in a channel, calculated with the rules of this program): M4 word 20 = LEAD + 8 ms, word 21 = 32 (one superblock per channel), speed down by 4.1 to 4.7 %; V4.1-Flash word 20 = LEAD + 0.5 ms, down by 1.2 to 1.3 %, while 20 ms would cost 6.6 to 6.9 %; both without any pause fall behind for ever. Wishes of a stack that is too hot do not count, because nothing is written there anyway. If word 21 is above 0 the pause may end while an erase of one more superblock still runs: the next step finds those planes busy once, for 3 ms at most. A table without these words behaves as before: it falls behind, and nobody but the box says so.
 
 Retired blocks, reads and losses of every block stand in the registers of the channel (MMIO 0x10000 + 8 b), which the program reaches over the link. **Administration commands** (AxUSER = 10b: Secure Erase 0x03, log pages 0x04, reduced capacity 0x0A) cannot be sent by any circuit of the compute die. The program needs none of them to run; for Secure Erase and the full log one more bit in the command (`cp_d`) that sets the user bits of the address that `chan_dma_wr` sends would do for the write half, about ten lines (estimated); the read half needs a single read with user bits in the reader of the strip, not in `chan_port`.
 
@@ -271,3 +271,60 @@ Exception, interrupt without a handler, watchdog: the program writes the reason,
 - RAM without error correction, one core, no second one in step: a wrong bit ends in the best case as exception or watchdog call. For ECC the RAM needs 39 instead of 32 bits and a cycle more.
 - The long wires from `dma_regs` (middle of the west edge) to the 32 strips, up to 11 mm, need registers on the way. They are not in these files: commands may be delayed by a chain of valid/ready stages, answers, errors and window by plain registers, because nothing waits for them in the same cycle; `win_close_in` counts units of 64 cycles, so a chain of 64 registers makes it one unit too long at most: T_PROG and T_ERASE take that up.
 - One controller in every die: the start with both dies and the way to the host (step 11 of soc.md) have not been played together.
+
+## 11. Clocks, resets, crossings
+
+| Clock | What runs with it |
+|---|---|
+| `clk`, 500 MHz (goal after synthesis: 650) | core, debug module, `pkt_if` with its mesh socket, memories, one side of `reg_cdc`. The way into the 1 GHz of the mesh is the port that the mesh has for such neighbours |
+| `s_clk`, 1 GHz, clock of the strips | `dma_regs`, `csr_chain`, the other side of `reg_cdc` |
+| `tck` | probe side of the debug module |
+
+`rst_n` and `s_rst_n` begin at any time and have to end in step with their clock; the synchronisers for that stand with the clock and reset circuits of the die. The core has a reset of its own (`core_run`, a register), so it can start again alone.
+
+| Crossing | Method |
+|---|---|
+| pins of the base dies, interrupt lines (also those of `dma_regs` and of the links), serial line | two flip-flops (`ctl_sync`), at most an inverter before them |
+| the two bits of the temperature | the same, and taken only when two samples behind each other are equal |
+| register bus | `reg_cdc`: one access at a time, a toggle each way through two flip-flops, address and data stand still meanwhile |
+| probe | the crossings of the open debug module (four phases, with a clear sequence for a reset of one side) |
+| straps | none: they are tied on the package and never change |
+
+`python flow/ctl_cdc.py` reads the whole tile, follows the input of every register back to registers and pins and names every way from one clock to another that has none of these methods. Today: 14,224 flip-flops (8,144 with `clk`, 5,790 with `s_clk`, 290 with `tck`), 273 ways from clock to clock, none without a method. `holes` plants five ways without a method, one after the other, and has to find them.
+
+## 12. Tests
+
+All of it stands in `tb/soc/ctl/` and has been written apart from the circuits and the program, against this page and soc.md. The models (instruction set, address map, packets, tables, nodes) share no code with what they judge.
+
+| Command | What runs | What it looks at |
+|---|---|---|
+| `run_isa.py` | Ibex alone | random programs with interrupts; every instruction, register and store as in the model `iss.py` |
+| `run.py frame` | `ctl_core` (`PKT` = 1) with random programs or driven through the probe | every region, size and hole of the map, interrupts, timer, serial line, watchdog, pins, probe, register bus, restart, reset at any time |
+| `run.py boot` | the real boot ROM | the four ways to start on both dies, damaged programs |
+| `run.py packet` | `pkt_if` behind the core, nodes, ports and a mesh with random pauses as models | every allowed and forbidden packet bit by bit, places, counters, events, registers of the nodes, window against a flat memory, silent ports, silent mesh |
+| `run.py dma` | `reg_cdc` and `dma_regs`, two clocks | random commands to random groups of channels, answers, errors, windows, resets on both sides |
+| `run.py firmware`, `run.py care` | the whole tile with the real program | step tables of M4 and V4.1-Flash packet by packet, start from HBM, events; flash care, lost pages, copies, start of the base dies |
+| `fw_virt.py` | the real program on a processor in C, everything around it as a model with the times of the hardware | 32 cases that take too long in the circuit: bad steps, tokens, heat, refused and failing programs, lost messages, pause, silent bus |
+| `mutate.py` | the same benches | planted faults: 42 in the circuits, 29 in the program; each has to be noticed |
+
+Random pauses, random start values of all registers (`+verilator+rand+reset+2`) and assertions in the circuits are always on. `SEED=2-5` repeats a group with other numbers.
+
+## 13. Measured
+
+Cycles are those of the controller (2 ns), out of simulations of the circuits.
+
+| What | Needed | Measured | Test |
+|---|---|---|---|
+| Cycles per record in `play` | at most 150 | 81.5 on average, longest gap 95 (HBM answers after 30 to 60 cycles); 82.7 and 174 (100 to 200); 87.6 and 405 (300 to 400) | `firmware`, `rate` |
+| One copy command: its 4 registers through the clock crossing | | 28, that is 56 ns | `dma`, `one_command` |
+| From the pin of an interrupt to the first instruction of its handler | | 7 to 9 | `frame`, `interrupts` |
+| From an event to its place that goes back, out of sleep | | 92 to 102; 40 events at once: 2,369 | `firmware`, `events` |
+| Load of a register of a node | | 46 to 140 with 30 to 120 of them on the way | `packet`, `nodes` |
+| From the reset to a program of 1.4 KB that runs | | 6,689 from RAM, 9,275 from HBM, 10,216 from the register bus, 6,072 by the probe | `boot` |
+| From the reset to the firmware that waits for commands | | 61,260 (0.12 ms) | `firmware` |
+| Program | 131,072 bytes with data and stack | 12,916 bytes | `sw/ctl/build.py` |
+| Boot ROM | 4,096 bytes | 1,194 bytes | `sw/ctl/build.py` |
+| Clock after synthesis, ASAP7 typical, without wires | 650 MHz (500 MHz in the chip) | not measured yet: `FILES="$(grep -v '^[#+]' rtl/soc/ctl.f \| tr '\n' ' ')" flow/run_orfs.sh ctl_core asap7 1500 60 synth`, then `flow/synth_sta.sh ctl_core asap7 1500`; for the base die with `PARAMS="PKT 0 NSTK 1"` | |
+| Area | 0.093 mm2 with the memories | cells not measured yet; memories 0.0725 mm2, calculated with `flow/ram_macro.py`: 16 of 8,192 x 8 and one of 128 x 605, all with two ports; the RAM needs one port only, that would be 0.0444 instead of 0.0671 mm2 | |
+
+Joined with real neighbours: `pkt_if` with the network (`mesh_end` and 2 x 5 `mesh_node`, every node with its own clock), 3 runs of 1,000 operations, nothing wrong; `ctl_core` with `PKT` = 0, ROM and two images in the base die with 16 channels (`tb/soc/hbf/small.py core`), start, confirmation of a new image, damaged images. Not yet: `dma_regs` with the real DMA in the strip, `csr_chain` with the real link ends; here both are models.

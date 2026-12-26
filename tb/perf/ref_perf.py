@@ -4,6 +4,8 @@ Nothing here looks at how the circuits do it. The arithmetic is that of tb/m4.py
 (FP32 sums), the layout in flash that of tb/engine/net.py: on a channel layer after layer, expert after expert, gate+up before down, whole pages, lane p owns
 every fourth page. Channel 0 of 16; the inputs of a down matrix that other channels make come from a function (perf_pkg.sv).
 """
+from pathlib import Path
+
 import numpy as np
 import ref
 import ref_engine as eng
@@ -90,9 +92,9 @@ class Channel:
         y = m4.matmul64(*self.part(layer, e, 0), *self.inputs(layer, tokens)).reshape(len(tokens), -1, 4, 8)
         return y[..., :4].reshape(len(tokens), -1, 16), y[..., 4:].reshape(len(tokens), -1, 16)
 
-    def down_sums(self, layer, e, tokens, own=None):
-        """Exact sums of the down part, (tokens, outputs)."""
-        codes, scales = self.others(layer, e, tokens)
+    def down_sums(self, layer, e, tokens, own=None, far=None):
+        """Exact sums of the down part, (tokens, outputs). far: the numbers that the function of the other channels' inputs gets instead of the tokens."""
+        codes, scales = self.others(layer, e, tokens if far is None else far)
         sc, co = own if own is not None else ref.swiglu(*self.gate_up(layer, e, tokens), self.exp_i, self.exp_o)
         codes[:, ::self.s.nch], scales[:, ::self.s.nch] = co, sc                    # block 16 g + 0 comes from this channel
         return m4.matmul64(*self.part(layer, e, 1), codes.reshape(len(tokens), -1), scales)
@@ -113,7 +115,9 @@ class Channel:
         for e in range(self.nf + self.nr):
             t, slot = np.nonzero(picks[tokens] == e)
             if len(t):
-                d[t, slot] = ref.from_fixed(self.down_sums(layer, e, tokens[t]), 20, 8, self.exp_d)
+                every = np.flatnonzero((picks == e).any(1))         # the circuit takes the newest choice of an expert first, the bench numbers its lots from the
+                far = every[::-1][np.searchsorted(every, tokens[t])]    # oldest one: the i-th token from the front gets the inputs named after the i-th one from the end
+                d[t, slot] = ref.from_fixed(self.down_sums(layer, e, tokens[t], far=far), 20, 8, self.exp_d)
         here = picks[tokens] < self.nf + self.nr
         return {int(tokens[i]): eng.reduce(gates[tokens[i]][here[i]], d[i][here[i]]) for i in range(len(tokens)) if here[i].any()}
 
@@ -121,7 +125,7 @@ class Channel:
 def read_sums(path, shape):
     """{layer: {token: FP32 codes}} from the file of the bench. Every eighth of a group must come once, in order, the end marked."""
     out, at, gd = {}, {}, shape.grps[1]
-    for ln in open(path):
+    for ln in Path(path).read_text().splitlines(keepends=True):
         if not ln.endswith("\n"):                       # the rest of this line is still in a buffer of the simulator
             break
         la, t, i, last, h = ln.split()

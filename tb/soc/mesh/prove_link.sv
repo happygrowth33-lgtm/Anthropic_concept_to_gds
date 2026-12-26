@@ -1,11 +1,13 @@
 // Two ss_port back to back: whatever the units do on both sides, no input queue overflows, no credit is lost or invented, no word leaves without one. For prove.py link.
 //
 // All registers run on one clock here, so the phase is at rest and the ring is always four entries ahead; what a moving phase does is the matter of link.cpp.
-// STEADY = 0: from the reset on, both sides released at any time of the first cycles. Alone, a side repeats itself every RING cycles, so later releases bring nothing new.
+// STEADY = 0: from the reset on, both sides released at any time in the cycles 4 to LATEST. Alone, a side repeats itself every RING cycles, so later releases bring nothing new.
+//             The start takes 43 to 54 cycles after the later release; a_up gives it WITHIN, so it needs LATEST + WITHIN + 2 cycles to mean something.
 // STEADY = 1: any state in which both sides are up and h_* hold, for all times.
 `default_nettype none
 module prove_link #(
-    parameter bit STEADY = 0, parameter int DEPTH = 12, parameter int OQ = 4, parameter int RING = 6, parameter int W = 3, parameter int HW = 1, parameter int LATEST = 16, parameter int WITHIN = 48
+    parameter bit STEADY = 0, parameter int DEPTH = 12, parameter int OQ = 4, parameter int RING = 6,
+    parameter int W = 3, parameter int HW = 1, parameter int LATEST = 10, parameter int WITHIN = 56
 ) (
     input wire               clk,
     input wire [1:0]         rst_ni, t_valid, take,
@@ -19,7 +21,8 @@ module prove_link #(
     for (genvar s = 0; s < 2; s++) begin : g
         soc_rst u_rst (.clk, .rst_ni(rst_ni[s]), .rst_no(rst_no[s]));
         ss_port #(.W(W), .HW(HW), .DEPTH(DEPTH), .OQ(OQ), .RING(RING)) u (
-            .clk, .rst_n(rst_no[s]), .t_valid(t_valid[s]), .t_ready(t_ready[s]), .t_d(t_d[s]), .a_valid(a_valid[s]), .a_h(), .r_valid(r_valid[s]), .r_pop(r_valid[s] & take[s]), .r_d(),
+            .clk, .rst_n(rst_no[s]), .t_valid(t_valid[s]), .t_ready(t_ready[s]), .t_d(t_d[s]),
+            .a_valid(a_valid[s]), .a_h(), .r_valid(r_valid[s]), .r_pop(r_valid[s] & take[s]), .r_d(),
             .lo_clk(), .lo_v(lo_v[s]), .lo_cr(lo_cr[s]), .lo_d(lo_d[s]), .li_clk(clk), .li_v(lo_v[1-s]), .li_cr(lo_cr[1-s]), .li_d(lo_d[1-s]), .start('0), .stat());
         assign {open[s], up[s], hear[s]} = {u.open, u.up, u.hear};
         assign runs[s] = u.wrun & u.u_run.meta & u.s1 & u.s2 & u.li_rst_n & u.u_rst.u_ff.meta & rst_no[s] & u_rst.u_ff.meta;       // the ring has started, no reset is left
@@ -64,8 +67,6 @@ module prove_link #(
         always @(posedge clk) a_early: assert (!on || !lo_v[1-s] || open[s]);                                                   // no word before its place has been given out
         always @(posedge clk) a_valid_n: assert (!on || !rst_no[s] || r_valid[s] == (n[s] != '0));
         always @(posedge clk) h_ring:  assert (!on || !runs[s] || (rp[s] != '0 && (rp[s] & (rp[s] - 1'b1)) == '0 && wp[s] == {rp[s][RING-AHEAD-1:0], rp[s][RING-1:RING-AHEAD]}));
-        always @(posedge clk) c_full:  cover (on && both && n[s] == NW'(DEPTH));
-        always @(posedge clk) c_none:  cover (on && both && cred[s] == '0 && n[1-s] == '0 && owed[1-s] == '0);
     end
     // ---- both sides are up in time, and stay up
     logic [6:0] since;

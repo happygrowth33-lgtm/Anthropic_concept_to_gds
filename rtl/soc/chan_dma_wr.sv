@@ -7,6 +7,7 @@
 //            whole erase and end behind the window. So no more than cfg_erases of them are under way.
 //   lane     Each lane has one page on its way from HBM and one on its way to the flash, and 8 words of 256 bytes between them. The four lanes share the
 //            128 wires up the strip, a beat of 64 bytes at a time; the places at the far end (two addresses, two beats a lane) are counted here.
+//            As long as a page of the window waits for words, soon asks chan_mem for places at the HBM port even if the strip could use them all.
 //   answer   What the page was for stands in a memory with a line per plane. No room (4) and too hot (9) are no errors: the page is sent again later.
 //            Every other status is reported.
 `default_nettype none
@@ -52,6 +53,7 @@ module chan_dma_wr #(
     output logic [3:0]       rq_v,
     input  wire  [3:0]       rq_r,
     output logic [3:0][A_W-1:0] rq_a,
+    output logic             soon,
     input  wire  [3:0]       here,              // a word for this lane has come into the buffer ...
     output logic [3:0][2:0]  wa,                // ... at this place
     output logic             bf_v,              // a beat out of the buffer: it stands at bf_d from the next cycle on, until the next one is read
@@ -184,6 +186,7 @@ module chan_dma_wr #(
 
     // ------------------------------------------------------------- lanes
     logic [3:0]              f_on, j_v, s_on, put;      // words are asked for; a page waits for its address to leave; its beats leave
+    logic [3:0]              f_win, miss;       // a page of a window is among those whose words are on their way; some of them have not come yet
     logic [3:0][BANK_LG-1:0] j_bank;
     logic [3:0][RW_W-1:0]    j_row;
     logic [3:0][3:0]         f_n, used, have;   // words asked for, places taken in the buffer, words that stand there
@@ -197,6 +200,7 @@ module chan_dma_wr #(
     for (genvar p = 0; p < 4; p++) begin : lane
         logic get;                              // the last beat of a word is on its way
         assign l_free[p] = !f_on[p] && !j_v[p];
+        assign miss[p]   = f_win[p] && (f_on[p] || used[p] != have[p]);
         assign put[p]    = start && c_pl[1:0] == 2'(p);
         assign rq_v[p]   = f_on[p] && !used[p][3];
         assign rq_a[p]   = f_w[p];
@@ -225,10 +229,14 @@ module chan_dma_wr #(
                 t_w[p]  <= t_w[p] + 2'(fr_w[p]) - 2'(pick_b && l_b == 2'(p));
             end
         always_ff @(posedge clk) begin
-            if (put[p])                    {j_row[p], j_bank[p], f_w[p]} <= {c.row, c_pl[PL_LG-1:2], c.word};
+            if (put[p])                    {j_row[p], j_bank[p], f_w[p], f_win[p]} <= {c.row, c_pl[PL_LG-1:2], c.word, c.win || miss[p]};
             else if (rq_v[p] && rq_r[p])   f_w[p] <= f_w[p] + 1'b1;
         end
     end
+
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) soon <= 1'b0;
+        else        soon <= miss != '0;
 
     // One beat at a time stands at the output of the buffer and leaves in four words. An address goes between two beats, so before the first one of its page.
     logic        ad_v_, ad_now, u_end;          // an address waits; it goes now; the last quarter goes

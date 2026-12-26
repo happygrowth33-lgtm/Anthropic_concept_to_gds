@@ -126,11 +126,13 @@ module tb_dma_regs #(
     logic [NW-1:0][15:0] wc = '0;
     logic [31:0]         ge = '0;                       // edges of the interrupt
     logic                iw = 1'b0;
+    logic                armed = 1'b0;                  // the registers have seen a reset: before it they hold anything
     always @(posedge b_clk) begin
+        if (!b_rst_n) armed <= 1'b1;
         for (int w = 0; w < NW; w++) begin
             if (win_open[w] && !wo[w]) op_t[w] <= cyc;
             if (!win_open[w] && wo[w]) cl_t[w] <= cyc;
-            if (!win_open[w] && win_close_in[w] != '0) e_win++;
+            if (armed && !win_open[w] && win_close_in[w] != '0) e_win++;
         end
         wo <= win_open;
         wc <= win_close_in;

@@ -22,9 +22,11 @@ def places(z, d, r):
     for his, mine in zip(d.cut(T), shares.home(z, T)): assert (his == mine).all(), "home of a token"
     for die in range(z.dies):
         for h in range(z.halves):
-            u = np.arange(d.lines)
-            assert (d.token(die, h, u) == shares.token(z, die, h, u)).all(), "token of a line"
-    assert d.lines == len(T) // z.dies // z.halves
+            u = np.arange(len(T) // z.dies // z.halves)                 # slots
+            t = shares.token(z, die, h, u)
+            v = shares.home(z, t)[2]
+            assert (d.line(die, u) == v).all() and (d.token(h, v) == t).all() and (d.slot(v) == u).all(), "line and token of a slot"
+    assert d.lines == len(T) // z.halves
     return len(b), len(T)
 
 
@@ -50,9 +52,9 @@ def attention(z, d, f, live):
     n = 0
     for i, (die, h, c, p) in enumerate(zip(*shares.grid(z))):
         rows = {}
-        for ch in d.att_share(f, c, p, lambda rho: rho in live[die, h]):
+        for ch in d.att_share(f, die, c, p, lambda rho: rho in live[die, h]):
             for r in np.flatnonzero(ch["head"] >= 0):
-                rows[ch["chain"] * len(ch["head"]) + int(r)] = (ch["rho"], int(ch["tau"][r]), int(ch["head"][r]), ch["part"], ch["g"], int(d.token(die, h, ch["line"][r])))
+                rows[ch["chain"] * len(ch["head"]) + int(r)] = (ch["rho"], int(ch["tau"][r]), int(ch["head"][r]), ch["part"], ch["g"], int(d.token(h, ch["line"][r])))
         k = np.flatnonzero(a["tile"] == i)
         mine = {int(a["row"][x]): tuple(int(a[y][x]) for y in ("rho", "tau", "j", "part", "g", "T")) for x in k}
         assert mine == rows, ("attention", f, i, {r: (mine.get(r), rows.get(r)) for r in set(mine) | set(rows) if mine.get(r) != rows.get(r)})

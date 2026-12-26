@@ -5,6 +5,8 @@ counting everything that might have arrived by then. "Might" shrinks when more i
 Then every pair of records that touch the same 64 bytes, at least one of them writing, needs a certain order; also over the end of a step into the next one.
 
   o = Order(entries, steps, end, ctl) entries: list of dicts {kind, f, queue, xm, ym, patches: [(field, factor)]};  end: (counter of the controller, what it grows by in a step);  ctl: its node
+        marks = ({record: marks that each of its nodes sends to the engine}, {record of the engine: marks it needs}): the expert engine begins a layer when so many senders have said "that was my last choice" (11.1);
+        the sender may still be storing something then, but everything that was over before it began is over before the layer begins
   o.odd                               counters that grow by another number than the patches say, ADDs to nobody
   o.stuck                             records that wait for more than ever comes
   o.circle(places)                    records that never start because the queues are full of others;  places: function (node, queue) -> places
@@ -24,9 +26,9 @@ def spots(xm, ym): return [(x, y) for y in range(17) if ym >> y & 1 for x in ran
 
 
 class Order:
-    def __init__(self, entries, steps, end, ctl):
+    def __init__(self, entries, steps, end, ctl, marks=({}, {})):
         """ctl: (x, y) of the controller"""
-        self.n, self.steps, self.entries = len(entries), steps, entries
+        self.n, self.steps, self.entries, self.marks = len(entries), steps, entries, marks
         self.R = self.n + 1                                             # records of a step and its end
         N = self.N = self.R * steps
         nodes = [spots(e["xm"], e["ym"]) for e in entries]
@@ -58,6 +60,14 @@ class Order:
                     w.append((at[n], cnt, val, grow))
             self.wait.append(w)
         self.wait.append([(at[ctl], end[0], end[1], end[1])])
+        gives, needs = marks
+        sender = np.array(sorted(gives), int)
+        many = np.array([gives[i] * len(nodes[i]) for i in sender], int)
+        upto, total = {}, 0                                             # marks count on from layer to layer
+        for i in sorted(needs):
+            total += needs[i]
+            upto[i] = total
+        if needs and total != many.sum(): self.odd.append((min(needs), f"the engine waits for {total} marks in a step, {many.sum()} come"))
         got = sum(a for a, _ in self.adds.get((at[ctl], end[0]), {}).values())
         if got != end[1]: self.odd.append((self.n, f"the counter of the end grows by {got}, the head says {end[1]}"))
         # certain order: H[a, b] = a is over before b starts
@@ -91,6 +101,15 @@ class Order:
                     if sure:                                            # certain is what every one of its nodes waits for
                         have = set.intersection(*sure.values()) if len(sure) == max(1, len(nodes[i]) if i < self.n else 1) else set()
                         new[sorted(have), b] = True
+            for i, k in upto.items():                                   # marks of choices, like a counter; the sender has started, more is not certain
+                for s in range(steps):
+                    b = self.R * s + i
+                    ids = np.concatenate([self.R * t + sender for t in range(steps)])
+                    amount = np.tile(many, steps)
+                    might = ~H[b, ids]
+                    most = amount[might].sum()
+                    if most < k + s * total: self.stuck.append((s, i, "marks", int(most), k + s * total)); continue
+                    for a in ids[might & (most - np.tile(many // [len(nodes[j]) for j in sender], steps) < k + s * total)]: new[:, b] |= H[:, a]
             # what waits behind an earlier record of the same queue starts later than that one
             for s in range(steps):
                 r = slice(self.R * s, self.R * s + self.n)
@@ -116,6 +135,8 @@ class Order:
         n, start, sent = len(self.entries), {}, 0
         nodes = [spots(e["xm"], e["ym"]) for e in self.entries]
         cnt, line, head, step = {}, {}, {}, 0
+        gives, needs = self.marks
+        marks = used = 0
         for step in range(self.steps):
             sent, moved = 0, True
             while moved:
@@ -129,7 +150,8 @@ class Order:
                         f, p = self.entries[i]["f"], {}
                         for k, mul in self.entries[i]["patches"]: p[k] = p.get(k, 0) + mul
                         w = [(f.get(a + "_cnt", 0), f.get(a + "_val", 0) + s * p.get(a + "_val", 0)) for a in ("wait", "wait2")]
-                        if any(c and signed16(cnt.get((m, c), 0) - v) < 0 for c, v in w): break
+                        if any(c and signed16(cnt.get((m, c), 0) - v) < 0 for c, v in w) or marks - used < needs.get(i, 0): break
+                        marks, used = marks + gives.get(i, 0), used + needs.get(i, 0)
                         head[m, q] = head.get((m, q), 0) + 1
                         moved = True
                         for k in spots(f.get("add_xm", 0), f.get("add_ym", 0)): cnt[k, f.get("add_cnt", 0)] = cnt.get((k, f.get("add_cnt", 0)), 0) + f.get("add_val", 0)

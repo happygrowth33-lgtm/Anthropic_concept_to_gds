@@ -6,7 +6,7 @@
 make(model, die, waves, layers, reuse) -> Table:
   .entries   records in the order of sending, as dicts {kind, f: {field: value}, queue, xm, ym, patches: [(field, factor)], last}: everything written out, only the patches change from step to step
   .setup     raw packets before the first step (Raw), .par parameter blocks of the vector programs {address: 256 bytes}
-  .plan      where everything lies: list of regions {name, layer, wave, base, step, v0, lines, line, fmt, first, last ..}; line v stands at base + v step, units of 64 bytes, the same in every half
+  .plan      where everything lies: list of regions {name, layer, wave, base, step, v0, lines, line, fmt, by ..} (by: numbers of the records that use it, None = all); line v stands at base + v step, units of 64 bytes, the same in every half
   .image()   head (table_t of sw/ctl/ctl.h), entries, raw packets, as the program of the controller reads them
 The order of work of a layer stands in Maker.layer(). A stage is a list of records that may run at the same time; the next stage of the same wave starts when all of them have added to its counter."""
 import argparse
@@ -22,8 +22,9 @@ sys.path.insert(0, str(HERE))
 import rules as U                                                       # noqa: E402
 from rules import BLOCK, REC, ceil, line_units, up                      # noqa: E402
 
-END, QUIET, ORDER, ERROR = 61, 62, 63, 60                               # counters with a fixed task: end of a step and "flash has nothing left to read" at the controller, order of the choices at the vector tiles, errors
-FIRST, LAST = 1, 59                                                     # the others belong to the waves
+END, QUIET, ORDER, ERROR, SUMS = 61, 62, 63, 60, 59                     # counters with a fixed task: end of a step and "flash has nothing left to read" at the controller, order of the choices at the vector tiles, errors, sums of the experts at the vector tiles
+FIRST, LAST = 1, 58                                                     # the others belong to the waves
+ALL = -1                                                                # in place of a wave: belongs to all of them
 MAGIC = 0x314C4254
 
 
@@ -43,17 +44,8 @@ class Raw(NS):
         return p.data.to_bytes(64, "little") + (U.KIND[p.kind] << 28 | p.addr).to_bytes(4, "little") + (p.far << 31 | p.ym << 10 | p.xm).to_bytes(4, "little") + p.extra.to_bytes(8, "little") + bytes(48)
 
 
-def put(fields, **v):
-    f = {n: (b, w) for n, b, w, _ in fields}
-    x = 0
-    for n, a in v.items():
-        assert 0 <= a < 1 << f[n][1], (n, a)
-        x |= a << f[n][0]
-    return x
-
-
 def reg_write(offset, value, mask):
-    return Raw(kind="REG", xm=mask[0], ym=mask[1], far=0, addr=put(U.R.ADDR["REG"], offset=offset >> 2, op=1), extra=put(U.R.EXTRA["REG"], strobe=15), data=value)
+    return Raw(kind="REG", xm=mask[0], ym=mask[1], far=0, addr=U.put_bits(U.R.ADDR["REG"], offset=offset >> 2, op=1), extra=U.put_bits(U.R.EXTRA["REG"], strobe=15), data=value)
 
 
 class Barrier:
@@ -86,7 +78,7 @@ class Table(NS):
 
     def region(t, name, layer=None, wave=None, **k):
         """the only region with this name (and layer, wave ..)"""
-        r = [r for r in t.plan if r["name"] == name and layer in (None, r["layer"]) and wave in (None, r["wave"]) and all(r.get(a) == b for a, b in k.items())]
+        r = [r for r in t.plan if r["name"] == name and layer in (None, r["layer"]) and (wave is None or r["wave"] in (wave, ALL)) and all(r.get(a) == b for a, b in k.items())]
         assert len(r) == 1, (name, layer, wave, k, len(r))
         return r[0]
 
@@ -110,7 +102,7 @@ class Maker:
         s.kinds = schedule(m["model"]["layers"])[:layers]
         s.D, s.V, s.q, s.moe, s.exp = m["model"]["hidden"], m["model"]["vocab"], 1 + m["draft"]["tokens"], m["moe"], m.get("exp", {})
         s.requests = s.run["requests"]                                  # of a half
-        per_set = (1 << z.low + z.vt)                                   # tokens of a half in a set
+        per_set = z.slot_set                                            # tokens of a half in a set
         sets = ceil(s.requests * s.q, per_set)
         assert sets <= z.sets and s.requests <= z.requests, "more tokens than the die has places"
         # a wave holds whole sets and whole requests
@@ -137,7 +129,7 @@ class Maker:
 
     def make(s):
         s.places = None
-        s.once()
+        s.once(); s.once()                                              # the first time the length of the table itself is not known yet
         s.places = s.lay_out()
         s.once()
         return s.table()
@@ -155,7 +147,7 @@ class Maker:
         for key, r in s.fixed.items():
             out[key] = at
             at += up(r["units"], BLOCK)
-        for w in range(len(s.waves)):
+        for w in [ALL, *range(len(s.waves))]:
             mine = [r for r in s.plan if r["wave"] == w]
             start, open_, top = at, [], at
             for r in sorted(mine, key=lambda r: r["stage"]):
@@ -178,16 +170,16 @@ class Maker:
         """data that stand in memory before the first step and are never written again (or only by the controller)"""
         key = f"{name}.{layer}" if layer is not None else name
         if key not in s.fixed:
-            s.fixed[key] = dict(name=name, layer=layer, wave=None, units=int(units), key=key, base=s.places[key] if s.places else 0, step=0, v0=0, lines=1, line=int(units), first=-1, last=1 << 30, **k)
+            s.fixed[key] = dict(name=name, layer=layer, wave=None, units=int(units), key=key, base=s.places[key] if s.places else 0, step=0, v0=0, lines=1, line=int(units), first=-1, last=1 << 30, by=None, **k)
         return s.fixed[key]
 
-    def region(s, name, layer, line, fmt, pieces=1, outs=0, own_lines=True):
-        """a region with one line per token of the running wave; pieces > 1: a line consists of pieces that lie apart by lstep, one per tile that made them"""
-        z, (a, b) = s.z, s.waves[s.w]
-        v0, n = a << z.vt + z.low, (b - a + 1) << z.vt + z.low
+    def region(s, name, layer, line, fmt, pieces=1, outs=0, wave=None):
+        """a region with one line per token of the running wave (wave = ALL: of all waves); pieces > 1: a line consists of pieces that lie apart by lstep, one per tile that made them"""
+        z, w, (a, b) = s.z, s.w if wave is None else wave, s.waves[s.w] if wave is None else (0, s.waves[-1][1])
+        v0, n = a * z.line_set, (b - a + 1) * z.line_set
         assert line == line_units(line), (name, line)
-        key = f"{name}.{layer}.w{s.w}"
-        r = dict(name=name, layer=layer, wave=s.w, key=key, step=line, v0=v0, lines=n, line=line, fmt=fmt, pieces=pieces, lstep=n * line if pieces > 1 else 0, outs=outs, units=n * line * pieces, stage=s.stage_no, until=s.stage_no, writers=[], readers=[])
+        key = f"{name}.{layer}" + (f".w{w}" if w != ALL else "")
+        r = dict(name=name, layer=layer, wave=w, key=key, step=line, v0=v0, lines=n, line=line, fmt=fmt, pieces=pieces, lstep=n * line if pieces > 1 else 0, outs=outs, units=n * line * pieces, stage=s.stage_no, until=s.stage_no, writers=[], readers=[])
         r["base"] = (s.places[key] - v0 * line) if s.places else 0
         assert r["base"] >= 0, "a region would begin below 0"
         s.plan.append(r)
@@ -204,7 +196,7 @@ class Maker:
         s.kv_block = s.kv_units() // BLOCK                              # blocks of one request
         s.fix("kv", None, s.kv_block * BLOCK * s.requests, fmt="e4m3")
         s.end_barrier = Barrier(None)
-        s.turns = [Barrier(None) for _ in range(len(s.kinds) * len(s.waves))]      # choices reach the engines layer after layer, wave after wave
+        s.turns, s.sums = ([Barrier(None) for _ in s.kinds] for _ in range(2))      # per layer: choices of all waves are sent and stored; sums of all waves are stored
         for w in range(len(s.waves)): s.chain(w)
         s.used["par"] = len(s.par)
         s.finish()
@@ -241,7 +233,7 @@ class Maker:
         for k in range(n):
             for c in s.chains:
                 if k < len(c): flow += c[k]
-        ahead = min(z.queues["eng"][0], 2 * len(s.waves))
+        ahead = min(z.queues["eng"][0], 2)
         eng = [e for e in flow if e.kind == "eng_layer"]
         flow = [e for e in flow if e.kind != "eng_layer"]
         for j, e in enumerate(eng):                                     # behind the last choices of the layer that must be done before there is a place
@@ -253,10 +245,10 @@ class Maker:
         each = (LAST - FIRST + 1) // len(s.waves)
         got, seen = {}, {}                                              # (class, counter) -> sum so far
         nodes = lambda e: bin(e.mask[0]).count("1") * bin(e.mask[1]).count("1") * (z.D if e.both else 1)
-        for b in s.barriers + s.turns + [s.end_barrier]:
+        for b in s.barriers + s.turns + s.sums + [s.end_barrier]:
             if not b.adds: continue
             if b is s.end_barrier: b.counter, b.cls = END, {"ctl"}
-            elif b.wave is None: b.counter = ORDER
+            elif b.wave is None: b.counter = ORDER if b in s.turns else SUMS
             else:
                 i = seen.get(b.wave, 0)
                 seen[b.wave] = i + 1
@@ -267,7 +259,7 @@ class Maker:
                 got[c, b.counter] = b.value[c] = got.get((c, b.counter), 0) + sum(nodes(e) for e in b.adds)
         s.grow = got
         s.end_adds = got["ctl", END]
-        assert all(v < 1 << 15 for v in got.values()), "a counter grows too fast"
+        # got may be 32,768 and more in long tables (sums of 68 layers). Values and patches count modulo 2^16; what matters is how far a counter may be from the value that a record waits for: Check.window in check_table.py
         tags, s.entries, bank, before = {}, [], 1, None
         for i, e in enumerate(flow):
             e.no, f = i, e.f
@@ -288,7 +280,7 @@ class Maker:
             s.entries.append(dict(kind=e.kind, f=f, queue=e.queue, xm=e.mask[0], ym=e.mask[1], patches=e.patches, last=int(i == len(flow) - 1), wave=e.wave, layer=e.layer))
         for r in s.plan:
             no = [e.no for e in r["writers"] + r.get("readers", [])]
-            r["first"], r["last"] = min(no), max(no)
+            r["first"], r["last"], r["by"] = min(no), max(no), sorted(set(no))
         s.used["image"] = 1 + len(s.entries) + len(s.setup_list())
 
     # -------------------------------------------------------------------------------------------------- before the first step, and the table itself
@@ -417,7 +409,7 @@ class Maker:
             s.l = l
             r, add = s.layer(kind, add)
         s.l = len(s.kinds)
-        h = s.join(add, "r", "xh", "gain_h", store=True)[1]
+        h = s.join(add, "r", "xh", "gain_h", store=False)[1]            # nobody reads the last residual
         s.stage()
         lh = s.matrix("head", h, D, s.V, s.exp["head"])
         s.stage()
@@ -428,11 +420,12 @@ class Maker:
         s.stage()
         z, line, y, ch = s.z, ceil(s.D * 2, 64), add.get("y"), add.get("choices")
         g = s.gain(gain, s.D)
-        r = s.region(r_name, s.l, line, "bf16") if store and y else add["r"]
+        store = store and y is not None
+        r = s.region(r_name, s.l, line, "bf16") if store else add["r"]
         x = s.region(x_name, s.l, line_units(ceil(s.D, 64)), "e4m3")
         par = dict(D=s.D, rstep=line, xstep=x["step"], nadd=y["pieces"] if y else 0, atstep=y["step"] if y else 0, astride=y["lstep"] if y else 0, **s.deps(), abase=0, alen=64 if act else 0, per_stack=s.per_stack if ch else 0, cstep=ch["step"] if ch else 0, k=s.moe["choices"] if ch else 0)
-        places = dict(r=add["r"]["base"], r_out=r["base"] if y else 0, add=y["base"] if y else 0, x=x["base"], gain=g["base"], choices=ch["base"] if ch else 0)
-        s.vec("forward", places, par, [add["r"], g] + ([y] if y else []) + ([ch] if ch else []), ([r] if y else []) + [x], flags=(U.FLAG["store"] if y else 0) | (U.FLAG["act"] if act else 0), wait2=add.get("wait2"))
+        places = dict(r=add["r"]["base"], r_out=r["base"] if store else 0, add=y["base"] if y else 0, x=x["base"], gain=g["base"], choices=ch["base"] if ch else 0)
+        s.vec("forward", places, par, [add["r"], g] + ([y] if y else []) + ([ch] if ch else []), ([r] if store else []) + [x], flags=(U.FLAG["store"] if store else 0) | (U.FLAG["act"] if act else 0), wait2=add.get("wait2"))
         return r, x
 
     def layer(s, kind, add):
@@ -478,15 +471,24 @@ class Maker:
         s.stage()
         bias = s.fix("bias", l, up(ceil(s.moe["experts"] * 4, 64), 4), fmt="s24", n=s.moe["experts"])
         ch = s.region("choices", l, line_units(ceil(s.moe["choices"], 8)), "cho")
-        turn = l * len(s.waves) + s.w
-        done = s.turns[turn]
-        feeds = s.vec("choose", dict(logits=lg["base"], bias=bias["base"], choices=ch["base"]), dict(experts=s.moe["experts"], k=s.moe["choices"], **pieces(lg), cstep=ch["step"]), [lg, bias], [ch], wait2=s.turns[turn - 1] if turn else None, add=done, both=1)
+        done = s.turns[l]
+        feeds = s.vec("choose", dict(logits=lg["base"], bias=bias["base"], choices=ch["base"]), dict(experts=s.moe["experts"], k=s.moe["choices"], **pieces(lg), cstep=ch["step"]), [lg, bias], [ch], wait2=s.turns[l - 1] if l else None, add=done, both=1)
         s.stage()
-        sums = s.region("sums", l, ceil(s.D, 32), "bf16", pieces=s.stacks)
-        rec = s.record("eng_layer", [], [sums], wait=None, both=1, steps="step", set=0, page=l * s.moe["experts_flash"] * sum(s.shape_e["pages"]), res=z.ring_words + l * s.moe["experts_hbm"] * sum(s.shape_e["beats"]), layer=l, step=0,
-                       sbase=sums["base"], sstep=sums["step"], kstep=sums["lstep"], abase=0, lasts=len(feeds) * z.vecs * z.D, climg=0, climu=0)
-        rec.feeds = feeds
-        return r1, dict(r=r1, y=sums, choices=ch, wait2=done)
+        return r1, dict(r=r1, y=s.engine(feeds), choices=ch, wait2=done)
+
+    def engine(s, feeds):
+        """the experts of a layer: one record for all waves, because every record reads the weights of all experts again. The first wave makes it, the others only add their choices. -> region of the sums"""
+        z, l = s.z, s.l
+        s.next = s.sums[l]                                              # what comes next waits for the sums of all waves
+        if s.w == 0:
+            sums = s.region("sums", l, ceil(s.D, 32), "bf16", pieces=s.stacks, wave=ALL)
+            s.eng = s.record("eng_layer", [], [sums], wait=None, both=1, steps="step", set=0, page=l * s.moe["experts_flash"] * sum(s.shape_e["pages"]), res=z.ring_words + l * s.moe["experts_hbm"] * sum(s.shape_e["beats"]), layer=l, step=0,
+                             sbase=sums["base"], sstep=sums["step"], kstep=sums["lstep"], abase=0, lasts=0, climg=0, climu=0)
+            s.eng.wave, s.eng.feeds, s.engines = ALL, [], {**(s.engines if l else {}), l: (s.eng, sums)}
+        rec, sums = s.engines[l]
+        rec.feeds += feeds
+        rec.f["lasts"] += len(feeds) * z.vecs * z.D
+        return sums
 
     def relay(s, y, name, exp, gain=None, apart=None):
         """vector program `relay`: numbers in BF16 become operands in E4M3, with a norm or only times 2^exp"""
@@ -495,14 +497,14 @@ class Maker:
         apart = apart or max(size, 1)
         x = s.region(name, s.l, line_units(y["pieces"] * apart), "e4m3")
         g = s.gain(gain, y["pieces"] * y["outs"]) if gain else None
-        s.vec("relay", dict(y=y["base"], x=x["base"], gain=g["base"] if g else 0), dict(**pieces(y), xstep=x["step"], xlstep=apart, exp=exp, **s.deps()), [y] + ([g] if g else []), [x])
+        s.vec("relay", dict(y=y["base"], x=x["base"], gain=g["base"] if g else 0), dict(q=s.q, **pieces(y), xstep=x["step"], xlstep=apart, exp=exp, **s.deps()), [y] + ([g] if g else []), [x])
         return x
 
     def attention(s, a, q, kb):
         """chosen units, one token per chain (all that the tile can do today)"""
         z, (a0, b0) = s.z, s.waves[s.w]
         H, rd, e4 = a["heads"], a["reads"][0], not a.get("q_rank")
-        per = (1 << z.vt + z.low)
+        per = z.slot_set
         first, n = a0 * per // s.q, min((b0 - a0 + 1) * per // s.q, s.requests - a0 * per // s.q)      # requests of this wave
         N = next(N for N in rect_sizes(z) if N >= s.q)
         gx, gy = rect_of(z, N)
@@ -552,7 +554,7 @@ def show(t):
         f = e["f"]
         skip = ("op", "tag", "add_xm", "add_ym", "add_val", "args", "prog", "wait_cnt", "wait_val", "wait2_cnt", "wait2_val", "add_cnt")
         what = U.unpack_args(f)[0] + str(U.unpack_args(f)[1]) if e["kind"] == "vec_run" else " ".join(f"{k}={v}" for k, v in f.items() if k not in skip and v)
-        print(f"{i:3d} w{e['wave']} l{e['layer']} {e['kind']:9s} wait {f.get('wait_cnt', 0):2d}:{f.get('wait_val', 0):<4d} {f.get('wait2_cnt', 0):2d}:{f.get('wait2_val', 0):<4d} add {f['add_cnt']:2d} {what[:170]}")
+        print(f"{i:3d} w{e['wave'] if e['wave'] >= 0 else '*'} l{e['layer']} {e['kind']:9s} wait {f.get('wait_cnt', 0):2d}:{f.get('wait_val', 0):<4d} {f.get('wait2_cnt', 0):2d}:{f.get('wait2_val', 0):<4d} add {f['add_cnt']:2d} {what[:170]}")
 
 
 if __name__ == "__main__":

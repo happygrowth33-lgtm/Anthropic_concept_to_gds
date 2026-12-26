@@ -7,15 +7,16 @@ static std::map<std::string, vector<double>> in;
 static vector<vector<double>> recs;                     // the lines "rec ..."
 static std::map<std::string, bool> known;              // names that were asked for: a setting that nobody asks for is a mistake
 static double val(const char *k, double d) { known[k] = true; auto i = in.find(k); return i == in.end() || i->second.empty() ? d : i->second[0]; }
+static vector<double> list(const char *k) { known[k] = true; auto i = in.find(k); return i == in.end() ? vector<double>() : i->second; }
 
 static Set settings() {
     Set s;
 #define D(x) s.x = val(#x, s.x)
 #define I(x) s.x = (int)val(#x, s.x)
-    I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(deeper); D(cool); D(program); D(erase); I(units); I(erases); I(block);
+    I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(cool); D(program); D(erase); I(units); I(erases); I(block);
     I(ne); I(pins); I(rows); I(part_slots); I(stage); D(ring); D(gather); D(tres); D(a_ns); D(b_ns); D(b_lat); I(sum_w); I(sum_r);
     I(simple); D(hrate); D(hlat); D(ck); I(g_rr); I(g_ww); I(g_turn_wr); I(g_turn_rw); D(t_act); D(t_ref); D(t_refi); I(rows_ahead); I(w_hi); I(w_len); I(r_len);
-    I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); D(patience); I(bug);
+    I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); D(patience); I(patient); D(start); I(live_lead); I(bug);
 #undef D
 #undef I
     for (int k = 0; k < 2; k++) {
@@ -59,7 +60,11 @@ static void port_bench(const Set &c) {
 static void channel_bench(const Set &c) {
     int nch = (int)val("channels", 1), layers = (int)val("layers", 4), hot = (int)val("hot", 0), nil = (int)val("nil", 0), lots = (int)val("lots", 1), tokens = (int)val("tokens", 0),
         choices = (int)val("choices", 4), all = (int)val("all_experts", c.ne), kload = (int)val("kload", 0);
-    double first = val("first", 0) * 1000, att = val("att", 0) * 1000;
+    double first = val("first", 0) * 1000, att = val("att", 0) * 1000, choose = val("choose", 0);     // us of attention before the layers; ns until all choices are there
+    vector<double> pauses = list("pauses"), kblocks = list("blocks");      // as tb/perf: us of attention before every layer, 4 KiB blocks that it reads in this time, evenly spread
+    auto of = [](const vector<double> &v, int L, double none) { return v.empty() ? none : v[min(L, (int)v.size() - 1)]; };
+    first = of(pauses, 0, first / 1000) * 1000;
+    double p0 = 0, p1 = first; int pb = 0, blocks = (int)of(kblocks, 0, 0);       // the pause under way, its blocks, those that were asked for
     vector<double> ends;
     Stack st;
     Rng rng; rng.seed((uint64_t)val("seed", 1));
@@ -74,7 +79,7 @@ static void channel_bench(const Set &c) {
         }
     }
     for (int i = 0; i < 8; i++) { st.go[i] = INF; st.down[i].assign(c.ne * 16, INF); st.ntok[i] = i < layers ? tok[i] : vector<int>(c.ne, 0); }
-    st.go[0] = first;
+    st.go[0] = first + choose;
     vector<Unit> u(nch);
     for (int i = 0; i < nch; i++) u[i].init(&c, &st, 0, i, (uint64_t)val("seed", 1), layers);
     vector<vector<int>> cg(layers, vector<int>(c.ne * 16)), cd = cg;
@@ -86,6 +91,7 @@ static void channel_bench(const Set &c) {
     int over = 0;
     while (over < layers && t < 1e10) {
         double t1 = t + W;
+        for (double b; pb < blocks && (b = p0 + (p1 - p0) * pb / blocks) < t1; pb++) for (auto &x : u) x.add_k({max(b, t), -1, 0, 0});
         for (auto &x : u) {
             x.poll(t); x.run(t1);
             if (kload) for (auto &d : x.done) if (d.id >= 0) x.add_k({max(d.t, t1), d.id, 0, 0});
@@ -102,7 +108,7 @@ static void channel_bench(const Set &c) {
                         if (--left[q.layer] == 0) {
                             ends.push_back(last[q.layer]), over++;
                             int n = q.layer + 1, o = (q.layer + 5) & 7;
-                            if (n < layers) st.go[n & 7] = last[q.layer] + att;
+                            if (n < layers) p0 = last[q.layer], p1 = p0 + of(pauses, n, att / 1000) * 1000, pb = 0, blocks = (int)of(kblocks, n, 0), st.go[n & 7] = p1 + choose;
                             if (q.layer + 5 < layers) st.go[o] = INF, st.ntok[o] = tok[q.layer + 5], std::fill(st.down[o].begin(), st.down[o].end(), INF);
                         }
                     }
@@ -145,7 +151,6 @@ static void link_bench() {
 }
 
 // Whole steps of a model on the package
-static vector<double> list(const char *k) { known[k] = true; auto i = in.find(k); return i == in.end() ? vector<double>() : i->second; }
 static void package_bench(const Set &c) {
     static Package p;
     p.c = c;

@@ -34,6 +34,11 @@ def run(work, shape, skip, checked=0):
     d = lambda name: at(name, t1) - at(name, t0)
     share = lambda x: round(x / span, 4)
     inside = (b["cycle"] >= t0) & (b["cycle"] <= t1)
+
+    def after(name, t):                                 # us from t to the first line of bins.csv in which this count has grown, None without one
+        k = np.searchsorted(b["cycle"], t)
+        more = b["cycle"][k:][b[name][k:] > b[name][max(0, k - 1)]]
+        return round(float(more[0] - t) / 1000, 1) if len(more) else None
     total = s["experts"] * words * borders              # words that a layer needs, pinned experts included
     pauses = float((la["first_choice"] - la["pause"])[skip:].sum())
     out = dict(
@@ -47,6 +52,8 @@ def run(work, shape, skip, checked=0):
         pause_us=[round((a - b) / 1000, 2) for a, b in zip(la["first_choice"], la["pause"])],                      # as it was: longer than asked for if HBM gives the attention its words too late
         attention_read_us=[round((a - b) / 1000, 2) for a, b in zip(la["attention_read"], la["pause"])],         # from the start of the pause to the attention's last word
         after_last_choice_us=[round((ends[k] - la["last_choice"][k]) / 1000, 2) for k in range(n)],              # last choice of a layer to its last sum
+        tile_b_after_us=[after("back", t) for t in la["last_choice"]],                                          # last choice of a layer to the first words from the ring at tile B, and
+        tile_a_after_us=[after("live", t) for t in la["last_choice"]],                                          # to the first ones from the link at tile A; steps of one line of bins.csv
         sum_after_word_us=[round((ends[k] - crossed[k]) / 1000, 2) for k in range(n)],                           # last word of a layer from the flash to its last sum; negative: early
         taken_share=share(d("taken")),
         cycles_without_word={w: share(d(w)) for w in WHY[5:]},
@@ -58,7 +65,7 @@ def run(work, shape, skip, checked=0):
                  attention_gbs_in_pause=round(d("k") * 256 / max(1.0, pauses), 1), write_wait=share(d("w_wait")), read_wait=share(d("r_wait")),
                  attention_block_ns=round(d("k_time") / max(1, d("k_blocks")), 0)),
         flash=dict(beats_gbs=round(d("beats") * 64 / span, 2), page_late=share(d("late")), beat_held=share(d("held")), senses=round(d("senses")), pages=round(d("beats") / 64),
-                   refresh=round(d("refresh")), corrected=round(d("fixed")), lost=round(d("uecc"))),
+                   refresh=round(d("refresh")), corrected=round(d("fixed")), second_reads=round(d("uecc") / 64)),          # pages whose first read could not be corrected
         tile_a=share(d("live")), tile_b=share(d("back")), most_rows=head["end"]["m_rows"], sums=round(d("sums")), checked=checked, link=head["link"], cycles=head["end"]["cycles"],
         cycles_per_s=head["cycles_per_s"], cycles_per_cpu_s=head["cycles_per_cpu_s"])
     return out

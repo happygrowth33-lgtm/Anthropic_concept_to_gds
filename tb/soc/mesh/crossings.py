@@ -2,7 +2,7 @@
 """Every place where a register of one clock takes something from a register of another clock, found in the netlist. A simulation without delays does not see
 a pointer that comes out of logic instead of a register, or a synchroniser that is not there; this check does.
 
-  python tb/soc/mesh/crossings.py [top ...] [NAME=value ...]          tops: ss_port, gray_port, link_rep, mesh_node (default: all four)
+  python tb/soc/mesh/crossings.py [top ...] [NAME=value ...]          tops: ss_port, gray_port, link_rep, mesh_end, mesh_node (default: all five)
 
 Rules
   1  a bit that goes into a synchroniser (soc_sync_ff) comes straight out of one register: nothing but wires, buffers and an inverter between
@@ -23,9 +23,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RTL = Path(os.environ.get("RTL", HERE.parents[2] / "rtl/soc"))
 YOSYS = os.environ.get("YOSYS", "yosys")
-READ_WHEN_OLD = {"ss_port": [r"\bring_[vc]\b", r"\bu_(hi|i)\.q\b"], "gray_port": [r"\bu_(hi|i)\.q\b"], "link_rep": [], "mesh_node": [r"\bring_[vc]\b", r"\bu_(hi|i)\.q\b"]}
+READ_WHEN_OLD = {"ss_port": [r"\bring_[vc]\b", r"\bu_(hi|i)\.q\b"], "gray_port": [r"\bu_(hi|i)\.q\b"], "link_rep": [],
+                 "mesh_end": [r"\bring_[vc]\b", r"\bu_(hi|i)\.q\b"], "mesh_node": [r"\bring_[vc]\b", r"\bu_(hi|i)\.q\b"]}
 OWN_RESET = {"ss_port": {"rst_n": "clk"}, "gray_port": {"rst_n": "clk"}}                   # pins that are released in step with this clock, says the header of the module
-PARAMS = {"ss_port": {"W": 84, "HW": 68}, "gray_port": {"W": 84, "HW": 68}, "link_rep": {"W": 8}, "mesh_node": {"MD": 16, "SD": 16}}
+PARAMS = {"ss_port": {"W": 84, "HW": 68}, "gray_port": {"W": 84, "HW": 68}, "link_rep": {"W": 8}, "mesh_end": {"W": 84}, "mesh_node": {"MD": 16, "SD": 16}}
 FF = re.compile(r"\$(_?(s?dff|adff|aldff|dffsr|dlatch|adlatch|dffe|adffe|sdffe|sdffce|dffsre|aldffe)_?.*)$")
 
 
@@ -151,7 +152,7 @@ def check(top, extra):
 
 def main():
     extra = dict(a.split("=", 1) for a in sys.argv[1:] if "=" in a)
-    tops = [a for a in sys.argv[1:] if "=" not in a] or ["ss_port", "gray_port", "link_rep", "mesh_node"]
+    tops = [a for a in sys.argv[1:] if "=" not in a] or ["ss_port", "gray_port", "link_rep", "mesh_end", "mesh_node"]
     n = sum(check(t, extra) for t in tops)
     print("RESULT " + json.dumps({"bench": "crossings", "tops": tops, "faults": n}))
     sys.exit(n != 0)

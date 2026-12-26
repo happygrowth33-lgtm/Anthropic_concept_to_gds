@@ -113,9 +113,9 @@ def min_line(z, T, e):
     f = fields(e)
     if e["kind"] == "tile_mat":
         s = f["sfirst"] - 256 if f["sfirst"] > 127 else f["sfirst"]
-        return max(s, 0) * (1 << z.vt + z.low) * f["tstep"]
+        return max(s, 0) * (1 << z.die + z.vt + z.low) * f["tstep"]
     n = f["nfirst"] - 65536 if f["nfirst"] > 32767 else f["nfirst"]
-    return max(n, 0) // (f["p1"] + 1 << f["glg"]) * (f["q1"] + 1) * f["tstep"]
+    return int(home(z, token(z, 0, 0, max(n, 0) // (f["p1"] + 1 << f["glg"]) * (f["q1"] + 1)))[2]) * f["tstep"]
 
 
 def bases(t, z, p, recs, regs, blocks):
