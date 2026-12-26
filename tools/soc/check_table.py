@@ -4,10 +4,13 @@
   python tools/soc/check_table.py demo_a [--waves 2] [--layers 1] [--reuse]        prints what is wrong, the number of records and the time of the controller
   check(table) -> list of texts, empty = accepted
 
-How it works. (1) Every record is looked at alone: fields, masks, shapes that the circuits can do. (2) The table is sent and played with the queues of the nodes; that gives one possible order of the ends, or shows that all stand still. (3) Counters:
-a wait must name the sum of whole records, and everybody who adds later must himself wait for all who added before; then the wait says for certain who is done. From this follows for every record the set of records that are surely done when it starts.
+How it works. (1) Every record is looked at alone: fields, masks, shapes that the circuits can do. (2) The table is sent and played with the queues of the
+nodes; that gives one possible order of the ends, or shows that all stand still. (3) Counters:
+a wait must name the sum of whole records, and everybody who adds later must himself wait for all who added before; then the wait says for certain who is done.
+From this follows for every record the set of records that are surely done when it starts.
 From the same sets it follows when nothing reads the flash (QUIET, LEAD and WINDOW in the head), and whether pages go into a block in order and to its end.
-(4) In this order every read and write is entered into a map of the memory with one place per 64 bytes: who wrote it, who has read it since. A read needs a writer that is surely done and that belongs to the same region of the plan (activations: to the same layer),
+(4) In this order every read and write is entered into a map of the memory with one place per 64 bytes: who wrote it, who has read it since. A read needs a
+writer that is surely done and that belongs to the same region of the plan (activations: to the same layer),
 else old content of another region would do as well; a write needs that all readers of the old content are surely done."""
 import argparse
 import bisect
@@ -28,7 +31,8 @@ ids = lambda b: [i for i in range(b.bit_length()) if b >> i & 1]
 class Access:
     """a set of runs of units: half m, first units a, the token line v of each run (None: no token), n units each, who (number of the node)"""
     def __init__(s, what, m, a, n, v=None, who=None, fmt=None, write=False, names=None, layer=False, whole=False, gap=()):
-        s.what, s.n, s.fmt, s.write, s.names, s.layer, s.whole, s.gap = what, int(n), fmt, write, names, layer, whole, gap      # gap: units of a run that hold nothing, nobody need read them
+        # gap: units of a run that hold nothing, nobody need read them
+        s.what, s.n, s.fmt, s.write, s.names, s.layer, s.whole, s.gap = what, int(n), fmt, write, names, layer, whole, gap
         s.a = np.atleast_1d(np.asarray(a, np.int64))
         s.m, s.v, s.who = (None if x is None else np.broadcast_to(np.asarray(x, np.int64), s.a.shape).ravel() for x in (m, v, who))
         s.a = s.a.ravel()
@@ -46,7 +50,8 @@ class Map:
         s.w, s.r = np.full((halves, n), -1, np.int32), np.zeros((halves, n), np.int32)
         s.sets, s.no = [frozenset()], {frozenset(): 0}
         s.last = np.zeros((halves, n), np.int32)                        # to find places that a record writes twice
-        s.H = H                                                         # two dies, H halves each: a record can only write a line whole on both dies, so of two copies one may stay unread. 0: one die
+        # two dies, H halves each: a record can only write a line whole on both dies, so of two copies one may stay unread. 0: one die
+        s.H = H
 
     def id(s, x):
         if x not in s.no: s.no[x] = len(s.sets); s.sets.append(x)
@@ -61,12 +66,14 @@ class Check:
         s.t, s.z, s.out, s.n = t, t.die, [], len(t.entries)
         s.f = [{**dict.fromkeys(U.REC[e["kind"]], 0), **e["f"]} for e in t.entries]
         s.kind = [e["kind"] for e in t.entries]
-        last = {}                                                       # values have 16 bits, sums of a long step may have more: every value is the next one of its kind after the last value for the same counter
+        # values have 16 bits, sums of a long step may have more: every value is the next one of its kind after the last value for the same counter
+        last = {}
         for k, f in zip(s.kind, s.f):
             for a, b in (("wait_cnt", "wait_val"), ("wait2_cnt", "wait2_val")):
                 c = U.CLASS[k], f.get(a, 0)
                 if c[1]: last[c] = f[b] = last.get(c, 0) + (f[b] - last.get(c, 0) + (1 << 15) & 0xFFFF) - (1 << 15)
-        s.nodes = [(x, y, k) for k in ("tile", "vec", "eng", "ctl", "port") for x in range(10) if s.z.mask(k)[0] >> x & 1 for y in range(17) if s.z.mask(k)[1] >> y & 1]
+        s.nodes = [(x, y, k) for k in ("tile", "vec", "eng", "ctl", "port") for x in range(10) if s.z.mask(k)[0] >> x & 1 for y in range(17)
+                if s.z.mask(k)[1] >> y & 1]
         s.index = {(x, y): i for i, (x, y, k) in enumerate(s.nodes)}
         s.memo = {}
         s.live = len(t.reqs) * t.q                                      # slots from here on belong to no request
@@ -74,7 +81,8 @@ class Check:
     def lives(s, v): return s.z.slot(v) < s.live                        # line v belongs to a request
 
     def mine(s, i, v):
-        """line v belongs to the wave of record i. With own = 1 tiles work on pairs of sets: with an odd number of sets per wave they also compute lines of the next wave, from whatever stands in the places of this one; nobody reads the results"""
+        """line v belongs to the wave of record i. With own = 1 tiles work on pairs of sets: with an odd number of sets per wave they also compute lines of the
+        next wave, from whatever stands in the places of this one; nobody reads the results"""
         w = s.t.entries[i]["wave"]
         if w is None or w < 0: return np.ones(len(v), bool)
         (a, b), at = s.t.waves[w], v // s.z.line_set
@@ -101,8 +109,10 @@ class Check:
     def forms(s):
         z, t = s.z, s.t
         tag = {}
-        # Tiles that read a block of weights together find each other by the last two bits of the tag. This needs three things: every record goes to all tiles, also to idle ones; tags count up by one (both below);
-        # a tile gives a record back when it has ended, so that it has at most as many open as there are numbers. Then all tiles count the same, and the slowest one is never more than three records behind.
+        # Tiles that read a block of weights together find each other by the last two bits of the tag. This needs three things: every record goes to all tiles,
+        # also to idle ones; tags count up by one (both below);
+        # a tile gives a record back when it has ended, so that it has at most as many open as there are numbers. Then all tiles count the same, and the slowest
+        # one is never more than three records behind.
         if sum(z.queues["tile"]) > 4: s.bad(None, "tiles hold more records than group reads can be told apart by two bits of the tag")
         for i, e in enumerate(t.entries):
             f, k, cls = s.f[i], e["kind"], U.CLASS[e["kind"]]
@@ -112,27 +122,34 @@ class Check:
             if none or to & ~s.of(cls): s.bad(i, "its mask names places without a node of its kind")
             if to != s.of(cls): s.bad(i, "its mask does not reach all nodes of its kind: every one of them has to add")
             if f.get("op") != U.OP[k]: s.bad(i, "op does not fit the kind")
-            if e["queue"] != (0 if cls != "eng" else {"eng_layer": 0, "eng_copy": 1, "eng_const": 2}[k]): s.bad(i, f"queue {e['queue']} is not the one of this kind")
+            if e["queue"] != (0 if cls != "eng" else {"eng_layer": 0, "eng_copy": 1, "eng_const": 2}[k]): s.bad(i,
+                    f"queue {e['queue']} is not the one of this kind")
             if bool(e.get("last")) != (i == s.n - 1): s.bad(i, "`last` stands at another record than the last one")
-            if f.get("tag", 0) != tag.get(cls, 0) & 255: s.bad(i, "tags of a kind of node must count up by one, group reads of records side by side are told apart by them")
+            if f.get("tag", 0) != tag.get(cls, 0) & 255: s.bad(i,
+                    "tags of a kind of node must count up by one, group reads of records side by side are told apart by them")
             tag[cls] = tag.get(cls, 0) + 1
             to, none = s.reach(f.get("add_xm", 0), f.get("add_ym", 0))
             if none: s.bad(i, "its ADD names places without a node")
             if not f.get("add_val"): s.bad(i, "adds nothing: nobody can know when it is done")
             if f.get("add_cnt", 0) == 0: s.bad(i, "adds to counter 0, which always is 0")
             if f.get("add_far", 0) > 2 or f.get("add_far", 0) and z.D == 1: s.bad(i, "add_far names a die that is not there")
-            if f.get("wait_cnt", 0) == 0 and f.get("wait_val", 0) or f.get("wait2_cnt", 0) == 0 and f.get("wait2_val", 0): s.bad(i, "waits for a value of counter 0")
+            if f.get("wait_cnt", 0) == 0 and f.get("wait_val", 0) or f.get("wait2_cnt", 0) == 0 and f.get("wait2_val", 0): s.bad(i,
+                    "waits for a value of counter 0")
             if cls == "tile": s.tile_form(i, f, k)
             elif k == "vec_run":
                 if f["unit"] >= z.clusters: s.bad(i, f"cluster {f['unit']} is not there")
                 if f["prog"] not in U.PROG_AT: s.bad(i, f"no program begins at {f['prog']:x}")
+            elif k == "vec_norm":
+                if f["unit"] >= z.clusters: s.bad(i, f"cluster {f['unit']} is not there")
+                if f["fset"] > 1: s.bad(i, f"set {f['fset']} of the frequencies: a vector tile has two, 0 and 1")
             elif k == "eng_layer":
                 if f["set"]: s.bad(i, "the second set of constants is not loaded")
         s.copies()
         return not s.out
 
     def copies(s):
-        """rule KEEP of the base die: a block that is written again keeps its old pages until the last new one stands. A rewrite goes from page 0 to the last page of the block, else the old block is held for ever, and with four of them a plane has no spare block left"""
+        """rule KEEP of the base die: a block that is written again keeps its old pages until the last new one stands. A rewrite goes from page 0 to the last
+        page of the block, else the old block is held for ever, and with four of them a plane has no spare block left"""
         next_, last = {}, {}                                            # (engines, channel, block) -> next page of every plane
         for i, f in enumerate(s.f):
             if s.kind[i] != "eng_copy" or not f["write"] or f["list"]: continue
@@ -144,11 +161,13 @@ class Check:
                 last[key] = i
                 for r in np.unique(a // U.PLANES).tolist():
                     p = a[a // U.PLANES == r] % U.PLANES
-                    if (n[p] != r).any(): s.bad(i, f"writes page {r} of block {b}, plane {p[n[p] != r][0]} expects page {n[p][n[p] != r][0]}: pages of a block are written in their order"); break
+                    if (n[p] != r).any(): s.bad(i,
+                            f"writes page {r} of block {b}, plane {p[n[p] != r][0]} expects page {n[p][n[p] != r][0]}: pages of a block are written in their order"); break
                     n[p] = r + 1
         for key, n in next_.items():
             open_ = np.flatnonzero((n > 0) & (n < s.z.block_pages))
-            if len(open_): s.bad(last[key], f"the rewrite of block {key[3]} in channel {key[2]} stops at page {n[open_[0]]} of {s.z.block_pages} in {len(open_)} planes: the old block is held for ever (rule KEEP). Go on to the last page or release it")
+            if len(open_): s.bad(last[key],
+                    f"the rewrite of block {key[3]} in channel {key[2]} stops at page {n[open_[0]]} of {s.z.block_pages} in {len(open_)} planes: the old block is held for ever (rule KEEP). Go on to the last page or release it")
 
     def tile_form(s, i, f, k):
         z = s.z
@@ -172,7 +191,8 @@ class Check:
             if Tg * Tc < q: s.bad(i, "tokens of a request without a chain")
             if ceil(q, Tc) < Tg: s.bad(i, "more chains per list than its tokens need")
             if (1 << f["gx"] + f["gy"] + f["chains"]) // Tg == 0: s.bad(i, "a rectangle has no room for one list")
-            today = {} if s.big else dict(chains=0, srca=1, chosen=1, srcb=0, causal=1, sink=0, bias=0, shared=0, chunk=0, pool=0, glg=0, p1=0, kevery=0, kconv=0, beats1=3, kesize=4, voff=1, outs=192, unit=4)
+            today = {} if s.big else dict(chains=0, srca=1, chosen=1, srcb=0, causal=1, sink=0, bias=0, shared=0, chunk=0, pool=0, glg=0, p1=0, kevery=0,
+                    kconv=0, beats1=3, kesize=4, voff=1, outs=192, unit=4)
             for n, v in today.items():
                 if f[n] != v if n in f else v: s.bad(i, f"{n} = {f.get(n)}: the attention tile can do {v} only until step 14")
             if not f["chosen"] and Tc > 1: s.bad(i, "a chain serves several tokens")
@@ -182,9 +202,11 @@ class Check:
 
     # ------------------------------------------------------------------------------------------------------- (2) send and play
     def play(s):
-        """one possible order: s.order = records in the order of their ends. The machine only ever gets more possible (counters rise), so if one order comes to the end, all do."""
+        """one possible order: s.order = records in the order of their ends. The machine only ever gets more possible (counters rise), so if one order comes to
+        the end, all do."""
         z, e = s.z, s.t.entries
-        masks = {s.reach(r["xm"], r["ym"])[0] for r in e} | {s.reach(r["f"].get("add_xm", 0), r["f"].get("add_ym", 0))[0] for r in e} | {s.of(k) for k in ("tile", "vec", "eng", "ctl", "port")}
+        masks = {s.reach(r["xm"], r["ym"])[0] for r in e} | {s.reach(r["f"].get("add_xm", 0), r["f"].get("add_ym", 0))[0] for r in e} | {s.of(k)
+                for k in ("tile", "vec", "eng", "ctl", "port")}
         parts = [(1 << len(s.nodes)) - 1]                               # nodes that no mask tells apart behave alike
         for m in masks: parts = [p for a in parts for p in (a & m, a & ~m) if p]
         s.parts, count = parts, [bin(p).count("1") for p in parts]
@@ -214,7 +236,8 @@ class Check:
                     i = waits[0]
                     f = s.f[i]
                     if any(cnt[p, f.get(a, 0)] < f.get(b, 0) for a, b in (("wait_cnt", "wait_val"), ("wait2_cnt", "wait2_val"))): break
-                    if i in need:                                       # all choices of the layer must be there; they come in the order in which the vector tiles end
+                    # all choices of the layer must be there; they come in the order in which the vector tiles end
+                    if i in need:
                         have = sum(m for _, m in got)
                         if have < need[i]: break
                         took, mine = 0, []
@@ -237,7 +260,8 @@ class Check:
             if not moved: break
         if len(s.order) < s.n:
             first = [w[0] for w in queue.values() if w]
-            s.bad(None, f"the step stands still after {len(s.order)} of {s.n} records; {s.n - wire} are not sent yet, first ones waiting: " + ", ".join(f"{i} ({s.kind[i]}: counter {s.f[i].get('wait_cnt', 0)} for {s.f[i].get('wait_val', 0)}, {s.f[i].get('wait2_cnt', 0)} for {s.f[i].get('wait2_val', 0)})" for i in sorted(set(first))))
+            s.bad(None, f"the step stands still after {len(s.order)} of {s.n} records; {s.n - wire} are not sent yet, first ones waiting: "
+                    + ", ".join(f"{i} ({s.kind[i]}: counter {s.f[i].get('wait_cnt', 0)} for {s.f[i].get('wait_val', 0)}, {s.f[i].get('wait2_cnt', 0)} for {s.f[i].get('wait2_val', 0)})" for i in sorted(set(first))))
             return False
         if got: s.bad(None, f"choices of the records {[k for k, _ in got]} belong to no eng_layer")
         return True
@@ -271,7 +295,8 @@ class Check:
                     k = next((k for k, (_, x) in enumerate(line) if x >= v), None)
                     if v == 0: s.bad(i, f"waits for counter {c} to be 0: that is no wait"); continue
                     if k is None: s.bad(i, f"waits for {v} at counter {c}, it only gets {line[-1][1] if line else 0}"); continue
-                    if line[k][1] != v: s.bad(i, f"waits for {v} at counter {c}; that lies inside the sum of record {line[k][0]} ({line[k - 1][1] if k else 0} to {line[k][1]})")
+                    if line[k][1] != v: s.bad(i,
+                            f"waits for {v} at counter {c}; that lies inside the sum of record {line[k][0]} ({line[k - 1][1] if k else 0} to {line[k][1]})")
                     deps[i] |= {r for r, _ in line[:k + 1]}
                     waited.setdefault((p, c), {}).setdefault(k + 1, i)
                     grow = line[-1][1] & 0xFFFF
@@ -285,7 +310,8 @@ class Check:
                 if place[d] >= place[i]: s.bad(i, f"needs record {d}, which ends later")
                 b |= s.before[d] | 1 << d
                 c |= s.read[d]
-            for d in s.feeds.get(i, ()): b |= s.before[d]; c |= s.read[d] | 1 << d      # choices that have arrived say that their record has read its logits, not that it is done: it also writes to memory
+            # choices that have arrived say that their record has read its logits, not that it is done: it also writes to memory
+            for d in s.feeds.get(i, ()): b |= s.before[d]; c |= s.read[d] | 1 << d
             s.before[i], s.read[i] = b, b | c
         for (p, c), ks in waited.items():
             line = s.sums[p, c]
@@ -297,9 +323,11 @@ class Check:
                         break
         s.window(waited)
         groups = [(i, s.feeds[i]) for i in s.order if i in s.feeds]
-        for (i, a), (j, b) in zip(groups, groups[1:]):                  # choices carry no layer: those of the next one may come only when all of this one are there
+        # choices carry no layer: those of the next one may come only when all of this one are there
+        for (i, a), (j, b) in zip(groups, groups[1:]):
             for r in b:
-                if any(not s.before[r] >> q & 1 for q in a): s.bad(r, f"its choices may reach the engine before those of record {a[0]}, which belong to an earlier eng_layer"); break
+                if any(not s.before[r] >> q & 1 for q in a): s.bad(r,
+                        f"its choices may reach the engine before those of record {a[0]}, which belong to an earlier eng_layer"); break
         # the end of the step
         end = [p for p in range(len(s.parts)) if s.cls[p] == "ctl"][0]
         c, v = t.end
@@ -311,15 +339,18 @@ class Check:
         s.care(end)
         for i, e in enumerate(t.entries):                               # patches that are no waits
             rest = [(w, m) for w, m in e["patches"] if w not in ("wait_val", "wait2_val")]
-            want = [("step", 1)] if s.kind[i] == "eng_layer" else [((7 + U.PROG["sample"].index("step"), 0), 1)] if s.kind[i] == "vec_run" and U.PROG_AT[s.f[i]["prog"]] == "sample" else []
+            want = [("step", 1)] if s.kind[i] == "eng_layer" else [((7 + U.PROG["sample"].index("step"), 0),
+                    1)] if s.kind[i] == "vec_run" and U.PROG_AT[s.f[i]["prog"]] == "sample" else []
             if rest != want: s.bad(i, f"patches {rest}, it needs {want}")
             first = 0 if not want else s.f[i]["step"] if s.kind[i] == "eng_layer" else U.unpack_args(s.f[i])[4]["step"]
             if first: s.bad(i, f"names step {first} in the first step, the controller counts from 0")
 
-    def soonest(s, i): return 0                                         # cycles from the begin of the step before which record i cannot start; tables of the small die know no times
+    # cycles from the begin of the step before which record i cannot start; tables of the small die know no times
+    def soonest(s, i): return 0
 
     def care(s, ctl):
-        """the time in which nothing reads the flash, and what the head promises for the care of worn blocks (sw/ctl/care.c, play.c). A page 0 needs an erase and a program in one piece, and the program only starts a page that ends inside the window"""
+        """the time in which nothing reads the flash, and what the head promises for the care of worn blocks (sw/ctl/care.c, play.c). A page 0 needs an erase
+        and a program in one piece, and the program only starts a page that ends inside the window"""
         t, z, page0 = s.t, s.z, 64 * (s.z.erase + s.z.prog)
         quiet, window, lead, word, pause, may_wait = (int(s.words[k]) for k in (3, 4, 5, 11, 20, 21))
         if not (quiet or window or lead or word or pause or may_wait): return
@@ -329,20 +360,25 @@ class Check:
         if t.care is None: s.bad(None, "the head speaks of a window, the maker has named no time after the last read (Table.care)"); return
         c, v = quiet & 63, quiet >> 16
         line = s.sums.get((ctl, c), [])
-        if not line or line[-1][1] != v: s.bad(None, f"the head opens the window after {v} at counter {c} of the controller, a step brings {line[-1][1] if line else 0}")
+        if not line or line[-1][1] != v: s.bad(None,
+                f"the head opens the window after {v} at counter {c} of the controller, a step brings {line[-1][1] if line else 0}")
         done = 0
         for r, _ in line: done |= s.before[r] | 1 << r
         for i in read:
             if not done >> i & 1: s.bad(i, "may still read the flash when its window opens"); break
         for first in {s.t.entries[i]["queue"]: i for i in reversed(read)}.values():      # the others stand behind it in the queue of the engine
-            if s.soonest(first) < lead: s.bad(first, f"may read the flash {ms(s.soonest(first))} after the begin of a step, the head promises LEAD = {ms(lead)}")
+            if s.soonest(first) < lead: s.bad(first,
+                    f"may read the flash {ms(s.soonest(first))} after the begin of a step, the head promises LEAD = {ms(lead)}")
         if pause and pause <= lead: s.bad(None, f"a pause of {ms(pause)} does nothing, LEAD is {ms(lead)}")
         if window < page0: s.bad(None, f"WINDOW = {ms(window)}: page 0 of a block needs an erase and a program, {ms(page0)}, so no block is ever written again")
-        if window != t.care["tail"] + (pause or lead): s.bad(None, f"WINDOW = {ms(window)} is not the time from the last read to the end of the step, {ms(t.care['tail'])}, and then the {'pause' if pause else 'lead'}, {ms(pause or lead)}")
-        if lead < page0 and (pause <= lead or may_wait): s.bad(None, f"LEAD = {ms(lead)} is shorter than an erase and a program, {ms(page0)}: a page that is under way when a step begins ends after its first read, and its plane answers late. Then no step may begin before the window is over: PAUSE above LEAD, and no block that may wait")
+        if window != t.care["tail"] + (pause or lead): s.bad(None,
+                f"WINDOW = {ms(window)} is not the time from the last read to the end of the step, {ms(t.care['tail'])}, and then the {'pause' if pause else 'lead'}, {ms(pause or lead)}")
+        if lead < page0 and (pause <= lead or may_wait): s.bad(None,
+                f"LEAD = {ms(lead)} is shorter than an erase and a program, {ms(page0)}: a page that is under way when a step begins ends after its first read, and its plane answers late. Then no step may begin before the window is over: PAUSE above LEAD, and no block that may wait")
 
     def window(s, waited):
-        """counters and values have 16 bits, a node looks at the sign of the difference: while a record waits, its counter may be less than 32,768 steps behind or ahead"""
+        """counters and values have 16 bits, a node looks at the sign of the difference: while a record waits, its counter may be less than 32,768 steps behind
+        or ahead"""
         late, s.far = {}, 0
         for (p, c), ks in waited.items():
             line = s.sums[p, c]
@@ -359,7 +395,8 @@ class Check:
                     low = sum(n for r, n in amount.items() if late[p, i] >> r & 1)
                     high = sum(n for r, n in amount.items() if not s.before[r] >> i & 1)
                     s.far = max(s.far, f[b] - low, high - f[b])
-                    if f[b] - low >= s.WINDOW or high - f[b] >= s.WINDOW: s.bad(i, f"counter {c} may stand at {low} to {high} while this record waits for {f[b]}: 16 bits cannot tell the difference")
+                    if f[b] - low >= s.WINDOW or high - f[b] >= s.WINDOW: s.bad(i,
+                            f"counter {c} may stand at {low} to {high} while this record waits for {f[b]}: 16 bits cannot tell the difference")
 
     # ------------------------------------------------------------------------------------------------------- (4) reads and writes of a record
     def halves(s): return [(d, h) for d in range(s.z.D) for h in range(s.z.H)]
@@ -385,7 +422,8 @@ class Check:
             out.append(Access("weights", m, f["base"] + mi * f["bstep"] * BLOCK, outs * beats, fmt="e4m3", names="w_", layer=True))
             if not f["keep"]: out.append(Access("operands", d * z.H + ht, f["xbase"] + v * f["xstep"] + fs[:, None] * f["xshare"], beats, v, who, "e4m3"))
             for dd in range(z.D) if f["both"] else [None]:
-                out.append(Access("results", (dt if dd is None else dd) * z.H + ht, f["dest"] + v * f["tstep"] + fs[:, None] * f["lstep"], n1, v, who, "e4m3" if f["e4"] else "bf16", write=True, whole=True))
+                out.append(Access("results", (dt if dd is None else dd) * z.H + ht, f["dest"] + v * f["tstep"] + fs[:, None] * f["lstep"], n1, v, who,
+                        "e4m3" if f["e4"] else "bf16", write=True, whole=True))
         return out
 
     @staticmethod
@@ -401,7 +439,8 @@ class Check:
         return next((r for r in s.memo["uses"][i] if s.start(r) <= a < s.start(r) + r["units"]), None)
 
     def cuts(s):
-        """a matrix lies in memory once, cut for one shape: every record that reads it must have this shape, whatever its wave; its operands and results must belong to the slice and the groups of these weights"""
+        """a matrix lies in memory once, cut for one shape: every record that reads it must have this shape, whatever its wave; its operands and results must
+        belong to the slice and the groups of these weights"""
         z, ws = s.z, sorted((r for r in s.t.plan if r["name"].startswith("w_")), key=lambda r: r["base"])
         at = [r["base"] for r in ws]
         for i, f in enumerate(s.f):
@@ -425,7 +464,8 @@ class Check:
         if x is None or y is None: return                               # told by the map
         sl, hh = divmod(k, w["turns"])
         want = sl * w["beats"] + (hh * w["F"] * f["xshare"] if w["groups"] > 1 else 0)
-        if f["xshare"] != (x["step"] // w["groups"] if w["groups"] > 1 else 0): s.bad(i, f"steps by {f['xshare']} units from group to group, {x['name']} has {w['groups']} groups in {x['step']} units")
+        if f["xshare"] != (x["step"] // w["groups"] if w["groups"] > 1 else 0): s.bad(i,
+                f"steps by {f['xshare']} units from group to group, {x['name']} has {w['groups']} groups in {x['step']} units")
         if x.get("pieces", 1) > 1 and not x.get("inside"): s.bad(i, f"its operands {x['name']} lie in {x['pieces']} slices that nobody has added")
         if f["e4"] and w["slices"] > 1: s.bad(i, "slices of a matrix are added in BF16, its results are E4M3")
         if f["xbase"] - x["base"] != want: s.bad(i, f"operands from unit {f['xbase'] - x['base']} of a line on, slice {sl} needs {want}")
@@ -452,7 +492,9 @@ class Check:
                     ks += [(span * z.lines + int(z.line(d, ch["rho"] * (f["q1"] + 1) + k)), v[0], who) for k in range(int(ch["tau"][on][0]) + 1)]
             if not qs: continue
             x = lambda q: np.array(q, np.int64).T
-            for what, q, n, fmt, k in (("queries", qs, f["beats1"] + 1, "e4m3", dict(names="query")), ("list", ls, ceil(f["top"] * 8, 64), "items", dict(names="lists", layer=True)), ("results", os, vb, "e4m3" if f["e4"] else "bf16", dict(names="o", write=True, whole=True))):
+            for what, q, n, fmt, k in (("queries", qs, f["beats1"] + 1, "e4m3", dict(names="query")),
+                    ("list", ls, ceil(f["top"] * 8, 64), "items", dict(names="lists", layer=True)),
+                    ("results", os, vb, "e4m3" if f["e4"] else "bf16", dict(names="o", write=True, whole=True))):
                 a, v, who = x(q)
                 out.append(Access(what, m, a, n, v, who, fmt, **k))
             a, v, who = x(ks)
@@ -478,9 +520,11 @@ class Check:
         who, die = np.repeat([w for _, _, _, w in g], n), np.repeat([d * z.H for d, _, _, _ in g], n)
         R, out = lambda what, base, step, size, fmt, **k: Access(what, m, base + v * step, size, v, who, fmt, **k), []
         small = lambda x, step: x if step < 4 else U.up(x, 4)           # whole words are moved
-        fixed = lambda what, a, size, fmt, names, layer=True: out.append(Access(what, sorted(set(die.tolist())), np.full(len(set(die.tolist())), a), U.up(size, 4), None, None, fmt, names=names, layer=layer))
+        fixed = lambda what, a, size, fmt, names, layer=True: out.append(Access(what, sorted(set(die.tolist())), np.full(len(set(die.tolist())), a),
+                U.up(size, 4), None, None, fmt, names=names, layer=layer))
         def made(what, base, a="", names=None, ok=slice(None)):         # results of tiles: pieces
-            for k in range(c[a + "pieces"]): out.append(Access(what, m[ok], (base + k * c[a + "lstep"] + v * c[a + "tstep"])[ok], small(ceil(c[a + "outs"] * 2, 64), c[a + "tstep"]), v[ok], who[ok], "bf16", names=names))
+            for k in range(c[a + "pieces"]): out.append(Access(what, m[ok], (base + k * c[a + "lstep"] + v * c[a + "tstep"])[ok],
+                    small(ceil(c[a + "outs"] * 2, 64), c[a + "tstep"]), v[ok], who[ok], "bf16", names=names))
         D = c.get("D", 0)
         fixed("parameters", s.par_at(i), 4, None, "par", False)
         if prog == "embed":
@@ -488,6 +532,7 @@ class Check:
             fixed("embeddings", at["table"], t.V * c["tstep"], "bf16", "embed", False)
             out.append(R("residual", at["out"], c["rstep"], c["rstep"], "bf16", write=True, whole=True, names="r"))
             if D != t.D or c["tstep"] != ceil(2 * D, 64): s.bad(i, "wrong size of an embedding")
+            if c["q"] != t.q: s.bad(i, "another number of tokens per request than the model")
         elif prog == "forward":
             out.append(R("residual", at["r"], c["rstep"], ceil(2 * D, 64), "bf16", names="r"))
             fixed("gains", at["gain"], ceil(2 * D, 64), "fp16", "gain_")
@@ -524,7 +569,9 @@ class Check:
             made("logits", at["logits"], names="y_router")
             fixed("bias", at["bias"], ceil(4 * c["experts"], 64), "s24", "bias")
             out.append(R("choices", at["choices"], c["cstep"], c["cstep"], "cho", write=True, whole=True, names="choices"))
-            if (c["experts"], c["k"]) != (t.model["moe"]["experts"], t.model["moe"]["choices"]) or c["pieces"] * c["outs"] < c["experts"]: s.bad(i, "other experts or choices than the model")
+            if (c["experts"], c["k"]) != (t.model["moe"]["experts"], t.model["moe"]["choices"]) or c["pieces"] * c["outs"] < c["experts"]: s.bad(i,
+                    "other experts or choices than the model")
+            if c["q"] != t.q: s.bad(i, "another number of tokens per request than the model")
         elif prog == "sample":
             made("logits", at["logits"], names="y_head")
             fixed("token numbers", at["numbers"], ceil(z.tokens * 4, 64), "u32", "numbers", False)
@@ -533,17 +580,20 @@ class Check:
 
     def eng_layer(s, i, f):
         z, t, c = s.z, s.t, s.t.consts
-        T = np.concatenate([z.token(h, first + np.arange(1 << z.low)) for r in s.feeds[i] for d in range(z.D) for v in range(z.vecs) for h, first in U.groups_of(z, U.unpack_args(s.f[r])[1], d, v)])
+        T = np.concatenate([z.token(h, first + np.arange(1 << z.low)) for r in s.feeds[i] for d in range(z.D) for v in range(z.vecs) for h,
+                first in U.groups_of(z, U.unpack_args(s.f[r])[1], d, v)])
         d, h, v = z.cut(T)
         S, l = z.D * z.H, t.entries[i].get("layer")
-        out = [Access("sums", d * z.H + h, f["sbase"] + v * f["sstep"] + k * f["kstep"], U.up(ceil(t.D, 32), 4), v, np.full(len(v), k), "bf16", write=True, whole=True, names="sums") for k in range(S)]
+        out = [Access("sums", d * z.H + h, f["sbase"] + v * f["sstep"] + k * f["kstep"], U.up(ceil(t.D, 32), 4), v, np.full(len(v), k), "bf16", write=True,
+                whole=True, names="sums") for k in range(S)]
         A = s.act_step()
         a = f["abase"] + T * A
         if a.max() + A > z.act_words: raise ValueError(f"activations up to word {a.max() + A}, the store has {z.act_words}")
         out.append(Access("activations", 0, a, ceil(t.D, 128) * (1 + c.get("digits", 0)), None, T, "act"))
         pages, beats = c["nf"] * sum(t.shape_e["pages"]), c["nr"] * sum(t.shape_e["beats"])
         at = s.with_experts(l)                                          # only layers with experts have pages
-        if l is not None and (f["page"] != at * pages or f["res"] != z.ring_words + at * beats): s.bad(i, f"pages from {f['page']} and residents from {f['res']}, layer {l} lies at {at * pages} and {z.ring_words + at * beats}")
+        if l is not None and (f["page"] != at * pages or f["res"] != z.ring_words + at * beats): s.bad(i,
+                f"pages from {f['page']} and residents from {f['res']}, layer {l} lies at {at * pages} and {z.ring_words + at * beats}")
         if f["res"] + beats > t.border * 16 - z.store_words: s.bad(i, "residents reach into the store of down results")
         if f["layer"] != l: s.bad(i, "wrong label for the layer")
         if len(set(T.tolist())) != len(T): s.bad(i, "a token comes from two records")
@@ -585,7 +635,9 @@ class Check:
         where = lambda ok: f"half {m[np.flatnonzero(ok)[0]]}, unit {int(a[np.flatnonzero(ok)[0]] + off)}"
         for k in np.flatnonzero(np.bincount(w + 1)) - 1:                # the numbers that occur, without sorting
             if k < 0:
-                if not x.write and (v is None or s.lives(v[w < 0]).any()): s.bad(i, f"{x.what}: {int((w < 0).sum())} units that nobody has written ({name}, {where(w < 0)})"); return        # lines without a request may stay empty: their results count for nobody
+                # lines without a request may stay empty: their results count for nobody
+                if not x.write and (v is None or s.lives(v[w < 0]).any()): s.bad(i,
+                        f"{x.what}: {int((w < 0).sum())} units that nobody has written ({name}, {where(w < 0)})"); return
             elif k == i:
                 s.bad(i, f"{x.what}: {'written twice' if x.write else 'read what the record itself writes'} ({name}, {where(w == k)})"); return
             elif not b >> int(k) & 1:
@@ -609,10 +661,12 @@ class Check:
                 o = np.argsort(word, kind="stable")
                 k, n = np.unique(word[o], return_counts=True)
                 if (n != 4).any(): s.bad(i, f"{x.what}: a word of 256 bytes is written in part ({name})"); return
-                if (who[o].reshape(-1, 4) != who[o].reshape(-1, 4)[:, :1]).any(): s.bad(i, f"{x.what}: a word of 256 bytes is written by several nodes ({name})"); return
+                if (who[o].reshape(-1, 4) != who[o].reshape(-1, 4)[:, :1]).any(): s.bad(i,
+                        f"{x.what}: a word of 256 bytes is written by several nodes ({name})"); return
             map_.w[m, a] = i
             free = np.tile(np.isin(np.arange(x.n), x.gap), len(x.a)) if v is None else np.tile(np.isin(np.arange(x.n), x.gap), len(x.a)) | ~s.lives(v) | ~own
-            map_.r[m, a] = free * map_.id(frozenset([i]))               # gaps and lines without a request: nobody need read them, they count as read by the writer
+            # gaps and lines without a request: nobody need read them, they count as read by the writer
+            map_.r[m, a] = free * map_.id(frozenset([i]))
         else:
             new = np.zeros(ids_[-1] + 1, np.int32)
             new[ids_] = [map_.id(map_.sets[q] | {i}) for q in ids_]
@@ -673,8 +727,10 @@ class Check:
             if r is None or (x, y) not in reached: continue
             ask[h, r[0]] = ask.get((h, r[0]), 0) + 1
             words[int(r[2][0]) >> z.lg] = words.get(int(r[2][0]) >> z.lg, 0) + 1
-        if any(n != U.rects_at_work(z, f) for n in ask.values()): s.bad(i, f"weights are asked for by {sorted(set(ask.values()))} tiles, the port waits for {U.rects_at_work(z, f)}")
-        if f["xshare"] == 0 and any(n != z.H * gx * gy for n in words.values()): s.bad(i, f"operands are asked for by {sorted(set(words.values()))} tiles, the port waits for {z.H * gx * gy}")
+        if any(n != U.rects_at_work(z, f) for n in ask.values()): s.bad(i,
+                f"weights are asked for by {sorted(set(ask.values()))} tiles, the port waits for {U.rects_at_work(z, f)}")
+        if f["xshare"] == 0 and any(n != z.H * gx * gy for n in words.values()): s.bad(i,
+                f"operands are asked for by {sorted(set(words.values()))} tiles, the port waits for {z.H * gx * gy}")
 
     def banks(s):
         """operands that stay in the tile"""
@@ -714,16 +770,33 @@ class Check:
         t, z = s.t, s.z
         w, entries, raw = mktable.decode(z, t.image())
         s.words = w
-        if len(entries) != s.n or any(a["f"] != {**{k: 0 for k in a["f"]}, **b["f"]} or (a["kind"], a["queue"], a["xm"], a["ym"], a["last"]) != (b["kind"], b["queue"], b["xm"], b["ym"], b["last"]) for a, b in zip(entries, t.entries)): s.bad(None, "the image does not hold these records")
+        if len(entries) != s.n or any(a["f"] != {**{k: 0 for k in a["f"]}, **b["f"]}
+                or (a["kind"], a["queue"], a["xm"], a["ym"], a["last"]) != (b["kind"], b["queue"], b["xm"], b["ym"], b["last"]) for a,
+                b in zip(entries, t.entries)): s.bad(None, "the image does not hold these records")
         zero = {}
         for p in t.setup:
             if p.kind == "REG" and p.addr >> 18 & 3 == 1 and (p.addr & 0x3FFFF) * 4 < 256 and p.data == 0:
                 for k in ids(s.reach(p.xm, p.ym)[0]): zero.setdefault(k, set()).add(p.addr & 0x3FFFF)
-        own = s.of("ctl")                                               # at its own node the program looks at END, QUIET and ERROR only, and sets them to 0 itself when it starts a table
+        # at its own node the program looks at END, QUIET and ERROR only, and sets them to 0 itself when it starts a table
+        own = s.of("ctl")
         for i, f in enumerate(s.f):
             e = t.entries[i]
-            for c, xm, ym in ((f.get("wait_cnt", 0), e["xm"], e["ym"]), (f.get("wait2_cnt", 0), e["xm"], e["ym"]), (f.get("add_cnt", 0), f.get("add_xm", 0), f.get("add_ym", 0))):
-                if c and any(c not in zero.get(k, ()) for k in ids(s.reach(xm, ym)[0] & ~own)): s.bad(i, f"counter {c} is not set to 0 before the first step"); return
+            for c, xm, ym in ((f.get("wait_cnt", 0), e["xm"], e["ym"]), (f.get("wait2_cnt", 0), e["xm"], e["ym"]),
+                    (f.get("add_cnt", 0), f.get("add_xm", 0), f.get("add_ym", 0))):
+                if c and any(c not in zero.get(k, ()) for k in ids(s.reach(xm, ym)[0] & ~own)): s.bad(i,
+                        f"counter {c} is not set to 0 before the first step"); return
+        ram = {}                                                        # programs of the vector tiles: cluster -> {byte: word}
+        for p in t.setup:
+            at = (p.addr & 0x3FFFF) * 4 - U.R.REGS["RAM"]
+            if p.kind != "REG" or at < 0: continue
+            if s.reach(p.xm, p.ym)[0] != s.of("vec"): s.bad(None, "a program goes to other nodes than all vector tiles"); return
+            ram.setdefault(at // U.RAM, {})[at % U.RAM] = p.data
+        if ram:
+            if sorted(ram) != list(range(z.clusters)) or any(ram[u] != ram[0] for u in ram): s.bad(None, "not every cluster gets the same programs")
+            else:
+                if sorted(ram[0]) != list(range(0, 4 * len(ram[0]), 4)): s.bad(None, "the programs have gaps")
+                for i, f in enumerate(s.f):
+                    if s.kind[i] == "vec_run" and f["prog"] not in ram[0]: s.bad(i, f"program {U.PROG_AT[f['prog']]} is not loaded"); break
         const = {(p.xm, p.ym): U.unpack_record("eng_const", p.data) for p in t.setup if p.kind == "REC"}
         for h, (x, y) in enumerate(z.engine):
             c = const.get((1 << x, 1 << y))

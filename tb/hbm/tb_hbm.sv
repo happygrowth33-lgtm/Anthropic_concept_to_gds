@@ -17,7 +17,8 @@
 // The reference knows only the request: the words that are due are the bits of its mask, lowest first.
 //
 // With TWIN defined the controller of before (old_ctrl.py) runs beside it on the same requests, with a PHY
-// and models of its own, and every output has to be the same in every cycle (only for k_kind 0).
+// and models of its own, and every output has to be the same in every cycle: from a reset to the first
+// request that does not want all 16 words.
 `default_nettype none
 module tb_hbm
     import hbm_pkg::*, hbm4_pkg::*, hbm4_cfg_pkg::*;
@@ -76,7 +77,7 @@ module tb_hbm
     output logic [63:0][31:0]   r_hist,             // reads of port R by that time, 64 cycles per place, the last one for all above
     output logic [31:0]         k_at,               // next request of the list
     output logic [31:0]         k_left_n,           // requests of the list that are not asked yet
-    output logic [63:0]         n_diff,             // cycles in which old and new controller differ (TWIN)
+    output logic [63:0]         n_diff, n_cmp,      // cycles in which old and new controller differ, and cycles compared (TWIN)
     output logic [31:0]         w_late, r_late, w_late_max, r_late_max,     // words behind the wanted rate
     output logic                idle,               // nothing on its way
     output hbm_stat_t           stat,
@@ -460,9 +461,11 @@ module tb_hbm
     logic [N_PC-1:0][PH-1:0]        o_wd_valid, o_rd_valid;
     logic [N_PC-1:0][PH-1:0][255:0] o_wd_data, o_rd_data;
     logic [31:0]                    o_pin;
+    logic                           t_off, t_go;        // a request for single words has been seen; both controllers work on the same
+    assign t_go = !t_off && !(kr_valid && kr_mask != '1);
     old_hbm_ctrl_ram #(.N_PC(N_PC), .A_W(A_W), .N_SID(HBM4_SID), .WB_LG(WB_LG)) u_old (
-        .clk, .rst_n, .cfg(old_cfg::to_old(cfg)), .hw_valid, .hw_ready(o_hw_ready), .hw_addr, .hw_data, .hr_valid, .hr_ready(o_hr_ready), .hr_addr,
-        .hd_valid(o_hd_valid), .hd_data(o_hd_data), .kr_valid, .kr_ready(o_kr_ready), .kr_addr, .kr_tag, .kd_valid(o_kd_valid), .kd_last(o_kd_last),
+        .clk, .rst_n, .cfg(old_cfg::to_old(cfg)), .hw_valid(hw_valid && t_go), .hw_ready(o_hw_ready), .hw_addr, .hw_data,
+        .hr_valid(hr_valid && t_go), .hr_ready(o_hr_ready), .hr_addr, .hd_valid(o_hd_valid), .hd_data(o_hd_data), .kr_valid(kr_valid && t_go), .kr_ready(o_kr_ready), .kr_addr, .kr_tag, .kd_valid(o_kd_valid), .kd_last(o_kd_last),
         .kd_tag(o_kd_tag), .kd_data(o_kd_data), .ph_nck(o_nck), .ph_col_v(o_col_v), .ph_col_p(o_col_p), .ph_col_wr(o_col_wr), .ph_col_ap(o_col_ap),
         .ph_col_pb(o_col_pb), .ph_col_col(o_col_col), .ph_col_m(o_col_m), .ph_row_v(o_row_v), .ph_row_op(o_op), .ph_row_lane(o_row_lane),
         .ph_row_pb(o_row_pb), .ph_row_row(o_row_row), .ph_wd_v(o_wd_v), .ph_wd(o_wd), .ph_rd_v(o_rd_v), .ph_rd(o_rd), .stat(o_stat));
@@ -491,17 +494,20 @@ module tb_hbm
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            n_diff    = '0;
+            {n_diff, n_cmp} = '0;
             o_kd_word <= '0;
+            t_off     <= 1'b0;
         end else begin
             if (o_kd_valid) o_kd_word <= o_kd_word + 1'b1;
-            if (same != '1) begin
+            if (!t_go) t_off <= 1'b1;
+            else       n_cmp = n_cmp + 1;
+            if (t_go && same != '1) begin
                 if (n_diff < 5) $fdisplay(32'h8000_0002, "tb_hbm: old and new differ in cycle %0d, groups %b (ready, valid, hd, kd, word, commands, col, row, wd, stat from the right)", now, ~same);
                 n_diff = n_diff + 1;
             end
         end
 `else
-    assign n_diff = '0;
+    assign {n_diff, n_cmp} = '0;
 `endif
 endmodule
 `default_nettype wire

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Time of a table at product size, record by record.
 
-  python tools/soc/table_time.py minimax-m4 --context 114400 --waves 2 [--layer 6] [--list]        length of the gap before the experts of a layer, time of the layer, what the time is made of
+  python tools/soc/table_time.py minimax-m4 --context 114400 --waves 2 [--layer 6] [--list]        length of the gap before the experts of a layer, time of the
+      layer, what the time is made of
 
-What a record costs comes from its own fields and its parameter block, never from the model file: cycles of the tiles, bytes from and to HBM, over the bridge, into the vector tiles, packets of activations. The records are played with the queues of the nodes
-(in order, 4 and 16 places), the two operand banks, the counters of the table, one record per 0.3 us from the controller. Bandwidths are shared as in the time model (studies/soc_arch/play.py, play_core.c), whose numbers stand in H; there a step of
+What a record costs comes from its own fields and its parameter block, never from the model file: cycles of the tiles, bytes from and to HBM, over the bridge,
+into the vector tiles, packets of activations. The records are played with the queues of the nodes
+(in order, 4 and 16 places), the two operand banks, the counters of the table, one record per 0.3 us from the controller. Bandwidths are shared as in the time
+model (studies/soc_arch/play.py, play_core.c), whose numbers stand in H; there a step of
 the chain is played as a whole and may overtake steps of other waves, here a record starts when the ones before it in its queue have started."""
 import argparse
 import math
@@ -19,9 +22,12 @@ import mkchip                                                           # noqa: 
 import rules as U                                                       # noqa: E402
 from mkchip import mf                                                   # noqa: E402
 
-H = dict(eff=.95, hbm=.97, lat=.8, link=236e3, lanes=16, norm=64, write=4.096e6, row6=2.048e6, vout=4.096e6, act=1e3, record=.3, RD=12.8e6, WR=16.384e6, L=192e3 * 64)
-# eff: share of the cycles of a tile that count; lat: us from the end of a record to the start of what waits for it; link: bytes per us and direction; lanes, norm: steps with 32 bits and numbers through norm_rope_q8 per ns and cluster;
-# write: bytes per us that all ports take from the nodes (64 GB/s each); row6, vout: bytes per us into and out of all vector tiles; act: packets of activations per us (every engine takes one per ns); RD, WR, L: HBM reads, writes, flash links, bytes per us
+H = dict(eff=.95, hbm=.97, lat=.8, link=236e3, lanes=16, norm=64, write=4.096e6, row6=2.048e6, vout=4.096e6, act=1e3, record=.3, RD=12.8e6, WR=16.384e6,
+        L=192e3 * 64)
+# eff: share of the cycles of a tile that count; lat: us from the end of a record to the start of what waits for it; link: bytes per us and direction; lanes,
+# norm: steps with 32 bits and numbers through norm_rope_q8 per ns and cluster;
+# write: bytes per us that all ports take from the nodes (64 GB/s each); row6, vout: bytes per us into and out of all vector tiles; act: packets of activations
+# per us (every engine takes one per ns); RD, WR, L: HBM reads, writes, flash links, bytes per us
 KINDS = ("hbm", "link", "write", "vin", "vout", "act")
 
 
@@ -80,12 +86,15 @@ def cost(t, i, W=None):
         if f["limlg"]: keys = min(keys, 1 << f["limlg"])
         per = max(Tq * Hd * beats, z.rows * beats, Tq * bank / 2 / (1 << f["unit"]))
         cyc = max(1, ceil(keys, P * bank)) * per
-        read = len(set((n[on] // P // Tg).tolist())) * z.H * dies * keys * beats * 64 * (.5625 if f["kconv"] == 1 else .53125) * (len(set((n[on] // P % Tg).tolist())) if Tg > 1 else 1) * min(1, z.tiles / (P * Tg))
+        read = len(set((n[on] // P // Tg).tolist())) * z.H * dies * keys * beats * 64 * (.5625 if f["kconv"] == 1
+                else .53125) * (len(set((n[on] // P % Tg).tolist())) if Tg > 1 else 1) * min(1, z.tiles / (P * Tg))
         lists = int(on.sum()) * z.H * dies * Tq * (f["k1"] + 1) * 8
-        return dict(load=(load, 0), work=(cyc / 1e3 / H["eff"], dict(hbm=read + int(on.sum()) * z.H * dies * Tq * Hd * beats * 64 + lists * wr, write=lists)), tiles=bits(on))
+        return dict(load=(load, 0), work=(cyc / 1e3 / H["eff"], dict(hbm=read + int(on.sum()) * z.H * dies * Tq * Hd * beats * 64 + lists * wr, write=lists)),
+                tiles=bits(on))
     if k == "vec_run":
         prog, tok, flags, par, _ = U.unpack_args(f)
-        lines = [[h, v0 + k] for h, v0 in U.groups_of(z, (*tok[:2], 0, 1) if flags & U.FLAG["single"] else tok, 0, 0) for k in range(1 << z.low)]      # tokens on the first vector tile, the others have as many or fewer
+        # tokens on the first vector tile, the others have as many or fewer
+        lines = [[h, v0 + k] for h, v0 in U.groups_of(z, (*tok[:2], 0, 1) if flags & U.FLAG["single"] else tok, 0, 0) for k in range(1 << z.low)]
         live = [1 for h, v in lines if int(z.slot(v)) // t.q in t.alive]
         mine = ceil(len(live) - tok[2], tok[3]) if flags & U.FLAG["single"] else len(live)
         x = streams(t, prog, par)
@@ -99,7 +108,8 @@ def cost(t, i, W=None):
             else: rd += b
         n = mine * z.vecs * dies                                        # tokens of this record in the package
         us = mine * max(x["steps"] / H["lanes"], x["nums"] / H["norm"], rd / 256, wt / 256) / 1e3
-        return dict(load=(0, 0), work=(us, dict(hbm=n * (rd + wt * wr), link=n / dies * far, write=n * wt, vin=n * rd, vout=n * wt, act=n * x["act"])), tiles=0, unit=f["unit"])
+        return dict(load=(0, 0), work=(us, dict(hbm=n * (rd + wt * wr), link=n / dies * far, write=n * wt, vin=n * rd, vout=n * wt, act=n * x["act"])), tiles=0,
+                unit=f["unit"])
     return dict(load=(0, 0), work=(0, {}), tiles=0)
 
 
@@ -129,7 +139,8 @@ def share(flows, k, total):
 
 
 def play(t, records, k=0.0, cap=0.0, order=True, trace=None):
-    """plays these records, whose first ones wait for nothing any more at time 0 (lat later). k: share of HBM that reads of the nodes get for sure, cap: bytes that the ring may take meanwhile. order = False: a record of a vector or attention tile may overtake others in its queue.
+    """plays these records, whose first ones wait for nothing any more at time 0 (lat later). k: share of HBM that reads of the nodes get for sure, cap: bytes
+    that the ring may take meanwhile. order = False: a record of a vector or attention tile may overtake others in its queue.
     -> us, bytes in the ring, {resource: us in use}, [(record, start, end)]"""
     z, E = t.die, t.entries
     C = {i: cost(t, i) for i in records}
@@ -153,7 +164,8 @@ def play(t, records, k=0.0, cap=0.0, order=True, trace=None):
     flows, used, stamp = [], dict.fromkeys(("tile", "vec", *KINDS), 0.0), []
     next_send = 0.0
     busy_unit = {}                                                      # cluster -> record
-    bank = {p: dict(load=None, ready=[], work=None) for p in range(len(parts))}      # per part of the tiles: record that loads, records loaded, record that works
+    # per part of the tiles: record that loads, records loaded, record that works
+    bank = {p: dict(load=None, ready=[], work=None) for p in range(len(parts))}
     loaded = {}
     left_v = {}
     ok = lambda i: all(r in ends and ends[r] + H["lat"] <= clock + 1e-9 for r in deps[i]) and (deps[i] or clock >= H["lat"] - 1e-9)
@@ -182,10 +194,12 @@ def play(t, records, k=0.0, cap=0.0, order=True, trace=None):
                     us, n = C[i]["load"]
                     if us > 0 or n > 0:
                         b["load"] = i
-                        flows.append(dict(what=("load", i, p), us=us, left=dict(hbm=n * bin(parts[p] & C[i]["tiles"]).count("1") / bin(C[i]["tiles"]).count("1"))))
+                        flows.append(dict(what=("load", i, p), us=us,
+                                left=dict(hbm=n * bin(parts[p] & C[i]["tiles"]).count("1") / bin(C[i]["tiles"]).count("1"))))
                     else: b["ready"].append(i)
                     moved = True
-            for i in sorted({b["ready"][0] for b in bank.values() if b["ready"]}):      # a record works when all its tiles are ready: they read the weights together
+            # a record works when all its tiles are ready: they read the weights together
+            for i in sorted({b["ready"][0] for b in bank.values() if b["ready"]}):
                 if all(bank[p]["ready"] and bank[p]["ready"][0] == i and bank[p]["work"] is None for p in active[i]):
                     for p in active[i]: bank[p]["ready"].pop(0); bank[p]["work"] = i
                     flows.append(dict(what=("work", i, None), us=C[i]["work"][0], left=dict(C[i]["work"][1])))
@@ -205,7 +219,8 @@ def play(t, records, k=0.0, cap=0.0, order=True, trace=None):
         RD, WR = H["RD"] * H["hbm"], H["WR"] * H["hbm"]
         rate["hbm"] = share(flows, "hbm", RD * max(k, 1 - fill / WR))
         if fill: fill = min(H["L"], WR * max(0.0, 1 - sum(rate["hbm"].values()) / RD))
-        for r, total in (("link", H["link"]), ("write", H["write"]), ("vin", H["row6"]), ("vout", H["vout"]), ("act", H["act"])): rate[r] = share(flows, r, total)
+        for r, total in (("link", H["link"]), ("write", H["write"]), ("vin", H["row6"]), ("vout", H["vout"]), ("act", H["act"])): rate[r] = share(flows, r,
+                total)
         d = math.inf
         for j, f in enumerate(flows):
             if f["us"] > 1e-9: d = min(d, f["us"])
@@ -242,7 +257,8 @@ def play(t, records, k=0.0, cap=0.0, order=True, trace=None):
 
 
 def prepare(t):
-    """who waits for whom, from the counters: t.deps_of[record] = the records whose ADDs bring the counters of its nodes to the values it waits for; t.alive = numbers of the requests that live"""
+    """who waits for whom, from the counters: t.deps_of[record] = the records whose ADDs bring the counters of its nodes to the values it waits for; t.alive =
+    numbers of the requests that live"""
     import bisect
     z, E = t.die, t.entries
     t.alive = {r for a, n in t.first for r in range(a, a + n)}
@@ -274,10 +290,13 @@ def prepare(t):
 
 
 def soonest(t, records):
-    """us from the begin of a step before which a record that waits for all of `records` cannot start, however fast everything else is. Three things count: what a record waits for; a tile works on one record after the other in the order of the table;
-    the bytes of all records that must be done over the pins of HBM and over the bridge. Without the 0.8 us per step and the losses of the time model, so it is never too long. prepare() first."""
+    """us from the begin of a step before which a record that waits for all of `records` cannot start, however fast everything else is. Three things count: what
+    a record waits for; a tile works on one record after the other in the order of the table;
+    the bytes of all records that must be done over the pins of HBM and over the bridge. Without the 0.8 us per step and the losses of the time model, so it is
+    never too long. prepare() first."""
     if not hasattr(t, "early"): t.early, t.busy = [], [0.0] * t.die.tiles
-    E, busy = t.early, t.busy                                           # E[i]: earliest end of record i, records that are done then (bits), bytes of HBM and of the bridge; busy: earliest end of the last record of every tile
+    # E[i]: earliest end of record i, records that are done then (bits), bytes of HBM and of the bridge; busy: earliest end of the last record of every tile
+    E, busy = t.early, t.busy
     if not hasattr(t, "bytes_"): t.bytes_ = []
     for i in range(len(E), max(records) + 1):
         d = t.deps_of[i] if U.CLASS[t.entries[i]["kind"]] != "eng" else []      # records of the engine are sent early and wait in their own queue
@@ -310,7 +329,8 @@ def chain_of(t, layer):
     out = []
     for i, e in enumerate(t.entries):
         if e["layer"] != layer or e["kind"] == "eng_layer": continue
-        if any(b in ("w_shared", "w_shared_d") for b in [weights(t, i)]) or e["kind"] == "vec_run" and U.PROG_AT[e["f"]["prog"]] == "gated" and "shared" in t.ops[t.kinds[layer]]["matrix"][-1]["n"] + "".join(m["n"] for m in t.ops[t.kinds[layer]]["matrix"]): continue
+        if any(b in ("w_shared", "w_shared_d")
+                for b in [weights(t, i)]) or e["kind"] == "vec_run" and U.PROG_AT[e["f"]["prog"]] == "gated" and "shared" in t.ops[t.kinds[layer]]["matrix"][-1]["n"] + "".join(m["n"] for m in t.ops[t.kinds[layer]]["matrix"]): continue
         out.append(i)
     return out
 
@@ -339,7 +359,8 @@ def main():
     t = prepare(mkchip.make(a.model, a.context, a.waves, a.layer + 1, low_end=a.low_end))
     r = chain_of(t, a.layer)
     us, x, used, stamp = play(t, r, k=a.share, order=not a.free)
-    print(f"{a.model}, {a.context} tokens, {len(t.waves)} waves, layer {a.layer} ({t.kinds[a.layer]}): {len(r)} records before the experts, {us:.1f} us;", ", ".join(f"{k} {v:.0f}" for k, v in used.items()), "us in use")
+    print(f"{a.model}, {a.context} tokens, {len(t.waves)} waves, layer {a.layer} ({t.kinds[a.layer]}): {len(r)} records before the experts, {us:.1f} us;",
+            ", ".join(f"{k} {v:.0f}" for k, v in used.items()), "us in use")
     name = lambda i: U.PROG_AT[t.entries[i]["f"]["prog"]] if t.entries[i]["kind"] == "vec_run" else (weights(t, i) or t.entries[i]["kind"])
     if a.short:
         steps = {}
@@ -348,7 +369,8 @@ def main():
             g[0], g[1], g[3] = min(g[0], s), max(g[1], e), g[3] + 1
             g[4] += cost(t, i)["work"][0]; g[5] += cost(t, i)["work"][1].get("hbm", 0) + cost(t, i)["load"][1]
             if name(i) not in g[2]: g[2].append(name(i))
-        for (w, _), g in sorted(steps.items(), key=lambda x: x[1][0]): print(f"  w{w} {g[0]:8.1f} to {g[1]:8.1f} = {g[1] - g[0]:6.1f} us  {g[3]:3d} records, work {g[4]:7.1f} us, HBM {g[5] / 1e6:7.1f} MB  {', '.join(g[2])}")
+        for (w, _), g in sorted(steps.items(),
+                key=lambda x: x[1][0]): print(f"  w{w} {g[0]:8.1f} to {g[1]:8.1f} = {g[1] - g[0]:6.1f} us  {g[3]:3d} records, work {g[4]:7.1f} us, HBM {g[5] / 1e6:7.1f} MB  {', '.join(g[2])}")
     if a.list:
         for i, s, e in sorted(stamp, key=lambda y: y[1]):
             f = t.entries[i]

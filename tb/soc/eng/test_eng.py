@@ -33,14 +33,15 @@ SCENARIOS = {
 
 
 def corner_sums(r, n, hid):
-    """FP32 codes: values of every size, ties of the rounding, the largest numbers, zeros of both signs"""
+    """FP32 codes: values of every size, ties of the rounding, the largest numbers, zeros"""
     x = r.integers(0, 1 << 32, (n, hid), dtype=np.uint32)
     kind = r.integers(0, 8, (n, hid))
     x = np.where(kind < 4, x & 0x80FFFFFF | r.integers(0x30, 0x48, (n, hid)).astype(np.uint32) << 24, x)
     x = np.where(kind == 4, x & 0xFFFF0000 | 0x8000, x)
     x = np.where(kind == 5, x & 0xFFFF0000 | r.choice([0x7FFF, 0x8001, 0, 0xFFFF], (n, hid)).astype(np.uint32), x)
-    x = np.where(kind == 6, r.choice([0, 0x80000000, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F7F8000, 0xFF7F7FFF, 0x00800000, 0x007FFFFF, 0x80000001, 0x3F7FFFFF], (n, hid)).astype(np.uint32), x)
-    return np.where((x >> 23 & 255) == 255, x & 0xBFFFFFFF, x).astype(np.uint32)
+    x = np.where(kind == 6, r.choice([0, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F7F8000, 0xFF7F7FFF, 0x00800000, 0x80800000, 0x00807FFF, 0x3F7FFFFF], (n, hid)).astype(np.uint32), x)
+    x = np.where((x >> 23 & 255) == 255, x & 0xBFFFFFFF, x)
+    return np.where((x >> 23 & 255) == 0, 0, x).astype(np.uint32)       # eng_fadd: zero is always +0, and there is nothing below the smallest normal number
 
 
 class Case:
@@ -190,7 +191,7 @@ class Case:
                 if c.o["wait"] and (ly >= len(opened) or t <= opened[ly]): wrong.append(f"{t}: engine: layer {ly} starts before its counter allows it")
                 if t < c.plus.get("up_at", 0): wrong.append(f"{t}: engine: layer {ly} starts before the links are up")
                 ly += 1
-            elif w == "X": act[int(v[0]), int(v[1])] = int(v[2], 16)
+            elif w == "X": act[int(v[0])] = int(v[1], 16)
             elif w == "C":
                 cho.append(tuple(map(int, v)))
                 if not cho[-1][4]: continue
@@ -216,13 +217,11 @@ class Case:
                 if need - set(got): wrong.append(f"{t}: engine: layer {now} misses the choices of tokens {sorted(need - set(got))[:6]}")
                 for j, T in enumerate(l["T"]):
                     if not l["inside"][j]: continue
-                    for i in range(c.hid_act // 64):
-                        want_x = 0
-                        for q in range(4):
-                            code = l["codes"][j].reshape(-1, 16)[4 * i + q]
-                            want_x |= (int(l["scales"][j][4 * i + q]) << 64 | sum(int(b) << 4 * m for m, b in enumerate(code))) << 72 * q
-                        if act.get((int(T), i)) != want_x:
-                            wrong.append(f"{t}: engine: activations of token {T}, line {i} of layer {now} are " + ("missing" if (int(T), i) not in act else "wrong"))
+                    for i in range(c.hid_act // 128):                   # 128 numbers of 4 bits with eight scales
+                        code, sc = l["codes"][j][128 * i:128 * i + 128].reshape(8, 16), l["scales"][j][8 * i:8 * i + 8]
+                        want_x = sum((int(sc[q]) << 64 | sum(int(b) << 4 * m for m, b in enumerate(code[q]))) << 72 * q for q in range(8))
+                        if act.get(int(T) * 64 + i) != want_x:
+                            wrong.append(f"{t}: engine: activations of token {T}, packet {i} of layer {now} are " + ("missing" if int(T) * 64 + i not in act else "wrong"))
                             break
                 cho, now = [], now + 1
             elif w == "D": done += 1

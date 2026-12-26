@@ -40,6 +40,7 @@ class Layers:
         self.at, self.layer, self.rest = 0, 0, []
         self.pos = order(nf)
         self.passed = np.zeros(nch, int)
+        self.begun = set()                                  # channels that have had tokens
 
     def read(self):
         with open(self.path) as f:
@@ -65,6 +66,10 @@ class Layers:
             if x[0] == "B":
                 raise Fault(f"{t}: channel {v[0]} puts a group of part {v[2]} into the ring, {v[1]} parts ahead of the slowest channel")
             if x[0] == "N":
+                # Before the first tokens the circuit's layer number is 3, and it has two bits: a part of the fourth layer looks like the layer in work and waits for the slowest channel.
+                # That is written down (docs/design/late.md, section 4) and needs four layers among the parts that are known, so layers of less than 32 experts.
+                if v[0] not in self.begun and v[1] // (2 * self.nf) % 4 == 3:
+                    continue
                 raise Fault(f"{t}: channel {v[0]} stands still before part {v[1]} without a reason (its tokens there: {v[2]})")
             if x[0] == "O":
                 q, e, res, tok, last, row, p0, p1, s = v
@@ -102,6 +107,7 @@ class Layers:
             elif x[0] == "E":
                 parts[v[0]].append(t)
             elif x[0] == "T":
+                self.begun.add(v[0])
                 tokens[v[0], v[1]].append((v[2], v[3], v[4], v[5]))
         need(all(q is None for q in now) and free == len(lots), "the layer ends with open lots")
         for e in range(n):
@@ -117,9 +123,10 @@ class Layers:
                 need([g[2:] for g in got] == [w[2:] for w in want] and [g[:2] for g in got] == [w[:2] for w in want] if want else len(got) == 1 and got[0][2:] == (0, 1),
                      f"channel {c}, part {p} (expert {e}, kind {k}): tokens {got} instead of {want}")
         need(not tokens, f"tokens for parts of another layer: {list(tokens)[:4]}")
-        # Parts of the next layers are read ahead, so a channel is at the end of this layer or behind it.
+        # Parts of the next layers are read ahead, so a channel is behind the last part of this layer that somebody wants. A layer may end before parts that nobody wants have come.
         self.passed += [len(p) for p in parts]
-        need((self.passed >= base + 2 * self.nf).all(), f"parts passed by the channels: {self.passed}, needed {base + 2 * self.nf}")
+        last = base + 1 + max((i for (_, e), i in self.pos.items() if per_e[e]), default=-1)
+        need((self.passed >= last).all(), f"parts passed by the channels: {self.passed}, needed {last}")
         self.layer += 1
         live = [sum(tile == 0 for lot in lots for k in range(2) for _, tile, _ in lot["seen"][c][k]) for c in range(self.nch)]
         first = next(int(x[1]) for x in ev if x[0] == "C")

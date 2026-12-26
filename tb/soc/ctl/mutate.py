@@ -82,7 +82,7 @@ PROGRAM = {
     72: ("care.c", "a plane whose program failed is forgotten", "k->redo[plane >> 5] |= bit;", ";", ["virt:failing"]),
     84: ("care.c", "a chunk counts as whole at the second answer, although the DMA may not have named every page", "    } else if (err) {                           // once more", "    } else if (err && !k->again) {              // once more", ["virt:untold"]),
     73: ("care.c", "a new play trusts the buffers of the last one", "k->rd = k->wr;", ";", ["virt:other_buffers"]),
-    74: ("care.c", "both chunks are read into the same buffer", "buffer = room + (chunk & 1) * CHUNK_WORDS", "buffer = room", ["virt:wishes"]),
+    74: ("care.c", "both chunks are read into the same buffer", "buffer = room + (chunk & 1) * CHUNK_WORDS", "buffer = room", ["virt:both_full"]),
     75: ("care.c", "a wish is struck off when its block begins", "        k->on = 1;", "        k->on = 1, k->want[b >> 5] &= ~(1u << (b & 31));", ["virt:refused"]),
     76: ("care.c", "the pages are written beside the stream", "write ? DMA_WRITE | DMA_IN_WINDOW : 0, tag", "write ? DMA_WRITE : 0, tag", ["virt:wishes"]),
     77: ("care.c", "after the first alarm nobody listens for heat any more", "else if (PIN_HEAT(s) != 0xE) PIN_HEAT(s) = 0xE;", "", ["virt:heat"]),

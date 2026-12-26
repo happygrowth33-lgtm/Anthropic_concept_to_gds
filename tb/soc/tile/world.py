@@ -73,7 +73,8 @@ class Entry:
     adds: set = field(default_factory=set)                              # dies that have got the ADD
     ended: int = -1
     first: int = -1                                                     # cycle of the first request
-    late: int = 0                                                       # for idle tiles: until when words that nobody asked for may still come
+    before: list = field(default_factory=list)                          # register writes that go out before this record, when all others have ended
+    strange: int = 0                                                    # words that nobody here asked for and that are still on their way
 
 
 @dataclass
@@ -102,7 +103,7 @@ class World:
         w.xy = me.xy(z)
         w.node = {T.port_node(z, h, p): (h, p) for h in range(z.halves) for p in range(1 << z.port_lg)}
         w.mo, w.so = [], []                                             # heaps: (cycle, number, word)
-        w.no = 0
+        w.no = w.ctl_at = 0
         w.cnt = list(cnt) if cnt else [0] * 64                          # the counters of the tile as they must stand
         w.open = {}                                                     # (half, port) -> fields whose first word has not come
         w.places = {}                                                   # (die or "far", port, place) -> entry: words on their way
@@ -121,15 +122,21 @@ class World:
         for h in range(z.halves):
             for rho in range(64):
                 w.reg_table(h, rho, w.table[rho] if h == me.half else T.Request(base=(rho * 7919 + 13) & 0xFFFFFF, len=rho * 3 + 1, live=1, cap=5))      # the other half gets other numbers: a tile that mixes them up shows
+        w.reg_script += [(4 * c, v) for c, v in enumerate(w.cnt) if v] + [(0, 77)]        # start values of the counters; counter 0 stays 0 whatever is written
         w.g.shuffle(w.reg_script)
         for a in w.reg_script:
-            w._so(0, w.reg_write(*a))
+            w._ctl(0, w.reg_write(*a))
         w.plan_waits()
 
     # -------------------------------------------------------------------------------------------------------------------- words for the tile
     def _so(w, delay, v, act=None):
         w.no += 1
         heapq.heappush(w.so, (w.now + int(delay), w.no, v, act))
+
+    def _ctl(w, delay, v, act=None):
+        """a word of the controller: two words of one sender to one target keep their order (5.4)"""
+        w.ctl_at = max(w.ctl_at, w.now + int(delay))
+        w._so(w.ctl_at - w.now, v, act)
 
     def _mo(w, at, v, act=None):
         w.no += 1
@@ -151,7 +158,7 @@ class World:
         x, y = w.z.ctl
         tag = int(w.g.integers(32))
         w.reads.append((tag, offset, look))
-        w._so(delay, w.to_me("REG", put(ADDR["REG"], offset=offset >> 2, op=0, tag=tag), put(EXTRA["REG"], x=x, y=y, strobe=15)))
+        w._ctl(delay, w.to_me("REG", put(ADDR["REG"], offset=offset >> 2, op=0, tag=tag), put(EXTRA["REG"], x=x, y=y, strobe=15)))
 
     def add(w, delay, counter, value):
         def act():
@@ -172,6 +179,9 @@ class World:
                 miss = 0
             w.todo[e.n] = max(0, miss)
             w.due[c] = w.due[c] + max(0, miss) & 0xFFFF
+            r, (x, y) = e.rec, w.xy
+            if r["add_far"] != 1 and r["add_cnt"] and r["add_xm"] >> x & 1 and r["add_ym"] >> y & 1:        # this record adds to a counter of the tile itself
+                w.due[r["add_cnt"]] = w.due[r["add_cnt"]] + r["add_val"] & 0xFFFF
 
     def open_gate(w, e, delay):
         """the ADDs that this record waits for, in pieces"""
@@ -263,7 +273,7 @@ class World:
             need(g.must <= mask, "a member of the group does not get the word", me, sorted(g.must - mask))
             need(mask <= g.may, "somebody gets words who can have no use for them", me, sorted(mask - g.may))
             need(gidx & g.care == g.gidx & g.care, "wrong number of the group", me, hex(gidx), hex(g.gidx), hex(g.care))
-            k = half, port, gidx
+            k = w.group_key(f)
             need(k not in w.groups, "one group number twice at a time", me, hex(gidx))
             w.groups[k] = f
             if kind == "BLK":
@@ -271,11 +281,14 @@ class World:
             else:                                                       # the same for every tile of the rectangle: the row code comes from the token, not from the tile
                 w.check_group_place(e, half, port, word, place, me)
         if kind == "BLK":
-            need(get(place, ADDR["BLK"], "word") == word & 15, "word in the block of the first answer", me, hex(place))
+            need(not g or not members or get(place, ADDR["BLK"], "word") == word & 15, "word in the block of the first answer", me, hex(place))
             need(bool(lst) == (got[0].what == "list"), "mark `for the list reader`", me, got[0].what)
         # answers
         t = w.now + (int(w.g.integers(w.others[0], w.others[1] + 1)) if members > 1 else 0)
         w.answers(f, max(t, w.now))
+
+    @staticmethod
+    def group_key(f): return ("BLK", f.gidx) if f.kind == "BLK" else (*f.key, f.gidx)       # weights: one number in the whole half, or the tile mixes up two blocks
 
     def check_group_place(w, e, half, port, word, place, me):
         z, m = w.z, e.job.mat
@@ -283,8 +296,7 @@ class World:
         need(lay == (0 if m["beats"] == 1 else 1 if m["beats"] == 2 else 2), "form of the operand words", me, lay)
         r = next((r for r, row in enumerate(m["operands"]) if any(k == (half, port, word) for k, _ in row)), None)
         i = next(i for i, (k, _) in enumerate(m["operands"][r]) if k == (half, port, word))
-        d, h, v = T.split(z, T.token_of_row(z, w.me, e.rec, m["s"], r))
-        code = h << z.lg - z.half | v & (1 << z.lg - z.half) - 1
+        code = T.row_code(z, r)
         need(get(place, ADDR["OPR"], "row") == code and get(place, ADDR["OPR"], "word") == i, "place of operands that several tiles get", me, hex(place), code, i)
 
     def answers(w, f, t):
@@ -314,10 +326,12 @@ class World:
         else:
             lay = get(a, ADDR["OPR"], "lay")
             a += (4 * i << ADDR["OPR"]["word"][0]) if lay == 2 else (4 >> lay) * i << ADDR["OPR"]["row"][0]
-        return w.pack_mo(f.kind, f.key + (f.word + i,), a)
+        return w.pack_mo(f.kind, f.key + (f.word + i,), a, i == 0)
 
-    def pack_mo(w, kind, k, addr):
-        return head(kind, 0, 1 << w.xy[0], 1 << w.xy[1], addr) << MEM_D | int.from_bytes(w.mem.word(k).tobytes(), "little")
+    def pack_mo(w, kind, k, addr, first):
+        """The free field `place` of an answer: {first word of its field, y 5, x 4 of the port}, wish of the designer of the tile, 26 December."""
+        x, y = T.port_node(w.z, *k[:2])
+        return head(kind, 0, 1 << w.xy[0], 1 << w.xy[1], addr, place=int(first) << 9 | y << 4 | x) << MEM_D | int.from_bytes(w.mem.word(k).tobytes(), "little")
 
     def on_hwr(w, v):
         h, data = v >> MEM_D, (v & (1 << MEM_D) - 1).to_bytes(256, "little")
@@ -383,7 +397,6 @@ class World:
     def look_at_end(w, e):
         """A record has ended when everything is stored and all ADDs are out."""
         if e.ended < 0 and w.may_run(e) and len(e.written) == len(e.want) == e.acks and e.adds == e.job.far:
-            need(e.job.idle or not e.job.att or True, "")
             e.ended = w.now
             w.done += 1
             w.last = w.now
@@ -406,7 +419,12 @@ class World:
                 w.look_at_end(e)
         need(w.taken <= w.sent, "a place given back twice")
         if w.strict:
-            need(w.taken <= w.done, "the place of a record is given back before the record has ended (6.4: a group number would live twice)", w.taken, w.done)
+            over = 0                                                    # records in front that have stored everything
+            for e in w.entries[:w.sent]:
+                if e.ended < 0 and not (w.may_run(e) and e.acks == len(e.want)):
+                    break
+                over += 1
+            need(w.taken <= over, "the place of a record is given back before it and all records before it have ended (6.4: a group number would live twice)", w.taken, over)
         else:
             need(w.taken <= sum(w.may_run(e) or e.ended >= 0 for e in w.entries), "the place of a record is given back before it has started", w.taken)
 
@@ -457,8 +475,10 @@ class World:
                         f.first = False
                         w.open[f.key].remove(f)
                     if i == f.n - 1 and f.group:
-                        del w.groups[f.key + (f.gidx,)]
+                        del w.groups[w.group_key(f)]
                     f.entry.came += 1
+                elif act:
+                    act.strange -= 1
         if w.so and w.so[0][0] <= w.now:
             _, _, so, act = heapq.heappop(w.so)
             if act:
@@ -478,10 +498,13 @@ class World:
         """sends the next record when the tile (and every other one) has a place for it"""
         if w.sent < len(w.entries) and w.sent - w.taken < 4 and w.now >= w.recs_at:
             e = w.entries[w.sent]
+            if e.before and w.done < w.sent:                            # the table changes only between two steps
+                return
             if w.sent >= 4 and w.strict:                                # the slowest tile has ended the record that had this place; its words are all under way before
-                old = w.entries[w.sent - 4]
-                if old.late > w.now:
+                if w.entries[w.sent - 4].strange:
                     return
+            for a in e.before:
+                w._ctl(0, w.reg_write(*a))
             w.sent += 1
             w.recs_at = w.now + int(w.g.choice([1, 1, 2, 30, 200]))
 
@@ -493,7 +516,7 @@ class World:
                     w.open_gate(e, e.gate[2])
                 if e.job.idle and w.unasked:
                     w.strangers(e)
-            w._so(int(w.g.integers(1, 30)), w.to_me("REC", put(ADDR["REC"], queue=0), 0, e.rec.bits()), act)
+            w._ctl(w.g.integers(1, 30), w.to_me("REC", put(ADDR["REC"], queue=0), 0, e.rec.bits()), act)
 
     def strangers(w, e):
         """The tile has nothing to do in this record, others have: words of their weights come here too (6.4)."""
@@ -505,9 +528,9 @@ class World:
         for seq, half, port, ws in m:
             due = np.sort(w.g.integers(t, end, len(ws)))
             for i, d in zip(ws, due):
-                w._mo(d, w.pack_mo("BLK", (half, port, i), put(ADDR["BLK"], word=i & 15, seq=seq, chm=1, g=1)))
+                w._mo(d, w.pack_mo("BLK", (half, port, i), put(ADDR["BLK"], word=i & 15, seq=seq, chm=1, g=1), i == ws[0]), e)
+                e.strange += 1
                 w.stat["unasked"] += 1
-        e.late = end + 50
 
     @property
     def finished(w): return w.done == len(w.entries) and w.taken == len(w.entries) and not w.mo and not w.so and not w.reads
@@ -558,7 +581,7 @@ def entry(z, me, mem, rec, table, gate=0, units=None):
 def strangers_of(z, me, rec):
     """Weights of my place in the rectangle, read by other rectangles while mine is idle: [(seq, half, port, words)]"""
     N, mi, gn, rects = T.rectangle(z, me, rec)
-    if T.is_error(rec) or not any(0 <= rec["sfirst"] + g <= rec["slast"] for g in range(rects)):
+    if T.is_error(z, rec) or not any(0 <= rec["sfirst"] + g <= rec["slast"] for g in range(rects)):
         return []
     total, b0, tag = (rec["beats1"] + 1) * rec["outs"], (rec["base"] >> 6) + mi * rec["bstep"], rec["tag"] & 3
     out = []

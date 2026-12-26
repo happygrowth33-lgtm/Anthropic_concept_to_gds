@@ -1,0 +1,247 @@
+"""Records for the tests: random ones of every form that the first version knows, chains of records that wait for each other, records of the product tables. A Maker hands out places in memory, so nothing overlaps by accident."""
+import numpy as np
+
+import tile_ref as T
+import world as W
+
+KINDS = [("codes", "codes"), ("small", "small"), ("ties", "ones"), ("ones", "ties"), ("ties", "ties"), ("big", "big"), ("max", "max"), ("zero", "codes"), ("codes", "zero"), ("small", "codes")]      # weights, operands
+
+
+class Maker:
+    def __init__(m, shape, me, seed, counters=False):
+        m.z, m.me, m.g = T.SHAPES[shape] if isinstance(shape, str) else shape, me, np.random.default_rng([seed, 2])
+        m.mem = T.Mem(seed)
+        m.entries, m.tag = [], int(m.g.integers(256))
+        m.used = []                                                     # (first, last) unit of all regions
+        m.room = 1 << 27 + m.z.port_lg                                  # units of a half: a port has 2^25 words
+        m.blocks = (m.room >> 6) - (1 << 16)
+        m.table = [T.Request(base=int(m.g.integers(m.blocks)), len=int(m.g.integers(0, 60)), live=int(m.g.random() < 0.8), fbase=int(m.g.integers(1 << 25)), cap=int(m.g.integers(1, 9)), acc=int(m.g.integers(32))) for _ in range(64)]
+        m.start = list(m.table)
+        m.cnt = [0] + [int(m.g.choice([0, 0xFFF0, 0x7FFF, int(m.g.integers(65536))])) if counters else 0 for _ in range(63)]
+        m.due = list(m.cnt)                                             # what the counters of this tile will have got when all records so far have ended
+        m.before = []                                                   # register writes that come before the next record
+        m.bank = 0
+        m.last = None                                                   # the matrix before, for `keep`
+
+    def region(m, units, align=4):
+        while True:
+            a = int(m.g.integers(0, m.room - units)) // align * align
+            if all(a + units <= x or a >= y for x, y in m.used):
+                m.used.append((a, a + units))
+                return a
+
+    # ---- waits and ADDs
+    def common(m, wait=None, add=None):
+        """wait: None = random; add: None = random"""
+        g, z = m.g, m.z
+        f = dict(tag=m.tag)
+        m.tag = m.tag + 1 & 255
+        gate = 0
+        if wait != "none" and g.random() < 0.6:
+            c = int(g.integers(1, 64))
+            f.update(wait_cnt=c, wait_val=m.due[c] + int(g.choice([0, 1, 1, 300])) & 0xFFFF)
+            back = [e for e in m.entries if m.to_me(e.rec)]
+            if back and g.random() < 0.3:                               # waits for an ADD that this tile itself sends
+                c = back[-1].rec["add_cnt"]
+                f.update(wait_cnt=c, wait_val=m.due[c])
+            elif m.entries and g.random() < 0.3:                        # the ADD comes after an earlier record has ended
+                gate = ("end", int(g.integers(max(0, len(m.entries) - 3), len(m.entries))), int(g.integers(1, 300)))
+            else:
+                gate = int(g.choice([0, 0, 50, 400, 2000]))
+        xm, ym = 1 << int(g.integers(10)), 1 << int(g.integers(17))
+        if g.random() < 0.5:
+            xm, ym = xm | int(g.integers(1 << 10)), ym | int(g.integers(1 << 17))
+        if g.random() < 0.3:
+            x, y = m.me.xy(z)
+            xm, ym = xm | 1 << x, ym | 1 << y
+        f.update(add_cnt=int(g.integers(1, 64)), add_val=int(g.choice([1, 1, 255, 0, int(g.integers(1, 256))])), add_xm=xm, add_ym=ym, add_far=int(g.integers(0, 3)) if z.die else 0)
+        return f, gate
+
+    def to_me(m, r):
+        x, y = m.me.xy(m.z)
+        return r["add_val"] and r["add_far"] != 1 and r["add_xm"] >> x & 1 and r["add_ym"] >> y & 1 and r["add_cnt"]
+
+    def put(m, kind, f, gate, units=None, kinds=("codes", "codes"), query="q0.3"):
+        rec = T.Rec(kind, **f)
+        m.mem.weights, m.mem.codes, m.mem.query = *kinds, query
+        e = W.entry(m.z, m.me, m.mem, rec, m.table, gate, units)
+        e.before, m.before = m.before, []
+        e.n = len(m.entries)
+        m.entries.append(e)
+        c = rec["wait_cnt"]
+        if c:
+            m.due[c] = m.due[c] + max(0, W.signed16(rec["wait_val"] - m.due[c])) & 0xFFFF
+        if m.to_me(rec):
+            m.due[rec["add_cnt"]] = m.due[rec["add_cnt"]] + rec["add_val"] & 0xFFFF
+        return e
+
+    # ---- matrices
+    def matrix(m, work=1, most=2000, kinds=None, wait=None, **over):
+        """work: 1 the tile has something to do, 0 it has not, None as it comes. most: beats"""
+        g, z = m.g, m.z
+        keep = m.last is not None and not over and g.random() < 0.25
+        f, gate = m.common(wait)
+        e4 = int(g.random() < 0.35)
+        size = 1 if e4 else 2
+        while True:
+            line = int(g.choice([1, 2, 4, 8, 12, 16]))                  # units that a tile makes per token
+            beats = int(g.choice([1, 2, 4, 8, 16, 20, 32, 36, 40, 64, 80, 112, 128, 3, 5, 7]))
+            if line * 64 // size * beats <= most and line * 64 // size >= 2:
+                break
+        outs = line * 64 // size
+        own = int(z.die and g.random() < 0.4)
+        gx, gy = int(g.integers(0, z.cols.bit_length())), int(g.integers(0, len(z.tile_y[0]).bit_length()))
+        N, mi, gn, rects = T.rectangle(z, m.me, T.Rec("tile_mat", gx=gx, gy=gy))
+        top = 7 if own else 15
+        if work is None:
+            work = int(g.random() < 0.7)
+        if work:
+            s = int(g.integers(0, top + 1))
+            sfirst, slast = s - gn, min(top, s + int(g.integers(0, 3)))
+            if sfirst + rects - 1 > slast and g.random() < 0.5: slast = min(top, sfirst + rects - 1)
+        elif gn == 0 or g.random() < 0.5 and rects > 1:                 # behind the last set
+            sfirst = int(g.integers(0, top + 1)) - gn
+            slast = sfirst + gn - 1
+            if slast < 0: sfirst, slast = -gn - 1, max(0, rects - gn - 2)
+        else:                                                           # before the first one
+            sfirst, slast = -gn - 1 - int(g.integers(0, 3)), top
+        f.update(gx=gx, gy=gy, e4=e4, own=own, both=int(z.die and g.random() < 0.3), sfirst=sfirst, slast=slast, beats1=beats - 1, outs=outs, bank=m.bank)
+        step = beats if beats <= 2 else -(-beats // 4) * 4
+        F = N * (2 if own else 1 << z.die + z.half)
+        lines = 1 << z.lg - z.half + 4
+        xshare = 0 if g.random() < 0.6 else step
+        xstep = step * int(g.choice([1, 1, 2])) if not xshare else step * F
+        f.update(xshare=xshare, xstep=xstep, xbase=m.region(xstep * lines + 4))
+        if line < 4 or g.random() < 0.5:
+            tstep, lstep = line, line * lines
+        else:
+            tstep, lstep = line * F, line
+        blocks = -(-outs * beats // 64)
+        bstep = blocks + int(g.integers(0, 2))
+        f.update(tstep=tstep, lstep=lstep, dest=m.region(max(tstep * lines, lstep * F) + 4), bstep=bstep, base=m.region(64 * bstep * N, 64))
+        f.update(over)
+        if keep:                                                        # the same operands once more, other weights
+            old = m.last.rec
+            for n in ("gx", "gy", "own", "sfirst", "slast", "beats1", "xshare", "xstep", "xbase", "bank"): f[n] = old[n]
+            f["keep"] = 1
+            beats, N = f["beats1"] + 1, 1 << f["gx"] + f["gy"]
+            blocks = -(-outs * beats // 64)
+            while outs * beats > max(most, 2 * beats): line //= 2; outs = line * 64 // size
+            f.update(outs=outs, bstep=blocks, base=m.region(64 * blocks * N, 64))
+            F = N * (2 if f["own"] else 1 << z.die + z.half)
+            f.update(tstep=line, lstep=line * lines, dest=m.region(line * lines * F + 4))
+        k = kinds or KINDS[int(g.integers(len(KINDS)))]
+        if keep: k = k[0], m.last.kinds[1]
+        beats, outs = f["beats1"] + 1, f["outs"]
+        if "rexp" not in f:                                             # so that results fall into the range of the format
+            big = {"codes": 14, "small": 0, "big": 17.6, "max": 17.6, "ones": 0, "ties": 3, "zero": 0}
+            typical = big[k[0]] + big[k[1]] + (0.5 if k[0] != "max" else 1) * np.log2(64 * beats)
+            f["rexp"] = int(np.clip((-(typical // 2) if e4 else 0) + int(g.integers(-4, 5)), -32, 31)) if g.random() < 0.9 else int(g.integers(-32, 32))
+        e = m.put("tile_mat", f, gate, kinds=k)
+        e.kinds = k
+        if not e.job.idle:
+            m.last, m.bank = e, 1 - f["bank"]
+        elif not keep: m.last = None if f["bank"] != m.bank else m.last
+        return e
+
+    # ---- attention
+    def attention(m, work=1, most=8, wait=None, q=None, **over):
+        """most: blocks per token"""
+        g, z = m.g, m.z
+        f, gate = m.common(wait)
+        while True:
+            Hg = int(g.choice([z.rows, z.rows, z.rows // 2, 3]))
+            glg = int(g.integers(0, 2))
+            gx, gy = int(g.integers(0, z.cols.bit_length())), int(g.integers(0, len(z.tile_y[0]).bit_length()))
+            N, mi, gn, rects = T.rectangle(z, m.me, T.Rec("tile_att", gx=gx, gy=gy))
+            qn = q or int(g.integers(1, 9))
+            Tg = qn
+            if N < Tg: continue
+            S = N // Tg
+            if (mi // Tg < S) or not work: break
+        at = gn * S + mi // Tg                                          # my line of the list less nfirst
+        live = [r for r in range(64) if m.table[r].live] if work else [r for r in range(64) if not m.table[r].live] + [64, 70]
+        rho = int(g.choice(live))
+        if not work and g.random() < 0.5 and at: L = -int(g.integers(1, at + 1))
+        else: L = rho << glg | int(g.integers(1 << glg))
+        e4 = int(g.random() < 0.5)
+        heads, lines = Hg << glg, 1 << z.lg - z.half + 4
+        vb = 4 if e4 else 8
+        top = int(g.integers(1, most + 1))
+        f.update(gx=gx, gy=gy, e4=e4, both=int(z.die and g.random() < 0.4), srca=1, chosen=1, causal=int(g.random() < 0.8), q1=qn - 1, glg=glg, tg1=Tg - 1, p1=0, hg1=Hg - 1, beats1=3, kesize=4, voff=1, outs=192, unit=4, nfirst=L - at, bank=m.bank,
+                 koff=int(g.integers(0, 100)), kstep=int(g.integers(0, 9)), c=int(g.choice([47274, 47274, 33000, 65535])), k=int(g.choice([25, 25, 24, 26])), rexp=int(g.integers(-4, 5)) - (2 if e4 else 0), top=top)
+        qstep, listep = 4 * heads * int(g.integers(1, 3)), 4 * -(-top // 32) * (1 << glg)
+        f.update(qstep=qstep, qbase=m.region(qstep * lines), listep=listep, lgstep=-(-top // 32), list=m.region(listep * lines + 64), tstep=vb * heads, dest=m.region(vb * heads * lines))
+        f.update(over)
+        rec = T.Rec("tile_att", **f)
+        j = T.plan(z, m.me, rec, m.table)
+        units = None
+        if not j.idle:
+            have = j.att["seen"]                                        # entries that count
+            all_units = -(-have // 16)
+            n = min(top, all_units)
+            units = [int(u) for u in g.permutation(all_units)[:n]]
+            while len(units) < top: units.append(all_units + int(g.integers(0, 50)))        # short list: units behind the token's own one
+            if g.random() < 0.5: units.sort()
+            else: g.shuffle(units)
+        e = m.put("tile_att", f, gate, units=units, query=str(g.choice(["q0.05", "q0.3", "q1", "q4"])))
+        if not e.job.idle:
+            m.last, m.bank = None, 1 - f["bank"]
+        return e
+
+    def error(m, **over):
+        """a form that the first version refuses"""
+        f, gate = m.common()
+        n = int(m.g.integers(5))
+        if n == 0: return m.put("tile_scan", {**f, "gx": 0, "gy": 0}, gate)
+        if n == 1: return m.put("tile_state", {**f, "outs": 64}, gate)
+        if n == 2: return m.put("tile_mat", {**f, "wconv": int(m.g.integers(1, 3)), "beats1": 7, "outs": 128, "slast": 15}, gate)
+        a = dict(srca=1, chosen=1, causal=1, hg1=m.z.rows - 1, beats1=3, kesize=4, voff=1, outs=192, unit=4, top=4)
+        a.update([dict(chains=1), dict(kesize=8), dict(srcb=1), dict(outs=256), dict(beats1=7), dict(voff=2), dict(unit=0), dict(sink=1), dict(bias=1), dict(chosen=0)][int(m.g.integers(10))])
+        return m.put("tile_att", {**f, **a}, gate)
+
+    def next_step(m):
+        """the controller changes the table of requests when all records before have ended"""
+        g = m.g
+        for rho in range(64):
+            if g.random() < 0.7:
+                q = m.table[rho]
+                m.table = list(m.table)
+                m.table[rho] = T.Request(q.base if g.random() < 0.8 else int(g.integers(m.blocks)), q.len + int(g.integers(0, 9)), int(g.random() < 0.8), q.fbase, q.cap, int(g.integers(32)))
+                v = W.put(W.REQTAB, **m.table[rho].__dict__)
+                for i in range(4):
+                    m.before.append((T.R.REGS["REQTAB1" if m.me.half else "REQTAB"] + 16 * rho + 4 * i, v >> 32 * i & 0xFFFFFFFF))
+
+
+def mixed(shape, me, seed, n=12, most=2000, blocks=8, only=None, errors=True):
+    """n records of all kinds"""
+    m = Maker(shape, me, seed, counters=True)
+    steps = 0
+    while len(m.entries) < n:
+        r = m.g.random()
+        if only == "mat" or only is None and r < 0.5: m.matrix(work=None if r < 0.25 else 1, most=most)
+        elif only == "att" or only is None and r < 0.9: m.attention(work=int(m.g.random() < 0.8), most=blocks)
+        elif errors: m.error()
+        if len(m.entries) > n // 2 * (steps + 1) and only != "mat":
+            m.next_step()
+            steps += 1
+    return m
+
+
+def world(m, seed, **how):
+    return W.World(m.z, m.me, m.mem, m.entries, m.start, seed=seed, cnt=m.cnt, **how)
+
+
+HOW = {                                                                 # how the memory and the network behave
+    "calm": dict(lat=(20, 60), form="burst", ack=(20, 160)),
+    "mixed": dict(lat=(20, 600), form="spread", ack=(20, 400), others=(-300, 300), stall=(0.05, 4), sstall=(0.05, 4), gap=0.2),
+    "hold": dict(lat=(20, 1800), form="hold", ack=(20, 2000), others=(0, 100)),
+    "turn": dict(lat=(20, 600), form="turn", ack=(150, 350)),
+    "stops": dict(lat=(20, 100), form="spread", ack=(1, 30), stall=(0.02, 100), sstall=(0.02, 100)),
+    "slow": dict(lat=(100, 1800), form="burst", ack=(300, 2000), others=(-1000, 1000), gap=0.5),
+}
+
+
+def tile(shape, g):
+    z = T.SHAPES[shape] if isinstance(shape, str) else shape
+    return T.Tile(int(g.integers(1 << z.die)), int(g.integers(z.halves)), int(g.integers(z.cols)), int(g.integers(len(z.tile_y[0]))))

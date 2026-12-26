@@ -30,6 +30,7 @@ ADDR = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.ADDR.items()}
 EXTRA = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.EXTRA.items()}
 REQF = {n: (b, w) for n, b, w, _ in R.FIELD64["REQ field, one per port column"]}
 CHOF = {n: (b, w) for n, b, w, _ in R.FIELD64["CHO choice"]}
+if not any(n == "exp" for n, *_ in R.REC["vec_norm"]): R.REC["vec_norm"].append(("exp", 212, 6, "numbers count times 2**exp"))      # new field, mail of the pair, 26 December
 REC = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.REC.items() if k.startswith("vec")}
 EVF = {n: (b, w) for n, b, w, _ in R.EVENT}
 SEC, OP = R.SEC, dict(vec_run=0, vec_norm=1, vec_move=2)
@@ -241,10 +242,11 @@ class Scene:
         for l in range(L):
             for i in range(W):
                 if f["dir"] == 2:
-                    q, a = 64 * (f["ram"] + l * f["rstep"]) + 72 * i, f["addr"] + l * f["stride"] + i
-                    if q + 72 > RAM_N or a >> 17: raise ValueError("RAM")
+                    q, a = 64 * (f["ram"] + l * f["rstep"]) + 128 * i, f["addr"] + l * f["stride"] + i
+                    if f["ram"] % 2 or f["rstep"] % 2 or q + 128 > RAM_N or a >> 17: raise ValueError("RAM")
+                    b = ram[q:q + 72].tobytes()                         # RAM: 64 bytes of codes, then 8 scales; packet: 8 times {8 bytes of codes, scale}
                     for far in (0, 1):
-                        if f["where"] in (far, 2): e.act.append((far, a, ram[q:q + 72].tobytes()))
+                        if f["where"] in (far, 2): e.act.append((far, a, b"".join(b[8 * j:8 * j + 8] + b[64 + j:65 + j] for j in range(8))))
                 else:
                     q = 64 * (f["ram"] + l * f["rstep"] + i)
                     if q + 64 > RAM_N: raise ValueError("RAM")
@@ -277,21 +279,25 @@ class Scene:
         c = f["cmd"]
         g = lambda b, w: c >> b & (1 << w) - 1
         s.norm(u, beats=g(62, 10) + 1, vecs=g(54, 8) + 1, bf16=g(53, 1), plain=g(52, 1), rope=g(51, 1), pos=g(31, 20), e4m3=g(30, 1), fp4=g(29, 1), gain=g(17, 12), same=g(16, 1), deps=(g(8, 8), g(0, 8)),
-               src=f["src"] * 64, dst8=f["dst8"] * 64, dst4=f["dst4"] * 64, fset=f["fset"], ghalf=f["ghalf"])
+               src=f["src"] * 64, dst8=f["dst8"] * 64, dst4=f["dst4"] * 64, fset=f["fset"], ghalf=f["ghalf"], exp=(f["exp"] ^ 32) - 32)
 
-    def norm(s, u, beats, vecs, bf16, plain, rope, pos, e4m3, fp4, gain, same, deps, src, dst8, dst4, fset, ghalf):
-        """one command of norm_rope_q8 on the RAM. BF16 numbers without gaps from src, E4M3 without gaps to dst8, {scale, 16 codes} of 9 bytes without gaps to dst4"""
+    def norm(s, u, beats, vecs, bf16, plain, rope, pos, e4m3, fp4, gain, same, deps, src, dst8, dst4, fset, ghalf, exp=0):
+        """one command of norm_rope_q8 on the RAM. BF16 numbers without gaps from src, times 2**exp; E4M3 without gaps to dst8; activations as vec_move takes them to dst4: 128 of them in 128 bytes (64 of codes, 8 scales, the rest stays)"""
         n, ram = 8 * beats, s.ram[u]
-        if not bf16 or not (e4m3 or fp4) or fp4 and beats & 1 or rope and beats < 8 or fset > 1 or src + 2 * n * vecs > RAM_N or e4m3 and dst8 + n * vecs > RAM_N or fp4 and dst4 + n * vecs // 16 * 9 > RAM_N: raise ValueError("norm")
+        if not bf16 or not (e4m3 or fp4) or fp4 and beats & 1 or rope and beats < 8 or fset > 1 or src + 2 * n * vecs > RAM_N or e4m3 and dst8 + n * vecs > RAM_N or fp4 and dst4 + -(-n * vecs // 128) * 128 > RAM_N: raise ValueError("norm")
         x = VR.from_bf16(ram[src:src + 2 * n * vecs].copy().view("<u2").reshape(vecs, n))
+        x = np.where(x & 0x7F800, x + (exp << 11), 0)
         at = (gain * 16 + (0 if same else 1) * np.arange(vecs)[:, None] * 2 * n + 2 * np.arange(n)[None]) % 65536 + 65536 * ghalf
         w = ram[at].astype(np.int64) | ram[at + 1].astype(np.int64) << 8
         cs = VR.angles(pos, s.freq[fset], 36) if rope else (None, None)
         y8, sc, y4 = VR.norm_rope(x, w, deps, plain=bool(plain), cos=cs[0], sin=cs[1])
         if e4m3: ram[dst8:dst8 + n * vecs] = y8.astype(np.uint8).ravel(); s.known[u][dst8:dst8 + n * vecs] = True
         if fp4:
-            b = b"".join(int(v).to_bytes(9, "little") for v in np.asarray(VR.fp4_word(sc, y4)).ravel())
-            ram[dst4:dst4 + len(b)] = np.frombuffer(b, np.uint8); s.known[u][dst4:dst4 + len(b)] = True
+            y4, sc = y4.reshape(-1, 16), np.asarray(sc).ravel()
+            for i in range(len(sc)):
+                at = dst4 + 128 * (i // 8)
+                b = np.concatenate([(y4[i, 0::2] | y4[i, 1::2] << 4).astype(np.uint8), [sc[i]]]).astype(np.uint8)
+                for a, v in ((at + 8 * (i % 8), b[:8]), (at + 64 + i % 8, b[8:])): ram[a:a + len(v)] = v; s.known[u][a:a + len(v)] = True
 
     def vec_run(s, e, u, f):
         if f["prog"] not in s.programs: raise ValueError("no program")
@@ -383,7 +389,7 @@ def check(s, d, order=True):
     """list of what is wrong"""
     z, g, out = s.z, Seen(s.z, d), []
     if g.odd: out.append(f"kinds that a vector tile does not send: {g.odd[:3]}")
-    asked = [(h, p, w + i, c, a + i * (2 if c else 1)) for _, h, p, w, n, c, a in g.req for i in range(n)]
+    asked = [(h, p, w + i, c, (a & 2047) + i * (2 if c else 1)) for _, h, p, w, n, c, a in g.req for i in range(n)]          # above bit 10 stands the number of the field
     out += differences("requests", [q for e in s.eff for q in e.ask], asked, lambda k: "half %d port %d word %x conv %d to %x" % k)
     want, got = [q for e in s.eff for q in e.hwr], [(f, h, p, w, b) for _, f, h, p, w, b, _ in g.hwr]
     x = differences("writes, addresses", [q[:4] for q in want], [q[:4] for q in got], lambda k: "far %d half %d port %d word %x" % k)

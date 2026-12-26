@@ -20,8 +20,8 @@ ROOT = HERE.parents[2]
 RTL = Path(os.environ.get("RTL", ROOT))
 BUILD = Path(os.environ.get("BUILD", ROOT / "build/soc_eng"))
 WARN = ["-Wall", "-Wno-fatal", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME", "-Wno-WIDTHTRUNC", "-Wno-WIDTHEXPAND", "-Wno-VARHIDDEN", "-Wno-INITIALDLY", "-Wno-UNDRIVEN", "-Wno-TIMESCALEMOD", "-Wno-PROCASSINIT", "-Wno-SYNCASYNCNET"]
-DIES = dict(demo=dict(LOW=2, HALF=0, VT=1, DIE=0, PORT_LG=1, YA0=0, YA1=0, YB0=0, YB1=0, CTL_X=0, CTL_Y=3, VEC_Y=3),
-            chip=dict(LOW=2, HALF=1, VT=3, DIE=1, PORT_LG=4, YA0=5, YA1=0, YB0=7, YB1=12, CTL_X=0, CTL_Y=6, VEC_Y=6))
+DIES = dict(demo=dict(LOW=2, HALF=0, VT=1, DIE=0, PORT_LG=1, COL_LG=1, YA0=0, YA1=0, YB0=0, YB1=0, CTL_X=0, CTL_Y=3, VEC_Y=3),
+            chip=dict(LOW=2, HALF=1, VT=3, DIE=1, PORT_LG=4, COL_LG=3, YA0=5, YA1=0, YB0=7, YB1=12, CTL_X=0, CTL_Y=6, VEC_Y=6))
 
 
 def engine_standin(build):
@@ -34,18 +34,30 @@ def engine_standin(build):
     return out
 
 
+def libs(): return [x for d in ("engine", "npu", "soc", "") for x in ("-y", str(RTL / "rtl" / d))]
+
+
 def sources(kind, build):
     r = RTL / "rtl"
     pkg = r / "engine/eng_pkg.sv"
     src = [pkg, r / "soc/soc_rec_pkg.sv"]
     if kind == "beh": src += [HERE / "adapter_beh.sv", engine_standin(build)]
     else:
-        src += sorted((r / "soc").glob("eng_adapter*.sv"))
+        src += [r / "soc/eng_adapter_pkg.sv", r / "soc/soc_sync.sv"] + [f for f in sorted((r / "soc").glob("eng_adapter*.sv")) + sorted((r / "soc").glob("eng_act*.sv")) if not f.name.endswith("_pkg.sv")]
         if kind == "rtl": src += [engine_standin(build)] + [r / "ram_1r1w.sv"]
         else:
             src += [f for f in sorted((r / "engine").glob("*.sv")) if f != pkg] + sorted((r / "vec").glob("*.sv")) + sorted(r.glob("*.sv")) + sorted((r / "npu").glob("*.sv"))
             src += [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv"]
-    return [f for f in src if f.exists()] + [HERE / "net_model.sv", HERE / "tb_eng.sv"]
+    return [f for f in src if f.exists()] + [HERE / "net_model.sv", HERE / "copy_beh.sv", HERE / "tb_eng.sv"]
+
+
+def lint(kind, die, **par):
+    """warnings of the files of the circuit only"""
+    b = BUILD / "lint"
+    b.mkdir(parents=True, exist_ok=True)
+    cmd = ["verilator", "--lint-only", "--timing", "--assert", *WARN, "--top-module", "tb_eng", *[f"-G{k}={v}" for k, v in {**DIES[die], **par}.items()], *(["+define+ENGINE_REAL"] if kind == "engine" else []), *(libs() if kind == "rtl" else []), *map(str, sources(kind, b))]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
 
 
 def build(kind, die="demo", tag="", **par):
@@ -59,6 +71,7 @@ def build(kind, die="demo", tag="", **par):
     cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", *WARN, "--top-module", "tb_eng", "-Mdir", str(b), "-j", os.environ.get("JOBS", "1"), "--x-assign", "unique", "--x-initial", "unique",
            "-CFLAGS", "-std=c++20 -fcoroutines", "-MAKEFLAGS", f"OPT_FAST={os.environ.get('SIM_OPT', '-O1')} OPT_SLOW=-O0 OPT_GLOBAL=-O1", *[f"-G{k}={v}" for k, v in par.items()]]
     if kind == "engine": cmd += ["+define+ENGINE_REAL"]
+    if kind == "rtl": cmd += libs()
     cmd += [f"+define+{d}" for d in os.environ.get("DEFINES", "").split()] + [str(f) for f in sources(kind, b)]
     t = time.time()
     p = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OBJCACHE": os.environ.get("OBJCACHE", "ccache")})
@@ -88,6 +101,9 @@ def main():
     if kind == "faults":                                                # planted in the stand-in: do they turn the bench red?
         left = test_eng.planted()
         return sys.exit(f"not seen: {left}") if left else print(f"all {len(test_eng.BAD)} faults of the stand-in are seen")
+    if kind == "lint":
+        code, text = lint(rest[0] if rest else "rtl", rest[1] if len(rest) > 1 else "demo", NCH=int(rest[2]) if len(rest) > 2 else 2)
+        print(text[-6000:]); return sys.exit(code)
     opt = dict(a.split("=") for a in rest if "=" in a)
     names = [a for a in rest if "=" not in a] or [n for n, s in test_eng.SCENARIOS.items() if kind in {**test_eng.FIXED, **s}["kinds"]]
     lo, _, hi = opt.pop("seeds", "1").partition("-")

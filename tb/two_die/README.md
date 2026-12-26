@@ -14,7 +14,11 @@ What passed, and what the tests said: `results/two_die_tests.json`, `results/two
 doubt: `tb/ucie/adapter` turns each of the 2,048 bits of a flit once and finds the same fault. The model has to choose any quarter of a flit to begin with.
 The other 21 are found. Numbers 20 and 21 have no row in `results/two_die_faults.json`: they were played before the results were kept in a file; `FAULT=20-21` adds them.
 
-**`speed` has no result yet.** Its cold start with 128 planes works; no run has come to the end of its layers so far.
+**`speed`, 26 December 2026: 217.0 GB/s per channel through both dies**, 107.0 µs per layer (M4, 3 layers of 6 experts, layers 1 and 2 count; 98.9 % of the 219.4 GB/s that the link carries).
+1,095,532 words per channel compared, none wrong, no page lost; one random start. The second engineer ran it with the order of `test_two_speed.py` as it stands now: layers only after both dies are up. Before, the bench
+ordered them while the compute die left its reset, and the run stood still for ever: the end of the link says "ready" in its reset and forgets what it takes. Tiles, SwiGLU and HBM are stand-ins with the timing of the originals,
+so no sum is compared; no wrong cells, no damaged flits. The contents of the flash repeat every 256 pages: a page from a wrong block would not be noticed.
+Do not compare it with the 191 GB/s of the same load in `results/engine_speed.json`: the flash model there is set to 192 GB/s.
 
 | Part | Here |
 |---|---|
@@ -63,7 +67,7 @@ bench, in the form that `npu_host_wr` expects. From there on all is real: packin
 | build of `faults` | 12 minutes | the same |
 | one test with one seed | 3 to 4 minutes | 170 MB |
 | build of `speed` | 6 minutes, after a first try that had been cut off half way with the same compiler cache | the same |
-| a run of `speed` | 4 minutes to the end of the cold start, the layers need longer | 90 MB |
+| a run of `speed` | 8 minutes | 90 MB |
 | a run of `faults` | about 20 minutes | 170 MB, and as much again for each fault at a time (`JOBS`) |
 
 ## What no test here shows

@@ -1,6 +1,8 @@
 """Flash care, copies, lost pages and the start of the base dies on the whole tile: the program sw/ctl, the real registers of the copy commands (dma_regs behind reg_cdc) with their windows, the real chain to the links; DMA,
 flash and base die are models (sim_port.py, nodes.py). The same rules as in fw_care.py, which runs many more cases on the virtual controller. Started by run.py care.
 The times of a program and an erase are shortened: the test writes the two registers itself, through the probe; the program leaves them alone."""
+import os
+
 import cocotb
 
 import rig
@@ -47,17 +49,18 @@ async def rewrite(dut):
     jobs = [(r.randrange(16), r.randrange(64)), (16 + r.randrange(16), r.randrange(64))]
     (c0, b0), (c1, b1) = jobs
     g.dma.flash[c0].fail_at[r.randrange(128), b0, r.choice([0, 5, 1023])] = 1
-    lost = r.randrange(128)
-    g.dma.flash[c1].lost.add((lost, b1, 700))
+    lost, page = r.randrange(128), int(os.environ.get("PAGE", r.choice([5, 300, 700])))
+    g.dma.flash[c1].lost.add((lost, b1, page))
     g.links[0].wants(c0, r.randrange(4), b0 << 15 | r.randrange(1 << 15))
     g.senders.send(0, 8, 5, [b1 << 15 | r.randrange(1 << 15) | (c1 & 15) << 24, 0], delay=5000)
     w0, t0 = int(dut.awake.value), g.P.now
-    ok = await play_until(g, lambda: g.box("blocks") >= 2)
+    ok = await play_until(g, lambda: g.box("blocks") >= 2 or g.dma.bad_items)
+    assert not g.dma.bad_items, f"the program gave a list with items that no DMA can take: {g.dma.bad_items[:3]}"
     assert ok, (g.box("behind"), g.faults())
     assert min(g.dma.flash[c0].redone[p, b0] for p in range(128)) == 1
     left = [p for p in range(128) if not g.dma.flash[c1].redone[p, b1]]
     assert left == [lost], left
-    assert g.lost_pages() == [c1 << 27 | (lost & 3) << 22 | b1 << 15 | 700 << 5 | lost >> 2], [hex(x) for x in g.lost_pages()]
+    assert g.lost_pages() == [c1 << 27 | (lost & 3) << 22 | b1 << 15 | page << 5 | lost >> 2], [hex(x) for x in g.lost_pages()]
     n = g.box("step")
     same([p for _, p in g.sent], packets_of(g.t, range(n)), "beside the care")
     note(dut, f"care: 2 superblocks in {n} steps, {g.dma.programs} pages written, {g.box('redone')} planes twice; {g.P.now - t0} cycles, the core was awake in {int(dut.awake.value) - w0}; {len(g.dma.log)} commands, {g.chain.count} accesses to the links")

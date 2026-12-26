@@ -220,7 +220,8 @@ module tb_perf import eng_pkg::*, perf_pkg::*; #(
         .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
         .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data,
         .pw_valid, .pw_ready, .pw_addr, .pw_data, .pr_valid, .pr_ready, .pr_addr, .pd_valid, .pd_data,
-        .o_valid, .o_ready(1'b1), .o_token, .o_index, .o_last, .o_data, .ev_tile);
+        .o_valid, .o_ready(1'b1), .o_token, .o_index, .o_last, .o_data, .ev_tile,
+        .fw_valid(), .fw_ready(1'b1), .cu_k('0), .cu_d('0), .cu_ready(), .cs());                // no copies here, see tb/soc/dma
     logic go_q;
     initial go_q = 1'b0;
     always @(posedge clk) go_q <= cs_go;
@@ -231,7 +232,7 @@ module tb_perf import eng_pkg::*, perf_pkg::*; #(
         .r_pl_trainerror(pl_trainerror[0]), .r_lp_cfg(lp_cfg[0]), .r_lp_cfg_vld(lp_cfg_vld[0]), .r_pl_cfg_crd(pl_cfg_crd[0]), .r_pl_cfg(pl_cfg[0]), .r_pl_cfg_vld(pl_cfg_vld[0]),
         .r_lp_cfg_crd(lp_cfg_crd[0]), .phy_rst_n(mb_rst[0]),
         .cs_v_i(cs_go != go_q), .cs_i(cs), .ca_v_o(ca_v), .ca_o(ca_d), .irq_o(irq), .cs_v_o(), .cs_o(), .ca_v_i(1'b0), .ca_i('0), .irq_i(1'b0),
-        .l_v, .l_d, .um, .lc(dm[39:0]));
+        .l_v, .l_d, .um, .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]));
     assign sb_rst[0] = rst_n;
     initial n_ca = '0;
     always @(posedge clk) if (ca_v) begin ca <= ca_d; n_ca <= n_ca + 1; end

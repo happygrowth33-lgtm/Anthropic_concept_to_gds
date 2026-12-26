@@ -15,7 +15,7 @@ WORD = 256                                      # bytes; one cycle is 1 ns, so w
 STAT = ["w_pair", "r_pair", "k_pair", "half", "act", "pre", "refr", "ref_late", "turn", "empty", "full"]
 DEV = ["ck", "act", "pre", "ap", "rd", "wr", "refpb", "refab", "hit", "busy", "raa", "e_act", "e_rd", "e_wr", "e_ref", "e_bg"]
 COUNT = ["n_w", "n_r", "n_d", "n_kq", "n_kd", "n_kf", "n_bad", "r_lat", "k_lat", "r_lat_max", "k_lat_max", "w_late_max", "r_late_max",
-         "w_late", "r_late", "n_viol", "n_pin", "r_wait_max", "r_all_max", "n_diff", "k_at", "k_left_n"]
+         "w_late", "r_late", "n_viol", "n_pin", "r_wait_max", "r_all_max", "n_diff", "n_cmp", "k_at", "k_left_n"]
 KINDS = ["all", "given", "one", "two_same_parity", "two_different_parity", "pair", "random", "entry", "entry_moved", "any"]      # k_kind: the words of a request of port K
 KNOBS = ["k_share", "w_hi", "w_len", "r_len", "r_burst", "ref_max", "t_refi", "idle", "w_ilv"]
 CAPACITY = hbm4_cfg.S["stack_ids"] * hbm4_cfg.S["banks_per_group"] * hbm4_cfg.S["rows"] * 64        # words per HBF channel

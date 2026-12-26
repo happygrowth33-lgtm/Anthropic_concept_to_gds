@@ -4,6 +4,7 @@
   python tb/hbm/hbm4_cfg.py            writes tb/hbm/hbm4_cfg_pkg.sv
   python tb/hbm/hbm4_cfg.py show       prints the tables
 """
+import functools
 import json
 import math
 import sys
@@ -68,6 +69,9 @@ def controller(rate, preset="slow"):
              g_rw=t["BL"] + t["tRTW"], g_wr=t["WL"] + t["BL"] + max(t["tWTRL"], t["BL"] + t["tWTRS"]))
     c["t_rrd"] = max(2, cyc(t["tRRDS"]), cyc(4))        # two activates for two pseudo-channels take 4 clocks
     c["t_act"] = max(cyc(t["tRRDL"]), c["t_rrd"] + cyc(t["tRRDS"]), math.ceil(cyc(t["tFAW"]) / 2))
+    if "t_faw" in field_widths():                       # rows of one bank, for single words of port K
+        c["t_one"] = max(4, cyc(t["tRRDL"]))            # activate of one bank -> next operation; the row machine needs 4
+        c["t_faw"] = cyc(t["tFAW"])                     # no five activates or refreshes of a bank within this time
     for k, name in (("t_rcdr", "tRCDRD"), ("t_rcdw", "tRCDWR")):
         c[k] = max(cyc(t[name] + 2), c["t_rrd"] + cyc(t[name] + 2 - t["BL"]))
     c["t_rc"] = cyc(max(t["tRC"], 1 + t["tRAS"] + t["tRP"]))
@@ -101,6 +105,7 @@ def energy():
 
 
 def package():
+    assert list(field_widths()) == list(controller(8000)), "hbm_cfg_t and controller() list different fields"
     dev = [k for k in device(8000) if k != "tRTWx"]
     ctl = list(controller(8000))
     out = ["// Written by tb/hbm/hbm4_cfg.py from hbm4_params.json. Do not edit.",
@@ -130,6 +135,7 @@ def package():
     return "\n".join(out)
 
 
+@functools.cache
 def field_widths():
     """Order and widths of hbm_cfg_t; the order must match controller()."""
     text = (HERE.parent.parent / "rtl/hbm/hbm_pkg.sv").read_text()
@@ -139,8 +145,13 @@ def field_widths():
         f = line.split(";")[0].split()
         if len(f) >= 2 and f[0] == "logic":
             w[f[-1]] = int(f[1][1:].split(":")[0]) + 1 if f[1].startswith("[") else 1
-    assert list(w) == list(controller(8000)), "hbm_cfg_t and controller() list different fields"
     return w
+
+
+def write():
+    """brings hbm4_cfg_pkg.sv in line with the parameter table and with hbm_cfg_t; run.py does this before every build"""
+    file, text = HERE / "hbm4_cfg_pkg.sv", package()
+    if file.read_text() != text: file.write_text(text)
 
 
 if __name__ == "__main__":
@@ -153,5 +164,5 @@ if __name__ == "__main__":
                     print(f"  {k:36s}" + "".join(f"{x[k]:>8d}" for x in rows))
         print("\nenergy", {k: round(v, 1) for k, v in energy().items()})
     else:
-        (HERE / "hbm4_cfg_pkg.sv").write_text(package())
+        write()
         print("wrote", HERE / "hbm4_cfg_pkg.sv")

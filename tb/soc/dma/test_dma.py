@@ -99,11 +99,13 @@ FAST = dict(tprog=600, terase=1500, tr=200)                # a faster flash: mor
 
 
 def copies(params, defines, seeds):
-    """All commands, against the reference. The first seed with a flash that is only 30 times faster than the real one, the others with an even faster one."""
+    """All commands, against the reference. The first seed with a flash that is only 30 times faster than the real one, the others with an even faster one. KINDS: some of the four only."""
     sim = run.build(params, defines)
     total = 0
     for s in seeds:
         for name, more in (("plain", {}), ("hard", dict(hard=True)), ("window", dict(windows=True)), ("hard_window", dict(hard=True, windows=True))):
+            if name not in os.environ.get("KINDS", name).split(","):
+                continue
             bad, info = one(sim, s, params, name=name, weights="DMA_BEH" not in defines, **more, **(FAST if s > 1 else {}))
             print(f"{name:12s} seed {s}: {'ok' if not bad else 'WRONG'}  {info}", flush=True)
             for b in bad[:8]:

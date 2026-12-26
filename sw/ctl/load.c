@@ -16,8 +16,8 @@ static void give(u32 c) {
 static u32 look(u32 c) {                        // -> 1: the channel is free
     if (!slot[c].busy) return 1;
     if (slot[c].state == 1 && now() - slot[c].t0 < LOAD_LIMIT) return 0;
-    if (slot[c].state != 2) {
-        if (slot[c].state == 3 && ++slot[c].tries < LOAD_TRIES && !flash_ready(1u << c)) {       // a write starts again at its first page: what fails twice in one place gets another block
+    if (slot[c].state != 2) {                   // a write starts again at its first page: what fails twice in one place gets another block
+        if (slot[c].state == 3 && ++slot[c].tries < LOAD_TRIES && !flash_ready(1u << c)) {
             give(c);
             return 0;
         }

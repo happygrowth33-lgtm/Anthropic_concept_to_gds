@@ -35,7 +35,8 @@ def generate():
     sys.dont_write_bytecode = True
     import gen_tables as tab
     t = lambda x: "{" + ", ".join(t(i) if isinstance(i, (list, tuple)) else str(int(i)) for i in x) + "}"
-    write(g / "vec_tables.h", f"#pragma once\nstatic const int RSQRT_T[2][32][2] = {t(tab.rsqrt_table())};\nstatic const int SINE_T[64][2] = {t(tab.sine_table())};\n")
+    write(g / "vec_tables.h", f"#pragma once\nstatic const int RSQRT_T[2][32][2] = {t(tab.rsqrt_table())};\nstatic const int SINE_T[64][2] = {t(tab.sine_table())};\n"
+          f"static const int SIG_N = {tab.SIG_ROWS}, LOG2E_F = {tab.LOG2E_F};\nstatic const long long LOG2E_T = {tab.LOG2E};\nstatic const int SIG_T[{tab.SIG_ROWS}][8][2] = {t(tab.sigmoid_table())};\n")
     c = (ROOT / "tb/soc/ctl/hart.c").read_text()
     c = c.replace("#define RAM 0x10000000u", "#define RAM 0u").replace("#define ROM_N 0x1000u", "#define ROM_N 0u")
     assert "#define RAM 0u" in c and "#define ROM_N 0u" in c

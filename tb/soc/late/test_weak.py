@@ -12,6 +12,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, Timer
 
 OUT = Path(os.environ["OUT"])
+WARM, END = 125, 290            # pages of every lane: from the first on the time without a word is noted, the second ends the run
 
 
 async def step(dut, **v):
@@ -34,21 +35,21 @@ async def weak(dut):
     cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     cases = json.loads(os.environ["CASES"])
     for c in cases:
-        tr, rate, n, lane, page, host = c["tr"], c["rate"], c["n"], c.get("lane", 1), c.get("page", 420), c.get("host", 0)
+        tr, rate, n, lane, page, host = c["tr"], c["rate"], c["n"], c.get("lane", 1), c.get("page", 200), c.get("host", 0)
         await reset(dut, cmd_valid=0, cfg_tr=tr, cfg_rate=round(rate * 1000), cfg_retry_host=host, weak_page=page << 2 | lane, weak_n=n, take_from=c.get("take", [1, 1])[0], take_of=c.get("take", [1, 1])[1],
-                   cmd_page=0, cmd_pages=640, clr=0)
+                   cmd_page=0, cmd_pages=END + 90, clr=0)
         await Timer(20, "ns")
         await step(dut, rst_n=1)
         await step(dut, cmd_valid=1)
         while not int(dut.cmd_ready.value):
             await FallingEdge(dut.clk)
         await step(dut, cmd_valid=0)
-        while int(dut.n_words.value) < 330 * 64:        # 330 pages of every lane: the stream is steady
+        while int(dut.n_words.value) < WARM * 64:       # the stream is steady
             await Timer(50, "ns")
         await step(dut, clr=1)
         await step(dut, clr=0)
         t0, w0 = int(dut.cycles.value), int(dut.n_words.value)
-        while int(dut.n_words.value) < 560 * 64:
+        while int(dut.n_words.value) < END * 64:
             await Timer(50, "ns")
         t1 = int(dut.cycles.value)
         res = dict(c, us=round((t1 - t0) / 1000, 3), gbs=round((int(dut.n_words.value) - w0) * 256 / (t1 - t0), 1), gap_us=round(int(dut.gap.value) / 1000, 3), dry_us=round(int(dut.dry.value) / 1000, 3),

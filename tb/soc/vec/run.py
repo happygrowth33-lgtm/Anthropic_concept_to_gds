@@ -36,9 +36,11 @@ def play(exe, sc, name="t", opts=None, env=None, timeout=900, keep=True):
     return wrong, res
 
 
+near_the_end = lambda z, s: [65400, 65500, 65530][:z.clusters] if s % 2 else None                                          # counters that pass 65,535 on the way
 SCENES = dict(
-    moves=lambda z, s, o: scenes.moves(z, s, int(o.get("n", 128)), starts=[65400, 65500, 65530][:z.clusters] if s % 2 else None),
-    all=lambda z, s, o: scenes.moves(z, s, int(o.get("n", 128)), dirs=(0, 1, 2, 3)),
+    moves=lambda z, s, o: scenes.moves(z, s, int(o.get("n", 128)), starts=near_the_end(z, s)),
+    all=lambda z, s, o: scenes.moves(z, s, int(o.get("n", 128)), dirs=(0, 1, 2, 3), starts=near_the_end(z, s)),
+    norms=lambda z, s, o: scenes.norms(z, s, int(o.get("n", 30))),
 )
 
 

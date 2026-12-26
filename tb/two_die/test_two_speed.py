@@ -31,12 +31,15 @@ async def speed(dut):
     async def step(d, **values):
         """test_speed.py begins with a reset of the engine and starts layers after it: in between both dies are switched on."""
         if values == {"rst_n": 1}:
+            layers = int(d.cfg_layers.value)
+            d.cfg_layers.value = 0          # no layer before both dies are up: a page that is ordered while the own end of the link is in reset is lost without an error
             await t.cold_start()
             how = [s >> 10 & 7 for s in await t.every(lambda c: t.rd(c, STATUS))]
             assert how == [3] * NCH, f"the base die has not kept the contents of the core dies: {how}"
             t.turn("img_load")
             dut.f_tr.value = int(E("TR", 2000))
             await Timer(1, "us")
+            d.cfg_layers.value = layers
             return
         if values.get("start"):
             marks.append((get_sim_time("ns"), [t.get("n_words", c) for c in t.all], [[int(dut.n_flits.value) >> 32 * (2 * c + i) & 0xFFFFFFFF for i in range(2)] for c in t.all]))

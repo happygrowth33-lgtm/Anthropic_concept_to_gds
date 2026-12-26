@@ -3,7 +3,8 @@
 
   python tb/soc/late/mutate.py write <folder>     copy of rtl/ with the switched faults (fault 0: the circuit as it is)
   python tb/soc/late/mutate.py run <folder> [n ...]   build it once, run test_sums.py with every fault; TESTS, RUNS, BUILD_ROOT, JOBS as for run.py
-A fault counts as caught when a run ends with a failure of the checks or of an assertion; the log of each run says which.
+A fault counts as caught when a run ends with a failure of the checks or of an assertion; the log of each run says which. To save time every fault is first tried with the part of the
+tests that should see it (ONLY); what they do not catch is tried with all of them. FULL=1: all tests from the start.
 """
 import os
 import re
@@ -37,6 +38,8 @@ FAULTS = {
     18: "a held part goes into the ring after 1,024 cycles",
     19: "the upper bit of the setting is lost",
 }
+FIRST = dict(BOUND="1,2", TESTS="one_late|cut_and_again|random_late")
+ONLY = {4: dict(BOUND="0"), 8: dict(BOUND="1", TESTS="cut_and_again"), 12: dict(BOUND="1", TESTS="nobody_and_few"), 19: dict(BOUND="2,3")}
 # The text of the circuit and the same with the switches F1, F2 ...: with fault 0 nothing is different.
 TEXTS = [
     (STAGE, "far  <= cfg_ahead != '0 && lead >= W'(cfg_ahead) && runs;",
@@ -71,18 +74,21 @@ def write(folder):
 
 
 def run(folder, numbers):
-    env = dict(os.environ, RTL=str(Path(folder).resolve()), PORTS=str(HERE / "ports.svh"), DEFINES="FAULTS")
     out = Path(os.environ.get("RESULTS", ROOT / "results"))
-    missed = []
-    for i, n in enumerate(numbers):
-        t0, name = time.time(), out / f"late_fault_{n:02}.log"
-        if i:
-            env["REUSE"] = "1"
-        with open(name, "w") as f:
-            bad = subprocess.run([sys.executable, str(HERE / "run.py"), "sums", "NCH=2", "ROWS=4"], env=dict(env, FAULT=str(n)), stdout=f, stderr=subprocess.STDOUT).returncode
-        text = name.read_text()
-        why = [ln.strip() for ln in text.splitlines() if re.search(r"rules.Fault|AssertionError:|Stuck:|Assertion failed|%Error", ln)]
-        print(f"fault {n:2} {FAULTS[n] if n else 'none'}: {'caught' if bad else 'NOT caught'} after {time.time() - t0:.0f} s; {why[0][:260] if why else ''}", flush=True)
+    missed, reuse = [], os.environ.get("REUSE")
+    for n in numbers:
+        for full in (True,) if os.environ.get("FULL") or not n else (False, True):
+            t0, name = time.time(), out / f"late_fault_{n:02}{'_all' if full else ''}.log"
+            env = dict(os.environ, RTL=str(Path(folder).resolve()), PORTS=str(HERE / "ports.svh"), DEFINES="FAULTS", FAULT=str(n), **({} if full else {**FIRST, **ONLY.get(n, {})}))
+            if reuse:
+                env["REUSE"] = "1"
+            reuse = True
+            with open(name, "w") as f:
+                bad = subprocess.run([sys.executable, str(HERE / "run.py"), "sums", "NCH=2", "ROWS=4"], env=env, stdout=f, stderr=subprocess.STDOUT).returncode
+            why = [ln.strip() for ln in name.read_text().splitlines() if re.search(r"rules.Fault|AssertionError:|Stuck:|Assertion failed|%Error", ln)]
+            print(f"fault {n:2} {FAULTS[n] if n else 'none'}{', all tests' if full and n else ''}: {'caught' if bad else 'NOT caught'} after {time.time() - t0:.0f} s; {why[0][:260] if why else ''}", flush=True)
+            if bad:
+                break
         if bool(bad) != bool(n):
             missed.append(n)
     print(f"{len(numbers) - len(missed)} of {len(numbers)} as they should be" + (f", not: {missed}" if missed else ""))

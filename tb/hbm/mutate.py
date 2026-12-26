@@ -6,8 +6,9 @@
 
 All bugs sit in one copy of the design, each behind a switch, and a run turns on exactly one
 (+planted=<number>). So one program per kind and preset is enough. A controller bug meets the test
-that ought to see it, then all functional tests (kind ctrl), then a millisecond of random traffic
-(kind soak); a model bug the comparison with trace_check.py (kind pc). With no bug turned on the same
+that ought to see it, then all functional tests (kinds ctrl and pieces), then a millisecond of random
+traffic (kind soak); a model bug the comparison with trace_check.py (kind pc); a mistake in the reference
+(tb_hbm.sv, test_ctrl.py) has to fail on a controller that is right. With no bug turned on the same
 programs have to pass everything. Verdicts go to results/hbm_mutants.json.
 """
 import json
@@ -22,9 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 WORK = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbm")) / "mutants"
 OUT = Path(os.environ.get("RESULTS_DIR", ROOT / "results")) / "hbm_mutants.json"
 P, F, W, C = (f"rtl/hbm/hbm_{n}.sv" for n in ("pkg", "front", "rows", "cols"))
-M = "tb/hbm/hbm4_pc.sv"
+M, B, Y = "tb/hbm/hbm4_pc.sv", "tb/hbm/tb_hbm.sv", "tb/hbm/test_ctrl.py"      # device model, bench, Python client
 SMALL = "address_map|odd_pieces|newest_value|random_mix"        # short tests with traffic of every kind
-BUGS = [  # name, file, correct text, broken text (statements end with a semicolon, others are expressions), first test, settings
+BUGS = [  # name, file, correct text, broken text (statements end with a semicolon, others are expressions), first test (kind ctrl, or kind:test), settings
     # order of requests
     ("read passes an older write", F, "rdep[r_ni]    <= rw_hit;", "rdep[r_ni]    <= '0;", "newest_value"),
     ("read passes a write of the same cycle", F, "if (w_new && same) rdep[r_ni][w_ni] <= 1'b1;", "", "newest_value"),
@@ -74,6 +75,15 @@ BUGS = [  # name, file, correct text, broken text (statements end with a semicol
     # read data path
     ("words of a pair swapped", "rtl/hbm/hbm_ret.sv", "f_m[0] ? rdata[0 +: DW] : rdata[DW +: DW]", "f_m[0] ? rdata[DW +: DW] : rdata[0 +: DW]", "address_map"),
     ("end of block one word early", "rtl/hbm/hbm_ctrl.sv", "k_last && k_end", "k_last", "tags"),
+    # the reference: expected words, their order, their versions
+    ("bench: words expected from the top", B, "while (!k_left[t][w]) w = w + 1;", "w = 15; while (!k_left[t][w]) w = w - 1;", "pieces:tags_again"),
+    ("bench: end of a request expected one word early", B, "kd_last != (k_left[t] == '0)", "kd_last != ($countones(k_left[t]) <= 1)", "pieces:tags_again"),
+    ("bench: all words expected", B, "k_left[t] = kr_mask;", "k_left[t] = '1;", "pieces:tags_again"),
+    ("bench: port K may not be older than the next write", B, "k_v[t][i] = ver.exists(k_a[t] + i) != 0 ? ver[k_a[t] + i] : 0;", "k_v[t][i] = ver.exists(k_a[t] + i) != 0 ? ver[k_a[t] + i] + 1 : 0;", "pieces:tags_again"),
+    ("bench: port R reads the version before", B, "x.v = ver.exists(x.a) != 0 ? ver[x.a] : 0;", "x.v = ver.exists(x.a) != 0 && x.a != int'(hw_addr) ? ver[x.a] : 0;", "pieces:tags_again|random_mix"),
+    ("client: place of the word not looked up in the mask", Y, "[i for i in range(16) if mask >> i & 1]", "list(range(mask.bit_count()))", "pieces:every_mask"),
+    ("client: end of a request expected with its second to last word", Y, "len(left) == 1", "len(left) <= 2", "pieces:every_mask"),
+    ("client: the write of the same cycle is forgotten", Y, "[len(self.values(16 * b + i)) - 1 for i in range(16)]", "[len(self.values(16 * b + i)) for i in range(16)]", "pieces:newest_word"),
     # the judge itself
     ("model: tFAW counts three activates", M, "rule(early(faw[3], T.tFAW), V_tFAW);", "rule(early(faw[2], T.tFAW), V_tFAW);"),
     ("model: auto-precharge ignores tRAS", M, "t_act[b] + 1 + longint'(T.tRAS) > t_close", "1'b0"),
@@ -104,12 +114,16 @@ def plant_all(src):
                 continue
             assert text.count(good) == 1, f"{name}: text found {text.count(good)} times"
             on = f"{'' if file == P else 'hbm_pkg::'}planted == {k}"
-            new = f"begin if ({on}) begin {bad} end else begin {good} end end" if good.endswith(";") else f"({on} ? ({bad}) : ({good}))"
+            if file.endswith(".py"):
+                new = f"(({bad}) if PLANTED == {k} else ({good}))"
+            else: new = f"begin if ({on}) begin {bad} end else begin {good} end end" if good.endswith(";") else f"({on} ? ({bad}) : ({good}))"
             cuts.append((text.index(good), len(good), new))
         for at, n, new in sorted(cuts, reverse=True):
             text = text[:at] + new + text[at + n:]
         if file == P:
             text = text.replace("package hbm_pkg;\n", "package hbm_pkg;\n" + SWITCH)
+        if file.endswith(".py"):
+            text = text.replace("import random\n", 'import os\nimport random\nPLANTED = int(os.environ["PLUS"].split("=")[1])\n', 1)
         (src / file).write_text(text)
 
 
@@ -141,8 +155,8 @@ def main():
     WORK.mkdir(parents=True, exist_ok=True)
     plant_all(WORK / "src")
     found = json.loads(OUT.read_text()) if words and OUT.exists() else {}
-    soak = ("soak", ["N_PC=1", "RATE=9375"], "", {"US": "1000"})
-    clean = {"no bug, controller": [("ctrl", ["N_PC=1", "RATE=9375"], "", {}), soak], "no bug, model": [("pc", ["RATE=9375"], "", {})],
+    soak = ("soak", ["N_PC=1", "RATE=9375"], "", {"US": "1000", "PIECES": "1"})
+    clean = {"no bug, controller": [("ctrl", ["N_PC=1", "RATE=9375"], "", {}), ("pieces", ["N_PC=1", "RATE=9375"], "", {}), soak], "no bug, model": [("pc", ["RATE=9375"], "", {})],
              "no bug, controller, tCCDL of 4 clocks": [("ctrl", ["N_PC=1", "RATE=9375", "PRESET=1"], "", {})]}
     for name, steps in clean.items():
         if name not in found:
@@ -156,7 +170,8 @@ def main():
             steps = [("pc", ["RATE=9375"], "", {})]
         else:
             args = ["N_PC=1", "RATE=9375", *more[1:]]
-            steps = [("ctrl", args, more[0], {}), ("ctrl", args, "", {}), soak]
+            kind, only = more[0].split(":") if ":" in more[0] else ("ctrl", more[0])
+            steps = [(kind, args, only, {}), ("pieces", args, "", {}), ("ctrl", args, "", {}), soak]
         found[name] = verdict(k, steps)
         print(f"{'NOT CAUGHT' if found[name] == 'nothing found' else 'caught'}  {name}: {found[name]}", flush=True)
         OUT.write_text(json.dumps(found, indent=1))

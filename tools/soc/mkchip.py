@@ -2,10 +2,13 @@
 """Step tables at product size: the files of studies/soc_arch/models on the chip of dies.toml, 128 requests on two dies. Records, sizes and addresses, no data.
 
   python tools/soc/mkchip.py minimax-m4 --context 114400 --waves 2 [--layers 6]        prints records per layer, memory, shapes
-  make(model, context, waves, layers) -> Table, as from mktable.make (same image, same counters); .notes: what had to be done otherwise than the rules or the time model say
+  make(model, context, waves, layers) -> Table, as from mktable.make (same image, same counters); .notes: what had to be done otherwise than the rules or the
+  time model say
 
-The operations of a layer come from studies/soc_models/modelfile.py (expand), the same list that the time model play.py uses, so both speak of the same work. What stands here is their form as records: shapes, slices, rounds, places, order.
-Programs of the vector tiles are named by what they read and write (rules.py, STREAMS): enough for places, order and time, not for their numbers. Drafts are missing: the model files give only the sum of their products."""
+The operations of a layer come from studies/soc_models/modelfile.py (expand), the same list that the time model play.py uses, so both speak of the same work.
+What stands here is their form as records: shapes, slices, rounds, places, order.
+Programs of the vector tiles are named by what they read and write (rules.py, STREAMS): enough for places, order and time, not for their numbers. Drafts are
+missing: the model files give only the sum of their products."""
 import argparse
 import math
 import struct
@@ -25,8 +28,11 @@ MODELS = HERE.parents[1] / "studies/soc_arch/models"
 WRITE, BOTH, PART, LIST, RING = (U.STREAM_FLAG[k] for k in ("write", "both", "part", "list", "ring"))
 SLOW = ("slow", 2 * 32 + 20, 4, "first set of the wave: idle if s < slow")      # proposed for tile_mat (free bits of w2), used with low_end = True only
 OWN_BEATS, OWN_SIZE = 8, 12e6                                           # weights once per die: matrices up to 8 beats or below 12 million products (play.py)
-CARE = dict(words=2 * 8 * 128 * 16 + 64, share=1)                        # the care of the flash (sw/ctl/care.c): 256-byte words that it needs in every port; its part of the reads beside the stream, 1 = 1 GB/s per channel
-US = dict(record=0.3, hbm=12.8e6 * .97 / 1e6, link=0.236, lanes=384e3, row6=1.536)       # for the choice of shapes: time of a record at the controller, HBM and bridge in MB per us, steps of the vector tiles per us and die, words into them in MB per us
+# the care of the flash (sw/ctl/care.c): 256-byte words that it needs in every port; its part of the reads beside the stream, 1 = 1 GB/s per channel
+CARE = dict(words=2 * 8 * 128 * 16 + 64, share=1)
+# for the choice of shapes: time of a record at the controller, HBM and bridge in MB per us, steps of the vector tiles per us and die, words into them in MB per
+# us
+US = dict(record=0.3, hbm=12.8e6 * .97 / 1e6, link=0.236, lanes=384e3, row6=1.536)
 
 
 def bf16(x): return struct.unpack("<I", struct.pack("<f", x))[0] >> 16
@@ -35,22 +41,26 @@ def bf16(x): return struct.unpack("<I", struct.pack("<f", x))[0] >> 16
 def rnd(o): return 32 if o <= 32 else 64 if o <= 64 else up(o, 128)     # numbers in BF16 of a share
 
 
-U.R.REC["tile_mat"].append(SLOW)
-U.REC["tile_mat"]["slow"] = SLOW[1:3]
-U.R.check("tile_mat", U.R.REC["tile_mat"], 512)                         # nothing overlaps
+if "slow" not in U.REC["tile_mat"]:                                      # started as a program this file is loaded twice, the second time by table_time.py
+    U.R.REC["tile_mat"].append(SLOW)
+    U.REC["tile_mat"]["slow"] = SLOW[1:3]
+    U.R.check("tile_mat", U.R.REC["tile_mat"], 512)                     # nothing overlaps
 
 
 class Chip(Maker):
     def __init__(s, model, context=114400, waves=1, layers=None, requests=128, reuse=True, gaps=True, low_end=False, care=True, lead=None, **k):
-        """gaps: results of the attention are filled up to 64, 128 or 256 bytes per head, as section 7 says; low_end: assume a field that names the first set of a wave (not in the rules);
-        care: the pause of the flash at the end of a step belongs to its care, see make(); lead: number of the stage for which the first record of the experts waits"""
+        """gaps: results of the attention are filled up to 64, 128 or 256 bytes per head, as section 7 says; low_end: assume a field that names the first set of
+        a wave (not in the rules);
+        care: the pause of the flash at the end of a step belongs to its care, see make(); lead: number of the stage for which the first record of the experts
+        waits"""
         m = mf.load(MODELS / f"{model}.toml") if isinstance(model, str) else model
         m["run"], m["exp"] = dict(requests=requests // 4, resident=0), {}
         s.context, s.ops, s.gaps, s.low_end, s.notes = context, mf.expand(m), gaps, low_end, []
         z = U.die("chip")
         q, R = 1 + m["draft"]["tokens"], requests // 4
         super().__init__(m, z, 1, layers, reuse, **k)
-        # waves: whole sets, whole requests. Section 14 asks for sets x 32 = a multiple of q; it is enough that no living request lies across the border, so numbers of requests are left out there
+        # waves: whole sets, whole requests. Section 14 asks for sets x 32 = a multiple of q; it is enough that no living request lies across the border, so
+        # numbers of requests are left out there
         per, need = z.slot_set, ceil(R, waves)
         s.waves, s.first, at, left = [], [], 0, R
         while left:
@@ -72,7 +82,8 @@ class Chip(Maker):
         s.waves = keep
         return r
 
-    # -- memory of the lists: one request behind the other, all layers of a request behind each other. koff counts in 4 bytes per token = blocks per 1,024 tokens
+    # -- memory of the lists: one request behind the other, all layers of a request behind each other. koff counts in 4 bytes per token = blocks per 1,024
+    # tokens
     def kv_units(s):
         s.cap = ceil(s.context + 64, 1024)
         s.lists, koff, foff = {}, 0, 0
@@ -90,7 +101,8 @@ class Chip(Maker):
                 else: e["sel"] = next(s.lists[i]["sel"] for i in range(l - 1, -1, -1) if "sel" in s.lists[i])      # entries that another layer has made
             for x in o["scan"]:
                 n = x["dim"] // 64
-                if s.m["layer"][k]["index"].get("own", True): e["idx"] = dict(koff=koff, kevery=x["every"].bit_length() - 1, kconv=1 if x["fmt"] == "fp4_16" else 2, kesize=n); koff += ceil(1024 // x["every"], (112 if x["fmt"] == "fp4_16" else 120) // n)
+                if s.m["layer"][k]["index"].get("own", True): e["idx"] = dict(koff=koff, kevery=x["every"].bit_length() - 1,
+                        kconv=1 if x["fmt"] == "fp4_16" else 2, kesize=n); koff += ceil(1024 // x["every"], (112 if x["fmt"] == "fp4_16" else 120) // n)
                 else: e["idx"] = next(s.lists[i]["idx"] for i in range(l - 1, -1, -1) if "idx" in s.lists[i])
             s.lists[l] = e
         s.kv_step, s.fixed_blocks = koff, foff
@@ -102,7 +114,8 @@ class Chip(Maker):
         return all(x["i"] / x["g"] / 64 <= OWN_BEATS for x in t) or sum(mf.macs(x) for x in t) < OWN_SIZE
 
     def fit(s, names, inputs, outs, groups, own, e4, both=0):
-        """shape for matrices with the same operands: (tiles of a rectangle, slices, turns, [numbers of a share], beats). The weights lie in memory once, cut for one shape, so all waves use the same: the one with the shortest time by the rules of the model, record by record, all waves together"""
+        """shape for matrices with the same operands: (tiles of a rectangle, slices, turns, [numbers of a share], beats). The weights lie in memory once, cut
+        for one shape, so all waves use the same: the one with the shortest time by the rules of the model, record by record, all waves together"""
         key = s.l, *names
         if key in s.cuts: return s.cuts[key]
         z, best, line = s.z, None, ceil(ceil(inputs, groups), 64)
@@ -124,7 +137,8 @@ class Chip(Maker):
                     comp, load = sum(size) * beats / 950, 128 * beats / 1000
                     read = 4 * N * turns * sum(size) * beats * 64 * rounds / 1e6
                     add = max((sl - 1) * sum(outs) / US["lanes"], 2 * sl * sum(outs) / 1e6 / US["row6"]) * tok / 2 if sl > 1 else 0
-                    cross = 0 if own and not both else sum(size) / (1 + e4) * (1 if e4 and not both else 2) * F * turns / 2 * sl * tok / 2 / 1e6      # bytes per direction of the bridge: a die makes results for all tokens (own: for its own), half of them or all go to the other die
+                    # bytes per direction of the bridge: a die makes results for all tokens (own: for its own), half of them or all go to the other die
+                    cross = 0 if own and not both else sum(size) / (1 + e4) * (1 if e4 and not both else 2) * F * turns / 2 * sl * tok / 2 / 1e6
                     t += max(load + (rounds - 1) * max(comp, load) + comp, read / US["hbm"], recs * US["record"], cross / US["link"]) + add + 1e-3 * recs
                 if best is None or t < best[0]: best = t, N, sl, turns, size, beats
         assert best, f"no shape for {names}: {inputs} inputs in {groups} groups"
@@ -150,9 +164,11 @@ class Chip(Maker):
         n = b - a + 1
         for nm, m, outs in zip(names, t, size):
             su, bstep = ceil(outs * (1 if e4 else 2), 64), ceil(outs * beats, BLOCK)
-            w = s.fix(f"w_{nm}", l, bstep * BLOCK * (z.H if own else 1) // (z.H if own else 1) * N * turns * slices, fmt="e4m3", inputs=wide, outputs=m["o"], groups=groups, slices=slices, N=N, outs=outs, beats=beats, bstep=bstep, turns=turns, F=F, run=run, own=int(own))
+            w = s.fix(f"w_{nm}", l, bstep * BLOCK * (z.H if own else 1) // (z.H if own else 1) * N * turns * slices, fmt="e4m3", inputs=wide, outputs=m["o"],
+                    groups=groups, slices=slices, N=N, outs=outs, beats=beats, bstep=bstep, turns=turns, F=F, run=run, own=int(own))
             dense, shares = su % 4 == 0, F * turns
-            y = s.region(f"y_{nm}", l, su * shares if dense else su, "e4m3" if e4 else "bf16", pieces=slices if dense else slices * shares, outs=outs * shares if dense else outs)
+            y = s.region(f"y_{nm}", l, su * shares if dense else su, "e4m3" if e4 else "bf16", pieces=slices if dense else slices * shares,
+                    outs=outs * shares if dense else outs)
             y.update(numbers=m["o"], slices=slices, own=int(own))
             out[nm] = (w, y, su, bstep, dense, y["lstep"] if not dense else su)
         for sl in range(slices):
@@ -162,8 +178,11 @@ class Chip(Maker):
                 for f0 in first:
                     for nm, outs in zip(names, size):
                         w, y, su, bstep, dense, lstep = out[nm]
-                        s.tile("tile_mat", [x, w], [y], gx=gx, gy=gy, own=int(own), e4=int(e4), sfirst=f0, slast=b, base=w["base"] + i * N * bstep * BLOCK, beats1=beats - 1, bstep=bstep, wconv=0, outs=outs, rexp=0, xshare=x.get("share", 0) if groups > 1 else 0,
-                               xbase=x["base"] + sl * beats + (hh * F * x["share"] if groups > 1 else 0), xstep=x["step"], tstep=y["step"], lstep=lstep, dest=y["base"] + (sl * y["lstep"] + hh * F * lstep if dense else i * F * lstep), both=both, **(dict(slow=a) if s.low_end else {}))
+                        s.tile("tile_mat", [x, w], [y], gx=gx, gy=gy, own=int(own), e4=int(e4), sfirst=f0, slast=b, base=w["base"] + i * N * bstep * BLOCK,
+                                beats1=beats - 1, bstep=bstep, wconv=0, outs=outs, rexp=0, xshare=x.get("share", 0) if groups > 1 else 0,
+                               xbase=x["base"] + sl * beats + (hh * F * x["share"] if groups > 1 else 0), xstep=x["step"], tstep=y["step"], lstep=lstep,
+                               dest=y["base"] + (sl * y["lstep"] + hh * F * lstep if dense else i * F * lstep), both=both,
+                               **(dict(slow=a) if s.low_end else {}))
         s.shapes.setdefault((s.kind, "+".join(names)), (N, slices, turns, size, beats, own))
         return {nm: v[1] for nm, v in out.items()}
 
@@ -175,7 +194,8 @@ class Chip(Maker):
 
     # -------------------------------------------------------------------------------------------------- vector tiles
     def run_(s, prog, streams, nums=0, steps=0, act=0, cho=0, wait2=None, add=None, both=None, reads=(), writes=()):
-        """a program at product size: streams = [(region or first unit, units per line, flags)]; steps of 32-bit numbers and numbers through norm_rope_q8 per token"""
+        """a program at product size: streams = [(region or first unit, units per line, flags)]; steps of 32-bit numbers and numbers through norm_rope_q8 per
+        token"""
         z, (a, b) = s.z, s.waves[s.w]
         lst, rs, ws = [], list(reads), list(writes)
         for r, size, flags in streams:
@@ -187,9 +207,11 @@ class Chip(Maker):
         if block not in s.par: s.par[block] = len(s.par)
         base = s.fixed["par"]["base"] + 4 * s.par[block]
         parts = min(z.clusters, (b - a + 1) * z.H)
-        single = prog not in ("route", "rotate") and all(r["step"] >= 4 for r, _, f in streams if f & WRITE)      # else four tokens share a word, or entries of a list do
+        # else four tokens share a word, or entries of a list do
+        single = prog not in ("route", "rotate") and all(r["step"] >= 4 for r, _, f in streams if f & WRITE)
         far = int(any(f & BOTH for *_, f in streams)) if both is None else both
-        return [s.record("vec_run", rs, ws, wait2=wait2, add=add, both=far, unit=u, prog=U.ENTRY_POINT[prog], args=U.pack_args(prog, (a, b - a + 1, u, parts), base, {}, U.FLAG["single"] if single else 0)) for u in range(parts)]
+        return [s.record("vec_run", rs, ws, wait2=wait2, add=add, both=far, unit=u, prog=U.ENTRY_POINT[prog],
+                args=U.pack_args(prog, (a, b - a + 1, u, parts), base, {}, U.FLAG["single"] if single else 0)) for u in range(parts)]
 
     def operands(s, name, n, *users):
         """a region for operands in E4M3 of the matrices `users`: on both dies unless every die has their weights"""
@@ -197,21 +219,25 @@ class Chip(Maker):
         return x, WRITE | (0 if s.own(*users) else BOTH)
 
     @staticmethod
-    def read(y): return (y, line_units(ceil(y["outs"] * (1 if y["fmt"] == "e4m3" else 2), 64)) if y["pieces"] > 1 else y["line"], 0)      # a result as the tiles have laid it down
+    # a result as the tiles have laid it down
+    def read(y): return (y, line_units(ceil(y["outs"] * (1 if y["fmt"] == "e4m3" else 2), 64)) if y["pieces"] > 1 else y["line"], 0)
 
     # -------------------------------------------------------------------------------------------------- the step
     def once(s):
         s.shapes, s.dep, s.life, s.calls, s.at, s.cuts = {}, (0, 0), None, 0, {}, {}
         super().once()
-        s.used["par"] = s.calls + 2                                       # blocks hold places: equal ones of the first pass, where all places are 0, differ later
+        # blocks hold places: equal ones of the first pass, where all places are 0, differ later
+        s.used["par"] = s.calls + 2
 
     def stage(s):
         super().stage()
         s.at[s.w, s.stage_no] = s.next                                  # what this stage adds to
 
     def finish(s):
-        """the flash and its care. The end of every eng_layer is told to the controller, too: it stands in the row of the vector tiles. The first one waits for a stage of the chains before it, so that the time from the begin of a step to the first read is known;
-        the engines stand in columns and rows that with the vector tiles name only real nodes, but also tiles: so this stage needs a counter that nobody else uses"""
+        """the flash and its care. The end of every eng_layer is told to the controller, too: it stands in the row of the vector tiles. The first one waits for
+        a stage of the chains before it, so that the time from the begin of a step to the first read is known;
+        the engines stand in columns and rows that with the vector tiles name only real nodes, but also tiles: so this stage needs a counter that nobody else
+        uses"""
         first = min(s.engines, default=None) if hasattr(s, "engines") else None
         if s.care and first is not None:
             for rec, _ in s.engines.values(): rec.also.add("ctl")
@@ -233,7 +259,8 @@ class Chip(Maker):
         if s.care: s.fix("care", None, CARE["words"] * 4 * z.ports, align=z.ports * BLOCK, whole=True)
         r = s.region("r", 0, line * s.streams, "bf16")
         table = s.fix("embed", None, s.V * line, fmt="bf16", half=0)
-        s.vec("embed", dict(numbers=s.fixed["numbers"]["base"], table=table["base"], out=r["base"]), dict(D=s.D, tstep=line, rstep=line * s.streams), [s.fixed["numbers"], table], [r])
+        s.vec("embed", dict(numbers=s.fixed["numbers"]["base"], table=table["base"], out=r["base"]), dict(D=s.D, tstep=line, rstep=line * s.streams, q=s.q),
+                [s.fixed["numbers"], table], [r])
         add = dict(r=r, ys=[], choices=None, wait2=None)
         for l, kind in enumerate(s.kinds):
             s.l, s.kind, s.t = l, kind, {x["n"]: x for x in s.ops[kind]["matrix"]}
@@ -243,10 +270,12 @@ class Chip(Maker):
         s.stage()
         y = s.mats(["head"], x)["head"]
         s.stage()
-        s.vec("sample", dict(logits=y["base"], numbers=s.fixed["numbers"]["base"]), dict(vocab=s.V, q=s.q, **MK.pieces(y)), [y, s.fixed["numbers"]], [], add=s.end_barrier, both=1)
+        s.vec("sample", dict(logits=y["base"], numbers=s.fixed["numbers"]["base"]), dict(vocab=s.V, q=s.q, **MK.pieces(y)), [y, s.fixed["numbers"]], [],
+                add=s.end_barrier, both=1)
 
     def start(s, add, name, *users, store=True, act=0):
-        """results into the residual, norm, operands of the next matrices. With hyper-connections two programs with a small matrix between them. -> region of the operands"""
+        """results into the residual, norm, operands of the next matrices. With hyper-connections two programs with a small matrix between them. -> region of
+        the operands"""
         D, z, line = s.D, s.z, ceil(s.D * 2, 64)
         n = s.streams
         x, flags = None, 0
@@ -259,13 +288,17 @@ class Chip(Maker):
         if n == 1:
             x, flags = s.operands(name, D, *users)
             g = s.gain(f"gain_{name}", D)
-            s.run_("start", [(r0, line, 0), *sums] + ([(r, line, WRITE)] if r is not r0 else []) + [(x, x["step"], flags)], nums=D, steps=int(D * adds), act=act, reads=[g], wait2=add["wait2"])
-        else:                                                           # weights of the streams from all streams, 20,480 -> 24 numbers; then the mix is the operand
+            s.run_("start", [(r0, line, 0), *sums] + ([(r, line, WRITE)] if r is not r0 else []) + [(x, x["step"], flags)], nums=D, steps=int(D * adds),
+                    act=act, reads=[g], wait2=add["wait2"])
+        # weights of the streams from all streams, 20,480 -> 24 numbers; then the mix is the operand
+        else:
             mix, keep = f"mix_{name}", s.t                              # every sublayer has weights of its own
             s.t = {**s.t, mix: dict(n=mix, i=n * D, o=n * (n + 2), g=1, w="fp8", a="fp8", x=1)}
             m, mf_ = s.operands(f"m{name}", n * D, mix)
-            half = int(.25 * (.5 * s.vec_of["mix"] + s.vec_of["add"])) if s.vec_of else n * D      # two sublayers, half of the work before and half behind the matrix; two numbers in BF16 per step
-            s.run_("streams", [(r0, line * n, 0), *sums] + ([(r, line * n, WRITE)] if r is not r0 else []) + [(m, m["step"], mf_)], nums=n * D, steps=half + int(D * max(0, adds - 1)), wait2=add["wait2"])
+            # two sublayers, half of the work before and half behind the matrix; two numbers in BF16 per step
+            half = int(.25 * (.5 * s.vec_of["mix"] + s.vec_of["add"])) if s.vec_of else n * D
+            s.run_("streams", [(r0, line * n, 0), *sums] + ([(r, line * n, WRITE)] if r is not r0 else []) + [(m, m["step"], mf_)], nums=n * D,
+                    steps=half + int(D * max(0, adds - 1)), wait2=add["wait2"])
             s.stage()
             y = s.mats([mix], m)[mix]
             s.t = keep
@@ -281,7 +314,8 @@ class Chip(Maker):
         """one layer, in the order of Play.chain of the time model"""
         z, t, op, l, D = s.z, s.t, s.ops[s.kind], s.l, s.D
         att, a = op["attend"], s.m["layer"][s.kind]["attention"]
-        low = [n for n in ("q", "q_a", "kv", "compress", "index_w") if n in t] + (["index_q"] if "index_q" in t and "q_a" not in t else []) + (["index_k"] if "index_k" in t and t["index_k"]["i"] == D else [])
+        low = [n for n in ("q", "q_a", "kv", "compress", "index_w") if n in t] + (["index_q"] if "index_q" in t and "q_a" not in t else []) + (["index_k"]
+                if "index_k" in t and t["index_k"]["i"] == D else [])
         x = s.start(add, "x", *low)
         s.stage()
         ys = s.mats(low, x)
@@ -292,7 +326,8 @@ class Chip(Maker):
             for n in late: by.setdefault(of[n], []).append(n)
             s.stage()
             ops = {src: s.operands(f"x_{src}", t[src]["o"], *ns) for src, ns in by.items()}
-            s.run_("norm", [s.read(ys[src]) for src in by] + [(r, r["step"], f) for r, f in ops.values()], nums=sum(t[src]["o"] for src in by), reads=[s.gain(f"gain_{src}", t[src]["o"]) for src in by])
+            s.run_("norm", [s.read(ys[src]) for src in by] + [(r, r["step"], f) for r, f in ops.values()], nums=sum(t[src]["o"] for src in by),
+                    reads=[s.gain(f"gain_{src}", t[src]["o"]) for src in by])
             s.stage()
             for src, ns in by.items(): ys.update(s.mats(ns, ops[src][0]))
         # -- rotation, new entries, new index keys
@@ -308,8 +343,12 @@ class Chip(Maker):
         nums = sum(t[n]["o"] for n in ys if n in t)
         used = [ys[n] for n in ys if not (late and n in ("q_a",))]
         kv = s.fixed["kv"]
-        fresh = [(dict(base=v["foff"] if k == "win" else v["koff"], step=0), v["wesize"] if k == "win" else ceil(v["kesize"] * (72 if v["kconv"] else 128), 128), f | (RING if k == "win" else LIST)) for k, v in lst.items() if k == "win" or op["grow"] for f in (0, WRITE)]
-        s.run_("rotate", [s.read(y) for y in used] + out + fresh, nums=nums, steps=4 * (op["vec"]["act"] - (t.get("shared_d", {}).get("i", 0)) - (t.get("ffn_d", {}).get("i", 0))), reads=[s.gain("gain_q", a["key"]), s.gain("gain_k", a["stored"])])
+        fresh = [(dict(base=v["foff"] if k == "win" else v["koff"], step=0),
+                v["wesize"] if k == "win" else ceil(v["kesize"] * (72 if v["kconv"] else 128), 128), f | (RING if k == "win" else LIST)) for k,
+                v in lst.items() if k == "win" or op["grow"] for f in (0, WRITE)]
+        s.run_("rotate", [s.read(y) for y in used] + out + fresh, nums=nums,
+                steps=4 * (op["vec"]["act"] - (t.get("shared_d", {}).get("i", 0)) - (t.get("ffn_d", {}).get("i", 0))),
+                reads=[s.gain("gain_q", a["key"]), s.gain("gain_k", a["stored"])])
         # -- index
         first, n = s.first[s.w]
         lists = None
@@ -345,14 +384,16 @@ class Chip(Maker):
         s.stage()
         bias = s.fix("bias", l, up(ceil(e["experts"] * 4, 64), 4), fmt="s24", n=e["experts"])
         ch = s.region("choices", l, line_units(ceil(e["choices"], 8)), "cho")
-        feeds = s.run_("route", [s.read(lg), (ch, ch["step"], WRITE)], steps=4 * e["experts"], cho=e["choices"], reads=[bias], wait2=next((s.turns[i] for i in range(l - 1, -1, -1) if s.turns[i].adds), None), add=s.turns[l], both=1)
+        feeds = s.run_("route", [s.read(lg), (ch, ch["step"], WRITE)], steps=4 * e["experts"], cho=e["choices"], reads=[bias],
+                wait2=next((s.turns[i] for i in range(l - 1, -1, -1) if s.turns[i].adds), None), add=s.turns[l], both=1)
         s.stage()
         ys = [s.engine(feeds)]
         if "shared" in t: ys.append(s.gated("shared", "shared_d", x, branch, s.sums[l]))
         return dict(r=r, ys=ys, choices=ch, wait2=s.turns[l])
 
     def gated(s, up_, down, x, branch=None, last=None):
-        """a dense network, or the shared expert: two matrices with a gate between them. branch: (what it waits for, first stage that may still run beside it); last: the counter of the experts, to which its results add too"""
+        """a dense network, or the shared expert: two matrices with a gate between them. branch: (what it waits for, first stage that may still run beside it);
+        last: the counter of the experts, to which its results add too"""
         t = s.t
         s.stage()
         if branch: s.now, s.life = branch
@@ -387,10 +428,12 @@ class Chip(Maker):
         parts = s.region("lists_p" if P > 1 else "lists", l, line, "items", pieces=P)
         sel = x["score"] == "max"
         signs = 0 if sel else s.fix("signs", l, 4, fmt="bits")["base"]
-        same = dict(gx=0, gy=0, e4=0, max=int(sel), first=int(sel), q1=s.q - 1, glg=0, hg1=x["heads"] - 1, koff=idx["koff"], kevery=idx["kevery"], kconv=idx["kconv"], beats1=beats - 1, k1=top - 1, win=2 if sel else 1, limlg=(x["limit"] - 1).bit_length() if x["limit"] else 0,
+        same = dict(gx=0, gy=0, e4=0, max=int(sel), first=int(sel), q1=s.q - 1, glg=0, hg1=x["heads"] - 1, koff=idx["koff"], kevery=idx["kevery"],
+                kconv=idx["kconv"], beats1=beats - 1, k1=top - 1, win=2 if sel else 1, limlg=(x["limit"] - 1).bit_length() if x["limit"] else 0,
                     qstep=q["step"], signs=signs, unit=max(1, x["unit"] // x["every"]).bit_length() - 1, gstep=0)
         for i in range(r):
-            s.tile("tile_scan", [q, s.fixed["kv"]], [parts], **same, merge=0, tg1=Tg - 1, p1=P - 1, nfirst=first * Tg * P + i * z.tiles, qbase=q["base"], sstep=0, tstep=parts["step"], lstep=parts["lstep"], dest=parts["base"])
+            s.tile("tile_scan", [q, s.fixed["kv"]], [parts], **same, merge=0, tg1=Tg - 1, p1=P - 1, nfirst=first * Tg * P + i * z.tiles, qbase=q["base"],
+                    sstep=0, tstep=parts["step"], lstep=parts["lstep"], dest=parts["base"])
         s.shapes.setdefault((s.kind, "scan"), (r, P, Tg))
         if P == 1: return parts
         s.stage()
@@ -398,7 +441,8 @@ class Chip(Maker):
         Tg = next(g for g in range(1, s.q + 1) if last or n * g % z.tiles == 0)
         same["qstep"] = parts["step"]
         for i in range(ceil(n * Tg, z.tiles)):
-            s.tile("tile_scan", [parts], [lists], **same, merge=1, tg1=Tg - 1, p1=P - 1, nfirst=first * Tg + i * z.tiles, qbase=parts["base"], sstep=parts["lstep"], tstep=lists["step"], lstep=0, dest=lists["base"])
+            s.tile("tile_scan", [parts], [lists], **same, merge=1, tg1=Tg - 1, p1=P - 1, nfirst=first * Tg + i * z.tiles, qbase=parts["base"],
+                    sstep=parts["lstep"], tstep=lists["step"], lstep=0, dest=lists["base"])
         return lists
 
     def attend(s, a, reads, q, kb, lst, lists, first, n, both):
@@ -419,10 +463,12 @@ class Chip(Maker):
         o = s.region("o", l, H * vb, "e4m3")
         pick = next((y["cand"] for y in reads if y["cand"]["from"] == "select"), None)
         f = dict(srca=int(sel is not None), chosen=int(sel is not None), srcb=int(win is not None))
-        if sel: f.update(koff=sel["koff"], kevery=sel["kevery"], kconv=sel["kconv"], list=lists["base"], listep=lists["step"], top=pick["count"] // pick.get("unit", 1), unit=(pick.get("unit", 1)).bit_length() - 1)
+        if sel: f.update(koff=sel["koff"], kevery=sel["kevery"], kconv=sel["kconv"], list=lists["base"], listep=lists["step"],
+                top=pick["count"] // pick.get("unit", 1), unit=(pick.get("unit", 1)).bit_length() - 1)
         if win: f.update(foff=win["foff"], win=win["win"], wring=win["wring"], wesize=win["wesize"])
         for i in range(ceil(n, per)):
-            s.tile("tile_att", [q, s.fixed["kv"]] + ([lists] if sel else []), [o], both=both, gx=gx, gy=gy, e4=1, chains=C - 1, causal=1, q1=s.q - 1, glg=0, tg1=need - 1, p1=0, hg1=H - 1, beats1=a["key"] // 64 - 1, kesize=a["stored"] // 64, voff=(a["stored"] - a["value"]) // 64, outs=a["value"],
+            s.tile("tile_att", [q, s.fixed["kv"]] + ([lists] if sel else []), [o], both=both, gx=gx, gy=gy, e4=1, chains=C - 1, causal=1, q1=s.q - 1, glg=0,
+                    tg1=need - 1, p1=0, hg1=H - 1, beats1=a["key"] // 64 - 1, kesize=a["stored"] // 64, voff=(a["stored"] - a["value"]) // 64, outs=a["value"],
                    nfirst=first + i * per, c=47274, k=25, rexp=0, qbase=q["base"], qstep=q["step"], tstep=o["step"], lstep=0, dest=o["base"], **f)
         s.shapes.setdefault((s.kind, "attention"), (N, per, ceil(n, per)))
         return o
@@ -439,7 +485,9 @@ class Chip(Maker):
             u = up(ceil(s.D, 32), 4)                                    # the four stacks side by side in a line: kstep has 16 bits only
             sums = s.region("sums", at, u * s.stacks, "bf16", outs=s.D, wave=ALL)
             sums.update(pieces=s.stacks, lstep=u)
-            rec = s.record("eng_layer", [], [sums], wait=None, both=1, steps="step", set=0, page=i * e["experts_flash"] * sum(c["pages"]), res=z.ring_words + i * e["experts_hbm"] * sum(c["beats"]), layer=at, step=0, sbase=sums["base"], sstep=sums["step"], kstep=sums["lstep"], abase=0, lasts=0, climg=bf16(e.get("limit", 0)), climu=bf16(e.get("limit", 0)))
+            rec = s.record("eng_layer", [], [sums], wait=None, both=1, steps="step", set=0, page=i * e["experts_flash"] * sum(c["pages"]),
+                    res=z.ring_words + i * e["experts_hbm"] * sum(c["beats"]), layer=at, step=0, sbase=sums["base"], sstep=sums["step"], kstep=sums["lstep"],
+                    abase=0, lasts=0, climg=bf16(e.get("limit", 0)), climu=bf16(e.get("limit", 0)))
             rec.wave, rec.feeds, s.engines[at] = ALL, [], (rec, sums)
         rec, sums = s.engines[at]
         rec.feeds += feeds
@@ -468,8 +516,10 @@ class Chip(Maker):
 
 
 def make(model, context=114400, waves=1, layers=None, care=True, **k):
-    """With care: worn blocks of the flash are written again from the last sums of the experts over the end of the step to the first read of the next one. A page 0 needs an erase and a program in one piece, 3.08 ms (dies.toml). So the first record of the experts waits:
-    for the first stage that cannot begin earlier than that, or, if experts come too early for it, for the last stage before the first choices. The time comes from the records before it (table_time.soonest), never from a guess."""
+    """With care: worn blocks of the flash are written again from the last sums of the experts over the end of the step to the first read of the next one. A
+    page 0 needs an erase and a program in one piece, 3.08 ms (dies.toml). So the first record of the experts waits:
+    for the first stage that cannot begin earlier than that, or, if experts come too early for it, for the last stage before the first choices. The time comes
+    from the records before it (table_time.soonest), never from a guess."""
     import table_time as T
     c = Chip(model, context, waves, layers, care=care, **k)
     t = c.make()
@@ -477,7 +527,8 @@ def make(model, context=114400, waves=1, layers=None, care=True, **k):
     z, first = c.z, min(c.engines)
     T.prepare(t)
     rec = c.engines[first][0]
-    ways = []                                                           # (stage of the last wave, earliest time in us) before the first choices, if a vector tile waits for it
+    # (stage of the last wave, earliest time in us) before the first choices, if a vector tile waits for it
+    ways = []
     last = len(c.waves) - 1
     for n in range(min(x.stage for x in rec.feeds)):
         b = c.at.get((last, n))
@@ -488,7 +539,8 @@ def make(model, context=114400, waves=1, layers=None, care=True, **k):
     t = c.make()
     ms = c.care
     lead = int(us * 1e3)
-    t.care = dict(lead=lead, tail=round(ms["tail"] * 1e6), pause=lead + round(ms["hold"] * 1e6), may_wait=ms["may_wait"], share=CARE["share"], word=c.fixed["care"]["base"] // (z.ports * BLOCK) * 16)
+    t.care = dict(lead=lead, tail=round(ms["tail"] * 1e6), pause=lead + round(ms["hold"] * 1e6), may_wait=ms["may_wait"], share=CARE["share"],
+            word=c.fixed["care"]["base"] // (z.ports * BLOCK) * 16)
     t.ways = ways
     return t
 

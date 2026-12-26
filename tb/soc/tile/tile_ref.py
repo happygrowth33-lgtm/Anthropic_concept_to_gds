@@ -69,7 +69,7 @@ class Tile:
     p: int                                                              # row in the half, 0 ..
 
     def xy(t, z): return t.c + 1, z.tile_y[t.half][t.p]
-    def number(t, z): return z.tiles * t.half + z.cols * t.p + t.c      # 5.5: 32 h + 8 (row in the half) + x - 1
+    def number(t, z): return 32 * t.half + 8 * t.p + t.c                # 5.5: 32 h + 8 (row in the half) + x - 1, in every mesh
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ addresses
@@ -303,6 +303,11 @@ def token_of_row(z, me, rec, s, r):
     return ((s << 1 | top) << 1 | me.die) << (z.lg - 1) | r & (1 << z.lg - 1) - 1
 
 
+def row_code(z, r):
+    """Row code of operands of a matrix (7, and decision D16 of 26 December: from the row itself): {half, r[6:3], r[1:0]}"""
+    return (r >> 2 & (1 << z.half) - 1) << z.lg - z.half | r >> 2 + z.half << 2 | r & 3
+
+
 def matrix(z, me, rec):
     N, mi, gn, rects = rectangle(z, me, rec)
     s = rec["sfirst"] + gn
@@ -334,17 +339,19 @@ def matrix(z, me, rec):
                 where.append(k)
     # operands: own die, half of the token
     nodes = whole_rectangle(z, rec, gn)
-    one = Read("operand", None if rec["xshare"] else Group("operands", len(nodes), nodes, nodes, 3 << 13 | rec["bank"] << 12 | (s & 15) << 8, 0x7F00), fill=("codes",))
     ops = []
     for r in range(z.rows):
         d, h, v = split(z, token_of_row(z, me, rec, s, r))
         a = rec["xbase"] + v * rec["xstep"] + fs * rec["xshare"]
         row = []
+        if beats > 2 or r % (4 // beats) == 0:                          # a word belongs to one row, or to two or four (named after the first of them); {11, bank, set of the token, piece, line}: the piece is free
+            t = token_of_row(z, me, rec, s, r)
+            one = Read("operand", None if rec["xshare"] else Group("operands", len(nodes), nodes, nodes, 3 << 13 | rec["bank"] << 12 | t >> z.lg << 8 | row_code(z, r) & 63, 0x7F3F), fill=("codes",))
         for i in range(beats):
             k = word_at(z, h, a + i)
             row.append((k, a + i & 3))
             if not rec["keep"]:
-                j.reads[k] = one
+                j.reads.setdefault(k, one)
         ops.append(row)
     j.beats = total
     j.mat = dict(s=s, fs=fs, beats=beats, outs=outs, weights=where, operands=ops)
@@ -418,20 +425,21 @@ def add_entries(z, me, j, units):
     j.beats = 112 * sum(1 for u in units if unit_length(j, u) > 0)
 
 
-TODAY = dict(chains=0, beats1=3, kesize=4, voff=1, outs=192, srca=1, srcb=0, chosen=1, sink=0, bias=0, chunk=0, pool=0, kconv=0, kevery=0, unit=4, p1=0)     # 9: "the forms of today"
+TODAY = dict(shared=0, chains=0, beats1=3, kesize=4, voff=1, outs=192, srca=1, srcb=0, chosen=1, sink=0, bias=0, chunk=0, pool=0, kconv=0, kevery=0, unit=4, p1=0)     # 9: "the forms of today"
 
 
-def is_error(rec):
-    """Forms that the first version refuses."""
+def is_error(z, rec):
+    """Forms that the first version refuses (section 9; the details are agreed with the designer, 26 December)."""
+    if rec.kind not in ("tile_mat", "tile_att") or 1 << rec["gx"] > z.cols or 1 << rec["gy"] > len(z.tile_y[0]):
+        return True
     if rec.kind == "tile_mat":
-        return rec["wconv"] != 0
-    if rec.kind == "tile_att":
-        return any(rec[n] != v for n, v in TODAY.items())
-    return True
+        size = rec["outs"] * (1 if rec["e4"] else 2)
+        return rec["wconv"] != 0 or size == 0 or not (size in (64, 128) or size % 256 == 0)
+    return any(rec[n] != v for n, v in TODAY.items()) or not 0 < rec["top"] <= 128
 
 
 def plan(z, me, rec, table):
-    if is_error(rec):
+    if is_error(z, rec):
         return Job("error", idle=True, error=True, rec=rec)
     return matrix(z, me, rec) if rec.kind == "tile_mat" else attention(z, me, rec, table)
 
@@ -456,6 +464,18 @@ def _store(z, out, die, half, unit, data, rows):
         seen[quarter] = rows
 
 
+def targets(z, me, j, r):
+    """Where the numbers of row r go: [(die, half, unit)]"""
+    rec = j.rec
+    if j.kind == "mat":
+        d, h, v = split(z, token_of_row(z, me, rec, j.mat["s"], r))
+        unit = rec["dest"] + v * rec["tstep"] + j.mat["fs"] * rec["lstep"]
+        d = d if z.die else me.die
+    else:
+        d, h, unit = me.die, me.half, rec["dest"] + j.att["line"][r] * rec["tstep"] + j.att["rows"][r][0] * j.att["vb"]
+    return [(die, h, unit) for die in ((0, 1) if rec["both"] else (d,))]
+
+
 def results(z, me, j, mem):
     """-> {(die, half, port, word): (256 bytes, {quarter: (row, first output)})}. Bytes that no output fills are 0."""
     out, rec = {}, j.rec
@@ -469,28 +489,27 @@ def results(z, me, j, mem):
         stream = np.concatenate([mem.word(k) for k in m["weights"]])[:m["beats"] * m["outs"] * 64].reshape(m["outs"], -1)
         y = (A.E4M3[stream].astype(np.float64) @ A.E4M3[x].T.astype(np.float64)).astype(np.int64)         # exact: below 2^53
         for r in range(z.rows):
-            d, h, v = split(z, token_of_row(z, me, rec, m["s"], r))
             codes = [(to_e4m3 if e4 else to_bf16)(int(a), rexp - 18) for a in y[:, r]]
-            unit = rec["dest"] + v * rec["tstep"] + m["fs"] * rec["lstep"]
             assert len(codes) * size in (64, 128) or len(codes) * size % 256 == 0, "outs does not fit"
-            for die in ((0, 1) if rec["both"] else (d if z.die else me.die,)):
-                _store(z, out, die, h, unit, pack_results(codes, e4), r)
+            for t in targets(z, me, j, r):
+                _store(z, out, *t, pack_results(codes, e4), r)
         j.raw = y
         return out
     a = j.att
     q = _operands(a["operands"], mem, 4)
-    seen = [(u, unit_length(j, u)) for u in a["units"]]
-    blocks = [np.stack([mem.word(word_at(z, me.half, (a["first"] + u & (1 << 25) - 1) << 6 | 4 * e)) for e in range(16)]) for u, n in seen]
-    o, _ = A.attend(q, blocks, [n for _, n in seen], rec["c"], rec["k"])
+    seen = [(u, n) for u, n in ((u, unit_length(j, u)) for u in a["units"]) if n]                       # a unit without a visible entry changes nothing
+    none = np.zeros(WORD, np.uint8)                                     # neither does an entry that the token may not see
+    blocks = [np.stack([mem.word(word_at(z, me.half, (a["first"] + u & (1 << 25) - 1) << 6 | 4 * e)) if e < n else none for e in range(16)]) for u, n in seen]
+    o = A.attend(q, blocks, [n for _, n in seen], rec["c"], rec["k"])[0] if seen else np.zeros((len(q), 192), np.int64)     # nothing to look at: +0
     j.raw = o
-    for r, ((h, tau), v) in enumerate(zip(a["rows"], a["line"])):
+    for r in range(len(a["rows"])):
         codes = []
         for c in o[r]:
             val, ex = bf16_value(int(c))
             codes.append((to_e4m3 if e4 else to_bf16)(val, ex + rexp))
         data = pack_results(codes, e4).ljust(a["vb"] * UNIT, b"\0")
-        for die in ((0, 1) if rec["both"] else (me.die,)):
-            _store(z, out, die, me.half, rec["dest"] + v * rec["tstep"] + h * a["vb"], data, r)
+        for t in targets(z, me, j, r):
+            _store(z, out, *t, data, r)
     return out
 
 

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """The reference of the compute die: plays a step table on real data and says for every record which bytes it writes where.
 
-Written from soc.md sections 6 to 11, never from RTL. The numbers are the exact ones of the circuits: attention tile tb/attn/ref.py, expert engine tb/engine/ref_engine.py and tb/m4.py, vector unit tb/vec/ref.py.
+Written from soc.md sections 6 to 11, never from RTL. The numbers are the exact ones of the circuits: attention tile tb/attn/ref.py, expert engine
+tb/engine/ref_engine.py and tb/m4.py, vector unit tb/vec/ref.py.
 
   data = random_data(model, seed)            weights, gains, lists .. as plain arrays, not cut and not permuted
   mem  = load(table, data)                   the memory of all halves, the flash, request tables, as a loader would leave them
-  log  = run(table, mem, steps, order=None)  plays the records; order = seed: records start, store and count in a random order that the counters allow. The result must not depend on it.
+  log  = run(table, mem, steps, order=None)  plays the records; order = seed: records start, store and count in a random order that the counters allow. The
+      result must not depend on it.
 
-A record starts when its counters allow it; then it reads. All it stores must be there when its ADD arrives: `log.writes` holds (step, record, node, die, half, first unit, bytes), `log.reads` the same with a number of units.
+A record starts when its counters allow it; then it reads. All it stores must be there when its ADD arrives: `log.writes` holds (step, record, node, die, half,
+first unit, bytes), `log.reads` the same with a number of units.
 Rounding: nearest, ties to even, everywhere; what rounds to zero is +0 in every format; BF16 and FP32 never become infinite, the largest number stays."""
 import importlib.util
 import random
@@ -48,19 +51,24 @@ def random_data(model, seed=1, die="demo"):
     e4 = lambda *s: ATT.to_e4m3(r.normal(size=s))
     bf = lambda x: VEC.from_float(x)
     gain = lambda n, rms=1.0: VEC.fp16_code(np.sqrt(n) * rms * r.uniform(0.7, 1.3, n))      # the unit divides by the root of the sum of squares
-    d = dict(model=m, seed=seed, embed=bf(r.normal(size=(V, D))), num=r.integers(0, V, (R, q)), len=r.integers(18, 180, R), freq=np.array(mktable.Maker(m, z).frequencies()), deps=(0, 0))
+    d = dict(model=m, seed=seed, embed=bf(r.normal(size=(V, D))), num=r.integers(0, V, (R, q)), len=r.integers(18, 180, R),
+            freq=np.array(mktable.Maker(m, z).frequencies()), deps=(0, 0))
     per = 16 if e["weight"] == "fp4_16" else 32
-    fp4 = lambda o, i: (M4.random_codes(r, (o, i)), M4.random_scales(r, (o, i // 16), 0x38, 0x48) if per == 16 else M4.mxfp4_scale(r.integers(6, 10, (o, i // 32)), 16))
+    fp4 = lambda o, i: (M4.random_codes(r, (o, i)),
+            M4.random_scales(r, (o, i // 16), 0x38, 0x48) if per == 16 else M4.mxfp4_scale(r.integers(6, 10, (o, i // 32)), 16))
     d.update({k: [] for k in ("ga", "gq", "gk", "gm", "wk", "wr", "bias", "old", "lists", "g", "u", "d")})
     for l in range(L):
         d["ga"].append(gain(D)); d["gq"].append(gain(key, 1.3)); d["gk"].append(gain(stored, 1.3)); d["gm"].append(gain(D))
         if a.get("q_rank"):
-            for k, v in (("wqa", e4(a["q_rank"], D)), ("gr", gain(a["q_rank"])), ("wqb", e4(H * key, a["q_rank"])), ("woa", e4(a["out_groups"], a["out_rank"], H * val // a["out_groups"])), ("wob", e4(D, a["out_groups"] * a["out_rank"]))): d.setdefault(k, []).append(v)
+            for k, v in (("wqa", e4(a["q_rank"], D)), ("gr", gain(a["q_rank"])), ("wqb", e4(H * key, a["q_rank"])),
+                    ("woa", e4(a["out_groups"], a["out_rank"], H * val // a["out_groups"])), ("wob", e4(D, a["out_groups"] * a["out_rank"]))): d.setdefault(k,
+                    []).append(v)
         else:
             d.setdefault("wq", []).append(e4(H * key, D)); d.setdefault("wo", []).append(e4(D, H * val))
         d["wk"].append(e4(stored, D)); d["wr"].append(e4(e["experts"], D)); d["bias"].append(r.integers(-1 << 20, 1 << 20, e["experts"]))
         d["old"].append([ATT.to_e4m3(1.3 * r.normal(size=(n, stored))) for n in d["len"]])
-        d["g"].append([fp4(e["width"], e["input"]) for _ in range(e["experts"])]); d["u"].append([fp4(e["width"], e["input"]) for _ in range(e["experts"])]); d["d"].append([fp4(e["input"], e["width"]) for _ in range(e["experts"])])
+        d["g"].append([fp4(e["width"], e["input"]) for _ in range(e["experts"])]); d["u"].append([fp4(e["width"], e["input"])
+                for _ in range(e["experts"])]); d["d"].append([fp4(e["input"], e["width"]) for _ in range(e["experts"])])
         li = np.full((R, q, top), (1 << 21) - 1)                       # a list with fewer units is filled up with units behind the end: they give nothing
         for rho in range(R):
             for tau in range(q):
@@ -75,7 +83,8 @@ def random_data(model, seed=1, die="demo"):
 
 # ------------------------------------------------------------------------------------------------------------ memory
 class Memory:
-    """half[d, h] = bytes of a half, address = units of 64 bytes as in the records; flash[stack][channel] = pages of 4 KiB, page number of a lane times 4 plus lane; table[d, h] = request table"""
+    """half[d, h] = bytes of a half, address = units of 64 bytes as in the records; flash[stack][channel] = pages of 4 KiB, page number of a lane times 4 plus
+    lane; table[d, h] = request table"""
 
     def __init__(s, z, top):
         s.z, s.top = z, top
@@ -122,7 +131,8 @@ def load(t, data):
     for k, (d, h) in enumerate(halves):
         for rho, (r, n) in enumerate(zip(t.reqs, np.resize(data["len"], len(halves) * len(t.reqs))[rng(k)])):
             m.table[d, h][rho] = NS(base=r["base"], len=int(n), live=1, fbase=r["fbase"], cap=r["cap"], acc=0)
-            for l in range(L): m.put(d, h, r["base"] * BLOCK + l * t.model["layer"][t.kinds[l]]["attention"]["stored"] // 4 * r["cap"] * BLOCK, np.asarray(data["old"][l][rho], np.uint8))
+            for l in range(L): m.put(d, h, r["base"] * BLOCK + l * t.model["layer"][t.kinds[l]]["attention"]["stored"] // 4 * r["cap"] * BLOCK,
+                    np.asarray(data["old"][l][rho], np.uint8))
     write_requests(t, m)
     numbers = np.zeros(z.tokens, "<u4")
     for k, (d, h) in enumerate(halves):
@@ -159,7 +169,8 @@ def put_lists(t, m, data, l):
 
 
 def put_matrix(t, m, r, w):
-    """cuts a matrix [outputs, inputs] (or [group, outputs, inputs]) into the shares of a region of the plan; share fs = (2 d + h) N + mi, outputs one after the other, missing outputs and inputs are zero"""
+    """cuts a matrix [outputs, inputs] (or [group, outputs, inputs]) into the shares of a region of the plan; share fs = (2 d + h) N + mi, outputs one after the
+    other, missing outputs and inputs are zero"""
     z = t.die
     w = np.asarray(w, np.uint8)
     F, N, outs, beats, step = r["F"], r["N"], r["outs"], r["beats"], r["bstep"] * BLOCK
@@ -270,7 +281,8 @@ class Play:
         for d in range(z.D):
             for x, y in [(x, y) for _, _, _, x, y in z.tile_nodes(d)]: s.nodes[d, x, y] = NS(kind="tile", d=d, x=x, y=y)
             for x in range(1, z.vecs + 1): s.nodes[d, x, z.vec_y] = NS(kind="vec", d=d, x=x, y=z.vec_y)
-            for h, (x, y) in enumerate(z.engine): s.nodes[d, x, y] = NS(kind="eng", d=d, x=x, y=y, h=h, act=np.zeros((z.act_words, 128), np.uint8), scale=np.zeros((z.act_words, 8), np.uint8), cho=[])
+            for h, (x, y) in enumerate(z.engine): s.nodes[d, x, y] = NS(kind="eng", d=d, x=x, y=y, h=h, act=np.zeros((z.act_words, 128), np.uint8),
+                    scale=np.zeros((z.act_words, 8), np.uint8), cho=[])
             s.nodes[d, *z.ctl] = NS(kind="ctl", d=d, x=z.ctl[0], y=z.ctl[1])
         for n in s.nodes.values(): n.id, n.cnt, n.queue, n.busy = (n.d, n.x, n.y), [0] * 64, [], []
         s.weights, s.rec = {}, [(e, U.pack_entry(e)) for e in t.entries]
@@ -288,14 +300,16 @@ class Play:
 
     # -- packets of a record on a node, only with trace = True
     def ask(s, kind, d, h, a, n, to=None, place=None, members=0, group=None):
-        """requests for n units from unit a on, one field per block. to = (xm, ym) of those who get the answer; place(k, w): address of the first answer to field k, whose first word is word w of the run; group(k): number of the group"""
+        """requests for n units from unit a on, one field per block. to = (xm, ym) of those who get the answer; place(k, w): address of the first answer to
+        field k, whose first word is word w of the run; group(k): number of the group"""
         if not s.trace: return
         z, first, end, k = s.z, int(a) >> 2, int(a) + n - 1 >> 2, 0
         w = first
         to = to or (1 << s.at[1], 1 << s.at[2])
         while w <= end:
             m, b = min(end, w | 15), w >> 4
-            s.tr.ask.append(NS(port=(d, int(h), int(z.port(b))), word=int(z.place(b)) << 4 | w & 15, words=m - w + 1, kind=kind, xm=to[0], ym=to[1], place=place(k, w - first) if place else None, members=members, gidx=group(k) if members else 0, conv=0,
+            s.tr.ask.append(NS(port=(d, int(h), int(z.port(b))), word=int(z.place(b)) << 4 | w & 15, words=m - w + 1, kind=kind, xm=to[0], ym=to[1],
+                    place=place(k, w - first) if place else None, members=members, gidx=group(k) if members else 0, conv=0,
                                data=s.m.get(d, int(h), w * 4, (m - w + 1) * 4).copy()))
             w, k = m + 1, k + 1
 
@@ -308,17 +322,21 @@ class Play:
                     u = a + i // 64
                     p = int(z.port(u >> 6))
                     if u & 3 == 0: s.turn[node.id, d, h, p] = s.turn.get((node.id, d, h, p), -1) + 1
-                    tr.hwq.append(NS(port=(d, h, p), word=int(z.place(u >> 6)) << 4 | u >> 2 & 15, quarter=u & 3, coll=node.d * z.H + node.h, cplace=s.turn[node.id, d, h, p] % 16, single=0, data=b[i:i + 64]))
+                    tr.hwq.append(NS(port=(d, h, p), word=int(z.place(u >> 6)) << 4 | u >> 2 & 15, quarter=u & 3, coll=node.d * z.H + node.h,
+                            cplace=s.turn[node.id, d, h, p] % 16, single=0, data=b[i:i + 64]))
         else:
             words = {}
             for d, h, a, b in s.out:
                 for i in range(0, len(b), 64): words.setdefault((d, h, a + i // 64 >> 2), {})[a + i // 64 & 3] = b[i:i + 64]
             for (d, h, w), q in words.items():
                 assert len(q) == 4, "a word is not written as a whole"
-                own = None                                              # own place at the port: one per tile, four per vector tile (free choice), other die: free choice
-                if node.kind == "tile" and d == node.d: h0, c, p = s.where(node.x, node.y); own = z.tiles * h0 + z.cols * p + c
-                tr.hwr.append(NS(port=(d, h, int(z.port(w >> 4))), word=int(z.place(w >> 4)) << 4 | w & 15, place=own, far=int(d != node.d), data=np.concatenate([q[k] for k in range(4)])))
-        if f.get("add_val"): tr.add = [NS(xm=f["add_xm"], ym=f["add_ym"], far=k, counter=f["add_cnt"], value=f["add_val"]) for k in ([0, 1] if f["add_far"] == 2 else [f["add_far"]])]
+                # own place at the port: one per tile (5.5, the same numbers in every mesh), four per vector tile (free choice), other die: free choice
+                own = None
+                if node.kind == "tile" and d == node.d: h0, c, p = s.where(node.x, node.y); own = 32 * h0 + 8 * p + c
+                tr.hwr.append(NS(port=(d, h, int(z.port(w >> 4))), word=int(z.place(w >> 4)) << 4 | w & 15, place=own, far=int(d != node.d),
+                        data=np.concatenate([q[k] for k in range(4)])))
+        if f.get("add_val"): tr.add = [NS(xm=f["add_xm"], ym=f["add_ym"], far=k, counter=f["add_cnt"], value=f["add_val"])
+                for k in ([0, 1] if f["add_far"] == 2 else [f["add_far"]])]
 
     # -- a step
     def play(s, n):
@@ -344,7 +362,8 @@ class Play:
                 x.busy.append(no)
                 s.no, s.at, s.out = no, x.id, []
                 if s.trace:
-                    s.tr = NS(step=n, no=no, node=x.id, kind=kind, rec=U.pack_record(kind, f).to_bytes(64, "little"), ask=[], hwr=[], hwq=[], act=[], cho=[], event=[], flash=[], add=[])
+                    s.tr = NS(step=n, no=no, node=x.id, kind=kind, rec=U.pack_record(kind, f).to_bytes(64, "little"), ask=[], hwr=[], hwq=[], act=[], cho=[],
+                            event=[], flash=[], add=[])
                     s.log.traffic.append(s.tr)
                 s.log.order.append((n, no, x.id))
                 after = getattr(s, kind)(x, f)
@@ -363,7 +382,8 @@ class Play:
                             to = [s.nodes.get((d, i, j)) for i in range(10) if f["add_xm"] >> i & 1 for j in range(17) if f["add_ym"] >> j & 1]
                             flying += [("add", q, no, f, None, None) for q in to if q]
                 else: node.cnt[f["add_cnt"]] = node.cnt[f["add_cnt"]] + f["add_val"] & 0xFFFF
-        assert not wire and not any(q.queue for q in s.nodes.values()), f"step {n} stands still: {len(wire)} records are not sent, waiting: {[(q.id, q.queue[0][0]) for q in s.nodes.values() if q.queue]}"
+        assert not wire and not any(q.queue
+                for q in s.nodes.values()), f"step {n} stands still: {len(wire)} records are not sent, waiting: {[(q.id, q.queue[0][0]) for q in s.nodes.values() if q.queue]}"
         assert all(s.nodes[d, *s.z.ctl].cnt[s.t.end[0]] == (n + 1) * s.t.end[1] & 0xFFFF for d in range(s.z.D)), "the counter for the end of the step is wrong"
 
     def may_start(s, q):
@@ -400,24 +420,30 @@ class Play:
         gn = z.rect(c, p, gx, gy)[1]
         rows = lambda ok, hs: sum(1 << y for hh in hs for q, y in enumerate(z.tile_y[hh]) if ok(q))
         A = U.R.ADDR
-        s.ask("BLK", node.d, h, (f["base"] // BLOCK + mi * f["bstep"]) * BLOCK, f["outs"] * beats, (sum(2 << k for k in range(z.cols) if k % gx == mi % gx), rows(lambda q: q % gy == mi // gx, [h])),
-              lambda k, w: U.put_bits(A["BLK"], word=0, seq=(tag & 3) << 5 | k & 31, chm=1, g=1), U.rects_at_work(z, f), lambda k: 2 << 13 | mi << 7 | (tag & 3) << 5 | k & 31)
+        s.ask("BLK", node.d, h, (f["base"] // BLOCK + mi * f["bstep"]) * BLOCK, f["outs"] * beats,
+                (sum(2 << k for k in range(z.cols) if k % gx == mi % gx), rows(lambda q: q % gy == mi // gx, [h])),
+              lambda k, w: U.put_bits(A["BLK"], word=0, seq=(tag & 3) << 5 | k & 31, chm=1, g=1), U.rects_at_work(z, f),
+              lambda k: 2 << 13 | mi << 7 | (tag & 3) << 5 | k & 31)
         if f["keep"]: return
         wide = z.cols // gx
         to = (sum(2 << k for k in range(z.cols) if k // gx == gn % wide), rows(lambda q: q // gy == gn // wide, range(z.H)))
         lay = 0 if beats == 1 else 1 if beats == 2 else 2
-        per, set_ = 4 >> lay, int(T[0]) >> z.lg
+        per = 4 >> lay
         d, ht, v = z.cut(T)
         half = z.lg - z.half                                            # bits of the row without the half
+        # row code from the row itself, set from the token of the row: with own = 1 on two dies rows r and r + 64 have the same low bits of the line
+        code = z.cut(np.arange(len(T)))[2]
         for r in range(0, len(T), per):
-            ln = int(v[r]) & (1 << half) - 1
+            ln, row, set_ = int(v[r]) & (1 << half) - 1, int(ht[r]) << half | int(code[r]), int(T[r]) >> z.lg
             s.ask("OPR", node.d, ht[r], f["xbase"] + v[r] * f["xstep"] + fs * f["xshare"], beats if lay == 2 else 4, to if f["xshare"] == 0 else None,
-                  lambda k, w: U.put_bits(A["OPR"], word=4 * w, row=int(ht[r]) << half | ln, bank=f["bank"], lay=lay), z.H * gx * gy if f["xshare"] == 0 else 0, lambda k: 3 << 13 | f["bank"] << 12 | set_ << 8 | k << 6 | ln)
+                  lambda k, w: U.put_bits(A["OPR"], word=4 * w, row=row, bank=f["bank"], lay=lay), z.H * gx * gy if f["xshare"] == 0 else 0,
+                  lambda k: 3 << 13 | f["bank"] << 12 | set_ << 8 | k << 6 | ln)
 
     def tile_att(s, node, f):
         z, (h, c, p) = s.z, s.where(node.x, node.y)
         table = s.m.table[node.d, h]
-        assert f["chosen"] and f["srca"] and f["causal"] and not (f["srcb"] or f["chains"] or f["p1"] or f["kconv"] or f["kevery"]) and (f["kesize"], f["beats1"], f["voff"], f["outs"], f["unit"]) == (4, 3, 1, 192, 4), "today's tile cannot do this"
+        assert f["chosen"] and f["srca"] and f["causal"] and not (f["srcb"] or f["chains"] or f["p1"] or f["kconv"] or f["kevery"]) and (f["kesize"],
+                f["beats1"], f["voff"], f["outs"], f["unit"]) == (4, 3, 1, 192, 4), "today's tile cannot do this"
         q = f["q1"] + 1
         for ch in z.att_share(f, node.d, c, p, lambda n: table[n] is not None and table[n].live):
             req, on = table[ch["rho"]], np.flatnonzero(ch["head"] >= 0)
@@ -428,21 +454,25 @@ class Play:
             Q = np.stack([s.get(node.d, h, f["qbase"] + v * f["qstep"] + j * kb, f["beats1"] + 1) for j in ch["head"][on]])
             own = req.len + tau                                         # the token's own entry, the last one it sees
             A = U.R.ADDR
-            for r, j in zip(on, ch["head"][on]): s.ask("OPR", node.d, h, f["qbase"] + v * f["qstep"] + j * kb, f["beats1"] + 1, None, lambda k, w: U.put_bits(A["OPR"], word=4 * w, row=int(r) + ch["chain"] * (z.rows >> f["chains"]), bank=f["bank"], lay=2))
-            s.ask("BLK", node.d, h, f["list"] + v * f["listep"] + 4 * ch["g"] * f["lgstep"], ceil(f["top"] * 8, 64), None, lambda k, w: U.put_bits(A["BLK"], word=w & 15, chm=1 << ch["chain"], lst=1))
+            for r, j in zip(on, ch["head"][on]): s.ask("OPR", node.d, h, f["qbase"] + v * f["qstep"] + j * kb, f["beats1"] + 1, None, lambda k,
+                    w: U.put_bits(A["OPR"], word=4 * w, row=int(r) + ch["chain"] * (z.rows >> f["chains"]), bank=f["bank"], lay=2))
+            s.ask("BLK", node.d, h, f["list"] + v * f["listep"] + 4 * ch["g"] * f["lgstep"], ceil(f["top"] * 8, 64), None, lambda k,
+                    w: U.put_bits(A["BLK"], word=w & 15, chm=1 << ch["chain"], lst=1))
             items = s.get(node.d, h, f["list"] + v * f["listep"] + 4 * ch["g"] * f["lgstep"], ceil(f["top"] * 8, 64)).view("<u8")[:f["top"]]
             base = (req.base + (f["koff"] + ch["g"] * f["kstep"]) * req.cap) * BLOCK
             blocks, lens = [], []
             for u in (items & (1 << 21) - 1).tolist():
                 if u << f["unit"] > own: continue                       # behind its own entry: nothing is read
-                s.ask("BLK", node.d, h, base + (u << f["unit"]) * f["kesize"], f["kesize"] << f["unit"], None, lambda k, w: U.put_bits(A["BLK"], word=0, seq=(len(blocks) + k) % 32, chm=1 << ch["chain"]))
+                s.ask("BLK", node.d, h, base + (u << f["unit"]) * f["kesize"], f["kesize"] << f["unit"], None, lambda k,
+                        w: U.put_bits(A["BLK"], word=0, seq=(len(blocks) + k) % 32, chm=1 << ch["chain"]))
                 blocks.append(s.get(node.d, h, base + (u << f["unit"]) * f["kesize"], f["kesize"] << f["unit"]).reshape(16, 256))
                 lens.append(min(own + 1 - (u << f["unit"]), 16))
             o, _ = ATT.attend(Q, blocks, lens, f["c"], f["k"])          # BF16 [heads, values]
             o = o.astype(np.int64)
             if f["e4"]: b = bf16_e4m3(o, f["rexp"])
             else: b = b2(np.where(o & 0x7F80, o + (f["rexp"] << 7), 0)).reshape(len(o), -1)
-            for i, j in enumerate(ch["head"][on]): s.put(node.d, h, f["dest"] + v * f["tstep"] + int(j) * vb + ch["part"] * f["lstep"], np.concatenate([b[i], np.zeros(vb * 64 - n1, np.uint8)]))
+            for i, j in enumerate(ch["head"][on]): s.put(node.d, h, f["dest"] + v * f["tstep"] + int(j) * vb + ch["part"] * f["lstep"],
+                    np.concatenate([b[i], np.zeros(vb * 64 - n1, np.uint8)]))
 
     # -- vector tile
     def vec_run(s, node, f):
@@ -495,7 +525,7 @@ class Play:
         for h, v in groups:
             T = s.z.token(h, v)
             num = s.get(d, 0, at.numbers, U.up(ceil(s.z.tokens * 4, 64), 4)).view("<u4")[T] & 0xFFFFF
-            live = [r is not None for r, _, _ in s.request(d, h, v, s.t.q)]
+            live = [r is not None for r, _, _ in s.request(d, h, v, c.q)]
             b = np.zeros((len(v), c.D * 2), np.uint8)
             for k in np.flatnonzero(live): b[k] = s.get(d, 0, at.table + int(num[k]) * c.tstep, ceil(c.D * 2, 64))[:c.D * 2]
             s.store(d, h, at.out, v, c.rstep, b)
@@ -520,7 +550,8 @@ class Play:
             if flags & U.FLAG["store"]: s.store(d, h, at.r_out, v, c.rstep, b2(r))
             e8, sc, c4 = VEC.norm_rope(VEC.from_bf16(r), np.broadcast_to(gain, r.shape), (c.deps_e, c.deps_m))
             s.store(d, h, at.x, v, c.xstep, e8.astype(np.uint8))
-            if flags & U.FLAG["act"] and s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=c4[k, 128 * i:128 * i + 128].astype(np.uint8), scales=sc[k, 8 * i:8 * i + 8].astype(np.uint8)) for k, x in enumerate(T) for i in range(c.D // 128)]
+            if flags & U.FLAG["act"] and s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=c4[k, 128 * i:128 * i + 128].astype(np.uint8),
+                    scales=sc[k, 8 * i:8 * i + 8].astype(np.uint8)) for k, x in enumerate(T) for i in range(c.D // 128)]
             if flags & U.FLAG["act"]: sent.append((T, c4.reshape(len(v), -1, 128).astype(np.uint8), sc.reshape(len(v), -1, 8).astype(np.uint8)))
         def arrive():                                                   # ACT packets: 128 activations each, to the engines of both dies
             for e in s.nodes.values():
@@ -568,18 +599,22 @@ class Play:
         for h, v in groups:
             lg = s.result(d, h, at.logits, v, c)[:, :c.experts]
             pick, gate = VEC.route(VEC.from_bf16(lg), bias.astype(np.int64), c.k)
-            live = np.array([r is not None for r, _, _ in s.request(d, h, v, s.t.q)])
+            live = np.array([r is not None for r, _, _ in s.request(d, h, v, c.q)])
             T = s.z.token(h, v)
-            item = gate.astype(np.uint64) | pick.astype(np.uint64) << np.uint64(16) | np.arange(c.k).astype(np.uint64) << np.uint64(27) | T[:, None].astype(np.uint64) << np.uint64(32) | np.uint64(1 << 45)
+            item = gate.astype(np.uint64) | pick.astype(np.uint64) << np.uint64(16) | np.arange(c.k).astype(np.uint64) << np.uint64(27) | T[:,
+                    None].astype(np.uint64) << np.uint64(32) | np.uint64(1 << 45)
             item = np.where(live[:, None], item, np.uint64(0))
             s.store(d, h, at.choices, v, c.cstep, item.astype("<u8"))
             sent += [(int(T[k]), i, int(pick[k, i]), int(gate[k, i])) for k in np.flatnonzero(live) for i in range(c.k)]
         no = s.no
-        if s.trace:                                                     # whole tokens in a packet, `last` with the last choice. Choice 0 of every packet names the sender by its token; nothing to send: a packet with sender and mark alone
+        # whole tokens in a packet, `last` with the last choice. Choice 0 of every packet names the sender by its token; nothing to send: a packet with sender
+        # and mark alone
+        if s.trace:
             c8 = lambda T, i, e, g, last: U.put_bits(U.R.FIELD64["CHO choice"], gate=g, expert=e, slot=i, token=T, last=int(last), valid=1)
             x, n = [c8(*q, i == len(sent) - 1) for i, q in enumerate(sent)], c.k * U.tokens_per_packet(c.k)
             s.tr.cho = [x[i:i + n] for i in range(0, len(x), n)] or [[U.put_bits(U.R.FIELD64["CHO choice"], token=U.sender(s.z, d, node.x - 1), last=1)]]
-        def arrive():                                                   # the last choice of a sender carries the mark; a sender without a token sends a mark alone
+        # the last choice of a sender carries the mark; a sender without a token sends a mark alone
+        def arrive():
             for e in s.nodes.values():
                 if e.kind != "eng": continue
                 e.cho += [(*x, i == len(sent) - 1) for i, x in enumerate(sent)] or [(None, 0, 0, 0, True)]
@@ -642,7 +677,8 @@ class Play:
 
 
 def between_steps(t, m, tokens):
-    """what the program of the controller does after a good step (play.c, requests()): accepted drafts, lengths, token numbers of the next step. tokens: {T: (number, accepted)}"""
+    """what the program of the controller does after a good step (play.c, requests()): accepted drafts, lengths, token numbers of the next step. tokens: {T:
+    (number, accepted)}"""
     z, q = t.die, t.q
     for d in range(z.D):
         r = t.region("numbers")
@@ -662,17 +698,21 @@ def between_steps(t, m, tokens):
         m.put(d, 0, r["base"], new)
 
 
-# ------------------------------------------------------------------------------------------------------------ traffic: what a test bench of one node needs. log = run(.., trace=True)
-# A record on a node: .rec (64 bytes, comes in), .ask (request fields: port (die, half, port), word, words, kind of the answer, xm, ym, place = addr of the first answer or None = free choice, members, gidx, data = the answer), .hwr (words out), .hwq (quarters out),
+# ------------------------------------------------------------------------------------------------------------ traffic: what a test bench of one node needs. log
+# = run(.., trace=True)
+# A record on a node: .rec (64 bytes, comes in), .ask (request fields: port (die, half, port), word, words, kind of the answer, xm, ym, place = addr of the
+# first answer or None = free choice, members, gidx, data = the answer), .hwr (words out), .hwq (quarters out),
 # .act, .cho, .event (packets out), .flash (pages read), .tokens (engine: expert of the stack -> number of its tokens), .add (ADDs out).
-# These are all packets of the mesh. A memory node also serves its flash channel and the controller: link_traffic(), ctl_memory(), beside(). Order inside a list = the order of the formulas; a circuit may choose another one, except .act before .cho, .hwq and the last choice.
+# These are all packets of the mesh. A memory node also serves its flash channel and the controller: link_traffic(), ctl_memory(), beside(). Order inside a list
+# = the order of the formulas; a circuit may choose another one, except .act before .cho, .hwq and the last choice.
 def tile_traffic(log, step, d, x, y): return sorted((r for r in log.traffic if (r.step, *r.node) == (step, d, x, y)), key=lambda r: r.no)
 def vec_traffic(log, step, d, x, y): return tile_traffic(log, step, d, x, y)
 def eng_traffic(log, step, d, x, y): return tile_traffic(log, step, d, x, y)
 
 
 def eng_inputs(t, log, step, no):
-    """engine adapter: .act and .cho (record, sender, packet) that reach every engine of both dies for the eng_layer record `no`: from all vector tiles, in any order between senders; of one sender .act before .cho.
+    """engine adapter: .act and .cho (record, sender, packet) that reach every engine of both dies for the eng_layer record `no`: from all vector tiles, in any
+    order between senders; of one sender .act before .cho.
     A packet carries no layer: the counters keep the layers apart (soc.md 9; here counter ORDER)"""
     l = t.entries[no]["layer"]
     r = [r for r in log.traffic if r.step == step and t.entries[r.no]["layer"] == l]
@@ -680,7 +720,8 @@ def eng_inputs(t, log, step, no):
 
 
 def port_traffic(t, log, step, d, h, p, no=None):
-    """memory node: .ask (record, asker, field) as they may come in, .send one answer per single field or complete group: (field, number of askers), .hwr and .hwq (record, sender, word). no: only one record"""
+    """memory node: .ask (record, asker, field) as they may come in, .send one answer per single field or complete group: (field, number of askers), .hwr and
+    .hwq (record, sender, word). no: only one record"""
     me, out = (d, h, p), NS(ask=[], send=[], hwr=[], hwq=[])
     groups = {}
     for r in log.traffic:
@@ -690,7 +731,8 @@ def port_traffic(t, log, step, d, h, p, no=None):
             out.ask.append((r.no, r.node, f))
             if not f.members: out.send.append((r.no, f, 1)); continue
             g = groups.setdefault((r.no, f.gidx, f.word), [])
-            assert not g or (g[0].word, g[0].words, g[0].place, g[0].xm, g[0].ym, g[0].members) == (f.word, f.words, f.place, f.xm, f.ym, f.members), "members of a group ask for different things"
+            assert not g or (g[0].word, g[0].words, g[0].place, g[0].xm, g[0].ym, g[0].members) == (f.word, f.words, f.place, f.xm, f.ym,
+                    f.members), "members of a group ask for different things"
             g.append(f)
         out.hwr += [(r.no, r.node, w) for w in r.hwr if w.port == me]
         out.hwq += [(r.no, r.node, w) for w in r.hwq if w.port == me]
@@ -701,9 +743,12 @@ def port_traffic(t, log, step, d, h, p, no=None):
 
 
 def link_traffic(t, log, step, d, h, p, no=None):
-    """memory node: what the flash channel of its port wants over the link between the two (soc.md 11.2, first word at the lowest place of the port, 256 bytes each). None of it goes over the mesh, port_traffic does not know it.
-    .residents (record, first word, words, times): experts that stay in HBM, once for every lot of tokens (eng_rows of a channel), only experts that a token has chosen; .down (record, writes, reads) of 64 bytes: the results of every choice go into the store and come back for the sum;
-    .ring (record, words written, words read), both at most: a part is written only if it comes before its tokens or has more tokens than a lot, so the numbers depend on time. The other records of traffic do not"""
+    """memory node: what the flash channel of its port wants over the link between the two (soc.md 11.2, first word at the lowest place of the port, 256 bytes
+    each). None of it goes over the mesh, port_traffic does not know it.
+    .residents (record, first word, words, times): experts that stay in HBM, once for every lot of tokens (eng_rows of a channel), only experts that a token has
+    chosen; .down (record, writes, reads) of 64 bytes: the results of every choice go into the store and come back for the sum;
+    .ring (record, words written, words read), both at most: a part is written only if it comes before its tokens or has more tokens than a lot, so the numbers
+    depend on time. The other records of traffic do not"""
     z, c, words, out = t.die, t.consts, t.shape_e["beats"], NS(residents=[], down=[], ring=[])
     for r in log.traffic:
         if r.step != step or r.kind != "eng_layer" or r.node != (d, *z.engine[h]) or no is not None and r.no != no: continue
@@ -718,9 +763,11 @@ def link_traffic(t, log, step, d, h, p, no=None):
 
 
 def ctl_memory(t, follow=True, start=False):
-    """what the controller of a die itself does in its half 0 in every step: [(first unit, units, write, what)]. It reads the entries as they are sent and writes the token numbers of the next step; start: what comes before the first step"""
+    """what the controller of a die itself does in its half 0 in every step: [(first unit, units, write, what)]. It reads the entries as they are sent and
+    writes the token numbers of the next step; start: what comes before the first step"""
     n, r = len(t.entries), {k: t.region(k) for k in ("image", "numbers", "requests")}
-    out = [(r["image"]["base"], 2, 0, "head")] + ([(r["image"]["base"] + 2 * (1 + n), 2 * len(t.setup), 0, "setup")] if t.setup else []) + ([(r["requests"]["base"], r["requests"]["units"], 0, "requests")] if follow else []) if start else []
+    out = [(r["image"]["base"], 2, 0, "head")] + ([(r["image"]["base"] + 2 * (1 + n), 2 * len(t.setup), 0, "setup")] if t.setup
+            else []) + ([(r["requests"]["base"], r["requests"]["units"], 0, "requests")] if follow else []) if start else []
     return out + [(r["image"]["base"] + 2, 2 * n, 0, "entries")] + ([(r["numbers"]["base"], r["numbers"]["units"], 1, "numbers")] if follow else [])
 
 
@@ -731,9 +778,12 @@ def beside(t, log, step=0):
         for h in range(z.H):
             for p in range(z.ports):
                 x = link_traffic(t, log, step, d, h, p)
-                o = out[d, h, p] = {"residents read": 256 * sum(n * k for _, _, n, k in x.residents), "down written": 64 * sum(a for _, a, _ in x.down), "down read": 64 * sum(b for _, _, b in x.down),
-                                    "ring written, at most": 256 * sum(a for _, a, _ in x.ring), "ring read, at most": 256 * sum(b for _, _, b in x.ring), "controller reads": 0, "controller writes": 0}
-                for a, n, w, _ in ctl_memory(t) if h == 0 else []: o["controller writes" if w else "controller reads"] += 64 * sum(int(z.port(u >> 6)) == p for u in range(a, a + n))
+                o = out[d, h, p] = {"residents read": 256 * sum(n * k for _, _, n, k in x.residents), "down written": 64 * sum(a for _, a, _ in x.down),
+                        "down read": 64 * sum(b for _, _, b in x.down),
+                                    "ring written, at most": 256 * sum(a for _, a, _ in x.ring), "ring read, at most": 256 * sum(b for _, _, b in x.ring),
+                                    "controller reads": 0, "controller writes": 0}
+                for a, n, w, _ in ctl_memory(t) if h == 0 else []: o["controller writes" if w else "controller reads"] += 64 * sum(int(z.port(u >> 6)) == p
+                        for u in range(a, a + n))
     return out
 
 
@@ -763,7 +813,8 @@ def totals(t, log, step=0):
         for f in r.ask: x, y = z.port_node(f.port[1], f.port[2]); f.col, f.row = x, y
         k = r.kind if r.kind != "vec_run" else U.unpack_args(U.unpack_record(r.kind, int.from_bytes(r.rec, "little")))[0]
         o = out.setdefault(k, dict.fromkeys(("records", "fields", "REQ", "words in", "HWR", "HWQ", "ACT", "CHO", "events", "ADD"), 0))
-        for n, v in (("records", 1), ("fields", len(r.ask)), ("REQ", request_packets(r.ask)), ("words in", sum(f.words for f in r.ask)), ("HWR", len(r.hwr)), ("HWQ", len(r.hwq)), ("ACT", len(r.act)), ("CHO", len(r.cho)), ("events", len(r.event)), ("ADD", len(r.add))): o[n] += v
+        for n, v in (("records", 1), ("fields", len(r.ask)), ("REQ", request_packets(r.ask)), ("words in", sum(f.words for f in r.ask)), ("HWR", len(r.hwr)),
+                ("HWQ", len(r.hwq)), ("ACT", len(r.act)), ("CHO", len(r.cho)), ("events", len(r.event)), ("ADD", len(r.add))): o[n] += v
     for d in range(z.D):
         for h in range(z.H):
             for p in range(z.ports):
@@ -805,7 +856,8 @@ if __name__ == "__main__":
         print("on all nodes  " + " ".join(f"{k:>9s}" for k in next(iter(out.values()))))
         for k, o in out.items(): print(f"{k:13s} " + " ".join(f"{v:9d}" for v in o.values()))
         more = beside(t, log)
-        for k, (r, w) in ports.items(): print(f"port {k}: {r} bytes read, {w} written over the mesh; beside it: " + ", ".join(f"{a} {b}" for a, b in more[k].items()))
+        for k, (r, w) in ports.items(): print(f"port {k}: {r} bytes read, {w} written over the mesh; beside it: "
+                + ", ".join(f"{a} {b}" for a, b in more[k].items()))
         sys.exit()
     first = None
     for o in [None] + list(range(a.orders)):

@@ -3,7 +3,7 @@
 `default_nettype none
 module tb_eng import eng_pkg::*; #(
     parameter int NCH = 2, parameter int ROWS = 4,
-    parameter int LOW = 2, HALF = 0, VT = 1, DIE = 0, PORT_LG = 1, YA0 = 0, YA1 = 0, YB0 = 0, YB1 = 0, CTL_X = 0, CTL_Y = 3, VEC_Y = 3,
+    parameter int LOW = 2, HALF = 0, VT = 1, DIE = 0, PORT_LG = 1, COL_LG = 1, YA0 = 0, YA1 = 0, YB0 = 0, YB1 = 0, CTL_X = 0, CTL_Y = 3, VEC_Y = 3,
     // the engine and its memories, see tb/engine/tb_engine.sv
     parameter int BANK_LG = 5, parameter int SLOT_LG = 6, parameter int XA_W = 9, parameter int PART_LG = 5, parameter int HA_W = 13, parameter int HAD_W = 15, parameter int FIFO_LG = 7, parameter int BUF_LG = 3,
     parameter int MEM_LG = 20, parameter int STORE_LG = PS_W
@@ -22,36 +22,40 @@ module tb_eng import eng_pkg::*; #(
     endfunction
     logic [3:0] my_x;
     logic [4:0] my_y;
-    logic       my_die, my_half, links_up;
-    int         limit, up_at, max;
+    logic       my_die, my_half;
+    logic [NCH-1:0] links_up;
+    int         limit, up_at, up_ch, max;       // the links are up from cycle up_at on; only that of channel up_ch, if it is given, the others from the start
     initial begin
         if (!$value$plusargs("work=%s", dir)) dir = ".";
         void'($urandom(arg("seed", 1)));
         my_x = 4'(arg("ex", 0)); my_y = 5'(arg("ey", 1)); my_die = arg("die", 0) != 0; my_half = arg("half", 0) != 0;
-        limit = arg("limit", 60000); up_at = arg("up_at", 0); max = arg("max", 100_000_000);
+        limit = arg("limit", 60000); up_at = arg("up_at", 0); up_ch = arg("up_ch", -1); max = arg("max", 100_000_000);
     end
-    assign links_up = now >= longint'(up_at);
+    always_comb for (int i = 0; i < NCH; i++) links_up[i] = now >= longint'(up_at) || up_ch >= 0 && i != up_ch;
 
     // ------------------------------------------------------------ network
-    logic          so_valid, so_ready, si_valid, si_ready, done;
-    logic [633:0]  so_d, si_d;
+    logic          si_valid, si_ready, so_valid, so_ready, done;
+    logic [633:0]  si_d, so_d;
     longint        n_hwq, n_in, n_wait;
-    net_model u_net (.clk, .rst_n, .now, .my_die, .so_valid, .so_ready, .so_d, .si_valid, .si_ready, .si_d, .done, .n_hwq, .n_in, .n_wait);
+    net_model u_net (.clk, .rst_n, .now, .my_die, .si_valid, .si_ready, .si_d, .so_valid, .so_ready, .so_d, .done, .n_hwq, .n_in, .n_wait);
 
     // ------------------------------------------------------------ adapter and engine
     logic [E_W:0]        cfg_nf, cfg_nr;
     logic [G_W-1:0]      cfg_first, c_expert;
     logic [K_W-1:0]      cfg_ktop, c_slot;
-    logic                cfg_s32, ly_valid, ly_ready, xw_valid, c_valid, c_ready, c_last, layer_done;
+    logic                cfg_s32, ly_valid, ly_ready, x_valid, x_ready, xw_valid, c_valid, c_ready, c_last, layer_done;
     logic [1:0][5:0]     cfg_grps, cfg_pad;
     logic [1:0][6:0]     cfg_units;
     logic [1:0][15:0]    cfg_pages;
     logic signed [5:0]   cfg_exp_i, cfg_exp_o, cfg_exp_d;
-    logic [20:0]         cfg_ring;
+    logic [HA_W:0]       cfg_ring;
+    logic [16:0]         x_word;
+    logic [575:0]        x_data;
     logic [HM_W-1:0]     cfg_rwords, cfg_rdown, ly_res;
     logic [1:0][NQ-1:0]  cfg_qmask;
     logic [1:0][NS-1:0]  cfg_smask;
-    logic [1:0]          cfg_lead;
+    logic [1:0]          cfg_lead, cfg_ahead;
+    logic                eng_idle;
     logic [NQ-1:0][XB_W-1:0] cfg_qa;
     logic [NS-1:0][XB_W-1:0] cfg_sa;
     logic [PG_W-1:0]     ly_page;
@@ -75,8 +79,56 @@ module tb_eng import eng_pkg::*; #(
     logic [NCH-1:0][PS_W-1:0] pw_addr, pr_addr;
     logic [NCH-1:0][511:0] pw_data, pd_data;
     logic [NCH-1:0][1:0] ev_tile;
-    eng_adapter #(.NCH(NCH), .LOW(LOW), .HALF(HALF), .VT(VT), .DIE(DIE), .PORT_LG(PORT_LG), .YA0(YA0), .YA1(YA1), .YB0(YB0), .YB1(YB1), .CTL_X(CTL_X), .CTL_Y(CTL_Y), .VEC_Y(VEC_Y)) u_ad (.*);
-    expert_engine #(.NCH(NCH), .ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .HAD_W(HAD_W), .BUF_LG(BUF_LG)) u_eng (.cfg_ring(cfg_ring[HA_W:0]), .*);
+    logic [NCH-1:0][3:0] ev_valid;
+    logic [NCH-1:0][3:0][26:0] ev_d;            // {lost, code, page}
+    logic [NCH-1:0]      cp_valid, cp_ready, dn_valid, er_valid;
+    logic [75:0]         cp_d;
+    logic [NCH-1:0][7:0] dn_tag;
+    logic [NCH-1:0][3:0] dn_err, er_code;
+    logic [NCH-1:0][21:0] er_page;
+    logic [NCH-1:0][1:0] er_lane;
+    logic [24:0]         store_base;
+    eng_adapter #(.NCH(NCH), .HA_W(HA_W), .LOW(LOW), .HALF(HALF), .VT(VT), .DIE(DIE), .PORT_LG(PORT_LG), .COL_LG(COL_LG), .ROW_Y({5'(YB1), 5'(YB0), 5'(YA1), 5'(YA0)}), .CTL_X(CTL_X), .CTL_Y(CTL_Y)) u_ad (.*);
+    assign eng_idle = 1'b1;                     // see eng_adapter: only asked before constants change
+    copy_beh #(.NCH(NCH)) u_copy (.*);
+
+    // what the adapter gives out, for the judge
+    int fe;
+    initial #0.01 fe = $fopen({dir, "/eng.txt"}, "w");
+    final $fclose(fe);
+    always @(posedge clk) if (rst_n) begin
+        if (ly_valid && ly_ready) $fdisplay(fe, "L %0d %0d %0d %h", now, ly_page, ly_res, {cfg_nf, cfg_nr, cfg_first, cfg_ktop, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, 21'(cfg_ring), cfg_rwords, cfg_rdown, cfg_qmask, cfg_smask, cfg_lead, cfg_qa, cfg_sa});
+        if (x_valid && x_ready) $fdisplay(fe, "X %0d %0d %h", now, x_word, x_data);
+        if (c_valid && c_ready) $fdisplay(fe, "C %0d %0d %0d %0d %0d %0d", now, c_token, c_slot, c_expert, c_gate, c_last);
+        if (layer_done) $fdisplay(fe, "D %0d", now);
+        for (int i = 0; i < NCH; i++) if (cp_valid[i] && cp_ready[i]) $fdisplay(fe, "P %0d %0d %h", now, i, cp_d);
+    end
+    a_x_hold: assert property (@(posedge clk) disable iff (!rst_n) x_valid && !x_ready |=> x_valid && $stable({x_word, x_data}));
+
+    // lost pages and wishes for a refresh, by file: <cycle> <channel> <lane> <lost, code, page as one number>
+    typedef struct {longint t; int ch, lane; logic [26:0] d;} ev_t;
+    ev_t evq [$];
+    initial begin
+        automatic int f, c, l, d, t;
+        #0.01 f = $fopen({dir, "/events.txt"}, "r");
+        if (f != 0) begin while ($fscanf(f, "%d %d %d %d", t, c, l, d) == 4) evq.push_back('{longint'(t), c, l, 27'(d)}); $fclose(f); end
+    end
+`ifndef ENGINE_REAL
+    always @(posedge clk) begin
+        ev_valid <= '0;
+        while (evq.size() != 0 && evq[0].t <= now) begin
+            ev_valid[evq[0].ch][evq[0].lane] <= 1'b1; ev_d[evq[0].ch][evq[0].lane] <= evq[0].d;
+            void'(evq.pop_front());
+        end
+    end
+    int x_gap;
+    initial x_gap = arg("xgap", 0);
+    always @(posedge clk) x_ready <= $urandom_range(999) >= x_gap;
+    assign {xw_valid, xw_token, xw_line, xw_data} = '0;
+`else
+    eng_act_half u_half (.*);
+`endif
+    expert_engine #(.NCH(NCH), .ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .HAD_W(HAD_W), .BUF_LG(BUF_LG)) u_eng (.*);
 
 `ifdef ENGINE_REAL
     localparam int LAT = 6;
@@ -124,16 +176,6 @@ module tb_eng import eng_pkg::*; #(
         end
         assign pd_valid[i] = v[LAT-1];
         assign pd_data[i]  = d[LAT-1];
-    end
-    // what the adapter gave the engine, as in eng_beh.svh
-    int fe;
-    initial #0.01 fe = $fopen({dir, "/eng.txt"}, "w");
-    final $fclose(fe);
-    always @(posedge clk) if (rst_n) begin
-        if (ly_valid && ly_ready) $fdisplay(fe, "L %0d %0d %0d %h", now, ly_page, ly_res, {cfg_nf, cfg_nr, cfg_first, cfg_ktop, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, 21'(cfg_ring), cfg_rwords, cfg_rdown, cfg_qmask, cfg_smask, cfg_lead, cfg_qa, cfg_sa});
-        if (xw_valid) $fdisplay(fe, "X %0d %0d %0d %h", now, xw_token, xw_line, xw_data);
-        if (c_valid && c_ready) $fdisplay(fe, "C %0d %0d %0d %0d %0d %0d", now, c_token, c_slot, c_expert, c_gate, c_last);
-        if (layer_done) $fdisplay(fe, "D %0d", now);
     end
 `else
     assign {ar_ready, r_valid, r_id, r_data, r_user, hw_ready, hr_ready, hd_valid, hd_data, pw_ready, pr_ready, pd_valid, pd_data} = '0;

@@ -14,12 +14,12 @@ module net_model import soc_rec_pkg::*; #(
     input  wire          rst_n,
     input  var   longint now,
     input  wire          my_die,
-    input  wire          so_valid,
-    output logic         so_ready,
-    input  wire  [W-1:0] so_d,
-    output logic         si_valid,
-    input  wire          si_ready,
-    output logic [W-1:0] si_d,
+    input  wire          si_valid,              // the adapter puts a word into the network
+    output logic         si_ready,
+    input  wire  [W-1:0] si_d,
+    output logic         so_valid,              // a word out of the network
+    input  wire          so_ready,
+    output logic [W-1:0] so_d,
     output logic         done,                  // everything sent, acknowledged, and `adds` ADD packets seen; then a while of silence
     output longint       n_hwq, n_in, n_wait    // pieces of 64 bytes; packets that came to the adapter; cycles in which it did not take one
 );
@@ -34,7 +34,6 @@ module net_model import soc_rec_pkg::*; #(
     logic [15:0] cnt [2][64];
     logic [3:0]  mask [int];                    // quarters of a word of a collector: {die, y, x, place}
     int          busy, gap, lat0, lat1, far0, far1, adds, n_add, stall_len, quiet;
-    bit          narrow;                        // +narrow: the answer from the other die looks like that from the own one (what = 0)
     longint      last;
     int          fl;
     string       dir;
@@ -69,7 +68,6 @@ module net_model import soc_rec_pkg::*; #(
         automatic logic [W-1:0] d;
         if (!$value$plusargs("work=%s", dir)) dir = ".";
         busy = arg("obusy", 0); gap = arg("igap", 0); lat0 = arg("lat0", 160); lat1 = arg("lat1", 380); far0 = arg("far0", 300); far1 = arg("far1", 380); adds = arg("adds", 0); stall_len = arg("ostall", 8); quiet = arg("quiet", 1500);
-        narrow = arg("narrow", 0) != 0;
         f = $fopen({dir, "/send.txt"}, "r");
         if (f != 0) begin
             while ($fscanf(f, "%d %d %d %d %d %h", s, a, b, c, p, d) == 6) q[s].push_back('{a, b, c, p, d});
@@ -82,24 +80,24 @@ module net_model import soc_rec_pkg::*; #(
     logic [W-1:0] was;
     logic         held = 1'b0;
     always @(posedge clk) if (!rst_n) begin
-        so_ready <= 1'b0; si_valid <= 1'b0; done <= 1'b0; n_add = 0; n_hwq <= 0; n_in <= 0; n_wait <= 0; last = 0; held <= 1'b0;
+        si_ready <= 1'b0; so_valid <= 1'b0; done <= 1'b0; n_add = 0; n_hwq <= 0; n_in <= 0; n_wait <= 0; last = 0; held <= 1'b0;
         for (int s = 0; s < 24; s++) begin ready_at[s] = -1; for (int i = 0; i < 5; i++) used[s][i] = 0; end
         for (int c = 0; c < 64; c++) begin cnt[0][c] = '0; cnt[1][c] = '0; end
     end else begin
         // ---- from the adapter
         if (off > 0) off--;
         else if (busy > 0 && $urandom_range(999) < busy) off = $urandom_range(stall_len) + 1;
-        so_ready <= off == 0;
-        if (held && !(so_valid && so_d === was)) $fdisplay(fl, "%0d V a word changes or goes away before it was taken", now);
-        held <= so_valid && !so_ready;
-        was  <= so_d;
-        if (so_valid && so_ready) begin
-            automatic logic [57:0] h  = so_d[H +: 58];
+        si_ready <= off == 0;
+        if (held && !(si_valid && si_d === was)) $fdisplay(fl, "%0d V a word changes or goes away before it was taken", now);
+        held <= si_valid && !si_ready;
+        was  <= si_d;
+        if (si_valid && si_ready) begin
+            automatic logic [57:0] h  = si_d[H +: 58];
             automatic logic [24:0] a  = h[HDR_ADDR_LSB +: HDR_ADDR_W];
-            automatic logic [63:0] x  = so_d[512 +: 64];
+            automatic logic [63:0] x  = si_d[512 +: 64];
             automatic logic        fr = h[HDR_FAR_LSB];
             automatic int          px = place_no(h[HDR_XM_LSB +: HDR_XM_W]), py = row_no(h[HDR_YM_LSB +: HDR_YM_W]);
-            $fdisplay(fl, "%0d O %h", now, so_d);
+            $fdisplay(fl, "%0d O %h", now, si_d);
             last = now;
             case (int'(h[HDR_KIND_LSB +: HDR_KIND_W]))
                 KIND_HWQ: begin
@@ -110,7 +108,7 @@ module net_model import soc_rec_pkg::*; #(
                     if (mask[k] == '1 || x[X_HWQ_SINGLE_LSB]) begin
                         mask[k] = '0;
                         ack.push_back('{now + longint'(fr ? $urandom_range(far1, far0) : $urandom_range(lat1, lat0)),
-                            mk_ack(10'(1 << x[X_HWQ_X_LSB +: X_HWQ_X_W]), 17'(1 << x[X_HWQ_Y_LSB +: X_HWQ_Y_W]), x[X_HWQ_FAR_LSB], int'(x[X_HWQ_CPLACE_LSB +: X_HWQ_CPLACE_W]), fr && !narrow ? 1 : 0, px, py, 0)});
+                            mk_ack(10'(1 << x[X_HWQ_X_LSB +: X_HWQ_X_W]), 17'(1 << x[X_HWQ_Y_LSB +: X_HWQ_Y_W]), x[X_HWQ_FAR_LSB], int'(x[X_HWQ_CPLACE_LSB +: X_HWQ_CPLACE_W]), 0, px, py, int'(fr))});     // queue = 1: the port stands in the other die
                     end
                 end
                 KIND_ADD: begin
@@ -127,15 +125,15 @@ module net_model import soc_rec_pkg::*; #(
             endcase
         end
         // ---- to the adapter
-        if (si_valid && !si_ready) n_wait <= n_wait + 1;
-        if (si_valid && si_ready) begin
-            $fdisplay(fl, "%0d I %h", now, si_d);
+        if (so_valid && !so_ready) n_wait <= n_wait + 1;
+        if (so_valid && so_ready) begin
+            $fdisplay(fl, "%0d I %h", now, so_d);
             n_in <= n_in + 1;
             last = now;
         end
-        if (!si_valid || si_ready) begin
+        if (!so_valid || so_ready) begin
             automatic int can [$];
-            si_valid <= 1'b0;
+            so_valid <= 1'b0;
             for (int s = 0; s < 24; s++) if (q[s].size() != 0) begin
                 if (ready_at[s] < 0) begin
                     automatic logic [15:0] c = cnt[s > 8 && s < 17 ? !my_die : s > 0 && s < 9 ? my_die : 1'b0][q[s][0].counter];
@@ -147,13 +145,13 @@ module net_model import soc_rec_pkg::*; #(
                 automatic int due = -1, n = 0;
                 for (int i = 0; i < ack.size(); i++) if (ack[i].t <= now) begin n++; if ($urandom_range(n - 1) == 0) due = i; end
                 if (due >= 0 && (can.size() == 0 || $urandom_range(1) == 0)) begin
-                    si_valid <= 1'b1;
-                    si_d     <= ack[due].d;
+                    so_valid <= 1'b1;
+                    so_d     <= ack[due].d;
                     ack.delete(due);
                 end else if (can.size() != 0) begin
                     automatic int s = can[$urandom_range(can.size() - 1)];
-                    si_valid <= 1'b1;
-                    si_d     <= q[s][0].d;
+                    so_valid <= 1'b1;
+                    so_d     <= q[s][0].d;
                     used[s][q[s][0].place]++;
                     void'(q[s].pop_front());
                     ready_at[s] = -1;
@@ -163,7 +161,7 @@ module net_model import soc_rec_pkg::*; #(
         begin
             automatic int n = ack.size();
             for (int s = 0; s < 24; s++) n += q[s].size();
-            done <= n == 0 && !si_valid && n_add >= adds && now - last > longint'(quiet);
+            done <= n == 0 && !so_valid && n_add >= adds && now - last > longint'(quiet);
         end
     end
     int EX, EY;                                 // where the engine stands

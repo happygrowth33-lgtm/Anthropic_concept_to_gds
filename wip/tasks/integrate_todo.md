@@ -49,3 +49,11 @@
 36. Patches of the second look: `work_mesh/sceptic/patch/{join_node_age,mesh_late_start,link_strict}.patch`.
 37. Time of the attention of V4.1-Flash in the step model: 19.0 us per record, in truth 20.6 (three in a row, pieces of 512 bytes every 9 ns) or 24.5 alone; M4 15.1 to 15.3 (right). With refresh 10.1 ns per piece: 71.9 us for three.
 38. `gray_port`: limit of its use on the page (wrong words at a 700 ps clock with wires 300 ps apart).
+
+## Added 26 December, 16:25 UTC
+39. Lost-link repair: together with `two_work/sceptic/patches/lost_link_retry_cnt.patch` (one line, `retry_cnt` cleared with `retry_stage`; matters only with RETRY_HOST = 1). With both dies: link lost with 5,152 words under way, back after 12.9 us, all 12,288 sums right (`two_work/sceptic/logs/link_s1.log`).
+40. `hbf_mcu_die.patch` breaks main's `tb/hbf_die/cdc.py` and `run.py` (module lists): `work_hbf/sceptic/patches/after_die_patch.patch` on top; the die is then built without the processor unless asked (MCU = 0).
+41. 128 programs at a time cost 2.1 mm2 per stack, not 1.4 (the data memory of `hbf_wr_dat` has two ports).
+42. A page to the flash under way when only the link is reset can be written with wrong words and a good answer (14 or fewer of its 64 beats left): strip, link end and DMA always get their reset together, never the link alone (dma.md).
+43. Flash end bench: `tb/npu/run.py` and `tb/npu/tb_flash_end.sv` changed on main (83b8a35) and by the DMA (one line each: `npu_wr_back` in the list, `.cu_k('0), .cu_d('0)`): join by hand.
+44. Decisions D1 to D10 of `mail/round2.md` into soc.md 5.3, 5.5, 6.4, 8 (CHO, ACK, record given back at its end, end of a copy, `eng_copy`, `lasts`).

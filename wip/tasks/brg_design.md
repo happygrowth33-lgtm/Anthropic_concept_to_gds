@@ -9,4 +9,4 @@ Build in `rtl/soc/`:
 3. **Start and loss:** nothing may be accepted before the link is up (the same hole as in `rtl/link/npu_host.sv` line 93, found on 26 December: in reset it says "ready" and forgets), and after a lost link every word is either delivered once or reported as lost with its place.
 Clock: the receive clocks of the modules are their own; every crossing through `soc_sync`/`gray_port`.
 Numbers to reach: 236 GB/s of memory words and 188 GB/s of small packets each way at once, delay from mesh to mesh, area against 0.1 mm2, 1.15 GHz after synthesis.
-Page: `docs/design/bridge.md`. First milestone: port list; then two bridges back to back carry one word.
+Page: `docs/design/bridge.md`. Milestones: port list with timing rules 17:10 UTC; first complete version lint clean 17:50; two bridges back to back carry one word 18:30; report 21:00 UTC.

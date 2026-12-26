@@ -3,6 +3,7 @@
 Rules that every test holds against the models: nothing is written to the flash outside a window; no program ends behind its window unless the program had to shut it early; every page holds its old contents after all; a wish goes away only when the block has
 been written again in all planes (or the box says why not); no command is refused.
 Times are shortened so that a block of 128 planes x 1,024 pages moves in some hundred thousand cycles: the settings T_PROG and T_ERASE of the DMA are set by the test, the program does not touch them."""
+import functools
 import random
 
 import rig
@@ -13,10 +14,10 @@ from tables import m4
 MS = 500000
 
 
-def make(seed, window=600000, lead=2000, prog=3, erase=60, share=128, die=0, gap=(120000, 160000), layers=1, **k):
+def make(seed, window=600000, lead=2000, prog=3, erase=60, share=128, die=0, gap=(120000, 160000), layers=1, stream=(2000, 6000), **k):
     """A play with flash care. gap: how long the last program of a step takes at the vector tiles, when the experts have read everything: the window. Program 3 units = 192 cycles of the strips, erase 60 units."""
     import fw_virt
-    g = fw_virt.Rig(seed, die, times=dict(tile=(100, 900), vec=(50, 500), eng_layer=(2000, 6000), end=gap), **{"wd": 8000000, **k})
+    g = fw_virt.Rig(seed, die, times=dict(tile=(100, 900), vec=(50, 500), eng_layer=stream, end=gap), **{"wd": 8000000, **k})
     g.t = m4(layers, seed, care=True, window=window, lead=lead, share=share)
     g.t.setup = rig.zero_all()
     g.dma.reg[0x50], g.dma.reg[0x54] = prog, erase
@@ -52,7 +53,8 @@ def nothing_else(g, want):
 
 
 def wishes(seed):
-    """Wishes from the links, from the engine adapters and from the host, on channels of both stacks: every block is written again in one of the next windows, exactly the records of the table go out beside it."""
+    """Wishes from the links (before the play and in the middle of it), from the engine adapters and from the host, on channels of both stacks: every block is written again in one of the next windows,
+    exactly the records of the table go out beside it."""
     out = []
     for die in (0, 1):
         g = make(seed + 10 * die, die=die)
@@ -62,7 +64,10 @@ def wishes(seed):
         g.ready()
         for i, (c, b) in enumerate(want):
             page = b << 15 | r.randrange(1 << 15)
-            if i % 3 == 0: g.links[c >> 4].wants(c & 15, r.randrange(4), page)
+            if i % 3 == 0:
+                wish = functools.partial(g.links[c >> 4].wants, c & 15, r.randrange(4), page)
+                if die: g.m.later(90000, wish)                              # seen only by whoever looks at the counters after a step
+                else: wish()
             if i % 3 == 1: g.senders.send(0, 8 if c >> 4 else 4, 5, [page | r.randrange(4) << 22 | (c & 15) << 24, 0], delay=60000)
             if i % 3 == 2:
                 g.command(rig.WANT, c, b)
@@ -79,6 +84,21 @@ def wishes(seed):
         assert g.dma.late == 0, f"{g.dma.late} programs ended while the experts read"
         out.append(f"{len(want)} blocks in {n} steps, {g.dma.programs} pages")
     return "; ".join(out)
+
+
+def both_full(seed):
+    """The stream of a step lasts longer than two reads of a chunk: both wait in their buffers when the window opens, so neither may lie on the other."""
+    g = make(seed, share=255, stream=(30000, 40000), gap=(30000, 40000))
+    c, b = g.r.randrange(32), g.r.randrange(64)
+    g.links[c >> 4].wants(c & 15, g.r.randrange(4), b << 15 | g.r.randrange(1 << 15))
+    g.ready()
+    ok = play_until(g, lambda: g.box("blocks") >= 1)
+    assert ok, (g.box("blocks"), g.box("behind"), g.faults())
+    g.rest()
+    assert not blocks_done(g, [(c, b)]), blocks_done(g, [(c, b)])
+    assert g.dma.most == 2, f"{g.dma.most} chunks at most waited for a window: this test shows nothing"
+    g.good()
+    return f"block written again in {g.box('step')} steps, two chunks waited for a window"
 
 
 def failing(seed):
@@ -611,4 +631,4 @@ def too_early(seed):
     return ", ".join(out)
 
 
-TESTS = [wishes, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up, too_early]
+TESTS = [wishes, both_full, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up, too_early]

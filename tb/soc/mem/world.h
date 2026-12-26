@@ -142,7 +142,7 @@ struct World {
         switch (f->rkind) {
         case R_BLK: f->place = u32(r.below(u32(17 - k))) | r.below(32) << A_BLK_SEQ_LSB | r.below(4) << A_BLK_CHM_LSB | r.below(2) << A_BLK_LST_LSB; break;
         case R_OPR: f->place = r.below(3) << A_OPR_LAY_LSB | r.below(2) << A_OPR_BANK_LSB | r.below(128) << A_OPR_ROW_LSB | r.below(128); break;
-        case R_VEC: f->place = r.below(4) << A_VEC_UNIT_LSB | r.below(512); break;
+        case R_VEC: f->place = r.below(64) << (A_VEC_UNIT_LSB + A_VEC_UNIT_W) | r.below(4) << A_VEC_UNIT_LSB | r.below(u32(513 - k)); break;       // the mover puts its own number of the field into the six bits above
         default: f->place = r.below(256) << A_HRD_TAG_LSB | r.below(u32(17 - len)) << A_HRD_WORD_LSB;
         }
         f->xm = 1u << s.x; f->ym = 1u << s.y; f->far = s.far;
@@ -330,6 +330,42 @@ struct World {
         n.junk++;
     }
 
+    // -------------------------------------------------------------------------------------------- registers: one read open at a time, from the controller of the own die
+    struct Reg { bool write; u32 off; u32 data; u32 strobe, mask; };    // off in bytes; read: data & mask is expected
+    std::deque<Reg> regs;
+    bool reg_open = false, reg_now = false;
+    Reg reg_cur{};
+    u32 reg_tag = 0, reg_value = 0;
+    u64 n_reg = 0;
+    void send_reg() {
+        reg_cur = regs.front();
+        regs.pop_front();
+        reg_tag = r.below(32);
+        u32 h[4] = {}, e[2] = {u32(r.next()), u32(r.next())};
+        header(h, KIND_REG, 1u << z.px, 1u << z.py, false, reg_cur.off / 4 | u32(reg_cur.write) << A_REG_OP_LSB | reg_tag << A_REG_TAG_LSB);
+        put(e, X_REG_X_LSB, X_REG_X_W, 0); put(e, X_REG_Y_LSB, X_REG_Y_W, u32(z.ctl_y)); put(e, X_REG_FAR_LSB, 1, 0); put(e, X_REG_STROBE_LSB, 4, reg_cur.strobe);
+        for (int i = 0; i < SDATA; i += 32) put(p.so_d, i, 32, r.next());
+        put(p.so_d, 0, 32, reg_cur.data);
+        put(p.so_d, SDATA, 32, e[0]); put(p.so_d, SDATA + 32, 32, e[1]); put(p.so_d, SDATA + SX, 32, h[0]); put(p.so_d, SDATA + SX + 32, HS - 32, h[1]);
+        p.so_v = true;
+        reg_open = !reg_cur.write;
+        n_reg++;
+    }
+    void reg_answer() {
+        const u32 *d = p.si_d;
+        const int lsb = SDATA + SX;
+        const u32 ad = u32(get(d, lsb + HDR_ADDR_LSB, HDR_ADDR_W));
+        char s[200];
+        last_move = cyc;
+        if (!reg_open) { fault("reg", "an answer that nobody waits for"); return; }
+        reg_open = false;
+        if (get(d, lsb + HDR_XM_LSB, HDR_XM_W) != 1 || get(d, lsb + HDR_YM_LSB, HDR_YM_W) != 1u << z.ctl_y || get(d, lsb + HDR_FAR_LSB, 1) || (ad >> A_REG_OP_LSB & 3) != 2 || ad >> A_REG_TAG_LSB != reg_tag || (ad & 0x3FFFF) != reg_cur.off / 4) {
+            snprintf(s, sizeof s, "answer of register +%X: header is wrong (addr %07X, tag %u)", reg_cur.off, ad, reg_tag); fault("reg", s);
+        }
+        reg_value = u32(get(d, 0, 32));
+        if ((reg_value ^ reg_cur.data) & reg_cur.mask) { snprintf(s, sizeof s, "register +%X reads %08X, wanted %08X (mask %08X)", reg_cur.off, reg_value, reg_cur.data, reg_cur.mask); fault("reg", s); }
+    }
+
     // -------------------------------------------------------------------------------------------- one cycle of the node's clock
     int mi_stall = 0, si_stall = 0;
     bool mi_kept = false, si_kept = false;
@@ -340,8 +376,9 @@ struct World {
         ask();
         if (r.one_in(600)) hq_deep = std::array<int, 5>{0, 3, 12, 40, 100}[r.below(5)];
         if (l.writes && r.chance(l.hwr)) send_hwr();
-        if (l.writes && r.chance(l.hwq)) send_hwq();
-        if (!l.writes && !half_done.empty()) send_hwq(true);
+        if (!regs.empty() && !reg_open) send_reg();
+        if (!p.so_v && l.writes && r.chance(l.hwq)) send_hwq();
+        if (!p.so_v && !l.writes && !half_done.empty()) send_hwq(true);
         if (!p.so_v && r.chance(l.junk)) send_junk();
         if (!p.so_v && last_group >= 0 && r.chance(l.chain))
             for (int i = 0; i < int(a.size()); i++) { Asker &s = a[size_t(i)]; if (!s.todo.empty() && s.open < s.lim && s.todo.front()->members && s.todo.front()->gidx == last_group) { send_req(i); break; } }
@@ -368,7 +405,7 @@ struct World {
         if (p.mi_v && p.mi_r) answer(false);
         if (p.si_v && p.si_r) {
             const int kind = int(get(p.si_d, SDATA + SX + HDR_KIND_LSB, HDR_KIND_W));
-            if (kind == KIND_ACK) ack(); else if (kind == KIND_HRD) answer(true); else fault("kind", "second plane: kind " + std::to_string(kind));
+            if (kind == KIND_ACK) ack(); else if (kind == KIND_HRD) answer(true); else if (kind == KIND_REG) reg_answer(); else fault("kind", "second plane: kind " + std::to_string(kind));
         }
     }
     void arrive(Field &f, int who) {
@@ -476,7 +513,7 @@ struct World {
         if (r.chance(l.near_rd)) later.push_back({cyc + u64(r.range(l.dmin, l.dmax)), w.word});
     }
     bool idle() {
-        if (open_now || w_open_now || groups_open || !later.empty() || !ring.empty() || p.hw_v || p.hr_v) return false;
+        if (open_now || w_open_now || groups_open || !later.empty() || !ring.empty() || p.hw_v || p.hr_v || reg_open || !regs.empty()) return false;
         for (auto &s : a) if (!s.todo.empty() || !s.want.empty()) return false;
         return true;
     }

@@ -1,7 +1,9 @@
-"""The rules of soc.md that table, reference and checker have in common, as arithmetic: address rule (6.1), places of tokens and shares of the tiles (7), fields of records (8), programs of the vector tiles.
+"""The rules of soc.md that table, reference and checker have in common, as arithmetic: address rule (6.1), places of tokens and shares of the tiles (7), fields
+of records (8), programs of the vector tiles.
 
 Sizes come from dies.toml, fields from studies/soc_arch/records.py; nothing here is typed by hand twice. Words used here:
-  unit      64 bytes, the step of all addresses inside a half;  block  4 KiB = 64 units;  T  number of a token;  line v  place of a token in every region that has one line per token
+  unit      64 bytes, the step of all addresses inside a half;  block  4 KiB = 64 units;  T  number of a token;  line v  place of a token in every region that
+      has one line per token
   node      (die, x, y)"""
 import importlib.util
 import tomllib
@@ -15,19 +17,22 @@ ROOT = HERE.parents[1]
 _s = importlib.util.spec_from_file_location("records", ROOT / "studies/soc_arch/records.py")
 R = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(R)
-R.REC["eng_const"].append(("ahead", 13 * 32 + 26, 2, "proposed: a channel stores a part only if it is fewer parts than this ahead of the slowest one; 0 = off"))      # the next free bits; register cfg_ahead of the engine
+# the next free bits; register cfg_ahead of the engine
+R.REC["eng_const"].append(("ahead", 13 * 32 + 26, 2, "proposed: a channel stores a part only if it is fewer parts than this ahead of the slowest one; 0 = off"))
 REC = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.REC.items()}
 ENT = {n: (b, w) for n, b, w, _ in R.ENTRY}
 KIND = {**R.SEC}
 SIGNED = {"sfirst", "nfirst", "rexp"}
 OP = dict(tile_mat=0, tile_att=1, tile_scan=2, tile_state=3, vec_run=0, vec_norm=1, vec_move=2, eng_layer=0, eng_copy=1, eng_const=2)
-CLASS = dict(tile_mat="tile", tile_att="tile", tile_scan="tile", tile_state="tile", vec_run="vec", vec_norm="vec", vec_move="vec", eng_layer="eng", eng_copy="eng", eng_const="eng")
+CLASS = dict(tile_mat="tile", tile_att="tile", tile_scan="tile", tile_state="tile", vec_run="vec", vec_norm="vec", vec_move="vec", eng_layer="eng",
+        eng_copy="eng", eng_const="eng")
 BLOCK = 64                                                              # units of a block
 ceil = lambda a, b: -(-a // b)
 up = lambda a, b: ceil(a, b) * b
 line_units = lambda n: n if n <= 2 else up(n, 4)                        # a line has 1, 2 or a multiple of 4 units and starts at a multiple of that
 signed16 = lambda x: ((x & 0xFFFF) ^ 0x8000) - 0x8000
-PLANES = 128                                                            # of a flash channel, 32 on each of its 4 lanes; pages that follow each other lie in planes that follow each other
+# of a flash channel, 32 on each of its 4 lanes; pages that follow each other lie in planes that follow each other
+PLANES = 128
 
 
 def flash_page(page, lane):
@@ -57,7 +62,8 @@ class Die:
         """(xm, ym) that names all nodes of these kinds on a die: tile, vec, eng, ctl, port"""
         xs, ys = set(), set()
         for k in kinds:
-            a = {"tile": ([c + 1 for c in range(s.cols)], sum(s.tile_y, [])), "vec": ([c + 1 for c in range(s.vecs)], [s.vec_y]), "eng": ([0], [y for _, y in s.engine]), "ctl": ([s.ctl[0]], [s.ctl[1]]),
+            a = {"tile": ([c + 1 for c in range(s.cols)], sum(s.tile_y, [])), "vec": ([c + 1 for c in range(s.vecs)], [s.vec_y]),
+                    "eng": ([0], [y for _, y in s.engine]), "ctl": ([s.ctl[0]], [s.ctl[1]]),
                  "port": ([c + 1 for c in range(s.cols)], sum(s.port_y, []))}[k]
             xs |= set(a[0]); ys |= set(a[1])
         return sum(1 << x for x in xs), sum(1 << y for y in ys)
@@ -65,7 +71,8 @@ class Die:
     def kinds_of(s, xm, ym):
         """what a mask reaches: {kind: number of nodes}, and how many pairs of the mask are no node at all"""
         out, none = {}, 0
-        nodes = {(x, y): k for k in ("tile", "vec", "eng", "ctl", "port") for x in range(10) if s.mask(k)[0] >> x & 1 for y in range(17) if s.mask(k)[1] >> y & 1}
+        nodes = {(x, y): k for k in ("tile", "vec", "eng", "ctl", "port") for x in range(10) if s.mask(k)[0] >> x & 1 for y in range(17)
+                if s.mask(k)[1] >> y & 1}
         for x in range(10):
             for y in range(17):
                 if xm >> x & 1 and ym >> y & 1:
@@ -94,7 +101,8 @@ class Die:
         b = np.asarray(place, np.int64) << s.port_lg
         return b | s.port(b) ^ np.asarray(port, np.int64)
 
-    # -- tokens, 7. T = {set, die, vector tile, half, low}; line v = T without the half; slot u = rho q + tau = T without die and half: the place of a token among those of its half
+    # -- tokens, 7. T = {set, die, vector tile, half, low}; line v = T without the half; slot u = rho q + tau = T without die and half: the place of a token
+    # among those of its half
     def cut(s, T):
         """die, half, line of token T"""
         T = np.asarray(T, np.int64)
@@ -153,7 +161,8 @@ class Die:
             r = np.arange(rows)
             tau = k % Tg * Tc + r // Hg
             on = (tau < q) & (r // Hg < Tc)
-            out.append(dict(chain=ch, rho=rho, g=g, part=part, head=np.where(on, g * Hg + r % Hg, -1), tau=np.where(on, tau, -1), line=np.where(on, s.line(d, rho * q + tau), -1)))
+            out.append(dict(chain=ch, rho=rho, g=g, part=part, head=np.where(on, g * Hg + r % Hg, -1), tau=np.where(on, tau, -1),
+                    line=np.where(on, s.line(d, rho * q + tau), -1)))
         return out
 
 
@@ -238,39 +247,58 @@ def at_step(e, n):
 
 
 # ------------------------------------------------------------------------------------------------------------ programs of the vector tiles
-# A vec_run record: prog = entry point, args = eight words of 32 bits. a0 = {first set 0+8, sets 8+8, part 16+4, parts 20+4, flags 24+8}, a1 = parameter block (256 bytes in half 0), the others name places (units).
-# A program works on the groups of 2^low tokens that live on its tile: sets in rising order, in each set the halves; group i belongs to the record with i mod parts = part. a "piece" is what one tile of a matrix record has made.
+# A vec_run record: prog = entry point, args = eight words of 32 bits. a0 = {first set 0+8, sets 8+8, part 16+4, parts 20+4, flags 24+8}, a1 = parameter block
+# (256 bytes in half 0), the others name places (units).
+# A program works on the groups of 2^low tokens that live on its tile: sets in rising order, in each set the halves; group i belongs to the record with i mod
+# parts = part. a "piece" is what one tile of a matrix record has made.
+# r' = r + addends in their order (FP32, rounded to BF16 at the end), x = norm(r', gain) in E4M3, on demand in FP4 to the engines
 PROG = dict(
     embed=("numbers", "table", "out"),                                  # r0[T] = table[number[T]]; zeros if the request of T is not live
-    forward=("r", "r_out", "add", "x", "gain", "choices"),              # r' = r + addends in their order (FP32, rounded to BF16 at the end), x = norm(r', gain) in E4M3, on demand in FP4 to the engines
+    forward=("r", "r_out", "add", "x", "gain", "choices"),
     rope=("yq", "yk", "q", "gain_q", "gain_k", "koff"),                 # queries and the new entry of the list: norm and rotation
-    relay=("y", "x", "gain"),                                           # results of one matrix (or of the attention) in BF16 become operands in E4M3; gain 0: no norm
+    # results of one matrix (or of the attention) in BF16 become operands in E4M3; gain 0: no norm
+    relay=("y", "x", "gain"),
     choose=("logits", "bias", "choices"),                               # router: the k best experts of a token and their gates, to the engines and into memory
     sample=("logits", "numbers", "step"),                               # largest logit; event of type 2 to the controller, which carries the number of the step
 )
-# Programs at product size (mkchip.py). Only what they read and write is fixed so far: their block is a list of streams (pack_streams), all places stand there and not in the arguments.
-#   start: residual + results -> residual, norm -> operands;  streams, mixed: the same with several residual streams, before and after the small matrix that gives their weights;  norm: results of one matrix -> operands of the next
-#   rotate: queries, keys and values, index queries, new entries of the lists;  route: router scores -> choices;  gated: SiLU(gate) x up of the shared expert or of a dense network
+# Programs at product size (mkchip.py). Only what they read and write is fixed so far: their block is a list of streams (pack_streams), all places stand there
+# and not in the arguments.
+# start: residual + results -> residual, norm -> operands;  streams, mixed: the same with several residual streams, before and after the small matrix that gives
+# their weights;  norm: results of one matrix -> operands of the next
+# rotate: queries, keys and values, index queries, new entries of the lists;  route: router scores -> choices;  gated: SiLU(gate) x up of the shared expert or
+# of a dense network
 PROG.update({n: () for n in ("start", "streams", "mixed", "norm", "rotate", "route", "gated")})
 ENTRY_POINT = {n: 0x400 * (i + 1) for i, n in enumerate(PROG)}
+RAM = 0x20000                                                           # bytes of the RAM of a cluster: programs and their data
 PROG_AT = {v: k for k, v in ENTRY_POINT.items()}
-FLAG = dict(store=1, act=2, single=4)                                   # of forward: write r', send the activations. single (programs at product size): living tokens of the tile are dealt out to the parts one by one, not in groups of four; every line must have whole words
-PAR = dict(                                                             # words of the parameter block, 32 bits each. pieces, outs, tstep, lstep: how a result lies that tiles have made: piece i of line v at y + v tstep + i lstep, outs numbers each
-    embed=("D", "tstep", "rstep"),
-    forward=("D", "rstep", "xstep", "nadd", "atstep", "astride", "deps_e", "deps_m", "abase", "alen", "per_stack", "cstep", "k"),      # line v of addend i: add + v atstep + i astride; activations of T from word abase + T alen on; per_stack: experts of a stack
+# of forward: write r', send the activations. single (programs at product size): living tokens of the tile are dealt out to the parts one by one, not in groups
+# of four; every line must have whole words
+FLAG = dict(store=1, act=2, single=4)
+# words of the parameter block, 32 bits each. pieces, outs, tstep, lstep: how a result lies that tiles have made: piece i of line v at y + v tstep + i lstep,
+# outs numbers each
+PAR = dict(
+    embed=("D", "tstep", "rstep", "q"),
+    # line v of addend i: add + v atstep + i astride; activations of T from word abase + T alen on; per_stack: experts of a stack
+    forward=("D", "rstep", "xstep", "nadd", "atstep", "astride", "deps_e", "deps_m", "abase", "alen", "per_stack", "cstep", "k"),
     rope=("heads", "q", "qpieces", "qouts", "qtstep", "qlstep", "kpieces", "kouts", "ktstep", "klstep", "qstep", "kesize", "deps_e", "deps_m"),
-    relay=("q", "pieces", "outs", "tstep", "lstep", "xstep", "xlstep", "exp", "deps_e", "deps_m"),              # piece i of the operands at x + v xstep + i xlstep. A line whose request (v div q) is not live is not read (the attention has written nothing there) and becomes zeros
-    choose=("experts", "k", "pieces", "outs", "tstep", "lstep", "cstep"),
+    # piece i of the operands at x + v xstep + i xlstep. A line whose request (v div q) is not live is not read (the attention has written nothing there) and
+    # becomes zeros
+    relay=("q", "pieces", "outs", "tstep", "lstep", "xstep", "xlstep", "exp", "deps_e", "deps_m"),
+    choose=("experts", "k", "pieces", "outs", "tstep", "lstep", "cstep", "q"),
     sample=("vocab", "q", "pieces", "outs", "tstep", "lstep"),
 )
 
 
-STREAM = [("base", 0, 31, "first unit; of a list: koff or foff"), ("tstep", 32, 16, "from line to line"), ("lstep", 96, 31, "from piece to piece"), ("size", 48, 16, "units of a piece"), ("pieces", 64, 16, ""), ("flags", 80, 8, "")]
-STREAM_FLAG = dict(write=1, both=2, part=4, list=8, ring=16)            # written, else read; to both dies; one piece per stack, only stacks with a choice of the token count; entry of a list of the request (base = koff) or of a ring (base = foff)
+STREAM = [("base", 0, 31, "first unit; of a list: koff or foff"), ("tstep", 32, 16, "from line to line"), ("lstep", 96, 31, "from piece to piece"),
+        ("size", 48, 16, "units of a piece"), ("pieces", 64, 16, ""), ("flags", 80, 8, "")]
+# written, else read; to both dies; one piece per stack, only stacks with a choice of the token count; entry of a list of the request (base = koff) or of a ring
+# (base = foff)
+STREAM_FLAG = dict(write=1, both=2, part=4, list=8, ring=16)
 
 
 def pack_streams(nums, steps, act, cho, streams):
-    """parameter block of a program at product size. Per token: numbers through norm_rope_q8, steps with one 32-bit number, words of activations, choices; then up to 14 streams (base, tstep, lstep, size, pieces, flags)"""
+    """parameter block of a program at product size. Per token: numbers through norm_rope_q8, steps with one 32-bit number, words of activations, choices; then
+    up to 14 streams (base, tstep, lstep, size, pieces, flags)"""
     assert len(streams) <= 14 and all(0 <= v < 1 << 32 for v in (nums, steps, act, cho))
     x = int(nums) | int(steps) << 32 | int(act) << 64 | int(cho) << 80 | len(streams) << 96
     for i, r in enumerate(streams):
@@ -283,7 +311,8 @@ def pack_streams(nums, steps, act, cho, streams):
 def unpack_streams(b):
     x = int.from_bytes(b, "little")
     g = lambda at, w: x >> at & (1 << w) - 1
-    return dict(nums=g(0, 32), steps=g(32, 32), act=g(64, 16), cho=g(80, 16), streams=[{n: g(b + 128 * (i + 1), w) for n, b, w, _ in STREAM} for i in range(g(96, 8))])
+    return dict(nums=g(0, 32), steps=g(32, 32), act=g(64, 16), cho=g(80, 16),
+            streams=[{n: g(b + 128 * (i + 1), w) for n, b, w, _ in STREAM} for i in range(g(96, 8))])
 
 
 def pack_args(prog, tok, par, places, flags=0):
@@ -313,7 +342,8 @@ def unpack_par(prog, b):
 def tokens_per_packet(k): return 2 if k <= 4 else 1                     # choices: a CHO packet holds whole tokens only, first choice first
 
 
-def sender(z, d, vt): return (d << z.vt | vt) << z.half + z.low         # token that names vector tile vt of die d in choice 0 of a CHO packet: only the bits of die and tile count
+# token that names vector tile vt of die d in choice 0 of a CHO packet: only the bits of die and tile count
+def sender(z, d, vt): return (d << z.vt | vt) << z.half + z.low
 
 
 def groups_of(z, tok, d, vt):

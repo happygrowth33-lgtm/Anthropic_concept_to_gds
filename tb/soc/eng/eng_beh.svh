@@ -1,11 +1,10 @@
-    // Body of a stand-in for expert_engine with the same ports (run.py puts the real port list in front): it has no weights. It writes down what the adapter gives it, and the sums of a
-    // layer come from a file. So the adapter can be run with 16 channels, at any rate and with any order of tokens, in seconds.
+    // Body of a stand-in for expert_engine with the same ports (run.py puts the real port list in front): it has no weights, and the sums of a layer
+    // come from a file. So the adapter can be run with 16 channels, at any rate and with any order of tokens, in seconds.
     //   <work>/sums.txt   per layer: number of tokens, groups; per token: its number, then for every group, channel and quarter 8 numbers FP32 (hex, number 0 lowest)
-    //   <work>/eng.txt    L <cycle> <page> <res> <constants>   X <cycle> <token> <line> <data>   C <cycle> <token> <slot> <expert> <gate> <last>   D <cycle> layer_done
     typedef struct {logic [TOK_W-1:0] token; logic [GD_W+1:0] index; logic last; logic [255:0] d;} out_t;
     out_t   oq [NCH][$];
     longint cyc = 0;
-    int     fe, fs, ly_busy, sweep, last_layer, tlat, ogap, ohold, lyb, cgap, dgap;
+    int     fs, ly_busy, sweep, last_layer, tlat, ogap, ohold, lyb, cgap, dgap;
     int     wait_n [$], done_at [$];
     int     hold [NCH];
     string  dir;
@@ -15,11 +14,9 @@
     endfunction
     initial begin
         if (!$value$plusargs("work=%s", dir)) dir = ".";
-        fe = $fopen({dir, "/eng.txt"}, "w");
         fs = $fopen({dir, "/sums.txt"}, "r");
         tlat = arg("tlat", 300); ogap = arg("ogap", 300); ohold = arg("ohold", 60); lyb = arg("lyb", 200); cgap = arg("cgap", 200); dgap = arg("dgap", 400);
     end
-    final $fclose(fe);
     task automatic load_layer();
         automatic int n, g, t;
         automatic out_t o;
@@ -45,13 +42,10 @@
             if (sweep != 0) sweep <= sweep - 1;
             // layers
             if (ly_valid && ly_ready) begin
-                $fdisplay(fe, "L %0d %0d %0d %h", cyc, ly_page, ly_res, {cfg_nf, cfg_nr, cfg_first, cfg_ktop, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, 21'(cfg_ring), cfg_rwords, cfg_rdown, cfg_qmask, cfg_smask, cfg_lead, cfg_qa, cfg_sa});
                 ly_busy <= $urandom_range(lyb) + 1; ly_ready <= 1'b0;
             end else if (ly_busy != 0) ly_busy <= ly_busy - 1;
             else ly_ready <= 1'b1;
-            if (xw_valid) $fdisplay(fe, "X %0d %0d %0d %h", cyc, xw_token, xw_line, xw_data);
             if (c_go) begin
-                $fdisplay(fe, "C %0d %0d %0d %0d %0d %0d", cyc, c_token, c_slot, c_expert, c_gate, c_last);
                 if (c_last) begin wait_n.push_back($urandom_range(tlat) + 20); end
             end
             c_ready <= sweep == 0 && !(c_go && c_last) && wait_n.size() + done_at.size() < 2 && $urandom_range(999) >= cgap;
@@ -62,7 +56,7 @@
             end
             if (done_at.size() != 0) begin
                 done_at[0]--;
-                if (done_at[0] <= 0) begin void'(done_at.pop_front()); layer_done <= 1'b1; $fdisplay(fe, "D %0d", cyc); end
+                if (done_at[0] <= 0) begin void'(done_at.pop_front()); layer_done <= 1'b1; end
             end
             // sums: every channel at its own pace, all in the same order of tokens
             for (int c = 0; c < NCH; c++) begin

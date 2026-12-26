@@ -18,6 +18,8 @@ ROOT = HERE.parents[2]
 sys.path.insert(1, str(ROOT / "studies/soc_arch"))
 import records as R                                                     # noqa: E402
 
+# decisions of 26 December, 16:15 UTC (mail round2.md, D1 to D10), as long as records.py does not have them
+NEW = dict(eng_layer=[("lasts", 8 * 32 + 24, 8, "")], eng_copy=[("win", 5, 1, "")], eng_const=[("ahead", 13 * 32 + 26, 2, "")])
 DW, XW, HW = 512, 64, 58                                                # word of the second plane = {header, extra, data}
 KIND = R.SEC
 NAME = {v: k for k, v in KIND.items()}
@@ -117,7 +119,7 @@ def bf16(codes):
     sign, m = c >> np.uint64(31), c & np.uint64(0x7FFFFFFF)
     up = (m + np.uint64(0x7FFF) + (m >> np.uint64(16) & np.uint64(1))) >> np.uint64(16)     # + half less one, + one more if odd
     up = np.minimum(up, np.uint64(0x7F7F))
-    out = np.where(up < np.uint64(0x80), 0, up)                         # below the smallest normal number: zero
+    out = np.where(m < np.uint64(0x00800000), 0, up)                    # below the smallest normal number: zero (the engine never gives such numbers, see eng_fadd)
     return (out | np.where(out > 0, sign << np.uint64(15), 0)).astype(np.uint16)
 
 
@@ -133,7 +135,7 @@ def expect_layer(site, f, sums):
 
 # ------------------------------------------------------------------------------------------------------------ what comes in
 def rec(site, kind, queue, **f):
-    fld = {n: (b, w) for n, b, w, _ in R.REC[kind] + ([("ahead", 13 * 32 + 26, 2, "")] if kind == "eng_const" and not any(x[0] == "ahead" for x in R.REC[kind]) else [])}
+    fld = {n: (b, w) for n, b, w, _ in R.REC[kind] + NEW.get(kind, [])}
     x = 0
     for n, v in f.items():
         b, w = fld[n]
@@ -207,9 +209,9 @@ class Judge:
                 elif k == "CHO":
                     w = s.sender(data)
                     cho[w] = cho.get(w, 0) + 1
-                elif k == "ACK" and a["what"] != 2:
+                elif k == "ACK" and a["what"] != 2:                     # D3: queue = 1 says that the port stands in the other die
                     at = z.port_at(a["x"], a["y"])
-                    die = z.d ^ (a["what"] == 1)
+                    die = z.d ^ (a["queue"] == 1)
                     c = coll[die, *at]
                     e = c[1].pop(a["place"], None)
                     assert e and e[3] == 1, "the network model answers what nobody sent"
@@ -243,7 +245,7 @@ class Judge:
                     open_words[li] += 1
                     s.t_first.setdefault(li, t); s.t_last[li] = t
                     b = data.to_bytes(64, "little")
-                    if b != v:
+                    if b != v and key not in s.layers[li].get("loose", ()):
                         j = next(i for i in range(32) if b[2 * i:2 * i + 2] != v[2 * i:2 * i + 2])
                         s.say(t, f"value: layer {li}, die {die}, half {at[0]}, unit {u}, number {j}: {b[2 * j + 1]:02x}{b[2 * j]:02x} instead of {v[2 * j + 1]:02x}{v[2 * j]:02x}")
                 c = coll.setdefault((die, *at), [0, {}])
@@ -276,6 +278,7 @@ class Judge:
                 if a["what"] != 2: s.say(t, f"ACK: what = {a['what']}"); continue
                 if (a["x"], a["y"]) != (z.x, z.y): s.say(t, f"ACK: sender ({a['x']}, {a['y']}) instead of ({z.x}, {z.y})")
                 who = z.d ^ h["far"], one(h["xm"]), one(h["ym"])
+                if a["place"] != (h["far"] if a["queue"] == 3 else 0): s.say(t, f"ACK: place = {a['place']}, far = {h['far']}")      # D3: place = 1 says to the vector tile that the adapter stands in the other die
                 if a["queue"] == 3:
                     if cho.get(who, 0) < 1: s.say(t, f"ACK: vector tile {who} has no packet of choices open")
                     else: cho[who] -= 1
@@ -326,7 +329,7 @@ def good_log(site, layers, r, lat=(160, 380)):
                 log.append((t, "O", word("HWQ", 1 << x, 1 << y, d ^ site.d, e, int.from_bytes(l["want"][d, h, w << 2 | q], "little"), word=pw)))
                 t += 1
             busy[d, h, p, n] = 1
-            ack.append((t + r.randint(*lat), word("ACK", 1 << site.x, 1 << site.y, 0, place=n, what=d ^ site.d, x=x, y=y, queue=0), (d, h, p, n)))
+            ack.append((t + r.randint(*lat), word("ACK", 1 << site.x, 1 << site.y, 0, place=n, what=0, x=x, y=y, queue=d ^ site.d), (d, h, p, n)))
             pay(t)
         while ack: t += 1; pay(t)
         f = l["f"]
@@ -356,7 +359,7 @@ def self_test(seed=1):
     sys.path.insert(1, str(ROOT / "tb/vec"))
     import soc_ref
     x = np.concatenate([r.integers(0, 1 << 32, 200000, dtype=np.uint32), np.array([0, 0x80000000, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F7F8000, 0x7F7F7FFF, 0x00800000, 0x007FFFFF, 0x3F808000, 0x3F818000, 0x3F807FFF], np.uint32)])
-    x = x[(x >> 23 & 255) != 255]
+    x = x[((x >> 23 & 255) != 255) & (((x >> 23 & 255) != 0) | (x << 1 == 0))]
     ours, theirs = bf16(x), soc_ref.to_bf16(x.view(np.float32))
     d = np.flatnonzero(ours != theirs)
     assert not len(d), [(hex(x[i]), hex(ours[i]), hex(theirs[i])) for i in d[:4]]

@@ -49,7 +49,7 @@ def third():
         for s in range(256):
             m, x = ((s & 127) if (s & 127) < 8 else 8 + (s & 7), (max((s & 127) >> 3, 1)) - 10) if conv == 1 else (1, s - 127)
             t = np.array([twice[k & 7] * m for k in range(16)], np.int64)
-            got = ref.to_e4m3(np.array([k >> 3 for k in range(16)], np.int64), t, np.full(16, x - 1, np.int64))
+            got = ref.to_e4m3(np.array([k >> 3 for k in range(16)], np.int64), t, np.where(t == 0, 0, x - 1))     # it wants a zero with a small exponent, as its callers give it
             out[conv, s] = [int(c) for c in got]
     return out, ""
 

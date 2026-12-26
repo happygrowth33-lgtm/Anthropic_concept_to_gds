@@ -47,7 +47,7 @@ the records of the experts go ahead as far as their queue has places. A counter 
 stack, so the lists of two dies differ. All words of the head (`table_t`, 22 words) stand in one function, `Table.head`.
 
 **Registers of the expert engine** come from the model file, there is no default: `[engine]` with `live` and `back` (spaces for the inputs of gate and up, and of down, for running tokens and for those from the ring), `lead` (lots ahead of the
-results) and `ahead` (parts that a channel may be ahead of the slowest one, 0 = off). `ahead` travels in `eng_const`, bits 26 and 27 of word 13, which were free.
+results) and `ahead` (a channel stores a part only if it is fewer than this ahead of the slowest one, at most `lead`; 0 = off). `ahead` travels in `eng_const`, bits 26 and 27 of word 13, which were free.
 
 **Care of the flash.** Worn blocks are written again while nothing reads the flash: from the last sums of the experts over the end of a step to the first read of the next one. One erase and one program take 64 x (46,875 + 1,266) cycles = 3.08 ms, more
 than the end of a step of DeepSeek V4.1-Flash leaves. Five words of the head speak of it, times in cycles of 1 ns:
@@ -100,6 +100,7 @@ Rounding is to the nearest, ties to even, everywhere. **What rounds to zero is +
 13. Between two steps (program of the controller): drafts hold as long as each equals the choice before it; the length grows by the number a of tokens that hold; `live` ends when len + q > 1,024 cap.
 
 A row whose request is not live gets operands of zero (embeddings and relays) or old content; its results count for nobody, no entry is written, no choice is sent. A sender of choices without a live token sends one packet with only the mark `last`.
+A CHO packet holds whole tokens: two with up to four choices per token, else one. Choice 0 of every packet names the sender by its token (only the bits of die and vector tile count), also in a packet that carries nothing but the mark.
 
 **The small models.** A follows MiniMax M4 (4 choices, a scale per 16 numbers, three drafts), B follows DeepSeek V4.1-Flash (6 choices, a scale per 32, low-rank W_Q, grouped W_O, one draft). Left out: scans and pooled index keys (lists are given),
 several residual streams, sqrt(softplus) gates, shared experts, windows. Their circuits come with steps 14 and 15.
@@ -135,6 +136,8 @@ Channel c of a stack belongs to port 15 - c (small die: 1 - c); all channels of 
 `check_table.check(table)` returns a list of texts, an empty one means accepted. It works in four steps.
 
 1. **Every record alone**: fields fit, masks hit nodes of the right kind and all of them, rectangles and shapes are possible, results fill whole words, tags count up, the record is one that today's circuits can do.
+   Tiles that read a block of weights together find each other by the last two bits of the tag. That is safe because every tile record goes to all tiles of the die, idle ones too, the tags count up by one, and a tile holds at most four records until they end:
+   all tiles see the same tags in the same order, and none is more than three records ahead of the slowest one.
 2. **The table is sent and played** with the places of the queues (4 for tiles, 16 for vector tiles, 4 / 4 / 1 for engines, 4 CHO packets per vector tile). If all stand still, it says who waits for what. Counters only rise, so one order that comes to the end proves all.
 3. **Counters**: a wait names the sum of whole records; everybody who adds later must wait for all who added before. From this follows for every record who is surely done when it starts. The patch of a value equals what the counter gets per step. A counter is never
    32,768 or more away from the value that a waiting record looks at (16 bits). Choices of two layers cannot mix. The end of the step covers all records.
@@ -162,7 +165,30 @@ bit. At product size `tb/soc/ref/cover_chip.py` works out from the fields alone 
 
 ## 6. Product size
 
-@@PRODUCT@@
+`mkchip.py` makes the whole step table of a model for the chip: all layers, both dies, 128 requests. `check_chip.py` plays it without data. "Accepted" in the table stands for whole tables without the map of the working memory: records, order, counters, places of
+the plan, shapes, head. With every place of the working memory of both dies are checked: the first six layers of M4 (its two kinds) and one layer of each of the five kinds of V4.1-Flash, with one and two waves.
+
+@@T1@@
+
+- **M4 needs the pool above 92,096 tokens** (two waves; 94,144 with one): keys, values and index take 0.61 GB of a half for every 1,024 tokens. At 114,400 tokens @@NEED@@ would be needed. With the pool of section 6.5 most of them lie in the flash; it is step 18
+  of the plan and not in these tables.
+- V4.1-Flash has 6 tokens per request, so three sets per wave with two waves. Four waves would need gaps between the request numbers, see section 7.
+
+@@T2@@
+
+The time model `play.py` counted 26 records per layer for M4 with one wave and 116 for V4.1-Flash with four. The tables have more: matrices with the same operands are records of their own (they keep the operands in the tile), W_O of M4 needs a fourth slice, the router
+has slices, the shared expert and the record of the engine were not counted.
+
+**Time.** `table_time.py` adds up the table record by record with the rules of `play.py`: load, work and store of a record, one queue per kind of node, HBM shared with the stream of the experts, bridge, writing ports. Time per layer with experts, in microseconds:
+
+@@T3@@
+
+One wave agrees within 1 %. With two waves the records of today cost more, because a wave may not fill up the rectangles that the wave before has left empty: `tile_mat` knows a last set, but no first one. With the field `slow` two waves come within 4 % of the time model.
+For V4.1-Flash with two waves this field is the largest single gain of section 7.
+
+**Before the first read of the flash.** The first `eng_layer` waits for the stage named here; `lead` is the proven lower bound, the time model gives the likely time. Values for the whole tables in microseconds:
+
+@@LEAD@@
 
 ## 7. Where the rules cannot be used as written
 
@@ -172,13 +198,13 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 
 | Point | Tables | Proposed change |
 |---|---|---|
-| `eng_layer.lasts` has 5 bits, the senders of choices of all waves are 48, 96 or 192 | 8 bits, `mkchip.WIDER` | `lasts` = w8 24+8, the three bits are free |
+| `eng_layer.lasts` had 5 bits, the senders of choices of all waves are 48, 96 or 192 | `lasts` = w8 24+8 | done in `records.py` |
 | `tile_mat` is idle only for sets below 0 or above `slast`: rectangles of a later wave cannot be filled up with slices of the same matrix | own rounds for every wave | field `slow` = first set of the wave, w2 20+4 (free). Two waves then cost as much as one, see section 6 |
 | `tile_att` and `tile_scan` have no upper limit for requests | chains of a record divide the requests of a wave | none needed; mktable must keep the rule |
 | `eng_layer.kstep` has 16 bits, sums of two stacks 114,688 units apart do not fit | the sums of the stacks stand side by side in a line | none needed |
 | `eng_layer` has one wait, no second one | it waits for the last wave only; that is enough, because the waves go out in order | none needed |
 | choices carry no layer: those of layer l + 1 may not come before the last one of layer l | counter 63 and the second wait of the router programs | none needed; a bit "layer modulo 2" in the CHO packet would save a counter |
-| a sender of choices whose tokens have no request | sends one packet that carries only the mark `last` | write it into section 9 |
+| form of the CHO packets: who sent it, tokens cut over two packets, senders without a request | sender in choice 0, whole tokens, one packet with the mark alone (section 3 here) | write it into section 9 |
 | the engine keeps a store for bounds between channels (`cfg_ahead`) | `ahead`, `eng_const` w13 26+2 | take the field over into `records.py` once the bound is decided |
 
 **Registers and memory**
@@ -211,7 +237,7 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 | zero | every rounding to zero gives +0. The adapter must clamp to the largest finite BF16 instead of rounding to infinity |
 | old list entries behind the token's own one | not read, nothing is added |
 | `vec_norm` and `vec_move` | not used: the RAM of a cluster keeps nothing between two records, so everything is `vec_run` |
-| when does a place in the queue of a node come back? | assumed: at the end of the record, with its ADD |
+| when does a place in the queue of a node come back? | at the end of the record, with its ADD. Group reads rest on it: two bits of the tag tell them apart, so a tile may have at most four records open, the running one among them |
 | "read" is not "stored": choices that have arrived prove only that the router has read the scores | `forward` waits for the sums and for its own operands |
 | lists of `eng_copy` | end with an item of ones |
 

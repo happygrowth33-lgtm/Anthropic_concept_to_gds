@@ -302,6 +302,8 @@ class Dma:
         self.t_page = t_page                                                # cycles of the strips for a page that is read, at share 255
         self.programs, self.late, self.wrong, self.commands, self.wins, self.runs = 0, 0, [], 0, [], 0
         self.active = 0                                                     # programs under way
+        self.bad_items = []                                                 # items of a list that a DMA refuses: (time, channel, write, number, of how many, word of the list, item)
+        self.ahead, self.most = [0] * nc, 0                                 # reads that have ended less writes that have ended, without errors: chunks that wait in a buffer; the most at a time
         self.spans = []                                                     # (start, end, erase) of programs, for the checks
         self.keep_spans = False
         self.missed = lambda c, lane, page: None                            # the link counts every page that does not come, also those that the DMA has asked for (npu_link_events)
@@ -401,7 +403,10 @@ class Dma:
             if item == (1 << 64) - 1: break
             page, lane, n, groups, word = item & 0x3FFFFF, item >> 22 & 3, item >> 24 & 127, item >> 31 & 1, item >> 32 & 0x1FFFFFF
             first = page << 2 | lane
-            if groups or not (self.ok(word) and self.ok(word + 16 * n + 15)): out.append(("bad", page, lane)); continue
+            if groups or not (self.ok(word) and self.ok(word + 16 * n + 15)):
+                out.append(("bad", page, lane))
+                self.bad_items.append((self.P.now, c, m["write"], i, m["count"], w, f"{item:016x}"))
+                continue
             out += [(first + k, word + 16 * k) for k in range(n + 1)]
         return out
 
@@ -428,8 +433,8 @@ class Dma:
 
     def have_read(self, c, k, m, ps):
         f = self.flash[c]
-        for p, word in ps:
-            if p == "bad": self.error(c, word, 0, 15); m["err"] = 1; continue
+        for p, word, *lane in ps:
+            if p == "bad": self.error(c, word, lane[0], 15); m["err"] = 1; continue
             plane, page, block = p & 127, p >> 7 & 1023, p >> 17 & 63
             if (plane, block, page) in f.lost or f.untold.get((plane, block, page), 0): self.missed(c, plane & 3, block << 15 | page << 5 | plane >> 2)
             if (plane, block, page) in f.lost:
@@ -449,8 +454,7 @@ class Dma:
         while m["todo"] and m["open"] < self.reg[0x5C]:
             p, word = m["todo"][0][:2]
             if p == "bad":
-                m["todo"].popleft()
-                self.error(c, word, 0, 15)
+                self.error(c, word, m["todo"].popleft()[2], 15)
                 m["err"] = 1
                 continue
             plane, page, block = p & 127, p >> 7 & 1023, p >> 17 & 63
@@ -492,6 +496,8 @@ class Dma:
     def finish(self, c, k, err):
         m = self.work[c].pop(k)
         self.runs += 1
+        if not err: self.ahead[c] += -1 if k[0] else 1
+        self.most = max(self.most, self.ahead[c])
         self.answer(c, m["tag"], err)
         self.pump(c)
 

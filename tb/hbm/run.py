@@ -72,6 +72,8 @@ def main():
     out = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
     out.mkdir(exist_ok=True)
     build.mkdir(parents=True, exist_ok=True)
+    import hbm4_cfg
+    hbm4_cfg.write()
     r = get_runner("verilator")
     # cocotb makes every signal public, which stops Verilator from optimising: expose the bench alone
     vlt = build / "public.vlt"

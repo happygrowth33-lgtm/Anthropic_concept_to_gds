@@ -1,4 +1,6 @@
 // hal.h: the controller as the program sees it; the same numbers stand in docs/design/ctl.md. No library is used anywhere in this folder.
+// The core is Ibex with RV32MFast, BranchTargetALU = 0 and WritebackStage = 0, set in rtl/soc/ctl_core.sv for both dies: a product takes 3 cycles, a load, a store and a taken
+// branch one more than with the longer pipeline. BranchTargetALU = 0 never together with WritebackStage = 1: a branch behind an open load or store would jump too early.
 #pragma once
 typedef unsigned char u8;
 typedef unsigned short u16;

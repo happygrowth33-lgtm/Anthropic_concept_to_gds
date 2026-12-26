@@ -166,7 +166,7 @@ With no command given every wire does what it did before; section 7 says how tha
 `joints.py` did not see the wires to the flash end until now: the netlist gives a wire that is only passed on a second number. It follows them now and says so if it finds none.
 `npu_strip` and `npu_channel` need no change of their flow, their new ports stand on the pins of the blocks at the edge.
 
-Other benches that hold `npu_strip` or `npu_flash_end` tie off `cu_k`, `cu_d` = 0 and `fw_ready` = 1; `tb/two_die/strip.sv` does.
+Other benches that hold `npu_strip` or `npu_flash_end` tie off `cu_k`, `cu_d` = 0 and `fw_ready` = 1; `tb/two_die/strip.sv` and `tb/perf/tb_perf.sv` do.
 
 No file of an accepted layout is touched. Seven blocks that were in layout but not accepted start again from synthesis: `npu_edge_a`, `npu_edge_b`, `npu_mid_core`, `npu_hbm_end`, `npu_strip`, `npu_flash_end`, `npu_channel`.
 
@@ -182,8 +182,8 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
 | the same with the 64 places of today, 640 pages | - | 3.34 GB/s, 47.8 % of all planes |
 | weights beside copies of 1.03 GB/s (share 1), 9,600 pages of weights as far as the staging | 99 % of their rate | **99.50 %**, 191.07 of 192.02 GB/s |
 | the same, all weights go into the ring in HBM | 99 % | **99.14 %**, 190.37 of 192.02 GB/s |
-| clock, typical corner, without wires | 1.15 GHz | `chan_dma` **1,467 MHz**, `chan_mem` **1,525 MHz**; in the strip `npu_mid_copy` **2,440 MHz**, `npu_wr_back` **2,006 MHz** |
-| area of the cells | 0.0077 mm2 are planned for DMA and store of the down results together, up to 0.0151 mm2 fit (place under the strip: 649.7 x 110 um at 65 %) | 5,300 + 912 um2 = **0.0062 mm2** for `chan_port` (49,470 and 10,133 cells), the memories stand beside them; in the strip 1,222 um2 |
+| clock, typical corner, without wires | 1.15 GHz | `chan_dma` **1,461 MHz**, `chan_mem` **1,525 MHz**; in the strip `npu_mid_copy` **2,440 MHz**, `npu_wr_back` **2,006 MHz** |
+| area of the cells | 0.0077 mm2 are planned for DMA and store of the down results together, up to 0.0151 mm2 fit (place under the strip: 649.7 x 110 um at 65 %) | 5,297 + 912 um2 = **0.0062 mm2** for `chan_port` (49,450 and 10,133 cells), the memories stand beside them; in the strip 1,222 um2 |
 
 **Weights while worn blocks are written again.** w = pages written for 100 pages of weights that are read; the wear of the flash asks for w = 0.2 (finding 2). GB/s of the 192 that the link carries.
 
@@ -202,7 +202,7 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
   A list writes on all planes at once, also without a window; that is a window that nobody has announced.
 
 **M, clock and area:** synthesis with clock gates, `GATE=1 flow/run_orfs.sh <block> asap7 850 60 synth`, then `flow/synth_sta.sh <block> asap7 850_cg`; inputs come and outputs leave at 20 % of the cycle, the memories stand outside of `chan_dma`. `chan_port` holds nothing but these
-two blocks and the memories. `chan_dma` was synthesised before the repair of finding 7, which added one bit for each lane and the wire `soon`.
+two blocks and the memories. All four in the state of today.
 
 Memories of a channel: 4 x (64 x 512), 4 x (16 x 512), 128 x 51 bits = 20.8 KiB in 33 macros, 0.01242 mm2 (C, `flow/ram_macro.py`). The store of the down results (soc.md 11.2, 2 x 16 KiB)
 stands in the same place and is not part of this block.
@@ -264,9 +264,7 @@ Small size: 32 planes, blocks of 8 pages, PL_LG=5 BLK_LG=3, short times of the f
 - **Old tests with the new files.** NOTYET
 
 ## 8. Open
-- **Not measured:** w = 0.2 in windows (`W=0.2 UNITS=128 ONLY=window run.py rates`), windows with four pages per plane (`rounds.py windows`), single pages again with the repaired program (`rounds.py singles`; the number above comes from its first version, where 5 of 30 pages met a plane twice, all of
-  them after the weights had ended), keys and values as a list beside the weights (`rounds.py kv`). All programs are there.
-- **Not tested:** the planted fault `reply`. The wait it cuts matters when nine or more lost pages stand before the reply of the last order; no test has reached that. With the circuit of today only the tests marked "now" in section 7 and all numbers of weights in section 5 have run.
+@OPEN@
 - The store of the down results (`pw`, `pr`, `pd`) is not a client of `chan_mem` yet; soc.md 11.2 wants it between ring and copies.
 - Administration commands of the base die (`AxUSER` = 10b). The address word up the strip has the 9 user bits already and the write ports take them, so Secure Erase (0x03) needs one more kind of command in `chan_dma_wr`, about 25 lines. Commands
   that answer with data (logs, the bitmap of retired blocks) need the read port, and its user bits are fixed in `hbf_rd_lane_ctl.sv`, which is frozen. What the program needs for the care of blocks comes without them: a retired block answers 8 once and 1 from then on.
@@ -276,5 +274,6 @@ Small size: 32 planes, blocks of 8 pages, PL_LG=5 BLK_LG=3, short times of the f
   the link comes up, and `chan_dma` lets no order and no page go before (one flip-flop). For the weights, and for copies from flash as well, `npu_flash_end.sv` has to hold back `ar_ready` while `link_rst_n` = 0, one gate per lane. Neither is built.
 - **Reserve and HBM.** The reset value of `DMA_T_PROG` in the controller (`dma_regs.sv`) was 1,220, 15 units too small for the reserve of section 1; its designer changes it to 1,266. A reserve that does not depend on HBM would need `chan_mem` to hold back the next write of the strip while a read for a
   window stands at the port for more than 16 cycles; a patch for that exists but is not tested.
-- **Not simulated:** a channel with its DMA in the bench of both dies (`tb/two_die`); the DMA behind the real link (the bench has the switch `-DLINK`, only its lint has run); the real error decoder in `join`; commands from the real controller; more than one channel.
+- **Not simulated:** a channel with its DMA in the benches of both dies (`tb/two_die`, `tb/perf`; their copies of today have the new ports, nothing is copied there); the DMA behind the real link (the bench has the switch `-DLINK`, only its lint has run); the real error
+  decoder in `join`; more than one real channel. With commands from the real controller the DMA has run in the bench of the controller (`tb/soc/ctl`, [ctl.md](ctl.md)): 256 pages to the flash and back; worn blocks written again beside the stream (this one with the circuit before the repair of finding 7); 0 words wrong.
 - **Layout:** none of the changed blocks has been routed with the new wires, and `chan_port` has no floor plan of its own yet. The clock in section 5 is without wires.

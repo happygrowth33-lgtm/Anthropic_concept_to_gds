@@ -2,7 +2,7 @@
 // The timing checker of the models stays on; n_viol and n_pin have to be 0 at the end. +pin_rate and +preset choose the device, the inputs c_* the settings of the controller.
 `default_nettype none
 module tb_mem
-    import hbm_pkg::*, hbm4_pkg::*, hbm4_cfg_pkg::*;
+    import hbm_pkg::*, hbm4_pkg::*, hbm4_cfg_pkg::*, mesh_pkg::N_PORT;
 #(
     parameter int MD     = 2048,
     parameter int N_PC   = MD / 256,
@@ -40,6 +40,7 @@ module tb_mem
     output logic           hd_valid,
     output logic [MD-1:0]  hd_data,
     output logic           err,
+    output logic           up,              // the near link runs
     output logic [31:0]    n_viol,
     output logic [31:0]    n_pin,
     output logic [31:0]    s_wpair, s_rpair, s_kpair, s_half, s_turn
@@ -72,6 +73,13 @@ module tb_mem
     logic [N_PC-1:0][31:0]          viol;
     stat_t [N_PC-1:0]               devs;
     hbm_stat_t                      stat;
+
+    // counters of the mesh_node, which the registers +0x180 show: each has its own number
+    logic [1:0][N_PORT-1:0][31:0]   cnt_sent, cnt_blocked;
+    always_comb for (int p = 0; p < 2; p++) for (int i = 0; i < N_PORT; i++) begin
+        cnt_sent[p][i]    = 32'hC0DE_0000 + 32'(5 * p + i);
+        cnt_blocked[p][i] = 32'hB10C_0000 + 32'(5 * p + i);
+    end
 
     mem_port #(.MD(MD), .NEAR(NEAR), .REPS(REPS), .GI_W(GI_W)) u_port (.*);
 

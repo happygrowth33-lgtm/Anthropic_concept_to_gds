@@ -968,6 +968,96 @@
     "hbf_sbreg.sv": "f4a445ae"
    },
    "finding": "NEW-ADP-1"
+  },
+  {
+   "module": "weight_stage_far, eng_xnet",
+   "property": "every channel counts the parts that have come to it and not yet to all the others; the count never overflows and no news gets lost",
+   "assertions": [
+    "a_count"
+   ],
+   "result": "NCH=2 AHEAD=1: to cycle 16; NCH=2 AHEAD=2: to cycle 16; NCH=2 AHEAD=3: to cycle 16; NCH=3 AHEAD=1: to cycle 18; NCH=3 AHEAD=2: to cycle 18; NCH=3 AHEAD=3: to cycle 18",
+   "sizes proven": "2 and 3 channels, up to 4 parts on their way, bounds 1, 2 and 3",
+   "sizes used": "16 channels, up to 128 parts, bound 1",
+   "proof": "late",
+   "wall_s": 698,
+   "md5": {
+    "eng_pkg.sv": "fa34c0d4",
+    "eng_fifo.sv": "81ac1c72",
+    "eng_join.sv": "6fb13579",
+    "eng_xnet.sv": "1ec280d9",
+    "weight_stage_ctl.sv": "da1c487f"
+   },
+   "planted faults found": [
+    "turns the own event round, not the one of all channels"
+   ]
+  },
+  {
+   "module": "weight_stage_far, eng_xnet",
+   "property": "the last channel is never held, 2 x channels + 3 cycles after the last end of a part at the latest",
+   "assertions": [
+    "a_last"
+   ],
+   "result": "NCH=2 AHEAD=1: to cycle 16; NCH=2 AHEAD=2: to cycle 16; NCH=2 AHEAD=3: to cycle 16; NCH=3 AHEAD=1: to cycle 18; NCH=3 AHEAD=2: to cycle 18; NCH=3 AHEAD=3: to cycle 18",
+   "sizes proven": "2 and 3 channels, up to 4 parts on their way, bounds 1, 2 and 3",
+   "sizes used": "16 channels, up to 128 parts, bound 1",
+   "proof": "late",
+   "wall_s": 698,
+   "md5": {
+    "eng_pkg.sv": "fa34c0d4",
+    "eng_fifo.sv": "81ac1c72",
+    "eng_join.sv": "6fb13579",
+    "eng_xnet.sv": "1ec280d9",
+    "weight_stage_ctl.sv": "da1c487f"
+   },
+   "planted faults found": [
+    "forgets the news when a part of its own comes in the same cycle"
+   ]
+  },
+  {
+   "module": "weight_stage_far, eng_xnet",
+   "property": "a channel is held when it is `cfg_ahead` parts or more before the last one and its part belongs to the layer in work, and only then",
+   "assertions": [
+    "a_held",
+    "a_why"
+   ],
+   "result": "NCH=2 AHEAD=1: to cycle 16; NCH=2 AHEAD=2: to cycle 16; NCH=2 AHEAD=3: to cycle 16; NCH=3 AHEAD=1: to cycle 18; NCH=3 AHEAD=2: to cycle 18; NCH=3 AHEAD=3: to cycle 18",
+   "sizes proven": "2 and 3 channels, up to 4 parts on their way, bounds 1, 2 and 3",
+   "sizes used": "16 channels, up to 128 parts, bound 1",
+   "proof": "late",
+   "wall_s": 698,
+   "md5": {
+    "eng_pkg.sv": "fa34c0d4",
+    "eng_fifo.sv": "81ac1c72",
+    "eng_join.sv": "6fb13579",
+    "eng_xnet.sv": "1ec280d9",
+    "weight_stage_ctl.sv": "da1c487f"
+   },
+   "planted faults found": [
+    "every station turns its own news round",
+    "holds one part too late"
+   ]
+  },
+  {
+   "module": "weight_stage_far, eng_xnet",
+   "property": "as long as every channel that is not held moves on within B cycles, the last channel moves on, too: the hold makes no ring of waiting channels",
+   "assertions": [
+    "a_moves"
+   ],
+   "result": "NCH=2 AHEAD=1: to cycle 16; NCH=2 AHEAD=2: to cycle 16; NCH=2 AHEAD=3: to cycle 16; NCH=3 AHEAD=1: to cycle 18; NCH=3 AHEAD=2: to cycle 18; NCH=3 AHEAD=3: to cycle 18",
+   "sizes proven": "2 and 3 channels, up to 4 parts on their way, bounds 1, 2 and 3",
+   "sizes used": "16 channels, up to 128 parts, bound 1",
+   "proof": "late",
+   "wall_s": 698,
+   "md5": {
+    "eng_pkg.sv": "fa34c0d4",
+    "eng_fifo.sv": "81ac1c72",
+    "eng_join.sv": "6fb13579",
+    "eng_xnet.sv": "1ec280d9",
+    "weight_stage_ctl.sv": "da1c487f"
+   },
+   "planted faults found": [
+    "holds the last channel, too"
+   ]
   }
  ],
  "open": [
@@ -3675,8 +3765,8 @@
     "rtl/engine/eng_fifo.sv": "56e858ebc2178d5c",
     "rtl/engine/eng_join.sv": "7a0b284f17a221d8",
     "rtl/engine/eng_xnet.sv": "9a5aa7911593cb67",
-    "rtl/weight_stage_ctl.sv": "2487c4f6c169aa82",
-    "props/late_chain.sv": "4d81e0a6285da86a",
+    "rtl/weight_stage_ctl.sv": "01546acba7c0e5bf",
+    "props/late_chain.sv": "a0d336897a94c13c",
     "setup": "d8e24583ab6358d3"
    },
    "md5": {
@@ -3684,9 +3774,9 @@
     "rtl/engine/eng_fifo.sv": "81ac1c72",
     "rtl/engine/eng_join.sv": "6fb13579",
     "rtl/engine/eng_xnet.sv": "1ec280d9",
-    "rtl/weight_stage_ctl.sv": "a262c9fa"
+    "rtl/weight_stage_ctl.sv": "da1c487f"
    },
-   "model_s": 4.7,
+   "model_s": 3.6,
    "absent": [],
    "assertions": [
     "a_moves",
@@ -3725,8 +3815,8 @@
     {
      "engine": "bmc (yices)",
      "depth": 18,
-     "wall_s": 100.6,
-     "cpu_s": 8.8,
+     "wall_s": 98.4,
+     "cpu_s": 7.2,
      "peak_mb": 49,
      "result": "pass",
      "tag": "bmc"
@@ -3734,8 +3824,8 @@
     {
      "engine": "ind (yices)",
      "depth": 20,
-     "wall_s": 154.1,
-     "cpu_s": 13.1,
+     "wall_s": 88.7,
+     "cpu_s": 7.6,
      "peak_mb": 49,
      "result": "pass",
      "tag": "ind"
@@ -3743,8 +3833,8 @@
     {
      "engine": "cover (yices)",
      "depth": 26,
-     "wall_s": 224.2,
-     "cpu_s": 18.5,
+     "wall_s": 185.1,
+     "cpu_s": 15.7,
      "peak_mb": 49,
      "result": "pass",
      "covered": {
@@ -3755,7 +3845,7 @@
      "tag": "cover"
     }
    ],
-   "time": "2026-12-26 15:59 UTC",
+   "time": "2026-12-26 16:19 UTC",
    "verdict": "proven to depth 18"
   },
   "late | every station turns its own news round | planted fault": {
@@ -3768,7 +3858,7 @@
     "rtl/engine/eng_join.sv": "7a0b284f17a221d8",
     "rtl/engine/eng_xnet.sv": "9a5aa7911593cb67",
     "rtl/weight_stage_ctl.sv": "01546acba7c0e5bf",
-    "props/late_chain.sv": "4d81e0a6285da86a",
+    "props/late_chain.sv": "a0d336897a94c13c",
     "setup": "6d0bc388e7466384"
    },
    "md5": {
@@ -3778,7 +3868,7 @@
     "rtl/engine/eng_xnet.sv": "1ec280d9",
     "rtl/weight_stage_ctl.sv": "da1c487f"
    },
-   "model_s": 3.2,
+   "model_s": 3.0,
    "absent": [],
    "assertions": [
     "a_moves",
@@ -3817,7 +3907,7 @@
     {
      "engine": "bmc (yices)",
      "depth": 20,
-     "wall_s": 2.7,
+     "wall_s": 3.0,
      "cpu_s": 0.2,
      "peak_mb": 49,
      "result": "fail",
@@ -3834,7 +3924,7 @@
      ]
     }
    ],
-   "time": "2026-12-26 16:07 UTC",
+   "time": "2026-12-26 16:25 UTC",
    "verdict": "found"
   },
   "late | forgets the news when a part of its own comes in the same cycle | planted fault": {
@@ -3847,7 +3937,7 @@
     "rtl/engine/eng_join.sv": "7a0b284f17a221d8",
     "rtl/engine/eng_xnet.sv": "9a5aa7911593cb67",
     "rtl/weight_stage_ctl.sv": "01546acba7c0e5bf",
-    "props/late_chain.sv": "4d81e0a6285da86a",
+    "props/late_chain.sv": "a0d336897a94c13c",
     "setup": "3087586dea03efff"
    },
    "md5": {
@@ -3886,7 +3976,7 @@
     {
      "engine": "bmc (yices)",
      "depth": 30,
-     "wall_s": 2.5,
+     "wall_s": 2.4,
      "cpu_s": 0.2,
      "peak_mb": 49,
      "result": "fail",
@@ -3902,12 +3992,12 @@
      ]
     }
    ],
-   "time": "2026-12-26 16:08 UTC",
+   "time": "2026-12-26 16:25 UTC",
    "verdict": "found"
   },
-  "late | turns the own event round, not the one of all channels | planted fault": {
+  "late | holds one part too late | planted fault": {
    "proof": "late",
-   "size": "turns the own event round, not the one of all channels",
+   "size": "holds one part too late",
    "source": "planted fault",
    "files": {
     "rtl/engine/eng_pkg.sv": "24be2560db1e9d9f",
@@ -3915,8 +4005,75 @@
     "rtl/engine/eng_join.sv": "7a0b284f17a221d8",
     "rtl/engine/eng_xnet.sv": "9a5aa7911593cb67",
     "rtl/weight_stage_ctl.sv": "01546acba7c0e5bf",
-    "props/late_chain.sv": "4d81e0a6285da86a",
-    "setup": "f5bd0fab4a6e74f6"
+    "props/late_chain.sv": "a0d336897a94c13c",
+    "setup": "2fb839df10516cdd"
+   },
+   "md5": {
+    "rtl/engine/eng_pkg.sv": "fa34c0d4",
+    "rtl/engine/eng_fifo.sv": "81ac1c72",
+    "rtl/engine/eng_join.sv": "6fb13579",
+    "rtl/engine/eng_xnet.sv": "1ec280d9",
+    "rtl/weight_stage_ctl.sv": "da1c487f"
+   },
+   "model_s": 1.9,
+   "absent": [],
+   "assertions": [
+    "a_moves",
+    "ch[0].h_busy",
+    "ch[0].h_far",
+    "ch[0].h_join",
+    "ch[0].h_pass",
+    "ch[0].h_turn",
+    "ch[0].h_way",
+    "ch[1].h_busy",
+    "ch[1].h_far",
+    "ch[1].h_join",
+    "ch[1].h_pass",
+    "ch[1].h_turn",
+    "ch[1].h_way",
+    "prove[0].a_count",
+    "prove[0].a_held",
+    "prove[0].a_last",
+    "prove[0].a_why",
+    "prove[1].a_count",
+    "prove[1].a_held",
+    "prove[1].a_last",
+    "prove[1].a_why"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 16,
+     "wall_s": 1.5,
+     "cpu_s": 0.1,
+     "peak_mb": 49,
+     "result": "fail",
+     "failed": [
+      "a_held"
+     ],
+     "step": 10,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_held"
+     ]
+    }
+   ],
+   "time": "2026-12-26 16:25 UTC",
+   "verdict": "found"
+  },
+  "late | holds the last channel, too | planted fault": {
+   "proof": "late",
+   "size": "holds the last channel, too",
+   "source": "planted fault",
+   "files": {
+    "rtl/engine/eng_pkg.sv": "24be2560db1e9d9f",
+    "rtl/engine/eng_fifo.sv": "56e858ebc2178d5c",
+    "rtl/engine/eng_join.sv": "7a0b284f17a221d8",
+    "rtl/engine/eng_xnet.sv": "9a5aa7911593cb67",
+    "rtl/weight_stage_ctl.sv": "01546acba7c0e5bf",
+    "props/late_chain.sv": "a0d336897a94c13c",
+    "setup": "97dafb3264129626"
    },
    "md5": {
     "rtl/engine/eng_pkg.sv": "fa34c0d4",
@@ -3953,8 +4110,75 @@
    "runs": [
     {
      "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 2.2,
+     "cpu_s": 0.2,
+     "peak_mb": 49,
+     "result": "fail",
+     "failed": [
+      "a_moves"
+     ],
+     "step": 16,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_moves"
+     ]
+    }
+   ],
+   "time": "2026-12-26 16:25 UTC",
+   "verdict": "found"
+  },
+  "late | turns the own event round, not the one of all channels | planted fault": {
+   "proof": "late",
+   "size": "turns the own event round, not the one of all channels",
+   "source": "planted fault",
+   "files": {
+    "rtl/engine/eng_pkg.sv": "24be2560db1e9d9f",
+    "rtl/engine/eng_fifo.sv": "56e858ebc2178d5c",
+    "rtl/engine/eng_join.sv": "7a0b284f17a221d8",
+    "rtl/engine/eng_xnet.sv": "9a5aa7911593cb67",
+    "rtl/weight_stage_ctl.sv": "01546acba7c0e5bf",
+    "props/late_chain.sv": "a0d336897a94c13c",
+    "setup": "f5bd0fab4a6e74f6"
+   },
+   "md5": {
+    "rtl/engine/eng_pkg.sv": "fa34c0d4",
+    "rtl/engine/eng_fifo.sv": "81ac1c72",
+    "rtl/engine/eng_join.sv": "6fb13579",
+    "rtl/engine/eng_xnet.sv": "1ec280d9",
+    "rtl/weight_stage_ctl.sv": "da1c487f"
+   },
+   "model_s": 1.9,
+   "absent": [],
+   "assertions": [
+    "a_moves",
+    "ch[0].h_busy",
+    "ch[0].h_far",
+    "ch[0].h_join",
+    "ch[0].h_pass",
+    "ch[0].h_turn",
+    "ch[0].h_way",
+    "ch[1].h_busy",
+    "ch[1].h_far",
+    "ch[1].h_join",
+    "ch[1].h_pass",
+    "ch[1].h_turn",
+    "ch[1].h_way",
+    "prove[0].a_count",
+    "prove[0].a_held",
+    "prove[0].a_last",
+    "prove[0].a_why",
+    "prove[1].a_count",
+    "prove[1].a_held",
+    "prove[1].a_last",
+    "prove[1].a_why"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
      "depth": 16,
-     "wall_s": 1.3,
+     "wall_s": 1.2,
      "cpu_s": 0.1,
      "peak_mb": 38,
      "result": "fail",
@@ -3970,7 +4194,7 @@
      ]
     }
    ],
-   "time": "2026-12-26 16:07 UTC",
+   "time": "2026-12-26 16:25 UTC",
    "verdict": "found"
   },
   "lost | 1.10 | 7d29c18": {

@@ -23,6 +23,7 @@ struct Stand {
     struct F { u32 word, words, place, xm, ym; int kind, conv; bool far; u64 came; };
     std::deque<F> fq;
     int count[32768] = {};
+    std::unordered_map<u32, u32> regs;
     struct B { u64 due; std::vector<F> f; bool have = false; Word w[16]; };
     std::deque<B> bq;                                                   // blocks that are being read
     struct O { std::array<u32, MWW> mem; std::array<u32, SWW> sec; bool second; };
@@ -79,6 +80,16 @@ struct Stand {
                     w.have = 0;
                 }
             }
+            if (kind == KIND_REG) {
+                const u32 ad = u32(get(p.so_d, SDATA + SX + HDR_ADDR_LSB, HDR_ADDR_W)), off = ad & 0x3FFFF, x = u32(get(p.so_d, SDATA, 4)), y = u32(get(p.so_d, SDATA + 4, 5)), st = u32(get(p.so_d, SDATA + 10, 4));
+                if (ad >> A_REG_OP_LSB & 1) { for (int b = 0; b < 4; b++) if (st >> b & 1) regs[off] = (regs[off] & ~(255u << 8 * b)) | (u32(get(p.so_d, 0, 32)) & 255u << 8 * b); }
+                else {
+                    std::array<u32, SWW> d{};
+                    d[0] = regs[off];
+                    head(d.data(), SDATA + SX, KIND_REG, 1u << x, 1u << y, false, (ad & ~(3u << A_REG_OP_LSB)) | 2u << A_REG_OP_LSB);
+                    so.push_back(d);
+                }
+            }
             if (kind == KIND_REQ) {
                 u32 f[2] = {u32(get(p.so_d, 64 * (z.px - 1), 32)), u32(get(p.so_d, 64 * (z.px - 1) + 32, 32))}, e[2] = {u32(get(p.so_d, SDATA, 32)), u32(get(p.so_d, SDATA + 32, 32))};
                 if (get(f, F_REQ_FIELD_VALID_LSB, 1) || (fault == 7 && r.one_in(50))) {                                         // the valid bit is not looked at
@@ -132,7 +143,7 @@ struct Stand {
         for (int i = 0; i < n; i++) {
             u32 addr = g.addr(i);
             if (fault == 13 && f.kind == R_OPR && (f.place >> A_OPR_LAY_LSB & 3) == 1) addr = f.place + (u32(4 * i) << A_OPR_ROW_LSB);      // rows of layout 1 count by 4
-            if (fault == 14 && f.kind == R_VEC && i) addr = f.place + u32(i);                                                   // carry into the number of the cluster
+            if (fault == 14 && f.kind == R_VEC) addr = (f.place & ~255u) | ((f.place + u32(i)) & 255);                          // the word counts in 8 bits only
             u32 xm = f.xm, ym = f.ym;
             if (fault == 15 && (ym & (ym - 1)) && r.one_in(50)) ym &= ym - 1;                                                   // one row of a group is missing
             if (f.kind == R_HRD) {

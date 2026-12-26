@@ -3,8 +3,10 @@
 
   python tools/soc/check_chip.py minimax-m4 --context 114400 --waves 2 --layers 6
 
-Beside the small die there are scans, attention over chosen units and windows, two dies, two halves. Programs of the vector tiles are lists of streams: what they read and write is entered like everything else, but a stream has no name,
-so here a wrong region is only noticed by its place, its line, its writer or by numbers that nobody reads. Old entries of the lists and weights have no writer in a step: of them only the place is looked at (new entries: also who writes and who reads them)."""
+Beside the small die there are scans, attention over chosen units and windows, two dies, two halves. Programs of the vector tiles are lists of streams: what
+they read and write is entered like everything else, but a stream has no name,
+so here a wrong region is only noticed by its place, its line, its writer or by numbers that nobody reads. Old entries of the lists and weights have no writer
+in a step: of them only the place is looked at (new entries: also who writes and who reads them)."""
 import argparse
 import sys
 import time
@@ -34,7 +36,8 @@ class Chip(Check):
         for i in range(s.n):
             if s.kind[i] == "vec_run" and U.PROG_AT[s.f[i]["prog"]] not in ("embed", "sample"):
                 for a in U.unpack_streams(t.par[s.par_at(i)])["streams"]:
-                    if a["flags"] & (FLAG["list"] | FLAG["ring"]) and a["flags"] & FLAG["write"]: s.list_no.setdefault((a["flags"] & FLAG["ring"], a["base"]), len(s.list_no))
+                    if a["flags"] & (FLAG["list"] | FLAG["ring"]) and a["flags"] & FLAG["write"]: s.list_no.setdefault((a["flags"] & FLAG["ring"], a["base"]),
+                            len(s.list_no))
         s.expert_layers = {l: i for i, l in enumerate(l for l, k in enumerate(t.kinds) if t.ops[k]["experts"])}
 
     def lives(s, v): return s.alive_slot[s.z.slot(v)]
@@ -70,14 +73,17 @@ class Chip(Check):
         for a in c["streams"]:
             w = bool(a["flags"] & FLAG["write"])
             if a["flags"] & (FLAG["list"] | FLAG["ring"]):
-                if w: out.append(Access("new entries", m[live], s.list_no[a["flags"] & FLAG["ring"], a["base"]] * z.lines + v[live], 1, None, who[live], "kv", write=True))
+                if w: out.append(Access("new entries", m[live], s.list_no[a["flags"] & FLAG["ring"], a["base"]] * z.lines + v[live], 1, None, who[live], "kv",
+                        write=True))
                 continue                                                # read before: the old content of the 256-byte words that change
             r = s.alive(i, a["base"] + int(v[0]) * a["tstep"]) if len(v) else None
             e4 = r is not None and r.get("fmt") == "e4m3"
             ok = slice(None) if w or single or prog != "norm" and not e4 else live      # results of the attention stand only in lines of living requests
             for dd in range(z.D) if w and a["flags"] & FLAG["both"] else [None]:
                 for k in range(a["pieces"]):
-                    out.append(Access("written" if w else "read", (m if dd is None else dd * z.H + m % z.H)[ok], (a["base"] + v * a["tstep"] + k * a["lstep"])[ok], a["size"] if a["tstep"] < 4 else U.up(a["size"], 4), v[ok], who[ok], None, write=w, whole=w and a["tstep"] >= 4))
+                    out.append(Access("written" if w else "read", (m if dd is None else dd * z.H + m % z.H)[ok],
+                            (a["base"] + v * a["tstep"] + k * a["lstep"])[ok], a["size"] if a["tstep"] < 4 else U.up(a["size"], 4), v[ok], who[ok], None,
+                            write=w, whole=w and a["tstep"] >= 4))
         if c["act"]:
             A = s.act_step()
             if c["act"] != A: s.bad(i, f"{c['act']} words of activations per token, the engine reads {A}")
@@ -122,7 +128,8 @@ class Chip(Check):
             m = d * z.H + h
             out.append(Access("queries", m, f["qbase"] + v * f["qstep"] + j * kb, f["beats1"] + 1, v, who, "e4m3", names="query"))
             for dd in range(z.D) if f["both"] else [d]:
-                out.append(Access("results", dd * z.H + h, f["dest"] + v * f["tstep"] + j * vb, vb, v, who, "e4m3" if f["e4"] else "bf16", names="o", write=True, whole=vb % 4 == 0))
+                out.append(Access("results", dd * z.H + h, f["dest"] + v * f["tstep"] + j * vb, vb, v, who, "e4m3" if f["e4"] else "bf16", names="o",
+                        write=True, whole=vb % 4 == 0))
             if ls:
                 a, w, x = np.array(ls, np.int64).T
                 out.append(Access("list", m, a, ceil(f["top"] * 8, 64), w, x, "items", names="lists"))
@@ -150,12 +157,14 @@ class Chip(Check):
             if not row: continue
             v, part, who = np.array(row, np.int64).T
             if f["merge"]:
-                for k in range(P): out.append(Access("lists of the parts", m, f["qbase"] + v * f["qstep"] + k * f["sstep"], n1, v, who, "items", names="lists_p"))
+                for k in range(P): out.append(Access("lists of the parts", m, f["qbase"] + v * f["qstep"] + k * f["sstep"], n1, v, who, "items",
+                        names="lists_p"))
             else:
                 out.append(Access("queries", m, f["qbase"] + v * f["qstep"], H * line_units(beats), v, who, "e4m3", names="query_i"))
                 a, x = np.array(ks, np.int64).T
                 out.append(Access("entries", m, a, 1, None, x, "kv"))
-            out.append(Access("list", m, f["dest"] + v * f["tstep"] + part * f["lstep"], f["tstep"], v, who, "items", names="lists", write=True, whole=f["tstep"] % 4 == 0))
+            out.append(Access("list", m, f["dest"] + v * f["tstep"] + part * f["lstep"], f["tstep"], v, who, "items", names="lists", write=True,
+                    whole=f["tstep"] % 4 == 0))
         if not out: s.bad(i, "no tile has anything to do")
         return out
 

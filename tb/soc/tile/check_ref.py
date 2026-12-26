@@ -3,9 +3,11 @@
 
   python tb/soc/tile/check_ref.py            compare, then plant mistakes
 Shares and addresses: tb/soc/ref/shares.py (written from the same text by another hand). Rounding: the nearest of all numbers of the format, found with fractions, and tb/vec/ref.py. Forms: every tile of both dies."""
+import bisect
 import sys
 import types
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -103,9 +105,8 @@ def compare_shares(t, n, seed=1):
                 out = {}
                 size = 1 if f["e4"] else 2
                 for r in range(z.rows):
-                    td, th, v = t.split(z, t.token_of_row(z, me, rec, j.mat["s"], r))
-                    for die in ((0, 1) if f["both"] else (td if z.die else d,)):
-                        t._store(z, out, die, th, f["dest"] + v * f["tstep"] + j.mat["fs"] * f["lstep"], bytes(f["outs"] * size), r)
+                    for place in t.targets(z, me, j, r):
+                        t._store(z, out, *place, bytes(f["outs"] * size), r)
                 a = S.mat_out(sz, f, m, rows)[0]
                 assert set(out) == words(z, sz, a), ("results", name, me, f)
         for i in range(n):
@@ -128,9 +129,9 @@ def compare_shares(t, n, seed=1):
                 sub = {q: (x[rows] if isinstance(x, np.ndarray) and len(x) == len(a["tile"]) else x) for q, x in a.items()}
                 assert got == words(z, sz, S.att_in(sz, f, sub)), ("queries", name, me, f)
                 out = {}
-                for r, ((head, tau), v) in enumerate(zip(j.att["rows"], j.att["line"])):
-                    for die in ((0, 1) if f["both"] else (d,)):
-                        t._store(z, out, die, h, f["dest"] + v * f["tstep"] + head * j.att["vb"], bytes(64 * j.att["vb"]), r)
+                for r in range(len(j.att["rows"])):
+                    for place in t.targets(z, me, j, r):
+                        t._store(z, out, *place, bytes(64 * j.att["vb"]), r)
                 a1 = S.att_out(sz, f, sub)[0]
                 if f["both"]:                                           # shares.py does not look at `both` of an attention record
                     a1 = np.concatenate([a1, a1 ^ 1 << 32])
@@ -139,19 +140,22 @@ def compare_shares(t, n, seed=1):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------- rounding
-def _grid_bf16(v):
-    """BF16 numbers around a fraction v > 0"""
-    e = v.numerator.bit_length() - v.denominator.bit_length()
-    out = []
-    for x in (e - 1, e, e + 1):
-        out += [(Fraction(128 + m) * Fraction(2) ** (x - 7), (x + 127) << 7 | m) for m in range(128)]
-    return sorted(out)
+@lru_cache(4096)
+def _grid_bf16(e):
+    """BF16 numbers from 2^(e - 1) to 2^(e + 2), rising"""
+    return [(Fraction(128 + m) * Fraction(2) ** (x - 7), (x + 127) << 7 | m) for x in (e - 1, e, e + 1) for m in range(128)]
+
+
+def near(v, grid):
+    """the numbers of the grid that are nearest to v: one, or two if v lies just between them"""
+    i = bisect.bisect_left(grid, (v, 0))
+    c = grid[max(0, i - 1):i + 2]
+    d = min(abs(v - g) for g, _ in c)
+    return [code for g, code in c if abs(v - g) == d]
 
 
 def nearest(v, grid):
-    """the nearest number; of two equally near ones the one with an even code"""
-    d = min(abs(v - g) for g, _ in grid)
-    c = [code for g, code in grid if abs(v - g) == d]
+    c = near(v, grid)
     return c[0] if len(c) == 1 else next(x for x in c if x % 2 == 0)
 
 
@@ -172,16 +176,19 @@ def compare_rounding(t, n, seed=1):
         rexp = int(rng.integers(-32, 32))
         got = t.to_bf16(v, rexp - 18)
         f = Fraction(abs(v)) * Fraction(2) ** (rexp - 18)
-        want = 0 if v == 0 else (0x8000 if v < 0 else 0) | nearest(f, _grid_bf16(f))
+        grid = _grid_bf16(f.numerator.bit_length() - f.denominator.bit_length()) if v else None
+        want = 0 if v == 0 else (0x8000 if v < 0 else 0) | nearest(f, grid)
         assert got == want, ("BF16", v, rexp, hex(got), hex(want))
         assert got == int(vec.from_fixed(np.array([v]), 18, 8, rexp)[0]), ("BF16 against tb/vec", v, rexp)
-        ties += v != 0 and sum(abs(f - g) == min(abs(f - h) for h, _ in _grid_bf16(f)) for g, _ in _grid_bf16(f)) > 1
+        ties += v != 0 and len(near(f, grid)) > 1
         for exp in (rexp - 18, 18 - 18 - int(rng.integers(abs(v).bit_length() or 1, (abs(v).bit_length() or 1) + 13)) + 9):       # the second one falls into the range of E4M3
             got = t.to_e4m3(v, exp)
             f = Fraction(abs(v)) * Fraction(2) ** exp
             code = nearest(min(f, Fraction(448)), e4)
             want = code | (0x80 if v < 0 and code else 0)
             assert got == want, ("E4M3", v, exp, hex(got), hex(want))
+    for v, exp, want in [(2 * k + 1, -10, k + (k & 1)) for k in range(9)] + [(1, -11, 0), (3, -11, 1), (5, -11, 1), (447, 0, 0x7E), (449, 0, 0x7E), (1, 60, 0x7E)]:       # just between two of the smallest numbers; the end of the range
+        assert t.to_e4m3(v, exp) == want and t.to_e4m3(-v, exp) == (want | 0x80 if want else 0), ("small E4M3", v, exp)
     # what comes out of the attention: BF16 x 2^rexp
     for c in [0, 0x8000] + rng.integers(0x3000, 0x4F00, 200).tolist():
         val, ex = t.bf16_value(int(c))
@@ -203,7 +210,10 @@ MISTAKES = [                                                            # (name,
     ("members counts all", "g = Group(\"weights\", len(must)", "g = Group(\"weights\", len(may)"),
     ("steps of the shares of weights", "(rec[\"base\"] >> 6) + mi * rec[\"bstep\"]", "(rec[\"base\"] >> 6) + fs * rec[\"bstep\"]"),
     ("operands: line", "rec[\"xbase\"] + v * rec[\"xstep\"]", "rec[\"xbase\"] + r * rec[\"xstep\"]"),
-    ("both dies forgotten", "for die in ((0, 1) if rec[\"both\"] else (d if z.die else me.die,)):", "for die in (d if z.die else me.die,):"),
+    ("both dies forgotten", "for die in ((0, 1) if rec[\"both\"] else (d,))]", "for die in (d,)]"),
+    ("results in the die of the tile", "d = d if z.die else me.die", "d = me.die"),
+    ("steps of the lines of results", "v * rec[\"tstep\"] + j.mat[\"fs\"] * rec[\"lstep\"]", "v * rec[\"lstep\"] + j.mat[\"fs\"] * rec[\"tstep\"]"),
+    ("place of a head", "j.att[\"rows\"][r][0] * j.att[\"vb\"]", "r * j.att[\"vb\"]"),
     ("request of a chain", "rec[\"nfirst\"] + gn * S + k // Tg", "rec[\"nfirst\"] + gn + k // Tg"),
     ("dead request", "or not table[rho].live", ""),
     ("head of a row", "(g * Hg + r % Hg, k % Tg * Tc + r // Hg)", "(r % Hg, k % Tg * Tc + r // Hg)"),

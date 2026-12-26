@@ -21,7 +21,7 @@
 #include <vector>
 #include "soc_rec.h"
 
-typedef uint8_t u8; typedef int16_t i16; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64; typedef int64_t i64;
+typedef uint8_t u8; typedef int16_t i16; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t i32; typedef uint64_t u64; typedef int64_t i64;
 constexpr int MB = 2116, SB = 634, MWORDS = 67, SWORDS = 20;            // bits and 32-bit words of the two planes
 constexpr int MH = 2048, SX = 512, SH = 576;                            // lowest bit of the header (memory plane), of extra and header (second plane)
 
@@ -220,7 +220,7 @@ struct Env {
         for (auto &a : hwr) a = 0;
         far_busy = 0; ev_open = 0; recs_open = reads_open = 0; writes_open = 0; memset(cho_open, 0, sizeof cho_open);
         for (int c = 0; c < 64; c++) cnt[z.die][z.x][z.y][c] = 0;
-        last_store.clear();
+        last_store.clear(); numbers.clear();
         resets++;
     }
     int resets = 0;
@@ -297,7 +297,8 @@ struct Env {
             if (int(a.word & 15) + a.n > 16) bad("block", "a field leaves its block: word %llx, %d words", (unsigned long long)a.word, a.n);
             if (conv && (a.n > 8 || int(a.word & 15) < (conv == 1 ? 2 : 1))) bad("conv", "field with conversion %d: word %d, %d words", conv, int(a.word & 15), a.n);
             if (q >> 46 & 0x7FFF) bad("extra", "group number without a group");
-            if (a.place >> 11 || int(a.place >> 9) >= z.clusters || int(a.place & 511) + packets > 512) bad("answer", "place %x, %d packets", a.place, packets);
+            if (int(a.place >> 9 & 3) >= z.clusters || int(a.place & 511) + packets > 512) bad("answer", "place %x, %d packets", a.place, packets);
+            if (o.i("numbers", 1) && !numbers.insert(int(a.place >> 11)).second) bad("answer", "field number %d is still in use", int(a.place >> 11));   // by it the tile finds the field again
             const int id = half * 16 + port;
             if (++open[id] > z.open_req) bad("places", "%d open fields at port %d of half %d", open[id], port, half);
             most_open = std::max(most_open, open[id]);
@@ -322,7 +323,7 @@ struct Env {
         if (!cols) bad("mask", "a request without a field");
         packets_req++;
     }
-    int most_open = 0; u64 fields = 0, packets_req = 0;
+    int most_open = 0; u64 fields = 0, packets_req = 0; std::set<int> numbers;
 
     // -------------------------------------------------------------------------------------------- packets of the tile
     void mem_word(const u32 *w) {
@@ -412,7 +413,7 @@ struct Env {
             if (a >> 1) bad("extra", "address %x of choices", a);
             for (int row : z.eng) {
                 if (++cho_open[die][row] > z.places_cho) bad("places", "%d packets of choices on their way to (0, %d) of die %d", cho_open[die][row], row, die);
-                const Spkt k = mine(KIND_ACK, ack_addr(o.i("cho_die", 0) ? die << 7 : 0, 2, 0, row, 3));
+                const Spkt k = mine(KIND_ACK, ack_addr(far ? 1 : 0, 2, 0, row, 3));
                 in(rnd(elat) + (far ? rnd(flat) : 0), [this, k, die, row] { cho_open[die][row]--; to_tile(k, 1); });
             }
             return;
@@ -441,7 +442,7 @@ struct Env {
             p.mo_v = true;
             u32 h[4] = {p.mo[64], p.mo[65], p.mo[66], u32(a.no)};
             log<4>(3, h);
-            if (++a.sent == int(a.d.size())) active.erase(active.begin() + long(k));
+            if (++a.sent == int(a.d.size())) { numbers.erase(int(a.place >> 11)); active.erase(active.begin() + long(k)); }
             if (!n_mo++) first_mo = now;
             last_mo = now;
         } else for (int i = 0; i < MWORDS; i++) p.mo[i] = u32(r.next());        // nothing valid: the wires carry anything

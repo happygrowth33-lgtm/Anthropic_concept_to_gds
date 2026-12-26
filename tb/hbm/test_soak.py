@@ -1,7 +1,8 @@
 """Long random traffic: every command judged by the model and by trace_check.py, every word compared.
 
 US = simulated microseconds (default 1500), SEED = seed. Each phase of 5 to 40 us draws its traffic
-and, after a drain, new controller settings.
+and, after a drain, new controller settings. PIECES=1: port K asks for single words, too (every kind of tb_hbm.sv, tags used
+again in the cycle of their last word); without it, or beside the controller of before (TWIN=1), for whole blocks as ever.
 """
 import json
 import os
@@ -12,11 +13,12 @@ import cocotb
 import numpy as np
 
 import trace_check as tc
-from bench import CAPACITY, COUNT, KNOBS, N_PC, PRESET, RATE, clean, cycles, drain, drive, snap, start
+from bench import CAPACITY, COUNT, KINDS, KNOBS, N_PC, PRESET, RATE, clean, cycles, drain, drive, snap, start
 
 US = int(os.environ.get("US", 1500))
 SEED = int(os.environ.get("SEED", 1))
 WORK = Path(os.environ["WORK"])
+PIECES = bool(int(os.environ.get("PIECES", 0))) and not os.environ.get("TWIN")
 
 
 def draw(rng):
@@ -43,6 +45,11 @@ def draw(rng):
     return kind, t
 
 
+def words(rng):
+    """what the requests of port K ask for in this phase"""
+    return dict(k_kind=rng.choice([2, 2, 3, 4, 5, 6, 6, 7, 8, 9, 9, 0]), k_low=rng.randrange(2), k_swift=rng.randrange(2))
+
+
 def settings(rng):
     k = {}
     if rng.random() < 0.6:
@@ -54,11 +61,11 @@ def settings(rng):
 
 @cocotb.test()
 async def soak(dut):
-    rng = random.Random(SEED)
+    rng, own = random.Random(SEED), random.Random(SEED + 7000)      # one of its own, so that the traffic of a seed stays what it was
     await start(dut)
     drive(dut, trace_on=1)
     await cycles(2)
-    done, phases = 0, {}
+    done, phases, asked = 0, {}, {}
     while done < US:
         await drain_or_fail(dut)
         knobs = settings(rng)
@@ -69,6 +76,9 @@ async def soak(dut):
         for _ in range(rng.randrange(1, 4)):
             kind, t = draw(rng)
             us = rng.randrange(5, 40)
+            if PIECES:
+                t.update(words(own))
+                asked[KINDS[t["k_kind"]]] = asked.get(KINDS[t["k_kind"]], 0) + 1
             cocotb.log.info("phase at %d us, %d us: %s %s", done, us, kind, t)
             drive(dut, **t)
             if kind == "ring":
@@ -85,19 +95,21 @@ async def soak(dut):
     clean(s, "end")
     drive(dut, trace_on=0)
     await cycles(5)
-    assert s["n_r"] == s["n_d"] and 16 * s["n_kq"] == s["n_kd"], "not everything came back"
+    assert s["n_r"] == s["n_d"] and s["n_kq"] == s["n_kf"], "not everything came back"
+    assert PIECES or 16 * s["n_kq"] == s["n_kd"], "a block has 16 words"
     cmd, model = tc.load(next(WORK.glob("*.trace")))
     mine = tc.check(cmd, RATE, PRESET)
     n = s["dev_act"] + s["dev_pre"] + s["dev_rd"] + s["dev_wr"] + s["dev_refpb"] + s["dev_refab"]
     fewest, due = tc.refresh_average(cmd, RATE, s["dev_ck"])
     res = dict(n_pc=N_PC, rate=RATE, preset=PRESET, seed=SEED, us=done, phases=phases, commands_per_pc=n, trace_commands=len(cmd["t"]),
                violations_model=int(np.count_nonzero(model)), violations_checker=int(np.count_nonzero(mine)), words_written=s["n_w"], words_read=s["n_d"],
-               words_attention=s["n_kd"], wrong_words=s["n_bad"], pin_clashes=s["n_pin"], refreshes_fewest_bank=fewest, refreshes_due=round(due, 1),
+               words_attention=s["n_kd"], requests_attention=s["n_kf"], words_of_a_request=asked or "all", wrong_words=s["n_bad"],
+               read_waits_at_port_max=s["r_wait_max"], read_from_offer_max=s["r_all_max"], pin_clashes=s["n_pin"], refreshes_fewest_bank=fewest, refreshes_due=round(due, 1),
                most_activates_between_refreshes=s["dev_raa"], half_pairs=s["half"], forced_refreshes=s["ref_late"])
     cocotb.log.info("%s", res)
     out = Path(os.environ["RESULTS"]) / "hbm_soak.json"
     old = json.loads(out.read_text()) if out.exists() else {}
-    old[f"pc{N_PC}_{RATE}_{PRESET}_seed{SEED}"] = res
+    old[f"pc{N_PC}_{RATE}_{PRESET}_seed{SEED}" + ("_pieces" if PIECES else "") + ("_beside_old" if os.environ.get("TWIN") else "")] = res
     out.write_text(json.dumps(old, indent=1))
     assert len(cmd["t"]) == n, "trace incomplete"
     assert not mine.any(), f"checker: {tc.names(int(mine[np.flatnonzero(mine)[0]]))} at command {np.flatnonzero(mine)[0]}"
