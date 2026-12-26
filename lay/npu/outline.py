@@ -6,7 +6,7 @@ import re, sys
 from pathlib import Path
 N = Path(__file__).resolve().parent; sys.path.insert(0, str(N.parent / "chan"))
 import outline as o
-TREE = {"npu_rd_lane": 350, "npu_link_host": 250, "npu_act_seg": 250, "npu_edge_a": 250, "npu_edge_b": 250, "npu_mid_core": 250, "npu_hbm_end": 200, "npu_flash_end": 800, "npu_spine": 0, "mac_tile_fp4_core": 1250, "attn_group": 250, "attn_head": 250}      # assumed
+TREE = {"npu_rd_lane": 350, "npu_link_host": 250, "npu_act_seg": 250, "npu_edge_a": 250, "npu_edge_b": 250, "npu_mid_core": 250, "npu_hbm_end": 200, "npu_flash_end": 800, "npu_spine": 0, "mac_tile_fp4_core": 1250, "attn_group": 250, "attn_head": 250, "attn_turn": 0, "attn_trunk": 0, "attn_spine": 0}      # assumed
 o.TREE.update(TREE)
 
 

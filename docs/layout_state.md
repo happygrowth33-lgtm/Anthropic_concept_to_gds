@@ -2,8 +2,8 @@
 
 State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**14 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their cells placed.
-**Not begun:** the attention tile as a whole, and both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
+**14 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
+**Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted.
 - **Violations** are those of the stage that is named, counted by OpenROAD in the typical corner against the clock that the run aims at (900 to 1,000 ps in most cases), paths to the pins with their share for the neighbour included. Before the routing they are normal; the later steps repair most of them.
@@ -21,9 +21,9 @@ State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 ![Base die](img/layouts/03_die.png)
 
-**04_npu_die.png**
+**Compute die (NPU)**
 
-![04_npu_die.png](img/layouts/04_npu_die.png)
+![Compute die (NPU)](img/layouts/04_npu_die.png)
 
 
 ## Base die, one channel (16 of them)
@@ -80,19 +80,22 @@ State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`npu_act_seg`](img/layouts/npu_act_seg.png) | activations of eight rows, and a step of the wires along the strip | clock tree | 66,317 | 32 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg` |
 | [`npu_spine`](img/layouts/npu_spine.png) | clock and reset from the middle of the strip to every block | clock tree | 48,758 |  |  | none | `npu_spine_asap7_1000_cg` |
 | [`npu_strip`](img/layouts/npu_strip.png) | whole strip of one flash channel, blocks as macros | clock tree |  |  |  | no result after its clock tree stored | `npu_strip_asap7_1000_cg` |
+| `npu_channel` | one complete flash channel: npu_strip and npu_flash_end | wires drawn | 0 | 2 |  | drawn wires (1,698 M6 jogs, 5 tracks); 6_report PSM hit 6 GB cap | `npu_channel_asap7_1000_cg` |
 
 ## NPU, FP4 tile and helpers
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
 | [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | clock tree | 38,151 |  | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2` |
-| [`pe_group_fp4`](img/layouts/pe_group_fp4.png) | 32 rows with their wires | trial only |  |  |  | no result after its clock tree stored | trials outside the queue, [npu](handover/npu.md) |
-| [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | trial only |  |  |  | no result after its clock tree stored | trials outside the queue, [npu](handover/npu.md) |
+| [`pe_group_fp4`](img/layouts/pe_group_fp4.png) | 32 rows with their wires | trial only |  |  |  | no result after its clock tree stored | `pe_group_fp4_asap7_1000_v2` |
+| [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | floorplan | 31,915 | 4 |  | floorplan verified (4 macros, PDN, pins); placement/CTS not yet run | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` |
 | [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | **accepted** | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |
 | [`eng_reduce`](img/layouts/eng_reduce.png) | sum over the experts of a token | clock tree | 35,497 |  | ≈ 1,239 | none | `eng_reduce_asap7_900_cg_hard` |
 | [`router_top4`](img/layouts/router_top4.png) | which four experts a token goes to, with what weight | clock tree | 41,788 |  | ≈ 1,100 | none | `router_top4_asap7_900_cg_hard` |
 | [`block_topk`](img/layouts/block_topk.png) | best blocks of a query token for the attention | clock tree | 75,555 |  | ≈ 1,176 | none | `block_topk_asap7_900_cg_hard` |
 | [`norm_rope_unit`](img/layouts/norm_rope_unit.png) | norm and position code with its memories | clock tree | 92,791 | 5 | ≈ 992 | 12 slow edges | `norm_rope_unit_asap7_1000_cg` |
+| `hbm_ctrl_ram` | HBM4 channel controller with its 96 RAM macros | clock tree | 131,958 | 96 | ≈ 1,064 | 4 slow edges | `hbm_ctrl_ram_asap7_1000_cg` |
+| `router_unit` | router_top4 and expert_lists with five RAM macros | clock tree | 48,469 | 5 | ≈ 1,068 | 5 slow edges | `router_unit_asap7_1000_cg` |
 
 ## NPU, attention tile
 
@@ -104,3 +107,4 @@ State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |
 | [`attn_trunk`](img/layouts/attn_trunk.png) | clock, reset and results along the upper edge | routed | 2,268 |  |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg` |
 | [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | clock tree | 8,249 |  |  | none | `attn_spine_asap7_1000_cg` |
+| `attn_tile` | whole FP8 attention tile (128 rows), blocks as macros | wires drawn | 0 | 34 |  | drawn wires (1,264 M6 jogs, 2 tracks/gap); 6_report PSM-0069 after v7_bars | `attn_tile_asap7_1000_cg` |

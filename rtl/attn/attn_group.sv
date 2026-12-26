@@ -11,14 +11,19 @@
 module attn_group import attn_pkg::*; #(
     parameter int N       = 8,                  // rows: 4 or 8
     parameter int BANK_LG = 6,                  // operand words per bank, log2
-    parameter int R_W     = 7                   // row number
+    parameter int R_W     = 7,                  // row number
+    parameter int NGP     = 8,                  // groups per result port
+    parameter int G_W     = 4                   // number of a group
 ) (
     input  wire                          clk,
     input  wire                          rst_n,
-    input  wire  [R_W-1:0]               first, // constant: number of the first row, a multiple of N
-    input  wire  [2:0]                   hold,  // constant: groups of this port behind this one
-    input  wire  [15:0]                  cfg_c,
-    input  wire  [5:0]                   cfg_k,
+    // stand still while jobs run, so they pass on without a register: number of the group, attention scale
+    input  wire  [G_W-1:0]               num_i,
+    output logic [G_W-1:0]               num_o,
+    input  wire  [15:0]                  cfg_c_i,
+    output logic [15:0]                  cfg_c_o,
+    input  wire  [5:0]                   cfg_k_i,
+    output logic [5:0]                   cfg_k_o,
     // beats
     input  wire                          v_i,
     input  beat_t                        b_i,
@@ -52,11 +57,23 @@ module attn_group import attn_pkg::*; #(
     output logic [AW_W-1:0]              da_o,
     // sums back
     input  wire                          g_v_i,
-    input  wire  [Y_W-1:0]               g_y_i, // zero without g_v_i
+    input  wire  [Y_W-1:0]               g_y_i, // zero without g_v_i; the last group of a port does not look at them
     output logic                         g_v_o,
     output logic [Y_W-1:0]               g_y_o
 );
     localparam int HOLD = 7;
+    logic [R_W-1:0] first;                      // number of the first row
+    logic [2:0]     hold;                       // groups of this port behind this one
+    logic [15:0]    cfg_c;
+    logic [5:0]     cfg_k;
+    logic           gb_v;
+    logic [Y_W-1:0] gb_y;
+    assign first = R_W'(int'(num_i) * N);
+    assign hold  = 3'(NGP - 1 - int'(num_i) % NGP);
+    assign num_o = num_i + 1'b1;
+    assign {cfg_c, cfg_k}     = {cfg_c_i, cfg_k_i};
+    assign {cfg_c_o, cfg_k_o} = {cfg_c_i, cfg_k_i};
+    assign {gb_v, gb_y}       = {g_v_i, g_y_i} & {(Y_W + 1){hold != '0}};
     // ------------------------------------------------------------- one step of the buses
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -154,19 +171,19 @@ module attn_group import attn_pkg::*; #(
             s_v[HOLD:1] <= '0;
         end else begin
             da_v_o <= da_v || da_v_i;
-            g_v_o  <= (hold == '0 ? own_v : s_v[1]) || g_v_i;
+            g_v_o  <= (hold == '0 ? own_v : s_v[1]) || gb_v;
             for (int k = 1; k <= HOLD; k++) s_v[k] <= hold == 3'(k) ? own_v : k != HOLD && s_v[k % HOLD + 1];
         end
     // Without a word there is zero on these buses, so they are clocked in every cycle.
     always_ff @(posedge clk) begin
         da_o  <= da | da_i;
-        g_y_o <= (hold == '0 ? own : s[1]) | g_y_i;
+        g_y_o <= (hold == '0 ? own : s[1]) | gb_y;
         for (int k = 1; k <= HOLD; k++) s[k] <= hold == 3'(k) ? own : k != HOLD ? s[k % HOLD + 1] : '0;
     end
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     a_one:   assert property (@(posedge clk) disable iff (!rst_n) $onehot0(y_v & ~y_att));
-    a_sum:   assert property (@(posedge clk) disable iff (!rst_n) !((hold == '0 ? own_v : s_v[1]) && g_v_i));
+    a_sum:   assert property (@(posedge clk) disable iff (!rst_n) !((hold == '0 ? own_v : s_v[1]) && gb_v));
     a_word:  assert property (@(posedge clk) disable iff (!rst_n) !(da_v && da_v_i));
     /* verilator lint_on SYNCASYNCNET */
     // When a row takes its probabilities, those of exactly this block must be complete, and

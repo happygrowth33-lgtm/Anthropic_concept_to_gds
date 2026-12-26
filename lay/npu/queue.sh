@@ -60,3 +60,11 @@ run router_top4       900 1500 attn_head_asap7_1000_cg FILES="$V/vec_tables.sv $
 run block_topk        900 2200 router_top4_asap7_900_cg_hard FILES="$V/vec_score16.sv $V/vec_queue.sv $V/block_topk.sv" HARD="132.624 132.3" IO_LATENCY=150
 run norm_rope_unit   1000 2400 block_topk_asap7_900_cg_hard \
   FILES="$V/vec_tables.sv $V/vec_fix2f.sv $V/vec_rsqrt.sv $V/vec_e4m3.sv $V/fp4_quant.sv $V/vec_queue.sv $V/rope_angles.sv $V/norm_rope_q8.sv $V/norm_rope_unit.sv" RAMS=$R/norm IO_LATENCY=425
+run router_unit      1000 2200 norm_rope_unit_asap7_1000_cg \
+  FILES="$V/vec_tables.sv $V/vec_fix2f.sv $V/vec_sigmoid.sv $V/vec_queue.sv $V/router_top4.sv $V/expert_lists.sv $V/router_unit.sv" RAMS=$R/router IO_LATENCY=425
+# --- HBM4 controller
+run hbm_ctrl_ram     1000 2400 - \
+  FILES="rtl/hbm/hbm_pkg.sv rtl/hbm/hbm_front.sv rtl/hbm/hbm_rows.sv rtl/hbm/hbm_cols.sv rtl/hbm/hbm_ret.sv rtl/hbm/hbm_ctrl.sv rtl/hbm/hbm_ctrl_ram.sv" RAMS=$R/hbm_ctrl IO_LATENCY=425
+# --- level 4: complete NPU flash channel
+run npu_channel      1000 3200 npu_strip_asap7_1000_cg,npu_flash_end_asap7_1000_cg \
+  FILES="$E/eng_pkg.sv $N/npu_channel.sv" IO_LATENCY=2600 MACROS="$(part npu_strip_asap7_1000_cg) $(part npu_flash_end_asap7_1000_cg)"

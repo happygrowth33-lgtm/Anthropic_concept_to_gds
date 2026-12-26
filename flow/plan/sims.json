@@ -28,32 +28,27 @@
  },
  "hbf_mgt": {
   "test": "tb/gates.py mgt",
-  "src": "lay/rtl_host",
   "pair": true,
   "faults": 3,
   "mem": 1800
  },
  "hbf_route": {
   "test": "tb/gates.py route",
-  "src": "lay/rtl_host",
   "faults": 3,
   "mem": 1800
  },
  "hbf_boot": {
   "test": "tb/gates.py boot",
-  "src": "lay/rtl_host",
   "faults": 2,
   "mem": 1800
  },
  "hbf_cmd": {
   "test": "tb/gates.py cmd",
-  "src": "lay/rtl_host",
   "faults": 3,
   "mem": 1300
  },
  "ucie_adapter_wrap": {
   "test": "tb/ucie/adapter/run.py func SB_REPEAT=1000000 SB_HOLD=4000000 SB_LIMIT=8000000",
-  "src": "$S/build/lay_host/ucie_gates",
   "known": "slow_partner,late_answer,number_zero,sideband_losses,retrain_and_losses,sideband_bits,vendor_message_lost,sideband_damage,garbled_capabilities,foreign_packets,phy_states,no_answer,lost_request",
   "faults": 3,
   "mem": 2000
@@ -139,14 +134,14 @@
   "mem": 2600
  },
  "npu_link_host": {
-  "read": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
-  "test": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "read": "DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "test": "DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
   "faults": 2,
   "mem": 2200
  },
  "npu_flash_end": {
-  "read": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
-  "test": "LINK=lay/rtl_link DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "read": "DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "test": "DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
   "faults": 2,
   "mem": 2200
  },
@@ -195,7 +190,6 @@
  "hbf_base_die_ch": {
   "read": "REF=0 tb/hbf_strip/run.py SEEDS=1-3 N=60000",
   "test": "tb/hbf_strip/run.py SEEDS=1-3 N=60000",
-  "src": "lay/rtl_chan",
   "faults": 3,
   "mem": 2000
  },
@@ -213,5 +207,75 @@
   "read": "TESTCASE=test_sideband_packets,test_sideband_order,test_sideband_errors,test_always_on_registers,test_bucr,test_interrupt tb/hbf_die/run.py func NCH=3 REG_LIMIT=8000000",
   "mem": 2200,
   "src": "$S/push_new"
+ },
+ "hbm_ctrl_ram": {
+  "read": "tb/hbm/run.py ctrl N_PC=8 RATE=9375",
+  "test": "tb/hbm/run.py ctrl N_PC=8 RATE=9375",
+  "mem": 2200
+ },
+ "router_unit": {
+  "read": "tb/vec/run.py router",
+  "test": "tb/vec/run.py router",
+  "mem": 1500
+ },
+ "attn_tile": {
+  "read": "tb/attn/run.py tile ROWS=8",
+  "test": "tb/attn/run.py perf ROWS=128 BANK_LG=6",
+  "mem": 2600
+ },
+ "attn_turn": {
+  "read": "tb/attn/run.py tile ROWS=8",
+  "test": "tb/attn/run.py tile ROWS=8",
+  "mem": 1800
+ },
+ "attn_trunk": {
+  "read": "tb/attn/run.py tile ROWS=8",
+  "test": "tb/attn/run.py tile ROWS=8",
+  "mem": 1800
+ },
+ "attn_spine": {
+  "read": "tb/attn/run.py tile ROWS=8",
+  "test": "tb/attn/run.py tile ROWS=8",
+  "mem": 1800
+ },
+ "pe_row_fp4": {
+  "read": "tb/vec/run.py expert ROWS=32",
+  "test": "tb/vec/run.py expert ROWS=32",
+  "mem": 2000
+ },
+ "pe_group_fp4": {
+  "read": "tb/vec/run.py expert ROWS=32",
+  "test": "tb/vec/run.py expert ROWS=32",
+  "mem": 2000
+ },
+ "mac_tile_fp4_core": {
+  "read": "tb/run.py fp4 ROWS=32",
+  "test": "tb/run.py fp4 ROWS=32",
+  "mem": 2400
+ },
+ "npu_strip": {
+  "read": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "test": "DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed",
+  "mem": 2600
+ },
+ "npu_channel": {
+  "read": "DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "test": "DEFINES=LAYOUT_NUMBERS TESTS=comes_up_and_reads|registers_of_the_base_die|lost_page tb/npu/run.py",
+  "mem": 2600
+ },
+ "hbf_die_aon": {
+  "read": "tb/hbf_die/run.py func NCH=2",
+  "test": "tb/hbf_die/run.py func NCH=2",
+  "mem": 2200
+ },
+ "hbf_die_band": {
+  "read": "tb/hbf_die/run.py func NCH=2",
+  "test": "tb/hbf_die/run.py func NCH=2",
+  "mem": 2200
+ },
+ "hbf_die_pins": {
+  "read": "tb/hbf_die/run.py func NCH=2",
+  "test": "tb/hbf_die/run.py func NCH=2",
+  "mem": 2200
  }
 }

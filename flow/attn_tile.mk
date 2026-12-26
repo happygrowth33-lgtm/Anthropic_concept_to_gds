@@ -2,3 +2,4 @@
 # lay/npu/attn_joints.py
 include /proj/flow/npu_joined.mk
 export POST_PDN_TCL        = /proj/flow/attn_tile_pins.tcl
+export PRE_DETAIL_ROUTE_TCL = /proj/flow/attn_tile_wires.tcl

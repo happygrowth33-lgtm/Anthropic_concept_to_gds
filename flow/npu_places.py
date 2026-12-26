@@ -92,6 +92,32 @@ lines += [("u_link", x0, y, "R0")]; y += 320 + 25
 lines += [("u_adapter", x0 + 239, y, "R0")]; y += 200 + 5
 write("npu_flash_end", 1500, y, "Beside the adapter: npu_link_csr.", lines)
 
+# hbm_ctrl_ram: write buffer (32 x 61x100) on the left (PHY read side), return buffers rb and kb (32 each x 13x64) on the right (NPU read side).
+hbm_lines = []
+for i in range(32):
+    lane, col = divmod(i, 16)
+    c, r = divmod(i, 8)
+    hbm_lines.append((f"g_lane?{lane}?.u_wb.m.col?{col}?.u_ram", 10 + 75 * c, 10 + 115 * r, "MY"))
+for i in range(32):
+    lane, col = divmod(i, 16)
+    c, r = divmod(i, 8)
+    hbm_lines.append((f"g_lane?{lane}?.u_rb.m.col?{col}?.u_ram", 580 + 35 * c, 10 + 74 * r, "R0"))
+for i in range(32):
+    lane, col = divmod(i, 16)
+    c, r = divmod(i, 8)
+    hbm_lines.append((f"g_lane?{lane}?.u_kb.m.col?{col}?.u_ram", 580 + 35 * c, 650 + 74 * r, "R0"))
+write("hbm_ctrl_ram", 800, 1300, "PHY on the left, NPU ring and port K on the right, cfg/stat and clock on top.", hbm_lines)
+
+# router_unit: bias memories and table on the left, next/gate token-list memories on the right, logic channel in the middle.
+router_lines = [
+    ("u_bias.m.col?0?.u_ram", 10, 10, "R0"),
+    ("u_bias.m.col?1?.u_ram", 10, 90, "R0"),
+    ("u_table.m.col?0?.u_ram", 10, 180, "R0"),
+    ("u_next.m.col?0?.u_ram", 421, 10, "MY"),
+    ("u_gate.m.col?0?.u_ram", 399, 250, "MY"),
+]
+write("router_unit", 576, 528, "Logits on top, bias loading on the left, token lists below.", router_lines)
+
 # where the tile has its weights and results: the cores in the middle of the strip have them at the same places
 if len(sys.argv) > 1:
     pins = re.findall(r"place_pin -pin_name \{([wy])_data\[(\d+)\]\} -layer M5 -location \{([\d.]+)", Path(sys.argv[1]).read_text())
