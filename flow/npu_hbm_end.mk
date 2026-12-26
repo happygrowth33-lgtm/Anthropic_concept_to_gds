@@ -5,3 +5,4 @@ include /proj/flow/npu_cores.mk
 export SYNTH_SLANG_ARGS = --unroll-limit=200000 -DHARD_MACROS
 export M5_PITCH      = 4.32
 export PLACE_DENSITY = 0.40
+export PRE_CTS_TCL   = /proj/flow/npu_hbm_end_pre_cts.tcl

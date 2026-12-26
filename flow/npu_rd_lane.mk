@@ -3,3 +3,4 @@ CORE_W = 158.976
 CORE_H = 1021.248
 include /proj/flow/npu_cores.mk
 export PLACE_DENSITY = 0.60
+export DETAIL_PLACEMENT_ARGS = -max_displacement {100 100}

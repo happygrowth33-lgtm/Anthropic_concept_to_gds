@@ -87,3 +87,7 @@ proc clock_tree_synthesis {args} {
   tool_clock_tree_synthesis {*}[lsearch -all -inline -not $args -repair_clock_nets] -clk_nets $::tile_nets
   tile_pad
 }
+if {[llength [info commands repair_timing_helper]] && ![llength [info commands tile_orig_repair_timing_helper]]} {
+  rename repair_timing_helper tile_orig_repair_timing_helper
+  proc repair_timing_helper {args} { tile_orig_repair_timing_helper -max_passes 2 -max_iterations 150 {*}$args }
+}
