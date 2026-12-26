@@ -59,7 +59,7 @@ BLOCKS = [
     ("fp8_row_core", "fp8_row_core", "fp8_row_core_asap7_900_cg_hard", F, "one FP8 row"),
     ("attn_group", "attn_group", "attn_group_asap7_1000_cg", F, "eight FP8 rows with their memories"),
     ("attn_head", "attn_head", "attn_head_asap7_1000_cg", F, "sequencer, key/value buffer, dividers of the tile"),
-    ("attn_turn", "attn_turn", "attn_turn_asap7_1000_cg", F, "turns the buses from one column to the next"),
+    ("attn_turn", "attn_turn", "attn_turn_asap7_1000_cg_e1", F, "turns the buses from one column to the next"),
     ("attn_trunk", "attn_trunk", "attn_trunk_asap7_1000_cg", F, "clock, reset and results along the upper edge"),
     ("attn_spine", "attn_spine", "attn_spine_asap7_1000_cg", F, "clock and reset for two groups"),
     ("attn_tile", "attn_tile", "attn_tile_asap7_1000_cg", F, "whole FP8 attention tile (128 rows), blocks as macros"),

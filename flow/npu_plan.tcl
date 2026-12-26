@@ -3,12 +3,12 @@
 # branches of a clock equally long. PRE_GLOBAL_PLACE_TCL of the block; lines of the file (um, left lower corner of a cell):
 #   cell <name> <master> <x> <y> <from>      a new clock repeater; from: another cell, port:<input>, or net:<output> = what drives the last cell before it
 #   back <output> <step> <step> ...          from an output back to where its signal comes from; a step is
-#        L,<x>,<y>         the cell in front of the output stands here (and is a BUFx12f)
+#        L,<x>,<y>         a BUFx12f stands here in front of the output: the last cell if that is a buffer, else a new one behind it
 #        R,<x>,<y>         a new repeater here
 #        F,<x>,<y>,<cell>  the register that comes next stands here (with the inverter behind it), its clock comes from this cell
 #        J,<cell>          comes from this cell
 #   rest <x> <y> <cell>                      every cell that is left, side by side, and the clock of those that have one
-set ::np_block [ord::get_db_block]; set ::np_buf BUFx12f_ASAP7_75t_R; set ::np_k 0; array unset ::np_out; array unset ::np_done
+set ::np_block [ord::get_db_block]; set ::np_buf BUFx12f_ASAP7_75t_R; set ::np_k 0; set ::np_l 0; array unset ::np_out; array unset ::np_done
 proc np_at {i x y} {
   $i setLocation [expr {540 + int(round(($x - 0.54) / 0.054)) * 54}] [expr {540 + int(round(($y - 0.54) / 0.27)) * 270}]; $i setPlacementStatus PLACED
   set ::np_done([$i getName]) 1
@@ -21,6 +21,12 @@ proc np_new {name master x y net type} {                 ;# a new cell driven by
 proc np_in {i} { foreach t [$i getITerms] { if {[$t isInputSignal] && [[$t getMTerm] getName] in {A D}} { return $t } }; error "[$i getName]: no input" }
 proc np_driver {net} { set t [$net getFirstOutput]; return [expr {$t eq "NULL" ? "NULL" : [$t getInst]}] }
 proc np_leaf {port} { return [np_driver [[$::np_block findBTerm $port] getNet]] }
+proc np_behind {i port x y} {                            ;# the last cell is no buffer (the inverter of a register): it keeps its work, the buffer comes between it and the output
+  set out [[$::np_block findBTerm $port] getNet]; set t [$out getFirstOutput]; $t disconnect
+  set b [odb::dbInst_create $::np_block [[ord::get_db] findMaster $::np_buf] np_l[incr ::np_l]]; np_at $b $x $y
+  set n [odb::dbNet_create $::np_block np_l${::np_l}_n]; $n setSigType SIGNAL; $t connect $n; [$b findITerm A] connect $n; [$b findITerm Y] connect $out
+  return [$b findITerm A]
+}
 proc np_tick {i cell} { foreach t [$i getITerms] { if {[[$t getMTerm] getName] eq "CLK"} { $t disconnect; $t connect $::np_out($cell) } } }
 set f [open /proj/flow/$::env(DESIGN_NAME)_cells.txt]; set np_lines [split [read $f] "\n"]; close $f; set np_rest {}
 foreach l $np_lines {
@@ -35,7 +41,11 @@ foreach l $np_lines {
       foreach s [lrange $l 2 end] {
         lassign [split $s ,] what x y ck
         switch $what {
-          L { set i [np_leaf $port]; set tie [string match TIE* [[$i getMaster] getName]]; if {!$tie} { $i swapMaster [[ord::get_db] findMaster $::np_buf]; set to [np_in $i] }; np_at $i $x $y }
+          L {
+            set i [np_leaf $port]; set m [[$i getMaster] getName]
+            if {[string match BUF* $m]} { $i swapMaster [[ord::get_db] findMaster $::np_buf]; set to [np_in $i] }
+            if {[string match TIE* $m] || $to ne "NULL"} { np_at $i $x $y } else { set to [np_behind $i $port $x $y] }
+          }
           R { set net [$to getNet]; $to disconnect; $to connect [np_new np_r[incr ::np_k] $::np_buf $x $y $net SIGNAL]; set to [[$::np_block findInst np_r$::np_k] findITerm A] }
           J { $to disconnect; $to connect $::np_out($x) }
           F {
@@ -55,6 +65,6 @@ foreach i [$::np_block getInsts] {
   if {![llength $np_rest]} { error "npu_plan: no place for [$i getName], a [[$i getMaster] getName]" }
   lassign $np_rest x y ck; np_at $i [expr {$x + 2.16 * ($np_n % 4)}] [expr {$y + 0.27 * ($np_n / 4)}]; np_tick $i $ck; incr np_n
 }
-puts "npu_plan: [array size ::np_done] cells placed, $::np_k of them new repeaters, [array size ::np_out] of the clock; $np_n without a place of their own"
+puts "npu_plan: [array size ::np_done] cells placed, $::np_k of them new repeaters, $::np_l new buffers behind an inverter, [array size ::np_out] of the clock; $np_n without a place of their own"
 global_connect
 proc global_placement {args} { puts "all cells are placed by npu_plan.tcl" }

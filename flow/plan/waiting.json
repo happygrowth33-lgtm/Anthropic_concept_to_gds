@@ -4,7 +4,7 @@
   "run": "hbf_route_asap7_900_cg_hard",
   "block": "hbf_route",
   "part": "base die, channel",
-  "stage": "clock tree",
+  "stage": "routed",
   "cells": 72683,
   "memories": 0,
   "blocks_inside": null,
@@ -58,7 +58,7 @@
     "worst_ps": 391
    }
   },
-  "lacks": "routing, checks. Its 19 tests have passed on this very netlist",
+  "lacks": "one proof (netlist of the synthesis = RTL), running with the repaired script; everything else has passed",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -356,7 +356,7 @@
     "worst_ps": 432
    }
   },
-  "lacks": "cause of 153 open places and of 19 functions that differ from the RTL, one slow edge, voltage drop, rule check",
+  "lacks": "cause of 153 open places, 13 slow edges (worst 12 % over the limit), voltage drop, rule check. Its circuit is right: 73,286 functions equal with the repaired proof script (26 December, 12:53 UTC)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -399,7 +399,7 @@
   "run": "attn_spine_asap7_1000_cg",
   "block": "attn_spine",
   "part": "NPU, attention tile",
-  "stage": "routed",
+  "stage": "accepted",
   "cells": 8249,
   "memories": 0,
   "blocks_inside": null,
@@ -441,7 +441,7 @@
     "worst_ps": 32
    }
   },
-  "lacks": "only the reading test (never run); routed and six checks passed on 26 December, 10:57 UTC",
+  "lacks": "nothing: accepted on 26 December, 14:02 UTC, every check repeated",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -469,9 +469,9 @@
    "attn_tile"
   ],
   "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 85,
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
   "chance_counts": "as it is",
   "why": "Wires and a few registers, four processor minutes of routing. An older version was routed without a violation.",
   "next": [
@@ -592,7 +592,7 @@
   "run": "attn_turn_asap7_1000_cg",
   "block": "attn_turn",
   "part": "NPU, attention tile",
-  "stage": "routed",
+  "stage": "accepted",
   "cells": 7765,
   "memories": 0,
   "blocks_inside": null,
@@ -646,7 +646,7 @@
     "worst_ps": 44
    }
   },
-  "lacks": "only the reading test (never run); routed and six checks passed on 26 December, 11:31 UTC",
+  "lacks": "nothing: accepted on 26 December, 14:02 UTC, as attn_turn_asap7_1000_cg_e1, after a repair of its supply grid",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -676,9 +676,9 @@
   "needs_first": [
    "one number in flow/attn_turn.sdc"
   ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": 75,
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
   "chance_counts": "after the change named in needs_first",
   "why": "1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from \"set_max_delay 320\". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database). There is room for the wires (17 % of the tracks, none left over after one round).",
   "next": [
@@ -2205,7 +2205,7 @@
    "worst_ps": 147,
    "after_host_ports": null
   },
-  "lacks": "judgement together with attn_head, three slow edges (25 % over the limit), checks, reading test (never run)",
+  "lacks": "a new layout from the synthesis: all 53 result outputs of the routed one are inverted (step L of flow/npu_plan.tcl, repaired on 26 December). Then own_pins, three slow edges, checks, reading test (never run)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,

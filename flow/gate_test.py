@@ -221,7 +221,7 @@ def shake(tree, run, clocks=1000000, limit=120):
     given = dict(zip(*[iter(job["kv"].get("PARAMS", "").split())] * 2)); par, last = [], ("parameter", ""); w = tree / "random"; w.mkdir()
     for x in lists(head)[0]:                                          # (parameter or localparam, type, name, default); a name alone goes on with what stands before it
         if m := re.match(r"(?:(parameter|localparam)\b)?\s*(.*?)\s*(\w+)\s*=(?!=)(.*)$", x, re.S): last = (m[1] or last[0], m[2] if m[1] or m[2] else last[1]); par.append((*last, m[3], m[4].strip()))
-    clock = next(n for n in ("clk", job["kv"].get("CLK_PORT", ""), "lclk") if n and re.search(rf"\b{n}\b", head)); typed = lambda d: d if re.match(r"(?!signed\b)[a-z]", d) else "logic " + d
+    clock = next((n for n in ("clk", job["kv"].get("CLK_PORT", ""), "lclk") if n and re.search(rf"\b{n}\b", head)), None); typed = lambda d: d if re.match(r"(?!signed\b)[a-z]", d) else "logic " + d
     pins = [(way, typed(d), n) for way, d, n in ports(head) if n != clock]; resets = [n for way, d, n in pins if way == "input" and d == "logic " and re.fullmatch(r"\w*rst\w*_n|\w*resetn", n)]
     nl = "\n"; top = f"""
 module shake (input wire clk);
@@ -232,7 +232,7 @@ module shake (input wire clk);
     int n = 0, low = 8;                              // a reset now and then in the first tenth, later the block has the time to come out of its start
     always_ff @(posedge clk) begin n <= n + 1; low <= n < {clocks // 10} && $urandom_range(9999) == 0 ? 5 : low > 0 ? low - 1 : 0; end
 {nl.join(f"    initial {n} = 1'b0; always_ff @(posedge clk) {n} <= low == 0;" for n in resets)}
-    {block} #({', '.join(f'.{n}({n})' for word, _, n, _ in par if word == "parameter")}) dut (.*{'' if clock == 'clk' else f', .{clock}(clk)'});
+    {block} #({', '.join(f'.{n}({n})' for word, _, n, _ in par if word == "parameter")}) dut (.*{'' if clock in ('clk', None) else f', .{clock}(clk)'});
 endmodule
 """
     (w / path.name).write_text(text + "\n" + OFF + top + DRIVER); (w / "main.cpp").write_text(MAIN)
@@ -280,7 +280,7 @@ def replace(tree, run, pair, read=False, inside=None):
     clock = next((n for n in ("clk", job["kv"].get("CLK_PORT", ""), "lclk") if n and re.search(rf"\b{n}\b", head)), None); early = ""
     if clock: early = "".join(f"    logic {n}_g = 1'b1; always_ff @(negedge {clock}) {n}_g <= {n};\n" for n in resets)
     late = "".join(f", .{n}({n}_g)" for n in resets) if clock else ""
-    if read: late = ""; early, where = compare(regs, words, [n for _, n in names], clock, tree)          # no gated clocks here, the reset is the RTL's
+    if read: late = ""; early, where = compare(regs, words, [n for _, n in names], clock or "`RD_CLOCK", tree)          # no gated clocks here, the reset is the RTL's; a block of wires alone takes the clock of its bench
     head = re.sub(rf"^module {block}\b", f"/* verilator lint_off DECLFILENAME */\nmodule {block}", head, count=1); wrapper = f"{head}\n/* verilator lint_save */\n{OFF}{check}{beside}{early}    {block}_gl u_gl (.*{late});\n/* verilator lint_restore */\nendmodule"
     beside_rtl = re.sub(rf"^module {block}\b", f"module {block}_rtl", text[a:b], count=1, flags=re.M) + "\n\n" if pair else ""
     have = set(re.findall(r"^module (\w+)", "\n".join(p.read_text(errors="replace") for p in tree.glob("rtl/**/*.sv")), re.M))
@@ -330,7 +330,8 @@ def main():
     else:
         for r in a.runs: x, y = replace(tree, r, a.pair, inside=a.inside); made |= x; where |= y
     if a.read:
-        (tree / "bin").mkdir(); v = tree / "bin/verilator"; v.write_text(f"#!/bin/bash\n# the same contents on both sides at the start, the same value for every x\nexec {S}/eda/bin/verilator \"$@\" --x-initial 0 --x-assign 1 -Wno-fatal\n"); v.chmod(0o755)
+        (tree / "bin").mkdir(); v = tree / "bin/verilator"; v.write_text(f"#!/bin/bash\n# the same contents on both sides at the start, the same value for every x; a block without a clock is compared at the falling clock of the bench (its signal clk)\n"
+            f"for a in \"$@\"; do case $before in --top-module|--top) top=$a ;; esac; before=$a; done\nexec {S}/eda/bin/verilator \"$@\" ${{top:+\"+define+RD_CLOCK=$top.clk\"}} --x-initial 0 --x-assign 1 -Wno-fatal\n"); v.chmod(0o755)
         seen = {}; row = dict(read=made, test=" ".join(test)) | (once(tree, test, 0) if test else dict(tests=0, passed=0, failed=0, failed_tests=[])) | differences(tree, *names, seen)
         if (tree / "differ").exists(): (tree / "differ").rename(tree / "differ_tests")
         x = shake(tree, a.runs[0]); y = differences(tree, *names, seen); row["random"] = x | {k: y[k] for k in ("clocks", "differences")}

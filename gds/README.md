@@ -27,6 +27,10 @@ Every check has passed: 0 routing violations, no fault in the supply grid, set-u
 | `eng_reduce_7nm_asap7.gds.gz` | NPU: sum over the experts of a token. Made by another agent (commit 5c7ac70) | 94.6 × 94.6 µm | 1,249 / 830 MHz |
 | `block_topk_7nm_asap7.gds.gz` | NPU: best blocks of a query token for the attention. Routed by another agent (commit 53ec802) | 132.6 × 132.3 µm | 1,186 / 783 MHz |
 | `npu_disp_7nm_asap7.gds.gz` | NPU: dispatcher and the lists of the layers, 7 memories. Routed by another agent (commit 6f5e069), two supply straps made longer since | 276.5 × 165.9 µm | 1,139 / 779 MHz |
+| `attn_head_7nm_asap7.gds.gz` | NPU: head of the attention tile, 67 memories. Routed by another agent (commit b243d4a); a second party is repeating the checks | 285.1 × 175.0 µm | 1,041 / 700 MHz |
+| `norm_rope_unit_7nm_asap7.gds.gz` | NPU: norms and positions, 5 memories. Routed by another agent (commit 29a75d0); its checks have not been repeated yet | 285.1 × 238.5 µm | 1,003 / 658 MHz |
+| `attn_spine_7nm_asap7.gds.gz` | NPU: repeaters for clock and reset between two groups of the attention tile. Routed by another agent (commit 9781855) | 5.2 × 1,111.1 µm | no clock of its own |
+| `attn_turn_7nm_asap7.gds.gz` | NPU: turns the buses of the attention tile from one column to the next. Routed by another agent (commit 8c156e3), its supply grid repaired since | 391.4 × 70.8 µm | no clock of its own |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
 
 ## Routed, not accepted
@@ -35,7 +39,7 @@ Every check has passed: 0 routing violations, no fault in the supply grid, set-u
 
 | File | Block | Size | What is missing |
 |---|---|---|---|
-| `attn_trunk_7nm_asap7.gds.gz` | NPU: clock, reset and results along the upper edge of the attention tile | 1,880.9 × 8.6 µm | Misses its times at the pins; the tile around it decides. No clock of its own |
+| `attn_trunk_7nm_asap7.gds.gz` | NPU: clock, reset and results along the upper edge of the attention tile | 1,880.9 × 8.6 µm | **Do not use: all 53 result outputs are inverted** (a fault of our flow script, repaired on 26 December). It has to be laid out again. No clock of its own |
 | `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | Laid out without the load of its neighbours: with it, 3,191 of its 9,093 output pins are too slow. It has to be laid out again with a strong cell beside every pin ([laydie](../docs/handover/laydie.md#after-this-note-the-bands-26-december-0810-utc-not-by-the-author-of-this-note)) |
 
 ## Wires drawn by a script, blocks inside as outlines
@@ -56,7 +60,7 @@ The memories are outlines: the open kit has no memory with real cells. All other
 | `pe_group_fp4_7nm_asap7.gds.gz` | 32 FP4 rows, built from the row macro below | ASAP7 | 389.2 × 743.0 µm |
 | `pe_row_fp4_macro_7nm_asap7.gds.gz` | FP4 compute row (128 FP4) as a hard macro with clock gating, `rtl/pe_row_fp4.sv` | ASAP7 | 92.0 × 91.8 µm |
 | `fp8_row_7nm_asap7.gds.gz` | FP8 row of the attention tile (64 multipliers), `rtl/attn/fp8_row_core.sv` holds its circuits today | ASAP7 | 79.3 × 79.3 µm |
-| `pe_row_fp4_7nm_asap7.gds.gz` | FP4 compute row, first version | ASAP7 | 87.0 × 87.0 µm |
+| `pe_row_fp4_7nm_asap7.gds.gz` | FP4 compute row for the group of 32 rows. Routed by another agent on 26 December (commit 95974aa), waits for its reading test; it replaced the first version (87.0 × 87.0 µm), which is in the history up to commit 124f879 | ASAP7 | 92.0 × 91.8 µm |
 | `pe_row_fp4_2nm_gt2n.gds.gz` | as above | GT2N | 57.5 × 57.5 µm |
 | `pe_row_7nm_asap7.gds.gz` | MAC row (64 INT8 or 128 INT4) | ASAP7 | 84.3 × 84.3 µm |
 | `pe_row_3nm_gt3.gds.gz` | as above | GT3 | 54.65 × 54.65 µm |

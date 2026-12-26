@@ -17,6 +17,7 @@ import lay          # noqa: E402
 
 PLAN = lay.HOME / "plan"; TESTS = lay.HOME.parent / "build/lay_sign"
 DROP = 35       # mV on both supplies together, 5 % of 0.70 V: ASSUMED budget for our wires; the SS corner (0.63 V) holds twice that
+ROUTER = {"M1.S.2", "M1.S.4-5", "M1.S.6", "V1.S.2", "V1.S.4", "M4.S.3", "M4.S.4", "M4.S.5", "M5.S.5"}      # the rules that the wires of the 23 accepted layouts of 26 December break, all of them distances
 
 
 def tests_of(run, mark):
@@ -77,6 +78,8 @@ def judge(job, notes):
     r = json.loads((c / "drc.json").read_text()) if (c / "drc.json").exists() else None; o = {k: sum(v.values()) for k, v in r["origin"].items()} if r else {}
     if not r: open_.append("rule check")
     elif o.get("power"): bad.append(f"{o['power']} markers of the rule check in the power grid: " + ", ".join(f"{v} x {k}" for k, v in r["origin"]["power"].items()))
+    # what the router may leave: distances that its LEF does not tell it. Any other rule is a fault, also under its name: the grid's vias between M2 and M5 are the same cells as the router's (attn_turn, 26 December: 23,569 x V3.M4.AUX.2)
+    if r and (odd := {k: v for k, v in r["origin"].get("wires", {}).items() if k not in ROUTER}): bad.append("markers of rules that no finished layout breaks: " + ", ".join(f"{v} x {k}" for k, v in odd.items()))
     gl = w / f"gates/{job['block']}_gl.v.gz"; done = []
     if gl.exists(): import gzip; done = tests_of(run, hashlib.sha256(gzip.open(gl).read()).hexdigest()[:12])
     # The proofs start from the RTL as slang has read it. Whether it read what the simulator reads show the tests: with the design as read (lay.py read) or, just as good, with the finished netlist

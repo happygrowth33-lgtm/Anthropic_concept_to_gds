@@ -1,0 +1,100 @@
+SIGNOFF asap7 attn_turn TT check_ps 1000
+SIGNOFF asap7 attn_turn TT setup_wns_ps 11.7
+SIGNOFF asap7 attn_turn TT hold_wns_ps 444.8
+SIGNOFF asap7 attn_turn TT setup_thru_ps 11.7
+SIGNOFF asap7 attn_turn TT hold_thru_ps 444.8
+SIGNOFF asap7 attn_turn TT slew_violations 0
+SIGNOFF asap7 attn_turn TT cap_violations 0
+SIGNOFF asap7 attn_turn TT fanout_violations 0
+SIGNOFF asap7 attn_turn TT registers 0
+SIGNOFF asap7 attn_turn TT macros 0
+CHECK SETUP
+Clock clk
+WORST SETUP
+Startpoint: g_y_i[48] (input port clocked by io)
+Endpoint: g_y_o[48] (output port clocked by io)
+Path Group: path delay
+Path Type: max
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                      200.0  200.0 v input external delay
+     2   12.5   40.0    0.0  200.0 v g_y_i[48] (in)
+     1   29.1   10.1   40.4  240.4 v np_r2444/Y (BUFx12f_ASAP7_75t_R)
+     1   27.9   15.0  107.6  348.1 v np_r2443/Y (BUFx12f_ASAP7_75t_R)
+     1   11.6   15.3  105.1  453.2 v np_r2442/Y (BUFx12f_ASAP7_75t_R)
+     1   25.6   25.3   49.7  502.9 v _0327_/Y (BUFx12f_ASAP7_75t_R)
+                29.6    5.4  508.3 v g_y_o[48] (out)
+                             508.3   data arrival time
+                      720.0  720.0   max_delay
+                     -200.0  520.0   output external delay
+                             520.0   data required time
+-------------------------------------------------------------------------
+                             520.0   data required time
+                            -508.3   data arrival time
+-------------------------------------------------------------------------
+                              11.7   slack (MET)
+WORST HOLD
+Startpoint: g_y_i[26] (input port clocked by io)
+Endpoint: gt_y[26] (output port clocked by io)
+Path Group: io
+Path Type: min
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock io (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      200.0  200.0 ^ input external delay
+     2   10.1   40.0    0.0  200.0 ^ g_y_i[26] (in)
+     1   25.3   28.7   40.5  240.5 ^ _0358_/Y (BUFx12f_ASAP7_75t_R)
+                30.9    4.3  244.8 ^ gt_y[26] (out)
+                             244.8   data arrival time
+                 0.0    0.0    0.0   clock io (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                        0.0    0.0   clock reconvergence pessimism
+                     -200.0 -200.0   output external delay
+                            -200.0   data required time
+-------------------------------------------------------------------------
+                            -200.0   data required time
+                            -244.8   data arrival time
+-------------------------------------------------------------------------
+                             444.8   slack (MET)
+WORST SLEWS AND LOADS
+max slew
+Pin                                   Limit   Slew  Slack
+---------------------------------------------------------
+_0455_/A                              320.0  217.4  102.6 (MET)
+max capacitance
+Pin                                   Limit    Cap  Slack
+---------------------------------------------------------
+np_r613/Y                             368.6   32.2  336.4 (MET)
+SIGNOFF asap7 attn_turn TT setup_pins_rule_ps 11.7
+SIGNOFF asap7 attn_turn TT out_edges_over_100_ps 0
+SIGNOFF asap7 attn_turn TT out_edge_worst_ps 33
+WORST edge at an output ld_data_o[63]
+SIGNOFF asap7 attn_turn TT strict_setup_wns_ps -3.7
+SIGNOFF asap7 attn_turn TT strict_hold_wns_ps 432.5
+POWER busy
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential           0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Combinational        7.2416e-03 1.3299e-02 4.3375e-06 2.0545e-02 100.0%
+Clock                0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Macro                0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Pad                  0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+----------------------------------------------------------------
+Total                7.2416e-03 1.3299e-02 4.3375e-06 2.0545e-02 100.0%
+                          35.2%      64.7%       0.0%
+SIGNOFF asap7 attn_turn TT power_busy_mw 20.545
+POWER idle
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential           0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Combinational        0.0000e+00 0.0000e+00 4.2458e-06 4.2458e-06 100.0%
+Clock                0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Macro                0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Pad                  0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+----------------------------------------------------------------
+Total                0.0000e+00 0.0000e+00 4.2458e-06 4.2458e-06 100.0%
+                           0.0%       0.0%     100.0%
+SIGNOFF asap7 attn_turn TT power_idle_mw 0.004

@@ -161,5 +161,14 @@
  "hbf_route_asap7_900_cg_hard": {
   "picture": "26 December 13:00: 627.264 x 45.36 um wide horizontal strip without macros, regular vertical orange M5 power straps across the full width, dense blue/green routing on the right half and horizontal buses across the left half, nothing outside the outline",
   "note": "0 routing DRC, 1,027/709/1,267 MHz, +26.6 ps reg / +54.8 ps pins rule TT setup, +33.5/+55.4/+14.5 ps hold, 7 TT slews at -4% (remark), 0 cap, connect clean (9,890 ports, 3 crumbs), sides wrong: 0, drc 0 power grid, drop 5.06 mV, synth_tests 19/19 pass; lec/rtl wait for upstream proof-script fix (lec: 64 zero-fanout hbf_tap FFs pruned by OpenROAD, verified 0 loads in 1_2_yosys.v; rtl: lec_rtl.py line 315 duplicate cell name port[0].lb_code[3])"
+ },
+ "attn_turn_asap7_1000_cg_e1": {
+  "picture": "26 December 13:42: 391.392 x 70.848 um, no memories, regular grid of M6 and M7 over the whole area, bundles of wires that run diagonally from the lower to the upper edge, pins along the lower edge and in one group in the middle of the upper edge, nothing outside the outline",
+  "note": "the run before with 23,569 pieces of its supply grid on M4 turned along their direction (lay.py ends): they were 46 nm high there and broke rule V3.M4.AUX.2 of the kit, because flow/attn_turn.mk has a grid file of its own and the step flow/pdn_post.tcl had not run. No cell and no signal moved; netlist, LEF and connections are the same, the sign-off to 0.1 ps"
+ },
+ "attn_trunk_asap7_1000_cg": {
+  "faults": [
+   "all 53 result outputs (g_v_o, g_y_o[0] to [51]) are inverted in the finished netlist: step L of flow/npu_plan.tcl put buffers where inverters stood (repaired on 26 December); the layout has to be made again from the synthesis"
+  ]
  }
 }

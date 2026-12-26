@@ -30,6 +30,8 @@ proc strap_ends {{put 1}} {
 }
 if {[info exists ::env(ODB)]} { read_db $::env(ODB); puts "strap_ends: [strap_ends 0] straps of M5 end less than 12 nm behind a strap of M6" }
 if {[info exists ::env(ENDS)]} {                                           ;# all.sh: from the finished layout to where the flow makes its last files
-  set r /work/results/$::env(NODE)/$::env(BLOCK)/base; read_db $r/6_final.odb; puts "ENDS [strap_ends] straps of M5 made longer, [strap_ends 0] left"
+  set r /work/results/$::env(NODE)/$::env(BLOCK)/base; read_db $r/6_final.odb
+  unset ::env(ENDS); set ::env(AFTER_PDN_TCL) ""; source /proj/flow/pdn_post.tcl      ;# both repairs of the grid, the pieces of M4 too: attn_turn was routed without that step (V3.M4.AUX.2 at 23,569 crossings)
+  puts "ENDS [strap_ends 0] straps of M5 too short are left"
   write_db $r/5_2_route.odb; file copy -force $r/6_final.sdc $r/5_2_route.sdc
 }
