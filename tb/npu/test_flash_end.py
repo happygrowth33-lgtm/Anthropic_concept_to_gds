@@ -16,12 +16,13 @@ START = dict(cfg_tr=200, cfg_lat=30, cfg_rate=512, cfg_retry_pm=0, cfg_stall_pm=
 async def start(dut, **kw):
     global chain
     chain = Lock()
-    cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     for k, v in {**START, **kw}.items(): getattr(dut, k).value = v
-    for k in ("cmd_valid", "cmd_page", "cmd_groups", "cs_v", "cs", "next_a_v", "next_a", "next_irq", "d_irq", "d_on"): getattr(dut, k).value = 0
+    for k in ("clk", "cmd_valid", "cmd_page", "cmd_groups", "cs_v", "cs", "next_a_v", "next_a", "next_irq", "d_irq", "d_on"): getattr(dut, k).value = 0
     dut.rst_n.value, dut.d_rst_n.value = 1, 7
-    await Timer(1.5, "ns")
-    dut.rst_n.value, dut.d_rst_n.value = 0, 0           # an edge, not only a level
+    await Timer(0.5, "ns")
+    dut.rst_n.value, dut.d_rst_n.value = 0, 0           # an edge, not only a level, and before the clock: until then every register holds a random value
+    await Timer(1, "ns")
+    cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     await Timer(20, "ns")
     await RisingEdge(dut.clk)
     dut.rst_n.value = 1
@@ -92,9 +93,10 @@ async def pages(dut, groups, first, limit=60_000, bad=0):
         await ticks(dut, 10)
         if t0 is None and int(dut.beats.value) > want - 256 * groups * 3 // 4: t0, b0 = int(dut.cycles.value), int(dut.beats.value)
         if int(dut.beats.value) >= want: break
-    speed = 64 * (int(dut.beats.value) - b0) / (int(dut.cycles.value) - t0)
+    t1, b1 = int(dut.cycles.value), int(dut.beats.value)
     await ticks(dut, 300)
     assert int(dut.beats.value) == want, f"{int(dut.beats.value)} of {want} words"
+    speed = 64 * (b1 - b0) / (t1 - t0)
     assert int(dut.mismatches.value) == 64 * bad and int(dut.viol.value) == 0      # the data of a lost page are garbage
     lost = [await reg(dut, EVT + 16 * p) & 0xFFFF for p in range(4)]
     assert sum(lost) == bad, f"lost pages {lost}"

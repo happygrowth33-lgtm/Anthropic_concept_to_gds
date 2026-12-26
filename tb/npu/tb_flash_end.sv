@@ -55,6 +55,9 @@ module tb_flash_end (
         .r_lp_cfg(sd[0]), .r_lp_cfg_vld(sv[0]), .r_pl_cfg_crd(tcr[0]), .r_pl_cfg(td[0]), .r_pl_cfg_vld(tv[0]), .r_lp_cfg_crd(scr[0]), .phy_rst_n,
         .cs_v_i(cs_v), .cs_i(cs), .ca_v_o(ca_v), .ca_o(ca), .irq_o(irq), .cs_v_o(next_v), .cs_o(next_d), .ca_v_i(next_a_v), .ca_i(next_a), .irq_i(next_irq),
         .l_v, .l_d, .um, .lc);
+    // Registers start with random contents (+verilator+rand+reset+2), so the assertions of the circuits count from the first reset on
+    initial $assertoff;
+    always @(negedge rst_n) $asserton;
     phy_model u_phy (.clk, .sb_rst_n({d_rst_n[0], rst_n}), .mb_rst_n({d_rst_n[1], phy_rst_n}),
         .cfg_lat(cfg_wire), .cfg_trdy_pm('0), .cfg_err, .cfg_sb_lat(16'd100), .cfg_sb_lose('0), .cfg_sb_err('0), .cfg_drop_irq(1'b0), .do_retrain(1'b0),
         .do_linkerror(1'b0), .inj_go(1'b0), .inj_d('0), .inj_n('0), .log_n(), .log_i('0), .log_q(), .n_sb(), .n_flits(), .active(), .state(),

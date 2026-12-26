@@ -52,7 +52,7 @@ unit = "GB/s"
 need = ["rate"]
 goal = ["nand_par"]
 metric = ["ch_n2", "ch_n3", "full_n2", "full_regs", "die_n2", "die_n3", "mod16", "npu_ucie"]
-test = ["tb/hbf_top/test_hbf_rate.py::rates", "tb/hbf_die/test_die_stack.py::test_stack"]
+test = ["tb/hbf_top/test_hbf_rate.py::rates", "tb/hbf_die/test_die_stack.py::test_stack", "tb/npu/test_flash_cells.py::full_speed"]
 places = ["tb/hbf_client/cost.py#RATE", "tb/hbf_client/npu.py#LINK", "tb/hbf_top/test_hbf_rate.py#LINK", "?tb/hbf_die/test_die_stack.py#SPEC", "?tb/hbf_die/host.py#GRADE_RATE",
           "model/package_model.py#LINK => x / 1000", 'model/explore.py~NAND = \{"2us": ([\d.]+)',
           'docs/hbf_base_die.md~16 x (\d+) GB/s = 3', 'docs/hbf_sg3_plan.md~256 GB/s / (\d+) GB/s \(75 %\)', 'docs/npu_hbf_design.md~16 modules × (\d+) GB/s']
@@ -222,7 +222,7 @@ source = "5.7, l. 2550-2566; decision, checked: page address"
 text = "A page of a channel has a number of 23 bits: page of the block, block, plane."
 value = 23
 need = ["geometry"]
-test = ["tb/hbf_top/test_hbf_top.py::weights"]
+test = ["tb/hbf_top/test_hbf_top.py::weights", "tb/npu/test_flash_cells.py::upper_addresses"]
 places = ["rtl/hbf/hbf_pkg.sv#PAGE_W"]
 
 [[rule]]
@@ -360,7 +360,7 @@ source = "table 33, l. 4617: UBER 1e-16; plan, error correction"
 text = "The code corrects up to 6 wrong cells in the code word of 64 bytes."
 value = 6
 need = ["ecc"]
-test = ["tb/hbf_ecc/test_ecc.py::test_random_1_to_6", "tb/hbf_ecc/test_ecc.py::test_seven"]
+test = ["tb/hbf_ecc/test_ecc.py::test_random_1_to_6", "tb/hbf_ecc/test_ecc.py::test_seven", "tb/npu/test_flash_cells.py::wrong_cells"]
 places = ["rtl/hbf_ecc/bch_code_pkg.sv#T", "tb/hbf_ecc/bch_ref.py#T", "tb/hbf_ecc/strength.py#T", 'docs/hbf_base_die.md~up to (\d+) wrong cells in 576']
 
 [[rule]]
@@ -594,7 +594,7 @@ codes = {ok = 0, address = 1, restricted = 2, field = 3, lost = 4, corrected = 5
 reserved = [11, 12]
 vendor = [13, 14, 15]
 need = ["read_status", "retry", "raw"]
-test = ["tb/hbf/test_hbf_read.py::codes", "tb/hbf_top/test_hbf_top.py::read_codes"]
+test = ["tb/hbf/test_hbf_read.py::codes", "tb/hbf_top/test_hbf_top.py::read_codes", "tb/npu/test_flash_cells.py::moved_levels"]
 [[rule.place]]
 file = "rtl/hbf/hbf_pkg.sv"
 names = "ok=ST_OK address=ST_ADDR field=ST_FIELD lost=ST_UECC corrected=ST_CECC retry=ST_RETRY erased=ST_ERASED retired=ST_DEAD blocked=ST_BLOCKED pending=ST_PENDW"
@@ -2223,7 +2223,7 @@ min = 173.0
 need = ["rate"]
 goal = ["nand_par"]
 metric = ["die_n3"]
-test = ["tb/hbf/test_hbf_read.py::pages"]
+test = ["tb/hbf/test_hbf_read.py::pages", "tb/npu/test_flash_cells.py::slow_cells"]
 quoted = ['docs/hbf_base_die.md~at tR 2 µs, ([\d.]+) GB/s at 3 µs', 'model/explore.py~"3us": ([\d.]+)']
 
 [[rule]]

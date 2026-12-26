@@ -59,7 +59,7 @@ All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.
 ## What it leaves out
 
 - The first pass over a long prompt. The row "with new requests" adds 650 new input tokens for every 770 tokens of an answer ([trace](https://arxiv.org/abs/2612.09588), section 8.1).
-- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel that only reads 15 % of its rate, 20 in 1,000 cost 48 % (simulated). In whole layers of V4.1-Flash, which leave the channel time to catch up, 1 in 1,000 cost 5 % (one channel, 12 such pages, 26 December). A stack loses more, because its channels wait for the slowest one. A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
+- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel that only reads 8 to 9.5 % of its rate, 20 in 1,000 cost 44 to 46 % (simulated, `python tb/npu/run.py long` and `cells`). In whole layers of V4.1-Flash, which leave the channel time to catch up, 1 in 1,000 cost 5 % (one channel, 12 such pages, 26 December). A stack loses more, because its channels wait for the slowest one. A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
 - Refresh of old data, and channels that differ from each other: the slowest one would set the time.
 - Attention that waits longer than the measured shares of HBM say, when all parts run together for the first time.
 
