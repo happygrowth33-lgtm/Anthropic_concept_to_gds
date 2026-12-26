@@ -107,7 +107,7 @@ State of 26 December 2026, 11:15 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`fp8_row_core`](img/layouts/fp8_row_core.png) | one FP8 row | **accepted** | 27,576 |  | 1,090 / 720 | 0 routing violations | `fp8_row_core_asap7_900_cg_hard` |
 | [`attn_group`](img/layouts/attn_group.png) | eight FP8 rows with their memories | clock tree | 73,915 | 72 | ≈ 1,012 | set-up -100 ps in 116 paths; 13 slow edges | `attn_group_asap7_1000_cg` |
 | [`attn_head`](img/layouts/attn_head.png) | sequencer, key/value buffer, dividers of the tile | **accepted** | 79,004 | 67 | 1,041 / 700 | 0 routing violations | `attn_head_asap7_1000_cg` |
-| [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |
+| [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | routed | 7,765 |  |  | 0 routing violations; +11.7 ps TT setup (`set_max_delay 720`); 0 slew/cap; all 6 checks passed, waits for read | `attn_turn_asap7_1000_cg` |
 | [`attn_trunk`](img/layouts/attn_trunk.png) | clock, reset and results along the upper edge | routed | 2,268 |  |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg` |
 | [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | routed | 8,249 |  |  | 0 routing violations | `attn_spine_asap7_1000_cg` |
 | [`attn_tile`](img/layouts/attn_tile.png) | whole FP8 attention tile (128 rows), blocks as macros | wires drawn | 0 | 34 |  | both supplies in four pieces, joined only by the level above; timing not evaluated | `attn_tile_asap7_1000_cg` |
