@@ -48,7 +48,7 @@ def yosys(tmp, name, text):
     if r.returncode: sys.exit(f"yosys {name}: " + (r.stdout[-700:] + r.stderr[-900:]))
 
 
-def cut(top, boxes, blif): return f"select {top}\nexpose -evert t:FF {' '.join('t:' + b for b in boxes)}\nselect -clear\nbmuxmap\ndemuxmap\ntechmap\nsetundef -zero\naigmap\nopt_clean -purge\nwrite_blif {blif}"
+def cut(top, boxes, blif): return f"select {top}\nexpose -evert t:FF {' '.join('t:' + b for b in boxes)}\nselect -clear\nselect -assert-none {top}/t:FF\nbmuxmap\ndemuxmap\ntechmap\nsetundef -zero\nopt_expr\naigmap\nopt_clean -purge\nwrite_blif {blif}"
 
 
 def gold(rtlil, top, boxes, tmp, libs):
@@ -80,6 +80,15 @@ rename -wire -move-to-cell t:$_*DFF*
 read_verilog {tmp}/ff.v
 techmap -map {tmp}/map.v t:$_*DFF*
 select -assert-none {top}/t:$_*DFF* {top}/t:$*latch* {top}/t:$*dff*
+write_rtlil {tmp}/gold.il""")
+    il = open(f"{tmp}/gold.il").read(); k = 0                                                   # expose -evert skips private ($...) cell names
+    def pub(_):
+        nonlocal k; k += 1
+        while f"\\__lec_rtl_ff_{k}__" in il: k += 1
+        return f"  cell \\FF \\__lec_rtl_ff_{k}__._.ff"
+    il2 = re.sub(r"^  cell \\FF \$(\S+)[ \t]*$", pub, il, flags=re.M)
+    if k: print(f"renamed {k} private-named FF cell(s) so expose cuts them out", flush=True); open(f"{tmp}/gold.il", "w").write(il2)
+    yosys(tmp, "gold_cut", f"""read_rtlil {tmp}/gold.il
 write_json {tmp}/gold.json
 {cut(top, boxes, tmp + '/gold.blif')}""")
     m = json.load(open(f"{tmp}/gold.json"))["modules"][top]; of, names = collections.defaultdict(list), {}
@@ -179,7 +188,7 @@ def recoded(blif, machines, old):
     j = t.rindex(".end"); open(blif, "w").write(t[:j] + "".join(more) + t[j:])
 
 
-NODE = re.compile(r"^\.names (\S+)(?: (\S+))?(?: (\S+))?\n((?:[01-]* ?1\n)*)", re.M)
+NODE = re.compile(r"^\.names ([^\n]+)\n((?:[01-]* ?1\n)*)", re.M)
 PIN = re.compile(r"(?<=[ \n])(\S+)\._\.ff\.([CDSRQ])(?=[ \n])")
 
 
@@ -201,7 +210,7 @@ class Side:
     def __init__(self, blif):
         t = open(blif).read().replace("\\\n", " "); i = sys.intern; self.at = {}; self.inputs = re.search(r"^\.inputs (.*)$", t, re.M)[1].split()
         for m in NODE.finditer(t):
-            w = [i(x) for x in m.groups()[:3] if x]; self.at[w[-1]] = (*w[:-1], i(m[4]))
+            w = [i(x) for x in m[1].split()]; self.at[w[-1]] = (*w[:-1], i(m[2]))
 
     def run(self, outs, value, full):
         v = {}; stack = list(outs)
@@ -330,10 +339,19 @@ def main(rtlil, netlist, top, report, faults=os.environ.get("LEC_FAULTS", "2"), 
         both(None, lambda f: renamed(f, away)); missing = sorted(set(missing) | {n for n in cells if memory(n) in moved}); to = partners(a, b, missing, sorted(away.values()))
         both(None, lambda f: renamed(f, to)); lost = sorted(set(away.values()) - set(to)); missing = sorted(set(missing) - set(to.values())); found["partners_by_behaviour"] = len(to)
     # flip-flops that one side alone has: always equal to another one there, or constant
+    def live(blif, left):
+        side = Side(blif); skip = {p for n in left for p in pins(n)}; seen, stack = set(), [o for o in lec.ends(blif)[1] if o not in skip]
+        while stack:
+            x = stack.pop()
+            if x in seen: continue
+            seen.add(x); g = side.at.get(x)
+            if g: stack += g[:-1]
+        return [n for n in left if f"{n}._.ff.Q" in seen]
     for name, left, mine in (("netlist", lost, b), ("rtl", missing, a)):
+        pool = live(mine, left) if name == "rtl" and left else left
         for what, find, change in (("constant", constants, fixed_at), ("copies", twins, equal)):
-            if not left: continue
-            some = find(Side(mine), left); left[:] = [n for n in left if n not in some]; here, there = change(some)
+            if not pool: continue
+            some = find(Side(mine), pool); pool[:] = [n for n in pool if n not in some]; left[:] = [n for n in left if n not in some]; here, there = change(some)
             if some: found[f"{what}_in_the_{name}"] = {n.lstrip("?"): x for n, x in some.items()}; print(f"only in the {name}, {what}: {str(found[f'{what}_in_the_{name}'])[:300]}", flush=True); both(*((there, here) if mine == b else (here, there)))
     edit(a, gone=[p for n in missing for p in pins(n)]); lost = [n.lstrip("?") for n in lost]
     print(f"{time.time() - t0:.0f} s  netlist: {len(seen)} flip-flops, {len(lost)} not in the RTL {lost[:6]}, {len(missing)} only in the RTL {missing[:6]}; {used} of {gates} clock gates resolved", flush=True)

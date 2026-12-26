@@ -2,7 +2,7 @@
 
 State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**14 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
+**15 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -38,7 +38,7 @@ State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`hbf_wr_ctl`](img/layouts/hbf_wr_ctl.png) | write path, the host's half: commands, waiting pages, answers | **accepted** | 22,927 | 13 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1` |
 | [`hbf_dat`](img/layouts/hbf_dat.png) | write data, encoders and the arbiter at the flash dies | clock tree | 98,004 | 11 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4` |
 | [`hbf_blk`](img/layouts/hbf_blk.png) | tables of blocks: spares, wear, counters | **accepted** | 30,293 | 15 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3` |
-| [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | global routing | 31,568 | 1 | ≈ 1,189 | none | `hbf_mgt_asap7_900_cg_hard` |
+| [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | **accepted** | 31,568 | 1 | 1,204 / 795 | 0 routing violations | `hbf_mgt_asap7_900_cg_hard` |
 | [`hbf_boot`](img/layouts/hbf_boot.png) | start-up, saved tables, orderly stop | clock tree | 40,379 |  | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard` |
 | [`hbf_cmd`](img/layouts/hbf_cmd.png) | the only one that talks to the flash dies | **accepted** | 15,546 |  | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg` |
 | [`hbf_sbreg`](img/layouts/hbf_sbreg.png) | registers of a channel through the sideband of the link | **accepted** | 6,861 |  | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg` |
