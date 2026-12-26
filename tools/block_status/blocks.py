@@ -7,7 +7,7 @@ N = None                                                        # a level that o
 B = [
  (0, "Package, 2.5D", "", N, N, N, go("floor plan"), "4,956 mm² of interposer, 5.8 reticles. 5.5 are made today, larger ones are announced for 2027. For hours, heat allows about 0.6 of the 3.07 TB/s per stack"),
 
- (1, "Both dies together", "", N, go("second look runs"), go("21 of 22"), N, "First runs on 26 December, 2 of 16 channels, small sizes: the complete base die and the expert engine of the compute die. Cold start, writing the flash and three layers of experts are right, also with damaged packets and wrong cells. The bench writes the flash, because no circuit of the compute die can yet; after one lost link the whole engine has to be reset. A run with 128 planes stood still, its cause is not known yet"),
+ (1, "Both dies together", "", N, go("second look runs"), go("21 of 22"), N, "First runs on 26 December, 2 of 16 channels, small sizes: the complete base die and the expert engine of the compute die. Cold start, writing the flash and three layers of experts are right, also with damaged packets and wrong cells. The bench writes the flash, because no circuit of the compute die can yet; after one lost link the whole engine has to be reset. A run with 128 planes stood still: pages were probably asked for before the link was up. It is being repeated"),
 
  (1, "HBF stack ×4", "", N, N, N, N, ""),
  (2, "NAND core dies", "nand_model", off("model"), ok("6 of 6"), N, off("none"), "A model on purpose: cell timing, wrong cells, failures"),

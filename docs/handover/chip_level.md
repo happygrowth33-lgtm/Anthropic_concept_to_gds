@@ -41,9 +41,11 @@ failed before was the bench, as far as it is known today.
 
 Under way: the complete base die with all 16 real channels and shorter flash times (they have started together, READY 141 µs after the links; the reading runs; a run with the usual times was stopped at 11:22 UTC, it took too long).
 
-**One run failed and is not explained yet:** both dies with 128 planes and the timing of the product, meant to measure the speed, started, kept their tables and
-then stood still (15:29 UTC). It gave no number. Whether the bench or a circuit is at fault is being looked for. The one-channel bench `tb/perf` ran the same kind
-of layers with 128 planes to the end.
+**One run failed:** both dies with 128 planes and the timing of the product, meant to measure the speed, started, kept their tables and then stood still (15:29 UTC).
+It gave no number. The second engineer has found the likely cause: that bench orders its layers before the compute die has left its reset. The engine then asks for
+pages 11 ns after the reset, while its own link end stays in reset for 16 more cycles, says "ready" there and forgets what it takes. Shown with 16 planes on 26 December:
+ordered early, the engine stands still; ordered after both dies are up, all 4,096 sums are right. Not shown yet for the run with 128 planes, which is being repeated in the
+right order. It is the known hole of the lost link (finding 3 below), met at the start: no error, no interrupt.
 
 **What the runs with both dies found** (nothing of it is repaired in the repository):
 

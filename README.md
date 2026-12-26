@@ -44,7 +44,7 @@ These values stand on four conditions that are not met yet:
 | DeepSeek-V4.1-Flash | 667 µs, 3.7 % shorter | 693 µs | 2.71 TB/s |
 
 - All 1.56 million sums that were compared are right to the last bit. Not in these runs: the other 63 channels, the circuits of attention, the network, rewrites and wrong cells.
-- **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. A second run, with 128 planes and meant to measure the speed of both dies, stood still; its cause is not known yet.
+- **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. A second run, with 128 planes and meant to measure the speed of both dies, stood still. The likely cause, shown in a small run: the engine asked for pages while its own end of the link was still in reset, and such a request is lost. The run is being repeated in the right order.
 
 **Read speed of one stack**
 
