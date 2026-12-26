@@ -48,3 +48,14 @@ planted faults must all be found or be proved to change nothing. The simulation 
 Two sets. The first is the kit as it is: no clock uncertainty, no spread, no load at the outputs. `strict_*`: 25 ps (set-up) and 10 ps (hold) clock uncertainty, 5 % spread
 on cells and wires with the common part of the clock paths counted once, 5 fF at every output. The kit has no data for these, the values are ASSUMED; the reasons stand in
 `signoff.tcl`. `setup_pins_rule_ps`: 200 ps of 1,000 for the neighbour at every pin, whatever the block's own .sdc says. `out_edges_over_100_ps`, `out_edge_worst_ps`: edges at our output pins with 30 fF behind them, a number for the level above, no criterion. `fmax_mhz` is the shortest period between own registers.
+
+## Added on the last evening
+* `lay.py eco <run>`: hold repaired in a finished layout. Delay cells go into free places beside the pins that miss 6 ps at FF, only the cut nets are routed again. hbf_wr_ctl v2: hold -11.3 -> +6.8 ps at FF, 14 cells, 28 nets,
+  11 processor minutes; the run `<run>_e1` is checked like every other one.
+* `lay.py again <run> --src <RTL>`: a run on another machine from its job file alone. Rehearsed in an empty folder with hbf_sync_all: same netlist, same 28 numbers at every corner, same check results.
+* Energy of the memories: an access costs what it did before, a clock without access 3 % of it (assumed; before, every clock cost a full access). `power_full_memories_mw` in the sign-off = every memory accessed in every clock, and this is what
+  the voltage drop is computed with. Sign-offs made before 21:15 on 25 December show too much power for blocks with memories (hbf_blk v3).
+* `judged_notes.json`: `picture` (who has looked, what is there; without it a block is not accepted), `note`, `rtl_today` {file: first 8 digits of its md5}: a later text of the RTL that is proved to be still this netlist, `rtl_exception`: text for a block whose proof ended
+  undecided (only the decoder has one). A newer version counts only when it is finished.
+* Cells of the kit that the RTL names itself get their function from the Liberty files in `read` and `rtl`; modules that the synthesis keeps are made flat first, so that their registers are compared as well.
+* KNOWN FAULT: the two numbers for edges at the output pins are too good at long wires, because the load is set after the wires have been read (`load_order.tcl` of the write path shows it).

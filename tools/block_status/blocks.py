@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "25 December 2026, 23:35 UTC"
+TIME = "26 December 2026, 00:10 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -10,7 +10,7 @@ B = [
  (1, "HBF stack ×4", "", N, N, N, N, ""),
  (2, "NAND core dies", "nand_model", off("model"), ok("6 of 6"), N, off("none"), "A model on purpose: cell timing, wrong cells, failures"),
  (2, "Base die", "hbf_base_die", ok("repaired"), go("16 channels pass"), go("90 to run"), go("frame drawn"), "All 16 channels together read 3,509 GB/s through the real link on today's circuits; 3,072 are wanted. The flash behind them is a stand-in in this run. A run with everything real has not been built yet"),
- (3, "Always-on part, resets, power-up", "hbf_aon hbf_rst hbf_sbreg", ok("repaired"), ok("14 of 14"), ok("21 of 21"), go("routed"), "Sideband registers routed without a violation, their checks follow. The planted faults are missing clock crossings"),
+ (3, "Always-on part, resets, power-up", "hbf_aon hbf_rst hbf_sbreg", ok("repaired"), ok("14 of 14"), ok("21 of 21"), ok("two of three"), "Accepted: the always-on part, 1.15 GHz where 200 MHz are needed, and the keeper of the link. The sideband registers are routed without a violation, 1.63 GHz; their last proof is open. The planted faults are missing clock crossings"),
  (3, "One channel ×16", "hbf_base_die_ch", ok("frozen"), ok("35 of 35"), go("2 of 62 so far"), go("clock tree"), "One seed at the small size, also with failing blocks, power cuts and flash dies that do not answer. 795 MHz in the estimate with the real pins of all nine blocks, 538 under slow conditions: two connections between blocks need a register stage each"),
  (4, "UCIe adapter", "ucie_adapter", ok("final"), ok("45 of 45"), ok("91 of 91"), go("clock tree"), "Formal proof at full size: no flit lost, doubled or out of order. 1.06 GHz in the estimate, 44 slow edges to repair"),
  (4, "AXI over UCIe", "hbf_link_dev", ok("repaired"), ok("36 of 36"), ok("50 of 50"), go("in routing"), "About one start in 120 stayed dead for ever. Repaired at both ends; 1,280 starts since then, none dead. 1.05 GHz in the estimate"),
@@ -23,7 +23,7 @@ B = [
  (4, "Write path", "hbf_wr_core", ok("frozen"), ok("46 of 46"), ok("55 of 55"), go("two of three"), "Takes 3.48 GB/s of writes per channel; the program time of the flash allows 3.50"),
  (5, "Control", "hbf_wr_ctl", ok("frozen"), N, N, ok("1.16 GHz"), "Accepted, with 13 memories. The hold miss of the version before is repaired"),
  (5, "Waiting pages", "hbf_wr_dir", ok("frozen"), N, N, ok("1.26 GHz"), "Accepted"),
- (5, "Data, encoder, command arbiter", "hbf_dat", ok("frozen"), ok("8 of 8"), N, go("in routing"), "98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter"),
+ (5, "Data, encoder, command arbiter", "hbf_dat", ok("frozen"), ok("8 of 8"), N, go("one of two"), "The only part that talks to the flash dies, hbf_cmd, is accepted with 1.83 GHz. Data and encoder: 98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter"),
  (4, "Block management", "hbf_blk", ok("frozen"), ok("28 of 28"), ok("73 of 73"), ok("1.09 GHz"), "Accepted: 30,293 cells and 15 memories"),
  (4, "Registers and error log", "hbf_csr hbf_log", ok("frozen"), ok("63 of 63"), ok("117 of 117"), go("in routing"), "One layout together with heat control (hbf_mgt), 1.20 GHz in the estimate, no violation at this stage"),
  (4, "Heat control", "hbf_therm", ok("frozen"), ok("8 of 8"), N, go("with registers"), "With a model of the stack it settles at 84.5 °C"),
@@ -40,7 +40,7 @@ B = [
  (2, "Expert engine", "expert_engine", ok("written"), ok("10 of 10"), no("24 prepared"), go("clock tree"), "191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate; npu_hbm_end and npu_edge_a stopped in the clock step because their memories get data too early"),
  (3, "Dispatcher, token lists, sums", "npu_disp eng_reduce", ok("written"), ok("pass"), no("with engine"), go("clock tree"), "1.17 and 1.24 GHz in the estimate"),
  (3, "Routing, top-k, norm", "router_top4 block_topk norm_rope_unit", ok("written"), ok("95 of 95"), ok("46 of 46"), go("clock tree"), "1.10, 1.17 and 0.99 GHz in the estimate. Counts include SwiGLU"),
- (3, "SwiGLU lanes", "swiglu_lane", ok("written"), ok("with routing"), ok("with routing"), go("in routing"), "1.12 GHz in the estimate, no violation at this stage"),
+ (3, "SwiGLU lanes", "swiglu_lane", ok("written"), ok("with routing"), ok("with routing"), go("routed"), "First compute block of the NPU that is routed: no violation, 1.12 GHz, 748 MHz under slow conditions. One proof is open"),
  (3, "FP4 tile, 16,384 MACs", "mac_tile_fp4", ok("written"), ok("8 of 8"), ok("5 of 5"), go("trial"), "0.4 × 3.0 mm. Waits for its group and row"),
  (4, "Group of 32 rows ×4", "pe_group_fp4", ok("written"), N, N, go("to repeat"), "The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial"),
  (5, "Row of 128 MACs ×32", "pe_row_fp4", ok("written"), N, N, go("clock tree"), "The first version was routed: 1,232 MHz, 812 under slow conditions, also in 2 nm. New version with a clean power grid: 1.23 GHz in the estimate, 116 slow edges"),

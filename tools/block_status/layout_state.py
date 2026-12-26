@@ -14,6 +14,10 @@ def faults(o):
     if o["stage"] == "accepted" or (o["stage"] == "routed" and s):
         h = [s.get(f"hold_reg_wns_ps_{c}") for c in ("TT", "SS", "FF")]; low = min((v for v in h if v is not None), default=0)
         if low < 0: x.append(f"hold {low:.1f} ps in the worst corner")
+        if o["stage"] == "routed":                                                                  # accepted ones have passed these
+            late = min(o.get("sign_pins_ps", 0), s.get("setup_wns_ps_TT", 0)); early = min(s.get(f"hold_wns_ps_{c}", 0) for c in ("TT", "SS", "FF"))
+            if late < 0: x.append(f"set-up {late:.0f} ps at the pins")
+            if early < 0 <= low: x.append(f"hold {early:.0f} ps at the pins")
         if s.get("slew_violations_TT"): x.append(f"{s['slew_violations_TT']:.0f} slow edge" + ("s" if s["slew_violations_TT"] > 1 else ""))
         return "; ".join(["0 routing violations", *x])
     if o.get("stopped"): return o["stopped"]

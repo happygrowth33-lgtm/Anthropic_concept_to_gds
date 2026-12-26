@@ -10,7 +10,8 @@ logic, "mem_mw" what the stand-ins of the memories charge for one access in ever
 import glob, json, os, re, statistics as st, sys
 from pathlib import Path
 
-LAY = Path(os.environ.get("LAY_HOME", Path(__file__).resolve().parent.parent))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lay import HOME as LAY                                                     # the folder with runs/ and plan/
 # name in the JSON, file; the last step that is there counts
 STEPS = [("synthesis", "floorplan", "2_1_floorplan"), ("placement", "detailedplace", "3_5_place_dp"), ("clock tree", "cts", "4_1_cts"), ("global routing", "globalroute", "5_1_grt")]
 KEYS = dict(mhz=("timing__fmax__clock:clk", 1e-6), mw=("power__total", 1e3), cell_um2=("design__instance__area__stdcell", 1), macro_um2=("design__instance__area__macros", 1), cells=("design__instance__count__stdcell", 1))

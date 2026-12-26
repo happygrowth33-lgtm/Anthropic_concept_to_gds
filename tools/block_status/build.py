@@ -79,10 +79,12 @@ def card(o):
 def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
 groups = list(dict.fromkeys(o["group"] for o in ST))
 CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
-<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a violation and wait for their last checks, {count("routing") + count("global routing")} are being routed, {count("clock tree")} have their clock tree, {count("placed")} are placed. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
-{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. No block of the NPU is accepted yet: the base die came first.")}</section>"""
+{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. Accepted here: only the small register block at its end of the link. The base die came first.")}
+{overview("03_die", "The whole base die and one strip of it", "11 × 16 mm. A drawing that puts every block in its place. Coloured wires are real layouts, blue areas are outlines from the floor plan.")}
+{overview("04_npu_die", "The compute die, one of two", "33 × 26 mm. A plan at the real sizes, not a layout.")}</section>"""
 CARDS = f"""<section class="w fig"><h2>Each block by itself</h2>
 <p>Cells of placed blocks: blue logic, orange registers, green repeaters, black clock tree, grey memories. Routed blocks show their metal. A clock with ≈ is an estimate; two values are typical and slow conditions of a finished layout.</p>
 {"".join(f'<h3>{e(g)}</h3><div class="cards">{"".join(card(o) for o in ST if o["group"] == g)}</div>' for g in groups)}</section>"""
@@ -90,7 +92,7 @@ SCRIPT = """<dialog id="big"><form method="dialog"><strong></strong><button aria
 <script>const d=document.getElementById("big"),im=d.querySelector("img"),n=d.querySelector("strong");document.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{im.src=b.dataset.p;im.alt="Layout of "+b.dataset.n;n.textContent=b.dataset.n;d.showModal()});d.onclick=e=>{if(e.target===d)d.close()}</script>"""
 page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Block status</title>
-<meta name="claude:search" content="State of every block of a chip design with an NPU, HBM4 and HBF stacks, drawn as a tree from the package down to the hard macros. For each block it shows whether the RTL is written, the tests pass, planted faults are found and the layout is finished, with what is still open. A status board or progress tree of a design hierarchy.">
+<meta name="search" content="State of every block of a chip design with an NPU, HBM4 and HBF stacks, drawn as a tree from the package down to the hard macros. For each block it shows whether the RTL is written, the tests pass, planted faults are found and the layout is finished, with what is still open. A status board or progress tree of a design hierarchy.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <style>
 :root{{--mem:light-dark(#86aed3,#3f6f9b);--good:light-dark(#00632f,#5fd08a);color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#5a6170,#a3abba);--line:light-dark(#d9dde4,#2b313c);--blue:light-dark(#0b4f8a,#6fb1ea);--red:light-dark(#c1121f,#ff6b72);--band:light-dark(#0b4f8a,#0a2f52);--tint:light-dark(#eaf1f8,#17202c)}}
@@ -146,7 +148,7 @@ footer{{color:var(--soft);font-size:15px;padding:22px 0 50px}}footer p{{max-widt
 <div class="h"><div>Block</div>{"".join(f"<div>{e(c)}</div>" for c, _ in COLS)}<div class="n" style="color:inherit;font-size:14px">What is open</div></div>
 {"".join(rows)}</div><div class="w">
 <footer><p>Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it.</p>
-<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions the blocks laid out so far reach 690 to 841 MHz.</p></footer></div></main>{SCRIPT}</body></html>"""
+<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions most finished blocks reach 690 to 870 MHz; only the command unit and the keeper of the link stay above 1,000.</p></footer></div></main>{SCRIPT}</body></html>"""
 open("index.html", "w").write(page)
 SY = {"ok": "●", "go": "◐", "no": "○", "bad": "✕", "off": "–"}
 def cell(x, w, words=True): return ((SY[x[0]] + (" " + x[1] if words else "")) if x else "").ljust(w)
@@ -162,7 +164,7 @@ def md(x): return f"{SY2[x[0]]} {x[1]}".strip() if x else ""
 SY2 = {"ok": "🟢", "go": "🟡", "no": "⚪", "bad": "🔴", "off": "➖"}
 m = ["# State of every block", "", f"From the package down to the hard macros. State of {TIME}. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside", "",
      "Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;",
-     "under slow conditions the blocks laid out so far reach 690 to 841 MHz. [block_status.html](block_status.html) is the same as a page of its own.", "",
+     "under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.", "",
      "| Block | Module | RTL | Tests | Planted faults found | Layout, 7 nm | What is open |", "|---|---|---|---|---|---|---|"]
 for lv, name, mod, rtl, tests, faults, lay, note in B:
     n = f"**{name}**" if lv < 3 else name

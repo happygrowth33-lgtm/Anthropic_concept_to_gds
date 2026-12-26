@@ -34,7 +34,12 @@ when this script ends; the queue finds it again.
 import argparse, gzip, hashlib, json, math, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
-HOME = Path(os.environ.get("LAY_HOME", Path(__file__).resolve().parents[1]))      # flow/, runs/, jobs/ and plan/ stand in it
+def home():
+    """The folder with flow/, runs/, jobs/ and plan/ in it. In the repository lay/flow is a link to flow/: the way to this file counts as it was typed, and beside flow/ stands lay/."""
+    p = Path(os.path.abspath(__file__)).parents[1]; return Path(os.path.abspath(os.environ["LAY_HOME"])) if "LAY_HOME" in os.environ else p / "lay" if (p / "lay").is_dir() else p
+
+
+HOME = home()
 SRC = next((p for p in (HOME / "src", *HOME.parents) if (p / "rtl").is_dir()), Path("."))      # repository: a link lay/src, or the folder around lay/
 FLOW, RUNS, JOBS, LOG = HOME / "flow", HOME / "runs", HOME / "jobs", HOME / "events.log"
 IMAGE = "openroad/orfs:latest"
@@ -97,14 +102,21 @@ def add(a):
     print(run)
 
 
+def here(p):
+    """A folder of the machine that a job or a test comes from, on this one: /.../lay/x, or lay/x as the repository writes it, is HOME/x. Names of runs stay as they are."""
+    return p if "/" not in p or p.startswith("/") and Path(p).exists() else str(HOME / re.split(r"(?:^|/)lay/", p, maxsplit=1)[-1])
+
+
 def again(a):
-    """On another machine: lay/jobs/<run>.json is there, the folder of the run is not. Sources from --src, everything else from the job file."""
-    here = lambda p: p if not p.startswith("/") or Path(p).exists() else str(HOME / p.split("/lay/", 1)[-1])      # folders of the machine that the job comes from
+    """On another machine: lay/jobs/<run>.json is there, the folder of the run is not. Sources from --src or the repository around lay/, everything else from the job file."""
     for run in a.runs:
         j = json.loads((JOBS / f"{run}.json").read_text()); kv = {k: " ".join(here(x) for x in v.split()) if k in ("RAMS", "MACROS") else v for k, v in j["kv"].items() if k != "GRID"}; name = name_of(j["block"], j["ps"], kv, "")
         if (RUNS / run).exists(): sys.exit(f"{run} is there already")
         if j.get("eco_of") or j.get("of"): sys.exit(f"{run} is made from the finished layout {j.get('eco_of') or j['of']}: lay.py {'eco' if j.get('eco_of') else 'check'}")
-        add(argparse.Namespace(block=j["block"], ps=j["ps"], kv=[f"{k}={v}" for k, v in kv.items()], tag=run[len(name) + 1:], src=a.src or here(j["src"]), after=",".join(j["after"]), fresh=False,
+        src = a.src or (here(j["src"]) if Path(here(j["src"]), "rtl").is_dir() else str(SRC)); lost = [p for k in ("RAMS", "MACROS") for p in kv.get(k, "").split() if "/" in p and not Path(p).is_dir()]
+        lost += [f"{src}/{f}" for f in kv.get("FILES", f"rtl/{j['block']}.sv").split() if not Path(src, f).is_file()]
+        if lost: sys.exit(f"{run} needs what is not here: " + " ".join(lost))
+        add(argparse.Namespace(block=j["block"], ps=j["ps"], kv=[f"{k}={v}" for k, v in kv.items()], tag=run[len(name) + 1:], src=src, after=",".join(j["after"]), fresh=False,
                                steps=j["steps"] if "finish" in j["steps"] else "finish abstract signoff gates picture", prio=j["prio"], mem=j["mem"]))
 
 
@@ -199,7 +211,8 @@ def sim(a):
         if state(name).startswith("run"): sys.exit(f"{name} is running")
         if work.exists(): shutil.rmtree(work)
         snapshot(FLOW.parent, work / "src", []); tree = HOME.parent / "build/lay_sign" / name; tree.mkdir(parents=True, exist_ok=True)
-        args = f"{run} --src {t.get('src', j['src'])} --tree {tree} --json /work/{a.what}.json " + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
+        src = here(t.get("src", j["src"])); src = src if Path(src).is_dir() else j["src"]      # the owner's own copy with its tests, where there is one
+        args = f"{run} --src {src} --tree {tree} --json /work/{a.what}.json " + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
         put(JOBS / f"{name}.json", dict(run=name, of=run, block=j["block"], ps=j["ps"], kv=dict(SIM=args), steps=a.what, prio=a.prio, mem=a.mem or t.get("mem") or (1500 if read else 700 + (gl.stat().st_size >> 10)), src=str(FLOW.parent), added=time.time(), after=[] if read else [run]))
         print(name)
 
@@ -254,7 +267,7 @@ def start(j, first=False):
         top = HOME.parent; m = ["-v", "/usr:/usr:ro", "-v", "/etc/alternatives:/etc/alternatives:ro", "-v", f"{top}:{top}:ro", "-v", f"{work}/src:/proj:ro", "-v", f"{work}:/work"]
         m += ["-v", f"{top}/build/lay_sign/{j['run']}:{top}/build/lay_sign/{j['run']}"]
     (work / "state").write_text("run:quick\n" if first else "run:start\n")
-    r = docker("run", "-d", "--rm", "--name", "lay_" + j["run"], "--memory", f"{int(mem * 1.5)}m", "--memory-swap", f"{int(mem * 1.5)}m",
+    r = docker("run", "-d", "--rm", "--name", "lay_" + j["run"], "--memory", f"{max(1500, int(mem * 1.5))}m", "--memory-swap", f"{max(1500, int(mem * 1.5))}m",      # the picture of a small block needs more than its layout
                "--cpu-shares", str(1024 * share), *m, *sum((["-e", f"{k}={v}"] for k, v in env.items()), []), IMAGE, "bash", "/proj/flow/all.sh")
     if r.returncode: (work / "state").write_text("failed:docker:1\n")
     log(j["run"], "started" if not r.returncode else "not started: " + r.stderr[-300:])

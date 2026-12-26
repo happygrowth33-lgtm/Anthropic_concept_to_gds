@@ -30,7 +30,7 @@ BLOCKS = [
     ("hbf_die_band0", "hbf_die_band", "hbf_die_band_asap7_1000_ODD0_hard_v2", C, "wires between PHY and strips, even channels"),
     ("hbf_die_band1", "hbf_die_band", "hbf_die_band_asap7_1000_ODD1_hard", C, "wires between PHY and strips, odd channels"),
     ("hbf_die_pins", "hbf_die_pins", "hbf_die_pins_asap7_1000_cg_hard", C, "one step of the registers on the way to the vertical connections"),
-    ("hbf_die_aon", "hbf_die_aon", "hbf_die_aon_asap7_5000_cg_hard", C, "all that runs with the reference clock: resets, always-on registers"),
+    ("hbf_die_aon", "hbf_die_aon", "hbf_die_aon_asap7_5000_cg_hard_e1", C, "all that runs with the reference clock: resets, always-on registers"),
     ("hbf_base_die_fdi", "hbf_base_die_fdi", "hbf_base_die_fdi_asap7_900_cg", C, "keeps the link alive while the adapter is reset"),
     ("npu_link_host", "npu_link_host", "npu_link_host_asap7_1000_cg", D, "AXI over UCIe, side of the NPU"),
     ("hbf_sbreg_host", "hbf_sbreg_host", "hbf_sbreg_host_asap7_900_cg", D, "registers over the sideband, side of the NPU"),
@@ -115,6 +115,8 @@ if __name__ == "__main__":
     for b in BLOCKS:
         o = one(*b)
         if judged.get(o["run"]) == "accepted": o["stage"] = "accepted"
+        m = re.search(r"set-up (-[\d.]+) ps at TT", judged.get(o["run"], ""))
+        if m: o["sign_pins_ps"] = float(m[1])                                  # with 200 ps left for the neighbour at every pin
         if o["run"] in quick: o["quick_mhz"], o["mw"] = quick[o["run"]]["mhz"], quick[o["run"]]["mw"]
         out.append(o)
     (HERE / "stages.json").write_text(json.dumps(out, indent=1))

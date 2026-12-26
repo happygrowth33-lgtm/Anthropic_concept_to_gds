@@ -59,6 +59,7 @@ set cut {}; set cells {HB1xp67_ASAP7_75t_R HB2xp67_ASAP7_75t_R HB3xp67_ASAP7_75t
 foreach e $todo {
   lassign $e slack name; set pin [get_pins $name]; set it [sta::sta_to_db_pin $pin]; if {[worst min $pin] >= $want} { continue }
   set net [$it getNet]; set old $net; set room [worst max $pin]
+  foreach o [list $net [$it getInst]] { if {[$o isDoNotTouch]} { $o setDoNotTouch 0 } }        ;# the pairs of a synchronizer are locked; a delay cell between them does no harm
   for {set k 0} {$k < 3} {incr k} {
     incr n; set inst [sta::sta_to_db_inst [insert_buffer -buffer_cell HB1xp67_ASAP7_75t_R -load_pins $pin -buffer_name eco_hold_$n -net_name eco_net_$n]]
     foreach c $cells { $inst swapMaster [[ord::get_db] findMaster $c]; if {[worst min $pin] >= $want} { break } }
@@ -79,7 +80,8 @@ global_route -allow_congestion
 foreach name $cut { if {![llength [[$db_block findNet $name] getGuides]]} { puts "ECO no way for $name"; exit 1 } }
 detailed_route -output_drc /work/eco_drc.rpt -output_maze /work/eco_maze.log -verbose 1 -drc_report_iter_step 5
 set n [detailed_route_num_drvs]; puts "ECO router's violations $n"
-set long 0; foreach net [$db_block getNets] { set wire [$net getWire]; if {$wire ne "NULL"} { incr long [$wire getLength] } }
-set f [open /work/logs/$::env(NODE)/$block/base/5_2_route.json w]          ;# what the sign-off reads of the router's own log
-puts $f "{\"detailedroute__route__drc_errors\": $n, \"detailedroute__route__wirelength\": [expr {$long / $dbu}]}"; close $f
 write_db $r/5_2_route.odb; write_sdc -no_timestamp $r/5_2_route.sdc
+set long 0; set lost 0                                                 ;# some versions hand out the length of a wire as a pointer that Tcl cannot read: all.sh then takes the router's own sum
+foreach net [$db_block getNets] { set wire [$net getWire]; if {$wire ne "NULL"} { if {[catch { incr long [$wire getLength] }]} { set lost 1; break } } }
+set f [open /work/logs/$::env(NODE)/$block/base/5_2_route.json w]          ;# what the sign-off reads of the router's own log
+puts $f "{\"detailedroute__route__drc_errors\": $n, \"detailedroute__route__wirelength\": [expr {$lost ? -1 : $long / $dbu}]}"; close $f

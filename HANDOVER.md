@@ -1,6 +1,6 @@
 # Handover: how to go on with this design
 
-For whoever continues, human or agent. State of 25 December 2026, 23:45 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
+For whoever continues, human or agent. State of 26 December 2026, 00:10 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
 
 **What held the work back was processor time, not open questions.** Everything here was made on 4 processors with 16 GB that layouts and tests shared. A layout got about a third of a processor: 12 hours of computing took 40 hours.
 Most of the steps below only need a bigger machine.
@@ -21,7 +21,7 @@ Most of the steps below only need a bigger machine.
 | Complete flash channel | 35 of 35 tests and 192.0 of 192 GB/s on the frozen files. Only 2 of 62 planted faults have been tried on them, both were caught | [top](docs/handover/top.md) |
 | 16 channels through the real link | **3,509 GB/s of the 3,072 wanted**, lowest channel 215.6 GB/s, no dead link; while 3 channels are reset the other 13 go on with 2,847 GB/s. On today's files, link and adapter real, the flash behind them a stand-in, PHY a model | `results/hbf_die_stack.json`, [die](docs/handover/die.md) |
 | Link start | Found and repaired today: about one start in 120 stayed dead for ever. 1,280 starts since then, none dead. Proven formally for 32 cycles after a reset and short wires only | [link](docs/handover/link.md), [formal](docs/handover/formal.md) |
-| Layouts | **six blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`), six more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
+| Layouts | **ten blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_cmd`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`, `hbf_die_aon`, `hbf_base_die_fdi`, `hbf_sbreg_host`), four more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
 | Whole channel, clock | 795 MHz typical, 538 MHz slow corner: estimate with the real pins of all nine blocks. Two connections between blocks need a register stage each before 1 GHz is possible | [chan](docs/handover/chan.md) |
 | Performance | Whole steps are calculated, no simulation stands beside them. **Heat sets the speed for hours: about 0.6 of 3.07 TB/s per stack** | [docs/step_model.md](docs/step_model.md), [docs/heat.md](docs/heat.md) |
 | Rules | 241 rules compared with RTL, benches, models, documents and layouts; 33 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
@@ -49,10 +49,11 @@ python3 flow/lay.py again hbf_sync_all_asap7_900 --src .        # a run from its
 setsid nohup python3 -u flow/lay.py daemon >> lay/daemon.log 2>&1 &
 python3 flow/lay.py status
 ```
+- The daemon starts **every** run that waits. One alone, without the daemon: `python3 -B -c 'import sys, json; sys.path.insert(0, "flow"); import lay; lay.start(json.loads((lay.JOBS / "<run>.json").read_text()))'`; its progress is in `lay/runs/<run>/state`.
 
 - `lay/jobs/<run>.json` holds the settings of every run; `again <run>` makes it anew from today's circuits. Runs that are macros inside another one (`MACROS` in its job file) come first. Jobs with `.read`, `.check` or `.sim` in the name are made by the queue itself.
 - Reports of all runs so far: `results/layout_runs/<run>/`. LEF and Liberty of the finished blocks: `gds/views/`.
-- **Placed databases** (OpenROAD, one archive per block) are in the separate branch `layout-databases`. They save the first phase, a few minutes to half an hour per block. Its README says how to unpack them.
+- **Placed databases** (OpenROAD, one archive per block) are in the separate branch `layout-databases`. They save the first phase, a few minutes to half an hour per block. Its README says how to unpack them. Tried on 26 December in an empty folder: `attn_trunk` went on from its archive after 20 seconds and was routed without a violation seven minutes later.
 - Paths in the working notes: `$S` or `@ROOT@` is the folder that holds `lay/`; put your own there in the helper scripts (`grep -rl @ROOT@ lay | xargs sed -i "s|@ROOT@|$PWD|g"`).
 
 **Tests** run without Docker: `python tb/quick.py --list`, and `merge/queue.txt` for the long ones. A run has passed when its return code is 0 and the last lines say `FAIL=0` or `failed: none`.
@@ -64,8 +65,8 @@ Costs are measured on this machine in processor minutes (pm) and peak memory, or
 1. **Finish the common set.** `merge/queue.txt` holds 35 runs that have not been repeated on it; 114 stored results that the documents use come from older files (`merge/results/old_rows.md`). First of all
    `python tb/ucie/adapter/run.py link`, then `whole NCH=2` (everything real except PHY and flash dies; never built on the merged set). The run with 16 channels has passed on them (23:26). Repeat the starts of the link with the open core as the other end up to 1,024 (256 are done), then freeze the 49 files of `merge/frozen/die.candidate.md5`.
 2. **Planted faults on the frozen files.** "All tests pass" says little before that: `tb/hbf_top/mutate.py` (62, 60 to 90 pm), `tb/hbf_boot/mutate.py` (76), `tb/hbf_die/mutate.py` (90), `tb/hbf_blk/mutate.py` (75). A fault that is not found means a better test, not a shorter list.
-3. **Layouts of the base die**, about 0.8 to 1.3 pm per 1,000 cells for routing and up to 3 GB each: hbf_mgt, hbf_boot (the tightest, 1,000 MHz), ucie_adapter_wrap, hbf_route, hbf_link_dev and hbf_dat (never routed to the end; give the link 4 GB),
-   the second band, hbf_die_pins, then hbf_rd_core (158,000 cells; look at the congestion after the global routing first, whether it can be routed is open).
+3. **Layouts of the base die**, about 0.8 to 1.3 pm per 1,000 cells for routing and up to 3 GB each: hbf_link_dev, hbf_mgt and hbf_die_pins first: their global routing is done and stored, the detailed routing comes next (give the link 4 GB). Then hbf_boot (the tightest, 1,000 MHz), ucie_adapter_wrap, hbf_route and hbf_dat (its global routing alone took more than 80 minutes here and was stopped),
+   the second band, then hbf_rd_core (158,000 cells; look at the congestion after the global routing first, whether it can be routed is open).
    Notes: [host](docs/handover/host.md), [link](docs/handover/link.md), [write](docs/handover/write.md), [read](docs/handover/read.md), [laydie](docs/handover/laydie.md).
 4. **The channel at 1 GHz.** Build and test the two register stages (`tb_ready` between hbf_blk and hbf_boot, the command handshake between hbf_rd_core and hbf_dat); they change the frozen `hbf_channel.sv`. Then the trial `t6` of the strip, then the strip with nine finished blocks, then the die. [chan](docs/handover/chan.md), section 4.
 5. **Layouts of the NPU.** [npu](docs/handover/npu.md), section 3: repair the hold of the memories in npu_hbm_end and npu_edge_a and the two cells of npu_rd_lane, speed up npu_mid_core (949 MHz in the estimate after its clock tree), then route the cores, the strip and the attention tile.
@@ -94,7 +95,9 @@ rule check without a new kind of marker; voltage drop below 35 mV; and somebody 
 - `hbf_cmd.sv` in its final form has one run in its own bench. Its planted faults ran on the version before.
 - At one broken flit in 30, the last adapter moves 0.37 to 0.40 flits per cycle, the version before it 0.42 to 0.44. The cause is not known. From one in 100 on there is no difference.
 - Everything marked `[mem]` in `rtl/ucie/ucie_adapter_pkg.sv` was written from memory: compare it with the UCIe specification before the adapter meets a foreign one.
-- With reserves of 5 % for spread on the chip and 10 ps, five of the first seven finished blocks miss hold in the fast corner by up to 28 ps.
+- With reserves of 5 % for spread on the chip and 10 ps, seven of the first eleven finished layouts miss hold in the fast corner by up to 28 ps, and hbf_blk and hbf_ecc_dec reach 999 and 960 MHz in the typical one.
+- The rule for the speed of a stack (`stack_bw`) stands as missed although 3.072 TB/s are measured, because one stored row holds a failure that is none: `half_silent` in an older form. Repeat `CASE='\.silent$' python3 tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000` (more than an hour here), take the old row out of `results/hbf_top_tests.json`, then run `rules/` and `ontology/build.py` again.
+- Faults in the layout tools that are known and not repaired: [sign-off](docs/handover/sign.md), points (a) to (g).
 - Nothing was measured on real HBF. Heat, lifetime and whole steps are calculated. Memories are outlines with estimated timing.
 
 ## 7. Questions only the owner can answer

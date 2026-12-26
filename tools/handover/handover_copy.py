@@ -16,6 +16,7 @@ SKIP = re.compile(r"__pycache__|/sim_build/|/obj_dir/|/build/|\.pyc$|\.(odb|spef
 done, out = [], []; T0 = time.time()
 def say(x): print(f"{time.time() - T0:6.0f} s {x}", flush=True)
 def one(a, b, big=1_500_000):
+    if re.fullmatch(r"results/[^/]+\.json|rules/answers|ontology/test_build\.py", str(b)): return      # test results come by the merge, not from the notes
     a, b = Path(a), R / b
     if SKIP.search(str(a)) or not a.is_file() or a.is_symlink(): out.append(f"{a}: kind"); return
     if a.name.endswith(".gds.gz"): big = 25_000_000
@@ -46,7 +47,7 @@ for f in sorted((H / "notes").glob("*.md")):
         if "->" not in l or "<" in l.split("->")[0] or re.search(r"merge/repo/|merge/results/rows|/lay/runs/|rules/ready/", l.split("->")[0]): continue      # done elsewhere: circuits by snapshot2.py, layouts by gds_copy.py
         left, _, right = l.partition("->"); right = re.split(r"[\s`,;(]", right.strip().strip("`"))[0]
         if not right or not left.strip(" -*`").startswith("/"): continue
-        names, folder, found = re.split(r"[,\s]+", left.strip(" -*`")), None, []
+        names, folder, found = re.split(r"[,\s]+(?![^{}]*\})", left.strip(" -*`")), None, []
         for n in names:
             for x in braces(n):
                 if not x or x == "and": continue
@@ -97,7 +98,7 @@ one(S / "pr1/doc/draft.md", "reviews/2026-12-25_answers_to_pull_request_1.md")
 for k in "ABC": (S / f"req/{k}_checked.json").exists() and one(S / f"req/{k}_checked.json", f"reviews/requirements/{k}_checked.json", 3_000_000)
 for f in sorted((S / "roofreview").glob("*_checked.json")): one(f, f"reviews/roofline/{f.name}", 3_000_000)
 for f in ("snapshot2.py", "handover_copy.py", "layrows.py", "links.py", "castidx.py", "edit_merged.py"): (S / "dbg" / f).exists() and one(S / "dbg" / f, f"tools/handover/{f}")
-for f in ("blocks.py", "build.py", "channel.py", "pictures.py", "stages.py", "raster.py"): (Path("@HOME@/block_status") / f).exists() and one(Path("@HOME@/block_status") / f, f"tools/block_status/{f}")
+for f in ("blocks.py", "build.py", "stages.py", "raster.py"): (Path("@HOME@/block_status") / f).exists() and one(Path("@HOME@/block_status") / f, f"tools/block_status/{f}")
 # ---- links, so that lay/flow/lay.py, lay/plan/... and lay/src work in a clone
 for a, b in (("lay/flow", "../flow"), ("lay/plan", "../flow/plan"), ("lay/src", "..")):
     p = R / a; p.parent.mkdir(parents=True, exist_ok=True)

@@ -91,8 +91,9 @@ def plant(rnd, text):
     flops = [m for m in cells if SEQ.match(m[1]) and ".CLK" in m[3]]; clocks = sorted({p[1] for m in flops for p in PIN.findall(m[3]) if p[0] == "CLK"})
     what = rnd.choice(["gate", "gate", "constant", "nets"] + (["clock"] if len(clocks) > 1 else []))
     if what == "gate":
-        m = rnd.choice([m for m in gates if re.match(r"([A-Z0-9]+?)x", m[1]) and re.match(r"([A-Z0-9]+?)x", m[1])[1] in TWINS]); k = re.match(r"([A-Z0-9]+?)x", m[1])[1]; new = f"{TWINS[k]}x1_ASAP7_75t_R"
-        if new[:-12] not in KINDS: new = next(n for n in KINDS_FULL if n.startswith(TWINS[k] + "x") and n.endswith("_R"))
+        kind = lambda m: (re.match(r"([A-Z0-9]+?)x", m[1]) or [0, ""])[1]; twins = TWINS if any(kind(m) in TWINS for m in gates) else {"BUF": "INV"}      # a block of nothing but wires has repeaters only
+        m = rnd.choice([m for m in gates if kind(m) in twins]); k = kind(m); new = f"{twins[k]}x1_ASAP7_75t_R"
+        if new[:-12] not in KINDS: new = next(n for n in KINDS_FULL if n.startswith(twins[k] + "x") and n.endswith("_R"))
         return what, f"{m[2]} {m[1]} -> {new}", text[:m.start(1)] + new + text[m.end(1):]
     if what == "clock":
         m = rnd.choice(flops); p = re.search(r"\.CLK\s*\(\s*([^()]*?)\s*\)", m[3]); other = rnd.choice([c for c in clocks if c != p[1]]); a = m.start(3) + p.start(1); return what, f"{m[2]} CLK {p[1]} -> {other}", text[:a] + other + " " + text[m.start(3) + p.end(1):]

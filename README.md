@@ -69,7 +69,7 @@ All targets and how far they are met are in `ontology/`.
 
 The logic die under the flash dies is being built in RTL after the OCP specification: read path, write path, error correction, block management, registers, start-up, 16 channels.
 [docs/hbf_base_die.md](docs/hbf_base_die.md) explains it, [docs/hbf_spec_coverage.md](docs/hbf_spec_coverage.md) goes through the specification point by point. The RTL is written,
-except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time. Layout: every block of the base die is placed and has its clock tree, six blocks meet all criteria ([docs/layout_state.md](docs/layout_state.md)).
+except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time. Layout: every block of the base die is placed and has its clock tree, ten blocks meet all criteria ([docs/layout_state.md](docs/layout_state.md)).
 
 ![Block diagram of the base die](docs/img/hbf_base_die.png)
 

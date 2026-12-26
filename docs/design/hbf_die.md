@@ -160,7 +160,7 @@ Ports: `clk`, `rst_n`, `cold`; four AXI ports as in `hbf_rd_core` and 3.4; `irq`
 All RAMs of the channel sit in here, as `ram_1r1w` and `hbf_ram_bw`.
 
 ### 3.8 Die level (die)
-`hbf_aon`: reference clock 100 MHz, reset RESETSB_n: registers of table 15 for every channel (l. 2660-2760), voltage list (7.5, l. 3590-3627), "voltages are ready" register, power-up order (7.4, l. 3539-3580), READY, CATTRIP, 2-bit temperature range, STRAP, CHIPID, `tables_ok` of every channel, hand-shake with the 16 clock domains.
+`hbf_aon`: reference clock 200 MHz (100 to 200 MHz are allowed), reset RESETSB_n: registers of table 15 for every channel (l. 2660-2760), voltage list (7.5, l. 3590-3627), "voltages are ready" register, power-up order (7.4, l. 3539-3580), READY, CATTRIP, 2-bit temperature range, STRAP, CHIPID, `tables_ok` of every channel, hand-shake with the 16 clock domains.
 `hbf_rst`: BUCR 00 = PHY + adapter, 01 = and AXI-over-UCIe layer, 10 = whole channel without the tables; RESETBD_n: all channels; reset is released synchronously in every clock domain; filter 100 ns (7.3).
 `hbf_sbreg`: 32/64-bit register requests and completions of the UCIe sideband (5.8, table 14) on the adapter's sideband interface (RDI `cfg` words), target on this side and a small requester for the host side; the interrupt as a vendor message (opcode 10011b) or another way that you find better. The open AXI-over-UCIe core has no path for `irq`.
 `hbf_base_die`: everything together, `NCH` channels (parameter; 16). The existing link is in `rtl/link`, the adapter in `$S/ucie_repo/rtl/ucie` (final soon; use the files from there, do not copy or change them; the PHY files `ucie_logphy*`, `ucie_sideband*`, `ucie_phy_pkg.sv` are not part of this work).

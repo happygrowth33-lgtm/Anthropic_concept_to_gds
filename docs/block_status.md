@@ -1,9 +1,9 @@
 # State of every block
 
-From the package down to the hard macros. State of 25 December 2026, 23:35 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 26 December 2026, 00:10 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
-under slow conditions the blocks laid out so far reach 690 to 841 MHz. [block_status.html](block_status.html) is the same as a page of its own.
+under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
 
 | Block | Module | RTL | Tests | Planted faults found | Layout, 7 nm | What is open |
 |---|---|---|---|---|---|---|
@@ -11,7 +11,7 @@ under slow conditions the blocks laid out so far reach 690 to 841 MHz. [block_st
 | &emsp;**HBF stack ×4** |  |  |  |  |  |  |
 | &emsp;&emsp;**NAND core dies** | nand_model | ➖ model | 🟢 6 of 6 |  | ➖ none | A model on purpose: cell timing, wrong cells, failures |
 | &emsp;&emsp;**Base die** | `hbf_base_die` | 🟢 repaired | 🟡 16 channels pass | 🟡 90 to run | 🟡 frame drawn | All 16 channels together read 3,509 GB/s through the real link on today's circuits; 3,072 are wanted. The flash behind them is a stand-in in this run. A run with everything real has not been built yet |
-| &emsp;&emsp;&emsp;Always-on part, resets, power-up | `hbf_aon` `hbf_rst` `hbf_sbreg` | 🟢 repaired | 🟢 14 of 14 | 🟢 21 of 21 | 🟡 routed | Sideband registers routed without a violation, their checks follow. The planted faults are missing clock crossings |
+| &emsp;&emsp;&emsp;Always-on part, resets, power-up | `hbf_aon` `hbf_rst` `hbf_sbreg` | 🟢 repaired | 🟢 14 of 14 | 🟢 21 of 21 | 🟢 two of three | Accepted: the always-on part, 1.15 GHz where 200 MHz are needed, and the keeper of the link. The sideband registers are routed without a violation, 1.63 GHz; their last proof is open. The planted faults are missing clock crossings |
 | &emsp;&emsp;&emsp;One channel ×16 | `hbf_base_die_ch` | 🟢 frozen | 🟢 35 of 35 | 🟡 2 of 62 so far | 🟡 clock tree | One seed at the small size, also with failing blocks, power cuts and flash dies that do not answer. 795 MHz in the estimate with the real pins of all nine blocks, 538 under slow conditions: two connections between blocks need a register stage each |
 | &emsp;&emsp;&emsp;&emsp;UCIe adapter | `ucie_adapter` | 🟢 final | 🟢 45 of 45 | 🟢 91 of 91 | 🟡 clock tree | Formal proof at full size: no flit lost, doubled or out of order. 1.06 GHz in the estimate, 44 slow edges to repair |
 | &emsp;&emsp;&emsp;&emsp;AXI over UCIe | `hbf_link_dev` | 🟢 repaired | 🟢 36 of 36 | 🟢 50 of 50 | 🟡 in routing | About one start in 120 stayed dead for ever. Repaired at both ends; 1,280 starts since then, none dead. 1.05 GHz in the estimate |
@@ -24,7 +24,7 @@ under slow conditions the blocks laid out so far reach 690 to 841 MHz. [block_st
 | &emsp;&emsp;&emsp;&emsp;Write path | `hbf_wr_core` | 🟢 frozen | 🟢 46 of 46 | 🟢 55 of 55 | 🟡 two of three | Takes 3.48 GB/s of writes per channel; the program time of the flash allows 3.50 |
 | &emsp;&emsp;&emsp;&emsp;&emsp;Control | `hbf_wr_ctl` | 🟢 frozen |  |  | 🟢 1.16 GHz | Accepted, with 13 memories. The hold miss of the version before is repaired |
 | &emsp;&emsp;&emsp;&emsp;&emsp;Waiting pages | `hbf_wr_dir` | 🟢 frozen |  |  | 🟢 1.26 GHz | Accepted |
-| &emsp;&emsp;&emsp;&emsp;&emsp;Data, encoder, command arbiter | `hbf_dat` | 🟢 frozen | 🟢 8 of 8 |  | 🟡 in routing | 98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter |
+| &emsp;&emsp;&emsp;&emsp;&emsp;Data, encoder, command arbiter | `hbf_dat` | 🟢 frozen | 🟢 8 of 8 |  | 🟡 one of two | The only part that talks to the flash dies, hbf_cmd, is accepted with 1.83 GHz. Data and encoder: 98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter |
 | &emsp;&emsp;&emsp;&emsp;Block management | `hbf_blk` | 🟢 frozen | 🟢 28 of 28 | 🟢 73 of 73 | 🟢 1.09 GHz | Accepted: 30,293 cells and 15 memories |
 | &emsp;&emsp;&emsp;&emsp;Registers and error log | `hbf_csr` `hbf_log` | 🟢 frozen | 🟢 63 of 63 | 🟢 117 of 117 | 🟡 in routing | One layout together with heat control (hbf_mgt), 1.20 GHz in the estimate, no violation at this stage |
 | &emsp;&emsp;&emsp;&emsp;Heat control | `hbf_therm` | 🟢 frozen | 🟢 8 of 8 |  | 🟡 with registers | With a model of the stack it settles at 84.5 °C |
@@ -40,7 +40,7 @@ under slow conditions the blocks laid out so far reach 690 to 841 MHz. [block_st
 | &emsp;&emsp;**Expert engine** | `expert_engine` | 🟢 written | 🟢 10 of 10 | ⚪ 24 prepared | 🟡 clock tree | 191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate; npu_hbm_end and npu_edge_a stopped in the clock step because their memories get data too early |
 | &emsp;&emsp;&emsp;Dispatcher, token lists, sums | `npu_disp` `eng_reduce` | 🟢 written | 🟢 pass | ⚪ with engine | 🟡 clock tree | 1.17 and 1.24 GHz in the estimate |
 | &emsp;&emsp;&emsp;Routing, top-k, norm | `router_top4` `block_topk` `norm_rope_unit` | 🟢 written | 🟢 95 of 95 | 🟢 46 of 46 | 🟡 clock tree | 1.10, 1.17 and 0.99 GHz in the estimate. Counts include SwiGLU |
-| &emsp;&emsp;&emsp;SwiGLU lanes | `swiglu_lane` | 🟢 written | 🟢 with routing | 🟢 with routing | 🟡 in routing | 1.12 GHz in the estimate, no violation at this stage |
+| &emsp;&emsp;&emsp;SwiGLU lanes | `swiglu_lane` | 🟢 written | 🟢 with routing | 🟢 with routing | 🟡 routed | First compute block of the NPU that is routed: no violation, 1.12 GHz, 748 MHz under slow conditions. One proof is open |
 | &emsp;&emsp;&emsp;FP4 tile, 16,384 MACs | `mac_tile_fp4` | 🟢 written | 🟢 8 of 8 | 🟢 5 of 5 | 🟡 trial | 0.4 × 3.0 mm. Waits for its group and row |
 | &emsp;&emsp;&emsp;&emsp;Group of 32 rows ×4 | `pe_group_fp4` | 🟢 written |  |  | 🟡 to repeat | The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial |
 | &emsp;&emsp;&emsp;&emsp;&emsp;Row of 128 MACs ×32 | `pe_row_fp4` | 🟢 written |  |  | 🟡 clock tree | The first version was routed: 1,232 MHz, 812 under slow conditions, also in 2 nm. New version with a clean power grid: 1.23 GHz in the estimate, 116 slow edges |

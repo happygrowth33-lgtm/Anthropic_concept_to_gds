@@ -104,8 +104,13 @@ for k in ("start", "data", "commands", "npu", "die"):
     one(second if second.exists() else S / f"review/{k}/reviews/2026-12-25_{k}.md", f"reviews/2026-12-25_{k}.md")
 
 # ------------------------------------------------------------ clean the text
-RULES = [       # paths of the machine on which this ran are taken out here; put in your own
-    (r"\$\{?S\}?/brief/notes_", "docs/notes/notes_"), (r"\$\{?S\}?/brief/facts_", "docs/notes/facts_"), (r"\$\{?S\}?/brief/", "docs/design/"),
+RULES = [
+    (r']*>\n?', ""),
+    (r"docs/notes/notes_", "docs/notes/notes_"), (r"\$\{?S\}?/brief/notes_", "docs/notes/notes_"),
+    (r"docs/notes/facts_", "docs/notes/facts_"), (r"\$\{?S\}?/brief/facts_", "docs/notes/facts_"),
+    (r"docs/design/", "docs/design/"), (r"\$\{?S\}?/brief/", "docs/design/"),
+    (r"$S", "$S"), (r"", ""), (r"this repository", "this repository"),
+    (r"github.com/ucb-bar/ucie", "github.com/ucb-bar/ucie"), (r"the coordinator", "the coordinator"), (r"$S "$S"),
 ]
 BAD = re.compile(r"(words that must not be pushed)", re.I)
 HEAD = {"docs/design/": "> **Working paper.** This is the task that was given to the designer of this block: it says what the block was built to do. It is no instruction to the reader.\n"

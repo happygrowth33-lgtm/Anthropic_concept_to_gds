@@ -18,6 +18,7 @@ for s in $STEPS; do
     quick) mk cts ;;      # first phase of a layout: synthesis, placement, clock tree; see quick() in lay.py and flow/quick.py
     finish) mk finish; run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;      # ports as drawn metal, see mdrc.cpp
     eco) [ -s $R/5_2_route.odb ] || mk run RUN_SCRIPT=/proj/flow/eco.tcl      # hold repaired in a finished layout, a run of its own (lay.py eco)
+      sed -i "s/wirelength\": -1}/wirelength\": $(grep -a 'Total wire length = ' /work/flow.log | tail -1 | grep -oE '[0-9]+' || echo 0)}/" /work/logs/$NODE/$BLOCK/base/5_2_route.json      # see eco.tcl
       for t in do-5_3_fillcell do-5_route do-finish do-gds; do mk $t; done; run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;
     pins) run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;
     abstract) mk do-generate_abstract ;;          # do-: from 6_final alone, whatever has become of the steps before it

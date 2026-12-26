@@ -72,6 +72,8 @@ class Copy:
         if (self.dir / "results/hbf_top_rates.json").exists():
             rows = json.loads((self.dir / "results/hbf_top_rates.json").read_text())
             (self.dir / "results/hbf_top_rates.json").write_text(json.dumps([{k: v for k, v in r.items() if k != "sources"} for r in rows]))
+        if (tests := self.dir / "results/hbf_top_tests.json").exists():                 # a failure that stands there today would hide a planted one
+            tests.write_text(json.dumps({k: v for k, v in json.loads(tests.read_text()).items() if not v.get("failed")}))
         self.touched.clear()
 
     # ------------------------------------------------- ways to do harm
@@ -137,7 +139,7 @@ FAULTS = {
     "B-01": ("wrong = 5 in every row of the streaming run", lambda c: c.rows(GAP, put(wrong=5))),
     "B-02": ("bad = 5 and exact = false in every row", lambda c: c.rows(GAP, put(bad=5, exact=False))),
     "B-03": ("no result was compared", lambda c: c.rows(GAP, put(results=0))),
-    "B-04": ("every test of the complete channel failed", lambda c: c.rows("hbf_top_tests.json", lambda d: json.loads(json.dumps(d).replace("PASS", "FAIL")))),
+    "B-04": ("every test of the complete channel failed", lambda c: c.rows("hbf_top_tests.json", lambda d: {k: v | {"passed": 0, "failed": ["first_start (seed 1)"]} for k, v in d.items()})),
     "B-05": ("the tests of the complete channel are deleted", lambda c: c.gone("hbf_top_tests.json")),
 }
 FAULTS |= {f"B-{6 + i:02}": (f"the misses of {r} are called a reference", every(ids, line("reference", "true"))) for i, (r, ids) in enumerate(MISS.items())}

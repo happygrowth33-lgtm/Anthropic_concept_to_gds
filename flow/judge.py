@@ -88,7 +88,7 @@ def judge(job, notes):
     for t in done:
         if any(f["gate"].startswith("output ") and not f["seen"] for f in t["faults"]): bad.append("tests of the netlist do not react to an inverted output")
         if t["failed"] or t["returncode"] and not t.get("fail_with_the_rtl_too"): bad.append(f"netlist fails {t['failed']} of {t['tests']} tests ({t['test']})")
-    n = notes.get(run, {}); bad += n.get("faults", []); known = n.get("rtl_today", {}); old, still = [], []          # rtl_today {file: md5}: a later text of which somebody has proved that it is still this netlist
+    n = notes.get(run, {}); bad += n.get("faults", []); known = n.get("rtl_today", {}); old, still = [], []          # rtl_today {file: md5}: a later text of which somebody has shown that it is still this netlist, the note says how
     for f, h in json.loads((w / "sources.json").read_text()).items() if (w / "sources.json").exists() else ():
         x = Path(job["src"], f); x = x.read_bytes() if x.exists() else b""; mine = w / "src" / f
         if hashlib.sha256(x).hexdigest() != h and not (mine.exists() and code(x) == code(mine.read_bytes())): (still if known.get(Path(f).name) == hashlib.md5(x).hexdigest()[:8] else old).append(Path(f).name)
@@ -99,7 +99,7 @@ def judge(job, notes):
     if open_: text += " | waits for: " + ", ".join(open_)
     if hints: text += " | remarks: " + "; ".join(hints)
     if old: text += " | RTL changed since: " + " ".join(old)
-    if still: text += " | newer text of " + " ".join(still) + " is still this netlist, proved"
+    if still: text += " | newer text of " + " ".join(still) + " is still this netlist (how that was shown: see the note)"
     text += f" | {f'{float(m[1]):g} x {float(m[2]):g} um, ' if m else ''}{f('cells')} cells, {g('macros', 0)} macros | MHz with pins TT/SS/FF " + "/".join(f(f"fmax_pins_mhz_{k}") if g(f"fmax_pins_mhz_{k}") else f(f"fmax_mhz_{k}") if g(f"fmax_mhz_{k}") else f(f"fmax_{k}") for k in ("TT", "SS", "FF"))
     text += " | hold ps " + "/".join(str(g(f"hold_reg_wns_ps_{k}", "?")) for k in ("TT", "SS", "FF")) + f" | routing {g('route_drc', '?')}"
     if g("out_edges_over_100_ps_TT") is not None: text += f" | outputs with 30 fF: {g('out_edges_over_100_ps_TT'):.0f} edges over 100 ps, the slowest {g('out_edge_worst_ps_TT'):.0f} ps (TT)"

@@ -19,6 +19,7 @@ layout = db.Layout()
 layout.read(gds)
 for cell in layout.cells("*_abstract"):                      # GT3 tie cells: no shapes, only a name tag
     layout.delete_cell(cell.cell_index())
+box = max(layout.top_cells(), key=lambda c: c.bbox().area()).dbbox(); scale = min(scale, 8000 / max(box.width(), box.height()))      # a block of 1.9 mm by 9 um would need gigabytes
 view.show_layout(layout, True)
 view.max_hier()
 view.clear_layers()

@@ -262,7 +262,8 @@ def twins(side, left, bits=2048):
 
 def constants(side, left, bits=2048):
     """Flip-flops that never change: assumed to be 0 or 1, all together, until every one that is left gets what it holds, and its reset agrees."""
-    full = (1 << bits) - 1; fixed = {n: 0 for n in left}
+    full = (1 << bits) - 1; v = side.run([f"{n}._.ff.S" for n in left], lambda net: noise("constant " + net, bits), full)
+    fixed = {n: int(v[f"{n}._.ff.S"] != full) for n in left}                                 # what the reset leaves in it
     for _ in range(len(left) + 2):
         value = lambda net: full * fixed[net[:-7]] if net[:-7] in fixed and net.endswith("._.ff.Q") else noise("constant " + net, bits)
         v = side.run([p for n in fixed for p in pins(n)], value, full); new = {}
