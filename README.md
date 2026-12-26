@@ -45,7 +45,7 @@ cat lay/runs/<run>/state                                                        
 | `hbf_wr_ctl` | accepted | 22,927 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1.tar.xz` | 9.2 |
 | `hbf_dat` | clock tree | 98,004 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4.tar.xz` | 8.7 |
 | `hbf_blk` | accepted | 30,293 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3.tar.xz` | 9.5 |
-| `hbf_mgt` | global routing | 31,568 | ≈ 1,189 | none | `hbf_mgt_asap7_900_cg_hard.tar.xz` | 8.3 |
+| `hbf_mgt` | accepted | 31,568 | 1,204 / 795 | 0 routing violations | `hbf_mgt_asap7_900_cg_hard.tar.xz` | 27.6 |
 | `hbf_boot` | clock tree | 40,379 | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard.tar.xz` | 3.7 |
 | `hbf_cmd` | accepted | 15,546 | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg.tar.xz` | 8.2 |
 | `hbf_sbreg` | accepted | 6,861 | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg.tar.xz` | 4.6 |
