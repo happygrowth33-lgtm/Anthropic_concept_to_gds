@@ -66,7 +66,8 @@ def judge(job, notes):
         if not q: open_.append(f"proof {a} = {b}")
         elif q["equal"] is None and k == "rtl" and notes.get(run, {}).get("rtl_exception"): hints.append(notes[run]["rtl_exception"])          # decided by the coordinator for one block, with conditions
         elif not q["equal"]: bad.append(f"{a} {'differs from' if q['equal'] is False else 'not proved equal to'} {b}: {q['difference'][:160]}")
-        elif not all(f["found"] or f["neutral"] for f in q["faults"]): bad.append(f"proof {a} = {b} misses a planted fault")
+        elif not any(f["found"] for f in q["faults"]) or not all(f["found"] or f["neutral"] for f in q["faults"]): bad.append(f"proof {a} = {b} misses a planted fault, or none was tried")
+        elif str(q.get("decided_by")).startswith("alumacc"): open_.append(f"proof {a} = {b} again: this one ({q['decided_by']}) compares with the RTL after Yosys' pass alumacc, and does not prove that this is still the RTL")          # reports of b243d4a
         else: same[k] = q
     e = lay.drop_of(run)
     if not e: open_.append("voltage drop")
