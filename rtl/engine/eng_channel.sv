@@ -108,10 +108,11 @@ module eng_channel import eng_pkg::*; #(
     logic [3:0][26:0]     ev;                   // {lost, status, page}
     assign r_ready = '1;
     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
-    npu_rd_core #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) u_rd (.lc(dm[39:0]), .wr_v(), .wr(), .wb_v('0), .wb('0), .wr_free('0), .*);
+    npu_rd_core #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) u_rd (.lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .cs(), .wr_v(), .wr(), .wb_v('0), .wb('0), .wr_free('0), .*);
     npu_strip #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG)) u_strip (
         .cfg_i({cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa}), .cfg_o,
-        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(136'(lb)), .dl_v_o(), .dl_d_o(), .dm_o(dm), .clk_f(), .rst_f_n(), .*);
+        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(136'(lb)), .dl_v_o(), .dl_d_o(), .dm_o(dm), .clk_f(), .rst_f_n(),
+        .fw_valid(), .fw_ready(1'b1), .cu_k('0), .cu_d('0), .cu_ready(), .cs(), .*);        // no copies here, see rtl/soc/chan_port.sv
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     a_live: assert property (@(posedge clk) disable iff (!rst_n) ev_fatal == '0);

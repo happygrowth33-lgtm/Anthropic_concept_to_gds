@@ -54,7 +54,7 @@ module tb_flash_end (
         .r_lp_clk_ack(lpca[0]), .r_lp_wake_req(lpwr[0]), .r_pl_wake_ack(plwa[0]), .r_lp_linkerror(lple[0]), .r_pl_trainerror(plte[0]),
         .r_lp_cfg(sd[0]), .r_lp_cfg_vld(sv[0]), .r_pl_cfg_crd(tcr[0]), .r_pl_cfg(td[0]), .r_pl_cfg_vld(tv[0]), .r_lp_cfg_crd(scr[0]), .phy_rst_n,
         .cs_v_i(cs_v), .cs_i(cs), .ca_v_o(ca_v), .ca_o(ca), .irq_o(irq), .cs_v_o(next_v), .cs_o(next_d), .ca_v_i(next_a_v), .ca_i(next_a), .irq_i(next_irq),
-        .l_v, .l_d, .um, .lc);
+        .l_v, .l_d, .um, .lc, .cu_k('0), .cu_d('0));       // no copies here, see tb/soc/dma
     phy_model u_phy (.clk, .sb_rst_n({d_rst_n[0], rst_n}), .mb_rst_n({d_rst_n[1], phy_rst_n}),
         .cfg_lat(cfg_wire), .cfg_trdy_pm('0), .cfg_err, .cfg_sb_lat(16'd100), .cfg_sb_lose('0), .cfg_sb_err('0), .cfg_drop_irq(1'b0), .do_retrain(1'b0),
         .do_linkerror(1'b0), .inj_go(1'b0), .inj_d('0), .inj_n('0), .log_n(), .log_i('0), .log_q(), .n_sb(), .n_flits(), .active(), .state(),

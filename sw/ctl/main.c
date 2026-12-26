@@ -1,0 +1,100 @@
+// main.c: start, commands of the box, what happens after a fault.
+#include "ctl.h"
+u32 now(void) { return cycles(); }
+void feed(void) { WD_FEED = WD_KEY; }
+
+void fail(u32 what, u32 where, u32 value) {
+    u32 was = irq_off();
+    volatile fault_t *f = &box.fault[box.n_faults & 15];
+    f->what = what;
+    f->where = where;
+    f->value = value;
+    f->step = box.step;
+    box.n_faults++;
+    irq_back(was);
+}
+
+// Exceptions, interrupts without a handler and the watchdog end here. The box keeps the reason; start code calls main(1) next.
+void trap(u32 cause, u32 pc, u32 value) {
+    if (cause == 0x8000001Fu) {
+        box.barks++;
+        WD_STATE = 1;
+        fail(E_WATCHDOG, pc, 0);
+    } else fail(E_TRAP, pc, cause);
+    u32 err = SYS_CONF & 1 ? PKT_ERR : 0;
+    if (err) {
+        PKT_ERR = err;
+        fail(E_PKT, value, err);
+    }
+    say_hex("ctl: stopped by cause ", cause);
+    say_hex(" at ", pc);
+    say_hex(" value ", value);
+    say("\n");
+}
+
+void irq_soft(void) __attribute__((interrupt("machine")));
+void irq_soft(void) { SOFT_IRQ = 0; }           // the host rings: only the waking up counts
+
+static void command(void) {
+    u32 c = box.cmd, a[4], r = E_CMD;
+    for (int i = 0; i < 4; i++) a[i] = box.arg[i];
+    box.cmd = CMD_NONE;
+    if (SYS_CONF & 1) {
+        if (c == CMD_PLAY || c == CMD_LOAD || c == CMD_RAW) PKT_WINDOW = a[1];
+        WIN_SYNC = 3;                           // what was read before may be old
+    }
+    switch (c) {
+    case CMD_PLAY: r = play(a[0], a[2], a[3]); break;
+    case CMD_LOAD: box.state = B_LOADS; r = load(a[0], a[2]); break;
+    case CMD_FLASH_UP: r = flash_up(a[0]); break;
+    case CMD_WANT: care_want(a[0], a[1]); r = E_NONE; break;
+    case CMD_RAW: r = play_raw(a[0], a[2]); break;
+    case CMD_RESET: SYS_RESTART = 1; for (;;) { }
+    default: break;
+    }
+    box.result = r;
+    box.done++;
+    box.state = r ? B_FAILED : B_IDLE;
+}
+
+__attribute__((noreturn)) void main(u32 again) {
+    if (!again) {
+        u32 job = box.autorun == BOX_AUTO ? box.cmd : CMD_NONE, a[4];
+        for (int i = 0; i < 4; i++) a[i] = box.arg[i];
+        for (volatile u32 *p = (volatile u32 *)&box; p < (volatile u32 *)(&box + 1); p++) *p = 0;
+        for (int i = 0; i < 4; i++) box.arg[i] = a[i];
+        box.cmd = job;
+        box.version = VERSION;
+        box.magic = BOX_MAGIC;
+        box.state = B_IDLE;
+        say("ctl: ready\n");
+    } else {
+        box.state = B_FAILED;
+        box.result = box.n_faults ? box.fault[(box.n_faults - 1) & 15].what : E_TRAP;
+        box.done++;
+        care_stop();
+    }
+    WD_STATE = 3;
+    TIMECMP_HI = 0xFFFFFFFFu;
+    TIMECMP_LO = TIME_LO;
+    TIMECMP_HI = TIME_HI;
+    if (SYS_CONF & 1) {
+        PKT_WATCH = 0;
+        PKT_ERR = ~0u;
+        WIN_AHEAD = 4;
+        DMA(DMA_IRQ) = 7;
+        csr_set(mie, 1u << (16 + F_EVENT) | 1u << (16 + F_DMA) | 1u << (16 + F_PKT_ERR));
+    }
+    for (u32 s = 0; s < (SYS_CONF >> 4 & 15); s++) PIN_HEAT(s) = 0xE;       // severe heat, CATTRIP, READY fallen
+    UART_IRQ = 1;
+    csr_set(mie, 1u << IRQ_SOFT | 1u << IRQ_TIMER | 1u << IRQ_UART | 1u << (16 + F_HEAT) | 1u << (16 + F_DROP));
+    csr_set(mstatus, 8);
+    for (;;) {
+        feed();
+        console();
+        if (box.cmd) command();
+        u32 was = irq_off();
+        if (!box.cmd) wfi();                    // the timer looks in every millisecond
+        irq_back(was);
+    }
+}

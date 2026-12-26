@@ -1,0 +1,90 @@
+{
+ "about": "Places on both dies with the outlines that the layouts really have, and places for the blocks that have no layout yet. Read by tools/floorplan_check.py, drawn by flow/plan/floor_pictures.py. The drawn plans (npu_die.json, lay/die/out/die.json, channel.json) stay the record of what was planned; the check compares both.",
+ "words": {
+  "layout": "key in tools/block_status/stages.json: the real outline is drawn, w and h here are the room it has",
+  "frame": "outline of a part that is not designed here (PHY, vertical connections)",
+  "new": "block without a layout: mm2 = cells and memories together, each; it needs mm2 / fill of room",
+  "nx dx nd dd": "copies along and across", "mirror": "the same once more in the other half of the compute die, mirrored"
+ },
+ "fill": 0.65,
+ "compute": {
+  "size": [33.0, 26.0], "unit": "mm; x along the 33 mm edge, d down from the edge at the flash stacks",
+  "blocks": [
+   {"name": "HBM4 PHY, near stack", "frame": 1, "x": 0, "d": 3.5, "w": 2.5, "h": 8.0, "mirror": 1},
+   {"name": "HBM4 PHY, far stack", "frame": 1, "x": 0, "d": 14.5, "w": 2.5, "h": 8.0, "mirror": 1},
+   {"name": "UCIe module to the flash", "frame": 1, "x": 5.515224, "d": 0.1, "w": 0.3888, "h": 1.043, "nx": 4, "dx": 0.3888, "mirror": 1},
+   {"name": "UCIe module to the flash", "frame": 1, "x": 8.110224, "d": 0.1, "w": 0.3888, "h": 1.043, "nx": 4, "dx": 0.3888, "mirror": 1},
+   {"name": "UCIe module to the flash", "frame": 1, "x": 10.735224, "d": 0.1, "w": 0.3888, "h": 1.043, "nx": 4, "dx": 0.3888, "mirror": 1},
+   {"name": "UCIe module to the flash", "frame": 1, "x": 13.325224, "d": 0.1, "w": 0.3888, "h": 1.043, "nx": 4, "dx": 0.3888, "mirror": 1},
+   {"name": "channel strip", "layout": "npu_channel", "x": 5.0, "d": 1.443, "w": 0.649728, "h": 7.945392, "nx": 16, "dx": 0.649728, "mirror": 1},
+   {"name": "dispatcher", "layout": "npu_disp", "x": 4.72352, "d": 5.916304, "w": 0.27648, "h": 0.165888, "mirror": 1},
+   {"name": "HBM4 controller, near stack", "layout": "hbm_ctrl_ram", "x": 2.5, "d": 3.5, "w": 0.3456, "h": 0.5616, "nd": 8, "dd": 1.0, "mirror": 1},
+   {"name": "HBM4 controller, far stack", "layout": "hbm_ctrl_ram", "x": 2.5, "d": 14.53, "w": 0.3456, "h": 0.5616, "nd": 8, "dd": 1.275, "mirror": 1},
+   {"name": "attention tile", "layout": "attn_tile", "x": 5.3, "d": 14.53, "w": 1.880928, "h": 1.275, "nx": 4, "dx": 2.18, "nd": 8, "dd": 1.275, "mirror": 1},
+   {"name": "host link, UCIe module", "frame": 1, "x": 16.3056, "d": 0.1, "w": 0.3888, "h": 1.043},
+   {"name": "links to the other die, UCIe modules", "frame": 1, "x": 14.9448, "d": 24.857, "w": 0.3888, "h": 1.043, "nx": 8, "dx": 0.3888}
+  ],
+  "new": [
+   {"id": "dma", "name": "DMA with channel memory", "part": "one below every strip, at its HBM ports", "count": 32, "mm2": 0.01875, "source": "soc.md, section 16: channel heads 0.6 mm2 per die with two memories of 16 KiB; the circuit has 20.8 KiB in nine small ones, its synthesis is still to come",
+    "x": 5.0, "d": 9.388392, "w": 0.649728, "h": 0.048, "nx": 16, "dx": 0.649728, "mirror": 1},
+   {"id": "tile_net", "name": "Mesh router, engine port, general mode, scan and lists of an attention tile", "part": "inside the place of every attention tile: right of the layout and below its head", "count": 64, "mm2": 0.419,
+    "source": "soc.md, section 16: 0.051 + 0.038 + 0.033 + 0.076 + 0.221 mm2",
+    "rects": [{"x": 7.192928, "d": 14.53, "w": 0.287072, "h": 1.275}, {"x": 6.895808, "d": 14.787904, "w": 0.28512, "h": 1.00872}], "nx": 4, "dx": 2.18, "nd": 8, "dd": 1.275, "mirror": 1},
+   {"id": "far_port", "name": "Memory port, far HBM stack", "part": "mesh node, controller and end of the ring link", "count": 16, "mm2": 0.383, "holds": "hbm_ctrl_ram", "source": "soc.md, section 16: node 0.180, end 0.203 mm2 with the controller",
+    "x": 2.5, "d": 14.53, "w": 2.8, "h": 1.275, "nd": 8, "dd": 1.275, "mirror": 1},
+   {"id": "near_end", "name": "Near end at the near HBM stack", "part": "controller, ends of ring link and near link", "count": 16, "mm2": 0.203, "holds": "hbm_ctrl_ram", "source": "soc.md, section 16",
+    "x": 2.5, "d": 3.5, "w": 1.4, "h": 0.96, "nd": 8, "dd": 1.0, "mirror": 1},
+   {"id": "near_node", "name": "Memory port in the mesh, near HBM stack", "part": "mesh node with the near link", "count": 16, "mm2": 0.31, "source": "soc.md, section 16",
+    "x": 14.02, "d": 14.53, "w": 1.38, "h": 1.275, "nd": 8, "dd": 1.275, "mirror": 1},
+   {"id": "vector", "name": "Vector tile", "part": "all eight in the middle row of the mesh", "count": 8, "mm2": 1.56, "source": "soc.md, section 16",
+    "x": 15.4, "d": 14.53, "w": 2.2, "h": 1.275, "nd": 8, "dd": 1.275},
+   {"id": "store", "name": "Activation store with engine adapter", "part": "above the array", "count": 2, "mm2": 1.701, "source": "soc.md, section 16: 3.25 mm2 of memory per die, adapter as in an attention tile",
+    "x": 11.3, "d": 12.78, "w": 2.0, "h": 1.6, "mirror": 1},
+   {"id": "controller", "name": "RISC-V controller", "part": "at the head of the middle row, where its mesh node (0,6) is", "count": 1, "mm2": 0.093, "source": "soc.md, section 13: with 128 KiB RAM and 4 KiB ROM",
+    "x": 16.25, "d": 14.08, "w": 0.5, "h": 0.4},
+   {"id": "bridge", "name": "Bridge to the other compute die", "part": "between the last vector tile and the eight modules", "count": 1, "mm2": 0.1, "source": "soc.md, section 16",
+    "x": 14.9448, "d": 24.73, "w": 3.1104, "h": 0.127},
+   {"id": "host", "name": "Host link, its end on the die", "part": "below its module, between the two FP4 blocks", "count": 1, "mm2": 0.1, "source": "assumed as large as the bridge; no size is given anywhere",
+    "x": 16.0, "d": 1.45, "w": 1.0, "h": 0.4}
+  ]
+ },
+ "mesh": {
+  "about": "links of the mesh over the attention tiles: 5,512 wires on every side of a tile, on two layers above its layout (pitch in um), with columns of repeaters in seams of the tile: how many, and how wide (um) at least",
+  "wires": 5512, "over": {"M8": 0.080, "M9": 0.080}, "seams": {"upright": [4, 3.0], "across": [2, 2.0]}
+ },
+ "base": {
+  "size": [10975.0, 16000.0], "unit": "um; origin in the middle of the die, y up",
+  "new": [
+   {"id": "mcu", "name": "Processor with its memory", "part": "in the right gap of the PHY row, above the bands", "count": 1, "mm2": 0.093, "source": "as large as the controller of the compute die (soc.md, section 13); it has 96 KiB of memory instead of 128, so this is the upper limit",
+    "x": 2160.0, "y": 6130.0, "w": 400.0, "h": 400.0},
+   {"id": "test", "name": "Test port (IEEE 1500, direct access)", "part": "at the lower edge, under its bumps", "count": 1, "mm2": null, "source": "round two, no size yet", "x": 1500.0, "y": -7000.0, "w": 2200.0, "h": 400.0},
+   {"id": "bist", "name": "Self test", "part": "beside the test port; the testers of the memories go into the strips", "count": 1, "mm2": null, "source": "round two, no size yet", "x": 300.0, "y": -7000.0, "w": 1100.0, "h": 400.0}
+  ]
+ },
+ "needs": {
+  "compute": {"npu_channel": 32, "attn_tile": 64, "hbm_ctrl_ram": 32, "npu_disp": 2, "attn_group": 1024, "attn_head": 64, "mac_tile_fp4_core": 64, "npu_act_seg": 256, "npu_rd_lane": 128, "npu_link_host": 32, "ucie_adapter_wrap": 32},
+  "base": {"hbf_base_die_ch": 16, "hbf_die_band0": 4, "hbf_die_band1": 4, "hbf_die_pins": 128, "hbf_die_aon": 1, "hbf_rd_core_c3": 16, "hbf_ecc_dec": 64, "hbf_rd_port": 64, "hbf_rd_dir": 64, "hbf_wr_dir": 16, "ucie_adapter_wrap": 16}
+ },
+ "as_cells": {
+  "hbf_cmd": ["hbf_dat", "its cells stand inside hbf_dat"],
+  "hbf_sbreg": ["hbf_base_die_ch", "its cells stand in the upper band of the channel"],
+  "hbf_base_die_fdi": ["hbf_base_die_ch", "its cells stand in the upper band of the channel, and in npu_link_host"],
+  "hbf_sbreg_host": ["npu_flash_end", "its cells stand in the band below the adapter"],
+  "hbf_sync_all": [null, "test piece, stands nowhere"],
+  "block_topk": [null, "no place: the lists of the attention tile take its job (soc.md, section 9)"],
+  "router_top4": [null, "in the vector tiles, inside router_unit in the present form"],
+  "norm_rope_unit": [null, "three in every vector tile, none of which has a layout: 24"],
+  "router_unit": [null, "in the vector tiles, none of which has a layout: 8"]
+ },
+ "next": [
+  {"blocks": ["npu_act_seg"], "what": "No room for its wires: 104 % of the upright tracks.", "means": "In the upper four segments of a strip 2,048 of the wires that only pass through carry nothing: npu_edge_a ties them to 0 (rtl/npu/npu_edge_a.sv, lines 69 and 70). Without them these four would be about 64 % full. The lower four need both directions. Making them wider is not enough: a strip can have at most 768 µm instead of 650 between the HBM ports and the middle of the die, that is 70 %; the fullest finished block has 47 %. So wires have to leave the segments, over metal 8 and 9 for example."},
+  {"blocks": ["npu_hbm_end", "npu_edge_b", "npu_edge_a", "hbf_dat"], "what": "No room for their wires, or probably none, between their memories.", "means": "New places of the memories, or more height. A strip can grow downwards: 5 mm are free below it, of which the wires to HBM need three fifths. In a channel of the base die the write data can grow downwards by 130 µm."},
+  {"blocks": ["npu_edge_a", "npu_edge_b", "npu_mid_core", "npu_hbm_end", "npu_strip", "npu_flash_end", "npu_channel"], "what": "The DMA changes these seven circuits.", "means": "They start again from the synthesis, with about 140 more narrow wires along the strip. The segments of activations and the FP4 tiles keep their pins."},
+  {"blocks": ["hbf_die_aon", "hbf_die_band0", "hbf_die_band1", "hbf_base_die_ch"], "what": "The processor of the base die hangs between the always-on part and the bands, which touch each other.", "means": "Its wires to the host's registers (704) belong into the always-on part, which is 34 % full; that accepted layout and both bands have to be made again. The memories of the processor go into the gap between the PHYs, 2.1 mm away."},
+  {"blocks": ["attn_tile"], "what": "The links of the mesh go over the tile on metal 8 and 9 (decision of the mesh's designer): they need columns of repeaters.", "means": "The tile has to open four upright seams of 3 µm and two of 2 µm across between its blocks and becomes 1,893 × 1,271 µm; its blocks stay as they are. The places in the pictures (2.18 × 1.275 mm) hold that."}
+ ],
+ "names_in_npu_die": {
+  "about": "the drawn plan gives these parts of a strip other names",
+  "names": {"UCIe adapter": "ucie_adapter_wrap", "AXI over UCIe": "npu_link_host", "flash reader 0": "npu_rd_lane", "A 0": "npu_act_seg", "FP4 tile A": "mac_tile_fp4_core", "edge A": "npu_edge_a", "middle": "npu_mid_core", "edge B": "npu_edge_b"}
+ }
+}

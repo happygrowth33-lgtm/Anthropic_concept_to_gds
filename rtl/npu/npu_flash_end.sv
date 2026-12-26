@@ -45,8 +45,10 @@ module npu_flash_end #(
     // npu_strip, joint [0]
     output logic [3:0]          l_v,
     output logic [3:0][511:0]   l_d,
-    output logic [135:0]        um,             // [3:0] places for orders given back; the rest is free
-    input  wire  [39:0]         lc              // {word taken, order valid, first page, pages of a lane}
+    output logic [135:0]        um,             // {answers for copies 8, places for orders given back 4}; the rest is free
+    input  wire  [39:0]         lc,             // {word taken, order valid, first page, pages of a lane}
+    input  wire  [2:0]          cu_k,           // copies: what goes to the flash, see npu_rd_core
+    input  wire  [127:0]        cu_d
 );
     // FDI
     logic          lp_valid, lp_irdy, lp_stallack, lp_wake_req, lp_clk_ack, lp_rx_active_sts, lp_linkerror;
@@ -88,7 +90,8 @@ module npu_flash_end #(
     logic [3:0]        ev_v;
     logic [3:0][26:0]  ev;
     logic [3:0]        lb;
-    assign um = 136'(lb);
+    logic [7:0]        cs;
+    assign um = 136'({cs, lb});
     always_comb
         for (int p = 0; p < 4; p++) begin
             {wr_a[p], wr_d[p]} = wr[p];

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""The parts of the package simulator against the runs of the circuits: channel with staging and tiles, port of HBM with its controller, expert engine.
+
+    python3 model/sim/check_parts.py            prints every row with its error and writes results/package_sim_parts.json
+
+Nothing is fitted per row. Two values of the port are fitted once to results of tb/hbm: what a change from writes to attention blocks costs on top of the
+turn-around (k_turn), and that a write phase ends with a whole row. The row "settings of then" uses equal phases of 128 pairs, as the controller had them
+when results/hbm_efficiency.json was measured.
+"""
+import json
+import statistics
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from core import ROOT, sim  # noqa: E402
+
+RES = ROOT / "results"
+M4 = dict(pages=[158, 79], grps=[20, 14], words=[504, 360], rows=2)
+V41F = dict(pages=[48, 24], grps=[9, 10], words=[340, 153], rows=2)
+CCDL4 = dict(g_rr=4, g_turn_rw=33 - 2)                                          # reads of one bank group without the longer distance
+OUT = []
+
+
+def add(part, source, what, measured, simulated, unit="GB/s"):
+    OUT.append(dict(part=part, source=source, what=what, unit=unit, measured=measured, simulated=round(simulated, 4), off=round(simulated / measured - 1, 4) if measured else None))
+
+
+def layer_words(m, n):
+    return n * sum(m["pages"]) * 64
+
+
+def rows(name):
+    d = json.loads((RES / name).read_text())
+    return d if isinstance(d, list) else [r for v in d.values() if isinstance(v, list) for r in v]
+
+
+def channel(r, m, **more):
+    n = r["experts"]
+    k = dict(m, ne=n, pins=r.get("res", 0) or 0, layers=r["layers"], att=r["att"] * r["layer_us"], first=r["first"] * r["layer_us"], stage=r["stage"], simple=1, hrate=r["hbm_gbs"], hlat=150,
+             part_slots=r.get("slots") or 64, ring=round(r["ring_mb"] * 1e6 / 256), tr=r["tr_ns"] + r["tr_wl"] + r["tr_blk"] / 50, planes=r["planes"], rows=max(r["tokens"], 1))
+    if r.get("hot"):
+        k.update(hot=r["hot"], lots=r["lots"])
+    if r.get("nil"):
+        k["nil"] = r["nil"]
+    return sim("channel", **{**k, **more})
+
+
+def channels():
+    files = [("m4_ROWS2_HA_W17_gap_a", M4), ("m4_ROWS2_HA_W17_gap_b", M4), ("m4_ROWS2_HA_W17_hbm", M4), ("m4_ROWS2_HA_W17_ring", M4), ("m4_ROWS2_HA_W17_first", M4), ("m4_ROWS2_HA_W17_first_big", M4),
+             ("m4_ROWS2_HA_W17_v41f", V41F), ("m4_ROWS2_HA_W17_res_v41f", V41F), ("m4_ROWS2_HA_W17_res_v41f_half", V41F), ("m4_ROWS2_HA_W18_PART_LG6_slots6", V41F),
+             ("m4_ROWS2_HA_W18_PART_LG7_slots7", V41F), ("m4_ROWS2_HA_W17_skew_a", M4), ("m4_ROWS2_HA_W17_MEM_LG21_3us_seq0", M4), ("m4_ROWS2_HA_W17_MEM_LG21_3us_seq1", M4)]
+    for f, m in files:
+        for r in rows(f + ".json"):
+            more = dict(seq=0) if f.endswith("seq0") else {}
+            if "slots6" in f or "slots7" in f:
+                more["part_slots"] = 64 if "slots6" in f else 128
+            s = channel(r, m, **more)
+            name = f"{r['model']} {r['case']}" + (f" first {r['first']}" if r["first"] else "") + (f" {r['res']} of {r['experts']} experts in HBM" if r.get("res") else "")
+            if "slots" in f:
+                name += f" {more['part_slots']} part slots"
+            if r["tr_ns"] != 2000:
+                name += f" read time {r['tr_ns'] / 1000:g} us" + (", every expert in one piece" if more.get("seq") == 0 else "")
+            add("channel", f, name, r["hbf_gbs"], s["gbs"])
+            if r["staged_share"] > .02:
+                add("channel", f, name + ": part through the ring", r["staged_share"], s["staged"], "of the weights")
+
+
+def with_controller():
+    d = json.loads((RES / "hbm_m4.json").read_text())
+    for key, v in d.items():
+        if "RATE9375" not in key or "try" in key:
+            continue
+        r, h = v["m4"][0], v["hbm"]
+        s = channel(r, M4, simple=0, kload=int(h["k_load"] > 0), share=h["k_share"] / 256, k_seq=h["k_seq"], **(CCDL4 if h["preset"] else {}))
+        name = f"{'fast' if h['preset'] else 'slow'} columns, {r['case'].split('_')[0]}" + (", attention as fast as possible" + (", rows in order" if h["k_seq"] else "") if h["k_load"] else "")
+        name += f", share {h['k_share']}/256" if h["k_share"] else ""
+        add("channel with HBM4 controller", "hbm_m4", name, r["hbf_gbs"], s["gbs"])
+        if h["words_attention"]:
+            add("channel with HBM4 controller", "hbm_m4", name + ": blocks of attention", round(h["words_attention"] * 256 / h["cycles"], 1), s["k_gbs"])
+
+
+def port():
+    d = json.loads((RES / "hbm_efficiency.json").read_text())
+    cases = dict(write_only=dict(w=1), read_only=dict(r=1), write_read_1_1=dict(w=1, r=1), blocks_only=dict(k=32), ring_205=dict(w=.4004, r=.4004), ring_205_blocks=dict(w=.4004, r=.4004, k=32),
+                 ring_205_blocks_share_20=dict(w=.4004, r=.4004, k=32, share=51 / 256), write_205_blocks=dict(w=.8008, k=32), read_205_blocks=dict(r=.8008, k=32), all_as_fast_as_possible=dict(w=1, r=1, k=32))
+    for preset, more in (("9375_slow", {}), ("9375_ccdl4", CCDL4)):
+        for name, k in cases.items():
+            m, s = d[preset][name], sim("port", r_len=128, **k, **more)
+            for what in ("write", "read", "attention"):
+                if m[what]:
+                    add("port, settings of then", "hbm_efficiency", f"{preset[5:]} {name}: {what}", m[what], s[what])
+    for r in json.loads((ROOT / "model/step/hbm_share.json").read_text()):
+        if not r["k_seq"] and r["w_rate"] == 192:
+            s = sim("port", w=.75, k=32, share=r["k_share"] / 256)
+            for what in ("write", "attention"):
+                add("port, settings of today", "model/step/hbm_share", f"write 192, share {r['k_share']}/256: {what}", r[what], s[what])
+
+
+def engine():
+    for r in json.loads((RES / "engine_speed.json").read_text()):
+        if not r["model"] in ("m4", "v41f"):
+            continue
+        m = {**(M4 if r["model"] == "m4" else V41F), "rows": r["rows"]}
+        lay = layer_words(m, r["experts"])
+        got = [sim("channel", **m, ne=r["experts"], layers=r["layers"] + 1, att=r["pause"] * r["layer_us"], first=r["pause"] * r["layer_us"], simple=1, hrate=205, hlat=150, part_slots=r["part_slots"], ring=round(r["ring_layers"] * lay),
+                   channels=r["channels"], tokens=r["tokens"], choices=r["choices"], all_experts=384, seed=s) for s in (1, 2, 3)]
+        us = statistics.mean((g["ends_us"][-1] - g["ends_us"][0]) / (len(g["ends_us"]) - 1) for g in got)
+        name = f"{r['model']} {r['experts']} experts, {r['tokens']} tokens, {r['route']}"
+        add("expert engine", "engine_speed", name + ": time of a layer", r["measured_layer_us"], us, "us")
+        for a, b in (("through_ring", "staged"), ("hbm_gbs", "hbm_gbs"), ("tile_a", "tile_a"), ("tile_b", "tile_b"), ("most_ring_mb", "ring_mb")):
+            add("expert engine", "engine_speed", f"{name}: {a}", r[a], statistics.mean(g[b] for g in got), "GB/s" if a == "hbm_gbs" else "MB" if a == "most_ring_mb" else "of the time" if "tile" in a else "of the weights")
+
+
+if __name__ == "__main__":
+    channels(), with_controller(), port(), engine()
+    for r in OUT:
+        print(f"{r['part'][:30]:30s} {r['source'][:34]:34s} {r['what'][:86]:86s} {r['measured']:9.3f} {r['simulated']:9.3f} {100 * r['off']:+7.1f} % {r['unit']}")
+    for p in dict.fromkeys(r["part"] for r in OUT):
+        e = sorted(abs(r["off"]) for r in OUT if r["part"] == p and r["unit"] in ("GB/s", "us"))
+        print(f"{p}: {len(e)} rates or times, error in the middle {100 * statistics.median(e):.1f} %, nine of ten below {100 * e[min(len(e) - 1, int(.9 * len(e)))]:.1f} %, worst {100 * e[-1]:.1f} %")
+    (RES / "package_sim_parts.json").write_text("[\n" + ",\n".join(" " + json.dumps(r) for r in OUT) + "\n]\n")

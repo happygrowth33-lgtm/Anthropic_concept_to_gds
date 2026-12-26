@@ -97,6 +97,13 @@ module npu_channel import eng_pkg::*; #(
     output logic [GD_W+1:0]     o_index,
     output logic                o_last,
     output logic [7:0][31:0]    o_data,
+    // copies between flash and HBM, see chan_port
+    output logic                fw_valid,       // the word stands at hw_data
+    input  wire                 fw_ready,
+    input  wire  [2:0]          cu_k,
+    input  wire  [127:0]        cu_d,
+    output logic                cu_ready,
+    output logic [7:0]          cs,
     output logic [1:0]          ev_tile
 );
     logic [3:0]        l_v;
@@ -104,7 +111,7 @@ module npu_channel import eng_pkg::*; #(
     logic [135:0]      um;
     logic [327:0]      dm;
     logic              clk_f, rst_f_n;
-    npu_flash_end u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .*);
+    npu_flash_end u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .*);
     npu_strip     u_strip (.ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm), .*);
 endmodule
 `default_nettype wire

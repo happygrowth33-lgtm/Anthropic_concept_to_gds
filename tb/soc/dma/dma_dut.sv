@@ -1,0 +1,162 @@
+// dma_dut: what stands between the two memories in tb_dma: the strip, its readers and chan_port with the DMA.
+//   OLD_STRIP  the strip as it was before the DMA (old.py), it takes no commands
+//   LOCK       both beside each other, the outputs compared in every cycle; the DMA gets no commands
+//   DMA_BEH    no strip, a description of the DMA without any circuit (dma_beh.sv), to check the bench itself
+`default_nettype none
+module dma_dut import eng_pkg::*; #(
+    parameter int PL_LG = 5, BLK_LG = 3, SLOT_LG = 6, ROWS = 4, HA_W = 13, PART_LG = 5
+) (
+    input  wire               clk, rst_n,
+    input  wire               cm_v,
+    input  wire  [1:0]        cm_op,
+    input  wire  [CM_W-1:0]   cm_d,
+    output logic [EV_W-1:0]   ev,
+    input  wire               cp_valid,
+    output logic              cp_ready,
+    input  wire  [75:0]       cp_d,
+    input  wire               win_open,
+    input  wire  [15:0]       win_close_in,
+    input  wire  [7:0]        share,
+    input  wire  [15:0]       cfg_t_prog, cfg_t_erase, cfg_t_read,
+    input  wire  [7:0]        cfg_open,
+    input  wire  [24:0]       cfg_lo, cfg_hi,
+    output logic              dn_valid,
+    output logic [7:0]        dn_tag,
+    output logic [3:0]        dn_err,
+    output logic              er_valid,
+    output logic [21:0]       er_page,
+    output logic [1:0]        er_lane,
+    output logic [3:0]        er_code,
+    input  wire  [HA_W:0]     cfg_ring,
+    input  wire  [1:0][5:0]   cfg_grps, cfg_pad,
+    input  wire  [1:0][6:0]   cfg_units,
+    input  wire  [1:0][15:0]  cfg_pages,
+    output logic [3:0]        ar_valid,
+    input  wire  [3:0]        ar_ready,
+    output logic [3:0][13:0]  ar_id,
+    output logic [3:0][35:0]  ar_addr,
+    output logic [3:0][7:0]   ar_len,
+    output logic [3:0][8:0]   ar_user,
+    input  wire  [3:0]        r_valid,
+    output logic [3:0]        r_ready,
+    input  wire  [3:0][13:0]  r_id,
+    input  wire  [3:0][511:0] r_data,
+    input  wire  [3:0][8:0]   r_user,
+    output logic [3:0]        wr_v,
+    output logic [3:0][128:0] wr,
+    input  wire  [3:0]        wr_fa, wr_fw, b_valid,
+    input  wire  [3:0][25:0]  b,
+    output logic              hw_valid,
+    input  wire               hw_ready,
+    output logic [24:0]       hw_addr,
+    output logic [2047:0]     hw_data,
+    output logic              hr_valid,
+    input  wire               hr_ready,
+    output logic [24:0]       hr_addr,
+    input  wire               hd_valid,
+    input  wire  [2047:0]     hd_data,
+    output logic              st_v,             // a word goes into the staging
+    output logic [2047:0]     st_d,
+    output logic [3:0]        lost_v            // a lane has given a page up
+);
+`ifdef DMA_BEH
+    assign {ev, st_v, st_d, lost_v} = '0;
+    assign r_ready = '1;
+    dma_beh #(.PL_LG(PL_LG), .BLK_LG(BLK_LG)) u_dma (.*);
+`else
+    localparam int NCH = 2, CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
+    logic [CF_W-1:0]   cfg;
+    logic [3:0][1:0]   wr_free;
+    logic [3:0]        l_v, e_v;
+    logic [3:0][511:0] l_d;
+    logic [135:0]      um;
+    logic [327:0]      dm;
+    logic [3:0][26:0]  e;
+    assign cfg     = {cfg_ring, 1'b0, cfg_grps, cfg_units, cfg_pad, cfg_pages, 18'd0, (NQ*XB_W)'(0)};
+    assign r_ready = '1;
+    always_comb for (int p = 0; p < 4; p++) begin
+        lost_v[p]  = e_v[p] && e[p][26];
+        wr_free[p] = {wr_fw[p], wr_fa[p]};
+    end
+    // what the strip has besides, the same for the old and the new one
+`define STRIP_REST .ch_i('0), .ch_o(), .last_i(1'b1), .last_o(), .clk_f(), .rst_f_n(), .cfg_i(cfg), .cfg_o(), \
+        .dn_v_i('0), .dn_row_i('0), .dn_addr_i('0), .dn_data_i('0), .cm_v_i(cm_v), .cm_op_i(cm_op), .cm_d_i(cm_d), .up_v_o(), .up_q_o(), .up_row_o(), .up_addr_o(), .up_data_o(), \
+        .dn_v_o(), .dn_row_o(), .dn_addr_o(), .dn_data_o(), .cm_v_o(), .cm_op_o(), .cm_d_o(), .up_v_i('0), .up_q_i('0), .up_row_i('0), .up_addr_i('0), .up_data_i('0), .ev_i('0), \
+        .pw_valid(), .pw_ready(1'b1), .pw_addr(), .pw_data(), .pr_valid(), .pr_ready(1'b1), .pr_addr(), .pd_valid(1'b0), .pd_data('0), \
+        .o_valid(), .o_ready(1'b1), .o_token(), .o_index(), .o_last(), .o_data(), .ev_tile()
+`ifdef OLD_STRIP
+    logic [3:0]        lb;
+    logic [23:0]       s_hwa, s_hra;
+    assign {hw_addr, hr_addr} = {1'b0, s_hwa, 1'b0, s_hra};
+    assign {cp_ready, dn_valid, dn_tag, dn_err, er_valid, er_page, er_lane, er_code} = '0;
+    assign um = 136'(lb);
+    old_npu_rd_core #(.BANK_LG(PL_LG-2), .SLOT_LG(SLOT_LG)) u_rd (.clk, .rst_n, .lc(dm[39:0]), .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_id, .r_data, .r_user,
+        .l_v, .l_d, .lb, .wr_v, .wr, .wb_v(b_valid), .wb(b), .wr_free, .ev_v(e_v), .ev(e));
+    old_npu_strip #(.NCH(NCH), .ROWS(ROWS), .PART_LG(PART_LG), .HA_W(HA_W)) u_strip (.clk, .rst_n, `STRIP_REST, .ev_o(ev),
+        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
+        .hw_valid, .hw_ready, .hw_addr(s_hwa), .hw_data, .hr_valid, .hr_ready, .hr_addr(s_hra), .hd_valid, .hd_data);
+`else
+    logic              s_hwv, s_hwr, s_hrv, s_hrr, s_hdv, fw_valid, fw_ready, cu_ready;
+    logic [23:0]       s_hwa, s_hra;
+    logic [2047:0]     s_hwd, s_hdd;
+    logic [2:0]        cu_k;
+    logic [127:0]      cu_d;
+    logic [7:0]        cs;
+    logic [3:0]        lb;
+    logic [7:0]        cs_f;
+    assign um = 136'({cs_f, lb});
+    npu_rd_core #(.BANK_LG(PL_LG-2), .SLOT_LG(SLOT_LG)) u_rd (.clk, .rst_n, .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .cs(cs_f), .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
+        .r_valid, .r_id, .r_data, .r_user, .l_v, .l_d, .lb, .wr_v, .wr, .wb_v(b_valid), .wb(b), .wr_free, .ev_v(e_v), .ev(e));
+    npu_strip #(.NCH(NCH), .ROWS(ROWS), .PART_LG(PART_LG), .HA_W(HA_W)) u_strip (.clk, .rst_n, `STRIP_REST, .ev_o(ev),
+        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
+        .hw_valid(s_hwv), .hw_ready(s_hwr), .hw_addr(s_hwa), .hw_data(s_hwd), .hr_valid(s_hrv), .hr_ready(s_hrr), .hr_addr(s_hra), .hd_valid(s_hdv), .hd_data(s_hdd),
+        .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs);
+`ifdef LOCK
+    logic [3:0]        x_l_v, x_lb, x_arv;
+    logic [3:0][511:0] x_l_d;
+    logic [3:0][35:0]  x_ara;
+    logic [3:0][8:0]   x_aru;
+    logic [327:0]      x_dm;
+    logic [EV_W-1:0]   x_ev;
+    logic              x_hwv, x_hrv, x_stv;
+    logic [23:0]       x_hwa, x_hra;
+    logic [2047:0]     x_hwd;
+    int                same = 0;
+    old_npu_rd_core #(.BANK_LG(PL_LG-2), .SLOT_LG(SLOT_LG)) x_rd (.clk, .rst_n, .lc(x_dm[39:0]), .ar_valid(x_arv), .ar_ready, .ar_id(), .ar_addr(x_ara), .ar_len(), .ar_user(x_aru), .r_valid, .r_id, .r_data, .r_user,
+        .l_v(x_l_v), .l_d(x_l_d), .lb(x_lb), .wr_v(), .wr(), .wb_v('0), .wb('0), .wr_free('0), .ev_v(), .ev());
+    old_npu_strip #(.NCH(NCH), .ROWS(ROWS), .PART_LG(PART_LG), .HA_W(HA_W)) x_strip (.clk, .rst_n, `STRIP_REST, .ev_o(x_ev),
+        .ul_v_i(x_l_v), .ul_d_i(x_l_d), .um_i(136'(x_lb)), .dl_v_o(), .dl_d_o(), .dm_o(x_dm),
+        .hw_valid(x_hwv), .hw_ready, .hw_addr(x_hwa), .hw_data(x_hwd), .hr_valid(x_hrv), .hr_ready, .hr_addr(x_hra), .hd_valid, .hd_data);
+    assign x_stv = x_strip.i_go;
+    always @(negedge clk) if (rst_n) begin          // in every cycle the same, at the flash and at the HBM port
+        same++;
+        if ({ar_valid, ev, hw_valid, hr_valid, st_v, wr_v} !== {x_arv, x_ev, x_hwv, x_hrv, x_stv, 4'd0}) $fatal(1, "%0d: a valid bit differs from the old strip", same);
+        for (int p = 0; p < 4; p++) if (ar_valid[p] && {ar_addr[p], ar_user[p]} !== {x_ara[p], x_aru[p]}) $fatal(1, "%0d: an address for the flash differs from the old strip", same);
+        if (hw_valid && {hw_addr, hw_data} !== {1'b0, x_hwa, x_hwd}) $fatal(1, "%0d: a word for HBM differs from the old strip", same);
+        if (hr_valid && hr_addr !== {1'b0, x_hra}) $fatal(1, "%0d: a read of HBM differs from the old strip", same);
+    end
+    final $display("LOCK old and new were the same in %0d cycles", same);
+`endif
+`ifdef NO_PORT                                          // the strip alone, straight at the HBM port
+    assign {hw_valid, hw_addr, hw_data, s_hwr} = {s_hwv, 1'b0, s_hwa, s_hwd, hw_ready};
+    assign {hr_valid, hr_addr, s_hrr}          = {s_hrv, 1'b0, s_hra, hr_ready};
+    assign {s_hdv, s_hdd}                      = {hd_valid, hd_data};
+    assign {fw_ready, cu_k, cu_d}              = {1'b1, 131'd0};
+    assign {cp_ready, dn_valid, dn_tag, dn_err, er_valid, er_page, er_lane, er_code} = '0;
+`else
+    chan_port #(.BLK_LG(BLK_LG), .BANK_LG(PL_LG-2)) u_port (.clk, .rst_n, .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi,
+        .cp_valid, .cp_ready, .cp_d, .win_open, .win_close_in, .share, .dn_valid, .dn_tag, .dn_err, .er_valid, .er_page, .er_lane, .er_code,
+        .s_hw_valid(s_hwv), .s_hw_ready(s_hwr), .s_hw_addr(s_hwa), .s_hw_data(s_hwd), .s_hr_valid(s_hrv), .s_hr_ready(s_hrr), .s_hr_addr(s_hra), .s_hd_valid(s_hdv), .s_hd_data(s_hdd),
+        .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs,
+        .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data);
+`endif
+`endif
+`ifdef OLD_STRIP
+    assign st_v = u_strip.i_go;
+`else
+    assign st_v = u_strip.i_go && !u_strip.u_mid.cg;    // the others are words of copies
+`endif
+    assign st_d = u_strip.by_i;
+`endif
+endmodule
+`default_nettype wire

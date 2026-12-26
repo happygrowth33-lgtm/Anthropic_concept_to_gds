@@ -85,10 +85,18 @@ module npu_mid_core import eng_pkg::*; #(
     // HBM end: words of the ring (their addresses count up from 0 and wrap after 2**HA_W), and requests. A request must wait
     // there for the words that were sent before it.
     output logic                hw_v,
+    output logic                hw_c,           // this word belongs to a copy (chan_dma), not to the ring
     output logic [HR_W-1:0]     hr,
     // store of the down results: four beats of a word to write, or a request; one link, so a request never passes a word
     output logic [RQ_W-1:0]     rq,
     input  wire  [2:0]          credit,         // {hw, hr, rq}
+    // copies between flash and HBM: orders, addresses and data for the flash on their way up from the HBM end, answers on their way down
+    input  wire  [2:0]          cu_k_i,
+    input  wire  [127:0]        cu_d_i,
+    output logic [2:0]          cu_k_o,
+    output logic [127:0]        cu_d_o,
+    input  wire  [7:0]          cs_i,
+    output logic [7:0]          cs_o,
     // sums, in npu_edge_b
     output logic [GD_W:0]       cfg_gd,
     output logic                rd_valid,
@@ -139,15 +147,20 @@ module npu_mid_core import eng_pkg::*; #(
     // ------------------------------------------------------------- weights: what each word is for
     logic       st_rdy, pt_go, i_ready, fc_v;
     logic [3:0] fc_rdy;
-    assign pt_ready = st_rdy && (&fc_rdy);
+    logic       co_v, co_go, fc_c, cg, ch_v, c_go, c_hold, s_load;     // copies: see npu_mid_copy
+    logic [21:0] co_page;
+    logic [2:0] co_n;
+    assign pt_ready = st_rdy && (&fc_rdy) && !co_v;
     assign pt_go    = pt_valid && pt_ready;
+    assign co_go    = co_v && (&fc_rdy);
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) fc_v <= 1'b0;
-        else        fc_v <= pt_go;
-    always_ff @(posedge clk) if (pt_go) fc[FC_W-2:0] <= {pt.page, cfg_pages[pt.kind]};
+        if (!rst_n) {fc_v, fc_c, cs_o} <= '0;
+        else        {fc_v, fc_c, cs_o} <= {pt_go || co_go, co_go, cs_i};
+    always_ff @(posedge clk) if (pt_go || co_go) fc[FC_W-2:0] <= co_v ? {co_page, 16'(co_n) + 16'd1} : {pt.page, cfg_pages[pt.kind]};
     assign fc[FC_W-1] = fc_v;
+    npu_mid_copy u_copy (.clk, .rst_n, .cu_k_i, .cu_d_i, .cu_k_o, .cu_d_o, .co_v, .co_page, .co_n, .co_go, .fc_v, .fc_c, .fc_n(fc[15:0]), .i_go, .cg);
     for (genvar p = 0; p < 4; p++) begin : lane
-        npu_link_tx #(.W(1), .LG(2), .REG(0)) u_fc (.clk, .rst_n, .i_valid(pt_go), .i_ready(fc_rdy[p]), .i_data(1'b0), .v(), .d(), .credit(fc_credit[p]));
+        npu_link_tx #(.W(1), .LG(2), .REG(0)) u_fc (.clk, .rst_n, .i_valid(pt_go || co_go), .i_ready(fc_rdy[p]), .i_data(1'b0), .v(), .d(), .credit(fc_credit[p]));
     end
 
     logic                hw_valid, hw_ready, hr_valid, hr_ready;
@@ -156,7 +169,16 @@ module npu_mid_core import eng_pkg::*; #(
     logic [1:0][5:0]     sg_grp;
     logic [1:0][6:0]     sg_units, sg_tok;
     logic [1:0][XA_W-1:0] sg_x;
-    assign i_go = i_valid && i_ready;
+    // A word of a copy goes the way of a word for the ring, through the same register, and its mark goes with it. As long as it waits there
+    // no other word may move.
+    assign c_hold  = ch_v && !hw_ready;
+    assign c_go    = i_valid && cg && !c_hold && (!hw_valid || hw_ready);
+    assign i_go    = i_valid && i_ready && !cg && !c_hold || c_go;
+    assign hw_load = s_load || c_go;
+    assign hw_c    = ch_v;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n)                 ch_v <= 1'b0;
+        else if (!ch_v || hw_ready) ch_v <= c_go;
     assign by_o = by_i;
     always_comb for (int t = 0; t < 2; t++) sg[t] = {sg_tag[t], sg_grp[t], sg_units[t], sg_x[t], sg_tok[t]};
 `ifdef HARD_MACROS
@@ -169,10 +191,10 @@ module npu_mid_core import eng_pkg::*; #(
         .tk_valid, .tk_ready, .tk_slot(tk.part[PART_LG-1:0]), .tk_tag({tk.kind, tk.q}), .tk_tok(7'(tk.tok)), .tk_x(XA_W'({tk.x, 2'b00})), .tk_last(tk.last),
         .nx_valid(), .nx_slot(),
         .rj_valid, .rj_ready, .rj_tag({rj.kind, rj.q}), .rj_kind(rj.kind), .rj_layer(rj.layer), .rj_addr(rj.addr), .rj_tok(7'(rj.tok)), .rj_x(XA_W'({rj.x, 2'b00})),
-        .i_valid, .i_ready, .ev_part, .hw_valid, .hw_ready, .hw_addr, .hw_load, .hr_valid, .hr_ready, .hr_addr, .hd_valid(hd_v),
+        .i_valid(i_valid && !cg && !c_hold), .i_ready, .ev_part, .hw_valid, .hw_ready, .hw_addr, .hw_load(s_load), .hr_valid, .hr_ready, .hr_addr, .hd_valid(hd_v),
         .sg_valid, .sg_ready, .sg_tag, .sg_grp, .sg_units, .sg_x, .sg_tok, .wa_put(a_put), .wa_room(a_room), .wb_pop, .y_room);
     // The word for HBM stands in the register in npu_edge_b, the link adds none.
-    npu_link_tx #(.W(1), .LG(4), .REG(0)) u_hw (.clk, .rst_n, .i_valid(hw_valid), .i_ready(hw_ready), .i_data(1'b0), .v(hw_v), .d(), .credit(credit[2]));
+    npu_link_tx #(.W(1), .LG(4), .REG(0)) u_hw (.clk, .rst_n, .i_valid(hw_valid || ch_v), .i_ready(hw_ready), .i_data(1'b0), .v(hw_v), .d(), .credit(credit[2]));
     npu_link_tx #(.W(HM_W), .LG(4)) u_hr (.clk, .rst_n, .i_valid(hr_valid), .i_ready(hr_ready), .i_data(hr_addr), .v(hr[HR_W-1]), .d(hr[HR_W-2:0]), .credit(credit[1]));
 
     // ------------------------------------------------------------- results

@@ -25,11 +25,12 @@ module npu_edge_b import eng_pkg::*; #(
     output logic [2047:0]       hw_d,
     input  wire                 hd_v,
     input  wire  [2047:0]       hd_d,
-    output logic [DM_W-1:0]     dm_o,           // {hr, rq, so}: reads of the ring, store of the down results, sums
+    output logic [DM_W-1:0]     dm_o,           // {mark of a copy's word, answers for copies, hr, rq, so}: reads of the ring, store of the down results, sums
     input  wire  [2:0]          cr_i,           // places given back: {hw, hr, rq}
     input  wire                 so_credit,
     input  wire                 pd_v,
     input  wire  [127:0]        pd_d,
+    input  wire  [2:0]          cu_k_i,         // not 0: pd_d is something for a copy instead, see npu_hbm_end
     output logic [3:0]          xw_v_o,
     output logic [3:0][4:0]     xw_row_o,
     output logic [3:0][XA_W-3:0] xw_addr_o,
@@ -54,6 +55,10 @@ module npu_edge_b import eng_pkg::*; #(
     input  wire  [2047:0]       i_data,
     input  wire                 hw_load,
     input  wire                 hw_v_i,
+    input  wire                 hw_c_i,         // it belongs to a copy
+    output logic [2:0]          cu_k_o,
+    output logic [127:0]        cu_d_o,
+    input  wire  [7:0]          cs_i,
     output logic                wb_pop,         // tile B took a word a cycle ago
     output logic                hd_v_o,         // a word came from HBM a cycle ago
     input  wire                 sg_valid_i,
@@ -82,7 +87,9 @@ module npu_edge_b import eng_pkg::*; #(
     logic [HR_W-1:0] hr_o;
     logic [RQ_W-1:0] rq_o;
     logic [SO_W-1:0] so_o;
-    assign dm_o       = DM_W'({hr_o, rq_o, so_o});
+    logic            hw_c_o;
+    logic [7:0]      cs_o;
+    assign dm_o       = {hw_c_o, cs_o, (DM_W-9)'({hr_o, rq_o, so_o})};
     assign seg_groups = 6'd1;
     assign x_gnt      = 1'b1;
     assign t_rst_n    = rst_n;
@@ -97,6 +104,9 @@ module npu_edge_b import eng_pkg::*; #(
             wb_pop <= 1'b0;
             hd_v_o <= 1'b0;
             hw_v_o <= 1'b0;
+            hw_c_o <= 1'b0;
+            cs_o   <= '0;
+            cu_k_o <= '0;
         end else begin
             hr_o   <= hr_i;
             rq_o   <= rq_i;
@@ -105,11 +115,15 @@ module npu_edge_b import eng_pkg::*; #(
             wb_pop <= ev_tile;
             hd_v_o <= hd_v;
             hw_v_o <= hw_v_i;
+            hw_c_o <= hw_c_i;
+            cs_o   <= cs_i;
+            cu_k_o <= cu_k_i;
         end
     always_ff @(posedge clk) begin
         for (int b = 0; b < 4; b++) if (xw_v_i[b]) {xw_row_o[b], xw_addr_o[b], xw_data_o[b]} <= {xw_row_i[b], xw_addr_i[b], xw_data_i[b]};
         if (hw_load) h_d  <= i_data;            // waits here until the far end has a place
         if (hw_v_i)  hw_d <= h_d;
+        if (cu_k_i != '0) cu_d_o <= pd_d;
     end
 
     // The output of the RAM is the word at the tile. Places are given away in weight_stage_ctl, with the request.

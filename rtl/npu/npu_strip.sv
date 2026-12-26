@@ -70,10 +70,17 @@ module npu_strip import eng_pkg::*; #(
     // joint with the flash end, the same wires as between two segments of activations
     input  wire  [3:0]          ul_v_i,         // words from flash, one valid bit per lane
     input  wire  [2047:0]       ul_d_i,
-    input  wire  [UM_W-1:0]     um_i,           // [3:0] places for orders given back by the lanes
-    output logic                dl_v_o,         // nobody writes to flash yet
+    input  wire  [UM_W-1:0]     um_i,           // [3:0] places for orders given back by the lanes, [11:4] answers for copies
+    output logic                dl_v_o,         // free: the writes to flash need only the narrow wires
     output logic [2047:0]       dl_d_o,
-    output logic [DM_W-1:0]     dm_o,           // [39:0] {word taken, order valid, first page, pages of a lane}
+    output logic [DM_W-1:0]     dm_o,           // [39:0] {word taken, order valid, first page, pages of a lane}, [170:40] for copies {data, kind}
+    // copies between flash and HBM, see npu_hbm_end and chan_port
+    output logic                fw_valid,       // the word stands at hw_data
+    input  wire                 fw_ready,
+    input  wire  [2:0]          cu_k,
+    input  wire  [127:0]        cu_d,
+    output logic                cu_ready,
+    output logic [7:0]          cs,
     // HBM and store, see npu_hbm_end
     output logic                hw_valid,
     input  wire                 hw_ready,
@@ -145,7 +152,7 @@ module npu_strip import eng_pkg::*; #(
     npu_spine u_spine (.ck_f(clk_f), .rn_f(rst_f_n), .*);
 
     // ------------------------------------------------------------- both ends
-    logic [3:0]      fc_credit;
+    logic [11:0]     a_um;                      // {answers for copies, places for orders given back}
     assign ul_v[0][NS_] = ul_v_i;
     assign ul_d[0][NS_] = ul_d_i;
     assign um[0][NS_]   = um_i;
@@ -180,6 +187,10 @@ module npu_strip import eng_pkg::*; #(
     end
 
     // ------------------------------------------------------------- middle
+    logic [2:0]    cb_k, cm_k;                  // copies, on their way up: behind npu_edge_b, behind npu_mid_core
+    logic [127:0]  cb_d, cm_d;
+    logic [7:0]    cs_m;                        // and down, behind npu_mid_core
+    logic          hw_mark;
     logic          i_valid, i_go, a_put, a_room, hw_load, hw_go, wb_pop, hd_seen, rd_valid, rd_ready, er_valid, er_ready;
     logic [2047:0] by_i, by_o;
     logic [FC_W-1:0] fc;
@@ -190,21 +201,22 @@ module npu_strip import eng_pkg::*; #(
     rd_t           rd;
     logic [PS_W-1:0] er_addr;                    // what the sums ask of the store
     npu_edge_a `NPU_P((.ROWS(ROWS), .XA_W(XA_W))) u_a (.clk(ck_a), .rst_n(rn_a),
-        .f_v(ul_v[0][0]), .f_d(ul_d[0][0]), .dl_v_o(dl_v[0][0]), .dl_d_o(dl_d[0][0]), .dm_o(dm[0][0]), .um_i(um[0][0][3:0]), .xw_v_o(xw_v[0][0]), .xw_row_o(xw_row[0][0]), .xw_addr_o(xw_addr[0][0]), .xw_data_o(xw_data[0][0]),
+        .f_v(ul_v[0][0]), .f_d(ul_d[0][0]), .dl_v_o(dl_v[0][0]), .dl_d_o(dl_d[0][0]), .dm_o(dm[0][0]), .um_i(um[0][0][11:0]), .xw_v_o(xw_v[0][0]), .xw_row_o(xw_row[0][0]), .xw_addr_o(xw_addr[0][0]), .xw_data_o(xw_data[0][0]),
         .sg_valid_o(sv[0]), .sg_ready_i(sr[0]), .sg_o(sd[0]), .w_valid(w_valid[0]), .w_ready(w_ready[0]), .w_data(w_data[0]), .y_valid(y_valid[0]), .y_side(y_side[0]), .y_data(y_data[0]),
         .s32_i(s32[0]), .cfg_s32(t_s32[0]), .seg_groups(t_groups[0]), .x_gnt(t_gnt[0]), .t_rst_n(t_rst_n[0]),
         .i_valid, .i_go, .i_data(by_i), .a_put, .a_room, .sg_valid_i(sg_valid[0]), .sg_ready_o(sg_ready[0]), .sg_i(sg[0]), .y_room(y_room[0]),
-        .r_valid(rv[0]), .r_ready(rr[0]), .r_side(rs[0]), .r_data(rows[0]), .fc_i(fc), .um_o(fc_credit),
+        .r_valid(rv[0]), .r_ready(rr[0]), .r_side(rs[0]), .r_data(rows[0]), .fc_i(fc), .cu_k_i(cm_k), .cu_d_i(cm_d), .um_o(a_um),
         .xw_v_i(m_xw_v[0]), .xw_row_i(m_xw_row[0]), .xw_addr_i(m_xw_addr[0]), .xw_data_i(m_xw_data[0]), .ev_tile(ev_tile[0]));
     npu_mid_core `NPU_P((.NCH(NCH), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG))) u_mid (
-        .xw_v(m_xw_v), .xw_row(m_xw_row), .xw_addr(m_xw_addr), .xw_data(m_xw_data), .hw_v(hw_go), .hd_v(hd_seen),
+        .xw_v(m_xw_v), .xw_row(m_xw_row), .xw_addr(m_xw_addr), .xw_data(m_xw_data), .hw_v(hw_go), .hw_c(hw_mark), .hd_v(hd_seen),
+        .fc_credit(a_um[3:0]), .cs_i(a_um[11:4]), .cs_o(cs_m), .cu_k_i(cb_k), .cu_d_i(cb_d), .cu_k_o(cm_k), .cu_d_o(cm_d),
         .r_valid(rv), .r_ready(rr), .r_side(rs), .r_data(rows), .pr_valid(er_valid), .pr_ready(er_ready), .pr_addr(er_addr), .clk(ck_m), .rst_n(rn_m), .*);
     npu_edge_b `NPU_P((.ROWS(ROWS), .XA_W(XA_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG))) u_b (.clk(ck_b), .rst_n(rn_b), .cfg_gd,
-        .hw_v_o(dl_v[1][0]), .hw_d(dl_d[1][0]), .hd_v(ul_v[1][0][0]), .hd_d(ul_d[1][0]), .dm_o(dm[1][0]), .cr_i(um[1][0][132:130]), .so_credit(um[1][0][129]), .pd_v(um[1][0][128]), .pd_d(um[1][0][127:0]),
+        .hw_v_o(dl_v[1][0]), .hw_d(dl_d[1][0]), .hd_v(ul_v[1][0][0]), .hd_d(ul_d[1][0]), .dm_o(dm[1][0]), .cr_i(um[1][0][132:130]), .so_credit(um[1][0][129]), .pd_v(um[1][0][128]), .pd_d(um[1][0][127:0]), .cu_k_i(um[1][0][135:133]),
         .xw_v_o(xw_v[1][0]), .xw_row_o(xw_row[1][0]), .xw_addr_o(xw_addr[1][0]), .xw_data_o(xw_data[1][0]),
         .sg_valid_o(sv[1]), .sg_ready_i(sr[1]), .sg_o(sd[1]), .w_valid(w_valid[1]), .w_ready(w_ready[1]), .w_data(w_data[1]), .y_valid(y_valid[1]), .y_side(y_side[1]), .y_data(y_data[1]),
         .s32_i(s32[1]), .cfg_s32(t_s32[1]), .seg_groups(t_groups[1]), .x_gnt(t_gnt[1]), .t_rst_n(t_rst_n[1]),
-        .i_data(by_o), .hw_load, .hw_v_i(hw_go), .wb_pop, .hd_v_o(hd_seen), .sg_valid_i(sg_valid[1]), .sg_ready_o(sg_ready[1]), .sg_i(sg[1]), .y_room(y_room[1]),
+        .i_data(by_o), .hw_load, .hw_v_i(hw_go), .hw_c_i(hw_mark), .cu_k_o(cb_k), .cu_d_o(cb_d), .cs_i(cs_m), .wb_pop, .hd_v_o(hd_seen), .sg_valid_i(sg_valid[1]), .sg_ready_o(sg_ready[1]), .sg_i(sg[1]), .y_room(y_room[1]),
         .r_valid(rv[1]), .r_ready(rr[1]), .r_side(rs[1]), .r_data(rows[1]), .hr_i(hr), .rq_i(rq), .cr_o(credit),
         .xw_v_i(m_xw_v[1]), .xw_row_i(m_xw_row[1]), .xw_addr_i(m_xw_addr[1]), .xw_data_i(m_xw_data[1]), .rd_valid, .rd_ready, .rd, .pr_valid(er_valid), .pr_ready(er_ready), .pr_addr(er_addr), .ev_tile(ev_tile[1]));
 

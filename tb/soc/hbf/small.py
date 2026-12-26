@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""The small benches of the processor in the base die, written in SystemVerilog; no cocotb.
+
+  python tb/soc/hbf/small.py link [--seeds 1-5] [--ops 2000]      serial wires: hbf_mcu_link, 16 x hbf_mcu_ch, registers that answer late, wrongly or never
+  python tb/soc/hbf/small.py mid  [--seeds 1-5] [--ops 400]       hbf_mcu_mid between two hbf_die_aon: registers, download, heat, start and stop of the core
+  python tb/soc/hbf/small.py core [--seeds 1-3]                   the processor with its core, its ROM, two versions of its image and four bad images (prog/)
+  --cdc         synchronisers draw lots (link: always). mid: then without the comparison with today's always-on part, which would draw other ones
+  --build <folder>   default build/soc_hbf; --reuse   do not build again; --rtl <folder>   circuits in place of those of rtl/hbf; --mut <n>   see mutate.py
+  -P NAME=VALUE      parameters of the bench
+  CTL=<folder>       the work copy with rtl/soc/ctl_core.sv and third_party/, if it is another one
+"""
+import argparse
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+SYNC = ["hbf_sync", "hbf_sync_rst", "hbf_sync_iso", "hbf_sync_req"]
+FILES = {"link": ["hbf_mcu_pkg", *SYNC, "hbf_mcu_link", "hbf_mcu_ch"],
+         "mid": ["hbf_die_pkg", "hbf_mcu_pkg", *SYNC, "hbf_sync_bus", "hbf_rst", "hbf_aon", "hbf_die_aon", "hbf_mcu_link", "hbf_mcu_ch", "hbf_mcu_win", "hbf_mcu_fw",
+                 "hbf_mcu_heat", "hbf_mcu_mid"]}
+FILES["core"] = [*FILES["mid"], "hbf_mcu_rom", "hbf_mcu"]
+CTL = Path(os.environ.get("CTL", ROOT))
+QUIET = ["-Wall", "-Wno-fatal", *(f"-Wno-{w}" for w in "ZERODLY TIMESCALEMOD SYNCASYNCNET UNUSEDPARAM DECLFILENAME BLKSEQ PINCONNECTEMPTY PROCASSINIT UNUSEDSIGNAL WIDTHEXPAND WIDTHTRUNC".split())]
+
+
+def build(kind, out, rtl=(), cdc=False, params=(), first=()):
+    """Returns the program. rtl: folders that are looked into before rtl/hbf; first: files in front of all others."""
+    out.mkdir(parents=True, exist_ok=True)
+    top = f"tb_mcu_{kind}"
+    files = [*first, *(next(f for d in [*rtl, ROOT / "rtl/hbf"] if (f := Path(d) / f"{m}.sv").exists()) for m in FILES[kind]), HERE / f"{top}.sv"]
+    if kind == "core":
+        files[len(first):len(first)] = [ROOT / "rtl/ram_1r1w.sv", *core()[0]]
+    cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", "-j", os.environ.get("JOBS", "1"), *QUIET, "--timescale", "1ps/1ps", "--x-assign", "unique", "--x-initial", "unique",
+           *(["-DHBF_CDC_RANDOM"] if cdc or kind == "link" else []), "--top-module", top, "--Mdir", str(out), "-CFLAGS", "-O1 -std=gnu++20 -fcoroutines", "-MAKEFLAGS", "-s",
+           *([*(f"-I{i}" for i in core()[1]), "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN"] if kind == "core" else []), *(f"-G{p}" for p in params), *map(str, files)]
+    with open(out / "build.log", "w") as log:
+        p = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
+    if p.returncode:
+        text = (out / "build.log").read_text()
+        print("\n".join([ln[:300] for ln in text.split("\n") if re.search(r"%Error|error:|undefined", ln)][:20]) or text[-2000:])
+        raise SystemExit(f"{kind}: the build has failed")
+    return out / f"V{top}"
+
+
+def core():
+    """Files of the core and folders of their includes."""
+    lines = [ln.strip() for ln in (CTL / "rtl/soc/ctl.f").read_text().split("\n")]
+    return ([CTL / ln for ln in lines if ln and ln[0] not in "#+/" and "pkt_if" not in ln], [CTL / ln[1:] for ln in lines if ln.startswith("+")])
+
+
+def programs(out, bank=12):
+    """Images for the bench `core`: two versions of the real one, one round of 5,000 cycles, and the bad ones."""
+    spec = importlib.util.spec_from_file_location("fw", ROOT / "sw/hbf/build.py")
+    fw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fw)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, source, version in [("v1", "main.c", 0x10001), ("v2", "main.c", 0x20002), *((f"img_{n}", HERE / f"prog/img_{n}.S", 0x1234) for n in ("hang", "trap", "late", "wild"))]:
+        files = ["crt0.S", source, "common.c"] if name[0] == "v" else [source]
+        b = fw.image(fw.build(files, "image.ld", out / f"{name}.elf", [f"-DIMAGE_VERSION={version:#x}", "-DTICKS=5000"], f"--defsym=BANK={1 << bank}"))
+        assert len(b) <= 1 << bank, name
+        (out / f"{name}.hex").write_text("".join(f"{v:08x}\n" for v in fw.words(b)))
+
+
+def run(prog, seed, ops=None, mut=None, limit=900):
+    """1 if it has passed, and what it has written."""
+    cmd = [str(prog), f"+dir={prog.parent / 'prog'}", f"+verilator+seed+{seed}", "+verilator+rand+reset+2", *([f"+ops={ops}"] if ops else []), *([f"+mut={mut}"] if mut is not None else [])]
+    try:
+        text = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=limit, cwd=prog.parent).stdout
+    except subprocess.TimeoutExpired as e:
+        text = (e.stdout or b"").decode() + "\nno end"
+    return bool(re.search(r"^PASSED", text, re.M)), "\n".join(ln for ln in text.split("\n") if ln and not ln.startswith("- "))
+
+
+def seeds(text):
+    a = [int(x) for x in text.split("-")]
+    return range(a[0], a[-1] + 1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("kind", choices=FILES)
+    ap.add_argument("--seeds", default="1-5")
+    ap.add_argument("--ops", type=int)
+    ap.add_argument("--cdc", action="store_true")
+    ap.add_argument("--build", type=Path, default=Path(os.environ.get("BUILD_ROOT", ROOT / "build/soc_hbf")))
+    ap.add_argument("--reuse", action="store_true")
+    ap.add_argument("--rtl", action="append", default=[])
+    ap.add_argument("--mut", type=int)
+    ap.add_argument("-P", action="append", default=[])
+    ap.add_argument("--lines", type=int, default=14)
+    a = ap.parse_args()
+    out = (a.build / "_".join([a.kind, *(["cdc"] if a.cdc else []), *a.P])).resolve()
+    t = time.time()
+    prog = out / f"Vtb_mcu_{a.kind}" if a.reuse else build(a.kind, out, a.rtl, a.cdc, a.P)
+    if a.kind == "core":
+        programs(out / "prog")
+    print(f"{a.kind}{' with random synchronisers' if a.cdc else ''}: built in {time.time() - t:.0f} s", flush=True)
+    bad = 0
+    for s in seeds(a.seeds):
+        t = time.time()
+        ok, text = run(prog, s, a.ops, a.mut)
+        lines = text.split("\n")
+        bad += not ok
+        print(f"seed {s}: {'passed' if ok else 'FAILED'} ({time.time() - t:.0f} s)\n  " + "\n  ".join(lines[:a.lines] if not ok else lines[-4:]), flush=True)
+    print(f"{a.kind}: seeds {a.seeds}, {'all passed' if not bad else f'{bad} failed'}")
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(main())

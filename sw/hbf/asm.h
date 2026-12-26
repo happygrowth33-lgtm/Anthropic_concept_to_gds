@@ -1,0 +1,1 @@
+#define MCU_BASE 0x30000000

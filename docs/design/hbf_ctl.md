@@ -1,0 +1,128 @@
+# Processor and DMA in the HBF base die: check, decision, processor
+
+Two questions: does the base die need a processor, and does it need a DMA of its own that copies blocks inside the die? **Answer: a small processor yes, for jobs that are slow and
+that no circuit does today; a copy engine no.** "l." = line of the specification's text (OCP HBF 0.7.0), M = measured in simulation, C = calculated, A = assumed.
+
+## 1. For the decision
+1. **No copy engine in the base die.** It would save 0.18 % of the link, 0.35 % of the HBM ports and about 0.5 W of 227 W per stack (C, M4 at full speed), and no time: the 75 us of a program and the 3 ms of an
+   erase are the same whoever brings the data. The specification forbids it by its letter (l. 4958 to 4961) and gives the rewriting to the host (l. 1764 to 1769, 4990 to 4998).
+2. **The DMA of the compute die does the rewriting** (`dma_ch`): it is needed anyway to load models and to store keys and values, it knows the pauses of the NPU, and only the host has a second copy if a page is lost.
+3. **A processor in the base die: yes, one per stack, small.** Seven jobs of the specification have no circuit (table, "nobody"); all of them are slow. The specification takes a "Controller and Firmware engine" for
+   granted (l. 3839 to 3845). It is the core of the compute die without its packet interface, in the reference clock.
+4. **Nothing that the die does today depends on it.** Held in reset for ever, the die is the die of today; it can read every channel, but write only what the host allows; it can raise the heat alarm, never lower it.
+5. What it does not solve: the image is lost with the supply (no way to the flash cells without changing finished blocks), and the port that the specification wants for all this, IEEE 1500, is still missing (round 2, point 10).
+
+## 2. Every job of a processor or a DMA in the base die
+| Job | Who does it today | Demanded (line) | How fast | What it should be |
+|---|---|---|---|---|
+| Read data: find the page, correct, repeat a read | `hbf_rd_core`, `hbf_ecc`, `hbf_route` | yes (690 to 702) | 192 GB/s per channel | **circuit**, never a program |
+| Take in writes, collect 4 KiB, encode, program | `hbf_wr_core`, `hbf_blk` | yes | 3.5 GB/s per channel | circuit |
+| Choose spare blocks, level the wear, retire blocks | `hbf_blk`, `hbf_blk_mem` | yes (1764 to 1769, 4952 to 4963) | per block, while the stream runs | circuit: every write and read asks it |
+| Count reads, say which block has to be written again | `hbf_blk`, map by ADMIN 0x0A | yes (702, 5009 to 5012) | with every read | circuit |
+| **Decide** when to write again, and do it | host (nobody until the DMA of the compute die is there) | host (4990 to 4998, 5053 to 5083) | 0.5 to 5.7 GB/s per stack | host: firmware and DMA of the compute die |
+| Copy a block inside the base die | nobody | **forbidden by the letter** (4958 to 4961) | - | neither (section 3) |
+| Start, load the saved tables, orderly stop, renew the own table blocks | `hbf_boot` | yes (3551 to 3558) | 0.2 s | circuit, exists |
+| Resets, READY, order of the supplies | `hbf_rst`, `hbf_aon` | yes (7.2 to 7.4) | cycles | circuit, exists |
+| Registers, ADMIN, log, interrupt to the host | `hbf_csr`, `hbf_log`, `hbf_sbreg` | yes (5.2, 5.9) | us | circuit, exists |
+| Throttling, shutdown | `hbf_therm` per channel | yes (4.1, 9.2) | ms, must never fail | circuit, exists |
+| **Read the sensors of the core dies** and raise CATTRIP from them | nobody: `tj` is one number from outside | firmware (816 to 818); code 0x15 (4340) | 1 ms | circuit for the maximum (`hbf_mcu_heat`), **processor** for the rest |
+| Notice a sensor that is silent | nobody (round 2, 22) | no | 100 ms | circuit |
+| **Take a new program** | nobody | yes (4436 to 4528) | seconds | circuit for the checks (`hbf_mcu_fw`), **processor** runs it |
+| **Self test by software** | nobody; ADMIN 0x07 is refused | yes (4540 to 4585) | seconds | **processor**; today registers, wires, memories of its own; flash cells need a way through finished blocks |
+| **One view over 16 channels, log across channels** | the host asks 16 sidebands | no | 1 ms | **processor** |
+| Test port IEEE 1500, JTAG, DA | nobody | yes (3836 to 4027) | 100 MHz | circuit in front of the processor: round 2, 10 |
+| Repair of vertical connections | nobody | yes (701, 4349 to 4352) | at the start | processor, once there is a test port and a map of the maker |
+| Retention time of a block, refresh above 105 C | nobody (round 2, 16) | host (4984 to 5012) | hours | host; the processor can tell it (time since the last write is in no register) |
+| Secure erase | `hbf_csr_job` | yes (1582) | s | circuit, exists |
+| Signature of a program | nobody | "might" (4483) | - | left out: CRC-32 only |
+
+Rule behind the last column: what every read or write waits for, and what keeps the die from burning, is a circuit. What happens once per ms or less and changes with the product is a program.
+
+## 3. Copies inside the base die
+**How much.** A block is due after 500,000 reads (RDLIM after a reset), 1,024 pages of 4 KiB: pages to write = 0.205 % of the pages read. Reads per second and step times from `results/whole_step.json`
+(step model, 4 stacks of 16 flash dies). C, `calc_copy.py`; the checker's own calculation gives the same numbers (`tb/soc/hbf/calc.py`).
+
+| Per stack | M4, 8K | M4, 294K | V4.1-Flash, 8K | V4.1-Flash, 294K | 0.8 / 3.4 GB/s of the plan |
+|---|---|---|---|---|---|
+| Reads, TB/s | 2.76 | 2.74 | 2.24 | 2.02 | 0.39 / 1.66 |
+| Write again, GB/s | **5.65** | 5.61 | 4.59 | 4.15 | 0.8 / 3.4 |
+| Link, % of each direction | 0.184 | 0.182 | 0.150 | 0.135 | 0.026 / 0.111 |
+| HBM ports, % (in and out) | 0.35 | 0.35 | 0.29 | 0.26 | 0.05 / 0.21 |
+| Energy of the way over the NPU, W (of 227) | 0.49 | 0.49 | 0.40 | 0.36 | 0.07 / 0.30 |
+| Planes that program or erase, % - **the same whoever copies** | 5.3 | 5.2 | 4.3 | 3.9 | 0.7 / 3.2 |
+| Time for the programs per step, 64 at a time, ms - the same | 14.0 | 14.0 | 2.7 | 2.7 | |
+| Pause at the end of a step, ms | 7.0 | 7.8 | 2.1 | 2.1 | |
+
+The plan's 0.8 to 3.4 GB/s (`soc.md`, R21) are an assumption and too small for reads at full speed: they belong to 0.39 and 1.66 TB/s. With one million reads per block and 256 pages (published values) it is 0.71 GB/s for M4.
+
+**What it would save**: the numbers of rows 3 to 5, nothing else. A page takes 21 ns on the link and 75,000 ns in its plane: one channel's link could feed 3,500 planes, it has 128.
+**What it cannot solve.** A program blocks its plane for 75 us wherever the data come from, and a reader that goes over all planes stands behind it after some 5 us (errata T3). So copies belong into pauses, and only the NPU knows
+those: the window has to be sent over the link in any case. Inside the window the engine would have to read, too: 2 us in front of every 75 us, 2.7 % more; the DMA of the compute die reads the old pages before.
+**What it would cost** (C): 8 pages on their way per channel = 32 KiB = 0.18 mm2 per stack; 64, to fill a window by itself, 1.4 mm2; a second writer beside the host in front of `hbf_channel`, whose layout is under way.
+**What gets worse.** (1) The host writes page 0 of a block that is being copied: the later pages of the copy would be in order for `hbf_blk`, and new and old pages stand mixed and "good". Nothing in the base die can know better.
+(2) A page that cannot be corrected in the middle of a block: only the host has a second copy. (3) Host reads would meet status 0xA for blocks that nobody on the NPU is writing. (4) The known fault NEW-RD-1 (a page that moves
+while its read is repeated is answered as lost) would no longer be under the control of the one who reads.
+
+| | DMA of the compute die | Engine in the base die |
+|---|---|---|
+| Needed for something else | yes: loading 0.5 TB, keys and values, pinned experts | no |
+| Knows the pauses | yes, same die | only if told over the link |
+| Second copy of a lost page | yes, asks the host | no |
+| Specification | "Host is responsible for rewriting the data" | "does not support ... the transfer of active data" |
+| Time for the flash | 75 us per page and plane | the same, + 2 us in the window |
+| Link, HBM, energy | 0.18 %, 0.35 %, 0.5 W | 0 |
+| Page order, races with the host's writes | one writer | two writers |
+
+**Where it would tip.** Programs of 10 us or less (cells with one bit): then copies can reach 7 % of the link; data that have to be refreshed while the NPU is off (512 GiB in 24 h = 6.4 MB/s; today flash without supply is allowed to
+forget, l. 4608 to 4610); an NPU without a DMA. More reads per second or fewer reads per block do **not** tip it: with the link full of reads and every other plane programming all the time, copies are 1.0 % of the link.
+What does help: 128 instead of 64 programs at a time (`hbf_wr_core`, 256 KiB more memory per channel) halves the 14 ms. That is a change of a finished block and helps the DMA of the compute die.
+
+## 4. The processor
+```
+ pins, tj, ts      host (sideband of any channel, always-on offsets 0x280 to 0x2FF)
+      |                     |
+ +----v---------------------v-----------------------------------------------------------+
+ | hbf_mcu_heat   hbf_die_aon <-> hbf_mcu_win -> bands -> strips      (as today, + a word)|
+ |      |                         |        \                                              |
+ | hbf_mcu_mid: registers, start and stop   hbf_mcu_fw: download, checks, which image     |
+ |      |  register bus             |                 |                                   |
+ | ctl_core (Ibex, no pkt_if)  hbf_mcu_link      image 0 | image 1 | data (32 KiB each)   |
+ |  ROM hbf_mcu_rom                 | one wire down, one up per channel                    |
+ +----------------------------------|----------------------------------------------------+
+                                    v   16 x
+ strip: hbf_sbreg --> hbf_mcu_ch --> registers of hbf_channel (hbf_csr)
+```
+One per stack, in the reference clock (100 to 200 MHz), which runs as long as the always-on supply is there. New files, all in `rtl/hbf/`: `hbf_mcu` (top), `hbf_mcu_mid`, `hbf_mcu_link`, `hbf_mcu_ch`, `hbf_mcu_win`,
+`hbf_mcu_fw`, `hbf_mcu_heat`, `hbf_mcu_rom` (made by `sw/hbf/build.py`), `hbf_mcu_pkg`. The core is `rtl/soc/ctl_core.sv` with PKT = 0. **No finished file is changed**: the connections stand in `hbf_mcu_die.patch`
+(`hbf_base_die`, `hbf_base_die_ch`, `hbf_die_band`: 67 lines more, 9 less); `hbf_die_aon` and all macros of the strip stay as they are. Parameter `MCU = 0` of the die leaves everything out.
+
+**Why serial wires.** The registers of a channel stand in its strip, up to 5 mm from the middle, in a clock of their own. A bus of 80 wires per channel through the bands would cost 1,280 wires for 1.7 us less per access;
+nothing here needs that. Frames: `hbf_mcu_pkg`. What a channel samples with the reference clock leaves with the falling edge, what comes from a channel is treated as a level from another clock, as `hbf_die_aon` does it.
+
+### What the host sees (always-on registers of any channel, 0 until the processor is started)
+| Offset | | |
+|---|---|---|
+| 0x280 H_CTL | RW | [0] run, [1] ROM only, [2] write 1: start again, [3] the program may write registers of the channels. After a reset 0; [0] = 1 if STRAP[0] is 1 |
+| 0x284 H_STS | R | [0] runs, [1] the watchdog has bitten since the start, [3:2] last start by 0 reset or H_CTL, 1 host, 2 watchdog, 3 program, [4] a sensor is silent, [5] the program raises CATTRIP, [6] image confirmed, [11:8] starts without confirmation, [15:12] starts by the watchdog, [23:16] state of the program (`SAY_*` in `sw/hbf/hbf.h`), [27:24] STRAP |
+| 0x288 H_CMD, 0x28C H_ARG | RW | command and argument; writing H_CMD rings. 1 ping, 2 read, 3 write a register of the processor's bus, 4 self test, 5 log, 6 heat limits |
+| 0x290 H_ANS, 0x294 H_DATA | R | [31] still under way, [15:0] 1 good, 0x8001 unknown, 0x8002 failed; data |
+| 0x298 H_FWS, 0x29C H_FWD, 0x2A0 H_FWC, 0x2A4 H_FWR | W W W R | download: bytes; word after word; check; result (codes in `hbf_mcu_fw`) |
+| 0x2C0 to 0x2FC | R | 16 words of the program: version, rounds, channels that run or are fatal, heat, interrupts, blocks to rewrite, failed accesses, log, share, self test, errors, lost, last fault |
+
+These offsets are free vendor space of the specification (0x204 to 0x3FF, l. 2677). The register map of the program stands in the header of `hbf_mcu_mid`.
+
+### Start, images, download
+STRAP[0] is !HALT, STRAP[1] BOOT, STRAP[2] FW_DBG, as in the specification's example (l. 801 to 802). **STRAP = 0: the processor stays in reset, the die is the die of today**; the host can start it later with H_CTL[0].
+The ROM (it needs no image) tests the RAM for data, checks the image in use, and jumps to it. Without a good image it stays and answers the commands 1 to 4 itself.
+A new image goes into the memory that is not in use, 32 KiB each. `hbf_mcu_fw`, a circuit, checks length, head and CRC-32 from the memory; only then the image is the one of the next start (l. 4484 to 4492, 4506 to 4508). It works with the
+processor in reset. An image that has started three times without saying CONFIRM is dropped by the ROM; then the other one is used, if it is good, else the ROM.
+A program can write neither its own image nor the other one (STRAP[2] = 1 lets the debugger write the one in use).
+
+### The checker's seven questions
+1. **A channel that is in reset, without clock, or silent.** Off, unknown or still owing an answer: refused at once. No answer: error after LIMIT = 2,048 cycles of the reference clock (10 to 20 us); the late answer is thrown away when it comes. The register bus has no error wire: data are 0, flags in 0x044, address in 0x048. A host's request that meets one of the processor waits for its end, about 20 cycles of lclk; if the registers do not answer at all it waits as long as today (CSR_LIMIT, `hbf_sbreg`).
+2. **Reset of the processor in the middle of an access.** The access goes on to its end without it (always-on reset); the answer is thrown away; the first access after the start waits for that.
+3. **A wild program** cannot write any register of any channel unless the host has set H_CTL[3] (0 after every reset): the write is refused in the middle of the die. "Voltages are ready", resets, ADMIN commands: no way at all, with or without the lock. It can waste the port of the registers (the host waits 20 cycles per access) and can raise the heat alarm, which needs a key in the upper half of the word.
+4. **Heat.** Circuits take the largest of `tj`, the 16 core-die sensors and the program's `lift`; CATTRIP = that of today OR the program's bit. Nothing lowers. A sensor that has spoken once and does not turn its bit within LIFE to 2 x LIFE (50 to 200 ms) is silent: cause for the program and H_STS[4] for the host.
+5. **Download damaged anywhere**, cut short, started twice, checked without data, reset in the middle: the image in use stays; the code says what was wrong. After a loss of the supply no image is good and the ROM runs.
+6. **ROM without an image, straps:** H_STS shows both; with the processor held in reset H_CTL[0] = 0.
+7. **Interrupts.** The rise of every channel's interrupt is kept until the program clears it; the level can be read beside it. Changes of run and fatal the same. The host's command stands until it is answered.

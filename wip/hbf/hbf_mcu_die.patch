@@ -1,0 +1,196 @@
+--- a/rtl/hbf/hbf_die_band.sv
++++ b/rtl/hbf/hbf_die_band.sv
+@@ -34,7 +34,14 @@
+     output rsp_t [FAR-1:0]      m_rsp,
+     output all_t                f_all,
+     output cmd_t [FAR-1:0]      f_cmd,
+-    input  rsp_t [FAR-1:0]      f_rsp
++    input  rsp_t [FAR-1:0]      f_rsp,
++    // wires of the processor of the die (hbf_mcu): one down to every channel, one up from it
++    output logic [1:0]          s_dn,
++    input  wire  [1:0]          s_up,
++    input  wire  [FAR-1:0]      m_dn,
++    output logic [FAR-1:0]      m_up,
++    output logic [FAR-1:0]      f_dn,
++    input  wire  [FAR-1:0]      f_up
+ );
+     assign s_lclk    = p_lclk;
+     assign s_pl_data = p_pl_data;
+@@ -45,6 +52,8 @@
+     assign f_all = m_all;
+     assign f_cmd = {cmd_t'(0), cmd_t'(0), m_cmd[FAR-1:2]};
+     assign m_rsp = {f_rsp[FAR-3:0], ODD != 0 ? {s_rsp[1], s_rsp[0]} : {s_rsp[0], s_rsp[1]}};
++    assign f_dn  = {2'b00, m_dn[FAR-1:2]};
++    assign m_up  = {f_up[FAR-3:0], ODD != 0 ? {s_up[1], s_up[0]} : {s_up[0], s_up[1]}};
+     for (genvar c = 0; c < 2; c++) begin : ch
+         cmd_t cmd;
+         assign cmd           = m_cmd[ODD != 0 ? c : 1 - c];
+@@ -52,6 +61,7 @@
+         assign s_cmd[c]      = cmd[8:0];
+         assign p_mb_rst_n[c] = cmd.phy_mb_rst_n;
+         assign p_sb_rst_n[c] = m_all.sb_rst_n;
++        assign s_dn[c]       = m_dn[ODD != 0 ? c : 1 - c];
+     end
+ endmodule
+ `default_nettype wire
+--- a/rtl/hbf/hbf_base_die_ch.sv
++++ b/rtl/hbf/hbf_base_die_ch.sv
+@@ -73,6 +73,9 @@
+     output logic                            light,
+     output logic                            shutdown,
+     input  wire  [7:0]                      tj,                 // hottest sensor of the stack, 0.5 C per step
++    // wires of the processor of the die (hbf_mcu_link), in refclk; both rest at 0 as long as it is silent
++    input  wire                             mcu_dn,
++    output logic                            mcu_up,
+ 
+     // RDI, in lclk
+     output logic                            r_lp_valid,
+@@ -235,6 +238,9 @@
+ 
+     // ------------------------------------------------------------ flash channel
+     logic             c_irq, ao_valid, ao_ack, ao_we, sb_valid, sb_ack, sb_we, sb_mmio, sb_err;
++    logic             h_valid, h_ack, h_we, h_mmio, h_err;      // the host's requests, from hbf_sbreg; sb_*: those and the processor's
++    logic [19:0]      h_addr;
++    logic [31:0]      h_wdata, h_rdata;
+     logic [11:0]      ao_addr;
+     logic [31:0]      ao_wdata, ao_rdata, sb_wdata, sb_rdata;
+     logic [19:0]      sb_addr;
+@@ -263,10 +269,13 @@
+     hbf_sbreg #(.IRQ_REPEAT(IRQ_REPEAT), .CSR_LIMIT(CSR_LIMIT)) u_sbreg (.clk(lclk), .rst_n(rst_sb_n), .adp_on(l_adp), .ch_on(l_ch),
+         .a_lp_cfg, .a_lp_cfg_vld, .a_pl_cfg_crd, .a_pl_cfg, .a_pl_cfg_vld, .a_lp_cfg_crd,
+         .r_lp_cfg, .r_lp_cfg_vld, .r_pl_cfg_crd, .r_pl_cfg, .r_pl_cfg_vld, .r_lp_cfg_crd,
+-        .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err,
++        .sb_valid(h_valid), .sb_ack(h_ack), .sb_we(h_we), .sb_mmio(h_mmio), .sb_addr(h_addr), .sb_wdata(h_wdata), .sb_rdata(h_rdata), .sb_err(h_err),
+         .ao_valid, .ao_ack, .ao_we, .ao_addr, .ao_wdata, .ao_rdata,
+         .aq_valid(s_valid), .aq_ack(s_done), .aq_we(s_we), .aq_addr(s_addr), .aq_wdata(s_wdata), .aq_rdata(s_rdata),
+         .irq(c_irq), .lk_stat, .ev_bad);
++    hbf_mcu_ch #(.CSR_LIMIT(CSR_LIMIT)) u_mcu (.refclk, .aon_rst_n, .dn(mcu_dn), .up(mcu_up), .lclk, .rst_n(rst_sb_n), .ch_on(l_ch), .irq(c_irq),
++        .h_valid, .h_ack, .h_we, .h_mmio, .h_addr, .h_wdata, .h_rdata, .h_err,
++        .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err);
+     hbf_sync_req #(.QW(1 + 12 + 32), .AW(32)) u_aq (
+         .s_clk(lclk), .s_rst_n(rst_sb_n), .s_valid(s_valid), .s_q({s_we, s_addr, s_wdata}), .s_done(s_done), .s_a(s_rdata),
+         .d_clk(refclk), .d_rst_n(aon_rst_n), .d_valid(aq_valid), .d_q({aq_we, aq_addr, aq_wdata}), .d_ack(aq_ack), .d_a(aq_rdata));
+--- a/rtl/hbf/hbf_base_die.sv
++++ b/rtl/hbf/hbf_base_die.sv
+@@ -10,6 +10,7 @@
+ //   hbf_die_band     1 x for two channels: the wires from the PHYs to the strips, and those of the always-on part
+ //   hbf_base_die_ch  16 x, the strip below a PHY; without the registers on the way to the core dies (STAGES = 0)
+ //   hbf_die_chain    these registers, 2 x STAGES macros hbf_die_pins per channel, down to the field of vertical connections
++//   hbf_mcu          1 x, the processor (MCU = 1): between hbf_die_aon and the bands, one wire down to every channel and one up
+ // Channels are counted from left to right, seen from above.
+ `default_nettype none
+ module hbf_base_die
+@@ -34,13 +35,18 @@
+     parameter int SB_LIMIT   = 8_000_000,
+     parameter int T_ANSWER   = 400,                     // hbf_rst
+     parameter int T_DRAIN    = 1_000_000,
+-    parameter int BOOT_LIMIT = 40_000_000               // hbf_aon
++    parameter int BOOT_LIMIT = 40_000_000,              // hbf_aon
++    parameter bit MCU        = 1'b1,                    // 0: without the processor
++    parameter int NTS        = 16,                      // hbf_mcu: sensors of the core dies
++    parameter int BANK_LG    = 15,
++    parameter int WD_START   = 1 << 22,
++    parameter int LIFE       = 10_000_000
+ ) (
+     // pins of the stack (table 6)
+     input  wire                             refclk,             // 100 to 200 MHz
+     input  wire                             resetsb_n,
+     input  wire                             resetbd_n,
+-    input  wire  [3:0]                      strap,              // sampled and readable, no other effect
++    input  wire  [3:0]                      strap,              // sampled and readable; for the processor [0] !HALT, [1] BOOT, [2] FW_DBG
+     input  wire  [2:0]                      chipid,
+     output logic                            ready,
+     output logic                            cattrip,
+@@ -54,6 +60,18 @@
+                                                                 // compute die. At the far edge it is some 20 C colder (calculated,
+                                                                 // model/heat.py)
+     output logic [1:0]                      temp_range,         // 0 normal, 1 light throttling, 2 severe, 3 shutdown
++    input  wire  [NTS-1:0][9:0]             ts,                 // one sensor per core die: {turns with every new value, valid, 0.5 C per step};
++                                                                // 0 where there is none. The hottest one counts like tj
++    // debugger and console of the processor (DA port of the test pads)
++    input  wire                             test_en,
++    input  wire                             tck,
++    input  wire                             tms,
++    input  wire                             trst_n,
++    input  wire                             tdi,
++    output logic                            tdo,
++    output logic                            tdo_oe,
++    input  wire                             uart_rx,
++    output logic                            uart_tx,
+ 
+     // PHYs: RDI of every channel in its lclk
+     output logic                            phy_sb_rst_n,       // from flip-flops in refclk
+@@ -109,12 +127,26 @@
+     // ------------------------------------------------------------ always-on part, in refclk
+     localparam int LEFT = NCH / 2;                      // channels to the left of the middle of the die
+     localparam int FAR  = 8;                            // positions on a side, counted from the middle
+-    all_t [1:0]          a_all;                         // [0] to the left, [1] to the right
++    all_t [1:0]          a_all, b_all;                  // [0] to the left, [1] to the right; b_all: behind the processor's words for the host
++    logic [7:0]          a_tj;
++    logic                a_cattrip;
++    logic [1:0][FAR-1:0] a_dn, a_up;
+     cmd_t [1:0][FAR-1:0] a_cmd;
+     rsp_t [1:0][FAR-1:0] a_rsp;
+     hbf_die_aon #(.NCH(NCH), .LEFT(LEFT), .FAR(FAR), .T_ANSWER(T_ANSWER), .T_DRAIN(T_DRAIN), .BOOT_LIMIT(BOOT_LIMIT)) u_aon (
+-        .clk(refclk), .por_n, .vdd_ok, .resetsb_n, .resetbd_n, .strap, .chipid, .tj, .ready, .cattrip, .temp_range,
++        .clk(refclk), .por_n, .vdd_ok, .resetsb_n, .resetbd_n, .strap, .chipid, .tj(a_tj), .ready, .cattrip(a_cattrip), .temp_range,
+         .l_all(a_all[0]), .l_cmd(a_cmd[0]), .l_rsp(a_rsp[0]), .r_all(a_all[1]), .r_cmd(a_cmd[1]), .r_rsp(a_rsp[1]));
++
++    // ------------------------------------------------------------ processor
++    if (MCU) begin : mcu
++        hbf_mcu #(.NCH(NCH), .LEFT(LEFT), .FAR(FAR), .NTS(NTS), .BANK_LG(BANK_LG), .WD_START(WD_START), .LIFE(LIFE)) u_mcu (.refclk, .por_n, .vdd_ok, .strap,
++            .tj, .tj_aon(a_tj), .ts, .ready, .cattrip_aon(a_cattrip), .cattrip, .temp_range, .a_all, .b_all, .a_cmd, .b_rsp(a_rsp), .b_dn(a_dn), .b_up(a_up),
++            .test_en, .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe, .uart_rx, .uart_tx);
++    end else begin : no_mcu
++        assign {a_tj, cattrip, b_all}     = {tj, a_cattrip, a_all};
++        assign {a_dn, tdo, tdo_oe}        = '0;
++        assign uart_tx                    = 1'b1;
++    end
+ 
+     // ------------------------------------------------------------ channels
+     logic [NCH-1:0] sb_rst_n;                           // the same signal for all, at the PHY of each channel
+@@ -125,9 +157,13 @@
+         all_t [M:0]          all;
+         cmd_t [M:0][FAR-1:0] cmd;
+         rsp_t [M:0][FAR-1:0] rsp;
+-        assign {all[0], cmd[0]} = {a_all[s], a_cmd[s]};
++        logic [M:0][FAR-1:0] dn, up;
++        assign {all[0], cmd[0]} = {b_all[s], a_cmd[s]};
+         assign a_rsp[s] = rsp[0];
+         assign rsp[M]   = '0;
++        assign dn[0]    = a_dn[s];
++        assign a_up[s]  = up[0];
++        assign up[M]    = '0;
+         for (genvar m = 0; m < M; m++) begin : pair
+             logic [1:0]         s_lclk, p_lclk, p_mb, p_sb;
+             logic [1:0][2047:0] p_pld, s_pld, p_lpd, s_lpd;
+@@ -136,9 +172,11 @@
+             all_t [1:0]         s_all;
+             logic [1:0][8:0]    s_cmd;
+             rsp_t [1:0]         s_rsp;
++            logic [1:0]         s_dn, s_up;
+             hbf_die_band #(.ODD(m % 2), .FAR(FAR)) u_band (.p_lclk, .s_lclk, .p_pl_data(p_pld), .s_pl_data(s_pld), .p_pl, .s_pl, .s_lp_data(s_lpd),
+                 .p_lp_data(p_lpd), .s_lp, .p_lp, .p_sb_rst_n(p_sb), .p_mb_rst_n(p_mb), .s_all, .s_cmd, .s_rsp,
+-                .m_all(all[m]), .m_cmd(cmd[m]), .m_rsp(rsp[m]), .f_all(all[m+1]), .f_cmd(cmd[m+1]), .f_rsp(rsp[m+1]));
++                .m_all(all[m]), .m_cmd(cmd[m]), .m_rsp(rsp[m]), .f_all(all[m+1]), .f_cmd(cmd[m+1]), .f_rsp(rsp[m+1]),
++                .s_dn, .s_up, .m_dn(dn[m]), .m_up(up[m]), .f_dn(dn[m+1]), .f_up(up[m+1]));
+             for (genvar j = 0; j < 2; j++) begin : strip
+                 localparam int K = 2 * m + (m % 2 == 0 ? 1 - j : j);                // position from the middle
+                 localparam int C = s == 0 ? LEFT - 1 - K : LEFT + K;
+@@ -174,6 +212,7 @@
+                         .aq_valid(s_rsp[j].aq_valid), .aq_we(s_rsp[j].aq_we), .aq_addr(s_rsp[j].aq_addr), .aq_wdata(s_rsp[j].aq_wdata),
+                         .aq_rdata(s_all[j].aq_rdata), .run(s_rsp[j].run), .fatal(s_rsp[j].fatal), .stopped(s_rsp[j].stopped), .tables_ok(s_rsp[j].tables_ok),
+                         .awake(s_rsp[j].awake), .cattrip(s_rsp[j].cattrip), .light(s_rsp[j].light), .shutdown(s_rsp[j].shutdown), .tj(s_all[j].tj),
++                        .mcu_dn(s_dn[j]), .mcu_up(s_up[j]),
+                         .r_lp_valid(s_lp[j].valid), .r_lp_irdy(s_lp[j].irdy), .r_lp_data(s_lpd[j]), .r_pl_trdy(s_pl[j].trdy),
+                         .r_pl_valid(s_pl[j].valid), .r_pl_data(s_pld[j]), .r_pl_error(s_pl[j].error),
+                         .r_lp_state_req(s_lp[j].state_req), .r_pl_state_sts(s_pl[j].state_sts),
+@@ -197,7 +236,7 @@
+                         .nd_valid(nd_valid[C]), .nd_plane(nd_plane[C]), .nd_beat(nd_beat[C]), .nd_free(nd_free[C]), .nq_valid(nq_valid[C]), .nq_data(nq_data[C]),
+                         .ni_valid(ni_valid[C]), .ni_plane(ni_plane[C]), .ni_beat(ni_beat[C]), .ni_data(ni_data[C]));
+                 end else begin : none                   // only in tests with an odd number of channels
+-                    assign {p_lclk[j], p_pld[j], p_pl[j], s_lpd[j], s_lp[j], s_rsp[j]} = '0;
++                    assign {p_lclk[j], p_pld[j], p_pl[j], s_lpd[j], s_lp[j], s_rsp[j], s_up[j]} = '0;
+                 end
+             end
+         end

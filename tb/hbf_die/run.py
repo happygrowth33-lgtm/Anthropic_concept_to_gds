@@ -7,11 +7,13 @@
   python tb/hbf_die/run.py func  NCH=3        function, with small stand-ins for the link core and the flash channel
   python tb/hbf_die/run.py link  NCH=2        what needs the real link core (rtl/link and the open core below it)
   python tb/hbf_die/run.py stack NCH=16       the same parts, all channels at once; channel and NPU end are compiled once each
-  python tb/hbf_die/run.py npu   NCH=2        like stack, but at the NPU side stands the compute die's own end of the link (npu_host) and not the open core
+  python tb/hbf_die/run.py npu   NCH=2        like stack, but at the NPU side stands the compute die's own end of the link (npu_host) and not the open core;
+                                              TESTCASE=test_stack with NCH=16: all channels at once, with the real link ends of both dies
   python tb/hbf_die/run.py real  NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
                                               the real flash channel and a model of the core dies, only the link core is a stand-in
-  python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
-                                              every part is the real one except PHYs and core dies; compiled like stack
+  python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4
+                                              every part is the real one except PHYs and core dies; compiled like stack. STAGES: the registers on the way
+                                              to the core dies, 4 on the die and none if it is left out
   python tb/hbf_die/run.py lint NCH=2         lint of the complete die, with the real flash channel; warnings about files of the die level count
   python tb/hbf_die/run.py list               names of the tests
   python tb/hbf_die/run.py check              do the kept results belong to the sources and tests as they are now?
@@ -56,7 +58,7 @@ LINK = Path(os.environ.get("LINK", ROOT))
 AOU = ROOT / "third_party/tt-oca-harness-aou/RTL"
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 MODULE = {"rst": ["test_rst"], "review": ["test_review_rst"], "parts": ["test_parts"], "func": ["test_die"], "link": ["test_die_link"],
-          "stack": ["test_die_stack", "test_die_link"], "npu": ["test_die_link"], "real": ["test_die_real"], "whole": ["test_die_whole"]}
+          "stack": ["test_die_stack", "test_die_link"], "npu": ["test_die_stack", "test_die_link"], "real": ["test_die_real"], "whole": ["test_die_whole"]}
 TOP = {"rst": "tb_rst", "review": "review_rst", "parts": "tb_parts"}         # all others: tb_die
 BLOCKS = ["hbf_base_die_ch", "npu_end"]                 # used NCH times,
 HIER = ("stack", "npu", "whole")                        # in these each of them is compiled once

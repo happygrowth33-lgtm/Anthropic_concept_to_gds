@@ -18,7 +18,7 @@ AOU = LINK / "third_party/tt-oca-harness-aou/RTL"
 TOP = "tb_flash_end"
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME", "-Wno-SYNCASYNCNET"]
 HBF = ["pkg", "mgt_pkg", "csr_pkg", "sbreg_pkg", "sync", "sync_iso", "sync_req", "sync_bus", "sbreg_mux", "sbreg_host", "sbreg", "base_die_fdi"]
-NPU = ["npu_link_tx", "npu_rd_lane", "npu_rd_core", "npu_flash_end"]
+NPU = ["npu_link_tx", "npu_rd_lane", "npu_wr_back", "npu_rd_core", "npu_flash_end"]
 
 
 def main():

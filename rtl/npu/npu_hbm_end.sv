@@ -1,5 +1,7 @@
 // npu_hbm_end: the end of a strip's wires at the HBM port: the FIFOs that the senders in the strip count, and the
 // order between ring writes and reads. Turns the links into the ports of eng_channel.
+// Copies (chan_dma, which stands behind this block) use the same wires: their words from flash come between those of the ring and carry a mark; what they
+// send to the flash goes up on the wires of the down results whenever these are free; the answers come down on eight wires of their own.
 `default_nettype none
 module npu_hbm_end import eng_pkg::*; #(
     parameter int HA_W   = 20,
@@ -11,10 +13,17 @@ module npu_hbm_end import eng_pkg::*; #(
     // npu_strip, joint [1]
     input  wire                 hw_v,
     input  wire  [2047:0]       hw_d,
-    input  wire  [327:0]        dm,             // {hr, rq, so}, see npu_edge_b
+    input  wire  [327:0]        dm,             // {mark, cs, hr, rq, so}, see npu_edge_b
     output logic [3:0]          ul_v,           // four times the same
     output logic [2047:0]       hd_d,
-    output logic [135:0]        um,             // {hw, hr, rq, so credit, pd_v, pd_d}
+    output logic [135:0]        um,             // {cu_k, hw, hr, rq, so credit, pd_v, pd_d}
+    // chan_port
+    output logic                fw_valid,       // hw_data is a word from flash for a copy; never together with hw_valid
+    input  wire                 fw_ready,
+    input  wire  [2:0]          cu_k,           // 0: nothing, see npu_rd_core
+    input  wire  [127:0]        cu_d,
+    output logic                cu_ready,       // the wires are free
+    output logic [7:0]          cs,             // see npu_wr_back
     // HBM and store, see eng_channel
     output logic                hw_valid,
     input  wire                 hw_ready,
@@ -48,18 +57,36 @@ module npu_hbm_end import eng_pkg::*; #(
     logic [GD_W+1:0]  so_index;
     logic [127:0]     rq_d, pd_d, so_d;
     assign {hr_v, hr_a, rq_v, rq_wr, rq_a, rq_d, so_v, so_last, so_token, so_index, so_d} = dm[1+HM_W + 2+PS_W+128 + 2+TOK_W+GD_W+2+128 - 1:0];
-    assign um   = 136'({hw_credit, hr_credit, rq_credit, so_credit, pd_v, pd_d});
+    logic [2:0]       cu_q;
+    assign um   = {cu_q, hw_credit, hr_credit, rq_credit, so_credit, pd_v, pd_d};
+    assign cs   = dm[326:319];
     assign ul_v = {4{hd_v}};
 
     // Ring: a read waits until HBM has taken all the words that were sent before it. They have come before it, or with it, so
     // those that still stand in the FIFO at that moment are the ones to wait for.
     logic [HA_W-1:0]        wa;
-    logic [4:0]             n;                  // words in the FIFO
+    logic [4:0]             n;                  // words of the ring in the FIFO
     logic [15:0][4:0]       first;              // for each place of a read: words still in front of it
     logic [3:0]             q_wp, q_rp;
     logic                   r_v, may, taken;
     logic [HM_W-1:0]        r_a;
-    npu_link_rx #(.W(2048), .LG(4), .RAM(1)) u_hw (.clk, .rst_n, .v(hw_v), .d(hw_d), .credit(hw_credit), .o_valid(hw_valid), .o_ready(hw_ready), .o_data(hw_data));
+    logic                   f_v, f_r, f_re, f_c, hw_m;      // the FIFO shows a word; it belongs to a copy
+    logic [3:0]             f_wa, f_ra;
+    logic [15:0]            mark;
+    npu_link_rx #(.W(2048), .LG(4), .RAM(1)) u_hw (.clk, .rst_n, .v(hw_v), .d(hw_d), .credit(hw_credit), .o_valid(f_v), .o_ready(f_r), .o_data(hw_data));
+    npu_ramfifo #(.LG(4)) u_mq (.clk, .rst_n, .put(hw_v), .waddr(f_wa), .re(f_re), .raddr(f_ra), .valid(), .ready(f_r));     // in step with the one in u_hw
+    assign hw_m     = hw_v && dm[327];
+    assign hw_valid = f_v && !f_c;
+    assign fw_valid = f_v && f_c;
+    assign f_r      = f_c ? fw_ready : hw_ready;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            f_c  <= 1'b0;
+            mark <= '0;
+        end else begin
+            if (hw_v) mark[f_wa] <= dm[327];
+            if (f_re) f_c <= mark[f_ra];
+        end
     npu_link_rx #(.W(HM_W), .LG(4)) u_hr (.clk, .rst_n, .v(hr_v), .d(hr_a), .credit(hr_credit), .o_valid(r_v), .o_ready(hr_ready && may), .o_data(r_a));
     assign hw_addr  = HAD_W'(wa);
     assign taken    = hw_valid && hw_ready;
@@ -75,7 +102,7 @@ module npu_hbm_end import eng_pkg::*; #(
             hd_v <= 1'b0;
         end else begin
             if (taken) wa <= wa + 1'b1;
-            n    <= n + 5'(hw_v) - 5'(taken);
+            n    <= n + 5'(hw_v && !hw_m) - 5'(taken);
             q_wp <= q_wp + 4'(hr_v);
             q_rp <= q_rp + 4'(hr_valid && hr_ready);
             hd_v <= hd_valid;
@@ -83,7 +110,7 @@ module npu_hbm_end import eng_pkg::*; #(
     always_ff @(posedge clk) begin
         if (hd_valid) hd_d <= hd_data;
         for (int i = 0; i < 16; i++)
-            if (hr_v && q_wp == 4'(i))           first[i] <= n + 5'(hw_v) - 5'(taken);
+            if (hr_v && q_wp == 4'(i))           first[i] <= n + 5'(hw_v && !hw_m) - 5'(taken);
             else if (taken && first[i] != '0)    first[i] <= first[i] - 1'b1;
     end
 
@@ -116,11 +143,14 @@ module npu_hbm_end import eng_pkg::*; #(
         if (!rst_n) begin
             pb   <= '0;
             pd_v <= 1'b0;
+            cu_q <= '0;
         end else begin
             pb   <= pb + 2'(p_v);
             pd_v <= p_v;
+            cu_q <= cu_ready ? cu_k : '0;
         end
-    always_ff @(posedge clk) if (p_v) pd_d <= p_d[pb*128 +: 128];
+    assign cu_ready = !p_v;                     // words of the store go first
+    always_ff @(posedge clk) if (p_v || cu_k != '0) pd_d <= p_v ? p_d[pb*128 +: 128] : cu_d;
 
     // sums
     logic         s_v, sb;

@@ -18,10 +18,10 @@ module npu_edge_a import eng_pkg::*; #(
     // along the strip
     input  wire  [3:0]          f_v,
     input  wire  [3:0][511:0]   f_d,
-    output logic                dl_v_o,         // room for words to the flash end; nobody writes to flash from here yet
+    output logic                dl_v_o,         // room for words to the flash end; the writes to flash need only the narrow wires
     output logic [2047:0]       dl_d_o,
-    output logic [DM_W-1:0]     dm_o,           // {word taken, order}
-    input  wire  [3:0]          um_i,           // places for orders given back
+    output logic [DM_W-1:0]     dm_o,           // {data and kind of what goes to the flash end for copies, word taken, order}
+    input  wire  [11:0]         um_i,           // {answers for copies, places for orders given back}
     output logic [3:0]          xw_v_o,
     output logic [3:0][4:0]     xw_row_o,
     output logic [3:0][XA_W-3:0] xw_addr_o,
@@ -57,7 +57,9 @@ module npu_edge_a import eng_pkg::*; #(
     output yr_t                 r_side,
     output logic [3:0][7:0][57:0] r_data,
     input  wire  [FC_W-1:0]     fc_i,
-    output logic [3:0]          um_o,
+    input  wire  [2:0]          cu_k_i,
+    input  wire  [127:0]        cu_d_i,
+    output logic [11:0]         um_o,
     input  wire  [3:0]          xw_v_i,
     input  wire  [3:0][4:0]     xw_row_i,
     input  wire  [3:0][XA_W-3:0] xw_addr_i,
@@ -66,9 +68,11 @@ module npu_edge_a import eng_pkg::*; #(
 );
     logic            f_pop;
     logic [FC_W-1:0] fc_o;
+    logic [2:0]      cu_k;
+    logic [127:0]    cu_d;
     assign dl_v_o     = 1'b0;
     assign dl_d_o     = '0;
-    assign dm_o       = DM_W'({f_pop, fc_o});
+    assign dm_o       = DM_W'({cu_d, cu_k, f_pop, fc_o});
     assign seg_groups = 6'd1;
     assign x_gnt      = 1'b1;
     assign t_rst_n    = rst_n;
@@ -77,14 +81,17 @@ module npu_edge_a import eng_pkg::*; #(
         if (!rst_n) begin
             f_pop  <= 1'b0;
             fc_o   <= '0;
+            cu_k   <= '0;
             um_o   <= '0;
             xw_v_o <= '0;
         end else begin
             f_pop  <= i_go;
             fc_o   <= fc_i;
+            cu_k   <= cu_k_i;
             um_o   <= um_i;
             xw_v_o <= xw_v_i;
         end
+    always_ff @(posedge clk) if (cu_k_i != '0) cu_d <= cu_d_i;
     always_ff @(posedge clk)
         for (int b = 0; b < 4; b++) if (xw_v_i[b]) {xw_row_o[b], xw_addr_o[b], xw_data_o[b]} <= {xw_row_i[b], xw_addr_i[b], xw_data_i[b]};
 
