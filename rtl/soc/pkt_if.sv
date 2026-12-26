@@ -67,9 +67,12 @@ module pkt_if #(
     localparam logic [3:0] MY = 4'd0;
     localparam logic [4:0] MYY = 5'(MY_Y);
     localparam logic [16:0] ROWS = 17'((1 << YN) - 1);
+    // A bridge takes the last column only on a die where the column has no tiles.
+    // On the one-half demonstrator x=2 holds tiles as well as HBM port 1.
+    localparam bit HAS_BRIDGE = !(ATT_X[XN-1] || VEC_X[XN-1]);
     function automatic logic exists(input logic [3:0] x, input logic [4:0] y);
         if (x == '0) return y == MYY || (y < 5'd17 && ENG_Y[y]);
-        else if (int'(x) == XN - 1) return y == MYY;
+        else if (HAS_BRIDGE && int'(x) == XN - 1) return y == MYY;
         else return int'(x) < XN && int'(y) < YN;
     endfunction
     function automatic logic [3:0] port_of(input logic [27:0] b);       // block number -> port, soc.md 6.1; with less than 16 ports the sum of all groups of bits (section 18)
@@ -189,7 +192,7 @@ module pkt_if #(
             end
         q_ok  &= q_to;
         // one column, one row (x & (x - 1) takes the lowest bit away); the synthesis knows no $onehot
-        hw_one = all_there && (tx_xm & (tx_xm - 1'b1)) == '0 && (tx_ym & (tx_ym - 1'b1)) == '0 && !tx_xm[0] && !tx_xm[XN-1] && (tx_ym[NEAR0] || tx_ym[FAR0] || tx_ym[NEAR1] || tx_ym[FAR1]);
+        hw_one = all_there && (tx_xm & (tx_xm - 1'b1)) == '0 && (tx_ym & (tx_ym - 1'b1)) == '0 && !tx_xm[0] && !(HAS_BRIDGE && tx_xm[XN-1]) && (tx_ym[NEAR0] || tx_ym[FAR0] || tx_ym[NEAR1] || tx_ym[FAR1]);
     end
     always_comb
         unique case (s_kind)

@@ -92,8 +92,33 @@ def main():
                         total += n
                         words = [a.word for a in act]
                         if len(set(words)) != len(words): out.append("a word of the activation store comes twice")
-                        need = len(T) * c.M["D"] / 128
-                        if len(words) not in (need, 2 * need): out.append(f"{len(words)} packets of activations, {need:g} per digit are needed")
+                        # The demo transmits whole sets of eight tokens, even for
+                        # the last partial set. Only live slots may reach the experts.
+                        # tables.md section 3, soc.md sections 7 and 9 (stride 64).
+                        assert c.M["D"] % 128 == 0 and e["f"]["abase"] == 0
+                        lines = c.M["D"] // 128
+                        scheduled = (len(T) + Z.rows - 1) // Z.rows * Z.rows
+                        slots = R.token(Z, 0, 0, np.arange(scheduled))
+                        addresses = lambda ids: {64 * int(x) + i for x in ids for i in range(lines)}
+                        expected, required = addresses(slots), addresses(T)
+                        reads = [a + i for st, rec, _, dest, a, size in log.act
+                                 if st == step and rec == no and dest is None for i in range(size)]
+                        def problems(sent, used):
+                            faults = []
+                            if len(sent) != len(expected) or set(sent) != expected:
+                                faults.append("activation writes differ from scheduled words")
+                            if len(used) != len(required) or set(used) != required:
+                                faults.append("expert activation reads differ from live words")
+                            return faults
+                        out += problems(words, reads)
+                        if step == 0 and l == 0 and seed == 1:
+                            print(f"       {name} waves={waves} live={len(T)} scheduled={scheduled} "
+                                  f"writes={len(words)} required={len(required)} padding={len(expected-required)} "
+                                  f"expert_active_only={set(reads) == required}")
+                            assert problems(words[1:], reads) and problems(words[:-1]+[words[0]], reads)
+                            assert problems(words, reads[:-1])
+                            if expected - required:
+                                assert problems(words, reads[:-1] + [min(expected - required)])
                         bad += bool(out)
                         if out or step == 0 and seed == 1:
                             print(f"{'FAILS' if out else 'good'}  {name}, {waves} waves, seed {seed}, step {step}, layer {l}: {n} packets of choices from {len(senders)} programs, {len(words)} of activations" + (f"; {len(out)} objections, first: {out[0]}" if out else ""), flush=True)

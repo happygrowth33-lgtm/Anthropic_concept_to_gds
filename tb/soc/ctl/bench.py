@@ -12,7 +12,7 @@ import random
 import cocotb
 from cocotb.triggers import ClockCycles, Event, RisingEdge, Timer, ValueChange
 
-from packets import Hbm, Pkt, port_node, put, EXTRA, ADDR, get, REQF
+from packets import CTL, PORTS, Hbm, Pkt, port_node, put, EXTRA, ADDR, get, REQF
 
 WORK = os.environ.get("WORK", ".")
 
@@ -126,7 +126,7 @@ class Bench:
                 self.answer(p)
 
     def me(self, far=0):
-        return dict(xm=1, ym=1 << 6, far=far)
+        return dict(xm=1, ym=1 << CTL[1], far=far)
 
     def answer(self, p):
         for h in self.hooks:
@@ -142,9 +142,8 @@ class Bench:
     def half_port(self, p):
         """Which port the masks of a REQ or HWQ name."""
         t = p.targets()
-        rows = {5: (0, 0), 0: (0, 1), 7: (1, 0), 12: (1, 1)}
-        if any(y not in rows or not 1 <= x <= 8 for x, y in t) or not t: return None
-        return [(rows[y][0], rows[y][1] << 3 | x - 1) for x, y in t]
+        if not t or any(node not in PORTS for node in t): return None
+        return [PORTS[node] for node in t]
 
     def store(self, p):
         self.stored()
@@ -152,7 +151,7 @@ class Bench:
         if not t or len(t) != 1: return self.bad(f"write to HBM for {p.targets()}: {p}")
         (half, port), die = t[0], self.die ^ p.far
         w = p.a("word")
-        if p.x("coll") != 4 + self.die or p.x("single") != 1 or p.x("x") != 0 or p.x("y") != 6 or p.x("far") != p.far or p.x("cplace") > 1: self.bad(f"sender of a write is wrong: {p}")
+        if p.x("coll") != 4 + self.die or p.x("single") != 1 or p.x("x") != 0 or p.x("y") != CTL[1] or p.x("far") != p.far or p.x("cplace") > 1: self.bad(f"sender of a write is wrong: {p}")
         if w >= 1 << 25: self.bad("word outside the port")
         self.writes.append((die, half, port, w, p.x("quarter"), p.data))
         q = p.x("quarter")
@@ -181,22 +180,22 @@ class Bench:
     def read_words(self, p, late=False):
         self.stored()
         rows = {y for _, y in p.targets()}
-        if len(rows) != 1 or not rows <= {5, 0, 7, 12}: return self.bad(f"read request for {p.targets()}")
+        if len(rows) != 1 or not self.half_port(p): return self.bad(f"read request for {p.targets()}")
         y = rows.pop()
-        half, far = {5: (0, 0), 0: (0, 1), 7: (1, 0), 12: (1, 1)}[y]
-        if p.x("rkind") != 3 or p.x("rxm") != 1 or p.x("rym") != 64 or p.x("conv") or p.x("members") or p.x("rfar") != p.far: self.bad(f"asker of a read is wrong: {p}")
+        if p.x("rkind") != 3 or p.x("rxm") != 1 or p.x("rym") != 1 << CTL[1] or p.x("conv") or p.x("members") or p.x("rfar") != p.far: self.bad(f"asker of a read is wrong: {p}")
         for i in range(8):
             f = p.data >> 64 * i & (1 << 64) - 1
             if not get(f, REQF, "valid"):
                 if p.xm >> i + 1 & 1: self.bad(f"read request for column {i + 1} without a field")
                 continue
-            if not p.xm >> i + 1 & 1: self.bad(f"field for column {i + 1}, which is not asked")
+            if not p.xm >> i + 1 & 1: return self.bad(f"field for column {i + 1}, which is not asked")
+            half, port = PORTS[i + 1, y]
             w, n, place = get(f, REQF, "word"), get(f, REQF, "words") + 1, get(f, REQF, "place")
             if (w & 15) + n > 16: self.bad("read over the end of a block")
             ps = []
             for k in range(n):
-                data = self.hbm.word(self.die ^ p.far, half, far << 3 | i, w + k)
-                self.reads.append((self.die ^ p.far, half, far << 3 | i, w + k))
+                data = self.hbm.word(self.die ^ p.far, half, port, w + k)
+                self.reads.append((self.die ^ p.far, half, port, w + k))
                 for q in range(4): ps.append(Pkt("HRD", addr=place + 4 * k + q, data=int.from_bytes(data[64 * q:64 * q + 64], "little"), extra=self.r.getrandbits(64), **self.me(p.far)))
             self.r.shuffle(ps)
             if self.hold_read: self.later += ps
@@ -212,7 +211,7 @@ class Bench:
                 m = sum(255 << 8 * i for i in range(4) if s >> i & 1)
                 self.node[k] = old & ~m | p.data & m
             elif op == 0:
-                if p.x("x") != 0 or p.x("y") != 6 or p.x("far") != p.far: self.bad(f"asker of a register is wrong: {p}")
+                if p.x("x") != 0 or p.x("y") != CTL[1] or p.x("far") != p.far: self.bad(f"asker of a register is wrong: {p}")
                 if (x, y) in self.mute: continue
                 self.send(Pkt("REG", addr=put(ADDR["REG"], offset=off, op=2, tag=tag), data=self.node.get(k, 0x5EED0000 ^ off * 0x10001 ^ x << 24 ^ y << 16) & 0xFFFFFFFF, **self.me(p.far)))
             else: self.bad(f"answer of a register without a question: {p}")

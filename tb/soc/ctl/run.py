@@ -6,6 +6,7 @@
   python tb/soc/ctl/run.py packet                packet interface: records, places, counters, events, registers of the nodes, window into HBM
   python tb/soc/ctl/run.py dma                   registers of the copy commands (dma_regs behind reg_cdc)
   python tb/soc/ctl/run.py firmware              the whole tile (ctl_tile) with the program sw/ctl: step tables of two models, start, events
+  python tb/soc/ctl/run.py mini                  controller RTL, 3x4 demo tables with modeled endpoints (CASE=demo_a_w1 for one case)
   python tb/soc/ctl/run.py care                  the whole tile: flash care, lost pages, copies, start of the base dies
 
   CASE=<regular expression>   only the tests with matching names
@@ -34,7 +35,7 @@ RES = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
 sys.path.insert(0, str(HERE))
 from tools import WARN  # noqa: E402
 
-KINDS = {"frame": "test_frame", "boot": "test_boot", "packet": "test_packet", "firmware": "test_firmware", "care": "test_care", "dma": "test_dma_regs"}
+KINDS = {"mini": "mini_ctl", "frame": "test_frame", "boot": "test_boot", "packet": "test_packet", "firmware": "test_firmware", "care": "test_care", "dma": "test_dma_regs"}
 # Verilator's own words about files of others, and about the bench
 QUIET = ["-Wno-fatal", "-Wno-TIMESCALEMOD", "-Wno-PROCASSINIT", "-Wno-PINMISSING", "-Wno-SYNCASYNCNET", "-Wno-WIDTHEXPAND", "-Wno-WIDTHTRUNC", "-Wno-UNOPTFLAT", "-Wno-REDEFMACRO", "-Wno-GENUNNAMED", "-Wno-UNDRIVEN"]
 
@@ -73,7 +74,8 @@ def results(xml):
 
 def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
-    tile = kind in ("firmware", "care")
+    tile = kind in ("firmware", "care", "mini")
+    if kind == "mini": params["MINI"] = "1"
     top = "tb_dma_regs" if kind == "dma" else "tb_ctl"
     tag = "_".join(["dma" if kind == "dma" else "tile" if tile else "ctl"] + [f"{k}{v}" for k, v in params.items()]) + os.environ.get("NAME", "")
     if tile: params = {"SLOW_LIMITS": "1", "WD_START": str(1 << 26), **params}
@@ -113,6 +115,9 @@ def main():
     sys.path[1:1] = [str(HERE)]
     passed, failed = 0, []
     for seed in range(seeds[0], seeds[-1] + 1):
+        # cocotb derives a separate RNG seed from each test name. Use one
+        # common input seed for both wave counts and the software comparison.
+        if kind == "mini": env["MINI_SEED"] = str(seed)
         xml = build / f"{kind}.xml"
         xml.unlink(missing_ok=True)
         log = build / f"{kind}_{seed}.log"

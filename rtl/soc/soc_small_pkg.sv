@@ -22,7 +22,7 @@ package soc_small_pkg;
     localparam int HA_W      = 13;         // ring of a channel, in words of 256 bytes
     localparam int ACT_WORDS = 2048;       // activation store of the engine, 128 numbers each
     localparam int PLACES_LG = 14;         // 4 KiB places of a port
-    localparam int CLUSTERS  = 3;          // of a vector tile
+    localparam int CLUSTERS  = 1;          // of a vector tile
     // what follows from them
     localparam int NX = (1 << COL_LG) + 1, NY = CTL_Y + 1;             // nodes: x = 0 .. NX-1, y = 0 .. NY-1; at x = 0 only the engine and the controller
     localparam int NP = 1 << PORT_LG;

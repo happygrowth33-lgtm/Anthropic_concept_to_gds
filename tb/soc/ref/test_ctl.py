@@ -215,6 +215,10 @@ def play(mods, t, image, steps, seed, name, lump, times=(20, 400), mem=None, ref
     p, virt = mods
     r = random.Random(seed)
     m = virt.Machine(0, strap=1, wd=1 << 26, seed=seed)
+    # PLAY looks up link status before the first record. Use the same ready
+    # link models as the controller test rig. Keep the firmware check active.
+    from nodes import Links
+    m.slots[1], m.slots[2] = Links(0), Links(1)
     fw = CTL / "sw/ctl/out"
     m.load(virt.hexwords(fw / "rom.hex"), (fw / "ctl.bin").read_bytes())
     z = getattr(t, "die", None)

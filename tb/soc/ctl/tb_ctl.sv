@@ -16,6 +16,7 @@
 `define CORE dut
 `endif
 module tb_ctl #(
+    parameter bit MINI = 1'b0,              // soc.md section 18
     parameter bit PKT        = 1'b1,
     parameter int NSTK       = 2,
     parameter int UART_DIV   = 16,
@@ -111,7 +112,14 @@ module tb_ctl #(
     logic [5:0]         used [0:16][0:9][0:2];
     logic               die = 1'b0;
     initial for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++) for (int k = 0; k < 3; k++) used[y][x][k] = '0;
+    localparam int CTRL_Y = MINI ? 3 : 6;
     function automatic int room(input int x, input int y, input int k);         // soc.md 5.5
+        if (MINI) begin
+            if (y == 3 && x >= 1 && x <= 2) return k == 0 ? 16 : 0;
+            if (y >= 1 && y <= 2 && x >= 1 && x <= 2) return k == 0 ? 4 : 0;
+            if (x == 0 && y == 1) return k == 2 ? 1 : 4;
+            return 0;
+        end
         if (y == 6 && x >= 1 && x <= 8) return k == 0 ? 16 : 0;
         if (((y >= 1 && y <= 4) || (y >= 8 && y <= 11)) && x >= 1 && x <= 8) return k == 0 ? 4 : 0;
         if (x == 0 && (y == 4 || y == 8)) return k == 2 ? 1 : 4;
@@ -144,7 +152,7 @@ module tb_ctl #(
                 out_d[out_n % NQ] <= si_d;
                 out_t[out_n % NQ] <= cyc;
                 out_n <= out_n + 1;
-                if (s_kind == 4'd3 && s_far && !(s_xm == 10'd1 && s_ym == 17'd1 << 6)) e_place++;       // nobody counts places at the other nodes of the other die
+                if (s_kind == 4'd3 && s_far && !(s_xm == 10'd1 && s_ym == 17'd1 << CTRL_Y)) e_place++;       // nobody counts places at the other nodes of the other die
                 if (s_kind == 4'd3 && s_addr[2:0] < 3)
                     for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++) if (s_xm[x] && s_ym[y]) begin
                         used[y][x][s_addr[2:0]]++;
@@ -202,7 +210,7 @@ module tb_ctl #(
                     hit = 1'b1;
                     so_d <= '0;
                     so_d[511:0] <= {16{$urandom}};
-                    so_d[576 +: 58] <= {4'd2, 3'd0, ak[i].q, ak[i].x, ak[i].y, 2'd2, 8'd0, 2'd0, 17'd1 << 6, 10'd1};          // {kind, addr {queue, x, y, what, place}, bad, far, ym, xm}
+                    so_d[576 +: 58] <= {4'd2, 3'd0, ak[i].q, ak[i].x, ak[i].y, 2'd2, 8'd0, 2'd0, 17'd1 << CTRL_Y, 10'd1};          // {kind, addr {queue, x, y, what, place}, bad, far, ym, xm}
                     so_valid <= 1'b1;
                     ak.delete(i);
                 end
@@ -415,7 +423,14 @@ module tb_ctl #(
         if (ch_v[w]) begin ln_c[w] <= ch_o[w]; ln_n[w] <= ln_n[w] + 1; ln_t[w] <= $urandom_range(60, 18); end
         if (!s_rst_n) ln_t[w] <= 0;
     end
-    ctl_tile #(.UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(RL), .SEND_LIMIT(SL), .READ_LIMIT(DL)) dut (
+    ctl_tile #(
+        .XN(MINI ? 3 : 10), .YN(MINI ? 4 : 13), .MY_Y(CTRL_Y),
+        .ATT_X(MINI ? 10'h006 : 10'h1FE), .ATT_Y(MINI ? 17'h00006 : 17'h00F1E),
+        .VEC_X(MINI ? 10'h006 : 10'h1FE), .VEC_Y(MINI ? 17'h00008 : 17'h00040),
+        .ENG_Y(MINI ? 17'h00002 : 17'h00110), .PORT_LG(MINI ? 1 : 4),
+        .NEAR0(MINI ? 0 : 5), .FAR0(0), .NEAR1(MINI ? 0 : 7), .FAR1(MINI ? 0 : 12),
+        .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(RL), .SEND_LIMIT(SL), .READ_LIMIT(DL)
+    ) dut (
         .clk, .rst_n, .s_clk, .s_rst_n, .strap({strap[15:5], die, strap[3:0]}), .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe, .uart_rx, .uart_tx, .irq_i,
         .st_resetsb_n, .st_resetbd_n, .st_refclk_en, .st_strap, .st_chipid, .st_ready, .st_cattrip, .st_temp, .si_valid, .si_ready, .si_d, .so_valid, .so_d,
         .cp_valid, .cp_ready, .cp_d, .dn_valid, .dn_tag, .dn_err, .er_valid, .er_page, .er_lane, .er_code, .win_open, .win_close_in, .share,
