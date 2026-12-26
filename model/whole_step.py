@@ -53,7 +53,7 @@ PUBLISHED = dict(block=256, reads=1e6)      # blocks and reads allowed as publis
 NEW_INPUT = 650 / 770                       # new input tokens per token of an answer: trace of 2612.09588, section 8.1
 
 BASE = "base"
-SLOW_DIE = dict(clock=0.739, bridge=118.0)  # slowest finished block of the compute die in the slow corner: FP8 row (results/layout.json). Its links to the
+SLOW_DIE = dict(clock=0.720, bridge=118.0)  # slowest finished block of the compute die in the slow corner: fp8_row_core (results/layout.json, 720 MHz SS). Its links to the
                                             # other die fall back to 16 GT/s
 SLOW_STACK = dict(link=96.0)                # a base die from the slow corner runs its links at 16 GT/s (UCIe specification), 109.7 GB/s with our flits (results/link_stack.json)
 TODAY = "two result ports per attention tile"

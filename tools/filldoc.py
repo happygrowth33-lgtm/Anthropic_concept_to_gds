@@ -213,20 +213,20 @@ read = lambda name: f"{cases[name]['read_GBps']:.1f}"
 F["link.read"] = read("read_bursts_4_ports")
 area, clock = lambda um2: f"{um2:,.0f} µm²", lambda ps: f"{1e6 / ps:,.0f} MHz"
 for key, d in dict(lane=pick(lay, block="hbf_rd_lane", node="asap7"), fp4=pick(lay, block="pe_row_fp4", node="asap7", variant="cg_hard"),
-                   fp4first=pick(lay, block="pe_row_fp4", node="asap7", variant=None), fp8=pick(lay, block="fp8_row", node="asap7")).items():
-    F |= {f"{key}.area": area(d["die_um2"]), f"{key}.clock": f"{d['fmax_mhz_TT']:,} MHz", f"{key}.slow": f"{d['fmax_mhz_SS']:,} MHz"}
+                   fp4first=pick(lay, block="pe_row_fp4", node="asap7", variant=None), fp8=pick(lay, block="fp8_row_core", node="asap7", variant="cg_hard")).items():
+    F |= {f"{key}.area": area(d["die_um2"]), f"{key}.clock": f"{round(d['fmax_mhz_TT']):,} MHz", f"{key}.slow": f"{round(d['fmax_mhz_SS']):,} MHz"}
 attn, vec, crc = load("attn_synth"), load("vec_synth")["units"].values(), load("ucie_adapter_synth")
 F |= {"attn.area": f"{attn['tile_of_128_rows']['logic_um2'] / 1e6:.2f} mm²", "attn.clock": clock(attn["tile_of_128_rows"]["slowest_module_ps"]),
       "vec.area": f"{min(v['area_um2'] for v in vec):,.0f} to {area(max(v['area_um2'] for v in vec))}", "vec.clock": clock(max(v["min_period_ps"] for v in vec)),
       "adapter.area": area(crc["area_um2"]), "adapter.clock": clock(crc["min_period_ps"]), "adapter.ram": f"{crc['calculated']['retry_ram_bits'] / 1e3:.0f} kbit"}
 use = float(re.search(r"^FP8_USE = ([\d.]+)", (ROOT / "model/explore.py").read_text(), re.M)[1])
 fp8 = BASE["f8"] / (64 * 2e-6 * use)                                                          # rows: 64 multipliers, 1 GHz, PFLOPS
-mhz = pick(lay, block="fp8_row", node="asap7")["fmax_mhz_SS"]                                  # the slowest block of the final versions, slow corner
+mhz = round(pick(lay, block="fp8_row_core", node="asap7", variant="cg_hard")["fmax_mhz_SS"])  # the slowest block of the final versions, slow corner
 carries = float(F["link.read"]) * mhz / 1e3                                                   # GB/s of a link circuit at this clock: one flit per cycle
 F |= {"slow.mhz": mhz, "slow.link": f"{carries:.0f}", "slow.need": f"{1e3 * pm.LINK / 1e3 / float(F['link.read']):.0f}"}
 F |= {f"{key}.slow": f"{pm.package(k, ctx=294, f8=BASE['f8'] * mhz / 1e3, link=1e3 * carries)['tok_s_user']:.1f}" for key, k in (("m", "m4"), ("v", "v41f"))}
 F |= {"fp4.stack_mm2": f"{b['fp4_mm2'] / BASE['hbf']:.0f}", "fp4.all_mm2": num(b["fp4_mm2"]),
-      "fp8.mm2": num(fp8 * pick(lay, block="fp8_row")["die_um2"] / 1e6), "fp8.rows": num(fp8), "fp8.use": f"{100 * use:.0f}"}
+      "fp8.mm2": num(fp8 * pick(lay, block="fp8_row_core", node="asap7", variant="cg_hard")["die_um2"] / 1e6), "fp8.rows": num(fp8), "fp8.use": f"{100 * use:.0f}"}
 
 # --------------------------------------------------------------- tests and planted faults
 of = lambda caught, planted: f"{caught} of {planted}"

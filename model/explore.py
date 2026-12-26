@@ -63,7 +63,7 @@ def layout(block, node, variant):
     """Signed-off layout of one block: area in mm2, power busy and idle in W at 1 GHz."""
     for d in json.loads((ROOT / "results/layout.json").read_text()):
         if (d["block"], d["node"], d.get("variant")) == (block, node, variant) and "power_busy_mw" in d:
-            ghz = 1e3 / d["clock_ps"]                       # the power was reported at the clock of the run
+            ghz = 1e3 / d.get("check_ps_TT", d["clock_ps"])   # the power was reported at the sign-off clock when present
             return d["die_um2"] / 1e6, d["power_busy_mw"] / 1e3 / ghz, d["power_idle_mw"] / 1e3 / ghz
     raise SystemExit(f"no layout of {block} {variant or ''} in {node}: run flow/collect.py first")
 
@@ -87,7 +87,7 @@ def place(hbf, hbm, f8):
     return next((x for x in found if x[3] < 1.0005), found[-1] if found else (None,) * 4)
 
 
-NAND = {"2us": 192.0, "3us": 174.8, "4us": 131.1, "heat": heat(16)[0] * 1e3 / 16}      # GB/s per channel: three RTL runs, the rate that a stack of 16 dies keeps for hours
+NAND = {"2us": 192.0, "3us": 174.6, "4us": 131.1, "heat": heat(16)[0] * 1e3 / 16}      # GB/s per channel: three RTL runs, the rate that a stack of 16 dies keeps for hours
 FLASH = {"2us": dict(), "3us": dict(tr=3.0), "4us": dict(tr=4.0), "heat": dict(cool=heat(16)[0])}        # the same for the step model
 
 
@@ -230,7 +230,7 @@ def show_lasting(rows):
         print(f"{r['model']:20s} {r['case'][:88]:88s} {r['requests']:3d} {r['tok_s_user']:5.1f} {r['tok_s']:6d} {r['tbs_used']:5.2f} {life} {r['interposer_mm2']:5d} {r['reticles']:8.1f} {r['rows_mm2']:7d}  {r['limit']}")
 
 
-FP4, FP8 = layout("pe_row_fp4", "asap7", "cg_hard"), layout("fp8_row", "asap7", "cg")
+FP4, FP8 = layout("pe_row_fp4", "asap7", "cg_hard"), layout("fp8_row_core", "asap7", "cg_hard")
 PJ_WIRE = wire_pj()
 STEP = {"m4": mf.load("minimax-m4"), "v41f": mf.load("deepseek-v4.1-flash")}
 F8, N = (1.0, pm.F8, 2.5, 5.0, 10.0), (32, 64, 128, 192, 256)

@@ -703,7 +703,7 @@
    "at": "2026-12-25T06:45:00Z",
    "effect": "A reviewer who started from the repository alone sent 14 findings. The most important one: M4's key/value cache lies in HBF, but its size had not been counted. With 128 requests it takes 655 GB and fills the four stacks to 99 %. The feed-forward networks of the dense layers and of the draft model were missing in the time between two steps, and the time that HBM has to spare is now calculated gap by gap. Read speeds from short runs, in which nothing holds up the first layer, now stand next to the speed for a step in which attention holds up every layer",
    "before": "M4 31.9 tok/s at 2.93 TB/s, V4.1-Flash 133.2 tok/s at 2.75 TB/s",
-   "after": "M4 31.4 tok/s at 2.88 TB/s, V4.1-Flash 133.8 tok/s at 2.76 TB/s. That was still too much: with the work of a step in its real order it is 29.8 and 98.1 tok/s",
+   "after": "M4 31.4 tok/s at 2.88 TB/s, V4.1-Flash 133.8 tok/s at 2.76 TB/s. That was still too much: with the work of a step in its real order it is 29.8 and 97.8 tok/s",
    "moved": [
     "step294",
     "ds_step294",
@@ -2117,7 +2117,6 @@
     "lane2_tt",
     "fp4_7_tt",
     "fp4_2_tt",
-    "fp8_7_tt",
     "die_tt",
     "base_tt"
    ],
@@ -2130,7 +2129,7 @@
    "id": "slow_corner",
    "short": "1 GHz in the slow corner",
    "name": "The blocks reach 1 GHz in the slow corner, too",
-   "why": "All speeds here are for a clock of 1 GHz. A chip is sold with the clock that its slow samples reach. An FP4 tile needs 750 MHz to keep up with HBF, the link circuit 875 MHz. With a clock of 739 MHz and the link at the next lower speed grade, M4 drops from 29.8 to 15.8 tok/s per user and V4.1-Flash from 98.1 to 64.1 (calculated)",
+   "why": "All speeds here are for a clock of 1 GHz. A chip is sold with the clock that its slow samples reach. An FP4 tile needs 750 MHz to keep up with HBF, the link circuit 875 MHz. With a clock of 720 MHz and the link at the next lower speed grade, M4 drops from 29.8 to 15.8 tok/s per user and V4.1-Flash from 97.8 to 63.8 (calculated)",
    "formula": "1 GHz after layout at 0.63 V and 100 °C. Only the 7 nm kit has a slow corner",
    "target": 1000.0,
    "aim": "at least",
@@ -2156,7 +2155,6 @@
     "die_slow",
     "lane7_slow",
     "fp4_7_slow",
-    "fp8_7_slow",
     "base_ss"
    ],
    "cases": {
@@ -2540,7 +2538,7 @@
    "found": [
     {
      "file": "results/explore.json",
-     "sha256": "073104ecc15c"
+     "sha256": "baf42dc469a3"
     }
    ],
    "failed": [],
@@ -2780,7 +2778,7 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "f25ca26dbd4c"
+     "sha256": "ed223407544e"
     }
    ],
    "failed": [],
@@ -2952,11 +2950,11 @@
    "found": [
     {
      "file": "results/whole_step.json",
-     "sha256": "bcbf537956cb"
+     "sha256": "46359acc4d89"
     },
     {
      "file": "results/lasting.json",
-     "sha256": "83f55c0347d1"
+     "sha256": "bb9b151b2195"
     }
    ],
    "failed": [],
@@ -5662,7 +5660,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 3.36,
+   "value": 3.37,
    "target": null,
    "ok": null,
    "state": "reached",
@@ -5988,9 +5986,9 @@
    "unit": "MHz",
    "file": "results/layout.json",
    "where": {
-    "block": "fp8_row",
+    "block": "fp8_row_core",
     "node": "asap7",
-    "variant": "cg"
+    "variant": "cg_hard"
    },
    "field": "fmax_mhz_TT",
    "measures": [
@@ -6000,14 +5998,14 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 1128,
+   "value": 1090.0,
    "target": 1000.0,
    "ok": true,
-   "state": "older",
+   "state": "reached",
    "against": [],
    "basis": "layout",
-   "age": "unknown",
-   "made": "nobody wrote down on which sources it ran",
+   "age": "today",
+   "made": "",
    "below": false
   },
   {
@@ -6254,9 +6252,9 @@
    "unit": "MHz",
    "file": "results/layout.json",
    "where": {
-    "block": "fp8_row",
+    "block": "fp8_row_core",
     "node": "asap7",
-    "variant": "cg"
+    "variant": "cg_hard"
    },
    "field": "fmax_mhz_SS",
    "measures": [
@@ -6266,14 +6264,14 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 739,
+   "value": 720.0,
    "target": 1000.0,
    "ok": false,
    "state": "short",
    "against": [],
    "basis": "layout",
-   "age": "unknown",
-   "made": "nobody wrote down on which sources it ran",
+   "age": "today",
+   "made": "",
    "below": false
   },
   {
@@ -6425,13 +6423,13 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 1.449,
+   "value": 1.447,
    "target": 3.072,
    "ok": false,
    "state": "short",
    "against": [],
    "basis": "model",
-   "from": "clock_mhz 739",
+   "from": "clock_mhz 720",
    "age": "today",
    "made": "",
    "below": false
@@ -7494,7 +7492,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 0.659,
+   "value": 0.657,
    "target": 0.95,
    "ok": false,
    "state": "short",
@@ -7530,7 +7528,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 2.025,
+   "value": 2.019,
    "target": 2.918,
    "ok": false,
    "state": "short",
@@ -7566,7 +7564,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 1.984,
+   "value": 1.978,
    "target": 2.918,
    "ok": false,
    "state": "short",
@@ -7676,8 +7674,8 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 101.3,
-   "target": 111.6,
+   "value": 101.2,
+   "target": 111.4,
    "ok": false,
    "state": "short",
    "against": [],
@@ -7919,7 +7917,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 86.7,
+   "value": 86.5,
    "target": null,
    "ok": null,
    "state": "reached",
@@ -8024,7 +8022,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 98.1,
+   "value": 97.8,
    "target": null,
    "ok": null,
    "state": "reached",
@@ -8095,7 +8093,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 0.71,
+   "value": 0.707,
    "target": 0.95,
    "ok": false,
    "state": "short",
@@ -8132,7 +8130,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 0.769,
+   "value": 0.766,
    "target": 0.95,
    "ok": false,
    "state": "short",
@@ -8213,7 +8211,7 @@
    "state": "reached",
    "against": [],
    "basis": "model",
-   "from": "clock_mhz 739",
+   "from": "clock_mhz 720",
    "age": "today",
    "made": ""
   },
@@ -8244,13 +8242,13 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 64.1,
+   "value": 63.8,
    "target": null,
    "ok": null,
    "state": "reached",
    "against": [],
    "basis": "model",
-   "from": "clock_mhz 739",
+   "from": "clock_mhz 720",
    "age": "today",
    "made": ""
   },
@@ -8367,7 +8365,7 @@
    "state": "reached",
    "against": [],
    "basis": "model",
-   "from": "heat_tbs 1.2, requests 96, years_turns 0.37, years_published_turns 2.98",
+   "from": "heat_tbs 1.2, requests 96, years_turns 0.37, years_published_turns 2.99",
    "age": "today",
    "made": ""
   },
@@ -8601,7 +8599,7 @@
     "v_step"
    ],
    "type": "metric",
-   "value": 2.113,
+   "value": 2.106,
    "target": 2.918,
    "ok": false,
    "state": "short",
@@ -20153,11 +20151,11 @@
    "text": "With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it.",
    "kind": "limit",
    "source": "128 planes x 4 KiB in 3 us = 174.8 GB/s; tolerance 1 %",
-   "state": "differs",
+   "state": "older",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
-    "model": "differs",
+    "model": "ok",
     "documents": "ok",
     "layout": "not stated",
     "test result": "older"
@@ -20180,10 +20178,10 @@
     },
     {
      "column": "model",
-     "state": "differs",
+     "state": "ok",
      "place": "model/explore.py:90",
-     "value": "174.8",
-     "note": "measured 174.6 GB/s"
+     "value": "174.6",
+     "note": ""
     },
     {
      "column": "test result",
@@ -20993,23 +20991,23 @@
    "text": "The always-on part reaches 200 MHz in the slow corner.",
    "kind": "limit",
    "source": "rule always_on_clock",
-   "state": "missing",
+   "state": "older",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
-    "layout": "missing",
+    "layout": "older",
     "test result": "not stated"
    },
    "holes": [],
    "places": [
     {
      "column": "layout",
-     "state": "missing",
+     "state": "older",
      "place": "results/layout.json",
-     "value": "",
-     "note": "2 rows fit {'node': 'asap7', 'block': 'hbf_die_aon'}"
+     "value": "773",
+     "note": "bound at least 200 MHz; an earlier run, the sources have changed since"
     }
    ],
    "unit": "MHz"
@@ -21101,13 +21099,6 @@
      "place": "results/layout.json",
      "value": "33.9",
      "note": "hbf_cmd cg 900, bound at least 0 ps"
-    },
-    {
-     "column": "layout",
-     "state": "older",
-     "place": "results/layout.json",
-     "value": "2.6",
-     "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -21344,13 +21335,6 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
-     "value": "15.4",
-     "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; an earlier run, the sources have changed since"
-    },
-    {
-     "column": "layout",
-     "state": "older",
-     "place": "results/layout.json",
      "value": "46.7",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
     },
@@ -21577,13 +21561,6 @@
      "place": "results/layout.json",
      "value": "15.9",
      "note": "hbf_cmd cg 900, bound at least 0 ps"
-    },
-    {
-     "column": "layout",
-     "state": "differs",
-     "place": "results/layout.json",
-     "value": "-8",
-     "note": "hbf_die_aon cg_hard 5000, instead of at least 0 ps; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -21815,13 +21792,6 @@
      "place": "results/layout.json",
      "value": "0",
      "note": "hbf_cmd cg 900, bound at most 0"
-    },
-    {
-     "column": "layout",
-     "state": "older",
-     "place": "results/layout.json",
-     "value": "0",
-     "note": "hbf_die_aon cg_hard 5000, bound at most 0; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -29601,14 +29571,14 @@
      "column": "documents",
      "state": "ok",
      "place": "README.md:21",
-     "value": "98.1",
+     "value": "97.8",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
      "place": "README.md:21",
-     "value": "12555",
+     "value": "12514",
      "note": ""
     },
     {
@@ -29727,7 +29697,7 @@
      "column": "documents",
      "state": "ok",
      "place": "README.md:24",
-     "value": "25.5",
+     "value": "25.4",
      "note": ""
     },
     {
@@ -29839,7 +29809,7 @@
      "column": "documents",
      "state": "ok",
      "place": "README.md:28",
-     "value": "98.1",
+     "value": "97.8",
      "note": ""
     },
     {
@@ -29881,14 +29851,14 @@
      "column": "documents",
      "state": "ok",
      "place": "README.md:29",
-     "value": "86.7",
+     "value": "86.5",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
      "place": "README.md:29",
-     "value": "98.1",
+     "value": "97.8",
      "note": ""
     },
     {
@@ -29930,14 +29900,14 @@
      "column": "documents",
      "state": "ok",
      "place": "REVIEW.md:128",
-     "value": "98.1",
+     "value": "97.8",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
      "place": "REVIEW.md:128",
-     "value": "86.7",
+     "value": "86.5",
      "note": ""
     },
     {
@@ -29958,7 +29928,7 @@
      "column": "documents",
      "state": "ok",
      "place": "docs/step_model.md:55",
-     "value": "98.1",
+     "value": "97.8",
      "note": ""
     },
     {
@@ -42757,20 +42727,6 @@
    "fmax_mhz_SS": 1188.0,
    "route_drc": 0,
    "die_um2": 7887.9
-  },
-  {
-   "id": "run/hbf_die_aon asap7 5000 cg_hard",
-   "type": "run",
-   "name": "hbf_die_aon asap7 5000 cg_hard",
-   "state": "older",
-   "note": "an earlier run, the sources have changed since",
-   "faults": [
-    "hold_wns_ps_FF = -8.0"
-   ],
-   "fmax_mhz_TT": 1147.0,
-   "fmax_mhz_SS": 773.0,
-   "route_drc": 0,
-   "die_um2": 6009.3
   },
   {
    "id": "run/hbf_die_aon asap7 5000 cg_hard_e1",

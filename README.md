@@ -18,15 +18,15 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 
 | | M4: one user | M4: whole package | V4.1-Flash: one user | V4.1-Flash: whole package |
 |---|---|---|---|---|
-| If heat were no limit | 29.8 | 3,818 | 98.1 | 12,555 |
+| If heat were no limit | 29.8 | 3,818 | 97.8 | 12,514 |
 | **For hours**, hottest flash at 85 °C | **6.5** (5.1 to 8.5) | 833 | 29.1 (22.8 to 38.1) | 3,719 |
 | For hours, spare HBM filled with experts | 7.0 | 897 | **90.8** (81.1 to 93.9) | 11,623 |
-| For hours, eight stacks of 8 dies and 4 HBM4 | **24.8** (19.1 to 25.5), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
+| For hours, eight stacks of 8 dies and 4 HBM4 | **24.8** (19.1 to 25.4), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
 
 These values stand on three conditions that are not met yet:
 
-- **Worn blocks are written again in the pauses between the reads.** The base die reports which block is due, but nothing places the rewrites yet; the control processor that should do it is a plan. If they come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 98.1 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5.
-- **Every attention tile has eight result ports.** The circuit has two. V4.1-Flash then reaches 86.7 instead of 98.1, and 81.3 instead of 90.8 for hours. M4 does not change.
+- **Worn blocks are written again in the pauses between the reads.** The base die reports which block is due, but nothing places the rewrites yet; the control processor that should do it is a plan. If they come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 97.8 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5.
+- **Every attention tile has eight result ports.** The circuit has two. V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours. M4 does not change.
 - **No page has to be read a second time.** If the read voltage of 1 page in 1,000 has moved, a channel loses 15 % of its rate (simulated). No flash maker has published how often that happens.
 
 **Read speed of one stack**
@@ -49,7 +49,7 @@ The key/value cache of M4 lies in HBF next to the weights, 5.12 GB per request a
 **What misses its target:**
 
 - **Heat.** For hours at a time, heat sets the speed and not the circuit: 0.6 TB/s per stack with 16 dies, calculated with cooling liquid of 35 °C at the stack and 8 pJ per bit read. Earlier versions of this page said 0.94. Eight stacks of 8 dies hold the same 2 TiB and can be read at 9.6 TB/s in all instead of 2.4. They leave room for only four HBM4 stacks and need a new floor plan of the compute dies.
-- **Clock.** After layout in 7 nm, every finished block reaches at least 1.01 GHz in the typical corner, but most of them only 0.67 to 0.87 GHz in the slow corner. A sign-off with reserves takes away another 7 to 9 %. A whole channel is slower: 795 MHz in the typical corner and 538 MHz in the slow one, estimated with the real pins of all nine blocks. Two connections between blocks set this limit. Each of them needs a register stage; until then, a channel runs at the next lower speed grade even with typical chips. The base die runs on the clock of the UCIe PHY, so a slow one falls back to the next speed grade, 16 GT/s: 1.54 TB/s per stack at the most. With slow compute dies as well, that is 15.8 tok/s per user with M4 and 64.1 with V4.1-Flash.
+- **Clock.** After layout in 7 nm, every finished block reaches at least 1.01 GHz in the typical corner, but most of them only 0.67 to 0.87 GHz in the slow corner. A sign-off with reserves takes away another 7 to 9 %. A whole channel is slower: 795 MHz in the typical corner and 538 MHz in the slow one, estimated with the real pins of all nine blocks. Two connections between blocks set this limit. Each of them needs a register stage; until then, a channel runs at the next lower speed grade even with typical chips. The base die runs on the clock of the UCIe PHY, so a slow one falls back to the next speed grade, 16 GT/s: 1.54 TB/s per stack at the most. With slow compute dies as well, that is 15.8 tok/s per user with M4 and 63.8 with V4.1-Flash.
 - **Planes.** The circuits of the base die know only powers of two. 128 planes of the published size do not fit on a flash die, and 64 give 2.10 TB/s. An address map for 96 to 114 planes is still missing. The vertical connections would also need 72 mm² at 1 Gb/s per line; with a serializer for 4 Gb/s, which is not designed, they fit.
 - **Lifetime.** Blocks must be written again after a number of reads, and that uses up the flash. The base die is built for blocks of 1,024 pages and a limit of 500,000 reads. At the speeds above for hours, the flash then lasts 1.4 years with M4, 1.7 with V4.1-Flash and experts in HBM, and 0.4 with M4 on eight stacks of 8 dies. With the block size and limit of a [published study](https://arxiv.org/abs/2611.36929) (256 pages, 1 million reads) it is 11, 13 and 3 years. The target is 5 years. All these years count with 100,000 writes per block, taken from the same study; the register MAXPEC of the base die promises only 50,000, and with that they halve.
 - **Package size.** The interposer takes 4,956 mm² (5.8 reticles), with eight stacks of 8 dies 5,460 mm² (6.4). 5.5 reticles are in volume production; 9.5 are announced for 2027.

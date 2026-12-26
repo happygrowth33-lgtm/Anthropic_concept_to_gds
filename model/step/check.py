@@ -32,14 +32,14 @@ from . import chain, flash
 from . import modelfile as mf
 from . import step as whole
 from .package import CHANNELS, Package
-from .step import Experts, Step
+from .step import Experts, Step, spread
 
 MAIN = {"minimax-m4": "m4", "deepseek-v4.1-flash": "v41f"}
 SOME = (*MAIN, "kimi-k3", "gpt-oss-120b")                               # one of each kind: chosen lists, shared lists, linear attention, small experts
 FREE = 1e6
 RESOURCES = ("flash", "hbm", "tiles", "vector", "experts", "bridge", "ports", "latency")
 # numbers of parts: what counts as more (a step may never get longer) and as less (never shorter)
-PARTS = dict(tiles=((72, 80, 96, 128), (56, 32)), hbm=((10, 12), (6, 4)), flash=((5, 6, 8), (3,)), lanes=((768,), (192,)), clock=((1.1,), (0.9, 0.739)), slots=((256,), (64,)),
+PARTS = dict(tiles=((72, 80, 96, 128), (56, 32)), hbm=((10, 12), (6, 4)), flash=((5, 6, 8), (3,)), lanes=((768,), (192,)), clock=((1.1,), (0.9, 0.720)), slots=((256,), (64,)),
              planes=((192,), (96, 64)), units=((128,), (32,)), waves=((8,), (2, 1)), row=((8,), (2,)), link=((256,), (96,)), bridge=((472,), (118,)), least=((), (18.9, 75.5)))
 
 
@@ -63,7 +63,8 @@ def test_channel(names):
     worst = 0.0, ""
     for name, short in MAIN.items():
         for ctx in (8000, 294000):
-            for p in (Package(plan=""), Package(plan="", slots=64), Package(plan="", hbm=5), Package(plan="", tr=3.0)):
+            for p in (Package(plan=""), Package(plan="", slots=64), Package(plan="", hbm=5), Package(plan="", tr=3.0),
+                      Package(plan="", flash=6, hbm=6, tiles=32), Package(plan="", flash=8, high=8, hbm=4, tiles=80)):
                 s, closed, gaps, share = Step(mf.load(name), ctx, 128, p), 0.0, [], []
                 r = s.best()
                 for i, x in enumerate(r["layers"]):
@@ -74,7 +75,7 @@ def test_channel(names):
                     closed += float(e.time(g, x.ring)[0])
                     gaps.append(g), share.append(min(1.0, x.ring / g / s.wr))
                 ring = max(x.ring for x in r["layers"]) / s.channels
-                c = pm.channel(gaps * 2, 96, True, (s.rd / s.channels, s.wr / s.channels), ring + 1, link=s.stream / s.channels, tr=2.0, dt=r["layers"][0].read / 1000, warm=len(gaps),
+                c = pm.channel(gaps * 2, mf.load(name)["moe"]["experts"] // p.groups, True, (s.rd / s.channels, s.wr / s.channels), ring + 1, link=s.stream / s.channels, tr=2.0, dt=r["layers"][0].read / 1000, warm=len(gaps),
                                m=pm.MODELS[short], share=share * 2, slots=p.slots)
                 worst = max(worst, (abs(closed / (c["layer_us"] * len(gaps)) - 1), f"{name} {ctx} {p.slots} slots {p.hbm} HBM4 {p.tr} us"))
     with contextlib.redirect_stdout(io.StringIO()) as text:
@@ -161,6 +162,10 @@ def test_writes(names):
             idle = b["us"] - b["read"]                                  # all the time in which the flash does not read
             least, most = b["us"] + max(0.0, held - idle), b["us"] + held
             worst = max(worst, (least / a["us"] - 1, f"{name}, {units} at a time"), (a["us"] / most - 1, f"{name}, {units} at a time"))
+    for name in MAIN:
+        m = mf.load(name)
+        if spread(m, 294000, 128, Package())[0].most()[0] != Step(m, 294000, 128, Package()).most()[0]:
+            worst = max(worst, (1.0, f"{name}, spread loses flash capacity"))
     return worst[0], 0.001, f"worst {worst[1]}"
 
 

@@ -32,9 +32,9 @@ Finished, in the repository (version 1, all files consistent with each other):
 - `python model/whole_step.py --check`: all tests hold (more of a part never slower, roofline, upper limit, channel against the RTL runs, order, capacity, planted errors seen).
 - Main results, 294,000 tokens per request, 4 HBF stacks of 16 dies + 8 HBM4, two dies with 64 attention tiles each (1.78 PFLOPS of FP8 at 85 %), 128 requests, tokens per second per user / of the package:
   - MiniMax M4: 29.8 / 3,818 (upper limit 31.2 / 3,991); with experts in free HBM 31.8 / 4,070; at the heat limit of the flash (85 C, 0.60 TB/s per stack) 6.5 / 833.
-  - DeepSeek-V4.1-Flash: 98.1 / 12,555 (upper limit 128.4 / 16,437); with experts in HBM 101.3 / 12,968; at the heat limit 29.1 / 3,719, with experts in HBM 90.8 / 11,623.
+  - DeepSeek-V4.1-Flash: 97.8 / 12,514 (upper limit 128.4 / 16,437); with experts in HBM 101.2 / 12,954; at the heat limit 29.1 / 3,719, with experts in HBM 90.8 / 11,623.
 - Best packages for hours (results/lasting.json): M4 wants more flash with fewer dies per stack (8 stacks of 8 dies + 4 HBM4: 24.8 / 2,385 with 96 requests); V4.1-Flash is best on the base package (90.8 / 11,623).
-- The base package does not go beyond the roofline of HBF for a whole step (M4 31.8 against 33.5, V4.1-Flash 101.3 against 148.8 per user). It gets close to it for M4 only.
+- The base package does not go beyond the roofline of HBF for a whole step (M4 31.8 against 33.5, V4.1-Flash 101.2 against 148.8 per user). It gets close to it for M4 only.
 
 Work in progress (work/step_model/one_tile, same folder layout as the repository; copy it over the repository to try it): one FP4 tile per flash channel instead of two.
 The documents do NOT use it. They stay on version 1.
@@ -78,7 +78,7 @@ Only the lines with "measured" were timed on their own; the others are read from
 - Two microseconds to read a page, 128 planes per channel, FP8 tiles reach 85 % of their peak, 95 % of HBM may be filled, drafts are accepted at the rate in each model file.
 - 128 planes of a published size do not fit on a flash die (`planes_fit` is false for the base). Chips up to 105 C need the word of the flash maker.
 - Heat limits come from model/heat.py, not from a measurement. A separate program, model/heat_3d.py, agrees with it when both get the same inputs; with its own it gives less (docs/heat.md). Life counts with 100,000 writes per block; the register MAXPEC of the base die says 50,000, which would halve all years.
-- Rewrites of worn blocks go into the pauses between the reads (nothing places them there yet), every attention tile has eight result ports (the circuit has two), and no page has to be read a second time. If the rewrites come at any moment, M4 falls to 6.7 and V4.1-Flash to 26.2 tokens per second and user, for hours to 3.2 and, with experts in HBM, 47.5. With two ports V4.1-Flash gets 86.7 (`results/whole_step.json`).
+- Rewrites of worn blocks go into the pauses between the reads (nothing places them there yet), every attention tile has eight result ports (the circuit has two), and no page has to be read a second time. If the rewrites come at any moment, M4 falls to 6.7 and V4.1-Flash to 26.2 tokens per second and user, for hours to 3.2 and, with experts in HBM, 47.5. With two ports V4.1-Flash gets 86.5 (`results/whole_step.json`).
 - Every expert is chosen equally often unless `skew` is given. Large fixed matrices are held once per package.
 - The sources of the interposer sizes on offer (links in model/step/package.py) were only seen as excerpts of a search, never opened.
 
