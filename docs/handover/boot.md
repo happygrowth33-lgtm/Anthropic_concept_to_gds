@@ -55,7 +55,7 @@ A simulation needs 30 MB and about 6.1 s of processor time per simulated ms in t
 - `nand_full` ends the simulation if a command vanishes that it has not taken. A reset of the base die alone with `cfg_stall_pm` > 0 needs a holder in front of the model (signals `w_*` in `tb_hbf_boot.sv`).
 - `hbf_boot_dat` never answers an operation with an empty set of planes (assertion `a_side`).
 - `hbf_log`: a logged page sets the pointer of the round robin back, so the later sources can wait longer than one round when failures come without a pause.
-- The heat loop in RTL (`run.py therm`, 8 tests) takes 11 minutes; for more cases use `tb/hbf_boot/heat_loop.py`: the same integers, agrees within 0.03 K and 0.04 %.
+- The heat loop in RTL (`run.py therm`, 10 tests) takes less than a minute beside the build on a free machine; for more cases use `tb/hbf_boot/heat_loop.py`: the same integers, agrees within 0.03 K and 0.04 %. `SEED=1-20 CASE='states|arithmetic'` gives the two random tests 20 different sequences.
 - A synthesis in a container with default processor shares gets about 1 % of a processor beside running layouts.
 
 - Two failed rows of the morning are in the first form's `results/hbf_boot_tests.json`: `pair PL_LG=6` (model before 09:31; the row `SEED=1-3` with 3 passed replaces it) and `time` (state before 09:30, cause never recorded; the same test passes on the frozen files).

@@ -3,6 +3,8 @@ with a thermal model of the stack. All values of the stack and of the registers 
 import json
 import os
 import random
+import re
+from pathlib import Path
 
 import cocotb
 from cocotb.clock import Clock
@@ -85,14 +87,27 @@ def next_state(s, tj, cfg):
 
 
 @cocotb.test()
+async def reset_values(dut):
+    """The registers that heat_loop.py works with are those of hbf_csr after a reset."""
+    text = (Path(__file__).resolve().parents[2] / "rtl/hbf/hbf_csr_pkg.sv").read_text()
+    circuit = {k: int(v, 16) for k, v in re.findall(r"\bI_(\w+)\s*= 32'h([0-9A-F]{8})\b", text)}
+    c = {k: v[0] for k, v in REGS.items()}
+    here = dict(TTTEMP=tttemp(c["rtt"], c["ltt"], c["stt"]), THCFG=c["prop"] << 16 | c["step"] << 8 | 2 * c["shut"],
+                THPER=1000 * c["period"], THGAP=c["gap_max"] << 16 | c["gap_min"])     # THPER counts cycles of 1 ns, the bench has one for 1 us
+    assert {k: hex(circuit[k]) for k in here} == {k: hex(v) for k, v in here.items()}
+    assert circuit["WRCFG"] >> 8 & 0xFF == c["max_prog"]
+
+
+@cocotb.test()
 async def states(dut):
-    """Random thresholds and temperatures, slow log, resets with and without loss of power."""
-    rng = random.Random(1)
+    """Random thresholds, temperatures at random and right at the thresholds, slow log, resets with and without loss of power.
+    Each new temperature comes after one cycle with a wrong one, which must never show."""
+    rng = random.Random(cocotb.RANDOM_SEED)     # SEED of run.py
     seen = set()
     await start(dut)
-    for _ in range(60):
+    for _ in range(240):
         cfg = {"cfg_tttemp": rng.randrange(128) << 16 | rng.randrange(128) << 8 | rng.randrange(128) | rng.choice((0x808000, 0x808000, 0x8000, 0x800000, 0)),
-               "cfg_shut": rng.choice((0, 210, 230, 250))}
+               "cfg_shut": rng.choice((0, 210, 231, 250))}
         if rng.random() < 0.7:                  # thresholds in the right order
             r, l, s = sorted(rng.sample(range(128), 3))
             cfg["cfg_tttemp"] = cfg["cfg_tttemp"] & 0x808000 | s << 16 | l << 8 | r
@@ -102,8 +117,10 @@ async def states(dut):
         dut.cold.value = cold = rng.randrange(2)
         was = int(dut.ces.value) & 1
         dut.tj_in.value = 100
+        dut.he_ready.value = 0                  # a wrong event right after the reset has to wait
         dut.rst_n.value = 0
         await tick(dut, 3)
+        assert not int(dut.cattrip.value), "CATTRIP in a reset"
         dut.rst_n.value = 1
         s, tj, ces, told, temps = NORMAL, 100, 0 if cold else was, [(NORMAL, 100)], [100]
         await tick(dut, 10)
@@ -118,9 +135,14 @@ async def states(dut):
                 await Timer(250, "ps")          # he_ready changes at the falling edge
         logger = cocotb.start_soon(log())
         assert int(dut.ces.value) == ces * ((1 << NCH) - 1), "the sticky bit"
+        assert not int(dut.he_valid.value), "an event right after a reset"
+        near = [120 + (cfg["cfg_tttemp"] >> k & 127) for k in (0, 8, 16)] + [cfg["cfg_shut"]] * (cfg["cfg_shut"] > 0)     # RTT, LTT, STT, shutdown
         for _ in range(40):
-            tj = min(255, max(100, tj + rng.randrange(-30, 34)))
+            tj = rng.choice(near) + rng.randrange(-1, 2) if rng.random() < 0.3 else min(255, max(100, tj + rng.randrange(-30, 34)))
             temps.append(tj)
+            # the bits of a new value can arrive one after the other: this one must not count
+            dut.tj_in.value = tj ^ 1 << rng.randrange(8) if rng.random() < 0.5 else rng.randrange(256)
+            await tick(dut)
             dut.tj_in.value = tj
             dut.he_ready.value = ready = rng.randrange(2)
             clr = rng.random() < 0.2
@@ -132,37 +154,70 @@ async def states(dut):
             if clr and not (armed and s in (SEVERE, SHUT)):
                 ces = 0
             armed |= now
+            ces |= int(armed and s in (SEVERE, SHUT))   # armed counts at once, the new temperature some cycles later
             old, end = s, None
             for _ in range(4):                  # it settles within a few steps
                 s, end = next_state(s, tj, cfg), s
             assert s == end
             seen.add((old, s))
-            await tick(dut, 14)
+            for _ in range(14):
+                assert int(dut.st_tj.value) in temps[-2:], (int(dut.st_tj.value), temps[-2:])
+                await tick(dut)
             if ready:
-                assert told[-1][0] == s and told[-1][1] in temps, (told[-3:], temps[-3:], s)
+                assert told[-1][0] == s and told[-1][1] in (temps if s == old else [tj]), (told[-3:], temps[-3:], s)
             ces |= int(armed and s in (SEVERE, SHUT))
             got = tuple(int(getattr(dut, k).value) & 1 for k in ("light", "severe", "cattrip", "shutdown", "ces"))
             assert got == (s == LIGHT, s >= SEVERE, armed and s >= SEVERE, s == SHUT, ces), (got, s, tj, hex(cfg["cfg_tttemp"]))
             assert int(dut.st_tj.value) == tj
-            assert (int(dut.thr_gap.value) == 0 and int(dut.thr_max_prog.value) == 64) or s != NORMAL
-        assert all(a[0] != b[0] for a, b in zip(told, told[1:])), told
+            assert (int(dut.thr_gap.value) == 0 and int(dut.thr_max_prog.value) == BASE["max_prog"]) or s != NORMAL
+        assert all(a[0] != b[0] for a, b in zip(told, told[1:])) and (cfg["cfg_tttemp"] >> 15 & 1 or all(k != LIGHT for k, _ in told)), told
         logger.cancel()
     dut._log.info(f"state changes seen: {sorted(seen)}")
     assert {(0, 1), (1, 0), (1, 2), (2, 1), (2, 3), (0, 2), (1, 3), (2, 0)} <= seen
 
 
 @cocotb.test()
+async def by_hand(dut):
+    """What the random temperatures do not bring. The host clears an enable bit of TTTEMP while its stage is on. And armed comes just before
+    severe throttling ends, so CATTRIP is high for 6 to 1 cycles only: CES has to keep it."""
+    c = {k: v[0] for k, v in REGS.items()}
+    await start(dut, tj_in=100)
+    for tj, bits, want in ((170, {}, LIGHT), (170, dict(light=0), NORMAL), (170, {}, LIGHT), (201, {}, SEVERE), (201, dict(severe=0), LIGHT), (201, {}, SEVERE),
+                           (201, dict(severe=0, light=0), NORMAL), (201, dict(light=0), SEVERE), (161, dict(light=0), SEVERE), (160, dict(light=0), NORMAL)):
+        dut.cfg_tttemp.value = tttemp(c["rtt"], c["ltt"], c["stt"], **bits)
+        dut.tj_in.value = tj
+        await tick(dut, 14)
+        got = tuple(int(getattr(dut, k).value) & 1 for k in ("light", "severe", "cattrip"))
+        assert got == (want == LIGHT, want == SEVERE, want == SEVERE), (tj, bits, got, want)
+    cycles = []
+    for late in range(8):                       # cycles from the new temperature to armed
+        await start(dut, tj_in=2 * STT, armed=0)
+        await tick(dut, 14)
+        assert int(dut.severe.value) & 1 and int(dut.cattrip.value) == int(dut.ces.value) == 0
+        dut.tj_in.value = 2 * LTT - 1
+        high = 0
+        for t in range(20):
+            dut.armed.value = int(t >= late)
+            await tick(dut)
+            high += int(dut.cattrip.value) & 1
+        assert int(dut.ces.value) & 1 == (high > 0), (late, high)
+        cycles.append(high)
+    assert {0, 1, 2, 3} <= set(cycles), cycles
+
+
+@cocotb.test()
 async def arithmetic(dut):
     """Sum, share, gap and number of programs after every period, for random registers and temperatures."""
-    rng = random.Random(2)
+    rng = random.Random(cocotb.RANDOM_SEED)
     steps = 0
     await start(dut)
     for _ in range(25):
-        cfg = dict(cfg_step=rng.choice((0, 1, 83, rng.randrange(256))), cfg_prop=rng.choice((0, 173, rng.randrange(256))), cfg_max_prog=rng.choice((0, 1, 64, 255)),
-                   cfg_gap_min=rng.choice((21, 1, 100, 65535)), cfg_gap_max=rng.choice((1024, 65535, 200)), cfg_period=rng.randrange(64, 90))
+        rtt, ltt, stt = sorted(rng.sample(range(120, 248), 3))
+        cfg = dict(cfg_step=rng.choice((0, 1, 83, rng.randrange(256))), cfg_prop=rng.choice((0, 173, rng.randrange(256))), cfg_max_prog=rng.choice((0, 1, 128, 255)),
+                   cfg_gap_min=rng.choice((21, 1, 100, 65535)), cfg_gap_max=rng.choice((1024, 65535, 200)), cfg_period=rng.randrange(64, 90),
+                   cfg_tttemp=tttemp(rtt / 2, ltt / 2, stt / 2), cfg_shut=0)
         for k, v in cfg.items():
             getattr(dut, k).value = v
-        ltt = 2 * LTT
         dut.tj_in.value = 100
         dut.rst_n.value = 0
         await tick(dut, 3)
@@ -182,7 +237,7 @@ async def arithmetic(dut):
             await tick(dut, cfg["cfg_period"] - 10)
             got = tuple(int(getattr(dut, s).value) for s in ("st_share", "thr_gap", "thr_max_prog"))
             assert got == (share, gap, prog), (k, e, got, (share, gap, prog), cfg)
-            tj = min(190, max(165, tj + rng.randrange(-3, 4)))      # above RTT, below STT
+            tj = min(stt - 1, max(rtt + 1, tj + rng.randrange(-20, 24)))        # above RTT, below STT
             dut.tj_in.value = tj
             await tick(dut, 10)
             steps += 1
@@ -227,24 +282,21 @@ class Loop:
         p0 = int(d.pages_m.value)
         dt = int(d.cfg_dt_ns.value)
         await tick(d, max(21, round(ms * 1e6 / dt)))
-        f = {k: int(getattr(d, k).value) for k in ("temp_mc", "temp_min", "temp_max", "share_min", "share_max", "light", "severe", "cattrip", "shutdown", "ces")}
+        f = {k: int(getattr(d, k).value) for k in ("temp_mc", "temp_min", "temp_max", "hot_n", "share_min", "share_max", "light", "severe", "cattrip", "shutdown", "ces")}
         return dict(rate_tb_s=round((int(d.pages_m.value) - p0) / 1000 * 4096 / (ms * 1e-3) / 1e12, 4), end_c=f["temp_mc"] / 1000,
-                    min_c=f["temp_min"] / 1000, max_c=f["temp_max"] / 1000, share_min=round(f["share_min"] / FULL, 3),
+                    min_c=f["temp_min"] / 1000, max_c=f["temp_max"] / 1000, above_85_ms=round(f["hot_n"] * dt / 1e6, 1), share_min=round(f["share_min"] / FULL, 3),
                     share_max=round(f["share_max"] / FULL, 3), light=f["light"] & 1, severe=f["severe"] & 1, cattrip=f["cattrip"] & 1,
                     shutdown=f["shutdown"] & 1, ces=f["ces"] & 1)
 
 
     async def begin(self, ms=100):
-        """Up to LTT with all the traffic, then the first `ms` of light throttling in steps of 1 ms."""
+        """Up to LTT with all the traffic, then the first `ms` of light throttling."""
         up = 0
         while not int(self.d.light.value) & 1:
             await self.run(1, clear=False)
             up += 1
             assert up < 2000
-        rows = [await self.run(1) for _ in range(ms)]
-        hot = [r["max_c"] > HOT for r in rows]
-        return up, {**rows[-1], "rate_tb_s": round(sum(r["rate_tb_s"] for r in rows) / ms, 4), "min_c": min(r["min_c"] for r in rows),
-                    "max_c": max(r["max_c"] for r in rows), "ms_above_85_c": sum(hot)}
+        return up, await self.run(ms)
 
 
 def save(name, row):
@@ -274,7 +326,7 @@ async def closed_loop(dut):
     dut._log.info(json.dumps(out))
     assert st["light"] and not st["severe"] and not st["ces"]
     assert st["max_c"] <= HOT and 0.95 * CEILING < st["rate_tb_s"] < CEILING, (st, CEILING)
-    assert first["max_c"] < HOT + 1.5 and first["ms_above_85_c"] < 20, first
+    assert first["max_c"] < HOT + 1.5 and first["above_85_ms"] < 20, first
     dut.cfg_want_ps.value = WANT_PS * 8                             # an eighth of the traffic: back to normal
     out["little_traffic"] = await s.run(600)
     assert not out["little_traffic"]["light"] and int(dut.thr_gap.value) == 0
@@ -307,7 +359,7 @@ async def stacks(dut):
         up, first = await s.begin()
         await s.run(300)
         st = await s.run(300)
-        r = store(name, "RTL", c, os.environ["SOURCES"], os.environ["COMMAND"], first_max_c=first["max_c"], above_85_ms=first["ms_above_85_c"],
+        r = store(name, "RTL", c, os.environ["SOURCES"], os.environ["COMMAND"], first_max_c=first["max_c"], above_85_ms=first["above_85_ms"],
                   settled_min_c=st["min_c"], settled_max_c=st["max_c"], tbs=st["rate_tb_s"], ms_to_ltt=up)
         dut._log.info(json.dumps(r))
         if "old reset values" in name:                  # why they had to change
