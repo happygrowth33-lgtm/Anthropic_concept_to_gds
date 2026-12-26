@@ -2,7 +2,7 @@
 import html, json
 from pathlib import Path
 from blocks import B, TIME, NAMES
-from layout_state import faults as wrongs, mhz as clock_of
+from layout_state import faults as wrongs, mhz as clock_of, OTHER, JOINTS
 HERE = Path(__file__).resolve().parent; PLAN = HERE if (HERE / "ppa.json").exists() else HERE.parent.parent / "flow/plan"
 WORD = {"ok": "done", "go": "under way", "no": "not started", "bad": "failed", "off": "outside this design"}
 COLS = [("RTL", 3), ("Tests", 4), ("Planted faults found", 5), ("Layout, 7 nm", 6)]
@@ -62,24 +62,24 @@ def ppa():
 {"".join(o)}
 <p class="fn">Power at 1 GHz with random data on all inputs, not of a real workload, and without the UCIe PHY and the connections to the flash dies. Slow conditions: 0.63 V, 100 °C.</p></section>"""
 STAGE = ["placed", "clock tree", "global routing", "routing", "routed", "accepted"]
-WORDS = {"placed": "placed", "clock tree": "placed, clock tree", "global routing": "global routing done", "routing": "in detailed routing", "routed": "routed", "accepted": "accepted", "none": "trial"}
+WORDS = {"placed": "placed", "clock tree": "placed, clock tree", "global routing": "global routing done", "routing": "in detailed routing", "routed": "routed", "accepted": "accepted", "none": "trial", "floorplan": "floor plan", "drawn": "wires drawn"}
 REAL = [o for o in ST if o["key"] != "hbf_sync_all"]                       # a test piece, not a part of a die
 def count(s): return sum(1 for o in REAL if o["stage"] == s)
 def track(s):
-    n = STAGE.index(s) if s in STAGE else -1
+    n = STAGE.index(s) if s in STAGE else {"drawn": 3}.get(s, -1)
     return f'<span class="tr{" acc" if s == "accepted" else ""}" role="img" aria-label="step {n + 1} of 6">' + "".join(f'<i{" class=on" if i <= n else ""}></i>' for i in range(6)) + "</span>"
 def fault(o):
     f = wrongs(o); clean = f in ("none", "0 routing violations") or o["stage"] == "accepted"; f = {"none": "no violation at this stage", "no result after its clock tree stored": "timing not evaluated"}.get(f, f)
-    return f'<span class="{"fine" if clean else "open" if f.startswith("timing not") else "wrong"}">{e(f)}</span>'
+    return f'<span class="{"fine" if clean else "open" if f.startswith("timing not") or o["stage"] == "floorplan" else "wrong"}">{e(f)}</span>'
 def label(o): return o["key"].replace("band0", "band, even").replace("band1", "band, odd").replace("_c3", "")
 def card(o):
     facts = " · ".join(x for x in (f"{o['cells']:,} cells" if o.get("cells") else "", f"{clock_of(o)} MHz" if clock_of(o) else "") if x)
     return (f'<figure><button type="button" data-p="img/layouts/{o["key"]}.png" data-n="{e(label(o))}" aria-label="Show the layout of {e(label(o))} large"><img src="img/layouts/small/{o["key"]}.webp" alt="Layout of {e(label(o))}" loading="lazy"></button>'
-            f'<figcaption><strong>{e(label(o))}</strong><small>{e(o["what"])}</small><span class="st">{track(o["stage"])}{e(WORDS[o["stage"]])}</span>{fault(o)}<small>{e(facts)}</small></figcaption></figure>')
+            f'<figcaption><strong>{e(label(o))}</strong><small>{e(o["what"])}</small><span class="st">{track(o["stage"])}{e(WORDS[o["stage"]])}</span>{fault(o)}<small>{e(facts)}</small>{"<small>" + ("By another agent, 26 December; its GDS file was read again here" if o["key"] in JOINTS else "As reported by another agent, 26 December") + "</small>" if o["key"] in OTHER else ""}</figcaption></figure>')
 def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
 groups = list(dict.fromkeys(o["group"] for o in ST))
 CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
-<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. {NUM[len(OTHER)]} blocks came from another agent on 26 December: two whose wires were drawn by a script, with their files, and two with their clock tree and one floor plan, which stand here as reported because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
 {overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, and, outside this strip, the SwiGLU lane and the FP8 row.")}

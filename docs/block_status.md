@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 26 December 2026, 03:45 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 26 December 2026, 03:47 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
@@ -39,15 +39,15 @@ under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.h
 | &emsp;&emsp;**Staging ring in HBM** | `weight_stage` | 🟢 repaired | 🟢 20 of 20 | 🟢 23 of 23 | 🟡 clock tree | 1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files |
 | &emsp;&emsp;**Expert engine** | `expert_engine` | 🟢 written | 🟢 10 of 10 | ⚪ 24 prepared | 🟡 clock tree | 191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate; npu_hbm_end and npu_edge_a stopped in the clock step because their memories get data too early |
 | &emsp;&emsp;&emsp;Dispatcher, token lists, sums | `npu_disp` `eng_reduce` | 🟢 written | 🟢 pass | ⚪ with engine | 🟡 clock tree | 1.17 and 1.24 GHz in the estimate |
-| &emsp;&emsp;&emsp;Routing, top-k, norm | `router_top4` `block_topk` `norm_rope_unit` | 🟢 written | 🟢 95 of 95 | 🟢 46 of 46 | 🟡 clock tree | 1.10, 1.17 and 0.99 GHz in the estimate. Counts include SwiGLU |
+| &emsp;&emsp;&emsp;Routing, top-k, norm | `router_top4` `block_topk` `norm_rope_unit` | 🟢 written | 🟢 95 of 95 | 🟢 46 of 46 | 🟡 clock tree | 1.10, 1.17 and 0.99 GHz in the estimate; the router with its token lists and five memories 1.07 GHz, as reported by another agent. Counts include SwiGLU |
 | &emsp;&emsp;&emsp;SwiGLU lanes | `swiglu_lane` | 🟢 written | 🟢 with routing | 🟢 with routing | 🟢 1.12 GHz | Accepted, the first compute block of the NPU; 748 MHz under slow conditions |
-| &emsp;&emsp;&emsp;FP4 tile, 16,384 MACs | `mac_tile_fp4` | 🟢 written | 🟢 8 of 8 | 🟢 5 of 5 | 🟡 trial | 0.4 × 3.0 mm. Waits for its group and row |
+| &emsp;&emsp;&emsp;FP4 tile, 16,384 MACs | `mac_tile_fp4` | 🟢 written | 🟢 8 of 8 | 🟢 5 of 5 | 🟡 floor plan | 0.4 × 3.0 mm. Macros, power grid and pins have their places, as reported by another agent. Waits for its group and row |
 | &emsp;&emsp;&emsp;&emsp;Group of 32 rows ×4 | `pe_group_fp4` | 🟢 written |  |  | 🟡 to repeat | The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial |
 | &emsp;&emsp;&emsp;&emsp;&emsp;Row of 128 MACs ×32 | `pe_row_fp4` | 🟢 written |  |  | 🟡 clock tree | The first version was routed: 1,232 MHz, 812 under slow conditions, also in 2 nm. New version with a clean power grid: 1.23 GHz in the estimate, 116 slow edges |
-| &emsp;&emsp;**Attention unit, FP8** | `attn_tile` | 🟢 written | 🟢 18 of 18 | 🟢 36 of 36 | 🟡 parts placed | Equal to the exact reference bit by bit. The version for the layout passes with 8 rows; 16 and 32 rows still have to run. The tile as a whole is not begun |
+| &emsp;&emsp;**Attention unit, FP8** | `attn_tile` | 🟢 written | 🟢 18 of 18 | 🟢 36 of 36 | 🟡 wires drawn | Equal to the exact reference bit by bit; the version for the layout passes with 8, 16 and 32 rows. Another agent has drawn the wires between its 34 blocks: every signal is connected, both supplies still lie in four pieces, and its clock has not been checked |
 | &emsp;&emsp;&emsp;FP8 row | `fp8_row_core` | 🟢 written |  |  | 🟢 1.09 GHz | Accepted, the first block of the attention unit; 720 MHz under slow conditions. A tile holds many of these rows side by side |
 | &emsp;&emsp;&emsp;Groups of rows, head, wires | `attn_group` `attn_head` `attn_turn` | 🟢 written |  |  | 🟡 clock tree | 1.01 and 1.04 GHz in the estimate |
-| &emsp;&emsp;**HBM4 controller** | `hbm_ctrl` | 🟢 repaired | 🟡 20 of 20 small | ⚪ open | ⚪ open | 192 GB/s per channel together with attention traffic. All tests pass with one of the eight pseudo-channels, and 263,307 random commands keep every HBM4 rule; the full width is still to be repeated |
+| &emsp;&emsp;**HBM4 controller** | `hbm_ctrl` | 🟢 repaired | 🟡 20 of 20 small | ⚪ open | 🟡 clock tree | 192 GB/s per channel together with attention traffic. All tests pass with one of the eight pseudo-channels, and 263,307 random commands keep every HBM4 rule; the full width is still to be repeated. Layout by another agent, as reported: 131,958 cells, 96 memories, 1.06 GHz in the estimate |
 | &emsp;&emsp;**Control processors** |  | ⚪ plan |  |  |  | Plan repaired and calculated for 35 open models: one small RISC-V controller (Ibex) per die |
 | &emsp;&emsp;**On-die network and clocks** |  | ⚪ plan |  |  |  | A mesh with two planes, in the same plan; 56 mm² of circuits per die. Nothing is built yet |
 | &emsp;**HBM4 stack ×8** | hbm model | ➖ model | 🟢 pass |  | ➖ none | A model on purpose, checked command by command against the HBM4 rules |

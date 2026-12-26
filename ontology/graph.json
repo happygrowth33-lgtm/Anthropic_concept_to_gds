@@ -798,6 +798,44 @@
    "type": "decision"
   },
   {
+   "id": "d_stages",
+   "short": "Every layout in the picture",
+   "name": "Every layout is shown in the stage it has reached, with its violations",
+   "by": "user",
+   "at": "2026-12-25T21:37:13Z",
+   "quote": "중간 레이아웃 정보라도 그림에 다 표시 부탁 그리고 place 까지인지, cts 까지 인지, route 까지인지 표시 부탁. / violation 있어도 그림에 표시좀",
+   "quote_en": "Please show all of the unfinished layouts in the picture, too, and mark whether they have got as far as place, CTS or route. / Show them in the picture even if they have violations",
+   "effect": "The state page shows a picture of every block that is at least placed, base die and NPU, with six stages from placed to accepted and the violations that are left. Before that, a reader could not tell a block that nobody had begun from one that waited for its routing",
+   "before": "Four finished layouts on the page",
+   "after": "48 blocks with stage, violations and picture: docs/block_status.html and docs/layout_state.md",
+   "type": "decision"
+  },
+  {
+   "id": "d_handover",
+   "short": "Ready for another agent",
+   "name": "The runs stop, and everything goes into the repository so that another agent can continue",
+   "by": "user",
+   "at": "2026-12-25T21:54:46Z",
+   "quote": "우선 다른 agent가 이어할 수 있게 모든 정보 commit push . cpu resource 이슈라면 / wrap up all task and push all info including gds picture and intermindiate result if possible",
+   "quote_en": "If CPU resources are the problem, first commit and push all information so that another agent can continue. / wrap up all task and push all info including gds picture and intermindiate result if possible",
+   "effect": "The layout runs were stopped in good order. Their jobs, reports, pictures and placed databases, a note of every engineer and the open steps with their cost went into the repository, and the set-up was tried in a fresh copy",
+   "before": "Four processors shared by layouts and tests; what was half done lay only on this machine",
+   "after": "HANDOVER.md and the branch layout-databases. Another agent added five blocks to the layouts within two hours (commit a8b6a1c)",
+   "type": "decision"
+  },
+  {
+   "id": "d_merge",
+   "short": "The review is merged",
+   "name": "Everything in pull request 1 becomes part of the design data",
+   "by": "user",
+   "at": "2026-12-26T02:27:06Z",
+   "quote": "yes merge all and push",
+   "effect": "The outside review came into the main branch as a whole: five documents, unchanged, and two layouts of its own (the encoder of the error correction, and the read lane as it was on 25 December at 05:34). Two of the documents were written after our answers and had not been compared with today's circuits; that followed at once",
+   "before": "The review stood only in its pull request, our answers to its first 53 findings in the main branch",
+   "after": "Documents, layouts and answers in one place: reviews/README.md",
+   "type": "decision"
+  },
+  {
    "id": "d_slow",
    "short": "Slow chips run at speed grade 2",
    "name": "A base die that misses 1 GHz falls back to the next speed grade",
@@ -1275,7 +1313,7 @@
     "missed: tR 3 µs, 128 planes",
     "missed: tR 3 µs, 114 planes, 294K tokens per request",
     "missed: tR 2 µs, 64 planes, 294K tokens per request",
-    "missed: tR 2 µs, 128 planes, slow parts, link at speed grade 2, 294K tokens per request",
+    "missed: tR 2 µs, 128 planes, 294K tokens per request, slow parts, link at speed grade 2",
     "missed: tR 2 µs, 128 planes, stack steady at 85 °C, 294K tokens per request",
     "missed: tR 3 µs, 114 planes",
     "missed: Reading on in the same block, 16 planes",
@@ -1295,7 +1333,7 @@
     "tR 3 µs, 128 planes": "short",
     "tR 3 µs, 114 planes, 294K tokens per request": "short",
     "tR 2 µs, 64 planes, 294K tokens per request": "short",
-    "tR 2 µs, 128 planes, slow parts, link at speed grade 2, 294K tokens per request": "short",
+    "tR 2 µs, 128 planes, 294K tokens per request, slow parts, link at speed grade 2": "short",
     "tR 2 µs, 128 planes, stack steady at 85 °C, 294K tokens per request": "short",
     "tR 3 µs, 114 planes": "short",
     "Reading on in the same block, 16 planes": "short",
@@ -1627,13 +1665,13 @@
    "because": [
     "missed: tR 2 µs, 128 planes, 294K tokens per request",
     "missed: tR 3 µs, 128 planes, 294K tokens per request",
-    "missed: tR 2 µs, 128 planes, new requests come in, 294K tokens per request"
+    "missed: tR 2 µs, 128 planes, 294K tokens per request, new requests come in"
    ],
    "older": [],
    "cases": {
     "tR 2 µs, 128 planes, 294K tokens per request": "short",
     "tR 3 µs, 128 planes, 294K tokens per request": "short",
-    "tR 2 µs, 128 planes, new requests come in, 294K tokens per request": "short"
+    "tR 2 µs, 128 planes, 294K tokens per request, new requests come in": "short"
    },
    "status": "missed"
   },
@@ -1788,7 +1826,7 @@
    ],
    "type": "requirement",
    "because": [
-    "missed: tR 2 µs, 128 planes, DeepSeek-V4.1-Flash, 294K tokens per request",
+    "missed: tR 2 µs, 128 planes, 294K tokens per request, DeepSeek-V4.1-Flash",
     "not measured: tR 3 µs, 128 planes"
    ],
    "older": [
@@ -1800,7 +1838,7 @@
    "cases": {
     "tR 2 µs, 128 planes, DeepSeek-V4.1-Flash": "calculated",
     "tR 2 µs, 128 planes, MiniMax M4, 294K tokens per request": "calculated",
-    "tR 2 µs, 128 planes, DeepSeek-V4.1-Flash, 294K tokens per request": "short"
+    "tR 2 µs, 128 planes, 294K tokens per request, DeepSeek-V4.1-Flash": "short"
    },
    "status": "conditional"
   },
@@ -2676,7 +2714,7 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "378b84df88f4"
+     "sha256": "44dfbc5c1279"
     }
    ],
    "failed": [],
@@ -5730,7 +5768,7 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 1158,
+   "value": 1107,
    "target": 1000.0,
    "ok": true,
    "state": "older",
@@ -6110,7 +6148,7 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 810,
+   "value": 725,
    "target": 1000.0,
    "ok": false,
    "state": "short",
@@ -11261,7 +11299,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:343",
+     "place": "docs/npu_hbf_design.md:345",
      "value": "1024",
      "note": ""
     },
@@ -12309,7 +12347,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:343",
+     "place": "docs/npu_hbf_design.md:345",
      "value": "500,000",
      "note": ""
     },
@@ -12425,7 +12463,7 @@
     {
      "column": "documents",
      "state": "differs",
-     "place": "docs/npu_hbf_design.md:343",
+     "place": "docs/npu_hbf_design.md:345",
      "value": "100,000",
      "note": "the rule says 50000 cycles"
     },
@@ -20471,7 +20509,7 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
-     "value": "1158",
+     "value": "1107",
      "note": "hbf_rd_lane 1000, bound at least 1000 MHz; nobody wrote down on which sources it ran"
     },
     {
@@ -20533,7 +20571,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:342",
+     "place": "docs/npu_hbf_design.md:344",
      "value": "1040",
      "note": ""
     }
@@ -20597,7 +20635,7 @@
      "column": "layout",
      "state": "differs",
      "place": "results/layout.json",
-     "value": "810",
+     "value": "725",
      "note": "hbf_rd_lane 1000, instead of at least 1000 MHz; nobody wrote down on which sources it ran"
     },
     {
@@ -20659,7 +20697,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:342",
+     "place": "docs/npu_hbf_design.md:344",
      "value": "690",
      "note": ""
     }
@@ -20714,10 +20752,17 @@
    "places": [
     {
      "column": "layout",
-     "state": "older",
+     "state": "ok",
      "place": "results/layout.json",
      "value": "55",
-     "note": "attn_trunk cg 1000, bound at least 0 ps; an earlier run, the sources have changed since"
+     "note": "attn_trunk cg 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "28.6",
+     "note": "bch_enc cg 1000, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
     {
      "column": "layout",
@@ -20786,7 +20831,7 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
-     "value": "40.2",
+     "value": "43.4",
      "note": "hbf_rd_lane 1000, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
     {
@@ -20896,10 +20941,17 @@
    "places": [
     {
      "column": "layout",
-     "state": "older",
+     "state": "ok",
      "place": "results/layout.json",
      "value": "83.3",
-     "note": "attn_trunk cg 1000, bound at least 0 ps; an earlier run, the sources have changed since"
+     "note": "attn_trunk cg 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "46.1",
+     "note": "bch_enc cg 1000, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
     {
      "column": "layout",
@@ -20968,7 +21020,7 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
-     "value": "40",
+     "value": "64.5",
      "note": "hbf_rd_lane 1000, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
     {
@@ -21078,10 +21130,17 @@
    "places": [
     {
      "column": "layout",
-     "state": "older",
+     "state": "ok",
      "place": "results/layout.json",
      "value": "37.4",
-     "note": "attn_trunk cg 1000, bound at least 0 ps; an earlier run, the sources have changed since"
+     "note": "attn_trunk cg 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "16.2",
+     "note": "bch_enc cg 1000, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
     {
      "column": "layout",
@@ -21150,7 +21209,7 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
-     "value": "26.8",
+     "value": "29.2",
      "note": "hbf_rd_lane 1000, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
     {
@@ -21260,10 +21319,17 @@
    "places": [
     {
      "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "attn_trunk cg 1000, bound at most 0"
+    },
+    {
+     "column": "layout",
      "state": "older",
      "place": "results/layout.json",
      "value": "0",
-     "note": "attn_trunk cg 1000, bound at most 0; an earlier run, the sources have changed since"
+     "note": "bch_enc cg 1000, bound at most 0; nobody wrote down on which sources it ran"
     },
     {
      "column": "layout",
@@ -28216,7 +28282,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1109",
+     "place": "ontology/objects.toml:1144",
      "value": "384",
      "note": ""
     }
@@ -28304,7 +28370,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1124",
+     "place": "ontology/objects.toml:1159",
      "value": "256",
      "note": ""
     }
@@ -28618,7 +28684,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1283",
+     "place": "ontology/objects.toml:1318",
      "value": "2",
      "note": ""
     }
@@ -28687,7 +28753,7 @@
     {
      "column": "RTL",
      "state": "ok",
-     "place": "rtl/attn/attn_tile.sv:15",
+     "place": "rtl/attn/attn_tile.sv:21",
      "value": "128",
      "note": ""
     },
@@ -28780,7 +28846,7 @@
     {
      "column": "RTL",
      "state": "ok",
-     "place": "rtl/attn/attn_tile.sv:15",
+     "place": "rtl/attn/attn_tile.sv:21",
      "value": "16.384",
      "note": ""
     },
@@ -41475,13 +41541,25 @@
    "id": "run/attn_trunk asap7 1000 cg",
    "type": "run",
    "name": "attn_trunk asap7 1000 cg",
-   "state": "older",
-   "note": "an earlier run, the sources have changed since",
+   "state": "today",
+   "note": "",
    "faults": [],
    "fmax_mhz_TT": 2188.0,
    "fmax_mhz_SS": 1705.0,
    "route_drc": 0,
    "die_um2": 16251.2
+  },
+  {
+   "id": "run/bch_enc asap7 1000 cg",
+   "type": "run",
+   "name": "bch_enc asap7 1000 cg",
+   "state": "unknown",
+   "note": "nobody wrote down on which sources it ran",
+   "faults": [],
+   "fmax_mhz_TT": 1550,
+   "fmax_mhz_SS": 1023,
+   "route_drc": 0,
+   "die_um2": 2901.4
   },
   {
    "id": "run/fp8_row asap7 860 cg",
@@ -41600,10 +41678,10 @@
    "state": "unknown",
    "note": "nobody wrote down on which sources it ran",
    "faults": [],
-   "fmax_mhz_TT": 1158,
-   "fmax_mhz_SS": 810,
+   "fmax_mhz_TT": 1107,
+   "fmax_mhz_SS": 725,
    "route_drc": 0,
-   "die_um2": 6342.7
+   "die_um2": 6628.6
   },
   {
    "id": "run/hbf_rd_lane gt2n 900",
@@ -59601,6 +59679,16 @@
    "from": "finding/own.1",
    "to": "clause/power_up_3557",
    "link": "breaks"
+  },
+  {
+   "from": "module/bch_enc",
+   "to": "hbf_die",
+   "link": "part_of"
+  },
+  {
+   "from": "module/bch_enc",
+   "to": "run/bch_enc asap7 1000 cg",
+   "link": "laid_out_as"
   },
   {
    "from": "module/fp8_row_core",

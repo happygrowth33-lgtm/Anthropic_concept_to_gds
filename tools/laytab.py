@@ -18,7 +18,7 @@ MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl"
         "ucie_adapter_wrap": "UCIe adapter with its buffer for repeats", "hbf_base_die_fdi": "Link: keeps the protocol layer alive while the adapter is reset",
         "hbf_sbreg_host": "NPU end of the registers over the sideband",
         "hbf_rd_dir": "Base die, read path: state of a quarter of the planes", "hbf_rd_port": "Base die, read path: one AXI port",
-        "hbf_ecc_dec": "Base die, error correction: one decoder",
+        "bch_enc": "Base die, error correction: one encoder with clock gates", "hbf_ecc_dec": "Base die, error correction: one decoder",
         "hbf_wr_in": "Base die, write path: intake of commands and data", "hbf_wr_dir": "Base die, write path: list of the waiting pages",
         "hbf_wr_ld": "Base die, write path: scrambler and encoders", "hbf_wr_pln": "Base die, write path: control of the planes",
         "hbf_wr_ans": "Base die, write path: answers", "hbf_wr_ctl": "Base die, write path: control, with 13 memories", "hbf_wr_fw": "Base die, write path: reads of waiting pages",

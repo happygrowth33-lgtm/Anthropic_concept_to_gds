@@ -14,10 +14,13 @@ module attn_head import attn_pkg::*; #(
     parameter int GN      = 8,                  // rows per group
     localparam int NP     = ROWS > NR ? ROWS / NR : 1,
     localparam int R_W    = $clog2(ROWS),
+    localparam int G_W    = ROWS > 8 ? $clog2(ROWS / 8) : 1,
     localparam int YR_W   = $clog2(NR)
 ) (
     input  wire                             clk,
     input  wire                             rst_n,
+    input  wire  [15:0]                     cfg_c,      // attention scale, on its way to the groups
+    input  wire  [5:0]                      cfg_k,
     // operands: 64 E4M3 numbers of one row. Inputs 64*addr.. of a matrix product, or a query (addr 0..3)
     input  wire                             x_valid,
     output logic                            x_ready,
@@ -70,6 +73,10 @@ module attn_head import attn_pkg::*; #(
     output logic                            o_last,
     output logic [NG-1:0][15:0]             o_data,
     // to the first group, and back from it; sums from the first group of every result port
+    output logic [G_W-1:0]                  num,        // number of the first group: 0
+    output logic [15:0]                     cfg_c_o,
+    output logic [5:0]                      cfg_k_o,
+    output logic                            beat,       // the same as v, for counters outside
     output logic                            v,
     output beat_t                           b,
     output logic [NM-1:0][UN_W-1:0]         w,          // of the beat of two cycles ago
@@ -89,6 +96,18 @@ module attn_head import attn_pkg::*; #(
 );
     localparam int NGR   = ROWS / GN;           // groups of rows
     localparam int OF_LG = 6;                   // words on their way from the last group are among them
+    assign num  = '0;
+    assign beat = v;
+    assign {cfg_c_o, cfg_k_o} = {cfg_c, cfg_k};
+    // The end of a reset reaches the registers of the tile up to four cycles apart (attn_trunk). Nothing is taken until all of them are awake.
+    logic [5:0]                 up;
+    logic                       xi_valid, xi_ready, ji_valid, ji_ready, bi_valid, bi_ready;
+    logic [NP-1:0]              pi_valid, pi_ready;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) up <= '0;
+        else        up <= {up[4:0], 1'b1};
+    assign {xi_valid, ji_valid, bi_valid, pi_valid}     = {x_valid, job_valid, blk_valid, p_valid} & {(3 + NP){up[5]}};
+    assign {x_ready, job_ready, blk_ready, p_ready}     = {xi_ready, ji_ready, bi_ready, pi_ready} & {(3 + NP){up[5]}};
 
     // ----------------------------------------------------- sequencer and buffer
     logic                       rd_v, rd_vp;
@@ -104,8 +123,8 @@ module attn_head import attn_pkg::*; #(
     logic [TAG_W-1:0]           nj_tag;
     logic [1:0]                 nj_done, ld_pend;
     attn_seq #(.ROWS(ROWS), .SLOT_LG(SLOT_LG), .HA_W(HA_W), .HT_W(HT_W), .TAG_W(TAG_W), .OUT_W(OUT_W), .BANK_LG(BANK_LG), .NR(NR)) u_seq (
-        .clk, .rst_n, .job_valid, .job_ready, .job_att, .job_bank, .job_tok, .job_tag, .job_addr, .job_beats, .job_outs, .job_psum,
-        .x_busy, .ld_pend, .blk_valid, .blk_ready, .blk_addr, .blk_len, .blk_last,
+        .clk, .rst_n, .job_valid(ji_valid), .job_ready(ji_ready), .job_att, .job_bank, .job_tok, .job_tag, .job_addr, .job_beats, .job_outs, .job_psum,
+        .x_busy, .ld_pend, .blk_valid(bi_valid), .blk_ready(bi_ready), .blk_addr, .blk_len, .blk_last,
         .kr_valid, .kr_ready, .kr_addr, .kr_tag, .kd_valid, .kd_tag,
         .rd_v, .rd_vp, .rd_slot, .rd_beat, .v, .b,
         .yi_valid, .yi_ready, .yi_tag, .yi_outs, .yi_psum, .yi_rows, .rsv, .rsv_n, .room,
@@ -134,7 +153,7 @@ module attn_head import attn_pkg::*; #(
         for (int u = 0; u < NT; u++)
             for (int j = 0; j < NG; j++) x_perm[(j*NT + u)*8 +: 8] = x_data[(u*NG + j)*8 +: 8];
     attn_load #(.ROWS(ROWS), .GN(GN)) u_load (
-        .clk, .rst_n, .x_valid, .x_ready, .x_bank, .x_row, .x_addr, .x_data(x_perm), .vbeat(v && b.vp),
+        .clk, .rst_n, .x_valid(xi_valid), .x_ready(xi_ready), .x_bank, .x_row, .x_addr, .x_data(x_perm), .vbeat(v && b.vp),
         .pend(ld_pend), .ld_v, .ld_bank, .ld_row, .ld_addr, .ld_data);
 
     // ----------------------------------------------------------------- results
@@ -146,7 +165,7 @@ module attn_head import attn_pkg::*; #(
             .clk, .rst_n, .i_valid(yi_valid[i]), .i_ready(yi_ready[i]), .i_tag(yi_tag), .i_outs(yi_outs), .i_rows(yi_rows[i]), .i_psum(yi_psum),
             .rsv, .rsv_n(rsv_n[i]), .room(room[i]), .g_v(g_v[i]), .g_y(g_y[i]),
             .m_we(f_we), .m_waddr(f_waddr), .m_wdata(f_wdata), .m_re(f_re), .m_raddr(f_raddr), .m_rdata(f_rdata),
-            .p_valid(p_valid[i]), .p_ready(p_ready[i]), .p_data(p_data[i]),
+            .p_valid(pi_valid[i]), .p_ready(pi_ready[i]), .p_data(p_data[i]),
             .y_valid(y_valid[i]), .y_ready(y_ready[i]), .y_tag(y_tag[i]), .y_out(y_out[i]), .y_row(y_row[i]), .y_last(y_last[i]), .y_data(y_data[i]));
         ram_1r1w #(.AW(YF_LG), .DW(Y_W)) u_f (.clk, .we(f_we), .waddr(f_waddr), .wdata(f_wdata), .re(f_re), .raddr(f_raddr), .rdata(f_rdata));
     end

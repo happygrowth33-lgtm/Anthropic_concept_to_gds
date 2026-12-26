@@ -21,3 +21,5 @@ export PRE_FILLCELL_TCL     = /proj/flow/npu_strip_pass.tcl
 export SKIP_ANTENNA_REPAIR_POST_DRT = 1
 export MAX_ROUTING_LAYER   = M8
 export DONT_BUFFER_PORTS   = 1
+export PWR_NETS_VOLTAGES   =
+export GND_NETS_VOLTAGES   =

@@ -8,8 +8,14 @@
 //   results  <-- attn_norm --> drain     --> group 0 --> ...  and its words back <-- group 0 <-- group 1 <-- ...
 //   sums     <-- attn_yport (64 rows) <----- group 0 <-- group 1 <-- ...      one such chain for each result port
 //
-// Every bus passes a register in each group, so the array can be as long as it likes. This level holds only wires: the head
-// (attn_head) and the groups are cores of their own.
+// Every bus passes a register in each group, so the array can be as long as it likes. The groups stand in columns of two, one column goes down,
+// the next one up, with an attn_turn between them. attn_trunk and attn_spine bring the clock. This level holds only wires: the head (attn_head),
+// the groups and these small blocks are layouts of their own.
+`ifdef HARD_MACROS
+ `define ATTN_P(p)
+`else
+ `define ATTN_P(p) #p
+`endif
 `default_nettype none
 module attn_tile import attn_pkg::*; #(
     parameter int ROWS    = 128,                // multiple of 4, from 8 on of 8, from NR on of NR
@@ -92,76 +98,104 @@ module attn_tile import attn_pkg::*; #(
         $error("size not supported");
     end
 
+    localparam int NC   = (NGR + 1) / 2;        // columns
+    localparam int G_W  = NGR > 1 ? $clog2(NGR) : 1;
+    localparam int NF   = NP > 1 ? NP - 1 : 1;  // ports that do not begin beside the head
+
+    // ----------------------------------------------------- buses
+    // [g] of a bus *_x: out of group g - 1 (0: the head); of *_e: into group g. Words on their way back: _e out of group g, _x into group g - 1.
+    logic [NGR:0][G_W-1:0]          num_x, num_e;
+    logic [NGR:0][15:0]             cc_x, cc_e;
+    logic [NGR:0][5:0]              ck_x, ck_e;
+    logic [NGR:0]                   v_x, v_e;
+    beat_t [NGR:0]                  b_x, b_e;
+    logic [NGR:0][NM-1:0][UN_W-1:0] w_x, w_e;
+    logic [NGR:0]                   ld_v_x, ld_v_e, ld_bank_x, ld_bank_e, dr_v_x, dr_v_e, dr_bank_x, dr_bank_e, da_v_x, da_v_e, g_v_x, g_v_e;
+    logic [NGR:0][R_W-1:0]          ld_row_x, ld_row_e, dr_row_x, dr_row_e;
+    logic [NGR:0][XA_W-1:0]         ld_addr_x, ld_addr_e, dr_addr_x, dr_addr_e;
+    logic [NGR:0][NM*8-1:0]         ld_data_x, ld_data_e;
+    logic [NGR:0][AW_W-1:0]         da_x, da_e;
+    logic [NGR:0][Y_W-1:0]          g_y_x, g_y_e;
+    logic [NC-1:0]                  gt_v;                               // sums that leave a turn at the outer edge
+    logic [NC-1:0][Y_W-1:0]         gt_y;
+    logic [NF-1:0]                  f_v, h_v;                           // sums of the other ports: into attn_trunk, out of it
+    logic [NF-1:0][Y_W-1:0]         f_y, h_y;
+    logic [NC-1:0]                  ck_c, rn_c;
+    logic                           ck_h, rn_h;
+
     // ----------------------------------------------------- head
-    // Buses along the groups: [g] enters group g, or on the way back leaves it towards the head.
-    logic [NGR:0]                   v;
-    beat_t [NGR:0]                  b;
-    logic [NGR:0][NM-1:0][UN_W-1:0] w;
-    logic [NGR:0]                   ld_v, ld_bank, dr_v, dr_bank, da_v;
-    logic [NGR:0][R_W-1:0]          ld_row, dr_row;
-    logic [NGR:0][XA_W-1:0]         ld_addr, dr_addr;
-    logic [NGR:0][NM*8-1:0]         ld_data;
-    logic [NGR:0][AW_W-1:0]         da;
     logic [NP-1:0]                  y_v;
     logic [NP-1:0][Y_W-1:0]         y_y;
-    assign beat = v[0];
-`ifdef HARD_MACROS
-    attn_head u_head (
-`else
-    attn_head #(.ROWS(ROWS), .SLOT_LG(SLOT_LG), .BANK_LG(BANK_LG), .HA_W(HA_W), .HT_W(HT_W), .TAG_W(TAG_W), .OUT_W(OUT_W), .NR(NR), .YF_LG(YF_LG), .GN(GN)) u_head (
-`endif
-        .clk, .rst_n, .x_valid, .x_ready, .x_bank, .x_row, .x_addr, .x_data, .x_busy,
+    assign y_v[0] = g_v_x[0];
+    assign y_y[0] = g_y_x[0];
+    if (NP > 1) begin : others
+        assign y_v[NP-1:1] = h_v;
+        assign y_y[NP-1:1] = h_y;
+        for (genvar i = 1; i < NP; i++) begin : far
+            if (i * NGP % 4 == 0) begin : tap                           // a column that goes down begins with this port
+                assign f_v[i-1] = gt_v[i*NGP/2];
+                assign f_y[i-1] = gt_y[i*NGP/2];
+            end else begin : wire_only                                  // small tiles in tests
+                assign f_v[i-1] = g_v_e[i*NGP];
+                assign f_y[i-1] = g_y_e[i*NGP];
+            end
+        end
+    end else begin : single
+        assign {f_v, f_y} = '0;
+    end
+    attn_trunk `ATTN_P((.NC(NC), .NF(NF))) u_trunk (.clk, .rst_n, .ck_c, .rn_c, .ck_h, .rn_h, .g_v_i(f_v), .g_y_i(f_y), .g_v_o(h_v), .g_y_o(h_y),
+        .zero({da_v_x[NGR], da_x[NGR], g_v_x[NGR], g_y_x[NGR]}));
+    attn_head `ATTN_P((.ROWS(ROWS), .SLOT_LG(SLOT_LG), .BANK_LG(BANK_LG), .HA_W(HA_W), .HT_W(HT_W), .TAG_W(TAG_W), .OUT_W(OUT_W), .NR(NR), .YF_LG(YF_LG), .GN(GN))) u_head (
+        .clk(ck_h), .rst_n(rn_h), .cfg_c, .cfg_k, .x_valid, .x_ready, .x_bank, .x_row, .x_addr, .x_data, .x_busy,
         .job_valid, .job_ready, .job_att, .job_bank, .job_tok, .job_tag, .job_addr, .job_beats, .job_outs, .job_psum,
         .blk_valid, .blk_ready, .blk_addr, .blk_len, .blk_last, .kr_valid, .kr_ready, .kr_addr, .kr_tag, .kd_valid, .kd_tag, .kd_data,
         .p_valid, .p_ready, .p_data, .y_valid, .y_ready, .y_tag, .y_out, .y_row, .y_last, .y_data,
         .o_valid, .o_ready, .o_tag, .o_row, .o_word, .o_last, .o_data,
-        .v(v[0]), .b(b[0]), .w(w[0]), .ld_v(ld_v[0]), .ld_bank(ld_bank[0]), .ld_row(ld_row[0]), .ld_addr(ld_addr[0]), .ld_data(ld_data[0]),
-        .dr_v(dr_v[0]), .dr_bank(dr_bank[0]), .dr_row(dr_row[0]), .dr_addr(dr_addr[0]), .da_v(da_v[0]), .da(da[0]), .g_v(y_v), .g_y(y_y));
+        .num(num_x[0]), .cfg_c_o(cc_x[0]), .cfg_k_o(ck_x[0]), .beat, .v(v_x[0]), .b(b_x[0]), .w(w_x[0]),
+        .ld_v(ld_v_x[0]), .ld_bank(ld_bank_x[0]), .ld_row(ld_row_x[0]), .ld_addr(ld_addr_x[0]), .ld_data(ld_data_x[0]),
+        .dr_v(dr_v_x[0]), .dr_bank(dr_bank_x[0]), .dr_row(dr_row_x[0]), .dr_addr(dr_addr_x[0]), .da_v(da_v_x[0]), .da(da_x[0]), .g_v(y_v), .g_y(y_y));
 
-    // -------------------------------------------------------------------- rows
-    logic [NGR-1:0]             go_v, gi_v;                     // sums: out of group g, into it from the one behind
-    logic [NGR-1:0][Y_W-1:0]    go_y, gi_y;
-    assign da_v[NGR] = 1'b0;
-    assign da[NGR]   = '0;
-    for (genvar g = 0; g < NGR; g++) begin : grp
-        localparam int LATER = NGP - 1 - g % NGP;               // groups of the same port behind this one
-        if (LATER == 0) begin : tail
-            assign gi_v[g] = 1'b0;
-            assign gi_y[g] = '0;
-        end else begin : pass
-            assign gi_v[g] = go_v[g+1];
-            assign gi_y[g] = go_y[g+1];
+    // ----------------------------------------------------- columns: turn, first group, second group
+    for (genvar c = 0; c < NC; c++) begin : col
+        logic [1:0] ck_u, rn_u, ck_l, rn_l;
+        attn_spine u_spine (.clk(ck_c[c]), .rst_n(rn_c[c]), .ck_u, .rn_u, .ck_l, .rn_l);
+        attn_turn `ATTN_P((.R_W(R_W), .G_W(G_W))) u_turn (
+            .num_i(num_x[2*c]), .num_o(num_e[2*c]), .cfg_c_i(cc_x[2*c]), .cfg_c_o(cc_e[2*c]), .cfg_k_i(ck_x[2*c]), .cfg_k_o(ck_e[2*c]),
+            .v_i(v_x[2*c]), .v_o(v_e[2*c]), .b_i(b_x[2*c]), .b_o(b_e[2*c]), .w_i(w_x[2*c]), .w_o(w_e[2*c]),
+            .ld_v_i(ld_v_x[2*c]), .ld_v_o(ld_v_e[2*c]), .ld_bank_i(ld_bank_x[2*c]), .ld_bank_o(ld_bank_e[2*c]), .ld_row_i(ld_row_x[2*c]), .ld_row_o(ld_row_e[2*c]),
+            .ld_addr_i(ld_addr_x[2*c]), .ld_addr_o(ld_addr_e[2*c]), .ld_data_i(ld_data_x[2*c]), .ld_data_o(ld_data_e[2*c]),
+            .dr_v_i(dr_v_x[2*c]), .dr_v_o(dr_v_e[2*c]), .dr_bank_i(dr_bank_x[2*c]), .dr_bank_o(dr_bank_e[2*c]), .dr_row_i(dr_row_x[2*c]), .dr_row_o(dr_row_e[2*c]),
+            .dr_addr_i(dr_addr_x[2*c]), .dr_addr_o(dr_addr_e[2*c]),
+            .da_v_i(da_v_e[2*c]), .da_v_o(da_v_x[2*c]), .da_i(da_e[2*c]), .da_o(da_x[2*c]),
+            .g_v_i(g_v_e[2*c]), .g_v_o(g_v_x[2*c]), .g_y_i(g_y_e[2*c]), .g_y_o(g_y_x[2*c]), .gt_v(gt_v[c]), .gt_y(gt_y[c]));
+        for (genvar g = 2*c; g < 2*c + 2 && g < NGR; g++) begin : grp
+            localparam bit UP = c % 2 != 0;                             // this column goes up: its first group is the lower one, both are mirrored
+            attn_group `ATTN_P((.N(GN), .BANK_LG(BANK_LG), .R_W(R_W), .NGP(NGP), .G_W(G_W))) u_grp (
+                .clk((g % 2 != 0) != UP ? ck_l[UP] : ck_u[UP]), .rst_n((g % 2 != 0) != UP ? rn_l[UP] : rn_u[UP]),
+                .num_i(num_e[g]), .num_o(num_x[g+1]), .cfg_c_i(cc_e[g]), .cfg_c_o(cc_x[g+1]), .cfg_k_i(ck_e[g]), .cfg_k_o(ck_x[g+1]),
+                .v_i(v_e[g]), .b_i(b_e[g]), .w_i(w_e[g]), .v_o(v_x[g+1]), .b_o(b_x[g+1]), .w_o(w_x[g+1]),
+                .ld_v_i(ld_v_e[g]), .ld_bank_i(ld_bank_e[g]), .ld_row_i(ld_row_e[g]), .ld_addr_i(ld_addr_e[g]), .ld_data_i(ld_data_e[g]),
+                .ld_v_o(ld_v_x[g+1]), .ld_bank_o(ld_bank_x[g+1]), .ld_row_o(ld_row_x[g+1]), .ld_addr_o(ld_addr_x[g+1]), .ld_data_o(ld_data_x[g+1]),
+                .dr_v_i(dr_v_e[g]), .dr_bank_i(dr_bank_e[g]), .dr_row_i(dr_row_e[g]), .dr_addr_i(dr_addr_e[g]),
+                .dr_v_o(dr_v_x[g+1]), .dr_bank_o(dr_bank_x[g+1]), .dr_row_o(dr_row_x[g+1]), .dr_addr_o(dr_addr_x[g+1]),
+                .da_v_i(da_v_x[g+1]), .da_i(da_x[g+1]), .da_v_o(da_v_e[g]), .da_o(da_e[g]),
+                .g_v_i(g_v_x[g+1]), .g_y_i(g_y_x[g+1]), .g_v_o(g_v_e[g]), .g_y_o(g_y_e[g]));
         end
-`ifdef HARD_MACROS
-        attn_group u_grp (
-`else
-        attn_group #(.N(GN), .BANK_LG(BANK_LG), .R_W(R_W)) u_grp (
-`endif
-            .clk, .rst_n, .first(R_W'(g*GN)), .hold(3'(LATER)), .cfg_c, .cfg_k,
-            .v_i(v[g]), .b_i(b[g]), .w_i(w[g]), .v_o(v[g+1]), .b_o(b[g+1]), .w_o(w[g+1]),
-            .ld_v_i(ld_v[g]), .ld_bank_i(ld_bank[g]), .ld_row_i(ld_row[g]), .ld_addr_i(ld_addr[g]), .ld_data_i(ld_data[g]),
-            .ld_v_o(ld_v[g+1]), .ld_bank_o(ld_bank[g+1]), .ld_row_o(ld_row[g+1]), .ld_addr_o(ld_addr[g+1]), .ld_data_o(ld_data[g+1]),
-            .dr_v_i(dr_v[g]), .dr_bank_i(dr_bank[g]), .dr_row_i(dr_row[g]), .dr_addr_i(dr_addr[g]),
-            .dr_v_o(dr_v[g+1]), .dr_bank_o(dr_bank[g+1]), .dr_row_o(dr_row[g+1]), .dr_addr_o(dr_addr[g+1]),
-            .da_v_i(da_v[g+1]), .da_i(da[g+1]), .da_v_o(da_v[g]), .da_o(da[g]),
-            .g_v_i(gi_v[g]), .g_y_i(gi_y[g]), .g_v_o(go_v[g]), .g_y_o(go_y[g]));
+        if (2*c + 1 < NGR) begin : pair                                 // from the first group straight into the second one, and back
+            assign {num_e[2*c+1], cc_e[2*c+1], ck_e[2*c+1], v_e[2*c+1], b_e[2*c+1], w_e[2*c+1]} = {num_x[2*c+1], cc_x[2*c+1], ck_x[2*c+1], v_x[2*c+1], b_x[2*c+1], w_x[2*c+1]};
+            assign {ld_v_e[2*c+1], ld_bank_e[2*c+1], ld_row_e[2*c+1], ld_addr_e[2*c+1], ld_data_e[2*c+1]} = {ld_v_x[2*c+1], ld_bank_x[2*c+1], ld_row_x[2*c+1], ld_addr_x[2*c+1], ld_data_x[2*c+1]};
+            assign {dr_v_e[2*c+1], dr_bank_e[2*c+1], dr_row_e[2*c+1], dr_addr_e[2*c+1]} = {dr_v_x[2*c+1], dr_bank_x[2*c+1], dr_row_x[2*c+1], dr_addr_x[2*c+1]};
+            assign {da_v_x[2*c+1], da_x[2*c+1], g_v_x[2*c+1], g_y_x[2*c+1]} = {da_v_e[2*c+1], da_e[2*c+1], g_v_e[2*c+1], g_y_e[2*c+1]};
+        end
     end
-
-    // The sums of the first port come from the group beside the head, those of the others over the groups between: a register halfway.
-    assign y_v[0] = go_v[0];
-    assign y_y[0] = go_y[0];
-    for (genvar i = 1; i < NP; i++) begin : far
-        always_ff @(posedge clk or negedge rst_n)
-            if (!rst_n) y_v[i] <= 1'b0;
-            else        y_v[i] <= go_v[i*NGP];
-        always_ff @(posedge clk) y_y[i] <= go_y[i*NGP];
-    end
+    // behind the last group; the first line only for the tools, nobody reads it
+    assign {da_v_e[NGR], da_e[NGR], g_v_e[NGR], g_y_e[NGR]} = '0;
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
     for (genvar g = 0; g < NGR; g++) begin : g_use
         // A row reads its RAM one cycle after the beat came; until then the bank is taken.
-        a_use: assert property (@(posedge clk) disable iff (!rst_n) v[g] |=> x_busy[$past(b[g].bank)]);
+        a_use: assert property (@(posedge clk) disable iff (!rst_n) v_e[g] |=> x_busy[$past(b_e[g].bank)]);
     end
     /* verilator lint_on SYNCASYNCNET */
 `endif

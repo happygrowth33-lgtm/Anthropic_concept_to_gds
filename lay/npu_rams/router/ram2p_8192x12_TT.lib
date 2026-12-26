@@ -1,0 +1,45 @@
+library(ram2p_8192x12_TT) {
+  technology (cmos);
+  delay_model : table_lookup;
+  time_unit : "1ns"; voltage_unit : "1V"; current_unit : "1uA";
+  leakage_power_unit : "1uW"; pulling_resistance_unit : "1kohm"; capacitive_load_unit (1,pf);
+  nom_process : 1; nom_temperature : 25; nom_voltage : 0.7;
+  default_max_transition : 0.227;
+  operating_conditions(oc) { process : 1; temperature : 25; voltage : 0.7; }
+  default_operating_conditions : oc;
+  slew_lower_threshold_pct_fall : 20; slew_upper_threshold_pct_fall : 80; slew_lower_threshold_pct_rise : 20; slew_upper_threshold_pct_rise : 80;
+  input_threshold_pct_fall : 50; input_threshold_pct_rise : 50; output_threshold_pct_fall : 50; output_threshold_pct_rise : 50;
+  lu_table_template(sl) { variable_1 : total_output_net_capacitance; index_1("0.005, 0.500"); }
+  type(DATA) { base_type : array; data_type : bit; bit_width : 12; bit_from : 11; bit_to : 0; downto : true; }
+  type(ADDR) { base_type : array; data_type : bit; bit_width : 13; bit_from : 12; bit_to : 0; downto : true; }
+  cell(ram2p_8192x12) {
+    area : 6278.031; interface_timing : true; cell_leakage_power : 72.506;
+    memory() { type : ram; address_width : 13; word_width : 12; }
+    pin(clk) { direction : input; capacitance : 0.025; clock : true; min_period : 0.314;
+      internal_power() { when : "re & we"; rise_power(scalar) { values("0.2900"); } fall_power(scalar) { values("0.2900"); } }
+      internal_power() { when : "re & !we"; rise_power(scalar) { values("0.1450"); } fall_power(scalar) { values("0.1450"); } }
+      internal_power() { when : "!re & we"; rise_power(scalar) { values("0.1450"); } fall_power(scalar) { values("0.1450"); } }
+      internal_power() { when : "!re & !we"; rise_power(scalar) { values("0.0044"); } fall_power(scalar) { values("0.0044"); } }
+    }
+    pin(we) { direction : input; capacitance : 0.005;
+      timing() { related_pin : clk; timing_type : setup_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } }
+      timing() { related_pin : clk; timing_type : hold_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } } }
+    pin(re) { direction : input; capacitance : 0.005;
+      timing() { related_pin : clk; timing_type : setup_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } }
+      timing() { related_pin : clk; timing_type : hold_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } } }
+    bus(waddr) { bus_type : ADDR; direction : input; capacitance : 0.005;
+      timing() { related_pin : clk; timing_type : setup_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } }
+      timing() { related_pin : clk; timing_type : hold_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } } }
+    bus(raddr) { bus_type : ADDR; direction : input; capacitance : 0.005;
+      timing() { related_pin : clk; timing_type : setup_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } }
+      timing() { related_pin : clk; timing_type : hold_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } } }
+    bus(wdata) { bus_type : DATA; direction : input; capacitance : 0.005;
+      timing() { related_pin : clk; timing_type : setup_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } }
+      timing() { related_pin : clk; timing_type : hold_rising; rise_constraint(scalar) { values("0.050"); } fall_constraint(scalar) { values("0.050"); } } }
+    bus(rdata) { bus_type : DATA; direction : output; max_capacitance : 0.500;
+      memory_read() { address : raddr; }
+      timing() { related_pin : clk; timing_type : rising_edge; timing_sense : non_unate;
+        cell_rise(scalar) { values("0.251"); } cell_fall(scalar) { values("0.251"); }
+        rise_transition(sl) { values("0.009, 0.227"); } fall_transition(sl) { values("0.009, 0.227"); } } }
+  }
+}

@@ -8,7 +8,17 @@ One file per review, `<date>_<name>.md`. What to look at and how to describe a f
 
 ## 25 December 2026: outside review, pull request 1
 
-Another agent reviewed commit 7d29c18 and wrote down 53 findings ([pull request 1](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/pull/1), not merged). Every finding has been given to the owner of its block. The answers, one by one with the test that shows them, follow here as a file of their own.
+Another agent reviewed commit 7d29c18 (25 December, 05:34 UTC) and sent its findings as [pull request 1](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/pull/1). It is part of the main branch since 26 December, 02:34 UTC (commit 50a63f3): five documents, unchanged, and two layouts of its own (`gds/bch_enc_7nm_asap7.gds.gz` and `gds/hbf_rd_lane_7nm_asap7.gds.gz`, see [gds/README.md](../gds/README.md)).
+
+**Read them together with the answers.** They describe the circuits of 25 December, 05:34; most of the base die has been rebuilt since.
+
+| Document of the review | What it holds | Answers |
+|---|---|---|
+| [2026-12-25_redteam.md](2026-12-25_redteam.md) | 53 findings, by block | [one by one](2026-12-25_answers_to_pull_request_1.md): 34 repaired after it, 20 before, 3 no fault, 2 open |
+| [2026-12-25_verification_matrix.md](2026-12-25_verification_matrix.md) | 39 test suites repeated on that commit, and how each finding was shown | the same |
+| [2026-12-25_verification_closure_plan.md](2026-12-25_verification_closure_plan.md) | why the tests had missed the findings, and what it proposes: proofs, exceptions, coverage | the same |
+| [2026-12-25_whole_system_verification_report.md](2026-12-25_whole_system_verification_report.md) | written later: tests at full size, coverage, clocks, resets, package, further findings | not yet: being compared with today's circuits |
+| [2026-12-25_layout_status_and_asap7_support.md](2026-12-25_layout_status_and_asap7_support.md) | written later: state of the layouts, constraints, two layouts | the same |
 
 ## 25 December 2026: five reviews of commit 7d444d3
 

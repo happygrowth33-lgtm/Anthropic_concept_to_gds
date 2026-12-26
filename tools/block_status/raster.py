@@ -11,9 +11,11 @@ Image.MAX_IMAGE_PIXELS = None
 H = Path(__file__).resolve().parent
 OUT, RUNS, PICS = (Path(x) for x in sys.argv[1:4]) if __name__ == "__main__" else (None, None, None)
 INK, INK2, MUTED, GRID, SURF, BAD, GOOD, WARN = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#ffffff", "#d03b3b", "#006300", "#8a5a00"
+WIRE = "#c2307c"      # wires between the blocks of a joint
 KIND = {"l": "#2a78d6", "r": "#eb6834", "b": "#1baf7a", "h": "#4a3aa7", "c": "#0b0b0b", "g": "#0b0b0b"}      # logic, registers, repeaters, repeaters against hold, clock
 MACRO, MEDGE = "#eceae3", "#898781"
 STAGES = ["placed", "clock tree", "global routing", "routing", "routed", "accepted"]
+STEPS = {"floorplan": 0, "drawn": 4}      # stages beside the six steps: a floor plan alone, and a joint of blocks whose wires a script has drawn instead of the router
 
 
 def font(size, bold=False):
@@ -23,15 +25,16 @@ def font(size, bold=False):
 class Dump:
     """One database: box, cells, macros, clock wires, all in µm from the lower left corner."""
     def __init__(self, path):
-        k, b, m, c = [], [], [], []
+        k, b, m, c, v = [], [], [], [], []
         for l in open(path):
             w = l.split()
             if not w: continue
             if w[0] == "die": u = float(w[1]); self.x0, self.y0, self.x1, self.y1 = (float(v) / u for v in w[2:6])
             elif w[0] == "M": m.append((*[float(v) / u for v in w[1:5]], w[5], w[6], w[7] if len(w) > 7 else ""))
+            elif w[0] == "W": v.append([float(x) / u for x in w[1:]])
             elif w[0] == "C": c.append([float(v) / u for v in w[1:]])
             elif w[0] in KIND and len(w) == 5: k.append(w[0]); b.append([float(v) for v in w[1:]])
-        self.kind = np.array(k); self.box = np.array(b, float).reshape(-1, 4) / u; self.macros, self.clock = m, c; self.w, self.h = self.x1 - self.x0, self.y1 - self.y0
+        self.kind = np.array(k); self.box = np.array(b, float).reshape(-1, 4) / u; self.macros, self.clock, self.wires = m, c, v; self.w, self.h = self.x1 - self.x0, self.y1 - self.y0
 
 
 def cells(d, s, clock=True, inner=None):
@@ -48,6 +51,10 @@ def cells(d, s, clock=True, inner=None):
         q = inner(m, x1 - x0, y1 - y0, s)
         if q is None: continue
         q = turn(q, o); x, y = round((x0 - d.x0) * s), round((d.y1 - y1) * s); im.paste(q, (x, y)); ImageDraw.Draw(im).rectangle([x, y, x + q.width - 1, y + q.height - 1], outline=INK2)
+    if d.wires:
+        a = Image.new("L", (W * 3, Hh * 3), 0); g = ImageDraw.Draw(a)
+        for x0, y0, x1, y1 in d.wires: g.rectangle([(x0 - d.x0) * s * 3, (d.y1 - y1) * s * 3, (x1 - d.x0) * s * 3, (d.y1 - y0) * s * 3], fill=255)
+        im.paste(Image.new("RGB", (W, Hh), WIRE), (0, 0), a.reduce(3).point(lambda v: min(255, v * 2)))
     if clock and d.clock:
         a = Image.new("L", (W * 2, Hh * 2), 0); g = ImageDraw.Draw(a)
         for c in d.clock:
@@ -97,6 +104,6 @@ def turn(im, o):
 
 def track(g, x, y, stage, s=1.0, stopped=False):
     """Six fields: placed, clock tree, global routing, detailed routing, routed, accepted."""
-    n = STAGES.index(stage) if stage in STAGES else -1; w, h, gap = 26 * s, 9 * s, 3 * s
+    n = STAGES.index(stage) if stage in STAGES else STEPS.get(stage, 0) - 1; w, h, gap = 26 * s, 9 * s, 3 * s
     for i in range(6): g.rounded_rectangle([x + i * (w + gap), y, x + i * (w + gap) + w, y + h], radius=3 * s, fill=(GOOD if stage == "accepted" else "#2a78d6") if i <= n else GRID)
     return x + 6 * (w + gap)

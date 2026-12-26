@@ -81,8 +81,12 @@ def no_check(run):
     for x in ("check", "sim", "read"): (JOBS / f"{run}.{x}.json").unlink(missing_ok=True); shutil.rmtree(RUNS / f"{run}.{x}", ignore_errors=True)
 
 
+def is_path(r): return bool(r) and (Path(r).is_absolute() or "/" in r)
+
+
 def add(a):
     kv = dict(x.split("=", 1) for x in a.kv)
+    src = a.src if a.src and a.src != "this repository" and not a.src.startswith("$S/") and Path(a.src, "rtl").is_dir() else here(a.src) if a.src and a.src not in ("this repository",) and not a.src.startswith("$S/") and Path(here(a.src), "rtl").is_dir() else str(SRC)
     run = name_of(a.block, a.ps, kv, a.tag); work = RUNS / run; before = JOBS / f"{run}.json"
     for r in (run, run + ".check", run + ".sim", run + ".read"):
         if state(r).startswith("run"): sys.exit(f"{r} is running")
@@ -90,14 +94,17 @@ def add(a):
     files = kv.get("FILES", f"rtl/{a.block}.sv").split()
     # the common power grid (flow/pdn.tcl) for every job that has no floor plan yet
     if not list(work.glob("results/asap7/*/base/2_4_floorplan_pdn.odb")) or before.exists() and "GRID" in json.loads(before.read_text())["kv"]: kv["GRID"] = "1"
-    snapshot(a.src, work / "src", files)
+    snapshot(src, work / "src", files)
     (work / "sources.json").write_text(json.dumps({f: hashlib.sha256((work / "src" / f).read_bytes()).hexdigest() for f in files}, indent=1))
+    if kv.get("RAMS") and not Path(here(kv["RAMS"])).exists(): sys.exit(f"no RAMS folder {kv['RAMS']}")
     for r in kv.get("MACROS", "").split():
-        if not (RUNS / r).exists() and not (JOBS / f"{r}.json").exists() and not Path(r).is_absolute(): sys.exit(f"no run {r}")
+        if is_path(r):
+            if not Path(here(r)).exists(): sys.exit(f"no macro folder {r}")
+        elif not (RUNS / r).exists() and not (JOBS / f"{r}.json").exists(): sys.exit(f"no run {r}")
     if (work / "state").exists(): (work / "state").unlink()
     no_check(run); (work / "quick.done").unlink(missing_ok=True)
-    job = dict(run=run, block=a.block, ps=a.ps, kv=kv, steps=a.steps, prio=a.prio, mem=a.mem, src=str(a.src), added=time.time(),
-               after=[x for x in a.after.split(",") if x] + [r for r in kv.get("MACROS", "").split() if not Path(r).is_absolute()])
+    job = dict(run=run, block=a.block, ps=a.ps, kv=kv, steps=a.steps, prio=a.prio, mem=a.mem, src=str(src), added=time.time(),
+               after=[x for x in a.after.split(",") if x] + [r for r in kv.get("MACROS", "").split() if not is_path(r)])
     JOBS.mkdir(exist_ok=True); put(JOBS / f"{run}.json", job)
     print(run)
 
@@ -260,9 +267,9 @@ def start(j, first=False):
     env |= {k: v for k, v in kv.items() if k not in ("MACROS", "RAMS", "UTIL", "CORES", "IO_LATENCY")}
     m = ["-v", f"{work}/src:/proj:ro", "-v", f"{work}:/work"] + (["-v", f"{RUNS / j['of']}/results:/work/results:ro"] if j.get("of") else [])
     for r in kv.get("MACROS", "").split():
-        p = Path(r) if Path(r).is_absolute() else RUNS / r
-        m += ["-v", f"{p}:/macros/{re.sub(r'_asap7_.*', '', p.name)}:ro"]
-    if kv.get("RAMS"): m += ["-v", f"{Path(kv['RAMS']).resolve()}:/rams:ro"]
+        p = Path(here(r)) if is_path(r) else RUNS / r
+        m += ["-v", f"{p.resolve()}:/macros/{re.sub(r'_asap7_.*', '', p.name)}:ro"]
+    if kv.get("RAMS"): m += ["-v", f"{Path(here(kv['RAMS'])).resolve()}:/rams:ro"]
     if kv.get("SIM"):                                                             # see sim()
         top = HOME.parent; m = ["-v", "/usr:/usr:ro", "-v", "/etc/alternatives:/etc/alternatives:ro", "-v", f"{top}:{top}:ro", "-v", f"{work}/src:/proj:ro", "-v", f"{work}:/work"]
         m += ["-v", f"{top}/build/lay_sign/{j['run']}:{top}/build/lay_sign/{j['run']}"]
@@ -344,7 +351,7 @@ def daemon():
                     full = full or not short(j)
                 # not its turn yet: the first phase needs only the blocks inside
                 q = quick(j)
-                if q and not early and not hold(j) and q <= room + 0.6 * promised and all(state(x) == "done" for x in j["kv"].get("MACROS", "").split() if not Path(x).is_absolute()):
+                if q and not early and not hold(j) and q <= room + 0.6 * promised and all(state(x) == "done" for x in j["kv"].get("MACROS", "").split() if not is_path(x)):
                     start(j, first=True); room -= q; going.append(j); early = sum(first(x) for x in going) >= EARLY
         except (Exception, SystemExit) as e: print("queue:", repr(e), getattr(e, "filename", ""), flush=True)
         time.sleep(6)
@@ -398,7 +405,7 @@ def drop_of(run):
     if not p.exists() or not (JOBS / f"{run}.json").exists(): return None
     x = json.loads(p.read_text()); worst = x["VDD"]["worst_mv"] + x["VSS"]["worst_mv"]; open_ = set(x["macros_without_power"])
     for r in json.loads((JOBS / f"{run}.json").read_text())["kv"].get("MACROS", "").split():
-        m, own = re.sub(r"_asap7_.*", "", Path(r).name), drop_of(Path(r).name)
+        m, own = re.sub(r"_asap7_.*", "", Path(r).name), (None if is_path(r) else drop_of(Path(r).name))
         if own is None: open_.add(m)
         else: worst = max(worst, x["VDD"]["worst_at_macros_mv"].get(m, 0) + x["VSS"]["worst_at_macros_mv"].get(m, 0) + own[0])
     return round(worst, 2), x["power_mw"], sorted(open_)

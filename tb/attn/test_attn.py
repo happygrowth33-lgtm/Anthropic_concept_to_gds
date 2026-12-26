@@ -144,8 +144,10 @@ async def matmul_tiny_jobs(dut):
 @cocotb.test()
 async def matmul_full_rate(dut):
     """No cycle is lost between outputs if the sums can leave. The result FIFO holds two outputs, so that
-    the last port must have given away the sums of one while two more are being computed."""
-    for beats in (18, 40, 80):
+    the last port must have given away the sums of one while two more are being computed. A port gives away one
+    sum per cycle: a product has to be at least as long as the rows of a port, or the multipliers wait for it."""
+    port = min(ROWS, NR)
+    for beats in sorted({max(n, port) for n in (18, 40, 80)}):
         b = Bench(dut, 64, lat=(20, 60))
         await b.start()
         b.matmul(codes(b.rng, (16, beats * 64)), codes(b.rng, (ROWS, beats * 64)))
