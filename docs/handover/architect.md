@@ -18,13 +18,13 @@ These are in the repository and belong together (version 1). A second version li
 
 ## 2. How the models hang together
 
-1. channel.c is compared with the RTL runs in results/m4_*.json: 109 runs, worst 2.2 %, mean 0.29 %.
+1. channel.c is compared with the RTL runs in results/m4_*.json: 113 runs, worst 2.2 %, mean 0.28 %.
 2. package_model.py makes the pauses of attention out of requests, tokens and tiles and calls channel.c for each layer. Result: tokens per second if everything overlaps.
 3. model/step reads a model file (one toml file per language model, 35 published ones and 3 invented future ones; format.toml explains every field) and a package (dataclass Package in
    package.py; every field can be set on the command line). It puts all work of a step in order: attention, routing, experts, sums, bridge between the dies, HBM, writes to flash.
    For the experts it uses a closed form (class Experts in step.py) that check.py compares with channel.c.
 4. explore.py runs the fast model for all designs and the step model for those that could be among the best.
-5. Inputs that others own: results/heat.json (heat limits), results/npu_die.json (area of the dies), results/hbm_efficiency.json (what HBM reaches). If they change, whole_step.py and explore.py must run again.
+5. Inputs that others own: results/heat.json (heat limits), flow/plan/npu_die.json (area of the dies), results/hbm_efficiency.json (what HBM reaches). If they change, whole_step.py and explore.py must run again.
 
 ## 3. State
 
@@ -78,6 +78,7 @@ Only the lines with "measured" were timed on their own; the others are read from
 - Two microseconds to read a page, 128 planes per channel, FP8 tiles reach 85 % of their peak, 95 % of HBM may be filled, drafts are accepted at the rate in each model file.
 - 128 planes of a published size do not fit on a flash die (`planes_fit` is false for the base). Chips up to 105 C need the word of the flash maker.
 - Heat limits come from model/heat.py, not from a measurement. A separate program, model/heat_3d.py, agrees with it when both get the same inputs; with its own it gives less (docs/heat.md). Life counts with 100,000 writes per block; the register MAXPEC of the base die says 50,000, which would halve all years.
+- Rewrites of worn blocks go into the pauses between the reads (nothing places them there yet), every attention tile has eight result ports (the circuit has two), and no page has to be read a second time. If the rewrites come at any moment, M4 falls to 6.7 and V4.1-Flash to 26.2 tokens per second and user, for hours to 3.2 and, with experts in HBM, 47.5. With two ports V4.1-Flash gets 86.7 (`results/whole_step.json`).
 - Every expert is chosen equally often unless `skew` is given. Large fixed matrices are held once per package.
 - The sources of the interposer sizes on offer (links in model/step/package.py) were only seen as excerpts of a search, never opened.
 

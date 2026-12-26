@@ -31,7 +31,7 @@ proc constrain {ps latency} {
   set ::env(DESIGN_NAME) $::env(BLOCK); set ::env(CLK_PS) $ps; set ::env(IO_LATENCY) $latency
   uplevel #0 source /proj/flow/constraint.sdc
   foreach {n v} [array get mine] { set ::$n $v }
-  set_propagated_clock [get_clocks clk]
+  foreach c [all_clocks] { if {[llength [get_property $c sources]]} { set_propagated_clock $c } }      ;# clk, and what leaves with it (clk_o of hbf_die_pins: ideal, it was 200 ps wrong)
   # What drives our pins is a real buffer: 40 ps edges, at the clock too. Measured on hbf_wr_dir: with a clock edge of 0 / 40 / 100 / 300 ps the
   # whole macro runs 0 / 10 / 22 / 46 ps later, and a model made with an ideal edge hides that from the level above.
   set_input_transition 40 [all_inputs]
@@ -115,14 +115,16 @@ report_checks -path_delay min -format full_clock_expanded -fields {slew cap fano
 puts "WORST SLEWS AND LOADS"
 report_check_types -max_slew -max_capacitance -max_fanout -digits 1
 if {[file isdirectory /work/views]} {                ;# model of the block for the level above, at this corner
-  set_clock_latency -source 0 [all_clocks]
+  foreach c [all_clocks] { if {![get_property $c is_generated]} { set_clock_latency -source 0 $c } }      ;# a clock made from ours keeps its way through the block
   write_timing_model -library_name ${block}_$corner /work/views/${block}_$corner.lib
 }
 
 # The rule for every block: a fifth of the period belongs to the neighbour at every pin. The block's own file can ask for more or for less, so
 # this is measured by itself.
 constrain $check_ps $latency
-set_input_delay [expr {0.2 * $check_ps}] -clock io [all_inputs -no_clocks]; set_output_delay [expr {0.2 * $check_ps}] -clock io [all_outputs]
+# Pins that go with a clock of their own (own_pins in the block's file) have no neighbour that ticks with us: there the block's budgets count
+proc but_own {pins} { if {![info exists ::own_pins]} { return $pins }; foreach p $::own_pins { set own([get_full_name $p]) 1 }; return [lmap p $pins { if {[info exists own([get_full_name $p])]} { continue }; set p }] }
+foreach {how pins} [list set_input_delay [but_own [all_inputs -no_clocks]] set_output_delay [but_own [all_outputs]]] { if {[llength $pins]} { $how [expr {0.2 * $check_ps}] -clock io $pins } }
 set rule ""
 foreach {from to} {io clk clk io io io} { set s [slack max $from $to]; if {$s ne "" && ($rule eq "" || $s < $rule)} { set rule $s } }
 if {$rule ne ""} { say setup_pins_rule_ps $rule }

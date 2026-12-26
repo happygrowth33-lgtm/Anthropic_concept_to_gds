@@ -53,14 +53,14 @@ its final files (above), no other on the set (the write path found 55 of 55 on t
 
 ## Next steps
 
-`plan/merge/queue.txt` holds all of it (35 runs), one line per run: name | settings | command; what has ended stands at its bottom. All commands start in the root of the repository. Passed = exit code 0 and the line `FAIL=0` at the end of the log.
+`merge/queue_rest.txt` holds all of it (35 runs), one line per run: name | settings | command; what has ended stands at its bottom. All commands start in the root of the repository. Passed = exit code 0 and the line `FAIL=0` at the end of the log.
 Times measured here with 40 to 50 processes on 4 cores; alone about a tenth. Memory: under 1.5 GB each, `engine` and `link` 1.5 to 2 GB while they compile.
 
 1. The starts and the 16 channels of the die bench (its note, steps 1 and 4); `python tb/link/run.py func` (open core as the other end, 20 minutes and more to build; its owner had 36 of 36 on the same circuits).
 2. `FUNC=1 MODEL=small LAYERS=3 EXPERTS=6 python tb/run.py m4 ROWS=4 HA_W=9 FIFO_LG=5`, the same with `MODEL=small32`.
 3. `python tb/hbf_ecc/run.py func`, `python tb/hbf_wr/run.py places UN_LG=3 CM_LG=8 OID_W=4`, `python tb/hbf_csr/run.py regs,cmd,route,log,all PL_LG=4` (11 minutes), the same with `MGT=1`.
 4. `python tb/hbf/run.py client BANK_LG=4`, `latency PL_LG=7`; `python tb/attn/run.py tile ROWS=4`; `HBF=read NPU=slice CASE=first python tb/hbf_client/run.py experts ROWS=2 BANK_LG=4`.
-5. The rest of `queue.txt` in its order; last `python tb/hbf_csr/mutate.py` (planted bugs, 90 minutes and more).
+5. The rest of `queue_rest.txt` in its order; last `python tb/hbf_csr/mutate.py` (planted bugs, 90 minutes and more).
 6. When the die bench reports its starts and the run with 16 channels: freeze part 2 (step above).
 7. Round two: `git apply merge/round2/text_only.patch`, then read the benches again with `merge/lintrun.py` (`tb/hbf_csr regs PL_LG=4` with and without `MGT=2`, `tb/hbf_wr write`, `tb/hbf_blk blk`, `tb/hbf read`, `tb/hbf_top top`) and run them, then the points of the list for round two.
 8. When a circuit changes: `merge.py --check`, `take` or `hand`, `write`; then `layouts.py` and `rows.py` show which layouts and results have become older.

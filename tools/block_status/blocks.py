@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 08:20 UTC"
+TIME = "26 December 2026, 09:05 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -19,7 +19,7 @@ B = [
  (5, "Read port ×4", "hbf_rd_port", ok("frozen"), N, N, ok("1.10 GHz"), "Accepted: every check passed, the layout is proven equal to the RTL for all inputs"),
  (5, "Page lookup ×4", "hbf_rd_dir", ok("frozen"), N, N, ok("1.20 GHz"), "Accepted"),
  (5, "Crossbar, sense, fill", "hbf_rd_xbar _sense _fill", ok("frozen"), N, N, go("with read path"), ""),
- (5, "ECC decoder ×5", "hbf_ecc_dec", ok("frozen"), ok("18 of 18"), go("41 of 42, earlier version"), ok("1.04 GHz"), "Accepted. The missed planted fault changes only power. Layout and RTL decoded 219,507 words without a difference; the formal comparison stays undecided for 426 of 26,709 functions"),
+ (5, "ECC decoder ×5", "hbf_ecc_dec", ok("frozen"), ok("18 of 18"), go("41 of 42, earlier version"), ok("1.04 GHz"), "Accepted. The missed planted fault changes only power. The netlist of the synthesis decoded 219,507 words beside the RTL without a wrong answer, the finished one 109,998 without a difference; the formal comparison stays undecided for 426 of 26,709 functions"),
  (4, "Write path", "hbf_wr_core", ok("frozen"), ok("46 of 46"), go("55 of 55, earlier version"), go("two of three"), "Takes 3.48 GB/s of writes per channel; the program time of the flash allows 3.50"),
  (5, "Control", "hbf_wr_ctl", ok("frozen"), N, N, ok("1.16 GHz"), "Accepted, with 13 memories. The hold miss of the version before is repaired"),
  (5, "Waiting pages", "hbf_wr_dir", ok("frozen"), N, N, ok("1.26 GHz"), "Accepted"),
@@ -28,7 +28,7 @@ B = [
  (4, "Registers and error log", "hbf_csr hbf_log", ok("frozen"), ok("63 of 63"), go("117 of 117, earlier version"), ok("1.20 GHz"), "Accepted, one layout together with heat control (hbf_mgt): 795 MHz under slow conditions. Routed by another agent; 54 straps of its supply grid ended too early and have been made longer"),
  (4, "Heat control", "hbf_therm", ok("frozen"), ok("10 of 10"), ok("37 of 37"), ok("with registers"), "With a model of the stack it settles at 84.5 °C"),
  (4, "Start-up and saved tables", "hbf_boot", ok("frozen"), go("22 to repeat"), go("64 to run"), ok("1.01 GHz"), "First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. Layout accepted, routed by another agent: 669 MHz under slow conditions"),
- (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("routed"), "Tested inside the channel. Routed by another agent without a routing violation, but not accepted: for 1 GHz, signals at its pins come up to 214 ps too late, and under slow conditions others come 53 ps too early"),
+ (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("routed"), "Tested inside the channel. Routed by another agent without a routing violation. 1,003 MHz from pin to pin, 870 under slow conditions, both comparisons with the RTL clean. Not accepted: its supply voltage drops by 72 mV at the upper edge, 35 are allowed. A copy with more supply straps there is being checked"),
  (3, "Wires to the PHY ×8", "hbf_die_band", ok("written"), N, N, go("to repeat"), "Repeaters only. One of the two kinds was routed without a violation, but laid out without the load of its neighbours: 3,191 of its 9,093 output pins are too slow with it. A strong cell beside every pin cures that in a trial on the other kind"),
  (3, "UCIe PHY ×16", "", off("put aside"), N, N, off("put aside"), "Put aside for now; a model takes its place"),
  (3, "Test port, self test, spare connections", "", no("round two"), N, N, N, "Not started"),

@@ -11,7 +11,7 @@ foreach f [list {*}[glob ${lib}_{AO,OA,SIMPLE}_RVT_${corner}_nldm_211120.lib.gz]
 foreach f [glob -nocomplain /rams/*_$corner.lib /macros/*/views/*_$corner.lib] { read_liberty $f }
 set db [expr {[info exists ::env(DB)] && $::env(DB) ne "" ? $::env(DB) : ""}]; read_db $dir/[expr {$db eq "" ? "6_final.odb" : $db}]
 set ::env(DESIGN_NAME) $block; if {![info exists ::env(IO_LATENCY)]} { set ::env(IO_LATENCY) 0 }
-source /proj/flow/constraint.sdc; catch { set_propagated_clock [get_clocks clk] }; set_input_transition 40 [all_inputs]
+source /proj/flow/constraint.sdc; foreach c [all_clocks] { if {[llength [get_property $c sources]]} { set_propagated_clock $c } }; set_input_transition 40 [all_inputs]
 source /proj/flow/busy.tcl; source $plat/setRC.tcl
 proc edges {what first} {
   if {$::load ne "own"} { set_load $::load [all_outputs] }                          ;# own: the loads of the block's own .sdc

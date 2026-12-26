@@ -9,7 +9,7 @@ foreach m $::env(MACROS) { read_liberty /macros/$m/views/${m}_FF.lib }
 foreach f [glob -nocomplain /rams/*_FF.lib] { read_liberty $f }
 read_db $r/6_final.odb
 set ::env(DESIGN_NAME) $block; if {![info exists ::env(IO_LATENCY)]} { set ::env(IO_LATENCY) 0 }
-source /proj/flow/constraint.sdc; set_propagated_clock [get_clocks clk]; set_input_transition 40 [all_inputs]; read_spef $r/6_final.spef
+source /proj/flow/constraint.sdc; foreach c [all_clocks] { if {[llength [get_property $c sources]]} { set_propagated_clock $c } }; set_input_transition 40 [all_inputs]; read_spef $r/6_final.spef
 
 proc worst {delay pin} { set w 1e9; foreach p [find_timing_paths -path_delay $delay -to $pin] { set w [expr {min($w, [get_property $p slack])}] }; return $w }
 proc early {} {                                                        ;# pins that miss the wanted hold: {slack name}

@@ -18,7 +18,7 @@ Flow files and tools: see FILES. Plans: `lay/plan/npu_die.*` (compute die), `lay
 
 ## 2. State
 
-**No NPU block of mine was finished at 23:00 on 25 December; five of the table are accepted since, their rows say so. The base die had priority; everything below stands in the queue** (`python3 lay/flow/lay.py status npu`).
+**No NPU block of mine was finished at 23:00 on 25 December; six of the table are accepted since, their rows say so. The base die had priority; everything below stands in the queue** (`python3 lay/flow/lay.py status npu`).
 
 Stage reached in the queue at 23:00. "Clock tree" = placed, clock tree built, not routed. MHz and mW: estimate of `lay/flow/quick.py` at TT, calibrated on 9 finished blocks (error of the clock after the clock tree: median 1.8 %, worst 4.6 %); register to register only, pins not judged. "Read" = design as the synthesis has read it, compared with the RTL at every clock while the tests run.
 
@@ -35,7 +35,7 @@ Stage reached in the queue at 23:00. "Clock tree" = placed, clock tree built, no
 | weight_stage_ctl | 194.4 x 99.36 | clock tree | 83,132 | 1,090 | 18.1 | no result (checking step) |
 | eng_reduce | 94.608 x 94.608 | accepted since 26 December (another agent, commit 5c7ac70) | 35,510 | 1,249 after routing | 17.3 | equal, 221 registers |
 | router_top4 | 98.928 x 98.28 | accepted since 26 December (another agent, commit ebc5aec) | 41,810 | 1,121 after routing | 20.9 | equal, 7 of 7 tests |
-| block_topk | 132.624 x 132.3 | clock tree | 75,555 | 1,171 | 34.9 | equal, 6 of 7 tests, 1 skipped |
+| block_topk | 132.624 x 132.3 | accepted since 26 December (another agent, commit 53ec802) | 75,599 | 1,186 after routing | 34.9 | equal, 6 of 7 tests, 1 skipped |
 | npu_rd_lane | 158.976 x 1,021.248 | clock tree since 26 December (another agent) | 49,150 | 916: 92 ps short of 1 GHz in 570 paths | 12.4 + 14.1 before the clock tree | equal, 135 registers |
 | npu_hbm_end | 243.648 x 64.8 | clock tree since 26 December (another agent) | 26,389 | 1,426 | 6.3 + 69.7 before the clock tree | equal, 69 registers |
 | npu_edge_a | 641.952 x 139.968 | clock tree since 26 December (another agent) | 43,526 | 1,479; 14 paths 118 ps late | 17.3 + 97.7 before the clock tree | equal, 68 registers |

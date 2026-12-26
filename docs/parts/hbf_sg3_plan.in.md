@@ -68,15 +68,15 @@ NPU and HBF are connected only through UCIe. To reach the speed of SG3, **one st
 
 ### The link circuit
 
-A module has three layers. The same circuit stands on both dies, one facing the other.
+A module has three layers. The adapter is the same circuit on both dies. The protocol layer has an end of its own on each: `hbf_link_dev` on the base die, `npu_link_host` on the compute die.
 
 | Layer | What it does | Implementation |
 |---|---|---|
-| Protocol | Packs the 5 AXI channels into units of 256 bytes (flits) | [Tenstorrent's open AoU core](https://github.com/tenstorrent/tt-oca-harness-aou) (Apache-2.0) and our own circuit around it, `rtl/link/` |
+| Protocol | Packs the 5 AXI channels into units of 256 bytes (flits) | Our own circuit, `rtl/link/`; only the start of the link uses parts of [Tenstorrent's open AoU core](https://github.com/tenstorrent/tt-oca-harness-aou) (Apache-2.0) |
 | Adapter | Fills in the header and CRC of every flit, and sends damaged flits again | Our own circuit, `rtl/ucie/ucie_adapter*.sv` |
 | PHY | Spreads the bytes over 64 lanes, scrambles them and drives the wires. Link training, lane alignment, replacement of faulty lanes | A model with delay, bit errors and lost flits |
 
-**Read speed of one module** with protocol layer and adapter as circuits (1 GHz, 11 cycles one way from protocol layer to protocol layer, no limit from the NAND, `results/ucie_adapter_link_bandwidth.json`)
+**Read speed of one module** with protocol layer and adapter as circuits (1 GHz, 11 cycles one way from protocol layer to protocol layer, no limit from the NAND, `results/ucie_adapter_link_bandwidth.json`; measured with the first version, which had the open core on both dies. Without the adapter, today's end on the base die gives the same {{link.read}} GB/s, `results/link_bw.json`)
 
 | Condition | Read |
 |---|---|
@@ -90,7 +90,7 @@ A module has three layers. The same circuit stands on both dies, one facing the 
 - On an idle link, a read takes 44 cycles longer than without the link. 22 of these are the way between the dies and back. That is little compared with the 2,000 to 3,000 cycles of a NAND read.
 - Longer ways need larger buffers. The adapter holds 64 flits for repeats, which is enough up to 27 cycles one way. In the protocol layer, every port needs room for `24 × delay one way + 158` units of 5 bytes for the data it reads.
 
-**Differences from the specification.** The open core of the protocol layer follows the Basic Profile of AoU. It lacks what the HBF Profile adds: synchronization messages, error messages and forwarding of `irq`. The 14-bit ID and the 9-bit USER travel in unused bits of the flits. So the present circuit works only if both ends are ours. Connecting it to another company's base die takes Appendix D of AoU 0.8, which could not be found in public sources.
+**Differences from the specification.** Like the open core, our protocol layer follows the Basic Profile of AoU. It lacks what the HBF Profile adds: synchronization messages, error messages and forwarding of `irq`. The 14-bit ID and the 9-bit USER travel in unused bits of the flits. So the present circuit works only if both ends are ours. Connecting it to another company's base die takes Appendix D of AoU 0.8, which could not be found in public sources.
 
 @@UCIE@@
 

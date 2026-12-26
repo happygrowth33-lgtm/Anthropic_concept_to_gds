@@ -10,13 +10,16 @@ source /proj/flow/busy.tcl
 foreach f [glob -nocomplain /rams/*_TT.lib] { read_ram $f }
 read_db $r.odb
 set ::env(DESIGN_NAME) $b; set ::env(IO_LATENCY) 0; set ::env(CLK_PS) [expr {[info exists ::env(CHECK_PS)] && $::env(CHECK_PS) ne "" ? $::env(CHECK_PS) : 1000}]
-set mine [list b $b r $r plat $plat]; source /proj/flow/constraint.sdc; foreach {n v} $mine { set $n $v }; set_propagated_clock [get_clocks clk]; wires $r; source $plat/setRC.tcl
+set mine [list b $b r $r plat $plat]; source /proj/flow/constraint.sdc; foreach {n v} $mine { set $n $v }; foreach c [all_clocks] { if {[llength [get_property $c sources]]} { set_propagated_clock $c } }; wires $r; source $plat/setRC.tcl
 busy; memories on; set own [power_mw]; set in 0; set lines {}; set missing {}
 foreach {i m} [hard_macros] {
   set w [macro_mw $m TT busy]; if {$w eq ""} { lappend missing $m; continue }
   set_pdnsim_inst_power -inst $i -power [expr {1e-3 * $w}]; set in [expr {$in + $w}]
 }
 set block [ord::get_db_block]; set top 0
+# Filler cells draw no current, but each one is a point of the supply grid for the tool: hbf_die_pins has 623,551 beside 43,000 other cells. With them it was stopped at 8 GB;
+#   without them it still comes close to 8, so give it 10. The result hardly moves: hbf_boot 3.36 and 3.65 mV without them, 3.44 and 3.65 with them.
+foreach i [$block getInsts] { if {[[$i getMaster] isFiller]} { odb::dbInst_destroy $i } }
 foreach i [$block getInsts] { if {[[$i getMaster] isBlock]} { set kind([string map {\\ {}} [$i getName]]) [[$i getMaster] getName] } }
 foreach w [[$block findNet VDD] getSWires] { foreach x [$w getWires] { if {![$x isVia]} { set top [expr {max($top, [[$x getTechLayer] getRoutingLevel])}] } } }
 set tracks [expr {[info exists ::env(DROP_TRACKS)] && $::env(DROP_TRACKS) ne "" ? $::env(DROP_TRACKS) : [dict get {5 68 6 68 7 54 8 54} $top]}]

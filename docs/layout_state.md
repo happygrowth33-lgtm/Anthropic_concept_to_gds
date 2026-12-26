@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 08:20 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 09:05 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**20 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 3 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**20 layouts are accepted, 19 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 3 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -61,7 +61,7 @@ State of 26 December 2026, 08:20 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 |---|---|---|---|---|---|---|---|
 | [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins; 3,191 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
 | [`hbf_die_band (odd)`](img/layouts/hbf_die_band1.png) | wires between PHY and strips, odd channels | clock tree | 53,963 |  | ≈ 1,028 | 4,742 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD1_hard` |
-| [`hbf_die_pins`](img/layouts/hbf_die_pins.png) | one step of the registers on the way to the vertical connections | routed | 43,000 |  | 3,300 / 2,234 | 0 routing violations; hold -53.4 ps in the worst corner; set-up -214 ps at the pins | `hbf_die_pins_asap7_1000_cg_hard` |
+| [`hbf_die_pins`](img/layouts/hbf_die_pins.png) | one step of the registers on the way to the vertical connections | routed | 43,000 |  | 1,003 / 870 | 0 routing violations; voltage drop 72 mV on both supplies, 35 allowed | `hbf_die_pins_asap7_1000_cg_hard` |
 | [`hbf_die_aon`](img/layouts/hbf_die_aon.png) | all that runs with the reference clock: resets, always-on registers | **accepted** | 17,244 |  | 1,147 / 773 | 0 routing violations; 1 of 250 output pins too slow with the wire of the neighbour | `hbf_die_aon_asap7_5000_cg_hard_e1` |
 | [`hbf_base_die_fdi`](img/layouts/hbf_base_die_fdi.png) | keeps the link alive while the adapter is reset | **accepted** | 170 |  | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg` |
 

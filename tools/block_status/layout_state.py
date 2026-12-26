@@ -11,7 +11,7 @@ OTHER = tuple(FROM); COMMITS = list(dict.fromkeys(FROM.values()))
 MENDED = {"hbf_mgt": 54, "npu_disp": 2}      # straps of the supply grid that were made longer in the finished layout (flow/strap_ends.tcl)
 TOLD = ("hbm_ctrl_ram", "router_unit")      # of these the runs are not in the repository
 JOINTS = ("attn_tile", "npu_channel")      # of these their GDS files and reports are in the repository. The report on the clock saw a single path, that of the reset (6_finish.rpt)
-NUMBER = "none one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+NUMBER = "none one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty".split()
 SAID = {"npu_channel": "timing not evaluated; every connection and all 11,828 pins checked, no fault",
         "attn_tile": "both supplies in four pieces, joined only by the level above; timing not evaluated"}
 LATE = "{:,} of {:,} output pins too slow with the wire of the neighbour"      # flow/edges.tcl, results/layout_edges.txt: only where the .sdc of the block itself sets that load
@@ -28,6 +28,7 @@ def faults(o):
             late = min(o.get("sign_pins_ps", 0), s.get("setup_wns_ps_TT", 0)); early = min(s.get(f"hold_wns_ps_{c}", 0) for c in ("TT", "SS", "FF"))
             if late < 0: x.append(f"set-up {late:.0f} ps at the pins")
             if early < 0 <= low: x.append(f"hold {early:.0f} ps at the pins")
+            if o.get("drop_mv"): x.append(f"voltage drop {o['drop_mv']:.0f} mV on both supplies, 35 allowed")
         if o.get("grid"): x.append(f"{o['grid']} vias of the supply grid without metal around them")          # rule V5.M5.EN.1 of the kit; every other finished block has none
         if o.get("late_outputs"): x.append(LATE.format(*o["late_outputs"]))
         if s.get("slew_violations_TT"): x.append(f"{s['slew_violations_TT']:.0f} slow edge" + ("s" if s["slew_violations_TT"] > 1 else ""))
@@ -47,8 +48,8 @@ def faults(o):
 
 def mhz(o):
     if o["key"] in ("npu_spine", "attn_spine", "attn_trunk", "attn_turn", "attn_tile", "npu_channel"): return ""          # wires, repeaters, or macro joins: no clock of its own
-    s = o.get("sign", {})
-    if s.get("fmax_mhz_TT"): return f"{s['fmax_mhz_TT']:,.0f} / {s.get('fmax_mhz_SS', 0):,.0f}"
+    s = o.get("sign", {}); k = "fmax_pins_mhz" if o["key"] == "hbf_die_pins" else "fmax_mhz"          # in that one every way begins or ends at a pin, so its budgets there make the clock
+    if s.get(k + "_TT"): return f"{s[k + '_TT']:,.0f} / {s.get(k + '_SS', 0):,.0f}"
     v = o.get("quick_mhz") or o.get("mhz"); return f"≈ {v:,.0f}" if v else ""
 
 
@@ -59,7 +60,7 @@ def main():
 
 State of {TIME}. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**{n.get('accepted', 0)} blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. {n.get('routed', 0)} more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**{n.get('accepted', 0)} layouts are accepted, {n.get('accepted', 0) - 1} blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). {n.get('routed', 0)} more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.

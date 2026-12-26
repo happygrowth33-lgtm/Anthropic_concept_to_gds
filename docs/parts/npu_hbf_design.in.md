@@ -2,7 +2,7 @@
 
 # NPU, HBM and HBF designed together: public models read at up to 3.07 TB/s per stack
 
-Updated 2026-12-25. `ontology/` links every value to its source and its evidence file. Open `ontology/index.html` in a browser for a visual version. [hbf_sg3_plan.md](../hbf_sg3_plan.md) sums up the HBF specification, and [hbf_base_die.md](../hbf_base_die.md) describes the logic die under the flash dies. Two pages explain the most important calculations: [heat.md](../heat.md), how fast a stack can be read for hours, and [step_model.md](../step_model.md), how long a whole step takes.
+Updated 2026-12-26. `ontology/` links every value to its source and its evidence file. Open `ontology/index.html` in a browser for a visual version. [hbf_sg3_plan.md](../hbf_sg3_plan.md) sums up the HBF specification, and [hbf_base_die.md](../hbf_base_die.md) describes the logic die under the flash dies. Two pages explain the most important calculations: [heat.md](../heat.md), how fast a stack can be read for hours, and [step_model.md](../step_model.md), how long a whole step takes.
 
 ## 1. Conclusion
 
@@ -22,6 +22,8 @@ Both models in the same package, 4 HBF and 8 HBM4 stacks, 128 requests at once, 
 | For hours at up to 105 °C, if a flash maker confirms it, spare HBM filled | {{m.warmpins.user}} | {{m.warmpins.all}} | {{v.warmpins.user}} | {{v.warmpins.all}} |
 
 A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. No simulation of a whole step stands beside these values. The model of one channel behind them agrees with all {{check.runs}} RTL runs within {{check.worst}} %, and within {{check.mean}} % on average. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
+
+**The table counts on three more conditions that are not met yet:** rewrites of worn blocks that are placed into the pauses between the reads, eight result ports per attention tile (the circuit has two), and no page that has to be read a second time (section 10). If the rewrites come at any moment, M4 falls to {{m.free.user}} tok/s per user or less and V4.1-Flash to {{v.free.user}}; for hours it is {{m.freehot.user}} and, with experts in HBM, {{v.freehotpins.user}} (section 11).
 
 - **The condition is the NAND.** The base configuration assumes 128 planes per channel and a read time (tR) of 2 µs, as the SK hynix America paper does. In the cautious case of 3 µs, the read time in the HyPAIC paper (SK hynix is a co-author), a stack gives 2.80 TB/s if the experts are stored in the order in which they are read. With the 114 planes of published size that fit on a die it is 2.49 TB/s (calculated). No vendor has published the real values of NAND made for HBF.
 - **With M4, reading from HBF sets the speed, not compute.** Without the heat limit, the flash is busy for {{m.base.use}} % of a step, and the FP4 units use only {{m.base.fp4}} % of their peak. With V4.1-Flash, attention and HBM set it: the flash is busy for {{v.base.use}} % of the time.

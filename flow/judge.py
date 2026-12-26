@@ -37,7 +37,7 @@ def code(text):
 def judge(job, notes):
     run = job["run"]; d = lay.rows(run); w = lay.RUNS / run; c = lay.RUNS / f"{run}.check"; bad, open_, hints, g = [], [], [], d.get
     base = lay.layout_of(job).parent; lef = base / f"{job['block']}.lef"; m = re.search(r"SIZE\s+([\d.]+)\s+BY\s+([\d.]+)", lef.read_text()) if lef.exists() else None
-    if any(re.fullmatch(r"signoff_..\.txt", p.name) for p in w.iterdir()) and g("strict_setup_reg_ps_TT") is None: open_.append("stricter set of the sign-off")
+    if any(re.fullmatch(r"signoff_..\.txt", p.name) for p in w.iterdir()) and g("strict_setup_reg_ps_TT", g("strict_setup_wns_ps_TT")) is None: open_.append("stricter set of the sign-off")
     if g("route_drc"): bad.append(f"{g('route_drc')} violations left by the router")
     if "setup_reg_ps_TT" not in d and "setup_wns_ps_TT" not in d: open_.append("sign-off")
     else:                                                             # the brief wants 200 ps for the neighbour at every pin; a block's own file may ask for more

@@ -43,10 +43,10 @@ Updated 2026-12-25 · Based on the OCP HBF High-Level Base Die Specification v0.
 
 ## 4. State of the implementation
 
-The host side is the read lane of the compute die ([npu_hbf_design.md](npu_hbf_design.md), section 7). The base die is a circuit of our own, too. On 25 December 2026 it stands like this:
+The host side is the read lane of the compute die ([npu_hbf_design.md](npu_hbf_design.md), section 7). The base die is a circuit of our own, too. On 26 December 2026 it stands like this:
 
 - **Written in RTL:** 16 channels with read path, error correction, write path, block management, registers and logs, start-up and heat control, the part that is always on, and the UCIe link down to the adapter (section 5).
-- **Under way:** the last fixes and tests of read path, write path, start-up and of a whole channel; the layout.
+- **Under way:** most of the planted faults, a run of all 16 channels with everything real, a register stage each for the two connections between blocks that are too slow for 1 GHz, and the layouts. The circuits of a channel are frozen: only wrong data or a dead channel may change them.
 - **Not started:** test port (IEEE 1500), self test, spare vertical connections.
 - **Put aside:** the UCIe PHY. A model takes its place.
 
@@ -54,7 +54,7 @@ Where to read on:
 
 - [block_status.md](../docs/block_status.md) shows the state of every block, from the package down to the hard macros.
 - [hbf_base_die.md](hbf_base_die.md) explains what the blocks do, and gives their area and clock.
-- [hbf_spec_coverage.md](hbf_spec_coverage.md) lists 50 requirements of the specification, each with the module that should meet it. The column for the tests is not filled in yet.
+- [hbf_spec_coverage.md](hbf_spec_coverage.md) lists 50 requirements of the specification, each with the module that should meet it and the state of its tests.
 - [REVIEW.md](../REVIEW.md), section 2, names the files and the stored results of every block, on the NPU side as well.
 
 ## 5. The UCIe link
@@ -87,15 +87,15 @@ NPU and HBF are connected only through UCIe. To reach the speed of SG3, **one st
 
 ### The link circuit
 
-A module has three layers. The same circuit stands on both dies, one facing the other.
+A module has three layers. The adapter is the same circuit on both dies. The protocol layer has an end of its own on each: `hbf_link_dev` on the base die, `npu_link_host` on the compute die.
 
 | Layer | What it does | Implementation |
 |---|---|---|
-| Protocol | Packs the 5 AXI channels into units of 256 bytes (flits) | [Tenstorrent's open AoU core](https://github.com/tenstorrent/tt-oca-harness-aou) (Apache-2.0) and our own circuit around it, `rtl/link/` |
+| Protocol | Packs the 5 AXI channels into units of 256 bytes (flits) | Our own circuit, `rtl/link/`; only the start of the link uses parts of [Tenstorrent's open AoU core](https://github.com/tenstorrent/tt-oca-harness-aou) (Apache-2.0) |
 | Adapter | Fills in the header and CRC of every flit, and sends damaged flits again | Our own circuit, `rtl/ucie/ucie_adapter*.sv` |
 | PHY | Spreads the bytes over 64 lanes, scrambles them and drives the wires. Link training, lane alignment, replacement of faulty lanes | A model with delay, bit errors and lost flits |
 
-**Read speed of one module** with protocol layer and adapter as circuits (1 GHz, 11 cycles one way from protocol layer to protocol layer, no limit from the NAND, `results/ucie_adapter_link_bandwidth.json`)
+**Read speed of one module** with protocol layer and adapter as circuits (1 GHz, 11 cycles one way from protocol layer to protocol layer, no limit from the NAND, `results/ucie_adapter_link_bandwidth.json`; measured with the first version, which had the open core on both dies. Without the adapter, today's end on the base die gives the same 219.4 GB/s, `results/link_bw.json`)
 
 | Condition | Read |
 |---|---|
@@ -109,7 +109,7 @@ A module has three layers. The same circuit stands on both dies, one facing the 
 - On an idle link, a read takes 44 cycles longer than without the link. 22 of these are the way between the dies and back. That is little compared with the 2,000 to 3,000 cycles of a NAND read.
 - Longer ways need larger buffers. The adapter holds 64 flits for repeats, which is enough up to 27 cycles one way. In the protocol layer, every port needs room for `24 × delay one way + 158` units of 5 bytes for the data it reads.
 
-**Differences from the specification.** The open core of the protocol layer follows the Basic Profile of AoU. It lacks what the HBF Profile adds: synchronization messages, error messages and forwarding of `irq`. The 14-bit ID and the 9-bit USER travel in unused bits of the flits. So the present circuit works only if both ends are ours. Connecting it to another company's base die takes Appendix D of AoU 0.8, which could not be found in public sources.
+**Differences from the specification.** Like the open core, our protocol layer follows the Basic Profile of AoU. It lacks what the HBF Profile adds: synchronization messages, error messages and forwarding of `irq`. The 14-bit ID and the 9-bit USER travel in unused bits of the flits. So the present circuit works only if both ends are ours. Connecting it to another company's base die takes Appendix D of AoU 0.8, which could not be found in public sources.
 
 ### The adapter
 
@@ -121,7 +121,7 @@ The adapter stands between the protocol layer and the PHY. It makes sure that ev
 - **Speed.** The two adapters add 3 cycles to the delay from one die to the other. One flit gets through in every cycle as long as PHY and wires take no more than 24 cycles one way. Beyond that, the buffer of 64 flits is too small.
 - **How often.** At a bit error rate of 10⁻¹⁵, a module has to repeat flits about once every 8 minutes in each direction (calculated).
 
-**Tests.** 90 tests pass: 45 with two adapters facing each other, 33 with the protocol layer on top, 12 for the speed. They damage, lose and double flits, and reset or retrain the link at any moment. The tests found 91 of 91 planted faults; the other five are listed in [REVIEW.md](../REVIEW.md), section 6.
+**Tests.** 90 tests pass: 45 with two adapters facing each other, 33 with the protocol layer on top, 12 for the speed. They damage, lose and double flits, and reset or retrain the link at any moment. The tests found 91 of 91 planted faults.
 
 **Area and clock.** After synthesis for 7 nm, without wires, an adapter takes 7,871 µm² and reaches 1,277 MHz in the typical corner. The buffer for repeats, a RAM of 130 kbit, comes on top.
 

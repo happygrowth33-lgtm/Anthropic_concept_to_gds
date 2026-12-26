@@ -732,9 +732,9 @@
    "name": "The plan for network, control processors and more general attention is written",
    "by": "design",
    "at": "2026-12-25T07:36:00Z",
-   "effect": "The study behind it compared the circuits of today with 35 public models. They cover M4 completely, the experts of 19 others, and those of 3 more with wider fields; the remaining 12 need other functions inside their experts, or have no experts. In the plan, a model becomes a file. Its check found that the way back for the sums of the experts is too narrow and that 14 models need a part that is not described yet; the plan is being repaired, and nothing of it is built",
+   "effect": "The study behind it compared the circuits of today with 35 public models. They cover M4 completely, the experts of 19 others, and those of 3 more with wider fields; the remaining 12 need other functions inside their experts, or have no experts. In the plan, a model becomes a file. Its check found that the way back for the sums of the experts was too narrow and that 14 models needed a part that was not described; the plan has been repaired since, and nothing of it is built",
    "before": "Attention, index and router only in the form that M4 needs",
-   "after": "Goal: all 35 models and three invented future ones on the same circuits with the same firmware, for 74 to 82 mm² more per compute die (8.6 to 9.5 %, calculated)",
+   "after": "All 35 models and three invented future ones as tables on the same circuits with the same firmware, for 56 mm² of cells and memories more per compute die (6.5 %, calculated)",
    "type": "decision"
   },
   {
@@ -2051,7 +2051,7 @@
    ],
    "type": "requirement",
    "because": [
-    "missed: Blocks of the base die, 7 nm, typical corner, Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached"
+    "missed: Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached"
    ],
    "older": [
     "lane7_tt",
@@ -2063,7 +2063,7 @@
     "base_tt"
    ],
    "cases": {
-    "Blocks of the base die, 7 nm, typical corner, Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached": "short"
+    "Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached": "short"
    },
    "status": "missed"
   },
@@ -2148,7 +2148,7 @@
    "id": "hbf_die",
    "name": "HBF base die",
    "does": "Order of the reads, page buffers, error correction, writes, spare blocks and wear, commands and registers of the specification, start-up, heat control, for 16 channels",
-   "state": "RTL written; last fixes, tests and layout under way",
+   "state": "RTL written and frozen for the channel, without test port and self test; last tests and layouts under way",
    "changed_by": [
     "real_rtl",
     "d_hbf_first",
@@ -2171,7 +2171,7 @@
    "id": "link",
    "name": "UCIe link (16 modules)",
    "does": "Packs AXI into 256-byte flits between base die and NPU, adds check sums (CRC), repeats damaged flits, and sends them over 64 lanes",
-   "state": "RTL written for protocol layer and adapter, the protocol layer is being rebuilt; model for the PHY",
+   "state": "RTL done for protocol layer and adapter, layout under way; model for the PHY",
    "changed_by": [
     "ucie",
     "ucie_count",
@@ -2196,7 +2196,7 @@
    "id": "stage",
    "name": "Weight staging circuit",
    "does": "Parks weights in the HBM ring until their tokens are ready",
-   "state": "RTL written, one test still fails",
+   "state": "RTL done, all its tests pass, layout under way",
    "changed_by": [
     "use_m4",
     "d_ring",
@@ -2223,7 +2223,7 @@
    "id": "engine",
    "name": "Expert engine",
    "does": "Collects tokens by expert, hands them out to the tiles, applies SwiGLU and adds up the results per token",
-   "state": "RTL written for 4 channels, tests under way, not merged yet",
+   "state": "RTL done for 4 channels, all its tests pass, part of its blocks are finished layouts",
    "changed_by": [
     "real_rtl",
     "d_slot"
@@ -2256,7 +2256,7 @@
    "id": "hbm_ctrl",
    "name": "HBM controller",
    "does": "Sends the commands from the NPU to HBM4",
-   "state": "RTL written, last fixes under way",
+   "state": "RTL done, tests at full width still to be repeated, layout under way",
    "changed_by": [
     "real_rtl",
     "d_hbm_time"
@@ -2721,7 +2721,7 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "ae967354a9e7"
+     "sha256": "a8d5b89407c8"
     }
    ],
    "failed": [],
@@ -5971,12 +5971,9 @@
    "type": "metric",
    "value": 1014.0,
    "target": 1000.0,
-   "ok": false,
-   "state": "short",
-   "against": [
-    "hold_wns_ps_FF = -13.0",
-    "hold_wns_ps_SS = -53.4"
-   ],
+   "ok": true,
+   "state": "older",
+   "against": [],
    "basis": "layout",
    "from": "hbf_boot cg_hard, the worst of 15",
    "age": "unknown",
@@ -6130,10 +6127,7 @@
    "target": 1000.0,
    "ok": false,
    "state": "short",
-   "against": [
-    "hold_wns_ps_FF = -13.0",
-    "hold_wns_ps_SS = -53.4"
-   ],
+   "against": [],
    "basis": "layout",
    "from": "hbf_boot cg_hard, the worst of 15",
    "age": "unknown",
@@ -9983,7 +9977,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:45",
+     "place": "docs/npu_hbf_design.md:47",
      "value": "16",
      "note": ""
     },
@@ -10140,7 +10134,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:47",
+     "place": "docs/npu_hbf_design.md:49",
      "value": "192",
      "note": ""
     },
@@ -11049,14 +11043,14 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:26",
+     "place": "docs/npu_hbf_design.md:28",
      "value": "128",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:75",
+     "place": "docs/npu_hbf_design.md:77",
      "value": "128",
      "note": ""
     },
@@ -11481,7 +11475,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:353",
+     "place": "docs/npu_hbf_design.md:355",
      "value": "1024",
      "note": ""
     },
@@ -12340,7 +12334,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:76",
+     "place": "docs/npu_hbf_design.md:78",
      "value": "75,000",
      "note": ""
     },
@@ -12401,7 +12395,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:76",
+     "place": "docs/npu_hbf_design.md:78",
      "value": "3,000,000",
      "note": ""
     }
@@ -12529,7 +12523,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:353",
+     "place": "docs/npu_hbf_design.md:355",
      "value": "500,000",
      "note": ""
     },
@@ -12645,7 +12639,7 @@
     {
      "column": "documents",
      "state": "differs",
-     "place": "docs/npu_hbf_design.md:353",
+     "place": "docs/npu_hbf_design.md:355",
      "value": "100,000",
      "note": "the rule says 50000 cycles"
     },
@@ -12713,7 +12707,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:190",
+     "place": "docs/npu_hbf_design.md:192",
      "value": "8",
      "note": ""
     },
@@ -20177,7 +20171,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:47",
+     "place": "docs/npu_hbf_design.md:49",
      "value": "3480",
      "note": ""
     }
@@ -20779,7 +20773,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:352",
+     "place": "docs/npu_hbf_design.md:354",
      "value": "1010",
      "note": ""
     }
@@ -20926,7 +20920,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:352",
+     "place": "docs/npu_hbf_design.md:354",
      "value": "670",
      "note": ""
     }
@@ -21067,7 +21061,7 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
-     "value": "11.7",
+     "value": "23.7",
      "note": "hbf_die_pins cg_hard 1000, bound at least 0 ps"
     },
     {
@@ -21303,10 +21297,10 @@
     },
     {
      "column": "layout",
-     "state": "differs",
+     "state": "ok",
      "place": "results/layout.json",
-     "value": "-53.4",
-     "note": "hbf_die_pins cg_hard 1000, instead of at least 0 ps"
+     "value": "48.5",
+     "note": "hbf_die_pins cg_hard 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -21541,10 +21535,10 @@
     },
     {
      "column": "layout",
-     "state": "differs",
+     "state": "ok",
      "place": "results/layout.json",
-     "value": "-13",
-     "note": "hbf_die_pins cg_hard 1000, instead of at least 0 ps"
+     "value": "5.8",
+     "note": "hbf_die_pins cg_hard 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -28842,7 +28836,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:222",
+     "place": "docs/npu_hbf_design.md:224",
      "value": "32",
      "note": ""
     }
@@ -29168,7 +29162,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:28",
+     "place": "docs/npu_hbf_design.md:30",
      "value": "36",
      "note": ""
     }
@@ -29276,7 +29270,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:225",
+     "place": "docs/npu_hbf_design.md:227",
      "value": "128",
      "note": ""
     }
@@ -29326,7 +29320,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:225",
+     "place": "docs/npu_hbf_design.md:227",
      "value": "64",
      "note": ""
     }
@@ -30399,8 +30393,8 @@
    "missing_test": "",
    "why": "Not the size of the product: the largest run of the die has 3 channels. run.py stack NCH=16 waits in the queue of the designer, no result is kept. The bench tb_aon.sv of the layout folder has 16 channels, but it compares the netlist of resets and always-on registers with the RTL, not with the specification. The hbf_base_die.sv of the layout numbers the channels from the middle to both sides; its tests had 3 channels, so two exchanged places further out would not show.",
    "checks": [
-    "tb/hbf_die/host.py:312",
-    "tb/hbf_die/npu_end.sv:298"
+    "tb/hbf_die/host.py:329",
+    "tb/hbf_die/npu_end.sv:307"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
@@ -30437,7 +30431,7 @@
    "why": "",
    "checks": [
     "tb/hbf_blk/model.py:293",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
@@ -30566,7 +30560,7 @@
    "missing_test": "",
    "why": "Complete channel, 16 planes: planes with as many marks as spare blocks, with one more and with two more, and a marked table block. The bitmap, BLOCKS, SPARE and REDCAP agree with the marks, all other blocks are written and read, a marked block is never programmed or erased, a plane with too many marks answers 0x1; the same after a stop, after a loss of power and after new writes.",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2"
@@ -30678,7 +30672,7 @@
    "missing_test": "Bench tb/link with a host end of 1 and of 2 ports, and bench tb/hbf_top with all commands on port 0, then on ports 0 and 1, addresses of the whole channel. Expected: all data right, at least 48 GB/s per port, no command stuck.",
    "why": "Data over 1, 2 and 3 of the four ports are right, but the rates are only written down. The host end was never built with 1 or 2 ports (UCONFIG says 4), and the flash channel never ran behind fewer ports.",
    "checks": [
-    "tb/link/link_lib.py:401"
+    "tb/link/link_lib.py:403"
    ],
    "rows": [
     "ucie_adapter_tests.json#link_bw"
@@ -30841,7 +30835,7 @@
    "why": "",
    "checks": [
     "tb/hbf_wr/ref_wr.py:505",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -31166,8 +31160,8 @@
    "missing_test": "",
    "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
    "checks": [
-    "tb/hbf_die/npu_end.sv:298",
-    "tb/hbf_die/host.py:312"
+    "tb/hbf_die/npu_end.sv:307",
+    "tb/hbf_die/host.py:329"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
@@ -31186,8 +31180,8 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_die/host.py:122",
-    "tb/hbf_die/npu_end.sv:298"
+    "tb/hbf_die/host.py:139",
+    "tb/hbf_die/npu_end.sv:307"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
@@ -31293,7 +31287,7 @@
    "why": "The bench of the write path has an encoder of its own (tb/hbf_wr/ref_wr.py), so encoder and decoder do not only agree with each other.",
    "checks": [
     "tb/hbf_wr/ref_wr.py:505",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "ecc_ind.json#ind",
@@ -32177,9 +32171,9 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/ucie/adapter/adapter_lib.py:107",
-    "tb/ucie/adapter/adapter_lib.py:111",
-    "tb/link/link_lib.py:401"
+    "tb/ucie/adapter/adapter_lib.py:108",
+    "tb/ucie/adapter/adapter_lib.py:112",
+    "tb/link/link_lib.py:403"
    ],
    "rows": [
     "ucie_adapter_tests.json#func",
@@ -32490,11 +32484,11 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/link/link_lib.py:394",
-    "tb/link/link_lib.py:405",
-    "tb/link/link_lib.py:411",
-    "tb/hbf_die/npu_end.sv:312",
-    "tb/hbf_die/npu_end.sv:293"
+    "tb/link/link_lib.py:396",
+    "tb/link/link_lib.py:407",
+    "tb/link/link_lib.py:413",
+    "tb/hbf_die/npu_end.sv:321",
+    "tb/hbf_die/npu_end.sv:302"
    ],
    "rows": [
     "ucie_adapter_tests.json#link_func",
@@ -32650,7 +32644,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/host.py:394",
+    "tb/hbf_top/host.py:416",
     "tb/hbf/ref.py:276"
    ],
    "rows": [
@@ -32821,8 +32815,8 @@
    "checks": [
     "tb/hbf/ref.py:273",
     "tb/hbf/ref.py:280",
-    "tb/hbf_top/host.py:390",
-    "tb/hbf_top/host.py:381"
+    "tb/hbf_top/host.py:412",
+    "tb/hbf_top/host.py:403"
    ],
    "rows": [
     "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
@@ -32844,9 +32838,9 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:170",
-    "tb/hbf_top/ref_top.py:251",
-    "tb/hbf_top/ref_top.py:280",
+    "tb/hbf_csr/bench.py:181",
+    "tb/hbf_top/ref_top.py:273",
+    "tb/hbf_top/ref_top.py:302",
     "tb/hbf_wr/ref_wr.py:325",
     "tb/hbf/ref.py:270"
    ],
@@ -32872,7 +32866,7 @@
    "why": "",
    "checks": [
     "tb/hbf_wr/ref_wr.py:323",
-    "tb/hbf_top/ref_top.py:279"
+    "tb/hbf_top/ref_top.py:301"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -32898,7 +32892,7 @@
     "tb/hbf_wr/ref_wr.py:325",
     "tb/hbf_wr/ref_wr.py:455",
     "tb/hbf_wr/ref_wr.py:327",
-    "tb/hbf_top/ref_top.py:282"
+    "tb/hbf_top/ref_top.py:304"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -33024,7 +33018,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -33085,7 +33079,7 @@
    "missing_test": "tb/hbf_die, real or whole: damage five flits one at a time, each only after the one before has been sent again, and ask for 2 retrainings; then read ADMIN 0x09 over the main band and 0x300 to 0x31C over the sideband. Expected: both the same, CRC errors + 5, retries + 5, retrainings + 2, the flit counters not smaller than the beats sent.",
    "why": "In tb/hbf_csr the eight words are random numbers, in tb/hbf_top and tb/hbf_client they are tied to 0. tb/hbf_die reads the real always-on part, but compares only the status word over both ways and asks two flit counters for \"more than 50\"; test_random damages flits there, but does not read the counters, and ADMIN 0x09 is not used. The adapter's own counters are exact in its own bench.",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -33106,7 +33100,7 @@
    "missing_test": "",
    "why": "All 256 opcodes on both channels. The code 0x3 is a choice of the design; table 9 only says reserved.",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -33126,7 +33120,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -33147,7 +33141,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -33167,7 +33161,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237",
+    "tb/hbf_csr/bench.py:248",
     "tb/hbf_csr/ref.py:216"
    ],
    "rows": [
@@ -33188,7 +33182,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -33208,7 +33202,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -33338,7 +33332,7 @@
    "missing_test": "",
    "why": "Codes by the errata, R8.",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -33357,7 +33351,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -33393,7 +33387,7 @@
    "missing_test": "",
    "why": "Errata, decision 4. A page 0 on a block that is being erased at that moment gets 0x4 and succeeds later (test_hbf_blk.py:621).",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
@@ -33877,7 +33871,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -33896,7 +33890,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -33935,7 +33929,7 @@
    "why": "Tested is the refusal, not a self test: that is no. 10 of round two (brief/round2.md). Until then a user cannot check the core dies and the vertical connections in the field.",
    "checks": [
     "tb/hbf_csr/ref.py:160",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -33955,7 +33949,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -34038,7 +34032,7 @@
    "missing_test": "",
    "why": "All 16 pairs are checked before the first exchange (errata R7). A pair with the same number on both sides counts as unused, that is a choice of the design.",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -34057,7 +34051,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4"
@@ -34077,7 +34071,7 @@
    "why": "",
    "checks": [
     "tb/hbf_blk/bench.py:262",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7",
@@ -34140,7 +34134,7 @@
    "why": "Types 1 and 2 are product specific: blocks read too often and blocks with weak data.",
    "checks": [
     "tb/hbf_csr/ref.py:187",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -34161,7 +34155,7 @@
    "why": "",
    "checks": [
     "tb/hbf_csr/ref.py:191",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -34182,7 +34176,7 @@
    "why": "",
    "checks": [
     "tb/hbf_blk/bench.py:262",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_blk_tests.json#python tb/hbf_blk/run.py size PL_LG=7",
@@ -34204,7 +34198,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -34225,7 +34219,7 @@
    "why": "",
    "checks": [
     "tb/hbf_csr/ref.py:82",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -34346,7 +34340,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -34654,7 +34648,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf/test_hbf_read.py:138",
+    "tb/hbf/test_hbf_read.py:140",
     "tb/hbf/ref.py:210"
    ],
    "rows": [
@@ -34833,7 +34827,7 @@
    "why": "",
    "checks": [
     "tb/hbf/ref.py:151",
-    "tb/hbf_csr/bench.py:170"
+    "tb/hbf_csr/bench.py:181"
    ],
    "rows": [
     "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4",
@@ -35240,7 +35234,7 @@
    "checks": [
     "tb/hbf_wr/ref_wr.py:453",
     "tb/hbf_wr/ref_wr.py:321",
-    "tb/hbf_top/ref_top.py:277"
+    "tb/hbf_top/ref_top.py:299"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -35265,7 +35259,7 @@
     "tb/hbf_wr/ref_wr.py:455",
     "tb/hbf_wr/ref_wr.py:490",
     "tb/hbf_wr/ref_wr.py:505",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -35796,7 +35790,7 @@
    "why": "",
    "checks": [
     "tb/hbf_csr/test_route.py:224",
-    "tb/hbf_top/ref_top.py:190"
+    "tb/hbf_top/ref_top.py:209"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py route PL_LG=4",
@@ -35947,7 +35941,7 @@
    "checks": [
     "tb/hbf_wr/ref_wr.py:596",
     "tb/hbf_wr/ref_wr.py:599",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -36020,8 +36014,8 @@
    "missing_test": "",
    "why": "The specification knows no such limit; the errata and the design document have settled it and ask the host to wait for the answer.",
    "checks": [
-    "tb/hbf_top/ref_top.py:190",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/ref_top.py:209",
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_top_tests.json#tests.weights"
@@ -36043,8 +36037,8 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/ref_top.py:190",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/ref_top.py:209",
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [],
    "absent": [
@@ -36091,7 +36085,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/ref_top.py:190",
+    "tb/hbf_top/ref_top.py:209",
     "tb/hbf_wr/ref_wr.py:576"
    ],
    "rows": [
@@ -36217,7 +36211,7 @@
    "checks": [
     "tb/hbf_wr/ref_wr.py:579",
     "tb/hbf_wr/ref_wr.py:574",
-    "tb/hbf_top/ref_top.py:190"
+    "tb/hbf_top/ref_top.py:209"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -36400,7 +36394,7 @@
    "why": "By the nature of the code about 1 of 47,600 words with 8 or more wrong cells is corrected to a wrong word; this share is part of the calculated error rate.",
    "checks": [
     "tb/hbf/ref.py:280",
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "ecc_ind.json#ind_WORDS1000000_SEED81",
@@ -36658,7 +36652,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [],
    "absent": [
@@ -36749,7 +36743,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/ref_top.py:190"
+    "tb/hbf_top/ref_top.py:209"
    ],
    "rows": [
     "hbf_read_tests.json#DEC=sw python tb/hbf/run.py read PL_LG=4"
@@ -36899,7 +36893,7 @@
    "why": "",
    "checks": [
     "tb/hbf_wr/ref_wr.py:455",
-    "tb/hbf_top/host.py:336"
+    "tb/hbf_top/host.py:358"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -37185,7 +37179,7 @@
    "why": "Own addition; the specification knows only the status 0x8, when a block is already lost. Tested in two halves: hbf_blk makes the event at the right moment, hbf_csr turns made-up events into log entry and interrupt. In the complete channel nobody has seen the warning.",
    "checks": [
     "tb/hbf_blk/bench.py:299",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
@@ -37339,7 +37333,7 @@
     "tb/hbf_csr/spec_regs.py:127",
     "tb/hbf_csr/spec_regs.py:128",
     "tb/hbf_csr/spec_regs.py:129",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
@@ -37381,7 +37375,7 @@
    "missing_test": "",
    "why": "The run of tb/hbf_client is of 07:44; the rewrite after a failure is of this afternoon.",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [],
    "absent": [
@@ -37452,10 +37446,10 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_die/tb_parts.sv:234",
-    "tb/hbf_die/tb_parts.sv:301",
+    "tb/hbf_die/tb_parts.sv:237",
     "tb/hbf_die/tb_parts.sv:304",
-    "tb/ucie/adapter/link_rules.sv:86"
+    "tb/hbf_die/tb_parts.sv:307",
+    "tb/ucie/adapter/link_rules.sv:87"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py parts",
@@ -37580,7 +37574,7 @@
    "missing_test": "",
    "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
    "checks": [
-    "tb/hbf_die/tb_parts.sv:324"
+    "tb/hbf_die/tb_parts.sv:327"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
@@ -37667,7 +37661,7 @@
    "missing_test": "",
    "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
    "checks": [
-    "tb/hbf_die/test_die.py:118"
+    "tb/hbf_die/host.py:23"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
@@ -37788,7 +37782,7 @@
    "missing_test": "",
    "why": "The table of the bench (spec_regs.py) was written from the specification, not from the circuit. One field differs on purpose: TMON.LTMS is read-only, as in the table of the registers (l. 2898); its field list (l. 3130) says RW. Decided at 16:53 (errata, point 2).",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -37920,7 +37914,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:266"
+    "tb/hbf_csr/bench.py:277"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
@@ -38168,7 +38162,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -38188,7 +38182,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -38442,7 +38436,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_boot/test_hbf_boot.py:205"
+    "tb/hbf_boot/test_hbf_boot.py:209"
    ],
    "rows": [
     "hbf_boot_tests.json#SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
@@ -38466,7 +38460,7 @@
    "missing_test": "",
    "why": "Three parts were tested one by one: hbf_boot alone gives up (`fatal`, no run), hbf_csr alone shows `fatal` as BUCFS, and the die level brings up the other channels (with a stand-in channel). No complete channel has ever been started with core dies that do not answer: what a host gets there for flash commands, registers and interrupt is seen nowhere. In the long run of 14:14 that is named here only the test foreign failed (its list of expected events was old); it has passed at 14:45.",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_boot_tests.json#SEED=1-1 CASE='life|damage|levels|failing|last_pair|program_fails|half_a_stop|damaged_newest|reset_forgets|cattrip_stays|silent|foreign|ram_lost|news_again|lending|reset_b' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
@@ -38507,7 +38501,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
@@ -38550,7 +38544,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/test_regs.py:18"
+    "tb/hbf_csr/test_regs.py:20"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -38639,7 +38633,7 @@
    "missing_test": "",
    "why": "test_rst_pairs, test_rst_random passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
    "checks": [
-    "tb/hbf_die/review_rst.sv:176"
+    "tb/hbf_die/review_rst.sv:175"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py rst NCH=3",
@@ -38696,8 +38690,8 @@
    "why": "",
    "checks": [
     "tb/hbf_die/tb_rst.sv:222",
-    "tb/hbf_die/host.py:273",
-    "tb/hbf_die/host.py:276"
+    "tb/hbf_die/host.py:290",
+    "tb/hbf_die/host.py:293"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py cmd PL_LG=4",
@@ -38797,7 +38791,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
@@ -38862,7 +38856,7 @@
    "missing_test": "",
    "why": "Every port reaches the whole channel (errata T4), so the four numbers are parts, not borders.",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
@@ -38905,7 +38899,7 @@
    "why": "",
    "checks": [
     "tb/hbf_csr/spec_regs.py:118",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6"
@@ -38925,7 +38919,7 @@
    "why": "In the complete channel AVGPEC and PECNOW are compared with the erases in the log of the core dies, five times in a run and again after a stop with loss of power. The average is small there (at least 1); large numbers are checked in tb/hbf_blk.",
    "checks": [
     "tb/hbf_blk/bench.py:444",
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
@@ -38947,7 +38941,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_csr/bench.py:237"
+    "tb/hbf_csr/bench.py:248"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4"
@@ -39007,8 +39001,8 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/link/link_lib.py:342",
-    "tb/link/link_lib.py:348"
+    "tb/link/link_lib.py:344",
+    "tb/link/link_lib.py:350"
    ],
    "rows": [
     "ucie_adapter_tests.json#link_func"
@@ -39091,8 +39085,8 @@
    "missing_test": "",
    "why": "Seed 9 (160 MHz) stopped 9 ns after the begin of the simulation, long before the always-on supply comes (100 ns): a check in the stand-in for the flash channel looked at random start values. A fault of the bench, not of the circuit; the designer has repaired it (channel_light.sv, 15:42 UTC), all seeds are to run again. The real flash channel has only run at 200 MHz.",
    "checks": [
-    "tb/hbf_die/host.py:120",
-    "tb/hbf_die/test_rst.py:52"
+    "tb/hbf_die/host.py:137",
+    "tb/hbf_die/test_rst.py:53"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
@@ -39565,7 +39559,7 @@
    "why": "",
    "checks": [
     "tb/hbf_die/tb_rst.sv:250",
-    "tb/hbf_die/review_rst.sv:238"
+    "tb/hbf_die/review_rst.sv:237"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3",
@@ -39631,11 +39625,11 @@
    "missing_test": "",
    "why": "Was broken until 13:17: runs of 13:05 and 13:11 failed (every first reset after a start cleared LOCKOUT). The circuit was changed (level `lived` in hbf_aon), and both benches pass since 13:26. Still without a kept run: the complete channel (reset_before_ready). test_rst_random, test_rst_marks, test_rst_clock passed with seeds 1 to 3 at 13:32 (sources de9e58ca, read in the file at 13:35); the entry was replaced at 13:40 by a run of test_rst_heat alone, so the file does not show it any more.",
    "checks": [
-    "tb/hbf_die/review_rst.sv:205",
-    "tb/hbf_die/review_rst.sv:211",
-    "tb/hbf_die/tb_rst.sv:274",
-    "tb/hbf_die/tb_rst.sv:279",
-    "tb/hbf_die/review_rst.sv:207"
+    "tb/hbf_die/review_rst.sv:204",
+    "tb/hbf_die/review_rst.sv:210",
+    "tb/hbf_die/tb_rst.sv:275",
+    "tb/hbf_die/tb_rst.sv:280",
+    "tb/hbf_die/review_rst.sv:206"
    ],
    "rows": [
     "hbf_die_tests.json#python tb/hbf_die/run.py review",
@@ -39678,8 +39672,8 @@
    "missing_test": "",
    "why": "With the real registers behind the real always-on block (tb/hbf_die review) for BUCR 10, RESETBD_n and RESETSB_n before the tables are there, and for a first start that is cut short. Until 13:17 the circuit lost the bit there; repaired. The complete channel (reset_before_ready, 14:24) and the die level around it (test_real_marks, 14:57) pass the same.",
    "checks": [
-    "tb/hbf_die/review_rst.sv:205",
-    "tb/hbf_die/review_rst.sv:197"
+    "tb/hbf_die/review_rst.sv:204",
+    "tb/hbf_die/review_rst.sv:196"
    ],
    "rows": [
     "hbf_csr_tests.json#SEED=1-3 python tb/hbf_csr/run.py regs PL_LG=4",
@@ -40000,7 +39994,7 @@
    "checks": [
     "tb/hbf_csr/spec_regs.py:131",
     "tb/hbf_csr/spec_regs.py:132",
-    "tb/hbf_csr/bench.py:237",
+    "tb/hbf_csr/bench.py:248",
     "tb/hbf_blk/model.py:426"
    ],
    "rows": [
@@ -40021,7 +40015,7 @@
    "missing_test": "",
    "why": "In the complete channel, against the log of the core dies, before and after an exchange of two zones and after a stop with loss of power: the numbers go with the physical blocks.",
    "checks": [
-    "tb/hbf_csr/bench.py:237",
+    "tb/hbf_csr/bench.py:248",
     "tb/hbf_blk/bench.py:273"
    ],
    "rows": [
@@ -40155,7 +40149,7 @@
    "missing_test": "",
    "why": "Own addition (BLKCFG bit 8); the specification leaves the copy to the host.",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [],
    "absent": [
@@ -40263,7 +40257,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
@@ -40284,7 +40278,7 @@
    "missing_test": "",
    "why": "In the complete channel, over the main band and over the sideband: reads since the last erase, `over`, cycles and next page of every block against the log of the core dies; after rewrites, 80 rounds of reads with a low RDLIM, an exchange of zones, and a stop with loss of power. 16 planes and 8 blocks per plane; at full size hbf_csr and hbf_blk one by one.",
    "checks": [
-    "tb/hbf_csr/bench.py:237",
+    "tb/hbf_csr/bench.py:248",
     "tb/hbf_blk/bench.py:273"
    ],
    "rows": [
@@ -40649,7 +40643,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_wr_tests.json#SEED=1 python tb/hbf_wr/run.py write",
@@ -40801,7 +40795,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_top/host.py:394"
+    "tb/hbf_top/host.py:416"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4"
@@ -40917,7 +40911,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_blk/model.py:556"
+    "tb/hbf_blk/model.py:559"
    ],
    "rows": [
     "hbf_blk_tests.json#SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
@@ -40964,7 +40958,7 @@
    "missing_test": "",
    "why": "Errata, decision 3.",
    "checks": [
-    "tb/hbf_top/host.py:394",
+    "tb/hbf_top/host.py:416",
     "tb/hbf_wr/ref_wr.py:596"
    ],
    "rows": [
@@ -42737,10 +42731,7 @@
    "name": "hbf_die_pins asap7 1000 cg_hard",
    "state": "today",
    "note": "",
-   "faults": [
-    "hold_wns_ps_FF = -13.0",
-    "hold_wns_ps_SS = -53.4"
-   ],
+   "faults": [],
    "fmax_mhz_TT": 3300.0,
    "fmax_mhz_SS": 2234.0,
    "route_drc": 0,

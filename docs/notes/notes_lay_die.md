@@ -51,6 +51,6 @@ Signals of the die M4 to M7 inside the macros, straight wires between them; M8 s
 
 **State at 20:05 UTC** (after the clock trees, wires estimated, 25 December; TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C)
 - hbf_die_pins 43,000 cells, band ODD 0 54,205, band ODD 1 53,963, hbf_die_aon 17,218; the first three are correct on the netlist of their synthesis (30,000 cycles or 3,000 vectors with two seeds each, no difference).
-- Between two hbf_die_pins, set-up / hold in ps: down 652 / 127 TT, 440 / 209 SS, 752 / 76 FF; commands 499 / 339, 239 / 520, 634 / 233; up -3 / 840, -308 / 1,052, 179 / 694. Up is the narrow one: 1,003 ps at TT.
+- Between two hbf_die_pins, set-up / hold in ps: down 652 / 127 TT, 440 / 209 SS, 752 / 76 FF; commands 499 / 339, 239 / 520, 634 / 233; up -3 / 840, -308 / 1,052, 179 / 694. Up is the narrow one: 1,003 ps at TT. Those were estimates; with the extracted wires of the finished macro (26 December) up has 88 / 585, -145 / 757, 235 / 477 and down 610 / 46, 484 / 95, 681 / 19, so 913 ps are enough at TT.
 - lclk from the PHY to the strip 223 to 434 ps TT (265 to 523 SS, 194 to 375 FF), data and control 80 to 431 ps TT; no slew and no load over the limit at any pin between the parts, in all three corners.
 - The drawing with outlines: 8 bands x 68,158 nets and 5,159 always-on nets, no short, no open, no loose wire; 17,292 bumps, no rail mixed up; nine windows of the rule deck clean.

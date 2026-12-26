@@ -24,8 +24,10 @@ set_load 30 [all_outputs]
 set_load 3 [get_ports {nc_valid* nc_op* nc_plane* nc_row* nc_lvl* nd_* ni_*}]
 set_input_transition 60 [all_inputs -no_clocks]
 # Core dies: the clock goes along with the signals (pins_clk). Agreed with the registers below the strip, ps after the edge of pins_clk that
-# crosses the lower edge: ni, nd, reset 50 .. 500, the valid of both 50 .. 450, commands 50 .. 650; what comes up 100 .. 350, nq_valid .. 300, nq_data .. 400.
-# The 100 were measured at TT; $early (constraint.sdc) makes them earlier at FF.
+# crosses the lower edge: the valid of ni and nd 50 .. 450, reset 50 .. 500, commands 50 .. 650; what comes up 250 .. 310, nq_valid 240 .. 280,
+# nc_ready 270 .. 340, nq_data 300 .. 380. The earliest times were measured at TT; $early (constraint.sdc) makes them earlier at FF.
+# ni, nd: there 100 ps before the FALLING edge of pins_clk and unchanged for 300 ps after it. Measured on the finished hbf_die_pins with extracted wires: 94, 72 and 96 ps
+# before it at TT, SS and FF, 231, 296 and 195 ps after it. With a clock that is high for half the period that means -200 .. 400 ps after the rising edge.
 set ch_dies {}
 foreach ch_c {0 1} {
   create_generated_clock -name pins$ch_c -source [get_ports lclk] -divide_by 1 [get_ports "pins_clk\[$ch_c\]"]
@@ -34,19 +36,24 @@ foreach ch_c {0 1} {
 set_clock_latency $io_latency [get_clocks $ch_dies]
 proc bits {name c n} { set l {}; for {set i [expr {$c * $n}]} {$i < ($c + 1) * $n} {incr i} { lappend l "$name\[$i\]" }; return $l }
 foreach ch_c {0 1} {
-  set ch_down [concat [bits ni_data $ch_c 1152] [bits ni_plane $ch_c 7] [bits ni_beat $ch_c 5] [bits nd_plane $ch_c 7] [bits nd_beat $ch_c 5] [bits nd_free $ch_c 1] [bits pins_rst_n $ch_c 1]]
+  set ch_down [concat [bits ni_data $ch_c 1152] [bits ni_plane $ch_c 7] [bits ni_beat $ch_c 5] [bits nd_plane $ch_c 7] [bits nd_beat $ch_c 5] [bits nd_free $ch_c 1]]
   set ch_cmd  [concat [bits nc_valid $ch_c 1] [bits nc_op $ch_c 3] [bits nc_plane $ch_c 7] [bits nc_row $ch_c 17] [bits nc_lvl $ch_c 3]]
-  set ch_up   [concat [bits nr_ready $ch_c 1] [bits nc_ready $ch_c 1]]
+  set ch_up   [bits nr_ready $ch_c 1]
   for {set ch_p $ch_c} {$ch_p < 128} {incr ch_p 2} { foreach ch_s {np_data np_idle np_fail} { lappend ch_up "$ch_s\[$ch_p\]" } }
-  foreach {ch_late ch_ports} [list 500 $ch_down 450 [concat [bits ni_valid $ch_c 1] [bits nd_valid $ch_c 1]] 650 $ch_cmd] {
+  # ni, nd: the macro below takes them with the FALLING edge, and that one comes out of the strip's tree later than half a period (see the head)
+  set_output_delay -max 100 -clock_fall -clock pins$ch_c [get_ports $ch_down]
+  set_output_delay -min -300 -clock_fall -clock pins$ch_c [get_ports $ch_down]
+  foreach {ch_first ch_late ch_ports} [list 50 450 [concat [bits ni_valid $ch_c 1] [bits nd_valid $ch_c 1]] 50 500 [bits pins_rst_n $ch_c 1] 50 650 $ch_cmd] {
     set_output_delay -max [expr {$clk_period - $ch_late}] -clock pins$ch_c [get_ports $ch_ports]
-    set_output_delay -min -50 -clock pins$ch_c [get_ports $ch_ports]
+    set_output_delay -min [expr {-($ch_first)}] -clock pins$ch_c [get_ports $ch_ports]
   }
-  foreach {ch_late ch_ports} [list 350 $ch_up 300 [bits nq_valid $ch_c 1] 400 [bits nq_data $ch_c 1152]] {
+  foreach {ch_first ch_late ch_ports} [list 250 310 $ch_up 240 280 [bits nq_valid $ch_c 1] 270 340 [bits nc_ready $ch_c 1] 300 380 [bits nq_data $ch_c 1152]] {
     set_input_delay -max $ch_late -clock pins$ch_c [get_ports $ch_ports]
-    set_input_delay -min [expr {100 * $early}] -clock pins$ch_c [get_ports $ch_ports]
+    set_input_delay -min [expr {$ch_first * $early}] -clock pins$ch_c [get_ports $ch_ports]
   }
 }
+# These pins have no neighbour that ticks with us, their budgets above count and not the fifth of the period of signoff.tcl
+set own_pins [get_ports {ni_* nd_* nc_* nq_* np_* nr_* pins_rst_n*}]
 # Every signal between lclk and refclk passes a synchroniser or stands still long before it is looked at (hbf_sync*, tb/hbf_die/cdc.py). The two
 # resets that begin without a clock end in the first flip-flop of an hbf_sync_rst; nothing goes from refclk to the PHY or the core dies.
 source /proj/flow/sync_rules.tcl

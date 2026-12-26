@@ -86,45 +86,42 @@ def cec(a, b, limit=1500):
     if t is None or "Networks are equivalent" not in t and "NOT EQUIVALENT" not in t:
         same, why = by_function(a, b)
         if same is not None: return same, why
-        t = (end(limit, limit + 120) or "") + why
+        t = (end(limit, limit + 120) or "") + why; how = "cec, " + how
     if "Networks are equivalent" in t: return True, ""
     if "NOT EQUIVALENT" in t: return False, " ".join(re.sub(r"\s*INPUT:.*", "", l).strip() for l in t.splitlines() if re.match(r"\W*(Networks are NOT|Verification failed|Output )", l))[:600]
-    return None, t[-300:]
+    how = "nothing, open after " + how; return None, t[-300:]
 
 
 how = "cec"                                                             # what has decided the last comparison
 
 
 def solver(commands, seconds=None):
-    """What abc prints, None after <seconds> without an end."""
+    """What abc prints; None when it has not come to its end: <seconds> are over, it was killed (memory) or broke down. After a command that fails abc leaves out the rest and still exits with 0."""
     try: r = subprocess.run([TOOLS + "/yosys-abc", "-c", commands], capture_output=True, text=True, timeout=seconds)
     except subprocess.TimeoutExpired: return None
-    return r.stdout + r.stderr
+    return None if r.returncode else r.stdout + r.stderr
 
 
 def by_function(a, b, seconds=100):
     """The same comparison one output at a time, for parity and tables, where the solver of "cec" does not come to an end: a sweep with few conflicts per pair
-    makes most differences (exclusive or of the two sides) the constant 0; each that is left becomes a decision diagram. Proof in both steps."""
+    makes most differences (exclusive or of the two sides) the constant 0; each that is left becomes a decision diagram, or goes to the solver when that takes too long.
+    Proof in all steps, and only what abc says itself counts, no file that it writes: one of a diagram may list the zeros of a function instead of its ones, and any can be cut off."""
     global how
-    m = a[:-5] + "_m.aig"
-    if solver(f"miter -m {a} {b}; strash; &get -n; &st; &fraig -x -C 1000; &write {m}", 600) is None or not os.path.exists(m): return None, " no sweep"
-    names = re.search(r"\n\.outputs((?:.|\\\n)*?)\n\.", open(a).read())[1].replace("\\\n", " ").split(); d = open(m, "rb").read().split(b"\n", 1); head = d[0].split(); n = int(head[4]); out = d[1].split(b"\n", n)[:n]; os.remove(m) if n != len(names) else None
+    m = a[:-5] + "_m.aig"; t = solver(f"miter -m {a} {b}; strash; &get -n; &st; &fraig -x -C 1000; &write {m}; &cec {m}", 600)            # &cec: what stands in the file is what was to be written (disk full)
+    if "Networks are equivalent" not in (t or ""): return None, " no sweep"
+    names = sorted(re.search(r"\n\.outputs((?:.|\\\n)*?)\n\.", open(a).read())[1].replace("\\\n", " ").split()); d = open(m, "rb").read().split(b"\n", 1); n = int(d[0].split()[4]); left = [i for i, x in enumerate(d[1].split(b"\n", n)[:n]) if x != b"0"]      # abc sorts them
     if n != len(names): return None, f" {n} differences for {len(names)} outputs"
-    left = [i for i, x in enumerate(out) if x != b"0"]
 
     def one(i):
-        f = f"{m[:-4]}_{i}.blif"; solver(f"&read {m}; &cone -O {i} -R 1; &put; dc2; dc2; fraig; collapse -B 30000000; write_blif {f}", min(seconds, 30))
-        if os.path.exists(f):
-            r = open(f).read(); os.remove(f); rows = re.sub(r"\\\n", " ", r).split(".names")[1:]
-            return i, len(rows) == 1 and not re.search(r"^\s*[01-]* ?1\s*$", rows[0].split("\n", 1)[1], re.M)            # one node without a line that gives 1: the constant 0
-        t = solver(f"&read {m}; &cone -O {i} -R 1; &put; fraig; sat -C 200000", seconds) or ""
-        return i, True if "UNSATISFIABLE" in t else False if "SATISFIABLE" in t else None
+        for way, work, limit in (("as decision diagrams", "dc2; dc2; fraig; collapse -B 30000000; sat", min(seconds, 30)), ("by the solver", "fraig; sat -C 200000", seconds)):
+            said = re.findall(r"^(UN)?SATISFIABLE ", solver(f"&read {m}; &cone -O {i} -R 1; &put; {work}", limit) or "", re.M)
+            if len(said) == 1: return i, (said[0] == "UN", way)
+        return i, (None, "open")
 
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("NUM_CORES", "1"))) as pool: r = dict(pool.map(one, left))
-    if os.path.exists(m): os.remove(m)
-    differ, open_ = [names[i] for i, x in r.items() if x is False], [names[i] for i, x in r.items() if x is None]; how = f"sweep, and {len(left)} functions as decision diagrams"
+    os.remove(m); differ, open_ = ([names[i] for i, x in r.items() if x[0] is v] for v in (False, None)); how = "sweep" + "".join(f", {k} functions {way}" for way, k in sorted(collections.Counter(x[1] for x in r.values()).items()))
     if differ: return False, f"{len(differ)} functions differ: " + " ".join(differ)[:500]
-    return (None, f" open after the sweep and the decision diagrams: {len(open_)} of {n}: " + " ".join(open_)[:200]) if open_ else (True, "")
+    return (None, f" open after the sweep, the decision diagrams and the solver: {len(open_)} of {n}: " + " ".join(open_)[:200]) if open_ else (True, "")
 
 
 def plant(rnd, text):

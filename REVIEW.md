@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 26 December 2026, 05:46 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, most planted faults, and two known faults in circuits (its section 6). The circuits have not changed since commit 50a63f3; other agents go on with the layouts, so name the commit that you review.
+State of 26 December 2026, 09:05 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, most planted faults, and two known faults in circuits (its section 6). The circuits have not changed since commit 50a63f3; other agents go on with the layouts, so name the commit that you review.
 
 ## 1. What this is
 
@@ -53,7 +53,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 
 **Second engineer.** For every block somebody else is to write a reference and a bench of their own. So far that has begun for error correction: an encoder and a decoder in C++, no wrong answer so far (`results/ecc_ind*.json`).
 
-`tb/quick.py` makes one short run per block and writes the results, with the commit they were made on, to `results/quick.json`. That file is not in the repository. 114 stored results that the documents use come from files older than today's (`merge/results/old_rows.md`).
+`tb/quick.py` makes one short run per block and writes the results, with the commit they were made on, to `results/quick.json`. That file is not in the repository. 74 stored results that the documents use come from files older than today's (`python rules/rerun.py --list` names them).
 
 ## 3. Run it
 

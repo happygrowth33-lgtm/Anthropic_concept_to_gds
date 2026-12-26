@@ -8,7 +8,7 @@
 - **Real sizes.** The experts of nine models ran through the weight path at their real size, with random numbers as weights. Every result was exactly right (section 11).
 - **Gates.** The netlists after routing were simulated in place of the RTL, for the INT4/INT8 row in all three processes and for our own layouts of the read lane in 7 and 2 nm. There was no difference.
 - **HBM4 commands.** A second rule checker, written separately, went through every command of the long runs of the HBM4 controller. It found no violation, and no word was wrong.
-- **Planted faults.** One fault at a time is put into the circuit, and the tests must notice it. The stored runs found {{bugs.attn}} in the FP8 attention tile, {{bugs.vec}} in SwiGLU, norm, block choice and routing, and {{bugs.read}} in the read path of the base die. In error correction they found {{bugs.ecc}}; the one left only costs power. In the UCIe adapter they found {{bugs.adapter}}; [REVIEW.md](../../REVIEW.md), section 6, lists the other five.
+- **Planted faults.** One fault at a time is put into the circuit, and the tests must notice it. The stored runs found {{bugs.attn}} in the FP8 attention tile, and {{bugs.vec}} in SwiGLU, norm, block choice and routing. In the read path of the base die {{bugs.read}} have been tried so far, and all of these were found. In error correction they found {{bugs.ecc}}; the one left only costs power. In the UCIe adapter they found {{bugs.adapter}}.
 
 [block_status.md](../../docs/block_status.md) shows the state of every block, with its tests, planted faults and layout.
 
@@ -19,8 +19,8 @@
 
 **What has not been verified**
 
-- The final version of the base die. One channel with all its real parts has passed 27 of 28 tests, a random mixture of all commands among them, and reads at the full rate with 128 planes. The one that failed had a mistake in the test itself. But circuits still change after the reviews, so all tests are being repeated on the final files, together with new ones. The planted faults of the assembled channel follow after that.
-- A whole stack, the whole chip or a whole step in one simulation. The largest runs are 16 UCIe modules reading at the same time, a base die with 3 channels, and an expert engine with 4 channels.
+- The final version of the base die beyond small sizes. One channel with all its real parts has passed all 35 tests on the final files, a random mixture of all commands among them, but at a small size and with one random start each. It also reads at the full rate with 128 planes. Only 2 of its 62 planted faults have been tried on these files; both were found.
+- A whole stack, the whole chip or a whole step in one simulation. The largest runs are the 16 channels of a base die that read at the same time through the real link (3,509 GB/s; the flash channels behind it were stand-ins, and the PHY is a model), one flash channel with all its real parts, and an expert engine with 4 channels.
 - Clock crossings, with a commercial tool.
 - The PHY of UCIe, which is only a model, and the adapter against the text of the UCIe specification.
 - The layouts against their circuits with a public rule set (LVS): there is none for these processes. A program of our own stands in for it on the base die (section 9).

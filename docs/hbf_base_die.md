@@ -6,7 +6,7 @@ on the base die is a circuit, except the UCIe PHY, which is left out for now.
 
 ![Block diagram of the base die](img/hbf_base_die.png)
 
-- Requirement by requirement, with the module that should meet it (the column for the tests is not filled in yet): [hbf_spec_coverage.md](hbf_spec_coverage.md)
+- Requirement by requirement, with the module that should meet it and the state of its tests: [hbf_spec_coverage.md](hbf_spec_coverage.md)
 - State of every block, with its tests, planted faults and layout: [block_status.md](block_status.md)
 - Source: `rtl/hbf/`, `rtl/hbf_ecc/`, `rtl/link/`, `rtl/ucie/`; tests: `tb/hbf_*`; results: `results/hbf_*.json`
 
@@ -30,7 +30,7 @@ per page, 3 ms per erase). A read that meets a plane at that moment waits up to 
 
 **A known fault here:** a page that can only be read at the second or a later read level, while its block is being rewritten, can be answered as lost (status 0x4) although its new copy is good. No wrong data pass unmarked. Until it is repaired, a reader repeats such a page once from the first level before it counts as lost, and the host clears the counted losses of the zone after the rewrite (register CTRL, bit CLEAR). Cause and proposal: [NEW-RD-1](../reviews/2026-12-26_answers_to_the_later_findings.md#new-rd-1-a-page-moves-to-another-block-while-its-read-is-being-repeated).
 
-**Frequent reading makes rewrites necessary, too.** After 500,000 reads (value after reset) the base die asks for a rewrite of the block. A step of M4 reads every page about every 130 ms, and a block has 1,024 pages here, so every block would be due again after 65 s with M4 and 13 s with V4.1-Flash (calculated). With 256 pages per block and 1 million reads it would be 518 s and 103 s. This wears the flash out far too early; blocks with
+**Frequent reading makes rewrites necessary, too.** After 500,000 reads (value after reset) the base die asks for a rewrite of the block. A step of M4 reads every page about every 140 ms, one of V4.1-Flash every 36 ms, and a block has 1,024 pages here. So every block would be due again after 68 s with M4 and 17 s with V4.1-Flash (calculated, without the heat limit). With 256 pages per block and 1 million reads it would be 545 s and 140 s. This wears the flash out far too early; blocks with
 fewer pages, or a counter for every quarter of a block, are planned for the second round.
 
 **A block fails.** Four spare blocks per plane take the place of blocks that fail while programming or erasing. The one with the fewest erase cycles comes
@@ -49,14 +49,14 @@ first, so wear spreads by itself. Without a spare the block of the host is retir
 | `hbf_log` | events, error logs, interrupt | 1,550 µm² | 713 ps |
 | `hbf_boot` | start, saved tables | 16,052 µm² | 819 ps |
 | `hbf_therm` | heat stages | 305 µm² | 753 ps |
-| `hbf_link_dev` | AXI over UCIe, base-die end | being rebuilt | - |
+| `hbf_link_dev` | AXI over UCIe, base-die end | see [layout_state.md](layout_state.md) | - |
 | `ucie_adapter` | check sums, repeats, state of the link | 7,800 µm² | 825 ps |
 
 ASAP7, typical corner, after synthesis, without wires and without memories. 1,000 ps are needed. 746 ps is the slowest part of `hbf_rd_core`, not the whole core.
 
 **With wires** (layouts where they exist, estimates for the rest): one channel has 0.20 mm² of cells and 0.82 mm² of memories in a strip of 1.60 mm². It needs 0.65 W for the logic and at most 0.36 W for the memories at 1 GHz with random data. The whole die: 10.5 W and at most 5.7 W, without the PHY and the drivers of the vertical connections. Table: [ppa.md](../results/ppa.md).
 
-**1 GHz has been reached in single blocks, not yet in a whole channel.** In the trial of a whole channel, placed and with its clock tree, the circuit between the blocks reaches about 900 MHz in the typical corner (estimated wires). The longest path there belongs to the credits of the sideband. The read path (`hbf_rd_core`) stands in that trial as an outline. On its own it reaches 541 MHz in the newest estimate: its signals have to pass 1.7 mm of page buffers, and its first clock tree failed. A better one is being worked on.
+**1 GHz has been reached in single blocks, not yet in a whole channel.** With the real pins of all nine blocks, a whole channel with its clock tree reaches 795 MHz in the typical corner and 538 MHz in the slow one (estimated wires): two connections between blocks need a register stage each. The read path (`hbf_rd_core`), whose signals have to pass 1.7 mm of page buffers, reaches about 1.02 GHz on its own in the newest estimate; before its clock tree was planned, it was 444 MHz. Whether it can be routed as it is, is open.
 
 ## Floor plan of a channel
 
@@ -71,7 +71,7 @@ UCIe modules. This is version 2 of 25 December 2026. The sizes of `hbf_wr_ctl` a
 - At the tightest place, beside `hbf_wr_ctl`, 57 % of the wire tracks are used. The limit of the plan is 60 %.
 
 Twelve blocks are finished layouts that meet every criterion: page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), decoder (`hbf_ecc_dec`), table of open pages (`hbf_wr_dir`), control of the write path (`hbf_wr_ctl`), block table (`hbf_blk`),
-command unit (`hbf_cmd`), sideband registers (`hbf_sbreg`), the keeper of the link (`hbf_base_die_fdi`), the registers with log and heat control (`hbf_mgt`), start-up and saved tables (`hbf_boot`) and the always-on part of the die (`hbf_die_aon`), which has a clock of 200 MHz. All others are placed. The registers on the way to the flash dies (`hbf_die_pins`) are routed as well; their timing at the pins is being corrected. The link has finished its global routing. The block with the write data (`hbf_dat`) is too crowded between its memories and needs a change before it can be routed ([hand-over](handover/write.md), last section).
+command unit (`hbf_cmd`), sideband registers (`hbf_sbreg`), the keeper of the link (`hbf_base_die_fdi`), the registers with log and heat control (`hbf_mgt`), start-up and saved tables (`hbf_boot`) and the always-on part of the die (`hbf_die_aon`), which has a clock of 200 MHz. All others are placed. The registers on the way to the flash dies (`hbf_die_pins`) are routed as well, but their supply voltage drops too far at the upper edge; a copy with more supply straps there is being checked. The link has finished its global routing. The block with the write data (`hbf_dat`) is too crowded between its memories and needs a change before it can be routed ([hand-over](handover/write.md), last section).
 A whole channel was placed with real pins for all nine blocks. It would run at 795 MHz in the typical corner and is not routed yet: two connections between blocks need a register stage first ([hand-over](handover/chan.md)).
 [layout_state.md](layout_state.md) shows every block as a picture with its violations; [npu_hbf_design.md](npu_hbf_design.md), section 9, lists the clocks.
 
@@ -88,7 +88,7 @@ A whole channel was placed with real pins for all nine blocks. It would run at 7
 
 ## Results
 
-**Not final: tests are still under way.** The tests of the whole channel are being repeated on the final files: 27 of 28 have passed. The last one, which writes and reads the whole channel, stopped at a mistake of the test itself (it read blocks that it had not written) and runs again. One channel runs with all its real parts: it starts a new device, takes data on all four ports and returns them, stops, starts again after a power cut, and reads
+**Not final: tests are still under way.** The whole channel has passed all 35 tests on the final files, but at a small size and with one random start each. Only 2 of its 62 planted faults have been tried on these files; both were found. One channel runs with all its real parts: it starts a new device, takes data on all four ports and returns them, stops, starts again after a power cut, and reads
 **192.0 GB/s** with 128 planes at tR 2 µs, the full rate. With reads of registers and logs beside it, the rate stays at 191.9 GB/s. A random mixture of all commands passes too, as do failing planes and the exchange of zones under reads ([tests](../results/hbf_top_tests.json), [rates](../results/hbf_top_rates.json)).
 What is measured on the parts, all in RTL simulation with a model of the NAND dies and at a clock of 1 GHz:
 

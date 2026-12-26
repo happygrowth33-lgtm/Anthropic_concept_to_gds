@@ -16,6 +16,7 @@ when this script ends; the queue finds it again.
   lay.py redo <run> CHECK_PS=5000   the same with a setting changed (it stays in the job)
   lay.py eco <run> [--hold 6]       repairs hold in the finished layout: delay cells at the pins with less than 6 ps at the fast corner, only their nets
                               are routed again (hbf_wr_ctl: 10 processor minutes). A run of its own, <run>_e1, judged like every other one
+  lay.py straps <run>     more straps of M6 above the last one of the grid, where the upper rows hang on the free end of M5 (voltage drop) (flow/strap_more.tcl); a run of its own, too, and no cell and no signal moves
   lay.py ends <run>       supply straps that end flush with a strap of M6 (rule V5.M5.EN.1) made 12 nm longer in the finished layout; no cell and no signal moves (flow/strap_ends.tcl)
   lay.py again <run> [<run> ...] [--src <repository>]    on another machine: a run from its job file jobs/<run>.json alone, with the sources of --src
   lay.py tidy <run> [<run> ...]     a finished run without the databases of the steps in between (new runs do that by themselves)
@@ -129,7 +130,7 @@ def again(a):
 
 
 # scripts that make does not look at: every job takes them as they are when it starts
-COMMON = ("all.sh", "signoff.tcl", "busy.tcl", "drop.tcl", "gates_in.sh", "render_gds.py", "mdrc.py", "libmdrc.so", "connect.py", "lec.py", "lec_rtl.py", "pin_sides.py", "drc_asap7.py", "drc_own.py", "gate_test.py", "eco.tcl", "strap_ends.tcl")
+COMMON = ("all.sh", "signoff.tcl", "busy.tcl", "drop.tcl", "gates_in.sh", "render_gds.py", "mdrc.py", "libmdrc.so", "connect.py", "lec.py", "lec_rtl.py", "pin_sides.py", "drc_asap7.py", "drc_own.py", "gate_test.py", "eco.tcl", "strap_ends.tcl", "strap_more.tcl")
 
 
 def engine():
@@ -361,15 +362,16 @@ def daemon():
 
 def eco(a):
     """Hold repaired in a finished layout (flow/eco.tcl) as a run of its own, <run>_e1: same netlist of the synthesis, same places, same wires but for a few nets, some delay cells
-    more. The run it is made from stays as it is. lay.py ends: the same way for supply straps that end too early (flow/strap_ends.tcl); there no cell and no signal moves."""
+    more. The run it is made from stays as it is. lay.py ends: the same way for supply straps that end too early (flow/strap_ends.tcl), lay.py straps: for upper
+    rows that hang on the free end of M5 (flow/strap_more.tcl); there no cell and no signal moves."""
     for run in a.runs:
         j = json.loads((JOBS / f"{run}.json").read_text()); old, new = layout_of(j).parent, f"{run}_e1"; w = RUNS / new; base = w / old.relative_to(RUNS / run)
         if state(run) != "done" or not layout_of(j).exists(): sys.exit(f"{run} is not finished")
         if (JOBS / f"{new}.json").exists(): sys.exit(f"{new} is there already")
         base.mkdir(parents=True); (w / f"logs/asap7/{j['block']}/base").mkdir(parents=True); shutil.copytree(RUNS / run / "src", w / "src"); shutil.copy(RUNS / run / "sources.json", w)      # its time says that this one is newer
         for f in ("1_1_yosys_canonicalize.rtlil", "1_2_yosys.v", "1_2_yosys.sdc", "1_synth.sdc", "6_final.odb", "6_final.sdc", *["6_final.spef"] * (a.what == "eco"), "6_final.v"): shutil.copy2(old / f, base / f)
-        if a.what == "ends": shutil.copy2(RUNS / run / f"logs/asap7/{j['block']}/base/5_2_route.json", w / f"logs/asap7/{j['block']}/base")      # the wires stay, and what the router said of them
-        put(JOBS / f"{new}.json", j | dict(run=new, eco_of=run, steps=f"{a.what} abstract signoff gates picture", prio=a.prio, mem=a.mem or max(1000, j["mem"] * 4 // 5), added=time.time(), after=[], kv=j["kv"] | (dict(ECO_HOLD=a.hold) if a.what == "eco" else {}))); print(new)
+        if a.what != "eco": shutil.copy2(RUNS / run / f"logs/asap7/{j['block']}/base/5_2_route.json", w / f"logs/asap7/{j['block']}/base")      # the wires stay, and what the router said of them
+        put(JOBS / f"{new}.json", j | dict(run=new, eco_of=run, steps=f"{a.what} abstract signoff gates picture", prio=a.prio, mem=a.mem or max(1000, j["mem"] * 4 // 5), added=time.time(), after=[], kv=j["kv"] | (dict(ECO_HOLD=a.hold) if a.what == "eco" else dict(PWR_NETS_VOLTAGES="", GND_NETS_VOLTAGES="") if a.what == "straps" else {}))); print(new)      # empty: without the flow's own estimate of the voltage drop (more than 9.3 GB for hbf_die_pins), the check has a better one
 
 
 def newest(jobs):
@@ -507,11 +509,11 @@ if __name__ == "__main__":
     x = q.add_parser("check"); x.add_argument("runs", nargs="+"); x.add_argument("--steps", default=""); x.add_argument("--prio", type=int, default=82); x.add_argument("--mem", type=int, default=0)
     for n, r in (("sim", 70), ("read", 94)): x = q.add_parser(n); x.add_argument("runs", nargs="+"); x.add_argument("--prio", type=int, default=r); x.add_argument("--mem", type=int, default=0)
     x = q.add_parser("tidy"); x.add_argument("runs", nargs="+"); x = q.add_parser("again"); x.add_argument("runs", nargs="+"); x.add_argument("--src", default="")
-    for n in ("eco", "ends"): x = q.add_parser(n); x.add_argument("runs", nargs="+"); x.add_argument("--hold", default="6"); x.add_argument("--prio", type=int, default=92); x.add_argument("--mem", type=int, default=0)
+    for n in ("eco", "ends", "straps"): x = q.add_parser(n); x.add_argument("runs", nargs="+"); x.add_argument("--hold", default="6"); x.add_argument("--prio", type=int, default=92); x.add_argument("--mem", type=int, default=0)
     q.add_parser("stale"); q.add_parser("daemon"); x = q.add_parser("quick"); x.add_argument("text", nargs="?", default="")
     a = p.parse_args()
     if a.what == "size": print(*outline(a.area, a.util, a.ratio))
     elif a.what == "stop":
         for r in a.runs: print(docker("kill", "lay_" + r).stderr.strip() or "stopped", r); (RUNS / r / "state").write_text("failed:stopped:0\n")
     elif a.what == "quick": subprocess.run([sys.executable, str(FLOW / "quick.py"), a.text])
-    else: dict(add=add, again=again, redo=redo, tidy=tidy, eco=eco, ends=eco, check=check, sim=sim, read=sim, status=status, show=show, wait=wait, stale=stale, daemon=lambda a: daemon())[a.what](a)
+    else: dict(add=add, again=again, redo=redo, tidy=tidy, eco=eco, ends=eco, straps=eco, check=check, sim=sim, read=sim, status=status, show=show, wait=wait, stale=stale, daemon=lambda a: daemon())[a.what](a)

@@ -11,7 +11,7 @@ Every check has passed: 0 routing violations, no fault in the supply grid, set-u
 | `hbf_wr_dir_7nm_asap7.gds.gz` | Pages that wait for their program | 130.9 × 70.2 µm | 1,261 / 841 MHz |
 | `hbf_rd_port_7nm_asap7.gds.gz` | AXI read port | 105.8 × 86.4 µm | 1,103 / 734 MHz |
 | `hbf_rd_dir_7nm_asap7.gds.gz` | Directory of a quarter of the planes | 86.4 × 86.4 µm | 1,203 / 793 MHz |
-| `hbf_ecc_dec_7nm_asap7.gds.gz` | Decoder | 105.8 × 237.6 µm | 1,039 / 690 MHz |
+| `hbf_ecc_dec_7nm_asap7.gds.gz` | Decoder; 426 of its 26,709 functions are not proved equal to the RTL | 105.8 × 237.6 µm | 1,039 / 690 MHz |
 | `hbf_sync_all_7nm_asap7.gds.gz` | Every kind of clock crossing once (test piece, not a part of the die) | 21.7 × 21.7 µm | 3,270 / 2,226 MHz |
 | `hbf_cmd_7nm_asap7.gds.gz` | Command unit, the only one that talks to the flash dies | 88.8 × 88.8 µm | 1,826 / 1,188 MHz |
 | `hbf_mgt_7nm_asap7.gds.gz` | Registers, ADMIN commands, log and heat control of a flash channel, 1 memory. Routed by another agent (commit adeb909), 54 supply straps made longer since | 146.9 × 95.0 µm | 1,204 / 795 MHz |
@@ -35,7 +35,7 @@ Every check has passed: 0 routing violations, no fault in the supply grid, set-u
 | File | Block | Size | What is missing |
 |---|---|---|---|
 | `attn_trunk_7nm_asap7.gds.gz` | NPU: clock, reset and results along the upper edge of the attention tile | 1,880.9 × 8.6 µm | Misses its times at the pins; the tile around it decides. No clock of its own |
-| `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | 308 ps too slow at its pins; needs one more register stage or shorter ways. ≈ 1,127 MHz |
+| `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | Laid out without the load of its neighbours: with it, 3,191 of its 9,093 output pins are too slow. It has to be laid out again with a strong cell beside every pin ([laydie](../docs/handover/laydie.md#after-this-note-the-bands-26-december-0810-utc-not-by-the-author-of-this-note)) |
 
 ## Wires drawn by a script, blocks inside as outlines
 
@@ -65,8 +65,8 @@ The memories are outlines: the open kit has no memory with real cells. All other
 | `hbf_rd_lane_2nm_gt2n.gds.gz` | HBF read lane; older than the RTL, which was changed on 25 December | GT2N | 51.8 × 51.8 µm |
 
 - KLayout opens the files directly. The names of the 7 nm layers are not in this repository. They are in a file inside the container `openroad/orfs`: `/OpenROAD-flow-scripts/flow/platforms/asap7/KLayout/asap7.lyp`.
-- All three processes are **predictive PDKs for research that cannot be manufactured**. The router reports no violation in any of them. The separate design rule check (KLayout) for 7 nm does not come out at 0 (`bch_enc`: 9,375 markers, `pe_row`: 17,861)
-  and has not been run on `pe_group_fp4`, `pe_row_fp4_macro`, `pe_row_fp4`, `fp8_row` and the read lane above. For 3 nm and 2 nm there is no public rule file.
+- All three processes are **predictive PDKs for research that cannot be manufactured**. The router reports no violation in any of them. The separate design rule check (KLayout) for 7 nm does not come out at 0 (`bch_enc`: 9,375 markers, `pe_row`: 17,861, `pe_row_fp4`: 21,638, [report](../results/layout/pe_row_fp4_drc.json))
+  and has not been run on `pe_group_fp4`, `pe_row_fp4_macro`, `fp8_row` and the read lane above. For 3 nm and 2 nm there is no public rule file.
 - **Corrected on 25 December 2026, 14:00 UTC.** The first versions of these files marked the pins but did not draw their metal (only datatype 251 of the layer). It is drawn now, in all ten files of that time. Nothing else changed.
   The two files of the outside review had the same gap and were corrected in the same way when they were merged on 26 December (1,128 and 2,288 pin shapes; the review's own files are in its commits up to a250f24). `python3 flow/pin_gaps.py gds/*.gds.gz` finds such gaps.
 - The group of 32 rows will be replaced: it misses 13 ps of hold time in the fast corner. Reports: `results/layout/`. The voltage drop in `results/layout/pe_group_fp4_report.txt` was calculated with 1.06 mW, the glue logic alone. With the 787 mW of the whole group it is 5.1 mV on VDD and 5.4 mV on VSS, 1.5 % of the supply (`lay/sign/ir/old_group/drop_1.json`).

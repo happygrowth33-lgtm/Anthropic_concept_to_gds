@@ -634,9 +634,9 @@ short = "Plan for other models"
 name = "The plan for network, control processors and more general attention is written"
 by = "design"
 at = "2026-12-25T07:36:00Z"
-effect = "The study behind it compared the circuits of today with 35 public models. They cover M4 completely, the experts of 19 others, and those of 3 more with wider fields; the remaining 12 need other functions inside their experts, or have no experts. In the plan, a model becomes a file. Its check found that the way back for the sums of the experts is too narrow and that 14 models need a part that is not described yet; the plan is being repaired, and nothing of it is built"
+effect = "The study behind it compared the circuits of today with 35 public models. They cover M4 completely, the experts of 19 others, and those of 3 more with wider fields; the remaining 12 need other functions inside their experts, or have no experts. In the plan, a model becomes a file. Its check found that the way back for the sums of the experts was too narrow and that 14 models needed a part that was not described; the plan has been repaired since, and nothing of it is built"
 before = "Attention, index and router only in the form that M4 needs"
-after = "Goal: all 35 models and three invented future ones on the same circuits with the same firmware, for 74 to 82 mm² more per compute die (8.6 to 9.5 %, calculated)"
+after = "All 35 models and three invented future ones as tables on the same circuits with the same firmware, for 56 mm² of cells and memories more per compute die (6.5 %, calculated)"
 
 [[decision]]
 id = "d_proxy"
@@ -1386,14 +1386,14 @@ changed_by = ["d_ecclimit"]
 id = "hbf_die"
 name = "HBF base die"
 does = "Order of the reads, page buffers, error correction, writes, spare blocks and wear, commands and registers of the specification, start-up, heat control, for 16 channels"
-state = "RTL written; last fixes, tests and layout under way"
+state = "RTL written and frozen for the channel, without test port and self test; last tests and layouts under way"
 changed_by = ["real_rtl", "d_hbf_first", "d_table", "d_keep", "d_scramble", "d_floor", "d_ready", "d_readwrite", "d_erase", "d_asread", "d_ecclimit", "d_ltt", "d_blind_start", "d_freeze"]
 
 [[component]]
 id = "link"
 name = "UCIe link (16 modules)"
 does = "Packs AXI into 256-byte flits between base die and NPU, adds check sums (CRC), repeats damaged flits, and sends them over 64 lanes"
-state = "RTL written for protocol layer and adapter, the protocol layer is being rebuilt; model for the PHY"
+state = "RTL done for protocol layer and adapter, layout under way; model for the PHY"
 changed_by = ["ucie", "ucie_count", "real_rtl", "d_phy", "d_hbf_first", "d_slow"]
 
 [[component]]
@@ -1407,7 +1407,7 @@ changed_by = ["to_gds"]
 id = "stage"
 name = "Weight staging circuit"
 does = "Parks weights in the HBM ring until their tokens are ready"
-state = "RTL written, one test still fails"
+state = "RTL done, all its tests pass, layout under way"
 changed_by = ["use_m4", "d_ring", "d_rule", "d_lots", "d_pin", "d_slot", "d_order", "d_slots"]
 
 [[component]]
@@ -1421,7 +1421,7 @@ changed_by = ["use_m4"]
 id = "engine"
 name = "Expert engine"
 does = "Collects tokens by expert, hands them out to the tiles, applies SwiGLU and adds up the results per token"
-state = "RTL written for 4 channels, tests under way, not merged yet"
+state = "RTL done for 4 channels, all its tests pass, part of its blocks are finished layouts"
 changed_by = ["real_rtl", "d_slot"]
 
 [[component]]
@@ -1442,7 +1442,7 @@ changed_by = ["use_m4", "real_rtl"]
 id = "hbm_ctrl"
 name = "HBM controller"
 does = "Sends the commands from the NPU to HBM4"
-state = "RTL written, last fixes under way"
+state = "RTL done, tests at full width still to be repeated, layout under way"
 changed_by = ["real_rtl", "d_hbm_time"]
 
 [[component]]

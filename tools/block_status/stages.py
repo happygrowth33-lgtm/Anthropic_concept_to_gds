@@ -130,6 +130,8 @@ if __name__ == "__main__":
         if judged.get(o["run"]) == "accepted": o["stage"] = "accepted"
         m = re.search(r"set-up (-[\d.]+) ps at TT", judged.get(o["run"], ""))
         if m: o["sign_pins_ps"] = float(m[1])                                  # with 200 ps left for the neighbour at every pin
+        m = re.search(r"voltage drop ([\d.]+) mV on both", judged.get(o["run"], ""))
+        if m: o["drop_mv"] = float(m[1])
         if o["run"] in quick: o["quick_mhz"], o["mw"] = quick[o["run"]]["mhz"], quick[o["run"]]["mw"]
         out.append(o)
     (HERE / "stages.json").write_text(json.dumps(out, indent=1))

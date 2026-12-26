@@ -47,7 +47,8 @@ def table(rows):
     for k in sorted(best, key=place):
         (b, v, n), r = k, best[k]
         name = NAME.get((b, v)) or (f"{MORE[b]} (`{b}`)" if b in MORE else f"`{b}`")
-        mhz = lambda c: f"{round(r[f'fmax_mhz_{c}']):,} MHz" if r.get(f"fmax_mhz_{c}") else "–"
+        way = "fmax_pins_mhz" if b == "hbf_die_pins" else "fmax_mhz"          # in that one every way begins or ends at a pin, so its budgets there make the clock
+        mhz = lambda c: f"{round(r[f'{way}_{c}']):,} MHz" if r.get(f"{way}_{c}") else "–"
         ghz = 1e3 / r.get("check_ps_TT", r["clock_ps"])     # the newer sign-off runs all blocks at one clock, whatever was asked for in the layout
         mw = f"{r['power_busy_mw'] / ghz:.1f} / {r['power_idle_mw'] / ghz:.1f} mW" if r.get("power_busy_mw") and r["clock_ps"] < 1100 else "–"     # slow blocks never see 1 GHz
         out.append(f"| {name} | {NODE[n]} | {r['clock_ps']:,} ps | {mhz('TT')} | {mhz('SS')} | {r['die_um2']:,.0f} µm² | {mw} | {r['route_drc']} |")

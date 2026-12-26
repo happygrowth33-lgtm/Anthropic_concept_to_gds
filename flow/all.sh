@@ -1,7 +1,7 @@
 #!/bin/bash
 # Everything for one block, inside the container of OpenROAD-flow-scripts: started by flow/lay.py, one container per block.
 #   /proj  the sources of this run (its own copy)     /work  the run     STEPS  what to do, in this order:
-#   synth finish|eco|ends [pins] abstract signoff gates picture      and in jobs of their own: read (lay.py read), connect sides lec rtl drc drop (lay.py check)
+#   synth finish|eco|ends|straps [pins] abstract signoff gates picture      and in jobs of their own: read (lay.py read), connect sides lec rtl drc drop (lay.py check)
 # /work/state always holds the last step, /work/steps all of them with their times.
 cd /OpenROAD-flow-scripts/flow && source ../env.sh > /dev/null 2>&1
 OR=/OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad PY=/opt/orfs-python/bin/python3
@@ -21,6 +21,8 @@ for s in $STEPS; do
       sed -i "s/wirelength\": -1}/wirelength\": $(grep -a 'Total wire length = ' /work/flow.log | tail -1 | grep -oE '[0-9]+' || echo 0)}/" /work/logs/$NODE/$BLOCK/base/5_2_route.json      # see eco.tcl
       for t in do-5_3_fillcell do-5_route do-finish do-gds; do mk $t; done; run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;
     ends) ENDS=1 run $OR -exit -no_init -no_splash /proj/flow/strap_ends.tcl      # a finished layout whose supply straps end too early (V5.M5.EN.1), a run of its own (lay.py ends): no cell and no signal moves
+      for t in do-5_3_fillcell do-5_route do-finish do-gds; do mk $t; done; run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;
+    straps) STRAPS=1 run $OR -exit -no_init -no_splash /proj/flow/strap_more.tcl      # a finished layout whose upper rows hang on the free end of M5 (voltage drop), a run of its own (lay.py straps): no cell and no signal moves
       for t in do-5_3_fillcell do-5_route do-finish do-gds; do mk $t; done; run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;
     pins) run $PY /proj/flow/mdrc.py pins $R/6_final.gds ;;
     abstract) mk do-generate_abstract ;;          # do-: from 6_final alone, whatever has become of the steps before it
@@ -50,5 +52,5 @@ done
 # First phase over: back into the queue, the whole layout goes on in the same folder where this one ends
 [ "$STEPS" = quick ] && { echo "quick:done $(date -u +%m-%d_%H:%M:%S)" >> /work/steps; touch /work/quick.done; rm -f /work/state; exit 0; }
 # All is well: the databases of the steps in between can be made again, they take three quarters of the room of a run
-[[ " $STEPS " =~ " finish "|" eco "|" ends " && " $STEPS " == *" abstract "* ]] && rm -rf /work/objects $R/[2-5]_*.odb $R/6_1_* $R/6_final.def
+[[ " $STEPS " =~ " finish "|" eco "|" ends "|" straps " && " $STEPS " == *" abstract "* ]] && rm -rf /work/objects $R/[2-5]_*.odb $R/6_1_* $R/6_final.def
 say done

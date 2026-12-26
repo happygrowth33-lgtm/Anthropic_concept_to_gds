@@ -32,7 +32,7 @@ def bar(c, n, tot):
     return f'<div class="bar"><span>{e(c)}</span><div>{seg}</div></div>'
 P = json.loads((PLAN / "ppa.json").read_text()); Q = json.loads((PLAN / "quick.json").read_text())["factors"]
 ST = json.loads((HERE / "stages.json").read_text())
-NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"]
+NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty", "Twenty-one", "Twenty-two", "Twenty-three", "Twenty-four", "Twenty-five", "Twenty-six", "Twenty-seven", "Twenty-eight", "Twenty-nine", "Thirty"]
 HEAD = f"{NUM[sum(1 for o in ST if o['stage'] == 'accepted' and o['key'] != 'hbf_sync_all')]} blocks have passed every layout check, the others are placed or further"
 def ppa():
     """One row per block of a channel: clock on a line, area and power as bars, every number printed beside its mark."""
@@ -56,7 +56,7 @@ def ppa():
     o.append(f'<div class="pr sum"><div class="pb"><strong>One channel</strong></div><div data-l="Clock"><span>{P["mhz_typical"]:,.0f} <em>/ {P["mhz_slow"]:,.0f}</em></span></div><div data-l="Area"><span>{c["cell_um2"] / 1e6:.2f} <em>+ {c["memory_um2"] / 1e6:.2f}</em> in a strip of {c["strip_um2"] / 1e6:.2f}</span></div><div data-l="Power"><span>{c["mw"]:.0f} <em>+ {c["mem_mw"]:.0f}</em></span></div></div>')
     o.append(f'<div class="pr sum"><div class="pb"><strong>Base die, 16 channels</strong></div><div data-l="Clock"><span><em>as its slowest channel</em></span></div><div data-l="Area"><span>{d["cell_um2"] / 1e6:.1f} <em>+ {d["memory_um2"] / 1e6:.1f}</em> of {d["die_um2"] / 1e6:.0f}</span></div><div data-l="Power"><span>{d["mw"] / 1e3:.1f} W <em>+ {d["mem_mw"] / 1e3:.1f} W</em></span></div></div>')
     new = [o for o in ST if o["stage"] == "accepted" and any(r["block"] == o["key"] and r["state"] != "layout" for r in rows)]      # finished after this table was made
-    late = "".join(f' {NAMES[o["key"]]} ({o["key"]}) stand here with their estimate; their layout is finished since and reaches {o["sign"]["fmax_mhz_TT"]:,.0f} and {o["sign"]["fmax_mhz_SS"]:,.0f} MHz.' for o in new)
+    late = "".join(f' {NAMES[o["key"]]} ({o["key"]}) stand here with their estimate; their layout is finished since and reaches {clock_of(o).replace(" / ", " and ")} MHz.' for o in new)
     late += "".join(f' {NAMES[o["key"]]} ({o["key"]}) stand here with the estimate from before their routing; the routed layout is not accepted yet.' for o in ST if o["stage"] == "routed" and any(r["block"] == o["key"] and r["state"] != "layout" for r in rows))
     q = Q["clock tree"]; pc = lambda k, i: f'{100 * q[k][i]:.0f}'
     return f"""<section class="w fig"><h2>Clock, area and power of every block</h2>

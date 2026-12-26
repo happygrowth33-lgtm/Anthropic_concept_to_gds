@@ -94,6 +94,8 @@ As a check, the same layers were calculated as an HBM stack of 55 W, cooled as i
 4. **Power at rest counts.** If the base die took half as much while it waits, the stack could be read 16 % faster.
 5. **Heat is not the only limit for hours.** Frequent reading also uses up the flash, see section 10 of [npu_hbf_design.md](npu_hbf_design.md).
 
+These speeds count on rewrites of worn blocks that are placed into the pauses between the reads; nothing does that yet. If the rewrites come at any moment, a package with stacks of 16 dies gives 3.2 tokens per second and user with M4, and 47.5 with V4.1-Flash and experts in HBM ([step_model.md](step_model.md#what-it-counts)).
+
 Earlier versions of our documents said 0.94 TB/s. That value was converted from a [published curve](https://arxiv.org/abs/2608.11668) that fits cooling water of 20 to 23 °C and a base die that never takes more than 5.6 W. With 35 °C and our base die, the same curve gives 0.58 to 0.64 TB/s.
 
 ## Run it again

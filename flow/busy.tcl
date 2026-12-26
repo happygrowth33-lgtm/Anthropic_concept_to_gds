@@ -1,5 +1,7 @@
 # Power as in sign-off and voltage drop. Busy: new random data on every bus each cycle. Idle: only the clock moves. Glitches are not included.
+# The tool divides an activity by the shortest period of all clocks, and a clock made from another one (clk_o of hbf_die_pins) has period 0 until it is settled
 proc busy {} {
+  sta::update_generated_clks
   set_power_activity -input -activity 0.5 -duty 0.5
   foreach {p a d} {rst_n 0 1 cfg_burst 0 1 lane_id 0 0 int4_i 0 1 tok_i 0 0.5 v_i 0 1 first_i 0.03 0.016 last_i 0.03 0.016
                    cmd_valid 0 0 r_valid 0.375 0.75 w_ready 0.375 0.75 ar_ready 0 1} {
@@ -7,6 +9,7 @@ proc busy {} {
   }
 }
 proc idle {} {
+  sta::update_generated_clks
   set_power_activity -input -activity 0 -duty 0
   foreach {p d} {rst_n 1 v_i 0 r_valid 0 cmd_valid 0 w_ready 0} {
     if { [llength [get_ports -quiet $p]] } { set_power_activity -input_ports [get_ports $p] -activity 0 -duty $d }

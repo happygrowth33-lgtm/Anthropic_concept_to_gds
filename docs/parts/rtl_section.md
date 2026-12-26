@@ -22,7 +22,7 @@ One channel was written in synthesizable SystemVerilog. A stack consists of 16 s
 | SwiGLU, norm, block choice, routing | Five separate units for everything around the matrix products | `rtl/vec/` | {{vec.area}} per unit | {{vec.clock}} (slowest unit) |
 | FP8 attention tile | 128 rows with 64 multipliers each. The same rows do matrix products and sparse attention (scores, softmax, sum of the values) | `rtl/attn/` | {{fp8.area}} per row (layout), {{attn.area}} for the logic of a whole tile | {{fp8.clock}} (row, layout), {{attn.clock}} (slowest part of the tile) |
 | HBM4 controller | Drives 8 pseudo channels as a group and mixes writes and reads of the ring, reads for attention, and refresh | `rtl/hbm/` | – | – |
-| UCIe protocol layer | Adds the ID and user bits that HBF requires to the [open AXI over UCIe core](https://github.com/tenstorrent/tt-oca-harness-aou). Both ends must be this circuit | `rtl/link/` | – | – |
+| UCIe protocol layer | Packs the AXI channels into flits and adds the ID and user bits that HBF requires. Our own circuit, with an end of its own for each die; only the start of the link and its registers use parts of the [open AXI over UCIe core](https://github.com/tenstorrent/tt-oca-harness-aou). Both ends must be ours | `rtl/link/` | – | – |
 | UCIe adapter | Fills in the header and CRC of every 256-byte flit, and sends damaged flits again | `rtl/ucie/ucie_adapter*.sv` | {{adapter.area}} | {{adapter.clock}} |
 
 The 7 nm layout of the read lane comes from the outside review and belongs to the circuit of 25 December, 05:34 UTC. Since then the lane has been cut into control and data path, and its rules for repeated reads were repaired.
@@ -31,7 +31,7 @@ The 7 nm layout of the read lane comes from the outside review and belongs to th
 
 - **Read path** (`hbf_rd_*`): 4 AXI ports, 2 page buffers per plane, order of the NAND reads, reading again with shifted levels when a page cannot be corrected.
 - **Error correction** (`bch_dec`, `bch_enc`): a BCH code for every 512 bits. It corrects up to 6 wrong bits and detects 7.
-- **Write path** (`hbf_wr_*`): collects the pieces of a 4 KiB page, scrambles them, encodes them and has them programmed. The last fixes and tests are under way.
+- **Write path** (`hbf_wr_*`): collects the pieces of a 4 KiB page, scrambles them, encodes them and has them programmed. The circuit is frozen, and its 46 tests pass.
 - **Block management** (`hbf_blk*`, `hbf_cmd`): table of all blocks with 4 spare ones per plane, wear, count of the reads, and the command bus to the NAND dies.
 - **Commands and registers** (`hbf_route*`, `hbf_csr*`, `hbf_log`): keeps data and administration commands apart, holds the registers and logs of the specification, raises the interrupt.
 - **Start-up** (`hbf_boot*`): resets the NAND dies, finds bad blocks, and saves and restores the tables, also after a loss of power.
