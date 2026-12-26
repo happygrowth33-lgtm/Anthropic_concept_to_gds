@@ -90,6 +90,11 @@ CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reache
 {overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, the SwiGLU lanes and the sums over the experts, and, outside this strip, the FP8 row.")}
 {overview("03_die", "The whole base die and one strip of it", "11 × 16 mm. A drawing that puts every block in its place. Coloured wires are real layouts, blue areas are outlines from the floor plan.")}
 {overview("04_npu_die", "The compute die, one of two", "33 × 26 mm. A plan at the real sizes, not a layout.")}</section>"""
+def plan(p, title, text): return f'<figure><button type="button" data-p="img/floorplan_{p}.png" data-n="{title}" aria-label="Show the floor plan: {title}, large"><img src="img/layouts/small/floorplan_{p}.webp" alt="Floor plan: {title}" loading="lazy"></button><figcaption><strong>{title}</strong><small>{text}</small></figcaption></figure>'
+FLOOR = f"""<section class="w fig"><h2>Floor plans with the outlines the layouts really have</h2>
+<p>Both floor plans were compared with every layout on 26 December. Base die: plan and layouts agree, all 45,341 pins of a channel are where the plan wants them, and 58 % of the die is free. Compute die: the drawn plan is out of date. The channel strip came out 207 µm shorter and 8 µm wider than drawn, the attention tile 249 µm narrower and 17 µm higher. With the real outlines nothing overlaps, every planned block has a place and a third of the die stays free.</p>
+<p>Open are the wires of the network over the attention tiles: the rule check of the process kit wants them farther apart than the plan has them. And 13,077 of the 66,108 wires between the parts of a channel strip end beside their partner; the scripts are repaired, five blocks have to be laid out again. Choose a picture to see it large, with a list of its blocks, their stage and their violations.</p>
+<div class="cards">{plan("npu_die", "Compute die", "33 × 26 mm, one of two. Hatched: planned, no layout yet")}{plan("npu_strip", "Channel strip of the compute die", "0.65 × 7.95 mm, 32 on the die")}{plan("attention_tile", "Attention tile", "1.88 × 1.27 mm, 64 on the die")}{plan("base_die", "Base die of the flash stack", "10.98 × 16.00 mm")}{plan("base_channel", "One flash channel of the base die", "0.64 × 2.49 mm, 16 on the die")}</div></section>"""
 CARDS = f"""<section class="w fig"><h2>Each block by itself</h2>
 <p>Cells of placed blocks: blue logic, orange registers, green repeaters, black clock tree, grey memories. Routed blocks show their metal. A clock with ≈ is an estimate; two values are typical and slow conditions of a finished layout.</p>
 {"".join(f'<h3>{e(g)}</h3><div class="cards">{"".join(card(o) for o in ST if o["group"] == g)}</div>' for g in groups)}</section>"""
@@ -149,7 +154,8 @@ footer{{color:var(--soft);font-size:15px;padding:22px 0 50px}}footer p{{max-widt
 </style></head><body>
 <header><div class="w"><h1>{HEAD}</h1><p>NPU with HBM4 and HBF, {len(B)} blocks from the package down to the hard macros. The bars count them; one with several layouts is done only when all of them are. State of {TIME}.</p>
 {"".join(bar(*x) for x in bars)}</div></header>
-<main>{CHANNEL}{CARDS}{ppa()}<div class="w fig"><h2>Every block, from the package down</h2><div class="key"><span><b class="ok"></b>done</span><span><b class="go"></b>under way</span><span><b class="no"></b>not started</span><span><b class="bad"></b>failed, being changed</span><span><b class="off"></b>a model or put aside</span></div>
+<main>{CHANNEL}{FLOOR}
+{CARDS}{ppa()}<div class="w fig"><h2>Every block, from the package down</h2><div class="key"><span><b class="ok"></b>done</span><span><b class="go"></b>under way</span><span><b class="no"></b>not started</span><span><b class="bad"></b>failed, being changed</span><span><b class="off"></b>a model or put aside</span></div>
 <div class="h"><div>Block</div>{"".join(f"<div>{e(c)}</div>" for c, _ in COLS)}<div class="n" style="color:inherit;font-size:14px">What is open</div></div>
 {"".join(rows)}</div><div class="w">
 <footer><p>Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it.</p>
