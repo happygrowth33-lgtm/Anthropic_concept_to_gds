@@ -32,9 +32,12 @@ together from macros, and `hbf_die_aon`, `hbf_die_band`, `hbf_die_chain`, `hbf_d
    a header, are sound and bring no data, or until a sound access with 32-bit data proves the cut. Dropped packets give their credit back and one event 9.
 
 ## What the NPU has to do
-- **BUCR**: end the commands (7.3), write BUCR, get the answer, stop the own FDI keeper (`adp_on` = 0), **wait until the own link leaves Active** (the base die has gone), then reset the own adapter and PHY main band (for type 01 and 10 the link
-  core, too) and bring them up again. If it resets first, the base die sees a lost partner: LinkError, and then only type 01 or 10 helps.
-  **If the link is already down when BUCR is written, this order is wrong** (seen with both dies on 26 December, being checked): the own link comes up again after 1.2 µs and drops at 2.3 µs, when the base die's reset arrives. Then reset the own end only after register 0x25C shows the reset, or 5 µs after the BUCR.
+- **Reset of a link or a channel (BUCR): one order for every state of the link.** (1) No new orders or copies for the channel; end the commands (7.3). (2) Put the own end into reset and leave it there: register 0x00 of `npu_link_csr` (0x8000 of the link's registers) = 0x100.
+  (3) Write BUCR over the sideband: type 01, or 10 if the whole channel has to start anew. An answer with status 4 means that the channel is in a reset just now: wait 1 µs and write again. (4) Wait 5 µs, then read always-on register 0x300 until bits [14:12] are 7 and [3:0] are 0;
+  this takes up to 5 ms if commands do not end. (5) 0x8000 = 0x103, wait for bit 16 of 0x8004. (6) Read 0x25C: 6 or 7 means that the whole channel was reset, open it again.
+  Tested 150 times on 26 December with both real link ends, from five states of the link (up, LinkError at both ends, own end reset first, base die reset before, BUCR written a moment ago), at random phases of the two clocks: back 149 times. The one miss was a refused BUCR; the form that
+  repeats it, as in (3), has not run yet. Limits: two channels, T_ANSWER shortened. **The order that stood here before** (write BUCR, wait until the own link leaves Active, then reset the own end) works only while the link is up: 0 of 10 when the base die had been reset before, 3 of 10 when a BUCR had
+  just been written. Register 0x25C is no signal to wait for, because it still shows an earlier reset.
 - After a LinkError: BUCR type 01 over the sideband. Commands under way are lost, their answers never appear in the new session. The readers of the channel (`hbf_rd_lane`) would wait for them for ever: reset them together with the NPU end
   of the link, before the step is repeated. If the commands do not end within T_DRAIN (5 ms), type 01 becomes a reset of the channel (CAUSE = 7).
 - Interrupt: message 10010b (vendor-defined, without data) of the sideband, code 0xFF, subcode 0x48, level in the address field; sent at every change and again every 65,536 cycles, so a lost message heals. The NPU needs `hbf_sbreg_host` or the

@@ -60,7 +60,7 @@ Round two (agreed): a counter in `hbf_link_cfg` S_POLL that reports an error whe
 - An answer to a reset command over the main band needs up to 125 link clocks at 250 MHz with the real link: if it is cut off, build with T_ANSWER=400 (the value of the design; the bench uses 100).
 - A link that hangs shows no error anywhere: read always-on register 0x300 (state) and 0x318/0x31C (flits out/in); counting flits with "ready 0" is the picture of the fault above.
 - Host reads over the sideband during the start delay the adapters' own messages and make rare orders frequent: keep them in every test of the start.
-- The two adapter ends must not be reset together: the base die goes first, the compute die waits until its own link leaves Active, otherwise the start ends in LinkError and only reset type 01 or 10 helps.
+- Order of the resets of the two link ends: the compute die puts its own end into reset first and keeps it there until the base die has come back (six steps in docs/notes/notes_hbf_die.md, "What the NPU has to do"; 149 of 150 trials). The older order, base die first, works only while the link is up.
 - Several seeds of the bench stopped at 56 ns with a false alarm of the first clock half: repaired in the `tb_die.sv` listed below, not in older copies.
 
 FINAL 22:50 UTC
