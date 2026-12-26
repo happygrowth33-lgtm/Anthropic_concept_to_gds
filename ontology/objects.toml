@@ -791,7 +791,7 @@ at = "2026-12-26T09:56:16Z"
 quote = "Check full performance simulation wih real model from npu - hbf with hbm model"
 effect = "All tokens per second in these documents are calculated from the measured behaviour of one channel; nothing had simulated a whole step. Two independent ways are being built: one complete channel of both dies in RTL with the timing of HBM4 and the real shapes of the models, and a simulation of the whole package that moves every page of a step"
 before = "Whole steps calculated only (docs/step_model.md)"
-after = "One channel with the circuits of both dies has run whole layers of 96 experts: M4 in 2,003 us, 2.9 % longer than calculated, V4.1-Flash in 667 us, 3.7 % shorter, every sum right (docs/notes/notes_perf.md). The simulation of whole steps gives 29.1 instead of 29.8 tokens per second and user for M4 and 87.6 instead of 97.8 for V4.1-Flash, and it found that one late channel holds up the 15 others; a repair is being built. Second engineers are checking both. No whole step has run in circuits"
+after = "One channel with the circuits of both dies has run whole layers of 96 experts: M4 in 2,003 us, V4.1-Flash in 667 us, with the same link rate 8 and 2 % longer than calculated, every sum right (docs/notes/notes_perf.md). A second engineer has repeated the layer of V4.1-Flash to the cycle. The simulation of whole steps gives 29.1 instead of 29.8 tokens per second and user for M4 and 87.6 instead of 97.8 for V4.1-Flash, and it found that one late channel holds up the 15 others; a repair is being built. Second engineers are checking both. No whole step has run in circuits"
 
 [[decision]]
 id = "d_slow"
@@ -3720,7 +3720,7 @@ evidence = ["v_all16"]
 
 [[metric]]
 id = "layer_rtl_m4"
-name = "Whole layer of 96 experts of MiniMax M4 with the pause of attention: circuits of both dies, HBM4 controller and timing model (one channel × 16; no second engineer has checked it yet)"
+name = "Whole layer of 96 experts of MiniMax M4 with the pause of attention: circuits of both dies, HBM4 controller and timing model (one channel × 16; old register values; a second engineer has counted it again, not repeated the run)"
 unit = "TB/s"
 file = "results/perf_channel.json"
 where = { name = "m96" }
@@ -3733,7 +3733,7 @@ evidence = ["v_layer_rtl"]
 
 [[metric]]
 id = "layer_rtl_ds"
-name = "Whole layer of 96 experts of DeepSeek-V4.1-Flash with the pause of attention: circuits of both dies, HBM4 controller and timing model (one channel × 16; no second engineer has checked it yet)"
+name = "Whole layer of 96 experts of DeepSeek-V4.1-Flash with the pause of attention: circuits of both dies, HBM4 controller and timing model (one channel × 16; repeated by a second engineer to the cycle)"
 unit = "TB/s"
 file = "results/perf_channel.json"
 where = { name = "v96" }

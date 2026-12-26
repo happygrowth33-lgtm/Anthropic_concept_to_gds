@@ -28,6 +28,11 @@ The other runs have 24, 22 or 11 experts, with pause, attention and ring in prop
 "Channel model" is `model/channel.c`, "step model" is `model/step`; both count 192 GB/s for the link, the rate of the specification. The circuits of the link carry 219.4 GB/s, so the channel model
 is there a second time with that rate.
 
+**Second engineer, 26 December, 16:20 UTC:** the full layer of V4.1-Flash is the same to the cycle in a build of their own (666,951 cycles, 50,080 lines of sums), and so are the 169.1 GB/s from their own count. **How to read the table:** the pause
+is an input from the step model and stands on both sides of the comparison, and the models count 192 GB/s for a link that carries 219.4 in the circuits. Behind the pause and with the same link rate the circuits need longer with both models: V4.1-Flash 290.8 us
+against 276.9 calculated (+5.0 %, the whole layer +2.1 %), M4 1,061.5 against 917.8 (+15.7 %, +7.7 %). So the "3.7 % shorter" below is the faster link and nothing else. With 8-bit activations one expert of V4.1-Flash in ten gets more than 16 tokens and needs a
+second pass; there was none in these runs.
+
 **DeepSeek-V4.1-Flash meets its calculated time, MiniMax M4 does not with today's settings.**
 
 - **V4.1-Flash, all 96 experts:** 667.0 us from border to border, 169.1 GB/s of useful weights in the channel, 2.71 TB/s for a stack of 16 such channels. Calculated: 691.8 us
