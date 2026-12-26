@@ -1,14 +1,14 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 08:20 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
 **20 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 3 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
-- **Fourteen blocks were brought to their stage by another agent** on 26 December 2026, 02:32 to 06:54 UTC (commits a8b6a1c, 8df81cc, 0c6bf9b, adeb909, 5c7ac70, 6f5e069, ebc5aec and fc1516a): `npu_channel`, `attn_tile`, `hbm_ctrl_ram`, `router_unit`, `mac_tile_fp4_core`, `npu_rd_lane`, `npu_hbm_end`, `npu_edge_a`, `hbf_mgt`, `eng_reduce`, `npu_disp`, `router_top4`, `hbf_boot`, `hbf_die_pins`. Files and reports of `attn_tile` and `npu_channel` are in `gds/` and `results/layout_runs/`. The files were read once more here: the same shapes as in the reports, no signal touches a supply. The reports on their clock saw the reset wire alone, so the times between their blocks are not known. `hbm_ctrl_ram` and `router_unit` stand here as reported: their runs are not in the repository, nobody has repeated them, and their pictures show the places of their macros only. The other ten have their reports in `results/layout_runs/` and their databases in the branch `layout-databases`.
+- **Fifteen blocks were brought to their stage by another agent** on 26 December 2026, 02:32 to 08:07 UTC (commits 8df81cc, a8b6a1c, 0c6bf9b, adeb909, 5c7ac70, 6f5e069, ebc5aec, fc1516a and 53ec802): `npu_channel`, `attn_tile`, `hbm_ctrl_ram`, `router_unit`, `mac_tile_fp4_core`, `npu_rd_lane`, `npu_hbm_end`, `npu_edge_a`, `hbf_mgt`, `eng_reduce`, `npu_disp`, `router_top4`, `hbf_boot`, `hbf_die_pins`, `block_topk`. Files and reports of `attn_tile` and `npu_channel` are in `gds/` and `results/layout_runs/`. The files were read once more here: the same shapes as in the reports, no signal touches a supply. The reports on their clock saw the reset wire alone, so the times between their blocks are not known. `hbm_ctrl_ram` and `router_unit` stand here as reported: their runs are not in the repository, nobody has repeated them, and their pictures show the places of their macros only. The other eleven have their reports in `results/layout_runs/` and their databases in the branch `layout-databases`.
 - **`hbf_mgt` and `npu_disp` were repaired after their routing**: 54 and 2 straps of their supply grids ended too early (rule V5.M5.EN.1 of the kit). They were made 12 nm longer in the finished layouts, no cell and no signal has moved, and every check was run again. Eight layouts that wait for their routing have the same fault in 1,211 places; [HANDOVER.md](../HANDOVER.md), section 4, step 3, names them and the command that cures it.
-- **Violations** are those of the stage that is named, counted by OpenROAD in the typical corner against the clock that the run aims at (900 to 1,000 ps in most cases), paths to the pins with their share for the neighbour included. Before the routing they are normal; the later steps repair most of them.
+- **Violations** are those of the stage that is named, counted by OpenROAD in the typical corner against the clock that the run aims at (900 to 1,000 ps in most cases), paths to the pins with their share for the neighbour included. Before the routing they are normal; the later steps repair most of them. "Output pins too slow with the wire of the neighbour": with 30 fF behind the pin the edge takes more than the 320 ps at which the library ends. This is named where blocks touch and nothing fits in between; [results/layout_edges.txt](../results/layout_edges.txt) has it for all others, too.
 - **Clock**: finished blocks: from the extracted wires, typical / slow corner. Others: estimate from the stage reached (≈, typical corner, register to register).
 
 **One channel of the base die, every block in its place**
@@ -19,9 +19,9 @@ State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 ![One flash channel of the NPU, every block in its place](img/layouts/02_npu_strip.png)
 
-**Base die**
+**Base die, drawn on 26 December at 00:10 UTC; the tables below have the present stages**
 
-![Base die](img/layouts/03_die.png)
+![Base die, drawn on 26 December at 00:10 UTC; the tables below have the present stages](img/layouts/03_die.png)
 
 **Compute die (NPU)**
 
@@ -32,7 +32,7 @@ State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`ucie_adapter_wrap`](img/layouts/ucie_adapter_wrap.png) | UCIe adapter: CRC, repeat, start of the link | clock tree | 60,426 | 16 | ≈ 1,066 | 44 slow edges | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` |
+| [`ucie_adapter_wrap`](img/layouts/ucie_adapter_wrap.png) | UCIe adapter: CRC, repeat, start of the link | clock tree | 60,426 | 16 | ≈ 1,066 | 44 slow edges; 9 of 4,476 output pins too slow with the wire of the neighbour | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` |
 | [`hbf_link_dev`](img/layouts/hbf_link_dev.png) | AXI over UCIe, side of the flash | global routing | 127,542 | 57 | ≈ 1,070 | none | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` |
 | [`hbf_route`](img/layouts/hbf_route.png) | sends what arrives to the read path, the write path or the registers | clock tree | 72,683 |  | ≈ 1,133 | none | `hbf_route_asap7_900_cg_hard` |
 | [`hbf_rd_core`](img/layouts/hbf_rd_core_c3.png) | read path: ports, directories, decoders and 44 memories for the pages | clock tree | 157,703 | 56 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3` |
@@ -43,7 +43,7 @@ State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`hbf_boot`](img/layouts/hbf_boot.png) | start-up, saved tables, orderly stop | **accepted** | 40,715 |  | 1,014 / 669 | 0 routing violations | `hbf_boot_asap7_900_cg_hard` |
 | [`hbf_cmd`](img/layouts/hbf_cmd.png) | the only one that talks to the flash dies | **accepted** | 15,546 |  | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg` |
 | [`hbf_sbreg`](img/layouts/hbf_sbreg.png) | registers of a channel through the sideband of the link | **accepted** | 6,861 |  | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg` |
-| [`hbf_base_die_ch`](img/layouts/hbf_base_die_ch.png) | whole strip of one channel, blocks as macros (trial t5) | clock tree | 75,346 | 9 | ≈ 865 | set-up -137 ps in 6 paths | `hbf_base_die_ch_asap7_1000_STAGES0_t5` |
+| [`hbf_base_die_ch`](img/layouts/hbf_base_die_ch.png) | whole strip of one channel, blocks as macros (trial t5) | clock tree | 75,346 | 9 | ≈ 865 | set-up -137 ps in 6 paths; 8 of 4,577 output pins too slow with the wire of the neighbour | `hbf_base_die_ch_asap7_1000_STAGES0_t5` |
 
 ## Base die, inside the read core and the data path
 
@@ -59,10 +59,10 @@ State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
-| [`hbf_die_band (odd)`](img/layouts/hbf_die_band1.png) | wires between PHY and strips, odd channels | clock tree | 53,963 |  | ≈ 1,028 | none | `hbf_die_band_asap7_1000_ODD1_hard` |
+| [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins; 3,191 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
+| [`hbf_die_band (odd)`](img/layouts/hbf_die_band1.png) | wires between PHY and strips, odd channels | clock tree | 53,963 |  | ≈ 1,028 | 4,742 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD1_hard` |
 | [`hbf_die_pins`](img/layouts/hbf_die_pins.png) | one step of the registers on the way to the vertical connections | routed | 43,000 |  | 3,300 / 2,234 | 0 routing violations; hold -53.4 ps in the worst corner; set-up -214 ps at the pins | `hbf_die_pins_asap7_1000_cg_hard` |
-| [`hbf_die_aon`](img/layouts/hbf_die_aon.png) | all that runs with the reference clock: resets, always-on registers | **accepted** | 17,244 |  | 1,147 / 773 | 0 routing violations | `hbf_die_aon_asap7_5000_cg_hard_e1` |
+| [`hbf_die_aon`](img/layouts/hbf_die_aon.png) | all that runs with the reference clock: resets, always-on registers | **accepted** | 17,244 |  | 1,147 / 773 | 0 routing violations; 1 of 250 output pins too slow with the wire of the neighbour | `hbf_die_aon_asap7_5000_cg_hard_e1` |
 | [`hbf_base_die_fdi`](img/layouts/hbf_base_die_fdi.png) | keeps the link alive while the adapter is reset | **accepted** | 170 |  | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg` |
 
 ## NPU, one flash channel (64 of them)

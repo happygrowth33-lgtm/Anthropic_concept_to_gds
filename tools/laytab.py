@@ -15,6 +15,7 @@ NAME = {("hbf_rd_lane", ""): "Read lane", ("pe_row", ""): "INT4/INT8 row", ("pe_
 MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl": "Read lane, control", "swiglu_lane": "SwiGLU, one lane", "fp8_row_core": "FP8 row of today's circuits",
         "attn_trunk": "Attention tile: clock, reset and results along its edge", "hbf_sync_all": "Every kind of clock crossing once, a test piece",
         "mac_tile_fp4_core": "FP4 tile, without its rows", "eng_reduce": "Expert engine: sum over the experts of a token", "npu_disp": "Compute die: dispatcher and the lists of the layers",
+        "router_top4": "Expert engine: which four experts a token goes to, with what weight", "block_topk": "Attention: best blocks of a query token",
         "ucie_adapter_wrap": "UCIe adapter with its buffer for repeats", "hbf_base_die_fdi": "Link: keeps the protocol layer alive while the adapter is reset",
         "hbf_sbreg_host": "NPU end of the registers over the sideband",
         "hbf_rd_dir": "Base die, read path: state of a quarter of the planes", "hbf_rd_port": "Base die, read path: one AXI port",
@@ -24,7 +25,8 @@ MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl"
         "hbf_wr_ans": "Base die, write path: answers", "hbf_wr_ctl": "Base die, write path: control, with 13 memories", "hbf_wr_fw": "Base die, write path: reads of waiting pages",
         "hbf_blk": "Base die: block management", "hbf_blk_core": "Base die: block management", "hbf_cmd": "Base die: command bus to the NAND dies",
         "hbf_csr": "Base die: registers", "hbf_log": "Base die: logs", "hbf_route": "Base die: split of data and administration commands",
-        "hbf_sbreg": "Base die: registers over the sideband", "hbf_therm": "Base die: control of the heat", "hbf_mgt": "Base die: registers, log, control of the heat", "hbf_die_aon": "Base die: part that is always on"}
+        "hbf_sbreg": "Base die: registers over the sideband", "hbf_therm": "Base die: control of the heat", "hbf_mgt": "Base die: registers, log, control of the heat", "hbf_die_aon": "Base die: part that is always on",
+        "hbf_boot": "Base die: start-up and saved tables", "hbf_die_pins": "Base die: one step of the registers on the way to the vertical connections"}
 SKIP = {"noc_wire"}                                         # strips of wire for the wire energy
 NODE = {"asap7": "7 nm", "gt3": "3 nm", "gt2n": "2 nm"}
 

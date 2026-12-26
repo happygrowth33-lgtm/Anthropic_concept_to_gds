@@ -836,6 +836,18 @@
    "type": "decision"
   },
   {
+   "id": "d_heat_merge",
+   "short": "The heat work is merged",
+   "name": "The heat-limit branch becomes part of the design data",
+   "by": "user",
+   "at": "2026-12-26T07:04:16Z",
+   "quote": "yes merge the heat-limit branch and push",
+   "effect": "A stricter test of the heat control, a second program for the heat of the whole package and corrected documents came into the main branch (commit b1f266e); no circuit changed. Another session made the merge. This one checked it on its own: every generated file came out the same, and the heat test ran again with 16 and with 8 dies, with 20 random starts each and with all 37 planted faults. The speed for hours stays at about 0.6 TB/s per stack of 16 dies, calculated, not measured. The second program agrees when it gets the same inputs, and gives only about half as much with its own",
+   "before": "Eight tests for the heat control and no planted faults, one heat program, and a branch that had moved away from the main one since 25 December",
+   "after": "Ten tests, 37 planted faults, all found, and two programs that can be compared: docs/heat.md",
+   "type": "decision"
+  },
+  {
    "id": "d_slow",
    "short": "Slow chips run at speed grade 2",
    "name": "A base die that misses 1 GHz falls back to the next speed grade",
@@ -2039,7 +2051,7 @@
    ],
    "type": "requirement",
    "because": [
-    "missed: Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached"
+    "missed: Blocks of the base die, 7 nm, typical corner, Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached"
    ],
    "older": [
     "lane7_tt",
@@ -2051,7 +2063,7 @@
     "base_tt"
    ],
    "cases": {
-    "Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached": "short"
+    "Blocks of the base die, 7 nm, typical corner, Slowest block of a channel of the base die, 7 nm, typical corner; blocks without a finished layout forecast from the step they have reached": "short"
    },
    "status": "missed"
   },
@@ -2709,11 +2721,11 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "71db9944183c"
+     "sha256": "ae967354a9e7"
     }
    ],
    "failed": [],
-   "command": "FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>\nFILES=rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard"
+   "command": "FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>\nFILES=rtl/pe_row_fp4.sv GATE=1 HARD='92.016 91.8' IO_LATENCY=140 flow/run_orfs.sh pe_row_fp4 asap7 800 0 generate_abstract && flow/signoff.sh pe_row_fp4 asap7 800_cg_hard\npython flow/lay.py add hbf_boot 900 GATE=1 HARD=\"146.88 164.16\" IO_LATENCY=210 QUICK_MEM=800 GRID=1"
   },
   {
    "id": "v_heat_loop",
@@ -5957,13 +5969,16 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 1039.0,
+   "value": 1014.0,
    "target": 1000.0,
-   "ok": true,
-   "state": "older",
-   "against": [],
+   "ok": false,
+   "state": "short",
+   "against": [
+    "hold_wns_ps_FF = -13.0",
+    "hold_wns_ps_SS = -53.4"
+   ],
    "basis": "layout",
-   "from": "hbf_ecc_dec TAG_W7_cg_hard_d2, the worst of 13",
+   "from": "hbf_boot cg_hard, the worst of 15",
    "age": "unknown",
    "made": "nobody wrote down on which sources it ran",
    "below": false
@@ -6111,13 +6126,16 @@
     "v_layout"
    ],
    "type": "metric",
-   "value": 690.0,
+   "value": 669.0,
    "target": 1000.0,
    "ok": false,
    "state": "short",
-   "against": [],
+   "against": [
+    "hold_wns_ps_FF = -13.0",
+    "hold_wns_ps_SS = -53.4"
+   ],
    "basis": "layout",
-   "from": "hbf_ecc_dec TAG_W7_cg_hard_d2, the worst of 13",
+   "from": "hbf_boot cg_hard, the worst of 15",
    "age": "unknown",
    "made": "nobody wrote down on which sources it ran",
    "below": false
@@ -11463,7 +11481,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:350",
+     "place": "docs/npu_hbf_design.md:353",
      "value": "1024",
      "note": ""
     },
@@ -12511,7 +12529,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:350",
+     "place": "docs/npu_hbf_design.md:353",
      "value": "500,000",
      "note": ""
     },
@@ -12627,7 +12645,7 @@
     {
      "column": "documents",
      "state": "differs",
-     "place": "docs/npu_hbf_design.md:350",
+     "place": "docs/npu_hbf_design.md:353",
      "value": "100,000",
      "note": "the rule says 50000 cycles"
     },
@@ -20650,8 +20668,22 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
+     "value": "1014",
+     "note": "hbf_boot cg_hard 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
      "value": "1826",
      "note": "hbf_cmd cg 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "3300",
+     "note": "hbf_die_pins cg_hard 1000, bound at least 1000 MHz"
     },
     {
      "column": "layout",
@@ -20734,21 +20766,21 @@
      "column": "documents",
      "state": "ok",
      "place": "README.md:52",
-     "value": "1040",
+     "value": "1010",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
      "place": "REVIEW.md:123",
-     "value": "1040",
+     "value": "1010",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:349",
-     "value": "1040",
+     "place": "docs/npu_hbf_design.md:352",
+     "value": "1010",
      "note": ""
     }
    ],
@@ -20788,10 +20820,24 @@
     },
     {
      "column": "layout",
+     "state": "differs",
+     "place": "results/layout.json",
+     "value": "669",
+     "note": "hbf_boot cg_hard 900, instead of at least 1000 MHz"
+    },
+    {
+     "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
      "value": "1188",
      "note": "hbf_cmd cg 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "2234",
+     "note": "hbf_die_pins cg_hard 1000, bound at least 1000 MHz"
     },
     {
      "column": "layout",
@@ -20874,14 +20920,14 @@
      "column": "documents",
      "state": "ok",
      "place": "README.md:52",
-     "value": "690",
+     "value": "670",
      "note": ""
     },
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:349",
-     "value": "690",
+     "place": "docs/npu_hbf_design.md:352",
+     "value": "670",
      "note": ""
     }
    ],
@@ -20951,6 +20997,13 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
+     "value": "22.1",
+     "note": "block_topk cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
      "value": "19.6",
      "note": "eng_reduce cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
@@ -20986,6 +21039,13 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
+     "value": "29.7",
+     "note": "hbf_boot cg_hard 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
      "value": "33.9",
      "note": "hbf_cmd cg 900, bound at least 0 ps"
     },
@@ -21002,6 +21062,13 @@
      "place": "results/layout.json",
      "value": "23.8",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "11.7",
+     "note": "hbf_die_pins cg_hard 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -21168,6 +21235,13 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
+     "value": "36.2",
+     "note": "block_topk cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
      "value": "34.2",
      "note": "eng_reduce cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
@@ -21203,6 +21277,13 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
+     "value": "55.7",
+     "note": "hbf_boot cg_hard 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
      "value": "54.7",
      "note": "hbf_cmd cg 900, bound at least 0 ps"
     },
@@ -21219,6 +21300,13 @@
      "place": "results/layout.json",
      "value": "46.7",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "differs",
+     "place": "results/layout.json",
+     "value": "-53.4",
+     "note": "hbf_die_pins cg_hard 1000, instead of at least 0 ps"
     },
     {
      "column": "layout",
@@ -21385,6 +21473,13 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
+     "value": "6.9",
+     "note": "block_topk cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
      "value": "8.2",
      "note": "eng_reduce cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran"
     },
@@ -21420,6 +21515,13 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
+     "value": "8",
+     "note": "hbf_boot cg_hard 900, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
      "value": "15.9",
      "note": "hbf_cmd cg 900, bound at least 0 ps"
     },
@@ -21436,6 +21538,13 @@
      "place": "results/layout.json",
      "value": "7.1",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "differs",
+     "place": "results/layout.json",
+     "value": "-13",
+     "note": "hbf_die_pins cg_hard 1000, instead of at least 0 ps"
     },
     {
      "column": "layout",
@@ -21603,6 +21712,13 @@
      "state": "older",
      "place": "results/layout.json",
      "value": "0",
+     "note": "block_topk cg_hard 900, bound at most 0; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "0",
      "note": "eng_reduce cg_hard 900, bound at most 0; nobody wrote down on which sources it ran"
     },
     {
@@ -21638,6 +21754,13 @@
      "state": "ok",
      "place": "results/layout.json",
      "value": "0",
+     "note": "hbf_boot cg_hard 900, bound at most 0"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
      "note": "hbf_cmd cg 900, bound at most 0"
     },
     {
@@ -21653,6 +21776,13 @@
      "place": "results/layout.json",
      "value": "0",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at most 0; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_die_pins cg_hard 1000, bound at most 0"
     },
     {
      "column": "layout",
@@ -28668,7 +28798,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1144",
+     "place": "ontology/objects.toml:1155",
      "value": "384",
      "note": ""
     }
@@ -28756,7 +28886,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1159",
+     "place": "ontology/objects.toml:1170",
      "value": "256",
      "note": ""
     }
@@ -29070,7 +29200,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1318",
+     "place": "ontology/objects.toml:1329",
      "value": "2",
      "note": ""
     }
@@ -42480,6 +42610,18 @@
    "die_um2": 2901.4
   },
   {
+   "id": "run/block_topk asap7 900 cg_hard",
+   "type": "run",
+   "name": "block_topk asap7 900 cg_hard",
+   "state": "unknown",
+   "note": "nobody wrote down on which sources it ran",
+   "faults": [],
+   "fmax_mhz_TT": 1186.0,
+   "fmax_mhz_SS": 783.0,
+   "route_drc": 0,
+   "die_um2": 17546.2
+  },
+  {
    "id": "run/eng_reduce asap7 900 cg_hard",
    "type": "run",
    "name": "eng_reduce asap7 900 cg_hard",
@@ -42540,6 +42682,18 @@
    "die_um2": 76142.6
   },
   {
+   "id": "run/hbf_boot asap7 900 cg_hard",
+   "type": "run",
+   "name": "hbf_boot asap7 900 cg_hard",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": 1014.0,
+   "fmax_mhz_SS": 669.0,
+   "route_drc": 0,
+   "die_um2": 24111.8
+  },
+  {
    "id": "run/hbf_cmd asap7 900 cg",
    "type": "run",
    "name": "hbf_cmd asap7 900 cg",
@@ -42576,6 +42730,21 @@
    "fmax_mhz_SS": 773.0,
    "route_drc": 0,
    "die_um2": 6009.3
+  },
+  {
+   "id": "run/hbf_die_pins asap7 1000 cg_hard",
+   "type": "run",
+   "name": "hbf_die_pins asap7 1000 cg_hard",
+   "state": "today",
+   "note": "",
+   "faults": [
+    "hold_wns_ps_FF = -13.0",
+    "hold_wns_ps_SS = -53.4"
+   ],
+   "fmax_mhz_TT": 3300.0,
+   "fmax_mhz_SS": 2234.0,
+   "route_drc": 0,
+   "die_um2": 194649
   },
   {
    "id": "run/hbf_ecc_dec asap7 900 TAG_W7_cg_hard_d2",

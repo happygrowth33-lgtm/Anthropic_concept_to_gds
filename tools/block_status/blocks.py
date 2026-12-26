@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 07:38 UTC"
+TIME = "26 December 2026, 08:20 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -29,6 +29,7 @@ B = [
  (4, "Heat control", "hbf_therm", ok("frozen"), ok("10 of 10"), ok("37 of 37"), ok("with registers"), "With a model of the stack it settles at 84.5 °C"),
  (4, "Start-up and saved tables", "hbf_boot", ok("frozen"), go("22 to repeat"), go("64 to run"), ok("1.01 GHz"), "First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. Layout accepted, routed by another agent: 669 MHz under slow conditions"),
  (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("routed"), "Tested inside the channel. Routed by another agent without a routing violation, but not accepted: for 1 GHz, signals at its pins come up to 214 ps too late, and under slow conditions others come 53 ps too early"),
+ (3, "Wires to the PHY ×8", "hbf_die_band", ok("written"), N, N, go("to repeat"), "Repeaters only. One of the two kinds was routed without a violation, but laid out without the load of its neighbours: 3,191 of its 9,093 output pins are too slow with it. A strong cell beside every pin cures that in a trial on the other kind"),
  (3, "UCIe PHY ×16", "", off("put aside"), N, N, off("put aside"), "Put aside for now; a model takes its place"),
  (3, "Test port, self test, spare connections", "", no("round two"), N, N, N, "Not started"),
 
@@ -39,7 +40,7 @@ B = [
  (2, "Staging ring in HBM", "weight_stage", ok("repaired"), ok("20 of 20"), go("23 of 23, not stored"), go("clock tree"), "1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files"),
  (2, "Expert engine", "expert_engine", ok("written"), ok("10 of 10"), no("24 prepared"), go("clock tree"), "191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate. npu_hbm_end and npu_edge_a have their clock tree now, repaired by another agent"),
  (3, "Dispatcher, token lists, sums", "npu_disp eng_reduce", ok("written"), ok("pass"), no("with engine"), ok("1.14 GHz"), "Both layouts accepted, routed by another agent: the sums reach 1.25 GHz, 830 MHz under slow conditions, the dispatcher with its lists 1.14 GHz and 779 MHz. Two of its supply straps ended too early and have been made longer"),
- (3, "Routing, top-k, norm", "router_top4 block_topk norm_rope_unit", ok("written"), ok("95 of 95"), go("46 of 46, earlier version"), go("one of three"), "The router is accepted, routed by another agent: 1.12 GHz, 746 MHz under slow conditions. The other two have their clock tree, 1.17 and 0.99 GHz in the estimate; the router with its token lists and five memories 1.07 GHz, as reported by another agent. Counts include SwiGLU"),
+ (3, "Routing, top-k, norm", "router_top4 block_topk norm_rope_unit", ok("written"), ok("95 of 95"), go("46 of 46, earlier version"), go("two of three"), "The router and the choice of the best blocks are accepted, both routed by another agent: 1.12 and 1.19 GHz, 746 and 783 MHz under slow conditions. Norm and position code have their clock tree, 0.99 GHz in the estimate; the router with its token lists and five memories 1.07 GHz, as reported by another agent. Counts include SwiGLU"),
  (3, "SwiGLU lanes", "swiglu_lane", ok("written"), ok("with routing"), go("with routing"), ok("1.12 GHz"), "Accepted, the first compute block of the NPU; 748 MHz under slow conditions"),
  (3, "FP4 tile, 16,384 MACs", "mac_tile_fp4", ok("written"), ok("8 of 8"), go("5 of 5, not stored"), go("clock tree"), "0.4 × 3.0 mm, clock tree by another agent. 1.11 GHz in the estimate, 97 % full, and 1,511 paths are up to 360 ps too slow at its pins. Waits for its group and row"),
  (4, "Group of 32 rows ×4", "pe_group_fp4", ok("written"), N, N, go("to repeat"), "The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial"),

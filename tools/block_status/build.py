@@ -68,6 +68,8 @@ STAGE = ["placed", "clock tree", "global routing", "routing", "routed", "accepte
 WORDS = {"placed": "placed", "clock tree": "placed, clock tree", "global routing": "global routing done", "routing": "in detailed routing", "routed": "routed", "accepted": "accepted", "none": "trial", "floorplan": "floor plan", "drawn": "wires drawn"}
 REAL = [o for o in ST if o["key"] != "hbf_sync_all"]                       # a test piece, not a part of a die
 def count(s): return sum(1 for o in REAL if o["stage"] == s)
+_n = count("routing") + count("global routing"); PART = "1 is part of the way through its routing" if _n == 1 else f"{_n} are part of the way through their routing"
+PLACED = f", {count('placed')} are placed" if count("placed") else ""
 def track(s):
     n = STAGE.index(s) if s in STAGE else {"drawn": 3}.get(s, -1)
     return f'<span class="tr{" acc" if s == "accepted" else ""}" role="img" aria-label="step {n + 1} of 6">' + "".join(f'<i{" class=on" if i <= n else ""}></i>' for i in range(6)) + "</span>"
@@ -82,7 +84,7 @@ def card(o):
 def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
 groups = list(dict.fromkeys(o["group"] for o in ST))
 CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
-<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {(k := count("routing") + count("global routing"))} {"is" if k == 1 else "are"} part of the way through {"its" if k == 1 else "their"} routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {PART}, {count("clock tree")} have their clock tree{PLACED}. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
 {overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, the SwiGLU lanes and the sums over the experts, and, outside this strip, the FP8 row.")}

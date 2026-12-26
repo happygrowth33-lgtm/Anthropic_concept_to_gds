@@ -4,6 +4,8 @@ State of 25 December 2026, 22:45 UTC. ASAP7, 0.70 V; TT 25 C, SS and FF from the
 
 **26 December, 04:35 UTC (not by the author of this note):** another agent has routed `hbf_mgt` (run `hbf_mgt_asap7_900_cg_hard`, commit adeb909): 0 routing violations, 1,204 / 795 / 1,676 MHz (TT / SS / FF), hold met in all three corners. In 54 places a strap of its supply grid ended too early; they were made 12 nm longer in the finished layout (`lay.py ends`, run `hbf_mgt_asap7_900_cg_hard_e1`), and every check has passed since: **accepted**. `ucie_adapter_wrap` has the same fault in 162 places and needs the same step behind its routing: [HANDOVER.md](../../HANDOVER.md), section 4, step 3.
 
+**26 December, 06:54 UTC (not by the author of this note):** the same agent has routed `hbf_boot` (run `hbf_boot_asap7_900_cg_hard`, commit fc1516a): 0 routing violations, 1,014 / 669 / 1,397 MHz (TT / SS / FF), hold met in all three corners, every check passed: **accepted**. The slow path of section 3, point 2 meets 1,000 ps with extracted wires, 14 ps to spare, so the synthesis without adder cells is not needed for 1 GHz. With 5 % for spread on the chip and 25 ps for the clock the block reaches 935 MHz, the lowest value of all finished blocks. Sign-off and all checks were repeated from the archive the same day: every value the same.
+
 ## 1. What I own
 Blocks and circuit files (md5, first 8 digits; all equal to the common set `merge/repo`, channel part frozen as state 6407012):
 

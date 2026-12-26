@@ -90,6 +90,8 @@ for name, title, block, node, clock, variant in (("lane7", "Read lane, 7 nm", "h
 url = subprocess.run(["git", "-C", ROOT, "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
 repo = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
 repo = f"https://github.com/{repo[1]}" if repo else None
+HOME = "https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds"
+if repo and repo.lower() == HOME.lower(): repo = HOME      # GitHub takes both spellings; the page shall come out the same from every clone
 
 keep = {"source": ("name", "url", "read", "gave"), "decision": ("name", "by", "at", "quote", "quote_en", "effect", "before", "after", "moved", "open"),
         "requirement": ("name", "why", "formula", "target", "unit", "status", "because", "older", "derived_from", "changed_by", "waits_for", "satisfied_by"),

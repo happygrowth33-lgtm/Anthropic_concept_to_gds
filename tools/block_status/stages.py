@@ -119,9 +119,14 @@ if __name__ == "__main__":
         x = [k.strip() for k in l.split(" | ")]
         if len(x) > 3: judged[x[1]] = x[2]
     quick = {x["run"]: x for x in (lambda b: b if isinstance(b, list) else list(b.values()))(load(LAY / "plan/quick.json").get("blocks", []))}
+    late = {}                                                                 # flow/edges.tcl: outputs over 320 ps, where the block's own .sdc sets the load of its neighbour
+    for l in (p.read_text().splitlines() if (p := LAY.parent / "results/layout_edges.txt").exists() else []):
+        k = [x.strip() for x in l.split("|")]
+        if len(k) > 6 and k[2] == "yes" and int(k[5]): late[k[0]] = [int(k[5]), int(k[3])]
     out = []
     for b in BLOCKS:
         o = one(*b)
+        if o["run"] in late: o["late_outputs"] = late[o["run"]]
         if judged.get(o["run"]) == "accepted": o["stage"] = "accepted"
         m = re.search(r"set-up (-[\d.]+) ps at TT", judged.get(o["run"], ""))
         if m: o["sign_pins_ps"] = float(m[1])                                  # with 200 ps left for the neighbour at every pin

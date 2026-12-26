@@ -50,6 +50,15 @@ Memory = peak of the container measured here, processor time from the logs. `cd 
 6. Strip finished: enter it in `runs.json`, then `./c.sh build.py`, `./c.sh check.py`, `./c.sh check_power.py`, `./c.sh rules.py`, `./c.sh picture.py`, `./c.sh label.py`, `./sta.sh`, `python3 table.py`. build.py 3 min and 0.55 GB as it is now, check.py 4 min and less than 1 GB, check_power.py 10 min (load 45 to 50; `c.sh` prints the peak memory; `MEM=3000m ./c.sh ...` gives more). Full layouts of 128 pins and 8 bands will need more. All must report 0.
 7. `real` with the pins in place: `./tests.sh real` (build about 50 min at a load of 50; takes the bench in `lay/rtl_die`, better the newer one of the die-level engineer).
 
+## After this note: the bands, 26 December, 08:10 UTC (not by the author of this note)
+**Neither band may be routed as it was: their output pins are too weak.** A band touches its neighbours, so each output also drives the wire inside the neighbour, up to 30 fF (section 4). The last cell of a way stands 143 µm from the pin on average, and nothing in the flow says so, because `repair_design` looks at the pins of cells only.
+- Even band, routed (`ODD0_hard_v2`): laid out before `set_load 30` came into `flow/hbf_die_band.sdc`. With the load, 3,191 of its 9,093 outputs are slower than the 320 ps at which the library ends, the worst 531 ps (typical corner, extracted wires). Its stored sign-off shows a worst edge of 236 ps, without the load.
+- Odd band, clock tree (`ODD1_hard`): has the load in its constraints and is no better, 4,742 outputs over 320 ps, the worst 646 (estimated wires).
+- **Repair, in the flow since today:** `flow/hbf_die_band_grt.tcl` calls `flow/host_ports.tcl`, which puts a BUFx8 beside every output pin. Tried on the odd band behind its clock tree: the worst edge is 50 ps, the slack against the band's own budgets grows from 10.5 to 45.7 ps, 8,980 cells more, 6 seconds.
+- **Next:** the odd band goes on from its clock tree. Its archive has the old script inside, so copy `hbf_die_band_grt.tcl`, `host_ports.tcl` and `port_buffers.tcl` from `flow/` into `lay/runs/hbf_die_band_asap7_1000_ODD1_hard/src/flow/` first. The even band starts from the beginning with today's files (`python3 flow/lay.py again hbf_die_band_asap7_1000_ODD0_hard_v2 --src .`); no database behind its clock tree is stored.
+- `judge.py` refuses the even band for "set-up -307.7 ps". That number does not count: it leaves the neighbour a fifth of a 1 GHz period at pins whose wires belong to the 100 MHz reference clock. Against its own budgets (1,200 ps for each band) it keeps 47 ps with the load at the outputs, typical corner.
+- The voltage drop of a band needs more than 9 GB of memory (the run was killed at 5 and at 9 GB). The rule check takes 301 windows of about 15 s each on one processor.
+
 ## 4. Traps
 - Container memory is the first limit of these macros: many pins (6,000 to 27,000 per macro) cost memory in global and detailed routing, not cells.
 - Pins of the parts follow from `channel.json` through `pinmap.py` into `lay/flow/*.pins`; never edit a `.pins` file by hand.
