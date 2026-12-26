@@ -1,6 +1,6 @@
 # Layout databases: go on from here
 
-State of 26 December 2026, 00:44 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block (53 archives, 411 MB).
+State of 26 December 2026, 05:50 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block, two for `hbf_mgt` and `npu_disp` (58 archives, 507 MB).
 Circuits, scripts, results, finished GDS and pictures are in the branch [`main`](../../tree/main); start with its [HANDOVER.md](../../blob/main/HANDOVER.md).
 
 7 nm (ASAP7, a predictive kit that nobody can manufacture). OpenROAD of the image named in HANDOVER.md, section 3. Another version may refuse the databases.
@@ -30,6 +30,7 @@ cat lay/runs/<run>/state                                                        
 - Databases of steps that are over (synthesis, floor plan, placement) are empty files with their old times: `make` sees nothing to repeat. Who wants to change the floor plan starts afresh: `python3 flow/lay.py again <run> --src .`
 - Finished runs hold `6_final.odb`, the netlists, reports, views and proofs. Their extracted wires (`6_final.spef`) are left out; the step `signoff` makes them again (`python3 flow/lay.py redo <run> --steps signoff`).
 - A block that has others as macros needs their finished runs unpacked too (`MACROS` in its job file).
+- **Eight waiting runs need one more step behind their routing**, because some straps of their supply grid end 11 nm too early: `hbf_rd_core`, `mac_tile_fp4_core`, `ucie_adapter_wrap`, `npu_mid_core`, `npu_flash_end`, `npu_edge_a`, `npu_edge_b`, `attn_group`. When such a run is done: `python3 flow/lay.py ends <run>`. It makes these straps longer in the finished layout, moves no cell and no signal, and takes minutes ([HANDOVER.md](../../blob/main/HANDOVER.md), section 4, step 3).
 - To look at a layout: `openroad -gui`, then `read_db lay/runs/<run>/results/asap7/<block>/base/4_cts.odb`. Pictures of all: [docs/layout_state.md](../../blob/main/docs/layout_state.md).
 
 ## Archives
@@ -45,7 +46,7 @@ cat lay/runs/<run>/state                                                        
 | `hbf_wr_ctl` | accepted | 22,927 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1.tar.xz` | 9.2 |
 | `hbf_dat` | clock tree | 98,004 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4.tar.xz` | 8.7 |
 | `hbf_blk` | accepted | 30,293 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3.tar.xz` | 9.5 |
-| `hbf_mgt` | accepted | 31,568 | 1,204 / 795 | 0 routing violations | `hbf_mgt_asap7_900_cg_hard.tar.xz` | 27.6 |
+| `hbf_mgt` | accepted | 31,568 | 1,204 / 795 | 0 routing violations. 54 supply straps made longer since; the run before that: `hbf_mgt_asap7_900_cg_hard.tar.xz` | `hbf_mgt_asap7_900_cg_hard_e1.tar.xz` | 13.8 |
 | `hbf_boot` | clock tree | 40,379 | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard.tar.xz` | 3.7 |
 | `hbf_cmd` | accepted | 15,546 | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg.tar.xz` | 8.2 |
 | `hbf_sbreg` | accepted | 6,861 | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg.tar.xz` | 4.6 |
@@ -82,7 +83,7 @@ cat lay/runs/<run>/state                                                        
 | `npu_hbm_end` | clock tree | 26,389 | ≈ 1,426 | none | `npu_hbm_end_asap7_1000_cg.tar.xz` | 2.1 |
 | `weight_stage_ctl` | clock tree | 83,132 | ≈ 1,094 | 25 slow edges | `weight_stage_ctl_asap7_900_cg_hard.tar.xz` | 7.0 |
 | `npu_mid_core` | clock tree | 74,023 | ≈ 951 | set-up -144 ps in 342 paths; 288 slow edges; 1 load too large | `npu_mid_core_asap7_1000_cg.tar.xz` | 6.3 |
-| `npu_disp` | routed | 27,891 | 1,139 / 779 | 0 routing violations (1-buffer slew ECO; waits for read) | `npu_disp_asap7_1000_cg.tar.xz` | 21.2 |
+| `npu_disp` | accepted | 27,891 | 1,139 / 779 | 0 routing violations. 2 supply straps made longer since; the run before that: `npu_disp_asap7_1000_cg.tar.xz` | `npu_disp_asap7_1000_cg_e1.tar.xz` | 10.2 |
 | `npu_edge_a` | clock tree | 43,526 | ≈ 1,479 | set-up -118 ps in 14 paths (r_side vs 500 ps SDC) | `npu_edge_a_asap7_1000_cg.tar.xz` | 3.6 |
 | `npu_edge_b` | clock tree | 51,320 | ≈ 1,047 | set-up -517 ps in 20 paths; 35 slow edges; 2 loads too large | `npu_edge_b_asap7_1000_cg.tar.xz` | 4.0 |
 | `npu_act_seg` | clock tree | 66,317 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg.tar.xz` | 4.6 |
