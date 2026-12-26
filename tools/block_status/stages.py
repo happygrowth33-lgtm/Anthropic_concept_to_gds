@@ -29,7 +29,7 @@ BLOCKS = [
     ("hbf_sync_all", "hbf_sync_all", "hbf_sync_all_asap7_900", B, "every kind of clock crossing once: a test piece, not a part of the die"),
     ("hbf_die_band0", "hbf_die_band", "hbf_die_band_asap7_1000_ODD0_hard_v2", C, "wires between PHY and strips, even channels"),
     ("hbf_die_band1", "hbf_die_band", "hbf_die_band_asap7_1000_ODD1_hard", C, "wires between PHY and strips, odd channels"),
-    ("hbf_die_pins", "hbf_die_pins", "hbf_die_pins_asap7_1000_cg_hard", C, "one step of the registers on the way to the vertical connections"),
+    ("hbf_die_pins", "hbf_die_pins", "hbf_die_pins_asap7_1000_cg_hard_e1", C, "one step of the registers on the way to the vertical connections"),
     ("hbf_die_aon", "hbf_die_aon", "hbf_die_aon_asap7_5000_cg_hard_e1", C, "all that runs with the reference clock: resets, always-on registers"),
     ("hbf_base_die_fdi", "hbf_base_die_fdi", "hbf_base_die_fdi_asap7_900_cg", C, "keeps the link alive while the adapter is reset"),
     ("npu_link_host", "npu_link_host", "npu_link_host_asap7_1000_cg", D, "AXI over UCIe, side of the NPU"),

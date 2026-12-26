@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 26 December 2026, 09:05 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, most planted faults, and two known faults in circuits (its section 6). The circuits have not changed since commit 50a63f3; other agents go on with the layouts, so name the commit that you review.
+State of 26 December 2026, 09:31 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, most planted faults, and two known faults in circuits (its section 6). The circuits have not changed since commit 50a63f3; other agents go on with the layouts, so name the commit that you review.
 
 ## 1. What this is
 

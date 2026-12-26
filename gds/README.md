@@ -20,6 +20,7 @@ Every check has passed: 0 routing violations, no fault in the supply grid, set-u
 | `hbf_sbreg_host_7nm_asap7.gds.gz` | Registers over the sideband, at the NPU's end of the link | 42.6 × 42.6 µm | 1,313 / 870 MHz |
 | `hbf_sbreg_7nm_asap7.gds.gz` | Registers over the sideband, at the flash end of the link | 45.2 × 45.2 µm | 1,626 / 1,099 MHz |
 | `hbf_boot_7nm_asap7.gds.gz` | Start-up, search for bad blocks, saved tables, orderly stop. Routed by another agent (commit fc1516a) | 146.9 × 164.2 µm | 1,014 / 669 MHz |
+| `hbf_die_pins_7nm_asap7.gds.gz` | Registers on the way to the flash dies, 128 of these macros on a base die. Routed by another agent (commit fc1516a), 118 pieces of supply strap added since | 321.8 × 604.8 µm | 1,003 / 869 MHz, pin to pin |
 | `swiglu_lane_7nm_asap7.gds.gz` | NPU: SwiGLU, one lane | 93.3 × 60.5 µm | 1,124 / 748 MHz |
 | `fp8_row_core_7nm_asap7.gds.gz` | NPU: one row of the FP8 attention tile | 90.7 × 63.5 µm | 1,090 / 720 MHz |
 | `router_top4_7nm_asap7.gds.gz` | NPU: which four experts a token goes to, with what weight. Routed by another agent (commit ebc5aec) | 98.9 × 98.3 µm | 1,121 / 746 MHz |

@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 09:05 UTC"
+TIME = "26 December 2026, 09:31 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -28,7 +28,7 @@ B = [
  (4, "Registers and error log", "hbf_csr hbf_log", ok("frozen"), ok("63 of 63"), go("117 of 117, earlier version"), ok("1.20 GHz"), "Accepted, one layout together with heat control (hbf_mgt): 795 MHz under slow conditions. Routed by another agent; 54 straps of its supply grid ended too early and have been made longer"),
  (4, "Heat control", "hbf_therm", ok("frozen"), ok("10 of 10"), ok("37 of 37"), ok("with registers"), "With a model of the stack it settles at 84.5 °C"),
  (4, "Start-up and saved tables", "hbf_boot", ok("frozen"), go("22 to repeat"), go("64 to run"), ok("1.01 GHz"), "First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. Layout accepted, routed by another agent: 669 MHz under slow conditions"),
- (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("routed"), "Tested inside the channel. Routed by another agent without a routing violation. 1,003 MHz from pin to pin, 870 under slow conditions, both comparisons with the RTL clean. Not accepted: its supply voltage drops by 72 mV at the upper edge, 35 are allowed. A copy with more supply straps there is being checked"),
+ (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, ok("1.00 GHz"), "Tested inside the channel. Routed by another agent, accepted after a repair of its supply: 118 more pieces of strap at the upper edge, 28 mV of voltage drop instead of 72, 35 are allowed. 1,003 MHz from pin to pin, 869 under slow conditions, both comparisons with the RTL clean"),
  (3, "Wires to the PHY ×8", "hbf_die_band", ok("written"), N, N, go("to repeat"), "Repeaters only. One of the two kinds was routed without a violation, but laid out without the load of its neighbours: 3,191 of its 9,093 output pins are too slow with it. A strong cell beside every pin cures that in a trial on the other kind"),
  (3, "UCIe PHY ×16", "", off("put aside"), N, N, off("put aside"), "Put aside for now; a model takes its place"),
  (3, "Test port, self test, spare connections", "", no("round two"), N, N, N, "Not started"),
