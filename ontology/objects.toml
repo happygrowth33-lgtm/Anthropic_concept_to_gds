@@ -24,7 +24,7 @@ short = "SK hynix HyPAIC"
 name = "SK hynix HyPAIC paper"
 url = "https://arxiv.org/abs/2611.04144"
 read = "full text"
-gave = "tR 3 µs, 64 planes per channel, 20 pJ/bit for reads (assumptions of the authors)"
+gave = "tR 3 µs, 64 planes per channel, 1 TB/s and 160 W for a whole HBF stack (assumptions of the authors)"
 
 [[source]]
 id = "hbfound"
@@ -102,7 +102,7 @@ id = "flashaccel"
 name = "FlashAccel"
 url = "https://arxiv.org/abs/2607.10186"
 read = "full text"
-gave = "HBF plane of 1.43 mm², 12 mm² of TSVs per die (assumptions of the authors); 75 µs to program a page and 4 µs to read one, taken from a published chip with 1 bit per cell"
+gave = "HBF plane of 1.43 mm², 12 mm² of TSVs per die (assumptions of the authors); 75 µs to program a page and 4 µs to read one, taken from a published chip with 1 bit per cell; 8 pJ per bit read, measured on another flash prototype"
 
 [[source]]
 id = "heat"
@@ -793,7 +793,7 @@ short = "0.6 TB/s for hours"
 name = "The speed for hours stands beside the peak speed everywhere"
 by = "design"
 at = "2026-12-25T17:58:00Z"
-effect = "Two programs with different methods agree on what a stack of 16 dies bears for hours, with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
+effect = "What a stack of 16 dies bears for hours, calculated with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. A separate program gets the same speed from the same inputs, but only {{heat_third:.2f}} TB/s with its own, less favorable ones. Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
 before = "0.94 TB/s, converted from a published curve with cooler water and a base die that takes less power"
 after = "{{heat_limit_own:.1f}} TB/s with 16 dies ({{heat_limit_own.low}} to {{heat_limit_own.high}}), {{heat_limit_8:.1f}} with 8 ({{heat_limit_8.low}} to {{heat_limit_8.high}})"
 moved = ["heat_limit", "heat_limit_own"]
@@ -1248,11 +1248,11 @@ id = "cool"
 short = "Full speed for hours"
 name = "An HBF stack is read at 3.07 TB/s for hours"
 why = "At full speed, the reads heat the flash of a stack with 197 W (8 pJ per bit). The specification promises that data last for 24 hours at 85 °C"
-formula = "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: {{heat_limit_own:.1f}} TB/s ({{heat_limit_own.low}} to {{heat_limit_own.high}}). Calculated with two programs that agree; nobody has measured it"
+formula = "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: {{heat_limit_own:.1f}} TB/s ({{heat_limit_own.low}} to {{heat_limit_own.high}}). Calculated, nobody has measured it. A separate program gets the same speed from the same inputs, but less with its own ones"
 target = 3.072
 aim = "at least"
 unit = "TB/s"
-derived_from = ["heat", "skh_hypaic"]
+derived_from = ["ocp", "heat", "flashaccel"]
 changed_by = ["real_nand", "d_heat"]
 waits_for = ["d_package", "o_hot105"]
 satisfied_by = ["nand", "package"]
@@ -1525,6 +1525,12 @@ files = ["results/hbf_die_stack.json"]
 id = "v_heat"
 name = "Heat of the stack"
 files = ["results/heat.json"]
+
+[[verification]]
+id = "v_heat_3d"
+name = "Heat of the stack, separate program with inputs of its own"
+short = "Heat, separate program"
+files = ["results/heat_3d.json"]
 
 [[verification]]
 id = "v_96"
@@ -2462,6 +2468,30 @@ tell = ["low", "high"]
 compares = ["cool"]
 why = "another package: eight stacks of 8 dies instead of four of 16"
 evidence = ["v_heat"]
+
+[[metric]]
+id = "heat_middle"
+name = "Read speed for hours of 16 dies at 85 °C if every input stands at its middle value"
+unit = "TB/s"
+file = "results/heat.json"
+at = ["lasting_tbs"]
+where = { entry = "16 dies" }
+field = "every_value_at_its_middle"
+compares = ["cool"]
+why = "the middle of the draws counts: there the uncertain values change together, and the unfavorable ends weigh more"
+evidence = ["v_heat"]
+
+[[metric]]
+id = "heat_third"
+name = "The same from a separate program with inputs of its own"
+unit = "TB/s"
+file = "results/heat_3d.json"
+at = ["cases", "16 dies"]
+where = { entry = "85 C" }
+field = "tbs"
+compares = ["cool"]
+why = "with the inputs of model/heat.py it gives the same speed as that program; its own ones let less heat out between the dies and have warmer liquid"
+evidence = ["v_heat_3d"]
 
 [[metric]]
 id = "life"

@@ -34,7 +34,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `rated_cycles` | const | 50000 cycles: A block stands 50,000 programs and erases. | ok | - | **differs** | **differs** | - | - |
 | `read_energy` | const | 8 pJ/bit: Reading takes 8 pJ per bit. | - | ok | ok | ok | - | - |
 | `heat_rate` | const | 0.6 TB/s: For hours a stack of 16 dies may be read at 0.6 TB/s: the hottest place of its flash then has 85 C, with liquid of 35 C and 8 pJ per bit. | - | - | ok | ok | - | - |
-| `heat_rate_calculated` | limit | The speed for hours is the one that model/heat.py has calculated. | - | - | - | - | - | older |
+| `heat_rate_calculated` | limit | The speed for hours is the one that model/heat.py has calculated. | - | - | - | - | - | ok |
 | `ecc_corrects` | const | 6 : The code corrects up to 6 wrong cells in the code word of 64 bytes. | ok | ok | - | ok | - | not run |
 | `ecc_word_cells` | const | 576 : A code word takes 576 cells: 512 of data, 60 of the code, 1 parity, 3 that are 0. | ok | - | - | ok | - | - |
 | `ecc_field` | const | 1033 : The code works in the field of 2^10 elements with the polynomial x^10 + x^3 + 1. | ok | ok | - | - | - | - |
@@ -256,7 +256,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `planted_faults_attention` | limit | The bench of the attention tile finds every fault that was planted in it. | - | - | - | - | - | ok |
 | `planted_faults_vector` | limit | The bench of the vector tile finds every fault that was planted in it. | - | - | - | - | - | ok |
 | `steps_in_documents` | limit | The documents repeat the tokens per second that the model of a whole step has stored. | - | - | - | ok | - | ok |
-| `heat_in_documents` | limit | The documents repeat the speeds for hours that model/heat.py has stored. | - | - | - | ok | - | older |
+| `heat_in_documents` | limit | The documents repeat the speeds for hours that model/heat.py has stored. | - | - | - | ok | - | ok |
 
 ## What differs
 
@@ -301,7 +301,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `zones` tb/hbf_csr/test_cmd.py::erase (SEED=1-2 python tb/hbf_csr/run.py cmd PL_LG=4 ASK_LG=12 OLD_LG=13 RUN_LG=14)
 - `zones` tb/hbf_csr/test_cmd.py::remap (SEED=1-2 python tb/hbf_csr/run.py cmd PL_LG=4 ASK_LG=12 OLD_LG=13 RUN_LG=14)
 - `nand_program_time` tb/hbf_wr/test_wr_rate.py::program (no stored result has it)
-- `heat_rate_calculated` results/heat.json: 0.61 (bound 0.55 to 0.65 TB/s; nobody wrote down on which sources it ran)
 - `ecc_corrects` tb/hbf_ecc/test_ecc.py::test_random_1_to_6 (no stored result has it)
 - `ecc_corrects` tb/hbf_ecc/test_ecc.py::test_seven (no stored result has it)
 - `ecc_erased_zeros` tb/hbf_ecc/test_ecc.py::test_erased (no stored result has it)
@@ -572,7 +571,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `reg_channels` tb/hbf_die/host.py (0x250 is not in the table AON)
 - `reg_channels` tb/hbf_die/host.py (0x258 is not in the table AON)
 - `reg_channels` tb/hbf_die/test_die.py::test_always_on_registers (python tb/hbf_die/run.py func NCH=3)
-- `heat_in_documents` results/heat.json: 0.61 (bound none of its own TB/s; nobody wrote down on which sources it ran)
 
 ## Holes
 
@@ -662,7 +660,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `planted_faults_blocks`: results/hbf_blk_bugs.json does not say on which sources it was measured
 - `planted_faults_control`: results/hbf_csr_bugs.json does not say on which sources it was measured
 - `planted_faults_ecc`: results/ecc_mutate.json does not say on which sources it was measured
-- `planted_faults_boot`: results/hbf_boot_mutants.json does not say on which sources it was measured
 - `reg_geo_r1`: DIES: gen_csr.py names line 2557 of the specification, the text stands in line 2562
 - `reg_geo_r2`: BANKS: gen_csr.py names line 2558 of the specification, the text stands in line 2563
 - `reg_geo_r3`: PAGES: gen_csr.py names line 2559 of the specification, the text stands in line 2564
