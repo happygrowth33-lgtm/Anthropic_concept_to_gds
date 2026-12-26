@@ -82,7 +82,7 @@ cat lay/runs/<run>/state                                                        
 | `npu_hbm_end` | clock tree | 26,389 | ≈ 1,426 | none | `npu_hbm_end_asap7_1000_cg.tar.xz` | 2.1 |
 | `weight_stage_ctl` | clock tree | 83,132 | ≈ 1,094 | 25 slow edges | `weight_stage_ctl_asap7_900_cg_hard.tar.xz` | 7.0 |
 | `npu_mid_core` | clock tree | 74,023 | ≈ 951 | set-up -144 ps in 342 paths; 288 slow edges; 1 load too large | `npu_mid_core_asap7_1000_cg.tar.xz` | 6.3 |
-| `npu_disp` | clock tree | 27,812 | ≈ 1,176 | 130 slow edges | `npu_disp_asap7_1000_cg.tar.xz` | 2.8 |
+| `npu_disp` | routed | 27,891 | 1,139 / 779 | 0 routing violations (1-buffer slew ECO; waits for read) | `npu_disp_asap7_1000_cg.tar.xz` | 21.2 |
 | `npu_edge_a` | clock tree | 43,526 | ≈ 1,479 | set-up -118 ps in 14 paths (r_side vs 500 ps SDC) | `npu_edge_a_asap7_1000_cg.tar.xz` | 3.6 |
 | `npu_edge_b` | clock tree | 51,320 | ≈ 1,047 | set-up -517 ps in 20 paths; 35 slow edges; 2 loads too large | `npu_edge_b_asap7_1000_cg.tar.xz` | 4.0 |
 | `npu_act_seg` | clock tree | 66,317 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg.tar.xz` | 4.6 |
