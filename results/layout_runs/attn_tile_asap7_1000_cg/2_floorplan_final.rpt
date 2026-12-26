@@ -1,0 +1,135 @@
+
+==========================================================================
+floorplan final report_tns
+--------------------------------------------------------------------------
+tns max 0.00
+
+==========================================================================
+floorplan final report_wns
+--------------------------------------------------------------------------
+wns max 0.00
+
+==========================================================================
+floorplan final report_worst_slack
+--------------------------------------------------------------------------
+worst slack max 5139.12
+
+==========================================================================
+floorplan final report_clock_min_period
+--------------------------------------------------------------------------
+clk period_min = 0.00 fmax = inf
+io period_min = 0.00 fmax = inf
+
+==========================================================================
+floorplan final report_checks -path_delay min
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: u_trunk (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       1600.00 1600.00   clock network delay (ideal)
+                        200.00 1800.00 ^ input external delay
+     1   21.55   40.00    0.00 1800.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.00    0.00 1800.00 ^ u_trunk/rst_n (attn_trunk)
+                               1800.00   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                       1600.00 1600.00   clock network delay (ideal)
+                          0.00 1600.00   clock reconvergence pessimism
+                               1600.00 ^ u_trunk/clk (attn_trunk)
+                       1106.27  493.73   macro clock tree delay
+                       1622.33 2116.06   library hold time
+                               2116.06   data required time
+-----------------------------------------------------------------------------
+                               2116.06   data required time
+                               -1800.00   data arrival time
+-----------------------------------------------------------------------------
+                               -316.06   slack (VIOLATED)
+
+
+
+==========================================================================
+floorplan final report_checks -path_delay max
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: u_trunk (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       1600.00 1600.00   clock network delay (ideal)
+                        200.00 1800.00 ^ input external delay
+     1   21.55   40.00    0.00 1800.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.00    0.00 1800.00 ^ u_trunk/rst_n (attn_trunk)
+                               1800.00   data arrival time
+
+                  0.00 4000.00 4000.00   clock clk (rise edge)
+                       1600.00 5600.00   clock network delay (ideal)
+                          0.00 5600.00   clock reconvergence pessimism
+                               5600.00 ^ u_trunk/clk (attn_trunk)
+                        -32.29 5567.71   macro clock tree delay
+                       1371.41 6939.12   library setup time
+                               6939.12   data required time
+-----------------------------------------------------------------------------
+                               6939.12   data required time
+                               -1800.00   data arrival time
+-----------------------------------------------------------------------------
+                               5139.12   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_checks -unconstrained
+--------------------------------------------------------------------------
+Startpoint: rst_n (input port clocked by io)
+Endpoint: u_trunk (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock io (rise edge)
+                       1600.00 1600.00   clock network delay (ideal)
+                        200.00 1800.00 ^ input external delay
+     1   21.55   40.00    0.00 1800.00 ^ rst_n (in)
+                                         rst_n (net)
+                 40.00    0.00 1800.00 ^ u_trunk/rst_n (attn_trunk)
+                               1800.00   data arrival time
+
+                  0.00 4000.00 4000.00   clock clk (rise edge)
+                       1600.00 5600.00   clock network delay (ideal)
+                          0.00 5600.00   clock reconvergence pessimism
+                               5600.00 ^ u_trunk/clk (attn_trunk)
+                        -32.29 5567.71   macro clock tree delay
+                       1371.41 6939.12   library setup time
+                               6939.12   data required time
+-----------------------------------------------------------------------------
+                               6939.12   data required time
+                               -1800.00   data arrival time
+-----------------------------------------------------------------------------
+                               5139.12   slack (MET)
+
+
+
+==========================================================================
+floorplan final report_power
+--------------------------------------------------------------------------
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Combinational          0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Clock                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+                           0.0%       0.0%       0.0%

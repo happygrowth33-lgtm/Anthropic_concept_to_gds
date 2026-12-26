@@ -80,7 +80,7 @@ State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`npu_act_seg`](img/layouts/npu_act_seg.png) | activations of eight rows, and a step of the wires along the strip | clock tree | 66,317 | 32 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg` |
 | [`npu_spine`](img/layouts/npu_spine.png) | clock and reset from the middle of the strip to every block | clock tree | 48,758 |  |  | none | `npu_spine_asap7_1000_cg` |
 | [`npu_strip`](img/layouts/npu_strip.png) | whole strip of one flash channel, blocks as macros | clock tree |  |  |  | no result after its clock tree stored | `npu_strip_asap7_1000_cg` |
-| `npu_channel` | one complete flash channel: npu_strip and npu_flash_end | wires drawn | 0 | 2 |  | drawn wires (1,698 M6 jogs, 5 tracks); 6_report PSM hit 6 GB cap | `npu_channel_asap7_1000_cg` |
+| [`npu_channel`](img/layouts/npu_channel.png) | one complete flash channel: npu_strip and npu_flash_end | wires drawn | 0 | 2 |  | none | `npu_channel_asap7_1000_cg` |
 
 ## NPU, FP4 tile and helpers
 
@@ -107,4 +107,4 @@ State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |
 | [`attn_trunk`](img/layouts/attn_trunk.png) | clock, reset and results along the upper edge | routed | 2,268 |  |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg` |
 | [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | clock tree | 8,249 |  |  | none | `attn_spine_asap7_1000_cg` |
-| `attn_tile` | whole FP8 attention tile (128 rows), blocks as macros | wires drawn | 0 | 34 |  | drawn wires (1,264 M6 jogs, 2 tracks/gap); 6_report PSM-0069 after v7_bars | `attn_tile_asap7_1000_cg` |
+| [`attn_tile`](img/layouts/attn_tile.png) | whole FP8 attention tile (128 rows), blocks as macros | wires drawn | 0 | 34 |  | none | `attn_tile_asap7_1000_cg` |
