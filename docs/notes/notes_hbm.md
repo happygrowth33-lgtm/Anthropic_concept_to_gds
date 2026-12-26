@@ -63,7 +63,7 @@ reads cannot (tCCDR = 4 clocks costs as much as it saves).
 - Order: a read sees every write accepted before it; port K sees writes accepted before its request or in the same cycle.
 - `tb/hbm/hbm4_slice.sv`: port list of `tb/hbm_model.sv`; `hbm_model_is_slice.sv` puts it under that name into `tb_m4.sv`.
 
-@RESULTS@
+**Results:** `results/hbm_efficiency.json`, `hbm_soak.json`, `hbm_model_check.json`, `hbm_m4.json` (25 December). Controller, staging circuit and tile have changed since, so the runs at full width have to be repeated.
 
 ## 6. Assumptions
 - Three stack IDs, 24 Gb dies, 12,288 rows; refresh postponing by eight; one refresh interval of 3.9 us (half of it above 85 C);

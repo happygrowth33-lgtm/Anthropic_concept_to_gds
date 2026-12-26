@@ -25,7 +25,7 @@ M4 = `$S/research/m4_main/2612.11484.txt`, brief = `docs/design/attn.md`.
 | R14 | 1 GHz, <= 870 ps after synthesis without wires, no RAM in hardened modules | common.md rules 3, 5 | met, typical corner; row also with wires |
 
 MSA2 equation by equation (M4 l. 320-445): (1) products with W_Q and W_KV: this tile; norm and rotary part: `rtl/vec/norm_rope_q8.sv`. (2) softmax attention and
-W_O: this tile. (3) index projections: this tile, then `norm_rope_q8`. (4) pooling of four index keys by a softmax: **in no brief and not in `soc.md`, nobody computes it yet**. (5) scores on FP4 rows, then `block_topk`. (6) norm of the layer's input: `norm_rope_q8`.
+W_O: this tile. (3) index projections: this tile, then `norm_rope_q8`. (4) pooling of four index keys by a softmax: planned in `soc.md` (sections 10 and 21, point 16) as a step of the vector program, not built yet. (5) scores on FP4 rows, then `block_topk`. (6) norm of the layer's input: `norm_rope_q8`.
 (4) fits this tile without a change: an attention job of one row and one block, length 4, keys in numbers 64..191, the learned query times sqrt(2) as q.
 Measured (`TESTCASE=index_pooling python tb/attn/run.py perf ROWS=8`): 64 windows, 117 cycles each, 3.5% from float64, at most 7.1%; one window per four tokens is 0.04% of the attention path.
 

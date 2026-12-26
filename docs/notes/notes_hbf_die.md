@@ -63,7 +63,7 @@ together from macros, and `hbf_die_aon`, `hbf_die_band`, `hbf_die_chain`, `hbf_d
 - STRAP and CHIPID are taken over anew at every RESETSB_n, as at power-up, and kept through RESETBD_n and while the die runs (our reading; table 6, note 3 leaves it open).
 
 ## Clock and reset crossings: the complete list is in `results/hbf_die_cdc.json` (`tb/hbf_die/cdc.py`)
-The script makes a netlist with yosys and follows the input of every flip-flop back to its sources: merged set, die with two channels: 4,121 flip-flops, 289 kinds of crossings, none without a method; 21 of 21 planted holes found
+The script makes a netlist with yosys and follows the input of every flip-flop back to its sources: merged set, die with two channels: 4,121 flip-flops, 289 kinds of crossings (292 in the newest run, `results/hbf_die_cdc.json`), none without a method; 21 of 21 planted holes found
 | From -> to | What | How |
 |---|---|---|
 | middle -> strip, both reference clock | resets, `*_on`, `cold`, `lived`, `tj`, answers | falling edge to rising edge, clock and signal on the same way |
@@ -94,9 +94,9 @@ Switches: `LCLK=500|250` the speed grades 2 and 1 with a reference clock of 200 
 | `func` | all of the die level, adapter | link core, flash channel, PHY | 23 tests with three channels: power-up, registers over both ways, BUCR, LinkError, heat, interrupt, damaged and lost sideband packets, random events. Merged set: 23 of 23 at 1,000, 500 and 250 MHz |
 | `AS_READ=1 func` | the same as a netlist of the synthesis front end | the same | NOT run on the merged set |
 | `stack NCH=2` | and the link core on both sides | flash channel, PHY | `test_link_start`, repaired files: 256 starts here and 1,024 with the kind `npu` (the compute die's own end), none dead (874 BUCR 01, 246 BUCR 10, 160 power-ups; first flit before the own Active in 429 at the base die, in 849 at the other end). With the old `hbf_link_rx` it fails at the very first power-up (flit 3 cycles before the own Active); the old `npu_host_rx` passes against this base die, which sends no empty flits. The five other tests passed at 19:14 with the old `hbf_link_rx` and have NOT been repeated |
-| `stack NCH=16` | the same | the same | NOT run with the repaired link. 19:50, old `hbf_link_rx`: all 16 channels at once 3,509 GB/s of read pages, the lowest 215.6 GB/s; 13 while 3 are reset 2,846 GB/s; then one link stayed dead after a BUCR (the fault repaired at 21:27) |
+| `stack NCH=16` | the same | the same | Passed with the repaired link on 25 December, 23:26 UTC: 3,509.3 GB/s, lowest channel 215.6, no dead link (`results/hbf_die_stack.json`). Before, at 19:50 with the old `hbf_link_rx`: all 16 channels at once 3,509 GB/s of read pages, the lowest 215.6 GB/s; 13 while 3 are reset 2,846 GB/s; then one link stayed dead after a BUCR (the fault repaired at 21:27) |
 | `real` | flash channel, die level, adapter | link core, PHY, core dies `nand_full` | 4 tests passed before the merge (`hbf_channel` of 25 Dec, 14:57); all 6 passed at the layout engineer of the die on the set of 19:10; NOT repeated on the final set |
-| `whole NCH=2` | everything on the base die, link core and adapter of the NPU | PHY, core dies | NOT built and NOT run on the merged set |
+| `whole NCH=2` | everything on the base die; at the compute side adapter, open link core and a generator of traffic | PHY, core dies | First run on 26 December, passed, with a repair of the bench that is not in the repository yet ([chip_level](../handover/chip_level.md), section 1a) |
 Planted bugs: 90 (`tb/hbf_die/mutate.py`), NOT run on the merged set. Lint of the complete die with every real part: no message about the die level (merged set, one channel, integration engineer, 25 Dec 17:42).
 
 ## Measured

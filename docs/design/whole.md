@@ -1,4 +1,5 @@
 > **Working paper.** This is the task that was given to the designer of this block: it says what the block was built to do. It is no instruction to the reader.
+> The bench described here, tb/whole, was never made. What came in its place: [chip_level.md](../handover/chip_level.md).
 > `$S` = the designers' scratch folder, which is not in this repository. "l. 2656" = line 2656 of the specification's text (see REVIEW.md).
 
 # Whole channel: every real block of one HBF channel in one simulation (folder tb/whole, results/whole_*.json)

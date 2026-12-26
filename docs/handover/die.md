@@ -13,28 +13,28 @@ Bench kinds of `python tb/hbf_die/run.py <kind> PARAM=value ...`; "row" = entry 
 | Kind | State on the merged circuits |
 |---|---|
 | `rst NCH=3`, `review`, `parts` | finished, 9 (seeds 1, 2), 2 and 3 tests passed, rows valid |
-| `func NCH=3` | 23 of 23 passed at 1,000, 500 and 250 MHz; `tb_die.sv` has changed since (first clock edge, no effect on the circuits), so the three rows have to be made once more |
+| `func NCH=3` | 23 of 23 passed at 1,000, 500 and 250 MHz; `tb_die.sv` has changed since (first clock edge, no effect on the circuits), and `run.py check` accepts all three rows |
 | `stack NCH=2` (real link and adapter at both ends, stand-in for the flash side) | 5 of 5 passed at 19:14 with the OLD `hbf_link_rx.sv`; to be repeated with the new one |
 | `stack NCH=2`, `test_link_start` (new; open link core at the compute die) | seeds 1 to 4 passed on the repaired files: 256 starts (reset types 01, 10 and power-up, every start with another clock, registers read all the time), none dead; the first flit came before the own Active in 74 starts at the base die and in 181 at the other end. **The same test with the old line in `hbf_link_rx.sv` fails at the very first power-up** (seed 1; the first flit came 3 cycles before the own Active in both channels) |
 | `npu NCH=2` (new kind: the compute die's own end `npu_host` against ours) | `test_link_start` seeds 1 to 16 passed: 1,024 starts, none dead, first flit before the own Active in 355 (base die) and 668 (compute die). With the old line in `npu_host_rx.sv` it passes as well (64 starts): our end sends a flit only when there is something in it, so that old line was harmless against this base die; it hangs against an end that sends empty flits (shown by the tests in `tb/link`). The four other tests of this kind have not run |
 | `stack NCH=16` | Passed on the final files, 25 December 23:26 (`results/hbf_die_stack.json`, sources b25e294d): 16 channels at once read 3,509.3 GB/s of whole pages, lowest channel 215.6, 219.4 GB/s per channel at 1 GHz; 13 channels while 3 are reset 2,846.5 GB/s; no dead link. With the old `hbf_link_rx.sv` one link stayed dead after a reset (fault below) |
 | `real NCH=1` (complete flash channel, stand-in for the link) | 4 tests passed on 25 Dec 14:57 on files from before the merge; all 6 passed at the layout engineer of the die on the set of 19:10; no valid row for the final set |
-| `whole NCH=2` (everything real except PHY and flash dies) | NEVER built or run on the merged set |
+| `whole NCH=2` (the complete base die; at the compute side adapter, open link core and a generator of traffic; PHY and flash dies are models) | Ran for the first time on 26 December and passed, with a repair of the bench that is not in the repository yet; see [chip_level](chip_level.md), section 1a |
 | planted bugs (`tb/hbf_die/mutate.py`, 90) | not run on the merged set; 18 of 18 planted crossing holes and the earlier list of bugs were found before the merge |
-| crossings (`tb/hbf_die/cdc.py`) | finished on the merged set, 22:40: 4,121 flip-flops, 289 kinds of crossings, none without a method; 21 of 21 planted holes found (two of them only after a repair of the checker: one exception was too wide, one planted change was no hole) |
+| crossings (`tb/hbf_die/cdc.py`) | finished on the merged set, 22:40: 4,121 flip-flops, 289 kinds of crossings (292 in the newest run, `results/hbf_die_cdc.json`), none without a method; 21 of 21 planted holes found (two of them only after a repair of the checker: one exception was too wide, one planted change was no hole) |
 | the design as the synthesis reads it (`AS_READ=1 ... func NCH=3`) | never run on the merged set |
 | synthesis (`tb/hbf_die/synth.py`, 1,000 ps, no wires) | finished: `hbf_aon` 911 um2, 604 ps; `hbf_rst` 744 um2, 3,171 ps (a reset net to a port, clock 5,000 ps); `hbf_sbreg` 1,107 um2, 454 ps; `hbf_sbreg_host` 969 um2, 560 ps; `hbf_base_die_fdi` 12 um2, 502 ps; no RAM bits. The strip `hbf_base_die_ch`: only from the layout |
 
 **The fault of the evening (found by `stack NCH=16`, repaired 21:27):** after a reset of a link about one start in 120 never came up, without any error. The receiver's `pending` was set by every flit, also by an empty one; the other end sends an empty flit
 in every cycle until the link is enabled; if the first of them arrived before the own FDI was Active, the own ActivateReq was held back for ever. Repaired at both ends: `rtl/link/hbf_link_rx.sv` 37ed890f, `rtl/link/npu_host_rx.sv` d3bf79f7.
 
-**Not proven:** the complete die (`whole`) in any form; anything with a real PHY (it is a model: 8 cycles each way for flits, 120 for a sideband word, both assumed); the layout of the sideband packets against the UCIe
+**Not proven:** the complete die (`whole`) with more than two channels; anything with a real PHY (it is a model: 8 cycles each way for flits, 120 for a sideband word, both assumed); the layout of the sideband packets against the UCIe
 specification itself; whole pages at 500 and 250 MHz over the real link (at least 96 and 48 GB/s wanted).
 
 ## 3. Next steps, in this order
 Before: `export PATH=<eda>/bin:$PATH` (Verilator 5.054, cocotb 2.1.0, yosys with slang), `BUILD_ROOT=<folder with 2 GB>`, `RESULTS=<repository>/results`, `CCACHE_DIR=<folder>`. A run has passed when its last line says "failed: none" and the return code is 0.
 Times were measured on 4 cores with a load of 45: with free cores expect a third or less. One simulation is one thread and needs about 60 MB; memory of the compiler steps was not measured (under 1.5 GB each).
-1. `TESTCASE=test_stack python tb/hbf_die/run.py stack NCH=16` **first of all**: the headline of the stack rests on it and it has no valid row. Build about 10 min, 6 min of simulation, 58 MB. Wanted: at least 191 GB/s per channel, 3,072 GB/s together,
+1. (Done on 25 December, 23:26 UTC.) `TESTCASE=test_stack python tb/hbf_die/run.py stack NCH=16`: the headline of the stack rests on it. Build about 10 min, 6 min of simulation, 58 MB. Wanted: at least 191 GB/s per channel, 3,072 GB/s together,
    and the part "after the resets" through (there one of 16 links stayed dead before the repair); row in `results/hbf_die_stack.json` with `"test": "passed"`.
 2. `TESTCASE=test_link_start SEED=5-16 python tb/hbf_die/run.py stack NCH=2`: 120 s of processor time per seed (64 starts), build 140 s. Passed: `results/hbf_die_starts.json` has 16 seeds. SEED=1-16 with `npu NCH=2` costs 15 s per seed.
 3. After any change of the receivers: the same test with the old file must fail, `SWAP=hbf_link_rx=<old file> TESTCASE=test_link_start python tb/hbf_die/run.py stack NCH=2` (old files, and a log of the failing start with the states of both ends:

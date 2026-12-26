@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 26 December 2026, 11:15 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, most planted faults, and two known faults in circuits (its section 6). The circuits have not changed since commit 50a63f3; other agents go on with the layouts, so name the commit that you review.
+State of 26 December 2026, 11:45 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, most planted faults, and two known faults in circuits (its section 6). The circuits have not changed since commit 50a63f3; other agents go on with the layouts, so name the commit that you review.
 
 ## 1. What this is
 
@@ -35,7 +35,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | Commands, registers, log | `hbf_route*.sv`, `hbf_csr*.sv`, `hbf_log.sv` | `results/hbf_csr_*.json`; the tests file also keeps older failures |
 | Start-up, saved tables, heat control | `hbf_boot*.sv`, `hbf_therm.sv` | `results/hbf_boot_*.json` |
 | One channel | `hbf_channel.sv`, `hbf_pins.sv` | All real parts together: 35 of 35 tests on the final files (small size, one seed each), also with failing blocks, power cuts and flash dies that do not answer (`results/hbf_top_tests.json`). 192.0 GB/s with 128 planes. Only 2 of 62 planted faults have been tried on these files, both were found |
-| Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. All 16 channels read at the same time, through the real link and adapter: 3,509 GB/s on today's files (`results/hbf_die_stack.json`). The channels behind the link are stand-ins in this run, the PHY is a model |
+| Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. All 16 channels read at the same time, through the real adapters and the base die's real end of the link: 3,509 GB/s on today's files (`results/hbf_die_stack.json`). In this run the channels behind the link are stand-ins, at the compute side stands a generator of traffic with the open link core, and the PHY is a model. Which tests had the real circuits of both dies: [chip_level](docs/handover/chip_level.md) |
 | **Between the dies** |  |  |
 | AXI over UCIe | `rtl/link/`, open core in `third_party/` | `results/link_*.json`: 219.4 GB/s of read data per module. For the layout, the data path was written anew with memories instead of flip-flops; only the start of the link still uses parts of the open core |
 | Die-to-die adapter: CRC, retry | `rtl/ucie/ucie_adapter*.sv` | `results/ucie_adapter_*.json` |
@@ -47,7 +47,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | FP8 matrix and attention tile | `rtl/attn/` | Bit for bit equal to an exact reference (`results/attn_*.json`) |
 | SwiGLU, norm, block choice, expert routing | `rtl/vec/` | `results/vec_*.json` |
 | HBM4 controller | `rtl/hbm/`, device model in `tb/hbm/` | Every command of the long runs was checked by a second rule checker (`tb/hbm/trace_check.py`) |
-| Expert engine, 4 channels | `rtl/engine/` | 190.9 to 192.2 of 192 GB/s per channel, with stand-ins for FP4 tiles, SwiGLU and HBM that keep the timing but do no arithmetic (`results/engine_speed.json`) |
+| Expert engine, 4 channels | `rtl/engine/` | 191.3 (V4.1-Flash) and 191.5 (M4) of 192 GB/s per channel, with stand-ins for FP4 tiles, SwiGLU and HBM that keep the timing but do no arithmetic (`results/engine_speed.json`). With the real tiles it ran with 2 channels of 4 rows |
 | INT tile | `rtl/mac_tile.sv`, `pe_row.sv`, `npu_hbf_slice.sv` | First version, kept for comparison |
 | Control processors, on-die network | `docs/design/soc.md`, `docs/notes/notes_soc_*.md`, `studies/` | No RTL yet. An independent check found mistakes in the first plan; `docs/design/soc.md` is the repaired one |
 

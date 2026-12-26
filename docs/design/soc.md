@@ -18,7 +18,7 @@ Labels: (M) measured, (P) published, (C) calculated by the named script of $W or
 ## 2. Requirements
 | # | Requirement | Number that a test can check | Source |
 |---|---|---|---|
-| R1 | expert weights arrive as today | `expert_engine` bench with network, 4 channels, 32 rows: at least the useful GB/s per channel of the same bench without it: M4 191.5, V4.1-Flash 191.4 / 192.2 / 190.9 (16 / 8 / 48 experts) | O, S; M `$S/work_engine/engine_speed.json` |
+| R1 | expert weights arrive as today | `expert_engine` bench with network, 4 channels, 32 rows: at least the useful GB/s per channel of the same bench without it: M4 191.5, V4.1-Flash 191.3 (`results/engine_speed.json`, 96 experts; earlier runs with 16 / 8 / 48 experts gave 191.4 / 192.2 / 190.9 and are not stored) | O, S; M |
 | R2 | ring in HBM | link test with a simple memory: 193.3 GB/s up and 192 down on every ring link at once, 21 registers each way; with `hbm_ctrl`: at least 110 up and 110 down at once (M: 114.7 + 114.9 without a link); a read asked for after a write returns that write | C; M `$S/dev7/results/hbm_efficiency.json`; contract of `weight_stage` |
 | R3 | one circuit, one firmware | the same RTL parameters and the same firmware binary run every model file inside R4 to R6 | O |
 | R4 | experts | 2,048 tokens with 4-bit or 1,024 with 8-bit activations per layer at 8,192 inputs (store of 75.5 Mbit; the checker refuses more), 32 choices, 2,048 experts per layer (512 per stack), two expert forms and own limits per layer in one model | C, 35 + 3 models |

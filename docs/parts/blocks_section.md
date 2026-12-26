@@ -3,7 +3,7 @@
 The host side is the read lane of the compute die ([npu_hbf_design.md](../npu_hbf_design.md), section 7). The base die is a circuit of our own, too. On 26 December 2026 it stands like this:
 
 - **Written in RTL:** 16 channels with read path, error correction, write path, block management, registers and logs, start-up and heat control, the part that is always on, and the UCIe link down to the adapter (section 5).
-- **Under way:** most of the planted faults, a run of all 16 channels with everything real, a register stage each for the two connections between blocks that are too slow for 1 GHz, and the layouts. The circuits of a channel are frozen: only wrong data or a dead channel may change them.
+- **Under way:** most of the planted faults, a run of the complete base die with 4 channels (with 2 it has passed; a run with all 16 was stopped, it takes more time than the machine has), a register stage each for the two connections between blocks that are too slow for 1 GHz, and the layouts. The circuits of a channel are frozen: only wrong data or a dead channel may change them.
 - **Not started:** test port (IEEE 1500), self test, spare vertical connections.
 - **Put aside:** the UCIe PHY. A model takes its place.
 
