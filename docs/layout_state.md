@@ -1,6 +1,6 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 15:30 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 15:40 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
 **27 layouts are accepted, 26 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 2 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.

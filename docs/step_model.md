@@ -2,7 +2,7 @@
 
 # How long a whole decode step takes
 
-A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit has run a whole step yet. A first simulation of whole steps, not checked by a second engineer yet, gives 29.1 tokens per second and user for M4 and 87.6 for V4.1-Flash instead of 29.8 and 97.8 ([README](../README.md#results-so-far)).
+A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit has run a whole step yet. A first simulation of whole steps, not checked by a second engineer yet, gives 29.1 tokens per second and user for M4 and 87.6 for V4.1-Flash instead of 29.8 and 97.8 ([README](../README.md#results-so-far)). Single layers of both models have run in the circuits of one channel (see [How far it is tested](#how-far-it-is-tested)).
 
 <!-- steps -->
 | 128 requests of 294,000 tokens | MiniMax M4, tok/s per user | per package | TB/s per stack | DeepSeek-V4.1-Flash, tok/s per user | per package | TB/s per stack |
@@ -59,7 +59,7 @@ All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.
 ## What it leaves out
 
 - The first pass over a long prompt. The row "with new requests" adds 650 new input tokens for every 770 tokens of an answer ([trace](https://arxiv.org/abs/2612.09588), section 8.1).
-- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel 15 % of its rate, 20 in 1,000 cost 48 % (simulated). A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
+- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel that only reads 15 % of its rate, 20 in 1,000 cost 48 % (simulated). In whole layers of V4.1-Flash, which leave the channel time to catch up, 1 in 1,000 cost 5 % (one channel, 12 such pages, 26 December). A stack loses more, because its channels wait for the slowest one. A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
 - Refresh of old data, and channels that differ from each other: the slowest one would set the time.
 - Attention that waits longer than the measured shares of HBM say, when all parts run together for the first time.
 
@@ -73,6 +73,15 @@ Assumed or calculated, not measured: 0.8 µs between two parts of a chain, 95 % 
 - With everything but the flash free, the flash never waits (0.2 %). With all work at once, the step meets `package_model.py` within 6 %; the difference is tiles that are not filled, which that model does not know.
 - More of any part never makes a step longer (0.15 %), and half of it never shorter. A longer pause between two layers never makes it shorter.
 - Writes of the flash, the heat limit and stacks of 8 dies change the step by what they take.
+
+**Beside the circuits** (26 December, not checked by a second engineer yet, [notes](notes/notes_perf.md)). One flash channel of the product size, with the circuits of both dies and the timing of HBM4, ran whole layers with the load of 128 requests:
+
+| Layer | Circuits | This model |
+|---|---|---|
+| MiniMax M4, 96 experts per stack | 2,002.9 µs | 1,947.1 µs |
+| DeepSeek-V4.1-Flash, 96 experts per stack | 667.0 µs | 692.9 µs |
+
+With the measured layers in place of the calculated ones a step of V4.1-Flash takes 30.8 instead of 31.8 ms, one of M4 141.9 instead of 138.4 (both at 114,400 tokens per request). Two errors of the model work against each other: it counts 192 GB/s for the link, which carries 219.4 in the circuits, and it leaves out that the first tile waits at the start of every layer (9 to 16 µs with V4.1-Flash, 41 to 46 µs with M4). M4 loses time by a register setting, too: with the split of the activation memory that the notes propose, its layer gets shorter. The other 63 channels, the circuits of attention and the network were not in these runs.
 - Five errors are planted, one after the other. Each of them is found.
 
 ## Other models, other packages

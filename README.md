@@ -35,6 +35,16 @@ These values stand on three conditions that are not met yet:
 - **One flash channel that is late once holds up the other 15 channels of its stack.** If only 1 page in 100,000 has to be read twice, the simulation gives 22.5 for M4 and 63.0 for V4.1-Flash. The effect was seen on the circuits with four channels, too: 8 µs late made a layer 72 µs longer. A repair is being built and tested.
 - Rewriting worn blocks needs a pause between two steps, because one erase and one program take longer than the time that V4.1-Flash leaves free. The pause costs M4 about 4 % and V4.1-Flash about 1 %.
 
+**Also new on 26 December, not checked by a second engineer yet: whole layers of the real models in the circuits.** One of the 64 flash channels ran at the size of the product, with the circuits of both dies, the controller of HBM4 and a model of its memory. The load was that of 128 requests: the real shapes, tokens and choices of the models, the pauses of attention and its reads from HBM, with random numbers as weights ([notes](docs/notes/notes_perf.md)).
+
+| All 96 experts that a stack reads in one layer | Measured in the circuits | Calculated | Weights per stack, as 16 such channels |
+|---|---|---|---|
+| MiniMax M4 | 2,003 µs, 2.9 % longer | 1,947 µs | 2.97 TB/s |
+| DeepSeek-V4.1-Flash | 667 µs, 3.7 % shorter | 693 µs | 2.71 TB/s |
+
+- All 1.56 million sums that were compared are right to the last bit. Not in these runs: the other 63 channels, the circuits of attention, the network, rewrites and wrong cells.
+- **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. A second run, with 128 planes and meant to measure the speed of both dies, stood still; its cause is not known yet.
+
 **Read speed of one stack**
 
 | Condition | TB/s | How it was obtained |

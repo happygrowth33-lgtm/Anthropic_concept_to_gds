@@ -49,7 +49,10 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | HBM4 controller | `rtl/hbm/`, device model in `tb/hbm/` | Every command of the long runs was checked by a second rule checker (`tb/hbm/trace_check.py`) |
 | Expert engine, 4 channels | `rtl/engine/` | 191.3 (V4.1-Flash) and 191.5 (M4) of 192 GB/s per channel, with stand-ins for FP4 tiles, SwiGLU and HBM that keep the timing but do no arithmetic (`results/engine_speed.json`). With the real tiles it ran with 2 channels of 4 rows |
 | INT tile | `rtl/mac_tile.sv`, `pe_row.sv`, `npu_hbf_slice.sv` | First version, kept for comparison |
-| Control processors, on-die network | `docs/design/soc.md`, `docs/notes/notes_soc_*.md`, `studies/` | No RTL yet. An independent check found mistakes in the first plan; `docs/design/soc.md` is the repaired one |
+| Control processors, on-die network | `docs/design/soc.md`, `docs/notes/notes_soc_*.md`, `studies/` | No RTL on the main branch yet; unfinished files stand on the branch `work/cpu-mesh-dma`. An independent check found mistakes in the first plan; `docs/design/soc.md` is the repaired one |
+| **Several blocks together** |  |  |
+| Both dies, 2 of 16 channels, small sizes | `tb/two_die/` | `results/two_die_*.json`: cold start, writing, three layers of experts; 21 of 22 planted faults. The stored tests hold one seed each of two scenes, the others ran with earlier files of the bench ([chip_level](docs/handover/chip_level.md), section 1a). Not checked by a second engineer yet |
+| One channel of both dies at the size of the product, with the shapes of the real models | `tb/perf/` | `results/perf_channel.json` (measured), `results/perf_compare.json` (beside the calculated values), [notes](docs/notes/notes_perf.md). Two of the long runs were cut by a restart of the machine and judged from their files; the notes say which. Not checked by a second engineer yet |
 
 **Second engineer.** For every block somebody else is to write a reference and a bench of their own. So far that has begun for error correction: an encoder and a decoder in C++, no wrong answer so far (`results/ecc_ind*.json`).
 

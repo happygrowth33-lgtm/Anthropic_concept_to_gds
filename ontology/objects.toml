@@ -748,7 +748,7 @@ at = "2026-12-26T09:06:58Z"
 quote = "Did you test full chip level including two die test ?"
 effect = "The answer was no: single blocks, one complete flash channel and the base die with stand-ins for the channels had been tested, but never the complete base die, and never the real circuits of both dies through the link. Both tests were started the same day, each with a second engineer who attacks the result"
 before = "Each die was tested against a model of the other one"
-after = "Tests of the complete base die and of the first system of two dies are under way since 26 December. What they show, faults included, goes into docs/handover/chip_level.md"
+after = "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. All 16 real channels of the base die have started together, their reading is under way. A run with 128 planes that should measure the speed of both dies stood still, and the cause is not known yet. A second engineer is checking the runs: docs/handover/chip_level.md"
 
 [[decision]]
 id = "d_soc_go"
@@ -791,7 +791,7 @@ at = "2026-12-26T09:56:16Z"
 quote = "Check full performance simulation wih real model from npu - hbf with hbm model"
 effect = "All tokens per second in these documents are calculated from the measured behaviour of one channel; nothing had simulated a whole step. Two independent ways are being built: one complete channel of both dies in RTL with the timing of HBM4 and the real shapes of the models, and a simulation of the whole package that moves every page of a step"
 before = "Whole steps calculated only (docs/step_model.md)"
-after = "Both simulations are in work since 26 December. Their values will stand beside the calculated ones, with the reason for every difference"
+after = "One channel with the circuits of both dies has run whole layers of 96 experts: M4 in 2,003 us, 2.9 % longer than calculated, V4.1-Flash in 667 us, 3.7 % shorter, every sum right (docs/notes/notes_perf.md). The simulation of whole steps gives 29.1 instead of 29.8 tokens per second and user for M4 and 87.6 instead of 97.8 for V4.1-Flash, and it found that one late channel holds up the 15 others; a repair is being built. Second engineers are checking both. No whole step has run in circuits"
 
 [[decision]]
 id = "d_slow"
@@ -1143,6 +1143,11 @@ origin = "Another package with 3 TiB of flash, not decided"
 id = "whole_die"
 name = "the whole base die at once; flash, PHY and compute die as stand-ins"
 origin = "tb/hbf_die/test_die_stack.py: 16 channels with the real adapters and the real end of the link, every channel with a clock of its own; at the compute side a generator of traffic with the open link core"
+
+[[load]]
+id = "layer114"
+name = "whole expert layers, 114K tokens per request"
+origin = "tb/perf: pause of attention, its reads from HBM and size of the ring as model/step gives them for 128 requests of 114,400 tokens. The pause is 47 % of a layer with M4 and 56 % with V4.1-Flash. The other 15 channels of the stack are in step"
 
 [[load]]
 id = "newreq"
@@ -1676,6 +1681,16 @@ files = ["results/attn_performance.json"]
 id = "v_order"
 name = "Experts at 3 µs in two orders"
 files = ["results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq0.json", "results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json", "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq0.json", "results/m4_ROWS2_HA_W17_MEM_LG21_3us_v41f_seq1.json"]
+
+[[verification]]
+id = "v_layer_rtl"
+name = "Whole layers in one channel with the circuits of both dies"
+files = ["results/perf_channel.json"]
+
+[[verification]]
+id = "v_two_dies"
+name = "Both dies in one simulation, 2 of 16 channels"
+files = ["results/two_die_tests.json", "results/two_die_faults.json"]
 
 # --------------------------------------------------------------------- metrics
 [[metric]]
@@ -3702,6 +3717,32 @@ tell = ["lowest"]
 measures = ["ucie_modules"]
 under = ["whole_die"]
 evidence = ["v_all16"]
+
+[[metric]]
+id = "layer_rtl_m4"
+name = "Whole layer of 96 experts of MiniMax M4 with the pause of attention: circuits of both dies, HBM4 controller and timing model (one channel × 16; no second engineer has checked it yet)"
+unit = "TB/s"
+file = "results/perf_channel.json"
+where = { name = "m96" }
+field = "useful_gbs"
+times = ["channels"]
+tell = ["layer_us_mean"]
+measures = ["gap"]
+under = ["n2", "layer114"]
+evidence = ["v_layer_rtl"]
+
+[[metric]]
+id = "layer_rtl_ds"
+name = "Whole layer of 96 experts of DeepSeek-V4.1-Flash with the pause of attention: circuits of both dies, HBM4 controller and timing model (one channel × 16; no second engineer has checked it yet)"
+unit = "TB/s"
+file = "results/perf_channel.json"
+where = { name = "v96" }
+field = "useful_gbs"
+times = ["channels"]
+tell = ["layer_us_mean"]
+measures = ["other_model"]
+under = ["n2", "layer114"]
+evidence = ["v_layer_rtl"]
 
 [[metric]]
 id = "heat_loop"

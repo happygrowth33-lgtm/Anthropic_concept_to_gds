@@ -1,0 +1,159 @@
+--- a/rtl/hbf_rd_lane.sv
++++ b/rtl/hbf_rd_lane.sv
+@@ -87,7 +87,7 @@
+ `else
+     hbf_rd_lane_ctl #(.PAGE_W(PAGE_W), .SLOT_LG(SLOT_LG), .BANK_LG(BANK_LG), .WIN(WIN), .LATER_LG(LATER_LG), .ROUNDS_LG(ROUNDS_LG), .DEPTH(1 << F_LG)) u_ctl (
+ `endif
+-        .clk, .rst_n, .lane_id, .cfg_burst, .cmd_valid, .cmd_ready, .cmd_page, .cmd_groups, .cmd_grp_pages, .cmd_replay,
++        .clk, .rst_n, .lane_id, .cfg_burst, .lost(1'b0), .cmd_valid, .cmd_ready, .cmd_page, .cmd_groups, .cmd_grp_pages, .cmd_replay,
+         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_id, .r_user,
+         .buf_we, .buf_waddr, .buf_re, .buf_raddr, .w_pop, .ev_fatal, .ev_refresh, .ev_code, .ev_page);
+     hbf_rd_lane_dp #(.QR(QR)) u_dp (.clk, .rst_n, .r_valid, .r_data, .buf_wdata, .buf_re, .buf_rdata, .l_valid(l_v), .l_data(l_d));
+--- a/rtl/hbf_rd_lane_ctl.sv
++++ b/rtl/hbf_rd_lane_ctl.sv
+@@ -6,6 +6,10 @@
+ // A page is judged once, by the worst of its 64 beats: lost, later, retry, good. The
+ // rule stands in the header of rtl/hbf_rd_lane.sv.
+ //
++// lost = 1: the link has been reset, so nothing that was asked for comes any more. Every page under way is asked for once more,
++// from its first beat and at the usual levels, 2**LATER_LG cycles later; the place it holds and the order of the pages stay.
++// The end of the link takes addresses while it is in reset and forgets them, so none leaves until the reset is over.
++//
+ // The 512 data bits never come here. They go through registers from the port into the page
+ // buffer and from there into a FIFO beside the taker (hbf_rd_lane.sv), so the lane may lie
+ // half a millimetre away from both: all addresses leave from registers, and the FIFO is
+@@ -24,6 +28,7 @@
+     input  wire                 rst_n,
+     input  wire  [1:0]          lane_id,        // strap, position in the 4-way page interleave
+     input  wire                 cfg_burst,      // 1: one 64-beat burst, 0: 64 single reads
++    input  wire                 lost,           // level: the end of the link is in reset. Goes with cfg_burst = 1
+ 
+     // command
+     input  wire                 cmd_valid,
+@@ -211,19 +216,30 @@
+     typedef struct packed {slot_t slot; page_t page; logic [2:0] stage; logic [5:0] beat;} ar_t;
+     ar_t  iss, ar_q, ar_s;                              // at the port, and the one beside it for a port that stops
+     logic ar_s_v;
++    logic ar_v, ar_go;
++    logic [2:0] lost_q;                                 // [2]: beats that came before the reset have gone through here
++    logic hold;                                         // no address leaves
+     assign iss    = {iss_slot, iss_page, iss_stage, iss_beat};
+     assign iss_go = !ar_s_v;
++    assign ar_valid = ar_v && !hold;
++    assign ar_go    = !ar_v || (ar_ready && !hold);
+     always_ff @(posedge clk or negedge rst_n)
+         if (!rst_n) begin
+-            ar_valid <= 1'b0;
+-            ar_s_v   <= 1'b0;
+-        end else if (!ar_valid || ar_ready) begin
+-            ar_valid <= ar_s_v || iss_v;
+-            ar_s_v   <= 1'b0;
+-        end else if (iss_v) ar_s_v <= 1'b1;
++            ar_v   <= 1'b0;
++            ar_s_v <= 1'b0;
++            lost_q <= '0;
++            hold   <= 1'b0;
++        end else begin
++            lost_q <= {lost_q[1:0], lost};
++            hold   <= |{lost_q[1:0], lost};             // as long as any bit of lost_q is 1
++            if (ar_go) begin
++                ar_v   <= ar_s_v || iss_v;
++                ar_s_v <= 1'b0;
++            end else if (iss_v) ar_s_v <= 1'b1;
++        end
+     always_ff @(posedge clk) begin
+-        if (!ar_valid || ar_ready) ar_q <= ar_s_v ? ar_s : iss;
+-        if (!ar_s_v)               ar_s <= iss;
++        if (ar_go)   ar_q <= ar_s_v ? ar_s : iss;
++        if (!ar_s_v) ar_s <= iss;
+     end
+     assign ar_id    = BEAT_ID ? 14'({lane_id, ar_q.slot, ar_q.beat}) : 14'({lane_id, ar_q.slot});
+     assign ar_addr  = 36'({ar_q.page, lane_id, ar_q.beat, 6'd0});
+@@ -244,6 +260,7 @@
+         end
+ 
+     logic [NSLOT-1:0][5:0] beat_cnt;
++    logic [NSLOT-1:0]      asked;                       // the address has left, the last beat has not come
+     logic [NSLOT-1:0]      sl_retry, sl_fatal, sl_cecc, sl_later;
+     logic [NSLOT-1:0][3:0] sl_code;
+     slot_t      rs;
+@@ -284,9 +301,14 @@
+             sl_cecc  <= '0;
+             sl_later <= '0;
+             cp_v     <= 1'b0;
++            asked    <= '0;
+         end else begin
+             cp_v <= beat_end;
+-            if (rq1_v) begin
++            if (ar_valid && ar_ready) asked[ar_q.slot] <= 1'b1;
++            if (beat_end)             asked[rs]        <= 1'b0;
++            if (lost_q[2]) begin
++                {asked, beat_cnt, sl_retry, sl_fatal, sl_cecc, sl_later} <= '0;
++            end else if (rq1_v) begin
+                 beat_cnt[rs] <= beat_cnt[rs] + 1'b1;
+                 sl_retry[rs] <= !beat_end && any_retry;
+                 sl_fatal[rs] <= !beat_end && any_fatal;
+@@ -298,6 +320,7 @@
+         if (rq1_v && (st_fatal || st_later && !sl_fatal[rs])) sl_code[rs] <= st;
+         if (rq1_v && st_retry)  retry_stage[rs]      <= rq1_user[8:6];
+         if (cp_v && !cp_retry) retry_stage[cp_slot]  <= '0;      // new data later: start with the usual levels
++        if (lost_q[2])         retry_stage           <= '0;
+         cp_slot  <= rs;
+         cp_page  <= slot_page[rs];
+         cp_max   <= retry_cnt[rs] == MAX_RETRY;
+@@ -326,6 +349,7 @@
+         end else begin
+             later_t <= later == '0 ? '0 : later_t + 1'b1;
+             if (later_go)                      later          <= '0;
++            if (lost_q[2])                     later          <= (later_go ? '0 : later) | asked;
+             if (cp_v && !cp_done && !cp_retry) later[cp_slot] <= 1'b1;
+             if (used == '0 || cp_done && !cp_later) rounds <= '0;
+             else if (later_go && !(&rounds))   rounds <= rounds + 1'b1;
+--- a/rtl/npu/npu_flash_end.sv
++++ b/rtl/npu/npu_flash_end.sv
+@@ -96,6 +96,6 @@
+             wr_free[p]         = {wr_free_w[p], wr_free_a[p]};
+         end
+     npu_link_host u_link (.r_resp(), .r_last(), .*);
+-    npu_rd_core   u_rd   (.wb_v(b_valid), .*);
++    npu_rd_core   u_rd   (.lost(!link_rst_n), .wb_v(b_valid), .*);
+ endmodule
+ `default_nettype wire
+--- a/rtl/npu/npu_rd_core.sv
++++ b/rtl/npu/npu_rd_core.sv
+@@ -24,6 +24,7 @@
+ ) (
+     input  wire                 clk,
+     input  wire                 rst_n,
++    input  wire                 lost,           // level: the end of the link is in reset
+     // from the middle, the same for all lanes: {word taken, order valid, first page, pages of a lane}
+     input  wire  [39:0]         lc,
+     // HBF
+@@ -66,7 +67,7 @@
+ `else
+         npu_rd_lane #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .WIN(WIN)) u_lane (
+ `endif
+-            .clk, .rst_n, .lane_id(2'(p)), .cm_v(c[p][38]), .cm_page(c[p][37:16]), .cm_groups(c[p][15:0]), .cm_credit(e_credit[p]),
++            .clk, .rst_n, .lane_id(2'(p)), .lost, .cm_v(c[p][38]), .cm_page(c[p][37:16]), .cm_groups(c[p][15:0]), .cm_credit(e_credit[p]),
+             .ar_valid(ar_valid[p]), .ar_ready(ar_ready[p]), .ar_id(ar_id[p]), .ar_addr(ar_addr[p]), .ar_len(ar_len[p]), .ar_user(ar_user[p]),
+             .r_valid(r_valid[p]), .r_id(r_id[p]), .r_data(r_data[p]), .r_user(r_user[p]),
+             .l_v(e_v[p]), .l_d(e_d[p]), .w_pop(c[p][39]), .ev_v(ev_v[p]), .ev(ev[p]),
+--- a/rtl/npu/npu_rd_lane.sv
++++ b/rtl/npu/npu_rd_lane.sv
+@@ -14,6 +14,7 @@
+     input  wire          clk,
+     input  wire          rst_n,
+     input  wire  [1:0]   lane_id,               // constant
++    input  wire          lost,                  // level: the end of the link is in reset, pages under way have to be asked for again
+     // orders: first page, pages of this lane
+     input  wire          cm_v,
+     input  wire  [21:0]  cm_page,
+@@ -63,7 +64,7 @@
+         if (!rst_n) pop <= 1'b0;
+         else        pop <= w_pop;
+     hbf_rd_lane_ctl #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .WIN(WIN), .DEPTH(DEPTH)) u_ctl (
+-        .clk, .rst_n, .lane_id, .cfg_burst(1'b1), .cmd_valid(c_v), .cmd_ready(c_r),
++        .clk, .rst_n, .lane_id, .cfg_burst(1'b1), .lost, .cmd_valid(c_v), .cmd_ready(c_r),
+         .cmd_page(c_page), .cmd_groups(c_groups), .cmd_grp_pages((SLOT_LG+1)'(1)), .cmd_replay(8'd1),
+         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_id, .r_user,
+         .buf_we(bwe), .buf_waddr(bwa), .buf_re(bre), .buf_raddr(bra), .w_pop(pop), .ev_fatal(e_lost), .ev_refresh(e_refresh), .ev_code(e_code), .ev_page(e_page));

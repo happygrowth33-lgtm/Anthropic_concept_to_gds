@@ -12,32 +12,48 @@ reading of one channel have been tested. The compute die does not exist as a who
 | Question | Answer |
 |---|---|
 | A whole chip in one simulation? | No. The compute die still lacks its network, control processor, vector units and the ways to the host and to the second compute die |
-| Base die and compute die together, both complete? | No. Two channels of both dies with small sizes run together since 10:49 UTC, see 1a |
+| Base die and compute die together, both complete? | No. Since 10:49 UTC two of the 16 channels run together with small sizes: everything of the base die, and of the compute die the expert engine, see 1a |
 | The link between them, real circuits at both ends? | Yes, for one or two channels. 1,024 starts, no link stayed dead. In these runs the wires between the dies are a model |
 | Data from the flash cells to the compute die, both sides real? | Yes, one channel, reading only: 3.4 million words, none wrong, 219 GB/s. An outside review did the same before on older circuits. Neither bench is in the repository yet |
-| The complete base die? | One flash channel with all its parts passes 35 of 35 tests by itself. Behind the real link it had never run; with two channels it has since 09:57 UTC, see 1a |
+| The complete base die? | One flash channel with all its parts passes 35 of 35 tests by itself. Behind the real link it had never run; with two channels it has since 09:57 UTC, see 1a. With all 16 real channels it has started for the first time, the reading is under way |
 | All 16 channels of a stack at once? | Yes, 3,509 GB/s. The link is real; the flash channels are stand-ins, and at the compute side stands a generator of traffic |
 | Four flash stacks, eight HBM stacks, two compute dies? | No |
 | The complete strip of a channel on the compute die? | It exists as a circuit and has never been simulated |
-| Loading a model from the compute die into the flash? | Cannot be tested: the compute die has no way to write to flash yet |
+| Loading a model from the compute die into the flash? | Cannot be tested: the compute die has no way to write to flash yet. In the runs with both dies the bench wrote the weights |
 | HBM, attention, router, expert units? | Each alone or with models around it. On the circuits of 09:01 UTC never together with the real flash side; the expert units since then, see 1a |
-| A link that is lost while data are under way? | Tested, and it fails: the readers of that channel wait until the whole strip is reset; a reset of link and adapter does not help. The fault is known, a repair is proposed and not in the circuits yet |
-| The speed of a model such as MiniMax M4? | Calculated. No step of a model has ever run in circuits |
+| A link that is lost while data are under way? | Tested, and it fails: the readers of that channel wait until the whole strip is reset; a reset of link and adapter does not help. With both dies the whole engine of the stack stood still, in 5 of 5 runs. The fault is known, a repair is proposed and not in the circuits yet |
+| The speed of a model such as MiniMax M4? | Calculated for whole steps; none has ever run in circuits. Whole expert layers of M4 and V4.1-Flash have run in one channel with the circuits of both dies, see 1a |
 | A whole die in the layout? | No. Only single blocks are finished; one die is a drawing with outlines, the other a plan of its areas |
 
-## 1a. What has run since, 26 December, 09:01 to 11:15 UTC
+## 1a. What has run since, 26 December, 09:01 to 15:30 UTC
 
-Not checked by a second engineer yet, and the changed benches are not in the repository yet. All of them passed; what failed before was the bench, as far
-as it is known today.
+**Not checked by a second engineer yet.** Two of them began at 15:29 UTC: one repeats the speed of the channel, the other looks for what the bench of both dies
+hides. `tb/two_die` and `tb/perf` are in the repository, the changes to the bench of the base die are not yet. The runs passed, except for the lost link; what
+failed before was the bench, as far as it is known today.
 
 | Bench | Real circuits | Stand-ins and models | Result |
 |---|---|---|---|
-| New: `tb/two_die`, 2 channels, small sizes | The complete base die. Of the compute die the expert engine with two strips: link end, readers, HBM staging, FP4 tiles, SwiGLU, sums. Each die has its own clock | Wires and PHYs, flash cells, HBM. The bench writes the weights at the write wires of the readers, because the compute die cannot; it plays controller, router and receiver as well | Cold start of both dies, experts written into the flash, three layers of six experts: all 12,288 sums and 46,080 words right, seeds 1 and 2. The same with 468 to 517 damaged packets per channel and links that trained again: right, seeds 1 and 2. A link lost under reads stands still until the whole engine is reset, as known (seed 1) |
+| New: `tb/two_die`, 2 channels, small sizes | The complete base die. Of the compute die the expert engine with two strips: link end, readers, HBM staging, FP4 tiles, SwiGLU, sums. Each die has its own clock | Wires and PHYs, flash cells, HBM. The bench writes the weights at the write wires of the readers, because the compute die cannot; it plays controller, router and receiver as well | Cold start of both dies (links up after 1.6 µs, READY after 139 µs), experts written into the flash, three layers of six experts: all 12,288 sums and 46,080 words right, seeds 1 to 4. The same with 468 to 517 damaged packets per channel, wrong cells and links that trained again: right, seeds 1 and 2. **A link that is lost, or a channel that is reset, under reads stops the engine for ever, 5 of 5 runs;** after a reset of the whole engine all layers are right. 21 of 22 planted faults caught |
+| New: `tb/perf`, one channel at the size of the product, 128 planes ([notes](../notes/notes_perf.md)) | Compute die: dispatcher, link end, readers, strip with staging, two FP4 tiles, SwiGLU, sums. HBM4 controller. Base die: adapter, link end, complete flash channel | HBM4 memory with its timing rules, flash cells, PHY. The rows of the FP4 tile and the decoder are programs of the same timing. Attention is a pause with its reads from HBM; the other 15 channels answer exactly in step. Random numbers as weights | Whole layers with the shapes, tokens, choices and pauses of 128 requests. **M4: 2,002.9 µs for 96 experts, calculated 1,947.1. V4.1-Flash: 667.0 µs, calculated 692.9.** 1,555,936 sums compared, none wrong. With 1 page in 1,000 read twice V4.1-Flash takes 5 % longer |
 | `tb/hbf_die/run.py whole`, 2 channels, small sizes | The complete base die behind the real link core | Compute side = traffic generator; wires, flash cells. One clock is forced, because the simulator hands it on too late between parts that are compiled separately; an assertion compares it | `test_whole` seeds 1 to 3, `test_whole_severe` (heat), link counters and always-on registers seed 1 |
 | `tb/hbf_die/run.py npu`, 16 channels | Die level with 16 strips, adapters, the link ends of both dies | Flash channels | 3,509.9 GB/s, one seed |
 | the same with 2 channels | as before | as before | All 6 tests, seeds 1 to 4. 768 more starts of the link, none dead. Through one port of the compute die's end a channel takes writes at 15.9 GB/s (pages) or 12.8 (single beats), through four ports at 63.2 |
 
-Under way: the complete base die with 4 channels and, with shorter flash times, with all 16 (a run with the usual times was stopped at 11:22 UTC, it took too long), both dies with planted faults, both dies with 128 planes and the timing of the product (speed).
+Under way: the complete base die with all 16 real channels and shorter flash times (they have started together, READY 141 µs after the links; the reading runs; a run with the usual times was stopped at 11:22 UTC, it took too long).
+
+**One run failed and is not explained yet:** both dies with 128 planes and the timing of the product, meant to measure the speed, started, kept their tables and
+then stood still (15:29 UTC). It gave no number. Whether the bench or a circuit is at fault is being looked for. The one-channel bench `tb/perf` ran the same kind
+of layers with 128 planes to the end.
+
+**What the runs with both dies found** (nothing of it is repaired in the repository):
+
+1. **No circuit of the compute die writes the flash.** The write wires are tied to 0 (`rtl/npu/npu_rd_core.sv`, lines 44 and 73; `npu_edge_a.sv`, line 21; `npu_strip.sv`, line 74). The bench writes in their place. The DMA in work closes this gap.
+2. **The complete strip `npu_channel` is used nowhere:** `rtl/engine/expert_engine.sv`, line 153, still takes `eng_channel`. So there is no complete compute die to simulate, not even without network and processor.
+3. **The lost link** (line 10 of section 3.2) stops the whole engine. Place: `rtl/hbf_rd_lane_ctl.sv`, lines 218 to 223; the addresses are swallowed in `rtl/link/npu_host.sv`, line 93. `reviews/later_findings/lost_link/proposal.patch` passes the small benches: 10,240 of 10,240 words arrive instead of 4,096. It has not run with both dies.
+4. **Nothing on the compute die drives RESETSB_n and RESETBD_n or reads READY and CATTRIP**, and `soc.md` does not name them.
+5. **The order of a channel reset in [notes_hbf_die.md](../notes/notes_hbf_die.md) is wrong if the link is already down:** the link comes up and drops again a microsecond later, because the base die's reset comes only then. The own reset has to wait for it: read register 0x25C, or wait 5 µs.
+6. **The model of the PHY damages only the first half of a packet** (`tb/hbf_die/phy_model.sv`, lines 158 and 159). That is why the planted fault 12, a wrong checksum of the second half, was not caught here; `tb/ucie/adapter` finds it.
+7. Administration commands cannot be sent from `npu_channel` (line 41 of section 3.5), and `LB_W=1` cannot be built (the product has 6).
 
 ## 2. How to read the map
 
