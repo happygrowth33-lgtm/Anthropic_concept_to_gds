@@ -82,6 +82,9 @@ First peak and steady state in RTL ("ms above 85 C" counts every ms that has a m
 | middle of the draws, old reset values | 0.57 | +9.8 K | 100 | 88.00 C | 0.659, 0.607 |
 | upper end of 80 % of the draws | 0.47 | +2.0 K | 15 | 84.50 C | 0.780, 0.790 |
 | 8 dies, middle of the draws | 0.377 | +0.6 K | 0 | 84.50 C | 1.178, 1.191 |
+
+Repeated on 26 December with a finer count, cycle by cycle: 13.7, 13.2, 100, 12.2 and 0 ms above 85 C in the order of the table. WRCFG.MAX_PROG is 128 after a reset, not 64.
+
 Without the proportional part (`cfg_prop` = 0) the first peak is 89.3 C at the same step and 98.2 C at step 16. After a reset of one channel its share is 0.677 against 0.116 of the others, after 160 ms 0.165 against 0.135.
 **The sensor has to deliver a new value at least every ms** (highest 86.1 C; every 3 ms 88.0 C, every 10 ms 89.7 C and no rest), and one of them has to be at the hottest place: in the lowest flash die, 2 to 3 mm behind the edge at the compute die; at the far edge it is some 20 C colder (`model/heat.py`). It stands at the pin `tj` of `hbf_therm.sv` and of `hbf_base_die.sv`. Its error comes on top of all temperatures here.
 Pauses cost rate (bursts of 133 ms leave 65 % of the lasting rate, 26 ms 92 %, 5 ms 99 %, from the heat calculation), but there are none: the gap spreads the senses evenly, about one every 110 ns and channel at a fifth of the rate, and the share changes only from one period of 100 us to the next.
@@ -114,9 +117,9 @@ The bench has the real `hbf_cmd`, `hbf_pins` and `hbf_therm`, the core-die model
 | 13:08, shared form | first_start, service, warm, cuts (5 scenes, 195 starts after a cut) | 8 passed, 11.5 ms |
 | **frozen, merged form** | silent_and_back (5 scenes), all_fail_and_back, silent_times, silent_resets; the two known faults | 8 passed, 2 known faults found, 18.2 ms, 20:16 to 21:02 (logs mg0, mg1, mgn, mgt, mgr, mgk in `work_hbf_boot`; the stored row is still to come) |
 | 17:43 (32b5a8a9), shared form: without the last seven lines of the frozen form | life_1..3, damage, levels, failing, last_pair, program_fails, half_a_stop, damaged_newest, reset_forgets_nothing, cattrip_stays, silent, silent_again, silent_lives, foreign, ram_lost, ram_lost_twice, news_again, lending, reset_beside_a_command, reset_before_run | 22 passed, 15.5 ms |
-| today's `hbf_therm` | `run.py therm`, `run.py therm NCH=8` | 8 passed, 18.4 ms; 1 passed |
+| today's `hbf_therm` | `run.py therm`, `run.py therm NCH=8`, both also with `SEED=1-20 CASE='states\|arithmetic'` | 10 passed, 19.8 ms; 10 passed, 19.3 ms; 40 runs passed each |
 | core-die model (unchanged since 04:48; `ref.py` and `nand_model.sv` are newer than the runs) | `full`, `full SCR=1`, `wrong`, `nand`, `misuse`, `pair` with 3 seeds, `speed` | 5, 5, 6, 6, 10, 3, 2 passed |
-**Planted bugs** (`python tb/hbf_boot/mutate.py`, `results/hbf_boot_mutants.json`): 0 of 76 have run on the frozen state, 0 are caught.
+**Planted bugs** (`python tb/hbf_boot/mutate.py`, `results/hbf_boot_mutants.json`): on 26 December 101 are planted; the 37 of `hbf_therm` have run and are found, 64 are left. Before that: 0 of 76 have run on the frozen state, 0 are caught.
 
 **All orders of events** (`python tb/hbf_boot/protocol.py`, `results/hbf_boot_protocol.json`): the rules of saving and starting as a small model with two pairs of table blocks; any erase or program may fail, power loss and resets at any moment, as often as they like, pages that come and go. All 31,710 states without and 217,752 with damaged pages: no error. Each of 8 old rules is found out, after 8 to 20 steps.
 Looked for: a start that believes contents which may have changed, and contents given up although `st_safe` was 1 and a whole copy is there. Not in the model: planes that do not answer, a last page that is lost later. It is a model of the rules, not of the RTL: the old rules are planted in the RTL as well, there the tests find them.

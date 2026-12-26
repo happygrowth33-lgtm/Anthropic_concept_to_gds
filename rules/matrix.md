@@ -34,7 +34,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `rated_cycles` | const | 50000 cycles: A block stands 50,000 programs and erases. | ok | - | **differs** | **differs** | - | - |
 | `read_energy` | const | 8 pJ/bit: Reading takes 8 pJ per bit. | - | ok | ok | ok | - | - |
 | `heat_rate` | const | 0.6 TB/s: For hours a stack of 16 dies may be read at 0.6 TB/s: the hottest place of its flash then has 85 C, with liquid of 35 C and 8 pJ per bit. | - | - | ok | ok | - | - |
-| `heat_rate_calculated` | limit | The speed for hours is the one that model/heat.py has calculated. | - | - | - | - | - | older |
+| `heat_rate_calculated` | limit | The speed for hours is the one that model/heat.py has calculated. | - | - | - | - | - | ok |
 | `ecc_corrects` | const | 6 : The code corrects up to 6 wrong cells in the code word of 64 bytes. | ok | ok | - | ok | - | not run |
 | `ecc_word_cells` | const | 576 : A code word takes 576 cells: 512 of data, 60 of the code, 1 parity, 3 that are 0. | ok | - | - | ok | - | - |
 | `ecc_field` | const | 1033 : The code works in the field of 2^10 elements with the polynomial x^10 + x^3 + 1. | ok | ok | - | - | - | - |
@@ -138,6 +138,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `planted_faults_channel` | limit | The bench of the whole channel finds every fault that was planted where its blocks meet. | - | - | - | - | - | **differs** |
 | `planted_faults_die` | limit | The bench of the base die finds every fault that was planted in it. | - | - | - | - | - | **missing** |
 | `planted_faults_boot` | limit | The bench of the start finds every fault that was planted in it. | - | - | - | - | - | **differs** |
+| `planted_faults_heat` | limit | The bench of the heat control finds every fault that was planted in it. | - | - | - | - | - | ok |
 | `levels_in_one_block` | limit | All read levels that the base die tries for one reading of a page are sensed in the same block, also while the page is being rewritten to another one; only then does 0x4 mean that the page cannot be corrected. | - | - | - | - | - | **missing** |
 | `reg_buccap` | code | What the channel can do. | ok | ok | - | - | - | ok |
 | `reg_vs` | code | Version of the specification: 0.7. | ok | ok | - | - | - | ok |
@@ -257,7 +258,8 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `planted_faults_attention` | limit | The bench of the attention tile finds every fault that was planted in it. | - | - | - | - | - | older |
 | `planted_faults_vector` | limit | The bench of the vector tile finds every fault that was planted in it. | - | - | - | - | - | older |
 | `steps_in_documents` | limit | The documents repeat the tokens per second that the model of a whole step has stored. | - | - | - | ok | - | ok |
-| `heat_in_documents` | limit | The documents repeat the speeds for hours that model/heat.py has stored. | - | - | - | ok | - | older |
+| `heat_in_documents` | limit | The documents repeat the speeds for hours that model/heat.py has stored. | - | - | - | ok | - | ok |
+| `heat_3d_in_documents` | limit | The documents repeat the speeds for hours that model/heat_3d.py has stored. | - | - | - | ok | - | ok |
 | `lanes_end_after_a_lost_link` | limit | When the link of a channel is lost, every page that a read lane has ordered ends as lost, and the lane takes new orders as soon as the link is up again. | - | - | - | - | - | **missing** |
 
 ## What differs
@@ -307,7 +309,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 ## Passed on older sources or never run
 
 - `nand_program_time` tb/hbf_wr/test_wr_rate.py::program (no stored result has it)
-- `heat_rate_calculated` results/heat.json: 0.61 (bound 0.55 to 0.65 TB/s; nobody wrote down on which sources it ran)
 - `ecc_corrects` tb/hbf_ecc/test_ecc.py::test_random_1_to_6 (no stored result has it)
 - `ecc_corrects` tb/hbf_ecc/test_ecc.py::test_seven (no stored result has it)
 - `ecc_erased_zeros` tb/hbf_ecc/test_ecc.py::test_erased (no stored result has it)
@@ -450,7 +451,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `reg_channels` tb/hbf_die/host.py (0x258 is not in the table AON)
 - `planted_faults_attention` results/attn_mutants.json: 36 (bound 36; the record does not say on which circuits it was made)
 - `planted_faults_vector` results/vec_bugs.json: 46 (bound 46; the record does not say on which circuits it was made)
-- `heat_in_documents` results/heat.json: 0.61 (bound none of its own TB/s; nobody wrote down on which sources it ran)
 
 ## Holes
 

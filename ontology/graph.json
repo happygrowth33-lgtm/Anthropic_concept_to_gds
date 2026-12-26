@@ -23,7 +23,7 @@
    "name": "SK hynix HyPAIC paper",
    "url": "https://arxiv.org/abs/2611.04144",
    "read": "full text",
-   "gave": "tR 3 µs, 64 planes per channel, 20 pJ/bit for reads (assumptions of the authors)",
+   "gave": "tR 3 µs, 64 planes per channel, 1 TB/s and 160 W for a whole HBF stack (assumptions of the authors)",
    "type": "source"
   },
   {
@@ -111,7 +111,7 @@
    "name": "FlashAccel",
    "url": "https://arxiv.org/abs/2607.10186",
    "read": "full text",
-   "gave": "HBF plane of 1.43 mm², 12 mm² of TSVs per die (assumptions of the authors); 75 µs to program a page and 4 µs to read one, taken from a published chip with 1 bit per cell",
+   "gave": "HBF plane of 1.43 mm², 12 mm² of TSVs per die (assumptions of the authors); 75 µs to program a page and 4 µs to read one, taken from a published chip with 1 bit per cell; 8 pJ per bit read, measured on another flash prototype",
    "type": "source"
   },
   {
@@ -951,7 +951,7 @@
    "name": "The speed for hours stands beside the peak speed everywhere",
    "by": "design",
    "at": "2026-12-25T17:58:00Z",
-   "effect": "Two programs with different methods agree on what a stack of 16 dies bears for hours, with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. Full speed is possible for bursts of about 29 ms. Nothing of this has been measured",
+   "effect": "The speed that a stack of 16 dies bears for hours is calculated with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. A separate program gets the same speed from the same inputs. With its own, less favorable ones, it gets only 0.35 TB/s instead of 0.71 (every input at its middle value). Full speed is possible for bursts of about 29 ms. Nothing of this has been measured",
    "before": "0.94 TB/s, converted from a published curve with cooler water and a base die that takes less power",
    "after": "0.6 TB/s with 16 dies (0.47 to 0.79), 1.2 with 8 (0.91 to 1.49)",
    "moved": [
@@ -998,8 +998,8 @@
   },
   {
    "id": "o_hot105",
-   "short": "Flash up to 105 °C?",
-   "name": "May the hottest flash get up to 105 °C?",
+   "short": "Chips up to 105 °C?",
+   "name": "May the chips get up to 105 °C?",
    "by": "user",
    "at": "2026-12-25T18:35:00Z",
    "effect": "Then 0.9 TB/s instead of 0.6 would be possible for hours: 10.4 tok/s per user instead of 7.0 with M4, 93.9 instead of 90.8 with V4.1-Flash. The specification lets the chips go that far, but promises that data last only for 85 °C. The hottest pages would have to be written again about every 5 hours (converted, not measured)",
@@ -1249,6 +1249,12 @@
    "id": "small",
    "name": "single reads of 64 bytes",
    "origin": "Specification 5.3.1, rule 1, names them as a normal way to read",
+   "type": "load"
+  },
+  {
+   "id": "hot105",
+   "name": "chips up to 105 °C",
+   "origin": "model/heat.py: liquid of 35 °C, 8 pJ per bit read, the base die at 105 °C and the hottest flash at about 102 °C",
    "type": "load"
   },
   {
@@ -1906,13 +1912,14 @@
    "short": "Full speed for hours",
    "name": "An HBF stack is read at 3.07 TB/s for hours",
    "why": "At full speed, the reads heat the flash of a stack with 197 W (8 pJ per bit). The specification promises that data last for 24 hours at 85 °C",
-   "formula": "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: 0.6 TB/s (0.47 to 0.79). Calculated with two programs that agree; nobody has measured it",
+   "formula": "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: 0.6 TB/s (0.47 to 0.79). Calculated, nobody has measured it. A separate program gets the same speed from the same inputs, but less with its own ones",
    "target": 3.072,
    "aim": "at least",
    "unit": "TB/s",
    "derived_from": [
+    "ocp",
     "heat",
-    "skh_hypaic"
+    "flashaccel"
    ],
    "changed_by": [
     "real_nand",
@@ -1930,9 +1937,7 @@
    "because": [
     "missed: Read speed for hours at 85 °C with the heat of our own base die, the middle of 400 draws of the uncertain values"
    ],
-   "older": [
-    "heat_limit_own"
-   ],
+   "older": [],
    "cases": {
     "Read speed for hours at 85 °C with the heat of our own base die, the middle of 400 draws of the uncertain values": "short"
    },
@@ -2720,7 +2725,7 @@
    "found": [
     {
      "file": "results/hbf_boot_heat_loop.json",
-     "sha256": "bf57fe39d295"
+     "sha256": "ef1bbf4b7120"
     }
    ],
    "failed": [],
@@ -2752,11 +2757,28 @@
    "found": [
     {
      "file": "results/heat.json",
-     "sha256": "44c2844393ae"
+     "sha256": "5eb6e77ac9c6"
     }
    ],
    "failed": [],
    "command": "python model/heat.py"
+  },
+  {
+   "id": "v_heat_3d",
+   "name": "Heat of the stack, separate program with inputs of its own",
+   "short": "Heat, separate program",
+   "files": [
+    "results/heat_3d.json"
+   ],
+   "type": "verification",
+   "found": [
+    {
+     "file": "results/heat_3d.json",
+     "sha256": "34c813e5a616"
+    }
+   ],
+   "failed": [],
+   "command": "python model/heat_3d.py"
   },
   {
    "id": "v_96",
@@ -5309,13 +5331,13 @@
    "against": [],
    "basis": "model",
    "from": "low 0.47, high 0.79",
-   "age": "unknown",
-   "made": "nobody wrote down on which sources it ran",
+   "age": "today",
+   "made": "2026-12-26 03:43 UTC",
    "below": false
   },
   {
    "id": "heat_limit_105",
-   "name": "The same with the hottest flash at 105 °C",
+   "name": "Read speed for hours with chips up to 105 °C (the hottest flash then has about 102 °C), the middle of 400 draws",
    "unit": "TB/s",
    "file": "results/heat.json",
    "at": [
@@ -5344,12 +5366,12 @@
    "against": [],
    "basis": "model",
    "from": "low 0.71, high 1.13",
-   "age": "unknown",
-   "made": "nobody wrote down on which sources it ran"
+   "age": "today",
+   "made": "2026-12-26 03:43 UTC"
   },
   {
    "id": "heat_limit_8",
-   "name": "The same for a stack of 8 flash dies",
+   "name": "Read speed for hours at 85 °C of a stack of 8 flash dies, the middle of 400 draws",
    "unit": "TB/s",
    "file": "results/heat.json",
    "at": [
@@ -5378,8 +5400,67 @@
    "against": [],
    "basis": "model",
    "from": "low 0.91, high 1.49",
-   "age": "unknown",
-   "made": "nobody wrote down on which sources it ran"
+   "age": "today",
+   "made": "2026-12-26 03:43 UTC"
+  },
+  {
+   "id": "heat_middle",
+   "name": "Read speed for hours of 16 dies at 85 °C if every input stands at its middle value",
+   "unit": "TB/s",
+   "file": "results/heat.json",
+   "at": [
+    "lasting_tbs"
+   ],
+   "where": {
+    "entry": "16 dies"
+   },
+   "field": "every_value_at_its_middle",
+   "compares": [
+    "cool"
+   ],
+   "why": "the middle of the draws counts: there the uncertain values change together, and the unfavorable ends weigh more",
+   "evidence": [
+    "v_heat"
+   ],
+   "type": "metric",
+   "value": 0.714,
+   "target": null,
+   "ok": null,
+   "state": "reached",
+   "against": [],
+   "basis": "model",
+   "age": "today",
+   "made": "2026-12-26 03:43 UTC"
+  },
+  {
+   "id": "heat_third",
+   "name": "Read speed for hours of 16 dies at 85 °C from a separate program with inputs of its own, every input at its middle value",
+   "unit": "TB/s",
+   "file": "results/heat_3d.json",
+   "at": [
+    "cases",
+    "16 dies"
+   ],
+   "where": {
+    "entry": "85 C"
+   },
+   "field": "tbs",
+   "compares": [
+    "cool"
+   ],
+   "why": "with the inputs of model/heat.py it gives the same speed as that program; its own ones let less heat out between the dies and have warmer liquid",
+   "evidence": [
+    "v_heat_3d"
+   ],
+   "type": "metric",
+   "value": 0.349,
+   "target": null,
+   "ok": null,
+   "state": "reached",
+   "against": [],
+   "basis": "model",
+   "age": "today",
+   "made": "2026-12-26 03:44 UTC"
   },
   {
    "id": "life",
@@ -8262,7 +8343,7 @@
   },
   {
    "id": "chain_105_m4",
-   "name": "M4 per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM",
+   "name": "M4 per user for hours with chips up to 105 °C, whole step in its real order, experts pinned in the free HBM",
    "unit": "tok/s",
    "file": "results/whole_step.json",
    "where": {
@@ -8281,7 +8362,7 @@
    "why": "the specification promises data only for 85 °C",
    "under": [
     "n2",
-    "hot",
+    "hot105",
     "ctx294"
    ],
    "evidence": [
@@ -8300,7 +8381,7 @@
   },
   {
    "id": "chain_105_ds",
-   "name": "V4.1-Flash per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM",
+   "name": "V4.1-Flash per user for hours with chips up to 105 °C, whole step in its real order, experts pinned in the free HBM",
    "unit": "tok/s",
    "file": "results/whole_step.json",
    "where": {
@@ -8319,7 +8400,7 @@
    "why": "the specification promises data only for 85 °C",
    "under": [
     "n2",
-    "hot",
+    "hot105",
     "ctx294"
    ],
    "evidence": [
@@ -8518,7 +8599,7 @@
     "v_heat_loop"
    ],
    "type": "metric",
-   "value": 0.5985,
+   "value": 0.5984,
    "target": null,
    "ok": null,
    "state": "reached",
@@ -12568,7 +12649,7 @@
    "name": "read_energy",
    "text": "Reading takes 8 pJ per bit.",
    "kind": "const",
-   "source": "assumption: arXiv 2607.10186, published range 6.1 to 20",
+   "source": "assumption: measured on another flash prototype (arXiv 2607.10186); other papers use 3 to 30",
    "state": "ok",
    "cells": {
     "RTL": "not stated",
@@ -12607,7 +12688,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/heat.md:27",
+     "place": "docs/heat.md:36",
      "value": "8",
      "note": ""
     },
@@ -12681,7 +12762,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/heat.md:13",
+     "place": "docs/heat.md:21",
      "value": "0.6",
      "note": ""
     },
@@ -12703,23 +12784,23 @@
    "text": "The speed for hours is the one that model/heat.py has calculated.",
    "kind": "limit",
    "source": "rule heat_rate, rounded to one digit",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "results/heat.json",
      "value": "0.61",
-     "note": "bound 0.55 to 0.65 TB/s; nobody wrote down on which sources it ran"
+     "note": "bound 0.55 to 0.65 TB/s"
     }
    ],
    "unit": "TB/s"
@@ -18008,28 +18089,28 @@
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/test_hbf_therm.py:13",
+     "place": "tb/hbf_boot/test_hbf_therm.py:15",
      "value": "0",
      "note": "normal = NORMAL"
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/test_hbf_therm.py:13",
+     "place": "tb/hbf_boot/test_hbf_therm.py:15",
      "value": "1",
      "note": "light = LIGHT"
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/test_hbf_therm.py:13",
+     "place": "tb/hbf_boot/test_hbf_therm.py:15",
      "value": "2",
      "note": "severe = SEVERE"
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/test_hbf_therm.py:13",
+     "place": "tb/hbf_boot/test_hbf_therm.py:15",
      "value": "3",
      "note": "shutdown = SHUT"
     },
@@ -18038,7 +18119,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     },
     {
      "column": "test result",
@@ -18054,12 +18135,36 @@
    "type": "test",
    "name": "tb/hbf_boot/test_hbf_therm.py::states",
    "state": "ok",
-   "note": "python tb/hbf_boot/run.py therm",
+   "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm",
    "rows": [
     {
      "file": "results/hbf_boot_tests.json",
+     "command": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm",
+     "digest": "393c9526",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_boot_tests.json",
+     "command": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm NCH=8",
+     "digest": "393c9526",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_boot_tests.json",
      "command": "python tb/hbf_boot/run.py therm",
-     "digest": "ddeb4a5f",
+     "digest": "393c9526",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_boot_tests.json",
+     "command": "python tb/hbf_boot/run.py therm NCH=8",
+     "digest": "393c9526",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -19599,7 +19704,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     }
    ]
   },
@@ -19633,7 +19738,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     }
    ]
   },
@@ -19667,7 +19772,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     }
    ]
   },
@@ -19708,7 +19813,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     }
    ]
   },
@@ -19750,7 +19855,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     }
    ]
   },
@@ -19851,7 +19956,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     }
    ]
   },
@@ -20239,7 +20344,15 @@
     {
      "file": "results/hbf_boot_tests.json",
      "command": "python tb/hbf_boot/run.py therm",
-     "digest": "ddeb4a5f",
+     "digest": "393c9526",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_boot_tests.json",
+     "command": "python tb/hbf_boot/run.py therm NCH=8",
+     "digest": "393c9526",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -20268,7 +20381,7 @@
      "column": "test result",
      "state": "ok",
      "place": "results/hbf_boot_heat_loop.json",
-     "value": "0.5985",
+     "value": "0.5984",
      "note": "bound at least 0.577 TB/s"
     },
     {
@@ -22258,6 +22371,285 @@
    ]
   },
   {
+   "id": "rule/planted_faults_heat",
+   "type": "rule",
+   "name": "planted_faults_heat",
+   "text": "The bench of the heat control finds every fault that was planted in it.",
+   "kind": "limit",
+   "source": "plan, tests: every planted fault has to be found",
+   "state": "ok",
+   "cells": {
+    "RTL": "not stated",
+    "bench": "not stated",
+    "model": "not stated",
+    "documents": "not stated",
+    "layout": "not stated",
+    "test result": "ok"
+   },
+   "holes": [],
+   "places": [
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "no proportional part, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "distance to LTT cut to 7 bits, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "period 0 goes round to the longest one, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "shares of the channels stay apart, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "severe ends too early, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "light ends at LTT, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "light goes on at RTT itself, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "CATTRIP before the start is over, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "CATTRIP falls in a stop, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "CES lost in a reset, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "state starts in light after a reset, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "a single sample is believed, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "a sample with a wrong last bit is believed, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "shutdown half a degree too early, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "light goes on when the host has switched it off, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "severe goes on when the host has switched it off, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "CES forgets a CATTRIP of one cycle, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "THPER without its upper 8 bits, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "timer starts where the last light throttling ended, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "step of the last light throttling goes on in the next one, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "share forgotten in severe throttling, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "step under way stops in severe throttling, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "control goes on in severe throttling, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "light throttling on the way from normal to severe, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "clear of the host wins over CATTRIP, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "light throttling half a degree too late, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "period made shorter by the host: the timer runs past it, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "distance to LTT cut to 8 bits, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "LTT stays as it was when light throttling began, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "gap one too short if the division has no rest, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "gap one too long if the rest is the largest, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "shutdown ends by itself, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "no program at all at a small share, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "event with a fixed temperature, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "event names the old state, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "severe throttling one cycle late, bound at least 1"
+    },
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/hbf_boot_mutants.json",
+     "value": "1",
+     "note": "CATTRIP one cycle late, bound at least 1"
+    }
+   ]
+  },
+  {
    "id": "rule/levels_in_one_block",
    "type": "rule",
    "name": "levels_in_one_block",
@@ -23935,21 +24327,21 @@
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "40",
      "note": ""
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "48",
      "note": ""
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "80",
      "note": ""
     },
@@ -23972,7 +24364,7 @@
      "state": "ok",
      "place": "tb/hbf_boot/test_hbf_therm.py::states",
      "value": "",
-     "note": "python tb/hbf_boot/run.py therm"
+     "note": "SEED=1-20 CASE='states|arithmetic' python tb/hbf_boot/run.py therm"
     },
     {
      "column": "test result",
@@ -24953,21 +25345,21 @@
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "173",
      "note": ""
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "128",
      "note": ""
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "210",
      "note": ""
     },
@@ -25029,7 +25421,7 @@
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "100,000",
      "note": ""
     },
@@ -25066,7 +25458,15 @@
     {
      "file": "results/hbf_boot_tests.json",
      "command": "python tb/hbf_boot/run.py therm",
-     "digest": "ddeb4a5f",
+     "digest": "393c9526",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_boot_tests.json",
+     "command": "python tb/hbf_boot/run.py therm NCH=8",
+     "digest": "393c9526",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -25115,14 +25515,14 @@
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "2048",
      "note": ""
     },
     {
      "column": "bench",
      "state": "ok",
-     "place": "tb/hbf_boot/heat_loop.py:35",
+     "place": "tb/hbf_boot/heat_loop.py:37",
      "value": "21",
      "note": ""
     },
@@ -28268,7 +28668,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1139",
+     "place": "ontology/objects.toml:1144",
      "value": "384",
      "note": ""
     }
@@ -28356,7 +28756,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1154",
+     "place": "ontology/objects.toml:1159",
      "value": "256",
      "note": ""
     }
@@ -28670,7 +29070,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1313",
+     "place": "ontology/objects.toml:1318",
      "value": "2",
      "note": ""
     }
@@ -29423,23 +29823,23 @@
    "text": "The documents repeat the speeds for hours that model/heat.py has stored.",
    "kind": "limit",
    "source": "model/heat.py",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "ok",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "results/heat.json",
      "value": "0.61",
-     "note": "bound none of its own TB/s; nobody wrote down on which sources it ran"
+     "note": "bound none of its own TB/s"
     },
     {
      "column": "documents",
@@ -29530,6 +29930,90 @@
      "state": "ok",
      "place": "REVIEW.md:122",
      "value": "29",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "README.md:38",
+     "value": "1.37",
+     "note": ""
+    }
+   ],
+   "unit": "TB/s"
+  },
+  {
+   "id": "rule/heat_3d_in_documents",
+   "type": "rule",
+   "name": "heat_3d_in_documents",
+   "text": "The documents repeat the speeds for hours that model/heat_3d.py has stored.",
+   "kind": "limit",
+   "source": "model/heat_3d.py",
+   "state": "ok",
+   "cells": {
+    "RTL": "not stated",
+    "bench": "not stated",
+    "model": "not stated",
+    "documents": "ok",
+    "layout": "not stated",
+    "test result": "ok"
+   },
+   "holes": [],
+   "places": [
+    {
+     "column": "test result",
+     "state": "ok",
+     "place": "results/heat_3d.json",
+     "value": "0.31",
+     "note": "bound none of its own TB/s"
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "README.md:37",
+     "value": "0.31",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "README.md:37",
+     "value": "0.07",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "README.md:37",
+     "value": "0.5",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "README.md:38",
+     "value": "0.98",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "REVIEW.md:122",
+     "value": "0.31",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "REVIEW.md:122",
+     "value": "0.07",
+     "note": ""
+    },
+    {
+     "column": "documents",
+     "state": "ok",
+     "place": "REVIEW.md:122",
+     "value": "0.5",
      "note": ""
     }
    ],
@@ -31350,7 +31834,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_boot/test_hbf_therm.py:55"
+    "tb/hbf_boot/test_hbf_therm.py:74"
    ],
    "rows": [
     "hbf_boot_tests.json#python tb/hbf_boot/run.py therm",
@@ -38374,7 +38858,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_boot/test_hbf_therm.py:56"
+    "tb/hbf_boot/test_hbf_therm.py:75"
    ],
    "rows": [
     "hbf_boot_tests.json#python tb/hbf_boot/run.py therm"
@@ -39345,7 +39829,7 @@
    "missing_test": "",
    "why": "",
    "checks": [
-    "tb/hbf_boot/test_hbf_therm.py:67"
+    "tb/hbf_boot/test_hbf_therm.py:86"
    ],
    "rows": [
     "hbf_boot_tests.json#python tb/hbf_boot/run.py therm"
@@ -43249,12 +43733,17 @@
   },
   {
    "from": "cool",
+   "to": "ocp",
+   "link": "derived_from"
+  },
+  {
+   "from": "cool",
    "to": "heat",
    "link": "derived_from"
   },
   {
    "from": "cool",
-   "to": "skh_hypaic",
+   "to": "flashaccel",
    "link": "derived_from"
   },
   {
@@ -44923,6 +45412,26 @@
    "link": "evidence"
   },
   {
+   "from": "heat_middle",
+   "to": "cool",
+   "link": "compares"
+  },
+  {
+   "from": "heat_middle",
+   "to": "v_heat",
+   "link": "evidence"
+  },
+  {
+   "from": "heat_third",
+   "to": "cool",
+   "link": "compares"
+  },
+  {
+   "from": "heat_third",
+   "to": "v_heat_3d",
+   "link": "evidence"
+  },
+  {
    "from": "life",
    "to": "wear",
    "link": "measures"
@@ -46499,7 +47008,7 @@
   },
   {
    "from": "chain_105_m4",
-   "to": "hot",
+   "to": "hot105",
    "link": "under"
   },
   {
@@ -46524,7 +47033,7 @@
   },
   {
    "from": "chain_105_ds",
-   "to": "hot",
+   "to": "hot105",
    "link": "under"
   },
   {
@@ -50478,6 +50987,11 @@
    "link": "belongs_to"
   },
   {
+   "from": "rule/planted_faults_heat",
+   "to": "need/heat",
+   "link": "belongs_to"
+  },
+  {
    "from": "rule/levels_in_one_block",
    "to": "need/ecc",
    "link": "belongs_to"
@@ -52735,6 +53249,16 @@
   {
    "from": "rule/heat_in_documents",
    "to": "heat_limit_8",
+   "link": "shows_in"
+  },
+  {
+   "from": "rule/heat_3d_in_documents",
+   "to": "cool",
+   "link": "serves"
+  },
+  {
+   "from": "rule/heat_3d_in_documents",
+   "to": "heat_third",
    "link": "shows_in"
   },
   {

@@ -26,7 +26,7 @@ for o in graph["objects"]:                        # the page shows a value that 
 obj = {o["id"]: o for o in graph["objects"]}
 load = lambda name: json.loads((RES / name).read_text())
 sys.path.insert(0, str(ROOT / "model"))
-from explore import HBF_GB, NAND, PE, PE_MACS, PJ_WIRE   # noqa: E402
+from explore import HBF_GB, NAND, PE, PE_MACS, PJ_HBF, PJ_WIRE   # noqa: E402
 from package_model import F8, MODELS, roof_points   # noqa: E402
 
 
@@ -56,6 +56,12 @@ for r in explore:
     for f in r["fails"] if r["split"] == 0 else ():
         f = f[:3] if f[:3] in ("HBF", "HBM") else "area" if f == "compute die area" else "edge"
         dropped[f] = dropped.get(f, 0) + 1
+
+# ---------------------------------------------------- what heat allows for hours: W in the flash and in the base die of a stack
+heat = load("heat.json")
+hours, die = heat["headline_tbs"]["16 dies"], heat["ladder"]["base_die_w"]
+hot = dict(tbs=hours, flash=hours * 8 * PJ_HBF, die=die["rest"] + hours * die["per_tbs"])
+assert heat["section"]["2.4 pJ/bit"]["tbs"] < 3.072 / 2 and 0.17 < hours / 3.072 < 0.23, "page.html says less than half and about a fifth"
 
 # ---------------------------------------------------- one channel over time, 5 us means
 def trace(att, stage):
@@ -92,7 +98,7 @@ keep = {"source": ("name", "url", "read", "gave"), "decision": ("name", "by", "a
         "verification": ("name", "command", "found")}
 data = dict(obj={t: [{"id": o["id"], **{k: o[k] for k in ks + ("short",) if o.get(k) not in (None, [])}} for o in graph["objects"] if o["type"] == t] for t, ks in keep.items()},
             nand={k: round(v * 0.016, 3) for k, v in NAND.items()}, peak=round(PE * PE_MACS * 2 / 1e3, 1),    # TB/s per stack; TFLOPS per stack at 1 GHz
-            repo=repo, f8=F8, roof=roof, base=base, space=space, models=models, small=small, open=load("open_models.json"), stack_gb=HBF_GB, dropped=dropped, designs=sum((r["ctx"], r["split"]) == (294, 0) for r in explore),
+            repo=repo, f8=F8, roof=roof, base=base, space=space, models=models, small=small, open=load("open_models.json"), stack_gb=HBF_GB, hot=hot, dropped=dropped, designs=sum((r["ctx"], r["split"]) == (294, 0) for r in explore),
             off=trace(0.235, 0), on=trace(0.235, 1), shots=shots,
             behind=load("link_slice.json"),
             link=[r | dict(spec=round(r["modules"] * r["gts"] * 6 / 1000, 3)) for r in load("link_stack.json")])      # a x64 module carries 64 lanes x 75 %
@@ -115,17 +121,22 @@ SPEC = {"spec_statements": str(sum(count.values())), "spec_needs": str(len(needs
         "spec_rows": "\n".join("<tr>" + "".join(f"<td>{web.escape(str(x))}</td>" for x in (o["at"], o["text"], NAMES.get(o["state"], o["state"]) + (f": {o['why']}" if o["state"] in ("out", "part") else ""),
                                                                                       said(o.get("count", {})))) + "</tr>" for o in needs)}
 
-TEXT = {"f8": F8, "wire_pj": PJ_WIRE, "wire_low": 0.15 / PJ_WIRE, "wire_high": 0.25 / PJ_WIRE}      # pJ per bit and mm, and how far the literature lies above it
+TEXT = {"f8": F8, "wire_pj": PJ_WIRE, "wire_low": 0.15 / PJ_WIRE, "wire_high": 0.25 / PJ_WIRE,      # pJ per bit and mm, and how far the literature lies above it
+        "heat_low": heat["lasting_tbs"]["16 dies"]["low"], "heat_high": heat["lasting_tbs"]["16 dies"]["high"],
+        "burst": heat["time"]["16 dies, 3.072 TB/s, from rest"],                                       # ms until the hottest flash has 85 C
+        **{f"step_{k}": pick(load("whole_step.json"), model=m, ctx=294, case="base")["step_ms"] for k, m in (("m4", "minimax-m4"), ("ds", "deepseek-v4.1-flash"))}}
 
 
 def value(m):
     if m[1] in SPEC:
         return SPEC[m[1]]
     if m[1] in TEXT:
-        return format(TEXT[m[1]], m[2])
+        return format(TEXT[m[1]], m[2] or "g")
     o = obj[m[1]]
     if o.get("value") is None:
         sys.exit(f"page.html uses {m[1]}, which has no value")
+    if "changed after the run" in o.get("made", ""):       # build.py stops for nothing that only compares
+        sys.exit(f"page.html uses {m[1]}, but {o['file']} was changed after its run")
     return format(o["value"], m[2] or "g")
 
 

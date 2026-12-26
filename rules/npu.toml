@@ -283,6 +283,29 @@ values = [{key = ["headline_tbs", "16 dies"]}, {key = ["lasting_tbs", "16 dies",
 [[rule.line]]
 place = 'REVIEW.md~85 °C are reached after (\d+) ms'
 values = [{key = ["time", "16 dies, 3.072 TB/s, from rest"]}]
+[[rule.line]]
+place = 'README.md~where ours gives ([\d.]+) \(every input at its middle value\)'
+values = [{key = ["lasting_tbs", "8 dies", "every_value_at_its_middle"]}]
+
+[[rule]]
+id = "heat_3d_in_documents"
+kind = "limit"
+source = "model/heat_3d.py"
+text = "The documents repeat the speeds for hours that model/heat_3d.py has stored."
+file = "results/heat_3d.json"
+key = ["draws", "85 C", "50 %"]
+unit = "TB/s"
+goal = ["cool"]
+metric = ["heat_third"]
+[[rule.line]]
+place = 'README.md~less with its own ones: ([\d.]+) \(([\d.]+) to ([\d.]+)\)'
+values = [{key = ["draws", "85 C", "50 %"]}, {key = ["draws", "85 C", "10 %"]}, {key = ["draws", "85 C", "90 %"]}]
+[[rule.line]]
+place = 'README.md~With its own inputs, the second program gives ([\d.]+) where'
+values = [{key = ["cases", "8 dies", "85 C", "tbs"]}]
+[[rule.line]]
+place = 'REVIEW.md~less with its own inputs: ([\d.]+) \(([\d.]+) to ([\d.]+)\) with 16 dies'
+values = [{key = ["draws", "85 C", "50 %"]}, {key = ["draws", "85 C", "10 %"]}, {key = ["draws", "85 C", "90 %"]}]
 
 # ==================================================================================================== found on 26 December, not kept yet (rules/findings.toml)
 [[rule]]

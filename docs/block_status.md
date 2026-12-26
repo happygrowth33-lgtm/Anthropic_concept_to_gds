@@ -1,9 +1,9 @@
 # State of every block
 
-From the package down to the hard macros. State of 26 December 2026, 06:10 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 26 December 2026, 07:38 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
-under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
+under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
 
 | Block | Module | RTL | Tests | Planted faults found | Layout, 7 nm | What is open |
 |---|---|---|---|---|---|---|
@@ -27,9 +27,9 @@ under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.h
 | &emsp;&emsp;&emsp;&emsp;&emsp;Data, encoder, command arbiter | `hbf_dat` | 🟢 frozen | 🟢 8 of 8 |  | 🟡 one of two | The only part that talks to the flash dies, hbf_cmd, is accepted with 1.83 GHz. Data and encoder: 98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter |
 | &emsp;&emsp;&emsp;&emsp;Block management | `hbf_blk` | 🟢 frozen | 🟢 28 of 28 | 🟡 73 of 73, earlier version | 🟢 1.09 GHz | Accepted: 30,293 cells and 15 memories |
 | &emsp;&emsp;&emsp;&emsp;Registers and error log | `hbf_csr` `hbf_log` | 🟢 frozen | 🟢 63 of 63 | 🟡 117 of 117, earlier version | 🟢 1.20 GHz | Accepted, one layout together with heat control (hbf_mgt): 795 MHz under slow conditions. Routed by another agent; 54 straps of its supply grid ended too early and have been made longer |
-| &emsp;&emsp;&emsp;&emsp;Heat control | `hbf_therm` | 🟢 frozen | 🟢 8 of 8 |  | 🟢 with registers | With a model of the stack it settles at 84.5 °C |
-| &emsp;&emsp;&emsp;&emsp;Start-up and saved tables | `hbf_boot` | 🟢 frozen | 🟡 22 to repeat | 🟡 76 to run | 🟡 clock tree | First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. 1.00 GHz in the estimate |
-| &emsp;&emsp;&emsp;&emsp;Pins to the core dies | `hbf_pins` | 🟢 frozen |  |  | 🟡 roughly routed | Tested inside the channel, 982 MHz in the estimate |
+| &emsp;&emsp;&emsp;&emsp;Heat control | `hbf_therm` | 🟢 frozen | 🟢 10 of 10 | 🟢 37 of 37 | 🟢 with registers | With a model of the stack it settles at 84.5 °C |
+| &emsp;&emsp;&emsp;&emsp;Start-up and saved tables | `hbf_boot` | 🟢 frozen | 🟡 22 to repeat | 🟡 64 to run | 🟢 1.01 GHz | First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. Layout accepted, routed by another agent: 669 MHz under slow conditions |
+| &emsp;&emsp;&emsp;&emsp;Pins to the core dies | `hbf_pins` | 🟢 frozen |  |  | 🟡 routed | Tested inside the channel. Routed by another agent without a routing violation, but not accepted: for 1 GHz, signals at its pins come up to 214 ps too late, and under slow conditions others come 53 ps too early |
 | &emsp;&emsp;&emsp;UCIe PHY ×16 |  | ➖ put aside |  |  | ➖ put aside | Put aside for now; a model takes its place |
 | &emsp;&emsp;&emsp;Test port, self test, spare connections |  | ⚪ round two |  |  |  | Not started |
 | &emsp;**NPU compute die ×2** |  |  |  |  | 🟡 floor plan | 64 attention tiles have a place on each die; all performance figures use this number |

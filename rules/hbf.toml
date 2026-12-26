@@ -316,7 +316,7 @@ open = "Both numbers are assumptions, but the lifetime in the documents counts w
 [[rule]]
 id = "read_energy"
 kind = "const"
-source = "assumption: arXiv 2607.10186, published range 6.1 to 20"
+source = "assumption: measured on another flash prototype (arXiv 2607.10186); other papers use 3 to 30"
 text = "Reading takes 8 pJ per bit."
 value = 8
 unit = "pJ/bit"
@@ -2531,12 +2531,25 @@ kind = "limit"
 source = "plan, tests: every planted fault has to be found"
 text = "The bench of the start finds every fault that was planted in it."
 file = "results/hbf_boot_mutants.json"
-where = {}
+where = {file = "~hbf_boot.*"}
 key = "caught_by"
 pick = "all"
 count = true
 min = 1
 need = ["nand_init", "power_up"]
+
+[[rule]]
+id = "planted_faults_heat"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the heat control finds every fault that was planted in it."
+file = "results/hbf_boot_mutants.json"
+where = {file = "hbf_therm.sv"}
+key = "caught_by"
+pick = "all"
+count = true
+min = 1
+need = ["heat"]
 
 # ==================================================================================================== found on 26 December, not kept yet (rules/findings.toml)
 [[rule]]

@@ -600,12 +600,17 @@ FAULTS = {"results/hbf_read_bugs.json": ("tb/hbf/run.py", lambda m: {"sources": 
           "results/ucie_adapter_mutants.json": ("tb/ucie/adapter/run.py", lambda m: m.version())}
 
 
-def faults_age(file, data):
+def faults_age(file, data, row):
     """("today" | "older" | "unknown", why) of a record of planted faults: a fault that was found in an earlier circuit says nothing about today's."""
-    if file not in FAULTS:
+    if file == "results/hbf_boot_mutants.json" and "sources" in row:       # here every fault has a sum of its own
+        m = load(ROOT / "tb/hbf_boot/run.py")
+        top, module = m.SETS["therm" if row["file"] == "hbf_therm.sv" else "boot"]
+        now, data = {"sources": m.digest(m.sources(top) + m.scripts(module))}, row
+    elif file not in FAULTS:
         return "unknown", "the record does not say on which circuits it was made"
-    path, sums = FAULTS[file]
-    now = sums(load(ROOT / path))
+    else:
+        path, sums = FAULTS[file]
+        now = sums(load(ROOT / path))
     return ("today", "") if {k: data.get(k) for k in now} == now else ("older", "made with earlier circuits or tests")
 
 
@@ -650,15 +655,16 @@ def check_limit(r, rules):
             f"{show(low)}" if low == high else f"{show(low)} to {show(high)}"
         age, why = stored.age(r["file"], row if isinstance(row, dict) else None) if stored and r["file"].removeprefix("results/") in stored.files else ("", "")
         if r["id"].startswith("planted_faults"):
-            age, why = faults_age(r["file"], data)
+            age, why = faults_age(r["file"], data, row)
         if isinstance(row, dict) and row.get("older"):
             age, why = "older", f"{row['older']} more ran on earlier files"
         note(r, col, "differs" if not ok else "older" if age in ("older", "unknown") else "ok", r["file"], v,
              f"{what}, " * bool(what) + f"{'bound' if ok else 'instead of'} {bound} {r.get('unit', '')}".rstrip() + f"; {why}" * (age in ("older", "unknown")))
         values.append(v)
-    text = json.dumps(data) if len(str(data)) < 200_000 else ""
-    if values and not re.search(r'"(sources|rtl|sha256|digest|stamp)"', text or path.read_text()[:200_000]) and col == "test result" and not (stored and r["file"].removeprefix("results/") in stored.files):
-        r.setdefault("gaps", []).append(f"{r['file']} does not say on which sources it was measured")
+    named = re.compile(r'"(sources|rtl|sha256|digest|stamp)"')                  # beside the rows for the whole file, or in every row that counts
+    bare = 0 if isinstance(data, dict) and named.search(json.dumps(list(data))) else sum(not named.search(json.dumps(row)) for _, row in rows)
+    if values and bare and col == "test result" and not (stored and r["file"].removeprefix("results/") in stored.files):
+        r.setdefault("gaps", []).append(f"{r['file']} does not say on which sources " + ("it was measured" if bare == len(rows) else f"{bare} of its {len(rows)} rows were measured"))
     check_repeated(r, data)
     if values:
         best = min(values) if "min" in r else max(values)

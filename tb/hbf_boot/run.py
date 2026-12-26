@@ -50,7 +50,7 @@ SRC = {"tb_nand_full": PKG[1:] + [f"{HERE}/nand_full.sv", f"{HERE}/tb_nand_full.
        "tb_hbf_boot": PKG + ["rtl/hbf_ecc/bch_code_pkg.sv", "rtl/hbf_ecc/bch_enc.sv", "rtl/hbf_ecc/bch_dec_seq.sv", f"{HBF}/hbf_fifo.sv",
                              f"{HBF}/hbf_cmd.sv", f"{HBF}/hbf_pins.sv", f"{HBF}/hbf_boot_pkg.sv", f"{HBF}/hbf_boot_io.sv", f"{HBF}/hbf_boot_tab.sv", f"{HBF}/hbf_boot.sv", f"{HBF}/hbf_boot_dat.sv", f"{HBF}/hbf_therm.sv",
                              f"{HERE}/nand_full.sv", f"{HERE}/tb_hbf_boot.sv"],
-       "tb_hbf_therm": PKG + [f"{HBF}/hbf_therm.sv", f"{HERE}/tb_hbf_therm.sv"]}
+       "tb_hbf_therm": PKG + [f"{HBF}/hbf_csr_pkg.sv", f"{HBF}/hbf_therm.sv", f"{HERE}/tb_hbf_therm.sv"]}
 
 
 SHADOW = os.environ.get("SHADOW", "").split()     # finished netlists beside their RTL, every output compared in every cycle

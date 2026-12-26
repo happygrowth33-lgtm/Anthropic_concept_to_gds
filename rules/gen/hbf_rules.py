@@ -27,7 +27,7 @@ NAND_START_TIME = 100000                      # ns; plan, core die pins: 100 us 
 NAND_RESET_TIME = 10000                       # ns; plan, core die pins: 100 us after power-up, 10 us later
 READ_LIMIT = 500000                           # reads; decision, registers of this product (RDLIM); l. 2336-2339
 RATED_CYCLES = 50000                          # cycles; decision R2; table 33, l. 4621-4626: product specific
-READ_ENERGY = 8                               # pJ/bit; assumption: arXiv 2607.10186, published range 6.1 to 20
+READ_ENERGY = 8                               # pJ/bit; assumption: measured on another flash prototype (arXiv 2607.10186); other papers use 3 to 30
 HEAT_RATE = 0.6                               # TB/s; model/heat.py: the middle of 400 draws, 0.47 to 0.79; nobody has measured it; decision d_heat
 ECC_CORRECTS = 6                              # table 33, l. 4617: UBER 1e-16; plan, error correction
 ECC_WORD_CELLS = 576                          # plan, error correction
@@ -259,7 +259,11 @@ LIMITS = {
     "no_routing_violations": (None, 0, ""),
     "planted_faults_ecc": (1, None, ""),
     "planted_faults_boot": (1, None, ""),
+    "planted_faults_heat": (1, None, ""),
+    "levels_in_one_block": (None, None, ""),
     "link_starts_every_time": (None, None, ""),
     "steps_in_documents": (None, None, "tok/s"),
     "heat_in_documents": (None, None, "TB/s"),
+    "heat_3d_in_documents": (None, None, "TB/s"),
+    "lanes_end_after_a_lost_link": (None, None, ""),
 }

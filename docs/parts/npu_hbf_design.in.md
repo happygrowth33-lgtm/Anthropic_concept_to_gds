@@ -7,7 +7,7 @@ Updated 2026-12-25. `ontology/` links every value to its source and its evidence
 ## 1. Conclusion
 
 - **The circuit keeps up with 3.07 TB/s per stack, but heat stops it after {{heat.ms}} ms.** One HBF channel reads 192.0 GB/s in RTL simulation, and a stack has 16 channels. The conditions are a flash that reads a page in 2 µs, at least 94 planes per channel, circuits at 1 GHz, and a flash that is still cool. At this speed, the hottest place of a stack with 16 dies reaches 85 °C after {{heat.ms}} ms. One step of MiniMax M4 takes {{m.base.ms}} ms.
-- **For hours, such a stack can be read at about {{heat.16}} TB/s** ({{heat.16.low}} to {{heat.16.high}}), a fifth of the peak. This is calculated with two programs that agree; nobody has published a measurement ([heat.md](../heat.md)). Earlier versions of this document said 0.94.
+- **For hours, such a stack can be read at about {{heat.16}} TB/s** ({{heat.16.low}} to {{heat.16.high}}), a fifth of the peak. This is calculated with 8 pJ per bit read; nobody has published a measurement. A separate program gets the same speed from the same inputs, but less with its own ones: {{third.half}} TB/s ({{third.low}} to {{third.high}}, [heat.md](../heat.md)). Earlier versions of this document said 0.94.
 - **Stacks of 8 dies bring most of the speed back for M4.** They can be read at {{heat.8}} TB/s each ({{heat.8.low}} to {{heat.8.high}}). Eight of them hold the same 2 TiB as four stacks of 16 dies and give 9.6 TB/s per package instead of 2.4. The price: only four HBM4 stacks have a place beside them, the interposer grows by a tenth, and the flash wears out faster (section 10).
 - **A model that fits into HBM keeps most of its experts there.** With {{v.hotpins.pins}} of the 384 experts of every layer in HBM, V4.1-Flash loses only a tenth of its speed to heat.
 
@@ -243,6 +243,7 @@ All of this is calculated, and none of it is built. The studies behind the plan 
 | OpenAI Jalapeño (search excerpt) | 3.4 PF | 13.4 PF | 216 GB, 15.4 TB/s | – |
 
 - This design has less compute than a B300 and more than 7 times its memory capacity. Its place is to run a model of 1.5 TB in a single package.
+- Its 12.3 TB/s of HBF hold only while the flash is cool. For hours, heat allows about 2.4 TB/s (calculated, [heat.md](../heat.md)).
 - These results have been published: M4 runs at 1,589 tok/s per chip on Ascend 950DT (100 tok/s per user). V4.1-Flash runs at 23,910 tok/s per chip on 64 NVIDIA GPUs that only decode (187 tok/s per user, context of 131K). Context length and setup differ, so the figures cannot be compared directly.
 - **One simulation also says that HBF does not win for models that fit into HBM.** [QuettaSim](https://arxiv.org/abs/2612.15798) attached four 512 GB HBF stacks (6.1 or 12.3 TB/s in all) to a Rubin and used them only for weights. With Qwen3.8-Flash-Next, V4.1-Flash and GLM-5.3, this gave fewer tokens per dollar than HBM alone. It did not cover models like M4 that do not fit into HBM.
 - The values of B300 and Rubin are from [arXiv 2609.26829](https://arxiv.org/abs/2609.26829). For Jalapeño the original could not be opened, so its values were confirmed only through excerpts of articles in the search results.

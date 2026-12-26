@@ -57,6 +57,7 @@ def ppa():
     o.append(f'<div class="pr sum"><div class="pb"><strong>Base die, 16 channels</strong></div><div data-l="Clock"><span><em>as its slowest channel</em></span></div><div data-l="Area"><span>{d["cell_um2"] / 1e6:.1f} <em>+ {d["memory_um2"] / 1e6:.1f}</em> of {d["die_um2"] / 1e6:.0f}</span></div><div data-l="Power"><span>{d["mw"] / 1e3:.1f} W <em>+ {d["mem_mw"] / 1e3:.1f} W</em></span></div></div>')
     new = [o for o in ST if o["stage"] == "accepted" and any(r["block"] == o["key"] and r["state"] != "layout" for r in rows)]      # finished after this table was made
     late = "".join(f' {NAMES[o["key"]]} ({o["key"]}) stand here with their estimate; their layout is finished since and reaches {o["sign"]["fmax_mhz_TT"]:,.0f} and {o["sign"]["fmax_mhz_SS"]:,.0f} MHz.' for o in new)
+    late += "".join(f' {NAMES[o["key"]]} ({o["key"]}) stand here with the estimate from before their routing; the routed layout is not accepted yet.' for o in ST if o["stage"] == "routed" and any(r["block"] == o["key"] and r["state"] != "layout" for r in rows))
     q = Q["clock tree"]; pc = lambda k, i: f'{100 * q[k][i]:.0f}'
     return f"""<section class="w fig"><h2>Clock, area and power of every block</h2>
 <p>The aim is 1,000 MHz. The slowest part today is the wiring between the blocks of a channel: {P["mhz_typical"]:,.0f} MHz under typical conditions and {P["mhz_slow"]:,.0f} under slow ones in this estimate; a later trial with the real pins of all nine blocks gives 795 and 538. Until the evening of 25 December it was the circuit around the page buffers, with 444 MHz; a planned clock tree has doubled that.{late} Blocks without a routed layout are estimated, calibrated on {q["mhz"]["blocks"]} routed ones. Once the clock tree is placed, half of these estimates are within {pc("mhz", "error_median")} % of the final clock and {pc("mw", "error_median")} % of the final power; the worst were off by {pc("mhz", "error_worst")} and {pc("mw", "error_worst")} %.</p>
@@ -81,7 +82,7 @@ def card(o):
 def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
 groups = list(dict.fromkeys(o["group"] for o in ST))
 CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
-<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {(k := count("routing") + count("global routing"))} {"is" if k == 1 else "are"} part of the way through {"its" if k == 1 else "their"} routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
 {overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, the SwiGLU lanes and the sums over the experts, and, outside this strip, the FP8 row.")}
@@ -150,7 +151,7 @@ footer{{color:var(--soft);font-size:15px;padding:22px 0 50px}}footer p{{max-widt
 <div class="h"><div>Block</div>{"".join(f"<div>{e(c)}</div>" for c, _ in COLS)}<div class="n" style="color:inherit;font-size:14px">What is open</div></div>
 {"".join(rows)}</div><div class="w">
 <footer><p>Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it.</p>
-<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions most finished blocks reach 690 to 870 MHz; only the command unit, the sideband registers and the keeper of the link stay above 1,000.</p></footer></div></main>{SCRIPT}</body></html>"""
+<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions most finished blocks reach 669 to 870 MHz; only the command unit, the sideband registers and the keeper of the link stay above 1,000.</p></footer></div></main>{SCRIPT}</body></html>"""
 open("index.html", "w").write(page)
 SY = {"ok": "●", "go": "◐", "no": "○", "bad": "✕", "off": "–"}
 def cell(x, w, words=True): return ((SY[x[0]] + (" " + x[1] if words else "")) if x else "").ljust(w)
@@ -166,7 +167,7 @@ def md(x): return f"{SY2[x[0]]} {x[1]}".strip() if x else ""
 SY2 = {"ok": "🟢", "go": "🟡", "no": "⚪", "bad": "🔴", "off": "➖"}
 m = ["# State of every block", "", f"From the package down to the hard macros. State of {TIME}. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside", "",
      "Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;",
-     "under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.", "",
+     "under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.", "",
      "| Block | Module | RTL | Tests | Planted faults found | Layout, 7 nm | What is open |", "|---|---|---|---|---|---|---|"]
 for lv, name, mod, rtl, tests, faults, lay, note in B:
     n = f"**{name}**" if lv < 3 else name

@@ -96,6 +96,7 @@ def bench(path, words):
             seen["files"], there = files, modules_in(files)
             seen["modules"] = sorted(set(bound()) & there)
             o["sources"] = files + [without(there, Path(o["build_dir"])), BIND]
+            o["build_args"] = [*o.get("build_args", []), "-Wno-MULTIDRIVEN", "-Wno-SYNCASYNCNET"]      # only the assertions need these two
             return build(**o)
 
         def test_with(**o):

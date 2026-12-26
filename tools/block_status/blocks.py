@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 06:10 UTC"
+TIME = "26 December 2026, 07:38 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -26,9 +26,9 @@ B = [
  (5, "Data, encoder, command arbiter", "hbf_dat", ok("frozen"), ok("8 of 8"), N, go("one of two"), "The only part that talks to the flash dies, hbf_cmd, is accepted with 1.83 GHz. Data and encoder: 98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter"),
  (4, "Block management", "hbf_blk", ok("frozen"), ok("28 of 28"), go("73 of 73, earlier version"), ok("1.09 GHz"), "Accepted: 30,293 cells and 15 memories"),
  (4, "Registers and error log", "hbf_csr hbf_log", ok("frozen"), ok("63 of 63"), go("117 of 117, earlier version"), ok("1.20 GHz"), "Accepted, one layout together with heat control (hbf_mgt): 795 MHz under slow conditions. Routed by another agent; 54 straps of its supply grid ended too early and have been made longer"),
- (4, "Heat control", "hbf_therm", ok("frozen"), ok("8 of 8"), N, ok("with registers"), "With a model of the stack it settles at 84.5 °C"),
- (4, "Start-up and saved tables", "hbf_boot", ok("frozen"), go("22 to repeat"), go("76 to run"), go("clock tree"), "First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. 1.00 GHz in the estimate"),
- (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("roughly routed"), "Tested inside the channel, 982 MHz in the estimate"),
+ (4, "Heat control", "hbf_therm", ok("frozen"), ok("10 of 10"), ok("37 of 37"), ok("with registers"), "With a model of the stack it settles at 84.5 °C"),
+ (4, "Start-up and saved tables", "hbf_boot", ok("frozen"), go("22 to repeat"), go("64 to run"), ok("1.01 GHz"), "First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. Layout accepted, routed by another agent: 669 MHz under slow conditions"),
+ (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("routed"), "Tested inside the channel. Routed by another agent without a routing violation, but not accepted: for 1 GHz, signals at its pins come up to 214 ps too late, and under slow conditions others come 53 ps too early"),
  (3, "UCIe PHY ×16", "", off("put aside"), N, N, off("put aside"), "Put aside for now; a model takes its place"),
  (3, "Test port, self test, spare connections", "", no("round two"), N, N, N, "Not started"),
 

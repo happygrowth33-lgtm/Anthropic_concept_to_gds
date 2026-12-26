@@ -24,7 +24,7 @@ short = "SK hynix HyPAIC"
 name = "SK hynix HyPAIC paper"
 url = "https://arxiv.org/abs/2611.04144"
 read = "full text"
-gave = "tR 3 µs, 64 planes per channel, 20 pJ/bit for reads (assumptions of the authors)"
+gave = "tR 3 µs, 64 planes per channel, 1 TB/s and 160 W for a whole HBF stack (assumptions of the authors)"
 
 [[source]]
 id = "hbfound"
@@ -102,7 +102,7 @@ id = "flashaccel"
 name = "FlashAccel"
 url = "https://arxiv.org/abs/2607.10186"
 read = "full text"
-gave = "HBF plane of 1.43 mm², 12 mm² of TSVs per die (assumptions of the authors); 75 µs to program a page and 4 µs to read one, taken from a published chip with 1 bit per cell"
+gave = "HBF plane of 1.43 mm², 12 mm² of TSVs per die (assumptions of the authors); 75 µs to program a page and 4 µs to read one, taken from a published chip with 1 bit per cell; 8 pJ per bit read, measured on another flash prototype"
 
 [[source]]
 id = "heat"
@@ -828,7 +828,7 @@ short = "0.6 TB/s for hours"
 name = "The speed for hours stands beside the peak speed everywhere"
 by = "design"
 at = "2026-12-25T17:58:00Z"
-effect = "Two programs with different methods agree on what a stack of 16 dies bears for hours, with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
+effect = "The speed that a stack of 16 dies bears for hours is calculated with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. A separate program gets the same speed from the same inputs. With its own, less favorable ones, it gets only {{heat_third:.2f}} TB/s instead of {{heat_middle:.2f}} (every input at its middle value). Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
 before = "0.94 TB/s, converted from a published curve with cooler water and a base die that takes less power"
 after = "{{heat_limit_own:.1f}} TB/s with 16 dies ({{heat_limit_own.low}} to {{heat_limit_own.high}}), {{heat_limit_8:.1f}} with 8 ({{heat_limit_8.low}} to {{heat_limit_8.high}})"
 moved = ["heat_limit", "heat_limit_own"]
@@ -865,8 +865,8 @@ open = "For the user to decide"
 
 [[decision]]
 id = "o_hot105"
-short = "Flash up to 105 °C?"
-name = "May the hottest flash get up to 105 °C?"
+short = "Chips up to 105 °C?"
+name = "May the chips get up to 105 °C?"
 by = "user"
 at = "2026-12-25T18:35:00Z"
 effect = "Then {{heat_limit_105:.1f}} TB/s instead of {{heat_limit_own:.1f}} would be possible for hours: {{chain_105_m4}} tok/s per user instead of {{chain_last_m4:.1f}} with M4, {{chain_105_ds}} instead of {{chain_last_ds}} with V4.1-Flash. The specification lets the chips go that far, but promises that data last only for 85 °C. The hottest pages would have to be written again about every 5 hours (converted, not measured)"
@@ -1053,6 +1053,11 @@ origin = "More than what a ring of half a layer can bridge"
 id = "small"
 name = "single reads of 64 bytes"
 origin = "Specification 5.3.1, rule 1, names them as a normal way to read"
+
+[[load]]
+id = "hot105"
+name = "chips up to 105 °C"
+origin = "model/heat.py: liquid of 35 °C, 8 pJ per bit read, the base die at 105 °C and the hottest flash at about 102 °C"
 
 [[load]]
 id = "hot"
@@ -1283,11 +1288,11 @@ id = "cool"
 short = "Full speed for hours"
 name = "An HBF stack is read at 3.07 TB/s for hours"
 why = "At full speed, the reads heat the flash of a stack with 197 W (8 pJ per bit). The specification promises that data last for 24 hours at 85 °C"
-formula = "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: {{heat_limit_own:.1f}} TB/s ({{heat_limit_own.low}} to {{heat_limit_own.high}}). Calculated with two programs that agree; nobody has measured it"
+formula = "Speed at which the hottest flash of a stack of 16 dies has 85 °C, with liquid of 35 °C and the heat of our own base die: {{heat_limit_own:.1f}} TB/s ({{heat_limit_own.low}} to {{heat_limit_own.high}}). Calculated, nobody has measured it. A separate program gets the same speed from the same inputs, but less with its own ones"
 target = 3.072
 aim = "at least"
 unit = "TB/s"
-derived_from = ["heat", "skh_hypaic"]
+derived_from = ["ocp", "heat", "flashaccel"]
 changed_by = ["real_nand", "d_heat"]
 waits_for = ["d_package", "o_hot105"]
 satisfied_by = ["nand", "package"]
@@ -1560,6 +1565,12 @@ files = ["results/hbf_die_stack.json"]
 id = "v_heat"
 name = "Heat of the stack"
 files = ["results/heat.json"]
+
+[[verification]]
+id = "v_heat_3d"
+name = "Heat of the stack, separate program with inputs of its own"
+short = "Heat, separate program"
+files = ["results/heat_3d.json"]
 
 [[verification]]
 id = "v_96"
@@ -2474,7 +2485,7 @@ evidence = ["v_heat"]
 
 [[metric]]
 id = "heat_limit_105"
-name = "The same with the hottest flash at 105 °C"
+name = "Read speed for hours with chips up to 105 °C (the hottest flash then has about 102 °C), the middle of 400 draws"
 unit = "TB/s"
 file = "results/heat.json"
 at = ["lasting_tbs"]
@@ -2487,7 +2498,7 @@ evidence = ["v_heat"]
 
 [[metric]]
 id = "heat_limit_8"
-name = "The same for a stack of 8 flash dies"
+name = "Read speed for hours at 85 °C of a stack of 8 flash dies, the middle of 400 draws"
 unit = "TB/s"
 file = "results/heat.json"
 at = ["lasting_tbs"]
@@ -2497,6 +2508,30 @@ tell = ["low", "high"]
 compares = ["cool"]
 why = "another package: eight stacks of 8 dies instead of four of 16"
 evidence = ["v_heat"]
+
+[[metric]]
+id = "heat_middle"
+name = "Read speed for hours of 16 dies at 85 °C if every input stands at its middle value"
+unit = "TB/s"
+file = "results/heat.json"
+at = ["lasting_tbs"]
+where = { entry = "16 dies" }
+field = "every_value_at_its_middle"
+compares = ["cool"]
+why = "the middle of the draws counts: there the uncertain values change together, and the unfavorable ends weigh more"
+evidence = ["v_heat"]
+
+[[metric]]
+id = "heat_third"
+name = "Read speed for hours of 16 dies at 85 °C from a separate program with inputs of its own, every input at its middle value"
+unit = "TB/s"
+file = "results/heat_3d.json"
+at = ["cases", "16 dies"]
+where = { entry = "85 C" }
+field = "tbs"
+compares = ["cool"]
+why = "with the inputs of model/heat.py it gives the same speed as that program; its own ones let less heat out between the dies and have warmer liquid"
+evidence = ["v_heat_3d"]
 
 [[metric]]
 id = "life"
@@ -3526,7 +3561,7 @@ evidence = ["v_step"]
 
 [[metric]]
 id = "chain_105_m4"
-name = "M4 per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM"
+name = "M4 per user for hours with chips up to 105 °C, whole step in its real order, experts pinned in the free HBM"
 unit = "tok/s"
 file = "results/whole_step.json"
 where = { model = "minimax-m4", ctx = 294, case = "105 C, pinned experts" }
@@ -3534,12 +3569,12 @@ field = "tok_s_user"
 tell = ["heat_tbs", "requests"]
 compares = ["cool"]
 why = "the specification promises data only for 85 °C"
-under = ["n2", "hot", "ctx294"]
+under = ["n2", "hot105", "ctx294"]
 evidence = ["v_step"]
 
 [[metric]]
 id = "chain_105_ds"
-name = "V4.1-Flash per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM"
+name = "V4.1-Flash per user for hours with chips up to 105 °C, whole step in its real order, experts pinned in the free HBM"
 unit = "tok/s"
 file = "results/whole_step.json"
 where = { model = "deepseek-v4.1-flash", ctx = 294, case = "105 C, pinned experts" }
@@ -3547,7 +3582,7 @@ field = "tok_s_user"
 tell = ["heat_tbs", "requests"]
 compares = ["cool"]
 why = "the specification promises data only for 85 °C"
-under = ["n2", "hot", "ctx294"]
+under = ["n2", "hot105", "ctx294"]
 evidence = ["v_step"]
 
 [[metric]]

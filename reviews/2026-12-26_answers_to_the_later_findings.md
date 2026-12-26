@@ -15,6 +15,8 @@ On 26 December, seven checkers compared every finding with the circuits of commi
 
 "Right" also stands where only a part of a finding holds; the text then says which part. "Planted" means that the old fault was put back and the test named had to find it. Where the text counts the 15 accepted layouts, it means those of 05:20 UTC on 26 December; `hbf_mgt` and `npu_disp` were accepted after them ([layout_state.md](../docs/layout_state.md)). The complete answers with every command, and the tests that show the two open faults of the circuits, are in [later_findings](later_findings/README.md).
 
+The planted faults (993) and the tests (381) are counted at the time of this check, too. Since then the heat control has got 25 planted faults and two tests more, and all its 37 faults have been tried on today's circuits and found. So there are 1,018 planted faults today: 198 have a verdict on today's circuits, 392 one on an earlier version and 428 none. Of 383 tests, 157 are named by no statement.
+
 ## What is still open, the most important first
 
 | Point | What it means | What would settle it |

@@ -2,7 +2,7 @@
 
 Written by rules/gen.py from rules/*.toml. Changes belong there, not here. `rules/matrix.md` shows who keeps them.
 
-241 rules: 78 numbers, 93 tables of codes and registers, 9 ranges of parameters, 26 properties, 35 bounds of measured values. `l.` is a line of the text version of the specification, a decision stands in `docs/design/hbf_die_errata.md`.
+245 rules: 78 numbers, 93 tables of codes and registers, 9 ranges of parameters, 26 properties, 39 bounds of measured values. `l.` is a line of the text version of the specification, a decision stands in `docs/design/hbf_die_errata.md`.
 
 ## HBF base die
 
@@ -36,7 +36,7 @@ Written by rules/gen.py from rules/*.toml. Changes belong there, not here. `rule
 | `nand_reset_time` | 10,000 ns | The core dies are ready 10 us after a RESET command (assumption). | plan, core die pins: 100 us after power-up, 10 us later |
 | `read_limit` | 500,000 reads | After 500,000 reads a block should be written again. | decision, registers of this product (RDLIM); l. 2336-2339 |
 | `rated_cycles` | 50,000 cycles | A block stands 50,000 programs and erases. | decision R2; table 33, l. 4621-4626: product specific |
-| `read_energy` | 8 pJ/bit | Reading takes 8 pJ per bit. | assumption: arXiv 2607.10186, published range 6.1 to 20 |
+| `read_energy` | 8 pJ/bit | Reading takes 8 pJ per bit. | assumption: measured on another flash prototype (arXiv 2607.10186); other papers use 3 to 30 |
 | `heat_rate` | 0.6 TB/s | For hours a stack of 16 dies may be read at 0.6 TB/s: the hottest place of its flash then has 85 C, with liquid of 35 C and 8 pJ per bit. | model/heat.py: the middle of 400 draws, 0.47 to 0.79; nobody has measured it; decision d_heat |
 | `ecc_corrects` | 6 | The code corrects up to 6 wrong cells in the code word of 64 bytes. | table 33, l. 4617: UBER 1e-16; plan, error correction |
 | `ecc_word_cells` | 576 | A code word takes 576 cells: 512 of data, 60 of the code, 1 parity, 3 that are 0. | plan, error correction |
@@ -462,6 +462,8 @@ Written by rules/gen.py from rules/*.toml. Changes belong there, not here. `rule
 | `planted_faults_channel` | The bench of the whole channel finds every fault that was planted where its blocks meet. | exactly `planted` of the same row | `results/hbf_top_bugs.json` | plan, tests: every planted fault has to be found |
 | `planted_faults_die` | The bench of the base die finds every fault that was planted in it. | exactly `planted` of the same row | `results/hbf_die_bugs.json` | plan, tests: every planted fault has to be found |
 | `planted_faults_boot` | The bench of the start finds every fault that was planted in it. | at least 1 | `results/hbf_boot_mutants.json` | plan, tests: every planted fault has to be found |
+| `planted_faults_heat` | The bench of the heat control finds every fault that was planted in it. | at least 1 | `results/hbf_boot_mutants.json` | plan, tests: every planted fault has to be found |
+| `levels_in_one_block` | All read levels that the base die tries for one reading of a page are sensed in the same block, also while the page is being rewritten to another one; only then does 0x4 mean that the page cannot be corrected. | tests only |  | 5.4.1, l. 2335; 5.5, l. 2380; later finding NEW-RD-1 of the outside review |
 
 ## UCIe link
 
@@ -538,6 +540,8 @@ Written by rules/gen.py from rules/*.toml. Changes belong there, not here. `rule
 | `planted_faults_vector` | The bench of the vector tile finds every fault that was planted in it. | exactly `planted` of the same row | `results/vec_bugs.json` | every planted fault has to be found |
 | `steps_in_documents` | The documents repeat the tokens per second that the model of a whole step has stored. | tok/s | `results/whole_step.json` | model/whole_step.py, 294,000 tokens |
 | `heat_in_documents` | The documents repeat the speeds for hours that model/heat.py has stored. | TB/s | `results/heat.json` | model/heat.py |
+| `heat_3d_in_documents` | The documents repeat the speeds for hours that model/heat_3d.py has stored. | TB/s | `results/heat_3d.json` | model/heat_3d.py |
+| `lanes_end_after_a_lost_link` | When the link of a channel is lost, every page that a read lane has ordered ends as lost, and the lane takes new orders as soon as the link is up again. | tests only |  | docs/design/round2.md, point 23: every wait of one side for the other has a limit or a bit that the host can read |
 
 ## Where we leave the specification
 

@@ -45,7 +45,7 @@ HBM_GB, HBM_TBS = 36.0, 2.4              # HBM4 12-high; 2.4 TB/s is Rubin's 19.
 HBM_USE = 0.95                           # share of HBM that experts may fill up to (assumed)
 
 # --------------------------------------------------------------------- energy
-PJ_HBF = 8.0                             # pJ per bit read, stacked flash prototype (2607.10186); published range 6.1 to 20
+PJ_HBF = 8.0                             # pJ per bit read, measured on another flash chip (2607.10186); other papers use 3 to 30 (docs/heat.md)
 PJ_UCIE = 0.3                            # pJ per bit, UCIe-A target at 32 GT/s (2510.06513)
 PJ_HBM_PHY = 0.9                         # pJ per bit, compute-die side of the HBM interface, HBM3 implementation (2510.06513)
 HBM_PC = 64                              # pseudo-channels of an HBM4 stack; the power of the DRAM itself is package_model.HBM

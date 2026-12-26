@@ -36,7 +36,8 @@ module tb_hbf_therm
     output logic [15:0]             share_min, share_max,
     output logic                    he_valid,
     output event_t                  he_event,
-    output logic [31:0]             temp_mc, temp_min, temp_max,    // since ev_clear
+    output logic [31:0]             temp_mc, temp_min, temp_max,    // the last two since `clear`
+    output logic [31:0]             hot_n,                          // cycles above 85 C since then
     output logic [63:0]             pages_m,                        // pages read by all channels since then, 1/1000
     input  wire                     clear
 );
@@ -63,11 +64,11 @@ module tb_hbf_therm
     end
 
     real t, pages, lo, hi, w, dt, gap_ns;
-    int  n;
+    int  n, hot;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             t = real'(cfg_start_mc) / 1000.0;
-            n = 0; pages = 0.0; lo = t; hi = t;
+            n = 0; pages = 0.0; lo = t; hi = t; hot = 0;
             tj <= tj_in;
         end else if (!cfg_plant) tj <= tj_in;
         else begin
@@ -81,8 +82,9 @@ module tb_hbf_therm
             end
             t += dt * (w - (t - real'(cfg_cool_mc) / 1000.0) / (real'(cfg_res_uk) * 1.0e-6)) / (real'(cfg_cap_uj) * 1.0e-6);
             if (clear) begin
-                pages = 0.0; lo = t; hi = t;
+                pages = 0.0; lo = t; hi = t; hot = 0;
             end
+            if (t > 85.0) hot = hot + 1;
             if (t < lo) lo = t;
             if (t > hi) hi = t;
             n = n + 1;
@@ -96,6 +98,7 @@ module tb_hbf_therm
         temp_min <= 32'($rtoi(lo * 1000.0));
         temp_max <= 32'($rtoi(hi * 1000.0));
         pages_m  <= 64'(longint'(pages * 1000.0));
+        hot_n    <= 32'(hot);
     end
 
     /* verilator lint_off SYNCASYNCNET */

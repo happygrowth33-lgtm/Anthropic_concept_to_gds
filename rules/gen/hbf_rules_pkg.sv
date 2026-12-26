@@ -53,7 +53,7 @@ package hbf_rules_pkg;
     localparam int READ_LIMIT = 500000;
     // A block stands 50,000 programs and erases. [decision R2; table 33, l. 4621-4626: product specific]
     localparam int RATED_CYCLES = 50000;
-    // Reading takes 8 pJ per bit. [assumption: arXiv 2607.10186, published range 6.1 to 20]
+    // Reading takes 8 pJ per bit. [assumption: measured on another flash prototype (arXiv 2607.10186); other papers use 3 to 30]
     localparam int READ_ENERGY = 8;
     // HEAT_RATE = 0.6 TB/s: not a whole number, only in hbf_rules.py. For hours a stack of 16 dies may be read at 0.6 TB/s: the hottest place of its
     // flash then has 85 C, with liquid of 35 C and 8 pJ per bit. [model/heat.py: the middle of 400 draws, 0.47 to 0.79; nobody has measured it;

@@ -29,9 +29,11 @@ STACK = {
     "static_w": (25.8, "W, always there, as heat of the flash: base die at rest and the compute die beside it", NODE),
     "read_pj_bit": (12.75, "pJ per bit read, as heat of the flash: 8 in the flash, the rest base die, link and wires", NODE),
     "res_k_w": (0.57, "K/W. With it the middle of the 400 draws comes out, 0.61 TB/s at 85 C", NODE),
-    "cap_j_k": (0.214, "J/K. With it 85 C are reached after 28.7 ms at full speed from the state without reads", NODE),
+    "cap_j_k": (0.214, "J/K. With it and 0.507 K/W (every value at its middle), 85 C are reached after 28.7 ms at full speed from the state without reads; "
+                       "with the 0.57 K/W above after 26.9 ms", NODE),
 }
-# The registers of the control, TTTEMP, THCFG, THPER, THGAP and WRCFG: the values after a reset. name: (value, unit and reason)
+# The registers of the control, TTTEMP, THCFG, THPER, THGAP and WRCFG: the values after a reset, which test_hbf_therm.py compares with hbf_csr_pkg.sv.
+# name: (value, unit and reason)
 REGS = {
     "rtt": (80, "C"),
     "ltt": (84, "C: the control settles 0.5 C above it, and data are promised for a day only up to 85 C"),
@@ -42,7 +44,7 @@ REGS = {
     "period": (100, "us"),
     "gap_min": (21, "ns between two pages of a channel, 195 GB/s"),
     "gap_max": (2048, "ns"),
-    "max_prog": (64, "planes"),
+    "max_prog": (128, "planes of a channel that may program at a time"),
 }
 EIGHT = dict(dies=8, static_w=13.7, read_pj_bit=12.48, cap_j_k=0.386)
 CASES = {                                               # what differs from the tables above; the first one of each height is the base case

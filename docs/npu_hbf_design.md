@@ -7,7 +7,7 @@ Updated 2026-12-25. `ontology/` links every value to its source and its evidence
 ## 1. Conclusion
 
 - **The circuit keeps up with 3.07 TB/s per stack, but heat stops it after 29 ms.** One HBF channel reads 192.0 GB/s in RTL simulation, and a stack has 16 channels. The conditions are a flash that reads a page in 2 µs, at least 94 planes per channel, circuits at 1 GHz, and a flash that is still cool. At this speed, the hottest place of a stack with 16 dies reaches 85 °C after 29 ms. One step of MiniMax M4 takes 139 ms.
-- **For hours, such a stack can be read at about 0.6 TB/s** (0.47 to 0.79), a fifth of the peak. This is calculated with two programs that agree; nobody has published a measurement ([heat.md](heat.md)). Earlier versions of this document said 0.94.
+- **For hours, such a stack can be read at about 0.6 TB/s** (0.47 to 0.79), a fifth of the peak. This is calculated with 8 pJ per bit read; nobody has published a measurement. A separate program gets the same speed from the same inputs, but less with its own ones: 0.31 TB/s (0.07 to 0.50, [heat.md](heat.md)). Earlier versions of this document said 0.94.
 - **Stacks of 8 dies bring most of the speed back for M4.** They can be read at 1.2 TB/s each (0.91 to 1.49). Eight of them hold the same 2 TiB as four stacks of 16 dies and give 9.6 TB/s per package instead of 2.4. The price: only four HBM4 stacks have a place beside them, the interposer grows by a tenth, and the flash wears out faster (section 10).
 - **A model that fits into HBM keeps most of its experts there.** With 280 of the 384 experts of every layer in HBM, V4.1-Flash loses only a tenth of its speed to heat.
 
@@ -187,7 +187,7 @@ The base configuration is a 2.5D package with 2 compute dies, 8 HBM4 stacks (288
 
 | Item | M4 | V4.1-Flash | Basis |
 |---|---|---|---|
-| HBF reads | 732 W | 680 W | 8 pJ/bit ([2607.10186](https://arxiv.org/abs/2607.10186)). Published values: 6.1 to 20 |
+| HBF reads | 732 W | 680 W | 8 pJ/bit ([2607.10186](https://arxiv.org/abs/2607.10186)), measured on another flash chip. Other papers use 3 to 30 ([heat.md](heat.md)) |
 | UCIe | 28 W | 26 W | 0.3 pJ/bit ([2510.06513](https://arxiv.org/abs/2510.06513)) |
 | HBM4 | 398 W | 369 W | Calculated from the commands counted in the controller test: writes 2.9, reads 4.2 to 5.0 pJ/bit, 8.4 W per stack at rest. Compute die side: 0.9 pJ/bit |
 | FP4 units | 66 W | 69 W | 7 nm place and route. Includes the power of idle rows |
@@ -250,7 +250,7 @@ The on-die network and the control processors of the compute die are not started
 
 - **What is a circuit and what is a model.** In the runs that gave the speeds of the NPU, everything from the read lanes to the FP4 tiles is the circuit. One behavioral model stands for the whole flash side, link included (`tb/hbf_ch_model.sv`), another one for HBM. The read path of the base die has been run as a circuit, with the NPU's read lanes at its ports and a model only for the NAND: 192.0 GB/s per channel at a tR of 2 µs, 174.6 GB/s at 3 µs (`results/hbf_read_bandwidth.json`).
 - **A whole step is calculated.** The model of one channel agrees with all 113 RTL runs within 2.2 %, 0.3 % on average (`model/package_model.py --check`). `model/whole_step.py` builds a step from it, with all work in its real order: attention, routing, HBM, and what lies between two steps. No simulation of a whole step stands beside it.
-- **Heat is calculated twice.** Two programs with different methods, written separately, give the same speed for hours (`model/heat.py`). Nothing is measured.
+- **Heat is calculated three times.** `model/heat.py` contains two methods, which agree for a stack that stands alone. A separate program for the whole package ([model/heat_3d.py](../model/heat_3d.py)) gives the same speed with the same inputs. With its own, less favorable inputs, it gives 0.35 TB/s instead of 0.71, with every value at its middle ([heat.md](heat.md)). Section 1 names the middle of random draws instead, 0.31 and 0.6. Nothing is measured.
 - **References of our own.** Every block is compared with a reference that shares no code with the circuit, in most cases written in Python and bit for bit. The tests are written with cocotb and run on Verilator.
 - **Random traffic.** Each block runs with several seeds, with stalls in random places, reads that fail, flits that get lost, and resets in the middle of the work.
 - **Real sizes.** The experts of nine models ran through the weight path at their real size, with random numbers as weights. Every result was exactly right (section 11).
@@ -405,6 +405,7 @@ All of this is calculated, and none of it is built. The studies behind the plan 
 | OpenAI Jalapeño (search excerpt) | 3.4 PF | 13.4 PF | 216 GB, 15.4 TB/s | – |
 
 - This design has less compute than a B300 and more than 7 times its memory capacity. Its place is to run a model of 1.5 TB in a single package.
+- Its 12.3 TB/s of HBF hold only while the flash is cool. For hours, heat allows about 2.4 TB/s (calculated, [heat.md](heat.md)).
 - These results have been published: M4 runs at 1,589 tok/s per chip on Ascend 950DT (100 tok/s per user). V4.1-Flash runs at 23,910 tok/s per chip on 64 NVIDIA GPUs that only decode (187 tok/s per user, context of 131K). Context length and setup differ, so the figures cannot be compared directly.
 - **One simulation also says that HBF does not win for models that fit into HBM.** [QuettaSim](https://arxiv.org/abs/2612.15798) attached four 512 GB HBF stacks (6.1 or 12.3 TB/s in all) to a Rubin and used them only for weights. With Qwen3.8-Flash-Next, V4.1-Flash and GLM-5.3, this gave fewer tokens per dollar than HBM alone. It did not cover models like M4 that do not fit into HBM.
 - The values of B300 and Rubin are from [arXiv 2609.26829](https://arxiv.org/abs/2609.26829). For Jalapeño the original could not be opened, so its values were confirmed only through excerpts of articles in the search results.

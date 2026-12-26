@@ -99,16 +99,21 @@ for key, short in (("16", "hot"), ("8", "low8"), ("16w", "warm")):
 change, times = heat["section"], heat["time"]
 F |= {"heat.draws": heat["draws"]["16 dies"]["draws"], "heat.ms": f"{times['16 dies, 3.072 TB/s, from rest']:.0f}", "heat.ms_cold": f"{times['16 dies, 3.072 TB/s, from the liquid temperature']:.0f}",
       "heat.ms8": f"{times['8 dies, 1.536 TB/s, from rest']:.0f}", "heat.hours": f"{heat['cells']['1.05 TB/s']['hours']:.0f}",
-      "heat.rest_w": f"{heat['ladder']['base_die_w']['rest']:.1f}", "heat.per_tbs": f"{heat['ladder']['base_die_w']['per_tbs']:.1f}",
-      "heat.8.half": f"{heat['eight']['the same, channels 0 to 7 of figure 37']['tbs']:.2f}", "heat.hbm": f"{min(heat['hbm'].values()):.0f} to {max(heat['hbm'].values()):.0f}",
+      **{f"heat.wide.{k}": f"{heat['draws']['16 dies, energy of a read drawn as well'][q]:.2f}" for k, q in dict(low="10 %", high="90 %").items()},
+      "heat.base_w": f"{heat['ladder']['base_die_w']['at_3_072']:.0f}", "heat.rest_w": f"{heat['ladder']['base_die_w']['rest']:.1f}", "heat.per_tbs": f"{heat['ladder']['base_die_w']['per_tbs']:.1f}",
+      "heat.8.spread": f"{heat['eight']['8 stacks of 8 dies, two channels in each group']['tbs']:.2f}", "heat.8.half": f"{heat['eight']['the same, channels 0 to 7 of figure 37']['tbs']:.2f}", "heat.hbm": f"{min(heat['hbm'].values()):.0f} to {max(heat['hbm'].values()):.0f}",
       "heat.rest_gain": f"{100 * (change['rest heat halved']['tbs'] / change['base: compute die beside it, gap 0.5 mm']['tbs'] - 1):.0f}"}
-CHANGE = [("2.4 pJ/bit", "2.4 pJ per bit read instead of 8"), ("20 pJ/bit", "20 pJ per bit read, from slides of SK hynix that a paper cites"),
+third = load("heat_3d")                                                                       # a calculation of its own, values of 85 C
+F |= {f"third.{k}": f"{third['cases'][n]['85 C']['tbs']:.2f}" for k, n in {"16": "16 dies", "8": "8 dies", "even": "16 dies, heat of the base die spread evenly over it", "same": "16 dies, inputs of model/heat.py",
+      "ours": "16 dies, that liquid and 9.9 mm2K/W from die to die, as in model/heat.py"}.items()}
+F |= {f"third.{k}": f"{third['draws']['85 C'][q]:.2f}" for k, q in dict(low="10 %", half="50 %", high="90 %").items()}
+CHANGE = [("2.4 pJ/bit", "2.4 pJ per bit read instead of 8"), ("20 pJ/bit", "20 pJ per bit read, as some papers assume"),
           ("copper-to-copper bonds", "Dies bonded copper to copper instead of with micro-bumps"), ("film 2.6", "Word lines and wiring that conduct heat twice as well"),
           ("film of 218 word lines, 8.9", "218 word lines instead of 128"), ("layer 61.8 (HBFSim)", "Resistance of a flash die as in [another published model](https://arxiv.org/abs/2609.09800), six times ours"),
           ("rest heat halved", "Base die takes half as much power at rest"), ("memories as in our layouts, 5.7 W", "Memories of the base die as in our own layouts, not as published"),
           ("strips spread", "Channel circuits spread over the whole base die"), ("no silicon under the gap", "No silicon under the gap between stack and compute die"),
           ("plate 10", "Best published cold plate"), ("plate 85 (11,700 W/m2K)", "Weak cold plate"), ("liquid 30 C", "Liquid of 30 °C at the stack instead of 35"), ("liquid 45 C", "Liquid of 45 °C"),
-          ("limit 95 C", "Hottest flash at 95 °C instead of 85"), ("limit 105 C, also for the base die", "Hottest place at 105 °C"),
+          ("limit 95 C", "Hottest flash at 95 °C instead of 85"), ("limit 105 C, also for the base die", "Base die at 105 °C, hottest flash at about 102 °C"),
           ("all ends friendly", "All values at their friendly end"), ("all ends unfriendly", "All values at their unfriendly end")]
 F["table.heat"] = "\n".join(["| Change | TB/s |", "|---|---|"] + [f"| {text} | {change[name]['tbs']:.2f} |" for name, text in CHANGE])
 arxiv = lambda s: re.sub(r"\b(2\d{3}\.\d{5})\b", r"[\1](https://arxiv.org/abs/\1)", s)
@@ -188,7 +193,7 @@ b, c = both()
 strips = [pick(lay, block="noc_wire", variant=v) for v in ("L400", "L1000")]
 busy = [(d["power_busy_mw"] - d["power_idle_mw"]) * d["clock_ps"] / 1e3 for d in strips]      # at 1 GHz
 wire = (busy[1] - busy[0]) / (128 * 0.6)                                                      # 128 lines, 0.6 mm more of them
-why = dict(hbf=("HBF reads", "8 pJ/bit ([2607.10186](https://arxiv.org/abs/2607.10186)). Published values: 6.1 to 20"),
+why = dict(hbf=("HBF reads", "8 pJ/bit ([2607.10186](https://arxiv.org/abs/2607.10186)), measured on another flash chip. Other papers use 3 to 30 ([heat.md](heat.md))"),
            ucie=("UCIe", "0.3 pJ/bit ([2510.06513](https://arxiv.org/abs/2510.06513))"),
            hbm=("HBM4", f"Calculated from the commands counted in the controller test: writes {pm.HBM['pj_write']:.1f}, reads {pm.HBM['pj_read']:.1f} to {pm.HBM['pj_block']:.1f} pJ/bit, {64 * pm.HBM['rest_w']:.1f} W per stack at rest. Compute die side: 0.9 pJ/bit"),
            fp4=("FP4 units", "7 nm place and route. Includes the power of idle rows"), fp8=("FP8 units", "7 nm place and route. Includes the power of idle rows"),
