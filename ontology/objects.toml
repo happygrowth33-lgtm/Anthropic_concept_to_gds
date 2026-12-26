@@ -773,6 +773,16 @@ before = "Fixed circuits only; the firmware of the specification was a point for
 after = "Decided the same day, two engineers calculated it independently: no copy engine, it would save 0.18 % of the link, 0.35 % of the HBM ports and about 0.5 of 227 W per stack, and no time, because a program takes 75 us whoever brings the data. One small processor per stack, yes: for the sensors, new firmware, self test and one view over all channels; held in reset, the die is the die of today. It is being built and tested, nothing of it is finished; the unfinished files are on the branch work/cpu-mesh-dma"
 
 [[decision]]
+id = "d_retry"
+short = "The base die repeats failed reads"
+name = "A read that fails at the first level is repeated by the base die, not by the compute die"
+by = "design"
+at = "2026-12-26T11:15:00Z"
+effect = "The specification allows both (register RDCFG, bit RETRY_HOST), and no document had chosen. Both are equally fast in simulation: 219.3 and 219.4 GB/s per channel, 123.3 and 119.2 when 20 of 1,000 pages have moved. Only with the base die repeating does the proposed repair of the fault NEW-RD-1 work"
+before = "Open: the base die starts with this setting, the joined test benches had the other one"
+after = "The bit stays 0 as after a reset, and nobody writes it. Until NEW-RD-1 is repaired, the program reads a page that is reported as lost during a rewrite once more before it counts as lost"
+
+[[decision]]
 id = "d_full_sim"
 short = "Simulate the whole model"
 name = "Simulate the real models from the NPU to the flash, with the HBM model"

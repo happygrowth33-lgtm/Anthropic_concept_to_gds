@@ -884,6 +884,17 @@
    "type": "decision"
   },
   {
+   "id": "d_retry",
+   "short": "The base die repeats failed reads",
+   "name": "A read that fails at the first level is repeated by the base die, not by the compute die",
+   "by": "design",
+   "at": "2026-12-26T11:15:00Z",
+   "effect": "The specification allows both (register RDCFG, bit RETRY_HOST), and no document had chosen. Both are equally fast in simulation: 219.3 and 219.4 GB/s per channel, 123.3 and 119.2 when 20 of 1,000 pages have moved. Only with the base die repeating does the proposed repair of the fault NEW-RD-1 work",
+   "before": "Open: the base die starts with this setting, the joined test benches had the other one",
+   "after": "The bit stays 0 as after a reset, and nobody writes it. Until NEW-RD-1 is repaired, the program reads a page that is reported as lost during a rewrite once more before it counts as lost",
+   "type": "decision"
+  },
+  {
    "id": "d_full_sim",
    "short": "Simulate the whole model",
    "name": "Simulate the real models from the NPU to the flash, with the HBM model",
@@ -28840,7 +28851,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1199",
+     "place": "ontology/objects.toml:1209",
      "value": "384",
      "note": ""
     }
@@ -28928,7 +28939,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1214",
+     "place": "ontology/objects.toml:1224",
      "value": "256",
      "note": ""
     }
@@ -29242,7 +29253,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1373",
+     "place": "ontology/objects.toml:1383",
      "value": "2",
      "note": ""
     }
