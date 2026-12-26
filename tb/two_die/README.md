@@ -51,7 +51,7 @@ bench, in the form that `npu_host_wr` expects. From there on all is real: packin
 |---|---|---|---|---|
 | channels, `NCH` | 2 | 2 | 16 | in the base die the channels share the always-on part only; on the compute die the chains are 8 times shorter: `tb/engine` runs them with 16 |
 | planes, `PL_LG` | 4 | 7 | 7 | the lanes always count 32 planes each (`npu_flash_end` does not hand `BANK_LG` on). With 4 real ones they ask for more than two pages of a plane at a time; the base die lets them wait |
-| pages of a block, blocks of a plane | 16, 4 | 256, 4 | 1024, 64 | of the 35 address bits of a channel 22 are used in the small test, 29 in the speed test: a fault in the upper ones is not seen here |
+| pages of a block, blocks of a plane | 16, 4 | 256, 4 | 1024, 64 | of the 35 address bits of a channel 21 change in the small test and 27 in the speed test (the sizes would allow 22 and 29), and 21 and 20 of them are checked: a fault in the upper ones is not seen here |
 | spare blocks, `SPARES` | 2 | 1 | 4 | no block becomes bad here: `tb/hbf_boot`, `tb/hbf_blk` |
 | registers to the core dies, `STAGES` | 0 | 0 | 4 | 8 ns more for a page: `tb/hbf_die/run.py whole` |
 | limits of `hbf_rst`, `hbf_aon`, sideband | shorter | shorter | full | a limit ends only a wait for something that has got lost. The times after a lost link hold only if no message of the sideband gets lost |

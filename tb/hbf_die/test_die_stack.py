@@ -1,4 +1,5 @@
-"""All channels of the die together (run.py stack), with the real link core and adapter; flash channels and PHYs are stand-ins.
+"""All channels of the die together, with the real link core and adapter; flash channels and PHYs are stand-ins. At the NPU's side stands the
+open link core (run.py stack) or the compute die's own end of the link (run.py npu).
 
 Every channel has a clock of its own, up to 2 % off the nominal 1 GHz (500 or 250 MHz with LCLK), so its rate differs as much.
 """
@@ -48,6 +49,7 @@ async def test_stack(dut):
         d[os.environ["DIE_COMMAND"]] = {
             "sources": os.environ["DIE_SOURCES"], "test": "passed" if done else "not through",
             "clocks_GHz": [round(g, 3) for g in ghz], "data": "checked by the NPU ends", "flash_channels": "stand-in tb/hbf_die/channel_light.sv",
+            "link_end_of_the_NPU": "rtl/link/npu_host.sv" if "run.py npu " in os.environ["DIE_COMMAND"] else "rtl/link/hbf_link_host.sv, the open core",
             "phy": "tb/hbf_die/phy_model.sv, 8 cycles each way", "wanted_GB_s": {"channel": GRADE_RATE - 1, "sum": GRADE_RATE * die.n}, **out,
             "simulation": {"memory_MB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024, "minutes": round((time.time() - begun) / 60, 1)}}
         f.write_text(json.dumps(d, indent=1) + "\n")

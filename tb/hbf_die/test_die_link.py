@@ -14,6 +14,8 @@ from cocotb.triggers import Timer
 from host import (AON, BUCR, BUCSTS, CAUSE, GRADE_RATE, LCLK, LINK, REG_KEEP, REG_PLAY, RESET_KEY, SC_OK, SLOW, ST_ACTIVE, ST_ERROR, VPR,
                   Die)
 
+NPU_HOST = os.environ["DIE_COMMAND"].split("run.py ")[1].startswith("npu ")     # at the NPU's side stands the compute die's own end of the link
+
 
 async def registers(die, c):
     """A register of the channel on both ways."""
@@ -260,4 +262,8 @@ async def test_link_rate(dut):
     d[os.environ["DIE_COMMAND"]] = {"unit": f"GB/s per channel, {LCLK} MHz, 8 cycles each way in the PHYs unless said otherwise", **out}
     f.write_text(json.dumps(d, indent=1) + "\n")
     assert out["read pages, four ports"] >= GRADE_RATE, out
-    assert min(out["write pages, one port"], out["write single beats, one port"]) >= 14 / SLOW, out
+    # Writes: the buffers of the base die are chosen for 14 GB/s through one port, twice what the flash of a channel can program. The compute die's own end
+    # (run.py npu) brings 128 bits per cycle and port, one word for an address and four for a beat: 64 bytes in 5 cycles, a page in 257, and no more.
+    for name, beats in (("write pages, one port", 64), ("write single beats, one port", 1)):
+        most = 64 * beats / (1 + 4 * beats) if NPU_HOST else 64
+        assert out[name] >= min(14, 0.98 * most) / SLOW, f"{name}: {out}"

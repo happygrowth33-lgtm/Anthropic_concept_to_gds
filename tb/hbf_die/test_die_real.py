@@ -1,7 +1,7 @@
 """The die level with the real flash channel (run.py real): start, resets, heat and interrupt through all of the die.
 
-The core dies are the model tb/hbf_boot/nand_full.sv, delivered without data; only the link core is a stand-in. Every line that
-is read is compared with what was written; the pages are written in the order in which a flash takes them.
+The core dies are the model tb/hbf_boot/nand_full.sv, delivered without data; only the link core is a stand-in, with run.py whole not even that. Every line
+that is read is compared with what was written; the pages are written in the order in which a flash takes them. Channel 0 works, others run beside it.
 """
 import cocotb
 from cocotb.triggers import Timer
@@ -55,7 +55,7 @@ async def test_real_start(dut):
     assert st == BUSY, f"a flash command during the start: status {st}"
     t = await die.until(lambda: die.one("ready"), 2_000_000, "READY")
     dut._log.info(f"READY {t} ns after the link")
-    assert await die.aon(RUNS) == 1 and await die.aon(FATAL) == 0 and await die.aon(DIE) & 1
+    assert await die.aon(RUNS) == (1 << die.n) - 1 and await die.aon(FATAL) == 0 and await die.aon(DIE) & 1
     assert await die.rd(0, BUCSTS, mmio=1) == (SC_OK, 1) and await die.main_reg(0, 0, BUCSTS) == (0, 1)
     assert (await die.rd(0, STAT, mmio=1))[1] >> 10 & 7 == 1, "a new device"
     st, _ = await die.cmd(0, 0, 0)
@@ -96,7 +96,7 @@ async def test_real_resets(dut):
     await begin(die)
     await die.until(lambda: die.one("ready"), 2_000_000, "READY")
     await die.enable(0)
-    assert die.one("s_was_cold") == 1
+    assert die.get("s_was_cold", 0) == 1
     await filled(die, 48)
     for kind in (0, 1, 2):
         starts = die.get("s_starts", 0)
@@ -104,7 +104,7 @@ async def test_real_resets(dut):
         assert await die.aon(CAUSE) == 4 + kind and die.get("s_starts", 0) == starts + (kind == 2)
         assert die.one("ready"), "READY belongs to the stack and stays"
         if kind == 2:
-            assert await die.aon(KEPT) == 1 and not die.one("s_was_cold"), "the block tables were thrown away"
+            assert await die.aon(KEPT) == (1 << die.n) - 1 and not die.get("s_was_cold", 0), "the block tables were thrown away"
             await die.until(lambda: die.get("s_run", 0), 400_000, "the channel runs again")
             await die.enable(0)
         await readable(die, 60)
@@ -129,22 +129,22 @@ async def test_real_resets(dut):
     await die.restart()
     assert die.one("ready") and not die.one("s_was_cold") and await die.aon(CAUSE) == 1
     await readable(die, 60)
-    # figure 32: EN = 0, wait for the stop, supplies away; everything is there after the next start
-    v = (await die.rd(0, BUCC, mmio=1))[1]
-    assert (await die.wr(0, BUCC, v & ~1, mmio=1))[0] == SC_OK
-    await die.until(lambda: die.get("s_shst", 0) == 2, 2_000_000, "the channel stops")
+    # figure 32: EN = 0 in all channels, wait for the stop, supplies away; everything is there after the next start
+    v = await die.every(lambda c: die.rd(c, BUCC, mmio=1))
+    assert all(sc == SC_OK for sc, _ in await die.every(lambda c: die.wr(c, BUCC, v[c][1] & ~1, mmio=1)))
+    await die.until(lambda: all(die.get("s_shst", c) == 2 for c in die.all), 2_000_000, "the channels stop")
     await Timer(1, "us")
-    assert await die.aon(STOPPED) == 1
+    assert await die.aon(STOPPED) == (1 << die.n) - 1
     dut.resetbd_n.value = 0
     await Timer(1, "us")
     dut.vdd_ok.value = 0
     await Timer(2, "us")
     await die.volts_up()
     dut.resetbd_n.value = 1
-    await die.host_down(0)
-    await die.host_up(0)
-    await die.link_up(0)
-    assert die.one("s_was_cold") == 1
+    await die.every(die.host_down)
+    await die.every(die.host_up)
+    await die.every(die.link_up)
+    assert die.one("s_was_cold") == (1 << die.n) - 1
     await die.until(lambda: die.one("ready"), 2_000_000, "READY after the supplies were away")
     assert (await die.rd(0, STAT, mmio=1))[1] >> 10 & 7 == 3, "started from what the stop has saved"
     await die.enable(0)
@@ -176,7 +176,7 @@ async def test_real_heat(dut):
     dut.tj.value = 212                                                  # shutdown
     await die.until(lambda: die.one("temp_range") == 3, 20_000, "shutdown")
     await die.until(lambda: die.get("h_state", 0) == ST_ERROR, 5000, "the link goes down")
-    await die.until(lambda: die.get("s_shst", 0) == 2, 2_000_000, "orderly stop because of the heat")
+    await die.until(lambda: all(die.get("s_shst", c) == 2 for c in die.all), 2_000_000, "orderly stop because of the heat")
     dut.tj.value = 100
     await die.stays(lambda: die.one("cattrip") and die.one("temp_range") == 3, 3000, "CATTRIP during the shutdown", 10)
     await die.pulse_bd()
@@ -316,7 +316,7 @@ async def test_real_marks(dut):
     assert old["lockout"] == 1 and old["links"] >= m["links"] + 3, old
     assert not die.one("ready") and await die.aon(KEPT) == 0, "too late, the tables are there"
     await die.bucr(0, 2)
-    assert die.one("s_was_cold") == 1
+    assert die.get("s_was_cold", 0) == 1
     old = await same(old, "BUCR 10 before the tables are there")
     await die.until(lambda: die.one("ready"), 2_000_000, "READY")
     dut.tj.value = 200
@@ -326,7 +326,7 @@ async def test_real_marks(dut):
     old = await marks()
     assert old["ces"] == 1 and old["lockout"] == 1
     await die.bucr(0, 2)
-    assert die.one("s_was_cold") == 0
+    assert die.get("s_was_cold", 0) == 0
     old = await same(old, "BUCR 10")
     await die.pulse_bd()
     old = await same(old, "RESETBD_n")
@@ -351,7 +351,7 @@ async def test_real_marks(dut):
         n = die.get("s_starts", 0)
         await die.pulse_bd()
         if life is None:
-            usual = await die.until(lambda: not die.one("s_in_reset"), 5000, "the channel is out of its reset", 1)
+            usual = await die.until(lambda: not die.get("s_in_reset", 0), 5000, "the channel is out of its reset", 1)
         else:                                                           # 42 cycles: synchroniser, filter of the pin, cutting off
             await Timer(max(1, round(usual + life - 42 * per)), "ns")
             dut.resetsb_n.value = 0
@@ -359,7 +359,7 @@ async def test_real_marks(dut):
             await die.pins_up()
             await die.volts_up()
             await die.pulse_bd()
-            await die.until(lambda: not die.one("s_in_reset"), 5000, "the channel is out of its reset", 1)
+            await die.until(lambda: not die.get("s_in_reset", 0), 5000, "the channel is out of its reset", 1)
         await Timer(500, "ns")
         starts = die.get("s_starts", 0) - n
         cut += starts == 2

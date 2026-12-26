@@ -856,7 +856,7 @@
    "quote": "Did you test full chip level including two die test ?",
    "effect": "The answer was no: single blocks, one complete flash channel and the base die with stand-ins for the channels had been tested, but never the complete base die, and never the real circuits of both dies through the link. Both tests were started the same day, each with a second engineer who attacks the result",
    "before": "Each die was tested against a model of the other one",
-   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. All 16 real channels of the base die have started together, their reading is under way. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md",
+   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md",
    "type": "decision"
   },
   {
@@ -2822,7 +2822,7 @@
    "found": [
     {
      "file": "results/hbf_die_stack.json",
-     "sha256": "ab328f175fec"
+     "sha256": "d2975f3928ea"
     }
    ],
    "failed": [],
@@ -8945,8 +8945,7 @@
     "rate_589_2"
    ],
    "count": {
-    "tested": 2,
-    "older": 1,
+    "tested": 3,
     "weak": 1
    }
   },
@@ -9038,8 +9037,8 @@
     "write_sizes_2447"
    ],
    "count": {
-    "tested": 6,
-    "no test": 2,
+    "tested": 7,
+    "no test": 1,
     "weak": 1
    }
   },
@@ -9911,7 +9910,7 @@
    "name": "soft_reset",
    "text": "Resets by register: PHY and adapter, link, channel",
    "at": "5.9.2.5",
-   "state": "open",
+   "state": "tested",
    "why": "",
    "statements": [
     "soft_reset_3112",
@@ -9922,8 +9921,7 @@
     "soft_reset_3119"
    ],
    "count": {
-    "tested": 5,
-    "weak": 1
+    "tested": 6
    }
   },
   {
@@ -10166,7 +10164,7 @@
      "state": "ok",
      "place": "tb/hbf_die/test_die_stack.py::test_stack",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=16"
+     "note": "python tb/hbf_die/run.py npu NCH=16"
     },
     {
      "column": "test result",
@@ -10189,12 +10187,28 @@
    "type": "test",
    "name": "tb/hbf_die/test_die_stack.py::test_stack",
    "state": "ok",
-   "note": "python tb/hbf_die/run.py stack NCH=16",
+   "note": "python tb/hbf_die/run.py npu NCH=16",
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py npu NCH=16",
+     "digest": "a134d457 with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py npu NCH=2",
+     "digest": "a134d457 with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py stack NCH=16",
-     "digest": "b25e294d with tests 3445f1a0",
+     "digest": "b25e294d with tests 83f06e11",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -10202,10 +10216,10 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py stack NCH=2",
-     "digest": "ce15bd62 with tests fd26d376",
+     "digest": "b25e294d with tests 83f06e11",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -10330,7 +10344,7 @@
      "state": "ok",
      "place": "tb/hbf_die/test_die_stack.py::test_stack",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=16"
+     "note": "python tb/hbf_die/run.py npu NCH=16"
     },
     {
      "column": "test result",
@@ -10428,7 +10442,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/hbf_sg3_plan.md:68",
+     "place": "docs/hbf_sg3_plan.md:69",
      "value": "3.072",
      "note": ""
     },
@@ -10437,7 +10451,7 @@
      "state": "ok",
      "place": "tb/hbf_die/test_die_stack.py::test_stack",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=16"
+     "note": "python tb/hbf_die/run.py npu NCH=16"
     }
    ],
    "value": 3.072,
@@ -10474,7 +10488,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/hbf_sg3_plan.md:66",
+     "place": "docs/hbf_sg3_plan.md:67",
      "value": "0.384",
      "note": ""
     }
@@ -10513,7 +10527,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/hbf_sg3_plan.md:67",
+     "place": "docs/hbf_sg3_plan.md:68",
      "value": "1.536",
      "note": ""
     }
@@ -13418,10 +13432,10 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_die/test_die_link.py::test_link_single_writes",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=2"
+     "note": "python tb/hbf_die/run.py npu NCH=2"
     }
    ],
    "value": 128
@@ -13447,16 +13461,24 @@
    "id": "test/tb/hbf_die/test_die_link.py::test_link_single_writes",
    "type": "test",
    "name": "tb/hbf_die/test_die_link.py::test_link_single_writes",
-   "state": "older",
-   "note": "python tb/hbf_die/run.py stack NCH=2",
+   "state": "ok",
+   "note": "python tb/hbf_die/run.py npu NCH=2",
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
-     "command": "python tb/hbf_die/run.py stack NCH=2",
-     "digest": "ce15bd62 with tests fd26d376",
+     "command": "python tb/hbf_die/run.py npu NCH=2",
+     "digest": "a134d457 with tests 83f06e11",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py stack NCH=2",
+     "digest": "b25e294d with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -20464,7 +20486,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/hbf_sg3_plan.md:78",
+     "place": "docs/hbf_sg3_plan.md:79",
      "value": "3480",
      "note": ""
     },
@@ -20485,14 +20507,14 @@
    "text": "The whole die gives a channel's full rate through its real link.",
    "kind": "limit",
    "source": "table 2; tolerance 1 %",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [
     "results/hbf_die_rate.json does not say on which sources it was measured"
@@ -20507,10 +20529,10 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_die/test_die_link.py::test_link_rate",
      "value": "",
-     "note": "python tb/hbf_die/run.py stack NCH=2"
+     "note": "python tb/hbf_die/run.py npu NCH=2"
     }
    ],
    "unit": "GB/s"
@@ -20519,16 +20541,24 @@
    "id": "test/tb/hbf_die/test_die_link.py::test_link_rate",
    "type": "test",
    "name": "tb/hbf_die/test_die_link.py::test_link_rate",
-   "state": "older",
-   "note": "python tb/hbf_die/run.py stack NCH=2",
+   "state": "ok",
+   "note": "python tb/hbf_die/run.py npu NCH=2",
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
-     "command": "python tb/hbf_die/run.py stack NCH=2",
-     "digest": "ce15bd62 with tests fd26d376",
+     "command": "python tb/hbf_die/run.py npu NCH=2",
+     "digest": "a134d457 with tests 83f06e11",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py stack NCH=2",
+     "digest": "b25e294d with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -29033,7 +29063,15 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py npu NCH=2",
-     "digest": "a134d457 with tests 059d51e2",
+     "digest": "a134d457 with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py stack NCH=2",
+     "digest": "b25e294d with tests 83f06e11",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -29041,7 +29079,7 @@
     {
      "file": "results/hbf_die_starts.json",
      "command": "python tb/hbf_die/run.py stack NCH=2",
-     "digest": "b25e294d with tests 3445f1a0",
+     "digest": "b25e294d with tests 83f06e11",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -29049,7 +29087,7 @@
     {
      "file": "results/hbf_die_starts.json",
      "command": "python tb/hbf_die/run.py npu NCH=2",
-     "digest": "a134d457 with tests 059d51e2",
+     "digest": "a134d457 with tests 83f06e11",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -30841,21 +30879,32 @@
    "text": "Whole pages written and read back come through the UCIe adapter, the link core and the flash channel together.",
    "line": 553,
    "section": "3.1",
-   "state": "no test",
-   "verdict": "none",
-   "missing_test": "python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000, with the link that will be built. Expected: 0x0 for every write, every page read back equals what was written, no command lost.",
-   "why": "No run has the real link core and the real flash channel in one simulation. All tests of this group put AXI straight on the channel or on one of its parts; the die bench with the real channel (real) has a stand-in for the link core, and the ones with the real link (link, stack) have a stand-in for the channel. The bench for all of it exists (run.py whole) and stands in the queue (work_hbf_die/queue.txt), not started at 15:35 UTC.",
+   "state": "tested",
+   "verdict": "tested",
+   "missing_test": "",
+   "why": "Two channels at small sizes, seeds 1 to 3, 26 December. All 16 real channels passed as well, with shorter flash times; that run stores no row (docs/handover/chip_level.md, section 1a).",
    "checks": [],
-   "rows": [],
+   "rows": [
+    "hbf_die_tests.json#python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4"
+   ],
    "absent": []
   },
   {
    "id": "test/tb/hbf_die/test_die_whole.py::test_whole",
    "type": "test",
    "name": "tb/hbf_die/test_die_whole.py::test_whole",
-   "state": "not run",
-   "note": "no stored result has it",
-   "rows": []
+   "state": "ok",
+   "note": "python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4",
+   "rows": [
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4",
+     "digest": "835dd8d4 with tests 10e94744",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    }
+   ]
   },
   {
    "id": "clause/channels_554",
@@ -30867,12 +30916,14 @@
    "state": "tested",
    "verdict": "tested",
    "missing_test": "",
-   "why": "Not the size of the product: the largest run of the die has 3 channels. run.py stack NCH=16 waits in the queue of the designer, no result is kept. The bench tb_aon.sv of the layout folder has 16 channels, but it compares the netlist of resets and always-on registers with the RTL, not with the specification. The hbf_base_die.sv of the layout numbers the channels from the middle to both sides; its tests had 3 channels, so two exchanged places further out would not show.",
+   "why": "16 channels, each with a clock of its own; the data carry the number of the channel, so a channel wired to the pins of another one shows. The hbf_base_die.sv of the repository is the one of the layout.",
    "checks": [
     "tb/hbf_die/host.py:329",
     "tb/hbf_die/npu_end.sv:307"
    ],
    "rows": [
+    "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=16",
+    "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=16",
     "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
    ],
    "absent": []
@@ -31087,7 +31138,7 @@
    "text": "A channel delivers at least 192 GB/s (75 %) of read data through link core and adapter.",
    "line": 588,
    "section": "4.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "Limits of the proof: the link core is the version of the layout (lay/rtl_link), which is to replace the one in the repository; adapters, keeper and sideband registers are real, the flash channel is a model. The link core of the repository was only measured (219.4 GB/s), its own test with a limit (test_link_rate) failed in its only run before 07:00.",
@@ -31128,11 +31179,12 @@
    "section": "4.1",
    "state": "weak",
    "verdict": "weak",
-   "missing_test": "Bench tb/hbf_die, `run.py stack NCH=16`, test_stack: whole pages read on all channels at the same time; then `run.py whole` with real link and real flash channel. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right.",
-   "why": "3,482.6 GB/s comes from another bench (tb/tb_stack.sv: 16 links with models behind them, not hbf_base_die) that prints the rate and checks no limit. The die with 16 channels has never run. For one channel, link (219 GB/s) and flash side (190 to 192 GB/s) were shown apart, never both together.",
+   "missing_test": "run.py whole NCH=16 at 128 planes and 2 us per page, all channels reading at the same time. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right.",
+   "why": "3,509.9 GB/s with the real link ends of both dies, lowest channel 215.6, and the test has limits (191 per channel, 3,072 together). Weak, because the flash channels are stand-ins faster than the link. With real channels the speed was measured for 2 at once (tb/two_die, 217 GB/s each).",
    "checks": [],
    "rows": [
-    "link_stack.json#0"
+    "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=16",
+    "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=16"
    ],
    "absent": []
   },
@@ -31611,16 +31663,24 @@
    "id": "test/tb/hbf_die/test_die_link.py::test_link_error",
    "type": "test",
    "name": "tb/hbf_die/test_die_link.py::test_link_error",
-   "state": "older",
-   "note": "python tb/hbf_die/run.py stack NCH=2",
+   "state": "ok",
+   "note": "python tb/hbf_die/run.py npu NCH=2",
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
-     "command": "python tb/hbf_die/run.py stack NCH=2",
-     "digest": "ce15bd62 with tests fd26d376",
+     "command": "python tb/hbf_die/run.py npu NCH=2",
+     "digest": "a134d457 with tests 83f06e11",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py stack NCH=2",
+     "digest": "b25e294d with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -35794,10 +35854,13 @@
    "section": "5.3.1",
    "state": "weak",
    "verdict": "weak",
-   "missing_test": "tb/hbf_die, build `link` with the new link and the real channel: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back.",
-   "why": "Three pieces, never together: tb/link proves for the new device end of the link that 64 and 200 single writes of a port may be open (13:03 UTC, only in lay/rtl_link, only a log), but the base die behind it is a model with a late answer. The link in the repository is still the old one and stops at WR_MO = 128. test_link_single_writes, the only test with a channel behind the link, has no result that passed. A run with the new link end is being prepared in the die bench (its build began at 15:36 UTC), but it also has a stand-in for the flash channel.",
+   "missing_test": "tb/hbf_die/run.py whole: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back.",
+   "why": "test_link_single_writes passes with today's link ends (one and two pages at a time per port, seeds 1 to 4), but the flash channel behind the link is a stand-in. The real channel takes 64 single writes in its own bench (tb/hbf_wr).",
    "checks": [],
-   "rows": [],
+   "rows": [
+    "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=2",
+    "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=2"
+   ],
    "absent": [
     "tb/link/test_link.py:153 page_in_single_writes",
     "tb/link/test_link.py:175 many_open_writes"
@@ -39220,13 +39283,14 @@
    "text": "With the real AXI link core the traffic goes on after every type and after a link error, no credit and no command is lost.",
    "line": 3119,
    "section": "5.9.2.3",
-   "state": "weak",
-   "verdict": "weak",
-   "missing_test": "Bench tb/hbf_die, `run.py stack NCH=2` on the present files (it waits in the queue): test_link_bucr and test_link_error with several seeds. Expected: no command lost after type 00, a new session without leftovers after 01, 10 and LinkError.",
-   "why": "Only test_link_bucr has a kept run: one seed, always on a link without traffic, on files from before 07:00 with receive buffers of 16 commands (now 44). A link error and BUCR under traffic with the real link core have never run; all newer runs of the die use a stand-in for the link core.",
+   "state": "tested",
+   "verdict": "tested",
+   "missing_test": "",
+   "why": "With the compute die's own link end seeds 1 to 4, with the open core seed 1, 26 December; the flash channel is a stand-in. The link is idle at the reset itself and has commands under way at the link error; after both more commands follow than there are credits. With real channels three of 16 were reset in the three ways while the others kept working (run.py whole).",
    "checks": [],
    "rows": [
-    "hbf_die_tests.json#python tb/hbf_die/run.py link NCH=2 RX_W=168 RX_AR=16 RX_AW=16"
+    "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=2",
+    "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=2"
    ],
    "absent": []
   },
@@ -39234,21 +39298,29 @@
    "id": "test/tb/hbf_die/test_die_link.py::test_link_bucr",
    "type": "test",
    "name": "tb/hbf_die/test_die_link.py::test_link_bucr",
-   "state": "older",
-   "note": "python tb/hbf_die/run.py link NCH=2 RX_W=168 RX_AR=16 RX_AW=16",
+   "state": "ok",
+   "note": "python tb/hbf_die/run.py npu NCH=2",
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
-     "command": "python tb/hbf_die/run.py link NCH=2 RX_W=168 RX_AR=16 RX_AW=16",
-     "digest": "before-0657 with tests f16adabf",
+     "command": "python tb/hbf_die/run.py npu NCH=2",
+     "digest": "a134d457 with tests 83f06e11",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py stack NCH=2",
-     "digest": "ce15bd62 with tests fd26d376",
+     "digest": "b25e294d with tests 83f06e11",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/hbf_die_tests.json",
+     "command": "python tb/hbf_die/run.py link NCH=2 RX_W=168 RX_AR=16 RX_AW=16",
+     "digest": "before-0657 with tests f16adabf",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -41041,10 +41113,13 @@
    "section": "11.5.1.3",
    "state": "weak",
    "verdict": "weak",
-   "missing_test": "tb/hbf_die, build `link` with the new link and the real channel: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4.",
-   "why": "The device end of the link in the repository hands on only 128 writes of a port at a time, so three mixed pages of single writes on one port stop each other until the time limit. The new device end (lay/rtl_link, errata 12:51) has no such limit and passes many_open_writes with four pages, but with a model in place of the base die, and it is not in the repository yet. A run with the new link end is being prepared in the die bench (its build began at 15:36 UTC), but it also has a stand-in for the flash channel. When it is taken over, the text of MAXDLU (\"of one port only two\") is out of date.",
+   "missing_test": "tb/hbf_die/run.py whole: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4.",
+   "why": "The link ends in the repository have no limit of 128 writes any more (test_link_single_writes passes, seeds 1 to 4); the flash channel in that bench is a stand-in, and more than two units per port at a time were not tried through the link.",
    "checks": [],
-   "rows": [],
+   "rows": [
+    "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=2",
+    "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=2"
+   ],
    "absent": [
     "tb/link/test_link.py:175 many_open_writes"
    ]

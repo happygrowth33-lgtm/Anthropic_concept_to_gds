@@ -21,7 +21,7 @@ shows whether a copy is this state. In the published repository the set is its o
 **Finished**
 - Nothing is lost: 622 names of test functions in the set (counted per folder). Two older ones are not there as tests: `test_link_registers` (lives on as a helper) and `given_up_by_a_read` (its owner dropped it on 25 December, 16:16).
 - Every bench is read by Verilator without a message: 18 of the compute die's side, 36 of the HBF side; of the level of the die `func`, `review`, `npu`, `rst`, `parts`, `real`, `link`, `stack`, and `tb/npu` on the state of now.
-  Only the complete die with everything real (`tb/hbf_die/run.py whole NCH=2 ...`) has not been read to the end: stopped after 15 minutes.
+  Only the complete die with everything real (`tb/hbf_die/run.py whole NCH=2 ...`) has not been read to the end: stopped after 15 minutes. (Built and passed on 26 December, with 2 and with 16 channels: [chip_level](chip_level.md), section 1a.)
 - Simulated on the files of the set, all passed (number of tests; my runs, `merge/results/runs.md`): read path with the software decoder 30; write path 46, and 46 with the
   registers of `hbf_dat` (`DAT=1`); `hbf_cmd` 8; registers with `hbf_mgt` and `hbf_therm` (`MGT=2`) 63; staging of the weights with the reader of the flash 2 + 4; `channel` 10; `fp4` 8; `slice` 7;
   engine `out` 3, `lists` 6; vector units 31 (`swiglu`, `norm`, `topk`, `router`, `fn`, `expert`); **with the repaired link**: compute die's end with the flash reader 6 (22:16), wire format of the link 14 (22:29),

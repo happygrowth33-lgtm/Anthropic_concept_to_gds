@@ -69,6 +69,10 @@ module core_dies #(
     localparam int LEFT = NCH / 2, K = CHAN < LEFT ? LEFT - 1 - CHAN : CHAN - LEFT, SIDE = CHAN < LEFT ? 0 : 1, J = K / 2 % 2 == 0 ? 1 - K % 2 : K % 2;
     logic up, up_q, cold;
 `ifdef HBF_STACK                                // the channel is a block of its own: what the die level hears from it
+    // For the simulator such a block hands its clock on together with its new data and not before them. Registers behind it that use this clock,
+    // hbf_die_chain, would take every value a cycle too early and lose or double commands. They get the clock of the strip from here; passed_clock
+    // sees that it is the same one.
+    initial force tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.pins_clk = {2{clk}};
     assign up       = tb_die.u_die.u_aon.ch_rst_n[CHAN];
     assign run      = tb_die.u_die.u_aon.run[CHAN];
     assign fatal    = tb_die.u_die.u_aon.fatal[CHAN];
@@ -102,4 +106,14 @@ module core_dies #(
     assign chan = 16'(CHAN);
     assign {wrong, n_reads, n_writes, n_wbeats, flushed} = '0;
 endmodule
+
+// The clock that a strip hands on to the registers in front of the core dies has at every edge the level of its own.
+module passed_clock (
+    input wire       clk,
+    input wire [1:0] pins_clk
+);
+    a_low:  assert property (@(posedge clk) pins_clk == 2'b00);
+    a_high: assert property (@(negedge clk) pins_clk == 2'b11);
+endmodule
+bind hbf_base_die_ch passed_clock u_passed_clock (.clk(lclk), .pins_clk);
 `default_nettype wire

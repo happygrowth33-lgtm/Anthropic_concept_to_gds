@@ -114,7 +114,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `reads_beside_registers` | limit | Reads of registers and logs do not slow the flash down. | - | - | - | ok | - | ok |
 | `reads_at_3us` | limit | With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it. | - | - | ok | ok | - | older |
 | `stack_rate_over_the_link` | limit | Sixteen modules together carry more than the effective rate of the specification. | - | - | - | ok | - | older |
-| `die_through_the_link` | limit | The whole die gives a channel's full rate through its real link. | - | - | - | - | - | older |
+| `die_through_the_link` | limit | The whole die gives a channel's full rate through its real link. | - | - | - | - | - | ok |
 | `lost_bits` | limit | At a raw error rate of 7.5 x 10^-5 per cell, fewer than one bit in 10^16 is lost. | - | - | - | - | - | not run |
 | `heat_control_holds` | limit | With the values after a reset, the heat control brings the hottest flash back below 85 C and keeps it there, at full demand. | - | - | - | ok | - | ok |
 | `heat_control_rate` | limit | The heat control lets through what the cooling allows, not less. | - | - | - | ok | - | ok |
@@ -313,7 +313,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `ecc_erased_zeros` tb/hbf_ecc/test_ecc.py::test_erased (no stored result has it)
 - `ecc_erased_zeros` tb/hbf_ecc/test_ecc.py::test_programmed_never_erased (no stored result has it)
 - `writes_under_way` tb/link/test_link.py::page_in_single_writes (python tb/ucie/adapter/run.py link func)
-- `writes_under_way` tb/hbf_die/test_die_link.py::test_link_single_writes (python tb/hbf_die/run.py stack NCH=2)
 - `fdi_state` tb/link/test_link.py::link_lost (python tb/ucie/adapter/run.py link func)
 - `table_event` tb/hbf_boot/test_hbf_boot.py::damage (no stored result has it)
 - `table_event` tb/hbf_boot/test_hbf_boot.py::silent (no stored result has it)
@@ -321,7 +320,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `cattrip_with_severe` tb/hbf_boot/test_hbf_boot.py::cattrip_stays (no stored result has it)
 - `reads_at_3us` results/hbf_read_bandwidth.json: 174.6 (bound at least 173 GB/s; 2026-12-25 04:59 UTC, the sources have changed since)
 - `stack_rate_over_the_link` results/link_stack.json: 3482.6 (bound at least 3072 GB/s; 2026-12-25 04:59 UTC, the sources have changed since)
-- `die_through_the_link` tb/hbf_die/test_die_link.py::test_link_rate (python tb/hbf_die/run.py stack NCH=2)
 - `lost_bits` tb/hbf_ecc/test_ecc_stat.py::test_stat (no stored result has it)
 - `ready_in_time` tb/hbf_boot/test_hbf_boot_time.py::start_times (python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10 AGE_LG=44)
 - `ready_with_silent_planes` tb/hbf_boot/test_hbf_boot.py::silent_times (no stored result has it)
