@@ -77,13 +77,13 @@ cat lay/runs/<run>/state                                                        
 |---|---|---|---|---|---|---|
 | `npu_link_host` | clock tree | 71,237 | ≈ 1,056 | set-up -5 ps in 2 paths; 282 slow edges | `npu_link_host_asap7_1000_cg.tar.xz` | 6.3 |
 | `hbf_sbreg_host` | accepted | 5,434 | 1,313 / 870 | 0 routing violations | `hbf_sbreg_host_asap7_900_cg.tar.xz` | 4.0 |
-| `npu_rd_lane` | placed | 42,317 | ≈ 934 | clock step stopped | `npu_rd_lane_asap7_1000_cg.tar.xz` | 4.1 |
+| `npu_rd_lane` | clock tree | 49,150 | ≈ 916 | set-up -92 ps in 570 paths; 186 slow edges; 1 load too large | `npu_rd_lane_asap7_1000_cg.tar.xz` | 4.8 |
 | `npu_flash_end` | clock tree | 39,718 | ≈ 1,231 | set-up -421 ps in 4,236 paths | `npu_flash_end_asap7_1000_cg.tar.xz` | 3.7 |
-| `npu_hbm_end` | placed | 14,743 | ≈ 1,390 | clock step stopped | `npu_hbm_end_asap7_1000_cg.tar.xz` | 1.7 |
+| `npu_hbm_end` | clock tree | 26,389 | ≈ 1,426 | none | `npu_hbm_end_asap7_1000_cg.tar.xz` | 2.1 |
 | `weight_stage_ctl` | clock tree | 83,132 | ≈ 1,094 | 25 slow edges | `weight_stage_ctl_asap7_900_cg_hard.tar.xz` | 7.0 |
 | `npu_mid_core` | clock tree | 74,023 | ≈ 951 | set-up -144 ps in 342 paths; 288 slow edges; 1 load too large | `npu_mid_core_asap7_1000_cg.tar.xz` | 6.3 |
 | `npu_disp` | clock tree | 27,812 | ≈ 1,176 | 130 slow edges | `npu_disp_asap7_1000_cg.tar.xz` | 2.8 |
-| `npu_edge_a` | placed | 31,776 | ≈ 1,349 | clock step stopped | `npu_edge_a_asap7_1000_cg.tar.xz` | 3.4 |
+| `npu_edge_a` | clock tree | 43,526 | ≈ 1,479 | set-up -118 ps in 14 paths (r_side vs 500 ps SDC) | `npu_edge_a_asap7_1000_cg.tar.xz` | 3.6 |
 | `npu_edge_b` | clock tree | 51,320 | ≈ 1,047 | set-up -517 ps in 20 paths; 35 slow edges; 2 loads too large | `npu_edge_b_asap7_1000_cg.tar.xz` | 4.0 |
 | `npu_act_seg` | clock tree | 66,317 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg.tar.xz` | 4.6 |
 | `npu_spine` | clock tree | 48,758 |  | none | `npu_spine_asap7_1000_cg.tar.xz` | 2.3 |
@@ -94,6 +94,7 @@ cat lay/runs/<run>/state                                                        
 
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
+| `mac_tile_fp4_core` | clock tree | 55,315 | ≈ 1,109 | set-up -360 ps in 1,511 paths (x_re vs 800 ps SDC) | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.tar.xz` | 5.5 |
 | `pe_row_fp4` | clock tree | 38,151 | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2.tar.xz` | 3.3 |
 | `swiglu_lane` | accepted | 23,706 | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard.tar.xz` | 11.6 |
 | `eng_reduce` | clock tree | 35,497 | ≈ 1,239 | none | `eng_reduce_asap7_900_cg_hard.tar.xz` | 3.1 |
