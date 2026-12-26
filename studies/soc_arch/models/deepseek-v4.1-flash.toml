@@ -78,6 +78,17 @@ macs = 1635.1e6
 weights = 7.93e9                    # three layers with 128 experts each, read from HBM in every step
 accept = { 1 = 1.81, 2 = 2.43, 3 = 2.90, 4 = 3.26, 5 = 3.51 }
 
+[engine]                            # registers of the expert engine: spaces for the inputs of (gate and up, down) beside a tile, for running tokens (live) and for those from the ring (back); lots ahead; parts ahead of the slowest channel, 0 = off
+live = [2, 3]
+back = [2, 3]
+lead = 2
+ahead = 0
+
+[care]                              # worn blocks of the flash are written again at the end of a step. Milliseconds from the simulation of the package, 128 requests
+tail = 2.56                         # from the last read of the flash to the end of the step, drafts included
+hold = 0.5                          # so much later the next step begins while blocks wait: without it page 0 of a block never finds the 3.08 ms that it needs
+may_wait = 0
+
 [published]
 checkpoint_gb = 510.3
 kv = 890

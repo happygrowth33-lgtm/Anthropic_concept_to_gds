@@ -15,6 +15,7 @@ ROOT = HERE.parents[1]
 _s = importlib.util.spec_from_file_location("records", ROOT / "studies/soc_arch/records.py")
 R = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(R)
+R.REC["eng_const"].append(("ahead", 13 * 32 + 26, 2, "proposed: a channel stores a part only if it is fewer parts than this ahead of the slowest one; 0 = off"))      # the next free bits; register cfg_ahead of the engine
 REC = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.REC.items()}
 ENT = {n: (b, w) for n, b, w, _ in R.ENTRY}
 KIND = {**R.SEC}
@@ -26,6 +27,12 @@ ceil = lambda a, b: -(-a // b)
 up = lambda a, b: ceil(a, b) * b
 line_units = lambda n: n if n <= 2 else up(n, 4)                        # a line has 1, 2 or a multiple of 4 units and starts at a multiple of that
 signed16 = lambda x: ((x & 0xFFFF) ^ 0x8000) - 0x8000
+PLANES = 128                                                            # of a flash channel, 32 on each of its 4 lanes; pages that follow each other lie in planes that follow each other
+
+
+def flash_page(page, lane):
+    """fields page, lane of eng_copy -> (block, page of the block, plane)"""
+    return page >> 15, page >> 5 & 1023, (page & 31) << 2 | lane
 
 
 # ------------------------------------------------------------------------------------------------------------ the die

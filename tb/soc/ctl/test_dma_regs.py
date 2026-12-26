@@ -65,7 +65,7 @@ async def registers(dut):
     assert int(dut.cfg_lo.value) == 0 and int(dut.cfg_hi.value) == 0, "after a reset a copy may touch no word"
     width = {IRQ: 5, SHARE: 8, PAGE: 27, WORD: 25, TAG: 24, T_PROG: 16, T_ERASE: 16, T_READ: 16, OPEN: 8, LO: 25, HI: 25, ERASES: 8}
     pins = {SHARE: dut.share, T_PROG: dut.cfg_t_prog, T_ERASE: dut.cfg_t_erase, T_READ: dut.cfg_t_read, OPEN: dut.cfg_open, LO: dut.cfg_lo, HI: dut.cfg_hi, ERASES: dut.cfg_erases}
-    assert (await b.rd(T_PROG), await b.rd(T_ERASE), await b.rd(OPEN), await b.rd(ERASES)) == (1220, 46875, 64, 16)
+    assert (await b.rd(T_PROG), await b.rd(T_ERASE), await b.rd(OPEN), await b.rd(ERASES)) == (1266, 46875, 64, 16)
     val = {}
     for _ in range(150):
         a = b.r.choice(list(width))

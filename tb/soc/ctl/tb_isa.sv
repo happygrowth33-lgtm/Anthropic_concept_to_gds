@@ -2,11 +2,11 @@
 // check_isa.py plays the same program on the model of the instruction set and compares line by line. Ends when the program writes to the address DONE.
 `default_nettype none
 module tb_isa #(
-    parameter int RV32M = 3,        // 2: products in three to four cycles, 3: in one
+    parameter int RV32M = 2,        // 2: products in three to four cycles, 3: in one
     parameter int RV32B = 1,        // 1: Zba, Zbb, Zbs;  2: with Zbc, Zbkb, Zbkx
     parameter int ZC = 3,           // 3: Zca, Zcb, Zcmp
-    parameter bit WB = 1'b1,
-    parameter bit BT = 1'b1
+    parameter bit WB = 1'b0,
+    parameter bit BT = 1'b0
 ) ();
     localparam logic [31:0] BASE = 32'h1000_0000, DEV = 32'h0002_0000;
     localparam int WORDS = 32768;                                  // 128 KiB: code, data, log

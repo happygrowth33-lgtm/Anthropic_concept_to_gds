@@ -169,7 +169,7 @@ def simulate(build, module, params, test, seed):
     work = build / f"{test}_{seed}_{os.getpid()}"       # the simulation runs in a folder of its own: files between tests and bench
     work.mkdir()
     xml, plus = work / "results.xml", full_flash(work, params, seed) if module == "test_two_speed" else []
-    env = {"RESULTS": str(out), "STANDINS": str(int(module == "test_two_speed")), "ENG_PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "WORK": "."}
+    env = {"RESULTS": str(out), "STANDINS": str(int(module == "test_two_speed")), "ENG_PARAMS": ",".join(f"{k}={v}" for k, v in {"NCH": 2, **params}.items()), "WORK": "."}
     try:
         get_runner("verilator").test(hdl_toplevel=TOP, hdl_toplevel_lang="verilog", test_module=module, build_dir=build, test_dir=work, seed=seed, extra_env=env,
                                      plusargs=["+work=.", "+verilator+rand+reset+2", f"+verilator+seed+{seed}", *plus, *os.environ.get("PLUS", "").split()],

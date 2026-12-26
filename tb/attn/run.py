@@ -23,7 +23,7 @@ ROOT = HERE.parent.parent
 SETS = {"exp": ("tb_attn_exp", "test_attn_exp"),
         "norm": ("tb_attn_norm", "test_attn_norm"),
         "tile": ("tb_attn", "test_attn"),
-        "perf": ("tb_attn", "test_attn_perf")}
+        "perf": ("tb_attn", "test_attn_perf"), "ports": ("tb_attn", "test_ports")}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 

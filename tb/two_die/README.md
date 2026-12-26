@@ -3,11 +3,18 @@
 ```
 python tb/two_die/run.py small                                  # all tests with small core dies and real arithmetic
 TESTCASE=cold_start_and_layers SEED=3 REUSE=1 python tb/two_die/run.py small
-python tb/two_die/run.py faults                                 # 22 planted faults, each has to be found
+python tb/two_die/run.py faults                                 # 22 planted faults; number 12 is not found yet, see below
 EXPERTS=6 LAYERS=3 SKIP=1 python tb/two_die/run.py speed        # 128 planes, 2,000 ns for a page, no arithmetic
 python tb/two_die/run.py lint speed NCH=4 BLK_LG=10 LB_W=6 SPARES=4 STAGES=4        # both dies in the size of the product: do the widths fit?
 ```
 What passed, and what the tests said: `results/two_die_tests.json`, `results/two_die_faults.json`.
+
+**Fault 12 is not found**, and the run of `faults` ends as failed until it is. It lets a flit pass whose second half has a wrong check sum. The model of the PHY
+(`tb/hbf_die/phy_model.sv`) damages the first half of every flit that it damages, so the check of the first half always refuses the flit already. The circuit is not in
+doubt: `tb/ucie/adapter` turns each of the 2,048 bits of a flit once and finds the same fault. The model has to choose any quarter of a flit to begin with.
+The other 21 are found. Numbers 20 and 21 have no row in `results/two_die_faults.json`: they were played before the results were kept in a file; `FAULT=20-21` adds them.
+
+**`speed` has no result yet.** Its cold start with 128 planes works; no run has come to the end of its layers so far.
 
 | Part | Here |
 |---|---|
@@ -55,6 +62,9 @@ bench, in the form that `npu_host_wr` expects. From there on all is real: packin
 | build of `small` | 11 to 12 minutes | 1.3 GB; 330 MB of disk, 20 MB of them stay |
 | build of `faults` | 12 minutes | the same |
 | one test with one seed | 3 to 4 minutes | 170 MB |
+| build of `speed` | 6 minutes, after a first try that had been cut off half way with the same compiler cache | the same |
+| a run of `speed` | 4 minutes to the end of the cold start, the layers need longer | 90 MB |
+| a run of `faults` | about 20 minutes | 170 MB, and as much again for each fault at a time (`JOBS`) |
 
 ## What no test here shows
 `npu_channel` itself (its two parts are joined here as they are there), 16 channels on both dies, the registers to the core dies, the upper address bits, the limits in the size of the

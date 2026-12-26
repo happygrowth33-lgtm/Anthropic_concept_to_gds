@@ -33,7 +33,7 @@ run npu_edge_a       1000 2200 eng_reduce_asap7_900_cg_hard FILES="$E/eng_pkg.sv
 run npu_edge_b       1000 2300 npu_edge_a_asap7_1000_cg,eng_reduce_asap7_900_cg_hard \
   FILES="$E/eng_pkg.sv $E/eng_fifo.sv $E/eng_ramq.sv rtl/npu_ramfifo.sv $N/npu_link_tx.sv $N/npu_results.sv $N/npu_edge_b.sv" RAMS=$R/mid MACROS="$(mac eng_reduce_asap7_900_cg_hard)" IO_LATENCY=425
 run npu_mid_core     1000 2300 npu_act_seg_asap7_1000_cg,weight_stage_ctl_asap7_900_cg_hard,swiglu_lane_asap7_900_cg_hard \
-  FILES="$E/eng_pkg.sv $E/eng_fifo.sv $E/eng_join.sv $E/eng_xnet.sv $E/eng_gather.sv $E/eng_out.sv $V/vec_queue.sv $V/vec_fix2f.sv $V/fp4_quant.sv $V/swiglu_q4.sv $N/npu_link_tx.sv $N/npu_mid_core.sv" \
+  FILES="$E/eng_pkg.sv $E/eng_fifo.sv $E/eng_join.sv $E/eng_xnet.sv $E/eng_gather.sv $E/eng_out.sv $V/vec_queue.sv $V/vec_fix2f.sv $V/fp4_quant.sv $V/swiglu_q4.sv $N/npu_link_tx.sv $N/npu_mid_copy.sv $N/npu_mid_core.sv" \
   MACROS="$(mac weight_stage_ctl_asap7_900_cg_hard) $(mac swiglu_lane_asap7_900_cg_hard)" IO_LATENCY=425
 run npu_disp         1000 2300 npu_mid_core_asap7_1000_cg \
   FILES="$E/eng_pkg.sv $E/eng_fifo.sv $E/eng_announce.sv $E/eng_maker.sv $E/eng_lots.sv $E/eng_retire.sv $E/eng_root.sv $E/eng_dispatch.sv $E/eng_lists.sv $V/vec_queue.sv $N/npu_disp.sv" RAMS=$R/disp IO_LATENCY=425
@@ -41,7 +41,7 @@ run npu_spine        1000 1200 - FILES="$N/npu_kit.sv $N/npu_spine.sv" IO_LATENC
 # --- level 3
 H=rtl/hbf
 run npu_flash_end    1000 2600 - FILES="$H/hbf_pkg.sv $H/hbf_mgt_pkg.sv $H/hbf_csr_pkg.sv $H/hbf_sbreg_pkg.sv $H/hbf_sync_iso.sv $H/hbf_sbreg_mux.sv $H/hbf_sbreg_host.sv \
-  $K/npu_link_csr.sv $N/npu_rd_core.sv $N/npu_flash_end.sv" MACROS="$(part npu_rd_lane_asap7_1000_cg) $(part npu_link_host_asap7_1000_cg) $(part ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard)" IO_LATENCY=${TICK:-800}
+  $K/npu_link_csr.sv $E/eng_fifo.sv $N/npu_wr_back.sv $N/npu_rd_core.sv $N/npu_flash_end.sv" MACROS="$(part npu_rd_lane_asap7_1000_cg) $(part npu_link_host_asap7_1000_cg) $(part ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard)" IO_LATENCY=${TICK:-800}
 run npu_strip        1000 3000 npu_spine_asap7_1000_cg,npu_act_seg_asap7_1000_cg,npu_edge_a_asap7_1000_cg,npu_edge_b_asap7_1000_cg,npu_mid_core_asap7_1000_cg,npu_hbm_end_asap7_1000_cg FILES="$E/eng_pkg.sv $N/npu_strip.sv" IO_LATENCY=2600 \
   MACROS="$(part npu_spine_asap7_1000_cg) $(part npu_act_seg_asap7_1000_cg) $(part npu_edge_a_asap7_1000_cg) $(part npu_edge_b_asap7_1000_cg) $(part npu_mid_core_asap7_1000_cg) $(part npu_hbm_end_asap7_1000_cg) $(part mac_tile_fp4_core_asap7_1000)"
 # --- attention

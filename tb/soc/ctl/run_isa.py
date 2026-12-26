@@ -3,7 +3,7 @@
 
   python tb/soc/ctl/run_isa.py SEEDS=8 PIECES=1500                 the copy in third_party/ibex with the parameters of ctl_core
   IBEX=<folder> python tb/soc/ctl/run_isa.py ...                   another copy, for example the untouched one
-  RV32M=2 RV32B=2 ...                                              other parameters
+  RV32M=3 BT=1 ...                                                other parameters
 Every seed has its own program, its own delays of both memory ports and its own interrupts. The numbers go to results/ctl_isa.json"""
 import json
 import os
@@ -21,10 +21,20 @@ BASE, DATA, LOG = 0x10000000, 0x10018000, 0x10019000
 KINDS = ("op imm load store branch lui auipc jal jalr csr ecall ebreak mret c0 c1 c2 zcb cm.push cm.pop cm.popret cm.mvsa01 cm.mva01s").split()
 
 
+def first_difference(img, work, name, full):
+    """A program that never ends has gone wrong long before: where?"""
+    cut = work / f"{name}.cut"
+    with open(work / f"{name}.trace") as f: cut.write_text("".join(l for _, l in zip(range(20000), f)))
+    try: check(img, cut, work / f"{name}.none", full=full)
+    except Wrong as e: return f"first difference: {e}"
+    except FileNotFoundError: return "no difference in its first 20,000 lines"
+    finally: cut.unlink()
+
+
 def main():
     a = dict(z.split("=") for z in sys.argv[1:])
     seeds, pieces, first = int(a.pop("SEEDS", 6)), int(a.pop("PIECES", 1500)), int(a.pop("FIRST", 1))
-    par = {**dict(RV32M=3, RV32B=1, ZC=3, WB=1, BT=1), **{k: int(v) for k, v in a.items()}}
+    par = {**dict(RV32M=2, RV32B=1, ZC=3, WB=0, BT=0), **{k: int(v) for k, v in a.items()}}
     ibex = Path(os.environ.get("IBEX", tools.ROOT / "third_party/ibex"))
     work = Path(os.environ.get("BUILD_ROOT", tools.ROOT / "build/soc_ctl")) / ("isa_" + "_".join(f"{k}{v}" for k, v in par.items()) + os.environ.get("NAME", ""))
     src, inc = tools.ibex_files(ibex)
@@ -48,7 +58,7 @@ def main():
         out = r.stdout.strip().splitlines()
         cyc = next((int(l.split()[1]) for l in out if l.startswith("DONE")), None)
         try:
-            if cyc is None: raise Wrong("the program did not end: " + " | ".join(out[-3:]))
+            if cyc is None: raise Wrong(f"the program did not end; {first_difference(img, work, name, full)}")
             n, t, i, h = check(img, work / f"{name}.trace", work / f"{name}.dump", full=full)
             assert h.x[0] == 0
             print(f"seed {seed}: {n} instructions in {cyc} cycles, {t} exceptions, {i} interrupts ({h.parts} inside a push or pop), grants {gnt}/256, waits up to {lat}: same as the model")

@@ -14,7 +14,7 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 
 ![Roofline](results/roofline.png)
 
-**Whole steps**, 128 requests with a context of 294K tokens, in tokens per second. All values are calculated with the work in its real order ([how](docs/step_model.md)); no simulation of a whole step stands beside them.
+**Whole steps**, 128 requests with a context of 294K tokens, in tokens per second. All values are calculated with the work in its real order ([how](docs/step_model.md)). **A first simulation of whole steps gives less**, see below the four conditions.
 
 | | M4: one user | M4: whole package | V4.1-Flash: one user | V4.1-Flash: whole package |
 |---|---|---|---|---|
@@ -23,11 +23,28 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 | For hours, spare HBM filled with experts | 7.0 | 897 | **90.8** (81.1 to 93.9) | 11,623 |
 | For hours, eight stacks of 8 dies and 4 HBM4 | **24.8** (19.1 to 25.4), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
 
-These values stand on three conditions that are not met yet:
+These values stand on four conditions that are not met yet:
 
 - **Worn blocks are written again in the pauses between the reads.** The base die reports which block is due, but nothing places the rewrites yet; the control processor that should do it is a plan. If they come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 97.8 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5.
 - **Every attention tile has eight result ports.** The circuit has two, and so has the finished layout of the tile's head (`attn_head`), which would be made once more for eight. V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours. M4 does not change.
 - **No page has to be read a second time.** If the read voltage of 1 page in 1,000 has moved, a channel loses 15 % of its rate (simulated). No flash maker has published how often that happens.
+- **HBM gives single entries of keys and values in pieces of 512 bytes.** Today's controller reads whole blocks of 4 KiB; the change is planned ([soc.md](docs/design/soc.md), step 16). M4 loses nothing. V4.1-Flash loses 2 % by our plan and 9 % by the count of a second engineer (89 instead of 98 tokens per second and user). This was noticed on 26 December and is being settled.
+
+**New on 26 December, not checked by a second engineer yet: the simulation of whole steps.** It moves every page of 4 KiB from the 64 flash channels through both dies and HBM to the sums, with the rules of the circuits (`model/sim` on the branch [`work/cpu-mesh-dma`](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/work/cpu-mesh-dma)). If heat were no limit:
+
+- M4 reaches 29.1 tokens per second and user instead of 29.8, and only 26.7 with the register values that our tests use today. V4.1-Flash reaches 87.6 instead of 97.8. Both count on eight result ports.
+- **One flash channel that is late once holds up the other 15 channels of its stack.** If only 1 page in 100,000 has to be read twice, the simulation gives 22.5 for M4 and 63.0 for V4.1-Flash. The effect was seen on the circuits with four channels, too: 8 µs late made a layer 72 µs longer. A repair is being built and tested.
+- Rewriting worn blocks needs a pause between two steps, because one erase and one program take longer than the time that V4.1-Flash leaves free. The pause costs M4 about 4 % and V4.1-Flash about 1 %.
+
+**Also new on 26 December, not checked by a second engineer yet: whole layers of the real models in the circuits.** One of the 64 flash channels ran at the size of the product, with the circuits of both dies, the controller of HBM4 and a model of its memory. The load was that of 128 requests: the real shapes, tokens and choices of the models, the pauses of attention and its reads from HBM, with random numbers as weights ([notes](docs/notes/notes_perf.md)). Two conditions differ from the table above: 114,400 tokens per request instead of 294,000, and V4.1-Flash with 4-bit activations, which the tile takes, instead of the 8-bit ones of its model file.
+
+| All 96 experts that a stack reads in one layer | Measured in the circuits | Calculated | Weights per stack, as 16 such channels |
+|---|---|---|---|
+| MiniMax M4 | 2,003 µs, 2.9 % longer | 1,947 µs | 2.97 TB/s |
+| DeepSeek-V4.1-Flash | 667 µs, 3.7 % shorter | 693 µs | 2.71 TB/s |
+
+- All 1.56 million sums that were compared are right to the last bit. Not in these runs: the other 63 channels, the circuits of attention, the network, rewrites and wrong cells.
+- **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. A second run, with 128 planes and meant to measure the speed of both dies, stood still; its cause is not known yet.
 
 **Read speed of one stack**
 
@@ -75,7 +92,7 @@ All targets and how far they are met are in `ontology/`.
 
 The logic die under the flash dies is being built in RTL after the OCP specification: read path, write path, error correction, block management, registers, start-up, 16 channels.
 [docs/hbf_base_die.md](docs/hbf_base_die.md) explains it, [docs/hbf_spec_coverage.md](docs/hbf_spec_coverage.md) goes through the specification point by point. The RTL is written,
-except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time, with stand-ins for the flash behind the link and for the compute die in front of it. What has been tested with both dies, and what has not: [chip_level](docs/handover/chip_level.md). Layout: every block of the base die is placed and has its clock tree. On 26 December, 14:42 UTC, twenty-five blocks met all criteria, fourteen of the base die and eleven of the NPU; [docs/layout_state.md](docs/layout_state.md) has the current list.
+except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time, with stand-ins for the flash behind the link and for the compute die in front of it. What has been tested with both dies, and what has not: [chip_level](docs/handover/chip_level.md). Layout: every block of the base die is placed and has its clock tree. On 26 December, 15:30 UTC, twenty-six blocks met all criteria, fourteen of the base die and twelve of the NPU; [docs/layout_state.md](docs/layout_state.md) has the current list.
 
 ![Block diagram of the base die](docs/img/hbf_base_die.png)
 
@@ -96,7 +113,7 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | `gds/` | Results of place and route (7 nm, 3 nm, 2 nm). KLayout opens the `.gds.gz` files directly. `views/` holds LEF and Liberty of the finished blocks |
 | `merge/`, `formal/`, `rules/`, `work/` | Which version of every circuit was taken and why; proofs; rules that compare circuits, tests, models and documents; unfinished work |
 | `results/` | Values from tests and from place and route, figures |
-| `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), heat (`heat.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first three; `design/` tasks given to the designers, `notes/` what they report |
+| `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), heat (`heat.md`), width of every bus (`bus_widths.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first three; `design/` tasks given to the designers, `notes/` what they report |
 | `tools/` | Fill the first three documents with the values in `results/` |
 | `studies/`, `third_party/` | Studies for control processors, network and other models; code of others |
 | `hbf_bw_model.py` | First estimate: read speed of a stack over speed grade, number of banks and read time |

@@ -40,6 +40,12 @@ class Chip(Check):
     def lives(s, v): return s.alive_slot[s.z.slot(v)]
     def with_experts(s, l): return s.expert_layers.get(l, -1)
     def lists(s): return max(1, len(s.list_no))
+    def soonest(s, i):
+        import table_time as T
+        if not hasattr(s.t, "deps_of"): T.prepare(s.t)
+        d = s.t.deps_of[i]
+        return int(T.soonest(s.t, d) * 1e3) if d else 0
+
     def act_step(s): return ceil(s.t.D, 128) * (1 + s.t.consts["digits"])
 
     # ------------------------------------------------------------------------------------------------------- reads and writes

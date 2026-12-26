@@ -45,7 +45,7 @@ CIRCUIT = {
     29: ("pkt_if", "a mask with a node that does not exist is sent", "&& !exists(4'(x), 5'(y))) all_there = 1'b0;", "&& !exists(4'(x), 5'(y)) && !(@ && x == 0)) all_there = 1'b0;", ["packet:masks"]),
     30: ("pkt_if", "TAKE does not wait for bytes that are still being gathered", "|| is_take) && wl_same)", "|| (is_take && !@)) && wl_same)", ["packet:window", "packet:everything"]),
     31: ("pkt_if", "a read of a dead node ends without an error", "if (late) {b_ready, b_err} = '1;", "if (late) {b_ready, b_err} = {1'b1, !(@ && a_node)};", ["packet:nodes"]),
-    32: ("pkt_if", "the packet changes while it waits for the mesh", "if (!o_v || taken) begin\n            o_s <=", "if (!o_v || taken || (@ && ask[0])) begin\n            o_s <=", ["packet:everything"]),
+    32: ("pkt_if", "the packet changes while it waits for the mesh", "if (!o_v || taken) begin\n            o_s <=", "if (!o_v || taken || (@ && ask[0])) begin\n            o_s <=", ["packet:ack_waits"]),
     33: ("pkt_if", "SYNC throws lines away as long as it waits", "b_wdata[1] && (quiet || !b_wdata[0]);", "b_wdata[1] && (quiet || !b_wdata[0] || @);", ["packet:everything", "packet:window"]),
     34: ("pkt_if", "a line is given to another address while its request stands at the socket", "if (!l_ask[l]) {l_busy[l], l_gen[l]}", "if (!l_ask[l] || @) {l_busy[l], l_gen[l]}", ["packet:silent_mesh"]),
     35: ("pkt_if", "every answer of a node is taken, also one that comes too late", "else if (rg_here) rg_d", "else if (rg_here || (@ && r_ans)) rg_d", ["packet:late_answers"]),

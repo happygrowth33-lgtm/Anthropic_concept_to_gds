@@ -93,7 +93,7 @@ module tb_dispatch import eng_pkg::*; #(parameter int NCH = 2, parameter int ROW
         tk_t tk;
         rj_t rj;
         rd_t rd;
-        eng_xnet #(.PART_LG(PART_LG)) u_st (.clk, .rst_n, .last(1'(i == NCH-1)),
+        eng_xnet #(.PART_LG(PART_LG)) u_st (.clk, .rst_n, .last(1'(i == NCH-1)), .first(1'(i == 0)), .gn_i(1'b0), .gn_o(),
             .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
             .dn_v_o(dn_v[i+1]), .dn_row_o(dn_row[i+1]), .dn_addr_o(dn_addr[i+1]), .dn_data_o(dn_data[i+1]), .cm_v_o(cm_v[i+1]), .cm_op_o(cm_op[i+1]), .cm_d_o(cm_d[i+1]),
             .up_v_i(up_v[i+1]), .up_q_i(up_q[i+1]), .up_row_i(up_row[i+1]), .up_addr_i(up_addr[i+1]), .up_data_i(up_data[i+1]), .ev_i(ev[i+1]),

@@ -47,6 +47,12 @@ exp_o = 1
 exp_d = -8
 score = [47274, 25]                     # c, k: one step of a score = c / 2^k of 2^-12
 
+[engine]                                # registers of the expert engine (cfg_*): spaces for the inputs of (gate and up, down) beside a tile, for the tokens of the running experts (live) and for those that come back from the ring (back);
+live = [1, 3]                           # lots of tokens that may be open ahead of the results (lead); parts that a channel may be ahead of the slowest one (ahead, 0 = off)
+back = [1, 1]
+lead = 1
+ahead = 0
+
 [run]
 requests = 4                            # per half
 resident = 4                            # experts that stay in HBM, behind the ring

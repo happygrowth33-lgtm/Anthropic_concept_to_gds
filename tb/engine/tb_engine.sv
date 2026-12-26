@@ -25,6 +25,7 @@ module tb_engine import eng_pkg::*; #(
     input  wire  [1:0][NQ-1:0]  cfg_qmask,
     input  wire  [1:0][NS-1:0]  cfg_smask,
     input  wire  [1:0]          cfg_lead,
+    input  wire  [1:0]          cfg_ahead,      // see expert_engine.sv
     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,
     input  wire  [NS-1:0][XB_W-1:0] cfg_sa,
     // models

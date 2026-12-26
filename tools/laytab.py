@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # NPU: block and what follows the clock in the name of its run -> name in the table. Other runs of these blocks are left out.
 NAME = {("hbf_rd_lane", ""): "Read lane", ("pe_row", ""): "INT4/INT8 row", ("pe_row_fp4", ""): "FP4 row, first version",
-        ("pe_row_fp4", "cg_hard"): "FP4 row, macro with clock gates", ("pe_group_fp4", ""): "Group of 32 FP4 rows, built from the macro",
+        ("pe_row_fp4", "cg_hard"): "FP4 row, macro with clock gates, version before", ("pe_row_fp4", "cg_hard_v2"): "FP4 row, macro with clock gates", ("pe_group_fp4", ""): "Group of 32 FP4 rows, built from the macro",
         ("fp8_row", "cg"): "FP8 row with clock gates"}
 # Everything else is a part of the base die or of the link and needs no entry here; its best run counts, whatever it is called.
 MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl": "Read lane, control", "swiglu_lane": "SwiGLU, one lane", "fp8_row_core": "FP8 row of today's circuits",

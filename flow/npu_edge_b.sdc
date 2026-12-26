@@ -1,5 +1,5 @@
 source /proj/flow/npu_joint.sdc
-joint_in  500 {hd_d* pd_v pd_d* cr_i* so_credit}
+joint_in  500 {hd_d* pd_v pd_d* cr_i* so_credit cu_k_i*}
 joint_in  280 {hd_v}
 joint_out 500 {xw_*_o* hw_d* dm_o*}
 joint_out 280 {hw_v_o}
@@ -10,9 +10,9 @@ set_input_delay  [expr {0.45 * $clk_period}] -clock io [get_ports {y_data* y_val
 set_input_delay  [expr {0.67 * $clk_period}] -clock io [get_ports {i_data*}]
 set_input_delay  [expr {0.55 * $clk_period}] -clock io [get_ports {hw_load}]
 set_input_delay  [expr {0.45 * $clk_period}] -clock io [get_ports {r_ready pr_ready hw_v_i}]
-set_input_delay  [expr {0.35 * $clk_period}] -clock io [get_ports {sg_valid_i sg_i* s32_i hr_i* rq_i* xw_*_i* rd[*] rd_valid cfg_gd*}]
+set_input_delay  [expr {0.35 * $clk_period}] -clock io [get_ports {sg_valid_i sg_i* s32_i hr_i* rq_i* hw_c_i cs_i* xw_*_i* rd[*] rd_valid cfg_gd*}]
 set_output_delay [expr {0.50 * $clk_period}] -clock io [get_ports {r_data* r_side*}]
-set_output_delay [expr {0.70 * $clk_period}] -clock io [get_ports {r_valid y_room sg_ready_o wb_pop hd_v_o cr_o* rd_ready pr_valid pr_addr*}]
+set_output_delay [expr {0.70 * $clk_period}] -clock io [get_ports {r_valid y_room sg_ready_o wb_pop hd_v_o cr_o* cu_k_o* cu_d_o* rd_ready pr_valid pr_addr*}]
 # the kind of a row decides who takes it
 set_output_delay [expr {0.70 * $clk_period}] -clock io [get_ports {r_side[14]}]
 source /proj/flow/npu_cores.sdc

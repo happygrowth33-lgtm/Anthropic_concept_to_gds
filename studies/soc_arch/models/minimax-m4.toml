@@ -48,6 +48,17 @@ macs = 2770e6                       # five layers of 554e6 per token
 runs = 8                            # tokens per step that pass the draft
 accept = { 7 = 4.16 }
 
+[engine]                            # registers of the expert engine: spaces for the inputs of (gate and up, down) beside a tile, for running tokens (live) and for those from the ring (back); lots ahead; parts ahead of the slowest channel, 0 = off
+live = [2, 3]                       # simulation of the package, 294K tokens: 139.4 ms per step, with (1, 3), (1, 1), 1 it is 158.8
+back = [2, 2]
+lead = 2
+ahead = 0
+
+[care]                              # worn blocks of the flash are written again at the end of a step. Milliseconds from the simulation of the package, 128 requests
+tail = 6.46                         # from the last read of the flash to the end of the step, drafts included (114K tokens; 6.98 at 294K)
+hold = 8.0                          # so much later the next step begins while too many blocks wait
+may_wait = 32                       # superblocks that may wait without that
+
 [published]
 kv_note = "0.475 GB per request at 114.4K tokens, 0.787 GB at 294K"
 

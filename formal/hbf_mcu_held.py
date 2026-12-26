@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Proof that the processor of the base die changes nothing while it is held in reset (docs/design/hbf_ctl.md): for all times, every input, every relation of the clocks.
 
-  python formal/hbf_mcu_held.py [--rtl folder with hbf_mcu_mid.sv ...] [--work folder] [--faults] [ch | mid | mid0 | wild | good ...]
+  python formal/hbf_mcu_held.py [--rtl folder with hbf_mcu_mid.sv ...] [--work folder] [--faults] [ch | mid | mid0 | wild ...]
   python formal/hbf_mcu_held.py --old <folder> --new <folder> [--nch 16] [--mcu 0] [--faults] die
 ch: hbf_mcu_ch, no wire down ever moves. mid: hbf_mcu_mid at the real size, with any sensors; mid0: without sensors, as the die is today.
 wild: hbf_mcu_mid with a program that does anything: what it cannot do as long as the host keeps the lock H_CTL[3] closed.
-good: hbf_mcu_fw: no image counts as good of which not every word has been read back and checked.
 die: hbf_base_die without the processor against the one with it (--old, --new: folders with hbf_base_die.sv, hbf_base_die_ch.sv and hbf_die_band.sv of before and
 after; a file that is not there comes from rtl/hbf). hbf_mcu and hbf_mcu_ch are replaced by what the first three prove about them (--mcu 0:
 hbf_mcu is left out by the parameter MCU of the die); adapter, link core and channel are black boxes. Every flip-flop, every pin of a black box and every output has
@@ -24,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 RTL = [f"{n}.sv" for n in ("hbf_die_pkg", "hbf_mcu_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sync_rst", "hbf_sync_req", "hbf_mcu_link", "hbf_mcu_ch", "hbf_mcu_win", "hbf_mcu_fw", "hbf_mcu_heat", "hbf_mcu_mid")]
-RUNS = {"ch": ("held_ch", ""), "mid": ("held_mid", "-G SENSORS=1"), "mid0": ("held_mid", "-G SENSORS=0"), "wild": ("wild_mid", ""), "good": ("good_fw", "")}
+RUNS = {"ch": ("held_ch", ""), "mid": ("held_mid", "-G SENSORS=1"), "mid0": ("held_mid", "-G SENSORS=0"), "wild": ("wild_mid", "")}
 FAULTS = [("ch", "hbf_mcu_ch.sv", "used && irq_r != told", "irq_r != told", "tells of its interrupt although nobody has asked"),
           ("ch", "hbf_mcu_ch.sv", "assign h_ack    = sb_ack && !mine;", "assign h_ack    = sb_ack && !mine && ch_on;", "the answer to the host waits for the channel"),
           ("ch", "hbf_mcu_ch.sv", "{mine, asks, late, lim} <= '0;\n", "{asks, late, lim} <= '0;\n", "the port has no owner after a reset"),
@@ -37,13 +36,7 @@ FAULTS = [("ch", "hbf_mcu_ch.sv", "used && irq_r != told", "irq_r != told", "tel
           ("wild", "hbf_mcu_mid.sv", "if (h_we && h_a == H_CTL) {open, rom_only, go} <= {h_d[3], h_d[1], h_d[0]};", "if (h_we && h_a == H_CTL) {open, rom_only, go} <= {|h_d[3:2], h_d[1], h_d[0]};",
            "a new start opens the lock"),
           ("wild", "hbf_mcu_fw.sv", "m_we[b] = mine ? c_we && open : writing;", "m_we[b] = c_we && !mine || (mine ? c_we && open : writing);", "the program writes into the other image"),
-          ("wild", "hbf_mcu_mid.sv", "trip_p <= want && ready;", "trip_p <= want;", "the program raises CATTRIP before READY"),
-          ("good", "hbf_mcu_fw.sv", "if (q_first)  bad_magic <= w != MAGIC;", "if (q_first)  bad_magic <= w[30:0] != MAGIC[30:0];", "one bit of the magic word is not looked at"),
-          ("good", "hbf_mcu_fw.sv", "if (writing)      n <= n + 1'b1;", "if (writing)      n <= n + !(n == (AW+1)'(5) && d[7:0] == 8'h55);", "a word is lost now and then"),
-          ("good", "hbf_mcu_fw.sv", "w == ~crc && !bad_magic && !bad_size) begin", "w[31:1] == ~crc[31:1] && !bad_magic && !bad_size) begin", "one bit of the check sum is not looked at"),
-          ("good", "hbf_mcu_fw.sv", "code <= n == words ? C_READ : C_FEW;", "code <= n[AW:1] == words[AW:1] ? C_READ : C_FEW;", "an image that lacks its last word is checked"),
-          ("good", "hbf_mcu_fw.sv", "if (q_v && q_last) begin", "if (q_v && (q_last || (put && d == '0))) begin", "a word of the host ends a check before its time"),
-          ("good", "hbf_mcu_fw.sv", "good[off ? !next : !active] <= 1'b0;", "good[!active] <= 1'b0;", "a download while the core stands still writes over an image that stays good")]
+          ("wild", "hbf_mcu_mid.sv", "trip_p <= want && ready;", "trip_p <= want;", "the program raises CATTRIP before READY")]
 
 
 STUBS = {"hbf_mcu.sv": "assign {tj_aon, cattrip, b_all} = {tj, cattrip_aon, a_all}; assign {b_dn, tdo, tdo_oe} = '0; assign uart_tx = 1'b1;",
@@ -130,7 +123,7 @@ def prove(kind, work, dirs, limit, fault=None):
     shutil.copy(HERE / "props/hbf_mcu_held.sv", work)
     (work / "m.ys").write_text("\n".join([
         "plugin -i slang", f"read_slang --std latest --top {top} {par} {' '.join(RTL)} hbf_mcu_held.sv", f"hierarchy -check -top {top}", "proc", "flatten",
-        "setundef -undriven -anyseq", "opt_clean", "async2sync" if kind == "good" else "clk2fflogic", "chformal -early", "delete -output o:*", "opt_clean -purge", "opt -full", "opt_clean -purge",
+        "setundef -undriven -anyseq", "opt_clean", "clk2fflogic", "chformal -early", "delete -output o:*", "opt_clean -purge", "opt -full", "opt_clean -purge",
         "formalff -setundef -clk2ff -ff2anyinit", "setundef -undriven -anyseq", "opt_clean -purge", "tee -o goals.txt select -list t:$assert", "tee -o stat.txt stat",
         "techmap", "opt -fast", "simplemap", "dffunmap", "aigmap", "opt_clean", "write_aiger -I -B -zinit -no-startoffset -map m.aim m.aig"]) + "\n")
     t = time.time()

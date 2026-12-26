@@ -273,6 +273,38 @@ def prepare(t):
     return t
 
 
+def soonest(t, records):
+    """us from the begin of a step before which a record that waits for all of `records` cannot start, however fast everything else is. Three things count: what a record waits for; a tile works on one record after the other in the order of the table;
+    the bytes of all records that must be done over the pins of HBM and over the bridge. Without the 0.8 us per step and the losses of the time model, so it is never too long. prepare() first."""
+    if not hasattr(t, "early"): t.early, t.busy = [], [0.0] * t.die.tiles
+    E, busy = t.early, t.busy                                           # E[i]: earliest end of record i, records that are done then (bits), bytes of HBM and of the bridge; busy: earliest end of the last record of every tile
+    if not hasattr(t, "bytes_"): t.bytes_ = []
+    for i in range(len(E), max(records) + 1):
+        d = t.deps_of[i] if U.CLASS[t.entries[i]["kind"]] != "eng" else []      # records of the engine are sent early and wait in their own queue
+        c = cost(t, i)
+        (lu, lb), (wu, w) = c["load"], c["work"]
+        t.bytes_.append((lb + w.get("hbm", 0), w.get("link", 0)))
+        assert all(x < i for x in d), (i, "waits for a later record")
+        before = 0
+        for x in d: before |= E[x][1]
+        at = max((E[x][0] for x in d), default=0.0)
+        if d: at = max(at, *(sum(t.bytes_[x][k] for x in bits_of(before)) / r for k, r in ((0, H["RD"]), (1, H["link"]))))
+        if c["tiles"]:
+            on = [k for k in range(t.die.tiles) if c["tiles"] >> k & 1]
+            at = max(at + max(lu, lb / H["RD"]), *(busy[k] for k in on))
+            wu *= H["eff"]
+        at += max(wu, w.get("hbm", 0) / H["RD"], w.get("link", 0) / H["link"])
+        if c["tiles"]:
+            for k in on: busy[k] = at
+        E.append((at, before | 1 << i))
+    done = 0
+    for i in records: done |= E[i][1]
+    return max(max(E[i][0] for i in records), *(sum(t.bytes_[x][k] for x in bits_of(done)) / r for k, r in ((0, H["RD"]), (1, H["link"]))))
+
+
+def bits_of(b): return [i for i in range(b.bit_length()) if b >> i & 1]
+
+
 def chain_of(t, layer):
     """records of a layer before its experts, in the order of the table: everything up to the choices"""
     out = []

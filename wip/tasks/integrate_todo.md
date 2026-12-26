@@ -21,3 +21,17 @@
 15. The step model changed on main (c534928, another agent): V4.1-Flash 97.8 (was 98.1) tok/s per user, 12,514 (12,555) per package, two result ports 86.5 (86.7), M4 unchanged 29.8 / 3,818; slow compute die 720 MHz (fp8_row_core) instead of 739. Every page of the new blocks that names the old numbers has to follow
     (perf, pkg, bus_widths, soc.md). `Package.aside`: planes that a layer leaves out for the writes no longer cost capacity (128 instead of 105 requests in the row "spread over the planes").
 16. With the HBF patch and MCU = 0 `hbf_mcu_pkg` and `hbf_mcu_ch` still have to stand in the file lists.
+
+## Added 26 December, 15:55 UTC
+17. Step tables: LEAD longer than erase plus program, a pause that fits a whole window (3.38 ms for V4.1-Flash); page 0 of a superblock last; KEEP rewrite to the last page of its block.
+18. Engine registers per model (`[engine]` in studies/soc_arch/models/*.toml, `mktable.py` l. 295 and 381): values from sim:sceptic and perf:sceptic (17:15 and 18:40 UTC), not those of `tb/engine/test_speed.py:33` and `test_dispatch.py:158`.
+19. T_PROG 1,266 units instead of 1,220 in `dma_regs.sv` l. 219; reserve of 4,000 cycles plus one flash read; HBM must take a read within 256 cycles (promise of the HBM controller, not proven).
+20. Core settings: RV32MFast, BranchTargetALU and WritebackStage both 1 or both 0, never 0/1 (Ibex jumps wrong: `ibex_id_stage.sv:793`).
+21. The strip joints (`strip_joints.patch`, on main) once more after the DMA's new ports.
+22. `docs/design/mesh.md`: row beat_pack, "Not repeated yet" (7), "Stage reached" (6), "Detailed routing" (8); full rate up to 1,400 ps of wire, not 1,500.
+23. DMA and strip are reset together, also after a lost link; the store of the down results is not connected to `chan_mem`; registers on the 3 to 11 mm wires to the 32 strips.
+24. `cfg_ahead` (bound for a late channel) into the register map, the tables and dma.md; its files and the DMA's change the same modules (`npu_mid_core`, `npu_strip`, `npu_channel`): join them by hand, then both benches again.
+25. Who drives RESETSB_n and RESETBD_n and reads READY and CATTRIP: nobody on the compute die, and soc.md does not name it (13 or 15). `npu_channel` into `expert_engine` (l. 153 takes `eng_channel`).
+26. HBM pieces of 512 bytes (soc.md step 16): 2.2 % in soc.md l. 141 against 9 % by perf:sceptic; the speeds of the documents count on it. README has it as a fourth condition since 15:43 UTC.
+27. `formal/hbf_mcu_held.py`: refuse two equal dies (`work_hbf/sceptic/patches/held_two_dies.patch`); `mesh_ctl/run.sh`: rebuild the model of the node when the RTL is newer.
+28. `docs/notes/notes_hbf_die.md` l. 35: order of a channel reset when the link is already down (warning is in; final words after two:sceptic).

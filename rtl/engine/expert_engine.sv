@@ -20,6 +20,7 @@
 //      if its results have one, nothing on the chain waits, commands are counted, and lots of one expert follow each other.
 //   3. The background maker follows the order of the flash. The lots that hold its spaces belong to E, to experts before it or to resident ones,
 //      whose weights are always there. So it reaches E and gets spaces for every lot of E; the live maker cannot take them.
+//   4. A channel that is ahead of the slowest one may stop its stream (cfg_ahead). The slowest one never does, so for all others that is a flash that is late.
 // What is left are the reader of the sums and the memories.
 `default_nettype none
 module expert_engine import eng_pkg::*; #(
@@ -57,6 +58,7 @@ module expert_engine import eng_pkg::*; #(
     input  wire  [1:0][NQ-1:0]  cfg_qmask,      // spaces for the inputs of down parts: [0] live, [1] background, one each at least
     input  wire  [1:0][NS-1:0]  cfg_smask,      // the same for gate+up parts
     input  wire  [1:0]          cfg_lead,       // an expert is worked on live only if it comes at least so many parts after the one that is arriving
+    input  wire  [1:0]          cfg_ahead,      // a channel stores a part of the layer in work only if it is fewer parts than this ahead of the slowest one; 0: always
     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,     // where they start in the activation RAMs, in lines of 4 words
     input  wire  [NS-1:0][XB_W-1:0] cfg_sa,
     // layers to come
@@ -143,16 +145,18 @@ module expert_engine import eng_pkg::*; #(
     logic [NCH:0][EV_W-1:0]         ev;
     logic [NCH:0][$clog2(NCH)-1:0]  no;         // number of a strip
     logic [NCH:0]                   last;
+    logic [NCH:0]                   gn;         // a part has come from flash in all channels
     npu_disp #(.ROWS(ROWS), .C_LG(C_LG)) u_disp (
         .dn_v(dn_v[0]), .dn_row(dn_row[0]), .dn_addr(dn_addr[0]), .dn_data(dn_data[0]), .cm_v(cm_v[0]), .cm_op(cm_op[0]), .cm_d(cm_d[0]),
         .up_v(up_v[0]), .up_q(up_q[0]), .up_row(up_row[0]), .up_addr(up_addr[0]), .up_data(up_data[0]), .ev(ev[0]), .*);
     assign {up_v[NCH], up_q[NCH], up_row[NCH], up_addr[NCH], up_data[NCH], ev[NCH]} = '0;
     assign no[0]     = '0;
     assign last[NCH] = 1'b1;
+    assign gn[0]     = 1'b0;                    // the first strip makes the event out of its ev_o
     for (genvar i = 0; i < NCH; i++) begin : ch
         eng_channel #(.NCH(NCH), .ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .HAD_W(HAD_W), .BUF_LG(BUF_LG)) u_ch (
-            .clk, .rst_n, .ch_i(no[i]), .ch_o(no[i+1]), .last_i(last[i+1]), .last_o(last[i]), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages, .cfg_exp_i, .cfg_exp_o, .cfg_exp_d, .cfg_qa,
-            .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
+            .clk, .rst_n, .ch_i(no[i]), .ch_o(no[i+1]), .last_i(last[i+1]), .last_o(last[i]), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages, .cfg_ahead, .cfg_exp_i, .cfg_exp_o, .cfg_exp_d, .cfg_qa,
+            .gn_i(gn[i]), .gn_o(gn[i+1]), .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
             .up_v_o(up_v[i]), .up_q_o(up_q[i]), .up_row_o(up_row[i]), .up_addr_o(up_addr[i]), .up_data_o(up_data[i]), .ev_o(ev[i]),
             .dn_v_o(dn_v[i+1]), .dn_row_o(dn_row[i+1]), .dn_addr_o(dn_addr[i+1]), .dn_data_o(dn_data[i+1]), .cm_v_o(cm_v[i+1]), .cm_op_o(cm_op[i+1]), .cm_d_o(cm_d[i+1]),
             .up_v_i(up_v[i+1]), .up_q_i(up_q[i+1]), .up_row_i(up_row[i+1]), .up_addr_i(up_addr[i+1]), .up_data_i(up_data[i+1]), .ev_i(ev[i+1]),

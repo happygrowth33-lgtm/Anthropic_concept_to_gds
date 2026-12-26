@@ -38,12 +38,14 @@ async def one(dut, die, seed):
     g = await begin(dut, die, times=FAST)
     a, b = m4(2, seed), v41(1, seed)
     for name, t, steps in (("M4", a, 2), ("V4.1-Flash", b, 2), ("copies", copies(), 1)):
-        t.setup = rig.zero_all()
+        const = rig.engine_split(name, seed) if name in rig.SPLIT else []       # registers of the expert engines, other ones for every model
+        t.setup = rig.zero_all() + const
         n, c0, w0 = len(g.sent), g.P.now, int(dut.awake.value)
         waits = g.box("waits")
         assert await g.play(t, steps) == 0, (name, g.faults())
         rec = [x for x in g.sent[n:] if x[1].kind == KIND["REC"]]
-        same([p for _, p in g.sent[n:]], packets_of(t, range(steps)), name)
+        same([p for _, p in g.sent[n:]], const + packets_of(t, range(steps)), name)
+        rec = rec[len(const):]
         gaps = sorted(y[0] - x[0] for x, y in zip(rec, rec[1:]))
         note(dut, f"{name} on die {die}: {len(rec)} records as expected in {steps} steps, {g.box('waits') - waits} times a wait for a place, cycles between two records: least {gaps[0]}, middle {gaps[len(gaps) // 2]}; "
                   f"{g.P.now - c0} cycles, the core was awake in {int(dut.awake.value) - w0}")

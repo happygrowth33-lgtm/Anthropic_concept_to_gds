@@ -4,6 +4,8 @@
 //                  channel takes a copy of everything; nothing ever waits.
 //   towards it     four lanes with inputs of down parts. A channel puts a word into the first empty place of its
 //                  lane; the dispatcher sends it out to all channels. Events are joined on their way.
+//   and back       the event "all channels have this part from flash" turns around in the first station and tells every
+//                  channel how far the slowest one is.
 //
 // There is one register per station and direction, so the channels may lie as far apart as a signal gets in
 // a cycle, about 1 mm: 16 channels are 16 stages out and 16 back.
@@ -12,6 +14,7 @@ module eng_xnet import eng_pkg::*; #(parameter int PART_LG = 7) (
     input  wire                 clk,
     input  wire                 rst_n,
     input  wire                 last,           // constant: the far end of the chain
+    input  wire                 first,          // constant: the end at the dispatcher
     // from the side of the dispatcher, and on
     input  wire  [3:0]          dn_v_i,
     input  wire  [3:0][ROW_W-1:0] dn_row_i,
@@ -40,6 +43,8 @@ module eng_xnet import eng_pkg::*; #(parameter int PART_LG = 7) (
     output logic [3:0][XB_W-1:0] up_addr_o,
     output logic [3:0][71:0]    up_data_o,
     output logic [EV_W-1:0]     ev_o,
+    input  wire                 gn_i,           // a part has come from flash in all channels; away from the dispatcher
+    output logic                gn_o,
     // this channel: words for all channels
     input  wire                 g_valid,
     output logic                g_ready,
@@ -68,9 +73,11 @@ module eng_xnet import eng_pkg::*; #(parameter int PART_LG = 7) (
         if (!rst_n) begin
             dn_v_o <= '0;
             cm_v_o <= 1'b0;
+            gn_o   <= 1'b0;
         end else begin
             dn_v_o <= dn_v_i;
             cm_v_o <= cm_v_i;
+            gn_o   <= first ? ev_o[EV_PART] : gn_i;
         end
     always_ff @(posedge clk) begin
         for (int l = 0; l < 4; l++) if (dn_v_i[l]) begin

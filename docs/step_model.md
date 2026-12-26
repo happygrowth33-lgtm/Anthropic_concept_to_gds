@@ -2,7 +2,7 @@
 
 # How long a whole decode step takes
 
-A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit and no simulation has run a whole step yet.
+A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit has run a whole step yet. A first simulation of whole steps, not checked by a second engineer yet, gives 29.1 tokens per second and user for M4 and 87.6 for V4.1-Flash instead of 29.8 and 97.8 ([README](../README.md#results-so-far)). Single layers of both models have run in the circuits of one channel (see [How far it is tested](#how-far-it-is-tested)).
 
 <!-- steps -->
 | 128 requests of 294,000 tokens | MiniMax M4, tok/s per user | per package | TB/s per stack | DeepSeek-V4.1-Flash, tok/s per user | per package | TB/s per stack |
@@ -48,8 +48,8 @@ All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.
 
 - **Order.** A layer is a chain: matrix products and attention on the FP8 tiles, then a program on the vector tiles, then the next product. Each part waits for its operands. Up to four groups of requests pass through the chain at the same time. The experts of the next layer come from flash meanwhile and wait in a ring in HBM until the router has chosen.
 - **Shapes.** A product is cut into rectangles of tiles and whole rounds of requests; outputs are filled up to 32, 64 or 128. This is why 128 tiles do not work all the time.
-- **Result ports.** The sums of an output also need their time to leave the tile. The base case counts on eight result ports per tile. Today's circuit has two of them, with room for two outputs: an output then takes 75.5 cycles at least, however short its product is (measured with 128 rows on 26 December, `tb/attn`). M4 has next to no product that short. V4.1-Flash loses 12 % with cool flash and 10 % for hours with experts in HBM. The number of ports is a setting of the circuit (`NR`).
-- **HBM.** The rates that the circuit of the controller reached, the share it gave attention while the ring was filling, and at most half a layer or 128 half experts in the ring.
+- **Result ports.** The sums of an output also need their time to leave the tile. The base case counts on eight result ports per tile. Today's circuit has two of them, with room for two outputs: an output then takes 75.5 cycles at least, however short its product is (measured with 128 rows on 26 December, `tb/attn`). M4 has next to no product that short. V4.1-Flash loses 12 % with cool flash and 10 % for hours with experts in HBM. The number of ports is a setting of the circuit (`NR`); four of them bring back three quarters of the loss ([bus_widths](bus_widths.md)).
+- **HBM.** Single entries of keys and values count as pieces of 512 bytes; today's controller reads whole blocks of 4 KiB, which costs V4.1-Flash between 2 and 9 % (being settled) and M4 nothing. The rates that the circuit of the controller reached, the share it gave attention while the ring was filling, and at most half a layer or 128 half experts in the ring.
 - **Two dies.** The fixed weights stand in one place, small matrices in both dies. Operands and results cross at 236 GB/s each way.
 - **End of a step.** Output matrix for every token that is computed (15 per request with M4), draft model, 60 µs for the control processors.
 - **Other work of the flash.** Blocks that are written again after too many reads, and new keys and values. They go into the pauses of the reads; what does not fit makes the step longer. **Nothing places them there yet:** the base die only reports which block is due, and the control processor that should do the rest is a plan ([soc.md](design/soc.md), step 18). If the rewrites come at any moment, M4 falls from 29.8 to 6.7 tokens per second and user or less, V4.1-Flash from 97.8 to 26.2; for hours from 6.5 to 3.2, and from 90.8 to 47.5 with experts in HBM (rows "nobody plans the writes" of `results/whole_step.json`).
@@ -59,7 +59,7 @@ All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.
 ## What it leaves out
 
 - The first pass over a long prompt. The row "with new requests" adds 650 new input tokens for every 770 tokens of an answer ([trace](https://arxiv.org/abs/2612.09588), section 8.1).
-- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel 15 % of its rate, 20 in 1,000 cost 48 % (simulated). A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
+- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel that only reads 15 % of its rate, 20 in 1,000 cost 48 % (simulated). In whole layers of V4.1-Flash, which leave the channel time to catch up, 1 in 1,000 cost 5 % (one channel, 12 such pages, 26 December). A stack loses more, because its channels wait for the slowest one. A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
 - Refresh of old data, and channels that differ from each other: the slowest one would set the time.
 - Attention that waits longer than the measured shares of HBM say, when all parts run together for the first time.
 
@@ -73,6 +73,15 @@ Assumed or calculated, not measured: 0.8 µs between two parts of a chain, 95 % 
 - With everything but the flash free, the flash never waits (0.2 %). With all work at once, the step meets `package_model.py` within 6 %; the difference is tiles that are not filled, which that model does not know.
 - More of any part never makes a step longer (0.15 %), and half of it never shorter. A longer pause between two layers never makes it shorter.
 - Writes of the flash, the heat limit and stacks of 8 dies change the step by what they take.
+
+**Beside the circuits** (26 December, not checked by a second engineer yet, [notes](notes/notes_perf.md)). One flash channel of the product size, with the circuits of both dies and the timing of HBM4, ran whole layers with the load of 128 requests:
+
+| Layer | Circuits | This model |
+|---|---|---|
+| MiniMax M4, 96 experts per stack | 2,002.9 µs | 1,947.1 µs |
+| DeepSeek-V4.1-Flash, 96 experts per stack | 667.0 µs | 692.9 µs |
+
+With the measured layers in place of the calculated ones a step of V4.1-Flash takes 30.8 instead of 31.8 ms, one of M4 141.9 instead of 138.4 (both at 114,400 tokens per request, V4.1-Flash with 4-bit activations; the tables above have 294,000 tokens and 8 bits). Two errors of the model work against each other: it counts 192 GB/s for the link, which carries 219.4 in the circuits, and it leaves out that the first tile waits at the start of every layer (9 to 16 µs with V4.1-Flash, 41 to 46 µs with M4). M4 loses time by a register setting, too: with the split of the activation memory that the notes propose, its layer gets shorter. The other 63 channels, the circuits of attention and the network were not in these runs.
 - Five errors are planted, one after the other. Each of them is found.
 
 ## Other models, other packages

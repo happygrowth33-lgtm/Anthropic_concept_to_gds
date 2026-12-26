@@ -94,7 +94,7 @@ def mat(z, R):
     d, h, c, p = grid(z)
     mi, gn, N = rect(z, R, c, p)
     s = signed(R["sfirst"], 8) + gn
-    on = np.flatnonzero((s >= 0) & (s <= R["slast"]))
+    on = np.flatnonzero((s >= R.get("slow", 0)) & (s <= R["slast"]))    # slow: a field that is only proposed, 0 without it
     row = np.arange(z.rows)
     tile, r = (a.ravel() for a in np.meshgrid(on, row, indexing="ij"))
     if R["own"]:                                                        # the die is no longer part of the row: its bit of the row number is the lowest bit of the set
@@ -217,6 +217,21 @@ def att_in(z, R, a):
     _, _, v = home(z, a["T"])
     at = R["qbase"] + v * R["qstep"] + a["j"] * kb
     return whole(a["d"][:, None], a["h"][:, None], at[:, None] + np.arange(R["beats1"] + 1))
+
+
+def scan(z, R, live):
+    """One tile_scan record, one line per (tile, token): tile, request, token tau, part, T. merge = 1: n counts requests and groups of tokens, every tile reads all P lists (the text does not say it; agreed 26 December)."""
+    d, h, c, p = grid(z)
+    n, P, Tg, q = signed(R["nfirst"], 16) + c + z.cols * p, R["p1"] + 1, R["tg1"] + 1, R["q1"] + 1
+    part, m = (np.zeros_like(n), n) if R["merge"] else (n % P, n // P)
+    tg, rho, Tq = m % Tg, m // Tg, -(-q // Tg)
+    tile, k = (a.ravel() for a in np.meshgrid(np.arange(len(d)), np.arange(Tq), indexing="ij"))
+    tau = tg[tile] * Tq + k
+    alive = np.zeros((z.dies, z.halves, 1 << 17), bool)
+    for (a, b), some in live.items(): alive[a, b, list(some)] = True
+    x = np.flatnonzero((n[tile] >= 0) & (tau < q) & alive[d[tile], h[tile], np.clip(rho[tile], 0, (1 << 17) - 1)])
+    tile = tile[x]
+    return dict(tile=tile, rho=rho[tile], tau=tau[x], part=part[tile], T=token(z, d[tile], h[tile], rho[tile] * q + tau[x]), d=d[tile], h=h[tile], P=P, Tq=Tq)
 
 
 def check_attention(z, recs, heads, q, live):

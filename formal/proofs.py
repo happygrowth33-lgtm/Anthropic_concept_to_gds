@@ -356,3 +356,23 @@ PROOFS += [
          steps=[("bmc", 40)],
          signals="rst_n r_pl_state_sts vld kind pn calm u_reg.ts u_reg.u_mux.x_wp u_reg.u_mux.x_rp a_pl_cfg_vld got_cap got_own got_req got_rsp put_req put_rsp u_lsm.st u_lsm.up u_lsm.rsp_in heard".split()),
 ]
+# ---- one flash channel is late: the counters of the channels and the chain that brings them the news (docs/design/late.md)
+LATE_RTL = [f"rtl/engine/{n}.sv" for n in ("eng_pkg", "eng_fifo", "eng_join", "eng_xnet")] + ["rtl/weight_stage_ctl.sv"]
+PROOFS += [
+    dict(name="late", text="weight_stage_far and eng_xnet: a channel that is ahead waits for the last one, the last one never waits, and nothing locks up",
+         top="late_chain", files=LATE_RTL, props=["late_chain.sv"],
+         sizes=[dict(name=f"NCH={n} AHEAD={a}", params=dict(NCH=n, PART_LG=2, AHEAD=a, B=2), steps=[("bmc", 2*n + 12), ("ind", 2*n + 14), ("cover", 2*n + 14 + 2*a, dict(elsewhere=["c_moves"]))])
+                for n in (2, 3) for a in (1, 2, 3)],
+         mutants=[dict(name="turns the own event round, not the one of all channels", size="NCH=2 AHEAD=1", edit=("rtl/engine/eng_xnet.sv", "first ? ev_o[EV_PART] : gn_i;", "first ? ev_part : gn_i;"),
+                       steps=[("bmc", 16, dict(keep=["a_held", "a_count"]))], expect=["a_held", "a_count"]),
+                  dict(name="every station turns its own news round", size="NCH=3 AHEAD=1", edit=("rtl/engine/eng_xnet.sv", "first ? ev_o[EV_PART] : gn_i;", "ev_o[EV_PART];"),
+                       steps=[("bmc", 20, dict(keep=["a_held", "a_last", "a_moves"]))], expect=["a_held", "a_last", "a_moves"]),
+                  dict(name="forgets the news when a part of its own comes in the same cycle", size="NCH=2 AHEAD=1",
+                       edit=("rtl/weight_stage_ctl.sv", "lead <= lead + W'(ev_part) - W'(ev_all);", "lead <= ev_part ? lead + 1'b1 : lead - W'(ev_all);"),
+                       steps=[("bmc", 30, dict(keep=["a_last", "a_moves"]))], expect=["a_last", "a_moves"]),
+                  dict(name="holds the last channel, too", size="NCH=2 AHEAD=1", edit=("rtl/weight_stage_ctl.sv", "lead >= W'(cfg_ahead) && runs;", "lead + 1'b1 >= W'(cfg_ahead) && runs;"),
+                       steps=[("bmc", 24, dict(keep=["a_moves"]))], expect=["a_moves"]),
+                  dict(name="holds one part too late", size="NCH=2 AHEAD=1", edit=("rtl/weight_stage_ctl.sv", "lead >= W'(cfg_ahead) && runs;", "lead > W'(cfg_ahead) && runs;"),
+                       steps=[("bmc", 16, dict(keep=["a_held"]))], expect=["a_held"])],
+         signals="rst_n begins ends want runs busy known far lead p u g gn least rest age".split()),
+]

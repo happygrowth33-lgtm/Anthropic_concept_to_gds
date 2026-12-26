@@ -19,6 +19,7 @@ module weight_stage_ctl #(
     input  wire                 cfg_s32,        // 0: a scale per 16 weights, 1: per 32
     input  wire  [1:0][6:0]     cfg_units,      // inputs / 128, nine beats each; with cfg_s32 inputs / 256, 17 beats
     input  wire  [1:0][5:0]     cfg_pad,        // beats that fill the last flash page
+    input  wire  [1:0]          cfg_ahead,      // see "one channel is late"; 0: every channel goes its own way
 
     // parts in stream order; the slot number names the part until it is released
     input  wire                 pt_valid,
@@ -50,6 +51,7 @@ module weight_stage_ctl #(
     input  wire                 i_valid,
     output logic                i_ready,
     output logic                ev_part,        // a part has come from flash completely
+    input  wire                 ev_all,         // and now it has in all channels of the stack
 
     // HBM: 256-byte words, reads return in order
     output logic                hw_valid,
@@ -113,7 +115,7 @@ module weight_stage_ctl #(
     logic [5:0] s_grp;
     logic [9:0] s_beats, s_cnt;
     ptr_t       ring_wp, ring_rp;
-    logic       ring_room, i_take, s_rdy, w_hold, s_adv, tk_go;
+    logic       ring_room, i_take, s_rdy, w_hold, s_adv, tk_go, far;
     assign tk_ready  = !p_rdy[tk_slot];
     assign tk_go     = tk_valid && tk_ready;
     assign s_kind    = p_kind[s_i];
@@ -153,7 +155,7 @@ module weight_stage_ctl #(
                              ss <= s_more ? S_BOTH : S_LIVE;
                              if (s_more) ring_wp <= ring_wp + ptr_t'(s_beats);
                          end else if (s_rdy && s_nil) ss <= S_DROP;
-                         else if (!s_rdy && !p_rdy[s_i] && cfg_stage && ring_room) begin
+                         else if (!s_rdy && !p_rdy[s_i] && cfg_stage && ring_room && !far) begin
                              ss      <= S_STORE;
                              ring_wp <= ring_wp + ptr_t'(s_beats);
                          end
@@ -176,6 +178,28 @@ module weight_stage_ctl #(
         else if (s_end)         s_cnt <= 10'(cfg_pad[s_kind]);
         else if (i_take)        s_cnt <= s_cnt - 1'b1;
     end
+
+    // ------------------------------------------------------- one channel is late
+    // The tokens of a part come when all channels have the results of the part before it, or when the lots that hold the places for them are done in all channels.
+    // So a channel that is ahead of the others finds no tokens. If it put the parts of the layer in work into the ring then, they would cost the port of HBM and
+    // tile B, the lots would end later, the next tokens would come later still, and a delay of some microseconds would grow until the layer is over. Therefore a part of
+    // this layer goes into the ring only if fewer than cfg_ahead parts before it are missing in the slowest channel; else the stream waits for the tokens or for that channel.
+    // The slowest channel never waits here, and nobody waits for the stream of another one: what the older parts need lies in the tiles and the rings already.
+    // Parts of later layers have no tokens in any channel, they go into the ring as fast as they come.
+    logic [1:0] run;                            // layer of the last tokens, that is the one in work
+    slot_t      t_i;
+    logic       t_go;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            t_go <= 1'b0;
+            run  <= '1;                         // the first layer has the number 0
+        end else begin
+            t_go <= tk_go;
+            if (t_go) run <= p_layer[t_i];
+        end
+    always_ff @(posedge clk) if (tk_go) t_i <= tk_slot;
+    // parts that have come here and not everywhere: at most those that a channel knows, and the places for commands
+    weight_stage_far #(.W(PART_LG+1)) u_far (.clk, .rst_n, .cfg_ahead, .ev_part, .ev_all, .runs(p_layer[s_i] == run), .far);
 
     // ----------------------------------------------------------- writes to HBM
     logic [HA_W-1:0] hw_next;
@@ -464,6 +488,33 @@ module weight_stage_ctl #(
     a_hold: assert property (@(posedge clk) disable iff (!rst_n) tk_valid && !tk_ready |=> tk_valid && $stable({tk_slot, tk_tag, tk_tok, tk_x, tk_last}));
     a_more: assert property (@(posedge clk) disable iff (!rst_n) !(tk_valid && !tk_last && (tk_tok == '0 || !cfg_stage)));
     a_order: assert property (@(posedge clk) disable iff (!rst_n) !(hr_valid && hw_valid && hw_addr == hr_addr));    // HBM has it first
+    /* verilator lint_on SYNCASYNCNET */
+`endif
+endmodule
+
+// weight_stage_far: counts how many parts this channel is ahead of the slowest one of its stack. An answer about the last part is right three cycles after its last
+// word, in time for the first group of the next part (ring_room in weight_stage_ctl takes as long).
+module weight_stage_far #(parameter int W = 8) (
+    input  wire                 clk,
+    input  wire                 rst_n,
+    input  wire  [1:0]          cfg_ahead,      // constant; 0: never too far
+    input  wire                 ev_part,        // a part has come here
+    input  wire                 ev_all,         // and now it has come everywhere
+    input  wire                 runs,           // the part at the head of the stream belongs to the layer in work
+    output logic                far             // it must not go into the ring
+);
+    logic [W-1:0] lead;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            lead <= '0;
+            far  <= 1'b0;
+        end else begin
+            lead <= lead + W'(ev_part) - W'(ev_all);
+            far  <= cfg_ahead != '0 && lead >= W'(cfg_ahead) && runs;
+        end
+`ifndef SYNTHESIS
+    /* verilator lint_off SYNCASYNCNET */
+    a_lead: assert property (@(posedge clk) disable iff (!rst_n) !(ev_all && lead == '0) && !(ev_part && !ev_all && lead == '1));
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

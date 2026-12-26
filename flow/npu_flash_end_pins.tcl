@@ -17,7 +17,7 @@ puts $f "bottom M7 3.02 3.03 clk"                                 ;# straight ab
 puts $f "bottom M5 3.37 3.375 rst_n"
 set ::joint_x $x0
 source /proj/flow/npu_edge_pins.tcl
-strip_joint $f bottom {{l_v[0] l_d[0:511]} {l_v[1] l_d[512:1023]} {l_v[2] l_d[1024:1535]} {l_v[3] l_d[1536:2047]}} {} {} um lc {}
+strip_joint $f bottom {{l_v[0] l_d[0:511]} {l_v[1] l_d[512:1023]} {l_v[2] l_d[1024:1535]} {l_v[3] l_d[1536:2047]}} {} {} um {lc cu_k cu_d[0:52]} {cu_d[53:127]}          ;# the wires of dm: 40 of the orders, 131 of what copies write (npu_channel)
 close $f
 source /proj/flow/pins_window.tcl
 joints_place

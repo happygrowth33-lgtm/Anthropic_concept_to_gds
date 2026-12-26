@@ -14,6 +14,7 @@ HDR = {n: (b, w) for n, b, w, _ in R.HEADER}
 ADDR = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.ADDR.items()}
 EXTRA = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.EXTRA.items()}
 REQF = {n: (b, w) for n, b, w, _ in R.FIELD64["REQ field, one per port column"]}
+REC_FIELDS = {k: {n: (b, w) for n, b, w, _ in f} for k, f in R.REC.items()}
 KIND = R.SEC
 NAME = {v: k for k, v in KIND.items()}
 BITS = 58 + 64 + 512

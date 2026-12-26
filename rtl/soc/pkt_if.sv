@@ -398,6 +398,12 @@ module pkt_if #(
     logic [6:0]  err, err_new;
     logic [1:0]  roomq;
     assign late = int'(b_cnt) >= (is_send ? SEND_LIMIT : READ_LIMIT) - 1;
+    logic [2:0][4:0] row_free;                             // the word of the table that is read; an OR of all nodes, because a chain of choices would be 130 gates long
+    always_comb begin
+        row_free = '0;
+        for (int y = 0; y < YN; y++)
+            for (int x = 0; x < XN; x++) row_free |= free[y][x] & {15{b_addr[10:2] == {5'(y), 4'(x)}}};
+    end
     always_comb begin
         b_ready = 1'b1;
         b_err   = 1'b0;
@@ -414,9 +420,7 @@ module pkt_if #(
             b_err   = b_addr[11:8] != '0 || (b_write && !word);
             b_rdata = 32'(cnt[b_addr[7:2]]);
         end else if (is_place) begin
-            for (int y = 0; y < YN; y++)
-                for (int x = 0; x < XN; x++)
-                    if (b_addr[10:2] == {5'(y), 4'(x)}) b_rdata = {8'd0, 3'd0, free[y][x][2], 3'd0, free[y][x][1], 3'd0, free[y][x][0]};
+            b_rdata = {8'd0, 3'd0, row_free[2], 3'd0, row_free[1], 3'd0, row_free[0]};
             b_err = !exists(b_addr[5:2], b_addr[10:6]);
         end else begin
             unique case (1'b1)

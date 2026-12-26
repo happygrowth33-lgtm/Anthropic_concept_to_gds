@@ -166,20 +166,25 @@ ASAP7, typical corner (0.70 V, 25 C) unless said otherwise. The needs come from 
 
 | Repeated with the repaired switch | Result |
 |---|---|
-| `ss_port`, 3 x 300 starts in any order | 0 faults, all links come up |
-| `ss_port`, 5 x 200,000 cycles, phase moving by 1,760 ps, 892,184 words | 0 faults |
+| `ss_port`, 3 x 300 starts in any order; 100 more with the last file (forced start repaired) | 0 faults, all links come up |
+| `ss_port`, 5 x 200,000 cycles, phase moving by 1,760 ps, 892,184 words; 200,000 more cycles with the last file, 179,464 words | 0 faults |
 | Forced start, 3 x 100 phases, five sets of chances each (`.. link mode=forced runs=100 seeds=1-3`) | 0 of 300 differ, and all are the same as the free start; without `start` 23 of 300 differ by chance |
 | **Does the switch work?** Planted: a binary pointer instead of the Gray pointer in `gray_port`, without the two assertions that watch the pointer (`.. link KIND=1 REPS=1 mode=flow cycles=20000 seeds=1-3`) | old line of `soc_sync.sv`: not found, 3 of 3 runs pass. Repaired line: **found**, 2 of 3 runs fail (1,995 and 1,996 of 2,000 words: the port sees a pointer that never was and pauses) |
 | `gray_port` with one station, 5 x 100,000 cycles, 458,418 words; 2 x 200 starts | 0 faults, 0.999 words per cycle or more; 0 faults, all links come up |
 | **The whole die, 8 x 13 tiles**, all kinds in both planes, wires 500 and 300 ps, 2 x 3,000 cycles, 41,907 words, 91,489 copies | 0 faults |
 | Words per cycle and largest movement of the phase | in the table above: **the reach of the queue shrank from 1,500 to 1,400 ps of wire** |
-CDCMORE
+| Credits, proof by induction with the last file | 14 of 14 assertions |
+| Planted faults of the links, 12 in `ss_port`, 5 in `gray_port` (`python tb/soc/mesh/mutate.py link gray`) | 17 of 17 found |
+| 3 x 4 tiles with wires of 500 and 300 ps, 2 x 50,000 cycles, 354,792 words, 734,106 copies | 0 faults |
+| 3 x 5 tiles with the special rows of the die, wires as before, 2 x 50,000 cycles, 486,061 words, 917,069 copies | 0 faults |
+
+**Not repeated yet** (26 December, 15:00 UTC): the mesh of 3 x 3 tiles, the 3 planted faults of the mesh, the rates of the mesh, the join with the controller, `gray_port` with 0 and 3 stations and with other clocks. What to expect for the rates: a start bit that is seen late makes a link one cycle longer at a few phases; the mean time of a word in the two runs of the whole die grew by 0.6 and 0.5 %.
 
 **Widths of these runs.** The GB/s of the memory ports and the join run at the full 2,048 and 576 bits, the ring link at 2,048. All other runs carry short words, 64 bits of data (the packer 256): words per cycle and the control do not depend on the width, which only adds equal slices of 128 bits. Every run compares every word that arrives, bit by bit. The rates (cycles for one link, GB/s, share of one clock) are one seed each, only the sets of columns and rows have four. The queues, the ring and the control are those of the die.
 
 One of the planted faults, credits before the other side is awake, does no harm between two ports that touch (they always wake up together) and shows only on a long link. One more change does no harm on a long link (400 starts): a single short pulse is enough as "I hear you", because ports and stations hold their clock back during their reset, so no pulse arrives cut. For `ss_port` that is an argument, not a run.
 
-Area by width of the data, C from that run (equal slices of 128 bits: 4,130 um2 each, and 3,572 um2 that do not depend on the width), one plane and node at 60 %: 512 bits 0.033 mm2, 1,024 bits 0.061, 2,048 bits 0.116, 4,096 bits 0.226. The four ports are 88 % of it, mostly the queues of 12 words. **No synthesis of their own:** `mesh_node` (it is the two planes: 0.151 mm2 together, plan 0.221), `mesh_end` (one port of a plane and a reset: C 0.025 mm2 at 2,116 bits, about 0.008 at 634) and the station `link_rep`. The syntheses of the planes, the layout trial and the proof of the credits are from before the last line of `ss_port` (forced start: one more choice for a counter of 4 bits). It does nothing while `start` = 0, so the proof holds; the few gates are not in the areas.
+Area by width of the data, C from that run (equal slices of 128 bits: 4,130 um2 each, and 3,572 um2 that do not depend on the width), one plane and node at 60 %: 512 bits 0.033 mm2, 1,024 bits 0.061, 2,048 bits 0.116, 4,096 bits 0.226. The four ports are 88 % of it, mostly the queues of 12 words. **No synthesis of their own:** `mesh_node` (it is the two planes: 0.151 mm2 together, plan 0.221), `mesh_end` (one port of a plane and a reset: C 0.025 mm2 at 2,116 bits, about 0.008 at 634) and the station `link_rep`. The syntheses of the planes and the layout trial are from before the last line of `ss_port` (forced start: one more choice for a counter of 4 bits): its few gates are in no area here.
 
 ## 8. What the narrow trial does not show
 - **Detailed routing: not done.** The first trial reached the end of the first pass with 1,775 rule violations left (`5_2_route`) and was stopped there for the second trial, whose first pass is waiting. The wires above are those of the global router; which of them a finished route moves is open. After the first pass: `flow/soc_link_sta.sh <folder>` (without `WIRES`) gives the same table on the routed wires.

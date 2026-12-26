@@ -216,7 +216,7 @@ module dma_regs #(
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             {irq, irq_en, share, cfg_lo, cfg_hi} <= '0;             // copies may touch no word of HBM until the program says which
-            cfg_t_prog  <= 16'd1220;                                // 75 us and 3,000 cycles of way
+            cfg_t_prog  <= 16'd1266;                                // 75 us, 4,000 cycles of way and one read of the flash
             cfg_t_erase <= 16'd46875;                               // 3 ms
             cfg_t_read  <= '0;
             cfg_open    <= 8'd64;
@@ -271,6 +271,10 @@ module dma_regs #(
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */           // assertions read the reset
+    // Errors go first. An error of the next command may come in the very cycle in which an answer is chosen, so the check looks at that cycle.
+    logic was_err;
+    always_ff @(posedge clk) was_err <= eh_v[at];
+    a_first: assert property (@(posedge clk) disable iff (!rst_n || !armed) h_some |-> !was_err);
     for (genvar c = 0; c < NC; c++) begin : chk
         a_hold:  assert property (@(posedge clk) disable iff (!rst_n || !armed) cp_valid[c] && !cp_ready[c] |=> cp_valid[c] && $stable(cp_d));
         a_asked: assert property (@(posedge clk) disable iff (!rst_n || !armed) dn_v[c] |-> wait_n[c] != '0);                 // an answer without a command

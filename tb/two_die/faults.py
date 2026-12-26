@@ -78,6 +78,6 @@ def original(there, file):
 
 
 def why(out):
-    """What has ended a run: the last word of the test, or the assertion that has stopped the simulator."""
-    said = re.findall(r"^VERDICT (.*)", out, re.M) or [" ".join(x) for x in re.findall(r"Assertion failed in \S*?(\w+\.\w+): (.*)", out)]
-    return said[0] if said else "ended without a word: " + " | ".join(out.splitlines()[-3:])
+    """What has ended a run: the last word of the test, or the assertion that has stopped the simulator. Files without their folders."""
+    said = re.findall(r"^VERDICT (.*)", out, re.M) or [" ".join(x) for x in re.findall(r"Assertion failed in \S*?((?:\w+\.)?[\w\[\]]+\.\w+): (.*)", out)]
+    return re.sub(r"(?<!\S)/\S+/", "", said[0] if said else "ended without a word: " + " | ".join(out.splitlines()[-3:]))

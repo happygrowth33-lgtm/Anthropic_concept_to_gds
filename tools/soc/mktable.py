@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE))
 import rules as U                                                       # noqa: E402
 from rules import BLOCK, REC, ceil, line_units, up                      # noqa: E402
 
-END, QUIET, ORDER, ERROR, SUMS = 61, 62, 63, 60, 59                     # counters with a fixed task: end of a step and "flash has nothing left to read" at the controller, order of the choices at the vector tiles, errors, sums of the experts at the vector tiles
+END, ORDER, ERROR, SUMS = 61, 63, 60, 59                                # counters with a fixed task: end of a step at the controller, order of the choices at the vector tiles, errors, sums of the experts at the vector tiles and, as sign that the flash has nothing left to read, at the controller
 FIRST, LAST = 1, 58                                                     # the others belong to the waves
 ALL = -1                                                                # in place of a wave: belongs to all of them
 MAGIC = 0x314C4254
@@ -50,28 +50,35 @@ def reg_write(offset, value, mask):
 
 class Barrier:
     """Something a record waits for: all records in `adds` are done. Becomes a counter and a value."""
-    def __init__(s, wave): s.wave, s.adds, s.cls, s.counter, s.value = wave, [], set(), None, None
+    def __init__(s, wave): s.wave, s.adds, s.cls, s.counter, s.value, s.own = wave, [], set(), None, None, None      # own: a counter that nobody else uses
 
 
 class Table(NS):
     @property
     def end(t): return END, t.end_adds
 
-    def head(t, care=0, follow=True, **more):
-        """The words of table_t (sw/ctl/ctl.h, state of 26 December 12:21 UTC). Everything that depends on the form of the head stands here and nowhere else.
-        follow = False: the program does not follow lengths; then somebody else writes request tables and token numbers between the steps."""
+    def head(t, follow=True, **more):
+        """The words of table_t (sw/ctl/ctl.h, state of 26 December 12:38 UTC, 22 words). Everything that depends on the form of the head stands here and nowhere else.
+        follow = False: the program does not follow lengths; then somebody else writes request tables and token numbers between the steps. t.care: what the end of a step gives to the care of the flash, see care_words()."""
         n, z = len(t.entries), t.die
         at = 1 + n
-        w = dict(magic=MAGIC, entries=n, end=t.end_adds << 16 | END, quiet=(t.quiet_adds << 16 | QUIET) if t.quiet_adds else 0, setup=at if t.setup else 0, setup_n=len(t.setup), skip=at + len(t.setup) if t.skip else 0, skip_n=len(t.skip), care=care, errors=ERROR)
+        w = dict(magic=MAGIC, entries=n, end=t.end_adds << 16 | END, setup=at if t.setup else 0, setup_n=len(t.setup), skip=at + len(t.setup) if t.skip else 0, skip_n=len(t.skip), errors=ERROR, **t.care_words())
         if follow: w.update(tokens=t.q << 16 | t.token_words, numbers=t.numbers, requests=t.requests_at)
         if z.name != "chip":                                            # 0 = the chip
             m = [(a | b, c | d) for h in range(z.H) for (a, c), (b, d) in [((z.mask("tile")[0], sum(1 << y for y in z.tile_y[h])), z.mask("vec"))]] + [(0, 0)]
             w.update(shape=z.low | z.half << 3 | z.vt << 4 | z.die << 7 | z.requests << 8 | (z.H > 1) << 15, holders0=m[0][1] << 10 | m[0][0], holders1=m[1][1] << 10 | m[1][0], n_numbers=z.tokens)
         w.update(more)
-        order = ["magic", "entries", "end", "quiet", "window", "lead", "setup", "setup_n", "skip", "skip_n", "share", "care", "errors", "tokens", "numbers", "requests", "shape", "holders0", "holders1", "n_numbers",
-                 "pause"]                                               # pause: asked for in the mail of the controller (11:44 UTC, point 1), not in table_t yet; it would take the next free word
+        order = ["magic", "entries", "end", "quiet", "window", "lead", "setup", "setup_n", "skip", "skip_n", "share", "care", "errors", "tokens", "numbers", "requests", "shape", "holders0", "holders1", "n_numbers", "pause", "may_wait"]
         assert not set(w) - set(order), set(w) - set(order)
+        assert all(0 <= int(v) < 1 << 32 for v in w.values()), w
         return b"".join(int(w.get(k, 0)).to_bytes(4, "little") for k in order).ljust(128, b"\0")
+
+    def care_words(t):
+        """Worn blocks are written again while nothing reads the flash: from QUIET, the last sums of the experts, over the end of the step to the first read of the next one. Times in cycles of 1 ns.
+        lead: from the first record of a step to its first read; window: from QUIET to the end of the step, and then the pause, or the lead if the table names no pause; pause: the next step begins when only the lead of it is left, but only if more than may_wait blocks wait."""
+        c = t.care
+        if not c: return {}
+        return dict(quiet=t.quiet_adds << 16 | SUMS, window=c["tail"] + (c["pause"] or c["lead"]), lead=c["lead"], pause=c["pause"], may_wait=c["may_wait"], share=c["share"], care=c["word"])
 
     def image(t, **head):
         return t.head(**head) + b"".join(U.pack_entry(e).to_bytes(128, "little") for e in t.entries) + b"".join(p.bytes() for p in t.setup + t.skip)
@@ -145,6 +152,8 @@ class Maker:
         seen = sum(up(s.fixed[k]["units"], BLOCK) for k in ("image", "numbers", "requests"))
         if at >> 25 != at + seen - 1 >> 25: at = up(at, 1 << 25)        # what the controller reads lies in one part of 2 GiB of its window
         for key, r in s.fixed.items():
+            at = up(at, r.get("align", BLOCK))
+            if r.get("whole") and at >> 25 != at + r["units"] - 1 >> 25: at = up(at, 1 << 25)
             out[key] = at
             at += up(r["units"], BLOCK)
         for w in [ALL, *range(len(s.waves))]:
@@ -182,6 +191,7 @@ class Maker:
         r = dict(name=name, layer=layer, wave=w, key=key, step=line, v0=v0, lines=n, line=line, fmt=fmt, pieces=pieces, lstep=n * line if pieces > 1 else 0, outs=outs, units=n * line * pieces, stage=s.stage_no, until=s.stage_no, writers=[], readers=[])
         r["base"] = (s.places[key] - v0 * line) if s.places else 0
         assert r["base"] >= 0, "a region would begin below 0"
+        assert all(o["key"] != key for o in s.plan), f"two regions with the name {key}: they would get one place"
         s.plan.append(r)
         return r
 
@@ -208,7 +218,7 @@ class Maker:
 
     def record(s, kind, reads=(), writes=(), wait=True, wait2=None, add=None, queue=0, steps=None, both=0, mask=None, **f):
         """wait: True = the stage before, None = nothing; steps: field or (word, bit) that names the step"""
-        e = NS(kind=kind, f=dict(op=U.OP[kind], **f), cls=U.CLASS[kind], wait=s.now if wait is True else wait, wait2=wait2, add=add or s.next, queue=queue, patches=[], steps=steps, both=both, wave=s.w, layer=s.l, stage=s.stage_no, reads=list(reads), writes=list(writes),
+        e = NS(kind=kind, f=dict(op=U.OP[kind], **f), cls=U.CLASS[kind], wait=s.now if wait is True else wait, wait2=wait2, add=add or s.next, queue=queue, patches=[], steps=steps, both=both, wave=s.w, layer=s.l, stage=s.stage_no, reads=list(reads), writes=list(writes), also=set(),
                mask=mask or s.z.mask(U.CLASS[kind]))
         for r in reads: r["until"] = max(r.get("until", 0), s.stage_no)
         for name, rs in (("readers", reads), ("writers", writes)):
@@ -242,13 +252,15 @@ class Maker:
             while at < len(flow) and flow[at].kind == "eng_layer": at += 1
             flow.insert(at, e)
         s.flow = flow
-        each = (LAST - FIRST + 1) // len(s.waves)
+        own = [b for b in s.barriers if b.own]
+        each = (LAST - len(own) - FIRST + 1) // len(s.waves)
         got, seen = {}, {}                                              # (class, counter) -> sum so far
         nodes = lambda e: bin(e.mask[0]).count("1") * bin(e.mask[1]).count("1") * (z.D if e.both else 1)
         for b in s.barriers + s.turns + s.sums + [s.end_barrier]:
             if not b.adds: continue
             if b is s.end_barrier: b.counter, b.cls = END, {"ctl"}
             elif b.wave is None: b.counter = ORDER if b in s.turns else SUMS
+            elif b.own: b.counter = b.own
             else:
                 i = seen.get(b.wave, 0)
                 seen[b.wave] = i + 1
@@ -274,7 +286,8 @@ class Maker:
                 if b is None: continue                                  # counter 0: starts at once
                 f[c], f[v] = b.counter, b.value[e.cls] & 0xFFFF
                 e.patches.append((v, got[e.cls, b.counter] & 0xFFFF))
-            m = z.mask(*sorted(e.add.cls))
+            m = z.mask(*sorted(e.add.cls | e.also))
+            for c in e.also - e.add.cls: got[c, e.add.counter] = got.get((c, e.add.counter), 0) + nodes(e)
             if e.steps: e.patches.append((e.steps, 1))
             f.update(add_cnt=e.add.counter, add_val=1, add_far=2 if e.both and z.D > 1 else 0, add_xm=m[0], add_ym=m[1])
             s.entries.append(dict(kind=e.kind, f=f, queue=e.queue, xm=e.mask[0], ym=e.mask[1], patches=e.patches, last=int(i == len(flow) - 1), wave=e.wave, layer=e.layer))
@@ -290,12 +303,12 @@ class Maker:
         return [round(2.0**36 * s.m["model"].get("theta", 10000.0) ** (-i / n) / (2 * np.pi)) for i in range(n)]
 
     def constants(s, half=0, die=0):
-        """fields of eng_const for one stack (expert_engine, names cfg_*; two parts: [0] gate and up in the low bits, [1] down)"""
-        z, e, c, r = s.z, s.moe, s.shape_e, s.m.get("engine", {})
-        live, back, lead = r.get("live", [1, 3]), r.get("back", [1, 1]), r.get("lead", 1)      # spaces for the inputs of the two parts beside the FP4 tiles, for the two makers of lots (tb/engine/test_dispatch.py, spaces)
+        """fields of eng_const for one stack (expert_engine, names cfg_*; two parts: [0] gate and up in the low bits, [1] down). Spaces, lead and ahead stand in the model file, [engine]"""
+        z, e, c, r = s.z, s.moe, s.shape_e, s.m["engine"]
+        live, back, lead = r["live"], r["back"], r["lead"]              # spaces for the inputs of the two parts beside the FP4 tiles, for the two makers of lots (tb/engine/test_dispatch.py, spaces)
         g, i = c["lines"]
         a, q = live[0] + back[0], live[1] + back[1]
-        assert a <= 4 and q <= 8 and a * g + q * i <= z.act_lines, "the activations do not fit beside the tiles"
+        assert a <= 4 and q <= 8 and a * g + q * i <= z.act_lines, f"the activations do not fit beside the tiles: {a} x {g} + {q} x {i} lines, there are {z.act_lines}"
         two = lambda v, w: v[0] | v[1] << w
         ones = lambda n, at: ((1 << n) - 1) << at
         words = sum(c["beats"])
@@ -303,7 +316,7 @@ class Maker:
         assert ring >= 2 * words, "the ring holds less than two experts"
         x = lambda k: s.exp.get(k, 0) & 63
         return dict(nf=e["experts_flash"], nr=e["experts_hbm"], first=(2 * die + half if z.D * z.H > 1 else 0) * s.per_stack, ktop=e["choices"] - 1, s32=int(c["per"] == 32), grps=two(c["grps"], 6), units=two(c["units"], 7), pad=two(c["pad"], 6), pages=two(c["pages"], 16),
-                    exp=x("exp_i") | x("exp_o") << 6 | x("exp_d") << 12, ring=ring, rwords=words, rdown=c["beats"][0], qmask=ones(live[1], 0) | ones(back[1], live[1]) << 8, smask=ones(live[0], 0) | ones(back[0], live[0]) << 4, lead=lead,
+                    exp=x("exp_i") | x("exp_o") << 6 | x("exp_d") << 12, ring=ring, rwords=words, rdown=c["beats"][0], qmask=ones(live[1], 0) | ones(back[1], live[1]) << 8, smask=ones(live[0], 0) | ones(back[0], live[0]) << 4, lead=lead, ahead=r.get("ahead", 0),
                     qa=sum((a * g + n * i) << 10 * n for n in range(q)), sa=sum(n * g << 10 * n for n in range(a)))
 
     def setup_list(s, die=0):
@@ -323,7 +336,7 @@ class Maker:
         reqs = [dict(base=s.fixed["kv"]["base"] // BLOCK + n * s.kv_block, fbase=0, cap=s.cap) for n in range(s.requests)]
         plan = [{k: v for k, v in r.items() if k not in ("readers", "writers", "stage", "until", "at")} for r in list(s.fixed.values()) + s.plan]
         base = s.fixed["par"]["base"]
-        return Table(model=s.m, die=z, waves=s.waves, kinds=s.kinds, q=s.q, D=s.D, V=s.V, exp=s.exp, entries=s.entries, setup=s.setup_list(), setup_of=s.setup_list, skip=[], par={base + 4 * i: b for b, i in s.par.items()}, plan=plan, end_adds=s.end_adds, quiet_adds=0,
+        return Table(model=s.m, die=z, waves=s.waves, kinds=s.kinds, q=s.q, D=s.D, V=s.V, exp=s.exp, entries=s.entries, setup=s.setup_list(), setup_of=s.setup_list, skip=[], par={base + 4 * i: b for b, i in s.par.items()}, plan=plan, end_adds=s.end_adds, quiet_adds=s.grow.get(("ctl", SUMS), 0), care=None,
                      reqs=reqs, freq=s.frequencies(), shape_e=s.shape_e, consts=s.constants(), per_stack=s.per_stack, border=s.border, top=s.top, segment=seg, numbers=win("numbers"), requests_at=win("requests"), image_at=win("image"),
                      token_words=(s.waves[-1][1] + 1 << z.lg) // z.D, deps=s.dep, reuse=s.reuse, k_share=s.k_share, grow=s.grow)
 

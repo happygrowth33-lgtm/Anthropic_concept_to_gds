@@ -112,6 +112,16 @@ def copies(params, defines, seeds):
     return total
 
 
+def port(params, defines, seeds):
+    """The port of HBM: all weights go through the ring and the tiles read them there, reads stand now and then, copies may take all of the port."""
+    sim, total = run.build(params, defines), 0
+    for s in seeds:
+        bad, info = one(sim, s, params, n=25, name="port", stored=True, hstop=10, share=255, **FAST)
+        print(f"port, seed {s}: {'ok' if not bad else 'WRONG'}  {info}", *bad[:6], sep="\n    " if bad else " ", flush=True)
+        total += bool(bad)
+    return total
+
+
 def first_pages(sim, name, seed, params, **plus):
     """The first pages of a block of every plane in windows that are only just long enough for one erase and one program: the base die lets no more than 16
     planes erase at a time, so the rest has to wait for the next window. -> like one()"""
@@ -359,6 +369,21 @@ def ways(work):
     return sorted(out, reverse=True)
 
 
+def behind(work, wins):
+    """How many cycles behind the end of its window every program (or erase) of a window has ended, 0 if it was in time; the window is the one in which the DMA has started the page"""
+    begun, out = {}, []
+    for ln in (work / "seen.out").read_text().splitlines():
+        if ln[0] == "B" and ln.split()[3] != "0":
+            begun.setdefault(int(ln.split()[1]), []).append(int(ln.split()[2]))
+    for ln in (work / "flash.out").read_text().splitlines():
+        if ln[0] == "P":
+            pg, t0, t1 = map(int, ln.split()[1:4])
+            t = max((x for x in begun.get(pg, []) if x < t0), default=None)
+            if t is not None:
+                out.append(max(0, t1 - max((z for a, _, z in wins if a <= t), default=t1)))
+    return out
+
+
 def way(params, defines, seeds):
     """How long a page of a window is on its way at worst, and what that costs the tiles: 512 pages in one long window, all lanes busy, while the port of HBM is as full as it can be:
     with weights that go into the ring at the full rate of the flash, with tiles that read the ring without end, with both. The reserve in cfg_t_prog has to be longer than this way
@@ -395,8 +420,8 @@ def way(params, defines, seeds):
     return total
 
 
-def rewrite_one(sim, s, win, params, name=None, **more):
-    """Two times 512 pages out of HBM into the blocks they came from -> what is wrong, a line about the run"""
+def rewrite_one(sim, s, win, params, name=None, flash=FAST, lengths=(6000, 12_000, 30_000), notes=None, **more):
+    """Two times 512 pages out of HBM into the blocks they came from -> what is wrong, a line about the run. notes: gets the ways of the pages of windows and how far their programs end behind the window"""
     pl, bl, ring = params.get("PL_LG", 5), params.get("BLK_LG", 3), 1 << params.get("HA_W", 13)
     row, r, mem = 1 << pl + bl, rng(7000 + s, win), ref.Memories(pl, bl)
     p = traffic.Plan(r, mem, ring)
@@ -407,7 +432,7 @@ def rewrite_one(sim, s, win, params, name=None, **more):
     p.add(0, first, ring + 32 * row, row, gap=0)
     wins, t = [], 500
     for _ in range(400):
-        long = int(r.choice([6000, 12_000, 30_000]))
+        long = int(r.choice(lengths))
         wins.append((t, t + long, t + long))
         t += long + int(r.integers(500, 8000))
     parts = []
@@ -416,7 +441,7 @@ def rewrite_one(sim, s, win, params, name=None, **more):
     work = folder(name or f"rewrite_{s}_{win}")
     ref.write_test(work, p.cmds, parts, wins)
     plus = dict(seed=s, lo=ring, hi=1 << 21, share=int(r.choice([8, 64, 255])), retry=int(r.choice([0, 100])), shuffle=int(r.integers(2)), stall=int(r.choice([0, 100])), rows=4)
-    code, text = run.simulate(sim, work, **plus, **FAST, **{k + str(i): v[i] for k, v in traffic.SHAPE.items() for i in range(2)}, **more)
+    code, text = run.simulate(sim, work, **plus, **flash, **{k + str(i): v[i] for k, v in traffic.SHAPE.items() for i in range(2)}, **more)
     if code or "rror" in text:
         return [f"ended with {code}: " + " | ".join(text.splitlines()[-6:])], ""
     bad = ref.judge(work, mem, p.cmds, wins, ring, lo=ring, hi=1 << 21)
@@ -427,6 +452,8 @@ def rewrite_one(sim, s, win, params, name=None, **more):
         bad.append(f"{len(gone)} pages were given up by the lanes, first {gone[0]}")
     ends = [int(x[3]) for x in seen if x[0] == "D"]
     w = max([x for x, _, win_ in ways(work) if win_], default=0)
+    if notes is not None:
+        notes |= dict(ways=[x for x, _, win_ in ways(work) if win_], behind=behind(work, wins))
     return bad, f"{row * 2} pages written until {ends[3] if len(ends) > 3 else '-'}, {v[2]} words of weights out of them until {v[4]}" + (f", longest way of a page {w} cycles" if w else "")
 
 
@@ -443,9 +470,95 @@ def rewrite(params, defines, seeds):
     return total
 
 
+REAL = dict(tprog=75_000, terase=1500, tr=2000)             # times of the real flash; only the erase is short, it has a reserve of its own (cfg_t_erase)
+
+
+def quiet_one(sim, s, params, flash, long, pages, fair, lots):
+    """Pages written in windows as the controller opens them: all weights of the step have come. The tiles read them in the ring as fast as the port of HBM lets them, and a copy from flash to HBM
+    goes on beside with a small share -> what is wrong, ways of the pages, cycles that their programs end behind the window, cycles of the run after the last answer to a page that was written."""
+    pl, bl, ring = params.get("PL_LG", 5), params.get("BLK_LG", 3), 1 << params.get("HA_W", 13)
+    row, r, mem = 1 << pl + bl, rng(8500 + s), ref.Memories(pl, bl)
+    p = traffic.Plan(r, mem, ring)
+    share, parts = int(r.choice([4, 8, 16])), []
+    while len(parts) < 6:
+        parts += traffic.stream(r, 4 * int(r.integers(1000)), 2, late=0.0)
+    p.add(1, 300 * row, ring + 65536, pages, win=1, gap=0)
+    p.add(0, 500 * row + int(r.integers(100)), ring + 200_000, pages, gap=0)
+    words = 64 * sum(traffic.SHAPE["pages"][k] for k, _, _ in parts)            # groups of four pages, 64 words each
+    work = folder(f"reserve_quiet_{s}")
+    ref.write_test(work, p.cmds, parts, [(-words, long, long)] * 40)
+    code, text = run.simulate(sim, work, seed=s, lo=ring, hi=1 << 21, share=share, rows=1, lots=lots, hfair=fair, t_prog=-(-(flash["tprog"] + flash["tr"] + WAY) // 64), limit=400_000, **flash,
+                              **{k + str(i): v[i] for k, v in traffic.SHAPE.items() for i in range(2)})
+    if code or "rror" in text:
+        return [f"ended with {code}: " + " | ".join(text.splitlines()[-6:])], [], [], 0
+    seen = [ln.split() for ln in (work / "seen.out").read_text().splitlines()]
+    wins = [(int(x[1]), int(x[2]), int(x[2])) for x in seen if x[0] == "W"]
+    bad = ref.judge(work, mem, p.cmds, wins, ring, lo=ring, hi=1 << 21)
+    done = next((int(x[3]) for x in seen if x[0] == "D" and x[1] == "0"), 0)
+    last = next(int(x[5]) for x in seen if x[0] == "V")
+    if not wins or last > wins[0][0]:
+        bad.append(f"the window was open from {wins[:1]} on, but weights came until {last}")
+    return bad, [x for x, _, w in ways(work) if w], behind(work, wins), next(int(x[1]) for x in seen if x[0] == "N") - 2000 - done
+
+
+def reserve(params, defines, seeds):
+    """Does the reserve that the controller sets hold? A page starts if its window stays open for the program, one read of the flash and 4,000 cycles for the way of the page: T_PROG = 1,266 units
+    of 64 cycles with the real flash. The port of HBM takes a read after FAIR cycles at the latest (0: never while writes wait). KIND=quiet,stream:
+      quiet   the window opens when the weights of the step have come, as in the product: no page may end behind it
+      stream  the runs of `rewrite`: the weights go on in the window. A plane then has more than one read to do before it can program, so this only tells how late the pages are
+    FLASH=fast,real: program and read 600 and 200 cycles, or 75,000 and 2,000. Words that are wrong are never allowed."""
+    sim, total = run.build(params, defines), 0
+    for kind in os.environ.get("KIND", "quiet,stream").split(","):
+        for which in os.environ.get("FLASH", "fast,real").split(","):
+            flash = FAST if which == "fast" else REAL
+            t_prog = -(-(flash["tprog"] + flash["tr"] + WAY) // 64)
+            for fair in [int(x) for x in os.environ.get("FAIR", "1,128,256,400,0").split(",")]:
+                all_, late, wrong, rest = [], [], 0, []
+                for s in seeds:
+                    if kind == "quiet":
+                        bad, w, b, more = quiet_one(sim, s, params, flash, *((12_000, 160) if which == "fast" else (100_000, 96)), fair, 12 if which == "fast" else 50)
+                        rest.append(more)
+                    else:
+                        notes = {}
+                        bad, _ = rewrite_one(sim, s, 1, params, name=f"reserve_{which}_{fair}_{s}", flash=flash, lengths=(6000, 12_000, 30_000) if which == "fast" else (81_100, 84_000, 160_000), notes=notes,
+                                             hfair=fair, t_prog=t_prog, lots=4 if which == "fast" else 12, limit=3_000_000)
+                        w, b = notes.get("ways", []), notes.get("behind", [])
+                        bad = [x for x in bad if "outside of every window" not in x] + ([] if w else ["no page was written"])
+                    all_ += w
+                    late += [x for x in b if x]
+                    wrong += bool(bad)
+                    for x in bad[:4]:
+                        print(f"    {kind}, {which} flash, fair {fair}, seed {s}: {x}", flush=True)
+                all_.sort(reverse=True)
+                print(f"{kind}, {which} flash, T_PROG = {t_prog} units, HBM takes a read after {f'{fair} cycles' if fair else 'all writes'}, seeds {seeds[0]} to {seeds[-1]}: {'ok' if not wrong else 'WRONG'}  {len(all_)} pages, "
+                      f"way at most {all_[0] if all_ else '-'} of {WAY} + {flash['tr']} cycles (99 % below {all_[len(all_) // 100] if all_ else '-'}), {len(late)} end behind their window, up to {max(late, default=0)} cycles"
+                      + (f"; the tiles read on for {min(rest)} cycles at least" if rest else ""), flush=True)
+                total += wrong
+    return total
+
+
+def ways_base(work, pl, shift):
+    """The same with the real base die -> [(cycles, page, win, senses that began on the way)]. Its blocks have other numbers inside, so the plane tells which program it was: a plane has one page
+    under way at a time. Page 0 counts until its erase begins. shift: the clock of the core dies against the one of the strip."""
+    log = [ln.split() for ln in (work / "nand.log").read_text().splitlines()]
+    sense = np.array(sorted(int(x[1]) + shift for x in log if x[0] == "S"))
+    start, out = {}, []
+    for x in log:
+        if x[0] in "PE":
+            start.setdefault(int(x[2]) % (1 << pl), []).append(int(x[1]) + shift)
+    for ln in (work / "seen.out").read_text().splitlines():
+        if ln[0] == "B":
+            pg, t, win = map(int, ln.split()[1:])
+            t0 = min((x for x in start.get(pg % (1 << pl), []) if x > t), default=None)
+            if t0 is not None:
+                out.append((t0 - t, pg, win, int(np.searchsorted(sense, t0) - np.searchsorted(sense, t))))
+    return sorted(out, reverse=True)
+
+
 def join(params, defines, seeds):
     """The strip and its DMA with the real channel of the base die (rtl/hbf/hbf_channel.sv) and the model of its core dies: a small model goes from HBM into
-    the flash and is read back, as weights and by copies; then blocks are written again in windows while others are read. SMALL=1: half the model, half the parts, half as much to write again."""
+    the flash and is read back, as weights and by copies; then blocks are written again in windows while others are read. SMALL=1: half the model, half the parts, half as much to write again.
+    TR=500: cycles of a sense of the flash."""
     sim = run.build(params, [*defines, "REAL_BASE"])
     pl, bl = params.get("PL_LG", 5), params.get("BLK_LG", 4)
     planes, row, ring, total = 1 << pl, 1 << pl + bl, 1 << params.get("HA_W", 13), 0
@@ -453,7 +566,7 @@ def join(params, defines, seeds):
     m, per = row >> small, 4 >> small                        # pages of the model; pages for every plane that are written later
     for s in seeds:
         r = rng(4000 + s)
-        tprog, terase, tr = 1500, 4000, 500
+        tprog, terase, tr = 1500, 4000, int(os.environ.get("TR", 500))
         mem = ref.Memories(pl, bl, 8 * row, blank=True)
         p = traffic.Plan(r, mem, ring)
         hi, back = (1 << 20) + 4096, ring + 2 * 16 * row        # words of HBM: the model and a second row; what is read back
@@ -496,6 +609,8 @@ def join(params, defines, seeds):
             v = [int(x) for x in next(x for x in seen if x[0] == "V")[1:]]
             print(f"  programs {sum(k == 'P' for k, *_ in work_)}, erases {sum(k == 'E' for k, *_ in work_)}, tables {len([x for x in log if x[0] in 'PE']) - len(work_)}, senses {sum(x[0] == 'S' for x in log)}, "
                   f"words of weights {v[2]}, cycles {now}, answers {[int(x[3]) for x in seen if x[0] == 'D']}", flush=True)
+            for text, some in (("no sense begins meanwhile", [w for w, _, _, n in ways_base(work, pl, now - clock) if n == 0]), ("weights or copies are read meanwhile", [w for w, _, _, n in ways_base(work, pl, now - clock) if n])):
+                print(f"  from the start of a page in the DMA to its program or erase in the core die, {text}: {len(some)} pages" + (f", longest {some[0]}, middle {some[len(some) // 2]} cycles" if some else ""), flush=True)
         print(f"join seed {s}: {'ok' if not bad else 'WRONG'}", flush=True)
         for b in bad[:10]:
             print("    " + b, flush=True)

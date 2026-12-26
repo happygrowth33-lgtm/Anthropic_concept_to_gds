@@ -18,8 +18,9 @@ What it is told to do stands in [soc.md](soc.md), sections 8, 12, 13; this page 
 
 ## 1. Core
 
-Ibex, RV32IMC with the bit instructions Zba, Zbb, Zbs and the short ones Zcb, Zcmp; multiplier with one cycle, two cycles of pipeline and a write-back stage, own adder for branches; machine mode only; no cache, no PMP, no second core in step. One hardware breakpoint. Vectors stand at `mtvec`, always vectored, on a border of 256 bytes.
+Ibex, RV32IMC with the bit instructions Zba, Zbb, Zbs and the short ones Zcb, Zcmp; machine mode only; no cache, no PMP, no second core in step. **The core itself stays as its makers have verified it; it is fitted to the clock by its own parameters only**, in `ctl_core.sv`, the same for both dies: `RV32M = RV32MFast` (a product takes 3 cycles, its upper half 4), `BranchTargetALU = 0` and `WritebackStage = 0` (two cycles of pipeline; every load, every store and every branch that is taken costs one cycle more than with the longer pipeline). That is what the clock of 500 MHz costs: about 17 cycles more per record of a step table (chapter 13). One hardware breakpoint. Vectors stand at `mtvec`, always vectored, on a border of 256 bytes.
 The first instruction stands at 0x0200_0080. **The program has to set bit 3 of CSR 0x744 (`mnstatus.NMIE`) once, before that the core takes no interrupt at all** (this version of Ibex has the resumable NMI of RISC-V). The number of the die is `mhartid`.
+**Never `BranchTargetALU = 0` together with `WritebackStage = 1`:** `ibex_id_stage.sv`, line 790 to 793, stores the decision for a branch although the branch still waits behind an open load or store, so the jump goes out too early and to a wrong address. `run_isa.py BT=0 WB=1` sees it with every seed whose memory does not always answer at once (8 of 12). The pairs 0, 0 (used here) and 1, 1 have passed the same test; 1, 0 has not been tried.
 
 Every access ends. A place that does not exist answers at once with a bus error (exception 5 or 7, 1 for a fetch). Registers take whole words only: a byte or half-word write to one is a bus error and changes nothing; exceptions are the RAM, UART DATA (byte 0), the window into HBM, the registers of the nodes and the register bus, which pass the strobes on. Reads may have any width.
 A load or store that crosses a border of 4 bytes becomes two accesses; the second one is made even if the first ends with a bus error, so half of such a store can arrive although the program gets the exception.
@@ -127,7 +128,7 @@ A line that another node has written since it was read is old: SYNC [1]. A load 
 | 0x30 | ERR_PAGE | read only: oldest error: [31] valid, [21:0] page, [23:22] lane |
 | 0x34 | ERR_CODE | read: its [20:16] channel and [3:0] code, and takes it out |
 | 0x38 | LOST | W1C: channels whose errors did not all find a place |
-| 0x50, 0x54, 0x58 | T_PROG, T_ERASE, T_READ | [15:0] units of 64 cycles: a program, an erase before page 0, an order to read in the window may start only if the window stays open for longer; reset 1,220 (75 us and the way there), 46,875 (3 ms), 0 |
+| 0x50, 0x54, 0x58 | T_PROG, T_ERASE, T_READ | [15:0] units of 64 cycles: a program, an erase before page 0, an order to read in the window may start only if the window stays open for longer; reset 1,266 (75 us, 4,000 cycles for the way there and one read of the flash), 46,875 (3 ms), 0 |
 | 0x5C | OPEN | [7:0] pages sent to the flash and not answered per channel, reset 64 |
 | 0x60, 0x64 | LO, HI | [24:0] copies and lists may touch the words LO <= word < HI of every port; reset 0, 0 = nothing is allowed |
 | 0x68 | ERASES | [7:0] pages 0 that may be under way at a time in one channel; reset 16 = what the base die lets erase at a time (WRCFG [23:16]). One more would wait in there for a whole erase and end behind the window |
@@ -221,6 +222,7 @@ A table is one piece of memory at a border of 128 bytes: a head of 128 bytes, th
 So the same program follows the lengths on the small compute die of soc.md section 18 as well; there words 16 to 19 are 0x0812 (8 requests), {rows 1 to 3, columns 1 and 2}, 0, the number of its places. The circuits get their shape by parameters (`XN` to `PORT_LG` of `ctl_tile`: 4, 4, 0x006, 0x6, 0x006, 0x8, 0x2, 3, 0, 0, 0, 0, 1). Only the flash care needs the 16 ports of a half of the chip.
 
 For every entry the program copies the 64 bytes into TX (TAKE), adds step x factor to up to four fields of 16 bits, waits for places if there are none, and sends. The steps of a play are numbered from 0. PLAY sets the counters END, QUIET and errors of this node to 0; the counters of all other nodes are the business of `setup` (REG packets to 0x000 to 0x0FC).
+`setup` also brings what the expert engines have to know of a model: records `eng_const` to queue 2 (soc.md, section 8), one per engine and set, with the masks of the activation spaces, their first lines and the lead for the lots of tokens. The program sends the records as they stand there, waits for the one place of that queue, and knows nothing of their meaning: another split of the tokens needs another table and no other program. Tested with the values of both models (M4: live spaces 2 and 3, tile B 2 and 2, lead 2; V4.1-Flash: 2 and 3, 2 and 3, 2) and with the old ones (`fw_virt.py engine_split`).
 
 **A step that was bad is played again**: a page of the flash was lost, a node reported an error, READY fell, or the packet interface met an error. Nothing a step writes is lost by doing it again (soc.md, section 7). Since the counters of all nodes have moved on, the repetition gets the next number. **A table that patches `flip`, so that a state is read from one side and written to the other, must read the same side again: it needs the list `skip`.** Then the repetition has the number n + 2. `skip` holds ADDs for all other nodes and none for the controller itself; the program moves its own END and QUIET.
 With `tokens` in the head the program keeps the table of requests: it takes the events of type 2 (an event counts only if its w2 [25:10] is the number of the running step, so numbers of a bad step are not mistaken), confirms drafts as far as they were right, writes length, live bit and accepted tokens to the attention tiles and vector tiles, and the numbers of the next step into HBM. A request that is full stops. Drafts for q > 1 have to be written by a program of the vector tiles; sampling beyond "the number that comes" is not here.
@@ -234,6 +236,8 @@ A list of 16 bytes per copy: w0 {[4:0] channel, [24] HBM -> flash, [25] w2 is a 
 ## 7. Flash care
 
 A block that was read 500,000 times has to be written again; the base die asks for it with the status "refresh wanted", and `npu_link_events` keeps the last such page for every lane. Between QUIET and END of each step, when nothing reads the flash, the program looks at the 128 places and notes a wish per channel and block; a wish goes away only when the block is done. Not every "refresh wanted" is a new wish: the last reads of the old block still ask when it is done already, so a block that was done in this step or the one before does not count; and a plane that could not be written again asks in every step, so a superblock from which a plane stayed behind is left alone for 4 hours (500,000 reads take longer, so the other planes still come in time). WANT of the host counts always.
+
+**The window opens at QUIET and never earlier.** A plane of the flash ends every read that waits for it before it writes; if the stream still ran, pages would end up to 17 us after the window, whatever reserve T_PROG has (measured by the designer of the DMA with real flash times: 21 of 256 pages; none after QUIET, [dma.md](dma.md)). A table that names no QUIET (word 3 = 0) gets no window inside a step.
 
 The unit is a superblock: the same block of all 128 planes of a channel (512 MiB), because the weights lie across all planes. It moves in chunks of 8 pages per plane (4 MiB) through two buffers per channel in its own HBM port: read beside the stream at SHARE, written in the window. With BLKCFG.KEEP the base die answers every page from the old block until the new one is full, so the stream never sees a difference.
 
@@ -276,7 +280,7 @@ Exception, interrupt without a handler, watchdog: the program writes the reason,
 
 | Clock | What runs with it |
 |---|---|
-| `clk`, 500 MHz (goal after synthesis: 650) | core, debug module, `pkt_if` with its mesh socket, memories, one side of `reg_cdc`. The way into the 1 GHz of the mesh is the port that the mesh has for such neighbours |
+| `clk`, 500 MHz (goal after synthesis, without wires: 1,700 ps) | core, debug module, `pkt_if` with its mesh socket, memories, one side of `reg_cdc`. The way into the 1 GHz of the mesh is the port that the mesh has for such neighbours |
 | `s_clk`, 1 GHz, clock of the strips | `dma_regs`, `csr_chain`, the other side of `reg_cdc` |
 | `tck` | probe side of the debug module |
 

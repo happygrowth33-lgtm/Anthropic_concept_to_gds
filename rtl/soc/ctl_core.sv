@@ -141,8 +141,8 @@ module ctl_core #(
     logic        q_err;
     logic [31:0] q_rdata;
     ibex_top #(
-        .BaseIsa(ibex_pkg::BaseIsaRV32I), .RV32E(1'b0), .RV32M(ibex_pkg::RV32MSingleCycle), .RV32B(ibex_pkg::RV32BBalanced), .RV32ZC(ibex_pkg::RV32ZcaZcbZcmp),
-        .RegFile(ibex_pkg::RegFileFF), .BranchTargetALU(1'b1), .WritebackStage(1'b1), .ICache(1'b0), .ICacheECC(1'b0), .ICacheScramble(1'b0),
+        .BaseIsa(ibex_pkg::BaseIsaRV32I), .RV32E(1'b0), .RV32M(ibex_pkg::RV32MFast), .RV32B(ibex_pkg::RV32BBalanced), .RV32ZC(ibex_pkg::RV32ZcaZcbZcmp),
+        .RegFile(ibex_pkg::RegFileFF), .BranchTargetALU(1'b0), .WritebackStage(1'b0), .ICache(1'b0), .ICacheECC(1'b0), .ICacheScramble(1'b0),
         .BranchPredictor(1'b0), .DbgTriggerEn(1'b1), .DbgHwBreakNum(1), .SecureIbex(1'b0), .PMPEnable(1'b0), .MHPMCounterNum(0),
         .DmBaseAddr(32'h0), .DmAddrMask(32'hFFF), .DmHaltAddr(32'(dm::HaltAddress)), .DmExceptionAddr(32'(dm::ExceptionAddress))
     ) u_core (
@@ -454,6 +454,12 @@ module ctl_core #(
     a_one:   assert property (@(posedge clk) disable iff (!rst_n || !armed) d_rvalid |-> q_v && !s_rvalid);
     a_held:  assert property (@(posedge clk) disable iff (!rst_n || !armed) reg_valid && !reg_ready |=> reg_valid && $stable({reg_write, reg_addr, reg_wdata, reg_strb}));
     a_core:  assert property (@(posedge clk) disable iff (!rst_n || !armed) !core_rst_n |-> !i_rvalid);
+    // An answer belongs to the program that has asked: what a program from before a restart had under way is nobody's any more (while the core is held, no one listens).
+    logic own;
+    always_ff @(posedge clk or negedge core_rst_n)
+        if (!core_rst_n) own <= 1'b0;
+        else             own <= (d_req && d_gnt) || (own && !d_rvalid);
+    a_own:   assert property (@(posedge clk) disable iff (!rst_n || !armed) d_rvalid && core_rst_n |-> own);
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

@@ -115,7 +115,9 @@ module weight_stage #(
     output logic [2047:0]             w_data,   // of tile A
     input  wire  [1:0]                y_room    // there is a place for the results of one more group
 );
-    logic wa_put, wa_room, wb_pop, hw_load;
+    logic wa_put, wa_room, wb_pop, hw_load, ev_all;
+    logic [1:0] cfg_ahead;
+    assign {cfg_ahead, ev_all} = '0;             // no other channels here
 `ifdef HARD_MACROS
     weight_stage_ctl u_ctl (.*);                // its own numbers are those of the product
 `else

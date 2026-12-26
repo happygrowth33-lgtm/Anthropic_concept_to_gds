@@ -4,7 +4,9 @@ The load, the engine and the measure are those of tb/engine/test_speed.py, which
 its settings MODEL, EXPERTS, LAYERS, SKIP ... count here as well. The core dies are full from the start, with a copy of the block tables as an orderly stop leaves
 it (run.py, full_flash), every 16,384 words the same again: writing some ten thousand pages would take longer than reading them. Every word is compared on its
 way from the lanes to the tiles."""
+import json
 import os
+from pathlib import Path
 
 import cocotb
 import test_speed as eng
@@ -44,11 +46,14 @@ async def speed(dut):
         def done(self):
             return False
     eng.step, eng.clock = step, Running()
+    out, os.environ["RESULTS"] = os.environ["RESULTS"], "."                     # not over the number without a link in results/engine_speed.json
     try:
         for route in E("ROUTE", "even").split(","):
             await eng.run(dut, route)
     finally:
-        eng.step = plain
+        eng.step, os.environ["RESULTS"] = plain, out
+    for r in json.loads(Path("engine_speed.json").read_text()):
+        t.log(f"{r['model']}, {r['experts']} experts here, {r['route']}: {r['useful_gbs']} GB/s useful per channel, {r['measured_layer_us']} us per layer, {r['layer_us']} us by calculation")
     end = (get_sim_time("ns"), [t.get("n_words", c) for c in t.all])
     for c in t.all:
         a = marks[SKIP] if len(marks) > SKIP else marks[0]

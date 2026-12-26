@@ -284,6 +284,51 @@ async def events(dut):
 
 
 @cocotb.test()
+async def ack_waits(dut):
+    """The place of an event goes back while another packet stands at the socket and the network takes nothing: that packet does not change (assertion a_hold), both arrive whole, the sender gets its place back once."""
+    b = Bench(dut)
+    p = Puppet(b)
+    seen = {}
+    for die in (0, 1):
+        await p.start(die=die)
+        got_ack = []
+        b.hooks = [lambda q: got_ack.append(q) or True if q.kind == KIND["ACK"] else False]
+        xm, ym = to((2, 6))
+        await p.run(sends(xm, ym, 0, 3, 0)[:2])
+        for turn in range(24):
+            first = b.r.choice(("send", "node", "both", "nothing"))
+            x, y = b.r.choice(VECS + ENGINES)
+            d = b.r.choice([die, 1 - die])
+            b.event((x, y), [b.r.getrandbits(4) | x << 4 | y << 8 | d << 13 | b.r.getrandbits(8) << 24] + [b.r.getrandbits(32) for _ in range(15)], wait=0)
+            await idle(b)
+            n_out, n_ack, v = len(b.out), len(got_ack), b.r.getrandbits(32)
+            dut.si_p.value = 0
+            await b.cycles(3)
+            c = [("sw", TX, v)]
+            if first in ("send", "both"): c += [("sw", SEND, 3 << 28)]
+            if first in ("node", "both"): c += [("sw", NODE | 5 << 25 | 6 << 20 | 0x40, v ^ 0xFFFF)]
+            r = await p.run(c)
+            assert not any(q[1] for q in r), (first, r)
+            await b.cycles(b.r.randrange(0, 8))
+            await p.wr(RX_COUNT, 0)                                         # the event is dropped: from now on an ACK wants to leave
+            await b.cycles(b.r.randrange(1, 30))
+            assert len(got_ack) == n_ack and len(b.out) == n_out, "a packet has left although the network takes nothing"
+            dut.si_p.value = b.r.choice([256, 120, 40])
+            await b.until(lambda: len(got_ack) > n_ack, 2000, 3, "place given back")
+            await idle(b)
+            a = got_ack[-1]
+            assert len(got_ack) == n_ack + 1 and (a.xm, a.ym, a.far, a.a("what"), a.a("x"), a.a("y"), a.a("queue")) == (1 << x, 1 << y, d ^ die, 2, 0, 6, 0), (first, a, x, y, d)
+            got = pushes(b, n_out, ("REC", "REG"))
+            assert [q.data & 0xFFFFFFFF for q in got if q.kind == 3] == ([v] if first in ("send", "both") else []), (first, got)
+            assert [q.data & 0xFFFFFFFF for q in got if q.kind == 4] == ([v ^ 0xFFFF] if first in ("node", "both") else []), (first, got)
+            seen[first] = seen.get(first, 0) + 1
+        assert await p.rd(RX_COUNT) == 0
+        b.hooks = []
+        b.check()
+    dut._log.info(f"NUMBER ack_waits: an ACK behind {seen}")
+
+
+@cocotb.test()
 async def nodes(dut):
     """Registers of the nodes: loads of the own die, stores with strobes to both; a dead node ends with a fault after the limit, its answer that comes too late does not become somebody else's."""
     b = Bench(dut)

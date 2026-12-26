@@ -65,8 +65,19 @@ Longer ways come only from HBM. Measured with 512 pages in windows, 32 planes, b
 | both; after 256 cycles at the latest | 3,805 | 1,984 |
 | both; HBM lets writes go first without end | 3,558 | 1,983 |
 
-So the reserve is **4,000 cycles and one read of the flash**, as long as HBM takes a read after 256 cycles at the latest. The reserve costs 1,000 cycles more
-per window than the 3,000 of the first plan: 0.3 % of the weights at w = 1.
+So the reserve is **4,000 cycles and one read of the flash**. It costs 1,000 cycles more per window than the 3,000 of the first plan: 0.3 % of the weights at w = 1.
+
+**The reserve holds only if the window opens when the flash has nothing left to read for the weights.** That is how the controller opens it (QUIET in [ctl.md](ctl.md)). In such windows the tiles read the ring without end, and a copy from the flash goes on
+beside with share 4 to 16. 5 seeds with 160 pages each (M, `KIND=quiet FLASH=fast python tb/soc/dma/run.py reserve PL_LG=5 BLK_LG=3`):
+
+| HBM takes a read after at most | 1 cycle | 128 | 256 | 400 | all writes that wait |
+|---|---|---|---|---|---|
+| longest way of a page, cycles (4,200 are allowed) | 2,150 | 2,596 | 2,825 | 2,899 | 2,913 |
+| pages that ended behind their window | 0 | 0 | 0 | 0 | 0 |
+
+So in the windows of the product HBM need not promise anything: nobody else writes there, and the way stays below 3,000 cycles.
+
+In a window over a stream that still runs the reserve does **not** hold with the real times of the flash: finding 9.
 
 ## 2. Wires
 
@@ -97,7 +108,7 @@ The fields are those of the controller's interface: `cp_d` = {tag 8, win, list, 
   waits for before the parts of the experts that may not fit into the ring any more: the keys and values of a layer go out before the weights of the layer in front of it.
 
 **Settings** (`chan_port`): `cfg_t_prog` and `cfg_t_erase` in units of 64 cycles: a page starts if the window stays open for longer than `cfg_t_prog`, page 0 of a block needs both. `cfg_t_prog` must hold the program, 4,000 cycles for
-the way of a page (section 1) and one read of the flash if reads can still be under way at the end of a window: (75,000 + 4,000) / 64 = 1,235 units, with the read 1,266. `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
+the way of a page (section 1) and one read of the flash for a copy that goes on beside: (75,000 + 4,000) / 64 = 1,235 units, with the read 1,266. The window must open only when no weights are read any more (finding 9). `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
 `cfg_erases`: pages 0 among them, at least 1. The base die lets 16 planes erase at a time (`WRCFG` [23:16]); one page 0 more would wait there for a whole erase and end 3 ms behind the window. A page 0 that has to wait holds up what
 stands behind it in its command.
 
@@ -182,7 +193,12 @@ stands in the same place and is not part of this block.
 7. **A page that began in time could end behind its window** (found by the independent test, repaired). The window is checked when a page starts, and its words are read after that. With tiles that read the ring in every cycle a copy got a place at the
    HBM port only every 256 cycles, so 4 of 512 pages ended up to 4,131 cycles behind the window, and all rewriting in windows would have come down to 1/256 of the port. Now `chan_dma_wr` tells `soon` while words for a window are missing, and `chan_mem` gives them
    the next places (section 1). The same run has no late page any more.
-8. **HBM has to promise something, too:** a read must be taken after 256 cycles at the latest, also when writes wait all the time. The controller of the HBM stack is not designed yet; this goes into its list.
+8. **HBM has to promise something only if weights stream in the window:** then a read must be taken after 256 cycles at the latest, also when writes wait all the time. In the windows of the product nobody writes much, and the pages come in time with any order
+   at the port (section 1).
+9. **A window for writes must not open over a running stream of weights.** With the real times of the flash (sense 2 us, program 75 us, `cfg_t_prog` = 1,266, HBM takes a read after 256 cycles) 21 of 256 pages ended up to 16.8 us behind their window; the longest
+   way was 25,793 cycles (M, `KIND=stream FLASH=real FAIR=256 SEEDS=2 python tb/soc/dma/run.py reserve PL_LG=5 BLK_LG=3`). The model of the flash does every read that waits for a plane before its program, up to 12 of 2 us came one after the other; the reserve holds one.
+   No word was wrong or lost, only the time was overrun. In the second half of the same run no weights came any more: 256 pages, 1,986 cycles at most, none late. The base die behaves differently there, but not better: @BASE@
+   Neither the DMA nor a larger reserve can repair this, because nobody knows how many reads a plane still has. The controller opens the window at QUIET, so in the product it does not happen.
 
 ## 7. How it was tested
 The bench stands in `tb/soc/dma` and was written independently of the circuit. What a command means is written down a second time there (`ref_dma.py`), models of flash and HBM check the rules of the NAND (order of the pages of a block, one page per
@@ -209,7 +225,7 @@ Small size: 32 planes, blocks of 8 pages, PL_LG=5 BLK_LG=3, fast flash. "Now" is
 - **Side by side.** The old strip and the new one with its idle DMA get the same inputs in one simulation (`run.py lock`): 10 runs, weights at 192.1 GB/s, no difference in any cycle; the tiles did not read the ring in these runs.
 
 ## 8. Open
-- **Not measured:** w = 0.2 in windows (`W=0.2 UNITS=128 ONLY=window run.py rates`), windows with four pages per plane (`rounds.py windows`), single pages again with the repaired program (`rounds.py singles`; the number above comes from its first version, where 4 of 30 pages met a plane twice, all of
+- **Not measured:** w = 0.2 in windows (`W=0.2 UNITS=128 ONLY=window run.py rates`), windows with four pages per plane (`rounds.py windows`), single pages again with the repaired program (`rounds.py singles`; the number above comes from its first version, where 5 of 30 pages met a plane twice, all of
   them after the weights had ended), keys and values as a list beside the weights (`rounds.py kv`). All programs are there.
 - **Not tested:** the planted fault `reply`. The wait it cuts matters when nine or more lost pages stand before the reply of the last order; no test has reached that. With the circuit of today only the tests marked "now" in section 7 and all numbers of weights in section 5 have run.
 - The store of the down results (`pw`, `pr`, `pd`) is not a client of `chan_mem` yet; soc.md 11.2 wants it between ring and copies.

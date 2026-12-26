@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rig
 from nodes import Dma, Links, Nodes, Requests, Senders
-from packets import CTL, KIND, Pkt
+from packets import CTL, ENGINES, KIND, REC_FIELDS, Pkt
 from rig import AT, BOX, CARE, E, FAULT, LIST, LOST, TABLE, WINDOW, packets_of, put_table, same
 from tables import ALL_ENG, ALL_TILES, ALL_VECS, END, QUIET, copies, expect, m4, v41, wild
 from virt import Machine, hexwords
@@ -178,6 +178,28 @@ def twice(seed):
         g.rest()
     g.good()
     return "4 plays"
+
+
+def engine_split(seed):
+    """What the expert engines need for the lots of tokens (spaces of the activation RAMs, lead) differs from model to model. It stands in the list `setup` as records eng_const for queue 2, which has one place: every engine
+    gets them bit by bit as the table has them, before the first record of the first step, and the next play brings those of the next model."""
+    g = Rig(seed, times=dict(tile=(100, 900), vec=(50, 500), eng_layer=(500, 2000), eng_const=(200, 900)))
+    g.ready()
+    got = {}
+    for name, t in (("M4", m4(1, seed)), ("V4.1-Flash", v41(1, seed)), ("M4, one of each", m4(1, seed + 1))):
+        const, n = rig.engine_split(name, seed), len(g.m.sent)
+        t.setup = rig.zero_all() + const
+        assert g.play(t, 2) == 0, (name, g.faults())
+        same([p for _, p in g.m.sent[n:]], const + packets_of(t, range(2)), name)
+        here = [p for _, p in g.m.sent[n:] if p.kind == KIND["REC"]][:len(const)]
+        for p in here:
+            f = {k: p.data >> b & (1 << w) - 1 for k, (b, w) in REC_FIELDS["eng_const"].items()}
+            assert {k: f[k] for k in rig.split_fields(name)} == rig.split_fields(name), (name, f)
+        assert sorted(p.targets()[0] for p in here) == sorted([*ENGINES, *ENGINES])
+        got[name] = f"live {rig.SPLIT[name][0]}, behind {rig.SPLIT[name][1]}, lead {rig.SPLIT[name][2]}"
+        g.rest()
+    g.good()
+    return "; ".join(f"{k}: {v}" for k, v in got.items())
 
 
 def close_ends(seed):
@@ -429,7 +451,7 @@ def stop(seed):
     return bytes(g.m.said[-140:]).decode().strip().splitlines()[-1]
 
 
-TESTS = [tables, random_table, slow_nodes, twice, close_ends, lost_page, skip, always_bad, tokens, bad_step_tokens, no_tokens, dead_node, tile_error, bad_tables, stop]
+TESTS = [tables, random_table, slow_nodes, twice, engine_split, close_ends, lost_page, skip, always_bad, tokens, bad_step_tokens, no_tokens, dead_node, tile_error, bad_tables, stop]
 
 
 def main():

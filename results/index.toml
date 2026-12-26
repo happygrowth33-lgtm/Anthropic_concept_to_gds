@@ -88,9 +88,22 @@ start = ["tb/hbf_die/tb_die.sv", "tb/hbf_die/test_die_stack.py"]
 unit = {sum_GB_s = "GB/s", lowest = "GB/s"}
 silent = "the test stops at a wrong or lost line before it writes the row"
 
+[group.perf_channel]
+start = ["tb/perf/tb_perf.sv", "tb/perf/perf_hbm.sv", "tb/perf/phy_two.sv", "tb/perf/test_perf.py", "tb/perf/analyse.py", "tb/perf/run.py"]
+unit = {useful_gbs = "GB/s per channel", layer_us_mean = "us"}
+silent = "the bench stops at a wrong word or a broken timing rule; the sums are compared before the row is written, their number stands in `checked`"
+
+[group.two_dies]
+start = ["tb/two_die/tb_two.sv", "tb/two_die/test_two_die.py", "tb/two_die/run.py"]
+unit = {}
+
 [group.whole_step]
 start = ["model/whole_step.py"]
 unit = {tbs_used = "TB/s", use = "1", tok_s = "tok/s", tok_s_user = "tok/s", step_ms = "ms", years = "years", years_turns = "years", years_published = "years", years_published_turns = "years"}
+
+[group.bus_widths]
+start = ["model/bus_widths.py", "model/step/chain.py", "model/step/chain.c", "model/step/flash.py", "model/step/modelfile.py", "model/step/package.py", "model/step/step.py"]
+unit = {carries_gbs = "GB/s", need_gbs = "GB/s", use_pct = "%", gain_pct = "%", mean_pct = "%", tok_s = "tok/s", joule_a_step = "J", mm2_a_die = "mm²", tracks_pct = "%"}
 
 [group.attention]
 start = ["tb/attn/tb_attn.sv", "tb/attn/test_attn_perf.py"]
@@ -504,6 +517,21 @@ group = "heat_loop"
 command = "python tb/hbf_boot/run.py therm"
 
 [[file]]
+name = "perf_channel.json"
+group = "perf_channel"
+command = "python tb/perf/run.py"
+
+[[file]]
+name = "two_die_tests.json"
+group = "two_dies"
+command = "python tb/two_die/run.py small"
+
+[[file]]
+name = "two_die_faults.json"
+group = "two_dies"
+command = "python tb/two_die/run.py faults"
+
+[[file]]
 name = "hbf_die_stack.json"
 group = "die_stack"
 command = "python tb/hbf_die/run.py stack NCH=16"
@@ -566,6 +594,14 @@ command = "python flow/ppa.py"
 name = "whole_step.json"
 group = "whole_step"
 command = "python model/whole_step.py"
+
+[[file]]
+name = "bus_widths.json"
+group = "bus_widths"
+command = "python model/bus_widths.py"
+at = "2026-12-26T15:14"
+digest = "c7c1e8e768dd"
+content = "03ab0b04fbd3"
 
 [[file]]
 name = "lasting.json"

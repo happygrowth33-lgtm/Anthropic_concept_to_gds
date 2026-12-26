@@ -35,7 +35,7 @@ class Nodes:
         self.P, self.r, self.die, self.run, self.flight, self.pace = P, r, die, run, flight, pace
         self.lump = lump and run
         self.node = {n: Node(*n) for n in QUEUES if not self.lump or n not in TILES or n == TILES[0]}
-        self.times = {"tile": (300, 2500), "vec": (100, 1500), "eng_layer": (1500, 6000), "eng_copy": (500, 3000), "end": (100, 600), **(times or {})}
+        self.times = {"tile": (300, 2500), "vec": (100, 1500), "eng_layer": (1500, 6000), "eng_copy": (500, 3000), "eng_const": (20, 200), "end": (100, 600), **(times or {})}
         self.taken, self.reading, self.read_log, self.steps, self.first_read = 0, 0, [], 0, None
         self.on_start, self.on_first, self.on_end = [], [], []             # called with (node, record) when a record starts; with the node at the first record of a step; when the last record of a step has ended at a node
         self.hold = set()                                                  # nodes that start nothing
@@ -291,7 +291,7 @@ class Dma:
     def __init__(self, P, r, nc=32, die=0, t_page=20, busy=lambda: False):
         self.P, self.r, self.nc, self.die, self.busy = P, r, nc, die, busy
         self.flash = [Flash(c, r) for c in range(nc)]
-        self.reg = {0x08: 0, 0x10: 0, 0x14: 0, 0x18: 0, 0x1C: 0, 0x50: 1220, 0x54: 46875, 0x58: 0, 0x5C: 64, 0x60: 0, 0x64: 0, 0x68: 16}
+        self.reg = {0x08: 0, 0x10: 0, 0x14: 0, 0x18: 0, 0x1C: 0, 0x50: 1266, 0x54: 46875, 0x58: 0, 0x5C: 64, 0x60: 0, 0x64: 0, 0x68: 16}
         self.erases = [0] * nc                                              # pages 0 under way
         self.shut, self.refused, self.lost = 0, 0, 0
         self.answers, self.err_q, self.err_place = deque(), deque(), {}

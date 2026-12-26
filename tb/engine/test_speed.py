@@ -9,7 +9,7 @@ the pause; one line per token stands for all of them.
   ROUTE=<list of: even, zipf<a>, same<p>>  even: all experts equally likely   zipf<a>: weight 1 / rank**a, ranks dealt out anew in every layer
       same<p>: only the share p of the tokens draws for itself, each of the others takes the choices of one of these
   SKIP=<layers before the measurement starts>  WORST=1  the stack with the most lots instead of any stack   RES=<experts that stay in HBM>
-  SPACES=<gate+up live, down live, gate+up background, down background>  split of the activation RAMs   LEAD=<see cfg_lead in expert_engine.sv>
+  SPACES=<gate+up live, down live, gate+up background, down background>  split of the activation RAMs   LEAD, AHEAD=<see cfg_lead and cfg_ahead in expert_engine.sv>
 Every run is a line of results/engine_speed.json; a repeated run replaces its line.
 """
 import json
@@ -34,9 +34,10 @@ MODELS = {"m4": (16, 7168, 5120, 16, 4, 1024, (1, 3), (1, 1), 1), "v41f": (16, 5
           "small": (2, 1024, 640, 16, 4, 384, (1, 3), (1, 1), 1)}      # small enough for the real tiles: they must take the same time as the stand-ins
 STACKS, SHARE = 4, 96                                       # experts of a layer: 384
 MODEL, LAYERS, EXPERTS, RES = E("MODEL", "m4"), int(E("LAYERS", 4)), int(E("EXPERTS", 24)), int(E("RES", 0))
+AHEAD = int(E("AHEAD", 0))
 ATT, RING, WORST, SKIP = float(E("ATT", 0.235)), float(E("RING", 0.5)), int(E("WORST", 0)), int(E("SKIP", 2))
 SPACES = [int(v) for v in E("SPACES", "").split(",") if v]
-KEYS = ("model", "stand_ins", "route", "worst_stack", "channels", "rows", "experts", "resident", "layers", "pause", "ring_layers", "part_slots", "spaces", "lead")
+KEYS = ("model", "stand_ins", "route", "worst_stack", "channels", "rows", "experts", "resident", "layers", "pause", "ring_layers", "part_slots", "spaces", "lead", "ahead")
 clock = None
 
 
@@ -80,7 +81,7 @@ async def run(dut, route):
                cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
                cfg_exp_i=0, cfg_exp_o=0, cfg_exp_d=0, cfg_ring=ring, cfg_rwords=words, cfg_rdown=shape.beats[0], cfg_tr=2000, cfg_lat=100, cfg_rate=192, cfg_retry_pm=0,
                cfg_stall_pm=0, cfg_hrate=205, cfg_hlat=150, cfg_hstop=0, cfg_wstop=0, cfg_rest=0, cfg_seed=1, cfg_layers=LAYERS + 1, cfg_tokens=tokens, cfg_lines=1,
-               cfg_att=max(1, round(pause - tokens - tokens * k * (1 - EXPERTS / SHARE))), cfg_due=0, cfg_part=pack(part, 8), **spaces(*shape.lines, live, back, lead))
+               cfg_att=max(1, round(pause - tokens - tokens * k * (1 - EXPERTS / SHARE))), cfg_due=0, cfg_part=pack(part, 8), cfg_ahead=AHEAD, **spaces(*shape.lines, live, back, lead))
     await Timer(5, "ns")
     await step(dut, rst_n=1)
     names = ("cycles", "n_hbf", "n_hw", "n_hr", "n_live", "n_back", "n_dn", "n_up", "n_cm", "n_as", "n_wait", "t_weight", "t_sum")
@@ -108,7 +109,7 @@ async def run(dut, route):
     d = {n: b[n] - a[n] for n in names}
     span, bytes_ = d["cycles"], (LAYERS - SKIP) * nf * words * 256
     res = dict(model=MODEL, stand_ins=bool(int(E("STANDINS"))), route=route, worst_stack=bool(WORST), channels=NCH, rows=ROWS, experts=EXPERTS, resident=RES, layers=LAYERS, tokens=tokens, choices=k, pause=ATT, ring_layers=round(ring / nf / words, 3),
-               part_slots=1 << P.get("PART_LG", 5), spaces=[*live, *back], lead=lead, words_per_row=4 * (shape.lines[0] * (live[0] + back[0]) + shape.lines[1] * (live[1] + back[1])),
+               part_slots=1 << P.get("PART_LG", 5), spaces=[*live, *back], lead=lead, ahead=AHEAD, words_per_row=4 * (shape.lines[0] * (live[0] + back[0]) + shape.lines[1] * (live[1] + back[1])),
                layer_us=round(layer_ns / 1000, 1), measured_layer_us=round(span / (LAYERS - SKIP) / 1000, 1), speed_up=round(EXPERTS * each_ns * (LAYERS - SKIP) / span, 4), useful_gbs=round(bytes_ / span, 1), link_gbs=round(d["n_hbf"] * 64 / NCH / span, 1),
                of_the_link=round(layer_ns * (LAYERS - SKIP) / span, 4), through_ring=round(d["n_hw"] / NCH * 256 / bytes_, 3),
                hbm_gbs=round((d["n_hw"] + d["n_hr"]) * 256 / NCH / span, 1), choices_here=[x[0] for x in lots], lots=[x[1] for x in lots], longest_list=max(x[2] for x in lots), empty=sum(x[3] for x in lots),
@@ -118,7 +119,7 @@ async def run(dut, route):
                weight_to_sum_ns=[x["t_sum"] - x["t_weight"] for x in at])
     path = Path(E("RESULTS"), "engine_speed.json")
     old = json.loads(path.read_text()) if path.exists() else []
-    old = [x for x in old if any(x[n] != res[n] for n in KEYS)]
+    old = [x for x in old if any(x.get(n, 0) != res[n] for n in KEYS)]      # runs from the time before cfg_ahead stand for 0
     path.write_text("[" + ",\n ".join(json.dumps(x) for x in old + [res]) + "]\n")
     dut._log.info(f"SPEED {res}")
 

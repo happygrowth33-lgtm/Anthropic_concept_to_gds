@@ -12,6 +12,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import reply
 import run
 import test_dma
 
@@ -28,7 +29,7 @@ FAULTS = {
     "taken":    ("the question leaves before HBM has taken the last word", R, "ep <= ep + 4'(cw_valid && cw_ready && c_stop);", "ep <= ep + 4'($F ? t_re && s.stop && s_get : cw_valid && cw_ready && c_stop);", "slow"),
     "tail":     ("words behind the last page of a run are written", R, "o.hi <= all ? 2'(reach[1:0] - 2'd1) : 2'd3;", "o.hi <= all && !$F ? 2'(reach[1:0] - 2'd1) : 2'd3;", "plain"),
     "turn":     ("the quarters of a word come in the wrong turn", R, "rot     <= s.grp ? 2'd0 : q;", "rot     <= s.grp || $F ? 2'd0 : q;", "plain"),
-    "reply":    ("an order closes before its lost page has been looked at", T, ".re_v(re_q[11])", ".re_v($F ? re_q[1] : re_q[11])", "bunch"),
+    "reply":    ("an order closes before its lost page has been looked at", T, ".re_v(re_q[11])", ".re_v($F ? re_q[1] : re_q[11])", "answer"),
     "busy":     ("a second page starts on a busy plane", W, "c_free <= (c_old || !busy[c_pl]) && l_free[c_pl[1:0]];", "c_free <= (c_old || !busy[c_pl] || $F) && l_free[c_pl[1:0]];", "plain"),
     "erase":    ("page 0 starts in a window without time for its erase", W, "(c_first ? win_ok0 : win_ok)", "(c_first && !$F ? win_ok0 : win_ok)", "worn"),
     "erases":   ("more blocks erase at a time than the base die lets begin", W, "m_era  <= n_era < cfg_erases;", "m_era  <= n_era < cfg_erases || $F;", "first"),
@@ -59,6 +60,7 @@ RUNS = {
     "reads":  [("reads", s, dict()) for s in (11, 12, 13)],
     "store":  [("store", s, dict(n=25, store=700, **FAST)) for s in (11, 12, 13)],                                  # words of the store take 7 of 10 cycles of the wires up
     "bunch":  [("bunch", s, dict()) for s in (11, 12, 13)],
+    "answer": [("answer", s, dict()) for s in (11, 12, 13)],                                                       # tb_reply.sv: a lost page is told right before the reply
     "hot":    [("hot", s, dict(n=25, hot=400, full=200, **FAST)) for s in (11, 12, 13)],
     "lost":   [("lost", s, dict(n=25, kinds="reads", many_lost=16, share=255, **FAST)) for s in (11, 12, 13)],
     "ring":   [("ring", s, dict(n=25, kinds="reads", stored=True, hstop=20, share=255, **FAST)) for s in (11, 12, 13)],
@@ -69,9 +71,8 @@ RUNS = {
 }
 
 
-def build(params):
-    """One program with all the faults. The switch is a variable of the package dma_fault that tb_dma.sv sets."""
-    root = Path(os.environ.get("BUILD_ROOT", run.ROOT / "build/soc_dma")) / "mutate"
+def texts(root):
+    """The files with all the faults in them, in the folder root -> {name: path}"""
     root.mkdir(parents=True, exist_ok=True)
     texts = {}
     for n, (name, (_, file, a, b, _)) in enumerate(FAULTS.items(), 1):
@@ -83,10 +84,19 @@ def build(params):
     for file, t in texts.items():
         change[Path(file).name] = root / Path(file).name
         change[Path(file).name].write_text(t)
-    return run.build(params, ["FAULTS"], change=change, folder=root), root
+    return change
+
+
+def build(params):
+    """One program with all the faults. The switch is a variable of the package dma_fault that tb_dma.sv sets."""
+    root = Path(os.environ.get("BUILD_ROOT", run.ROOT / "build/soc_dma")) / "mutate"
+    return run.build(params, ["FAULTS"], change=texts(root), folder=root), root
 
 
 def go(sim, kind, seed, params, name, more):
+    if kind == "answer":
+        bad, end = reply.one(reply.build(sim.parents[1] / "answer", sim.parents[1]), seed, more.get("fault", 0))
+        return bad, end
     if kind == "rewrite":
         return test_dma.rewrite_one(sim, seed, 1, params, name=name, **more)
     if kind in ("first", "reads", "bunch"):

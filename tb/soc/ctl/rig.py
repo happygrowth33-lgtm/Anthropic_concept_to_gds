@@ -56,6 +56,34 @@ def zero_all():
     return [reg_packet(4 * k, 0, m) for m in (ALL_TILES, ALL_VECS, ALL_ENG) for k in range(1, 64)]
 
 
+# How the activation RAMs of an expert engine are divided for the lots of tokens (docs/design/engine.md): spaces for the inputs of gate and up, and of down, beside the FP4 tiles (live) and for the tile behind them (back);
+# how many parts ahead a part goes live; lines of one space of the two kinds. Without these registers a layer of V4.1-Flash takes 15 % longer, and M4 waits when the channels are 2 us apart.
+SPLIT = {"M4": ((2, 3), (2, 2), 2, 112, 80), "V4.1-Flash": ((2, 3), (2, 3), 2, 80, 36), "M4, one of each": ((1, 3), (1, 1), 1, 112, 80)}
+
+
+def split_fields(name):
+    """Fields of eng_const that make this split: masks of the spaces, their first lines, lead."""
+    live, back, lead, gate, down = SPLIT[name]
+    s, q = live[0] + back[0], live[1] + back[1]
+    assert s <= 4 and q <= 8 and s * gate + q * down <= 1024, name
+    ones = lambda n, at: sum(1 << at + i for i in range(n))
+    return dict(smask=ones(live[0], 0) + ones(back[0], 4 + live[0]), qmask=ones(live[1], 0) + ones(back[1], 8 + live[1]), lead=lead, sa=sum(n * gate << 10 * n for n in range(s)),
+                qa=sum(s * gate + n * down << 10 * n for n in range(q)))
+
+
+def engine_split(name, seed):
+    """Records eng_const for both engines of a die, as they stand in the list `setup`; the other fields are random."""
+    import random
+    from packets import ENGINES, R as REC
+    r, out = random.Random(seed), []
+    width = {n: w for n, _, w, _ in REC.REC["eng_const"]}
+    for x, y in ENGINES:
+        for k in (0, 1):
+            f = {n: r.getrandbits(width[n]) for n in ("nf", "nr", "first", "ktop", "s32", "grps", "units", "pad", "pages", "exp", "ring", "rwords", "rdown")}
+            out.append(Pkt("REC", 1 << x, 1 << y, 2, 0, REC.pack("eng_const", **{**f, **split_fields(name), "op": 2, "set": k})))
+    return out
+
+
 def reg_packet(offset, value, masks, die=0):
     from packets import ADDR, EXTRA, put
     return Pkt("REG", masks[0], masks[1], put(ADDR["REG"], offset=offset >> 2, op=1), put(EXTRA["REG"], x=0, y=6, far=0, strobe=15), value)
