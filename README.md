@@ -1,6 +1,6 @@
 # Layout databases: go on from here
 
-State of 25 December 2026, 23:50 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block (46 archives, 299 MB).
+State of 26 December 2026, 00:36 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block (52 archives, 402 MB).
 Circuits, scripts, results, finished GDS and pictures are in the branch [`main`](../../tree/main); start with its [HANDOVER.md](../../blob/main/HANDOVER.md).
 
 7 nm (ASAP7, a predictive kit that nobody can manufacture). OpenROAD of the image named in HANDOVER.md, section 3. Another version may refuse the databases.
@@ -17,6 +17,15 @@ for f in ../layout-databases/hbf_boot_asap7_900_cg_hard.tar.xz; do tar -xJf $f -
 setsid nohup python3 -u flow/lay.py daemon >> lay/daemon.log 2>&1 &                                   # goes on with every run that waits
 ```
 
+- **The daemon starts every waiting job**, also those whose archive is not unpacked: these begin with their synthesis. One run alone, without the daemon:
+
+```bash
+python3 -B -c 'import sys, json; sys.path.insert(0, "flow"); import lay; lay.start(json.loads((lay.JOBS / "<run>.json").read_text()))'
+cat lay/runs/<run>/state                                                                             # the step it is in, "done" at the end
+```
+
+- Tried on 26 December 2026 in an empty folder with `attn_trunk`: it was in its routing after 20 seconds and finished without a routing violation seven minutes later.
+- Where the stage is "global routing", `5_1_grt.odb` is there as well and the detailed routing comes next.
 - A run that waits holds `quick.done` and `results/asap7/<block>/base/4_cts.odb` (cells placed, clock tree built). The queue finds it by its job file `lay/jobs/<run>.json` in `main` and starts at the routing. Runs without an unpacked archive start from the synthesis.
 - Databases of steps that are over (synthesis, floor plan, placement) are empty files with their old times: `make` sees nothing to repeat. Who wants to change the floor plan starts afresh: `python3 flow/lay.py again <run> --src .`
 - Finished runs hold `6_final.odb`, the netlists, reports, views and proofs. Their extracted wires (`6_final.spef`) are left out; the step `signoff` makes them again (`python3 flow/lay.py redo <run> --steps signoff`).
@@ -30,16 +39,16 @@ setsid nohup python3 -u flow/lay.py daemon >> lay/daemon.log 2>&1 &             
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
 | `ucie_adapter_wrap` | clock tree | 60,426 | ≈ 1,066 | 44 slow edges | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.tar.xz` | 4.9 |
-| `hbf_link_dev` | clock tree | 124,097 | ≈ 1,050 | 2 slow edges | not here | |
+| `hbf_link_dev` | global routing | 127,542 | ≈ 1,070 | none | `hbf_link_dev_asap7_1000_RX_W168_cg_d19.tar.xz` | 52.4 |
 | `hbf_route` | clock tree | 72,683 | ≈ 1,133 | none | `hbf_route_asap7_900_cg_hard.tar.xz` | 5.7 |
 | `hbf_rd_core_c3` | clock tree | 157,703 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3.tar.xz` | 13.7 |
 | `hbf_wr_ctl` | accepted | 22,927 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1.tar.xz` | 9.2 |
 | `hbf_dat` | clock tree | 98,004 | ≈ 1,082 | 415 slow edges; 2 loads too large | not here | |
 | `hbf_blk` | accepted | 30,293 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3.tar.xz` | 9.5 |
-| `hbf_mgt` | clock tree | 30,956 | ≈ 1,201 | none | not here | |
+| `hbf_mgt` | global routing | 31,568 | ≈ 1,189 | none | `hbf_mgt_asap7_900_cg_hard.tar.xz` | 8.3 |
 | `hbf_boot` | clock tree | 40,379 | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard.tar.xz` | 3.7 |
-| `hbf_cmd` | routed | 15,546 | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg.tar.xz` | 8.2 |
-| `hbf_sbreg` | routed | 6,861 | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg.tar.xz` | 4.6 |
+| `hbf_cmd` | accepted | 15,546 | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg.tar.xz` | 8.2 |
+| `hbf_sbreg` | accepted | 6,861 | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg.tar.xz` | 4.6 |
 | `hbf_base_die_ch` | clock tree | 75,346 | ≈ 865 | set-up -137 ps in 6 paths | `hbf_base_die_ch_asap7_1000_STAGES0_t5.tar.xz` | 8.4 |
 
 ### Base die, inside the read core and the data path
@@ -56,25 +65,25 @@ setsid nohup python3 -u flow/lay.py daemon >> lay/daemon.log 2>&1 &             
 
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
-| `hbf_die_band0` | routed | 54,222 | ≈ 1,127 | 0 routing violations | `hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz` | 34.3 |
+| `hbf_die_band0` | routed | 54,222 | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins | `hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz` | 34.3 |
 | `hbf_die_band1` | clock tree | 53,963 | ≈ 1,028 | none | `hbf_die_band_asap7_1000_ODD1_hard.tar.xz` | 5.1 |
-| `hbf_die_pins` | global routing | 43,000 | ≈ 983 | set-up -11 ps in 2 paths | not here | |
-| `hbf_die_aon` | routed | 17,229 | 1,147 / 773 | 0 routing violations; hold -8.0 ps in the worst corner | not here | |
-| `hbf_base_die_fdi` | routed | 170 | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg.tar.xz` | 0.7 |
+| `hbf_die_pins` | global routing | 43,000 | ≈ 983 | set-up -11 ps in 2 paths | `hbf_die_pins_asap7_1000_cg_hard.tar.xz` | 9.0 |
+| `hbf_die_aon` | accepted | 17,244 | 1,147 / 773 | 0 routing violations | `hbf_die_aon_asap7_5000_cg_hard_e1.tar.xz` | 5.4 |
+| `hbf_base_die_fdi` | accepted | 170 | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg.tar.xz` | 0.7 |
 
 ### NPU, one flash channel (64 of them)
 
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
 | `npu_link_host` | clock tree | 71,237 | ≈ 1,056 | set-up -5 ps in 2 paths; 282 slow edges | `npu_link_host_asap7_1000_cg.tar.xz` | 6.3 |
-| `hbf_sbreg_host` | routed | 5,434 | 1,313 / 870 | 0 routing violations | `hbf_sbreg_host_asap7_900_cg.tar.xz` | 4.0 |
-| `npu_rd_lane` | placed | 42,317 | ≈ 922 | clock step stopped | `npu_rd_lane_asap7_1000_cg.tar.xz` | 4.1 |
+| `hbf_sbreg_host` | accepted | 5,434 | 1,313 / 870 | 0 routing violations | `hbf_sbreg_host_asap7_900_cg.tar.xz` | 4.0 |
+| `npu_rd_lane` | placed | 42,317 | ≈ 934 | clock step stopped | `npu_rd_lane_asap7_1000_cg.tar.xz` | 4.1 |
 | `npu_flash_end` | clock tree | 39,718 | ≈ 1,231 | set-up -421 ps in 4,236 paths | `npu_flash_end_asap7_1000_cg.tar.xz` | 3.7 |
-| `npu_hbm_end` | placed | 14,743 | ≈ 1,372 | clock step stopped | `npu_hbm_end_asap7_1000_cg.tar.xz` | 1.7 |
+| `npu_hbm_end` | placed | 14,743 | ≈ 1,390 | clock step stopped | `npu_hbm_end_asap7_1000_cg.tar.xz` | 1.7 |
 | `weight_stage_ctl` | clock tree | 83,132 | ≈ 1,094 | 25 slow edges | `weight_stage_ctl_asap7_900_cg_hard.tar.xz` | 7.0 |
 | `npu_mid_core` | clock tree | 74,023 | ≈ 951 | set-up -144 ps in 342 paths; 288 slow edges; 1 load too large | `npu_mid_core_asap7_1000_cg.tar.xz` | 6.3 |
 | `npu_disp` | clock tree | 27,812 | ≈ 1,176 | 130 slow edges | `npu_disp_asap7_1000_cg.tar.xz` | 2.8 |
-| `npu_edge_a` | placed | 31,776 | ≈ 1,331 | clock step stopped | `npu_edge_a_asap7_1000_cg.tar.xz` | 3.4 |
+| `npu_edge_a` | placed | 31,776 | ≈ 1,349 | clock step stopped | `npu_edge_a_asap7_1000_cg.tar.xz` | 3.4 |
 | `npu_edge_b` | clock tree | 51,320 | ≈ 1,047 | set-up -517 ps in 20 paths; 35 slow edges; 2 loads too large | `npu_edge_b_asap7_1000_cg.tar.xz` | 4.0 |
 | `npu_act_seg` | clock tree | 66,317 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg.tar.xz` | 4.6 |
 | `npu_spine` | clock tree | 48,758 |  | none | `npu_spine_asap7_1000_cg.tar.xz` | 2.3 |
@@ -85,7 +94,7 @@ setsid nohup python3 -u flow/lay.py daemon >> lay/daemon.log 2>&1 &             
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
 | `pe_row_fp4` | clock tree | 38,151 | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2.tar.xz` | 3.3 |
-| `swiglu_lane` | global routing | 23,706 | ≈ 1,106 | none | not here | |
+| `swiglu_lane` | accepted | 23,706 | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard.tar.xz` | 11.6 |
 | `eng_reduce` | clock tree | 35,497 | ≈ 1,239 | none | `eng_reduce_asap7_900_cg_hard.tar.xz` | 3.1 |
 | `router_top4` | clock tree | 41,788 | ≈ 1,100 | none | `router_top4_asap7_900_cg_hard.tar.xz` | 3.8 |
 | `block_topk` | clock tree | 75,555 | ≈ 1,176 | none | `block_topk_asap7_900_cg_hard.tar.xz` | 6.1 |
@@ -95,11 +104,11 @@ setsid nohup python3 -u flow/lay.py daemon >> lay/daemon.log 2>&1 &             
 
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
-| `fp8_row_core` | clock tree | 27,461 | ≈ 1,070 | set-up -19 ps in 14 paths; 34 slow edges | not here | |
+| `fp8_row_core` | accepted | 27,576 | 1,090 / 720 | 0 routing violations | `fp8_row_core_asap7_900_cg_hard.tar.xz` | 13.4 |
 | `attn_group` | clock tree | 73,915 | ≈ 1,012 | set-up -100 ps in 116 paths; 13 slow edges | `attn_group_asap7_1000_cg.tar.xz` | 5.3 |
 | `attn_head` | clock tree | 78,933 | ≈ 1,039 | none | `attn_head_asap7_1000_cg.tar.xz` | 6.1 |
 | `attn_turn` | clock tree | 7,765 |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg.tar.xz` | 1.1 |
-| `attn_trunk` | clock tree | 2,185 |  | none | `attn_trunk_asap7_1000_cg.tar.xz` | 1.0 |
+| `attn_trunk` | routed | 2,268 |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg.tar.xz` | 3.9 |
 | `attn_spine` | clock tree | 8,249 |  | none | `attn_spine_asap7_1000_cg.tar.xz` | 0.8 |
 
 ### Trials
