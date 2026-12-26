@@ -338,7 +338,7 @@ def main(rtlil, netlist, top, report, faults=os.environ.get("LEC_FAULTS", "2"), 
     edit(a, gone=[p for n in missing for p in pins(n)]); lost = [n.lstrip("?") for n in lost]
     print(f"{time.time() - t0:.0f} s  netlist: {len(seen)} flip-flops, {len(lost)} not in the RTL {lost[:6]}, {len(missing)} only in the RTL {missing[:6]}; {used} of {gates} clock gates resolved", flush=True)
     same, why = lec.cec(a, b); i, o = lec.ends(b); why = unlike(a, b) + why if same is False else why
-    res = dict(rtl=os.path.basename(rtlil), netlist=os.path.basename(netlist), equal=same, difference=why, compared_functions=len(o), free_inputs=len(i), registers=len(seen), clock_gates=gates, state_machines={n: len(p) for n, p in machines.items()}, **found, only_in_the_netlist=lost[:50], only_in_the_rtl=missing[:50],
+    res = dict(rtl=os.path.basename(rtlil), netlist=os.path.basename(netlist), equal=same, difference=why, decided_by=lec.how, compared_functions=len(o), free_inputs=len(i), registers=len(seen), clock_gates=gates, state_machines={n: len(p) for n, p in machines.items()}, **found, only_in_the_netlist=lost[:50], only_in_the_rtl=missing[:50],
                removed=[len(lost), len(missing)], seconds=round(time.time() - t0), memory_mb=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024, faults=[])
     json.dump(res, open(report, "w"), indent=1); print(json.dumps(res)[:1200], flush=True); rnd = random.Random(int(seed)); text = open(netlist).read()
     lec.KINDS_FULL = sorted(set(re.findall(r"cell\s*\(\"?(\w+)\"?\)", "".join(open(l.split()[-1]).read() for l in libs[:4])))); lec.KINDS = {k[:-12] for k in lec.KINDS_FULL if k.endswith("_ASAP7_75t_R")}

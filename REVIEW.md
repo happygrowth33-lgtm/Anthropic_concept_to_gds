@@ -1,7 +1,7 @@
 # Review guide
 
 For anybody who reviews this design, human or agent. You need this repository, the public specification and the tools named in section 3.
-State of 26 December 2026, 00:10 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, some planted faults. Work on it stopped at this state, so nothing changes while you review.
+State of 26 December 2026, 00:36 UTC. [HANDOVER.md](HANDOVER.md) says what is not finished: layouts, some repeats of tests, some planted faults. Work on it stopped at this state, so nothing changes while you review.
 
 ## 1. What this is
 

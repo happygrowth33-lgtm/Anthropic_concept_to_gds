@@ -12,7 +12,8 @@ NAME = {("hbf_rd_lane", ""): "Read lane", ("pe_row", ""): "INT4/INT8 row", ("pe_
         ("pe_row_fp4", "cg_hard"): "FP4 row, macro with clock gates", ("pe_group_fp4", ""): "Group of 32 FP4 rows, built from the macro",
         ("fp8_row", "cg"): "FP8 row with clock gates"}
 # Everything else is a part of the base die or of the link and needs no entry here; its best run counts, whatever it is called.
-MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl": "Read lane, control", "swiglu_lane": "SwiGLU, one lane",
+MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl": "Read lane, control", "swiglu_lane": "SwiGLU, one lane", "fp8_row_core": "FP8 row of today's circuits",
+        "attn_trunk": "Attention tile: clock, reset and results along its edge", "hbf_sync_all": "Every kind of clock crossing once, a test piece",
         "mac_tile_fp4_core": "FP4 tile, without its rows",
         "ucie_adapter_wrap": "UCIe adapter with its buffer for repeats", "hbf_base_die_fdi": "Link: keeps the protocol layer alive while the adapter is reset",
         "hbf_sbreg_host": "NPU end of the registers over the sideband",

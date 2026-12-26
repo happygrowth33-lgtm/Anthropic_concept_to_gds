@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 00:10 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 00:36 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**11 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 4 more have been routed without a violation and still have to be checked. All others have at least their cells placed.
+**14 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their cells placed.
 **Not begun:** the attention tile as a whole, and both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted.
@@ -31,16 +31,16 @@ State of 26 December 2026, 00:10 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
 | [`ucie_adapter_wrap`](img/layouts/ucie_adapter_wrap.png) | UCIe adapter: CRC, repeat, start of the link | clock tree | 60,426 | 16 | ≈ 1,066 | 44 slow edges | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` |
-| [`hbf_link_dev`](img/layouts/hbf_link_dev.png) | AXI over UCIe, side of the flash | global routing | 127,542 | 57 | ≈ 1,071 | none | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` |
+| [`hbf_link_dev`](img/layouts/hbf_link_dev.png) | AXI over UCIe, side of the flash | global routing | 127,542 | 57 | ≈ 1,070 | none | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` |
 | [`hbf_route`](img/layouts/hbf_route.png) | sends what arrives to the read path, the write path or the registers | clock tree | 72,683 |  | ≈ 1,133 | none | `hbf_route_asap7_900_cg_hard` |
 | [`hbf_rd_core`](img/layouts/hbf_rd_core_c3.png) | read path: ports, directories, decoders and 44 memories for the pages | clock tree | 157,703 | 56 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3` |
 | [`hbf_wr_ctl`](img/layouts/hbf_wr_ctl.png) | write path, the host's half: commands, waiting pages, answers | **accepted** | 22,927 | 13 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1` |
 | [`hbf_dat`](img/layouts/hbf_dat.png) | write data, encoders and the arbiter at the flash dies | clock tree | 98,004 | 11 | ≈ 1,082 | 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4` |
 | [`hbf_blk`](img/layouts/hbf_blk.png) | tables of blocks: spares, wear, counters | **accepted** | 30,293 | 15 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3` |
-| [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | global routing | 31,568 | 1 | ≈ 1,190 | none | `hbf_mgt_asap7_900_cg_hard` |
+| [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | global routing | 31,568 | 1 | ≈ 1,189 | none | `hbf_mgt_asap7_900_cg_hard` |
 | [`hbf_boot`](img/layouts/hbf_boot.png) | start-up, saved tables, orderly stop | clock tree | 40,379 |  | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard` |
 | [`hbf_cmd`](img/layouts/hbf_cmd.png) | the only one that talks to the flash dies | **accepted** | 15,546 |  | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg` |
-| [`hbf_sbreg`](img/layouts/hbf_sbreg.png) | registers of a channel through the sideband of the link | routed | 6,861 |  | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg` |
+| [`hbf_sbreg`](img/layouts/hbf_sbreg.png) | registers of a channel through the sideband of the link | **accepted** | 6,861 |  | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg` |
 | [`hbf_base_die_ch`](img/layouts/hbf_base_die_ch.png) | whole strip of one channel, blocks as macros (trial t5) | clock tree | 75,346 | 9 | ≈ 865 | set-up -137 ps in 6 paths | `hbf_base_die_ch_asap7_1000_STAGES0_t5` |
 
 ## Base die, inside the read core and the data path
@@ -57,9 +57,9 @@ State of 26 December 2026, 00:10 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  | ≈ 1,128 | 0 routing violations; set-up -308 ps at the pins | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
+| [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
 | [`hbf_die_band (odd)`](img/layouts/hbf_die_band1.png) | wires between PHY and strips, odd channels | clock tree | 53,963 |  | ≈ 1,028 | none | `hbf_die_band_asap7_1000_ODD1_hard` |
-| [`hbf_die_pins`](img/layouts/hbf_die_pins.png) | one step of the registers on the way to the vertical connections | global routing | 43,000 |  | ≈ 984 | set-up -11 ps in 2 paths | `hbf_die_pins_asap7_1000_cg_hard` |
+| [`hbf_die_pins`](img/layouts/hbf_die_pins.png) | one step of the registers on the way to the vertical connections | global routing | 43,000 |  | ≈ 983 | set-up -11 ps in 2 paths | `hbf_die_pins_asap7_1000_cg_hard` |
 | [`hbf_die_aon`](img/layouts/hbf_die_aon.png) | all that runs with the reference clock: resets, always-on registers | **accepted** | 17,244 |  | 1,147 / 773 | 0 routing violations | `hbf_die_aon_asap7_5000_cg_hard_e1` |
 | [`hbf_base_die_fdi`](img/layouts/hbf_base_die_fdi.png) | keeps the link alive while the adapter is reset | **accepted** | 170 |  | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg` |
 
@@ -88,7 +88,7 @@ State of 26 December 2026, 00:10 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | clock tree | 38,151 |  | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2` |
 | [`pe_group_fp4`](img/layouts/pe_group_fp4.png) | 32 rows with their wires | trial only |  |  |  | no result after its clock tree stored | trials outside the queue, [npu](handover/npu.md) |
 | [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | trial only |  |  |  | no result after its clock tree stored | trials outside the queue, [npu](handover/npu.md) |
-| [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | routed | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |
+| [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | **accepted** | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |
 | [`eng_reduce`](img/layouts/eng_reduce.png) | sum over the experts of a token | clock tree | 35,497 |  | ≈ 1,239 | none | `eng_reduce_asap7_900_cg_hard` |
 | [`router_top4`](img/layouts/router_top4.png) | which four experts a token goes to, with what weight | clock tree | 41,788 |  | ≈ 1,100 | none | `router_top4_asap7_900_cg_hard` |
 | [`block_topk`](img/layouts/block_topk.png) | best blocks of a query token for the attention | clock tree | 75,555 |  | ≈ 1,176 | none | `block_topk_asap7_900_cg_hard` |
@@ -98,7 +98,7 @@ State of 26 December 2026, 00:10 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`fp8_row_core`](img/layouts/fp8_row_core.png) | one FP8 row | in detailed routing | 27,576 |  | ≈ 1,091 | 2,276 routing violations after pass 2, router still at work; set-up -11 ps in 37 paths | `fp8_row_core_asap7_900_cg_hard` |
+| [`fp8_row_core`](img/layouts/fp8_row_core.png) | one FP8 row | **accepted** | 27,576 |  | 1,090 / 720 | 0 routing violations | `fp8_row_core_asap7_900_cg_hard` |
 | [`attn_group`](img/layouts/attn_group.png) | eight FP8 rows with their memories | clock tree | 73,915 | 72 | ≈ 1,012 | set-up -100 ps in 116 paths; 13 slow edges | `attn_group_asap7_1000_cg` |
 | [`attn_head`](img/layouts/attn_head.png) | sequencer, key/value buffer, dividers of the tile | clock tree | 78,933 | 67 | ≈ 1,039 | none | `attn_head_asap7_1000_cg` |
 | [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |

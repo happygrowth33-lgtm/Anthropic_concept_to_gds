@@ -17,6 +17,9 @@ Every check has passed: 0 routing violations, set-up at 1 GHz in the typical cor
 | `hbf_die_aon_7nm_asap7.gds.gz` | Always-on part: resets and registers; its clock is 200 MHz | 30.2 × 198.7 µm | 1,147 / 773 MHz |
 | `hbf_base_die_fdi_7nm_asap7.gds.gz` | Keeps the link alive while the adapter is reset | 9.4 × 9.4 µm | 4,123 / 2,713 MHz |
 | `hbf_sbreg_host_7nm_asap7.gds.gz` | Registers over the sideband, at the NPU's end of the link | 42.6 × 42.6 µm | 1,313 / 870 MHz |
+| `hbf_sbreg_7nm_asap7.gds.gz` | Registers over the sideband, at the flash end of the link | 45.2 × 45.2 µm | 1,626 / 1,099 MHz |
+| `swiglu_lane_7nm_asap7.gds.gz` | NPU: SwiGLU, one lane | 93.3 × 60.5 µm | 1,124 / 748 MHz |
+| `fp8_row_core_7nm_asap7.gds.gz` | NPU: one row of the FP8 attention tile | 90.7 × 63.5 µm | 1,090 / 720 MHz |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
 
 ## Routed, not accepted
@@ -25,10 +28,8 @@ Every check has passed: 0 routing violations, set-up at 1 GHz in the typical cor
 
 | File | Block | Size | What is missing |
 |---|---|---|---|
-| `hbf_sbreg_7nm_asap7.gds.gz` | Registers over the sideband, at the flash end of the link | 45.2 × 45.2 µm | One proof is open: its netlist equals the RTL in every test, not yet formally. 1,626 / 1,099 MHz |
-| `swiglu_lane_7nm_asap7.gds.gz` | NPU: SwiGLU, one lane | 93.3 × 60.5 µm | One proof is open: its netlist equals the RTL in every test, not yet formally. 1,124 / 748 MHz |
 | `attn_trunk_7nm_asap7.gds.gz` | NPU: clock, reset and results along the upper edge of the attention tile | 1,880.9 × 8.6 µm | Misses its times at the pins; the tile around it decides. No clock of its own |
-| `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | 308 ps too slow at its pins; needs one more register stage or shorter ways. ≈ 1,128 MHz |
+| `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | 308 ps too slow at its pins; needs one more register stage or shorter ways. ≈ 1,127 MHz |
 
 The memories are outlines: the open kit has no memory with real cells. All other blocks, their state and pictures: [docs/layout_state.md](../docs/layout_state.md). Databases of every block, also of those that wait for their routing, are in the branch `layout-databases`.
 

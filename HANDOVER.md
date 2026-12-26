@@ -1,6 +1,6 @@
 # Handover: how to go on with this design
 
-For whoever continues, human or agent. State of 26 December 2026, 00:10 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
+For whoever continues, human or agent. State of 26 December 2026, 00:36 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
 
 **What held the work back was processor time, not open questions.** Everything here was made on 4 processors with 16 GB that layouts and tests shared. A layout got about a third of a processor: 12 hours of computing took 40 hours.
 Most of the steps below only need a bigger machine.
@@ -20,11 +20,11 @@ Most of the steps below only need a bigger machine.
 | Circuits | One common set of 526 files. The 59 files of a flash channel are frozen: only wrong data or a dead channel may change them. Die level, link and adapter (49 files) are not frozen yet, see step 1 | `rtl/`, `merge/frozen/`, [merge notes](docs/handover/merge.md) |
 | Complete flash channel | 35 of 35 tests and 192.0 of 192 GB/s on the frozen files. Only 2 of 62 planted faults have been tried on them, both were caught | [top](docs/handover/top.md) |
 | 16 channels through the real link | **3,509 GB/s of the 3,072 wanted**, lowest channel 215.6 GB/s, no dead link; while 3 channels are reset the other 13 go on with 2,847 GB/s. On today's files, link and adapter real, the flash behind them a stand-in, PHY a model | `results/hbf_die_stack.json`, [die](docs/handover/die.md) |
-| Link start | Found and repaired today: about one start in 120 stayed dead for ever. 1,280 starts since then, none dead. Proven formally for 32 cycles after a reset and short wires only | [link](docs/handover/link.md), [formal](docs/handover/formal.md) |
-| Layouts | **ten blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_cmd`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`, `hbf_die_aon`, `hbf_base_die_fdi`, `hbf_sbreg_host`), four more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
+| Link start | Found and repaired on 25 December: about one start in 120 stayed dead for ever. 1,280 starts since then, none dead. Proven formally for 32 cycles after a reset and short wires only | [link](docs/handover/link.md), [formal](docs/handover/formal.md) |
+| Layouts | **thirteen blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_cmd`, `hbf_sbreg`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`, `hbf_die_aon`, `hbf_base_die_fdi`, `hbf_sbreg_host`, `swiglu_lane`, `fp8_row_core`), two more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
 | Whole channel, clock | 795 MHz typical, 538 MHz slow corner: estimate with the real pins of all nine blocks. Two connections between blocks need a register stage each before 1 GHz is possible | [chan](docs/handover/chan.md) |
 | Performance | Whole steps are calculated, no simulation stands beside them. **Heat sets the speed for hours: about 0.6 of 3.07 TB/s per stack** | [docs/step_model.md](docs/step_model.md), [docs/heat.md](docs/heat.md) |
-| Rules | 241 rules compared with RTL, benches, models, documents and layouts; 33 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
+| Rules | 241 rules compared with RTL, benches, models, documents and layouts; 29 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
 | Outside review (pull request 1) | 59 answers: 34 findings repaired after it, 20 before, 3 were no fault, 2 are open. Its own three documents are not merged; the owner decides that | [answers](reviews/2026-12-25_answers_to_pull_request_1.md) |
 
 ## 3. Set up a machine
@@ -39,6 +39,8 @@ docker pull openroad/orfs@sha256:c59dbb4f1be9b72262dc51ce06c172f912ba67629b324e4
 docker tag  openroad/orfs@sha256:c59dbb4f1be9b72262dc51ce06c172f912ba67629b324e441da5382ecbaa0bad openroad/orfs:latest
 export LAY_HOME=$PWD/lay LAY_MOST=16                                                                      # layouts at once; 7 on a small machine
 ```
+
+Tried word for word on 26 December in a fresh copy from GitHub: `python tb/quick.py` ran `hbf_blk_cmd`, `hbf_blk`, `hbf_csr_log`, `hbf_ecc` and `attn_exp`, 73 of 73 tests passed. `python3 rules/check.py` ends with 1 there as here, because of the places listed in `rules/matrix.md`.
 
 Python 3.13 and g++ 13 were used. The tests of layouts look for `eda/bin/verilator` beside `lay/`: `mkdir -p eda && ln -s "$(dirname "$(which verilator)")" eda/bin`.
 
@@ -91,11 +93,11 @@ rule check without a new kind of marker; voltage drop below 35 mV; and somebody 
 
 - **One way to wrong data is known.** It needs three faults at once after a power-up (REVIEW.md, section 7; round two, point 19).
 - A plane that falls silent while the channel works keeps an orderly stop waiting for ever (round two, point 18). 13 waits have no limit and no bit that the host can read; two of them can stop both ends of the link without a sign (`docs/notes/notes_hbf_die.md`).
-- The decoder is not proven equal to its RTL by a formal step: 426 of 26,709 functions stay open. In its place, 219,507 words were decoded by both without a difference.
+- The decoder is not proven equal to its RTL by a formal step: 426 of 26,709 functions stay open. In its place, 219,507 words were decoded by both without a difference. None of them was found to be different; the rest costs only processor time ([sign-off](docs/handover/sign.md), last section).
 - `hbf_cmd.sv` in its final form has one run in its own bench. Its planted faults ran on the version before.
 - At one broken flit in 30, the last adapter moves 0.37 to 0.40 flits per cycle, the version before it 0.42 to 0.44. The cause is not known. From one in 100 on there is no difference.
 - Everything marked `[mem]` in `rtl/ucie/ucie_adapter_pkg.sv` was written from memory: compare it with the UCIe specification before the adapter meets a foreign one.
-- With reserves of 5 % for spread on the chip and 10 ps, seven of the first eleven finished layouts miss hold in the fast corner by up to 28 ps, and hbf_blk and hbf_ecc_dec reach 999 and 960 MHz in the typical one.
+- With reserves of 5 % for spread on the chip and 10 ps, eight of the fourteen finished layouts miss hold in the fast corner by up to 28 ps, and hbf_blk and hbf_ecc_dec reach 999 and 960 MHz in the typical one.
 - The rule for the speed of a stack (`stack_bw`) stands as missed although 3.072 TB/s are measured, because one stored row holds a failure that is none: `half_silent` in an older form. Repeat `CASE='\.silent$' python3 tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000` (more than an hour here), take the old row out of `results/hbf_top_tests.json`, then run `rules/` and `ontology/build.py` again.
 - Faults in the layout tools that are known and not repaired: [sign-off](docs/handover/sign.md), points (a) to (g).
 - Nothing was measured on real HBF. Heat, lifetime and whole steps are calculated. Memories are outlines with estimated timing.

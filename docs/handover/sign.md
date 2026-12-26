@@ -9,7 +9,7 @@ State 25 December 2026, 23:50 UTC. Everything named here lies in `lay/`; `lay/fl
 * `lay/sign/dev/`: tools not yet in the flow: rule check of a whole die (`die.sh`, `mdrc.*`, `drc_asap7.py` there), `same1.cpp` (proof engine for exclusive ors), `read.sh`, `synth_mark.sh`. No circuits.
 
 ## 2. State
-**Ten blocks of the base die are ACCEPTED** (all of section 5 holds; full lines with every number: `lay/plan/judged.md`, made from the result files by `judge.py`). MHz and hold at TT 0.70 V 25 C / SS 0.63 V 100 C / FF 0.77 V 0 C, clock
+**Ten blocks were ACCEPTED when this table was written, fourteen are now** (hbf_die_aon, hbf_sbreg, swiglu_lane and fp8_row_core: see "After this note"; all of section 5 holds; full lines with every number: `lay/plan/judged.md`, made from the result files by `judge.py`). MHz and hold at TT 0.70 V 25 C / SS 0.63 V 100 C / FF 0.77 V 0 C, clock
 1,000 MHz at TT, extracted wires. "Pins" = with 200 ps for the neighbour at every pin. mW at TT with every input and register switching at an assumed activity / with only the clock running. Functions = compared formally, finished netlist against netlist of the synthesis / that against the RTL.
 
 | Block | run | cells | um | MHz inside | MHz with pins | hold ps | mW | functions |

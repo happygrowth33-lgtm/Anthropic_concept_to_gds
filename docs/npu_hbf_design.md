@@ -292,6 +292,9 @@ Place and route was done for blocks that are copied unchanged all over the stack
 | Group of 32 FP4 rows, built from the macro | 7 nm | 1,000 ps | – | – | 289,215 µm² | – | 0 |
 | FP8 row with clock gates | 7 nm | 860 ps | 1,128 MHz | 739 MHz | 6,291 µm² | 19.9 / 4.3 mW | 0 |
 | SwiGLU, one lane (`swiglu_lane`) | 7 nm | 900 ps | 1,124 MHz | 748 MHz | 5,644 µm² | 12.5 / 5.2 mW | 0 |
+| FP8 row of today's circuits (`fp8_row_core`) | 7 nm | 900 ps | 1,090 MHz | 720 MHz | 5,761 µm² | 19.4 / 4.1 mW | 0 |
+| Attention tile: clock, reset and results along its edge (`attn_trunk`) | 7 nm | 1,000 ps | 2,188 MHz | 1,705 MHz | 16,251 µm² | 3.1 / 0.9 mW | 0 |
+| Every kind of clock crossing once, a test piece (`hbf_sync_all`) | 7 nm | 900 ps | 3,270 MHz | 2,226 MHz | 469 µm² | 0.6 / 0.4 mW | 0 |
 | Link: keeps the protocol layer alive while the adapter is reset (`hbf_base_die_fdi`) | 7 nm | 900 ps | 4,123 MHz | 2,713 MHz | 88 µm² | 0.1 / 0.0 mW | 0 |
 | NPU end of the registers over the sideband (`hbf_sbreg_host`) | 7 nm | 900 ps | 1,313 MHz | 870 MHz | 1,819 µm² | 2.2 / 0.9 mW | 0 |
 | Base die, read path: state of a quarter of the planes (`hbf_rd_dir`) | 7 nm | 900 ps | 1,203 MHz | 793 MHz | 7,465 µm² | 11.0 / 4.7 mW | 0 |
@@ -304,22 +307,10 @@ Place and route was done for blocks that are copied unchanged all over the stack
 | Base die: command bus to the NAND dies (`hbf_cmd`) | 7 nm | 900 ps | 1,826 MHz | 1,188 MHz | 7,888 µm² | 10.2 / 1.8 mW | 0 |
 | Base die: registers over the sideband (`hbf_sbreg`) | 7 nm | 900 ps | 1,626 MHz | 1,099 MHz | 2,046 µm² | 2.3 / 1.0 mW | 0 |
 | Base die: part that is always on (`hbf_die_aon`) | 7 nm | 5,000 ps | 1,147 MHz | 773 MHz | 6,009 µm² | – | 0 |
-| `hbf_sync_all` | 7 nm | 900 ps | 3,270 MHz | 2,226 MHz | 469 µm² | 0.6 / 0.4 mW | 0 |
 
 - **The FP4 row was laid out twice.** The first version belongs to `rtl/pe_row_fp4.sv`. The macro belongs to today's `rtl/pe_row_fp4.sv`: the clock of its registers is switched off when they have nothing to do, and its pins stand where the next row needs them. Placing 32 of these macros together shows that a tile can be built this way: a group consists of 4 lanes with 8 rows each, and four groups make a tile. The areas and power values of the FP4 units in this document come from the macro.
-- **Slow corner.** The typical corner is 0.70 V and 25 °C. Only 7 nm has a slow corner, 0.63 V and 100 °C, and no block reaches there the 1 GHz that all rates in this document assume: the FP4 macro stops at 812 MHz (first version 730 MHz), the read lane at 810 MHz, the FP8 row at 739 MHz. To carry 192 GB/s, an FP4 tile needs 750 MHz. The first version, which ran in the streaming tests, misses that. The whole base die runs on the clock of the UCIe PHY and needs 1 GHz. Section 10 says what a whole step loses otherwise.
-- **HBF base die.** The layout is under way, block by block after a [floor plan of one channel](hbf_base_die.md#floor-plan-of-a-channel). A block counts as finished only if it meets all of these: no routing violation, 1 GHz in the typical corner, hold time in all three corners, no slow edges, the same circuit as the RTL (proved for all inputs), clean connections, pins where the floor plan wants them. Eight blocks are routed without violations. Four of them meet all criteria; the others are laid out once more:
-
-| Block | State |
-|---|---|
-| `hbf_rd_dir`, page lookup for a quarter of the planes | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
-| `hbf_rd_port`, read port | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
-| `hbf_wr_dir`, table of open pages | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
-| `hbf_blk`, block table, 15 memories | **Accepted.** Meets every criterion; the finished netlist is proved equal to the RTL |
-| `hbf_ecc_dec`, decoder of the error correction | First version routed, after its search for wrong cells was rebuilt with short wires (the older one could not be routed). 7 ps of hold time are missing in the fast corner; the next version is under way |
-| `hbf_wr_ctl`, control of the write path, 13 memories, holds `hbf_wr_dir` | Second version: 1,162 MHz, proved equal to the RTL; 11 ps of hold time are missing in the fast corner. The third is under way |
-| `hbf_wr_pln`, plane scheduler | its circuit has changed since |
-| `hbf_die_aon`, always-on part, its own clock is 200 MHz | 30 signals have slow edges; its circuit has changed since |
+- **Slow corner.** The typical corner is 0.70 V and 25 °C. Only 7 nm has a slow corner, 0.63 V and 100 °C, and only the smallest blocks (command unit, sideband registers, keeper of the link) reach there the 1 GHz that all rates in this document assume: the FP4 macro stops at 812 MHz (first version 730 MHz), the read lane at 810 MHz, the FP8 row at 739 MHz. To carry 192 GB/s, an FP4 tile needs 750 MHz. The first version, which ran in the streaming tests, misses that. The whole base die runs on the clock of the UCIe PHY and needs 1 GHz. Section 10 says what a whole step loses otherwise.
+- **Blocks that are finished.** A block counts as finished only if it meets all of these: no routing violation, 1 GHz in the typical corner, hold time in all three corners, no slow edges, the same circuit as the RTL (proved for all inputs), clean connections, pins where the floor plan wants them. Thirteen blocks do, ten of the base die and three of the NPU: `hbf_blk`, `hbf_cmd`, `hbf_ecc_dec`, `hbf_rd_dir`, `hbf_rd_port`, `hbf_wr_dir`, `hbf_wr_ctl` (one edge is 3 % too slow), `hbf_sbreg`, `hbf_die_aon` and `hbf_base_die_fdi`; the SwiGLU lane (`swiglu_lane`), the FP8 row (`fp8_row_core`) and the registers at the NPU's end of the link (`hbf_sbreg_host`). All other blocks are placed, and most have their clock tree. [layout_state.md](layout_state.md) shows every one of them with its violations, and [hbf_base_die.md](hbf_base_die.md#floor-plan-of-a-channel) has the floor plan of a channel.
 
 - **Reserves.** The clocks in the table above come without reserves. A second set takes 25 ps off the clock period and 10 ps off the hold time, lets the delays of the clock tree differ by 5 % and loads every output with 5 fF (assumed values). It costs 7 to 9 % of the clock, and hold time is then missing in most blocks.
 - **The group of 32 FP4 rows** meets 1 GHz in the typical corner, but 13 ps of hold time are missing in the fast corner between neighbouring rows, because the clock reaches them up to 96 ps apart. Row, group and tile are laid out again with a clock tree that is built by hand. In a trial with estimated wires all 32 rows then tick within 9 ps, and hold time is met in all corners.

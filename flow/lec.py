@@ -9,6 +9,7 @@ flip-flop must hang on the same clock gate in both. Libraries: functions of the 
 Planted faults: in copies of the second netlist one gate becomes another one, one pin gets a constant, two nets change places or a clock pin
 goes to another clock; every one must be found. "neutral": abc proves the copy equal to the first netlist, so the function did not change."""
 import collections
+import concurrent.futures
 import json
 import os
 import random
@@ -79,10 +80,48 @@ def cec(a, b, limit=1500):
     if ao != bo: return False, f"outputs only in the first: {sorted(ao - bo)[:4]} ({len(ao - bo)}), only in the second: {sorted(bo - ao)[:4]} ({len(bo - ao)})"
     for f, more in ((a, bi - ai), (b, ai - bi)):
         if more: t = open(f).read(); i = t.index("\n.outputs"); open(f, "w").write(t[:i] + " \\\n" + " ".join(sorted(more)) + t[i:])
-    r = subprocess.run([TOOLS + "/yosys-abc", "-c", f"cec -T {limit} {a} {b}"], capture_output=True, text=True); t = r.stdout + r.stderr
+    global how
+    how = "cec"; end = lambda seconds, k: solver(f"cec -T {seconds} {a} {b}", k)
+    t = end(20, 60)
+    if t is None or "Networks are equivalent" not in t and "NOT EQUIVALENT" not in t:
+        same, why = by_function(a, b)
+        if same is not None: return same, why
+        t = end(limit, None) + why
     if "Networks are equivalent" in t: return True, ""
     if "NOT EQUIVALENT" in t: return False, " ".join(re.sub(r"\s*INPUT:.*", "", l).strip() for l in t.splitlines() if re.match(r"\W*(Networks are NOT|Verification failed|Output )", l))[:600]
     return None, t[-300:]
+
+
+how = "cec"                                                             # what has decided the last comparison
+
+
+def solver(commands, seconds=None):
+    """What abc prints, None after <seconds> without an end."""
+    try: r = subprocess.run([TOOLS + "/yosys-abc", "-c", commands], capture_output=True, text=True, timeout=seconds)
+    except subprocess.TimeoutExpired: return None
+    return r.stdout + r.stderr
+
+
+def by_function(a, b, seconds=100):
+    """The same comparison one output at a time, for parity and tables, where the solver of "cec" does not come to an end: a sweep with few conflicts per pair
+    makes most differences (exclusive or of the two sides) the constant 0; each that is left becomes a decision diagram. Proof in both steps."""
+    global how
+    m = a[:-5] + "_m.aig"
+    if solver(f"miter -m {a} {b}; strash; &get -n; &st; &fraig -x -C 1000; &write {m}", 600) is None or not os.path.exists(m): return None, " no sweep"
+    names = re.search(r"\n\.outputs((?:.|\\\n)*?)\n\.", open(a).read())[1].replace("\\\n", " ").split(); d = open(m, "rb").read().split(b"\n", 1); head = d[0].split(); n = int(head[4]); out = d[1].split(b"\n", n)[:n]; os.remove(m) if n != len(names) else None
+    if n != len(names): return None, f" {n} differences for {len(names)} outputs"
+    left = [i for i, x in enumerate(out) if x != b"0"]
+
+    def one(i):
+        f = f"{m[:-4]}_{i}.blif"; solver(f"&read {m}; &cone -O {i} -R 1; &put; dc2; dc2; fraig; collapse -B 30000000; write_blif {f}", seconds)
+        if not os.path.exists(f): return i, None
+        r = open(f).read(); os.remove(f); rows = re.sub(r"\\\n", " ", r).split(".names")[1:]
+        return i, len(rows) == 1 and not re.search(r"^\s*[01-]* ?1\s*$", rows[0].split("\n", 1)[1], re.M)            # one node without a line that gives 1: the constant 0
+
+    with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("NUM_CORES", "1"))) as pool: r = dict(pool.map(one, left))
+    differ, open_ = [names[i] for i, x in r.items() if x is False], [names[i] for i, x in r.items() if x is None]; how = f"sweep, and {len(left)} functions as decision diagrams"
+    if differ: return False, f"{len(differ)} functions differ: " + " ".join(differ)[:500]
+    return (None, f" open after the sweep and the decision diagrams: {len(open_)} of {n}: " + " ".join(open_)[:200]) if open_ else (True, "")
 
 
 def plant(rnd, text):
@@ -107,7 +146,7 @@ def main(first, second, top, report, faults=os.environ.get("LEC_FAULTS", "2"), s
     global KINDS, KINDS_FULL
     t0 = time.time(); tmp = tempfile.mkdtemp(); libs = libraries(tmp); a, b = f"{tmp}/a.blif", f"{tmp}/b.blif"; cut(first, top, libs, a); cut(second, top, libs, b); text = open(second).read()
     kinds = [collections.Counter(re.sub(r"x[\dpDC]+_ASAP7.*", "", m[1]) for m in CELL.finditer(open(f).read()) if m[1] not in ("module", "assign")) for f in (first, second)]
-    same, why = cec(a, b); i, o = ends(b); res = dict(copied_clock_gates=copies(a, b, f"{tmp}/n")[2], first=os.path.basename(first), second=os.path.basename(second), equal=same, difference=why, compared_functions=len(o), free_inputs=len(i),
+    same, why = cec(a, b); i, o = ends(b); res = dict(copied_clock_gates=copies(a, b, f"{tmp}/n")[2], first=os.path.basename(first), second=os.path.basename(second), equal=same, difference=why, decided_by=how, compared_functions=len(o), free_inputs=len(i),
         gates=[sum(v for k, v in c.items() if not SEQ.match(k)) for c in kinds], registers_and_clock_gates=[sum(v for k, v in c.items() if SEQ.match(k)) for c in kinds], seconds=round(time.time() - t0), memory_mb=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss >> 10, faults=[])
     json.dump(res, open(report, "w"), indent=1); print(json.dumps(res)[:900], flush=True); rnd = random.Random(int(seed)); KINDS_FULL = sorted(set(re.findall(r"cell\s*\(\"?(\w+)\"?\)", "".join(open(l.split()[-1]).read() for l in libs[:4])))); KINDS = {k[:-12] for k in KINDS_FULL if k.endswith("_ASAP7_75t_R")}
     for k in range(int(faults)):

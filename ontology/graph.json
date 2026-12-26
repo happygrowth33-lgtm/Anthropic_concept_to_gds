@@ -1269,7 +1269,7 @@
     "missed: tR 3 µs, 128 planes",
     "missed: tR 3 µs, 114 planes, 294K tokens per request",
     "missed: tR 2 µs, 64 planes, 294K tokens per request",
-    "missed: tR 2 µs, 128 planes, slow parts, link at speed grade 2, 294K tokens per request",
+    "missed: tR 2 µs, 128 planes, 294K tokens per request, slow parts, link at speed grade 2",
     "missed: tR 2 µs, 128 planes, stack steady at 85 °C, 294K tokens per request",
     "missed: tR 3 µs, 114 planes",
     "missed: Reading on in the same block, 16 planes",
@@ -1289,7 +1289,7 @@
     "tR 3 µs, 128 planes": "short",
     "tR 3 µs, 114 planes, 294K tokens per request": "short",
     "tR 2 µs, 64 planes, 294K tokens per request": "short",
-    "tR 2 µs, 128 planes, slow parts, link at speed grade 2, 294K tokens per request": "short",
+    "tR 2 µs, 128 planes, 294K tokens per request, slow parts, link at speed grade 2": "short",
     "tR 2 µs, 128 planes, stack steady at 85 °C, 294K tokens per request": "short",
     "tR 3 µs, 114 planes": "short",
     "Reading on in the same block, 16 planes": "short",
@@ -1793,7 +1793,7 @@
    ],
    "cases": {
     "tR 2 µs, 128 planes, DeepSeek-V4.1-Flash": "calculated",
-    "tR 2 µs, 128 planes, MiniMax M4, 294K tokens per request": "calculated",
+    "tR 2 µs, 128 planes, 294K tokens per request, MiniMax M4": "calculated",
     "tR 2 µs, 128 planes, DeepSeek-V4.1-Flash, 294K tokens per request": "short"
    },
    "status": "conditional"
@@ -2671,7 +2671,7 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "418614135ecb"
+     "sha256": "378b84df88f4"
     }
    ],
    "failed": [],
@@ -11180,7 +11180,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:352",
+     "place": "docs/npu_hbf_design.md:343",
      "value": "1024",
      "note": ""
     },
@@ -12228,7 +12228,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:352",
+     "place": "docs/npu_hbf_design.md:343",
      "value": "500,000",
      "note": ""
     },
@@ -12344,7 +12344,7 @@
     {
      "column": "documents",
      "state": "differs",
-     "place": "docs/npu_hbf_design.md:352",
+     "place": "docs/npu_hbf_design.md:343",
      "value": "100,000",
      "note": "the rule says 50000 cycles"
     },
@@ -13382,12 +13382,12 @@
    "text": "The always-on part counts its times at 200 MHz; at a slower reference clock they get longer, never shorter.",
    "kind": "const",
    "source": "decision D13: 1,000,000 cycles at 200 MHz",
-   "state": "ok",
+   "state": "missing",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
-    "documents": "ok",
+    "documents": "missing",
     "layout": "not stated",
     "test result": "ok"
    },
@@ -13395,10 +13395,10 @@
    "places": [
     {
      "column": "documents",
-     "state": "ok",
-     "place": "docs/hbf_base_die.md:72",
-     "value": "200",
-     "note": ""
+     "state": "missing",
+     "place": "docs/hbf_base_die.md~which has a clock of (\\d+) MHz",
+     "value": "",
+     "note": "no such words"
     },
     {
      "column": "RTL",
@@ -20420,7 +20420,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:351",
+     "place": "docs/npu_hbf_design.md:342",
      "value": "1040",
      "note": ""
     }
@@ -20546,7 +20546,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "docs/npu_hbf_design.md:351",
+     "place": "docs/npu_hbf_design.md:342",
      "value": "690",
      "note": ""
     }
@@ -20560,23 +20560,23 @@
    "text": "The always-on part reaches 200 MHz in the slow corner.",
    "kind": "limit",
    "source": "rule always_on_clock",
-   "state": "older",
+   "state": "missing",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
-    "layout": "older",
+    "layout": "missing",
     "test result": "not stated"
    },
    "holes": [],
    "places": [
     {
      "column": "layout",
-     "state": "older",
+     "state": "missing",
      "place": "results/layout.json",
-     "value": "773",
-     "note": "bound at least 200 MHz; an earlier run, the sources have changed since"
+     "value": "",
+     "note": "2 rows fit {'node': 'asap7', 'block': 'hbf_die_aon'}"
     }
    ],
    "unit": "MHz"
@@ -20603,8 +20603,22 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
+     "value": "55",
+     "note": "attn_trunk cg 1000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
      "value": "32.5",
      "note": "fp8_row cg 860, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "35.2",
+     "note": "fp8_row_core cg_hard 900, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20633,6 +20647,13 @@
      "place": "results/layout.json",
      "value": "2.6",
      "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "23.8",
+     "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -20764,8 +20785,22 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
+     "value": "83.3",
+     "note": "attn_trunk cg 1000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
      "value": "49.5",
      "note": "fp8_row cg 860, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "54.5",
+     "note": "fp8_row_core cg_hard 900, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20794,6 +20829,13 @@
      "place": "results/layout.json",
      "value": "15.4",
      "note": "hbf_die_aon cg_hard 5000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "46.7",
+     "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -20925,8 +20967,22 @@
      "column": "layout",
      "state": "older",
      "place": "results/layout.json",
+     "value": "37.4",
+     "note": "attn_trunk cg 1000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
      "value": "20.2",
      "note": "fp8_row cg 860, bound at least 0 ps; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "22.2",
+     "note": "fp8_row_core cg_hard 900, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -20955,6 +21011,13 @@
      "place": "results/layout.json",
      "value": "-8",
      "note": "hbf_die_aon cg_hard 5000, instead of at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "7.1",
+     "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -21087,7 +21150,21 @@
      "state": "older",
      "place": "results/layout.json",
      "value": "0",
+     "note": "attn_trunk cg 1000, bound at most 0; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "0",
      "note": "fp8_row cg 860, bound at most 0; nobody wrote down on which sources it ran"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "fp8_row_core cg_hard 900, bound at most 0"
     },
     {
      "column": "layout",
@@ -21116,6 +21193,13 @@
      "place": "results/layout.json",
      "value": "0",
      "note": "hbf_die_aon cg_hard 5000, bound at most 0; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "older",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_die_aon cg_hard_e1 5000, bound at most 0; an earlier run, the sources have changed since"
     },
     {
      "column": "layout",
@@ -41002,6 +41086,18 @@
    "why": []
   },
   {
+   "id": "run/attn_trunk asap7 1000 cg",
+   "type": "run",
+   "name": "attn_trunk asap7 1000 cg",
+   "state": "older",
+   "note": "an earlier run, the sources have changed since",
+   "faults": [],
+   "fmax_mhz_TT": 2188.0,
+   "fmax_mhz_SS": 1705.0,
+   "route_drc": 0,
+   "die_um2": 16251.2
+  },
+  {
    "id": "run/fp8_row asap7 860 cg",
    "type": "run",
    "name": "fp8_row asap7 860 cg",
@@ -41012,6 +41108,18 @@
    "fmax_mhz_SS": 739,
    "route_drc": 0,
    "die_um2": 6290.6
+  },
+  {
+   "id": "run/fp8_row_core asap7 900 cg_hard",
+   "type": "run",
+   "name": "fp8_row_core asap7 900 cg_hard",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": 1090.0,
+   "fmax_mhz_SS": 720.0,
+   "route_drc": 0,
+   "die_um2": 5761.1
   },
   {
    "id": "run/hbf_base_die_fdi asap7 900 cg",
@@ -41058,6 +41166,18 @@
    "faults": [
     "hold_wns_ps_FF = -8.0"
    ],
+   "fmax_mhz_TT": 1147.0,
+   "fmax_mhz_SS": 773.0,
+   "route_drc": 0,
+   "die_um2": 6009.3
+  },
+  {
+   "id": "run/hbf_die_aon asap7 5000 cg_hard_e1",
+   "type": "run",
+   "name": "hbf_die_aon asap7 5000 cg_hard_e1",
+   "state": "older",
+   "note": "an earlier run, the sources have changed since",
+   "faults": [],
    "fmax_mhz_TT": 1147.0,
    "fmax_mhz_SS": 773.0,
    "route_drc": 0,

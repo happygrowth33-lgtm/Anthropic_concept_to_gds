@@ -82,7 +82,7 @@ CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reache
 <p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
-{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. Accepted here: only the small register block at its end of the link. The base die came first.")}
+{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, and, outside this strip, the SwiGLU lane and the FP8 row.")}
 {overview("03_die", "The whole base die and one strip of it", "11 × 16 mm. A drawing that puts every block in its place. Coloured wires are real layouts, blue areas are outlines from the floor plan.")}
 {overview("04_npu_die", "The compute die, one of two", "33 × 26 mm. A plan at the real sizes, not a layout.")}</section>"""
 CARDS = f"""<section class="w fig"><h2>Each block by itself</h2>
@@ -148,7 +148,7 @@ footer{{color:var(--soft);font-size:15px;padding:22px 0 50px}}footer p{{max-widt
 <div class="h"><div>Block</div>{"".join(f"<div>{e(c)}</div>" for c, _ in COLS)}<div class="n" style="color:inherit;font-size:14px">What is open</div></div>
 {"".join(rows)}</div><div class="w">
 <footer><p>Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it.</p>
-<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions most finished blocks reach 690 to 870 MHz; only the command unit and the keeper of the link stay above 1,000.</p></footer></div></main>{SCRIPT}</body></html>"""
+<p>A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges. Under slow conditions most finished blocks reach 690 to 870 MHz; only the command unit, the sideband registers and the keeper of the link stay above 1,000.</p></footer></div></main>{SCRIPT}</body></html>"""
 open("index.html", "w").write(page)
 SY = {"ok": "●", "go": "◐", "no": "○", "bad": "✕", "off": "–"}
 def cell(x, w, words=True): return ((SY[x[0]] + (" " + x[1] if words else "")) if x else "").ljust(w)
