@@ -89,7 +89,7 @@ State of 26 December 2026, 12:00 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | clock tree | 38,151 |  | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2` |
+| [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | routed | 38,151 |  | 1,247 / 828 | 0 routing violations; 0 slew/cap at TT; all 6 checks passed, waits for read | `pe_row_fp4_asap7_800_cg_hard_v2` |
 | [`pe_group_fp4`](img/layouts/pe_group_fp4.png) | 32 rows with their wires | trial only |  |  |  | no result after its clock tree stored | `pe_group_fp4_asap7_1000_v2` |
 | [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | clock tree | 55,315 | 4 | ≈ 1,109 | set-up -360 ps in 1,511 paths | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` |
 | [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | **accepted** | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |
