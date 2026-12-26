@@ -109,5 +109,5 @@ State of 26 December 2026, 10:12 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`attn_head`](img/layouts/attn_head.png) | sequencer, key/value buffer, dividers of the tile | **accepted** | 79,004 | 67 | 1,041 / 700 | 0 routing violations | `attn_head_asap7_1000_cg` |
 | [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |
 | [`attn_trunk`](img/layouts/attn_trunk.png) | clock, reset and results along the upper edge | routed | 2,268 |  |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg` |
-| [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | clock tree | 8,249 |  |  | none | `attn_spine_asap7_1000_cg` |
+| [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | routed | 8,249 |  |  | 0 routing violations; all 6 checks passed, waits for read | `attn_spine_asap7_1000_cg` |
 | [`attn_tile`](img/layouts/attn_tile.png) | whole FP8 attention tile (128 rows), blocks as macros | wires drawn | 0 | 34 |  | both supplies in four pieces, joined only by the level above; timing not evaluated | `attn_tile_asap7_1000_cg` |
