@@ -1,5 +1,5 @@
 {
- "about": "Differences between plan and layouts that are known: how large they may be (value of the check), why they are there, what repairs them. A star in a name stands for anything, so one line can name a family. Whatever is not listed here, or has grown, ends tools/floorplan_check.py with an error. Take a line out when its difference is gone.",
+ "about": "Differences between plan and layouts that are known: how large they may be (value of the check; far: for pins and wires also the distance in um), why they are there, what repairs them. A star in a name stands for anything, so one line can name a family; the first line that fits counts. Whatever is not listed here, or has grown, ends tools/floorplan_check.py with an error. Take a line out when its difference is gone.",
  "no_database": {
   "hbm_ctrl_ram": "its database is not in the branch layout-databases; outline from its flow file, held against the area of its run",
   "router_unit": "the same",
@@ -36,6 +36,31 @@
    "cause": "place_macro moves blocks to steps of 0.192 um, where the tracks of metal 5 and 7 meet; harmless here, the router draws the wires of the flash end",
    "repair": "put the rounded places into flow/npu_flash_end_place.txt, or place exactly as flow/npu_strip_macros.tcl does"
   },
+  "place npu_channel tile*.seg*.u_act": {
+   "up_to": 0.3361,
+   "cause": "the plan (flow/npu_strip_place.txt) already has the places of the repaired joints, the strip in the database was joined before them",
+   "repair": "join the strip again as soon as tile, edge A, edge B, middle and spine have been laid out again, then take this line out"
+  },
+  "place npu_channel tile*.u_mac": {
+   "up_to": 0.0961,
+   "cause": "the plan (flow/npu_strip_place.txt) already has the places of the repaired joints, the strip in the database was joined before them",
+   "repair": "join the strip again as soon as tile, edge A, edge B, middle and spine have been laid out again, then take this line out"
+  },
+  "place npu_channel u_a": {
+   "up_to": 0.0961,
+   "cause": "the plan (flow/npu_strip_place.txt) already has the places of the repaired joints, the strip in the database was joined before them",
+   "repair": "join the strip again as soon as tile, edge A, edge B, middle and spine have been laid out again, then take this line out"
+  },
+  "place npu_channel u_b": {
+   "up_to": 0.0961,
+   "cause": "the plan (flow/npu_strip_place.txt) already has the places of the repaired joints, the strip in the database was joined before them",
+   "repair": "join the strip again as soon as tile, edge A, edge B, middle and spine have been laid out again, then take this line out"
+  },
+  "place npu_channel u_mid": {
+   "up_to": 0.0961,
+   "cause": "the plan (flow/npu_strip_place.txt) already has the places of the repaired joints, the strip in the database was joined before them",
+   "repair": "join the strip again as soon as tile, edge A, edge B, middle and spine have been laid out again, then take this line out"
+  },
   "place npu_channel u_link": {
    "up_to": 0.0481,
    "cause": "the same rounding; harmless",
@@ -48,56 +73,79 @@
   },
   "moved hbf_base_die_ch hbf_boot": {
    "up_to": 208,
+   "far": 0.096,
    "cause": "trial t5 was joined before the last layout of this block",
    "repair": "trial t6 with today's outlines"
   },
   "moved hbf_base_die_ch hbf_rd_core_c3": {
    "up_to": 4246,
+   "far": 0.384,
    "cause": "trial t5 was joined before the last layout of this block",
    "repair": "trial t6 with today's outlines"
   },
   "moved npu_flash_end ucie_adapter_wrap": {
    "up_to": 5154,
+   "far": 0.144,
    "cause": "joined before the last layout of the adapter",
    "repair": "join again when read lanes, link end and adapter are finished"
   },
   "moved npu_strip mac_tile_fp4_core": {
-   "up_to": 5973,
+   "up_to": 5965,
+   "far": 0.624,
    "cause": "laid out again after the strip was joined: groups without a common step, another power grid (see the wires below)",
    "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
   },
   "moved npu_strip npu_edge_a": {
    "up_to": 889,
+   "far": 0.096,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
    "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "moved npu_strip npu_mid_core": {
    "up_to": 412,
+   "far": 0.384,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
    "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "moved npu_strip npu_spine": {
    "up_to": 42,
+   "far": 0.12,
    "cause": "its pins reach 0.24 um further into the block since its last layout, their ends at the edge did not move: harmless",
    "repair": "none needed for this. When the joints of the strip are repaired, 36 of its 42 pins to the cores move by up to 0.336 um; then it is laid out again with the new flow/npu_spine_places.txt"
   },
-  "joint npu_strip tile*.seg*.u_act | tile*.u_mac": {
-   "up_to": 680,
+  "joint npu_strip tile*.seg[1].u_act | tile*.u_mac": {
+   "up_to": 104,
+   "far": 0.048,
    "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
    "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
   },
-  "joint npu_strip tile*.u_mac | u_*": {
+  "joint npu_strip tile*.seg*.u_act | tile*.u_mac": {
+   "up_to": 680,
+   "far": 0.144,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  "joint npu_strip tile*.u_mac | u_a": {
    "up_to": 3744,
+   "far": 0.432,
+   "cause": "the power grid of the FP4 tile was changed, its upper pins moved with the straps, but flow/npu_tile_x.txt, from which the edges take their places, was not written again. Writing it alone is not enough: 98 of the 3,904 pins would stand on a strap of the edges",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  "joint npu_strip tile*.u_mac | u_b": {
+   "up_to": 3744,
+   "far": 0.432,
    "cause": "the power grid of the FP4 tile was changed, its upper pins moved with the straps, but flow/npu_tile_x.txt, from which the edges take their places, was not written again. Writing it alone is not enough: 98 of the 3,904 pins would stand on a strap of the edges",
    "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
   },
   "joint npu_strip tile*.seg*.u_act | u_a": {
    "up_to": 889,
+   "far": 0.096,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
    "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "joint npu_strip u_a | u_mid": {
    "up_to": 412,
+   "far": 0.384,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
    "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },

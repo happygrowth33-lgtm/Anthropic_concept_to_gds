@@ -25,7 +25,8 @@ FAULTS = [
     ("the ROM tries for ever", "rom.c", r"\(sts >> 8 & 15\) <= TRIES && ", 1, "", "back"),
     ("the memory test never looks for a zero", "rom.S", r"    bnez a1, 8f\n", 3, "", "ram_bad"),
     ("the memory test never looks for a one", "rom.S", r"    bne a1, a[02], 8f\n", 2, "", "ram_bad"),
-    ("the memory test leaves out the last word", "rom.S", r"bltu a0, sp, ([236]b)", 3, r"addi t5, a0, 4; bltu t5, sp, \1", "ram_bad"),
+    ("the last pass of the memory test is missing", "rom.S", r"6:  lw a1, 0\(a0\)\n    bnez a1, 8f\n", 1, "6:\n", "ram_bad"),
+    ("the memory test leaves out the last word", "rom.S", r"add sp, s1, t2 .*", 1, "add sp, s1, t2; addi sp, sp, -4", "ram_bad"),
     ("the program goes on over a bad cell", "rom.S", r"j 7b", 1, "j 9f", "ram_bad"),
 ]
 

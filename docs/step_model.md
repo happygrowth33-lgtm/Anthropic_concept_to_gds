@@ -8,17 +8,17 @@ A decode step gives every request its next tokens. `model/whole_step.py` calcula
 | 128 requests of 294,000 tokens | MiniMax M4, tok/s per user | per package | TB/s per stack | DeepSeek-V4.1-Flash, tok/s per user | per package | TB/s per stack |
 |---|---|---|---|---|---|---|
 | Upper limit (`package_model.py`) | 31.2 | 3,991 | 2.86 | 128.4 | 16,437 | 2.65 |
-| The same work, all of it at once | 30.1 | 3,851 | 2.76 | 111.6 | 14,285 | 2.30 |
-| **Base case: work in its real order** | 29.8 | 3,818 | 2.74 | 98.1 | 12,555 | 2.02 |
-| Attention tiles with the two result ports of today's circuit | 29.8 | 3,816 | 2.74 | 86.7 | 11,101 | 1.79 |
-| Experts in spare HBM | 31.8 | 4,070 | 2.71 | 101.3 | 12,968 | 1.33 |
-| With new requests | 25.7 | 3,296 | 2.36 | 75.0 | 9,601 | 1.55 |
-| 3 µs to read a page, 114 planes that fit on a die | 24.9 (85 requests) | 2,114 | 2.28 | 92.9 | 11,895 | 1.92 |
-| Compute die and flash stacks from the slow corner | 15.8 | 2,022 | 1.45 | 64.1 | 8,210 | 1.32 |
+| The same work, all of it at once | 30.1 | 3,851 | 2.76 | 111.4 | 14,264 | 2.30 |
+| **Base case: work in its real order** | 29.8 | 3,818 | 2.74 | 97.8 | 12,514 | 2.02 |
+| Attention tiles with the two result ports of today's circuit | 29.8 | 3,816 | 2.74 | 86.5 | 11,073 | 1.79 |
+| Experts in spare HBM | 31.8 | 4,069 | 2.70 | 101.2 | 12,954 | 1.33 |
+| With new requests | 25.7 | 3,283 | 2.35 | 75.0 | 9,601 | 1.55 |
+| 3 µs to read a page, 114 planes that fit on a die | 24.9 (85 requests) | 2,114 | 2.28 | 92.9 | 11,885 | 1.92 |
+| Compute die and flash stacks from the slow corner | 15.8 | 2,018 | 1.45 | 63.8 | 8,164 | 1.32 |
 | For hours, flash at 85 °C (0.60 TB/s per stack at most) | 6.5 | 833 | 0.60 | 29.1 | 3,719 | 0.60 |
 | For hours at 85 °C, experts in spare HBM (0.60 TB/s per stack at most) | 7.0 | 897 | 0.60 | 90.8 | 11,623 | 0.51 |
 | For hours at 105 °C (0.90 TB/s per stack at most) | 9.7 | 1,236 | 0.89 | 43.2 | 5,526 | 0.89 |
-| For hours at 85 °C, eight stacks of 8 dies, 4 HBM4 (1.20 TB/s per stack at most) | 24.8 (96 requests) | 2,385 | 1.14 | 81.4 | 10,420 | 0.84 |
+| For hours at 85 °C, eight stacks of 8 dies, 4 HBM4 (1.20 TB/s per stack at most) | 24.8 (96 requests) | 2,385 | 1.14 | 81.2 | 10,388 | 0.84 |
 <!-- end of steps -->
 
 Every row, with its planes, its GiB per stack, its number of requests and what holds it up most, is in `results/whole_step.json`. The rows "for hours" let a stack read no faster than heat allows, on average over every layer. An average over a whole step would not do, because a step at full speed heats the flash above its limit. The rates come from `model/heat.py` ([heat.md](heat.md)); nothing is measured. A separate program agrees with it when both get the same inputs; with its own it gives less. If the chips may get up to 105 °C, the hottest flash has about 102 °C, and its data last about 5 hours. Blocks with experts are written again within half an hour anyway, because reads disturb them. But the maker of the flash has to confirm how many reads and writes a block stands at that temperature.
@@ -52,7 +52,7 @@ All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.
 - **HBM.** The rates that the circuit of the controller reached, the share it gave attention while the ring was filling, and at most half a layer or 128 half experts in the ring.
 - **Two dies.** The fixed weights stand in one place, small matrices in both dies. Operands and results cross at 236 GB/s each way.
 - **End of a step.** Output matrix for every token that is computed (15 per request with M4), draft model, 60 µs for the control processors.
-- **Other work of the flash.** Blocks that are written again after too many reads, and new keys and values. They go into the pauses of the reads; what does not fit makes the step longer. **Nothing places them there yet:** the base die only reports which block is due, and the control processor that should do the rest is a plan ([soc.md](design/soc.md), step 18). If the rewrites come at any moment, M4 falls from 29.8 to 6.7 tokens per second and user or less, V4.1-Flash from 98.1 to 26.2; for hours from 6.5 to 3.2, and from 90.8 to 47.5 with experts in HBM (rows "nobody plans the writes" of `results/whole_step.json`).
+- **Other work of the flash.** Blocks that are written again after too many reads, and new keys and values. They go into the pauses of the reads; what does not fit makes the step longer. **Nothing places them there yet:** the base die only reports which block is due, and the control processor that should do the rest is a plan ([soc.md](design/soc.md), step 18). If the rewrites come at any moment, M4 falls from 29.8 to 6.7 tokens per second and user or less, V4.1-Flash from 97.8 to 26.2; for hours from 6.5 to 3.2, and from 90.8 to 47.5 with experts in HBM (rows "nobody plans the writes" of `results/whole_step.json`).
 - **Crowded experts.** Every token chooses its experts at random. An expert with more than 32 tokens (16 with 8-bit inputs) is computed again from HBM, and the busiest stack ends the layer.
 - **Room.** Requests that fit into HBM and flash, blocks that fit on the compute dies, stacks that fit on the interposer.
 

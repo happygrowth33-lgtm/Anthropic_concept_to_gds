@@ -92,6 +92,12 @@ async def masks(dut):
             else: assert not new, f"{new} although refused"
             n["sent" if ok else "refused"] += 1
             seen = len(b.out)
+        for x, y in [(x, y) for x in range(10) for y in range(17) if (x, y) not in NODES]:
+            for kind, addr in ((1, 5), (4, 1 << 18 | 8)):
+                r = await p.run(sends(1 << x, 1 << y, 0, kind, addr))
+                await b.cycles(3)
+                assert r[-1][1] and len(b.out) == seen and not int(dut.si_valid.value), f"kind {kind} for node ({x}, {y}), which does not exist, was not refused"
+                n["refused"] += 1
         await idle(b)
         b.check()
     dut._log.info(f"NUMBER masks: {n['sent']} packets sent as written, {n['refused']} refused")
@@ -122,6 +128,7 @@ async def places(dut):
         for n in b.r.sample(list(QUEUES), 6):
             v = await p.rd(PLACES + 4 * n[0] + 64 * n[1])
             assert v == sum(QUEUES[n][q] << 8 * q for q in QUEUES[n]), (n, hex(v))
+        assert (v := await p.rd(ERR)) == 0, f"ERROR {v:02x}: the circuit has counted other places than the nodes"
         b.check()
     assert blocked > 20, "the bench has to make the program wait"
     dut._log.info(f"NUMBER places: {total} records, {blocked} of them had to wait, none without a place")
@@ -134,7 +141,7 @@ async def full(dut):
     p = Puppet(b)
     await p.start()
     lim = int(dut.p_send.value)
-    for n, q in ((b.r.choice(TILES), 0), (b.r.choice(VECS), 0), ((0, 4), 0), ((0, 8), 1), ((0, 4), 2)):
+    for n, q in ((b.r.choice([t for t in TILES if t[0] < 5]), 0), (b.r.choice([t for t in TILES if t[0] > 4]), 0), (b.r.choice(VECS), 0), ((0, 4), 0), ((0, 8), 1), ((0, 4), 2)):      # tiles of both halves
         x, y = n
         dut.ack_stop[y].value = 1 << x
         xm, ym = to(n)
@@ -383,6 +390,7 @@ async def window(dut):
     b = Bench(dut)
     n, kinds = 0, {}
     for k in map(int, os.environ.get("PART", "0123")):              # PART=2: only this one of the four programs
+        b.r.seed(f"window {cocotb.RANDOM_SEED} {k}")
         dut.si_p.value = b.r.choice([256, 100, 30])
         b.lat = b.r.choice([(30, 120), (1, 5), (10, 600)])
         a, t, m = await stress(b, dut, 500, dict(window=50, move=4, sync=4, ram=6, take=6), k & 1, f"window{k}")
@@ -397,7 +405,8 @@ async def everything(dut):
     """All parts of the interface at once, dense, with random pauses of the mesh; counters and events of others come in between."""
     b = Bench(dut)
     n, kinds, packets = 0, {}, 0
-    for k in range(4):
+    for k in map(int, os.environ.get("PART", "0123")):
+        b.r.seed(f"everything {cocotb.RANDOM_SEED} {k}")
         dut.si_p.value = b.r.choice([256, 120, 40])
         dut.ack_lo.value, dut.ack_hi.value = b.r.choice([(1, 10), (20, 200), (100, 700)])
         b.lat = b.r.choice([(30, 120), (1, 5), (10, 400)])

@@ -28,7 +28,7 @@ proc tile_tree {} {
   }
   set top [expr {$yg(0) + 743.04 / 2}]                   ;# upper edge of the first group
   foreach r $regs {
-    lassign $r it y; set n [expr {$y > $top ? "top" : "g[expr {min(3, max(0, int(($top - $y) / 744.336)))}]"}]; lappend sinks($n) $it
+    lassign $r it y; set n [expr {$y > $top ? "top" : "g[expr {min(3, max(0, int(($top - $y) / 744.384)))}]"}]; lappend sinks($n) $it
   }
   set root [tile_buf ck_root $big 1.6 $yc $clk]
   set x 3.0

@@ -21,6 +21,8 @@ module tb_port;
     logic [63:0]  want_s [$], want_c [$], tag = 1;
     longint       now = 0;
     int           got_s = 0, got_c = 0, wr_s = 0, wr_c = 0, bad = 0, age_w = 0, age_r = 0, age_s = 0, most_w = 0, most_r = 0, most_s = 0, quiet = 0, same = 0;
+    logic         kept = 0;                                          // a copy got the port while words for a window are missing, and there is room for more
+    int           n_kept = 0;
     logic         ph, pr;                                            // last cycle: something stood there and was not taken
     logic [A_W-1:0] pa, pb;
     logic [63:0]  pd;
@@ -112,6 +114,9 @@ module tb_port;
             age_w = cw_valid && !cw_ready ? age_w + int'(hw_ready) : 0; age_r = cr_valid && !cr_ready ? age_r + int'(hr_ready) : 0;
             age_s = soon && cr_valid && !cr_ready && want_c.size() < 30 ? age_s + int'(hr_ready) : 0;                       // not while the copies have as many under way as there is room for
             if (age_s > most_s) most_s = age_s;
+            if (kept && s_hr_valid && s_hr_ready) fail("the strip gets the port between two reads for a page of a window");
+            if (kept && cr_valid && cr_ready) n_kept++;
+            kept <= soon && cr_valid && cr_ready && want_c.size() < 28;
             if (age_w > most_w) most_w = age_w;
             if (age_r > most_r) most_r = age_r;
             quiet = cw_valid || cr_valid ? 0 : quiet + 1;
@@ -135,9 +140,9 @@ module tb_port;
         rst_n <= 1;
         repeat (n) @(posedge clk);
         if (most_w > 300 || most_r > 2300 || most_s > 20) fail($sformatf("a copy waited for %0d writes, %0d reads, with soon %0d reads", most_w, most_r, most_s));
-        $display({"%s seed %0d mode %0d: %0d cycles, strip %0d written %0d read, copies %0d written %0d read, longest wait of a copy %0d writes %0d reads, with soon %0d, ",
+        $display({"%s seed %0d mode %0d: %0d cycles, strip %0d written %0d read, copies %0d written %0d read, longest wait of a copy %0d writes %0d reads, with soon %0d, %0d right behind another, ",
             "%0d times a read of a copy in the cycle of a word of the strip, %0d faults"},
-            bad == 0 ? "ok   " : "WRONG", seed, mode, now, wr_s, got_s, wr_c, got_c, most_w, most_r, most_s, same, bad);
+            bad == 0 ? "ok   " : "WRONG", seed, mode, now, wr_s, got_s, wr_c, got_c, most_w, most_r, most_s, n_kept, same, bad);
         $finish;
     end
 endmodule

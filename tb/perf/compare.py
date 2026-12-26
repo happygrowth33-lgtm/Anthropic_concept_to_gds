@@ -28,7 +28,13 @@ from step.step import Step                              # noqa: E402
 RES = Path(os.environ.get("RESULTS", ROOT / "results"))
 FILES = {"m4": "minimax-m4", "v41f": "deepseek-v4.1-flash"}
 ALL = 96                                                # experts of a layer on a stack
+SPLIT = {"m4": [1, 3, 1, 1], "v41f": [2, 3, 2, 3]}       # of the activation RAMs, as the product has it (tb/engine/test_speed.py)
 RTL_LINK = 219430.0                                     # B/us: what the link of both dies really carries at 1 GHz (docs/handover/link.md); the models count 192 GB/s, the 3.07 TB/s of a stack
+
+
+def measured():
+    """The rows of the simulation, the whole layers first."""
+    return sorted(json.loads((RES / "perf_channel.json").read_text()), key=lambda r: (r["setting"]["model"] != "v41f", -r["setting"]["experts"], r["name"]))
 
 
 def channel(s, rate=pm.LINK):
@@ -78,7 +84,7 @@ def kinds(runs):
     out = []
     for r in runs:
         s = r["setting"]
-        if s["resident"] or s["tr"] != 2000 or s["shift_pm"]:
+        if s["resident"] or s["tr"] != 2000 or s["shift_pm"] or s.get("spaces", SPLIT[s["model"]]) != SPLIT[s["model"]] or s["experts"] < 8:
             continue
         rows = step(s["model"])[1]
         for k, us in list(enumerate(r["layer_us"], 1))[s["layers"] - 1 - r["borders"]:] or [(0, r["layer_us_mean"])]:      # a single layer: from the start of its pause, with an empty ring
@@ -121,7 +127,7 @@ def whole(rows):
 
 
 def markdown(out, rows, steps):
-    runs = {r["name"]: r for r in json.loads((RES / "perf_channel.json").read_text())}
+    runs = {r["name"]: r for r in measured()}
     pc = lambda v: "" if v is None else f"{v:+.1f} %"
     print("\n| Run | Model, experts (pinned) | Borders, window | Pause, us | Layer, us: measured | channel model | with 219.4 GB/s on the link | step model | Useful GB/s: measured | channel model | with 219.4 GB/s |")
     print("|---" * 11 + "|")
@@ -159,7 +165,7 @@ def markdown(out, rows, steps):
 
 def main():
     out = []
-    for r in json.loads((RES / "perf_channel.json").read_text()):
+    for r in measured():
         s, by = r["setting"], {}
         got = dict(layer_us=r["layer_us_mean"], useful_gbs=r["useful_gbs"], staged=r["staged"], ring_max_layers=r["ring_max_layers"])
         for name, c in (("channel", channel(s)), ("channel_219", channel(s, RTL_LINK)), ("step", layer(s, r["borders"]))):
@@ -170,7 +176,7 @@ def main():
         print(f"{r['name'][:36]:36s} {s['model']:4s} {s['experts']:3d} experts ({s['resident']} pinned), {r['borders']} borders, window {r['window_cycles'] / 1000:.0f} us")
         for name, c in [("measured", dict(calculated=got, difference_pct={}))] + list(by.items()):
             print(f"    {name:11s}" + "".join(f"  {k} {c['calculated'][k]:9.4g}" + (f" ({c['difference_pct'][k]:+.2f} %)" if c["difference_pct"].get(k) is not None else " " * 11) for k in got if k in c["calculated"]))
-    rows = kinds(json.loads((RES / "perf_channel.json").read_text()))
+    rows = kinds(measured())
     steps = whole(rows)
     for m, x in steps.items():
         print(f"{m}: step {x['step_ms_calculated']:.2f} ms calculated, {x['step_ms_with_measured_layers']:.2f} ms with {x['layers_replaced']} of {x['layers']} layers as measured ({x['difference_pct']:+.2f} %), "

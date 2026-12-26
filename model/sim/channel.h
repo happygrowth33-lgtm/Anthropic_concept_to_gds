@@ -59,6 +59,11 @@ struct Set {                                            // settings, read by nam
                                                         // gate+up part of this expert went straight into tile A, because only then they come soon
     double start = 0; int live_lead = 0;                // start of the experts as rtl/engine/eng_maker.sv: ns from the last choice's token to the first tokens in the tiles; a part goes straight
                                                         // into tile A only if it comes at least `live_lead` parts after the one that arrives then (0: at once, every part)
+    // The makers of the lots (rtl/engine/eng_maker.sv, eng_lots.sv), 1: played. A lot of tokens needs a space for its gate+up inputs and one for its down inputs in the activation RAMs. One maker fills
+    // spaces for parts that go straight into tile A, the other one for all that waits in HBM: {gate+up, down} live, {gate+up, down} background. With one of each, tile B works on one expert after the other.
+    int ahead = 0;                                      // proposed, not in RTL: while the experts of a layer run, a channel is at most so many parts ahead of the slowest one of its stack; 0: no limit
+    int makers = 0, spaces[4] = {1, 3, 1, 1};
+    double copy = 112, t_open = 100, retire = 300;     // ns to copy the inputs of a token for a gate+up part, from a free space to the first copy, from the last down result to the free space
     // planted errors for the test of the comparison (test_sim.py)
     int bug = 0;
 };
@@ -72,6 +77,53 @@ struct Stack {                                          // what the 16 channels 
     vector<int> ntok[8];                                // tokens of every expert
     double go[8];                                       // the tokens of the gate+up parts are there
     vector<double> down[8];                             // and those of the down parts, per expert and lot
+    vector<double> gu[8];                               // with the makers: when the inputs of a gate+up lot are in the tiles
+    vector<short> place[8];                             // the spaces that a lot holds: maker * 64 + gate+up space * 8 + down space
+    struct Maker { int L = -1, e[2] = {0, 0}, job = 0, lot = 0; double busy[2] = {0, 0}; vector<double> s[2], q[2]; vector<int> next; } mk;     // spaces: free from this time, INF: taken
+    void clear(int l, const Set &c) { if (c.makers) gu[l].assign(c.ne * 16, INF), place[l].assign(c.ne * 16, -1); }
+    // Lots that can be opened until t; `gone`: parts that all channels have passed. Returns true if a new one begins
+    uint64_t passed = 0;                                // the same, as the channels see it
+    bool make(const Set &c, int L, uint64_t gone, double t) {
+        passed = gone;
+        int l = L & 7, nf = c.ne - c.pins;
+        double from = go[l] + c.start;
+        if (from > t) return false;
+        if (mk.L != L) {
+            mk = Maker(), mk.L = L, mk.next.assign(nf, 0);
+            for (int m = 0; m < 2; m++) mk.s[m].assign(c.spaces[2 * m], from), mk.q[m].assign(c.spaces[2 * m + 1], from), mk.busy[m] = from;
+        }
+        bool any = false;
+        auto open = [&](int m, int e, int j) {
+            auto a = std::min_element(mk.s[m].begin(), mk.s[m].end()), b = std::min_element(mk.q[m].begin(), mk.q[m].end());
+            if (*a > t || *b > t) return false;
+            mk.busy[m] = max(max(mk.busy[m], *a), *b) + c.t_open + min(c.rows, ntok[l][e] - j * c.rows) * c.copy;
+            gu[l][e * 16 + j] = mk.busy[m], place[l][e * 16 + j] = (short)(m * 64 + (a - mk.s[m].begin()) * 8 + (b - mk.q[m].begin()));
+            *a = *b = INF;
+            return any = true;
+        };
+        for (int &e = mk.e[0]; e < nf;) {               // live: the next expert whose gate+up part is still far enough away, its first lot only
+            if (ntok[l][e] == 0) { e++; continue; }
+            if ((uint64_t)L * 2 * nf + (e ? 2 * e - 1 : 0) < gone + c.live_lead) { e++; continue; }
+            if (!open(0, e, 0)) break;
+            mk.next[e++] = 1;
+        }
+        for (int &e = mk.e[1];;) {                      // background: what the live one has left behind, then experts that stay in HBM
+            if (e < mk.e[0]) {
+                if (mk.next[e] * c.rows >= ntok[l][e]) { e++; continue; }
+                if (!open(1, e, mk.next[e])) break;
+                mk.next[e]++;
+            } else if (mk.job < c.pins) {
+                if (mk.lot * c.rows >= ntok[l][nf + mk.job]) { mk.job++, mk.lot = 0; continue; }
+                if (!open(1, nf + mk.job, mk.lot)) break;
+                mk.lot++;
+            } else break;
+        }
+        return any;
+    }
+    void back(int kind, int l, int i, double t) {       // the results of a lot are there in all channels: a space is free again
+        int p = place[l].empty() ? -1 : place[l][i];
+        if (p >= 0) (kind ? mk.q[p / 64][p & 7] : mk.s[p / 64][p / 8 & 7]) = t;
+    }
 };
 
 struct Unit {
@@ -92,6 +144,7 @@ struct Unit {
     struct Sense { double t; uint32_t page; int16_t lane; int16_t level; };
     Sense sq[1024]; uint32_t sh = 0, se = 0;            // senses under way, sorted by their end
     vector<double> pend, erased; vector<uint8_t> pcnt;  // plane: free from, end of its last erase, pages asked for
+    double hold_from = INF, hold_to = INF;
     double lk_t = INF, lk_at = 0;                       // next end of a page on the link, time of the last update
     int lk_n = 0;
     double avail[64]; uint8_t arrv[64];
@@ -211,6 +264,7 @@ struct Unit {
         L.cur = L.rf[L.rh++ & 255];
         L.on = true, L.left = (L.cur >> 31) ? 4096 : page_bytes();
         if (c->cool > 0) L.left += max(0.0, c_link / c->cool - t) * c->link;           // the page waits until the average since the start allows it
+        if (t >= hold_from && t < hold_to) L.left += (hold_to - t) * c->link;          // this channel gets nothing for a while
         lk_n++;
         if (link_idle) { idle[idle_why] += t - idle_at; link_idle = false; }
     }
@@ -332,7 +386,8 @@ struct Unit {
         double r = token_time(sp, 0);
         int w = c->words[p_kind[sp % np]];
         bool room = fill + w <= c->ring;
-        if (c->live_lead) {                                 // the maker of live lots begins behind the part that arrives when the choices are there
+        if (c->ahead && c->makers && st->go[sp / np & 7] + c->start <= t && sp > st->passed + c->ahead) { w_tok = true, st_t = t + 100; return false; }
+        if (c->live_lead && !c->makers) {                                 // the maker of live lots begins behind the part that arrives when the choices are there
             uint64_t L = sp / np;
             if (st->go[L & 7] <= t && live_l != L) live_l = L, live_from = sp + c->live_lead;
             if (p_kind[sp % np] == 0 && live_l == L && sp < live_from) {
@@ -432,7 +487,11 @@ struct Unit {
             next = min(next, d[e * 16 + j]);
         }
         while (job_e < c->ne && job_lot * c->rows >= n[job_e]) job_e++, job_lot = 0;
-        if (job_e < c->ne) { if (take) job_start(job_e, job_lot++, 0); return t; }
+        if (job_e < c->ne) {
+            if (double g = c->makers ? st->gu[job_l & 7][job_e * 16 + job_lot] : 0; g > t) return min(next, g);
+            if (take) job_start(job_e, job_lot++, 0);
+            return t;
+        }
         return next;
     }
     void job_start(int e, int j, int kind) { now_e = e, now_lot = j, now_kind = kind, now_g = c->grps[kind], rgl = c->words[kind], rjob = true; }
@@ -670,7 +729,8 @@ inline int Unit::lots_of(uint64_t p) const {
 inline int Unit::tokens_of(uint64_t p, int lot) const { return min(c->rows, st->ntok[p / np & 7][p_exp[p % np]] - lot * c->rows); }
 inline double Unit::token_time(uint64_t p, int lot) const {
     int s = p % np, L = p / np & 7;
-    if (p_kind[s] == 0 || st->ntok[L][p_exp[s]] == 0) return st->go[L] + c->start;         // that nobody wants an expert is known with the layer
+    if (st->ntok[L][p_exp[s]] == 0) return st->go[L] + c->start;                          // that nobody wants an expert is known with the layer
+    if (p_kind[s] == 0) return c->makers ? st->gu[L][p_exp[s] * 16 + lot] : st->go[L] + c->start;
     return st->down[L][p_exp[s] * 16 + lot];
 }
 inline void Unit::init(const Set *s, Stack *st_, int stack_, int ch_, uint64_t seed, int layers_) {

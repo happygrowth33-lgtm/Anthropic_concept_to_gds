@@ -1,4 +1,5 @@
 """Tests of the registers of the copy commands (dma_regs behind reg_cdc) against a model of what a program sees. Offsets and fields from docs/design/ctl.md, rules from the exchange with the DMA."""
+import os
 import random
 
 import cocotb
@@ -89,7 +90,8 @@ async def commands(dut):
     b = Bus(dut)
     nc = len(dut.cp_valid)
     total = {"commands": 0, "refused": 0, "errors": 0, "lost": 0, "waited": 0}
-    for lap, (pr, lo, hi, pe, burst, a, bb) in enumerate(((256, 5, 100, 0, 0, 1000, 500), (200, 5, 400, 60, 2, 1000, 500), (12, 20, 2000, 100, 3, 1000, 500), (256, 1, 1, 200, 3, 1000, 500), (60, 100, 3000, 30, 1, 1700, 430), (100, 5, 500, 90, 2, 500, 970))):
+    for lap, (pr, lo, hi, pe, burst, a, bb) in enumerate(((256, 5, 100, 0, 0, 1000, 500), (200, 5, 400, 60, 2, 1000, 500), (12, 20, 2000, 100, 3, 1000, 500), (256, 1, 1, 200, 3, 1000, 500), (60, 100, 3000, 30, 1, 1700, 430), (100, 5, 500, 90, 2, 500, 970), (256, 5, 60, 100, 1, 500, 970))):
+        if str(lap) not in os.environ.get("PART", "0123456"): continue          # PART=6: only this lap
         dut.p_ready.value, dut.t_lo.value, dut.t_hi.value, dut.p_err.value, dut.burst.value = pr, lo, hi, pe, burst
         await b.start(a, bb)
         await b.wr(IRQ, 3)
@@ -119,7 +121,7 @@ async def commands(dut):
                     assert t in given[c], f"channel {c}: answer for {t}, open are {given[c]}"
                     given[c].remove(t)
                     heard[c].append(t << 4 | x)
-                    if x == 1: assert seen[c] or await b.rd(LOST) >> c & 1, "an answer says error, but the error is not there yet"
+                    if x == 1: assert len(seen[c]) >= sum(h & 15 == 1 for h in heard[c]) or await b.rd(LOST) >> c & 1, f"channel {c}: an answer says error, but its error is not there yet"
                     continue
                 if not all or not any(given): return
                 assert dut.stop.value == 0
@@ -166,7 +168,8 @@ async def commands(dut):
         assert await b.rd(BUSY) == 0 and await b.rd(GO) == (1 << nc) - 1 and int(dut.irq.value) == 0
         await b.wr(LOST, lost)
         assert await b.rd(LOST) == 0
-        assert int(dut.e_hold.value) == 0 and int(dut.e_bus.value) == 0
+        assert int(dut.e_hold.value) == 0, f"lap {lap}: a command changed or went away before its channel had taken it, {int(dut.e_hold.value)} times"
+        assert int(dut.e_bus.value) == 0, f"lap {lap}: the register bus was ready without a request, {int(dut.e_bus.value)} times, last at {int(dut.e_bus_t.value)} ps"
         total["commands"] += n
         total["refused"] += refused
         total["errors"] += sum(map(len, errs))

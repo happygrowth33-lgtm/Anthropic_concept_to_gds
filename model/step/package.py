@@ -129,6 +129,7 @@ class Package:
     erases: int = 16                        # planes of a channel that may erase at a time (hbf_csr, WRCFG after a reset)
     cycles: float = 100e3                   # writes that a block stands (2611.36929)
     plan: str = "pause"                     # when blocks are written again: "pause" while the flash has nothing to read, "spread" over the planes, "" never
+    aside: int = 0                          # planes of a channel that a layer leaves out for these writes if they are spread, other planes in every layer
     pins: int = 0                           # experts per layer and stack that stay in HBM
     # HBM
     hbm_stack: float = 36.0                 # GB of an HBM4 stack: 12 dies of 24 Gbit; 16 dies hold 48
@@ -178,7 +179,7 @@ class Package:
     @property
     def channel(self):
         """GB/s of a flash channel: link, planes, the 256 bytes per cycle at which the compute die takes it in."""
-        return min(self.link, self.planes * PAGE / self.tr / 1e3, 256 * self.clock)
+        return min(self.link, (self.planes - self.aside) * PAGE / self.tr / 1e3, 256 * self.clock)
 
     @property
     def flash_gb(self):

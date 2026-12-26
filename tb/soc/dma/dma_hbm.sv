@@ -15,6 +15,7 @@ module dma_hbm import dma_tb_pkg::*; #(
     input  wire  [15:0]       cfg_lat,
     input  wire  [9:0]        cfg_stop_pm,      // chance per 1,000 cycles to stand still for up to 255
     input  wire  [9:0]        cfg_wstop_pm,     // the same for writes alone, up to 511
+    input  wire  [15:0]       cfg_fair,         // a read that has stood here for so many cycles goes before the writes; 0: never, so writes at the full rate hold reads up without end
     input  wire               dump,             // changes: write the file +work=/hbm.out
     input  wire               w_valid,
     output logic              w_ready,
@@ -25,7 +26,8 @@ module dma_hbm import dma_tb_pkg::*; #(
     input  wire  [A_W-1:0]    r_addr,
     output logic              d_valid,
     output logic [2047:0]     d_data,
-    output logic [31:0]       n_w, n_r
+    output logic [31:0]       n_w, n_r,
+    output int                most              // the longest time that a read has stood at the port
 );
     logic [2047:0] mem [int];
     int            wcount [int];                // how often a word was written
@@ -42,8 +44,11 @@ module dma_hbm import dma_tb_pkg::*; #(
         if (mem.exists(a)) return mem[a];
         for (int q = 0; q < 4; q++) get[512*q +: 512] = fill(1, 32'(a) * 4 + 32'(q));
     endfunction
-    assign w_ready = credit >= 256 && stop == 0 && wstop == 0;
-    assign r_ready = credit >= (w_valid && wstop == 0 ? 512 : 256) && stop == 0;
+    int            waits;                       // cycles that a read has stood at the port
+    logic          turn;                        // now it goes first
+    assign turn    = cfg_fair != 0 && waits >= int'(cfg_fair) && r_valid;
+    assign w_ready = credit >= (turn ? 512 : 256) && stop == 0 && wstop == 0;
+    assign r_ready = credit >= (w_valid && wstop == 0 && !turn ? 512 : 256) && stop == 0;
     string dir;
     bit    loaded = 0;
     logic dump_q = 1'b0;
@@ -69,10 +74,12 @@ module dma_hbm import dma_tb_pkg::*; #(
                 if (f != 0) begin while ($fscanf(f, "%d %h", a, d) == 2) mem[a] = d; $fclose(f); end
                 loaded = 1;
             end
-            credit = 0; stop = 0; wstop = 0; now = 0; dq.delete(); tq.delete();
+            credit = 0; stop = 0; wstop = 0; now = 0; waits <= 0; most <= 0; dq.delete(); tq.delete();
             d_valid <= 1'b0; n_w <= 0; n_r <= 0;
         end else begin
             now++;
+            waits <= r_valid && !r_ready ? waits + 1 : 0;
+            if (waits > most) most <= waits;
             if (w_valid && w_ready) begin
                 if (sums) begin
                     automatic int unsigned t = 0;

@@ -383,9 +383,11 @@ int main(int argc, char **argv) {
             if (n && first.empty()) first = "phase " + std::to_string(int(q.phase1)) + ": " + (a.f.first + b.f.first + x.f.first + y.f.first);
             bad += n != 0;
         }
-        j.n("runs", runs).n("differ_by_chance_when_free", luck_free).n("differ_by_chance_when_forced", luck_forced).n("forced_not_as_the_free_run", other).n("faults", double(bad + u64(luck_forced))).t("first", first);
+        const bool empty = !luck_free;                                  // no free run differs: the synchronisers had no choice, so the forced ones could not fail either
+        if (empty && first.empty()) first = "no free run differs: the test shows nothing (SOC_CDC_RANDOM)";
+        j.n("runs", runs).n("differ_by_chance_when_free", luck_free).n("differ_by_chance_when_forced", luck_forced).n("forced_not_as_the_free_run", other).n("faults", double(bad + u64(luck_forced) + u64(empty))).t("first", first);
         j.end();
-        return bad || luck_forced ? 1 : 0;
+        return bad || luck_forced || empty ? 1 : 0;
     }
     fprintf(stderr, "mode?\n");
     return 2;

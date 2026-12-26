@@ -109,6 +109,9 @@ module ss_port #(
             s3 <= s2;
             rp <= start != '0 ? rp_f : s2 ? {rp[RING-2:0], rp[RING-1]} : rp;
             if (s2 && !hear) lap <= lap + 1'b1;
+            // Forced start: s2 may rise a cycle earlier or later than in the run that is repeated. So lap begins half a round after that place, with the
+            // number that it has there in the free run.
+            if (start != '0 && lap == '0) lap <= s2 && rp[RING/2] ? 4'(RING/2 + 1) : '0;
         end
     wire v_c = |(ring_v & rp);
     wire c_c = |(ring_c & rp);

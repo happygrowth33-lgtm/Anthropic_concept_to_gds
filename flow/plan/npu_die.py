@@ -7,7 +7,7 @@ like this because macros can be mirrored but not turned (all gates of a die run 
 Outlines of blocks come from the flow folder, so the picture follows the layouts. Every size says where it comes from (list SRC)."""
 import json, re, subprocess
 from pathlib import Path
-HERE = Path(__file__).resolve().parent; F = HERE.parent / "flow"
+HERE = Path(__file__).resolve().parent; F = HERE.parent
 SRC = dict(L="outline of a finished layout", R="outline of a run in the queue", B="outline of the same block on the base die", S="cells after synthesis, 65 % filled",
            P="published size", A="assumed")
 
@@ -17,18 +17,21 @@ def core(name):                                 # mm, from the flow files of the
 
 
 # ------------------------------------------------------------------ channel strip, from the flash end down (mm)
-TILE4 = (0.398736, 3.009312)                    # FP4 tile
-GAP = 0.00864                                   # between two cores: clock buffers, repeaters
-P, SW = 0.649728, 0.641952                         # pitch and width of a strip
+LAY = json.loads((HERE / "layouts.json").read_text())
+real = lambda b: tuple(LAY[b][k] / 1e3 for k in "wh")                       # outline that the layout has (tools/floorplan_check.py compares them again)
+TILE4 = real("mac_tile_fp4_core")               # FP4 tile
+P, SH = real("npu_channel")                     # joined strip: the strips touch, so its width is the pitch
+SW = 0.641952                                   # width of its cores; beside them stands the clock spine
 LANE, SEG, EA, MID, EB = (core(n) for n in ("npu_rd_lane", "npu_act_seg", "npu_edge_a", "npu_mid_core", "npu_edge_b"))
-ADP, LNK = (0.435456, 0.0864), (0.627264, 0.29376)
+ADP, LNK = (0.435456, 0.0864), core("npu_link_host")
+GAP = (SH - sum(b[1] for b in (ADP, LNK, LANE, TILE4, EA, MID, EB, TILE4)) - 0.0864 - 0.0648) / 9      # between two cores: what the joined strip leaves, in equal parts
 strip, v = [], 0.0                              # (name, u, v, w, h, kind, source)
 def row(items, h):
     global v
     for n, u, w, hh, k, s in items: strip.append((n, u, v, w, hh, k, s))
     v += h + GAP
 row([("UCIe adapter", (SW - ADP[0]) / 2, *ADP, "link", "B")], ADP[1])
-row([("AXI over UCIe", (SW - LNK[0]) / 2, *LNK, "link", "B")], LNK[1])
+row([("AXI over UCIe", (SW - LNK[0]) / 2, *LNK, "link", "R")], LNK[1])
 row([(f"flash reader {p}", 0.0009 + p * (SW - 0.0018) / 4, *LANE, "read", "R") for p in range(4)], LANE[1])
 row([("band", 0, SW, 0.0864, "flat", "A")], 0.0864)
 def tile(name, flip):
@@ -41,7 +44,7 @@ row([("middle", 0, *MID, "eng", "R")], MID[1])
 row([("edge B", 0, *EB, "eng", "R")], EB[1])
 tile("B", False)
 row([("band", 0, SW, 0.0648, "flat", "A")], 0.0648)
-SH = v - GAP
+assert abs(v - GAP - SH) < 1e-6
 
 # ------------------------------------------------------------------ attention tile (mm)
 GRP = core("attn_group")
@@ -69,7 +72,7 @@ for y, n in ((3.5, "near"), (14.5, "far")): both(f"HBM4 PHY, {n} stack", 0, y, P
 c4 = X4 + 8 * P
 for g in GROUPS:
     for m in range(4): both("UCIe module", c4 + g + (m - 2) * UW, UEDGE, UW, UD, "phy", "P")
-for c in range(16): both("strip", X4 + c * P + (P - SW) / 2, d0, SW, SH, "strip", "R")
+for c in range(16): both("strip", X4 + c * P, d0, P, SH, "strip", "R")
 for i in range(8):
     both("HBM controller", PHY_W, 3.5 + i, 1.4, 0.96, "port", "S")
     both("HBM port", PHY_W, DA + i * TH, 1.4, TH - 0.04, "port", "S")
@@ -105,7 +108,7 @@ CUT = [("under the FP4 block, at its left end: 16 ring links, 8 links of the nea
        ("between UCIe modules and strips: outer module of a group, 0.29 mm to the side", SPREAD, M4 + M6, 4200),
        ("mesh, one side of a tile", TH, M6, 5512)]
 reach = 0.85 + UEDGE                            # base die: modules 0.85 mm from its edge (bump map)
-lines = [f"strip {SW * 1e3:.3f} x {SH * 1e3:.1f} um, pitch {P * 1e3:.0f}; FP4 block {16 * P:.3f} x {SH:.3f} mm at x {X4:.2f}, d {d0:.3f} .. {d1:.3f}",
+lines = [f"strip {P * 1e3:.3f} x {SH * 1e3:.3f} um; FP4 block {16 * P:.3f} x {SH:.3f} mm at x {X4:.2f}, d {d0:.3f} .. {d1:.3f}",
          f"flash stacks at x {stack[0]:.2f} .. {stack[1]:.2f} and {W - stack[1]:.2f} .. {W - stack[0]:.2f} mm, {W - 2 * stack[1]:.2f} mm between them (before: 2.60 .. 13.58 and 19.43 .. 30.40)",
          f"modules: {reach:.2f} mm plus the gap between the dies, limit 2 mm: gap up to {2 - reach:.2f} mm",
          f"attention tile: 16 groups with their turns {rows_mm2:.2f} + head {head_mm2:.2f} + network, general mode and lists {extra_mm2:.2f} = {tile_need:.2f} mm2, place {TW} x {TH} = {TW * TH:.2f}",
@@ -142,7 +145,7 @@ def draw():
     for n, x, d, w, h, kind, s in B:
         px, py, pw, ph = X + x * k, Y + d * k, w * k, h * k
         if kind == "strip":
-            for m, u, vv, ww, hh, kk, _ in strip: rect(px + u * k, py + vv * k, ww * k, hh * k, COL[kk])
+            for m, u, vv, ww, hh, kk, _ in strip: rect(px + ((P - SW) / 2 + u) * k, py + vv * k, ww * k, hh * k, COL[kk])
         else: rect(px, py, pw, ph, COL[kind], "#fff" if n == "UCIe module" or "other die" in n else "none", .6)
         if n.startswith("HBM4"): text(px + pw / 2, py + ph / 2, n, 17, "middle", 700, "#fff", f'transform="rotate({-90 if x < 9 else 90} {px + pw / 2:.1f} {py + ph / 2:.1f}) translate(0 6)"')
     def tag(x, d, s, size=17, w=700): text(X + x * k, Y + d * k, s, size, "middle", w, "#fff", 'paint-order="stroke" stroke="#1a1817" stroke-width="3.5" stroke-opacity=".75"')
@@ -201,7 +204,7 @@ if __name__ == "__main__":
     for n, w, m, k, f in cuts: print(f"  {f:4.0%} of the tracks: {k:6,} wires through {w:.2f} mm, {n}")
     print("mm2:", {k: round(a, 1) for k, a in area.items()}, "sum", round(sum(area.values())), "of", W * D)
     json.dump(dict(unit="mm; x along the long edge, d from the edge at the flash stacks", die=[W, D], sources=SRC, checks=lines, faults=bad,
-                   blocks=[dict(zip(("name", "x", "d", "w", "h", "kind", "source"), (b[0], *(round(z, 4) for z in b[1:5]), *b[5:]))) for b in B],
+                   blocks=[dict(zip(("name", "x", "d", "w", "h", "kind", "source"), (b[0], *(round(z, 6) for z in b[1:5]), *b[5:]))) for b in B],
                    strip=[dict(zip(("name", "u", "v", "w", "h", "kind", "source"), (b[0], *(round(z, 6) for z in b[1:5]), *b[5:]))) for b in strip],
                    cuts=[dict(where=n, mm=round(w, 3), tracks_per_mm=m, wires=k, used=round(f, 3)) for n, w, m, k, f in cuts]), open(HERE / "npu_die.json", "w"), indent=1)
     draw()

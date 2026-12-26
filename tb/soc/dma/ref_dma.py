@@ -41,11 +41,13 @@ def from_hex(s):
 class Memories:
     """The two memories. page(), word(): contents; None: blank (erased and not written since)."""
 
-    def __init__(self, pl_lg, blk_lg, cap=1 << 24, keep=True, lost=(), pfail=None, hbm=None):
+    def __init__(self, pl_lg, blk_lg, cap=1 << 24, keep=True, lost=(), pfail=None, hbm=None, blank=False):
         self.pl, self.bl, self.cap, self.keep = pl_lg, blk_lg, cap, keep
         self.pages, self.words = {}, dict(hbm or {})        # what is different from the start
         self.lost, self.pfail, self.soft = set(lost), dict(pfail or {}), {}     # soft: how often a page is given up although it is good
         self.next, self.failed, self.before = {}, set(), {}   # of a block: page that may follow; pages from before the rewrite
+        self.blank, self.filled = blank, set()              # blank: at the start nothing is written (the real base die). filled: blocks that have been written once since then, up to any page:
+        # nothing was kept for them, so the next page 0 keeps what stands there now (states `filled` and `rewrite`, head of rtl/hbf/hbf_blk.sv)
         self.loose_words, self.loose_pages = set(), set()       # (word, quarter), page: may hold anything, or one of two things, after a fault or a reset
 
     def block(self, pg):
@@ -104,7 +106,13 @@ class Memories:
             return 7
         if i == 0:
             old = self.pages_of(b)
-            if at == full and b not in self.failed or at < 0:
+            if self.blank and b not in self.next:
+                self.filled.add(b)
+                self.pages |= dict.fromkeys(old)
+            elif b in self.filled:
+                self.filled.discard(b)
+                self.before[b] = {p: self.page(p) for p in old}
+            elif at == full and b not in self.failed or at < 0:
                 self.before[b] = {p: self.page(p) for p in old}     # a rewrite that starts again shows what was there before the first one
             for p in old:
                 self.pages[p] = self.before.get(b, {}).get(p, self.page(p)) if self.keep else None

@@ -109,6 +109,7 @@ def main():
     ap.add_argument("--reuse", action="store_true")
     ap.add_argument("--ops", type=json.loads, default={"link": 400, "mid": 100}, help='{"link": 400, "mid": 100}')
     ap.add_argument("--nch", type=int, default=4, help="channels of the bench")
+    ap.add_argument("--limit", type=int, default=1200, help="seconds for one seed; a run that does not end counts as caught")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     only = {int(x) for x in a.only.split(",")} if a.only else None
@@ -136,7 +137,9 @@ def main():
                     continue
                 t, verdict = time.time(), "NOT CAUGHT"
                 for s in small.seeds(a.seeds):
-                    ok, text = small.run(prog, s, a.ops[bench], n, limit=1200)
+                    ok, text = small.run(prog, s, a.ops[bench], n, limit=a.limit)
+                    if not n:                           # what a run without a fault has looked at
+                        print(f"  seed {s}: " + " ".join(ln.strip() for ln in text.split("\n") if "$finish" not in ln)[:700], flush=True)
                     if not ok:
                         first = next((ln for ln in text.split("\n") if "WRONG" in ln or "rror" in ln), text.split("\n")[-1])
                         verdict = f"seed {s}: {first[:150]}"

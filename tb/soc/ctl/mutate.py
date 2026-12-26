@@ -25,7 +25,7 @@ CIRCUIT = {
     1: ("ctl_core", "a fetch is granted although the data side takes the same bank", "assign i_gnt = !(", "assign i_gnt = @ || !(", ["frame:program"]),
     2: ("ctl_core", "a byte is accepted by registers that take whole words only", "assign word = q_be == '1 || !q_we;", "assign word = q_be == '1 || !q_we || @;", ["frame:regions"]),
     3: ("ctl_core", "a hole between the system registers answers without an error", "sys_ok = pin_a && q_a[3:2] != 2'd3;", "sys_ok = (pin_a && q_a[3:2] != 2'd3) || @;", ["frame:regions"]),
-    4: ("ctl_core", "the answer of an access from before a restart goes to the new program", "q_lost <= (q_lost || !core_rst_n)", "q_lost <= !@ && (q_lost || !core_rst_n)", ["frame:register_bus"]),
+    4: ("ctl_core", "the answer of an access from before a restart goes to the new program", "q_lost <= (q_lost || !core_rst_n)", "q_lost <= !@ && (q_lost || !core_rst_n)", ["frame:register_bus", "frame:restart", "frame:probe_and_reset", "frame:reset_any_time"]),
     5: ("ctl_core", "any word feeds the watchdog", "&& q_d == WD_KEY;", "&& (q_d == WD_KEY || @);", ["frame:watchdog"]),
     6: ("ctl_core", "a register access is taken off the bus when its time is over", "{rb_late, rb_done, rb_err} <= '1;\n            if (rb_late", "begin {rb_late, rb_done, rb_err} <= '1; if (@) reg_valid <= 1'b0; end\n            if (rb_late", ["frame:register_bus"]),
     7: ("ctl_core", "a short loss of READY is forgotten", "saw_drop[s] <= (was_rdy[s] && !s_rdy[s]) || (saw_drop[s]", "saw_drop[s] <= (was_rdy[s] && !s_rdy[s]) || (!@ && saw_drop[s]", ["frame:pins"]),
@@ -33,8 +33,8 @@ CIRCUIT = {
     9: ("ctl_core", "one byte strobe of a bank is stuck", "assign ram_be[b] = m_be;", "assign ram_be[b] = m_be | {3'd0, @ && b == 2};", ["frame:program", "frame:regions"]),
     10: ("ctl_core", "a hole is no error for the debugger", ".master_r_err_i(s_rvalid && q_err)", ".master_r_err_i(s_rvalid && q_err && !@)", ["frame:debugger"]),
     11: ("ctl_uart", "the ninth byte overwrites the oldest one", "!line && !r_n[3]) r_w <= r_w + 1'b1;", "!line && (!r_n[3] || @)) r_w <= r_w + 1'b1;", ["frame:serial"]),
-    20: ("pkt_if", "of a group only the left half of the nodes counts a place", "assign taken = go && s_kind == REC", "assign taken = go && !(@ && x > 4) && s_kind == REC", ["packet:places"]),
-    21: ("pkt_if", "a record leaves when one node of the group has a place", "q_ok &= ~miss[y][x];", "q_ok &= ~miss[y][x] | {3{@ && x > 1}};", ["packet:places"]),
+    20: ("pkt_if", "of a group only the left half of the nodes counts a place", "assign taken = go && s_kind == REC", "assign taken = go && !(@ && x > 4) && s_kind == REC", ["packet:places", "packet:full"]),
+    21: ("pkt_if", "a record leaves when one node of the group has a place", "q_ok &= ~miss[y][x];", "q_ok &= ~miss[y][x] | {3{@ && x > 1}};", ["packet:places", "packet:full"]),
     22: ("pkt_if", "a line that was read stays valid after a write to it", "(l_a[l] == wl_a[32:2] && (hw_put", "(!@ && l_a[l] == wl_a[32:2] && (hw_put", ["packet:window"]),
     23: ("pkt_if", "a read leaves before the write in front of it is stored", "l_ask != '0 && hw_b == '0", "l_ask != '0 && (hw_b == '0 || @)", ["packet:window"]),
     24: ("pkt_if", "the place of an event of the other die goes to this one", "{ak_far, ak_y, ak_x} <= {m_q[13] != die,", "{ak_far, ak_y, ak_x} <= {m_q[13] != die && !@,", ["packet:events"]),
@@ -95,13 +95,14 @@ PROGRAM = {
     86: ("care.c", "the last reads of the old block count as a new wish", " || (k->age && k->last == block))))", ")))", ["virt:asks_again"]),
     87: ("flash.c", "a page that only the flash care has missed spoils the step", "if (!care_moves(c, p >> 15 & 63)) {", "if (1) {", ["virt:failing"]),
     88: ("play.c", "what the links counted before the play spoils its first step", "        flash_poll();                           // what the links", "        ;                                       // what the links", ["virt:lost_page"]),
+    89: ("care.c", "the pause waits for a stack that is too hot to be written", "if (!care[c].off && !(care_hot >> (c >> 4) & 1)) n +=", "if (!care[c].off) n +=", ["virt:pause"]),
     83: ("rom.c", "the ROM starts a program with a wrong check sum", "return s == h->sum;", "return 1;", ["virt:rom"]),
 }
 
 
 def edit(text, old, new, n, where):
     assert text.count(old) == 1, f"fault {n}: '{old}' stands {text.count(old)} times in {where}"
-    return text.replace(old, new.replace("@", F.format(n=n)))
+    return text.replace(old, re.sub(r"@(?!\()", F.format(n=n), new))
 
 
 def circuits():

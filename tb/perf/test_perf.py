@@ -13,14 +13,19 @@ Settings of a run (NAME=value behind `run.py run`; / stands between two runs):
                       or, with FAST=1, as fast as the port gives them; K_SHARE=<n>: its part of the controller's time in 1/256
   TR=<ns>             time of a page in the array             SHIFT=<n>  pages per 1000 whose read level has moved (second reads)
   RBER=<x>            raw bit errors                          LAT=<cycles>  way of the PHYs
+  SPACES=<gate+up live, down live, gate+up background, down background>  split of the activation RAMs   LEAD=<see cfg_lead in expert_engine.sv>
+  AT=pause            with OF=: the copy is made just before the first choice of the run <name> instead; only SPACES and LEAD can differ
   SAMPLE=<n>          tokens of every layer whose sums are compared bit for bit with the reference (all: every one)
   SKIP=<n>            layers before the measurement           SEED, BIN=<cycles of a line of bins.csv>
   STOP=<cycles>       end after so many cycles, whatever has been reached (first words, profile of the simulator)
+  AFTER=<n>           end when n of the LAYERS have their last sum: what the words of the next layer do to the end of the last one that counts is in it
 """
+import ctypes
 import fcntl
 import json
 import os
 import shutil
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -121,8 +126,8 @@ def choices(r, tokens, k):
     return np.argsort(r.random((tokens, STACKS * SHARE)), 1)[:, :k]
 
 
-def split(here, folder):
-    """The copy of the simulation writes its files into its own folder."""
+def split(here, folder, sizes=None):
+    """The copy of the simulation writes its files into its own folder. sizes: how long they were when the copy was made, if the original has written on since."""
     folder.mkdir(parents=True)
     for fd in os.listdir("/proc/self/fd"):
         try:
@@ -131,12 +136,14 @@ def split(here, folder):
             continue
         if path.name in ("bins.csv", "layers.csv", "sums.txt") and path.parent == here.resolve():
             shutil.copy(path, folder / path.name)
+            if sizes:
+                os.truncate(folder / path.name, sizes[path.name])
             new = os.open(folder / path.name, os.O_WRONLY | os.O_APPEND)
             os.dup2(new, int(fd))
             os.close(new)
 
 
-def copies(dut, sets, here, bad):
+def copies(dut, sets, here, bad, sizes=None):
     """One copy of the whole simulation after the other; gives back the settings and the folder in a copy, nothing in the original when all copies have ended."""
     for s in sets:
         pid = os.fork()
@@ -144,7 +151,7 @@ def copies(dut, sets, here, bad):
             SET.clear()
             SET.update(s)
             folder = Path(os.environ["RUNS"]) / f"run_{s['AS']}"
-            split(here, folder)
+            split(here, folder, sizes)
             return folder
         if os.waitpid(pid, 0)[1]:
             bad.append(s["AS"])
@@ -197,8 +204,14 @@ async def both_dies(d):
 async def layers_of(dut, host, folder, others=()):
     """The layers of one run, from an open channel to its line in the results. others: the runs that are copies of this one."""
     model, experts, layers, res = E("MODEL", "m4"), int(E("EXPERTS", 96)), int(E("LAYERS", 3)), int(E("RES", 0))
-    ring_, seed, stop = float(E("RING", 0.5)), int(E("SEED", 1)), int(E("STOP", 0))
+    ring_, seed, stop, after_ = float(E("RING", 0.5)), int(E("SEED", 1)), int(E("STOP", 0)), int(E("AFTER", 0))
     nch, hid, inter, per, k, tokens, live, back, lead = MODELS[model]
+
+    def split_of(live, back, lead):
+        """The split of the activation RAMs that this run asks for, else the one of the product."""
+        n = [int(x) for x in E("SPACES", "").split(",") if x] or [*live, *back]
+        return tuple(n[:2]), tuple(n[2:]), int(E("LEAD", lead))
+    live, back, lead = split_of(live, back, lead)
     shape, nf, r = Shape(nch, hid, inter, per), experts - res, np.random.default_rng([seed, 570])
     words, pages = sum(shape.beats), sum(shape.pages)
     each = pages * 4 * 4096 / 192                       # cycles that the link needs for an expert
@@ -223,6 +236,10 @@ async def layers_of(dut, host, folder, others=()):
             (BASE / f"{n}.hex").write_text("\n".join(f"{x:x}" for x in v + [0] * (16 - layers)) + "\n")
         return att, pause, blocks, pace
 
+    def choose():
+        """The choices and their gates, for the bench to read at the same edge; written anew by every copy, because another run may have put its own there."""
+        (BASE / "c.hex").write_text("\n".join(f"{int(g) << 16 | int(e):08x}" for p, q in zip(picks, gates) for e, g in zip(p.ravel(), q.ravel())) + "\n")
+
     def cells():
         dut.f_tr.value, dut.f_tprog.value, dut.f_ters.value = int(E("TR", 2000)), 75_000, 3_000_000
         dut.f_shift_pm.value, dut.f_rber.value = int(E("SHIFT", 0)), int(float(E("RBER", 0)) * 2**32)
@@ -230,7 +247,7 @@ async def layers_of(dut, host, folder, others=()):
     lock = open(BASE / "lock", "w")                     # copies that run side by side share the files from which the bench loads
     fcntl.flock(lock, fcntl.LOCK_EX)
     att, pause, blocks, pace = pauses()
-    (BASE / "c.hex").write_text("\n".join(f"{int(g) << 16 | int(e):08x}" for p, q in zip(picks, gates) for e, g in zip(p.ravel(), q.ravel())) + "\n")
+    choose()
     lots = [(int((n := np.bincount(p.ravel(), minlength=STACKS * SHARE)[:experts]).sum()), int((-(-n // 32)).sum()), int(n.max()), int((n == 0).sum())) for p in picks]
     dut._log.info(f"PERF {E('AS')} {model}: {experts} experts ({res} in HBM), {words} words each, {pages * 4} pages each, layer {nf * each / 1000:.1f} us on the link, pauses {pause} cycles with {blocks} blocks of attention, "
                   f"ring {ring} words, flash holds {wrap} layers, binary points {chan.exp_i} {chan.exp_o} {chan.exp_d}, choices, lots, longest list, empty experts per layer {lots}")
@@ -269,16 +286,29 @@ async def layers_of(dut, host, folder, others=()):
 
     while not int(d.finished.value):
         await First(RisingEdge(d.finished), Timer(1 if others else 10, "us"))
-        if others and int(d.n_take.value) > nf * words - 3000:                      # the first layer is nearly done
-            w1 = time.time()
-            copy, others = copies(d, others, folder, bad), ()
-            w0 += time.time() - w1                      # the original has waited for its copies
-            if copy:
-                w0, cpu, c1 = time.time(), time.process_time(), int(d.cycles.value)
+        early = bool(others) and others[0].get("AT") == "pause"                     # the first choice of the first layer is near; or the first layer is nearly done
+        if others and (int(d.cycles.value) - c0 > pause[0] - 3000 if early else int(d.n_take.value) > nf * words - 3000):
+            sizes = {f.name: f.stat().st_size for f in folder.glob("*.*")}
+            sys.stdout.flush(), sys.stderr.flush()
+            pid = os.fork()                             # this run goes on in a copy of its own; when it has ended, the others start from here, one after the other
+            if pid:
+                if os.waitpid(pid, 0)[1]:
+                    bad.append(E("AS"))
+                copy = copies(d, others, folder, bad, sizes)
+                if not copy:
+                    assert not bad, f"failed: {bad}"
+                    return
+            others, w0, cpu, c1 = (), time.time(), time.process_time(), int(d.cycles.value)
+            if pid:
                 bad.clear()
-                folder, layers, lock = copy, int(E("LAYERS", 3)), open(BASE / "lock", "w")
+                folder, (live, back, lead) = copy, split_of(live, back, lead)
+                for n_, v in spaces(*shape.lines, live, back, lead).items():        # nothing is on its way in the pause
+                    getattr(d, n_).value = int(v)
+            if pid and not early:
+                layers, lock = int(E("LAYERS", 3)), open(BASE / "lock", "w")
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 att, pause, blocks, pace = pauses()
+                choose()
                 cells()
                 d.cfg_layers.value, d.load.value = layers, 0
                 await Timer(5, "ns")
@@ -295,7 +325,7 @@ async def layers_of(dut, host, folder, others=()):
         if time.time() - said > 60:
             said = time.time()
             d._log.info(f"PERF {E('AS')} cycle {c}, {(c + c0 - c1) / (time.time() - w0 + 1e-9):.0f} per s, {(c + c0 - c1) / (time.process_time() - cpu + 1e-9):.0f} per s of a processor, {dict(zip(watch, at))}")
-        if stop and c >= stop:
+        if stop and c >= stop or after_ and at[-1] >= after_:
             break
     speed, alone = ((int(d.cycles.value) - c1) / t for t in (time.time() - w0, time.process_time() - cpu))
     await Timer(1, "us")
@@ -303,9 +333,13 @@ async def layers_of(dut, host, folder, others=()):
     link = {n: after[n] - before[n] for n in COUNTERS}
     out = {n: int(getattr(d, n).value) for n in ("cycles", "at_layer", "n_done", "n_take", "n_words", "n_wrong", "n_lost", "n_refresh", "n_live", "n_back", "n_hw", "n_hr", "n_k", "n_sum", "m_ring",
                                                  "m_rows", "t_first", "senses", "n_fixed", "n_uecc", "slips")}
+    if after_ and not int(d.finished.value):            # the last layer that counts has ended while the words of the next one came, as in a longer run; that one does not count
+        ctypes.CDLL(None).fflush(None)
+        layers = after_
+        pause, blocks, pace, att, lots = pause[:layers], blocks[:layers], pace[:layers], att[:layers], lots[:layers]
     setting = dict(model=model, experts=experts, resident=res, layers=layers, tokens=tokens, choices=k, pause=[round(a, 4) for a in att], pause_cycles=pause, ring=round(ring / nf / words, 3), ring_words=ring,
                    attention_blocks=blocks, attention_pace=pace, k_share=int(E("K_SHARE", 32)), tr=int(E("TR", 2000)), planes=1 << P.get("PL_LG", 7), shift_pm=int(E("SHIFT", 0)), rber=float(E("RBER", 0)), seed=seed,
-                   clocks=P.get("CLOCKS", 1), lots=lots)
+                   clocks=P.get("CLOCKS", 1), lots=lots, spaces=[*live, *back], lead=lead)
     (folder / "run.json").write_text(json.dumps(dict(setting=setting, end=out, link=link, cycles_per_s=round(speed), cycles_per_cpu_s=round(alone), start_us=round(t0 / 1000, 1))) + "\n")
     d._log.info(f"PERF {speed:.0f} cycles per s, {alone:.0f} per s of a processor; {out}; link {link}")
     assert out["n_wrong"] == 0 and out["n_lost"] == 0 and out["slips"] == 0
@@ -321,4 +355,3 @@ async def layers_of(dut, host, folder, others=()):
         old = [x for x in (json.loads(path.read_text()) if path.exists() else []) if x["name"] != E("AS")]
         path.write_text("[" + ",\n ".join(json.dumps(x) for x in sorted(old + [dict(name=E("AS"), **res)], key=lambda x: x["name"])) + "]\n")
     d._log.info(f"PERF {E('AS')} {json.dumps(res)}")
-    assert not bad, f"copies of this run failed: {bad}"

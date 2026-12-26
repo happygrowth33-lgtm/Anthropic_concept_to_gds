@@ -206,7 +206,7 @@ A table is one piece of memory at a border of 128 bytes: a head of 128 bytes, th
 | 0, 1 | magic 0x314C4254, number of entries |
 | 2 | END: {[31:16] what the counter [5:0] of this node grows by in a step}: when it has, the step is over |
 | 3 | QUIET: the same for "the flash has nothing left to read"; 0: never |
-| 4, 5 | WINDOW: cycles of the strips for which the window opens at QUIET; LEAD: cycles from the first record of a step to its first read of the flash: a window that is still open then is cut to this |
+| 4, 5 | WINDOW: cycles of the strips for which the window opens at QUIET: the time from there to END and then word 20, or LEAD if the table names no pause. The program does not know at QUIET whether a pause will follow, and page 0 of a block starts only if 3.08 ms are left; LEAD: cycles from the first record of a step to its first read of the flash: a window that is still open then is cut to this. If LEAD is shorter than an erase and a program together (3.08 ms), pages under way at the cut end after the window; no data are lost, but their planes answer the first reads of the step later (V4.1-Flash: LEAD 0.32 ms, so up to 2.8 ms later). **The tool that makes the tables (`tools/soc`) has to compare LEAD with T_ERASE + T_PROG and to report a shorter one** |
 | 6, 7 | list `setup`: index in units of 128 bytes, number: packets before the first step |
 | 8, 9 | list `skip`: packets that bring the counters of all nodes forward by one step |
 | 10, 11 | SHARE for the DMA beside the stream; first word of the buffers of the flash care in every port, 32,832 words |
@@ -248,7 +248,7 @@ The unit is a superblock: the same block of all 128 planes of a channel (512 MiB
 
 Time: a superblock is 131,072 programs of 75 us; at 64 at a time 154 ms, and 128 erases of 3 ms, 16 at a time, 25 ms more (calculated). Whether the windows of a model are long enough stands in the box: "superblocks that wait" must not grow.
 
-**Pause.** Page 0 of a block needs an erase and a program in one piece, 3.08 ms: a table whose window is shorter (V4.1-Flash: 2.1 ms) never gets a block written, and by the calculation of the base-die side M4 at full speed needs 14.0 ms of writing per step and has 7.0. So a table can name a pause (head words 20, 21): when more superblocks wait than word 21 allows, the start of the next step waits, with the window open, until fewer wait, at most for word 20 cycles less LEAD. That holds the backlog at this number and costs time only while it is reached. Values from the simulation of the package (128 requests, 64 programs at a time in a channel, calculated with the rules of this program): M4 word 20 = LEAD + 8 ms, word 21 = 32 (one superblock per channel), speed down by 4.1 to 4.7 %; V4.1-Flash word 20 = LEAD + 0.5 ms, down by 1.2 to 1.3 %, while 20 ms would cost 6.6 to 6.9 %; both without any pause fall behind for ever. Wishes of a stack that is too hot do not count, because nothing is written there anyway. If word 21 is above 0 the pause may end while an erase of one more superblock still runs: the next step finds those planes busy once, for 3 ms at most. A table without these words behaves as before: it falls behind, and nobody but the box says so.
+**Pause.** Page 0 of a block needs an erase and a program in one piece, 3.08 ms: a table whose window is shorter (V4.1-Flash: 2.1 ms by the calculation of the base-die side, 2.88 ms by the simulation of the package) never gets a block written, and by the calculation of the base-die side M4 at full speed needs 14.0 ms of writing per step and has 7.0. So a table can name a pause (head words 20, 21): when more superblocks wait than word 21 allows, the start of the next step waits, with the window open, until fewer wait, at most for word 20 cycles less LEAD. That holds the backlog at this number and costs time only while it is reached. Values from the simulation of the package (128 requests, 64 programs at a time in a channel, calculated with the rules of this program): M4 word 20 = LEAD + 8 ms, word 21 = 32 (one superblock per channel), speed down by 4.1 to 4.7 %; V4.1-Flash word 20 = LEAD + 0.5 ms, down by 1.2 to 1.3 %, while 20 ms would cost 6.6 to 6.9 % (such a short pause only works if WINDOW, word 4, holds it as well: 3.38 ms instead of 2.88; otherwise page 0 never starts and the steps wait for nothing); both without any pause fall behind for ever. Wishes of a stack that is too hot do not count, because nothing is written there anyway. If word 21 is above 0 the pause may end while an erase of one more superblock still runs: the next step finds those planes busy once, for 3 ms at most. A table without these words behaves as before: it falls behind, and nobody but the box says so.
 
 Retired blocks, reads and losses of every block stand in the registers of the channel (MMIO 0x10000 + 8 b), which the program reaches over the link. **Administration commands** (AxUSER = 10b: Secure Erase 0x03, log pages 0x04, reduced capacity 0x0A) cannot be sent by any circuit of the compute die. The program needs none of them to run; for Secure Erase and the full log one more bit in the command (`cp_d`) that sets the user bits of the address that `chan_dma_wr` sends would do for the write half, about ten lines (estimated); the read half needs a single read with user bits in the reader of the strip, not in `chan_port`.
 
@@ -309,6 +309,24 @@ All of it stands in `tb/soc/ctl/` and has been written apart from the circuits a
 
 Random pauses, random start values of all registers (`+verilator+rand+reset+2`) and assertions in the circuits are always on. `SEED=2-5` repeats a group with other numbers.
 
+### What has run on the circuit, and what only on the model
+
+"Circuit" is the SystemVerilog of this page in the simulator Verilator, cycle by cycle, with the installed program (`ctl.bin` 3d62e231). "Model" is `fw_virt.py`: the same bytes of the program on a processor written in C (`hart.c`), every neighbour described in Python with the times of the hardware.
+
+| What | Circuit | Model |
+|---|---|---|
+| Boot: from RAM, from HBM, over the register bus, by the probe, on both kinds of die; 23 damaged programs refused | yes (`boot`) | |
+| Step tables of M4 and V4.1-Flash, random tables, copies, events, time per record | yes (`firmware`); network, tiles, HBM and DMA are models of the bench | yes, more cases |
+| Core with ROM and images in the base die of 16 channels (`PKT` = 0, program of the base die) | yes (`tb/soc/hbf/small.py core`) | |
+| Copies from a list with the real DMA (`chan_dma`, `chan_dma_wr`, `chan_mem`, `chan_port` in the real strip; the flash and the HBM port behind it are the models of `tb/soc/dma`): 1 MiB to the flash and back, also with a page that fails its first program | yes, one channel; the other 31 are a simple model | yes |
+| Rewriting of worn blocks beside the stream, with the same real DMA; blocks of 16 pages instead of 1,024 | yes, one channel | yes |
+| Pauses, lost words, blocks that fail for good, hot stack, silent bus; start of the base dies | **not yet** (`run.py care` is written) | yes, 17 cases |
+| Lost pages and bad steps, dead nodes, damaged tables, table of requests with more than one number per step, second PLAY | **not yet** | yes, 12 cases |
+| Packet interface with the real network | yes, random traffic without a program | |
+| A step of a model with real tiles, real network, real HBM ports behind this controller | **not yet, nowhere** | |
+
+The step tables are made by the bench after soc.md: two layers of M4 (54 records per step) and one layer of V4.1-Flash (121 records), not whole models. They are not taken from a compiled model, and no real weights flow.
+
 ## 13. Measured
 
 Cycles are those of the controller (2 ns), out of simulations of the circuits.
@@ -324,7 +342,20 @@ Cycles are those of the controller (2 ns), out of simulations of the circuits.
 | From the reset to the firmware that waits for commands | | 61,260 (0.12 ms) | `firmware` |
 | Program | 131,072 bytes with data and stack | 12,916 bytes | `sw/ctl/build.py` |
 | Boot ROM | 4,096 bytes | 1,194 bytes | `sw/ctl/build.py` |
-| Clock after synthesis, ASAP7 typical, without wires | 650 MHz (500 MHz in the chip) | not measured yet: `FILES="$(grep -v '^[#+]' rtl/soc/ctl.f \| tr '\n' ' ')" flow/run_orfs.sh ctl_core asap7 1500 60 synth`, then `flow/synth_sta.sh ctl_core asap7 1500`; for the base die with `PARAMS="PKT 0 NSTK 1"` | |
-| Area | 0.093 mm2 with the memories | cells not measured yet; memories 0.0725 mm2, calculated with `flow/ram_macro.py`: 16 of 8,192 x 8 and one of 128 x 605, all with two ports; the RAM needs one port only, that would be 0.0444 instead of 0.0671 mm2 | |
+| Clock after synthesis, ASAP7 typical, without wires | 650 MHz (500 MHz in the chip) | **2,554 ps, 392 MHz: not reached.** Slowest is the path from the instruction register through the register file and the multiplier of the processor in one cycle; about 480 ps of it are 13 small buffers in a row. The address of the RAM is ready after 1,794 ps. The number leaves out the reset of the processor, one gate for 1,778 flip-flops, which gets its buffers in the layout (with it the report says 6,826 ps) | `flow/run_orfs.sh ctl_core asap7 1500 60 synth`, `flow/synth_sta.sh` |
+| Area | 0.093 mm2 with the memories | cells of `ctl_core` 0.0092 mm2 (75,000 cells, 8,234 of them flip-flops). Memories 0.0725 mm2, calculated with `flow/ram_macro.py`: 16 of 8,192 x 8 and one of 128 x 605, all with two ports; the RAM needs one port only, that would be 0.0444 instead of 0.0671 mm2. `dma_regs`, `csr_chain` and the crossings are not synthesised yet: 5,990 flip-flops, about 0.007 mm2 by the ratio of the core (estimated) | the same |
 
-Joined with real neighbours: `pkt_if` with the network (`mesh_end` and 2 x 5 `mesh_node`, every node with its own clock), 3 runs of 1,000 operations, nothing wrong; `ctl_core` with `PKT` = 0, ROM and two images in the base die with 16 channels (`tb/soc/hbf/small.py core`), start, confirmation of a new image, damaged images. Not yet: `dma_regs` with the real DMA in the strip, `csr_chain` with the real link ends; here both are models.
+Joined with real neighbours:
+
+| Neighbour | What ran | Result |
+|---|---|---|
+| Network: `mesh_end` and 2 x 5 `mesh_node`, every node with its own clock | `pkt_if` with random traffic, 3 runs of 1,000 operations | nothing wrong |
+| Base die with 16 channels: `ctl_core` with `PKT` = 0, ROM and two images (`tb/soc/hbf/small.py core`) | start, confirmation of a new image, damaged images | good |
+| DMA: `dma_regs` with `chan_dma`, `chan_dma_wr`, `chan_mem`, `chan_port` in the real strip, flash and HBM port as in `tb/soc/dma` | program of this page: 256 pages to the flash and back; the same with a page that fails its first program | 4,096 words of 256 bytes compared, 0 wrong; the copy was given again once |
+| the same | program with blocks of 16 pages: 24 steps with flash care | 4,800 records as expected; one superblock written again: 2,048 programs, 128 of 128 planes; 2,048 pages compared, 0 wrong; no cycle of writing outside the window |
+
+Not yet: `csr_chain` with the real link ends, the packet interface with real tiles and the real HBM controller, more than one real channel at a time. The runs with the flash care are older than the last change of `chan_dma`; the two others were repeated with it.
+
+What the slower clock means: a record may take 300 ns (150 cycles of 2 ns); 81.5 cycles of 2.55 ns are 208 ns, so the rate would still hold (calculated, not simulated).
+
+Played on the model of the core only: a pause (chapter 7) at the real times of V4.1-Flash, 2.56 ms from QUIET to END. With WINDOW 3.38 ms and word 20 = 0.82 ms a superblock of 131,072 pages was complete after 40 steps, each held up by 0.51 ms; with WINDOW 2.88 ms the steps were held up as long and no page was written.

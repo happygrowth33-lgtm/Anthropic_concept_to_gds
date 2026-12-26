@@ -8,6 +8,13 @@
 //   lost.txt, pfail.txt   see dma_flash.sv          hbm.txt   see dma_hbm.sv
 // Checked here: the words that reach the staging are those of the flash, in order; rules of the handshakes; nobody waits for ever.
 `default_nettype none
+`ifndef DMA_BEH
+`ifndef OLD_STRIP
+`ifndef NO_PORT
+`define HAS_PORT                                         // the DMA is there and can be watched
+`endif
+`endif
+`endif
 `define STAGE u_dut.u_strip.u_mid.u_stage
 module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     parameter int PL_LG   = 5,                  // planes of the channel
@@ -102,8 +109,10 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         .cfg_max_units(f_units), .cfg_max_prog(f_mprog), .cfg_max_erase(f_merase), .dump, .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid, .r_ready, .r_id, .r_data, .r_user, .aw_valid, .aw_ready, .aw, .w_valid, .w_ready, .w, .b_valid, .b_d(b), .viol(f_viol), .n_sense, .n_prog, .n_erase, .max_plane);
 `endif
-    dma_hbm u_hbm (.clk, .rst_n, .t_now, .cfg_rate(h_rate), .cfg_lat(h_lat), .cfg_stop_pm(h_stop), .cfg_wstop_pm(h_wstop), .dump, .w_valid(hw_valid), .w_ready(hw_ready), .w_addr(hw_addr), .w_data(hw_data),
-        .r_valid(hr_valid), .r_ready(hr_ready), .r_addr(hr_addr), .d_valid(hd_valid), .d_data(hd_data), .n_w, .n_r);
+    dma_hbm u_hbm (.clk, .rst_n, .t_now, .cfg_rate(h_rate), .cfg_lat(h_lat), .cfg_stop_pm(h_stop), .cfg_wstop_pm(h_wstop), .cfg_fair(h_fair), .dump, .w_valid(hw_valid), .w_ready(hw_ready), .w_addr(hw_addr), .w_data(hw_data),
+        .r_valid(hr_valid), .r_ready(hr_ready), .r_addr(hr_addr), .d_valid(hd_valid), .d_data(hd_data), .n_w, .n_r, .most(h_most));
+    logic [15:0]         h_fair;
+    int                  h_most;
 
     // ------------------------------------------------------------ files
     typedef struct {longint at; int after, tag, win, list, write, page, word, count; bit sent, done;} cmd_t;
@@ -133,7 +142,7 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         p_after = arg("parts_after", 0); tk_after = arg("tokens_after", 0); img = arg("img", 0) != 0; img_page = arg("img_page", 0); img_word = arg("img_word", 0);
         f_keep = arg("keep", 1) != 0; f_cap = 25'(arg("cap", 1 << 24));
         f_units = 8'(arg("units", 64)); f_mprog = 8'(arg("mprog", 128)); f_merase = 8'(arg("merase", 16));
-        h_rate = 10'(arg("hrate", 205)); h_lat = 16'(arg("hlat", 100)); h_stop = 10'(arg("hstop", 0)); h_wstop = 10'(arg("wstop", 0));
+        h_rate = 10'(arg("hrate", 205)); h_lat = 16'(arg("hlat", 100)); h_fair = 16'(arg("hfair", 0)); h_stop = 10'(arg("hstop", 0)); h_wstop = 10'(arg("wstop", 0));
         share = 8'(arg("share", 16)); shake = arg("shake", 0); cfg_t_prog = 16'(arg("t_prog", (int'(f_tprog + f_tr) + 3000) / 64 + 1)); cfg_t_erase = 16'(arg("t_erase", int'(f_terase) / 64 + 1)); cfg_t_read = 16'(arg("t_read", 0));
         cfg_open = 8'(arg("open", 64)); cfg_erases = 8'(arg("erases", 16)); cfg_lo = 25'(arg("lo", 1 << HA_W)); cfg_hi = 25'(arg("hi", 18_874_368));
         cfg_ring = (HA_W+1)'(arg("ring", 4320)); limit = arg("limit", 200_000); er_max = arg("er_max", 5000); progress = arg("progress", 0); rows = arg("rows", 0); lots = arg("lots", 1);
@@ -190,6 +199,9 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
                 still = 0;
             end
             if (er_valid) begin $fwrite(fo, "E %0d %0d %0d\n", {er_page, er_lane}, er_code, now); n_er++; end
+`ifdef HAS_PORT
+            if (u_dut.begun) $fwrite(fo, "B %0d %0d %0d\n", u_dut.begun_d[23:0], now, u_dut.begun_d[24]);      // a page has begun, with its window
+`endif
             if (dn_valid) begin
                 $fwrite(fo, "D %0d %0d %0d\n", by_tag[dn_tag], dn_err, now);
                 if (by_tag[dn_tag] >= 0) begin cmds[by_tag[dn_tag]].done = 1; by_tag[dn_tag] = -1; end
@@ -288,9 +300,9 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         if (rst_n && fresh == 64 && first_open >= p_after) begin
             if (n_tk < n_known && first_open >= tk_after && tk_free > 0 && (parts[n_tk].nil != 0 || n_come > n_tk) && !lot[Q_W'(n_q)]) begin        // never before the part is known, as in eng_lots
                 automatic tk_t t = '0;
-                automatic logic want = rows != 0 && (n_lot != 0 || $urandom_range(7) != 0);
-                t.kind = 1'(parts[n_tk].kind); t.last = !want || n_lot == lots - 1; t.part = PN_W'(n_tk);
-                if (want) begin t.tok = (ROW_W+1)'($urandom_range(rows, 1)); t.q = Q_W'(n_q); lot[t.q] = t.kind; n_q++; end
+                automatic logic wish = rows != 0 && (n_lot != 0 || $urandom_range(7) != 0);
+                t.kind = 1'(parts[n_tk].kind); t.last = !wish || n_lot == lots - 1; t.part = PN_W'(n_tk);
+                if (wish) begin t.tok = (ROW_W+1)'($urandom_range(rows, 1)); t.q = Q_W'(n_q); lot[t.q] = t.kind; n_q++; end
                 cm_v = 1'b1; cm_op = TK; cm_d = CM_W'(t);
                 tk_free--;
                 if (t.last) begin n_tk++; n_lot = 0; end else n_lot++;
@@ -314,6 +326,9 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
             $fwrite(fo, "V %0d %0d %0d %0d %0d %0d\n", f_viol, bad_words, n_words, t_first, t_last, wq.size());
             $fwrite(fo, "M %0d\n", (most_asked + 63) / 64);
             $fwrite(fo, "N %0d %0d %0d %0d %0d %0d %0d\n", now, n_sense, n_prog, n_erase, n_w, n_r, max_plane);
+`ifdef HAS_PORT
+            $fwrite(fo, "K %0d %0d %0d\n", u_dut.ring_rd, u_dut.ring_no, h_most);
+`endif
 `ifdef REAL_BASE
             $fwrite(fo, "T %0d %0d\n", now, u_flash.u_side.u_nand.now);         // the clock of the core dies at the same moment
 `endif

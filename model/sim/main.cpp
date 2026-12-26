@@ -16,7 +16,7 @@ static Set settings() {
     I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(cool); D(program); D(erase); I(units); I(erases); I(block);
     I(ne); I(pins); I(rows); I(part_slots); I(stage); D(ring); D(gather); D(tres); D(a_ns); D(b_ns); D(b_lat); I(sum_w); I(sum_r);
     I(simple); D(hrate); D(hlat); D(ck); I(g_rr); I(g_ww); I(g_turn_wr); I(g_turn_rw); D(t_act); D(t_ref); D(t_refi); I(rows_ahead); I(w_hi); I(w_len); I(r_len);
-    I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); D(patience); I(patient); D(start); I(live_lead); I(bug);
+    I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); D(patience); I(patient); D(start); I(live_lead); I(makers); I(ahead); D(copy); D(t_open); D(retire); I(bug);
 #undef D
 #undef I
     for (int k = 0; k < 2; k++) {
@@ -24,14 +24,15 @@ static Set settings() {
         if (in.count("words")) s.words[k] = (int)in["words"][k];
         if (in.count("pages")) s.pages[k] = (int)in["pages"][k];
     }
-    for (auto k : {"grps", "words", "pages"}) known[k] = true;
+    if (in.count("spaces")) for (int k = 0; k < 4; k++) s.spaces[k] = (int)in["spaces"][k];
+    for (auto k : {"grps", "words", "pages", "spaces"}) known[k] = true;
     return s;
 }
 
 // The port alone, as tb/hbm/tb_hbm.sv: a stream of writes, one of reads and blocks at random places, each at its own rate (words per ns, 0: none, 1: as fast as possible)
 static void port_bench(const Set &c) {
     Stack st; Unit u;
-    for (int i = 0; i < 8; i++) st.go[i] = INF, st.ntok[i].assign(c.ne, 1), st.down[i].assign(c.ne * 16, INF);
+    for (int i = 0; i < 8; i++) st.go[i] = INF, st.ntok[i].assign(c.ne, 1), st.down[i].assign(c.ne * 16, INF), st.clear(i, c);
     u.init(&c, &st, 0, 0, 1, 1);
     u.sh = u.se = 0, u.lk_t = INF, u.st_t = INF;
     double w = val("w", 0), r = val("r", 0), us = val("us", 300), tw = 0, tr = 0, t = 0, w0 = 0, r0 = 0, k0 = 0, n0 = 0, cut = us * 250;
@@ -78,7 +79,7 @@ static void channel_bench(const Set &c) {
             tok[L][e] = n;
         }
     }
-    for (int i = 0; i < 8; i++) { st.go[i] = INF; st.down[i].assign(c.ne * 16, INF); st.ntok[i] = i < layers ? tok[i] : vector<int>(c.ne, 0); }
+    for (int i = 0; i < 8; i++) { st.go[i] = INF; st.down[i].assign(c.ne * 16, INF); st.clear(i, c); st.ntok[i] = i < layers ? tok[i] : vector<int>(c.ne, 0); }
     st.go[0] = first + choose;
     vector<Unit> u(nch);
     for (int i = 0; i < nch; i++) u[i].init(&c, &st, 0, i, (uint64_t)val("seed", 1), layers);
@@ -88,7 +89,10 @@ static void channel_bench(const Set &c) {
     for (int L = 0; L < layers; L++) for (int e = 0; e < c.ne; e++) left[L] += (tok[L][e] + c.rows - 1) / c.rows;
     if (kload) for (auto &x : u) for (int i = 0; i < 32; i++) x.add_k({0.0, i, 0, 0});
     double W = min(100.0, c.gather / 2), t = 0;
-    int over = 0;
+    double tell = val("tell", 0);                       // a line every so many ns: time, layer, experts that two channels have got
+    int over = 0, hl = (int)val("hold_layer", -1);      // one channel gets nothing for hold_len us, hold_us after the start of this layer
+    auto hold = [&](int L, double from) { if (L == hl) { Unit &x = u[(int)val("hold_ch", 0)]; x.hold_from = from + val("hold_us", 0) * 1000, x.hold_to = x.hold_from + val("hold_len", 0) * 1000; } };
+    hold(0, 0);
     while (over < layers && t < 1e10) {
         double t1 = t + W;
         for (double b; pb < blocks && (b = p0 + (p1 - p0) * pb / blocks) < t1; pb++) for (auto &x : u) x.add_k({max(b, t), -1, 0, 0});
@@ -100,22 +104,29 @@ static void channel_bench(const Set &c) {
                 int i = q.e * 16 + q.lot;
                 if (q.kind == 0) {
                     tg[q.layer][i] = max(tg[q.layer][i], q.t);
-                    if (++cg[q.layer][i] == nch) st.down[q.layer & 7][i] = tg[q.layer][i] + c.gather;
+                    if (++cg[q.layer][i] == nch) st.down[q.layer & 7][i] = tg[q.layer][i] + c.gather, st.back(0, q.layer & 7, i, tg[q.layer][i] + c.gather);
                 } else {
                     td[q.layer][i] = max(td[q.layer][i], q.t);
                     if (++cd[q.layer][i] == nch) {
+                        st.back(1, q.layer & 7, i, td[q.layer][i] + c.retire);
                         last[q.layer] = max(last[q.layer], td[q.layer][i]);
                         if (--left[q.layer] == 0) {
                             ends.push_back(last[q.layer]), over++;
                             int n = q.layer + 1, o = (q.layer + 5) & 7;
-                            if (n < layers) p0 = last[q.layer], p1 = p0 + of(pauses, n, att / 1000) * 1000, pb = 0, blocks = (int)of(kblocks, n, 0), st.go[n & 7] = p1 + choose;
-                            if (q.layer + 5 < layers) st.go[o] = INF, st.ntok[o] = tok[q.layer + 5], std::fill(st.down[o].begin(), st.down[o].end(), INF);
+                            if (n < layers) p0 = last[q.layer], p1 = p0 + of(pauses, n, att / 1000) * 1000, pb = 0, blocks = (int)of(kblocks, n, 0), st.go[n & 7] = p1 + choose, hold(n, p0);
+                            if (q.layer + 5 < layers) st.go[o] = INF, st.ntok[o] = tok[q.layer + 5], std::fill(st.down[o].begin(), st.down[o].end(), INF), st.clear(o, c);
                         }
                     }
                 }
             }
             x.lots.clear();
         }
+        if (c.makers && over < layers) {
+            uint64_t gone = ~0ull;
+            for (auto &x : u) gone = min(gone, x.sp);
+            st.make(c, over, gone, t1);
+        }
+        if (tell && (long long)(t1 / tell) != (long long)(t / tell)) fprintf(stderr, "%.1f %d %.3f %.3f\n", t1 / 1000, over, u[0].c_link / 4 / 4096 / (c.pages[0] + c.pages[1]), u[nch - 1].c_link / 4 / 4096 / (c.pages[0] + c.pages[1]));
         t = t1;
     }
     double g = 0, ring = 0, hr = 0, hw = 0, a = 0, b = 0, fill = 0, kk = 0, job = 0, ret = 0, sen = 0;

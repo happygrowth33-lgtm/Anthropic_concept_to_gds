@@ -296,8 +296,12 @@ async def watchdog(dut):
         assert 300 < c < 1000
         await p.wr(WD_FEED, KEY)
         assert await p.rd(WD_FEED) < 60
-    await p.do("sw", WD_FEED, 0x1234)                                                 # not the key
-    assert await p.rd(WD_FEED) >= 20
+    for k in (0x1234, 0, 0xFFFFFFFF, KEY ^ 1, KEY ^ 1 << 31, ~KEY & 0xFFFFFFFF):       # not the key: the count goes on from where it was
+        await p.wr(WD_FEED, KEY)
+        await b.cycles(300)
+        c = await p.rd(WD_FEED)
+        await p.do("sw", WD_FEED, k)
+        assert await p.rd(WD_FEED) >= c > 290, f"{k:08x} feeds the watchdog"
     assert not p.irqs() and int(dut.hang.value) == 0
     await p.wr(WD_FEED, KEY)
     t0 = b.cyc()
@@ -338,6 +342,7 @@ async def pins(dut):
     """Pins of the base dies: what the program sets, what it sees, what stays noted until it is cleared, the two interrupts."""
     b = Bench(dut)
     p = Puppet(b)
+    await Timer(1, "ns")                                                               # before it the parameters read 0
     n = int(dut.p_nstk.value)
     dut.st_ready.value = 0
     dut.st_cattrip.value = 0
@@ -652,19 +657,32 @@ async def register_bus(dut):
     # the processor alone is started again in the middle of an access (by itself: through the debugger's reset)
     await b.j.reset()
     await b.j.on()
-    for k in range(3):
+    held = None
+    for k in range(16):
         dut.rb_dead.value = 1
-        t = cocotb.start_soon(p.do("sw", BUS + 0x80, 0x100 + k, limit=10 ** 9))
+        op = "sw" if k < 2 or b.r.random() < 0.5 else "lw"
+        if op == "sw": held = 0xFFFFFFFF ^ k                                 # nearly all ones: it would spoil whatever it falls into
+        t = cocotb.start_soon(p.do(op, BUS + 0x80, 0xFFFFFFFF ^ k, limit=10 ** 9))
         await b.until(lambda: int(dut.reg_valid.value) == 1, 300, 1)
         await b.j.wr(b.j.DMCONTROL, 3)
         t.cancel()
         assert int(dut.reg_valid.value) == 1, "a request may not be taken back"
         await b.cycles(b.r.choice([5, lim + 50]))
         await p.again()
-        dut.rb_dead.value = 0
-        await b.j.wr(b.j.DMCONTROL, 1)
+        if k & 1:                                                           # the answer comes when the new program runs already: it is not for it
+            dut.rb_lat.value = 0
+            go = cocotb.start_soon(b.j.wr(b.j.DMCONTROL, 1))
+            await b.until(lambda: int(dut.dut_rst.value) == 1, 20000, 1)
+            await b.cycles(b.r.randrange(16))                               # in its first instructions: later it waits for its own first access and hears nothing else
+            dut.rb_dead.value = 0
+            await go
+        else:
+            dut.rb_dead.value = 0
+            await b.j.wr(b.j.DMCONTROL, 1)
         await b.flag(0x1001FFF8, 5000, 0)
-        assert await p.rd(BUS + 0x80) == 0x100 + k
+        assert await p.rd(BUS + 0x80) == held
+        assert await p.rd(SYS) == await p.rd(SYS) and not p.irqs()
+        assert (await p.do("lw", BUS + 0x1000000))[1] == 5, "the new program does not catch an error any more: its first instructions were disturbed"
     b.check()
 
 

@@ -3,11 +3,12 @@
 
   python3 flow/plan/read_layouts.py <folder of read_odb.tcl> [--logs <folder of timing questions>:...] [--net <strip.json>] [--repo <root>]
 
-Read again when a block has a new run (the check says so); a run that only goes on from the clock tree to the end keeps outline, pins and places. The folder holds list.txt
+Read again when a block has a new run (the check says so); a run that only goes on from the clock tree to the end keeps outline, pins and places. One block is enough:
+the others keep their rows. If its outline or pins have changed, the levels around it have to be read, too; the program says which. The folder holds list.txt
 and out/<key>.txt, .masters. Before the routing the times of the three corners come from flow/signoff.sh asked on the database after the clock tree
 (<run>.4_1_cts.<corner>.txt, wires estimated); of finished layouts they stand in results/layout_runs/<run>/signoff_<corner>.txt, where the check itself reads them.
 With the netlist of the strip (lay/npu/joints.py net) every wire between two neighbours is followed from pin to pin."""
-import argparse, collections, glob, json, os, re
+import argparse, collections, glob, json, os, re, sys
 from pathlib import Path
 EDGE, SAME = 0.002, 0.0045                      # um: a pin touches the edge; two pins stand on one track (places are rounded to 2 nm)
 STEP = 2.0                                      # um: a larger jump between two bits begins a new row of pins
@@ -108,12 +109,14 @@ def joints(net, places, data, own, flash):
     """Every wire of npu_strip that joins two blocks: do both pins stand on one track of one layer? Then a straight piece of metal joins them; within a layer no wire may bend."""
     m = json.load(open(net))["modules"]["npu_strip"]; nets, found, at = collections.defaultdict(list), collections.defaultdict(collections.Counter), {}
     for i, b, x0, y0, _, _, o in places: at[i] = b, x0, y0, o == "MX"
+    same = {y: a for c in m["cells"].values() if c["type"] == "$buf" for y, a in zip(c["connections"]["Y"], c["connections"]["A"])}      # a second name of a wire, no cell
     for raw, c in m["cells"].items():
         i = raw.replace("\\", "").strip()
         if i not in at: continue
         b, x0, y0, turned = at[i]; (_, h), pins = data[b]
         for port, bits in c["connections"].items():
             for k, n in enumerate(bits):
+                while n in same: n = same[n]
                 if isinstance(n, str): continue                              # a constant
                 name = port if len(bits) == 1 and port in pins else f"{port}[{k}]"; l, x, y = pins[name]
                 nets[n].append((i, b, l, x0 + x, y0 + (h - y if turned else y)))
@@ -177,6 +180,13 @@ def main():
         if e["closed_to"] is None and e["inside"]:
             q = [(out[today[b[1]]]["closed_to"] or 0, b[4] * b[5]) for b in e["inside"] if b[1] in today]
             e["closed_to"] = max((l for l in range(1, 10) if sum(s for t, s in q if t >= l) > e["w"] * e["h"] / 2), default=0)
+    f = R / "flow/plan/layouts.json"; stored = json.loads(f.read_text()) if f.exists() else {}; kept = {k: v for k, v in stored.items() if k not in out and k in stages}
+    new = {k: k not in stored or any(e[q] != stored[k][q] for q in ("w", "h", "pins")) for k, e in out.items()}                # another outline or other pins than before
+    lack = {k for k, v in kept.items() if any(v["module"] in e.get("outlines", {}) for e in out.values())                     # inside a level that was read
+        or any(new[n] and (e["module"] in v.get("outlines", {}) or (k, n) == ("npu_strip", "npu_flash_end")) for n, e in out.items())}      # around or beside a block that changed
+    if lack: sys.exit(f"nothing written. These belong to what was read and have to be in the folder, too: {', '.join(sorted(lack))}")
+    if "npu_strip" in out and not a.net: sys.exit("nothing written. The wires between the blocks of the strip need its netlist: --net")
+    out = dict(sorted({**kept, **out}.items()))
     text = ",\n".join(f' "{k}": ' + json.dumps(v, separators=(",", ":")) for k, v in out.items())
     (R / "flow/plan/layouts.json").write_text("{\n" + text + "\n}\n")
     print(f"flow/plan/layouts.json: {len(out)} layouts, {sum(len(v['pins']) for v in out.values())} rows of pins, {len(text):,} bytes")

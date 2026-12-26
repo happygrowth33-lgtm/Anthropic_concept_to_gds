@@ -70,7 +70,8 @@ def with_map(text):
 text = (d / "tile.spef").read_text()
 if "*NAME_MAP" not in text: text = with_map(text)
 head, body = text.split("*NAME_MAP", 1)
-names = {m[1]: m[2].replace("\\", "") for m in re.finditer(r"^\*(\d+) (\S+)$", body, re.M)}
+names = body[:re.search(r"^\*(PORTS|D_NET)\b", body, re.M).start()]        # and no further: the list of the ports looks the same ("*1 I")
+names = {m[1]: m[2].replace("\\", "") for m in re.finditer(r"^\*(\d+) (\S+)$", names, re.M)}
 unit = "\n".join(x for x in head.splitlines() if re.match(r"\*(T|C|R|L)_UNIT", x))
 def node(tok, t, port_node):
     """*12:3 or *12:A or *12 (a port) -> name in the pair"""
@@ -82,7 +83,8 @@ def node(tok, t, port_node):
         net = ports[q][0]
         return f"{wire(net, t)}:{port_node}" if q in link else f"{plain(q)}_{t}"
     return f"{wire(n, t)}:{int(sub) + (500000 if t == 'b' else 0)}"
-out, joined, seen = [], {}, set()
+known = lambda tok: (lambda n: n in nets or n in insts or n in ports)(names.get(re.match(r"\*(\d+)", tok)[1]))
+joined, seen = {}, set()
 for t in "ab":
     for m in re.finditer(r"^\*D_NET \*(\d+) (\S+)\n(.*?)^\*END", body, re.M | re.S):
         n = names[m[1]]
@@ -96,11 +98,14 @@ for t in "ab":
                 if w[0] == "*P":
                     q = names[re.match(r"\*(\d+)", w[1])[1]]
                     if q not in link: conn.append(f"*P {plain(q)}_{t} {w[2]}")
-                else: conn.append(f"*I {node(w[1], t, 0)} {w[2]}")
-            elif part == "*CAP": cap.append([node(x, t, 999999) for x in w[1:-1]] + [w[-1]])
+                elif w[0] == "*I": conn.append(f"*I {node(w[1], t, 0)} {w[2]}")
+            elif part == "*CAP": cap.append([node(x, t, 999999) for x in w[1:-1] if known(x)] + [w[-1]])     # the other side of a capacitor may be a supply: ground
             elif part == "*RES": res.append([node(x, t, 999999) for x in w[1:-1]] + [w[-1]])
         j = joined.setdefault(wire(n, t), [0.0, [], [], []])
         j[0] += float(m[2]); j[1] += conn; j[2] += cap; j[3] += res
+        if res: seen.add((n, t))
+bare = [(n, t) for t in "ab" for n, l in nets.items() if len(l) > 1 and (n, t) not in seen]       # a wire that is missing would only look fast
+assert not bare, f"{len(bare)} nets have no wires in tile.spef, for example {bare[:3]}"
 out = ['*SPEF "ieee 1481-1999"', '*DESIGN "pair"', '*DATE "-"', '*VENDOR "-"', '*PROGRAM "soc_link_pair"', '*VERSION "1"', '*DESIGN_FLOW ""', "*DIVIDER /", "*DELIMITER :", "*BUS_DELIMITER []", unit, ""]
 for n, (c, conn, cap, res) in joined.items():
     out += [f"*D_NET {n} {c:.6g}", "*CONN", *conn, "*CAP"] + [f"{k + 1} {' '.join(x)}" for k, x in enumerate(cap)] + ["*RES"] + [f"{k + 1} {' '.join(x)}" for k, x in enumerate(res)] + ["*END", ""]

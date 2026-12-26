@@ -3,8 +3,9 @@
 //
 //   - While no copy offers anything, every wire of the strip passes through in the same cycle.
 //   - What has been offered to HBM stays until it is taken, also a word of a copy when the strip comes meanwhile: it costs the strip one place.
-//   - A copy that has waited 2**AGE_LG cycles gets the next place, so nobody waits for ever. A read gets it after 2**SOON_LG cycles while a page that
-//     must reach the flash inside a window waits for its words (soon): just then the tiles live on the ring and could keep the port busy all the time.
+//   - A copy that has waited 2**AGE_LG cycles gets the next place, so nobody waits for ever. While a page that must reach the flash inside a window waits
+//     for its words (soon), a read gets it after 2**SOON_LG cycles, and the reads behind it follow at once: just then the tiles live on the ring and could
+//     keep the port busy all the time. The buffers behind it hold 32 words, and the wires to the flash end take a word in 16 cycles, so the strip loses little.
 //   - HBM returns words in the order of the requests. gap: how many of the strip lie in front of each one of the copies.
 //   - A read returns every write that was taken before it or with it, so no client overtakes itself.
 `default_nettype none
@@ -70,7 +71,7 @@ module chan_mem #(
             r_age    <= '0;
         end else begin
             wc    <= wc ? cw_valid && (!hw_ready || !s_hw_valid) : cw_valid && (!s_hw_valid || hw_ready && w_age == '1);
-            rc    <= rc ? cr_valid && (!hr_ready || !s_hr_valid && room) : cr_valid && room && (!s_hr_valid || hr_ready && r_old);
+            rc    <= rc ? cr_valid && (!hr_ready || (!s_hr_valid || soon) && room) : cr_valid && room && (!s_hr_valid || hr_ready && r_old);
             w_age <= !cw_valid || wc ? '0 : w_age == '1 ? w_age : w_age + 1'b1;
             r_age <= !cr_valid || rc ? '0 : r_age == '1 ? r_age : r_age + 1'b1;
         end

@@ -112,7 +112,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `heat_event_stands` | invariant | An event of the heat control does not change before the log has taken it. | ok | - | - | - | - | ok |
 | `reads_at_full_rate` | limit | A complete channel reads pages as fast as the link of speed grade 3 may. | - | - | ok | ok | - | ok |
 | `reads_beside_registers` | limit | Reads of registers and logs do not slow the flash down. | - | - | - | ok | - | ok |
-| `reads_at_3us` | limit | With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it. | - | - | **differs** | ok | - | older |
+| `reads_at_3us` | limit | With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it. | - | - | ok | ok | - | older |
 | `stack_rate_over_the_link` | limit | Sixteen modules together carry more than the effective rate of the specification. | - | - | - | ok | - | older |
 | `die_through_the_link` | limit | The whole die gives a channel's full rate through its real link. | - | - | - | - | - | older |
 | `lost_bits` | limit | At a raw error rate of 7.5 x 10^-5 per cell, fewer than one bit in 10^16 is lost. | - | - | - | - | - | not run |
@@ -125,7 +125,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `results_are_exact` | limit | No wrong result came out of the NPU: the number has to stand in the file, a file without it proves nothing. | - | - | - | - | - | older |
 | `clock_typical` | limit | Every laid out block of the base die reaches 1 GHz in the typical corner, the always-on part 200 MHz. | - | - | - | ok | older | - |
 | `clock_slow` | limit | Every laid out block of the base die reaches 1 GHz in the slow corner, too. | - | - | - | ok | **differs** | - |
-| `clock_always_on` | limit | The always-on part reaches 200 MHz in the slow corner. | - | - | - | - | **missing** | - |
+| `clock_always_on` | limit | The always-on part reaches 200 MHz in the slow corner. | - | - | - | - | older | - |
 | `hold_typical` | limit | No register of a laid out block catches a value too early in the typical corner. | - | - | - | - | **missing** | - |
 | `hold_slow` | limit | No register of a laid out block catches a value too early in the slow corner. | - | - | - | - | **missing** | - |
 | `hold_fast` | limit | No register of a laid out block catches a value too early in the fast corner. | - | - | - | - | **missing** | - |
@@ -265,7 +265,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 ## What differs
 
 - `rated_cycles` model/step/package.py:130: 100000 (the rule says 50000 cycles)
-- `rated_cycles` docs/npu_hbf_design.md:355: 100,000 (the rule says 50000 cycles)
+- `rated_cycles` docs/npu_hbf_design.md:360: 100,000 (the rule says 50000 cycles)
 - `rated_cycles` docs/hbf_base_die.md:115: 100,000 (the rule says 50000 cycles)
 - `table_planes` rtl/hbf/hbf_mgt_pkg.sv:11: 2 (the rule says 8)
 - `planes_of_a_channel` rtl/hbf/hbf_boot.sv:129 (PL_LG = 9, BLK_LG = 10, LB_W = 3, SPARES = 4 is taken)
@@ -273,7 +273,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `pages_of_a_block` rtl/hbf/hbf_boot.sv:129 (PL_LG = 7, BLK_LG = 11, LB_W = 5, SPARES = 4 is taken)
 - `planes_with_tables` rtl/hbf/hbf_boot.sv:129 (TP_LG = 1 is taken)
 - `planes_with_tables` rtl/hbf/hbf_boot.sv:129 (TP_LG = 4 is taken)
-- `reads_at_3us` model/explore.py:90: 174.8 (measured 174.6 GB/s)
 - `clock_slow` results/layout.json: 738 (hbf_blk cg_v3 1000, instead of at least 1000 MHz; an earlier run, the sources have changed since)
 - `clock_slow` results/layout.json: 669 (hbf_boot cg_hard 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 690 (hbf_ecc_dec TAG_W7_cg_hard_d2 900, instead of at least 1000 MHz)
@@ -281,11 +280,11 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `clock_slow` results/layout.json: 793 (hbf_rd_dir PL_LG7NP_Q0LAT_Q0_cg_hard_p3 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 725 (hbf_rd_lane 1000, instead of at least 1000 MHz; nobody wrote down on which sources it ran)
 - `clock_slow` results/layout.json: 734 (hbf_rd_port PL_LG7XD3_cg_hard_p3 900, instead of at least 1000 MHz)
+- `clock_slow` results/layout.json: 709 (hbf_route cg_hard 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 870 (hbf_sbreg_host cg 900, instead of at least 1000 MHz; an earlier run, the sources have changed since)
 - `clock_slow` results/layout.json: 793 (hbf_wr_ctl cg_v2_e1 1000, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 841 (hbf_wr_dir cg_hard_v4 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 736 (hbf_wr_pln cg_hard 900, instead of at least 1000 MHz; nobody wrote down on which sources it ran)
-- `hold_fast` results/layout.json: -8 (hbf_die_aon cg_hard 5000, instead of at least 0 ps; an earlier run, the sources have changed since)
 - `planted_faults_read` results/hbf_read_bugs.json: 19 (instead of 60; made with earlier circuits or tests)
 - `planted_faults_channel` results/hbf_top_bugs.json: 2 (instead of 62)
 - `planted_faults_boot` results/hbf_boot_mutants.json: 0 (contents kept although the newest copy was damaged, instead of at least 1; the record does not say on which circuits it was made)
@@ -296,7 +295,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 
 ## What is missing
 
-- `clock_always_on` results/layout.json (2 rows fit {'node': 'asap7', 'block': 'hbf_die_aon'})
 - `hold_typical` results/layout.json (pe_group_fp4 1000: no value hold_wns_ps_TT)
 - `hold_slow` results/layout.json (pe_group_fp4 1000: no value hold_wns_ps_SS)
 - `hold_fast` results/layout.json (pe_group_fp4 1000: no value hold_wns_ps_FF)
@@ -335,12 +333,12 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `clock_typical` results/layout.json: 1313 (hbf_sbreg_host cg 900, bound at least 1000 MHz; an earlier run, the sources have changed since)
 - `clock_typical` results/layout.json: 1092 (hbf_wr_pln cg_hard 900, bound at least 1000 MHz; nobody wrote down on which sources it ran)
 - `clock_slow` results/layout.json: 1099 (hbf_sbreg cg 900, bound at least 1000 MHz; an earlier run, the sources have changed since)
+- `clock_always_on` results/layout.json: 773 (bound at least 200 MHz; an earlier run, the sources have changed since)
 - `hold_typical` results/layout.json: 28.6 (bch_enc cg 1000, bound at least 0 ps; nobody wrote down on which sources it ran)
 - `hold_typical` results/layout.json: 22.1 (block_topk cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran)
 - `hold_typical` results/layout.json: 19.6 (eng_reduce cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran)
 - `hold_typical` results/layout.json: 32.5 (fp8_row cg 860, bound at least 0 ps; nobody wrote down on which sources it ran)
 - `hold_typical` results/layout.json: 13.2 (hbf_blk cg_v3 1000, bound at least 0 ps; an earlier run, the sources have changed since)
-- `hold_typical` results/layout.json: 2.6 (hbf_die_aon cg_hard 5000, bound at least 0 ps; an earlier run, the sources have changed since)
 - `hold_typical` results/layout.json: 23.8 (hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since)
 - `hold_typical` results/layout.json: 28.8 (hbf_mgt cg_hard_e1 900, bound at least 0 ps; an earlier run, the sources have changed since)
 - `hold_typical` results/layout.json: 43.4 (hbf_rd_lane 1000, bound at least 0 ps; nobody wrote down on which sources it ran)
@@ -355,7 +353,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `hold_slow` results/layout.json: 34.2 (eng_reduce cg_hard 900, bound at least 0 ps; nobody wrote down on which sources it ran)
 - `hold_slow` results/layout.json: 49.5 (fp8_row cg 860, bound at least 0 ps; nobody wrote down on which sources it ran)
 - `hold_slow` results/layout.json: 26.3 (hbf_blk cg_v3 1000, bound at least 0 ps; an earlier run, the sources have changed since)
-- `hold_slow` results/layout.json: 15.4 (hbf_die_aon cg_hard 5000, bound at least 0 ps; an earlier run, the sources have changed since)
 - `hold_slow` results/layout.json: 46.7 (hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since)
 - `hold_slow` results/layout.json: 49.4 (hbf_mgt cg_hard_e1 900, bound at least 0 ps; an earlier run, the sources have changed since)
 - `hold_slow` results/layout.json: 64.5 (hbf_rd_lane 1000, bound at least 0 ps; nobody wrote down on which sources it ran)
@@ -384,7 +381,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `no_routing_violations` results/layout.json: 0 (eng_reduce cg_hard 900, bound at most 0; nobody wrote down on which sources it ran)
 - `no_routing_violations` results/layout.json: 0 (fp8_row cg 860, bound at most 0; nobody wrote down on which sources it ran)
 - `no_routing_violations` results/layout.json: 0 (hbf_blk cg_v3 1000, bound at most 0; an earlier run, the sources have changed since)
-- `no_routing_violations` results/layout.json: 0 (hbf_die_aon cg_hard 5000, bound at most 0; an earlier run, the sources have changed since)
 - `no_routing_violations` results/layout.json: 0 (hbf_die_aon cg_hard_e1 5000, bound at most 0; an earlier run, the sources have changed since)
 - `no_routing_violations` results/layout.json: 0 (hbf_mgt cg_hard_e1 900, bound at most 0; an earlier run, the sources have changed since)
 - `no_routing_violations` results/layout.json: 0 (hbf_rd_lane 1000, bound at most 0; nobody wrote down on which sources it ran)

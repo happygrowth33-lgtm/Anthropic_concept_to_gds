@@ -63,7 +63,7 @@ module mcu_beside
         {gap, t, k, what, calm, n_known, n_any, n_write, n_err, n_late, n_refused, longest, host_longest, waits} = '0; sum = 0; off = $test$plusargs("nomcu");
         valid = 1'b0; write = 1'b0; addr = '0; wdata = '0;
     end
-    always @(posedge refclk) if (aon_rst_n) begin
+    always @(posedge refclk) if (&age) begin             // begins half a cycle before the reset of the others ends
         calm <= on ? calm + 1 : 0;
         t    <= valid ? t + 1 : 0;
         if (valid && done) begin

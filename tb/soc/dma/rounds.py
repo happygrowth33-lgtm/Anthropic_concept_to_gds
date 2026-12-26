@@ -1,7 +1,7 @@
 """rounds.py: more numbers for docs/design/dma.md, on the program of `run.py rates` (128 planes, 1,024 pages per block, real strip, models of flash and HBM).
 
     python tb/soc/dma/rounds.py windows     weights while blocks are written again in windows with several pages per plane          ROUNDS=4 W=1 UNITS=128
-    python tb/soc/dma/rounds.py times       weights while single pages are written again at random times, so that programs overlap  W=0.2,1,2,4 N=30
+    python tb/soc/dma/rounds.py singles     weights while single pages are written one after the other, without a window              N=12 PAGES=6000
     python tb/soc/dma/rounds.py kv          a list of 12 scattered pages (keys and values of a layer), alone and beside the weights  SHARES=4,16,64,255
 
 W: pages written for 100 pages of weights read. UNITS: pages that the base die holds at a time (today 64, planned 128). Results also go to $RATES."""
@@ -38,22 +38,16 @@ def windows(sim):
                 cycles=m["last"] - m["first"], pages=len(m["prog"]), window_us=round((z - a) / 1000, 1), us_per_page_of_a_plane=round((z - a) / 1000 / r, 1), command=f"UNITS={UNITS} ROUNDS={r} W={w:g} python tb/soc/dma/rounds.py windows")
 
 
-def times(sim):
-    """The commands come at random times, as many as w asks for at the rate that is expected: x of 192 GB/s, the share of the time in which no plane programs, x = exp(-w R T x)."""
-    full, last, n = 192 / 4096, 77_000, int(os.environ.get("N", 30))         # pages of weights in a cycle, cycles of a page with its program
-    for w in percents("0.2,1,2,4"):
-        a, x, y = w / 100 * full * last, 0.0, 1.0
-        for _ in range(60):
-            m = (x + y) / 2
-            x, y = (m, y) if m < math.exp(-a * m) else (x, m)
-        span = int(n / (w / 100 * full * x))
-        g = t.rng(int(w * 10), 11)
-        at = sorted(int(v) for v in g.integers(3000, span, n))
-        cmds = [ref.Command(1, FAR + (2 + 2 * i << 7) + int(g.integers(t.PLANES)), RING + 16 * i, 1, tag=i, at=v) for i, v in enumerate(at)]
-        m = t.measure(sim, f"times_{w}", cmds, t.weights(int(n / w * 100)), share=255)
-        done = sum(p[1] < m["last"] for p in m["prog"])
-        say(what=f"weights while pages are written again at random times, aim {w:g} % of the pages read", value=round(t.gbs(m["words"], m["last"] - m["first"]), 2), unit="GB/s", expected=round(192 * x, 2),
-            really_percent=round(100 * done * 16 / m["words"], 3), words=m["words"], cycles=m["last"] - m["first"], pages=done, command=f"N={n} W={w:g} python tb/soc/dma/rounds.py times")
+def singles(sim):
+    """Pages of worn blocks without a window, each as a command of its own, never two on a plane. The DMA works on one command of a kind at a time, so these pages are written one after the
+    other however early the commands come: more than this single commands cannot write. The weights stop at every plane that programs until it has ended."""
+    n = int(os.environ.get("N", 12))
+    planes = t.rng(11).permutation(t.PLANES)[:n]
+    cmds = [ref.Command(1, FAR + (2 << 7) + int(p), RING + 16 * i, 1, tag=i, at=100 + i) for i, p in enumerate(planes)]
+    m = t.measure(sim, "singles", cmds, t.weights(int(os.environ.get("PAGES", 6000))), share=255)
+    done = sum(p[1] < m["last"] for p in m["prog"])
+    say(what="weights while single pages are written one after the other, without a window", value=round(t.gbs(m["words"], m["last"] - m["first"]), 2), unit="GB/s",
+        percent=round(100 * done * 16 / m["words"], 3), words=m["words"], cycles=m["last"] - m["first"], pages=done, command=f"N={n} python tb/soc/dma/rounds.py singles")
 
 
 def kv(sim):
@@ -76,4 +70,4 @@ def kv(sim):
 
 
 if __name__ == "__main__":
-    dict(windows=windows, times=times, kv=kv)[sys.argv[1]](run.build(dict(PL_LG=7, BLK_LG=10), []))
+    dict(windows=windows, singles=singles, kv=kv)[sys.argv[1]](run.build(dict(PL_LG=7, BLK_LG=10), []))

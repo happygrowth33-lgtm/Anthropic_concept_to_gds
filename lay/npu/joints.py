@@ -15,7 +15,7 @@ FLASH = {"ul_v_i": "l_v", "ul_d_i": "l_d", "um_i": "um", "dm_o": "lc"}      # po
 SPINE = 5.184                                   # the frame of the cores begins behind it
 W = 641.952
 GAP = 1.296                                     # between blocks above each other, um; steps of 0.432
-TILE = (398.736, 3011.472); SEG_H, SEG_P, TX = 743.04, 744.336, 244.944
+TILE = (398.736, 3011.472); SEG_H, SEG_P, TX = 743.04, 744.384, 244.944
 F = L / "flow"; GROUP_Y = float(re.search(r"\[expr \{([\d.]+) \+", (F / "mac_tile_fp4_core_macros.tcl").read_text())[1])       # lower edge of the lowest group
 
 
@@ -71,7 +71,7 @@ def pins(block):
 
 def heights(tile, seg):
     """Lower edges of the four segments above the lower edge of the tile: such that the read data (M4) of each go straight into its group. The groups
-    of the tile do not have a common step (744.336 um +- one or two tracks)."""
+    of the tile follow each other after SEG_P (flow/mac_tile_fp4_core_macros.tcl)."""
     n = len(seg) and sum(k.startswith("x_rdata") for k in seg)
     y = [Counter(round((tile[f"x_rdata[{s * n + i}]"][2] - seg[f"x_rdata[{i}]"][2]) / 0.048) for i in range(n)).most_common(1)[0][0] * 0.048 for s in range(4)]
     assert all(SEG_H < a - b < SEG_H + 4 for a, b in zip(y, y[1:])) and y[3] >= 0, y
@@ -92,7 +92,7 @@ def places(size, ys):
     return at
 
 
-DEPTH = {"npu_act_seg": 425, "npu_edge_a": 425, "npu_edge_b": 425, "npu_mid_core": 425, "npu_hbm_end": 425, "mac_tile_fp4_core": 1275 - 150, "npu_flash_end": 800}     # ps from the clock pin to the tick, assumed until the blocks are laid out. The tile ticks 150 ps after the others (npu_act_seg.sdc)
+DEPTH = {"npu_act_seg": 425, "npu_edge_a": 337, "npu_edge_b": 451, "npu_mid_core": 519, "npu_hbm_end": 227, "mac_tile_fp4_core": 1275 - 150, "npu_flash_end": 800}     # ps from the clock pin to the tick: middle register of the layouts stored on 26 December, after their clock tree; tile and flash end assumed. Measure again after every new layout, then lay out npu_spine. The tile ticks 150 ps after the others (npu_act_seg.sdc)
 def write_places(P, at):
     """flow/npu_strip_place.txt: the blocks of npu_strip; flow/npu_spine_places.txt: height of the strip and of its middle core, then one line per pin of npu_spine: <port> <um above the lower edge> <ps to the tick behind it>"""
     low = at["u_end"][2]; high = lambda i, pin: at[i][2] - low + (lambda h, y: h - y if at[i][3] else y)(P[at[i][0]][1][1], P[at[i][0]][0][pin][2])

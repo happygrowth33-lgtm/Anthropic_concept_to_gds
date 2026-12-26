@@ -30,9 +30,9 @@ bench, in the form that `npu_host_wr` expects. From there on all is real: packin
 |---|---|
 | `cold_start_and_layers` | no supply on either die; both come up in any order; links; READY; the firmware's settings over the sideband; 360 pages per channel written; three layers of six experts, each fed with the sums of the one before; every sum and every word from the lanes compared |
 | `layers_with_errors` | the same with one flit of a hundred damaged both ways, wrong cells, moved read levels, waits at every door, links trained anew |
-| `link_lost_under_reads` | a LinkError on one channel in the middle of a layer. The interrupt comes at both ends; the link comes back; the lanes wait for ever (HANDOVER.md, section 6); after a reset of the whole engine the layers are repeated and right. With `PATCH=reviews/later_findings/lost_link/proposal.patch` the layer has to go on by itself |
+| `link_lost_under_reads` | a LinkError on one channel in the middle of a layer. The interrupt comes at both ends; the link comes back; the lanes wait for ever (HANDOVER.md, section 6); after a reset of the whole engine the layers are repeated and right. With `PATCH=reviews/later_findings/lost_link/proposal.patch` the layer ought to go on by itself; that patch has been tried in `tb/npu` and `reviews/later_findings/lost_link` only, not yet with both dies |
 | `channel_reset_under_reads` | the same after a BUCR of type 10 for one channel |
-| `faults` | one cold start, then the simulation forks itself for every fault of `faults.py`; the scenes of the other tests have to see it |
+| `faults` | one cold start, then the simulation forks itself for every fault of `faults.py`; the scenes of the other tests have to see it. Each scene has to pass without a fault first. What has been played is saved after every fault |
 | `speed` | the load of `tb/engine/test_speed.py` with both dies in the place of its flash model |
 
 ## Sizes
@@ -48,3 +48,14 @@ bench, in the form that `npu_host_wr` expects. From there on all is real: packin
 | HBM ring `HA_W`, its latency store `HAD_W` | 13, 15 | 20, 24 | 20, 24 | |
 | `XA_W`, `PART_LG`, `FIFO_LG`, `BUF_LG` | 9, 5, 7, 3 | 12, 7, 9, 5 | 12, 7, 9, 5 | |
 | arithmetic | real | none | real | speed runs compare every word from the flash, not the sums |
+
+## What it takes
+| | Processor time | Memory |
+|---|---|---|
+| build of `small` | 11 to 12 minutes | 1.3 GB; 330 MB of disk, 20 MB of them stay |
+| build of `faults` | 12 minutes | the same |
+| one test with one seed | 3 to 4 minutes | 170 MB |
+
+## What no test here shows
+`npu_channel` itself (its two parts are joined here as they are there), 16 channels on both dies, the registers to the core dies, the upper address bits, the limits in the size of the
+product, blocks that become bad, full tiles with real arithmetic, a real PHY.

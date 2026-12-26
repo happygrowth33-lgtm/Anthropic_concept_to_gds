@@ -82,7 +82,7 @@ def program(seed, n, regs, done):
     for _ in range(n):
         k = r.random()
         if k < 0.25: a = RAM + 0x18000 + r.randrange(0x4000 - 4)
-        elif k < 0.30: a = r.choice([RAM + 0x7FFC, RAM + 0x8000, RAM + 0xFFFC, RAM + 0x10000, RAM + 0x17FFC])            # borders of the banks
+        elif k < 0.32: a = r.choice([RAM + 0x7FFC, RAM + 0x8000, RAM + 0xFFFC, RAM + 0x10000, RAM + 0x17FFC]) + r.choice([0, 0, 1, 2, 3])            # borders of the banks, also single bytes: each bank has its own strobes
         elif k < 0.38: a = ROM + r.randrange(0x1000)
         elif k < 0.45: a = r.randrange(0x100, 0x1000)
         elif k < 0.70: a = r.choice(places) + r.choice([0, 0, 0, 0, 1, 2, 3])

@@ -39,6 +39,7 @@ class Files:
         self.stages = {o["key"]: o for o in j("tools/block_status/stages.json")}; self.real = j("flow/plan/layouts.json")
         self.places = j("flow/plan/floor_places.json")
         self.known = j("flow/plan/floor_known.json"); self.waiting = {e["run"]: e for e in j("flow/plan/waiting.json")}
+        self.faults = {r: n["faults"] for r, n in j("flow/plan/judged_notes.json").items() if n.get("faults")}      # refused by the judge with a fault that has a name
         self.npu, self.channel, self.die = j("flow/plan/npu_die.json"), j("flow/plan/channel.json"), j("lay/die/out/die.json")
         self.key = {}                           # module -> key of the layout in stages.json
         for k, o in self.stages.items(): self.key.setdefault(o["module"], k)
@@ -73,13 +74,14 @@ class Check:
     """Every difference has a name of its own, so that floor_known.json can say why it is there and how large it may be."""
     def __init__(self, files): self.f, self.found = files, []
 
-    def say(self, kind, name, value, what, block=None, always=False):
+    def say(self, kind, name, value, what, block=None, always=False, far=0.0):
+        """far: um, for the kinds whose value is a number of pins or wires; a known difference may not grow in either of the two"""
         limit = LIMIT[kind][0]
         if not always and value <= limit: return
         k = next((v for q, v in self.f.known["differences"].items() if family(q, f"{kind} {name}")), None)
         self.found.append(dict(id=f"{kind} {name}", kind=kind, block=block, value=round(value, 4), limit=limit, unit=LIMIT[kind][1], what=what,
-            known=bool(k) and value <= k["up_to"] + 1e-9,
-                               cause=(k or {}).get("cause"), repair=(k or {}).get("repair")))
+            known=bool(k) and value <= k["up_to"] + 1e-9 and far <= k.get("far", 0) + 5e-4,
+                               cause=(k or {}).get("cause"), repair=(k or {}).get("repair"), **({"far_um": round(far, 3)} if far else {})))
 
 
 def over(a, b):
@@ -130,7 +132,7 @@ def level(f, k, dx=0.0, dy=0.0):
         hit = [i for i in inside if fnmatch.fnmatchcase(i[0], name.replace("[", "?").replace("]", "?"))]
         if len(hit) != 1: continue                                          # a memory
         i, m, rx, ry, _, _, _ = hit[0]; key = f.key[m]; w, h = f.outline(key)
-        out.append(dict(name=i, key=key, x=x + dx, y=y + dy, w=w, h=h, turned=o == "MX", at=(rx + dx, ry + dy)))
+        out.append(dict(name=i, key=key, x=x + dx, y=y + dy, w=w, h=h, turned=o == "MX", at=(rx + dx, ry + dy), way=(o, hit[0][6])))
     return out
 
 
@@ -251,6 +253,8 @@ def check_level(f, c, name, size, blocks):
             f"{a['name']} and {b['name']} stand over each other in {name}", a["key"])
         if a["at"]: c.say("place", f"{name} {a['name']}", max(abs(a["at"][0] - a["x"]), abs(a["at"][1] - a["y"])),
             f"{a['name']} stands at {a['at'][0]:.3f}, {a['at'][1]:.3f} in the joined database, the plan says {a['x']:.3f}, {a['y']:.3f}", a["key"])
+        o, real = a.get("way") or (0, 0)
+        if o != real: c.say("place", f"{name} {a['name']} turned", 1e3, f"{a['name']} stands as {real} in the joined database, the plan says {o}", a["key"])
 
 
 def check_die(f, c, name, blocks, unit, size, origin):
@@ -301,7 +305,7 @@ def check_pins(f, c):
             elif best > LIMIT["pin"][0]: bad[0] += m; bad[1] = max(bad[1], best if best < 1e3 else 0); bad[2] += m if best >= 1e3 else 0
             n[side] += m
         told[k] = dict(sides=dict(n), outside=bad[0], other_edge=bad[2], farthest_um=round(bad[1], 3), not_in_plan=free)
-        c.say("pin", k, 1e3 if bad[2] else bad[1],
+        c.say("pin", k, 1e3 if bad[2] or free else bad[1],
             f"{bad[0]} pins outside their window, {bad[2]} of them on another edge or layer, farthest {bad[1]:.2f} um; {free} pins that the plan does not name",
             k)
     return told
@@ -316,7 +320,7 @@ def check_joints(f, c):
             if o["size"] != o["today"]: c.say("moved", f"{k} {t} size", o["pins"], f"{k} was joined with {t} as {o['size']}, the layout is {o['today']}", t)
             n = o["moved"] + o["other_layer"] + o["missing"]
             c.say("moved", f"{k} {t}", n, f"{k} was joined with an older outline of {m}: {n:,} of {o['pins']:,} pins have moved since, up to {o['moved_um']:.3f} um"
-                  + (f", {o['other_layer']} are on another layer" if o["other_layer"] else ""), t)
+                  + (f", {o['other_layer']} are on another layer" if o["other_layer"] else ""), t, far=o["moved_um"])
     r = f.real["npu_strip"]
     if "joints" not in r: return None
     total = {w: [sum(j[i] for j in r[w] if "npu_flash_end" not in j[0]) for i in (1, 2, 4)] for w in ("joints",
@@ -324,7 +328,7 @@ def check_joints(f, c):
     for j in r["joints"]:
         if "npu_flash_end" not in j[0]: c.say("joint", f"npu_strip {j[0]}", j[2],
             f"{j[2]:,} of {sum(j[1:3]) + j[4]:,} wires between {j[0].replace(' | ', ' and ')} cannot be straight, pins up to {j[3]:.3f} um beside each other",
-            "npu_strip")
+            "npu_strip", far=j[3])
     return total
 
 
@@ -433,12 +437,14 @@ def mesh_wires(f, c, tile):
 
 # ---------------------------------------------------------------- one line per layout
 SHORT = "short of room for its wires"             # the router of the flow finds no way for all of them; in brackets: tracks that the second router of the tool lacks
-def trouble(o, s, wait):
+REFUSED = "refused, to be laid out again (flow/plan/judged.md)"
+def trouble(o, s, wait, faults=()):
     """What is wrong at the stage a layout has reached: (misses its clock, other violations), both in short words. Clock: registers and pins at 0.70 V, hold in all corners.
-    wait: the entry of flow/plan/waiting.json, where the global router was asked whether the wires find room."""
-    s = s or {}; miss, other = [], []; done = o["stage"] in DONE
+    wait: the entry of flow/plan/waiting.json, where the global router was asked whether the wires find room; faults: what the judge has found in this run."""
+    s = s or {}; miss, other = [], [REFUSED] if faults else []; done = o["stage"] in DONE; ask = (wait or {}).get("sign_off_questions_before_routing") or {}
     v = [x for x in (s.get("setup_ps") or [None])[:1] + (s.get("setup_pins_ps") or [None])[:1] if x is not None]
-    if not s and o.get("setup_n"): v.append(o["setup_ps"])                  # only the report of the flow
+    if not s: v = [ask[q] for q in ("inside_ps", "pins_ps") if ask.get(q) is not None]      # the same two questions, their answers stand in the waiting list
+    if not s and not v and o.get("setup_n"): v.append(o["setup_ps"])        # only the report of the flow, with the block's own limits at its pins
     if min(v, default=0) < 0: miss.append(f"set-up {min(v):.0f} ps" + (" at its pins" if (s.get("setup_ps") or [0])[0] is not None
         and (s.get("setup_ps") or [0])[0] >= min(v) + 0.05 else ""))
     h = [x for x in s.get("hold_ps") or () if x is not None]
@@ -462,12 +468,12 @@ def lines(f, c, plans, number, joints):
     for x in c.found:
         if x["kind"] == "moved": old[x["id"].split()[1]].append(x["id"].split()[2])
     for k, o in f.stages.items():
-        r = f.real.get(k, {}); size = f.outline(k); miss, other = trouble(o, r.get("slack"), f.waiting.get(o["run"]))
+        r = f.real.get(k, {}); size = f.outline(k); miss, other = trouble(o, r.get("slack"), f.waiting.get(o["run"]), f.faults.get(o["run"], ()))
         n = {d: number[d][k] for d in number if number[d][k]}
         full = round(100 * (r["cells_um2"] + r["rams_um2"] + r["blocks_um2"]) / (r["w"] * r["h"]), 1) if r else round(100 * o["util"],
             1) if o.get("util") else None
         if old[k]: other.append(f"joined with older outlines of {', '.join(sorted(f.stages[q]['module'] for q in set(old[k])))}")
-        if k == "npu_strip" and joints and sum(joints["joints"][1:]): other.append(f"{sum(joints['joints'][1:]):,} of {sum(joints['joints']):,} wires between its blocks no longer meet")
+        if k == "npu_strip" and joints and joints["joints"][1]: other.append(f"{joints['joints'][1]:,} of {sum(joints['joints']):,} wires between its blocks no longer meet")
         used = next(((q, o_["size"]) for q, r_ in f.real.items() for m, o_ in r_.get("outlines", {}).items() if f.key[m] == k),
             None)     # the outline that the level above was joined with
         drawn = next((p for p in plans[k] if p[0] != "flow file"), None); real = size and [round(v, 3) for v in size]
@@ -502,7 +508,7 @@ def add_fits(f, blocks):
         d = b["difference"]; tight = [v for v in b["violations"] if v.startswith(SHORT)]
         b["fits"] = (["-", b["stands"] or ""] if not b["count"] else ["no", f"{d[0]:+.1f} and {d[1]:+.1f} um against the drawing"] if d
             and max(map(abs, d)) > LIMIT["outline"][0]
-                     else ["open", "trial only"] if b["stage"] == "none" else ["open", SHORT] if tight else ["open", change[b["key"]]] if b["key"] in change
+                     else ["open", "trial only"] if b["stage"] == "none" else ["open", REFUSED] if REFUSED in b["violations"] else ["open", SHORT] if tight else ["open", change[b["key"]]] if b["key"] in change
                      else ["yes", ""])
     return blocks
 

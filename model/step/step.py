@@ -18,7 +18,7 @@ LARGEST = {1: 0.0, 2: 0.564, 3: 0.846, 4: 1.029, 5: 1.163, 6: 1.267, 7: 1.352, 8
 Layer = namedtuple("Layer", "kinds gap ring read us")                   # layers up to these experts, us before them, bytes in the ring by then, us of the flash, us in all
 TOKENS, STORE, REQUESTS = 2048, 131072, 64          # tokens in a step; words of 128 activations of 4 bits in the store of a stack; requests of half a die
 # settings that change no record between two layers of experts: steps that differ only in them share their chains
-ASIDE = dict(pins=0, ring=0.0, slots=0, planes=0, tr=0.0, link=0.0, cool=0.0, high=0, block=0, reads=0.0, program=0.0, erase=0.0, units=0, erases=0, cycles=0.0, plan="",
+ASIDE = dict(pins=0, ring=0.0, slots=0, planes=0, tr=0.0, link=0.0, cool=0.0, high=0, block=0, reads=0.0, program=0.0, erase=0.0, units=0, erases=0, cycles=0.0, plan="", aside=0,
              fp4=0, store=0.0, control=0.0, waves=0, shares=(), overlap=False)
 CHAINS = {}
 
@@ -93,17 +93,38 @@ class Experts:
         s.results = tok * step.sums / p.groups / 32 * ns                # sums leave a group at 32 bytes per cycle
         s.b_rate = 224 / ns * step.channels                             # HBM to tile B: 224 bytes per cycle and channel
         s.slow = max(1 / s.b_rate, 1 / step.rd)                         # us per byte that tile B takes out of the ring
+        s.one = s.fresh / max(per_group - p.pins, 1)
+        s.first, s.second = (2 / 3, 1 / 3) if e.get("gated", True) else (0.5, 0.5)
+        s.has_two = (per_group - p.pins) >= 2
         s.beside, s.data = step.chain(kind, 1, q, False).beside()
         s.rings = s.sizes()
 
+    def _late(s, ring):
+        """Expected late second-part bytes and stream stall (us) when the gap ends with `ring` bytes staged."""
+        t = s.step
+        if s.one <= 0:
+            return 0.0 * ring, 0.0 * ring
+        p1 = s.second * s.one
+        p2 = 0.6 * s.second * s.one if s.has_two else 0.0
+        w1 = np.clip(ring / (s.first * s.one), 0.0, 1.0)
+        w2 = np.clip((ring - s.first * s.one) / (s.first * s.one), 0.0, 1.0) if s.has_two else 0.0
+        room1 = min(p1, (0.5 * s.first * s.one) / t.stream / s.slow)
+        room2 = min(p2, (s.first * s.one) / t.stream / s.slow)
+        turn = 1 / t.rd + 1 / t.wr
+        late = w1 * p1 + w2 * p2
+        stall = (w1 * max(0.0, room1 / min(t.stream, t.wr) + (p1 - room1) * turn - p1 / t.stream) +
+                 w2 * max(0.0, room2 / min(t.stream, t.wr) + (p2 - room2) * turn - p2 / t.stream))
+        return late, stall
+
     def sizes(s):
         """Sizes of the ring that can be best: so large that the rest of the stream takes as long as the slowest of the other parts, or all that has a place."""
-        t, stay, out = s.step, s.all - s.fresh, {s.most}
+        t, stay, out = s.step, s.all - s.fresh, {0.0, s.most}
+        late, stall = map(float, s._late(s.most))
         for more, again, rate in s.ways:
             fixed = max((1 + again) * s.all / rate, s.network, s.beside + 2.5 * t.latency)
-            b = stay + again * s.all
-            x = min(s.fresh - t.stream * fixed, *((s.read - c) / (a + 1 / t.stream) for a, c in
-                    ((1 / s.b_rate, b / s.b_rate), (1 / t.rd, (b + s.data) / t.rd + more * s.fresh / t.wr + s.sums))))
+            b = stay + again * s.all + late
+            x = min(s.fresh - t.stream * (fixed - stall), *((s.read + stall - c) / (a + 1 / t.stream) for a, c in
+                    ((1 / s.b_rate, b / s.b_rate), (1 / t.rd, (b + s.data) / t.rd + (more * s.fresh + late) / t.wr + s.sums))))
             out |= {min(s.most, max(0.0, x)), min(s.most, max(0.0, x), s.places / t.stream / s.slow)}
         return sorted(out)
 
@@ -111,11 +132,12 @@ class Experts:
         """us of the layer, and of HBM's time after the gap, for arrays of gaps and of bytes in the ring. work: us of the gap in which the flash programs."""
         t, stay, best = s.step, s.all - s.fresh, None
         ring = np.minimum(ring, np.maximum(0.0, gap - work) * t.stream)
-        rest = (s.fresh - ring) / t.stream                              # the stream waits if the places of older parts become free too slowly
+        late, stall = s._late(ring)
+        rest = (s.fresh - ring) / t.stream + stall                      # the stream waits if the places of older parts become free too slowly
         rest = np.maximum(rest, np.minimum(ring * s.slow + rest - s.places / t.stream, (s.fresh - s.places) * s.slow))
         for more, again, rate in s.ways:
-            b = ring + stay + again * s.all
-            hbm = (b + s.data) / t.rd + more * s.fresh / t.wr + s.sums
+            b = ring + late + stay + again * s.all
+            hbm = (b + s.data) / t.rd + (more * s.fresh + late) / t.wr + s.sums
             left = np.maximum(np.maximum(rest, b / s.b_rate), np.maximum(hbm, max((1 + again) * s.all / rate, s.network)))
             best = (left, hbm) if best is None else (np.minimum(best[0], left), np.where(left < best[0], hbm, best[1]))
         return np.maximum(np.maximum(work + s.read, s.results), gap + np.maximum(best[0], s.beside + 2.5 * t.latency)), best[1]
@@ -355,7 +377,7 @@ class Step:
 def spread(m, ctx, n, p, skew=0.0):
     """The step if every layer leaves out as many planes as the writes of the flash need: the smallest group that is enough, and its size."""
     for aside in (*range(2, 17, 2), *range(20, p.planes // 2 + 1, 4)):
-        s = Step(m, ctx, n, replace(p, planes=p.planes - aside, plan=""), skew)
+        s = Step(m, ctx, n, replace(p, aside=aside, plan="spread"), skew)
         r = s.best()
         if flash.busy(p, *s.flash_work()) <= 0.9 * aside * r["us"]:
             break

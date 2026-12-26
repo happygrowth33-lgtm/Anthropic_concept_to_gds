@@ -4,7 +4,7 @@
   "run": "hbf_route_asap7_900_cg_hard",
   "block": "hbf_route",
   "part": "base die, channel",
-  "stage": "clock tree",
+  "stage": "accepted",
   "cells": 72683,
   "memories": 0,
   "blocks_inside": null,
@@ -58,7 +58,7 @@
     "worst_ps": 391
    }
   },
-  "lacks": "routing, checks. Its 19 tests have passed on this very netlist",
+  "lacks": "nothing: accepted on 26 December, 14:42 UTC",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -86,9 +86,9 @@
    "hbf_base_die_ch"
   ],
   "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 80,
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
   "chance_counts": "as it is",
   "why": "132 ps in hand inside, 168 at the pins, no slow edge. There is room for the wires (29 % of the tracks, none left over after one round).",
   "next": [
@@ -356,7 +356,7 @@
     "worst_ps": 432
    }
   },
-  "lacks": "cause of 153 open places and of 19 functions that differ from the RTL, one slow edge, voltage drop, rule check",
+  "lacks": "cause of 153 open places, 13 slow edges (worst 12 % over the limit), voltage drop, rule check. Its circuit is right: 73,286 functions equal with the repaired proof script (26 December, 12:53 UTC)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -399,7 +399,7 @@
   "run": "attn_spine_asap7_1000_cg",
   "block": "attn_spine",
   "part": "NPU, attention tile",
-  "stage": "routed",
+  "stage": "accepted",
   "cells": 8249,
   "memories": 0,
   "blocks_inside": null,
@@ -441,7 +441,7 @@
     "worst_ps": 32
    }
   },
-  "lacks": "only the reading test (never run); routed and six checks passed on 26 December, 10:57 UTC",
+  "lacks": "nothing: accepted on 26 December, 14:02 UTC, every check repeated",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -469,9 +469,9 @@
    "attn_tile"
   ],
   "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 85,
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
   "chance_counts": "as it is",
   "why": "Wires and a few registers, four processor minutes of routing. An older version was routed without a violation.",
   "next": [
@@ -592,7 +592,7 @@
   "run": "attn_turn_asap7_1000_cg",
   "block": "attn_turn",
   "part": "NPU, attention tile",
-  "stage": "routed",
+  "stage": "accepted",
   "cells": 7765,
   "memories": 0,
   "blocks_inside": null,
@@ -646,7 +646,7 @@
     "worst_ps": 44
    }
   },
-  "lacks": "only the reading test (never run); routed and six checks passed on 26 December, 11:31 UTC",
+  "lacks": "nothing: accepted on 26 December, 14:02 UTC, as attn_turn_asap7_1000_cg_e1, after a repair of its supply grid",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -676,9 +676,9 @@
   "needs_first": [
    "one number in flow/attn_turn.sdc"
   ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": 75,
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
   "chance_counts": "after the change named in needs_first",
   "why": "1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from \"set_max_delay 320\". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database). There is room for the wires (17 % of the tracks, none left over after one round).",
   "next": [
@@ -993,7 +993,7 @@
   "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The third forecast that could be tested: 8 ps in hand before the routing, chance 30 %, 'more likely no than yes'; it came out with 2.6 ps in hand, 1,003 MHz typical and 658 slow, no routing violation, one slow edge 4 % over the limit. flow/plan/judged.md has no line for it, for the same reason as for attn_head: its archive lacks the file state.",
+  "why": "The third forecast that could be tested: 8 ps in hand before the routing, chance 30 %, 'more likely no than yes'; it came out with 2.6 ps in hand, 1,003 MHz typical and 658 slow, no routing violation, one slow edge 4 % over the limit. Its archive lacks the file state, and the judge leaves such runs out; its line in flow/plan/judged.md came with commit 8c156e3, like that of attn_head.",
   "next": [
    "unpack norm_rope_unit_asap7_1000_cg",
    "go norm_rope_unit_asap7_1000_cg",
@@ -1320,7 +1320,7 @@
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). The router of the flow probably finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 675 tracks of wire too many, the most of the five. Its circuit gets ports for the DMA, so wait with it.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). The router of the flow probably finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 675 tracks of wire too many, the most of the five. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "unpack npu_edge_a_asap7_1000_cg",
    "bash flow/room.sh npu_edge_a_asap7_1000_cg 30      # decides; about 40 processor minutes. If 0 is left, go on as with the first ones and with \"ends\" (8 straps); if not:",
@@ -1557,7 +1557,7 @@
   "class_means": "cannot be routed as it is",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "84 ps in hand inside with the finished eng_reduce, 40 at the pins. The router of the flow finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 477 tracks of wire too many. Its circuit gets ports for the DMA, so wait with it.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). 84 ps in hand inside with the finished eng_reduce, 40 at the pins. The router of the flow finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 477 tracks of wire too many. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "places or height first (flow/npu_edge_b_place.txt, flow/npu_edge_b.mk), and pr_addr",
    "python3 flow/lay.py again npu_edge_b_asap7_1000_cg --src .; macro npu_edge_b_asap7_1000_cg eng_reduce_asap7_900_cg_hard; go npu_edge_b_asap7_1000_cg",
@@ -1662,7 +1662,7 @@
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "-35 ps inside and -12 at the pins with the finished swiglu_lane (949 MHz in the stored estimate), until weight_stage_ctl gives it more time. Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). -35 ps inside and -12 at the pins with the finished swiglu_lane (949 MHz in the stored estimate), until weight_stage_ctl gives it more time. Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here.",
   "next": [
    "after weight_stage_ctl:",
    "python3 flow/lay.py again npu_mid_core_asap7_1000_cg --src .; macro npu_mid_core_asap7_1000_cg weight_stage_ctl_asap7_900_cg_hard; macro npu_mid_core_asap7_1000_cg swiglu_lane_asap7_900_cg_hard; go npu_mid_core_asap7_1000_cg",
@@ -2205,7 +2205,7 @@
    "worst_ps": 147,
    "after_host_ports": null
   },
-  "lacks": "judgement together with attn_head, three slow edges (25 % over the limit), checks, reading test (never run)",
+  "lacks": "a new layout from the synthesis: all 53 result outputs of the routed one are inverted (step L of flow/npu_plan.tcl, repaired on 26 December). Then own_pins, three slow edges, checks, reading test (never run)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -2383,7 +2383,7 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). 98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
   "next": [
    "python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no \"ends\"",
    "python3 flow/lay.py wait mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; --max 90000",
@@ -2478,13 +2478,14 @@
    "npu_strip"
   ],
   "needs_first": [
-   "the final depths of the clock trees of the cores (lay/npu/joints.py plans 425 ps for all)"
+   "the new layouts of mac_tile_fp4_core, npu_edge_a, npu_edge_b and npu_mid_core",
+   "the depths of all clock trees, measured on them (lay/npu/joints.py has those of the layouts stored on 26 December)"
   ],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 80,
-  "chance_counts": "as it is",
-  "why": "Wires and clock buffers; an older version was routed without a violation. There is room for the wires (0 % of the tracks, none left over after one round). It would pass today, but it has to be laid out again when a core ends up deeper than planned, so it is the last of the cores.",
+  "class": "W",
+  "class_means": "waits for its parts",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Wires and clock buffers; an older version was routed without a violation. Do not route the stored one: 36 of its 42 pins move with the repaired joints. It is the last of the cores.",
   "next": [
    "the depths of the finished cores into lay/npu/joints.py (needs lay/npu/strip.json and lay/npu/try/, which are not in the repository)",
    "python3 flow/lay.py again npu_spine_asap7_1000_cg --src .; go npu_spine_asap7_1000_cg",
@@ -3002,7 +3003,7 @@
     "worst_ps": 324
    }
   },
-  "lacks": "nothing: accepted at 10:13 UTC (b243d4a)",
+  "lacks": "nothing: accepted at 10:13 UTC (b243d4a), its checks repeated here from the archive. With eight result ports it will be laid out once more",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -3019,7 +3020,7 @@
   "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The second forecast that could be tested: 53 ps in hand before the routing, a loss of 10 to 13 in the middle, chance 70 %; signed off 39 ps, 1,041 MHz. Voltage drop 10 mV calculated from the gap above its last strap, 11.0 on VDD measured. Laid out with the two result exits of today: with eight (NR=16) it has to be laid out again. flow/plan/judged.md has no line for it, because its archive lacks the file state and the judge leaves such runs out; with the file it says accepted (tried in a copy).",
+  "why": "The second forecast that could be tested: 53 ps in hand before the routing, a loss of 10 to 13 in the middle, chance 70 %; signed off 39 ps, 1,041 MHz. Voltage drop 10 mV calculated for the rows above its last strap; measured there 3.3 mV on VDD and 3.9 on VSS. Its worst places, 11.0 and 9.8 mV, stand in the channels between the memories, at clock buffers in short rows that get their current from one end only. Laid out with the two result exits of today: with eight (NR=16) it has to be laid out again. Its archive lacks the file state, and the judge leaves such runs out; with that file added it writes the line that stands in flow/plan/judged.md since 8c156e3. With 30 fF at every output 296 of 1,459 edges take longer than the 320 ps of the library (275 of them forecast), with the loads that they have in the tile none at the edge that touches attn_turn, 223 at the tile's own pins on its right side.",
   "next": []
  }
 ]

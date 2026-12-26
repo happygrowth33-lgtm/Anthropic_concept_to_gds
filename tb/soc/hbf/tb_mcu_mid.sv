@@ -242,11 +242,12 @@ module tb_mcu_mid
     logic        look = 0;
     bit          tidy = 0;                              // no writes of the core into its image for a while
     bit          write_now = 0;                         // but one now
+    bit          blind = 0;                             // the debugger is writing: the image may change for a moment
     logic [AW-1:0] look_a;
     always @(posedge clk) begin
         look   <= c_ce && !c_we && core_rst_n;
         look_a <= c_a;
-        if (!core_rst_n) begin known <= '0; look <= 0; end
+        if (!core_rst_n || blind) begin known <= '0; look <= 0; end
         else if (look) begin
             n_img++;
             if (known[look_a] && seen[look_a] != c_q && since_dip > 7) bad($sformatf("I4: word %0d of the image has changed from %h to %h while the core runs", look_a, seen[look_a], c_q));
@@ -265,8 +266,10 @@ module tb_mcu_mid
     int         since_dip = 1000;                       // cycles since the supplies went: until the core stands still it may read what it likes
     int         lift_max = 0;                           // the largest value that the program can have added since it was stopped
     int         ts_max = 0;
-    logic [7:0] ts_seen [NTS];
-    int         ts_old [NTS];
+    int         cyc = 0;
+    logic [8:0] ts_was [NTS];                           // sensors: in the last cycle, and what they have shown before with the cycle in which that ended
+    int         ts_v [NTS][8], ts_end [NTS][8];
+    initial for (int i = 0; i < NTS; i++) begin ts_was[i] = '0; for (int k = 0; k < 8; k++) begin ts_v[i][k] = 0; ts_end[i][k] = -1000000; end end
     always @(negedge vdd_ok or negedge por_n) since_dip = 0;
     always @(posedge clk) begin
         ready_q <= ready;
@@ -275,10 +278,14 @@ module tb_mcu_mid
         else if (core_rst_n) started <= 1;
         // sensors: the largest value of the last four rounds of 8 cycles per sensor; a value that has just changed may need that long to get to the end
         ts_max = 0;
+        cyc++;
         for (int i = 0; i < NTS; i++) begin
-            if (ts[i][8]) begin ts_seen[i] = ts[i][7:0] > ts_seen[i] || ts_old[i] > OLD ? ts[i][7:0] : ts_seen[i]; ts_old[i] = ts[i][7:0] >= ts_seen[i] ? 0 : ts_old[i] + 1; end
-            else ts_old[i]++;
-            if (ts_old[i] <= OLD && ts_seen[i] > ts_max) ts_max = ts_seen[i];
+            if (ts[i][8:0] !== ts_was[i]) begin
+                for (int k = 7; k > 0; k--) begin ts_v[i][k] = ts_v[i][k-1]; ts_end[i][k] = ts_end[i][k-1]; end
+                ts_v[i][0] = ts_was[i][8] ? int'(ts_was[i][7:0]) : 0; ts_end[i][0] = cyc; ts_was[i] = ts[i][8:0];
+            end
+            if (ts[i][8] && int'(ts[i][7:0]) > ts_max) ts_max = int'(ts[i][7:0]);
+            for (int k = 0; k < 8; k++) if (cyc - ts_end[i][k] <= OLD && ts_v[i][k] > ts_max) ts_max = ts_v[i][k];
         end
     end
     // Both edges: what goes to the channels changes with the falling one
@@ -304,7 +311,7 @@ module tb_mcu_mid
     end
     // I6
     always @(posedge clk) if (por_n && since_dip > 7 && one_in(50)) begin
-        for (int b = 0; b < 2; b++) if (dut.fwr[4 + b] && !whole(b)) bad($sformatf("I6: image %0d is called good and is not", b));
+        for (int b = 0; b < 2; b++) if (!blind && dut.fwr[4 + b] && !whole(b)) bad($sformatf("I6: image %0d is called good and is not", b));
     end
 
     // ------------------------------------------------------------ sensors: each value stands for more than 64 cycles, turns bit 9
@@ -315,7 +322,7 @@ module tb_mcu_mid
     always @(posedge clk) now <= now + 1;
     for (genvar i = 0; i < NTS; i++) begin : sensor
         initial begin
-            last_turn[i] = 0; ts_seen[i] = 0; ts_old[i] = 1000;
+            last_turn[i] = 0;
             forever begin
                 #(rnd(200, 1400) * 2 * half + rnd(0, 9999));
                 if (ts[i][8] && !mute[i]) begin
@@ -390,7 +397,7 @@ module tb_mcu_mid
     // ------------------------------------------------------------ download
     task automatic make(output int n);
         n = one_in(6) ? WORDS : one_in(6) ? 8 : rnd(8, WORDS);
-        for (int i = 0; i < WORDS; i++) w[i] = $urandom();
+        for (int i = 0; i < WORDS; i++) case (rnd(0, 7)) 0: w[i] = 32'h5555_5555; 1: w[i] = 32'hAAAA_AAAA; 2: w[i] = 0; 3: w[i] = '1; default: w[i] = $urandom(); endcase
         w[0] = MAGIC;
         w[1] = 4 * n;
         w[n-1] = crc(w, n - 1);
@@ -409,6 +416,16 @@ module tb_mcu_mid
         n_good++;
         if (!core_rst_n) swap();
     endtask
+    task automatic op_head();                           // every bit of the first two words of an image counts: magic word, length
+        for (int b = 0; b < 64; b++) begin
+            for (int i = 0; i < 8; i++) w[i] = $urandom();
+            w[0] = MAGIC; w[1] = 32;
+            w[b/32][b%32] ^= 1;
+            w[7] = crc(w, 7);
+            m_good[1 - m_act] = 0; m_next = m_act;
+            hwr(H_FWS, 32); send(0, 8); hwr(H_FWC, 0); result(b < 32 ? 11 : 12, 8, $sformatf("bit %0d of word %0d is wrong", b % 32, b / 32)); n_bad++;
+        end
+    endtask
     task automatic download(int kind);
         int n, i, j; logic [31:0] q, x; bit again = 0;
         make(n);
@@ -425,8 +442,7 @@ module tb_mcu_mid
                 hwr(H_FWS, 4 * n); send(0, n); hwr(H_FWC, 0); result(i == 0 ? 11 : i == 1 ? 12 : 13, n, $sformatf("one bit of word %0d", i)); n_bad++;
             end
             4: begin                                    // two words changed places
-                i = rnd(2, n - 1); j = rnd(2, n - 1);
-                if (w[i] == w[j]) return;
+                do begin i = rnd(2, n - 1); j = rnd(2, n - 1); end while (w[i] == w[j]);
                 x = w[i]; w[i] = w[j]; w[j] = x;
                 hwr(H_FWS, 4 * n); send(0, n); hwr(H_FWC, 0); result(13, n, "two words changed"); n_bad++;
             end
@@ -633,8 +649,10 @@ module tb_mcu_mid
             m_bites = 0; m_tries = 1;                   // what the image has said about itself stands as long as it is the same one
             repeat (rnd(1, 5)) begin
                 how = rnd(0, 2);
+                pwr(24'h038, $urandom() | 1); pwr(24'h00C, 32'h3F);
                 start_again(how);
                 settle(6);
+                pwant("mask of the interrupts after a start", 24'h038, 0); pwant("causes that reach the core after a start", 24'h00C, 0);
                 hrd(H_STS, q);
                 want($sformatf("H_STS after way %0d", how), {16'd0, q[15:12], q[11:8], 1'b0, q[6], 1'b0, 1'b0, q[3:0]},
                      {16'd0, 4'(m_bites), 4'(m_tries), 1'b0, m_sure, 2'b00, 2'(how == 0 ? 1 : how == 1 ? 2 : 3), 1'(how == 1), 1'b1});
@@ -656,8 +674,10 @@ module tb_mcu_mid
     endtask
 
     // ------------------------------------------------------------ words between host and program
+    int n_cmd = 0;                                      // the last four bits of the command: all of them in their turn
     task automatic op_words();
         logic [31:0] q, x, y; int n;
+        logic [31:0] keep [WORDS];
         if (!m_go || !core_rst_n) begin                 // held: what the program has not said reads as 0
             return;
         end
@@ -665,7 +685,14 @@ module tb_mcu_mid
         tidy = 1; settle(4);                            // cause 4 and 5: a download has ended, the program has written into its image
         pwr(24'h070, 1); pwr(24'h044, 7); prd(24'h008, q); want("causes 4 and 5, cleared", {30'd0, q[5:4]}, 0);
         x = one_in(2) ? 0 : 4 * WORDS + 4; hwr(H_FWS, x); prd(24'h008, q); want("cause 4 after a download", {30'd0, q[5:4]}, 1);
+        blind = m_strap[2]; keep = mem[m_act];
         write_now = 1; settle(5);
+        if (blind) begin                                // FW_DBG: this one write has come through. The old word is put back
+            n = 0;
+            for (int i = 0; i < WORDS; i++) begin n += int'(mem[m_act][i] != keep[i]); mem[m_act][i] <= keep[i]; end
+            want("words that the debugger has changed", n, 1);
+            settle(3); blind = 0;
+        end
         if (core_rst_n) begin
             prd(24'h044, q); want("a write into the image", {29'd0, q[2:0]}, m_strap[2] ? 0 : 4);
             prd(24'h008, q); want("cause 5 with it", {31'd0, q[5]}, {31'd0, !m_strap[2]});
@@ -675,7 +702,8 @@ module tb_mcu_mid
             x = $urandom(); n = rnd(0, 15);
             pwr(24'h100 + 4 * (16 + n), x); hrd(5'(16 + n), q); want($sformatf("word %0d of the program", n), q, x);
         end
-        x = $urandom(); y = $urandom();
+        for (int i = 0; i < 4; i++) begin
+        x = $urandom(); y = {28'($urandom()), 4'(n_cmd)}; n_cmd++;
         hwr(H_ARG, x); hwr(H_CMD, y);
         settle(3);
         prd(24'h008, q); want("cause 0 with a command", {31'd0, q[0]}, 1);
@@ -685,6 +713,7 @@ module tb_mcu_mid
         pwr(24'h100 + 4 * H_DATA, x); pwr(24'h100 + 4 * H_ANS, 32'hABCD_0000 | y);
         hrd(H_ANS, q); want("answer", q, {16'd0, y[15:0]}); hrd(H_DATA, q); want("data of the answer", q, x);
         prd(24'h008, q); want("cause 0 after the answer", {31'd0, q[0]}, 0);
+        end
         n = rnd(0, 7);                                  // the host writes where it cannot
         case (n) 0: hwr(H_STS, x); 1: hwr(H_ANS, x); 2: hwr(H_DATA, ~x); 3: hwr(H_FWR, x); default: hwr(5'(16 + n), x); endcase
         hrd(H_DATA, q); want("data after a write of the host", q, x);
@@ -743,7 +772,7 @@ module tb_mcu_mid
         // interrupts: a level that stands for a while and falls again must not be lost
         x = NCH'($urandom()) & ch_on & ~l_irq;
         l_irq = l_irq | x;
-        settle(260);
+        fork settle(260); repeat (60) prd(24'h000, q); join     // the rise comes in the middle of accesses
         prd(24'h030, q); want("level of the interrupts", q, 32'(l_irq & ch_on));
         l_irq = l_irq & ~x;
         settle(260);
@@ -769,12 +798,14 @@ module tb_mcu_mid
 
     // ------------------------------------------------------------ heat
     task automatic op_heat();
-        logic [31:0] q, x; int top, k, own; logic [NTS-1:0] valid;
+        logic [31:0] q, x; int top, k, own; logic [NTS-1:0] valid; bit cold;
         n_heat++;
+        cold = n_heat % 3 == 0;                         // then a small word of the program is the largest one
         hold = 1;
         valid = one_in(4) ? '0 : NTS'($urandom());
-        for (int i = 0; i < NTS; i++) begin ts[i] = {!ts[i][9], valid[i], 8'(rnd(0, 190))}; last_turn[i] = now; end
-        tj = 8'(rnd(0, 190));
+        if (n_heat % 3 == 1) valid[NTS-1] = 1;          // then the last core die is the hottest one
+        for (int i = 0; i < NTS; i++) begin ts[i] = {!ts[i][9], valid[i], 8'(cold ? rnd(0, 20) : n_heat % 3 == 1 ? (i == NTS - 1 ? 191 : rnd(0, 100)) : rnd(0, 190))}; last_turn[i] = now; end
+        tj = 8'(rnd(0, cold ? 20 : 190));
         settle(OLD);
         top = 0; for (int i = 0; i < NTS; i++) if (valid[i] && ts[i][7:0] > top) top = int'(ts[i][7:0]);
         want("what the channels see", 32'(tj_aon), int'(tj) > top ? (int'(tj) > lift_max ? int'(tj) : lift_max) : top > lift_max ? top : lift_max);
@@ -784,7 +815,7 @@ module tb_mcu_mid
             if (top != 0 && (!valid[q[19:16]] || int'(ts[q[19:16]][7:0]) != top)) bad("the number of the hottest core die is wrong");
             k = rnd(0, NTS - 1); prd(24'h080 + 4 * k, q); want("sensor", {23'd0, q[8:0]}, {23'd0, ts[k][8:0]});
             // the program adds something: only with the key
-            own = rnd(0, 200);
+            own = cold ? rnd(25, 49) : rnd(0, 200);
             pwr(24'h054, own); settle(3); want("lift without the key", 32'(tj_aon), int'(tj) > top ? (int'(tj) > lift_max ? int'(tj) : lift_max) : top > lift_max ? top : lift_max);
             if (own > lift_max) lift_max = own;
             pwr(24'h054, 32'h4845_0000 | own); settle(3); lift_max = own;
@@ -935,6 +966,11 @@ module tb_mcu_mid
                 "silent":   op_silent();
                 default:    if (one_in(4)) power_loss(); else op_dip();
             endcase
+        end
+        if (only == "") begin                           // once in every run, whatever the dice say
+            at_op = "head"; op_head();
+            if (!m_go) op_start();
+            at_op = "silent"; op_silent();
         end
         $display("%0d operations: %0d good downloads, %0d refused; %0d starts of the core, %0d resets or losses of power; %0d accesses to channels, %0d writes, %0d refused writes", ops, n_good, n_bad,
                  n_starts, n_reset, n_frames, n_wr, n_deny);

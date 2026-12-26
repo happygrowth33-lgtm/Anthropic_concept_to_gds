@@ -16,7 +16,7 @@ module soc_sync_ff (
     // Simulation: a bit that changed less than 100 ps before the edge is seen at once or a cycle later, by chance. Older changes are always
     // seen: a register that has had its set-up time does not miss a bit, and the start of ss_port counts on that.
     realtime t_d;
-    always @(d) t_d = $realtime;
+    always @(posedge d or negedge d) t_d = $realtime;                   // not @(d): the body does not read d, so the simulator would run it once
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) {q, meta} <= 2'b00;
         else begin

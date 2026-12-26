@@ -28,10 +28,13 @@ module tb_dma_regs #(
     logic [3:0]  ph_s;
     logic        m_was = 1'b0;
     int          e_bus = 0;
+    longint      e_bus_t = 0;                    // when, for the message
+    logic        a_armed = 1'b0;                 // a clock edge has seen the reset: before it the registers hold anything
     always @(posedge a_clk) begin
         if (v && rdy) begin v <= 1'b0; m_rdata <= rd; m_done <= !m_done; end
         else if (!v && m_go != m_was && a_rst_n) begin v <= 1'b1; m_was <= m_go; end
-        if (rdy && !v) e_bus++;
+        if (!a_rst_n) a_armed <= 1'b1;
+        if (a_armed && rdy && !v) begin e_bus++; e_bus_t = $time; end
     end
     reg_cdc u_cdc (.a_clk, .a_rst_n, .a_valid(v), .a_ready(rdy), .a_write(m_we), .a_addr(v ? m_addr : 24'($urandom)), .a_wdata(v ? m_wdata : $urandom), .a_strb(m_strb), .a_rdata(rd),
         .b_clk, .b_rst_n, .b_valid(ph_v), .b_ready(ph_rdy), .b_write(ph_we), .b_addr(ph_a), .b_wdata(ph_d), .b_strb(ph_s), .b_rdata(ph_q));

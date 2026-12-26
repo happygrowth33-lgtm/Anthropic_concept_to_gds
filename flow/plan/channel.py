@@ -49,7 +49,7 @@ FDI = ("pl_valid pl_flit_cancel pl_trdy pl_stallreq pl_state_sts pl_inband_pres 
 RDI = ("r_lp_valid r_lp_irdy r_pl_trdy r_pl_valid r_pl_error r_lp_state_req r_pl_state_sts r_pl_stallreq r_lp_stallack r_pl_inband_pres "
        "r_pl_clk_req r_lp_clk_ack r_lp_wake_req r_pl_wake_ack r_lp_linkerror r_pl_trainerror")
 BLK_MGT = "cfg_wls cfg_keep cfg_rd_limit cfg_lost_limit ad_a ad_b ad_busy ad_done ad_dop ad_left ad_op ad_ready ad_status {} ad_valid ad_zones bm_* bq_* lv_* st_avg st_bad st_pec_max st_pec_sum st_retired st_spare_min"
-own = lambda b: [(w[0], w[1], float(w[2]), float(w[3]), " ".join(w[4:])) for l in open(f"{HERE}/../flow/pins/{b}.txt") for w in [l.split("#")[0].split()] if w]
+own = lambda b: [(w[0], w[1], float(w[2]), float(w[3]), " ".join(w[4:])) for l in open(f"{HERE}/../pins/{b}.txt") for w in [l.split("#")[0].split()] if w]
 P = {                                               # own(): the engineer of the block has fixed the order inside the windows
     "ucie_adapter_wrap": own("ucie_adapter_wrap"),
     "hbf_link_dev": [
@@ -76,11 +76,11 @@ P = {                                               # own(): the engineer of the
         ("top",    "M5", 1.464, 205.864, pair("r_", 0, 1024)),
         ("top",    "M5", 206.864, 229.864, RDI),
         ("top",    "M5", 230.864, 435.664, pair("r_", 1024, 2048))] +
-             [r[:4] + (r[4].replace(" cold run", " cold lived run").replace("tables_ok cattrip", "tables_ok awake cattrip"),) for r in own("../../plan/pins/strip_exact")[3:]],   # two levels came later
+             [r[:4] + (r[4].replace(" cold run", " cold lived run").replace("tables_ok cattrip", "tables_ok awake cattrip"),) for r in own("../plan/pins/strip_exact")[3:]],   # two levels came later
 }
 # number of pins of every window: from the ports of the parts (chan/boxes.sh writes them); names as in flow/pins_window.tcl
 INST = dict(ucie_adapter_wrap="u_adapter", hbf_link_dev="u_link", hbf_route="u_route", hbf_rd_core="u_rd", hbf_wr_ctl="u_ctl", hbf_mgt="u_mgt", hbf_blk="u_blk", hbf_boot="u_boot", hbf_dat="u_dat")
-PORTS = {m: {k: v[1] for k, v in q.items()} for q0 in json.load(open(f"{HERE}/../chan/b1/ports.json")).values() for c, q in q0.items()
+PORTS = {m: {k: v[1] for k, v in q.items()} for q0 in json.load(open(f"{HERE}/../../lay/chan/b1/ports.json")).values() for c, q in q0.items()
          for m in [n for n, i in INST.items() if i == c] if m}
 def expand(b, names):
     """The pins that a list of ports stands for, in its order (as pw_ports of flow/pins_window.tcl)."""
@@ -218,7 +218,7 @@ if __name__ == "__main__":
         with open(f"{HERE}/pins/{b}.txt", "w") as f:
             f.write(f"# windows of {b} in the floor plan of the strip, format of flow/pins_window.tcl; edge layer from to ports (um from the lower left corner)\n")
             for e, l, a, c, names in rows: f.write(f"{e:6s} {l} {a:9.3f} {c:9.3f}  {names}\n")
-    flow = f"{HERE}/../flow"                        # the same for the layout of the strip
+    flow = f"{HERE}/.."                        # the same for the layout of the strip
     with open(f"{flow}/pins/hbf_base_die_ch.txt", "w") as f:
         f.write("# made by lay/plan/channel.py; format of pins_window.tcl\n" + "".join(f"{e:6s} {l} {a:9.3f} {c:9.3f}  {names}\n" for e, l, a, c, names in P["strip"]))
     with open(f"{flow}/hbf_base_die_ch_place.txt", "w") as f:

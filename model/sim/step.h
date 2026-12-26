@@ -60,7 +60,7 @@ struct Package {
                 if ((int)x.of[e].size() > 16 * c.rows) { fprintf(stderr, "more than 16 lots for an expert\n"); exit(1); }
             }
             for (int t = 0; t < tokens; t++) y.open += x.left[t] > 0;
-            st[s].go[L & 7] = INF, st[s].down[L & 7].assign(n * 16, INF);
+            st[s].go[L & 7] = INF, st[s].down[L & 7].assign(n * 16, INF), st[s].clear(L & 7, c);
         }
     }
 
@@ -68,7 +68,7 @@ struct Package {
         rng.seed(seed * 7919 + 17), ch.rng.seed(seed * 104729 + 5);
         layers = (int)order.size();
         st.assign(ns, Stack()), u.assign(ns * PORTS, Unit());
-        for (int i = 0; i < 8; i++) { li[i].assign(ns, Lists()), la[i].assign(ns, Lay()); for (auto &s : st) s.go[i] = INF, s.ntok[i].assign(c.ne, 0), s.down[i].assign(c.ne * 16, INF); }
+        for (int i = 0; i < 8; i++) { li[i].assign(ns, Lists()), la[i].assign(ns, Lay()); for (auto &s : st) s.go[i] = INF, s.ntok[i].assign(c.ne, 0), s.down[i].assign(c.ne * 16, INF), s.clear(i, c); }
         for (int L = 0; L < min(layers, 5); L++) draw(L);
         for (int i = 0; i < ns * PORTS; i++) u[i].init(&c, &st[i / PORTS], i / PORTS, i % PORTS, seed, layers);
         ch.u = &u, ch.c = &c, ch.init();
@@ -82,11 +82,12 @@ struct Package {
         int i = q.e * 16 + q.lot;
         if (q.kind == 0) {
             y.tg[i] = max(y.tg[i], q.t);
-            if (++y.cg[i] == PORTS) st[s].down[q.layer & 7][i] = y.tg[i] + c.gather, changed[s] = true;
+            if (++y.cg[i] == PORTS) st[s].down[q.layer & 7][i] = y.tg[i] + c.gather, st[s].back(0, q.layer & 7, i, y.tg[i] + c.gather), changed[s] = true;
             return;
         }
         y.td[i] = max(y.td[i], q.t);
         if (++y.cd[i] < PORTS) return;
+        st[s].back(1, q.layer & 7, i, y.td[i] + c.retire);
         Lists &x = li[q.layer & 7][s];
         int done = 0, terms = 0;
         const vector<int> &v = x.of[q.e];
@@ -168,7 +169,7 @@ struct Package {
         if (layers) for (int s = 0; s < ns; s++) changed[s] = true;
         for (now = 0; now < layers;) {
             bool chain_on = ch.active > 0;
-            double W = chain_on ? 100 : 400;
+            double W = chain_on || (c.makers && running) ? 100 : 400;
             for (int i = 0; i < ns * PORTS; i++) {
                 Unit &x = u[i];
                 if (changed[i / PORTS] || x.nil_waits()) x.poll(t);
@@ -200,6 +201,11 @@ struct Package {
                 ch.work();
             }
             t += W;
+            if (c.makers && running && !experts_done) for (int s = 0; s < ns; s++) {
+                uint64_t gone = ~0ull;
+                for (int p = 0; p < PORTS; p++) gone = min(gone, u[s * PORTS + p].sp);
+                if (st[s].make(c, now, gone, t)) changed[s] = true;
+            }
             if (plan) writes(t, W);
             if (running) {
                 if (!experts_done) {

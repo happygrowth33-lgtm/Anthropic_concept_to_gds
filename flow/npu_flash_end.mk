@@ -11,6 +11,9 @@ export MACRO_ROWS_HALO_X   = 0.54
 export MACRO_ROWS_HALO_Y   = 0.54
 export MACRO_PLACEMENT_TCL = /proj/flow/hbf_wr_cores_macros.tcl
 export PDN_TCL             = /proj/flow/npu_strip_pdn.tcl
+# The straps of metal 5 in this file, seen from the core area: npu_edge_pins.tcl lets pins_window.tcl count every place of them.
+export M5_OFFSET           = 1.374
+export M5_PITCH            = 4.32
 export IO_CONSTRAINTS      =
 export POST_PDN_TCL        = /proj/flow/npu_flash_end_pdn_post.tcl
 export PRE_RESIZE_TCL      = /proj/flow/split_gates.tcl

@@ -48,6 +48,8 @@ foreach m {max min} {
   say a->b $m wires [llength $worst] of [llength $wires_a] slack [format "%.0f to %.0f ps" [lindex $worst 0 0] [lindex $worst end 0]], data alone [format "%.0f to %.0f ps" [lindex $d 0] [lindex $d end]], worst: [join $names ", "]
   if {[llength $none]} { incr bad; say a->b $m NOT CHECKED $none }
 }
+# the two bits that have a meaning by themselves: the valid bit opens the clock gates of the queue, the credit goes into the ring
+foreach {p name} {lo_v "valid bit" lo_cr credit} { say a->b $name: set-up slack [format %.0f $slack(max,$p)] ps, hold slack [format %.0f $slack(min,$p)] ps }
 set eye {}; foreach w $wires_a { set p [lindex $w 0]; if {[string match "lo_d*" $p] && [info exists slack(max,$p)] && [info exists slack(min,$p)]} { lappend eye [expr {$slack(max,$p) + $slack(min,$p)}] } }
 set eye [lsort -real $eye]; say a->b set-up and hold slack of a data wire together, the least [format %.0f [lindex $eye 0]] ps, the most [format %.0f [lindex $eye end]] ps
 foreach t {a b} {

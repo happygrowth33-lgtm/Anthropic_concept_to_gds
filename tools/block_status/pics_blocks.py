@@ -31,7 +31,7 @@ def header(im, o, legend):
     c.paste(im, ((W - im.width) // 2, top)); g.rectangle([(W - im.width) // 2 - 1, top - 1, (W + im.width) // 2, top + im.height], outline=MUTED)
     if o["key"] in OTHER:
         n = FROM[o["key"]]; g.text((40, 148 + below), f"Made by another agent (commit {n}). Its wires are drawn from the file in gds/." if o["key"] in JOINTS else f"Reported by another agent (commit {n}). Only the places of its macros are in the repository."
-                                   if o["key"] in TOLD else f"Routed by another agent (commit {n}); {MENDED[o['key']]} straps of its supply grid made longer since." if o["key"] in MENDED else f"Brought to this stage by another agent (commit {n}).", font=font(18), fill=INK2)
+                                   if o["key"] in TOLD else f"Routed by another agent (commit {n}); {MENDED[o['key']]}." if o["key"] in MENDED else f"Brought to this stage by another agent (commit {n}).", font=font(18), fill=INK2)
     if legend:
         d = book.dump(o["key"]); bare = all(m[4].startswith("ram") for m in d.macros) and not len(d.kind)      # only memories to be seen
         x, y = 40, top + im.height + 28

@@ -17,7 +17,7 @@ def targets(xm, ym):
 
 @lru_cache(4096)
 def legal(kind, addr, xm, ym, far):
-    """What SEND may send (mail of the designer, 10:22, point 4; soc.md 5.3, 5.5): records to nodes that have the queue, counters and register writes to nodes that exist, 64 bytes to one port.
+    """What SEND may send (docs/design/ctl.md, SEND; soc.md 5.3, 5.5): records to nodes that have the queue, counters and register writes to nodes that exist, 64 bytes to one port.
     Records for the other die go to its controller only: nobody counts places for the rest."""
     t = targets(xm, ym)
     if not t or any(n not in NODES for n in t): return False
@@ -118,7 +118,7 @@ class PacketMap(Map):
             return
         if PKT <= a < PKT + 0x1000000:
             o = w - PKT
-            if n != 4: raise Fault()
+            if n != 4 and o < 0x800: raise Fault()                               # only the places take single bytes
             if o < 0x48: self.tx[o >> 2] = v
             elif w == XM: self.xm = v & 0x800003FF
             elif w == YM: self.ym = v & 0x1FFFF
@@ -133,7 +133,9 @@ class PacketMap(Map):
                 for i in range(16): self.tx[i] = int.from_bytes(b[4 * i:4 * i + 4], "little")
                 self.note("take")
                 return
-            elif w in self.live or w == SYNC or w == PKT + 0xCC or 0x800 <= o < 0x1000: pass
+            elif 0x800 <= o < 0x1000:
+                if (o >> 2 & 15, o >> 6 & 31) not in NODES: raise Fault()                # places of a node that does not exist: also for a write
+            elif w in self.live or w == SYNC or w == PKT + 0xCC: pass
             else:
                 self.note("packet hole")
                 raise Fault()

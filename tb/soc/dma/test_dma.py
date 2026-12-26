@@ -71,7 +71,7 @@ def one(sim, seed, params, n=40, weights=True, hard=False, windows=False, reset=
     mem.lost, mem.pfail, mem.words, mem.soft = lost, dict(pfail), dict(p.hbm), dict(soft)
     work = folder(f"{plus.pop('name', 'copies')}_{seed}")
     ref.write_test(work, p.cmds, parts, wins, lost, pfail, p.hbm, soft)
-    s = dict(seed=seed + 1, lo=ring, hi=hi, tr=tr, tprog=tprog, terase=terase, cap=cap, keep=int(keep), rows=4, **{k + str(i): v[i] for k, v in traffic.SHAPE.items() for i in range(2)})
+    s = dict(seed=seed + 1, lo=ring, hi=hi, tr=tr, tprog=tprog, terase=terase, t_prog=(tprog + tr + WAY) // 64 + 1, cap=cap, keep=int(keep), rows=4, **{k + str(i): v[i] for k, v in traffic.SHAPE.items() for i in range(2)})
     if hard:
         s |= dict(stall=int(r.choice([0, 100, 600])), wstall=int(r.choice([0, 100, 700])), retry=int(r.choice([0, 200])), cecc=int(r.choice([0, 100])), shuffle=int(r.integers(2)),
                   hstop=int(r.choice([0, 3, 10])), wstop=int(r.choice([0, 3])), full=int(r.choice([0, 0, 200])), hot=int(r.choice([0, 0, 40])), units=int(r.choice([4, 16, 64])), lat=int(r.choice([20, 100])),
@@ -94,6 +94,7 @@ def one(sim, seed, params, n=40, weights=True, hard=False, windows=False, reset=
     return bad, info
 
 
+WAY = 4000                                                 # cycles from the start of a page to its program at worst, as long as HBM takes a read after 256 cycles at the latest: measured with `way` and `rewrite`
 FAST = dict(tprog=600, terase=1500, tr=200)                # a faster flash: more happens in the same number of cycles
 
 
@@ -122,7 +123,7 @@ def first_pages(sim, name, seed, params, **plus):
     planes = 1 << pl
     for i in range(3):                                  # all planes, and the page behind each first one
         p.add(1, int(r.integers(1, 1000)) * 3 * (planes << bl) + i * (planes << bl), ring + 4096 * i, planes + int(r.integers(1, 9)), win=1)
-    t_prog, t_erase = (tprog + tr + 3000) // 64 + 1, terase // 64 + 1
+    t_prog, t_erase = (tprog + tr + WAY) // 64 + 1, terase // 64 + 1
     wins, t = [], 300
     for _ in range(60):
         long = (t_prog + t_erase + int(r.integers(30, 120))) * 64
@@ -343,6 +344,57 @@ def shares(params, defines, seeds):
     return total
 
 
+def ways(work):
+    """From the start of a page in the DMA to the begin of its program (or erase) in the flash -> [(cycles, page, win)], longest first. Pages that the flash refused and that went again count from their last start."""
+    begun, out = {}, []
+    for ln in (work / "seen.out").read_text().splitlines():
+        if ln[0] == "B":
+            _, pg, t, win = ln.split()
+            begun.setdefault(int(pg), []).append((int(t), int(win)))
+    for ln in (work / "flash.out").read_text().splitlines():
+        if ln[0] == "P":
+            pg, t0 = map(int, ln.split()[1:3])
+            t, win = max((x for x in begun.get(pg, []) if x[0] < t0), default=(t0, 0))
+            out.append((t0 - t, pg, win))
+    return sorted(out, reverse=True)
+
+
+def way(params, defines, seeds):
+    """How long a page of a window is on its way at worst, and what that costs the tiles: 512 pages in one long window, all lanes busy, while the port of HBM is as full as it can be:
+    with weights that go into the ring at the full rate of the flash, with tiles that read the ring without end, with both. The reserve in cfg_t_prog has to be longer than this way
+    (and one read of the flash). FAULT=<number>: with a planted fault of mutate.py."""
+    sim = run.build(params, defines)
+    pl, bl, ring, total = params.get("PL_LG", 5), params.get("BLK_LG", 3), 1 << params.get("HA_W", 13), 0
+    row, fault = 1 << pl + bl, int(os.environ.get("FAULT", 0))
+    for s in seeds:
+        for name, n_parts, more in (("nothing else at the port", 0, {}), ("weights into the ring at full rate", 40, dict(rows=0)), ("tiles read the ring without end", 6, dict(rows=1, lots=60)), ("both", 40, dict(rows=1, lots=3))):
+            for copy in (0, 1):
+                if not copy and not n_parts:
+                    continue
+                r, mem = rng(8000 + s, n_parts), ref.Memories(pl, bl)
+                p = traffic.Plan(r, mem, ring)
+                if copy:
+                    p.add(1, 300 * row, ring + 65536, 2 * row, win=1, gap=0)
+                parts = []
+                while len(parts) < n_parts:
+                    parts += traffic.stream(r, 4 * int(r.integers(1000)), 2, late=0.0)
+                work = folder(f"way_{s}")
+                ref.write_test(work, p.cmds, parts, [(10, 1 << 40, 1 << 40)])
+                code, text = run.simulate(sim, work, seed=s, lo=ring, hi=1 << 21, share=255, fault=fault, **more, **FAST, **{k + str(i): v[i] for k, v in traffic.SHAPE.items() for i in range(2)})
+                bad = [f"ended with {code}: " + " | ".join(text.splitlines()[-6:])] if code or "rror" in text else ref.judge(work, mem, p.cmds, [(10, 1 << 40, 1 << 40)], ring, lo=ring, hi=1 << 21)
+                total += bool(bad)
+                if bad:
+                    print(f"{name}, seed {s}: WRONG", *bad[:5], sep="\n    ", flush=True)
+                    continue
+                seen = [ln.split() for ln in (work / "seen.out").read_text().splitlines()]
+                k, v, n = (next([int(x) for x in ln[1:]] for ln in seen if ln[0] == c) for c in "KVN")
+                w = [x for x, _, _ in ways(work)]
+                end = max([int(ln[3]) for ln in seen if ln[0] == "D"], default=0)
+                print(f"{name}, {'512 pages written' if copy else 'no copy'}, seed {s}: ok  " + (f"way of a page: longest {w[0]}, middle {w[len(w) // 2]} cycles; written in {end} cycles; " if copy else "")
+                      + f"reads of the ring {k[0]}, places that a copy got while the strip wanted one {k[1]}, a read waits up to {k[2]} cycles at HBM, whole run {n[0]} cycles, words of weights {v[2]} until {v[4]}", flush=True)
+    return total
+
+
 def rewrite_one(sim, s, win, params, name=None, **more):
     """Two times 512 pages out of HBM into the blocks they came from -> what is wrong, a line about the run"""
     pl, bl, ring = params.get("PL_LG", 5), params.get("BLK_LG", 3), 1 << params.get("HA_W", 13)
@@ -374,7 +426,8 @@ def rewrite_one(sim, s, win, params, name=None, **more):
     if gone:
         bad.append(f"{len(gone)} pages were given up by the lanes, first {gone[0]}")
     ends = [int(x[3]) for x in seen if x[0] == "D"]
-    return bad, f"{row * 2} pages written until {ends[3] if len(ends) > 3 else '-'}, {v[2]} words of weights out of them until {v[4]}"
+    w = max([x for x, _, win_ in ways(work) if win_], default=0)
+    return bad, f"{row * 2} pages written until {ends[3] if len(ends) > 3 else '-'}, {v[2]} words of weights out of them until {v[4]}" + (f", longest way of a page {w} cycles" if w else "")
 
 
 def rewrite(params, defines, seeds):
@@ -392,14 +445,16 @@ def rewrite(params, defines, seeds):
 
 def join(params, defines, seeds):
     """The strip and its DMA with the real channel of the base die (rtl/hbf/hbf_channel.sv) and the model of its core dies: a small model goes from HBM into
-    the flash and is read back, as weights and by copies; then blocks are written again in windows while others are read."""
+    the flash and is read back, as weights and by copies; then blocks are written again in windows while others are read. SMALL=1: half the model, half the parts, half as much to write again."""
     sim = run.build(params, [*defines, "REAL_BASE"])
     pl, bl = params.get("PL_LG", 5), params.get("BLK_LG", 4)
     planes, row, ring, total = 1 << pl, 1 << pl + bl, 1 << params.get("HA_W", 13), 0
+    small = bool(os.environ.get("SMALL"))
+    m, per = row >> small, 4 >> small                        # pages of the model; pages for every plane that are written later
     for s in seeds:
         r = rng(4000 + s)
         tprog, terase, tr = 1500, 4000, 500
-        mem = ref.Memories(pl, bl, 8 * row)
+        mem = ref.Memories(pl, bl, 8 * row, blank=True)
         p = traffic.Plan(r, mem, ring)
         hi, back = (1 << 20) + 4096, ring + 2 * 16 * row        # words of HBM: the model and a second row; what is read back
         wins, t = [(100, 250_000, 250_000)], 250_500
@@ -407,20 +462,20 @@ def join(params, defines, seeds):
             long = int(r.choice([3000, 12_000, 30_000, 60_000]))
             wins.append((t, t + long, t + long if r.integers(4) else t + int(r.integers(1, long))))
             t += long + int(r.integers(200, 6000))
-        p.add(1, 0, ring, row, win=s % 2, gap=0)                                                # a row of blocks as one run: the small model
-        p.add(0, int(r.integers(1, row // 2)), back, row // 4 + 5, gap=0)                       # a run that begins and ends anywhere
-        its = [(int(pg), back + 16 * (row // 4 + 10 + i), 0, 0) for i, pg in enumerate(r.choice(row, 40, replace=False))]
-        g = int(r.integers(row // 4 - 8)) * 4
+        p.add(1, 0, ring, m, win=s % 2, gap=0)                                                # a row of blocks as one run: the small model
+        p.add(0, int(r.integers(1, m // 2)), back, m // 4 + 5, gap=0)                       # a run that begins and ends anywhere
+        its = [(int(pg), back + 16 * (row // 4 + 10 + i), 0, 0) for i, pg in enumerate(r.choice(m, 40, replace=False))]
+        g = int(r.integers(m // 4 - 8)) * 4
         p.add(0, items=its + [(g, back + 16 * (row // 4 + 60), 7, 1)], gap=0)                   # single pages, and groups as experts lie in HBM
-        p.add(1, items=[(row + i * planes + int(q), ring + 16 * (row + i * planes + int(q)), 0, 0) for i in range(4) for q in r.permutation(planes)], win=1, gap=0)    # four pages for every plane through a list
+        p.add(1, items=[(row + i * planes + int(q), ring + 16 * (row + i * planes + int(q)), 0, 0) for i in range(per) for q in r.permutation(planes)], win=1, gap=0)    # some pages for every plane through a list
         retry = 100 * (s % 2)
         if retry:                                                                               # with moved read levels not while the weights are read there: known fault NEW-RD-1 of the base die
-            p.add(1, row + 4 * planes, ring + 16 * (row + 4 * planes), 4 * planes, win=1, gap=0)
+            p.add(1, row + per * planes, ring + 16 * (row + per * planes), per * planes, win=1, gap=0)
         else:                                                                                   # the first pages of the model again with the same contents, while the weights are read out of these blocks
-            p.add(1, 0, ring, 4 * planes, win=1, gap=0)
-        p.add(0, 0, back + 16 * row, row, gap=0)                                                # new pages, and old ones that KEEP still shows
-        p.add(0, row, back + 32 * row, 4 * planes, gap=0)
-        parts = [(i & 1, [0, 23, 35, 58, 70, 93][i % 6], int(r.integers(2))) for i in range(60)]       # the first row as parts of experts, again and again
+            p.add(1, 0, ring, per * planes, win=1, gap=0)
+        p.add(0, 0, back + 16 * row, m, gap=0)                                                # new pages, and old ones that KEEP still shows
+        p.add(0, row, back + 32 * row, per * planes, gap=0)
+        parts = [(i & 1, [0, 23, 35, 58, 70, 93][i % (2 if small else 6)], int(r.integers(2))) for i in range(60 >> small)]       # the first row as parts of experts, again and again
         mem.words = dict(p.hbm)
         work = folder(f"join_{s}")
         ref.write_test(work, p.cmds, parts, wins, hbm=p.hbm)
@@ -448,8 +503,8 @@ def join(params, defines, seeds):
     return total
 
 
-def weights_only(sim, name, seed, parts, hard, **plus):
-    """Parts of experts without any command. -> (what is wrong, words of 256 bytes, cycles from the first to the last)"""
+def weights_only(sim, name, seed, parts, hard, notes=None, **plus):
+    """Parts of experts without any command. -> (what is wrong, words of 256 bytes, cycles from the first to the last). notes: a list that gets what LOCK has counted"""
     r = rng(77, seed)
     work = folder(f"{name}_{seed}")
     ref.write_test(work, [], traffic.stream(r, 4096, parts, late=0.6))
@@ -462,6 +517,8 @@ def weights_only(sim, name, seed, parts, hard, **plus):
     v = [int(x) for x in next(ln for ln in (work / "seen.out").read_text().splitlines() if ln[0] == "V").split()[1:]]
     bad = [f"rules {v[0]:b}, wrong words {v[1]}, pages missing {v[5]}"] if v[0] or v[1] or v[5] else []
     same = [ln for ln in text.splitlines() if ln.startswith("LOCK")]
+    if notes is not None:
+        notes += same
     return bad + ([] if same or name != "lock" else ["nothing was compared"]), v[2], v[4] - v[3] + 1
 
 
@@ -471,8 +528,9 @@ def lock(params, defines, seeds):
     total = 0
     for s in seeds:
         for hard in (0, 1):
-            bad, words, span = weights_only(sim, "lock", 2 * s + hard, 24, hard)
-            print(f"lock seed {s} hard {hard}: {'ok' if not bad else 'WRONG'}, {words} words in {span} cycles = {words * 256 / span:.1f} GB/s", *bad, sep="\n    " if bad else " ", flush=True)
+            notes = []
+            bad, words, span = weights_only(sim, "lock", 2 * s + hard, 24, hard, notes)
+            print(f"lock seed {s} hard {hard}: {'ok' if not bad else 'WRONG'}, {words} words in {span} cycles = {words * 256 / span:.1f} GB/s. {' '.join(notes)}", *bad, sep="\n    " if bad else " ", flush=True)
             total += bool(bad)
     return total
 

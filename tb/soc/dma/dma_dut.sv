@@ -164,8 +164,20 @@ module dma_dut import eng_pkg::*; #(
         for (int p = 0; p < 4; p++) if (ar_valid[p] && {ar_addr[p], ar_user[p]} !== {x_ara[p], x_aru[p]}) $fatal(1, "%0d: an address for the flash differs from the old strip", same);
         if (hw_valid && {hw_addr, hw_data} !== {1'b0, x_hwa, x_hwd}) $fatal(1, "%0d: a word for HBM differs from the old strip", same);
         if (hr_valid && hr_addr !== {1'b0, x_hra}) $fatal(1, "%0d: a read of HBM differs from the old strip", same);
+        // the other outputs of the strip, and the words that go into the tiles. The results themselves are not compared: the activations are random contents of the memories, in both others
+        if ({u_strip.up_v_o, u_strip.dn_v_o, u_strip.cm_v_o, u_strip.dl_v_o, u_strip.pw_valid, u_strip.pr_valid, u_strip.o_valid, u_strip.ev_tile, u_strip.last_o} !==
+            {x_strip.up_v_o, x_strip.dn_v_o, x_strip.cm_v_o, x_strip.dl_v_o, x_strip.pw_valid, x_strip.pr_valid, x_strip.o_valid, x_strip.ev_tile, x_strip.last_o}) $fatal(1, "%0d: an output of the strip differs from the old one", same);
+        for (int p = 0; p < 4; p++) if (u_strip.up_v_o[p] && {u_strip.up_q_o[p], u_strip.up_row_o[p], u_strip.up_addr_o[p]} !== {x_strip.up_q_o[p], x_strip.up_row_o[p], x_strip.up_addr_o[p]})
+            $fatal(1, "%0d: the name of a result differs from the old strip", same);
+        if (u_strip.cm_v_o && {u_strip.cm_op_o, u_strip.cm_d_o} !== {x_strip.cm_op_o, x_strip.cm_d_o}) $fatal(1, "%0d: a command for the next strip differs from the old one", same);
+        if (u_strip.pw_valid && u_strip.pw_addr !== x_strip.pw_addr) $fatal(1, "%0d: a place in the store differs from the old strip", same);
+        if (x_stv && u_strip.by_i !== x_strip.by_i) $fatal(1, "%0d: a word for the tiles differs from the old strip", same);
+        n_tile += int'(x_stv); n_put += int'(hw_valid && hw_ready); n_get += int'(hr_valid && hr_ready); n_store += int'(u_strip.pw_valid);
+        for (int p = 0; p < 4; p++) begin n_ask += int'(ar_valid[p] && ar_ready[p]); n_up += int'(u_strip.up_v_o[p]); end
     end
-    final $display("LOCK old and new were the same in %0d cycles", same);
+    int n_tile = 0, n_put = 0, n_get = 0, n_store = 0, n_ask = 0, n_up = 0;
+    final $display("LOCK old and new were the same in %0d cycles, with %0d words for the tiles, %0d pages asked of the flash, %0d words into and %0d out of the ring, %0d rows of results, %0d words for the store",
+        same, n_tile, n_ask, n_put, n_get, n_up, n_store);
 `endif
 `ifdef NO_PORT                                          // the strip alone, straight at the HBM port
     assign {hw_valid, hw_addr, hw_data, s_hwr} = {s_hwv, 1'b0, s_hwa, s_hwd, hw_ready};
@@ -180,6 +192,16 @@ module dma_dut import eng_pkg::*; #(
         .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs,
         .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .hd_valid, .hd_data);
     // what the strip reads out of its ring is what it has written there last, in the order of its reads, whatever the copies do at the same port
+    // begun: a page starts in the DMA; ring_rd, ring_no: reads of the ring that HBM has taken, places at the port that a copy got while the strip wanted one
+    logic          begun;
+    logic [24:0]   begun_d;                     // {win, page, lane}
+    int            ring_rd = 0, ring_no = 0;
+    assign begun   = u_port.u_dma.u_wr.start;
+    assign begun_d = {u_port.u_dma.u_wr.c.win, u_port.u_dma.u_wr.c.row, u_port.u_dma.u_wr.c_pl};
+    always @(posedge clk) if (rst_n) begin
+        ring_rd <= ring_rd + int'(s_hrv && s_hrr);
+        ring_no <= ring_no + int'(s_hrv && !s_hrr && hr_ready);
+    end
     logic [2047:0] ring [1 << HA_W];
     logic [2047:0] owed [$];
     always @(posedge clk) if (!rst_n) owed.delete(); else begin

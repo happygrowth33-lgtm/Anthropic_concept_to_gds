@@ -48,6 +48,8 @@ class Die:
         self.data = bytearray(self.rnd.randbytes(BANK))
         self.stuck = None                       # (byte offset, bit, value): a cell of the data memory that stays what it is
         self.blind = 0                          # address bits that the data memory does not look at
+        self.holds = None                       # (byte offset, bit): a cell that does not go back to 0
+        self.pair = None                        # (word that is written, word that is disturbed, bit): 0 to 1 in the first makes a 1 in the second
         self.shift = 0
         self.start(0)
 
@@ -105,7 +107,10 @@ class Die:
     def write(self, a, n, v):
         if 0x10000000 + BANK <= a < 0x10000000 + 2 * BANK:
             i = (a - 0x10000000 - BANK) & ~self.blind
-            self.data[i:i + n] = (v & ((1 << 8 * n) - 1)).to_bytes(n, "little")
+            old, v = int.from_bytes(self.data[i:i + n], "little"), v & ((1 << 8 * n) - 1)
+            if self.holds and i <= self.holds[0] < i + n: v |= old & 1 << 8 * (self.holds[0] - i) + self.holds[1]
+            self.data[i:i + n] = v.to_bytes(n, "little")
+            if self.pair and i == self.pair[0] and v & ~old & 1 << self.pair[2]: self.data[self.pair[1] + self.pair[2] // 8] |= 1 << self.pair[2] % 8
             return
         if n != 4: raise Fault()
         if a == 0x03000014:
@@ -178,6 +183,7 @@ class Die:
                     self.bitten, self.fed = True, self.t
                     self.hart.csr[0x741] = self.hart.pc
                     self.hart.pc = (self.hart.csr[0x305] & ~255) + 31 * 4
+            if d.insn == 0x6F and not self.bitten: self.t = max(self.t, min(end, self.fed + self.wd_limit))         # stands still: only the watchdog can end that
             if d.insn == 0x10500073:                            # wfi: time passes until a line that is enabled comes
                 while self.t < end and not self.wake(): self.t += 5
         return until() if until else True
@@ -240,15 +246,24 @@ def rom_finds():
 
 
 def ram_bad():
-    """A cell of the data memory that is always 1 or always 0, an address bit that it does not look at: told, and the die is left alone."""
-    for k in range(9):
+    """Bad memories for data: cells that stay 1, stay 0 or never go back to 0, writes that disturb another word, dead address bits: told, and the die is left alone."""
+    kinds = ["stuck"] * 6 + ["blind"] * 3 + ["holds", "pair", "pair"]
+    for k, kind in enumerate(kinds):
         d = Die(ROM)
-        if k < 6: d.stuck = ([0, BANK - 1, d.rnd.randrange(BANK)][k // 2], d.rnd.randrange(8), k & 1)
-        else: d.blind = [4, 1 << A.bank - 1, 1 << d.rnd.randrange(3, A.bank - 1)][k - 6]
-        up(d, 0xE1)
-        if d.stuck: eq("address", d.tel[12] & ~3, 0x10000000 + BANK + (d.stuck[0] & ~3))
-        if k in (0, 7): d.go(3 * d.wd_limit); eq("starts", d.starts, 1)
-    return "6 cells, 3 address bits"
+        any_word = lambda: 4 * d.rnd.randrange(BANK // 4)
+        if kind == "stuck": d.stuck = at = ([0, BANK - 1, d.rnd.randrange(BANK)][k // 2], d.rnd.randrange(8), k & 1)
+        if kind == "blind": d.blind = [4, 1 << A.bank - 1, 1 << d.rnd.randrange(3, A.bank - 1)][k - 6]
+        if kind == "holds":                                     # 0 before the test, 1 only in the last but one pass: only the last pass can see it
+            d.holds = at = (any_word() | 4, 2); d.data[at[0]] &= ~(1 << at[1])
+        if kind == "pair":                                      # upwards seen in the second pass, downwards in the fourth
+            bit, up_ = d.rnd.randrange(3, A.bank), k == 10
+            a = [w for w in (any_word() for _ in range(99)) if (w >> bit & 1) != up_][0]
+            at = [(w,) for w in (any_word() for _ in range(999)) if (w > a) == up_ and w != a][0]
+            d.pair = (a, at[0], bit)
+        up(d, 0xE1, 60 * BANK)                                  # the whole test of the memory takes some 15 cycles per byte
+        if kind != "blind": eq(f"{kind} {at}, address", d.tel[12] & ~3, 0x10000000 + BANK + (at[0] & ~3))
+        d.go(3 * d.wd_limit if k in (0, 7) else 20_000); eq("stands still", d.says, 0xE1); eq("starts", d.starts, 1)
+    return f"{len(kinds)} memories"
 
 
 def image_runs():
@@ -341,7 +356,21 @@ def clock():
     return f"{done[0][0]} instructions in {n} rounds before, {done[1][0]} after it"
 
 
-TESTS = [rom_alone, rom_finds, ram_bad, image_runs, heat, back, hangs, turned, full, clock]
+def product():
+    """Rounds of 1 ms and the watchdog of the product: how long the starts take, at 100 MHz (--bank 15: with its memories, too)."""
+    with tempfile.TemporaryDirectory() as t: img = build(Path(t), "--ticks", 100_000)[1]
+    d = Die(ROM); d.wd_limit = 1 << 22
+    up(d, 0x01); word = d.t; eq("ping", d.ask(1), (1, 0x524F0001)); answer = d.t
+    d.load(img); d.start(1); t = d.t; up(d); good = d.t - t
+    k = int.from_bytes(img[12:16], "little") - 0x10000000                       # the same image, but its first instruction jumps to itself
+    b = bytearray(img[:-4]); b[k:k + 4] = struct.pack("<I", 0x6F); b += struct.pack("<I", zlib.crc32(b))
+    n = d.starts; d.load(bytes(b)); d.start(1); t = d.t; up(d, limit=40_000_000)
+    eq("the old image runs", (d.active, d.good), (1, [0, 1])); eq("three starts of the bad one, one that drops it, one of the old", d.starts - n, 5)
+    ms = [f"{c / 1e5:.2f} ms" for c in (word, answer, good, d.t - t)]
+    return f"the ROM speaks after {ms[0]} and answers after {ms[1]}; an image has confirmed itself {ms[2]} after its start; the old one is back {ms[3]} after a new one that hangs at once"
+
+
+TESTS = [rom_alone, rom_finds, ram_bad, image_runs, heat, back, hangs, turned, full, clock, product]
 if __name__ == "__main__":
     out = A.keep or Path(tempfile.mkdtemp(prefix="fw_"))
     ROM, IMG = build(out)

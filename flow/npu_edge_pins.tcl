@@ -2,6 +2,9 @@
 # metal join them and nothing has to be routed between them. Both name the same window with the same list in the same order; "^601" in a list jumps to
 # its place 601, for wires that only the block on the other side has. The power stripes of all these cores have the same phase in x.
 # (:: because the flow reads these files inside a procedure)
+# A strap that stops above a memory or a block before the edge takes its track all the same, since that of the neighbour does not stop there: else the
+# two count different free tracks, and every wire behind this place stands beside its partner.
+set ::pw_grid 1
 set ::joints {}; if {![info exists ::joint_x]} { set ::joint_x 0 }           ;# joint_x: where the frame of the cores begins in this block
 proc joint {f side layer a b args} {
   set a [expr {$a + $::joint_x}]; set b [expr {$b + $::joint_x}]

@@ -16,3 +16,8 @@
 12. `hbf_die_aon` changes when the processor's window to the host's registers goes in: its layout is then out of date (accepted layout, say so in stages/blocks/HANDOVER); same for the bands and hbf_base_die_ch.
 13. Bridge: `mesh_end` has `o_ready` since 12:02 UTC (back-pressure from the bridge); soc.md 5.5 allows it; write it into 12.
 14. Round 2: BRIEF2.md, tasks {ref,mem,tile,eng,vec}_{design,check}.md; "ref" runs since 12:12 UTC (wf_4f1dfe1e-929), the other four wait for the end of round 1.
+
+## Added 26 December, 14:27 UTC
+15. The step model changed on main (c534928, another agent): V4.1-Flash 97.8 (was 98.1) tok/s per user, 12,514 (12,555) per package, two result ports 86.5 (86.7), M4 unchanged 29.8 / 3,818; slow compute die 720 MHz (fp8_row_core) instead of 739. Every page of the new blocks that names the old numbers has to follow
+    (perf, pkg, bus_widths, soc.md). `Package.aside`: planes that a layer leaves out for the writes no longer cost capacity (128 instead of 105 requests in the row "spread over the planes").
+16. With the HBF patch and MCU = 0 `hbf_mcu_pkg` and `hbf_mcu_ch` still have to stand in the file lists.
