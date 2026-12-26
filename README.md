@@ -88,6 +88,7 @@ cat lay/runs/<run>/state                                                        
 | `npu_act_seg` | clock tree | 66,317 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg.tar.xz` | 4.6 |
 | `npu_spine` | clock tree | 48,758 |  | none | `npu_spine_asap7_1000_cg.tar.xz` | 2.3 |
 | `npu_strip` | clock tree | 0 |  | no result after its clock tree stored | `npu_strip_asap7_1000_cg.tar.xz` | 3.2 |
+| `npu_channel` | wires drawn | 0 |  | 0 faults, 0 wrong pins (15 M6 DAG tracks, 1 VDD/VSS piece) | `npu_channel_asap7_1000_cg.tar.xz` | 2.7 |
 
 ### NPU, FP4 tile and helpers
 
@@ -110,6 +111,7 @@ cat lay/runs/<run>/state                                                        
 | `attn_turn` | clock tree | 7,765 |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg.tar.xz` | 1.1 |
 | `attn_trunk` | routed | 2,268 |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg.tar.xz` | 3.9 |
 | `attn_spine` | clock tree | 8,249 |  | none | `attn_spine_asap7_1000_cg.tar.xz` | 0.8 |
+| `attn_tile` | wires drawn | 0 |  | 0 signal faults, 0 wrong pins (4 M8 power islands pending `npu_die` M9) | `attn_tile_asap7_1000_cg.tar.xz` | 2.6 |
 
 ### Trials
 
