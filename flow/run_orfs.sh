@@ -23,6 +23,8 @@ docker run --rm --cpus "${CPUS:-2}" -v "$root:/proj:ro" -v "$work:/work" \
   -e BLOCK="$block" -e NODE="$node" -e CLK_PS="$ps" -e UTIL="$util" -e NUM_CORES="${CPUS:-2}" -e PARAMS="${PARAMS:-}" -e FILES="${FILES:-}" \
   -e LENGTH="${LENGTH:-}" -e GATE="${GATE:-}" -e KEEP="${KEEP:-}" \
   -e HARD="${HARD:-}" -e IO_LATENCY="${IO_LATENCY:-0}" ${MACRO_RUN:+-v "$MACRO_RUN:/macro:ro"} \
+  -e CLK_UNCERT_SETUP="${CLK_UNCERT_SETUP:-}" -e CLK_UNCERT_HOLD="${CLK_UNCERT_HOLD:-}" \
+  -e OCV_EARLY="${OCV_EARLY:-}" -e OCV_LATE="${OCV_LATE:-}" \
   "${mounts[@]}" -e MACROS="$macros" \
   "${ORFS_IMAGE:-openroad/orfs:latest}" bash -lc \
   "cd /OpenROAD-flow-scripts/flow && source ../env.sh >/dev/null 2>&1 && make DESIGN_CONFIG=/proj/flow/config.mk WORK_HOME=/work $target" \

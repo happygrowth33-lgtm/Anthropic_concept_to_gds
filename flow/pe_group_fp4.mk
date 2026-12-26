@@ -17,3 +17,5 @@ export POST_PDN_TCL        = /proj/flow/pe_group_fp4_pins.tcl
 export MAX_ROUTING_LAYER   = M6
 # signals go straight from the pins into the macros and out of them
 export DONT_BUFFER_PORTS   = 1
+# 94% macro utilization with 1.08 um inter-row gaps has no room for extra hold padding buffers
+export HOLD_SLACK_MARGIN   = 0

@@ -13,6 +13,10 @@ endif
 export SDC_FILE      = /proj/flow/constraint.sdc
 # ORFS times ASAP7 at its fastest corner by default. Use typical: 0.7 V, 25 C.
 export CORNER       ?= TC
+# Pad TT-corner hold repair by 20 ps so FF-corner signoff hold stays positive under OCV + uncertainty.
+ifeq ($(NODE),asap7)
+export HOLD_SLACK_MARGIN ?= 20
+endif
 export LEC_CHECK     = 0
 # The page-address table of the lane stays in flip-flops, 5.6 kbit with 256 slots.
 export SYNTH_MEMORY_MAX_BITS = 16384

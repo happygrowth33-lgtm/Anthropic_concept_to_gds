@@ -189,11 +189,36 @@ module hbf_rd_lane #(
     logic  [5:0]            iss_beat;
     logic                   iss_last;
 
+    // 2-level split priority select: finds lowest set bit in retry_pend and muxes
+    // slot_page/retry_stage in parallel across groups to break the 64-way SS path.
+    localparam int RG_LG = SLOT_LG / 2;
+    localparam int RG_N  = 1 << RG_LG;
+    localparam int RS_LG = SLOT_LG - RG_LG;
+    localparam int RS_N  = 1 << RS_LG;
+    logic [RG_N-1:0]             rg_v;
+    logic [RG_N-1:0][RS_LG-1:0]  rg_sub;
+    page_t [RG_N-1:0]            rg_page;
+    logic [RG_N-1:0][2:0]        rg_stage;
+    logic [RG_LG-1:0]            rg_top;
+    page_t                       retry_page;
+    logic [2:0]                  retry_stage_sel;
     always_comb begin
-        retry_slot = '0;
-        for (int i = NSLOT-1; i >= 0; i--) if (retry_pend[i]) retry_slot = slot_t'(i);
+        for (int g = 0; g < RG_N; g++) begin
+            rg_v[g]   = |retry_pend[g*RS_N +: RS_N];
+            rg_sub[g] = '0;
+            for (int s = RS_N-1; s >= 0; s--)
+                if (retry_pend[g*RS_N + s]) rg_sub[g] = RS_LG'(s);
+            rg_page[g]  = slot_page[slot_t'({RG_LG'(g), rg_sub[g]})];
+            rg_stage[g] = retry_stage[slot_t'({RG_LG'(g), rg_sub[g]})];
+        end
+        rg_top = '0;
+        for (int g = RG_N-1; g >= 0; g--)
+            if (rg_v[g]) rg_top = RG_LG'(g);
+        retry_slot      = {rg_top, rg_sub[rg_top]};
+        retry_page      = rg_page[rg_top];
+        retry_stage_sel = rg_stage[rg_top];
     end
-    assign retry_v  = |retry_pend;
+    assign retry_v  = |rg_v;
     assign iss_last = cfg_burst || (&iss_beat);
     assign iss_free = !iss_v || (ar_ready && iss_last);
 
@@ -207,9 +232,9 @@ module hbf_rd_lane #(
         end
     always_ff @(posedge clk)
         if (iss_free) begin
-            iss_slot  <= retry_v ? retry_slot              : win_slot[pick];
-            iss_page  <= retry_v ? slot_page[retry_slot]   : win_page[pick];
-            iss_stage <= retry_v ? retry_stage[retry_slot] : 3'd0;
+            iss_slot  <= retry_v ? retry_slot      : win_slot[pick];
+            iss_page  <= retry_v ? retry_page      : win_page[pick];
+            iss_stage <= retry_v ? retry_stage_sel : 3'd0;
         end
 
     assign ar_valid = iss_v;
@@ -373,19 +398,26 @@ module hbf_rd_lane #(
         end
 
     // --------------------------------------------- drain: in order, with replay
-    logic             dr_act, dr_go, dr_pg_end, dr_grp_end, dr_last_pass;
+    logic             dr_act, dr_done, dr_go, dr_pg_end, dr_grp_end, dr_last_pass;
     logic [15:0]      dr_grp;
     logic [SLOT_LG:0] dr_pages, dr_pg;
     logic [7:0]       dr_rep, dr_pass;
     logic [5:0]       dr_beat;
-    slot_t            dr_slot, grp_slot;
+    slot_t            dr_slot, grp_slot, dr_slot_p1, dr_slot_nxt;
+    logic             done_p1, done_grp, dr_done_pre;
     logic             fifo_room;
 
-    assign dr_go        = dr_act && done[dr_slot] && fifo_room;
+    // Shadow dr_done == done[dr_slot] keeps the 64:1 mux off dr_go, buf_re, and slot_free -> used.
+    assign dr_go        = dr_act && dr_done && fifo_room;
     assign dr_pg_end    = dr_go && (&dr_beat);
     assign dr_grp_end   = dr_pg_end && dr_pg == dr_pages - 1'b1;
     assign dr_last_pass = dr_pass == dr_rep - 1'b1;
     assign slot_free    = dr_pg_end && dr_last_pass;
+    assign dr_slot_p1   = dr_slot + 1'b1;
+    assign dr_slot_nxt  = (dr_grp_end && !dr_last_pass) ? grp_slot : (dr_pg_end ? dr_slot_p1 : dr_slot);
+    assign done_p1      = done[dr_slot_p1];
+    assign done_grp     = done[grp_slot];
+    assign dr_done_pre  = (dr_grp_end && !dr_last_pass) ? done_grp : (dr_pg_end ? done_p1 : dr_done);
     assign inf_pop      = !dr_act && !inf_empty;
     assign buf_re       = dr_go;
     assign buf_raddr    = {dr_slot, dr_beat};
@@ -393,6 +425,7 @@ module hbf_rd_lane #(
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             dr_act   <= 1'b0;
+            dr_done  <= 1'b0;
             dr_slot  <= '0;
             grp_slot <= '0;
             dr_beat  <= '0;
@@ -401,12 +434,19 @@ module hbf_rd_lane #(
             if (inf_pop) dr_act <= 1'b1;
             else if (dr_grp_end && dr_last_pass && dr_grp == 16'd1) dr_act <= 1'b0;
             if (dr_go) dr_beat <= dr_beat + 1'b1;
-            if (dr_grp_end && !dr_last_pass) dr_slot <= grp_slot;
-            else if (dr_pg_end)              dr_slot <= dr_slot + 1'b1;
-            if (dr_grp_end && dr_last_pass)  grp_slot <= dr_slot + 1'b1;
+            dr_slot <= dr_slot_nxt;
+            if (dr_grp_end && dr_last_pass)  grp_slot <= dr_slot_p1;
             if (cp_done)   done[cp_slot] <= 1'b1;
             if (slot_free) done[dr_slot] <= 1'b0;
+            if (slot_free && dr_slot_nxt == dr_slot)      dr_done <= 1'b0;
+            else if (cp_done && cp_slot == dr_slot_nxt)   dr_done <= 1'b1;
+            else                                          dr_done <= dr_done_pre;
         end
+`ifndef SYNTHESIS
+    /* verilator lint_off SYNCASYNCNET */
+    a_dr_done_shadow: assert property (@(posedge clk) disable iff (!rst_n) dr_done == done[dr_slot]);
+    /* verilator lint_on SYNCASYNCNET */
+`endif
     always_ff @(posedge clk)
         if (inf_pop) begin
             dr_grp   <= inf_grp[inf_rp];

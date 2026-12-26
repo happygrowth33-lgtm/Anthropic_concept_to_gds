@@ -36,9 +36,14 @@ for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.na
         for line in rpt.read_text().splitlines():
             w = line.split()
             if w[:1] == ["SIGNOFF"]:
-                corner, d[f"{w[4]}_{w[3]}"] = w[3], float(w[5])
+                corner = w[3]
+                if w[5] != "NA":
+                    d[f"{w[4]}_{w[3]}"] = float(w[5])
             elif "fmax" in w:
-                d[f"fmax_mhz_{corner}"] = round(float(w[-1]))
+                val = float(w[-1])
+                if val < float("inf"):
+                    key = f"fmax_mhz_{corner}"
+                    d[key] = min(d[key], round(val)) if key in d else round(val)
             elif m[2] == "gt3" and w[:1] in (["POWER"], ["Total"], ["Clock"], ["Sequential"]):
                 continue
             elif w[:1] == ["POWER"]:
