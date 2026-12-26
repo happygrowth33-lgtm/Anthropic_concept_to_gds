@@ -340,19 +340,29 @@ def main(rtlil, netlist, top, report, faults=os.environ.get("LEC_FAULTS", "2"), 
         both(None, lambda f: renamed(f, to)); lost = sorted(set(away.values()) - set(to)); missing = sorted(set(missing) - set(to.values())); found["partners_by_behaviour"] = len(to)
     # flip-flops that one side alone has: always equal to another one there, or constant
     def live(blif, left):
-        side = Side(blif); skip = {p for n in left for p in pins(n)}; seen, stack = set(), [o for o in lec.ends(blif)[1] if o not in skip]
+        side = Side(blif); lone = set(left); skip = {p for n in lone for p in pins(n)}; kept = set()
+        seen, stack = set(), [o for o in lec.ends(blif)[1] if o not in skip]
         while stack:
             x = stack.pop()
             if x in seen: continue
-            seen.add(x); g = side.at.get(x)
+            seen.add(x)
+            if x.endswith("._.ff.Q") and x[:-7] in lone and x[:-7] not in kept:
+                kept.add(x[:-7]); stack += pins(x[:-7])
+            g = side.at.get(x)
             if g: stack += g[:-1]
-        return [n for n in left if f"{n}._.ff.Q" in seen]
+        return [n for n in left if n in kept]
     for name, left, mine in (("netlist", lost, b), ("rtl", missing, a)):
-        pool = live(mine, left) if name == "rtl" and left else left
-        for what, find, change in (("constant", constants, fixed_at), ("copies", twins, equal)):
-            if not pool: continue
-            some = find(Side(mine), pool); pool[:] = [n for n in pool if n not in some]; left[:] = [n for n in left if n not in some]; here, there = change(some)
-            if some: found[f"{what}_in_the_{name}"] = {n.lstrip("?"): x for n, x in some.items()}; print(f"only in the {name}, {what}: {str(found[f'{what}_in_the_{name}'])[:300]}", flush=True); both(*((there, here) if mine == b else (here, there)))
+        while left:
+            pool = live(mine, left) if name == "rtl" else list(left); grew = False
+            for what, find, change in (("constant", constants, fixed_at), ("copies", twins, equal)):
+                if not pool: continue
+                some = find(Side(mine), pool); pool[:] = [n for n in pool if n not in some]; left[:] = [n for n in left if n not in some]
+                if some:
+                    grew = True; here, there = change(some)
+                    found.setdefault(f"{what}_in_the_{name}", {}).update({n.lstrip("?"): x for n, x in some.items()})
+                    print(f"only in the {name}, {what}: {str({n.lstrip('?'): x for n, x in some.items()})[:300]}", flush=True)
+                    both(*((there, here) if mine == b else (here, there)))
+            if not grew: break
     edit(a, gone=[p for n in missing for p in pins(n)]); lost = [n.lstrip("?") for n in lost]
     print(f"{time.time() - t0:.0f} s  netlist: {len(seen)} flip-flops, {len(lost)} not in the RTL {lost[:6]}, {len(missing)} only in the RTL {missing[:6]}; {used} of {gates} clock gates resolved", flush=True)
     same, why = lec.cec(a, b); i, o = lec.ends(b); why = unlike(a, b) + why if same is False else why
