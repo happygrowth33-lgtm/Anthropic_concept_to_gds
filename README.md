@@ -97,7 +97,7 @@ cat lay/runs/<run>/state                                                        
 | `mac_tile_fp4_core` | clock tree | 55,315 | ≈ 1,109 | set-up -360 ps in 1,511 paths (x_re vs 800 ps SDC) | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.tar.xz` | 5.5 |
 | `pe_row_fp4` | clock tree | 38,151 | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2.tar.xz` | 3.3 |
 | `swiglu_lane` | accepted | 23,706 | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard.tar.xz` | 11.6 |
-| `eng_reduce` | clock tree | 35,497 | ≈ 1,239 | none | `eng_reduce_asap7_900_cg_hard.tar.xz` | 3.1 |
+| `eng_reduce` | accepted | 35,510 | 1,249 / 830 | 0 routing violations | `eng_reduce_asap7_900_cg_hard.tar.xz` | 26.3 |
 | `router_top4` | clock tree | 41,788 | ≈ 1,100 | none | `router_top4_asap7_900_cg_hard.tar.xz` | 3.8 |
 | `block_topk` | clock tree | 75,555 | ≈ 1,176 | none | `block_topk_asap7_900_cg_hard.tar.xz` | 6.1 |
 | `norm_rope_unit` | clock tree | 92,791 | ≈ 992 | 12 slow edges | `norm_rope_unit_asap7_1000_cg.tar.xz` | 7.7 |
