@@ -14,12 +14,21 @@ set ::pw_h [ord::dbu_to_microns [$::pw_die yMax]]
 array set ::pw_pitch {M3 0.036 M4 0.048 M5 0.048 M6 0.064 M7 0.064}
 array set ::pw_first {M3 0.009 M4 0.012 M5 0.012 M6 0.016 M7 0.016}
 
-# numbers of the tracks between a and b on this layer at this edge that no strap touches
+# Numbers of the tracks between a and b on this layer at this edge that no strap touches. A strap counts if it comes nearer than 3 um to the edge. With ::pw_grid
+# set every place of the regular grid of metal 5 counts as well (pairs 0.096 um apart, M5_OFFSET and M5_PITCH as in pdn.tcl): a strap that stops above a memory or
+# a block goes on in the neighbour, and both have to count the same free tracks. Straps that the tool adds in narrow gaps between blocks reach no edge: not counted.
 proc pw_free {side layer a b} {
   set p $::pw_pitch($layer); set o $::pw_first($layer)
   set lo [expr {int(ceil((min($a, $b) - $o) / $p - 1e-6))}]; set hi [expr {int(floor((max($a, $b) - $o) / $p + 1e-6))}]
   set half [expr {[ord::dbu_to_microns [[[ord::get_db_tech] findLayer $layer] getWidth]] / 2}]
   set room [expr {$half + ($layer in {M6 M7} ? 0.040 : 0.024)}]
+  if {[info exists ::pw_grid] && $layer eq "M5" && $side in {top bottom}} {
+    for {set x [expr {[ord::dbu_to_microns [[$::pw_block getCoreArea] xMin]] + $::env(M5_OFFSET)}]} {$x < $::pw_w} {set x [expr {$x + $::env(M5_PITCH)}]} {
+      foreach c [list $x [expr {$x + 0.096}]] {
+        for {set i [expr {int(ceil(($c - 0.012 - $room - $o) / $p + 1e-6))}]} {$o + $i * $p < $c + 0.012 + $room - 1e-6} {incr i} { set strap($i) 1 }
+      }
+    }
+  }
   foreach net [$::pw_block getNets] {
     if {!([$net getSigType] in {POWER GROUND})} { continue }
     foreach w [$net getSWires] { foreach box [$w getWires] {

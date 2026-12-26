@@ -26,9 +26,9 @@ foreach bterm [$::block getBTerms] {
   if {[regexp {^x_rdata} $name]} {
     put $name M4 0 [lindex [opposite $bterm] 1]
   } elseif {[regexp {^x_(re|raddr)\[(\d+)\]} $name -> kind i]} {
-    # M4, straight across to the pins of npu_act_seg: the step of the groups is a multiple of its pitch, not of that of M6
+    # M4, straight across to the pins of npu_act_seg: heights as in mac_tile_fp4_core_macros.tcl
     if {$kind eq "re"} { set t $i; set k 0 } else { set t [expr {$i / 12}]; set k [expr {1 + $i % 12}] }
-    put $name M4 0 [expr {3.024 + (3 - $t / 8) * 744.336 + $addr_y([expr {$t % 8}],$k)}]
+    put $name M4 0 [expr {3.072 + (3 - $t / 8) * 744.384 + $addr_y([expr {$t % 8}],$k)}]
   } else { lappend rest $name }
 }
 # the clock enters at half height, in the gap between groups 1 and 2: from the top the way down to the last group is twice as long

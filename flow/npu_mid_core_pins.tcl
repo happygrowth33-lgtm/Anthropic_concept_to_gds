@@ -18,4 +18,5 @@ foreach side {left right} in {i o} out {o i} own {{ch_i last_o} {ch_o last_i}} {
 # toward npu_spine on M4: a block stands at a multiple of 0.432 um in the strip, which is one of M4's pitch but not of M6's
 puts $f "left M4 68.6 70.0 rst_n clk"
 close $f
+set ::pw_grid 1                                                 ;# places of straps that stop above a memory or a block count, too (npu_edge_pins.tcl)
 source /proj/flow/pins_window.tcl

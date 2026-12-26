@@ -14,13 +14,14 @@ puts $f "left M4 365.0 380.0 rst_n grp clk"
 # toward the tile, placed one by one below
 puts $f "right M4 1.0 742.0 x_rdata x_re x_raddr"
 close $f
+set ::pw_grid 1                                                 ;# places of straps that stop above a memory or a block count, too (npu_edge_pins.tcl)
 source /proj/flow/pins_window.tcl
 set f [open /proj/flow/npu_act_seg_y.txt]
 array unset ::taken
 foreach line [split [read $f] "\n"] { if {[scan $line "%d %f" i y] == 2} { pw_put "x_rdata\[$i\]" right M4 $y; set ::taken([expr {round(($y - 0.012) / 0.048)}]) 1 } }
 close $f
-# The addresses of a row at its middle, each on the nearest track of M4 whose neighbours are free. Not on M6: the groups of the tile follow each other
-# after 744.336 um, a multiple of the pitch of M4 and not of M6, and a wire may not bend within a layer.
+# The addresses of a row at its middle, each on the nearest track of M4 whose neighbours are free. The groups of the tile follow each other after
+# 744.384 um, a multiple of the pitch of M4, and a wire may not bend within a layer.
 for {set r 0} {$r < 8} {incr r} { for {set k 0} {$k < 13} {incr k} {
   set t0 [expr {round((0.432 + (7 - $r) * 92.88 + 45.9 + ($k - 6) * 0.64 - 0.012) / 0.048)}]
   foreach d {0 1 -1 2 -2 3 -3 4 -4 5 -5 6 -6} {

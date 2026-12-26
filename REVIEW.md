@@ -23,7 +23,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 ## 2. The blocks
 
 **[docs/block_status.md](docs/block_status.md) shows the state of every block**, from the package down to the hard macros: RTL, tests, planted faults found, layout, and what is open
-([docs/block_status.html](docs/block_status.html) is the same as a page). The table below says where to look.
+([docs/block_status.html](docs/block_status.html) is the same as a page). [docs/floorplan_status.md](docs/floorplan_status.md) compares the floor plans of both dies with the layouts, and `python3 tools/floorplan_check.py` repeats the comparison in seconds. The table below says where to look.
 
 | Block | Files | Stored results, and what to know |
 |---|---|---|

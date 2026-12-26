@@ -2,7 +2,7 @@
 
 **Continuing the work? Start with [HANDOVER.md](HANDOVER.md):** what is finished, what is not, the next steps with their commands and how to set up a machine. **Reviewing it? Start with [REVIEW.md](REVIEW.md):** it says where everything is, how to run every block and where to look first. The design itself is described in
 [docs/npu_hbf_design.md](docs/npu_hbf_design.md) (NPU and package) and [docs/hbf_base_die.md](docs/hbf_base_die.md) (logic die of the flash stack). **[docs/block_status.md](docs/block_status.md) shows the state of every block**,
-from the package down to the hard macros. **[docs/layout_state.md](docs/layout_state.md) shows the layout of every block** as a picture, with the stage it has reached and its violations.
+from the package down to the hard macros. **[docs/layout_state.md](docs/layout_state.md) shows the layout of every block** as a picture, with the stage it has reached and its violations. **[docs/floorplan_status.md](docs/floorplan_status.md) compares the floor plans of both dies with these layouts**, block by block.
 
 This repository designs an NPU that reads model weights from High Bandwidth Flash (HBF). It covers the concept, the performance model, RTL, verification, and place and route (GDS), all with open-source tools. **It is a study:** the process kits are predictive ones for research, no factory can make these layouts, and nothing here is ready for manufacture. The reference model is MiniMax M4. DeepSeek-V4.1-Flash is calculated along with it, in the same package. The weights of the MoE experts are spread over 4 HBF stacks, and every step reads all of them in a fixed order.
 

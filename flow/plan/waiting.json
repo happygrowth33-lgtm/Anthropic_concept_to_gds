@@ -1320,7 +1320,7 @@
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). The router of the flow probably finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 675 tracks of wire too many, the most of the five. Its circuit gets ports for the DMA, so wait with it.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). The router of the flow probably finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 675 tracks of wire too many, the most of the five. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "unpack npu_edge_a_asap7_1000_cg",
    "bash flow/room.sh npu_edge_a_asap7_1000_cg 30      # decides; about 40 processor minutes. If 0 is left, go on as with the first ones and with \"ends\" (8 straps); if not:",
@@ -1557,7 +1557,7 @@
   "class_means": "cannot be routed as it is",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "84 ps in hand inside with the finished eng_reduce, 40 at the pins. The router of the flow finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 477 tracks of wire too many. Its circuit gets ports for the DMA, so wait with it.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). 84 ps in hand inside with the finished eng_reduce, 40 at the pins. The router of the flow finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 477 tracks of wire too many. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "places or height first (flow/npu_edge_b_place.txt, flow/npu_edge_b.mk), and pr_addr",
    "python3 flow/lay.py again npu_edge_b_asap7_1000_cg --src .; macro npu_edge_b_asap7_1000_cg eng_reduce_asap7_900_cg_hard; go npu_edge_b_asap7_1000_cg",
@@ -1662,7 +1662,7 @@
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "-35 ps inside and -12 at the pins with the finished swiglu_lane (949 MHz in the stored estimate), until weight_stage_ctl gives it more time. Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). -35 ps inside and -12 at the pins with the finished swiglu_lane (949 MHz in the stored estimate), until weight_stage_ctl gives it more time. Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here.",
   "next": [
    "after weight_stage_ctl:",
    "python3 flow/lay.py again npu_mid_core_asap7_1000_cg --src .; macro npu_mid_core_asap7_1000_cg weight_stage_ctl_asap7_900_cg_hard; macro npu_mid_core_asap7_1000_cg swiglu_lane_asap7_900_cg_hard; go npu_mid_core_asap7_1000_cg",
@@ -2383,7 +2383,7 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
+  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). 98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
   "next": [
    "python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no \"ends\"",
    "python3 flow/lay.py wait mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; --max 90000",
@@ -2478,13 +2478,14 @@
    "npu_strip"
   ],
   "needs_first": [
-   "the final depths of the clock trees of the cores (lay/npu/joints.py plans 425 ps for all)"
+   "the new layouts of mac_tile_fp4_core, npu_edge_a, npu_edge_b and npu_mid_core",
+   "the depths of all clock trees, measured on them (lay/npu/joints.py has those of the layouts stored on 26 December)"
   ],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 80,
-  "chance_counts": "as it is",
-  "why": "Wires and clock buffers; an older version was routed without a violation. There is room for the wires (0 % of the tracks, none left over after one round). It would pass today, but it has to be laid out again when a core ends up deeper than planned, so it is the last of the cores.",
+  "class": "W",
+  "class_means": "waits for its parts",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Wires and clock buffers; an older version was routed without a violation. Do not route the stored one: 36 of its 42 pins move with the repaired joints. It is the last of the cores.",
   "next": [
    "the depths of the finished cores into lay/npu/joints.py (needs lay/npu/strip.json and lay/npu/try/, which are not in the repository)",
    "python3 flow/lay.py again npu_spine_asap7_1000_cg --src .; go npu_spine_asap7_1000_cg",
