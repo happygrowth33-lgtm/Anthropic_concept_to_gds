@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect the finished layout runs into results/layout.json. What follows the clock in the name of a run
-(cg: clock gates, L1000: a strip of 1,000 µm, TAG_W7: a parameter) becomes "variant".
+(cg: clock gates, L1000: a strip of 1,000 µm, TAG_W7: a parameter) becomes "variant". The rows of runs that
+are not in the given folders stay as they are: take a row out by hand when a newer run replaces it.
 
   FLOW_ROOT=<runs>[:<more runs>] python flow/collect.py
 
@@ -74,6 +75,9 @@ for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.na
         else:
             print(f"{run.name}: its copy of the sources was changed after the run, so its row has no digest")
     out.append(d)
-(ROOT / "results/layout.json").write_text(json.dumps(out, indent=1))
+name = lambda d: "_".join(str(d[k]) for k in ("block", "node", "clock_ps", "variant") if d.get(k))
+table, here = ROOT / "results/layout.json", {name(d) for d in out} | {r.name for p in RUNS for r in p.glob("*_*_*")}
+stay = [d for d in (json.loads(table.read_text()) if table.exists() else []) if name(d) not in here]
+table.write_text(json.dumps(sorted(out + stay, key=lambda d: (d["block"], d["node"], d["clock_ps"], d.get("variant", ""))), indent=1))
 for d in out:
     print(d)

@@ -80,7 +80,7 @@ Costs are measured on this machine in processor minutes (pm) and peak memory, or
 9. **Not begun, and without them no model runs** (plan: [docs/design/soc.md](docs/design/soc.md)): the top of the compute die, the on-chip network, the control processors with the program that places the rewrites, the sum across both dies, the paging of keys and values between HBM and flash, clock, reset and test of the die, the interface to the host. Also attention tiles for other models.
 
 **When is a layout accepted?** 0 routing violations; set-up at least 0 at 1,000 ps in the typical corner with 200 ps left for the neighbour at every pin; hold at least 0 in all three corners; no slew or load over its limit; connections, pin sides, both formal comparisons and the reading test clean;
-rule check without a new kind of marker and without any in the supply grid (`flow/judge.py` counts these since 26 December); voltage drop below 35 mV; and somebody has looked at the picture. `python3 flow/judge.py` writes the verdicts to `flow/plan/judged.md`.
+rule check without a new kind of marker and without any in the supply grid (`flow/judge.py` counts these since 26 December); voltage drop below 35 mV; and somebody has looked at the picture. `python3 flow/judge.py` writes the verdicts to `flow/plan/judged.md`. The lines of runs that you have not unpacked stay as they are, and `flow/collect.py` does the same with the rows of `results/layout.json`.
 
 ## 5. Decisions that hold
 

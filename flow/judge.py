@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Judgement of every finished layout of the queue against section 5 of the brief: one line per block in plan/judged.md.
 
-  python3 judge.py            writes plan/judged.md and prints it
+  python3 judge.py            writes plan/judged.md and prints it; the lines of runs that are not in this folder (a clone without their archives) stay as they are
 Taken from the files of each run: routing, sign-off at three corners, connectivity, sides of the pins, formal comparisons, rule check, voltage drop (<run>.check), tests
 of the finished netlist (<run>.sim, build/lay_sign/*/gate_tests.json). Our hard macros inside a block must be the very layouts that were checked. plan/judged_notes.json holds what a person has to look at: {run: {"picture": .., "note": ..}}.
 """
@@ -117,6 +117,21 @@ def judge(job, notes):
     return text, not bad, not open_
 
 
+def kept(lines, old):
+    """What the last version of the file says of runs that nobody can judge here, because they (or their GDS files) are not in this folder: it stays, unless a later run of
+    the same block has just been judged. A run that has been started anew loses its line. Adds to both lists, returns how many lines stay in the first."""
+    p = PLAN / "judged.md"; judged = [l.split(" | ")[1] for l in lines]; seen = {*judged, *(l.split(" | ")[1] for l in old)}; n = 0
+    def job(run): q = lay.JOBS / f"{run}.json"; return json.loads(q.read_text()) if q.exists() else {"kv": {}}
+    def later(a, b): return a["kv"].get("PARAMS") == b["kv"].get("PARAMS") and (a.get("eco_of", "") == b.get("run") or a.get("added", 0) > b.get("added", 0))
+    for l in re.findall(r"^- (.+)$", p.read_text() if p.exists() else "", re.M):
+        block, run, words = l.split(" | ", 2)
+        if run in seen or (lay.RUNS / run).exists() and lay.state(run) != "done": continue
+        new = next((r for r in judged if r.startswith(f"{block}_asap7_") and later(job(r), job(run))), None)
+        if new or words.startswith("replaced by"): old.append(f"{block} | {run} | replaced by {new} ({lay.state(new)})" if new else l)
+        else: lines.append(l); n += 1
+    lines.sort(key=lambda l: l.split(" | ")[1]); old.sort(key=lambda l: l.split(" | ")[1]); return n
+
+
 def main():
     p = PLAN / "judged_notes.json"; notes = json.loads(p.read_text()) if p.exists() else {}; lines, old = [], []
     jobs = [json.loads(q.read_text()) for q in sorted(lay.JOBS.glob("*.json"))]
@@ -126,15 +141,14 @@ def main():
         if j.get("of") or not lay.layout_of(j).exists() or lay.state(j["run"]) != "done": continue
         if j["run"] in runs: lines.append(judge(j, notes)[0]); continue
         new = next((r for (b, _), r in last.items() if b == j["block"]), None); old.append(f"{j['block']} | {j['run']} | replaced by {new} ({lay.state(new)})")
-    import time
+    stay = kept(lines, old); import time
     head = f"""# Finished layouts against section 5 of the brief ({time.strftime('%m-%d %H:%M', time.gmtime())} UTC, made by flow/judge.py)
 Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for the neighbour at every pin; hold >= 0 at TT, SS, FF; no slews and loads over the limit at TT;
 connectivity clean, macros inside are the checked ones; pins on their sides; the synthesis has read the RTL as the simulator does (tests of the block on the design as read, beside its RTL,
 every register compared at every clock, or on the netlist of the synthesis or of the layout); RTL as read = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
 both supplies together (assumed: 5 % of 0.70 V); picture looked at. Corners: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C.
 Rule check: the kit's own deck; no marker in the power grid; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
-
-"""
+""" + (f"{stay} of the lines are older than this: their runs are not in the folder where this file was made.\n" if stay else "") + "\n"
     (PLAN / "judged.md").write_text(head + "".join(f"- {l}\n" for l in lines) + "\nOlder versions, not to be used:\n" + "".join(f"- {l}\n" for l in old)); print(head + "\n".join(lines))
 
 
