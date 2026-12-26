@@ -26,7 +26,7 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 These values stand on three conditions that are not met yet:
 
 - **Worn blocks are written again in the pauses between the reads.** The base die reports which block is due, but nothing places the rewrites yet; the control processor that should do it is a plan. If they come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 97.8 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5.
-- **Every attention tile has eight result ports.** The circuit has two. V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours. M4 does not change.
+- **Every attention tile has eight result ports.** The circuit has two, and so has the finished layout of the tile's head (`attn_head`), which would be made once more for eight. V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours. M4 does not change.
 - **No page has to be read a second time.** If the read voltage of 1 page in 1,000 has moved, a channel loses 15 % of its rate (simulated). No flash maker has published how often that happens.
 
 **Read speed of one stack**
@@ -75,7 +75,7 @@ All targets and how far they are met are in `ontology/`.
 
 The logic die under the flash dies is being built in RTL after the OCP specification: read path, write path, error correction, block management, registers, start-up, 16 channels.
 [docs/hbf_base_die.md](docs/hbf_base_die.md) explains it, [docs/hbf_spec_coverage.md](docs/hbf_spec_coverage.md) goes through the specification point by point. The RTL is written,
-except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time, with stand-ins for the flash behind the link and for the compute die in front of it. What has been tested with both dies, and what has not: [chip_level](docs/handover/chip_level.md). Layout: every block of the base die is placed and has its clock tree. On 26 December, 14:12 UTC, twenty-four blocks met all criteria, thirteen of the base die and eleven of the NPU; [docs/layout_state.md](docs/layout_state.md) has the current list.
+except for test port and self test, which are not started, and the UCIe PHY, which is put aside for now. A whole channel passes all 35 tests, and all 16 channels have been read at the same time, with stand-ins for the flash behind the link and for the compute die in front of it. What has been tested with both dies, and what has not: [chip_level](docs/handover/chip_level.md). Layout: every block of the base die is placed and has its clock tree. On 26 December, 14:42 UTC, twenty-five blocks met all criteria, fourteen of the base die and eleven of the NPU; [docs/layout_state.md](docs/layout_state.md) has the current list.
 
 ![Block diagram of the base die](docs/img/hbf_base_die.png)
 

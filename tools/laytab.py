@@ -13,7 +13,9 @@ NAME = {("hbf_rd_lane", ""): "Read lane", ("pe_row", ""): "INT4/INT8 row", ("pe_
         ("fp8_row", "cg"): "FP8 row with clock gates"}
 # Everything else is a part of the base die or of the link and needs no entry here; its best run counts, whatever it is called.
 MORE = {"weight_stage_ctl": "Weight staging circuit, control", "hbf_rd_lane_ctl": "Read lane, control", "swiglu_lane": "SwiGLU, one lane", "fp8_row_core": "FP8 row of today's circuits",
-        "attn_trunk": "Attention tile: clock, reset and results along its edge", "hbf_sync_all": "Every kind of clock crossing once, a test piece",
+        "attn_trunk": "Attention tile: clock, reset and results along its edge; refused, its results are inverted", "attn_spine": "Attention tile: clock and reset for two groups",
+        "attn_turn": "Attention tile: takes the buses from one column to the next", "attn_head": "Attention tile: its sequencer, the buffer for keys and values, the dividers",
+        "norm_rope_unit": "Vector unit: norm and position code, with its memories", "hbf_sync_all": "Every kind of clock crossing once, a test piece",
         "mac_tile_fp4_core": "FP4 tile, without its rows", "eng_reduce": "Expert engine: sum over the experts of a token", "npu_disp": "Compute die: dispatcher and the lists of the layers",
         "router_top4": "Expert engine: which four experts a token goes to, with what weight", "block_topk": "Attention: best blocks of a query token",
         "ucie_adapter_wrap": "UCIe adapter with its buffer for repeats", "hbf_base_die_fdi": "Link: keeps the protocol layer alive while the adapter is reset",

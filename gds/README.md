@@ -27,7 +27,8 @@ Every check has passed: 0 routing violations, no fault in the supply grid, set-u
 | `eng_reduce_7nm_asap7.gds.gz` | NPU: sum over the experts of a token. Made by another agent (commit 5c7ac70) | 94.6 × 94.6 µm | 1,249 / 830 MHz |
 | `block_topk_7nm_asap7.gds.gz` | NPU: best blocks of a query token for the attention. Routed by another agent (commit 53ec802) | 132.6 × 132.3 µm | 1,186 / 783 MHz |
 | `npu_disp_7nm_asap7.gds.gz` | NPU: dispatcher and the lists of the layers, 7 memories. Routed by another agent (commit 6f5e069), two supply straps made longer since | 276.5 × 165.9 µm | 1,139 / 779 MHz |
-| `attn_head_7nm_asap7.gds.gz` | NPU: head of the attention tile, 67 memories. Routed by another agent (commit b243d4a); a second party is repeating the checks | 285.1 × 175.0 µm | 1,041 / 700 MHz |
+| `hbf_route_7nm_asap7.gds.gz` | Sends what arrives to the read path, the write path or the registers. Routed by another agent (commit 36d2d62) | 627.3 × 45.4 µm | 1,027 / 709 MHz |
+| `attn_head_7nm_asap7.gds.gz` | NPU: head of the attention tile (sequence, key/value buffer, dividers), 67 memories, two result ports; with the eight that the tile needs for its full speed it will be laid out once more, if the owner decides for eight. Routed by another agent (commit b243d4a), its checks repeated by a second party | 285.1 × 175.0 µm | 1,041 / 700 MHz |
 | `norm_rope_unit_7nm_asap7.gds.gz` | NPU: norms and positions, 5 memories. Routed by another agent (commit 29a75d0); its checks have not been repeated yet | 285.1 × 238.5 µm | 1,003 / 658 MHz |
 | `attn_spine_7nm_asap7.gds.gz` | NPU: repeaters for clock and reset between two groups of the attention tile. Routed by another agent (commit 9781855) | 5.2 × 1,111.1 µm | no clock of its own |
 | `attn_turn_7nm_asap7.gds.gz` | NPU: turns the buses of the attention tile from one column to the next. Routed by another agent (commit 8c156e3), its supply grid repaired since | 391.4 × 70.8 µm | no clock of its own |

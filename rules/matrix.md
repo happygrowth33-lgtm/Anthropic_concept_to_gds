@@ -265,7 +265,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 ## What differs
 
 - `rated_cycles` model/step/package.py:130: 100000 (the rule says 50000 cycles)
-- `rated_cycles` docs/npu_hbf_design.md:355: 100,000 (the rule says 50000 cycles)
+- `rated_cycles` docs/npu_hbf_design.md:360: 100,000 (the rule says 50000 cycles)
 - `rated_cycles` docs/hbf_base_die.md:115: 100,000 (the rule says 50000 cycles)
 - `table_planes` rtl/hbf/hbf_mgt_pkg.sv:11: 2 (the rule says 8)
 - `planes_of_a_channel` rtl/hbf/hbf_boot.sv:129 (PL_LG = 9, BLK_LG = 10, LB_W = 3, SPARES = 4 is taken)
@@ -280,6 +280,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `clock_slow` results/layout.json: 793 (hbf_rd_dir PL_LG7NP_Q0LAT_Q0_cg_hard_p3 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 725 (hbf_rd_lane 1000, instead of at least 1000 MHz; nobody wrote down on which sources it ran)
 - `clock_slow` results/layout.json: 734 (hbf_rd_port PL_LG7XD3_cg_hard_p3 900, instead of at least 1000 MHz)
+- `clock_slow` results/layout.json: 709 (hbf_route cg_hard 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 870 (hbf_sbreg_host cg 900, instead of at least 1000 MHz; an earlier run, the sources have changed since)
 - `clock_slow` results/layout.json: 793 (hbf_wr_ctl cg_v2_e1 1000, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 841 (hbf_wr_dir cg_hard_v4 900, instead of at least 1000 MHz)
