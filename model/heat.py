@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """How fast can an HBF stack be read for hours before the hottest place of its flash gets too warm?
 
-    python3 model/heat.py                 all parts -> results/heat.json (about 8 minutes on one core; numpy only)
+    python3 model/heat.py                 all parts -> results/heat.json (about 10 seconds on one core; numpy only)
     python3 model/heat.py draws time      only these parts, the others stay as stored
-    python3 model/heat.py --check         the quick parts again, compared with the stored file, and the same case with a second method (seconds)
+    python3 model/heat.py --check         all parts again, compared with the stored file, and one case with a second method (about 10 seconds)
 
 Everything here is calculated. Nobody has published heat measurements of a real HBF stack.
 
@@ -74,7 +74,8 @@ VALUES = {
         "base of the cold plate: 0.3 mm in 2408.15024, 4 mm in 2608.22787"),
     "read energy": (8.0, 2.4, 20.0, "pJ per bit read", "measured",
         "2607.10186, which cites a measured flash prototype with hybrid bonds (another chip). Others: 3 (2512.03608), 6.8 and 10.2 (2609.39131), 10.5 (2609.09800), "
-        "20 (2612.02987, slides of SK hynix), 30 (2603.01175). Not drawn at random: the rows for single changes show it"),
+        "20 (2612.02987 and 2608.25062, assumed), 30 (2608.11668, last point of a sweep; 2603.01175 names about 30 for today's flash). 2.4 is a what-if value. "
+        "Drawn at random only in the last case of the draws; the rows for single changes show it"),
     "interposer": (0.110, 0.110, 0.110, "mm of silicon", "modelled", "110 um at 100 W/mK, bumps of 10 um at 1.6 W/mK (2608.23977, table IX); in the draws 0.045 to 0.165 mm"),
     "gap": (0.5, 0.1, 1.07, "mm between base die and compute die", "assumed", "the specification lets the UCIe link reach 2 mm; in figure 37 the PHY stands 0.83 mm inside the edge of the base die"),
 }
@@ -82,8 +83,9 @@ VALUES = {
 
 def power(rest=1.0, per=1.0):
     """W at rest and W per TB/s of the base die: channels, PHY. Logic: our own layouts and estimates, 10.85 W at full rate, 36 % of it also at rest
-    (results/ppa.json). Memories: every bit goes in and out of the page buffer with its check bits, of the link's buffer and of its store for repeats,
-    0.10 pJ each time (2609.16161). Link: 0.3 pJ per raw bit for both ends, 15 % of it at rest (2510.06513)."""
+    (results/ppa.json of 25 December, 16:00 UTC; with the 10.47 W that it has now, the speeds would rise by about 1 %). Memories: every bit goes in and out of the
+    page buffer with its check bits, of the link's buffer and of its store for repeats, 0.10 pJ each time (2609.16161). Link: 0.3 pJ per raw bit for both ends,
+    15 % of it at rest (2510.06513)."""
     logic, share, pj = 10.85, 0.36, 0.10
     uses = 2 * 576 / 512 + 2 + 256 / 192
     link = 0.30 / 2 * 256 / 192 * 8                                               # our end of the link, W per TB/s of data at 0.3 pJ per raw bit
@@ -577,14 +579,15 @@ def part_eight():
 
 
 def part_draws(n=400, seed=7):
-    """All uncertain values at once: triangles in the logarithm between the ends above, the compute die, the gap and the size of the flash dies as well."""
+    """All uncertain values at once: triangles in the logarithm between the ends above, the compute die, the gap and the size of the flash dies as well.
+    Not the thickness of the base die, and the energy of a read only in the last case: the range that the documents name is for 8 pJ/bit."""
     global HAUL
     rng, out, keep = np.random.default_rng(seed), {}, HAUL
     tri = lambda a, m, b: math.exp(rng.triangular(math.log(a), math.log(m), math.log(b)))
     flat = lambda a, b: math.exp(rng.uniform(math.log(a), math.log(b)))
     for name, dies, die in (("16 dies", 16, True), ("8 dies", 8, True), ("16 dies, no compute die", 16, False), ("12 dies", 12, True),
-                            ("16 dies, up to 105 C", 16, True), ("8 dies, up to 105 C", 8, True)):
-        got, hot = [], "105" in name
+                            ("16 dies, up to 105 C", 16, True), ("8 dies, up to 105 C", 8, True), ("16 dies, energy of a read drawn as well", 16, True)):
+        got, hot, read = [], "105" in name, "energy" in name                      # new cases go to the end: the others keep their random numbers
         for _ in range(n):
             kw = {k: tri(FRIENDLY[k], m, UNFRIENDLY[k]) for k, m in dict(plate=PLATE, tim=TIM, bond=BOND, film=FILM).items()} | dict(k=rng.uniform(0.1, 0.13), copper=0.4 * flat(0.5, 4))
             m = rng.uniform(0, 0.5)                                               # mm that a flash die is smaller on every side: more K/W in the stack
@@ -592,7 +595,7 @@ def part_draws(n=400, seed=7):
                 kw[k] *= W * D / (W - 2 * m) / (D - 2 * m)
             HAUL = flat(0.0021, 0.148)
             got.append(one(room=(70 if hot else 50) - rng.uniform(-5, 5), spare=0.0 if hot else 20.0, p=power(tri(*sorted(SCALE[1])), tri(*sorted(SCALE[0]))), dies=dies, die=die, inset=rng.uniform(0, PHY_INSET), gap=rng.uniform(0.1, 1.07),
-                           interposer=tri(0.0045, 0.011, 0.0165), bumps=tri(3, BUMPS, 13), **kw)["without_link_limit"])
+                           interposer=tri(0.0045, 0.011, 0.0165), bumps=tri(3, BUMPS, 13), **kw, **(dict(pj=tri(2.4, 8.0, 20.0)) if read else {}))["without_link_limit"])
         got = np.maximum(got, 0)
         out[name] = {f"{q} %": round(float(np.percentile(got, q)), 2) for q in (10, 25, 50, 75, 90)} | dict(draws=n)
     HAUL = keep
@@ -613,7 +616,6 @@ def summary(d):
 CONDITIONS = dict(limit_c=85, liquid_c=35, pj_per_bit=8, reads="spread evenly over all channels and over time", base_die="as drawn", between_the_dies="silicon, gap 0.5 mm",
                   why_85_c="OCP HBF, table 33: data last 24 hours at 85 C with power on",
                   up_to_105_c="OCP HBF, section 9.1: junction up to 105 C. The hottest flash must then be written again about every 5 hours (part cells, 1.04 eV); a flash maker has to confirm this")
-QUICK = ("ladder", "curve", "section", "cells", "two_methods")
 
 
 def differences(a, b, path=""):
@@ -627,16 +629,25 @@ def differences(a, b, path=""):
     return [] if a == b else [f"{path}: {a} against {b}"]
 
 
+def beside(d):
+    """What the file holds beside the parts: main() writes it, --check compares it."""
+    lasting_tbs = summary(d)
+    return dict(conditions=CONDITIONS, headline_tbs={k: round(v["middle"], 1) for k, v in lasting_tbs.items()}, lasting_tbs=lasting_tbs,
+                values={k: dict(zip(("middle", "friendly", "unfriendly", "unit", "kind", "source"), v)) for k, v in VALUES.items()})
+
+
 def main():
     args = sys.argv[1:]
     data = json.loads(FILE.read_text()) if FILE.exists() else {}
     parts = {k[5:]: f for k, f in globals().items() if k.startswith("part_")}
     if args == ["--check"]:
-        wrong = [x for name in QUICK for x in differences(json.loads(json.dumps(parts[name]())), data.get(name, {}), name)]
-        two = data["two_methods"]["drawn, no compute die"]
+        new = {name: part() for name, part in parts.items()}
+        new = json.loads(json.dumps(new | beside(new)))
+        wrong = [x for name in new for x in differences(new[name], data.get(name, {}), name)]
+        two = new["two_methods"]["drawn, no compute die"]
         if abs(two["cells"] - two["cosine_waves"]) > 0.01:
             wrong.append("the two methods differ")
-        print("\n".join(wrong) or f"{len(QUICK)} parts as stored; two methods for the same case: {two['cells']} and {two['cosine_waves']} TB/s")
+        print("\n".join(wrong) or f"all {len(parts)} parts as stored; two methods for the same case: {two['cells']} and {two['cosine_waves']} TB/s")
         sys.exit(1 if wrong else 0)
     if set(args) - parts.keys():
         sys.exit(f"parts: {' '.join(parts)}")
@@ -647,12 +658,11 @@ def main():
             print(f"== {name} ({time.time() - t:.0f} s)", flush=True)
             for k, v in data[name].items():
                 print(f"  {k:72s} {v}")
-    lasting_tbs = summary(data)
-    out = dict(about="TB/s that an HBF stack can be read with for hours. Calculated by model/heat.py with two methods; nobody has measured a real stack.", conditions=CONDITIONS,
-               headline_tbs={k: round(v["middle"], 1) for k, v in lasting_tbs.items()}, lasting_tbs=lasting_tbs, **{k: data[k] for k in parts},
-               values={k: dict(zip(("middle", "friendly", "unfriendly", "unit", "kind", "source"), v)) for k, v in VALUES.items()})
+    more = beside(data)
+    out = dict(about="TB/s that an HBF stack can be read with for hours. Calculated by model/heat.py with two methods; nobody has measured a real stack.",
+               **{k: more[k] for k in ("conditions", "headline_tbs", "lasting_tbs")}, **{k: data[k] for k in parts}, values=more["values"])
     FILE.write_text(json.dumps(out, indent=1) + "\n")
-    print(json.dumps(lasting_tbs, indent=1))
+    print(json.dumps(more["lasting_tbs"], indent=1))
 
 
 if __name__ == "__main__":

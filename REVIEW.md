@@ -113,7 +113,7 @@ Ordered by the damage that a mistake would do.
 8. **Two ends that wait for each other.** On 25 December a run with 16 channels showed that a link could stay dead for ever, about one start in 120: each end waited for the other one, and no register said so
    (`rtl/link/hbf_link_rx.sv`, signal `pending`). It is repaired. Is there any other place where one side waits for the other without a time limit or an error bit?
 9. **The numbers.** Start with our own review, [reviews/2026-12-25_own_roofline_review.md](reviews/2026-12-25_own_roofline_review.md): it lists what was too high and what replaced it. `docs/heat.md` and `model/heat.py` hold the assumptions about heat, `docs/step_model.md` and `model/whole_step.py`
-   those about a whole step. Nothing is measured or simulated beside either of them, so a third calculation would help. `docs/notes/notes_soc_models.md` is about other models.
+   those about a whole step. Nothing is measured or simulated beside either of them. `model/heat_3d.py` is a third calculation of the heat; an independent one of the whole step would help. `docs/notes/notes_soc_models.md` is about other models.
 
 ## 7. Known, no need to report
 

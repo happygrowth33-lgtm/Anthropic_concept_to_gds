@@ -77,7 +77,7 @@ Only the lines with "measured" were timed on their own; the others are read from
 
 - Two microseconds to read a page, 128 planes per channel, FP8 tiles reach 85 % of their peak, 95 % of HBM may be filled, drafts are accepted at the rate in each model file.
 - 128 planes of a published size do not fit on a flash die (`planes_fit` is false for the base). 105 C for the flash needs the word of its maker.
-- Heat limits come from two programs that agree, not from a measurement. Life counts with 100,000 writes per block; the register MAXPEC of the base die says 50,000, which would halve all years.
+- Heat limits come from model/heat.py, not from a measurement. A separate program, model/heat_3d.py, agrees with it when both get the same inputs; with its own it gives less (docs/heat.md). Life counts with 100,000 writes per block; the register MAXPEC of the base die says 50,000, which would halve all years.
 - Every expert is chosen equally often unless `skew` is given. Large fixed matrices are held once per package.
 - The sources of the interposer sizes on offer (links in model/step/package.py) were only seen as excerpts of a search, never opened.
 

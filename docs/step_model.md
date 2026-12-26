@@ -20,7 +20,7 @@ A decode step gives every request its next tokens. `model/whole_step.py` calcula
 | For hours at 85 °C, eight stacks of 8 dies, 4 HBM4 (1.20 TB/s per stack at most) | 24.8 (96 requests) | 2,385 | 1.14 | 81.4 | 10,420 | 0.84 |
 <!-- end of steps -->
 
-Every row, with its planes, its GiB per stack, its number of requests and what holds it up most, is in `results/whole_step.json`. The rows "for hours" let a stack read no faster than heat allows, on average over every layer. An average over a whole step would not do, because a step at full speed heats the flash above its limit. The rates are calculated with two independent programs; nothing is measured. At 105 °C data last about 5 hours. Blocks with experts are written again within half an hour anyway, because reads disturb them. But the maker of the flash has to confirm how many reads and writes a block stands at that temperature.
+Every row, with its planes, its GiB per stack, its number of requests and what holds it up most, is in `results/whole_step.json`. The rows "for hours" let a stack read no faster than heat allows, on average over every layer. An average over a whole step would not do, because a step at full speed heats the flash above its limit. The rates come from `model/heat.py` ([heat.md](heat.md)); nothing is measured. A separate program agrees with it when both get the same inputs; with its own it gives less. At 105 °C data last about 5 hours. Blocks with experts are written again within half an hour anyway, because reads disturb them. But the maker of the flash has to confirm how many reads and writes a block stands at that temperature.
 
 ## Which package keeps its speed for hours
 

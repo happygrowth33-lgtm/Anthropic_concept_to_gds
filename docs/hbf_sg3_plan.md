@@ -9,7 +9,7 @@ Updated 2026-12-25 · Based on the OCP HBF High-Level Base Die Specification v0.
 - The top grade is **SG3**: one UCIe-A x64 link at 32 GT/s per channel, 16 channels, an effective **3.072 TB/s** per stack (specification, Tables 2 and 4).
 - **The NAND decides the actual speed.** Planes per channel × 4 KiB ÷ read time (tR) must exceed 192 GB/s. That takes 94 planes at a tR of 2 µs and 141 at 3 µs. The table in the specification has only 16 banks per channel, so each bank must contain several planes.
 - tR and the number of planes are not in the specification, and no vendor has published them. **Getting these two values from the vendors is the first hurdle.** Until then, the base configuration assumes 2 µs and 128 planes per channel, and the cautious case 3 µs ([npu_hbf_design.md](npu_hbf_design.md), section 4).
-- Power is a risk, too. At SG3, the published read energy of 6.1 to 20 pJ/bit means 150 to 492 W per stack.
+- **Heat limits how fast a stack can be read for hours.** At full SG3 speed, reading takes 197 W per stack at 8 pJ/bit. That energy was measured on another flash chip; other papers use 3 to 30 pJ/bit, which means 74 to 737 W. For hours, a stack of 16 dies can be read at only about 0.6 TB/s ([heat.md](heat.md)).
 
 ## 2. The specification in short
 
@@ -39,7 +39,7 @@ Updated 2026-12-25 · Based on the OCP HBF High-Level Base Die Specification v0.
 | Random pages | If the queue of a channel is short, reads meet at the same bank and slow down | Send at most 2 pages to each plane, and read in a fixed order |
 | Rewriting every 24 hours | 6.4 MB/s per stack on average | A small load for the read bandwidth. 10 years make 3,650 rewrites, which must be compared with the write endurance |
 | Read disturb | If every step reads all experts, blocks must be rewritten far more often than every 24 hours | Count the reads of every block, and take turns among the blocks when rewriting ([npu_hbf_design.md](npu_hbf_design.md), section 10) |
-| Read power | 197 W at 8 pJ/bit, 150 to 492 W over the published range | A function that slows down with rising temperature is built in from the start |
+| Read power at full speed | 197 W at 8 pJ/bit, 74 to 737 W at the 3 to 30 pJ/bit that other papers use | A function that slows down with rising temperature is built in from the start |
 
 ## 4. State of the implementation
 
@@ -159,4 +159,4 @@ The specification says that v1.0 will settle the tolerances of the dimensions an
 - [OCP HBF specification v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf/)
 - [Tenstorrent AoU RTL](https://github.com/tenstorrent/tt-oca-harness-aou): an open implementation of AXI over UCIe
 - [SK hynix America, 2612.04793](https://arxiv.org/abs/2612.04793) · [HyPAIC, 2611.04144](https://arxiv.org/abs/2611.04144) · [HBFound, 2612.39128](https://arxiv.org/abs/2612.39128) · [KFC, 2612.15049](https://arxiv.org/abs/2612.15049) · [HBFetch, 2612.17137](https://arxiv.org/abs/2612.17137): read times and numbers of planes, assumed or measured
-- [HBFSim, 2609.09800](https://arxiv.org/abs/2609.09800): model of the read energy
+- [FlashAccel, 2607.10186](https://arxiv.org/abs/2607.10186): read energy of 8 pJ/bit, measured on another flash chip. The papers behind 3 to 30 pJ/bit are in [heat.md](heat.md)

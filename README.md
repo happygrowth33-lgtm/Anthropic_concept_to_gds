@@ -28,7 +28,7 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 | Condition | TB/s | How it was obtained |
 |---|---|---|
 | Peak: NAND read time (tR) 2 µs, 94 planes or more per channel, circuits at 1 GHz, flash still cool | 3.07 | RTL simulation, one channel × 16. The NPU side is the circuit; flash and link are a behavioral model (`tb/hbf_ch_model.sv`) |
-| **For hours, 16 dies, hottest flash at 85 °C** | **0.6** (0.47 to 0.79) | Calculated with two programs that agree ([docs/heat.md](docs/heat.md)) |
+| **For hours, 16 dies, hottest flash at 85 °C** | **0.6** (0.47 to 0.79) | Calculated with 8 pJ per bit read, not measured. A second program gets the same speed from the same inputs, but less with its own ones: 0.31 (0.07 to 0.50) ([docs/heat.md](docs/heat.md)) |
 | For hours, 8 dies | 1.2 (0.91 to 1.49) of 1.54 | As above |
 | tR 3 µs, 128 planes / the 114 planes that fit on a die | 2.80 / 2.49 | RTL, experts stored in the order in which they are read / calculated |
 | Chips from the slow corner, link at half speed | 1.54 | Next speed grade of the specification |
@@ -84,14 +84,14 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | `rtl/hbf/`, `rtl/hbf_ecc/` | HBF base die |
 | `rtl/link/`, `rtl/ucie/` | AXI over UCIe and the die-to-die adapter; the files of the PHY are unfinished |
 | `tb/` | Models of flash, HBM4 and link, cocotb tests per block, planted faults (`mutate.py`), `quick.py` = one short run of every block |
-| `model/` | **Whole steps with all work in its real order (`whole_step.py`, model files in `step/models/`)**, what heat allows for hours (`heat.py`), upper limit of the package (`package_model.py`), read speed when every layer waits for attention (`attention_gap.py`), search over configurations (`explore.py`), size and upper limit of other public models (`open_models.py`), error rate that the base die can correct (`ecc_limit.py`), the roofline picture (`plot_roofline.py`) |
+| `model/` | **Whole steps with all work in its real order (`whole_step.py`, model files in `step/models/`)**, what heat allows for hours (`heat.py`, and `heat_3d.py` as a second opinion), upper limit of the package (`package_model.py`), read speed when every layer waits for attention (`attention_gap.py`), search over configurations (`explore.py`), size and upper limit of other public models (`open_models.py`), error rate that the base die can correct (`ecc_limit.py`), the roofline picture (`plot_roofline.py`) |
 | `flow/` | OpenROAD place and route, sign-off, DRC, pictures of the GDS |
 | `lay/` | Queue of the layouts: a job file for every run, scripts of the engineers |
 | `gds/` | Results of place and route (7 nm, 3 nm, 2 nm). KLayout opens the `.gds.gz` files directly. `views/` holds LEF and Liberty of the finished blocks |
 | `merge/`, `formal/`, `rules/`, `work/` | Which version of every circuit was taken and why; proofs; rules that compare circuits, tests, models and documents; unfinished work |
 | `results/` | Values from tests and from place and route, figures |
-| `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first two; `design/` tasks given to the designers, `notes/` what they report |
-| `tools/` | Fill the first two documents with the values in `results/` |
+| `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), heat (`heat.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first three; `design/` tasks given to the designers, `notes/` what they report |
+| `tools/` | Fill the first three documents with the values in `results/` |
 | `studies/`, `third_party/` | Studies for control processors, network and other models; code of others |
 | `hbf_bw_model.py` | First estimate: read speed of a stack over speed grade, number of banks and read time |
 

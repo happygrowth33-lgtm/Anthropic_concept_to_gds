@@ -62,7 +62,7 @@ Order after every change: `check.py`, `build.py`, `page.py`. Together a few seco
 1. `CASE='\.silent$' python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000` (2 minutes and a build), delete the row `CASE=silent$ ...` from `results/hbf_top_tests.json`, then `check.py`, `build.py`, `page.py`. It worked when `stack_bw` is conditional again. The old form of the test should go, too, but that changes the digest of the bench: do it together with the next complete run.
 2. After every new row of a bench the same three commands. It worked when statements move from older to tested.
 3. `python rules/run.py lint` (all modules with assertions; `hbf_rd_core` alone took more than 8 minutes on the busy machine), then `python rules/run.py tb/hbf_csr/run.py regs PL_LG=4`.
-4. `python rules/rerun.py --run` for `heat.json` (8 min of processor time), `explore.json` (6,560 designs, time unknown), then the streaming tests `m4_*` (minutes to an hour each). Passed: exit code 0 and a line in `results/reruns.jsonl`.
+4. `python rules/rerun.py --run` for `explore.json` (6,560 designs, time unknown; `heat.json` has been repeated on 26 December, it takes 8 s), then the streaming tests `m4_*` (minutes to an hour each). Passed: exit code 0 and a line in `results/reruns.jsonl`.
 5. Decide the 11 open questions in `rules/matrix.md`. The largest: the lifetime counts with 100,000 writes per block (`model/step/package.py`), the register MAXPEC says 50,000.
 6. Write the tests for the 41 statements that have none or a weak one: `docs/hbf_spec_coverage.md` says for each what is missing. Nobody has set a bound for the speed of writes yet: a channel reaches 3.48 of the 3.495 GB/s that its planes allow at a program time of 75 µs (`results/hbf_wr_rate.json`), without a rule.
 7. Let RTL and benches use `rules/gen/` instead of their own copies of the numbers.
@@ -73,7 +73,7 @@ Order after every change: `check.py`, `build.py`, `page.py`. Together a few seco
 - `build.py` compares with the last `graph.json`: when a state gets better, look at it and use `--accept`. When it gets worse it says so and goes on.
 - A changed comment in a circuit does not make a result older, any other change does.
 - `[[rule.line]]` and `file~pattern` break when a sentence is rewritten: `check.py` then says "no such words". Change the pattern, not the number.
-- A result that came in the same commit as a change of its sources cannot be signed later (`explore.json`, `heat.json`): it has to be run again.
+- A result that came in the same commit as a change of its sources cannot be signed later (`explore.json`): it has to be run again.
 - `python ontology/index.py history` needs the full history of the repository, not a shallow clone.
 - Lay new rows beside the old ones in `results/*_tests.json`, do not replace the file: the old rows show what passed before and count as older by themselves.
 - One failed test in a stored row counts against every number that comes from the same bench. Repeat the run or repair the test, do not delete the check.

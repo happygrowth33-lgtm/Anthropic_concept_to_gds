@@ -4,7 +4,15 @@
 
 At full speed, an HBF stack of 16 dies gets too hot after 29 ms. This page says how fast it can be read for hours, how that was calculated, and what would raise it.
 
-**Nothing here is measured.** No heat measurement of an HBF stack has been published, so every value comes from a calculation with published material data. Two programs with different methods, written separately, give the same results. `model/heat.py` contains both and writes `results/heat.json`.
+**Nothing here is measured.** No heat measurement of an HBF stack has been published, so every value comes from a calculation with published and assumed material data. `model/heat.py` contains two methods and writes `results/heat.json`. For a stack that stands alone, both give the same speed. They share the values, the places and the power, so this checks only how the temperatures are calculated. Only one of them can include the compute die beside the stack; the values on this page come from it.
+
+**A third calculation confirms the method, but not the inputs.** It is a program of its own for the whole package ([model/heat_3d.py](../model/heat_3d.py)):
+
+- **With the same inputs** it gives 0.71 TB/s for 16 dies, ours 0.71 (every value at its middle).
+- **With its own inputs** it gives only 0.35 TB/s for 16 dies and 0.98 for 8. For 16 dies, 80 % of its random draws lie between 0.07 and 0.50, with the middle at 0.31.
+- **Two inputs explain nearly all of the difference.** Heat passes less well from one flash die to the next (16 mm²K/W instead of 9.9), and the liquid is 5 °C warmer. With our two values instead, it gives 0.69 TB/s.
+
+Nobody has published a measurement of how well heat passes between the dies of an HBF stack. One published model has six times our resistance; the table under "What changes the value" shows what that means. Until a flash maker gives the value, a speed below our likely range is possible.
 
 ## Result
 
@@ -16,7 +24,8 @@ At full speed, an HBF stack of 16 dies gets too hot after 29 ms. This page says 
 | 16 dies, up to 105 °C | 0.9 | 0.71 to 1.13 | 3.07 |
 | 8 dies, up to 105 °C | 1.5 | 1.28 to 1.54 | 1.54 |
 
-- The likely range holds 80 % of 400 random draws in which the uncertain values change together. The value in the first column is their middle. If every value stands at its own middle, 16 dies reach 0.71 TB/s: the unfriendly ends weigh more than the friendly ones.
+- The likely range holds 80 % of 400 random draws in which the uncertain values change together. The value in the first column is the middle of the draws. If every value stands at its own middle, 16 dies reach 0.71 TB/s: the unfriendly ends weigh more than the friendly ones.
+- **The energy of a read stays at 8 pJ/bit in these draws,** although it matters most. If it is drawn as well, between 2.4 and 20 pJ/bit, the range for 16 dies becomes 0.41 to 0.92 TB/s.
 - **A package** with four stacks of 16 dies can be read at 2.4 TB/s for hours. With eight stacks of 8 dies, it is 9.6 TB/s from the same 2 TiB of flash. A stack of 8 dies has 8 channels, because every channel has its own dies.
 - **Full speed is only for bursts.** From rest, the hottest flash reaches 85 °C after 29 ms at 3.07 TB/s, and from the temperature of the liquid after 37 ms. A stack of 8 dies at 1.54 TB/s needs 284 ms.
 
@@ -36,7 +45,7 @@ One change at a time, for 16 dies, all other values at their middle (0.71 TB/s):
 | Change | TB/s |
 |---|---|
 | 2.4 pJ per bit read instead of 8 | 1.27 |
-| 20 pJ per bit read, from slides of SK hynix that a paper cites | 0.37 |
+| 20 pJ per bit read, as some papers assume | 0.37 |
 | Dies bonded copper to copper instead of with micro-bumps | 1.01 |
 | Word lines and wiring that conduct heat twice as well | 0.88 |
 | 218 word lines instead of 128 | 0.54 |
@@ -56,7 +65,7 @@ One change at a time, for 16 dies, all other values at their middle (0.71 TB/s):
 
 - **Reading with less energy** helps most, then better bonds between the dies. A better cold plate adds little, because most of the resistance lies inside the stack.
 - Spreading the channel circuits over the whole base die would bring only 7 %. The floor plan therefore stays as it is.
-- With 8 dies, the 8 channels must be spread over all four groups of UCIe modules. If they stand in one half of the edge, such a stack falls from 1.37 to 0.99 TB/s.
+- With 8 dies, the 8 channels must be spread over all four groups of UCIe modules. If they stand in one half of the edge, such a stack falls from 1.34 to 0.99 TB/s.
 
 ## Values that went in
 
@@ -71,7 +80,7 @@ One change at a time, for 16 dies, all other values at their middle (0.71 TB/s):
 | Word lines and wiring of a flash die | 5 | 2.6 to 8.2 | mm²K/W | assumed | word lines and wiring of one flash die, own estimate, no source gives it: 128 layers of 55 nm (assumed), half of it oxide at 1.36 W/mK (measured, [2601.03106](https://arxiv.org/abs/2601.03106)) = 2.6; 256 borders at 150 MW/m²K (measured, same paper) = 1.7; 2.5 µm of wiring at 0.65 W/mK (measured, [2508.07740](https://arxiv.org/abs/2508.07740)) = 3.9 |
 | Thickness of the base die | 0.1 | 0.1 to 0.06 | mm | assumed | logic die of [2612.32492](https://arxiv.org/abs/2612.32492) (table I) |
 | Base of the cold plate | 2 | 4 to 0.5 | mm | assumed | base of the cold plate: 0.3 mm in [2408.15024](https://arxiv.org/abs/2408.15024), 4 mm in [2608.22787](https://arxiv.org/abs/2608.22787) |
-| Energy of a read | 8 | 2.4 to 20 | pJ per bit read | measured | [2607.10186](https://arxiv.org/abs/2607.10186), which cites a measured flash prototype with hybrid bonds (another chip). Others: 3 ([2512.03608](https://arxiv.org/abs/2512.03608)), 6.8 and 10.2 ([2609.39131](https://arxiv.org/abs/2609.39131)), 10.5 ([2609.09800](https://arxiv.org/abs/2609.09800)), 20 ([2612.02987](https://arxiv.org/abs/2612.02987), slides of SK hynix), 30 ([2603.01175](https://arxiv.org/abs/2603.01175)). Not drawn at random: the rows for single changes show it |
+| Energy of a read | 8 | 2.4 to 20 | pJ per bit read | measured | [2607.10186](https://arxiv.org/abs/2607.10186), which cites a measured flash prototype with hybrid bonds (another chip). Others: 3 ([2512.03608](https://arxiv.org/abs/2512.03608)), 6.8 and 10.2 ([2609.39131](https://arxiv.org/abs/2609.39131)), 10.5 ([2609.09800](https://arxiv.org/abs/2609.09800)), 20 ([2612.02987](https://arxiv.org/abs/2612.02987) and [2608.25062](https://arxiv.org/abs/2608.25062), assumed), 30 ([2608.11668](https://arxiv.org/abs/2608.11668), last point of a sweep; [2603.01175](https://arxiv.org/abs/2603.01175) names about 30 for today's flash). 2.4 is a what-if value. Drawn at random only in the last case of the draws; the rows for single changes show it |
 | Silicon under both dies | 0.11 | fixed | mm of silicon | modelled | 110 µm at 100 W/mK, bumps of 10 µm at 1.6 W/mK ([2608.23977](https://arxiv.org/abs/2608.23977), table IX); in the draws 0.045 to 0.165 mm |
 | Gap between the dies | 0.5 | 0.1 to 1.07 | mm between base die and compute die | assumed | the specification lets the UCIe link reach 2 mm; in figure 37 the PHY stands 0.83 mm inside the edge of the base die |
 
@@ -90,6 +99,8 @@ Earlier versions of our documents said 0.94 TB/s. That value was converted from 
 ## Run it again
 
 ```bash
-python3 model/heat.py            # everything, about 10 minutes
-python3 model/heat.py --check    # both methods against each other and against the stored file, a few seconds
+python3 model/heat.py               # everything, about 10 seconds
+python3 model/heat.py --check       # everything again, against the stored file, and the two methods against each other
+python3 model/heat_3d.py            # the third calculation, one or two minutes
+python3 model/heat_3d.py --check    # its cases (not the fine grid, not the random draws) against the stored file and, with the same inputs, against model/heat.py
 ```
