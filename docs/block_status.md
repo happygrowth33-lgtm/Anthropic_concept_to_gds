@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 26 December 2026, 05:45 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 26 December 2026, 06:10 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
@@ -39,7 +39,7 @@ under slow conditions most finished blocks reach 690 to 870 MHz. [block_status.h
 | &emsp;&emsp;**Staging ring in HBM** | `weight_stage` | 🟢 repaired | 🟢 20 of 20 | 🟡 23 of 23, not stored | 🟡 clock tree | 1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files |
 | &emsp;&emsp;**Expert engine** | `expert_engine` | 🟢 written | 🟢 10 of 10 | ⚪ 24 prepared | 🟡 clock tree | 191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate. npu_hbm_end and npu_edge_a have their clock tree now, repaired by another agent |
 | &emsp;&emsp;&emsp;Dispatcher, token lists, sums | `npu_disp` `eng_reduce` | 🟢 written | 🟢 pass | ⚪ with engine | 🟢 1.14 GHz | Both layouts accepted, routed by another agent: the sums reach 1.25 GHz, 830 MHz under slow conditions, the dispatcher with its lists 1.14 GHz and 779 MHz. Two of its supply straps ended too early and have been made longer |
-| &emsp;&emsp;&emsp;Routing, top-k, norm | `router_top4` `block_topk` `norm_rope_unit` | 🟢 written | 🟢 95 of 95 | 🟡 46 of 46, earlier version | 🟡 clock tree | 1.10, 1.17 and 0.99 GHz in the estimate; the router with its token lists and five memories 1.07 GHz, as reported by another agent. Counts include SwiGLU |
+| &emsp;&emsp;&emsp;Routing, top-k, norm | `router_top4` `block_topk` `norm_rope_unit` | 🟢 written | 🟢 95 of 95 | 🟡 46 of 46, earlier version | 🟡 one of three | The router is accepted, routed by another agent: 1.12 GHz, 746 MHz under slow conditions. The other two have their clock tree, 1.17 and 0.99 GHz in the estimate; the router with its token lists and five memories 1.07 GHz, as reported by another agent. Counts include SwiGLU |
 | &emsp;&emsp;&emsp;SwiGLU lanes | `swiglu_lane` | 🟢 written | 🟢 with routing | 🟡 with routing | 🟢 1.12 GHz | Accepted, the first compute block of the NPU; 748 MHz under slow conditions |
 | &emsp;&emsp;&emsp;FP4 tile, 16,384 MACs | `mac_tile_fp4` | 🟢 written | 🟢 8 of 8 | 🟡 5 of 5, not stored | 🟡 clock tree | 0.4 × 3.0 mm, clock tree by another agent. 1.11 GHz in the estimate, 97 % full, and 1,511 paths are up to 360 ps too slow at its pins. Waits for its group and row |
 | &emsp;&emsp;&emsp;&emsp;Group of 32 rows ×4 | `pe_group_fp4` | 🟢 written |  |  | 🟡 to repeat | The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial |

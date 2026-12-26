@@ -263,7 +263,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 ## What differs
 
 - `rated_cycles` model/step/package.py:130: 100000 (the rule says 50000 cycles)
-- `rated_cycles` docs/npu_hbf_design.md:349: 100,000 (the rule says 50000 cycles)
+- `rated_cycles` docs/npu_hbf_design.md:350: 100,000 (the rule says 50000 cycles)
 - `rated_cycles` docs/hbf_base_die.md:115: 100,000 (the rule says 50000 cycles)
 - `table_planes` rtl/hbf/hbf_mgt_pkg.sv:11: 2 (the rule says 8)
 - `planes_of_a_channel` rtl/hbf/hbf_boot.sv:129 (PL_LG = 9, BLK_LG = 10, LB_W = 3, SPARES = 4 is taken)

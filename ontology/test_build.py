@@ -177,7 +177,7 @@ FAULTS |= {
     "C-10": ("a value is there, but the metric still waits", every(["mod16_n3"], line("pending", '"comes later"'))),
     "C-11": ("nobody wrote down the sources", lambda c: c.text("results/index.toml", next(x for x in re.split(r"(?m)^(?=\[)", c.kept["results/index.toml"]) if 'name = "link_slice.json"' in x),
              re.sub(r"(?m)^digest = .*\n", "", next(x for x in re.split(r"(?m)^(?=\[)", c.kept["results/index.toml"]) if 'name = "link_slice.json"' in x)))),
-    "C-12": ("the rows have no verdict although their bench writes one", lambda c: c.rows("link_stack.json", lambda r: {k: v for k, v in r.items() if k != "wrong"})),
+    "C-12": ("the rows have no verdict although their bench writes one", lambda c: c.rows("hbf_m4_channel.json", lambda r: {k: v for k, v in r.items() if k != "lost"})),      # not link_stack.json: its requirement also rests on hbf_die_stack.json
     "C-13": ("a target typed as text", every(["planes_fit3"], line("goal", '"100"'))),
     "C-14": ("negative hold time between registers at one corner", lambda c: c.rows("layout.json", put(hold_reg_wns_ps_TT=-3.0, hold_wns_ps_TT=-3.0))),
     "C-15": ("no scenario is the cautious one", every(["n3"], drop("cautious"))),

@@ -18,7 +18,7 @@ Flow files and tools: see FILES. Plans: `lay/plan/npu_die.*` (compute die), `lay
 
 ## 2. State
 
-**No NPU block of mine is finished. The base die had priority; everything below stands in the queue** (`python3 lay/flow/lay.py status npu`).
+**No NPU block of mine was finished at 23:00 on 25 December; five of the table are accepted since, their rows say so. The base die had priority; everything below stands in the queue** (`python3 lay/flow/lay.py status npu`).
 
 Stage reached in the queue at 23:00. "Clock tree" = placed, clock tree built, not routed. MHz and mW: estimate of `lay/flow/quick.py` at TT, calibrated on 9 finished blocks (error of the clock after the clock tree: median 1.8 %, worst 4.6 %); register to register only, pins not judged. "Read" = design as the synthesis has read it, compared with the RTL at every clock while the tests run.
 
@@ -27,14 +27,14 @@ Stage reached in the queue at 23:00. "Clock tree" = placed, clock tree built, no
 | npu_act_seg, 32 memories for activations and results | 243.648 x 743.04 | clock tree | 66,317 | 1,608 | 33.4 + 57.5 | equal, 30 registers, 1.9 M clocks |
 | npu_spine, clock, reset, numbers of the strip | 5.184 x 6,594.96 | clock tree; own trial routed, 0 violations | 48,758 | wires only | 1.3 | no result (checking step) |
 | npu_flash_end, edge to the base die, level 3 | 649.728 x 1,346.544 | clock tree, macros as outlines | 39,718 | 1,227 | 7.9 | equal, 3 of 3 tests |
-| npu_disp | 276.48 x 165.888 | clock tree | 27,812 | 1,172 | 8.0 + 3.5 | no result (checking step) |
+| npu_disp | 276.48 x 165.888 | accepted since 26 December (another agent, commit 6f5e069; two supply straps made longer since) | 27,891 | 1,139 after routing | 8.0 + 3.5 | no result (checking step) |
 | npu_strip, whole channel, level 3 | 649.728 x 6,596.256 | clock tree in the queue; own trial with all wires drawn; macros as outlines | - | - | - | - |
 | attn_head | 285.12 x 174.96 | clock tree | 78,933 | 1,035 | 33.7 + 54.0 | - |
-| fp8_row_core | 90.72 x 63.504 | clock tree | 27,461 | 1,066 | 13.2 | see below |
-| swiglu_lane | 93.312 x 60.48 | clock tree | 23,702 | 1,120 | 11.0 | equal, 7 of 7 tests |
+| fp8_row_core | 90.72 x 63.504 | accepted since 26 December | 27,576 | 1,090 after routing | 13.2 | see below |
+| swiglu_lane | 93.312 x 60.48 | accepted since 25 December | 23,706 | 1,124 after routing | 11.0 | equal, 7 of 7 tests |
 | weight_stage_ctl | 194.4 x 99.36 | clock tree | 83,132 | 1,090 | 18.1 | no result (checking step) |
 | eng_reduce | 94.608 x 94.608 | accepted since 26 December (another agent, commit 5c7ac70) | 35,510 | 1,249 after routing | 17.3 | equal, 221 registers |
-| router_top4 | 98.928 x 98.28 | clock tree | 41,788 | 1,096 | 20.9 | equal, 7 of 7 tests |
+| router_top4 | 98.928 x 98.28 | accepted since 26 December (another agent, commit ebc5aec) | 41,810 | 1,121 after routing | 20.9 | equal, 7 of 7 tests |
 | block_topk | 132.624 x 132.3 | clock tree | 75,555 | 1,171 | 34.9 | equal, 6 of 7 tests, 1 skipped |
 | npu_rd_lane | 158.976 x 1,021.248 | clock tree since 26 December (another agent) | 49,150 | 916: 92 ps short of 1 GHz in 570 paths | 12.4 + 14.1 before the clock tree | equal, 135 registers |
 | npu_hbm_end | 243.648 x 64.8 | clock tree since 26 December (another agent) | 26,389 | 1,426 | 6.3 + 69.7 before the clock tree | equal, 69 registers |

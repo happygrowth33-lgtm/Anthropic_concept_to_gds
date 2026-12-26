@@ -237,7 +237,7 @@ class Ontology:
         def name(c):
             if not c:                           # no condition: the metrics that hold it up
                 return ", ".join(m["name"] for m in ms if not m.get("under") and m["state"] == cases[c]) if cases[c] in ("short", "waiting") else "in every case"
-            return ", ".join(self.objects[u]["name"] for u in sorted(c, key=lambda u: self.objects[u]["type"] != "scenario") if u in self.objects)
+            return ", ".join(self.objects[u]["name"] for u in sorted(c, key=lambda u: (self.objects[u]["type"] != "scenario", u)) if u in self.objects)
         short, waiting = [c for c, s in cases.items() if s == "short"], [c for c, s in cases.items() if s == "waiting"]
         good = [c for c in cases if c not in short + waiting]
         nand = any(self.objects.get(u, {}).get("type") == "scenario" for c in cases for u in c)

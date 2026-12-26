@@ -38,8 +38,8 @@ proc constrain {ps latency} {
 }
 set check_ps [expr {[info exists ::env(CHECK_PS)] && $::env(CHECK_PS) ne "" ? $::env(CHECK_PS) : 1000}]
 constrain $check_ps 0
-if { [file exists $base.spef] } {
-  read_spef $base.spef              ;# ASAP7: extracted from the routed wires
+if { $node eq "asap7" || [file exists $base.spef] } {
+  wires $base                       ;# ASAP7: extracted from the routed wires, never estimated
 } else {                            ;# GT2N, GT3: no extraction rules, estimate
   source [expr {$node eq "gt3" ? "/proj/flow/platforms/gt3" : $plat}]/setRC.tcl
   estimate_parasitics

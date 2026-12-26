@@ -10,7 +10,7 @@ source /proj/flow/busy.tcl
 foreach f [glob -nocomplain /rams/*_TT.lib] { read_ram $f }
 read_db $r.odb
 set ::env(DESIGN_NAME) $b; set ::env(IO_LATENCY) 0; set ::env(CLK_PS) [expr {[info exists ::env(CHECK_PS)] && $::env(CHECK_PS) ne "" ? $::env(CHECK_PS) : 1000}]
-set mine [list b $b r $r plat $plat]; source /proj/flow/constraint.sdc; foreach {n v} $mine { set $n $v }; set_propagated_clock [get_clocks clk]; read_spef $r.spef; source $plat/setRC.tcl
+set mine [list b $b r $r plat $plat]; source /proj/flow/constraint.sdc; foreach {n v} $mine { set $n $v }; set_propagated_clock [get_clocks clk]; wires $r; source $plat/setRC.tcl
 busy; memories on; set own [power_mw]; set in 0; set lines {}; set missing {}
 foreach {i m} [hard_macros] {
   set w [macro_mw $m TT busy]; if {$w eq ""} { lappend missing $m; continue }

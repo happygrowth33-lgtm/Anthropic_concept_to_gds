@@ -29,7 +29,7 @@ No circuit belongs to this part.
 - Our own fault own.1 (a link locks up at its start) counts as repaired: `test_link_start` has passed on the files of today in both kinds of run, `stack` (4 seeds, 256 starts) and `npu` (16 seeds, 1,024 starts).
 - All 16 channels at once: 3,509 GB/s for whole pages, 215.6 GB/s in the slowest channel (`results/hbf_die_stack.json`, real link circuits, stand-ins for the flash channels and the PHY). It counts under a condition of its own, the requirement `ucie_modules` stays conditional.
 - 93 stored results ran on the files of today, 75 did not. The known times of those 75 add up to 7.2 h on one core without the builds, 24 have no time, 9 cannot be repeated as they stand. `python rules/rerun.py --list` shows them, the most important first.
-- `ontology/test_build.py` in its newest form (case B-04 repaired after commit d52f905), run on that commit: E-01 to E-13, S-01 to S-18 and B-01 to B-07 planted, all 38 seen, then stopped for lack of time. The other cases last ran completely in the afternoon, before the common set (81 of 81 seen at that time). `rules/test_rerun.py` passed on 26 December with two new cases, 20 of 20.
+- `ontology/test_build.py`, run completely on the files of 26 December, 06:12 UTC: 102 faults planted, all seen. (Shortly before, 101: C-12 took the verdict out of a result whose requirement rests on a second one since 26 December. It plants its fault in another file now.) `rules/test_rerun.py` passed on 26 December with two new cases, 20 of 20.
 
 **Not proven:** the numbers of the UCIe adapter were never compared with the UCIe document (rules with `open` in `link.toml`). Heat, lifetime and tokens per second are calculated, not measured. The assertions were checked by lint against the common set only for `hbf_csr`; in a simulation they ran once, `tb/hbf_csr/run.py tmr`, on older files. Nothing uses `rules/gen/hbf_rules_pkg.sv` yet. The check cannot see a wrong number that somebody types into a result file and signs, nor a bench that reports a pass by mistake.
 
@@ -41,7 +41,7 @@ python ontology/build.py                    # graph.json, docs/hbf_spec_coverage
 python ontology/build.py --accept           # after you have looked at what got better
 python ontology/page.py                     # ontology/index.html
 python ontology/trace.py channel_rate       # from the specification to the measured value; also a line number (2285), a module, a test; --holes for all gaps
-python ontology/test_build.py               # plants about 100 faults; every one has to be seen (about 35 minutes on a busy machine)
+python ontology/test_build.py               # plants about 100 faults; every one has to be seen (40 seconds; 35 minutes when layouts run on every core)
 python rules/rerun.py --run heat.json       # repeats one stored result in a copy of the sources and signs it
 python rules/run.py tb/hbf_csr/run.py regs PL_LG=4     # needs Verilator and cocotb: a bench with the assertions in it
 ```

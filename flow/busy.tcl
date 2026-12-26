@@ -12,6 +12,14 @@ proc idle {} {
     if { [llength [get_ports -quiet $p]] } { set_power_activity -input_ports [get_ports $p] -activity 0 -duty $d }
   }
 }
+# The wires of a finished ASAP7 layout, as the layout step has extracted them. The archives in the branch layout-databases do not hold that file:
+# then they are extracted here once more, with the same rules, so that sign-off and voltage drop can be repeated from an archive.
+proc wires {base} {
+  if {[file exists $base.spef]} { read_spef $base.spef; return }
+  define_process_corner -ext_model_index 0 X; set_extraction_rules_file /OpenROAD-flow-scripts/flow/platforms/asap7/rcx_patterns.rules; extract_parasitics
+  set f /work/wires_[pid].spef; write_spef $f; read_spef $f; file delete $f {*}[glob -nocomplain *.totCap]
+  puts "wires extracted again from [file tail $base].odb: no [file tail $base].spef beside it"
+}
 # mW of everything the tool counts: our own cells and the memories, whose models have an energy. Our hard macros count nothing there.
 proc power_mw {} { with_output_to_variable t { report_power -digits 6 }; regexp -line {^Total\s+\S+\s+\S+\s+\S+\s+(\S+)} $t -> w; return [expr {1e3 * $w}] }
 # What one of our hard macros takes, busy or idle, with everything inside it: from its own sign-off, mounted at /macros
