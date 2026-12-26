@@ -15,7 +15,14 @@ The [answers](../2026-12-26_answers_to_the_later_findings.md) say in short what 
 | `severity`, `fix` | what it does to the design, and what would repair it |
 | `second` | what the second checker said: `stands` is `yes` or `partly`, `text` corrects, `ran` says what they ran themselves |
 
-Where `second` is `partly`, the page with the answers follows the correction. A few entries name helpers that are not in the repository; they say so.
+Where `second` is `partly`, the page with the answers follows the correction. The checkers worked in copies of the repository, so some entries say "in my copy". What they mean is here now:
+
+| In the answers | In the repository |
+|---|---|
+| `python formal/run.py rev2_...`, `notes_link/rev2_*.sv` | the same command in `formal/`, checkers in `formal/props/` |
+| `notes_link/diephy.sh`, `diephy_tb.sv` | `link_sim/run.py`, `old_answer_tb.sv` |
+| `notes_link/sbphy.sh`, `sbphy_tb.sv` | `link_sim/run.py`, `damaged_header_tb.sv` |
+| `notes_size/randrun.py` | `scripts/randrun.py` |
 
 ## A page that moves while its read is being repeated (NEW-RD-1)
 
@@ -59,9 +66,32 @@ python reviews/later_findings/lost_link/run.py
 
 After the repair all three have to pass and belong into `tb/npu/test_flash_end.py` (`own.3` in `rules/findings.toml`).
 
+## The link: eight proofs and two small simulations
+
+The proofs run with `python formal/run.py NAME`, seven of them in seconds; [formal/README.md](../../formal/README.md) names the tools. `--mutants` plants the faults, `--old 7d29c18` takes the circuits that the review has read.
+
+| Proof | Question | Result |
+|---|---|---|
+| `rev2_sb` | Can a sideband header leave with two halves that do not fit? | no, for all times |
+| `rev2_lsm` | What stands at the message outputs in the first cycle of an error? | what would stand there without the error; from the next cycle on nothing |
+| `rev2_old` | Does an answer from before a Retrain open the link behind it? | no, for all times, if the PHY ends it before it is Active again |
+| `rev2_wait` | The same behind the multiplexer of the die | not within 50 cycles if the PHY is Active 8 cycles after the last word; with 7 it does. Takes some minutes |
+| `rev2_sbrx` | Receiver of the adapter: are credits lost, are data taken for a message? | no, for all times, with a PHY that cuts by the operation code it has received; credits go wrong with any other |
+| `rev2_mux` | Multiplexer of the die: more than four credits? | no, under the same condition |
+| `rev2_muxrx` | Multiplexer of the die: are data taken for a packet? | no, for all times, one damaged header at a time |
+| `rev2_fdi` | Is every handshake finished when the adapter is cut off? | yes, for all times |
+
+The simulations need Verilator 5 and less than a minute:
+
+```bash
+python reviews/later_findings/link_sim/run.py
+```
+
+`old_answer` shows the open point behind `rev2_wait`: the PHY model of the die bench is Active 5 cycles after the last word, and there the old answer counts in 200 of 200 Retrains; with 8 cycles never. `damaged_header` shows what the PHY that was begun does with a header that has lost the bit "data follow": its data go on as a packet of their own.
+
 ## Scripts
 
-They read the files of the repository, and write only to `build/later_findings` (or `$BUILD_ROOT/later_findings`). All but `slacks.py` need `yowasp-yosys`.
+The first five read the files of the repository, and write only to `build/later_findings` (or `$BUILD_ROOT/later_findings`). All of them but `slacks.py` need `yowasp-yosys`.
 
 | Script | Question |
 |---|---|
@@ -70,3 +100,4 @@ They read the files of the repository, and write only to `build/later_findings` 
 | `scripts/gates.py` | Do the isolation gates still work in two finished layouts? |
 | `scripts/npu_end.py` | Which crossings at the compute die's end of a link pass no gate? |
 | `scripts/slacks.py` | What is left of the slack of the accepted layouts with the reviewer's margins? 15 when the answers were written, 17 today. (The files in `answers/` count 14: `eng_reduce` came after them.) |
+| `scripts/randrun.py` | Does a bench still pass when its registers start at 0, at 1 or at random values? It runs any `tb/<name>/run.py` as it is |

@@ -127,6 +127,19 @@ times, `formal.json` has it with the hashes of the files.
 | `hbf_blk_eng` | Secure Erase: every block of every plane is looked at before the end is reported, every one that has to be erased is erased; an erase that failed is not reported as done |  | for all times | 4 planes, 4 blocks each and 1 spare, 2 pages | 128 planes, 64 blocks each and 4 spares, 1,024 pages |
 | `hbf_link_rx`, `npu_host_rx (pending)`, `AOU_ACTIVATION_CTRL` | once both FDIs are Active and both starts are asked for, both ends are ENABLED within 20 cycles, whatever came before and in between (empty and cancelled flits too) |  | to cycle 32; the old file fails | first start; a flit is 1 or 2 cycles on its way, a message waits up to 1 cycle for the sender | longer ways: PHY and adapter on both sides |
 | `hbf_link_rx`, `npu_host_rx (pending)`, `AOU_ACTIVATION_CTRL` | nothing that comes before the first request counts as pending, so nothing holds up the own ActivateReq |  | for all times | first start; a flit is 1 or 2 cycles on its way, a message waits up to 1 cycle for the sender | longer ways: PHY and adapter on both sides |
+| `ucie_adapter_sb` | every header that is sent is bit for bit one of the eight that exist, so its two halves belong together, whatever changes while it goes out | NEW-SB-1 | for all times | as built | the same |
+| `ucie_adapter_sb` | a vendor message says what held when its second word was made, and when nothing waits any more the partner has the last value | NEW-SB-1 | for all times | as built | the same |
+| `ucie_adapter_lsm` | what stands at the outputs for messages in the first cycle of an error is what a machine without the error says there; from the second cycle on they are 0 | NEW-LSM-1 | for all times | times of 2 to 8 cycles | times of 1 to 8 million cycles |
+| `ucie_adapter_lsm` | a partner that alone was reset gets our capabilities once more together with the end of the link |  | for all times | times of 2 to 8 cycles | times of 1 to 8 million cycles |
+| `ucie_adapter_lsm` | after a Retrain the link opens only with an answer from after it, or with a flit that has come | 3.3, NEW-ADP-1 | for all times; the old file fails | times of 2 to 8 cycles; a PHY that ends an old message before it is Active again | times of 1 to 8 million cycles |
+| `ucie_adapter_sb` | receiver of messages: no credit goes back too often, and none is lost | 3.2 | for all times | as built; a PHY that cuts packets by the operation code it has received | the same |
+| `ucie_adapter_sb` | data behind a damaged header are never taken for a message; behind the next sound packet without data all is in order again | 3.2 | for all times; the old file fails | as built; a PHY that cuts packets by the operation code it has received | the same |
+| `hbf_sbreg_mux` | never more than four credits, none given back too often, none lost, never a packet without a place | 3.2 | for all times | as built; a PHY that cuts packets by the operation code it has received | the same |
+| `hbf_sbreg_mux` | the adapter behind it sees the end of a packet where the multiplexer has put it | 3.2 | to cycle 14 | as built; a PHY that cuts packets by the operation code it has received | the same |
+| `hbf_sbreg_mux` | what is handed on, to the registers or to the adapter, is a packet that was sent; behind a sound packet without data all is in order again | 3.2 | for all times | as built; one damaged header at a time, damage that the parity shows | the same |
+| `hbf_base_die_fdi` | every handshake of the FDI is finished when the adapter is cut off at any time: receiver, clock, wake-up, presence | 2.9 | for all times; the old file fails | as built | the same |
+| `hbf_sbreg`, `hbf_sbreg_mux`, `ucie_adapter_sb`, `ucie_adapter_lsm` | an answer from before a Retrain does not count behind it, also behind the multiplexer of the die | NEW-ADP-1 | to cycle 50 | RDI Active 8 cycles after the last word of the sideband; with 7 it fails at cycle 38 | 65,536 cycles for a register, times of 1 to 8 million cycles |
+| `hbf_sbreg`, `hbf_sbreg_mux`, `ucie_adapter_sb`, `ucie_adapter_lsm` | nor with a register request in front (with two in front the old answer can come late: cycle 43) | NEW-ADP-1 | to cycle 56 | RDI Active 11 cycles after the last word, one register request in front, with and without interrupts | 65,536 cycles for a register, times of 1 to 8 million cycles |
 
 The old files are those of commit `7d29c18`, which the review has read. For the Secure Erase it is `a0997c3`: that fault was found later, by random
 runs, and none of the steps of `blk` could have found it, because they look at the tables and not at the job as a whole. Now a proof of its own does.
@@ -152,6 +165,9 @@ runs, and none of the steps of `blk` could have found it, because they look at t
   an empty flit in every cycle the base die never sends its own ActivateReq, and from one cycle to the next nothing changes any more but the counter
   that measures. A bound alone does not show that: with one of 20 cycles the old lines also "failed" by a start that was only slow.
 * The assertions, not the solver, are what a reader should check: `props/*.sv` begins with the list of them in words.
+* `rev2_*` (the later findings of the outside review, 26 December 2026): three rules for the PHY; no PHY has been checked against them. It cuts sideband packets by the
+  operation code it has received (`rev2_sbrx`, `rev2_mux`; the sizes "cut open" show that credits go wrong otherwise), it ends an old message before it is Active
+  again (`rev2_old`), and behind the multiplexer of the die it waits 8 cycles after the last word (`rev2_wait`; the PHY model of the die bench waits 5).
 
 ### What is not proven
 

@@ -462,7 +462,7 @@ def sizes(p, a):
     """the sizes of a proof that are asked for -> size, its name, steps, key of the result, options. A planted fault is a size with one more `edit`"""
     todo = p.get("old_sizes" if a.old and "old_sizes" in p else "sizes", [{}])
     if a.mutants:
-        base = {s.get("name"): s for s in reversed(p["sizes"])}
+        base = {n: s for s in reversed(p["sizes"]) for n in (s.get("name"), named(s))}
         todo = [{**base[m["size"]], "name": m["name"], "edit": base[m["size"]].get("edit", []) + [m["edit"]], "steps": m["steps"], "expect": m["expect"]}
                 for m in p.get("mutants", [])]
     for size in todo:

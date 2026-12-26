@@ -135,7 +135,10 @@
     "ucie_adapter_rx.sv": "b434a51c"
    },
    "finding": "3.1",
-   "old file": "7d29c18: fails, a_leaves at cycle 260"
+   "old file": "7d29c18: fails, a_leaves at cycle 260",
+   "planted faults found": [
+    "number 0 believed"
+   ]
   },
   {
    "module": "ucie_adapter_tx, _rx",
@@ -192,7 +195,10 @@
     "ucie_adapter_pkg.sv": "d1f06573",
     "ucie_adapter_tx.sv": "d1773439",
     "ucie_adapter_rx.sv": "b434a51c"
-   }
+   },
+   "planted faults found": [
+    "number 0 believed"
+   ]
   },
   {
    "module": "ucie_adapter_tx, _rx",
@@ -689,6 +695,279 @@
     "npu_host_ctl.sv": "b136eeee",
     "npu_host_rx.sv": "d3bf79f7"
    }
+  },
+  {
+   "module": "ucie_adapter_sb",
+   "property": "every header that is sent is bit for bit one of the eight that exist, so its two halves belong together, whatever changes while it goes out",
+   "assertions": [
+    "a_whole",
+    "a_parity",
+    "a_half",
+    "a_data"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built",
+   "sizes used": "the same",
+   "proof": "rev2_sb",
+   "wall_s": 2,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "finding": "NEW-SB-1",
+   "planted faults found": [
+    "want in both halves"
+   ]
+  },
+  {
+   "module": "ucie_adapter_sb",
+   "property": "a vendor message says what held when its second word was made, and when nothing waits any more the partner has the last value",
+   "assertions": [
+    "a_newest",
+    "a_last"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built",
+   "sizes used": "the same",
+   "proof": "rev2_sb",
+   "wall_s": 2,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "finding": "NEW-SB-1"
+  },
+  {
+   "module": "ucie_adapter_lsm",
+   "property": "what stands at the outputs for messages in the first cycle of an error is what a machine without the error says there; from the second cycle on they are 0",
+   "assertions": [
+    "a_same",
+    "a_silent",
+    "a_stays"
+   ],
+   "result": "for all times",
+   "sizes proven": "times of 2 to 8 cycles",
+   "sizes used": "times of 1 to 8 million cycles",
+   "proof": "rev2_lsm",
+   "wall_s": 1,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_lsm.sv": "3172a28a"
+   },
+   "finding": "NEW-LSM-1",
+   "planted faults found": [
+    "talks on after the error"
+   ]
+  },
+  {
+   "module": "ucie_adapter_lsm",
+   "property": "a partner that alone was reset gets our capabilities once more together with the end of the link",
+   "assertions": [
+    "a_part"
+   ],
+   "result": "for all times",
+   "sizes proven": "times of 2 to 8 cycles",
+   "sizes used": "times of 1 to 8 million cycles",
+   "proof": "rev2_lsm",
+   "wall_s": 1,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_lsm.sv": "3172a28a"
+   }
+  },
+  {
+   "module": "ucie_adapter_lsm",
+   "property": "after a Retrain the link opens only with an answer from after it, or with a flit that has come",
+   "assertions": [
+    "a_new",
+    "a_open",
+    "a_again"
+   ],
+   "result": "for all times",
+   "sizes proven": "times of 2 to 8 cycles; a PHY that ends an old message before it is Active again",
+   "sizes used": "times of 1 to 8 million cycles",
+   "proof": "rev2_old",
+   "wall_s": 0,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_lsm.sv": "3172a28a"
+   },
+   "finding": "3.3, NEW-ADP-1",
+   "planted faults found": [
+    "answer kept in the gap"
+   ],
+   "old file": "7d29c18: fails, a_again at cycle 19"
+  },
+  {
+   "module": "ucie_adapter_sb",
+   "property": "receiver of messages: no credit goes back too often, and none is lost",
+   "assertions": [
+    "a_back",
+    "a_book"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built; a PHY that cuts packets by the operation code it has received",
+   "sizes used": "the same",
+   "proof": "rev2_sbrx",
+   "wall_s": 2,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "finding": "3.2",
+   "old file": "7d29c18: proven to depth 14: a_back a_book"
+  },
+  {
+   "module": "ucie_adapter_sb",
+   "property": "data behind a damaged header are never taken for a message; behind the next sound packet without data all is in order again",
+   "assertions": [
+    "a_true",
+    "a_order"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built; a PHY that cuts packets by the operation code it has received",
+   "sizes used": "the same",
+   "proof": "rev2_sbrx",
+   "wall_s": 2,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "finding": "3.2",
+   "old file": "7d29c18: fails, a_true at cycle 6",
+   "planted faults found": [
+    "no doubt"
+   ]
+  },
+  {
+   "module": "hbf_sbreg_mux",
+   "property": "never more than four credits, none given back too often, none lost, never a packet without a place",
+   "assertions": [
+    "a_owed",
+    "a_room",
+    "a_back",
+    "a_book"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built; a PHY that cuts packets by the operation code it has received",
+   "sizes used": "the same",
+   "proof": "rev2_mux",
+   "wall_s": 2,
+   "md5": {
+    "hbf_sbreg_pkg.sv": "b3339e8c",
+    "hbf_sync_iso.sv": "910e0a4c",
+    "hbf_sbreg_mux.sv": "098476e4"
+   },
+   "finding": "3.2",
+   "old file": "7d29c18: proven to depth 20: a_back a_owed"
+  },
+  {
+   "module": "hbf_sbreg_mux",
+   "property": "the adapter behind it sees the end of a packet where the multiplexer has put it",
+   "assertions": [
+    "a_cut"
+   ],
+   "result": "to cycle 14",
+   "sizes proven": "as built; a PHY that cuts packets by the operation code it has received",
+   "sizes used": "the same",
+   "proof": "rev2_mux",
+   "wall_s": 2,
+   "md5": {
+    "hbf_sbreg_pkg.sv": "b3339e8c",
+    "hbf_sync_iso.sv": "910e0a4c",
+    "hbf_sbreg_mux.sv": "098476e4"
+   },
+   "finding": "3.2"
+  },
+  {
+   "module": "hbf_sbreg_mux",
+   "property": "what is handed on, to the registers or to the adapter, is a packet that was sent; behind a sound packet without data all is in order again",
+   "assertions": [
+    "a_true",
+    "a_order"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built; one damaged header at a time, damage that the parity shows",
+   "sizes used": "the same",
+   "proof": "rev2_muxrx",
+   "wall_s": 0,
+   "md5": {
+    "hbf_sbreg_pkg.sv": "b3339e8c",
+    "hbf_sync_iso.sv": "910e0a4c",
+    "hbf_sbreg_mux.sv": "098476e4"
+   },
+   "finding": "3.2",
+   "planted faults found": [
+    "believes too early",
+    "no doubt"
+   ]
+  },
+  {
+   "module": "hbf_base_die_fdi",
+   "property": "every handshake of the FDI is finished when the adapter is cut off at any time: receiver, clock, wake-up, presence",
+   "assertions": [
+    "a_rx",
+    "a_clk",
+    "a_wake",
+    "a_pres"
+   ],
+   "result": "for all times",
+   "sizes proven": "as built",
+   "sizes used": "the same",
+   "proof": "rev2_fdi",
+   "wall_s": 0,
+   "md5": {
+    "hbf_sync_iso.sv": "910e0a4c",
+    "hbf_base_die_fdi.sv": "5d62f96e"
+   },
+   "finding": "2.9",
+   "old file": "7d29c18: fails, a_rx at cycle 2"
+  },
+  {
+   "module": "hbf_sbreg, hbf_sbreg_mux, ucie_adapter_sb, ucie_adapter_lsm",
+   "property": "an answer from before a Retrain does not count behind it, also behind the multiplexer of the die",
+   "assertions": [
+    "a_new"
+   ],
+   "result": "to cycle 50",
+   "sizes proven": "RDI Active 8 cycles after the last word of the sideband; with 7 it fails at cycle 38",
+   "sizes used": "65,536 cycles for a register, times of 1 to 8 million cycles",
+   "proof": "rev2_wait",
+   "wall_s": 420,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_sb.sv": "1b3e5de1",
+    "ucie_adapter_lsm.sv": "3172a28a",
+    "hbf_csr_pkg.sv": "abd6a108",
+    "hbf_sbreg_pkg.sv": "b3339e8c",
+    "hbf_sync_iso.sv": "910e0a4c",
+    "hbf_sbreg_mux.sv": "098476e4",
+    "hbf_sbreg.sv": "f4a445ae"
+   },
+   "finding": "NEW-ADP-1"
+  },
+  {
+   "module": "hbf_sbreg, hbf_sbreg_mux, ucie_adapter_sb, ucie_adapter_lsm",
+   "property": "nor with a register request in front (with two in front the old answer can come late: cycle 43)",
+   "assertions": [
+    "a_new"
+   ],
+   "result": "to cycle 56",
+   "sizes proven": "RDI Active 11 cycles after the last word, one register request in front, with and without interrupts",
+   "sizes used": "65,536 cycles for a register, times of 1 to 8 million cycles",
+   "proof": "rev2_wait",
+   "wall_s": 350,
+   "md5": {
+    "ucie_adapter_pkg.sv": "d1f06573",
+    "ucie_adapter_sb.sv": "1b3e5de1",
+    "ucie_adapter_lsm.sv": "3172a28a",
+    "hbf_csr_pkg.sv": "abd6a108",
+    "hbf_sbreg_pkg.sv": "b3339e8c",
+    "hbf_sync_iso.sv": "910e0a4c",
+    "hbf_sbreg_mux.sv": "098476e4",
+    "hbf_sbreg.sv": "f4a445ae"
+   },
+   "finding": "NEW-ADP-1"
   }
  ],
  "open": [
@@ -988,6 +1267,147 @@
    ],
    "time": "2026-12-25 19:15 UTC",
    "verdict": "proven, full"
+  },
+  "adapter | number 0 believed | planted fault": {
+   "proof": "adapter",
+   "size": "number 0 believed",
+   "source": "planted fault",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_tx.sv": "4ed948bca4c51f2c",
+    "rtl/ucie/ucie_adapter_rx.sv": "513a5fe72aede610",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/ucie_adapter.sv": "7a2cbbd39db97429",
+    "setup": "bef324ad50156241"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_tx.sv": "d1773439",
+    "rtl/ucie/ucie_adapter_rx.sv": "b434a51c"
+   },
+   "model_s": 1.0,
+   "absent": [
+    "a_inside",
+    "a_made",
+    "a_room",
+    "a_stands",
+    "c_full",
+    "c_out",
+    "r_ack",
+    "r_good",
+    "r_run"
+   ],
+   "assertions": [
+    "h_mem",
+    "h_q",
+    "u_rx.u_props.a_zero",
+    "u_tx.u_props.a_free",
+    "u_tx.u_props.a_goes",
+    "u_tx.u_props.a_keeps",
+    "u_tx.u_props.a_leaves",
+    "u_tx.u_props.a_order",
+    "u_tx.u_props.a_reason",
+    "u_tx.u_props.a_same",
+    "u_tx.u_props.a_single",
+    "u_tx.u_props.a_time",
+    "u_tx.u_props.a_window",
+    "u_tx.u_props.h_data",
+    "u_tx.u_props.h_exp",
+    "u_tx.u_props.h_head",
+    "u_tx.u_props.h_left",
+    "u_tx.u_props.h_mark",
+    "u_tx.u_props.h_new",
+    "u_tx.u_props.h_nums",
+    "u_tx.u_props.h_part",
+    "u_tx.u_props.h_ptr",
+    "u_tx.u_props.h_tmo",
+    "u_tx.u_props.h_trdy",
+    "u_tx.u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 10,
+     "wall_s": 0.1,
+     "cpu_s": 0.1,
+     "peak_mb": 80,
+     "result": "fail",
+     "failed": [
+      "a_zero"
+     ],
+     "step": 3,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_zero"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "found"
+  },
+  "adapter | number 0 | 7d29c18": {
+   "proof": "adapter",
+   "size": "number 0",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_tx.sv": "644964dad2d84bdf",
+    "rtl/ucie/ucie_adapter_rx.sv": "3bc0bbff8edc0304",
+    "props/stream.sv": "2d8eaba58b2d97e9",
+    "props/ucie_adapter.sv": "7a2cbbd39db97429",
+    "setup": "aa8b6d94a33a90d5"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_tx.sv": "9d1b0b65",
+    "rtl/ucie/ucie_adapter_rx.sv": "f30c49e9"
+   },
+   "model_s": 1.2,
+   "absent": [
+    "a_inside",
+    "a_made",
+    "a_room",
+    "a_stands",
+    "c_full",
+    "c_out",
+    "r_ack",
+    "r_good",
+    "r_run"
+   ],
+   "assertions": [
+    "u_rx.u_props.a_zero",
+    "u_tx.u_props.a_goes",
+    "u_tx.u_props.a_keeps",
+    "u_tx.u_props.a_leaves",
+    "u_tx.u_props.a_order",
+    "u_tx.u_props.a_reason",
+    "u_tx.u_props.a_same",
+    "u_tx.u_props.a_single",
+    "u_tx.u_props.a_time",
+    "u_tx.u_props.a_window"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 10,
+     "wall_s": 0.1,
+     "cpu_s": 0.1,
+     "peak_mb": 53,
+     "result": "fail",
+     "failed": [
+      "a_zero"
+     ],
+     "step": 3,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_zero"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
   },
   "adapter | places at the pins | newest": {
    "proof": "adapter",
@@ -3226,6 +3646,1781 @@
    "source": "newest",
    "time": "2026-12-25 15:52 UTC",
    "verdict": "proven, full"
+  },
+  "rev2_fdi | as built | 7d29c18": {
+   "proof": "rev2_fdi",
+   "size": "as built",
+   "source": "7d29c18",
+   "files": {
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_base_die_fdi.sv": "fddeac23bd7f327c",
+    "props/rev2_fdi.sv": "9b017815a2abd9b5",
+    "setup": "7f9d88d1e54ca8c2"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_base_die_fdi.sv": "a3c65a41"
+   },
+   "model_s": 0.0,
+   "absent": [],
+   "assertions": [
+    "a_clk",
+    "a_pres",
+    "a_rx",
+    "a_wake"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.3,
+     "cpu_s": 0.1,
+     "peak_mb": 25,
+     "result": "fail",
+     "failed": [
+      "a_rx"
+     ],
+     "step": 2,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_rx"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_fdi | as built | newest": {
+   "proof": "rev2_fdi",
+   "size": "as built",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_base_die_fdi.sv": "99f11a178fa15692",
+    "props/rev2_fdi.sv": "9b017815a2abd9b5",
+    "setup": "b88292cc9bf6a4f6"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_base_die_fdi.sv": "5d62f96e"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_clk",
+    "a_pres",
+    "a_rx",
+    "a_wake"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.2,
+     "cpu_s": 0.2,
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 1,
+     "wall_s": 0.1,
+     "cpu_s": 0.1,
+     "peak_mb": 25,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 12,
+     "wall_s": 0.1,
+     "cpu_s": 0.1,
+     "peak_mb": 25,
+     "result": "pass",
+     "covered": {
+      "c_cut": 3
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_lsm | short times | newest": {
+   "proof": "rev2_lsm",
+   "size": "short times",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "props/rev2_lsm.sv": "08d5527a5ae7f39a",
+    "setup": "d6e18c021d772b4d"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a"
+   },
+   "model_s": 0.3,
+   "absent": [],
+   "assertions": [
+    "a_part",
+    "a_same",
+    "a_silent",
+    "a_stays",
+    "h_error",
+    "h_out",
+    "h_rdi",
+    "h_same"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.6,
+     "cpu_s": 0.7,
+     "peak_mb": 27,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 0.2,
+     "cpu_s": 0.2,
+     "peak_mb": 27,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 16,
+     "wall_s": 1.0,
+     "cpu_s": 1.1,
+     "peak_mb": 27,
+     "result": "pass",
+     "covered": {
+      "c_parnak": 2,
+      "c_pmnak": 5,
+      "c_part": 5,
+      "c_cap": 5,
+      "c_wait": 8,
+      "c_req": 8,
+      "c_two": 10,
+      "c_rsp": 10
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_lsm | talks on after the error | planted fault": {
+   "proof": "rev2_lsm",
+   "size": "talks on after the error",
+   "source": "planted fault",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "props/rev2_lsm.sv": "08d5527a5ae7f39a",
+    "setup": "5452078bd6c7838b"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "a_part",
+    "a_same",
+    "a_silent",
+    "a_stays",
+    "h_error",
+    "h_out",
+    "h_rdi",
+    "h_same"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.2,
+     "cpu_s": 0.2,
+     "peak_mb": 27,
+     "result": "fail",
+     "failed": [
+      "a_silent"
+     ],
+     "step": 3,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_silent"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "found"
+  },
+  "rev2_mux | cut by the received opcode | 7d29c18": {
+   "proof": "rev2_mux",
+   "size": "cut by the received opcode",
+   "source": "7d29c18",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "47799d2d319caff8",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "3fde84034543e067",
+    "props/rev2_mux.sv": "84e302763431c1d7",
+    "setup": "adacda433db1585b"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "428cfe31",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "9b0597fc"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_owed"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 20,
+     "wall_s": 97.1,
+     "cpu_s": 96.1,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc",
+     "only": [
+      "a_owed",
+      "a_back"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:55 UTC",
+   "verdict": "proven to depth 20: a_back a_owed"
+  },
+  "rev2_mux | cut by the received opcode | newest": {
+   "proof": "rev2_mux",
+   "size": "cut by the received opcode",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "props/rev2_mux.sv": "84e302763431c1d7",
+    "setup": "8371a021381084da"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_cut",
+    "a_owed",
+    "a_room",
+    "h_adp",
+    "h_end",
+    "h_held",
+    "h_len",
+    "h_long",
+    "h_n"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 14,
+     "wall_s": 1.9,
+     "cpu_s": 1.9,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 0.2,
+     "cpu_s": 0.2,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind",
+     "only": [
+      "a_owed",
+      "a_room",
+      "a_back",
+      "a_book",
+      "h_n",
+      "h_end",
+      "h_len",
+      "h_held",
+      "h_adp",
+      "h_long"
+     ]
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 24,
+     "wall_s": 0.5,
+     "cpu_s": 0.6,
+     "peak_mb": 26,
+     "result": "pass",
+     "covered": {
+      "c_void": 4,
+      "c_off": 7,
+      "c_full": 8,
+      "c_two": 9
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "proven, full: a_back a_book a_owed a_room h_adp h_end h_held h_len h_long h_n; the others proven to depth 14"
+  },
+  "rev2_mux | cut open | 7d29c18": {
+   "proof": "rev2_mux",
+   "size": "cut open",
+   "source": "7d29c18",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "47799d2d319caff8",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "3fde84034543e067",
+    "props/rev2_mux.sv": "84e302763431c1d7",
+    "setup": "9abcbcb7230216e4"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "428cfe31",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "9b0597fc"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_owed"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 0.5,
+     "cpu_s": 0.4,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_owed"
+     ],
+     "step": 11,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_owed"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_mux | cut open | newest": {
+   "proof": "rev2_mux",
+   "size": "cut open",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "props/rev2_mux.sv": "84e302763431c1d7",
+    "setup": "9abcbcb7230216e4"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_cut",
+    "a_owed",
+    "a_room",
+    "h_adp",
+    "h_end",
+    "h_held",
+    "h_len",
+    "h_long",
+    "h_n"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 0.4,
+     "cpu_s": 0.5,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_owed"
+     ],
+     "step": 12,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_owed"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "fails"
+  },
+  "rev2_muxrx | as built | newest": {
+   "proof": "rev2_muxrx",
+   "size": "as built",
+   "source": "newest",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_muxrx.sv": "be056a4be86fc787",
+    "setup": "d934e7e8e6f94207"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_order",
+    "a_true",
+    "h_alt",
+    "h_begin",
+    "h_calm",
+    "h_data",
+    "h_first",
+    "h_half",
+    "h_hurt",
+    "h_len",
+    "h_low",
+    "h_one",
+    "h_stock",
+    "h_tag",
+    "h_two"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 8,
+     "wall_s": 0.3,
+     "cpu_s": 0.3,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 0.1,
+     "cpu_s": 0.1,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 16,
+     "wall_s": 0.4,
+     "cpu_s": 0.4,
+     "peak_mb": 26,
+     "result": "pass",
+     "covered": {
+      "c_false": 5,
+      "c_proof": 7,
+      "c_again": 8
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_muxrx | believes too early | planted fault": {
+   "proof": "rev2_muxrx",
+   "size": "believes too early",
+   "source": "planted fault",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_muxrx.sv": "be056a4be86fc787",
+    "setup": "ab22a66894e14bbb"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_order",
+    "a_true",
+    "h_alt",
+    "h_begin",
+    "h_calm",
+    "h_data",
+    "h_first",
+    "h_half",
+    "h_hurt",
+    "h_len",
+    "h_low",
+    "h_one",
+    "h_stock",
+    "h_tag",
+    "h_two"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.3,
+     "cpu_s": 0.3,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_true"
+     ],
+     "step": 8,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_true"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:53 UTC",
+   "verdict": "found"
+  },
+  "rev2_muxrx | no doubt | planted fault": {
+   "proof": "rev2_muxrx",
+   "size": "no doubt",
+   "source": "planted fault",
+   "files": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_muxrx.sv": "be056a4be86fc787",
+    "setup": "3330b119499a27ab"
+   },
+   "md5": {
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_order",
+    "a_true",
+    "h_alt",
+    "h_begin",
+    "h_calm",
+    "h_data",
+    "h_first",
+    "h_half",
+    "h_hurt",
+    "h_len",
+    "h_low",
+    "h_one",
+    "h_stock",
+    "h_tag",
+    "h_two"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.2,
+     "cpu_s": 0.2,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_true"
+     ],
+     "step": 6,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_true"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:53 UTC",
+   "verdict": "found"
+  },
+  "rev2_old | answer kept in the gap | planted fault": {
+   "proof": "rev2_old",
+   "size": "answer kept in the gap",
+   "source": "planted fault",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "props/rev2_old.sv": "faccdac3df637979",
+    "setup": "6597568505f1a008"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_again",
+    "a_new",
+    "a_open"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 0.6,
+     "cpu_s": 0.7,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_again"
+     ],
+     "step": 20,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_again"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:53 UTC",
+   "verdict": "found"
+  },
+  "rev2_old | opens again | 7d29c18": {
+   "proof": "rev2_old",
+   "size": "opens again",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_lsm.sv": "83e1eb8c18e012f0",
+    "props/rev2_old.sv": "faccdac3df637979",
+    "setup": "2de92591c7229db3"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_lsm.sv": "6eaeda8d"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_again",
+    "a_new",
+    "a_open"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 0.8,
+     "cpu_s": 0.4,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_again"
+     ],
+     "step": 19,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_again"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_old | short times | 7d29c18": {
+   "proof": "rev2_old",
+   "size": "short times",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_lsm.sv": "83e1eb8c18e012f0",
+    "props/rev2_old.sv": "faccdac3df637979",
+    "setup": "a9b7161f2f58e02f"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_lsm.sv": "6eaeda8d"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_again",
+    "a_new",
+    "a_open"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 16,
+     "wall_s": 0.2,
+     "cpu_s": 0.1,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_new"
+     ],
+     "step": 2,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_new"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_old | short times | newest": {
+   "proof": "rev2_old",
+   "size": "short times",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "props/rev2_old.sv": "faccdac3df637979",
+    "setup": "66e022dd221d91a5"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_again",
+    "a_new",
+    "a_open"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 14,
+     "wall_s": 0.4,
+     "cpu_s": 0.4,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 0.1,
+     "cpu_s": 0.1,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 24,
+     "wall_s": 0.7,
+     "cpu_s": 0.8,
+     "peak_mb": 26,
+     "result": "pass",
+     "covered": {
+      "c_late": 20
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:53 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_sb | as built | 7d29c18": {
+   "proof": "rev2_sb",
+   "size": "as built",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_sb.sv": "252a3d7af95781aa",
+    "props/rev2_sb.sv": "dfeb55fe5a39a381",
+    "setup": "ad338ad48ed5dfdf"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_sb.sv": "4a117681"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "u_props.a_data",
+    "u_props.a_half",
+    "u_props.a_last",
+    "u_props.a_newest",
+    "u_props.a_parity",
+    "u_props.a_whole",
+    "u_props.h_owed",
+    "u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 16,
+     "wall_s": 0.5,
+     "cpu_s": 0.5,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "abc pdr",
+     "wall_s": 1.1,
+     "cpu_s": 1.1,
+     "peak_mb": 63,
+     "result": "pass",
+     "invariant": {
+      "frame": 18,
+      "clauses": 321
+     },
+     "tag": "pdr"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 12,
+     "wall_s": 0.3,
+     "cpu_s": 0.2,
+     "peak_mb": 63,
+     "result": "pass",
+     "covered": {
+      "c_down": 5,
+      "c_moves": 5,
+      "c_up": 5,
+      "c_idle": 11
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:55 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_sb | as built | newest": {
+   "proof": "rev2_sb",
+   "size": "as built",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "props/rev2_sb.sv": "dfeb55fe5a39a381",
+    "setup": "062cf682bbe8f946"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "u_props.a_data",
+    "u_props.a_half",
+    "u_props.a_last",
+    "u_props.a_newest",
+    "u_props.a_parity",
+    "u_props.a_whole",
+    "u_props.h_owed",
+    "u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 16,
+     "wall_s": 0.6,
+     "cpu_s": 0.6,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "abc pdr",
+     "wall_s": 1.1,
+     "cpu_s": 1.1,
+     "peak_mb": 53,
+     "result": "pass",
+     "invariant": {
+      "frame": 17,
+      "clauses": 330
+     },
+     "tag": "pdr"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 12,
+     "wall_s": 0.4,
+     "cpu_s": 0.4,
+     "peak_mb": 53,
+     "result": "pass",
+     "covered": {
+      "c_up": 5,
+      "c_moves": 5,
+      "c_down": 5,
+      "c_idle": 11
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_sb | property of the reviewer | newest": {
+   "proof": "rev2_sb",
+   "size": "property of the reviewer",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "props/rev2_sb.sv": "dfeb55fe5a39a381",
+    "setup": "1a3c372b5ff58f8a"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "u_props.a_data",
+    "u_props.a_half",
+    "u_props.a_last",
+    "u_props.a_newest",
+    "u_props.a_parity",
+    "u_props.a_theirs",
+    "u_props.a_whole",
+    "u_props.h_owed",
+    "u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 10,
+     "wall_s": 0.2,
+     "cpu_s": 0.1,
+     "peak_mb": 53,
+     "result": "fail",
+     "failed": [
+      "a_theirs"
+     ],
+     "step": 4,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_theirs"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "fails"
+  },
+  "rev2_sb | want in both halves | planted fault": {
+   "proof": "rev2_sb",
+   "size": "want in both halves",
+   "source": "planted fault",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "props/rev2_sb.sv": "dfeb55fe5a39a381",
+    "setup": "3e14950dbd1cc5b7"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "u_props.a_data",
+    "u_props.a_half",
+    "u_props.a_last",
+    "u_props.a_newest",
+    "u_props.a_parity",
+    "u_props.a_whole",
+    "u_props.h_owed",
+    "u_props.h_want"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 10,
+     "wall_s": 0.2,
+     "cpu_s": 0.2,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_half"
+     ],
+     "step": 4,
+     "trace": "bmc.vcd",
+     "tag": "bmc"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "found"
+  },
+  "rev2_sbrx | credits | 7d29c18": {
+   "proof": "rev2_sbrx",
+   "size": "credits",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_sb.sv": "252a3d7af95781aa",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_sbrx.sv": "6b7ca304abae2a27",
+    "setup": "3eb207cb7f9efeda"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_sb.sv": "4a117681"
+   },
+   "model_s": 0.3,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_true"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 14,
+     "wall_s": 0.3,
+     "cpu_s": 0.2,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc",
+     "only": [
+      "a_back",
+      "a_book"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "proven to depth 14: a_back a_book"
+  },
+  "rev2_sbrx | credits, cut open | 7d29c18": {
+   "proof": "rev2_sbrx",
+   "size": "credits, cut open",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_sb.sv": "252a3d7af95781aa",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_sbrx.sv": "6b7ca304abae2a27",
+    "setup": "b68950228eecd48d"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_sb.sv": "4a117681"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_true"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 14,
+     "wall_s": 0.3,
+     "cpu_s": 0.1,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_back"
+     ],
+     "step": 6,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_back"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_sbrx | cut by the received opcode | newest": {
+   "proof": "rev2_sbrx",
+   "size": "cut by the received opcode",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_sbrx.sv": "6b7ca304abae2a27",
+    "setup": "4c5b570c0c0bff64"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_order",
+    "a_true",
+    "h_begin",
+    "h_data",
+    "h_done",
+    "h_first",
+    "h_four",
+    "h_held",
+    "h_last",
+    "h_low",
+    "h_n",
+    "h_ok",
+    "h_one",
+    "h_plain",
+    "h_two",
+    "h_whole"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 8,
+     "wall_s": 1.8,
+     "cpu_s": 1.8,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "bmc"
+    },
+    {
+     "engine": "ind (yices)",
+     "depth": 2,
+     "wall_s": 0.4,
+     "cpu_s": 0.3,
+     "peak_mb": 26,
+     "result": "pass",
+     "tag": "ind"
+    },
+    {
+     "engine": "cover (yices)",
+     "depth": 16,
+     "wall_s": 0.4,
+     "cpu_s": 0.4,
+     "peak_mb": 26,
+     "result": "pass",
+     "covered": {
+      "c_false": 5,
+      "c_again": 6
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:52 UTC",
+   "verdict": "proven, full"
+  },
+  "rev2_sbrx | cut open | newest": {
+   "proof": "rev2_sbrx",
+   "size": "cut open",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_sbrx.sv": "6b7ca304abae2a27",
+    "setup": "103b7d645400baff"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_order",
+    "a_true",
+    "h_begin",
+    "h_data",
+    "h_done",
+    "h_first",
+    "h_four",
+    "h_held",
+    "h_last",
+    "h_low",
+    "h_n",
+    "h_ok",
+    "h_one",
+    "h_plain",
+    "h_two",
+    "h_whole"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 24,
+     "wall_s": 0.2,
+     "cpu_s": 0.1,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_back"
+     ],
+     "step": 6,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_back"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:53 UTC",
+   "verdict": "fails"
+  },
+  "rev2_sbrx | data as a message | 7d29c18": {
+   "proof": "rev2_sbrx",
+   "size": "data as a message",
+   "source": "7d29c18",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "6d89f60f1418be4b",
+    "rtl/ucie/ucie_adapter_sb.sv": "252a3d7af95781aa",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_sbrx.sv": "6b7ca304abae2a27",
+    "setup": "117ee60f7b9d78d6"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "205316f9",
+    "rtl/ucie/ucie_adapter_sb.sv": "4a117681"
+   },
+   "model_s": 0.1,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_true"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 1.4,
+     "cpu_s": 1.0,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_true"
+     ],
+     "step": 6,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_true"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_sbrx | no doubt | planted fault": {
+   "proof": "rev2_sbrx",
+   "size": "no doubt",
+   "source": "planted fault",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "props/rev2_wire.sv": "59ef85fe37c6a27a",
+    "props/rev2_sbrx.sv": "6b7ca304abae2a27",
+    "setup": "deadb094b30ec2e2"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1"
+   },
+   "model_s": 0.2,
+   "absent": [],
+   "assertions": [
+    "a_back",
+    "a_book",
+    "a_order",
+    "a_true",
+    "h_begin",
+    "h_data",
+    "h_done",
+    "h_first",
+    "h_four",
+    "h_held",
+    "h_last",
+    "h_low",
+    "h_n",
+    "h_ok",
+    "h_one",
+    "h_plain",
+    "h_two",
+    "h_whole"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 12,
+     "wall_s": 0.3,
+     "cpu_s": 0.3,
+     "peak_mb": 26,
+     "result": "fail",
+     "failed": [
+      "a_true"
+     ],
+     "step": 6,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_true"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:53 UTC",
+   "verdict": "found"
+  },
+  "rev2_wait | no register requests CALM=3 | newest": {
+   "proof": "rev2_wait",
+   "size": "no register requests CALM=3",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "9d5001a51ba7f15b"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.6,
+   "absent": [],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 50,
+     "wall_s": 15.7,
+     "cpu_s": 13.3,
+     "peak_mb": 83,
+     "result": "fail",
+     "failed": [
+      "a_new"
+     ],
+     "step": 33,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_new"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:56 UTC",
+   "verdict": "fails"
+  },
+  "rev2_wait | no register requests CALM=6 | newest": {
+   "proof": "rev2_wait",
+   "size": "no register requests CALM=6",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "a90040398ad799bc"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.6,
+   "absent": [],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 50,
+     "wall_s": 35.3,
+     "cpu_s": 28.9,
+     "peak_mb": 97,
+     "result": "fail",
+     "failed": [
+      "a_new"
+     ],
+     "step": 38,
+     "trace": "bmc.vcd",
+     "tag": "bmc",
+     "only": [
+      "a_new"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:57 UTC",
+   "verdict": "fails"
+  },
+  "rev2_wait | no register requests CALM=7 | newest": {
+   "proof": "rev2_wait",
+   "size": "no register requests CALM=7",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "84ee77deefef3a44"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.7,
+   "absent": [],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 50,
+     "wall_s": 420.5,
+     "cpu_s": 408.2,
+     "peak_mb": 118,
+     "result": "pass",
+     "tag": "bmc",
+     "only": [
+      "a_new"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:55 UTC",
+   "verdict": "proven to depth 50: a_new"
+  },
+  "rev2_wait | one request and interrupts | newest": {
+   "proof": "rev2_wait",
+   "size": "one request and interrupts",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "ff5643576a9d6647"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.5,
+   "absent": [
+    "c_again"
+   ],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 56,
+     "wall_s": 161.0,
+     "cpu_s": 149.2,
+     "peak_mb": 136,
+     "result": "pass",
+     "tag": "bmc",
+     "only": [
+      "a_new"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:55 UTC",
+   "verdict": "proven to depth 56: a_new"
+  },
+  "rev2_wait | one request in front | newest": {
+   "proof": "rev2_wait",
+   "size": "one request in front",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "f12f03e419dccf6b"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.6,
+   "absent": [
+    "c_again"
+   ],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "bmc (yices)",
+     "depth": 56,
+     "wall_s": 188.6,
+     "cpu_s": 177.8,
+     "peak_mb": 135,
+     "result": "pass",
+     "tag": "bmc",
+     "only": [
+      "a_new"
+     ]
+    }
+   ],
+   "time": "2026-12-26 05:55 UTC",
+   "verdict": "proven to depth 56: a_new"
+  },
+  "rev2_wait | one request, is it there | newest": {
+   "proof": "rev2_wait",
+   "size": "one request, is it there",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "39403c47024a09d7"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.7,
+   "absent": [
+    "c_late"
+   ],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "cover (yices)",
+     "depth": 56,
+     "wall_s": 31.1,
+     "cpu_s": 30.8,
+     "peak_mb": 111,
+     "result": "pass",
+     "covered": {
+      "c_there": 33,
+      "c_irq": 33,
+      "c_back": 42
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:58 UTC",
+   "verdict": "-"
+  },
+  "rev2_wait | two requests in front | newest": {
+   "proof": "rev2_wait",
+   "size": "two requests in front",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "8c13e6b85af8a918"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.6,
+   "absent": [
+    "c_again"
+   ],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "cover (yices)",
+     "depth": 64,
+     "wall_s": 42.2,
+     "cpu_s": 41.5,
+     "peak_mb": 112,
+     "result": "pass",
+     "covered": {
+      "c_late": 43
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:57 UTC",
+   "verdict": "-"
+  },
+  "rev2_wait | with register requests | newest": {
+   "proof": "rev2_wait",
+   "size": "with register requests",
+   "source": "newest",
+   "files": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "0a46a0e042e9b191",
+    "rtl/ucie/ucie_adapter_sb.sv": "f4c903cc0aa4c4ff",
+    "rtl/ucie/ucie_adapter_lsm.sv": "ec7803a240e3293e",
+    "rtl/hbf/hbf_csr_pkg.sv": "a849102bc9f9cd3d",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "2a5e2f67886ddaeb",
+    "rtl/hbf/hbf_sync_iso.sv": "bc94782263363fcd",
+    "rtl/hbf/hbf_sbreg_mux.sv": "100272f6d88cc1f2",
+    "rtl/hbf/hbf_sbreg.sv": "10e322b8f11f2214",
+    "props/rev2_wait.sv": "ba63b3d3175e2061",
+    "setup": "b831eadd29b1f2aa"
+   },
+   "md5": {
+    "rtl/ucie/ucie_adapter_pkg.sv": "d1f06573",
+    "rtl/ucie/ucie_adapter_sb.sv": "1b3e5de1",
+    "rtl/ucie/ucie_adapter_lsm.sv": "3172a28a",
+    "rtl/hbf/hbf_csr_pkg.sv": "abd6a108",
+    "rtl/hbf/hbf_sbreg_pkg.sv": "b3339e8c",
+    "rtl/hbf/hbf_sync_iso.sv": "910e0a4c",
+    "rtl/hbf/hbf_sbreg_mux.sv": "098476e4",
+    "rtl/hbf/hbf_sbreg.sv": "f4a445ae"
+   },
+   "model_s": 0.6,
+   "absent": [],
+   "assertions": [
+    "a_new"
+   ],
+   "runs": [
+    {
+     "engine": "cover (yices)",
+     "depth": 60,
+     "wall_s": 22.8,
+     "cpu_s": 22.6,
+     "peak_mb": 97,
+     "result": "pass",
+     "covered": {
+      "c_first": 23,
+      "c_down": 25,
+      "c_shake": 32,
+      "c_old": 32,
+      "c_again": 38
+     },
+     "missed": [],
+     "tag": "cover"
+    }
+   ],
+   "time": "2026-12-26 05:57 UTC",
+   "verdict": "-"
   },
   "route | 1.12 | 7d29c18": {
    "files": {

@@ -84,3 +84,10 @@ Set once: `export FORMAL_RTL=<repository> FORMAL_GIT=<repository>` (several fold
 - yosys needs only seconds of processor time for a model but took up to 11 minutes here: the limits in `run.py` are wall-clock times (`LIMIT`).
 
 FINAL 22:59 UTC
+
+## 5. Added on 26 December 2026
+
+Eight proofs of the second look at the outside review, `rev2_*` in `proofs.py`: sideband messages (`rev2_sb`, `rev2_sbrx`), link state machine (`rev2_lsm`, `rev2_old`), multiplexer of the
+sideband (`rev2_mux`, `rev2_muxrx`, `rev2_wait`), FDI of the base die (`rev2_fdi`). Sizes, planted faults and runs on 7d29c18 are stored; `rev2_wait` takes some minutes, the others seconds.
+The answers that rest on them are in `reviews/later_findings/answers/link.json`. Sizes that have to fail: "cut open", "property of the reviewer", CALM=3 and CALM=6 of `rev2_wait`.
+Nothing else in this folder was run again, so the results marked "out of date" are the same as before.

@@ -59,10 +59,13 @@ PROOFS = [
                      steps=[(e, n, dict(keep=["u_pins.*"])) for e, n in (("bmc", 8), ("ind", 2))]
                          + [("cover", 10, dict(elsewhere=["c_time", "c_again", "c_start2", "c_ack", "c_wrap"]))])],
          old_sizes=[dict(name="3.7", params=dict(RETRY_LG=2, REPLAY_TMO=6), steps=[("bmc", 16, dict(keep=["a_reason"]))]),
-                    dict(name="3.1", params=dict(RETRY_LG=4, REPLAY_TMO=20, GUIDE=252), steps=[("bmc", 268, dict(skip=255, keep=["a_leaves"]))])],
+                    dict(name="3.1", params=dict(RETRY_LG=4, REPLAY_TMO=20, GUIDE=252), steps=[("bmc", 268, dict(skip=255, keep=["a_leaves"]))]),
+                    dict(name="number 0", params=dict(RETRY_LG=2, REPLAY_TMO=6), steps=[("bmc", 10, dict(keep=["a_zero"]))])],
          steps=[("bmc", 16), ("ind", 3), ("cover", 14, dict(elsewhere=["c_wrap"]))],
          mutants=[dict(name="two repeats when a Nak comes just before the time-out", size="RETRY_LG=2 REPLAY_TMO=6", edit=("rtl/ucie/ucie_adapter_tx.sv", "tmo == TMO_W'(REPLAY_TMO) && !want;", "tmo == TMO_W'(REPLAY_TMO);"),
-                       steps=[("bmc", 13, dict(keep=["a_single"]))], expect=["a_single"])],
+                       steps=[("bmc", 13, dict(keep=["a_single"]))], expect=["a_single"]),
+                  dict(name="number 0 believed", size="RETRY_LG=2 REPLAY_TMO=6", edit=("rtl/ucie/ucie_adapter_rx.sv", "(c_kind == K_ACK || c_kind == K_NAK) && c_num != '0;", "(c_kind == K_ACK || c_kind == K_NAK);"),
+                       steps=[("bmc", 10, dict(keep=["a_zero"]))], expect=["a_zero"])],
          signals="""rst_n tx_en u_tx.run u_tx.take u_tx.nxt ack_v ack_nak ack_num u_tx.cnt u_tx.newest u_tx.ackd u_tx.tmo u_tx.want u_tx.start
                     ev_replay u_tx.left u_tx.rd_v u_tx.rd_num u_tx.s_v u_tx.s_num u_tx.send r_pl_trdy u_tx.u_props.m_v u_tx.u_props.m_num
                     u_tx.u_props.m_age u_tx.u_props.calm u_tx.u_props.r_up u_tx.u_props.r_nak u_tx.u_props.r_late u_tx.u_props.exp""".split()),
@@ -191,6 +194,16 @@ STAGE = dict(proof="stage", module="weight_stage", proven="2 slots; rings of 8 a
 WR = dict(proof="wr_dir", module="hbf_wr_dir", proven="2 planes, 2 blocks each, 2 pages, 2 places", used="128 planes, 64 blocks each, 1,024 pages, 64 places")
 BLK = dict(proof="blk", module="hbf_blk_eng", proven="4 planes, 4 blocks each and 1 spare, 2 pages", used="128 planes, 64 blocks each and 4 spares, 1,024 pages")
 START = dict(proof="start", module="hbf_link_rx, npu_host_rx (pending), AOU_ACTIVATION_CTRL", proven="first start; a flit is 1 or 2 cycles on its way, a message waits up to 1 cycle for the sender", used="longer ways: PHY and adapter on both sides")
+SHORT = "times of 2 to 8 cycles"
+LONG = "times of 1 to 8 million cycles"
+SB = dict(proof="rev2_sb", module="ucie_adapter_sb", proven="as built", used="the same", runs=["as built"])
+SBRX = dict(proof="rev2_sbrx", module="ucie_adapter_sb", proven="as built; a PHY that cuts packets by the operation code it has received", used="the same", runs=["cut by the received opcode"])
+LSM = dict(proof="rev2_lsm", module="ucie_adapter_lsm", proven=SHORT, used=LONG)
+OLDANS = dict(proof="rev2_old", module="ucie_adapter_lsm", proven=SHORT + "; a PHY that ends an old message before it is Active again", used=LONG)
+FDI = dict(proof="rev2_fdi", module="hbf_base_die_fdi", proven="as built", used="the same")
+MUX = dict(proof="rev2_mux", module="hbf_sbreg_mux", proven="as built; a PHY that cuts packets by the operation code it has received", used="the same", runs=["cut by the received opcode"])
+MUXRX = dict(proof="rev2_muxrx", module="hbf_sbreg_mux", proven="as built; one damaged header at a time, damage that the parity shows", used="the same")
+WAIT = dict(proof="rev2_wait", module="hbf_sbreg, hbf_sbreg_mux, ucie_adapter_sb, ucie_adapter_lsm", used="65,536 cycles for a register, " + LONG)
 STEPS = [f"one step: {n}" for n in "ASK,OPEN,DONE,FAIL,ERFAIL,lost page,read limit,swap,clear,free,mark,erase,questions,tables".split(",")]
 CLAIMS = [
     dict(FIFO, text="words leave in the order in which they came; none is lost, none comes twice, none is taken when all places are full", asserts=["a_order", "a_made", "a_inside", "a_room", "a_stands"]),
@@ -236,6 +249,21 @@ CLAIMS = [
          asserts=["a_once", "a_all", "a_next", "a_looks", "a_full", "a_fails"]),
     dict(START, old="empty flits hold up the start", text="once both FDIs are Active and both starts are asked for, both ends are ENABLED within 20 cycles, whatever came before and in between (empty and cancelled flits too)", asserts=["a_start"]),
     dict(START, text="nothing that comes before the first request counts as pending, so nothing holds up the own ActivateReq", asserts=["a_quiet"]),
+    dict(SB, finding="NEW-SB-1", text="every header that is sent is bit for bit one of the eight that exist, so its two halves belong together, whatever changes while it goes out", asserts=["a_whole", "a_parity", "a_half", "a_data"]),
+    dict(SB, finding="NEW-SB-1", text="a vendor message says what held when its second word was made, and when nothing waits any more the partner has the last value", asserts=["a_newest", "a_last"]),
+    dict(LSM, finding="NEW-LSM-1", text="what stands at the outputs for messages in the first cycle of an error is what a machine without the error says there; from the second cycle on they are 0", asserts=["a_same", "a_silent", "a_stays"]),
+    dict(LSM, text="a partner that alone was reset gets our capabilities once more together with the end of the link", asserts=["a_part"]),
+    dict(OLDANS, finding="3.3, NEW-ADP-1", old="opens again", text="after a Retrain the link opens only with an answer from after it, or with a flit that has come", asserts=["a_new", "a_open", "a_again"]),
+    dict(SBRX, finding="3.2", old="credits", text="receiver of messages: no credit goes back too often, and none is lost", asserts=["a_back", "a_book"]),
+    dict(SBRX, finding="3.2", old="data as a message", text="data behind a damaged header are never taken for a message; behind the next sound packet without data all is in order again", asserts=["a_true", "a_order"]),
+    dict(MUX, finding="3.2", old="cut by the received opcode", text="never more than four credits, none given back too often, none lost, never a packet without a place", asserts=["a_owed", "a_room", "a_back", "a_book"]),
+    dict(MUX, finding="3.2", text="the adapter behind it sees the end of a packet where the multiplexer has put it", asserts=["a_cut"]),
+    dict(MUXRX, finding="3.2", text="what is handed on, to the registers or to the adapter, is a packet that was sent; behind a sound packet without data all is in order again", asserts=["a_true", "a_order"]),
+    dict(FDI, finding="2.9", old="as built", text="every handshake of the FDI is finished when the adapter is cut off at any time: receiver, clock, wake-up, presence", asserts=["a_rx", "a_clk", "a_wake", "a_pres"]),
+    dict(WAIT, finding="NEW-ADP-1", runs=["no register requests CALM=7"], proven="RDI Active 8 cycles after the last word of the sideband; with 7 it fails at cycle 38",
+         text="an answer from before a Retrain does not count behind it, also behind the multiplexer of the die", asserts=["a_new"]),
+    dict(WAIT, finding="NEW-ADP-1", runs=["one request in front", "one request and interrupts"], proven="RDI Active 11 cycles after the last word, one register request in front, with and without interrupts",
+         text="nor with a register request in front (with two in front the old answer can come late: cycle 43)", asserts=["a_new"]),
 ]
 
 # Asked, and without an answer so far (goes into formal.json as "open")
@@ -248,4 +276,83 @@ OPEN = [
          text="a deactivation with data right before it, and a second start: never run"),
     dict(proof="adapter_eq", module="ucie_adapter_tx", assertions=["a_pins", "a_rdi", "a_write", "a_store", "a_read"], size="64 places, time-out 375 cycles, 256 bytes",
          text="for all times: the induction ended by time-out with 41 of 95 goals shown, none failed; shown to cycle 3"),
+]
+# ---- second look at the outside review: link state machine, sideband and its multiplexer (reviews/later_findings/answers/link.json)
+PROOFS += [
+    dict(name="rev2_sb", text="sideband packets of the adapter: `want` may change while a vendor message goes out",
+         top="ucie_adapter_sb", files=["rtl/ucie/ucie_adapter_pkg.sv", "rtl/ucie/ucie_adapter_sb.sv"], props=["rev2_sb.sv"],
+         sizes=[dict(name="as built"), dict(name="property of the reviewer", defs=dict(THEIRS=1), steps=[("bmc", 10, dict(keep=["a_theirs"]))])],
+         old_sizes=[dict(name="as built", steps=[("bmc", 16), ("pdr", None), ("cover", 12)])],
+         steps=[("bmc", 16), ("pdr", None), ("cover", 12)],
+         mutants=[dict(name="want in both halves", size="as built", edit=("rtl/ucie/ucie_adapter_sb.sv", "r_lp_cfg <= head[31:0];", "r_lp_cfg <= head[31:0] ^ (32'(want && cur == M_NUM) << 5);"),
+                       steps=[("bmc", 10)], expect=["a_parity", "a_whole", "a_half"])],
+         signals="rst_n put_cap put_want put_req put_rsp due want busy cur w crd r_lp_cfg_vld r_lp_cfg u_props.n u_props.w1 u_props.w2 u_props.l_told u_props.sent".split()),
+]
+PROOFS += [
+    dict(name="rev2_lsm", text="link state machine of the adapter: message pulses in the first cycle of S_ERROR",
+         top="rev2_lsm_pair", files=["rtl/ucie/ucie_adapter_pkg.sv", "rtl/ucie/ucie_adapter_lsm.sv"], props=["rev2_lsm.sv"], small=dict(PMNAK_WAIT=2),
+         cut=["b.fault"], sizes=[dict(name="short times")], steps=[("bmc", 12), ("ind", 2), ("cover", 16)],
+         mutants=[dict(name="talks on after the error", size="short times", edit=("rtl/ucie/ucie_adapter_lsm.sv", "if (st == S_ERROR) {put_cap, put_req, put_rsp, put_wait, put_pmnak, put_parnak} <= '0;", ""),
+                       steps=[("bmc", 12, dict(keep=["a_silent"]))], expect=["a_silent"])],
+         signals="rst_n r_pl_state_sts got_cap got_own got_want got_req got_rsp a.st a.fault a.cause pa wa pb b.st".split()),
+]
+PROOFS += [
+    dict(name="rev2_mux", text="credits of the multiplexer of the sideband, every word open",
+         top="rev2_mux", files=["rtl/hbf/hbf_sbreg_pkg.sv", "rtl/hbf/hbf_sync_iso.sv", "rtl/hbf/hbf_sbreg_mux.sv"], props=["rev2_mux.sv"],
+         sizes=[dict(name="cut by the received opcode"),
+                dict(name="cut open", defs=dict(CUT_FREE=1), steps=[("bmc", 24, dict(keep=["a_owed"]))])],
+         old_sizes=[dict(name="cut by the received opcode", steps=[("bmc", 20, dict(keep=["a_owed", "a_back"]))]),
+                    dict(name="cut open", defs=dict(CUT_FREE=1), steps=[("bmc", 24, dict(keep=["a_owed"]))])],
+         steps=[("bmc", 14), ("ind", 2, dict(keep=["a_owed", "a_room", "a_back", "a_book", "h_n", "h_end", "h_len", "h_held", "h_adp", "h_long"])), ("cover", 24)],
+         signals="rst_n u.on vld word pn four held u.w_vld u.x_n u.x_end u.x_last u.x_wp u.x_rp u.x_void u.x_mine u.owed u.freed u.give r_lp_cfg_crd a_crd a_has x_valid".split()),
+    dict(name="rev2_fdi", text="hbf_base_die_fdi: every handshake of the FDI is finished whenever the adapter is cut off",
+         top="rev2_fdi", files=["rtl/hbf/hbf_sync_iso.sv", "rtl/hbf/hbf_base_die_fdi.sv"], props=["rev2_fdi.sv"],
+         sizes=[dict(name="as built")], steps=[("bmc", 12), ("ind", 1), ("cover", 12)],
+         old_sizes=[dict(name="as built", steps=[("bmc", 12, dict(keep=["a_rx"]))])],
+         signals="rst_n adp_on a_pl_state_sts a_pl_rx_active_req pl_state_sts pl_rx_active_req lp_rx_active_sts u.st u.last u.used".split()),
+]
+PROOFS += [
+    dict(name="rev2_sbrx", text="messages received by the adapter: credits, and data taken for a message",
+         top="rev2_sbrx", files=["rtl/ucie/ucie_adapter_pkg.sv", "rtl/ucie/ucie_adapter_sb.sv"], props=["rev2_wire.sv", "rev2_sbrx.sv"],
+         sizes=[dict(name="cut by the received opcode"),
+                dict(name="cut open", defs=dict(CUT_FREE=1), steps=[("bmc", 24, dict(keep=["a_back"]))])],
+         mutants=[dict(name="no doubt", size="cut by the received opcode", edit=("rtl/ucie/ucie_adapter_sb.sv", "== 1'b0 && !doubt;", "== 1'b0;"),
+                       steps=[("bmc", 12, dict(keep=["a_true"]))], expect=["a_true"])],
+         old_sizes=[dict(name="data as a message", steps=[("bmc", 12, dict(keep=["a_true"]))]), dict(name="credits", steps=[("bmc", 14, dict(keep=["a_back", "a_book"]))]),
+                    dict(name="credits, cut open", defs=dict(CUT_FREE=1), steps=[("bmc", 14, dict(keep=["a_back"]))])],
+         steps=[("bmc", 8), ("ind", 2), ("cover", 16)],
+         signals="rst_n vld word half data hit header pn four held u.n u.done u.doubt u.sure u.head_ok r_lp_cfg_crd first_ok said got ev_bad".split()),
+]
+PROOFS += [
+    dict(name="rev2_muxrx", text="multiplexer of the sideband: data taken for a packet",
+         top="rev2_muxrx", files=["rtl/hbf/hbf_sbreg_pkg.sv", "rtl/hbf/hbf_sync_iso.sv", "rtl/hbf/hbf_sbreg_mux.sv"], props=["rev2_wire.sv", "rev2_muxrx.sv"],
+         sizes=[dict(name="as built")],
+         mutants=[dict(name="believes too early", size="as built", edit=("rtl/hbf/hbf_sbreg_mux.sv", "assign sure   = proof || (sound && !more);", "assign sure   = proof || sound;"),
+                       steps=[("bmc", 12, dict(keep=["a_true"]))], expect=["a_true"]),
+                  dict(name="no doubt", size="as built", edit=("rtl/hbf/hbf_sbreg_mux.sv", "if (x_last) doubt <= !sure && (doubt || !fine);", "if (x_last) doubt <= 1'b0;"),
+                       steps=[("bmc", 12, dict(keep=["a_true"]))], expect=["a_true"])],
+         steps=[("bmc", 8), ("ind", 2), ("cover", 16)],
+         signals="rst_n u.w_vld u.w half data hit header trouble u.x_n u.x_end u.x_last u.doubt u.proof u.sure u.fine u.x_wp u.x_rp u.x_void tag".split()),
+]
+PROOFS += [
+    dict(name="rev2_old", text="link state machine of the adapter: an answer from before a Retrain",
+         top="rev2_old", files=["rtl/ucie/ucie_adapter_pkg.sv", "rtl/ucie/ucie_adapter_lsm.sv"], props=["rev2_old.sv"], small=dict(PMNAK_WAIT=2),
+         sizes=[dict(name="short times")], old_sizes=[dict(name="short times", steps=[("bmc", 16, dict(keep=["a_new"]))]), dict(name="opens again", steps=[("bmc", 24, dict(keep=["a_again"]))])],
+         mutants=[dict(name="answer kept in the gap", size="short times", edit=("rtl/ucie/ucie_adapter_lsm.sv", "if (!up) {rsp_in, req_out, rsp_out} <= '0;", "if (fall) {rsp_in, req_out, rsp_out} <= '0;"),
+                       steps=[("bmc", 24, dict(keep=["a_again"]))], expect=["a_again"])],
+         steps=[("bmc", 14), ("ind", 2), ("cover", 24)],
+         signals="rst_n r_pl_state_sts got_cap got_own got_req got_rsp old heard u.st u.up u.rsp_in u.req_out u.rsp_out fresh late".split()),
+]
+PROOFS += [
+    dict(name="rev2_wait", text="base die: an old answer that waits in the multiplexer until the RDI is Active again",
+         top="rev2_wait", files=["rtl/ucie/ucie_adapter_pkg.sv", "rtl/ucie/ucie_adapter_sb.sv", "rtl/ucie/ucie_adapter_lsm.sv", "rtl/hbf/hbf_csr_pkg.sv",
+                                 "rtl/hbf/hbf_sbreg_pkg.sv", "rtl/hbf/hbf_sync_iso.sv", "rtl/hbf/hbf_sbreg_mux.sv", "rtl/hbf/hbf_sbreg.sv"],
+         props=["rev2_wait.sv"], small=dict(PMNAK_WAIT=2),
+         sizes=[dict(name="with register requests", steps=[("cover", 60)]), dict(name="two requests in front", params=dict(CALM=10), defs=dict(LONG=2), steps=[("cover", 64)]),
+                dict(name="one request in front", params=dict(CALM=10), defs=dict(LONG=1), steps=[("bmc", 56, dict(keep=["a_new"]))]),
+                dict(name="one request, is it there", params=dict(CALM=10), defs=dict(LONG=1, SEEN=1, IRQ=1), steps=[("cover", 56)]),
+                dict(name="one request and interrupts", params=dict(CALM=10), defs=dict(LONG=1, IRQ=1), steps=[("bmc", 56, dict(keep=["a_new"]))])]
+               + [dict(name=f"no register requests CALM={c}", params=dict(CALM=c), defs=dict(NO_REGS=1), steps=[("bmc", 50, dict(keep=["a_new"]))]) for c in (3, 6, 7)],                # more than 7: fewer cases still
+         steps=[("bmc", 40)],
+         signals="rst_n r_pl_state_sts vld kind pn calm u_reg.ts u_reg.u_mux.x_wp u_reg.u_mux.x_rp a_pl_cfg_vld got_cap got_own got_req got_rsp put_req put_rsp u_lsm.st u_lsm.up u_lsm.rsp_in heard".split()),
 ]
