@@ -91,7 +91,8 @@ def judge(job, notes):
         if t["failed"] or t["returncode"] and not t.get("fail_with_the_rtl_too"): bad.append(f"netlist fails {t['failed']} of {t['tests']} tests ({t['test']})")
     n = notes.get(run, {}); bad += n.get("faults", []); known = n.get("rtl_today", {}); old, still = [], []          # rtl_today {file: md5}: a later text of which somebody has shown that it is still this netlist, the note says how
     for f, h in json.loads((w / "sources.json").read_text()).items() if (w / "sources.json").exists() else ():
-        x = Path(job["src"], f); x = x.read_bytes() if x.exists() else b""; mine = w / "src" / f
+        src_dir = Path(job["src"]) if Path(job["src"], "rtl").is_dir() else lay.SRC
+        x = src_dir / f; x = x.read_bytes() if x.exists() else b""; mine = w / "src" / f
         if hashlib.sha256(x).hexdigest() != h and not (mine.exists() and code(x) == code(mine.read_bytes())): (still if known.get(Path(f).name) == hashlib.md5(x).hexdigest()[:8] else old).append(Path(f).name)
     if not n.get("picture"): open_.append("look at the picture")
     f = lambda k, u="": f"{g(k):,.0f}{u}" if g(k) is not None else "?"

@@ -2,7 +2,7 @@
 
 State of 26 December 2026, 10:12 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**21 layouts are accepted, 20 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 2 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**22 layouts are accepted, 21 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 2 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -106,7 +106,7 @@ State of 26 December 2026, 10:12 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 |---|---|---|---|---|---|---|---|
 | [`fp8_row_core`](img/layouts/fp8_row_core.png) | one FP8 row | **accepted** | 27,576 |  | 1,090 / 720 | 0 routing violations | `fp8_row_core_asap7_900_cg_hard` |
 | [`attn_group`](img/layouts/attn_group.png) | eight FP8 rows with their memories | clock tree | 73,915 | 72 | ≈ 1,012 | set-up -100 ps in 116 paths; 13 slow edges | `attn_group_asap7_1000_cg` |
-| [`attn_head`](img/layouts/attn_head.png) | sequencer, key/value buffer, dividers of the tile | clock tree | 78,933 | 67 | ≈ 1,039 | none | `attn_head_asap7_1000_cg` |
+| [`attn_head`](img/layouts/attn_head.png) | sequencer, key/value buffer, dividers of the tile | **accepted** | 79,004 | 67 | 1,041 / 700 | 0 routing violations | `attn_head_asap7_1000_cg` |
 | [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |
 | [`attn_trunk`](img/layouts/attn_trunk.png) | clock, reset and results along the upper edge | routed | 2,268 |  |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg` |
 | [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | clock tree | 8,249 |  |  | none | `attn_spine_asap7_1000_cg` |

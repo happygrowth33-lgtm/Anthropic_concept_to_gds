@@ -20,6 +20,7 @@ import os
 import random
 import re
 import resource
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,7 @@ def yosys(tmp, name, text):
     if r.returncode: sys.exit(f"yosys {name}: " + (r.stdout[-700:] + r.stderr[-900:]))
 
 
-def cut(top, boxes, blif): return f"select {top}\nexpose -evert t:FF {' '.join('t:' + b for b in boxes)}\nselect -clear\nselect -assert-none {top}/t:FF\nbmuxmap\ndemuxmap\ntechmap\nsetundef -zero\nopt_expr\naigmap\nopt_clean -purge\nwrite_blif {blif}"
+def cut(top, boxes, blif, extra=""): return f"select {top}\nexpose -evert t:FF {' '.join('t:' + b for b in boxes)}\nselect -clear\nselect -assert-none {top}/t:FF\nbmuxmap\ndemuxmap\n{extra}techmap\nsetundef -zero\nopt_expr\naigmap\nopt_clean -purge\nwrite_blif {blif}"
 
 
 def gold(rtlil, top, boxes, tmp, libs):
@@ -328,9 +329,11 @@ def main(rtlil, netlist, top, report, faults=os.environ.get("LEC_FAULTS", "2"), 
     for n, pairs in machines.items(): print(f"{n}: {len(pairs)} states, {len(pairs[0][0])} bits in the RTL, {len(pairs[0][1])} in the netlist", flush=True)
     bits = {f"{n}[{j}]" for n, p in machines.items() for j in range(len(p[0][1]))}; lost = [n for n in lost if n not in bits]; missing = [n for n in missing if not coded(n)] + sorted(bits - set(seen))
     # What was found out is written into both networks; the steps for the netlist's one are kept for the netlists with planted faults
-    a, b, steps = f"{tmp}/gold.blif", f"{tmp}/gate.blif", []
+    a, b, steps, gold_steps = f"{tmp}/gold.blif", f"{tmp}/gate.blif", [], []
 
-    def both(for_a, for_b): for_a and for_a(a); for_b(b); steps.append(for_b)
+    def both(for_a, for_b):
+        if for_a: for_a(a); gold_steps.append(for_a)
+        for_b(b); steps.append(for_b)
     if machines: both(lambda f: recoded(f, machines, True), lambda f: recoded(f, machines, False))
     # memories of flip-flops with a name on one side only: the names of all their bits may have moved
     memory = lambda n: (re.match(r"(.*)\[\d+\]\[\d+\]$", n) or [0, None])[1]; moved = {memory(n) for n in lost + missing} - {None} if lost else set(); found = {}
@@ -365,13 +368,31 @@ def main(rtlil, netlist, top, report, faults=os.environ.get("LEC_FAULTS", "2"), 
             if not grew: break
     edit(a, gone=[p for n in missing for p in pins(n)]); lost = [n.lstrip("?") for n in lost]
     print(f"{time.time() - t0:.0f} s  netlist: {len(seen)} flip-flops, {len(lost)} not in the RTL {lost[:6]}, {len(missing)} only in the RTL {missing[:6]}; {used} of {gates} clock gates resolved", flush=True)
-    same, why = lec.cec(a, b); i, o = lec.ends(b); why = unlike(a, b) + why if same is False else why
+    gold_for_faults = a; shutil.copy2(a, f"{tmp}/gold_orig.blif"); shutil.copy2(b, f"{tmp}/gate_orig.blif")
+    same, why = lec.cec(a, b, limit=0, max_cones=200, stop_on_open=True)
+    if same is None:
+        a_am, b_am = f"{tmp}/gold_am.blif", f"{tmp}/gate_orig.blif"
+        yosys(tmp, "gold_am", f"read_rtlil {tmp}/gold.il\n{cut(top, boxes, a_am, 'alumacc\n')}")
+        [step(a_am) for step in gold_steps]
+        edit(a_am, gone=[p for n in missing for p in pins(n)])
+        shutil.copy2(a_am, f"{tmp}/gold_am_orig.blif")
+        print(f"{time.time() - t0:.0f} s  plain gold undecided; retrying with alumacc", flush=True)
+        same_am, why_am = lec.cec(a_am, b_am)
+        if same_am is not None:
+            how_am = lec.how
+            if same_am is True:
+                t_tr = lec.solver(f"cec -T 30 {tmp}/gold_orig.blif {tmp}/gold_am_orig.blif", 45)
+                lec.how = f"transitive(alumacc): {how_am}" if t_tr and "Networks are equivalent" in t_tr else f"alumacc + {how_am}"
+            else:
+                lec.how = f"alumacc + {how_am}"
+            same, why, gold_for_faults, a, b = same_am, why_am, a_am, a_am, b_am
+    i, o = lec.ends(b); why = unlike(a, b) + why if same is False else why
     res = dict(rtl=os.path.basename(rtlil), netlist=os.path.basename(netlist), equal=same, difference=why, decided_by=lec.how, compared_functions=len(o), free_inputs=len(i), registers=len(seen), clock_gates=gates, state_machines={n: len(p) for n, p in machines.items()}, **found, only_in_the_netlist=lost[:50], only_in_the_rtl=missing[:50],
                removed=[len(lost), len(missing)], seconds=round(time.time() - t0), memory_mb=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024, faults=[])
     json.dump(res, open(report, "w"), indent=1); print(json.dumps(res)[:1200], flush=True); rnd = random.Random(int(seed)); text = open(netlist).read()
     lec.KINDS_FULL = sorted(set(re.findall(r"cell\s*\(\"?(\w+)\"?\)", "".join(open(l.split()[-1]).read() for l in libs[:4])))); lec.KINDS = {k[:-12] for k in lec.KINDS_FULL if k.endswith("_ASAP7_75t_R")}
     for k in range(int(faults) if same else 0):
-        what, where, bad = lec.plant(rnd, text); f = f"{tmp}/bad.v"; open(f, "w").write(bad); gate(f, top, boxes, libs, names, tmp, f"{tmp}/bad.blif"); [step(f"{tmp}/bad.blif") for step in steps]; s, w = lec.cec(f"{tmp}/gold.blif", f"{tmp}/bad.blif")
+        what, where, bad = lec.plant(rnd, text); f = f"{tmp}/bad.v"; open(f, "w").write(bad); gate(f, top, boxes, libs, names, tmp, f"{tmp}/bad.blif"); [step(f"{tmp}/bad.blif") for step in steps]; s, w = lec.cec(gold_for_faults, f"{tmp}/bad.blif")
         res["faults"].append(dict(fault=what, where=where, found=s is False, neutral=s is True, note=w)); print(k, what, where, "found" if s is False else "NEUTRAL" if s else "undecided", w[:120], flush=True); json.dump(res, open(report, "w"), indent=1)
     res["seconds"] = round(time.time() - t0); json.dump(res, open(report, "w"), indent=1); sys.exit(0 if same else 1)
 

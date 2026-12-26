@@ -61,7 +61,7 @@ def copies(a, b, out):
     (ai, ao), (bi, bo) = ends(a), ends(b); more = collections.defaultdict(dict)
     for n in bo - ao:
         g, _, p = n.rpartition("."); o = g
-        while f"{o}.{p}" not in ao and (m := re.fullmatch(r"splitgate_(.+)_\d+|(.+)_s\d+", o)): o = m[1] or m[2]      # a copy of a copy as well
+        while f"{o}.{p}" not in ao and (m := re.fullmatch(r"splitgate_(.+)_\d+|clone_\d+_(.+)|(.+)_s\d+", o)): o = m[1] or m[2] or m[3]      # a copy of a copy as well
         if o != g and f"{o}.{p}" in ao: more[g][p] = o
     if not more: return a, b, 0
     ta, tb = open(a).read(), open(b).read(); i = ta.index("\n.outputs") + 9; j = ta.rindex(".end")
@@ -74,7 +74,7 @@ def copies(a, b, out):
     j = tb.rindex(".end"); open(out + "_a.blif", "w").write(ta); open(out + "_b.blif", "w").write(head + tb[k:j] + tail + tb[j:]); return out + "_a.blif", out + "_b.blif", len(gates)
 
 
-def cec(a, b, limit=1500):
+def cec(a, b, limit=1500, max_cones=None, stop_on_open=False):
     a, b, n = copies(a, b, b[:-5] + "_c"); (ai, ao), (bi, bo) = ends(a), ends(b)
     # an input that nothing uses may be missing on one side; a missing output is a difference: a register or port without its partner
     if ao != bo: return False, f"outputs only in the first: {sorted(ao - bo)[:4]} ({len(ao - bo)}), only in the second: {sorted(bo - ao)[:4]} ({len(bo - ao)})"
@@ -84,8 +84,9 @@ def cec(a, b, limit=1500):
     how = "cec"; end = lambda seconds, k: solver(f"cec -T {seconds} {a} {b}", k)
     t = end(20, 60)
     if t is None or "Networks are equivalent" not in t and "NOT EQUIVALENT" not in t:
-        same, why = by_function(a, b)
+        same, why = by_function(a, b, max_cones=max_cones, stop_on_open=stop_on_open)
         if same is not None: return same, why
+        if limit <= 0: return None, why
         t = (end(limit, limit + 120) or "") + why; how = "cec, " + how
     if "Networks are equivalent" in t: return True, ""
     if "NOT EQUIVALENT" in t: return False, " ".join(re.sub(r"\s*INPUT:.*", "", l).strip() for l in t.splitlines() if re.match(r"\W*(Networks are NOT|Verification failed|Output )", l))[:600]
@@ -102,7 +103,7 @@ def solver(commands, seconds=None):
     return None if r.returncode else r.stdout + r.stderr
 
 
-def by_function(a, b, seconds=100):
+def by_function(a, b, seconds=100, max_cones=None, stop_on_open=False):
     """The same comparison one output at a time, for parity and tables, where the solver of "cec" does not come to an end: a sweep with few conflicts per pair
     makes most differences (exclusive or of the two sides) the constant 0; each that is left becomes a decision diagram, or goes to the solver when that takes too long.
     Proof in all steps, and only what abc says itself counts, no file that it writes: one of a diagram may list the zeros of a function instead of its ones, and any can be cut off."""
@@ -110,12 +111,16 @@ def by_function(a, b, seconds=100):
     m = a[:-5] + "_m.aig"; t = solver(f"miter -m {a} {b}; strash; &get -n; &st; &fraig -x -C 1000; &write {m}; &cec {m}", 600)            # &cec: what stands in the file is what was to be written (disk full)
     if "Networks are equivalent" not in (t or ""): return None, " no sweep"
     names = sorted(re.search(r"\n\.outputs((?:.|\\\n)*?)\n\.", open(a).read())[1].replace("\\\n", " ").split()); d = open(m, "rb").read().split(b"\n", 1); n = int(d[0].split()[4]); left = [i for i, x in enumerate(d[1].split(b"\n", n)[:n]) if x != b"0"]      # abc sorts them
-    if n != len(names): return None, f" {n} differences for {len(names)} outputs"
+    if n != len(names): os.remove(m); return None, f" {n} differences for {len(names)} outputs"
+    if max_cones is not None and len(left) > max_cones: os.remove(m); return None, f" {len(left)} open cones after sweep (>{max_cones})"
+    abort = [False]
 
     def one(i):
+        if stop_on_open and abort[0]: return i, (None, "open")
         for way, work, limit in (("as decision diagrams", "dc2; dc2; fraig; collapse -B 30000000; sat", min(seconds, 30)), ("by the solver", "fraig; sat -C 200000", seconds)):
             said = re.findall(r"^(UN)?SATISFIABLE ", solver(f"&read {m}; &cone -O {i} -R 1; &put; {work}", limit) or "", re.M)
             if len(said) == 1: return i, (said[0] == "UN", way)
+        if stop_on_open: abort[0] = True
         return i, (None, "open")
 
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("NUM_CORES", "1"))) as pool: r = dict(pool.map(one, left))

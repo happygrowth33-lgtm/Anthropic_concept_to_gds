@@ -1,10 +1,10 @@
-# Finished layouts against section 5 of the brief (12-26 09:28 UTC, made by flow/judge.py)
+# Finished layouts against section 5 of the brief (12-26 10:13 UTC, made by flow/judge.py)
 Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for the neighbour at every pin; hold >= 0 at TT, SS, FF; no slews and loads over the limit at TT;
 connectivity clean, macros inside are the checked ones; pins on their sides; the synthesis has read the RTL as the simulator does (tests of the block on the design as read, beside its RTL,
 every register compared at every clock, or on the netlist of the synthesis or of the layout); RTL as read = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
 both supplies together (assumed: 5 % of 0.70 V); picture looked at. Corners: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C.
 Rule check: the kit's own deck; no marker in the power grid; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
-22 of the lines are older than this: their runs are not in the folder where this file was made.
+23 of the lines are older than this: their runs are not in the folder where this file was made.
 
 - attn_trunk | attn_trunk_asap7_1000_cg | NOT ACCEPTED: set-up -173.6 ps at TT for 1000 ps; 3 slews over the limit at TT, worst -25 % | waits for: connectivity, proof netlist of the synthesis = RTL, proof finished netlist = netlist of the synthesis, voltage drop, sides of the pins, rule check, read, look at the picture | 1880.93 x 8.64 um, 2,268 cells, 0 macros | MHz with pins TT/SS/FF 688/552/797 | hold ps 55.0/83.3/37.4 | routing 0 | outputs with 30 fF: 4 edges over 100 ps, the slowest 123 ps (TT) | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz 1,967/1,552/2,305, hold ps 40.7/67.0/24.2
 - block_topk | block_topk_asap7_900_cg_hard | accepted | 132.624 x 132.3 um, 75,599 cells, 0 macros | MHz with pins TT/SS/FF 1,114/744/1,535 | hold ps 22.1/36.2/6.9 | routing 0 | outputs with 30 fF: 0 edges over 100 ps, the slowest 93 ps (TT) | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz 1,093/732/1,471, hold ps -5.9/5.0/-18.1 | read by the synthesis as by the simulator: 134 registers and all outputs equal at 74,550 clocks of 7 tests (tb/vec/run.py topk), 11,392 of 11,898 register bits seen at 0 and at 1; the same for 1,000,000 clocks with random values at all inputs, together 11,896 bits seen | finished netlist = RTL, proved for all inputs and states (11,449 registers, 45,846 and 24,871 functions) | voltage drop 5.8 mV at 37.3 mW | rule check: router 3,147, power grid 0, inside cells of the kit 27,167
@@ -32,10 +32,10 @@ Rule check: the kit's own deck; no marker in the power grid; markers of the rout
 
 Older versions, not to be used:
 - hbf_die_aon | hbf_die_aon_asap7_5000_cg_hard | replaced by hbf_die_aon_asap7_5000_cg_hard_e1 (done)
+- hbf_die_pins | hbf_die_pins_asap7_1000_cg_hard | replaced by hbf_die_pins_asap7_1000_cg_hard_e1 (done)
 - hbf_ecc_dec | hbf_ecc_dec_asap7_900_TAG_W7_cg_hard_d1 | replaced by hbf_ecc_dec_asap7_900_TAG_W7_cg_hard_d2 (done)
 - hbf_mgt | hbf_mgt_asap7_900_cg_hard | replaced by hbf_mgt_asap7_900_cg_hard_e1 (done)
 - hbf_wr_ctl | hbf_wr_ctl_asap7_1000_cg_v2 | replaced by hbf_wr_ctl_asap7_1000_cg_v2_e1 (done)
 - hbf_wr_ctl | hbf_wr_ctl_asap7_1000_cg_v3 | replaced by hbf_wr_ctl_asap7_1000_cg_v2_e1 (done)
 - hbf_wr_dir | hbf_wr_dir_asap7_900_cg_hard | replaced by hbf_wr_dir_asap7_900_cg_hard_v4 (done)
 - npu_disp | npu_disp_asap7_1000_cg | replaced by npu_disp_asap7_1000_cg_e1 (done)
-- hbf_die_pins | hbf_die_pins_asap7_1000_cg_hard | replaced by hbf_die_pins_asap7_1000_cg_hard_e1 (done)
