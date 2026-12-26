@@ -1,6 +1,6 @@
 # Layout databases: go on from here
 
-State of 26 December 2026, 00:36 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block (52 archives, 402 MB).
+State of 26 December 2026, 00:44 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block (53 archives, 411 MB).
 Circuits, scripts, results, finished GDS and pictures are in the branch [`main`](../../tree/main); start with its [HANDOVER.md](../../blob/main/HANDOVER.md).
 
 7 nm (ASAP7, a predictive kit that nobody can manufacture). OpenROAD of the image named in HANDOVER.md, section 3. Another version may refuse the databases.
@@ -43,7 +43,7 @@ cat lay/runs/<run>/state                                                        
 | `hbf_route` | clock tree | 72,683 | ≈ 1,133 | none | `hbf_route_asap7_900_cg_hard.tar.xz` | 5.7 |
 | `hbf_rd_core_c3` | clock tree | 157,703 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3.tar.xz` | 13.7 |
 | `hbf_wr_ctl` | accepted | 22,927 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1.tar.xz` | 9.2 |
-| `hbf_dat` | clock tree | 98,004 | ≈ 1,082 | 415 slow edges; 2 loads too large | not here | |
+| `hbf_dat` | clock tree | 98,004 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4.tar.xz` | 8.7 |
 | `hbf_blk` | accepted | 30,293 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3.tar.xz` | 9.5 |
 | `hbf_mgt` | global routing | 31,568 | ≈ 1,189 | none | `hbf_mgt_asap7_900_cg_hard.tar.xz` | 8.3 |
 | `hbf_boot` | clock tree | 40,379 | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard.tar.xz` | 3.7 |
