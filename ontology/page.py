@@ -122,7 +122,9 @@ SPEC = {"spec_statements": str(sum(count.values())), "spec_needs": str(len(needs
                                                                                       said(o.get("count", {})))) + "</tr>" for o in needs)}
 
 TEXT = {"f8": F8, "wire_pj": PJ_WIRE, "wire_low": 0.15 / PJ_WIRE, "wire_high": 0.25 / PJ_WIRE,      # pJ per bit and mm, and how far the literature lies above it
-        "heat_low": heat["lasting_tbs"]["16 dies"]["low"], "heat_high": heat["lasting_tbs"]["16 dies"]["high"]}
+        "heat_low": heat["lasting_tbs"]["16 dies"]["low"], "heat_high": heat["lasting_tbs"]["16 dies"]["high"],
+        "burst": heat["time"]["16 dies, 3.072 TB/s, from rest"],                                       # ms until the hottest flash has 85 C
+        **{f"step_{k}": pick(load("whole_step.json"), model=m, ctx=294, case="base")["step_ms"] for k, m in (("m4", "minimax-m4"), ("ds", "deepseek-v4.1-flash"))}}
 
 
 def value(m):

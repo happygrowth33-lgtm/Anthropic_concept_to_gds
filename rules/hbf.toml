@@ -2531,9 +2531,22 @@ kind = "limit"
 source = "plan, tests: every planted fault has to be found"
 text = "The bench of the start finds every fault that was planted in it."
 file = "results/hbf_boot_mutants.json"
-where = {}
+where = {file = "~hbf_boot.*"}
 key = "caught_by"
 pick = "all"
 count = true
 min = 1
 need = ["nand_init", "power_up"]
+
+[[rule]]
+id = "planted_faults_heat"
+kind = "limit"
+source = "plan, tests: every planted fault has to be found"
+text = "The bench of the heat control finds every fault that was planted in it."
+file = "results/hbf_boot_mutants.json"
+where = {file = "hbf_therm.sv"}
+key = "caught_by"
+pick = "all"
+count = true
+min = 1
+need = ["heat"]

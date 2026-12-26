@@ -6,7 +6,7 @@ Key: `rules`. State of 25 December 2026, 23:50 UTC, on the common set of circuit
 
 | Folder | What stands there |
 |---|---|
-| `rules/hbf.toml`, `link.toml`, `npu.toml` | 241 rules and registers: every number, code, register, parameter range, property and bound that more than one file has to agree on |
+| `rules/hbf.toml`, `link.toml`, `npu.toml` | 242 rules and registers: every number, code, register, parameter range, property and bound that more than one file has to agree on |
 | `rules/check.py` | compares RTL, benches, models, documents, layouts and results with the rules, writes `rules/matrix.md` and `matrix.json` |
 | `rules/evidence.py`, `ran.json` | which test has passed on the files of today, from the stored rows of the benches |
 | `rules/gen.py`, `gen/` | constants and assertions made from the rules, for RTL and Python |
@@ -24,7 +24,7 @@ No circuit belongs to this part.
 - `ontology/build.py`: 0 errors. Of the 21 requirements of the roofline 0 are confirmed, 9 conditional, 2 older, 9 missed, 1 open. No green verdict from before 25 December has survived the stricter checks.
 - `stack_bw` (3.07 TB/s for a stack) is missed only because the bench that measured it also has a stored row with a failed test: `CASE=silent$` ran an old, wrong form of `half_silent` (`tb/hbf_top/test_hbf_top.py`); the right form in `test_hbf_top_start.py` has passed on the same circuits. The measured rate itself is 3.072 TB/s at tR 2 µs. Step 1 below replaces the row.
 - Specification: 326 statements, 202 tested on the files of today, 74 passed on older files, 9 without a stored result, 25 with a weak test, 16 without a test, 0 failed. By requirement (50): 4 tested, 7 older, 31 open, 1 built in part, 7 left out.
-- Rules: 78 numbers, 93 tables of codes (70 of them registers), 35 bounds, 26 assertions, 9 parameter ranges. `rules/matrix.md`: 29 lines differ or are missing, 94 rules have a hole, 11 questions are undecided.
+- Rules: 78 numbers, 93 tables of codes (70 of them registers), 36 bounds, 26 assertions, 9 parameter ranges. `rules/matrix.md`: 31 lines differ or are missing, 94 rules have a hole, 11 questions are undecided.
 - Findings: 52 repaired, 3 no fault, 3 open (5.2 and 5.4: missing in the performance model; 7.1: its answer is older than the 326 statements).
 - Our own fault own.1 (a link locks up at its start) counts as repaired: `test_link_start` has passed on the files of today in both kinds of run, `stack` (4 seeds, 256 starts) and `npu` (16 seeds, 1,024 starts).
 - All 16 channels at once: 3,509 GB/s for whole pages, 215.6 GB/s in the slowest channel (`results/hbf_die_stack.json`, real link circuits, stand-ins for the flash channels and the PHY). It counts under a condition of its own, the requirement `ucie_modules` stays conditional.
@@ -45,7 +45,7 @@ python ontology/test_build.py               # plants about 100 faults; every one
 python rules/rerun.py --run heat.json       # repeats one stored result in a copy of the sources and signs it
 python rules/run.py tb/hbf_csr/run.py regs PL_LG=4     # needs Verilator and cocotb: a bench with the assertions in it
 ```
-Order after every change: `check.py`, `build.py`, `page.py`. Together a few seconds of processor time and 75 MB; on the busy machine it took 3 to 15 minutes.
+Order after every change: `gen.py`, `check.py`, `build.py`, `page.py`. Together a few seconds of processor time and 75 MB; on the busy machine it took 3 to 15 minutes.
 
 **Add a rule.** Copy one of the same kind in `rules/hbf.toml` (kinds and all keys are explained at its top). A rule needs `id`, `kind`, `source` (line of the specification or a decision), `text` (one sentence); then `places` (every file that repeats the number: `file#NAME` or `file~pattern with (one group)`), `test`, `need` (requirement of the specification). Run `check.py <id>`; then `gen.py`. A place with `?` in front may be missing.
 

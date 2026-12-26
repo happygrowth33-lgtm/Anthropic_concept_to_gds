@@ -138,6 +138,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `planted_faults_channel` | limit | The bench of the whole channel finds every fault that was planted where its blocks meet. | - | - | - | - | - | **differs** |
 | `planted_faults_die` | limit | The bench of the base die finds every fault that was planted in it. | - | - | - | - | - | **missing** |
 | `planted_faults_boot` | limit | The bench of the start finds every fault that was planted in it. | - | - | - | - | - | **differs** |
+| `planted_faults_heat` | limit | The bench of the heat control finds every fault that was planted in it. | - | - | - | - | - | ok |
 | `reg_buccap` | code | What the channel can do. | ok | ok | - | - | - | older |
 | `reg_vs` | code | Version of the specification: 0.7. | ok | ok | - | - | - | older |
 | `reg_bucc` | code | Settings of the channel. | ok | ok | - | - | - | older |
@@ -660,6 +661,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `planted_faults_blocks`: results/hbf_blk_bugs.json does not say on which sources it was measured
 - `planted_faults_control`: results/hbf_csr_bugs.json does not say on which sources it was measured
 - `planted_faults_ecc`: results/ecc_mutate.json does not say on which sources it was measured
+- `planted_faults_boot`: results/hbf_boot_mutants.json does not say on which sources it was measured
 - `reg_geo_r1`: DIES: gen_csr.py names line 2557 of the specification, the text stands in line 2562
 - `reg_geo_r2`: BANKS: gen_csr.py names line 2558 of the specification, the text stands in line 2563
 - `reg_geo_r3`: PAGES: gen_csr.py names line 2559 of the specification, the text stands in line 2564

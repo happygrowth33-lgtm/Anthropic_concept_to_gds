@@ -638,9 +638,10 @@ def check_limit(r, rules):
         note(r, col, "differs" if not ok else "older" if age in ("older", "unknown") else "ok", r["file"], v,
              f"{what}, " * bool(what) + f"{'bound' if ok else 'instead of'} {bound} {r.get('unit', '')}".rstrip() + f"; {why}" * (age in ("older", "unknown")))
         values.append(v)
-    text = json.dumps(data) if len(str(data)) < 200_000 else ""
-    if values and not re.search(r'"(sources|rtl|sha256|digest)"', text or path.read_text()[:200_000]) and col == "test result" and not (stored and r["file"].removeprefix("results/") in stored.files):
-        r.setdefault("gaps", []).append(f"{r['file']} does not say on which sources it was measured")
+    named = re.compile(r'"(sources|rtl|sha256|digest)"')                  # beside the rows for the whole file, or in every row that counts
+    bare = 0 if isinstance(data, dict) and named.search(json.dumps(list(data))) else sum(not named.search(json.dumps(row)) for _, row in rows)
+    if values and bare and col == "test result" and not (stored and r["file"].removeprefix("results/") in stored.files):
+        r.setdefault("gaps", []).append(f"{r['file']} does not say on which sources " + ("it was measured" if bare == len(rows) else f"{bare} of its {len(rows)} rows were measured"))
     check_repeated(r, data)
     if values:
         best = min(values) if "min" in r else max(values)

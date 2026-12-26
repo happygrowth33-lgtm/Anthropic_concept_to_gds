@@ -24,7 +24,7 @@ Most of the steps below only need a bigger machine.
 | Layouts | **thirteen blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_cmd`, `hbf_sbreg`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`, `hbf_die_aon`, `hbf_base_die_fdi`, `hbf_sbreg_host`, `swiglu_lane`, `fp8_row_core`), two more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
 | Whole channel, clock | 795 MHz typical, 538 MHz slow corner: estimate with the real pins of all nine blocks. Two connections between blocks need a register stage each before 1 GHz is possible | [chan](docs/handover/chan.md) |
 | Performance | Whole steps are calculated, no simulation stands beside them. **Heat sets the speed for hours: about 0.6 of 3.07 TB/s per stack** | [docs/step_model.md](docs/step_model.md), [docs/heat.md](docs/heat.md) |
-| Rules | 241 rules compared with RTL, benches, models, documents and layouts; 29 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
+| Rules | 242 rules compared with RTL, benches, models, documents and layouts; 31 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
 | Outside review (pull request 1) | 59 answers: 34 findings repaired after it, 20 before, 3 were no fault, 2 are open. Its own three documents are not merged; the owner decides that | [answers](reviews/2026-12-25_answers_to_pull_request_1.md) |
 
 ## 3. Set up a machine

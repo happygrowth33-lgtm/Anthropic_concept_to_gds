@@ -793,7 +793,7 @@ short = "0.6 TB/s for hours"
 name = "The speed for hours stands beside the peak speed everywhere"
 by = "design"
 at = "2026-12-25T17:58:00Z"
-effect = "What a stack of 16 dies bears for hours, calculated with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. A separate program gets the same speed from the same inputs, but only {{heat_third:.2f}} TB/s with its own, less favorable ones. Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
+effect = "The speed that a stack of 16 dies bears for hours is calculated with liquid of 35 °C, 8 pJ per bit read and the heat of our own base die. A separate program gets the same speed from the same inputs. With its own, less favorable ones, it gets only {{heat_third:.2f}} TB/s instead of {{heat_middle:.2f}} (every input at its middle value). Full speed is possible for bursts of about 29 ms. Nothing of this has been measured"
 before = "0.94 TB/s, converted from a published curve with cooler water and a base die that takes less power"
 after = "{{heat_limit_own:.1f}} TB/s with 16 dies ({{heat_limit_own.low}} to {{heat_limit_own.high}}), {{heat_limit_8:.1f}} with 8 ({{heat_limit_8.low}} to {{heat_limit_8.high}})"
 moved = ["heat_limit", "heat_limit_own"]
@@ -831,7 +831,7 @@ open = "For the user to decide"
 [[decision]]
 id = "o_hot105"
 short = "Flash up to 105 °C?"
-name = "May the hottest flash get up to 105 °C?"
+name = "May the chips get up to 105 °C?"
 by = "user"
 at = "2026-12-25T18:35:00Z"
 effect = "Then {{heat_limit_105:.1f}} TB/s instead of {{heat_limit_own:.1f}} would be possible for hours: {{chain_105_m4}} tok/s per user instead of {{chain_last_m4:.1f}} with M4, {{chain_105_ds}} instead of {{chain_last_ds}} with V4.1-Flash. The specification lets the chips go that far, but promises that data last only for 85 °C. The hottest pages would have to be written again about every 5 hours (converted, not measured)"
@@ -1018,6 +1018,11 @@ origin = "More than what a ring of half a layer can bridge"
 id = "small"
 name = "single reads of 64 bytes"
 origin = "Specification 5.3.1, rule 1, names them as a normal way to read"
+
+[[load]]
+id = "hot105"
+name = "chips up to 105 °C"
+origin = "model/heat.py: liquid of 35 °C, 8 pJ per bit read, the base die at 105 °C and the hottest flash at about 102 °C"
 
 [[load]]
 id = "hot"
@@ -2445,7 +2450,7 @@ evidence = ["v_heat"]
 
 [[metric]]
 id = "heat_limit_105"
-name = "The same with the hottest flash at 105 °C"
+name = "Read speed for hours with chips up to 105 °C (the hottest flash then has about 102 °C), the middle of 400 draws"
 unit = "TB/s"
 file = "results/heat.json"
 at = ["lasting_tbs"]
@@ -2458,7 +2463,7 @@ evidence = ["v_heat"]
 
 [[metric]]
 id = "heat_limit_8"
-name = "The same for a stack of 8 flash dies"
+name = "Read speed for hours at 85 °C of a stack of 8 flash dies, the middle of 400 draws"
 unit = "TB/s"
 file = "results/heat.json"
 at = ["lasting_tbs"]
@@ -2483,7 +2488,7 @@ evidence = ["v_heat"]
 
 [[metric]]
 id = "heat_third"
-name = "The same from a separate program with inputs of its own"
+name = "Read speed for hours of 16 dies at 85 °C from a separate program with inputs of its own, every input at its middle value"
 unit = "TB/s"
 file = "results/heat_3d.json"
 at = ["cases", "16 dies"]
@@ -3448,7 +3453,7 @@ evidence = ["v_step"]
 
 [[metric]]
 id = "chain_105_m4"
-name = "M4 per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM"
+name = "M4 per user for hours with chips up to 105 °C, whole step in its real order, experts pinned in the free HBM"
 unit = "tok/s"
 file = "results/whole_step.json"
 where = { model = "minimax-m4", ctx = 294, case = "105 C, pinned experts" }
@@ -3456,12 +3461,12 @@ field = "tok_s_user"
 tell = ["heat_tbs", "requests"]
 compares = ["cool"]
 why = "the specification promises data only for 85 °C"
-under = ["n2", "hot", "ctx294"]
+under = ["n2", "hot105", "ctx294"]
 evidence = ["v_step"]
 
 [[metric]]
 id = "chain_105_ds"
-name = "V4.1-Flash per user for hours with flash up to 105 °C, whole step in its real order, experts pinned in the free HBM"
+name = "V4.1-Flash per user for hours with chips up to 105 °C, whole step in its real order, experts pinned in the free HBM"
 unit = "tok/s"
 file = "results/whole_step.json"
 where = { model = "deepseek-v4.1-flash", ctx = 294, case = "105 C, pinned experts" }
@@ -3469,7 +3474,7 @@ field = "tok_s_user"
 tell = ["heat_tbs", "requests"]
 compares = ["cool"]
 why = "the specification promises data only for 85 °C"
-under = ["n2", "hot", "ctx294"]
+under = ["n2", "hot105", "ctx294"]
 evidence = ["v_step"]
 
 [[metric]]
