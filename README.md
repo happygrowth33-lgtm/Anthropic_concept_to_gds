@@ -1,6 +1,6 @@
 # Layout databases: go on from here
 
-State of 26 December 2026, 14:18 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block, two for `hbf_mgt`, `npu_disp`, `hbf_die_pins` and `attn_turn` (60 archives, 910 MB).
+State of 26 December 2026, 15:25 UTC. This branch has no common history with `main`; it holds only the OpenROAD databases of the layout runs, one archive per block, two for `hbf_mgt`, `npu_disp`, `hbf_die_pins` and `attn_turn` (60 archives, 910 MB).
 Circuits, scripts, results, finished GDS and pictures are in the branch [`main`](../../tree/main); start with its [HANDOVER.md](../../blob/main/HANDOVER.md).
 
 7 nm (ASAP7, a predictive kit that nobody can manufacture). OpenROAD of the image named in HANDOVER.md, section 3. Another version may refuse the databases.
@@ -46,7 +46,7 @@ cat lay/runs/<run>/state                                                        
 |---|---|---|---|---|---|---|
 | `ucie_adapter_wrap` | clock tree | 60,426 | ≈ 1,066 | 44 slow edges | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.tar.xz` | 4.9 |
 | `hbf_link_dev` | global routing | 127,542 | ≈ 1,070 | none | `hbf_link_dev_asap7_1000_RX_W168_cg_d19.tar.xz` | 52.4 |
-| `hbf_route` | routed | 75,395 | 1,027 / 709 | 0 routing violations; 7 slow edges (4 % at most). One proof against the RTL is still running | `hbf_route_asap7_900_cg_hard.tar.xz` | 74.5 |
+| `hbf_route` | accepted | 75,395 | 1,027 / 709 | 0 routing violations; 7 slow edges (4 % at most) | `hbf_route_asap7_900_cg_hard.tar.xz` | 74.5 |
 | `hbf_rd_core_c3` | clock tree | 157,703 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3.tar.xz` | 13.7 |
 | `hbf_wr_ctl` | accepted | 22,927 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1.tar.xz` | 9.2 |
 | `hbf_dat` | clock tree | 98,004 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4.tar.xz` | 8.7 |
@@ -101,7 +101,7 @@ cat lay/runs/<run>/state                                                        
 | Block | Stage | Cells | Clock, MHz | Violations at this stage | Archive | MB |
 |---|---|---|---|---|---|---|
 | `mac_tile_fp4_core` | clock tree | 55,315 | ≈ 1,109 | set-up -360 ps in 1,511 paths (x_re vs 800 ps SDC) | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.tar.xz` | 5.5 |
-| `pe_row_fp4` | routed | 38,452 | 1,247 / 828 | 0 routing violations. Waits for its reading test | `pe_row_fp4_asap7_800_cg_hard_v2.tar.xz` | 27.7 |
+| `pe_row_fp4` | accepted | 38,452 | 1,247 / 828 | 0 routing violations | `pe_row_fp4_asap7_800_cg_hard_v2.tar.xz` | 27.7 |
 | `swiglu_lane` | accepted | 23,706 | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard.tar.xz` | 11.6 |
 | `eng_reduce` | accepted | 35,510 | 1,249 / 830 | 0 routing violations | `eng_reduce_asap7_900_cg_hard.tar.xz` | 26.3 |
 | `router_top4` | accepted | 41,810 | 1,121 / 746 | 0 routing violations | `router_top4_asap7_900_cg_hard.tar.xz` | 32.1 |
@@ -114,7 +114,7 @@ cat lay/runs/<run>/state                                                        
 |---|---|---|---|---|---|---|
 | `fp8_row_core` | accepted | 27,576 | 1,090 / 720 | 0 routing violations | `fp8_row_core_asap7_900_cg_hard.tar.xz` | 13.4 |
 | `attn_group` | clock tree | 73,915 | ≈ 1,012 | set-up -100 ps in 116 paths; 13 slow edges | `attn_group_asap7_1000_cg.tar.xz` | 5.3 |
-| `attn_head` | accepted | 79,004 | 1,041 / 700 | 0 routing violations. By the agent that routed it; a second one is repeating the checks | `attn_head_asap7_1000_cg.tar.xz` | 71.9 |
+| `attn_head` | accepted | 79,004 | 1,041 / 700 | 0 routing violations. A second agent has repeated the checks; the proof against the RTL runs once more with the final scripts | `attn_head_asap7_1000_cg.tar.xz` | 71.9 |
 | `attn_turn` | accepted | 7,765 |  | 0 routing violations. 23,569 pieces of its supply grid turned since; the run before that: `attn_turn_asap7_1000_cg.tar.xz` | `attn_turn_asap7_1000_cg_e1.tar.xz` | 9.9 |
 | `attn_trunk` | routed, **wrong** | 2,268 |  | all 53 result outputs are inverted: begin again from the synthesis | `attn_trunk_asap7_1000_cg.tar.xz` | 3.9 |
 | `attn_spine` | accepted | 8,249 |  | 0 routing violations | `attn_spine_asap7_1000_cg.tar.xz` | 1.9 |
