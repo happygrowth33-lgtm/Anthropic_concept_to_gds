@@ -153,6 +153,8 @@ async def states(dut):
             dut.ces_clr.value = 0
             if clr and not (armed and s in (SEVERE, SHUT)):
                 ces = 0
+            elif clr:
+                assert int(dut.ces.value) & 1, "the host has cleared CES while CATTRIP is still high"
             armed |= now
             ces |= int(armed and s in (SEVERE, SHUT))   # armed counts at once, the new temperature some cycles later
             old, end = s, None
@@ -162,6 +164,7 @@ async def states(dut):
             seen.add((old, s))
             for _ in range(14):
                 assert int(dut.st_tj.value) in temps[-2:], (int(dut.st_tj.value), temps[-2:])
+                assert not (old == NORMAL and s >= SEVERE and int(dut.light.value) & 1), "light throttling on the way from normal to severe"
                 await tick(dut)
             if ready:
                 assert told[-1][0] == s and told[-1][1] in (temps if s == old else [tj]), (told[-3:], temps[-3:], s)
@@ -207,56 +210,93 @@ async def by_hand(dut):
 
 @cocotb.test()
 async def arithmetic(dut):
-    """Sum, share, gap and number of programs after every period, for random registers and temperatures."""
+    """Sum, share, gap and number of programs after every period, for random registers and temperatures; the host moves LTT while it is on.
+    Without severe throttling, the sensor may show anything above RTT. Then severe throttling at any moment of a period: a step that is
+    under way ends, after it nothing moves, and light throttling goes on from there."""
     rng = random.Random(cocotb.RANDOM_SEED)
     steps = 0
     await start(dut)
     for _ in range(25):
         rtt, ltt, stt = sorted(rng.sample(range(120, 248), 3))
+        severe = int(rng.random() < 0.7)
+        if not severe:                          # more than 64 C above LTT
+            rtt, ltt, stt = *sorted(rng.sample(range(120, 130), 2)), 130
         cfg = dict(cfg_step=rng.choice((0, 1, 83, rng.randrange(256))), cfg_prop=rng.choice((0, 173, rng.randrange(256))), cfg_max_prog=rng.choice((0, 1, 128, 255)),
                    cfg_gap_min=rng.choice((21, 1, 100, 65535)), cfg_gap_max=rng.choice((1024, 65535, 200)), cfg_period=rng.randrange(64, 90),
-                   cfg_tttemp=tttemp(rtt / 2, ltt / 2, stt / 2), cfg_shut=0)
+                   cfg_tttemp=tttemp(rtt / 2, ltt / 2, stt / 2, severe=severe), cfg_shut=0)
         for k, v in cfg.items():
             getattr(dut, k).value = v
+        now = lambda: tuple(int(getattr(dut, s).value) for s in ("st_share", "thr_gap", "thr_max_prog"))
         dut.tj_in.value = 100
         dut.rst_n.value = 0
         await tick(dut, 3)
+        assert now() == (FULL, 0, 0), ("in the reset", now())
         dut.rst_n.value = 1
         await tick(dut, 10)
-        assert int(dut.st_share.value) == FULL
+        assert now() == (FULL, 0, cfg["cfg_max_prog"]), ("before light throttling", now())
         total, tj = FULL, ltt
         dut.tj_in.value = tj
-        while not int(dut.light.value) & 1:
+        for t in range(20):
+            if int(dut.light.value) & 1:
+                break
             await tick(dut)
+        assert int(dut.light.value) & 1, "no light throttling at LTT"
         for k in range(60):
             e = tj - ltt
             total = min(FULL, max(0, total + (FULL - total >> 9) - cfg["cfg_step"] * e))
             share = min(FULL, max(0, total - 64 * cfg["cfg_prop"] * e))
+            if share > 1 and k % 4 == 3:        # a division with the largest rest, or without one
+                dut.cfg_gap_min.value = cfg["cfg_gap_min"] = -pow(1 << 16, -1, share) % share if share % 2 else share // (share & -share)
             gap = min(cfg["cfg_gap_max"], (cfg["cfg_gap_min"] << 16) // share if share else 1 << 32)
             prog = min(cfg["cfg_max_prog"], max(1, cfg["cfg_max_prog"] * (share + 1) >> 16))
             await tick(dut, cfg["cfg_period"] - 10)
-            got = tuple(int(getattr(dut, s).value) for s in ("st_share", "thr_gap", "thr_max_prog"))
-            assert got == (share, gap, prog), (k, e, got, (share, gap, prog), cfg)
-            tj = min(stt - 1, max(rtt + 1, tj + rng.randrange(-20, 24)))        # above RTT, below STT
+            assert now() == (share, gap, prog), (k, e, now(), (share, gap, prog), cfg)
+            tj = min(stt - 1, max(rtt + 1, tj + rng.randrange(-20, 24))) if severe else rng.randrange(rtt + 1, 256)     # above RTT, below STT
             dut.tj_in.value = tj
+            if k % 15 == 14:
+                ltt = rng.randrange(rtt + 1, stt)
+                dut.cfg_tttemp.value = tttemp(rtt / 2, ltt / 2, stt / 2, severe=severe)
             await tick(dut, 10)
             steps += 1
+        for _ in range(3 if severe and rtt + 1 < ltt else 0):
+            dut.tj_in.value = ltt               # here the sum only leaks
+            await tick(dut, 200 + rng.randrange(100))
+            before = now()[0]
+            dut.tj_in.value = stt
+            await tick(dut, 50)
+            still, most = now(), (cfg["cfg_step"] + 64 * cfg["cfg_prop"]) * (stt - ltt)     # one more step at most, with the new temperature or the old one
+            assert int(dut.severe.value) & 1 and max(0, before - most) <= still[0] <= before + (FULL - before >> 9), (before, still, cfg)
+            await tick(dut, rng.randrange(100, 300))
+            assert now() == still, (still, now())
+            dut.tj_in.value = ltt - 1
+            for _ in range(57):
+                await tick(dut)
+                share, gap, _ = now()
+                assert gap == min(cfg["cfg_gap_max"], (cfg["cfg_gap_min"] << 16) // share if share else 1 << 32), (still, now())
+            assert int(dut.light.value) & 1
     dut._log.info(f"{steps} steps of the controller compared")
 
 
 @cocotb.test()
 async def periods(dut):
-    """Every value of THPER from 0 on regulates: a step every so many cycles, but none begins while one is under way."""
+    """THPER from 0 to 1,000 and its value after a reset: the first step comes at once, then one every so many cycles, but none begins while
+    one is under way. If the host shortens the period after the new one has already passed, the next step comes at once, too."""
     await start(dut, cfg_step=1, cfg_prop=0)
-    for period in (0, 1, 2, 7, 39, 40, 41, 64, 100, 1000):
+    for period in (0, 1, 2, 7, 39, 40, 41, 64, 100, 1000, 1000 * REGS["period"][0]):
         dut.cfg_period.value = period
         dut.tj_in.value = 100
         await tick(dut, 60)
         assert int(dut.st_share.value) == FULL
         dut.tj_in.value = 2 * LTT + 1           # one step of temperature above LTT: the share falls by one every time
-        last, times = FULL, []
-        for t in range(12 * max(period, 80)):
+        for t in range(60):
             await tick(dut)
+            if int(dut.st_share.value) != FULL:
+                break
+        assert t < 55, ("the first step comes late", period)
+        look = 50 if period > 10_000 else 1     # cycles between two looks
+        last, times = FULL - 1, [0]
+        for t in range(look, 12 * max(period, 80), look):
+            await tick(dut, look)
             now = int(dut.st_share.value)
             if now != last:
                 assert now == last - 1
@@ -265,6 +305,16 @@ async def periods(dut):
         want = 40 if period == 0 else period * -(-40 // period)
         gaps = {b - a for a, b in zip(times, times[1:])}
         assert len(times) >= 10 and gaps == {want}, (period, len(times), gaps, want)
+    for period, short in ((1000, 100), (1000, 0), (100_000, 300)):
+        dut.cfg_period.value = period
+        dut.tj_in.value = 100
+        await tick(dut, 60)
+        dut.tj_in.value = 2 * LTT + 1
+        await tick(dut, period // 2)
+        assert int(dut.st_share.value) == FULL - 1
+        dut.cfg_period.value = short
+        await tick(dut, 60)
+        assert int(dut.st_share.value) == FULL - 2, ("no step after the period got shorter", period, short)
 
 
 class Loop:
@@ -379,6 +429,7 @@ async def sum_alone(dut):
         s = Loop(dut)
         await s.begin(1)
         first, late = await s.run(500), await s.run(500)
+        assert NCH != 16 or first["max_c"] > HOT + 2, first
         out[step] = dict(first_500_ms=first, next_500_ms=late)
     dut._log.info(json.dumps(out, indent=1))
     save("closed loop without the proportional part, by step", out)

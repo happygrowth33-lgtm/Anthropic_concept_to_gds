@@ -41,7 +41,8 @@ SETS = {"nand": ("tb_nand_full", "test_nand"),
         "boot": ("tb_hbf_boot", "test_hbf_boot"),
         "time": ("tb_hbf_boot", "test_hbf_boot_time"),
         "therm": ("tb_hbf_therm", "test_hbf_therm")}
-WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
+WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME",
+        "-Wno-MULTIDRIVEN", "-Wno-SYNCASYNCNET"]          # the last two for the assertions of rules/run.py
 MISUSE = {"misuse": 10, "wrong": 6}             # cases in test_nand.py and in test_nand_full.py
 HBF, HERE = "rtl/hbf", "tb/hbf_boot"
 PKG = [f"{HBF}/hbf_pkg.sv", f"{HBF}/hbf_mgt_pkg.sv"]
