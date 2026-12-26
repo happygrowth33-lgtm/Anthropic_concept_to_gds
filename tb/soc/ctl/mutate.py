@@ -46,13 +46,18 @@ CIRCUIT = {
     30: ("pkt_if", "TAKE does not wait for bytes that are still being gathered", "|| is_take) && wl_same)", "|| (is_take && !@)) && wl_same)", ["packet:window", "packet:everything"]),
     31: ("pkt_if", "a read of a dead node ends without an error", "if (late) {b_ready, b_err} = '1;", "if (late) {b_ready, b_err} = {1'b1, !(@ && a_node)};", ["packet:nodes"]),
     32: ("pkt_if", "the packet changes while it waits for the mesh", "if (!o_v || taken) begin\n            o_s <=", "if (!o_v || taken || (@ && ask[0])) begin\n            o_s <=", ["packet:everything"]),
+    33: ("pkt_if", "SYNC throws lines away as long as it waits", "b_wdata[1] && (quiet || !b_wdata[0]);", "b_wdata[1] && (quiet || !b_wdata[0] || @);", ["packet:everything", "packet:window"]),
+    34: ("pkt_if", "a line is given to another address while its request stands at the socket", "if (!l_ask[l]) {l_busy[l], l_gen[l]}", "if (!l_ask[l] || @) {l_busy[l], l_gen[l]}", ["packet:silent_mesh"]),
+    35: ("pkt_if", "every answer of a node is taken, also one that comes too late", "else if (rg_here) rg_d", "else if (rg_here || (@ && r_ans)) rg_d", ["packet:late_answers"]),
+    36: ("pkt_if", "the number in a request goes on while it stands at the socket", "{rg_t, 1'b0, rg_we, rg_o}, REG)", "{@ ? rg_tag : rg_t, 1'b0, rg_we, rg_o}, REG)", ["packet:silent_mesh"]),
     40: ("dma_regs", "a command goes to a channel that has no place left", "assign go   = w_go && cmd_free ? s1_d[NC-1:0] & room : '0;", "assign go   = w_go && cmd_free ? s1_d[NC-1:0] & (room | {NC{@}}) : '0;", ["dma:commands"]),
-    41: ("dma_regs", "the fields change while a channel still has to take the command", "if (s1_we && cmd_free)", "if (s1_we && (cmd_free || @))", ["dma:commands"]),
+    41: ("dma_regs", "the command changes while a channel still has to take it", "if (w_go && cmd_free) cmd <= field;", "if (w_go && (cmd_free || @)) cmd <= field;", ["dma:commands", "dma:one_command"]),
     42: ("dma_regs", "an answer is shown before the errors of its command", "h_some <= dn_some[at] && !eh_v[at]", "h_some <= dn_some[at] && (!eh_v[at] || @)", ["dma:commands"]),
     43: ("dma_regs", "an error that finds its place taken disappears without a word", "if (er_v[c] && eh_v[c]) lost[c] <= 1'b1;", "if (er_v[c] && eh_v[c]) lost[c] <= !@;", ["dma:commands"]),
     44: ("dma_regs", "the end of the window is promised one unit too late", "'1 : next[21:6];", "'1 : next[21:6] + 16'(@);", ["dma:windows"]),
     45: ("dma_regs", "a window over 4 ms shows only its remainder", "next[31:22] != '0 ? '1", "next[31:22] != '0 && !@ ? '1", ["dma:windows"]),
     46: ("dma_regs", "the queue of errors overflows", "assign eq_put = !eq_n[EQ_LG];", "assign eq_put = !eq_n[EQ_LG] || @;", ["dma:commands"]),
+    48: ("dma_regs", "fields that are written while the command before still waits are thrown away", "cmd <= field;\n        if (s1_we)", "cmd <= field;\n        if (s1_we && (cmd_free || !@))", ["dma:one_command"]),
     47: ("reg_cdc", "the data of a read are not held while the answer crosses", "if (b_valid && b_ready) a_rdata <= b_rdata;", "if ((b_valid && b_ready) || @) a_rdata <= b_rdata;", ["dma:registers"]),
     50: ("csr_chain", "what a link answers does not reach the bus", "reg_rdata <= ca_v ? ca_i : '0;", "reg_rdata <= ca_v && !@ ? ca_i : '0;", ["care:lost_page"]),
     51: ("ctl_tile", "the interrupt of the DMA hangs on the wrong line", "{8'd0, dma_irq, 2'd0,", "{8'd0, dma_irq && !@, 1'b0, dma_irq && @,", ["care:loading"]),
@@ -70,9 +75,10 @@ PROGRAM = {
     67: ("play.c", "nobody feeds the watchdog while the tokens are missing", "            feed();\n            if (now() - w > PLACE_LIMIT)", "            if (now() - w > PLACE_LIMIT)", ["virt:no_tokens"]),
     68: ("play.c", "a lost page of stack 1 is booked on stack 0", "flash_miss((w1 >> 24 & 15) + ((from >> 4 & 31) == 8 ? 16 : 0)", "flash_miss((w1 >> 24 & 15)", ["virt:lost_page"]),
     69: ("play.c", "after a bad step the state blocks change sides", "else if (t.skip_n)", "else if (0)", ["virt:skip"]),
-    70: ("care.c", "errors that got lost are taken for no errors", "if (err && k->blind & 2)", "if (0)", ["virt:burst"]),
+    70: ("care.c", "errors that got lost are taken for no errors", "if (err && k->blind) ", "if (0) ", ["virt:burst"]),
     71: ("care.c", "a refused command counts as done", "if (err == 2) {", "if (0) {", ["virt:refused"]),
     72: ("care.c", "a plane whose program failed is forgotten", "k->redo[plane >> 5] |= bit;", ";", ["virt:failing"]),
+    84: ("care.c", "a chunk counts as whole at the second answer, although the DMA may not have named every page", "    } else if (err) {                           // once more", "    } else if (err && !k->again) {              // once more", ["virt:untold"]),
     73: ("care.c", "a new play trusts the buffers of the last one", "k->rd = k->wr;", ";", ["virt:other_buffers"]),
     74: ("care.c", "both chunks are read into the same buffer", "buffer = room + (chunk & 1) * CHUNK_WORDS", "buffer = room", ["virt:wishes"]),
     75: ("care.c", "a wish is struck off when its block begins", "        k->on = 1;", "        k->on = 1, k->want[b >> 5] &= ~(1u << (b & 31));", ["virt:refused"]),
@@ -83,20 +89,17 @@ PROGRAM = {
     80: ("load.c", "a copy that failed is not tried again", "#define LOAD_TRIES 3", "#define LOAD_TRIES 1", ["virt:loading"]),
     81: ("main.c", "the way back from a silent bus leads into it again", "if (value >> 20 == BUS >> 20) dma_ok = 0;", ";", ["virt:silent_bus"]),
     82: ("irq.c", "LOST is read but not cleared", "            DMA(DMA_LOST) = lost;", "            ;", ["virt:burst"]),
-    83: ("rom.c", "the ROM starts a program with a wrong check sum", None, None, ["virt:rom"]),
+    85: ("care.c", "a plane that could not be written again asks for ever, and its block is written for ever", "k->left[i] & bit || ", "", ["virt:asks_again"]),
+    86: ("care.c", "the last reads of the old block count as a new wish", " || (k->age && k->last == block))))", ")))", ["virt:asks_again"]),
+    87: ("flash.c", "a page that only the flash care has missed spoils the step", "if (!care_moves(c, p >> 15 & 63)) {", "if (1) {", ["virt:failing"]),
+    88: ("play.c", "what the links counted before the play spoils its first step", "        flash_poll();                           // what the links", "        ;                                       // what the links", ["virt:lost_page"]),
+    83: ("rom.c", "the ROM starts a program with a wrong check sum", "return s == h->sum;", "return 1;", ["virt:rom"]),
 }
 
 
 def edit(text, old, new, n, where):
     assert text.count(old) == 1, f"fault {n}: '{old}' stands {text.count(old)} times in {where}"
     return text.replace(old, new.replace("@", F.format(n=n)))
-
-
-# text of fault 83: found by its pattern, because the ROM is written around it
-def rom_fault(text):
-    new = re.sub(r"if \(([^;{}]*crc[^;{}]*!=[^;{}]*)\)", "if (0)", text, count=1)
-    assert new != text, "fault 83: no comparison of the check sum in rom.c"
-    return new
 
 
 def circuits():
@@ -120,15 +123,15 @@ def programs(n):
     for p in (ROOT / "sw/ctl").iterdir():
         if p.is_file(): (out / p.name).write_bytes(p.read_bytes())
     t = (out / f).read_text()
-    assert old is None or t.count(old) == 1, f"fault {n}: '{old}' stands {t.count(old)} times in {f}"
-    (out / f).write_text(rom_fault(t) if old is None else t.replace(old, new))
+    assert t.count(old) == 1, f"fault {n}: '{old}' stands {t.count(old)} times in {f}"
+    (out / f).write_text(t.replace(old, new))
     subprocess.run([sys.executable, out / "build.py", "--out", out / "out"], check=True, capture_output=True)
     return out / "out"
 
 
 def test(kind, case, fault, seed=1, fw=None):
     """True if the test passes."""
-    e = dict(os.environ, KEEP="1", RTL=str(BUILD / "faults"), NAME="_faults", FAULT=str(fault), CASE=f"^{case}$" if case else "", SEED=str(seed), WORKDIR=f"f{fault}_{case or 'all'}", RESULTS_DIR=str(BUILD / "faults/results"))
+    e = dict(os.environ, KEEP="1", RTL=str(BUILD / "faults"), NAME="_faults", FAULT=str(fault), CASE=rf"\.{case}$" if case else "", SEED=str(seed), WORKDIR=f"f{fault}_{case or 'all'}", RESULTS_DIR=str(BUILD / "faults/results"))
     if not case: e.pop("CASE")
     if fw: e["FW"] = str(fw)
     e.pop("RESULT", None)

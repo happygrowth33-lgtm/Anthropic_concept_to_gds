@@ -122,6 +122,8 @@ def read_sums(path, shape):
     """{layer: {token: FP32 codes}} from the file of the bench. Every eighth of a group must come once, in order, the end marked."""
     out, at, gd = {}, {}, shape.grps[1]
     for ln in open(path):
+        if not ln.endswith("\n"):                       # the rest of this line is still in a buffer of the simulator
+            break
         la, t, i, last, h = ln.split()
         la, t, i = int(la), int(t), int(i)
         assert i == at.get((la, t), 0) and int(last) == (i == 4 * gd - 1), f"layer {la}, token {t}: part {i} after {at.get((la, t), 0) - 1}, end {last}"

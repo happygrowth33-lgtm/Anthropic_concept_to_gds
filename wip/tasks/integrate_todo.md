@@ -1,0 +1,18 @@
+# To do when the reports of the new blocks come (written 26 December, 11:00 UTC, by the coordinator)
+1. Rewriting worn blocks: soc.md R21/R22 (l. 38), notes_soc_noc.md l. 38, notes_soc_cpu.md l. 37 and 43, hbf_top.md l. 25, whole.md l. 33 say 0.8 to 3.4 GB/s per stack. With 500,000 reads per block of 1,024 pages it is
+   0.2048 % of the reads: 5.65 GB/s (M4 at 2.76 TB/s), 4.59 (V4.1-Flash at 2.24), 1.22 and 1.04 at the heat limit (checker's calc.py; designer agrees). Correct them, name both numbers of reads.
+2. HBF side: no copy engine (0.18 % of the link, 0.35 % of the HBM ports, 0.5 W, no time), one small processor in the always-on part; hbf_ctl.md. Put into hbf_base_die.md, soc.md, HANDOVER 4.9, ontology d_hbf_ctl.
+3. 128 instead of 64 programs at a time per channel halves the window that M4 needs (14.0 -> 7.0 ms per step; the end of a step has 7.0): 256 KiB more data memory in hbf_wr_core (frozen). Ask the owner.
+4. Proof scripts: the version of b243d4a calls some different circuits equal (open wires, falling-edge flip-flops, alumacc fallback): merged scripts of wf_0c51e5ec, then all 23 proofs once more.
+5. judged.md lacks attn_head and norm_rope_unit (no file `state` in their archives); stages.json entries of both lack the field `sign`; layout_state.md was filled by hand for them.
+6. soc.md section 17: what exists after today (steps 2, 3, 8, parts of 6 and 18), what is missing: mem_node/mem_end (4), tile_ctl/tile_out (5), eng_adapter (7), vec_tile (9), bridge (10), firmware (11), demonstrator (12).
+7. perf: a chip that starts without saved tables answers every block with "blank" (hbf_boot_tab m_new.blank); the bench of the complete channel needs a changed copy.
+
+## Added 26 December, 12:15 UTC
+8. soc.md section 1, "Left out, because no number asks for it": the line "a DMA engine" is overtaken: the owner asked for one (26 Dec 09:53 UTC) and the numbers ask for it too (rewriting worn blocks, keys and values in flash, loading). Correct it together with 11.2 (`chan_mem` -> `chan_port` + `chan_dma`), 17 (rows 2, 3, 6, 8: built; what is measured) and 21.
+9. The window at the end of a step is too short for the rewriting as built (page 0 of a superblock needs 3.08 ms; V4.1-Flash leaves 2.06, M4 7.0 of 14.0 needed): into step_model.md, README condition, HANDOVER, soc.md 13, with the numbers of the package simulation (pkg, points a to e); field `pause` in the head of the table (ctl.h, dma_regs).
+10. Links of the mesh on M8/M9: rules M8.S.8 and M9.S.8, three readings (deck 1 um, LEF 40 nm, manual 120 nm). The owner decides; ontology decision `d_mesh_wires`; way (2) costs 1.6 to 1.8 mm of height and 92 % of the tracks there.
+11. Strip patch `work_floor/patches/strip_joints.patch` after the sceptic; then take the notes out of waiting.md and HANDOVER.
+12. `hbf_die_aon` changes when the processor's window to the host's registers goes in: its layout is then out of date (accepted layout, say so in stages/blocks/HANDOVER); same for the bands and hbf_base_die_ch.
+13. Bridge: `mesh_end` has `o_ready` since 12:02 UTC (back-pressure from the bridge); soc.md 5.5 allows it; write it into 12.
+14. Round 2: BRIEF2.md, tasks {ref,mem,tile,eng,vec}_{design,check}.md; "ref" runs since 12:12 UTC (wf_4f1dfe1e-929), the other four wait for the end of round 1.

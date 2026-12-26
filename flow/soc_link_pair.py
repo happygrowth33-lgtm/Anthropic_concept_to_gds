@@ -105,4 +105,7 @@ with open(d / "pair.tcl", "w") as f:
         f.write(f"set clk_wire_{t} {drv(ports['lo_clk'][0], t)}\n")
         run = [i for i in insts if re.search(r"u_run/meta", i)]
         f.write(f"set run_{t} {{" + " ".join(f"i{ii[i]}_{t}/D" for i in run) + "}\n")
+        rise = [i for i, k in insts.items() if re.search(r"u_clk.*rise", i) and k.startswith("DFF")]
+        assert len(rise) == 1, rise
+        f.write(f"set rise_{t} i{ii[rise[0]]}_{t}\n")
 print(f"{len(link) // 2} wires each way, {len(insts)} cells and {len(nets)} nets in a tile, {len(joined)} nets with wires in the pair")

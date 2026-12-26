@@ -2,7 +2,8 @@
 //
 // Reference, from the text of the two headers and of hbf_sbreg, not from their circuits:
 //   registers   every channel has a memory of its own; an access that is answered as good was executed exactly once, with exactly this address and
-//               these data, and shows what the register held at that moment; a refused one was never executed; one without an answer at most once
+//               these data, and shows what the register held at that moment; a refused one was never executed; one without an answer at most once,
+//               and in its order. What stands at the port stands until the registers have answered (hbf_csr)
 //   host        its requests come at any moment (hbf_sbreg: all stands until the answer). They are executed as they are, once, and answered with
 //               their own data. While the processor is silent every wire of the port is the host's wire, in the same cycle
 //   time        every access of the processor ends within LIMIT cycles and the frames; the host waits for one access of the processor at most
@@ -88,7 +89,15 @@ module tb_mcu_link;
         logic [19:0] x_a;
         logic [31:0] x_d, m_q;                          // last answer that went to the processor
         bit          m_e;
-        int          m_done = 0;                        // accesses of the processor that were executed
+        // the port, whatever the registers do: what stands there stands until its answer, or until the channel is off
+        logic        p_v = 0;
+        logic [53:0] p_q = 0;
+        always @(posedge lclk[c]) begin
+            if (p_v && s_rst && l_on && (!sb_valid || {sb_we, sb_mmio, sb_addr} != p_q[53:32] || (sb_we && sb_wdata != p_q[31:0])))
+                bad($sformatf("channel %0d: the request at the port changed before its answer", c));
+            p_v <= sb_valid && !sb_ack && s_rst && l_on;
+            p_q <= {sb_we, sb_mmio, sb_addr, sb_wdata};
+        end
         function automatic logic [31:0] first(logic [19:0] a);
             return 32'h9E37_79B9 * (32'(a) + 32'(c) * 32'h10_0001 + 1);
         endfunction
@@ -114,11 +123,8 @@ module tb_mcu_link;
                     sb_rdata <= q;
                     if (x_we && !e) mem[x_a] = x_d;
                     if (x_a[19:18] == 0) begin
-                        m_done++;
                         {m_q, m_e} = {q, e};
-                        if (m_done > tb_mcu_link.asked[c]) bad($sformatf("channel %0d: executed more accesses than were asked for", c));
-                        if ({x_we, x_a[17:2]} != {tb_mcu_link.last[c].we, tb_mcu_link.last[c].a} || (x_we && x_d != tb_mcu_link.last[c].d) || !x_mm)
-                            bad($sformatf("channel %0d: executed %0d %h %h, not what the processor asked for", c, x_we, x_a, x_d));
+                        tb_mcu_link.executed(c, x_we, x_mm, x_a[17:2], x_d);
                     end else if ({x_we, x_mm, x_a} != {h_we, h_mm, h_addr} || (x_we && x_d != h_wdata))
                         bad($sformatf("channel %0d: executed %0d %h %h, not what the host asked for", c, x_we, x_a, x_d));
                 end
@@ -186,34 +192,36 @@ module tb_mcu_link;
             repeat (6) @(posedge refclk);
             on[c] <= 1;
             forever begin
-                repeat ($urandom_range(2000, 30000)) @(posedge refclk);
+                repeat ($urandom_range(1000, 14000)) @(posedge refclk);
                 case ($urandom_range(0, 9))
                     0, 1, 2: begin                      // a reset of the channel, as hbf_rst does it
                         n_cut++;
                         on[c] <= 0;
-                        repeat (30) @(posedge refclk);
+                        repeat (60) @(posedge refclk);
                         chan_rst_n = 0;
                         dead       = 0;
+                        tb_mcu_link.withdrawn(c);
                         repeat ($urandom_range(5, 400)) @(posedge refclk);
                         chan_rst_n = 1;
                         repeat (10) @(posedge refclk);
                         on[c] <= 1;
                     end
                     3: begin slow = 1; repeat (3000) @(posedge refclk); slow = 0; end
-                    4: begin                            // the registers are silent, only a reset helps; it may come much later
+                    4, 7: begin                         // the registers are silent, only a reset helps; it may come much later
                         dead = 1;
-                        repeat ($urandom_range(2000, 12000)) @(posedge refclk);
+                        repeat ($urandom_range(500, 6000)) @(posedge refclk);
                         on[c] <= 0;
-                        repeat (30) @(posedge refclk);
+                        repeat (60) @(posedge refclk);
                         chan_rst_n = 0;
                         dead       = 0;
+                        tb_mcu_link.withdrawn(c);
                         repeat (20) @(posedge refclk);
                         chan_rst_n = 1;
                         repeat (10) @(posedge refclk);
                         on[c] <= 1;
                     end
                     5: begin wait (!base[c % 4]); stop_clk[c] = 1; repeat ($urandom_range(10, 4000)) @(posedge refclk); wait (!base[c % 4]); stop_clk[c] = 0; end
-                    6: begin dead = 1; repeat ($urandom_range(100, 3000)) @(posedge refclk); dead = 0; end       // late, but they answer
+                    6: begin dead = 1; repeat ($urandom_range(100, 6000)) @(posedge refclk); dead = 0; end       // late, but they answer
                     default: begin h_calm = !h_calm; end
                 endcase
             end
@@ -223,22 +231,37 @@ module tb_mcu_link;
     initial begin $assertoff; #50ns $asserton; end      // resets are levels in silicon, but edges in a simulator
 
     // ------------------------------------------------------------ processor
-    typedef struct packed {logic we; logic [15:0] a; logic [31:0] d;} req_t;
-    req_t last  [NCH];                                  // the last request that was sent to a channel
-    int   asked [NCH];                                  // requests that may have been executed
-    int   was   [NCH];                                  // executed ones before this request
+    typedef struct packed {int id; bit maybe; logic we; logic [15:0] a; logic [31:0] d;} req_t;
+    req_t pend [NCH][$];                                // sent and not executed, oldest first; maybe: nobody waits for it any more, it may still come
+    int   v_id [NCH];                                   // the one that was executed last
+    int   ids = 0, n_after = 0;
+    task automatic executed(input int c, input logic we, input logic mm, input logic [15:0] a, input logic [31:0] d);
+        while (pend[c].size() != 0) begin
+            automatic req_t r = pend[c].pop_front();
+            if (mm && r.we == we && r.a == a && (!we || r.d == d)) begin
+                v_id[c] = r.id;
+                if (r.maybe) n_after++;
+                return;
+            end
+            if (!r.maybe) break;
+        end
+        bad($sformatf("channel %0d: executed %0d %h %h, not what the processor asked for", c, we, a, d));
+    endtask
+    task automatic withdrawn(input int c);              // a reset of the channel ends what stands at the port
+        automatic req_t q [$];
+        foreach (pend[c][i]) if (!pend[c][i].maybe) q.push_back(pend[c][i]);
+        pend[c] = q;
+    endtask
     int unsigned cyc = 0;
     always @(posedge refclk) cyc <= cyc + 1;
     // state of the channels, by number
     logic [NCH-1:0] v_dead, v_slow, v_stop, v_e;
     logic [31:0] v_q [NCH];
-    int v_done [NCH];
     for (genvar c = 0; c < NCH; c++) begin : v
         assign v_dead[c] = g[c].dead;
         assign v_slow[c] = g[c].slow;
         assign v_e[c]    = g[c].m_e;
         assign v_q[c]    = g[c].m_q;
-        assign v_done[c] = g[c].m_done;
         assign v_stop[c] = stop_clk[c];
     end
     int unsigned disturbed [NCH];                       // last cycle in which something was wrong with a channel
@@ -246,7 +269,8 @@ module tb_mcu_link;
 
     task automatic access(input int c, input logic we, input logic [15:0] a, input logic [31:0] d);
         automatic int unsigned t0;
-        automatic bit off, owed;
+        automatic int id = ++ids;
+        automatic bit off, owed, there;                 // there: the registers have executed it
         @(posedge refclk);
         if (!aon_rst_n) return;
         valid <= 1; write <= we; ch <= 5'(c); addr <= a; wdata <= d;
@@ -255,17 +279,15 @@ module tb_mcu_link;
         if (!aon_rst_n) begin valid <= 0; return; end
         off  = c >= NCH || !on[c % NCH];
         owed = c < NCH && owes[c % NCH];
-        if (c < NCH) was[c] = v_done[c];
-        if (!off && !owed) begin
-            last[c]  = '{we: we, a: a, d: d};
-            asked[c] = v_done[c] + 1;
-        end
+        if (!off && !owed) pend[c].push_back('{id: id, maybe: 0, we: we, a: a, d: d});
+        if (!off && owed && cyc - disturbed[c] > 3500) bad($sformatf("channel %0d: owes an answer although it has been well for long", c));
         do begin
             @(posedge refclk);
             if (!aon_rst_n) begin valid <= 0; return; end
             if (cyc - t0 > LIMIT + 80) begin bad($sformatf("channel %0d: an access without an end", c)); valid <= 0; return; end
         end while (!done);
         valid <= 0;
+        there = c < NCH && v_id[c % NCH] == id;
         if (cyc - t0 > longest) longest = cyc - t0;
         if (late) begin
             if (rdata != 0) bad("data with an access that has not been answered");
@@ -275,17 +297,21 @@ module tb_mcu_link;
             end else begin
                 n_late++;
                 if (cyc - disturbed[c] > 200) bad($sformatf("channel %0d: no answer from a channel that was well", c));
+                if (!there && pend[c].size() != 0) pend[c][$].maybe = 1;
             end
         end else begin
             if (off || owed) bad($sformatf("channel %0d: an answer although it could not be asked", c));
-            if (err) begin
+            else if (err) begin
                 n_errs++;
-                if (rdata != 0 && !(v_done[c] == was[c] + 1 && v_e[c])) bad($sformatf("channel %0d: data with an error", c));
-                if (v_done[c] == was[c] + 1 ? !v_e[c] && cyc - disturbed[c] > 200 : cyc - disturbed[c] > 200) bad($sformatf("channel %0d: error without a reason", c));
+                if (rdata != 0 && !(there && v_e[c])) bad($sformatf("channel %0d: data with an error", c));
+                if (cyc - disturbed[c] > 200 && !(there && v_e[c])) bad($sformatf("channel %0d: error without a reason", c));
+                // It stands at the port, or it was refused because an earlier one stands there: then it must never be executed.
+                if (!there && pend[c].size() > 1) void'(pend[c].pop_back());
+                else if (!there && pend[c].size() == 1) pend[c][0].maybe = 1;
             end else begin
                 n_good++;
                 sum += 64'(cyc - t0);
-                if (v_done[c] != was[c] + 1) bad($sformatf("channel %0d: answered as good, executed %0d times", c, v_done[c] - was[c]));
+                if (!there) bad($sformatf("channel %0d: answered as good, but not executed", c));
                 if (v_e[c]) bad($sformatf("channel %0d: an error was not told", c));
                 if (rdata != (we ? 0 : v_q[c])) bad($sformatf("channel %0d: read %h, the register held %h", c, rdata, v_q[c]));
             end
@@ -293,12 +319,15 @@ module tb_mcu_link;
     endtask
 
     initial begin
-        for (int c = 0; c < NCH; c++) begin asked[c] = 0; was[c] = 0; last[c] = '0; disturbed[c] = 0; end
+        automatic int same = 0;                         // often the same channel several times
+        for (int c = 0; c < NCH; c++) begin v_id[c] = 0; disturbed[c] = 0; end
         repeat (4) @(posedge refclk);
         @(negedge refclk) aon_rst_n = 1;
         repeat (4000) @(posedge refclk);                // the processor is held in reset: nobody notices that it is there
         for (int n = 0; n < ops; n++) begin
-            automatic int c = $urandom_range(0, 19) == 0 ? $urandom_range(NCH, 31) : $urandom_range(0, NCH - 1);
+            automatic int c;
+            if ($urandom_range(0, 7) == 0) same = $urandom_range(0, NCH - 1);
+            c = $urandom_range(0, 19) == 0 ? $urandom_range(NCH, 31) : $urandom_range(0, 1) == 0 ? same : $urandom_range(0, NCH - 1);
             access(c, 1'($urandom()), {8'($urandom_range(0, 1) * $urandom()), 8'($urandom())}, $urandom());
             if ($urandom_range(0, 3) == 0) repeat ($urandom_range(1, 300)) @(posedge refclk);
             if ($urandom_range(0, 800) == 0) begin      // RESETSB_n: both ends at once
@@ -307,12 +336,12 @@ module tb_mcu_link;
                 valid    <= 0;
                 repeat (20) @(posedge refclk);
                 @(negedge refclk) aon_rst_n = 1;
-                for (int k = 0; k < NCH; k++) asked[k] = v_done[k];
+                for (int k = 0; k < NCH; k++) pend[k].delete();
                 if ($urandom_range(0, 1) == 0) repeat (2000) @(posedge refclk);
             end
         end
-        $display("%0d accesses of the processor: %0d good (mean %0.1f cycles of the reference clock), %0d with an error, %0d without an answer, %0d refused, longest %0d cycles", ops, n_good,
-                 real'(sum) / real'(n_good), n_errs, n_late, n_refused, longest);
+        $display("%0d accesses of the processor: %0d good (mean %0.1f cycles of the reference clock), %0d with an error, %0d without an answer (%0d executed later), %0d refused, longest %0d cycles",
+                 ops, n_good, real'(sum) / real'(n_good), n_errs, n_late, n_after, n_refused, longest);
         $display("%0d accesses of the host, longest wait %0d cycles of lclk; %0d interrupt levels compared, %0d resets of channels, %0d of the always-on part, %0d edges compared in silence",
                  n_host, host_longest, n_irq, n_cut, n_rst, n_quiet);
         if (ops >= 300) if (n_good < ops / 2 || n_late == 0 || n_refused == 0 || n_errs == 0 || n_host < ops || n_irq < 50) bad("the test has not met what it is for");

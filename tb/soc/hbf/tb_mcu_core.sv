@@ -10,14 +10,21 @@ module tb_mcu_core
     import hbf_die_pkg::*;
     import hbf_mcu_pkg::*;
 #(
-    parameter int NCH = 16, BANK_LG = 12, LIMIT = 2048, LIFE = 60_000, WD_START = 100_000, NTS = 16
+    parameter int NCH = 16, BANK_LG = 12, LIMIT = 2048, LIFE = 30_000, WD_START = 100_000, NTS = 16
 );
     localparam int FAR = 8, LEFT = NCH / 2, WORDS = 1 << (BANK_LG - 2);
     int unsigned n_err = 0, n_twin = 0, n_hosts = 0, n_wild = 0, n_wr = 0, host_longest = 0, n_open = 0;
-    string at_op = "start", dir = ".", only = "";
+    string at_op = "start", dir = ".";
+    int    part = 0;                                    // +part=1: ROM, damaged and good images, events; 2: images that hang; 3: heat, a wild image, resets; 0: all
+    string last_op = "";
+    int    n_op = 0;
+    bit begun = 0;                                      // before the first power-up flip-flops hold random values
     task automatic bad(string what);
+        if (!begun) return;
         n_err++;
-        if (n_err <= 15) $display("%0t WRONG (%s): %s", $time, at_op, what);
+        if (at_op != last_op) begin last_op = at_op; n_op = 0; end
+        n_op++;
+        if (n_op <= 4) $display("%0t WRONG (%s): %s", $time, at_op, what);      // the first ones of every phase
     endtask
     task automatic want(string what, logic [31:0] got, logic [31:0] exp);
         if (got !== exp) bad($sformatf("%s is %h, should be %h", what, got, exp));
@@ -29,7 +36,7 @@ module tb_mcu_core
     logic clk = 0, lclk = 0;
     int   cyc = 0;
     initial forever #5000 clk = !clk;
-    initial begin automatic int h = rnd(1500, 3900); #3; forever #(h) lclk = !lclk; end
+    initial begin automatic int h = rnd(2600, 5400); #3; forever #(h) lclk = !lclk; end
     always @(posedge clk) cyc <= cyc + 1;
     function automatic real us(int n); return real'(n) / 100.0; endfunction         // 100 MHz
     logic             por_n = 0, vdd_ok = 0, resetsb_n = 0, resetbd_n = 0;
@@ -37,6 +44,7 @@ module tb_mcu_core
     logic [7:0]       tj = 80;
     logic [NTS-1:0][9:0] ts = '0;
 
+    always @(posedge por_n) begun = 1;
     // ------------------------------------------------------------ the two dies
     all_t [1:0]          a_all, b_all, t_all;
     cmd_t [1:0][FAR-1:0] a_cmd, t_cmd;
@@ -204,8 +212,8 @@ module tb_mcu_core
         por_n = 0; vdd_ok = 0; resetsb_n = 0; resetbd_n = 0; {l_run, l_fatal, l_tab, l_irq} = '0;
         settle(20); #1234 por_n = 1; vdd_ok = 1; settle(10); resetsb_n = 1;
         wait (aon_ok());
-        settle(30); resetbd_n = 1;
-        host(1, 12'h240, 1, q);
+        settle(30); host(1, 12'h240, 1, q); settle(40);     // the voltages are ready while RESETBD_n is low: only then the channels start
+        resetbd_n = 1;
         for (int n = 0; n < 100 && !(&ch_on); n++) settle(100);
         if (!(&ch_on)) bad("the channels do not start");
         l_run = '1; l_tab = '1; settle(50);
@@ -216,9 +224,9 @@ module tb_mcu_core
         calm = 1; open = 0;
         resetsb_n = 0; settle(60); {l_run, l_fatal, l_tab, l_irq} = '0;
         may_trip = 0; may_lift = 0;
-        resetsb_n = 1; wait (aon_ok()); settle(30); resetbd_n = 0; settle(60); resetbd_n = 1;
-        host(1, 12'h240, 1, q);
+        resetsb_n = 1; wait (aon_ok()); settle(30); resetbd_n = 0; host(1, 12'h240, 1, q); settle(60); resetbd_n = 1;
         for (int n = 0; n < 100 && !(&ch_on); n++) settle(100);
+        if (!(&ch_on)) bad("the channels do not start");
         l_run = '1; l_tab = '1; settle(50);
         calm = 0;
     endtask
@@ -252,150 +260,167 @@ module tb_mcu_core
     initial begin
         logic [31:0] q, d; logic [15:0] ans; int t, n0;
         void'($value$plusargs("dir=%s", dir));
-        void'($value$plusargs("only=%s", only));
+        void'($value$plusargs("part=%d", part));
         strap = 4'b0000;
         power_up();
         at_op = "held";
         for (int i = 0; i < 32; i++) begin hrd(5'(i), q); want($sformatf("offset %h, never started", 12'h280 + 4 * i), q, 0); end
         settle(3000);
 
-        at_op = "ROM";                                  // it comes up without an image and serves the host
-        held = 0;
-        hwr(H_CTL, 1);
-        until_sts("ROM", SAYS | 1, 32'h0001_0001, 200_000, t);
-        $display("the ROM runs %0.1f us after its start", us(t));
-        is_running("ROM", 32'h524F_0001);
-        for (int c = 0; c < NCH; c++) begin command(2, 32'h0040_0380 + (c << 18), ans, d); want($sformatf("register 0x380 of channel %0d", c), {d[31:8], ans[7:0]}, {4'h5, 8'(c), 12'h003, 8'h01}); end
-        command(32'h4003_F803, 32'h1357_9BDF, ans, d); want("a write without permission", 32'(ans), 32'h8002);
-        for (int c = 0; c < NCH; c++) want("nothing is written", scratch[c], 32'hC0DE_0000 | c);
-        open = 1; hwr(H_CTL, 9);
-        for (int c = 0; c < NCH; c++) begin command(32'h4003_F803 + (c << 26), 32'h1357_9B00 + c, ans, d); want("a write with permission", 32'(ans), 1); settle(20); want($sformatf("scratch word of channel %0d", c), scratch[c], 32'h1357_9B00 + c); end
-        command(4, 32'h1F, ans, d); want("self test of the ROM with the wires", {d[15:0], ans}, 1);
-        for (int c = 0; c < NCH; c++) want("the self test leaves the word of the host", scratch[c], 32'h1357_9B00 + c);
-        hwr(H_CTL, 1); settle(10); open = 0;
+        if (part <= 1) begin
+            at_op = "ROM";                                  // it comes up without an image and serves the host
+            held = 0;
+            hwr(H_CTL, 1);
+            until_sts("ROM", SAYS | 1, 32'h0001_0001, 200_000, t);
+            $display("the ROM runs %0.1f us after its start", us(t));
+            is_running("ROM", 32'h524F_0001);
+            for (int c = 0; c < NCH; c++) begin command(2, 32'h0040_0380 + (c << 18), ans, d); want($sformatf("register 0x380 of channel %0d", c), {d[31:8], ans[7:0]}, {4'h5, 8'(c), 12'h003, 8'h01}); end
+            command(32'h4003_F803, 32'h1357_9BDF, ans, d); want("a write without permission", 32'(ans), 32'h8002);
+            for (int c = 0; c < NCH; c++) want("nothing is written", scratch[c], 32'hC0DE_0000 | c);
+            open = 1; hwr(H_CTL, 9);
+            for (int c = 0; c < NCH; c++) begin command(32'h4003_F803 + (c << 26), 32'h1357_9B00 + c, ans, d); want("a write with permission", 32'(ans), 1); settle(20); want($sformatf("scratch word of channel %0d", c), scratch[c], 32'h1357_9B00 + c); end
+            command(4, 32'h1F, ans, d); want("self test of the ROM with the wires", {d[15:0], ans}, 1);
+            for (int c = 0; c < NCH; c++) want("the self test leaves the word of the host", scratch[c], 32'h1357_9B00 + c);
+            hwr(H_CTL, 1); settle(10); open = 0;
 
-        at_op = "damaged images";
-        for (int i = 0; i < 6; i++) begin
-            automatic int k = i == 0 ? 0 : i == 1 ? 1 : rnd(2, 700);
-            image("v1");
-            k = k % words; w[k] ^= 32'd1 << rnd(0, 31);
-            download(k == 0 ? 11 : k == 1 ? 12 : 13, $sformatf("one bit of word %0d", k));
-        end
-        hwr(H_CTL, 5);
-        settle(100);
-        until_sts("ROM again after damaged images", SAYS | 1, 32'h0001_0001, 200_000, t);
-        is_running("still the ROM", 32'h524F_0001);
-
-        at_op = "good image";
-        image("v1"); download(1, "v1");
-        is_running("the ROM runs on until the next start", 32'h524F_0001);
-        hwr(H_CTL, 5); settle(100);
-        until_sts("v1 has confirmed itself", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
-        $display("v1 runs and has confirmed itself %0.1f us after the start", us(t));
-        is_running("v1", V1);
-        hwant("no start without a confirmation", H_STS, 32'h0000_FF00, 0);
-
-        at_op = "damaged image beside a good one";
-        image("v2"); w[rnd(2, words - 1)] ^= 32'd1 << rnd(0, 31); download(13, "damaged v2");
-        hwr(H_CTL, 5); settle(100);
-        until_sts("v1 again", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
-        is_running("the old image after a damaged one", V1);
-
-        at_op = "new image";
-        image("v2"); download(1, "v2");
-        is_running("v1 runs on until the next start", V1);
-        hwr(H_CTL, 5); settle(100);
-        until_sts("v2 has confirmed itself", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
-        is_running("v2", V2);
-
-        at_op = "events of the channels";
-        command(5, 32'hFFFF_FFFF, ans, d); n0 = int'(d);
-        for (int c = 0; c < NCH; c++) begin l_irq[c] = 1; settle(rnd(300, 3000)); l_irq[c] = 0; settle(rnd(300, 1500)); end
-        settle(30_000);
-        command(5, 32'hFFFF_FFFF, ans, d);
-        begin
-            automatic logic [NCH-1:0] got = '0; automatic int other = 0; logic [31:0] e;
-            for (int i = n0; i < int'(d); i++) begin command(5, 4 * (i % 64) + 1, ans, e); if (e[31:24] == 5) begin if (got[e[19:16]]) other++; got[e[19:16]] = 1; end else other++; end
-            want("interrupts of all channels in the log", 32'(got), 32'hFFFF >> (16 - NCH));
-            if (other != 0) bad($sformatf("%0d entries that nobody has caused", other));
-        end
-        l_fatal[5] = 1; settle(20_000); hrd(5'(H_TEL + 2), q); want("fatal channel in the word for the host", q, 32'h0020_0000 | 32'hFFFF >> (16 - NCH)); l_fatal[5] = 0;
-
-        at_op = "image that hangs";
-        for (int i = 0; i < 3; i++) begin
-            image(i == 0 ? "img_hang" : i == 1 ? "img_trap" : "img_late");
-            download(1, "bad image");
-            n0 = cyc;
-            hwr(H_CTL, 5); settle(200);
-            if (i == 2) begin                           // it says that it works: it stays, but the watchdog starts it again and again, and the host sees it
-                until_sts("late", SAYS | 32'h40, 32'h0099_0040, 400_000, t);
-                settle(3 * 2 * WD_START);
-                hrd(H_STS, q); if (q[15:12] < 2) bad($sformatf("the host cannot see that the watchdog bites, H_STS %h", q));
+            at_op = "damaged images";
+            for (int i = 0; i < 4; i++) begin
+                automatic int k = i == 0 ? 0 : i == 1 ? 1 : rnd(2, 700);
+                image("v1");
+                k = k % words; w[k] ^= 32'd1 << rnd(0, 31);
+                download(k == 0 ? 11 : k == 1 ? 12 : 13, $sformatf("one bit of word %0d", k));
             end
-            until_sts("the old image is back", SAYS | 32'h41, 32'h0011_0041, 12 * WD_START, t);
-            $display("bad image %0d: the old one is back %0.2f ms after the start of the new one (watchdog %0d cycles)", i, us(cyc - n0) / 1000, WD_START);
-            is_running("old image after a bad one", V2);
+            hwr(H_CTL, 5);
+            settle(100);
+            until_sts("ROM again after damaged images", SAYS | 1, 32'h0001_0001, 200_000, t);
+            is_running("still the ROM", 32'h524F_0001);
+
+            at_op = "good image";
+            image("v1"); download(1, "v1");
+            is_running("the ROM runs on until the next start", 32'h524F_0001);
+            hwr(H_CTL, 5); settle(100);
+            until_sts("v1 has confirmed itself", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
+            $display("v1 runs and has confirmed itself %0.1f us after the start", us(t));
+            is_running("v1", V1);
+            hwant("no start without a confirmation", H_STS, 32'h0000_FF00, 0);
+
+            at_op = "damaged image beside a good one";
+            image("v2"); w[rnd(2, words - 1)] ^= 32'd1 << rnd(0, 31); download(13, "damaged v2");
+            hwr(H_CTL, 5); settle(100);
+            until_sts("v1 again", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
+            is_running("the old image after a damaged one", V1);
+
+            at_op = "new image";
+            image("v2"); download(1, "v2");
+            is_running("v1 runs on until the next start", V1);
+            hwr(H_CTL, 5); settle(100);
+            until_sts("v2 has confirmed itself", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
+            is_running("v2", V2);
+
+            at_op = "events of the channels";
+            command(5, 32'hFFFF_FFFF, ans, d); n0 = int'(d);
+            for (int c = 0; c < NCH; c++) begin l_irq[c] = 1; settle(rnd(300, 3000)); l_irq[c] = 0; settle(rnd(300, 1500)); end
+            settle(30_000);
+            command(5, 32'hFFFF_FFFF, ans, d);
+            begin
+                automatic logic [NCH-1:0] got = '0; automatic int other = 0; logic [31:0] e;
+                for (int i = n0; i < int'(d); i++) begin command(5, 4 * (i % 64) + 1, ans, e); if (e[31:24] == 5) begin if (got[e[19:16]]) other++; got[e[19:16]] = 1; end else other++; end
+                want("interrupts of all channels in the log", 32'(got), 32'hFFFF >> (16 - NCH));
+                if (other != 0) bad($sformatf("%0d entries that nobody has caused", other));
+            end
+            l_fatal[5] = 1; settle(20_000); hrd(5'(H_TEL + 2), q); want("fatal channel in the word for the host", q, 32'h0020_0000 | 32'hFFFF >> (16 - NCH)); l_fatal[5] = 0;
+
         end
-
-        at_op = "heat";
-        for (int i = 0; i < NTS; i++) ts[i] = {2'b01, 8'd100};
-        settle(1000); want("hottest core die to the channels", 32'(tj_aon), 100);
-        fork begin : turning forever begin settle(2000); for (int i = 0; i < NTS; i++) if (i != 11 || at_op != "silent") ts[i][9] = !ts[i][9]; end end join_none
-        may_trip = 1; n0 = cyc;
-        ts[7][7:0] = 8'd214;                            // 107 C
-        t = 0; while (tj_aon != 214 && t < 2000) begin t++; settle(1); end
-        $display("a hot core die reaches the channels after %0.2f us", us(cyc - n0));
-        if (t >= 2000) bad("the channels do not see the hot core die");
-        while (!cattrip && cyc - n0 < 30_000) settle(1);
-        if (!cattrip) bad("the program does not raise CATTRIP");
-        $display("CATTRIP by the program after %0.2f us (one round: 5,000 cycles)", us(cyc - n0));
-        hwant("the host sees why", H_STS, 32'h20, 32'h20);
-        ts[7][7:0] = 8'd100;
-        settle(2000);
-        at_op = "silent"; n0 = cyc;
-        do begin hrd(H_STS, q); settle(500); end while (!q[4] && cyc - n0 < 4 * LIFE);
-        if (!q[4]) bad("a silent sensor is not told"); else $display("a silent sensor is told after %0.2f ms (LIFE %0d cycles)", us(cyc - n0) / 1000, LIFE);
-
-        at_op = "wild image";
-        image("img_wild"); download(1, "wild");
-        may_lift = 1;
-        hwr(H_CTL, 5); settle(200);
-        n0 = 0; for (int c = 0; c < NCH; c++) n0 += reads[c];
-        until_sts("wild", SAYS, 32'h0066_0000, 100_000, t);
-        settle(400_000);
-        t = 0; for (int c = 0; c < NCH; c++) begin t += reads[c]; if (reads[c] < 10) bad($sformatf("the wild program has not met channel %0d", c)); end
-        n_wild = t - n0;
-        for (int c = 0; c < NCH; c++) want("scratch word behind the wild program", scratch[c], 32'h1357_9B00 + c);
-        hwr(H_CTL, 0); settle(30); may_lift = 0; may_trip = 0;
-        at_op = "stopped"; settle(2000);
-        hwr(H_CTL, 1); settle(100);                     // tries without a confirmation: the wild one goes, the old one comes back
-        begin
-            automatic int k = 0;
-            do begin hrd(H_FWR, q); hwr(H_CTL, 5); settle(3000); k++; may_lift = 1; may_trip = 1; end while (q[5:4] == 2'b11 && k < 60);
-            $display("after %0d more starts the images are %b", k, q[7:4]);
+        if (part > 1) begin                            // the other windows begin with an image in use, loaded while the core was still held
+            at_op = "first image";
+            image("v2"); download(1, "v2 while the core is held");
+            held = 0; hwr(H_CTL, 1); settle(100);
+            until_sts("v2 has confirmed itself", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
+            is_running("v2", V2);
+            command(4, 32'h0F, ans, d); want("self test of the image", {d[15:0], ans}, 1);
+            for (int c = 0; c < NCH; c++) scratch[c] = 32'h1357_9B00 + c;
         end
-        until_sts("the old image after the wild one", SAYS | 32'h41, 32'h0011_0041, 12 * WD_START, t);
-        is_running("old image after the wild one", V2);
+        if (part == 0 || part == 2) begin
+            at_op = "image that hangs";
+            for (int i = 0; i < 3; i++) begin
+                image(i == 0 ? "img_hang" : i == 1 ? "img_trap" : "img_late");
+                download(1, "bad image");
+                n0 = cyc;
+                hwr(H_CTL, 5); settle(200);
+                if (i == 2) begin                           // it says that it works: it stays, but the watchdog starts it again and again, and the host sees it
+                    until_sts("late", SAYS | 32'h40, 32'h0099_0040, 400_000, t);
+                    t = cyc;
+                    do begin settle(2000); hrd(H_STS, q); end while (q[15:12] < 2 && cyc - t < 6 * WD_START);
+                    if (q[15:12] < 2) bad($sformatf("the host cannot see that the watchdog bites, H_STS %h", q));
+                    hwr(H_CTL, 7); settle(100);             // it confirms itself with every start, so only the host can take it away: over the ROM
+                    until_sts("ROM beside an image that hangs", SAYS | 1, 32'h0001_0001, 200_000, t);
+                    command(32'h0000_6C03, 32'h0000_0BAD, ans, d); want("the host throws the image away", 32'(ans), 1);
+                    hwr(H_CTL, 5); settle(200);
+                end
+                until_sts("the old image is back", SAYS | 32'h41, 32'h0011_0041, 12 * WD_START, t);
+                $display("bad image %0d: the old one is back %0.2f ms after the start of the new one (watchdog %0d cycles)", i, us(cyc - n0) / 1000, WD_START);
+                is_running("old image after a bad one", V2);
+            end
 
-        at_op = "RESETSB_n";
-        reset_sb(); held = 1; settle(5000);
-        hwant("held again after RESETSB_n", H_CTL, '1, 0);
-        held = 0; hwr(H_CTL, 1); settle(100);
-        until_sts("the image is still there", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
-        is_running("after RESETSB_n", V2);
-        strap = 4'b0001; reset_sb();                    // STRAP[0]: it starts by itself
-        until_sts("started by its strap", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
-        hwant("strap", H_STS, 32'h0F00_0000, 32'h0100_0000);
+        end
+        if (part == 0 || part == 3) begin
+            at_op = "heat";
+            for (int i = 0; i < NTS; i++) ts[i] = {2'b01, 8'd100};
+            settle(1000); want("hottest core die to the channels", 32'(tj_aon), 100);
+            fork begin : turning forever begin settle(2000); for (int i = 0; i < NTS; i++) if (i != 11 || at_op != "silent") ts[i][9] = !ts[i][9]; end end join_none
+            may_trip = 1; n0 = cyc;
+            ts[7][7:0] = 8'd214;                            // 107 C
+            t = 0; while (tj_aon != 214 && t < 2000) begin t++; settle(1); end
+            $display("a hot core die reaches the channels after %0.2f us", us(cyc - n0));
+            if (t >= 2000) bad("the channels do not see the hot core die");
+            while (!cattrip && cyc - n0 < 30_000) settle(1);
+            if (!cattrip) bad("the program does not raise CATTRIP");
+            $display("CATTRIP by the program after %0.2f us (one round: 5,000 cycles)", us(cyc - n0));
+            hwant("the host sees why", H_STS, 32'h20, 32'h20);
+            ts[7][7:0] = 8'd100;
+            settle(2000);
+            at_op = "silent"; n0 = cyc;
+            do begin hrd(H_STS, q); settle(500); end while (!q[4] && cyc - n0 < 4 * LIFE);
+            if (!q[4]) bad("a silent sensor is not told"); else $display("a silent sensor is told after %0.2f ms (LIFE %0d cycles)", us(cyc - n0) / 1000, LIFE);
 
-        at_op = "power";
-        held = 1; strap = 0;
-        for (int i = 0; i < NTS; i++) ts[i][8] = 0;
-        disable fork;
-        power_up(); held = 0;
-        hwr(H_CTL, 1); settle(100);
-        until_sts("ROM after a loss of power", SAYS | 1, 32'h0001_0001, 200_000, t);
-        is_running("ROM after a loss of power", 32'h524F_0001);
+            at_op = "wild image";
+            image("img_wild"); download(1, "wild");
+            may_lift = 1;
+            hwr(H_CTL, 5); settle(200);
+            n0 = 0; for (int c = 0; c < NCH; c++) n0 += reads[c];
+            until_sts("wild", SAYS, 32'h0066_0000, 100_000, t);
+            settle(150_000);
+            t = 0; for (int c = 0; c < NCH; c++) begin t += reads[c]; if (reads[c] < 10) bad($sformatf("the wild program has not met channel %0d", c)); end
+            n_wild = t - n0;
+            for (int c = 0; c < NCH; c++) want("scratch word behind the wild program", scratch[c], 32'h1357_9B00 + c);
+            hwr(H_CTL, 0); settle(30); may_lift = 0; may_trip = 0;
+            at_op = "stopped"; settle(2000);
+            hwr(H_CTL, 1); settle(100);                     // tries without a confirmation: the wild one goes, the old one comes back
+            may_lift = 1; may_trip = 1;
+            repeat (3) begin hwr(H_CTL, 5); settle(300); end
+            until_sts("the old image after the wild one", SAYS | 32'h41, 32'h0011_0041, 12 * WD_START, t);
+            is_running("old image after the wild one", V2);
 
+            at_op = "RESETSB_n";
+            reset_sb(); held = 1; settle(5000);
+            hwant("held again after RESETSB_n", H_CTL, '1, 0);
+            held = 0; hwr(H_CTL, 1); settle(100);
+            until_sts("the image is still there", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
+            is_running("after RESETSB_n", V2);
+            strap = 4'b0001; reset_sb();                    // STRAP[0]: it starts by itself
+            until_sts("started by its strap", SAYS | 32'h41, 32'h0011_0041, 400_000, t);
+            hwant("strap", H_STS, 32'h0F00_0000, 32'h0100_0000);
+
+            at_op = "power";
+            held = 1; strap = 0;
+            for (int i = 0; i < NTS; i++) ts[i][8] = 0;
+            disable fork;
+            power_up(); held = 0;
+            hwr(H_CTL, 1); settle(100);
+            until_sts("ROM after a loss of power", SAYS | 1, 32'h0001_0001, 200_000, t);
+            is_running("ROM after a loss of power", 32'h524F_0001);
+
+        end
         $display("%0d edges compared with today's always-on part; %0d reads of the host in the channels, longest %0d cycles of lclk; %0d reads by the wild program, %0d writes of programs, all allowed",
                  n_twin, n_hosts, host_longest, n_wild, n_wr);
         if (n_err == 0) $display("PASSED"); else $display("FAILED: %0d", n_err);

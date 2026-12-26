@@ -84,6 +84,8 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     logic [7:0]          f_units, f_mprog, f_merase;
     logic [15:0]         h_lat;
     logic                up;                    // the flash takes commands
+    longint              t_now = 0;
+    always @(negedge clk) t_now = now;
 `ifdef REAL_BASE
     dma_base #(.PL_LG(PL_LG), .BLK_LG(BLK_LG)) u_flash (.clk, .up, .cfg_tr(f_tr), .cfg_tprog(f_tprog), .cfg_terase(f_terase), .cfg_rate(f_rate), .cfg_keep(f_keep),
         .cfg_max_units(f_units), .cfg_max_prog(f_mprog), .cfg_max_erase(f_merase), .cfg_pfail_pm(f_pfail), .cfg_shift_pm(f_retry), .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
@@ -91,14 +93,12 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     assign {f_viol, n_sense, n_prog, n_erase, max_plane} = '0;
 `else
     assign up = 1'b1;
-    longint              t_now = 0;
-    always @(negedge clk) t_now = now;
     dma_flash #(.PL_LG(PL_LG), .BLK_LG(BLK_LG)) u_flash (.clk, .rst_n, .t_now, .cfg_half(f_half), .cfg_tr(f_tr), .cfg_lat(f_lat), .cfg_tprog(f_tprog), .cfg_terase(f_terase), .cfg_rate(f_rate), .cfg_shuffle(f_shuffle),
         .cfg_retry_pm(f_retry), .cfg_cecc_pm(f_cecc), .cfg_stall_pm(f_stall), .cfg_wstall_pm(f_wstall), .cfg_full_pm(f_full), .cfg_hot_ppm(f_hot), .cfg_link_ppm(f_link), .cfg_keep(f_keep), .cfg_cap(f_cap),
         .cfg_max_units(f_units), .cfg_max_prog(f_mprog), .cfg_max_erase(f_merase), .dump, .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid, .r_ready, .r_id, .r_data, .r_user, .aw_valid, .aw_ready, .aw, .w_valid, .w_ready, .w, .b_valid, .b_d(b), .viol(f_viol), .n_sense, .n_prog, .n_erase, .max_plane);
 `endif
-    dma_hbm u_hbm (.clk, .rst_n, .cfg_rate(h_rate), .cfg_lat(h_lat), .cfg_stop_pm(h_stop), .cfg_wstop_pm(h_wstop), .dump, .w_valid(hw_valid), .w_ready(hw_ready), .w_addr(hw_addr), .w_data(hw_data),
+    dma_hbm u_hbm (.clk, .rst_n, .t_now, .cfg_rate(h_rate), .cfg_lat(h_lat), .cfg_stop_pm(h_stop), .cfg_wstop_pm(h_wstop), .dump, .w_valid(hw_valid), .w_ready(hw_ready), .w_addr(hw_addr), .w_data(hw_data),
         .r_valid(hr_valid), .r_ready(hr_ready), .r_addr(hr_addr), .d_valid(hd_valid), .d_data(hd_data), .n_w, .n_r);
 
     // ------------------------------------------------------------ files
@@ -112,7 +112,9 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     function automatic logic [511:0] was(input int pg, input int bt);
         return img ? fill(1, 32'(img_word * 4 + (pg - img_page) * 64 + bt)) : fill(0, 32'(pg * 64 + bt));
     endfunction
-    int     limit, shake, p_after;     // shake: chance per 1,000 cycles that the firmware sets another share; p_after: the weights start when so many commands have their answer
+    int     limit, er_max, n_er = 0;            // the run is given up after so many cycles without an answer, or so many lost pages
+    int     progress;                           // a line on the screen every so many cycles
+    int     shake, p_after, tk_after;           // shake: chance per 1,000 cycles that the firmware sets another share; the weights start, and get their tokens, when so many commands have their answer
     initial begin
         automatic int f, k, p, n;
         automatic longint x, y, z;
@@ -122,13 +124,13 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         f_tr = arg("tr", 300); f_lat = arg("lat", 40); f_tprog = arg("tprog", 2000); f_terase = arg("terase", 5000); f_rate = 10'(arg("rate", 192));
         f_shuffle = arg("shuffle", 0) != 0; f_retry = 10'(arg("retry", 0)); f_cecc = 10'(arg("cecc", 0)); f_stall = 10'(arg("stall", 0)); f_wstall = 10'(arg("wstall", 0));
         f_full = 10'(arg("full", 0)); f_hot = 20'(arg("hot", 0)); f_link = 20'(arg("link", 0)); f_half = arg("half", 0) != 0; cfg_err = 32'(arg("err", 0)); f_pfail = 10'(arg("pfail", 0));
-        p_after = arg("parts_after", 0); img = arg("img", 0) != 0; img_page = arg("img_page", 0); img_word = arg("img_word", 0);
+        p_after = arg("parts_after", 0); tk_after = arg("tokens_after", 0); img = arg("img", 0) != 0; img_page = arg("img_page", 0); img_word = arg("img_word", 0);
         f_keep = arg("keep", 1) != 0; f_cap = 25'(arg("cap", 1 << 24));
         f_units = 8'(arg("units", 64)); f_mprog = 8'(arg("mprog", 128)); f_merase = 8'(arg("merase", 16));
         h_rate = 10'(arg("hrate", 205)); h_lat = 16'(arg("hlat", 100)); h_stop = 10'(arg("hstop", 0)); h_wstop = 10'(arg("wstop", 0));
         share = 8'(arg("share", 16)); shake = arg("shake", 0); cfg_t_prog = 16'(arg("t_prog", (int'(f_tprog + f_tr) + 3000) / 64 + 1)); cfg_t_erase = 16'(arg("t_erase", int'(f_terase) / 64 + 1)); cfg_t_read = 16'(arg("t_read", 0));
         cfg_open = 8'(arg("open", 64)); cfg_erases = 8'(arg("erases", 16)); cfg_lo = 25'(arg("lo", 1 << HA_W)); cfg_hi = 25'(arg("hi", 18_874_368));
-        cfg_ring = (HA_W+1)'(arg("ring", 4320)); limit = arg("limit", 200_000);
+        cfg_ring = (HA_W+1)'(arg("ring", 4320)); limit = arg("limit", 200_000); er_max = arg("er_max", 5000); progress = arg("progress", 0);
         cfg_grps = {6'(arg("grps1", 16)), 6'(arg("grps0", 20))}; cfg_units = {7'(arg("units1", 5)), 7'(arg("units0", 8))};
         cfg_pad = {6'(arg("pad1", 48)), 6'(arg("pad0", 32))}; cfg_pages = {16'(arg("pages1", 12)), 16'(arg("pages0", 23))};
         fo = $fopen({dir, "/seen.out"}, "w");
@@ -180,7 +182,7 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
                 at_cmd++;
                 still = 0;
             end
-            if (er_valid) $fwrite(fo, "E %0d %0d %0d\n", {er_page, er_lane}, er_code, now);
+            if (er_valid) begin $fwrite(fo, "E %0d %0d %0d\n", {er_page, er_lane}, er_code, now); n_er++; end
             if (dn_valid) begin
                 $fwrite(fo, "D %0d %0d %0d\n", by_tag[dn_tag], dn_err, now);
                 if (by_tag[dn_tag] >= 0) begin cmds[by_tag[dn_tag]].done = 1; by_tag[dn_tag] = -1; end
@@ -215,7 +217,8 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
                 end
             end
             still++;
-            if (still > longint'(limit) || bad_words > 20) begin
+            if (progress != 0 && now % longint'(progress) == 0) begin $display("%0d: commands %0d given, %0d answered, words of weights %0d", now, at_cmd, first_open, n_words); $fflush; end
+            if (still > longint'(limit) || bad_words > 20 || n_er > er_max) begin
                 $fwrite(fo, "X %0d\n", now);
                 $display("%0d: stuck: commands %0d of %0d given, first open one %0d, parts %0d of %0d", now, at_cmd, cmds.size(), first_open, n_come, parts.size());
 `ifndef REAL_BASE
@@ -274,7 +277,7 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
         // the stream of weights: first the order for a part, then what becomes of it
         cm_v = 1'b0;
         if (rst_n && fresh == 64 && first_open >= p_after) begin
-            if (n_tk < n_known && tk_free > 0 && (parts[n_tk].nil != 0 || n_come > n_tk)) begin       // never before the part is known, as in eng_lots
+            if (n_tk < n_known && first_open >= tk_after && tk_free > 0 && (parts[n_tk].nil != 0 || n_come > n_tk)) begin       // never before the part is known, as in eng_lots
                 automatic tk_t t = '0;
                 t.kind = 1'(parts[n_tk].kind); t.last = 1'b1; t.part = PN_W'(n_tk);
                 cm_v = 1'b1; cm_op = TK; cm_d = CM_W'(t);
@@ -314,6 +317,19 @@ module tb_dma import eng_pkg::*, dma_tb_pkg::*; #(
     a_cp: assert property (@(posedge clk) disable iff (!rst_n) !$isunknown({cp_ready, dn_valid, er_valid, ar_valid, aw_valid, hw_valid, hr_valid}));
     a_hw: assert property (@(posedge clk) disable iff (!rst_n) hw_valid && !hw_ready |=> hw_valid && $stable({hw_addr, hw_data}));
     a_hr: assert property (@(posedge clk) disable iff (!rst_n) hr_valid && !hr_ready |=> hr_valid && $stable(hr_addr));
+`ifndef DMA_BEH
+    // orders of copies out of the flash as they go up the strip. +only_win: all commands have win = 1, so none leaves while the window is shut or has no more than cfg_t_read left;
+    // +never_win: all have win = 0, so none leaves while the share is 0. Between the decision and the wires lie some cycles.
+    int  shut = 0, zero = 0;
+    bit  only_win, never_win;
+    initial begin only_win = $test$plusargs("only_win") != 0; never_win = $test$plusargs("never_win") != 0; end
+    always @(posedge clk) begin
+        shut <= win_open && win_close_in > cfg_t_read ? 0 : shut + 1;
+        zero <= share != 0 ? 0 : zero + 1;
+    end
+    a_win:   assert property (@(posedge clk) disable iff (!rst_n) only_win && u_dut.cu_k == 3'd2 |-> shut < 64);
+    a_share: assert property (@(posedge clk) disable iff (!rst_n) never_win && u_dut.cu_k == 3'd2 |-> zero < 64);
+`endif
     for (genvar p = 0; p < 4; p++) begin : port
         a_ar: assert property (@(posedge clk) disable iff (!rst_n) ar_valid[p] && !ar_ready[p] |=> ar_valid[p] && $stable({ar_id[p], ar_addr[p], ar_len[p], ar_user[p]}));
 `ifndef LINK

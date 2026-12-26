@@ -121,6 +121,7 @@ module mesh_plane import mesh_pkg::*; #(
 endmodule
 
 // mesh_end: a node at the edge (x = 0, or the bridge at the other side): the socket of the unit and one link to the tile beside it, no router. One plane.
+// A unit whose words all have a place ties o_ready to 1; the bridge may hold words up (soc.md 5.5: the circle check covers it).
 // Stations (link_rep in gray_port.sv) may stand on the way; the credits then come back later, so DEPTH has to grow by one word for each of them.
 module mesh_end import mesh_pkg::*; #(
     parameter int PLANE  = PLANE_SEC,
@@ -136,7 +137,8 @@ module mesh_end import mesh_pkg::*; #(
     input  wire             i_valid,
     output wire             i_ready,
     input  wire  [W-1:0]    i_d,
-    output wire             o_valid,            // cannot be stopped
+    output wire             o_valid,
+    input  wire             o_ready,
     output wire  [W-1:0]    o_d,
     output wire             lo_clk, lo_v, lo_cr,
     output wire  [W-1:0]    lo_d,
@@ -147,7 +149,7 @@ module mesh_end import mesh_pkg::*; #(
 );
     soc_rst u_rst (.clk, .rst_ni, .rst_no);
     ss_port #(.W(W), .HW(hdr_w(PLANE)), .DEPTH(DEPTH), .OQ(OQ), .RING(RING), .SLICE(SLICE)) u (
-        .clk, .rst_n(rst_no), .t_valid(i_valid), .t_ready(i_ready), .t_d(i_d), .a_valid(), .a_h(), .r_valid(o_valid), .r_pop(o_valid), .r_d(o_d),
+        .clk, .rst_n(rst_no), .t_valid(i_valid), .t_ready(i_ready), .t_d(i_d), .a_valid(), .a_h(), .r_valid(o_valid), .r_pop(o_valid & o_ready), .r_d(o_d),
         .lo_clk, .lo_v, .lo_cr, .lo_d, .li_clk, .li_v, .li_cr, .li_d, .start, .stat);
 endmodule
 `default_nettype wire

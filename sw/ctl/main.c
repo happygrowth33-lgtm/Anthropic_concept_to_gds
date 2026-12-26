@@ -51,7 +51,7 @@ static void command(void) {
     case CMD_PLAY: r = play(a[0], a[2], a[3]); break;
     case CMD_LOAD: box.state = B_LOADS; r = load(a[0], a[2]); break;
     case CMD_FLASH_UP: r = flash_up(a[0]); break;
-    case CMD_WANT: care_want(a[0], a[1]); r = E_NONE; break;
+    case CMD_WANT: care_want(a[0], a[1], 1); r = E_NONE; break;
     case CMD_RAW: r = play_raw(a[0], a[2]); break;
     case CMD_RESET: SYS_RESTART = 1; for (;;) { }
     default: break;

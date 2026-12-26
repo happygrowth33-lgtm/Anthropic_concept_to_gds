@@ -52,7 +52,7 @@ SHARED = ["npu_flash_end", "npu_strip", "npu_rd_lane", "npu_act_seg", "npu_edge_
 PRODUCT = dict(ROWS=32, XA_W=12, PART_LG=7, HA_W=20, HAD_W=24, FIFO_LG=9, BUF_LG=5)     # of the engine, see tb/engine/run.py
 HELPERS = {"test_two": ["two"], "test_two_faults": ["test_two", "two", "faults"], "test_two_speed": ["two"]}
 SETTINGS = ("PATCH", "FAULT", "PLUS", "MODEL", "EXPERTS", "LAYERS", "SKIP", "ROUTE", "TR", "TRDY", "RBER")      # what else decides about a run
-KINDS = {"small": ("test_two", {}), "faults": ("test_two_faults", {}), "speed": ("test_two_speed", dict(PL_LG=7, BLK_LG=8, LB_W=1, SPARES=1, IMG_LG=14, STORE_LG=4, **PRODUCT))}
+KINDS = {"small": ("test_two", {}), "faults": ("test_two_faults", {}), "speed": ("test_two_speed", dict(PL_LG=7, BLK_LG=8, LB_W=2, SPARES=1, IMG_LG=14, STORE_LG=4, **PRODUCT))}
 
 
 def sources(kind="small"):
@@ -112,10 +112,9 @@ def lint(kind, params, build):
     p = subprocess.run(["verilator", "--lint-only", *WARN, *ARGS, "-Wno-fatal", "-Wno-TIMESCALEMOD", "--top-module", TOP, *(f"-D{k}={v}" for k, v in DEFINES.items()),
                         *(f"-G{k}={v}" for k, v in params.items()), *(f"+incdir+{i}" for i in includes()), *map(str, files(kind, build))], capture_output=True, text=True)
     said = re.findall(r"^%(?:Warning|Error).*(?:\n(?!%).*)*", p.stderr, re.M)
-    mine = [s for s in said if any(x in s.splitlines()[0] for x in ("/two_die/", "/changed/")) or s.startswith("%Error")]
-    print("\n".join(mine))
-    print(f"lint: {len(mine)} messages about this folder, about changed files or errors, {len(said) - len(mine)} warnings about other files")
-    return len(mine)
+    print("\n".join(said))
+    print(f"lint {kind}: failed: {f'{len(said)} messages' if said else p.stderr[-2000:] if p.returncode else 'none'}")
+    return int(p.returncode != 0 or bool(said))
 
 
 def tests(module="test_two"):
@@ -184,9 +183,13 @@ def simulate(build, module, params, test, seed):
     return bool(done) and not failed, said
 
 
-def keep(build, module, command, test, seed, passed, seconds, said):
-    """One entry per command, with a check sum of the circuits and one of the tests that it comes from."""
-    from_ = f"{(build / 'made_from').read_text()} with tests {die.digest([HERE / f'{m}.py' for m in [module, *HELPERS[module]]])}"
+def made_from(build, module):
+    """Check sums of the circuits in the simulator and of the tests."""
+    return f"{(build / 'made_from').read_text()} with tests {die.digest([HERE / f'{m}.py' for m in [module, *HELPERS[module]]])}"
+
+
+def keep(from_, command, test, seed, passed, seconds, said):
+    """One entry per command, with the check sums of what it has run."""
     with open(Path(os.environ.get("RESULTS", ROOT / "results"), "two_die_tests.json"), "a+") as h:
         fcntl.flock(h, fcntl.LOCK_EX)
         h.seek(0)
@@ -223,9 +226,9 @@ def main():
     settings = [f"{k}={Path(os.environ[k]).name if k == 'PATCH' else os.environ[k]}" for k in SETTINGS if os.environ.get(k)]
     command = " ".join([*settings, "python tb/two_die/run.py", kind, *(f"{k}={v}" for k, v in own.items())])
     for s, n in ((s, n) for s in seeds for n in names):
-        t0 = time.time()
+        t0, from_ = time.time(), made_from(build, module)
         passed, said = simulate(build, module, params, n, s)
-        keep(build, module, command, n, s, passed, time.time() - t0, said)
+        keep(from_, command, n, s, passed, time.time() - t0, said)
         bad += [f"{n} (seed {s})"] * (not passed)
     print(f"{kind}: {len(names)} tests, seeds {seeds[0]}..{seeds[-1]}, failed: {', '.join(bad) or 'none'}")
     return len(bad)

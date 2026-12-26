@@ -7,6 +7,17 @@
 # without a word. The number of checked pins has to be counted (flow/soc_link_sta.tcl does), because a missing clock reads as "met".
 set link_half [expr {[info exists ::env(LINK_HALF)] && $::env(LINK_HALF) ne "" ? $::env(LINK_HALF) : 225}]
 set half [expr {$clk_period / 2.0}]
+# The valid bit opens the clock gates of the queue, a data bit only meets a register. So the valid bit has to leave the sending tile sooner (valid_out behind its
+# clock), and the receiving tile gets its gates ready for one that is as late as valid_in. With the same shares as for the data the first layout trial met every
+# limit at the typical corner, with weak gates, and the link missed the slow corner by 39 ps.
+set valid_out 90
+set valid_in  400
+proc soc_valid {ports} {
+  set l {}
+  foreach p $ports { if {[regexp {(^|_)l[io]_v(\[|$)} [string map {\\ {}} [get_full_name $p]]]} { lappend l $p } }
+  if {![llength $l]} { error "soc_links: a link without a valid bit" }
+  return $l
+}
 # bits of part k of n of a port [n-1:0][w-1:0], which synthesis writes as one vector
 proc soc_part {port k n} {
   set w [expr {[llength [get_ports "$port\[*\]"]] / $n}]
@@ -20,6 +31,7 @@ proc soc_link_in {name clk data} {
   # the data change when his clock falls (it is sent inverted) and are taken when it rises
   set_input_delay -clock li_$name -clock_fall -max $link_half $data
   set_input_delay -clock li_$name -clock_fall -min [expr {-$link_half}] $data
+  set_input_delay -clock li_$name -clock_fall -max $::valid_in [soc_valid $data]
 }
 proc soc_link_out {name clk data} {
   global half link_half
@@ -27,6 +39,7 @@ proc soc_link_out {name clk data} {
   unset_output_delay -clock io $clk          ;# a clock, no data
   set_output_delay -clock lo_$name -max [expr {$half - $link_half}] $data
   set_output_delay -clock lo_$name -min [expr {$link_half - $half}] $data
+  set_output_delay -clock lo_$name -max [expr {$half - $::valid_out}] [soc_valid $data]
 }
 proc soc_crossings {names} {
   # the first registers of the synchroniser that starts the reading of the ring (ss_port.u_run)

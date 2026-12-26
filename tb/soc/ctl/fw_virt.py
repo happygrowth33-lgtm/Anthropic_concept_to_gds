@@ -56,6 +56,7 @@ class Rig:
         self.dma = m.slots[0] = Dma(self.P, self.r, die=die, busy=lambda: self.nodes.reading > 0)
         self.links = [Links(s, P=self.P) for s in range(2)]
         m.slots[1], m.slots[2] = self.links
+        self.dma.missed = lambda c, lane, page: self.links[c >> 4].page_lost(c & 15, lane, page)
         self.image = (FW / "ctl.bin").read_bytes()
         m.load(hexwords(FW / "rom.hex"), self.image)
 
@@ -104,6 +105,7 @@ class Rig:
         assert not self.dma.wrong, self.dma.wrong[:3]
         assert not any(f.damage for f in self.dma.flash), [f.damage[:2] for f in self.dma.flash if f.damage][:2]
         assert not self.dma.refused
+        assert not self.dma.lost, f"LOST = {self.dma.lost:x} was not cleared: every later error of these channels counts for a whole chunk"
         assert not any(l.wrong for l in self.links), [l.wrong[:2] for l in self.links]
         assert self.m.err == 0 and not self.m.hang
         if faults is not None: assert self.box("n_faults") == faults, self.faults()
@@ -230,10 +232,12 @@ def lost_page(seed):
                         else: g.links[stack].page_lost(c, lane, page)
                 g.nodes.on_start.append(start)
                 g.ready()
+                old = g.r.randrange(32), g.r.randrange(4), g.r.getrandbits(21)       # counted before the play (by a LOAD for example): it is told, but it is not the fault of the first step
+                g.links[old[0] >> 4].page_lost(old[0] & 15, *old[1:])
                 assert g.play(t, 4, care=1) == 0, g.faults()
-                assert (g.box("good"), g.box("repeated"), g.box("lost"), g.box("step")) == (4, 1, 1, 5), (die, way, stack, g.faults())
+                assert (g.box("good"), g.box("repeated"), g.box("lost"), g.box("step")) == (4, 1, 2, 5), (die, way, stack, g.faults())
                 same([p for _, p in g.m.sent], packets_of(t, range(5)), "lost page")
-                assert g.lost_pages() == [(16 * stack + c) << 27 | lane << 22 | page], f"die {die}, stack {stack}, {way}: page {[hex(x) for x in g.lost_pages()]} in the box, channel {16 * stack + c} was hit"
+                assert g.lost_pages() == [old[0] << 27 | old[1] << 22 | old[2], (16 * stack + c) << 27 | lane << 22 | page], f"die {die}, stack {stack}, {way}: pages {[hex(x) for x in g.lost_pages()]} in the box, channel {16 * stack + c} was hit"
                 assert not g.links[0].lost + g.links[1].lost
                 g.good(None)
                 n += 1
@@ -313,7 +317,7 @@ def bad_step_tokens(seed):
                 g.senders.send(0, node.y, 1, [7 | 4 << 28, 1 << 10], delay=50)
         g.nodes.on_start.append(start)
         send = g.senders.send
-        late = lambda x, y, typ, words, tag=0, delay=0: send(x, y, typ, words, tag, delay + (g.r.randrange(500, 4000) if typ == 2 and req.bad else 0))
+        late = lambda x, y, typ, words, tag=0, delay=0: send(x, y, typ, words, tag, delay + (0 if typ != 2 else g.r.randrange(500, 4000) if req.bad else g.r.randrange(4000)))
         g.senders.send = late
         over = req.step_over
 

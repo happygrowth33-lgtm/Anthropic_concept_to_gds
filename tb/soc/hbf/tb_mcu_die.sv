@@ -77,8 +77,8 @@ module tb_mcu_die
     initial begin $assertoff; #150ns $asserton; end     // resets are levels in silicon, but edges in a simulator
     initial begin
         logic [31:0] q, d; logic [15:0] ans; int t;
-        settle(20); por_n = 1; vdd_ok = 1; settle(10); resetsb_n = 1; settle(200); resetbd_n = 1;
-        host(3, 1, 12'h240, 1, q);
+        settle(20); por_n = 1; vdd_ok = 1; settle(10); resetsb_n = 1; settle(200);
+        host(3, 1, 12'h240, 1, q); settle(60); resetbd_n = 1;       // low while the voltages are ready (hbf_rst)
         for (t = 0; t < 20_000 && !ready; t++) settle(1);
         if (!ready) bad("no READY");
         for (int c = 0; c < NCH; c++) begin host(c, 0, at(H_CTL), 0, q); want($sformatf("H_CTL over channel %0d, held", c), q, 0); end

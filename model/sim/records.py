@@ -1,6 +1,6 @@
 """The records of a layer for the simulator: how the matrices, lists and programs of a model are cut into streams of blocks.
 
-Data: shapes from model/step/models/*.toml (read with model/step/modelfile.py), sizes of the package from model/step/package.py, rules of the cut from docs/soc.md
+Data: shapes from model/step/models/*.toml (read with model/step/modelfile.py), sizes of the package from model/step/package.py, rules of the cut from docs/design/soc.md
 (sections 6, 7, 9 to 13). No times and no formulas of model/step are used: a stream says what it reads, how many cycles of the tile a group of blocks feeds and what
 it writes; the simulator finds out how long that takes.
 """
@@ -20,7 +20,7 @@ def ceil(a, b=1):
 
 
 def filled(outs):
-    """Outputs a tile computes for `outs` wanted ones: 32, 64 or whole 128 (docs/soc.md, 7)."""
+    """Outputs a tile computes for `outs` wanted ones: 32, 64 or whole 128 (docs/design/soc.md, 7)."""
     return 32 if outs <= 32 else 64 if outs <= 64 else 128 * ceil(outs, 128)
 
 
@@ -61,12 +61,12 @@ class Chain:
     n: int
     ctx: int
     sums: float                                                                   # bytes of sums per token that come back from the experts
-    latency: float = 470                                                          # ns: 0.8 us from the last product of a record to the first one of the next (docs/soc.md, 20, assumed); 330 of them
+    latency: float = 470                                                          # ns: 0.8 us from the last product of a record to the first one of the next (docs/design/soc.md, 20, assumed); 330 of them
                                                                                   # are simulated in an idle machine: network, port and HBM on the way of the results and of the next blocks
     least: float = 1.0
     plan: Plan = field(default_factory=Plan)
     paging: str = ""                                                              # units of keys and values that are not in HBM: "", "wait" the layer waits for them, "ahead" chosen two layers before
-    pages: float = 12                                                             # of them per channel and layer (docs/soc.md, 6.5: 205.9 MB per step)
+    pages: float = 12                                                             # of them per channel and layer (docs/design/soc.md, 6.5: 205.9 MB per step)
     choose: float = 60000                                                         # cycles per layer of the program that looks up which units are there, on the busiest cluster (same place, counted by hand)
     recs: list = field(default_factory=list)
     q: int = 1
@@ -137,7 +137,8 @@ class Chain:
                 outs = [x["o"] / (groups if groups >= shares else shares) for x in xs]
                 made, rounds = again * sum(map(filled, map(ceil, outs))), ceil(sets * n, count)
                 cycles, load = made * max(s.least, ceil(width, 64)), 2 * width * again
-                cost = rounds * max(cycles, load) + load + (n - 1) * sum(x["o"] for x in xs) * T / 2 / 384
+                fetch = weights / shared * max(1, rounds / n) / rounds / (PORTS * 160)                      # cycles in which HBM brings the weights of a round, at 160 of its 200 GB/s
+                cost = rounds * max(cycles, load, fetch) + load + (n - 1) * sum(x["o"] for x in xs) * T / 2 / 384
                 if best is None or cost < best[0]:
                     best = cost, n, width, size, count, shares, again, outs, made, rounds, cycles, load
         _, n, width, size, count, shares, again, outs, made, rounds, cycles, load = best

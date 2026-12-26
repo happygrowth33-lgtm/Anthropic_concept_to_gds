@@ -1,0 +1,6 @@
+# Task: checker of the adapter of the expert engine and of the ring link
+Work copy `$S/dbg/soc/eng` (you own `tb/soc/eng/`), work folder `$S/dbg/soc/work_eng`, mail file `$S/dbg/soc/mail/eng.md`.
+Bench: `eng_adapter` + the real `expert_engine` + `chan_port` + `ring_link` + `hbm_ctrl` + HBM4 model + the flash model of `tb/engine`; packets of activations, choices and records from your model of the network with its limits (5.5); ACKs after 160 to 380 cycles, in any order.
+Reference: `tb/engine/ref_engine.py` and `tb/m4.py` for the numbers, soc.md 8 and 11 for places and order.
+Show or refute: 1. sums of whole layers right and stored once at the address of 8 (`sbase + v sstep + stack kstep + 16 g + c`), both dies, both kinds of model (4 and 6 choices, scale per 16 and 32), layers one after another, a record that comes 20 us late only waits; 2. a lost page gives one event with stack, channel, lane, page and code, and the layer still ends; 3. copies in both directions while layers run, weights keep their rate within 1 %;
+4. rates: R1 (NCH 4, ROWS 32 against `results/engine_speed.json`), R2 (every ring link up and down at once), 28 GB/s of sums; 5. review finding 1 (a read that passes a write that still waits) as a test with the real controller; 6. at least 12 planted faults, every one found.

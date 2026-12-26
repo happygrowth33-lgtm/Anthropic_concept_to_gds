@@ -95,6 +95,7 @@
    "unpack hbf_route_asap7_900_cg_hard",
    "job hbf_route_asap7_900_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
    "go hbf_route_asap7_900_cg_hard",
+   "python3 flow/lay.py wait hbf_route_asap7_900_cg_hard; --max 90000",
    "python3 flow/lay.py check hbf_route_asap7_900_cg_hard; go hbf_route_asap7_900_cg_hard.check"
   ]
  },
@@ -103,8 +104,8 @@
   "run": "pe_row_fp4_asap7_800_cg_hard_v2",
   "block": "pe_row_fp4",
   "part": "NPU, FP4 tile",
-  "stage": "clock tree",
-  "cells": 38151,
+  "stage": "routed",
+  "cells": 38452,
   "memories": 0,
   "blocks_inside": null,
   "die_um2": 8447,
@@ -157,7 +158,7 @@
     "worst_ps": 244
    }
   },
-  "lacks": "routing, checks, reading test (never run)",
+  "lacks": "only the reading test (never run); six checks passed at 12:21 UTC",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -188,12 +189,13 @@
   "needs_first": [],
   "class": "A",
   "class_means": "likely to pass as it is",
-  "chance_percent": 90,
+  "chance_percent": 95,
   "chance_counts": "as it is",
   "why": "The head of the longest chain: group, tile, strip and channel wait for it one after the other. Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair. There is room for the wires (29 % of the tracks, none left over after one round).",
   "next": [
    "unpack pe_row_fp4_asap7_800_cg_hard_v2",
    "go pe_row_fp4_asap7_800_cg_hard_v2",
+   "python3 flow/lay.py wait pe_row_fp4_asap7_800_cg_hard_v2; --max 90000",
    "python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.check",
    "python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read"
   ]
@@ -290,6 +292,7 @@
    "unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19",
    "job hbf_link_dev_asap7_1000_RX_W168_cg_d19 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
    "go hbf_link_dev_asap7_1000_RX_W168_cg_d19",
+   "python3 flow/lay.py wait hbf_link_dev_asap7_1000_RX_W168_cg_d19 --max 90000",
    "python3 flow/lay.py check hbf_link_dev_asap7_1000_RX_W168_cg_d19 --mem 6600; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.check      # alone on the machine",
    "python3 flow/lay.py read hbf_link_dev_asap7_1000_RX_W168_cg_d19; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.read"
   ]
@@ -299,8 +302,8 @@
   "run": "npu_link_host_asap7_1000_cg",
   "block": "npu_link_host",
   "part": "NPU, channel",
-  "stage": "clock tree",
-  "cells": 71237,
+  "stage": "routed",
+  "cells": 71879,
   "memories": 0,
   "blocks_inside": null,
   "die_um2": 88743,
@@ -353,7 +356,7 @@
     "worst_ps": 432
    }
   },
-  "lacks": "routing, checks",
+  "lacks": "cause of 153 open places and of 19 functions that differ from the RTL, one slow edge, voltage drop, rule check",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -380,18 +383,16 @@
   "waited_for_by": [
    "npu_flash_end"
   ],
-  "needs_first": [],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 70,
-  "chance_counts": "as it is",
-  "why": "68 ps in hand inside, 67 at the pins (adp_on to clock gates), but 282 slow edges, the worst 63 % over the limit, on wires of up to 640 um. There is room for the wires (18 % of the tracks, none left over after one round).",
-  "next": [
-   "unpack npu_link_host_asap7_1000_cg",
-   "job npu_link_host_asap7_1000_cg PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
-   "go npu_link_host_asap7_1000_cg",
-   "python3 flow/lay.py check npu_link_host_asap7_1000_cg --mem 3800; go npu_link_host_asap7_1000_cg.check"
-  ]
+  "needs_first": [
+   "the routed database in layout-databases",
+   "the repeated proof"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Routed by the other agent, refused at 12:25 UTC on 26 December: 153 open places in the connectivity check, and 19 functions of the synthesis netlist differ from the RTL (state machine of the UCIe controller). 991 MHz typical, 735 slow with the pins, no routing violation. The routed database is not in layout-databases yet. The proof is being repeated with the repaired scripts.",
+  "next": []
  },
  {
   "order": 5,
@@ -591,7 +592,7 @@
   "run": "attn_turn_asap7_1000_cg",
   "block": "attn_turn",
   "part": "NPU, attention tile",
-  "stage": "clock tree",
+  "stage": "routed",
   "cells": 7765,
   "memories": 0,
   "blocks_inside": null,
@@ -645,7 +646,7 @@
     "worst_ps": 44
    }
   },
-  "lacks": "a budget written the way the tool counts it, routing, checks, reading test (never run)",
+  "lacks": "only the reading test (never run); routed and six checks passed on 26 December, 11:31 UTC",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -683,6 +684,7 @@
   "next": [
    "sed -i \"s/set_max_delay 320/set_max_delay 720/\" flow/attn_turn.sdc",
    "python3 flow/lay.py again attn_turn_asap7_1000_cg --src .; go attn_turn_asap7_1000_cg      # from the synthesis, 8,000 cells",
+   "python3 flow/lay.py wait attn_turn_asap7_1000_cg --max 90000",
    "python3 flow/lay.py check attn_turn_asap7_1000_cg --mem 1200; go attn_turn_asap7_1000_cg.check",
    "python3 flow/lay.py read attn_turn_asap7_1000_cg; go attn_turn_asap7_1000_cg.read"
   ]
@@ -774,6 +776,7 @@
    "cp flow/hbf_die_band.sdc flow/hbf_die_band_grt.tcl flow/host_ports.tcl flow/port_buffers.tcl lay/runs/hbf_die_band_asap7_1000_ODD1_hard/src/flow/",
    "job hbf_die_band_asap7_1000_ODD1_hard PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
    "go hbf_die_band_asap7_1000_ODD1_hard",
+   "python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD1_hard --max 90000",
    "python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_die_band_asap7_1000_ODD1_hard.check      # the voltage drop needed more than 9 GB with the filler cells, not tried without them; alone on the machine"
   ]
  },
@@ -834,6 +837,7 @@
   "next": [
    "python3 flow/lay.py again router_unit_asap7_1000_cg --src .; go router_unit_asap7_1000_cg      # without the database: from the synthesis",
    "bash flow/room.sh router_unit_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "python3 flow/lay.py wait router_unit_asap7_1000_cg --max 90000",
    "python3 flow/lay.py check router_unit_asap7_1000_cg --mem 2000; go router_unit_asap7_1000_cg.check",
    "python3 flow/lay.py read router_unit_asap7_1000_cg; go router_unit_asap7_1000_cg.read"
   ]
@@ -895,6 +899,7 @@
   "next": [
    "python3 flow/lay.py again hbm_ctrl_ram_asap7_1000_cg --src .; go hbm_ctrl_ram_asap7_1000_cg      # without the database: from the synthesis",
    "bash flow/room.sh hbm_ctrl_ram_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "python3 flow/lay.py wait hbm_ctrl_ram_asap7_1000_cg --max 90000",
    "python3 flow/lay.py check hbm_ctrl_ram_asap7_1000_cg --mem 6000; go hbm_ctrl_ram_asap7_1000_cg.check",
    "python3 flow/lay.py read hbm_ctrl_ram_asap7_1000_cg; go hbm_ctrl_ram_asap7_1000_cg.read"
   ]
@@ -958,7 +963,7 @@
     "worst_ps": 316
    }
   },
-  "lacks": "nothing: accepted at 10:46 UTC (29a75d0). Its line in flow/plan/judged.md is missing",
+  "lacks": "nothing: accepted at 10:46 UTC (29a75d0). ",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -992,6 +997,7 @@
   "next": [
    "unpack norm_rope_unit_asap7_1000_cg",
    "go norm_rope_unit_asap7_1000_cg",
+   "python3 flow/lay.py wait norm_rope_unit_asap7_1000_cg; --max 90000",
    "python3 flow/lay.py check norm_rope_unit_asap7_1000_cg; go norm_rope_unit_asap7_1000_cg.check"
   ]
  },
@@ -1093,6 +1099,7 @@
    "printf 'set_output_delay [expr {0.92 * $clk_period}] -clock io [get_ports pt_ready]\\nset_input_delay [expr {0.49 * $clk_period}] -clock io [get_ports pt_valid]\\n' >> flow/weight_stage_ctl.sdc",
    "job weight_stage_ctl_asap7_900_cg_hard IO_LATENCY=260",
    "python3 flow/lay.py again weight_stage_ctl_asap7_900_cg_hard --src .; go weight_stage_ctl_asap7_900_cg_hard",
+   "python3 flow/lay.py wait weight_stage_ctl_asap7_900_cg_hard; --max 90000",
    "python3 flow/lay.py check weight_stage_ctl_asap7_900_cg_hard; go weight_stage_ctl_asap7_900_cg_hard.check",
    "python3 flow/lay.py read weight_stage_ctl_asap7_900_cg_hard --mem 4000; go weight_stage_ctl_asap7_900_cg_hard.read"
   ]
@@ -1133,7 +1140,7 @@
    "macros_as": null
   },
   "room_for_wires": {
-   "verdict": "no",
+   "verdict": "open",
    "tracks_used_percent": 71.15,
    "upright_percent": 104.5,
    "sideways_percent": 22.7,
@@ -1142,8 +1149,16 @@
    "wire_mm": 4737,
    "where": "nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free",
    "places_after_rounds": null,
-   "short": "no: 683,513 wires left after 5 rounds, upright layers 104 % full",
-   "text": "No room for the wires: after five rounds 683,513 are left over in more than 10,000 places, nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free. The upright layers would have to be 104 % full; no finished block passed 47 %."
+   "short": "open: the flow's router leaves 683,513 wires after 5 rounds, the second one practically none (2.5 tracks of wire, 276 of vias)",
+   "text": "Whether its wires find room is open; this page said no until 12:30 UTC on 26 December, and that was wrong. The router of the flow, which holds a quarter of all tracks back, leaves 683,513 after five rounds, nearly everywhere, upright (4,917 wires only pass through, 32 memories cover 83 % of the block). But it counts M5 above memories at about half of its tracks. In the database M5 and M7 have 8,229 tracks free over the full height, and at most 5,409 wires cross any height: 66 %. The second router of the same tool (global_route -use_cugr) with 12.5 % held back leaves 2.5 tracks of wire and 276 of vias too many, of a demand of 7.9 million; attn_head, routed without a violation, gives 0 and 181. It would be the fullest block so far (49 % of the tracks, the fullest finished one by the same count 27 %), and nobody has asked the detailed router: about 45 processor minutes settle it.",
+   "second_router": {
+    "command": "global_route -use_cugr",
+    "held_back_percent": 12.5,
+    "tracks_of_wire_too_many": 2.5,
+    "vias_too_many": 276,
+    "tracks_used_percent": 49.0,
+    "processor_seconds": 33
+   }
   },
   "slow_outputs_with_30_fF": {
    "outputs": 5493,
@@ -1152,7 +1167,7 @@
    "worst_ps": 592,
    "after_host_ports": null
   },
-  "lacks": "room: about 5,300 wires cross every height of it, tracks for 5,000 are there",
+  "lacks": "routing with the second router (GLOBAL_ROUTE_USE_CUGR=1), never tried on a block of ours; checks. First the strip patch: it moves pins",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -1180,17 +1195,19 @@
    "npu_strip"
   ],
   "needs_first": [
-   "room for the wires that only pass through"
+   "the strip patch (it moves some of its pins)",
+   "one try with GLOBAL_ROUTE_USE_CUGR=1"
   ],
-  "class": "D",
-  "class_means": "cannot be routed as it is",
+  "class": "B",
+  "class_means": "can be routed as it is, the result is open",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The clock is no problem (390 ps in hand inside, 137 at the pins). No room for the wires: after five rounds 683,513 are left over in more than 10,000 places, nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free. The upright layers would have to be 104 % full; no finished block passed 47 %.",
+  "why": "The clock is no problem (390 ps in hand inside, 137 at the pins). Whether its wires find room is open; this page said no until 12:30 UTC on 26 December, and that was wrong. The router of the flow, which holds a quarter of all tracks back, leaves 683,513 after five rounds, nearly everywhere, upright (4,917 wires only pass through, 32 memories cover 83 % of the block). But it counts M5 above memories at about half of its tracks. In the database M5 and M7 have 8,229 tracks free over the full height, and at most 5,409 wires cross any height: 66 %. The second router of the same tool (global_route -use_cugr) with 12.5 % held back leaves 2.5 tracks of wire and 276 of vias too many, of a demand of 7.9 million; attn_head, routed without a violation, gives 0 and 181. It would be the fullest block so far (49 % of the tracks, the fullest finished one by the same count 27 %), and nobody has asked the detailed router: about 45 processor minutes settle it.",
   "next": [
-   "make it wider or lead part of the 4,917 through-wires past it: rtl/npu/npu_act_seg.sv, flow/npu_act_seg_pins.tcl, flow/npu_act_seg.mk, and the strip with them (lay/npu/joints.py)",
+   "export GLOBAL_ROUTE_USE_CUGR = 1      # one line more in flow/npu_act_seg.mk; the flow then holds back 12.5 % by itself. Its later repair steps have not been tried with this router",
    "python3 flow/lay.py again npu_act_seg_asap7_1000_cg --src .; go npu_act_seg_asap7_1000_cg",
-   "bash flow/room.sh npu_act_seg_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing"
+   "CUGR=1 bash flow/room.sh npu_act_seg_asap7_1000_cg      # asks the second router once the clock tree stands, under a minute of processor time",
+   "make it wider, or lead part of the 4,917 through-wires past it, only if the detailed router fails"
   ]
  },
  {
@@ -1247,8 +1264,16 @@
     "4": 31483,
     "6": 20078
    },
-   "short": "probably not: 8,223 places after 6 rounds, falling slowly, 26 %",
-   "text": "Probably no room for the wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further."
+   "short": "short of room: 8,223 places after 6 rounds, falling slowly; second router 675 tracks of wire too many",
+   "text": "The router of the flow probably finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further.",
+   "second_router": {
+    "command": "global_route -use_cugr",
+    "held_back_percent": 10,
+    "tracks_of_wire_too_many": 674.9,
+    "vias_too_many": 494,
+    "tracks_used_percent": 23.5,
+    "processor_seconds": 38
+   }
   },
   "slow_outputs_with_30_fF": {
    "outputs": 8754,
@@ -1295,7 +1320,7 @@
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). Probably no room for the wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further.",
+  "why": "The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). The router of the flow probably finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 675 tracks of wire too many, the most of the five. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "unpack npu_edge_a_asap7_1000_cg",
    "bash flow/room.sh npu_edge_a_asap7_1000_cg 30      # decides; about 40 processor minutes. If 0 is left, go on as with the first ones and with \"ends\" (8 straps); if not:",
@@ -1355,8 +1380,16 @@
     "10": 2639,
     "end": 2617
    },
-   "short": "no: 2,617 places after 10 rounds, 48 %",
-   "text": "No room for the wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10)."
+   "short": "short of room: 2,617 places after 10 rounds, 145 with 10 % held back instead of 25; second router 41 tracks of wire too many",
+   "text": "The router of the flow finds no way for all wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10).",
+   "second_router": {
+    "command": "global_route -use_cugr",
+    "held_back_percent": 10,
+    "tracks_of_wire_too_many": 40.7,
+    "vias_too_many": 259,
+    "tracks_used_percent": 39.1,
+    "processor_seconds": 7
+   }
   },
   "slow_outputs_with_30_fF": {
    "outputs": 5110,
@@ -1403,7 +1436,7 @@
   "class_means": "cannot be routed as it is",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The clock is no problem (299 ps in hand inside, 318 at the pins, no slow edge). No room for the wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10).",
+  "why": "The clock is no problem (299 ps in hand inside, 318 at the pins, no slow edge). The router of the flow finds no way for all wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). With 10 % of the tracks held back instead of 25, the same router comes down to 145 places after ten rounds, and the second router (global_route -use_cugr) leaves 41 tracks of wire too many: short of room, but much less than it looked. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "flow/npu_hbm_end_place.txt: u_pd stands at x 39 to 116, its pins pd_* and pw_* lie on the right edge at x 244; change places with u_so and u_rq, or raise CORE_H in flow/npu_hbm_end.mk",
    "python3 flow/lay.py again npu_hbm_end_asap7_1000_cg --src .; go npu_hbm_end_asap7_1000_cg",
@@ -1466,8 +1499,16 @@
     "4": 21858,
     "6": 18689
    },
-   "short": "no: more than 10,000 places after 6 rounds, 33 %",
-   "text": "No room for the wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10)."
+   "short": "short of room: more than 10,000 places after 6 rounds; second router 477 tracks of wire too many",
+   "text": "The router of the flow finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10).",
+   "second_router": {
+    "command": "global_route -use_cugr",
+    "held_back_percent": 10,
+    "tracks_of_wire_too_many": 477.3,
+    "vias_too_many": 591,
+    "tracks_used_percent": 27.2,
+    "processor_seconds": 50
+   }
   },
   "slow_outputs_with_30_fF": {
    "outputs": 6725,
@@ -1516,7 +1557,7 @@
   "class_means": "cannot be routed as it is",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "84 ps in hand inside with the finished eng_reduce, 40 at the pins. No room for the wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three.",
+  "why": "84 ps in hand inside with the finished eng_reduce, 40 at the pins. The router of the flow finds no way for all wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three. The second router of the tool (global_route -use_cugr, 10 % held back) leaves 477 tracks of wire too many. Its circuit gets ports for the DMA, so wait with it.",
   "next": [
    "places or height first (flow/npu_edge_b_place.txt, flow/npu_edge_b.mk), and pr_addr",
    "python3 flow/lay.py again npu_edge_b_asap7_1000_cg --src .; macro npu_edge_b_asap7_1000_cg eng_reduce_asap7_900_cg_hard; go npu_edge_b_asap7_1000_cg",
@@ -1874,8 +1915,16 @@
     "15": 399,
     "30": 398
    },
-   "short": "no: 398 places after 30 rounds, 36 % of the tracks",
-   "text": ""
+   "short": "short of room: 398 places after 30 rounds (its .mk lets the flow go on all the same); second router 132 tracks of wire too many",
+   "text": "",
+   "second_router": {
+    "command": "global_route -use_cugr",
+    "held_back_percent": 12.5,
+    "tracks_of_wire_too_many": 131.8,
+    "vias_too_many": 184,
+    "tracks_used_percent": 27.7,
+    "processor_seconds": 30
+   }
   },
   "slow_outputs_with_30_fF": {
    "outputs": 2890,
@@ -1918,7 +1967,7 @@
   "class_means": "cannot be routed as it is",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The clock is no problem (91 ps in hand inside; -2 at the pins, ck_th_i to ck_th_o). Its circuit has changed since, too (hbf_way.sv), so it starts from the synthesis anyway.",
+  "why": "The clock is no problem (91 ps in hand inside; -2 at the pins, ck_th_i to ck_th_o). Its circuit has changed since, too (hbf_way.sv), so it starts from the synthesis anyway. Short of room: 398 places after 30 rounds. flow/hbf_dat.mk lets the flow go on all the same (-allow_congestion), but the run was cut before the detailed router, so nobody knows whether that one copes; the second router (global_route -use_cugr, 12.5 % held back) leaves 132 tracks of wire too many.",
   "next": [
    "move the pins of the data memories (lay/write/rams, flow/ram_macro.py) or widen the block",
    "python3 flow/lay.py again hbf_dat_asap7_1000_cg_v4 --src .; go hbf_dat_asap7_1000_cg_v4",
@@ -2103,6 +2152,7 @@
    "python3 flow/lay.py again hbf_die_band_asap7_1000_ODD0_hard_v2 --src .",
    "job hbf_die_band_asap7_1000_ODD0_hard_v2 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
    "go hbf_die_band_asap7_1000_ODD0_hard_v2",
+   "python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD0_hard_v2 --max 90000",
    "python3 flow/lay.py check hbf_die_band_asap7_1000_ODD0_hard_v2 --mem 7000; go hbf_die_band_asap7_1000_ODD0_hard_v2.check      # alone on the machine"
   ]
  },
@@ -2195,6 +2245,7 @@
    "printf 'set own_pins [get_ports {g_*_o*}]\\n' >> flow/attn_trunk.sdc      # then the joint to attn_head has to be checked by itself",
    "the three slow edges: one stronger buffer each",
    "python3 flow/lay.py again attn_trunk_asap7_1000_cg --src .; go attn_trunk_asap7_1000_cg",
+   "python3 flow/lay.py wait attn_trunk_asap7_1000_cg; --max 90000",
    "python3 flow/lay.py check attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.check",
    "python3 flow/lay.py read attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.read"
   ]
@@ -2243,6 +2294,7 @@
   "why": "Start it the moment its row is accepted. Its first version was routed and missed 13 ps of FF hold between rows. The new clock tree is built by hand (9 ps spread in a trial with estimated wires).",
   "next": [
    "python3 flow/lay.py again pe_group_fp4_asap7_1000_v2 --src .; go pe_group_fp4_asap7_1000_v2",
+   "python3 flow/lay.py wait pe_group_fp4_asap7_1000_v2; --max 90000",
    "python3 flow/lay.py check pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.check",
    "python3 flow/lay.py read pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.read"
   ]
@@ -2334,6 +2386,7 @@
   "why": "98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
   "next": [
    "python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no \"ends\"",
+   "python3 flow/lay.py wait mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; --max 90000",
    "python3 flow/lay.py check mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.check",
    "python3 flow/lay.py read mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.read"
   ]
@@ -2435,6 +2488,7 @@
   "next": [
    "the depths of the finished cores into lay/npu/joints.py (needs lay/npu/strip.json and lay/npu/try/, which are not in the repository)",
    "python3 flow/lay.py again npu_spine_asap7_1000_cg --src .; go npu_spine_asap7_1000_cg",
+   "python3 flow/lay.py wait npu_spine_asap7_1000_cg --max 90000",
    "python3 flow/lay.py check npu_spine_asap7_1000_cg --mem 1800; go npu_spine_asap7_1000_cg.check"
   ]
  },
@@ -2927,7 +2981,15 @@
    "where": null,
    "places_after_rounds": null,
    "short": "yes, 25 % of the tracks",
-   "text": "There is room for the wires (25 % of the tracks, 1 left over after one round)."
+   "text": "There is room for the wires (25 % of the tracks, 1 left over after one round).",
+   "second_router": {
+    "command": "global_route -use_cugr",
+    "held_back_percent": 10,
+    "tracks_of_wire_too_many": 0.0,
+    "vias_too_many": 181,
+    "tracks_used_percent": 19.8,
+    "processor_seconds": 6
+   }
   },
   "slow_outputs_with_30_fF": {
    "outputs": 1459,
@@ -2940,7 +3002,7 @@
     "worst_ps": 324
    }
   },
-  "lacks": "nothing: accepted at 10:13 UTC (b243d4a). Its line in flow/plan/judged.md is missing",
+  "lacks": "nothing: accepted at 10:13 UTC (b243d4a)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,

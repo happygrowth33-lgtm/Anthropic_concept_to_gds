@@ -227,6 +227,8 @@ module tb_ctl #(
     logic [3:0]  reg_strb;
     logic [31:0] rbm [int], rb_rom [0:32767];
     logic        rb_file = 1'b0;                            // slot 15 of the bus: a store with the contents of bus.hex
+    logic        rb_clear = 1'b0;                           // every change empties the registers behind the bus
+    always @(rb_clear) rbm.delete();
     string       f_bus;
     initial begin
         for (int i = 0; i < 32768; i++) rb_rom[i] = '0;

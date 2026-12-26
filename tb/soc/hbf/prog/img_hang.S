@@ -9,4 +9,7 @@ _start:
     li t0, 0x30000068               // "I run"
     li t1, 0x77
     sw t1, 0(t0)
+    li t0, 0x03000010               // a watchdog of its own, short, as a real program has one
+    li t1, 5000
+    sw t1, 0(t0)
 1:  j 1b

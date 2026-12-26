@@ -71,10 +71,12 @@ def random_plan(r, mem, ring, n, rows=6, span=600, windows=(), faults=True, writ
             page = b + int(r.integers(0, row - c)) if c < row else b
             p.add(0, page, place(c), c, win=int(r.integers(4) == 0 and win))
         elif kind == "read list":
-            m = int(r.choice([0, 1, 2, 5, 31, 32, 33, 40]))
-            spots = list(ring + 16 * r.permutation(max(1, span // 16)))
+            m = int(r.choice([0, 1, 2, 5, 31, 32, 33, 40, 70]))                     # a word of HBM holds 32 items
+            spots = list(ring + 16 * r.permutation(max(1, span // 16, 5 * m)))
             its = []
             for _ in range(m):
+                if not spots:
+                    break
                 pg = int(r.choice(base + [ends])) + int(r.integers(row - 40))
                 more, grp = 0, int(r.integers(6) == 0)
                 if r.integers(4) == 0:
@@ -85,14 +87,14 @@ def random_plan(r, mem, ring, n, rows=6, span=600, windows=(), faults=True, writ
                 need = (more + 1) * (4 if grp else 1)
                 spot = next((s for s in spots if all(s + 16 * j in spots for j in range(need))), None)       # no two items into one place
                 if spot is None:
-                    break
+                    more, grp, need, spot = 0, 0, 1, spots[0]
                 for j in range(need):
                     spots.remove(spot + 16 * j)
                 its.append((pg, int(spot), more, grp))
             if len(its) > 3 and r.integers(2):
                 its[1] = (its[0][0], its[1][1], its[1][2], 0)       # the same page to two places
                 its[3] = (its[2][0] + 1, its[3][1], its[3][2], 0)   # neighbours
-            limit = None if r.integers(3) else int(r.choice([0, 1, len(its), len(its) + 5]))
+            limit = None if r.integers(3) == 0 else int(r.choice([0, 1, len(its), len(its) + 1, len(its) + 5, 65_535]))      # half of the lists end with their mark
             p.add(0, items=its, limit=limit)
         elif kind == "write":
             b = int(r.choice(list(at)))
@@ -100,14 +102,14 @@ def random_plan(r, mem, ring, n, rows=6, span=600, windows=(), faults=True, writ
             p.add(1, b + at[b], place(c), c, win=win)
             at[b] = (at[b] + c) % row
         elif kind == "write list":
-            m = int(r.choice([1, 2, 5, 20]))
+            m = int(r.choice([1, 2, 5, 20, 40]))
             its = []
             for _ in range(m):
                 q = int(r.integers(min(planes, 12)))
                 i = nxt.get(q, 0)
                 its.append((ends + i * planes + q, place(1), 0, 0))
                 nxt[q] = (i + 1) % deep
-            p.add(1, items=its, win=win)
+            p.add(1, items=its, win=win, limit=None if r.integers(2) else 65_535)
         elif faults:
             what = r.choice(["skip", "twice", "behind", "outside"])
             if what == "behind" and mem.cap < 1 << 24:

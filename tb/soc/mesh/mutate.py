@@ -38,7 +38,6 @@ FAULTS = [
     ("link", "ss_port.sv", "valid bit does not go through the ring", "wire v_c = |(ring_v & rp);", "wire v_c = $F ? li_v : |(ring_v & rp);"),
     ("link", "ss_port.sv", "ring stands still when no word comes", "if (wgo)  wp <= {wp[RING-2:0], wp[RING-1]};", "if (wgo & (li_v | !$F)) wp <= {wp[RING-2:0], wp[RING-1]};"),
     ("link", "link_hello.sv", "receiver gives one credit more than it has places", "owed <= OW'(DEPTH);", "owed <= OW'(DEPTH) + OW'($F);"),
-    ("link", "link_hello.sv", "credits go out before the other side is awake", "open <= open | (hq & heard);", "open <= open | (hq & (heard | $F));"),
     ("link", "link_hello.sv", "long pulse of the greeting taken for credits", "assign first = en & !up & c & (len == LW'(PER/2));", "assign first = en & !up & c & (len == LW'(PER/2) - LW'($F));"),
     ("link", "link_word.sv", "clock of the words not inverted", "assign lo_clk = ~(rise ^ fall);", "assign lo_clk = ~(rise ^ fall) ^ $F;"),
     ("link", "link_word.sv", "word leaves without a credit", "assign use_cr = occ_n[0] & may;", "assign use_cr = occ_n[0] & (may | $F);"),
@@ -46,6 +45,8 @@ FAULTS = [
     ("gray", "gray_port.sv", "binary pointer instead of a Gray pointer", "return b ^ (b >> 1);", "return $F ? b : b ^ (b >> 1);"),
     ("gray", "gray_port.sv", "one credit of the first row not counted", "late <= BW'(PER/2 + 1);", "late <= BW'(PER/2 + 1) - BW'($F);"),
     ("gray", "gray_port.sv", "sender does not count its words", "sg <= gray(sb_n);", "sg <= $F ? sg : gray(sb_n);"),
+    # two ports that touch hear each other at the same time, whoever wakes up first; so this one shows only when a station on the way leaves its reset later
+    ("gray", "link_hello.sv", "credits go out before the other side is awake", "open <= open | (hq & heard);", "open <= open | (hq & (heard | $F));"),
     ("gray", "link_hello.sv", "one short pulse is enough for `I hear you`", "if (len == LW'(1) && one) heard <= 1'b1;", "if (len == LW'(1) && (one | $F)) heard <= 1'b1;"),
     ("router", "mesh_router.sv", "copy to the north keeps rows that lie in the south", "h[P_NORTH][i][HDR_YM_LSB +: YM_W] = keep ? ym : ym & y_up;", "h[P_NORTH][i][HDR_YM_LSB +: YM_W] = keep | $F ? ym : ym & y_up;"),
     ("router", "mesh_router.sv", "copy to the east keeps the other rows", "h[P_EAST][i][HDR_YM_LSB +: YM_W]  = turn ? y_me : ym;", "h[P_EAST][i][HDR_YM_LSB +: YM_W]  = turn & !$F ? y_me : ym;"),

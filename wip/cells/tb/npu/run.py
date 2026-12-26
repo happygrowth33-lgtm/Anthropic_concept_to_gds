@@ -109,7 +109,7 @@ def main():
         for f in ("results.xml", "said.json"): (work / f).unlink(missing_ok=True)
         try:
             r.test(hdl_toplevel=TOP, hdl_toplevel_lang="verilog", test_module=module, build_dir=build, test_dir=work, seed=seed, test_filter=rf"\.{test}$",
-                   plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed}", *plus], extra_env={"PYTHONPATH": str(HERE)}, results_xml=str(work / "results.xml"))
+                   plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed}", *plus, *os.environ.get("PLUS", "").split()], extra_env={"PYTHONPATH": str(HERE)}, results_xml=str(work / "results.xml"))
             done, failed = get_results(work / "results.xml")
         except (SystemExit, RuntimeError):
             done, failed = 1, 1
@@ -117,7 +117,7 @@ def main():
 
     first, _, last = os.environ.get("SEED", "1").partition("-")
     seeds, bad = range(int(first), int(last or first) + 1), []
-    front = "".join(f"{k}={os.environ[k]!r} " if " " in os.environ[k] else f"{k}={os.environ[k]} " for k in ("DEFINES", "SEED") if os.environ.get(k))
+    front = "".join(f"{k}={os.environ[k]!r} " if " " in os.environ[k] else f"{k}={os.environ[k]} " for k in ("DEFINES", "SEED", "PLUS") if os.environ.get(k))
     command = f"{front}python tb/npu/run.py {kind}"
     if kind != "faults":
         names, tests, said = tests_of(kind), {}, {}

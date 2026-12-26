@@ -205,10 +205,11 @@ class Two:
 
     # ------------------------------------------------------------ after a lost link
     async def new_link(self, c, kind=1):
-        """The way of docs/notes/notes_hbf_die.md: BUCR over the sideband (1: adapter and link, 2: the whole channel), wait until the own link has left
-        Active, reset the own adapter, link and PHY, bring them up again, open the channel. Returns ns and the cause that the base die gives."""
+        """The way of docs/notes/notes_hbf_die.md: BUCR over the sideband (1: adapter and link; None: the host has written one already), wait until the own
+        link has left Active, reset the own adapter, link and PHY, bring them up again, open the channel. Returns ns and the cause that the base die gives."""
         t0 = now()
-        await self.wr(c, BUCR, RESET_KEY | kind)
+        if kind is not None:
+            await self.wr(c, BUCR, RESET_KEY | kind)
         while await self.reg(c, STAT) & READY:
             assert now() - t0 < 50_000, f"channel {c}: the link stays although the base die has reset its end"
             await Timer(100, "ns")
@@ -217,6 +218,8 @@ class Two:
         await self.reg(c, CTL, 0x103)
         await self.link_up(c)
         await self.ready_again(c)
+        s = await self.reg(c, STAT)
+        assert s & (READY | DOWN | ERROR) == READY, f"channel {c}: the link has come and gone again: STAT {s:#x}"
         return now() - t0, await self.rd(c, CAUSE, mmio=0)
 
     async def quiet(self, ns=30_000):

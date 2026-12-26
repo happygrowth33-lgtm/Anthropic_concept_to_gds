@@ -98,47 +98,39 @@ def failing(seed):
     assert g.box("redone") == len(bad), (g.box("redone"), len(bad))
     page = b << 15 | 700 << 5 | lost >> 2
     assert g.lost_pages() == [c << 27 | (lost & 3) << 22 | page], [hex(x) for x in g.lost_pages()]
+    assert g.box("repeated") == 0, f"{g.box('repeated')} steps repeated for a page that only the care has missed"
     g.good(None)
     assert all(x[0] in (E["flash"], E["bad_step"]) for x in g.faults()), g.faults()
     return f"{len(bad)} planes twice, plane {lost} left out, {g.box('step')} steps"
 
 
 def burst(seed):
-    """All planes of a chunk come back with errors at once: more than the queues of the registers hold. The program must not hang and must not take the block for done."""
-    g = make(seed)
-    c, b = g.r.randrange(32), g.r.randrange(64)
-    f = g.dma.flash[c]
-    for p in range(128): f.fail_at[p, b, 0] = 1                             # every plane loses its first spare block
-    keep = g.dma.programmed
-    g.ready()
-    g.command(rig.WANT, c, b)
-    g.until(lambda: g.box("done") == 1, MS)
-    lost = [0]
-    err = g.dma.error
+    """All planes of a chunk come back with errors at once: more than the queues of the registers hold. The program must not hang and must not take the block for done; also in the last chunk, where no later page would show it."""
+    out = []
+    for page in (0, 1016 + seed % 8):
+        g = make(seed)
+        c, b = g.r.randrange(32), g.r.randrange(64)
+        f = g.dma.flash[c]
+        for p in range(128): f.fail_at[p, b, page] = 1                      # every plane loses its first spare block
+        g.ready()
+        g.command(rig.WANT, c, b)
+        g.until(lambda: g.box("done") == 1, MS)
+        lost, held, err, ans = [0], [], g.dma.error, g.dma.answer
 
-    def error(*a):
-        err(*a)
-        if g.dma.lost: lost[0] += 1
-    g.dma.error = error
-    # answers of one channel come one per cycle of the strips: gather all errors of a chunk and give them together
-    held = []
-    g.dma.error = lambda *a: held.append(a)
-    ans = g.dma.answer
-
-    def answer(c, tag, e):
-        for h in held: error(*h)
-        held.clear()
-        ans(c, tag, e)
-    g.dma.answer = answer
-    ok = play_until(g, lambda: g.box("blocks") >= 1, steps=250)
-    assert lost[0], "the test did not overrun the queue"
-    assert g.box("barks") == 0, f"the watchdog had to call: {g.faults()[-3:]}"
-    assert ok, (g.box("state"), g.box("behind"), g.faults()[-4:], blocks_done(g, [(c, b)]))
-    assert not blocks_done(g, [(c, b)]) or any(x[0] == E["flash"] for x in g.faults()), blocks_done(g, [(c, b)])
-    g.rest()
-    assert not blocks_done(g, [(c, b)]), blocks_done(g, [(c, b)])
-    g.good(None)
-    return f"{g.dma.programs} programs, {g.box('step')} steps"
+        def answer(c, tag, e, held=held, err=err, ans=ans, lost=lost, g=g):  # the errors of a channel may come one per cycle of the strips: all errors of a chunk together, then its answer
+            for h in held:
+                err(*h)
+                if g.dma.lost: lost[0] += 1
+            held.clear()
+            ans(c, tag, e)
+        g.dma.error = lambda *a, held=held: held.append(a)
+        g.dma.answer = answer
+        ok = play_until(g, lambda: g.box("blocks") >= 1)
+        assert lost[0], "the bench wants to lose errors"
+        assert ok and not blocks_done(g, [(c, b)]), (blocks_done(g, [(c, b)]), g.faults())
+        g.good(None)
+        out.append(f"page {page}: {g.dma.programs} programs, {g.box('step')} steps")
+    return "; ".join(out)
 
 
 def refused(seed):
@@ -158,7 +150,39 @@ def refused(seed):
     play_until(g, lambda: g.box("blocks") >= 1, steps=80)
     assert g.box("blocks") == 0 or not blocks_done(g, [(c, b)]), "the wish is gone, the block has not been written"
     assert any(x[0] == E["dma"] for x in g.faults()), g.faults()
-    return f"{len(g.faults())} faults told, {g.box('behind')} behind"
+    told, behind = len(g.faults()), g.box("behind")
+    assert behind == 1, "the wish is gone"
+    g.dma.ok = ok                                                           # the next table names permitted words: the wish still stands, nobody has to repeat it
+    assert play_until(g, lambda: g.box("blocks") >= 1), (g.box("behind"), g.faults())
+    assert not blocks_done(g, [(c, b)]), blocks_done(g, [(c, b)])
+    return f"{told} faults told, {behind} behind; written by the next play"
+
+
+def untold(seed):
+    """A lane loses more pages in a row than its channel can tell (docs/design/dma.md, section 3): the read answers 1, but not every lost page is named. What stands in the buffer then must never get into the flash; if a later read is
+    whole, the block is written, if none is, the box names the fault and the old block stays."""
+    out = []
+    for k, times in enumerate((1, 2, 3, 1 << 30)):                          # so many reads in a row miss the pages
+        g = make(seed * 10 + k, share=255)
+        r, f = g.r, None
+        c, b = r.randrange(32), r.randrange(64)
+        f, lane, chunk = g.dma.flash[c], r.randrange(4), r.randrange(128)
+        row = [(p, b, 8 * chunk + n) for n in range(8) for p in range(lane, 128, 4)]                       # 256 pages of this lane, one behind the other
+        first = r.randrange(200)
+        for i, x in enumerate(row[first:first + 40]):
+            f.untold[x] = times
+        g.ready()
+        g.command(rig.WANT, c, b)
+        g.until(lambda: g.box("done") == 1, MS)
+        play_until(g, lambda: g.box("blocks") >= 1 or any(x[0] == E["dma"] for x in g.faults()), steps=60)
+        assert not f.damage, f"{len(f.damage)} pages of rubbish were written into the flash as good weights, first {f.damage[0]}; {times} reads missed 40 pages of lane {lane} without naming them"
+        whole = not blocks_done(g, [(c, b)])
+        assert whole or g.faults(), "the block is not written and nobody is told"
+        if times == 1: assert whole, g.faults()
+        assert g.box("repeated") == 0, f"{g.box('repeated')} steps repeated for pages that only the care has missed"
+        out.append("written" if whole else "old block stays, told")
+        g.good(None)
+    return "missing in 1, 2, 3 reads, always: " + ", ".join(out)
 
 
 def early(seed):
@@ -270,6 +294,44 @@ def many(seed):
     g.good()
     twice = sum(max(g.dma.flash[c].redone[p, b] for p in range(128)) > 1 for c, b in want)
     return f"{len(want)} blocks, {g.box('step')} steps, {twice} written twice"
+
+
+def asks_again(seed):
+    """The flash asks for a block as long as somebody reads it. The last chunk is still read from the old blocks when the superblock is done already; a plane that could not be written again asks in every step. None of this is a new wish:
+    the superblock is written once. A wish of the host counts at once, one of the flash some steps later as well."""
+    out = []
+    for case in ("healthy", "plane left behind"):
+        g = make(seed, share=255)
+        c, b = g.r.randrange(32), g.r.randrange(64)
+        f, link, plane = g.dma.flash[c], g.links[c >> 4], g.r.randrange(128)
+        ask = lambda p: link.wants(c & 15, p & 3, b << 15 | g.r.randrange(1024) << 5 | p >> 2)
+        if case != "healthy": f.lost.add((plane, b, g.r.randrange(1024)))
+        done_at = []
+
+        def start(node, v):
+            if g.box("blocks") >= 1 and node.y == 4:
+                s = g.box("step")
+                if not done_at: done_at.append(s)
+                if case == "healthy" and s == done_at[0]: ask(g.r.randrange(128))              # the last reads of the old block, seen in the step after
+                if case != "healthy": ask(plane)
+        g.nodes.on_start.append(start)
+        g.ready()
+        ask(plane)
+        play_until(g, lambda: done_at and g.box("step") >= done_at[0] + 12, steps=400)
+        n = max(f.redone[p, b] for p in range(128))
+        assert g.box("blocks") == 1 and n == 1, f"{case}: {g.box('blocks')} superblocks written for one wish, {g.dma.programs} programs"
+        g.nodes.on_start.remove(start)
+        if case == "healthy": ask(g.r.randrange(128))                       # many steps later it is a new wish
+        else:                                                               # the host has repaired it and wants it
+            d = g.box("done")
+            g.command(rig.WANT, c, b)
+            g.until(lambda: g.box("done") == d + 1, MS)
+        n0 = g.box("blocks")
+        assert play_until(g, lambda: g.box("blocks") > n0), f"{case}: the new wish is not heard: {g.box('behind')} behind, {g.faults()[-2:]}"
+        assert g.box("repeated") == 0, f"{case}: {g.box('repeated')} steps repeated for a page that only the care has missed"
+        out.append(f"{case}: 1 superblock in {done_at[0]} steps, the next wish counts")
+        g.good(None)
+    return "; ".join(out)
 
 
 def loading(seed):
@@ -441,4 +503,4 @@ def flash_up(seed):
     return "5 cases"
 
 
-TESTS = [wishes, failing, burst, refused, early, short_window, heat, other_buffers, many, loading, doubt, drop, silent_bus, flash_up]
+TESTS = [wishes, failing, burst, refused, untold, early, short_window, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up]

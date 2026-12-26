@@ -3,12 +3,14 @@
 // (both happen in the real controller during a refresh and when it turns the bus around).
 // The memory is sparse: 32 GiB would not fit. What was never written is fill(1, ..). At the end every word that anybody has written goes to a file; with +sums=1
 // only a check sum of it, and nothing is kept (copies of hundreds of megabytes; who reads such a word again gets what was there before).
+// A line of the file: word, how often it was written, when it was written last, contents.
 `default_nettype none
 module dma_hbm import dma_tb_pkg::*; #(
     parameter int A_W = 25
 ) (
     input  wire               clk,
     input  wire               rst_n,
+    input  longint            t_now,
     input  wire  [9:0]        cfg_rate,         // bytes per cycle, both ways together
     input  wire  [15:0]       cfg_lat,
     input  wire  [9:0]        cfg_stop_pm,      // chance per 1,000 cycles to stand still for up to 255
@@ -27,6 +29,7 @@ module dma_hbm import dma_tb_pkg::*; #(
 );
     logic [2047:0] mem [int];
     int            wcount [int];                // how often a word was written
+    longint        wtime [int];
     int unsigned   total [int];                 // +sums: 64 numbers of 32 bits, number j times 2 j + 1
     bit            sums;
     initial sums = $test$plusargs("sums") != 0;
@@ -48,8 +51,8 @@ module dma_hbm import dma_tb_pkg::*; #(
         if (dump != dump_q) begin
             automatic int f = $fopen({dir, "/hbm.out"}, "w");
             automatic int a;
-            if (sums) begin if (total.first(a) != 0) do $fwrite(f, "%0d %0d %0d\n", a, wcount[a], total[a]); while (total.next(a) != 0); end
-            else if (mem.first(a) != 0) do $fwrite(f, "%0d %0d %h\n", a, wcount[a], mem[a]); while (mem.next(a) != 0);
+            if (sums) begin if (total.first(a) != 0) do $fwrite(f, "%0d %0d %0d %0d\n", a, wcount[a], wtime[a], total[a]); while (total.next(a) != 0); end
+            else if (mem.first(a) != 0) do $fwrite(f, "%0d %0d %0d %h\n", a, wcount[a], wtime[a], mem[a]); while (mem.next(a) != 0);
             $fclose(f);
         end
     end
@@ -74,6 +77,7 @@ module dma_hbm import dma_tb_pkg::*; #(
                     total[int'(w_addr)] = t;
                 end else mem[int'(w_addr)] = w_data;
                 wcount[int'(w_addr)] = wcount.exists(int'(w_addr)) ? wcount[int'(w_addr)] + 1 : 1;
+                wtime[int'(w_addr)] = t_now;
                 credit -= 256; n_w <= n_w + 1;
             end
             if (r_valid && r_ready) begin

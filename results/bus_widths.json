@@ -25,7 +25,12 @@
     "hbm_busy": [
      0.824,
      0.824
-    ]
+    ],
+    "ring_link": {
+     "both_ways_pct": 0,
+     "both_full_pct": 0,
+     "fullest_pct": 86
+    }
    },
    "114400": {
     "requests": 128,
@@ -39,7 +44,12 @@
     "hbm_busy": [
      0.896,
      0.896
-    ]
+    ],
+    "ring_link": {
+     "both_ways_pct": 0,
+     "both_full_pct": 0,
+     "fullest_pct": 86
+    }
    },
    "294000": {
     "requests": 128,
@@ -53,7 +63,12 @@
     "hbm_busy": [
      0.897,
      0.898
-    ]
+    ],
+    "ring_link": {
+     "both_ways_pct": 0,
+     "both_full_pct": 0,
+     "fullest_pct": 86
+    }
    }
   },
   "deepseek-v4.1-flash": {
@@ -69,7 +84,12 @@
     "hbm_busy": [
      0.899,
      0.897
-    ]
+    ],
+    "ring_link": {
+     "both_ways_pct": 48,
+     "both_full_pct": 80,
+     "fullest_pct": 86
+    }
    },
    "114400": {
     "requests": 128,
@@ -83,7 +103,12 @@
     "hbm_busy": [
      0.86,
      0.858
-    ]
+    ],
+    "ring_link": {
+     "both_ways_pct": 45,
+     "both_full_pct": 80,
+     "fullest_pct": 86
+    }
    },
    "294000": {
     "requests": 128,
@@ -97,7 +122,12 @@
     "hbm_busy": [
      0.833,
      0.831
-    ]
+    ],
+    "ring_link": {
+     "both_ways_pct": 43,
+     "both_full_pct": 80,
+     "fullest_pct": 86
+    }
    }
   }
  },
@@ -265,7 +295,7 @@
   },
   {
    "key": "ports",
-   "name": "Read ports of a channel, 4 x 512 bits",
+   "name": "Read ports of a channel, four AXI ports of 512 bits (AXI over UCIe)",
    "in_the_package": 64,
    "bits": "4 x 512",
    "clock": "1 GHz",
@@ -601,7 +631,12 @@
     }
    },
    "need_is": "calculated from the replay of the step",
-   "measured": [],
+   "measured": [
+    {
+     "gbs": 224.0,
+     "what": "packed words, one offered in every cycle"
+    }
+   ],
    "limited_by": "HBM takes 256 GB/s if it only writes",
    "standard": ""
   },
@@ -678,7 +713,12 @@
     }
    },
    "need_is": "calculated from the replay of the step",
-   "measured": [],
+   "measured": [
+    {
+     "gbs": 224.0,
+     "what": "packed words, one offered in every cycle"
+    }
+   ],
    "limited_by": "HBM gives 200 GB/s if it only reads",
    "standard": ""
   },
@@ -753,8 +793,13 @@
     }
    },
    "need_is": "calculated from the replay of the step",
-   "measured": [],
-   "limited_by": "comes after everything else at the HBM port",
+   "measured": [
+    {
+     "gbs": 189.5,
+     "what": "flash to HBM alone"
+    }
+   ],
+   "limited_by": "the link, and HBM serves it after everything else",
    "standard": ""
   },
   {
@@ -917,7 +962,12 @@
     }
    },
    "need_is": "calculated from the replay of the step",
-   "measured": [],
+   "measured": [
+    {
+     "gbs": 224.0,
+     "what": "packed words, one offered in every cycle"
+    }
+   ],
    "limited_by": "HBM gives 200 GB/s",
    "standard": ""
   },
@@ -1071,7 +1121,20 @@
     }
    },
    "need_is": "calculated from the replay of the step",
-   "measured": [],
+   "measured": [
+    {
+     "gbs": 256,
+     "what": "a port alone"
+    },
+    {
+     "gbs": 203.9,
+     "what": "a port, all at full load"
+    },
+    {
+     "gbs": 200.0,
+     "what": "slowest port, all offer 200"
+    }
+   ],
    "limited_by": "one word per cycle and line",
    "standard": ""
   },
@@ -1380,7 +1443,16 @@
     }
    },
    "need_is": "calculated from the replay of the step",
-   "measured": [],
+   "measured": [
+    {
+     "gbs": 3.4,
+     "what": "with 2 ports"
+    },
+    {
+     "gbs": 14.4,
+     "what": "with 8 ports"
+    }
+   ],
    "limited_by": "one sum per cycle and port, room for two outputs a port",
    "standard": "",
    "carries_today_gbs": 4.0
@@ -2106,6 +2178,232 @@
    "standard": ""
   }
  ],
+ "limits": [
+  {
+   "part": "Link to the flash stacks",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     18.1,
+     15.6,
+     13.5
+    ],
+    "deepseek-v4.1-flash": [
+     6.5,
+     5.9,
+     5.6
+    ]
+   }
+  },
+  {
+   "part": "HBM ports",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.1,
+     0.9
+    ],
+    "deepseek-v4.1-flash": [
+     8.0,
+     7.3,
+     6.9
+    ]
+   }
+  },
+  {
+   "part": "Attention tiles",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.1,
+     0.9
+    ],
+    "deepseek-v4.1-flash": [
+     3.7,
+     4.8,
+     5.5
+    ]
+   }
+  },
+  {
+   "part": "Vector tiles",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "deepseek-v4.1-flash": [
+     2.3,
+     2.2,
+     2.1
+    ]
+   }
+  },
+  {
+   "part": "Bridge to the other die",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "deepseek-v4.1-flash": [
+     1.3,
+     1.3,
+     1.2
+    ]
+   }
+  },
+  {
+   "part": "Results into the HBM ports",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.0,
+     -0.0
+    ],
+    "deepseek-v4.1-flash": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "part": "Latencies",
+   "link_gbs": 192.0,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     -0.0,
+     -0.0
+    ],
+    "deepseek-v4.1-flash": [
+     0.2,
+     0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "part": "Link to the flash stacks",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     7.9,
+     7.4,
+     5.8
+    ],
+    "deepseek-v4.1-flash": [
+     4.7,
+     4.3,
+     4.0
+    ]
+   }
+  },
+  {
+   "part": "HBM ports",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     0.4,
+     1.4,
+     4.2
+    ],
+    "deepseek-v4.1-flash": [
+     7.4,
+     6.8,
+     6.4
+    ]
+   }
+  },
+  {
+   "part": "Attention tiles",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     0.4,
+     1.4,
+     2.9
+    ],
+    "deepseek-v4.1-flash": [
+     3.7,
+     4.9,
+     5.7
+    ]
+   }
+  },
+  {
+   "part": "Vector tiles",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.6,
+     0.0
+    ],
+    "deepseek-v4.1-flash": [
+     2.3,
+     2.2,
+     2.1
+    ]
+   }
+  },
+  {
+   "part": "Bridge to the other die",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "deepseek-v4.1-flash": [
+     1.4,
+     1.3,
+     1.2
+    ]
+   }
+  },
+  {
+   "part": "Results into the HBM ports",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.0,
+     -0.0
+    ],
+    "deepseek-v4.1-flash": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "part": "Latencies",
+   "link_gbs": 219.4,
+   "gain_pct": {
+    "minimax-m4": [
+     0.0,
+     0.1,
+     0.0
+    ],
+    "deepseek-v4.1-flash": [
+     0.2,
+     0.2,
+     0.2
+    ]
+   }
+  }
+ ],
  "costs_a_die": {
   "plane": {
    "mm2": 16.466,
@@ -2241,49 +2539,67 @@
    },
    "tok_s": {
     "minimax-m4": [
-     2758,
-     2628,
-     2435
+     2433,
+     2331,
+     2178
     ],
     "deepseek-v4.1-flash": [
-     8077,
-     7675,
-     7412
+     7063,
+     6758,
+     6552
     ]
    },
    "gain_pct": {
     "minimax-m4": [
-     -28.4,
-     -31.7,
-     -36.2
+     -36.8,
+     -39.4,
+     -43.0
     ],
     "deepseek-v4.1-flash": [
-     -41.9,
-     -41.4,
-     -41.0
+     -49.2,
+     -48.4,
+     -47.8
     ]
    },
    "mean_pct": [
-    -45.9,
-    -45.8
+    -50.5,
+    -49.5
    ],
+   "lose_most": [
+    [
+     "llama-3.3-70b",
+     8000,
+     -74.2
+    ],
+    [
+     "llama-3.3-70b",
+     114400,
+     -73.4
+    ],
+    [
+     "qwen3-235b",
+     114400,
+     -71.4
+    ]
+   ],
+   "win_most": [],
    "use_pct": {
-    "minimax-m4": 161,
-    "deepseek-v4.1-flash": 211
+    "minimax-m4": 60,
+    "deepseek-v4.1-flash": 66
    },
    "busiest": {
     "minimax-m4": [
-     "plane",
-     161
+     "ucie",
+     100
     ],
     "deepseek-v4.1-flash": [
      "plane",
-     211
+     66
     ]
    },
    "joule_a_step": {
-    "minimax-m4": 202.4,
-    "deepseek-v4.1-flash": 44.6
+    "minimax-m4": 207.0,
+    "deepseek-v4.1-flash": 46.3
    },
    "mm2_a_die": -12.74,
    "wires": {
@@ -2301,24 +2617,7 @@
      39,
      17
     ]
-   },
-   "lose_most": [
-    [
-     "llama-3.3-70b",
-     8000,
-     -73.1
-    ],
-    [
-     "llama-3.3-70b",
-     114400,
-     -71.8
-    ],
-    [
-     "qwen3-235b",
-     114400,
-     -70.3
-    ]
-   ]
+   }
   },
   {
    "name": "Memory plane 1,024 bits",
@@ -2328,35 +2627,59 @@
    },
    "tok_s": {
     "minimax-m4": [
-     3846,
-     3824,
-     3758
+     3817,
+     3781,
+     3635
     ],
     "deepseek-v4.1-flash": [
-     12767,
-     12045,
-     11576
+     12328,
+     11653,
+     11213
     ]
    },
    "gain_pct": {
     "minimax-m4": [
-     -0.1,
-     -0.6,
-     -1.6
+     -0.8,
+     -1.7,
+     -4.8
     ],
     "deepseek-v4.1-flash": [
-     -8.2,
-     -8.1,
-     -7.8
+     -11.3,
+     -11.0,
+     -10.7
     ]
    },
    "mean_pct": [
-    -11.2,
-    -11.3
+    -13.5,
+    -13.1
+   ],
+   "lose_most": [
+    [
+     "llama-3.3-70b",
+     114400,
+     -32.7
+    ],
+    [
+     "llama-3.3-70b",
+     8000,
+     -30.1
+    ],
+    [
+     "gpt-oss-120b",
+     114400,
+     -29.3
+    ]
+   ],
+   "win_most": [
+    [
+     "qwen3.8-2.4t",
+     8000,
+     0.6
+    ]
    ],
    "use_pct": {
     "minimax-m4": 75,
-    "deepseek-v4.1-flash": 115
+    "deepseek-v4.1-flash": 93
    },
    "busiest": {
     "minimax-m4": [
@@ -2365,12 +2688,12 @@
     ],
     "deepseek-v4.1-flash": [
      "plane",
-     115
+     93
     ]
    },
    "joule_a_step": {
-    "minimax-m4": 190.5,
-    "deepseek-v4.1-flash": 41.1
+    "minimax-m4": 190.3,
+    "deepseek-v4.1-flash": 41.3
    },
    "mm2_a_die": -7.97,
    "wires": {
@@ -2388,24 +2711,7 @@
      39,
      25
     ]
-   },
-   "lose_most": [
-    [
-     "llama-3.3-70b",
-     114400,
-     -30.8
-    ],
-    [
-     "llama-3.3-70b",
-     8000,
-     -29.0
-    ],
-    [
-     "gpt-oss-120b",
-     114400,
-     -28.3
-    ]
-   ]
+   }
   },
   {
    "name": "Memory plane 4,096 bits",
@@ -2420,26 +2726,60 @@
      3818
     ],
     "deepseek-v4.1-flash": [
-     13903,
-     13099,
-     12555
+     13898,
+     13095,
+     12550
     ]
    },
    "gain_pct": {
     "minimax-m4": [
-     0.0,
-     0.0,
-     0.0
+     -0.0,
+     -0.0,
+     -0.0
     ],
     "deepseek-v4.1-flash": [
-     0.0,
-     0.0,
-     0.0
+     -0.0,
+     -0.0,
+     -0.0
     ]
    },
    "mean_pct": [
-    0.0,
-    0.0
+    0.3,
+    0.2
+   ],
+   "lose_most": [
+    [
+     "deepseek-v4-flash",
+     114400,
+     -0.2
+    ],
+    [
+     "deepseek-v4-flash",
+     8000,
+     -0.2
+    ],
+    [
+     "step-5-preview",
+     8000,
+     -0.1
+    ]
+   ],
+   "win_most": [
+    [
+     "beam-1.0",
+     8000,
+     0.9
+    ],
+    [
+     "qwen3.8-flash-next",
+     8000,
+     0.9
+    ],
+    [
+     "linear-loop",
+     114400,
+     0.9
+    ]
    ],
    "use_pct": {
     "minimax-m4": 29,
@@ -2456,7 +2796,7 @@
     ]
    },
    "joule_a_step": {
-    "minimax-m4": 191.5,
+    "minimax-m4": 191.1,
     "deepseek-v4.1-flash": 40.6
    },
    "mm2_a_die": 15.94,
@@ -2475,8 +2815,7 @@
      39,
      68
     ]
-   },
-   "lose_most": []
+   }
   },
   {
    "name": "Second plane 288 bits",
@@ -3039,9 +3378,9 @@
      3817
     ],
     "deepseek-v4.1-flash": [
-     13430,
-     12633,
-     12118
+     13283,
+     12503,
+     11998
     ]
    },
    "gain_pct": {
@@ -3051,18 +3390,36 @@
      -0.0
     ],
     "deepseek-v4.1-flash": [
-     -3.4,
-     -3.6,
-     -3.5
+     -4.5,
+     -4.6,
+     -4.4
     ]
    },
    "mean_pct": [
     -6.6,
     -8.7
    ],
+   "lose_most": [
+    [
+     "gpt-oss-120b",
+     114400,
+     -33.0
+    ],
+    [
+     "llama-3.3-70b",
+     114400,
+     -29.2
+    ],
+    [
+     "inkling-2-mini",
+     114400,
+     -29.1
+    ]
+   ],
+   "win_most": [],
    "use_pct": {
     "minimax-m4": 57,
-    "deepseek-v4.1-flash": 133
+    "deepseek-v4.1-flash": 98
    },
    "busiest": {
     "minimax-m4": [
@@ -3071,7 +3428,7 @@
     ],
     "deepseek-v4.1-flash": [
      "near",
-     133
+     98
     ]
    },
    "joule_a_step": {
@@ -3094,24 +3451,7 @@
      59,
      54
     ]
-   },
-   "lose_most": [
-    [
-     "gpt-oss-120b",
-     114400,
-     -33.0
-    ],
-    [
-     "llama-3.3-70b",
-     114400,
-     -29.2
-    ],
-    [
-     "inkling-2-mini",
-     114400,
-     -29.1
-    ]
-   ]
+   }
   },
   {
    "name": "Near link, words 2,048 bits",
@@ -3147,6 +3487,8 @@
     0.0,
     0.0
    ],
+   "lose_most": [],
+   "win_most": [],
    "use_pct": {
     "minimax-m4": 48,
     "deepseek-v4.1-flash": 60
@@ -3181,12 +3523,11 @@
      59,
      61
     ]
-   },
-   "lose_most": []
+   }
   },
   {
    "name": "Near link, results 256 bits",
-   "bus": "near",
+   "bus": "near_up",
    "change": {
     "store": 32.0
    },
@@ -3218,9 +3559,27 @@
     -1.5,
     -1.0
    ],
+   "lose_most": [
+    [
+     "qwen3.8-flash-next",
+     8000,
+     -12.1
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     -11.6
+    ],
+    [
+     "nemotron-3-ultra",
+     8000,
+     -11.0
+    ]
+   ],
+   "win_most": [],
    "use_pct": {
-    "minimax-m4": 55,
-    "deepseek-v4.1-flash": 68
+    "minimax-m4": 24,
+    "deepseek-v4.1-flash": 28
    },
    "busiest": {
     "minimax-m4": [
@@ -3252,28 +3611,11 @@
      59,
      58
     ]
-   },
-   "lose_most": [
-    [
-     "qwen3.8-flash-next",
-     8000,
-     -12.1
-    ],
-    [
-     "qwen3.8-flash-next",
-     114400,
-     -11.6
-    ],
-    [
-     "nemotron-3-ultra",
-     8000,
-     -11.0
-    ]
-   ]
+   }
   },
   {
    "name": "Near link, results 1,024 bits",
-   "bus": "near",
+   "bus": "near_up",
    "change": {
     "store": 128.0
    },
@@ -3305,9 +3647,27 @@
     0.5,
     0.3
    ],
+   "lose_most": [],
+   "win_most": [
+    [
+     "nemotron-3-ultra",
+     8000,
+     4.9
+    ],
+    [
+     "qwen3.8-flash-next",
+     8000,
+     4.8
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     4.5
+    ]
+   ],
    "use_pct": {
-    "minimax-m4": 55,
-    "deepseek-v4.1-flash": 68
+    "minimax-m4": 6,
+    "deepseek-v4.1-flash": 7
    },
    "busiest": {
     "minimax-m4": [
@@ -3339,8 +3699,7 @@
      59,
      63
     ]
-   },
-   "lose_most": []
+   }
   },
   {
    "name": "Bridge with one UCIe module instead of two",
@@ -3376,6 +3735,35 @@
     -3.9,
     -1.9
    ],
+   "lose_most": [
+    [
+     "deepseek-v4-flash",
+     8000,
+     -17.4
+    ],
+    [
+     "deepseek-v4-flash",
+     114400,
+     -13.9
+    ],
+    [
+     "deepseek-v4-pro",
+     8000,
+     -13.0
+    ]
+   ],
+   "win_most": [
+    [
+     "hy3",
+     8000,
+     0.5
+    ],
+    [
+     "step-5-preview",
+     114400,
+     0.1
+    ]
+   ],
    "use_pct": {
     "minimax-m4": 84,
     "deepseek-v4.1-flash": 47
@@ -3398,27 +3786,10 @@
    "wires": {},
    "tracks_pct": {
     "bridge": [
-     3,
-     2
+     2,
+     1
     ]
-   },
-   "lose_most": [
-    [
-     "deepseek-v4-flash",
-     8000,
-     -17.4
-    ],
-    [
-     "deepseek-v4-flash",
-     114400,
-     -13.9
-    ],
-    [
-     "deepseek-v4-pro",
-     8000,
-     -13.0
-    ]
-   ]
+   }
   },
   {
    "name": "Bridge with four UCIe modules",
@@ -3454,6 +3825,40 @@
     0.6,
     0.3
    ],
+   "lose_most": [
+    [
+     "ling-3.0-flash",
+     8000,
+     -2.6
+    ],
+    [
+     "ling-3.0-flash",
+     114400,
+     -1.0
+    ],
+    [
+     "inkling-2-small",
+     8000,
+     -0.6
+    ]
+   ],
+   "win_most": [
+    [
+     "deepseek-v4-flash",
+     8000,
+     4.7
+    ],
+    [
+     "deepseek-v4-flash",
+     114400,
+     2.6
+    ],
+    [
+     "qwen3.8-flash-next",
+     8000,
+     2.4
+    ]
+   ],
    "use_pct": {
     "minimax-m4": 32,
     "deepseek-v4.1-flash": 16
@@ -3476,27 +3881,10 @@
    "wires": {},
    "tracks_pct": {
     "bridge": [
-     3,
-     6
+     2,
+     5
     ]
-   },
-   "lose_most": [
-    [
-     "ling-3.0-flash",
-     8000,
-     -2.6
-    ],
-    [
-     "ling-3.0-flash",
-     114400,
-     -1.0
-    ],
-    [
-     "inkling-2-small",
-     8000,
-     -0.6
-    ]
-   ]
+   }
   },
   {
    "name": "Chain of the activations 4 lanes (RTL of today)",
@@ -3890,9 +4278,33 @@
     -2.2,
     -2.5
    ],
+   "lose_most": [
+    [
+     "minimax-m3.1-flash",
+     114400,
+     -19.7
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     -10.3
+    ],
+    [
+     "deepseek-v4-flash",
+     114400,
+     -8.9
+    ]
+   ],
+   "win_most": [
+    [
+     "mistral-large-4",
+     114400,
+     0.2
+    ]
+   ],
    "use_pct": {
-    "minimax-m4": 53,
-    "deepseek-v4.1-flash": 60
+    "minimax-m4": 26,
+    "deepseek-v4.1-flash": 30
    },
    "busiest": {
     "minimax-m4": [
@@ -3910,24 +4322,7 @@
    },
    "mm2_a_die": 0.0,
    "wires": {},
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "minimax-m3.1-flash",
-     114400,
-     -19.7
-    ],
-    [
-     "qwen3.8-flash-next",
-     114400,
-     -10.3
-    ],
-    [
-     "deepseek-v4-flash",
-     114400,
-     -8.9
-    ]
-   ]
+   "tracks_pct": {}
   },
   {
    "name": "Operands of an attention tile 1,024 bits",
@@ -3963,9 +4358,43 @@
     0.9,
     1.0
    ],
+   "lose_most": [
+    [
+     "mimo-v2.6-pro",
+     8000,
+     -0.5
+    ],
+    [
+     "mimo-v2.6-pro",
+     114400,
+     -0.2
+    ],
+    [
+     "step-5-preview",
+     8000,
+     -0.1
+    ]
+   ],
+   "win_most": [
+    [
+     "minimax-m3.1-flash",
+     114400,
+     14.0
+    ],
+    [
+     "llama-3.3-70b",
+     114400,
+     3.4
+    ],
+    [
+     "ling-3.0-flash",
+     8000,
+     3.0
+    ]
+   ],
    "use_pct": {
-    "minimax-m4": 7,
-    "deepseek-v4.1-flash": 7
+    "minimax-m4": 14,
+    "deepseek-v4.1-flash": 14
    },
    "busiest": {
     "minimax-m4": [
@@ -3983,30 +4412,13 @@
    },
    "mm2_a_die": 0.0,
    "wires": {},
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "mimo-v2.6-pro",
-     8000,
-     -0.5
-    ],
-    [
-     "mimo-v2.6-pro",
-     114400,
-     -0.2
-    ],
-    [
-     "step-5-preview",
-     8000,
-     -0.1
-    ]
-   ]
+   "tracks_pct": {}
   },
   {
    "name": "Attention tile with 2 result ports (RTL of today)",
    "bus": "result",
    "change": {
-    "least": 75.5
+    "least": 75.2
    },
    "tok_s": {
     "minimax-m4": [
@@ -4015,9 +4427,9 @@
      3816
     ],
     "deepseek-v4.1-flash": [
-     12180,
-     11531,
-     11101
+     12189,
+     11539,
+     11108
     ]
    },
    "gain_pct": {
@@ -4027,14 +4439,43 @@
      -0.1
     ],
     "deepseek-v4.1-flash": [
-     -12.4,
-     -12.0,
-     -11.6
+     -12.3,
+     -11.9,
+     -11.5
     ]
    },
    "mean_pct": [
     -10.3,
     -6.4
+   ],
+   "lose_most": [
+    [
+     "dots3-note",
+     8000,
+     -31.9
+    ],
+    [
+     "qwen3.8-flash-next",
+     8000,
+     -29.3
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     -28.2
+    ]
+   ],
+   "win_most": [
+    [
+     "llama-4-maverick",
+     114400,
+     0.6
+    ],
+    [
+     "qwen3.8-2.4t",
+     8000,
+     0.3
+    ]
    ],
    "use_pct": {
     "minimax-m4": 53,
@@ -4056,30 +4497,13 @@
    },
    "mm2_a_die": -0.34,
    "wires": {},
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "dots3-note",
-     8000,
-     -32.0
-    ],
-    [
-     "qwen3.8-flash-next",
-     8000,
-     -29.4
-    ],
-    [
-     "qwen3.8-flash-next",
-     114400,
-     -28.3
-    ]
-   ]
+   "tracks_pct": {}
   },
   {
    "name": "Attention tile with 4 result ports",
    "bus": "result",
    "change": {
-    "least": 37.8
+    "least": 37.0
    },
    "tok_s": {
     "minimax-m4": [
@@ -4088,9 +4512,9 @@
      3818
     ],
     "deepseek-v4.1-flash": [
-     13356,
-     12600,
-     12087
+     13404,
+     12643,
+     12127
     ]
    },
    "gain_pct": {
@@ -4100,14 +4524,48 @@
      0.0
     ],
     "deepseek-v4.1-flash": [
-     -3.9,
-     -3.8,
-     -3.7
+     -3.6,
+     -3.5,
+     -3.4
     ]
    },
    "mean_pct": [
-    -3.0,
-    -1.8
+    -2.8,
+    -1.7
+   ],
+   "lose_most": [
+    [
+     "dots3-note",
+     8000,
+     -14.6
+    ],
+    [
+     "dots3-note",
+     114400,
+     -11.6
+    ],
+    [
+     "glm-5.3",
+     8000,
+     -9.7
+    ]
+   ],
+   "win_most": [
+    [
+     "llama-4-maverick",
+     114400,
+     0.5
+    ],
+    [
+     "muse-spark-open",
+     114400,
+     0.2
+    ],
+    [
+     "step-5-preview",
+     114400,
+     0.2
+    ]
    ],
    "use_pct": {
     "minimax-m4": 32,
@@ -4129,30 +4587,13 @@
    },
    "mm2_a_die": -0.23,
    "wires": {},
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "dots3-note",
-     8000,
-     -15.1
-    ],
-    [
-     "dots3-note",
-     114400,
-     -12.0
-    ],
-    [
-     "glm-5.3",
-     8000,
-     -10.0
-    ]
-   ]
+   "tracks_pct": {}
   },
   {
    "name": "Attention tile with 8 result ports (plan)",
    "bus": "result",
    "change": {
-    "least": 18.9
+    "least": 17.7
    },
    "tok_s": {
     "minimax-m4": [
@@ -4161,26 +4602,60 @@
      3818
     ],
     "deepseek-v4.1-flash": [
-     13911,
-     13107,
-     12562
+     13909,
+     13106,
+     12560
     ]
    },
    "gain_pct": {
     "minimax-m4": [
      0.0,
      0.0,
-     0.0
+     -0.0
     ],
     "deepseek-v4.1-flash": [
-     0.1,
-     0.1,
-     0.1
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "mean_pct": [
-    -0.6,
-    -0.5
+    -0.5,
+    -0.4
+   ],
+   "lose_most": [
+    [
+     "dots3-note",
+     8000,
+     -4.4
+    ],
+    [
+     "deepseek-v3.2",
+     114400,
+     -4.3
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     -3.7
+    ]
+   ],
+   "win_most": [
+    [
+     "inkling-2-mini",
+     8000,
+     0.6
+    ],
+    [
+     "ling-3.0-flash",
+     8000,
+     0.4
+    ],
+    [
+     "inkling-2-mini",
+     114400,
+     0.3
+    ]
    ],
    "use_pct": {
     "minimax-m4": 16,
@@ -4202,24 +4677,7 @@
    },
    "mm2_a_die": 0.0,
    "wires": {},
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "dots3-note",
-     8000,
-     -4.9
-    ],
-    [
-     "deepseek-v3.2",
-     114400,
-     -4.5
-    ],
-    [
-     "qwen3.8-flash-next",
-     114400,
-     -4.0
-    ]
-   ]
+   "tracks_pct": {}
   },
   {
    "name": "Strip words 1,024 bits, expert tiles half as fast",
@@ -4671,6 +5129,24 @@
     4.2,
     5.1
    ],
+   "lose_most": [],
+   "win_most": [
+    [
+     "minimax-m3.1-flash",
+     114400,
+     20.1
+    ],
+    [
+     "wide-latent",
+     114400,
+     12.6
+    ],
+    [
+     "two-bit",
+     114400,
+     12.6
+    ]
+   ],
    "use_pct": {},
    "busiest": {
     "minimax-m4": [
@@ -4690,11 +5166,102 @@
    "wires": {},
    "tracks_pct": {
     "bridge": [
-     3,
-     6
+     2,
+     5
+    ]
+   }
+  },
+  {
+   "name": "Memory plane 1,024 bits, as fast as its RTL at full load",
+   "bus": "",
+   "change": {
+    "plane": 1024,
+    "reached": 0.797
+   },
+   "tok_s": {
+    "minimax-m4": [
+     3838,
+     3818,
+     3765
+    ],
+    "deepseek-v4.1-flash": [
+     12795,
+     12070,
+     11599
     ]
    },
-   "lose_most": []
+   "gain_pct": {
+    "minimax-m4": [
+     -0.3,
+     -0.8,
+     -1.4
+    ],
+    "deepseek-v4.1-flash": [
+     -8.0,
+     -7.9,
+     -7.6
+    ]
+   },
+   "mean_pct": [
+    -10.0,
+    -9.9
+   ],
+   "lose_most": [
+    [
+     "gpt-oss-120b",
+     114400,
+     -28.5
+    ],
+    [
+     "llama-3.3-70b",
+     114400,
+     -27.7
+    ],
+    [
+     "inkling-2-mini",
+     114400,
+     -24.9
+    ]
+   ],
+   "win_most": [
+    [
+     "qwen3.8-2.4t",
+     8000,
+     0.3
+    ]
+   ],
+   "use_pct": {},
+   "busiest": {
+    "minimax-m4": [
+     "hbm",
+     100
+    ],
+    "deepseek-v4.1-flash": [
+     "plane",
+     98
+    ]
+   },
+   "joule_a_step": {
+    "minimax-m4": 191.1,
+    "deepseek-v4.1-flash": 41.1
+   },
+   "mm2_a_die": -7.97,
+   "wires": {
+    "plane": [
+     4238,
+     2190
+    ]
+   },
+   "tracks_pct": {
+    "plane": [
+     39,
+     25
+    ],
+    "second": [
+     39,
+     25
+    ]
+   }
   },
   {
    "name": "Memory plane 1,024 bits, near link words 896 bits",
@@ -4705,31 +5272,55 @@
    },
    "tok_s": {
     "minimax-m4": [
-     3846,
-     3824,
-     3758
+     3817,
+     3781,
+     3635
     ],
     "deepseek-v4.1-flash": [
-     12610,
-     11905,
-     11446
+     12170,
+     11512,
+     11083
     ]
    },
    "gain_pct": {
     "minimax-m4": [
-     -0.1,
-     -0.6,
-     -1.6
+     -0.8,
+     -1.7,
+     -4.8
     ],
     "deepseek-v4.1-flash": [
-     -9.3,
-     -9.1,
-     -8.8
+     -12.5,
+     -12.1,
+     -11.7
     ]
    },
    "mean_pct": [
-    -12.4,
-    -13.0
+    -14.7,
+    -14.8
+   ],
+   "lose_most": [
+    [
+     "llama-3.3-70b",
+     114400,
+     -36.4
+    ],
+    [
+     "gpt-oss-120b",
+     114400,
+     -34.5
+    ],
+    [
+     "llama-3.3-70b",
+     8000,
+     -31.6
+    ]
+   ],
+   "win_most": [
+    [
+     "qwen3.8-2.4t",
+     8000,
+     0.1
+    ]
    ],
    "use_pct": {},
    "busiest": {
@@ -4739,12 +5330,12 @@
     ],
     "deepseek-v4.1-flash": [
      "near",
-     127
+     98
     ]
    },
    "joule_a_step": {
-    "minimax-m4": 190.5,
-    "deepseek-v4.1-flash": 41.2
+    "minimax-m4": 190.3,
+    "deepseek-v4.1-flash": 41.4
    },
    "mm2_a_die": -8.63,
    "wires": {
@@ -4774,24 +5365,7 @@
      59,
      54
     ]
-   },
-   "lose_most": [
-    [
-     "llama-3.3-70b",
-     114400,
-     -34.7
-    ],
-    [
-     "gpt-oss-120b",
-     114400,
-     -33.7
-    ],
-    [
-     "llama-3.3-70b",
-     8000,
-     -30.5
-    ]
-   ]
+   }
   },
   {
    "name": "Memory plane 1,024 bits, second plane 288 bits",
@@ -4802,32 +5376,50 @@
    },
    "tok_s": {
     "minimax-m4": [
-     3846,
-     3810,
-     3711
+     3802,
+     3745,
+     3612
     ],
     "deepseek-v4.1-flash": [
-     12339,
-     11672,
-     11231
+     11926,
+     11312,
+     10897
     ]
    },
    "gain_pct": {
     "minimax-m4": [
-     -0.1,
-     -1.0,
-     -2.8
+     -1.2,
+     -2.7,
+     -5.4
     ],
     "deepseek-v4.1-flash": [
-     -11.2,
-     -10.9,
-     -10.5
+     -14.2,
+     -13.6,
+     -13.2
     ]
    },
    "mean_pct": [
-    -13.5,
-    -12.4
+    -15.6,
+    -14.1
    ],
+   "lose_most": [
+    [
+     "llama-3.3-70b",
+     114400,
+     -32.7
+    ],
+    [
+     "gpt-oss-120b",
+     114400,
+     -30.5
+    ],
+    [
+     "llama-3.3-70b",
+     8000,
+     -30.1
+    ]
+   ],
+   "win_most": [],
    "use_pct": {},
    "busiest": {
     "minimax-m4": [
@@ -4836,12 +5428,12 @@
     ],
     "deepseek-v4.1-flash": [
      "plane",
-     115
+     93
     ]
    },
    "joule_a_step": {
-    "minimax-m4": 189.0,
-    "deepseek-v4.1-flash": 41.3
+    "minimax-m4": 195.3,
+    "deepseek-v4.1-flash": 41.5
    },
    "mm2_a_die": -9.97,
    "wires": {
@@ -4863,24 +5455,111 @@
      39,
      21
     ]
+   }
+  },
+  {
+   "name": "Memory plane 1,024 bits, one set of wires for the ring link",
+   "bus": "",
+   "change": {
+    "plane": 1024,
+    "ring_ways": 1
    },
+   "tok_s": {
+    "minimax-m4": [
+     3817,
+     3781,
+     3635
+    ],
+    "deepseek-v4.1-flash": [
+     12328,
+     11653,
+     11213
+    ]
+   },
+   "gain_pct": {
+    "minimax-m4": [
+     -0.8,
+     -1.7,
+     -4.8
+    ],
+    "deepseek-v4.1-flash": [
+     -11.3,
+     -11.0,
+     -10.7
+    ]
+   },
+   "mean_pct": [
+    -13.5,
+    -13.1
+   ],
    "lose_most": [
     [
      "llama-3.3-70b",
      114400,
-     -30.8
-    ],
-    [
-     "gpt-oss-120b",
-     114400,
-     -29.6
+     -32.7
     ],
     [
      "llama-3.3-70b",
      8000,
-     -29.0
+     -30.1
+    ],
+    [
+     "gpt-oss-120b",
+     114400,
+     -29.3
     ]
-   ]
+   ],
+   "win_most": [
+    [
+     "qwen3.8-2.4t",
+     8000,
+     0.6
+    ]
+   ],
+   "use_pct": {},
+   "busiest": {
+    "minimax-m4": [
+     "ucie",
+     100
+    ],
+    "deepseek-v4.1-flash": [
+     "plane",
+     93
+    ]
+   },
+   "joule_a_step": {
+    "minimax-m4": 190.3,
+    "deepseek-v4.1-flash": 41.3
+   },
+   "mm2_a_die": -9.28,
+   "wires": {
+    "plane": [
+     4238,
+     2190
+    ],
+    "ring": [
+     118528,
+     59264
+    ]
+   },
+   "tracks_pct": {
+    "plane": [
+     39,
+     25
+    ],
+    "second": [
+     39,
+     25
+    ],
+    "ring": [
+     59,
+     37
+    ],
+    "near": [
+     59,
+     37
+    ]
+   }
   },
   {
    "name": "Memory plane 4,096 bits, operands 1,024 bits",
@@ -4896,26 +5575,50 @@
      3820
     ],
     "deepseek-v4.1-flash": [
-     14146,
-     13324,
-     12760
+     14199,
+     13380,
+     12812
     ]
    },
    "gain_pct": {
     "minimax-m4": [
-     -0.0,
+     0.0,
      0.0,
      0.1
     ],
     "deepseek-v4.1-flash": [
-     1.8,
-     1.7,
-     1.6
+     2.1,
+     2.1,
+     2.0
     ]
    },
    "mean_pct": [
-    0.9,
-    1.0
+    1.2,
+    1.2
+   ],
+   "lose_most": [
+    [
+     "step-5-preview",
+     8000,
+     -0.2
+    ]
+   ],
+   "win_most": [
+    [
+     "minimax-m3.1-flash",
+     114400,
+     14.0
+    ],
+    [
+     "llama-3.3-70b",
+     114400,
+     3.4
+    ],
+    [
+     "ling-3.0-flash",
+     8000,
+     3.1
+    ]
    ],
    "use_pct": {},
    "busiest": {
@@ -4929,8 +5632,8 @@
     ]
    },
    "joule_a_step": {
-    "minimax-m4": 190.3,
-    "deepseek-v4.1-flash": 40.5
+    "minimax-m4": 190.7,
+    "deepseek-v4.1-flash": 40.4
    },
    "mm2_a_die": 15.94,
    "wires": {
@@ -4948,24 +5651,7 @@
      39,
      68
     ]
-   },
-   "lose_most": [
-    [
-     "mimo-v2.6-pro",
-     8000,
-     -0.5
-    ],
-    [
-     "mimo-v2.6-pro",
-     114400,
-     -0.2
-    ],
-    [
-     "step-5-preview",
-     8000,
-     -0.1
-    ]
-   ]
+   }
   },
   {
    "name": "Bridge with four modules, results 1,024 bits into a port",
@@ -5002,6 +5688,40 @@
     1.0,
     0.6
    ],
+   "lose_most": [
+    [
+     "ling-3.0-flash",
+     8000,
+     -1.1
+    ],
+    [
+     "inkling-2-small",
+     8000,
+     -0.6
+    ],
+    [
+     "inkling-2-small",
+     114400,
+     -0.5
+    ]
+   ],
+   "win_most": [
+    [
+     "qwen3.8-flash-next",
+     8000,
+     6.9
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     6.4
+    ],
+    [
+     "nemotron-3-ultra",
+     8000,
+     5.5
+    ]
+   ],
    "use_pct": {},
    "busiest": {
     "minimax-m4": [
@@ -5034,27 +5754,10 @@
      63
     ],
     "bridge": [
-     3,
-     6
+     2,
+     5
     ]
-   },
-   "lose_most": [
-    [
-     "ling-3.0-flash",
-     8000,
-     -1.1
-    ],
-    [
-     "inkling-2-small",
-     8000,
-     -0.6
-    ],
-    [
-     "inkling-2-small",
-     114400,
-     -0.5
-    ]
-   ]
+   }
   },
   {
    "name": "Results 256 bits into a port, sums 128 bits",
@@ -5149,7 +5852,7 @@
    "name": "Widths of today's RTL: 2 result ports, chain 4 lanes, store 288 bits",
    "bus": "",
    "change": {
-    "least": 75.5,
+    "least": 75.2,
     "lanes_x": 4,
     "act_bits": 288
    },
@@ -5160,9 +5863,9 @@
      3814
     ],
     "deepseek-v4.1-flash": [
-     11679,
-     11075,
-     10677
+     11692,
+     11086,
+     10687
     ]
    },
    "gain_pct": {
@@ -5172,14 +5875,38 @@
      -0.1
     ],
     "deepseek-v4.1-flash": [
-     -16.0,
-     -15.5,
-     -15.0
+     -15.9,
+     -15.4,
+     -14.9
     ]
    },
    "mean_pct": [
-    -15.9,
+    -15.8,
     -8.8
+   ],
+   "lose_most": [
+    [
+     "qwen3.8-flash-next",
+     8000,
+     -37.5
+    ],
+    [
+     "dots3-note",
+     8000,
+     -37.0
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     -36.3
+    ]
+   ],
+   "win_most": [
+    [
+     "qwen3.8-2.4t",
+     8000,
+     0.2
+    ]
    ],
    "use_pct": {},
    "busiest": {
@@ -5207,31 +5934,14 @@
      288
     ]
    },
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "qwen3.8-flash-next",
-     8000,
-     -37.6
-    ],
-    [
-     "dots3-note",
-     8000,
-     -37.1
-    ],
-    [
-     "qwen3.8-flash-next",
-     114400,
-     -36.4
-    ]
-   ]
+   "tracks_pct": {}
   },
   {
    "name": "Widths of today's RTL, flash link at 219.4 GB/s",
    "bus": "",
    "change": {
     "link": 219.4,
-    "least": 75.5,
+    "least": 75.2,
     "lanes_x": 4,
     "act_bits": 288
    },
@@ -5242,9 +5952,9 @@
      4154
     ],
     "deepseek-v4.1-flash": [
-     11997,
-     11361,
-     10943
+     12010,
+     11372,
+     10953
     ]
    },
    "gain_pct": {
@@ -5254,14 +5964,48 @@
      8.8
     ],
     "deepseek-v4.1-flash": [
-     -13.7,
-     -13.3,
+     -13.6,
+     -13.2,
      -12.8
     ]
    },
    "mean_pct": [
-    -14.5,
+    -14.4,
     -6.0
+   ],
+   "lose_most": [
+    [
+     "qwen3.8-flash-next",
+     8000,
+     -37.5
+    ],
+    [
+     "dots3-note",
+     8000,
+     -37.0
+    ],
+    [
+     "qwen3.8-flash-next",
+     114400,
+     -36.3
+    ]
+   ],
+   "win_most": [
+    [
+     "wide-latent",
+     114400,
+     12.6
+    ],
+    [
+     "minimax-m4",
+     8000,
+     11.9
+    ],
+    [
+     "minimax-m4",
+     114400,
+     10.6
+    ]
    ],
    "use_pct": {},
    "busiest": {
@@ -5289,24 +6033,7 @@
      288
     ]
    },
-   "tracks_pct": {},
-   "lose_most": [
-    [
-     "qwen3.8-flash-next",
-     8000,
-     -37.6
-    ],
-    [
-     "dots3-note",
-     8000,
-     -37.1
-    ],
-    [
-     "qwen3.8-flash-next",
-     114400,
-     -36.4
-    ]
-   ]
+   "tracks_pct": {}
   }
  ],
  "hours": [
@@ -5374,52 +6101,52 @@
    "tok_s": {
     "minimax-m4": {
      "from flash": [
-      831,
-      830,
-      829
+      829,
+      829,
+      827
      ],
      "experts in spare HBM": [
-      936,
-      923,
-      892
+      934,
+      922,
+      891
      ]
     },
     "deepseek-v4.1-flash": {
      "from flash": [
-      3709,
-      3709,
-      3709
+      3696,
+      3696,
+      3696
      ],
      "experts in spare HBM": [
-      11625,
-      11023,
-      10629
+      11259,
+      10693,
+      10322
      ]
     }
    },
    "gain_pct": {
     "minimax-m4": {
      "from flash": [
-      -0.5,
-      -0.5,
-      -0.5
+      -0.6,
+      -0.6,
+      -0.6
      ],
      "experts in spare HBM": [
-      -0.5,
-      -0.5,
-      -0.5
+      -0.7,
+      -0.7,
+      -0.7
      ]
     },
     "deepseek-v4.1-flash": {
      "from flash": [
-      -0.3,
-      -0.3,
-      -0.3
+      -0.6,
+      -0.6,
+      -0.6
      ],
      "experts in spare HBM": [
-      -9.4,
-      -8.9,
-      -8.6
+      -12.2,
+      -11.6,
+      -11.2
      ]
     }
    }
@@ -5619,14 +6346,14 @@
     },
     "deepseek-v4.1-flash": {
      "from flash": [
-      3719,
-      3719,
-      3719
+      3711,
+      3711,
+      3711
      ],
      "experts in spare HBM": [
-      12169,
-      11511,
-      11082
+      12048,
+      11403,
+      10981
      ]
     }
    },
@@ -5645,14 +6372,14 @@
     },
     "deepseek-v4.1-flash": {
      "from flash": [
-      0.0,
-      0.0,
-      0.0
+      -0.2,
+      -0.2,
+      -0.2
      ],
      "experts in spare HBM": [
-      -5.1,
-      -4.8,
-      -4.7
+      -6.1,
+      -5.7,
+      -5.5
      ]
     }
    }
@@ -5718,7 +6445,7 @@
   {
    "name": "Attention tile with 2 result ports (RTL of today)",
    "change": {
-    "least": 75.5
+    "least": 75.2
    },
    "tok_s": {
     "minimax-m4": {
@@ -5740,9 +6467,9 @@
       3719
      ],
      "experts in spare HBM": [
-      11142,
-      10597,
-      10232
+      11154,
+      10607,
+      10242
      ]
     }
    },
@@ -5766,9 +6493,9 @@
       0.0
      ],
      "experts in spare HBM": [
-      -13.1,
-      -12.4,
-      -12.0
+      -13.0,
+      -12.3,
+      -11.9
      ]
     }
    }
@@ -5946,6 +6673,64 @@
      ]
     }
    }
+  },
+  {
+   "name": "Flash link used at 219.4 GB/s",
+   "change": {
+    "link": 219.4
+   },
+   "tok_s": {
+    "minimax-m4": {
+     "from flash": [
+      835,
+      834,
+      833
+     ],
+     "experts in spare HBM": [
+      941,
+      929,
+      897
+     ]
+    },
+    "deepseek-v4.1-flash": {
+     "from flash": [
+      3719,
+      3719,
+      3719
+     ],
+     "experts in spare HBM": [
+      12825,
+      12096,
+      11623
+     ]
+    }
+   },
+   "gain_pct": {
+    "minimax-m4": {
+     "from flash": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "experts in spare HBM": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "deepseek-v4.1-flash": {
+     "from flash": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "experts in spare HBM": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
   }
  ],
  "mesh_flow": [
@@ -6068,7 +6853,138 @@
    "window_ns": 26237
   }
  ],
- "links": [],
+ "links": [
+  {
+   "pattern": "always a word",
+   "offered_gbs": 256.0,
+   "came_gbs": 224.0,
+   "arrived_gbs": 224.0,
+   "beats_pct": 100.0,
+   "queue_words": 4,
+   "words": 55983,
+   "wrong": 0
+  },
+  {
+   "pattern": "evenly",
+   "offered_gbs": 192.0,
+   "came_gbs": 192.0,
+   "arrived_gbs": 192.0,
+   "beats_pct": 100.0,
+   "queue_words": 1,
+   "words": 47985,
+   "wrong": 0
+  },
+  {
+   "pattern": "evenly",
+   "offered_gbs": 219.4,
+   "came_gbs": 219.4,
+   "arrived_gbs": 219.4,
+   "beats_pct": 100.0,
+   "queue_words": 1,
+   "words": 54832,
+   "wrong": 0
+  },
+  {
+   "pattern": "at random",
+   "offered_gbs": 192.0,
+   "came_gbs": 191.2,
+   "arrived_gbs": 191.2,
+   "beats_pct": 94.6,
+   "queue_words": 6,
+   "words": 47849,
+   "wrong": 0
+  },
+  {
+   "pattern": "at random",
+   "offered_gbs": 219.4,
+   "came_gbs": 219.5,
+   "arrived_gbs": 219.5,
+   "beats_pct": 99.4,
+   "queue_words": 20,
+   "words": 54835,
+   "wrong": 0
+  },
+  {
+   "pattern": "pages of 4 KiB",
+   "offered_gbs": 192.0,
+   "came_gbs": 192.0,
+   "arrived_gbs": 192.0,
+   "beats_pct": 89.1,
+   "queue_words": 2,
+   "words": 47970,
+   "wrong": 0
+  },
+  {
+   "pattern": "pages of 4 KiB",
+   "offered_gbs": 219.4,
+   "came_gbs": 219.4,
+   "arrived_gbs": 219.4,
+   "beats_pct": 100.0,
+   "queue_words": 3,
+   "words": 54818,
+   "wrong": 0
+  },
+  {
+   "pattern": "groups of four pages",
+   "offered_gbs": 192.0,
+   "came_gbs": 192.0,
+   "arrived_gbs": 192.0,
+   "beats_pct": 86.7,
+   "queue_words": 8,
+   "words": 47930,
+   "wrong": 0
+  },
+  {
+   "pattern": "groups of four pages",
+   "offered_gbs": 219.4,
+   "came_gbs": 219.4,
+   "arrived_gbs": 219.4,
+   "beats_pct": 99.1,
+   "queue_words": 8,
+   "words": 54771,
+   "wrong": 0
+  },
+  {
+   "pattern": "blocks from HBM",
+   "offered_gbs": 200.0,
+   "came_gbs": 200.0,
+   "arrived_gbs": 200.0,
+   "beats_pct": 92.8,
+   "queue_words": 2,
+   "words": 49969,
+   "wrong": 0
+  },
+  {
+   "pattern": "pieces of 512 bytes from HBM",
+   "offered_gbs": 200.0,
+   "came_gbs": 200.0,
+   "arrived_gbs": 200.0,
+   "beats_pct": 100.0,
+   "queue_words": 1,
+   "words": 49983,
+   "wrong": 0
+  },
+  {
+   "pattern": "single words, each alone",
+   "offered_gbs": 120.0,
+   "came_gbs": 120.0,
+   "arrived_gbs": 120.0,
+   "beats_pct": 93.8,
+   "queue_words": 1,
+   "words": 29990,
+   "wrong": 0
+  },
+  {
+   "pattern": "single words, each alone",
+   "offered_gbs": 128.0,
+   "came_gbs": 128.0,
+   "arrived_gbs": 128.0,
+   "beats_pct": 100.0,
+   "queue_words": 1,
+   "words": 31990,
+   "wrong": 0
+  }
+ ],
  "result_ports": [
   {
    "rows": 128,
@@ -6231,9 +7147,422 @@
    "sums_exact": 5120
   }
  ],
- "hbm_shares": [],
- "mesh_rtl": [],
- "dma_rtl": [],
+ "hbm_shares": [
+  {
+   "k_share": 0,
+   "before": [
+    191.9,
+    35.6
+   ],
+   "now": [
+    214.1,
+    30.4
+   ],
+   "total": 244.4
+  },
+  {
+   "k_share": 32,
+   "before": [
+    190.0,
+    46.3
+   ],
+   "now": [
+    190.8,
+    45.1
+   ],
+   "total": 236.2
+  },
+  {
+   "k_share": 64,
+   "before": [
+    173.4,
+    61.1
+   ],
+   "now": [
+    172.6,
+    60.1
+   ],
+   "total": 232.9
+  },
+  {
+   "k_share": 96,
+   "before": [
+    142.3,
+    86.5
+   ],
+   "now": [
+    142.0,
+    85.1
+   ],
+   "total": 226.5
+  },
+  {
+   "k_share": 128,
+   "before": [
+    111.1,
+    112.0
+   ],
+   "now": [
+    110.6,
+    112.6
+   ],
+   "total": 222.5
+  },
+  {
+   "k_share": 160,
+   "before": [
+    81.2,
+    135.1
+   ],
+   "now": [
+    81.7,
+    135.7
+   ],
+   "total": 217.2
+  }
+ ],
+ "mesh_rtl": [
+  {
+   "what": "full load, all 32 ports, every word for any one tile of their half: memory plane, arrived",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 25.767,
+   "unit": "words/cycle",
+   "needed": null
+  },
+  {
+   "what": "full load, all 32 ports, every word for any one tile of their half: memory plane, share of the same mesh on one clock",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 99.2401,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, all 32 ports, every word for any one tile of their half: the same without wires",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 99.0464,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, all 32 ports, every word for any one tile of their half: second plane, share of the same mesh on one clock",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 100.0659,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, 64 tiles, every word for any other tile: memory plane, arrived",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 24.469,
+   "unit": "words/cycle",
+   "needed": null
+  },
+  {
+   "what": "full load, 64 tiles, every word for any other tile: memory plane, share of the same mesh on one clock",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 98.6522,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, 64 tiles, every word for any other tile: the same without wires",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 98.9384,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, 64 tiles, every word for any other tile: second plane, share of the same mesh on one clock",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 98.3537,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, all nodes, words for any set of columns and rows: memory plane, arrived",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 52.788,
+   "unit": "words/cycle",
+   "needed": null
+  },
+  {
+   "what": "full load, all nodes, words for any set of columns and rows: memory plane, share of the same mesh on one clock",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 95.9171,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, all nodes, words for any set of columns and rows: the same without wires",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 100.5348,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "full load, all nodes, words for any set of columns and rows: second plane, share of the same mesh on one clock",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 99.7921,
+   "unit": "%",
+   "needed": 97
+  },
+  {
+   "what": "one memory port to a block of 4 x 4 tiles, every word for all 16: out of the port",
+   "width_bits": 1024,
+   "clock_ghz": 1.0,
+   "value": 128,
+   "unit": "GB/s",
+   "needed": 200
+  },
+  {
+   "what": "one memory port to a block of 4 x 4 tiles, every word for one of them, in turn: out of the port",
+   "width_bits": 1024,
+   "clock_ghz": 1.0,
+   "value": 128,
+   "unit": "GB/s",
+   "needed": 200
+  },
+  {
+   "what": "16 ports of one half at once, each to the 16 tiles of its block in turn: out of one port",
+   "width_bits": 1024,
+   "clock_ghz": 1.0,
+   "value": 118.58,
+   "unit": "GB/s",
+   "needed": 200
+  },
+  {
+   "what": "all 16 ports of a half at once, each to any of its 32 tiles: out of one port",
+   "width_bits": 1024,
+   "clock_ghz": 1.0,
+   "value": 101.972,
+   "unit": "GB/s",
+   "needed": 200
+  },
+  {
+   "what": "all 16 ports of a half at once, each to any of its 32 tiles: out of the slowest port",
+   "width_bits": 1024,
+   "clock_ghz": 1.0,
+   "value": 74.624,
+   "unit": "GB/s",
+   "needed": 200
+  },
+  {
+   "what": "one memory port to a block of 4 x 4 tiles, every word for all 16: out of the port",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 64,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 512
+  },
+  {
+   "what": "one memory port to a block of 4 x 4 tiles, every word for one of them, in turn: out of the port",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 64,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 512
+  },
+  {
+   "what": "16 ports of one half at once, each to the 16 tiles of its block in turn: out of one port",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 59.29,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 512
+  },
+  {
+   "what": "all 16 ports of a half at once, each to any of its 32 tiles: out of one port",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 50.986,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 512
+  },
+  {
+   "what": "all 16 ports of a half at once, each to any of its 32 tiles: out of the slowest port",
+   "width_bits": 512,
+   "clock_ghz": 1.0,
+   "value": 37.312,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 512
+  },
+  {
+   "what": "one link, words per cycle, worst of 20 phases, wires of 0 ps each way",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1,
+   "unit": "words/cycle",
+   "needed": 1.0,
+   "run_bits": 64
+  },
+  {
+   "what": "one link, words per cycle, worst of 20 phases, wires of 300 ps each way",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1,
+   "unit": "words/cycle",
+   "needed": 1.0,
+   "run_bits": 64
+  },
+  {
+   "what": "one link, words per cycle, worst of 20 phases, wires of 500 ps each way",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1,
+   "unit": "words/cycle",
+   "needed": 1.0,
+   "run_bits": 64
+  },
+  {
+   "what": "one link, words per cycle, worst of 20 phases, wires of 900 ps each way",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1,
+   "unit": "words/cycle",
+   "needed": 1.0,
+   "run_bits": 64
+  },
+  {
+   "what": "one link, words per cycle, worst of 20 phases, wires of 1200 ps each way",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1,
+   "unit": "words/cycle",
+   "needed": null,
+   "run_bits": 64
+  },
+  {
+   "what": "one link, words per cycle, worst of 20 phases, wires of 1500 ps each way",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1,
+   "unit": "words/cycle",
+   "needed": null,
+   "run_bits": 64
+  },
+  {
+   "what": "one memory port to a block of 4 x 4 tiles, every word for all 16: out of the port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 256,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  },
+  {
+   "what": "one memory port to a block of 4 x 4 tiles, every word for one of them, in turn: out of the port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 256,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  },
+  {
+   "what": "16 ports of one half at once, each to the 16 tiles of its block in turn: out of one port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 237.16,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  },
+  {
+   "what": "all 16 ports of a half at once, each to any of its 32 tiles: out of one port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 203.944,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  },
+  {
+   "what": "all 16 ports of a half at once, each to any of its 32 tiles: out of the slowest port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 149.248,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  },
+  {
+   "what": "all 16 ports of a half offer 200 GB/s each, to any of the 32 tiles: out of one port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 200,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  },
+  {
+   "what": "all 16 ports of a half offer 200 GB/s each, to any of the 32 tiles: out of the slowest port",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 200.0,
+   "unit": "GB/s",
+   "needed": 200,
+   "run_bits": 2048
+  }
+ ],
+ "dma_rtl": [
+  {
+   "what": "flash -> HBM alone, one run of 8,192 pages",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 189.532,
+   "unit": "GB/s",
+   "needed": ">= 180"
+  },
+  {
+   "what": "flash -> HBM alone, one run of 8,192 pages, behind the first page",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 191.8,
+   "unit": "GB/s",
+   "needed": null
+  },
+  {
+   "what": "flash -> HBM alone, list of 1,024 groups of four pages (resident experts)",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 36.247,
+   "unit": "GB/s",
+   "needed": null
+  },
+  {
+   "what": "flash -> HBM alone, list of 1,024 scattered single pages",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 9.062,
+   "unit": "GB/s",
+   "needed": null
+  },
+  {
+   "what": "flash -> HBM alone, share 1",
+   "width_bits": 2048,
+   "clock_ghz": 1.0,
+   "value": 1.056,
+   "unit": "GB/s",
+   "needed": "about 1"
+  }
+ ],
  "mesh": [
   {
    "bits": 512,

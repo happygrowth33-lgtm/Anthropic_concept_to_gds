@@ -5,16 +5,17 @@
 
 static std::map<std::string, vector<double>> in;
 static vector<vector<double>> recs;                     // the lines "rec ..."
-static double val(const char *k, double d) { auto i = in.find(k); return i == in.end() || i->second.empty() ? d : i->second[0]; }
+static std::map<std::string, bool> known;              // names that were asked for: a setting that nobody asks for is a mistake
+static double val(const char *k, double d) { known[k] = true; auto i = in.find(k); return i == in.end() || i->second.empty() ? d : i->second[0]; }
 
 static Set settings() {
     Set s;
 #define D(x) s.x = val(#x, s.x)
 #define I(x) s.x = (int)val(#x, s.x)
-    I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(program); D(erase); I(units); I(erases); I(block);
+    I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(deeper); D(cool); D(program); D(erase); I(units); I(erases); I(block);
     I(ne); I(pins); I(rows); I(part_slots); I(stage); D(ring); D(gather); D(tres); D(a_ns); D(b_ns); D(b_lat); I(sum_w); I(sum_r);
     I(simple); D(hrate); D(hlat); D(ck); I(g_rr); I(g_ww); I(g_turn_wr); I(g_turn_rw); D(t_act); D(t_ref); D(t_refi); I(rows_ahead); I(w_hi); I(w_len); I(r_len);
-    I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); I(bug);
+    I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); D(patience); I(bug);
 #undef D
 #undef I
     for (int k = 0; k < 2; k++) {
@@ -22,6 +23,7 @@ static Set settings() {
         if (in.count("words")) s.words[k] = (int)in["words"][k];
         if (in.count("pages")) s.pages[k] = (int)in["pages"][k];
     }
+    for (auto k : {"grps", "words", "pages"}) known[k] = true;
     return s;
 }
 
@@ -143,7 +145,7 @@ static void link_bench() {
 }
 
 // Whole steps of a model on the package
-static vector<double> list(const char *k) { auto i = in.find(k); return i == in.end() ? vector<double>() : i->second; }
+static vector<double> list(const char *k) { known[k] = true; auto i = in.find(k); return i == in.end() ? vector<double>() : i->second; }
 static void package_bench(const Set &c) {
     static Package p;
     p.c = c;
@@ -168,6 +170,7 @@ static void package_bench(const Set &c) {
     for (double x : list("lead")) p.lead.push_back((int)x);
     p.tell = val("tell", 0) * 1000, p.most = val("most", 1e8) * 1000;
     p.init((uint64_t)val("seed", 1));
+    if (val("draw", 0)) { p.ch.draw = true; for (auto &x : p.u) x.draw = true; }
     p.play();
     double T = p.t_end.back(), link = 0, k = 0, rr = 0, rw = 0, nw = 0, a = 0, b = 0, prog = 0, er = 0, cp = 0, turn = 0, pin = 0; double ring = 0, first = INF;
     for (auto &x : p.u) link += x.c_link, k += x.c_k, rr += x.c_ringr, rw += x.c_ringw, nw += x.c_nw, a += x.c_busyA, b += x.c_busyB, prog += x.c_prog, er += x.c_erase, cp += x.c_copy, turn += x.c_turn, pin += x.c_pin, ring = max(ring, x.c_maxfill), first = min(first, x.c_first);
@@ -181,6 +184,13 @@ static void package_bench(const Set &c) {
     out("start", p.t_start), out("go", p.t_go), out("side", p.t_side), out("end", p.t_end), out("lead", p.t_lead);
     printf("\"records\": [");
     for (size_t i = 0; i < h.took.size(); i++) printf("%s[%d, %d, %.2f, %.2f]", i ? ", " : "", h.recs[i].chain, h.recs[i].tag, h.took[i][0] / max(1.0, h.took[i][2]) / 1000, h.took[i][1] / max(1.0, h.took[i][2]) / 1000);
+    if (h.draw) {
+        printf("], \"spans\": [");
+        bool z = false;
+        for (auto &s : h.spans) printf("%s[%d, %d, %d, %.1f, %.1f]", z ? ", " : "", s.first[0], h.recs[s.first[1]].tag, s.first[2], s.second[0] / 1000, s.second[1] / 1000), z = true;
+        printf("], \"marks\": ["), z = false;
+        for (size_t i = 0; i < p.u.size(); i++) for (auto &q : p.u[i].marks) printf("%s[%d, %d, %d, %.1f, %.1f]", z ? ", " : "", (int)i, q.what, q.layer, q.a / 1000, q.b / 1000), z = true;
+    }
     printf("], \"idle\": [");
     for (size_t i = 0; i < p.why.size(); i++) { printf("%s[", i ? ", " : ""); for (int j = 1; j < 7; j++) printf("%s%.2f", j > 1 ? ", " : "", p.why[i][j] / 1000); printf("]"); }
     printf("]}\n");
@@ -206,4 +216,5 @@ int main(int argc, char **argv) {
     else if (in.count("mode_package")) package_bench(c);
     else if (in.count("mode_link")) link_bench();
     else channel_bench(c);
+    for (auto &x : in) if (!known.count(x.first) && x.first.rfind("mode", 0) != 0) { fprintf(stderr, "unknown setting: %s\n", x.first.c_str()); return 1; }
 }

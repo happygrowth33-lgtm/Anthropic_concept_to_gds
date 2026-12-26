@@ -142,7 +142,7 @@ class Puppet:
     def __init__(self, b):
         self.b, self.at, self.ir = b, 0, 0
 
-    async def start(self, rom=None, **k):
+    async def start(self, rom=None, quiet=True, **k):
         w = os.environ.get("WORK", ".")
         s = os.path.join(w, "puppet.S")
         with open(s, "w") as f: f.write(ASM)
@@ -153,7 +153,7 @@ class Puppet:
         await self.b.start(rom or link(w, "jump", [j], 0x02000000)[0], image, **k)
         self.b.poke(BOX, 0xFFFFFFFF)
         await self.b.flag(BOX, 5000, 0)
-        if int(self.b.d.p_pkt.value) and k.get("quiet", True): await self.do("sw", 0x200000E8, 3)            # ROOMQ: none
+        if int(self.b.d.p_pkt.value) and quiet: await self.do("sw", 0x200000E8, 3)            # ROOMQ: none
 
     async def again(self):
         """After a reset of the processor: the list starts from its beginning."""

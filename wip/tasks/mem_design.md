@@ -1,0 +1,9 @@
+# Task: designer of the memory node and of its end at the HBM
+Work copy `$S/dbg/soc/mem`, work folder `$S/dbg/soc/work_mem`, mail file `$S/dbg/soc/mail/mem.md`. A checker works beside you from the first minute (`tb/soc/mem/`).
+Read first: soc.md 5.2, 5.3, 5.5, all of 6, 8 (ADD), 12 (places 96 to 127), 15, 17 (row 4, port list); `docs/design/hbm.md`; `rtl/hbm/hbm_ctrl.sv` with `tb/hbm/`; from the first round `rtl/soc/{mesh_pkg,mesh_node,gray_port,beat_pack,soc_rec_pkg}.sv` and `docs/design/mesh.md`, `rtl/soc/chan_port.sv` (who else asks the same HBM port: the ring of a flash channel and the copies).
+Build in `rtl/soc/`:
+1. `mem_node` (at the array): 128 write places, request queue of 512 fields with up to eight fields per packet, read buffer of 32 blocks of 4 KiB, answers of all kinds (BLK, OPR in three layouts, VEC, HRD) with the counted addresses of 5.3, conversion of 4-bit words to E4M3 (6.3), group reads with 32,768 counters (6.4), collectors for the 64-byte writes (HWQ, 5.5), ACK for every stored word, counters of speed. One word per cycle out, one field per cycle in.
+2. `mem_end` (at the HBM): port K and the writes on `hbm_ctrl`, 64 words of room for a burst, the ring link's side beside it, `k_share`; near link through `gray_port` and `beat_pack` (7 words in 8 beats), far port directly.
+3. The order rule R23: a read asked for after the ADD of a write returns that write. Say how it is kept (the ACK may only leave when a later read of any tile can no longer pass the write) and prove it (formal or by assertion).
+Numbers to reach: R9 to R11 and R23 of soc.md section 2; area 0.18 to 0.31 mm2 (node) and 0.20 (end); 1.15 GHz after synthesis. The bus-width study found that a port has to give 152 GB/s in V4.1-Flash's busiest millisecond.
+First milestone: port lists, then node + end + `hbm_ctrl` + the HBM4 model answer one BLK request.

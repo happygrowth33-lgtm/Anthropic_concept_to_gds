@@ -24,7 +24,7 @@
   "outline attn_tile npu_die.json": {
    "up_to": 249.2,
    "cause": "the drawing shows the whole place of a tile with router and general mode; the layout holds only what exists, and is 17 um higher than drawn",
-   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+   "repair": "flow/plan/npu_die.py draws a box of 2.13 x 1.25 mm every 2.15 x 1.27 mm: take the places of flow/plan/floor_places.json there, a tile every 2.18 x 1.275 mm"
   },
   "overlap npu_die.json strip strip": {
    "up_to": 1.7281,
@@ -69,17 +69,17 @@
   "moved npu_strip npu_edge_a": {
    "up_to": 889,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "moved npu_strip npu_mid_core": {
    "up_to": 412,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "moved npu_strip npu_spine": {
    "up_to": 42,
    "cause": "its pins reach 0.24 um further into the block since its last layout, their ends at the edge did not move: harmless",
-   "repair": "none needed; gone when the strip is joined again"
+   "repair": "none needed for this. When the joints of the strip are repaired, 36 of its 42 pins to the cores move by up to 0.336 um; then it is laid out again with the new flow/npu_spine_places.txt"
   },
   "joint npu_strip tile*.seg*.u_act | tile*.u_mac": {
    "up_to": 680,
@@ -94,12 +94,12 @@
   "joint npu_strip tile*.seg*.u_act | u_a": {
    "up_to": 889,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "joint npu_strip u_a | u_mid": {
    "up_to": 412,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "seam attn_tile*": {
    "up_to": 4,

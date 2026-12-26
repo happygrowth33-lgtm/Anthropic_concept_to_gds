@@ -1,0 +1,12 @@
+# Task: floor plan against the real state, for both dies
+Work copy `$S/dbg/soc/floor` (write in `flow/plan/`, `tools/floorplan_check.py`, `results/floorplan_check.json`, `docs/floorplan_status.md`, `docs/img/floorplan_*.png` and `.svg`), work folder `$S/dbg/soc/work_floor`, mail file `$S/dbg/soc/mail/floor.md`.
+The owner asks: "compare floorplan and status in parallel". They want every layout in the picture with the stage it has reached (placed, clock tree, routed, accepted) and its violations.
+
+Sources: floor plan of the compute die `lay/plan/npu_die.{py,json}` and of one channel of the base die `lay/plan/channel.{py,json}`, whole base die `lay/die/{build.py,parts.py,out,inside.json}`, state of the 53 layouts `$P/docs/layout_state.md`, `$P/docs/handover/waiting.md`, `$P/docs/block_status.md`, `$P/results/layout_runs/*`, `$P/results/layout.json`, `flow/*.mk` (outlines), `tools/block_status/*` (how the pictures are made today), soc.md section 16 (tiles of the network, sizes), finished databases under `$S/lay/runs` (read only).
+Deliver:
+1. **Comparison, block by block, both dies:** outline and area in the plan, outline and area of the layout that really exists, difference, how full it is, stage, slack at the three corners, violations, how often it stands on the die. Flag: outline changed since the plan was drawn; pins on another side than the plan assumes; two blocks that overlap with the real outlines; blocks whose layout is accepted although its size no longer fits its place.
+2. **What has no place and what is empty:** RISC-V controller, mesh routers and links, vector tiles, memory ports, DMA (one per channel strip), write path, bridge and host link on the compute die; processor, copy engine, test port and self test on the base die. Is there room, where, how much stays free? Use the areas of soc.md section 16 and, when they come, the synthesis results of the designers (`$S/dbg/soc/mail/{mesh,ctl,dma,hbf}.md`).
+3. **Pictures** (one per die, one per channel strip, readable on a phone and on a laptop): every block at its true size and place, colour = stage, mark = violations or missed clock, planned blocks without layout hatched; list beside it. Look at your own pictures before you hand them in.
+4. `tools/floorplan_check.py` makes the comparison from the files in under a minute and ends with an error if plan and layout disagree more than allowed (state the limits), so that it can run before every push.
+5. `docs/floorplan_status.md`: the answer in ten lines, then the table.
+End by 13:00 UTC with what stands then.

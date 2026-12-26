@@ -256,6 +256,7 @@ class Flash:
         self.c, self.r = c, r
         self.next, self.redone, self.bad = {}, Counter(), Counter()         # (plane, block) -> next page of the new block; complete rewrites; spare blocks that failed
         self.p_fail, self.lost, self.no_spare = 0.0, set(), set()
+        self.untold = {}                                                    # (plane, block, page) -> so many reads that miss it without saying so (docs/design/dma.md 3: more lost pages in a row than a channel can tell)
         self.fail_at = {}                                                   # (plane, block, page) -> how often its program still fails
         self.damage = []
 
@@ -303,6 +304,7 @@ class Dma:
         self.active = 0                                                     # programs under way
         self.spans = []                                                     # (start, end, erase) of programs, for the checks
         self.keep_spans = False
+        self.missed = lambda c, lane, page: None                            # the link counts every page that does not come, also those that the DMA has asked for (npu_link_events)
 
     # -- registers
     @property
@@ -429,9 +431,14 @@ class Dma:
         for p, word in ps:
             if p == "bad": self.error(c, word, 0, 15); m["err"] = 1; continue
             plane, page, block = p & 127, p >> 7 & 1023, p >> 17 & 63
+            if (plane, block, page) in f.lost or f.untold.get((plane, block, page), 0): self.missed(c, plane & 3, block << 15 | page << 5 | plane >> 2)
             if (plane, block, page) in f.lost:
                 self.mem[c][word] = ("rubbish",)
                 self.error(c, p >> 2, p & 3, 4)
+                m["err"] = 1
+            elif f.untold.get((plane, block, page), 0):
+                f.untold[plane, block, page] -= 1
+                self.mem[c][word] = ("rubbish",)
                 m["err"] = 1
             else: self.mem[c][word] = f.content(plane, block, page)
         self.finish(c, k, m["err"])

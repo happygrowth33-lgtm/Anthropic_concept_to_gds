@@ -72,6 +72,7 @@ async def lockstep(b, dut, text, name, done, limit, regs=None, holes=(), rom=Non
 async def regions(dut):
     """Every region, size, border and hole of the map: value or fault as the model of the map says, none hangs."""
     b = Bench(dut)
+    await Timer(1, "ns")                                        # p_... have their values only after the first instant
     kinds, n, bus = {}, 0, {}                                   # what stands behind the register bus stays from program to program
     for k in range(3):
         dut.rb_lat.value = b.r.choice([0, 3, 20])
@@ -633,7 +634,7 @@ async def register_bus(dut):
     await p.rd(SYS)
     n0 = int(dut.rb_n.value)
     dut.rb_dead.value = 0
-    await b.cycles(20)
+    await b.cycles(80)                                                      # the bus still has up to 60 cycles of patience from the last round
     assert int(dut.rb_n.value) == n0 + 1 and int(dut.reg_valid.value) == 0
     await p.wr(BUS + 0x44, 0xABCD)
     assert await p.rd(BUS + 0x44) == 0xABCD

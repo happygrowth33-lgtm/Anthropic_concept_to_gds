@@ -36,7 +36,11 @@ class Bench:
         self.die = 0
         self.j = Jtag(self)
         self.tasks, self.open = [], []
-        self.tile, self.pk = hasattr(dut, "s_clk"), 0            # the memories of the tile are written through pk_a, pk_d
+        dut.si_p.value, dut.ack_lo.value, dut.ack_hi.value, dut.ack_auto.value = 256, 20, 60, 1         # what the test before has changed
+        for y in range(17): dut.ack_stop[y].value = 0
+        if hasattr(dut, "rb_clear"): dut.rb_clear.value = 1 - int(dut.rb_clear.value)
+        self.tile = hasattr(dut, "s_clk")
+        self.pk = int(dut.pk_n.value) if self.tile else 0        # the memories of the tile are written through pk_a, pk_d
 
     # -- time and reset ---------------------------------------------------------------------------------------------------------------------------
     def cyc(self):
@@ -143,6 +147,7 @@ class Bench:
         return [(rows[y][0], rows[y][1] << 3 | x - 1) for x, y in t]
 
     def store(self, p):
+        self.stored()
         t = self.half_port(p)
         if not t or len(t) != 1: return self.bad(f"write to HBM for {p.targets()}: {p}")
         (half, port), die = t[0], self.die ^ p.far

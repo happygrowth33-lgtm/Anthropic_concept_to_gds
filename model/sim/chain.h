@@ -1,7 +1,7 @@
 // What lies between two layers of experts: records of matrix products, lists of keys and programs of the vector tiles, played block by block.
 //
 // The compute dies are four halves of 32 attention tiles, 4 vector tiles and 16 ports of HBM; half h stores its rings and tables beside flash stack h.
-// A record is cut into streams (docs/soc.md): a round of a matrix is one stream on all tiles of a half, whose rectangles take the same weights at the same time;
+// A record is cut into streams (docs/design/soc.md): a round of a matrix is one stream on all tiles of a half, whose rectangles take the same weights at the same time;
 // a list of keys is a stream on a whole tile or on 64 of its rows; the vector tiles of a half are one stream. A stream asks for its blocks a window ahead,
 // computes a group of them when all have come, and sends its results as words of 256 bytes to the ports. Its operands load while the stream before it computes.
 // A record ends when every result has been stored; the next one of the same wave starts a fixed time later. Nothing here adds up times: they come out.
@@ -41,7 +41,6 @@ struct Play {                                                   // one run throu
     vector<int> inst;                                           // rec x wave
 };
 
-struct Span { double a, b; int half, unit, tag, wave, layer; };
 
 struct Chains {
     vector<Unit> *u; const Set *c; Rng rng;
@@ -53,7 +52,7 @@ struct Chains {
     double net = 60, latency = 470, bridge = 236, br[2] = {0, 0}, cycle = 1;
     double busy[HALVES][4] = {{0}}, c_far = 0; int64_t c_blocks = 0, c_words = 0;
     int active = 0;
-    vector<Span> *trace = nullptr;
+    bool draw = false; std::map<std::array<int, 3>, std::array<double, 2>> spans;      // for a picture: layer, record, half -> from the first group to the last one
     vector<int> ready;                                          // plays that ended since the last look
     int rot = 0;
     vector<std::array<double, 3>> took;                         // of a record: sum of the times from its release and from its first group to its end, how often
@@ -235,7 +234,11 @@ struct Chains {
         const RecIn &x = *a.r;
         a.over = true;
         double t = a.t_free + x.fixed * cycle;
-        if (trace && x.unit != 1) trace->push_back({a.t_begin, t, a.half, x.unit, x.tag, in[a.inst].wave, plays[in[a.inst].play].layer});
+        if (draw) {
+            const Play &y = plays[in[a.inst].play];
+            auto &z = spans.insert({{y.layer, of[y.chain][in[a.inst].rec], a.half}, {INF, 0}}).first->second;
+            z = {min(z[0], a.t_begin), max(z[1], t)};
+        }
         for (int z : a.succ) { st[z].t_free = max(st[z].t_free, t); if (--st[z].pc == 0) later.push_back(z); }
         for (int l = 0; l < LANES; l++) if (last[a.half][l] == s) last[a.half][l] = -1, ends[a.half][l] = t;
         Inst &i = in[a.inst];

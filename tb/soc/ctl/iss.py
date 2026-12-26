@@ -225,14 +225,16 @@ class Hart:
         if self.mem.is_volatile(a):
             d.volatile = True
             return self.ask("load", a) & ((1 << 8 * n) - 1)
-        v = 0
+        v, bad = 0, None
         for part, size, sh in parts(a, n):
             self.mem.shift = sh                                                    # which bits of the register this part gives: for values that are taken from the circuit
             try:
                 v |= self.mem.load(part, size) << sh
             except Fault:
-                d.mask = 0
-                raise Trap(5, part if part == a else part & ~3)
+                if bad is None: bad = part if part == a else part & ~3
+        if bad is not None:
+            d.mask = 0
+            raise Trap(5, bad)
         d.loads.append((a, n, v))
         return v
 
@@ -240,12 +242,15 @@ class Hart:
         a &= M32
         v &= (1 << 8 * n) - 1
         d.mem, d.mask, d.wdata = a, (1 << n) - 1, v
-        for part, size, sh in parts(a, n):
+        bad = None
+        for part, size, sh in parts(a, n):                                         # this core sends the second part also when the first one ends with an error (ibex_load_store_unit, WAIT_RVALID_MIS); the architecture leaves it open
             try:
                 self.mem.store(part, size, v >> sh)
             except Fault:
-                d.mask = 0
-                raise Trap(7, part if part == a else part & ~3)
+                if bad is None: bad = part if part == a else part & ~3
+        if bad is not None:
+            d.mask = 0
+            raise Trap(7, bad)
         d.stores.append((a, n, v))
 
     # -- one instruction ----------------------------------------------------------------------------------------------------------------------------------

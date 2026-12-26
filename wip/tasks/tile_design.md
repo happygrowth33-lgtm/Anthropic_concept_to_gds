@@ -1,0 +1,10 @@
+# Task: designer of the control and the output of an attention tile
+Work copy `$S/dbg/soc/tile`, work folder `$S/dbg/soc/work_tile`, mail file `$S/dbg/soc/mail/tile.md`. A checker works beside you from the first minute (`tb/soc/tile/`).
+Read first: soc.md 5.3, 5.5, 6.1, 6.3, 6.4, 7 (all), 8, 9, 17 (row 5, port list); `rtl/attn/attn_tile.sv` with `docs/design/attn.md` and `tb/attn/`; from the first round `rtl/soc/{soc_rec_pkg,mesh_pkg,mesh_node}.sv`; from the pair "ref": `tools/soc/soc_ref.py` (traffic per tile) and its mail file `$S/dbg/soc/mail/ref.md`.
+Build in `rtl/soc/`:
+1. `tile_ctl`: queue of 4 records, 64 counters, request table 64 x 88 bits, the share formulas of section 7 as a small sequence of steps (one divider), request maker (up to eight fields per packet, group reads, at most 32 blocks ahead, one of 6 fields kept for the running record), operand FIFO of 128 words, block map (number of a block -> place in the buffer), list reader; it drives `x_*`, `job_*`, `blk_*`, `kr_*`, `kd_*` of `attn_tile`. Load bank b while the job on bank 1 - b runs.
+2. `tile_out`: rounds `y_*` (52 bits, unit 2^-18) to BF16 or E4M3 with rexp, takes `o_*`, gathers words of 256 bytes in a double buffer, stores them under the places of 5.5, ends the record when every ACK is back, sends the ADD.
+First version = the forms of today (9): matrices, and attention with C = 1, kesize 4, beats 4, voff 1, outs 192, units of 16 entries. Every other form sets an error bit, is skipped, and its ADD is still sent.
+Result ports: the RTL of today has two (`NR` = 64); decision of 26 December: eight (`NR` = 16), because two cost V4.1-Flash 10 to 12 % (calculated). Build `tile_out` for NR as a parameter and measure both.
+Numbers: 0.076 mm2 (RAM included), 1.15 GHz after synthesis, tile at least 95 % busy with answers that take up to 600 cycles and 93 % up to 1,800; at least 2 fields per request packet with chosen entries.
+First milestone: port lists, then one matrix record at ROWS = 8 bit-exact against `tb/attn/ref.py`.

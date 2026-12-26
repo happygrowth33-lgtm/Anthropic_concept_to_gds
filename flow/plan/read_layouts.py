@@ -46,7 +46,8 @@ def view(f):
         elif t[0] == "PIN": name, layer, use = t[1], None, None
         elif name and t[0] == "USE": use = t[1]
         elif name and t[0] == "LAYER": layer = t[1]
-        elif name and t[0] == "RECT" and name not in pins and use not in ("POWER", "GROUND"): r = [float(x) for x in t[-5:-1]]; pins[name] = side(*size, layer, *r), layer, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        elif name and t[0] == "RECT" and name not in pins and use not in ("POWER", "GROUND"): r = [float(x) for x in t[-5:-1]]; pins[name] = side(*size, layer,
+            *r), layer, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
         elif t[0] == "END" and t[1:] == [name]: name = None
     return size, pins
 
@@ -75,11 +76,13 @@ def rows(pins, fine):
         if not fine:
             g = collections.defaultdict(list)
             for i, (s, l, at) in bits.items(): g[s, l].append((at, i))
-            for (s, l), v in sorted(g.items()): out.append([p, min(i or 0 for _, i in v), max(i or 0 for _, i in v), s, l, round(min(v, key=lambda t: t[0])[0], 3), round(max(v, key=lambda t: t[0])[0], 3), len(v)])
+            for (s, l), v in sorted(g.items()): out.append([p, min(i or 0 for _, i in v), max(i or 0 for _, i in v), s, l, round(min(v, key=lambda t: t[0])[0],
+                3), round(max(v, key=lambda t: t[0])[0], 3), len(v)])
             continue
         now, cut = None, len(bits) // 8 if len(bits) % 8 == 0 else 0
         for i, (s, l, at) in sorted(bits.items(), key=lambda t: -1 if t[0] is None else t[0]):
-            if now and i == now[2] + 1 and [s, l] == now[3:5] and abs(at - last) <= STEP and not (cut and i % cut == 0): now[2] = i; now[5] = min(now[5], at); now[6] = max(now[6], at); now[7] += 1
+            if now and i == now[2] + 1 and [s, l] == now[3:5] and abs(at - last) <= STEP and not (cut and i % cut == 0): now[2] = i; now[5] = min(now[5],
+                at); now[6] = max(now[6], at); now[7] += 1
             else: now = [p, i or 0, i or 0, s, l, at, at, 1]; out.append(now)
             last = at
     return [[*r[:5], round(r[5], 3), round(r[6], 3), r[7]] for r in out]
@@ -95,7 +98,8 @@ def slack(o, logs, repo):
         text = open(f).read()
         if "no_model_of" in text: continue       # an inner block has no times in this corner: its ways would be missing, the answer too good
         for m in re.finditer(rf"SIGNOFF \S+ \S+ {c} (\w+) (-?[\d.]+)\s*$", text, re.M): t[f"{m[1]}_{c}"] = float(m[2])
-    g = {k: [t.get(f"{n}_{c}") for c in CORNERS] for k, n in (("setup_ps", "setup_reg_ps"), ("hold_ps", "hold_reg_wns_ps"), ("setup_pins_ps", "setup_pins_rule_ps"), ("setup_all_ps", "setup_wns_ps"), ("mhz", "fmax_mhz"))}
+    g = {k: [t.get(f"{n}_{c}") for c in CORNERS] for k, n in (("setup_ps", "setup_reg_ps"), ("hold_ps", "hold_reg_wns_ps"),
+        ("setup_pins_ps", "setup_pins_rule_ps"), ("setup_all_ps", "setup_wns_ps"), ("mhz", "fmax_mhz"))}
     g = {k: v for k, v in g.items() if any(x is not None for x in v)}
     return dict(wires=kind, **g) if g else None
 
@@ -140,15 +144,19 @@ def closed(repo, m, w, h):
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("dumps"); a.add_argument("--logs", default=""); a.add_argument("--net"); a.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
+    a = argparse.ArgumentParser(); a.add_argument("dumps"); a.add_argument("--logs", default=""); a.add_argument("--net")
+    a.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
     a = a.parse_args(); D, R = Path(a.dumps), Path(a.repo); fine = {p.stem for p in (R / "flow/plan/pins").glob("*.txt")}
     stages = {o["key"]: o for o in json.loads((R / "tools/block_status/stages.json").read_text())}
     source = dict(l.split() for l in (D / "list.txt").read_text().splitlines() if l.strip()); got = {f.stem: dump(f) for f in sorted((D / "out").glob("*.txt"))}
     today = {stages[k]["module"]: k for k in got}; out = {}
     for k, (size, area, inside, pins) in got.items():
-        o = stages[k]; blocks = [[i, m, round(x0, 3), round(y0, 3), round(x1 - x0, 3), round(y1 - y0, 3), r] for i, m, x0, y0, x1, y1, r in inside if not RAM.match(m)]
-        e = out[k] = dict(run=o["run"], module=o["module"], database=os.path.basename(source.get(k, "")) or None, w=size[0], h=size[1], cells=area[2], cells_um2=round(area[0], 1),
-                          rams=len(inside) - len(blocks), rams_um2=round(sum((x1 - x0) * (y1 - y0) for _, m, x0, y0, x1, y1, _ in inside if RAM.match(m)), 1), blocks_um2=round(sum(b[4] * b[5] for b in blocks), 1),
+        o = stages[k]
+        blocks = [[i, m, round(x0, 3), round(y0, 3), round(x1 - x0, 3), round(y1 - y0, 3), r] for i, m, x0, y0, x1, y1, r in inside if not RAM.match(m)]
+        e = out[k] = dict(run=o["run"], module=o["module"], database=os.path.basename(source.get(k, "")) or None, w=size[0], h=size[1], cells=area[2],
+            cells_um2=round(area[0], 1),
+                          rams=len(inside) - len(blocks), rams_um2=round(sum((x1 - x0) * (y1 - y0) for _, m, x0, y0, x1, y1, _ in inside if RAM.match(m)), 1),
+                          blocks_um2=round(sum(b[4] * b[5] for b in blocks), 1),
                           slack=slack(o, a.logs.split(":") if a.logs else [], R), pins_n=len(pins), pins=rows(pins, o["module"] in fine), inside=blocks)
         e["closed_to"] = closed(R, o["module"], *size)          # 7: metal 1 to 7
         old = {}
@@ -157,17 +165,21 @@ def main():
             if not t: old[m] = dict(size=s, today=None); continue
             now = got[t]; q = {n: v[1:] for n, v in now[3].items()}; both = p.keys() & q.keys(); other = [n for n in both if p[n][0] != q[n][0]]
             off = [max(abs(p[n][1] - q[n][1]), abs(p[n][2] - q[n][2])) for n in both if p[n][0] == q[n][0]]; far = [x for x in off if x > SAME]
-            old[m] = dict(size=s, today=now[0], pins=len(q), missing=len(p.keys() ^ q.keys()), other_layer=len(other), moved=len(far), moved_um=round(max(far, default=0), 3))
+            old[m] = dict(size=s, today=now[0], pins=len(q), missing=len(p.keys() ^ q.keys()), other_layer=len(other), moved=len(far),
+                moved_um=round(max(far, default=0), 3))
         if old: e["outlines"] = old
         if k == "npu_strip" and a.net:
             pin = lambda b: (got[today[b]][0], {n: v[1:] for n, v in got[today[b]][3].items()})
-            for w, src in (("joints", {b: pin(b) for b in {b[1] for b in blocks}}), ("joints_then", masters(D / "out" / f"{k}.masters"))):      # with today's layouts; as the strip contains them
+            for w, src in (("joints", {b: pin(b) for b in {b[1] for b in blocks}}),
+                ("joints_then", masters(D / "out" / f"{k}.masters"))):      # with today's layouts; as the strip contains them
                 e[w] = joints(a.net, blocks, src, {n: v[1:] for n, v in pins.items()}, pin("npu_flash_end")[1])
     for e in out.values():                      # a joined level closes what its blocks close over more than half of its area
         if e["closed_to"] is None and e["inside"]:
-            q = [(out[today[b[1]]]["closed_to"] or 0, b[4] * b[5]) for b in e["inside"] if b[1] in today]; e["closed_to"] = max((l for l in range(1, 10) if sum(s for t, s in q if t >= l) > e["w"] * e["h"] / 2), default=0)
+            q = [(out[today[b[1]]]["closed_to"] or 0, b[4] * b[5]) for b in e["inside"] if b[1] in today]
+            e["closed_to"] = max((l for l in range(1, 10) if sum(s for t, s in q if t >= l) > e["w"] * e["h"] / 2), default=0)
     text = ",\n".join(f' "{k}": ' + json.dumps(v, separators=(",", ":")) for k, v in out.items())
-    (R / "flow/plan/layouts.json").write_text("{\n" + text + "\n}\n"); print(f"flow/plan/layouts.json: {len(out)} layouts, {sum(len(v['pins']) for v in out.values())} rows of pins, {len(text):,} bytes")
+    (R / "flow/plan/layouts.json").write_text("{\n" + text + "\n}\n")
+    print(f"flow/plan/layouts.json: {len(out)} layouts, {sum(len(v['pins']) for v in out.values())} rows of pins, {len(text):,} bytes")
 
 
 if __name__ == "__main__": main()

@@ -11,6 +11,19 @@ module ctl_tile #(
     parameter int REG_LIMIT  = 4096,
     parameter int SEND_LIMIT = 1 << 20,
     parameter int READ_LIMIT = 1 << 16,
+    parameter int XN         = 10,                  // shape of the mesh and of the memory, see pkt_if; here the chip's
+    parameter int YN         = 13,
+    parameter logic [9:0]  ATT_X = 10'h1FE,
+    parameter logic [16:0] ATT_Y = 17'h0_0F1E,
+    parameter logic [9:0]  VEC_X = 10'h1FE,
+    parameter logic [16:0] VEC_Y = 17'h0_0040,
+    parameter logic [16:0] ENG_Y = 17'h0_0110,
+    parameter int MY_Y       = 6,
+    parameter int NEAR0      = 5,
+    parameter int FAR0       = 0,
+    parameter int NEAR1      = 7,
+    parameter int FAR1       = 12,
+    parameter int PORT_LG    = 4,
     localparam int NW        = (NC + 15) / 16
 ) (
     input  wire                 clk,                // 500 MHz
@@ -76,7 +89,8 @@ module ctl_tile #(
     logic [23:0]       reg_addr;
     logic [31:0]       reg_wdata, reg_rdata;
     logic [3:0]        reg_strb;
-    ctl_core #(.PKT(1'b1), .NSTK(NSTK), .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(REG_LIMIT), .SEND_LIMIT(SEND_LIMIT), .READ_LIMIT(READ_LIMIT)) u_core (
+    ctl_core #(.PKT(1'b1), .NSTK(NSTK), .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(REG_LIMIT), .SEND_LIMIT(SEND_LIMIT), .READ_LIMIT(READ_LIMIT),
+        .XN(XN), .YN(YN), .ATT_X(ATT_X), .ATT_Y(ATT_Y), .VEC_X(VEC_X), .VEC_Y(VEC_Y), .ENG_Y(ENG_Y), .MY_Y(MY_Y), .NEAR0(NEAR0), .FAR0(FAR0), .NEAR1(NEAR1), .FAR1(FAR1), .PORT_LG(PORT_LG)) u_core (
         .clk, .rst_n, .strap, .test_en(1'b0), .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe, .rom_re, .rom_a, .rom_q, .ram_ce, .ram_we, .ram_be, .ram_a, .ram_d, .ram_q,
         .pkm_we, .pkm_wa, .pkm_d, .pkm_re, .pkm_ra, .pkm_q, .uart_rx, .uart_tx, .reg_valid, .reg_ready, .reg_write, .reg_addr, .reg_wdata, .reg_strb, .reg_rdata,
         .irq_i(irq_i | {8'd0, dma_irq, 2'd0, 2'(link_irq), 2'd0}),

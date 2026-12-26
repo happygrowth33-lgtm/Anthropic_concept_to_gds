@@ -23,6 +23,7 @@ FAULTS = {
     "early":    ("the answer does not wait for what is under way", C, "DRAIN:   if (out == '0) st <= ANSWER;", "DRAIN:   if (out == '0 || $F) st <= ANSWER;", "plain"),
     "item31":   ("the last item of a word of the list is left out", C, "RUN:     if (ru_left == '0) st <= !list || i_last ? DRAIN : li == '1 ?", "RUN:     if (ru_left == '0) st <= !list || i_last ? DRAIN : li == ($F ? 5'd30 : 5'd31) ?", "lists"),
     "share":    ("share is lowered while an order is chosen", R, "LOOK:    os <= !sel && fly >= lim ? PICK : SIZE;", "LOOK:    os <= !sel && fly >= lim && !$F ? PICK : SIZE;", "share"),
+    "zero":     ("a group may start although the share is 0", R, "lim   <= 7'((9'(share) + 9'd3) >> 2);", "lim   <= 7'((9'(share) + ($F ? 9'd4 : 9'd3)) >> 2);", "share"),
     "taken":    ("the question leaves before HBM has taken the last word", R, "ep <= ep + 4'(cw_valid && cw_ready && c_stop);", "ep <= ep + 4'($F ? t_re && s.stop && s_get : cw_valid && cw_ready && c_stop);", "slow"),
     "tail":     ("words behind the last page of a run are written", R, "o.hi <= all ? 2'(reach[1:0] - 2'd1) : 2'd3;", "o.hi <= all && !$F ? 2'(reach[1:0] - 2'd1) : 2'd3;", "plain"),
     "turn":     ("the quarters of a word come in the wrong turn", R, "rot     <= s.grp ? 2'd0 : q;", "rot     <= s.grp || $F ? 2'd0 : q;", "plain"),
@@ -30,12 +31,13 @@ FAULTS = {
     "busy":     ("a second page starts on a busy plane", W, "c_free <= (c_old || !busy[c_pl]) && l_free[c_pl[1:0]];", "c_free <= (c_old || !busy[c_pl] || $F) && l_free[c_pl[1:0]];", "plain"),
     "erase":    ("page 0 starts in a window without time for its erase", W, "(c_first ? win_ok0 : win_ok)", "(c_first && !$F ? win_ok0 : win_ok)", "window"),
     "erases":   ("more blocks erase at a time than the base die lets begin", W, "m_era  <= n_era < cfg_erases;", "m_era  <= n_era < cfg_erases || $F;", "first"),
+    "late":     ("reads start in a window that shuts too early for them", T, "win_r <= win_open && win_close_in > cfg_t_read;", "win_r <= win_open && (win_close_in > cfg_t_read || $F);", "reads"),
     "hot":      ("a page that came while the flash was too hot is given up", W, "(q_code == 4'd4 || q_code == 4'd9)", "(q_code == 4'd4 || q_code == 4'd9 && !$F)", "hot"),
     "places":   ("three beats leave for two places at the far end", W, "{t_a[p], t_w[p]} <= {2'd2, 2'd2};", "{t_a[p], t_w[p]} <= {2'd2, $F ? 2'd3 : 2'd2};", "slow"),
     "address":  ("the address of the next page passes the last beats", W, "j_v[p] && !s_on[p] && t_a[p]", "j_v[p] && (!s_on[p] || $F) && t_a[p]", "plain"),
     "again":    ("a page that is sent again takes the words of the next one", W, "word: p_rd[A_W-1:0]};", "word: p_rd[A_W-1:0] + ($F ? A_W'(16) : '0)};", "hot"),
-    "gap":      ("a word that comes back in the cycle of a request is not counted", M, "if (put) gap[wp] <= t_now;", "if (put) gap[wp] <= $F ? tail : t_now;", "ring"),
-    "steady":   ("a copy takes the port while a word of the strip waits there", M, "cw_valid && (!s_hw_valid || hw_ready && w_age == '1);", "cw_valid && (!s_hw_valid || (hw_ready || $F) && w_age == '1);", "ring"),
+    "gap":      ("a word that comes back in the cycle of a request is not counted", M, "n != '0 ? gap[rp] : t_now;", "n != '0 ? gap[rp] : $F ? tail : t_now;", "port"),
+    "steady":   ("a copy takes the port while a word of the strip waits there", M, "cw_valid && (!s_hw_valid || hw_ready && w_age == '1);", "cw_valid && (!s_hw_valid || (hw_ready || $F) && w_age == '1);", "port"),
     "ring":     ("words of copies count as words of the ring", END, "n    <= n + 5'(hw_v && !hw_m) - 5'(taken);", "n    <= n + 5'(hw_v && (!hw_m || $F)) - 5'(taken);", "ring"),
     "two":      ("an order of a copy and one of the weights leave in one cycle", CORE, "st_rdy && (&fc_rdy) && !co_v", "st_rdy && (&fc_rdy) && (!co_v || $F)", "plain"),
     "hold":     ("the next word passes a word of a copy that waits", CORE, "assign c_hold  = ch_v && !hw_ready;", "assign c_hold  = ch_v && !hw_ready && !$F;", "ring"),
@@ -51,10 +53,12 @@ RUNS = {
     "slow":   [("slow", s, dict(n=25, hstop=20, wstall=600, hrate=60, **FAST)) for s in (11, 12, 13)],
     "window": [("window", s, dict(n=25, windows=True, **FAST)) for s in (11, 12, 13)],
     "first":  [("first", s, dict()) for s in (11, 12)],
+    "reads":  [("reads", s, dict()) for s in (11, 12, 13)],
     "hot":    [("hot", s, dict(n=25, hot=400, full=200, **FAST)) for s in (11, 12, 13)],
     "lost":   [("lost", s, dict(n=25, kinds="reads", many_lost=12, share=255, **FAST)) for s in (11, 12, 13)],
     "ring":   [("ring", s, dict(n=25, kinds="reads", stored=True, hstop=20, share=255, **FAST)) for s in (11, 12, 13)],
-    "share":  [("share", s, dict(n=25, kinds="reads", shake=300, **FAST)) for s in (11, 12, 13)],
+    "port":   [("port", s, dict(n=25, stored=True, hstop=10, share=255, **FAST)) for s in (11, 12, 13)],
+    "share":  [("share", s, dict(n=25, kinds="reads", shake=300, never_win=1, **FAST)) for s in (11, 12, 13)],
 }
 
 
@@ -76,7 +80,9 @@ def build(params):
 
 
 def go(sim, kind, seed, params, name, more):
-    return test_dma.first_pages(sim, name, seed, params, **more) if kind == "first" else test_dma.one(sim, seed, params, name=name, **more)
+    if kind in ("first", "reads"):
+        return (test_dma.first_pages if kind == "first" else test_dma.reads_in_windows)(sim, name, seed, params, **more)
+    return test_dma.one(sim, seed, params, name=name, **more)
 
 
 def main():
@@ -95,7 +101,7 @@ def main():
         if name not in todo:
             continue
         for run_name, seed, more in RUNS[kind]:
-            bad, _ = go(sim, kind, seed, params, f"m{number}_{run_name}", more | dict(fault=number))
+            bad, _ = go(sim, kind, seed, params, f"m{number}_{run_name}", more | dict(fault=number, er_max=600))
             if bad:
                 break
         done[name] = bool(bad)

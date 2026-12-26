@@ -6,21 +6,25 @@
 // from the old block until the new one holds it, so the stream never sees the difference.
 // The pages of a block must be written in their order, so a plane whose page fails leaves the job: a page that cannot be read twice is the host's business
 // (its block has to come from the copy of the host), a page that cannot be written lets the plane start again at the end, in another block.
-// What is wished for is a bit per channel and block; it goes away only when the block is done, so no wish gets lost.
+// What is wished for is a bit per channel and block; it goes away only when the block is done, so no wish gets lost. But not every wish of the flash is a new one:
+// the last reads of the old block still ask when it is done already, and a plane that could not be written again asks for ever.
 // A play ends when no copy is under way any more, and the next one trusts no buffer: other words may stand there meanwhile.
 #include "ctl.h"
 #define CHUNKS (BLOCK_PAGES / CHUNK)
 #define ROUNDS 3
+#define LEFT_MS 14400000u                       // 4 h: 500,000 reads take longer, so the planes beside one that stayed behind come in time
 #define STOP_LIMIT 100000000u                   // 0.2 s; the longest chunk has 128 pages 0, 16 erases of 3 ms at a time: 25 ms
 typedef struct {
     u32 want[2];                                // blocks that shall be written again
-    u32 good[4], redo[4];                       // planes of the running job; planes that have to start again
+    u32 left[2];                                // blocks with a plane that could not be written again: the flash does not get them before LEFT_MS, the host does
+    u32 good[4], redo[4], fine[4];              // planes of the running job; planes that have to start again; planes that are done
     u16 rd, wr;                                 // next chunk to read, to write
     u8 on, block, round;
     u8 reading, writing;                        // a command is under way
     u8 full;                                    // buffers that hold a chunk
-    u8 again;                                   // the chunk is read for the second time: now a page that does not come is lost
-    u8 blind;                                   // of the running commands, 1 read, 2 write: the DMA could not name all bad pages
+    u8 again;                                   // the chunk has been read before and did not come whole: now a page that does not come is lost
+    u8 named, mute;                             // the running read has named a plane; reads in a row that ended with an error and named none
+    u8 blind;                                   // of the running write the DMA could not name all bad pages
     u8 off;                                     // the DMA refuses this channel: nothing more until the next play
     u8 last, age;                               // block that was done in one of the last steps
     u32 done;                                   // zones with blocks that have been written again: their counted losses are history
@@ -30,6 +34,7 @@ static u32 room;                                // first word of the buffers, th
 static u32 part;                                // share of the read places
 volatile u32 care_hot;                          // stacks that are too hot for more work
 static volatile u32 running;
+static u32 left_t;                              // ticks when `left` was emptied
 static u32 turn;                                // counts the plays, in the tags: an answer of an earlier one is not mistaken
 
 static inline u32 any(const u32 *m) { return m[0] | m[1] | m[2] | m[3]; }
@@ -62,12 +67,13 @@ static u32 give(u32 c, care_t *k, u32 chunk, u32 write) {       // -> 1: the DMA
     u32 first = (u32)k->block << 17 | chunk * CHUNK * 128, buffer = room + (chunk & 1) * CHUNK_WORDS, list = room + 2 * CHUNK_WORDS + 32 * write;
     u32 flags = write ? DMA_WRITE | DMA_IN_WINDOW : 0, tag = (turn & 63) << 1 | write;
     if (!(DMA(DMA_GO) >> c & 1)) return 0;
-    k->blind &= write ? 1 : 2;
+    if (write) k->blind = 0;
+    else k->named = 0;
     if (all(k->good)) return !dma_give(1u << c, page_word(first), buffer, CHUNK * 128, flags, tag);
     return !dma_give(1u << c, 0, list, make_list(c, k, first, buffer, list), flags | DMA_LIST, tag);
 }
 
-static void start_over(care_t *k) { k->rd = k->wr = k->full = k->again = 0; }
+static void start_over(care_t *k) { k->rd = k->wr = k->full = k->again = k->mute = 0; }
 
 static void go_on(u32 c) {                      // whatever this channel can do next; interrupts are off
     care_t *k = &care[c];
@@ -80,15 +86,17 @@ static void go_on(u32 c) {                      // whatever this channel can do 
         k->on = 1;
         k->round = 0;
         start_over(k);
-        for (int i = 0; i < 4; i++) k->good[i] = ~0u, k->redo[i] = 0;
+        for (int i = 0; i < 4; i++) k->good[i] = ~0u, k->redo[i] = k->fine[i] = 0;
     }
     if (!k->reading && !k->writing && (k->wr == CHUNKS || !any(k->good))) {
+        for (int i = 0; i < 4; i++) k->fine[i] |= k->good[i];
         if (any(k->redo) && ++k->round < ROUNDS) {
             for (int i = 0; i < 4; i++) k->good[i] = k->redo[i], k->redo[i] = 0;
             start_over(k);
         } else {
             if (any(k->redo)) fail(E_FLASH, c, k->block);
             k->want[k->block >> 5] &= ~(1u << (k->block & 31));
+            if (!all(k->fine)) k->left[k->block >> 5] |= 1u << (k->block & 31);
             k->on = 0;
             k->last = k->block;
             k->age = 2;
@@ -115,18 +123,20 @@ void care_done(u32 c, u32 tag, u32 err) {       // interrupt
         return;
     }
     if (tag & 1) {
-        if (err && k->blind & 2)                // any of them may be bad
+        if (err && k->blind)                    // any of them may be bad
             for (int i = 0; i < 4; i++) k->redo[i] |= k->good[i], k->good[i] = 0;
         k->full &= ~(1u << (k->wr & 1));
         k->wr++;
         for (int i = 0; i < 4; i++) box.pages += CHUNK * (u32)__builtin_popcount(k->good[i]);
-    } else if (err && !k->again) k->again = 1;  // once more, see care_error
-    else {
-        if (err && k->blind & 1) {
+    } else if (err) {                           // once more: only a read without an error makes a chunk good, for the DMA cannot always name every page that did not come
+        k->mute = k->named ? 0 : k->mute + 1;
+        if (k->mute > ROUNDS) {
             fail(E_DMA, c, k->block);
             for (int i = 0; i < 4; i++) k->good[i] = 0;
         }
-        k->again = 0;
+        k->again = 1;
+    } else {
+        k->again = k->mute = 0;
         k->full |= 1u << (k->rd & 1);
         k->rd++;
     }
@@ -134,7 +144,7 @@ void care_done(u32 c, u32 tag, u32 err) {       // interrupt
 }
 
 void care_blind(u32 c) {                        // interrupt: errors of this channel came faster than they could be told
-    care[c & (NCH - 1)].blind = 3;
+    care[c & (NCH - 1)].blind = 1;
 }
 
 void care_error(u32 c, u32 page, u32 code) {    // interrupt; the answer to the command comes later
@@ -149,7 +159,10 @@ void care_error(u32 c, u32 page, u32 code) {    // interrupt; the answer to the 
         }
         k->good[plane >> 5] &= ~bit;
     } else if (k->reading && k->again && chunk == k->rd) {      // the first time it counts for nothing, the chunk is read again
-        if (k->good[plane >> 5] & bit) flash_lost(c, page, code);
+        if (k->good[plane >> 5] & bit) {
+            flash_lost(c, page, code);
+            k->named = 1;
+        }
         k->good[plane >> 5] &= ~bit;
     }
 }
@@ -166,27 +179,38 @@ u32 care_zones(u32 c) {                         // zones done since the last que
     return z;
 }
 
-void care_want(u32 c, u32 block) {
-    u32 was = irq_off();
+void care_want(u32 c, u32 block, u32 host) {
+    u32 was = irq_off(), i = block >> 5 & 1, bit = 1u << (block & 31);
     care_t *k = &care[c & (NCH - 1)];
-    if (!(k->want[block >> 5 & 1] >> (block & 31) & 1)) {
-        k->want[block >> 5 & 1] |= 1u << (block & 31);
+    if (host) k->left[i] &= ~bit;
+    if (!(k->want[i] & bit) && (host || !(k->left[i] & bit || (k->age && k->last == block)))) {
+        k->want[i] |= bit;
         box.wishes++;
     }
     irq_back(was);
 }
 
-void care_poll(void) {
+u32 care_behind(void) {
+    u32 n = 0;
+    for (care_t *k = care; k < care + NCH; k++) if (!k->off) n += (u32)__builtin_popcount(k->want[0]) + (u32)__builtin_popcount(k->want[1]);
+    return n;
+}
+
+void care_poll(u32 new_step) {
     u32 n = 0, was, hot = 0;
     for (u32 s = 0; s < (SYS_CONF >> 4 & 15); s++) {
         if ((PIN_IN(s) >> 2 & 3) >= 2) hot |= 1u << s;
         else if (PIN_HEAT(s) != 0xE) PIN_HEAT(s) = 0xE;         // severe heat, CATTRIP, READY fallen
     }
     care_hot = hot;
+    if (ticks - left_t > LEFT_MS) {
+        left_t = ticks;
+        for (care_t *k = care; k < care + NCH; k++) k->left[0] = k->left[1] = 0;
+    }
     DMA(DMA_SHARE) = hot ? 0 : part;
     for (u32 c = 0; c < (DMA(DMA_SIZE) & 255) && c < NCH; c++) {
         was = irq_off();
-        if (care[c].age) care[c].age--;
+        if (new_step && care[c].age) care[c].age--;
         go_on(c);
         n += (u32)__builtin_popcount(care[c].want[0]) + (u32)__builtin_popcount(care[c].want[1]);
         irq_back(was);
@@ -207,10 +231,10 @@ void care_start(u32 word, u32 share) {
     turn++;
     for (care_t *k = care; k < care + NCH; k++) {
         k->rd = k->wr;                          // the buffers are read again
-        k->full = k->again = k->reading = k->writing = k->off = 0;
+        k->full = k->again = k->mute = k->reading = k->writing = k->off = 0;
     }
     running = 1;
-    care_poll();
+    care_poll(0);
 }
 
 void care_stop(void) {                          // nothing new starts; what is under way ends at once, because nobody else reads the flash now

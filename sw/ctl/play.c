@@ -121,7 +121,7 @@ void play_event(u32 w0) {
         }
         break;
     case 5:                                     // the engine has seen a page whose block wants to be written again
-        care_want((w1 >> 24 & 15) + ((from >> 4 & 31) == 8 ? 16 : 0), w1 >> 15 & 63);
+        care_want((w1 >> 24 & 15) + ((from >> 4 & 31) == 8 ? 16 : 0), w1 >> 15 & 63, 0);
         break;
     default:
         step_bad |= 8;
@@ -129,20 +129,23 @@ void play_event(u32 w0) {
     }
 }
 
-// Lengths, tokens and request tables after a good step. A half has its requests in places u = rho q + tau; T = {u[8:5], die, u[4:2], half, u[1:0]}.
-static u32 place(u32 u, u32 half) { return (u >> 5 & 15) << 7 | (SYS_CONF >> 20 & 1) << 6 | (u >> 2 & 7) << 3 | half << 2 | (u & 3); }
+// Lengths, tokens and request tables after a good step. A half has its requests in places u = rho q + tau; on the chip T = {u[8:5], die, u[4:2], half, u[1:0]}.
+static u32 place(u32 u, u32 half) {
+    u32 s = t.shape, low = s & 7, tile = s >> 4 & 7, at_tile = low + (s >> 3 & 1), at_die = at_tile + tile;
+    return (u & ~(~0u << low)) | half << low | (u >> low & ~(~0u << tile)) << at_tile | (s >> 7 & SYS_CONF >> 20 & 1) << at_die | u >> (low + tile) << (at_die + (s >> 7 & 1));
+}
 static void node_write(u32 half, u32 offset, u32 value) {       // to the attention tiles of a half and all vector tiles of this die
     TX(0) = value;
-    TX_YM = (half ? 0xF00u : 0x01Eu) | 0x40u;
+    TX_XM = t.holders[half] & 0x3FF;
+    TX_YM = t.holders[half] >> 10;
     TX_SEND = K_REG << 28 | 1u << 18 | offset >> 2;
 }
 static void requests(u32 start) {
     u32 q = t.tokens >> 16 & 31;
-    TX_XM = 0x1FE;
     TX_EXTRA(0) = 15u << 10 | 6u << 4;
     TX_EXTRA(1) = 0;
-    for (u32 h = 0; h < 2; h++)
-        for (u32 rho = 0; rho < 64; rho++) {
+    for (u32 h = 0; h <= (t.shape >> 15 & 1); h++)
+        for (u32 rho = 0; rho < (t.shape >> 8 & 127); rho++) {
             request_t *r = &req[h][rho];
             u32 o = 0x400 + 0x400 * h + 16 * rho;
             if (start) {
@@ -165,9 +168,18 @@ static void requests(u32 start) {
         }
     if (!start && t.numbers) {                  // whole lines: nothing has to be read before
         volatile u32 *to = (volatile u32 *)t.numbers;
-        for (u32 i = 0; i < 2048; i++) to[i] = token[i] & 0xFFFFF;
+        for (u32 i = 0; i < t.n_numbers; i++) to[i] = token[i] & 0xFFFFF;
         WIN_SYNC = 1;
     }
+}
+
+// The windows at the end of the steps may be too few for what the flash wants, or too short: page 0 of a block needs an erase and a program in one piece, 3.1 ms.
+// Then the next step waits, the only way in which this program costs speed.
+static void pause(void) {
+    if (!t.pause || care_behind() <= t.may_wait) return;
+    for (u32 s = 0; s < 2; s++) if (!(care_hot >> s & 1)) DMA(DMA_WINDOW + 4 * s) = t.pause;
+    care_poll(0);
+    while ((DMA(DMA_WINDOW) > t.lead || DMA(DMA_WINDOW + 4) > t.lead) && care_behind() > t.may_wait && !box.stop) feed();         // the work is done by the interrupts of the DMA
 }
 
 static u32 one_step(u32 n) {
@@ -178,7 +190,7 @@ static u32 one_step(u32 n) {
     n_quiet = (n + 1) * (t.quiet >> 16);
     if (with_care) {                            // the step may have come sooner than the table thought
         for (u32 s = 0; s < 2; s++) if (DMA(DMA_WINDOW + 4 * s) > t.lead) DMA(DMA_WINDOW + 4 * s) = t.lead;
-        care_poll();
+        care_poll(1);
     }
     phase = with_care && t.quiet >> 16 ? TO_QUIET : TO_END;
     watch(phase == TO_QUIET ? t.quiet : t.end, phase == TO_QUIET ? n_quiet : n_end);
@@ -234,11 +246,23 @@ u32 play(u32 table, u32 steps, u32 care) {
         fail(E_TABLE, table, t.magic);
         return E_TABLE;
     }
+    if (!t.shape) {
+        t.shape = SHAPE_CHIP;
+        t.holders[0] = 0x05Eu << 10 | 0x1FE;    // rows 1 to 4 and 6
+        t.holders[1] = 0xF40u << 10 | 0x1FE;    // rows 8 to 11 and 6
+        t.n_numbers = 2048;
+    } else if (t.n_numbers > 2048 || (t.shape >> 8 & 127) > 64) {
+        fail(E_TABLE, table, t.shape);
+        return E_TABLE;
+    }
     box.state = B_PLAYS;
     box.stop = 0;
     box.step = 0;
     with_care = care & 1;
-    if (with_care) care_start(t.care, t.share);
+    if (with_care) {
+        care_start(t.care, t.share);
+        flash_poll();                           // what the links have counted before this play is not the fault of its first step
+    }
     PKT_WATCH = 0;
     COUNTER(t.end & 63) = 0;                    // the steps begin at 0; the counters of the other nodes are set by the list `setup`
     if (t.quiet) COUNTER(t.quiet & 63) = 0;
@@ -246,6 +270,7 @@ u32 play(u32 table, u32 steps, u32 care) {
     play_raw(at + 128 * t.setup, t.setup_n);
     if (t.tokens) requests(1);
     for (u32 done = 0; !r && !box.stop && (!steps || done < steps);) {
+        if (with_care && done) pause();
         r = one_step(box.step);
         box.step++;
         if (r) break;

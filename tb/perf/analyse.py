@@ -60,7 +60,7 @@ def run(work, shape, skip, checked=0):
         flash=dict(beats_gbs=round(d("beats") * 64 / span, 2), page_late=share(d("late")), beat_held=share(d("held")), senses=round(d("senses")), pages=round(d("beats") / 64),
                    refresh=round(d("refresh")), corrected=round(d("fixed")), lost=round(d("uecc"))),
         tile_a=share(d("live")), tile_b=share(d("back")), most_rows=head["end"]["m_rows"], sums=round(d("sums")), checked=checked, link=head["link"], cycles=head["end"]["cycles"],
-        cycles_per_s=head["cycles_per_s"])
+        cycles_per_s=head["cycles_per_s"], cycles_per_cpu_s=head["cycles_per_cpu_s"])
     return out
 
 

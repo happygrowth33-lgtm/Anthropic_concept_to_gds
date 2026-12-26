@@ -6,7 +6,7 @@
 // memories is lost (vdd_ok), it is held, too, the lock H_CTL[3] closes, and it starts from the ROM when the supply is back.
 //
 // H_CTL: [0] run, [1] do not start an image, [2] write 1: start again, [3] the program may write registers of the channels: without it, it can only
-//   read them, so no wild program can reset a channel or erase a block
+//   read them, so no wild program can reset a channel or erase a block. When the host takes it back, one write may still be on its way
 // H_STS: [0] runs, [1] the watchdog has bitten since the start, [3:2] why it was started last: 0 by the reset or H_CTL[0], 1 H_CTL[2], 2 watchdog,
 //   3 program; [4] a sensor is silent, [5] the program asks for CATTRIP, [6] the image in use has confirmed itself, [11:8] starts without a
 //   confirmation, [15:12] starts by the watchdog, [23:16] what the program says about itself, [27:24] straps as they were taken over
@@ -93,13 +93,14 @@ module hbf_mcu_mid
     localparam logic [15:0] HEAT_KEY = 16'h4845;
 
     // ------------------------------------------------------------ resets: those of the always-on part
-    logic rst_n, held, kept_n, kept;                    // kept: vdd_ok as a level, one cycle earlier than kept_n: so the core stops in the same cycle
+    logic rst_n, s_por_n, held, kept_n, kept;           // kept: vdd_ok as a level, one cycle earlier than kept_n: so the core stops in the same cycle
     assign rst_n = a_all[0].aon_rst_n;
+    hbf_sync_rst u_por  (.clk, .arst_n(por_n),  .srst_n(1'b1), .rst_n(s_por_n));
     hbf_sync_rst u_dip  (.clk, .arst_n(vdd_ok), .srst_n(1'b1), .rst_n(held));       // as in hbf_die_aon: no dip is too short; low for three cycles at least
-    hbf_sync     u_kept (.clk, .rst_n(por_n), .d(held), .q(kept));
-    always_ff @(posedge clk or negedge por_n)
-        if (!por_n) kept_n <= 1'b0;
-        else        kept_n <= kept;
+    hbf_sync     u_kept (.clk, .rst_n(s_por_n), .d(held), .q(kept));
+    always_ff @(posedge clk or negedge s_por_n)
+        if (!s_por_n) kept_n <= 1'b0;
+        else          kept_n <= kept;
 
     // ------------------------------------------------------------ channels: position on a side -> number
     logic [NCH-1:0]     on, up, dn, run, fatal, stopped, tables, trip, light, shut;
@@ -199,7 +200,9 @@ module hbf_mcu_mid
     // The request is copied, so an access goes on to its end if the core is reset in the middle: `gone` then throws the answer away.
     typedef enum logic [1:0] {R_IDLE, R_OWN, R_LINK, R_DONE} st_t;
     st_t                st;
-    logic               we, whole, gone, l_done, l_late, l_err, l_valid, deny;
+    logic               we, whole, gone, l_done, l_late, l_err, l_valid;
+    logic               deny;                           // a write to a channel that is not allowed. Decided once, at the beginning: a write that is on
+                                                        // its way goes on to its end when the host closes the lock, for a frame must not be cut off
     logic [23:0]        at;
     logic [31:0]        l_q, own, acc_a;
     logic [NCH-1:0]     c_irq, c_irq_q, rose, mask, moved, run_q, fatal_q, owes;
@@ -209,7 +212,6 @@ module hbf_mcu_mid
     logic [4:0]         bad_ch;
     logic [15:0]        n_bad;
     logic               fw_seen;
-    assign deny    = we && !(open && whole);            // a write to a channel that is not allowed
     assign l_valid = st == R_LINK && !deny;
     assign a       = at[11:0];
     assign wr      = st == R_OWN && we && whole && at[23:12] == '0;
@@ -220,13 +222,14 @@ module hbf_mcu_mid
     assign reg_ready = st == R_DONE && !gone;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            st <= R_IDLE; gone <= 1'b0; we <= 1'b0;
+            st <= R_IDLE; gone <= 1'b0; we <= 1'b0; deny <= 1'b0;
         end else begin
             gone <= st != R_IDLE && (gone || !reg_valid);
             case (st)
                 R_IDLE: if (reg_valid) begin
-                    st <= reg_addr[23:22] == 2'b01 ? R_LINK : R_OWN;
-                    we <= reg_write;
+                    st   <= reg_addr[23:22] == 2'b01 ? R_LINK : R_OWN;
+                    we   <= reg_write;
+                    deny <= reg_write && !(open && &reg_strb);
                 end
                 R_OWN:   st <= R_DONE;
                 R_LINK:  if (l_done || deny) st <= R_DONE;

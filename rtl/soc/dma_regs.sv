@@ -70,7 +70,7 @@ module dma_regs #(
     always_ff @(posedge clk) {s1_hole, s1_a, s1_d} <= {reg_addr[19:7] != '0 || reg_write, reg_addr[6:2], reg_wdata};
 
     // ------------------------------------------------------------ commands
-    logic [75:0]            cmd;
+    logic [75:0]            cmd, field;            // the command that the channels see; the fields as the program writes them
     logic [NC-1:0]          room, refused, waits, go;
     logic [NC-1:0][DQ_LG:0] open_n, wait_n;     // commands that the program has not heard of; that the DMA has not answered
     logic                   cmd_free;
@@ -96,15 +96,17 @@ module dma_regs #(
                 waits[c]  <= wait_n[c] != '0;
             end
         end
-    // The fields of a command may only change while no channel still has to take it.
-    always_ff @(posedge clk)
-        if (s1_we && cmd_free)
+    // A command may not change while a channel still has to take it: the fields for the next one wait in `field`, and GO is refused until then.
+    always_ff @(posedge clk) begin
+        if (w_go && cmd_free) cmd <= field;
+        if (s1_we)
             unique case (s1_a)
-                5'h05:   {cmd[67], cmd[66], cmd[65], cmd[64:43], cmd[42:41]} <= {s1_d[26:24], s1_d[21:0], s1_d[23:22]};
-                5'h06:   cmd[40:16]               <= s1_d[24:0];
-                5'h07:   {cmd[75:68], cmd[15:0]}  <= s1_d[23:0];
+                5'h05:   {field[67], field[66], field[65], field[64:43], field[42:41]} <= {s1_d[26:24], s1_d[21:0], s1_d[23:22]};
+                5'h06:   field[40:16]               <= s1_d[24:0];
+                5'h07:   {field[75:68], field[15:0]} <= s1_d[23:0];
                 default: ;
             endcase
+    end
 
     // ------------------------------------------------------------ answers: a place for each open command; a pointer walks over the channels
     logic [NC-1:0][11:0]            dn_q;
@@ -245,9 +247,9 @@ module dma_regs #(
                 5'h02:   reg_rdata <= 32'(irq_en);
                 5'h03:   reg_rdata <= 32'(state);
                 5'h04:   reg_rdata <= 32'(share);
-                5'h05:   reg_rdata <= {5'd0, cmd[67:65], cmd[42:41], cmd[64:43]};
-                5'h06:   reg_rdata <= {7'd0, cmd[40:16]};
-                5'h07:   reg_rdata <= {8'd0, cmd[75:68], cmd[15:0]};
+                5'h05:   reg_rdata <= {5'd0, field[67:65], field[42:41], field[64:43]};
+                5'h06:   reg_rdata <= {7'd0, field[40:16]};
+                5'h07:   reg_rdata <= {8'd0, field[75:68], field[15:0]};
                 5'h08:   reg_rdata <= cmd_free ? 32'(room) : '0;
                 5'h09:   reg_rdata <= 32'(refused);
                 5'h0A:   reg_rdata <= 32'(waits);

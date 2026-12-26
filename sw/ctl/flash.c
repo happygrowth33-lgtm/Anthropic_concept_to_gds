@@ -102,10 +102,12 @@ void flash_poll(void) {
             if (!n) continue;
             if (n & 0xFFFF) {
                 u32 p = LINK(c, 0x4004 + 16 * k);
-                step_bad |= 1;
-                flash_miss(c, (p & 0x3FFFFF) | k << 22, p >> 28);
+                if (!care_moves(c, p >> 15 & 63)) {         // the care reads its block itself, the link counts that too; what the experts missed their adapter has told
+                    step_bad |= 1;
+                    flash_miss(c, (p & 0x3FFFFF) | k << 22, p >> 28);
+                }
             }
-            if (n >> 16) care_want(c, LINK(c, 0x4008 + 16 * k) >> 15 & 63);
+            if (n >> 16) care_want(c, LINK(c, 0x4008 + 16 * k) >> 15 & 63, 0);
             LINK(c, 0x4000 + 16 * k) = 0;
         }
     }

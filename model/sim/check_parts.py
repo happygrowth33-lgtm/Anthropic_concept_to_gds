@@ -128,9 +128,13 @@ def engine():
             add("expert engine", "engine_speed", f"{name}: {a}", r[a], statistics.mean(g[b] for g in got), "GB/s" if a == "hbm_gbs" else "MB" if a == "most_ring_mb" else "of the time" if "tile" in a else "of the weights")
 
 
-if __name__ == "__main__":
+def everything():
     channels(), with_controller(), port(), link(), engine()
-    for r in OUT:
+    return OUT
+
+
+if __name__ == "__main__":
+    for r in everything():
         print(f"{r['part'][:30]:30s} {r['source'][:34]:34s} {r['what'][:86]:86s} {r['measured']:9.3f} {r['simulated']:9.3f} {100 * r['off']:+7.1f} % {r['unit']}")
     for p in dict.fromkeys(r["part"] for r in OUT):
         e = sorted(abs(r["off"]) for r in OUT if r["part"] == p and r["unit"] in ("GB/s", "us"))

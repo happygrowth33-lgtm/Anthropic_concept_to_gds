@@ -5,7 +5,7 @@ import cocotb
 from cocotb.triggers import ClockCycles, Timer, ValueChange
 
 ID, SIZE, IRQ, STATE, SHARE, PAGE, WORD, TAG, GO, REFUSED, BUSY, DONE, ERR_PAGE, ERR_CODE, LOST, WIN = 0, 4, 8, 0xC, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34, 0x38, 0x40
-T_PROG, T_ERASE, T_READ, OPEN, LO, HI = 0x50, 0x54, 0x58, 0x5C, 0x60, 0x64
+T_PROG, T_ERASE, T_READ, OPEN, LO, HI, ERASES = 0x50, 0x54, 0x58, 0x5C, 0x60, 0x64, 0x68
 DQ = 4
 
 
@@ -62,8 +62,9 @@ async def registers(dut):
     for a in (IRQ, STATE, SHARE, REFUSED, BUSY, DONE, ERR_PAGE, ERR_CODE, LOST, WIN, WIN + 4): assert await b.rd(a) == 0, hex(a)
     assert await b.rd(GO) == (1 << nc) - 1
     assert int(dut.cfg_lo.value) == 0 and int(dut.cfg_hi.value) == 0, "after a reset a copy may touch no word"
-    width = {IRQ: 5, SHARE: 8, PAGE: 27, WORD: 25, TAG: 24, T_PROG: 16, T_ERASE: 16, T_READ: 16, OPEN: 8, LO: 25, HI: 25}
-    pins = {SHARE: dut.share, T_PROG: dut.cfg_t_prog, T_ERASE: dut.cfg_t_erase, T_READ: dut.cfg_t_read, OPEN: dut.cfg_open, LO: dut.cfg_lo, HI: dut.cfg_hi}
+    width = {IRQ: 5, SHARE: 8, PAGE: 27, WORD: 25, TAG: 24, T_PROG: 16, T_ERASE: 16, T_READ: 16, OPEN: 8, LO: 25, HI: 25, ERASES: 8}
+    pins = {SHARE: dut.share, T_PROG: dut.cfg_t_prog, T_ERASE: dut.cfg_t_erase, T_READ: dut.cfg_t_read, OPEN: dut.cfg_open, LO: dut.cfg_lo, HI: dut.cfg_hi, ERASES: dut.cfg_erases}
+    assert (await b.rd(T_PROG), await b.rd(T_ERASE), await b.rd(OPEN), await b.rd(ERASES)) == (1220, 46875, 64, 16)
     val = {}
     for _ in range(150):
         a = b.r.choice(list(width))
@@ -74,7 +75,7 @@ async def registers(dut):
         for k in b.r.sample(list(val), min(2, len(val))): assert await b.rd(k) == val[k], (hex(k), hex(val[k]))
         for k in pins:
             if k in val: assert int(pins[k].value) == val[k], hex(k)
-    for a in (0x3C, 0x48, 0x4C, 0x68, 0x7C, 0x80, 0x100, 0x1000, 0xFFFFC, 0x80 | ID, 0x80 | WIN):
+    for a in (0x3C, 0x48, 0x4C, 0x6C, 0x7C, 0x80, 0x100, 0x1000, 0xFFFFC, 0x80 | ID, 0x80 | WIN):
         await b.wr(a, 0xFFFFFFFF)
         assert await b.rd(a) == 0, hex(a)
     assert int(dut.win_open.value) == 0

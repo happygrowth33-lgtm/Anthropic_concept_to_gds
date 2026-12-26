@@ -27,7 +27,7 @@ mesh_node   clk, rst_ni (from anywhere), rst_no (released in step with clk, for 
             mi_valid, mi_ready, mi_d  a word into the memory plane;  mo_valid, mo_d  a word out of it, cannot be stopped;  si_*, so_*  second plane
             m_lo_{clk,v,cr,d}[4], m_li_*[4], s_lo_*, s_li_*   links;  a side without a neighbour: li_clk = 0, li_* = 0
             start[8], stat[8]   start value and state of the links (0 to 3 memory plane);  cnt_sent, cnt_blocked [plane][port], 32 bits each
-mesh_end    clk, rst_ni, rst_no;  i_valid, i_ready, i_d;  o_valid, o_d  cannot be stopped;  lo_*, li_*, start, stat  one link of one plane
+mesh_end    clk, rst_ni, rst_no;  i_valid, i_ready, i_d;  o_valid, o_ready, o_d  (o_ready = 1 for a unit that has a place for every word; the bridge may wait);  lo_*, li_*, start, stat  one link of one plane
 ss_port     t_valid, t_ready, t_d  to the neighbour;  a_valid, a_h  a word arrives, with its header;  r_valid, r_pop, r_d  head of the queue, one cycle later at the earliest
 gray_port   the same without `start`
 beat_pack   i_valid, i_ready, i_d, i_s;  o_valid, o_ready, o_first, o_d, o_s        beat_unpack   i_valid, i_first, i_d, i_s;  o_valid, o_d, o_s
@@ -89,6 +89,19 @@ Constraints: `flow/soc_links.tcl`, the same for a port, a plane and a node.
 
 **Layout trial** (`flow/soc_trial.mk`): one `ss_port` with words of 132 bits (64 of data) at the end of 1.075 mm of wire, 270 wires 0.23 um apart, as many per um as at the side of a real tile, 9 repeaters in each. Two of these tiles, one turned by 180 degrees, are the longest link between two routers. `flow/soc_link_sta.sh` extracts the wires, joins the netlists and the wires of both tiles (`flow/soc_link_pair.py`) and checks all wires with a clock of its own for each tile at the typical, the slow and the fast corner.
 
+Placed and with clock trees, before the detailed routing, wires estimated by the kit's values (M; ps; all 134 wires each way checked, 1,696 registers and gates behind them):
+
+| Corner | Set-up left: data | valid bit | credit | Hold left | Queue to own clock, of 1,200 | Start of the ring, of 200 |
+|---|---|---|---|---|---|---|
+| typical, 0.70 V, 25 C | 477 to 523 | 192 | 378 | 302 to 415 | 769 | 110 |
+| slow, 0.63 V, 100 C | 515 to 582 | 47 | 379 | 234 to 400 | 553 | 59 |
+| fast, 0.77 V, 0 C | 465 to 501 | 257 | 390 | 339 to 424 | 883 | 136 |
+
+- **The valid bit is the slowest wire**: it opens the clock gates of the queue, so behind the last repeater it still needs 242 ps with the set-up time of the gate (typical), a data bit 60. If the full width needs more, there is a way without any wide line behind the
+  valid bit: the place that comes next is written in every cycle, and the valid bit only moves the pointer on. It costs a 13th place in the queue, because the place that comes next must be free, and the clock power of one word per link while nothing comes. Not built.
+- A falling edge takes 5 ps longer than a rising one in every repeater, 97 ps on the whole way; the clock is sent as a rising edge. Most of the difference between the wires is this. Repeaters that invert would take it away.
+- **Two bits per wire and cycle** (both edges of the clock, half the wires; not built): of the 1,000 ps of a bit 221 (typical) to 251 ps (slow) are lost over all data wires together, so of 500 ps about 250 would be left, 125 on each side, for jitter and noise.
+
 ## 7. Numbers
 ASAP7, typical corner (0.70 V, 25 C) unless said otherwise. The needs come from `soc.md`, sections 5.1 and 15 (clock 1 GHz, aim 1.15 GHz = 870 ps).
 
@@ -98,6 +111,20 @@ ASAP7, typical corner (0.70 V, 25 C) unless said otherwise. The needs come from 
 | Slowest path in it, register to register, no wires | 870 ps | **574 ps** | `flow/synth_sta.sh mesh_plane asap7 1000_W2116_cg` |
 | Way from queue and ring into the own clock | 1,200 ps | met | same |
 | Bit that starts the ring | 200 ps | 88 ps with set-up | same |
+| **One link**, words per cycle, worst of 20 phases, wires of 0 to 1,500 ps each way | 1.0 | **1.0000** at every length | `python tb/soc/mesh/run.py link mode=rate delay=<ps>` |
+| How far the phase may move while words flow, worst of 50 start phases | 1,760 ps | **1,769 ps** one way, **1,765 ps** the other | `.. link mode=limit phases=50 step=4` |
+| Words lost, doubled or changed: 5 x 200,000 cycles, phase moving, jitter 20 ps, duty cycle 30 ps, wires 300 ps apart | 0 | 0 | `.. link mode=flow cycles=200000 seeds=1-5` |
+| Start: resets and clocks in any order, 900 starts | all | all | `.. link mode=reset runs=300 seeds=1-3` |
+| **Mesh of 3 x 3 tiles**, every node on its own clock, phases moving by 1,760 ps, random words of all kinds in both planes, bridge that says no: 5 x 100,000 cycles | 0 faults | 1,463,103 words, 2,419,767 copies, **0 faults** | `.. mesh Y_MID=1 TURN_N=1 TURN_S=1 nx=3 ny=3 wests=2 cycles=100000 seeds=1-5` |
+| Words that wait for each other in a circle: all 38,706 allowed words with one target, 837 links | 0 | 0 circles | `python tb/soc/mesh/check_ref.py` |
+| Bits that cross between two clocks without a synchroniser or a rule | 0 | 0; 5 of 5 planted ones found | `python tb/soc/mesh/crossings.py`, `.. mutate.py crossings` |
+| **One memory port to a block of 4 x 4 tiles**, 2,048 bits, wires 500 and 300 ps | 200 GB/s | **256 GB/s** | `python tb/soc/mesh/rates.py <file> width2048` |
+| **All 16 ports of a half at once**, 200 GB/s offered by each, to any of its 32 tiles | 200 GB/s | **200.0 GB/s**, the slowest port too | same |
+| the same, everything that goes | | 203.9 GB/s a port as a mean, 149.2 the slowest | same |
+| the same at 1,024 bits, at 512 bits | 200 GB/s | 102.0 and 74.6; 51.0 and 37.3 | `.. width1024`, `.. width512` |
+| Mesh of 8 x 13 nodes at full load against the same mesh on one clock: 32 memory ports, any tile of their half | 97 % | 99.2 % (25.8 words per cycle) | `.. rates.py <file> load` |
+| the same, 64 tiles to any other tile | 97 % | 98.7 % | same |
+| the same, all nodes, any set of columns and rows (one run, few words with many copies) | 97 % | **95.9 %**; without wires 100.5 % | same |
 
 Area by width of the data, C from that run (equal slices of 128 bits: 4,130 um2 each, and 3,572 um2 that do not depend on the width), one plane and node at 60 %: 512 bits 0.033 mm2, 1,024 bits 0.061, 2,048 bits 0.116, 4,096 bits 0.226. The four ports are 88 % of it, mostly the queues of 12 words.
 

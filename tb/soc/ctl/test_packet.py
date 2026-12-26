@@ -143,6 +143,7 @@ async def full(dut):
         for k in range(room):
             s = await p.run([("sw", XM, xm), ("sw", YM, ym), ("lw", STATE, 0), ("sw", SEND, 3 << 28 | q)])
             assert s[2][0] >> q & 1 and s[3][1] == 0, (n, q, k, s)
+        await b.until(lambda: not int(dut.si_valid.value), 500, 3)
         seen = len(b.out)
         assert not (await p.rd(STATE)) >> q & 1, "state: no place"
         assert (await p.rd(PLACES + 4 * x + 64 * y)) >> 8 * q & 0xFF == 0
@@ -157,6 +158,8 @@ async def full(dut):
             await p.run([("sw", XM, 1 << x | 1 << z[0]), ("sw", YM, 1 << y | 1 << z[1])])
             assert not (await p.rd(STATE)) >> q & 1
             assert (await p.run([("sw", XM, 1 << z[0]), ("sw", YM, 1 << z[1]), ("sw", SEND, 3 << 28 | q)]))[2][1] == 0
+        await b.until(lambda: not int(dut.si_valid.value), 500, 3)
+        await b.cycles(3)
         assert len(b.out) == seen + bool(near)
         # interrupt 0: the queue that waits has its places
         await p.run([("sw", XM, xm), ("sw", YM, ym), ("sw", ROOMQ, q)])
@@ -280,6 +283,7 @@ async def nodes(dut):
     p = Puppet(b)
     for die in (1, 0):
         await p.start(die=die)
+        dut.si_p.value = b.r.choice([256, 60, 10])
         m = PacketMap(die)
         lat = []
         for _ in range(150):
@@ -318,7 +322,33 @@ async def nodes(dut):
     dut._log.info(f"NUMBER node register: load {min(lat)} to {max(lat)} cycles of 2 ns with 30 to 120 cycles on the way")
 
 
+@cocotb.test()
+async def late_answers(dut):
+    """A node answers a load long after the program has given it up, while stores and loads of other nodes wait for a slow mesh: what they carry and what they bring must not change."""
+    b = Bench(dut)
+    p = Puppet(b)
+    await p.start()
+    b.lat = (5, 30)
+    base, tag = NODE | b.die << 29, 0
+    b.mute = {(3, 2)}
+    for turn in range(3):
+        dut.si_p.value = 256
+        assert (await p.do("lw", base | 3 << 25 | 2 << 20))[1] == 5
+        tag = [q for _, q in b.out if q.kind == 4 and q.a("op") == 0][-1].a("tag")
+        dut.si_p.value = b.r.choice([8, 20, 60])
+        for k in range(12):
+            x, y = b.r.choice(TILES[8:])
+            a, v = base | x << 25 | y << 20 | 4 * b.r.randrange(1, 64), b.r.getrandbits(32)
+            for _ in range(3): b.send(Pkt("REG", addr=put(ADDR["REG"], offset=0, op=2, tag=tag), data=b.r.getrandbits(32), **b.me()), b.r.randrange(1, 60))
+            await p.do("sw", a, v)
+            r, e, _ = await p.do("lw", a)
+            assert e == 0 and r == v, f"store of {v:08x}, then a load of the same register brings {r:08x}, fault {e}: turn {turn}.{k}"
+        await idle(b)
+    b.check()
+
+
 async def stress(b, dut, n, mix, die, name):
+    await Timer(1, "ns")                                        # p_... have their values only after the first instant
     m = PacketMap(die, strap=0, wd=int(dut.p_wd.value))
     text = packet_map.program(b.r.getrandbits(32), n, die, RAM + 0x1D800, mix)
     image, sym = asm(name, text, RAM)
@@ -473,3 +503,23 @@ async def silent_mesh(dut):
     assert not any(x[1] for x in r) and r[2][0] == 3
     await idle(b)
     b.check()
+    # loads that are given up while their request still stands at the socket: it does not change (assertion a_hold), and its answer is taken for nothing else
+    line = lambda k: HBM + 0x1000 * k + 0x240                               # all of them use the same one of the 16 lines
+    value = lambda a: int.from_bytes(b.hbm.read(0, 0, (a - HBM) // 64, 64)[a & 63:][:4], "little")
+    await p.wr(WINDOW, 0)
+    for first in ("window", "node", "take", "node", "window"):
+        dut.si_p.value = 0
+        c = {"window": [("lw", line(1), 0), ("lw", line(2), 0)], "node": [("lw", NODE | 5 << 25 | 6 << 20 | 0x80, 0), ("lw", NODE | 5 << 25 | 6 << 20 | 0x84, 0)], "take": [("sw", TAKE, line(3)), ("lw", line(4) + 4, 0)]}[first]
+        r = await p.run(c, 10 ** 7)
+        assert [x[1] for x in r] == [7 if op == "sw" else 5 for op, _, _ in c] and all(x[2] < lim + 60 for x in r), (first, r)
+        dut.si_p.value = 256
+        if b.r.random() < 0.5: await idle(b)
+        for k in (2, 1, 4, 3, 5):
+            v, e, _ = await p.do("lw", line(k))
+            assert e == 0 and v == value(line(k)), f"after {first} without a network: line {k} brings {v:08x}, fault {e}, expected {value(line(k)):08x}"
+        for o in (0x84, 0x80, 0x40):
+            v, e, _ = await p.do("lw", NODE | 6 << 25 | 6 << 20 | o)
+            assert e == 0 and v == (0x5EED0000 ^ o // 4 * 0x10001 ^ 6 << 24 ^ 6 << 16), (first, hex(o), hex(v), e)
+        await idle(b)
+        await p.wr(ERR, 0xFFFFFFFF)
+        b.check()

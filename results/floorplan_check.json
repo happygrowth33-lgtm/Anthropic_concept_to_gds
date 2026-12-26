@@ -517,12 +517,12 @@
    "violations": [
     "415 slow edges",
     "2 loads too large",
-    "no room for its wires"
+    "short of room for its wires (131.8 tracks)"
    ],
    "remarks": [],
    "fits": [
     "open",
-    "no room for its wires"
+    "short of room for its wires"
    ]
   },
   {
@@ -1847,12 +1847,12 @@
    },
    "misses_clock": [],
    "violations": [
-    "no room for its wires"
+    "short of room for its wires (40.7 tracks)"
    ],
    "remarks": [],
    "fits": [
     "open",
-    "no room for its wires"
+    "short of room for its wires"
    ]
   },
   {
@@ -2134,14 +2134,14 @@
    },
    "misses_clock": [],
    "violations": [
-    "probably no room for its wires"
+    "short of room for its wires (674.9 tracks)"
    ],
    "remarks": [
     "npu_strip was joined with an older outline of npu_edge_a: 889 of 13,119 pins have moved since, up to 0.096 um"
    ],
    "fits": [
     "open",
-    "probably no room for its wires"
+    "short of room for its wires"
    ]
   },
   {
@@ -2212,7 +2212,7 @@
    "violations": [
     "35 slow edges",
     "2 loads too large",
-    "no room for its wires"
+    "short of room for its wires (477.3 tracks)"
    ],
    "remarks": [],
    "inside": {
@@ -2223,7 +2223,7 @@
    },
    "fits": [
     "open",
-    "no room for its wires"
+    "short of room for its wires"
    ]
   },
   {
@@ -2293,12 +2293,12 @@
    "misses_clock": [],
    "violations": [
     "17 slow edges",
-    "no room for its wires"
+    "short of room for its wires (2.5 tracks)"
    ],
    "remarks": [],
    "fits": [
     "open",
-    "no room for its wires"
+    "short of room for its wires"
    ]
   },
   {
@@ -2360,8 +2360,8 @@
     "npu_strip was joined with an older outline of npu_spine: 42 of 46 pins have moved since, up to 0.120 um"
    ],
    "fits": [
-    "yes",
-    ""
+    "open",
+    "its pins move with the repaired joints"
    ]
   },
   {
@@ -2523,40 +2523,37 @@
    "mm2": 0.0084,
    "difference": null,
    "full_percent": 50.4,
-   "stage": "clock tree",
+   "stage": "routed",
    "slack": {
-    "wires": "wires estimated, before the routing",
+    "wires": "finished wires",
     "setup_ps": [
-     200.1,
-     -211.5,
-     414.9
+     198.3,
+     -208.3,
+     415.8
     ],
     "hold_ps": [
-     27.5,
-     42.6,
-     17.3
+     18.7,
+     35.4,
+     10.1
     ],
     "setup_pins_ps": [
-     347.2,
-     null,
-     null
+     374.6,
+     172.7,
+     484.4
     ],
     "setup_all_ps": [
-     60.7,
-     -211.5,
-     80.7
+     43.0,
+     -208.3,
+     63.4
     ],
     "mhz": [
-     1250.0,
-     825.0,
-     1709.0
+     1247.0,
+     828.0,
+     1712.0
     ]
    },
    "misses_clock": [],
-   "violations": [
-    "116 slow edges",
-    "1 load too large"
-   ],
+   "violations": [],
    "remarks": [],
    "fits": [
     "yes",
@@ -3433,14 +3430,14 @@
   {
    "id": "dma",
    "die": "compute",
-   "name": "DMA with channel memory",
+   "name": "DMA with the write path, and the store of the down results",
    "part": "one below every strip, at its HBM ports",
    "count": 32,
-   "cells_mm2": 0.0201,
-   "source": "33 memories with 20.8 KiB 0.0124 mm2 (sizes of flow/ram_macro.py); cells 0.0077 mm2 as planned in soc.md, section 16, their synthesis is still to come",
-   "needs_mm2": 0.0309,
-   "place_mm2": 0.039,
-   "full_percent": 51.6,
+   "cells_mm2": 0.039,
+   "source": "memories in the sizes of flow/ram_macro.py: 33 of the DMA with 20.8 KiB 0.0124 mm2, 32 of the store with 32 KiB 0.0189 mm2 (soc.md, section 11.2; not built yet); cells of both 0.0077 mm2 as planned in soc.md, section 16, their synthesis is still to come",
+   "needs_mm2": 0.06,
+   "place_mm2": 0.0715,
+   "full_percent": 54.6,
    "kb": null
   },
   {
@@ -3605,9 +3602,9 @@
    "blocks": [
     "npu_act_seg"
    ],
-   "short": "no room for its wires",
-   "what": "No room for its wires: 104 % of the upright tracks.",
-   "means": "In the upper four segments of a strip 2,048 of the wires that only pass through carry nothing: npu_edge_a ties them to 0 (rtl/npu/npu_edge_a.sv, lines 69 and 70). Without them these four would be about 64 % full. The lower four need both directions. Making them wider is not enough: a strip can have at most 768 \u00b5m instead of 650 between the HBM ports and the middle of the die, that is 70 %; the fullest finished block has 47 %. So wires have to leave the segments. Metal 9 carries only supply there, but for it the same rule is open as for the mesh (last line)."
+   "short": "room for its wires is open",
+   "what": "Whether its wires find room is open: it would be the fullest block so far.",
+   "means": "The second router of the tool finds a way for practically all of them, the one of the flow does not; one run of the detailed router settles it (docs/handover/waiting.md). Should it need relief: in the upper four segments of a strip 2,048 of the 4,917 wires that only pass through carry nothing, npu_edge_a ties them to 0 (rtl/npu/npu_edge_a.sv, lines 69 and 70); the lower four need both directions. A strip can become at most 768 \u00b5m wide instead of 650, more is not there between the HBM ports and the middle of the die."
   },
   {
    "blocks": [
@@ -3616,9 +3613,9 @@
     "npu_edge_a",
     "hbf_dat"
    ],
-   "short": "its memories have to move",
-   "what": "No room for their wires, or probably none, between their memories.",
-   "means": "New places of the memories, or more height. A strip can grow downwards a little: the wires to HBM fill 60 % of the tracks in the 5.1 mm below it, 66 % if it grows by 0.5 mm. In a channel of the base die the write data can grow downwards by 130 \u00b5m."
+   "short": "its memories may have to move",
+   "what": "Short of room for their wires between their memories.",
+   "means": "New places of the memories, or more height, unless the detailed router copes. A strip can grow downwards a little: the wires to HBM fill 60 % of the tracks in the 5.0 mm between it and the attention tiles, 67 % if it grows by 0.5 mm. In a channel of the base die the write data can grow downwards by 130 \u00b5m."
   },
   {
    "blocks": [
@@ -3626,7 +3623,15 @@
    ],
    "short": "its groups and its power grid move",
    "what": "Its pins no longer meet those of its neighbours in the strip: 11,776 wires.",
-   "means": "Its four groups need one common step (744.384 \u00b5m), the straps of its supply on metal 5 need an offset of 1.536 instead of 0.960 \u00b5m, so that they stand over those of the edges. Outline and place stay. With that all 2,720 wires to the activations and all 3,904 to an edge are straight again."
+   "means": "Its four groups need one common step (744.384 \u00b5m), the straps of its supply on metal 5 need an offset of 1.536 instead of 0.960 \u00b5m, so that they stand over those of the edges. Outline and place stay. With that and the corrected pin rule of the edges and the middle, none of the 65,962 wires between the cores ends beside its partner any more (tried with power grids and pins alone, no cells)."
+  },
+  {
+   "blocks": [
+    "npu_spine"
+   ],
+   "short": "its pins move with the repaired joints",
+   "what": "36 of its 42 pins to the cores move by up to 0.34 \u00b5m when the joints of the strip are repaired.",
+   "means": "flow/npu_strip_place.txt and flow/npu_spine_places.txt are written again by lay/npu/joints.py. The depths of the clock in the second file have to be kept: the file has 250 and 200 ps for the cores, the program would write 425. The strip gets 0.1 \u00b5m lower, the plan does not change."
   },
   {
    "blocks": [
@@ -3823,15 +3828,15 @@
   },
   "compute_with_new": {
    "area_mm2": 858.0,
-   "blocks_mm2": 575.672,
-   "free_mm2": 282.328,
-   "free_percent": 32.9,
+   "blocks_mm2": 576.7115,
+   "free_mm2": 281.2885,
+   "free_percent": 32.8,
    "largest": [
     [
      3.9,
-     9.4484,
+     9.4984,
      25.2,
-     3.3316
+     3.2816
     ],
     [
      0.0,
@@ -4009,15 +4014,15 @@
    "source": "rules M8.S.8 and M9.S.8 of the kit's deck: 1 um between two wires when one of them is 1 um long or longer. The rule file of the router (LEF) says 0.04 um, the manual 0.12 um"
   },
   "beside": {
-   "space_mm": 5.082,
+   "space_mm": 5.032,
    "passing_wires": 78168,
-   "tracks_percent_today": 59.6,
-   "tracks_percent": 92.0,
-   "channel_mm": 0.232,
-   "higher_mm": 1.79,
+   "tracks_percent_today": 60.2,
+   "tracks_percent": 92.9,
+   "channel_mm": 0.23,
+   "higher_mm": 1.77,
    "half_width_wires": 3464,
-   "half_width_price": "which costs M4 1 to 5 % and V4.1-Flash 11 % of their speed (calculated, study of the bus widths)",
-   "tracks_percent_half_width": 79.7
+   "half_width_price": "which costs M4 1 to 5 %, V4.1-Flash 11 % and the mean of 38 models 13 % of their speed (calculated, docs/bus_widths.md)",
+   "tracks_percent_half_width": 80.4
   },
   "seams": {
    "upright": {
@@ -4192,7 +4197,7 @@
    "what": "attn_tile: 2,130.000 x 1,250.000 um in npu_die.json, 1,880.928 x 1,266.624 um in its layout (-249.1, +16.6).",
    "known": true,
    "cause": "the drawing shows the whole place of a tile with router and general mode; the layout holds only what exists, and is 17 um higher than drawn",
-   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+   "repair": "flow/plan/npu_die.py draws a box of 2.13 x 1.25 mm every 2.15 x 1.27 mm: take the places of flow/plan/floor_places.json there, a tile every 2.18 x 1.275 mm"
   },
   {
    "id": "place npu_channel u_rd.lane[1].u_lane",
@@ -4312,7 +4317,7 @@
    "what": "npu_strip was joined with an older outline of npu_edge_a: 889 of 13,119 pins have moved since, up to 0.096 um",
    "known": true,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   {
    "id": "moved npu_strip npu_mid_core",
@@ -4324,7 +4329,7 @@
    "what": "npu_strip was joined with an older outline of npu_mid_core: 412 of 10,897 pins have moved since, up to 0.384 um",
    "known": true,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   {
    "id": "moved npu_strip npu_spine",
@@ -4336,7 +4341,7 @@
    "what": "npu_strip was joined with an older outline of npu_spine: 42 of 46 pins have moved since, up to 0.120 um",
    "known": true,
    "cause": "its pins reach 0.24 um further into the block since its last layout, their ends at the edge did not move: harmless",
-   "repair": "none needed; gone when the strip is joined again"
+   "repair": "none needed for this. When the joints of the strip are repaired, 36 of its 42 pins to the cores move by up to 0.336 um; then it is laid out again with the new flow/npu_spine_places.txt"
   },
   {
    "id": "joint npu_strip tile[0].seg[0].u_act | tile[0].u_mac",
@@ -4360,7 +4365,7 @@
    "what": "889 of 4,785 wires between tile[0].seg[0].u_act and u_a cannot be straight, pins up to 0.096 um beside each other",
    "known": true,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   {
    "id": "joint npu_strip tile[0].seg[1].u_act | tile[0].u_mac",
@@ -4480,7 +4485,7 @@
    "what": "412 of 4,361 wires between u_a and u_mid cannot be straight, pins up to 0.384 um beside each other",
    "known": true,
    "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
-   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+   "repair": "for the joints of the strip every place of the regular grid has to count, also where a strap ends before the edge (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   {
    "id": "rule mesh M8",

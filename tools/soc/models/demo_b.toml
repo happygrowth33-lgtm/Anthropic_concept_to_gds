@@ -1,0 +1,56 @@
+# Small model B, like DeepSeek-V4.1-Flash: 6 choices found by the program of the vector tile, one scale per 32 numbers, W_Q in two parts of low rank, W_O in groups, other widths, 4 heads.
+# Until step 14 it uses the form of attention that the tile has today (key 256, value 192, blocks of 16 entries); no window, no compressed entries, one residual stream, gates from the sigmoid.
+format = 1
+
+[model]
+name = "Demo B"
+date = "2026-12"
+hidden = 512
+vocab = 64
+context = 1024
+layers = "moe*3"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 24
+choices = 6
+input = 512
+width = 256
+shared = 256
+weight = "fp4_32"
+act = "fp4"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.moe]
+attention = { kind = "shared", heads = 4, key = 256, value = 192, stored = 256, q_rank = 128, rope = 64, qk_norm = 1, out_groups = 4, out_rank = 64, reads = [{ from = "select", count = 48, unit = 16 }], given = true }
+experts = true
+
+[draft]
+kind = "block"
+tokens = 1
+
+[exp]
+q_a = -4
+q_b = -3
+kv = -4
+att = 0
+relay = 1                               # results of the attention times 2 on their way to W_OA
+o_a = -4
+relay_o = 0
+o_b = -4
+router = -4
+head = -4
+exp_i = -5
+exp_o = 0
+exp_d = -8
+score = [47274, 25]
+
+[run]
+requests = 7
+resident = 0

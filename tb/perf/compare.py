@@ -2,6 +2,7 @@
 """Measured beside calculated: every run of results/perf_channel.json and what the two models of the repository say about its settings.
 
   python tb/perf/compare.py            the table; results/perf_compare.json
+  python tb/perf/compare.py md         the same and more as tables for docs/notes/notes_perf.md
 
 channel   model/channel.c through model/package_model.py: one channel in time steps, the same experts, pauses, ring, pinned experts as in the run; while attention
           runs, the ring gets what the measured controller leaves (rates of results/hbm_efficiency.json) when attention takes its bytes evenly over the pause
@@ -17,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(ROOT / "model")]
+import numpy as np                                      # noqa: E402
 import package_model as pm                              # noqa: E402
 from step import modelfile as mf                        # noqa: E402
 from step.package import Package                        # noqa: E402
@@ -36,8 +38,9 @@ def channel(s):
     left = [max(0.05, 1 - b * 4096 / rd / t) for b, t in zip(s["attention_blocks"], us)]          # of HBM's time during the pause
     us, left = (us[1:] or us) * n, (left[1:] or left) * n
     fresh = (s["experts"] - s["resident"]) * sum(m.size)
-    r = pm.channel(us[:n], s["experts"], hbm=(rd, wr), ring=s["ring_words"] * 256.0, tr=s["tr"] / 1000, dt=min(0.25, fresh / pm.LINK / 1000), warm=warm, m=m, pins=s["resident"], share=left[:n])
-    return dict(layer_us=r["layer_us"], useful_gbs=r["util"] * pm.LINK / 1000, staged=r["staged"], ring_max_layers=r["ring"] / fresh)
+    link = min(pm.LINK, s.get("planes", 128) * 4096 * 1000 / s["tr"])          # B/us: with 3 us the planes are slower than the link
+    r = pm.channel(us[:n], s["experts"], hbm=(rd, wr), ring=s["ring_words"] * 256.0, link=link, tr=s["tr"] / 1000, dt=min(0.25, fresh / link / 1000), warm=warm, m=m, pins=s["resident"], share=left[:n])
+    return dict(layer_us=r["layer_us"], useful_gbs=fresh / r["layer_us"] / 1000, staged=r["staged"], ring_max_layers=r["ring"] / fresh)
 
 
 @lru_cache(None)
@@ -65,6 +68,32 @@ def per_cent(a, b):
     return None if not b else round(100 * (a / b - 1), 2)
 
 
+def markdown(out):
+    runs = {r["name"]: r for r in json.loads((RES / "perf_channel.json").read_text())}
+    pc = lambda v: "" if v is None else f"{v:+.1f} %"
+    print("\n| Run | Model, experts (pinned) | Borders, window | Pause, us | Layer, us: measured | channel model | step model | Useful GB/s: measured | channel model |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for x in out:
+        m, c, s = x["measured"], x["channel"], x.get("step")
+        two = lambda k: f"{c['calculated'][k]:.1f} ({pc(c['difference_pct'][k])})"
+        print(f"| {x['name']} | {x['model']}, {x['experts']} ({x['resident']}) | {x['borders']}, {x['window_us']:.0f} us | {np.mean(x['pause_us'][-x['borders']:]):.1f} | {m['layer_us']:.1f} | {two('layer_us')} | "
+              + (f"{s['calculated']['layer_us']:.1f} ({pc(s['difference_pct']['layer_us'])})" if s else "-") + f" | {m['useful_gbs']:.1f} | {two('useful_gbs')} |")
+    names = ("link", "page_late", "nothing_ordered", "ring_full", "ring_full_more", "tile", "hbm", "hbm_old", "change")
+    print("\n| Run | Word taken | " + " | ".join(n.replace("_", " ") for n in names) + " | last sum after the last word, us |")
+    print("|---" * (len(names) + 3) + "|")
+    for x in out:
+        r = runs[x["name"]]
+        k = r["cycles_without_word"]
+        print(f"| {x['name']} | {100 * r['taken_share']:.1f} % | " + " | ".join(f"{100 * k[n]:.2f}" for n in names) + f" | {min(r['sum_after_word_us'][-x['borders']:]):.1f} to {max(r['sum_after_word_us'][-x['borders']:]):.1f} |")
+    print("\n| Run | Staged: measured | channel model | Ring at its fullest, layers: measured | channel model | of its size | Into the ring, GB/s | Out of HBM | Attention in the pause | Writes waiting | Reads waiting | Block of attention, ns |")
+    print("|---" * 12 + "|")
+    for x in out:
+        r, m, c = runs[x["name"]], x["measured"], x["channel"]["calculated"]
+        h = r["hbm"]
+        print(f"| {x['name']} | {m['staged']:.3f} | {c['staged']:.3f} | {m['ring_max_layers']:.3f} | {c['ring_max_layers']:.3f} | {100 * r['ring_max_share']:.0f} % | {h['write_gbs']:.1f} | {h['read_gbs']:.1f} | "
+              f"{h['attention_gbs_in_pause']:.1f} | {100 * h['write_wait']:.2f} % | {100 * h['read_wait']:.2f} % | {h['attention_block_ns']:.0f} |")
+
+
 def main():
     out = []
     for r in json.loads((RES / "perf_channel.json").read_text()):
@@ -79,6 +108,8 @@ def main():
         for name, c in [("measured", dict(calculated=got, difference_pct={}))] + list(by.items()):
             print(f"    {name:9s}" + "".join(f"  {k} {c['calculated'][k]:9.4g}" + (f" ({c['difference_pct'][k]:+.2f} %)" if c["difference_pct"].get(k) is not None else " " * 11) for k in got if k in c["calculated"]))
     (RES / "perf_compare.json").write_text("[" + ",\n ".join(json.dumps(x) for x in out) + "]\n")
+    if "md" in sys.argv[1:]:
+        markdown(out)
 
 
 if __name__ == "__main__":

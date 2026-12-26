@@ -1,0 +1,17 @@
+# Task: designer of the DMA of a flash channel on the compute die, with the write path to flash
+Work copy `$S/dbg/soc/dma`, work folder `$S/dbg/soc/work_dma`, mail file `$S/dbg/soc/mail/dma.md`. A checker works beside you (`tb/soc/dma/`).
+
+Read first: BRIEF sections 2 and 7; soc.md 6.5, 8 (`eng_copy`), 11.2 (`chan_mem`), 13; `rtl/npu/{npu_channel,npu_strip,npu_edge_a,npu_mid_core,npu_edge_b,npu_hbm_end,npu_act_seg,npu_flash_end,npu_rd_core,npu_rd_lane}.sv`, `rtl/hbf_rd_lane*.sv`, `rtl/weight_stage*.sv`, `rtl/link/npu_host*.sv`; for the other side `docs/hbf_base_die.md` (KEEP, rewrite without a gap), `rtl/hbf/hbf_blk.sv` (header),
+`tb/hbf_client`, `tb/npu`, the new two-die bench in `$S/dbg/chip/two/tb/two_die`; iDMA (`$S/work_soc_cpu/ext/iDMA`) as an outside example, not as a must.
+
+What it has to do, for one flash channel and its HBM port (one per strip, so copies never cross the mesh):
+- flash -> HBM and HBM -> flash, single commands and lists (BRIEF section 7), completion and errors per page;
+- **rewrite of worn blocks inside a window**: many blocks at a time, one per plane, page after page in the order that the flash demands, with the base die's KEEP so that the old contents stay readable; nothing starts that cannot end before the window closes (program time 75 us);
+- loading of a model and of pinned experts, keys and values of M4 (12 pages per channel and layer from flash; new ones to flash);
+- **the stream of weights comes first**: with the DMA idle every wire does what it does today; beside the stream copies take only `share`.
+Start with the decision where it sits and which wires it uses, with numbers, in `docs/design/dma.md`. What the strip already has: (a) the way from the readers to HBM, 2,048 bits, used by the staging ring; (b) HBM to the middle, 2,048 bits; (c) side wires `dm` from the middle to the flash end, 328 per segment, 40 of them used there, and `dl_*`, 2,048 wires that nobody drives;
+(d) `wr_v_i`, `wr_i` of the readers, 129 wires per lane, tied to 0; `npu_host_wr` takes one address word and four words of 128 bits per 64 bytes = 16 GB/s per lane, while the flash takes at most 128 planes x 4 KiB / 75 us = 7 GB/s per channel.
+An idea for reads that leaves the frozen readers alone: a group of four pages, one per lane (16 KiB), goes into the same order as the groups of weights with a mark beside it, and the 64 words that come back for a marked group go to the address of the DMA in HBM. Single pages would need a new port in `hbf_rd_lane`. Give the numbers for both and choose.
+Build `rtl/soc/chan_dma.sv` (control; memories outside), the part of `chan_mem` that it needs (one order for all clients of the HBM port, ring first, copies last, no read passes a waiting write of the same client), and the changes in the strip that bring write data to the flash end. Keep them small and list every changed line's reason.
+Requirements to measure: DMA switched off: all existing tests of the touched blocks give the same results and the same GB/s as before; copy flash -> HBM alone at least 180 GB/s per channel; HBM -> flash at least 90 % of what the planes can take; weights keep at least 99 % of their rate beside copies of 1 GB/s; **rate of the weights with 1, 2 and 4 % of the blocks being rewritten: in windows, and at any moment** (this shows in a circuit what is only calculated today).
+First milestone (within about an hour): decision page and module headers. End by 14:30 UTC with what stands then.

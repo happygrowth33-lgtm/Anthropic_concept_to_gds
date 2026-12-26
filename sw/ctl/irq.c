@@ -68,4 +68,4 @@ HANDLER(irq_pkt) {
     step_bad |= 4;
 }
 
-HANDLER(irq_link) { csr_clear(mie, 3u << (16 + F_LINK)); }      // only wakes; flash_poll looks and switches it on again
+HANDLER(irq_link) { csr_clear(mie, 3u << (16 + F_LINK)); }      // this program does not switch these lines on: flash_poll looks at the counters after every step

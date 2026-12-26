@@ -1,0 +1,53 @@
+# Small model A, like MiniMax M4: 4 choices found by router_top4, one scale per 16 numbers, 4-bit activations. Same form as studies/soc_arch/models; [exp], [run] and `given` are only for the small die:
+# given = true: the chosen units come from outside (the scan is step 15). [exp]: results count times 2^exp before they are rounded, as the converter of real weights would choose it.
+format = 1
+
+[model]
+name = "Demo A"
+date = "2026-12"
+hidden = 256
+vocab = 64
+context = 1024
+layers = "moe*3"
+
+[formats]
+fixed = "fp8"
+kv = "fp8"
+
+[moe]
+experts = 40
+choices = 4
+input = 256
+width = 128
+shared = 128
+weight = "fp4_16"
+act = "fp4"
+function = "silu"
+router = "sigmoid"
+router_bias = true
+router_norm = true
+
+[layer.moe]
+attention = { kind = "shared", heads = 8, key = 256, value = 192, stored = 256, rope = 64, qk_norm = 1, reads = [{ from = "select", count = 64, unit = 16 }], given = true }
+experts = true
+
+[draft]
+kind = "block"
+tokens = 3
+
+[exp]
+q = -4
+kv = -4
+att = 1
+o = -5
+router = -3
+head = -4
+exp_i = -6
+exp_o = 1
+exp_d = -8
+score = [47274, 25]                     # c, k: one step of a score = c / 2^k of 2^-12
+
+[run]
+requests = 4                            # per half
+resident = 4                            # experts that stay in HBM, behind the ring
+slices = { o = 2 }                      # W_O in two records, the vector tile adds the parts

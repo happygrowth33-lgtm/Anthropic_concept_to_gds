@@ -189,6 +189,7 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
     flash = [[ln.split()[0], *map(int, ln.split()[1:])] for ln in (work / "flash.out").read_text().splitlines()] if model else []
     wrong, answer = {}, {}
     allowed_w, allowed_b, wins, torn = set(), set(), {}, set()
+    last_w, last_p = {}, {}                                     # word, page: the command that has written it last
     resets = [n for n, c in enumerate(cmds) if c.tag == 256]
     has_answer = {int(s[1]) for s in seen if s[0] == "D"}
     cut = {n for n, c in enumerate(cmds) if n not in has_answer and any(z > n for z in resets)}
@@ -220,9 +221,11 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
                 if c.write:
                     allowed_b.add(mem.block(pg))
                     wins.setdefault(pg, set()).add(c.win)
+                    last_p[pg] = n
                     code = mem.to_flash(pg, words)
                 else:
                     allowed_w |= {w for w, _ in words}
+                    last_w |= dict.fromkeys((w for w, _ in words), n)
                     code = mem.to_hbm(pg, words)
                 if code:
                     errs.append((pg, code))
@@ -259,10 +262,12 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
                 bad.append(f"command {n}: page {pg} must be reported with code {code} before cycle {t}; seen for this page: {near}")
     bad += [f"page {e[0]} is reported with code {e[1]} at cycle {e[2]} without a reason" for e in errors if e[0] not in torn]
     # HBM
-    got = {}
+    got, early = {}, []                                         # early: the answer has come before the work was done
     for ln in (work / "hbm.out").read_text().splitlines():
-        w, n, d = ln.split()
+        w, n, t, d = ln.split()
         got[int(w)] = (int(n), from_hex(d).reshape(4, 16))
+        if int(w) in last_w and int(n) and int(t) >= answered.get(last_w[int(w)], (0, 1 << 60))[1]:
+            early.append(f"HBM word {w} is written at {t}, after the answer of command {last_w[int(w)]}")
     n_bad = 0
     for w, (n, d) in got.items():
         if w < ring:
@@ -301,7 +306,7 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
     for b in {mem.block(p) for p in mem.pages if p not in mem.loose_pages} - there if model else []:
         bad.append(f"block {b} has not been written")
     # programs: in order, one after another on a plane, inside a window if the command says so
-    last, at = {}, {}
+    last, at, ended = {}, {}, {}
     for r in flash:
         if r[0] == "C":                                         # cut off by a reset
             at[mem.block(r[1])] = -2
@@ -315,8 +320,12 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=Fa
         if i and at.get(b, -1) != i - 1:
             bad.append(f"page {pg} is programmed after page {at.get(b)} of its block")
         at[b] = i if not code else -2
+        if pg in last_p:
+            ended[pg] = t1
         if wins.get(pg) == {1} and not any(a <= t0 and t1 <= z + late for a, z, _ in windows):
             bad.append(f"page {pg} is erased or programmed from {t0} to {t1}, outside of every window")
+    early += [f"page {pg} is programmed until {t}, after the answer of command {last_p[pg]}" for pg, t in ended.items() if t >= answered.get(last_p[pg], (0, 1 << 60))[1]]
+    bad += early[:3] + ([f"{len(early)} words or pages were not there yet when the answer came"] if len(early) > 3 else [])
     v = [int(x) for x in next(s for s in seen if s[0] == "V")[1:]]
     v[0] &= ~sum(bit for bit, codes in ((1 << 6, {2}), (1 << 7, {6})) if any(e[1] in codes for x in wrong.values() for e in x))      # a command that asks for it
     if v[0]:

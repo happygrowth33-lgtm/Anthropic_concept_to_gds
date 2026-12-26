@@ -8,7 +8,7 @@
 //   I2  the channels never see less than tj, and never more than the largest of tj, the sensors of the last rounds and what the program has added
 //   I3  before the first access of the program the wires to the channels rest, and all outputs are those of today's die but the words of 0x280 to 0x2FF
 //   I4  what the core reads of its image does not change while it runs
-//   I5  no write of the program reaches a channel unless the host has opened the lock
+//   I5  no write of the program reaches a channel unless the host has opened the lock; one that is under way when it closes comes whole or not at all
 //   I6  an image that is called good is whole: magic, length, CRC (own calculation, byte by byte)
 `timescale 1ps/1ps
 `default_nettype none
@@ -21,12 +21,14 @@ module tb_mcu_mid
     localparam int FAR = 8, LEFT = NCH / 2, AW = BANK_LG - 2, WORDS = 1 << AW;
     localparam logic [31:0] MAGIC = 32'h5746_4248;
     localparam int OLD = 4 * 8 * NTS + 60;
-    int unsigned ops = 400, n_err = 0, n_twin = 0, n_good = 0, n_bad = 0, n_frames = 0, n_img = 0, n_reset = 0, n_deny = 0, n_wr = 0, n_heat = 0, n_ev = 0, n_silent = 0, n_starts = 0, n_dip = 0;
+    int unsigned ops = 400, n_err = 0, n_twin = 0, n_good = 0, n_bad = 0, n_frames = 0, n_img = 0, n_reset = 0, n_deny = 0, n_wr = 0, n_heat = 0, n_ev = 0, n_silent = 0, n_starts = 0, n_dip = 0, n_cut = 0, n_kept = 0;
     int unsigned kinds [20];
     string       at_op = "start", only = "";            // +only=<name>: nothing but operations of this kind
     bit first_only = 0;                                 // +stop: the first error ends it, for planted faults
     initial first_only = $test$plusargs("stop");
+    bit begun = 0;                                      // before the first power-up flip-flops hold random values
     task automatic bad(string what);
+        if (!begun) return;
         n_err++;
         if (n_err <= 12) $display("%0t WRONG (%s): %s", $time, at_op, what);
         if (first_only) begin $display("FAILED: 1"); $finish; end
@@ -50,6 +52,7 @@ module tb_mcu_mid
     logic [7:0]       tj = 60;
     logic [NTS-1:0][9:0] ts = '0;
 
+    always @(posedge por_n) begun = 1;
     // ------------------------------------------------------------ the two dies
     all_t [1:0]          a_all, b_all, t_all;
     cmd_t [1:0][FAR-1:0] a_cmd, t_cmd;
@@ -110,6 +113,8 @@ module tb_mcu_mid
     logic [NCH-1:0] m_we_q;
     int             m_count [NCH];
     logic [19:0]    m_last [NCH];
+    logic [31:0]    m_data [NCH];
+    bit             turning = 0;                        // the host turns the lock while a write is under way
     // host over the sideband of a channel
     logic [NCH-1:0]       h_req = '0, h_we = '0, h_done, claim = '0, h_bg = '0;
     logic [NCH-1:0][11:0] h_a = '0;
@@ -153,9 +158,10 @@ module tb_mcu_mid
                 sq <= sw || sadr[11:8] == 4'd5 ? '0 : {12'(c + 1), sadr};
                 m_count[c]++;
                 m_last[c]  = sadr;
+                m_data[c]  = sd;
                 m_we_q[c]  = sw;
                 m_exec[c]  = !m_exec[c];
-                if (sw && !m_open && por_n) begin
+                if (sw && !m_open && !turning && por_n) begin
                     bad($sformatf("I5: a write of the program at channel %0d, register %h, although the host has not allowed it", c, sadr));
                 end
             end
@@ -346,7 +352,10 @@ module tb_mcu_mid
     // ------------------------------------------------------------ power
     task automatic all_channels_up();
         logic [31:0] q; bit ok;
+        resetbd_n = 0;                                  // it has to be low while the voltages are ready (hbf_rst)
         host(1, 12'h240, 1, q, ok);
+        settle(40);
+        resetbd_n = 1;
         for (int n = 0; n < 40; n++) begin
             settle(100);
             if (&ch_on) begin l_run = '1; l_tab = '1; settle(20); return; end
@@ -706,6 +715,10 @@ module tb_mcu_mid
             want("channel of the failed access", {27'd0, q[12:8]}, c);
             pwant("its address", 24'h048, {8'd0, 2'b01, 4'(c), a});
         end
+        // an own register takes whole words only
+        strb = 4'(rnd(0, 14));
+        pwr(24'h038, x); bus(1, 24'h038, ~x, q, ok, strb); if (ok) pwant($sformatf("mask after a write with strobes %b", strb), 24'h038, 32'(x[NCH-1:0]));
+        pwr(24'h038, 0);
         // a hole of the own registers
         a = 18'(12'h400 + 4 * rnd(0, 255));
         bus(0, {6'd0, a}, 0, q, ok); if (ok) want("a hole", q, 0);
@@ -802,6 +815,38 @@ module tb_mcu_mid
         prd(24'h060, q); want("silent sensors, all turn again", q, 0);
     endtask
 
+    // ------------------------------------------------------------ the host turns the lock at any moment of a write: the whole write or nothing, the
+    // program is told which, and the next access gets its own answer
+    task automatic lock(input bit o); hwr(H_CTL, {28'd0, o, 1'b0, m_rom, 1'b1}); m_open = o; endtask
+    task automatic op_lock();
+        logic [31:0] q, x; bit ok; int c, c2, n0; logic [17:0] a;
+        if (!m_go || !core_rst_n) return;
+        c = rnd(0, NCH - 1); c2 = rnd(0, NCH - 1);
+        if (!ch_on[c] || !ch_on[c2] || dead[c] || dead[c2]) return;
+        lock(!one_in(4));
+        pwr(24'h044, 7);
+        a = {6'($urandom()), 10'($urandom()), 2'b00}; if (a[11:8] == 5) a[8] = 0;
+        x = $urandom(); n0 = m_count[c]; turning = 1;
+        fork
+            bus(1, {2'b01, 4'(c), a}, x, q, ok);
+            begin settle(rnd(0, 110)); lock(!m_open); end
+        join
+        if (!ok) begin turning = 0; return; end
+        if (m_count[c] == n0 + 1) begin
+            n_kept++;
+            if (m_last[c] != {2'b00, a} || m_we_q[c] !== 1 || m_data[c] !== x) bad($sformatf("the lock was turned during a write of %h to register %h of channel %0d: %h came to %h", x, a, c, m_data[c], m_last[c]));
+        end else begin
+            n_cut++;
+            if (m_count[c] != n0) bad("the lock was turned during a write: it was executed more than once");
+        end
+        prd(24'h044, q); want("the program is told whether its write has come through", {29'd0, q[2:0]}, m_count[c] == n0 ? 1 : 0);
+        n0 = m_count[c2];
+        bus(0, {2'b01, 4'(c2), 18'h00300}, 0, q, ok); if (ok) want("the read behind a write during which the lock was turned", q, {12'(c2 + 1), 20'h00300});
+        if (m_count[c2] != n0 + 1) bad("the read behind a write during which the lock was turned was not executed once");
+        settle(150);
+        turning = 0;
+    endtask
+
     // ------------------------------------------------------------ a reset of the core or of the stack while an access is under way
     task automatic op_cut();
         logic [31:0] q; bit ok; int c, n0;
@@ -861,30 +906,32 @@ module tb_mcu_mid
         op_held();
         for (int n = 0; n < ops && n_err < 30; n++) begin
             automatic int r = rnd(0, 99);
+            at_op = only != "" ? only : r < 34 ? "download" : r < 48 ? "start" : r < 56 ? "words" : r < 66 ? "channel" : r < 70 ? "lock" : r < 75 ? "events" : r < 82 ? "heat" : r < 86 ? "cut"
+                  : r < 89 ? "bucr" : r < 91 ? "drop" : r < 93 ? "reset" : r < 94 ? "held" : r < 95 ? "silent" : "power";
             if (only != "") begin
                 if (!m_go) op_start();
                 if (n % 3 == 0) begin download(0); start_again(0); end
-                case (only)
-                    "download": r = 0; "start": r = 36; "words": r = 50; "channel": r = 58; "events": r = 72; "heat": r = 78; "cut": r = 86;
-                    "bucr": r = 90; "drop": r = 93; "reset": r = 95; "held": r = 97; "silent": r = 98; default: r = 99;
-                endcase
             end
-            if      (r < 36) begin at_op = "download"; download(rnd(0, 14)); end
-            else if (r < 50) begin at_op = "start";    op_start(); end
-            else if (r < 58) begin at_op = "words";    op_words(); end
-            else if (r < 72) begin at_op = "channel";  repeat (4) op_channel(); end
-            else if (r < 78) begin at_op = "events";   op_events(); end
-            else if (r < 86) begin at_op = "heat";     op_heat(); end
-            else if (r < 90) begin at_op = "cut";      op_cut(); end
-            else if (r < 93) begin at_op = "bucr";     op_bucr(); end
-            else if (r < 95) begin at_op = "drop";     op_drop(); end
-            else if (r < 97) begin at_op = "reset";    strap = 4'($urandom()); early = one_in(2); reset_sb(); early = 0; check_state("after RESETSB_n"); end
-            else if (r < 98) begin at_op = "held";     op_held(); end
-            else if (r < 99) begin at_op = "silent";   op_silent(); end
-            else             begin at_op = "power";    if (one_in(3)) power_loss(); else op_dip(); end
+            case (at_op)
+                "download": download(rnd(0, 14));
+                "start":    op_start();
+                "words":    op_words();
+                "channel":  repeat (4) op_channel();
+                "lock":     repeat (6) op_lock();
+                "events":   op_events();
+                "heat":     op_heat();
+                "cut":      op_cut();
+                "bucr":     op_bucr();
+                "drop":     op_drop();
+                "reset":    begin strap = 4'($urandom()); early = one_in(2); reset_sb(); early = 0; check_state("after RESETSB_n"); end
+                "held":     op_held();
+                "silent":   op_silent();
+                default:    if (one_in(4)) power_loss(); else op_dip();
+            endcase
         end
         $display("%0d operations: %0d good downloads, %0d refused; %0d starts of the core, %0d resets or losses of power; %0d accesses to channels, %0d writes, %0d refused writes", ops, n_good, n_bad,
                  n_starts, n_reset, n_frames, n_wr, n_deny);
+        $display("the lock was turned during %0d writes: %0d came through whole, %0d not at all", n_kept + n_cut, n_kept, n_cut);
         $display("%0d times events, %0d heat, %0d silent sensors; %0d dips; %0d comparisons with today's die, %0d words read by the core", n_ev, n_heat, n_silent, n_dip, n_twin, n_img);
         if (only == "" && ops >= 100) if (n_good < ops / 20 || n_bad < ops / 20 || n_wr == 0 || n_deny == 0 || n_heat == 0 || n_ev == 0) bad("the test has not met what it is for");
         if (n_err == 0) $display("PASSED"); else $display("FAILED: %0d", n_err);

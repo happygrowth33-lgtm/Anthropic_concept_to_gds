@@ -22,6 +22,9 @@
 #ifndef LGD
 #define LGD 4
 #endif
+#ifndef REPS
+#define REPS 0
+#endif
 static constexpr int NW = (W + 31) / 32, PLACES = (KIND ? 1 << LGD : DEPTH) + OQ;       // words that a link takes when nobody reads
 
 struct Wires {                                                          // what one side sends, as its neighbour sees it: every wire has its own delay
@@ -39,8 +42,9 @@ struct Cfg {
     int fwd = 0;                                                        // 1: the far phase goes straight to move_hi (or move_lo), no way back
     int start0 = 0, start1 = 0;
     u64 rst0 = 20000, rst1 = 20000, clk0_on = 0, clk1_on = 0;           // ps
-    u64 rep0 = 20000, rep1 = 20000;                                     // end of the reset of the stations on the way to side 0 and 1 (gray_port only)
+    u64 rep0 = 20000, rep1 = 20000;                                     // end of the reset of the stations on the way to side 0 and 1 (if there are any)
     int busy = 0;                                                       // 0 random bursts, 1 always
+    bool full_rate = true;                                              // after the traffic the link has to carry a word per cycle again, or credits are lost
     u64 settle = 300;                                                   // cycles without moving
     int luck = 0;                                                       // another chance for the synchronisers, the same traffic
 };
@@ -95,7 +99,7 @@ static Got run(const Cfg &c, u64 seed) {
     top.eval();
     stops = 0;
     int lo_clk = top.lo_clk;
-    const u64 awake = std::max({c.rst0, c.rst1, KIND ? c.rep0 : 0, KIND ? c.rep1 : 0}) + std::max(c.clk0_on, c.clk1_on);
+    const u64 awake = std::max({c.rst0, c.rst1, REPS ? c.rep0 : 0, REPS ? c.rep1 : 0}) + std::max(c.clk0_on, c.clk1_on);
     const u64 end = u64(double(c.cycles) * 1000) + awake, calm = awake + c.settle * 1000;
     const u64 drain = end + 2000000, meter = 1000000;                   // afterwards: nothing new for 2 us, all has to be out; then 1 us at full speed
     const u64 full = drain + meter + 200000;                            // then nobody reads for 200 cycles: every place has to be used, no more
@@ -247,7 +251,7 @@ static Got run(const Cfg &c, u64 seed) {
     }
     for (int s = 0; s < 2; s++) if (!sd[s].way.empty() && g.f.sum() == 0) g.f.add(now, "words lost", "side " + std::to_string(s) + ": " + std::to_string(sd[s].way.size()) + " did not arrive");
     if (!g.words && !g.f.sum()) g.f.add(now, "nothing arrived", "the link did not start");
-    if (!g.f.sum() && c.period1 == 1000 && g.rate_words < 2 * meter / 1000 - 2) g.f.add(now, "slower after the traffic", std::to_string(g.rate_words) + " of 2000 words: credits lost");
+    if (!g.f.sum() && c.full_rate && c.period1 == 1000 && g.rate_words < 2 * meter / 1000 - 2) g.f.add(now, "slower after the traffic", std::to_string(g.rate_words) + " of 2000 words: credits lost");
     g.rate_cycles = meter / 1000;
     g.warned = (top.stat | top.stat >> 8) >> 7 & 1;
     g.stat0 = top.stat & 255; g.stat1 = top.stat >> 8 & 255;
@@ -266,6 +270,7 @@ int main(int argc, char **argv) {
     c.jitter = int(o.i("jitter", 20)); c.duty = int(o.i("duty", 30)); c.skew = int(o.i("skew", 300)); c.delay = int(o.i("delay", 400));
     c.rate = o.num("rate", .5);
     c.period1 = o.num("period1", 1000);
+    c.full_rate = o.i("full", 1);                                       // 0: a queue too short for the way, on purpose
     const double L = o.num("move", 1760) - 4 * c.jitter - 2 * c.duty;    // jitter of both clocks and of the falling edge, at the start one way and later the other way, belong to the movement
     Json j;
     j.t("bench", "link").t("mode", mode).n("seed", double(seed));
@@ -294,10 +299,10 @@ int main(int argc, char **argv) {
             c.settle = 0; c.move_hi = 0; c.move_lo = 0; c.busy = r.one_in(3);
             Got g = run(c, seed * 1000 + u64(k));
             words += g.words;
-            if (g.first_word) slow = std::max(slow, g.first_word - std::max({c.rst0, c.rst1, c.clk0_on, c.clk1_on, KIND ? c.rep0 : 0, KIND ? c.rep1 : 0}));
+            if (g.first_word) slow = std::max(slow, g.first_word - std::max({c.rst0, c.rst1, c.clk0_on, c.clk1_on, REPS ? c.rep0 : 0, REPS ? c.rep1 : 0}));
             if (g.f.sum()) {
                 bad++;
-                if (first.empty()) first = g.f.first + " (resets " + std::to_string(c.rst0) + " " + std::to_string(c.rst1) + (KIND ? " stations " + std::to_string(c.rep0) + " " + std::to_string(c.rep1) : "") + ", clocks " + std::to_string(c.clk0_on) + " " + std::to_string(c.clk1_on) + ")";
+                if (first.empty()) first = g.f.first + " (resets " + std::to_string(c.rst0) + " " + std::to_string(c.rst1) + (REPS ? " stations " + std::to_string(c.rep0) + " " + std::to_string(c.rep1) : "") + ", clocks " + std::to_string(c.clk0_on) + " " + std::to_string(c.clk1_on) + ")";
                 printf("run %d: resets %llu %llu clocks %llu %llu phases %.0f %.0f: %s\n", k, (unsigned long long)c.rst0, (unsigned long long)c.rst1, (unsigned long long)c.clk0_on, (unsigned long long)c.clk1_on, c.phase0, c.phase1, g.f.first.c_str());
             }
         }
@@ -339,7 +344,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (mode == "rate") {                                               // both ways at full speed, phase at rest and at the ends of its range
-        c.busy = 1; c.jitter = 0; c.skew = 0; c.duty = 0;
+        c.busy = 1; c.jitter = 0; c.skew = 0; c.duty = 0; c.full_rate = false;      // the rate is the result here, no check
         double worst = 1e9, lat = 0, lmin = 1e18, lmax = 0;
         u64 bad = 0;
         int n = 0;

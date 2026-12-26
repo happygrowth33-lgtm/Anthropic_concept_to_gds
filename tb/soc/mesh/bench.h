@@ -114,7 +114,7 @@ struct Json {
 inline int stops = 0;
 void vl_stop(const char *, int, const char *) VL_MT_UNSAFE { stops++; }
 #ifdef FAULTS
-extern "C" inline int planted_fault() { static const char *e = getenv("FAULT"); static const int n = e ? atoi(e) : 0; return n; }       // mutate.py: which fault is switched on
+extern "C" int planted_fault() { static const char *e = getenv("FAULT"); static const int n = e ? atoi(e) : 0; return n; }       // mutate.py: which fault is switched on
 #endif
 struct Mute {                                                           // many short runs that are meant to fail: nothing on the screen while it lives
     int keep;

@@ -21,7 +21,8 @@ module pkt_if #(
     parameter int NEAR0      = 5,               // rows of the ports: near and far of half 0, near and far of half 1
     parameter int FAR0       = 0,
     parameter int NEAR1      = 7,
-    parameter int FAR1       = 12
+    parameter int FAR1       = 12,
+    parameter int PORT_LG    = 4                // a half has 2**PORT_LG ports of HBM, 1 to 4
 ) (
     input  wire          clk,
     input  wire          rst_n,
@@ -71,10 +72,11 @@ module pkt_if #(
         else if (int'(x) == XN - 1) return y == MYY;
         else return int'(x) < XN && int'(y) < YN;
     endfunction
-    function automatic logic [3:0] port_of(input logic [27:0] b);       // block number -> port, soc.md 6.1
+    function automatic logic [3:0] port_of(input logic [27:0] b);       // block number -> port, soc.md 6.1; with less than 16 ports the sum of all groups of bits (section 18)
         logic [3:0] p;
         p = '0;
-        for (int i = 6; i >= 0; i--) p = {p[2:0], 1'b0} ^ (p[3] ? 4'd3 : 4'd0) ^ b[4*i +: 4];
+        if (PORT_LG == 4) for (int i = 6; i >= 0; i--) p = {p[2:0], 1'b0} ^ (p[3] ? 4'd3 : 4'd0) ^ b[4*i +: 4];
+        else              for (int i = 0; i < 28; i++) p[i % PORT_LG] ^= b[i];
         return p;
     endfunction
     function automatic logic [16:0] row_of(input logic half, input logic far_port);
@@ -304,7 +306,7 @@ module pkt_if #(
     logic [NL-1:0][3:0]  l_q;                           // which 64 bytes are here
     logic [NL-1:0][30:0] l_a;
     logic [31:0]         v_addr;
-    logic                v_need, v_get, g_go, p_on, forget, rq_ok, rq_out;
+    logic                v_need, v_get, g_go, p_on, quiet, forget, rq_ok, rq_out;
     logic [2:0]          ahead, p_n;
     logic [30:0]         p_a, g_a;                      // reading ahead: the next line, p_n are left; the line that is set aside now
     logic [NL_LG-1:0]    v_l, g_l, rq_l, o_l;
@@ -317,7 +319,8 @@ module pkt_if #(
     assign g_a    = v_get ? v_a : p_a;
     assign g_l    = g_a[NL_LG-1:0];
     assign g_go   = v_get || (p_on && !l_busy[g_l] && !(l_v[g_l] && l_a[g_l] == g_a));
-    assign forget = wr && is_sync && b_wdata[1];
+    assign quiet  = !wl_v && ws == W_IDLE && hw_b == '0;       // every store has arrived
+    assign forget = wr && is_sync && b_wdata[1] && (quiet || !b_wdata[0]);      // once, at the end: until then a store may need the line it has just read
     assign give_up = wr && is_sync && b_wdata[2];
     assign rq_ok  = l_ask != '0 && hw_b == '0 && ws != W_SEND && ws != W_NET;
     always_comb begin
@@ -335,7 +338,10 @@ module pkt_if #(
                     if (rq_out && o_l == NL_LG'(l))               l_ask[l]  <= 1'b0;
                     // new bytes are on their way to it, or old ones are not good enough, or the program says so
                     if (forget || (l_a[l] == wl_a[32:2] && (hw_put || (wl_flush && wl_m != '1)))) l_v[l] <= 1'b0;
-                    if (late && v_need && !v_here && v_l == NL_LG'(l)) {l_v[l], l_busy[l], l_ask[l], l_gen[l]} <= {3'd0, l_gen[l] + 4'd1};
+                    if (late && v_need && !v_here && v_l == NL_LG'(l)) begin        // given up. A request that has not left yet keeps the line until its answer is here
+                        l_v[l] <= 1'b0;
+                        if (!l_ask[l]) {l_busy[l], l_gen[l]} <= {1'b0, l_gen[l] + 4'd1};
+                    end
                 end
             // The line in use starts the reading ahead, which stays inside the window of 2 GiB.
             if (v_need && v_here && ws != W_OLD) {p_on, p_n} <= {v_a[22:0] != '1 && ahead != '0, ahead};
@@ -364,26 +370,26 @@ module pkt_if #(
     always_ff @(posedge clk) if (ev_take) {ak_far, ak_y, ak_x} <= {m_q[13] != die, m_q[12:4]};
 
     // ------------------------------------------------------------ registers of the nodes: a write is given away, a read waits for its answer
-    logic         rg_pend, rg_wait, rg_done, rg_out, rg_we, rg_far, n_ok, n_go;
-    logic [4:0]   rg_tag, rg_y;
+    logic         rg_pend, rg_wait, rg_here, rg_done, rg_out, rg_we, rg_far, n_ok, n_go;
+    logic [4:0]   rg_tag, rg_t, rg_y;                   // tag of the next request, of the one that is on its way
     logic [3:0]   rg_x, rg_be;
     logic [17:0]  rg_o;
     logic [31:0]  rg_d;
     assign n_ok = exists(b_addr[28:25], b_addr[24:20]) && !(b_addr[28:25] == '0 && b_addr[24:20] == MYY && b_addr[29] == die) && (b_write || b_addr[29] == die);
     assign n_go = b_valid && a_node && n_ok && !rg_pend && !rg_wait && !rg_done && !late;
+    assign rg_here = rg_wait && r_ans && r_addr[24:20] == rg_tag;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) {rg_pend, rg_wait, rg_done, rg_tag} <= '0;
         else begin
             rg_pend <= n_go || (rg_pend && !rg_out);
-            rg_done <= rg_wait && r_ans && r_addr[24:20] == rg_tag;
+            rg_done <= rg_here && !late;                    // in the last cycle of the limit it is too late
             if (n_go && !b_write)                         rg_wait <= 1'b1;
-            else if (r_ans && r_addr[24:20] == rg_tag)    rg_wait <= 1'b0;
-            else if (late && a_node)                      rg_wait <= 1'b0;
+            else if (rg_here || (late && a_node))         rg_wait <= 1'b0;
             if (rg_done || (late && a_node)) rg_tag <= rg_tag + 1'b1;   // an answer that comes too late is nobody's
         end
     always_ff @(posedge clk) begin
-        if (n_go) {rg_we, rg_far, rg_x, rg_y, rg_o, rg_be, rg_d} <= {b_write, b_addr[29] != die, b_addr[28:20], b_addr[19:2], b_be, b_wdata};
-        else if (r_ans) rg_d <= r[31:0];
+        if (n_go) {rg_t, rg_we, rg_far, rg_x, rg_y, rg_o, rg_be, rg_d} <= {rg_tag, b_write, b_addr[29] != die, b_addr[28:20], b_addr[19:2], b_be, b_wdata};
+        else if (rg_here) rg_d <= r[31:0];                  // only the answer that is waited for: a write may stand here
     end
 
     // ------------------------------------------------------------ answer to the processor
@@ -427,7 +433,7 @@ module pkt_if #(
                     b_ready = !b_write || !ev_any || ev_take;
                     b_rdata = 32'(ev_n);
                 end
-                is_sync: b_ready = !b_write || !b_wdata[0] || (!wl_v && ws == W_IDLE && hw_b == '0);
+                is_sync: b_ready = !b_write || !b_wdata[0] || quiet;
                 is_take: b_ready = !b_write || take_now;
                 default: begin
                     unread = o != 12'h054 && o != 12'h0D0 && o != 12'h0D4 && o != 12'h0E0 && o != 12'h0E4 && o != 12'h0E8;
@@ -510,7 +516,7 @@ module pkt_if #(
         unique case (o_s)
             S_ACK:   h = header(10'd1 << ak_x, 17'd1 << ak_y, ak_far, {3'd0, 3'd0, MY, MYY, 2'd2, 8'd0}, ACK);
             S_REG: begin
-                h = header(10'd1 << rg_x, 17'd1 << rg_y, rg_far, {rg_tag, 1'b0, rg_we, rg_o}, REG);
+                h = header(10'd1 << rg_x, 17'd1 << rg_y, rg_far, {rg_t, 1'b0, rg_we, rg_o}, REG);
                 e = 64'({rg_be, rg_far, MYY, MY});
                 d = 512'(rg_d);
             end
@@ -520,14 +526,14 @@ module pkt_if #(
                 d = tx[15:0];
             end
             S_HW: begin
-                h = header(10'd2 << hp[2:0], row_of(wl_a[31], hp[3]), wl_a[32] != die, {hb[24:4], wl_a[5:2]}, HWQ);
+                h = header(10'd2 << hp[2:0], row_of(wl_a[31], hp[3]), wl_a[32] != die, {21'(hb >> PORT_LG), wl_a[5:2]}, HWQ);
                 e = hw_extra(wl_a[1:0], wl_a[32] != die, w_s);
                 d = wl_d;
             end
             default: begin
                 h = header(10'd2 << rp[2:0], row_of(l_a[o_l][29], rp[3]), l_a[o_l][30] != die, '0, REQ);
                 e = 64'({l_a[o_l][30] != die, 7'd0, 2'd0, 2'd3, 17'd1 << MY_Y, 10'd1});
-                d[{rp[2:0], 6'd0} +: 64] = {1'b1, 2'd0, 15'd0, 3'd0, l_gen[o_l], 4'(o_l), 6'd0, 4'd0, rb[24:4], l_a[o_l][3:0]};
+                d[{rp[2:0], 6'd0} +: 64] = {1'b1, 2'd0, 15'd0, 3'd0, l_gen[o_l], 4'(o_l), 6'd0, 4'd0, 21'(rb >> PORT_LG), l_a[o_l][3:0]};
             end
         endcase
     end

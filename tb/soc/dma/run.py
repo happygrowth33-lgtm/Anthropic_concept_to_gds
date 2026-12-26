@@ -3,13 +3,16 @@
 
   python tb/soc/dma/run.py copies PL_LG=5 BLK_LG=3    random commands beside a stream of weights against the reference, SEEDS=1,2,3
   python tb/soc/dma/run.py copies -DDMA_BEH           the same with a description of the DMA instead of the circuit: checks the bench
-  ... windows | limits | shares | resets | lost | long    erases in short windows; how much may be under way; a share that changes; resets; many lost pages; the longest counts
+  ... windows | limits | shares | resets | lost | long | order | rewrite    erases in short windows; how much may be under way; a share that changes; resets; many lost pages; the longest
+                                                      counts; a step of weights that waits for a copy; blocks written again while the weights are read out of them
   ... lock PL_LG=5 BLK_LG=3                           the strip with an idle DMA beside the strip of before, cycle by cycle
   ... join PL_LG=5 BLK_LG=4                           with the real channel of the base die and the model of its core dies
   ... rates PL_LG=7 BLK_LG=10                         GB/s at the size of the product; ONLY="read write beside window moment", RATES=<file>
-SEEDS=1,2,3; REUSE=1: the last build again; KEEP=1: files of good runs stay; SIM_OPT=-O0: builds faster, runs slower; BUILD_ROOT, WORK: folders; JOBS
+  ... copies -DLINK, join -DLINK                      with both ends of the link between the dies in between (dma_link.sv)
+SEEDS=1,2,3; REUSE=1: the last build again; KEEP=1: files of good runs stay; SIM_OPT=-O0: builds faster, runs slower; BUILD_ROOT, WORK: folders; JOBS;
+PLUS="progress=20000": more arguments of tb_dma.sv
 Files: ref_dma.py (what the commands mean), traffic.py (random work), dma_flash.sv and dma_hbm.sv (the two memories), tb_dma.sv (bench), mutate.py (planted
-faults), old.py (circuits of before), engine.py (the DMA beside the bench of the whole engine), dma_base.sv (the real base die)
+faults), old.py (circuits of before), engine.py (the DMA beside the bench of the whole engine), dma_base.sv (the real base die), dma_link.sv (the link)
 """
 import importlib.util
 import os
@@ -94,9 +97,11 @@ def build(params, defines=(), bench=("dma_tb_pkg", "dma_hbm", "dma_flash", "dma_
 
 def simulate(sim, work, **plus):
     """-> text of the run; the files are in work."""
-    r = subprocess.run([str(sim), f"+work={work}", f"+verilator+seed+{plus.get('seed', 1)}", "+verilator+rand+reset+2", *(f"+{k}={v}" for k, v in plus.items())], capture_output=True, text=True, cwd=work)
-    (Path(work) / "sim.log").write_text(r.stdout + r.stderr)
-    return r.returncode, r.stdout + r.stderr
+    log = Path(work) / "sim.log"
+    more = [f"+{x}" for x in os.environ.get("PLUS", "").split()]
+    with open(log, "w") as f:
+        code = subprocess.run([str(sim), f"+work={work}", f"+verilator+seed+{plus.get('seed', 1)}", "+verilator+rand+reset+2", *(f"+{k}={v}" for k, v in plus.items()), *more], stdout=f, stderr=subprocess.STDOUT, cwd=work).returncode
+    return code, log.read_text()
 
 
 def main():

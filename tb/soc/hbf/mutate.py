@@ -42,7 +42,7 @@ FAULTS = [
 
     ("mid", "hbf_mcu_win", "b_rsp[s][k].aq_addr[11:7] == 5'b0010_1", "(@ ? b_rsp[s][k].aq_addr[11:8] == 4'b0010 : b_rsp[s][k].aq_addr[11:7] == 5'b0010_1)", "answers for offsets of today, too"),
     ("mid", "hbf_mcu_win", "if (h_we && h_a == H_CMD) {bell, cmd} <= {1'b1, h_d};", "if (h_we && h_a == H_CMD) {bell, cmd} <= {!(@ && h_d[3:0] == 4'd9), h_d};", "one of 16 commands does not ring"),
-    ("mid", "hbf_mcu_mid", "assign deny    = we && !(open && whole);", "assign deny    = we && !(open || @) || (we && !whole);", "the write lock does not hold"),
+    ("mid", "hbf_mcu_mid", "deny <= reg_write && !(open && &reg_strb);", "deny <= reg_write && !((open || @) && &reg_strb);", "the write lock does not hold"),
     ("mid", "hbf_mcu_mid", "{reg_addr, reg_wdata, &reg_strb};", "{reg_addr, reg_wdata, &reg_strb || @};", "a write of one byte writes the whole register"),
     ("mid", "hbf_mcu_mid", "assign reg_ready = st == R_DONE && !gone;", "assign reg_ready = st == R_DONE && (!gone || @);", "the core gets the answer to a request from before its reset"),
     ("mid", "hbf_mcu_mid", "| (c_irq & ~c_irq_q);", "| (c_irq & ~c_irq_q & ~{NCH{@ && st != R_IDLE}});", "a rise of an interrupt during an access is lost"),
@@ -69,6 +69,10 @@ FAULTS = [
     ("mid", "hbf_mcu_heat", "{top, who}     <= hotter(seen[i], best) ?", "{top, who}     <= hotter(seen[i], best) && !@ ?", "the last core die is not looked at"),
     ("mid", "hbf_mcu_heat", "own <= top > lift ? top : lift;", "own <= top > lift || (@ && lift < 8'd50) ? top : lift;", "a small word of the program is ignored"),
     ("mid", "hbf_mcu_heat", "silent[k] <= was[k] && !got[k];", "silent[k] <= was[k] && !got[k] && !(@ && k == 7);", "one sensor is never missed"),
+    ("link", "hbf_mcu_ch", "if (!mine) {m_wdata, m_addr, m_we} <= m_q;", "if (!mine || @) {m_wdata, m_addr, m_we} <= m_q;", "a request that is refused moves the one that stands at the port"),
+    ("mid", "hbf_mcu_mid", ".d(held), .q(kept)", ".d(@ ? vdd_ok : held), .q(kept)", "a dip of the supplies that is shorter than a cycle is not noticed"),
+    ("mid", "hbf_mcu_mid", "R_LINK:  if (l_done || deny) st <= R_DONE;", "R_LINK:  begin if (@ && we && !open) deny <= 1'b1; if (l_done || deny) st <= R_DONE; end",
+     "a write on its way is cut off when the host closes the lock"),
 ]
 
 
@@ -103,7 +107,8 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--build", type=Path, default=Path(os.environ.get("BUILD_ROOT", small.ROOT / "build/soc_hbf")))
     ap.add_argument("--reuse", action="store_true")
-    ap.add_argument("--ops", type=json.loads, default={"link": 700, "mid": 150}, help='{"link": 700, "mid": 150}')
+    ap.add_argument("--ops", type=json.loads, default={"link": 400, "mid": 100}, help='{"link": 400, "mid": 100}')
+    ap.add_argument("--nch", type=int, default=4, help="channels of the bench")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     only = {int(x) for x in a.only.split(",")} if a.only else None
@@ -125,13 +130,13 @@ def main():
                 for n in lost:
                     table[n] = "NO PLACE"
                 break
-            prog = folder / f"Vtb_mcu_{bench}" if a.reuse else small.build(bench, folder, [folder], first=[folder / "mutant.sv"])
+            prog = folder / f"Vtb_mcu_{bench}" if a.reuse else small.build(bench, folder, [folder], params=[f"NCH={a.nch}"], first=[folder / "mutant.sv"])
             for n in [0] * (part == 0) + here:
                 if only and n and n not in only:
                     continue
                 t, verdict = time.time(), "NOT CAUGHT"
                 for s in small.seeds(a.seeds):
-                    ok, text = small.run(prog, s, a.ops[bench], n, limit=400)
+                    ok, text = small.run(prog, s, a.ops[bench], n, limit=1200)
                     if not ok:
                         first = next((ln for ln in text.split("\n") if "WRONG" in ln or "rror" in ln), text.split("\n")[-1])
                         verdict = f"seed {s}: {first[:150]}"

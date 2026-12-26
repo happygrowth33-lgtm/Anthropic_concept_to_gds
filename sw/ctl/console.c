@@ -66,7 +66,7 @@ void console(void) {
     case 'k':
         a = number(&i);
         b = number(&i);
-        care_want(a, b);
+        care_want(a, b, 1);
         say("ok");
         break;
     case 'x': say("stops"); break;

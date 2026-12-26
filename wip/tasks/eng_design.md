@@ -1,0 +1,9 @@
+# Task: designer of the adapter between network and expert engine, and of the ring link
+Work copy `$S/dbg/soc/eng`, work folder `$S/dbg/soc/work_eng`, mail file `$S/dbg/soc/mail/eng.md`. A checker works beside you from the first minute (`tb/soc/eng/`).
+Read first: soc.md 5.3, 5.5, 6.2 (`ring_link`), 8 (`eng_layer`, `eng_copy`, `eng_const`), 11.1, 11.2, 17 (rows 6 and 7, port list); `rtl/engine/expert_engine.sv`, `docs/design/engine.md`, `tb/engine/`; from the first round `rtl/soc/{chan_port,chan_dma,chan_mem,dma_regs,gray_port,beat_pack,soc_rec_pkg}.sv` with `docs/design/dma.md`.
+Build in `rtl/soc/`:
+1. `eng_adapter` (one per flash stack): queues of records (4 layers, 4 copies, 1 constants), 64 counters, ACT packets into the activation store (one per cycle on its side), CHO to `c_*`, `eng_layer` to `ly_*`, `eng_const` to `cfg_*`, `eng_copy` to the copy command of the DMA (BRIEF.md section 7), sums of 16 channels: FP32 to BF16 (nearest even), 32 numbers = one HWQ, chain of 256 bits, places of 5.5 (16 words per adapter and port), `single`; ADD after the last ACK of a layer; events as records to the controller.
+2. `ring_link`: 7 words in 8 beats, both ways, 21 registers, `gray_port` at the end; the order rule of 6.2 (a read is given to `hbm_ctrl` only after the writes before it were taken). Put it between `chan_port` and `mem_end`.
+3. The store of the down results as a client of `chan_port` (11.2), if the DMA pair has not done it (see their page).
+Numbers: R1, R2, R12, R13, R14: 28 GB/s of sums from every stack into both dies with ACKs after 160 to 380 cycles; useful GB/s per channel not lower than without network; no idle cycle between two layers when the record is there 8.5 us ahead.
+First milestone: port lists, then one layer of model A through `eng_adapter` + `expert_engine` NCH 2, ROWS 4.

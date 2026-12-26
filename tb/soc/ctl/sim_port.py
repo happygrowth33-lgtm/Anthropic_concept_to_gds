@@ -145,6 +145,7 @@ class SimRig:
         self.dma = SimDma(self.P, self.r, b, die=die, busy=lambda: self.nodes.reading > 0)
         self.chain = SimLinks(self.P, b)
         self.links = self.chain.stack
+        self.dma.missed = lambda c, lane, page: self.links[c >> 4].page_lost(c & 15, lane, page)
         self.sent = []
         b.hooks.append(self.packet)
         self.tasks = [cocotb.start_soon(t) for t in (self.dma.commands_in(), self.dma.windows(), self.dma.shares(), self.chain.run())]

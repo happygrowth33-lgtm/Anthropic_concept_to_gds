@@ -228,9 +228,11 @@ module ss_age #(
     end
     always @(posedge clk) if (on) begin
         for (int i = 0; i < RING; i++)
-            if (rp[i]) a_ring: assert (($realtime - t_ring[i]) / 1ps >= AGE_PS) else $error("ss_port: ring entry read %0.0f ps after its write", ($realtime - t_ring[i]) / 1ps);
+            if (rp[i]) a_ring: assert (($realtime - t_ring[i]) / 1ps >= AGE_PS)
+                else $error("ss_port: ring entry read %0.0f ps after its write", ($realtime - t_ring[i]) / 1ps);
         for (int i = 0; i < DEPTH; i++)
-            if (r_valid && ra[i]) a_word: assert (($realtime - t_q[i]) / 1ps >= AGE_PS) else $error("ss_port: word read %0.0f ps after its write", ($realtime - t_q[i]) / 1ps);
+            if (r_valid && ra[i]) a_word: assert (($realtime - t_q[i]) / 1ps >= AGE_PS)
+                else $error("ss_port: word read %0.0f ps after its write", ($realtime - t_q[i]) / 1ps);
     end
 endmodule
 `endif

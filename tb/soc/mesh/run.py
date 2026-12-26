@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]   # as in tb/run.py
 KINDS = {"link": ("tb_link", "link.cpp"), "pack": ("tb_pack", "pack.cpp"), "router": ("tb_router", "router.cpp"), "mesh": ("tb_node", "mesh.cpp")}
-PROG = {"link": ("W", "HW", "KIND", "DEPTH", "OQ", "LGD"), "pack": ("W", "SB"), "router": ("W", "PLANE", "HW", "DEPTH"), "mesh": ("MD", "SD", "Y_MID", "TURN_N", "TURN_S")}       # parameters that the program needs as well
+PROG = {"link": ("W", "HW", "KIND", "DEPTH", "OQ", "LGD", "REPS"), "pack": ("W", "SB"), "router": ("W", "PLANE", "HW", "DEPTH"), "mesh": ("MD", "SD", "Y_MID", "TURN_N", "TURN_S")}       # parameters that the program needs as well
 
 
 def sources(rtl, one_clock=False):

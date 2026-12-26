@@ -63,17 +63,20 @@ async def errors(t):
 async def lost(t, how="link", warned=True, repaired=bool(os.environ.get("PATCH"))):
     """Pages of one channel are under way when its link ends (`how` = "link") or the channel is reset by the host ("channel").
 
-    With the circuits as they are the lanes wait for ever, and only a reset of the whole engine helps. With a proposed repair (PATCH) the layer has to go on
-    by itself as soon as the link of the channel is back, and its sums have to be right."""
+    With the circuits as they are the lanes wait for ever, and only a reset of the whole engine helps. With a proposed repair (PATCH) the layers have to go on
+    by themselves as soon as the link of the channel is back, and their sums have to be right."""
     dut, c = t.dut, t.rng.randrange(NCH)
     await t.quiet()
     assert not t.get("irq"), "an interrupt without a cause"
     dut.cfg_layers.value = t.n_layers
-    await t.layer(0)
-    each = 256 * t.nf * sum(t.shape.pages)                              # words of a layer on a channel
-    task = cocotb.start_soon(t.layer(1, patience=200_000))
-    goal = t.rng.randrange(each + each // 10, 2 * each - each // 5)
-    await t.until(lambda: t.get("n_words", c) >= goal and 64 * t.get("n_orders", c) > t.get("n_words", c), 60_000, "words of the second layer", 10)
+
+    async def all_layers():
+        for i in range(t.n_layers):
+            await t.layer(i, patience=300_000)
+    task = cocotb.start_soon(all_layers())
+    each = 256 * t.nf * sum(t.shape.pages)                              # words of a layer on a channel; the lanes are up to two layers ahead of the tiles
+    goal = t.rng.randrange(each // 4, t.n_layers * each - each // 2)
+    await t.until(lambda: t.get("n_words", c) >= goal and 64 * t.get("n_orders", c) > t.get("n_words", c), 100_000, "words from the lanes", 10)
     t0, at = now(), t.get("n_words", c)
     if how == "link":
         t.put("do_linkerror", 1, c)
@@ -82,27 +85,27 @@ async def lost(t, how="link", warned=True, repaired=bool(os.environ.get("PATCH")
     else:
         await t.wr(c, BUCR, RESET_KEY | 2)
     await t.standstill(10_000)
-    assert not task.done(), "the layer came to its end without the link"
+    assert not task.done(), "the layers came to their end without the link"
     came, ordered = t.get("n_words", c), 64 * t.get("n_orders", c)
     s = await t.reg(c, STAT)
-    t.log(f"channel {c}, {how}, STAT {s:#x}: {at} words had come when it happened, {came} of {ordered} ordered ones when nothing moved any more; {t.get('n_done')} sums are out")
+    t.log(f"channel {c}, {how}, STAT {s:#x}: {at} words had come when it happened, {came} of {ordered} ordered ones when nothing moved any more; "
+          f"{t.get('n_done')} sums are out")
     assert s & (DOWN | ERROR) and not s & READY and t.get("irq"), f"the compute die has not noticed it: STAT {s:#x}, interrupt {t.get('irq')}"
     if how == "link":                                                   # a reset of the channel takes its mask of causes with it
         assert s & FROM_BASE, "no word of it from the base die"
         await t.quiet()
         assert t.get("irq"), "with the causes in the base die cleared the lost link raises no interrupt of its own"
     # the link alone
-    ns, cause = await t.new_link(c)
+    ns, cause = await t.new_link(c, 1 if how == "link" else None)
     await t.standstill(20_000)
     s, more = await t.reg(c, STAT), t.get("n_words", c) - came
     t.log(f"channel {c}: link up again after {ns:.0f} ns, cause {cause:#x}, STAT {s:#x}; then {more} words came; causes of the interrupt {[hex(x) for x in await t.quiet()]}")
-    assert t.get("n_wrong") == 0 and not t.get("irq")
+    assert cause == (5 if how == "link" else 6) and t.get("n_wrong") == 0 and not t.get("irq")
     if repaired:
         assert more and task.done(), "the lanes do not ask again for what the lost link has swallowed"
         await task                                                      # compares the sums
-        await t.layer(2)
-        t.check_words(3)
-        t.log(f"RESULT {how} of channel {c}, circuits with the proposal: the layer went on by itself and came out right, the next one as well")
+        t.check_words(t.n_layers)
+        t.log(f"RESULT {how} of channel {c}, circuits with the proposal: the layers went on by themselves and all sums came out right")
         return
     assert not more, "the lanes went on by themselves: notes and README want a correction"
     task.cancel()
@@ -110,7 +113,7 @@ async def lost(t, how="link", warned=True, repaired=bool(os.environ.get("PATCH")
     ns = await t.new_engine(warned)
     t.log(f"engine and both links again after {ns:.0f} ns, causes {[hex(await t.rd(i, CAUSE, mmio=0)) for i in t.all]}")
     await t.run()
-    t.log(f"RESULT {how} of channel {c}: the layer stood still for ever with the link repaired alone; after a reset of the whole engine all layers came out right, "
+    t.log(f"RESULT {how} of channel {c}: the engine stood still for ever with the link repaired alone; after a reset of the whole engine all layers came out right, "
           f"{(now() - t0) / 1000:.0f} us after the loss")
 
 

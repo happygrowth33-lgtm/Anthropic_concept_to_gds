@@ -16,6 +16,8 @@ foreach t {a b} {
   # the clock leaves in the middle of the data; it comes out of the gate behind the two registers of link_clk
   create_generated_clock -name way_$t -source [get_ports clk_$t] -divide_by 1 -invert [get_pins [set lo_clk_$t]]
 }
+# Of the two registers of link_clk only `fall` makes the rising edge, the one that takes the words; without this line the way through `rise` counts, too.
+foreach t {a b} { set_disable_timing -from CLK -to QN [get_cells [set rise_$t]] }
 set_propagated_clock [all_clocks]
 set_input_transition 40 [all_inputs]
 set_false_path -from [get_ports {rst_ni_* start_*}]
@@ -31,29 +33,35 @@ foreach t {a b} {
 proc worst {a} { expr {[llength $a] ? "worst [format %.0f [lindex $a 0]] ps" : "NONE"} }
 proc sorted {paths} { set a {}; foreach p $paths { lappend a [get_property $p slack] }; return [lsort -real $a] }
 set bad 0
+# both directions are the same layout, turned: every wire by itself only from a to b, all pins behind them in both
+foreach m {max min} {
+  set worst {}; set none {}
+  foreach w $wires_a {
+    lassign $w port pin
+    set p [find_timing_paths -path_delay $m -through [get_pins $pin] -to [get_clocks way_a]]
+    if {![llength $p]} { lappend none $port; continue }
+    set x [get_property [lindex $p 0] slack]; lappend worst [list $x $port]; set slack($m,$port) $x
+  }
+  set worst [lsort -real -index 0 $worst]
+  set names {}; foreach x [lrange $worst 0 3] { lappend names "[lindex $x 1] [format %.0f [lindex $x 0]]" }
+  set d {}; foreach x $worst { if {[string match "lo_d*" [lindex $x 1]]} { lappend d [lindex $x 0] } }
+  say a->b $m wires [llength $worst] of [llength $wires_a] slack [format "%.0f to %.0f ps" [lindex $worst 0 0] [lindex $worst end 0]], data alone [format "%.0f to %.0f ps" [lindex $d 0] [lindex $d end]], worst: [join $names ", "]
+  if {[llength $none]} { incr bad; say a->b $m NOT CHECKED $none }
+}
+set eye {}; foreach w $wires_a { set p [lindex $w 0]; if {[string match "lo_d*" $p] && [info exists slack(max,$p)] && [info exists slack(min,$p)]} { lappend eye [expr {$slack(max,$p) + $slack(min,$p)}] } }
+set eye [lsort -real $eye]; say a->b set-up and hold slack of a data wire together, the least [format %.0f [lindex $eye 0]] ps, the most [format %.0f [lindex $eye end]] ps
 foreach t {a b} {
-  set o $to($t); set wires [set wires_$t]
+  set o $to($t)
   foreach m {max min} {
-    # each wire by itself
-    set worst {}; set none {}
-    foreach w $wires {
-      lassign $w port pin
-      set p [find_timing_paths -path_delay $m -through [get_pins $pin] -to [get_clocks way_$t]]
-      if {![llength $p]} { lappend none $port } else { lappend worst [get_property [lindex $p 0] slack] }
-    }
-    set worst [lsort -real $worst]
-    say $t->$o $m wires [llength $worst] of [llength $wires] slack [format "%.0f to %.0f ps" [lindex $worst 0] [lindex $worst end]]
-    if {[llength $none]} { incr bad; say $t->$o $m NOT CHECKED $none }
-    # all pins behind them
     set a [sorted [find_timing_paths -path_delay $m -from [get_clocks clk_$t] -to [get_clocks way_$t] -group_path_count 100000 -endpoint_path_count 1]]
-    say $t->$o $m pins [llength $a] [worst $a]
+    say $t->$o $m pins [llength $a] [worst $a]; if {![llength $a]} { incr bad }
   }
   # crossings
-  set a [sorted [find_timing_paths -path_delay max -from [get_clocks way_$t] -to [get_clocks clk_$o] -group_path_count 100000 -endpoint_path_count 1]]
-  say $t->$o crossing pins [llength $a] [worst $a] of 1200; if {![llength $a]} { incr bad }
+  set q {}; foreach p [find_timing_paths -path_delay max -from [get_clocks way_$t] -to [get_clocks clk_$o] -group_path_count 100000 -endpoint_path_count 1] {
+    if {[lsearch [set run_$o] [get_full_name [get_property $p endpoint]]] < 0} { lappend q $p } }
+  set a [sorted $q]; say $t->$o crossing pins [llength $a] [worst $a] of 1200; if {![llength $a]} { incr bad }
   set a [sorted [find_timing_paths -path_delay max -from [get_clocks way_$t] -to [get_pins [set run_$o]]]]
-  say $t->$o start of the ring pins [llength $a] [worst $a] of 200
-  if {![llength $a]} { incr bad }
+  say $t->$o start of the ring pins [llength $a] [worst $a] of 200; if {![llength $a]} { incr bad }
   foreach m {max min} { set a [sorted [find_timing_paths -path_delay $m -from [get_clocks clk_$o] -to [get_clocks clk_$o] -group_path_count 100000 -endpoint_path_count 1]]; say inside $o $m pins [llength $a] [worst $a] }
 }
 say wires that were not checked: $bad

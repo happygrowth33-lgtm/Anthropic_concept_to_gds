@@ -2,7 +2,7 @@
 // the wires between them are here. nx, ny: size, wests: rows with a node at x = 0 (bits); the turning rows are parameters of the build.
 //   mesh seed=1 cycles=100000 mode=random            all kinds of words, all loads, phases that move by `move` ps against each other: every target one copy, nobody else, in order, never stuck
 //   mesh mode=hop                                    time of single words over 1, 2, .. links, nothing else on the way
-//   mesh mode=load pattern=uniform|groups|dense|own  how much gets through when every sender always has a word (compare with ONE_CLOCK=1)
+//   mesh mode=load pattern=uniform|groups|dense|own  how much gets through when every sender always has a word (compare with ONE_CLOCK=1), or load=78 words in 100 cycles
 //   mesh mode=port16 ports=1 split=0                 memory ports, each sends to a block of w x h tiles
 //   mesh mode=random row6=1 asserts=0                forbidden traffic: writes also to the row of the bridge. This one has to stop (nx=8 ny=13)
 // dx, dy: delay of all wires of a link between columns, between rows, in ps (below 950).
@@ -75,6 +75,7 @@ struct Bench {
     std::vector<std::unique_ptr<Unit>> u;
     std::unordered_map<u64, std::deque<Due>> due;                                         // by plane, class, target, source
     u64 open = 0, sent[2] = {}, got[2] = {}, last = 0, crossed = 0, lat_max = 0, lat_n = 0;
+    u32 kinds[2] = {};                                                                    // kinds of words that have arrived
     double lat_sum = 0;
     std::deque<std::vector<u32>> bridge[4];                                               // words under way over the bridge: memory plane by row, second plane
     int errs = 0, bridge_pc = 100;
@@ -187,7 +188,7 @@ struct Bench {
             const u64 lat = now - q->second.front().born;
             lat_sum += double(lat); lat_n++; lat_max = std::max(lat_max, lat);
             q->second.pop_front();
-            open--; got[plane]++; m.got[plane]++; last = now;
+            open--; got[plane]++; m.got[plane]++; last = now; kinds[plane] |= 1u << h.kind;
             return;
         }
         std::string why = "a copy that nobody expects (a second one, or at the wrong place)";
@@ -333,7 +334,11 @@ struct Bench {
         for (auto &c : cell) for (int p = 0; p < 2; p++) for (int l = 0; l < 5; l++) if (c->to[p][l].c) n += !up_only || ((p ? c->m->s_stat[l] : c->m->m_stat[l]) >> 6 & 1);
         return n;
     }
-    int warned() const { int n = 0; for (auto &c : cell) for (int l = 0; l < 5; l++) n += (c->m->m_stat[l] >> 7 & 1) + (c->m->s_stat[l] >> 7 & 1); return n; }
+    int warned() const {                                                                  // sides whose watch has seen the phase move by more than a cycle
+        int n = 0;
+        for (auto &c : cell) for (int l = 0; l < 5; l++) n += (c->to[0][l].c && c->m->m_stat[l] >> 7 & 1) + (c->to[1][l].c && c->m->s_stat[l] >> 7 & 1);
+        return n;
+    }
 };
 
 int main(int argc, char **argv) {
@@ -383,7 +388,7 @@ int main(int argc, char **argv) {
             if (b.open && b.now > b.last + 20000000 && b.now > calm) { b.stuck("copies open, nothing has moved for 20,000 cycles"); break; }
         }
         b.until_quiet(100000000);
-        j.n("cycles", double(cycles)).n("nx", NX).n("ny", b.NY).n("links", b.count_links(false) / 2).n("words", double(b.sent[0] + b.sent[1])).n("copies", double(b.got[0] + b.got[1])).n("over_the_bridge", double(b.crossed))
+        j.n("cycles", double(cycles)).n("nx", NX).n("ny", b.NY).n("links", b.count_links(false) / 2).n("words", double(b.sent[0] + b.sent[1])).n("copies", double(b.got[0] + b.got[1])).n("over_the_bridge", double(b.crossed)).n("kinds", __builtin_popcount(b.kinds[0]) + __builtin_popcount(b.kinds[1]))
             .n("faults", double(b.f.sum())).n("asserts", b.errs).t("first", b.f.first).n("latency_mean_ns", b.lat_sum / double(b.lat_n + 1) / 1000).n("latency_max_ns", double(b.lat_max) / 1000).n("move", o.num("move", 1760)).n("warned", b.warned());
         j.end();
         return b.f.sum() ? 1 : 0;
@@ -436,7 +441,8 @@ int main(int argc, char **argv) {
             src.push_back(a);
         }
     auto next = [&](Unit &m, int plane) {
-        if (m.x == 0 || !(planes >> plane & 1) || (load < 100 && !b.r.chance(load / 100))) return;
+        if (m.x == 0 || !(planes >> plane & 1)) return;
+        if (load < 100 && (b.now < 300000 || double(m.sent[plane]) >= double(b.now - 300000) / 1000 * load / 100)) return;      // a source with a fixed rate, which catches up after it had to wait
         Pkt p; p.plane = plane; p.kind = 0;
         if (mode == "port16") {
             Src *a = nullptr;

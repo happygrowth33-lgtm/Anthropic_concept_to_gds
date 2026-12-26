@@ -54,7 +54,7 @@ module dma_flash import dma_tb_pkg::*; #(
     output logic [31:0]       n_sense, n_prog, n_erase,
     output logic [7:0]        max_plane         // most pages for one plane that waited or were written at the same time
 );
-    localparam int NB = 1 << PL_LG, NU = 64, PIB = 1 << BLK_LG;
+    localparam int NB = 1 << PL_LG, NU = NB > 64 ? NB : 64, PIB = 1 << BLK_LG;        // the base die has 64 places for pages (UN_LG = 6); cfg_max_units sets how many are used here, so that more can be tried
     longint now;
     string  dir;
     int     fo;

@@ -43,6 +43,10 @@ The price of the simple way is 0.04 % of the stream with the only model that nee
 ### One page per plane
 A page starts only when its plane has no other one under way. So pages of a block arrive in the order that the flash demands without any bookkeeping per block, and a run over many blocks programs on all planes at the same time.
 
+**Rewriting a worn row of blocks.** Page numbers count planes first, then pages of a block. So one run of 128 x 1,024 pages from {block, page 0, plane 0} on is a row of 128 blocks, one per plane, page after page. With `BLKCFG.KEEP` = 1 in the
+base die (the program sets it once) every page 0 goes to a spare block and the old one stays readable for all pages that have not come yet. It takes one spare block per plane, so one row at a time. The run has to go on to the last page of the row, in any
+number of windows, or the program ends it with `CTRL.RELEASE` (`docs/notes/notes_hbf_csr.md`).
+
 ## 2. Wires
 
 All of them were free before. A = flash end to middle, B = middle to HBM end.
@@ -63,13 +67,17 @@ The fields are those of the controller's interface: `cp_d` = {tag 8, win, list, 
 - A list has items of 8 bytes: page [21:0], lane [23:22], n [30:24], groups [31], word [56:32]. The item is a run of 1 + n pages; with bit 31 it is 1 + n groups of 16 KiB in the form in which experts lie in HBM, only
   from flash and only from lane 0. All ones ends the list. `count` is the largest number of items.
 - `dn_err`: 0 good, 1 pages have failed, 2 refused and nothing was done. Every failed page is told on `er_*` before the answer, with the status of the base die; 15 = this item was refused here. `count` 0 is good.
+  One exception: if a lane loses more pages behind each other than there is room to tell (more than 16 in a channel), every read under way answers 1, also without a page of its own on `er_*`. Then the program reads these pages again one by one.
 - Data and lists must lie in `cfg_lo` <= word < `cfg_hi`. A command outside is refused (2). An item outside is refused alone (1). A list whose first word is outside is refused (2), one that runs out of the range later ends there (1).
 - The words of a lost page are written with whatever came, and the page is reported.
+- A page that the flash refuses for the moment, because there is no room (4) or it is too hot (9), is no error: it is sent again, up to 255 times with at least 1,024 cycles between two pages that start. Only then it is told with its status.
 - **Between commands under way at the same time there is no order.** Who needs one waits for the answer.
+- **A copy from flash cannot pass weights that were ordered before it**, because the lanes give their words in one order. If the ring is full and its tokens wait for this copy (keys and values), nothing moves any more. So the program gives a copy that a layer
+  waits for before the parts of the experts that may not fit into the ring any more: the keys and values of a layer go out before the weights of the layer in front of it.
 
 **Settings** (`chan_port`): `cfg_t_prog` and `cfg_t_erase` in units of 64 cycles: a page starts if the window stays open for longer than `cfg_t_prog`, page 0 of a block needs both. The reserve in `cfg_t_prog` must hold the way of a page
 (1,300 to 2,600 cycles) and one read of the flash. `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
-`cfg_erases`: pages 0 among them. The base die lets 16 planes erase at a time (`WRCFG` [23:16]); one page 0 more would wait there for a whole erase and end 3 ms behind the window. A page 0 that has to wait holds up what
+`cfg_erases`: pages 0 among them, at least 1. The base die lets 16 planes erase at a time (`WRCFG` [23:16]); one page 0 more would wait there for a whole erase and end 3 ms behind the window. A page 0 that has to wait holds up what
 stands behind it in its command.
 
 **Share.** Beside the weights (`win` = 0) copies from flash get share/256 of what the wires carry and at most ceil(share/4) groups under way; share = 1 is 1 GB/s. Copies to flash keep at most ceil(share/2) planes busy. 0 stops both.
@@ -109,7 +117,7 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
 | HBM to flash | 90 % of the planes, 6.29 GB/s | open |
 | weights beside copies of 1 GB/s | 99 % of their rate | open |
 | clock, typical corner, without wires | 1.15 GHz | open |
-| area | 0.01875 mm2 in the floor plan (0.0312 mm2 of ground) | open |
+| area of the cells | 0.0077 mm2 are planned for DMA and store of the down results together, up to 0.0151 mm2 fit (place under the strip: 649.7 x 110 um at 65 %) | open |
 
 **Weights while worn blocks are written again.** w = pages written for 100 pages of weights that are read; the wear of the flash asks for w = 0.2 (finding 2). GB/s of the 192 that the link carries.
 
@@ -122,7 +130,8 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
 
 C, windows: 128 / w pages of weights at 192 GB/s, then a window of 42 us (way of 128 pages) + 77 us for each page of a plane. C, random times: x = exp(-w R T x) of 192 GB/s, R = 46,875 pages/ms, T = 77 us (`unplanned` in `model/step/flash.py`).
 
-Memories of a channel: 4 x (64 x 512), 4 x (16 x 512), 128 x 51 bits = 20.8 KiB in 33 macros, 0.01242 mm2 (C, `flow/ram_macro.py`); the floor plan has 32 KiB.
+Memories of a channel: 4 x (64 x 512), 4 x (16 x 512), 128 x 51 bits = 20.8 KiB in 33 macros, 0.01242 mm2 (C, `flow/ram_macro.py`). The store of the down results (soc.md 11.2, 2 x 16 KiB)
+stands in the same place and is not part of this block.
 
 ## 6. Findings
 1. **The base die limits writes, not the DMA.** Its write path holds 64 pages (`UN_LG` = 6 in `hbf_channel.sv`). A page keeps its place until its program ends, so at most 64 planes program together: 64 x 4 KiB / 75 us = **3.50 GB/s** (C), half of

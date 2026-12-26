@@ -1,0 +1,54 @@
+# The sizes of a die as data; everything in tools/soc takes them from here. Bits: fields of a token number T below its set, lowest first: low, half, vt (vector tile), die (soc.md section 7).
+# y rows: one list per half. Ports 0 .. of a half stand in the first row of port_y, column 1 upwards, the others in the second.  queues: places for records, one number per queue (soc.md 5.5).
+
+[chip]                                  # the product, soc.md sections 4 to 8
+low = 2
+half = 1
+vt = 3
+die = 1
+sets = 16
+cols = 8
+tile_y = [[1, 2, 3, 4], [8, 9, 10, 11]]
+vec_y = 6
+port_lg = 4
+port_y = [[5, 0], [7, 12]]
+engine = [[0, 4], [0, 8]]
+ctl = [0, 6]
+nch = 16                                # channels of a flash stack, one per port: channel c belongs to port 2^port_lg - 1 - c
+eng_rows = 32
+act_lines = 1024                        # activation RAM beside an FP4 tile, in lines of 64 inputs (XA_W 12)
+places = 1179648                        # 4 KiB places of a port
+ring_words = 1048576                    # 256-byte words of the ring of a channel, at the lowest places of its port (HA_W 20)
+store_words = 524288                    # store of the down results behind ring and residents: {layer modulo 2, choice of the layer, group} x 64 bytes (11.2)
+requests = 64                           # entries of a request table, one table per half
+act_words = 131072                      # activation store of an engine, 128 numbers each
+queues = { tile = [4], vec = [16], eng = [4, 4, 1] }
+cho_places = 4                          # packets of choices that a vector tile may have on their way
+clusters = 3
+window = 0x80000000                     # window of the controller into its HBM
+
+[demo]                                  # the small one of soc.md section 18
+low = 2
+half = 0
+vt = 1
+die = 0
+sets = 4
+cols = 2
+tile_y = [[1, 2]]
+vec_y = 3
+port_lg = 1
+port_y = [[0]]
+engine = [[0, 1]]
+ctl = [0, 3]
+nch = 2
+eng_rows = 4
+act_lines = 128                         # XA_W 9
+places = 16384
+ring_words = 8192                       # HA_W 13 of the benches of the expert engine
+store_words = 65536
+requests = 8
+act_words = 2048
+queues = { tile = [4], vec = [16], eng = [4, 4, 1] }
+cho_places = 4
+clusters = 3
+window = 0x80000000

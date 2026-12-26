@@ -34,7 +34,8 @@ struct Rng {                                            // xorshift64*, one per 
 struct Set {                                            // settings, read by name from the input
     // flash and link
     int nl = 1, planes = 128, slots = 64, win = 8, aside = 0, aside_run = 1, seq = 1;
-    double tr = 2000, link = 192, lane_max = 64, lat = 100, back = 6, retry = 0;
+    double tr = 2000, link = 192, lane_max = 64, lat = 100, back = 6, retry = 0, deeper = 0.5;       // retry: part of the pages that need another read level, deeper: of these, those that need one more
+    double cool = 0;                                    // GB/s that a channel may read on average because of the heat, at full speed in between; 0: no limit
     double program = 75000, erase = 3e6;
     int units = 64, erases = 16, block = 1024;
     // experts of a stack: parts per kind (0 gate+up, 1 down)
@@ -54,7 +55,8 @@ struct Set {                                            // settings, read by nam
     double k_open = 32, k_lat = 35, store = 64;         // ns to open a row, way of the data to the edge of the port, GB/s that the network brings in
     double port = 1;                                    // ns per word at the port
     double w_age = 2048, quiet = 16, k_turn = 13;       // and what a change to blocks costs on top, because their rows are not open yet (fitted to hbm_share.json)
-    // planted errors for the test of the comparison
+    double patience = 0;                                // not in the circuit: ns that the stream waits for the activations of a down part before it goes through HBM
+    // planted errors for the test of the comparison (test_sim.py)
     int bug = 0;
 };
 
@@ -118,6 +120,14 @@ struct Unit {
     double c_first = INF, c_last = 0, c_maxfill = 0;
     double idle[8] = {0}; double idle_at = 0; int idle_why = 0; bool link_idle = true;      // why the link stands still
     double c_prog = 0, c_erase = 0, c_copy = 0; double due_e = 0;       // pages programmed, blocks erased, pages copied; end of the batch under way
+    // time line for a picture: 0 pages on the link, 1 tile A computes, 2 tile B computes, 3 weights go into the ring, 4 the flash is written; pauses of less than 3 us are not shown
+    struct Mark { int what, layer; double a, b; };
+    vector<Mark> marks; int last_mark[5] = {-1, -1, -1, -1, -1}; bool draw = false;
+    void mark(int what, int layer, double a, double b) {
+        int &m = last_mark[what];
+        if (m >= 0 && marks[m].layer == layer && a - marks[m].b < 3000) marks[m].b = max(marks[m].b, b);
+        else m = (int)marks.size(), marks.push_back({what, layer, a, b});
+    }
 
     void init(const Set *s, Stack *st_, int stack_, int ch_, uint64_t seed, int layers);
     double token_time(uint64_t p, int lot) const;
@@ -164,7 +174,7 @@ struct Unit {
                     if (i == 0) L.a_part = p;
                 }
                 pl = plane_of(l, k, p);
-                if (pcnt[pl] < 2) break;
+                if (pcnt[pl] < (c->bug == 3 ? 1 : 2)) break;
             }
             if (i == L.nw) return;
             uint32_t k = L.win[i];
@@ -197,6 +207,7 @@ struct Unit {
         if (L.on || L.rh == L.rt) return;
         L.cur = L.rf[L.rh++ & 255];
         L.on = true, L.left = (L.cur >> 31) ? 4096 : page_bytes();
+        if (c->cool > 0) L.left += max(0.0, c_link / c->cool - t) * c->link;           // the page waits until the average since the start allows it
         lk_n++;
         if (link_idle) { idle[idle_why] += t - idle_at; link_idle = false; }
     }
@@ -227,11 +238,12 @@ struct Unit {
             if (k >> 31) copy_here(k & 0x7fffffff, t);
             else {
                 c_link += page_bytes();
+                if (draw) mark(0, (int)(k / layer_str), t - page_bytes() / c->link, t);
                 if (c_first == INF) c_first = t - page_bytes() / c->link;
                 c_last = t;
                 int pl = pl_of[l][k & 63];
-                if (c->retry > 0 && level[l][k & 63] < 7 && rng.uni() < (nl() == 1 ? 1 - std::pow(1 - c->retry, 4) : c->retry)) {
-                    level[l][k & 63]++;                 // the page is asked for again at once with the next read level
+                if (c->retry > 0 && level[l][k & 63] < 3 && rng.uni() < (level[l][k & 63] ? c->deeper : nl() == 1 ? 1 - std::pow(1 - c->retry, 4) : c->retry)) {
+                    level[l][k & 63]++;                 // the page is asked for again at once with the next read level, three times at most
                     c_retry++;
                     sense(t + 10, k, l, level[l][k & 63], pl);
                 } else {
@@ -278,6 +290,7 @@ struct Unit {
         }
         if (w_ring && fill + ring_need() <= c->ring) st_t = min(st_t, t), w_ring = false;
     }
+    double since = 0; uint64_t since_p = ~0ull;         // the part at the head of the stream waits since then
     double x_ring[256];                                 // words of a part that still take room in the ring
     int ring_need() const { return c->words[p_kind[sp % np]]; }
 
@@ -319,6 +332,9 @@ struct Unit {
             else if (x.lots == 1) mode = 1;
             else if (room) mode = 3;
             else { w_ring = true, st_t = INF; return false; }
+        } else if (c->patience > 0 && p_kind[sp % np] == 1 && st->go[sp / np & 7] <= t && t < (since_p == sp ? since : (since_p = sp, since = t)) + c->patience) {
+            w_tok = true, st_t = min(r, since + c->patience);
+            return false;
         } else if (c->stage && room) mode = 2;
         else { w_tok = true, w_ring = c->stage, st_t = r; return false; }
         if (mode == 2 || mode == 3) fill += w, x_ring[sp & 255] += w, c_maxfill = max(c_maxfill, fill);
@@ -331,6 +347,7 @@ struct Unit {
             if (mode == 5) pad -= mov; else gl -= mov;
             if (mode == 2 || mode == 3) { c_ringw += mov; if (wl + nlv == 0) wfirst = t; wl += mov, ringw += mov; if (pt_t > t) port_wake_w(t); }
             if (mode == 1 || mode == 3) c_busyA += mov * c->a_ns;
+            if (draw && mode != 4 && mode != 5) for (int i : {1, 3}) if (mode == 3 || mode == (i == 1 ? 1 : 2)) mark(i, (int)(sp / np), t - mov * c->a_ns, t);
             mov = 0;
             if ((sw & 63) == 0) {
                 uint32_t k = (sw >> 6) - 1;
@@ -360,7 +377,8 @@ struct Unit {
     // The oldest part whose tokens are there and that has a group in the ring; without one, a part of an expert that stays in HBM
     void b_pick(double t) {
         double next = INF;
-        for (uint64_t p = fp; p <= sp && p < end_part; p++) {
+        for (uint64_t i = fp; i <= sp && i < end_part; i++) {
+            uint64_t p = c->bug == 5 ? min(sp, end_part - 1) - (i - fp) : i;
             Part &x = pa(p);
             if (x.st == x.rp || x.lots == 0) continue;
             double r = token_time(p, x.lot);
@@ -415,7 +433,7 @@ struct Unit {
         x.rp++;
         grp_done(rpart, e);
         if (x.lot + 1 == x.lots) {                      // the last lot gives the room back group by group, but only behind the parts before it
-            if (rpart == fp) { fill -= c->words[p_kind[rpart % np]]; x_ring[rpart & 255] -= c->words[p_kind[rpart % np]]; }
+            if (rpart == fp && c->bug != 4) { fill -= c->words[p_kind[rpart % np]]; x_ring[rpart & 255] -= c->words[p_kind[rpart % np]]; }
         }
         next_lot(rpart, t);
         release(t);
@@ -473,6 +491,7 @@ struct Unit {
         if (rjob) c_job += n;
         tB = max(tB + n * c->b_ns, e + c->b_lat);
         c_busyB += n * c->b_ns;
+        if (draw) mark(2, rjob ? job_l : (int)(rpart / np), tB - n * c->b_ns, tB);
         pcnt_w += n / 2, bal = min(bal + c->share * n / 2, 468.75);
         pt_free = e, pt_t = e;
         if (rgl == 0) { b_group_read(t); b_pick(t); }
@@ -583,6 +602,7 @@ struct Unit {
         due_e = t + n / at_once * c->program;
         for (double &x : pend) x = max(x, due_e);
         c_prog += n;
+        if (draw && n) mark(4, 0, t, due_e);
     }
     void anywhere(double t, int n) {                    // n pages at the same time, one after the other through the planes from a random one on
         for (int i = 0, a = rng.below(c->planes); i < n; i++) { double &x = pend[(a + i) % c->planes]; x = max(x, t) + c->program; }
@@ -620,7 +640,10 @@ struct Unit {
     }
 };
 
-inline int Unit::lots_of(uint64_t p) const { return (st->ntok[p / np & 7][p_exp[p % np]] + c->rows - 1) / c->rows; }
+inline int Unit::lots_of(uint64_t p) const {
+    int n = (st->ntok[p / np & 7][p_exp[p % np]] + c->rows - 1) / c->rows;
+    return c->bug == 6 ? min(n, 1) : n;
+}
 inline int Unit::tokens_of(uint64_t p, int lot) const { return min(c->rows, st->ntok[p / np & 7][p_exp[p % np]] - lot * c->rows); }
 inline double Unit::token_time(uint64_t p, int lot) const {
     int s = p % np, L = p / np & 7;

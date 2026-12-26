@@ -27,6 +27,11 @@ module ctl_core #(
     parameter logic [16:0] VEC_Y = 17'h0_0040,
     parameter logic [16:0] ENG_Y = 17'h0_0110,
     parameter int MY_Y       = 6,
+    parameter int NEAR0      = 5,
+    parameter int FAR0       = 0,
+    parameter int NEAR1      = 7,
+    parameter int FAR1       = 12,
+    parameter int PORT_LG    = 4,
     localparam int NB        = 1 << BANK_LG,
     localparam int BA_W      = RAM_LG - BANK_LG - 2
 ) (
@@ -434,7 +439,8 @@ module ctl_core #(
 
     // ------------------------------------------------------------ packets
     if (PKT) begin : pkt
-        pkt_if #(.SEND_LIMIT(SEND_LIMIT), .READ_LIMIT(READ_LIMIT), .XN(XN), .YN(YN), .ATT_X(ATT_X), .ATT_Y(ATT_Y), .VEC_X(VEC_X), .VEC_Y(VEC_Y), .ENG_Y(ENG_Y), .MY_Y(MY_Y)) u_pkt (
+        pkt_if #(.SEND_LIMIT(SEND_LIMIT), .READ_LIMIT(READ_LIMIT), .XN(XN), .YN(YN), .ATT_X(ATT_X), .ATT_Y(ATT_Y), .VEC_X(VEC_X), .VEC_Y(VEC_Y), .ENG_Y(ENG_Y), .MY_Y(MY_Y),
+            .NEAR0(NEAR0), .FAR0(FAR0), .NEAR1(NEAR1), .FAR1(FAR1), .PORT_LG(PORT_LG)) u_pkt (
             .clk, .rst_n, .die(strap[4]), .b_valid(q_v && q_t == T_PKT), .b_write(q_we), .b_be(q_be), .b_addr(q_a), .b_wdata(q_d), .b_ready(pk_ready), .b_err(pk_err), .b_rdata(pk_q),
             .si_valid, .si_ready, .si_d, .so_valid, .so_d, .m_we(pkm_we), .m_wa(pkm_wa), .m_d(pkm_d), .m_re(pkm_re), .m_ra(pkm_ra), .m_q(pkm_q), .irq(pk_irq));
     end else begin : no_pkt

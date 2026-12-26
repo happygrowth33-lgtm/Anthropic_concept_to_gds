@@ -32,6 +32,7 @@ FILES["die"] = [*FILES["core"], "hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_fi
 CORE = ("core", "die")                                  # with the real core
 DIE = [Path(os.environ["DIE"])] if os.environ.get("DIE") else []
 CTL = Path(os.environ.get("CTL", ROOT))
+OPT = os.environ.get("SIM_OPT", "-O1")                  # -O0: built in a third of the time, runs three times as long
 QUIET = ["-Wall", "-Wno-fatal", *(f"-Wno-{w}" for w in "ZERODLY TIMESCALEMOD SYNCASYNCNET UNUSEDPARAM DECLFILENAME BLKSEQ PINCONNECTEMPTY PROCASSINIT UNUSEDSIGNAL WIDTHEXPAND WIDTHTRUNC".split())]
 
 
@@ -49,7 +50,7 @@ def build(kind, out, rtl=(), cdc=False, params=(), first=(), lint=False):
     if kind in CORE:
         files[len(first):len(first)] = [ROOT / "rtl/ram_1r1w.sv", *core()[0]]
     cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", "-j", os.environ.get("JOBS", "1"), *QUIET, "--timescale", "1ps/1ps", "--x-assign", "unique", "--x-initial", "unique",
-           *(["-DHBF_CDC_RANDOM"] if cdc or kind == "link" else []), "--top-module", top, "--Mdir", str(out), "-CFLAGS", "-O1 -std=gnu++20 -fcoroutines", "-MAKEFLAGS", "-s",
+           *(["-DHBF_CDC_RANDOM"] if cdc or kind == "link" else []), "--top-module", top, "--Mdir", str(out), "-CFLAGS", f"{OPT} -std=gnu++20 -fcoroutines", "-MAKEFLAGS", f"-s OPT_FAST={OPT} OPT_SLOW={OPT} OPT_GLOBAL={OPT}" + (" OBJCACHE=ccache" if os.environ.get("CCACHE_DIR") else ""),
            *([*(f"-I{i}" for i in core()[1]), "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN"] if kind in CORE else []), *(f"-G{p}" for p in params), *map(str, files)]
     if lint:
         cmd = ["--lint-only" if a == "--binary" else a for a in cmd[:cmd.index("-CFLAGS")]] + cmd[cmd.index("-MAKEFLAGS") + 2:]
@@ -59,6 +60,8 @@ def build(kind, out, rtl=(), cdc=False, params=(), first=(), lint=False):
         text = (out / "build.log").read_text()
         print("\n".join([ln[:300] for ln in text.split("\n") if re.search(r"%Error|error:|undefined", ln)][:20]) or text[-2000:])
         raise SystemExit(f"{kind}: the build has failed")
+    for f in out.glob("*.gch"):                         # 100 MB each, nobody needs them any more
+        f.unlink()
     return out / f"V{top}"
 
 
@@ -81,13 +84,18 @@ def programs(out, bank=12):
         (out / f"{name}.hex").write_text("".join(f"{v:08x}\n" for v in fw.words(b)))
 
 
-def run(prog, seed, ops=None, mut=None, limit=900):
+def run(prog, seed, ops=None, mut=None, limit=900, plus=()):
     """1 if it has passed, and what it has written."""
-    cmd = [str(prog), f"+dir={prog.parent / 'prog'}", f"+verilator+seed+{seed}", "+verilator+rand+reset+2", *([f"+ops={ops}"] if ops else []), *([f"+mut={mut}", "+stop"] if mut is not None else [])]
-    try:
-        text = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=limit, cwd=prog.parent).stdout
-    except subprocess.TimeoutExpired as e:
-        text = (e.stdout or b"").decode() + "\nno end"
+    cmd = ["stdbuf", "-oL", str(prog), f"+dir={prog.parent / 'prog'}", f"+verilator+seed+{seed}", "+verilator+rand+reset+2", *([f"+ops={ops}"] if ops else []), *([f"+mut={mut}", *(["+stop"] if mut else [])] if mut is not None else []), *plus]
+    log = prog.parent / f"seed{seed}{'' if mut is None else f'_mut{mut}'}{''.join(plus).replace('+', '_').replace('=', '')}.log"     # can be read while it runs
+    with open(log, "w") as f:
+        try:
+            subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=limit, cwd=prog.parent)
+        except subprocess.TimeoutExpired:
+            f.write("\nno end")
+    text = log.read_text(errors="replace")
+    if mut is not None:
+        log.unlink()
     return bool(re.search(r"^PASSED", text, re.M)), "\n".join(ln for ln in text.split("\n") if ln and not ln.startswith("- "))
 
 
@@ -108,6 +116,8 @@ def main():
     ap.add_argument("--mut", type=int)
     ap.add_argument("-P", action="append", default=[])
     ap.add_argument("--lines", type=int, default=14)
+    ap.add_argument("--plus", default="", help="more plusargs of the bench, for example \"+part=2\"")
+    ap.add_argument("--limit", type=int, default=900, help="seconds for one seed")
     ap.add_argument("--lint", action="store_true")
     a = ap.parse_args()
     out = (a.build / "_".join([a.kind, *(["cdc"] if a.cdc else []), *a.P])).resolve()
@@ -123,7 +133,7 @@ def main():
     bad = 0
     for s in seeds(a.seeds):
         t = time.time()
-        ok, text = run(prog, s, a.ops, a.mut)
+        ok, text = run(prog, s, a.ops, a.mut, a.limit, a.plus.split())
         lines = text.split("\n")
         bad += not ok
         print(f"seed {s}: {'passed' if ok else 'FAILED'} ({time.time() - t:.0f} s)\n  " + "\n  ".join(lines[:a.lines] if not ok else lines[-4:]), flush=True)
