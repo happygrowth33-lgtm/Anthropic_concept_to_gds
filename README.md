@@ -69,7 +69,7 @@ All targets and how far they are met are in `ontology/`.
   - The experts of gpt-oss-120b (2,880 × 2,880) are not multiples of 512 and 256, so they were padded with zeros. 12 % of what is read is padding.
 - **All the rest of other models.** Attention, index, router and the function inside an expert exist as circuits only in the form that M4 needs. Of 35 public models that were examined, these units cover only M4 completely. For 19 others, V4.1-Flash among them, they cover the experts but not the rest. 3 need wider fields in the expert engine. The remaining 12 need other functions inside their experts, or have no experts.
   - The whole step of V4.1-Flash is therefore calculated as if the FP8 units could do its attention as well as they do that of M4. 30 other public models are calculated in the same way (`results/whole_step.json`).
-  - A plan for on-die network, control processors and more general attention tiles is written. An independent check found mistakes in it, and it has been repaired since. All 35 models run in it as tables. None of it is built.
+  - A plan for on-die network, control processors and more general attention tiles is written. An independent check found mistakes in it, and it has been repaired since. All 35 models run in it as tables. None of it is built. Since 26 December, 10:08 UTC, control processor, network, DMA and a simulation of whole steps are being built and tested; nothing of it is finished.
 
 ## HBF base die
 

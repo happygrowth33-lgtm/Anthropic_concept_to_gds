@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 26 December 2026, 09:31 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 26 December 2026, 10:12 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.

@@ -740,6 +740,50 @@ before = "Eight tests for the heat control and no planted faults, one heat progr
 after = "Ten tests, 37 planted faults, all found, and two programs that can be compared: docs/heat.md"
 
 [[decision]]
+id = "d_two_dies"
+short = "Test both dies together"
+name = "Test the whole chip, and both dies joined through the link"
+by = "user"
+at = "2026-12-26T09:06:58Z"
+quote = "Did you test full chip level including two die test ?"
+effect = "The answer was no: single blocks, one complete flash channel and the base die with stand-ins for the channels had been tested, but never the complete base die, and never the real circuits of both dies through the link. Both tests were started the same day, each with a second engineer who attacks the result"
+before = "Each die was tested against a model of the other one"
+after = "Tests of the complete base die and of the first system of two dies are under way since 26 December. What they show, faults included, goes into docs/handover/chip_level.md"
+
+[[decision]]
+id = "d_soc_go"
+short = "Build CPU, mesh and DMA now"
+name = "Control processor, mesh with clocks sent along, and DMA are built and tested, not only planned"
+by = "user"
+at = "2026-12-26T09:54:23Z"
+quote = "is there cpu or bus at system now ? / I think dma feature is needed as well for real performance / Check all is really done with risc c cpu mesh bus , source synchronous way , dma feature , check bus data width for performance as well / check new rtl in parrelel, compare floorplan and status in parrelel."
+effect = "Until then the control processor (RISC-V), the network between the tiles, its links and the DMA were a plan (docs/design/soc.md) without a line of circuit, although all speeds count on them: somebody has to place the rewrites of worn blocks into the pauses between reads. Now each block has a designer and an independent checker who work at the same time, the widths of all buses are checked for speed, and the floor plans are compared with the real layouts"
+before = "No processor, no bus between the tiles and no DMA on either die"
+after = "In work since 26 December, 10:08 UTC. docs/design/soc.md says what stands and what does not"
+
+[[decision]]
+id = "d_hbf_ctl"
+short = "Processor and DMA in the base die?"
+name = "Check whether the HBF base die needs a processor and a DMA of its own"
+by = "user"
+at = "2026-12-26T09:55:16Z"
+quote = "how about hbf side cpu & dma check this as well"
+effect = "The base die works with fixed circuits. The specification expects a controller with firmware for start-up, temperature, self test and updates (8.5.1, 8.8), and it does not support moving data from one place in the flash to another (11.4): rewriting worn blocks is the host's work. So the base die needs a small processor for these duties, away from the data, and the DMA belongs first of all on the compute die"
+before = "Fixed circuits only; the firmware of the specification was a point for the second round"
+after = "Decision page with numbers, processor and, if the numbers speak for it, a copy engine are in work since 26 December: docs/design/hbf_ctl.md"
+
+[[decision]]
+id = "d_full_sim"
+short = "Simulate the whole model"
+name = "Simulate the real models from the NPU to the flash, with the HBM model"
+by = "user"
+at = "2026-12-26T09:56:16Z"
+quote = "Check full performance simulation wih real model from npu - hbf with hbm model"
+effect = "All tokens per second in these documents are calculated from the measured behaviour of one channel; nothing had simulated a whole step. Two independent ways are being built: one complete channel of both dies in RTL with the timing of HBM4 and the real shapes of the models, and a simulation of the whole package that moves every page of a step"
+before = "Whole steps calculated only (docs/step_model.md)"
+after = "Both simulations are in work since 26 December. Their values will stand beside the calculated ones, with the reason for every difference"
+
+[[decision]]
 id = "d_slow"
 short = "Slow chips run at speed grade 2"
 name = "A base die that misses 1 GHz falls back to the next speed grade"
