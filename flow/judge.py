@@ -76,6 +76,7 @@ def judge(job, notes):
     elif s["wrong"]: bad.append(f"{s['wrong']} of {s['pins']} pins not where flow/pins/{s['plan']} wants them")
     r = json.loads((c / "drc.json").read_text()) if (c / "drc.json").exists() else None; o = {k: sum(v.values()) for k, v in r["origin"].items()} if r else {}
     if not r: open_.append("rule check")
+    elif o.get("power"): bad.append(f"{o['power']} markers of the rule check in the power grid: " + ", ".join(f"{v} x {k}" for k, v in r["origin"]["power"].items()))
     gl = w / f"gates/{job['block']}_gl.v.gz"; done = []
     if gl.exists(): import gzip; done = tests_of(run, hashlib.sha256(gzip.open(gl).read()).hexdigest()[:12])
     # The proofs start from the RTL as slang has read it. Whether it read what the simulator reads show the tests: with the design as read (lay.py read) or, just as good, with the finished netlist
@@ -131,7 +132,7 @@ Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for t
 connectivity clean, macros inside are the checked ones; pins on their sides; the synthesis has read the RTL as the simulator does (tests of the block on the design as read, beside its RTL,
 every register compared at every clock, or on the netlist of the synthesis or of the layout); RTL as read = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
 both supplies together (assumed: 5 % of 0.70 V); picture looked at. Corners: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C.
-Rule check: the kit's own deck; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
+Rule check: the kit's own deck; no marker in the power grid; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
 
 """
     (PLAN / "judged.md").write_text(head + "".join(f"- {l}\n" for l in lines) + "\nOlder versions, not to be used:\n" + "".join(f"- {l}\n" for l in old)); print(head + "\n".join(lines))

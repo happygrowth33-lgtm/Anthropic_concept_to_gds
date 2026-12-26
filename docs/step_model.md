@@ -10,6 +10,7 @@ A decode step gives every request its next tokens. `model/whole_step.py` calcula
 | Upper limit (`package_model.py`) | 31.2 | 3,991 | 2.86 | 128.4 | 16,437 | 2.65 |
 | The same work, all of it at once | 30.1 | 3,851 | 2.76 | 111.6 | 14,285 | 2.30 |
 | **Base case: work in its real order** | 29.8 | 3,818 | 2.74 | 98.1 | 12,555 | 2.02 |
+| Attention tiles with the two result ports of today's circuit | 29.8 | 3,816 | 2.74 | 86.7 | 11,101 | 1.79 |
 | Experts in spare HBM | 31.8 | 4,070 | 2.71 | 101.3 | 12,968 | 1.33 |
 | With new requests | 25.7 | 3,296 | 2.36 | 75.0 | 9,601 | 1.55 |
 | 3 µs to read a page, 114 planes that fit on a die | 24.9 (85 requests) | 2,114 | 2.28 | 92.9 | 11,895 | 1.92 |
@@ -47,17 +48,19 @@ All variants, also with 105 °C and with HBM4 of 48 GB, are in `results/lasting.
 
 - **Order.** A layer is a chain: matrix products and attention on the FP8 tiles, then a program on the vector tiles, then the next product. Each part waits for its operands. Up to four groups of requests pass through the chain at the same time. The experts of the next layer come from flash meanwhile and wait in a ring in HBM until the router has chosen.
 - **Shapes.** A product is cut into rectangles of tiles and whole rounds of requests; outputs are filled up to 32, 64 or 128. This is why 128 tiles do not work all the time.
+- **Result ports.** The sums of an output also need their time to leave the tile. The base case counts on eight result ports per tile. Today's circuit has two of them, with room for two outputs: an output then takes 75.5 cycles at least, however short its product is (measured with 128 rows on 26 December, `tb/attn`). M4 has next to no product that short. V4.1-Flash loses 12 % with cool flash and 10 % for hours with experts in HBM. The number of ports is a setting of the circuit (`NR`).
 - **HBM.** The rates that the circuit of the controller reached, the share it gave attention while the ring was filling, and at most half a layer or 128 half experts in the ring.
 - **Two dies.** The fixed weights stand in one place, small matrices in both dies. Operands and results cross at 236 GB/s each way.
 - **End of a step.** Output matrix for every token that is computed (15 per request with M4), draft model, 60 µs for the control processors.
-- **Other work of the flash.** Blocks that are written again after too many reads, and new keys and values. They go into the pauses of the reads; what does not fit makes the step longer.
+- **Other work of the flash.** Blocks that are written again after too many reads, and new keys and values. They go into the pauses of the reads; what does not fit makes the step longer. **Nothing places them there yet:** the base die only reports which block is due, and the control processor that should do the rest is a plan ([soc.md](design/soc.md), step 18). If the rewrites come at any moment, M4 falls from 29.8 to 6.7 tokens per second and user or less, V4.1-Flash from 98.1 to 26.2; for hours from 6.5 to 3.2, and from 90.8 to 47.5 with experts in HBM (rows "nobody plans the writes" of `results/whole_step.json`).
 - **Crowded experts.** Every token chooses its experts at random. An expert with more than 32 tokens (16 with 8-bit inputs) is computed again from HBM, and the busiest stack ends the layer.
 - **Room.** Requests that fit into HBM and flash, blocks that fit on the compute dies, stacks that fit on the interposer.
 
 ## What it leaves out
 
 - The first pass over a long prompt. The row "with new requests" adds 650 new input tokens for every 770 tokens of an answer ([trace](https://arxiv.org/abs/2612.09588), section 8.1).
-- Second reads after errors, refresh of old data, and channels that differ from each other: the slowest one would set the time.
+- Second reads of pages whose read voltage has moved. One such page in 1,000 costs a channel 15 % of its rate, 20 in 1,000 cost 48 % (simulated). A [study](https://arxiv.org/abs/2611.14776) counts on 1 read in 10,000, which would cost M4 at least 1.6 %; no maker has published a number.
+- Refresh of old data, and channels that differ from each other: the slowest one would set the time.
 - Attention that waits longer than the measured shares of HBM say, when all parts run together for the first time.
 
 Assumed or calculated, not measured: 0.8 µs between two parts of a chain, 95 % of the cycles for a tile that has its operands, 3 ms to erase a block, and the network on the compute die, which is not built. The accepted tokens per step are published values; for M4 they come from a simulation (4.16) and were measured between 4.23 and 4.6.

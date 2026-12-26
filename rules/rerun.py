@@ -252,6 +252,12 @@ def split(u, data):
     return None, data
 
 
+def parts(d, need):
+    """The rows of a file that keeps them under names, as attn_performance.json does: every inner one with a field that a row has to have. A file without such inner ones is one row."""
+    inner = [r for v in d.values() if isinstance(v, dict) for r in parts(v, need) if any(k in r for k in need)]
+    return inner if inner and not any(k in d for k in need) else [d]
+
+
 def judge(u, mine, old, code, log, s):
     """Why this repeat did not pass; nothing if it did."""
     lines = log.splitlines()
@@ -262,7 +268,8 @@ def judge(u, mine, old, code, log, s):
     why += [f"{failed} of {ran} tests failed"] * bool(failed)
     if not mine:
         return why or [f"the command wrote no rows for results/{u.file}"]
-    rows = list(mine.values()) if u.verdicts else mine if isinstance(mine, list) else [mine]
+    e = {} if u.verdicts else s.files[u.file]
+    rows = list(mine.values()) if u.verdicts else mine if isinstance(mine, list) else parts(mine, (*e.get("zero", ()), *e.get("some", ())))
     compared = 0
     for r in (r for r in rows if isinstance(r, dict)):
         if u.verdicts:
@@ -270,7 +277,6 @@ def judge(u, mine, old, code, log, s):
             why += [f"failed: {', '.join(map(str, r['failed'][:4]))}" if isinstance(r.get("failed"), list) else f"{seen.count('failed')} tests failed"] * ("failed" in seen)
             compared += seen.count("passed")
         else:
-            e = s.files[u.file]
             why += faults(r, e.get("zero", ()), e.get("some", ()))
             compared += sum(v for k, v in r.items() if k in ("results", "bytes_checked", "compared", "checked", "pages") and isinstance(v, (int, float)))
     if u.verdicts or "tb/" in u.command:

@@ -3,6 +3,7 @@
 
   python tb/hbf_die/cdc.py            the list, kept in results/hbf_die_cdc.json; then the planted holes, which it must find
   PLANT=0                             without the planted holes
+  python tb/hbf_die/cdc.py stale      was the kept list made with other circuits than those of today? (exit code 1)
   ADAPTER, BUILD_ROOT, RESULTS        as for run.py; YOSYS (default yowasp-yosys) must know read_slang
 
 The sources are made into a netlist of flip-flops and gates. Adapter, link core, flash channel and the registers on the way to
@@ -18,6 +19,7 @@ flip-flop, every reset and every black box the logic is followed back to the fli
                     the falling edge, beside its clock. What comes back may take longer than a period, so it is taken like a level of
                     another clock, by an hbf_sync; what stands still until such a level has passed is in the table STILL
 """
+import hashlib
 import json
 import os
 import re
@@ -105,10 +107,8 @@ HOLES = [  # name, file, text, what stands there instead, and so on: each one a 
 ]
 
 
-def netlist(folder, hole=None):
-    """Flat netlist and the type of every instance."""
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
+def texts():
+    """(file, what the check reads of it)"""
     boxes = [UCIE / "rtl/ucie/ucie_adapter_wrap.sv", ROOT / "rtl/link/hbf_link_dev.sv", ROOT / "rtl/hbf/hbf_channel.sv", ROOT / "rtl/hbf/hbf_die_chain.sv"]
     files = [UCIE / "rtl/ucie/ucie_adapter_pkg.sv", *PKG, ROOT / "rtl/hbf/hbf_boot_pkg.sv", *boxes]
     files += [f for f in MINE if f.stem not in ("hbf_sbreg_host", "hbf_die_chain", "hbf_die_pins")]
@@ -117,6 +117,21 @@ def netlist(folder, hole=None):
         if f in boxes:                                  # ports only
             m = text.index(f"module {f.stem}")
             text = text[:text.index("\n);", m) + 3] + "\nendmodule\n"
+        yield f, text
+
+
+def made_from():
+    """Check sum of the circuits without comments and white space, and of this script."""
+    return hashlib.sha256("".join([" ".join(re.sub(r"//.*", "", t).split()) for _, t in texts()] + [Path(__file__).read_text()]).encode()).hexdigest()[:8]
+
+
+def netlist(folder, hole=None):
+    """Flat netlist and the type of every instance."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    files = []
+    for f, text in texts():
+        files.append(f)
         if hole and f.name == hole[1]:
             for old, new in zip(hole[2::2], hole[3::2]):
                 assert text.count(old) == 1, f"{hole[0]}: pattern found {text.count(old)} times"
@@ -384,6 +399,11 @@ class Net:
 
 
 def main():
+    if sys.argv[1:] == ["stale"]:
+        old = json.loads((OUT / "hbf_die_cdc.json").read_text()).get("sources")
+        print("made with the circuits of today" if old == made_from() else f"to be repeated: made with {old}, today {made_from()}")
+        return old != made_from()
+    sources = made_from()
     crossings, faults, n = Net(WORK / "good").run()
     table = [{"kind": k, "method": m, "from": a, "to": b} for (k, m), ways in sorted(crossings.items()) for a, b in sorted(ways)]
     for (k, m), ways in sorted(crossings.items()):
@@ -393,7 +413,7 @@ def main():
     print(f"\n{n} flip-flops looked at, {len(table)} kinds of crossings, {len(faults)} without a method")
     for f in faults:
         print("  FAULT", f)
-    out = {"command": "python tb/hbf_die/cdc.py", "channels": NCH, "flip_flops": n, "crossings": table, "without_method": faults}
+    out = {"command": "python tb/hbf_die/cdc.py", "sources": sources, "channels": NCH, "flip_flops": n, "crossings": table, "without_method": faults}
     missed = []
     if os.environ.get("PLANT", "1") != "0":
         out["planted_holes"] = {}

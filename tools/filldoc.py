@@ -76,7 +76,8 @@ EIGHT = "eight stacks of 8 dies, 4 HBM4"
 CASES = {"base": "base", "pinned": "pinned experts", "hot": "heat limit", "hotlow": "heat limit, low end", "hothigh": "heat limit, high end", "hotpins": "heat limit, pinned experts",
          "hotpinslow": "heat limit, low end, pinned experts", "hotpinshigh": "heat limit, high end, pinned experts", "warm": "105 C", "warmpins": "105 C, pinned experts",
          "low8": f"{EIGHT}, heat limit", "low8low": f"{EIGHT}, heat limit, low end", "low8high": f"{EIGHT}, heat limit, high end", "low8pins": f"{EIGHT}, heat limit, pinned experts",
-         "slow": "slow parts", "tr3": "3 us, 128 planes", "fit3": "3 us, 114 planes", "new": "with new requests"}
+         "slow": "slow parts", "ports2": "two result ports per attention tile", "ports2hotpins": "two result ports per attention tile, heat limit, pinned experts", "free": "nobody plans the writes, one channel", "freehot": "nobody plans the writes, one channel, heat limit",
+         "freehotpins": "nobody plans the writes, one channel, heat limit, pinned experts", "tr3": "3 us, 128 planes", "fit3": "3 us, 114 planes", "new": "with new requests"}
 brief = lambda x: f"{x:.1f}" if x >= 1 else f"{x:.2f}"
 steps = load("whole_step")
 for key, name in (("m", "minimax-m4"), ("v", "deepseek-v4.1-flash")):
@@ -195,6 +196,10 @@ why = dict(hbf=("HBF reads", "8 pJ/bit ([2607.10186](https://arxiv.org/abs/2607.
 F["table.power"] = "\n".join(["| Item | M4 | V4.1-Flash | Basis |", "|---|---|---|---|"]
                              + [f"| {why[k][0]} | {num(b['watt'][k])} W | {num(c['watt'][k])} W | {why[k][1]} |" for k in why]
                              + [f"| **Total** | **{num(b['memory_watt'])} W** | **{num(c['memory_watt'])} W** | |"])
+F["m.base_w"] = num(BASE["hbf"] * (heat["ladder"]["base_die_w"]["rest"] + heat["ladder"]["base_die_w"]["per_tbs"] * b["stack_tbs"]))      # not in the table
+peak = max((r for r in rows if r["hbf"] == BASE["hbf"] and r["hbm"] == BASE["hbm"] and not r["fails"]), key=lambda r: r["memory_watt"])      # of all calculated cases of this package
+assert peak["model"] == "m4"
+F |= {"peak.w": num(peak["memory_watt"]), "peak.n": peak["n"], "peak.ctx": peak["ctx"], "peak.kw": f"{(peak['memory_watt'] + BASE['hbf'] * (heat['ladder']['base_die_w']['rest'] + heat['ladder']['base_die_w']['per_tbs'] * peak['stack_tbs'])) / 1e3:.1f}"}
 F |= {"wire.lit": " to ".join(num(round(b["wire_tbit_mm"] * pj, -1)) for pj in (0.15, 0.25)), "wire.times": f"{0.15 / wire:.0f} to {0.25 / wire:.0f}"}
 
 # ------------------------------------------ area and clock of the circuits: 7 nm, typical corner

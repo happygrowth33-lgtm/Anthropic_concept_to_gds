@@ -10,6 +10,8 @@ module with the name, parameters and ports of the layout's RTL that holds only <
 hbf_ram_bw behind the names of the outlines, clock gates a latch and an AND.
   Settings may stand in front of a command, as in a shell: CASE=mixed tb/hbf/run.py ...
   --known a,b  tests that fail with the RTL alone as well: they are named in the result and do not count
+  --inside dut.u_disp   where the block stands in a bench that looks into it (with --read or --pair): what the bench reads there comes from the RTL
+               beside the netlist, and what it forces there is forced on both
   --pair       the RTL runs beside the netlist on the same inputs as <block>_rtl u_rtl, for benches that look into the block;
                what leaves the module is the netlist's
   --read       in place of the finished netlist the file that the first step of the synthesis leaves (RTLIL, written by its front end slang), flat, with the
@@ -244,7 +246,18 @@ endmodule
     built = round(time.time() - t); subprocess.run([str(w / "obj/Vshake"), str(clocks), str(limit)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); return dict(built=True, seconds_to_build=built, seconds=round(time.time() - t - built))
 
 
-def replace(tree, run, pair, read=False):
+def look_inside(tree, path, outside):
+    """The bench finds the inner signals of the block one level deeper, in u_rtl (--inside). Its ports stay where they are; a force counts for both sides."""
+    n = 0
+    for p in tree.glob("tb/**/*.sv"):
+        t = p.read_text(errors="replace"); at = rf"{re.escape(path)}\.(?!u_rtl\b|u_gl\b)"
+        u = re.sub(rf"force\s+{at}(\w+)\s*=\s*([^;]+);", lambda m: m[0] if m[1] in outside else f"begin force {path}.u_rtl.{m[1]} = {m[2]}; force {path}.u_gl.\\{m[1]} = {m[2]}; end", t)
+        u, k = re.subn(rf"\b{at}(\w+)", lambda m: m[0] if m[1] in outside else f"{path}.u_rtl.{m[1]}", u); n += k
+        if u != t: p.write_text(u)
+    if not n: sys.exit(f"--inside {path}: no bench looks into it")
+
+
+def replace(tree, run, pair, read=False, inside=None):
     job = json.loads((JOBS / f"{run}.json").read_text()); block, work = job["block"], RUNS / run
     if read:                                                          # beside it stands exactly the RTL that the synthesis has read
         for f in json.loads((work / "sources.json").read_text()): (tree / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(work / "src" / f, tree / f)
@@ -258,6 +271,7 @@ def replace(tree, run, pair, read=False):
     check = "".join(f"    if ({p} != ({given.get(p, v.strip())})) begin : gen_{p.lower()} $error(\"{block}: the layout was made with {p} = {given.get(p, v.strip())}\"); end\n" for p, v in params)
     names = [(d, n) for way, d, n in ports(head) if way == "output"]; beside = ""
     gl, where = (gl, {}) if read else switches(gl, block, tree, {n for d, n in names if not d.strip()})
+    if inside: assert pair, "--inside needs --read or --pair"; look_inside(tree, inside, {n for _, _, n in ports(head)})
     if pair:                                                          # its outputs end in wires of their own
         beside = "".join(f"    {d if re.match(r'[a-z]', d) else 'logic ' + d} r_{n};\n" for d, n in names) + f"    {block}_rtl #({', '.join(f'.{p}({p})' for p, _ in params)}) u_rtl (.*{''.join(f', .{n}(r_{n})' for _, n in names)});\n"
     # A bench that starts with the reset low gives the netlist no edge, and "always @(posedge clk or negedge rst)" sees nothing else: registers
@@ -303,7 +317,7 @@ def main():
     if short: test = test[:test.index("---")]
     if test == ["none"]: test = []                                    # no bench: only random values at the inputs (with --read)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("runs", nargs="+"); p.add_argument("--src"); p.add_argument("--pair", action="store_true")
-    p.add_argument("--faults", type=int, default=0); p.add_argument("--tree"); p.add_argument("--json"); p.add_argument("--known", default=""); p.add_argument("--read", action="store_true"); a = p.parse_args(argv[:cut])
+    p.add_argument("--faults", type=int, default=0); p.add_argument("--tree"); p.add_argument("--json"); p.add_argument("--known", default=""); p.add_argument("--inside"); p.add_argument("--read", action="store_true"); a = p.parse_args(argv[:cut])
     src = Path(a.src or json.loads((JOBS / f"{a.runs[0]}.json").read_text())["src"]); tree = Path(a.tree or S / "build/lay_sign" / "+".join(r.split("_asap7")[0] for r in a.runs))
     out = Path(a.json) if a.json else tree / "gate_tests.json"
     for x in tree.glob("*"): shutil.rmtree(x) if x.is_dir() else x.unlink()
@@ -311,10 +325,10 @@ def main():
         if (src / d).exists(): shutil.copytree(src / d, tree / d, ignore=shutil.ignore_patterns("__pycache__", "build", "*.vcd"))
     (tree / "results").mkdir(parents=True); made, where = {}, {}
     if a.read:
-        try: made, names = replace(tree, a.runs[0], True, True)
+        try: made, names = replace(tree, a.runs[0], True, True, a.inside)
         except Missing as e: row = dict(read={a.runs[0]: mark_of_read(a.runs[0])}, error=str(e), equal=None, tests=0, passed=0, failed=0, failed_tests=[], clocks=0, registers=0, x_read_at=[], differences=[]); out.write_text(json.dumps(row, indent=1)); sys.exit(str(e))
     else:
-        for r in a.runs: x, y = replace(tree, r, a.pair); made |= x; where |= y
+        for r in a.runs: x, y = replace(tree, r, a.pair, inside=a.inside); made |= x; where |= y
     if a.read:
         (tree / "bin").mkdir(); v = tree / "bin/verilator"; v.write_text(f"#!/bin/bash\n# the same contents on both sides at the start, the same value for every x\nexec {S}/eda/bin/verilator \"$@\" --x-initial 0 --x-assign 1 -Wno-fatal\n"); v.chmod(0o755)
         seen = {}; row = dict(read=made, test=" ".join(test)) | (once(tree, test, 0) if test else dict(tests=0, passed=0, failed=0, failed_tests=[])) | differences(tree, *names, seen)

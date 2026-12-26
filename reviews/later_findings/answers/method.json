@@ -1,0 +1,309 @@
+[
+ {
+  "id": "L0.2",
+  "title": "Tests reach 81 percent of lines, 64 percent of toggles",
+  "state": "open",
+  "severity": "missing check",
+  "why": "At the reviewed commit nothing in the repository counted code coverage, that is, which lines and which wires a test ever sets in motion; the reviewer measured eight groups of tests himself. Most of what was missing in his sums came from one wrong row (see L0.2-REG): with that row counted properly his eight groups reach 92.8 % of the lines and 86.3 % of the signal changes. Today one of 21 benches, the one of the block management, can count lines and branches; its two stored rows belong to earlier versions of the circuits, and signal changes are counted nowhere. For all other circuits nobody knows which lines no test reaches. A high number alone would prove little: the reviewer reports seven faults in the link adapter, although its tests had reached 99.6 % of the lines.",
+  "where": "tb/hbf_blk/run.py:15, 138 and 185 (the only bench that counts); results/hbf_blk_cover.json (two rows, both outdated); rtl/hbf/hbf_log.sv:151",
+  "test": "Search through all 21 benches: a switch for coverage exists only in tb/hbf_blk/run.py, and only since 25 December 16:16 UTC. `python tb/hbf_blk/run.py stale` calls both stored rows outdated (412 of 414 points of the block management, 48 of 48 of the command arbiter). Own measurement on today's files with Verilator's --coverage-line and --coverage-toggle: all five groups of the register bench (PL_LG=4, one seed, 62 tests passed, 2 skipped) reach 689 of 690 lines and branches and 24,693 of 26,062 signal changes (94.7 %); the one point never reached is hbf_log.sv:151, a counter of hours, for which a separate stored run with shortened time exists. `COVER=1 CASE='(page_0_refused|jobs)$' python tb/hbf_blk/run.py blk PL_LG=4`: 2 of 2 tests passed, 370 of 414 points with these two tests alone. New sum for the reviewer's eight groups: (2,294 - 189 + 523) of 2,831 lines, (53,100 - 547 + 18,690) of 82,506 signal changes.",
+  "fix": "Move the roughly 40 lines that count in tb/hbf_blk/run.py into a shared helper, add the signal changes, use it in the other runners, run every bench once with it and look at each line that was not reached. Only bench scripts; no circuit, no frozen file, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The two sums are right: (2,294 - 189 + 523) of 2,831 lines and branches are 92.8 %, (53,100 - 547 + 18,690) of 82,506 signal changes are 86.3 %. It is also right that only the bench of the block management (tb/hbf_blk/run.py) can count lines, and that its two stored rows (412 of 414 and 48 of 48) belong to earlier files; its own command 'stale' says so. Two remarks. (1) Whoever puts this beside L0.2-REG has to know that the review's 683 points and the 690 of today are counted differently: the review counts a module once for every place where it stands in the circuit, the 690 count it once. Counted the review's way, the five groups of register tests reach 769 of 771 lines and branches (99.7 %) and 25,997 of 27,390 signal changes (94.9 %) today. (2) In that way of counting a second line is never reached: the 'else' at rtl/hbf/hbf_route_join.sv:43 in the place that joins the write answers (hbf_route.sv:426), besides rtl/hbf/hbf_log.sv:151.",
+   "ran": "Five groups of the register bench on today's files with the counting of lines and signal changes switched on: 11 + 17 + 18 + 15 + 1 = 62 tests passed, 2 skipped. All places of a module added together 694 of 695 lines and branches and 25,243 of 26,612 signal changes; that is their number plus the points of the memory model ram_1r1w.sv."
+  }
+ },
+ {
+  "id": "L0.2-REG",
+  "title": "Only 28 percent of the register block's lines tested",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The reviewer counted 189 of 683 lines and branches and 2 % of the signal changes for the group of register tests. I repeated the count on his commit, with the same 683 points: the group reaches 523 of them (76.6 %) and 69.5 % of the signal changes, and all its 11 tests pass. His number of lines comes out exactly, and his signal changes within 6 of 547, when the simulation only stands in reset and no test runs at all, so his row describes a run in which no test did any work. What holds is that this group alone leaves about a quarter of the routing, the commands and the error log to the other four groups of the same bench. Together the five groups reach 689 of 690 lines and branches on today's files.",
+  "where": "tb/hbf_csr/run.py:56-60 (files of this bench); tb/hbf_csr/test_regs.py; rtl/hbf/hbf_log.sv:151",
+  "test": "Own runs with Verilator's line and toggle counters, PL_LG=4, one seed. Commit 7d29c18: group `regs` 11 of 11 passed, 523 of 683 lines and branches, 18,690 of 26,884 signal changes; the single test after_reset 431 of 683; reset only, held for 2 or for 10 cycles, registers starting at zero, no test: 189 of 683, and 541 or 545 of 26,884. Today: `regs` alone 527 of 690 and 18,419 of 26,062; the groups regs, cmd, route, log and all together 689 of 690 and 24,693 of 26,062.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The reviewer's row describes a circuit that only stood in reset. My own run at its commit gives the numbers of the answer, counted its way.",
+   "ran": "Own run at 7d29c18 (16 planes, seed 1): 11 of 11 tests passed, 523 of 683 lines and branches (76.6 %), 18,690 of 26,884 signal changes (69.5 %). Reset alone with all registers starting at 0: 189 of 683 and 545 of 26,884; the review has 189 and 547. Reset alone with random start values: 208 and 9,773, so its run started from zeros. The same group on today's files: 600 of 771 (77.8 %) and 19,307 of 27,390 (70.5 %)."
+  }
+ },
+ {
+  "id": "L0.2-BLK",
+  "title": "A branch of the block management was never reached",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit: the first page of a block has to be refused while the first page of another block of the same plane is still being written, and no test tried this, so the branch for it never ran. Since 25 December, 16:16 UTC, the test page_0_refused does exactly this under three settings of the wear levelling. It checks the refusal, that the old contents stay readable, and that a second page is refused until the first has come again. I counted again on today's files: the branch was taken 18 times. If the branch went wrong, this test would fail; it is the test of the earlier answer 1.9, which still holds.",
+  "where": "rtl/hbf/hbf_blk_eng.sv:424-427 (line 431 at the reviewed commit); tb/hbf_blk/test_hbf_blk.py:745",
+  "test": "`COVER=1 CASE='(page_0_refused|jobs)$' python tb/hbf_blk/run.py blk PL_LG=4` on today's files: 2 of 2 passed, `else if (j.op_v)` taken 18 times. By the stored count, two points of this bench are never reached: line 240 (a guard for zone numbers) and line 822 (the default of a case statement).",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The branch is rtl/hbf/hbf_blk_eng.sv:424 today, the test takes it, and the test notices when it goes wrong. The test did not exist at the reviewed commit.",
+   "ran": "Test page_0_refused and test jobs on today's files with counting switched on: 2 of 2 passed, the branch was taken 18 times. Three planted faults of my own in this branch (never taken; the block not marked as failed; answer 0x6 instead of 0x4): page_0_refused failed with each of them. All undone."
+  }
+ },
+ {
+  "id": "L0.5-BENCH",
+  "title": "Six test benches have no planted faults",
+  "state": "open",
+  "severity": "missing check",
+  "why": "A planted fault is a deliberate mistake in the circuit that the tests have to notice. The count was right: 14 lists with 600 of them, and no list for the block management, the start-up, the page reader of the compute die, the base die, the whole channel and the speed bench of 16 links. The first five got lists on 25 December, 326 faults together, but only 86 of these have a stored verdict (72 block management, 12 start-up, 2 whole channel), and only the 2 of the whole channel are of today's circuits. Still without a list are the speed bench of the 16 links and the bench of the compute die's flash end. So nothing stored shows how many mistakes the tests of the base die's top level would notice, and next to nothing for the whole channel.",
+  "where": "mutate.py in tb/hbf_blk, tb/hbf_boot, tb/hbf_client, tb/hbf_die and tb/hbf_top; none in tb/link_stack, tb/npu and tb/stage (one fault for it in tb/mutate.py:45); tb/hbf_die_parts/run.sh:5-6 has one built-in fault each for two of its three parts",
+  "test": "Own script that reads the lists as data (faults.py in my notes folder): today 17 lists with 993 planted faults (attention 36, engine 24, read path 60, block management 75, start-up 76, page reader 23, registers 117, die 90, error correction 42, whole channel 62, write path 55, memory controller 50, link 69, tiles and weight ring 46, adapter 91, PHY 31, vector units 46), besides 19 broken rules and 10 impossible sizes of the vector units; 14 lists with 600 at 7d29c18. Each of the 993 texts to be changed stands exactly once in today's files. No planted fault was run, as my task asked.",
+  "fix": "Run the five lists once on the frozen circuits, first the die and the whole channel, and write about ten faults for tb/npu (page reader, credits, clock crossing of the link end). Benches and machine time only; no circuit, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands: 993 planted faults in 17 lists, 326 of them in the five new lists, and stored verdicts for 72 + 12 + 2 of these. One small addition: a separate script outside the 17 lists plants one fault each in two blocks of the die (tb/hbf_die_parts/run.sh:5-6).",
+   "ran": "Loaded every list and counted: 36, 24, 60, 75, 76, 23, 117, 90, 42, 62, 55, 50, 69, 46, 91, 31 and 46, together 993. Besides them 19 faults planted in the rule file and 10 sizes that the circuits must refuse. Stored verdicts counted in results/. The lists were not run."
+  }
+ },
+ {
+  "id": "L0.5-FILES",
+  "title": "Most flash-side circuit files have no planted fault",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Right for the reviewed commit: 44 of the 59 files in rtl/hbf, with 70 % of the code lines, were the target of no planted fault. Today it is 30 of 74 files with 20 % of the lines. Eight of the 30 hold only constants, types or the empty outline of a library cell, and most others are wiring, registers or clock-crossing cells; logic of its own is left in four: the serial link for administration commands and register accesses (hbf_adm_rt), the data part of the start-up (hbf_boot_dat), the round-robin choice (hbf_rr) and the top of the read path (hbf_rd_core). The larger gap is now on the compute die: 13 of 15 files in rtl/npu (84 % of the lines) and 8 of 21 in rtl/link have none. Tests do run on nearly all of these files, but nothing shows that they would notice a mistake there.",
+  "where": "rtl/hbf: hbf_adm_rt, hbf_base_die, hbf_blk, hbf_blk_core, hbf_blk_ram, hbf_boot_dat, hbf_boot_pkg, hbf_csr_pkg, hbf_die_chain, hbf_die_kit, hbf_die_pins, hbf_die_pkg, hbf_ecc_dec, hbf_mgt_pkg, hbf_pkg, hbf_ram_bw, hbf_rd_core, hbf_rr, hbf_sbreg_pkg, hbf_scr, hbf_sync, hbf_sync_iso, hbf_sync_rst, hbf_tap, hbf_way, hbf_wr_core, hbf_wr_ctl, hbf_wr_dat, hbf_wr_pkg, hbf_wr_way",
+  "test": "Own scripts faults.py and targets.py (notes folder), nothing simulated. Files without a planted fault today: rtl/hbf 30 of 74, rtl/hbf_ecc 1 of 5 (bch_dec_seq), rtl/ucie 2 of 16 (ucie_adapter_wrap, ucie_logphy_syn), rtl/link 8 of 21 (npu_host, npu_host_ctl, _give, _tx, _wr, npu_link_csr, npu_link_events, npu_link_host), rtl/npu 13 of 15 (all but npu_mid_core and npu_results), rtl/engine 6 of 18 (eng_channel, eng_dispatch, eng_fifo, eng_pkg, eng_ramq, expert_engine), rtl/hbm 1 of 7 (hbm_ctrl_ram), rtl/attn 7 of 16 (attn_group, attn_head, attn_spine, attn_tile, attn_trunk, attn_turn, fp8_dot16), rtl/vec 3 of 18 (norm_rope_unit, router_unit, vec_rsqrt), rtl itself 7 of 14; together 78 of 204. The same count on 7d29c18 gives the reviewer's 44 of 59.",
+  "fix": "Add planted faults for hbf_adm_rt, hbf_boot_dat, hbf_rr, hbf_rd_core and for the compute die's files to the lists of tb/hbf_csr, tb/hbf_boot, tb/hbf and tb/engine, and a first list for tb/npu. Benches only; no circuit, no layout.",
+  "second": {
+   "stands": "partly",
+   "text": "The counts are right, one sentence is not: logic of its own is left in six of the 30 files, not in four. The two that are missing in the answer: rtl/hbf/hbf_way.sv holds a register stage that has to keep a second word when the receiver stops (:57-88) and a request that crosses by a change of level and waits for its answer (:90-155); hbf_channel.sv, hbf_dat.sv and hbf_mgt.sv use them. rtl/hbf/hbf_blk_core.sv:163-199 holds a divider that works out one bit per cycle; it gives the average number of erases, on which the choice of the next block rests. The list in the repair has to name these two files as well; a wrong hand-over in hbf_way.sv would lose or double a command.",
+   "ran": "Counted again which files are the target of a planted fault, and read all 30 files without one. No fault planted in the two files, so nothing is said here about whether the tests would notice one."
+  }
+ },
+ {
+  "id": "L0.5-REC-ADP",
+  "title": "Link adapter: record shows 42 of 47 faults found",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "At the reviewed commit the stored record of the link adapter held 47 planted faults, 5 of them not noticed by the tests, while the list had already grown to 54. Today the list has 91, and the record shows 91 of 91 noticed. The record carries check sums of the circuit and of the bench; both equal today's files, and the script throws away results of other versions. If one slipped through again, the rule planted_faults_adapter would show it, because it compares the number found with the number planted.",
+  "where": "results/ucie_adapter_mutants.json; tb/ucie/adapter/mutate.py:180-183 (only results of today's files count); rules/link.toml:167-174; rules/matrix.md:230",
+  "test": "Own script records.py: 91 names in the list, 91 with a verdict, 91 noticed. The bench's own function computes a8f2e19f for the circuit and 64cfccb1 for the bench from today's files, the same as stored. The faults themselves were not run again, as my task asked.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The answer can say more about the five faults that the reviewed record showed as not noticed. Four of them are still in the list and are noticed today. The fifth (a repeat that begins before the last packet is in the buffer) is no longer in the list, because the condition that it removed no longer exists: the circuit was changed so that a repeat always begins one cycle after its reason (rtl/ucie/ucie_adapter_tx.sv:122-125).",
+   "ran": "Check sums of circuit and bench recomputed: a8f2e19f and 64cfccb1, as stored. The four old misses planted again on today's files (false_numbers, single_flits, retrain_any_time, bring_up): 4 of 4 noticed. The other 87 were not repeated."
+  }
+ },
+ {
+  "id": "L0.5-REC-ECC",
+  "title": "Error correction: only 22 of 36 planted faults recorded",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Right for the reviewed commit: 22 of the 36 planted faults of the error correction had a stored result, 21 of them noticed. Today the list has 42 and 35 have a result: 34 were noticed, and one cannot be noticed, because it only changes how often some registers load. Seven have none, five in the circuit that finds the places of the wrong bits and two in the registers that hold the data meanwhile. All 35 were made before the last change of the decoder, and the file does not say of which version it is. A note says that 41 of 42 were noticed, and the overview shows this in green, but no stored file supports it.",
+  "where": "results/ecc_mutate.json; tb/hbf_ecc/mutate.py:51 and 102-106 (the one that nobody can notice); docs/block_status.md:23; docs/handover/dec.md:39 and 67",
+  "test": "Own script records.py: 42 in the list, 35 with a verdict, 34 noticed, one row under an old name. The code of rtl/hbf_ecc/bch_dec.sv has changed since the commit that holds the record, and bch_root.sv is new. docs/handover/dec.md:67 itself lists the run as a next step (24 faults took 107 minutes there). Not run, as my task asked.",
+  "fix": "One run of `python tb/hbf_ecc/mutate.py`, and a check sum of circuit and bench in its file. Bench only; the frozen decoder and its layout stay as they are.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands, and the seven without a result are exactly the ones that the answer describes: five in the search for the wrong places, two in the registers that hold the data. Whoever opens the file finds 36 results; one of them is of a fault that is no longer in the list. The circuit files bch_dec.sv and bch_root.sv have changed since. The green '41 of 42' stands in docs/block_status.md:23.",
+   "ran": "Compared the list of tb/hbf_ecc/mutate.py name by name with its stored file: 42 in the list, 36 stored, 35 of them in the list, 34 of these noticed, one not. Compared the dates of the circuit files. No planted fault was simulated."
+  }
+ },
+ {
+  "id": "L0.5-REC-RD",
+  "title": "Read path: only 47 of 57 planted faults recorded",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Right for the reviewed commit: 47 of the 57 planted faults of the read path had a stored result, all of them noticed. Since then the list has grown to 60 and the file was written anew: 19 have a result, all noticed, and 41 have none, so less is on record today than then. The stored check sum of the 19 does not fit today's files. The overview and the rule table say openly that only 19 of 60 have run; an older note still says that 47 of 47 were noticed.",
+  "where": "results/hbf_read_bugs.json; docs/block_status.md:19; rules/matrix.md:133 and 283; docs/notes/notes_hbf.md:129 (outdated)",
+  "test": "Own script records.py: 60 in the list, 19 with a verdict, 19 noticed. Check sum in the record 7602df53, computed from today's files with the bench's own function 23fb5207. Not run, as my task asked.",
+  "fix": "Run `python tb/hbf/mutate.py` once (KEEP=1 goes on where it stopped) and correct docs/notes/notes_hbf.md:129. Bench and text only; no circuit, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands: 60 in the list, 19 with a result, all 19 noticed. The 19 belong to another version of the files.",
+   "ran": "Check sum of today's files computed with the project's own function: 23fb5207, stored is 7602df53. Read docs/block_status.md:19, rules/matrix.md:133 and 283, docs/notes/notes_hbf.md:129. The list was not run."
+  }
+ },
+ {
+  "id": "NEW-FAULTS-OLD",
+  "title": "Most planted faults have no verdict on today's circuits",
+  "state": "open",
+  "severity": "missing check",
+  "why": "This is not in the review: of the 993 planted faults, 161 have a stored verdict on today's circuits: 91 of the link adapter, 68 of the link behind it and 2 of the whole channel. For 392 the stored verdict is of an earlier version of the block, and 440 have none, among them all 90 of the die, all 50 of the memory controller and 64 of the 76 of the start-up. The overview still shows 117 of 117 for the registers, 73 of 73 for the block management and 55 of 55 for the write path in green. The rule table calls six such lists ok, because it compares only the number found with the number planted; that these records do not name the version they were made with stands only far below, in its list of gaps.",
+  "where": "docs/block_status.md:23, 24, 28, 29, 42 and 47; rules/matrix.md:134-137, 256-257 (ok) and 661-665, 710-711 (gaps); rules/check.py:628-643; docs/handover/merge.md:47 (says that only the link's list ran on its final files)",
+  "test": "Own scripts records.py, read_stamp.py and code_changed.py. Verdicts on earlier versions: registers 117, block management 72, write path 55, vector units 46, attention 36, error correction 35, read path 19, start-up 12 (3 of these not noticed). No stored verdict: die 90, start-up 64, whole channel 60, memory controller 50, tiles and weight ring 46, read path 41, PHY 31, engine 24, page reader 23, error correction 7, block management 3, link 1. Example registers: check sum in the record 84f50f14, which is commit a0997c3; today's files give eced73d8, and hbf_csr.sv and hbf_route.sv have changed in code since. No planted fault was run.",
+  "fix": "Store a check sum of circuits and bench with every result (five of the 17 scripts do so already), let rules/check.py call a record with another sum older, then run the lists, first die, whole channel, start-up and registers. Scripts and machine time only; no circuit, no layout. Times by the notes: registers 90 minutes and more, block management 60 to 75 minutes, link 18 minutes.",
+  "second": {
+   "stands": "partly",
+   "text": "The sums are right (161, 392 and 440 of 993), two statements around them are not exact. (1) The 68 verdicts of the link behind the adapter are not 68 faults noticed: four of them were not caught (docs/handover/link.md:19 says 14 of 18 at the end of the open source core, and explains the four by reading; 50 of 50 at the end of the base die). They also stand only in that hand-over note, in no results file, so 'stored' is too much for them. (2) 'These records do not name the version they were made with' is wrong for the registers: results/hbf_csr_bugs.json has a check sum under the name 'stamp'. The rule check only searches for four other words (rules/check.py:641) and therefore lists this file among those without one (rules/matrix.md:663). It compares no check sum of these lists with today's files, so the repair of the answer is needed as it says; the registers could be the first, because their sum is already stored.",
+   "ran": "Counted lists and stored results. Check sums recomputed: registers eced73d8 today against 84f50f14 stored, whole channel 42f2fecc, equal to the stored one. The lists were not run."
+  }
+ },
+ {
+  "id": "L1",
+  "title": "Combinations of conditions: 48 percent covered, 40 never met",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The reviewer listed 252 combinations of conditions that should each occur at least once, for example a write that is held up together with a read of the same address. He found 121 of them in our tests and 212 with his own earlier experiments added, so 40 never occurred. His list and his result file are in neither commit and his plan gives only groups in words, so these numbers cannot be counted again: not decided. What is certain is that today no bench has a list of wanted combinations or counts them; the only related count, which changes of state of the block table occurred, has no list of the wanted ones either, so nobody sees what is missing. This matters, because the reviewer names a fault of the weight ring in which every single condition had occurred, but never all at once.",
+  "where": "reviews/2026-12-25_verification_closure_plan.md:145-156 (the groups in words); tb/hbf_blk/run.py:79 and 187 (counts changes of state)",
+  "test": "Search through all benches for coverage groups, bins and cover statements: none; formal/proofs.py has goals of reachability for the small control circuits only. The file l1_cross_coverage.json, named by the reviewer, is neither in 7d29c18 nor in 50a63f3. results/hbf_blk_tests.json: 82 kinds of changes of state in `SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4` (84 passed, check sum of today's files). No simulation for this point.",
+  "fix": "Write the wanted pairs down as a list in the Python monitors of the benches and count them in every run; begin with the whole channel (tb/hbf_top) and the registers (tb/hbf_csr). Benches only; no circuit, no layout.",
+  "second": {
+   "stands": "partly",
+   "text": "Right: the review's list and result file are in neither commit, so 252, 121, 212 and 40 cannot be counted again, and nobody has a systematic list of wanted combinations. Wrong: 'today no bench has a list of wanted combinations or counts them'. Several benches do this for their own subject and fail when one is missing: tb/hbf_boot/test_hbf_therm.py:91, 139, 150-151 counts the changes of state of the heat control and demands eight named ones; tb/hbf_boot/test_hbf_boot.py:1450 and 1738 counts the kind of start together with the state of the saved tables and demands several of them; tb/hbf_wr/test_hbf_wr.py (for example 494-495, 505, 862, 871, 878, 895, 913) demands that certain situations of the write path occurred; tb/hbf_top/test_hbf_top.py from 1115 on demands more than 20 pages under each rule for wear beside reads. Better wording: there is no common list, and the whole channel, the registers and the link have none at all of the kind the review means. The repair can build on these four examples.",
+   "ran": "Read only: searched all benches for covergroup, bins, cocotb_coverage and for counters that a test demands to be above zero, and searched both commits for the review's result file l1_cross_coverage.json."
+  }
+ },
+ {
+  "id": "L4-WIP",
+  "title": "Eleven circuit files differ between two copies",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit: the folder wip/expert_engine held 26 circuit files that also stood in rtl, 15 of them equal and 11 different, with new functions on both sides. The folder is gone since 25 December, 23:24 UTC, and the functions of both sides stand together in rtl: tags, ready signal and shared activation memory from the one, the repeated read from the other. The benches read circuit files from rtl only, except for three memory models that they use on purpose. No check would notice a new second folder; 49 files elsewhere in the repository still bear the name of a file in rtl with other contents, all in folders for proofs, layouts and earlier versions or as memory models.",
+  "where": "rtl/weight_stage.sv, rtl/m4_slice.sv, rtl/mac_tile_fp4.sv, rtl/hbf_rd_lane.sv:10, rtl/hbf_rd_lane_ctl.sv:6; the three models: ram_1r1w.sv in tb/hbf_blk, tb/hbf_top and tb/hbf_wr",
+  "test": "Own comparison of both trees (doubles.py): 15 equal and 11 different at 7d29c18; `git ls-tree 50a63f3` has no folder wip. In 120 recorded compiler calls of the benches, no file that has a namesake in rtl is read from elsewhere, except the three memory models. No test guards this.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. Two additions: beside wip/expert_engine there was a second folder, wip/fp4_tile/rtl, with nine copies, five of them different from the files in use (hbf_rd_lane, m4_slice, mac_tile_fp4, pe_row_fp4, weight_stage); it is gone as well. And the files with a second version that exist today, 49 with other code and 51 with other text, are the ones the answer names.",
+   "ran": "Compared the check sums of git for both commits: wip/expert_engine/rtl 15 the same and 11 different, wip/fp4_tile/rtl 4 the same and 5 different; today there is no folder wip."
+  }
+ },
+ {
+  "id": "L4-WR",
+  "title": "Eight files of the write path have no bench",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit: the eight files of the write path were only tested inside the whole channel, and there all 12 tests that write failed. Since 25 December, 09:27 UTC, the write path has a bench of its own with 46 tests of its function, 5 of the places for waiting pages, 4 of the rate and a list of 55 planted faults. It reads all of today's 11 files of the write path. Its stored run on today's files passed all 46 tests, so a fault there now shows without the whole channel. The runs for places and rate and the planted faults are of an earlier version (see NEW-FAULTS-OLD); the earlier answers 1.4 and A13 name the cause of the failed writes and still hold.",
+  "where": "tb/hbf_wr/run.py, tb/hbf_wr/test_hbf_wr.py, tb/hbf_wr/mutate.py; rtl/hbf/hbf_wr_*.sv (11 files)",
+  "test": "`CASE='(one_page|late|program_fails)$' python tb/hbf_wr/run.py write` on today's files: 3 of 3 passed. Stored: `python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3`, 46 passed, check sum b4546325 equal to today's files; ten older rows of other sizes and seeds are outdated by the bench's own command `stale`.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The stored row of 46 passed tests was made with the small size only; I ran the tests that matter for this question at the size that the design uses, and they pass.",
+   "ran": "Own runs on today's files. Small size (16 planes): one_page, late, program_fails, turns, jobs, 5 of 5. Size of the design (128 planes, blocks of 1,024 pages, 64 pages in work, four pipeline stages): one_page, late, last_page, program_fails, erase_fails, storm_faults, 6 of 6. The full list of 46 was not repeated."
+  }
+ },
+ {
+  "id": "L4-DIE-LINK",
+  "title": "A named test file of the die bench is missing",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit: the script of the die bench named test_die_link.py for the run with the real link, and that file was not in the repository, so this run could not start. The file came on 25 December, 09:27 UTC. Today the script names eight test files, and all eight exist. One test of this file, 1,024 starts of the link against the compute die's own end, has a stored pass on today's files; the runs against the open link core are older. If a file were missing again, even the script's command that lists the tests would stop with an error.",
+  "where": "tb/hbf_die/run.py:58-59; tb/hbf_die/test_die_link.py",
+  "test": "Own check of all names in the table MODULE of the script: 8 of 8 exist. `python tb/hbf_die/run.py list`: exit code 0; the same with test_die_link.py moved away for a moment in my copy: FileNotFoundError, exit code 1. `python tb/hbf_die/run.py check` accepts the row `npu NCH=2` (test_link_start, seeds 1 to 16) as a result of today's files; the rows `link NCH=2` and `stack NCH=2` are older.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The file list of the bench is complete and the rows named are older than the files.",
+   "ran": "tb/hbf_die/run.py list ends without an error; all 8 files of its second group exist; its command 'check' calls outdated: 4 rows of function tests, the link with 2 channels, the real link with 1 channel and the stack with 2 channels."
+  }
+ },
+ {
+  "id": "L4-STAND-IN",
+  "title": "The die bench always replaces channel, link and PHY",
+  "state": "open",
+  "severity": "missing check",
+  "why": "At the reviewed commit every run of the die bench that could be started had small stand-ins for the flash channel, the link and the PHY, the analog end of the link. Today three kinds of runs contain the real link at both ends; the one with all 16 channels passed on today's files, and by the hand-over note it also found a real fault of the link that smaller runs had not shown. A run with the real flash channel exists too, but its stored row is from before the last merge of the circuits. The run in which the real link and the real flash channel stand together has never been built, so a fault between these two would not be noticed at the level of the die. The PHY is a model in all of them, on purpose: it has been put aside.",
+  "where": "tb/hbf_die/run.py:58-62 and 108-118; tb/hbf_die/channel_light.sv; tb/hbf_die/phy_model.sv; docs/handover/die.md:20-22, 31 and 43",
+  "test": "`python tb/hbf_die/run.py check`: of today's files are rst NCH=3, review, parts, npu NCH=2 and stack NCH=16 (3,509 GB/s of whole pages with a stand-in for the flash side); outdated are func, link NCH=2, stack NCH=2 and real NCH=1; there is no row of the kind `whole`. I ran two tests of the kind func on today's files (see NEW-TRACE-TESTS), both passed. I did not build `whole` either.",
+  "fix": "Build and run `python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4`, first with BUILD_ONLY=1, and repeat `real NCH=1`. Machine time only; frozen files and layouts are touched only if the run shows a fault.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands, and the hand-over note says the same more sharply: the run with everything real was never built or started on the common files (docs/handover/die.md). The answer could add the number of the run with all 16 channels, 3,509 GB/s over the real links, and that the flash side was a stand-in there.",
+   "ran": "Function tests of the die on today's files, 2 channels, with the real link adapter: 23 of 23 passed. The stored rows checked with the bench's own command: no row for the run with everything real. I did not build that run."
+  }
+ },
+ {
+  "id": "L4-NOTEST",
+  "title": "Two circuit files are read by no test",
+  "state": "no fault",
+  "severity": "none",
+  "why": "It is true that no bench reads these two files, but they are aids for the synthesis and no part of the chip, and both say so in their first lines. One joins the two clocks of the PHY, because the synthesis script knows only one clock. The other stands in for a memory of the open link core with registers at its ports and no contents, so a test of its function would have to fail. The script of the PHY bench leaves the first one out on purpose, and no layout has read either. All other 204 circuit files are read by at least one bench.",
+  "where": "rtl/ucie/ucie_logphy_syn.sv:1-5; rtl/link/synth/aou_tpsram_edge.sv:1-8; tb/ucie/phy/run.py:45; tb/link/synth_report.py:7",
+  "test": "Own count over 120 recorded compiler calls of all benches (compiled.sh, used.py): of 206 circuit files only these two are never read. Verilator's lint, run by me with each as the top: ucie_logphy_syn without any message, aou_tpsram_edge only messages about unused inputs.",
+  "second": {
+   "stands": "partly",
+   "text": "The two files of the review are no fault; no layout reads them (merge/report.md:626). The last sentence is off by one: not 204 but 203 of the 206 circuit files are read by a bench. The third file that no bench reads is rtl/lay/strip_boxes.sv, which came after the review. It holds nine empty modules, only the lists of ports, that the layout of the channel strip uses in place of the finished blocks (docs/notes/merged_set.md:84). An outdated list of ports there would be noticed by no bench, so I compared it: it is up to date.",
+   "ran": "Checked both files with Verilator for syntax and widths: rtl/ucie/ucie_logphy_syn.sv only unused bits of package functions, aou_tpsram_edge.sv one unused clock and five names that differ only in upper and lower case. Searched the first reader's own record of all compiler calls: 203 of 206 files. Compared the ports of the nine empty modules with today's circuits by name and direction: 653 ports, no difference; widths were not compared."
+  }
+ },
+ {
+  "id": "NEW-NPU-STRIP",
+  "title": "The compute die's complete channel strip is never simulated",
+  "state": "open",
+  "severity": "missing check",
+  "why": "This is not in the review: the file npu_channel.sv joins the flash end of a channel on the compute die with the rest of its strip by 2,516 signals, and a layout of it already exists with its wires drawn. Each half is tested in a bench of its own, but no test contains the two together: the file is only handed to one simulator call in which nothing uses it. A mistake in the joint, for example two exchanged bundles of wires or a missing register, would be noticed by no test of today. A lint of the file as a top level gives no message, so widths and names fit.",
+  "where": "rtl/npu/npu_channel.sv:102-108; the halves: tb/npu/tb_flash_end.sv:51 and rtl/engine/eng_channel.sv:112; layout: docs/layout_state.md:83",
+  "test": "Own count over the recorded compiler calls: npu_channel stands in the file list of tb/engine, but below no top level. `verilator --lint-only` with npu_channel as the top: exit code 0, no message, 122 modules.",
+  "fix": "One bench run with npu_channel as the device, made of the PHY model of tb/npu above it and the memory side of tb/engine below it: start, one page and one layer are enough. Bench only; no circuit, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands: nothing drives the two halves together in one simulation. Two exact numbers to add. The check of npu_channel gives no message only because five kinds of message are switched off; with them it says that 13 of the 328 bits per group of the read data are unused (npu_channel.sv:105) and that two outputs are left open on purpose (:108, npu_strip.sv:74). And of the 2,516 wires between the two halves only 2,096 carry something: 4 of the 136 command bits and 40 of the 328 bits of a data group are held at 0 (npu_flash_end.sv:91).",
+   "ran": "Verilator on npu_channel as the top, with the usual switches and with all messages on. Searched all benches for both names: tb/engine/run.py:50 only hands the file over, tb/npu/tb_flash_end.sv:51 tests the flash end alone. No simulation of the pair was built."
+  }
+ },
+ {
+  "id": "L4-SOC",
+  "title": "Seven of eight parts of the chip lack circuits",
+  "state": "open",
+  "severity": "missing check",
+  "why": "This is true, and our documents say so themselves. No circuit exists for the top of the compute die, the network on the die, the control processor, the sum across both dies, the paging of attention keys and values out of the flash, clock, reset and test of the compute die, and the interface to the host. New since the review is only the strip that joins the flash end with the engine for one channel. It follows that no whole step of a model has ever run in circuits: speeds of whole steps are calculated.",
+  "where": "REVIEW.md:14, 52 and 132; HANDOVER.md:26 and 79; README.md:66; docs/design/soc_study.md:34; plan: docs/design/soc.md",
+  "test": "Read only, and a search through the names of the 216 modules in rtl: none of the seven parts is there. HANDOVER.md:26 says \"Whole steps are calculated, no simulation stands beside them\".",
+  "fix": "No small repair: a design task of its own by the plan in docs/design/soc.md, first the top of the compute die and the network. It touches no frozen file of the flash channel and none of its layouts.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands: none of the seven parts exists among the 216 modules of the repository. The list in the answer is longer than what the documents admit: README.md:66, REVIEW.md:14, 52, 132 and HANDOVER.md:79 name only the network, the control processors and the general attention tiles; docs/design/soc_study.md:34 adds the host interface and the clock crossings; the sum over the two dies, the paging of keys and values, clock, test and the top level stand only as steps of a plan (docs/design/soc.md:310-335). So the repair should write all seven into HANDOVER.md:79.",
+   "ran": "Read only: searched all module names for each of the seven parts."
+  }
+ },
+ {
+  "id": "L6-REQ",
+  "title": "None of 50 requirements is linked to a test",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit: the file with the 50 requirements named no test at all. Today 43 of them are split into statements of the specification and 7 are left out on purpose. A list names the tests for each of the 326 statements: 284 have a test that would notice a breach, 26 a weak one, 16 none. All 245 tests named there exist, and the check ends with an error as soon as one of them disappears. This is the earlier answer 7.1.3; I counted anew and it still holds, except for the points in NEW-TRACE-SUM and NEW-TRACE-TESTS.",
+  "where": "ontology/hbf_requirements.toml; rules/clauses.json; ontology/coverage.py; docs/hbf_spec_coverage.md:5",
+  "test": "Own script statements.py: 50 requirements, 43 with statements; 326 statements, 284, 26 and 16; 245 different tests named, all found in tb. `python ontology/coverage.py --check` gives the published sums. Trial in my copy: with the test `batch` of tb/hbf/test_hbf_read.py renamed, the same command reports four errors (\"no bench has the test\") and ends with exit code 1; the change is undone.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands: 50 requirements are split into 326 statements, 284 with a test that would notice a fault, 26 with a weak one and 16 without one; every test that the list names exists. One correction to the proof: that the script ends with an error says nothing in this trimmed copy, because it does so without any change, as seven layout files are missing here. What proves it are the messages.",
+   "ran": "Own count: 326 = 284 + 26 + 16, 245 named tests, all found in the benches; 43 of the 50 requirements have statements, 7 have none (firmware, outline, phy, scratchpad, security, test ports, vertical connections). Two tests renamed (silent in tb/hbf_boot, test_whole in tb/hbf_die): five messages 'no bench has the test'. Undone."
+  }
+ },
+ {
+  "id": "L6-SIGNOFF",
+  "title": "No requirement has a complete, clean verification",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The reviewer called none of the 50 requirements completely and cleanly verified. Today 10 of the 43 that the design has to meet are complete: each of their statements has a test that would notice a breach, and it passed on today's files (the published table says 4, see NEW-TRACE-SUM). One more passed on older files only, 31 are open because of at least one statement, and one is built only in part. Of the 16 statements without a test, 8 concern things that are not built or product data, 3 have a test that the list does not know, and 5 are untested; for three of these five the list itself notes that the circuit does something else than the specification says and that nobody has decided whether it may. Whether the 37 requirements that the reviewer calls hit by a fault still are depends on findings that others check, and is not decided here.",
+  "where": "docs/hbf_spec_coverage.md:5; docs/handover/rules.md:26. The five untested statements in rules/clauses.json: line 120 (a whole page through adapter, link and flash channel in one run), 1427 (a write whose end mark does not fit its length; rtl/hbf/hbf_route.sv:90 ignores the mark), 2794 (a page already in the buffer waits behind an older command of the same port), 2808 (a read with many corrected errors is not repeated at another read level), 3329 (a write may overtake an older read of the same address)",
+  "test": "`python ontology/coverage.py --check`: 4 tested, 7 older, 31 open, 1 part, 7 left out; statements 202 tested, 74 older, 9 without a stored result, 25 weak, 16 without a test. With the repair of NEW-TRACE-SUM in my copy: 10 tested, 1 older, 31 open; statements 248 tested, 28 older. The five untested statements were read, not simulated.",
+  "fix": "Decide the three statements that the circuit does not follow (keep and write it down, or change the circuit: that would touch frozen files of the read path and their layouts), write the tests that rules/clauses.json already describes for all five, and repeat the runs that are older. Without a change of the circuit only benches and texts are touched.",
+  "second": {
+   "stands": "partly",
+   "text": "The numbers are right. Two sentences are not: 'nobody has decided whether it may', and the first step of the repair, to decide the three statements. Everything the answer calls undecided was decided on 25 December at 15:50: docs/design/hbf_die_errata.md:63-67. The decisions also stand in the very table that the answer quotes, docs/hbf_spec_coverage.md:119 (WLAST is not looked at), :121 (a hit waits behind an older command), :122 (nobody senses a page again for the answer 0x5) and :124 (a write behind a read of the same page), with the rule for the host in docs/notes/notes_hbf_csr.md:46 and the planned changes in docs/design/round2.md:17-18. The list rules/clauses.json does say that nothing is decided, but it is out of date, and its text is printed in lines 81 and 87 of the same table. So the table contradicts itself, and that is what misled the first reader. Repair: correct these texts, write four tests that check the behaviour as decided, and run the fifth, which is written but was never run (test_whole in tb/hbf_die/test_die_whole.py). Nothing has to be decided first.",
+   "ran": "Counted the table: 4 tested in full, 7 with older tests, 31 open, 1 in part, 7 left out; 202, 74, 9, 25 and 16 statements. With the repair of NEW-TRACE-SUM 10, 1 and 31, and 248 and 28 statements; the 31 open ones stay the same. The five statements: whole pages through adapter, link and flash channel in one run; a write whose end mark does not fit its length; a hit behind an older command; repeating a read with many corrected errors; a write behind a read of the same page. The first has a written test without a run, the other four have none."
+  }
+ },
+ {
+  "id": "NEW-TRACE-SUM",
+  "title": "The table calls 46 tested statements outdated by mistake",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "This is not in the review: the published table counts 202 statements as tested on today's files, 74 as tested on older ones, and 4 requirements as complete. Its script works out the version of the register bench's files without regard to the switch MGT=2, with which the bench reads three more circuit files. Five stored runs with 63 passed tests therefore look outdated, although they are of today's files. With the switch taken into account, 248 statements are tested on today's files and 28 on older ones, and 10 requirements are complete. The bench's own command for outdated results makes the same mistake and asks for five runs that nobody needs.",
+  "where": "rules/evidence.py:220; tb/hbf_csr/run.py:53, 59 and 115-119; docs/hbf_spec_coverage.md:5; docs/handover/rules.md:26",
+  "test": "`python tb/hbf_csr/run.py stale` lists the five runs regs, cmd, route, log and all with PL_LG=4 MGT=2. Check sums stored for them: 3d217dde, 5ea2ecd3, 90e52959, 3c22dc3a, 0ed1ea98; computed from today's files with the switch: the same five. With one more line in my copy of rules/evidence.py, `python ontology/coverage.py --check` gives 248 and 28; the change is undone.",
+  "fix": "One line before rules/evidence.py:220, `m.MGT = next((a[4:] for a in args if a.startswith(\"MGT=\")), \"\")`, the same regard for the switch in stale() of tb/hbf_csr/run.py, then build the table again. No circuit, no layout. The change in run.py makes only the stored row of the kind `sizes` older, because only its check sum includes the script itself (tb/hbf_csr/run.py:71).",
+  "second": {
+   "stands": "yes",
+   "text": "Stands, cause and repair too. I looked for a second bench with the same mistake and found none.",
+   "ran": "ontology/coverage.py --check on today's files: 4 requirements tested, 7 older, 202 and 74 statements. With the one line added: 10 and 1, 248 and 28. Undone. The five stored check sums of the register bench (3d217dde, 5ea2ecd3, 90e52959, 3c22dc3a, 0ed1ea98; 63 tests) equal those that its own runner computes with the switch; its command 'stale' nevertheless names all five. Read the other bench classes in rules/evidence.py:222-300."
+  }
+ },
+ {
+  "id": "NEW-TRACE-TESTS",
+  "title": "The list of statements does not know newer tests",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "This is not in the review: the list that ties the 326 statements to tests was closed before several tests came. Three of its 16 statements without a test have one today: the pins for the place and number of the die, whether READY waits for the links, and that an ordinary read ends a batch. By reading, at least six statements marked weak are met by tests or runs that the list does not tie to them, and these have passed on today's files. The other way round, 163 of the 381 tests of the base die's benches, link and adapter included, are named by no statement. So the table shows the design as less tested than it is; it hides no fault by this.",
+  "where": "rules/clauses.json:947, 5868 and 2927; tb/hbf_die/test_die.py:794 and 838; tb/hbf/test_hbf_read.py:178, 192 and 485; tb/hbf_top/test_hbf_top.py:190 and 755; tb/hbf_die/test_rst.py:314",
+  "test": "`TESTCASE=test_straps,test_ready_without_links python tb/hbf_die/run.py func NCH=2` on today's files: 2 of 2 passed. The test `batch` is among the 30 passed of the stored run `DEC=sw python tb/hbf/run.py read PL_LG=4`, whose check sum is that of today's files. Read and compared with the wording of the weak statements: high_ids for read_sizes_2205, page_over_all_ports for read_sizes_616, batch_wait of the whole channel for batch_2240_2, test_rst_twice for resets_3527, silent of the whole channel for nand_init_3088, and the run with 16 channels for channels_554; their stored rows are of today's files. Own count unnamed.py: 163 of 381.",
+  "fix": "Add these tests to the statements in rules/clauses.json, have a second reader confirm them, and build the table again. Text only; no circuit, no layout.",
+  "second": {
+   "stands": "partly",
+   "text": "The count and the seven stored tests are right. Two of the additions would claim too much. (1) test_ready_without_links does not prove the statement power_up_3557 of rules/clauses.json; it proves the opposite. The statement says that the links are trained when READY rises; the test shows, on purpose, that READY rises without them. That was decided on 25 December (docs/design/hbf_die_errata.md:57-58) and stands in docs/hbf_spec_coverage.md:128. If the test were added alone, the table would call a sentence tested that the circuit does not follow. The wording of the statement has to change with it. (2) test_rst_twice covers two resets in a row only for the reset block and the always-on registers alone; the list asks for the function bench of the die as well, so this statement stays weak.",
+   "ran": "Counted 163 tests with a passed row that the list never names, of 381. Asked the project's own function for the seven stored ones (batch, high_ids, page_over_all_ports, batch_wait, silent, test_rst_twice, test_stack): all of today's files. test_straps and test_ready_without_links are older in the stored rows, but both passed in my own run of the function tests of the die on today's files (23 of 23)."
+  }
+ }
+]

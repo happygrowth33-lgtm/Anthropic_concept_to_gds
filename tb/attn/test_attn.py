@@ -143,11 +143,14 @@ async def matmul_tiny_jobs(dut):
 
 @cocotb.test()
 async def matmul_full_rate(dut):
-    """No cycle is lost between outputs if the sums can leave. The result FIFO holds two outputs, so that
-    the last port must have given away the sums of one while two more are being computed. A port gives away one
-    sum per cycle: a product has to be at least as long as the rows of a port, or the multipliers wait for it."""
+    """No cycle is lost between outputs if the sums can leave and a product is long enough. Two things set the
+    least length: a port gives away one sum per cycle, so an output needs as many beats as the port has rows. And
+    an output keeps its places in the result FIFO from its last beat until its last sum has left: 15 cycles, one
+    for each row and one for each column of 16 rows. With 128 rows and room for two outputs that makes 76 beats
+    (4,864 inputs). The shortest product of MiniMax M4 has 80."""
     port = min(ROWS, NR)
-    for beats in sorted({max(n, port) for n in (18, 40, 80)}):
+    least = max(port, -(-(15 + ROWS + ROWS // 16) // ((1 << YF_LG) // port)))
+    for beats in sorted({least, max(least, 40), 80}):
         b = Bench(dut, 64, lat=(20, 60))
         await b.start()
         b.matmul(codes(b.rng, (16, beats * 64)), codes(b.rng, (ROWS, beats * 64)))
@@ -314,11 +317,15 @@ async def loads_meet_sums(dut):
         x = codes(rng, (ROWS, n))
         b.load(bank ^ 1, x, mix=True)
         b.matmul(codes(rng, (2, n)), x, bank ^ 1, load=False)
-    for i in range(24):
+    early = 4 * ROWS > 128                              # a query takes longer to load than the first job runs:
+    for i in range(24):                                 # then all its words but the last come before that job
         b.idle()
+        at = len(b.prog)
         random_attend(b, i & 1, blocks=2, tok=ROWS)     # K0 K1 V0 V1, V0 from cycle 150 on
         q = codes(rng, (ROWS, 256), True)
-        b.load(~i & 1, q, mix=True, late=140 - 4 * ROWS + 2 * i)
+        b.load(~i & 1, q, mix=True, late=140 - (0 if early else 4 * ROWS) + 2 * i)
+        if early:
+            b.prog.insert(at, b.prog.pop(-3))
         b.attend(q, ref.to_e4m3(rng.normal(0, 1.0, (1, 16, 256))), [16], ~i & 1, load=False)    # K between V0 and V1
     await b.run()
     dut._log.info("%d sums and %d quotients exact" % b.check())

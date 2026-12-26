@@ -113,8 +113,10 @@ def sizes():
 
 
 def stale():
+    global MGT
     for cmd, row in json.loads((ROOT / "results/hbf_csr_tests.json").read_text()).items():
         words = cmd.split()
+        MGT = next((w[4:] for w in words if w.startswith("MGT=")), "")
         if row.get("sources") != made_from(words[words.index("tb/hbf_csr/run.py") + 1]):
             print("to be repeated:", cmd)
 

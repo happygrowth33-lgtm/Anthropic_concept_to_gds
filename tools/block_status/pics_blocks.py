@@ -3,7 +3,7 @@ import json, sys
 from pathlib import Path
 import raster as R
 from raster import *
-from layout_state import faults, mhz, WORDS, OTHER, JOINTS
+from layout_state import faults, mhz, WORDS, OTHER, JOINTS, TOLD, FROM, MENDED
 OUT, RUNS, PICS = (Path(x) for x in sys.argv[1:4]); R.OUT, R.RUNS, R.PICS = OUT, RUNS, PICS; PICS.mkdir(parents=True, exist_ok=True)
 S = {o["key"]: o for o in json.loads((H / "stages.json").read_text())}
 only = sys.argv[4:]; book = R.Book(list(S.values()), OUT)
@@ -21,7 +21,9 @@ def header(im, o, legend):
     mark = "✓" if clean else "!"; col = GOOD if clean else (INK2 if f.startswith("Timing not") or o["stage"] == "floorplan" else BAD)
     g.ellipse([x, 124, x + 20, 144], fill=col); g.text((x + 10, 134), "+" if clean else "!", font=font(15, True), fill=SURF, anchor="mm"); g.text((x + 30, 122), f, font=font(20, True), fill=col)
     c.paste(im, ((W - im.width) // 2, top)); g.rectangle([(W - im.width) // 2 - 1, top - 1, (W + im.width) // 2, top + im.height], outline=MUTED)
-    if o["key"] in OTHER: g.text((40, 148), "Made by another agent (commit 8df81cc). Its wires are drawn from the file in gds/." if o["key"] in JOINTS else "Reported by another agent (commit a8b6a1c). Only the places of its macros are in the repository.", font=font(18), fill=INK2)
+    if o["key"] in OTHER:
+        n = FROM[o["key"]]; g.text((40, 148), f"Made by another agent (commit {n}). Its wires are drawn from the file in gds/." if o["key"] in JOINTS else f"Reported by another agent (commit {n}). Only the places of its macros are in the repository."
+                                   if o["key"] in TOLD else f"Routed by another agent (commit {n}); {MENDED[o['key']]} straps of its supply grid made longer since." if o["key"] in MENDED else f"Brought to this stage by another agent (commit {n}).", font=font(18), fill=INK2)
     if legend:
         d = book.dump(o["key"]); bare = all(m[4].startswith("ram") for m in d.macros) and not len(d.kind)      # only memories to be seen
         x, y = 40, top + im.height + 28

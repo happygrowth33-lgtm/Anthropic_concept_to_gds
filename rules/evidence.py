@@ -217,6 +217,7 @@ class Csr(Bench):
         return [f"test_{args[0]}"] if args[0] != "sizes" else []
 
     def today(self, m, env, args):
+        m.MGT = next((a[4:] for a in args if a.startswith("MGT=")), "")         # decides which files the bench reads
         return {"sources": m.made_from(args[0])}
 
 

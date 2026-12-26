@@ -2,7 +2,7 @@
 
 ## Finished blocks
 
-Every check has passed: 0 routing violations, set-up at 1 GHz in the typical corner, hold in three corners, connections, comparison with the RTL, voltage drop ([HANDOVER.md](../HANDOVER.md), section 4). Each has a picture of the same name (`.png`), and its LEF, its Liberty files and its finished netlist (`_gl.v.gz`) are in `views/`.
+Every check has passed: 0 routing violations, no fault in the supply grid, set-up at 1 GHz in the typical corner, hold in three corners, connections, comparison with the RTL, voltage drop ([HANDOVER.md](../HANDOVER.md), section 4). Each has a picture of the same name (`.png`), and its LEF, its Liberty files and its finished netlist (`_gl.v.gz`) are in `views/`.
 
 | File | Block | Size | Clock, typical / slow corner |
 |---|---|---|---|
@@ -14,12 +14,15 @@ Every check has passed: 0 routing violations, set-up at 1 GHz in the typical cor
 | `hbf_ecc_dec_7nm_asap7.gds.gz` | Decoder | 105.8 × 237.6 µm | 1,039 / 690 MHz |
 | `hbf_sync_all_7nm_asap7.gds.gz` | Every kind of clock crossing once (test piece, not a part of the die) | 21.7 × 21.7 µm | 3,270 / 2,226 MHz |
 | `hbf_cmd_7nm_asap7.gds.gz` | Command unit, the only one that talks to the flash dies | 88.8 × 88.8 µm | 1,826 / 1,188 MHz |
+| `hbf_mgt_7nm_asap7.gds.gz` | Registers, ADMIN commands, log and heat control of a flash channel, 1 memory. Routed by another agent (commit adeb909), 54 supply straps made longer since | 146.9 × 95.0 µm | 1,204 / 795 MHz |
 | `hbf_die_aon_7nm_asap7.gds.gz` | Always-on part: resets and registers; its clock is 200 MHz | 30.2 × 198.7 µm | 1,147 / 773 MHz |
 | `hbf_base_die_fdi_7nm_asap7.gds.gz` | Keeps the link alive while the adapter is reset | 9.4 × 9.4 µm | 4,123 / 2,713 MHz |
 | `hbf_sbreg_host_7nm_asap7.gds.gz` | Registers over the sideband, at the NPU's end of the link | 42.6 × 42.6 µm | 1,313 / 870 MHz |
 | `hbf_sbreg_7nm_asap7.gds.gz` | Registers over the sideband, at the flash end of the link | 45.2 × 45.2 µm | 1,626 / 1,099 MHz |
 | `swiglu_lane_7nm_asap7.gds.gz` | NPU: SwiGLU, one lane | 93.3 × 60.5 µm | 1,124 / 748 MHz |
 | `fp8_row_core_7nm_asap7.gds.gz` | NPU: one row of the FP8 attention tile | 90.7 × 63.5 µm | 1,090 / 720 MHz |
+| `eng_reduce_7nm_asap7.gds.gz` | NPU: sum over the experts of a token. Made by another agent (commit 5c7ac70) | 94.6 × 94.6 µm | 1,249 / 830 MHz |
+| `npu_disp_7nm_asap7.gds.gz` | NPU: dispatcher and the lists of the layers, 7 memories. Routed by another agent (commit 6f5e069), two supply straps made longer since | 276.5 × 165.9 µm | 1,139 / 779 MHz |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
 
 ## Routed, not accepted
@@ -63,5 +66,5 @@ The memories are outlines: the open kit has no memory with real cells. All other
   and has not been run on `pe_group_fp4`, `pe_row_fp4_macro`, `pe_row_fp4`, `fp8_row` and the read lane above. For 3 nm and 2 nm there is no public rule file.
 - **Corrected on 25 December 2026, 14:00 UTC.** The first versions of these files marked the pins but did not draw their metal (only datatype 251 of the layer). It is drawn now, in all ten files of that time. Nothing else changed.
   The two files of the outside review had the same gap and were corrected in the same way when they were merged on 26 December (1,128 and 2,288 pin shapes; the review's own files are in its commits up to a250f24). `python3 flow/pin_gaps.py gds/*.gds.gz` finds such gaps.
-- The group of 32 rows will be replaced: it misses 13 ps of hold time in the fast corner. Reports: `results/layout/`.
+- The group of 32 rows will be replaced: it misses 13 ps of hold time in the fast corner. Reports: `results/layout/`. The voltage drop in `results/layout/pe_group_fp4_report.txt` was calculated with 1.06 mW, the glue logic alone. With the 787 mW of the whole group it is 5.1 mV on VDD and 5.4 mV on VSS, 1.5 % of the supply (`lay/sign/ir/old_group/drop_1.json`).
 - The standard cells in the layouts belong to these PDKs and are under the BSD-3 license (`LICENSE.*`).

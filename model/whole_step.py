@@ -27,6 +27,8 @@ slots, blocks written again in the pauses. ctx: thousands of tokens per request 
   limit       what makes the step faster most if there is 10 % more of it, and by how much; next: the second of that order, if there is one
   years       life of the blocks with experts if they are written again in place, and if the writes take turns through the whole flash;
               published: the same with blocks of 256 pages that stand 1 million reads
+  beyond      only where a model needs more than the circuits of the expert engine can number: what, and how much there is. The speed is that of an engine with
+              wider fields, not of the circuits in rtl/engine
   source      hash over the files that made the row
 """
 import hashlib
@@ -54,6 +56,7 @@ BASE = "base"
 SLOW_DIE = dict(clock=0.739, bridge=118.0)  # slowest finished block of the compute die in the slow corner: FP8 row (results/layout.json). Its links to the
                                             # other die fall back to 16 GT/s
 SLOW_STACK = dict(link=96.0)                # a base die from the slow corner runs its links at 16 GT/s (UCIe specification), 109.7 GB/s with our flits (results/link_stack.json)
+TODAY = "two result ports per attention tile"
 CASES = {
     BASE: {},
     "3 us, 128 planes": dict(tr=3.0),
@@ -64,6 +67,7 @@ CASES = {
     "slow compute die": SLOW_DIE,
     "slow flash stack": SLOW_STACK,
     "slow flash stack, own link": dict(link=109.7),
+    TODAY: dict(least=75.5),                # the attention tile as its circuit is (Package.least)
     "all work overlaps": dict(overlap=True)}
 PLANES, READ_US = (64, 96, 112, 114, 128), (2.0, 3.0, 4.0)
 EIGHT = dict(flash=8, high=8, hbm=4, tiles=80)                  # eight flash stacks with 8 dies: as many channels and dies as the base. The HBM ports that are
@@ -72,6 +76,7 @@ YEARS = 5
 SHOWN = {                                   # rows of the table in docs/step_model.md: all with 294,000 tokens
     "all work overlaps": "The same work, all of it at once",
     BASE: "**Base case: work in its real order**",
+    TODAY: "Attention tiles with the two result ports of today's circuit",
     "pinned experts": "Experts in spare HBM",
     "with new requests": "With new requests",
     "3 us, 114 planes": "3 µs to read a page, 114 planes that fit on a die",
@@ -80,6 +85,19 @@ SHOWN = {                                   # rows of the table in docs/step_mod
     "heat limit, pinned experts": "For hours at 85 °C, experts in spare HBM",
     "105 C": "For hours at 105 °C",
     "eight stacks of 8 dies, 4 HBM4, heat limit": "For hours at 85 °C, eight stacks of 8 dies, 4 HBM4"}
+
+
+# What the circuits of the expert engine can number: K_W, G_W and E_W in rtl/engine/eng_pkg.sv
+ROOM = {"choices per token": 8, "experts per layer": 512, "experts per layer and flash stack": 128}
+
+
+def beyond(m, p):
+    """What a model needs more of than the circuits can number, in words."""
+    if "moe" not in m:
+        return ""
+    e = m["moe"]["experts"]
+    need = {"choices per token": m["moe"]["choices"], "experts per layer": e, "experts per layer and flash stack": math.ceil(e / p.flash)}
+    return ", ".join(f"{need[k]} {k} instead of {ROOM[k]}" for k in ROOM if need[k] > ROOM[k])
 
 
 def source(name):
@@ -106,6 +124,8 @@ def row(m, ctx, p=Package(), case=BASE, requests=REQUESTS, skew=0.0, accept=None
     out = dict(model=m["file"], name=m["model"]["name"], ctx=int(ctx / 1e3), case=case, requests=n, most_requests=most, set_by=why, hbf=p.flash, flash_dies=p.high, hbm=p.hbm, planes=p.planes, tr_us=p.tr,
                stack_gib=round(p.flash_gb / p.flash * 1e9 / 2**30), planes_fit=p.planes_fit, hbm_stack_gb=p.hbm_stack, heat_tbs=p.cool or None, provisional=False, tiles_per_die=p.tiles, die_use=round(p.die_use, 2), clock_mhz=round(p.clock * 1e3),
                pins=p.pins, ring=p.ring, part_slots=p.slots, block_pages=p.block, reads_allowed=int(p.reads), source=source(m["file"]))
+    if over := beyond(m, p):
+        out |= dict(beyond=over)
     if mm2 := placement(p.flash, p.hbm, (p.dies,))[1]:
         size, since = offer(mm2)
         out |= dict(interposer_mm2=round(mm2), reticles=size, offered=since)
@@ -185,8 +205,18 @@ def cases(m):
     yield row(m, ctx, s.p, f"writes spread over the planes, {aside} of 128 left out")
     yield row(m, ctx, base, "nobody plans the writes, one channel", us=unplanned(1), brief=True)
     yield row(m, ctx, replace(base, **PUBLISHED), "nobody plans the writes, one channel, blocks of 256 pages, 1 million reads", us=unplanned(1), brief=True)
+    cool = replace(base, cool=round(heat(base.high)[0], 3))
+    yield row(m, ctx, cool, "nobody plans the writes, one channel, heat limit", us=unplanned(1), brief=True)
+    yield row(m, ctx, best_pins(m, ctx, REQUESTS, cool), "nobody plans the writes, one channel, heat limit, pinned experts", us=unplanned(1), brief=True)
     yield row(m, ctx, replace(base, slots=64), "64 part slots")
     yield row(m, ctx, replace(base, own=10**9), "all fixed weights in both dies")
+    for ports, least in ((4, 37.75), (8, 18.875)):                      # results of 128 rows need 151 cycles; a port has room for 128 of them as today
+        yield row(m, ctx, replace(base, least=least), f"{ports} result ports per attention tile")
+    today = replace(base, **CASES[TODAY])
+    hot = replace(today, cool=round(heat(today.high)[0], 3))
+    yield row(m, ctx, best_pins(m, ctx, REQUESTS, today), f"{TODAY}, pinned experts")
+    yield row(m, ctx, hot, f"{TODAY}, heat limit")
+    yield row(m, ctx, best_pins(m, ctx, REQUESTS, hot), f"{TODAY}, heat limit, pinned experts")
     for skew in (0.5, 1.0):
         yield row(m, ctx, base, f"crowded experts, Zipf {skew:g}", skew=skew)
     s = Step(m, ctx, REQUESTS, base)
@@ -211,8 +241,9 @@ def show(rows, head=True):
         print(f"{'model':21s} {'case':66s} {'ctx':>4s} {'req':>4s} {'tok/s':>7s} {'user':>6s} {'TB/s':>5s} {'use':>5s} {'gap us':>6s} {'of read':>7s}  held up most by")
     for r in rows:
         gap = f"{r['gap_us']:6d} {r['of_read'] or 0:7.2f}" if "gap_us" in r else " " * 14
+        over = f"  (more than today's circuits can number: {r['beyond']})" if "beyond" in r else ""
         why = f"{r['limit']} {r['gain_pct']:+.1f} %" + f", {r['next']} {r['next_gain_pct']:+.1f} %" * bool(r["next"]) if "next" in r else r.get("limit", "")
-        print(f"{r['model']:21s} {r['case'][:66]:66s} {r['ctx']:4d} {r['requests']:4d} {r['tok_s']:7d} {r['tok_s_user']:6.1f} {r['tbs_used']:5.2f} {r['use']:5.2f} {gap}  {why}", flush=True)
+        print(f"{r['model']:21s} {r['case'][:66]:66s} {r['ctx']:4d} {r['requests']:4d} {r['tok_s']:7d} {r['tok_s_user']:6.1f} {r['tbs_used']:5.2f} {r['use']:5.2f} {gap}  {why}{over}", flush=True)
 
 
 def show_curve(points):

@@ -1,0 +1,77 @@
+--- a/rtl/hbf/hbf_rd_plane.sv
++++ b/rtl/hbf/hbf_rd_plane.sv
+@@ -136,6 +136,7 @@
+     logic idle_q, data_q, wrb_q;
+     logic s_guard;                              // sense given, plane not seen busy yet
+     logic x_guard;                              // page taken out, latch not seen empty yet
++    logic [1:0] mid;                            // between two levels: keeps the plane
+     logic o;
+     assign o = !newest;
+     always_comb begin
+@@ -145,7 +146,7 @@
+         sn_e  = st[o] == S_NEED ? o : newest;
+         sn_rq = ((st[o] == S_NEED && !held[o]) ||
+                  (st[newest] == S_NEED && !held[newest] && !(st[o] inside {S_CHK, S_CHKG, S_NEED})))
+-              && idle_q && !s_guard && !wrb_q;
++              && idle_q && !s_guard && (!wrb_q || mid[sn_e]);
+         xf_e  = st[!sent] == S_SENS ? !sent : sent;
+         xf_rq = (st[0] == S_SENS || st[1] == S_SENS) && data_q && !x_guard;
+     end
+@@ -180,7 +181,10 @@
+             more_q <= '0;
+             done_q <= '0;
+             newest <= 1'b0;
++            mid    <= '0;
+         end else begin
++            if (sn_ld) mid[sn_e] <= 1'b0;
++            if (fe_again) mid[fe_e] <= 1'b1;
+             more_q <= more;
+             done_q <= done;
+             if (go_all) held <= '0;
+@@ -228,7 +232,7 @@
+ 
+     assign held_any = |held;
+     assign rd_pend  = st[0] != S_FULL || st[1] != S_FULL;
+-    assign rd_lat   = st[0] inside {S_SENS, S_XFER} || st[1] inside {S_SENS, S_XFER};
++    assign rd_lat   = st[0] inside {S_SENS, S_XFER} || st[1] inside {S_SENS, S_XFER} || mid != '0;
+     always_comb for (int i = 0; i < 2; i++) full[i] = st[i] == S_FULL;
+ 
+ `ifndef SYNTHESIS
+--- a/rtl/hbf/hbf_wr_dir.sv
++++ b/rtl/hbf/hbf_wr_dir.sv
+@@ -304,13 +304,13 @@
+             k_u    = !a_ok;
+             kc_u   = a_code;
+             pl_clr = 1'b1;
+-            rel    = pg0;
++            rel    = 1'b1;
+         end
+         O_FAILED: begin
+             k_u    = 1'b1;
+             kc_u   = a_code;
+             pl_clr = 1'b1;
+-            rel    = pg0;
++            rel    = 1'b1;
+         end
+         O_ERF: begin
+             go     = a_ok;
+--- a/rtl/hbf/hbf_wr_pln.sv
++++ b/rtl/hbf/hbf_wr_pln.sv
+@@ -292,7 +292,7 @@
+                 P_RUN:
+                     if (idl_q[p]) begin
+                         st[p] <= P_END;
+-                        if (kd[p] == K_JOB || !pz[p]) own[p] <= 1'b0;
++                        if (kd[p] == K_JOB) own[p] <= 1'b0;
+                     end
+                 P_REST:
+                     if (sub[p] < SW'(3)) begin
+@@ -326,7 +326,7 @@
+                     if (s_kd == K_ERASE && !s_bad) begin
+                         st[ix] <= P_GOT;
+                         kd[ix] <= K_PROG;
+-                    end else if (s_kd != K_JOB && s_z)
++                    end else if (s_kd != K_JOB)
+                         st[ix] <= P_KEPT;
+                     else begin
+                         st[ix]  <= P_REST;

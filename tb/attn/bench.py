@@ -191,9 +191,12 @@ class Bench:
         if not e[2]:
             f.pop(i)
 
-    async def run(self, limit=200000, cycles=None):
-        """Until all expected results are there, or for a number of cycles."""
+    async def run(self, limit=None, cycles=None):
+        """Until all expected results are there, or for a number of cycles. The limit grows with the work:
+        a port gives away one result per cycle at most, and fewer if it has to wait."""
         d, rng = self.dut, self.rng
+        most = max(len(self.o_want), *map(len, self.y_want))
+        limit = limit or 200000 + int(2 * most / (1 - self.stall))
         end = self.cycle + limit
         p_on = p_was = [False] * NP
         busy, idle = 0, 0
@@ -245,8 +248,8 @@ class Bench:
                     self.pq[p].pop(0)
                     p_on = p_on[:p] + [False] + p_on[p + 1:]
             done = len(self.o_got) >= len(self.o_want) and all(len(g) >= len(w) for g, w in zip(self.y_got, self.y_want))
-            idle = idle + 1 if done else 0          # a few more cycles: nothing may follow
-            if idle > 40 or (cycles and self.cycle >= cycles):
+            idle = idle + 1 if done else 0          # a few more cycles: nothing may follow, and the bank of a
+            if idle > 40 + ROWS or (cycles and self.cycle >= cycles):   # job is free only when its last beat has passed all rows
                 break
             assert self.cycle < end, (f"no end after {limit} cycles: y {[len(g) for g in self.y_got]} of {[len(w) for w in self.y_want]}, "
                                       f"o {len(self.o_got)} of {len(self.o_want)}")

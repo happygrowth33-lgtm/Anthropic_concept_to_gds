@@ -1,17 +1,17 @@
 # Rules, requirements and the ontology: how to go on
 
-Key: `rules`. State of 25 December 2026, 23:50 UTC, on the common set of circuits (commit d52f905). Everything is plain Python without extra packages (tested with 3.13, tomllib is needed); a simulator is needed only for the last two commands of point 3.
+Key: `rules`. State of 25 December 2026, 23:50 UTC, on the common set of circuits (commit d52f905); numbers of section 2 renewed on 26 December, 05:46 UTC. Everything is plain Python without extra packages (tested with 3.13, tomllib is needed); a simulator is needed only for the last two commands of point 3.
 
 ## 1. What this part owns
 
 | Folder | What stands there |
 |---|---|
-| `rules/hbf.toml`, `link.toml`, `npu.toml` | 241 rules and registers: every number, code, register, parameter range, property and bound that more than one file has to agree on |
+| `rules/hbf.toml`, `link.toml`, `npu.toml` | 243 rules and registers: every number, code, register, parameter range, property and bound that more than one file has to agree on |
 | `rules/check.py` | compares RTL, benches, models, documents, layouts and results with the rules, writes `rules/matrix.md` and `matrix.json` |
 | `rules/evidence.py`, `ran.json` | which test has passed on the files of today, from the stored rows of the benches |
 | `rules/gen.py`, `gen/` | constants and assertions made from the rules, for RTL and Python |
 | `rules/rerun.py`, `run.py` | repeat a stored result, run a bench with the assertions |
-| `rules/findings.toml`, `answers.json`, `clauses.json` | the 57 findings of the outside review and one of our own, their answers, the 326 sentences of the specification with their tests |
+| `rules/findings.toml`, `answers.json`, `clauses.json` | the 57 findings of the outside review and three of our own, their answers, the 326 sentences of the specification with their tests |
 | `ontology/*.toml` | objects of the page: sources, decisions, requirements, metrics; `hbf_requirements.toml`: the 50 requirements of the specification |
 | `ontology/build.py`, `chain.py`, `stored.py`, `coverage.py` | put it all together into `graph.json` and `docs/hbf_spec_coverage.md` |
 | `ontology/trace.py`, `page.py`, `index.py`, `take.py`, `test_build.py` | follow a chain, make the page, sign results, take in answers, plant faults |
@@ -21,15 +21,15 @@ No circuit belongs to this part.
 
 ## 2. State
 
-- `ontology/build.py`: 0 errors. Of the 21 requirements of the roofline 0 are confirmed, 9 conditional, 2 older, 9 missed, 1 open. No green verdict from before 25 December has survived the stricter checks.
-- `stack_bw` (3.07 TB/s for a stack) is missed only because the bench that measured it also has a stored row with a failed test: `CASE=silent$` ran an old, wrong form of `half_silent` (`tb/hbf_top/test_hbf_top.py`); the right form in `test_hbf_top_start.py` has passed on the same circuits. The measured rate itself is 3.072 TB/s at tR 2 µs. Step 1 below replaces the row.
-- Specification: 326 statements, 202 tested on the files of today, 74 passed on older files, 9 without a stored result, 25 with a weak test, 16 without a test, 0 failed. By requirement (50): 4 tested, 7 older, 31 open, 1 built in part, 7 left out.
-- Rules: 78 numbers, 93 tables of codes (70 of them registers), 35 bounds, 26 assertions, 9 parameter ranges. `rules/matrix.md`: 29 lines differ or are missing, 94 rules have a hole, 11 questions are undecided.
-- Findings: 52 repaired, 3 no fault, 3 open (5.2 and 5.4: missing in the performance model; 7.1: its answer is older than the 326 statements).
+- `ontology/build.py`: 0 errors. Of the 21 requirements of the roofline 0 are confirmed, 10 conditional, 2 older, 8 missed, 1 open. No green verdict from before 25 December has survived the stricter checks.
+- `stack_bw` (3.07 TB/s for a stack) is conditional since 26 December: 3.072 TB/s at tR 2 µs with 128 planes, missed at 3 µs or with 64 planes. Before, it stood as missed, because the bench that measured it had a stored row with a failed test: `CASE=silent$` ran an old form of `half_silent` (`tb/hbf_top/test_hbf_top.py`), too. That form allows a start 100,000 cycles where every first start takes 143,765, and wants the partners of silent planes to work, which they do not yet on a new device (round two, point 20). `test_hbf_top_start.py` has the right form; it has passed on the same circuits. `silent` alone was run again (26 minutes here, 1 of 1), and its row has taken the place of the old one.
+- Specification: 326 statements, 276 tested on the files of today, 7 passed on older files, 9 without a stored result, 19 with a weak test, 13 without a test, 2 failed. By requirement (50): 13 tested, 3 older, 24 open, 2 failed, 1 built in part, 7 left out. The two that failed do so until own.2 is repaired. (On 25 December the table said 202 and 74: `evidence.py` had overlooked a switch of the register bench, and nine statements had tests that nobody had linked.)
+- Rules: 78 numbers, 93 tables of codes (70 of them registers), 37 bounds, 26 assertions, 9 parameter ranges. `rules/matrix.md`: 38 places differ or are missing, 92 rules have a hole, 11 questions are undecided. Seven of the places belong to own.2 and own.3: their tests are not in the benches yet.
+- Findings: 52 repaired, 3 no fault, 5 open (5.2 and 5.4: missing in the performance model; 7.1: its answer is older than the 326 statements; own.2: a page that moves while its read is being repeated; own.3: the read lanes after a lost link). The 98 answers to the two later documents are not in this list, they stand in [reviews](../../reviews/README.md).
 - Our own fault own.1 (a link locks up at its start) counts as repaired: `test_link_start` has passed on the files of today in both kinds of run, `stack` (4 seeds, 256 starts) and `npu` (16 seeds, 1,024 starts).
 - All 16 channels at once: 3,509 GB/s for whole pages, 215.6 GB/s in the slowest channel (`results/hbf_die_stack.json`, real link circuits, stand-ins for the flash channels and the PHY). It counts under a condition of its own, the requirement `ucie_modules` stays conditional.
-- 80 stored results ran on the files of today, 80 did not. The known times of those 80 add up to 7.6 h on one core without the builds, 26 have no time, 9 cannot be repeated as they stand. `python rules/rerun.py --list` shows them, the most important first.
-- `ontology/test_build.py` in its newest form (case B-04 repaired after commit d52f905), run on that commit: E-01 to E-13, S-01 to S-18 and B-01 to B-07 planted, all 38 seen, then stopped for lack of time. The other cases last ran completely in the afternoon, before the common set (81 of 81 seen at that time). `rules/test_rerun.py` last passed at 17:46 (18 of 18), before `evidence.py` changed.
+- 93 stored results ran on the files of today, 75 did not. The known times of those 75 add up to 7.2 h on one core without the builds, 24 have no time, 9 cannot be repeated as they stand. `python rules/rerun.py --list` shows them, the most important first.
+- `ontology/test_build.py` in its newest form (case B-04 repaired after commit d52f905), run on that commit: E-01 to E-13, S-01 to S-18 and B-01 to B-07 planted, all 38 seen, then stopped for lack of time. The other cases last ran completely in the afternoon, before the common set (81 of 81 seen at that time). `rules/test_rerun.py` passed on 26 December with two new cases, 20 of 20.
 
 **Not proven:** the numbers of the UCIe adapter were never compared with the UCIe document (rules with `open` in `link.toml`). Heat, lifetime and tokens per second are calculated, not measured. The assertions were checked by lint against the common set only for `hbf_csr`; in a simulation they ran once, `tb/hbf_csr/run.py tmr`, on older files. Nothing uses `rules/gen/hbf_rules_pkg.sv` yet. The check cannot see a wrong number that somebody types into a result file and signs, nor a bench that reports a pass by mistake.
 
@@ -59,12 +59,12 @@ Order after every change: `check.py`, `build.py`, `page.py`. Together a few seco
 
 ## 4. Next steps
 
-1. `CASE='\.silent$' python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000` (2 minutes and a build), delete the row `CASE=silent$ ...` from `results/hbf_top_tests.json`, then `check.py`, `build.py`, `page.py`. It worked when `stack_bw` is conditional again. The old form of the test should go, too, but that changes the digest of the bench: do it together with the next complete run.
+1. Take the old form of `half_silent` out of `tb/hbf_top/test_hbf_top.py` with the next complete run of that bench (it changes the digest of the bench, so every row of it has to be repeated). Until then call the other test as `CASE='\.silent$'`: `silent$` finds both.
 2. After every new row of a bench the same three commands. It worked when statements move from older to tested.
 3. `python rules/run.py lint` (all modules with assertions; `hbf_rd_core` alone took more than 8 minutes on the busy machine), then `python rules/run.py tb/hbf_csr/run.py regs PL_LG=4`.
 4. `python rules/rerun.py --run` for `heat.json` (8 min of processor time), `explore.json` (6,560 designs, time unknown), then the streaming tests `m4_*` (minutes to an hour each). Passed: exit code 0 and a line in `results/reruns.jsonl`.
 5. Decide the 11 open questions in `rules/matrix.md`. The largest: the lifetime counts with 100,000 writes per block (`model/step/package.py`), the register MAXPEC says 50,000.
-6. Write the tests for the 41 statements that have none or a weak one: `docs/hbf_spec_coverage.md` says for each what is missing. Nobody has set a bound for the speed of writes yet: a channel reaches 3.48 of the 3.495 GB/s that its planes allow at a program time of 75 µs (`results/hbf_wr_rate.json`), without a rule.
+6. Write the tests for the 32 statements that have none or a weak one: `docs/hbf_spec_coverage.md` says for each what is missing. Nobody has set a bound for the speed of writes yet: a channel reaches 3.48 of the 3.495 GB/s that its planes allow at a program time of 75 µs (`results/hbf_wr_rate.json`), without a rule.
 7. Let RTL and benches use `rules/gen/` instead of their own copies of the numbers.
 
 ## 5. Traps

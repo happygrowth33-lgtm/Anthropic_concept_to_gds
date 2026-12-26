@@ -30,6 +30,7 @@ if do == "beside": (ROOT / "results/more.json").write_text("[1]")
 rows = [row] if do == "one" or name != "two" else [row, row]
 if name == "both":
     rows = [r for r in (json.loads(out.read_text()) if out.exists() else [])] + [row | {"command": "NAME=both python tb/run.py " + sys.argv[1]}]
+if name == "named": rows = {"note": "text", "measured": {"one": row, "two": row | ({"results": 0} if do == "inner" else {})}}
 out.write_text(json.dumps(rows))
 '''
 CSR = '''import hashlib, json, os, sys
@@ -47,7 +48,7 @@ main()
 '''
 TESTS = "import cocotb\n@cocotb.test()\nasync def flips(dut): pass\n@cocotb.test()\nasync def votes(dut): pass\n"
 INDEX = '[group.g]\nstart = ["rtl/a.sv", "tb/run.py"]\nunit = {gbs = "GB/s"}\nsome = ["results"]\n\n' + "".join(
-    f'[[file]]\nname = "{n}.json"\ngroup = "g"\ncommand = "NAME={n} python tb/run.py"\n\n' for n in ("x", "two", "both"))
+    f'[[file]]\nname = "{n}.json"\ngroup = "g"\ncommand = "NAME={n} python tb/run.py"\n\n' for n in ("x", "two", "both", "named"))
 SHOW = '''import json, sys
 sys.path[:0] = ["ontology", "rules"]
 from stored import Stored
@@ -55,6 +56,7 @@ from evidence import Evidence
 s, e = Stored(), Evidence()
 print(json.dumps({"state": {n: [s.age(f"results/{n}.json", r)[0] for r in s.load(f"results/{n}.json")] for n in ("x", "two", "both")},
                   "faults": {n: [s.faults(f"results/{n}.json", r) for r in s.load(f"results/{n}.json")] for n in ("x", "two", "both")},
+                  "named": s.age("results/named.json", s.load("results/named.json"))[0],
                   "tests": {t: e.of(f"tb/hbf_csr/test_tmr.py::{t}")[0] for t in ("flips", "votes")}}))'''
 OLD = {"gbs": 100.0, "results": 5, "wrong": 0}
 
@@ -66,7 +68,7 @@ def tree(folder):
         shutil.copy(HERE.parent / f, folder / f)
     both = [OLD | {"command": f"NAME=both python tb/run.py {k}"} for k in "ab"]
     for name, text in {"rtl/a.sv": "module a; endmodule", "tb/run.py": BENCH, "tb/hbf_csr/run.py": CSR, "tb/hbf_csr/test_tmr.py": TESTS, "results/index.toml": INDEX, "results/x.json": json.dumps([OLD]),
-                       "results/two.json": json.dumps([OLD, OLD]), "results/both.json": json.dumps(both),
+                       "results/two.json": json.dumps([OLD, OLD]), "results/both.json": json.dumps(both), "results/named.json": json.dumps({"measured": {"one": OLD, "two": OLD}}),
                        "results/hbf_csr_tests.json": json.dumps({"python tb/hbf_csr/run.py tmr": {"passed": 2, "failed": [], "sources": "00000000"}})}.items():
         (folder / name).write_text(text)
 
@@ -103,6 +105,8 @@ def cases():
     yield "a file beside it is taken along", "x.json", "beside", lambda f, c, o, d: c == 0 and rows(f, "more") == [1]
     yield "one command of two: the other row gets no date", "tb/run.py b", "good", lambda f, c, o, d: c == 0 and sorted(d["state"]["both"]) == ["today", "unknown"] and len(rows(f, "both")) == 2
     yield "one command of two fails: only its row is out", "tb/run.py b", "crash", lambda f, c, o, d: c == 1 and [bool(x) for x in d["faults"]["both"]] == [False, True]
+    yield "rows under names: a good repeat counts", "named.json", "good", lambda f, c, o, d: c == 0 and d["named"] == "today" and rows(f, "named")["measured"]["two"]["gbs"] == 200
+    yield "rows under names: one of them compared nothing", "named.json", "inner", lambda f, c, o, d: c == 1 and "nothing was compared" in o and rows(f, "named") == {"measured": {"one": OLD, "two": OLD}}
     yield "a test bench passes", "hbf_csr_tests", "good", lambda f, c, o, d: c == 0 and d["tests"] == {"flips": "ok", "votes": "ok"}
     yield "one of its tests fails", "hbf_csr_tests", "fail", lambda f, c, o, d: c == 1 and d["tests"] == {"flips": "failed", "votes": "ok"}
     yield "it crashes before it writes a row: no test counts", "hbf_csr_tests", "crash", lambda f, c, o, d: c == 1 and d["tests"] == {"flips": "failed", "votes": "failed"}

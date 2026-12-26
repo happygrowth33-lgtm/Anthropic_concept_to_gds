@@ -126,7 +126,7 @@ sum of its sources: `python tb/hbf/run.py stale` lists those to be repeated. The
 | `python tb/hbf/run.py read PL_LG=7` | 26 passed, 0 failed |
 | `python tb/hbf/run.py read PL_LG=8` | 26 passed, 0 failed |
 
-Planted bugs: `python tb/hbf/mutate.py` -> `results/hbf_read_bugs.json`: 47 of 47 caught. In the first complete run 5 of 42 were missed. Three
+Planted bugs: `python tb/hbf/mutate.py` -> `results/hbf_read_bugs.json`: 47 of 47 caught in the state of 24 December. The list has 60 since then; 19 of them have run again, all caught. In the first complete run 5 of 42 were missed. Three
 showed gaps in the tests (list of 64 overfilled, copy survives a write, invalidation meets a question): new tests `long_list`,
 `forgotten_copies`, and writers that invalidate at random in `anything`. Two changes could not do harm at 16 planes (a pair of beats taken as
 present one pair early; latch chosen by the order of the questions) and gave way to stronger ones of the same kind; the reasons stand in the list.

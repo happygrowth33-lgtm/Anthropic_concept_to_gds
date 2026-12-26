@@ -147,13 +147,13 @@ async def test_always_on_registers(dut):
             await compare(c, a)
         for _ in range(60):                     # writes: only what can be written changes, and only in this channel
             a = rng.choice(list(AON) + offsets)
-            v = rng.getrandbits(32) | (a == VOLT_OK)
+            v = rng.getrandbits(32) | (a & ~7 == VOLT_OK)       # a write of 64 bits to the register beside it reaches it, too
             way = rng.randrange(3)
             half = [(a, v)]
             if way == 0:
                 assert (await die.wr(c, a, v))[0] == SC_OK
             elif way == 1:
-                hi = rng.getrandbits(32) | (a | 4 == VOLT_OK)
+                hi = rng.getrandbits(32)
                 half = [(a & ~7, v), (a | 4, hi)]
                 assert (await die.wr(c, a & ~7, v | hi << 32, wide=1))[0] == SC_OK
             else:
@@ -1120,6 +1120,7 @@ async def test_silent_registers(dut):
     """The registers of a channel do not answer: the sideband says so and stays usable; late answers do no harm."""
     die = Die(dut)
     await die.power_up()
+    dut.ref_half.value = 5000                       # 100 MHz: with a faster clock the channel is back before the bench's request arrives
     for i in die.all:
         die.traffic(1, i)
     c = 1

@@ -28,6 +28,8 @@ set, a rewrite goes to a spare block, and pages that are not rewritten yet are s
 last page. Once a day, a channel needs 5 s of programming for this if all its planes work together, 10 s with 64 at a time (calculated: 32 GiB, 75 µs
 per page, 3 ms per erase). A read that meets a plane at that moment waits up to 75 µs, or 3 ms during an erase.
 
+**A known fault here:** a page that can only be read at the second or a later read level, while its block is being rewritten, can be answered as lost (status 0x4) although its new copy is good. No wrong data pass unmarked. Until it is repaired, a reader repeats such a page once from the first level before it counts as lost, and the host clears the counted losses of the zone after the rewrite (register CTRL, bit CLEAR). Cause and proposal: [NEW-RD-1](../reviews/2026-12-26_answers_to_the_later_findings.md#new-rd-1-a-page-moves-to-another-block-while-its-read-is-being-repeated).
+
 **Frequent reading makes rewrites necessary, too.** After 500,000 reads (value after reset) the base die asks for a rewrite of the block. A step of M4 reads every page about every 130 ms, and a block has 1,024 pages here, so every block would be due again after 65 s with M4 and 13 s with V4.1-Flash (calculated). With 256 pages per block and 1 million reads it would be 518 s and 103 s. This wears the flash out far too early; blocks with
 fewer pages, or a counter for every quarter of a block, are planned for the second round.
 
@@ -68,8 +70,8 @@ UCIe modules. This is version 2 of 25 December 2026. The sizes of `hbf_wr_ctl` a
 - No other wire can pass over a finished block, and only 1.7 µm are left between the two columns. So all long ways run down the right edge, and the zone at the bottom holds only wires and repeaters.
 - At the tightest place, beside `hbf_wr_ctl`, 57 % of the wire tracks are used. The limit of the plan is 60 %.
 
-Ten blocks are finished layouts that meet every criterion: page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), decoder (`hbf_ecc_dec`), table of open pages (`hbf_wr_dir`), control of the write path (`hbf_wr_ctl`), block table (`hbf_blk`),
-command unit (`hbf_cmd`), sideband registers (`hbf_sbreg`), the keeper of the link (`hbf_base_die_fdi`) and the always-on part of the die (`hbf_die_aon`). All others are placed; three have finished their global routing: link, registers and the pins to the flash dies. The block with the write data (`hbf_dat`) is too crowded between its memories and needs a change before it can be routed ([hand-over](handover/write.md), last section).
+Eleven blocks are finished layouts that meet every criterion: page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), decoder (`hbf_ecc_dec`), table of open pages (`hbf_wr_dir`), control of the write path (`hbf_wr_ctl`), block table (`hbf_blk`),
+command unit (`hbf_cmd`), sideband registers (`hbf_sbreg`), the keeper of the link (`hbf_base_die_fdi`), the registers with log and heat control (`hbf_mgt`) and the always-on part of the die (`hbf_die_aon`), which has a clock of 200 MHz. All others are placed; two have finished their global routing: link and the pins to the flash dies. The block with the write data (`hbf_dat`) is too crowded between its memories and needs a change before it can be routed ([hand-over](handover/write.md), last section).
 A whole channel was placed with real pins for all nine blocks. It would run at 795 MHz in the typical corner and is not routed yet: two connections between blocks need a register stage first ([hand-over](handover/chan.md)).
 [layout_state.md](layout_state.md) shows every block as a picture with its violations; [npu_hbf_design.md](npu_hbf_design.md), section 9, lists the clocks.
 

@@ -9,6 +9,10 @@ to their full number of outputs and divides the work of a layer by what a tile d
   TESTCASE=job_switches python tb/attn/run.py perf ROWS=128      cycles lost between jobs
   TESTCASE=memory_latency python tb/attn/run.py perf ROWS=8      few rows change nothing for the sequencer
   TESTCASE=index_pooling python tb/attn/run.py perf ROWS=8       equation (4) of M4, one row per window
+  python tb/attn/run.py perf ROWS=128 BANK_LG=6                  all of it with the operand memory of the layouts, half as large
+
+With BANK_LG=6 a matrix product with more than 4,096 inputs takes both banks, so the next operands can only be loaded when it is over.
+Those runs stand apart, under "measured_with_half_the_operand_ram", and "calculated" does not use them.
 """
 import json
 import os
@@ -17,7 +21,7 @@ from pathlib import Path
 import cocotb
 import numpy as np
 import ref
-from bench import ROWS, Bench
+from bench import BANK_LG, ROWS, Bench
 
 LAT = (100, 180)                                    # cycles from a block's request to its first word
 REQUESTS, QTOK = 128, 8                             # tokens per step: 1 + 7 drafted for every request
@@ -33,9 +37,10 @@ OUT = Path(os.environ["RESULTS"]) / "attn_performance.json"
 
 def note(part, value):
     d = json.loads(OUT.read_text()) if OUT.exists() else {}
-    d.setdefault("measured", {})[part] = value
+    d.setdefault("measured" if BANK_LG > 6 else "measured_with_half_the_operand_ram", {})[part] = value
     d["command"] = "TESTCASE=<part> python tb/attn/run.py perf ROWS=<rows of the part>"
-    calculate(d)
+    if BANK_LG > 6:
+        calculate(d)
     OUT.write_text(json.dumps(d, indent=1) + "\n")
 
 
@@ -112,6 +117,8 @@ async def projection(dut, name, load=True, outs=40):
     n = MATS[name][0]
     slices = [slice(a, min(a + SLICE, n)) for a in range(0, n, SLICE)]
     run = slices[:2]
+    if BANK_LG == 6 and len(run) > 1:               # one slice fills both banks: the second one runs by itself
+        return await one_by_one(dut, name, n, slices, outs)
     b = Bench(dut, 2, lat=LAT)
     await b.start()
     x = operands(n)
@@ -134,6 +141,27 @@ async def projection(dut, name, load=True, outs=40):
     assert beats == span, "a cycle is lost"
 
 
+async def one_by_one(dut, name, n, slices, outs):
+    """The first two slices, each alone; the second one adds the sums of the first. The memory answers after LAT[0] to LAT[1] cycles and a block
+    lasts 64 beats: at the start of a job the second block can be missing for the rest. A job in its full length has this once."""
+    x, w, psum, beats, span, reads, exact, start = operands(n), np.random.default_rng([20261224, 2]).choice(ref.CODES, (outs, n)), None, 0, 0, 0, 0, []
+    for a in slices[:2]:
+        b = Bench(dut, 2, lat=LAT)
+        await b.start()
+        b.matmul(w[:, a], x[:, a], 0, psum)
+        psum = ref.matmul(w[:, :a.stop], x[:, :a.stop])
+        await b.run(400000)
+        exact, reads = exact + b.check()[0], reads + b.reads
+        was, first, last = (int(s.value) for s in (dut.n_beat, dut.c_first, dut.c_last))
+        lost = last - first + 1 - was
+        assert lost <= LAT[1] - LAT[0] - 64, f"{lost} cycles are lost"
+        beats, span, start = beats + was, span + was, start + [lost]
+    note(name, dict(rows=ROWS, memory_latency_cycles=LAT, inputs=n, slices=len(slices), slices_simulated=2, outputs_simulated=outs, beats=beats, cycles=span, multipliers_busy=beats / span,
+                    cycles_per_output=span / outs / 2 * len(slices), cycles_lost_at_the_start=start, cycles_to_load_a_slice=ROWS * SLICE // 64,
+                    blocks_read=reads, results_exact=exact))
+    dut._log.info(f"{name}: {exact} sums exact, {beats} beats without a gap but for {start} cycles at the start of each slice")
+
+
 @cocotb.test()
 async def projections_7168(dut):
     """All matrices that take the 7,168 numbers of a layer's input, one after another with the same operands."""
@@ -153,27 +181,35 @@ async def projection_24576(dut):
 
 @cocotb.test()
 async def job_switches(dut):
-    """Another kind of job follows at once, its operands wait in the other bank."""
-    x, q, outs = operands(7168), operands(256), 3
-    res = {}
+    """Another kind of job follows at once, its operands wait in the other bank. With half the operand RAM the matrix fills both
+    banks: the operands of the next job come when it is over, one word per cycle, and this time is counted with the rest."""
+    x, q, outs, half, exact = operands(7168), operands(256), 3, BANK_LG == 6, 0
+    res, load = {}, {"matrix": ROWS * 7168 // 64, "attention": ROWS * 256 // 64}
     for name in ("matrix to matrix", "matrix to attention", "attention to matrix"):
         b = Bench(dut, 4, lat=LAT)
         await b.start()
-        if not res:
+        if not res and not half:
             b.load(0, x)
             b.load(1, q)
-        for kind in name.split(" to "):
+        kinds = name.split(" to ")
+        for i, kind in enumerate(kinds):
+            fresh = half and (i == 0 or kind != kinds[i - 1])
             if kind == "matrix":
-                b.matmul(b.rng.choice(ref.CODES, (outs, 7168)), x, 0, load=False)
+                b.matmul(b.rng.choice(ref.CODES, (outs, 7168)), x, 0, load=fresh)
             else:
-                b.attend(q, b.rng.choice(ref.CODES, (4, 16, 256)), [16] * 4, 1, load=False)
+                b.attend(q, b.rng.choice(ref.CODES, (4, 16, 256)), [16] * 4, 1, load=fresh)
         await b.run()
-        b.check()
+        exact += sum(b.check())
         beats, first, last = (int(s.value) for s in (dut.n_beat, dut.c_first, dut.c_last))
         res[name] = last - first + 1 - beats
-    note("job_switches", dict(rows=ROWS, memory_latency_cycles=LAT, cycles_lost=res))
+    note("job_switches", dict(rows=ROWS, memory_latency_cycles=LAT, cycles_lost=res, results_exact=exact))
     dut._log.info(f"cycles lost: {res}")
-    assert max(res.values()) < 100
+    for name, lost in res.items():
+        first, then = name.split(" to ")
+        most = 100
+        if half and first != then:                  # what is new has to be loaded; the bank of an attention job is free when its quotients have left, 48 words per row
+            most += load[then] + 2 * ROWS + (48 * ROWS if first == "attention" else 0)
+        assert lost < most, f"{name}: {lost} cycles lost, at most {most} were expected"
 
 
 @cocotb.test()
@@ -206,7 +242,7 @@ async def index_pooling(dut):
 @cocotb.test()
 async def memory_latency(dut):
     """How much latency the buffer of eight blocks hides."""
-    res = {"attention": {}, "matrix product": {}}
+    res, exact = {"attention": {}, "matrix product": {}}, 0
     for lat in range(100, 1001, 100):
         for kind in res:
             b = Bench(dut, 3, lat=(lat, lat))
@@ -216,8 +252,8 @@ async def memory_latency(dut):
             else:
                 b.matmul(b.rng.choice(ref.CODES, (27, 7168)), b.rng.choice(ref.CODES, (ROWS, 7168)))
             await b.run()
-            b.check()
+            exact += sum(b.check())
             beats, first, last = (int(s.value) for s in (dut.n_beat, dut.c_first, dut.c_last))
             res[kind][lat] = round(beats / (last - first + 1), 4)
-    note("multipliers_busy_against_memory_latency", dict(rows=ROWS, **res))
+    note("multipliers_busy_against_memory_latency", dict(rows=ROWS, **res, results_exact=exact))
     dut._log.info(f"{res}")

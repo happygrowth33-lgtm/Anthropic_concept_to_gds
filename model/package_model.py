@@ -317,7 +317,7 @@ def check_hbm():
         time += [busy] if d["empty"] < 0.001 else []                # the controller always had something to do
         power.append(abs(mw / d["core_mw_per_pc"] - 1))
     print(f"HBM rule: {len(time)} saturated runs take {min(time):.3f} to {max(time):.3f} of the time it has; power within {100 * max(power):.1f} % in {len(power)} runs")
-    return max(abs(x - 1) for x in time)
+    return max(abs(x - 1) for x in time), max(power)
 
 
 def roof_points(model):
@@ -340,8 +340,8 @@ POINTS = SWEEP + [dict(model="v41f", **kw) for kw in SWEEP + [dict(n=n, stacks=s
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        channel_off, hbm_off = check(), check_hbm()
-        sys.exit(channel_off > 0.03 or hbm_off > 0.05)
+        channel_off, (hbm_off, power_off) = check(), check_hbm()
+        sys.exit(channel_off > 0.03 or hbm_off > 0.05 or power_off > 0.02)
     rows = [package(**kw) for kw in POINTS]
     keys = ("model", "requests", "stacks", "f8_pflops", "hbm_tbs", "stage", "link_gbs", "att_share", "util", "stack_tbs", "step_ms",
             "tok_s_user", "roof_user", "tok_s", "ring_gb", "hbm_gb", "hbm_ch_gbs", "fp4_pflops", "fp8_pflops")

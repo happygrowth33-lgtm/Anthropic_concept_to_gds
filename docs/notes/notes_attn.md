@@ -70,6 +70,19 @@ rounding bit; "remainder or lower bits not zero" is the exact sticky bit. Hence 
 Memory: weights output after output, n_in bytes each, from a 4 KiB border on. KV block: 16 tokens x 256 bytes, numbers 0..63 rotary, 64..255 value.
 
 ## Numbers (2026-12-25; `export PATH=$S/eda/bin:$PATH BUILD_ROOT=$S/build/attn_h JOBS=1`, synthesis with `FLOW_ROOT=$S/synth_attn`)
+**The first table is of 26 December, with the circuits as they are now** (cut into blocks for the layout, commit a8b6a1c): 18 tests of the results, 7 of the speed.
+
+| What | Result | Command |
+|---|---|---|
+| tile with 8, 16, 32 and 128 rows | 18 of 18 tests at each size | `python tb/attn/run.py tile ROWS=128`; the smaller ones with `ROWS=8`, `ROWS=16 NR=8 YF_LG=4` and `ROWS=32` |
+| half the operand RAM, as in the layout, 8 rows | 18 of 18 tests | `... tile ROWS=8 BANK_LG=6` |
+| eight result ports, 128 rows | 18 of 18 tests | `... tile ROWS=128 NR=16` |
+| speed at 128 rows, full operand RAM | multipliers busy 100.00 % in attention and in the seven matrices of M4; every sum and quotient exact | `python tb/attn/run.py perf ROWS=128` |
+| speed at 128 rows, half the operand RAM | the same inside a job. Between two jobs, cycles are lost when attention is one of them: 786 from a matrix product to attention, 20,651 from attention to a matrix product (14,336 of them load its operands, 6,144 give out the quotients). None between two matrix products. Over a layer of M4 at most 0.9 % | `... perf ROWS=128 BANK_LG=6` |
+
+**What limits the tile: its two result ports.** An output keeps its place for 151 cycles while the 64 sums of a port leave one after the other. A product therefore runs at full speed only from 76 beats (4,864 inputs) on; a shorter one waits, at least 75.5 cycles per output. The shortest product of M4 has 80 beats, so M4 loses nothing. V4.1-Flash has shorter ones and falls from 98.1 to 86.7 tokens per second and user (calculated). With `NR=16` there are eight ports and 18.9 cycles per output.
+
+**The numbers below are of 25 December, before the cut.**
 RTL unchanged since 01:06; every simulation is from after that, every synthesis newer than the sources it read. Test files last changed at 04:39 (run.py at 06:57 by another session: it now ends with 1 when a test fails): `projections_7168`, `projection_24576` (01:34, 01:37) and `job_switches` (04:03) at 128 rows are older; repeated with the final files at 8 rows only: same cycles (07:28-07:32).
 
 | What | Result | Command |
@@ -148,5 +161,5 @@ Calculated from the measured cycles, per token and layer (results/attn_performan
    Attention wants all 128 heads of one token, so the query vectors of the layer (1,024 x 32 KiB = 32 MiB) wait somewhere between W_Q and attention. Calculated.
 2. Attention results leave as BF16, token by token, in the order W_O wants them; rounding to E4M3 is the "plain" command of `norm_rope_q8`.
 3. Together with `rtl/hbm/hbm_ctrl.sv` the tile was not simulated; port widths and the order of words were compared by reading only.
-4. BANK_LG = 6 (half the operand RAM) passes the same tests and costs at most 0.9 % of the time (calculated); recommended for the product, default is the brief's 7.
+4. BANK_LG = 6 (half the operand RAM) passes the same tests and costs at most 0.9 % of the time (calculated from the cycles measured between two jobs at 128 rows); the layout uses it, the default of the module is the brief's 7.
 5. 1 GHz holds at the typical corner only; at the slow one the finished row needs 1,353 ps (739 MHz). No other module of the tile was placed and routed.

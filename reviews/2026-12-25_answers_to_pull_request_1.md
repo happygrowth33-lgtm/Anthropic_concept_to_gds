@@ -138,7 +138,7 @@ Test: `tb/hbf_boot` therm/states and cattrip_stays; `tb/hbf_top` heat, refused_t
 
 ### 2.5 A throttling period of 0 stops the control
 
-**Right, repaired after the review.** A period of 0 went round to the longest possible one and stopped the control for 4.3 s. It now counts as 1. A period that is made shorter than the time already counted takes effect at once.
+**Right, repaired after the review.** A period of 0 went round to the longest possible one and stopped the control for 16.8 ms, longer than the stack needs from the light to the severe limit (corrected on 26 December; this said 4.3 s). It now counts as 1. A period that is made shorter than the time already counted takes effect at once.
 
 Test: `tb/hbf_boot` therm/periods (new, ten periods from 0 to 1,000). Old state planted.
 
@@ -276,13 +276,13 @@ Test: `tb/hbm/x_start.py` (netlist with unknown start values), `tb/hbm/test_ctrl
 
 ### 5.1 554 GB of key/value cache are missing
 
-**Right for commit 7d29c18, already repaired when the review arrived.** The part of M4's key/value cache that HBM cannot hold stood nowhere. It is counted since commit 3d981e5: 5.12 GB per request at 294K tokens, 655 GB for 128 requests. Together with the weights, that fills 2,182 of the 2,199 GB of four stacks. Your fill of 94.7 % leaves out the spare blocks. 192 requests need six stacks. Reading the cache is in the step; writing new cache blocks is not yet.
+**Right for commit 7d29c18, already repaired when the review arrived.** The part of M4's key/value cache that HBM cannot hold stood nowhere. It is counted since commit 3d981e5: 5.12 GB per request at 294K tokens, 655 GB for 128 requests. Together with the weights, that fills 2,182 of the 2,199 GB of four stacks. Your fill of 94.7 % leaves out the spare blocks. 192 requests need six stacks. Reading the cache is in the step, and since the evening of 25 December the writing of new cache blocks as well.
 
 Test: `python3 model/package_model.py --check`
 
 ### 5.2 Rewrites for read disturb are not in the model
 
-**Right, still open.** By our calculation a stack needs 2,810 rewrites per second, and 99.6 % of M4's layers meet at least one. Programming costs more time than erasing, which the finding does not mention. Our new model of a whole step counts them: placed in the gaps between two layers they cost M4 0.8 % of its speed at 294K tokens and 2.4 % at 114K, with the blocks as built (1,024 pages). If nobody plans them, M4 loses far more, 38 to 48 % even with the published block size. So this is a question of scheduling, and no circuit does this scheduling yet. The larger blocks also shorten the life of the flash; read counters for smaller parts of a block come first in the second round.
+**Right, still open.** By our calculation the four stacks together need 2,810 rewrites per second at full speed with 1 million reads per block, and one stack with the 500,000 of the base die 1,406 (corrected on 26 December; this said that one stack needs 2,810). 99.6 % of M4's layers meet at least one. Programming costs more time than erasing, which the finding does not mention. Our new model of a whole step counts them: placed in the gaps between two layers they cost M4 0.8 % of its speed at 294K tokens and 2.4 % at 114K, with the blocks as built (1,024 pages). If nobody plans them, M4 loses far more, 38 to 48 % even with the published block size. So this is a question of scheduling, and no circuit does this scheduling yet. The larger blocks also shorten the life of the flash; read counters for smaller parts of a block come first in the second round.
 
 Test: `python model/whole_step.py --check`, part writes; `docs/step_model.md`.
 
@@ -306,9 +306,9 @@ Test: [our own review of the same day](2026-12-25_own_roofline_review.md); the n
 
 ### 5.6 Power of HBM at rest and of the FP8 units is missing
 
-**Right for commit 7d29c18, already repaired when the review arrived.** Commit 3d981e5 added 287 W: HBM at rest 67 W, FP8 units 192 W, wires 28 W. Error correction takes only 6 to 8 W. Base die, buffers, network and vector units are still missing, so every power number now says "at least".
+**Right for commit 7d29c18, already repaired when the review arrived.** Commit 3d981e5 added 287 W: HBM at rest 67 W, FP8 units 192 W, wires 28 W. Error correction takes only 6 to 8 W. Base die, buffers, network and vector units are still missing; the design document says so below its power table (since 26 December; before, this answer promised it but the document did not say it).
 
-Test: `python3 model/package_model.py --check` (power of the HBM part within 0.6 % of 16 runs).
+Test: `python3 model/package_model.py --check` (power of the HBM part within 0.6 % of 16 runs; since 26 December, more than 2 % is an error).
 
 ## 6. Layout and sign-off
 
@@ -326,7 +326,7 @@ Test: `results/layout.json` (three corners, both sets), formal comparison per bl
 
 ### 6.3 Floor plan of the base die leaves out memories
 
-**Right for commit 7d29c18, already repaired when the review arrived.** Right for the old plan: seven of its twelve areas were estimates. The new plan takes every box from a circuit whose netlist holds all its memories. The strips did not overlap, only the grid cells drawn around them. The area of the link (`AOU_TOP`) was a guess; our own data path has replaced most of it. Four boxes have not been laid out yet and are therefore not proven.
+**Right for commit 7d29c18, already repaired when the review arrived.** Right for the old plan: seven of its twelve areas were estimates. The new plan takes every box from a circuit whose netlist holds all its memories. The strips did not overlap, only the grid cells drawn around them. The area of the link (`AOU_TOP`) was a guess; our own data path has replaced most of it. Four boxes have not been laid out yet and are therefore not proven. The old plan, its script and its picture have been taken out (`docs/img/src/base_floor.*`).
 
 Test: `flow/plan/channel.md` and the layouts themselves: a block whose memories do not fit its box cannot be placed.
 

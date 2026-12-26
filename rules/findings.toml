@@ -413,3 +413,21 @@ at = []
 rule = ["link_starts_every_time"]
 statements = ["ucie_1064", "soft_reset_3119", "power_up_3557"]
 until = ["tb/hbf_die/test_die_link.py::test_link_start in run.py stack", "tb/hbf_die/test_die_link.py::test_link_start in run.py npu"]
+
+[[finding]]
+id = "own.2"
+severity = "high"
+text = "A page that moves to its new block while its read is being repeated is reported as lost: the read goes on in the new block at the higher level, although the lower levels were never tried there. The status is 0x4 for a good page, and the loss is booked on the healthy new block. No wrong data pass without a mark. Named by the outside review as NEW-RD-1, confirmed on 26 December with today's circuits; the tests stand in reviews/later_findings/new_rd_1 and move to tb/hbf_top together with the repair"
+at = ["rtl/hbf/hbf_rd_plane.sv", "rtl/hbf/hbf_wr_pln.sv", "rtl/hbf/hbf_wr_dir.sv", "rtl/hbf/hbf_blk_eng.sv"]
+rule = ["levels_in_one_block"]
+statements = ["ecc_2380", "read_status_2335"]
+until = ["tb/hbf_top/test_hbf_top_move.py::level_kept", "tb/hbf_top/test_hbf_top_move.py::two_wait", "tb/hbf_top/test_hbf_top_move.py::false_losses"]
+
+[[finding]]
+id = "own.3"
+severity = "high"
+text = "The read lanes of the compute die wait for ever if the link of their channel is lost while pages are under way: the link comes up again, but neither the old order nor a new one ends until the whole flash end is reset. Found on 26 December; the tests stand in reviews/later_findings/lost_link and move to tb/npu together with the repair"
+at = ["rtl/hbf_rd_lane_ctl.sv", "rtl/npu/npu_flash_end.sv", "rtl/link/npu_link_csr.sv"]
+rule = ["lanes_end_after_a_lost_link"]
+statements = []
+until = ["tb/npu/test_lost.py::reads_under_way"]

@@ -1,0 +1,131 @@
+[
+ {
+  "id": "L0.4 / NEW-PL8-1 to -4",
+  "title": "Four places do not compile at 64 GiB per channel",
+  "state": "not for this design",
+  "severity": "none",
+  "why": "The four places are as described, at the reviewed commit and today: a channel of 256 planes with 64 blocks each (64 GiB) needs page numbers of 24 bits, the design has 23, and the compiler meets illegal bit ranges there. The design does not have that size. It has 128 planes and 32 GiB per channel, 16 channels and 16 dies, together the 512 GiB of the specification; the \"16 dies, 64 GiB per channel\" of the review would be a stack of 1 TiB, and the wider page number that the review asks for breaks our rule for the capacity. 256 planes are allowed by our comments only with 32 blocks each, again 32 GiB, and that size builds without a message about sizes. Who asks for 64 GiB today gets a sentence that names the limit of 8,192 blocks from the channel, from the channel with its link and from the die (6 of 36 modules); 9 blocks built alone stop by accident at an illegal range, and 21 say nothing, of which only 2 would lose an address bit.",
+  "where": "rtl/hbf/hbf_pkg.sv:5-6 (32 GiB, 23 bits); sizes: rules/hbf.toml:30, 97-104, 157-167, 181-187, 218-226, docs/hbf_base_die.md:3, 28, 90; allowed ranges: rules/hbf.toml:1807-1841, rtl/hbf/hbf_blk.sv:55; the four places today: rtl/hbf/hbf_blk_look.sv:56 (also 62, 64, 103), rtl/hbf/hbf_log.sv:300, rtl/hbf/hbf_wr_dir.sv:416, rtl/hbf/hbf_wr_in.sv:97 and 106; what refuses the size: rtl/hbf/hbf_csr.sv:194-196, rtl/hbf/hbf_log.sv:117-119",
+  "test": "I ran `verilator --lint-only` (5.054, warnings of our benches) on each of the 36 modules that take the number of planes, each as its own top (the die with 2 of its 16 channels, 16 need 8 GB of memory). Sizes as log2 of planes / pages per block / blocks per plane. 7/10/6, the design, and 8/10/5, 256 planes with 32 GiB: no message about a size in any module. 8/10/6, 64 GiB: 6 stop with our sentence (hbf_csr, hbf_log, hbf_mgt, hbf_channel, hbf_base_die_ch, hbf_base_die), 9 at an illegal range (hbf_blk, hbf_blk_core, hbf_blk_look, hbf_cmd, hbf_dat, hbf_wr_core, hbf_wr_ctl, hbf_wr_dir, hbf_wr_in), 21 say nothing. 8/9/6, 16,384 blocks but 23 bits: the same 6 give our sentence, 30 say nothing. The files of 7d29c18 at 8/10/6, 26 modules without the two levels of the die: 9 stop by accident, 17 say nothing, none has a sentence. `python rules/check.py` on the seven rules for planes, blocks and capacity: 102 of 103 places agree (the odd one is 512 planes, see the notes); with the page number set to 24 bits it reports 1 TiB instead of 512 GiB per stack. At the design's size none of the eight silent places cuts a bit either (next entries).",
+  "second": {
+   "stands": "partly",
+   "text": "The state is right: the design has 128 planes and 32 GiB per channel, and 256 planes with 32 blocks each build without a message. One sentence is too wide: 'Who asks for 64 GiB today gets a sentence that names the limit of 8,192 blocks from the channel, from the channel with its link and from the die' holds for simulation only. With SYNTHESIS defined, which is how the layout flow reads its sources (tb/hbf_top/synth.py:21), the channel passes no sizes on to its parts (rtl/hbf/hbf_channel.sv:21-28). At 64 GiB neither of the two sentences appears then, only 49 warnings about widths at the ports. The same happens with 16,384 blocks of 512 pages (54 warnings). The first reader knows this and a second hole (with the option -Wno-fatal the sentence is only a warning and the run goes on), but both stand only in its notes. They belong into the answer, because they are what a person meets who really tries the other size. The same check in hbf_channel.sv itself would close the first hole without a gate; the file is frozen, so this is a point for the next round.",
+   "ran": "The first reader's script lint.py on today's files, sizes as planes / pages per block / blocks per plane. 256/1,024/64 for simulation: hbf_channel stops with both sentences and an illegal range; hbf_blk_look and hbf_wr_in stop at a range; hbf_blk_eng and hbf_wr_pln say nothing. The same with SYNTHESIS defined: 47 + 2 width warnings, no sentence. 256/512/64 with SYNTHESIS: 47 + 7 width warnings, no sentence. 128/1,024/64 with and without SYNTHESIS, and 256/1,024/32 without: no message (hbf_channel and five of its parts)."
+  }
+ },
+ {
+  "id": "NEW-PL8-5",
+  "title": "Read port refuses every address from 32 GiB on",
+  "state": "no fault",
+  "severity": "none",
+  "why": "This is the wanted answer, not a loss. An address on the link has 36 bits, enough for 64 GiB, but a channel holds 32 GiB. An address with the top bit set lies behind the capacity, and the port answers every beat of such a read with the status that the specification has for it (0x1), without asking the flash. It would be wrong only in a channel of 64 GiB, which the design does not have, and there the build stops for other reasons.",
+  "where": "rtl/hbf/hbf_rd_port.sv:212-214; rtl/hbf/hbf_pkg.sv:10 (36 bits), 16 (status 0x1); the same check for writes: rtl/hbf/hbf_wr_in.sv:97, 106",
+  "test": "The test codes of the read path mixes good reads with commands that cannot be served, among them addresses with the top bit set, and compares every answer with a reference model that wants status 0x1 for these (tb/hbf/ref.py:212). I ran `CASE=codes SEED=1 python tb/hbf/run.py read PL_LG=4`: passed. The same question for writes is asked by the test fields (tb/hbf_wr/test_hbf_wr.py:85-104), which I only read.",
+  "second": {
+   "stands": "yes",
+   "text": "Refusing addresses from 32 GiB on is what a channel of 32 GiB has to do, and the write input makes the same check.",
+   "ran": "CASE='read_codes$' SEED=1 python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4: passed; in it reads at 32 GiB (address 2^35) and from the end of the small channel on get status 0x1 at all four ports. The code of the port: rtl/hbf/hbf_rd_port.sv:212-214. hbf_channel and hbf_wr_in at the design's size: no message from the lint."
+  }
+ },
+ {
+  "id": "NEW-PL8-6 and NEW-PL8-7",
+  "title": "Register window and log know 8,192 blocks only",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Covered by the earlier answers 1.14a and 1.14b, which are still true today. The register block and the log keep one record or one bit for each of at most 8,192 blocks, exactly what the design has (128 planes with 64 blocks). With 16,384 blocks every address of the window would show the record of another block, and two blocks would share a bit of the log; at the reviewed commit the register block built that way without a word. Today both stop with a sentence that names the limit, also when the page number itself would still fit into 23 bits. This matters only for a size that the design does not have.",
+  "where": "rtl/hbf/hbf_csr.sv:193-196 (window and refusal), 323, 445; rtl/hbf/hbf_log.sv:117-119 (refusal), 292, 300, 398, 411; memory of the log rtl/hbf/hbf_mgt.sv:225; rule with both limits rules/hbf.toml:1810-1830",
+  "test": "`python tb/hbf_csr/run.py sizes`: I ran it, 13 of 13 as wanted (6 sizes accepted, 7 refused). It notices when a refusal is gone: with the limit raised by one power of two in hbf_csr.sv 2 of the 13 fail, in hbf_log.sv 1. My calculation over all blocks: at 64 GiB 16,384 of 16,384 would read a wrong record and all share their bit; at the design's size none. At the design's size I also ran the test of the window up to the last block (`CASE=blocks_and_zones python tb/hbf_csr/run.py regs PL_LG=7 BLK_LG=10 LB_W=6`) and the test of the map (`CASE=blocks_to_be_written_anew python tb/hbf_csr/run.py log PL_LG=7 BLK_LG=10 LB_W=6`): both pass.",
+  "second": {
+   "stands": "yes",
+   "text": "8,192 records and 8,192 bits are exactly 128 planes with 64 blocks. Both files refuse more in simulation. The limit of this refusal is the one named under L0.4: with SYNTHESIS defined a whole channel of the wrong size is not refused by a sentence.",
+   "ran": "Lint of hbf_csr and hbf_log at 128/1,024/64 and 256/1,024/32: no message; the channel at 256/1,024/64 stops with the sentences of both (rtl/hbf/hbf_csr.sv:195, rtl/hbf/hbf_log.sv:118)."
+  }
+ },
+ {
+  "id": "NEW-PL8-8",
+  "title": "Command unit loses a block bit at 64 GiB",
+  "state": "not for this design",
+  "severity": "none",
+  "why": "The unit that sends commands to the flash dies takes the row number of a page, 16 bits at the design's size: 10 for the page of the block, 6 for the block. All of them are used, nothing is cut. At 64 GiB the row number would be one bit too short, but this was never silent: the compiler stops at the line with a range message, at the reviewed commit and today, although without a sentence of ours. A whole channel of that size is refused with our sentence in any case.",
+  "where": "rtl/hbf/hbf_cmd.sv:39 and 156 (:35 and :148 at the reviewed commit)",
+  "test": "`verilator --lint-only` on hbf_cmd alone: no message at 7/10/6 and 8/10/5; at 8/10/6 SELRANGE at line 156 today and at line 148 in the files of 7d29c18, both runs stop.",
+  "second": {
+   "stands": "yes",
+   "text": "The row number has 16 bits at the design's size, 10 for the page and 6 for the block, and all are used.",
+   "ran": "Read only (rtl/hbf/hbf_cmd.sv:39 and :156). The channel that contains it gives no message at the design's size."
+  }
+ },
+ {
+  "id": "NEW-PL8-9 to NEW-PL8-12",
+  "title": "Casts to 23 bits drop an address bit silently",
+  "state": "not for this design",
+  "severity": "none",
+  "why": "In the block manager, the write directory, the log and the page programmer a page number is put together from plane, block and page and then cast to a fixed width, 23 bits in most places; the write input takes 23 bits out of the address. Such casts never warn. At the design's size, and with 256 planes of 32 blocks, the parts have exactly this width, so nothing is cut. The row number of the read path is 23 bits less the plane bits, right for every channel of 32 GiB. At 64 GiB each of these places would cut a bit, but only two modules (the engine of the block manager and the page programmer) would build alone in that size; every larger unit that contains them stops.",
+  "where": "rtl/hbf/hbf_mgt_pkg.sv:75 (message with a 23-bit page), rtl/hbf/hbf_blk_eng.sv:324, rtl/hbf/hbf_wr_pln.sv:429, rtl/hbf/hbf_wr_dir.sv:373 and 703, rtl/hbf/hbf_wr_in.sv:109, rtl/hbf/hbf_log.sv:300; row numbers: rtl/hbf/hbf_rd_sense.sv:66, hbf_rd_dir.sv:96, hbf_rd_fill.sv:94, hbf_rd_core.sv:147",
+  "test": "In a copy of the five files I took the five casts out and let the sixth place select as many bits as the size needs, so that the compiler has to compare the widths, and ran the lint again: 7/10/6 and 8/10/5 without any message in 5 of 5 modules, 8/10/6 a width warning at each of the six lines (23 against 24 bits, in the log 13 against 14). A calculation over every page of the channel gives the same: no page number changes at the design's size.",
+  "second": {
+   "stands": "yes",
+   "text": "At the design's size plane, page and block together have 7 + 10 + 6 = 23 bits, so no cast cuts anything. I searched the 59 files of the channel for every use of the 23-bit width: the six places of the answer are all there are, apart from the read port (rtl/hbf/hbf_rd_port.sv:212), which takes 23 bits out of the address in the same way as the write input and is named under NEW-PL8-5.",
+   "ran": "Search over the 59 frozen files (their sums agree with merge/frozen/channel.md5). Lint of hbf_blk_eng and hbf_wr_pln at 64 GiB: no message, as the answer says (silent if built alone)."
+  }
+ },
+ {
+  "id": "NEW-HBM-1, memory controller",
+  "title": "Checks in the memory controller look before the first reset",
+  "state": "open",
+  "severity": "missing check",
+  "why": "A check in the controller compares a queue counter before any reset has reached it, so with random start values the simulation stopped at time 0 and no test of the bench ran. Since the afternoon of 25 December the bench switches all checks off until the first falling edge of the reset, which repairs most of it. The switch has a hole: it looks at the reset once, before the simulator has settled it, and leaves the checks on when that first value happens to be low; 5 of 72 random starts still stop at time 0, one of them at the check that the review names. A second bench with this controller in it, the one of the weight buffer, has no switch at all, and 4 of 40 random starts stop there in the same way. These are false alarms of the benches and no fault of the controller: with a tighter switch every start passes, and all 20 tests of the bench pass from random values.",
+  "where": "rtl/hbm/hbm_front.sv:418 (the check; line 412 at the reviewed commit); tb/hbm/tb_hbm.sv:112-114 (the switch); no switch: tb/tb_m4.sv, tb/tb_stage.sv",
+  "test": "The bench has no option for random values, so I added it from outside with a wrapper around `python tb/hbm/run.py ctrl N_PC=1` (`+verilator+rand+reset+2`, `+verilator+seed+<n>`). All 20 tests pass from random start 1. The test tags from 72 random starts: 5 stop at time 0 (start 40 at a_kq, 38 and 54 at a_wbuf, 50 at a_debt, 23 at a_queue); without the two lines of the switch 15 of 72 stop, two of them at a_kq. A print shows the hole for start 40: the reset reads low at the very beginning, so the checks stay on, and rises before the first clock edge. With the two lines proposed below 72 of 72 starts pass, and all 20 tests from start 40. Counter-proof: with a planted fault in a_kq the check fires at 270 ns, after the reset, so the checks are on again by then. Weight buffer in front of the controller (`python tb/hbm/run.py stage N_PC=1 k_load=1024`, test real_controller): 36 of 40 random starts pass, 4 stop at time 0 at a_debt or a_wbuf; with the five lines described under L0.3, start values, 40 of 40 pass.",
+  "fix": "In tb/hbm/tb_hbm.sv two lines instead of 113 and 114: `initial $assertoff;` and `always @(posedge clk) if (!rst_n) $asserton;` (with the lint warning SYNCASYNCNET off for the reset). tb/tb_stage.sv, and most likely tb/tb_m4.sv (not tried), need the five lines described under L0.3, start values, because their model of the memory stops with $fatal, which the switch does not cover. tb/hbm/run.py should add the random start by itself (`+verilator+rand+reset+2`); it passes a seed but no such option. Test benches only: no frozen circuit, no layout; the files stand in the list merge/frozen/handover.md5, which then needs their new sums.",
+  "second": {
+   "stands": "partly",
+   "text": "The finding, the severity and the repair are right, but one statement is wrong: 'The bench has no option for random values'. It has one. tb/hbm/run.py hands the environment variable PLUS to the simulation, and the bench itself describes this use (tb/hbm/test_ctrl.py:297-298). So the last point of the repair is smaller than it sounds: the option is there, and what is missing is only that the runner sets it by itself.",
+   "ran": "PLUS=+verilator+rand+reset+2 SEED=n python tb/hbm/run.py ctrl N_PC=1, test tags, without any wrapper, bench as in main: starts 1 to 16 pass; 40 stops at a_kq (rtl/hbm/hbm_front.sv), 38 and 54 at a_wbuf, 23 at a_queue, 50 at a_debt, the five starts and the checks that the answer names. With the two proposed lines in tb/hbm/tb_hbm.sv (put in for the trial, taken out again): 40, 38, 54, 23 and 50 pass, and so do 73 to 80, beyond the 72 starts of the first reader. The bench of the weight buffer: not run."
+  }
+ },
+ {
+  "id": "NEW-HBM-1, error correction",
+  "title": "Error correction bench checks before the first reset",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Still true, the bench has not changed here since the reviewed commit. Its check that the decoder answers after a fixed number of cycles, and the checks next to it, compare registers that hold anything until the first reset. With random start values 4 of 21 starts stop at time 0, two of them at the check that the review names; the checks inside the decoder itself can do the same. The bench as we run it starts every register at zero, so the stored results do not suffer, but a register that nobody resets would not show there either. It is a false alarm and no fault of the circuit: with the two lines below all 18 tests pass also from a start that stopped before.",
+  "where": "tb/hbf_ecc/tb_ecc.sv:88-91; checks inside the decoder rtl/hbf_ecc/bch_dec.sv:318-325; start of the groups func and stat without random values: tb/hbf_ecc/run.py:90-99",
+  "test": "`python tb/hbf_ecc/run.py func` with random start values added from outside. Test test_clean from starts 1 to 21: 4 stop at time 0 (19 and 20 at a_dec_lat, line 89; 5 at a_even, line 91; 10 at a check inside the decoder). The whole set from start 5: 1 of 18 passed, the number in the review; from starts 1 and 2 all 18. With the two lines below: 21 of 21 starts pass, and 18 of 18 tests from start 5. Counter-proof: with a planted fault in a_dec_lat (one cycle off) the check fires after the reset, at 13 ns.",
+  "fix": "In tb/hbf_ecc/tb_ecc.sv two lines: `initial $assertoff;` and `always @(posedge clk) if (!rst_n) $asserton;` (the lint warning SYNCASYNCNET off for the whole module); in tb/hbf_ecc/run.py for the groups func and stat the start arguments `+verilator+rand+reset+2` and `+verilator+seed+<n>`. Test bench only: no frozen circuit, no layout; both files stand in the list merge/frozen/handover.md5, which then needs their new sums.",
+  "second": {
+   "stands": "yes",
+   "text": "Bench and runner are as described: the checks in tb/hbf_ecc/tb_ecc.sv:88-91 are live before the first reset, and two of the three groups of tests start without random values.",
+   "ran": "Test test_clean of tb/hbf_ecc (group func) with random start values, set from outside by the first reader's script notes_size/randrun.py. Bench of main: start 1 passes, 5 stops at a_even, 10 at a check inside the decoder, 19, 20 and 25 at a_dec_lat; 24 and 26 to 30 pass. With the two proposed lines (put in for the trial, taken out again) 5, 10, 19, 20 and 24 to 30 all pass, and from start 5 all 18 tests pass."
+  }
+ },
+ {
+  "id": "L0.3, mac_tile_fp4",
+  "title": "One variable written with both kinds of assignment",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The message comes from the simulator and does not point to a fault of the circuit. In the FP4 matrix unit a chain of values runs from group to group: the first element is written by a clocked process, every further element by the output of the group before it. The language allows this, because no bit has two drivers; Verilator refuses it only when every signal of the design is made visible to the test program. Our runners, at the reviewed commit and today, show only the signals of the bench, and the tile builds without this message; the review says so itself. The pattern is still there, so whoever starts cocotb with its default settings will meet the message again.",
+  "where": "rtl/mac_tile_fp4.sv:135-138 (the variables), 149 and 165 (the two writers of cs); tb/run.py:63-70 (only the bench is visible)",
+  "test": "I ran verilator (-Wall) on the bench tb_fp4 with 8 rows, with today's files and with those of 7d29c18. All signals visible (`--public-flat-rw`, the default of cocotb): BLKANDNBLK at rtl/mac_tile_fp4.sv:137 today, at line 120 then. Only the bench visible, as in our runners: no message at all, neither this one nor MULTIDRIVEN, the one for two drivers. A search shows that all 18 run.py of today take the default out. Simulation with random start values: `python tb/run.py fp4 ROWS=8`, tests small_jobs and with_gaps, 2 of 2 passed (start 2).",
+  "second": {
+   "stands": "yes",
+   "text": "The language allows it, no bit has two drivers, and all runners take the option out that would make every signal visible.",
+   "ran": "verilator --lint-only on rtl/mac_tile_fp4.sv: no message. The same with --public-flat-rw, the option that makes every signal visible: the message of the review (BLKANDNBLK, rtl/mac_tile_fp4.sv:137). I searched all run.py files for the option: they replace it by a file that names the bench only."
+  }
+ },
+ {
+  "id": "L0.3, start values",
+  "title": "Not every bench starts its registers with random values",
+  "state": "open",
+  "severity": "missing check",
+  "why": "True in part. Of our 18 cocotb runners 11 start every register with a random value (all benches of the flash channel and of the base die except the error correction, the two UCIe benches, the attention units), the error correction does it in one of its three groups, and six start everything at zero, where a register that no reset reaches would look harmless: expert engine, memory controller, link, flash end of the NPU, vector units, and tb/run.py with the FP4 tile and the weight buffer. The remedy in the review is not enough: the build option that it names is the default of the simulator and changes nothing, the values become random only with a second option at the start of the simulation. I started 15 groups of these benches with random values and no test gave a wrong result, so no hidden fault came to light. In 9 of the groups some or all starts stop at time 0, because a check or a model of the bench looks before the first reset, so these benches need a small repair before the option can be switched on.",
+  "where": "random, line of the start option in each run.py: tb/attn:63, tb/hbf:166, tb/hbf_blk:172, tb/hbf_boot:149, tb/hbf_client:155, tb/hbf_csr:159, tb/hbf_die:284, tb/hbf_top:159, tb/hbf_wr:138, tb/ucie/adapter:123, tb/ucie/phy:97, and the script tb/hbf_die_parts/run.sh:30; one group of three: tb/hbf_ecc/run.py:44; zero, line of the start in each run.py: tb/engine:59, tb/hbm:98, tb/link:127, tb/npu:42, tb/vec:58, tb/run.py:102, and the scripts tb/stage/run.sh:25, tb/stage/lane.sh:15, tb/link_stack/run.sh:14, tb/link_stack/run_stack.sh:9",
+  "test": "I searched all runners for the two options and read how they start. A small design built with Verilator 5.054 with and without `--x-initial unique` behaves the same: every register starts at 0, and at random values only with `+verilator+rand+reset+2` at the start. Then I ran small groups of the benches that start at zero with random values, added from outside. Tests passed from a start that gets through, then the starts that stop at time 0: memory controller 20 of 20, 5 of 72; weight buffer with this controller 1 of 1, 4 of 40; error correction 18 of 18, 4 of 21; expert router 2 of 2, 1 of 7 (expert_lists.sv:181); block search 2 of 2, 1 of 7 (vec_queue.sv:51); SwiGLU 2 of 2, 1 of 7 (swiglu_q4.sv:70); norm 3 of 3, 0 of 7; expert engine: lists 3 of 3, 0 of 7, sums 2 of 2, 0 of 7, dispatch 3 of 3, 4 of 7 (eng_retire.sv:133, eng_announce.sv:60); weight buffer alone 2 of 2, 0 of 5; read channel 3 of 3, 0 of 7; FP4 tile 2 of 2, 3 of 5 (pe_row_fp4.sv:175); link with a model of the other end 2 of 2, 0 of 1; flash end of the NPU: 9 of 9 starts stop (hbf_link_rx.sv:239 and others), its test passes with the repair. With the repair below, or as much of it as a bench needs, every start I tried passes: router, block search, SwiGLU, FP4 tile and flash end 12 of 12 each, dispatch and weight buffer with the controller 40 of 40 each. Not run with random values: the link with the open core, tb/stage, tb/link_stack, the vector units together with the tile.",
+  "fix": "Add `+verilator+rand+reset+2` and `+verilator+seed+<n>` to the start arguments of the six runners, of func and stat in tb/hbf_ecc/run.py and of the four scripts. In the benches that stop at time 0, five lines: a flag that is 0 at first and set at the first clock edge with the reset low; the reset of the design and of the models in the bench is the reset of the test and this flag (as in tb/hbf_wr/tb_hbf_wr.sv:86); `initial $assertoff;`, and `$asserton;` at the 4th clock edge with the reset low (as in tb/hbf_top/tb_hbf_top.sv:85-86, there the 8th). Runners and benches only: no circuit, no layout; they stand in the list merge/frozen/handover.md5, which then needs their new sums. The stored results of these benches would have to be run again.",
+  "second": {
+   "stands": "partly",
+   "text": "The state is right, and so is the main point that the build option of the review changes nothing alone. Two things are to be corrected. (1) 'Six start everything at zero' is only the default. Three of the six already take the option from outside: tb/hbm/run.py:77 and tb/engine/run.py:59 through the variable PLUS, tb/link/run.py:128 through PLUSARGS. Only tb/npu, tb/vec and tb/run.py have no way to do it. (2) The answer sounds as if the benches that start with random values were in order. Two of them have the same false alarm: the read path (tb/hbf, start value 2 stops at rtl/hbf/hbf_rd_dir.sv:260, known in docs/handover/merge.md:69) and the whole channel (tb/hbf_top, start value 2 stops with 'nand_full: unknown command', tb/hbf_boot/nand_full.sv:519, because a plain $error is not covered by the switch). Both stand only in the notes of the two first readers; the other second reader reports a third, tb/hbf_client (not checked by me). They belong into this list. A user meets it like this: both runners, called with SEED=2-3, end with an error at start 2; start 3 is not run and nothing is stored, although no test has failed.",
+   "ran": "CASE='first_start$' python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4 with SEED 2, 3, 5, 6, 7: 2 stops at time 0 with 'nand_full: unknown command', the other four pass; SEED=2-3: ends with an error after 2, exit code 1, results file unchanged. Memory controller with PLUS: see above. Read path: CASE='pages$' python tb/hbf/run.py read PL_LG=4 with SEED=1 passes, with SEED=2-3 it stops at 1 ns with 'a beat was read from a buffer without data' (rtl/hbf/hbf_rd_dir.sv:260), and start 3 is not run."
+  }
+ }
+]

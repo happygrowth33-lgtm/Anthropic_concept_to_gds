@@ -2,7 +2,7 @@
 import html, json
 from pathlib import Path
 from blocks import B, TIME, NAMES
-from layout_state import faults as wrongs, mhz as clock_of, OTHER, JOINTS
+from layout_state import faults as wrongs, mhz as clock_of, OTHER, JOINTS, TOLD
 HERE = Path(__file__).resolve().parent; PLAN = HERE if (HERE / "ppa.json").exists() else HERE.parent.parent / "flow/plan"
 WORD = {"ok": "done", "go": "under way", "no": "not started", "bad": "failed", "off": "outside this design"}
 COLS = [("RTL", 3), ("Tests", 4), ("Planted faults found", 5), ("Layout, 7 nm", 6)]
@@ -32,7 +32,7 @@ def bar(c, n, tot):
     return f'<div class="bar"><span>{e(c)}</span><div>{seg}</div></div>'
 P = json.loads((PLAN / "ppa.json").read_text()); Q = json.loads((PLAN / "quick.json").read_text())["factors"]
 ST = json.loads((HERE / "stages.json").read_text())
-NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen"]
+NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"]
 HEAD = f"{NUM[sum(1 for o in ST if o['stage'] == 'accepted' and o['key'] != 'hbf_sync_all')]} blocks have passed every layout check, the others are placed or further"
 def ppa():
     """One row per block of a channel: clock on a line, area and power as bars, every number printed beside its mark."""
@@ -55,9 +55,11 @@ def ppa():
     c, d = P["channel"], P["die"]
     o.append(f'<div class="pr sum"><div class="pb"><strong>One channel</strong></div><div data-l="Clock"><span>{P["mhz_typical"]:,.0f} <em>/ {P["mhz_slow"]:,.0f}</em></span></div><div data-l="Area"><span>{c["cell_um2"] / 1e6:.2f} <em>+ {c["memory_um2"] / 1e6:.2f}</em> in a strip of {c["strip_um2"] / 1e6:.2f}</span></div><div data-l="Power"><span>{c["mw"]:.0f} <em>+ {c["mem_mw"]:.0f}</em></span></div></div>')
     o.append(f'<div class="pr sum"><div class="pb"><strong>Base die, 16 channels</strong></div><div data-l="Clock"><span><em>as its slowest channel</em></span></div><div data-l="Area"><span>{d["cell_um2"] / 1e6:.1f} <em>+ {d["memory_um2"] / 1e6:.1f}</em> of {d["die_um2"] / 1e6:.0f}</span></div><div data-l="Power"><span>{d["mw"] / 1e3:.1f} W <em>+ {d["mem_mw"] / 1e3:.1f} W</em></span></div></div>')
+    new = [o for o in ST if o["stage"] == "accepted" and any(r["block"] == o["key"] and r["state"] != "layout" for r in rows)]      # finished after this table was made
+    late = "".join(f' {NAMES[o["key"]]} ({o["key"]}) stand here with their estimate; their layout is finished since and reaches {o["sign"]["fmax_mhz_TT"]:,.0f} and {o["sign"]["fmax_mhz_SS"]:,.0f} MHz.' for o in new)
     q = Q["clock tree"]; pc = lambda k, i: f'{100 * q[k][i]:.0f}'
     return f"""<section class="w fig"><h2>Clock, area and power of every block</h2>
-<p>The aim is 1,000 MHz. The slowest part today is the wiring between the blocks of a channel: {P["mhz_typical"]:,.0f} MHz under typical conditions and {P["mhz_slow"]:,.0f} under slow ones in the estimate. Until this evening it was the circuit around the page buffers, with 444 MHz; a planned clock tree has doubled that. Blocks without a routed layout are estimated, calibrated on {q["mhz"]["blocks"]} routed ones. Once the clock tree is placed, half of these estimates are within {pc("mhz", "error_median")} % of the final clock and {pc("mw", "error_median")} % of the final power; the worst were off by {pc("mhz", "error_worst")} and {pc("mw", "error_worst")} %.</p>
+<p>The aim is 1,000 MHz. The slowest part today is the wiring between the blocks of a channel: {P["mhz_typical"]:,.0f} MHz under typical conditions and {P["mhz_slow"]:,.0f} under slow ones in this estimate; a later trial with the real pins of all nine blocks gives 795 and 538. Until the evening of 25 December it was the circuit around the page buffers, with 444 MHz; a planned clock tree has doubled that.{late} Blocks without a routed layout are estimated, calibrated on {q["mhz"]["blocks"]} routed ones. Once the clock tree is placed, half of these estimates are within {pc("mhz", "error_median")} % of the final clock and {pc("mw", "error_median")} % of the final power; the worst were off by {pc("mhz", "error_worst")} and {pc("mw", "error_worst")} %.</p>
 <div class="key"><span><i class="dty"></i>clock, typical</span><span><i class="dty miss"></i>below the aim</span><span><i class="dsl"></i>clock, slow conditions</span><span><i class="sw lo"></i>logic</span><span><i class="sw me"></i>memories</span><span><i class="sw me up"></i>memories, upper limit: read and written in every cycle</span></div>
 {"".join(o)}
 <p class="fn">Power at 1 GHz with random data on all inputs, not of a real workload, and without the UCIe PHY and the connections to the flash dies. Slow conditions: 0.63 V, 100 °C.</p></section>"""
@@ -75,14 +77,14 @@ def label(o): return o["key"].replace("band0", "band, even").replace("band1", "b
 def card(o):
     facts = " · ".join(x for x in (f"{o['cells']:,} cells" if o.get("cells") else "", f"{clock_of(o)} MHz" if clock_of(o) else "") if x)
     return (f'<figure><button type="button" data-p="img/layouts/{o["key"]}.png" data-n="{e(label(o))}" aria-label="Show the layout of {e(label(o))} large"><img src="img/layouts/small/{o["key"]}.webp" alt="Layout of {e(label(o))}" loading="lazy"></button>'
-            f'<figcaption><strong>{e(label(o))}</strong><small>{e(o["what"])}</small><span class="st">{track(o["stage"])}{e(WORDS[o["stage"]])}</span>{fault(o)}<small>{e(facts)}</small>{"<small>" + ("By another agent, 26 December; its GDS file was read again here" if o["key"] in JOINTS else "As reported by another agent, 26 December") + "</small>" if o["key"] in OTHER else ""}</figcaption></figure>')
+            f'<figcaption><strong>{e(label(o))}</strong><small>{e(o["what"])}</small><span class="st">{track(o["stage"])}{e(WORDS[o["stage"]])}</span>{fault(o)}<small>{e(facts)}</small>{"<small>" + ("By another agent, 26 December; its GDS file was read again here" if o["key"] in JOINTS else "As reported by another agent, 26 December" if o["key"] in TOLD else "By another agent, 26 December") + "</small>" if o["key"] in OTHER else ""}</figcaption></figure>')
 def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
 groups = list(dict.fromkeys(o["group"] for o in ST))
 CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
-<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. {NUM[len(OTHER)]} blocks came from another agent on 26 December: two whose wires were drawn by a script, with their files, and two with their clock tree and one floor plan, which stand here as reported because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<p>{count("accepted")} blocks have passed every check, {count("routed")} more are routed without a routing violation; what they still miss stands below each of them. {count("routing") + count("global routing")} are part of the way through their routing, {count("clock tree")} have their clock tree, {count("placed")} are placed. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
-{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, and, outside this strip, the SwiGLU lane and the FP8 row.")}
+{overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The base die came first, so little is accepted here yet: the small register block at this end of the link, the SwiGLU lanes and the sums over the experts, and, outside this strip, the FP8 row.")}
 {overview("03_die", "The whole base die and one strip of it", "11 × 16 mm. A drawing that puts every block in its place. Coloured wires are real layouts, blue areas are outlines from the floor plan.")}
 {overview("04_npu_die", "The compute die, one of two", "33 × 26 mm. A plan at the real sizes, not a layout.")}</section>"""
 CARDS = f"""<section class="w fig"><h2>Each block by itself</h2>

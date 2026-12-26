@@ -1434,8 +1434,8 @@
   "checks": [],
   "rows": [],
   "absent": [],
-  "why": "hbf_route counts AWLEN + 1 beats and ignores WLAST (rtl/hbf/hbf_route.sv:80). Every bench sends a WLAST that fits, and the new device end of the link makes WLAST itself from the length, so a wrong WLAST of the host is not seen anywhere. No decision says what shall happen.",
-  "missing_test": "tb/hbf_csr (route) and tb/hbf_top: a write with AWLEN = 3 whose WLAST comes with beat 2, and one without WLAST, each followed by a good write. Expected, once it is decided: either 0x3 and nothing programmed, or WLAST documented as ignored; the good write behind it must get 0x0 and its own data."
+  "why": "hbf_route counts AWLEN + 1 beats and ignores WLAST (rtl/hbf/hbf_route.sv:80). Every bench sends a WLAST that fits, and the new device end of the link makes WLAST itself from the length, so a wrong WLAST of the host is not seen anywhere. Decided on 25 December, 15:50 (errata, point 6): WLAST is ignored, because the device end of the link makes it from AWLEN.",
+  "missing_test": "tb/hbf_csr (route) and tb/hbf_top: a write with AWLEN = 3 whose WLAST comes with beat 2, and one without WLAST, each followed by a good write. Expected, as decided: WLAST is ignored, and the good write behind it gets 0x0 and its own data."
  },
  {
   "id": "read_status_1437",
@@ -2801,8 +2801,8 @@
   "checks": [],
   "rows": [],
   "absent": [],
-  "why": "All hits in the tests come at a port with nothing waiting in front of them. The circuit holds such a hit up (see the violation at hbf_rd_port.sv).",
-  "missing_test": "tb/hbf, one port: three pages of one plane (the third has to wait for a buffer), behind them a read with another ID of a page that stands in a buffer of another plane. Expected: its beat in less than 25 cycles; today it comes only when the third page has its buffer."
+  "why": "All hits in the tests come at a port with nothing waiting in front of them. The circuit holds such a hit up. Decided on 25 December, 15:50 (errata, point 3): a known limit that costs latency only.",
+  "missing_test": "tb/hbf, one port: three pages of one plane (the third has to wait for a buffer), behind them a read with another ID of a page that stands in a buffer of another plane. Expected, as decided: right data, and its beat no later than right behind that of the third page."
  },
  {
   "id": "retry_2226",
@@ -2815,8 +2815,8 @@
   "checks": [],
   "rows": [],
   "absent": [],
-  "why": "The specification names high correctable errors beside UECC as a reason to repeat. In the circuit only an uncorrectable word starts a repetition (hbf_rd_plane.sv:119), and a host that reads such a page with a later stage gets the page buffer again, without a new sense. The reference model takes this as right, and no decision is written down. Table 12 and 11.5.1.5 ask the host only to refresh the block.",
-  "missing_test": "tb/hbf: a page with more wrong cells than CECC_THR at stage 0, read again with ARUSER[8:6] = 1 while it is still in its buffer. Expected: a new sense at stage 1; or a written decision that 0x5 is only a hint and is not repeated."
+  "why": "The specification names high correctable errors beside UECC as a reason to repeat. In the circuit only an uncorrectable word starts a repetition (hbf_rd_plane.sv:119), and a host that reads such a page with a later stage gets the page buffer again, without a new sense. The reference model takes this as right, and it was decided so on 25 December, 15:50 (errata, point 5): 0x5 is a hint to refresh the block, nobody senses the page again. Table 12 and 11.5.1.5 ask the host only to refresh the block.",
+  "missing_test": "tb/hbf: a page with more wrong cells than CECC_THR at stage 0, read again with ARUSER[8:6] = 1 while it is still in its buffer. Expected, as decided: the same data and 0x5 again, without a new sense."
  },
  {
   "id": "retry_2226_2",
@@ -3336,8 +3336,8 @@
   "checks": [],
   "rows": [],
   "absent": [],
-  "why": "No test could notice it: the reference models allow both results on purpose (tb/hbf_top/ref_top.py, beat(); tb/hbf_csr/test_route.py, order()). The circuit does not keep this order (see the violation at hbf_rd_plane.sv), and no decision says that it need not.",
-  "missing_test": "tb/hbf_top with a long cfg_tr: three pages of one plane, so that the read of page P (page 0 of a written block) has to wait for a buffer; after its ARREADY a write to P. Expected: the old contents with 0x0; today 0xA or the new data."
+  "why": "No test could notice it: the reference models allow both results on purpose (tb/hbf_top/ref_top.py, beat(); tb/hbf_csr/test_route.py, order()). The circuit does not keep this order (see the violation at hbf_rd_plane.sv), and it need not: decided on 25 December, 15:50 (errata, point 1), a known deviation with a rule for the host.",
+  "missing_test": "tb/hbf_top with a long cfg_tr: three pages of one plane, so that the read of page P (page 0 of a written block) has to wait for a buffer; after its ARREADY a write to P. Expected, as decided: the old contents, the new ones or 0xA, and never a mixture; the rule for the host (wait for the reads of a block before its page 0 is written with other contents) avoids it."
  },
  {
   "id": "raw_2305_3",
@@ -5867,7 +5867,7 @@
  {
   "id": "power_up_3557",
   "need": "power_up",
-  "text": "READY tells the host that commands over UCIe are possible, so the links are trained by then.",
+  "text": "READY tells the host that the base die takes commands; a link that is still missing does not hold it up (our reading).",
   "line": 3557,
   "section": "7.2",
   "verdict": "none",
@@ -5875,8 +5875,8 @@
   "checks": [],
   "rows": [],
   "absent": [],
-  "why": "READY only looks at the flash channels. test_ready (test_die.py:761) sees READY rise before any host end is brought up (l. 766 to 768). Table 6 (l. 776) says \"ready to receive UCIe CMDS\". No decision says what is right.",
-  "missing_test": "Decide first. Then bench tb/hbf_die `func`: all channels run, the host end of one or of all links stays down for 100 us. Expected: READY as decided, and RUN, STS and the link register 0x300 show which link is missing."
+  "why": "Table 6 (l. 776) says \"ready to receive UCIe CMDS\". Decided on 25 December, 16:25 (errata, group C, point 1): READY and STS.RDY speak for the base die, not for the links. The statement had been written the other way round, as if the links had to be trained by then; its words were changed on 26 December, when it got its test.",
+  "missing_test": "Bench tb/hbf_die `func`: all channels run, the host end of one or of all links stays down for 100 us. Expected: READY, RUN and STS as with all links, and the link register 0x300 shows which link is missing."
  },
  {
   "id": "power_up_3593",

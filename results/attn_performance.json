@@ -134,6 +134,31 @@
    "blocks_read": 64,
    "results_exact": 4096
   },
+  "job_switches": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "cycles_lost": {
+    "matrix to matrix": 0,
+    "matrix to attention": 0,
+    "attention to matrix": 0
+   },
+   "results_exact": 50688
+  },
+  "index_pooling": {
+   "rows": 8,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "windows": 64,
+   "cycles_per_window": 117.328125,
+   "results_exact": 12288,
+   "error_against_float64_median": 0.035471231502774606,
+   "error_against_float64_largest": 0.07114052376870762
+  },
   "multipliers_busy_against_memory_latency": {
    "rows": 8,
    "attention": {
@@ -159,31 +184,8 @@
     "800": 0.6198,
     "900": 0.5622,
     "1000": 0.5144
-   }
-  },
-  "job_switches": {
-   "rows": 128,
-   "memory_latency_cycles": [
-    100,
-    180
-   ],
-   "cycles_lost": {
-    "matrix to matrix": 0,
-    "matrix to attention": 0,
-    "attention to matrix": 0
-   }
-  },
-  "index_pooling": {
-   "rows": 8,
-   "memory_latency_cycles": [
-    100,
-    180
-   ],
-   "windows": 64,
-   "cycles_per_window": 117.328125,
-   "results_exact": 12288,
-   "error_against_float64_median": 0.035471231502774606,
-   "error_against_float64_largest": 0.07114052376870762
+   },
+   "results_exact": 17520
   }
  },
  "command": "TESTCASE=<part> python tb/attn/run.py perf ROWS=<rows of the part>",
@@ -246,5 +248,159 @@
   },
   "share_of_peak_over_a_layer_with_shared_expert": 1.0,
   "share_of_index_pooling_in_the_attention_path": 0.00044
+ },
+ "measured_with_half_the_operand_ram": {
+  "attention": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "jobs": 2,
+   "blocks_per_job": 128,
+   "beats": 28672,
+   "cycles": 28672,
+   "multipliers_busy": 1.0,
+   "cycles_per_job": 14336.0,
+   "kv_blocks_read": 256,
+   "results_exact": 49152
+  },
+  "W_Q": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "W_KV": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "index_2048": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "index_128": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "shared_up_and_gate": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 7168,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 4480,
+   "cycles": 4480,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 112.0,
+   "blocks_read": 70,
+   "results_exact": 5120
+  },
+  "shared_down": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 5120,
+   "slices": 1,
+   "slices_simulated": 1,
+   "outputs_simulated": 40,
+   "beats": 3200,
+   "cycles": 3200,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 80.0,
+   "blocks_read": 50,
+   "results_exact": 5120
+  },
+  "W_O": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "inputs": 24576,
+   "slices": 3,
+   "slices_simulated": 2,
+   "outputs_simulated": 16,
+   "beats": 4096,
+   "cycles": 4096,
+   "multipliers_busy": 1.0,
+   "cycles_per_output": 384.0,
+   "cycles_lost_at_the_start": [
+    16,
+    0
+   ],
+   "cycles_to_load_a_slice": 16384,
+   "blocks_read": 64,
+   "results_exact": 4096
+  },
+  "job_switches": {
+   "rows": 128,
+   "memory_latency_cycles": [
+    100,
+    180
+   ],
+   "cycles_lost": {
+    "matrix to matrix": 0,
+    "matrix to attention": 786,
+    "attention to matrix": 20651
+   },
+   "results_exact": 50688
+  }
  }
 }

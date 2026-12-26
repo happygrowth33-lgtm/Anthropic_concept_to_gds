@@ -47,7 +47,7 @@ RUNS = {  # name: (command, environment)
     "hbf_boot": ("tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2", {}),
     "hbf_boot_heat": ("tb/hbf_boot/run.py therm", {}),
     "hbf_die": ("tb/hbf_die/run.py func NCH=2", {}),
-    "hbf_channel": ("tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4", {"WR": "easy"}),
+    "hbf_channel": ("tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=4", {}),
     # between the dies
     "link": ("tb/link/run.py func", {}),
     "ucie_adapter": ("tb/ucie/adapter/run.py func", {}),

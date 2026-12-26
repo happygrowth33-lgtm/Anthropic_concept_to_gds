@@ -23,7 +23,7 @@ HEAT = {(16, 85): 0.60, (12, 85): 0.83, (8, 85): 1.20, (16, 105): 0.90, (8, 105)
 HBM_USE = 0.95                              # share of HBM that may be filled (assumed)
 HBM_RUN = "9375_slow"                       # HBM4 at 9,375 Mb/s, the slower of two published values for reads of one bank group
 
-Shape = namedtuple("Shape", "tiles dies halves operand slices lists parts")            # what the shapes of the work on the attention tiles depend on
+Shape = namedtuple("Shape", "tiles dies halves operand slices lists parts least")      # what the shapes of the work on the attention tiles depend on
 
 
 def hbm_port():
@@ -146,6 +146,9 @@ class Package:
     lists: int = 2                          # lists of keys that a tile follows at a time
     parts: int = 16                         # parts that a list may be cut into
     slices: int = 8                         # slices that the inputs of a matrix may be cut into
+    least: float = 1.0                      # cycles that a tile needs for an output at least, however few inputs it has: what its result ports let through. 1: enough
+                                            # ports for every product, as the plan needs them. The circuit has two ports of 64 rows, with room for two outputs: 75.5
+                                            # (measured with 128 rows, tb/attn: 151 cycles from the last input of an output until its last sum has left)
     own: int = 8                            # matrices with at most this many beats per slice, or below 12e6 products, stand in both dies
     # order of the work
     waves: int = 4                          # waves of tokens that may be under way
@@ -170,7 +173,7 @@ class Package:
 
     @property
     def shape(self):
-        return Shape(self.tiles, self.dies, self.halves, self.operand, self.slices, self.lists, self.parts)
+        return Shape(self.tiles, self.dies, self.halves, self.operand, self.slices, self.lists, self.parts, self.least)
 
     @property
     def channel(self):

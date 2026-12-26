@@ -1,5 +1,7 @@
 # sign: layout queue, common flow, sign-off and all checks
 
+**26 December (not by the author of this note):** `judge.py` now counts the markers of the rule check in the power grid and refuses a layout that has any, as section 5 asks for. `hbf_mgt` and `npu_disp` (routed that day by another agent) had 54 and 2. New command `lay.py ends <run>`: it makes supply straps that end flush with a strap of M6 12 nm longer in the finished layout (`flow/strap_ends.tcl`; new floorplans get it from `pdn_post.tcl`). Both blocks went through it and all checks behind it; no accepted layout has such a marker now. The reading check of `npu_disp` had never run, because its bench looks into the block; the key `inside` in `plan/sims.json` (`gate_test.py --inside`) gives it what it looks for. It has passed: 1,945,216 clocks of the engine's test and 1,000,000 with random inputs, no difference.
+
 State 25 December 2026, 23:50 UTC. Everything named here lies in `lay/`; `lay/flow/*.py` find their folder by themselves (`LAY_HOME` overrules it).
 
 ## 1. What I own
@@ -9,7 +11,7 @@ State 25 December 2026, 23:50 UTC. Everything named here lies in `lay/`; `lay/fl
 * `lay/sign/dev/`: tools not yet in the flow: rule check of a whole die (`die.sh`, `mdrc.*`, `drc_asap7.py` there), `same1.cpp` (proof engine for exclusive ors), `read.sh`, `synth_mark.sh`. No circuits.
 
 ## 2. State
-**Ten blocks were ACCEPTED when this table was written, fourteen are now** (hbf_die_aon, hbf_sbreg, swiglu_lane and fp8_row_core: see "After this note"; all of section 5 holds; full lines with every number: `lay/plan/judged.md`, made from the result files by `judge.py`). MHz and hold at TT 0.70 V 25 C / SS 0.63 V 100 C / FF 0.77 V 0 C, clock
+**Ten blocks were ACCEPTED when this table was written, seventeen are now** (hbf_die_aon, hbf_sbreg, swiglu_lane and fp8_row_core: see "After this note"; eng_reduce, hbf_mgt and npu_disp: routed by another agent on 26 December, commits 5c7ac70, adeb909 and 6f5e069, the last two with the repair above; all of section 5 holds; full lines with every number: `lay/plan/judged.md`, made from the result files by `judge.py`). MHz and hold at TT 0.70 V 25 C / SS 0.63 V 100 C / FF 0.77 V 0 C, clock
 1,000 MHz at TT, extracted wires. "Pins" = with 200 ps for the neighbour at every pin. mW at TT with every input and register switching at an assumed activity / with only the clock running. Functions = compared formally, finished netlist against netlist of the synthesis / that against the RTL.
 
 | Block | run | cells | um | MHz inside | MHz with pins | hold ps | mW | functions |

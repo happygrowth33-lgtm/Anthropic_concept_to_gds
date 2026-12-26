@@ -1,0 +1,130 @@
+[
+ {
+  "id": "NEW-AON-1",
+  "title": "Tables believed again after the host takes its word back",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit. The part of the die that is always powered keeps one bit per channel that says the block tables in the on-chip RAM are still good, so that the next start need not read them from flash. When the host withdrew its word that the supplies are good (register 0x240), the channels went on reporting good tables for a few cycles, and the bit was set again. Today the bit can only be set while the host's word stands and the die is not held in reset, and a withdrawal or a failing supply clears it. Our earlier answer 1.3 says this and is still true.",
+  "where": "rtl/hbf/hbf_aon.sv:172 (set only under `volt_ok && !bd_off`), :174 (the same for the marks that outlive a reset), :175 (cleared), :176 (cold start if the bit is 0); rtl/hbf/hbf_rst.sv:108-109. The accepted layout of hbf_die_aon was made from this file (md5 ae2c70f9, docs/notes/merged_set.md:486).",
+  "test": "Guards: tb/hbf_die rst/test_rst_tables, review/test_review_100mhz, func/test_power_down; planted fault in tb/hbf_die/mutate.py:80. Run on today's files: `python tb/hbf_die/run.py rst NCH=3` 9 of 9 passed, `run.py review` 2 of 2 passed (seed 1), `TESTCASE=test_power_down run.py func NCH=3` passed (seeds 1 and 2). test_rst_tables with the old line put back: fails at 6.6 us, \"tables count as good after the host has taken its word back\". Formal (yosys, yices, abc; hbf_aon and hbf_rst wired as in the die, 2 channels, short timers, all inputs open): files of 7d29c18 fail after 18 cycles, also in the reviewer's case without a supply detector; today's file with only the old line put back fails too; today's files are proven for all times, and warm start, cold start and a second withdrawal are reachable.",
+  "second": {
+   "stands": "partly",
+   "text": "The fault that the review names is repaired: while the host's word stands and the die is not held, the bits behave as described. Two sentences are wider than the facts. 'a withdrawal or a failing supply clears it' is wrong for a withdrawal after the pin RESETSB_n has been pulled: that pin clears the host's word (register 0x240 then reads 0) but on purpose not the bits, and rtl/hbf/hbf_aon.sv:175 listens to a written 0 only while the word is 1. So a host that pulls RESETSB_n and then writes 0 to 0x240, to announce that it takes the supplies away, clears nothing. If the die has no detector for its supplies, which rtl/hbf/hbf_base_die.sv:49 and docs/notes/notes_hbf_die.md:9 allow (input tied to 1), the next start after the supplies have been off is a warm one on RAMs that have lost their contents. That is the consequence that the review describes, by another way. 'Proven for all times' holds only with a condition that the answer leaves out: the proof counts a written 0 as a withdrawal only while the word stands. The first reader knows this case (its notes, 'fault that the review does not name'); it has to be in the answer. A second guard exists: the start-up circuit checks the tables and starts cold if they do not fit together (rtl/hbf/hbf_boot.sv:503), so wrong tables would most likely be noticed. For the lock of the registers, the heat flag and the error logs, which only a power-up clears (docs/notes/notes_hbf_die.md:18-20), there is no second guard: they would keep random contents (read only). What to do: a real detector, as the comment in rtl/hbf/hbf_aon.sv:163-164 asks; or a rule for the host, write 1 and then 0 before the supplies go off; or leave out `volt_bit &&` in line 175, which touches the accepted layout hbf_die_aon. State for the list: the reviewed fault repaired before, this remaining case open, severity small.",
+   "ran": "Own bench tb/hbf_die/test_ref_rst.py in the shared copy (python tb/hbf_die/run.py rst NCH=3, detector input tied to 1, seed 1): RESETSB_n, then 0 written, supplies off and on, word given again: FAILED, register 0x254 (channels whose tables count as good) still reads 7 of 3 channels after the written 0, and the bench's own rule a_ram stops the run at 4,626 ns: 'channel 0 believes its RAMs, but the supplies were in doubt since'. The same with 0 written before RESETSB_n, or with 1 and then 0 written after it: passed, every start is cold. The first reader's own proof set-up on today's file: with its meaning of a withdrawal proven for all times (invariant of 80 clauses); with every written 0 counted as a withdrawal (its switch ANY_WRITE) it fails at step 28, with and without a detector."
+  }
+ },
+ {
+  "id": "NEW-BOOT-1",
+  "title": "Test of power cuts during a save fails",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The test does fail at the reviewed commit, but the cause was the test bench, not the start-up circuit. When a wait of the bench ran into its time limit it came back in the same instant as a clock edge, so the next pulse it gave, the message that a flash block has changed, was 0 ns long. The circuit never saw the message and rightly saved nothing, so only 5 starts with given-up data were counted where the test wants more than 25. Today the bench waits for one more clock edge after the time limit, and the test passes. Our earlier answer 7.2 covers this and is still true.",
+  "where": "tb/hbf_boot/test_hbf_boot.py:82 (the repair), :546-594 (test cuts)",
+  "test": "Run, seed 1, `CASE='cuts.*news|damage|levels' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2`: today's files passed (35 such starts, at least 25 wanted). Today's circuit with the old wait put back into the bench: fails with 5, the reviewer's number. Circuit and bench of 7d29c18: fails with 5. Circuit of 7d29c18 with the bench repaired: passed with 35. Of the five scenes of the test only this one was run; the stored row of all five (results/hbf_boot_tests.json) has the md5 of today's hbf_boot.sv.",
+  "second": {
+   "stands": "yes",
+   "text": "The cause was the bench; the circuit of the reviewed commit passes with the repaired wait. I looked for the same wait in the bench of today and it is repaired in the one place where all tests use it (tb/hbf_boot/test_hbf_boot.py:82). One remark on the first reader's comparison: in its run with circuit and bench of 7d29c18 the option that selects the scene ends the test before its last comparison, so its log says 'passed' and only the printed count of 5 agrees with the review. My run without that option fails as in the review, so the conclusion stands.",
+   "ran": "Own runs with the whole tree of 7d29c18, circuit and bench (CASE='(cuts|damage|levels)$' SEED=1 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2): the test of the power cuts fails with the numbers of the review (5 starts with given-up data, more than 25 wanted). With one more line in the wait of the bench and the same circuit it passes, 35 instead of 5. CASE='cuts.*news|damage|levels' SEED=2 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 on today's files: 4 of 4 passed (power cuts, damaged copies, damaged newest copy, read levels)."
+  }
+ },
+ {
+  "id": "NEW-BOOT-2",
+  "title": "Test with damaged table copies hangs",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The test does hang at the reviewed commit, again through the bench: the same pulse of 0 ns told the circuit nothing, so the new table copy that the bench waited for was never due. With that repaired, the old test stopped at a second mistake of the bench. It wanted the data to be given up although every page of the saved copy could still be read on one of its two flash planes; the circuit kept the data, which is right. Both are repaired in today's bench, and the test passes with today's circuit and with the reviewed one.",
+  "where": "tb/hbf_boot/test_hbf_boot.py:82 (the wait), :726-730 (what is expected when the two planes have lost different pages), :678 (test damage)",
+  "test": "Run, seed 1 (command as for NEW-BOOT-1): today's files passed. Today's circuit with the old wait: \"st_copy does not become 8\", as the reviewer writes. Circuit and bench of 7d29c18: the same. Circuit of 7d29c18 with the wait repaired: stops at old line 689 (wanted data lost, got data kept); with that expectation as today: passed.",
+  "second": {
+   "stands": "yes",
+   "text": "Both mistakes of the bench are as described, and keeping the data while each page can still be read on one of two planes is right.",
+   "ran": "Own runs with the whole tree of 7d29c18, circuit and bench (CASE='(cuts|damage|levels)$' SEED=1 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2): the test with the damaged copies stops with 'st_copy does not become 8'. With the wait and the last case of the bench repaired (the data are kept) and the same circuit it passes. CASE='cuts.*news|damage|levels' SEED=2 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 on today's files: 4 of 4 passed (power cuts, damaged copies, damaged newest copy, read levels)."
+  }
+ },
+ {
+  "id": "NEW-BOOT-3",
+  "title": "Test of read levels counts one message too few",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The test does fail at the reviewed commit, but the count in the bench was wrong. The circuit gives one message for every saved table copy that it has to leave aside. The bench expected one message for every flash plane with a copy, less one, but here two of the copies lie on two planes each: 6 planes, 4 copies, 4 messages, where the bench wanted 5. Today's bench counts the different copies, and the test passes with today's circuit and with the reviewed one.",
+  "where": "tb/hbf_boot/test_hbf_boot.py:767 (counts copies, not planes), :774 (comparison), :738 (test levels)",
+  "test": "Run, seed 1 (command as for NEW-BOOT-1): today's files passed. Today's circuit with the old count: 4 messages against 5, the reviewer's numbers. Circuit and bench of 7d29c18: the same. Circuit of 7d29c18 with the count repaired: passed.",
+  "second": {
+   "stands": "yes",
+   "text": "Four different copies on six planes give four messages; the bench of today counts copies.",
+   "ran": "Own runs with the whole tree of 7d29c18, circuit and bench (CASE='(cuts|damage|levels)$' SEED=1 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2): the test of the read levels stops at 4 messages where the bench wants 5. With the bench counting different copies and the same circuit it passes. CASE='cuts.*news|damage|levels' SEED=2 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 on today's files: 4 of 4 passed (power cuts, damaged copies, damaged newest copy, read levels)."
+  }
+ },
+ {
+  "id": "NEW-BOOT-1..3, blamed circuit",
+  "title": "Start-up circuit is said to write too few copies",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The report blames two lines of the start-up circuit that count the table copies still to be written. They do what they should: a copy written before the channel takes commands goes to two flash planes at once, so nothing more is owed after it, while a copy written beside the traffic goes to one plane and counts down from two. The start-up circuit of the reviewed commit passes all three tests once the mistakes in the bench are repaired, and today's circuit still has the same two lines. Two earlier reports of the same reviewer call all three failures mistakes of the test bench.",
+  "where": "rtl/hbf/hbf_boot.sv:508 and :594 (at 7d29c18 :477 and :546), :205 (one plane or two), :637-640 (when copies are owed); reviews/2026-12-25_verification_matrix.md:39 and :170, reviews/2026-12-25_redteam.md:533-534",
+  "test": "Run, seed 1, tests cuts (scene news), damage, levels in four combinations: today's circuit and bench: all pass; today's circuit with the old mistakes in the bench: the three failures of the report, number for number; circuit and bench of 7d29c18: the same three failures; circuit of 7d29c18 with the bench repaired: all pass.",
+  "second": {
+   "stands": "partly",
+   "text": "The state 'no fault' is right: both lines count correctly, and the three tests pass with the circuit of the reviewed commit once the bench is repaired. Two sentences are not exact. (1) 'Goes to two flash planes at once, so nothing more is owed after it': only if both planes of the pair are good and it is not the last usable pair (rtl/hbf/hbf_boot.sv:204-205). Otherwise the copy goes to one plane, and still nothing more is owed (:594). That is intended, but a reader should know that there is then one copy only. (2) 'Two earlier reports of the same reviewer call all three failures mistakes of the test bench': one does (reviews/2026-12-25_verification_matrix.md:39 and :170). The other (reviews/2026-12-25_redteam.md:533-534) names only two of the three tests, the one with the damaged copies and the one with the read levels, not the one with the power cuts.",
+   "ran": "Own runs with the whole tree of 7d29c18, circuit and bench (CASE='(cuts|damage|levels)$' SEED=1 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2): all three fail as the review writes. The same circuit with the three mistakes of the bench repaired (my own repair, the working notes, not in the repository/old_bench_repaired.py): all three pass. CASE='cuts.*news|damage|levels' SEED=2 python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 on today's files: 4 of 4 passed (power cuts, damaged copies, damaged newest copy, read levels). The two reports and rtl/hbf/hbf_boot.sv:204-205, :508, :594, :637-640: read."
+  }
+ },
+ {
+  "id": "test_always_on_registers (bench)",
+  "title": "Register test switches the die off by accident",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Still true today, at 3 and at 16 channels; the text of the test has not changed since the reviewed commit. The test writes random values to random registers, partly with 64-bit writes, which always hit two neighbours. It keeps bit 0 at 1 when register 0x240 itself is drawn (the host's word that the supplies are good), but not when the neighbour 0x244 is drawn: the lower half of the write then goes to 0x240 with a random bit 0, and with a 0 the test takes its own die down. The circuit does what it should. By calculation 1 write in 807 does it, 20 % of the runs with 3 channels and 70 % with 16; the stored result uses seed 1 with 3 channels, which misses it.",
+  "where": "tb/hbf_die/test_die.py:150 (guards only 0x240 itself), :156 (guard of the upper half, can never be true), :157-158 (the 64-bit write)",
+  "test": "Run on today's files with one print added: `TESTCASE=test_always_on_registers SEED=1-14 python tb/hbf_die/run.py func NCH=3`: seeds 6, 13 and 14 fail, each right after an even value went to 0x240 by a 64-bit write drawn for 0x244; the other 11 pass and have no such write. NCH=16, seed 1: fails the same way (channel 10). With the repair below: seeds 6, 13, 14 with 3 channels and seed 1 with 16 channels pass.",
+  "fix": "One line in tb/hbf_die/test_die.py:150: `v = rng.getrandbits(32) | (a & ~7 == VOLT_OK)`; the guard in :156 can go. Bench only, no frozen file, no layout. It changes the check sum of the tests, so the three stored rows of `func NCH=3` have to be made again; they need that anyway, because tb_die.sv has changed since.",
+  "second": {
+   "stands": "yes",
+   "text": "The cause and the one-line repair are right, and the repair is as small as stated. It touches the bench only.",
+   "ran": "TESTCASE=test_always_on_registers python tb/hbf_die/run.py func NCH=3, 3 channels. Bench of main with start values 25 to 54: 7 of 30 stop (27, 33, 34, 37, 38, 45, 49; the answer calculates 20 %). With the proposed line these seven pass, and so do 6, 13 and 14, for which the first reader names a failure, and 15 to 24. 16 channels: not run by me."
+  }
+ },
+ {
+  "id": "test_silent_registers (bench)",
+  "title": "Register test fails when the reference clock is fast",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Still true today, at 3 and at 16 channels alike; the text of the test has not changed. The test resets one channel, then reads a register of it and wants a refusal, because the channel is cut off. The channel stays cut off for 104 to 106 cycles of the reference clock, but the bench's request arrives only about 600 ns after the cut. With a reference clock of 200 MHz the channel is back after 520 to 531 ns and answers with success and the right value, which is correct, and the test calls it an error. At 160 MHz it passes with only 36 to 64 ns to spare, at 100 MHz with 440 ns.",
+  "where": "tb/hbf_die/test_die.py:1147-1148 (waits for the reset, then reads); tb/hbf_die/host.py:137 (draws 200, 160 or 100 MHz), :132 (time on the sideband); rtl/hbf/hbf_sbreg.sv:122 and :144 (refusal while cut off); rtl/hbf/hbf_rst.sv:31-32 (16 and 64 cycles)",
+  "test": "Run on today's files with prints of both times: `TESTCASE=test_silent_registers SEED=1-14 python tb/hbf_die/run.py func NCH=3`: all three seeds with 200 MHz fail (4, 13, 14), all eleven with 160 or 100 MHz pass. NCH=16: seed 1 (160 MHz) passes, as the reviewer writes; seed 4 (200 MHz) fails. LCLK=500: seeds 1 to 8 pass although the reference clock is 200 MHz, because the bench's sideband is quicker there (300 ns). With the repair below: seeds 1 to 14 with 3 channels and seed 4 with 16 channels pass.",
+  "fix": "One line after the power-up in this test: `dut.ref_half.value = 5000` (reference clock of 100 MHz). Bench only, no frozen file, no layout. The three stored rows of `func NCH=3` have to be made again, as for the test above.",
+  "second": {
+   "stands": "yes",
+   "text": "The cause is right: with a reference clock of 200 MHz the channel is back before the request arrives. The repair works. Its price should be told: the test then always runs with a reference clock of 100 MHz, so the refusal of a cut-off channel is not tested at 160 and 200 MHz any more.",
+   "ran": "TESTCASE=test_silent_registers python tb/hbf_die/run.py func NCH=3 with the bench of main and one line that prints the reference clock, start values 15 to 34: all five starts with 200 MHz fail (18, 25, 27, 30, 31: 'registers of a channel in reset'), all fifteen with 100 or 160 MHz pass. With the proposed line 15 to 24 pass. 16 channels: not run by me."
+  }
+ },
+ {
+  "id": "fv6 (baseline, 2.5)",
+  "title": "Throttling period of 0 stops the heat control",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit. The heat control takes one step per period, and a period of 0 made the comparison wrap round, so the next step came only after 16.8 million cycles, 16.8 ms at 1 GHz. That is longer than the 14 ms or so that the stack needs from the light to the severe limit at full rate. Today 0 counts as 1, so the next step begins as soon as the one before is over, after 40 cycles; the register still accepts 0, and its description says what it means. Our earlier answer 2.5 covers this and is still true, except for its 4.3 s, which should be 16.8 ms.",
+  "where": "rtl/hbf/hbf_therm.sv:172 (comparison without a subtraction), :37-38 (what 0 means); rtl/hbf/hbf_csr_regs.sv:236 (the register takes 0); rtl/hbf/gen_csr.py:157",
+  "test": "Guards: tb/hbf_boot/test_hbf_therm.py periods (ten periods from 0 to 1,000); planted fault in tb/hbf_boot/mutate.py:95. Run: `CASE='periods|states' python tb/hbf_boot/run.py therm` passes today; with the old line put back periods fails at the first period (1 step where at least 10 are wanted). Own small program around hbf_therm with THPER = 0: 16,777,216 cycles between two steps with the file of 7d29c18, 40 with today's. Formal, all inputs open (with THPER = 0 a step always begins within three cycles): the old file fails, today's is proven for all times.",
+  "second": {
+   "stands": "yes",
+   "text": "A period of 0 counts as 1 (rtl/hbf/hbf_therm.sv:172 compares without a subtraction, so nothing can wrap round).",
+   "ran": "CASE='periods|states' SEED=2 python tb/hbf_boot/run.py therm: 2 of 2 passed (periods from 0 to 1,000)."
+  }
+ },
+ {
+  "id": "fv7 (baseline, 2.4)",
+  "title": "Overheat pin falls when the heat shutdown begins",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit. The pin CATTRIP tells the host that the stack is too hot; it depended on the channel running, and the heat shutdown stops the channel, so the pin fell just when the stack was hottest. Today it only asks whether the first start since the reset is over, and then stays high through severe throttling, through the shutdown and when the host stops the channel. One case remains, as section 7.4 of the specification wants it: after a reset the pin stays low until the start is over (0.24 to 8.4 ms at full size, docs/handover/boot.md:34), even if the stack is already too hot, and rises then. Our earlier answer 2.4 covers this and is still true.",
+  "where": "rtl/hbf/hbf_therm.sv:103 (remembers that a start is over), :113 (the pin); rtl/hbf/hbf_mgt.sv:211 (what counts as over)",
+  "test": "Guards: tb/hbf_boot/test_hbf_therm.py states, tb/hbf_boot/test_hbf_boot.py:1215 cattrip_stays; planted fault in tb/hbf_boot/mutate.py:100. Run: both pass on today's files, both fail with the old line put back. Formal, all inputs open: \"shutdown means CATTRIP high, once a start has been over\" fails on the file of 7d29c18 and is proven for all times on today's; the reviewer's form without the condition still has a counterexample, the intended case before the first start. Own test, too hot at the reset or 300 and 3,000 cycles after it: the pin rises two cycles after the start is over and stays high. tb/hbf_top heat and refused_then_shutdown: not run.",
+  "second": {
+   "stands": "partly",
+   "text": "The repair is right: the pin no longer falls with the heat shutdown. The time given for the remaining case is not that of the pin. 0.24 to 8.4 ms is the start of one channel with healthy flash (docs/handover/boot.md:34); with silent planes one channel can need 0.43 s (:35, calculated). The pin of the die waits for the slowest of 16 channels, and if one of them never reports, for a limit of 40,000,000 cycles of the reference clock (rtl/hbf/hbf_aon.sv:29, :182, :191, :193): 0.2 s at 200 MHz, 0.4 s at 100 MHz. In that time the pin stays low even if the stack is far too hot. The register with the temperature range does not wait for the start (hbf_aon.sv:194) and shows the heat shutdown at once. Our own note says it better than the answer: one pin for all channels, low until the die is ready, and the die is ready when all channels run or are given up, or when the limit is over (docs/notes/notes_hbf_die.md:61-62). Right would be: 'after a reset the pin stays low until all 16 channels have started or 0.2 to 0.4 s are over; until then the register with the temperature range shows the heat'.",
+   "ran": "Own test tb/hbf_die/test_ref_heat.py (python tb/hbf_die/run.py rst NCH=3, limit shortened to 4,000 cycles, too hot from the reset on). All three channels start: the last one runs 144 cycles after the reset, the pin rises at 146, the register shows range 3 at 68. One channel without a clock: the other two run after 111 and 141 cycles, the pin rises only at 4,016, the register shows range 3 at 67."
+  }
+ }
+]

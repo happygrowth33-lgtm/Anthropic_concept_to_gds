@@ -24,4 +24,5 @@ foreach name {VDD VSS} {
   }
 }
 puts "power grid: $n pieces of M4 along their direction, [expr {[clock seconds] - $t0}] s"
+if {[file exists /proj/flow/strap_ends.tcl]} { source /proj/flow/strap_ends.tcl; puts "power grid: [strap_ends] straps of M5 made 12 nm longer behind a strap of M6" }
 foreach f [expr {[info exists ::env(AFTER_PDN_TCL)] ? $::env(AFTER_PDN_TCL) : ""}] { source $f }

@@ -16,6 +16,7 @@ when this script ends; the queue finds it again.
   lay.py redo <run> CHECK_PS=5000   the same with a setting changed (it stays in the job)
   lay.py eco <run> [--hold 6]       repairs hold in the finished layout: delay cells at the pins with less than 6 ps at the fast corner, only their nets
                               are routed again (hbf_wr_ctl: 10 processor minutes). A run of its own, <run>_e1, judged like every other one
+  lay.py ends <run>       supply straps that end flush with a strap of M6 (rule V5.M5.EN.1) made 12 nm longer in the finished layout; no cell and no signal moves (flow/strap_ends.tcl)
   lay.py again <run> [<run> ...] [--src <repository>]    on another machine: a run from its job file jobs/<run>.json alone, with the sources of --src
   lay.py tidy <run> [<run> ...]     a finished run without the databases of the steps in between (new runs do that by themselves)
   lay.py check <run> [<run> ...] [--steps "drop"]    connectivity, sides of the pins, formal comparison with the netlist of the
@@ -128,7 +129,7 @@ def again(a):
 
 
 # scripts that make does not look at: every job takes them as they are when it starts
-COMMON = ("all.sh", "signoff.tcl", "busy.tcl", "drop.tcl", "gates_in.sh", "render_gds.py", "mdrc.py", "libmdrc.so", "connect.py", "lec.py", "lec_rtl.py", "pin_sides.py", "drc_asap7.py", "drc_own.py", "gate_test.py", "eco.tcl")
+COMMON = ("all.sh", "signoff.tcl", "busy.tcl", "drop.tcl", "gates_in.sh", "render_gds.py", "mdrc.py", "libmdrc.so", "connect.py", "lec.py", "lec_rtl.py", "pin_sides.py", "drc_asap7.py", "drc_own.py", "gate_test.py", "eco.tcl", "strap_ends.tcl")
 
 
 def engine():
@@ -167,7 +168,8 @@ def check(a):
 
 def sims():
     """plan/sims.json: {block: {read: command of the tests for the design as the synthesis has read it, before the layout; test: command for the finished
-    netlist (alone it is used for both), src: repository (left out: where the run came from), faults, pair, mem, known: tests that fail with
+    netlist (alone it is used for both), src: repository (left out: where the run came from), faults, pair, mem, inside: where a bench that looks
+    into the block finds it (dut.u_disp), known: tests that fail with
     the RTL alone too (a,b), fault_test: shorter command for the planted faults}}"""
     p = HOME / "plan/sims.json"; return json.loads(p.read_text()) if p.exists() else {}
 
@@ -219,7 +221,7 @@ def sim(a):
         if work.exists(): shutil.rmtree(work)
         snapshot(FLOW.parent, work / "src", []); tree = HOME.parent / "build/lay_sign" / name; tree.mkdir(parents=True, exist_ok=True)
         src = here(t.get("src", j["src"])); src = src if Path(src).is_dir() else j["src"]      # the owner's own copy with its tests, where there is one
-        args = f"{run} --src {src} --tree {tree} --json /work/{a.what}.json " + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
+        args = f"{run} --src {src} --tree {tree} --json /work/{a.what}.json " + (f"--inside {t['inside']} " if t.get("inside") and (read or t.get("pair")) else "") + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
         put(JOBS / f"{name}.json", dict(run=name, of=run, block=j["block"], ps=j["ps"], kv=dict(SIM=args), steps=a.what, prio=a.prio, mem=a.mem or t.get("mem") or (1500 if read else 700 + (gl.stat().st_size >> 10)), src=str(FLOW.parent), added=time.time(), after=[] if read else [run]))
         print(name)
 
@@ -359,14 +361,15 @@ def daemon():
 
 def eco(a):
     """Hold repaired in a finished layout (flow/eco.tcl) as a run of its own, <run>_e1: same netlist of the synthesis, same places, same wires but for a few nets, some delay cells
-    more. The run it is made from stays as it is."""
+    more. The run it is made from stays as it is. lay.py ends: the same way for supply straps that end too early (flow/strap_ends.tcl); there no cell and no signal moves."""
     for run in a.runs:
         j = json.loads((JOBS / f"{run}.json").read_text()); old, new = layout_of(j).parent, f"{run}_e1"; w = RUNS / new; base = w / old.relative_to(RUNS / run)
         if state(run) != "done" or not layout_of(j).exists(): sys.exit(f"{run} is not finished")
         if (JOBS / f"{new}.json").exists(): sys.exit(f"{new} is there already")
         base.mkdir(parents=True); (w / f"logs/asap7/{j['block']}/base").mkdir(parents=True); shutil.copytree(RUNS / run / "src", w / "src"); shutil.copy(RUNS / run / "sources.json", w)      # its time says that this one is newer
-        for f in ("1_1_yosys_canonicalize.rtlil", "1_2_yosys.v", "1_2_yosys.sdc", "1_synth.sdc", "6_final.odb", "6_final.sdc", "6_final.spef", "6_final.v"): shutil.copy2(old / f, base / f)
-        put(JOBS / f"{new}.json", j | dict(run=new, eco_of=run, steps="eco abstract signoff gates picture", prio=a.prio, mem=a.mem or max(1000, j["mem"] * 4 // 5), added=time.time(), after=[], kv=j["kv"] | dict(ECO_HOLD=a.hold))); print(new)
+        for f in ("1_1_yosys_canonicalize.rtlil", "1_2_yosys.v", "1_2_yosys.sdc", "1_synth.sdc", "6_final.odb", "6_final.sdc", *["6_final.spef"] * (a.what == "eco"), "6_final.v"): shutil.copy2(old / f, base / f)
+        if a.what == "ends": shutil.copy2(RUNS / run / f"logs/asap7/{j['block']}/base/5_2_route.json", w / f"logs/asap7/{j['block']}/base")      # the wires stay, and what the router said of them
+        put(JOBS / f"{new}.json", j | dict(run=new, eco_of=run, steps=f"{a.what} abstract signoff gates picture", prio=a.prio, mem=a.mem or max(1000, j["mem"] * 4 // 5), added=time.time(), after=[], kv=j["kv"] | (dict(ECO_HOLD=a.hold) if a.what == "eco" else {}))); print(new)
 
 
 def newest(jobs):
@@ -504,11 +507,11 @@ if __name__ == "__main__":
     x = q.add_parser("check"); x.add_argument("runs", nargs="+"); x.add_argument("--steps", default=""); x.add_argument("--prio", type=int, default=82); x.add_argument("--mem", type=int, default=0)
     for n, r in (("sim", 70), ("read", 94)): x = q.add_parser(n); x.add_argument("runs", nargs="+"); x.add_argument("--prio", type=int, default=r); x.add_argument("--mem", type=int, default=0)
     x = q.add_parser("tidy"); x.add_argument("runs", nargs="+"); x = q.add_parser("again"); x.add_argument("runs", nargs="+"); x.add_argument("--src", default="")
-    x = q.add_parser("eco"); x.add_argument("runs", nargs="+"); x.add_argument("--hold", default="6"); x.add_argument("--prio", type=int, default=92); x.add_argument("--mem", type=int, default=0)
+    for n in ("eco", "ends"): x = q.add_parser(n); x.add_argument("runs", nargs="+"); x.add_argument("--hold", default="6"); x.add_argument("--prio", type=int, default=92); x.add_argument("--mem", type=int, default=0)
     q.add_parser("stale"); q.add_parser("daemon"); x = q.add_parser("quick"); x.add_argument("text", nargs="?", default="")
     a = p.parse_args()
     if a.what == "size": print(*outline(a.area, a.util, a.ratio))
     elif a.what == "stop":
         for r in a.runs: print(docker("kill", "lay_" + r).stderr.strip() or "stopped", r); (RUNS / r / "state").write_text("failed:stopped:0\n")
     elif a.what == "quick": subprocess.run([sys.executable, str(FLOW / "quick.py"), a.text])
-    else: dict(add=add, again=again, redo=redo, tidy=tidy, eco=eco, check=check, sim=sim, read=sim, status=status, show=show, wait=wait, stale=stale, daemon=lambda a: daemon())[a.what](a)
+    else: dict(add=add, again=again, redo=redo, tidy=tidy, eco=eco, ends=eco, check=check, sim=sim, read=sim, status=status, show=show, wait=wait, stale=stale, daemon=lambda a: daemon())[a.what](a)

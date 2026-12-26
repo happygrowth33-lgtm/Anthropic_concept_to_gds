@@ -1,0 +1,218 @@
+[
+ {
+  "id": "L2 rate at 2 us",
+  "title": "Whole channel reads 210.6 GB/s at 2 microseconds",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The measured rates are right, and they are no fault: 210.6 GB/s with MiniMax M4 and 202.0 GB/s with DeepSeek-V4.1-Flash lie above the 192 GB/s that the specification promises for one channel. The wires carry 256 GB/s, and our link packs 24 pieces of 64 bytes into 7 packets of 256 bytes, so at most 219.4 GB/s of data can arrive. I joined today's reader of the compute die, both ends of the link and the real read path of the flash base die, and measured 219.4 GB/s; the review has 219.39 without attention work. Our documents name this reserve and still calculate every speed with 192 GB/s.",
+  "where": "rtl/link/hbf_link_tx.sv:3-5; docs/npu_hbf_design.md:47; docs/hbf_sg3_plan.md:78, 85; model/package_model.py:38; model/step/package.py:121",
+  "test": "Run myself: the bench of tb/npu with the real read path (hbf_rd_core, four decoders) and the flash model in place of its simple channel model, 128 planes, 2 us: 219.4 GB/s over 16,000 pages, 1,024,000 words compared, 0 wrong. By hand: 24 x 64 / (7 x 256) x 256 GB/s = 219.43. Not repeated: the step from 219 to 210.6 and 202.0 GB/s, because my run had no attention traffic and no HBM in it.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. 219.43 GB/s is the most that the link can carry with this packing, and the review's two rates lie between the 192 GB/s of the specification and this limit. The open part is named as open: nobody of us has repeated the step from 219 to 210.6 and 202.0 GB/s.",
+   "ran": "Calculated: 24 x 64 of 7 x 256 bytes, times 256 GB/s, is 219.43. Opened all lines named (hbf_link_tx.sv:3-5, npu_hbf_design.md:47, package_model.py:38, package.py:121). Own run of the six tests of tb/npu on today's circuits: 6 of 6 passed, 219.4 GB/s. A page takes only 200 ns there and the flash side is the simple model, so this shows the limit of the link, not the rate at 2 us; the joined run at 2 us was not repeated."
+  }
+ },
+ {
+  "id": "L2 rate at 3 us",
+  "title": "Read rate falls to 163.3 GB/s at 3 microseconds",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The value was measured correctly, but the test bench caused it: it stored every part of the experts beginning on the same flash plane, so some planes had more work than others. Stored in the order in which they are read, 128 planes deliver 174.8 GB/s, which is all that a read time of 3 microseconds allows. The documents now give 2.80 TB/s per stack for this order and name it as a condition, and the model calculates the rate from the order of storage. It stays a condition for the software that loads the weights, because no circuit checks it. One bench of ours, the reader together with the base die, still stores the parts the old way.",
+  "where": "README.md:33, 61; REVIEW.md:120; docs/npu_hbf_design.md:63; model/package_model.py:271-277; order of storage in the benches: tb/m4.py:104-105, 159-166 (tb/hbf_client/run.py:152 does not hand it on)",
+  "test": "Covered by answer 5.3, still true (it says 109 runs, today there are 113). Run myself: python3 model/package_model.py --check: 113 runs, at most 2.2 % off, passes; planted, the order of storage ignored: 7.8 %, ends with an error. tb/hbf_client, experts of M4, 3 us, old storage: 163.1 GB/s. My joined chain, 3 us, pages in a row: 173.5 GB/s. model/flash_order.py at 3 us: 174.8 as read, 171.7 expert behind expert, 161.7 all from the same plane.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. One correction to 'does not hand it on' in the list of places: handing the setting through in tb/hbf_client/run.py:152 would not be enough. The part of this bench that plays the reader has no setting for the order of storage at all (tb/hbf_client/npu.py:60-66 sets only the number of kinds and the distance between experts); only the older bench has one (tb/test_m4.py:70, cfg_seq). Both have to be added.",
+   "ran": "model/package_model.py --check: 113 runs, at most 2.2 % off, no error. Own planted mistakes: every run taken as stored in the order of reading 7.8 % off and an error; expert behind expert 5.8 %; every expert beginning on the same plane 25.2 %. model/flash_order.py at 3 us: 174.8, 171.6 and 161.7 GB/s. By hand: 128 planes x 4,096 bytes in 3 us are 174.8 GB/s."
+  }
+ },
+ {
+  "id": "L2 ten times the bit errors",
+  "title": "Ten times the bit errors halve the read rate",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "The loss is real, but bit errors do not cause it: with ten times as many wrong cells the rate stays the same. The review's run had a second setting: in 2 of 100 pages the right read voltage had moved, and such a page must be read again at one to three other voltages. The reader has almost no reserve against waiting, so one such page in 1,000 costs about 15 % of the rate, and 20 in 1,000 cost 48 %. Our documents say that second reads are left out, but not what they cost. No maker has published how often they happen; a study assumes 1 read in 10,000, which would cost MiniMax M4 about 1.6 % of its speed.",
+  "where": "rtl/hbf_rd_lane_ctl.sv:16 (room for 64 pages per lane), :207 (every page starts at the normal voltage); rtl/hbf/hbf_rd_plane.sv:170, 215, 225 (base die repeats at the next one); docs/npu_hbf_design.md:350; docs/step_model.md:60; estimate so far only in reviews/roofline/model_checked.json:494",
+  "test": "Run myself, every word compared, 0 wrong. Joined chain at 2 us: 219.4 GB/s with 7.5e-4 wrong cells (ten times what the code is made for); 186.3 with 1 moved page in 1,000 (10 such pages and 18 extra reads in 12,000 pages, 4.0 us per page); 113.8 with 20 in 1,000. tb/hbf_client, experts of M4, link limited to 192 GB/s: 192.0 with ten times the wrong cells alone; 138.8, 123.7 and 106.1 with 1, 5 and 20 moved pages in 1,000; the last needs 7,884 reads, exactly the review's number. Calculated for M4: 5.82 million pages per channel and step, 1 in 10,000 moved: 2.3 ms on 139.5 ms. The study is arXiv 2611.14776.",
+  "fix": "A term for second reads in the model of a whole step (model/step/flash.py), its result in docs/step_model.md and docs/parts/npu_hbf_design.in.md:194, and stored runs with 1, 5 and 20 moved pages in 1,000. No circuit, no layout. To make the loss itself smaller, the reader would have to start with the voltage that last worked for a block (rtl/hbf_rd_lane_ctl.sv:207). This file is not one of the 59 frozen channel files, but it belongs to the common hand-over set (merge/frozen/handover.md5:116) and to the layout of npu_rd_lane, which is placed only.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands: moved read voltages cost the rate, wrong cells do not. The name of the review's own run says the same: 'm4_rber10x_shift20' (its report, line 164) had both settings. Three remarks. (1) 'The rate stays the same' holds for short runs. At ten times the wrong cells one page in about 42,000 has a word that the code cannot correct; that is 140 pages per channel in a step of MiniMax M4, about 0.2 % of its time. (2) The two losses for 1 page in 1,000 in the test line, 15 % and 28 %, look like a contradiction and need one sentence: the short run happens to meet 14 further reads in 3,792 pages, the long one 18 in 12,000. Each further read costs 2.2 us in both. (3) 'About 1.6 %' is the mean of one channel. If every layer waits for the slowest of the 64 channels, it is about 3 %, so 'at least 1.6 %' is the safer wording.",
+   "ran": "Own runs on today's files, reader of the compute die and real read path, experts of M4, 2 us, 3,792 pages: 192.0 GB/s with 7.5e-4 wrong cells and no moved page; 138.8 GB/s with 7.5e-5 and 1 moved page in 1,000 (14 further reads); 104.1 GB/s with 20 in 1,000 (150 further reads). Which pages are moved depends on their address only, so other start seeds give the same numbers. Share of uncorrectable words and slowest of 64 channels calculated by hand."
+  }
+ },
+ {
+  "id": "L2 remark on zero read times",
+  "title": "Short read times set to zero make results optimistic",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The remark has the meaning of the two settings the wrong way round. They are shorter read times for a page on a word line or in a block that is already open, and zero switches this shortcut off, so that every page costs the full read time. Zero is therefore the slowest setting, and the review's rates are cautious in this point. The rate above 192 GB/s comes from the way the link packs its data.",
+  "where": "tb/hbf_ch_model.sv:8-10, 97-104; tb/hbf/nand_model.sv:18-19, 168-176",
+  "test": "Run myself: tb/hbf_client, experts of M4, 3 us, link limited to 192 GB/s: 163.1 GB/s with both at zero, 192.0 GB/s with 250 ns for an open word line and 350 ns for an open block. For this I passed the two settings through tb/hbf_client/test_experts.py in my copy.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. In both flash models a zero in these two settings switches the shorter times off, and every page costs the full read time.",
+   "ran": "Read only: tb/hbf_ch_model.sv:8-10, 97-104, tb/hbf/nand_model.sv:18-19, 168-176 and lines 167 and 199 of the review."
+  }
+ },
+ {
+  "id": "L2 whole chain",
+  "title": "No bench of ours joins the whole chain",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The review joined expert units, HBM controller, both ends of the link and the real flash read path in one simulation, and all results were right. Neither its bench nor its result files are in the repository, and our own benches replace either the link or the flash side by a model. My joined run shows that reader, link and real read path of today's files work together without a wrong word, but it contained no HBM, no attention and no expert units. The complete base die with its real flash channels has never been built on the merged files. Our earlier answer 5.4, that attention, HBM controller and its buffer have never run together, is still true as well.",
+  "where": "docs/handover/die.md:22, 31; HANDOVER.md:68; tb/npu/tb_flash_end.sv:103 (flash side is a model); tb/hbf_client/hbf_side.sv:7-8 (link is a model); reviews/2026-12-25_own_roofline_review.md:74; docs/step_model.md:5",
+  "test": "Built and run myself: four read lanes of the compute die, both link ends, two adapters, a model of the PHY, the real read path with four decoders, 128 planes: 8 runs, 3,430,400 words compared, 0 wrong; also with 1 broken packet in 1,000 (212.1 GB/s, 55 replays, 73 checksum errors). git ls-files and git log find no tb_whole, l2_whole_channel.json or l5_9model_reconcile.json. The complete base die (whole NCH=2) I did not build.",
+  "fix": "Benches only, no circuit and no layout: offer tb/hbf/hbf_ch_real.sv as a second flash side in tb/npu/run.py (same module name and ports as the model; it builds in about 5 minutes) and store its runs; then python tb/hbf_die/run.py whole NCH=2; then add HBM controller and its buffer.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands, and the first step of the repair is as small as it says: tb/hbf/hbf_ch_real.sv has the same module name, the same parameters and the same ports as the simple model, so only the file list of tb/npu/run.py has to change. The third step (HBM controller, its buffer and attention) is a new bench, not a small addition; the answer should say so.",
+   "ran": "Compared names, parameters and ports of the two files with a script: no difference. Opened the places named: tb/npu/tb_flash_end.sv:103 uses the simple flash model, tb/hbf_client/hbf_side.sv:7-8 replaces the link by a rate, docs/handover/die.md:22 and 31 say that the die with everything real was never built. I did not repeat the first reader's joined run and did not build the whole die."
+  }
+ },
+ {
+  "id": "L5 power 945 W",
+  "title": "Package takes 945 W instead of the claimed 612 W",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The sum mixes two ways of running the package: its 240 W for flash reads are 0.94 TB/s per stack, the old heat limit, while its 118 W for the link are the full speed of all four stacks counted once for each stack, four times too much. For its 520 W of the compute dies I found no source; at that speed our units take 146 W, and 647 W only if every one of them worked in every cycle. We never gave 612 W for this package: the only total of that size in the reviewed commit belongs to a package with three flash stacks in a search table, where ours stood with 1,119 W. Today's model gives 511 W at the review's speed, 384 W at the speed that heat allows for hours and 1,427 W at full speed, each without the base dies.",
+  "where": "docs/npu_hbf_design.md:162-164, 188-196; model/explore.py:48-50, 113-118; results/explore.json",
+  "test": "Recalculated with my own lines from the layouts' power and the counted HBM commands. MiniMax M4, W at full speed / at the review's 0.94 / at 0.60 TB/s per stack: flash reads at 8 pJ/bit 732 / 236 / 152; link at 0.3 pJ/bit 28 / 9 / 6; HBM at rest 67 / 67 / 67; HBM traffic 330 / 46 / 24; expert units 66 / 46 / 43; attention units 165 / 100 / 89; wires on the compute dies 38 / 6 / 3; sum 1,427 / 511 / 384. Base dies, in no sum of ours: 114 / 51 / 41. DeepSeek-V4.1-Flash: 1,339 / 524 / 393. The review: 67.4 + 240 + 520 + 118 = 945.4, and 118 = 4 x 29.5 W. Old table (git show 7d29c18:results/explore.json): 612 W for 3 flash stacks, 4 us, 256 requests; 1,119 W for ours at 2 us.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The review's 240 W and 118 W belong to two different speeds, and 118 W is the link of all four stacks counted four times. 612 W is in no text of the reviewed commit and in exactly one row of its table, for a package with 3 flash stacks and 8 HBM4.",
+   "ran": "Recalculated the package with the project's own formula: M4 at full speed 732.5 + 27.5 + 397.6 + 66.0 + 164.7 + 38.2 = 1,427 W, at 0.94 TB/s per stack 512 W, for hours 384 W; DeepSeek-V4.1-Flash 1,339, 525 and 393 W. All units busy in every cycle: 322 + 325 = 647 W. 4 x 29.5 W = 118 W. Searched the reviewed commit for 612."
+  }
+ },
+ {
+  "id": "L5 HBM at rest",
+  "title": "Power of HBM at rest is missing",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "This was right for the commit that the review looked at. Since commit 3d981e5 the power of HBM at rest is counted, together with the attention units and the wires on the compute dies. The review's 67.4 W are also the value of our model: 8 stacks with 64 pseudo-channels of 131.7 mW each.",
+  "where": "model/explore.py:114; model/package_model.py:153; docs/npu_hbf_design.md:192",
+  "test": "Covered by answer 5.6; its number is still true, its named test does not protect it (next entry). Recalculated: 131.7 mW x 512 = 67.4 W. python3 model/package_model.py --check: power within 0.6 % in 16 runs.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands.",
+   "ran": "131.7 mW x 8 stacks x 64 pseudo-channels = 67.4 W; the term is in model/explore.py:114 and takes its value from model/package_model.py:153."
+  }
+ },
+ {
+  "id": "answer 5.6, its test",
+  "title": "The named test does not notice missing standby power",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Our answer names a check of the model as the proof that standby power is counted. That check prints how far the power is off, but only the times decide whether it passes: with the standby power set to zero it prints a difference of 29.2 % and still passes. The power sum of the whole package is compared with nothing at all. The answer also says that every power number now carries the words \"at least\", and no power number in our documents does.",
+  "where": "model/package_model.py:318-320, 341-344; model/explore.py:113-118; docs/npu_hbf_design.md:162-166, 196; reviews/2026-12-25_answers_to_pull_request_1.md:309",
+  "test": "Run myself: python3 model/package_model.py --check: passes, \"power within 0.6 % in 16 runs\". Planted, HBM at rest takes 0 W: \"power within 29.2 % in 16 runs\", exit code still 0.",
+  "fix": "One line in model/package_model.py: an error if the power is off by more than about 2 %. And the words \"at least\", with what is left out, in docs/parts/npu_hbf_design.in.md. No circuit, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands, and the gap is wider than the answer says: not only the power at rest may be missing. With the energy of writes, of reads or of block reads set to zero the check also only prints a larger difference and still passes.",
+   "ran": "model/package_model.py --check with one value planted as zero each time: at rest 29.2 %, writes 84.9 %, reads 86.6 %, block reads 88.3 % off; it ended without an error every time. Undone. Searched all texts for 'at least' in front of a power number: none."
+  }
+ },
+ {
+  "id": "L5 worst case 1,038 W",
+  "title": "Worst case exceeds a package limit of 1,000 W",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "The 1,000 W are the review's own number: neither our documents nor the HBF specification name a power limit for the package. Its 1,038 W stood in our old table for flash with 3 microseconds, before standby power and attention units were counted, and were not the worst value even there. The doubt behind it is right: today's model gives 1,427 W at full speed and up to 1,495 W with experts kept in HBM, and this sum lacks the four base dies, 93 to 114 W more, without a word about it. Heat allows full speed only for milliseconds; at the speed for hours the package takes about 420 W with MiniMax M4 and about 830 W with DeepSeek-V4.1-Flash, base dies included, which is below 1,000 W.",
+  "where": "docs/npu_hbf_design.md:162-166, 196-200, 341, 350; docs/heat.md:28; model/explore.py:113-118",
+  "test": "Calculated myself: base dies 4 x (5.4 W + 8.1 W per TB/s) = 114 W at full speed and 41 W at 0.60 TB/s per stack; of these, 21 and 9 W are our end of the link, which the sum already holds. M4 384 + 32 to 41 W; DeepSeek-V4.1-Flash with spare HBM filled with experts 799 + 29 to 38 W. Old table (git show 7d29c18:results/explore.json), 4 flash stacks and 8 HBM4: 1,038.1 W at 3 us, 1,119.1 W at 2 us. Searched our documents and the text of the specification for a power limit: none.",
+  "fix": "One term for the base dies in model/explore.py, one row in the power table and one sentence that no power limit is settled in docs/parts/npu_hbf_design.in.md. No circuit, no layout.",
+  "second": {
+   "stands": "partly",
+   "text": "The main statement stands: no document of ours and no line of the HBF specification names a power limit for the package, and the base dies are missing in our sum. But an answer about the worst case must name the worst case, and it does not. Our own table (results/explore.json) has larger values for the same package: 1,583 W with MiniMax M4, 192 requests of 114,000 tokens, 2 us, nothing kept in HBM; 1,516 W with 128 requests of 114,000 tokens and experts in HBM. The 1,495 W of the answer are only the largest value in the table of the design document. With the base dies it is about 1,680 W. For hours the largest value is 881 W (DeepSeek-V4.1-Flash, 64 requests of 294,000 tokens, experts in HBM), with the base dies about 910 to 920 W, not 830 W. That is still below 1,000 W, but much closer. In the old table, too, the worst was neither 1,038 nor 1,119 W but 1,300 W (M4, 256 requests, 2 us). Repair: as proposed, and the row in the document should name the largest of all calculated cases.",
+   "ran": "Recalculated with the project's formula: 1,427, 1,495, 384 and 799 W come out as in the answer; base dies 4 x (5.4 + 8.1 x TB/s) = 114 W at 2.86 and 41 W at 0.60 TB/s per stack, of which 21 and 9 W are our end of the link (model/heat.py:89-91). Sorted all rows of results/explore.json for 4 flash stacks and 8 HBM4 that fit, today and at 7d29c18. Searched our texts and the text of the specification for a power limit; the only hit there is a field of a PCI Express register."
+  }
+ },
+ {
+  "id": "L5 erases",
+  "title": "Read disturb forces 2,861 erases per second",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "The number is right for four stacks at full speed if a block may be read 1 million times; the base die is built for 500,000 reads, so it is 5,700 per second, and 1,170 at the speed that heat allows for hours. The cost in speed is calculated by now: 0.8 % with MiniMax M4 if the rewrites are placed into the pauses, which no circuit does yet. The cost in lifetime stands in our documents, 1.4 years for hours instead of the wanted 5. But they count 100,000 writes per block, while a register of the base die promises only 50,000. With that promise it is 0.7 years, and only the hand-over note and the rule file say so.",
+  "where": "README.md:48; REVIEW.md:124; docs/npu_hbf_design.md:29, 343; model/step/package.py:124-130; rtl/hbf/hbf_csr_pkg.sv:72 (500,000 reads); rtl/hbf/hbf_csr_regs.sv:20, 280 (50,000 writes); HANDOVER.md:112; rules/hbf.toml:308-314",
+  "test": "Calculated myself: 11.72 TB/s / 4,096 bytes / 1,000,000 = 2,861 per second, with 500,000 reads 5,723, at 0.60 TB/s per stack 1,172. As built a block is written again 70,500 times a year for hours: 1.42 years with 100,000 writes, 0.71 with 50,000; with blocks of 256 pages and 1 million reads 11.3 years. Run: python3 model/whole_step.py: 139.5 ms with rewrites, 138.3 without (0.8 %); with 114,400 tokens 138.4 and 135.0 (2.4 %), so answer 5.2 is confirmed there. Its sentence \"a stack needs 2,810 rewrites\" is wrong: that is all four stacks with 1 million reads; one stack as built needs 1,406. python3 model/whole_step.py --check: all tests hold, planted faults seen.",
+  "fix": "Settle one number of writes in rules/hbf.toml, or name both with their years in docs/parts/npu_hbf_design.in.md:187, README.md:48 and REVIEW.md:124; text only. The lifetime itself needs read counters for smaller parts of a block (docs/design/planes.md, point 6; planned for round two), which touches frozen files with finished layouts (hbf_blk and its parts, hbf_cmd).",
+  "second": {
+   "stands": "partly",
+   "text": "The numbers are right. What is missing is the case that exists today. The answer gives 0.8 % as the cost in speed 'if the rewrites are placed into the pauses, which no circuit does yet'. Our own model has a row for what happens if nobody places them: MiniMax M4 falls from 29.8 to 6.7 tokens per second and user, DeepSeek-V4.1-Flash from 98.1 to 26.2 (results/whole_step.json, rows 'nobody plans the writes, one channel'). The earlier answer 5.2 said this ('loses far more, 38 to 48 % even with the published block size'); the new text leaves it out, so a reader takes away 0.8 %. The base die only asks for a rewrite (docs/hbf_base_die.md:31); neither the base die nor the compute die decides when it is done. Our documents do not say this: docs/step_model.md:53 writes 'They go into the pauses of the reads' as if it were so, and README.md gives the speeds without this condition. At the speed for hours the same formula gives 3.2 instead of 6.5 tokens per second for M4. So 'wrong number' is the right severity, but the number that needs the correction first is the speed, not the life time: the headline speeds rest on a function that nothing has yet (planned as software of the control processor, docs/design/soc.md:329). Repair: name the condition and the second number in docs/step_model.md:53, README.md and docs/parts/npu_hbf_design.in.md, and put the planning of the rewrites on the list of missing circuits (HANDOVER.md). The two life times (100,000 or 50,000 writes) stand as described.",
+   "ran": "Calculated 11.72 TB/s / 4,096 / 1,000,000 = 2,861 per second, 5,723 with 500,000 reads, 1,172 for hours; 70,200 to 70,500 rewrites of a block per year for hours, 1.42 years with 100,000 and 0.71 with 50,000 writes. model/whole_step.py: M4 with 294,000 tokens 139.47 ms with and 138.33 ms without rewrites, with 114,400 tokens 138.36 and 135.00 ms. The case that nobody plans them, with the model's own function: 620.9 ms at full speed (stored row the same), 1,310 ms instead of 643 ms for hours. This is one channel by itself; if all channels wait for each other it is worse."
+  }
+ },
+ {
+  "id": "L5 QLC life",
+  "title": "Flash with four bits per cell lasts 0.53 years",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The design assumes flash with one bit per cell: the time to program a page comes from a published chip of that kind, and the 100,000 writes per block from a study of this very use. The review does not say with how many writes it counts; its 0.53 years are 1,000 writes, a usual value for four bits per cell, divided by its 1,892 rewrites a year. This rate fits no block of ours: it would need blocks of about 11 pages, while as built it is 344,000 a year at full speed and 70,500 for hours. Flash with four bits per cell would therefore be worn out after one to five days, so it cannot be used here at all. Our documents mention the kind of cell in passing, but never say as a condition that it must be one bit per cell.",
+  "where": "docs/npu_hbf_design.md:76, 344; README.md:56; docs/hbf_base_die.md:108-113; model/step/package.py:126, 130; ontology/objects.toml:105, 120",
+  "test": "Calculated myself: 1,000 / 1,892 = 0.53 years. Rewrites of a block per year as built: 344,000 at 2.93 TB/s per stack, 70,500 at 0.60; 1,000 writes then last 1.1 and 5.2 days. With 256 pages and 1 million reads 43,000 and 8,800. Searched all texts, models and rules of the repository: the word QLC stands only in the review. Sources of the design's values: arXiv 2607.10186 (program time, chip with 1 bit per cell) and 2611.36929 (writes per block, an assumption of its authors).",
+  "second": {
+   "stands": "partly",
+   "text": "State and numbers stand: with 1,000 writes per block the flash would last days. The last sentence is wrong. Our documents do say it as a condition: README.md:56 writes about the 1-bit mode with 'a wide gap between the two states. HBF has to be built that way', and docs/npu_hbf_design.md:344 demands 'Flash that is written with a wide gap between its two states'. Two states are one bit per cell. Right is only that the reason given there is the error rate, not the life of the flash, and that the words 'one bit per cell' do not stand beside the 100,000 writes. Better last sentence: our documents demand cells with two states because of the error rate, but do not say that the life of the flash needs them as well.",
+   "ran": "Calculated 1,000 / 1,892 = 0.53 years; 344,000 rewrites a year at 2.93 TB/s per stack and 70,500 at 0.60 as built, so 1,000 writes last 1.1 and 5.2 days; 1,892 a year would need blocks of about 11 pages. Opened every line named and searched the repository for QLC: only in the review."
+  }
+ },
+ {
+  "id": "L5 Qwen3.5 and Kimi K3",
+  "title": "Qwen3.5 and Kimi K3 do not fit the circuits",
+  "state": "not for this design",
+  "severity": "missing check",
+  "why": "This is right and stands in our documents. The circuits around the expert units have fields for 8 experts per token, 512 experts per layer and 128 per flash stack, and the circuit that chooses the experts always picks 4, which is what MiniMax M4 needs (4 of 384); Qwen3.5 picks 10, and Kimi K3 picks 16 of 896. Nothing stops somebody from choosing these models without noticing: our model of a whole step gives them 112 and 13 tokens per second without a warning, and its description even uses Kimi K3 as an example. In the circuit a setting that is too large would simply lose its upper bits.",
+  "where": "rtl/engine/eng_pkg.sv:7-11 (8 per token, 512 per layer, 128 per stack); rtl/engine/eng_lists.sv:24, 156; rtl/vec/router_top4.sv:1-3, 37 and rtl/vec/expert_lists.sv:30 (always 4); README.md:62; docs/npu_hbf_design.md:370-380; docs/step_model.md:80; model/step/models/minimax-m4.toml:17-18",
+  "test": "Run myself: python3 model/whole_step.py qwen3.5-397b ctx=32000: 112.1 tokens per second and user; kimi-k3 ctx=32000: 13.1; both without a warning, exit code 0. Counted over our 35 model files: 7 need more than 8 per token or more than 512 per layer (Kimi-K3, K3.1-Pro, LongCat-Flash, Nemotron-3-Ultra, Qwen3.5, Qwen3.8-2.4T, Qwen3.8-Flash-Next); only 5 use exactly 4 per token. The circuits: read only.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The answer names a missing check but proposes no repair, so the field is empty by mistake. The repair is one test in model/whole_step.py (or where it reads the model file): a warning when a model has more than 8 choices per token, more than 512 experts per layer or more than 128 per flash stack. Two additions for the text: wider fields alone would not be enough for Kimi K3, because its experts also use another function than the circuit has (docs/design/soc.md:359 marks it as not running, Qwen3.5 as 'needs wider fields'). And the 7 models of the answer do not contradict the 3 in docs/npu_hbf_design.md:378: that table counts only models that lack nothing but wider fields.",
+   "ran": "Ran model/whole_step.py: qwen3.5-397b 112.1 and kimi-k3 13.1 tokens per second and user with 32,000 tokens, no warning, no error. Counted the 35 model files: the same 7 with more than 8 choices or more than 512 experts; exactly 4 choices in 5 (gpt-oss-120b, MiniMax-M3, M3.1-Flash, M4, Mistral-Large-4). The circuits: read only (eng_pkg.sv:7-11, eng_lists.sv:24, router_top4.sv:1-3, 37)."
+  }
+ },
+ {
+  "id": "L5 cache",
+  "title": "Cache of 256 requests with 256K tokens does not fit",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The conclusion is right for MiniMax M4, but the number belongs to another case: 554 GB is the part of the attention cache that HBM cannot hold with 128 requests of 294,000 tokens. At the reviewed commit our model did leave this part out; since commit 3d981e5 it is counted in flash. With 256 requests of 262,144 tokens the whole cache takes 1,168 GB beside 1,527 GB of experts, 123 % of the four flash stacks. Today's model of a whole step limits the number of requests to what fits, 131 with 294,000 tokens and 147 with 262,144, and prints the limit; no document promises 256. The review's remark that all other models need even more is wrong for DeepSeek-V4.1-Flash, where 256 such requests fit.",
+  "where": "model/package_model.py:68, 97, 254; model/explore.py:125; model/whole_step.py:106; results/whole_step.json",
+  "test": "Covered by answer 5.1, still true except its last sentence: writing new cache blocks is counted by now (model/step/step.py:247). Calculated myself: 17,408 bytes x 294,000 x 128 = 655.1 GB, less 100.7 GB in HBM = 554.4 GB, the review's number; 17,408 x 262,144 x 256 = 1,168.2 GB; with 1,526.9 GB of experts 2,695.1 of 2,199.0 GB. Run: python3 model/whole_step.py minimax-m4 ctx=262144 requests=256: cut to 147 requests, limit set by flash; deepseek-v4.1-flash with the same setting: 256 requests stay.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. One addition to the question whether anything stops such a case: the whole-step model cuts the number of requests, but the simple model does not. Called with 256 requests of 294,000 tokens it gives 25.5 tokens per second without a word, although 2,837 GB would have to lie in 2,199 GB (model/package_model.py:246-256); only model/explore.py:125 marks such a package as not possible.",
+   "ran": "17,408 x 294,000 x 128 = 655.1 GB, less 100.7 GB in HBM; 17,408 x 262,144 x 256 = 1,168.2 GB, with the experts 2,695.1 of 2,199.0 GB. model/whole_step.py: M4 with 262,144 tokens and 256 requests is cut to 147, with 294,000 tokens the limit is 131; DeepSeek-V4.1-Flash keeps 256. The term came with commit 3d981e5. No text of ours promises 256 requests."
+  }
+ },
+ {
+  "id": "L5 steps per second",
+  "title": "Fewer decode steps per second than our headline",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The 8.1 steps per second for MiniMax M4 and 201.7 for gpt-oss-120b stand in a table that calls itself an upper limit, set by the flash alone. The review's values are no measurement of a step: they are its read rate less 3.5 % for rewrites, plus 1.6 milliseconds that are the same for every model. Our own model of a whole step already gives less, 7.2 steps per second for M4 with 2 microseconds and 6.6 with 3, and says that nobody has simulated a whole step. At the speed that heat allows for hours it is only 1.6.",
+  "where": "docs/npu_hbf_design.md:354, 366; model/open_models.py:6-9; docs/step_model.md:5, 10-12; results/whole_step.json",
+  "test": "Rebuilt from the review's own assumptions with a few lines: 8.4 and 6.6 for M4 (1,522 GB), 159.2 and 130.9 for gpt-oss-120b, all four exactly. python3 model/whole_step.py: M4 139.47 ms (7.2 per second), stored value at 3 us 150.53 ms (6.6), for hours 639.53 ms (1.6); gpt-oss-120b with 32,000 tokens 17.39 ms, 57.5 per second, limited by HBM.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The table with 8.1 and 201.7 calls itself an upper limit in the line above it (docs/npu_hbf_design.md:354). Together with L5 erases one sentence is needed here, too: the 7.2 and 6.6 steps per second of our own model rest on rewrites that somebody places into the pauses, which nothing does yet.",
+   "ran": "model/whole_step.py: M4 139.47 ms at 2 us (7.2 per second), 150.53 ms at 3 us (6.6), 639.53 ms for hours (1.6); gpt-oss-120b with 32,000 tokens 17.39 ms (57.5 per second), limited by HBM. The review's four values rebuilt from its report (lines 161, 162 and 197): 8.4, 6.6, 159.2 and 130.9 steps per second, all as the answer says."
+  }
+ },
+ {
+  "id": "NO-GO",
+  "title": "Not ready for a tape-out",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The verdict is right, and the repository does not claim otherwise: all layouts use research kits that no factory can make. Also missing are the physical interface of the link, the test port with self test, an address map for the number of planes that fits on a flash die, and the on-chip network and control processors of the compute die; with slow transistors a whole channel reaches only 538 MHz instead of 1 GHz. One reason of the review is out of date, that no requirement of the specification has a clean test: of the 326 single statements 202 have a test that passed on today's files, but only 4 of the 50 requirements are tested in full and 31 are open. The single circuit faults that the verdict lists are judged in the other parts of this check, not here.",
+  "where": "README.md:46-47, 66, 72, 119; REVIEW.md:132, 139; HANDOVER.md:25; docs/npu_hbf_design.md:332, 387, 411; docs/hbf_spec_coverage.md:5",
+  "test": "Read only, except the count: my own count over the table of docs/hbf_spec_coverage.md gives 4 tested, 7 with older tests, 31 open, 1 in part, 7 left out, and 202, 74, 9, 25 and 16 statements, as its headline says.",
+  "fix": "No small repair; the plans are docs/design/round2.md and docs/design/soc.md. Smallest step now, text only: one sentence at the top of README.md that this is a study with research kits and not ready for manufacture; today it stands in line 119.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. Three things for the text. (1) The counts 202, 4 and 31 are what the table says today; they are too low by the mistake that the entry NEW-TRACE-SUM describes. With it repaired they are 248, 10 and 31. If both entries are published together, this one has to say so. (2) Two missing parts belong in the list, because the chips cannot do their work without them: something that plans the rewrites of the flash (see L5 erases) and the sum of the results over the two compute dies (see L4-SOC). (3) The repair in one sentence at the top of README.md is right: the first lines of README.md (1 to 16) do not say that the layouts use kits for research; it stands in line 119, and a reader meets 'concept to GDS' in the title.",
+   "ran": "Opened the lines named and searched all texts for 'predictive', 'manufacture' and 'tape-out'. Own count of docs/hbf_spec_coverage.md: 4, 7, 31, 1 and 7 requirements; 202, 74, 9, 25 and 16 statements. With the planted repair 10, 1 and 31 requirements and 248 and 28 statements, undone. No layout was checked here."
+  }
+ }
+]

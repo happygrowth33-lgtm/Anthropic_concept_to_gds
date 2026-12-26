@@ -40,7 +40,7 @@ FREE = 1e6
 RESOURCES = ("flash", "hbm", "tiles", "vector", "experts", "bridge", "ports", "latency")
 # numbers of parts: what counts as more (a step may never get longer) and as less (never shorter)
 PARTS = dict(tiles=((72, 80, 96, 128), (56, 32)), hbm=((10, 12), (6, 4)), flash=((5, 6, 8), (3,)), lanes=((768,), (192,)), clock=((1.1,), (0.9, 0.739)), slots=((256,), (64,)),
-             planes=((192,), (96, 64)), units=((128,), (32,)), waves=((8,), (2, 1)), row=((8,), (2,)), link=((256,), (96,)), bridge=((472,), (118,)))
+             planes=((192,), (96, 64)), units=((128,), (32,)), waves=((8,), (2, 1)), row=((8,), (2,)), link=((256,), (96,)), bridge=((472,), (118,)), least=((), (18.9, 75.5)))
 
 
 def us(m, ctx, p, n=128):

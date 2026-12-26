@@ -1,12 +1,13 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 05:45 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**16 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 3 more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
+**17 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
-- **Five blocks come from another agent** (`npu_channel`, `mac_tile_fp4_core`, `hbm_ctrl_ram`, `router_unit`, `attn_tile`; commits a8b6a1c and 8df81cc, 26 December 2026, 02:32 and 02:47 UTC). Files and reports of `attn_tile` and `npu_channel` are in `gds/` and `results/layout_runs/`. The files were read once more here: the same shapes as in the reports, no signal touches a supply. The reports on their clock saw the reset wire alone, so the times between their blocks are not known. The other three stand here as reported: their runs are not in the repository, and nobody has repeated them yet. Their pictures show the places of their macros.
+- **Eleven blocks were brought to their stage by another agent** on 26 December 2026, 02:32 to 05:12 UTC (commits a8b6a1c, 8df81cc, 0c6bf9b, adeb909, 5c7ac70 and 6f5e069): `npu_channel`, `attn_tile`, `hbm_ctrl_ram`, `router_unit`, `mac_tile_fp4_core`, `npu_rd_lane`, `npu_hbm_end`, `npu_edge_a`, `hbf_mgt`, `eng_reduce`, `npu_disp`. Files and reports of `attn_tile` and `npu_channel` are in `gds/` and `results/layout_runs/`. The files were read once more here: the same shapes as in the reports, no signal touches a supply. The reports on their clock saw the reset wire alone, so the times between their blocks are not known. `hbm_ctrl_ram` and `router_unit` stand here as reported: their runs are not in the repository, nobody has repeated them, and their pictures show the places of their macros only. The other six have their reports in `results/layout_runs/` and their databases in the branch `layout-databases`.
+- **`hbf_mgt` and `npu_disp` were repaired after their routing**: 54 and 2 straps of their supply grids ended too early (rule V5.M5.EN.1 of the kit). They were made 12 nm longer in the finished layouts, no cell and no signal has moved, and every check was run again. Eight layouts that wait for their routing have the same fault in 1,211 places; [HANDOVER.md](../HANDOVER.md), section 4, step 3, names them and the command that cures it.
 - **Violations** are those of the stage that is named, counted by OpenROAD in the typical corner against the clock that the run aims at (900 to 1,000 ps in most cases), paths to the pins with their share for the neighbour included. Before the routing they are normal; the later steps repair most of them.
 - **Clock**: finished blocks: from the extracted wires, typical / slow corner. Others: estimate from the stage reached (≈, typical corner, register to register).
 
@@ -38,7 +39,7 @@ State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`hbf_wr_ctl`](img/layouts/hbf_wr_ctl.png) | write path, the host's half: commands, waiting pages, answers | **accepted** | 22,927 | 13 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1` |
 | [`hbf_dat`](img/layouts/hbf_dat.png) | write data, encoders and the arbiter at the flash dies | clock tree | 98,004 | 11 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4` |
 | [`hbf_blk`](img/layouts/hbf_blk.png) | tables of blocks: spares, wear, counters | **accepted** | 30,293 | 15 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3` |
-| [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | **accepted** | 31,568 | 1 | 1,204 / 795 | 0 routing violations | `hbf_mgt_asap7_900_cg_hard` |
+| [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | **accepted** | 31,568 | 1 | 1,204 / 795 | 0 routing violations | `hbf_mgt_asap7_900_cg_hard_e1` |
 | [`hbf_boot`](img/layouts/hbf_boot.png) | start-up, saved tables, orderly stop | clock tree | 40,379 |  | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard` |
 | [`hbf_cmd`](img/layouts/hbf_cmd.png) | the only one that talks to the flash dies | **accepted** | 15,546 |  | 1,826 / 1,188 | 0 routing violations | `hbf_cmd_asap7_900_cg` |
 | [`hbf_sbreg`](img/layouts/hbf_sbreg.png) | registers of a channel through the sideband of the link | **accepted** | 6,861 |  | 1,626 / 1,099 | 0 routing violations | `hbf_sbreg_asap7_900_cg` |
@@ -75,7 +76,7 @@ State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`npu_hbm_end`](img/layouts/npu_hbm_end.png) | end of the wires at the HBM port | clock tree | 26,389 | 24 | ≈ 1,426 | none | `npu_hbm_end_asap7_1000_cg` |
 | [`weight_stage_ctl`](img/layouts/weight_stage_ctl.png) | control of the ring in HBM | clock tree | 83,132 |  | ≈ 1,094 | 25 slow edges | `weight_stage_ctl_asap7_900_cg_hard` |
 | [`npu_mid_core`](img/layouts/npu_mid_core.png) | middle of the strip, between its two FP4 tiles | clock tree | 74,023 | 5 | ≈ 951 | set-up -144 ps in 342 paths; 288 slow edges; 1 load too large | `npu_mid_core_asap7_1000_cg` |
-| [`npu_disp`](img/layouts/npu_disp.png) | dispatcher and the lists of the layers, one per stack | routed | 27,891 | 7 | 1,139 / 779 | 0 routing violations | `npu_disp_asap7_1000_cg` |
+| [`npu_disp`](img/layouts/npu_disp.png) | dispatcher and the lists of the layers, one per stack | **accepted** | 27,891 | 7 | 1,139 / 779 | 0 routing violations | `npu_disp_asap7_1000_cg_e1` |
 | [`npu_edge_a`](img/layouts/npu_edge_a.png) | memories and wires at the weight edge of tile A | clock tree | 43,526 | 31 | ≈ 1,479 | set-up -118 ps in 14 paths | `npu_edge_a_asap7_1000_cg` |
 | [`npu_edge_b`](img/layouts/npu_edge_b.png) | memories and wires at the weight edge of tile B | clock tree | 51,320 | 36 | ≈ 1,047 | set-up -517 ps in 20 paths; 35 slow edges; 2 loads too large | `npu_edge_b_asap7_1000_cg` |
 | [`npu_act_seg`](img/layouts/npu_act_seg.png) | activations of eight rows, and a step of the wires along the strip | clock tree | 66,317 | 32 | ≈ 1,614 | 17 slow edges | `npu_act_seg_asap7_1000_cg` |
@@ -89,7 +90,7 @@ State of 26 December 2026, 03:03 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 |---|---|---|---|---|---|---|---|
 | [`pe_row_fp4`](img/layouts/pe_row_fp4.png) | one row: a weight times 32 tokens | clock tree | 38,151 |  | ≈ 1,230 | 116 slow edges; 1 load too large | `pe_row_fp4_asap7_800_cg_hard_v2` |
 | [`pe_group_fp4`](img/layouts/pe_group_fp4.png) | 32 rows with their wires | trial only |  |  |  | no result after its clock tree stored | `pe_group_fp4_asap7_1000_v2` |
-| [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | clock tree | 55,315 | 4 | ≈ 1,109 | macros, power grid and pins in place; cells not placed yet | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` |
+| [`mac_tile_fp4_core`](img/layouts/mac_tile_fp4_core.png) | tile: four lanes of 32 rows | clock tree | 55,315 | 4 | ≈ 1,109 | set-up -360 ps in 1,511 paths | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` |
 | [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | **accepted** | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |
 | [`eng_reduce`](img/layouts/eng_reduce.png) | sum over the experts of a token | **accepted** | 35,510 |  | 1,249 / 830 | 0 routing violations | `eng_reduce_asap7_900_cg_hard` |
 | [`router_top4`](img/layouts/router_top4.png) | which four experts a token goes to, with what weight | clock tree | 41,788 |  | ≈ 1,100 | none | `router_top4_asap7_900_cg_hard` |

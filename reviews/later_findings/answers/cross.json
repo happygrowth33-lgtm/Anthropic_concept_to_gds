@@ -1,0 +1,322 @@
+[
+ {
+  "id": "RDC-1",
+  "title": "Channel's shutdown signal reaches the adapter without isolation",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "At the reviewed commit the shutdown bit of the flash channel went straight into the link-error input of the die-to-die adapter. It could do no harm even then, because every reset of the channel resets the adapter too, so nobody was awake to read the moving bit. Today the bit passes the channel's isolation gate, which holds it at 0 from 16 reference clocks before the reset on, and then a register, so it stands still when the reset comes. Our earlier answer 2.9d, point 1, says the same and is still right.",
+  "where": "rtl/hbf/hbf_base_die_ch.sv:162 (into the adapter), :280-291 (gate and register); rtl/hbf/hbf_rst.sv:117 and :175-182 (a reset of the channel takes link and adapter along)",
+  "test": "Run on today's files: PLANT=0 python3 tb/hbf_die/cdc.py (follows every signal between two clocks or resets of the base die): 4,121 flip-flops, 292 kinds of crossings, 0 without a method. Old line planted into a copy (scripts/holes.py): 0 reports, because the adapter never outlives the channel. So no test would fail if the raw bit came back; it would be as harmless as before. python3 tb/hbf_die/run.py rst NCH=3: 9 of 9 passed, assertions on the order of the resets (hbf_rst.sv:222-226) active.",
+  "second": {
+   "stands": "yes",
+   "text": "The lines are right and the state is right. Two things to add. (1) The reason given is not the whole one. Every part has a reset synchroniser of its own, so the adapter can wake one link clock before the flash channel. In that cycle a shutdown bit that is not 0 would ask the adapter for a link error. The bit is 0 then: at the reviewed commit it came straight from a register with a reset; today it passes one register without a reset on its way (rtl/hbf/hbf_channel.sv:307), and that one is filled with 0 before the three clock edges that end a reset are over. (2) So the gate of today is not only decoration, and the stored checks are blind to it: neither the static check nor a stored test fails without it; only random values on the outputs of a channel in reset show it.",
+   "ran": "PLANT=0 cdc.py on today's files: 4,121 flip-flops, 292 kinds, 0 without a method. Old line planted: 0 reports. Harder run than theirs: function tests of the die (2 channels, real adapter), every output of a part in reset random, switch for the old line: today's lines 23 of 23 pass; with the raw shutdown bit 8 of 23 fail (link error, link does not come up); the raw bit without the random values fails nothing."
+  }
+ },
+ {
+  "id": "RDC-2",
+  "title": "Link status isolated with the adapter's bit, not its own",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "At the reviewed commit the status of the link (ready, down, error) went to the registers for software through a gate that opened and closed with the adapter, not with the link. The case that the review fears, a link in reset beside a working adapter, cannot happen: the adapter is always reset together with the link. Today the three bits pass a gate with the link's own connected bit first and the adapter's gate after that. Our earlier answer 2.9d, point 2, is still right.",
+  "where": "rtl/hbf/hbf_base_die_ch.sv:211 (own gate), :215-216 and :225 (use), :313-315 (second gate); rtl/hbf/hbf_rst.sv:117, :225",
+  "test": "Run: tb/hbf_die/cdc.py on today's files 0 without a method. Old form planted: 0 reports, harmless. The three bits without any gate planted: 20 reports. Function test of the die with random values on all outputs of a part in reset and this gate held open: assertion a_gate (hbf_base_die_ch.sv:367) fails, so a missing gate would be seen.",
+  "second": {
+   "stands": "yes",
+   "text": "Right: the bits of the link pass a gate with the link's own connected bit (hbf_base_die_ch.sv:211) and then the adapter's gate (:313-315). One sentence promises more than was shown: that a missing gate would be seen by the function test holds only for the first gate. Held open, the second one passes all 23 tests, with random values in every reset as well; only the static check reports it.",
+   "ran": "Old form of the line switched on in the function tests with random values on all outputs of a part in reset: 23 of 23 pass, so it was harmless. Link status brought into the status word without any gate: 4 reports of cdc.py in my own planting. The remark on the second gate comes from their own log (runs2.log), read, not repeated."
+  }
+ },
+ {
+  "id": "NEW-RDC-3",
+  "title": "Closed-gate signal leaves the channel's reset area without isolation",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The signal says that the gate between link and flash channel is shut and nothing is under way any more; the reset control waits for it. At the reviewed commit the same line of code already combined it with the channel's own connected bit, and this bit falls 16 reference clocks before the channel is reset, so the signal stood still at the reset. The finding overlooks this AND. Today the signal passes the isolation module like all others.",
+  "where": "rtl/hbf/hbf_base_die_ch.sv:280-282 (gate), :298 (use); rtl/hbf/hbf_rst.sv:162-182 (first cut off, then reset); old: git show 7d29c18:rtl/hbf/hbf_base_die_ch.sv, line 257",
+  "test": "Run (scripts/holes.py, copies of today's files judged by tb/hbf_die/cdc.py): signal without any gate: 1 report; old form with the plain AND: also 1 report, because our own rule asks for the module, although the logic is the same. So a return would be noticed. Today's files: 0 reports.",
+  "second": {
+   "stands": "yes",
+   "text": "Right. At the reviewed commit line 257 reads k_quiet <= l_ch && gate == G_SHUT && !l_link, so the signal is ANDed with the channel's own connected bit, which falls 16 reference clocks before the reset (hbf_rst.sv:162-182). Today the isolation module does the same (hbf_base_die_ch.sv:280-282, :298).",
+   "ran": "Read both versions; today's files in cdc.py: 0 without a method; function tests with random values on all outputs of the channel in reset: 23 of 23."
+  }
+ },
+ {
+  "id": "NEW-RDC-4 (handshake)",
+  "title": "Handshake between link and channel gated only by an AND",
+  "state": "no fault",
+  "severity": "none",
+  "why": "Both directions of the handshake between link and flash channel are shut by the same gate, then and now. The plain AND stands only in the direction from the channel to the link. A reset of the channel always resets the link too, so the link can never be awake while the channel goes into reset, and this direction needs no isolation. The other direction, from the link that can be reset alone to the channel that lives on, goes through isolation modules. Since the review the gate is a register at every port, no longer a decoded state.",
+  "where": "rtl/hbf/hbf_base_die_ch.sv:223-234, assertions :367-368; rtl/hbf/hbf_rst.sv:117, :225",
+  "test": "Run (a bench of this check, not in the repository, function tests of the die with 2 channels and the real adapter; every output of a part takes random values, valid bits included, as long as the part is in reset): 23 of 23 pass; 7 of them with 3 more seeds: 21 of 21. One gate held open at a time: reads fail with data that nobody waits for, writes with the last beat at the wrong place, link status at the assertion of line 367.",
+  "second": {
+   "stands": "yes",
+   "text": "Right. The direction from link to channel goes through hbf_sync_iso at every port (hbf_base_die_ch.sv:223-233); the other direction needs none, because every reset of the channel includes link and adapter (hbf_rst.sv:117, asserted at :225).",
+   "ran": "Function tests of the die, 2 channels, all outputs of parts in reset random, valid bits included: 23 of 23. Read ready of the link planted straight into the channel: cdc.py reports it (1)."
+  }
+ },
+ {
+  "id": "NEW-RDC-4 (payload)",
+  "title": "More than 600 payload bits cross without isolation",
+  "state": "no fault",
+  "severity": "none",
+  "why": "It is true that addresses, data and identifiers between link and flash channel have no isolation, then and now. They need none: the receiver looks at them only in a cycle in which their valid bit is 1, and every valid bit passes the gate, which is shut before the reset comes. Only the header of the old file was imprecise, it did not name this exception; today it does.",
+  "where": "rtl/hbf/hbf_base_die_ch.sv:8-9 (rule), :230-231 (valid bits gated); payload is taken only with its valid bit: rtl/hbf/hbf_route.sv:263-264, :351-358, :366, :393 and rtl/link/hbf_link_rx.sv:72-76",
+  "test": "Run (scripts/pay.py on netlists of both receivers): hbf_route reads 2,588 and hbf_link_rx 2,048 payload bits; with the valid bits at 0 no cell and no output reads any of them. The function tests with random values during every reset, these bits included: 23 of 23 pass. The exception is a table in tb/hbf_die/cdc.py:50-56; that tool believes it and does not prove it.",
+  "second": {
+   "stands": "yes",
+   "text": "Right. I looked for a place that reads address, data or identifier without its valid bit and found none (hbf_route.sv:263-264, 351-358, 366, 393; hbf_link_rx.sv:72-76). The last sentence of their test is important and should stay: the static check only believes its table of exceptions (cdc.py:50-56); a new reader of these bits without a valid bit would not be reported.",
+   "ran": "Read the named lines; random values on these bits during every reset in the function tests: 23 of 23 pass. The two bit counts (2,588 and 2,048) were not repeated."
+  }
+ },
+ {
+  "id": "NEW-RDC-5",
+  "title": "Link's outputs to the adapter have no isolation",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The outputs of the link run into the adapter without a gate, then and now. Every kind of reset that takes the link takes the adapter as well, so the adapter is never awake while the link is in reset, and an assertion watches this. When both come out of their reset, the adapter sees fixed values, because the control lines of the link are registers with the reset value 0.",
+  "where": "rtl/hbf/hbf_rst.sv:117 (reset of the link includes the adapter), :175-182, :225 (assertion); rtl/hbf/hbf_base_die_ch.sv:191-202; reset values: third_party/tt-oca-harness-aou/RTL/AOU_FDI_BRINGUP_CTRL.sv:201-207, AOU_TX_FDI_IF.sv:108-122",
+  "test": "Run: python3 tb/hbf_die/run.py rst NCH=3: 9 of 9 with the assertion active. Function tests with random values on all eight control lines from link to adapter during the first six cycles of every reset (a bench of this check, not in the repository): 7 tests, 4 seeds, 28 of 28 pass. Random values during the whole reset, which the real link cannot produce, end in a link error, so the tests do look at these lines.",
+  "second": {
+   "stands": "partly",
+   "text": "No fault, that stands. The reason in the last sentence is not exact: the control lines of the link are not all registers with reset value 0. Only the acknowledge of a stall is one (AOU_TX_FDI_IF.sv:108-116). Valid and ready are plain logic behind it (:119-120), and the state request is decoded from the state register (AOU_FDI_BRINGUP_CTRL.sv:201-207, 422-438). They are 0 at the end of the reset because the state register starts at reset and the adapter's state reaches the link through a gate that is still shut then (rtl/hbf/hbf_base_die_fdi.sv:50-52). Better wording: at the end of a reset all eight lines are 0, because the registers behind them start at 0 and the adapter's state is still held at 0 by its gate.",
+   "ran": "Read the four files. Function tests with random values on the outputs of link and adapter in reset: 23 of 23 pass on today's lines."
+  }
+ },
+ {
+  "id": "NEW-RDC-6",
+  "title": "Channel's interrupt line is not isolated",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The interrupt of the flash channel goes to the sideband registers, which live on when the channel is reset. Its gate stands at the receiver, in another file, and it stood there at the reviewed commit as well. The finding looked only at the file in which the line begins.",
+  "where": "rtl/hbf/hbf_sbreg.sv:79-80 (the same at 7d29c18)",
+  "test": "Run: git show 7d29c18:rtl/hbf/hbf_sbreg.sv, lines 79-80: the same gate. Line without the gate planted into a copy: tb/hbf_die/cdc.py reports it. Finished netlist of the laid out hbf_sbreg (scripts/gates.py): with the connected bit at 1, 39 register inputs follow interrupt and answers of the channel, with the bit at 0 none. Gate held open with random values in the reset: test_power_up fails.",
+  "second": {
+   "stands": "yes",
+   "text": "Right: the gate stands at the receiver, rtl/hbf/hbf_sbreg.sv:79-80, with the same text at the reviewed commit.",
+   "ran": "Compared both versions. Own check of the finished netlist of hbf_sbreg with a truth table per cell: with the connected bit at 1, 39 inputs of registers and clock gates follow interrupt and answers of the channel, with the bit at 0 none."
+  }
+ },
+ {
+  "id": "L6 crossings, 9 of 9",
+  "title": "Nine of nine clock and reset crossings are violations",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The file with the list of the nine is not in the repository; by content and number they should be finding 2.8, the four points of 2.9d and the four new ones. Behind two of these stood real faults, which are repaired: a second reset request could cause a second reset, and two events of the link could be reported falsely. The other seven could do no harm even at the reviewed commit. Since then a static check follows every signal between two clocks or two resets of the base die and finds none without a method; it covers neither the PHY nor the compute die (see the entry on the compute die's end).",
+  "where": "tb/hbf_die/cdc.py, rule crossings_with_a_method (rules/hbf.toml:2336-2345); repairs: rtl/hbf/hbf_rst.sv:133-147 and :159-161, rtl/hbf/hbf_base_die_ch.sv:332-341",
+  "test": "Run: PLANT=0 python3 tb/hbf_die/cdc.py: 4,121 flip-flops, 292 kinds of crossings, 0 without a method. Seven faults planted (two from the tool's own list): 5 found, the 2 it does not report are the harmless old forms of RDC-1 and RDC-2. rst NCH=3: 9 of 9, among them test_rst_twice and test_rst_pairs for the second request. The 21 planted faults of the tool itself were not repeated (stored result: 21 of 21).",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The guess which nine are meant is marked as a guess, which is right, because the list itself is not in the repository. My own planted faults confirm that the static check is not blind: all five that open a real hole are reported, and the two old forms and one signal that stays inside one reset area are not.",
+   "ran": "cdc.py today: 4,121 flip-flops, 292 kinds, 0 without a method. Eight own plants: raw shutdown bit 0 reports, old link gate 0, link status without a gate 4, adapter state straight into the events 3, reset request of the channel straight into its register 1, link status straight into the gate 1, read ready straight into the channel 1, shutdown into a place of the same reset area 0 (right). The 21 plants of the tool were not repeated."
+  }
+ },
+ {
+  "id": "own: stored crossing result",
+  "title": "Stored result of the crossing check is older than circuit",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The stored result lists 289 kinds of crossings, today's files have 292. The three new ones, from the sideband registers into the always-on part, have a proper method, so the conclusion still holds. But the result does not say on which files it was measured, so nobody notices when it gets old. Our rule matrix already says this about it.",
+  "where": "results/hbf_die_cdc.json; tb/hbf_die/cdc.py:396-406 (writes no check sum of its sources); rules/matrix.md:660",
+  "test": "Run: PLANT=0 python3 tb/hbf_die/cdc.py on today's files, list compared with the stored one: none of the 289 missing, new are the ways into kept, lived and rq_rdata of the always-on part.",
+  "fix": "Run the check once more with its planted faults (about ten minutes) and let it write the check sums of its sources as the other benches do. Test program only; no circuit, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands, severity and repair too. One wording: the three new crossings do not start in the registers that software reaches over the sideband. They start in registers that the reset pin RESETSB_n clears and end in three registers of the always-on part (kept, lived, rq_rdata) that only power-on clears; clock is the same slow one.",
+   "ran": "cdc.py on today's files, list compared with results/hbf_die_cdc.json: 289 stored, 292 today, none gone, the same three new ones. cdc.py:396-406 writes no check sum; rules/matrix.md:660 says so."
+  }
+ },
+ {
+  "id": "own: read lanes after a lost link",
+  "title": "Read lanes wait for ever after a lost link",
+  "state": "open",
+  "severity": "dead",
+  "why": "When the link of a channel is lost, software resets link and adapter at both ends and brings them up again. Pages that the read lanes of the compute die had ordered are lost with the link, but the lanes are not part of this reset: they go on waiting for these pages and finish neither the old nor any new order. The lane's own time limit of 134 ms does not help, because it runs only for pages that the base die has refused for the moment, not for pages without any answer. Our notes demand that the lanes are reset together with the link, yet there is only one reset for the whole flash end. With idle lanes the recovery works, and a reset of the whole flash end brings the lanes back.",
+  "where": "rtl/npu/npu_flash_end.sv:98-99 (lanes hang on the reset of the whole flash end), rtl/link/npu_link_csr.sv:64-75 (software resets only link and adapter), rtl/hbf_rd_lane_ctl.sv:310, :317-331 (time limit counts only while pages wait for later); demand: docs/notes/notes_hbf_die.md:35-38",
+  "test": "Own tests on the bench of the flash end (lost_link/test_lost.py and test_all.py; the link is lost and brought up as in the stored test base_die_goes_away). Idle lanes: passed. 40 pages per lane ordered: 4,096 of 10,240 words came, then none in 100,000 cycles with the link up again; a new order for 1,024 words: 0 words in 50,000 cycles. The same with the time limit cut to 1,024 cycles in a copy: the same numbers, still standing. After a reset of the whole flash end: 1,024 of 1,024 words. The stored tests lose the link with idle lanes only (tb/npu/test_flash_end.py:202-218).",
+  "fix": "Give the read lanes a reset that software can use together with that of the link; the control above then has to order the lost pages again. Better: every page under way ends as lost when the link goes down, so that all counts come out even. Files rtl/npu/npu_flash_end.sv, rtl/link/npu_link_csr.sv, for the better way rtl/hbf_rd_lane_ctl.sv: none frozen, none in a finished layout. Add the test to tb/npu.",
+  "second": {
+   "stands": "partly",
+   "text": "The fault stands, repeated with my own test. The first repair does not. A reset of the read lanes alone breaks the strip below: the lanes then count all places of the store below as free, while up to 64 words per lane still lie there and wait for their partners from the other lanes (rtl/npu/npu_edge_a.sv, four stores that give a row of 2,048 bits only when all four have a word), and the staging behind it gives every word its place by counting. So words of the new order would overwrite old ones or be taken for the rest of the old order. Right are only the second way of the answer (every page under way ends as lost and its words are still delivered, marked) or a reset of the lanes together with the whole strip. The latter exists today: the reset of the flash end comes from the strip (rtl/npu/npu_channel.sv:107, npu_spine.sv), so today a lost link with reads under way costs a reset of the whole strip with everything that is under way in it. The text should say this instead of 'a reset of the whole flash end brings the lanes back'. Size of the repair: not one line; the lane has to end all open pages itself, in rtl/hbf_rd_lane_ctl.sv.",
+   "ran": "Bench tb/npu with switchable copies of npu_flash_end. Today's circuits: 10,240 words ordered, link lost, both ends brought up again: 4,032 words came, fill of the four stores 64/0/64/64, nothing more in 20,000 cycles, new order for 1,024 words: 0 words in 30,000 cycles. With the lanes reset together with the link: the bench stops at its assertion 'more words than places' (tb/npu/tb_flash_end.sv:145) in the new order."
+  }
+ },
+ {
+  "id": "own: crossings at the compute die",
+  "title": "Compute die's end of the link: crossings ungated and unchecked",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The scan of the review and our own check look only at the base die. On the compute die software can reset link and adapter while the read lanes and the register chain live on. There nine control lines (four read valids, four address readies, one register answer) and the register data run from the link's reset area into living registers without a gate; only status and counters are gated. The link runs empty in the 15 cycles before its reset, so with idle lanes nothing moves and no harm was seen. With reads under way a line can change right at the reset, on a path that timing analysis leaves out by default.",
+  "where": "rtl/npu/npu_flash_end.sv:98-99, rtl/link/npu_link_host.sv:84-101, rtl/link/npu_link_csr.sv:64-75; tb/hbf_die/cdc.py reads hbf_base_die only",
+  "test": "Run (scripts/npu_end.py on a netlist of npu_flash_end: 2,221 registers of 40,786 bits, 15,463 bits in the link's reset): without a gate are r_valid and ar_ready of four ports, csr_ready and csr_rdata; link status, counters and error cause are gated. Link lost with idle lanes: reads go on afterwards (own test, passed).",
+  "fix": "Gate the nine lines with the connected bit that is already there (adp_on), or reset the lanes together with the link (entry above), and let the checker read npu_flash_end as well. Files rtl/npu/npu_flash_end.sv or rtl/link/npu_link_host.sv, tb/hbf_die/cdc.py: not frozen; both layouts are only at the clock tree.",
+  "second": {
+   "stands": "partly",
+   "text": "The finding stands: nine control lines and the register data are not gated, and nothing checks this side. The repair named first is wrong. The connected bit adp_on (rtl/link/npu_link_csr.sv:72) falls also when software resets only the adapter, and then the link lives on. With r_valid and ar_ready shut by this bit, words that the link still delivers are lost and a request that the link has taken is taken a second time, because ar_valid is not shut. The stored tests do not notice it, because they reset the adapter with idle lanes only. Right would be a connected bit of the link's own (step at its end and run_l, without run_a) that shuts valid and ready in both directions at each port, as the base die does it (rtl/hbf/hbf_base_die_ch.sv:223-233). The second repair, a reset of the lanes with the link, fails as well, see the entry on the read lanes. The third part, letting the checker read npu_flash_end, is right.",
+   "ran": "Bench tb/npu, copy with r_valid and ar_ready gated by adp_on behind a switch. Order for 1,024 words while only the adapter is cut off, then connected again, then an order for 5,120 words: today's circuits deliver 5,120, none wrong; with the gate 4,096, and the rest does not come in 60,000 cycles. The six stored tests pass with the gate."
+  }
+ },
+ {
+  "id": "own: isolation gates in the netlists",
+  "title": "Nothing checks the isolation gates in the finished netlists",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The isolation gates are plain ANDs. Synthesis may merge them with other logic, and then a changing input could pass as a short pulse; nothing in the flow keeps the gates or looks for them afterwards. In the two finished blocks that contain such gates they work: with the connected bit at 0 no register input and no output follows the other side. The strip of a channel, which holds most of them, has no finished netlist yet.",
+  "where": "rtl/hbf/hbf_sync_iso.sv:4-5 (calls them the isolation cells of the layout), :14; flow/hbf_base_die_ch.mk:7 (keeps only the copies of reset and gate register)",
+  "test": "Run (scripts/gates.py, finished netlists with one truth table per cell, the far side unknown): hbf_sbreg 39 register inputs follow with the bit at 1, 0 with the bit at 0; hbf_base_die_fdi 12 inputs and 12 outputs against 0 and 0. The proof that netlist and RTL are equal does not cover this: it compares settled values, not pulses.",
+  "fix": "Run this check on every finished netlist as one more step of the acceptance (flow/judge.py); no circuit and no layout changes. An attribute that keeps the module would act at the source, but would change the netlists of accepted blocks.",
+  "second": {
+   "stands": "partly",
+   "text": "The gap in the flow stands, and the repair is right. The count is not: three finished blocks contain such gates, not two. hbf_sbreg_host, the register block of the compute die, was accepted too, and hbf_sbreg has a second kind of gate, in the multiplexer that shares the sideband words with the adapter (rtl/hbf/hbf_sbreg_mux.sv:66). Their script looks at the gate towards the channel only. I checked the rest: all of these gates work. For the step in the acceptance: the bit that shuts a gate can be a register inside the block, as in the multiplexer, so the step needs a list of gates per block and not only of pins.",
+   "ran": "Finished netlists from the repository, one truth table per cell: hbf_sbreg, gate of the multiplexer: open 45 inputs of registers and clock gates move with the adapter's two lines, shut 0; hbf_sbreg_host the same, 45 and 0; hbf_sbreg, gate of the channel 39 and 0; hbf_base_die_fdi 12 inputs and 12 outputs against 0 and 0. Read: flow/judge.py has no such step, flow/hbf_base_die_ch.mk:7 keeps hbf_rst_way and hbf_way_open only."
+  }
+ },
+ {
+  "id": "L6 constraints",
+  "title": "Constraint files hold no clock uncertainty and no derate",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Right for the reviewed commit (4 files, neither) and in the main still true: of today's 49 constraint files two set an uncertainty, for hold at the clock pins of hard macros only, and none a derate. Reserves exist in another form: 11 of the 14 accepted blocks were laid out for 900 ps and are checked at 1,000 ps, and hold is repaired with 20 to 50 ps to spare. The sign-off also times every block a second time with 5 % spread on the chip and 25 ps (set-up) and 10 ps (hold) of uncertainty, but this is only reported. The acceptance asks for a slack of 0 without margin, and with the margins 8 of the 14 miss hold in the fast corner.",
+  "where": "flow/hbf_base_die_ch.sdc:71-72, flow/hbf_wr_ctl.sdc:4 (the two files); flow/signoff.tcl:139-153 (second set); flow/judge.py:43-48 (what counts), :106 (what is only printed); flow/config.mk:73-78 (reserves while building); docs/handover/sign.md:82",
+  "test": "The same answer holds for the \"SDC margin gap\" in section 1 of the layout audit. Run: ls and grep over flow/*.sdc: 49 files, set_clock_uncertainty in 2, set_timing_derate in 0 (only in flow/signoff.tcl); at 7d29c18 4 files, 0 and 0; lay/flow in 50a63f3 is only a link to flow. Stored sign-off (results/layout.json) evaluated again (scripts/slacks.py): second set, hold in the fast corner negative in 8 of 14, set-up in the typical corner in 2 of 14 (hbf_ecc_dec 960 MHz, hbf_blk 999 MHz). No layout tool was run.",
+  "fix": "Decide on the margins (the kit gives none) and make the second set a condition in flow/judge.py, at least for hold. Then 8 finished layouts need more hold cells (lay.py eco, as already done for hbf_die_aon and hbf_wr_ctl) and hbf_ecc_dec a faster layout. No RTL; these finished layouts change.",
+  "second": {
+   "stands": "partly",
+   "text": "The state, the counts and the lines are right. Two numbers need a word more. (1) 'Set-up in the typical corner in 2 of 14' is true between registers only; with the pins it is 4 of 14 (also hbf_rd_port by 33 ps and hbf_rd_dir by 165 ps, the latter against its own strict budgets). (2) With the second set hold fails not only in the fast corner: in the typical corner in five blocks (hbf_blk 27 ps, hbf_wr_ctl 14 ps, three by 1 ps or less) and in the slow corner in hbf_blk (15 ps). So hold cells cannot be chosen for the fast corner alone. The repair also has to name hbf_blk for set-up (1 ps short).",
+   "ran": "Counted again: 49 files, uncertainty in 2, derate in 0; 4, 0, 0 at the reviewed commit; 11 of 14 blocks built for 900 ps. Slacks of the second set recomputed from results/layout.json: hold in the fast corner negative in 8 (hbf_blk -28.3 ps the worst), as they say."
+  }
+ },
+ {
+  "id": "Layout audit 4",
+  "title": "What 5 % spread and 40/20 ps uncertainty cost",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The review timed its two layouts with these margins: the encoder lost hold in the fast corner, the read lane kept 2 ps in the typical one. For the 14 blocks accepted today, 40 ps of set-up uncertainty alone, in the typical corner at 1 GHz, leave 13 passing between registers (the decoder misses by 2.8 ps) and 12 with the pins included (the read port misses there by 24 ps). All margins of the review together would fail set-up in 4 and hold in the fast corner in 10 of the 14. Hold slack below 20 ps have 1 block in the typical corner, none in the slow and 8 in the fast corner.",
+  "where": "results/layout.json (rows of the 14 runs accepted in flow/plan/judged.md); flow/signoff.tcl:139-153; flow/judge.py:43-48",
+  "test": "Calculated from the stored slacks (scripts/slacks.py), no layout timed again. 40 ps alone, typical corner: hbf_ecc_dec 37.2 to -2.8 ps, hbf_rd_port 15.9 to -24.1 ps at its output pins; hbf_rd_dir misses its own budgets at the pins by 109 ps already today and passes with the usual 200 ps for the neighbour (218.7 ps). Hold below 20 ps, typical: hbf_blk 13.2; fast: hbf_blk 2.6, hbf_wr_ctl 6.8, hbf_die_aon 7.1, hbf_ecc_dec 7.1, swiglu_lane 10.7, hbf_wr_dir 13.1, hbf_rd_port 14.0, hbf_cmd 15.9. All margins (our second set less 15 and 10 ps): set-up hbf_ecc_dec -57.1, hbf_blk -16.1, fp8_row_core -13.1, hbf_rd_port -0.6; hold negative in 10 (fast, worst hbf_blk -38.3), 8 (typical), 2 (slow).",
+  "fix": "As for the constraints: decide on the margins, then add hold cells to finished layouts; hbf_ecc_dec needs a faster layout. No RTL.",
+  "second": {
+   "stands": "yes",
+   "text": "Every number recomputed and right: 13 pass between registers and 12 with the pins at 40 ps, decoder -2.8 ps, read port -24.1 ps; with all margins set-up fails in 4 and hold in 10 (fast), 8 (typical), 2 (slow); hold below 20 ps in 1, 0 and 8 blocks. It is arithmetic on stored slacks, not a new timing run, and the answer says so.",
+   "ran": "Own evaluation of results/layout.json for the 14 accepted runs; no layout timed again."
+  }
+ },
+ {
+  "id": "L6 timing (FP8 row)",
+  "title": "FP8 row misses set-up and hold",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The old layout missed its 860 ps in the typical corner by 26.7 ps and had -21.0 ps of hold slack in the slow corner, the latter only at an input pin (between registers +49.5 ps). It has been replaced by a finished and accepted layout of the row that is checked at 1,000 ps: 82.4 ps of set-up slack in the typical corner, and hold is met between registers in all three corners. The slow corner stays where it was, 720 MHz; this part is in the next entry. Our earlier answer 6.2, point 1, is still right.",
+  "where": "results/layout.json and results/layout_runs/fp8_row_core_asap7_900_cg_hard (signoff_TT/SS/FF.txt); flow/judge.py:43-48; the old layout is still in gds/ and called old in gds/README.md",
+  "test": "Read only: stored sign-off: set-up +82.4 ps typical (1,090 MHz), hold +35.2 / +54.5 / +22.2 ps typical, slow, fast. flow/judge.py refuses a run in which one of these is negative. Sources of the layout compared with today's files by check sum: equal.",
+  "second": {
+   "stands": "yes",
+   "text": "Right: accepted layout fp8_row_core, +82.4 ps at 1,000 ps in the typical corner (1,090 MHz), 720 MHz in the slow corner, hold +35.2, +54.5 and +22.2 ps between registers. The three source files are the same as today.",
+   "ran": "Read the stored sign-off and compared the check sums of its sources with today's files; no layout tool run."
+  }
+ },
+ {
+  "id": "L6 timing (slow corner, FP4 rows)",
+  "title": "Slow corner below 1 GHz, FP4 rows without new sign-off",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The aim of this project is 1 GHz in the typical corner; the slow corner is measured and reported. There 9 of the 14 accepted blocks miss 1 GHz and reach 690 to 870 MHz, and one of our own rules names the slow corner as a goal and shows it as not met. The new layout of the FP4 row has got as far as the clock tree, and for the group of 32 rows no result of a new layout is stored. So the 730 MHz of the old row and the missing sign-off of the old group still stand.",
+  "where": "results/layout.json; docs/layout_state.md:89-90; rules/hbf.toml:2374-2386 (clock_slow), rules/matrix.md:127",
+  "test": "Read and calculated (scripts/slacks.py): at 1,000 ps in the slow corner, pins included, pass hbf_base_die_fdi, hbf_cmd, hbf_sbreg, hbf_sync_all, and hbf_die_aon at its own 5,000 ps; the other nine miss by 150 to 449 ps, worst hbf_ecc_dec (690 MHz). results/layout_runs/pe_group_fp4_asap7_1000_v2 holds nothing but a list of sources.",
+  "fix": "Finish the layouts of the FP4 row and then of the group, with the sign-off of the queue in three corners. For the slow corner: state the clock that all finished blocks reach there (about 690 MHz) and the bandwidth that is left, or shorten the longest paths by about a third, which means changing frozen circuits.",
+  "second": {
+   "stands": "yes",
+   "text": "Right: nine of the 14 miss 1,000 ps in the slow corner by 149.8 to 449.4 ps, slowest hbf_ecc_dec with 690 MHz. The rule clock_slow says that every finished block of the base die reaches 1 GHz there, and rules/matrix.md:127 shows it as not met; it holds for the base die only, which the sentence 'one of our own rules names the slow corner as a goal' could add. The folder of the group of 32 rows holds nothing but its list of sources.",
+   "ran": "Own evaluation of results/layout.json; read rules/hbf.toml:2374-2386, rules/matrix.md:127, docs/layout_state.md:89-90 and the folder."
+  }
+ },
+ {
+  "id": "L6 voltage drop",
+  "title": "Voltage drop calculated with 1.06 instead of 786 mW",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right at the time: the timing model of the FP4 row knows no power, so the analysis of the group of 32 rows saw only the glue logic. Today every hard macro gets the power from its own sign-off, a macro without a number is named, and the acceptance keeps such a block open. With the right power the same old layout shows 4.0 and 4.3 mV at the rows and the same worst place as before, 5.1 and 5.4 mV, which lies in the glue logic; both together are 1.5 % of the supply. So the method was wrong, but the power grid is not too weak. Our earlier answer 6.1 is still right.",
+  "where": "flow/drop.tcl:14-18, flow/lay.py:401-411, flow/judge.py:70-73; numbers in lay/sign/ir/old_group/drop_1.json and drop_2.json (git show 50a63f3:...)",
+  "test": "Run: both stored results put through today's function of the acceptance (lay.drop_of): with 1.06 mW it names pe_row_fp4 as a macro without power and the block stays open, with 786.57 mW it names none. The 14 accepted blocks: no macro without power, 0.7 to 12.5 mV on both supplies together, limit 35 mV. The analysis itself was not repeated (it needs the layout tool).",
+  "second": {
+   "stands": "yes",
+   "text": "Right. The two stored analyses of the same old layout show 786.57 mW and 1.06 mW; with the right power 5.09 and 5.37 mV in the glue logic and 4.04 and 4.31 mV at the rows, together 1.5 % of 0.70 V. With 1.06 mW the acceptance names pe_row_fp4 as a macro without power and leaves the block open. The accepted blocks lie between 0.7 and 12.5 mV.",
+   "ran": "Read both stored results and the code of the acceptance (flow/lay.py, flow/judge.py:70-73); the analysis was not run again."
+  }
+ },
+ {
+  "id": "own: published voltage drop report",
+  "title": "Published report of the FP4 group still says 1.06 mW",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "The old layout of the group is still in the repository, and beside it the report with the wrong power. Our answer 6.1 says that the report stays wrong until a new layout replaces it, and there is no result of a new one. The list of layouts says that the group will be replaced because of its hold time, but not that its voltage drop was calculated with the wrong power.",
+  "where": "results/layout/pe_group_fp4_report.txt:51 and :63; gds/README.md (row pe_group_fp4 and the remark below the table)",
+  "test": "Read only: both lines say 1.06e-03 W, right are 786.57 mW (lay/sign/ir/old_group/drop_1.json).",
+  "fix": "One sentence in gds/README.md: calculated with 1.06 instead of 786.6 mW, right values in lay/sign/ir/old_group/drop_1.json. Text only.",
+  "second": {
+   "stands": "yes",
+   "text": "Right: both lines still say 1.06e-03 W, and the list of layouts names the hold time as the only reason to replace this layout. One sentence in the list is enough.",
+   "ran": "Read results/layout/pe_group_fp4_report.txt:51 and :63, gds/README.md:40 and :56, lay/sign/ir/old_group/drop_1.json (all from the commit of today)."
+  }
+ },
+ {
+  "id": "L6 floor plan",
+  "title": "Seven of twelve floor plan areas are guesses",
+  "state": "open",
+  "severity": "cosmetic",
+  "why": "The plan that the review means is still in the repository, unchanged and with seven guessed areas, and our guide for reviewers still points to the picture made from it. The design no longer uses it: in today's plan of a channel all nine boxes are outlines of circuits with their memories, and a strip has 1.60 mm2 instead of 1.50. Our earlier answer 6.3 says that the old files have to leave; that has not happened yet.",
+  "where": "docs/img/src/base_floor.json and base_floor.py, docs/img/hbf_base_die_floorplan.png; REVIEW.md:21, docs/design/layout.md:36; today's plan: flow/plan/channel.json, docs/img/hbf_channel_floorplan.svg",
+  "test": "Run: areas marked \"guess\" in base_floor.json counted: 7 of 12; git diff against 7d29c18: no change; grep over the repository: apart from reviews, stored answers, the ontology and its own script only REVIEW.md and docs/design/layout.md name the old plan.",
+  "fix": "Delete docs/img/src/base_floor.* and the old picture, let REVIEW.md:21 and docs/design/layout.md:36 point to docs/img/hbf_channel_floorplan.svg. No circuit, no layout.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. One sentence says a little too much: the nine boxes of today's plan are outlines from synthesis and the memories, not from finished layouts (flow/plan/channel.md:5), and only two of the nine blocks have an accepted layout so far (hbf_wr_ctl and hbf_blk; the other seven stand at the clock tree or the global routing). The answer should add this, or a reader takes the new plan for proven. The sentence of answer 6.3 that the old files have to leave stands in the stored answer (reviews/pull_request_1/answers/sign.json), not in the published text.",
+   "ran": "Counted: 7 of 12 marked guess; old script run: strip 1.497 mm2; new plan 643.68 x 2,488.32 um = 1.602 mm2; no change of the old files since the reviewed commit; REVIEW.md:21 and docs/design/layout.md:36 are the only guides that name them. Removing the files breaks no check of the ontology (its finding points to another file)."
+  }
+ },
+ {
+  "id": "L6 rule check",
+  "title": "48,574 markers of the design rule check",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The number belongs to two old layouts, the read lane (30,713) and the INT8 row (17,861). The 14 blocks accepted today have none in their power grids, but 181,736 inside the cells of the kit, which come with these cells, and 28,011 in wires that the router drew, mostly the spacing of line ends. The router's own check knows fewer rules and shows 0. No accepted block is free of markers, and the acceptance only asks that the rule check was run, not how many it found.",
+  "where": "flow/judge.py:77-78 (asks for the result only), :113 (prints the numbers); docs/handover/sign.md:57 and :82 (the two groups as known exceptions); results/layout_runs/<run>.check/drc.json",
+  "test": "Run: stored results of the 14 accepted runs added up: 209,747 markers of 266 rules, 181,736 in cells, 28,011 in wires (M4.S.5 21,270, M1.S.2 2,995, M5.S.5 1,256, others 2,490), 0 in power grids; fewest hbf_base_die_fdi (117 and 2), most in wires hbf_ecc_dec (6,445). The rule check itself was not run again.",
+  "fix": "A limit in flow/judge.py: 0 in the power grid and no kind of marker in wires beyond those listed. Later give the router the missing spacing rules and route the blocks again. The first step touches the acceptance only, the second the finished layouts; no RTL.",
+  "second": {
+   "stands": "yes",
+   "text": "Right, all sums recomputed. To add: our own hand-over note (docs/handover/sign.md:82) already demands no markers apart from two known groups and none in the power grid; the acceptance does not enforce what the note demands. So the repair is to make the code do what is written.",
+   "ran": "Added up again from the stored checks: 209,747 = 181,736 in cells + 28,011 in wires (M4.S.5 21,270, M1.S.2 2,995, M5.S.5 1,256, others 2,490), none in power grids; 30,713 + 17,861 = 48,574. The rule check itself was not run."
+  }
+ },
+ {
+  "id": "Layout audit 1",
+  "title": "Only one of twelve base die blocks is laid out",
+  "state": "open",
+  "severity": "missing check",
+  "why": "The numbers are out of date, the statement is still true in the main: neither die has a finished layout. Of 53 blocks 14 are accepted, 11 of them on the base die (one is a test piece) and 3 on the compute die; 2 more are routed but not accepted, and all others are at earlier stages. Of the parts that the review calls missing, the SwiGLU lane is finished; norm unit, block selection, router, HBM controller and staging control have a clock tree; the tile of the FP4 rows has a floor plan, the attention tile only its wires. The review's own layout of the encoder still fits today's circuit, its layout of the read lane does not.",
+  "where": "docs/layout_state.md (53 rows), flow/plan/judged.md (14 accepted), gds/README.md",
+  "test": "Run: rows of docs/layout_state.md counted: 14 accepted, 2 routed, 27 clock tree, 3 global routing, 3 placed, 2 wires drawn, 1 floor plan, 1 without a result. Sources of the 14 accepted layouts compared with today's files by check sum: equal but for three files (see notes). git diff 7d29c18 50a63f3: bch_enc.sv and bch_code_pkg.sv unchanged, hbf_rd_lane.sv rewritten (429 lines).",
+  "fix": "Go on with the queue (HANDOVER.md); the strip of a channel and the die come last. Blocks that miss their clock after the clock tree may need a change of their circuits, the strip hbf_base_die_ch first (6 paths, 137 ps).",
+  "second": {
+   "stands": "yes",
+   "text": "Counts right: 53 rows, 14 accepted (11 base die, 3 compute die), 2 routed, 27 clock tree, 3 global routing, 3 placed, 2 wires drawn, 1 floor plan, 1 without a result. 'Equal but for three files (see notes)' leaves the reader with an open question that the files answer: hbf_rd_port.sv differs in comments only, hbf_blk_eng.sv has one more term that is constant 0 at the full size (the netlist was compared with today's text and is equal), and hbf_csr_pkg.sv has two other reset values that none of these blocks reads. So all 14 accepted layouts still show today's circuits; the answer should say this in place of the hint at notes.",
+   "ran": "Counted the rows of docs/layout_state.md; compared the check sums of the sources of all 14 accepted runs with today's files: five runs name a file that has changed, three files in all (hbf_csr_pkg.sv in three runs). What the change means: flow/judge.py:91-102 (compares without comments), flow/plan/judged_notes.json, flow/plan/judged.md:11-19, merge/report.md:527; read, no netlist compared by me. Strip -137 ps in 6 paths: docs/layout_state.md:44."
+  }
+ },
+ {
+  "id": "Layout audit 3",
+  "title": "Read lane 85 MHz slower in the slow corner",
+  "state": "open",
+  "severity": "missing check",
+  "why": "Right for the reviewed file. The lane has since been cut into a control and a data part, but both paths that the review names, from the end of a slot to the counter of used slots and from the list of repeats to the next page number, are still there, and the first is the slowest again. After placement it misses 1,000 ps in the typical corner by 39 ps (962 MHz); the layout stopped before its clock tree, so the slow corner is not decided. With the ratio of the finished blocks it would be about 626 to 655 MHz, which gives the four lanes of a channel 160 to 168 GB/s where 192 are needed; in the typical corner there is enough. Our design document still names 1,158 MHz from an even older layout.",
+  "where": "rtl/hbf_rd_lane_ctl.sv:101 (counter), :399-403 (end of a slot), :187-191 and :206 (repeats); results/layout_runs/npu_rd_lane_asap7_1000_cg/3_detailed_place.rpt:20, :202-282; docs/npu_hbf_design.md:219",
+  "test": "Read and calculated: report after placement: shortest period 1,039 ps, path from dr_act to used[6] -39.36 ps, to an output pin -86.25 ps. Slow corner calculated with 0.651 to 0.681 of the typical clock, the ratios of the 14 finished blocks, and 64 bytes per cycle and lane. No layout tool was run.",
+  "fix": "A register between the end of a slot and the counter of used slots, so that a slot counts as taken one cycle longer; the question \"is the counter 0\" at line 330 has to be looked at with it. rtl/hbf_rd_lane_ctl.sv is not frozen, and the layout of the lane has to begin again anyway. Put today's number into docs/npu_hbf_design.md:219.",
+  "second": {
+   "stands": "yes",
+   "text": "Stands. The title needs a word: '85 MHz slower' is measured against the earlier layout that we had published (810 MHz, the review's own run 725 MHz). The path to an output pin with -86.25 ps is a register on the way of the write data and has nothing to do with the read lane's logic, so the proposed register does not repair it; at an output pin the block above decides. The proposed repair works in simulation: a slot that counts as taken one cycle longer costs no speed.",
+   "ran": "Report after placement read: shortest period 1,039.36 ps, 962 MHz; dr_act to used[6] -39.36 ps. Calculated: 962 MHz x 0.651 to 0.681 = 626 to 655 MHz, 160 to 168 GB/s. Bench tb/npu with a switchable copy of the lane: the six stored tests pass with the changed counter, 219.4 GB/s before and after. Timing with the register was not measured."
+  }
+ }
+]

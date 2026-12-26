@@ -98,7 +98,7 @@ LinkMgmt.Adapter0.Req/Rsp.Active, vendor-defined; a request is repeated every SB
 **Wishes of the partner that we refuse** (requirement trace of 25 December, 16:23; codes and times [doc: Berkeley `SidebandMessageEncodings.scala`, `UcieTiming.scala`,
 `AdapterLSMResponder.scala`]). There are no power states here. Until 16:40 a LinkMgmt.Adapter0.Req.L1 or .L2 (03h/04h, 03h/08h) was passed over: our link stayed Active, but the partner got no answer and gives
 the link up after its 8 ms. Now it gets LinkMgmt.Adapter0.Rsp.PMNAK (04h/02h) after 1,000 cycles; 1 to 2 us after the wish are allowed. Nothing else changes: no state, no
-flit waits, whatever goes on (repeat, Retrain, bring-up). Wishes that come while one is open share its answer; one that comes with the answer gets its own. After LinkError nothing is answered. Our
+flit waits, whatever goes on (repeat, Retrain, bring-up). Wishes that come while one is open share its answer; one that comes with the answer gets its own. After LinkError nothing is answered; only what was decided in the very cycle of the error still goes out, at most one message of each kind, and it changes nothing. Our
 answer in a Retrain waits its 1,000 cycles, too; the Berkeley adapter gives it at once there [own choice: one rule for all states]. ParityFeature.Req (07h/00h, link test with parity while the link runs) gets ParityFeature.Nak (08h/01h)
 at once. Req.LinkReset and Req.Disable get no answer: the partner's time limit takes the link down with LinkError, which is what it wanted, only later.
 
@@ -149,7 +149,8 @@ out before that, because a side only sends after the partner's Req.Active. Test 
    when the sideband of both directions is empty** [own; a PHY that arranges the return to Active with its own messages on the same sideband keeps
    it anyway]. The rule covers what waits in front of the PHY, too (our `due` bits, `hbf_sbreg` in the base die): a packet waits there only while the
    PHY holds four others, so when the PHY is empty nothing old is left. Then a fresh answer proves that the partner has our request: no wait is left open.
-   Behind the PHY the adapter needs 3 cycles from the last word on; in `hbf_sbreg` a message can wait longer, behind a register request of the other die.
+   Behind the PHY the adapter needs 3 cycles from the last word on. In both dies the multiplexer for register accesses (`hbf_sbreg_mux`) stands in between and hands on whole packets only: with it, 8 cycles are needed
+   (found on 26 December). In `hbf_sbreg` a message can wait longer, behind a register request of the other die.
    A PHY that breaks the rule: flits sent too early are repeated, none is lost. If the new request gets lost as well, the time limit now also runs
    while the partner's request is missing behind its answer: LinkError, cause 4, instead of a silent stop. This limit counts only between two adapters
    of our kind, because another make may answer before it asks.

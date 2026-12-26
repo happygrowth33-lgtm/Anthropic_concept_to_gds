@@ -212,7 +212,8 @@ where = {ctx = 294, model = "minimax-m4", case = "base"}
 key = "tok_s_user"
 unit = "tok/s"
 goal = ["step_util", "cool"]
-metric = ["chain_tok_m4", "chain_tok_ds", "chain_hot_m4", "chain_hot_ds", "chain_last_m4", "chain_last_ds", "chain_eight_m4", "chain_eight_ds"]
+metric = ["chain_tok_m4", "chain_tok_ds", "chain_hot_m4", "chain_hot_ds", "chain_last_m4", "chain_last_ds", "chain_eight_m4", "chain_eight_ds",
+          "free_plan_m4", "free_plan_ds", "free_plan_hot_m4", "free_plan_hot_ds", "two_ports_ds", "two_ports_hot_ds"]
 [[rule.line]]
 place = 'README.md~If heat were no limit \| ([\d.,]+) \| ([\d.,]+) \| ([\d.,]+) \| ([\d.,]+) \|'
 values = [{key = "tok_s_user"}, {key = "tok_s"}, {model = "deepseek-v4.1-flash"}, {model = "deepseek-v4.1-flash", key = "tok_s"}]
@@ -242,6 +243,21 @@ values = [{case = "heat limit", key = "years_turns"}, {model = "deepseek-v4.1-fl
 place = 'REVIEW.md~it lasts ([\d.]+) years with M4 at the speed that heat allows for hours, and ([\d.]+) years on eight'
 values = [{case = "heat limit", key = "years_turns"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "years_turns"}]
 
+[[rule.line]]
+place = 'README.md~M4 falls from ([\d.]+) to ([\d.]+) or less and V4.1-Flash from ([\d.]+) to ([\d.]+) or less, for hours from ([\d.]+) to ([\d.]+) and from ([\d.]+) to ([\d.]+)\.'
+values = [{key = "tok_s_user"}, {case = "nobody plans the writes, one channel"}, {model = "deepseek-v4.1-flash", key = "tok_s_user"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel"}, {case = "heat limit"}, {case = "nobody plans the writes, one channel, heat limit"},
+          {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel, heat limit, pinned experts"}]
+[[rule.line]]
+place = 'README.md~V4.1-Flash then reaches ([\d.]+) instead of ([\d.]+), and ([\d.]+) instead of ([\d.]+) for hours'
+values = [{model = "deepseek-v4.1-flash", case = "two result ports per attention tile"}, {model = "deepseek-v4.1-flash", key = "tok_s_user"}, {model = "deepseek-v4.1-flash", case = "two result ports per attention tile, heat limit, pinned experts"}, {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts"}]
+[[rule.line]]
+place = 'REVIEW.md~without it ([\d.]+) and ([\d.]+) instead of ([\d.]+) and ([\d.]+)\), every attention tile has eight result ports \(the circuit has two; V4.1-Flash then gets ([\d.]+)\)'
+values = [{case = "nobody plans the writes, one channel"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel"}, {key = "tok_s_user"}, {model = "deepseek-v4.1-flash", key = "tok_s_user"}, {model = "deepseek-v4.1-flash", case = "two result ports per attention tile"}]
+[[rule.line]]
+place = 'docs/step_model.md~M4 falls from ([\d.]+) to ([\d.]+) tokens per second and user or less, V4.1-Flash from ([\d.]+) to ([\d.]+); for hours from ([\d.]+) to ([\d.]+), and from ([\d.]+) to ([\d.]+) with experts in HBM'
+values = [{key = "tok_s_user"}, {case = "nobody plans the writes, one channel"}, {model = "deepseek-v4.1-flash", key = "tok_s_user"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel"}, {case = "heat limit"}, {case = "nobody plans the writes, one channel, heat limit"},
+          {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel, heat limit, pinned experts"}]
+
 [[rule]]
 id = "heat_in_documents"
 kind = "limit"
@@ -267,3 +283,12 @@ values = [{key = ["headline_tbs", "16 dies"]}, {key = ["lasting_tbs", "16 dies",
 [[rule.line]]
 place = 'REVIEW.md~85 °C are reached after (\d+) ms'
 values = [{key = ["time", "16 dies, 3.072 TB/s, from rest"]}]
+
+# ==================================================================================================== found on 26 December, not kept yet (rules/findings.toml)
+[[rule]]
+id = "lanes_end_after_a_lost_link"
+kind = "limit"
+source = "docs/design/round2.md, point 23: every wait of one side for the other has a limit or a bit that the host can read"
+text = "When the link of a channel is lost, every page that a read lane has ordered ends as lost, and the lane takes new orders as soon as the link is up again."
+goal = ["stack_bw"]
+test = ["tb/npu/test_lost.py::reads_under_way", "tb/npu/test_lost.py::nothing_under_way"]

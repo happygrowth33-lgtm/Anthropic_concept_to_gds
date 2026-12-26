@@ -1,0 +1,214 @@
+[
+ {
+  "id": "NEW-LSM-1 (= fv14)",
+  "title": "Message pulses still stand for one cycle after LinkError",
+  "state": "open",
+  "severity": "cosmetic",
+  "why": "Still true today, and harmless. When the adapter gives up the link, the sideband messages it had decided on in that same cycle still go out, at most one of each kind. A proof for all times shows that these are exactly the messages it would have sent if the fault had come one cycle later, and that from the second cycle on nothing new is said. The link is closed until a reset in any case, and the other die is told by the PHY: in 2,116 runs both sides end in the same state, with the same cause, at the same cycle, whether the pulse is there or not. What is not exact is our own design text, which says that after LinkError nothing is answered.",
+  "where": "rtl/ucie/ucie_adapter_lsm.sv:317 (clears the pulses only from the second cycle on), :307-316 (the step into the error state does not clear them); docs/design/ucie_adapter.md:101 (the sentence)",
+  "test": "Own proof with two copies of the state machine, one of which never sees a fault (python formal/run.py rev2_lsm in my copy, checker notes_link/rev2_lsm.sv, short time limits): proven for all times; each of the six kinds of pulse can stand there; with line 317 taken out the proof fails at step 3. Two adapters over the PHY model, the link ended by the protocol layer in every cycle of the start (1,160 runs) and of a Retrain (838), and by a reset of one die alone (118): the pulse stood in 7, 3 and 118 of them; the same runs with the repaired line show no pulse and differ in nothing else that either side shows.",
+  "fix": "Line 317: if (st == S_ERROR || fault != E_NONE). One condition in ucie_adapter_lsm.sv, tried in the runs above. The file is not one of the 59 frozen files of the flash channel; it is on the list of the 49 files of the die level to be frozen next, and its block ucie_adapter_wrap is not routed yet but would have to be synthesised and placed again. Enough would be to correct the sentence in the design text; I would leave the circuit as it is.",
+  "second": {
+   "stands": "yes",
+   "text": "Still there on today's files, harmless, and cosmetic is the right severity. One sentence is missing: the circuit change alone would not make the design text true. Messages that were noted before the link error and still wait in the sending unit go out in any case, because rtl/ucie/ucie_adapter_sb.sv:92-107 does not look at the error at all; the first reader saw this in 6 of 1,160 runs with the repaired line and wrote it only into its notes. So the correction of docs/design/ucie_adapter.md:101 is needed in either case, and it is enough.",
+   "ran": "python formal/run.py rev2_lsm on today's files: proven for all times (12 steps checked, induction over 2 steps, all pulses reachable). The sending unit: read only."
+  }
+ },
+ {
+  "id": "NEW-SB-1 (= fv17)",
+  "title": "A flag of a sideband message changes between its halves",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The flag can change while the message leaves, as the review says, but no wrong packet comes of it. The flag and the parity bit that covers it both lie in the second 32-bit word, and this word goes into the output register as a whole at one clock edge; the first word does not depend on the flag. So the other die gets either the old or the new value with the right parity, never a mixture. The new value is the right one, because it says whether the partner's messages are still missing. This was already so at the reviewed commit.",
+  "where": "rtl/ucie/ucie_adapter_sb.sv:94 (flag), :107-113 (words into the output register), :73-74 (contents of the message)",
+  "test": "Own proof with all inputs open (python formal/run.py rev2_sb in my copy, checker notes_link/rev2_sb.sv): every header at the pins is bit for bit one of the eight legal ones, and the last message carries the last value of the flag; proven for all times on today's file and on 7d29c18. The condition of the review, that the flag stands still, does fail at step 4. If the flag is planted in the first word as well, the proof fails.",
+  "second": {
+   "stands": "yes",
+   "text": "Flag and parity bit lie in the same 32-bit word, which is taken over at one clock edge. I found no order of events that gives a mixture.",
+   "ran": "python formal/run.py rev2_sb: proven for all times on today's file. The property as the review states it (the flag stands still) fails at step 4, as the answer says."
+  }
+ },
+ {
+  "id": "NEW-ADP-1",
+  "title": "Test retrain_any_time fails with one start value of the registers",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "The failure is real at the reviewed commit, and I get the same message with the same start value (4,301 instead of 4,302 flits). The start value is not the cause: it only shifts the random numbers of the bench, and the reviewed file fails about as often with the two other start values. The cause is our finding 3.3: an answer from before a Retrain counted for the request after it, so one side sent flits to a receiver that was not open yet; they were repeated after a time-out and none was lost. Today an answer that comes while the link below is down is ignored, and the PHY has the rule to deliver all old messages before it reports Active again. Both halves are needed, the second one binds a PHY that is not in the repository, and behind the multiplexer of the dies its number is too small (next entry).",
+  "where": "rtl/ucie/ucie_adapter_lsm.sv:304 (old answers are ignored), :27-29 (rule for the PHY), :326 (assertion); tb/ucie/adapter/rdi_model.sv:280 (the PHY model keeps the rule)",
+  "test": "TESTCASE=retrain_any_time,last_flits python tb/ucie/adapter/run.py func with +verilator+rand+reset+0, 1, 2 and SEED 0 to 9 each: 30 of 30 runs pass on today's files. Reviewed files, SEED 0 to 5: retrain_any_time fails in 9 of 18 runs (2, 4 and 3 of six with start values 0, 1 and 2). Reviewed files with only line 304 changed: 8 of 18 fail; with the rule in the PHY model as well: 18 of 18 pass. Today's files with the old line put back: old_answer and retrain_any_time fail with all three start values, stopped by the assertion in line 326. Today's files above a PHY model without the rule: 9 of 9 runs fail, all with 'flits come before the protocol layer listens'. With the random numbers of the bench begun anew at the first reset, everything visible is the same bit for bit over 167,604 cycles for all three start values.",
+  "second": {
+   "stands": "yes",
+   "text": "The cause is the old answer and not the start value of the registers, and both halves of the repair (circuit and rule for the PHY) are needed. The limit is stated: the second half binds a PHY that does not exist in the repository yet.",
+   "ran": "TESTCASE=retrain_any_time,last_flits,old_answer,late_answer,retrain_and_losses python tb/ucie/adapter/run.py func with SEED 20 to 23 and registers starting at 0, at 1 and at random values: 12 of 12 runs pass (60 tests). python formal/run.py rev2_old: proven for all times that after a Retrain only a new answer or an arrived flit opens the link."
+  }
+ },
+ {
+  "id": "NEW-ADP-1, rest (own addition)",
+  "title": "Behind the die's multiplexer an old answer can still count",
+  "state": "open",
+  "severity": "wrong number",
+  "why": "This qualifies our earlier answer 3.3, which is right for the adapter alone: on both dies a multiplexer for register accesses stands between the PHY and the adapter, and it hands a sideband packet on only when it has all of it, so the adapter sees an answer from before a Retrain 4 to 6 cycles later than it was at the pins. The rule for the PHY, at least 3 cycles between the last word and the return to Active, is therefore too short; 8 are needed. The PHY model of our own die bench returns after 5 cycles, and there the old answer counts whenever it is the last message. The consequence is that of NEW-ADP-1: flits sent too early are repeated after a time-out and none is lost; only if the new request is lost in the same moment and no flit follows does the other side give up the link, after 8 ms. A real PHY that arranges the return to Active with messages of its own over the same slow sideband needs more than a hundred cycles for each of them and would keep the longer time anyway.",
+  "where": "rtl/hbf/hbf_sbreg_mux.sv:170 and :174-178 (whole packets, in order), at the NPU end through rtl/hbf/hbf_sbreg_host.sv:62; the rule: rtl/ucie/ucie_adapter_lsm.sv:27-29, docs/notes/notes_ucie_adapter.md:59, docs/design/ucie_adapter.md:152; the model: tb/hbf_die/phy_model.sv:106-107",
+  "test": "Simulation of today's hbf_sbreg (with the multiplexer) and ucie_adapter_sb above the PHY model of the die bench, 200 Retrains with an answer under way (notes_link/diephy.sh): Active comes 5 cycles after the last word, the old answer counts in 200 of 200, without the multiplexer in 0 of 200. With the model changed to 6 and 7 cycles it still counts if a long message comes directly in front (176 and 122 of 200), with 8 cycles never. A formal search with the state machine as well (python formal/run.py rev2_wait in my copy) gives the same limit: believed with 7 cycles (step 38), not within 50 steps with 8. The longer wait behind register requests that docs/notes/notes_ucie_adapter.md:137 names needs two requests at once (step 43; not within 56 steps with one, interrupt reports included), and our NPU end sends one at a time (rtl/hbf/hbf_sbreg_host.sv:99-103). The test late_answer, which passes with all three start values, shows that flits sent too early are only repeated.",
+  "fix": "No circuit and no layout. Write 8 instead of 3 cycles into the rule for the PHY (docs/notes/notes_ucie_adapter.md:59, docs/design/ucie_adapter.md:152; the comment in rtl/ucie/ucie_adapter_lsm.sv:28 when that file is opened anyway), and let the PHY model of the die bench count to 7 instead of 4 (tb/hbf_die/phy_model.sv:107), which gives 8 cycles; tried, the old answer then never counts.",
+  "second": {
+   "stands": "partly",
+   "text": "The fault is real and 8 cycles are right for our two dies. I also looked for a longer way and found none: between the pins and the multiplexer the die has wires only (rtl/hbf/hbf_die_band.sv:41), and the NPU end takes every register answer at once (rtl/hbf/hbf_sbreg_host.sv:62-64), so nothing can wait there. Two things are missing in the proposed repair. (1) The number 8 holds only if the other end sends one register request at a time. This condition stands in the test part of the answer; it has to stand in the rule itself, because the rule is written for people who build other PHYs and other NPU ends. With two requests on the way an answer can wait as long as a register access takes, up to 65,536 cycles each (docs/notes/notes_ucie_adapter.md:137). (2) A second PHY model does not wait for the sideband at all: tb/npu/phy_model.sv:101-102 counts 4 cycles from the last request for Active on, whatever is still on the way. That bench starts no Retrain today (tb/npu/tb_flash_end.sv:59 ties it off), so nothing is wrong there now, but it should get the same repair. The longer waits were searched to a depth of 50 to 56 steps, not proven.",
+   "ran": "The first reader's bench of the multiplexer above the PHY model of the die (notes_link/diephy_tb.sv), 200 Retrains each: as it is, Active comes 5 cycles after the last word and the old answer counts in 200 of 200; with 7 cycles in 122 of 200 if a long message comes directly in front, in 0 of 200 without one; with 8 cycles (counter to 7, the proposed repair) never. The searches over 50 and more steps not repeated."
+  }
+ },
+ {
+  "id": "L0.3 last_flits (= answer 3.7)",
+  "title": "Test last_flits fails with all three start values",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 3.7, which still holds. The timer for missing acknowledgements stayed at its last value for one cycle too long and started the repeat of the last flits a second time, so two repeats were counted instead of one; no data were wrong. Today the timer goes back to zero in the cycle in which it fires, and it does not fire in the cycle in which a negative acknowledgement starts the repeat anyway.",
+  "where": "rtl/ucie/ucie_adapter_tx.sv:143 and :121, assertion :268",
+  "test": "Reviewed files: last_flits fails with start values 0, 1 and 2 (2 repeats instead of 1), as the review says. Today's files: passes in 30 of 30 runs (three start values, SEED 0 to 9). timer_starts_once and nak_at_the_time_out pass with all three start values.",
+  "second": {
+   "stands": "yes",
+   "text": "Same cause as fv11; the timer goes back to zero in the cycle in which it fires (rtl/ucie/ucie_adapter_tx.sv:143).",
+   "ran": "TESTCASE=retrain_any_time,last_flits,old_answer,late_answer,retrain_and_losses python tb/ucie/adapter/run.py func with SEED 20 to 23 and registers starting at 0, at 1 and at random values: 12 of 12 runs pass (60 tests). python formal/run.py adapter: proven for all times with 4 flits and with the real size of 64 flits and 375 cycles."
+  }
+ },
+ {
+  "id": "fv1 (= answer 2.9a)",
+  "title": "Wish for the receiver taken back before it is answered",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 2.9a, which still holds. If the adapter was cut off in the one cycle between a wish at the interface to the link layer and its answer, the wish fell too early. Today the block that stands in for a cut-off adapter holds the wish until the link layer has answered, and it does the same for the wish for the clock, the answer to the wake-up and the sign that a partner is there.",
+  "where": "rtl/hbf/hbf_base_die_fdi.sv:75, :84, :88 (wish for the receiver), :72-74 and :92-94 (the other three)",
+  "test": "Own proof with every input open (python formal/run.py rev2_fdi in my copy): all four are finished whenever the adapter is cut off, for all times; the reviewed file fails at step 2. python tb/hbf_die/run.py parts: test_parts_fdi_core and test_parts_fdi_slow pass, 468 cases each, nothing wrong.",
+  "second": {
+   "stands": "yes",
+   "text": "Repaired as described. One exception should be added: after a link error the wish for the receiver is not held any more (rtl/hbf/hbf_base_die_fdi.sv:84, on purpose, because the link layer no longer answers then), and the proof leaves this case out. 'Whenever the adapter is cut off, for all times' therefore means: as long as the link is not in the error state. The other three signals have no such exception.",
+   "ran": "python formal/run.py rev2_fdi: proven for all times on today's file (12 steps checked, induction over 1 step). python tb/hbf_die/run.py parts with SEED=3: test_parts_fdi_core and test_parts_fdi_slow 468 cases each, test_parts_sideband 1,043 cases, nothing wrong."
+  }
+ },
+ {
+  "id": "fv9 (= answer 3.1a)",
+  "title": "Acknowledgement with number 0 frees flits that never arrived",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 3.1a, which still holds. Flits are numbered 1 to 255; an acknowledgement with the number 0 was read like one for 255 and could free flits that nobody had confirmed. Today an acknowledgement with the number 0 says nothing and is counted as an error.",
+  "where": "rtl/ucie/ucie_adapter_rx.sv:130 (does not count), :182 (counted as an error), rtl/ucie/ucie_adapter_tx.sv:266 (assertion)",
+  "test": "python formal/run.py adapter on today's files, with a small window and at the real size (64 flits, 375 cycles): proven for all times (a flit leaves the buffer only when an acknowledgement has named it; the number 0 never reaches the sender). The same check on 7d29c18 fails at step 260. With the condition in line 130 taken out it fails at step 3. Tests number_zero and false_numbers pass with all three start values.",
+  "second": {
+   "stands": "yes",
+   "text": "An acknowledgement with the number 0 is not used and is counted as an error (rtl/ucie/ucie_adapter_rx.sv:130 and :182).",
+   "ran": "python formal/run.py adapter: proven for all times on today's files, small size and real size (64 flits, 375 cycles); in a third set-up, with the numbers running over the end of the range, checked to depth 262."
+  }
+ },
+ {
+  "id": "fv10 (= answer 3.1b)",
+  "title": "The receiver hands an acknowledgement with number 0 on",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 3.1b, which still holds. The receiver passed the number 0 to the sender as if it were a real one. Today it does not, and a plain flit that calls itself number 0 is treated like one with a wrong checksum: dropped, asked for again and counted.",
+  "where": "rtl/ucie/ucie_adapter_rx.sv:125, :129-130, :182",
+  "test": "python formal/run.py adapter on 7d29c18, only the check 'no acknowledgement with number 0 goes to the sender': fails at step 3. On today's files proven for all times. Test number_zero passes with all three start values.",
+  "second": {
+   "stands": "yes",
+   "text": "Same place as fv9, seen from the receiver; repaired in the same way.",
+   "ran": "The same proof as for fv9, repeated; it contains the check that the number 0 never reaches the sender."
+  }
+ },
+ {
+  "id": "fv11 and fv8 (= answer 3.7)",
+  "title": "A time-out starts the same repeat twice",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit, the same fault as in the test last_flits, and covered by our earlier answer 3.7, which still holds. A repeat now begins once for each reason. Two repeats directly behind each other are still possible, but only if a negative acknowledgement has come in between; that is intended.",
+  "where": "rtl/ucie/ucie_adapter_tx.sv:121, :143, assertion :268",
+  "test": "python formal/run.py adapter: on today's files proven for all times that a repeat needs a reason of its own and that no time-out follows directly on another reason, with a small window (4 flits) and at the real size (64 flits, 375 cycles); on 7d29c18 it fails at step 12. The later variant of the fault (a negative acknowledgement just before the time-out), planted again, is found at step 11.",
+  "second": {
+   "stands": "yes",
+   "text": "A repeat needs a reason of its own, and a time-out no longer follows directly on another reason. I found no other place that starts a repeat.",
+   "ran": "python formal/run.py adapter: proven for all times, small size and real size."
+  }
+ },
+ {
+  "id": "fv13 (= answer 3.3)",
+  "title": "Answer from before a Retrain counts for the next request",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 3.3, which still holds for the adapter, the block the review looked at; it is also the cause of NEW-ADP-1. An answer that comes while the link below is down is ignored today, because a new request goes out only when it is up again. For an answer that comes later still the PHY has a rule, which is enough for the adapter alone but not behind the multiplexer of the dies; see the entry 'NEW-ADP-1, rest'.",
+  "where": "rtl/ucie/ucie_adapter_lsm.sv:304, :27-29, assertion :326",
+  "test": "Own proof with all inputs open except for the rule of the PHY (python formal/run.py rev2_old in my copy): after a Retrain the link opens only with a new answer or a flit that has come, for all times; the reviewed file opens it with an old answer at step 19; today's file with the old line put back does so at step 20. Tests old_answer, late_answer, lost_request and retrain_and_losses pass with all three start values; with the old line old_answer fails.",
+  "second": {
+   "stands": "yes",
+   "text": "Repaired for the adapter alone. The answer says itself that behind the multiplexer of the dies the waiting time in the rule is too short and points to the right entry.",
+   "ran": "python formal/run.py rev2_old: proven for all times (14 steps checked, induction over 2 steps; the case 'old answer came during the Retrain and the link opened properly' is reachable at step 20). TESTCASE=retrain_any_time,last_flits,old_answer,late_answer,retrain_and_losses python tb/ucie/adapter/run.py func with SEED 20 to 23 and registers starting at 0, at 1 and at random values: 12 of 12 runs pass (60 tests)."
+  }
+ },
+ {
+  "id": "fv16, credits (= answer 3.2a, first half)",
+  "title": "Adapter cuts sideband packets by an unchecked opcode, credits lost",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The counterexample needs a PHY that counts packets as they were sent, while the adapter counts them as they arrive. A bit turns over on the wire, before the receiving PHY cuts the stream into packets, so PHY and adapter read the same damaged opcode, cut at the same places and count the same packets. With such a PHY exactly one credit goes back for each packet, damaged or not. Our earlier answer 3.2a says so and still holds; it rests on a rule for the PHY that is written down in our notes.",
+  "where": "rtl/ucie/ucie_adapter_sb.sv:120, :133-135 (cut), :157 (one credit per packet); the rule: docs/notes/notes_ucie_adapter.md:59-61",
+  "test": "Own proof with every word, every damaged header and every gap open (python formal/run.py rev2_sbrx in my copy): with a PHY that cuts by the received opcode no credit is lost and none too many comes back, for all times. With the cut left open the counterexample of the review comes out at step 6, on today's file as on the reviewed one. The tables 'data follow' of adapter, register block, PHY package and PHY model agree for all 32 opcodes. Tests sideband_bits and sideband_losses pass with all three start values.",
+  "second": {
+   "stands": "yes",
+   "text": "The counterexample of the review needs a PHY that cuts the stream of words in other places than the adapter. The answer names the rule for the PHY that excludes this and says that no PHY exists yet that could be checked against it.",
+   "ran": "python formal/run.py rev2_sbrx: proven for all times with a PHY that cuts by the received operation code; with the cut left open it fails at step 6, as the answer says."
+  }
+ },
+ {
+  "id": "fv16, data (= answer 3.2a, second half)",
+  "title": "Data behind a damaged header are taken for a message",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 3.2a, which still holds. A header that has lost the bit 'data follow' leaves its data behind, and these could be read as a request of the partner. Today nothing behind a header with wrong parity is believed until the last 64 bits, read as a header, are sound and bring no data; what is dropped is repeated by the sender.",
+  "where": "rtl/ucie/ucie_adapter_sb.sv:121-123, :130, :149",
+  "test": "The same proof: whatever the data are and however often headers are damaged, no message is reported that was not sent as one, and behind a sound packet without data everything is in order again; proven for all times. The reviewed file fails at step 6, and so does today's file if the doubt is taken out of line 149. Tests data_as_message, sideband_bits and garbled_capabilities pass with all three start values.",
+  "second": {
+   "stands": "partly",
+   "text": "The repair is right. The sentence 'whatever the data are and however often headers are damaged' is wider than the proof. The proof only allows damage that the parity bit of the header shows, that is an odd number of wrong bits (checker rev2_wire.sv, assumption r_sound). Two wrong bits in one header pass the parity check; if they turn the operation code into one without data, the data can still be read as a message. No circuit with one parity bit can see that. Right would be: 'however many headers are damaged, as long as each damage shows in the parity bit'.",
+   "ran": "python formal/run.py rev2_sbrx: proven for all times under this assumption. The assumption itself: read in formal/props/rev2_wire.sv (copy of the first reader's file)."
+  }
+ },
+ {
+  "id": "fv23, credits (= answer 3.2b, first half)",
+  "title": "Sideband multiplexer holds five credits instead of four",
+  "state": "no fault",
+  "severity": "none",
+  "why": "The same as with the adapter: the fifth credit appears only if the PHY counts packets as they were sent and not as it has handed them over. With a PHY that cuts by the opcode as received, multiplexer, adapter and PHY always count the same packets. Our earlier answer 3.2b says so and still holds.",
+  "where": "rtl/hbf/hbf_sbreg_mux.sv:169 (cut), :181-184 (credits), assertion :210-211",
+  "test": "Own proof with every word open and the adapter cut off at any time (python formal/run.py rev2_mux in my copy): never more than four credits, none lost, never a packet without a place, for all times. With the cut left open the assertion of the review fails at step 12 on today's file (step 11 on the reviewed one), so their run would still report it today.",
+  "second": {
+   "stands": "yes",
+   "text": "Same as for the adapter: the fifth credit needs a PHY that counts packets otherwise than it hands them over.",
+   "ran": "python formal/run.py rev2_mux: credits proven for all times with a PHY that cuts by the received operation code; with the cut left open the check of the review fails at step 12, as the answer says."
+  }
+ },
+ {
+  "id": "fv23, data (= answer 3.2b, second half)",
+  "title": "Multiplexer takes data behind a damaged header for a packet",
+  "state": "repaired before",
+  "severity": "none",
+  "why": "Right for the reviewed commit and covered by our earlier answer 3.2b, which still holds. The multiplexer now doubts everything behind a header with wrong parity until the order is certain again, throws it away and gives the credit back. This holds for one damaged header at a time; two of them within three groups of 64 bits could still get data taken for a packet, which a sideband with its low error rate does not produce in practice.",
+  "where": "rtl/hbf/hbf_sbreg_mux.sv:146-149, :171, :196",
+  "test": "Own proof with every word open (python formal/run.py rev2_muxrx in my copy): whatever is handed on, to the registers or to the adapter, is a packet that was sent, for all times; with the doubt taken out, or ended too early, it fails at steps 6 and 8. With a second damaged header allowed before the order is back it fails at step 8. python tb/hbf_die/run.py parts, test_parts_sideband: 1,043 cases, nothing wrong.",
+  "second": {
+   "stands": "yes",
+   "text": "Repaired, and the limit (one damaged header at a time) is stated. One condition should be added, the same as for the adapter: the damage has to show in the parity bit, that is an odd number of wrong bits in the header.",
+   "ran": "python formal/run.py rev2_muxrx: proven for all times under these two conditions (8 steps checked, induction over 2 steps). python tb/hbf_die/run.py parts with SEED=3: test_parts_fdi_core and test_parts_fdi_slow 468 cases each, test_parts_sideband 1,043 cases, nothing wrong."
+  }
+ },
+ {
+  "id": "3.2 with the PHY that was begun (own addition)",
+  "title": "The unfinished PHY drops damaged headers without a word",
+  "state": "not for this design",
+  "severity": "none",
+  "why": "Both answers 3.2a and 3.2b rest on a PHY that hands damaged sideband packets on, or drops the 64 bits behind a damaged header as well. The PHY logic in the repository, which is unfinished and marked as not to be reviewed, does neither: it drops the damaged header and takes the data behind it for the next packet. Multiplexer and adapter never see the damaged header, so they have no reason to doubt, and the repaired fault is back. The PHY is not part of the design today (all results use the PHY model), but nothing would stop somebody who puts it in: the data in its own test are zeros, ones or random numbers, which practically never look like a packet.",
+  "where": "rtl/ucie/ucie_sideband_rx.sv:52 and :92-102; marked as put aside in REVIEW.md:42; the rule: docs/notes/notes_ucie_adapter.md:59-61; the test: tb/ucie/phy/test_ucie_sb.py:209-250",
+  "test": "Own bench (notes_link/sbphy.sh): ucie_sideband_rx with today's hbf_sbreg_mux and ucie_adapter_sb behind it, a register write of 64 bits whose header loses one bit. If its data read like a register read, that read is handed to the registers; if they read like the partner's request for Active, the adapter reports this request. No packet is marked as damaged on the way.",
+  "second": {
+   "stands": "partly",
+   "text": "The state is right: this PHY is put aside (REVIEW.md:42), and nothing in the repository would stop somebody who puts it in. The description is too general. The unfinished receiver does drop the data together with a damaged header, as long as the operation code still reads as one with data (rtl/ucie/ucie_sideband_rx.sv:92-102; the same is said at the head of the file). It takes the data for the next packet only if the damage has turned the operation code into one without data; from then on nothing marks the packet as damaged. In a header of 64 bits one to four single bits can do that, depending on the operation code (one for a register write of 32 bits, three for the message with the capabilities). So 'does neither' and 'drops the damaged header and takes the data behind it for the next packet' should get the condition 'if the damaged header reads like one without data'.",
+   "ran": "Read only (file and the first reader's bench notes_link/sbphy_tb.sv, which damages exactly this bit)."
+  }
+ }
+]

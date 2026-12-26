@@ -724,9 +724,9 @@ name = "Everything in pull request 1 becomes part of the design data"
 by = "user"
 at = "2026-12-26T02:27:06Z"
 quote = "yes merge all and push"
-effect = "The outside review came into the main branch as a whole: five documents, unchanged, and two layouts of its own (the encoder of the error correction, and the read lane as it was on 25 December at 05:34). Two of the documents were written after our answers and had not been compared with today's circuits; that followed at once"
+effect = "The outside review came into the main branch as a whole: five documents, unchanged, and two layouts of its own (the encoder of the error correction, and the read lane as it was on 25 December at 05:34). Two of the documents were written after our answers. Their findings were compared with today's circuits the same day: 98 answers, 12 repairs at once, 35 made before, 28 points open. The comparison showed that all speeds count on something nobody builds yet, the rewriting of worn blocks between the reads"
 before = "The review stood only in its pull request, our answers to its first 53 findings in the main branch"
-after = "Documents, layouts and answers in one place: reviews/README.md"
+after = "Documents, layouts and answers in one place: reviews/README.md. The later findings: reviews/2026-12-26_answers_to_the_later_findings.md"
 
 [[decision]]
 id = "d_slow"
@@ -3296,6 +3296,79 @@ field = "tok_s_user"
 tell = ["heat_tbs", "pins"]
 compares = ["cool"]
 why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294", "v41f_model"]
+evidence = ["v_step"]
+
+# the same speeds without two things that they count on and that are not built
+[[metric]]
+id = "free_plan_m4"
+name = "M4 per user at most if rewrites of worn blocks come at any moment, if heat were no limit"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "nobody plans the writes, one channel" }
+field = "tok_s_user"
+compares = ["step_util"]
+why = "each rewrite of a worn block then stops the stream of its channel. The model counts on a program that places the rewrites into the pauses; nobody has built it"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "free_plan_ds"
+name = "V4.1-Flash per user at most if rewrites of worn blocks come at any moment, if heat were no limit"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "nobody plans the writes, one channel" }
+field = "tok_s_user"
+compares = ["step_util"]
+why = "each rewrite of a worn block then stops the stream of its channel. The model counts on a program that places the rewrites into the pauses; nobody has built it"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "free_plan_hot_m4"
+name = "M4 per user for hours at most if rewrites of worn blocks come at any moment"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "minimax-m4", ctx = 294, case = "nobody plans the writes, one channel, heat limit" }
+field = "tok_s_user"
+compares = ["cool"]
+why = "each rewrite of a worn block then stops the stream of its channel. The model counts on a program that places the rewrites into the pauses; nobody has built it"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "free_plan_hot_ds"
+name = "V4.1-Flash per user for hours at most if rewrites of worn blocks come at any moment, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "nobody plans the writes, one channel, heat limit, pinned experts" }
+field = "tok_s_user"
+compares = ["cool"]
+why = "each rewrite of a worn block then stops the stream of its channel. The model counts on a program that places the rewrites into the pauses; nobody has built it"
+under = ["n2", "hot", "ctx294", "v41f_model"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "two_ports_ds"
+name = "V4.1-Flash per user with the two result ports of today's attention tile, if heat were no limit"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "two result ports per attention tile" }
+field = "tok_s_user"
+compares = ["step_util"]
+why = "the model counts on eight result ports per attention tile, the circuit has two: an output then takes 75.5 cycles at least"
+under = ["n2", "ctx294"]
+evidence = ["v_step"]
+
+[[metric]]
+id = "two_ports_hot_ds"
+name = "V4.1-Flash per user for hours with the two result ports of today's attention tile, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/whole_step.json"
+where = { model = "deepseek-v4.1-flash", ctx = 294, case = "two result ports per attention tile, heat limit, pinned experts" }
+field = "tok_s_user"
+compares = ["cool"]
+why = "the model counts on eight result ports per attention tile, the circuit has two: an output then takes 75.5 cycles at least"
 under = ["n2", "hot", "ctx294", "v41f_model"]
 evidence = ["v_step"]
 

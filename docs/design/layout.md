@@ -33,7 +33,7 @@ Die 10,975 x 16,000 um, origin in the middle. The 16 UCIe modules stand at the e
 x = -4.69 to -3.12, -2.10 to -0.52, +0.52 to +2.11, +3.12 to +4.69 mm, y = 6.09 to 7.15 mm). Each group has its four strips right behind it: pitch of the strips
 648.0 um inside a group, groups centred at x = -3,905, -1,310, +1,315, +3,905 um; strip 643.68 um wide (1,490 x 0.432). The strips start at about y = +5,900 and
 grow downwards; the field of vertical connections (assumption: 10.2 x 1.18 mm, arXiv 2607.10186) lies in the middle of the die, y = -590 to +590. Between PHY and strip a band for
-the wires that spread from the module pitch (394 um) to the strip pitch. This is the picture the user has already seen ($S/fig/base_floor.py, base_floor.json).
+the wires that spread from the module pitch (394 um) to the strip pitch. (First plan, with seven of twelve areas guessed; today's plan of a channel is `flow/plan/channel.json`, picture `docs/img/hbf_channel_floorplan.svg`.)
 Inside a strip, v counts from its top edge (UCIe side) towards the core dies:
 - v 0 to 340: ucie_adapter, FDI, hbf_link_dev, hbf_sbreg, clock-domain crossings of hbf_base_die_ch; RDI pins (2 x 2,048 data) on the top edge
 - v 340 to 400: hbf_route

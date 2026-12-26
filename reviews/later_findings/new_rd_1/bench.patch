@@ -1,0 +1,88 @@
+diff --git a/tb/hbf_boot/nand_full.sv b/tb/hbf_boot/nand_full.sv
+index f0d34f9..24af953 100644
+--- a/tb/hbf_boot/nand_full.sv
++++ b/tb/hbf_boot/nand_full.sv
+@@ -333,6 +333,8 @@ module nand_full
+     int               logfile;
+     string            lfn;
+     initial if ($value$plusargs("nandlog=%s", lfn)) logfile = $fopen(lfn, "w"); else logfile = 0;
++    int               strict;               // from this level on such a page cannot be read, 0: it can at every level (as in the repository)
++    initial if (!$value$plusargs("strict=%d", strict)) strict = 0;
+     task automatic read_array(input int p, input page_t page, input logic [2:0] lvl);
+         automatic int          pg   = int'(page), b = block(page);
+         automatic int          l    = 2*p + (io_b[p] ? 0 : 1);
+@@ -343,6 +345,7 @@ module nand_full
+                                       && lvl != 3'(1 + (h >> 12) % (cfg_shift_max == 0 ? 1 : 32'(cfg_shift_max)));
+         automatic bit          frail = cutp.exists(pg) || cute.exists(b);
+         automatic real         rate = real'(cfg_rber) / 4294967296.0;
++        if (strict != 0 && !(h % 1000 < 32'(cfg_shift_pm)) && int'(lvl) >= strict) mv = 1;   // a page whose levels have not moved
+         if (need.exists(pg)) mv = lvl != need[pg];
+         if (frail && rate < 2.0e-3) rate = 2.0e-3;
+         errs = '0;
+@@ -535,7 +538,7 @@ module nand_full
+             3'd2: fbad[b] = bk_data[0];
+             3'd3: if (bk_data[0]) dead[b] = 1; else if (dead.exists(b)) dead.delete(b);
+             3'd4: if (bk_data[0]) kill[pg] = 1; else if (kill.exists(pg)) kill.delete(pg);
+-            3'd5: if (bk_data[2:0] != 0) need[pg] = bk_data[2:0]; else if (need.exists(pg)) need.delete(pg);
++            3'd5: if (bk_data[3:0] != 0) need[pg] = bk_data[2:0]; else if (need.exists(pg)) need.delete(pg);     // 8 = at level 0 only
+             default: begin
+                 wipe(bk_page);
+                 if (bk_op == 3'd6) ptr[b] = 0;
+diff --git a/tb/hbf_top/run.py b/tb/hbf_top/run.py
+index c1c9827..09bf2f6 100755
+--- a/tb/hbf_top/run.py
++++ b/tb/hbf_top/run.py
+@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
+ HERE = Path(__file__).resolve().parent
+ RES = ROOT / "results/hbf_top_tests.json"
+ TOP = "tb_hbf_top"
+-SETS = {"top": "test_hbf_top", "start": "test_hbf_top_start", "rate": "test_hbf_rate"}
++SETS = {"move": "test_hbf_top_move", "ref": "test_hbf_top_ref", "top": "test_hbf_top", "start": "test_hbf_top_start", "rate": "test_hbf_rate"}
+ WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
+ ONCE = ["bch_dec", "bch_enc", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill", "hbf_scr"]    # translated once each
+ PKG = ["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_boot_pkg"]
+diff --git a/tb/hbf_top/tb_hbf_top.sv b/tb/hbf_top/tb_hbf_top.sv
+index af70d05..e2cc985 100644
+--- a/tb/hbf_top/tb_hbf_top.sv
++++ b/tb/hbf_top/tb_hbf_top.sv
+@@ -434,5 +434,40 @@ module tb_hbf_top
+         end
+     assign busy_r = go_r || act_r != '0 || n_ar != n_rl;
+     assign busy_w = go_w || act_w != '0 || n_aw != n_b;
++
++    // ------------------------------------------------------------ order of events at one plane: +trace=<file> +tplane=<plane>
++    int    tfd, tpl;
++    string tfn;
++    logic  t_busy, t_lat, t_pend;
++    initial begin
++        tfd = 0;
++        if (!$value$plusargs("tplane=%d", tpl)) tpl = 0;
++        if ($value$plusargs("trace=%s", tfn)) tfd = $fopen(tfn, "w");
++    end
++    always @(posedge clk) begin
++        t_busy <= dut.wr_busy[tpl];
++        t_lat  <= dut.rd_lat[tpl];
++        t_pend <= dut.rd_pend[tpl];
++        if (tfd != 0 && rst_i && run) begin
++            if (dut.rd_pend[tpl] != t_pend) $fwrite(tfd, "%0d rd_pend %0d\n", now, dut.rd_pend[tpl]);
++            if (dut.rd_lat[tpl]  != t_lat)  $fwrite(tfd, "%0d rd_lat %0d\n", now, dut.rd_lat[tpl]);
++            if (dut.wr_busy[tpl] != t_busy) $fwrite(tfd, "%0d wr_busy %0d\n", now, dut.wr_busy[tpl]);
++            for (int c = 0; c < 2; c++) begin
++                if (dut.rc_valid[c] && dut.rc_ready[c] && int'(dut.rc_plane[c]) == tpl)
++                    $fwrite(tfd, "%0d read_path_wants op %0d block %0d page %0d level %0d\n", now, dut.rc_op[c],
++                            dut.rc_row[c] >> BLK_LG, dut.rc_row[c][BLK_LG-1:0], dut.rc_lvl[c]);
++                if (nc_valid[c] && nc_ready[c] && int'(nc_plane[c]) == tpl)
++                    $fwrite(tfd, "%0d pins op %0d phys %0d page %0d level %0d\n", now, nc_op[c], nc_row[c] >> BLK_LG, nc_row[c][BLK_LG-1:0], nc_lvl[c]);
++                if (dut.ue_valid[c] && int'(dut.ue_page[c][PL_LG-1:0]) == tpl)
++                    $fwrite(tfd, "%0d counted_as_lost page %0d\n", now, dut.ue_page[c][PL_LG +: BLK_LG]);
++            end
++            if (dut.wb_valid && dut.wb_ready && int'(dut.wb_block[PL_LG-1:0]) == tpl)
++                $fwrite(tfd, "%0d write_path_says op %0d block %0d page %0d\n", now, dut.wb_op, dut.wb_block >> PL_LG, dut.wb_page);
++            if (dut.u_blk.map_we && int'(dut.u_blk.map_wa[PL_LG-1:0]) == tpl)
++                $fwrite(tfd, "%0d table block %0d keep %0d next %0d phys %0d old %0d\n", now, dut.u_blk.map_wa >> PL_LG, dut.u_blk.map_wd.keep,
++                        dut.u_blk.map_wd.next, dut.u_blk.map_wd.phys, dut.u_blk.map_wd.old);
++        end
++        if (log_flush && !log_q && tfd != 0) $fflush(tfd);
++    end
+ endmodule
+ `default_nettype wire

@@ -90,7 +90,7 @@ def split(inputs, outs, groups, sets, p, own):
             shares = (2 if own else p.halves) * size                    # tiles that divide the outputs among them
             again, made = (math.ceil(groups / shares), sum(filled(math.ceil(o / groups)) for o in outs)) if groups >= shares else \
                           (1, sum(filled(math.ceil(o / shares)) for o in outs))
-            compute, load = made * math.ceil(width / 64), 128 * width / p.operand
+            compute, load = made * max(p.least, math.ceil(width / 64)), 128 * width / p.operand
             rounds = math.ceil(work * n / count)
             cycles = rounds * again * max(compute, load)
             key = cycles + load + 1e-3 * rounds

@@ -2368,7 +2368,7 @@ pick = "all"
 unit = "MHz"
 min = 1000
 goal = ["to_layout"]
-quoted = ['README.md~the blocks reach ([\d.]+) to [\d.]+ GHz in the typical corner => 1000 * x', 'docs/npu_hbf_design.md~the blocks reach ([\d.]+) to [\d.]+ GHz in the typical corner => 1000 * x']
+quoted = ['README.md~every finished block reaches at least ([\d.]+) GHz in the typical corner => 1000 * x', 'REVIEW.md~every finished block reaches at least ([\d.]+) GHz in the typical corner => 1000 * x', 'docs/npu_hbf_design.md~every finished block reaches at least ([\d.]+) GHz in the typical corner => 1000 * x']
 
 [[rule]]
 id = "clock_slow"
@@ -2537,3 +2537,12 @@ pick = "all"
 count = true
 min = 1
 need = ["nand_init", "power_up"]
+
+# ==================================================================================================== found on 26 December, not kept yet (rules/findings.toml)
+[[rule]]
+id = "levels_in_one_block"
+kind = "limit"
+source = "5.4.1, l. 2335; 5.5, l. 2380; later finding NEW-RD-1 of the outside review"
+text = "All read levels that the base die tries for one reading of a page are sensed in the same block, also while the page is being rewritten to another one; only then does 0x4 mean that the page cannot be corrected."
+need = ["ecc", "read_status"]
+test = ["tb/hbf_top/test_hbf_top_move.py::level_kept", "tb/hbf_top/test_hbf_top_move.py::two_wait", "tb/hbf_top/test_hbf_top_move.py::false_losses"]

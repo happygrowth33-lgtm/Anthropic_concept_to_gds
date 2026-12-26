@@ -28,7 +28,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / "ontology")]
-from evidence import Evidence                                           # noqa: E402
+from evidence import Evidence, load                                     # noqa: E402
 from stored import Stored                                                # noqa: E402
 from read import ROOT, Sv, SvFile, Unreadable, V, bare, py_file, sv_file, sv_value       # noqa: E402
 
@@ -593,6 +593,22 @@ def stored_results():
     return KEPT[0]
 
 
+# Records of planted faults that carry a sum of the sources they were made with, and how their bench works it out today
+FAULTS = {"results/hbf_read_bugs.json": ("tb/hbf/run.py", lambda m: {"sources": m.digest(m.sources("tb_hbf_rd") + m.scripts("test_hbf_read"))}),
+          "results/hbf_top_bugs.json": ("tb/hbf_top/run.py", lambda m: {"sources": m.digest(m.sources() + m.scripts("test_hbf_top")), "rtl": m.circuits()}),
+          "results/hbf_csr_bugs.json": ("tb/hbf_csr/mutate.py", lambda m: {"stamp": m.stamp()}),
+          "results/ucie_adapter_mutants.json": ("tb/ucie/adapter/run.py", lambda m: m.version())}
+
+
+def faults_age(file, data):
+    """("today" | "older" | "unknown", why) of a record of planted faults: a fault that was found in an earlier circuit says nothing about today's."""
+    if file not in FAULTS:
+        return "unknown", "the record does not say on which circuits it was made"
+    path, sums = FAULTS[file]
+    now = sums(load(ROOT / path))
+    return ("today", "") if {k: data.get(k) for k in now} == now else ("older", "made with earlier circuits or tests")
+
+
 def check_limit(r, rules):
     if "file" not in r:                                     # only tests can say whether it holds
         return
@@ -633,13 +649,15 @@ def check_limit(r, rules):
         bound = "none of its own" if low is None and high is None else f"at least {show(low)}" if high is None else f"at most {show(high)}" if low is None else \
             f"{show(low)}" if low == high else f"{show(low)} to {show(high)}"
         age, why = stored.age(r["file"], row if isinstance(row, dict) else None) if stored and r["file"].removeprefix("results/") in stored.files else ("", "")
+        if r["id"].startswith("planted_faults"):
+            age, why = faults_age(r["file"], data)
         if isinstance(row, dict) and row.get("older"):
             age, why = "older", f"{row['older']} more ran on earlier files"
         note(r, col, "differs" if not ok else "older" if age in ("older", "unknown") else "ok", r["file"], v,
              f"{what}, " * bool(what) + f"{'bound' if ok else 'instead of'} {bound} {r.get('unit', '')}".rstrip() + f"; {why}" * (age in ("older", "unknown")))
         values.append(v)
     text = json.dumps(data) if len(str(data)) < 200_000 else ""
-    if values and not re.search(r'"(sources|rtl|sha256|digest)"', text or path.read_text()[:200_000]) and col == "test result" and not (stored and r["file"].removeprefix("results/") in stored.files):
+    if values and not re.search(r'"(sources|rtl|sha256|digest|stamp)"', text or path.read_text()[:200_000]) and col == "test result" and not (stored and r["file"].removeprefix("results/") in stored.files):
         r.setdefault("gaps", []).append(f"{r['file']} does not say on which sources it was measured")
     check_repeated(r, data)
     if values:

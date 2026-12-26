@@ -17,7 +17,7 @@ Another agent reviewed commit 7d29c18 (25 December, 05:34 UTC) and sent its find
 | [2026-12-25_redteam.md](2026-12-25_redteam.md) | 53 findings, by block | [one by one](2026-12-25_answers_to_pull_request_1.md): 34 repaired after it, 20 before, 3 no fault, 2 open |
 | [2026-12-25_verification_matrix.md](2026-12-25_verification_matrix.md) | 39 test suites repeated on that commit, and how each finding was shown | the same |
 | [2026-12-25_verification_closure_plan.md](2026-12-25_verification_closure_plan.md) | why the tests had missed the findings, and what it proposes: proofs, exceptions, coverage | the same |
-| [2026-12-25_whole_system_verification_report.md](2026-12-25_whole_system_verification_report.md) | written later: tests at full size, coverage, clocks, resets, package, further findings | not yet: being compared with today's circuits |
+| [2026-12-25_whole_system_verification_report.md](2026-12-25_whole_system_verification_report.md) | written later: tests at full size, coverage, clocks, resets, package, further findings | [98 answers](2026-12-26_answers_to_the_later_findings.md), together with the next one: 12 repaired on 26 December, 35 before, 28 open, 18 no fault, 5 not for this design. Complete answers, tests and a tried repair: [later_findings](later_findings/README.md) |
 | [2026-12-25_layout_status_and_asap7_support.md](2026-12-25_layout_status_and_asap7_support.md) | written later: state of the layouts, constraints, two layouts | the same |
 
 ## 25 December 2026: five reviews of commit 7d444d3
