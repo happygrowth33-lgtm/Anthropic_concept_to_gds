@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 11:45 UTC"
+TIME = "26 December 2026, 12:00 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -9,7 +9,7 @@ B = [
 
  (1, "HBF stack ×4", "", N, N, N, N, ""),
  (2, "NAND core dies", "nand_model", off("model"), ok("6 of 6"), N, off("none"), "A model on purpose: cell timing, wrong cells, failures"),
- (2, "Base die", "hbf_base_die", ok("repaired"), go("16 channels pass"), go("90 to run"), go("frame drawn"), "All 16 channels together read 3,509 GB/s through the real link on today's circuits; 3,072 are wanted. The flash behind them is a stand-in in this run, and so is the compute die in front of them. The complete base die has run with 2 channels since 26 December; a run with 4 is under way, 16 take more time than this machine has"),
+ (2, "Base die", "hbf_base_die", ok("repaired"), go("16 channels pass"), go("90 to run"), go("frame drawn"), "All 16 channels together read 3,509 GB/s through the real link on today's circuits; 3,072 are wanted. The flash behind them is a stand-in in this run, and so is the compute die in front of them. The complete base die has run with 2 channels since 26 December; runs with 4 and, with shorter flash times, with all 16 are under way"),
  (3, "Always-on part, resets, power-up", "hbf_aon hbf_rst hbf_sbreg", ok("repaired"), ok("14 of 14"), ok("21 of 21"), ok("all accepted"), "The always-on part reaches 1.15 GHz where 200 MHz are needed, the sideband registers 1.63 GHz. The planted faults are missing clock crossings"),
  (3, "One channel ×16", "hbf_base_die_ch", ok("frozen"), ok("35 of 35"), go("2 of 62 so far"), go("clock tree"), "One seed at the small size, also with failing blocks, power cuts and flash dies that do not answer. 795 MHz in the estimate with the real pins of all nine blocks, 538 under slow conditions: two connections between blocks need a register stage each"),
  (4, "UCIe adapter", "ucie_adapter", ok("final"), ok("45 of 45"), ok("91 of 91"), go("clock tree"), "Formal proof at full size: no flit lost, doubled or out of order. 1.06 GHz in the estimate, 44 slow edges to repair"),

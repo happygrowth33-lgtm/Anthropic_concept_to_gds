@@ -37,7 +37,7 @@ as it is known today.
 | `tb/hbf_die/run.py npu`, 16 channels | Die level with 16 strips, adapters, the link ends of both dies | Flash channels | 3,509.9 GB/s, one seed |
 | the same with 2 channels | as before | as before | All 6 tests, seeds 1 to 4. 768 more starts of the link, none dead. Through one port of the compute die's end a channel takes writes at 15.9 GB/s (pages) or 12.8 (single beats), through four ports at 63.2 |
 
-Under way: the complete base die with 4 channels (a run with all 16 was stopped at 11:22 UTC: it takes more time than the machine has), both dies with planted faults, both dies with 128 planes and the timing of the product (speed).
+Under way: the complete base die with 4 channels and, with shorter flash times, with all 16 (a run with the usual times was stopped at 11:22 UTC, it took too long), both dies with planted faults, both dies with 128 planes and the timing of the product (speed).
 
 ## 2. How to read the map
 

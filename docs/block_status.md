@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 26 December 2026, 11:45 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 26 December 2026, 12:00 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
@@ -10,7 +10,7 @@ under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.h
 | **Package, 2.5D** |  |  |  |  | 🟡 floor plan | 4,956 mm² of interposer, 5.8 reticles. 5.5 are made today, larger ones are announced for 2027. For hours, heat allows about 0.6 of the 3.07 TB/s per stack |
 | &emsp;**HBF stack ×4** |  |  |  |  |  |  |
 | &emsp;&emsp;**NAND core dies** | nand_model | ➖ model | 🟢 6 of 6 |  | ➖ none | A model on purpose: cell timing, wrong cells, failures |
-| &emsp;&emsp;**Base die** | `hbf_base_die` | 🟢 repaired | 🟡 16 channels pass | 🟡 90 to run | 🟡 frame drawn | All 16 channels together read 3,509 GB/s through the real link on today's circuits; 3,072 are wanted. The flash behind them is a stand-in in this run, and so is the compute die in front of them. The complete base die has run with 2 channels since 26 December; a run with 4 is under way, 16 take more time than this machine has |
+| &emsp;&emsp;**Base die** | `hbf_base_die` | 🟢 repaired | 🟡 16 channels pass | 🟡 90 to run | 🟡 frame drawn | All 16 channels together read 3,509 GB/s through the real link on today's circuits; 3,072 are wanted. The flash behind them is a stand-in in this run, and so is the compute die in front of them. The complete base die has run with 2 channels since 26 December; runs with 4 and, with shorter flash times, with all 16 are under way |
 | &emsp;&emsp;&emsp;Always-on part, resets, power-up | `hbf_aon` `hbf_rst` `hbf_sbreg` | 🟢 repaired | 🟢 14 of 14 | 🟢 21 of 21 | 🟢 all accepted | The always-on part reaches 1.15 GHz where 200 MHz are needed, the sideband registers 1.63 GHz. The planted faults are missing clock crossings |
 | &emsp;&emsp;&emsp;One channel ×16 | `hbf_base_die_ch` | 🟢 frozen | 🟢 35 of 35 | 🟡 2 of 62 so far | 🟡 clock tree | One seed at the small size, also with failing blocks, power cuts and flash dies that do not answer. 795 MHz in the estimate with the real pins of all nine blocks, 538 under slow conditions: two connections between blocks need a register stage each |
 | &emsp;&emsp;&emsp;&emsp;UCIe adapter | `ucie_adapter` | 🟢 final | 🟢 45 of 45 | 🟢 91 of 91 | 🟡 clock tree | Formal proof at full size: no flit lost, doubled or out of order. 1.06 GHz in the estimate, 44 slow edges to repair |
