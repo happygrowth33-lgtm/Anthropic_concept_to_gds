@@ -2,7 +2,7 @@
 
 State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**19 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 3 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**20 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 3 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -94,7 +94,7 @@ State of 26 December 2026, 07:38 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`swiglu_lane`](img/layouts/swiglu_lane.png) | SwiGLU and conversion, one lane | **accepted** | 23,706 |  | 1,124 / 748 | 0 routing violations | `swiglu_lane_asap7_900_cg_hard` |
 | [`eng_reduce`](img/layouts/eng_reduce.png) | sum over the experts of a token | **accepted** | 35,510 |  | 1,249 / 830 | 0 routing violations | `eng_reduce_asap7_900_cg_hard` |
 | [`router_top4`](img/layouts/router_top4.png) | which four experts a token goes to, with what weight | **accepted** | 41,810 |  | 1,121 / 746 | 0 routing violations | `router_top4_asap7_900_cg_hard` |
-| [`block_topk`](img/layouts/block_topk.png) | best blocks of a query token for the attention | clock tree | 75,555 |  | ≈ 1,176 | none | `block_topk_asap7_900_cg_hard` |
+| [`block_topk`](img/layouts/block_topk.png) | best blocks of a query token for the attention | **accepted** | 75,599 |  | 1,186 / 783 | 0 routing violations | `block_topk_asap7_900_cg_hard` |
 | [`norm_rope_unit`](img/layouts/norm_rope_unit.png) | norm and position code with its memories | clock tree | 92,791 | 5 | ≈ 992 | 12 slow edges | `norm_rope_unit_asap7_1000_cg` |
 | [`hbm_ctrl_ram`](img/layouts/hbm_ctrl_ram.png) | HBM4 channel controller with its 96 RAM macros | clock tree | 131,958 | 96 | ≈ 1,064 | 4 slow edges | `hbm_ctrl_ram_asap7_1000_cg` |
 | [`router_unit`](img/layouts/router_unit.png) | router_top4 and expert_lists with five RAM macros | clock tree | 48,469 | 5 | ≈ 1,068 | 5 slow edges | `router_unit_asap7_1000_cg` |
