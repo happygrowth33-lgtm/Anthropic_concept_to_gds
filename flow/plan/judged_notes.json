@@ -149,7 +149,8 @@
   "picture": "26 December 09:47: 285.12 x 238.464 um with 5 RAM macros (large RAM on left half, 4 smaller RAMs along right edge), dense vertical logic channel between them, regular M6/M7 power grid, nothing outside the outline"
  },
  "attn_spine_asap7_1000_cg": {
-  "picture": "26 December 10:56: 5.184 x 1111.104 um narrow vertical strip without macros, regular vertical M5 and M7 power stripes with stepped horizontal M6 taps across the full height, clean signal routes to top and mid-column pins, nothing outside the outline"
+  "picture": "26 December 10:56: 5.184 x 1111.104 um narrow vertical strip without macros, regular vertical M5 and M7 power stripes with stepped horizontal M6 taps across the full height, clean signal routes to top and mid-column pins, nothing outside the outline",
+  "note": "Yosys also proved all eight clock and reset outputs equivalent for every input combination, including the high clock phase."
  },
  "attn_turn_asap7_1000_cg": {
   "picture": "26 December 11:22: 391.392 x 70.848 um wide horizontal turning strip without macros, uniform red/blue M5/M6/M7 power grid across the full outline, smooth diagonal green/cyan/orange/blue bus bundles connecting bottom to top/right pins, nothing outside the outline",
@@ -157,7 +158,7 @@
  },
  "pe_row_fp4_asap7_800_cg_hard_v2": {
   "picture": "26 December 12:09: 92.016 x 91.8 um square without macros, dense uniform vertical orange M5 power straps and blue/green routing across the full outline, pins along all four edges (top/bottom M5, left/right M4), nothing outside the outline",
-  "note": "routed by another agent, who also ran the sign-off in three corners and the six checks (0 routing violations, 1,247/828/1,712 MHz, 3.91 mV drop). All of it was repeated here from the archive on 26 December, 15:09 to 15:21 UTC, with the final proof scripts: sign-off without a difference in 840 lines, connections, sides of the pins, voltage drop and rule check the same, the finished netlist equal to that of the synthesis, that one equal to the RTL (13,727 functions, 3,209 registers, 144 multipliers for all operands), 2 of 2 planted faults found by each proof. Reading test passed at 15:05 UTC: 8 rows, 5,853 clocks and 1,000,000 random clocks without a difference, every one of the 2,634 register bits seen at 0 and at 1"
+  "note": "routed by another agent, who also ran the sign-off in three corners and the six checks (0 routing violations, 1,247/828/1,712 MHz, 3.91 mV drop). All of it was repeated here from the archive on 26 December, 15:09 to 15:21 UTC, with the final proof scripts: sign-off without a difference in 840 lines, connections, sides of the pins, voltage drop and rule check the same, the finished netlist equal to that of the synthesis, that one equal to the RTL (13,727 functions, 3,209 registers, 144 multipliers for all operands), 2 of 2 planted faults found by each proof. Reading test passed at 15:05 UTC: 8 rows, 5,853 clocks and 1,000,000 random clocks without a difference, every one of the 2,634 register bits seen at 0 and at 1. The full 32-row expert bench also passed all six workloads in 11,363 clocks, followed by a million random clocks."
  },
  "hbf_route_asap7_900_cg_hard": {
   "picture": "26 December 13:00: 627.264 x 45.36 um wide horizontal strip without macros, regular vertical orange M5 power straps across the full width, dense blue/green routing on the right half and horizontal buses across the left half, nothing outside the outline",
@@ -165,11 +166,15 @@
  },
  "attn_turn_asap7_1000_cg_e1": {
   "picture": "26 December 13:42: 391.392 x 70.848 um, no memories, regular grid of M6 and M7 over the whole area, bundles of wires that run diagonally from the lower to the upper edge, pins along the lower edge and in one group in the middle of the upper edge, nothing outside the outline",
-  "note": "the run before with 23,569 pieces of its supply grid on M4 turned along their direction (lay.py ends): they were 46 nm high there and broke rule V3.M4.AUX.2 of the kit, because flow/attn_turn.mk has a grid file of its own and the step flow/pdn_post.tcl had not run. No cell and no signal moved; netlist, LEF and connections are the same, the sign-off to 0.1 ps"
+  "note": "the run before with 23,569 pieces of its supply grid on M4 turned along their direction (lay.py ends): they were 46 nm high there and broke rule V3.M4.AUX.2 of the kit, because flow/attn_turn.mk has a grid file of its own and the step flow/pdn_post.tcl had not run. No cell and no signal moved; netlist, LEF and connections are the same, the sign-off to 0.1 ps. The 128-row reading test used the same RTLIL as this repair. The random run exercised both values on all 1,493 output bits. A separate Yosys comparison proved all of them and caught an inverted gt_v. Slow-corner setup misses by 39.6 ps."
  },
  "attn_trunk_asap7_1000_cg": {
   "faults": [
    "all 53 result outputs (g_v_o, g_y_o[0] to [51]) are inverted in the finished netlist: step L of flow/npu_plan.tcl put buffers where inverters stood (repaired on 26 December); the layout has to be made again from the synthesis"
   ]
+ },
+ "pe_group_fp4_asap7_1000_v2": {
+  "picture": "26 December 14:32 UTC. Four columns of eight row macros occupy the 389.232 × 743.040 µm outline. The vertical routing channels separate the columns, and the horizontal supply straps span all four. No shapes extend beyond the outline.",
+  "note": "The planned clock tree gives 11.3 ps of FF hold margin, up from a 13 ps miss on v1. The optional stricter timing check still misses hold by 31.1 ps at TT. The ASAP7 deck reports eight M4.S.5 wire markers and none in the power grid."
  }
 }

@@ -63,7 +63,7 @@ def main():
 
 State of {TIME}. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**{n.get('accepted', 0)} layouts are accepted, {n.get('accepted', 0) - 1} blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). {n.get('routed', 0)} more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**{n.get('accepted', 0)} accepted layouts** include {n.get('accepted', 0) - 1} blocks and one test piece (`hbf_sync_all`). Another {n.get('routed', 0)} have completed routing and need more work. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.

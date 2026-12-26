@@ -12,9 +12,9 @@
   "utilisation_percent": 40,
   "clock": {
    "aim_ps": 900,
-   "at_this_stage_mhz": 1151,
+   "at_this_stage_mhz": 1027.0,
    "estimate_after_routing_mhz": 1133,
-   "own_setup_ps": 31.5,
+   "own_setup_ps": 26.6,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
@@ -91,13 +91,7 @@
   "chance_percent": null,
   "chance_counts": "as it is",
   "why": "132 ps in hand inside, 168 at the pins, no slow edge. There is room for the wires (29 % of the tracks, none left over after one round).",
-  "next": [
-   "unpack hbf_route_asap7_900_cg_hard",
-   "job hbf_route_asap7_900_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
-   "go hbf_route_asap7_900_cg_hard",
-   "python3 flow/lay.py wait hbf_route_asap7_900_cg_hard; --max 90000",
-   "python3 flow/lay.py check hbf_route_asap7_900_cg_hard; go hbf_route_asap7_900_cg_hard.check"
-  ]
+  "next": []
  },
  {
   "order": 2,
@@ -112,9 +106,9 @@
   "utilisation_percent": 53,
   "clock": {
    "aim_ps": 800,
-   "at_this_stage_mhz": 1250,
+   "at_this_stage_mhz": 1247.0,
    "estimate_after_routing_mhz": 1230,
-   "own_setup_ps": 0.1,
+   "own_setup_ps": 43.0,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
@@ -191,14 +185,8 @@
   "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": "as it is",
-  "why": "The head of the longest chain: group, tile, strip and channel wait for it one after the other. Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair. There is room for the wires (29 % of the tracks, none left over after one round).",
-  "next": [
-   "unpack pe_row_fp4_asap7_800_cg_hard_v2",
-   "go pe_row_fp4_asap7_800_cg_hard_v2",
-   "python3 flow/lay.py wait pe_row_fp4_asap7_800_cg_hard_v2; --max 90000",
-   "python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.check",
-   "python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read"
-  ]
+  "why": "Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair. There is room for the wires (29 % of the tracks, none left over after one round). The 32-row test passed with all six expert workloads.",
+  "next": []
  },
  {
   "order": 3,
@@ -407,9 +395,9 @@
   "utilisation_percent": 5,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 443,
+   "at_this_stage_mhz": null,
    "estimate_after_routing_mhz": 435,
-   "own_setup_ps": 3140.3,
+   "own_setup_ps": 3216.6,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
@@ -474,9 +462,7 @@
   "chance_percent": null,
   "chance_counts": "as it is",
   "why": "Wires and a few registers, four processor minutes of routing. An older version was routed without a violation.",
-  "next": [
-   "python3 flow/lay.py read attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.read"
-  ]
+  "next": []
  },
  {
   "order": 6,
@@ -589,7 +575,7 @@
  },
  {
   "order": 7,
-  "run": "attn_turn_asap7_1000_cg",
+  "run": "attn_turn_asap7_1000_cg_e1",
   "block": "attn_turn",
   "part": "NPU, attention tile",
   "stage": "accepted",
@@ -600,10 +586,10 @@
   "utilisation_percent": 5,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 2449,
+   "at_this_stage_mhz": null,
    "estimate_after_routing_mhz": 2409,
-   "own_setup_ps": -288.3,
-   "paths_that_miss": 1493
+   "own_setup_ps": 11.7,
+   "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
    "inside_ps": null,
@@ -650,9 +636,9 @@
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
-   "archive": "attn_turn_asap7_1000_cg.tar.xz",
-   "mb": 1.1,
-   "goes_on_at": "global routing"
+   "archive": "attn_turn_asap7_1000_cg_e1.tar.xz",
+   "mb": 9.9,
+   "goes_on_at": "finished"
   },
   "rest": {
    "memory_mb": {
@@ -673,21 +659,13 @@
   "waited_for_by": [
    "attn_tile"
   ],
-  "needs_first": [
-   "one number in flow/attn_turn.sdc"
-  ],
+  "needs_first": [],
   "class": "X",
   "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": "after the change named in needs_first",
-  "why": "1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from \"set_max_delay 320\". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database). There is room for the wires (17 % of the tracks, none left over after one round).",
-  "next": [
-   "sed -i \"s/set_max_delay 320/set_max_delay 720/\" flow/attn_turn.sdc",
-   "python3 flow/lay.py again attn_turn_asap7_1000_cg --src .; go attn_turn_asap7_1000_cg      # from the synthesis, 8,000 cells",
-   "python3 flow/lay.py wait attn_turn_asap7_1000_cg --max 90000",
-   "python3 flow/lay.py check attn_turn_asap7_1000_cg --mem 1200; go attn_turn_asap7_1000_cg.check",
-   "python3 flow/lay.py read attn_turn_asap7_1000_cg; go attn_turn_asap7_1000_cg.read"
-  ]
+  "why": "The 720 ps constraint includes 200 ps at each pin and 320 ps for the path. The repaired layout has 11.7 ps margin at TT and misses by 39.6 ps at SS. All 18 tests passed with 128 rows and the same RTLIL as the repaired layout.",
+  "next": []
  },
  {
   "order": 8,
@@ -2256,49 +2234,44 @@
   "run": "pe_group_fp4_asap7_1000_v2",
   "block": "pe_group_fp4",
   "part": "NPU, FP4 tile",
-  "stage": "nothing stored",
-  "cells": null,
+  "stage": "accepted",
+  "cells": 22125,
   "memories": 0,
-  "blocks_inside": null,
-  "die_um2": null,
-  "utilisation_percent": null,
+  "blocks_inside": {
+   "pe_row_fp4": 32
+  },
+  "die_um2": 289215,
+  "utilisation_percent": 94,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": null,
+   "at_this_stage_mhz": 1335.0,
    "estimate_after_routing_mhz": null,
-   "own_setup_ps": null,
-   "paths_that_miss": null
+   "own_setup_ps": 200.6,
+   "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": null,
-  "room_for_wires": "not tested",
+  "room_for_wires": "routed",
   "slow_outputs_with_30_fF": null,
-  "lacks": "everything: only an older trial with outlines is stored",
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": false,
    "archive": null,
    "mb": null,
-   "goes_on_at": "nothing: starts anew"
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": null,
   "waited_for_by": [
    "mac_tile_fp4_core",
    "then npu_strip, npu_channel"
   ],
-  "needs_first": [
-   "pe_row_fp4 v2 accepted"
-  ],
-  "class": "W",
-  "class_means": "waits for its parts",
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Start it the moment its row is accepted. Its first version was routed and missed 13 ps of FF hold between rows. The new clock tree is built by hand (9 ps spread in a trial with estimated wires).",
-  "next": [
-   "python3 flow/lay.py again pe_group_fp4_asap7_1000_v2 --src .; go pe_group_fp4_asap7_1000_v2",
-   "python3 flow/lay.py wait pe_group_fp4_asap7_1000_v2; --max 90000",
-   "python3 flow/lay.py check pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.check",
-   "python3 flow/lay.py read pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.read"
-  ]
+  "why": "The 32 accepted row macros match their checked GDS. Hold at FF is +11.3 ps, and the combined voltage drop is 33.78 mV.",
+  "next": []
  },
  {
   "order": 25,
@@ -2349,7 +2322,7 @@
     "worst_ps": 392
    }
   },
-  "lacks": "finished groups inside, clock tree on them, routing, checks, reading test (never run)",
+  "lacks": "new floorplan with four v2 groups, clock tree, routing, checks and reading test",
   "early_strap_ends": 360,
   "database": {
    "in_layout_databases": true,
@@ -2378,7 +2351,7 @@
    "npu_channel"
   ],
   "needs_first": [
-   "pe_group_fp4 v2 accepted"
+   "Restart from synthesis with the repaired floorplan and four accepted v2 groups"
   ],
   "class": "W",
   "class_means": "waits for its parts",
@@ -2635,7 +2608,7 @@
    "worst_ps": 525,
    "after_host_ports": null
   },
-  "lacks": "five finished cores, two register stages, trial t6",
+  "lacks": "four finished cores, two register stages, trial t6",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -2648,7 +2621,7 @@
    "hbf_base_die"
   ],
   "needs_first": [
-   "ucie_adapter_wrap, hbf_link_dev, hbf_route, hbf_rd_core, hbf_dat accepted (the other four of its nine cores are)",
+   "ucie_adapter_wrap, hbf_link_dev, hbf_rd_core and hbf_dat accepted",
    "two register stages in hbf_channel.sv (frozen)"
   ],
   "class": "W",
@@ -2800,7 +2773,7 @@
   "sign_off_questions_before_routing": null,
   "room_for_wires": "not tested",
   "slow_outputs_with_30_fF": null,
-  "lacks": "its five kinds of parts, a clock (create_generated_clock at ck_c of attn_trunk, never tried), supplies in one piece (level above, M9)",
+  "lacks": "accepted attn_group and attn_trunk, a clock (create_generated_clock at ck_c of attn_trunk, never tried), supplies in one piece (level above, M9)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -2813,7 +2786,7 @@
    "the compute die"
   ],
   "needs_first": [
-   "attn_group, attn_turn, attn_trunk, attn_spine accepted (attn_head is)",
+   "attn_group and attn_trunk accepted",
    "the decision on NR=16: it changes attn_head"
   ],
   "class": "W",

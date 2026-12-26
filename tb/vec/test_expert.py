@@ -17,6 +17,22 @@ def beats(w, sw):
     return [int.from_bytes(lanes[:, k].tobytes(), "little") for k in range(lanes.shape[1])]
 
 
+class Weights(Source):
+    """The tile returns two halves per token. Consecutive groups must leave that much room."""
+
+    def __init__(self, dut, data, inputs, tokens):
+        super().__init__(dut, "w_valid", "w_ready", (dict(w_data=b) for b in data), gap=0.2)
+        self.group = (inputs // 128) * 9  # one scale beat and eight data beats per unit
+        self.pause = max(0, 2 * tokens - self.group)
+
+    def drive(self, r, now):
+        # Count from the previous group's last handshake. Stalls can only increase the spacing.
+        if self.sent and self.sent % self.group == 0 and now - self.last <= self.pause:
+            self.valid.value = 0
+            return
+        super().drive(r, now)
+
+
 @cocotb.test()
 async def whole_experts(dut):
     r = rng(400)
@@ -40,8 +56,8 @@ async def whole_experts(dut):
         out = Sink(dut, "d_valid", None, ["d_tag", "d_grp", "d_row", "d_data"], tok * HID // 32)
         await play(dut, [Source(dut, "b_we", "rst_n", load)], [], r, settle=1)
         seg = lambda tag, out_, in_, at: Source(dut, "seg_valid", "seg_ready", [dict(seg_tag=tag, seg_groups=out_ // 32, seg_units=in_ // 128, seg_tok=tok, seg_x=at)])
-        await play(dut, [seg(2 * e, 2 * INTER, HID, 0), Source(dut, "w_valid", "w_ready", (dict(w_data=b) for b in gu), 0.2)], [act], r, settle=5)
-        await play(dut, [seg(2 * e + 1, HID, INTER, HID // 16), Source(dut, "w_valid", "w_ready", (dict(w_data=b) for b in beats(*down)), 0.2)], [out], r)
+        await play(dut, [seg(2 * e, 2 * INTER, HID, 0), Weights(dut, gu, HID, tok)], [act], r, settle=5)
+        await play(dut, [seg(2 * e + 1, HID, INTER, HID // 16), Weights(dut, beats(*down), INTER, tok)], [out], r)
 
         want = ref.fp4_word(sa, a)                          # (tokens, blocks)
         got = np.zeros((tok, INTER // 16), object)

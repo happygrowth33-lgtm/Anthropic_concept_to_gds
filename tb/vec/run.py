@@ -10,6 +10,7 @@
 
 TESTS=<regular expression> picks tests, SEED=<n> changes the random numbers, LONG=1 adds the long runs.
 GATES=<file>[:<file>] puts synthesised netlists (tb/vec/gates.sh) in the place of the modules they are named after.
+HIER=pe_row_fp4 compiles the repeated row once for large expert tests.
 """
 import os
 import sys
@@ -39,11 +40,22 @@ def main():
     r = get_runner("verilator")
     # cocotb makes every signal public, which stops Verilator from optimising: expose the bench alone.
     vlt = build / "public.vlt"
-    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n')
+    hier = os.environ.get("HIER") if kind == "expert" else None
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{top}" -var "*"\n'
+                   + (f'hier_block -module "{hier}"\n' if hier else ""))
     commands = r._build_command
     jobs = os.environ.get("JOBS")
-    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
-                                 for i, a in enumerate(c)] for c in commands()]
+    def build_command():
+        steps = [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a
+                  for i, a in enumerate(c)] for c in commands()]
+        if not hier:
+            return steps
+        # As in tb/run.py, translate each block once before compiling in parallel.
+        verilate, make = steps
+        make = ["Vtop_hier.mk" if a == "Vtop.mk" else a for a in make]
+        first = ["1" if make[i-1] == "-j" else a for i, a in enumerate(make)] + ["hier_verilation"]
+        return [verilate + ["--hierarchical", "-Wno-UNOPTFLAT"], first, make]
+    r._build_command = build_command
     src = sorted((ROOT / "rtl/vec").glob("*.sv")) + [ROOT / "rtl/ram_1r1w.sv", ROOT / f"tb/vec/{top}.sv"]
     args = WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")]
     if kind == "expert":

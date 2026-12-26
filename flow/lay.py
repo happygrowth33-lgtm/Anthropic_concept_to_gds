@@ -221,7 +221,9 @@ def sim(a):
         if state(name).startswith("run"): sys.exit(f"{name} is running")
         if work.exists(): shutil.rmtree(work)
         snapshot(FLOW.parent, work / "src", []); tree = HOME.parent / "build/lay_sign" / name; tree.mkdir(parents=True, exist_ok=True)
-        src = here(t.get("src", j["src"])); src = src if Path(src).is_dir() else j["src"]      # the owner's own copy with its tests, where there is one
+        # A restored job can name a checkout on the original machine. Use this checkout's
+        # bench when neither the test owner nor the job has a local copy.
+        src = next((p for p in (here(t.get("src", j["src"])), j["src"]) if Path(p, "tb").is_dir()), str(SRC))
         args = f"{run} --src {src} --tree {tree} --json /work/{a.what}.json " + (f"--inside {t['inside']} " if t.get("inside") and (read or t.get("pair")) else "") + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
         put(JOBS / f"{name}.json", dict(run=name, of=run, block=j["block"], ps=j["ps"], kv=dict(SIM=args), steps=a.what, prio=a.prio, mem=a.mem or t.get("mem") or (1500 if read else 700 + (gl.stat().st_size >> 10)), src=str(FLOW.parent), added=time.time(), after=[] if read else [run]))
         print(name)

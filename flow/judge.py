@@ -110,8 +110,14 @@ def judge(job, notes):
     text += " | hold ps " + "/".join(str(g(f"hold_reg_wns_ps_{k}", "?")) for k in ("TT", "SS", "FF")) + f" | routing {g('route_drc', '?')}"
     if g("out_edges_over_100_ps_TT") is not None: text += f" | outputs with 30 fF: {g('out_edges_over_100_ps_TT'):.0f} edges over 100 ps, the slowest {g('out_edge_worst_ps_TT'):.0f} ps (TT)"
     if g("strict_setup_reg_ps_TT") is not None: text += " | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz " + "/".join(f(f"strict_fmax_mhz_{k}") for k in ("TT", "SS", "FF")) + ", hold ps " + "/".join(str(g(f"strict_hold_reg_ps_{k}", "?")) for k in ("TT", "SS", "FF"))
-    if q and q["equal"]: text += f" | read by the synthesis as by the simulator: {q['registers']:,} registers and all outputs equal at {q['clocks']:,} clocks of {q['tests']} tests ({q['test']}), {q['bits_seen_at_0_and_1']:,} of {q['bits']:,} register bits seen at 0 and at 1" + (f", {', '.join(q['failed_tests'])} fails with the RTL too" if q["failed"] else "")
-    if y.get("clocks") and not y["differences"]: text += f"; the same for {y['clocks']:,} clocks with random values at all inputs, together {q['bits_seen_at_0_and_1_with_random']:,} bits seen"
+    if q and q["equal"]:
+        regs = f"{q['registers']:,} registers and " if q["registers"] else ""
+        text += f" | synthesis and simulation agree on {regs}all outputs over {q['clocks']:,} clocks in {q['tests']} test{'s' if q['tests'] != 1 else ''} ({q['test']})"
+        if q["bits"]: text += f", {q['bits_seen_at_0_and_1']:,} of {q['bits']:,} register bits seen at 0 and at 1"
+        if q["failed"]: text += f", {', '.join(q['failed_tests'])} fails with the RTL too"
+    if y.get("clocks") and not y["differences"]:
+        text += f" | no differences over {y['clocks']:,} clocks with random values at all inputs"
+        if q["bits"]: text += f", together {q['bits_seen_at_0_and_1_with_random']:,} bits seen"
     if early: text += f" | read by the synthesis as by the simulator: {early['passed']} of {early['tests']} tests of the block pass with the netlist of the synthesis ({early['test']})"
     if len(same) == 2: text += f" | finished netlist = RTL, proved for all inputs and states ({same['rtl']['registers']:,} registers, {same['rtl']['compared_functions']:,} and {same['lec']['compared_functions']:,} functions)"
     elif same: text += " | proved equal: " + "; ".join(f"{dict(rtl='RTL and synthesis', lec='synthesis and finished netlist')[k]} in {q['compared_functions']:,} functions" for k, q in same.items())
@@ -152,6 +158,7 @@ Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for t
 connectivity clean, macros inside are the checked ones; pins on their sides; the synthesis has read the RTL as the simulator does (tests of the block on the design as read, beside its RTL,
 every register compared at every clock, or on the netlist of the synthesis or of the layout); RTL as read = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on
 both supplies together (assumed: 5 % of 0.70 V); picture looked at. Corners: TT 0.70 V 25 C, SS 0.63 V 100 C, FF 0.77 V 0 C.
+The automated judge flags up to ten TT slew violations of at most 10% each as warnings. These runs can be accepted with a remark even though the zero-violation target remains open.
 Rule check: the kit's own deck; no marker in the power grid; markers of the router are rules that its LEF does not tell the router; the cells of the kit break their own deck the same way in every layout.
 """ + (f"{stay} of the lines are older than this: their runs are not in the folder where this file was made.\n" if stay else "") + "\n"
     (PLAN / "judged.md").write_text(head + "".join(f"- {l}\n" for l in lines) + "\nOlder versions, not to be used:\n" + "".join(f"- {l}\n" for l in old)); print(head + "\n".join(lines))
