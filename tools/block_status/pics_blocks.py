@@ -23,7 +23,7 @@ def header(im, o, legend):
     c.paste(im, ((W - im.width) // 2, top)); g.rectangle([(W - im.width) // 2 - 1, top - 1, (W + im.width) // 2, top + im.height], outline=MUTED)
     if legend:
         x, y = 40, top + im.height + 28
-        for col, t in ((KIND["l"], "logic"), (KIND["r"], "registers"), (KIND["b"], "repeaters"), (KIND["h"], "repeaters against hold"), (INK, "clock: cells and lines from driver to register"), (MACRO, "macro")):
+        for col, t in ((KIND["l"], "logic"), (KIND["r"], "registers"), (KIND["b"], "repeaters"), (KIND["h"], "repeaters against hold"), (INK, "clock: cells and lines from driver to register"), (MACRO, "macro"), *([(BAD, "no room for all wires")] if o.get("crowd") else [])):
             g.rectangle([x, y + 4, x + 16, y + 20], fill=col, outline=MEDGE if col == MACRO else None); g.text((x + 24, y), t, font=font(18), fill=INK2); x += 24 + g.textlength(t, font=font(18)) + 30
     return c
 
@@ -40,6 +40,8 @@ for key, o in S.items():
     if im is None:
         if not dump.exists(): print("no dump", key); continue
         d = Dump(dump); o["size"] = f"{d.w:,.0f} × {d.h:,.0f} µm"; q = R.turn; turned = d.h > 3.2 * d.w; s = min(1500 / max(d.w, d.h) if not turned else 2200 / d.h, 14); im = cells(d, s, inner=book)
+        for x0, y0, x1, y1 in o.get("crowd", []):                                                    # no room for all wires here
+            x, y = (x0 + x1) / 2 * s, (d.h - (y0 + y1) / 2) * s; ImageDraw.Draw(im).ellipse([x - 5, y - 5, x + 5, y + 5], outline=BAD, width=2)
         if turned: im = im.transpose(Image.ROTATE_270)
     q = im.copy(); q.thumbnail((620, 400), Image.LANCZOS); (PICS / "small").mkdir(exist_ok=True); q.convert("RGB").save(PICS / "small" / f"{key}.webp", quality=82, method=6)
     c = header(im, o, legend); c.quantize(256 if not legend else 160, dither=Image.Dither.NONE).save(PICS / f"{key}.png", optimize=True); print(key, c.size, (PICS / f"{key}.png").stat().st_size // 1000, "KB", flush=True)

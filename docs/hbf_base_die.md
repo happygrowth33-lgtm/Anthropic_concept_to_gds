@@ -69,7 +69,7 @@ UCIe modules. This is version 2 of 25 December 2026. The sizes of `hbf_wr_ctl` a
 - At the tightest place, beside `hbf_wr_ctl`, 57 % of the wire tracks are used. The limit of the plan is 60 %.
 
 Ten blocks are finished layouts that meet every criterion: page lookup (`hbf_rd_dir`), read port (`hbf_rd_port`), decoder (`hbf_ecc_dec`), table of open pages (`hbf_wr_dir`), control of the write path (`hbf_wr_ctl`), block table (`hbf_blk`),
-command unit (`hbf_cmd`), sideband registers (`hbf_sbreg`), the keeper of the link (`hbf_base_die_fdi`) and the always-on part of the die (`hbf_die_aon`). All others are placed; four have finished their global routing: link, registers, write data and the pins to the flash dies.
+command unit (`hbf_cmd`), sideband registers (`hbf_sbreg`), the keeper of the link (`hbf_base_die_fdi`) and the always-on part of the die (`hbf_die_aon`). All others are placed; three have finished their global routing: link, registers and the pins to the flash dies. The block with the write data (`hbf_dat`) is too crowded between its memories and needs a change before it can be routed ([hand-over](handover/write.md), last section).
 A whole channel was placed with real pins for all nine blocks. It would run at 795 MHz in the typical corner and is not routed yet: two connections between blocks need a register stage first ([hand-over](handover/chan.md)).
 [layout_state.md](layout_state.md) shows every block as a picture with its violations; [npu_hbf_design.md](npu_hbf_design.md), section 9, lists the clocks.
 

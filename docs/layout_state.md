@@ -1,6 +1,6 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 00:36 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 00:44 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
 **14 blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. 2 more have been routed without a violation and still have to be checked. All others have at least their cells placed.
 **Not begun:** the attention tile as a whole, and both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
@@ -35,7 +35,7 @@ State of 26 December 2026, 00:36 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`hbf_route`](img/layouts/hbf_route.png) | sends what arrives to the read path, the write path or the registers | clock tree | 72,683 |  | ≈ 1,133 | none | `hbf_route_asap7_900_cg_hard` |
 | [`hbf_rd_core`](img/layouts/hbf_rd_core_c3.png) | read path: ports, directories, decoders and 44 memories for the pages | clock tree | 157,703 | 56 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3` |
 | [`hbf_wr_ctl`](img/layouts/hbf_wr_ctl.png) | write path, the host's half: commands, waiting pages, answers | **accepted** | 22,927 | 13 | 1,164 / 793 | 0 routing violations; 1 slow edge | `hbf_wr_ctl_asap7_1000_cg_v2_e1` |
-| [`hbf_dat`](img/layouts/hbf_dat.png) | write data, encoders and the arbiter at the flash dies | clock tree | 98,004 | 11 | ≈ 1,082 | 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4` |
+| [`hbf_dat`](img/layouts/hbf_dat.png) | write data, encoders and the arbiter at the flash dies | clock tree | 98,004 | 11 | ≈ 1,082 | global routing: 398 places without room for all wires; 415 slow edges; 2 loads too large | `hbf_dat_asap7_1000_cg_v4` |
 | [`hbf_blk`](img/layouts/hbf_blk.png) | tables of blocks: spares, wear, counters | **accepted** | 30,293 | 15 | 1,094 / 738 | 0 routing violations | `hbf_blk_asap7_1000_cg_v3` |
 | [`hbf_mgt`](img/layouts/hbf_mgt.png) | registers, ADMIN commands, log, heat control | global routing | 31,568 | 1 | ≈ 1,189 | none | `hbf_mgt_asap7_900_cg_hard` |
 | [`hbf_boot`](img/layouts/hbf_boot.png) | start-up, saved tables, orderly stop | clock tree | 40,379 |  | ≈ 1,002 | set-up -82 ps in 2 paths | `hbf_boot_asap7_900_cg_hard` |

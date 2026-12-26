@@ -84,6 +84,10 @@ def one(key, module, run, group, what):
     o["passes"] = d
     if r: o["stage"] = "routed"; o["drc"] = r.get("detailedroute__route__drc_errors")
     if f and (w / "signoff_TT.txt").exists(): o["signed"] = True
+    n = w / "reports" / b / "congestion.rpt"                                                             # places where the global routing found no room for its wires
+    if o["stage"] not in ("routed", "routing") and n.exists():
+        x = [[float(v) for v in m] for m in re.findall(r"bbox = \(([-\d.]+), ([-\d.]+)\) - \(([-\d.]+), ([-\d.]+)\)", n.read_text())]
+        if x: o["crowd"] = x
     s, pre = (g, "globalroute") if g.get("globalroute__timing__setup__ws") is not None else (c, "cts")
     if s.get(f"{pre}__timing__setup__ws") is None: s = {}
     q = lambda n: s.get(f"{pre}__{n}")

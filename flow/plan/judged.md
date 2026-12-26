@@ -1,4 +1,4 @@
-# Finished layouts against section 5 of the brief (12-26 00:35 UTC, made by flow/judge.py)
+# Finished layouts against section 5 of the brief (12-26 00:41 UTC, made by flow/judge.py)
 Criteria: routing violations 0; set-up >= 0 at TT for 1,000 ps with 200 ps for the neighbour at every pin; hold >= 0 at TT, SS, FF; no slews and loads over the limit at TT;
 connectivity clean, macros inside are the checked ones; pins on their sides; the synthesis has read the RTL as the simulator does (tests of the block on the design as read, beside its RTL,
 every register compared at every clock, or on the netlist of the synthesis or of the layout); RTL as read = netlist of the synthesis = finished netlist, both proved, and what tests of the netlist have been run are passed; voltage drop at most 35 mV on

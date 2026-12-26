@@ -142,7 +142,7 @@ footer{{color:var(--soft);font-size:15px;padding:22px 0 50px}}footer p{{max-widt
 @media(max-width:860px){{.ph{{display:none}}.pr{{grid-template-columns:1fr;gap:5px;padding:11px 0}}.pr>div:not(.pb){{grid-template-columns:52px 1fr 104px}}.pr>div:not(.pb)::before{{content:attr(data-l);font-size:14px;color:var(--soft)}}.pr>div>span:only-child{{grid-column:2/-1}}}}
 @media(max-width:620px){{.w{{padding:0 14px}}.bar{{grid-template-columns:1fr;gap:3px}}.h{{display:none}}.r{{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;--i:13px;padding:10px 0}}.b{{grid-column:1/-1}}.r .s{{grid-column:1/-1;margin-left:calc(var(--n)*var(--i))}}.p .s{{margin-left:calc(var(--n)*var(--i) + 19px)}}.r .s:empty{{display:none}}.r .s::before{{content:attr(data-l);width:11.2em;font-size:14px;color:var(--soft)}}}}
 </style></head><body>
-<header><div class="w"><h1>{HEAD}</h1><p>NPU with HBM4 and HBF, {len(B)} blocks from the package down to the hard macros. State of {TIME}.</p>
+<header><div class="w"><h1>{HEAD}</h1><p>NPU with HBM4 and HBF, {len(B)} blocks from the package down to the hard macros. The bars count them; one with several layouts is done only when all of them are. State of {TIME}.</p>
 {"".join(bar(*x) for x in bars)}</div></header>
 <main>{CHANNEL}{CARDS}{ppa()}<div class="w fig"><h2>Every block, from the package down</h2><div class="key"><span><b class="ok"></b>done</span><span><b class="go"></b>under way</span><span><b class="no"></b>not started</span><span><b class="bad"></b>failed, being changed</span><span><b class="off"></b>a model or put aside</span></div>
 <div class="h"><div>Block</div>{"".join(f"<div>{e(c)}</div>" for c, _ in COLS)}<div class="n" style="color:inherit;font-size:14px">What is open</div></div>

@@ -23,6 +23,7 @@ def faults(o):
     if o.get("stopped"): return o["stopped"]
     if o["stage"] == "routing" and o.get("passes"): x.append(f"{o['passes'][-1]:,} routing violations after pass {len(o['passes'])}, router still at work")
     if o["stage"] == "routed": x.append(f"{o['drc']} routing violations")
+    if o.get("crowd"): x.append(f"global routing: {len(o['crowd'])} places without room for all wires")
     if o.get("setup_n"): x.append(f"set-up {o['setup_ps']:.0f} ps in {o['setup_n']:,} paths")
     if (o.get("hold_ps") or 0) < 0: x.append(f"hold {o['hold_ps']:.1f} ps in {o['hold_n']:,} paths")
     if o.get("slew_n"): x.append(f"{o['slew_n']:,} slow edge" + "s" * (o["slew_n"] > 1))
