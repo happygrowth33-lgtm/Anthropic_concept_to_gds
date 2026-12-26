@@ -27,6 +27,8 @@ module late_chain import eng_pkg::*; #(
     always @(posedge clk) if (!seen) r_reset: assume (!rst_n);
 
     logic [NCH-1:0]           part, far, busy, known, held, slow;
+    logic [NCH-1:0]           runs_q;
+    always_ff @(posedge clk) runs_q <= runs;
     logic [NCH:0][EV_W-1:0]   ev;
     logic [NCH:0]             gn;
     logic [NCH-1:0][W-1:0]    lead;
@@ -92,7 +94,6 @@ module late_chain import eng_pkg::*; #(
     logic [5:0] rest, age;                      // cycles since the last end of a part anywhere, and since the last channel moved on
     cnt_t       all_q;
     cnt_t [WAY:0] was;                          // `all` in the cycles before
-    logic [NCH-1:0] runs_q;
     logic       lazy;                           // a channel took longer than B without a reason
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -104,14 +105,13 @@ module late_chain import eng_pkg::*; #(
             lazy  <= lazy || slow != '0;
             was   <= {was[WAY-1:0], all};
         end
-    always_ff @(posedge clk) runs_q <= runs;
     for (genvar i = 0; i < NCH; i++) begin : prove
         wire cnt_t here = p[i] + cnt_t'(part[i]);
         always @(posedge clk) if (seen && rst_n) begin
             a_count: assert (cnt_t'(lead[i]) == cnt_t'(p[i] - g[i]) && cnt_t'(p[i] - g[i]) < cnt_t'(1 << W));
             a_last:  assert (!(rest >= 6'(WAY) && here == all) || !far[i]);
             a_held:  assert (!(rest >= 6'(WAY) && cnt_t'(here - all) >= cnt_t'(AHEAD) && runs_q[i]) || far[i]);
-            a_why:   assert (!far[i] || cnt_t'(p[i] - was[WAY]) >= cnt_t'(AHEAD));
+            a_why:   assert (!far[i] || (cnt_t'(p[i] - was[WAY]) >= cnt_t'(AHEAD) && runs_q[i]));
         end
         c_held:  cover property (@(posedge clk) seen && rst_n && held[i] && rest >= 6'(WAY));
         c_full:  cover property (@(posedge clk) seen && rst_n && lead[i] >= W'(NP));

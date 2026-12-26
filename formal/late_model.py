@@ -17,7 +17,7 @@ State: (layer, live maker, background maker, lots left per expert, lots in work,
   lot      (expert, number, live, phase)       phase 0 copy the inputs, 1 gate+up in work, 2 the inputs of down are there, 3 down in work
   channel  (part at the head, its group, news of parts that have passed everywhere, layer of the last tokens, tokens on their way, marks, parts)
   tokens   (part, kind)                        kind 1: the last lot of the part, 0: more will follow, 2: nobody wants the part
-  part     None before its first group or tokens, else (tokens there, kind, groups stored without tokens, groups fetched, groups in the ring, finished);
+  part     () before its first group or tokens, else (tokens there, kind, groups stored without tokens, groups fetched, groups in the ring, finished);
            GONE when it has left the channel, whatever way it took
   marks    parts whose present lot is through here, but not in all channels
 """
@@ -45,7 +45,7 @@ class Engine:
         s.N = len(s.parts)
 
     def start(s):
-        return (0, (0, 0), 0, s.lots[0], (), ((0, 0, 0, -1, (), (), (None,) * s.N),) * s.NCH)
+        return (0, (0, 0), 0, s.lots[0], (), ((0, 0, 0, -1, (), (), ((),) * s.N),) * s.NCH)
 
     def end(s, x):
         return x[0] == s.LA and all(c[0] == s.N and not c[4] and not c[5] and all(p[5] for p in c[6]) for c in x[5])
@@ -77,7 +77,7 @@ class Engine:
         known = min(s.first(c) for c in chans) + s.NP
 
         def put(to, la=la, m0=(e0, nz), e1=e1, left=left, lots=lots, chans=chans):
-            to.append((la, m0, e1, left, lots, tuple(sorted(map(s.tidy, chans), key=repr))))
+            to.append((la, m0, e1, left, lots, tuple(sorted(map(s.tidy, chans)))))
 
         def send(p, kind):
             for c in chans:

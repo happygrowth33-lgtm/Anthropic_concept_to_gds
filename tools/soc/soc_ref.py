@@ -575,10 +575,10 @@ class Play:
             s.store(d, h, at.choices, v, c.cstep, item.astype("<u8"))
             sent += [(int(T[k]), i, int(pick[k, i]), int(gate[k, i])) for k in np.flatnonzero(live) for i in range(c.k)]
         no = s.no
-        if s.trace:                                                     # up to eight choices in a packet, `last` with the last one; nothing to send: a packet with the mark alone
+        if s.trace:                                                     # whole tokens in a packet, `last` with the last choice. Choice 0 of every packet names the sender by its token; nothing to send: a packet with sender and mark alone
             c8 = lambda T, i, e, g, last: U.put_bits(U.R.FIELD64["CHO choice"], gate=g, expert=e, slot=i, token=T, last=int(last), valid=1)
-            x = [c8(*q, i == len(sent) - 1) for i, q in enumerate(sent)] or [U.put_bits(U.R.FIELD64["CHO choice"], last=1)]
-            s.tr.cho = [x[i:i + 8] for i in range(0, len(x), 8)]
+            x, n = [c8(*q, i == len(sent) - 1) for i, q in enumerate(sent)], c.k * U.tokens_per_packet(c.k)
+            s.tr.cho = [x[i:i + n] for i in range(0, len(x), n)] or [[U.put_bits(U.R.FIELD64["CHO choice"], token=U.sender(s.z, d, node.x - 1), last=1)]]
         def arrive():                                                   # the last choice of a sender carries the mark; a sender without a token sends a mark alone
             for e in s.nodes.values():
                 if e.kind != "eng": continue
@@ -620,6 +620,7 @@ class Play:
         ei, eo, ed = (sg(c["exp"] >> k & 63) for k in (0, 6, 12))
         for ch in range(z.nch):
             if c["nf"] and s.trace: s.tr.flash += [NS(channel=ch, lane=lane, page=f["page"], pages=c["nf"] * sum(t.shape_e["pages"])) for lane in range(4)]
+            if s.trace: s.tr.tokens = {e - first: len(who) for e, who in sorted(by.items()) if first <= e < first + c["nf"] + c["nr"]}
             if c["nf"]: s.log.flash += [(s.step, s.no, st, ch, lane, f["page"], c["nf"] * sum(t.shape_e["pages"])) for lane in range(4)]
         for e, who in sorted(by.items()):
             if not first <= e < first + c["nf"] + c["nr"]: continue
@@ -663,10 +664,19 @@ def between_steps(t, m, tokens):
 
 # ------------------------------------------------------------------------------------------------------------ traffic: what a test bench of one node needs. log = run(.., trace=True)
 # A record on a node: .rec (64 bytes, comes in), .ask (request fields: port (die, half, port), word, words, kind of the answer, xm, ym, place = addr of the first answer or None = free choice, members, gidx, data = the answer), .hwr (words out), .hwq (quarters out),
-# .act, .cho, .event (packets out), .flash (pages read), .add (ADDs out). Order inside a list = the order of the formulas; a circuit may choose another one, except .act before .cho, .hwq and the last choice.
+# .act, .cho, .event (packets out), .flash (pages read), .tokens (engine: expert of the stack -> number of its tokens), .add (ADDs out).
+# These are all packets of the mesh. A memory node also serves its flash channel and the controller: link_traffic(), ctl_memory(), beside(). Order inside a list = the order of the formulas; a circuit may choose another one, except .act before .cho, .hwq and the last choice.
 def tile_traffic(log, step, d, x, y): return sorted((r for r in log.traffic if (r.step, *r.node) == (step, d, x, y)), key=lambda r: r.no)
 def vec_traffic(log, step, d, x, y): return tile_traffic(log, step, d, x, y)
 def eng_traffic(log, step, d, x, y): return tile_traffic(log, step, d, x, y)
+
+
+def eng_inputs(t, log, step, no):
+    """engine adapter: .act and .cho (record, sender, packet) that reach every engine of both dies for the eng_layer record `no`: from all vector tiles, in any order between senders; of one sender .act before .cho.
+    A packet carries no layer: the counters keep the layers apart (soc.md 9; here counter ORDER)"""
+    l = t.entries[no]["layer"]
+    r = [r for r in log.traffic if r.step == step and t.entries[r.no]["layer"] == l]
+    return NS(act=[(q.no, q.node, p) for q in r for p in q.act], cho=[(q.no, q.node, p) for q in r for p in q.cho])
 
 
 def port_traffic(t, log, step, d, h, p, no=None):
@@ -687,6 +697,43 @@ def port_traffic(t, log, step, d, h, p, no=None):
     for (no, gidx, _), g in groups.items():
         assert len(g) == g[0].members, f"record {no}: a group of {g[0].members} got {len(g)} requests"
         out.send.append((no, g[0], len(g)))
+    return out
+
+
+def link_traffic(t, log, step, d, h, p, no=None):
+    """memory node: what the flash channel of its port wants over the link between the two (soc.md 11.2, first word at the lowest place of the port, 256 bytes each). None of it goes over the mesh, port_traffic does not know it.
+    .residents (record, first word, words, times): experts that stay in HBM, once for every lot of tokens (eng_rows of a channel), only experts that a token has chosen; .down (record, writes, reads) of 64 bytes: the results of every choice go into the store and come back for the sum;
+    .ring (record, words written, words read), both at most: a part is written only if it comes before its tokens or has more tokens than a lot, so the numbers depend on time. The other records of traffic do not"""
+    z, c, words, out = t.die, t.consts, t.shape_e["beats"], NS(residents=[], down=[], ring=[])
+    for r in log.traffic:
+        if r.step != step or r.kind != "eng_layer" or r.node != (d, *z.engine[h]) or no is not None and r.no != no: continue
+        f, lots = U.unpack_record("eng_layer", int.from_bytes(r.rec, "little")), {e: ceil(n, z.eng_rows) for e, n in r.tokens.items()}
+        for e, n in lots.items():
+            at = f["res"] + (e - c["nf"]) * sum(words)
+            if e >= c["nf"]: out.residents += [(r.no, at, words[0], n), (r.no, at + words[0], words[1], n)]
+        terms = sum(r.tokens.values()) * t.shape_e["grps"][1]
+        out.down.append((r.no, terms, terms))
+        out.ring.append((r.no, c["nf"] * sum(words), sum(n for e, n in lots.items() if e < c["nf"]) * sum(words)))
+    return out                                                          # every channel of a stack gets the same: an expert lies in equal parts on all of them
+
+
+def ctl_memory(t, follow=True, start=False):
+    """what the controller of a die itself does in its half 0 in every step: [(first unit, units, write, what)]. It reads the entries as they are sent and writes the token numbers of the next step; start: what comes before the first step"""
+    n, r = len(t.entries), {k: t.region(k) for k in ("image", "numbers", "requests")}
+    out = [(r["image"]["base"], 2, 0, "head")] + ([(r["image"]["base"] + 2 * (1 + n), 2 * len(t.setup), 0, "setup")] if t.setup else []) + ([(r["requests"]["base"], r["requests"]["units"], 0, "requests")] if follow else []) if start else []
+    return out + [(r["image"]["base"] + 2, 2 * n, 0, "entries")] + ([(r["numbers"]["base"], r["numbers"]["units"], 1, "numbers")] if follow else [])
+
+
+def beside(t, log, step=0):
+    """bytes of a step that are not in totals(): {(die, half, port): {what: bytes}}"""
+    z, out = t.die, {}
+    for d in range(z.D):
+        for h in range(z.H):
+            for p in range(z.ports):
+                x = link_traffic(t, log, step, d, h, p)
+                o = out[d, h, p] = {"residents read": 256 * sum(n * k for _, _, n, k in x.residents), "down written": 64 * sum(a for _, a, _ in x.down), "down read": 64 * sum(b for _, _, b in x.down),
+                                    "ring written, at most": 256 * sum(a for _, a, _ in x.ring), "ring read, at most": 256 * sum(b for _, _, b in x.ring), "controller reads": 0, "controller writes": 0}
+                for a, n, w, _ in ctl_memory(t) if h == 0 else []: o["controller writes" if w else "controller reads"] += 64 * sum(int(z.port(u >> 6)) == p for u in range(a, a + n))
     return out
 
 
@@ -757,7 +804,8 @@ if __name__ == "__main__":
         out, ports = totals(t, log)
         print("on all nodes  " + " ".join(f"{k:>9s}" for k in next(iter(out.values()))))
         for k, o in out.items(): print(f"{k:13s} " + " ".join(f"{v:9d}" for v in o.values()))
-        for k, (r, w) in ports.items(): print(f"port {k}: {r} bytes read, {w} written")
+        more = beside(t, log)
+        for k, (r, w) in ports.items(): print(f"port {k}: {r} bytes read, {w} written over the mesh; beside it: " + ", ".join(f"{a} {b}" for a, b in more[k].items()))
         sys.exit()
     first = None
     for o in [None] + list(range(a.orders)):

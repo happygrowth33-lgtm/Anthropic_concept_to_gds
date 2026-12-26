@@ -9,6 +9,15 @@
 //   0  streams     W and R run through regions of their own, port K reads random or successive blocks
 //   1  ring        R follows W in one circular buffer, `behind` words behind (set with `place`)
 //   2  collisions  short random runs of W and R and random blocks in one small region
+// Words of a request of port K (k_kind):
+//   0 all 16   1 k_mask   2 one   3 two of one parity   4 two of both parities   5 a pair of one column
+//   6 1 to 16 at random   7 an entry of V4.1-Flash: scales in word 0 or 1, codes in word 2 to 15
+//   8 the same with the scales in the word of the same parity   9 any of these, drawn for each request
+// With k_list requests come from +klist=<file> in their order, one line {mask, block} per request.
+// The reference knows only the request: the words that are due are the bits of its mask, lowest first.
+//
+// With TWIN defined the controller of before (old_ctrl.py) runs beside it on the same requests, with a PHY
+// and models of its own, and every output has to be the same in every cycle (only for k_kind 0).
 `default_nettype none
 module tb_hbm
     import hbm_pkg::*, hbm4_pkg::*, hbm4_cfg_pkg::*;
@@ -30,14 +39,21 @@ module tb_hbm
     input  wire [DW-1:0]        x_hw_data,
     input  wire [A_W-5:0]       x_kr_addr,
     input  wire [4:0]           x_kr_tag,
+    input  wire [15:0]          x_kr_mask,
     output logic                hw_ready, hr_ready, kr_ready, hd_valid, kd_valid, kd_last,
     output logic [DW-1:0]       hd_data, kd_data,
     output logic [4:0]          kd_tag,
+    output logic [3:0]          kd_word,
 
     // generators
     input  wire [2:0]           on,                 // {K, R, W}
     input  wire [1:0]           mode,
     input  wire                 k_seq,
+    input  wire [3:0]           k_kind,             // words of a request, see above
+    input  wire [15:0]          k_mask,
+    input  wire                 k_low,              // always the lowest free tag, so it is used again at once
+    input  wire                 k_swift,            // a request that waits for a tag takes it in the cycle of its last word
+    input  wire                 k_list,             // requests from the file
     input  wire [31:0]          w_base, r_base, size, behind,    // words
     input  wire [31:0]          k_base, k_size,     // blocks
     input  wire [10:0]          w_rate, r_rate, k_rate,         // words per 1024 cycles; 1024: as fast as possible
@@ -52,10 +68,15 @@ module tb_hbm
     input  wire                 trace_on,
     input  wire                 clear,              // restart the maxima
 
-    output logic [63:0]         n_w, n_r, n_d, n_kq, n_kd,      // words written, read, returned; blocks asked, words returned
+    output logic [63:0]         n_w, n_r, n_d, n_kq, n_kd, n_kf,    // words written, read, returned; requests of port K, words returned, requests answered
     output logic [63:0]         n_bad,              // wrong data, order or tags
     output logic [63:0]         r_lat, k_lat,       // sums of cycles from request to (last) word
     output logic [31:0]         r_lat_max, k_lat_max,
+    output logic [31:0]         r_wait_max, r_all_max,          // port R: longest time that a read stands at the port; from its first cycle there to its data
+    output logic [63:0][31:0]   r_hist,             // reads of port R by that time, 64 cycles per place, the last one for all above
+    output logic [31:0]         k_at,               // next request of the list
+    output logic [31:0]         k_left_n,           // requests of the list that are not asked yet
+    output logic [63:0]         n_diff,             // cycles in which old and new controller differ (TWIN)
     output logic [31:0]         w_late, r_late, w_late_max, r_late_max,     // words behind the wanted rate
     output logic                idle,               // nothing on its way
     output hbm_stat_t           stat,
@@ -69,15 +90,20 @@ module tb_hbm
     logic [DW-1:0]                  hw_data;
     logic [A_W-5:0]                 kr_addr;
     logic [4:0]                     kr_tag;
+    logic [15:0]                    kr_mask;
     logic                           g_hw_valid, g_hr_valid, g_kr_valid;
     logic [A_W-1:0]                 g_hw_addr, g_hr_addr;
     logic [DW-1:0]                  g_hw_data;
     logic [A_W-5:0]                 g_kr_addr;
     logic [4:0]                     g_kr_tag;
-    assign {hw_valid, hr_valid, kr_valid} = ext ? {x_hw_valid, x_hr_valid, x_kr_valid} : {g_hw_valid, g_hr_valid, g_kr_valid};
+    logic [15:0]                    g_kr_mask;
+    logic                           s_v, s_go;          // a request without a tag, and the tag that comes free for it in this cycle
+    assign s_go = s_v && kd_valid && kd_last;
+    assign {hw_valid, hr_valid, kr_valid} = ext ? {x_hw_valid, x_hr_valid, x_kr_valid} : {g_hw_valid, g_hr_valid, g_kr_valid || s_go};
     assign {hw_addr, hw_data} = ext ? {x_hw_addr, x_hw_data} : {g_hw_addr, g_hw_data};
     assign hr_addr            = ext ? x_hr_addr : g_hr_addr;
-    assign {kr_addr, kr_tag}  = ext ? {x_kr_addr, x_kr_tag} : {g_kr_addr, g_kr_tag};
+    assign {kr_addr, kr_mask} = ext ? {x_kr_addr, x_kr_mask} : {g_kr_addr, g_kr_mask};
+    assign kr_tag             = ext ? x_kr_tag : s_go ? kd_tag : g_kr_tag;
     hbm_cfg_t                       cfg_run;            // settings for the rate and preset of this run
     initial cfg_run = hbm4_ctl(run_rate(RATE), run_preset(PRESET));
     always_comb begin
@@ -140,12 +166,16 @@ module tb_hbm
     int     ver [int];                              // serial number of the last accepted write per address
     int     wseq;
     longint now;
-    typedef struct { int a; int v; longint t; } rx_t;
+    typedef struct { int a; int v; longint t; longint o; } rx_t;    // word, version, cycle taken, first cycle at the port
     rx_t    rx [$];
     bit     k_busy [32];
-    int     k_a [32], k_n [32], k_v [32][16];
+    int     k_a [32], k_v [32][16];
+    logic [15:0] k_left [32];                       // words that are still due
     longint k_t [32];
     int     k_out;
+    bit     k_mid;                                  // inside an answer, of tag k_cur
+    int     k_cur;
+    int     r_off;                                  // cycles that the read at port R has been there
 
     // ------------------------------------------------------------------ generators
     typedef struct { int a; int left; int stop; int tok; int want; } gen_t;
@@ -171,6 +201,13 @@ module tb_hbm
         else if (pause != 0 && $urandom_range(255) < int'(pause)) g.stop = $urandom_range(rnd(8) ? 200 : 12);
     endfunction
 
+    function automatic int free_tag();
+        int t;
+        t = k_low ? 0 : $urandom_range(31);
+        while (k_busy[t]) t = (t + 1) % 32;
+        return t;
+    endfunction
+
     // next address of a short random run
     function automatic int run(ref gen_t g, input int base, input int other);
         if (g.left == 0 || g.a + 1 >= base + int'(size)) begin
@@ -186,20 +223,76 @@ module tb_hbm
         n_bad = n_bad + 1;
     endfunction
 
-    assign idle = rx.size() == 0 && k_out == 0 && !hw_valid && !hr_valid && !kr_valid;
+    // the words that a request asks for
+    function automatic logic [15:0] draw(input logic [3:0] kind);
+        int a, b;
+        logic [3:0] k;
+        k = kind == 4'd9 ? 4'($urandom_range(8)) : kind;
+        a = $urandom_range(15);
+        case (k)
+            4'd0:    return '1;
+            4'd1:    return k_mask;
+            4'd2:    return 16'd1 << a;
+            4'd3: begin
+                b = $urandom_range(7, 1);
+                return 16'd1 << a | 16'd1 << (a + 2 * b) % 16;
+            end
+            4'd4: begin
+                b = $urandom_range(7);
+                return 16'd1 << a | 16'd1 << (2 * b + 1 - a % 2);
+            end
+            4'd5:    return 16'd3 << (a / 2 * 2);
+            4'd6: begin                             // the number of words equally likely, so whole and nearly whole blocks come, too
+                logic [15:0] m;
+                m = '0;
+                b = $urandom_range(16, 1);
+                while ($countones(m) < b) m[$urandom_range(15)] = 1'b1;
+                return m;
+            end
+            4'd7: begin
+                b = $urandom_range(13);
+                return 16'd1 << b / 8 | 16'd4 << b;
+            end
+            default: begin
+                b = $urandom_range(13);
+                return 16'd1 << b % 2 | 16'd4 << b;
+            end
+        endcase
+    endfunction
+
+    int             kl_a [$];                       // the list: blocks and words
+    logic [15:0]    kl_m [$];
+    string          lfile;
+    initial if ($value$plusargs("klist=%s", lfile)) begin
+        int fd, a, m;
+        fd = $fopen(lfile, "r");
+        if (fd == 0) $fatal(1, "no list %s", lfile);
+        while ($fscanf(fd, "%h %h", m, a) == 2) begin
+            kl_a.push_back(a);
+            kl_m.push_back(16'(m));
+        end
+        $fclose(fd);
+    end
+
+    assign idle = rx.size() == 0 && k_out == 0 && !hw_valid && !hr_valid && !kr_valid && !s_v;
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             ver.delete(); rx.delete();
             wseq = 0; now = 0; k_out = 0; wp = 0; rp = 0; prof_t = 0;
             gw = '{0, 0, 0, 0, 0}; gr = '{0, 0, 0, 0, 0}; gk = '{0, 0, 0, 0, 0};
-            for (int i = 0; i < 32; i++) begin k_busy[i] = 1'b0; k_n[i] = 0; end
-            {n_w, n_r, n_d, n_kq, n_kd, n_bad, r_lat, k_lat} = '0;
-            {r_lat_max, k_lat_max, w_late, r_late, w_late_max, r_late_max} = '0;
-            {g_hw_valid, g_hr_valid, g_kr_valid} <= '0;
+            for (int i = 0; i < 32; i++) begin k_busy[i] = 1'b0; k_left[i] = '0; end
+            k_mid = 1'b0; k_cur = 0; r_off = 0; k_at = 0; k_left_n = kl_a.size();
+            {n_w, n_r, n_d, n_kq, n_kd, n_kf, n_bad, r_lat, k_lat} = '0;
+            {r_lat_max, k_lat_max, w_late, r_late, w_late_max, r_late_max, r_wait_max, r_all_max} = '0;
+            r_hist = '0;
+            {g_hw_valid, g_hr_valid, g_kr_valid, s_v} <= '0;
         end else begin
             now = now + 1;
-            if (clear) {r_lat_max, k_lat_max, w_late_max, r_late_max} = '0;
+            if (clear) begin
+                {r_lat_max, k_lat_max, w_late_max, r_late_max, r_wait_max, r_all_max} = '0;
+                r_hist = '0;
+            end
             // ---- what was accepted; writes count first
             if (hw_valid && hw_ready) begin
                 n_w = n_w + 1;
@@ -211,8 +304,11 @@ module tb_hbm
                 x.a = int'(hr_addr);
                 x.v = ver.exists(x.a) != 0 ? ver[x.a] : 0;
                 x.t = now;
+                x.o = now - longint'(r_off);
                 rx.push_back(x);
+                if (32'(r_off) > r_wait_max) r_wait_max = 32'(r_off);
             end
+            r_off = hr_valid && !hr_ready ? r_off + 1 : 0;
             // ---- what came back
             if (hd_valid) begin
                 n_d = n_d + 1;
@@ -225,28 +321,41 @@ module tb_hbm
                     l     = int'(now - x.t);
                     r_lat = r_lat + 64'(l);
                     if (32'(l) > r_lat_max) r_lat_max = 32'(l);
+                    l     = int'(now - x.o);
+                    if (32'(l) > r_all_max) r_all_max = 32'(l);
+                    l     = l / 64 > 63 ? 63 : l / 64;
+                    r_hist[l] = r_hist[l] + 1;
                 end
             end
             if (kd_valid) begin
-                int t, a, v;
+                int t, a, v, w;
                 t    = int'(kd_tag);
-                a    = k_a[t] + k_n[t];
                 n_kd = n_kd + 1;
                 if (!k_busy[t]) bad("port K: unknown tag", t);
-                else if (!ext) begin
-                    v = int'(kd_data[63:32]);
-                    if (k_v[t][k_n[t]] == 0 && kd_data == blank(a)) v = 0;
-                    else if (kd_data != pat(a, v) || v < k_v[t][k_n[t]] || ver.exists(a) == 0 || v > ver[a]) bad("port K: wrong data", a);
-                end
-                if (kd_last != (k_n[t] == 15)) bad("port K: end of block", a);
-                k_n[t] = k_n[t] + 1;
-                if (k_n[t] == 16) begin
-                    int l;
-                    k_busy[t] = 1'b0;
-                    k_out     = k_out - 1;
-                    l         = int'(now - k_t[t]);
-                    k_lat     = k_lat + 64'(l);
-                    if (32'(l) > k_lat_max) k_lat_max = 32'(l);
+                else begin
+                    w = 0;
+                    while (!k_left[t][w]) w = w + 1;            // the word that is due next, from the request alone
+                    a = k_a[t] + w;
+                    if (int'(kd_word) != w) bad("port K: place of the word", a);
+                    if (k_mid && t != k_cur) bad("port K: two requests mixed", a);
+                    if (!ext) begin
+                        v = int'(kd_data[63:32]);
+                        if (k_v[t][w] == 0 && kd_data == blank(a)) v = 0;
+                        else if (kd_data != pat(a, v) || v < k_v[t][w] || ver.exists(a) == 0 || v > ver[a]) bad("port K: wrong data", a);
+                    end
+                    k_left[t][w] = 1'b0;
+                    if (kd_last != (k_left[t] == '0)) bad("port K: end of request", a);
+                    k_mid = k_left[t] != '0;
+                    k_cur = t;
+                    if (k_left[t] == '0) begin
+                        int l;
+                        k_busy[t] = 1'b0;
+                        k_out     = k_out - 1;
+                        n_kf      = n_kf + 1;
+                        l         = int'(now - k_t[t]);
+                        k_lat     = k_lat + 64'(l);
+                        if (32'(l) > k_lat_max) k_lat_max = 32'(l);
+                    end
                 end
             end
             // ---- a tag is free again in the cycle of its last word
@@ -256,8 +365,9 @@ module tb_hbm
                 n_kq = n_kq + 1;
                 if (k_busy[t]) bad("tag used twice", t);
                 k_busy[t] = 1'b1;
+                if (kr_mask == '0) bad("request without a word", t);
                 k_a[t]    = int'({kr_addr, 4'd0});
-                k_n[t]    = 0;
+                k_left[t] = kr_mask;
                 k_t[t]    = now;
                 k_out     = k_out + 1;
                 for (int i = 0; i < 16; i++) k_v[t][i] = ver.exists(k_a[t] + i) != 0 ? ver[k_a[t] + i] : 0;
@@ -296,23 +406,102 @@ module tb_hbm
                     g_hr_addr  <= A_W'(a);
                 end
             end
-            if (!g_kr_valid || kr_ready) begin
+            if (s_go && !g_kr_valid && kr_ready) s_v <= 1'b0;     // taken with the tag that came free
+            else if (!g_kr_valid || kr_ready) begin
                 g_kr_valid <= 1'b0;
-                if (gk.want >= (k_rate < 1024 ? 16 : 1) && gk.stop == 0 && !ext && k_out < int'(k_max)) begin
-                    int t;
-                    t = $urandom_range(31);
-                    while (k_busy[t]) t = (t + 1) % 32;
-                    gk.a       = k_seq ? (gk.a + 1) % int'(k_size) : $urandom_range(int'(k_size) - 1);
-                    gk.want    = gk.want - (k_rate < 1024 ? 16 : 1);
+                if (s_v && k_out < int'(k_max)) begin
                     g_kr_valid <= 1'b1;
-                    g_kr_addr  <= (A_W-4)'(int'(k_base) + gk.a);
+                    g_kr_tag   <= 5'(free_tag());
+                    s_v        <= 1'b0;
+                end else if (!s_v && gk.want >= (k_rate < 1024 && k_kind == 0 ? 16 : 1) && gk.stop == 0 && !ext && (k_out < int'(k_max) || k_swift) && (!k_list || int'(k_at) < kl_a.size())) begin
+                    int t;
+                    logic [15:0] m;
+                    t = k_out < int'(k_max) ? free_tag() : 0;
+                    if (k_list) begin
+                        gk.a = kl_a[k_at];
+                        m    = kl_m[k_at];
+                        k_at = k_at + 1;
+                    end else begin
+                        gk.a = k_seq ? (gk.a + 1) % int'(k_size) : $urandom_range(int'(k_size) - 1);
+                        m    = draw(k_kind);
+                    end
+                    gk.want    = gk.want - (k_rate < 1024 ? $countones(m) : 1);
+                    g_kr_valid <= k_out < int'(k_max);
+                    s_v        <= k_out >= int'(k_max);         // waits for the tag of the next answer that ends
+                    g_kr_addr  <= (A_W-4)'(k_list ? gk.a : int'(k_base) + gk.a);
                     g_kr_tag   <= 5'(t);
+                    g_kr_mask  <= m;
                 end
             end
+            k_left_n = kl_a.size() - int'(k_at);
             w_late = 32'(gw.want);
             r_late = 32'(gr.want);
             if (w_late > w_late_max) w_late_max = w_late;
             if (r_late > r_late_max) r_late_max = r_late;
         end
+
+    // ------------------------------------------------------------------ the controller of before, on the same requests
+`ifdef TWIN
+    logic                           o_hw_ready, o_hr_ready, o_kr_ready, o_hd_valid, o_kd_valid, o_kd_last;
+    logic                           o_col_v, o_col_wr, o_col_ap, o_row_v, o_row_lane, o_wd_v, o_rd_v;
+    logic [DW-1:0]                  o_hd_data, o_kd_data;
+    logic [4:0]                     o_kd_tag;
+    logic [3:0]                     o_kd_word;
+    logic [2:0]                     o_nck, o_n_ck;
+    logic [1:0]                     o_col_p, o_col_m;
+    logic [PB_W-1:0]                o_col_pb, o_row_pb;
+    logic [COL_W-1:0]               o_col_col;
+    logic [ROW_W-1:0]               o_row_row;
+    logic [2*DW-1:0]                o_wd, o_rd;
+    old_hbm_pkg::row_op_e           o_op;
+    old_hbm_pkg::hbm_stat_t         o_stat;
+    row_cmd_t [N_PC-1:0][PH-1:0]    o_row;
+    col_cmd_t [N_PC-1:0][PH-1:0]    o_col;
+    logic [N_PC-1:0][PH-1:0]        o_wd_valid, o_rd_valid;
+    logic [N_PC-1:0][PH-1:0][255:0] o_wd_data, o_rd_data;
+    logic [31:0]                    o_pin;
+    old_hbm_ctrl_ram #(.N_PC(N_PC), .A_W(A_W), .N_SID(HBM4_SID), .WB_LG(WB_LG)) u_old (
+        .clk, .rst_n, .cfg(old_cfg::to_old(cfg)), .hw_valid, .hw_ready(o_hw_ready), .hw_addr, .hw_data, .hr_valid, .hr_ready(o_hr_ready), .hr_addr,
+        .hd_valid(o_hd_valid), .hd_data(o_hd_data), .kr_valid, .kr_ready(o_kr_ready), .kr_addr, .kr_tag, .kd_valid(o_kd_valid), .kd_last(o_kd_last),
+        .kd_tag(o_kd_tag), .kd_data(o_kd_data), .ph_nck(o_nck), .ph_col_v(o_col_v), .ph_col_p(o_col_p), .ph_col_wr(o_col_wr), .ph_col_ap(o_col_ap),
+        .ph_col_pb(o_col_pb), .ph_col_col(o_col_col), .ph_col_m(o_col_m), .ph_row_v(o_row_v), .ph_row_op(o_op), .ph_row_lane(o_row_lane),
+        .ph_row_pb(o_row_pb), .ph_row_row(o_row_row), .ph_wd_v(o_wd_v), .ph_wd(o_wd), .ph_rd_v(o_rd_v), .ph_rd(o_rd), .stat(o_stat));
+    hbm4_phy #(.N_PC(N_PC), .RATE(RATE), .PRESET(PRESET), .PH(PH)) u_old_phy (
+        .clk, .rst_n, .ph_nck(o_nck), .ph_col_v(o_col_v), .ph_col_p(o_col_p), .ph_col_wr(o_col_wr), .ph_col_ap(o_col_ap), .ph_col_pb(o_col_pb),
+        .ph_col_col(o_col_col), .ph_col_m(o_col_m), .ph_row_v(o_row_v), .ph_row_op(row_op_e'(o_op)), .ph_row_lane(o_row_lane), .ph_row_pb(o_row_pb),
+        .ph_row_row(o_row_row), .ph_wd_v(o_wd_v), .ph_wd(o_wd), .ph_rd_v(o_rd_v), .ph_rd(o_rd), .n_ck(o_n_ck), .row(o_row), .col(o_col),
+        .wd_valid(o_wd_valid), .wd_data(o_wd_data), .rd_valid(o_rd_valid), .rd_data(o_rd_data), .n_err(o_pin));
+    for (genvar i = 0; i < N_PC; i++) begin : g_old
+        hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(PH), .ID(i)) u_pc (
+            .clk, .rst_n, .n_ck(o_n_ck), .row(o_row[i]), .col(o_col[i]), .wd_valid(o_wd_valid[i]), .wd_data(o_wd_data[i]), .rd_valid(o_rd_valid[i]),
+            .rd_data(o_rd_data[i]), .n_viol(), .first_rules(), .first_ck(), .stat(), .trace_on(1'b0));
+    end
+    logic [9:0] same;                               // one bit per group of outputs
+    always_comb begin
+        same[0] = {hw_ready, hr_ready, kr_ready} == {o_hw_ready, o_hr_ready, o_kr_ready};
+        same[1] = {hd_valid, kd_valid} == {o_hd_valid, o_kd_valid};
+        same[2] = !hd_valid || hd_data == o_hd_data;
+        same[3] = !kd_valid || {kd_last, kd_tag, kd_data} == {o_kd_last, o_kd_tag, o_kd_data};
+        same[4] = !kd_valid || kd_word == o_kd_word;
+        same[5] = {ph_col_v, ph_row_v, ph_wd_v} == {o_col_v, o_row_v, o_wd_v};
+        same[6] = !ph_col_v || {ph_col_p, ph_col_wr, ph_col_ap, ph_col_pb, ph_col_col, ph_col_m} == {o_col_p, o_col_wr, o_col_ap, o_col_pb, o_col_col, o_col_m};
+        same[7] = !ph_row_v || ({2'(ph_row_op), ph_row_lane, ph_row_pb} == {2'(o_op), o_row_lane, o_row_pb} && (ph_row_op != ROW_ACT || ph_row_row == o_row_row));
+        same[8] = !ph_wd_v || ph_wd == o_wd;
+        same[9] = stat == old_cfg::to_new(o_stat);
+    end
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            n_diff    = '0;
+            o_kd_word <= '0;
+        end else begin
+            if (o_kd_valid) o_kd_word <= o_kd_word + 1'b1;
+            if (same != '1) begin
+                if (n_diff < 5) $fdisplay(32'h8000_0002, "tb_hbm: old and new differ in cycle %0d, groups %b (ready, valid, hd, kd, word, commands, col, row, wd, stat from the right)", now, ~same);
+                n_diff = n_diff + 1;
+            end
+        end
+`else
+    assign n_diff = '0;
+`endif
 endmodule
 `default_nettype wire

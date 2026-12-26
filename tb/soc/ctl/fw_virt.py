@@ -18,7 +18,9 @@ from nodes import Dma, Links, Nodes, Requests, Senders
 from packets import CTL, ENGINES, KIND, REC_FIELDS, Pkt
 from rig import AT, BOX, CARE, E, FAULT, LIST, LOST, TABLE, WINDOW, packets_of, put_table, same
 from tables import ALL_ENG, ALL_TILES, ALL_VECS, END, QUIET, copies, expect, m4, v41, wild
-from virt import Machine, hexwords
+from virt import Machine, Store, hexwords
+
+RAM, SCRATCH, GO = 0x10000000, 0x03000008, 0x600DB007                        # of the ROM: a loader has written the program, start it
 
 FW = Path(os.environ.get("FW", rig.__file__)).resolve()
 if not FW.is_dir(): FW = Path(__file__).resolve().parents[3] / "sw/ctl/out"
@@ -43,9 +45,9 @@ class Port:
 class Rig:
     """Machine with the program in its RAM and all models around it."""
 
-    def __init__(self, seed, die=0, run=True, wd=1 << 26, lump=True, **k):
+    def __init__(self, seed, die=0, run=True, wd=1 << 26, lump=True, strap=1, **k):
         self.r = random.Random(seed)
-        self.m = m = Machine(die, strap=1, wd=wd, seed=seed)
+        self.m = m = Machine(die, strap=strap, wd=wd, seed=seed)
         self.die = die
         self.P = Port(m)
         m.auto_place = False
@@ -58,7 +60,10 @@ class Rig:
         m.slots[1], m.slots[2] = self.links
         self.dma.missed = lambda c, lane, page: self.links[c >> 4].page_lost(c & 15, lane, page)
         self.image = (FW / "ctl.bin").read_bytes()
-        m.load(hexwords(FW / "rom.hex"), self.image)
+        m.load(hexwords(FW / "rom.hex"), self.image if strap == 1 else None)     # the ways of starting: 0 a loader brings the program, 1 it stands in the RAM, 2 in HBM, 3 in a store at the register bus
+        if strap == 2: m.hbm.write(die, 0, 0, self.image + bytes(-len(self.image) % 64))
+        if strap == 3: m.slots[15] = Store(self.image)
+        self.strap = strap
 
     def box(self, n): return self.m.word(AT[n])
 
@@ -75,6 +80,14 @@ class Rig:
         self.m.mem.write(AT["autorun"], (rig.AUTO if auto else 0).to_bytes(4, "little"))
         self.m.mem.write(AT["cmd"], cmd.to_bytes(4, "little"))
         if not auto: self.m.reg[0x02040000] = 1                             # the host rings
+
+    def start_with(self, cmd, *args):
+        """The program finds a command in its box when it begins (`autorun`), whatever the way of starting."""
+        self.command(cmd, *args, auto=True)
+        if self.strap == 0:
+            self.until(lambda: b"waiting" in self.m.said, 40 * MS, "the ROM waits for a loader")
+            self.m.mem.write(RAM, self.image)
+            self.m.reg[SCRATCH] = GO
 
     def until(self, f, limit, what=""):
         try: self.m.run(f, limit)

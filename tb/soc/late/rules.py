@@ -4,7 +4,8 @@ Nothing here comes from the way the circuit works: which lots a layer needs foll
 the model, the order from the headers of expert_engine.sv, eng_announce.sv and eng_lots.sv:
   1  every expert that somebody wants gets ceil(tokens / ROWS) lots, all full but the last one, and the last one is marked;
   2  the parts stand in the stream as GU0 GU1 D0 GU2 D1 ... GU(n-1) D(n-2) D(n-1), layer after layer, and every channel passes each of them once, in this order;
-  3  every channel computes every group of every lot once, groups in order, gate+up before down, with the tokens and the place of the inputs of this lot;
+  3  every channel computes every group of every lot once, with the tokens and the place of the inputs of this lot; the groups of a part that came before its tokens go
+     through the ring to tile B while tile A takes the rest from the stream, so the order holds for each tile alone;
   4  a down part starts on no channel before every channel has started the last gate+up group of the lot: its inputs come from all of them;
   5  every channel gets for every flash part its lots in order, or one empty lot if nobody wants the part; nothing for a part twice;
   6  every lot is given back once, and the layer ends after the last of them;
@@ -61,8 +62,10 @@ class Layers:
         lots, per_e, free, parts, tokens = [], defaultdict(list), 0, [[] for _ in range(self.nch)], defaultdict(list)
         for x in ev:
             t, v = int(x[1]), [int(a) for a in x[2:]]
-            need(x[0] != "B", f"{t}: channel {v[0]} puts a group of part {v[-1]} into the ring, {v[1:2]} parts ahead of the slowest channel")
-            need(x[0] != "N", f"{t}: channel {v[0]} stands still before part {v[1:2]} without a reason (its tokens there: {v[2:3]})")
+            if x[0] == "B":
+                raise Fault(f"{t}: channel {v[0]} puts a group of part {v[2]} into the ring, {v[1]} parts ahead of the slowest channel")
+            if x[0] == "N":
+                raise Fault(f"{t}: channel {v[0]} stands still before part {v[1]} without a reason (its tokens there: {v[2]})")
             if x[0] == "O":
                 q, e, res, tok, last, row, p0, p1, s = v
                 need(now[q] is None, f"{t}: lot {q} is opened and was not free")
@@ -81,13 +84,14 @@ class Layers:
                 seen = lot["seen"][c][kind]
                 need(job == lot["res"], f"{t}: channel {c}, lot {q}: resident {job}")
                 need(not (tile == 0 and job), f"{t}: a resident part in tile A")
-                need(grp == len(seen), f"{t}: channel {c}, lot {q}, expert {lot['e']}, kind {kind}: group {grp} after {len(seen)} groups")
+                need(all(grp != g for _, _, g in seen), f"{t}: channel {c}, lot {q}, expert {lot['e']}, kind {kind}: group {grp} for the second time")
+                need(all(grp > g for _, i, g in seen if i == tile), f"{t}: channel {c}, lot {q}, expert {lot['e']}, kind {kind}, tile {tile}: group {grp} after {[g for _, i, g in seen if i == tile]}")
                 need(grp < self.grps[kind], f"{t}: channel {c}, lot {q}, kind {kind}: group {grp} of {self.grps[kind]}")
                 need(tok == lot["tok"] and units == self.units[kind], f"{t}: channel {c}, lot {q}: {tok} tokens, {units} units")
                 need(xa == 4 * (self.qa[q] if kind else self.sa[lot["s"]]), f"{t}: channel {c}, lot {q}, kind {kind}: activations from {xa}")
                 if kind == 1:
                     need(all(len(o[0]) == self.grps[0] for o in lot["seen"]), f"{t}: channel {c} starts a down part of lot {q}, expert {lot['e']}; gate and up groups of the channels: {[len(o[0]) for o in lot['seen']]}")
-                seen.append((t, tile))
+                seen.append((t, tile, grp))
             elif x[0] == "F":
                 q = v[0]
                 lot = now[q]
@@ -117,6 +121,6 @@ class Layers:
         self.passed += [len(p) for p in parts]
         need((self.passed >= base + 2 * self.nf).all(), f"parts passed by the channels: {self.passed}, needed {base + 2 * self.nf}")
         self.layer += 1
-        live = [sum(tile == 0 for lot in lots for k in range(2) for _, tile in lot["seen"][c][k]) for c in range(self.nch)]
+        live = [sum(tile == 0 for lot in lots for k in range(2) for _, tile, _ in lot["seen"][c][k]) for c in range(self.nch)]
         first = next(int(x[1]) for x in ev if x[0] == "C")
         return dict(lots=len(lots), groups_live=live, groups=len(lots) * sum(self.grps), after_choice=int(ev[-1][1]) - first, first=first, end=int(ev[-1][1]), parts=parts)

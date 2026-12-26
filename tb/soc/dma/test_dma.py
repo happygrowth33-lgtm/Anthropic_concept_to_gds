@@ -475,7 +475,8 @@ REAL = dict(tprog=75_000, terase=1500, tr=2000)             # times of the real 
 
 def quiet_one(sim, s, params, flash, long, pages, fair, lots):
     """Pages written in windows as the controller opens them: all weights of the step have come. The tiles read them in the ring as fast as the port of HBM lets them, and a copy from flash to HBM
-    goes on beside with a small share -> what is wrong, ways of the pages, cycles that their programs end behind the window, cycles of the run after the last answer to a page that was written."""
+    goes on beside with a small share -> what is wrong, ways of the pages, cycles that their programs end behind the window, number of pages that were on
+    their way while the tiles read (at least: counted with the words of the tiles at the full rate of the port)."""
     pl, bl, ring = params.get("PL_LG", 5), params.get("BLK_LG", 3), 1 << params.get("HA_W", 13)
     row, r, mem = 1 << pl + bl, rng(8500 + s), ref.Memories(pl, bl)
     p = traffic.Plan(r, mem, ring)
@@ -494,11 +495,12 @@ def quiet_one(sim, s, params, flash, long, pages, fair, lots):
     seen = [ln.split() for ln in (work / "seen.out").read_text().splitlines()]
     wins = [(int(x[1]), int(x[2]), int(x[2])) for x in seen if x[0] == "W"]
     bad = ref.judge(work, mem, p.cmds, wins, ring, lo=ring, hi=1 << 21)
-    done = next((int(x[3]) for x in seen if x[0] == "D" and x[1] == "0"), 0)
+    read = next(int(x[1]) for x in seen if x[0] == "K") * 256 // 205
+    under = sum(int(ln.split()[2]) < read for ln in (work / "flash.out").read_text().splitlines() if ln[0] == "P")
     last = next(int(x[5]) for x in seen if x[0] == "V")
     if not wins or last > wins[0][0]:
         bad.append(f"the window was open from {wins[:1]} on, but weights came until {last}")
-    return bad, [x for x, _, w in ways(work) if w], behind(work, wins), next(int(x[1]) for x in seen if x[0] == "N") - 2000 - done
+    return bad, [x for x, _, w in ways(work) if w], behind(work, wins), under
 
 
 def reserve(params, defines, seeds):
@@ -532,7 +534,7 @@ def reserve(params, defines, seeds):
                 all_.sort(reverse=True)
                 print(f"{kind}, {which} flash, T_PROG = {t_prog} units, HBM takes a read after {f'{fair} cycles' if fair else 'all writes'}, seeds {seeds[0]} to {seeds[-1]}: {'ok' if not wrong else 'WRONG'}  {len(all_)} pages, "
                       f"way at most {all_[0] if all_ else '-'} of {WAY} + {flash['tr']} cycles (99 % below {all_[len(all_) // 100] if all_ else '-'}), {len(late)} end behind their window, up to {max(late, default=0)} cycles"
-                      + (f"; the tiles read on for {min(rest)} cycles at least" if rest else ""), flush=True)
+                      + (f"; at least {sum(rest)} of the pages came while the tiles read" if rest else ""), flush=True)
                 total += wrong
     return total
 

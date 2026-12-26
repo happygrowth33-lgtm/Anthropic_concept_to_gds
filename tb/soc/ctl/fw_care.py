@@ -3,6 +3,8 @@
 Rules that every test holds against the models: nothing is written to the flash outside a window; no program ends behind its window unless the program had to shut it early; every page holds its old contents after all; a wish goes away only when the block has
 been written again in all planes (or the box says why not); no command is refused.
 Times are shortened so that a block of 128 planes x 1,024 pages moves in some hundred thousand cycles: the settings T_PROG and T_ERASE of the DMA are set by the test, the program does not touch them."""
+import random
+
 import rig
 from nodes import Links
 from rig import AT, CARE, E, LIST, TABLE, WINDOW, packets_of, put_table, same
@@ -537,4 +539,76 @@ def flash_up(seed):
     return "5 cases"
 
 
-TESTS = [wishes, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up]
+
+def too_early(seed):
+    """Nothing that orders pages leaves before the links work (a page ordered from a link in its reset is forgotten without an error). PLAY, whose list `setup` gives the engine its layers, LOAD and RAW are refused with
+    E_FLASH, the channel and the state of its link: when the program starts with the command in all ways of starting, when one channel of 32 stands in its reset or was lost, when a link is lost before a bad step is repeated.
+    A link that comes back within a millisecond (retrain) is waited for. Afterwards the same command passes."""
+    out = []
+
+    def quiet(g, n=0, copies=0):
+        assert len(g.m.sent) == n, f"{len(g.m.sent) - n} packets left although a link does not work"
+        assert g.dma.commands == copies, f"{g.dma.commands - copies} copy commands given although a link does not work"
+
+    def all_up(g):
+        for l in g.links: l.state, l.alone = 1 << 16, {}
+    for way in range(4):                                                     # the program begins with PLAY, before the flash is up
+        g = make(seed + way, layers=1, strap=way)
+        for l in g.links: l.state = 0
+        a, w = put_table(g.m.hbm, 0, g.t, TABLE, CARE)
+        g.start_with(rig.PLAY, a, w, 2, way & 1)
+        g.until(lambda: g.box("done") == 1, 40 * MS, f"way {way}: PLAY at the start")
+        assert g.box("result") == E["flash"] and g.faults() == [(E["flash"], 0, 0, 0)], (way, g.box("result"), g.faults())
+        quiet(g)
+        all_up(g)
+        assert g.play(g.t, 2, care=way & 1) == 0 and g.box("good") == 2, g.faults()
+        g.good(1)
+    out.append("4 ways of starting")
+    r = random.Random(seed)
+    for what, state in (("in its reset", 0), ("lost", 3 << 16), ("with an error", 5 << 16)):
+        g = make(seed, layers=1)
+        g.ready()
+        c = r.randrange(32)
+        g.links[c >> 4].alone[c & 15] = state
+        img = (c | 0 << 24).to_bytes(4, "little") + bytes(8) + (3).to_bytes(4, "little")
+        g.m.hbm.write(0, 0, LIST // 64, img + bytes(48))
+        for k, cmd in enumerate((lambda: g.play(g.t, 1, wait=False), lambda: g.command(rig.LOAD, WINDOW | LIST, 0, 1), lambda: g.command(rig.RAW, WINDOW | LIST, 0, 1))):
+            cmd()
+            g.until(lambda: g.box("done") == k + 1, 40 * MS, f"channel {c} {what}, command {k}")
+            assert g.box("result") == E["flash"] and g.faults()[k] == (E["flash"], c, state, 0), (c, what, k, g.box("result"), g.faults())
+            quiet(g)
+        all_up(g)
+        g.command(rig.LOAD, WINDOW | LIST, 0, 1)
+        g.until(lambda: g.box("done") == 4, 400 * MS, "load")
+        assert g.box("result") == 0 and g.dma.commands == 1, (g.box("result"), g.faults())
+        assert g.play(g.t, 1) == 0
+        g.good(3)
+    out.append("one channel of 32")
+    g = make(seed, layers=1)                                                 # a retrain: comes back in time
+    g.ready()
+    g.links[1].alone[5] = 0
+    g.play(g.t, 1, wait=False)
+    g.m.later(300000, lambda: (quiet(g), g.links[1].alone.clear()))
+    g.until(lambda: g.box("done") == 1, 40 * MS, "retrain")
+    assert g.box("result") == 0 and g.box("good") == 1
+    g.good(0)
+    g = make(seed, layers=2)                                                 # a link is lost while a step runs that has to be repeated
+    g.ready()
+    c, sent = r.randrange(32), []
+
+    def fall(node, v):
+        if g.box("step") == 1 and not sent:
+            sent.append(0)
+            g.links[c >> 4].alone[c & 15] = 3 << 16
+            g.links[c >> 4].page_lost(c & 15, 0, 77)
+    g.nodes.on_start.append(fall)
+    g.play(g.t, 5, care=1, wait=False)
+    g.until(lambda: g.box("done") == 1, 100 * MS, "lost in the middle")
+    n = len(g.records())
+    assert g.box("result") == E["flash"] and g.box("good") == 1 and g.box("step") == 2 and n == 2 * len(g.t.entries), (g.box("result"), g.box("good"), g.box("step"), n, g.faults())
+    assert (E["flash"], c, 3 << 16) in [x[:3] for x in g.faults()], g.faults()
+    out.append("lost before a repeated step")
+    return ", ".join(out)
+
+
+TESTS = [wishes, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up, too_early]

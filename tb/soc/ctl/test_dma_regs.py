@@ -129,8 +129,12 @@ async def commands(dut):
             m = b.r.choice([1 << b.r.randrange(nc), b.r.getrandbits(nc), (1 << nc) - 1, 0xFFFF & (1 << nc) - 1])
             f = [b.r.getrandbits(z) for z in (1, 1, 1, 22, 2, 25, 16)]
             if b.r.random() < 0.8:                              # the well-behaved program: looks who can take it, then writes
-                while not (r := await b.rd(GO)):
+                turns = 0
+                while not (r := await b.rd(GO)):                # a place is free when its answer has been read, so the program reads while it waits
                     total["waited"] += 1
+                    turns += 1
+                    assert turns < 20000, f"lap {lap}, command {k}: GO shows no room for ever, open are {[len(g) for g in given]}"
+                    await hear()
                 m &= r
             for a_, v in b.r.sample([(PAGE, f[0] << 26 | f[1] << 25 | f[2] << 24 | f[4] << 22 | f[3]), (WORD, f[5]), (TAG, tag << 16 | f[6])], 3): await b.wr(a_, v)
             fields = [await b.rd(PAGE), await b.rd(WORD), await b.rd(TAG)]

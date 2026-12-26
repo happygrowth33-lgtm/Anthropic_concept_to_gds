@@ -59,6 +59,22 @@ u32 flash_up(u32 stacks) {
     return r;
 }
 
+// Before anything that orders pages (a table, raw packets, a copy): do the links of these channels work? A page that is ordered while a link stands in its
+// reset is taken and forgotten, nobody asks again, and the engine waits for ever without an error. The links are asked themselves, nothing is remembered here:
+// so it holds after every way of starting, after a restart of this program and after a reset of a channel. A retrain is waited for, 1 ms at most; a link
+// that was lost in use (bit 17) stays down until both ends are reset (CMD_FLASH_UP), so nobody waits for it.
+u32 flash_ready(u32 channels) {
+    for (u32 c = 0; c < 16 * (SYS_CONF >> 4 & 15) && c < NCH; c++) {
+        if (!(channels >> c & 1)) continue;
+        u32 v, t0 = now();
+        while (((v = LINK(c, 0x8004)) >> 16 & 7) != 1) {
+            feed();
+            if (v >> 17 & 1 || now() - t0 > 1000 * US) return bad(c, v);
+        }
+    }
+    return E_NONE;
+}
+
 void flash_lost(u32 c, u32 page, u32 code) {
     u32 was = irq_off();
     box.lost_page[box.lost & 15] = c << 27 | (page & 0xFFFFFFu);

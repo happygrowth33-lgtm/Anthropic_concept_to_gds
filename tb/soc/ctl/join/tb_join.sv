@@ -137,19 +137,24 @@ module tb_join;
         cp_ready[RC] = r_ready; er_valid[RC] = r_ev; er_page[RC] = r_ep; er_lane[RC] = r_el; er_code[RC] = r_ec; dn_valid[RC] = r_dv; dn_tag[RC] = r_dt; dn_err[RC] = r_de;
     end
     always @(negedge s_clk) t_now <= t_now + 1;
+    logic cu_busy = 0;                                 // words of the store on the wires up, the copies wait: one cycle in ten
+    always @(posedge s_clk) cu_busy <= $urandom_range(9) == 0;
     dma_dut #(.PL_LG(7), .BLK_LG(10)) u_real (.clk(s_clk), .rst_n, .cm_v(1'b0), .cm_op('0), .cm_d('0), .ev(), .cp_valid(cp_valid[RC]), .cp_ready(r_ready), .cp_d,
         .win_open(win_open[RC / 16]), .win_close_in(win_close_in[RC / 16]), .share, .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_erases, .cfg_lo, .cfg_hi,
-        .dn_valid(r_dv), .dn_tag(r_dt), .dn_err(r_de), .er_valid(r_ev), .er_page(r_ep), .er_lane(r_el), .er_code(r_ec), .cfg_ring(14'd4320), .cfg_grps({6'd16, 6'd20}),
+        .cu_busy, .dn_valid(r_dv), .dn_tag(r_dt), .dn_err(r_de),
+        .er_valid(r_ev), .er_page(r_ep), .er_lane(r_el), .er_code(r_ec), .cfg_ring(14'd4320), .cfg_grps({6'd16, 6'd20}),
         .cfg_pad({6'd48, 6'd32}), .cfg_units({7'd5, 7'd8}), .cfg_pages({16'd12, 16'd23}), .ar_valid(arv), .ar_ready(arr), .ar_id(arid), .ar_addr(ara), .ar_len(arl),
         .ar_user(aru), .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru), .aw_valid(awv), .aw_ready(awr), .aw, .w_valid(wv), .w_ready(wr), .w(wd),
         .b_valid(bv), .b(bd), .cfg_err('0), .link_up(lup), .hw_valid(hwv), .hw_ready(hwr), .hw_addr(hwa), .hw_data(hwd), .hr_valid(hrv), .hr_ready(hrr), .hr_addr(hra),
-        .hd_valid(hdv), .hd_data(hdd), .st_v(stv), .st_d(std), .lost_v(lostv));
+        .hd_valid(hdv), .hd_data(hdd), .st_v(stv), .st_d(std), .lost_v(lostv), .lost_d());
     dma_flash #(.PL_LG(7), .BLK_LG(10)) u_flash (.clk(s_clk), .rst_n, .t_now, .cfg_half(1'b0), .cfg_tr(32'd300), .cfg_lat(32'd40), .cfg_tprog(32'd2000),
         .cfg_terase(32'd5000), .cfg_rate(10'd192), .cfg_shuffle(1'b1), .cfg_retry_pm(10'd20), .cfg_cecc_pm('0), .cfg_stall_pm(10'd100), .cfg_wstall_pm(10'd100),
-        .cfg_full_pm('0), .cfg_hot_ppm('0), .cfg_link_ppm('0), .cfg_keep(1'b1), .cfg_cap(25'h1000000), .cfg_max_units(8'd64), .cfg_max_prog(8'd64), .cfg_max_erase(8'd16),
+        .cfg_full_pm('0), .cfg_hot_ppm('0), .cfg_link_ppm('0), .cfg_stop('0), .cfg_keep(1'b1), .cfg_cap(25'h1000000), .cfg_max_units(8'd64),
+        .cfg_max_prog(8'd64), .cfg_max_erase(8'd16),
         .dump, .ar_valid(arv), .ar_ready(arr), .ar_id(arid), .ar_addr(ara), .ar_len(arl), .ar_user(aru), .r_valid(rv), .r_ready(rr), .r_id(rid), .r_data(rd), .r_user(ru),
         .aw_valid(awv), .aw_ready(awr), .aw, .w_valid(wv), .w_ready(wr), .w(wd), .b_valid(bv), .b_d(bd), .viol, .n_sense, .n_prog, .n_erase, .max_plane);
-    dma_hbm u_hbm (.clk(s_clk), .rst_n, .cfg_rate(10'd205), .cfg_lat(16'd100), .cfg_stop_pm(10'd2), .cfg_wstop_pm(10'd2), .dump, .w_valid(hwv), .w_ready(hwr),
+    dma_hbm u_hbm (.clk(s_clk), .rst_n, .t_now, .cfg_rate(10'd205), .cfg_lat(16'd100), .cfg_stop_pm(10'd2), .cfg_wstop_pm(10'd2), .cfg_fair('0),
+        .most(), .dump, .w_valid(hwv), .w_ready(hwr),
         .w_addr(hwa), .w_data(hwd), .r_valid(hrv), .r_ready(hrr), .r_addr(hra), .d_valid(hdv), .d_data(hdd), .n_w, .n_r);
     int unsigned n_late = 0;                           // cycles in which a page is being written although the window is shut
     always @(posedge s_clk) if (mode == 0 && u_flash.nprog != 0 && !win_open[RC / 16]) n_late++;
@@ -171,7 +176,7 @@ module tb_join;
         end
     end
 
-    // ------------------------------------------------------------ registers of the base dies: links ready, channel 2 wishes to have block 3 written again
+    // ------------------------------------------------------------ registers of the base dies: links ready; channels 2, 10, 18 and 26 wish to have block 3 written again, again and again
     logic [1:0][3:0] cw;
     always @(posedge s_clk) begin
         ca_v <= '0;
@@ -192,7 +197,8 @@ module tb_join;
     // ------------------------------------------------------------ start, end, verdict
     logic [31:0] image [NW];
     int unsigned n = 0, wrong = 0, planes = 0, cyc = 0;
-    int unsigned rec_was = 0, gap = 0, gaps = 0, gap_sum = 0, gap_max = 0, gap_over = 0;                 // cycles from record to record; how many of them took more than 150
+    int unsigned rec_was = 0, gap = 0, gaps = 0, gap_sum = 0, gap_max = 0, gap_over = 0;    // cycles from record to record inside a step; how many of them took more than 150
+    int unsigned per = 1, n_out = 0, ways = 0, way_sum = 0, way_max = 0;    // records of a step; ways from the last record of a step to the first of the next one: they wait for the end of the step
     int j4 = 4, j16 = 16, j64 = 64, j128 = 128, jln = LN * 16;       // bounds from the command line: a loop with constant ones is written out by the simulator, 19 MB of code
     task automatic judge();
         if (mode == 1) for (int i = 0; i < jln; i++) begin           // what came back from the flash, in HBM
@@ -208,7 +214,8 @@ module tb_join;
     endtask
     initial begin
         void'($value$plusargs("ram=%s", ram)); void'($value$plusargs("tab=%s", tab)); void'($value$plusargs("mode=%d", mode)); void'($value$plusargs("cycles=%d", cycles));
-        void'($value$plusargs("steps=%d", steps)); void'($value$plusargs("slow=%d", slow)); void'($value$plusargs("jln=%d", jln)); void'($value$plusargs("j4=%d", j4));
+        void'($value$plusargs("steps=%d", steps)); void'($value$plusargs("per=%d", per)); void'($value$plusargs("slow=%d", slow));
+        void'($value$plusargs("jln=%d", jln)); void'($value$plusargs("j4=%d", j4));
         void'($value$plusargs("j16=%d", j16)); void'($value$plusargs("j64=%d", j64)); void'($value$plusargs("j128=%d", j128));
         void'($value$plusargs("pcmain=%h", pc_main)); void'($value$plusargs("pcgive=%h", pc_give)); void'($value$plusargs("pcirq=%h", pc_irq));
         $readmemh(ram, image);
@@ -232,7 +239,7 @@ module tb_join;
         $write("\nJOIN cycles=%0d records=%0d unexpected=%0d bad=%0d reads=%0d writes=%0d compared=%0d wrong=%0d ", cyc, n_rec, n_more, bad, n_req, n_wr, n, wrong);
         $write("sensed=%0d programs=%0d erases=%0d rules=%0d planes=%0d late=%0d ", n_sense, n_prog, n_erase, viol, planes, n_late);
         $write("done=%0d result=%0d good=%0d faults=%0d pages=%0d hang=%0d port=%0d ", box(9), box(10), box(13), box(31), box(24), hang, {stat_a, stat_b});
-        $display("gaps=%0d gap_sum=%0d gap_max=%0d gap_over=%0d", gaps, gap_sum, gap_max, gap_over);
+        $display("gaps=%0d gap_sum=%0d gap_max=%0d gap_over=%0d ways=%0d way_sum=%0d way_max=%0d", gaps, gap_sum, gap_max, gap_over, ways, way_sum, way_max);
         $finish;
     end
 
@@ -251,12 +258,16 @@ module tb_join;
     always @(posedge clk) begin
         cyc <= cyc + 1; was <= dut.u_core.irq[8];
         if (si_valid && si_ready && si_d[633 -: 4] == 4'd3) begin
-            if (rec_was != 0) begin
-                gap = cyc - rec_was; gaps++; gap_sum += gap;
+            gap = cyc - rec_was;
+            if (n_out % per != 0) begin
+                gaps++; gap_sum += gap;
                 if (gap > gap_max) gap_max = gap;
                 if (gap > 150) gap_over++;
+            end else if (n_out != 0) begin
+                ways++; way_sum += gap;
+                if (gap > way_max) way_max = gap;
             end
-            rec_was = cyc;
+            rec_was = cyc; n_out++;
         end
         if (!was && dut.u_core.irq[8]) w0 = cyc;
         if (pc_v && pc == pc_irq && w0 != 0) begin $display("[counter reached: %0d cycles until the first instruction of its handler]", cyc - w0); w0 = 0; end

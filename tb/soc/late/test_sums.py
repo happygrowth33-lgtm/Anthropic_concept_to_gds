@@ -4,8 +4,10 @@ The reference is tb/engine/net.py (matrix by matrix, no groups, no order, no lot
 sums which the circuit has delivered for the layer before, so a wrong or a missing number cannot stay hidden.
   DIGEST = file: for every run a check sum over all outputs of the engine in every cycle, one of all events and one of all sums, to compare two circuits
   RUN0, RUNS  first seed and number of the random runs      BOUND  settings of the new circuit that are drawn from, "0" for the old one
+  FAULT  number of a planted fault (mutate.py); after the first failure the other tests are not run any more
 """
 import os
+from copy import deepcopy
 from hashlib import md5
 from pathlib import Path
 
@@ -24,7 +26,8 @@ WORK = Path(E("WORK"))
 P = {k: int(v) for k, v in (a.split("=") for a in E("ENG_PARAMS").split(",") if a)}
 NCH, ROWS, PART_LG, HA_W, MEM_LG, XA_W = (P.get(k, v) for k, v in (("NCH", 2), ("ROWS", 4), ("PART_LG", 5), ("HA_W", 13), ("MEM_LG", 20), ("XA_W", 9)))
 BOUNDS = [int(b) for b in E("BOUND", "0,1,1,1,2,3").split(",")]
-clock = None
+FAULT = int(E("FAULT", 0))
+clock, loaded, stored, broken = None, None, {}, False       # stored: network, inputs and right sums of runs that differ only in what is late
 
 
 class Stuck(AssertionError):
@@ -37,11 +40,21 @@ async def step(dut, **values):
         getattr(dut, k).value = int(v)
 
 
+async def reset(dut, **values):
+    """Settings and a falling edge of rst_n between two edges of the clock: the bench opens its files at that edge, and no clock edge sees the circuits before their first reset."""
+    await FallingEdge(dut.clk)
+    dut.rst_n.value = 1
+    for k, v in values.items():
+        getattr(dut, k).value = int(v)
+    await Timer(200, "ps")
+    dut.rst_n.value = 0
+
+
 def digest(dut, title, cycles):
     """DIGEST = file: one line per run with the check sums of everything the bench has written down, so two circuits can be compared event by event and cycle by cycle."""
     if E("DIGEST"):
         with open(E("DIGEST"), "a") as f:
-            f.write(f"{title}: {cycles} cycles, outputs {int(dut.trace.value):016x}, events {md5((WORK / 'events.txt').read_bytes()).hexdigest()}, sums {md5((WORK / 'sums.txt').read_bytes()).hexdigest()}\n")
+            f.write(f"{title}: {cycles} cycles, outputs {int(dut.seal.value):016x}, events {md5((WORK / 'events.txt').read_bytes()).hexdigest()}, sums {md5((WORK / 'sums.txt').read_bytes()).hexdigest()}\n")
 
 
 def write_layer(codes, scales, picks, gates):
@@ -91,36 +104,51 @@ def image(shape, nf, ch, part, k, lane):
 
 
 async def run(dut, r, shape, layers=3, tokens=24, k=4, experts=12, nf=8, nr=0, first=2, bias=None, wide=False, live=(1, 3), back=(1, 1), lead=1, bound=1, ring=2.0,
-              att=500, rest=0, tr=1000, retry=0, stall=0, hrate=205, hlat=100, hstop=0, wstop=0, late=(), copy=0, bad=None, quiet=False):
-    global clock
-    net = Net(r, shape, layers, experts, nf, nr, first, tokens, k, bias, wide)
-    net.write_flash(WORK / "flash.hex", MEM_LG)
-    for c in range(NCH):
-        net.write_hbm(WORK / f"hbm{c}.hex", c, 1 << HA_W)
+              att=500, rest=0, tr=1000, retry=0, stall=0, hrate=205, hlat=100, hstop=0, wstop=0, late=(), copy=0, bad=None, quiet=False, same=None):
+    global clock, loaded, broken
+    assert not (broken and FAULT), "an earlier test has found the fault"
+    broken = True                                           # until the end of this run
+    if same in stored:
+        net, r.bit_generator.state = deepcopy(stored[same][0]), stored[same][1]
+    else:
+        net = Net(r, shape, layers, experts, nf, nr, first, tokens, k, bias, wide)
+        if same:
+            stored[same] = (deepcopy(net), r.bit_generator.state, {})
+    fresh = not same or loaded != same                      # the memories of the bench keep their contents through a reset
+    if fresh:
+        net.write_flash(WORK / "flash.hex", MEM_LG)
+        for c in range(NCH):
+            net.write_hbm(WORK / f"hbm{c}.hex", c, 1 << HA_W)
     late_file(late, nf, shape)
     words = sum(shape.beats)
     assert ring * words <= 1 << HA_W
     if clock is None or clock.done():
         clock = cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     sp = spaces(*shape.lines, live, back, lead)
-    await step(dut, rst_n=1)
-    await step(dut, rst_n=0, load=0, start=0, cfg_nf=nf, cfg_nr=nr, cfg_first=first, cfg_ktop=k - 1, cfg_s32=shape.per == 32,
+    await reset(dut, load=0, start=0, cfg_nf=nf, cfg_nr=nr, cfg_first=first, cfg_ktop=k - 1, cfg_s32=shape.per == 32,
                cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
                cfg_exp_i=net.exp_i & 63, cfg_exp_o=net.exp_o & 63, cfg_exp_d=net.exp_d & 63, cfg_ring=int(ring * words), cfg_rwords=words, cfg_rdown=shape.beats[0],
                cfg_tr=tr, cfg_lat=100, cfg_rate=192, cfg_retry_pm=retry, cfg_stall_pm=stall, cfg_hrate=hrate, cfg_hlat=hlat, cfg_hstop=hstop, cfg_wstop=wstop, cfg_rest=rest,
                cfg_seed=int(r.integers(1, 1 << 31)) | 1, cfg_layers=layers, cfg_tokens=tokens, cfg_lines=shape.lines[0], cfg_att=att, cfg_due=0, cfg_part=0, cfg_bound=bound, cfg_fault=int(E("FAULT", 0)), cfg_copy=copy, cfg_span=max(1, nf * layers * sum(shape.pages) - 8), cfg_bad=image(shape, nf, *bad) if bad else 0xffffff, **sp)
     await Timer(5, "ns")
-    await step(dut, load=1)
-    await step(dut, load=0)
+    if fresh:
+        await step(dut, load=1)
+        await step(dut, load=0)
+    loaded = same
     await step(dut, rst_n=1)
     cut = lambda v, w, cnt: [v >> w * i & (1 << w) - 1 for i in range(cnt)]
     book = rules.Layers(WORK / "events.txt", NCH, ROWS, nf, nr, shape.grps, shape.units, cut(sp["cfg_sa"], 10, 4), cut(sp["cfg_qa"], 10, 8), first)
     sums, n = Sums(shape), dict(lots=0, live=0, groups=0, us=[])
     longest = max([x[3] for x in late if x[3] != 0xffffffff], default=0)
     for layer in range(layers):
-        codes, scales, picks, gates = net.inputs(layer)
+        if same and layer in stored[same][2]:               # all layers before it were right, so its inputs are the same again
+            codes, scales, picks, gates, want = stored[same][2][layer]
+        else:
+            codes, scales, picks, gates = net.inputs(layer)
+            want = net.sums(layer, codes, scales, picks, gates)
+            if same:
+                stored[same][2][layer] = codes, scales, picks, gates, want
         write_layer(codes, scales, picks, gates)
-        want = net.sums(layer, codes, scales, picks, gates)
         t0 = int(dut.cycles.value)
         await step(dut, cfg_due=NCH * len(want), start=1)
         await step(dut, start=0)
@@ -152,7 +180,7 @@ async def run(dut, r, shape, layers=3, tokens=24, k=4, experts=12, nf=8, nr=0, f
             j = int(np.flatnonzero(got[t] != want[t])[0])
             raise AssertionError(f"layer {layer}: {sum(wrong.values())} of {len(want) * shape.hid} sums wrong, tokens {list(wrong)[:8]}; token {t}, output {j}: {got[t][j]:08x} instead of {want[t][j]:08x}")
         n["sums"] = n.get("sums", 0) + len(want) * shape.hid
-        net.step(got)
+        net.step({**got})
     assert int(dut.viol.value) == 0, "a flash reader broke a rule"
     copies = [[int(getattr(dut, x).value) >> 32 * i & 0xffffffff for i in range(NCH)] for x in ("n_copy", "x_copy")]
     assert sum(copies[1]) == 0, f"copies: {copies[1]} of {copies[0]} words are wrong or were not asked for"
@@ -164,6 +192,7 @@ async def run(dut, r, shape, layers=3, tokens=24, k=4, experts=12, nf=8, nr=0, f
     if not quiet:
         dut._log.info(f"SUMS {layers} layers, {tokens} tokens x {k}, {nf}+{nr} of {experts} experts {shape.hid}/{shape.inter} (scale per {shape.per}), bound {bound}: {n['sums']} sums right, {n['lots']} lots, "
                       f"{n['late']} of {len(late)} times late, {n['copies']} words copied, {n['live'] / max(1, n['groups']):.0%} of the groups straight from flash, layers {n['us']} us")
+    broken = False
     return n
 
 
@@ -190,7 +219,7 @@ def at_random(r, shape, nf, layers, events, longest):
 
 
 # format, choices and the product's register values of the two models, on small experts
-FORMATS = {"M4": (Shape(NCH, 512, 512, 16), dict(k=4, live=(2, 3), back=(2, 2), lead=2)), "V4.1-Flash": (Shape(NCH, 512, 512, 32), dict(k=6, live=(2, 3), back=(2, 3), lead=2))}
+FORMATS = {"M4": (Shape(NCH, 512, 512, 16), dict(k=4, live=(3, 4), back=(1, 2), lead=2)), "V4.1-Flash": (Shape(NCH, 512, 512, 32), dict(k=6, live=(2, 3), back=(2, 3), lead=2))}
 
 
 @cocotb.test()
@@ -199,9 +228,13 @@ async def one_late(dut):
     nf = 8
     for model, (shape, regs) in FORMATS.items():
         for bound in sorted(set(BOUNDS)):
-            for c, part, ns in [(0, 0, 0), (0, 2 * nf, 3000), (0, 3 * nf, 5000), (NCH - 1, 3 * nf + 1, 5000), (NCH // 2, 4 * nf - 1, 5000), (0, 4 * nf - 2, 20000), (NCH - 1, 4 * nf, 5000), (0, 3 * nf, 60000)]:
-                n = await run(dut, rng(700), shape, tokens=32, nf=nf, att=3000, ring=3.0, bound=bound, quiet=True, late=[(1, c, part, ns)] if ns else [], **regs)
-                dut._log.info(f"LATE {model}, bound {bound}, channel {c} at part {part} for {ns / 1000:g} us: layers {n['us']} us, {n['sums']} sums right, {n['live'] / n['groups']:.0%} straight from flash")
+            quiet = 0
+            for c, part, ns in [(0, 0, 0), (0, 2 * nf, 3000), (0, 3 * nf, 5000), (NCH - 1, 3 * nf + 1, 5000), (NCH // 2, 4 * nf - 1, 5000), (0, 4 * nf - 2, 20000), (NCH - 1, 3 * nf, 40000)]:
+                n = await run(dut, rng(700), shape, tokens=32, nf=nf, att=3000, ring=3.0, bound=bound, quiet=True, late=[(1, c, part, ns)] if ns else [], same=model, **regs)
+                total = sum(n["us"])
+                quiet = quiet or total
+                dut._log.info(f"LATE {model}, bound {bound}, channel {c} at part {part} for {ns / 1000:g} us: layers {n['us']} us, {total - quiet:+.2f} us, {n['sums']} sums right, {n['live'] / n['groups']:.0%} straight from flash")
+                assert not bound or total <= quiet + ns / 1000 + 2, f"{total - quiet:.2f} us longer for {ns / 1000:g} us"
 
 
 @cocotb.test()
@@ -235,12 +268,14 @@ async def with_copies(dut):
 @cocotb.test()
 async def cut_and_again(dut):
     """A reset while channels wait for a late one; the next run starts as if nothing had been."""
+    global broken
     for bound in sorted(set(BOUNDS) - {0}) or [0]:
         r = rng(703)
         for us in (4, 9, 14):
             job = cocotb.start_soon(run(dut, r, Shape(NCH, 256, 256), quiet=True, bound=bound, late=[(1, 0, 6, 50000)]))
             await Timer(us, "us")
             job.cancel()
+            broken = False
             await step(dut, rst_n=0)
             await run(dut, r, Shape(NCH, 256, 256), layers=2, bound=bound, quiet=True, late=[(1, NCH - 1, 9, 2000)])
 
@@ -299,12 +334,14 @@ async def lost_page(dut):
 @cocotb.test()
 async def stops_for_good(dut):
     """The link of one channel dies: nothing goes on, nothing false comes out, the layer never ends; a reset brings the engine back."""
+    global broken
     for bound in sorted(set(BOUNDS)):
         r = rng(705)
         try:
             await run(dut, r, Shape(NCH, 256, 256), bound=bound, late=[(1, 0, 20, 0xffffffff)])
         except Stuck as e:
             parts = [int(dut.c_part.value) >> 32 * i & 0xffffffff for i in range(NCH)]
+            broken = False
             dut._log.info(f"STOPPED bound {bound}: {e}; parts passed {parts}, lost pages told: {int(dut.lost.value)}")
         else:
             raise AssertionError("a layer ended without its weights")

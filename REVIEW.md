@@ -38,6 +38,7 @@ Two reference models: MiniMax M4 and DeepSeek-V4.1-Flash. Pictures: `docs/img/hb
 | Die level | `hbf_base_die*.sv`, `hbf_aon.sv`, `hbf_rst.sv`, `hbf_sbreg*.sv`, `hbf_sync*.sv` | `results/hbf_die_tests.json`. All 16 channels read at the same time, through the real adapters and the base die's real end of the link: 3,509 GB/s on today's files (`results/hbf_die_stack.json`). In this run the channels behind the link are stand-ins, at the compute side stands a generator of traffic with the open link core, and the PHY is a model. Which tests had the real circuits of both dies: [chip_level](docs/handover/chip_level.md) |
 | **Between the dies** |  |  |
 | AXI over UCIe | `rtl/link/`, open core in `third_party/` | `results/link_*.json`: 219.4 GB/s of read data per module. For the layout, the data path was written anew with memories instead of flip-flops; only the start of the link still uses parts of the open core |
+| From the flash cells to the readers of the compute die, one channel | `tb/npu/` (`python tb/npu/run.py cells`, `long`, `faults`) | `results/flash_end_tests.json`, `flash_end_bugs.json`: 4.2 million words through the circuits of both dies, none wrong, 219.4 GB/s; 12 of 12 planted faults found. Models: wires, PHY, flash cells. The other tests with both dies: [chip_level.md](docs/handover/chip_level.md) |
 | Die-to-die adapter: CRC, retry | `rtl/ucie/ucie_adapter*.sv` | `results/ucie_adapter_*.json` |
 | PHY logic | `rtl/ucie/ucie_logphy*.sv`, `ucie_sideband_*.sv`, `ucie_phy_pkg.sv` | Unfinished, put aside: **please skip** |
 | **NPU** |  |  |

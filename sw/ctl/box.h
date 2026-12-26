@@ -9,7 +9,7 @@ enum { B_START, B_IDLE, B_PLAYS, B_LOADS, B_FAILED };
 enum { CMD_NONE, CMD_PLAY, CMD_LOAD, CMD_FLASH_UP, CMD_WANT, CMD_RAW, CMD_RESET };
 //  CMD_PLAY      arg 0 address of the table (window), 1 WINDOW for it, 2 steps (0: until `stop`), 3 [0] flash care on
 //  CMD_LOAD      arg 0 address of the list of copies (window), 1 WINDOW for it, 2 how many
-//  CMD_FLASH_UP  arg 0 mask of stacks: start the base dies and their links
+//  CMD_FLASH_UP  arg 0 mask of stacks: start the base dies and their links. PLAY, LOAD and RAW are refused (E_FLASH, channel, state of its link) before that
 //  CMD_WANT      arg 0 channel, 1 block of the plane: rewrite it, as if the flash had asked for it
 //  CMD_RAW       arg 0 address, 1 WINDOW, 2 how many: send packets as they stand there (format of the lists of a table)
 enum { E_NONE, E_TABLE, E_PLACES, E_STEP, E_BAD_STEP, E_DMA, E_FLASH, E_TRAP, E_WATCHDOG, E_PKT, E_TILE, E_CMD, E_TOKENS };

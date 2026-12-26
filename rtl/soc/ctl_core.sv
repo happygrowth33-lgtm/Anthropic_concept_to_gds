@@ -140,9 +140,15 @@ module ctl_core #(
     logic [14:0] irq;
     logic        q_err;
     logic [31:0] q_rdata;
+    // Fitted to the clock by its parameters only (docs/design/ctl.md, chapter 1). Nobody may turn one of these two back alone: with the branch adder away and the write-back
+    // stage there, this version of Ibex sends a taken branch behind an open load or store to a wrong address (ibex_id_stage.sv, branch_set_raw_q).
+    localparam bit BRANCH_ADDER = 1'b0, WRITE_BACK = 1'b0;
+    if (!BRANCH_ADDER && WRITE_BACK) begin : pair_that_fails
+        $error("BranchTargetALU = 0 with WritebackStage = 1: Ibex jumps to wrong addresses, see docs/design/ctl.md, chapter 1");
+    end
     ibex_top #(
         .BaseIsa(ibex_pkg::BaseIsaRV32I), .RV32E(1'b0), .RV32M(ibex_pkg::RV32MFast), .RV32B(ibex_pkg::RV32BBalanced), .RV32ZC(ibex_pkg::RV32ZcaZcbZcmp),
-        .RegFile(ibex_pkg::RegFileFF), .BranchTargetALU(1'b0), .WritebackStage(1'b0), .ICache(1'b0), .ICacheECC(1'b0), .ICacheScramble(1'b0),
+        .RegFile(ibex_pkg::RegFileFF), .BranchTargetALU(BRANCH_ADDER), .WritebackStage(WRITE_BACK), .ICache(1'b0), .ICacheECC(1'b0), .ICacheScramble(1'b0),
         .BranchPredictor(1'b0), .DbgTriggerEn(1'b1), .DbgHwBreakNum(1), .SecureIbex(1'b0), .PMPEnable(1'b0), .MHPMCounterNum(0),
         .DmBaseAddr(32'h0), .DmAddrMask(32'hFFF), .DmHaltAddr(32'(dm::HaltAddress)), .DmExceptionAddr(32'(dm::ExceptionAddress))
     ) u_core (

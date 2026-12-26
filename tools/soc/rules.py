@@ -310,6 +310,12 @@ def unpack_par(prog, b):
     return dict(zip(PAR[prog], map(int, w)))
 
 
+def tokens_per_packet(k): return 2 if k <= 4 else 1                     # choices: a CHO packet holds whole tokens only, first choice first
+
+
+def sender(z, d, vt): return (d << z.vt | vt) << z.half + z.low         # token that names vector tile vt of die d in choice 0 of a CHO packet: only the bits of die and tile count
+
+
 def groups_of(z, tok, d, vt):
     """lines of the groups of a record on vector tile vt of die d: [(half, first line)]"""
     first, n, part, parts = tok

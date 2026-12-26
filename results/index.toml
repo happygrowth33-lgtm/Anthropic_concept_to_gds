@@ -97,6 +97,11 @@ silent = "the bench stops at a wrong word or a broken timing rule; the sums are 
 start = ["tb/two_die/tb_two.sv", "tb/two_die/test_two_die.py", "tb/two_die/run.py"]
 unit = {}
 
+[group.flash_end]
+start = ["tb/npu/tb_flash_end.sv", "tb/npu/test_flash_end.py", "tb/npu/test_flash_cells.py", "tb/npu/test_flash_long.py", "tb/npu/faults_cells.py", "tb/npu/run.py"]
+unit = {GB_per_s = "GB/s per channel"}
+silent = "every word is compared; the bench stops at a wrong or missing one, and at a speed below the limit of the test, before it writes the row"
+
 [group.whole_step]
 start = ["model/whole_step.py"]
 unit = {tbs_used = "TB/s", use = "1", tok_s = "tok/s", tok_s_user = "tok/s", step_ms = "ms", years = "years", years_turns = "years", years_published = "years", years_published_turns = "years"}
@@ -520,6 +525,16 @@ command = "python tb/hbf_boot/run.py therm"
 name = "perf_channel.json"
 group = "perf_channel"
 command = "python tb/perf/run.py"
+
+[[file]]
+name = "flash_end_tests.json"
+group = "flash_end"
+command = "python tb/npu/run.py cells"
+
+[[file]]
+name = "flash_end_bugs.json"
+group = "flash_end"
+command = "python tb/npu/run.py faults"
 
 [[file]]
 name = "two_die_tests.json"

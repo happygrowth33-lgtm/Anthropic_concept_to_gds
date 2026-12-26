@@ -65,7 +65,7 @@ module tb_late import eng_pkg::*; #(
     output logic [31:0]         lost,           // pages that a reader has given up
     output logic [NCH-1:0][31:0] n_copy, x_copy, d_copy,    // words of copies that have come, wrong ones among them, words still under way
     output logic [NCH-1:0][7:0] viol,
-    output logic [63:0]         trace           // check sum over every output of the engine in every cycle, to compare two circuits
+    output logic [63:0]         seal           // check sum over every output of the engine in every cycle, to compare two circuits
 );
     logic ly_valid, ly_ready, xw_valid, c_valid, c_ready, c_last, layer_done;
     logic [PG_W-1:0] ly_page;
@@ -285,7 +285,7 @@ module tb_late import eng_pkg::*; #(
                 dry        <= want ? dry + 1 : '0;
                 c_gap[i]   <= start ? '0 : dry > c_gap[i] ? dry : c_gap[i];
             end
-        // The bound. head: the part at the head of the stream; works: the layer of the last tokens that came to this channel, a few cycles ago.
+        // head: the part at the head of the stream; works: the layer of the last tokens that came to this channel, a few cycles ago.
         logic [5:0][31:0] works;
         logic [31:0]      head, h_lay, ahead, idle;
         logic [2:0]       ss, ss_q;
@@ -337,9 +337,9 @@ module tb_late import eng_pkg::*; #(
         turn = {v[50:0], v[63:51]};
     endfunction
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) trace <= '1;
+        if (!rst_n) seal <= '1;
         else if (STORE_LG == PS_W) begin        // data that are not valid may be anything
-            automatic logic [63:0] h = trace ^ fold(2048'({ly_ready, c_ready, layer_done, ar_valid, hw_valid, hr_valid, pw_valid, pr_valid, o_valid, ev_fatal, ev_refresh, ev_tile}));
+            automatic logic [63:0] h = seal ^ fold(2048'({ly_ready, c_ready, layer_done, ar_valid, hw_valid, hr_valid, pw_valid, pr_valid, o_valid, ev_fatal, ev_refresh, ev_tile}));
             for (int i = 0; i < NCH; i++) begin
                 for (int p = 0; p < 4; p++) if (ar_valid[i][p]) h = turn(h) ^ fold(2048'({ar_id[i][p], ar_addr[i][p], ar_len[i][p], ar_user[i][p]}));
                 if (hw_valid[i]) h = turn(h) ^ fold(hw_data[i]) ^ 64'(hw_addr[i]);
@@ -348,7 +348,7 @@ module tb_late import eng_pkg::*; #(
                 if (pr_valid[i]) h = turn(h) ^ 64'(pr_addr[i]);
                 if (o_valid[i])  h = turn(h) ^ fold(2048'(o_data[i])) ^ 64'({o_token[i], o_index[i], o_last[i]});
             end
-            trace <= h * 64'h9E37_79B9_7F4A_7C15;
+            seal <= h * 64'h9E37_79B9_7F4A_7C15;
         end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) {m_ahead, m_rows, lost} <= '0;

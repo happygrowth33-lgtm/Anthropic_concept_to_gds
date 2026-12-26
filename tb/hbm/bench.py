@@ -14,11 +14,12 @@ RAW = 8 * 32 * CK_PER_CYCLE / 2                 # GB/s of eight pseudo-channels
 WORD = 256                                      # bytes; one cycle is 1 ns, so words per cycle x 256 = GB/s
 STAT = ["w_pair", "r_pair", "k_pair", "half", "act", "pre", "refr", "ref_late", "turn", "empty", "full"]
 DEV = ["ck", "act", "pre", "ap", "rd", "wr", "refpb", "refab", "hit", "busy", "raa", "e_act", "e_rd", "e_wr", "e_ref", "e_bg"]
-COUNT = ["n_w", "n_r", "n_d", "n_kq", "n_kd", "n_bad", "r_lat", "k_lat", "r_lat_max", "k_lat_max", "w_late_max", "r_late_max",
-         "w_late", "r_late", "n_viol", "n_pin"]
+COUNT = ["n_w", "n_r", "n_d", "n_kq", "n_kd", "n_kf", "n_bad", "r_lat", "k_lat", "r_lat_max", "k_lat_max", "w_late_max", "r_late_max",
+         "w_late", "r_late", "n_viol", "n_pin", "r_wait_max", "r_all_max", "n_diff", "k_at", "k_left_n"]
+KINDS = ["all", "given", "one", "two_same_parity", "two_different_parity", "pair", "random", "entry", "entry_moved", "any"]      # k_kind: the words of a request of port K
 KNOBS = ["k_share", "w_hi", "w_len", "r_len", "r_burst", "ref_max", "t_refi", "idle", "w_ilv"]
 CAPACITY = hbm4_cfg.S["stack_ids"] * hbm4_cfg.S["banks_per_group"] * hbm4_cfg.S["rows"] * 64        # words per HBF channel
-DEFAULT = dict(on=0, mode=0, k_seq=0, w_base=0, r_base=0, size=65536, behind=4096, k_base=65536, k_size=65536,
+DEFAULT = dict(on=0, mode=0, k_seq=0, k_kind=0, k_mask=0xFFFF, k_low=0, k_swift=0, k_list=0, w_base=0, r_base=0, size=65536, behind=4096, k_base=65536, k_size=65536,
                w_rate=1024, r_rate=1024, k_rate=1024, r_max=512, k_max=32, pause=0, prof_on=0, prof_at=0, prof_n=0, place=0, trace_on=0, clear=0, ext=0)
 
 
@@ -40,7 +41,7 @@ async def start(dut, **knobs):
         getattr(dut, k).value = v
     for k in KNOBS:
         getattr(dut, "o_" + k).value = knobs.get(k, 0xFFFF)
-    for k in ("x_hw_valid", "x_hr_valid", "x_kr_valid", "x_hw_addr", "x_hr_addr", "x_hw_data", "x_kr_addr", "x_kr_tag"):
+    for k in ("x_hw_valid", "x_hr_valid", "x_kr_valid", "x_hw_addr", "x_hr_addr", "x_hw_data", "x_kr_addr", "x_kr_tag", "x_kr_mask"):
         getattr(dut, k).value = 0
     dut.rst_n.value = 0
     cocotb.start_soon(Clock(dut.clk, 10, "ns").start())
@@ -73,6 +74,7 @@ def clean(s, where=""):
     assert s["n_viol"] == 0, f"{where}: {s['n_viol']} commands broke a timing rule"
     assert s["n_pin"] == 0, f"{where}: {s['n_pin']} clashes on shared pins"
     assert s["n_bad"] == 0, f"{where}: {s['n_bad']} words wrong"
+    assert s["n_diff"] == 0, f"{where}: old and new controller differ in {s['n_diff']} cycles"
 
 
 def limits():
@@ -101,4 +103,5 @@ def rates(a, b, n):
                 turns_per_us=round(1000 * d["turn"] / n, 2), acts_per_us=round(1000 * d["act"] / n, 1), refreshes_per_us=round(1000 * d["refr"] / n, 2),
                 refreshes_forced=d["ref_late"], empty=round(d["empty"] / n, 3), waits_for_room=round(d["full"] / n, 3),
                 read_latency=round(d["r_lat"] / d["n_d"]) if d["n_d"] else None, read_latency_max=b["r_lat_max"] if d["n_d"] else None,
-                block_latency=round(16 * d["k_lat"] / d["n_kd"]) if d["n_kd"] else None, block_latency_max=b["k_lat_max"] if d["n_kd"] else None)
+                block_latency=round(d["k_lat"] / d["n_kf"]) if d["n_kf"] else None, block_latency_max=b["k_lat_max"] if d["n_kf"] else None,
+                ns_per_request=round(n / d["n_kf"], 2) if d["n_kf"] else None, read_waits_at_port_max=b["r_wait_max"] if d["n_d"] else None, read_from_offer_max=b["r_all_max"] if d["n_d"] else None)

@@ -34,10 +34,14 @@ FAULTS = {
     15: "every strip makes the event out of its own ev_o",
     16: "the event is not handed on to the next strip",
     17: "a strip counts its own parts off instead of those that have passed everywhere",
+    18: "a held part goes into the ring after 1,024 cycles",
+    19: "the upper bit of the setting is lost",
 }
 # The text of the circuit and the same with the switches F1, F2 ...: with fault 0 nothing is different.
 TEXTS = [
-    (STAGE, "far  <= cfg_ahead != '0 && lead >= W'(cfg_ahead) && runs;", "if (!F13 || ev_part) far <= !F1 && (cfg_ahead != '0 || F4) && (F2 ? lead > W'(cfg_ahead) : lead >= W'(cfg_ahead)) && (runs || F3);"),
+    (STAGE, "far  <= cfg_ahead != '0 && lead >= W'(cfg_ahead) && runs;",
+     "if (!F13 || ev_part) far <= !F1 && (cfg_ahead != '0 || F4) && (F2 ? lead > W'(cfg_ahead) : lead >= W'(cfg_ahead & {!F19, 1'b1})) && (runs || F3) && !(F18 && &held);"),
+    (STAGE, "    logic [W-1:0] lead;\n", "    logic [W-1:0] lead;\n    logic [9:0] held;\n    always_ff @(posedge clk) held <= far ? held + 10'(!(&held)) : '0;\n"),
     (STAGE, "lead <= lead + W'(ev_part) - W'(ev_all);", "lead <= F5 && ev_part && ev_all ? lead + 1'b1 : (lead + W'(ev_part) - W'(ev_all && !F7)) & (F6 ? W'(3) : '1);"),
     (STAGE, "            lead <= '0;\n", "            if (!F8) lead <= '0;\n"),
     (STAGE, "run  <= '1; ", "run  <= F9 ? '0 : '1; "),

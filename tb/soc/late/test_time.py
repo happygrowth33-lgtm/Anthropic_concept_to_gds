@@ -40,6 +40,17 @@ async def step(dut, **values):
         getattr(dut, k).value = int(v)
 
 
+async def reset(dut, **values):
+    """Settings and a falling edge of rst_n between two edges of the clock: the bench opens its files at that edge, and no clock edge sees the circuits before their first reset."""
+    await FallingEdge(dut.clk)
+    dut.rst_n.value = 1
+    for k, v in values.items():
+        if k != "cfg_bad" or hasattr(dut, k):
+            getattr(dut, k).value = int(v)
+    await Timer(200, "ps")
+    dut.rst_n.value = 0
+
+
 def per_channel(v):
     v = int(v.value)
     return [v >> 32 * i & 0xffffffff for i in range(NCH)]
@@ -79,8 +90,7 @@ async def run(dut, o):
         clock = cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
     (WORK / "x.hex").write_text("0\n")
     write_late(WORK / "late.hex", o.get("late", []), nf, shape)
-    await step(dut, rst_n=1)
-    await step(dut, rst_n=0, load=0, start=0, cfg_nf=nf, cfg_nr=nr, cfg_first=0, cfg_ktop=k - 1, cfg_s32=shape.per == 32, cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7),
+    await reset(dut, load=0, start=0, cfg_nf=nf, cfg_nr=nr, cfg_first=0, cfg_ktop=k - 1, cfg_s32=shape.per == 32, cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7),
                cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16), cfg_exp_i=0, cfg_exp_o=0, cfg_exp_d=0, cfg_ring=ring, cfg_rwords=words, cfg_rdown=shape.beats[0],
                cfg_tr=o.get("tr", 2000), cfg_lat=100, cfg_rate=o.get("rate", 192), cfg_retry_pm=0, cfg_stall_pm=0, cfg_hrate=o.get("hrate", 205), cfg_hlat=150, cfg_hstop=0, cfg_wstop=0, cfg_rest=0, cfg_seed=1,
                cfg_layers=layers + 1, cfg_tokens=tokens, cfg_lines=1, cfg_att=max(1, round(pause - tokens - tokens * k * (1 - n / STACK))), cfg_due=0, cfg_part=pack(part, 8),

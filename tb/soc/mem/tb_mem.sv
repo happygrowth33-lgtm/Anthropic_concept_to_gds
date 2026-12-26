@@ -1,0 +1,94 @@
+// mem_port (memory node, near link or far form, its end at the HBM, hbm_ctrl) with the PHY and the HBM4 device models behind it. No traffic here: mem.cpp drives every port.
+// The timing checker of the models stays on; n_viol and n_pin have to be 0 at the end. +pin_rate and +preset choose the device, the inputs c_* the settings of the controller.
+`default_nettype none
+module tb_mem
+    import hbm_pkg::*, hbm4_pkg::*, hbm4_cfg_pkg::*;
+#(
+    parameter int MD     = 2048,
+    parameter int N_PC   = MD / 256,
+    parameter bit NEAR   = 0,
+    parameter int REPS   = 28,
+    parameter int GI_W   = 8,
+    parameter int RATE   = 9375,
+    parameter int PRESET = 0
+) (
+    input  wire            clk,
+    input  wire            rst_n,
+    input  wire            clk_e,
+    input  wire            rst_e_ni,
+    input  wire  [3:0]     x,
+    input  wire  [4:0]     y,
+    input  wire            die,
+    input  wire  [7:0]     c_share,         // k_share until a register is written
+    output logic           mi_valid,
+    input  wire            mi_ready,
+    output logic [68+MD-1:0] mi_d,
+    input  wire            mo_valid,
+    input  wire  [68+MD-1:0] mo_d,
+    output logic           si_valid,
+    input  wire            si_ready,
+    output logic [633:0]   si_d,
+    input  wire            so_valid,
+    input  wire  [633:0]   so_d,
+    input  wire            hw_valid,
+    output logic           hw_ready,
+    input  wire  [24:0]    hw_addr,
+    input  wire  [MD-1:0]  hw_data,
+    input  wire            hr_valid,
+    output logic           hr_ready,
+    input  wire  [24:0]    hr_addr,
+    output logic           hd_valid,
+    output logic [MD-1:0]  hd_data,
+    output logic           err,
+    output logic [31:0]    n_viol,
+    output logic [31:0]    n_pin,
+    output logic [31:0]    s_wpair, s_rpair, s_kpair, s_half, s_turn
+);
+    localparam int DW = 256 * N_PC, PH = 4;
+    logic     ce;
+    assign ce = NEAR ? clk_e : clk;
+    logic     re_n;
+    assign re_n = NEAR ? rst_e_ni : rst_n;
+
+    hbm_cfg_t cfg_def, cfg0;
+    initial cfg0 = hbm4_ctl(run_rate(RATE), run_preset(PRESET));
+    always_comb begin
+        cfg_def         = cfg0;
+        cfg_def.k_share = c_share;
+    end
+
+    logic [2:0]                     ph_nck, n_ck;
+    logic                           ph_col_v, ph_col_wr, ph_col_ap, ph_row_v, ph_row_lane, ph_wd_v, ph_rd_v;
+    logic [1:0]                     ph_col_p, ph_col_m;
+    logic [PB_W-1:0]                ph_col_pb, ph_row_pb;
+    logic [COL_W-1:0]               ph_col_col;
+    row_op_e                        ph_row_op;
+    logic [ROW_W-1:0]               ph_row_row;
+    logic [2*DW-1:0]                ph_wd, ph_rd;
+    row_cmd_t [N_PC-1:0][PH-1:0]    row;
+    col_cmd_t [N_PC-1:0][PH-1:0]    col;
+    logic [N_PC-1:0][PH-1:0]        wd_valid, rd_valid;
+    logic [N_PC-1:0][PH-1:0][255:0] wd_data, rd_data;
+    logic [N_PC-1:0][31:0]          viol;
+    stat_t [N_PC-1:0]               devs;
+    hbm_stat_t                      stat;
+
+    mem_port #(.MD(MD), .NEAR(NEAR), .REPS(REPS), .GI_W(GI_W)) u_port (.*);
+
+    hbm4_phy #(.N_PC(N_PC), .RATE(RATE), .PRESET(PRESET), .PH(PH)) u_phy (.clk(ce), .rst_n(re_n), .n_err(n_pin), .*);
+    for (genvar i = 0; i < N_PC; i++) begin : g_pc
+        hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(PH), .ID(i)) u_pc (
+            .clk(ce), .rst_n(re_n), .n_ck, .row(row[i]), .col(col[i]), .wd_valid(wd_valid[i]), .wd_data(wd_data[i]), .rd_valid(rd_valid[i]), .rd_data(rd_data[i]),
+            .n_viol(viol[i]), .first_rules(), .first_ck(), .stat(devs[i]), .trace_on(1'b0));
+    end
+    always_comb begin
+        n_viol = '0;
+        for (int i = 0; i < N_PC; i++) n_viol += viol[i];
+    end
+    assign s_wpair = stat.w_pair;
+    assign s_rpair = stat.r_pair;
+    assign s_kpair = stat.k_pair;
+    assign s_half  = stat.half;
+    assign s_turn  = stat.turn;
+endmodule
+`default_nettype wire

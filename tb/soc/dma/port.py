@@ -42,7 +42,9 @@ def go(sim, **plus):
     r = subprocess.run([str(sim), *(f"+{k}={v}" for k, v in plus.items())], capture_output=True, text=True)
     lines = (r.stdout + r.stderr).splitlines()
     end = next((x for x in lines if re.match(r"(ok|WRONG) ", x)), "")
-    bad = next((x for x in lines if re.match(r"\d+: |.*rror", x)), "ended without a word")
+    bad = next((x for x in lines if re.match(r"\d+: |.*rror", x)), "")
+    if not end and not bad:             # says nothing about the circuit, so it is no fault that has been found
+        sys.exit(f"{sim} {plus} has ended without a word, {r.returncode}\n" + "\n".join(lines)[-500:])
     return end, None if end.startswith("ok") and not r.returncode else bad
 
 

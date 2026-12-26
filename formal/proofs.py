@@ -376,3 +376,10 @@ PROOFS += [
                        steps=[("bmc", 16, dict(keep=["a_held"]))], expect=["a_held"])],
          signals="rst_n begins ends want runs busy known far lead p u g gn least rest age".split()),
 ]
+LATE = dict(proof="late", module="weight_stage_far, eng_xnet", proven="2 and 3 channels, up to 4 parts on their way, bounds 1, 2 and 3", used="16 channels, up to 128 parts, bound 1")
+CLAIMS += [
+    dict(LATE, text="every channel counts the parts that have come to it and not yet to all the others; the count never overflows and no news gets lost", asserts=["a_count"]),
+    dict(LATE, text="the last channel is never held, 2 x channels + 3 cycles after the last end of a part at the latest", asserts=["a_last"]),
+    dict(LATE, text="a channel is held when it is `cfg_ahead` parts or more before the last one and its part belongs to the layer in work, and only then", asserts=["a_held", "a_why"]),
+    dict(LATE, text="as long as every channel that is not held moves on within B cycles, the last channel moves on, too: the hold makes no ring of waiting channels", asserts=["a_moves"]),
+]

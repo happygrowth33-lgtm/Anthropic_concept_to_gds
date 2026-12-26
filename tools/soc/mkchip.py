@@ -24,7 +24,6 @@ from rules import BLOCK, ceil, line_units, up                           # noqa: 
 MODELS = HERE.parents[1] / "studies/soc_arch/models"
 WRITE, BOTH, PART, LIST, RING = (U.STREAM_FLAG[k] for k in ("write", "both", "part", "list", "ring"))
 SLOW = ("slow", 2 * 32 + 20, 4, "first set of the wave: idle if s < slow")      # proposed for tile_mat (free bits of w2), used with low_end = True only
-WIDER = {("eng_layer", "lasts"): 8}                                     # fields that are too narrow for the product: 16 vector tiles x 3 clusters x 4 waves = 192 senders of choices, records.py has 5 bits (free: w8 29 to 31)
 OWN_BEATS, OWN_SIZE = 8, 12e6                                           # weights once per die: matrices up to 8 beats or below 12 million products (play.py)
 CARE = dict(words=2 * 8 * 128 * 16 + 64, share=1)                        # the care of the flash (sw/ctl/care.c): 256-byte words that it needs in every port; its part of the reads beside the stream, 1 = 1 GB/s per channel
 US = dict(record=0.3, hbm=12.8e6 * .97 / 1e6, link=0.236, lanes=384e3, row6=1.536)       # for the choice of shapes: time of a record at the controller, HBM and bridge in MB per us, steps of the vector tiles per us and die, words into them in MB per us
@@ -36,12 +35,9 @@ def bf16(x): return struct.unpack("<I", struct.pack("<f", x))[0] >> 16
 def rnd(o): return 32 if o <= 32 else 64 if o <= 64 else up(o, 128)     # numbers in BF16 of a share
 
 
-for (k_, n_), w_ in WIDER.items():
-    U.R.REC[k_] = [(n, b, w_ if n == n_ else w, x) for n, b, w, x in U.R.REC[k_]]
-    U.REC[k_][n_] = (U.REC[k_][n_][0], w_)
 U.R.REC["tile_mat"].append(SLOW)
 U.REC["tile_mat"]["slow"] = SLOW[1:3]
-for k_ in ("tile_mat", "eng_layer"): U.R.check(k_, U.R.REC[k_], 512)    # nothing overlaps
+U.R.check("tile_mat", U.R.REC["tile_mat"], 512)                         # nothing overlaps
 
 
 class Chip(Maker):

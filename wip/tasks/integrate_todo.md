@@ -35,3 +35,17 @@
 26. HBM pieces of 512 bytes (soc.md step 16): 2.2 % in soc.md l. 141 against 9 % by perf:sceptic; the speeds of the documents count on it. README has it as a fourth condition since 15:43 UTC.
 27. `formal/hbf_mcu_held.py`: refuse two equal dies (`work_hbf/sceptic/patches/held_two_dies.patch`); `mesh_ctl/run.sh`: rebuild the model of the node when the RTL is newer.
 28. `docs/notes/notes_hbf_die.md` l. 35: order of a channel reset when the link is already down (warning is in; final words after two:sceptic).
+
+## Added 26 December, 16:05 UTC
+29. **No layer and no copy before the links of all channels of a stack are up** (HANDOVER section 6 has it since 5dd5770): into soc.md (start-up), ctl.md, the program, `eng_adapter` (input `links_up`), a check in the program that is tested.
+30. Changed benches of the first round: `tb/two_die/strip.sv` (DMA), `tb/npu/run.py`, `tb/npu/tb_flash_end.sv` (DMA; the flash-cell bench changes the same two files: join by hand).
+31. A window for writes opens only at QUIET (nothing left to read); breaks over a running stream come up to 16.8 us late.
+
+## Added 26 December, 16:17 UTC (from the second look at the mesh)
+32. `start[2:0]` and `stat` of the links lead nowhere: no field in `soc_rec_pkg.sv`, no register, and the service chain would come too late (`ss_port` needs `start` before the reset ends). The small die (step 12) needs node registers for `stat`; a forced start needs straps. Until then a missing link cannot be named by the program.
+33. No check on the words of the mesh (no parity, no CRC in `rtl/soc`): a word taken wrongly is not noticed. Decide: one parity bit per 64 bits, or say in soc.md that the clock margin alone guards the words.
+34. `stat[7]` warns after 1,000 ps of movement, the plan expects up to 1,152 ps in the life of a chip: set the limit above it.
+35. `flow/soc_link_sta.tcl` lacks the strict case of `flow/signoff.tcl` (5 % on every cell and wire, 25 and 10 ps of jitter); by hand about 30 ps are left on the credit before the jitter. Patch `work_mesh/sceptic/patch/link_strict.patch` (`STRICT=1`).
+36. Patches of the second look: `work_mesh/sceptic/patch/{join_node_age,mesh_late_start,link_strict}.patch`.
+37. Time of the attention of V4.1-Flash in the step model: 19.0 us per record, in truth 20.6 (three in a row, pieces of 512 bytes every 9 ns) or 24.5 alone; M4 15.1 to 15.3 (right). With refresh 10.1 ns per piece: 71.9 us for three.
+38. `gray_port`: limit of its use on the page (wrong words at a 700 ps clock with wires 300 ps apart).

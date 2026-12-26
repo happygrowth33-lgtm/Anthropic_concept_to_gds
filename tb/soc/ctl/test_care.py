@@ -1,6 +1,6 @@
 """Flash care, copies, lost pages and the start of the base dies on the whole tile: the program sw/ctl, the real registers of the copy commands (dma_regs behind reg_cdc) with their windows, the real chain to the links; DMA,
 flash and base die are models (sim_port.py, nodes.py). The same rules as in fw_care.py, which runs many more cases on the virtual controller. Started by run.py care.
-The times of a program and an erase are shortened: the test writes the two registers itself, the program leaves them alone."""
+The times of a program and an erase are shortened: the test writes the two registers itself, through the probe; the program leaves them alone."""
 import cocotb
 
 import rig
@@ -9,6 +9,7 @@ from rig import AT, CARE, E, LIST, WINDOW, packets_of, same
 from tables import m4
 from test_firmware import begin, dut_seed, note
 
+T_PROG = 0x30000050                     # register of the DMA, T_ERASE is the next one
 SLOW = dict(tile=(100, 900), vec=(50, 500), eng_layer=(2000, 4000), end=(16000, 20000))
 
 
@@ -16,7 +17,8 @@ async def make(dut, die=0, prog=2, erase=20, window=60000, lead=1000, share=255,
     g = await begin(dut, die, times=times, **k)
     g.t = m4(1, dut_seed(), care=True, window=window, lead=lead, share=share)
     g.t.setup = rig.zero_all()
-    dut.dut.u_dma.cfg_t_prog.value, dut.dut.u_dma.cfg_t_erase.value = prog, erase
+    e = await g.b.j.mem_write(T_PROG, [prog, erase])
+    assert e == 0 and (int(dut.cfg_t_prog.value), int(dut.cfg_t_erase.value)) == (prog, erase), f"the registers of the times cannot be written: error {e}"
     return g
 
 

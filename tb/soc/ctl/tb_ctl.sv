@@ -20,7 +20,7 @@ module tb_ctl #(
     parameter int NSTK       = 2,
     parameter int UART_DIV   = 16,
     parameter int WD_START   = 60000,       // the ROM of the bench switches the watchdog off, the real one feeds it
-    parameter int REG_LIMIT  = 300,
+    parameter int REG_LIMIT  = 2000,       // longer than two writes of the debugger over JTAG: an access from before a restart must live to see the new program
     parameter int SEND_LIMIT = 5000,
     parameter int READ_LIMIT = 5000,
     parameter bit SLOW_LIMITS = 1'b0        // 1: leave the limits of ctl_core as they are in the chip

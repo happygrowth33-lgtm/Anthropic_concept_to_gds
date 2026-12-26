@@ -506,6 +506,7 @@ class Links:
         self.wrong = []
         self.lost, self.wish = Counter(), Counter()
         self.last_lost, self.last_wish, self.reg, self.state = {}, {}, {}, state
+        self.alone = {}                                                       # channel -> its own state, if it differs from the others
 
     def page_lost(self, c, lane, page, status=4):
         self.lost[c, lane] += 1
@@ -520,7 +521,7 @@ class Links:
         if 0x4000 <= o < 0x4040:
             k = o >> 4 & 3
             return {0: min(self.wish[c, k], 65535) << 16 | min(self.lost[c, k], 65535), 4: self.last_lost.get((c, k), 0), 8: self.last_wish.get((c, k), 0)}.get(o & 15, 0)
-        if o == 0x8004: return self.state | (c in self.under_way) << 5 | self.status.get(c, 0) << 8
+        if o == 0x8004: return self.alone.get(c, self.state) | (c in self.under_way) << 5 | self.status.get(c, 0) << 8
         return self.reg.get(a, 0)
 
     def start(self, c, v):

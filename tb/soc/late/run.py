@@ -5,7 +5,8 @@
   python tb/soc/late/run.py sums NCH=2 ROWS=4       small experts with real tiles, every sum bit for bit, see test_sums.py
   RTL=<folder>      another copy of rtl/ (the circuits as they were, or with a planted fault)
   PORTS=<file>      lines that connect ports which only the new circuit has (.name(signal),); default: ports.svh beside this file if RTL is not given
-  REUSE=1           run the last build again      BUILD_ROOT, RESULTS, TESTS, JOBS, SIM_OPT, DEFINES  as in tb/engine/run.py
+  REUSE=1           run the last build again      BUILD_ONLY=1  no run, STEP=1 only Verilator, STEP=2 only the compiler
+                        BUILD_ROOT, RESULTS, TESTS, JOBS, SIM_OPT, DEFINES  as in tb/engine/run.py
 """
 import os
 import shutil
@@ -45,7 +46,7 @@ def main():
     r = get_runner("verilator")
     commands, jobs = r._build_command, E("JOBS")
     speed = [f"OPT_FAST={E('SIM_OPT', '-O2')}", "OPT_SLOW=-O0"]     # the slow half of the files runs once, at the start
-    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] + (speed if c[0] == "make" else []) for c in commands()]
+    r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] + (speed if c[0] == "make" else []) for c in commands() if E("STEP", "") != ("2" if c[0] != "make" else "1")]
     pkg = rtl / "engine/eng_pkg.sv"
     src = [pkg] + [f for d in ("engine", "vec", ".", "npu") for f in sorted((rtl / d).glob("*.sv")) if f != pkg]
     src += [ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", HERE / "tb_late.sv"]
@@ -62,6 +63,8 @@ def main():
     if not E("REUSE"):
         r.build(sources=src, hdl_toplevel="tb_late", build_dir=build, includes=[build / "inc"], parameters={k: int(v) for k, v in params.items()},
                 defines={d: 1 for d in E("DEFINES", "").split()}, build_args=WARN + ["--assert", "-O3"], always=True)
+    if E("BUILD_ONLY"):
+        return
     work = Path(E("WORK_DIR", build))                   # several runs of one build at the same time need folders of their own
     work.mkdir(parents=True, exist_ok=True)
     for p in ("tb/vec", "tb", "tb/engine"):

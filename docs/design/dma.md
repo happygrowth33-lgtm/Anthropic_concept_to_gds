@@ -67,17 +67,22 @@ Longer ways come only from HBM. Measured with 512 pages in windows, 32 planes, b
 
 So the reserve is **4,000 cycles and one read of the flash**. It costs 1,000 cycles more per window than the 3,000 of the first plan: 0.3 % of the weights at w = 1.
 
-**The reserve holds only if the window opens when the flash has nothing left to read for the weights.** That is how the controller opens it (QUIET in [ctl.md](ctl.md)). In such windows the tiles read the ring without end, and a copy from the flash goes on
-beside with share 4 to 16. 5 seeds with 160 pages each (M, `KIND=quiet FLASH=fast python tb/soc/dma/run.py reserve PL_LG=5 BLK_LG=3`):
+**The reserve holds only if the window opens when the flash has nothing left to read for the weights.** That is how the controller opens it (QUIET in [ctl.md](ctl.md)). Here the window opens with the last word of the weights, the tiles read the ring
+as fast as the port lets them (for at least 64 % of the pages), and a copy from the flash goes on beside with share 4 to 16 (M, seeds 1 and 2, `KIND=quiet python tb/soc/dma/run.py reserve PL_LG=5 BLK_LG=3`):
 
-| HBM takes a read after at most | 1 cycle | 128 | 256 | 400 | all writes that wait |
-|---|---|---|---|---|---|
-| longest way of a page, cycles (4,200 are allowed) | 2,150 | 2,596 | 2,825 | 2,899 | 2,913 |
-| pages that ended behind their window | 0 | 0 | 0 | 0 | 0 |
+| Flash and reserve | HBM takes a read after at most | longest way of a page, cycles | allowed | pages behind their window |
+|---|---|---|---|---|
+| real times (sense 2 us, program 75 us), `cfg_t_prog` = 1,266 | 256 cycles | 3,442 | 6,000 | 0 of 192 |
+| | all writes that wait | 3,442 | 6,000 | 0 of 192 |
+| short times (200 and 600 cycles) | 1 cycle | 2,168 | 4,200 | 0 of 320 |
+| | 256 cycles | 1,987 | 4,200 | 0 of 320 |
+| | all writes that wait | 1,987 | 4,200 | 0 of 320 |
 
-So in the windows of the product HBM need not promise anything: nobody else writes there, and the way stays below 3,000 cycles.
+So in the windows of the product HBM need not promise anything: nobody writes weights into the ring there, and a page waits only for the reads of the copy beside.
 
-In a window over a stream that still runs the reserve does **not** hold with the real times of the flash: finding 9.
+While weights still come in the window the way gets longer. With the short times it stays inside the reserve: 2,150, 2,596, 2,825, 2,899 and 2,913 cycles if HBM takes a read after 1, 128, 256, 400 cycles or after all writes (5 seeds, 160 pages each, none late);
+2,165, 3,171 and 3,205 cycles after 1, 256 and 400 cycles in windows in which the stream never ends (`KIND=stream`, seed 2, 512 pages each, none late).
+With the real times it does **not**: finding 9.
 
 ## 2. Wires
 
@@ -91,6 +96,8 @@ All of them were free before. A = flash end to middle, B = middle to HBM end.
 | B `dm[327]` | this word for HBM belongs to a copy |
 
 **A lost page** is told before its words leave the lane. After the last word of an order the DMA sends a question up the strip; the reply cannot pass an event, so an order is closed only when everything about it is known.
+The answer to a command waits 11 cycles more after the reply: the DMA looks through its table of 8 orders to find whose page was lost, one order a cycle, and at the flash end answers to written pages go before lost pages, so an event can stand right in
+front of the reply. Without this wait commands end with too few lost pages (`tb/soc/dma/reply.py`).
 
 ## 3. Commands
 The fields are those of the controller's interface: `cp_d` = {tag 8, win, list, write, page 22, lane 2, word 25, count 16}.
@@ -106,6 +113,18 @@ The fields are those of the controller's interface: `cp_d` = {tag 8, win, list, 
 - **Between commands under way at the same time there is no order.** Who needs one waits for the answer.
 - **A copy from flash cannot pass weights that were ordered before it**, because the lanes give their words in one order. If the ring is full and its tokens wait for this copy (keys and values), nothing moves any more. So the program gives a copy that a layer
   waits for before the parts of the experts that may not fit into the ring any more: the keys and values of a layer go out before the weights of the layer in front of it.
+
+**No command before the link of the channel is up** (bit 16 of register 0x04 in `npu_link_csr`), and none under way when the program resets the link. The DMA does not see the link: nothing in `chan_dma` waits for it, and it has no time limit.
+What happens otherwise (from the text of the circuits, not simulated; an erase is no command of its own, it comes with page 0 of a block):
+
+| Link of the channel | copy from flash | copy to flash, erase |
+|---|---|---|
+| in reset: 16 cycles after the reset of the die, and as long as bit 1 of register 0x00 in `npu_link_csr` is 0 | **hangs without an error.** The end of the link says ready and forgets the order (`npu_host.sv` line 93, `hbf_link_slice.sv` line 22). The lanes give their words in order, so everything behind it stands too, also the weights | **hangs without an error.** The address and up to two beats are lost and their places never come back (`npu_host_wr.sv` line 34; the DMA counts on two of each per lane from its reset on, `chan_dma_wr.sv` line 214). The other 62 beats of the page have no address: 12 find a place in the link of the base die (`RX_W` in `hbf_base_die.sv`), two at this end, then the lane stands |
+| out of reset, not connected yet (`link_ready` = 0) | waits and goes on when the link comes up: a lane keeps its order, two more stand in the link. If it never comes up, it hangs | the same, two addresses and two beats of each lane stand in the link. A page of a window may end behind it |
+| lost or reset while commands are under way | hangs, see "Reset" in section 8 | hangs; **or wrong words with a good answer.** If only the last 14 beats of a page or fewer are left when the link starts again, they find places without their address, the DMA goes on, and they become the first beats of the next page of this lane: the base die counts beats and does not look at the last one (`hbf_wr_core.sv` line 85). So strip, link end and DMA are always reset together |
+
+A command right after a common reset of strip, link and DMA is late enough by itself: its first order passes about 24 registers on its way to the lanes (C), the first data for the flash a read of HBM on top. Nobody guarantees that, so the rule stands. The orders of the
+weights have a shorter way and run into this hole.
 
 **Settings** (`chan_port`): `cfg_t_prog` and `cfg_t_erase` in units of 64 cycles: a page starts if the window stays open for longer than `cfg_t_prog`, page 0 of a block needs both. `cfg_t_prog` must hold the program, 4,000 cycles for
 the way of a page (section 1) and one read of the flash for a copy that goes on beside: (75,000 + 4,000) / 64 = 1,235 units, with the read 1,266. The window must open only when no weights are read any more (finding 9). `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
@@ -134,8 +153,20 @@ With no command given every wire does what it did before; section 7 says how tha
 | `eng_channel.sv` | ports tied off | the bench of the expert engine has no copies |
 | `tb/npu/run.py`, `tb/npu/tb_flash_end.sv` | the new file in the list; `cu_k`, `cu_d` tied to 0 | the flash end has a new file and two new inputs |
 
-Lists outside `rtl/` that need the new files before the next layout: `lay/jobs/npu_mid_core_*` (`npu_mid_copy.sv`), `lay/jobs/npu_flash_end_*` (`npu_wr_back.sv`, `eng_fifo.sv`), and the pin files of `flow/` for the new ports of `npu_strip`, `npu_mid_core`,
-`npu_hbm_end`, `npu_edge_a`, `npu_edge_b`. Other benches that hold `npu_strip` or `npu_flash_end` tie off `cu_k`, `cu_d` = 0 and `fw_valid` = 0.
+**For the next layout** the pins of the new ports are planned and the lists of files are complete: `flow/{npu_edge_a, npu_edge_b, npu_mid_core, npu_hbm_end, npu_flash_end}_pins.tcl`, the clock constraints of the first three and of the flash end, `lay/npu/queue.sh`,
+`lay/jobs/{npu_mid_core, npu_flash_end}_asap7_1000_cg.json`. OpenROAD has placed the pins of the five blocks without an error (ports, supplies and pins only, in the way of `lay/npu/pins_all.sh`), and `lay/npu/joints.py` finds a partner for every wire of the strip:
+
+| Joint | Wires | Joined by |
+|---|---|---|
+| segments with each other, with both edges and the HBM end; edges with the middle | 6 x 4,917; 4,914; 4,793; 4,565; 4,702; 4,500 | straight metal, all |
+| FP4 tiles with their segments | 8 x 680 | straight metal, all |
+| FP4 tiles with the edges | 2 x 3,970 | weights and sums (3,904) stand exactly at the places of the tile's pins in `flow/npu_tile_x.txt`, 66 control wires change the layer; as before |
+| flash end with the uppermost segment | 2,359 | M5 (307, all copies among them) straight; of M7 354 straight, 1,698 up to 0.832 um aside, `flow/npu_channel_wires.tcl` leads them over M6; as before |
+
+`joints.py` did not see the wires to the flash end until now: the netlist gives a wire that is only passed on a second number. It follows them now and says so if it finds none.
+`npu_strip` and `npu_channel` need no change of their flow, their new ports stand on the pins of the blocks at the edge.
+
+Other benches that hold `npu_strip` or `npu_flash_end` tie off `cu_k`, `cu_d` = 0 and `fw_ready` = 1; `tb/two_die/strip.sv` does.
 
 No file of an accepted layout is touched. Seven blocks that were in layout but not accepted start again from synthesis: `npu_edge_a`, `npu_edge_b`, `npu_mid_core`, `npu_hbm_end`, `npu_strip`, `npu_flash_end`, `npu_channel`.
 
@@ -158,14 +189,14 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
 
 | w | in windows, one page per plane, M | the same, C | four pages per plane, C | pages at random times that overlap, C |
 |---|---|---|---|---|
-| 0.2 | not measured; 179 from the measured cost of a window (C) | 176.6 | 180.4 | 41.0 |
+| 0.2 | **178.9** | 176.6 | 180.4 | 41.0 |
 | 1 | **140.7** | 133.7 | 145.4 | 13.9 |
 | 2 | **111.0** | 102.6 | 117.0 | 8.3 |
 | 4 | **77.6** | 70.0 | 84.2 | 4.9 |
 
-- M: `run.py rates PL_LG=7 BLK_LG=10` with ONLY=window UNITS=128 and W: one or two windows, 26 to 53 MB of weights, base die with 128 places, no page 0 among the pages. Nobody stops the stream for a window here; it goes on until it meets a plane that programs, so a
-  window of 117 us costs the weights 100 us only. With the 64 places of today a window takes 174 us
-  and costs 151 us; w = 1 leaves **123.7** GB/s (M, UNITS=64), w = 0.2 about 173 (C).
+- M: `run.py rates PL_LG=7 BLK_LG=10` with ONLY=window UNITS=128 and W: one or two windows, 26 to 262 MB of weights, base die with 128 places, no page 0 among the pages. Nobody stops the stream for a window here; it goes on until it meets a plane that programs, so a
+  window of 117 us costs the weights 100 us only. **The controller opens the window only when nothing is left to read (finding 9). Then the window costs all of its time, and the column C beside it is the one that counts;** the measured one is the upper limit. With the 64 places of today a window takes 174 us
+  and costs 151 us; w = 1 leaves **123.7** GB/s, w = 0.2 **172.9** (M, UNITS=64).
 - C, windows: 128 / w pages of weights at 192 GB/s, then a window of 42 us (way of 128 pages) + 77 us for each page of a plane. C, random times: x = exp(-w R T x) of 192 GB/s, R = 46,875 pages/ms, T = 77 us (`unplanned` in `model/step/flash.py`).
 - **Without a window** single commands cannot reach the last column: the DMA works on one command of a kind at a time, so pages that come one by one are written one after the other. While that goes on the weights run at **30.1 GB/s** (M, 5 pages written while 3,032 were read, w = 0.17; programs that overlap by chance would leave 46 there, C).
   A list writes on all planes at once, also without a window; that is a window that nobody has announced.
@@ -197,32 +228,40 @@ stands in the same place and is not part of this block.
    at the port (section 1).
 9. **A window for writes must not open over a running stream of weights.** With the real times of the flash (sense 2 us, program 75 us, `cfg_t_prog` = 1,266, HBM takes a read after 256 cycles) 21 of 256 pages ended up to 16.8 us behind their window; the longest
    way was 25,793 cycles (M, `KIND=stream FLASH=real FAIR=256 SEEDS=2 python tb/soc/dma/run.py reserve PL_LG=5 BLK_LG=3`). The model of the flash does every read that waits for a plane before its program, up to 12 of 2 us came one after the other; the reserve holds one.
-   No word was wrong or lost, only the time was overrun. In the second half of the same run no weights came any more: 256 pages, 1,986 cycles at most, none late. The base die behaves differently there, but not better: @BASE@
+   No word was wrong or lost, only the time was overrun. In the second half of the same run no weights came any more: 256 pages, 1,986 cycles at most, none late. The base die behaves differently there, but not better: it takes at most four planes at a time away from the
+   read path and waits for the read that runs on each of them (`TAKE` = 4 in `rtl/hbf/hbf_wr_pln.sv`), so the last of 64 pages waits for up to 16 such turns (C, from the text of the circuit; not measured).
    Neither the DMA nor a larger reserve can repair this, because nobody knows how many reads a plane still has. The controller opens the window at QUIET, so in the product it does not happen.
 
 ## 7. How it was tested
-The bench stands in `tb/soc/dma` and was written independently of the circuit. What a command means is written down a second time there (`ref_dma.py`), models of flash and HBM check the rules of the NAND (order of the pages of a block, one page per
+The bench stands in `tb/soc/dma` and was written independently of the circuit (`reserve` and `reply.py` came later from the designer). What a command means is written down a second time there (`ref_dma.py`), models of flash and HBM check the rules of the NAND (order of the pages of a block, one page per
 plane, windows) and compare the contents of both memories at the end.
 
-Small size: 32 planes, blocks of 8 pages, PL_LG=5 BLK_LG=3, fast flash. "Now" is the circuit as it stands here; "before" is the state without the repair of finding 7, which changed only writes in windows.
+Small size: 32 planes, blocks of 8 pages, PL_LG=5 BLK_LG=3, short times of the flash unless something else is said. All seeds of the table ran with the circuit as it stands here unless the line says something else.
+"Before" is the circuit without the repair of finding 7, which changed only writes in windows.
 
-| Test (`python tb/soc/dma/run.py <name>`) | What it does | Seeds, state |
+| Test (`python tb/soc/dma/run.py <name>`) | What it does | Seeds |
 |---|---|---|
-| `copies` | random runs and lists in both directions beside a stream of weights; back-pressure and stops at every port, pages that are lost, refused or read again; with and without windows | 1, 2, before; 1 (calm and hard), 11 (`port`: every port stops when it likes), now |
-| `rewrite` | 512 pages of worn blocks out to HBM and back into the same blocks, two times, while the weights are read out of these blocks (KEEP) and the tiles read the ring; in windows and at any moment | 1, before; 2, now |
-| `windows`, `limits`, `shares` | page 0 of blocks and reads in windows that hardly fit; numbers of pages under way; a share that changes all the time, also to 0 | 1, 2 (`limits`: 1), before |
-| `lost`, `resets` | up to 100 lost pages behind each other; a reset at any moment, then everything again | 1, 2 (`lost`: 1), before |
-| `way` | how long a page of a window is on its way at worst (section 1) | 1, now |
-| `port.py` | `chan_mem` alone with two random clients and an HBM that stops when it likes | 5 seeds in 3 habits, before |
-| `join` | `PL_LG=5 BLK_LG=4`: strip and DMA with the real channel of the base die and the model of its core dies; only the error decoder is replaced by a light one | 2 with half the plan (`SMALL=1`), before: 7 commands of 7 without an error, 384 programs and 96 erases, all inside of their windows, 33,600 words of weights right; every written page was read back by copies and every word of HBM is right. Five results damaged by hand are all found |
-| `mutate.py` | 26 planted faults in eight files, one at a time | 25 caught; `reply` (the wait of 11 cycles between a lost page and the reply behind it cut to one) is not caught, also not by a test of its own with 128 lost pages (`bunch`); whether it can do harm is not shown |
+| `copies` | random runs and lists in both directions beside a stream of weights; back-pressure and stops at every port, pages that are lost, refused or read again; calm and hard, with and without windows | 1, 2 |
+| `rewrite` | 512 pages of worn blocks out to HBM and back into the same blocks, two times, while the weights are read out of these blocks (KEEP) and the tiles read the ring; in windows and at any moment | 1 to 5; the longest way of a page in a window was 3,870 cycles |
+| `reserve` | pages in windows as the controller opens them, with the real times of the flash and different habits of HBM (section 1); over a stream that still runs (finding 9) | 1, 2 |
+| `windows`, `limits` | page 0 of blocks and reads in windows that hardly fit; numbers of pages under way | 1 |
+| `shares` | a share that changes all the time, also to 0 | 1, 2 |
+| `lost` | 5, 16 and 100 lost pages behind each other, lost pages behind a bunch of answers | 1, 2 |
+| `resets` | a reset of strip, link end and DMA at any moment, then everything again | 1, 2 |
+| `port` | all weights go through the ring, reads of HBM stand now and then, copies may take all of the port | 1, 2 |
+| `way` | how long a page of a window is on its way at worst (section 1) | 1 |
+| `reply.py` | `chan_port` alone, the flash end is played by hand: lost pages that are told right in front of the reply | 1 to 5; its planted fault is found |
+| `port.py` | `chan_mem` alone with two random clients and an HBM that stops when it likes | NOTYET |
+| `join` | `PL_LG=5 BLK_LG=4`: strip and DMA with the real channel of the base die and the model of its core dies; only the error decoder is replaced by a light one | 2 with half the plan (`SMALL=1`), before: 7 commands of 7 without an error, 384 programs and 96 erases, all inside of their windows, 33,600 words of weights right; every written page was read back by copies and every word of HBM is right |
+| `mutate.py` | 26 planted faults in eight files, one at a time | all 26 are found, 24 of them with the circuit "before"; `reply` (the wait between the reply and the answer, section 2) only by `reply.py` |
 
 **With the DMA idle the strip is as before.**
 - **Proof.** Old and new file stand in one circuit with the same inputs, `cu_k` = 0 for the new one, everything else free, at product size. yosys and abc prove for `npu_edge_a`, `npu_edge_b`, `npu_hbm_end`, `npu_mid_core` and `npu_rd_core` that every output is the
   same in every cycle for every input (8,516, 527, 2,465, 823 and 1,366 registers; `python tb/soc/dma/same.py`). A planted leak in each of them is found. The other changed files hold only wires and instances.
-- **Proof for the DMA itself.** `chan_port` that gets no command is compared with plain wires in the same way (`same.py chan_port`, the circuit of today): from a reset on every signal of the strip's HBM port passes in the same cycle, and nothing goes up the strip or to the
-  controller (2,869 registers in both circuits together). So `cu_k` = 0 is what the strip gets. The planted fault for this proof has not run yet.
+- **Proof for the DMA itself.** `chan_port` that gets no command is compared with plain wires in the same way (`same.py chan_port`): from a reset on every signal of the strip's HBM port passes in the same cycle, and nothing goes up the strip or to the
+  controller (2,869 registers in both circuits together). So `cu_k` = 0 is what the strip gets. Its planted fault has not run yet.
 - **Side by side.** The old strip and the new one with its idle DMA get the same inputs in one simulation (`run.py lock`): 10 runs, weights at 192.1 GB/s, no difference in any cycle; the tiles did not read the ring in these runs.
+- **Old tests with the new files.** NOTYET
 
 ## 8. Open
 - **Not measured:** w = 0.2 in windows (`W=0.2 UNITS=128 ONLY=window run.py rates`), windows with four pages per plane (`rounds.py windows`), single pages again with the repaired program (`rounds.py singles`; the number above comes from its first version, where 5 of 30 pages met a plane twice, all of
@@ -233,7 +272,9 @@ Small size: 32 planes, blocks of 8 pages, PL_LG=5 BLK_LG=3, fast flash. "Now" is
   that answer with data (logs, the bitmap of retired blocks) need the read port, and its user bits are fixed in `hbf_rd_lane_ctl.sv`, which is frozen. What the program needs for the care of blocks comes without them: a retired block answers 8 once and 1 from then on.
 - Reset: `chan_port` and its strip are reset together, also when only the link of the channel was lost: pages under way would wait for their answers for ever. The program gives the commands again that had no answer, writes from page 0 of their
   blocks. The DMA relies on the base die to throw old answers away when the link starts again. It ignores an answer for a plane without a page under way, but cannot tell an old answer from a new one on a plane that has one.
+- **The link is not seen** (table in section 3). What the DMA could wait for is `link_ready` of its channel; it stands in `npu_flash_end.sv` (line 58) and goes only to `npu_link_csr`. No new wire is needed: message 0011 of `npu_wr_back.sv` is free, the flash end can send it when
+  the link comes up, and `chan_dma` lets no order and no page go before (one flip-flop). For the weights, and for copies from flash as well, `npu_flash_end.sv` has to hold back `ar_ready` while `link_rst_n` = 0, one gate per lane. Neither is built.
 - **Reserve and HBM.** The reset value of `DMA_T_PROG` in the controller (`dma_regs.sv`) was 1,220, 15 units too small for the reserve of section 1; its designer changes it to 1,266. A reserve that does not depend on HBM would need `chan_mem` to hold back the next write of the strip while a read for a
   window stands at the port for more than 16 cycles; a patch for that exists but is not tested.
 - **Not simulated:** a channel with its DMA in the bench of both dies (`tb/two_die`); the DMA behind the real link (the bench has the switch `-DLINK`, only its lint has run); the real error decoder in `join`; commands from the real controller; more than one channel.
-- **Before the next layout:** pins for the new ports of `npu_edge_a`, `npu_edge_b`, `npu_mid_core`, `npu_hbm_end` and `npu_flash_end` (`flow/*_pins.tcl`), and a layout of `chan_port` itself. The clock in section 5 is without wires.
+- **Layout:** none of the changed blocks has been routed with the new wires, and `chan_port` has no floor plan of its own yet. The clock in section 5 is without wires.

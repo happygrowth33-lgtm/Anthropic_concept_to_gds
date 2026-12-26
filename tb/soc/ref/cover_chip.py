@@ -113,11 +113,11 @@ class Cover:
     def read(s, i, n, at, alive):
         """lines of living tokens must have been written on this die"""
         r = s.t.plan[n]
+        x = s.flat(n, at)
+        s.read_from.setdefault(n, np.zeros(4 * r["units"], bool))[x] = True
         if n not in s.maps:
             if r["layer"] == s.layer: raise Fault(f"record {i} reads {r['key']} before anybody writes it")
-            return                                                      # of the layer before: it is looked at there
-        x = s.flat(n, at)
-        s.read_from.setdefault(n, np.zeros(len(s.maps[n]), bool))[x] = True
+            return                                                      # of the layer before: that it was written is looked at there
         bad = alive & (s.maps[n][x] == 0)
         if bad.any(): raise Fault(f"record {i} reads {int(bad.sum())} units of {r['key']} that nobody has written")
 
@@ -184,7 +184,17 @@ class Cover:
         if k["share"] and len(turns) * k["F"] != groups: raise Fault(f"{name}: {len(turns) * k['F']} shares with operands of their own, {groups} groups")
         line = rx["line"] * rx.get("pieces", 1) if not k["share"] else k["share"]
         if room // 64 - line >= k["beats"]: raise Fault(f"{name}: slices reach over the line of the operands ({room // 64} beats, {line} units)")
-        return dict(name=name, wave=w, inputs=inputs, outputs=outputs, groups=groups, F=k["F"], outs=k["outs"], slices=len(cols), beats=k["beats"], turns=len(turns), own=k["own"], records=len(k["recs"]), padding=have * room / (outputs * per_group))
+        return dict(name=name, wave=w, inputs=inputs, outputs=outputs, groups=groups, F=k["F"], outs=k["outs"], slices=len(cols) if s.t.plan[k["y"]].get("slices", 1) == len(cols) else f"{len(cols)}, the plan says {s.t.plan[k['y']].get('slices', 1)}", beats=k["beats"], turns=len(turns), own=k["own"], records=len(k["recs"]), padding=have * room / (outputs * per_group))
+
+    def slices_read(s, n, x):
+        """the results of all slices of a matrix must be added: whoever reads a line reads the same outputs of every slice"""
+        r = s.t.plan[n]
+        k = r.get("slices", 1)
+        if k < 2: return
+        m = x.reshape(4, -1)
+        lines = (np.arange(r["lines"]) * r["step"])[:, None] + np.arange(r["line"])
+        got = np.stack([m[:, p * r["lstep"] + lines].any((0, 1)) for p in range(r["pieces"])]).reshape(k, -1)      # slice, units of a line in all its pieces
+        if (got != got[0]).any(): raise Fault(f"{r['key']}: {k} slices, but only the results of slices {[j for j in range(k) if got[j].any()]} are read: nobody adds them")
 
     def tile_att(s, i, e, w):
         z, f = s.z, fields(e)
@@ -383,6 +393,8 @@ class Cover:
                     if b.any() and not b.all(): raise Fault(f"{r['key']}: the copy on the other die is not complete")
                 for n, x in s.read_from.items():
                     r = s.t.plan[n]
+                    s.slices_read(n, x)
+                    if n not in s.maps: continue
                     idle = s.maps[n].astype(bool) & ~x
                     if idle.any(): s.idle.setdefault(r["name"], 0); s.idle[r["name"]] = max(s.idle[r["name"]], int(idle.sum()))
             except Fault as x: s.note(f"layer {l} ({s.kind}): {x}")

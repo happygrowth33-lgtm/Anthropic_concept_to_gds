@@ -96,6 +96,11 @@ PROGRAM = {
     87: ("flash.c", "a page that only the flash care has missed spoils the step", "if (!care_moves(c, p >> 15 & 63)) {", "if (1) {", ["virt:failing"]),
     88: ("play.c", "what the links counted before the play spoils its first step", "        flash_poll();                           // what the links", "        ;                                       // what the links", ["virt:lost_page"]),
     89: ("care.c", "the pause waits for a stack that is too hot to be written", "if (!care[c].off && !(care_hot >> (c >> 4) & 1)) n +=", "if (!care[c].off) n +=", ["virt:pause"]),
+    90: ("play.c", "a table is played before the links work", "    if ((r = flash_ready(~0u))) return r; ", "    ", ["virt:too_early"]),
+    91: ("load.c", "a copy is given to a link that does not work", "        if ((r = flash_ready(1u << c))) break;\n", "", ["virt:too_early"]),
+    92: ("play.c", "a bad step is repeated although a link was lost", "if (!r) r = flash_ready(~0u);", ";", ["virt:too_early"]),
+    93: ("main.c", "raw packets leave before the links work", "if (!(r = flash_ready(~0u))) r = play_raw(", "r = play_raw(", ["virt:too_early"]),
+    94: ("flash.c", "a link that was lost counts as good as long as it says ready", ">> 16 & 7) != 1) {", ">> 16 & 1) != 1) {", ["virt:too_early"]),
     83: ("rom.c", "the ROM starts a program with a wrong check sum", "return s == h->sum;", "return 1;", ["virt:rom"]),
 }
 

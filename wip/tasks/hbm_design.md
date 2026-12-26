@@ -1,0 +1,16 @@
+# Task: designer, HBM controller that reads single words of a block (step 16 of soc.md)
+Work copy `$S/dbg/soc/hbm`, work folder `$S/dbg/soc/work_hbm`, mail file `$S/dbg/soc/mail/hbm.md`. A checker works beside you from the first minute (`tb/hbm/`).
+Read first: `docs/notes/notes_hbm.md`, `docs/design/hbm.md`, all of `rtl/hbm/*.sv`, `tb/hbm/{bench,test_eff,test_ctrl,tb_hbm}`, soc.md 6 (memory), 9 (chosen entries of the attention), 17 (row 16).
+**Why:** port K of `hbm_ctrl` reads whole blocks of 4 KiB (20.5 ns at 200 GB/s). V4.1-Flash asks for thousands of single entries of keys and values: 32 bytes of scales in word 0 or 1 of a block and 256 bytes of codes in one of the words 2 to 15.
+Speed by the step model (294K tokens, eight | two result ports): whole blocks 89.0 | 81.0 tokens per second and user, one entry every 10.1 ns 96.9 | 86.0, every 9 ns 97.8 | 86.5, every 5 ns 100.8 | 87.6. M4 loses nothing.
+**What to build** (in `rtl/hbm/`):
+1. Port K gets `kr_mask[15:0]`: the words of the block that are wanted, bit i = word i, never 0 with `kr_valid`; and `kd_word[3:0]`: the place of the word in its block. Words of a request come in rising order, `kd_last` with its last one, the tag as today. A request with all bits set behaves as today.
+2. **Only what is needed is opened and read:** words of even number lie in bank group 0, odd ones in bank group 1. A request whose words are all even (or all odd) opens one bank instead of two. The limit is the activation (tFAW: 16 ns for four, tRRDS 2.5, tRRDL 3.5), so a request with one bank can come every 4 to 5 ns, with two every 8 to 10. Both have to be reached with random blocks.
+   Look at what holds it back: rows that port K works on (`KS` = 8; a bank is busy for tRC = 48 ns, so 5 to 12 rows have to overlap), queue `KQ_LG`, places in the return buffer, refresh, one row command per cycle.
+3. Two requests to one block (or row) that wait together may share the row, as blocks do today. Do not merge requests into one answer.
+4. Port R stays as it is, cycle by cycle, when port K asks for whole blocks only. The guaranteed share (`k_share`) counts what port K really uses of the data time; say how a single word is counted (a lonely word costs its bank group tCCDL).
+5. **The longest wait of a read on port R** (from `hr_valid` to `hr_ready`, and to data) with refresh, both ports and all settings of `k_share`: the ring link promises an answer to 256 cycles; find the bound by argument and by the longest case of long runs. If 256 cannot be kept, say which number can.
+Not yours: `mem_end` and `mem_node` (pair mem builds them now against the ports of point 1), the tile that sends the masks.
+Rules: names of files and modules stay; `hbm_ctrl_ram.sv` and `tb/hbm/hbm4_slice.sv` follow (mask = all ones there). Lint clean with the switches of `tb/hbm/run.py`. Synthesis of old and new `hbm_ctrl` with the flow of the repository (ASAP7, same recipe): area and period side by side; goal 1.15 GHz after synthesis and at most +10 % area.
+Page: `docs/notes/notes_hbm.md` (sections 3, 4, 7) and one page `docs/design/hbm_pieces.md`: ports, how a request runs, what limits it, rates with their logs, what is not done.
+First milestone: ports, lint, one request with one word right.

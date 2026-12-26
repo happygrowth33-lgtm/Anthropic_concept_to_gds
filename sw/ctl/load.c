@@ -17,7 +17,7 @@ static u32 look(u32 c) {                        // -> 1: the channel is free
     if (!slot[c].busy) return 1;
     if (slot[c].state == 1 && now() - slot[c].t0 < LOAD_LIMIT) return 0;
     if (slot[c].state != 2) {
-        if (slot[c].state == 3 && ++slot[c].tries < LOAD_TRIES) {        // a write starts again at its first page: what fails twice in one place gets another block
+        if (slot[c].state == 3 && ++slot[c].tries < LOAD_TRIES && !flash_ready(1u << c)) {       // a write starts again at its first page: what fails twice in one place gets another block
             give(c);
             return 0;
         }
@@ -39,6 +39,7 @@ void load_error(u32 c, u32 page, u32 code) {    // lost is what does not come at
 }
 
 u32 load(u32 at, u32 n) {
+    u32 r = E_NONE;
     bad = 0;
     dma_init();
     DMA(DMA_SHARE) = 255;                       // nobody else reads
@@ -48,6 +49,7 @@ u32 load(u32 at, u32 n) {
         volatile u32 *p = (volatile u32 *)(at + 16 * i);
         u32 c = p[0] & 31;
         while (!look(c)) rest();
+        if ((r = flash_ready(1u << c))) break;
         for (int k = 0; k < 4; k++) slot[c].w[k] = p[k];
         slot[c].busy = 1;
         slot[c].tries = 0;
@@ -55,5 +57,5 @@ u32 load(u32 at, u32 n) {
     }
     for (u32 c = 0; c < NCH; c++) while (!look(c)) rest();
     DMA(DMA_SHARE) = 0;
-    return bad ? E_DMA : E_NONE;
+    return r ? r : bad ? E_DMA : E_NONE;
 }

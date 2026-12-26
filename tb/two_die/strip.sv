@@ -5,8 +5,8 @@
 // reads them by name (r_*, cs_*, ca_*, irq_*). The AXI ports of the engine are dead.
 // npu_channel itself has the sizes of the product only and names its strips 0 to 15, so its two parts stand here, joined as it joins them.
 //
-// The write wires of the read lanes are tied to 0 inside npu_rd_core. The bench has to load the flash through them, so it takes them over by force, at
-// the bottom end of the lane, where a strip that can write would drive them.
+// The write wires of the read lanes belong to the DMA of the channel (rtl/soc/chan_port.sv), which is not part of this bench. The bench has to load the
+// flash through them, so it takes them over by force, at the bottom end of the lane, where npu_rd_core drives them.
 `default_nettype none
 module eng_channel import eng_pkg::*; #(
     parameter int NCH     = 16,
@@ -130,9 +130,10 @@ module eng_channel import eng_pkg::*; #(
     logic [327:0]      dm;
     logic              clk_f, rst_f_n;
     // times of the sideband shortened as in all benches; everything else as in npu_channel
-    npu_flash_end #(.SB_REPEAT(4_000), .SB_HOLD(16_000), .SB_LIMIT(32_000), .REG_LIMIT(12_000)) u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .*);
+    npu_flash_end #(.SB_REPEAT(4_000), .SB_HOLD(16_000), .SB_LIMIT(32_000), .REG_LIMIT(12_000)) u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .*);
     npu_strip #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG)) u_strip (
-        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm), .*);
+        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
+        .fw_valid(), .fw_ready(1'b1), .cu_k('0), .cu_d('0), .cu_ready(), .cs(), .*);           // no copies here, see tb/soc/dma
     assign lc   = dm[39:0];
     assign ev_v = u_flash.ev_v;
     assign ev   = u_flash.ev;

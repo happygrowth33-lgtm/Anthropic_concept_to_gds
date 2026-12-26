@@ -106,7 +106,8 @@ class Maker:
         s.m, s.z, s.reuse, s.k_share = load_model(model) if isinstance(model, str) else model, U.die(die) if isinstance(die, str) else die, reuse, k_share
         m, z = s.m, s.z
         s.run = {**m.get("run", {}), **run}
-        s.kinds = schedule(m["model"]["layers"])[:layers]
+        s.kinds = schedule(m["model"]["layers"])
+        s.kinds = list(dict.fromkeys(s.kinds)) if layers == "kinds" else s.kinds[:layers]      # layers: only the first ones, or one of every kind, for tests
         s.D, s.V, s.q, s.moe, s.exp = m["model"]["hidden"], m["model"]["vocab"], 1 + m["draft"]["tokens"], m["moe"], m.get("exp", {})
         s.requests = s.run["requests"]                                  # of a half
         per_set = z.slot_set                                            # tokens of a half in a set
@@ -378,7 +379,7 @@ class Maker:
                 if a and any(f < a for f in packed): packed = [a + r * rects for r in range(ceil(n, rects))]       # section 7 knows no lower end of the sets but 0: a later wave begins at its first set
                 for first in packed:
                     s.tile("tile_mat", [x, w], [y], gx=gx, gy=gy, sfirst=first, slast=b, base=w["base"] + i * N * bstep * BLOCK, beats1=beats - 1, bstep=bstep, wconv=0, outs=outs, rexp=rexp,
-                           xshare=xshare, xbase=x["base"] + (sl * beats if groups == 1 else hh * F * xshare), xstep=x["step"], tstep=tstep, lstep=lstep, dest=y["base"] + (sl * y["lstep"] + hh * F * lstep if dense else i * F * lstep))
+                           xshare=xshare, xbase=x["base"] + sl * beats + (hh * F * xshare if groups > 1 else 0), xstep=x["step"], tstep=tstep, lstep=lstep, dest=y["base"] + (sl * y["lstep"] + hh * F * lstep if dense else i * F * lstep))
         return y
 
     def shape(s, inputs, outputs, groups, slices, sets, whole, least):

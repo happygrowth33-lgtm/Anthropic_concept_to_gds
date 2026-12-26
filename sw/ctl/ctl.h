@@ -74,6 +74,7 @@ void load_done(u32 channel, u32 tag, u32 err);
 void load_error(u32 channel, u32 page, u32 code);
 // flash.c
 u32 flash_up(u32 stacks);
+u32 flash_ready(u32 channels);                 // -> 0: the links of these channels work; before that nothing may order pages
 void flash_poll(void);                          // wishes and lost pages that the links have counted
 void flash_lost(u32 channel, u32 page, u32 code);
 void flash_miss(u32 channel, u32 page, u32 code);       // a page of the stream came without its data

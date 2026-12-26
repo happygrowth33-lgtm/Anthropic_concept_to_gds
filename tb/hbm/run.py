@@ -5,9 +5,14 @@
   python tb/hbm/run.py ctrl  N_PC=8 RATE=9375        controller + models: functional tests against a Python reference
   python tb/hbm/run.py soak  N_PC=1 RATE=9375        long random traffic, every command checked (SEED, US, PRESET)
   python tb/hbm/run.py eff   N_PC=1 RATE=9375        sustained bandwidth per traffic pattern (US, ONLY=<case>,..., KNOBS=w_len=64,...)
+  python tb/hbm/run.py pieces N_PC=1 RATE=9375       port K asks for single words: right words, order, order against writes, only what is needed
+  python tb/hbm/run.py rates N_PC=1 RATE=9375        port K asks for single words: ns per request alone, beside ring and writes, and the longest waits of port R
   python tb/hbm/run.py m4    ROWS=2 HA_W=17          tb/tb_m4.sv unchanged, HBM = controller + eight models; k_load=1024, k_seq=1 and
                                                      k_share add attention traffic; ATT, RING, SMALL, FUNC as for tb/run.py m4
   python tb/hbm/run.py stage N_PC=1 k_load=1024      weight_stage alone in front of the controller, with bench tb/tb_stage.sv
+
+  TWIN=1 in the environment: the controller of before (old_ctrl.py) runs beside the new one, every output has to be equal in every cycle
+  DUT=whole: the controller of before takes the place of the new one (whole_block.sv): the measure for the gain
 
 Settings: RATE (Mb/s per pin: 8000, 9375, 9600, 11000) and PRESET (0 slow, 1 ccdl4, 2 fast), chosen at the
 start of the simulation, and the parameters of the bench such as N_PC and WB_LG, which need a program of their own.
@@ -22,8 +27,10 @@ from cocotb_tools.runner import get_results, get_runner
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SETS = {"pc": ("tb_hbm_pc", "test_pc"), "ctrl": ("tb_hbm", "test_ctrl"), "soak": ("tb_hbm", "test_soak"),
-        "eff": ("tb_hbm", "test_eff"), "m4": ("tb_m4", "test_m4"), "stage": ("tb_stage", "test_stage")}
+        "eff": ("tb_hbm", "test_eff"), "pieces": ("tb_hbm", "test_pieces"), "rates": ("tb_hbm", "test_rates"), "m4": ("tb_m4", "test_m4"), "stage": ("tb_stage", "test_stage")}
 SLICE = ("WB_LG", "N_PC")                       # parameters of hbm4_slice.sv for kinds m4 and stage; names in small letters are its run-time options
+DUT, TWIN = os.environ.get("DUT", "new"), bool(os.environ.get("TWIN"))
+sys.path.insert(0, str(HERE))
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 
 
@@ -32,7 +39,12 @@ def sources(kind, top):
     rtl = [ROOT / "rtl/hbm/hbm_pkg.sv"]
     if kind == "pc":
         return rtl + model + [HERE / f"{top}.sv"]
-    rtl += sorted(f for f in (ROOT / "rtl/hbm").glob("*.sv") if f.name != "hbm_pkg.sv") + [ROOT / "rtl/ram_1r1w.sv"]
+    old = []
+    if DUT == "whole" or TWIN:
+        import old_ctrl
+        old = old_ctrl.files(ROOT / "build/hbm/old" if not os.environ.get("BUILD_ROOT") else Path(os.environ["BUILD_ROOT"]) / "old")
+    rtl += [HERE / "whole_block.sv"] if DUT == "whole" else sorted(f for f in (ROOT / "rtl/hbm").glob("*.sv") if f.name != "hbm_pkg.sv")
+    rtl += old + [ROOT / "rtl/ram_1r1w.sv"]
     bench = model + [HERE / "hbm4_phy.sv"]
     if kind == "stage":
         return rtl + bench + [HERE / "hbm4_slice.sv", HERE / "hbm_model_is_slice.sv", ROOT / "rtl/engine/eng_fifo.sv", ROOT / "rtl/npu_ramfifo.sv", ROOT / "rtl/weight_stage_ctl.sv", ROOT / "rtl/weight_stage.sv", ROOT / "tb/tb_stage.sv"]
@@ -55,7 +67,7 @@ def main():
     tag = "_".join([kind] + [f"{k}{v}" for k, v in {**params, **slice_params}.items()])
     name = os.environ.get("NAME")
     result = "_".join(["hbm", tag] + [f"{k}{v}" for k, v in {**speed, **options}.items()] + ([name] if name else []))
-    folder = tag.replace(kind, "bench", 1) if top == "tb_hbm" else tag     # ctrl, soak and eff share one program
+    folder = (tag.replace(kind, "bench", 1) if top == "tb_hbm" else tag) + ("_whole" if DUT == "whole" else "") + ("_twin" if TWIN else "")      # ctrl, soak, eff ... share one program
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/hbm")) / folder
     out = Path(os.environ.get("RESULTS_DIR", ROOT / "results"))
     out.mkdir(exist_ok=True)
@@ -69,7 +81,7 @@ def main():
     r._build_command = lambda: [] if os.environ.get("NOBUILD") else [
         [str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] for c in commands()]
     r.build(sources=sources(kind, top), hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()},
-            defines={**{f"SLICE_{k}": int(v) for k, v in slice_params.items()}, **({"STAGE_HBM": 1} if kind == "stage" else {})},
+            defines={**({"TWIN": 1} if TWIN else {}), **{f"SLICE_{k}": int(v) for k, v in slice_params.items()}, **({"STAGE_HBM": 1} if kind == "stage" else {})},
             build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")] + os.environ.get("VLT_ARGS", "").split(),
             always=not os.environ.get("REUSE"))         # REUSE=1: build only what is out of date; NOBUILD=1: take the program that is there
     env = {"PYTHONPATH": ":".join(filter(None, [str(HERE), str(ROOT / "tb"), os.environ.get("MODULE_PATH")])), "RESULTS": str(build if kind == "m4" else out), "TAG": result, "WORK": str(build),

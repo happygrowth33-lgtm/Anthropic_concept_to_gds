@@ -255,6 +255,7 @@ u32 play(u32 table, u32 steps, u32 care) {
         fail(E_TABLE, table, t.shape);
         return E_TABLE;
     }
+    if ((r = flash_ready(~0u))) return r;       // before the list `setup`: it gives the engine its layers
     box.state = B_PLAYS;
     box.stop = 0;
     box.step = 0;
@@ -284,6 +285,7 @@ u32 play(u32 table, u32 steps, u32 care) {
                 COUNTER(t.quiet & 63) += t.quiet >> 16;
                 box.step++;
             }
+            if (!r) r = flash_ready(~0u);       // what was wrong may have been a link
             continue;
         }
         bad = 0;

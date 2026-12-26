@@ -11,6 +11,7 @@ has to line up within one or two cycles: each of them has a property that fails 
 | `proofs.py` | the list of proofs: files, sizes, engines, depths, faults to plant |
 | `props/*.sv` | one checker per module, attached from outside with `bind`; the RTL is not touched |
 | `goals.py` | induction, one assertion after the other |
+| `late_model.py` | not a proof of RTL: every order of events in a small expert engine whose channels wait for the last one, with the rules of its circuits (`docs/design/late.md`) |
 | `formal.json` | `properties`: what holds in plain words, for which sizes, and the sizes in the design; `results`: per proof and size the hash of every file, engine, depth, result, time |
 | `work/` | copies of the files, models, logs and traces of the last runs (can be deleted) |
 

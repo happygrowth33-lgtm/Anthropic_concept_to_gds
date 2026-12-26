@@ -140,9 +140,9 @@ module tb_port;
         rst_n <= 1;
         repeat (n) @(posedge clk);
         if (most_w > 300 || most_r > 2300 || most_s > 20) fail($sformatf("a copy waited for %0d writes, %0d reads, with soon %0d reads", most_w, most_r, most_s));
-        $display({"%s seed %0d mode %0d: %0d cycles, strip %0d written %0d read, copies %0d written %0d read, longest wait of a copy %0d writes %0d reads, with soon %0d, %0d right behind another, ",
-            "%0d times a read of a copy in the cycle of a word of the strip, %0d faults"},
-            bad == 0 ? "ok   " : "WRONG", seed, mode, now, wr_s, got_s, wr_c, got_c, most_w, most_r, most_s, n_kept, same, bad);
+        $write("%s seed %0d mode %0d: %0d cycles, strip %0d written %0d read, copies %0d written %0d read, ", bad == 0 ? "ok   " : "WRONG", seed, mode, now, wr_s, got_s, wr_c, got_c);
+        $display("longest wait of a copy %0d writes %0d reads, with soon %0d, %0d right behind another, %0d times a read of a copy in the cycle of a word of the strip, %0d faults",
+            most_w, most_r, most_s, n_kept, same, bad);
         $finish;
     end
 endmodule

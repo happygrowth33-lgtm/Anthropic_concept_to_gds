@@ -56,7 +56,7 @@ REC = {
     "vec_run": VEC + words(w4="prog:0:32") + [("args", 160, 256, "")],
     "vec_norm": VEC + [("cmd", 128, 80, "")] + words(w6="long:16:1 fset:17:2 ghalf:19:1", w7="src:0:11 dst8:16:11", w8="dst4:0:11"),
     "vec_move": VEC + words(w0="dir:4:2 where:6:2 conv:8:2", w4="addr:0:31 half:31:1", w5="words1:0:10 lines1:16:12", w6="stride:0:24", w7="ram:0:11 rstep:16:11"),
-    "eng_layer": ENG + words(w3="page:0:22", w4="res:0:24", w5="layer:0:10 step:10:16", w6="sbase:0:31", w7="sstep:0:16 kstep:16:16", w8="abase:0:17 lasts:24:5", w9="climg:0:16 climu:16:16"),
+    "eng_layer": ENG + words(w3="page:0:22", w4="res:0:24", w5="layer:0:10 step:10:16", w6="sbase:0:31", w7="sstep:0:16 kstep:16:16", w8="abase:0:17 lasts:24:8", w9="climg:0:16 climu:16:16"),
     "eng_copy": ENG + words(w0="write:3:1 list:4:1", w3="page:0:22 lane:22:2 channel:24:4", w4="word:0:25", w5="count:0:16", w6="items:0:31"),
 }
 CONST = [("nf", 10), ("nr", 10), ("first", 11), ("ktop", 5), ("s32", 1), ("grps", 12), ("units", 14), ("pad", 12), ("pages", 32), ("exp", 18), ("ring", 21), ("rwords", 24), ("rdown", 24), ("qmask", 16), ("smask", 8), ("lead", 2), ("qa", 80), ("sa", 40),

@@ -14,7 +14,7 @@ reading of one channel have been tested. The compute die does not exist as a who
 | A whole chip in one simulation? | No. The compute die still lacks its network, control processor, vector units and the ways to the host and to the second compute die |
 | Base die and compute die together, both complete? | No. Since 10:49 UTC two of the 16 channels run together with small sizes: everything of the base die, and of the compute die the expert engine, see 1a |
 | The link between them, real circuits at both ends? | Yes, for one or two channels. 1,024 starts, no link stayed dead. In these runs the wires between the dies are a model |
-| Data from the flash cells to the compute die, both sides real? | Yes, one channel, reading only: 3.4 million words, none wrong, 219 GB/s. An outside review did the same before on older circuits. Neither bench is in the repository yet |
+| Data from the flash cells to the compute die, both sides real? | Yes, one channel, reading only: 4.2 million words, none wrong, 219 GB/s. The bench is in the repository since 26 December (`python tb/npu/run.py cells`, `long`, `faults`: 12 of 12 planted faults found). An outside review did the same before on older circuits; its bench is not here |
 | The complete base die? | One flash channel with all its parts passes 35 of 35 tests by itself. Behind the real link it had never run; with two channels it has since 09:57 UTC, see 1a. With all 16 real channels it has started for the first time, the reading is under way |
 | All 16 channels of a stack at once? | Yes, 3,509 GB/s. The link is real; the flash channels are stand-ins, and at the compute side stands a generator of traffic |
 | Four flash stacks, eight HBM stacks, two compute dies? | No |
@@ -41,9 +41,11 @@ failed before was the bench, as far as it is known today.
 
 Under way: the complete base die with all 16 real channels and shorter flash times (they have started together, READY 141 µs after the links; the reading runs; a run with the usual times was stopped at 11:22 UTC, it took too long).
 
-**One run failed and is not explained yet:** both dies with 128 planes and the timing of the product, meant to measure the speed, started, kept their tables and
-then stood still (15:29 UTC). It gave no number. Whether the bench or a circuit is at fault is being looked for. The one-channel bench `tb/perf` ran the same kind
-of layers with 128 planes to the end.
+**One run failed:** both dies with 128 planes and the timing of the product, meant to measure the speed, started, kept their tables and then stood still (15:29 UTC).
+It gave no number. The second engineer has found the likely cause: that bench orders its layers before the compute die has left its reset. The engine then asks for
+pages 11 ns after the reset, while its own link end stays in reset for 16 more cycles, says "ready" there and forgets what it takes. Shown with 16 planes on 26 December:
+ordered early, the engine stands still; ordered after both dies are up, all 4,096 sums are right. Not shown yet for the run with 128 planes, which is being repeated in the
+right order. It is the known hole of the lost link (finding 3 below), met at the start: no error, no interrupt.
 
 **What the runs with both dies found** (nothing of it is repaired in the repository):
 
@@ -63,18 +65,18 @@ of layers with 128 planes to the end.
 - Models in every run of these tables except those of `tb/ucie/phy`: the PHY between the dies (put aside by decision), the flash cells and the HBM cells.
 - "Fits today?": *yes* = a stored verdict exists and its digest is the one of today's files; *older* = a file has changed since; *none* = no stored verdict.
 - `rst`, `review`, `func`, `stack`, `npu`, `real`, `whole` are kinds of `tb/hbf_die/run.py`, the bench for the die level of the base die.
-- **Channel** = `tb/hbf_top/run.py`: one complete flash channel, a test program at its four ports. **Flash end** = `tb/npu/run.py`: link and readers of the
+- **Channel** = `tb/hbf_top/run.py`: one complete flash channel, a test program at its four ports. **Flash end** = `tb/npu/run.py model`: link and readers of the
   compute die against the base die's end of the link.
-- **Joined bench** = the flash-end bench with the real read path in place of the flash model. It ran on 26 December, 03:14 to 03:27 UTC, for the
-  [answers to the outside review](../../reviews/2026-12-26_answers_to_the_later_findings.md) (section 8), on the circuits of today. Bench and logs are not in the
-  repository.
+- **Joined bench** = `tb/npu/run.py cells` and `long`: the flash-end bench with the real read path in place of the flash model. A first form ran on 26 December,
+  03:14 to 03:27 UTC, for the [answers to the outside review](../../reviews/2026-12-26_answers_to_the_later_findings.md) (section 8); the form in the repository
+  stops a test that is too slow, starts all registers with random values and runs with either die repeating the reads that fail.
 - **Outside run** = the [outside review's](../../reviews/2026-12-25_whole_system_verification_report.md) own bench of 25 December (its part L2), the widest
   chain so far: expert slice, HBM controller, link, adapters and read path, 8 runs, all outputs right. Its circuits are older than today's, and it is not in the
   repository. Two other headings of that report sound like chip tests and are none: "Transformer Layer" (L4) is six blocks tested one by one, "Dual-Die" (L5) is
   a calculation.
 - "All 16 channels" and "through the real link" in other documents of this repository mean line 9 below, with its stand-ins.
 - Age of the results: `python tb/hbf_die/run.py check`, `python tb/hbf_client/run.py stale` (the same in `tb/hbf`, `hbf_blk`, `hbf_csr`, `hbf_wr`) and
-  `python rules/rerun.py --list`. The benches in `tb/npu`, `tb/engine`, `tb/link`, `tb/hbm`, `tb/stage` and `tb/attn` store no verdict of their own;
+  `python rules/rerun.py --list`. The benches in `tb/engine`, `tb/link`, `tb/hbm`, `tb/stage` and `tb/attn` store no verdict of their own;
   for them counts `merge/results/runs.json`.
 
 ## 3. Every function that exists only at the level of a die or of both dies
@@ -113,12 +115,12 @@ behind the link (`results/link_slice.json`; its bench is not in the repository).
 | # | Function | Covered by | Real circuits | Stand-ins and models | Fits today? | Verdict |
 |---|---|---|---|---|---|---|
 | 16 | Loading a model into the flash | Channel: weights | Flash channel | Writer = test program | Yes | **no circuit** on the compute die: "nobody writes to flash from here yet" (`rtl/npu/npu_edge_a.sv`, line 21), and `npu_flash_end` has no input for data |
-| 17 | Reading experts, from the flash cells to the readers | Joined bench, 8 runs | Flash end of the compute die, both adapters, both link ends, read path with 4 decoders | The rest of the strip; registers | No row. 3,430,400 words, none wrong; 219.4 GB/s at a read time of 2 µs, 173.5 at 3 µs. Repeated by a second engineer with another seed and a test that can fail (the first one could not): 1,536,000 words, none wrong, the same speeds. Settings: one clock for both dies, data not scrambled, failed reads repeated by the compute die (the base die starts with the other setting: 219.3 GB/s, none wrong), only the first 4,000 pages of each lane, once from page 1,100,000 | **both real**, one channel, read path only |
+| 17 | Reading experts, from the flash cells to the readers | Joined bench, 12 runs and 2 long ones | Flash end of the compute die, both adapters, both link ends, read path with 4 decoders | The rest of the strip; registers | Yes (`results/flash_end_tests.json`). 4,198,400 words, none wrong; 219.4 GB/s at a read time of 2 µs, 173.5 at 3 µs. If 1 page in 1,000 can only be read at another level: 198.6 and 202.2 GB/s, depending on the pages; with 20 in 1,000 119.2 to 123.3. 12 of 12 planted faults found (`results/flash_end_bugs.json`). Settings: one clock for both dies, data not scrambled; pages from 0 and from 1,100,000 of each lane on | **both real**, one channel, read path only |
 | 18 | The same with the complete base die: block management, start-up, registers, writes beside the reads | test_whole of `whole`, 2 channels | Base die with everything; adapter and open link core at the compute side | Compute side = traffic generator | None. Never built on the common set | **never run** |
 | 19 | Reading experts into the multipliers | `tb/hbf_client/run.py experts`. `tb/engine/run.py engine`. Outside run | Readers, HBM staging and FP4 tiles in front of the read path; or the whole engine, 2 channels with 4 rows | In both no link between the dies and HBM = model; in the second flash = model, too | First: older. Second: stores no verdict. Outside run: older circuits. `tb/run.py slice ROWS=16` (readers and FP8/INT4 tile behind a flash model): 7 passed, fits today, 25 December 21:27 UTC | **one side model** |
 | 20 | Four stacks for one package | – | – | – | One stack times four | **calculated** |
 | 21 | Rewriting worn blocks while they are read | Channel: refresh, refresh_fails, read_among_rewrites, block_counters | Flash channel | Who orders a rewrite = test program | Yes | **one side model**. When to rewrite: no circuit and no program, the cost is calculated. Open fault NEW-RD-1: a page that moves during a repeated read is answered as lost |
-| 22 | Wrong cells and damaged packets on the whole way | Joined bench | As line 17 | As line 17 | No row. 75 of 100,000 cells wrong, ten times what the flash may have: 219.4 GB/s. 1 packet in 1,000 damaged: 212.1 GB/s. No wrong word. Repeated as in line 17. Which pages count as moved is a fixed function of the page number: the speed with moved pages rests on a few pages | **both real**, read path only |
+| 22 | Wrong cells and damaged packets on the whole way | Joined bench | As line 17 | As line 17 | Yes, as line 17. 75 of 100,000 cells wrong, ten times what the flash may have: 219.4 GB/s. 1 packet in 1,000 damaged: 213.3 GB/s. No wrong word. Which pages count as moved is a fixed function of the page number: the speed with moved pages rests on a few pages | **both real**, read path only |
 | 23 | A page that cannot be corrected | Flash end: lost_page. Channel: lost_pages | Each side by itself | The other side | Yes, both | **one side model**. Repeating the step: no circuit |
 | 24 | Heat: slow down, stop, shut down | `tb/hbf_boot/run.py therm`. Channel: heat. `func`: test_heat. `tb/hbf_boot/heat_loop.py` | Heat control, with the flash channel or the die level | Temperature = first-order model or test program; compute die | Yes, but the digest of `heat_loop.py` is unknown. Over the link (`whole`: test_whole_severe) and with the real sensor logic in the die (`real`: test_real_heat): none | **one side model** |
 | 25 | Orderly stop before the supplies go away | Channel: stop_and_start. `func`: test_power_down | Base die | Who orders it = test program | Yes | **one side model**. Nobody orders it on the compute die |
@@ -176,7 +178,7 @@ several files, like the HBM controller (1,900) or the attention tile (2,400).
 | Tops | 3 | Attention tile with its network parts, compute die, package |
 | Programs | 5 | Table maker with checker, reference of a layer (1), program of the controller: start, loading, play, rewrites, faults (11), programs of the vector tiles (9), plan for keys and values (18) |
 | Models for the bench | 3 | Wires with a clock for each die, host with AXI4, board (supplies, reference clock, temperatures) |
-| Found by the second engineer | 3 | (f) start-up and training of the HBM stacks; (g) administration commands from the compute die; (h) who writes the base die's registers after the start, above all which die repeats a failed read (register RDCFG, bit `RETRY_HOST`: 0 after a reset, the base die repeats; the joined bench and `tb/hbf_client/hbf_side.sv` have 1, the compute die repeats) |
+| Found by the second engineer | 3 | (f) start-up and training of the HBM stacks; (g) administration commands from the compute die; (h) who writes the base die's registers after the start, above all which die repeats a failed read (register RDCFG, bit `RETRY_HOST`: 0 after a reset, the base die repeats; the joined bench runs with both, `tb/hbf_client/hbf_side.sv` has 1, the compute die repeats) |
 | **Sum** | **48** | The 17 new circuits are roughly as much RTL as the compute die has today (about 13,900 lines) |
 
 **The five pieces between the dies.** For (a), the plan names the user, `eng_copy`, but not the way through the strip. (b) and (c) are open findings with a
@@ -207,7 +209,7 @@ The numbers in brackets are the lines of section 3 that a step moves.
 
 | Step | Bench | Real parts | What it catches and no test of today does |
 |---|---|---|---|
-| 1 (17, 22) | The joined bench as a second flash side in `tb/npu/run.py`, with a test that can fail and with pages from the whole range of addresses: `tb/hbf/hbf_ch_real.sv` and `nand_model.sv` in place of `tb/hbf_ch_model.sv`, same ports | Flash end, both adapters and link ends, read path, decoders | Beats or repeats in the wrong order between the read path and the readers; speed lost by second reads |
+| 1 (17, 22) | **Done on 26 December.** The joined bench as a second flash side in `tb/npu/run.py`, with a test that can fail and with pages from the whole range of addresses: `tb/hbf/hbf_ch_real.sv` and `nand_model.sv` in place of `tb/hbf_ch_model.sv`, same ports | Flash end, both adapters and link ends, read path, decoders | Beats or repeats in the wrong order between the read path and the readers; speed lost by second reads |
 | 2 (11) | `npu` and `stack` with 2 channels, all tests; `tb/ucie/adapter/run.py link` | Die level, adapters, both link ends | Resets and link errors with commands under way at the compute die's own end, on the repaired link |
 | 3 (2, 18, 24) | `real`, all 6 tests, once also with STAGES=4; then `whole` with 2 channels | The complete base die | A reset, a stop or heat while the flash works and answers wait in the link; registers of the channel over the sideband |
 | 4 (17, 18, 23) | New: flash end of the compute die, wires, complete base die with 2 channels, flash loaded before the start | Both sides of a channel, complete but for the strip behind the readers | What the real flash channel answers besides good data (page lost, too hot, half written, stopped, moved during a repeated read) at the real readers |

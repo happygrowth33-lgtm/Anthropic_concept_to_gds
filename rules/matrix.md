@@ -221,7 +221,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `last_number` | const | 255 : Behind number 255 comes number 1 again. | ok | ok | - | - | - | - |
 | `flits_under_way` | const | 127 : At most 127 flits are on the way without an acknowledgement, less than half of the numbers. | ok | ok | - | - | - | - |
 | `crc_polynomial` | const | 32773 : The CRC of a flit is x^16 + x^15 + x^2 + 1 with a start value of 0. | ok | ok | - | - | - | - |
-| `retry_places` | const | 64 : The retry buffer keeps 64 flits. | ok | ok | - | - | - | - |
+| `retry_places` | const | 64 : The retry buffer keeps 64 flits. | ok | ok | - | - | - | ok |
 | `acknowledge_flits` | const | 8 : An acknowledgement goes out after 8 good flits at the latest. | ok | ok | - | - | - | - |
 | `replay_time` | const | 375 cycles: When nothing is acknowledged for 375 cycles, the flits on the way are sent again. One reason starts one repeat. | ok | - | - | - | - | ok |
 | `flit_kind` | code | What the number in the header of a flit says. | ok | ok | - | - | - | - |
@@ -550,7 +550,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `last_number`: no test is named
 - `flits_under_way`: no test is named
 - `crc_polynomial`: no test is named
-- `retry_places`: no test is named
 - `acknowledge_flits`: no test is named
 - `flit_kind`: no test is named
 - `link_given_up`: no test is named

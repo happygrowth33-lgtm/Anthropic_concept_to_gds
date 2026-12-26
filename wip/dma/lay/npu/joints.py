@@ -30,8 +30,14 @@ def netlist():
         box = " ".join(f"--blackboxed-module {b}" for b in CORES + ["npu_spine", "mac_tile_fp4_core"])
         subprocess.run(["docker", "run", "--rm", "--cpus", "1", "--cpu-shares", "2048", "--memory", "900m", "-v", f"{L}/rtl_npu:/r:ro", "-v", f"{N}:/w", "openroad/orfs:latest", "bash", "-lc",
                         f"cd /OpenROAD-flow-scripts/flow && source ../env.sh >/dev/null 2>&1; yosys -m slang -p 'read_slang -D SYNTHESIS --top npu_strip {box} {files}; write_json /w/strip.json' | grep -i -B2 -A6 error | head -40"], check=True)
-    m = json.loads(out.read_text())["modules"]
-    return m["npu_strip"]["cells"], m["npu_strip"]["ports"]
+    m = json.loads(out.read_text())["modules"]["npu_strip"]
+    same = {y: a for c in m["cells"].values() if c["type"] == "$buf" for a, y in zip(c["connections"]["A"], c["connections"]["Y"])}    # an assignment gives the wire
+    def one(n):                                                                                                                       # a second number
+        while n in same: n = same[n]
+        return n
+    for c in m["cells"].values(): c["connections"] = {p: [one(n) for n in b] for p, b in c["connections"].items()}
+    for p in m["ports"].values(): p["bits"] = [one(n) for n in p["bits"]]
+    return m["cells"], m["ports"]
 
 
 def tile():
@@ -149,6 +155,7 @@ def main():
     pair = defaultdict(list)
     for n in nets.values():
         if len(n) == 2: pair[tuple(sorted((n[0][0], n[1][0])))].append(sorted(n))
+    if "npu_flash_end" in P and not any("flash end" in k for k in pair): print("NO WIRE between the flash end and the strip was found")
     for k, ws in sorted(pair.items(), key=lambda z: -len(z[1])):
         kinds = defaultdict(list)
         for a, b in ws:

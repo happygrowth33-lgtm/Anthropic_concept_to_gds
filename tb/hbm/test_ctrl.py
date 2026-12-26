@@ -67,8 +67,8 @@ class Client:
     def read(self, a):
         self.rq.append(a)
 
-    def block(self, b):
-        self.kq.append(b)
+    def block(self, b, mask=0xFFFF):
+        self.kq.append((b, mask))
 
     async def cycle(self):
         d = self.dut
@@ -83,17 +83,19 @@ class Client:
         if int(d.kd_valid.value):
             tag = int(d.kd_tag.value)
             assert tag in self.want_k, f"port K: tag {tag} was not asked for"
-            b, seen, n, t = self.want_k[tag]
-            assert n == 0 or self.last_tag == tag, "port K: two blocks are mixed"
-            self.last_tag = tag
+            b, seen, left, t = self.want_k[tag]             # left: the wanted words that have not come yet, lowest first
+            assert self.last_tag in (None, tag), "port K: two requests are mixed"
+            n = left[0]
             a = 16 * b + n
+            assert int(d.kd_word.value) == n, f"port K: word {int(d.kd_word.value)} of block {b} instead of {n}"
             assert int(d.kd_data.value) in self.values(a)[seen[n]:], f"port K: word {a} is wrong or too old"
-            assert int(d.kd_last.value) == (n == 15), "port K: end of block"
-            if n == 15:
+            assert int(d.kd_last.value) == (len(left) == 1), "port K: end of request"
+            self.last_tag = tag if left[1:] else None
+            if left[1:]:
+                self.want_k[tag] = (b, seen, left[1:], t)
+            else:
                 del self.want_k[tag]
                 self.blocks.append((b, self.now - t))
-            else:
-                self.want_k[tag] = (b, seen, n + 1, t)
         # requests for the next rising edge; a write counts before a read of the same cycle
         w = bool(self.wq) and (self.held[0] or self.rng.random() >= self.gap[0])
         r = bool(self.rq) and (self.held[1] or self.rng.random() >= self.gap[1])
@@ -116,13 +118,13 @@ class Client:
                 self.rq.pop(0)
                 self.accepted["r"] += 1
         if k:
-            b = self.kq[0]
+            b, mask = self.kq[0]
             if not self.held[2]:
                 self.tag = self.rng.choice([t for t in range(32) if t not in self.want_k])
-            d.x_kr_addr.value, d.x_kr_tag.value = b, self.tag
+            d.x_kr_addr.value, d.x_kr_tag.value, d.x_kr_mask.value = b, self.tag, mask
             if int(d.kr_ready.value):
                 assert waits is None or b != waits // 16, f"port K: a read passes the write to its block {b}, which waits at the port"
-                self.want_k[self.tag] = (b, [len(self.values(16 * b + i)) - 1 for i in range(16)], 0, self.now)
+                self.want_k[self.tag] = (b, [len(self.values(16 * b + i)) - 1 for i in range(16)], [i for i in range(16) if mask >> i & 1], self.now)
                 self.kq.pop(0)
                 self.accepted["k"] += 1
                 k = False

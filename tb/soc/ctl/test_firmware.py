@@ -145,6 +145,29 @@ async def events(dut):
 
 
 @cocotb.test()
+async def too_early(dut):
+    """PLAY while a link does not work: refused with E_FLASH, the channel and the state of its link, and nothing has left but reads of the HBM (the head of the table); a link that comes back within a
+    millisecond is waited for, then the table is played. All kinds of commands and all ways of starting: fw_care.py, too_early."""
+    g = await begin(dut, times=FAST)
+    t, c = m4(1, dut_seed()), g.r.randrange(32)
+    link = g.links[c >> 4]
+
+    def out(): return sum(p.kind != KIND["REQ"] for _, p in g.sent)
+    link.alone[c & 15] = 3 << 16                                            # ready, but lost while in use
+    t0 = g.P.now
+    assert await g.play(t, 1) == E["flash"] and g.faults() == [(E["flash"], c, 3 << 16, 0)] and not out(), (c, g.box("result"), g.faults(), out())
+    note(dut, f"PLAY with channel {c} down: refused after {g.P.now - t0} cycles, 0 packets")
+    link.alone[c & 15] = 0
+    back = []
+    g.P.later(30000, lambda: (back.append((g.P.now, out())), link.alone.clear()))
+    assert await g.play(t, 2) == 0, g.faults()
+    assert back and back[0][1] == 0, "a packet left before the link was there"
+    same([p for _, p in g.sent], packets_of(t, range(2)), "after the links")
+    note(dut, f"the link of channel {c} comes: first packet {next(t for t, p in g.sent if p.kind != KIND['REQ']) - back[0][0]} cycles later, {out()} packets")
+    g.good(1)
+
+
+@cocotb.test()
 async def way2(dut):
     """The real program is loaded by the ROM from HBM, through the window."""
     rom, ram = image()
