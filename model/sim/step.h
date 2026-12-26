@@ -23,7 +23,7 @@ struct Package {
     int now = 0; bool experts_done = false, side_done = false, running = false;
     vector<std::array<double, 8>> why;                                          // idle time of the links during a layer
     // writes of the flash
-    double per_read = 0; int batch = 64, plan = 0; int first_of_step = 0, per_step = 1;     // pages to program per page read; 0 none, 1 in the pauses, 2 any moment
+    double per_read = 0, owed = 0, late = 5e6; int batch = 64, plan = 0; int first_of_step = 0, per_step = 1;     // pages to program per page read, and those that the step before has left; 0 none, 1 in the pauses, 2 any moment, 3 on planes that are left out
     vector<double> held; vector<double> hist;
     double c_held = 0;
     bool fresh_tokens = true;
@@ -135,15 +135,22 @@ struct Package {
     vector<double> idle0;
 
     // the flash writes: whole batches while nothing can be read
-    void writes(double t) {
+    void writes(double t, double dt) {
         for (auto &x : u) {
-            double pages = x.c_link / 4096 * per_read;
+            double pages = owed + x.c_link / 4096 * per_read;
             if (plan == 1) {
                 if (x.due_e > t || !x.link_idle || x.idle_why != 1) continue;            // a batch is running, or the stream moves
                 if (pages - x.c_prog < batch) continue;
-                bool start = now % per_step == 0 && !running;                            // before the first layer of a step the stream waits until all is written
                 double left = running ? 0 : t_start[now] + hist[order[now]] - t;
-                if (start || (hist[order[now]] > 0 && left >= c.program)) x.program(t, batch);
+                if (now % per_step == 0 && !running) {                                   // before the first layer of a step: all that is due, the stream waits for the end of it
+                    if (pages / c.block - x.c_erase >= c.erases) x.erase(t, c.erases);   // 3 ms on planes that take no programs meanwhile
+                    x.program(t, (int)((pages - x.c_prog) / batch) * batch, batch);
+                } else if (hist[order[now]] > 0 && left >= c.program) x.program(t, batch, batch);
+            } else if (plan == 3) x.beside(t, pages);
+            else {                                                                       // nobody plans: what is due starts at any moment, on average `late` ns after it became due
+                double p = (pages - x.c_prog) / batch * dt / late, e = (pages / c.block - x.c_erase) * dt / late;
+                while (p > 0 && x.rng.uni() < p) x.anywhere(t, batch), p -= 1;
+                while (e > 0 && x.rng.uni() < e) x.erase(t), e -= 1;
             }
         }
     }
@@ -193,7 +200,7 @@ struct Package {
                 ch.work();
             }
             t += W;
-            if (plan) writes(t);
+            if (plan) writes(t, W);
             if (running) {
                 if (!experts_done) {
                     bool all = true; double e = 0;

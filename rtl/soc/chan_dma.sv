@@ -17,6 +17,7 @@ module chan_dma #(
     input  wire              rst_n,
     input  wire  [15:0]      cfg_t_prog, cfg_t_erase, cfg_t_read,
     input  wire  [7:0]       cfg_open,
+    input  wire  [7:0]       cfg_erases,
     input  wire  [A_W-1:0]   cfg_lo, cfg_hi,
     input  wire              cp_valid,
     output logic             cp_ready,
@@ -182,7 +183,7 @@ module chan_dma #(
     logic [6:0]      bf_a;
     logic [1:0]      it_b, bf_b;
     logic [2:0]      it_n;
-    chan_dma_wr #(.A_W(A_W), .BLK_LG(BLK_LG), .BANK_LG(BANK_LG)) u_wr (.clk, .rst_n, .share, .cfg_open, .win_ok(win_p), .win_ok0(win_e),
+    chan_dma_wr #(.A_W(A_W), .BLK_LG(BLK_LG), .BANK_LG(BANK_LG)) u_wr (.clk, .rst_n, .share, .cfg_open, .cfg_erases, .win_ok(win_p), .win_ok0(win_e),
         .ru_v(ru_v[3:2]), .ru_page(ru_page[3:2]), .ru_lane(ru_lane[3:2]), .ru_gb(ru_gb[3:2]), .ad_v(ad_v[3:2]), .dec(dec[3:2]), .bad(bad[3:2]), .up_v, .up_r, .up_k, .up_d,
         .fr_w(cs_q[3:0]), .fr_a, .an_v, .an_lane(m_lq), .an_bank(sh[8:4]), .an_code(sh[3:0]), .er_v(xw_v), .er_r(xw_r), .er_page(xw_page), .er_lane(xw_lane), .er_code(xw_code),
         .rq_v, .rq_r, .rq_a, .here, .wa, .bf_v, .bf_r, .bf_a, .bf_hold, .bf_d(w_rd[bf_b]), .p_we, .p_wa, .p_wd, .p_re, .p_ra, .p_rd);

@@ -10,6 +10,8 @@ Reads only files of the repository: the plans (flow/plan/npu_die.json, channel.j
 holds the places with the real outlines and those of the blocks that have no layout yet."""
 import argparse, collections, fnmatch, json, re, sys, time
 from pathlib import Path
+sys.dont_write_bytecode = True; sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "flow/plan"))
+import read_layouts as rl
 
 LIMIT = {                                       # what is allowed before the check ends with an error
     "outline": (0.432, "um", "outline in a plan against the layout (one placement step)"),
@@ -19,13 +21,15 @@ LIMIT = {                                       # what is allowed before the che
     "moved": (0, "pins", "pins of a block that have moved by more than 0.0045 um or changed the layer since the level above was joined"),
     "joint": (0, "wires", "wires between two neighbours of the strip whose pins do not stand on one track"),
     "area": (0.01, "%", "width x height as read against the area that the run reports"),
-    "reading": (0, "", "the layout that was read is not the one that the state names"),
+    "reading": (0, "", "a layout that was read is not the one that the state names, or its finished view (gds/views) has another outline or other pins"),
     "room": (1.0, "x", "needed area (cells and memories / 0.65) against the place"),
     "number": (0, "", "how often a block stands on a die against what the design needs"),
     "wires": (60.0, "%", "tracks that the links of the mesh use on a layer over an attention tile"),
     "seam": (0, "", "seams for repeaters of these links that the attention tile does not have"),
+    "rule": (0.0, "um", "distance that the kit's own rule check wants between long wires, beyond the distance that the plan gives them"),
 }
 SIDE = ("top", "bottom", "left", "right")
+DONE = ("routed", "accepted")
 ORDER = ["none", "floorplan", "placed", "clock tree", "global routing", "routing", "drawn", "routed", "accepted"]
 
 
@@ -36,11 +40,13 @@ class Files:
         self.known = j("flow/plan/floor_known.json"); self.waiting = {e["run"]: e for e in j("flow/plan/waiting.json")}; self.npu, self.channel, self.die = j("flow/plan/npu_die.json"), j("flow/plan/channel.json"), j("lay/die/out/die.json")
         self.key = {}                           # module -> key of the layout in stages.json
         for k, o in self.stages.items(): self.key.setdefault(o["module"], k)
+        for k, r in self.real.items():          # finished since it was read: the times of its real wires
+            if self.stages[k]["stage"] in DONE: r["slack"] = rl.slack(self.stages[k], [], R) or r["slack"]
 
     def outline(self, k):
-        """um, of the layout; where no database was read, the outline of the flow file, held against the area that the run reports"""
+        """um, of the layout; where no database was read, the outline of the flow file or the one that a level above contains, held against the area that the run reports"""
         if k in self.real: return self.real[k]["w"], self.real[k]["h"]
-        return self.flow(k)
+        return self.flow(k) or next((tuple(i[4:6]) for r in self.real.values() for i in r.get("inside", ()) if self.key[i[1]] == k), None)
 
     def flow(self, k):
         """um, the outline that the flow file of the block asks for"""
@@ -57,6 +63,9 @@ class Files:
             if len(w) == 4 and l[0] != "#": yield w[0], float(w[1]), float(w[2]), w[3]
 
 
+def family(q, name): return re.fullmatch(".*".join(map(re.escape, q.split("*"))), name) is not None      # a star in floor_known.json stands for anything
+
+
 class Check:
     """Every difference has a name of its own, so that floor_known.json can say why it is there and how large it may be."""
     def __init__(self, files): self.f, self.found = files, []
@@ -64,7 +73,7 @@ class Check:
     def say(self, kind, name, value, what, block=None, always=False):
         limit = LIMIT[kind][0]
         if not always and value <= limit: return
-        k = next((v for q, v in self.f.known["differences"].items() if q == f"{kind} {name}" or q[-1] == "*" and f"{kind} {name}".startswith(q[:-1])), None)
+        k = next((v for q, v in self.f.known["differences"].items() if family(q, f"{kind} {name}")), None)
         self.found.append(dict(id=f"{kind} {name}", kind=kind, block=block, value=round(value, 4), limit=limit, unit=LIMIT[kind][1], what=what, known=bool(k) and value <= k["up_to"] + 1e-9,
                                cause=(k or {}).get("cause"), repair=(k or {}).get("repair")))
 
@@ -119,6 +128,15 @@ def level(f, k, dx=0.0, dy=0.0):
     return out
 
 
+def within(f, b):
+    """The layouts inside a block of a level at their true places, turned with it. Of the FP4 group no database exists: there the rule of its flow file."""
+    q = [(i[0], f.key[i[1]], i[2], i[3]) for i in f.real.get(b["key"], {}).get("inside", ())]
+    if b["key"] == "pe_group_fp4":
+        (x0, dx), (y0, dy) = [[float(v) for v in e] for e in re.findall(r"expr \{([\d.]+) \+ .*? \* ([\d.]+)\}", (f.root / "flow/pe_group_fp4_macros.tcl").read_text())]
+        q = [(f"lane[{p}].row[{7 - r}]", "pe_row_fp4", x0 + p * dx, y0 + r * dy) for p in range(4) for r in range(8)]
+    for n, k, x, y in q: w, h = f.outline(k); yield dict(name=f"{b['name']}.{n}", key=k, x=b["x"] + x, y=b["y"] + (b["h"] - y - h if b["turned"] else y), w=w, h=h, turned=b["turned"], at=None)
+
+
 def strip_npu(f):
     """The whole strip of the compute die: strip and flash end with the blocks inside them."""
     p = {n: (x, y) for n, x, y, _ in f.place_file("npu_channel")}
@@ -166,10 +184,15 @@ def count(f):
 
 # ---------------------------------------------------------------- the checks
 def check_readings(f, c):
+    """Does layouts.json still hold the layout that the state names? A run that only went on keeps outline, pins and places; what gds/views says of the finished one is compared."""
+    fine = {p.stem for p in (f.root / "flow/plan/pins").glob("*.txt")}; how = "read its database again (flow/plan/read_odb.tcl, read_layouts.py)"
     for k, o in f.stages.items():
-        r = f.real.get(k)
-        if r and r["run"] != o["run"]: c.say("reading", k, 1, f"state names {o['run']}, read was {r['run']}: read the new database (flow/plan/read_odb.tcl, read_layouts.py)", k)
-        elif r and o["stage"] in ("routed", "accepted") and "final" not in r["database"]: c.say("reading", k, 1, f"{o['run']} is {o['stage']}, read was its older database {r['database']}: read the new one (flow/plan/read_odb.tcl, read_layouts.py)", k)
+        r = f.real.get(k); v = f.root / f"gds/views/{o['module']}/{o['module']}.lef"
+        if r and r["run"] != o["run"]: c.say("reading", k, 1, f"state names {o['run']}, read was {r['run']}: {how}", k)
+        elif r and o["stage"] in DONE and v.exists():
+            size, pins = rl.view(v); same = size == (r["w"], r["h"]) and rl.rows(pins, o["module"] in fine) == r["pins"]
+            c.say("reading", k, int(not same), f"{o['run']}: the finished layout in gds/views has another outline or other pins than the one that was read ({r['database']}): {how}", k)
+        elif r and o["stage"] in DONE and "final" not in r["database"]: c.say("reading", k, 1, f"{o['run']} is {o['stage']}, read was its database {r['database']}, and gds/views has nothing to compare it with: {how}", k)
         if not r and o["stage"] != "none" and k not in f.known["no_database"]: c.say("reading", k, 1, f"{o['run']} ({o['stage']}) has not been read", k)
         size = f.outline(k)
         if size and o.get("die_um2"): c.say("area", k, abs(size[0] * size[1] / o["die_um2"] - 1) * 100, f"{size[0]} x {size[1]} um is not the {o['die_um2']} um2 of the run", k)
@@ -269,8 +292,8 @@ def check_joints(f, c):
             t = f.key[m]
             if o["size"] != o["today"]: c.say("moved", f"{k} {t} size", o["pins"], f"{k} was joined with {t} as {o['size']}, the layout is {o['today']}", t)
             n = o["moved"] + o["other_layer"] + o["missing"]
-            c.say("moved", f"{k} {t}", n, f"{k} was joined with an older outline of {t}: {n:,} of {o['pins']:,} pins have moved since, up to {o['moved_um']:.3f} um, "
-                  f"{o['other_layer']} are on another layer", t)
+            c.say("moved", f"{k} {t}", n, f"{k} was joined with an older outline of {m}: {n:,} of {o['pins']:,} pins have moved since, up to {o['moved_um']:.3f} um"
+                  + (f", {o['other_layer']} are on another layer" if o["other_layer"] else ""), t)
     r = f.real["npu_strip"]
     if "joints" not in r: return None
     total = {w: [sum(j[i] for j in r[w] if "npu_flash_end" not in j[0]) for i in (1, 2, 4)] for w in ("joints", "joints_then")}      # the gap below the flash end is made for bends
@@ -349,16 +372,22 @@ def mesh_wires(f, c, tile):
         t = sum(TRACKS[l] for l in layers); g[name] = dict(gap_mm=round(gap, 4), needed_mm=round(n / (0.6 * t), 4), layers="+".join(layers))
     over_ = {l: dict(tracks_used_percent=round(100 * n * p / 1000 / (h if int(l[1]) % 2 == 0 else w), 1), free=int(l[1]) > top) for l, p in m["over"].items()}
     for l, v in over_.items(): c.say("wires", f"mesh {l}", v["tracks_used_percent"] if v["free"] else 1e3, f"the {n:,} links of a side take {v['tracks_used_percent']} % of {l} over an attention tile" + ("" if v["free"] else f", but its layout closes metal 1 to {top}"), "attn_tile")
+    q = m["rule"]
+    for l, p in m["over"].items(): c.say("rule", f"mesh {l}", q["apart"] - (p - q["width"]), f"the links of the mesh are planned with {p - q['width']:.2f} um between their wires on {l}, the kit's rule check wants {q['apart']:g} um between long ones")
+    q, rows, t = m["beside"], b["nd"], TRACKS["M4"] + TRACKS["M6"]; low = max(e["d"] + e["h"] for e in f.places["compute"]["blocks"] + f.places["compute"]["new"] if e.get("layout") == "npu_channel" or e.get("id") == "dma")
+    there = b["d"] - low; full = lambda wires: (rows * wires + q["past"]) / (t * (there + rows * (b["dd"] - h)))      # channels and passing wires share the height: how full are the tracks then?
+    beside = dict(space_mm=round(there, 3), passing_wires=q["past"], tracks_percent_today=round(100 * q["past"] / (t * there), 1), tracks_percent=round(100 * full(n), 1), channel_mm=round(n / full(n) / t, 3),
+                  higher_mm=round(rows * (n / full(n) / t - (b["dd"] - h)), 2), half_width_wires=q["half_width"], half_width_price=q["price"], tracks_percent_half_width=round(100 * full(q["half_width"]), 1))
     have = {s: seams(tile[1], tile[0], i, m["seams"][s][1]) for i, s in enumerate(("upright", "across"))}
     for s, (k, um) in m["seams"].items(): c.say("seam", f"attn_tile {s}", k - have[s], f"attn_tile has {have[s]} of the {k} seams of {um:g} um {s} that the repeaters of the mesh's links need between its blocks", "attn_tile")
-    return dict(wires=n, closed_up_to=f"M{top}", gaps=g, over=over_, seams={s: dict(needed=k, um=um, there=have[s]) for s, (k, um) in m["seams"].items()})
+    return dict(wires=n, closed_up_to=f"M{top}", gaps=g, over=over_, rule=m["rule"], beside=beside, seams={s: dict(needed=k, um=um, there=have[s]) for s, (k, um) in m["seams"].items()})
 
 
 # ---------------------------------------------------------------- one line per layout
 def trouble(o, s, wait):
     """What is wrong at the stage a layout has reached: (misses its clock, other violations), both in short words. Clock: registers and pins at 0.70 V, hold in all corners.
     wait: the entry of flow/plan/waiting.json, where the global router was asked whether the wires find room."""
-    s = s or {}; miss, other = [], []; done = o["stage"] in ("routed", "accepted")
+    s = s or {}; miss, other = [], []; done = o["stage"] in DONE
     v = [x for x in (s.get("setup_ps") or [None])[:1] + (s.get("setup_pins_ps") or [None])[:1] if x is not None]
     if not s and o.get("setup_n"): v.append(o["setup_ps"])                  # only the report of the flow
     if min(v, default=0) < 0: miss.append(f"set-up {min(v):.0f} ps" + (" at its pins" if (s.get("setup_ps") or [0])[0] is not None and (s.get("setup_ps") or [0])[0] >= min(v) + 0.05 else ""))
@@ -385,7 +414,7 @@ def lines(f, c, plans, number, joints):
     for k, o in f.stages.items():
         r = f.real.get(k, {}); size = f.outline(k); miss, other = trouble(o, r.get("slack"), f.waiting.get(o["run"])); n = {d: number[d][k] for d in number if number[d][k]}
         full = round(100 * (r["cells_um2"] + r["rams_um2"] + r["blocks_um2"]) / (r["w"] * r["h"]), 1) if r else round(100 * o["util"], 1) if o.get("util") else None
-        if old[k]: other.append(f"joined with older outlines of {', '.join(sorted(set(old[k])))}")
+        if old[k]: other.append(f"joined with older outlines of {', '.join(sorted(f.stages[q]['module'] for q in set(old[k])))}")
         if k == "npu_strip" and joints and sum(joints["joints"][1:]): other.append(f"{sum(joints['joints'][1:]):,} of {sum(joints['joints']):,} wires between its blocks no longer meet")
         used = next(((q, o_["size"]) for q, r_ in f.real.items() for m, o_ in r_.get("outlines", {}).items() if f.key[m] == k), None)     # the outline that the level above was joined with
         drawn = next((p for p in plans[k] if p[0] != "flow file"), None); real = size and [round(v, 3) for v in size]
@@ -406,6 +435,18 @@ def add_inside(f, blocks):
     return blocks
 
 
+def add_fits(f, blocks):
+    """Does the layout fit its place in the plan? yes, no, open (its size, its pins or its circuit will still change), "-" if it stands nowhere as a block of its own; and why"""
+    change = {}
+    for n in f.places["next"]:
+        for k in n["blocks"]: change.setdefault(k, n["short"])
+    for b in blocks:
+        d = b["difference"]; tight = [v for v in b["violations"] if "no room for its wires" in v]
+        b["fits"] = (["-", b["stands"] or ""] if not b["count"] else ["no", f"{d[0]:+.1f} and {d[1]:+.1f} um against the drawing"] if d and max(map(abs, d)) > LIMIT["outline"][0]
+                     else ["open", "trial only"] if b["stage"] == "none" else ["open", tight[0]] if tight else ["open", change[b["key"]]] if b["key"] in change else ["yes", ""])
+    return blocks
+
+
 def numbers(f, c, number):
     """As often on the die as the design needs it?"""
     for die, need in f.places["needs"].items():
@@ -417,10 +458,11 @@ def run(root):
     npu, tile, base = strip_npu(f), (f.outline("attn_tile"), level(f, "attn_tile")), strip_base(f)
     check_level(f, c, "npu_channel", npu[0], npu[1]); check_level(f, c, "attn_tile", *tile); check_level(f, c, "hbf_base_die_ch", *base)
     for k in ("hbf_rd_core_c3", "hbf_wr_ctl", "npu_mid_core", "npu_edge_b", "attn_group"): check_level(f, c, k, f.outline(k), level(f, k))
+    k = "pe_group_fp4"; w, h = f.outline(k); check_level(f, c, k, (w, h), list(within(f, dict(name=k, key=k, x=0, y=0, w=w, h=h, turned=False))))
     um = f.places["base"]["size"]; check_die(f, c, "base die", die_base(f), 1, um, (-um[0] / 2, -um[1] / 2)); mm = f.places["compute"]["size"]
     check_die(f, c, "compute die", die_npu(f), 1000, mm, (0, 0)); check_die(f, c, "npu_die.json", list(drawn_npu(f)), 1000, mm, (0, 0))
     pins = check_pins(f, c); joints = check_joints(f, c); new = new_blocks(f, c, tile); number = count(f); numbers(f, c, number); wires = mesh_wires(f, c, tile)
-    return f, dict(limits={k: dict(limit=v[0], unit=v[1], what=v[2]) for k, v in LIMIT.items()}, blocks=add_inside(f, lines(f, c, plans, number, joints)), new=new, next=f.places["next"], free=free_areas(f, npu, tile, base), mesh=wires, pins=pins, joints=joints,
+    return f, dict(limits={k: dict(limit=v[0], unit=v[1], what=v[2]) for k, v in LIMIT.items()}, blocks=add_fits(f, add_inside(f, lines(f, c, plans, number, joints))), new=new, next=f.places["next"], free=free_areas(f, npu, tile, base), mesh=wires, pins=pins, joints=joints,
                    differences=c.found), dict(npu=npu, tile=tile, base=base)
 
 
@@ -428,10 +470,10 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0]); a.add_argument("repo", nargs="?", default=str(Path(__file__).resolve().parents[1])); a.add_argument("--write", action="store_true"); a.add_argument("--strict", action="store_true")
     a = a.parse_args(); t = time.time(); f, r, levels = run(a.repo); known, new = [x for x in r["differences"] if x["known"]], [x for x in r["differences"] if not x["known"]]
     for x in r["differences"]: print(f"{'known' if x['known'] else 'ERROR'}  {x['id']}: {x['what']}" + (f"   [{x['cause']}]" if x["known"] else ""))
-    here = {x["id"] for x in r["differences"]}; gone = [k for k in f.known["differences"] if not any(i == k or k[-1] == "*" and i.startswith(k[:-1]) for i in here)]
+    here = {x["id"] for x in r["differences"]}; gone = [k for k in f.known["differences"] if not any(family(k, i) for i in here)]
     for k in gone: print(f"note   {k} is no longer there: take it out of flow/plan/floor_known.json")
     if a.write:
-        sys.path.insert(0, str(Path(a.repo) / "flow/plan")); sys.dont_write_bytecode = True; import floor_pictures
+        import floor_pictures
         (f.root / "results/floorplan_check.json").write_text(json.dumps(r, indent=1) + "\n"); floor_pictures.write(f, r, levels)
     print(f"{len(r['blocks'])} layouts compared in {time.time() - t:.1f} s: {len(new)} differences that nobody knew, {len(known)} known ones" + (", which count, too (--strict)" if a.strict and known else ""))
     sys.exit(bool(new or a.strict and known))

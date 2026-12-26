@@ -1,0 +1,7007 @@
+diff --git a/flow/mac_tile_fp4_core_macros.tcl b/flow/mac_tile_fp4_core_macros.tcl
+index 055808a..4f5d54b 100644
+--- a/flow/mac_tile_fp4_core_macros.tcl
++++ b/flow/mac_tile_fp4_core_macros.tcl
+@@ -1,7 +1,8 @@
+-# Group 0 at the top, 1.296 um between groups, 8.64 um on the left, 32.4 um for the control above, and below
+-# the last group room for the 932 cells that hold its result inputs at zero.
++# Group 0 at the top, 1.344 um between groups, 8.64 um on the left, 32.2 um for the control above, and below
++# the last group room for the 932 cells that hold its result inputs at zero. Heights and step are multiples of 0.192 um, the common
++# step of M4 and M6: place_macro moves a macro to the next one, and then the groups would have no common step for npu_act_seg beside them.
+ foreach m [find_macros] {
+   regexp {grp8\D*(\d+)} [$m getName] -> g
+   place_macro -macro_name [$m getName] -orientation R0 \
+-    -location [list 8.64 [expr {3.024 + (3 - $g) * 744.336}]]
++    -location [list 8.64 [expr {3.072 + (3 - $g) * 744.384}]]
+ }
+diff --git a/flow/mac_tile_fp4_core_pdn.tcl b/flow/mac_tile_fp4_core_pdn.tcl
+index ec173ff..892072c 100644
+--- a/flow/mac_tile_fp4_core_pdn.tcl
++++ b/flow/mac_tile_fp4_core_pdn.tcl
+@@ -5,7 +5,7 @@ set_voltage_domain -name {CORE} -power {VDD} -ground {VSS}
+ define_pdn_grid -name {top} -voltage_domains {CORE} -pins {M7}
+ add_pdn_stripe -grid {top} -layer {M1} -width {0.018} -pitch {0.54} -offset {0} -followpins
+ add_pdn_stripe -grid {top} -layer {M2} -width {0.018} -pitch {0.54} -offset {0} -followpins
+-add_pdn_stripe -grid {top} -layer {M5} -width {0.024} -spacing {0.072} -pitch {2.16} -offset {0.960}
++add_pdn_stripe -grid {top} -layer {M5} -width {0.024} -spacing {0.072} -pitch {2.16} -offset {1.536}
+ add_pdn_stripe -grid {top} -layer {M6} -width {0.288} -spacing {0.096} -pitch {4.32} -offset {1.504}
+ add_pdn_stripe -grid {top} -layer {M7} -width {0.288} -spacing {0.096} -pitch {4.32} -offset {1.504}
+ add_pdn_connect -grid {top} -layers {M1 M2}
+diff --git a/flow/mac_tile_fp4_core_pins.tcl b/flow/mac_tile_fp4_core_pins.tcl
+index 14880e2..60a860c 100644
+--- a/flow/mac_tile_fp4_core_pins.tcl
++++ b/flow/mac_tile_fp4_core_pins.tcl
+@@ -26,9 +26,9 @@ foreach bterm [$::block getBTerms] {
+   if {[regexp {^x_rdata} $name]} {
+     put $name M4 0 [lindex [opposite $bterm] 1]
+   } elseif {[regexp {^x_(re|raddr)\[(\d+)\]} $name -> kind i]} {
+-    # M4, straight across to the pins of npu_act_seg: the step of the groups is a multiple of its pitch, not of that of M6
++    # M4, straight across to the pins of npu_act_seg: heights as in mac_tile_fp4_core_macros.tcl
+     if {$kind eq "re"} { set t $i; set k 0 } else { set t [expr {$i / 12}]; set k [expr {1 + $i % 12}] }
+-    put $name M4 0 [expr {3.024 + (3 - $t / 8) * 744.336 + $addr_y([expr {$t % 8}],$k)}]
++    put $name M4 0 [expr {3.072 + (3 - $t / 8) * 744.384 + $addr_y([expr {$t % 8}],$k)}]
+   } else { lappend rest $name }
+ }
+ # the clock enters at half height, in the gap between groups 1 and 2: from the top the way down to the last group is twice as long
+diff --git a/flow/mac_tile_fp4_core_tree.tcl b/flow/mac_tile_fp4_core_tree.tcl
+index fc3e4a9..0461638 100644
+--- a/flow/mac_tile_fp4_core_tree.tcl
++++ b/flow/mac_tile_fp4_core_tree.tcl
+@@ -28,7 +28,7 @@ proc tile_tree {} {
+   }
+   set top [expr {$yg(0) + 743.04 / 2}]                   ;# upper edge of the first group
+   foreach r $regs {
+-    lassign $r it y; set n [expr {$y > $top ? "top" : "g[expr {min(3, max(0, int(($top - $y) / 744.336)))}]"}]; lappend sinks($n) $it
++    lassign $r it y; set n [expr {$y > $top ? "top" : "g[expr {min(3, max(0, int(($top - $y) / 744.384)))}]"}]; lappend sinks($n) $it
+   }
+   set root [tile_buf ck_root $big 1.6 $yc $clk]
+   set x 3.0
+diff --git a/flow/npu_act_seg_pins.tcl b/flow/npu_act_seg_pins.tcl
+index a456354..ef8ac9a 100644
+--- a/flow/npu_act_seg_pins.tcl
++++ b/flow/npu_act_seg_pins.tcl
+@@ -14,6 +14,7 @@ puts $f "left M4 365.0 380.0 rst_n grp clk"
+ # toward the tile, placed one by one below
+ puts $f "right M4 1.0 742.0 x_rdata x_re x_raddr"
+ close $f
++set ::pw_deep 1000                                              ;# straps that stop above a memory or a block take their tracks, too (npu_edge_pins.tcl)
+ source /proj/flow/pins_window.tcl
+ set f [open /proj/flow/npu_act_seg_y.txt]
+ array unset ::taken
+diff --git a/flow/npu_edge_pins.tcl b/flow/npu_edge_pins.tcl
+index 14ac9fa..22af2b2 100644
+--- a/flow/npu_edge_pins.tcl
++++ b/flow/npu_edge_pins.tcl
+@@ -2,6 +2,9 @@
+ # metal join them and nothing has to be routed between them. Both name the same window with the same list in the same order; "^601" in a list jumps to
+ # its place 601, for wires that only the block on the other side has. The power stripes of all these cores have the same phase in x.
+ # (:: because the flow reads these files inside a procedure)
++# A strap that stops above a memory or a block before the edge takes its track all the same, since that of the neighbour does not stop there: else the
++# two count different free tracks, and every wire behind this place stands beside its partner.
++set ::pw_deep 1000
+ set ::joints {}; if {![info exists ::joint_x]} { set ::joint_x 0 }           ;# joint_x: where the frame of the cores begins in this block
+ proc joint {f side layer a b args} {
+   set a [expr {$a + $::joint_x}]; set b [expr {$b + $::joint_x}]
+diff --git a/flow/npu_mid_core_pins.tcl b/flow/npu_mid_core_pins.tcl
+index c427f28..ef87297 100644
+--- a/flow/npu_mid_core_pins.tcl
++++ b/flow/npu_mid_core_pins.tcl
+@@ -18,4 +18,5 @@ foreach side {left right} in {i o} out {o i} own {{ch_i last_o} {ch_o last_i}} {
+ # toward npu_spine on M4: a block stands at a multiple of 0.432 um in the strip, which is one of M4's pitch but not of M6's
+ puts $f "left M4 68.6 70.0 rst_n clk"
+ close $f
++set ::pw_deep 1000                                              ;# straps that stop above a memory or a block take their tracks, too (npu_edge_pins.tcl)
+ source /proj/flow/pins_window.tcl
+diff --git a/flow/npu_tile_x.txt b/flow/npu_tile_x.txt
+index 26747c7..67f1754 100644
+--- a/flow/npu_tile_x.txt
++++ b/flow/npu_tile_x.txt
+@@ -1,3904 +1,3904 @@
+ w_data 0 259.740
+ w_data 1000 444.780
+ w_data 1001 444.876
+-w_data 1002 444.924
++w_data 1002 444.972
+ w_data 1003 445.020
+-w_data 1004 445.068
+-w_data 1005 445.164
+-w_data 1006 445.212
+-w_data 1007 445.308
+-w_data 1008 445.356
+-w_data 1009 445.452
+-w_data 100 278.364
+-w_data 1010 445.548
+-w_data 1011 446.028
+-w_data 1012 446.124
+-w_data 1013 446.172
+-w_data 1014 446.268
+-w_data 1015 446.316
+-w_data 1016 446.412
+-w_data 1017 446.460
+-w_data 1018 446.556
++w_data 1004 445.116
++w_data 1005 445.212
++w_data 1006 445.260
++w_data 1007 445.356
++w_data 1008 445.452
++w_data 1009 445.548
++w_data 100 278.268
++w_data 1010 445.596
++w_data 1011 445.932
++w_data 1012 446.028
++w_data 1013 446.076
++w_data 1014 446.172
++w_data 1015 446.268
++w_data 1016 446.364
++w_data 1017 446.412
++w_data 1018 446.508
+ w_data 1019 446.604
+-w_data 101 278.508
+-w_data 1020 446.700
++w_data 101 278.412
++w_data 1020 446.652
+ w_data 1021 446.748
+ w_data 1022 446.844
+ w_data 1023 446.940
+ w_data 1024 454.140
+-w_data 1025 454.716
+-w_data 1026 454.860
+-w_data 1027 455.004
+-w_data 1028 455.148
+-w_data 1029 455.292
+-w_data 102 278.652
+-w_data 1030 455.436
+-w_data 1031 455.580
+-w_data 1032 455.724
+-w_data 1033 455.868
++w_data 1025 454.284
++w_data 1026 454.668
++w_data 1027 454.860
++w_data 1028 455.004
++w_data 1029 455.196
++w_data 102 278.604
++w_data 1030 455.340
++w_data 1031 455.484
++w_data 1032 455.676
++w_data 1033 455.820
+ w_data 1034 456.012
+ w_data 1035 456.156
+ w_data 1036 456.300
+-w_data 1037 456.876
+-w_data 1038 457.020
+-w_data 1039 457.212
+-w_data 103 278.796
+-w_data 1040 457.356
+-w_data 1041 457.500
+-w_data 1042 457.644
+-w_data 1043 457.788
+-w_data 1044 457.932
+-w_data 1045 458.076
++w_data 1037 456.732
++w_data 1038 456.876
++w_data 1039 457.068
++w_data 103 278.748
++w_data 1040 457.212
++w_data 1041 457.404
++w_data 1042 457.548
++w_data 1043 457.692
++w_data 1044 457.884
++w_data 1045 458.028
+ w_data 1046 458.220
+ w_data 1047 458.364
+ w_data 1048 458.508
+-w_data 1049 459.084
++w_data 1049 458.940
+ w_data 104 278.940
+-w_data 1050 459.228
+-w_data 1051 459.372
+-w_data 1052 459.516
+-w_data 1053 459.708
+-w_data 1054 459.852
+-w_data 1055 459.996
+-w_data 1056 460.140
+-w_data 1057 460.284
++w_data 1050 459.084
++w_data 1051 459.276
++w_data 1052 459.420
++w_data 1053 459.612
++w_data 1054 459.756
++w_data 1055 459.900
++w_data 1056 460.092
++w_data 1057 460.236
+ w_data 1058 460.428
+ w_data 1059 460.572
+ w_data 105 279.084
+-w_data 1060 461.148
+-w_data 1061 461.292
+-w_data 1062 461.436
+-w_data 1063 461.580
+-w_data 1064 461.724
+-w_data 1065 461.868
+-w_data 1066 462.012
+-w_data 1067 462.204
+-w_data 1068 462.348
+-w_data 1069 462.492
+-w_data 106 279.228
++w_data 1060 460.716
++w_data 1061 461.148
++w_data 1062 461.292
++w_data 1063 461.484
++w_data 1064 461.628
++w_data 1065 461.820
++w_data 1066 461.964
++w_data 1067 462.108
++w_data 1068 462.300
++w_data 1069 462.444
++w_data 106 279.276
+ w_data 1070 462.636
+ w_data 1071 462.780
+-w_data 1072 463.356
+-w_data 1073 463.500
+-w_data 1074 463.644
+-w_data 1075 463.788
+-w_data 1076 463.932
+-w_data 1077 464.076
+-w_data 1078 464.220
+-w_data 1079 464.364
+-w_data 107 279.804
++w_data 1072 462.924
++w_data 1073 463.356
++w_data 1074 463.500
++w_data 1075 463.692
++w_data 1076 463.836
++w_data 1077 464.028
++w_data 1078 464.172
++w_data 1079 464.316
++w_data 107 279.660
+ w_data 1080 464.508
+-w_data 1081 464.700
++w_data 1081 464.652
+ w_data 1082 464.844
+ w_data 1083 464.988
+-w_data 1084 465.564
+-w_data 1085 465.708
+-w_data 1086 465.852
+-w_data 1087 465.996
+-w_data 1088 466.140
+-w_data 1089 466.284
+-w_data 108 279.948
+-w_data 1090 466.428
+-w_data 1091 466.572
++w_data 1084 465.372
++w_data 1085 465.564
++w_data 1086 465.708
++w_data 1087 465.900
++w_data 1088 466.044
++w_data 1089 466.236
++w_data 108 279.804
++w_data 1090 466.380
++w_data 1091 466.524
+ w_data 1092 466.716
+ w_data 1093 466.860
+-w_data 1094 467.004
+-w_data 1095 467.628
+-w_data 1096 467.772
+-w_data 1097 467.916
+-w_data 1098 468.060
+-w_data 1099 468.204
+-w_data 109 280.092
++w_data 1094 467.052
++w_data 1095 467.196
++w_data 1096 467.580
++w_data 1097 467.772
++w_data 1098 467.916
++w_data 1099 468.108
++w_data 109 279.996
+ w_data 10 261.612
+-w_data 1100 468.348
+-w_data 1101 468.492
+-w_data 1102 468.636
+-w_data 1103 468.780
++w_data 1100 468.252
++w_data 1101 468.396
++w_data 1102 468.588
++w_data 1103 468.732
+ w_data 1104 468.924
+ w_data 1105 469.068
+-w_data 1106 469.212
+-w_data 1107 469.788
+-w_data 1108 469.932
+-w_data 1109 470.124
+-w_data 110 280.236
+-w_data 1110 470.268
+-w_data 1111 470.412
+-w_data 1112 470.556
+-w_data 1113 470.700
+-w_data 1114 470.844
+-w_data 1115 470.988
++w_data 1106 469.260
++w_data 1107 469.404
++w_data 1108 469.788
++w_data 1109 469.980
++w_data 110 280.140
++w_data 1110 470.124
++w_data 1111 470.316
++w_data 1112 470.460
++w_data 1113 470.604
++w_data 1114 470.796
++w_data 1115 470.940
+ w_data 1116 471.132
+ w_data 1117 471.276
+-w_data 1118 471.420
+-w_data 1119 471.996
+-w_data 111 280.380
+-w_data 1120 472.140
+-w_data 1121 472.284
+-w_data 1122 472.428
+-w_data 1123 472.620
+-w_data 1124 472.764
+-w_data 1125 472.908
+-w_data 1126 473.052
+-w_data 1127 473.196
++w_data 1118 471.468
++w_data 1119 471.852
++w_data 111 280.332
++w_data 1120 471.996
++w_data 1121 472.188
++w_data 1122 472.332
++w_data 1123 472.524
++w_data 1124 472.668
++w_data 1125 472.812
++w_data 1126 473.004
++w_data 1127 473.148
+ w_data 1128 473.340
+ w_data 1129 473.484
+-w_data 112 280.524
+-w_data 1130 473.628
+-w_data 1131 474.204
+-w_data 1132 474.348
+-w_data 1133 474.492
+-w_data 1134 474.636
+-w_data 1135 474.780
+-w_data 1136 474.924
+-w_data 1137 475.068
+-w_data 1138 475.260
+-w_data 1139 475.404
+-w_data 113 280.668
++w_data 112 280.476
++w_data 1130 473.676
++w_data 1131 474.060
++w_data 1132 474.204
++w_data 1133 474.396
++w_data 1134 474.540
++w_data 1135 474.732
++w_data 1136 474.876
++w_data 1137 475.020
++w_data 1138 475.212
++w_data 1139 475.356
++w_data 113 280.620
+ w_data 1140 475.548
+ w_data 1141 475.692
+-w_data 1142 476.268
+-w_data 1143 476.412
+-w_data 1144 476.556
+-w_data 1145 476.700
+-w_data 1146 476.844
+-w_data 1147 476.988
+-w_data 1148 477.132
+-w_data 1149 477.276
+-w_data 114 280.860
++w_data 1142 475.884
++w_data 1143 476.268
++w_data 1144 476.412
++w_data 1145 476.604
++w_data 1146 476.748
++w_data 1147 476.940
++w_data 1148 477.084
++w_data 1149 477.228
++w_data 114 280.812
+ w_data 1150 477.420
+ w_data 1151 477.564
+ w_data 1152 477.756
+ w_data 1153 477.900
+-w_data 1154 478.476
+-w_data 1155 478.620
+-w_data 1156 478.764
+-w_data 1157 478.908
+-w_data 1158 479.052
+-w_data 1159 479.196
+-w_data 115 281.004
+-w_data 1160 479.340
+-w_data 1161 479.484
++w_data 1154 478.332
++w_data 1155 478.476
++w_data 1156 478.620
++w_data 1157 478.812
++w_data 1158 478.956
++w_data 1159 479.148
++w_data 115 280.956
++w_data 1160 479.292
++w_data 1161 479.436
+ w_data 1162 479.628
+ w_data 1163 479.772
+-w_data 1164 479.916
+-w_data 1165 480.060
+-w_data 1166 480.684
+-w_data 1167 480.828
+-w_data 1168 480.972
+-w_data 1169 481.116
++w_data 1164 479.964
++w_data 1165 480.108
++w_data 1166 480.492
++w_data 1167 480.684
++w_data 1168 480.828
++w_data 1169 481.020
+ w_data 116 281.148
+-w_data 1170 481.260
+-w_data 1171 481.404
+-w_data 1172 481.548
+-w_data 1173 481.692
++w_data 1170 481.164
++w_data 1171 481.356
++w_data 1172 481.500
++w_data 1173 481.644
+ w_data 1174 481.836
+ w_data 1175 481.980
+-w_data 1176 482.124
+-w_data 1177 482.268
+-w_data 1178 482.844
+-w_data 1179 482.988
++w_data 1176 482.172
++w_data 1177 482.316
++w_data 1178 482.700
++w_data 1179 482.892
+ w_data 117 281.292
+-w_data 1180 483.180
+-w_data 1181 483.324
+-w_data 1182 483.468
+-w_data 1183 483.612
+-w_data 1184 483.756
+-w_data 1185 483.900
++w_data 1180 483.036
++w_data 1181 483.228
++w_data 1182 483.372
++w_data 1183 483.564
++w_data 1184 483.708
++w_data 1185 483.852
+ w_data 1186 484.044
+ w_data 1187 484.188
+-w_data 1188 484.332
+-w_data 1189 484.908
+-w_data 118 281.868
+-w_data 1190 485.052
+-w_data 1191 485.196
+-w_data 1192 485.340
+-w_data 1193 485.484
+-w_data 1194 485.676
+-w_data 1195 485.820
+-w_data 1196 485.964
+-w_data 1197 486.108
++w_data 1188 484.380
++w_data 1189 484.524
++w_data 118 281.484
++w_data 1190 484.908
++w_data 1191 485.100
++w_data 1192 485.244
++w_data 1193 485.436
++w_data 1194 485.580
++w_data 1195 485.772
++w_data 1196 485.916
++w_data 1197 486.060
+ w_data 1198 486.252
+ w_data 1199 486.396
+-w_data 119 282.012
++w_data 119 281.868
+ w_data 11 261.756
+-w_data 1200 486.540
+-w_data 1201 487.116
+-w_data 1202 487.260
+-w_data 1203 487.404
+-w_data 1204 487.548
+-w_data 1205 487.692
+-w_data 1206 487.836
++w_data 1200 486.588
++w_data 1201 486.972
++w_data 1202 487.116
++w_data 1203 487.308
++w_data 1204 487.452
++w_data 1205 487.644
++w_data 1206 487.788
+ w_data 1207 487.980
+-w_data 1208 488.172
+-w_data 1209 488.316
+-w_data 120 282.156
++w_data 1208 488.124
++w_data 1209 488.268
++w_data 120 282.012
+ w_data 1210 488.460
+ w_data 1211 488.604
+-w_data 1212 488.748
+-w_data 1213 489.324
+-w_data 1214 489.468
+-w_data 1215 489.612
+-w_data 1216 489.756
+-w_data 1217 489.900
+-w_data 1218 490.044
++w_data 1212 488.796
++w_data 1213 489.180
++w_data 1214 489.324
++w_data 1215 489.516
++w_data 1216 489.660
++w_data 1217 489.852
++w_data 1218 489.996
+ w_data 1219 490.188
+-w_data 121 282.300
++w_data 121 282.204
+ w_data 1220 490.332
+ w_data 1221 490.476
+ w_data 1222 490.668
+ w_data 1223 490.812
+-w_data 1224 491.388
+-w_data 1225 491.532
+-w_data 1226 491.676
+-w_data 1227 491.820
+-w_data 1228 491.964
+-w_data 1229 492.108
+-w_data 122 282.444
+-w_data 1230 492.252
+-w_data 1231 492.396
++w_data 1224 491.004
++w_data 1225 491.388
++w_data 1226 491.532
++w_data 1227 491.724
++w_data 1228 491.868
++w_data 1229 492.060
++w_data 122 282.348
++w_data 1230 492.204
++w_data 1231 492.348
+ w_data 1232 492.540
+ w_data 1233 492.684
+-w_data 1234 492.828
+-w_data 1235 492.972
+-w_data 1236 493.596
+-w_data 1237 493.740
+-w_data 1238 493.884
+-w_data 1239 494.028
+-w_data 123 282.588
+-w_data 1240 494.172
+-w_data 1241 494.316
+-w_data 1242 494.460
+-w_data 1243 494.604
++w_data 1234 492.876
++w_data 1235 493.020
++w_data 1236 493.452
++w_data 1237 493.596
++w_data 1238 493.740
++w_data 1239 493.932
++w_data 123 282.540
++w_data 1240 494.076
++w_data 1241 494.268
++w_data 1242 494.412
++w_data 1243 494.556
+ w_data 1244 494.748
+ w_data 1245 494.892
+-w_data 1246 495.036
+-w_data 1247 495.180
+-w_data 1248 495.756
+-w_data 1249 495.900
+-w_data 124 282.732
+-w_data 1250 496.044
+-w_data 1251 496.236
+-w_data 1252 496.380
+-w_data 1253 496.524
+-w_data 1254 496.668
+-w_data 1255 496.812
++w_data 1246 495.084
++w_data 1247 495.228
++w_data 1248 495.660
++w_data 1249 495.804
++w_data 124 282.684
++w_data 1250 495.948
++w_data 1251 496.140
++w_data 1252 496.284
++w_data 1253 496.476
++w_data 1254 496.620
++w_data 1255 496.764
+ w_data 1256 496.956
+ w_data 1257 497.100
+-w_data 1258 497.244
+-w_data 1259 497.388
+-w_data 125 282.876
+-w_data 1260 497.964
+-w_data 1261 498.108
+-w_data 1262 498.252
+-w_data 1263 498.396
+-w_data 1264 498.540
+-w_data 1265 498.732
+-w_data 1266 498.876
+-w_data 1267 499.020
++w_data 1258 497.292
++w_data 1259 497.436
++w_data 125 282.828
++w_data 1260 497.868
++w_data 1261 498.012
++w_data 1262 498.156
++w_data 1263 498.348
++w_data 1264 498.492
++w_data 1265 498.684
++w_data 1266 498.828
++w_data 1267 498.972
+ w_data 1268 499.164
+ w_data 1269 499.308
+ w_data 126 283.020
+-w_data 1270 499.452
+-w_data 1271 500.028
+-w_data 1272 500.172
+-w_data 1273 500.316
+-w_data 1274 500.460
+-w_data 1275 500.604
+-w_data 1276 500.748
++w_data 1270 499.500
++w_data 1271 499.644
++w_data 1272 500.076
++w_data 1273 500.220
++w_data 1274 500.364
++w_data 1275 500.556
++w_data 1276 500.700
+ w_data 1277 500.892
+ w_data 1278 501.036
+-w_data 1279 501.228
++w_data 1279 501.180
+ w_data 127 283.164
+ w_data 1280 501.372
+ w_data 1281 501.516
+-w_data 1282 501.660
+-w_data 1283 502.236
+-w_data 1284 502.380
+-w_data 1285 502.524
+-w_data 1286 502.668
+-w_data 1287 502.812
+-w_data 1288 502.956
++w_data 1282 501.708
++w_data 1283 502.092
++w_data 1284 502.284
++w_data 1285 502.428
++w_data 1286 502.572
++w_data 1287 502.764
++w_data 1288 502.908
+ w_data 1289 503.100
+ w_data 128 283.356
+ w_data 1290 503.244
+ w_data 1291 503.388
+-w_data 1292 503.532
++w_data 1292 503.580
+ w_data 1293 503.724
+-w_data 1294 503.868
+-w_data 1295 504.444
+-w_data 1296 504.588
+-w_data 1297 504.732
+-w_data 1298 504.876
+-w_data 1299 505.020
++w_data 1294 503.916
++w_data 1295 504.300
++w_data 1296 504.444
++w_data 1297 504.636
++w_data 1298 504.780
++w_data 1299 504.972
+ w_data 129 283.500
+ w_data 12 261.900
+-w_data 1300 505.164
++w_data 1300 505.116
+ w_data 1301 505.308
+ w_data 1302 505.452
+ w_data 1303 505.596
+-w_data 1304 505.740
+-w_data 1305 505.884
+-w_data 1306 506.028
+-w_data 1307 506.652
+-w_data 1308 506.796
+-w_data 1309 506.940
+-w_data 130 284.076
+-w_data 1310 507.084
+-w_data 1311 507.228
+-w_data 1312 507.372
++w_data 1304 505.788
++w_data 1305 505.932
++w_data 1306 506.124
++w_data 1307 506.508
++w_data 1308 506.652
++w_data 1309 506.844
++w_data 130 283.932
++w_data 1310 506.988
++w_data 1311 507.180
++w_data 1312 507.324
+ w_data 1313 507.516
+ w_data 1314 507.660
+ w_data 1315 507.804
+-w_data 1316 507.948
+-w_data 1317 508.092
+-w_data 1318 508.668
+-w_data 1319 508.812
+-w_data 131 284.220
+-w_data 1320 508.956
+-w_data 1321 509.148
+-w_data 1322 509.292
+-w_data 1323 509.436
+-w_data 1324 509.580
++w_data 1316 507.996
++w_data 1317 508.140
++w_data 1318 508.572
++w_data 1319 508.716
++w_data 131 284.076
++w_data 1320 508.860
++w_data 1321 509.052
++w_data 1322 509.196
++w_data 1323 509.388
++w_data 1324 509.532
+ w_data 1325 509.724
+ w_data 1326 509.868
+ w_data 1327 510.012
+-w_data 1328 510.156
+-w_data 1329 510.300
+-w_data 132 284.364
+-w_data 1330 510.876
+-w_data 1331 511.020
+-w_data 1332 511.164
+-w_data 1333 511.308
+-w_data 1334 511.452
+-w_data 1335 511.644
+-w_data 1336 511.788
++w_data 1328 510.204
++w_data 1329 510.348
++w_data 132 284.220
++w_data 1330 510.780
++w_data 1331 510.924
++w_data 1332 511.068
++w_data 1333 511.260
++w_data 1334 511.404
++w_data 1335 511.596
++w_data 1336 511.740
+ w_data 1337 511.932
+ w_data 1338 512.076
+ w_data 1339 512.220
+-w_data 133 284.508
+-w_data 1340 512.364
+-w_data 1341 512.508
+-w_data 1342 513.084
+-w_data 1343 513.228
+-w_data 1344 513.372
+-w_data 1345 513.516
+-w_data 1346 513.660
++w_data 133 284.412
++w_data 1340 512.412
++w_data 1341 512.556
++w_data 1342 512.988
++w_data 1343 513.132
++w_data 1344 513.276
++w_data 1345 513.468
++w_data 1346 513.612
+ w_data 1347 513.804
+ w_data 1348 513.948
+ w_data 1349 514.140
+-w_data 134 284.652
++w_data 134 284.556
+ w_data 1350 514.284
+ w_data 1351 514.428
+-w_data 1352 514.572
+-w_data 1353 515.148
+-w_data 1354 515.292
+-w_data 1355 515.436
+-w_data 1356 515.580
+-w_data 1357 515.724
+-w_data 1358 515.868
++w_data 1352 514.620
++w_data 1353 514.764
++w_data 1354 515.196
++w_data 1355 515.340
++w_data 1356 515.484
++w_data 1357 515.676
++w_data 1358 515.820
+ w_data 1359 516.012
+-w_data 135 284.796
++w_data 135 284.748
+ w_data 1360 516.156
+ w_data 1361 516.300
+-w_data 1362 516.444
+-w_data 1363 516.588
+-w_data 1364 516.780
+-w_data 1365 517.356
+-w_data 1366 517.500
+-w_data 1367 517.644
+-w_data 1368 517.788
+-w_data 1369 517.932
+-w_data 136 284.940
+-w_data 1370 518.076
++w_data 1362 516.492
++w_data 1363 516.636
++w_data 1364 516.828
++w_data 1365 517.212
++w_data 1366 517.404
++w_data 1367 517.548
++w_data 1368 517.692
++w_data 1369 517.884
++w_data 136 284.892
++w_data 1370 518.028
+ w_data 1371 518.220
+ w_data 1372 518.364
+ w_data 1373 518.508
+-w_data 1374 518.652
+-w_data 1375 518.796
+-w_data 1376 518.940
+-w_data 1377 519.516
+-w_data 1378 519.708
+-w_data 1379 519.852
+-w_data 137 285.084
+-w_data 1380 519.996
+-w_data 1381 520.140
+-w_data 1382 520.284
++w_data 1374 518.700
++w_data 1375 518.844
++w_data 1376 519.036
++w_data 1377 519.420
++w_data 1378 519.612
++w_data 1379 519.756
++w_data 137 285.036
++w_data 1380 519.900
++w_data 1381 520.092
++w_data 1382 520.236
+ w_data 1383 520.428
+ w_data 1384 520.572
+ w_data 1385 520.716
+-w_data 1386 520.860
+-w_data 1387 521.004
+-w_data 1388 521.148
+-w_data 1389 521.724
++w_data 1386 520.908
++w_data 1387 521.052
++w_data 1388 521.244
++w_data 1389 521.628
+ w_data 138 285.228
+-w_data 1390 521.868
+-w_data 1391 522.012
+-w_data 1392 522.204
+-w_data 1393 522.348
+-w_data 1394 522.492
++w_data 1390 521.820
++w_data 1391 521.964
++w_data 1392 522.108
++w_data 1393 522.300
++w_data 1394 522.444
+ w_data 1395 522.636
+ w_data 1396 522.780
+ w_data 1397 522.924
+-w_data 1398 523.068
+-w_data 1399 523.212
++w_data 1398 523.116
++w_data 1399 523.260
+ w_data 139 285.372
+-w_data 13 262.476
+-w_data 1400 523.788
+-w_data 1401 523.932
+-w_data 1402 524.076
+-w_data 1403 524.220
+-w_data 1404 524.364
++w_data 13 262.332
++w_data 1400 523.692
++w_data 1401 523.836
++w_data 1402 524.028
++w_data 1403 524.172
++w_data 1404 524.316
+ w_data 1405 524.508
+-w_data 1406 524.700
++w_data 1406 524.652
+ w_data 1407 524.844
+ w_data 1408 524.988
+ w_data 1409 525.132
+-w_data 140 285.516
+-w_data 1410 525.276
+-w_data 1411 525.420
+-w_data 1412 525.996
+-w_data 1413 526.140
+-w_data 1414 526.284
+-w_data 1415 526.428
+-w_data 1416 526.572
++w_data 140 285.564
++w_data 1410 525.324
++w_data 1411 525.468
++w_data 1412 525.900
++w_data 1413 526.044
++w_data 1414 526.236
++w_data 1415 526.380
++w_data 1416 526.524
+ w_data 1417 526.716
+ w_data 1418 526.860
+-w_data 1419 527.004
+-w_data 141 285.660
++w_data 1419 527.052
++w_data 141 285.708
+ w_data 1420 527.196
+ w_data 1421 527.340
+-w_data 1422 527.484
+-w_data 1423 527.628
+-w_data 1424 528.204
+-w_data 1425 528.348
+-w_data 1426 528.492
+-w_data 1427 528.636
+-w_data 1428 528.780
++w_data 1422 527.532
++w_data 1423 527.676
++w_data 1424 528.108
++w_data 1425 528.252
++w_data 1426 528.396
++w_data 1427 528.588
++w_data 1428 528.732
+ w_data 1429 528.924
+-w_data 142 286.284
++w_data 142 286.092
+ w_data 1430 529.068
+-w_data 1431 529.212
+-w_data 1432 529.356
+-w_data 1433 529.500
+-w_data 1434 529.692
+-w_data 1435 530.268
+-w_data 1436 530.412
+-w_data 1437 530.556
+-w_data 1438 530.700
+-w_data 1439 530.844
+-w_data 143 286.428
+-w_data 1440 530.988
++w_data 1431 529.260
++w_data 1432 529.404
++w_data 1433 529.548
++w_data 1434 529.740
++w_data 1435 529.884
++w_data 1436 530.316
++w_data 1437 530.460
++w_data 1438 530.604
++w_data 1439 530.796
++w_data 143 286.284
++w_data 1440 530.940
+ w_data 1441 531.132
+ w_data 1442 531.276
+-w_data 1443 531.420
+-w_data 1444 531.564
+-w_data 1445 531.708
+-w_data 1446 531.852
+-w_data 1447 532.428
+-w_data 1448 532.620
+-w_data 1449 532.764
+-w_data 144 286.572
+-w_data 1450 532.908
+-w_data 1451 533.052
+-w_data 1452 533.196
++w_data 1443 531.468
++w_data 1444 531.612
++w_data 1445 531.756
++w_data 1446 531.948
++w_data 1447 532.332
++w_data 1448 532.524
++w_data 1449 532.668
++w_data 144 286.428
++w_data 1450 532.812
++w_data 1451 533.004
++w_data 1452 533.148
+ w_data 1453 533.340
+ w_data 1454 533.484
+-w_data 1455 533.628
+-w_data 1456 533.772
+-w_data 1457 533.916
+-w_data 1458 534.060
+-w_data 1459 534.636
+-w_data 145 286.716
+-w_data 1460 534.780
+-w_data 1461 534.924
+-w_data 1462 535.068
+-w_data 1463 535.260
+-w_data 1464 535.404
++w_data 1455 533.676
++w_data 1456 533.820
++w_data 1457 533.964
++w_data 1458 534.156
++w_data 1459 534.540
++w_data 145 286.620
++w_data 1460 534.732
++w_data 1461 534.876
++w_data 1462 535.020
++w_data 1463 535.212
++w_data 1464 535.356
+ w_data 1465 535.548
+ w_data 1466 535.692
+-w_data 1467 535.836
+-w_data 1468 535.980
+-w_data 1469 536.124
+-w_data 146 286.860
+-w_data 1470 536.268
+-w_data 1471 536.844
+-w_data 1472 536.988
+-w_data 1473 537.132
+-w_data 1474 537.276
++w_data 1467 535.884
++w_data 1468 536.028
++w_data 1469 536.172
++w_data 146 286.764
++w_data 1470 536.364
++w_data 1471 536.748
++w_data 1472 536.940
++w_data 1473 537.084
++w_data 1474 537.228
+ w_data 1475 537.420
+ w_data 1476 537.564
+ w_data 1477 537.756
+ w_data 1478 537.900
+-w_data 1479 538.044
+-w_data 147 287.004
+-w_data 1480 538.188
+-w_data 1481 538.332
+-w_data 1482 538.908
+-w_data 1483 539.052
+-w_data 1484 539.196
+-w_data 1485 539.340
+-w_data 1486 539.484
++w_data 1479 538.092
++w_data 147 286.956
++w_data 1480 538.236
++w_data 1481 538.380
++w_data 1482 538.812
++w_data 1483 538.956
++w_data 1484 539.148
++w_data 1485 539.292
++w_data 1486 539.436
+ w_data 1487 539.628
+ w_data 1488 539.772
+ w_data 1489 539.868
+-w_data 148 287.148
+-w_data 1490 539.916
++w_data 148 287.100
++w_data 1490 539.964
+ w_data 1491 540.012
+-w_data 1492 540.060
+-w_data 1493 540.156
++w_data 1492 540.108
++w_data 1493 540.204
+ w_data 1494 540.252
+-w_data 1495 540.300
+-w_data 1496 540.396
+-w_data 1497 540.444
+-w_data 1498 540.540
+-w_data 1499 540.588
+-w_data 149 287.292
+-w_data 14 262.620
+-w_data 1500 541.116
+-w_data 1501 541.164
+-w_data 1502 541.260
+-w_data 1503 541.308
+-w_data 1504 541.404
+-w_data 1505 541.452
+-w_data 1506 541.548
+-w_data 1507 541.644
+-w_data 1508 541.692
+-w_data 1509 541.788
++w_data 1495 540.348
++w_data 1496 540.444
++w_data 1497 540.540
++w_data 1498 540.588
++w_data 1499 540.684
++w_data 149 287.244
++w_data 14 262.476
++w_data 1500 541.020
++w_data 1501 541.068
++w_data 1502 541.164
++w_data 1503 541.260
++w_data 1504 541.356
++w_data 1505 541.404
++w_data 1506 541.500
++w_data 1507 541.596
++w_data 1508 541.644
++w_data 1509 541.740
+ w_data 150 287.436
+ w_data 1510 541.836
+ w_data 1511 541.932
+ w_data 1512 541.980
+ w_data 1513 542.076
+-w_data 1514 542.124
++w_data 1514 542.172
+ w_data 1515 542.220
+-w_data 1516 542.268
+-w_data 1517 542.364
+-w_data 1518 542.412
+-w_data 1519 542.508
++w_data 1516 542.316
++w_data 1517 542.412
++w_data 1518 542.460
++w_data 1519 542.556
+ w_data 151 287.580
+-w_data 1520 542.556
+-w_data 1521 542.652
+-w_data 1522 542.748
+-w_data 1523 543.228
+-w_data 1524 543.324
+-w_data 1525 543.372
+-w_data 1526 543.468
+-w_data 1527 543.516
+-w_data 1528 543.612
+-w_data 1529 543.660
+-w_data 152 287.724
+-w_data 1530 543.756
++w_data 1520 542.652
++w_data 1521 542.748
++w_data 1522 542.796
++w_data 1523 543.132
++w_data 1524 543.228
++w_data 1525 543.276
++w_data 1526 543.372
++w_data 1527 543.468
++w_data 1528 543.564
++w_data 1529 543.612
++w_data 152 287.772
++w_data 1530 543.708
+ w_data 1531 543.804
+-w_data 1532 543.900
++w_data 1532 543.852
+ w_data 1533 543.948
+ w_data 1534 544.044
+ w_data 1535 544.140
+ w_data 1536 551.340
+-w_data 1537 551.916
+-w_data 1538 552.060
+-w_data 1539 552.204
+-w_data 153 287.868
+-w_data 1540 552.348
+-w_data 1541 552.492
+-w_data 1542 552.636
+-w_data 1543 552.780
+-w_data 1544 552.924
+-w_data 1545 553.068
++w_data 1537 551.484
++w_data 1538 551.868
++w_data 1539 552.060
++w_data 153 287.916
++w_data 1540 552.204
++w_data 1541 552.396
++w_data 1542 552.540
++w_data 1543 552.684
++w_data 1544 552.876
++w_data 1545 553.020
+ w_data 1546 553.212
+ w_data 1547 553.356
+ w_data 1548 553.500
+-w_data 1549 554.076
+-w_data 154 288.444
+-w_data 1550 554.220
+-w_data 1551 554.412
+-w_data 1552 554.556
+-w_data 1553 554.700
+-w_data 1554 554.844
+-w_data 1555 554.988
+-w_data 1556 555.132
+-w_data 1557 555.276
++w_data 1549 553.932
++w_data 154 288.300
++w_data 1550 554.076
++w_data 1551 554.268
++w_data 1552 554.412
++w_data 1553 554.604
++w_data 1554 554.748
++w_data 1555 554.892
++w_data 1556 555.084
++w_data 1557 555.228
+ w_data 1558 555.420
+ w_data 1559 555.564
+-w_data 155 288.588
++w_data 155 288.492
+ w_data 1560 555.708
+-w_data 1561 556.284
+-w_data 1562 556.428
+-w_data 1563 556.572
+-w_data 1564 556.716
+-w_data 1565 556.908
+-w_data 1566 557.052
+-w_data 1567 557.196
+-w_data 1568 557.340
+-w_data 1569 557.484
+-w_data 156 288.780
++w_data 1561 556.140
++w_data 1562 556.284
++w_data 1563 556.476
++w_data 1564 556.620
++w_data 1565 556.812
++w_data 1566 556.956
++w_data 1567 557.100
++w_data 1568 557.292
++w_data 1569 557.436
++w_data 156 288.636
+ w_data 1570 557.628
+ w_data 1571 557.772
+-w_data 1572 558.348
+-w_data 1573 558.492
+-w_data 1574 558.636
+-w_data 1575 558.780
+-w_data 1576 558.924
+-w_data 1577 559.068
+-w_data 1578 559.212
+-w_data 1579 559.404
+-w_data 157 288.924
+-w_data 1580 559.548
+-w_data 1581 559.692
++w_data 1572 557.916
++w_data 1573 558.348
++w_data 1574 558.492
++w_data 1575 558.684
++w_data 1576 558.828
++w_data 1577 559.020
++w_data 1578 559.164
++w_data 1579 559.308
++w_data 157 288.828
++w_data 1580 559.500
++w_data 1581 559.644
+ w_data 1582 559.836
+ w_data 1583 559.980
+-w_data 1584 560.556
+-w_data 1585 560.700
+-w_data 1586 560.844
+-w_data 1587 560.988
+-w_data 1588 561.132
+-w_data 1589 561.276
+-w_data 158 289.068
+-w_data 1590 561.420
+-w_data 1591 561.564
++w_data 1584 560.124
++w_data 1585 560.556
++w_data 1586 560.700
++w_data 1587 560.892
++w_data 1588 561.036
++w_data 1589 561.228
++w_data 158 288.972
++w_data 1590 561.372
++w_data 1591 561.516
+ w_data 1592 561.708
+-w_data 1593 561.900
++w_data 1593 561.852
+ w_data 1594 562.044
+ w_data 1595 562.188
+-w_data 1596 562.764
+-w_data 1597 562.908
+-w_data 1598 563.052
+-w_data 1599 563.196
+-w_data 159 289.212
+-w_data 15 262.812
+-w_data 1600 563.340
+-w_data 1601 563.484
+-w_data 1602 563.628
+-w_data 1603 563.772
++w_data 1596 562.572
++w_data 1597 562.764
++w_data 1598 562.908
++w_data 1599 563.100
++w_data 159 289.164
++w_data 15 262.668
++w_data 1600 563.244
++w_data 1601 563.436
++w_data 1602 563.580
++w_data 1603 563.724
+ w_data 1604 563.916
+ w_data 1605 564.060
+-w_data 1606 564.204
+-w_data 1607 564.828
+-w_data 1608 564.972
+-w_data 1609 565.116
+-w_data 160 289.356
+-w_data 1610 565.260
+-w_data 1611 565.404
+-w_data 1612 565.548
+-w_data 1613 565.692
+-w_data 1614 565.836
+-w_data 1615 565.980
++w_data 1606 564.252
++w_data 1607 564.396
++w_data 1608 564.780
++w_data 1609 564.972
++w_data 160 289.308
++w_data 1610 565.116
++w_data 1611 565.308
++w_data 1612 565.452
++w_data 1613 565.596
++w_data 1614 565.788
++w_data 1615 565.932
+ w_data 1616 566.124
+ w_data 1617 566.268
+-w_data 1618 566.412
+-w_data 1619 566.988
+-w_data 161 289.500
+-w_data 1620 567.132
+-w_data 1621 567.324
+-w_data 1622 567.468
+-w_data 1623 567.612
+-w_data 1624 567.756
+-w_data 1625 567.900
+-w_data 1626 568.044
+-w_data 1627 568.188
++w_data 1618 566.460
++w_data 1619 566.604
++w_data 161 289.452
++w_data 1620 566.988
++w_data 1621 567.180
++w_data 1622 567.324
++w_data 1623 567.516
++w_data 1624 567.660
++w_data 1625 567.804
++w_data 1626 567.996
++w_data 1627 568.140
+ w_data 1628 568.332
+ w_data 1629 568.476
+ w_data 162 289.644
+-w_data 1630 568.620
+-w_data 1631 569.196
+-w_data 1632 569.340
+-w_data 1633 569.484
+-w_data 1634 569.628
+-w_data 1635 569.820
+-w_data 1636 569.964
+-w_data 1637 570.108
+-w_data 1638 570.252
+-w_data 1639 570.396
++w_data 1630 568.668
++w_data 1631 569.052
++w_data 1632 569.196
++w_data 1633 569.388
++w_data 1634 569.532
++w_data 1635 569.724
++w_data 1636 569.868
++w_data 1637 570.012
++w_data 1638 570.204
++w_data 1639 570.348
+ w_data 163 289.788
+ w_data 1640 570.540
+ w_data 1641 570.684
+-w_data 1642 570.828
+-w_data 1643 571.404
+-w_data 1644 571.548
+-w_data 1645 571.692
+-w_data 1646 571.836
+-w_data 1647 571.980
+-w_data 1648 572.124
+-w_data 1649 572.268
+-w_data 164 289.932
+-w_data 1650 572.460
+-w_data 1651 572.604
++w_data 1642 570.876
++w_data 1643 571.260
++w_data 1644 571.404
++w_data 1645 571.596
++w_data 1646 571.740
++w_data 1647 571.932
++w_data 1648 572.076
++w_data 1649 572.220
++w_data 164 289.980
++w_data 1650 572.412
++w_data 1651 572.556
+ w_data 1652 572.748
+ w_data 1653 572.892
+-w_data 1654 573.468
+-w_data 1655 573.612
+-w_data 1656 573.756
+-w_data 1657 573.900
+-w_data 1658 574.044
+-w_data 1659 574.188
+-w_data 165 290.508
+-w_data 1660 574.332
+-w_data 1661 574.476
++w_data 1654 573.084
++w_data 1655 573.468
++w_data 1656 573.612
++w_data 1657 573.804
++w_data 1658 573.948
++w_data 1659 574.140
++w_data 165 290.124
++w_data 1660 574.284
++w_data 1661 574.428
+ w_data 1662 574.620
+ w_data 1663 574.764
+ w_data 1664 574.956
+ w_data 1665 575.100
+-w_data 1666 575.676
+-w_data 1667 575.820
+-w_data 1668 575.964
+-w_data 1669 576.108
+-w_data 166 290.652
+-w_data 1670 576.252
+-w_data 1671 576.396
+-w_data 1672 576.540
+-w_data 1673 576.684
++w_data 1666 575.532
++w_data 1667 575.676
++w_data 1668 575.820
++w_data 1669 576.012
++w_data 166 290.508
++w_data 1670 576.156
++w_data 1671 576.348
++w_data 1672 576.492
++w_data 1673 576.636
+ w_data 1674 576.828
+ w_data 1675 576.972
+-w_data 1676 577.116
+-w_data 1677 577.260
+-w_data 1678 577.884
+-w_data 1679 578.028
+-w_data 167 290.796
+-w_data 1680 578.172
+-w_data 1681 578.316
+-w_data 1682 578.460
+-w_data 1683 578.604
+-w_data 1684 578.748
+-w_data 1685 578.892
++w_data 1676 577.164
++w_data 1677 577.308
++w_data 1678 577.692
++w_data 1679 577.884
++w_data 167 290.700
++w_data 1680 578.028
++w_data 1681 578.220
++w_data 1682 578.364
++w_data 1683 578.556
++w_data 1684 578.700
++w_data 1685 578.844
+ w_data 1686 579.036
+ w_data 1687 579.180
+-w_data 1688 579.324
+-w_data 1689 579.468
+-w_data 168 290.940
+-w_data 1690 580.044
+-w_data 1691 580.188
+-w_data 1692 580.380
+-w_data 1693 580.524
+-w_data 1694 580.668
+-w_data 1695 580.812
+-w_data 1696 580.956
+-w_data 1697 581.100
++w_data 1688 579.372
++w_data 1689 579.516
++w_data 168 290.844
++w_data 1690 579.900
++w_data 1691 580.092
++w_data 1692 580.236
++w_data 1693 580.428
++w_data 1694 580.572
++w_data 1695 580.764
++w_data 1696 580.908
++w_data 1697 581.052
+ w_data 1698 581.244
+ w_data 1699 581.388
+-w_data 169 291.084
+-w_data 16 262.956
+-w_data 1700 581.532
+-w_data 1701 582.108
+-w_data 1702 582.252
+-w_data 1703 582.396
+-w_data 1704 582.540
+-w_data 1705 582.684
+-w_data 1706 582.876
+-w_data 1707 583.020
+-w_data 1708 583.164
+-w_data 1709 583.308
+-w_data 170 291.276
++w_data 169 291.036
++w_data 16 262.812
++w_data 1700 581.580
++w_data 1701 581.724
++w_data 1702 582.108
++w_data 1703 582.300
++w_data 1704 582.444
++w_data 1705 582.636
++w_data 1706 582.780
++w_data 1707 582.972
++w_data 1708 583.116
++w_data 1709 583.260
++w_data 170 291.180
+ w_data 1710 583.452
+ w_data 1711 583.596
+-w_data 1712 583.740
+-w_data 1713 584.316
+-w_data 1714 584.460
+-w_data 1715 584.604
+-w_data 1716 584.748
+-w_data 1717 584.892
+-w_data 1718 585.036
++w_data 1712 583.788
++w_data 1713 584.172
++w_data 1714 584.316
++w_data 1715 584.508
++w_data 1716 584.652
++w_data 1717 584.844
++w_data 1718 584.988
+ w_data 1719 585.180
+-w_data 171 291.420
+-w_data 1720 585.372
+-w_data 1721 585.516
++w_data 171 291.372
++w_data 1720 585.324
++w_data 1721 585.468
+ w_data 1722 585.660
+ w_data 1723 585.804
+-w_data 1724 585.948
+-w_data 1725 586.524
+-w_data 1726 586.668
+-w_data 1727 586.812
+-w_data 1728 586.956
+-w_data 1729 587.100
+-w_data 172 291.564
+-w_data 1730 587.244
++w_data 1724 585.996
++w_data 1725 586.380
++w_data 1726 586.524
++w_data 1727 586.716
++w_data 1728 586.860
++w_data 1729 587.052
++w_data 172 291.516
++w_data 1730 587.196
+ w_data 1731 587.388
+ w_data 1732 587.532
+ w_data 1733 587.676
+ w_data 1734 587.868
+ w_data 1735 588.012
+-w_data 1736 588.588
+-w_data 1737 588.732
+-w_data 1738 588.876
+-w_data 1739 589.020
+-w_data 173 291.708
+-w_data 1740 589.164
+-w_data 1741 589.308
+-w_data 1742 589.452
+-w_data 1743 589.596
++w_data 1736 588.204
++w_data 1737 588.588
++w_data 1738 588.732
++w_data 1739 588.924
++w_data 173 291.660
++w_data 1740 589.068
++w_data 1741 589.260
++w_data 1742 589.404
++w_data 1743 589.548
+ w_data 1744 589.740
+ w_data 1745 589.884
+-w_data 1746 590.028
+-w_data 1747 590.172
+-w_data 1748 590.796
+-w_data 1749 590.940
++w_data 1746 590.076
++w_data 1747 590.220
++w_data 1748 590.652
++w_data 1749 590.796
+ w_data 174 291.852
+-w_data 1750 591.084
+-w_data 1751 591.228
+-w_data 1752 591.372
+-w_data 1753 591.516
+-w_data 1754 591.660
+-w_data 1755 591.804
++w_data 1750 590.940
++w_data 1751 591.132
++w_data 1752 591.276
++w_data 1753 591.468
++w_data 1754 591.612
++w_data 1755 591.756
+ w_data 1756 591.948
+ w_data 1757 592.092
+-w_data 1758 592.236
+-w_data 1759 592.380
++w_data 1758 592.284
++w_data 1759 592.428
+ w_data 175 291.996
+-w_data 1760 592.956
+-w_data 1761 593.100
+-w_data 1762 593.244
+-w_data 1763 593.436
+-w_data 1764 593.580
+-w_data 1765 593.724
+-w_data 1766 593.868
+-w_data 1767 594.012
++w_data 1760 592.860
++w_data 1761 593.004
++w_data 1762 593.148
++w_data 1763 593.340
++w_data 1764 593.484
++w_data 1765 593.676
++w_data 1766 593.820
++w_data 1767 593.964
+ w_data 1768 594.156
+ w_data 1769 594.300
+-w_data 176 292.140
+-w_data 1770 594.444
+-w_data 1771 594.588
+-w_data 1772 595.164
+-w_data 1773 595.308
+-w_data 1774 595.452
+-w_data 1775 595.596
+-w_data 1776 595.740
+-w_data 1777 595.932
+-w_data 1778 596.076
+-w_data 1779 596.220
+-w_data 177 292.716
++w_data 176 292.188
++w_data 1770 594.492
++w_data 1771 594.636
++w_data 1772 595.068
++w_data 1773 595.212
++w_data 1774 595.356
++w_data 1775 595.548
++w_data 1776 595.692
++w_data 1777 595.884
++w_data 1778 596.028
++w_data 1779 596.172
++w_data 177 292.572
+ w_data 1780 596.364
+ w_data 1781 596.508
+-w_data 1782 596.652
+-w_data 1783 597.228
+-w_data 1784 597.372
+-w_data 1785 597.516
+-w_data 1786 597.660
+-w_data 1787 597.804
+-w_data 1788 597.948
++w_data 1782 596.700
++w_data 1783 596.844
++w_data 1784 597.276
++w_data 1785 597.420
++w_data 1786 597.564
++w_data 1787 597.756
++w_data 1788 597.900
+ w_data 1789 598.092
+-w_data 178 292.860
++w_data 178 292.716
+ w_data 1790 598.236
+-w_data 1791 598.428
++w_data 1791 598.380
+ w_data 1792 598.572
+ w_data 1793 598.716
+-w_data 1794 598.860
+-w_data 1795 599.436
+-w_data 1796 599.580
+-w_data 1797 599.724
+-w_data 1798 599.868
+-w_data 1799 600.012
+-w_data 179 293.004
+-w_data 17 263.100
+-w_data 1800 600.156
++w_data 1794 598.908
++w_data 1795 599.292
++w_data 1796 599.484
++w_data 1797 599.628
++w_data 1798 599.772
++w_data 1799 599.964
++w_data 179 292.908
++w_data 17 263.004
++w_data 1800 600.108
+ w_data 1801 600.300
+ w_data 1802 600.444
+ w_data 1803 600.588
+-w_data 1804 600.732
++w_data 1804 600.780
+ w_data 1805 600.924
+-w_data 1806 601.068
+-w_data 1807 601.644
+-w_data 1808 601.788
+-w_data 1809 601.932
+-w_data 180 293.148
+-w_data 1810 602.076
+-w_data 1811 602.220
+-w_data 1812 602.364
++w_data 1806 601.116
++w_data 1807 601.500
++w_data 1808 601.644
++w_data 1809 601.836
++w_data 180 293.052
++w_data 1810 601.980
++w_data 1811 602.172
++w_data 1812 602.316
+ w_data 1813 602.508
+ w_data 1814 602.652
+ w_data 1815 602.796
+-w_data 1816 602.940
+-w_data 1817 603.084
+-w_data 1818 603.228
+-w_data 1819 603.852
+-w_data 181 293.292
+-w_data 1820 603.996
+-w_data 1821 604.140
+-w_data 1822 604.284
+-w_data 1823 604.428
+-w_data 1824 604.572
++w_data 1816 602.988
++w_data 1817 603.132
++w_data 1818 603.324
++w_data 1819 603.708
++w_data 181 293.244
++w_data 1820 603.852
++w_data 1821 604.044
++w_data 1822 604.188
++w_data 1823 604.380
++w_data 1824 604.524
+ w_data 1825 604.716
+ w_data 1826 604.860
+ w_data 1827 605.004
+-w_data 1828 605.148
+-w_data 1829 605.292
+-w_data 182 293.436
+-w_data 1830 605.868
+-w_data 1831 606.012
+-w_data 1832 606.156
+-w_data 1833 606.348
+-w_data 1834 606.492
+-w_data 1835 606.636
+-w_data 1836 606.780
++w_data 1828 605.196
++w_data 1829 605.340
++w_data 182 293.388
++w_data 1830 605.772
++w_data 1831 605.916
++w_data 1832 606.060
++w_data 1833 606.252
++w_data 1834 606.396
++w_data 1835 606.588
++w_data 1836 606.732
+ w_data 1837 606.924
+ w_data 1838 607.068
+ w_data 1839 607.212
+ w_data 183 293.580
+-w_data 1840 607.356
+-w_data 1841 607.500
+-w_data 1842 608.076
+-w_data 1843 608.220
+-w_data 1844 608.364
+-w_data 1845 608.508
+-w_data 1846 608.652
+-w_data 1847 608.844
+-w_data 1848 608.988
++w_data 1840 607.404
++w_data 1841 607.548
++w_data 1842 607.980
++w_data 1843 608.124
++w_data 1844 608.268
++w_data 1845 608.460
++w_data 1846 608.604
++w_data 1847 608.796
++w_data 1848 608.940
+ w_data 1849 609.132
+-w_data 184 293.772
++w_data 184 293.724
+ w_data 1850 609.276
+ w_data 1851 609.420
+-w_data 1852 609.564
+-w_data 1853 609.708
+-w_data 1854 610.284
+-w_data 1855 610.428
+-w_data 1856 610.572
+-w_data 1857 610.716
+-w_data 1858 610.860
++w_data 1852 609.612
++w_data 1853 609.756
++w_data 1854 610.188
++w_data 1855 610.332
++w_data 1856 610.476
++w_data 1857 610.668
++w_data 1858 610.812
+ w_data 1859 611.004
+-w_data 185 293.916
++w_data 185 293.868
+ w_data 1860 611.148
+ w_data 1861 611.340
+ w_data 1862 611.484
+ w_data 1863 611.628
+-w_data 1864 611.772
+-w_data 1865 612.348
+-w_data 1866 612.492
+-w_data 1867 612.636
+-w_data 1868 612.780
+-w_data 1869 612.924
++w_data 1864 611.820
++w_data 1865 611.964
++w_data 1866 612.396
++w_data 1867 612.540
++w_data 1868 612.684
++w_data 1869 612.876
+ w_data 186 294.060
+-w_data 1870 613.068
++w_data 1870 613.020
+ w_data 1871 613.212
+ w_data 1872 613.356
+ w_data 1873 613.500
+-w_data 1874 613.644
+-w_data 1875 613.788
+-w_data 1876 613.980
+-w_data 1877 614.556
+-w_data 1878 614.700
+-w_data 1879 614.844
++w_data 1874 613.692
++w_data 1875 613.836
++w_data 1876 614.028
++w_data 1877 614.412
++w_data 1878 614.604
++w_data 1879 614.748
+ w_data 187 294.204
+-w_data 1880 614.988
+-w_data 1881 615.132
+-w_data 1882 615.276
++w_data 1880 614.892
++w_data 1881 615.084
++w_data 1882 615.228
+ w_data 1883 615.420
+ w_data 1884 615.564
+ w_data 1885 615.708
+-w_data 1886 615.852
+-w_data 1887 615.996
+-w_data 1888 616.140
+-w_data 1889 616.716
+-w_data 188 294.348
+-w_data 1890 616.908
+-w_data 1891 617.052
+-w_data 1892 617.196
+-w_data 1893 617.340
+-w_data 1894 617.484
++w_data 1886 615.900
++w_data 1887 616.044
++w_data 1888 616.236
++w_data 1889 616.620
++w_data 188 294.396
++w_data 1890 616.812
++w_data 1891 616.956
++w_data 1892 617.100
++w_data 1893 617.292
++w_data 1894 617.436
+ w_data 1895 617.628
+ w_data 1896 617.772
+ w_data 1897 617.916
+-w_data 1898 618.060
+-w_data 1899 618.204
+-w_data 189 294.924
+-w_data 18 263.244
+-w_data 1900 618.348
+-w_data 1901 618.924
+-w_data 1902 619.068
+-w_data 1903 619.212
+-w_data 1904 619.404
+-w_data 1905 619.548
+-w_data 1906 619.692
++w_data 1898 618.108
++w_data 1899 618.252
++w_data 189 294.780
++w_data 18 263.148
++w_data 1900 618.444
++w_data 1901 618.828
++w_data 1902 619.020
++w_data 1903 619.164
++w_data 1904 619.308
++w_data 1905 619.500
++w_data 1906 619.644
+ w_data 1907 619.836
+ w_data 1908 619.980
+ w_data 1909 620.124
+-w_data 190 295.068
+-w_data 1910 620.268
+-w_data 1911 620.412
+-w_data 1912 620.988
+-w_data 1913 621.132
+-w_data 1914 621.276
+-w_data 1915 621.420
+-w_data 1916 621.564
++w_data 190 294.924
++w_data 1910 620.316
++w_data 1911 620.460
++w_data 1912 620.892
++w_data 1913 621.036
++w_data 1914 621.228
++w_data 1915 621.372
++w_data 1916 621.516
+ w_data 1917 621.708
+-w_data 1918 621.900
++w_data 1918 621.852
+ w_data 1919 622.044
+-w_data 191 295.212
++w_data 191 295.116
+ w_data 1920 622.188
+ w_data 1921 622.332
+-w_data 1922 622.476
+-w_data 1923 622.620
+-w_data 1924 623.196
+-w_data 1925 623.340
+-w_data 1926 623.484
+-w_data 1927 623.628
+-w_data 1928 623.772
++w_data 1922 622.524
++w_data 1923 622.668
++w_data 1924 623.100
++w_data 1925 623.244
++w_data 1926 623.436
++w_data 1927 623.580
++w_data 1928 623.724
+ w_data 1929 623.916
+-w_data 192 295.356
++w_data 192 295.260
+ w_data 1930 624.060
+-w_data 1931 624.204
++w_data 1931 624.252
+ w_data 1932 624.396
+ w_data 1933 624.540
+-w_data 1934 624.684
+-w_data 1935 624.828
+-w_data 1936 625.404
+-w_data 1937 625.548
+-w_data 1938 625.692
+-w_data 1939 625.836
+-w_data 193 295.500
+-w_data 1940 625.980
++w_data 1934 624.732
++w_data 1935 624.876
++w_data 1936 625.308
++w_data 1937 625.452
++w_data 1938 625.596
++w_data 1939 625.788
++w_data 193 295.452
++w_data 1940 625.932
+ w_data 1941 626.124
+ w_data 1942 626.268
+-w_data 1943 626.412
+-w_data 1944 626.556
+-w_data 1945 626.700
+-w_data 1946 626.892
+-w_data 1947 627.468
+-w_data 1948 627.612
+-w_data 1949 627.756
+-w_data 194 295.644
+-w_data 1950 627.900
+-w_data 1951 628.044
+-w_data 1952 628.188
++w_data 1943 626.460
++w_data 1944 626.604
++w_data 1945 626.748
++w_data 1946 626.940
++w_data 1947 627.084
++w_data 1948 627.516
++w_data 1949 627.660
++w_data 194 295.596
++w_data 1950 627.804
++w_data 1951 627.996
++w_data 1952 628.140
+ w_data 1953 628.332
+ w_data 1954 628.476
+-w_data 1955 628.620
+-w_data 1956 628.764
+-w_data 1957 628.908
+-w_data 1958 629.052
+-w_data 1959 629.628
++w_data 1955 628.668
++w_data 1956 628.812
++w_data 1957 628.956
++w_data 1958 629.148
++w_data 1959 629.532
+ w_data 195 295.788
+-w_data 1960 629.820
+-w_data 1961 629.964
+-w_data 1962 630.108
+-w_data 1963 630.252
+-w_data 1964 630.396
++w_data 1960 629.724
++w_data 1961 629.868
++w_data 1962 630.012
++w_data 1963 630.204
++w_data 1964 630.348
+ w_data 1965 630.540
+ w_data 1966 630.684
+-w_data 1967 630.828
+-w_data 1968 630.972
+-w_data 1969 631.116
++w_data 1967 630.876
++w_data 1968 631.020
++w_data 1969 631.164
+ w_data 196 295.932
+-w_data 1970 631.260
+-w_data 1971 631.836
+-w_data 1972 631.980
+-w_data 1973 632.124
+-w_data 1974 632.268
+-w_data 1975 632.460
+-w_data 1976 632.604
++w_data 1970 631.356
++w_data 1971 631.740
++w_data 1972 631.932
++w_data 1973 632.076
++w_data 1974 632.220
++w_data 1975 632.412
++w_data 1976 632.556
+ w_data 1977 632.748
+ w_data 1978 632.892
+-w_data 1979 633.036
++w_data 1979 633.084
+ w_data 197 296.076
+-w_data 1980 633.180
+-w_data 1981 633.324
+-w_data 1982 633.468
+-w_data 1983 634.044
+-w_data 1984 634.188
+-w_data 1985 634.332
+-w_data 1986 634.476
++w_data 1980 633.228
++w_data 1981 633.372
++w_data 1982 633.564
++w_data 1983 633.948
++w_data 1984 634.140
++w_data 1985 634.284
++w_data 1986 634.428
+ w_data 1987 634.620
+ w_data 1988 634.764
+ w_data 1989 634.956
+ w_data 198 296.268
+ w_data 1990 635.100
+-w_data 1991 635.244
+-w_data 1992 635.388
+-w_data 1993 635.532
+-w_data 1994 636.108
+-w_data 1995 636.252
+-w_data 1996 636.396
+-w_data 1997 636.540
+-w_data 1998 636.684
++w_data 1991 635.292
++w_data 1992 635.436
++w_data 1993 635.580
++w_data 1994 636.012
++w_data 1995 636.156
++w_data 1996 636.348
++w_data 1997 636.492
++w_data 1998 636.636
+ w_data 1999 636.828
+ w_data 199 296.412
+-w_data 19 263.388
+-w_data 1 260.316
++w_data 19 263.292
++w_data 1 259.884
+ w_data 2000 636.972
+ w_data 2001 637.068
+-w_data 2002 637.116
++w_data 2002 637.164
+ w_data 2003 637.212
+-w_data 2004 637.260
+-w_data 2005 637.356
++w_data 2004 637.308
++w_data 2005 637.404
+ w_data 2006 637.452
+-w_data 2007 637.500
+-w_data 2008 637.596
+-w_data 2009 637.644
+-w_data 200 296.988
+-w_data 2010 637.740
+-w_data 2011 637.788
+-w_data 2012 638.316
+-w_data 2013 638.364
+-w_data 2014 638.460
+-w_data 2015 638.508
+-w_data 2016 638.604
+-w_data 2017 638.652
+-w_data 2018 638.748
+-w_data 2019 638.844
+-w_data 201 297.132
+-w_data 2020 638.892
+-w_data 2021 638.988
++w_data 2007 637.548
++w_data 2008 637.644
++w_data 2009 637.740
++w_data 200 296.604
++w_data 2010 637.788
++w_data 2011 637.884
++w_data 2012 638.220
++w_data 2013 638.268
++w_data 2014 638.364
++w_data 2015 638.460
++w_data 2016 638.556
++w_data 2017 638.604
++w_data 2018 638.700
++w_data 2019 638.796
++w_data 201 296.988
++w_data 2020 638.844
++w_data 2021 638.940
+ w_data 2022 639.036
+ w_data 2023 639.132
+ w_data 2024 639.180
+ w_data 2025 639.276
+-w_data 2026 639.324
++w_data 2026 639.372
+ w_data 2027 639.420
+-w_data 2028 639.468
+-w_data 2029 639.564
+-w_data 202 297.276
+-w_data 2030 639.612
+-w_data 2031 639.708
+-w_data 2032 639.756
+-w_data 2033 639.852
+-w_data 2034 639.948
+-w_data 2035 640.428
+-w_data 2036 640.524
+-w_data 2037 640.572
+-w_data 2038 640.668
+-w_data 2039 640.716
+-w_data 203 297.420
+-w_data 2040 640.812
+-w_data 2041 640.860
+-w_data 2042 640.956
++w_data 2028 639.516
++w_data 2029 639.612
++w_data 202 297.132
++w_data 2030 639.660
++w_data 2031 639.756
++w_data 2032 639.852
++w_data 2033 639.948
++w_data 2034 639.996
++w_data 2035 640.332
++w_data 2036 640.428
++w_data 2037 640.476
++w_data 2038 640.572
++w_data 2039 640.668
++w_data 203 297.324
++w_data 2040 640.764
++w_data 2041 640.812
++w_data 2042 640.908
+ w_data 2043 641.004
+-w_data 2044 641.100
++w_data 2044 641.052
+ w_data 2045 641.148
+ w_data 2046 641.244
+ w_data 2047 641.340
+-w_data 204 297.564
+-w_data 205 297.708
+-w_data 206 297.852
+-w_data 207 297.996
++w_data 204 297.468
++w_data 205 297.660
++w_data 206 297.804
++w_data 207 297.948
+ w_data 208 298.140
+ w_data 209 298.284
+-w_data 20 263.532
+-w_data 210 298.428
+-w_data 211 298.572
+-w_data 212 299.196
+-w_data 213 299.340
+-w_data 214 299.484
+-w_data 215 299.628
+-w_data 216 299.772
+-w_data 217 299.916
+-w_data 218 300.060
+-w_data 219 300.204
+-w_data 21 263.676
++w_data 20 263.484
++w_data 210 298.476
++w_data 211 298.620
++w_data 212 299.052
++w_data 213 299.196
++w_data 214 299.340
++w_data 215 299.532
++w_data 216 299.676
++w_data 217 299.868
++w_data 218 300.012
++w_data 219 300.156
++w_data 21 263.628
+ w_data 220 300.348
+ w_data 221 300.492
+-w_data 222 300.636
+-w_data 223 300.780
+-w_data 224 301.356
+-w_data 225 301.500
+-w_data 226 301.644
+-w_data 227 301.836
+-w_data 228 301.980
+-w_data 229 302.124
++w_data 222 300.684
++w_data 223 300.828
++w_data 224 301.260
++w_data 225 301.404
++w_data 226 301.548
++w_data 227 301.740
++w_data 228 301.884
++w_data 229 302.076
+ w_data 22 263.820
+-w_data 230 302.268
+-w_data 231 302.412
++w_data 230 302.220
++w_data 231 302.364
+ w_data 232 302.556
+ w_data 233 302.700
+-w_data 234 302.844
+-w_data 235 302.988
+-w_data 236 303.564
+-w_data 237 303.708
+-w_data 238 303.852
+-w_data 239 303.996
++w_data 234 302.892
++w_data 235 303.036
++w_data 236 303.468
++w_data 237 303.612
++w_data 238 303.756
++w_data 239 303.948
+ w_data 23 263.964
+-w_data 240 304.140
+-w_data 241 304.332
+-w_data 242 304.476
+-w_data 243 304.620
++w_data 240 304.092
++w_data 241 304.284
++w_data 242 304.428
++w_data 243 304.572
+ w_data 244 304.764
+ w_data 245 304.908
+-w_data 246 305.052
+-w_data 247 305.628
+-w_data 248 305.772
+-w_data 249 305.916
++w_data 246 305.100
++w_data 247 305.244
++w_data 248 305.676
++w_data 249 305.820
+ w_data 24 264.108
+-w_data 250 306.060
+-w_data 251 306.204
+-w_data 252 306.348
++w_data 250 305.964
++w_data 251 306.156
++w_data 252 306.300
+ w_data 253 306.492
+ w_data 254 306.636
+-w_data 255 306.828
++w_data 255 306.780
+ w_data 256 306.972
+ w_data 257 307.116
+-w_data 258 307.260
+-w_data 259 307.836
+-w_data 25 264.684
+-w_data 260 307.980
+-w_data 261 308.124
+-w_data 262 308.268
+-w_data 263 308.412
+-w_data 264 308.556
++w_data 258 307.308
++w_data 259 307.692
++w_data 25 264.540
++w_data 260 307.884
++w_data 261 308.028
++w_data 262 308.172
++w_data 263 308.364
++w_data 264 308.508
+ w_data 265 308.700
+ w_data 266 308.844
+ w_data 267 308.988
+-w_data 268 309.132
++w_data 268 309.180
+ w_data 269 309.324
+-w_data 26 264.828
+-w_data 270 309.468
+-w_data 271 310.044
+-w_data 272 310.188
+-w_data 273 310.332
+-w_data 274 310.476
+-w_data 275 310.620
+-w_data 276 310.764
++w_data 26 264.684
++w_data 270 309.516
++w_data 271 309.900
++w_data 272 310.044
++w_data 273 310.236
++w_data 274 310.380
++w_data 275 310.572
++w_data 276 310.716
+ w_data 277 310.908
+ w_data 278 311.052
+ w_data 279 311.196
+-w_data 27 264.972
+-w_data 280 311.340
+-w_data 281 311.484
+-w_data 282 311.628
+-w_data 283 312.252
+-w_data 284 312.396
+-w_data 285 312.540
+-w_data 286 312.684
+-w_data 287 312.828
+-w_data 288 312.972
++w_data 27 264.876
++w_data 280 311.388
++w_data 281 311.532
++w_data 282 311.724
++w_data 283 312.108
++w_data 284 312.252
++w_data 285 312.444
++w_data 286 312.588
++w_data 287 312.780
++w_data 288 312.924
+ w_data 289 313.116
+-w_data 28 265.116
++w_data 28 265.020
+ w_data 290 313.260
+ w_data 291 313.404
+-w_data 292 313.548
+-w_data 293 313.692
+-w_data 294 314.268
+-w_data 295 314.412
+-w_data 296 314.556
+-w_data 297 314.748
+-w_data 298 314.892
+-w_data 299 315.036
+-w_data 29 265.308
+-w_data 2 260.460
+-w_data 300 315.180
++w_data 292 313.596
++w_data 293 313.740
++w_data 294 314.172
++w_data 295 314.316
++w_data 296 314.460
++w_data 297 314.652
++w_data 298 314.796
++w_data 299 314.988
++w_data 29 265.212
++w_data 2 260.268
++w_data 300 315.132
+ w_data 301 315.324
+ w_data 302 315.468
+ w_data 303 315.612
+-w_data 304 315.756
+-w_data 305 315.900
+-w_data 306 316.476
+-w_data 307 316.620
+-w_data 308 316.764
+-w_data 309 316.908
+-w_data 30 265.452
+-w_data 310 317.052
+-w_data 311 317.244
+-w_data 312 317.388
++w_data 304 315.804
++w_data 305 315.948
++w_data 306 316.380
++w_data 307 316.524
++w_data 308 316.668
++w_data 309 316.860
++w_data 30 265.356
++w_data 310 317.004
++w_data 311 317.196
++w_data 312 317.340
+ w_data 313 317.532
+ w_data 314 317.676
+ w_data 315 317.820
+-w_data 316 317.964
+-w_data 317 318.108
+-w_data 318 318.684
+-w_data 319 318.828
+-w_data 31 265.596
+-w_data 320 318.972
+-w_data 321 319.116
+-w_data 322 319.260
++w_data 316 318.012
++w_data 317 318.156
++w_data 318 318.588
++w_data 319 318.732
++w_data 31 265.500
++w_data 320 318.876
++w_data 321 319.068
++w_data 322 319.212
+ w_data 323 319.404
+ w_data 324 319.548
+ w_data 325 319.740
+ w_data 326 319.884
+ w_data 327 320.028
+-w_data 328 320.172
+-w_data 329 320.748
+-w_data 32 265.740
+-w_data 330 320.892
+-w_data 331 321.036
+-w_data 332 321.180
+-w_data 333 321.324
+-w_data 334 321.468
++w_data 328 320.220
++w_data 329 320.364
++w_data 32 265.692
++w_data 330 320.796
++w_data 331 320.940
++w_data 332 321.084
++w_data 333 321.276
++w_data 334 321.420
+ w_data 335 321.612
+ w_data 336 321.756
+ w_data 337 321.900
+-w_data 338 322.044
+-w_data 339 322.188
+-w_data 33 265.884
+-w_data 340 322.380
+-w_data 341 322.956
+-w_data 342 323.100
+-w_data 343 323.244
+-w_data 344 323.388
+-w_data 345 323.532
+-w_data 346 323.676
++w_data 338 322.092
++w_data 339 322.236
++w_data 33 265.836
++w_data 340 322.428
++w_data 341 322.812
++w_data 342 323.004
++w_data 343 323.148
++w_data 344 323.292
++w_data 345 323.484
++w_data 346 323.628
+ w_data 347 323.820
+ w_data 348 323.964
+ w_data 349 324.108
+ w_data 34 266.028
+-w_data 350 324.252
+-w_data 351 324.396
+-w_data 352 324.540
+-w_data 353 325.116
+-w_data 354 325.308
+-w_data 355 325.452
+-w_data 356 325.596
+-w_data 357 325.740
+-w_data 358 325.884
++w_data 350 324.300
++w_data 351 324.444
++w_data 352 324.636
++w_data 353 325.020
++w_data 354 325.212
++w_data 355 325.356
++w_data 356 325.500
++w_data 357 325.692
++w_data 358 325.836
+ w_data 359 326.028
+ w_data 35 266.172
+ w_data 360 326.172
+ w_data 361 326.316
+-w_data 362 326.460
+-w_data 363 326.604
+-w_data 364 326.748
+-w_data 365 327.324
+-w_data 366 327.468
+-w_data 367 327.612
+-w_data 368 327.804
+-w_data 369 327.948
+-w_data 36 266.748
+-w_data 370 328.092
++w_data 362 326.508
++w_data 363 326.652
++w_data 364 326.844
++w_data 365 327.228
++w_data 366 327.420
++w_data 367 327.564
++w_data 368 327.708
++w_data 369 327.900
++w_data 36 266.316
++w_data 370 328.044
+ w_data 371 328.236
+ w_data 372 328.380
+ w_data 373 328.524
+-w_data 374 328.668
+-w_data 375 328.812
+-w_data 376 329.388
+-w_data 377 329.532
+-w_data 378 329.676
+-w_data 379 329.820
+-w_data 37 266.892
+-w_data 380 329.964
++w_data 374 328.716
++w_data 375 328.860
++w_data 376 329.292
++w_data 377 329.436
++w_data 378 329.628
++w_data 379 329.772
++w_data 37 266.748
++w_data 380 329.916
+ w_data 381 330.108
+-w_data 382 330.300
++w_data 382 330.252
+ w_data 383 330.444
+ w_data 384 330.588
+ w_data 385 330.732
+-w_data 386 330.876
+-w_data 387 331.020
+-w_data 388 331.596
+-w_data 389 331.740
+-w_data 38 267.036
+-w_data 390 331.884
+-w_data 391 332.028
+-w_data 392 332.172
++w_data 386 330.924
++w_data 387 331.068
++w_data 388 331.500
++w_data 389 331.644
++w_data 38 266.892
++w_data 390 331.836
++w_data 391 331.980
++w_data 392 332.124
+ w_data 393 332.316
+ w_data 394 332.460
+-w_data 395 332.604
++w_data 395 332.652
+ w_data 396 332.796
+ w_data 397 332.940
+-w_data 398 333.084
+-w_data 399 333.228
+-w_data 39 267.180
+-w_data 3 260.604
+-w_data 400 333.804
+-w_data 401 333.948
+-w_data 402 334.092
+-w_data 403 334.236
+-w_data 404 334.380
++w_data 398 333.132
++w_data 399 333.276
++w_data 39 267.084
++w_data 3 260.460
++w_data 400 333.708
++w_data 401 333.852
++w_data 402 333.996
++w_data 403 334.188
++w_data 404 334.332
+ w_data 405 334.524
+ w_data 406 334.668
+-w_data 407 334.812
+-w_data 408 334.956
+-w_data 409 335.100
+-w_data 40 267.324
+-w_data 410 335.292
+-w_data 411 335.868
+-w_data 412 336.012
+-w_data 413 336.156
+-w_data 414 336.300
+-w_data 415 336.444
+-w_data 416 336.588
++w_data 407 334.860
++w_data 408 335.004
++w_data 409 335.148
++w_data 40 267.228
++w_data 410 335.340
++w_data 411 335.484
++w_data 412 335.916
++w_data 413 336.060
++w_data 414 336.204
++w_data 415 336.396
++w_data 416 336.540
+ w_data 417 336.732
+ w_data 418 336.876
+-w_data 419 337.020
+-w_data 41 267.468
+-w_data 420 337.164
+-w_data 421 337.308
+-w_data 422 337.452
+-w_data 423 338.028
+-w_data 424 338.220
+-w_data 425 338.364
+-w_data 426 338.508
+-w_data 427 338.652
+-w_data 428 338.796
++w_data 419 337.068
++w_data 41 267.420
++w_data 420 337.212
++w_data 421 337.356
++w_data 422 337.548
++w_data 423 337.932
++w_data 424 338.124
++w_data 425 338.268
++w_data 426 338.412
++w_data 427 338.604
++w_data 428 338.748
+ w_data 429 338.940
+-w_data 42 267.612
++w_data 42 267.564
+ w_data 430 339.084
+-w_data 431 339.228
+-w_data 432 339.372
+-w_data 433 339.516
+-w_data 434 339.660
+-w_data 435 340.236
+-w_data 436 340.380
+-w_data 437 340.524
+-w_data 438 340.668
+-w_data 439 340.860
+-w_data 43 267.804
+-w_data 440 341.004
++w_data 431 339.276
++w_data 432 339.420
++w_data 433 339.564
++w_data 434 339.756
++w_data 435 340.140
++w_data 436 340.332
++w_data 437 340.476
++w_data 438 340.620
++w_data 439 340.812
++w_data 43 267.708
++w_data 440 340.956
+ w_data 441 341.148
+ w_data 442 341.292
+-w_data 443 341.436
+-w_data 444 341.580
+-w_data 445 341.724
+-w_data 446 341.868
+-w_data 447 342.444
+-w_data 448 342.588
+-w_data 449 342.732
+-w_data 44 267.948
+-w_data 450 342.876
++w_data 443 341.484
++w_data 444 341.628
++w_data 445 341.772
++w_data 446 341.964
++w_data 447 342.348
++w_data 448 342.540
++w_data 449 342.684
++w_data 44 267.900
++w_data 450 342.828
+ w_data 451 343.020
+ w_data 452 343.164
+ w_data 453 343.356
+ w_data 454 343.500
+-w_data 455 343.644
+-w_data 456 343.788
+-w_data 457 343.932
+-w_data 458 344.508
+-w_data 459 344.652
+-w_data 45 268.092
+-w_data 460 344.796
+-w_data 461 344.940
+-w_data 462 345.084
++w_data 455 343.692
++w_data 456 343.836
++w_data 457 343.980
++w_data 458 344.412
++w_data 459 344.556
++w_data 45 268.044
++w_data 460 344.748
++w_data 461 344.892
++w_data 462 345.036
+ w_data 463 345.228
+ w_data 464 345.372
+ w_data 465 345.468
+-w_data 466 345.516
++w_data 466 345.564
+ w_data 467 345.612
+-w_data 468 345.660
+-w_data 469 345.756
++w_data 468 345.708
++w_data 469 345.804
+ w_data 46 268.236
+ w_data 470 345.852
+-w_data 471 345.900
+-w_data 472 345.996
+-w_data 473 346.044
+-w_data 474 346.140
+-w_data 475 346.188
+-w_data 476 346.716
+-w_data 477 346.764
+-w_data 478 346.860
+-w_data 479 346.908
++w_data 471 345.948
++w_data 472 346.044
++w_data 473 346.140
++w_data 474 346.188
++w_data 475 346.284
++w_data 476 346.620
++w_data 477 346.668
++w_data 478 346.764
++w_data 479 346.860
+ w_data 47 268.380
+-w_data 480 347.004
+-w_data 481 347.052
+-w_data 482 347.148
+-w_data 483 347.244
+-w_data 484 347.292
+-w_data 485 347.388
++w_data 480 346.956
++w_data 481 347.004
++w_data 482 347.100
++w_data 483 347.196
++w_data 484 347.244
++w_data 485 347.340
+ w_data 486 347.436
+ w_data 487 347.532
+ w_data 488 347.580
+ w_data 489 347.676
+-w_data 48 268.956
+-w_data 490 347.724
++w_data 48 268.524
++w_data 490 347.772
+ w_data 491 347.820
+-w_data 492 347.868
+-w_data 493 347.964
+-w_data 494 348.012
+-w_data 495 348.108
+-w_data 496 348.156
+-w_data 497 348.252
+-w_data 498 348.348
+-w_data 499 348.828
+-w_data 49 269.100
+-w_data 4 260.748
+-w_data 500 348.924
+-w_data 501 348.972
+-w_data 502 349.068
+-w_data 503 349.116
+-w_data 504 349.212
+-w_data 505 349.260
+-w_data 506 349.356
++w_data 492 347.916
++w_data 493 348.012
++w_data 494 348.060
++w_data 495 348.156
++w_data 496 348.252
++w_data 497 348.348
++w_data 498 348.396
++w_data 499 348.732
++w_data 49 268.956
++w_data 4 260.604
++w_data 500 348.828
++w_data 501 348.876
++w_data 502 348.972
++w_data 503 349.068
++w_data 504 349.164
++w_data 505 349.212
++w_data 506 349.308
+ w_data 507 349.404
+-w_data 508 349.500
++w_data 508 349.452
+ w_data 509 349.548
+-w_data 50 269.244
++w_data 50 269.100
+ w_data 510 349.644
+ w_data 511 349.740
+ w_data 512 356.940
+-w_data 513 357.516
+-w_data 514 357.660
+-w_data 515 357.804
+-w_data 516 357.948
+-w_data 517 358.092
+-w_data 518 358.236
+-w_data 519 358.380
+-w_data 51 269.388
+-w_data 520 358.524
+-w_data 521 358.668
++w_data 513 357.084
++w_data 514 357.468
++w_data 515 357.660
++w_data 516 357.804
++w_data 517 357.996
++w_data 518 358.140
++w_data 519 358.284
++w_data 51 269.292
++w_data 520 358.476
++w_data 521 358.620
+ w_data 522 358.812
+ w_data 523 358.956
+ w_data 524 359.100
+-w_data 525 359.676
+-w_data 526 359.820
+-w_data 527 360.012
+-w_data 528 360.156
+-w_data 529 360.300
+-w_data 52 269.532
+-w_data 530 360.444
+-w_data 531 360.588
+-w_data 532 360.732
+-w_data 533 360.876
++w_data 525 359.532
++w_data 526 359.676
++w_data 527 359.868
++w_data 528 360.012
++w_data 529 360.204
++w_data 52 269.436
++w_data 530 360.348
++w_data 531 360.492
++w_data 532 360.684
++w_data 533 360.828
+ w_data 534 361.020
+ w_data 535 361.164
+ w_data 536 361.308
+-w_data 537 361.884
+-w_data 538 362.028
+-w_data 539 362.172
+-w_data 53 269.676
+-w_data 540 362.316
+-w_data 541 362.508
+-w_data 542 362.652
+-w_data 543 362.796
+-w_data 544 362.940
+-w_data 545 363.084
++w_data 537 361.740
++w_data 538 361.884
++w_data 539 362.076
++w_data 53 269.628
++w_data 540 362.220
++w_data 541 362.412
++w_data 542 362.556
++w_data 543 362.700
++w_data 544 362.892
++w_data 545 363.036
+ w_data 546 363.228
+ w_data 547 363.372
+-w_data 548 363.948
+-w_data 549 364.092
+-w_data 54 269.820
+-w_data 550 364.236
+-w_data 551 364.380
+-w_data 552 364.524
+-w_data 553 364.668
+-w_data 554 364.812
+-w_data 555 365.004
+-w_data 556 365.148
+-w_data 557 365.292
++w_data 548 363.516
++w_data 549 363.948
++w_data 54 269.772
++w_data 550 364.092
++w_data 551 364.284
++w_data 552 364.428
++w_data 553 364.620
++w_data 554 364.764
++w_data 555 364.908
++w_data 556 365.100
++w_data 557 365.244
+ w_data 558 365.436
+ w_data 559 365.580
+-w_data 55 269.964
+-w_data 560 366.156
+-w_data 561 366.300
+-w_data 562 366.444
+-w_data 563 366.588
+-w_data 564 366.732
+-w_data 565 366.876
+-w_data 566 367.020
+-w_data 567 367.164
++w_data 55 269.916
++w_data 560 365.724
++w_data 561 366.156
++w_data 562 366.300
++w_data 563 366.492
++w_data 564 366.636
++w_data 565 366.828
++w_data 566 366.972
++w_data 567 367.116
+ w_data 568 367.308
+-w_data 569 367.500
++w_data 569 367.452
+ w_data 56 270.108
+ w_data 570 367.644
+ w_data 571 367.788
+-w_data 572 368.364
+-w_data 573 368.508
+-w_data 574 368.652
+-w_data 575 368.796
+-w_data 576 368.940
+-w_data 577 369.084
+-w_data 578 369.228
+-w_data 579 369.372
+-w_data 57 270.300
++w_data 572 368.172
++w_data 573 368.364
++w_data 574 368.508
++w_data 575 368.700
++w_data 576 368.844
++w_data 577 369.036
++w_data 578 369.180
++w_data 579 369.324
++w_data 57 270.252
+ w_data 580 369.516
+ w_data 581 369.660
+-w_data 582 369.804
+-w_data 583 370.428
+-w_data 584 370.572
+-w_data 585 370.716
+-w_data 586 370.860
+-w_data 587 371.004
+-w_data 588 371.148
+-w_data 589 371.292
++w_data 582 369.852
++w_data 583 369.996
++w_data 584 370.380
++w_data 585 370.572
++w_data 586 370.716
++w_data 587 370.908
++w_data 588 371.052
++w_data 589 371.196
+ w_data 58 270.444
+-w_data 590 371.436
+-w_data 591 371.580
++w_data 590 371.388
++w_data 591 371.532
+ w_data 592 371.724
+ w_data 593 371.868
+-w_data 594 372.012
+-w_data 595 372.588
+-w_data 596 372.732
+-w_data 597 372.924
+-w_data 598 373.068
+-w_data 599 373.212
++w_data 594 372.060
++w_data 595 372.204
++w_data 596 372.588
++w_data 597 372.780
++w_data 598 372.924
++w_data 599 373.116
+ w_data 59 270.588
+-w_data 5 260.892
+-w_data 600 373.356
+-w_data 601 373.500
+-w_data 602 373.644
+-w_data 603 373.788
++w_data 5 260.796
++w_data 600 373.260
++w_data 601 373.404
++w_data 602 373.596
++w_data 603 373.740
+ w_data 604 373.932
+ w_data 605 374.076
+-w_data 606 374.220
+-w_data 607 374.796
+-w_data 608 374.940
+-w_data 609 375.084
+-w_data 60 271.164
+-w_data 610 375.228
+-w_data 611 375.420
+-w_data 612 375.564
+-w_data 613 375.708
+-w_data 614 375.852
+-w_data 615 375.996
++w_data 606 374.268
++w_data 607 374.652
++w_data 608 374.796
++w_data 609 374.988
++w_data 60 270.972
++w_data 610 375.132
++w_data 611 375.324
++w_data 612 375.468
++w_data 613 375.612
++w_data 614 375.804
++w_data 615 375.948
+ w_data 616 376.140
+ w_data 617 376.284
+-w_data 618 376.428
+-w_data 619 377.004
+-w_data 61 271.308
+-w_data 620 377.148
+-w_data 621 377.292
+-w_data 622 377.436
+-w_data 623 377.580
+-w_data 624 377.724
+-w_data 625 377.868
+-w_data 626 378.060
+-w_data 627 378.204
++w_data 618 376.476
++w_data 619 376.860
++w_data 61 271.164
++w_data 620 377.004
++w_data 621 377.196
++w_data 622 377.340
++w_data 623 377.532
++w_data 624 377.676
++w_data 625 377.820
++w_data 626 378.012
++w_data 627 378.156
+ w_data 628 378.348
+ w_data 629 378.492
+-w_data 62 271.452
+-w_data 630 379.068
+-w_data 631 379.212
+-w_data 632 379.356
+-w_data 633 379.500
+-w_data 634 379.644
+-w_data 635 379.788
+-w_data 636 379.932
+-w_data 637 380.076
++w_data 62 271.308
++w_data 630 378.684
++w_data 631 379.068
++w_data 632 379.212
++w_data 633 379.404
++w_data 634 379.548
++w_data 635 379.740
++w_data 636 379.884
++w_data 637 380.028
+ w_data 638 380.220
+ w_data 639 380.364
+-w_data 63 271.596
++w_data 63 271.500
+ w_data 640 380.556
+ w_data 641 380.700
+-w_data 642 381.276
+-w_data 643 381.420
+-w_data 644 381.564
+-w_data 645 381.708
+-w_data 646 381.852
+-w_data 647 381.996
+-w_data 648 382.140
+-w_data 649 382.284
+-w_data 64 271.740
++w_data 642 381.132
++w_data 643 381.276
++w_data 644 381.420
++w_data 645 381.612
++w_data 646 381.756
++w_data 647 381.948
++w_data 648 382.092
++w_data 649 382.236
++w_data 64 271.644
+ w_data 650 382.428
+ w_data 651 382.572
+-w_data 652 382.716
+-w_data 653 382.860
+-w_data 654 383.484
+-w_data 655 383.628
+-w_data 656 383.772
+-w_data 657 383.916
+-w_data 658 384.060
+-w_data 659 384.204
+-w_data 65 271.884
+-w_data 660 384.348
+-w_data 661 384.492
++w_data 652 382.764
++w_data 653 382.908
++w_data 654 383.292
++w_data 655 383.484
++w_data 656 383.628
++w_data 657 383.820
++w_data 658 383.964
++w_data 659 384.156
++w_data 65 271.836
++w_data 660 384.300
++w_data 661 384.444
+ w_data 662 384.636
+ w_data 663 384.780
+-w_data 664 384.924
+-w_data 665 385.068
+-w_data 666 385.644
+-w_data 667 385.788
+-w_data 668 385.980
+-w_data 669 386.124
+-w_data 66 272.028
+-w_data 670 386.268
+-w_data 671 386.412
+-w_data 672 386.556
+-w_data 673 386.700
++w_data 664 384.972
++w_data 665 385.116
++w_data 666 385.500
++w_data 667 385.692
++w_data 668 385.836
++w_data 669 386.028
++w_data 66 271.980
++w_data 670 386.172
++w_data 671 386.364
++w_data 672 386.508
++w_data 673 386.652
+ w_data 674 386.844
+ w_data 675 386.988
+-w_data 676 387.132
+-w_data 677 387.708
+-w_data 678 387.852
+-w_data 679 387.996
+-w_data 67 272.172
+-w_data 680 388.140
+-w_data 681 388.284
+-w_data 682 388.476
+-w_data 683 388.620
+-w_data 684 388.764
+-w_data 685 388.908
++w_data 676 387.180
++w_data 677 387.324
++w_data 678 387.708
++w_data 679 387.900
++w_data 67 272.124
++w_data 680 388.044
++w_data 681 388.236
++w_data 682 388.380
++w_data 683 388.572
++w_data 684 388.716
++w_data 685 388.860
+ w_data 686 389.052
+ w_data 687 389.196
+-w_data 688 389.340
+-w_data 689 389.916
++w_data 688 389.388
++w_data 689 389.772
+ w_data 68 272.316
+-w_data 690 390.060
+-w_data 691 390.204
+-w_data 692 390.348
+-w_data 693 390.492
+-w_data 694 390.636
++w_data 690 389.916
++w_data 691 390.108
++w_data 692 390.252
++w_data 693 390.444
++w_data 694 390.588
+ w_data 695 390.780
+-w_data 696 390.972
+-w_data 697 391.116
++w_data 696 390.924
++w_data 697 391.068
+ w_data 698 391.260
+ w_data 699 391.404
+ w_data 69 272.460
+-w_data 6 261.036
+-w_data 700 391.548
+-w_data 701 392.124
+-w_data 702 392.268
+-w_data 703 392.412
+-w_data 704 392.556
+-w_data 705 392.700
+-w_data 706 392.844
++w_data 6 260.940
++w_data 700 391.596
++w_data 701 391.980
++w_data 702 392.124
++w_data 703 392.316
++w_data 704 392.460
++w_data 705 392.652
++w_data 706 392.796
+ w_data 707 392.988
+ w_data 708 393.132
+ w_data 709 393.276
+-w_data 70 272.604
++w_data 70 272.652
+ w_data 710 393.468
+ w_data 711 393.612
+-w_data 712 394.188
+-w_data 713 394.332
+-w_data 714 394.476
+-w_data 715 394.620
+-w_data 716 394.764
+-w_data 717 394.908
+-w_data 718 395.052
+-w_data 719 395.196
+-w_data 71 273.228
++w_data 712 393.804
++w_data 713 394.188
++w_data 714 394.332
++w_data 715 394.524
++w_data 716 394.668
++w_data 717 394.860
++w_data 718 395.004
++w_data 719 395.148
++w_data 71 272.796
+ w_data 720 395.340
+ w_data 721 395.484
+-w_data 722 395.628
+-w_data 723 395.772
+-w_data 724 396.396
+-w_data 725 396.540
+-w_data 726 396.684
+-w_data 727 396.828
+-w_data 728 396.972
+-w_data 729 397.116
+-w_data 72 273.372
+-w_data 730 397.260
+-w_data 731 397.404
++w_data 722 395.676
++w_data 723 395.820
++w_data 724 396.252
++w_data 725 396.396
++w_data 726 396.540
++w_data 727 396.732
++w_data 728 396.876
++w_data 729 397.068
++w_data 72 273.180
++w_data 730 397.212
++w_data 731 397.356
+ w_data 732 397.548
+ w_data 733 397.692
+-w_data 734 397.836
+-w_data 735 397.980
+-w_data 736 398.556
+-w_data 737 398.700
+-w_data 738 398.844
+-w_data 739 399.036
+-w_data 73 273.516
+-w_data 740 399.180
+-w_data 741 399.324
+-w_data 742 399.468
+-w_data 743 399.612
++w_data 734 397.884
++w_data 735 398.028
++w_data 736 398.460
++w_data 737 398.604
++w_data 738 398.748
++w_data 739 398.940
++w_data 73 273.372
++w_data 740 399.084
++w_data 741 399.276
++w_data 742 399.420
++w_data 743 399.564
+ w_data 744 399.756
+ w_data 745 399.900
+-w_data 746 400.044
+-w_data 747 400.188
+-w_data 748 400.764
+-w_data 749 400.908
+-w_data 74 273.660
+-w_data 750 401.052
+-w_data 751 401.196
+-w_data 752 401.340
+-w_data 753 401.532
+-w_data 754 401.676
+-w_data 755 401.820
++w_data 746 400.092
++w_data 747 400.236
++w_data 748 400.668
++w_data 749 400.812
++w_data 74 273.516
++w_data 750 400.956
++w_data 751 401.148
++w_data 752 401.292
++w_data 753 401.484
++w_data 754 401.628
++w_data 755 401.772
+ w_data 756 401.964
+ w_data 757 402.108
+-w_data 758 402.252
+-w_data 759 402.828
+-w_data 75 273.804
+-w_data 760 402.972
+-w_data 761 403.116
+-w_data 762 403.260
+-w_data 763 403.404
+-w_data 764 403.548
++w_data 758 402.300
++w_data 759 402.444
++w_data 75 273.708
++w_data 760 402.876
++w_data 761 403.020
++w_data 762 403.164
++w_data 763 403.356
++w_data 764 403.500
+ w_data 765 403.692
+ w_data 766 403.836
+-w_data 767 404.028
++w_data 767 403.980
+ w_data 768 404.172
+ w_data 769 404.316
+-w_data 76 273.948
+-w_data 770 404.460
+-w_data 771 405.036
+-w_data 772 405.180
+-w_data 773 405.324
+-w_data 774 405.468
+-w_data 775 405.612
+-w_data 776 405.756
++w_data 76 273.852
++w_data 770 404.508
++w_data 771 404.892
++w_data 772 405.084
++w_data 773 405.228
++w_data 774 405.372
++w_data 775 405.564
++w_data 776 405.708
+ w_data 777 405.900
+ w_data 778 406.044
+ w_data 779 406.188
+-w_data 77 274.092
+-w_data 780 406.332
++w_data 77 273.996
++w_data 780 406.380
+ w_data 781 406.524
+-w_data 782 406.668
+-w_data 783 407.244
+-w_data 784 407.388
+-w_data 785 407.532
+-w_data 786 407.676
+-w_data 787 407.820
+-w_data 788 407.964
++w_data 782 406.716
++w_data 783 407.100
++w_data 784 407.244
++w_data 785 407.436
++w_data 786 407.580
++w_data 787 407.772
++w_data 788 407.916
+ w_data 789 408.108
+-w_data 78 274.236
++w_data 78 274.188
+ w_data 790 408.252
+ w_data 791 408.396
+-w_data 792 408.540
+-w_data 793 408.684
+-w_data 794 408.828
+-w_data 795 409.452
+-w_data 796 409.596
+-w_data 797 409.740
+-w_data 798 409.884
+-w_data 799 410.028
+-w_data 79 274.380
+-w_data 7 261.180
+-w_data 800 410.172
++w_data 792 408.588
++w_data 793 408.732
++w_data 794 408.924
++w_data 795 409.308
++w_data 796 409.452
++w_data 797 409.644
++w_data 798 409.788
++w_data 799 409.980
++w_data 79 274.332
++w_data 7 261.084
++w_data 800 410.124
+ w_data 801 410.316
+ w_data 802 410.460
+ w_data 803 410.604
+-w_data 804 410.748
+-w_data 805 410.892
+-w_data 806 411.468
+-w_data 807 411.612
+-w_data 808 411.756
+-w_data 809 411.948
++w_data 804 410.796
++w_data 805 410.940
++w_data 806 411.372
++w_data 807 411.516
++w_data 808 411.660
++w_data 809 411.852
+ w_data 80 274.524
+-w_data 810 412.092
+-w_data 811 412.236
+-w_data 812 412.380
++w_data 810 411.996
++w_data 811 412.188
++w_data 812 412.332
+ w_data 813 412.524
+ w_data 814 412.668
+ w_data 815 412.812
+-w_data 816 412.956
+-w_data 817 413.100
+-w_data 818 413.676
+-w_data 819 413.820
++w_data 816 413.004
++w_data 817 413.148
++w_data 818 413.580
++w_data 819 413.724
+ w_data 81 274.668
+-w_data 820 413.964
+-w_data 821 414.108
+-w_data 822 414.252
+-w_data 823 414.444
+-w_data 824 414.588
++w_data 820 413.868
++w_data 821 414.060
++w_data 822 414.204
++w_data 823 414.396
++w_data 824 414.540
+ w_data 825 414.732
+ w_data 826 414.876
+ w_data 827 415.020
+-w_data 828 415.164
+-w_data 829 415.308
+-w_data 82 274.812
+-w_data 830 415.884
+-w_data 831 416.028
+-w_data 832 416.172
+-w_data 833 416.316
+-w_data 834 416.460
++w_data 828 415.212
++w_data 829 415.356
++w_data 82 274.860
++w_data 830 415.788
++w_data 831 415.932
++w_data 832 416.076
++w_data 833 416.268
++w_data 834 416.412
+ w_data 835 416.604
+ w_data 836 416.748
+ w_data 837 416.940
+ w_data 838 417.084
+ w_data 839 417.228
+-w_data 83 275.388
+-w_data 840 417.372
+-w_data 841 417.948
+-w_data 842 418.092
+-w_data 843 418.236
+-w_data 844 418.380
+-w_data 845 418.524
+-w_data 846 418.668
++w_data 83 275.004
++w_data 840 417.420
++w_data 841 417.564
++w_data 842 417.996
++w_data 843 418.140
++w_data 844 418.284
++w_data 845 418.476
++w_data 846 418.620
+ w_data 847 418.812
+ w_data 848 418.956
+ w_data 849 419.100
+-w_data 84 275.532
+-w_data 850 419.244
+-w_data 851 419.388
+-w_data 852 419.580
+-w_data 853 420.156
+-w_data 854 420.300
+-w_data 855 420.444
+-w_data 856 420.588
+-w_data 857 420.732
+-w_data 858 420.876
++w_data 84 275.388
++w_data 850 419.292
++w_data 851 419.436
++w_data 852 419.628
++w_data 853 420.012
++w_data 854 420.204
++w_data 855 420.348
++w_data 856 420.492
++w_data 857 420.684
++w_data 858 420.828
+ w_data 859 421.020
+-w_data 85 275.724
++w_data 85 275.580
+ w_data 860 421.164
+ w_data 861 421.308
+-w_data 862 421.452
+-w_data 863 421.596
+-w_data 864 421.740
+-w_data 865 422.316
+-w_data 866 422.508
+-w_data 867 422.652
+-w_data 868 422.796
+-w_data 869 422.940
+-w_data 86 275.868
+-w_data 870 423.084
++w_data 862 421.500
++w_data 863 421.644
++w_data 864 421.836
++w_data 865 422.220
++w_data 866 422.412
++w_data 867 422.556
++w_data 868 422.700
++w_data 869 422.892
++w_data 86 275.724
++w_data 870 423.036
+ w_data 871 423.228
+ w_data 872 423.372
+ w_data 873 423.516
+-w_data 874 423.660
+-w_data 875 423.804
+-w_data 876 423.948
+-w_data 877 424.524
+-w_data 878 424.668
+-w_data 879 424.812
+-w_data 87 276.012
+-w_data 880 425.004
+-w_data 881 425.148
+-w_data 882 425.292
++w_data 874 423.708
++w_data 875 423.852
++w_data 876 424.044
++w_data 877 424.428
++w_data 878 424.620
++w_data 879 424.764
++w_data 87 275.916
++w_data 880 424.908
++w_data 881 425.100
++w_data 882 425.244
+ w_data 883 425.436
+ w_data 884 425.580
+ w_data 885 425.724
+-w_data 886 425.868
+-w_data 887 426.012
+-w_data 888 426.588
+-w_data 889 426.732
+-w_data 88 276.156
+-w_data 890 426.876
+-w_data 891 427.020
+-w_data 892 427.164
++w_data 886 425.916
++w_data 887 426.060
++w_data 888 426.492
++w_data 889 426.636
++w_data 88 276.060
++w_data 890 426.828
++w_data 891 426.972
++w_data 892 427.116
+ w_data 893 427.308
+-w_data 894 427.500
++w_data 894 427.452
+ w_data 895 427.644
+ w_data 896 427.788
+ w_data 897 427.932
+-w_data 898 428.076
+-w_data 899 428.220
+-w_data 89 276.300
+-w_data 8 261.324
+-w_data 900 428.796
+-w_data 901 428.940
+-w_data 902 429.084
+-w_data 903 429.228
+-w_data 904 429.372
++w_data 898 428.124
++w_data 899 428.268
++w_data 89 276.204
++w_data 8 261.276
++w_data 900 428.700
++w_data 901 428.844
++w_data 902 429.036
++w_data 903 429.180
++w_data 904 429.324
+ w_data 905 429.516
+ w_data 906 429.660
+-w_data 907 429.804
++w_data 907 429.852
+ w_data 908 429.996
+ w_data 909 430.140
+-w_data 90 276.444
+-w_data 910 430.284
+-w_data 911 430.428
+-w_data 912 431.004
+-w_data 913 431.148
+-w_data 914 431.292
+-w_data 915 431.436
+-w_data 916 431.580
++w_data 90 276.396
++w_data 910 430.332
++w_data 911 430.476
++w_data 912 430.908
++w_data 913 431.052
++w_data 914 431.196
++w_data 915 431.388
++w_data 916 431.532
+ w_data 917 431.724
+ w_data 918 431.868
+-w_data 919 432.012
+-w_data 91 276.588
+-w_data 920 432.156
+-w_data 921 432.300
+-w_data 922 432.492
+-w_data 923 433.068
+-w_data 924 433.212
+-w_data 925 433.356
+-w_data 926 433.500
+-w_data 927 433.644
+-w_data 928 433.788
++w_data 919 432.060
++w_data 91 276.540
++w_data 920 432.204
++w_data 921 432.348
++w_data 922 432.540
++w_data 923 432.684
++w_data 924 433.116
++w_data 925 433.260
++w_data 926 433.404
++w_data 927 433.596
++w_data 928 433.740
+ w_data 929 433.932
+ w_data 92 276.732
+ w_data 930 434.076
+-w_data 931 434.220
+-w_data 932 434.364
+-w_data 933 434.508
+-w_data 934 434.652
+-w_data 935 435.228
+-w_data 936 435.420
+-w_data 937 435.564
+-w_data 938 435.708
+-w_data 939 435.852
++w_data 931 434.268
++w_data 932 434.412
++w_data 933 434.556
++w_data 934 434.748
++w_data 935 435.132
++w_data 936 435.324
++w_data 937 435.468
++w_data 938 435.612
++w_data 939 435.804
+ w_data 93 276.876
+-w_data 940 435.996
++w_data 940 435.948
+ w_data 941 436.140
+ w_data 942 436.284
+-w_data 943 436.428
+-w_data 944 436.572
+-w_data 945 436.716
+-w_data 946 436.860
+-w_data 947 437.436
+-w_data 948 437.580
+-w_data 949 437.724
+-w_data 94 277.020
+-w_data 950 437.868
+-w_data 951 438.060
+-w_data 952 438.204
++w_data 943 436.476
++w_data 944 436.620
++w_data 945 436.764
++w_data 946 436.956
++w_data 947 437.340
++w_data 948 437.532
++w_data 949 437.676
++w_data 94 277.068
++w_data 950 437.820
++w_data 951 438.012
++w_data 952 438.156
+ w_data 953 438.348
+ w_data 954 438.492
+-w_data 955 438.636
+-w_data 956 438.780
+-w_data 957 438.924
+-w_data 958 439.068
+-w_data 959 439.644
+-w_data 95 277.596
+-w_data 960 439.788
+-w_data 961 439.932
+-w_data 962 440.076
++w_data 955 438.684
++w_data 956 438.828
++w_data 957 438.972
++w_data 958 439.164
++w_data 959 439.548
++w_data 95 277.452
++w_data 960 439.740
++w_data 961 439.884
++w_data 962 440.028
+ w_data 963 440.220
+ w_data 964 440.364
+ w_data 965 440.556
+ w_data 966 440.700
+-w_data 967 440.844
+-w_data 968 440.988
+-w_data 969 441.132
+-w_data 96 277.740
+-w_data 970 441.708
+-w_data 971 441.852
+-w_data 972 441.996
+-w_data 973 442.140
+-w_data 974 442.284
++w_data 967 440.892
++w_data 968 441.036
++w_data 969 441.180
++w_data 96 277.596
++w_data 970 441.612
++w_data 971 441.756
++w_data 972 441.948
++w_data 973 442.092
++w_data 974 442.236
+ w_data 975 442.428
+ w_data 976 442.572
+ w_data 977 442.668
+-w_data 978 442.716
++w_data 978 442.764
+ w_data 979 442.812
+-w_data 97 277.884
+-w_data 980 442.860
+-w_data 981 442.956
++w_data 97 277.788
++w_data 980 442.908
++w_data 981 443.004
+ w_data 982 443.052
+-w_data 983 443.100
+-w_data 984 443.196
+-w_data 985 443.244
+-w_data 986 443.340
+-w_data 987 443.388
+-w_data 988 443.916
+-w_data 989 443.964
+-w_data 98 278.028
+-w_data 990 444.060
+-w_data 991 444.108
+-w_data 992 444.204
+-w_data 993 444.252
+-w_data 994 444.348
+-w_data 995 444.444
+-w_data 996 444.492
+-w_data 997 444.588
++w_data 983 443.148
++w_data 984 443.244
++w_data 985 443.340
++w_data 986 443.388
++w_data 987 443.484
++w_data 988 443.820
++w_data 989 443.868
++w_data 98 277.932
++w_data 990 443.964
++w_data 991 444.060
++w_data 992 444.156
++w_data 993 444.204
++w_data 994 444.300
++w_data 995 444.396
++w_data 996 444.444
++w_data 997 444.540
+ w_data 998 444.636
+ w_data 999 444.732
+-w_data 99 278.220
+-w_data 9 261.468
++w_data 99 278.124
++w_data 9 261.420
+ y_data 0 259.788
+-y_data 1000 467.820
+-y_data 1001 467.964
+-y_data 1002 468.108
+-y_data 1003 468.252
+-y_data 1004 468.396
+-y_data 1005 468.540
+-y_data 1006 468.732
+-y_data 1007 468.876
+-y_data 1008 469.020
++y_data 1000 467.676
++y_data 1001 467.868
++y_data 1002 468.012
++y_data 1003 468.156
++y_data 1004 468.348
++y_data 1005 468.492
++y_data 1006 468.684
++y_data 1007 468.828
++y_data 1008 468.972
+ y_data 1009 469.164
+-y_data 100 278.412
++y_data 100 278.364
+ y_data 1010 469.308
+-y_data 1011 469.884
+-y_data 1012 470.028
+-y_data 1013 470.172
+-y_data 1014 470.316
+-y_data 1015 470.460
+-y_data 1016 470.604
+-y_data 1017 470.748
++y_data 1011 469.740
++y_data 1012 469.884
++y_data 1013 470.076
++y_data 1014 470.220
++y_data 1015 470.364
++y_data 1016 470.556
++y_data 1017 470.700
+ y_data 1018 470.892
+ y_data 1019 471.036
+-y_data 101 278.556
+-y_data 1020 471.228
++y_data 101 278.508
++y_data 1020 471.180
+ y_data 1021 471.372
+-y_data 1022 471.948
+-y_data 1023 472.092
+-y_data 1024 472.236
+-y_data 1025 472.380
+-y_data 1026 472.524
+-y_data 1027 472.668
+-y_data 1028 472.812
+-y_data 1029 472.956
++y_data 1022 471.516
++y_data 1023 471.948
++y_data 1024 472.092
++y_data 1025 472.284
++y_data 1026 472.428
++y_data 1027 472.572
++y_data 1028 472.764
++y_data 1029 472.908
+ y_data 102 278.700
+ y_data 1030 473.100
+ y_data 1031 473.244
+ y_data 1032 473.388
+-y_data 1033 473.532
+-y_data 1034 474.156
+-y_data 1035 474.300
+-y_data 1036 474.444
+-y_data 1037 474.588
+-y_data 1038 474.732
+-y_data 1039 474.876
++y_data 1033 473.580
++y_data 1034 473.724
++y_data 1035 474.156
++y_data 1036 474.300
++y_data 1037 474.444
++y_data 1038 474.636
++y_data 1039 474.780
+ y_data 103 278.844
+-y_data 1040 475.020
+-y_data 1041 475.164
++y_data 1040 474.972
++y_data 1041 475.116
+ y_data 1042 475.308
+ y_data 1043 475.452
+ y_data 1044 475.596
+-y_data 1045 475.740
+-y_data 1046 476.316
+-y_data 1047 476.460
+-y_data 1048 476.652
+-y_data 1049 476.796
++y_data 1045 475.788
++y_data 1046 476.172
++y_data 1047 476.364
++y_data 1048 476.508
++y_data 1049 476.652
+ y_data 104 278.988
+-y_data 1050 476.940
+-y_data 1051 477.084
+-y_data 1052 477.228
+-y_data 1053 477.372
++y_data 1050 476.844
++y_data 1051 476.988
++y_data 1052 477.180
++y_data 1053 477.324
+ y_data 1054 477.516
+ y_data 1055 477.660
+ y_data 1056 477.804
+-y_data 1057 477.948
+-y_data 1058 478.524
+-y_data 1059 478.668
+-y_data 105 279.132
+-y_data 1060 478.812
+-y_data 1061 478.956
+-y_data 1062 479.148
+-y_data 1063 479.292
+-y_data 1064 479.436
+-y_data 1065 479.580
++y_data 1057 477.996
++y_data 1058 478.380
++y_data 1059 478.572
++y_data 105 279.180
++y_data 1060 478.716
++y_data 1061 478.860
++y_data 1062 479.052
++y_data 1063 479.196
++y_data 1064 479.388
++y_data 1065 479.532
+ y_data 1066 479.724
+ y_data 1067 479.868
+ y_data 1068 480.012
+-y_data 1069 480.588
+-y_data 106 279.756
+-y_data 1070 480.732
+-y_data 1071 480.876
+-y_data 1072 481.020
+-y_data 1073 481.164
+-y_data 1074 481.308
+-y_data 1075 481.452
+-y_data 1076 481.644
+-y_data 1077 481.788
++y_data 1069 480.204
++y_data 106 279.324
++y_data 1070 480.588
++y_data 1071 480.780
++y_data 1072 480.924
++y_data 1073 481.068
++y_data 1074 481.260
++y_data 1075 481.404
++y_data 1076 481.596
++y_data 1077 481.740
+ y_data 1078 481.932
+ y_data 1079 482.076
+-y_data 107 279.900
++y_data 107 279.756
+ y_data 1080 482.220
+-y_data 1081 482.796
+-y_data 1082 482.940
+-y_data 1083 483.084
+-y_data 1084 483.228
+-y_data 1085 483.372
+-y_data 1086 483.516
+-y_data 1087 483.660
++y_data 1081 482.652
++y_data 1082 482.796
++y_data 1083 482.988
++y_data 1084 483.132
++y_data 1085 483.276
++y_data 1086 483.468
++y_data 1087 483.612
+ y_data 1088 483.804
+ y_data 1089 483.948
+-y_data 108 280.044
++y_data 108 279.900
+ y_data 1090 484.140
+ y_data 1091 484.284
+ y_data 1092 484.428
+-y_data 1093 485.004
+-y_data 1094 485.148
+-y_data 1095 485.292
+-y_data 1096 485.436
+-y_data 1097 485.580
+-y_data 1098 485.724
+-y_data 1099 485.868
+-y_data 109 280.188
+-y_data 10 261.708
++y_data 1093 484.860
++y_data 1094 485.004
++y_data 1095 485.196
++y_data 1096 485.340
++y_data 1097 485.484
++y_data 1098 485.676
++y_data 1099 485.820
++y_data 109 280.044
++y_data 10 261.660
+ y_data 1100 486.012
+ y_data 1101 486.156
+ y_data 1102 486.300
+-y_data 1103 486.444
+-y_data 1104 486.588
+-y_data 1105 487.212
+-y_data 1106 487.356
+-y_data 1107 487.500
+-y_data 1108 487.644
+-y_data 1109 487.788
+-y_data 110 280.332
+-y_data 1110 487.932
+-y_data 1111 488.076
++y_data 1103 486.492
++y_data 1104 486.636
++y_data 1105 487.068
++y_data 1106 487.212
++y_data 1107 487.404
++y_data 1108 487.548
++y_data 1109 487.692
++y_data 110 280.236
++y_data 1110 487.884
++y_data 1111 488.028
+ y_data 1112 488.220
+ y_data 1113 488.364
+ y_data 1114 488.508
+-y_data 1115 488.652
+-y_data 1116 489.228
+-y_data 1117 489.372
+-y_data 1118 489.516
+-y_data 1119 489.708
+-y_data 111 280.476
+-y_data 1120 489.852
+-y_data 1121 489.996
+-y_data 1122 490.140
+-y_data 1123 490.284
++y_data 1115 488.700
++y_data 1116 488.844
++y_data 1117 489.276
++y_data 1118 489.420
++y_data 1119 489.612
++y_data 111 280.380
++y_data 1120 489.756
++y_data 1121 489.900
++y_data 1122 490.092
++y_data 1123 490.236
+ y_data 1124 490.428
+ y_data 1125 490.572
+ y_data 1126 490.716
+-y_data 1127 490.860
+-y_data 1128 491.436
+-y_data 1129 491.580
+-y_data 112 280.620
+-y_data 1130 491.724
+-y_data 1131 491.868
+-y_data 1132 492.012
+-y_data 1133 492.204
+-y_data 1134 492.348
+-y_data 1135 492.492
++y_data 1127 490.908
++y_data 1128 491.292
++y_data 1129 491.484
++y_data 112 280.572
++y_data 1130 491.628
++y_data 1131 491.820
++y_data 1132 491.964
++y_data 1133 492.108
++y_data 1134 492.300
++y_data 1135 492.444
+ y_data 1136 492.636
+ y_data 1137 492.780
+ y_data 1138 492.924
+-y_data 1139 493.068
+-y_data 113 280.764
+-y_data 1140 493.644
+-y_data 1141 493.788
+-y_data 1142 493.932
+-y_data 1143 494.076
+-y_data 1144 494.220
+-y_data 1145 494.364
++y_data 1139 493.116
++y_data 113 280.716
++y_data 1140 493.500
++y_data 1141 493.692
++y_data 1142 493.836
++y_data 1143 494.028
++y_data 1144 494.172
++y_data 1145 494.316
+ y_data 1146 494.508
+-y_data 1147 494.700
++y_data 1147 494.652
+ y_data 1148 494.844
+ y_data 1149 494.988
+ y_data 114 280.908
+ y_data 1150 495.132
+-y_data 1151 495.708
+-y_data 1152 495.852
+-y_data 1153 495.996
+-y_data 1154 496.140
+-y_data 1155 496.284
+-y_data 1156 496.428
+-y_data 1157 496.572
++y_data 1151 495.324
++y_data 1152 495.708
++y_data 1153 495.900
++y_data 1154 496.044
++y_data 1155 496.236
++y_data 1156 496.380
++y_data 1157 496.524
+ y_data 1158 496.716
+ y_data 1159 496.860
+ y_data 115 281.052
+-y_data 1160 497.004
++y_data 1160 497.052
+ y_data 1161 497.196
+ y_data 1162 497.340
+-y_data 1163 497.916
+-y_data 1164 498.060
+-y_data 1165 498.204
+-y_data 1166 498.348
+-y_data 1167 498.492
+-y_data 1168 498.636
+-y_data 1169 498.780
++y_data 1163 497.772
++y_data 1164 497.916
++y_data 1165 498.108
++y_data 1166 498.252
++y_data 1167 498.396
++y_data 1168 498.588
++y_data 1169 498.732
+ y_data 116 281.196
+ y_data 1170 498.924
+ y_data 1171 499.068
+-y_data 1172 499.212
+-y_data 1173 499.356
+-y_data 1174 499.500
+-y_data 1175 500.124
+-y_data 1176 500.268
+-y_data 1177 500.412
+-y_data 1178 500.556
+-y_data 1179 500.700
+-y_data 117 281.340
+-y_data 1180 500.844
+-y_data 1181 500.988
++y_data 1172 499.260
++y_data 1173 499.404
++y_data 1174 499.548
++y_data 1175 499.980
++y_data 1176 500.124
++y_data 1177 500.316
++y_data 1178 500.460
++y_data 1179 500.604
++y_data 117 281.388
++y_data 1180 500.796
++y_data 1181 500.940
+ y_data 1182 501.132
+ y_data 1183 501.276
+-y_data 1184 501.420
+-y_data 1185 501.564
+-y_data 1186 501.708
+-y_data 1187 502.284
+-y_data 1188 502.428
+-y_data 1189 502.620
+-y_data 118 281.916
+-y_data 1190 502.764
+-y_data 1191 502.908
+-y_data 1192 503.052
+-y_data 1193 503.196
++y_data 1184 501.468
++y_data 1185 501.612
++y_data 1186 501.756
++y_data 1187 502.188
++y_data 1188 502.332
++y_data 1189 502.524
++y_data 118 281.772
++y_data 1190 502.668
++y_data 1191 502.812
++y_data 1192 503.004
++y_data 1193 503.148
+ y_data 1194 503.340
+ y_data 1195 503.484
+-y_data 1196 503.628
+-y_data 1197 503.772
+-y_data 1198 504.348
+-y_data 1199 504.492
+-y_data 119 282.060
++y_data 1196 503.676
++y_data 1197 503.820
++y_data 1198 503.964
++y_data 1199 504.396
++y_data 119 281.964
+ y_data 11 261.852
+-y_data 1200 504.636
+-y_data 1201 504.780
+-y_data 1202 504.924
+-y_data 1203 505.068
+-y_data 1204 505.260
+-y_data 1205 505.404
++y_data 1200 504.540
++y_data 1201 504.732
++y_data 1202 504.876
++y_data 1203 505.020
++y_data 1204 505.212
++y_data 1205 505.356
+ y_data 1206 505.548
+ y_data 1207 505.692
+-y_data 1208 505.836
+-y_data 1209 505.980
+-y_data 120 282.252
+-y_data 1210 506.556
+-y_data 1211 506.700
+-y_data 1212 506.844
+-y_data 1213 506.988
+-y_data 1214 507.132
+-y_data 1215 507.276
++y_data 1208 505.884
++y_data 1209 506.028
++y_data 120 282.108
++y_data 1210 506.412
++y_data 1211 506.604
++y_data 1212 506.748
++y_data 1213 506.940
++y_data 1214 507.084
++y_data 1215 507.228
+ y_data 1216 507.420
+ y_data 1217 507.564
+ y_data 1218 507.756
+ y_data 1219 507.900
+-y_data 121 282.396
+-y_data 1220 508.044
+-y_data 1221 508.188
+-y_data 1222 508.764
+-y_data 1223 508.908
+-y_data 1224 509.052
+-y_data 1225 509.196
+-y_data 1226 509.340
+-y_data 1227 509.484
++y_data 121 282.252
++y_data 1220 508.092
++y_data 1221 508.236
++y_data 1222 508.620
++y_data 1223 508.812
++y_data 1224 508.956
++y_data 1225 509.148
++y_data 1226 509.292
++y_data 1227 509.436
+ y_data 1228 509.628
+ y_data 1229 509.772
+-y_data 122 282.540
+-y_data 1230 509.916
+-y_data 1231 510.060
++y_data 122 282.444
++y_data 1230 509.964
++y_data 1231 510.108
+ y_data 1232 510.252
+-y_data 1233 510.828
+-y_data 1234 510.972
+-y_data 1235 511.116
+-y_data 1236 511.260
+-y_data 1237 511.404
+-y_data 1238 511.548
+-y_data 1239 511.692
+-y_data 123 282.684
++y_data 1233 510.444
++y_data 1234 510.828
++y_data 1235 511.020
++y_data 1236 511.164
++y_data 1237 511.356
++y_data 1238 511.500
++y_data 1239 511.644
++y_data 123 282.588
+ y_data 1240 511.836
+ y_data 1241 511.980
+-y_data 1242 512.124
+-y_data 1243 512.268
+-y_data 1244 512.412
+-y_data 1245 512.988
+-y_data 1246 513.180
+-y_data 1247 513.324
+-y_data 1248 513.468
+-y_data 1249 513.612
+-y_data 124 282.828
+-y_data 1250 513.756
+-y_data 1251 513.900
++y_data 1242 512.172
++y_data 1243 512.316
++y_data 1244 512.460
++y_data 1245 512.892
++y_data 1246 513.036
++y_data 1247 513.228
++y_data 1248 513.372
++y_data 1249 513.564
++y_data 124 282.780
++y_data 1250 513.708
++y_data 1251 513.852
+ y_data 1252 514.044
+ y_data 1253 514.188
+-y_data 1254 514.332
+-y_data 1255 514.476
+-y_data 1256 514.620
+-y_data 1257 515.196
+-y_data 1258 515.340
+-y_data 1259 515.484
+-y_data 125 282.972
+-y_data 1260 515.676
+-y_data 1261 515.820
+-y_data 1262 515.964
+-y_data 1263 516.108
++y_data 1254 514.380
++y_data 1255 514.524
++y_data 1256 514.668
++y_data 1257 515.100
++y_data 1258 515.244
++y_data 1259 515.436
++y_data 125 282.924
++y_data 1260 515.580
++y_data 1261 515.772
++y_data 1262 515.916
++y_data 1263 516.060
+ y_data 1264 516.252
+ y_data 1265 516.396
+-y_data 1266 516.540
+-y_data 1267 516.684
+-y_data 1268 516.828
+-y_data 1269 517.404
++y_data 1266 516.588
++y_data 1267 516.732
++y_data 1268 516.876
++y_data 1269 517.308
+ y_data 126 283.116
+-y_data 1270 517.548
+-y_data 1271 517.692
+-y_data 1272 517.836
++y_data 1270 517.452
++y_data 1271 517.644
++y_data 1272 517.788
+ y_data 1273 517.980
+-y_data 1274 518.172
+-y_data 1275 518.316
++y_data 1274 518.124
++y_data 1275 518.268
+ y_data 1276 518.460
+ y_data 1277 518.604
+-y_data 1278 518.748
+-y_data 1279 518.892
++y_data 1278 518.796
++y_data 1279 518.940
+ y_data 127 283.260
+-y_data 1280 519.468
+-y_data 1281 519.612
+-y_data 1282 519.756
+-y_data 1283 519.900
+-y_data 1284 520.044
++y_data 1280 519.084
++y_data 1281 519.516
++y_data 1282 519.660
++y_data 1283 519.852
++y_data 1284 519.996
+ y_data 1285 520.188
+ y_data 1286 520.332
+ y_data 1287 520.476
+ y_data 1288 520.668
+ y_data 1289 520.812
+ y_data 128 283.404
+-y_data 1290 520.956
+-y_data 1291 521.100
+-y_data 1292 521.676
+-y_data 1293 521.820
+-y_data 1294 521.964
+-y_data 1295 522.108
+-y_data 1296 522.252
+-y_data 1297 522.396
++y_data 1290 521.004
++y_data 1291 521.148
++y_data 1292 521.532
++y_data 1293 521.724
++y_data 1294 521.868
++y_data 1295 522.060
++y_data 1296 522.204
++y_data 1297 522.348
+ y_data 1298 522.540
+ y_data 1299 522.684
+-y_data 129 283.548
+-y_data 12 262.428
+-y_data 1300 522.828
+-y_data 1301 522.972
+-y_data 1302 523.164
+-y_data 1303 523.308
+-y_data 1304 523.884
+-y_data 1305 524.028
+-y_data 1306 524.172
+-y_data 1307 524.316
+-y_data 1308 524.460
+-y_data 1309 524.604
+-y_data 130 284.124
++y_data 129 283.596
++y_data 12 261.996
++y_data 1300 522.876
++y_data 1301 523.020
++y_data 1302 523.212
++y_data 1303 523.356
++y_data 1304 523.740
++y_data 1305 523.932
++y_data 1306 524.076
++y_data 1307 524.268
++y_data 1308 524.412
++y_data 1309 524.556
++y_data 130 283.980
+ y_data 1310 524.748
+ y_data 1311 524.892
+-y_data 1312 525.036
+-y_data 1313 525.180
+-y_data 1314 525.324
+-y_data 1315 525.468
+-y_data 1316 526.044
+-y_data 1317 526.236
+-y_data 1318 526.380
+-y_data 1319 526.524
+-y_data 131 284.268
+-y_data 1320 526.668
+-y_data 1321 526.812
++y_data 1312 525.084
++y_data 1313 525.228
++y_data 1314 525.420
++y_data 1315 525.564
++y_data 1316 525.948
++y_data 1317 526.140
++y_data 1318 526.284
++y_data 1319 526.476
++y_data 131 284.172
++y_data 1320 526.620
++y_data 1321 526.764
+ y_data 1322 526.956
+ y_data 1323 527.100
+-y_data 1324 527.244
+-y_data 1325 527.388
+-y_data 1326 527.532
+-y_data 1327 528.108
+-y_data 1328 528.252
+-y_data 1329 528.396
+-y_data 132 284.412
+-y_data 1330 528.540
+-y_data 1331 528.732
+-y_data 1332 528.876
+-y_data 1333 529.020
++y_data 1324 527.292
++y_data 1325 527.436
++y_data 1326 527.628
++y_data 1327 528.012
++y_data 1328 528.156
++y_data 1329 528.348
++y_data 132 284.316
++y_data 1330 528.492
++y_data 1331 528.684
++y_data 1332 528.828
++y_data 1333 528.972
+ y_data 1334 529.164
+ y_data 1335 529.308
+-y_data 1336 529.452
+-y_data 1337 529.596
+-y_data 1338 529.740
+-y_data 1339 530.316
+-y_data 133 284.556
+-y_data 1340 530.460
+-y_data 1341 530.604
+-y_data 1342 530.748
++y_data 1336 529.500
++y_data 1337 529.644
++y_data 1338 529.836
++y_data 1339 530.220
++y_data 133 284.460
++y_data 1340 530.364
++y_data 1341 530.556
++y_data 1342 530.700
+ y_data 1343 530.892
+ y_data 1344 531.036
+-y_data 1345 531.228
++y_data 1345 531.180
+ y_data 1346 531.372
+ y_data 1347 531.516
+-y_data 1348 531.660
+-y_data 1349 531.804
+-y_data 134 284.748
+-y_data 1350 531.948
+-y_data 1351 532.524
+-y_data 1352 532.668
+-y_data 1353 532.812
+-y_data 1354 532.956
++y_data 1348 531.708
++y_data 1349 531.852
++y_data 134 284.652
++y_data 1350 532.044
++y_data 1351 532.428
++y_data 1352 532.572
++y_data 1353 532.764
++y_data 1354 532.908
+ y_data 1355 533.100
+ y_data 1356 533.244
+ y_data 1357 533.388
+-y_data 1358 533.532
++y_data 1358 533.580
+ y_data 1359 533.724
+-y_data 135 284.892
+-y_data 1360 533.868
+-y_data 1361 534.012
+-y_data 1362 534.588
+-y_data 1363 534.732
+-y_data 1364 534.876
+-y_data 1365 535.020
+-y_data 1366 535.164
++y_data 135 284.796
++y_data 1360 533.916
++y_data 1361 534.060
++y_data 1362 534.204
++y_data 1363 534.636
++y_data 1364 534.780
++y_data 1365 534.972
++y_data 1366 535.116
+ y_data 1367 535.308
+ y_data 1368 535.452
+ y_data 1369 535.596
+-y_data 136 285.036
+-y_data 1370 535.740
+-y_data 1371 535.884
+-y_data 1372 536.028
+-y_data 1373 536.220
+-y_data 1374 536.796
+-y_data 1375 536.940
+-y_data 1376 537.084
+-y_data 1377 537.228
+-y_data 1378 537.372
++y_data 136 284.988
++y_data 1370 535.788
++y_data 1371 535.932
++y_data 1372 536.124
++y_data 1373 536.268
++y_data 1374 536.652
++y_data 1375 536.844
++y_data 1376 536.988
++y_data 1377 537.180
++y_data 1378 537.324
+ y_data 1379 537.516
+-y_data 137 285.180
++y_data 137 285.132
+ y_data 1380 537.660
+ y_data 1381 537.804
+-y_data 1382 537.948
+-y_data 1383 538.092
+-y_data 1384 538.236
+-y_data 1385 538.380
+-y_data 1386 538.956
+-y_data 1387 539.148
+-y_data 1388 539.292
+-y_data 1389 539.436
++y_data 1382 537.996
++y_data 1383 538.140
++y_data 1384 538.332
++y_data 1385 538.476
++y_data 1386 538.860
++y_data 1387 539.052
++y_data 1388 539.196
++y_data 1389 539.388
+ y_data 138 285.324
+-y_data 1390 539.580
++y_data 1390 539.532
+ y_data 1391 539.724
+ y_data 1392 551.388
+-y_data 1393 551.964
+-y_data 1394 552.108
+-y_data 1395 552.252
+-y_data 1396 552.396
+-y_data 1397 552.540
+-y_data 1398 552.684
+-y_data 1399 552.876
++y_data 1393 551.820
++y_data 1394 551.964
++y_data 1395 552.108
++y_data 1396 552.300
++y_data 1397 552.444
++y_data 1398 552.636
++y_data 1399 552.780
+ y_data 139 285.468
+-y_data 13 262.572
+-y_data 1400 553.020
+-y_data 1401 553.164
+-y_data 1402 553.308
++y_data 13 262.428
++y_data 1400 552.972
++y_data 1401 553.116
++y_data 1402 553.260
+ y_data 1403 553.452
+-y_data 1404 554.028
+-y_data 1405 554.172
+-y_data 1406 554.316
+-y_data 1407 554.460
+-y_data 1408 554.604
+-y_data 1409 554.748
++y_data 1404 553.596
++y_data 1405 554.028
++y_data 1406 554.172
++y_data 1407 554.316
++y_data 1408 554.508
++y_data 1409 554.652
+ y_data 140 285.612
+-y_data 1410 554.892
+-y_data 1411 555.036
++y_data 1410 554.844
++y_data 1411 554.988
+ y_data 1412 555.180
+-y_data 1413 555.372
+-y_data 1414 555.516
++y_data 1413 555.324
++y_data 1414 555.468
+ y_data 1415 555.660
+-y_data 1416 556.236
+-y_data 1417 556.380
+-y_data 1418 556.524
+-y_data 1419 556.668
+-y_data 141 286.188
+-y_data 1420 556.812
+-y_data 1421 556.956
+-y_data 1422 557.100
+-y_data 1423 557.244
++y_data 1416 555.804
++y_data 1417 556.236
++y_data 1418 556.380
++y_data 1419 556.524
++y_data 141 285.804
++y_data 1420 556.716
++y_data 1421 556.860
++y_data 1422 557.052
++y_data 1423 557.196
+ y_data 1424 557.388
+ y_data 1425 557.532
+ y_data 1426 557.676
+ y_data 1427 557.868
+-y_data 1428 558.444
+-y_data 1429 558.588
+-y_data 142 286.332
+-y_data 1430 558.732
+-y_data 1431 558.876
+-y_data 1432 559.020
+-y_data 1433 559.164
+-y_data 1434 559.308
+-y_data 1435 559.452
+-y_data 1436 559.596
++y_data 1428 558.252
++y_data 1429 558.444
++y_data 142 286.188
++y_data 1430 558.588
++y_data 1431 558.732
++y_data 1432 558.924
++y_data 1433 559.068
++y_data 1434 559.260
++y_data 1435 559.404
++y_data 1436 559.548
+ y_data 1437 559.740
+ y_data 1438 559.884
+-y_data 1439 560.028
+-y_data 143 286.476
+-y_data 1440 560.604
+-y_data 1441 560.796
+-y_data 1442 560.940
+-y_data 1443 561.084
+-y_data 1444 561.228
+-y_data 1445 561.372
+-y_data 1446 561.516
+-y_data 1447 561.660
+-y_data 1448 561.804
++y_data 1439 560.076
++y_data 143 286.380
++y_data 1440 560.460
++y_data 1441 560.652
++y_data 1442 560.796
++y_data 1443 560.940
++y_data 1444 561.132
++y_data 1445 561.276
++y_data 1446 561.468
++y_data 1447 561.612
++y_data 1448 561.756
+ y_data 1449 561.948
+-y_data 144 286.620
++y_data 144 286.524
+ y_data 1450 562.092
+-y_data 1451 562.668
+-y_data 1452 562.812
+-y_data 1453 562.956
+-y_data 1454 563.100
+-y_data 1455 563.244
+-y_data 1456 563.436
+-y_data 1457 563.580
+-y_data 1458 563.724
+-y_data 1459 563.868
+-y_data 145 286.764
+-y_data 1460 564.012
++y_data 1451 562.284
++y_data 1452 562.668
++y_data 1453 562.860
++y_data 1454 563.004
++y_data 1455 563.148
++y_data 1456 563.340
++y_data 1457 563.484
++y_data 1458 563.676
++y_data 1459 563.820
++y_data 145 286.668
++y_data 1460 563.964
+ y_data 1461 564.156
+ y_data 1462 564.300
+-y_data 1463 564.876
+-y_data 1464 565.020
+-y_data 1465 565.164
+-y_data 1466 565.308
+-y_data 1467 565.452
+-y_data 1468 565.596
+-y_data 1469 565.740
+-y_data 146 286.908
+-y_data 1470 565.932
+-y_data 1471 566.076
+-y_data 1472 566.220
++y_data 1463 564.732
++y_data 1464 564.876
++y_data 1465 565.068
++y_data 1466 565.212
++y_data 1467 565.356
++y_data 1468 565.548
++y_data 1469 565.692
++y_data 146 286.860
++y_data 1470 565.884
++y_data 1471 566.028
++y_data 1472 566.172
+ y_data 1473 566.364
+ y_data 1474 566.508
+-y_data 1475 567.084
+-y_data 1476 567.228
+-y_data 1477 567.372
+-y_data 1478 567.516
+-y_data 1479 567.660
+-y_data 147 287.052
+-y_data 1480 567.804
+-y_data 1481 567.948
++y_data 1475 566.940
++y_data 1476 567.084
++y_data 1477 567.276
++y_data 1478 567.420
++y_data 1479 567.564
++y_data 147 287.004
++y_data 1480 567.756
++y_data 1481 567.900
+ y_data 1482 568.092
+ y_data 1483 568.236
+-y_data 1484 568.428
++y_data 1484 568.380
+ y_data 1485 568.572
+-y_data 1486 569.148
+-y_data 1487 569.292
+-y_data 1488 569.436
+-y_data 1489 569.580
+-y_data 148 287.244
+-y_data 1490 569.724
+-y_data 1491 569.868
+-y_data 1492 570.012
+-y_data 1493 570.156
++y_data 1486 568.716
++y_data 1487 569.148
++y_data 1488 569.292
++y_data 1489 569.484
++y_data 148 287.196
++y_data 1490 569.628
++y_data 1491 569.772
++y_data 1492 569.964
++y_data 1493 570.108
+ y_data 1494 570.300
+ y_data 1495 570.444
+ y_data 1496 570.588
+-y_data 1497 570.732
+-y_data 1498 571.356
+-y_data 1499 571.500
+-y_data 149 287.388
+-y_data 14 262.716
+-y_data 1500 571.644
+-y_data 1501 571.788
+-y_data 1502 571.932
+-y_data 1503 572.076
+-y_data 1504 572.220
+-y_data 1505 572.364
++y_data 1497 570.780
++y_data 1498 570.924
++y_data 1499 571.356
++y_data 149 287.340
++y_data 14 262.572
++y_data 1500 571.500
++y_data 1501 571.644
++y_data 1502 571.836
++y_data 1503 571.980
++y_data 1504 572.172
++y_data 1505 572.316
+ y_data 1506 572.508
+ y_data 1507 572.652
+ y_data 1508 572.796
+-y_data 1509 572.940
++y_data 1509 572.988
+ y_data 150 287.532
+-y_data 1510 573.516
+-y_data 1511 573.660
+-y_data 1512 573.852
+-y_data 1513 573.996
+-y_data 1514 574.140
+-y_data 1515 574.284
+-y_data 1516 574.428
+-y_data 1517 574.572
++y_data 1510 573.372
++y_data 1511 573.564
++y_data 1512 573.708
++y_data 1513 573.852
++y_data 1514 574.044
++y_data 1515 574.188
++y_data 1516 574.380
++y_data 1517 574.524
+ y_data 1518 574.716
+ y_data 1519 574.860
+ y_data 151 287.676
+ y_data 1520 575.004
+-y_data 1521 575.148
+-y_data 1522 575.724
+-y_data 1523 575.868
+-y_data 1524 576.012
+-y_data 1525 576.156
+-y_data 1526 576.348
+-y_data 1527 576.492
+-y_data 1528 576.636
+-y_data 1529 576.780
++y_data 1521 575.196
++y_data 1522 575.580
++y_data 1523 575.772
++y_data 1524 575.916
++y_data 1525 576.060
++y_data 1526 576.252
++y_data 1527 576.396
++y_data 1528 576.588
++y_data 1529 576.732
+ y_data 152 287.820
+ y_data 1530 576.924
+ y_data 1531 577.068
+ y_data 1532 577.212
+-y_data 1533 577.788
+-y_data 1534 577.932
+-y_data 1535 578.076
+-y_data 1536 578.220
+-y_data 1537 578.364
+-y_data 1538 578.508
+-y_data 1539 578.652
+-y_data 153 288.396
+-y_data 1540 578.844
+-y_data 1541 578.988
++y_data 1533 577.404
++y_data 1534 577.788
++y_data 1535 577.980
++y_data 1536 578.124
++y_data 1537 578.268
++y_data 1538 578.460
++y_data 1539 578.604
++y_data 153 288.252
++y_data 1540 578.796
++y_data 1541 578.940
+ y_data 1542 579.132
+ y_data 1543 579.276
+ y_data 1544 579.420
+-y_data 1545 579.996
+-y_data 1546 580.140
+-y_data 1547 580.284
+-y_data 1548 580.428
+-y_data 1549 580.572
+-y_data 154 288.540
+-y_data 1550 580.716
+-y_data 1551 580.860
++y_data 1545 579.852
++y_data 1546 579.996
++y_data 1547 580.188
++y_data 1548 580.332
++y_data 1549 580.476
++y_data 154 288.396
++y_data 1550 580.668
++y_data 1551 580.812
+ y_data 1552 581.004
+ y_data 1553 581.148
+ y_data 1554 581.340
+ y_data 1555 581.484
+ y_data 1556 581.628
+-y_data 1557 582.204
+-y_data 1558 582.348
+-y_data 1559 582.492
+-y_data 155 288.684
+-y_data 1560 582.636
+-y_data 1561 582.780
+-y_data 1562 582.924
+-y_data 1563 583.068
++y_data 1557 582.060
++y_data 1558 582.204
++y_data 1559 582.396
++y_data 155 288.588
++y_data 1560 582.540
++y_data 1561 582.684
++y_data 1562 582.876
++y_data 1563 583.020
+ y_data 1564 583.212
+ y_data 1565 583.356
+ y_data 1566 583.500
+-y_data 1567 583.644
+-y_data 1568 583.788
+-y_data 1569 584.412
+-y_data 156 288.828
+-y_data 1570 584.556
+-y_data 1571 584.700
+-y_data 1572 584.844
+-y_data 1573 584.988
+-y_data 1574 585.132
+-y_data 1575 585.276
++y_data 1567 583.692
++y_data 1568 583.836
++y_data 1569 584.268
++y_data 156 288.732
++y_data 1570 584.412
++y_data 1571 584.604
++y_data 1572 584.748
++y_data 1573 584.892
++y_data 1574 585.084
++y_data 1575 585.228
+ y_data 1576 585.420
+ y_data 1577 585.564
+ y_data 1578 585.708
+-y_data 1579 585.852
+-y_data 157 288.972
+-y_data 1580 586.428
+-y_data 1581 586.572
+-y_data 1582 586.716
+-y_data 1583 586.908
+-y_data 1584 587.052
+-y_data 1585 587.196
+-y_data 1586 587.340
+-y_data 1587 587.484
++y_data 1579 585.900
++y_data 157 288.876
++y_data 1580 586.044
++y_data 1581 586.476
++y_data 1582 586.620
++y_data 1583 586.812
++y_data 1584 586.956
++y_data 1585 587.100
++y_data 1586 587.292
++y_data 1587 587.436
+ y_data 1588 587.628
+ y_data 1589 587.772
+-y_data 158 289.116
++y_data 158 289.068
+ y_data 1590 587.916
+-y_data 1591 588.060
+-y_data 1592 588.636
+-y_data 1593 588.780
+-y_data 1594 588.924
+-y_data 1595 589.068
+-y_data 1596 589.212
+-y_data 1597 589.404
+-y_data 1598 589.548
+-y_data 1599 589.692
+-y_data 159 289.260
+-y_data 15 262.860
++y_data 1591 588.108
++y_data 1592 588.492
++y_data 1593 588.684
++y_data 1594 588.828
++y_data 1595 589.020
++y_data 1596 589.164
++y_data 1597 589.308
++y_data 1598 589.500
++y_data 1599 589.644
++y_data 159 289.212
++y_data 15 262.716
+ y_data 1600 589.836
+ y_data 1601 589.980
+ y_data 1602 590.124
+-y_data 1603 590.268
+-y_data 1604 590.844
+-y_data 1605 590.988
+-y_data 1606 591.132
+-y_data 1607 591.276
+-y_data 1608 591.420
+-y_data 1609 591.564
++y_data 1603 590.316
++y_data 1604 590.700
++y_data 1605 590.892
++y_data 1606 591.036
++y_data 1607 591.228
++y_data 1608 591.372
++y_data 1609 591.516
+ y_data 160 289.404
+ y_data 1610 591.708
+-y_data 1611 591.900
++y_data 1611 591.852
+ y_data 1612 592.044
+ y_data 1613 592.188
+ y_data 1614 592.332
+-y_data 1615 592.908
+-y_data 1616 593.052
+-y_data 1617 593.196
+-y_data 1618 593.340
+-y_data 1619 593.484
++y_data 1615 592.524
++y_data 1616 592.908
++y_data 1617 593.100
++y_data 1618 593.244
++y_data 1619 593.436
+ y_data 161 289.548
+-y_data 1620 593.628
+-y_data 1621 593.772
++y_data 1620 593.580
++y_data 1621 593.724
+ y_data 1622 593.916
+ y_data 1623 594.060
+-y_data 1624 594.204
++y_data 1624 594.252
+ y_data 1625 594.396
+ y_data 1626 594.540
+-y_data 1627 595.116
+-y_data 1628 595.260
+-y_data 1629 595.404
++y_data 1627 594.972
++y_data 1628 595.116
++y_data 1629 595.308
+ y_data 162 289.740
+-y_data 1630 595.548
+-y_data 1631 595.692
+-y_data 1632 595.836
+-y_data 1633 595.980
++y_data 1630 595.452
++y_data 1631 595.596
++y_data 1632 595.788
++y_data 1633 595.932
+ y_data 1634 596.124
+ y_data 1635 596.268
+-y_data 1636 596.412
+-y_data 1637 596.556
+-y_data 1638 596.700
+-y_data 1639 597.324
++y_data 1636 596.460
++y_data 1637 596.604
++y_data 1638 596.748
++y_data 1639 597.180
+ y_data 163 289.884
+-y_data 1640 597.468
+-y_data 1641 597.612
+-y_data 1642 597.756
+-y_data 1643 597.900
+-y_data 1644 598.044
+-y_data 1645 598.188
++y_data 1640 597.324
++y_data 1641 597.516
++y_data 1642 597.660
++y_data 1643 597.804
++y_data 1644 597.996
++y_data 1645 598.140
+ y_data 1646 598.332
+ y_data 1647 598.476
+-y_data 1648 598.620
+-y_data 1649 598.764
++y_data 1648 598.668
++y_data 1649 598.812
+ y_data 164 290.028
+-y_data 1650 598.908
+-y_data 1651 599.484
+-y_data 1652 599.628
+-y_data 1653 599.820
+-y_data 1654 599.964
+-y_data 1655 600.108
+-y_data 1656 600.252
+-y_data 1657 600.396
++y_data 1650 598.956
++y_data 1651 599.388
++y_data 1652 599.532
++y_data 1653 599.724
++y_data 1654 599.868
++y_data 1655 600.012
++y_data 1656 600.204
++y_data 1657 600.348
+ y_data 1658 600.540
+ y_data 1659 600.684
+-y_data 165 290.604
+-y_data 1660 600.828
+-y_data 1661 600.972
+-y_data 1662 601.548
+-y_data 1663 601.692
+-y_data 1664 601.836
+-y_data 1665 601.980
+-y_data 1666 602.124
+-y_data 1667 602.268
+-y_data 1668 602.460
+-y_data 1669 602.604
+-y_data 166 290.748
++y_data 165 290.460
++y_data 1660 600.876
++y_data 1661 601.020
++y_data 1662 601.164
++y_data 1663 601.596
++y_data 1664 601.740
++y_data 1665 601.932
++y_data 1666 602.076
++y_data 1667 602.220
++y_data 1668 602.412
++y_data 1669 602.556
++y_data 166 290.604
+ y_data 1670 602.748
+ y_data 1671 602.892
+-y_data 1672 603.036
+-y_data 1673 603.180
+-y_data 1674 603.756
+-y_data 1675 603.900
+-y_data 1676 604.044
+-y_data 1677 604.188
+-y_data 1678 604.332
+-y_data 1679 604.476
+-y_data 167 290.892
++y_data 1672 603.084
++y_data 1673 603.228
++y_data 1674 603.612
++y_data 1675 603.804
++y_data 1676 603.948
++y_data 1677 604.140
++y_data 1678 604.284
++y_data 1679 604.428
++y_data 167 290.796
+ y_data 1680 604.620
+ y_data 1681 604.764
+ y_data 1682 604.956
+ y_data 1683 605.100
+-y_data 1684 605.244
+-y_data 1685 605.388
+-y_data 1686 605.964
+-y_data 1687 606.108
+-y_data 1688 606.252
+-y_data 1689 606.396
+-y_data 168 291.036
+-y_data 1690 606.540
+-y_data 1691 606.684
++y_data 1684 605.292
++y_data 1685 605.436
++y_data 1686 605.820
++y_data 1687 606.012
++y_data 1688 606.156
++y_data 1689 606.348
++y_data 168 290.940
++y_data 1690 606.492
++y_data 1691 606.636
+ y_data 1692 606.828
+ y_data 1693 606.972
+-y_data 1694 607.116
+-y_data 1695 607.260
++y_data 1694 607.164
++y_data 1695 607.308
+ y_data 1696 607.452
+-y_data 1697 608.028
+-y_data 1698 608.172
+-y_data 1699 608.316
+-y_data 169 291.180
+-y_data 16 263.004
+-y_data 1700 608.460
+-y_data 1701 608.604
+-y_data 1702 608.748
+-y_data 1703 608.892
++y_data 1697 607.644
++y_data 1698 608.028
++y_data 1699 608.220
++y_data 169 291.084
++y_data 16 262.908
++y_data 1700 608.364
++y_data 1701 608.556
++y_data 1702 608.700
++y_data 1703 608.844
+ y_data 1704 609.036
+ y_data 1705 609.180
+-y_data 1706 609.324
+-y_data 1707 609.468
+-y_data 1708 609.612
+-y_data 1709 610.188
+-y_data 170 291.324
+-y_data 1710 610.380
+-y_data 1711 610.524
+-y_data 1712 610.668
+-y_data 1713 610.812
+-y_data 1714 610.956
+-y_data 1715 611.100
++y_data 1706 609.372
++y_data 1707 609.516
++y_data 1708 609.660
++y_data 1709 610.092
++y_data 170 291.276
++y_data 1710 610.236
++y_data 1711 610.428
++y_data 1712 610.572
++y_data 1713 610.764
++y_data 1714 610.908
++y_data 1715 611.052
+ y_data 1716 611.244
+ y_data 1717 611.388
+-y_data 1718 611.532
+-y_data 1719 611.676
+-y_data 171 291.468
+-y_data 1720 611.820
+-y_data 1721 612.396
+-y_data 1722 612.540
+-y_data 1723 612.684
+-y_data 1724 612.876
+-y_data 1725 613.020
+-y_data 1726 613.164
+-y_data 1727 613.308
++y_data 1718 611.580
++y_data 1719 611.724
++y_data 171 291.420
++y_data 1720 611.868
++y_data 1721 612.300
++y_data 1722 612.444
++y_data 1723 612.636
++y_data 1724 612.780
++y_data 1725 612.972
++y_data 1726 613.116
++y_data 1727 613.260
+ y_data 1728 613.452
+ y_data 1729 613.596
+ y_data 172 291.612
+-y_data 1730 613.740
+-y_data 1731 613.884
+-y_data 1732 614.028
+-y_data 1733 614.604
+-y_data 1734 614.748
+-y_data 1735 614.892
+-y_data 1736 615.036
++y_data 1730 613.788
++y_data 1731 613.932
++y_data 1732 614.076
++y_data 1733 614.508
++y_data 1734 614.652
++y_data 1735 614.844
++y_data 1736 614.988
+ y_data 1737 615.180
+-y_data 1738 615.372
+-y_data 1739 615.516
++y_data 1738 615.324
++y_data 1739 615.468
+ y_data 173 291.756
+ y_data 1740 615.660
+ y_data 1741 615.804
+-y_data 1742 615.948
+-y_data 1743 616.092
+-y_data 1744 616.668
+-y_data 1745 616.812
+-y_data 1746 616.956
+-y_data 1747 617.100
+-y_data 1748 617.244
++y_data 1742 615.996
++y_data 1743 616.140
++y_data 1744 616.284
++y_data 1745 616.716
++y_data 1746 616.860
++y_data 1747 617.052
++y_data 1748 617.196
+ y_data 1749 617.388
+ y_data 174 291.900
+ y_data 1750 617.532
+ y_data 1751 617.676
+ y_data 1752 617.868
+ y_data 1753 618.012
+-y_data 1754 618.156
+-y_data 1755 618.300
+-y_data 1756 618.876
+-y_data 1757 619.020
+-y_data 1758 619.164
+-y_data 1759 619.308
+-y_data 175 292.044
+-y_data 1760 619.452
+-y_data 1761 619.596
++y_data 1754 618.204
++y_data 1755 618.348
++y_data 1756 618.732
++y_data 1757 618.924
++y_data 1758 619.068
++y_data 1759 619.260
++y_data 175 292.092
++y_data 1760 619.404
++y_data 1761 619.548
+ y_data 1762 619.740
+ y_data 1763 619.884
+-y_data 1764 620.028
+-y_data 1765 620.172
+-y_data 1766 620.364
+-y_data 1767 620.508
+-y_data 1768 621.084
+-y_data 1769 621.228
+-y_data 176 292.188
+-y_data 1770 621.372
+-y_data 1771 621.516
+-y_data 1772 621.660
+-y_data 1773 621.804
++y_data 1764 620.076
++y_data 1765 620.220
++y_data 1766 620.412
++y_data 1767 620.556
++y_data 1768 620.940
++y_data 1769 621.132
++y_data 176 292.236
++y_data 1770 621.276
++y_data 1771 621.468
++y_data 1772 621.612
++y_data 1773 621.756
+ y_data 1774 621.948
+ y_data 1775 622.092
+-y_data 1776 622.236
+-y_data 1777 622.380
+-y_data 1778 622.524
+-y_data 1779 622.668
+-y_data 177 292.812
+-y_data 1780 623.244
+-y_data 1781 623.436
+-y_data 1782 623.580
+-y_data 1783 623.724
+-y_data 1784 623.868
+-y_data 1785 624.012
++y_data 1776 622.284
++y_data 1777 622.428
++y_data 1778 622.620
++y_data 1779 622.764
++y_data 177 292.668
++y_data 1780 623.148
++y_data 1781 623.340
++y_data 1782 623.484
++y_data 1783 623.676
++y_data 1784 623.820
++y_data 1785 623.964
+ y_data 1786 624.156
+ y_data 1787 624.300
+-y_data 1788 624.444
+-y_data 1789 624.588
+-y_data 178 292.956
+-y_data 1790 624.732
+-y_data 1791 625.308
+-y_data 1792 625.452
+-y_data 1793 625.596
+-y_data 1794 625.740
+-y_data 1795 625.932
+-y_data 1796 626.076
+-y_data 1797 626.220
++y_data 1788 624.492
++y_data 1789 624.636
++y_data 178 292.812
++y_data 1790 624.828
++y_data 1791 625.212
++y_data 1792 625.356
++y_data 1793 625.548
++y_data 1794 625.692
++y_data 1795 625.884
++y_data 1796 626.028
++y_data 1797 626.172
+ y_data 1798 626.364
+ y_data 1799 626.508
+-y_data 179 293.100
+-y_data 17 263.148
+-y_data 1800 626.652
+-y_data 1801 626.796
+-y_data 1802 626.940
+-y_data 1803 627.516
+-y_data 1804 627.660
+-y_data 1805 627.804
+-y_data 1806 627.948
++y_data 179 293.004
++y_data 17 263.052
++y_data 1800 626.700
++y_data 1801 626.844
++y_data 1802 627.036
++y_data 1803 627.420
++y_data 1804 627.564
++y_data 1805 627.756
++y_data 1806 627.900
+ y_data 1807 628.092
+ y_data 1808 628.236
+-y_data 1809 628.428
+-y_data 180 293.244
++y_data 1809 628.380
++y_data 180 293.148
+ y_data 1810 628.572
+ y_data 1811 628.716
+-y_data 1812 628.860
+-y_data 1813 629.004
+-y_data 1814 629.148
+-y_data 1815 629.724
+-y_data 1816 629.868
+-y_data 1817 630.012
+-y_data 1818 630.156
++y_data 1812 628.908
++y_data 1813 629.052
++y_data 1814 629.244
++y_data 1815 629.628
++y_data 1816 629.772
++y_data 1817 629.964
++y_data 1818 630.108
+ y_data 1819 630.300
+-y_data 181 293.388
++y_data 181 293.292
+ y_data 1820 630.444
+ y_data 1821 630.588
+-y_data 1822 630.732
++y_data 1822 630.780
+ y_data 1823 630.924
+-y_data 1824 631.068
+-y_data 1825 631.212
+-y_data 1826 631.788
+-y_data 1827 631.932
+-y_data 1828 632.076
+-y_data 1829 632.220
+-y_data 182 293.532
+-y_data 1830 632.364
++y_data 1824 631.116
++y_data 1825 631.260
++y_data 1826 631.404
++y_data 1827 631.836
++y_data 1828 631.980
++y_data 1829 632.172
++y_data 182 293.484
++y_data 1830 632.316
+ y_data 1831 632.508
+ y_data 1832 632.652
+ y_data 1833 632.796
+-y_data 1834 632.940
+-y_data 1835 633.084
+-y_data 1836 633.228
+-y_data 1837 633.420
+-y_data 1838 633.996
+-y_data 1839 634.140
+-y_data 183 293.676
+-y_data 1840 634.284
+-y_data 1841 634.428
+-y_data 1842 634.572
++y_data 1834 632.988
++y_data 1835 633.132
++y_data 1836 633.324
++y_data 1837 633.468
++y_data 1838 633.852
++y_data 1839 634.044
++y_data 183 293.628
++y_data 1840 634.188
++y_data 1841 634.380
++y_data 1842 634.524
+ y_data 1843 634.716
+ y_data 1844 634.860
+ y_data 1845 635.004
+-y_data 1846 635.148
+-y_data 1847 635.292
+-y_data 1848 635.436
+-y_data 1849 635.580
++y_data 1846 635.196
++y_data 1847 635.340
++y_data 1848 635.532
++y_data 1849 635.676
+ y_data 184 293.820
+-y_data 1850 636.156
+-y_data 1851 636.348
+-y_data 1852 636.492
+-y_data 1853 636.636
+-y_data 1854 636.780
++y_data 1850 636.060
++y_data 1851 636.252
++y_data 1852 636.396
++y_data 1853 636.588
++y_data 1854 636.732
+ y_data 1855 636.924
+ y_data 185 293.964
+ y_data 186 294.108
+-y_data 187 294.252
+-y_data 188 294.828
+-y_data 189 294.972
+-y_data 18 263.292
+-y_data 190 295.116
+-y_data 191 295.308
+-y_data 192 295.452
+-y_data 193 295.596
+-y_data 194 295.740
+-y_data 195 295.884
++y_data 187 294.300
++y_data 188 294.444
++y_data 189 294.876
++y_data 18 263.244
++y_data 190 295.020
++y_data 191 295.212
++y_data 192 295.356
++y_data 193 295.500
++y_data 194 295.692
++y_data 195 295.836
+ y_data 196 296.028
+ y_data 197 296.172
+ y_data 198 296.316
+-y_data 199 296.460
+-y_data 19 263.436
+-y_data 1 260.364
+-y_data 200 297.036
+-y_data 201 297.180
+-y_data 202 297.324
+-y_data 203 297.468
+-y_data 204 297.612
+-y_data 205 297.804
+-y_data 206 297.948
+-y_data 207 298.092
++y_data 199 296.508
++y_data 19 263.388
++y_data 1 260.220
++y_data 200 296.892
++y_data 201 297.084
++y_data 202 297.228
++y_data 203 297.420
++y_data 204 297.564
++y_data 205 297.708
++y_data 206 297.900
++y_data 207 298.044
+ y_data 208 298.236
+ y_data 209 298.380
+ y_data 20 263.580
+ y_data 210 298.524
+-y_data 211 298.668
+-y_data 212 299.244
+-y_data 213 299.388
+-y_data 214 299.532
+-y_data 215 299.676
+-y_data 216 299.820
+-y_data 217 299.964
++y_data 211 298.716
++y_data 212 299.100
++y_data 213 299.292
++y_data 214 299.436
++y_data 215 299.628
++y_data 216 299.772
++y_data 217 299.916
+ y_data 218 300.108
+-y_data 219 300.300
+-y_data 21 263.772
++y_data 219 300.252
++y_data 21 263.724
+ y_data 220 300.444
+ y_data 221 300.588
+ y_data 222 300.732
+-y_data 223 301.308
+-y_data 224 301.452
+-y_data 225 301.596
+-y_data 226 301.740
+-y_data 227 301.884
+-y_data 228 302.028
+-y_data 229 302.172
+-y_data 22 263.916
++y_data 223 300.924
++y_data 224 301.308
++y_data 225 301.500
++y_data 226 301.644
++y_data 227 301.836
++y_data 228 301.980
++y_data 229 302.124
++y_data 22 263.868
+ y_data 230 302.316
+ y_data 231 302.460
+-y_data 232 302.604
++y_data 232 302.652
+ y_data 233 302.796
+ y_data 234 302.940
+-y_data 235 303.516
+-y_data 236 303.660
+-y_data 237 303.804
+-y_data 238 303.948
+-y_data 239 304.092
++y_data 235 303.372
++y_data 236 303.516
++y_data 237 303.708
++y_data 238 303.852
++y_data 239 303.996
+ y_data 23 264.060
+-y_data 240 304.236
+-y_data 241 304.380
++y_data 240 304.188
++y_data 241 304.332
+ y_data 242 304.524
+ y_data 243 304.668
+-y_data 244 304.812
+-y_data 245 304.956
+-y_data 246 305.100
+-y_data 247 305.724
+-y_data 248 305.868
+-y_data 249 306.012
+-y_data 24 264.636
+-y_data 250 306.156
+-y_data 251 306.300
+-y_data 252 306.444
+-y_data 253 306.588
++y_data 244 304.860
++y_data 245 305.004
++y_data 246 305.148
++y_data 247 305.580
++y_data 248 305.724
++y_data 249 305.916
++y_data 24 264.204
++y_data 250 306.060
++y_data 251 306.204
++y_data 252 306.396
++y_data 253 306.540
+ y_data 254 306.732
+ y_data 255 306.876
+-y_data 256 307.020
+-y_data 257 307.164
+-y_data 258 307.308
+-y_data 259 307.884
+-y_data 25 264.780
+-y_data 260 308.028
+-y_data 261 308.220
+-y_data 262 308.364
+-y_data 263 308.508
+-y_data 264 308.652
+-y_data 265 308.796
++y_data 256 307.068
++y_data 257 307.212
++y_data 258 307.356
++y_data 259 307.788
++y_data 25 264.636
++y_data 260 307.932
++y_data 261 308.124
++y_data 262 308.268
++y_data 263 308.412
++y_data 264 308.604
++y_data 265 308.748
+ y_data 266 308.940
+ y_data 267 309.084
+-y_data 268 309.228
+-y_data 269 309.372
+-y_data 26 264.924
+-y_data 270 309.948
+-y_data 271 310.092
+-y_data 272 310.236
+-y_data 273 310.380
+-y_data 274 310.524
+-y_data 275 310.668
+-y_data 276 310.860
+-y_data 277 311.004
++y_data 268 309.276
++y_data 269 309.420
++y_data 26 264.780
++y_data 270 309.564
++y_data 271 309.996
++y_data 272 310.140
++y_data 273 310.332
++y_data 274 310.476
++y_data 275 310.620
++y_data 276 310.812
++y_data 277 310.956
+ y_data 278 311.148
+ y_data 279 311.292
+-y_data 27 265.068
+-y_data 280 311.436
+-y_data 281 311.580
+-y_data 282 312.156
+-y_data 283 312.300
+-y_data 284 312.444
+-y_data 285 312.588
+-y_data 286 312.732
+-y_data 287 312.876
++y_data 27 264.924
++y_data 280 311.484
++y_data 281 311.628
++y_data 282 312.012
++y_data 283 312.204
++y_data 284 312.348
++y_data 285 312.540
++y_data 286 312.684
++y_data 287 312.828
+ y_data 288 313.020
+ y_data 289 313.164
+-y_data 28 265.212
++y_data 28 265.116
+ y_data 290 313.356
+ y_data 291 313.500
+-y_data 292 313.644
+-y_data 293 313.788
+-y_data 294 314.364
+-y_data 295 314.508
+-y_data 296 314.652
+-y_data 297 314.796
+-y_data 298 314.940
+-y_data 299 315.084
+-y_data 29 265.356
+-y_data 2 260.508
++y_data 292 313.692
++y_data 293 313.836
++y_data 294 314.220
++y_data 295 314.412
++y_data 296 314.556
++y_data 297 314.748
++y_data 298 314.892
++y_data 299 315.036
++y_data 29 265.260
++y_data 2 260.364
+ y_data 300 315.228
+ y_data 301 315.372
+-y_data 302 315.516
+-y_data 303 315.660
++y_data 302 315.564
++y_data 303 315.708
+ y_data 304 315.852
+-y_data 305 316.428
+-y_data 306 316.572
+-y_data 307 316.716
+-y_data 308 316.860
+-y_data 309 317.004
+-y_data 30 265.500
+-y_data 310 317.148
+-y_data 311 317.292
++y_data 305 316.044
++y_data 306 316.428
++y_data 307 316.620
++y_data 308 316.764
++y_data 309 316.956
++y_data 30 265.452
++y_data 310 317.100
++y_data 311 317.244
+ y_data 312 317.436
+ y_data 313 317.580
+-y_data 314 317.724
+-y_data 315 317.868
+-y_data 316 318.012
+-y_data 317 318.588
+-y_data 318 318.780
+-y_data 319 318.924
+-y_data 31 265.644
+-y_data 320 319.068
+-y_data 321 319.212
+-y_data 322 319.356
+-y_data 323 319.500
++y_data 314 317.772
++y_data 315 317.916
++y_data 316 318.060
++y_data 317 318.492
++y_data 318 318.636
++y_data 319 318.828
++y_data 31 265.596
++y_data 320 318.972
++y_data 321 319.164
++y_data 322 319.308
++y_data 323 319.452
+ y_data 324 319.644
+ y_data 325 319.788
+-y_data 326 319.932
+-y_data 327 320.076
+-y_data 328 320.220
+-y_data 329 320.796
++y_data 326 319.980
++y_data 327 320.124
++y_data 328 320.268
++y_data 329 320.700
+ y_data 32 265.788
+-y_data 330 320.940
+-y_data 331 321.084
+-y_data 332 321.276
+-y_data 333 321.420
+-y_data 334 321.564
+-y_data 335 321.708
++y_data 330 320.844
++y_data 331 321.036
++y_data 332 321.180
++y_data 333 321.372
++y_data 334 321.516
++y_data 335 321.660
+ y_data 336 321.852
+ y_data 337 321.996
+-y_data 338 322.140
+-y_data 339 322.284
++y_data 338 322.188
++y_data 339 322.332
+ y_data 33 265.932
+-y_data 340 322.428
+-y_data 341 323.004
+-y_data 342 323.148
+-y_data 343 323.292
+-y_data 344 323.436
++y_data 340 322.476
++y_data 341 322.908
++y_data 342 323.052
++y_data 343 323.244
++y_data 344 323.388
+ y_data 345 323.580
+-y_data 346 323.772
+-y_data 347 323.916
++y_data 346 323.724
++y_data 347 323.868
+ y_data 348 324.060
+ y_data 349 324.204
+ y_data 34 266.076
+-y_data 350 324.348
+-y_data 351 324.492
+-y_data 352 325.068
+-y_data 353 325.212
+-y_data 354 325.356
+-y_data 355 325.500
+-y_data 356 325.644
++y_data 350 324.396
++y_data 351 324.540
++y_data 352 324.684
++y_data 353 325.116
++y_data 354 325.260
++y_data 355 325.452
++y_data 356 325.596
+ y_data 357 325.788
+ y_data 358 325.932
+ y_data 359 326.076
+ y_data 35 266.268
+ y_data 360 326.268
+ y_data 361 326.412
+-y_data 362 326.556
+-y_data 363 326.700
+-y_data 364 327.276
+-y_data 365 327.420
+-y_data 366 327.564
+-y_data 367 327.708
+-y_data 368 327.852
+-y_data 369 327.996
+-y_data 36 266.844
++y_data 362 326.604
++y_data 363 326.748
++y_data 364 327.132
++y_data 365 327.324
++y_data 366 327.468
++y_data 367 327.660
++y_data 368 327.804
++y_data 369 327.948
++y_data 36 266.652
+ y_data 370 328.140
+ y_data 371 328.284
+-y_data 372 328.428
+-y_data 373 328.572
+-y_data 374 328.764
+-y_data 375 328.908
+-y_data 376 329.484
+-y_data 377 329.628
+-y_data 378 329.772
+-y_data 379 329.916
+-y_data 37 266.988
+-y_data 380 330.060
+-y_data 381 330.204
++y_data 372 328.476
++y_data 373 328.620
++y_data 374 328.812
++y_data 375 328.956
++y_data 376 329.340
++y_data 377 329.532
++y_data 378 329.676
++y_data 379 329.868
++y_data 37 266.844
++y_data 380 330.012
++y_data 381 330.156
+ y_data 382 330.348
+ y_data 383 330.492
+-y_data 384 330.636
+-y_data 385 330.780
+-y_data 386 330.924
+-y_data 387 331.068
+-y_data 388 331.644
+-y_data 389 331.836
+-y_data 38 267.132
+-y_data 390 331.980
+-y_data 391 332.124
+-y_data 392 332.268
+-y_data 393 332.412
++y_data 384 330.684
++y_data 385 330.828
++y_data 386 331.020
++y_data 387 331.164
++y_data 388 331.548
++y_data 389 331.740
++y_data 38 266.988
++y_data 390 331.884
++y_data 391 332.076
++y_data 392 332.220
++y_data 393 332.364
+ y_data 394 332.556
+ y_data 395 332.700
+-y_data 396 332.844
+-y_data 397 332.988
+-y_data 398 333.132
+-y_data 399 333.708
+-y_data 39 267.276
+-y_data 3 260.652
+-y_data 400 333.852
+-y_data 401 333.996
+-y_data 402 334.140
+-y_data 403 334.332
+-y_data 404 334.476
+-y_data 405 334.620
++y_data 396 332.892
++y_data 397 333.036
++y_data 398 333.228
++y_data 399 333.612
++y_data 39 267.132
++y_data 3 260.508
++y_data 400 333.756
++y_data 401 333.948
++y_data 402 334.092
++y_data 403 334.284
++y_data 404 334.428
++y_data 405 334.572
+ y_data 406 334.764
+ y_data 407 334.908
+-y_data 408 335.052
+-y_data 409 335.196
+-y_data 40 267.420
+-y_data 410 335.340
+-y_data 411 335.916
+-y_data 412 336.060
+-y_data 413 336.204
+-y_data 414 336.348
++y_data 408 335.100
++y_data 409 335.244
++y_data 40 267.324
++y_data 410 335.436
++y_data 411 335.820
++y_data 412 335.964
++y_data 413 336.156
++y_data 414 336.300
+ y_data 415 336.492
+ y_data 416 336.636
+-y_data 417 336.828
++y_data 417 336.780
+ y_data 418 336.972
+ y_data 419 337.116
+-y_data 41 267.564
+-y_data 420 337.260
+-y_data 421 337.404
+-y_data 422 337.548
+-y_data 423 338.124
+-y_data 424 338.268
+-y_data 425 338.412
+-y_data 426 338.556
++y_data 41 267.468
++y_data 420 337.308
++y_data 421 337.452
++y_data 422 337.644
++y_data 423 338.028
++y_data 424 338.172
++y_data 425 338.364
++y_data 426 338.508
+ y_data 427 338.700
+ y_data 428 338.844
+ y_data 429 338.988
+-y_data 42 267.708
+-y_data 430 339.132
++y_data 42 267.660
++y_data 430 339.180
+ y_data 431 339.324
+-y_data 432 339.468
+-y_data 433 339.612
+-y_data 434 340.188
+-y_data 435 340.332
+-y_data 436 340.476
+-y_data 437 340.620
+-y_data 438 340.764
++y_data 432 339.516
++y_data 433 339.660
++y_data 434 339.804
++y_data 435 340.236
++y_data 436 340.380
++y_data 437 340.572
++y_data 438 340.716
+ y_data 439 340.908
+-y_data 43 267.852
++y_data 43 267.804
+ y_data 440 341.052
+ y_data 441 341.196
+-y_data 442 341.340
+-y_data 443 341.484
+-y_data 444 341.628
+-y_data 445 341.820
+-y_data 446 342.396
+-y_data 447 342.540
+-y_data 448 342.684
+-y_data 449 342.828
+-y_data 44 267.996
+-y_data 450 342.972
++y_data 442 341.388
++y_data 443 341.532
++y_data 444 341.724
++y_data 445 341.868
++y_data 446 342.252
++y_data 447 342.444
++y_data 448 342.588
++y_data 449 342.780
++y_data 44 267.948
++y_data 450 342.924
+ y_data 451 343.116
+ y_data 452 343.260
+ y_data 453 343.404
+-y_data 454 343.548
+-y_data 455 343.692
+-y_data 456 343.836
+-y_data 457 343.980
+-y_data 458 344.556
+-y_data 459 344.748
++y_data 454 343.596
++y_data 455 343.740
++y_data 456 343.932
++y_data 457 344.076
++y_data 458 344.460
++y_data 459 344.652
+ y_data 45 268.140
+-y_data 460 344.892
+-y_data 461 345.036
+-y_data 462 345.180
++y_data 460 344.796
++y_data 461 344.988
++y_data 462 345.132
+ y_data 463 345.324
+ y_data 464 356.988
+-y_data 465 357.564
+-y_data 466 357.708
+-y_data 467 357.852
+-y_data 468 357.996
+-y_data 469 358.140
++y_data 465 357.420
++y_data 466 357.564
++y_data 467 357.708
++y_data 468 357.900
++y_data 469 358.044
+ y_data 46 268.284
+-y_data 470 358.284
+-y_data 471 358.476
+-y_data 472 358.620
+-y_data 473 358.764
+-y_data 474 358.908
++y_data 470 358.236
++y_data 471 358.380
++y_data 472 358.572
++y_data 473 358.716
++y_data 474 358.860
+ y_data 475 359.052
+-y_data 476 359.628
+-y_data 477 359.772
+-y_data 478 359.916
+-y_data 479 360.060
+-y_data 47 268.428
+-y_data 480 360.204
+-y_data 481 360.348
+-y_data 482 360.492
+-y_data 483 360.636
++y_data 476 359.196
++y_data 477 359.628
++y_data 478 359.772
++y_data 479 359.916
++y_data 47 268.476
++y_data 480 360.108
++y_data 481 360.252
++y_data 482 360.444
++y_data 483 360.588
+ y_data 484 360.780
+-y_data 485 360.972
+-y_data 486 361.116
++y_data 485 360.924
++y_data 486 361.068
+ y_data 487 361.260
+-y_data 488 361.836
+-y_data 489 361.980
+-y_data 48 269.004
+-y_data 490 362.124
+-y_data 491 362.268
+-y_data 492 362.412
+-y_data 493 362.556
+-y_data 494 362.700
+-y_data 495 362.844
++y_data 488 361.404
++y_data 489 361.836
++y_data 48 268.860
++y_data 490 361.980
++y_data 491 362.124
++y_data 492 362.316
++y_data 493 362.460
++y_data 494 362.652
++y_data 495 362.796
+ y_data 496 362.988
+ y_data 497 363.132
+ y_data 498 363.276
+ y_data 499 363.468
+-y_data 49 269.196
+-y_data 4 260.796
+-y_data 500 364.044
+-y_data 501 364.188
+-y_data 502 364.332
+-y_data 503 364.476
+-y_data 504 364.620
+-y_data 505 364.764
+-y_data 506 364.908
+-y_data 507 365.052
+-y_data 508 365.196
++y_data 49 269.052
++y_data 4 260.700
++y_data 500 363.852
++y_data 501 364.044
++y_data 502 364.188
++y_data 503 364.332
++y_data 504 364.524
++y_data 505 364.668
++y_data 506 364.860
++y_data 507 365.004
++y_data 508 365.148
+ y_data 509 365.340
+-y_data 50 269.340
++y_data 50 269.196
+ y_data 510 365.484
+-y_data 511 365.628
+-y_data 512 366.204
+-y_data 513 366.396
+-y_data 514 366.540
+-y_data 515 366.684
+-y_data 516 366.828
+-y_data 517 366.972
+-y_data 518 367.116
+-y_data 519 367.260
+-y_data 51 269.484
+-y_data 520 367.404
++y_data 511 365.676
++y_data 512 366.060
++y_data 513 366.252
++y_data 514 366.396
++y_data 515 366.540
++y_data 516 366.732
++y_data 517 366.876
++y_data 518 367.068
++y_data 519 367.212
++y_data 51 269.340
++y_data 520 367.356
+ y_data 521 367.548
+ y_data 522 367.692
+-y_data 523 368.268
+-y_data 524 368.412
+-y_data 525 368.556
+-y_data 526 368.700
+-y_data 527 368.844
+-y_data 528 369.036
+-y_data 529 369.180
+-y_data 52 269.628
+-y_data 530 369.324
+-y_data 531 369.468
+-y_data 532 369.612
++y_data 523 367.884
++y_data 524 368.268
++y_data 525 368.460
++y_data 526 368.604
++y_data 527 368.748
++y_data 528 368.940
++y_data 529 369.084
++y_data 52 269.532
++y_data 530 369.276
++y_data 531 369.420
++y_data 532 369.564
+ y_data 533 369.756
+ y_data 534 369.900
+-y_data 535 370.476
+-y_data 536 370.620
+-y_data 537 370.764
+-y_data 538 370.908
+-y_data 539 371.052
+-y_data 53 269.772
+-y_data 540 371.196
+-y_data 541 371.340
+-y_data 542 371.532
+-y_data 543 371.676
+-y_data 544 371.820
++y_data 535 370.332
++y_data 536 370.476
++y_data 537 370.668
++y_data 538 370.812
++y_data 539 370.956
++y_data 53 269.676
++y_data 540 371.148
++y_data 541 371.292
++y_data 542 371.484
++y_data 543 371.628
++y_data 544 371.772
+ y_data 545 371.964
+ y_data 546 372.108
+-y_data 547 372.684
+-y_data 548 372.828
+-y_data 549 372.972
+-y_data 54 269.916
+-y_data 550 373.116
+-y_data 551 373.260
+-y_data 552 373.404
+-y_data 553 373.548
++y_data 547 372.540
++y_data 548 372.684
++y_data 549 372.876
++y_data 54 269.868
++y_data 550 373.020
++y_data 551 373.164
++y_data 552 373.356
++y_data 553 373.500
+ y_data 554 373.692
+ y_data 555 373.836
+-y_data 556 374.028
++y_data 556 373.980
+ y_data 557 374.172
+-y_data 558 374.748
+-y_data 559 374.892
+-y_data 55 270.060
+-y_data 560 375.036
+-y_data 561 375.180
+-y_data 562 375.324
+-y_data 563 375.468
+-y_data 564 375.612
+-y_data 565 375.756
++y_data 558 374.316
++y_data 559 374.748
++y_data 55 270.012
++y_data 560 374.892
++y_data 561 375.084
++y_data 562 375.228
++y_data 563 375.372
++y_data 564 375.564
++y_data 565 375.708
+ y_data 566 375.900
+ y_data 567 376.044
+ y_data 568 376.188
+-y_data 569 376.332
+-y_data 56 270.204
+-y_data 570 376.956
+-y_data 571 377.100
+-y_data 572 377.244
+-y_data 573 377.388
+-y_data 574 377.532
+-y_data 575 377.676
+-y_data 576 377.820
+-y_data 577 377.964
++y_data 569 376.380
++y_data 56 270.156
++y_data 570 376.524
++y_data 571 376.956
++y_data 572 377.100
++y_data 573 377.244
++y_data 574 377.436
++y_data 575 377.580
++y_data 576 377.772
++y_data 577 377.916
+ y_data 578 378.108
+ y_data 579 378.252
+ y_data 57 270.348
+ y_data 580 378.396
+-y_data 581 378.540
+-y_data 582 379.116
+-y_data 583 379.260
+-y_data 584 379.452
+-y_data 585 379.596
+-y_data 586 379.740
+-y_data 587 379.884
+-y_data 588 380.028
+-y_data 589 380.172
++y_data 581 378.588
++y_data 582 378.972
++y_data 583 379.164
++y_data 584 379.308
++y_data 585 379.452
++y_data 586 379.644
++y_data 587 379.788
++y_data 588 379.980
++y_data 589 380.124
+ y_data 58 270.492
+ y_data 590 380.316
+ y_data 591 380.460
+ y_data 592 380.604
+-y_data 593 380.748
+-y_data 594 381.324
+-y_data 595 381.468
+-y_data 596 381.612
+-y_data 597 381.756
+-y_data 598 381.948
+-y_data 599 382.092
+-y_data 59 271.068
+-y_data 5 260.940
+-y_data 600 382.236
+-y_data 601 382.380
++y_data 593 380.796
++y_data 594 381.180
++y_data 595 381.372
++y_data 596 381.516
++y_data 597 381.660
++y_data 598 381.852
++y_data 599 381.996
++y_data 59 270.684
++y_data 5 260.844
++y_data 600 382.188
++y_data 601 382.332
+ y_data 602 382.524
+ y_data 603 382.668
+ y_data 604 382.812
+-y_data 605 383.388
+-y_data 606 383.532
+-y_data 607 383.676
+-y_data 608 383.820
+-y_data 609 383.964
+-y_data 60 271.212
+-y_data 610 384.108
+-y_data 611 384.252
+-y_data 612 384.444
+-y_data 613 384.588
++y_data 605 383.004
++y_data 606 383.388
++y_data 607 383.580
++y_data 608 383.724
++y_data 609 383.868
++y_data 60 271.068
++y_data 610 384.060
++y_data 611 384.204
++y_data 612 384.396
++y_data 613 384.540
+ y_data 614 384.732
+ y_data 615 384.876
+ y_data 616 385.020
+-y_data 617 385.596
+-y_data 618 385.740
+-y_data 619 385.884
+-y_data 61 271.356
+-y_data 620 386.028
+-y_data 621 386.172
+-y_data 622 386.316
+-y_data 623 386.460
++y_data 617 385.452
++y_data 618 385.596
++y_data 619 385.788
++y_data 61 271.260
++y_data 620 385.932
++y_data 621 386.076
++y_data 622 386.268
++y_data 623 386.412
+ y_data 624 386.604
+ y_data 625 386.748
+ y_data 626 386.940
+ y_data 627 387.084
+ y_data 628 387.228
+-y_data 629 387.804
+-y_data 62 271.500
+-y_data 630 387.948
+-y_data 631 388.092
+-y_data 632 388.236
+-y_data 633 388.380
+-y_data 634 388.524
+-y_data 635 388.668
++y_data 629 387.660
++y_data 62 271.404
++y_data 630 387.804
++y_data 631 387.996
++y_data 632 388.140
++y_data 633 388.284
++y_data 634 388.476
++y_data 635 388.620
+ y_data 636 388.812
+ y_data 637 388.956
+ y_data 638 389.100
+-y_data 639 389.244
+-y_data 63 271.644
+-y_data 640 389.388
+-y_data 641 390.012
+-y_data 642 390.156
+-y_data 643 390.300
+-y_data 644 390.444
+-y_data 645 390.588
+-y_data 646 390.732
+-y_data 647 390.876
++y_data 639 389.292
++y_data 63 271.548
++y_data 640 389.436
++y_data 641 389.868
++y_data 642 390.012
++y_data 643 390.204
++y_data 644 390.348
++y_data 645 390.492
++y_data 646 390.684
++y_data 647 390.828
+ y_data 648 391.020
+ y_data 649 391.164
+-y_data 64 271.836
++y_data 64 271.740
+ y_data 650 391.308
+-y_data 651 391.452
+-y_data 652 392.028
+-y_data 653 392.172
+-y_data 654 392.316
+-y_data 655 392.508
+-y_data 656 392.652
+-y_data 657 392.796
+-y_data 658 392.940
+-y_data 659 393.084
+-y_data 65 271.980
++y_data 651 391.500
++y_data 652 391.644
++y_data 653 392.076
++y_data 654 392.220
++y_data 655 392.412
++y_data 656 392.556
++y_data 657 392.700
++y_data 658 392.892
++y_data 659 393.036
++y_data 65 271.884
+ y_data 660 393.228
+ y_data 661 393.372
+ y_data 662 393.516
+-y_data 663 393.660
+-y_data 664 394.236
+-y_data 665 394.380
+-y_data 666 394.524
+-y_data 667 394.668
+-y_data 668 394.812
+-y_data 669 395.004
+-y_data 66 272.124
+-y_data 670 395.148
+-y_data 671 395.292
++y_data 663 393.708
++y_data 664 394.092
++y_data 665 394.284
++y_data 666 394.428
++y_data 667 394.620
++y_data 668 394.764
++y_data 669 394.908
++y_data 66 272.076
++y_data 670 395.100
++y_data 671 395.244
+ y_data 672 395.436
+ y_data 673 395.580
+ y_data 674 395.724
+-y_data 675 395.868
+-y_data 676 396.444
+-y_data 677 396.588
+-y_data 678 396.732
+-y_data 679 396.876
+-y_data 67 272.268
+-y_data 680 397.020
+-y_data 681 397.164
++y_data 675 395.916
++y_data 676 396.300
++y_data 677 396.492
++y_data 678 396.636
++y_data 679 396.828
++y_data 67 272.220
++y_data 680 396.972
++y_data 681 397.116
+ y_data 682 397.308
+-y_data 683 397.500
++y_data 683 397.452
+ y_data 684 397.644
+ y_data 685 397.788
+ y_data 686 397.932
+-y_data 687 398.508
+-y_data 688 398.652
+-y_data 689 398.796
+-y_data 68 272.412
+-y_data 690 398.940
+-y_data 691 399.084
+-y_data 692 399.228
+-y_data 693 399.372
++y_data 687 398.124
++y_data 688 398.508
++y_data 689 398.700
++y_data 68 272.364
++y_data 690 398.844
++y_data 691 399.036
++y_data 692 399.180
++y_data 693 399.324
+ y_data 694 399.516
+ y_data 695 399.660
+-y_data 696 399.804
++y_data 696 399.852
+ y_data 697 399.996
+ y_data 698 400.140
+-y_data 699 400.716
++y_data 699 400.572
+ y_data 69 272.556
+-y_data 6 261.084
+-y_data 700 400.860
+-y_data 701 401.004
+-y_data 702 401.148
+-y_data 703 401.292
+-y_data 704 401.436
+-y_data 705 401.580
++y_data 6 261.036
++y_data 700 400.716
++y_data 701 400.908
++y_data 702 401.052
++y_data 703 401.196
++y_data 704 401.388
++y_data 705 401.532
+ y_data 706 401.724
+ y_data 707 401.868
+-y_data 708 402.012
+-y_data 709 402.156
++y_data 708 402.060
++y_data 709 402.204
+ y_data 70 272.700
+-y_data 710 402.300
+-y_data 711 402.924
+-y_data 712 403.068
+-y_data 713 403.212
+-y_data 714 403.356
+-y_data 715 403.500
+-y_data 716 403.644
+-y_data 717 403.788
++y_data 710 402.348
++y_data 711 402.780
++y_data 712 402.924
++y_data 713 403.116
++y_data 714 403.260
++y_data 715 403.404
++y_data 716 403.596
++y_data 717 403.740
+ y_data 718 403.932
+ y_data 719 404.076
+-y_data 71 273.276
+-y_data 720 404.220
+-y_data 721 404.364
+-y_data 722 404.508
+-y_data 723 405.084
+-y_data 724 405.228
+-y_data 725 405.420
+-y_data 726 405.564
+-y_data 727 405.708
+-y_data 728 405.852
+-y_data 729 405.996
+-y_data 72 273.420
++y_data 71 273.132
++y_data 720 404.268
++y_data 721 404.412
++y_data 722 404.556
++y_data 723 404.988
++y_data 724 405.132
++y_data 725 405.324
++y_data 726 405.468
++y_data 727 405.612
++y_data 728 405.804
++y_data 729 405.948
++y_data 72 273.276
+ y_data 730 406.140
+ y_data 731 406.284
+-y_data 732 406.428
+-y_data 733 406.572
+-y_data 734 407.148
+-y_data 735 407.292
+-y_data 736 407.436
+-y_data 737 407.580
+-y_data 738 407.724
+-y_data 739 407.868
+-y_data 73 273.564
+-y_data 740 408.060
+-y_data 741 408.204
++y_data 732 406.476
++y_data 733 406.620
++y_data 734 406.764
++y_data 735 407.196
++y_data 736 407.340
++y_data 737 407.532
++y_data 738 407.676
++y_data 739 407.820
++y_data 73 273.468
++y_data 740 408.012
++y_data 741 408.156
+ y_data 742 408.348
+ y_data 743 408.492
+-y_data 744 408.636
+-y_data 745 408.780
+-y_data 746 409.356
+-y_data 747 409.500
+-y_data 748 409.644
+-y_data 749 409.788
+-y_data 74 273.708
+-y_data 750 409.932
+-y_data 751 410.076
++y_data 744 408.684
++y_data 745 408.828
++y_data 746 409.212
++y_data 747 409.404
++y_data 748 409.548
++y_data 749 409.740
++y_data 74 273.612
++y_data 750 409.884
++y_data 751 410.028
+ y_data 752 410.220
+ y_data 753 410.364
+ y_data 754 410.556
+ y_data 755 410.700
+-y_data 756 410.844
+-y_data 757 410.988
+-y_data 758 411.564
+-y_data 759 411.708
+-y_data 75 273.852
+-y_data 760 411.852
+-y_data 761 411.996
+-y_data 762 412.140
+-y_data 763 412.284
++y_data 756 410.892
++y_data 757 411.036
++y_data 758 411.420
++y_data 759 411.612
++y_data 75 273.756
++y_data 760 411.756
++y_data 761 411.948
++y_data 762 412.092
++y_data 763 412.236
+ y_data 764 412.428
+ y_data 765 412.572
+-y_data 766 412.716
+-y_data 767 412.860
++y_data 766 412.764
++y_data 767 412.908
+ y_data 768 413.052
+-y_data 769 413.628
+-y_data 76 273.996
+-y_data 770 413.772
+-y_data 771 413.916
+-y_data 772 414.060
+-y_data 773 414.204
+-y_data 774 414.348
+-y_data 775 414.492
++y_data 769 413.244
++y_data 76 273.948
++y_data 770 413.628
++y_data 771 413.820
++y_data 772 413.964
++y_data 773 414.156
++y_data 774 414.300
++y_data 775 414.444
+ y_data 776 414.636
+ y_data 777 414.780
+-y_data 778 414.924
+-y_data 779 415.068
+-y_data 77 274.140
+-y_data 780 415.212
+-y_data 781 415.788
+-y_data 782 415.980
+-y_data 783 416.124
+-y_data 784 416.268
+-y_data 785 416.412
+-y_data 786 416.556
+-y_data 787 416.700
++y_data 778 414.972
++y_data 779 415.116
++y_data 77 274.092
++y_data 780 415.260
++y_data 781 415.692
++y_data 782 415.836
++y_data 783 416.028
++y_data 784 416.172
++y_data 785 416.364
++y_data 786 416.508
++y_data 787 416.652
+ y_data 788 416.844
+ y_data 789 416.988
+-y_data 78 274.332
+-y_data 790 417.132
+-y_data 791 417.276
+-y_data 792 417.420
+-y_data 793 417.996
+-y_data 794 418.140
+-y_data 795 418.284
+-y_data 796 418.476
+-y_data 797 418.620
+-y_data 798 418.764
+-y_data 799 418.908
+-y_data 79 274.476
+-y_data 7 261.276
++y_data 78 274.284
++y_data 790 417.180
++y_data 791 417.324
++y_data 792 417.468
++y_data 793 417.900
++y_data 794 418.044
++y_data 795 418.236
++y_data 796 418.380
++y_data 797 418.572
++y_data 798 418.716
++y_data 799 418.860
++y_data 79 274.428
++y_data 7 261.180
+ y_data 800 419.052
+ y_data 801 419.196
+-y_data 802 419.340
+-y_data 803 419.484
+-y_data 804 419.628
+-y_data 805 420.204
+-y_data 806 420.348
+-y_data 807 420.492
+-y_data 808 420.636
++y_data 802 419.388
++y_data 803 419.532
++y_data 804 419.676
++y_data 805 420.108
++y_data 806 420.252
++y_data 807 420.444
++y_data 808 420.588
+ y_data 809 420.780
+-y_data 80 274.620
+-y_data 810 420.972
+-y_data 811 421.116
++y_data 80 274.572
++y_data 810 420.924
++y_data 811 421.068
+ y_data 812 421.260
+ y_data 813 421.404
+-y_data 814 421.548
+-y_data 815 421.692
+-y_data 816 422.268
+-y_data 817 422.412
+-y_data 818 422.556
+-y_data 819 422.700
++y_data 814 421.596
++y_data 815 421.740
++y_data 816 421.884
++y_data 817 422.316
++y_data 818 422.460
++y_data 819 422.652
+ y_data 81 274.764
+-y_data 820 422.844
++y_data 820 422.796
+ y_data 821 422.988
+ y_data 822 423.132
+ y_data 823 423.276
+ y_data 824 423.468
+ y_data 825 423.612
+-y_data 826 423.756
+-y_data 827 423.900
+-y_data 828 424.476
+-y_data 829 424.620
++y_data 826 423.804
++y_data 827 423.948
++y_data 828 424.332
++y_data 829 424.524
+ y_data 82 274.908
+-y_data 830 424.764
+-y_data 831 424.908
+-y_data 832 425.052
+-y_data 833 425.196
++y_data 830 424.668
++y_data 831 424.860
++y_data 832 425.004
++y_data 833 425.148
+ y_data 834 425.340
+ y_data 835 425.484
+-y_data 836 425.628
+-y_data 837 425.772
+-y_data 838 425.964
+-y_data 839 426.108
+-y_data 83 275.484
+-y_data 840 426.684
+-y_data 841 426.828
+-y_data 842 426.972
+-y_data 843 427.116
+-y_data 844 427.260
+-y_data 845 427.404
++y_data 836 425.676
++y_data 837 425.820
++y_data 838 426.012
++y_data 839 426.156
++y_data 83 275.340
++y_data 840 426.540
++y_data 841 426.732
++y_data 842 426.876
++y_data 843 427.068
++y_data 844 427.212
++y_data 845 427.356
+ y_data 846 427.548
+ y_data 847 427.692
+-y_data 848 427.836
+-y_data 849 427.980
+-y_data 84 275.628
+-y_data 850 428.124
+-y_data 851 428.268
+-y_data 852 428.844
+-y_data 853 429.036
+-y_data 854 429.180
+-y_data 855 429.324
+-y_data 856 429.468
+-y_data 857 429.612
++y_data 848 427.884
++y_data 849 428.028
++y_data 84 275.484
++y_data 850 428.220
++y_data 851 428.364
++y_data 852 428.748
++y_data 853 428.940
++y_data 854 429.084
++y_data 855 429.276
++y_data 856 429.420
++y_data 857 429.564
+ y_data 858 429.756
+ y_data 859 429.900
+-y_data 85 275.772
+-y_data 860 430.044
+-y_data 861 430.188
+-y_data 862 430.332
+-y_data 863 430.908
+-y_data 864 431.052
+-y_data 865 431.196
+-y_data 866 431.340
+-y_data 867 431.532
+-y_data 868 431.676
+-y_data 869 431.820
+-y_data 86 275.916
++y_data 85 275.676
++y_data 860 430.092
++y_data 861 430.236
++y_data 862 430.428
++y_data 863 430.812
++y_data 864 430.956
++y_data 865 431.148
++y_data 866 431.292
++y_data 867 431.484
++y_data 868 431.628
++y_data 869 431.772
++y_data 86 275.820
+ y_data 870 431.964
+ y_data 871 432.108
+-y_data 872 432.252
+-y_data 873 432.396
+-y_data 874 432.540
+-y_data 875 433.116
+-y_data 876 433.260
+-y_data 877 433.404
+-y_data 878 433.548
++y_data 872 432.300
++y_data 873 432.444
++y_data 874 432.636
++y_data 875 433.020
++y_data 876 433.164
++y_data 877 433.356
++y_data 878 433.500
+ y_data 879 433.692
+-y_data 87 276.060
++y_data 87 275.964
+ y_data 880 433.836
+-y_data 881 434.028
++y_data 881 433.980
+ y_data 882 434.172
+ y_data 883 434.316
+-y_data 884 434.460
+-y_data 885 434.604
+-y_data 886 434.748
+-y_data 887 435.324
+-y_data 888 435.468
+-y_data 889 435.612
+-y_data 88 276.204
+-y_data 890 435.756
++y_data 884 434.508
++y_data 885 434.652
++y_data 886 434.844
++y_data 887 435.228
++y_data 888 435.372
++y_data 889 435.564
++y_data 88 276.156
++y_data 890 435.708
+ y_data 891 435.900
+ y_data 892 436.044
+ y_data 893 436.188
+-y_data 894 436.332
++y_data 894 436.380
+ y_data 895 436.524
+-y_data 896 436.668
+-y_data 897 436.812
+-y_data 898 437.388
+-y_data 899 437.532
+-y_data 89 276.348
+-y_data 8 261.420
+-y_data 900 437.676
+-y_data 901 437.820
+-y_data 902 437.964
++y_data 896 436.716
++y_data 897 436.860
++y_data 898 437.004
++y_data 899 437.436
++y_data 89 276.300
++y_data 8 261.372
++y_data 900 437.580
++y_data 901 437.772
++y_data 902 437.916
+ y_data 903 438.108
+ y_data 904 438.252
+ y_data 905 438.396
+-y_data 906 438.540
+-y_data 907 438.684
+-y_data 908 438.828
+-y_data 909 439.020
++y_data 906 438.588
++y_data 907 438.732
++y_data 908 438.924
++y_data 909 439.068
+ y_data 90 276.492
+-y_data 910 439.596
+-y_data 911 439.740
+-y_data 912 439.884
+-y_data 913 440.028
+-y_data 914 440.172
++y_data 910 439.452
++y_data 911 439.644
++y_data 912 439.788
++y_data 913 439.980
++y_data 914 440.124
+ y_data 915 440.316
+ y_data 916 440.460
+ y_data 917 440.604
+-y_data 918 440.748
+-y_data 919 440.892
++y_data 918 440.796
++y_data 919 440.940
+ y_data 91 276.636
+-y_data 920 441.036
+-y_data 921 441.180
+-y_data 922 441.756
+-y_data 923 441.948
+-y_data 924 442.092
+-y_data 925 442.236
+-y_data 926 442.380
++y_data 920 441.132
++y_data 921 441.276
++y_data 922 441.660
++y_data 923 441.852
++y_data 924 441.996
++y_data 925 442.188
++y_data 926 442.332
+ y_data 927 442.524
+ y_data 928 454.188
+-y_data 929 454.764
+-y_data 92 276.828
+-y_data 930 454.908
+-y_data 931 455.052
+-y_data 932 455.196
+-y_data 933 455.340
+-y_data 934 455.484
+-y_data 935 455.676
+-y_data 936 455.820
+-y_data 937 455.964
+-y_data 938 456.108
++y_data 929 454.620
++y_data 92 276.780
++y_data 930 454.764
++y_data 931 454.908
++y_data 932 455.100
++y_data 933 455.244
++y_data 934 455.436
++y_data 935 455.580
++y_data 936 455.772
++y_data 937 455.916
++y_data 938 456.060
+ y_data 939 456.252
+ y_data 93 276.972
+-y_data 940 456.828
+-y_data 941 456.972
+-y_data 942 457.116
+-y_data 943 457.260
+-y_data 944 457.404
+-y_data 945 457.548
+-y_data 946 457.692
+-y_data 947 457.836
++y_data 940 456.396
++y_data 941 456.828
++y_data 942 456.972
++y_data 943 457.116
++y_data 944 457.308
++y_data 945 457.452
++y_data 946 457.644
++y_data 947 457.788
+ y_data 948 457.980
+-y_data 949 458.172
+-y_data 94 277.548
+-y_data 950 458.316
++y_data 949 458.124
++y_data 94 277.116
++y_data 950 458.268
+ y_data 951 458.460
+-y_data 952 459.036
+-y_data 953 459.180
+-y_data 954 459.324
+-y_data 955 459.468
+-y_data 956 459.612
+-y_data 957 459.756
+-y_data 958 459.900
+-y_data 959 460.044
+-y_data 95 277.692
++y_data 952 458.604
++y_data 953 459.036
++y_data 954 459.180
++y_data 955 459.324
++y_data 956 459.516
++y_data 957 459.660
++y_data 958 459.852
++y_data 959 459.996
++y_data 95 277.548
+ y_data 960 460.188
+ y_data 961 460.332
+ y_data 962 460.476
+ y_data 963 460.668
+-y_data 964 461.244
+-y_data 965 461.388
+-y_data 966 461.532
+-y_data 967 461.676
+-y_data 968 461.820
+-y_data 969 461.964
+-y_data 96 277.836
+-y_data 970 462.108
+-y_data 971 462.252
+-y_data 972 462.396
++y_data 964 461.052
++y_data 965 461.244
++y_data 966 461.388
++y_data 967 461.532
++y_data 968 461.724
++y_data 969 461.868
++y_data 96 277.692
++y_data 970 462.060
++y_data 971 462.204
++y_data 972 462.348
+ y_data 973 462.540
+ y_data 974 462.684
+-y_data 975 462.828
+-y_data 976 463.404
+-y_data 977 463.596
+-y_data 978 463.740
+-y_data 979 463.884
+-y_data 97 277.980
+-y_data 980 464.028
+-y_data 981 464.172
+-y_data 982 464.316
+-y_data 983 464.460
+-y_data 984 464.604
++y_data 975 462.876
++y_data 976 463.260
++y_data 977 463.452
++y_data 978 463.596
++y_data 979 463.740
++y_data 97 277.884
++y_data 980 463.932
++y_data 981 464.076
++y_data 982 464.268
++y_data 983 464.412
++y_data 984 464.556
+ y_data 985 464.748
+ y_data 986 464.892
+-y_data 987 465.468
+-y_data 988 465.612
+-y_data 989 465.756
+-y_data 98 278.124
+-y_data 990 465.900
+-y_data 991 466.044
+-y_data 992 466.236
+-y_data 993 466.380
+-y_data 994 466.524
+-y_data 995 466.668
+-y_data 996 466.812
++y_data 987 465.084
++y_data 988 465.468
++y_data 989 465.660
++y_data 98 278.028
++y_data 990 465.804
++y_data 991 465.948
++y_data 992 466.140
++y_data 993 466.284
++y_data 994 466.476
++y_data 995 466.620
++y_data 996 466.764
+ y_data 997 466.956
+ y_data 998 467.100
+-y_data 999 467.676
+-y_data 99 278.268
+-y_data 9 261.564
++y_data 999 467.532
++y_data 99 278.172
++y_data 9 261.516
+diff --git a/flow/pins_window.tcl b/flow/pins_window.tcl
+index f2f6716..de05f3a 100644
+--- a/flow/pins_window.tcl
++++ b/flow/pins_window.tcl
+@@ -14,7 +14,8 @@ set ::pw_h [ord::dbu_to_microns [$::pw_die yMax]]
+ array set ::pw_pitch {M3 0.036 M4 0.048 M5 0.048 M6 0.064 M7 0.064}
+ array set ::pw_first {M3 0.009 M4 0.012 M5 0.012 M6 0.016 M7 0.016}
+ 
+-# numbers of the tracks between a and b on this layer at this edge that no strap touches
++# numbers of the tracks between a and b on this layer at this edge that no strap touches; a strap counts if it comes nearer to the edge than pw_deep (um)
++if {![info exists ::pw_deep]} { set ::pw_deep 3 }
+ proc pw_free {side layer a b} {
+   set p $::pw_pitch($layer); set o $::pw_first($layer)
+   set lo [expr {int(ceil((min($a, $b) - $o) / $p - 1e-6))}]; set hi [expr {int(floor((max($a, $b) - $o) / $p + 1e-6))}]
+@@ -25,7 +26,7 @@ proc pw_free {side layer a b} {
+     foreach w [$net getSWires] { foreach box [$w getWires] {
+       if {[$box isVia] || [[$box getTechLayer] getName] ne $layer} { continue }
+       lassign [lmap v [list [$box xMin] [$box yMin] [$box xMax] [$box yMax]] { ord::dbu_to_microns $v }] x0 y0 x1 y1
+-      switch $side { top { set hit [expr {$y1 > $::pw_h - 3}] } bottom { set hit [expr {$y0 < 3}] } left { set hit [expr {$x0 < 3}] } right { set hit [expr {$x1 > $::pw_w - 3}] } }
++      switch $side { top { set hit [expr {$y1 > $::pw_h - $::pw_deep}] } bottom { set hit [expr {$y0 < $::pw_deep}] } left { set hit [expr {$x0 < $::pw_deep}] } right { set hit [expr {$x1 > $::pw_w - $::pw_deep}] } }
+       if {!$hit} { continue }
+       if {$side in {top bottom}} { set l $x0; set r $x1 } else { set l $y0; set r $y1 }
+       for {set i [expr {int(ceil(($l - $room - $o) / $p + 1e-6))}]} {$o + $i * $p < $r + $room - 1e-6} {incr i} { set strap($i) 1 }
+diff --git a/lay/npu/joints.py b/lay/npu/joints.py
+index ce2d354..939a1c8 100644
+--- a/lay/npu/joints.py
++++ b/lay/npu/joints.py
+@@ -15,7 +15,7 @@ FLASH = {"ul_v_i": "l_v", "ul_d_i": "l_d", "um_i": "um", "dm_o": "lc"}      # po
+ SPINE = 5.184                                   # the frame of the cores begins behind it
+ W = 641.952
+ GAP = 1.296                                     # between blocks above each other, um; steps of 0.432
+-TILE = (398.736, 3011.472); SEG_H, SEG_P, TX = 743.04, 744.336, 244.944
++TILE = (398.736, 3011.472); SEG_H, SEG_P, TX = 743.04, 744.384, 244.944
+ F = L / "flow"; GROUP_Y = float(re.search(r"\[expr \{([\d.]+) \+", (F / "mac_tile_fp4_core_macros.tcl").read_text())[1])       # lower edge of the lowest group
+ 
+ 

@@ -1,5 +1,5 @@
 // One link alone: two clocks of the same period with any phase, a phase that moves while words flow, jitter, wires of different length, resets in any order.
-//   link seed=1 cycles=200000 mode=flow|limit|reset|rate move=1760 ...
+//   link seed=1 cycles=200000 mode=flow|limit|reset|rate|forced move=1760 ...
 // Reference: a queue of the words that were given in on one side; exactly these have to come out on the other one, in this order.
 #include "bench.h"
 #include "Vtb_link.h"
@@ -14,7 +14,7 @@
 #define KIND 0
 #endif
 #ifndef DEPTH
-#define DEPTH 10
+#define DEPTH 12
 #endif
 #ifndef OQ
 #define OQ 4
@@ -42,11 +42,13 @@ struct Cfg {
     u64 rep0 = 20000, rep1 = 20000;                                     // end of the reset of the stations on the way to side 0 and 1 (gray_port only)
     int busy = 0;                                                       // 0 random bursts, 1 always
     u64 settle = 300;                                                   // cycles without moving
+    int luck = 0;                                                       // another chance for the synchronisers, the same traffic
 };
 struct Got {
     Faults f;
     u64 words = 0, first_word = 0, lat_min = ~0ull, lat_max = 0, age_min = ~0ull, age_max = 0, dage_min = ~0ull, rate_words = 0, rate_cycles = 0, open_max = 0;
     double lat_sum = 0;
+    u64 trace = 0;                                                      // when which word came out: the same number, the same run
     int stat0 = 0, stat1 = 0, asserts = 0;
     bool warned = false;
 };
@@ -56,7 +58,7 @@ static Got run(const Cfg &c, u64 seed) {
     Got g;
     VerilatedContext ctx;
     stops = 0;
-    ctx.randSeed(int(r.below(1u << 30)) + 1);
+    ctx.randSeed(int(r.below(1u << 30)) + 1 + c.luck);
     ctx.randReset(2);
     Vtb_link top(&ctx);
     Clock ck[2];
@@ -81,13 +83,17 @@ static Got run(const Cfg &c, u64 seed) {
         u64 announced = 0;
         bool up = false;
     } sd[2];
-    top.clk = 0; top.rst_n = 3; top.rep_rst_n = 3; top.t_valid = 0; top.r_pop = 0; top.li_clk = 0; top.li_v = 0; top.li_cr = 0;
+    top.clk = 0; top.rst_ni = 3; top.rep_rst_n = 3; top.t_valid = 0; top.r_pop = 0; top.li_clk = 0; top.li_v = 0; top.li_cr = 0;
     top.start = c.start0 | c.start1 << 3;
     memset(lane(top.t_d), 0, sizeof top.t_d); memset(lane(top.li_d), 0, sizeof top.li_d);
+    {
+        Mute off;                                                       // what the registers hold before the first reset is chance, so assertions mean nothing here
+        top.eval();
+        for (int k = 0; k < 24; k++) { top.clk = top.clk ? 0 : 3; top.li_clk = top.clk ? 0 : 3; top.eval(); }
+    }
+    top.rst_ni = 0; top.rep_rst_n = 0;                                   // A reset works without a clock; in a simulation it needs an edge at every register, also behind the reset synchronisers. Hence the cycles before.
     top.eval();
-    for (int k = 0; k < 24; k++) { top.clk = top.clk ? 0 : 3; top.li_clk = top.clk ? 0 : 3; top.eval(); }
-    top.rst_n = 0; top.rep_rst_n = 0;                                   // A reset works without a clock; in a simulation it needs an edge at every register, also behind the reset synchronisers. Hence the cycles before.
-    top.eval();
+    stops = 0;
     int lo_clk = top.lo_clk;
     const u64 awake = std::max({c.rst0, c.rst1, KIND ? c.rep0 : 0, KIND ? c.rep1 : 0}) + std::max(c.clk0_on, c.clk1_on);
     const u64 end = u64(double(c.cycles) * 1000) + awake, calm = awake + c.settle * 1000;
@@ -111,7 +117,7 @@ static Got run(const Cfg &c, u64 seed) {
             ck[1].rate = c.rate; ck[1].lo = c.move_lo; ck[1].hi = c.move_hi; ck[1].free = !c.fwd;
             ck[1].goal = c.fwd ? (c.move_hi > 0 ? c.move_hi : c.move_lo) : r.one_in(2) ? c.move_hi : c.move_lo;
         }
-        for (int s = 0; s < 4; s++) if (rst_t[s] && rst_t[s] == now) { rst_t[s] = 0; if (s < 2) top.rst_n = top.rst_n | 1 << s; else top.rep_rst_n = top.rep_rst_n | 1 << (s - 2); }
+        for (int s = 0; s < 4; s++) if (rst_t[s] && rst_t[s] == now) { rst_t[s] = 0; if (s < 2) top.rst_ni = top.rst_ni | 1 << s; else top.rep_rst_n = top.rep_rst_n | 1 << (s - 2); }
         // clocks on the wires: what stands on the other wires at this moment is what the register takes
         for (int s = 0; s < 2; s++)
             while (!w[s].clk.empty() && w[s].clk.front().first == now) {
@@ -151,7 +157,7 @@ static Got run(const Cfg &c, u64 seed) {
                 for (int k = 0; k < W; k += 32) put(lane(top.li_d), to * W + k, std::min(32, W - k), d[k >> 5]);
                 top.li_v = (top.li_v & ~(1 << to)) | v << to;
                 top.li_cr = (top.li_cr & ~(1 << to)) | cr << to;
-                if (v && top.rst_n >> to & 1) sd[to].wrote.push_back(now);
+                if (v && top.rst_no >> to & 1) sd[to].wrote.push_back(now);
             }
         // own clocks
         int rose = 0;
@@ -160,7 +166,7 @@ static Got run(const Cfg &c, u64 seed) {
             ck[s].turn();
             top.clk = (top.clk & ~(1 << s)) | int(ck[s].level) << s;
         }
-        for (int s = 0; s < 2; s++) if (rose >> s & 1 && top.rst_n >> s & 1) {      // what the tile sees just before its edge
+        for (int s = 0; s < 2; s++) if (rose >> s & 1 && top.rst_no >> s & 1) {     // what the tile sees just before its edge
             Side &me = sd[s], &he = sd[1 - s];
             if (top.t_valid >> s & top.t_ready >> s & 1) {
                 me.way.push_back({me.serial++, now});
@@ -181,6 +187,7 @@ static Got run(const Cfg &c, u64 seed) {
                     if (!me.seen.empty()) { g.dage_min = std::min(g.dage_min, now - me.seen.front().second); me.seen.pop_front(); }
                 }
                 me.taken++;
+                g.trace = Rnd::mix(g.trace ^ now << 1 ^ u64(s));
                 g.words++;
                 if (!g.first_word) g.first_word = now;
                 if (now >= drain + 100000 && now < drain + 100000 + meter) g.rate_words++;
@@ -221,7 +228,7 @@ static Got run(const Cfg &c, u64 seed) {
             const bool flat_out = now >= drain || c.busy;
             const bool more = now < end || now >= drain;
             if (!(top.t_valid >> s & 1) || top.t_ready >> s & 1 || true) {          // valid may come and go: the port must not count on it
-                const bool v = more && now < full + 200000 && (flat_out || int(r.below(100)) < me.p_send) && top.rst_n >> s & 1;
+                const bool v = more && now < full + 200000 && (flat_out || int(r.below(100)) < me.p_send) && top.rst_no >> s & 1;
                 top.t_valid = (top.t_valid & ~(1 << s)) | v << s;
                 u32 d[NW + 1];
                 if (v) fill(d, 0, W, (seed << 20) + (me.serial << 1 | u64(s)));
@@ -287,7 +294,7 @@ int main(int argc, char **argv) {
             c.settle = 0; c.move_hi = 0; c.move_lo = 0; c.busy = r.one_in(3);
             Got g = run(c, seed * 1000 + u64(k));
             words += g.words;
-            slow = std::max(slow, g.first_word - std::max({c.rst0, c.rst1, c.clk0_on, c.clk1_on, KIND ? c.rep0 : 0, KIND ? c.rep1 : 0}));
+            if (g.first_word) slow = std::max(slow, g.first_word - std::max({c.rst0, c.rst1, c.clk0_on, c.clk1_on, KIND ? c.rep0 : 0, KIND ? c.rep1 : 0}));
             if (g.f.sum()) {
                 bad++;
                 if (first.empty()) first = g.f.first + " (resets " + std::to_string(c.rst0) + " " + std::to_string(c.rst1) + (KIND ? " stations " + std::to_string(c.rep0) + " " + std::to_string(c.rep1) : "") + ", clocks " + std::to_string(c.clk0_on) + " " + std::to_string(c.clk1_on) + ")";
@@ -349,6 +356,31 @@ int main(int argc, char **argv) {
         j.n("words_per_cycle", worst).n("latency_min_ps", lmin).n("latency_mean_busy_ps", lat / n).n("faults", double(bad));
         j.end();
         return bad ? 1 : 0;
+    }
+    if (mode == "forced") {                                             // the start value of the last run given to `start`: the next run is the same one, whatever the synchronisers see
+        const int runs = int(o.i("runs", 100));
+        u64 bad = 0;
+        int luck_free = 0, luck_forced = 0, other = 0;
+        std::string first;
+        c.jitter = 0; c.duty = 0; c.skew = 0; c.settle = 1ull << 30;
+        for (int k = 0; k < runs; k++) {
+            Cfg q = c;
+            q.cycles = 300; q.phase0 = 0; q.phase1 = 1000.0 * k / runs; q.rst0 = 20250 + 1000 * u64(r.range(0, 30)); q.rst1 = 20250 + 1000 * u64(r.range(0, 30)) + u64(q.phase1);
+            const u64 s = seed * 1000 + u64(k);
+            Got a = run(q, s), b, x, y;
+            q.luck = 1; b = run(q, s);
+            q.luck = 0; q.start0 = a.stat0 & 7; q.start1 = a.stat1 & 7; x = run(q, s);
+            q.luck = 1; y = run(q, s);
+            Got z; z.trace = x.trace;
+            for (int l = 2; l < 5 && z.trace == x.trace; l++) { q.luck = l; z = run(q, s); }
+            luck_free += a.trace != b.trace; luck_forced += x.trace != y.trace || x.trace != z.trace; other += a.trace != x.trace;
+            const u64 n = a.f.sum() + b.f.sum() + x.f.sum() + y.f.sum() + (((x.stat0 ^ a.stat0) | (x.stat1 ^ a.stat1)) & 7 ? 1 : 0);
+            if (n && first.empty()) first = "phase " + std::to_string(int(q.phase1)) + ": " + (a.f.first + b.f.first + x.f.first + y.f.first);
+            bad += n != 0;
+        }
+        j.n("runs", runs).n("differ_by_chance_when_free", luck_free).n("differ_by_chance_when_forced", luck_forced).n("forced_not_as_the_free_run", other).n("faults", double(bad + u64(luck_forced))).t("first", first);
+        j.end();
+        return bad || luck_forced ? 1 : 0;
     }
     fprintf(stderr, "mode?\n");
     return 2;

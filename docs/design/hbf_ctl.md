@@ -32,7 +32,7 @@ that no circuit does today; a copy engine no.** "l." = line of the specification
 | **One view over 16 channels, log across channels** | the host asks 16 sidebands | no | 1 ms | **processor** |
 | Test port IEEE 1500, JTAG, DA | nobody | yes (3836 to 4027) | 100 MHz | circuit in front of the processor: round 2, 10 |
 | Repair of vertical connections | nobody | yes (701, 4349 to 4352) | at the start | processor, once there is a test port and a map of the maker |
-| Retention time of a block, refresh above 105 C | nobody (round 2, 16) | host (4984 to 5012) | hours | host; the processor can tell it (time since the last write is in no register) |
+| Retention time of a block, refresh by temperature above 85 C | nobody (round 2, 16) | host (4984 to 5012) | hours | host; the processor can tell it (time since the last write is in no register) |
 | Secure erase | `hbf_csr_job` | yes (1582) | s | circuit, exists |
 | Signature of a program | nobody | "might" (4483) | - | left out: CRC-32 only |
 
@@ -99,30 +99,51 @@ One per stack, in the reference clock (100 to 200 MHz), which runs as long as th
 **Why serial wires.** The registers of a channel stand in its strip, up to 5 mm from the middle, in a clock of their own. A bus of 80 wires per channel through the bands would cost 1,280 wires for 1.7 us less per access;
 nothing here needs that. Frames: `hbf_mcu_pkg`. What a channel samples with the reference clock leaves with the falling edge, what comes from a channel is treated as a level from another clock, as `hbf_die_aon` does it.
 
-### What the host sees (always-on registers of any channel, 0 until the processor is started)
+### What the host sees (always-on registers of any channel)
+Until the program has said something about itself (its first word goes to H_STS), only H_CTL, H_STS and H_FWR can be read, everything else is 0 as today: **H_ANS = 0 means that nobody is there.**
+
 | Offset | | |
 |---|---|---|
 | 0x280 H_CTL | RW | [0] run, [1] ROM only, [2] write 1: start again, [3] the program may write registers of the channels. After a reset 0; [0] = 1 if STRAP[0] is 1 |
 | 0x284 H_STS | R | [0] runs, [1] the watchdog has bitten since the start, [3:2] last start by 0 reset or H_CTL, 1 host, 2 watchdog, 3 program, [4] a sensor is silent, [5] the program raises CATTRIP, [6] image confirmed, [11:8] starts without confirmation, [15:12] starts by the watchdog, [23:16] state of the program (`SAY_*` in `sw/hbf/hbf.h`), [27:24] STRAP |
 | 0x288 H_CMD, 0x28C H_ARG | RW | command and argument; writing H_CMD rings. 1 ping, 2 read, 3 write a register of the processor's bus, 4 self test, 5 log, 6 heat limits |
 | 0x290 H_ANS, 0x294 H_DATA | R | [31] still under way, [15:0] 1 good, 0x8001 unknown, 0x8002 failed; data |
-| 0x298 H_FWS, 0x29C H_FWD, 0x2A0 H_FWC, 0x2A4 H_FWR | W W W R | download: bytes; word after word; check; result (codes in `hbf_mcu_fw`) |
+| 0x298 H_FWS, 0x29C H_FWD, 0x2A0 H_FWC, 0x2A4 H_FWR | W W W R | download: bytes; word after word; check; result (codes in `hbf_mcu_fw`). An error stands until the next H_FWS, whatever is sent behind it |
 | 0x2C0 to 0x2FC | R | 16 words of the program: version, rounds, channels that run or are fatal, heat, interrupts, blocks to rewrite, failed accesses, log, share, self test, errors, lost, last fault |
 
 These offsets are free vendor space of the specification (0x204 to 0x3FF, l. 2677). The register map of the program stands in the header of `hbf_mcu_mid`.
 
 ### Start, images, download
-STRAP[0] is !HALT, STRAP[1] BOOT, STRAP[2] FW_DBG, as in the specification's example (l. 801 to 802). **STRAP = 0: the processor stays in reset, the die is the die of today**; the host can start it later with H_CTL[0].
+STRAP[0] is !HALT, STRAP[1] BOOT, STRAP[2] FW_DBG, as in the specification's example (l. 801 to 802). BOOT can only be read: after a power-up there is no image to choose, and H_CTL[1] keeps the ROM from starting one. **STRAP = 0: the processor stays in reset, the die is the die of today**; the host can start it later with H_CTL[0].
 The ROM (it needs no image) tests the RAM for data, checks the image in use, and jumps to it. Without a good image it stays and answers the commands 1 to 4 itself.
 A new image goes into the memory that is not in use, 32 KiB each. `hbf_mcu_fw`, a circuit, checks length, head and CRC-32 from the memory; only then the image is the one of the next start (l. 4484 to 4492, 4506 to 4508). It works with the
 processor in reset. An image that has started three times without saying CONFIRM is dropped by the ROM; then the other one is used, if it is good, else the ROM.
 A program can write neither its own image nor the other one (STRAP[2] = 1 lets the debugger write the one in use).
+If the supply of the memories fails (`vdd_ok`) while a program runs, the core stops in the same cycle, both images count as lost, the lock H_CTL[3] closes, a download is over; when the supply is back it starts from the ROM.
 
 ### The checker's seven questions
 1. **A channel that is in reset, without clock, or silent.** Off, unknown or still owing an answer: refused at once. No answer: error after LIMIT = 2,048 cycles of the reference clock (10 to 20 us); the late answer is thrown away when it comes. The register bus has no error wire: data are 0, flags in 0x044, address in 0x048. A host's request that meets one of the processor waits for its end, about 20 cycles of lclk; if the registers do not answer at all it waits as long as today (CSR_LIMIT, `hbf_sbreg`).
 2. **Reset of the processor in the middle of an access.** The access goes on to its end without it (always-on reset); the answer is thrown away; the first access after the start waits for that.
 3. **A wild program** cannot write any register of any channel unless the host has set H_CTL[3] (0 after every reset): the write is refused in the middle of the die. "Voltages are ready", resets, ADMIN commands: no way at all, with or without the lock. It can waste the port of the registers (the host waits 20 cycles per access) and can raise the heat alarm, which needs a key in the upper half of the word.
-4. **Heat.** Circuits take the largest of `tj`, the 16 core-die sensors and the program's `lift`; CATTRIP = that of today OR the program's bit. Nothing lowers. A sensor that has spoken once and does not turn its bit within LIFE to 2 x LIFE (50 to 200 ms) is silent: cause for the program and H_STS[4] for the host.
+4. **Heat.** Circuits take the largest of `tj`, the 16 core-die sensors and the program's `lift`; CATTRIP = that of today OR the program's bit (only with READY, 7.4). Nothing lowers. The program's bit is only the pin; what makes the channels stop, with CES and halted traffic (l. 3133 to 3137), is `lift`. A sensor that has spoken once and does not turn its bit within LIFE to 2 x LIFE (50 to 200 ms) is silent: cause for the program and H_STS[4] for the host.
 5. **Download damaged anywhere**, cut short, started twice, checked without data, reset in the middle: the image in use stays; the code says what was wrong. After a loss of the supply no image is good and the ROM runs.
 6. **ROM without an image, straps:** H_STS shows both; with the processor held in reset H_CTL[0] = 0.
 7. **Interrupts.** The rise of every channel's interrupt is kept until the program clears it; the level can be read beside it. Changes of run and fatal the same. The host's command stands until it is answered.
+
+### Programs (`sw/hbf/`, C and a little assembler, no library)
+- **ROM** (`rom.S`, `rom.c`, `common.c`): March test of the RAM for data with nothing but registers; if a cell is bad it says so (H_STS[23:16] = 0xE1, address in 0x2F0) and stands still, the die goes on. Then the image, or the commands 1 to 4.
+- **Image** (`crt0.S`, `main.c`, `common.c`): one round per ms. It reads heat, interrupts, run and fatal of all channels, and six registers of one channel after the other (blocks to rewrite, share of the light throttling, errors, link, lost, spares);
+  writes 16 words for the host; keeps a log of 64 entries in the RAM for data, which survives a restart of the program; confirms itself after 8 rounds; feeds the watchdog.
+- **Self test** (command 4): 1 sum of the ROM, 2 sum of the image, 4 the same constant registers in all channels that run, 8 sensors, 16 every wire to and from the registers of every channel (needs H_CTL[3]; the host's word in SCRATCH comes back). The answer names the tests that failed.
+- **Heat:** alarm at 84 C (where the light throttling begins), CATTRIP pin at 105 C; the host may set both (command 6). The pin alone stops nothing: the channels throttle and stop by their own circuits, which see the hottest core die as well. If the program
+  shall stop them earlier it uses `lift`; then CES and the rest follow by the circuits. The program that is here does not use it.
+
+### Where the text of the specification is not followed
+- **Download over the sideband, not over IEEE 1500** (l. 4436 to 4528): there is no test port in this die yet (round 2, point 10). The steps are the same: start, data, commit, result, active after the next reset of the processor. A test port only has to write the same five registers.
+- **The images are in RAM and are lost with the supply** (the text wants a memory that keeps them, l. 4488 to 4492). The way to blocks of its own in the flash goes through `hbf_boot` and `hbf_blk`, which are finished. The host has to load the image after every power-up, or the ROM serves alone.
+- **CRC-32, no signature** (l. 4485 says "might"). Whoever may write the sideband may load a program; with H_CTL[3] closed it can do no more than read registers and raise the alarm.
+- **Self test of the flash cells and of the vertical connections: not there.** The processor has no way to the data; that needs a request port at `hbf_rd_core` and `hbf_wr_core`. ADMIN 0x07 is still refused.
+
+## 5. Layout
+For the place see `docs/floorplan_status.md`. Between `hbf_die_aon` and the bands there is no room, so **`hbf_mcu_mid` goes into `hbf_die_aon`** (accepted; to be laid out again; it is 33.8 % full); core, ROM, RAM and `hbf_mcu_fw` stand in the right gap of the row of the PHYs,
+joined by about 175 slow wires. Both bands get 16 wires more, the strip gets `hbf_mcu_ch` between two of its macros. Nothing of this has been laid out.

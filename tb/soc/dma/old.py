@@ -106,7 +106,7 @@ def with_dma(root, folder):
     logic [24:0]  p_hwa, p_hra;
     assign hw_addr = HAD_W'(p_hwa);
     assign hr_addr = HAD_W'(p_hra);
-    chan_port #(.HAD_W(HAD_W), .BANK_LG(BANK_LG)) u_port (.cfg_t_prog('0), .cfg_t_erase('0), .cfg_t_read(16'd40), .cfg_open(8'd64), .cfg_lo(25'(1 << (HAD_W-1))), .cfg_hi(25'(1 << HAD_W)),
+    chan_port #(.HAD_W(HAD_W), .BANK_LG(BANK_LG)) u_port (.cfg_t_prog('0), .cfg_t_erase('0), .cfg_t_read(16'd40), .cfg_open(8'd64), .cfg_erases(8'd16), .cfg_lo(25'(1 << (HAD_W-1))), .cfg_hi(25'(1 << HAD_W)),
         .er_page(), .er_lane(), .er_code(), .hw_addr(p_hwa), .hr_addr(p_hra), .*);
     dma_traffic #(.LO(1 << (HAD_W-1)), .HI(1 << HAD_W)) u_traffic (.*);""")
     put("    assign r_ready = '1;", """    logic [7:0]          cs_f, cs;

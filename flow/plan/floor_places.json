@@ -25,10 +25,10 @@
    {"name": "links to the other die, UCIe modules", "frame": 1, "x": 14.9448, "d": 24.857, "w": 0.3888, "h": 1.043, "nx": 8, "dx": 0.3888}
   ],
   "new": [
-   {"id": "dma", "name": "DMA with channel memory", "part": "one below every strip, at its HBM ports", "count": 32, "mm2": 0.01875, "source": "soc.md, section 16: channel heads 0.6 mm2 per die with two memories of 16 KiB; the circuit has 20.8 KiB in nine small ones, its synthesis is still to come",
-    "x": 5.0, "d": 9.388392, "w": 0.649728, "h": 0.048, "nx": 16, "dx": 0.649728, "mirror": 1},
-   {"id": "tile_net", "name": "Mesh router, engine port, general mode, scan and lists of an attention tile", "part": "inside the place of every attention tile: right of the layout and below its head", "count": 64, "mm2": 0.419,
-    "source": "soc.md, section 16: 0.051 + 0.038 + 0.033 + 0.076 + 0.221 mm2",
+   {"id": "dma", "name": "DMA with channel memory", "part": "one below every strip, at its HBM ports", "count": 32, "mm2": 0.0201, "source": "33 memories with 20.8 KiB 0.0124 mm2 (sizes of flow/ram_macro.py); cells 0.0077 mm2 as planned in soc.md, section 16, their synthesis is still to come",
+    "x": 5.0, "d": 9.388392, "w": 0.649728, "h": 0.060, "nx": 16, "dx": 0.649728, "mirror": 1},
+   {"id": "tile_net", "name": "Mesh router, engine port, general mode, scan and lists of an attention tile", "part": "inside the place of every attention tile: right of the layout and below its head", "count": 64, "mm2": 0.3108,
+    "source": "data plane of the mesh after synthesis: 0.0688 mm2 (planned: 0.177); the rest as in soc.md, section 16: second plane 0.044, engine port 0.076, general mode 0.051, scan 0.038, lists 0.033",
     "rects": [{"x": 7.192928, "d": 14.53, "w": 0.287072, "h": 1.275}, {"x": 6.895808, "d": 14.787904, "w": 0.28512, "h": 1.00872}], "nx": 4, "dx": 2.18, "nd": 8, "dd": 1.275, "mirror": 1},
    {"id": "far_port", "name": "Memory port, far HBM stack", "part": "mesh node, controller and end of the ring link", "count": 16, "mm2": 0.383, "holds": "hbm_ctrl_ram", "source": "soc.md, section 16: node 0.180, end 0.203 mm2 with the controller",
     "x": 2.5, "d": 14.53, "w": 2.8, "h": 1.275, "nd": 8, "dd": 1.275, "mirror": 1},
@@ -50,12 +50,15 @@
  },
  "mesh": {
   "about": "links of the mesh over the attention tiles: 5,512 wires on every side of a tile, on two layers above its layout (pitch in um), with columns of repeaters in seams of the tile: how many, and how wide (um) at least",
-  "wires": 5512, "over": {"M8": 0.080, "M9": 0.080}, "seams": {"upright": [4, 3.0], "across": [2, 2.0]}
+  "wires": 5512, "over": {"M8": 0.080, "M9": 0.080}, "seams": {"upright": [4, 3.0], "across": [2, 2.0]},
+  "rule": {"width": 0.040, "apart": 1.0, "source": "rules M8.S.8 and M9.S.8 of the kit's deck: 1 um between two wires when one of them is 1 um long or longer. The rule file of the router (LEF) says 0.04 um, the manual 0.12 um"},
+  "beside": {"about": "the other way: channels between the rows of tiles on metal 4 and 6. The array grows upwards, into the space where the wires of ring links and near links pass (soc.md, section 16, wires per half of the die)",
+             "past": 78168, "half_width": 3464, "price": "which costs M4 1 to 5 % and V4.1-Flash 11 % of their speed (calculated, study of the bus widths)"}
  },
  "base": {
   "size": [10975.0, 16000.0], "unit": "um; origin in the middle of the die, y up",
   "new": [
-   {"id": "mcu", "name": "Processor with its memory", "part": "in the right gap of the PHY row, above the bands", "count": 1, "mm2": 0.093, "source": "as large as the controller of the compute die (soc.md, section 13); it has 96 KiB of memory instead of 128, so this is the upper limit",
+   {"id": "mcu", "name": "Processor with its memory", "part": "in the right gap of the PHY row, above the bands", "count": 1, "mm2": 0.0711, "source": "three memories of 8,192 x 32 0.0333 mm2 and start program 0.0002 mm2 (synthesis); core and what belongs to it at most 0.0376 mm2, as in the study of the controller, their synthesis is still to come",
     "x": 2160.0, "y": 6130.0, "w": 400.0, "h": 400.0},
    {"id": "test", "name": "Test port (IEEE 1500, direct access)", "part": "at the lower edge, under its bumps", "count": 1, "mm2": null, "source": "round two, no size yet", "x": 1500.0, "y": -7000.0, "w": 2200.0, "h": 400.0},
    {"id": "bist", "name": "Self test", "part": "beside the test port; the testers of the memories go into the strips", "count": 1, "mm2": null, "source": "round two, no size yet", "x": 300.0, "y": -7000.0, "w": 1100.0, "h": 400.0}
@@ -77,11 +80,13 @@
   "router_unit": [null, "in the vector tiles, none of which has a layout: 8"]
  },
  "next": [
-  {"blocks": ["npu_act_seg"], "what": "No room for its wires: 104 % of the upright tracks.", "means": "In the upper four segments of a strip 2,048 of the wires that only pass through carry nothing: npu_edge_a ties them to 0 (rtl/npu/npu_edge_a.sv, lines 69 and 70). Without them these four would be about 64 % full. The lower four need both directions. Making them wider is not enough: a strip can have at most 768 µm instead of 650 between the HBM ports and the middle of the die, that is 70 %; the fullest finished block has 47 %. So wires have to leave the segments, over metal 8 and 9 for example."},
-  {"blocks": ["npu_hbm_end", "npu_edge_b", "npu_edge_a", "hbf_dat"], "what": "No room for their wires, or probably none, between their memories.", "means": "New places of the memories, or more height. A strip can grow downwards: 5 mm are free below it, of which the wires to HBM need three fifths. In a channel of the base die the write data can grow downwards by 130 µm."},
-  {"blocks": ["npu_edge_a", "npu_edge_b", "npu_mid_core", "npu_hbm_end", "npu_strip", "npu_flash_end", "npu_channel"], "what": "The DMA changes these seven circuits.", "means": "They start again from the synthesis, with about 140 more narrow wires along the strip. The segments of activations and the FP4 tiles keep their pins."},
-  {"blocks": ["hbf_die_aon", "hbf_die_band0", "hbf_die_band1", "hbf_base_die_ch"], "what": "The processor of the base die hangs between the always-on part and the bands, which touch each other.", "means": "Its wires to the host's registers (704) belong into the always-on part, which is 34 % full; that accepted layout and both bands have to be made again. The memories of the processor go into the gap between the PHYs, 2.1 mm away."},
-  {"blocks": ["attn_tile"], "what": "The links of the mesh go over the tile on metal 8 and 9 (decision of the mesh's designer): they need columns of repeaters.", "means": "The tile has to open four upright seams of 3 µm and two of 2 µm across between its blocks and becomes 1,893 × 1,271 µm; its blocks stay as they are. The places in the pictures (2.18 × 1.275 mm) hold that."}
+  {"blocks": ["npu_act_seg"], "short": "no room for its wires", "what": "No room for its wires: 104 % of the upright tracks.", "means": "In the upper four segments of a strip 2,048 of the wires that only pass through carry nothing: npu_edge_a ties them to 0 (rtl/npu/npu_edge_a.sv, lines 69 and 70). Without them these four would be about 64 % full. The lower four need both directions. Making them wider is not enough: a strip can have at most 768 µm instead of 650 between the HBM ports and the middle of the die, that is 70 %; the fullest finished block has 47 %. So wires have to leave the segments. Metal 9 carries only supply there, but for it the same rule is open as for the mesh (last line)."},
+  {"blocks": ["npu_hbm_end", "npu_edge_b", "npu_edge_a", "hbf_dat"], "short": "its memories have to move", "what": "No room for their wires, or probably none, between their memories.", "means": "New places of the memories, or more height. A strip can grow downwards a little: the wires to HBM fill 60 % of the tracks in the 5.1 mm below it, 66 % if it grows by 0.5 mm. In a channel of the base die the write data can grow downwards by 130 µm."},
+  {"blocks": ["mac_tile_fp4_core"], "short": "its groups and its power grid move", "what": "Its pins no longer meet those of its neighbours in the strip: 11,776 wires.",
+   "means": "Its four groups need one common step (744.384 µm), the straps of its supply on metal 5 need an offset of 1.536 instead of 0.960 µm, so that they stand over those of the edges. Outline and place stay. With that all 2,720 wires to the activations and all 3,904 to an edge are straight again."},
+  {"blocks": ["npu_edge_a", "npu_edge_b", "npu_mid_core", "npu_hbm_end", "npu_strip", "npu_flash_end", "npu_channel"], "short": "the DMA changes its circuit", "what": "The DMA changes these seven circuits.", "means": "They start again from the synthesis, with about 140 more narrow wires along the strip. The DMA does not touch the pins of the segments of activations and of the FP4 tiles."},
+  {"blocks": ["hbf_die_aon", "hbf_die_band0", "hbf_die_band1", "hbf_base_die_ch"], "short": "the wires of the processor join it", "what": "The processor of the base die joins these circuits (agreed with its designer; without the processor nothing changes).", "means": "Its registers for the host, 1,647 µm² after synthesis, go into the always-on part, which is 34 % full (then 61 %): that accepted layout has to be made again. About 175 slow wires lead from there to the core and its memories in the gap between the PHYs, 2.1 mm away. Every band gets 16 more wires, the joined channel 164 µm² of cells; its blocks stay as they are."},
+  {"blocks": ["attn_tile"], "short": "the way of the mesh's links is open", "what": "The links of the mesh need a way past the tile. Two are open, and somebody has to decide.", "means": "Over the tile on metal 8 and 9 (the plan): it has to open four upright seams of 3 µm and two of 2 µm across between its blocks for repeaters and becomes 1,893 × 1,271 µm; the places in the pictures (2.18 × 1.275 mm) hold that. But the kit's own rule check wants 1 µm between wires that are longer than 1 µm on these two layers. Or beside it on metal 4 to 7: the tile stays as it is, the array gets about 1.8 mm higher, at the cost of the space for the wires to HBM."}
  ],
  "names_in_npu_die": {
   "about": "the drawn plan gives these parts of a strip other names",

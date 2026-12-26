@@ -10,7 +10,7 @@ module tb_dma_regs #(
     initial if (!$value$plusargs("fault=%d", tb_fault::f)) tb_fault::f = 0;     // mutate.py
 `endif
     localparam int NW = (NC + 15) / 16, NL = 32768;
-    logic a_clk = 1'b0, b_clk = 1'b0, a_rst_n = 1'b1, b_rst_n = 1'b1;
+    logic a_clk = 1'b0, b_clk = 1'b0, a_rst_n = 1'b0, b_rst_n = 1'b0;
     int   a_half = 1000, b_half = 500;
     always #(a_half) a_clk = ~a_clk;
     initial begin #(137); forever #(b_half) b_clk = ~b_clk; end
@@ -46,12 +46,12 @@ module tb_dma_regs #(
     logic [NC-1:0][1:0]  er_lane;
     logic [NW-1:0]       win_open;
     logic [NW-1:0][15:0] win_close_in;
-    logic [7:0]          share, cfg_open;
+    logic [7:0]          share, cfg_open, cfg_erases;
     logic [15:0]         cfg_t_prog, cfg_t_erase, cfg_t_read;
     logic [24:0]         cfg_lo, cfg_hi;
     dma_regs #(.NC(NC)) dut (.clk(b_clk), .rst_n(b_rst_n), .reg_valid(ph_v), .reg_ready(ph_rdy), .reg_write(ph_we), .reg_addr(ph_a[19:0]), .reg_wdata(ph_d), .reg_strb(ph_s), .reg_rdata(ph_q), .irq,
         .cp_valid, .cp_ready, .cp_d, .dn_valid, .dn_tag, .dn_err, .er_valid, .er_page, .er_lane, .er_code, .win_open, .win_close_in, .share,
-        .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi);
+        .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi, .cfg_erases);
 
     // ------------------------------------------------------------ channels
     int          p_ready = 200, t_lo = 5, t_hi = 300, p_err = 40, burst = 3;       // chance of ready (of 256), time of a command, chance of a page with an error (of 256), at most so many

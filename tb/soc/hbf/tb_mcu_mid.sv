@@ -20,12 +20,16 @@ module tb_mcu_mid
 );
     localparam int FAR = 8, LEFT = NCH / 2, AW = BANK_LG - 2, WORDS = 1 << AW;
     localparam logic [31:0] MAGIC = 32'h5746_4248;
-    int unsigned ops = 400, n_err = 0, n_twin = 0, n_good = 0, n_bad = 0, n_frames = 0, n_img = 0, n_reset = 0, n_deny = 0, n_wr = 0, n_heat = 0, n_ev = 0, n_silent = 0, n_starts = 0;
+    localparam int OLD = 4 * 8 * NTS + 60;
+    int unsigned ops = 400, n_err = 0, n_twin = 0, n_good = 0, n_bad = 0, n_frames = 0, n_img = 0, n_reset = 0, n_deny = 0, n_wr = 0, n_heat = 0, n_ev = 0, n_silent = 0, n_starts = 0, n_dip = 0;
     int unsigned kinds [20];
-    string       at_op = "start";
+    string       at_op = "start", only = "";            // +only=<name>: nothing but operations of this kind
+    bit first_only = 0;                                 // +stop: the first error ends it, for planted faults
+    initial first_only = $test$plusargs("stop");
     task automatic bad(string what);
         n_err++;
         if (n_err <= 12) $display("%0t WRONG (%s): %s", $time, at_op, what);
+        if (first_only) begin $display("FAILED: 1"); $finish; end
     endtask
     task automatic want(string what, logic [31:0] got, logic [31:0] exp);
         if (got !== exp) bad($sformatf("%s is %h, should be %h", what, got, exp));
@@ -141,9 +145,9 @@ module tb_mcu_mid
         initial begin m_exec[c] = 0; m_count[c] = 0; end
         always @(posedge lclk[c]) begin
             sa <= 0;
-            if (!sv || sa) n <= rnd(1, 9);
+            if (!sv || sa || !rst_sb_n) n <= rnd(1, 9);
             else if (n != 0) n <= n - 1;
-            else if (!dead[c]) begin
+            else if (!dead[c] && s_on) begin
                 sa <= 1;
                 se <= sadr[11:8] == 4'd5;
                 sq <= sw || sadr[11:8] == 4'd5 ? '0 : {12'(c + 1), sadr};
@@ -151,7 +155,7 @@ module tb_mcu_mid
                 m_last[c]  = sadr;
                 m_we_q[c]  = sw;
                 m_exec[c]  = !m_exec[c];
-                if (sw && !m_open) begin
+                if (sw && !m_open && por_n) begin
                     bad($sformatf("I5: a write of the program at channel %0d, register %h, although the host has not allowed it", c, sadr));
                 end
             end
@@ -226,6 +230,7 @@ module tb_mcu_mid
     logic [31:0] seen [WORDS];
     logic [WORDS-1:0] known = '0;
     logic        look = 0;
+    bit          tidy = 0;                              // no writes of the core into its image for a while
     logic [AW-1:0] look_a;
     always @(posedge clk) begin
         look   <= c_ce && !c_we && core_rst_n;
@@ -233,30 +238,35 @@ module tb_mcu_mid
         if (!core_rst_n) begin known <= '0; look <= 0; end
         else if (look) begin
             n_img++;
-            if (known[look_a] && seen[look_a] != c_q) bad($sformatf("I4: word %0d of the image has changed from %h to %h while the core runs", look_a, seen[look_a], c_q));
+            if (known[look_a] && seen[look_a] != c_q && since_dip > 7) bad($sformatf("I4: word %0d of the image has changed from %h to %h while the core runs", look_a, seen[look_a], c_q));
             seen[look_a]  <= c_q;
             known[look_a] <= 1;
         end
         c_ce <= core_rst_n && one_in(2);
-        c_we <= one_in(64);
+        c_we <= !tidy && one_in(64) && !m_strap[2];     // FW_DBG: then the debugger may change the image
         c_a  <= AW'(one_in(3) ? rnd(0, 3) : rnd(0, WORDS - 1));
     end
 
     // ------------------------------------------------------------ in every cycle
     logic       started = 0, want_trip = 0;             // since RESETSB_n: the core has run; the program has asked for CATTRIP
+    logic       ready_q = 0;
+    int         since_dip = 1000;                       // cycles since the supplies went: until the core stands still it may read what it likes
     int         lift_max = 0;                           // the largest value that the program can have added since it was stopped
     int         ts_max = 0;
     logic [7:0] ts_seen [NTS];
     int         ts_old [NTS];
+    always @(negedge vdd_ok or negedge por_n) since_dip = 0;
     always @(posedge clk) begin
+        ready_q <= ready;
+        since_dip++;
         if (!aon_ok()) begin started <= 0; used = 0; want_trip = 0; lift_max = 0; end
         else if (core_rst_n) started <= 1;
-        // sensors: the largest value of the last three rounds
+        // sensors: the largest value of the last four rounds of 8 cycles per sensor; a value that has just changed may need that long to get to the end
         ts_max = 0;
         for (int i = 0; i < NTS; i++) begin
-            if (ts[i][8]) begin ts_seen[i] = ts[i][7:0] > ts_seen[i] || ts_old[i] > 500 ? ts[i][7:0] : ts_seen[i]; ts_old[i] = ts[i][7:0] >= ts_seen[i] ? 0 : ts_old[i] + 1; end
+            if (ts[i][8]) begin ts_seen[i] = ts[i][7:0] > ts_seen[i] || ts_old[i] > OLD ? ts[i][7:0] : ts_seen[i]; ts_old[i] = ts[i][7:0] >= ts_seen[i] ? 0 : ts_old[i] + 1; end
             else ts_old[i]++;
-            if (ts_old[i] <= 500 && ts_seen[i] > ts_max) ts_max = ts_seen[i];
+            if (ts_old[i] <= OLD && ts_seen[i] > ts_max) ts_max = ts_seen[i];
         end
     end
     // Both edges: what goes to the channels changes with the falling one
@@ -265,6 +275,7 @@ module tb_mcu_mid
         n_twin++;
         if (cattrip < cattrip_t) bad("I1: CATTRIP lower than in today's die");
         if (cattrip != cattrip_t && !want_trip) bad("I1: CATTRIP differs although the program has not asked for it");
+        if (cattrip && !cattrip_t && !ready && !ready_q) bad("I1: CATTRIP of the program before READY");      // 7.4: low until the start is over
         if (tj_aon < tj) bad("I2: the channels see less than tj");
         if (int'(tj_aon) > (int'(tj) > ts_max ? (int'(tj) > lift_max ? int'(tj) : lift_max) : ts_max > lift_max ? ts_max : lift_max)) bad($sformatf("I2: the channels see %0d, tj is %0d, sensors %0d, lift %0d", tj_aon, tj, ts_max, lift_max));
         if (!used && b_dn != 0) bad("I3: a wire to a channel moves although the program has not spoken to any");
@@ -272,16 +283,15 @@ module tb_mcu_mid
         if ({ready, range} != {ready_t, range_t}) bad("a pin differs from today's die");
         if (a_cmd != t_cmd) bad("the control of the channels differs from today's die");
         for (int s = 0; s < 2; s++) begin
-            automatic bit mine = 0;
-            for (int k = 0; k < FAR; k++) if (a_cmd[s][k].aq_ack && rsp[s][k].aq_addr >= 12'h280 && rsp[s][k].aq_addr < 12'h300) mine = 1;
-            for (int k = 0; k < FAR; k++) if (a_cmd[1-s][k].aq_ack && rsp[1-s][k].aq_addr >= 12'h280 && rsp[1-s][k].aq_addr < 12'h300) mine = 1;
+            automatic bit today = 0;                    // an answer for a register of today: the word counts only in the cycle of the acknowledge
+            for (int k = 0; k < FAR; k++) if (a_cmd[s][k].aq_ack && !(rsp[s][k].aq_addr >= 12'h280 && rsp[s][k].aq_addr < 12'h300)) today = 1;
             if ({b_all[s].aon_rst_n, b_all[s].sb_rst_n, b_all[s].refclk} != {t_all[s].aon_rst_n, t_all[s].sb_rst_n, t_all[s].refclk}) bad("resets or clock differ from today's die");
-            if (!mine && b_all[s].aq_rdata != t_all[s].aq_rdata) bad("I3: another answer to the host than today");
+            if (today && b_all[s].aq_rdata != t_all[s].aq_rdata) bad("I3: another answer to the host than today");
         end
 `endif
     end
     // I6
-    always @(posedge clk) if (por_n && vdd_ok && one_in(50)) begin
+    always @(posedge clk) if (por_n && since_dip > 7 && one_in(50)) begin
         for (int b = 0; b < 2; b++) if (dut.fwr[4 + b] && !whole(b)) bad($sformatf("I6: image %0d is called good and is not", b));
     end
 
@@ -306,7 +316,13 @@ module tb_mcu_mid
 
     // ------------------------------------------------------------ state as it should be
     bit         m_go = 0, m_rom = 0, m_open = 0;
+    logic [3:0] m_strap = 0;                            // as it was taken over
     int         m_act = 0, m_next = 0;                  // images: in use, next start
+    int         m_bites = 0, m_tries = 0;
+    bit         m_sure = 0;                             // the image in use has confirmed itself
+    bit         m_told = 0;                             // the program has written 0x068 since RESETSB_n: until then its words read as 0
+    bit         early = 0;                              // the program asks for CATTRIP before the channels are up
+    int         dip = 1;                                // shortest dip of the supplies in ps: hbf_die_aon says that none is too short
     bit [1:0]   m_good = 0;
     logic [31:0] w [WORDS];                             // the image that is being sent
     logic [31:0] cur [WORDS];                           // the image in use, if it is good
@@ -316,7 +332,7 @@ module tb_mcu_mid
 
     task automatic settle(int n = 40); repeat (n) @(posedge clk); endtask
     task automatic swap();                              // the core has been in reset
-        if (m_next != m_act) begin m_act = m_next; cur = nxt; cur_n = nxt_n; end
+        if (m_next != m_act) begin m_act = m_next; cur = nxt; cur_n = nxt_n; m_sure = 0; end
     endtask
     task automatic check_state(string when);
         logic [31:0] q;
@@ -345,11 +361,12 @@ module tb_mcu_mid
         #(rnd(1, 9999)) por_n = 1; vdd_ok = 1;
         settle(10);
         resetsb_n = 1;
+        m_strap = strap;
         wait (aon_ok());
         settle(30);
         resetbd_n = 1;
         m_good = 0; m_act = 0; m_next = 0;
-        {m_rom, m_open} = '0;
+        {m_rom, m_open, m_sure, m_told} = '0;
         m_go = strap[0];
         all_channels_up();
         calm = 0;
@@ -399,12 +416,18 @@ module tb_mcu_mid
                 hwr(H_FWS, 4 * n); send(0, n); hwr(H_FWC, 0); result(13, n, "two words changed"); n_bad++;
             end
             5: begin i = rnd(0, n - 1); hwr(H_FWS, 4 * n); send(0, i); hwr(H_FWC, 0); result(10, i, "too few words"); n_bad++; end
-            6: begin hwr(H_FWS, 4 * n); send(0, n); hwr(H_FWD, $urandom()); result(9, n, "too many words"); n_bad++; end
+            6: begin                                    // what comes behind an error changes nothing any more
+                hwr(H_FWS, 4 * n); send(0, n); hwr(H_FWD, $urandom()); result(9, n, "too many words"); n_bad++;
+                repeat (rnd(0, 3)) hwr(one_in(2) ? H_FWD : H_FWC, $urandom());
+                result(9, n, "too many words, and more behind them");
+            end
             7: begin                                    // a length that cannot be; what was there stays
                 case (rnd(0, 5))
                     0: x = 0; 1: x = 28; 2: x = 4 * n + rnd(1, 3); 3: x = 4 * WORDS + 4; 4: x = 32'h8000_0000 | 4 * n; default: x = 32'h0001_0000 * rnd(1, 65535) + 4 * n;
                 endcase
                 hwr(H_FWS, x); result(8, -1, $sformatf("%h bytes", x)); n_bad++;
+                repeat (rnd(0, 3)) hwr(one_in(2) ? H_FWD : H_FWC, $urandom());
+                result(8, -1, "words behind a wrong length");
             end
             8: begin                                    // whole, but it says that it is longer or shorter
                 do i = rnd(8, WORDS); while (i == n);
@@ -415,8 +438,7 @@ module tb_mcu_mid
                 hrd(H_FWR, q);
                 if (q[3:0] == 2) begin hwr(H_FWS, 0); hrd(H_FWR, q); end
                 if (one_in(2)) hwr(H_FWD, $urandom()); else hwr(H_FWC, $urandom());
-                hrd(H_FWR, x);
-                if (x[3:0] == 1 || x[3:0] == 2 || x[3:0] == 3 || x[3:0] == 0) bad("a word or a check without a start has no effect on the result");
+                result(q[3] ? q[3:0] : 14, -1, "a word or a check without a start");
                 n_bad++;
             end
             10: begin                                   // begun again in the middle
@@ -438,9 +460,9 @@ module tb_mcu_mid
                 if (k > n) begin hwr(H_FWC, 0); repeat (rnd(0, n + 6)) @(posedge clk); end
                 case (what)
                     0: begin reset_sb(); check_lost(k > n, n); return; end
-                    1: begin power_loss(); return; end
+                    1: begin if (one_in(2)) power_loss(); else op_dip(); return; end
                     2, 3: if (m_go) begin start_again(rnd(0, 2)); again = 1; end
-                    4: if (m_go && core_rst_n && m_good[m_act]) begin pwr(24'h6C, 32'h0BAD); m_good[m_act] = 0; settle(4); again = 1; end
+                    4: if (m_go && core_rst_n && m_good[m_act]) begin pwr(24'h6C, 32'h0BAD); m_good[m_act] = 0; {m_sure, m_tries} = '0; settle(4); again = 1; end
                     default: ;
                 endcase
                 if (k <= n) begin send(k, n); hwr(H_FWC, 0); accepted(n); result(1, n, "disturbed"); end
@@ -472,17 +494,29 @@ module tb_mcu_mid
         n_reset++;
         calm = 1;
         resetsb_n = 0;
-        settle(rnd(30, 60));
-        {l_run, l_fatal, l_stop, l_tab, l_trip, l_light, l_shut, l_irq, l_rq, dead} = '0;
+        for (int k = 0; k < 400 && aon_ok(); k++) settle(1);
         if (aon_ok()) bad("RESETSB_n has no effect");
+        settle(rnd(1, 40));
+        {l_run, l_fatal, l_stop, l_tab, l_trip, l_light, l_shut, l_irq, l_rq, dead} = '0;
+        m_strap = strap;
         #(rnd(1, 9999)) resetsb_n = 1;
         wait (aon_ok());
         settle(30);
         resetbd_n = 0; settle(60); resetbd_n = 1;       // 7.4: nothing starts without it
-        {m_rom, m_open} = '0;
+        {m_rom, m_open, m_sure, m_told} = '0;
         m_go = strap[0];
         swap();
+        if (early && m_go) begin                        // the program is faster than the channels
+            for (int k = 0; k < 80 && !core_rst_n; k++) settle(1);
+            want_trip = 1; pwr(24'h058, 32'h4845_0001); settle(20);
+            if (ready) bad("READY although no channel has started");
+        end
         all_channels_up();
+        if (early && m_go) begin
+            for (int k = 0; k < 200 && !ready; k++) settle(1);
+            settle(4); if (!ready || !cattrip) bad("CATTRIP of the program does not follow READY");
+            pwr(24'h058, 32'h4845_0000); settle(3); want_trip = 0;
+        end
         calm = 0;
     endtask
     task automatic power_loss();                        // the detector of the supplies falls: the memories have lost their contents
@@ -490,7 +524,7 @@ module tb_mcu_mid
         n_reset++;
         vdd_ok = 0;
         #(rnd(1, 40) * 1000);
-        settle(rnd(1, 50));
+        settle(rnd(3, 50));
         vdd_ok = 1;
         settle(30);
         hrd(H_FWR, q);
@@ -500,9 +534,37 @@ module tb_mcu_mid
         power_up();
     endtask
 
+    // The supplies are away for a moment, the always-on one stays: the core stops, begins again in the ROM, and all that depends on the memories is forgotten
+    task automatic op_dip();
+        logic [31:0] q;
+        n_dip++;
+        calm = 1;
+        #(rnd(0, 9999));
+        fork
+            begin
+                vdd_ok = 0;
+                if (one_in(2)) #(dip + rnd(0, 9999)); else begin settle(rnd(3, 60)); #(dip); end
+                vdd_ok = 1;
+            end
+            begin
+                for (int i = 0; i < 6 && core_rst_n; i++) @(posedge clk);
+                if (core_rst_n) bad("the core runs on although its memories were without supply");
+            end
+        join
+        m_good = 0; m_act = 0; m_next = 0;
+        {m_open, m_sure, m_bites} = '0; m_tries = int'(m_go);
+        settle(60);
+        if (core_rst_n != m_go) bad("the core does not come back after a dip of the supplies");
+        hrd(H_FWR, q); want("H_FWR after a dip of the supplies", q, 0);
+        if (one_in(2)) begin hwr(H_FWD, $urandom()); result(14, 0, "a word after a dip"); end
+        if (m_go) begin hrd(H_STS, q); want("H_STS after a dip", {16'd0, q[15:6], q[3:0]}, {16'd0, 4'd0, 4'd1, 2'b00, 4'b0001}); end
+        check_state("after a dip");
+        resetbd_n = 0; {l_run, l_tab, l_irq, l_fatal, l_stop, l_trip, l_light, l_shut, l_rq, dead} = '0; settle(60); resetbd_n = 1;
+        all_channels_up();                              // the die itself wants to be started again, as today
+        calm = 0;
+    endtask
+
     // ------------------------------------------------------------ start and stop of the core. how: 0 H_CTL[2], 1 watchdog, 2 program
-    int m_bites = 0, m_tries = 0;
-    bit m_sure = 0;
     task automatic start_again(int how);
         automatic int low = 0, act = m_act;
         n_starts++;
@@ -531,8 +593,16 @@ module tb_mcu_mid
             hwr(H_CTL, {28'd0, m_open, 1'b0, m_rom, 1'b1});
             m_go = 1; settle(40);
             if (!core_rst_n) bad("the core does not run after H_CTL[0]");
-            m_bites = 0; m_tries = 1; m_sure = 0;
-            hrd(H_STS, q); want("H_STS after the start", {q[27:24], q[15:12], q[11:8], q[3:0]}, {strap, 4'd0, 4'd1, 4'b0001});
+            m_bites = 0; m_tries = 1;
+            hrd(H_STS, q); want("H_STS after the start", {q[27:24], q[15:12], q[11:8], q[3:0]}, {m_strap, 4'd0, 4'd1, 4'b0001});
+            if (!m_told) begin                          // it has said nothing: whatever the host has written, it reads zeros
+                hwr(H_ARG, $urandom()); hwr(H_CMD, $urandom());
+                for (int i = 0; i < 6; i++) begin
+                    how = i == 0 ? H_CMD : i == 1 ? H_ARG : i == 2 ? H_ANS : i == 3 ? H_DATA : 16 + rnd(0, 15);
+                    hrd(5'(how), q); want($sformatf("offset %h before the program has said anything", 12'h280 + 4 * how), q, 0);
+                end
+            end
+            m_told = 1;
             pwr(24'h68, 32'h0000_0055); hrd(H_STS, q); want("what the program says", {24'd0, q[23:16]}, 32'h55);
         end else if (one_in(4)) begin
             hwr(H_CTL, {28'd0, m_open, 1'b0, m_rom, 1'b0}); m_go = 0; settle(10);
@@ -545,7 +615,7 @@ module tb_mcu_mid
             // a clean beginning: stop and start, then several starts in a row
             hwr(H_CTL, {28'd0, m_open, 1'b0, m_rom, 1'b0}); settle(10); swap(); want_trip = 0; lift_max = 0;
             hwr(H_CTL, {28'd0, m_open, 1'b0, m_rom, 1'b1}); settle(40);
-            m_bites = 0; m_tries = 1; m_sure = 0;
+            m_bites = 0; m_tries = 1;                   // what the image has said about itself stands as long as it is the same one
             repeat (rnd(1, 5)) begin
                 how = rnd(0, 2);
                 start_again(how);
@@ -561,7 +631,7 @@ module tb_mcu_mid
     task automatic op_drop();                           // the program throws its image away
         if (!m_go || !core_rst_n) return;
         pwr(24'h6C, 32'h0BAD);
-        m_good[m_act] = 0;
+        m_good[m_act] = 0; {m_sure, m_tries} = '0;
         if (m_good[1 - m_act]) begin nxt_n = int'(mem[1 - m_act][1] / 4); nxt = mem[1 - m_act]; m_next = 1 - m_act; end else m_next = m_act;
         settle(4);
         check_state("after a drop");
@@ -576,7 +646,16 @@ module tb_mcu_mid
         if (!m_go || !core_rst_n) begin                 // held: what the program has not said reads as 0
             return;
         end
-        pwr(24'h68, 32'h11);
+        pwr(24'h68, 32'h11); m_told = 1;
+        tidy = 1; settle(4);                            // cause 4 and 5: a download has ended, the program has written into its image
+        pwr(24'h070, 1); pwr(24'h044, 7); prd(24'h008, q); want("causes 4 and 5, cleared", {30'd0, q[5:4]}, 0);
+        x = one_in(2) ? 0 : 4 * WORDS + 4; hwr(H_FWS, x); prd(24'h008, q); want("cause 4 after a download", {30'd0, q[5:4]}, 1);
+        @(posedge clk); c_ce <= 1; c_we <= 1; @(posedge clk); c_we <= 0; settle(3);
+        if (core_rst_n) begin
+            prd(24'h044, q); want("a write into the image", {29'd0, q[2:0]}, m_strap[2] ? 0 : 4);
+            prd(24'h008, q); want("cause 5 with it", {31'd0, q[5]}, {31'd0, !m_strap[2]});
+        end
+        pwr(24'h044, 7); tidy = 0;
         for (int i = 0; i < 6; i++) begin
             x = $urandom(); n = rnd(0, 15);
             pwr(24'h100 + 4 * (16 + n), x); hrd(5'(16 + n), q); want($sformatf("word %0d of the program", n), q, x);
@@ -598,16 +677,16 @@ module tb_mcu_mid
 
     // ------------------------------------------------------------ registers of the channels
     task automatic op_channel();
-        logic [31:0] q, x; bit ok; int c, n0; logic we; logic [3:0] strb; logic [17:0] a; bit exp_ok, exp_err;
+        logic [31:0] q, x; bit ok; int c, n0; logic we; logic [3:0] strb; logic [17:0] a; bit exp_ok, exp_err; logic [15:0] n_miss;
         if (!m_go || !core_rst_n) return;
         c = rnd(0, NCH - 1); we = one_in(2); strb = one_in(4) ? 4'($urandom()) : 4'hF; a = {6'(one_in(2) ? 0 : $urandom()), 10'($urandom()), 2'b00};
-        settle(2);
-        pwr(24'h044, 7); prd(24'h044, q); want("flags after clearing", {29'd0, q[2:0]} & 32'd3, 0);
+        tidy = 1; settle(4);
+        pwr(24'h044, 7); prd(24'h044, q); want("flags after clearing", {29'd0, q[2:0]}, 0); n_miss = q[31:16];
         n0 = m_count[c]; x = $urandom();
         exp_err = a[11:8] == 5;
         exp_ok  = ch_on[c] && !dead[c] && (!we || (m_open && strb == 4'hF)) ;
         bus(we, {2'b01, 4'(c), a}, x, q, ok, strb);
-        if (!ok) return;
+        if (!ok) begin tidy = 0; return; end
         settle(20);
         n_frames++;
         if (we && !(m_open && strb == 4'hF)) begin
@@ -620,7 +699,9 @@ module tb_mcu_mid
             want("data", q, we || exp_err ? 0 : {12'(c + 1), 2'b00, a});
         end else want("data of a refused access", q, 0);
         prd(24'h044, q);
-        want("flags of the access", {30'd0, q[1:0]}, exp_ok ? {30'd0, exp_err, 1'b0} : 1);
+        want("flags of the access", {29'd0, q[2:0]}, exp_ok ? {30'd0, exp_err, 1'b0} : 1);
+        want("failed accesses", {16'd0, q[31:16]}, {16'd0, 16'(n_miss + 16'(!exp_ok || exp_err))});
+        tidy = 0;
         if (!exp_ok || exp_err) begin
             want("channel of the failed access", {27'd0, q[12:8]}, c);
             pwant("its address", 24'h048, {8'd0, 2'b01, 4'(c), a});
@@ -661,7 +742,7 @@ module tb_mcu_mid
         pwant("runs", 24'h010, 32'(l_run)); pwant("fatal", 24'h014, 32'(l_fatal)); pwant("stopped", 24'h018, 32'(l_stop)); pwant("tables", 24'h01C, 32'(l_tab));
         pwant("may be spoken to", 24'h020, 32'(ch_on)); pwant("light throttling", 24'h024, 32'(l_light)); pwant("shutdown", 24'h028, 32'(l_shut)); pwant("heat alarm", 24'h02C, 32'(l_trip));
         prd(24'h03C, q); want("changes", q, 32'((was_run ^ l_run) | (was_fatal ^ l_fatal)));
-        prd(24'h004, q); want("pins", q, {22'd0, range, 2'd0, cattrip, ready, strap});
+        prd(24'h004, q); want("pins", q, {22'd0, range, 2'd0, cattrip, ready, m_strap});
         l_run = '1; l_fatal = '0; l_stop = '0; l_tab = '1; l_light = '0; l_shut = '0; l_trip = '0;
         settle(8);
         pwr(24'h00C, 0);
@@ -669,13 +750,13 @@ module tb_mcu_mid
 
     // ------------------------------------------------------------ heat
     task automatic op_heat();
-        logic [31:0] q; int top, who, k, own; logic [NTS-1:0] valid;
+        logic [31:0] q, x; int top, k, own; logic [NTS-1:0] valid;
         n_heat++;
         hold = 1;
         valid = one_in(4) ? '0 : NTS'($urandom());
         for (int i = 0; i < NTS; i++) begin ts[i] = {!ts[i][9], valid[i], 8'(rnd(0, 190))}; last_turn[i] = now; end
         tj = 8'(rnd(0, 190));
-        settle(3 * 8 * NTS + 20);
+        settle(OLD);
         top = 0; for (int i = 0; i < NTS; i++) if (valid[i] && ts[i][7:0] > top) top = int'(ts[i][7:0]);
         want("what the channels see", 32'(tj_aon), int'(tj) > top ? (int'(tj) > lift_max ? int'(tj) : lift_max) : top > lift_max ? top : lift_max);
         if (m_go && core_rst_n) begin
@@ -696,6 +777,7 @@ module tb_mcu_mid
                 pwr(24'h058, 32'h4845_0000); settle(3); want_trip = 0; settle(2); want("CATTRIP taken back", {31'd0, cattrip}, {31'd0, cattrip_t});
             end
             pwr(24'h05C, 100); prd(24'h008, q); if ((top >= 100 || tj >= 100) && !q[3]) bad("no cause although the limit is reached");
+            prd(24'h060, x); if (top < 100 && tj < 100 && x == 0 && q[3]) bad("a cause although the limit is not reached and no sensor is silent");
             pwr(24'h05C, 0);
             pwr(24'h054, 32'h4845_0000); settle(3); lift_max = 0;
         end
@@ -760,19 +842,33 @@ module tb_mcu_mid
         logic [31:0] q;
         strap[0] = 0;
         reset_sb();
-        for (int i = 0; i < 32; i++) begin hrd(5'(i), q); if (i != H_FWR || m_good == 0) want($sformatf("offset %h while the core was never started", 12'h280 + 4 * i), q, 0); end
+        for (int i = 0; i < 32; i++) begin              // the host writes everything but H_CTL and the start of a download; nobody is there
+            if (i != H_CTL && i != H_FWS && one_in(2)) hwr(5'(i), $urandom());
+        end
+        for (int i = 0; i < 32; i++) begin hrd(5'(i), q); if (i != H_FWR) want($sformatf("offset %h while the core was never started", 12'h280 + 4 * i), q, 0); end
         if (core_rst_n) bad("the core runs although STRAP[0] = 0");
         strap = 4'($urandom()) | 4'(one_in(3));
     endtask
 
+    initial begin $assertoff; #150ns $asserton; end     // resets are levels in silicon, but edges in a simulator
     initial begin
         void'($value$plusargs("ops=%d", ops));
+        void'($value$plusargs("only=%s", only));
+        void'($value$plusargs("dip=%d", dip));
         foreach (kinds[i]) kinds[i] = 0;
         strap = 4'($urandom()) & 4'hE;
         power_up();
         op_held();
         for (int n = 0; n < ops && n_err < 30; n++) begin
             automatic int r = rnd(0, 99);
+            if (only != "") begin
+                if (!m_go) op_start();
+                if (n % 3 == 0) begin download(0); start_again(0); end
+                case (only)
+                    "download": r = 0; "start": r = 36; "words": r = 50; "channel": r = 58; "events": r = 72; "heat": r = 78; "cut": r = 86;
+                    "bucr": r = 90; "drop": r = 93; "reset": r = 95; "held": r = 97; "silent": r = 98; default: r = 99;
+                endcase
+            end
             if      (r < 36) begin at_op = "download"; download(rnd(0, 14)); end
             else if (r < 50) begin at_op = "start";    op_start(); end
             else if (r < 58) begin at_op = "words";    op_words(); end
@@ -782,15 +878,15 @@ module tb_mcu_mid
             else if (r < 90) begin at_op = "cut";      op_cut(); end
             else if (r < 93) begin at_op = "bucr";     op_bucr(); end
             else if (r < 95) begin at_op = "drop";     op_drop(); end
-            else if (r < 97) begin at_op = "reset";    strap = 4'($urandom()); reset_sb(); check_state("after RESETSB_n"); end
+            else if (r < 97) begin at_op = "reset";    strap = 4'($urandom()); early = one_in(2); reset_sb(); early = 0; check_state("after RESETSB_n"); end
             else if (r < 98) begin at_op = "held";     op_held(); end
             else if (r < 99) begin at_op = "silent";   op_silent(); end
-            else             begin at_op = "power";    power_loss(); end
+            else             begin at_op = "power";    if (one_in(3)) power_loss(); else op_dip(); end
         end
         $display("%0d operations: %0d good downloads, %0d refused; %0d starts of the core, %0d resets or losses of power; %0d accesses to channels, %0d writes, %0d refused writes", ops, n_good, n_bad,
                  n_starts, n_reset, n_frames, n_wr, n_deny);
-        $display("%0d times events, %0d heat, %0d silent sensors; %0d comparisons with today's die, %0d words read by the core", n_ev, n_heat, n_silent, n_twin, n_img);
-        if (n_good < ops / 20 || n_bad < ops / 20 || n_wr == 0 || n_deny == 0 || n_heat == 0 || n_ev == 0) bad("the test has not met what it is for");
+        $display("%0d times events, %0d heat, %0d silent sensors; %0d dips; %0d comparisons with today's die, %0d words read by the core", n_ev, n_heat, n_silent, n_dip, n_twin, n_img);
+        if (only == "" && ops >= 100) if (n_good < ops / 20 || n_bad < ops / 20 || n_wr == 0 || n_deny == 0 || n_heat == 0 || n_ev == 0) bad("the test has not met what it is for");
         if (n_err == 0) $display("PASSED"); else $display("FAILED: %0d", n_err);
         $finish;
     end

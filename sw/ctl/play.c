@@ -12,6 +12,7 @@ enum { OVER, TO_END, TO_QUIET };
 static volatile u32 phase;                      // what WATCH waits for: the flash is quiet, then the end of the step
 static table_t t;                               // head of the running table
 static u32 at, n_end, n_quiet, with_care;
+static volatile u32 t_over;                     // when the last step ended
 static u32 token[2048];                         // events of the vector tiles, place T: {right 31, T 20+11, number 0+20}
 static volatile u32 n_token;
 typedef struct { u32 base, len, fbase, cap; } request_t;
@@ -88,13 +89,14 @@ static inline void watch(u32 per, u32 target) { PKT_WATCH = 1u << 31 | (target &
 // The counter has reached its value. First the flash has nothing left to read: its window opens. Then the step is over.
 __attribute__((section(".text.hot"))) void play_count_irq(void) {
     if (phase == TO_QUIET) {
-        DMA(DMA_WINDOW) = t.window;
-        DMA(DMA_WINDOW + 4) = t.window;
+        if (!(care_hot & 1)) DMA(DMA_WINDOW) = t.window;
+        if (!(care_hot & 2)) DMA(DMA_WINDOW + 4) = t.window;
         phase = TO_END;
         watch(t.end, n_end);
         box.windows++;
     } else {
         PKT_WATCH = 0;
+        t_over = now();
         phase = OVER;
     }
     (void)PKT_WATCH;                            // the line has fallen before the handler ends
@@ -106,9 +108,10 @@ void play_event(u32 w0) {
     switch (w0 & 15) {
     case 1:                                     // the engine has met a page that could not be read
         step_bad |= 1;
-        flash_lost((w1 >> 24 & 15) + ((from >> 4 & 31) == 8 ? 16 : 0), w1 & 0xFFFFFFu, w1 >> 28);
+        flash_miss((w1 >> 24 & 15) + ((from >> 4 & 31) == 8 ? 16 : 0), w1 & 0xFFFFFFu, w1 >> 28);
         break;
     case 2:
+        if ((RX(2) >> 10 & 0xFFFF) != (box.step & 0xFFFF)) break;       // of a bad step that has been given up
         for (u32 i = 3; i < 16; i++) {
             u32 v = RX(i);
             if (v != ~0u) {
@@ -180,6 +183,9 @@ static u32 one_step(u32 n) {
     phase = with_care && t.quiet >> 16 ? TO_QUIET : TO_END;
     watch(phase == TO_QUIET ? t.quiet : t.end, phase == TO_QUIET ? n_quiet : n_end);
     csr_set(mie, 1u << (16 + F_COUNT));
+    TX_EXTRA(0) = 0;                            // of a packet sent before
+    TX_EXTRA(1) = 0;
+    if (n) box.late = now() - t_over;
     u32 left = records(at + 128, t.entries, n), sent = t.entries - left;
     box.records += sent;
     if (left || !(R32(at + 128 * sent + 64) & 0x100)) {         // it must end with the record that says "last"
@@ -201,6 +207,7 @@ static u32 one_step(u32 n) {
             u32 was = irq_off();
             if (n_token < (t.tokens & 0xFFF)) wfi();
             irq_back(was);
+            feed();
             if (now() - w > PLACE_LIMIT) {
                 fail(E_TOKENS, n_token, t.tokens);
                 return E_TOKENS;
@@ -231,10 +238,11 @@ u32 play(u32 table, u32 steps, u32 care) {
     box.stop = 0;
     box.step = 0;
     with_care = care & 1;
-    if (with_care) {
-        DMA(DMA_SHARE) = t.share;
-        care_start(t.care);
-    }
+    if (with_care) care_start(t.care, t.share);
+    PKT_WATCH = 0;
+    COUNTER(t.end & 63) = 0;                    // the steps begin at 0; the counters of the other nodes are set by the list `setup`
+    if (t.quiet) COUNTER(t.quiet & 63) = 0;
+    if (t.errors) COUNTER(t.errors & 63) = 0;
     play_raw(at + 128 * t.setup, t.setup_n);
     if (t.tokens) requests(1);
     for (u32 done = 0; !r && !box.stop && (!steps || done < steps);) {
@@ -256,6 +264,7 @@ u32 play(u32 table, u32 steps, u32 care) {
         bad = 0;
         done++;
         box.good++;
+        flash_good();
         if (t.tokens) requests(0);
     }
     if (with_care) care_stop();

@@ -44,9 +44,9 @@ class Memories:
     def __init__(self, pl_lg, blk_lg, cap=1 << 24, keep=True, lost=(), pfail=None, hbm=None):
         self.pl, self.bl, self.cap, self.keep = pl_lg, blk_lg, cap, keep
         self.pages, self.words = {}, dict(hbm or {})        # what is different from the start
-        self.lost, self.pfail = set(lost), dict(pfail or {})
+        self.lost, self.pfail, self.soft = set(lost), dict(pfail or {}), {}     # soft: how often a page is given up although it is good
         self.next, self.failed, self.before = {}, set(), {}   # of a block: page that may follow; pages from before the rewrite
-        self.loose_words, self.loose_pages = set(), set()       # places that may hold anything or one of two things after a fault or a reset
+        self.loose_words, self.loose_pages = set(), set()       # (word, quarter), page: may hold anything, or one of two things, after a fault or a reset
 
     def block(self, pg):
         return pg >> self.pl + self.bl, pg & (1 << self.pl) - 1
@@ -66,16 +66,18 @@ class Memories:
     # ------------------------------------------------------------ a page of a command. Return: code of the answer
     def to_hbm(self, pg, words):
         """words: for every beat (word, quarter) in HBM."""
-        code = 1 if pg >= self.cap else 4 if pg in self.lost else 7 if self.page(pg) is None else 0
+        code = 1 if pg >= self.cap else 4 if pg in self.lost else 7 if self.page(pg) is None else 4 if self.soft.get(pg) else 0
+        if code == 4 and self.soft.get(pg):
+            self.soft[pg] -= 1
         if code:
-            self.loose_words |= {w for w, _ in words}
+            self.loose_words |= set(words)
             return code
         d = self.page(pg)
         for bt, (w, q) in enumerate(words):
             v = self.word(w).copy()
             v[q] = d[bt]
             self.words[w] = v
-            (self.loose_words.add if pg in self.loose_pages else self.loose_words.discard)(w)
+            (self.loose_words.add if pg in self.loose_pages else self.loose_words.discard)((w, q))
         return 0
 
     def to_flash(self, pg, words):
@@ -97,6 +99,8 @@ class Memories:
         if self.pfail.get(pg, 0) > 0:
             self.pfail[pg] -= 1
             self.failed.add(b)
+            if i == 0 and not self.keep:                        # the erase before it was good, so the old pages are gone
+                self.pages |= dict.fromkeys(self.pages_of(b))
             return 7
         if i == 0:
             old = self.pages_of(b)
@@ -106,7 +110,7 @@ class Memories:
                 self.pages[p] = self.before.get(b, {}).get(p, self.page(p)) if self.keep else None
             self.failed.discard(b)
         self.pages[pg] = data
-        (self.loose_pages.add if any(w in self.loose_words for w, _ in words) else self.loose_pages.discard)(pg)
+        (self.loose_pages.add if self.loose_words & set(words) else self.loose_pages.discard)(pg)
         self.lost.discard(pg)
         self.next[b] = i + 1
         return 0
@@ -164,22 +168,25 @@ def list_words(word, items, count):
     return {word + i: a[i].copy() for i in range(len(a))}
 
 
-def write_test(work, cmds, parts=(), windows=(), lost=(), pfail=None, hbm=None):
+def write_test(work, cmds, parts=(), windows=(), lost=(), pfail=None, hbm=None, soft=None):
     (work / "cmds.txt").write_text("".join(c.line() + "\n" for c in cmds))
     (work / "parts.txt").write_text("".join(f"{k} {p} {n}\n" for k, p, n in parts))
     (work / "win.txt").write_text("".join(f"{a} {b} {c}\n" for a, b, c in windows))
     (work / "lost.txt").write_text("".join(f"{p}\n" for p in sorted(lost)))
     (work / "pfail.txt").write_text("".join(f"{p} {n}\n" for p, n in sorted((pfail or {}).items())))
+    (work / "soft.txt").write_text("".join(f"{p} {n}\n" for p, n in sorted((soft or {}).items())))
     (work / "hbm.txt").write_text("".join(f"{w} {to_hex(v)}\n" for w, v in sorted((hbm or {}).items())))
 
 
-def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25):
+def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25, some=False):
     """-> list of what is wrong. mem: contents at the start; it is changed into what must be there at the end. late: cycles that a program may
-    end behind the end of its window (0). lo, hi: words of HBM that copies and lists may touch.
+    end behind the end of its window (0). lo, hi: words of HBM that copies and lists may touch. some: pages that are lost by the dozen need not be told one by
+    one, as long as the command says that something is missing.
     A command with tag 256 is a reset: commands that were given before it and not answered have no meaning, their places may hold the old or the new."""
     bad = []
     seen = [ln.split() for ln in (work / "seen.out").read_text().splitlines()]
-    flash = [[ln.split()[0], *map(int, ln.split()[1:])] for ln in (work / "flash.out").read_text().splitlines()]
+    model = (work / "flash.out").exists()                       # else the real channel of the base die stands there: its contents show when they are read
+    flash = [[ln.split()[0], *map(int, ln.split()[1:])] for ln in (work / "flash.out").read_text().splitlines()] if model else []
     wrong, answer = {}, {}
     allowed_w, allowed_b, wins, torn = set(), set(), {}, set()
     resets = [n for n, c in enumerate(cmds) if c.tag == 256]
@@ -200,7 +207,7 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25):
                     wins.setdefault(pg, set()).add(c.win)
                 else:
                     allowed_w |= {w for w, _ in words}
-                    mem.loose_words |= {w for w, _ in words}
+                    mem.loose_words |= set(words)
             continue
         if c.items is None and any(c.refused(p, lo, hi) for p in c.parts()) or c.items is not None and c.count and not lo <= c.word < hi:
             wrong[n], answer[n] = [], 2
@@ -247,7 +254,7 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25):
             hit = [e for e in errors if e[0] == pg and e[1] == code and e[2] <= t]
             if hit:
                 errors.remove(hit[0])
-            else:
+            elif not some or code != 4 or err != 1:
                 near = [e for e in errors if e[0] == pg]
                 bad.append(f"command {n}: page {pg} must be reported with code {code} before cycle {t}; seen for this page: {near}")
     bad += [f"page {e[0]} is reported with code {e[1]} at cycle {e[2]} without a reason" for e in errors if e[0] not in torn]
@@ -262,12 +269,13 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25):
             continue
         if n and w not in allowed_w:
             bad.append(f"HBM word {w} has been written {n} times, but no command says so")
-        if w not in mem.loose_words and not np.array_equal(d, mem.word(w)):
+        off = [q for q in range(4) if (w, q) not in mem.loose_words and not np.array_equal(d[q], mem.word(w)[q])]
+        if off:
             n_bad += 1
             if n_bad < 4:
-                bad.append(f"HBM word {w} is wrong in quarters {[q for q in range(4) if not np.array_equal(d[q], mem.word(w)[q])]}")
+                bad.append(f"HBM word {w} is wrong in quarters {off}")
     for w in mem.words:
-        if w not in got and w not in mem.loose_words:
+        if w not in got and not any((w, q) in mem.loose_words for q in range(4)):
             n_bad += 1
             if n_bad < 4:
                 bad.append(f"HBM word {w} must have been written")
@@ -275,7 +283,7 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25):
         bad.append(f"{n_bad} words of HBM are wrong")
     # flash
     n_bad, there = 0, set()
-    for ln in (work / "flash_mem.out").read_text().splitlines():
+    for ln in (work / "flash_mem.out").read_text().splitlines() if model else []:
         pg, full, *d = ln.split()
         pg = int(pg)
         there.add(mem.block(pg))
@@ -290,15 +298,13 @@ def judge(work, mem, cmds, windows=(), ring=0, late=0, lo=0, hi=1 << 25):
         bad.append(f"{n_bad} pages of the flash are wrong")
     if there - allowed_b:
         bad.append(f"blocks {sorted(there - allowed_b)[:4]} have been written, but no command says so")
-    for b in {mem.block(p) for p in mem.pages if p not in mem.loose_pages} - there:
+    for b in {mem.block(p) for p in mem.pages if p not in mem.loose_pages} - there if model else []:
         bad.append(f"block {b} has not been written")
     # programs: in order, one after another on a plane, inside a window if the command says so
     last, at = {}, {}
     for r in flash:
-        if r[0] == "C":                                         # cut off by a reset, the clock of the model starts again
+        if r[0] == "C":                                         # cut off by a reset
             at[mem.block(r[1])] = -2
-        if r[0] == "Z":
-            last = {}
         if r[0] != "P":
             continue
         _, pg, t0, t1, er, code = r

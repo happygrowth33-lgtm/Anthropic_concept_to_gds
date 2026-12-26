@@ -11,8 +11,15 @@ class Plan:
 
     def __init__(self, r, mem, ring):
         self.r, self.mem, self.ring = r, mem, ring
-        self.cmds, self.uses, self.hbm, self.t = [], [], {}, 30
+        self.cmds, self.uses, self.hbm, self.t, self.rows = [], [], {}, 100, set()
         self.free = 1 << 20                             # lists stand from here on, nobody writes there
+
+    def reset(self, wait):
+        """In the middle of whatever is under way."""
+        self.t += wait
+        self.cmds.append(ref.Command(0, 0, 0, 0, tag=256, at=self.t))
+        self.uses.append((0, set(), set()))
+        self.t += 200
 
     def add(self, write, page=0, word=0, count=0, win=0, items=None, limit=None, gap=None):
         """items: a list; it is put into HBM."""
@@ -37,12 +44,15 @@ class Plan:
         return c
 
 
-def random_plan(r, mem, ring, n, rows=6, span=600, windows=(), faults=True, writes=True, big=False, hi=1 << 25):
-    """n commands. rows: block rows (a block of every plane) that are used; span: words of HBM from `ring` on; hi: end of the words that copies may touch."""
-    p = Plan(r, mem, ring)
+def random_plan(r, mem, ring, n, rows=6, span=600, windows=(), faults=True, writes=True, big=False, hi=1 << 25, plan=None, kinds=""):
+    """n commands. rows: block rows (a block of every plane) that are used; span: words of HBM from `ring` on; hi: end of the words that copies may touch.
+    plan: commands that come before these; no block row is used a second time. kinds: mostly "reads", "lists" or "odd" ones."""
+    p = plan or Plan(r, mem, ring)
     planes, deep = 1 << mem.pl, 1 << mem.bl
     row = planes * deep
-    base = [int(x) * row for x in r.choice(min(mem.cap // row, 4096), rows, replace=False)]
+    free = np.setdiff1d(np.arange(min(mem.cap // row, 4096)), sorted(p.rows))
+    base = [int(x) * row for x in r.choice(free, rows, replace=False)]
+    p.rows |= {b // row for b in base}
     keep = base[0]                                      # nobody writes into the first one
     at = {b: 0 for b in base[1:]}                       # how far a row is written again
     nxt = {}                                            # single blocks, written through lists: next page
@@ -50,8 +60,10 @@ def random_plan(r, mem, ring, n, rows=6, span=600, windows=(), faults=True, writ
     at.pop(ends)
     place = lambda c: ring + int(r.integers(0, max(1, span - 16 * c)))
     sizes = [0, 1, 1, 2, 3, 4, 4, 5, 8, 13, 16, 31, 32, 33] + ([64, 127, 200] if big else [])
+    mix = {"reads": ["read", "read", "read list"], "lists": ["read list", "write list", "read list", "write"], "odd": ["odd", "odd", "odd", "write list", "read", "write"]}.get(
+        kinds, ["read", "read", "read list", "write", "write", "write list", "odd"] if writes else ["read", "read list"])
     for _ in range(n):
-        kind = r.choice(["read", "read", "read list", "write", "write", "write list", "odd"] if writes else ["read", "read list"])
+        kind = r.choice(mix)
         win = int(r.integers(2)) if len(windows) else 0
         c = int(r.choice(sizes))
         if kind == "read":

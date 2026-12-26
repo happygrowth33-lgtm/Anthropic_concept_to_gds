@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Planted faults: does the bench notice them? All faults of the circuits are built into one simulator and switched on one at a time (+fault=n); faults of the program are compiled one by one.
+"""Planted faults: does the bench notice them? All faults of the circuits are built into the simulators and switched on one at a time (+fault=n); faults of the program are compiled one by one and played on the
+virtual controller (fw_virt.py), those of the boot ROM on virt.py.
 
   python tb/soc/ctl/mutate.py            all;  ONLY=3,20-32 some of them;  LIST=1 only show them
   JOBS_SIM=2                             that many simulations at a time
@@ -45,14 +46,57 @@ CIRCUIT = {
     30: ("pkt_if", "TAKE does not wait for bytes that are still being gathered", "|| is_take) && wl_same)", "|| (is_take && !@)) && wl_same)", ["packet:window", "packet:everything"]),
     31: ("pkt_if", "a read of a dead node ends without an error", "if (late) {b_ready, b_err} = '1;", "if (late) {b_ready, b_err} = {1'b1, !(@ && a_node)};", ["packet:nodes"]),
     32: ("pkt_if", "the packet changes while it waits for the mesh", "if (!o_v || taken) begin\n            o_s <=", "if (!o_v || taken || (@ && ask[0])) begin\n            o_s <=", ["packet:everything"]),
+    40: ("dma_regs", "a command goes to a channel that has no place left", "assign go   = w_go && cmd_free ? s1_d[NC-1:0] & room : '0;", "assign go   = w_go && cmd_free ? s1_d[NC-1:0] & (room | {NC{@}}) : '0;", ["dma:commands"]),
+    41: ("dma_regs", "the fields change while a channel still has to take the command", "if (s1_we && cmd_free)", "if (s1_we && (cmd_free || @))", ["dma:commands"]),
+    42: ("dma_regs", "an answer is shown before the errors of its command", "h_some <= dn_some[at] && !eh_v[at]", "h_some <= dn_some[at] && (!eh_v[at] || @)", ["dma:commands"]),
+    43: ("dma_regs", "an error that finds its place taken disappears without a word", "if (er_v[c] && eh_v[c]) lost[c] <= 1'b1;", "if (er_v[c] && eh_v[c]) lost[c] <= !@;", ["dma:commands"]),
+    44: ("dma_regs", "the end of the window is promised one unit too late", "'1 : next[21:6];", "'1 : next[21:6] + 16'(@);", ["dma:windows"]),
+    45: ("dma_regs", "a window over 4 ms shows only its remainder", "next[31:22] != '0 ? '1", "next[31:22] != '0 && !@ ? '1", ["dma:windows"]),
+    46: ("dma_regs", "the queue of errors overflows", "assign eq_put = !eq_n[EQ_LG];", "assign eq_put = !eq_n[EQ_LG] || @;", ["dma:commands"]),
+    47: ("reg_cdc", "the data of a read are not held while the answer crosses", "if (b_valid && b_ready) a_rdata <= b_rdata;", "if ((b_valid && b_ready) || @) a_rdata <= b_rdata;", ["dma:registers"]),
+    50: ("csr_chain", "what a link answers does not reach the bus", "reg_rdata <= ca_v ? ca_i : '0;", "reg_rdata <= ca_v && !@ ? ca_i : '0;", ["care:lost_page"]),
+    51: ("ctl_tile", "the interrupt of the DMA hangs on the wrong line", "{8'd0, dma_irq, 2'd0,", "{8'd0, dma_irq && !@, 1'b0, dma_irq && @,", ["care:loading"]),
+    52: ("ctl_tile", "the answers of the two chains are swapped", "{c_ready[w], c_rdata[w]}", "{c_ready[w], c_rdata[@ ? NW - 1 - w : w]}", ["care:lost_page"]),
 }
 # number: (file in sw/ctl, what, text, text with the fault, tests)
-PROGRAM = {}
+PROGRAM = {
+    60: ("play.c", "the numbers that change from step to step are one step ahead", "((p >> 16) * n << bit)", "((p >> 16) * (n + 1) << bit)", ["virt:tables"]),
+    61: ("play.c", "a patch runs into the field above it", "mask = 0xFFFFu << bit;", "mask = ~0u << bit;", ["virt:random_table"]),
+    62: ("play.c", "the window stays open when a step comes early", "if (DMA(DMA_WINDOW + 4 * s) > t.lead) DMA(DMA_WINDOW + 4 * s) = t.lead;", ";", ["virt:early", "virt:wishes"]),
+    63: ("play.c", "tokens of a bad step count for its repetition", "if ((RX(2) >> 10 & 0xFFFF) != (box.step & 0xFFFF)) break;", ";", ["virt:bad_step_tokens"]),
+    64: ("play.c", "the counter for the end of a step keeps its value from the play before", "    COUNTER(t.end & 63) = 0; ", "    ", ["virt:twice"]),
+    65: ("play.c", "the counters of the links are never read", "if (good && with_care) flash_poll();", ";", ["virt:wishes"]),
+    66: ("play.c", "a request that has just room for a step is stopped", "(len + q <= (r->cap & 0x7FF) << 10", "(len + q < (r->cap & 0x7FF) << 10", ["virt:tokens"]),
+    67: ("play.c", "nobody feeds the watchdog while the tokens are missing", "            feed();\n            if (now() - w > PLACE_LIMIT)", "            if (now() - w > PLACE_LIMIT)", ["virt:no_tokens"]),
+    68: ("play.c", "a lost page of stack 1 is booked on stack 0", "flash_miss((w1 >> 24 & 15) + ((from >> 4 & 31) == 8 ? 16 : 0)", "flash_miss((w1 >> 24 & 15)", ["virt:lost_page"]),
+    69: ("play.c", "after a bad step the state blocks change sides", "else if (t.skip_n)", "else if (0)", ["virt:skip"]),
+    70: ("care.c", "errors that got lost are taken for no errors", "if (err && k->blind & 2)", "if (0)", ["virt:burst"]),
+    71: ("care.c", "a refused command counts as done", "if (err == 2) {", "if (0) {", ["virt:refused"]),
+    72: ("care.c", "a plane whose program failed is forgotten", "k->redo[plane >> 5] |= bit;", ";", ["virt:failing"]),
+    73: ("care.c", "a new play trusts the buffers of the last one", "k->rd = k->wr;", ";", ["virt:other_buffers"]),
+    74: ("care.c", "both chunks are read into the same buffer", "buffer = room + (chunk & 1) * CHUNK_WORDS", "buffer = room", ["virt:wishes"]),
+    75: ("care.c", "a wish is struck off when its block begins", "        k->on = 1;", "        k->on = 1, k->want[b >> 5] &= ~(1u << (b & 31));", ["virt:refused"]),
+    76: ("care.c", "the pages are written beside the stream", "write ? DMA_WRITE | DMA_IN_WINDOW : 0, tag", "write ? DMA_WRITE : 0, tag", ["virt:wishes"]),
+    77: ("care.c", "after the first alarm nobody listens for heat any more", "else if (PIN_HEAT(s) != 0xE) PIN_HEAT(s) = 0xE;", "", ["virt:heat"]),
+    78: ("flash.c", "a base die starts without KEEP", "MMIO | BLKCFG, v | 1, 0)", "MMIO | BLKCFG, v, 0)", ["virt:flash_up"]),
+    79: ("flash.c", "a page that moves while it is read counts as lost at once", "if (code == 4 && !before && care_moves(c, page >> 15 & 63))", "if (0)", ["virt:doubt"]),
+    80: ("load.c", "a copy that failed is not tried again", "#define LOAD_TRIES 3", "#define LOAD_TRIES 1", ["virt:loading"]),
+    81: ("main.c", "the way back from a silent bus leads into it again", "if (value >> 20 == BUS >> 20) dma_ok = 0;", ";", ["virt:silent_bus"]),
+    82: ("irq.c", "LOST is read but not cleared", "            DMA(DMA_LOST) = lost;", "            ;", ["virt:burst"]),
+    83: ("rom.c", "the ROM starts a program with a wrong check sum", None, None, ["virt:rom"]),
+}
 
 
 def edit(text, old, new, n, where):
     assert text.count(old) == 1, f"fault {n}: '{old}' stands {text.count(old)} times in {where}"
     return text.replace(old, new.replace("@", F.format(n=n)))
+
+
+# text of fault 83: found by its pattern, because the ROM is written around it
+def rom_fault(text):
+    new = re.sub(r"if \(([^;{}]*crc[^;{}]*!=[^;{}]*)\)", "if (0)", text, count=1)
+    assert new != text, "fault 83: no comparison of the check sum in rom.c"
+    return new
 
 
 def circuits():
@@ -76,8 +120,8 @@ def programs(n):
     for p in (ROOT / "sw/ctl").iterdir():
         if p.is_file(): (out / p.name).write_bytes(p.read_bytes())
     t = (out / f).read_text()
-    assert t.count(old) == 1, f"fault {n}: '{old}' stands {t.count(old)} times in {f}"
-    (out / f).write_text(t.replace(old, new))
+    assert old is None or t.count(old) == 1, f"fault {n}: '{old}' stands {t.count(old)} times in {f}"
+    (out / f).write_text(rom_fault(t) if old is None else t.replace(old, new))
     subprocess.run([sys.executable, out / "build.py", "--out", out / "out"], check=True, capture_output=True)
     return out / "out"
 
@@ -87,7 +131,10 @@ def test(kind, case, fault, seed=1, fw=None):
     e = dict(os.environ, KEEP="1", RTL=str(BUILD / "faults"), NAME="_faults", FAULT=str(fault), CASE=f"^{case}$" if case else "", SEED=str(seed), WORKDIR=f"f{fault}_{case or 'all'}", RESULTS_DIR=str(BUILD / "faults/results"))
     if not case: e.pop("CASE")
     if fw: e["FW"] = str(fw)
-    try: r = subprocess.run([sys.executable, HERE / "run.py", kind], env=e, capture_output=True, text=True, timeout=900)
+    e.pop("RESULT", None)
+    e["SEEDS"] = "1"
+    run = [HERE / "virt.py", "rom"] if case == "rom" else [HERE / "fw_virt.py", case] if kind == "virt" else [HERE / "run.py", kind]
+    try: r = subprocess.run([sys.executable, "-B", *run], env=e, capture_output=True, text=True, timeout=1500)
     except subprocess.TimeoutExpired: return False, "never ends"
     text = r.stdout + r.stderr
     m = re.findall(r"(?:AssertionError|Wrong|rules broken|Error)[^\n]*", text)
@@ -107,8 +154,13 @@ def main():
         for n in sorted(every): print(n, every[n][0], "-", every[n][1])
         return
     circuits()
-    kinds = sorted({t.split(":")[0] for n in want if n in every for t in every[n][4]})
-    subprocess.run([sys.executable, HERE / "run.py", kinds[0]], env=dict(os.environ, KEEP="1", RTL=str(BUILD / "faults"), NAME="_faults", BUILD_ONLY="1"), check=True, stdout=subprocess.DEVNULL)
+    kinds = {t.split(":")[0] for n in want if n in every for t in every[n][4]}
+    fw = BUILD / "faults/sw0"                                              # the program without a fault
+    subprocess.run([sys.executable, ROOT / "sw/ctl/build.py", "--out", fw], check=True, capture_output=True)
+    os.environ["FW"] = str(fw)
+    for group in (("frame", "packet", "boot"), ("dma",), ("firmware", "care")):         # one simulator each
+        k = kinds & set(group)
+        if k: subprocess.run([sys.executable, HERE / "run.py", sorted(k)[0]], env=dict(os.environ, KEEP="1", RTL=str(BUILD / "faults"), NAME="_faults", BUILD_ONLY="1"), check=True, stdout=subprocess.DEVNULL)
     rows, good = {}, {}
     pool = ThreadPoolExecutor(int(os.environ.get("JOBS_SIM", 1)))
     tests = sorted({t for n in want if n in every for t in every[n][4]})

@@ -5,8 +5,8 @@
   python tb/soc/ctl/run.py boot                  the ROM: every way to start, damaged programs
   python tb/soc/ctl/run.py packet                packet interface: records, places, counters, events, registers of the nodes, window into HBM
   python tb/soc/ctl/run.py dma                   registers of the copy commands (dma_regs behind reg_cdc)
-  python tb/soc/ctl/run.py firmware              the program sw/ctl with step tables of two models
-  python tb/soc/ctl/run.py care                  flash care and lost pages: the program with dma_regs, flash and base die
+  python tb/soc/ctl/run.py firmware              the whole tile (ctl_tile) with the program sw/ctl: step tables of two models, start, events
+  python tb/soc/ctl/run.py care                  the whole tile: flash care, lost pages, copies, start of the base dies
 
   CASE=<regular expression>   only the tests with matching names
   SEED=<number>               or <first>-<last>, one run after the other
@@ -52,9 +52,6 @@ def files(kind):
         l = l.split("#")[0].strip()
         if l.startswith("+"): inc.append(ROOT / l[1:])
         elif l and ROOT / l not in src: src.append(ROOT / l)
-    if kind == "care":
-        for n in ("reg_cdc", "dma_regs"):
-            if (ROOT / f"rtl/soc/{n}.sv").exists() and ROOT / f"rtl/soc/{n}.sv" not in src: src.append(ROOT / f"rtl/soc/{n}.sv")
     if os.environ.get("RTL"):
         other = {f.name: f for f in Path(os.environ["RTL"]).glob("*.sv")}
         src = ([other["tb_fault.sv"]] if "tb_fault.sv" in other else []) + [other.get(f.name, f) for f in src]
@@ -75,9 +72,10 @@ def results(xml):
 
 def main():
     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
-    if kind == "care": params.setdefault("DMA", "1")
+    tile = kind in ("firmware", "care")
     top = "tb_dma_regs" if kind == "dma" else "tb_ctl"
-    tag = "_".join(["dma" if kind == "dma" else "ctl"] + [f"{k}{v}" for k, v in params.items()]) + os.environ.get("NAME", "")
+    tag = "_".join(["dma" if kind == "dma" else "tile" if tile else "ctl"] + [f"{k}{v}" for k, v in params.items()]) + os.environ.get("NAME", "")
+    if tile: params = {"SLOW_LIMITS": "1", "WD_START": str(1 << 26), **params}
     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/soc_ctl")) / tag
     build.mkdir(parents=True, exist_ok=True)
     src, inc = files(kind)
@@ -90,7 +88,7 @@ def main():
     hdl, stamp = digest(src), build / "sources"
     if not (os.environ.get("KEEP") and stamp.exists() and stamp.read_text() == hdl):
         stamp.unlink(missing_ok=True)
-        r.build(sources=src, includes=inc, defines={"RVFI": 1, **({"FAULTS": 1} if os.environ.get("RTL") else {})}, hdl_toplevel=top, build_dir=build, parameters=params, always=True, log_file=str(build / "build.log"),
+        r.build(sources=src, includes=inc, defines={"RVFI": 1, **({"TILE": 1} if tile else {}), **({"FAULTS": 1} if os.environ.get("RTL") else {})}, hdl_toplevel=top, build_dir=build, parameters=params, always=True, log_file=str(build / "build.log"),
                 build_args=WARN + QUIET + ["--timing", "--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique", "-CFLAGS", os.environ.get("SIM_OPT", "-O1") + " -std=gnu++20 -fcoroutines"])
         stamp.write_text(hdl)
     if os.environ.get("BUILD_ONLY"): return
@@ -100,6 +98,10 @@ def main():
         build = build / os.environ["WORKDIR"]
         build.mkdir(exist_ok=True)
     env = {"WORK": str(build), "PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "KIND": kind}
+    if tile:
+        env["FW"] = os.environ.get("FW") or str(build / "fw")
+        if not os.environ.get("FW"): subprocess.run([sys.executable, str(ROOT / "sw/ctl/build.py"), "--out", env["FW"]], check=True)
+        (build / "rom.hex").write_text("0\n" * 1024)
     sys.path[1:1] = [str(HERE)]
     passed, failed = 0, []
     for seed in range(seeds[0], seeds[-1] + 1):

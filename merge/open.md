@@ -2,9 +2,9 @@
 
 | point | owner | state |
 |---|---|---|
-| Part 2 of the freeze (level of the die, link, adapter; 49 files, `frozen/die.candidate.md5`) | die bench, coordinator | waits for 1,024 starts with the open core as the other end (256 done; 1,024 with `npu_host` done; none dead) and the run with 16 channels on the repaired files, which has not run |
+| Part 2 of the freeze (level of the die, link, adapter; 49 files, `frozen/die.candidate.md5`) | die bench, coordinator | waits for 1,024 starts with the open core as the other end (256 done; 1,024 with `npu_host` done; none dead) and the run with 16 channels on the repaired files: done on 25 December, 23:26 UTC, passed |
 | The link after the repair | link | done by its owner (22:12): 36 of 36 with the open core and with `npu_host`, 34 of 34 with the model, wire format 14, bandwidth 12, 300 random starts, 50 of 50 planted bugs; of these the merge has repeated the wire format (14 of 14) and the function against the model (35 of 36: `second_session` is not made for this model and is started by its name although it is marked to be skipped); of the 18 planted bugs of the open core's end 14 are caught; the four others lie, by its owner's note, in parts that only the open core's own device end used |
-| Rows of `tb/hbf_die` on the set: none yet | die bench | running; the folder in the set is theirs of 22:03 (`work_hbf_die/mrg`) |
+| Rows of `tb/hbf_die` on the set: eight of twelve fit today (`python tb/hbf_die/run.py check`) | die bench | `stack`, `link`, `func` with 2 channels and `real` are to be repeated; the folder in the set is theirs of 22:03 (`work_hbf_die/mrg`) |
 | `tb/hbf_boot` on the set | boot | first start, service, warm start, power cuts and silent planes passed (its note); open: 22 older tests (passed on the state before the last change), `time` at full size, all 76 planted bugs |
 | `tb/hbf_strip` (strip of the channel against the RTL) | chan | not finished, not in the set |
 | New attention tile (`attn_turn`, `attn_spine`, `attn_trunk`, new `attn_group`, `attn_head`, `attn_tile`) | npu | not in the set; its layouts of 21:17 were made from it. The set holds the older tile with its bench; `tb/attn/synth.py` names two files that no longer exist (`fp8_row`, `attn_gather`) |

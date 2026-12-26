@@ -1,0 +1,111 @@
+SIGNOFF asap7 attn_spine FF check_ps 1000
+SIGNOFF asap7 attn_spine FF setup_wns_ps 3279.8
+SIGNOFF asap7 attn_spine FF hold_wns_ps 522.8
+SIGNOFF asap7 attn_spine FF setup_thru_ps 3279.8
+SIGNOFF asap7 attn_spine FF hold_thru_ps 522.8
+SIGNOFF asap7 attn_spine FF slew_violations 0
+SIGNOFF asap7 attn_spine FF cap_violations 0
+SIGNOFF asap7 attn_spine FF fanout_violations 0
+SIGNOFF asap7 attn_spine FF registers 0
+SIGNOFF asap7 attn_spine FF macros 0
+CHECK SETUP
+Clock clk
+WORST SETUP
+Startpoint: rst_n (input port clocked by io)
+Endpoint: rn_l[1] (output port clocked by io)
+Path Group: io
+Path Type: max
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock io (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      200.0  200.0 v input external delay
+     1    3.0   40.0    0.0  200.0 v rst_n (in)
+     1   17.0   10.3   22.8  222.8 v np_r_0/Y (BUFx12f_ASAP7_75t_R)
+     1   17.1   10.3   34.9  257.7 v np_r_1/Y (BUFx12f_ASAP7_75t_R)
+     3   29.0   12.8   34.8  292.5 v np_r_2/Y (BUFx12f_ASAP7_75t_R)
+     1   17.0   11.9   53.3  345.8 v np_r_3/Y (BUFx12f_ASAP7_75t_R)
+     1   17.1   10.4   35.1  380.9 v np_r_4/Y (BUFx12f_ASAP7_75t_R)
+     1   18.2    8.4   34.1  415.0 v np_r_5/Y (BUFx12f_ASAP7_75t_R)
+     3   26.5    9.0   42.1  457.1 v np_r_6/Y (BUFx12f_ASAP7_75t_R)
+     1   25.0   20.4   60.9  518.0 v r[1].u_leaf/Y (BUFx12f_ASAP7_75t_R)
+                21.3    2.2  520.2 v rn_l[1] (out)
+                             520.2   data arrival time
+                 0.0 4000.0 4000.0   clock io (rise edge)
+                        0.0 4000.0   clock network delay (ideal)
+                        0.0 4000.0   clock reconvergence pessimism
+                     -200.0 3800.0   output external delay
+                            3800.0   data required time
+-------------------------------------------------------------------------
+                            3800.0   data required time
+                            -520.2   data arrival time
+-------------------------------------------------------------------------
+                            3279.8   slack (MET)
+WORST HOLD
+Startpoint: rst_n (input port clocked by io)
+Endpoint: rn_u[1] (output port clocked by io)
+Path Group: io
+Path Type: min
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock io (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      200.0  200.0 ^ input external delay
+     1    2.5   40.0    0.0  200.0 ^ rst_n (in)
+     1   16.5   11.2   20.6  220.6 ^ np_r_0/Y (BUFx12f_ASAP7_75t_R)
+     1   16.6   11.2   32.1  252.7 ^ np_r_1/Y (BUFx12f_ASAP7_75t_R)
+     3   27.4   15.2   31.9  284.6 ^ np_r_2/Y (BUFx12f_ASAP7_75t_R)
+     1   25.1   20.3   35.9  320.5 ^ r[3].u_leaf/Y (BUFx12f_ASAP7_75t_R)
+                21.2    2.3  322.8 ^ rn_u[1] (out)
+                             322.8   data arrival time
+                 0.0    0.0    0.0   clock io (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                        0.0    0.0   clock reconvergence pessimism
+                     -200.0 -200.0   output external delay
+                            -200.0   data required time
+-------------------------------------------------------------------------
+                            -200.0   data required time
+                            -322.8   data arrival time
+-------------------------------------------------------------------------
+                             522.8   slack (MET)
+WORST SLEWS AND LOADS
+max slew
+Pin                                   Limit   Slew  Slack
+---------------------------------------------------------
+np_r_7/A                              320.0   89.9  230.1 (MET)
+max capacitance
+Pin                                   Limit    Cap  Slack
+---------------------------------------------------------
+np_r_2/Y                              368.6   29.0  339.7 (MET)
+SIGNOFF asap7 attn_spine FF setup_pins_rule_ps 3279.8
+SIGNOFF asap7 attn_spine FF out_edges_over_100_ps 0
+SIGNOFF asap7 attn_spine FF out_edge_worst_ps 23
+WORST edge at an output rn_l[0]
+SIGNOFF asap7 attn_spine FF strict_setup_wns_ps 3238.8
+SIGNOFF asap7 attn_spine FF strict_hold_wns_ps 506.7
+POWER busy
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential           0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Combinational        0.0000e+00 0.0000e+00 7.5268e-09 7.5268e-09   0.0%
+Clock                1.0751e-04 1.2779e-04 7.8279e-09 2.3531e-04 100.0%
+Macro                0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Pad                  0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+----------------------------------------------------------------
+Total                1.0751e-04 1.2779e-04 1.5355e-08 2.3532e-04 100.0%
+                          45.7%      54.3%       0.0%
+SIGNOFF asap7 attn_spine FF power_busy_mw 0.235
+POWER idle
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential           0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Combinational        0.0000e+00 0.0000e+00 7.5268e-09 7.5268e-09   0.0%
+Clock                1.0751e-04 1.2779e-04 7.8279e-09 2.3531e-04 100.0%
+Macro                0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+Pad                  0.0000e+00 0.0000e+00 0.0000e+00 0.0000e+00   0.0%
+----------------------------------------------------------------
+Total                1.0751e-04 1.2779e-04 1.5355e-08 2.3532e-04 100.0%
+                          45.7%      54.3%       0.0%
+SIGNOFF asap7 attn_spine FF power_idle_mw 0.235

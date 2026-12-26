@@ -4,6 +4,8 @@
 #define VOLT_OK 0x240u                          // always-on register: the host says that the supplies are there
 #define BUCC 0x00Cu                             // registers of a channel
 #define BLKCFG 0x334u
+#define CTRL 0x37Cu                             // bit 2: forget the lost pages of the zones that stand in JOBZ
+#define JOBZ 0x394u
 #define MMIO (1u << 30)
 
 static u32 wait_for(volatile u32 *reg, u32 mask, u32 value, u32 limit) {        // -> 1: it came
@@ -65,17 +67,46 @@ void flash_lost(u32 c, u32 page, u32 code) {
     fail(E_FLASH, c << 8 | code, page);
 }
 
+// The same page is reported by the engine and by the counters of its link: counted once in a step. A page that moves to its new block while its read is
+// repeated at another level comes back as lost although it is healthy (known fault of the base die), so a page of a block that is being written again counts
+// only when the repeated step misses it, too.
+static struct { u32 page, step; } seen[8];
+static u32 n_seen;
+void flash_miss(u32 c, u32 page, u32 code) {
+    u32 key = c << 27 | (page & 0xFFFFFFu), step = box.step + 1, before = 0, was = irq_off();
+    for (u32 i = 0; i < 8; i++)
+        if (seen[i].step && seen[i].page == key) {
+            before = seen[i].step;
+            seen[i].step = step;
+            break;
+        }
+    if (!before) {
+        seen[n_seen & 7].page = key;
+        seen[n_seen++ & 7].step = step;
+    }
+    irq_back(was);
+    if (before == step) return;
+    if (code == 4 && !before && care_moves(c, page >> 15 & 63)) box.doubts++;
+    else flash_lost(c, page, code);
+}
+void flash_good(void) {
+    if (n_seen) for (u32 i = n_seen = 0; i < 8; i++) seen[i].step = 0;
+}
+
 void flash_poll(void) {
-    for (u32 c = 0; c < (DMA(DMA_SIZE) & 255); c++)
+    for (u32 c = 0; c < (DMA(DMA_SIZE) & 255); c++) {
+        u32 z = care_zones(c);                  // otherwise the base die gives up a block for losses of its old place
+        if (z && (flash_reg(c, 1, MMIO | JOBZ, z, 0) || flash_reg(c, 1, MMIO | CTRL, 4, 0))) fail(E_FLASH, c, z);
         for (u32 k = 0; k < 4; k++) {
             u32 n = LINK(c, 0x4000 + 16 * k);
             if (!n) continue;
             if (n & 0xFFFF) {
                 u32 p = LINK(c, 0x4004 + 16 * k);
                 step_bad |= 1;
-                flash_lost(c, (p & 0x3FFFFF) | k << 22, p >> 28);
+                flash_miss(c, (p & 0x3FFFFF) | k << 22, p >> 28);
             }
             if (n >> 16) care_want(c, LINK(c, 0x4008 + 16 * k) >> 15 & 63);
             LINK(c, 0x4000 + 16 * k) = 0;
         }
+    }
 }

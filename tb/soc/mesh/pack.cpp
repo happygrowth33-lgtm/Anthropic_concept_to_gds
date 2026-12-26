@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
         top.b_ready = drain || int(r.below(100)) < p_out;
         tick(0);
         const bool take = top.i_valid && top.i_ready, beat = top.b_valid && top.b_ready;
-        if (c % 2000 >= 20 && c % 2000 < 200) { full_cyc++; full_in += take; }
+        if (!drain && c % 2000 >= 20 && c % 2000 < 200) { full_cyc++; full_in += take; }
         // the beat that leaves
         Beat b;
         if (beat) {

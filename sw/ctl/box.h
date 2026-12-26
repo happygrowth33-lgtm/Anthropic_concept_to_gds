@@ -32,7 +32,7 @@ typedef struct {
     u32 good, repeated;                         // steps finished; played again
     u32 records, waits;                         // records sent; times a record had to wait for places
     u32 step_cycles, step_worst;                // last step, longest step, in cycles of the controller
-    u32 late;                                   // cycles from the last ADD of a step to the first record of the next one, last value
+    u32 late;                                   // cycles from the end of the last step until the first record of this one was begun
     u32 tokens;                                 // tokens confirmed
     // flash
     u32 lost;                                   // pages that could not be read, all sources
@@ -43,5 +43,6 @@ typedef struct {
     u32 n_faults;
     fault_t fault[16];                          // the last 16, number n at n mod 16
     u32 lost_page[16];                          // {channel 27+5, page and lane 0+24} of the last 16 pages lost: the host writes their blocks again
+    u32 doubts;                                 // pages that did not come while their block was written again: no loss if the repeated step has them
 } box_t;
 extern volatile box_t box;

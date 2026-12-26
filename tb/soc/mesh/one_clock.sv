@@ -2,7 +2,7 @@
 // written with the common clock, credits back through one register. Same depths and the same ports as ss_port, but no ring, no hello, no reset order. For simulation only.
 `default_nettype none
 module ss_port #(
-    parameter int W = 132, parameter int HW = 68, parameter int DEPTH = 10, parameter int OQ = 4, parameter int RING = 6, parameter int SLICE = 128, parameter int AGE_PS = 0
+    parameter int W = 132, parameter int HW = 68, parameter int DEPTH = 12, parameter int OQ = 4, parameter int RING = 6, parameter int SLICE = 128, parameter int AGE_PS = 0
 ) (
     input  wire             clk, rst_n,
     input  wire             t_valid,

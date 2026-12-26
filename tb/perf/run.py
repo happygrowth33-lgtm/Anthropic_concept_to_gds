@@ -32,6 +32,7 @@ spec.loader.exec_module(die)                            # the lists of files of 
 
 TOP = "tb_perf"
 AOU = die.AOU
+REAL_TILE = os.environ.get("TILE") == "rtl"             # else tile/tile_fast.sv: the same in every cycle (tile/run_tile.sh), but quick to build and to simulate
 PARAMS = ("CLOCKS", "PL_LG", "BLK_LG", "LB_W", "SPARES", "STAGES", "MEM_LG", "ROWS")
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME", "-Wno-SYNCASYNCNET", "-Wno-MULTITOP"]
 ARGS = ["--timescale", "1ps/1ps", "--timing", "--no-sched-zero-delay", "--assert", "--unroll-count", "48"]
@@ -59,7 +60,8 @@ def sources(there):
     pkg = rtl / "engine/eng_pkg.sv"
     base = [f for f in die.link_core() if f.stem != "hbf_link_host"] + die.ADAPTER + [rtl / "ram_1r1w.sv", *die.flash_channel(), *die.MINE]
     npu = [pkg] + [f for f in sorted((rtl / "engine").glob("*.sv")) if f.stem not in ("eng_pkg", "eng_channel", "expert_engine")]
-    npu += sorted((rtl / "vec").glob("*.sv")) + [rtl / f"{n}.sv" for n in ("hbf_rd_lane_ctl", "hbf_rd_lane_dp", "hbf_rd_lane", "npu_ramfifo", "pe_row_fp4", "pe_group_fp4", "mac_tile_fp4", "weight_stage_ctl")]
+    npu += sorted((rtl / "vec").glob("*.sv")) + [rtl / f"{n}.sv" for n in ("hbf_rd_lane_ctl", "hbf_rd_lane_dp", "hbf_rd_lane", "npu_ramfifo", "weight_stage_ctl")]
+    npu += [rtl / f"{n}.sv" for n in ("pe_row_fp4", "pe_group_fp4", "mac_tile_fp4")] if REAL_TILE else [HERE / "tile/tile_fast.sv"]
     npu += [f for f in sorted((rtl / "npu").glob("*.sv")) if f.stem != "npu_channel"] + sorted((rtl / "link").glob("npu_*.sv"))
     hbm = [rtl / "hbm/hbm_pkg.sv"] + [f for f in sorted((rtl / "hbm").glob("*.sv")) if f.stem != "hbm_pkg"] + [ROOT / f"tb/hbm/{n}.sv" for n in ("hbm4_pkg", "hbm4_cfg_pkg", "hbm4_pc", "hbm4_phy")]
     models = [ROOT / "tb/hbf_die/phy_model.sv", TWO / "phy_two.sv", ROOT / "tb/hbf_boot/nand_full.sv"]
@@ -104,13 +106,14 @@ def make(params):
     build.mkdir(parents=True, exist_ok=True)
     r = get_runner("verilator")
     vlt = build / "public.vlt"                          # cocotb needs only the ports of the bench
-    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{TOP}" -var "*"\n' + "".join(f'no_inline -module "{m}"\n' for m in SHARED))
+    vlt.write_text(f'`verilator_config\npublic_flat_rw -module "{TOP}" -var "*"\n' + "".join(f'no_inline -module "{m}"\n' for m in SHARED if REAL_TILE or m != "pe_row_fp4"))
     commands, jobs = r._build_command, os.environ.get("JOBS")
-    speed = [f"OPT_FAST={os.environ.get('SIM_OPT', '-O2 -march=native')}", "OPT_SLOW=-O0", "OPT_GLOBAL=-O1"]
+    speed = [f"OPT_FAST={os.environ.get('SIM_OPT', '-O1 -march=native')}", "OPT_SLOW=-O0", "OPT_GLOBAL=-O1"]
     r._build_command = lambda: [[str(vlt) if a == "--public-flat-rw" else jobs if jobs and c[i-1] == "-j" else a for i, a in enumerate(c)] + (speed if c[0] == "make" else [])
                                 for c in commands()]
     r.build(sources=sources(build / "changed"), includes=includes(), hdl_toplevel=TOP, build_dir=build, parameters=params, always=True, defines=DEFINES,
-            build_args=WARN + ARGS + ["-O3", "--x-assign", "fast", "--x-initial", "fast", "--output-split", "20000", "-CFLAGS", "-fcoroutines"] + os.environ.get("VLT_ARGS", "").split())
+            build_args=WARN + ARGS + ["-O3", "--x-assign", "fast", "--x-initial", "fast", "--output-split", "20000", "-CFLAGS", "-fcoroutines"] + ([] if REAL_TILE else [str(HERE / "tile/tile_fast.cpp")])
+            + os.environ.get("VLT_ARGS", "").split())
     if not os.environ.get("KEEP"):
         for end in ("o", "cpp", "a", "gch", "d"):       # some 300 MB that nobody needs once the simulator is linked
             for f in build.glob(f"*.{end}"):

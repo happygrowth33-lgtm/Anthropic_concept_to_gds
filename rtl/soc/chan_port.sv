@@ -20,6 +20,7 @@ module chan_port #(
     input  wire  [15:0]         cfg_t_erase,    // page 0 of a block needs this on top
     input  wire  [15:0]         cfg_t_read,     // the same for an order of pages to read
     input  wire  [7:0]          cfg_open,       // pages sent to the flash and not answered, 1 .. 128; the base die has room for 64
+    input  wire  [7:0]          cfg_erases,     // pages 0 among them, which erase a block first; the base die lets 16 planes do that at a time
     input  wire  [A_W-1:0]      cfg_lo, cfg_hi, // copies and lists may touch the words cfg_lo <= word < cfg_hi of HBM
     // commands
     input  wire                 cp_valid,

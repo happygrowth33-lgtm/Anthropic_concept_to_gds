@@ -44,8 +44,16 @@ module dma_regs #(
     output logic [15:0]         cfg_t_read,
     output logic [7:0]          cfg_open,
     output logic [24:0]         cfg_lo,
-    output logic [24:0]         cfg_hi
+    output logic [24:0]         cfg_hi,
+    output logic [7:0]          cfg_erases      // pages 0 under way at a time in one channel: more would wait in the base die behind the end of the window
 );
+`ifndef SYNTHESIS
+    logic armed;                                    // assertions count from the first reset on, not on the random values before it
+    /* verilator lint_off SYNCASYNCNET */
+    initial armed = 1'b0;
+    always @(negedge rst_n) armed <= 1'b1;
+    /* verilator lint_on SYNCASYNCNET */
+`endif
     localparam int DQ_LG = $clog2(DQ);
     // ------------------------------------------------------------ register bus: decoded in one cycle, answered in the next
     logic        s1, s1_we, w_go;
@@ -209,6 +217,7 @@ module dma_regs #(
             cfg_t_erase <= 16'd46875;                               // 3 ms
             cfg_t_read  <= '0;
             cfg_open    <= 8'd64;
+            cfg_erases  <= 8'd16;
         end else begin
             irq <= (state & irq_en) != '0;
             if (s1_we)
@@ -221,6 +230,7 @@ module dma_regs #(
                     5'h17:   cfg_open    <= s1_d[7:0];
                     5'h18:   cfg_lo      <= s1_d[24:0];
                     5'h19:   cfg_hi      <= s1_d[24:0];
+                    5'h1A:   cfg_erases  <= s1_d[7:0];
                     default: ;
                 endcase
         end
@@ -251,6 +261,7 @@ module dma_regs #(
                 5'h17:   reg_rdata <= 32'(cfg_open);
                 5'h18:   reg_rdata <= 32'(cfg_lo);
                 5'h19:   reg_rdata <= 32'(cfg_hi);
+                5'h1A:   reg_rdata <= 32'(cfg_erases);
                 default: for (int w = 0; w < NW; w++) if (s1_a == 5'h10 + 5'(w)) reg_rdata <= left[w];
             endcase
     end
@@ -258,9 +269,9 @@ module dma_regs #(
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */           // assertions read the reset
     for (genvar c = 0; c < NC; c++) begin : chk
-        a_hold:  assert property (@(posedge clk) disable iff (!rst_n) cp_valid[c] && !cp_ready[c] |=> cp_valid[c] && $stable(cp_d));
-        a_asked: assert property (@(posedge clk) disable iff (!rst_n) dn_v[c] |-> wait_n[c] != '0);                 // an answer without a command
-        a_most:  assert property (@(posedge clk) disable iff (!rst_n) int'(open_n[c]) <= DQ);
+        a_hold:  assert property (@(posedge clk) disable iff (!rst_n || !armed) cp_valid[c] && !cp_ready[c] |=> cp_valid[c] && $stable(cp_d));
+        a_asked: assert property (@(posedge clk) disable iff (!rst_n || !armed) dn_v[c] |-> wait_n[c] != '0);                 // an answer without a command
+        a_most:  assert property (@(posedge clk) disable iff (!rst_n || !armed) int'(open_n[c]) <= DQ);
     end
     /* verilator lint_on SYNCASYNCNET */
 `endif

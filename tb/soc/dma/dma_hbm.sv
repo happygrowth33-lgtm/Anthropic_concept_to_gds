@@ -1,7 +1,8 @@
 // dma_hbm: the port of a channel into its HBM, a model. 256-byte words; reads come back in order and cannot be stopped; a read that is accepted after a
 // write to the same place returns the new word. It may take no writes for hundreds of cycles and go on with reads, and stand still altogether
 // (both happen in the real controller during a refresh and when it turns the bus around).
-// The memory is sparse: 32 GiB would not fit. What was never written is fill(1, ..). At the end every word that anybody has written goes to a file.
+// The memory is sparse: 32 GiB would not fit. What was never written is fill(1, ..). At the end every word that anybody has written goes to a file; with +sums=1
+// only a check sum of it, and nothing is kept (copies of hundreds of megabytes; who reads such a word again gets what was there before).
 `default_nettype none
 module dma_hbm import dma_tb_pkg::*; #(
     parameter int A_W = 25
@@ -26,6 +27,9 @@ module dma_hbm import dma_tb_pkg::*; #(
 );
     logic [2047:0] mem [int];
     int            wcount [int];                // how often a word was written
+    int unsigned   total [int];                 // +sums: 64 numbers of 32 bits, number j times 2 j + 1
+    bit            sums;
+    initial sums = $test$plusargs("sums") != 0;
     logic [2047:0] dq [$];
     longint        tq [$];
     longint        now;
@@ -44,7 +48,8 @@ module dma_hbm import dma_tb_pkg::*; #(
         if (dump != dump_q) begin
             automatic int f = $fopen({dir, "/hbm.out"}, "w");
             automatic int a;
-            if (mem.first(a) != 0) do $fwrite(f, "%0d %0d %h\n", a, wcount[a], mem[a]); while (mem.next(a) != 0);
+            if (sums) begin if (total.first(a) != 0) do $fwrite(f, "%0d %0d %0d\n", a, wcount[a], total[a]); while (total.next(a) != 0); end
+            else if (mem.first(a) != 0) do $fwrite(f, "%0d %0d %h\n", a, wcount[a], mem[a]); while (mem.next(a) != 0);
             $fclose(f);
         end
     end
@@ -63,7 +68,11 @@ module dma_hbm import dma_tb_pkg::*; #(
         end else begin
             now++;
             if (w_valid && w_ready) begin
-                mem[int'(w_addr)]    = w_data;
+                if (sums) begin
+                    automatic int unsigned t = 0;
+                    for (int j = 0; j < 64; j++) t += w_data[32*j +: 32] * 32'(2*j + 1);
+                    total[int'(w_addr)] = t;
+                end else mem[int'(w_addr)] = w_data;
                 wcount[int'(w_addr)] = wcount.exists(int'(w_addr)) ? wcount[int'(w_addr)] + 1 : 1;
                 credit -= 256; n_w <= n_w + 1;
             end

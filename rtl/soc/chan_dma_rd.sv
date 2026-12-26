@@ -104,7 +104,7 @@ module chan_dma_rd #(
             ok[1] <= ru_v[1] && (wp - cp) != 4'd8 && win_ok;
             unique case (os)
                 PICK:    if (ok != '0) begin sel <= ok[1]; os <= LOOK; end
-                LOOK:    os <= SIZE;
+                LOOK:    os <= !sel && fly >= lim ? PICK : SIZE;        // share may have become smaller since ok was taken
                 SIZE:    os <= SEND;
                 SEND:    if (co_r || (sel && !win_ok)) os <= REST;      // the window may be shut at any time
                 default: os <= PICK;                                    // until ok knows of this order

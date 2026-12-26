@@ -67,8 +67,8 @@ _start:
     bltu a0, sp, 6b
     j 9f
 8:  li a1, 0xE1                 // the RAM is bad: say so and do nothing else. The die goes on without its processor
-    sw a1, 0x68(s0)
     sw a0, 0x170(s0)            // W_TRAP: the address
+    sw a1, 0x68(s0)
     li a2, 0x600D
     lui a3, 0x03000
 7:  sw a2, 0x14(a3)             // the watchdog would only start the same again

@@ -3,7 +3,7 @@
 //
 // expert_engine has no ports for what lies beyond the AXI ports: the interface to the PHY and the chain of the link's registers. The bench drives and
 // reads them by name (r_*, cs_*, ca_*, irq_*). The AXI ports of the engine are dead.
-// Without REAL_CHANNEL the parts of npu_channel stand here, so that they can be small; with it npu_channel itself, in the size of the product.
+// npu_channel itself has the sizes of the product only and names its strips 0 to 15, so its two parts stand here, joined as it joins them.
 //
 // The write wires of the read lanes are tied to 0 inside npu_rd_core. The bench has to load the flash through them, so it takes them over by force, at
 // the bottom end of the lane, where a strip that can write would drive them.
@@ -126,27 +126,10 @@ module eng_channel import eng_pkg::*; #(
     assign {ar_valid, ar_id, ar_addr, ar_len, ar_user} = '0;
     assign r_ready = '1;
     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
-`ifdef REAL_CHANNEL
-    npu_channel u_chan (.*);
-    assign l_v  = u_chan.l_v;
-    assign l_d  = u_chan.l_d;
-    assign lc   = u_chan.dm[39:0];
-    assign ev_v = u_chan.u_flash.ev_v;
-    assign ev   = u_chan.u_flash.ev;
-    for (genvar p = 0; p < 4; p++) begin : door
-        always_comb begin
-            force u_chan.u_flash.u_rd.lane[p].u_lane.wr_v_i = wr_v_i[p];
-            force u_chan.u_flash.u_rd.lane[p].u_lane.wr_i   = wr_i[p];
-        end
-        assign b_v_o[p]     = u_chan.u_flash.u_rd.lane[p].u_lane.b_v_o;
-        assign b_o[p]       = u_chan.u_flash.u_rd.lane[p].u_lane.b_o;
-        assign wr_free_o[p] = u_chan.u_flash.u_rd.lane[p].u_lane.wr_free_o;
-    end
-`else
     logic [135:0]      um;
     logic [327:0]      dm;
     logic              clk_f, rst_f_n;
-    // times of the sideband shortened as in all benches, sizes of the strip small; everything else as in npu_channel
+    // times of the sideband shortened as in all benches; everything else as in npu_channel
     npu_flash_end #(.SB_REPEAT(4_000), .SB_HOLD(16_000), .SB_LIMIT(32_000), .REG_LIMIT(12_000)) u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .*);
     npu_strip #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG)) u_strip (
         .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm), .*);
@@ -162,6 +145,5 @@ module eng_channel import eng_pkg::*; #(
         assign b_o[p]       = u_flash.u_rd.lane[p].u_lane.b_o;
         assign wr_free_o[p] = u_flash.u_rd.lane[p].u_lane.wr_free_o;
     end
-`endif
 endmodule
 `default_nettype wire

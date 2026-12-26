@@ -4,10 +4,13 @@
   python tb/soc/hbf/small.py link [--seeds 1-5] [--ops 2000]      serial wires: hbf_mcu_link, 16 x hbf_mcu_ch, registers that answer late, wrongly or never
   python tb/soc/hbf/small.py mid  [--seeds 1-5] [--ops 400]       hbf_mcu_mid between two hbf_die_aon: registers, download, heat, start and stop of the core
   python tb/soc/hbf/small.py core [--seeds 1-3]                   the processor with its core, its ROM, two versions of its image and four bad images (prog/)
+  python tb/soc/hbf/small.py die                                  the real top of the die with 16 channels, light inside: every wire of the processor ends where it should
   --cdc         synchronisers draw lots (link: always). mid: then without the comparison with today's always-on part, which would draw other ones
   --build <folder>   default build/soc_hbf; --reuse   do not build again; --rtl <folder>   circuits in place of those of rtl/hbf; --mut <n>   see mutate.py
+  --lint        only that
   -P NAME=VALUE      parameters of the bench
   CTL=<folder>       the work copy with rtl/soc/ctl_core.sv and third_party/, if it is another one
+  DIE=<folder>       files of the die that are not in rtl/hbf yet
 """
 import argparse
 import importlib.util
@@ -25,20 +28,31 @@ FILES = {"link": ["hbf_mcu_pkg", *SYNC, "hbf_mcu_link", "hbf_mcu_ch"],
          "mid": ["hbf_die_pkg", "hbf_mcu_pkg", *SYNC, "hbf_sync_bus", "hbf_rst", "hbf_aon", "hbf_die_aon", "hbf_mcu_link", "hbf_mcu_ch", "hbf_mcu_win", "hbf_mcu_fw",
                  "hbf_mcu_heat", "hbf_mcu_mid"]}
 FILES["core"] = [*FILES["mid"], "hbf_mcu_rom", "hbf_mcu"]
+FILES["die"] = [*FILES["core"], "hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_fifo", "hbf_die_kit", "hbf_die_pins", "hbf_die_chain", "hbf_die_band", "hbf_base_die_ch", "hbf_base_die"]
+CORE = ("core", "die")                                  # with the real core
+DIE = [Path(os.environ["DIE"])] if os.environ.get("DIE") else []
 CTL = Path(os.environ.get("CTL", ROOT))
 QUIET = ["-Wall", "-Wno-fatal", *(f"-Wno-{w}" for w in "ZERODLY TIMESCALEMOD SYNCASYNCNET UNUSEDPARAM DECLFILENAME BLKSEQ PINCONNECTEMPTY PROCASSINIT UNUSEDSIGNAL WIDTHEXPAND WIDTHTRUNC".split())]
 
 
-def build(kind, out, rtl=(), cdc=False, params=(), first=()):
+def build(kind, out, rtl=(), cdc=False, params=(), first=(), lint=False):
     """Returns the program. rtl: folders that are looked into before rtl/hbf; first: files in front of all others."""
     out.mkdir(parents=True, exist_ok=True)
     top = f"tb_mcu_{kind}"
+    if kind == "die":                                   # the ports of the real channel with another inside
+        text = next(f for d in [*rtl, *DIE, ROOT / "rtl/hbf"] if (f := Path(d) / "hbf_base_die_ch.sv").exists()).read_text()
+        head = text[:text.index("\n);\n", text.index("module hbf_base_die_ch")) + 4]
+        (out / "light").mkdir(exist_ok=True)
+        (out / "light/hbf_base_die_ch.sv").write_text(head + (HERE / "ch_light.svh").read_text())
+        rtl = [out / "light", *rtl, *DIE]
     files = [*first, *(next(f for d in [*rtl, ROOT / "rtl/hbf"] if (f := Path(d) / f"{m}.sv").exists()) for m in FILES[kind]), HERE / f"{top}.sv"]
-    if kind == "core":
+    if kind in CORE:
         files[len(first):len(first)] = [ROOT / "rtl/ram_1r1w.sv", *core()[0]]
     cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", "-j", os.environ.get("JOBS", "1"), *QUIET, "--timescale", "1ps/1ps", "--x-assign", "unique", "--x-initial", "unique",
            *(["-DHBF_CDC_RANDOM"] if cdc or kind == "link" else []), "--top-module", top, "--Mdir", str(out), "-CFLAGS", "-O1 -std=gnu++20 -fcoroutines", "-MAKEFLAGS", "-s",
-           *([*(f"-I{i}" for i in core()[1]), "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN"] if kind == "core" else []), *(f"-G{p}" for p in params), *map(str, files)]
+           *([*(f"-I{i}" for i in core()[1]), "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN"] if kind in CORE else []), *(f"-G{p}" for p in params), *map(str, files)]
+    if lint:
+        cmd = ["--lint-only" if a == "--binary" else a for a in cmd[:cmd.index("-CFLAGS")]] + cmd[cmd.index("-MAKEFLAGS") + 2:]
     with open(out / "build.log", "w") as log:
         p = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
     if p.returncode:
@@ -69,7 +83,7 @@ def programs(out, bank=12):
 
 def run(prog, seed, ops=None, mut=None, limit=900):
     """1 if it has passed, and what it has written."""
-    cmd = [str(prog), f"+dir={prog.parent / 'prog'}", f"+verilator+seed+{seed}", "+verilator+rand+reset+2", *([f"+ops={ops}"] if ops else []), *([f"+mut={mut}"] if mut is not None else [])]
+    cmd = [str(prog), f"+dir={prog.parent / 'prog'}", f"+verilator+seed+{seed}", "+verilator+rand+reset+2", *([f"+ops={ops}"] if ops else []), *([f"+mut={mut}", "+stop"] if mut is not None else [])]
     try:
         text = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=limit, cwd=prog.parent).stdout
     except subprocess.TimeoutExpired as e:
@@ -94,9 +108,14 @@ def main():
     ap.add_argument("--mut", type=int)
     ap.add_argument("-P", action="append", default=[])
     ap.add_argument("--lines", type=int, default=14)
+    ap.add_argument("--lint", action="store_true")
     a = ap.parse_args()
     out = (a.build / "_".join([a.kind, *(["cdc"] if a.cdc else []), *a.P])).resolve()
     t = time.time()
+    if a.lint:
+        build(a.kind, out, a.rtl, a.cdc, a.P, lint=True)
+        print("\n".join(ln[:300] for ln in (out / "build.log").read_text().split("\n") if ln.startswith("%Warning")) or f"{a.kind}: lint clean")
+        return 0
     prog = out / f"Vtb_mcu_{a.kind}" if a.reuse else build(a.kind, out, a.rtl, a.cdc, a.P)
     if a.kind == "core":
         programs(out / "prog")

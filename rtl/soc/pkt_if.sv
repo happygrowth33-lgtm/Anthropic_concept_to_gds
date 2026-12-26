@@ -54,6 +54,13 @@ module pkt_if #(
 
     output logic [3:0]   irq                    // [0] places are there, [1] an event waits, [2] the counter has reached its value, [3] errors
 );
+`ifndef SYNTHESIS
+    logic armed;                                    // assertions count from the first reset on, not on the random values before it
+    /* verilator lint_off SYNCASYNCNET */
+    initial armed = 1'b0;
+    always @(negedge rst_n) armed <= 1'b1;
+    /* verilator lint_on SYNCASYNCNET */
+`endif
     localparam logic [3:0] REQ = 4'd0, ADD = 4'd1, ACK = 4'd2, REC = 4'd3, REG = 4'd4, HWQ = 4'd5, HRD = 4'd6;
     localparam int NL_LG = 4, NL = 1 << NL_LG;  // lines of 256 bytes read from HBM
     localparam logic [3:0] MY = 4'd0;
@@ -155,7 +162,7 @@ module pkt_if #(
                         else          free[y][x][k] <= free[y][x][k] + 5'(back && !no_ack[y][x][k]) - 5'(taken);
 `ifndef SYNTHESIS
                     /* verilator lint_off SYNCASYNCNET */           // assertions read the reset
-                    a_place: assert property (@(posedge clk) disable iff (!rst_n) taken |-> free[y][x][k] != '0);
+                    a_place: assert property (@(posedge clk) disable iff (!rst_n || !armed) taken |-> free[y][x][k] != '0);
                     /* verilator lint_on SYNCASYNCNET */
 `endif
                 end else begin : n
@@ -179,7 +186,8 @@ module pkt_if #(
                 q_ok &= ~miss[y][x];
             end
         q_ok  &= q_to;
-        hw_one = all_there && $onehot(tx_xm) && !tx_xm[0] && !tx_xm[XN-1] && $onehot(tx_ym) && (tx_ym[NEAR0] || tx_ym[FAR0] || tx_ym[NEAR1] || tx_ym[FAR1]);
+        // one column, one row (x & (x - 1) takes the lowest bit away); the synthesis knows no $onehot
+        hw_one = all_there && (tx_xm & (tx_xm - 1'b1)) == '0 && (tx_ym & (tx_ym - 1'b1)) == '0 && !tx_xm[0] && !tx_xm[XN-1] && (tx_ym[NEAR0] || tx_ym[FAR0] || tx_ym[NEAR1] || tx_ym[FAR1]);
     end
     always_comb
         unique case (s_kind)
@@ -528,9 +536,9 @@ module pkt_if #(
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */           // assertions read the reset
-    a_hold:  assert property (@(posedge clk) disable iff (!rst_n) si_valid && !si_ready |=> si_valid && $stable(si_d));
-    a_events: assert property (@(posedge clk) disable iff (!rst_n) ev_take |-> ev_n != '0);
-    a_lines: assert property (@(posedge clk) disable iff (!rst_n) r_hrd |-> l_busy[r_addr[6 +: NL_LG]] && !l_ask[r_addr[6 +: NL_LG]]);
+    a_hold:  assert property (@(posedge clk) disable iff (!rst_n || !armed) si_valid && !si_ready |=> si_valid && $stable(si_d));
+    a_events: assert property (@(posedge clk) disable iff (!rst_n || !armed) ev_take |-> ev_n != '0);
+    a_lines: assert property (@(posedge clk) disable iff (!rst_n || !armed) r_hrd |-> l_busy[r_addr[6 +: NL_LG]] && !l_ask[r_addr[6 +: NL_LG]]);
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from model.step import modelfile as mf
 
 HALVES, TILES, CLUSTERS, PORTS = 4, 32, 12, 16                                    # of the package; per half die: attention tiles, clusters of the vector tiles, ports of HBM
-MATRIX, LISTS, VECTOR, LEAVE, TIME = range(5)
+MATRIX, LISTS, VECTOR, LEAVE, TIME, PAGES = range(6)
 BLOCK, PIECE = 0, 1
 KEYS = {"fp4_16": 112, "fp4_32": 120}                                             # keys of the index in 8 KiB
 
@@ -61,9 +61,13 @@ class Chain:
     n: int
     ctx: int
     sums: float                                                                   # bytes of sums per token that come back from the experts
-    latency: float = 800
+    latency: float = 470                                                          # ns: 0.8 us from the last product of a record to the first one of the next (docs/soc.md, 20, assumed); 330 of them
+                                                                                  # are simulated in an idle machine: network, port and HBM on the way of the results and of the next blocks
     least: float = 1.0
     plan: Plan = field(default_factory=Plan)
+    paging: str = ""                                                              # units of keys and values that are not in HBM: "", "wait" the layer waits for them, "ahead" chosen two layers before
+    pages: float = 12                                                             # of them per channel and layer (docs/soc.md, 6.5: 205.9 MB per step)
+    choose: float = 60000                                                         # cycles per layer of the program that looks up which units are there, on the busiest cluster (same place, counted by hand)
     recs: list = field(default_factory=list)
     q: int = 1
 
@@ -104,10 +108,10 @@ class Chain:
             return
         T = s.tokens
         each = max(steps / 16, normed / 64, max(read, own + far) / (256 / 3), read * CLUSTERS / 512)                      # cycles of a token on its cluster; the row of a die: 1,024 bytes per cycle
-        n = max(1, ceil(T * read, 4096))
+        n = max(1, ceil(T * read, 4096))                                          # 64 KiB of the memory of every cluster hold blocks that are on their way
         bursts = min(ceil(T), 64)
         words = T * (own + far) / 256 / bursts
-        s.last = s.add(Rec(VECTOR, tag, a=(n, ceil(T, CLUSTERS) * each / n, T * read / 4096 / n, BLOCK, 0, 96), bursts=bursts if words else 0, words=words, rows=words / 16,
+        s.last = s.add(Rec(VECTOR, tag, a=(n, ceil(T, CLUSTERS) * each / n, T * read / 4096 / n, BLOCK, 0, 192), bursts=bursts if words else 0, words=words, rows=words / 16,
                            far=far / (own + far) if own + far else 0, die=1))
 
     def products(s, tag, *names, head=False):
@@ -198,13 +202,17 @@ class Chain:
         out = a[0]["heads"] * a[0]["key"] + sum(x["heads"] * x["dim"] for x in op["scan"])
         inner = t["ffn_d"]["i"] if "ffn_d" in t else 0
         s.vector("queries, new keys", 4 * (v["act"] - inner), 2 * made + op["grow"], out + op["grow"], 0, made)
-        for x in op["scan"]:
+        for x in op["scan"] if s.paging != "ahead" else []:
             s.search(x)
+        if op["scan"] and s.paging == "wait":
+            s.fetch()
         o = "o_a" if "o_a" in t else "o"
         s.attention(a, s.far(o))
         s.products("join heads", o)
-        if "o_b" in t:
-            s.products("join heads 2", "o_b") if False else s.second()
+        if "o_b" in t:                                                            # takes the results of the first one as they are, if no slices have to be added
+            if s.more_steps:
+                s.vector("add slices", 0, 0, t["o_b"]["i"], s.far("o_b") * t["o_b"]["i"], 0)
+            s.products("join heads 2", "o_b")
         results = 2 * D
         if "ffn" in t:
             f = t["ffn"]["o"]
@@ -222,12 +230,6 @@ class Chain:
             s.add(Rec(LEAVE, "activations", a=(ceil(blocks), packets / ceil(blocks), blocks / ceil(blocks), BLOCK, 0, 32)), before)
         return 2 * D
 
-    def second(s):
-        """The second matrix of a pair takes the results of the first one as they are: the vector tiles only round them."""
-        n = s.t["o_b"]["i"]
-        s.vector("round", 0, 2 * n, n, s.far("o_b") * n, 0)
-        s.products("join heads 2", "o_b")
-
     def act(s, kind):
         return {**s.m["moe"], **s.m["layer"][kind].get("moe", {})}["act"]
 
@@ -240,6 +242,11 @@ class Chain:
         assert q * x["heads"] * beats <= 512, "the index queries of a request do not fit into one tile"
         s.last = s.add(Rec(LISTS, "index", streams=ceil(s.requests * parts), over=2, a=(ceil(keys / parts, block), cycles, block * x["bytes"] / 4096, BLOCK, 0, 16), pre=q * x["heads"] * x["dim"] / 4096,
                            pre_cyc=2 * x["dim"], fixed=200, bursts=1, words=1, rows=1))
+
+    def fetch(s):
+        """Which of the chosen units are in HBM, and the pages of the others from flash."""
+        s.last = s.add(Rec(VECTOR, "units in HBM?", a=(1, s.choose / s.plan.waves, 0, BLOCK, 0, 1)))
+        s.last = s.add(Rec(PAGES, "units from flash", a=(s.pages * PORTS / s.plan.waves, 0, 0, BLOCK, 0, 1)))
 
     def attention(s, reads, far):
         """Every token with its own list of keys and values: on a whole tile, or on 64 of its rows."""
@@ -255,7 +262,7 @@ class Chain:
                 seg.append((g, n * beats / g, n * y["bytes"] / 4096 / g, BLOCK, int(not y["shared"]), 32))
             else:
                 g = ceil(n / unit)
-                seg.append((g, unit * beats, max(1, unit * y["bytes"] / 512) if unit > 1 else 1, PIECE, 1, 128))
+                seg.append((g, unit * beats, max(1, unit * y["bytes"] / 512) if unit > 1 else 1, PIECE, 1, 64 // chains))          # a tile has 64 requests under way at most
         seg += [(0, 0, 0, 0, 0, 1)] * (2 - len(seg))
         joined = parts > 1
         made = out * (2 if joined else 1 + far) / 256
@@ -265,10 +272,17 @@ class Chain:
             s.vector("join parts", parts * out, 2 * parts * out, out, far * out, out)
 
     def beside(s, kind, q):
-        """The shared experts, a chain of their own beside the routed ones."""
+        """Beside the routed experts: the shared ones, and the units of keys and values for a later layer."""
         s.set(kind, q)
         t = {x["n"]: x for x in s.op["matrix"] if x["beside"]}
         s.t = t
+        if s.paging == "ahead":
+            for x in s.op["scan"]:
+                s.search(x)
+            s.fetch()
+            s.last = -1
+        if not t:
+            return
         s.products("shared expert, up", "shared")
         i = t["shared_d"]["i"]
         s.vector("shared expert, function", 4 * i, 2 * t["shared"]["o"], i, s.far("shared_d") * i, i)

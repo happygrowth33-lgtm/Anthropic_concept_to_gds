@@ -28,13 +28,15 @@ def hexfile(path, data, depth):
 class Bench:
     def __init__(self, dut, seed=None):
         self.d, self.r = dut, random.Random(seed if seed is not None else cocotb.RANDOM_SEED)
-        self.out, self.taken, self.hbm, self.node, self.slot, self.put = [], 0, Hbm(), {}, 0, [0] * 256
-        self.given, self.lat, self.hold_read, self.hold_write, self.writes, self.reads, self.hooks = 0, (30, 120), False, False, [], [], []
+        self.out, self.hbm, self.node, self.slot = [], Hbm(), {}, 0
+        self.taken, self.put = int(dut.out_n.value), [int(dut.in_put[i].value) for i in range(256)]     # tests run one after the other in the same circuit
+        self.given, self.lat, self.hold_read, self.hold_write, self.writes, self.reads, self.hooks = int(dut.in_all.value), (30, 120), False, False, [], [], []
         self.mute = set()                                        # nodes whose registers do not answer
         self.wrong = []
         self.die = 0
         self.j = Jtag(self)
         self.tasks, self.open = [], []
+        self.tile, self.pk = hasattr(dut, "s_clk"), 0            # the memories of the tile are written through pk_a, pk_d
 
     # -- time and reset ---------------------------------------------------------------------------------------------------------------------------
     def cyc(self):
@@ -81,6 +83,10 @@ class Bench:
 
     def poke(self, a, v):
         self.d.ram[(a & 0x1FFFF) >> 2].value = v & 0xFFFFFFFF
+        if self.tile:
+            self.d.pk_a[self.pk % 64].value, self.d.pk_d[self.pk % 64].value = a & 0x1FFFF, v & 0xFFFFFFFF
+            self.pk += 1
+            self.d.pk_n.value = self.pk
 
     async def until(self, cond, limit, step=20, what=""):
         for _ in range(0, limit, step):

@@ -37,18 +37,27 @@ void play_count_irq(void);
 void play_event(u32 w0);                        // an event stands in RX
 extern volatile u32 step_bad;                   // what was wrong with the running step; it is played again
 // dma.c
+extern volatile u32 dma_ok;
+void dma_init(void);
 u32 dma_give(u32 channels, u32 page, u32 word, u32 count, u32 flags, u32 tag);          // -> channels that had no room
 static inline u32 page_word(u32 linear) { return linear >> 2 | (linear & 3) << 22; }    // linear number of a page -> form of DMA_PAGE and of a list
 u32 hbm_at(u32 port, u32 word);                 // address in the window of a word of a port
 // care.c
+#ifndef BLOCK_PAGES
+#define BLOCK_PAGES 1024                        // pages of a block of one plane; a bench may take less
+#endif
 #define CHUNK 8                                 // pages of a block that move together
 #define CHUNK_WORDS (CHUNK * 128 * 16)          // in every port: two buffers of these, then 32 words for a list to read and 32 for one to write
 #define CARE_WORDS (2 * CHUNK_WORDS + 64)
-void care_start(u32 word);
+extern volatile u32 care_hot;
+void care_start(u32 word, u32 share);
 void care_stop(void);
 void care_want(u32 channel, u32 block);
 void care_done(u32 channel, u32 tag, u32 err);
 void care_error(u32 channel, u32 page, u32 code);
+void care_blind(u32 channel);
+u32 care_moves(u32 channel, u32 block);
+u32 care_zones(u32 channel);
 void care_poll(void);                           // at the start of every step
 // load.c
 u32 load(u32 at, u32 n);
@@ -58,6 +67,8 @@ void load_error(u32 channel, u32 page, u32 code);
 u32 flash_up(u32 stacks);
 void flash_poll(void);                          // wishes and lost pages that the links have counted
 void flash_lost(u32 channel, u32 page, u32 code);
+void flash_miss(u32 channel, u32 page, u32 code);       // a page of the stream came without its data
+void flash_good(void);                          // a step went well: what was in doubt is not lost
 u32 flash_reg(u32 channel, u32 write, u32 addr, u32 value, u32 *out);
 // console.c
 void console(void);

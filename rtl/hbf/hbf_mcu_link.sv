@@ -137,8 +137,13 @@ module hbf_mcu_link
         else if (st == S_WAIT && data_now[c])   rdata <= {s[c], rdata[31:1]};
 
 `ifndef SYNTHESIS
-    a_stands: assert property (@(posedge clk) disable iff (!rst_n) valid && !done |=> valid && $stable({write, ch, addr, wdata}));
-    a_rest:   assert property (@(posedge clk) disable iff (!rst_n) full != '0 |-> (full & s) == '0) else $error("the wire does not rest behind an answer");
+    /* verilator lint_off SYNCASYNCNET */
+    logic armed;                                        // not the random values before the first reset
+    initial armed = 1'b0;
+    always @(posedge clk) if (!rst_n) armed <= 1'b1;
+    a_stands: assert property (@(posedge clk) disable iff (!rst_n || !armed) valid && !done |=> valid && $stable({write, ch, addr, wdata}));
+    a_rest:   assert property (@(posedge clk) disable iff (!rst_n || !armed) full != '0 |-> (full & s) == '0) else $error("the wire does not rest behind an answer");
+    /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule
 `default_nettype wire

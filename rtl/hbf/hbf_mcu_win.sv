@@ -2,7 +2,8 @@
 //
 // It stands beside the wires between hbf_die_aon and the bands and changes neither of them: hbf_aon answers a request to these offsets as ever,
 // with 0 and without an effect. In the cycle of its acknowledge this block puts its own word over the zeros of aq_rdata, and takes what is written.
-// Every other access passes unchanged and in the same cycle. As long as the processor has never been started all words read as 0.
+// Every other access passes unchanged and in the same cycle. Until the program has said something about itself, only H_CTL, H_STS and H_FWR can be
+// read, everything else is 0: so H_ANS = 0 means that nobody is there, and a program that is there answers with something else.
 //
 // What a channel samples with the reference clock has to leave with the falling edge (hbf_die_aon): so all that the host can read here stands in
 // registers that change with the falling edge.
@@ -85,12 +86,12 @@ module hbf_mcu_win
             H_CMD:   return cmd;
             H_ARG:   return arg;
             H_ANS:   return {bell, 15'd0, ans};
-            H_DATA:  return data & {32{n_live}};
+            H_DATA:  return data;
             H_FWR:   return n_fwr;
-            default: return tel[at[3:0]] & {32{at[4] && n_live}};
+            default: return tel[at[3:0]] & {32{at[4]}};
         endcase
     endfunction
-    assign word = read(a);
+    assign word = read(a) & {32{n_live || a inside {H_CTL, H_STS, H_FWR}}};
     assign p_q  = read(p_a);
 endmodule
 `default_nettype wire

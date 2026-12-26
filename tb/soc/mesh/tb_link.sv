@@ -3,10 +3,11 @@
 `default_nettype none
 /* verilator lint_off SYNCASYNCNET */                      // rst_n also stands in the `disable iff` of the assertions
 module tb_link #(
-    parameter int KIND = 0, parameter int W = 96, parameter int HW = 32, parameter int DEPTH = 10, parameter int OQ = 4, parameter int RING = 6,
+    parameter int KIND = 0, parameter int W = 96, parameter int HW = 32, parameter int DEPTH = 12, parameter int OQ = 4, parameter int RING = 6,
     parameter int AGE_PS = 1240, parameter int LGD = 4, parameter int REPS = 0
 ) (
-    input  wire  [1:0]          clk, rst_n,
+    input  wire  [1:0]          clk, rst_ni,               // reset from anywhere, released in step with the clock as inside a tile
+    output wire  [1:0]          rst_no,
     input  wire  [1:0]          t_valid,
     output logic [1:0]          t_ready,
     input  wire  [1:0][W-1:0]   t_d,
@@ -26,10 +27,11 @@ module tb_link #(
     timeunit 1ps;
     timeprecision 1ps;
     for (genvar s = 0; s < 2; s++) begin : g_side
+        soc_rst u_rst (.clk(clk[s]), .rst_ni(rst_ni[s]), .rst_no(rst_no[s]));
         if (KIND == 0) begin : g_ss
             wire unused = &{1'b0, rep_rst_n[s]};
             ss_port #(.W(W), .HW(HW), .DEPTH(DEPTH), .OQ(OQ), .RING(RING), .AGE_PS(AGE_PS)) u_port (
-                .clk(clk[s]), .rst_n(rst_n[s]), .t_valid(t_valid[s]), .t_ready(t_ready[s]), .t_d(t_d[s]),
+                .clk(clk[s]), .rst_n(rst_no[s]), .t_valid(t_valid[s]), .t_ready(t_ready[s]), .t_d(t_d[s]),
                 .a_valid(a_valid[s]), .a_h(a_h[s]), .r_valid(r_valid[s]), .r_pop(r_pop[s]), .r_d(r_d[s]),
                 .lo_clk(lo_clk[s]), .lo_v(lo_v[s]), .lo_cr(lo_cr[s]), .lo_d(lo_d[s]),
                 .li_clk(li_clk[s]), .li_v(li_v[s]), .li_cr(li_cr[s]), .li_d(li_d[s]), .start(start[s]), .stat(stat[s]));
@@ -45,7 +47,7 @@ module tb_link #(
                                          .co_clk(c_clk[k+1]), .co_v(c_v[k+1]), .co_cr(c_cr[k+1]), .co_d(c_d[k+1]));
             end
             gray_port #(.W(W), .HW(HW), .LGD(LGD)) u_port (
-                .clk(clk[s]), .rst_n(rst_n[s]), .t_valid(t_valid[s]), .t_ready(t_ready[s]), .t_d(t_d[s]),
+                .clk(clk[s]), .rst_n(rst_no[s]), .t_valid(t_valid[s]), .t_ready(t_ready[s]), .t_d(t_d[s]),
                 .a_valid(a_valid[s]), .a_h(a_h[s]), .r_valid(r_valid[s]), .r_pop(r_pop[s]), .r_d(r_d[s]),
                 .lo_clk(lo_clk[s]), .lo_v(lo_v[s]), .lo_cr(lo_cr[s]), .lo_d(lo_d[s]),
                 .li_clk(c_clk[REPS]), .li_v(c_v[REPS]), .li_cr(c_cr[REPS]), .li_d(c_d[REPS]), .stat(stat[s]));

@@ -75,7 +75,7 @@ enum { F_ROOM = 0, F_LINK = 2, F_DROP = 4, F_HEAT = 5, F_DMA = 6, F_EVENT = 7, F
 #define DMA(o) R32(BUS + (o))
 enum { DMA_ID = 0, DMA_SIZE = 4, DMA_IRQ = 8, DMA_STATE = 0xC, DMA_SHARE = 0x10, DMA_PAGE = 0x14, DMA_WORD = 0x18, DMA_TAG = 0x1C, DMA_GO = 0x20, DMA_REFUSED = 0x24,
        DMA_BUSY = 0x28, DMA_DONE = 0x2C, DMA_ERR_PAGE = 0x30, DMA_ERR_CODE = 0x34, DMA_LOST = 0x38, DMA_WINDOW = 0x40, DMA_T_PROG = 0x50, DMA_T_ERASE = 0x54, DMA_T_READ = 0x58,
-       DMA_OPEN = 0x5C, DMA_LO = 0x60, DMA_HI = 0x64 };
+       DMA_OPEN = 0x5C, DMA_LO = 0x60, DMA_HI = 0x64, DMA_ERASES = 0x68 };
 #define DMA_WRITE (1u << 24)                    // in DMA_PAGE: HBM -> flash
 #define DMA_LIST (1u << 25)
 #define DMA_IN_WINDOW (1u << 26)

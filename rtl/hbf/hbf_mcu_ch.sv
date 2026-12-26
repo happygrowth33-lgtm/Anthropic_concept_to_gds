@@ -74,8 +74,9 @@ module hbf_mcu_ch
     logic [AD_W-1:0]    m_addr;
     logic [31:0]        m_wdata;
     logic [32:0]        m_a;
+    logic [DN_WR-1:0]   m_q;                                // {data, address, write}
     hbf_sync_req #(.QW(DN_WR), .AW(33)) u_req (.s_clk(refclk), .s_rst_n(aon_rst_n), .s_valid(q_valid), .s_q(rx_d), .s_done(q_done), .s_a(q_a),
-        .d_clk(lclk), .d_rst_n(rst_n), .d_valid(m_valid), .d_q({m_wdata, m_addr, m_we}), .d_ack(m_ack), .d_a(m_a));
+        .d_clk(lclk), .d_rst_n(rst_n), .d_valid(m_valid), .d_q(m_q), .d_ack(m_ack), .d_a(m_a));
 
     // ------------------------------------------------------------ one of two at the register port
     // mine: the port belongs to the processor. A request of the host that has come in the meantime follows in the cycle after the answer.
@@ -92,6 +93,8 @@ module hbf_mcu_ch
     assign h_err    = sb_err;
     // An answer, a channel that is gone, or none for too long: then the request stands on, for the registers see each one until they have answered,
     // and every further one of the processor is refused until then. The host is in the same position: its own requests would not be answered either.
+    // So what stands at the port is a copy: the wires of a request that is refused must not move the one before it.
+    always_ff @(posedge lclk) if (!mine) {m_wdata, m_addr, m_we} <= m_q;
     assign m_ack    = m_valid && ((mine && asks && !late && (c_ack || int'(lim) == CSR_LIMIT)) || late || !ch_on);
     assign m_a      = {!(mine && asks && !late && c_ack && !sb_err), sb_rdata & {32{mine && c_ack && !late}}};
     always_ff @(posedge lclk or negedge rst_n)
@@ -142,8 +145,11 @@ module hbf_mcu_ch
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
-    a_one:  assert property (@(posedge refclk) disable iff (!aon_rst_n) dn && !rx |-> !q_valid && !owed) else $error("a frame came before the answer to the last one");
-    a_host: assert property (@(posedge lclk) disable iff (!rst_n) h_valid && !mine |=> !mine) else $error("the host lost the port");
+    logic armed;                                            // not the random values before the first reset
+    initial armed = 1'b0;
+    always @(posedge refclk) if (!aon_rst_n) armed <= 1'b1;
+    a_one:  assert property (@(posedge refclk) disable iff (!aon_rst_n || !armed) dn && !rx |-> !q_valid && !owed) else $error("a frame came before the answer to the last one");
+    a_host: assert property (@(posedge lclk) disable iff (!rst_n || !armed) h_valid && !mine |=> !mine) else $error("the host lost the port");
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

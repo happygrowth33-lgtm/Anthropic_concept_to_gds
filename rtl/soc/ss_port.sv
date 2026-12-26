@@ -16,6 +16,9 @@
 // ends puts it there again, whatever the first synchroniser saw. The write pointer is watched through synchronisers all the time (it changes one bit
 // at a time): stat[5:3] is its distance, 2 at the start. One step away is normal. Two steps mean that the phase has moved by more than a cycle:
 // stat[7] stays up, at least 760 ps before the first word can be lost.
+//
+// rst_n has to be released in step with clk while clk runs: a soc_rst stands in front of every port (mesh_node has one). If the clock starts after the
+// reset has ended, the ring starts at a wrong place.
 `default_nettype none
 module ss_port #(
     parameter int W      = 132,                 // bits of a word, header on top
@@ -27,7 +30,7 @@ module ss_port #(
     parameter int AGE_PS = 1240                 // simulation: what is read must have been written this long ago (1,200 ps of way, 40 of a register)
 ) (
     input  wire             clk,
-    input  wire             rst_n,              // released in step with clk
+    input  wire             rst_n,              // released in step with clk, which has to run
     // to the neighbour
     input  wire             t_valid,
     output wire             t_ready,

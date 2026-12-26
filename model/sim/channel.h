@@ -36,7 +36,7 @@ struct Set {                                            // settings, read by nam
     int nl = 1, planes = 128, slots = 64, win = 8, aside = 0, aside_run = 1, seq = 1;
     double tr = 2000, link = 192, lane_max = 64, lat = 100, back = 6, retry = 0;
     double program = 75000, erase = 3e6;
-    int units = 64, erases = 16;
+    int units = 64, erases = 16, block = 1024;
     // experts of a stack: parts per kind (0 gate+up, 1 down)
     int ne = 96, pins = 0, grps[2] = {20, 14}, words[2] = {504, 360}, pages[2] = {158, 79}, rows = 32, part_slots = 128, stage = 1;
     double ring = 1 << 20;                              // words
@@ -62,8 +62,6 @@ struct KReq { double t; int id, idx; int kind; };       // kind 0: block of 4 Ki
 struct NWr { double t; int rec; float words, rows; };   // results that the network brings: words, rows that they open
 struct Done { double t; int id, idx; };                 // block read (id >= 0) or results stored (id < 0: record -1 - id)
 struct Lot { int layer, e, kind, lot; double t; };      // all groups of a lot of a part are computed on this channel
-
-struct Copy { double t; int id; };                      // page of keys and values from flash into HBM
 
 struct Stack {                                          // what the 16 channels of a flash stack share; layers are kept modulo 8
     vector<int> ntok[8];                                // tokens of every expert
@@ -94,9 +92,6 @@ struct Unit {
     double avail[64]; uint8_t arrv[64];
     uint8_t level[4][64];                               // read level of a page in its slot
     uint32_t consumed = 0, limit = 0;                   // stripes
-    // copies of keys and values, programs, erases
-    vector<Copy> copies; size_t cp_h = 0;
-    vector<double> any; size_t any_h = 0;               // moments of single programs that nobody has planned, kept sorted
     // ------------------------------------------------ stage
     struct Part { int st = 0, rp = 0, lot = 0, lots = 0, cnt = 0; bool str = false; double tmax = 0, wend = 0; };     // groups stored, read; lot; wend: words written into the ring when its last group was stored
     vector<Part> part;                                  // of the last 256 parts
@@ -122,8 +117,7 @@ struct Unit {
     double c_link = 0, c_ringw = 0, c_ringr = 0, c_k = 0, c_nw = 0, c_busyA = 0, c_busyB = 0, c_turn = 0, c_senses = 0, c_retry = 0, c_job = 0, c_pin = 0;
     double c_first = INF, c_last = 0, c_maxfill = 0;
     double idle[8] = {0}; double idle_at = 0; int idle_why = 0; bool link_idle = true;      // why the link stands still
-    double c_prog = 0, c_erase = 0; double hold_until = 0; double due_p = 0, due_e = 0;
-    uint64_t rw_pages = 0, rw_blocks = 0;
+    double c_prog = 0, c_erase = 0, c_copy = 0; double due_e = 0;       // pages programmed, blocks erased, pages copied; end of the batch under way
 
     void init(const Set *s, Stack *st_, int stack_, int ch_, uint64_t seed, int layers);
     double token_time(uint64_t p, int lot) const;
@@ -213,7 +207,7 @@ struct Unit {
         if (L.alloc >= end_part / np * layer_str && L.nw == 0) idle_why = 5;
         else if (L.nw == 0 && L.alloc >= consumed + (uint32_t)c->slots) idle_why = w_tok || w_ring ? 1 : 2;
         else if (L.nw == 0 && L.alloc >= limit) idle_why = 3;
-        else idle_why = hold_until > t ? 6 : 4;
+        else idle_why = 4;
     }
     void sense_end(double t) {
         Sense x = sq[sh++ & 1023];
@@ -584,11 +578,34 @@ struct Unit {
         b_wait = min(b_wait, next);
     }
     bool nil_waits() const { return fp < sp && part[fp & 255].str && part[fp & 255].lots == 0; }
-    // n pages are programmed, each in a plane of its own; nobody reads meanwhile
-    void program(double t, int n) {
-        for (double &x : pend) x = max(x, t + c->program);
-        c_prog += n, due_e = t + c->program;
+    // n pages are programmed, `at_once` of them at the same time, each in a plane of its own; nobody reads meanwhile
+    void program(double t, int n, int at_once) {
+        due_e = t + n / at_once * c->program;
+        for (double &x : pend) x = max(x, due_e);
+        c_prog += n;
     }
+    void anywhere(double t, int n) {                    // n pages at the same time, one after the other through the planes from a random one on
+        for (int i = 0, a = rng.below(c->planes); i < n; i++) { double &x = pend[(a + i) % c->planes]; x = max(x, t) + c->program; }
+        c_prog += n;
+    }
+    void erase(double t, int n = 1) {                    // n blocks at the same time
+        for (int i = 0, a = rng.below(c->planes); i < n; i++) { double &x = pend[(a + i) % c->planes]; x = max(x, t) + c->erase; }
+        c_erase += n;
+    }
+    // the planes that the layer under way leaves out take programs and erases as long as they end before the stream comes back to them
+    void beside(double t, double pages) {
+        uint32_t k = lane[0].alloc, lay = k / layer_str, change = (lay / c->aside_run + 1) * c->aside_run * layer_str;
+        int w = nl() == 1 ? 4 : 1, a = c->aside / w, groups = c->planes / w / a, g = (int)(lay / c->aside_run) % groups;
+        double left = (change - k) * 16384.0 / c->link;
+        for (int i = 0; i < a; i++) {
+            double &x = pend[g * a + i];
+            if (x > t) continue;
+            if (left >= c->erase && pages / c->block - c_erase >= w) x = t + c->erase, c_erase += w;
+            else if (left >= c->program && pages - c_prog >= w) x = t + c->program, c_prog += w;
+        }
+    }
+    // a page of keys and values on its way into HBM: it goes before all weights that have not been asked for yet
+    void add_copy(double t, int id) { sense(t, 0x80000000u | (uint32_t)id, (int)rng.below(nl()), 0, (int)rng.below(nl() == 1 ? c->planes / 4 : c->planes)); }
     double next_time() const { return min(min(sh != se ? sq[sh & 1023].t : INF, lk_t), min(st_t, pt_t)); }
     void run(double t1) {
         for (;;) {
@@ -635,4 +652,4 @@ inline void Unit::init(const Set *s, Stack *st_, int stack_, int ch_, uint64_t s
     if (c->pins) job_layer();
     if (np) { raise_limit(); for (int l = 0; l < nl(); l++) issue(l, 0); st_t = 0; } else st_t = INF;
 }
-inline void Unit::copy_here(int, double) {}
+inline void Unit::copy_here(int id, double t) { c_copy++; add_w({t + c->back, id, 16, 1}); }

@@ -6,8 +6,15 @@
 //   register bus   answers after a random time or never; every access goes to rb_log
 //   debugger   shifts j_n bits, clock of its own
 // Memories give garbage in every cycle in which nobody has read them: whoever uses the output one cycle late finds out.
+// With the macro TILE the block is ctl_tile, the controller with its own memories, the registers of the copy commands and the chains to the flash links. Then
+// ram and rom here are a copy (written together with the real ones), and further models stand at the bottom: DMA of 32 channels, two chains, 1 GHz clock.
 `timescale 1ns/1ps
 `default_nettype none
+`ifdef TILE
+`define CORE dut.u_core
+`else
+`define CORE dut
+`endif
 module tb_ctl #(
     parameter bit PKT        = 1'b1,
     parameter int NSTK       = 2,
@@ -50,7 +57,31 @@ module tb_ctl #(
         if (!$value$plusargs("ram=%s", f_ram)) f_ram = "ram.hex";
         if (!$value$plusargs("dump=%s", f_dump)) f_dump = "dump.hex";
     end
+    logic [16:0] pk_a [0:63];               // words written from outside: for the memories of the tile
+    logic [31:0] pk_d [0:63], pk_n = '0;
+`ifdef TILE
+    logic ld = 1'b0;
+    always @(posedge load) begin
+        $readmemh(f_rom, rom);
+        $readmemh(f_ram, ram);
+        for (int a = 0; a < 1024; a++) dut.u_mem.rom[a] = rom[a];
+        ld = !ld;
+    end
+    for (genvar b = 0; b < 4; b++) begin : bank
+        for (genvar i = 0; i < 4; i++) begin : lane
+            int at = 0;
+            always @(ld) for (int a = 0; a < 8192; a++) dut.u_mem.bank[b].lane[i].u_ram.mem[a] = ram[{2'(b), 13'(a)}][8*i +: 8];
+            always @(pk_n) while (at != int'(pk_n)) begin
+                if (pk_a[at % 64][16:15] == 2'(b)) dut.u_mem.bank[b].lane[i].u_ram.mem[pk_a[at % 64][14:2]] = pk_d[at % 64][8*i +: 8];
+                at++;
+            end
+        end
+    end
+    assign {rom_re, rom_a, ram_ce, ram_we, ram_be, ram_a, ram_d}      = {dut.rom_re, dut.rom_a, dut.ram_ce, dut.ram_we, dut.ram_be, dut.ram_a, dut.ram_d};
+    assign {pkm_we, pkm_re, pkm_wa, pkm_ra, pkm_d}                    = {dut.pkm_we, dut.pkm_re, dut.pkm_wa, dut.pkm_ra, dut.pkm_d};
+`else
     always @(posedge load) begin $readmemh(f_rom, rom); $readmemh(f_ram, ram); end
+`endif
     always @(posedge dump) $writememh(f_dump, ram);
     function automatic logic [604:0] junk();
         logic [607:0] j;
@@ -145,6 +176,14 @@ module tb_ctl #(
     logic         ack_auto = 1'b1, old_net = 1'b0;
     int           ack_lo = 20, ack_hi = 60, ak_n = 0;
     logic [9:0]   ack_stop [0:16];
+    logic [29:0]  rl_d [0:1023];                            // places that Python gives back: {queue, ym, xm}, all nodes of the masks
+    logic [31:0]  rl_n = '0;
+    int           rl_at = 0;
+    always @(posedge clk) while (rl_at != int'(rl_n)) begin
+        for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++)
+            if (rl_d[rl_at % 1024][x] && rl_d[rl_at % 1024][10 + y]) ak.push_back('{cyc, 4'(x), 5'(y), rl_d[rl_at % 1024][29:27]});
+        rl_at++;
+    end
     initial for (int y = 0; y < 17; y++) ack_stop[y] = '0;
     initial for (int i = 0; i < NS; i++) begin in_put[i] = 1'b0; in_got[i] = 1'b0; end
     always @(posedge clk) begin
@@ -163,7 +202,7 @@ module tb_ctl #(
                     hit = 1'b1;
                     so_d <= '0;
                     so_d[511:0] <= {16{$urandom}};
-                    so_d[576 +: 58] <= {4'd2, ak[i].q, ak[i].x, ak[i].y, 2'd2, 8'd0, 2'd0, 17'd1 << 6, 10'd1};          // {kind, addr {queue, x, y, what, place}, bad, far, ym, xm}
+                    so_d[576 +: 58] <= {4'd2, 3'd0, ak[i].q, ak[i].x, ak[i].y, 2'd2, 8'd0, 2'd0, 17'd1 << 6, 10'd1};          // {kind, addr {queue, x, y, what, place}, bad, far, ym, xm}
                     so_valid <= 1'b1;
                     ak.delete(i);
                 end
@@ -289,7 +328,7 @@ module tb_ctl #(
     logic [NSTK-1:0][1:0]  st_temp = '0;
     logic                  hang, sleeping;
     logic                  dut_rst;
-    assign dut_rst = dut.core_rst_n;
+    assign dut_rst = `CORE.core_rst_n;
     assign irq_i = irq_py | irq_rnd;
     always @(posedge clk) begin
         automatic logic [14:0] n = irq_rnd;
@@ -298,12 +337,96 @@ module tb_ctl #(
         irq_rnd <= irq_p == 0 ? '0 : n;
     end
     localparam int RL = SLOW_LIMITS ? 4096 : REG_LIMIT, SL = SLOW_LIMITS ? 1 << 20 : SEND_LIMIT, DL = SLOW_LIMITS ? 1 << 16 : READ_LIMIT;
+    logic [63:0] awake = '0;                                    // cycles in which the core was not asleep
+    always @(posedge clk) if (rst_n && !sleeping) awake <= awake + 1;
+`ifdef TILE
+    logic s_clk = 1'b0, s_rst_n = 1'b0, s_r = 1'b0;
+    initial begin #0.137; forever #0.5 s_clk = ~s_clk; end
+    always @(posedge s_clk or negedge rst_n) if (!rst_n) {s_rst_n, s_r} <= '0; else {s_rst_n, s_r} <= {s_r, 1'b1};
+    longint unsigned scyc = 0;
+    always @(posedge s_clk) scyc <= scyc + 1;
+    // DMA of the channels: takes a command when it likes; what it answers comes from Python, ev_d {0 end 1 error, channel 5, {code 4, lane 2, page 22} or {tag 8, err 4}}, one per channel and cycle
+    localparam int NE = 8192;
+    logic [31:0]        cp_valid, cp_ready = '0, dn_valid = '0, er_valid = '0;
+    logic [75:0]        cp_d;
+    logic [31:0][7:0]   dn_tag;
+    logic [31:0][3:0]   dn_err, er_code;
+    logic [31:0][21:0]  er_page;
+    logic [31:0][1:0]   er_lane;
+    logic [1:0]         win_open;
+    logic [1:0][15:0]   win_close_in;
+    logic [7:0]         share, cfg_open, cfg_erases;
+    logic [15:0]        cfg_t_prog, cfg_t_erase, cfg_t_read;
+    logic [24:0]        cfg_lo, cfg_hi;
+    logic [83:0]        cp_log [0:1023];                        // {channel 8, command}
+    logic [63:0]        cp_t [0:1023];
+    logic [33:0]        ev_d [0:NE-1];
+    logic [31:0]        cp_n = '0, ev_n = '0, ev_at = '0;
+    int                 cp_p = 128;
+    always @(posedge s_clk) begin
+        automatic logic [31:0] had = '0;
+        automatic int          at = int'(ev_at), n = 0;
+        automatic bit          more = 1'b1;
+        dn_valid <= '0;
+        er_valid <= '0;
+        for (int c = 0; c < 32; c++) begin
+            cp_ready[c] <= $urandom_range(255) < cp_p;
+            {dn_tag[c], dn_err[c], er_code[c]} <= 16'($urandom);
+            {er_lane[c], er_page[c]}           <= 24'($urandom);
+        end
+        if (!s_rst_n) ev_at <= ev_n;
+        else begin
+            while (more && at != int'(ev_n)) begin
+                automatic logic [33:0] e = ev_d[at % NE];
+                automatic int          c = int'(e[32:28]);
+                if (had[c]) more = 1'b0;
+                else begin
+                    had[c] = 1'b1;
+                    if (e[33]) begin er_valid[c] <= 1'b1; {er_code[c], er_lane[c], er_page[c]} <= e[27:0]; end
+                    else       begin dn_valid[c] <= 1'b1; {dn_tag[c], dn_err[c]} <= e[11:0]; end
+                    at++;
+                end
+            end
+            ev_at <= at;
+            for (int c = 0; c < 32; c++) if (cp_valid[c] && cp_ready[c]) begin
+                cp_log[(int'(cp_n) + n) % 1024] <= {8'(c), cp_d};
+                cp_t[(int'(cp_n) + n) % 1024]   <= cyc;
+                n++;
+            end
+            cp_n <= cp_n + n;
+        end
+    end
+    // chains of the flash links: the answer comes from Python in the same moment, the way around takes some cycles; ln_dead: this chain is cut
+    logic [1:0]         ch_v, ca_v = '0, link_irq = '0, ln_dead = '0;
+    logic [1:0][52:0]   ch_o;
+    logic [1:0][31:0]   ca_i;
+    logic [52:0]        ln_c [0:1];
+    logic [31:0]        ln_n [0:1], ln_a [0:1], ln_all = '0;    // commands so far of each chain, answer from Python, commands of both
+    int                 ln_t [0:1];
+    initial for (int w = 0; w < 2; w++) begin ln_t[w] = 0; ln_n[w] = '0; ln_a[w] = '0; end
+    always @(posedge s_clk) if (ch_v != '0) ln_all <= ln_all + 1;
+    always @(posedge s_clk) for (int w = 0; w < 2; w++) begin
+        ca_v[w] <= 1'b0;
+        ca_i[w] <= $urandom;
+        if (ln_t[w] != 0) ln_t[w] <= ln_t[w] - 1;
+        if (ln_t[w] == 1 && !ln_dead[w]) begin ca_v[w] <= 1'b1; ca_i[w] <= ln_a[w]; end
+        if (ch_v[w]) begin ln_c[w] <= ch_o[w]; ln_n[w] <= ln_n[w] + 1; ln_t[w] <= $urandom_range(60, 18); end
+        if (!s_rst_n) ln_t[w] <= 0;
+    end
+    ctl_tile #(.UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(RL), .SEND_LIMIT(SL), .READ_LIMIT(DL)) dut (
+        .clk, .rst_n, .s_clk, .s_rst_n, .strap({strap[15:5], die, strap[3:0]}), .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe, .uart_rx, .uart_tx, .irq_i,
+        .st_resetsb_n, .st_resetbd_n, .st_refclk_en, .st_strap, .st_chipid, .st_ready, .st_cattrip, .st_temp, .si_valid, .si_ready, .si_d, .so_valid, .so_d,
+        .cp_valid, .cp_ready, .cp_d, .dn_valid, .dn_tag, .dn_err, .er_valid, .er_page, .er_lane, .er_code, .win_open, .win_close_in, .share,
+        .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi, .cfg_erases, .ch_v, .ch_o, .ca_v, .ca_i, .link_irq, .hang, .sleeping);
+    assign reg_valid = 1'b0;                                    // the register bus ends inside the tile
+`else
     ctl_core #(.PKT(PKT), .NSTK(NSTK), .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(RL), .SEND_LIMIT(SL), .READ_LIMIT(DL)) dut (
         .clk, .rst_n, .strap({strap[15:5], die, strap[3:0]}), .test_en(1'b0), .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe,
         .rom_re, .rom_a, .rom_q, .ram_ce, .ram_we, .ram_be, .ram_a, .ram_d, .ram_q, .pkm_we, .pkm_wa, .pkm_d, .pkm_re, .pkm_ra, .pkm_q,
         .uart_rx, .uart_tx, .reg_valid, .reg_ready, .reg_write, .reg_addr, .reg_wdata, .reg_strb, .reg_rdata, .irq_i,
         .st_resetsb_n, .st_resetbd_n, .st_refclk_en, .st_strap, .st_chipid, .st_ready, .st_cattrip, .st_temp,
         .si_valid, .si_ready, .si_d, .so_valid, .so_d, .hang, .sleeping);
+`endif
 
     int p_pkt = int'(PKT), p_nstk = NSTK, p_div = UART_DIV, p_wd = WD_START, p_reg = RL, p_send = SL, p_read = DL;       // for Python
 
@@ -317,15 +440,16 @@ module tb_ctl #(
     initial if (!$value$plusargs("trace=%s", f_trace)) f_trace = "trace.txt";
     always @(posedge tr_on) begin fd = $fopen(f_trace, "w"); tr_open = 1'b1; end
     always @(negedge tr_on) if (tr_open) begin $fclose(fd); tr_open = 1'b0; end
-    assign lines = {dut.nmi, dut.irq, 4'd0, dut.irq_uart, 3'd0, dut.irq_timer, 3'd0, dut.irq_soft, 3'd0};
-    always @(posedge clk) if (rst_n && dut.core_rst_n && dut.u_core.rvfi_valid) begin
-        pc_now <= dut.u_core.rvfi_pc_rdata;
-        if (dut.u_core.rvfi_intr) int_t <= cyc;
+    assign lines = {`CORE.nmi, `CORE.irq, 4'd0, `CORE.irq_uart, 3'd0, `CORE.irq_timer, 3'd0, `CORE.irq_soft, 3'd0};
+    always @(posedge clk) if (rst_n && `CORE.core_rst_n && `CORE.u_core.rvfi_valid) begin
+        pc_now <= `CORE.u_core.rvfi_pc_rdata;
+        if (`CORE.u_core.rvfi_intr) int_t <= cyc;
         n_insn <= n_insn + 1;
         if (tr_open)                                        // order, pc, bits, trap, first of a trap, register, value, memory address, masks, data, pending, parts of a push, raw lines
-            $fwrite(fd, "%x %x %x %x %x %x %x %x %x %x %x %x %x %x %x\n", dut.u_core.rvfi_order[31:0], dut.u_core.rvfi_pc_rdata, dut.u_core.rvfi_insn, dut.u_core.rvfi_trap, dut.u_core.rvfi_intr,
-                    dut.u_core.rvfi_rd_addr, dut.u_core.rvfi_rd_wdata, dut.u_core.rvfi_mem_addr, dut.u_core.rvfi_mem_rmask, dut.u_core.rvfi_mem_wmask, dut.u_core.rvfi_mem_wdata, dut.u_core.rvfi_ext_pre_mip,
-                    {dut.u_core.rvfi_ext_expanded_insn_valid, dut.u_core.rvfi_ext_expanded_insn_last}, dut.u_core.rvfi_ext_expanded_insn, lines);
+            $fwrite(fd, "%x %x %x %x %x %x %x %x %x %x %x %x %x %x %x\n", `CORE.u_core.rvfi_order[31:0], `CORE.u_core.rvfi_pc_rdata, `CORE.u_core.rvfi_insn, `CORE.u_core.rvfi_trap, `CORE.u_core.rvfi_intr,
+                    `CORE.u_core.rvfi_rd_addr, `CORE.u_core.rvfi_rd_wdata, `CORE.u_core.rvfi_mem_addr, `CORE.u_core.rvfi_mem_rmask, `CORE.u_core.rvfi_mem_wmask, `CORE.u_core.rvfi_mem_wdata, `CORE.u_core.rvfi_ext_pre_mip,
+                    {`CORE.u_core.rvfi_ext_expanded_insn_valid, `CORE.u_core.rvfi_ext_expanded_insn_last}, `CORE.u_core.rvfi_ext_expanded_insn, lines);
     end
 endmodule
+`undef CORE
 `default_nettype wire

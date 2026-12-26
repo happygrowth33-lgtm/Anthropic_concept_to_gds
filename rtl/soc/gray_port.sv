@@ -13,7 +13,7 @@ module gray_port #(
     parameter int SLICE = 128
 ) (
     input  wire             clk,
-    input  wire             rst_n,              // released in step with clk
+    input  wire             rst_n,              // released in step with clk, which has to run: from a soc_rst
     // to the other side
     input  wire             t_valid,
     output wire             t_ready,

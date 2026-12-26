@@ -5,6 +5,7 @@ For the firmware this shows in seconds what a simulation of the circuit shows in
   m.sent       packets that left by SEND, as (time, Pkt);  m.said  bytes on the serial line;  m.hbm  memory behind the window;  m.events  packets that wait
 
   python tb/soc/ctl/virt.py rom        the boot ROM: all ways to start, damaged programs, NMI in the ROM"""
+import heapq
 import os
 import random
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frame_map import BUS, CNT, HBM, NODE, PKT, RAM, ROM, SYS, TIMER, UART
+from fast import FastHart
 from iss import Fault, Hart, Mem
 from packet_map import ERR, PLACES, ROOMQ, RX, STATE, SYNC, WATCH, XM, YM, PacketMap, legal, targets
 from packets import ADDR, CTL, KIND, NODES, QUEUES, Pkt, put
@@ -23,11 +25,11 @@ M32 = 0xFFFFFFFF
 class Machine(PacketMap):
     """Registers with a life of their own. cost: cycles that an access takes beside the instruction."""
 
-    def __init__(self, die=0, strap=0, wd=1 << 26, seed=1, nstk=2, pkt=True):
+    def __init__(self, die=0, strap=0, wd=1 << 26, seed=1, nstk=2, pkt=True, fast=True):
         super().__init__(die, strap=strap, wd=wd, nstk=nstk)
         if not pkt: self.pkt, self.const[SYS + 4] = False, self.const[SYS + 4] & ~1
         self.r = random.Random(seed)
-        self.now = 0
+        self.fast, self.hart, self.t = fast, None, 0
         self.said, self.typed, self.uart_at = bytearray(), [], 0
         self.time0, self.wd0, self.bark, self.hang, self.hung_at = 0, 0, False, False, None
         self.why = 0
@@ -41,14 +43,66 @@ class Machine(PacketMap):
         self.watch, self.err, self.waited = 0, 0, 0
         self.slots = {}                                                           # slot of the register bus -> object with read(addr), write(addr, value), irq()
         self.silent = set()                                                       # slots that never answer
+        self.slow = 0                                                             # more cycles for every access to pins and register bus: a time limit of 0.3 s passes with few looks
         self.mem = Mem([(RAM, 0x20000), (ROM, 0x1000)], regs=self)
-        self.at = []                                                              # (time, function): what happens later
+        self.at, self.at_n = [], 0                                                # heap of (time, number, function): what happens later
+        self.on_send, self.on_back, self.auto_place = [], [], True                # called with every packet; with (x, y) when the program has taken an event; places come back by themselves
         self.reset()
 
     # -- hart --------------------------------------------------------------------------------------------------------------------------------------------------
+    @property
+    def now(self): return self.hart.s.now if self.fast and self.hart else self.t
+
+    @now.setter
+    def now(self, v):
+        if self.fast and self.hart: self.hart.s.now = v
+        else: self.t = v
+
     def reset(self):
+        if self.fast:
+            t, (ram, rom) = self.now, (m for _, _, m in self.mem.r)
+            self.hart = FastHart(ram, rom, ROM + 0x80, self.load_reg, self.store_reg, self.die, ROM)
+            self.hart.s.now = t
+            return
         self.hart = Hart(self.mem, ROM + 0x80, boot=ROM, hartid=self.die, const={0xF11: 0, 0xF12: 22, 0xF13: 0, 0x301: None})
         self.hart.ask = lambda kind, a: self.lines() if a == 0x344 else 0x40101104 if a == 0x301 else self.now & M32 if a in (0xB00, 0xC00) else self.now >> 32
+
+    def load_reg(self, a, n):
+        if not self.has(a): return None
+        try: v = self.read(a, n)
+        except Fault: v = None
+        self.wake()
+        return v
+
+    def store_reg(self, a, n, v):
+        if not self.has(a): return False
+        try: self.write(a, n, v)
+        except Fault: return False
+        finally: self.wake()
+        return True
+
+    def wake(self):
+        """An access may change the lines and what comes next."""
+        s = self.hart.s
+        s.lines, s.nmi = self.lines(False), self.bark
+        if self.at and self.at[0][0] < s.stop_at: s.stop_at = self.at[0][0]
+
+    def run_fast(self, until, limit):
+        end, n0 = self.now + limit, self.hart.s.n_insn
+        while not until():
+            h = self.hart
+            s = h.s
+            if self.now >= end: raise AssertionError(f"not reached in {limit} cycles, processor at {h.pc:08x}, said {bytes(self.said[-200:])!r}")
+            self.pass_time(0)
+            s.stop_at = min(self.next_time(end), self.now + 1000)
+            self.wake()
+            traps = s.n_trap
+            r = h.run()
+            if s.n_trap != traps: self.log.append((self.now, "trap", s.last_trap, s.last_pc))
+            if r == 1:
+                if until(): break
+                while self.hart is h and not self.lines(False) & s.mie and not self.bark and self.now < end: self.pass_time(max(1, self.next_time(end) - self.now))
+        return self.hart.s.n_insn - n0
 
     def load(self, rom=None, ram=None):
         self.mem.fixed = (0, 0)
@@ -60,12 +114,12 @@ class Machine(PacketMap):
         return self.mem.load(a, 4)
 
     def later(self, t, f):
-        self.at.append((self.now + t, f))
-        self.at.sort(key=lambda z: z[0])
+        self.at_n += 1
+        heapq.heappush(self.at, (self.now + t, self.at_n, f))
 
     def pass_time(self, n):
         self.now += n
-        while self.at and self.at[0][0] <= self.now: self.at.pop(0)[1]()
+        while self.at and self.at[0][0] <= self.now: heapq.heappop(self.at)[2]()
         limit = self.reg[SYS + 0x10]
         while limit and self.now - self.wd0 > limit:
             self.wd0 += limit + 1
@@ -74,7 +128,8 @@ class Machine(PacketMap):
                 self.hung_at = self.hung_at or self.now
             self.bark = True
 
-    def lines(self):
+    def lines(self, all=True):
+        """Interrupt lines; F0 costs time and is only looked up when somebody wants to know it."""
         t, m = self.now - self.time0 & (1 << 64) - 1, self.reg
         v = m[TIMER] << 3 | int(t >= (m[TIMER + 0x4004] << 32 | m[TIMER + 0x4000])) << 7
         v |= int(bool(m[UART + 0xC] & 1 and self.typed or m[UART + 0xC] & 2)) << 11
@@ -84,7 +139,7 @@ class Machine(PacketMap):
             fast |= int(bool(h >> 3 & 1 and seen >> 1 & 1)) << 4 | int(bool(h >> 2 & 1 and seen & 1 or h & 3 and p >> 2 & 3 >= h & 3)) << 5
         if self.pkt:
             q = self.plain[ROOMQ]
-            fast |= int(q != 3 and self.xm is not None and self.room(q)) | int(bool(self.events)) << 7 | int(self.err != 0) << 9
+            fast |= int(q != 3 and (all or self.hart.csr[0x304] >> 16 & 1) and self.xm is not None and self.room(q)) | int(bool(self.events)) << 7 | int(self.err != 0) << 9
             if self.watch >> 31: fast |= int((self.counter(self.watch & 63) - (self.watch >> 6 & 0xFFFF)) & 0x8000 == 0) << 8
         for s, o in self.slots.items():
             if o.irq(): fast |= 1 << o.line
@@ -95,13 +150,14 @@ class Machine(PacketMap):
 
     def run(self, until, limit, idle=None):
         """Until the condition holds; limit: cycles. Sleep is skipped."""
+        if self.fast: return self.run_fast(until, limit)
         h, end, n = self.hart, self.now + limit, 0
         while not until():
             if self.now >= end: raise AssertionError(f"not reached in {limit} cycles, processor at {h.pc:08x}, said {bytes(self.said[-200:])!r}")
             if self.bark and h.csr[0x744] >> 3 & 1:                                   # the call that cannot be masked
                 h.csr[0x741], h.csr[0x742], h.csr[0x744] = h.pc, 0x8000001F, h.csr[0x744] & ~0x1808 | h.mode << 11
                 h.mode, h.pc = 3, (h.csr[0x305] & ~0xFF) + 4 * 31
-            irq = h.pending(self.lines())
+            irq = h.pending(self.lines(False)) if h.csr[0x300] & 8 or h.mode != 3 else None
             if irq is not None: h.take(irq)
             t0 = self.now
             if h.mem.fetch16(h.pc) == 0x0073 and h.mem.fetch16(h.pc + 2) == 0x7020:        # mnret
@@ -111,10 +167,21 @@ class Machine(PacketMap):
             d = h.step()
             n += 1
             if d.insn == 0x10500073 and d.trap is None:
-                while not self.lines() & h.csr[0x304] and not self.bark and self.now < end: self.pass_time(max(1, min((self.at[0][0] - self.now) if self.at else 1000, 1000)))
+                while not self.lines(False) & h.csr[0x304] and not self.bark and self.now < end: self.pass_time(max(1, self.next_time(end) - self.now))
             self.pass_time(1)
             if d.trap == 1 or d.trap == 2: self.log.append((self.now, "trap", d.trap, d.pc))
         return n
+
+    def next_time(self, end):
+        """The next moment at which anything can change while the core sleeps."""
+        t = [end, self.time0 + (self.reg[TIMER + 0x4004] << 32 | self.reg[TIMER + 0x4000])]
+        if t[1] <= self.now: t.pop()
+        if self.at: t.append(self.at[0][0])
+        if self.reg[SYS + 0x10]: t.append(self.wd0 + self.reg[SYS + 0x10] + 1)
+        if self.reg[UART + 0xC] & 2: t.append(self.now + 100)
+        for o in self.slots.values():
+            if hasattr(o, "next_time"): t.append(o.next_time(end))
+        return min(t)
 
     # -- registers -------------------------------------------------------------------------------------------------------------------------------------------------
     def live_value(self):
@@ -141,7 +208,9 @@ class Machine(PacketMap):
         if w == SYS + 0x18: return self.hang << 1 | self.bark
         if w == SYS + 0x1C: return self.lines() >> 16 | (self.lines() >> 11 & 1) << 16 | (self.lines() >> 7 & 1) << 17 | (self.lines() >> 3 & 1) << 18
         for s in range(self.nstk):
-            if w == SYS + 0x44 + 16 * s: return self.pins[s] | self.seen_pins[s] << 16
+            if w == SYS + 0x44 + 16 * s:
+                self.pass_time(self.slow)
+                return self.pins[s] | self.seen_pins[s] << 16
         if w == UART: return (self.typed.pop(0) | 1 << 31 if low == 0 else self.typed[0]) if self.typed else 0
         if w == UART + 4: return int(bool(self.typed)) | int(self.uart_at - self.now < 15 * 100) << 1 | int(self.uart_at <= self.now) << 2
         if BUS <= w < BUS + (1 << 24):
@@ -150,7 +219,7 @@ class Machine(PacketMap):
                 self.pass_time(4096)
                 raise Fault()
             if s in self.slots:
-                self.pass_time(12)
+                self.pass_time(12 + self.slow)
                 return self.slots[s].read(w & 0xFFFFF)
             return 0
         if not self.pkt: return None
@@ -190,7 +259,7 @@ class Machine(PacketMap):
             if s in self.silent:
                 self.pass_time(4096)
                 raise Fault()
-            self.pass_time(12)
+            self.pass_time(12 + self.slow)
             if s in self.slots:
                 if n != 4: raise AssertionError(f"part of a word written to {a:08x}")
                 self.slots[s].write(w & 0xFFFFF, v)
@@ -199,6 +268,7 @@ class Machine(PacketMap):
             if w == PKT + 0xCC and self.events:
                 e = self.events.pop(0)
                 self.given_back.append((self.now, e[0] >> 4 & 15, e[0] >> 8 & 31, e[0] >> 13 & 1))
+                for h in self.on_back: h(e[0] >> 4 & 15, e[0] >> 8 & 31)
                 return
             if w == ERR: self.err &= ~v
             if w == WATCH: self.watch = v & 0x803FFFFF
@@ -210,6 +280,7 @@ class Machine(PacketMap):
 
     def restart(self):
         self.why |= 1
+        if self.fast: self.hart.s.stop = 1
         self.reset()
 
     def send(self, v):
@@ -226,9 +297,11 @@ class Machine(PacketMap):
             for x, y in targets(xm, ym):
                 k = (x, y, addr)
                 self.places[k] -= 1
-                if (x, y) not in self.stuck: self.later(self.r.randrange(*self.ack), lambda k=k: self.places.__setitem__(k, self.places[k] + 1))
+                if self.auto_place and (x, y) not in self.stuck: self.later(self.r.randrange(*self.ack), lambda k=k: self.places.__setitem__(k, self.places[k] + 1))
         super().send(v)
-        self.sent[-1] = (self.now, Pkt(kind, xm, ym, addr, self.tx[16] | self.tx[17] << 32, sum(t << 32 * i for i, t in enumerate(self.tx[:16])), far))
+        p = Pkt(kind, xm, ym, addr, self.tx[16] | self.tx[17] << 32, sum(t << 32 * i for i, t in enumerate(self.tx[:16])), far)
+        self.sent[-1] = (self.now, p)
+        for h in self.on_send: h(p)
 
     def event(self, words, addr=0):
         """An event has come in."""
@@ -260,7 +333,7 @@ def rom_tests(seed=1):
     os.environ.setdefault("WORK", "/tmp")
     from boot_image import FLAG, GO, SCRATCH, program
     r = random.Random(seed)
-    rom = hexwords(ROOT / "sw/ctl/out/rom.hex")
+    rom = hexwords(Path(os.environ.get("FW", ROOT / "sw/ctl/out")) / "rom.hex")
     n = 0
     for die in (0, 1):
         for way in (0, 1, 2, 3):

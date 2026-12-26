@@ -1,8 +1,9 @@
 """How fast the weights come through both dies, with the timing of the product: 128 planes, 2,000 ns for a page, experts of real size.
 
 The load, the engine and the measure are those of tb/engine/test_speed.py, which has a model with a fixed latency in the place of the link and the base die;
-its settings MODEL, EXPERTS, LAYERS, SKIP ... count here as well. The core dies are full from the start, every 16,384 words the same again: writing
-some ten thousand pages would take longer than reading them. Every word is compared on its way from the lanes to the tiles."""
+its settings MODEL, EXPERTS, LAYERS, SKIP ... count here as well. The core dies are full from the start, with a copy of the block tables as an orderly stop leaves
+it (run.py, full_flash), every 16,384 words the same again: writing some ten thousand pages would take longer than reading them. Every word is compared on its
+way from the lanes to the tiles."""
 import os
 
 import cocotb
@@ -10,7 +11,7 @@ import test_speed as eng
 from cocotb.triggers import Timer
 from cocotb.utils import get_sim_time
 
-from two import NCH, WORK, Two
+from two import NCH, STATUS, WORK, Two
 
 E = os.environ.get
 SKIP, LAYERS = eng.SKIP, eng.LAYERS
@@ -29,6 +30,8 @@ async def speed(dut):
         """test_speed.py begins with a reset of the engine and starts layers after it: in between both dies are switched on."""
         if values == {"rst_n": 1}:
             await t.cold_start()
+            how = [s >> 10 & 7 for s in await t.every(lambda c: t.rd(c, STATUS))]
+            assert how == [3] * NCH, f"the base die has not kept the contents of the core dies: {how}"
             t.turn("img_load")
             dut.f_tr.value = int(E("TR", 2000))
             await Timer(1, "us")

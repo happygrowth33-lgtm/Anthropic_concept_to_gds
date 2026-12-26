@@ -1,0 +1,4534 @@
+{
+ "limits": {
+  "outline": {
+   "limit": 0.432,
+   "unit": "um",
+   "what": "outline in a plan against the layout (one placement step)"
+  },
+  "place": {
+   "limit": 0.0045,
+   "unit": "um",
+   "what": "place of a block in a plan against the joined database: there the wires are straight pieces of metal"
+  },
+  "overlap": {
+   "limit": 0.001,
+   "unit": "um",
+   "what": "overlap of two blocks with their real outlines, or a block beyond the edge"
+  },
+  "pin": {
+   "limit": 0.1,
+   "unit": "um",
+   "what": "pin outside the window of the plan, or on another edge or layer"
+  },
+  "moved": {
+   "limit": 0,
+   "unit": "pins",
+   "what": "pins of a block that have moved by more than 0.0045 um or changed the layer since the level above was joined"
+  },
+  "joint": {
+   "limit": 0,
+   "unit": "wires",
+   "what": "wires between two neighbours of the strip whose pins do not stand on one track"
+  },
+  "area": {
+   "limit": 0.01,
+   "unit": "%",
+   "what": "width x height as read against the area that the run reports"
+  },
+  "reading": {
+   "limit": 0,
+   "unit": "",
+   "what": "a layout that was read is not the one that the state names, or its finished view (gds/views) has another outline or other pins"
+  },
+  "room": {
+   "limit": 1.0,
+   "unit": "x",
+   "what": "needed area (cells and memories / 0.65) against the place"
+  },
+  "number": {
+   "limit": 0,
+   "unit": "",
+   "what": "how often a block stands on a die against what the design needs"
+  },
+  "wires": {
+   "limit": 60.0,
+   "unit": "%",
+   "what": "tracks that the links of the mesh use on a layer over an attention tile"
+  },
+  "seam": {
+   "limit": 0,
+   "unit": "",
+   "what": "seams for repeaters of these links that the attention tile does not have"
+  },
+  "rule": {
+   "limit": 0.0,
+   "unit": "um",
+   "what": "distance that the kit's own rule check wants between long wires, beyond the distance that the plan gives them"
+  }
+ },
+ "blocks": [
+  {
+   "key": "ucie_adapter_wrap",
+   "module": "ucie_adapter_wrap",
+   "run": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
+   "what": "UCIe adapter: CRC, repeat, start of the link",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "compute": 32,
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 435.456,
+    "h": 86.4,
+    "mm2": 0.0376
+   },
+   "flow_file": null,
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    435.456,
+    86.4
+   ],
+   "layout": [
+    435.456,
+    86.4
+   ],
+   "mm2": 0.0376,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 47.3,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     77.2,
+     -376.9,
+     326.3
+    ],
+    "hold_ps": [
+     30.3,
+     47.3,
+     13.0
+    ],
+    "setup_pins_ps": [
+     342.8,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     18.5,
+     -376.9,
+     103.6
+    ],
+    "mhz": [
+     1084.0,
+     726.0,
+     1484.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "44 slow edges",
+    "9 of 4,476 outputs slow"
+   ],
+   "remarks": [
+    "npu_flash_end was joined with an older outline of ucie_adapter_wrap: 5,154 of 8,631 pins have moved since, up to 0.144 um"
+   ],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_link_dev",
+   "module": "hbf_link_dev",
+   "run": "hbf_link_dev_asap7_1000_RX_W168_cg_d19",
+   "what": "AXI over UCIe, side of the flash",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 627.264,
+    "h": 293.76,
+    "mm2": 0.1843
+   },
+   "flow_file": [
+    627.264,
+    293.76
+   ],
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    627.264,
+    293.76
+   ],
+   "layout": [
+    627.264,
+    293.76
+   ],
+   "mm2": 0.1843,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 18.0,
+   "stage": "global routing",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     30.5,
+     -310.5,
+     249.9
+    ],
+    "hold_ps": [
+     26.3,
+     58.7,
+     15.9
+    ],
+    "setup_pins_ps": [
+     205.4,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     30.5,
+     -310.5,
+     249.9
+    ],
+    "mhz": [
+     1031.0,
+     763.0,
+     1333.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_route",
+   "module": "hbf_route",
+   "run": "hbf_route_asap7_900_cg_hard",
+   "what": "sends what arrives to the read path, the write path or the registers",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 627.264,
+    "h": 45.36,
+    "mm2": 0.0285
+   },
+   "flow_file": null,
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    627.264,
+    45.36
+   ],
+   "layout": [
+    627.264,
+    45.36
+   ],
+   "mm2": 0.0285,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 37.9,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     131.5,
+     -301.1,
+     348.6
+    ],
+    "hold_ps": [
+     30.0,
+     42.8,
+     12.2
+    ],
+    "setup_pins_ps": [
+     167.9,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     131.5,
+     -301.1,
+     328.0
+    ],
+    "mhz": [
+     1151.0,
+     769.0,
+     1535.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_rd_core_c3",
+   "module": "hbf_rd_core",
+   "run": "hbf_rd_core_asap7_1000_cg_c3",
+   "what": "read path: ports, directories, decoders and 44 memories for the pages",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 430.272,
+    "h": 1900.8,
+    "mm2": 0.8179
+   },
+   "flow_file": [
+    430.272,
+    1900.8
+   ],
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    430.272,
+    1900.8
+   ],
+   "layout": [
+    430.272,
+    1900.8
+   ],
+   "mm2": 0.8179,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 93.3,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     32.5,
+     -411.2,
+     200.2
+    ],
+    "hold_ps": [
+     21.0,
+     -2.6,
+     15.1
+    ],
+    "setup_pins_ps": [
+     56.9,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     32.5,
+     -411.2,
+     200.2
+    ],
+    "mhz": [
+     1034.0,
+     709.0,
+     1250.0
+    ]
+   },
+   "misses_clock": [
+    "hold -3 ps"
+   ],
+   "violations": [
+    "7 slow edges"
+   ],
+   "remarks": [
+    "hbf_base_die_ch was joined with an older outline of hbf_rd_core: 4,246 of 6,827 pins have moved since, up to 0.384 um"
+   ],
+   "inside": {
+    "kinds": 3,
+    "accepted": 3,
+    "misses_clock": [],
+    "violations": []
+   },
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_wr_ctl",
+   "module": "hbf_wr_ctl",
+   "run": "hbf_wr_ctl_asap7_1000_cg_v2_e1",
+   "what": "write path, the host's half: commands, waiting pages, answers",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 190.08,
+    "h": 241.92,
+    "mm2": 0.046
+   },
+   "flow_file": [
+    190.08,
+    241.92
+   ],
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    190.08,
+    241.92
+   ],
+   "layout": [
+    190.08,
+    241.92
+   ],
+   "mm2": 0.046,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 59.9,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     141.1,
+     -260.9,
+     347.9
+    ],
+    "hold_ps": [
+     23.9,
+     47.4,
+     6.8
+    ],
+    "setup_pins_ps": [
+     224.9,
+     -46.4,
+     370.3
+    ],
+    "setup_all_ps": [
+     141.1,
+     -260.9,
+     347.9
+    ],
+    "mhz": [
+     1164.0,
+     793.0,
+     1533.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "1 slow edge"
+   ],
+   "remarks": [],
+   "inside": {
+    "kinds": 1,
+    "accepted": 1,
+    "misses_clock": [],
+    "violations": []
+   },
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_dat",
+   "module": "hbf_dat",
+   "run": "hbf_dat_asap7_1000_cg_v4",
+   "what": "write data, encoders and the arbiter at the flash dies",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 209.952,
+    "h": 803.52,
+    "mm2": 0.1687
+   },
+   "flow_file": [
+    209.952,
+    803.52
+   ],
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    209.952,
+    803.52
+   ],
+   "layout": [
+    209.952,
+    803.52
+   ],
+   "mm2": 0.1687,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 88.2,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     90.7,
+     -375.4,
+     190.6
+    ],
+    "hold_ps": [
+     44.3,
+     64.4,
+     4.0
+    ],
+    "setup_pins_ps": [
+     -1.6,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     48.4,
+     -375.4,
+     138.5
+    ],
+    "mhz": [
+     1100.0,
+     727.0,
+     1236.0
+    ]
+   },
+   "misses_clock": [
+    "set-up -2 ps at its pins"
+   ],
+   "violations": [
+    "415 slow edges",
+    "2 loads too large",
+    "no room for its wires"
+   ],
+   "remarks": [],
+   "fits": [
+    "open",
+    "no room for its wires"
+   ]
+  },
+  {
+   "key": "hbf_blk",
+   "module": "hbf_blk",
+   "run": "hbf_blk_asap7_1000_cg_v3",
+   "what": "tables of blocks: spares, wear, counters",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 146.88,
+    "h": 518.4,
+    "mm2": 0.0761
+   },
+   "flow_file": [
+    146.88,
+    518.4
+   ],
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    146.88,
+    518.4
+   ],
+   "layout": [
+    146.88,
+    518.4
+   ],
+   "mm2": 0.0761,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 77.3,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     85.7,
+     -354.2,
+     332.8
+    ],
+    "hold_ps": [
+     13.2,
+     26.3,
+     2.6
+    ],
+    "setup_pins_ps": [
+     100.4,
+     -204.7,
+     204.6
+    ],
+    "setup_all_ps": [
+     85.7,
+     -354.2,
+     204.6
+    ],
+    "mhz": [
+     1094.0,
+     738.0,
+     1499.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_mgt",
+   "module": "hbf_mgt",
+   "run": "hbf_mgt_asap7_900_cg_hard_e1",
+   "what": "registers, ADMIN commands, log, heat control",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 146.88,
+    "h": 95.04,
+    "mm2": 0.014
+   },
+   "flow_file": null,
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    146.88,
+    95.04
+   ],
+   "layout": [
+    146.88,
+    95.04
+   ],
+   "mm2": 0.014,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 45.4,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     169.6,
+     -257.3,
+     403.4
+    ],
+    "hold_ps": [
+     28.8,
+     49.4,
+     12.8
+    ],
+    "setup_pins_ps": [
+     211.7,
+     -48.4,
+     362.3
+    ],
+    "setup_all_ps": [
+     169.6,
+     -257.3,
+     362.3
+    ],
+    "mhz": [
+     1204.0,
+     795.0,
+     1676.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_boot",
+   "module": "hbf_boot",
+   "run": "hbf_boot_asap7_900_cg_hard",
+   "what": "start-up, saved tables, orderly stop",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "channel.json",
+    "w": 146.88,
+    "h": 164.16,
+    "mm2": 0.0241
+   },
+   "flow_file": null,
+   "used_in": "hbf_base_die_ch",
+   "used_size": [
+    146.88,
+    164.16
+   ],
+   "layout": [
+    146.88,
+    164.16
+   ],
+   "mm2": 0.0241,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 23.7,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     14.2,
+     -494.0,
+     284.2
+    ],
+    "hold_ps": [
+     29.7,
+     55.7,
+     8.0
+    ],
+    "setup_pins_ps": [
+     165.9,
+     -167.7,
+     349.6
+    ],
+    "setup_all_ps": [
+     14.2,
+     -494.0,
+     284.2
+    ],
+    "mhz": [
+     1014.0,
+     669.0,
+     1397.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [
+    "hbf_base_die_ch was joined with an older outline of hbf_boot: 208 of 397 pins have moved since, up to 0.096 um"
+   ],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_cmd",
+   "module": "hbf_cmd",
+   "run": "hbf_cmd_asap7_900_cg",
+   "what": "the only one that talks to the flash dies",
+   "group": "Base die, one channel (16 of them)",
+   "count": {},
+   "stands": "its cells stand inside hbf_dat",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    88.814,
+    88.814
+   ],
+   "mm2": 0.0079,
+   "difference": null,
+   "full_percent": 24.3,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     452.3,
+     157.9,
+     611.2
+    ],
+    "hold_ps": [
+     33.9,
+     54.7,
+     15.9
+    ],
+    "setup_pins_ps": [
+     276.9,
+     15.7,
+     400.5
+    ],
+    "setup_all_ps": [
+     276.9,
+     15.7,
+     400.5
+    ],
+    "mhz": [
+     1826.0,
+     1188.0,
+     2572.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "its cells stand inside hbf_dat"
+   ]
+  },
+  {
+   "key": "hbf_sbreg",
+   "module": "hbf_sbreg",
+   "run": "hbf_sbreg_asap7_900_cg",
+   "what": "registers of a channel through the sideband of the link",
+   "group": "Base die, one channel (16 of them)",
+   "count": {},
+   "stands": "its cells stand in the upper band of the channel",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    45.23,
+    45.23
+   ],
+   "mm2": 0.002,
+   "difference": null,
+   "full_percent": 46.3,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     385.0,
+     90.2,
+     552.5
+    ],
+    "hold_ps": [
+     44.0,
+     62.7,
+     29.1
+    ],
+    "setup_pins_ps": [
+     463.4,
+     294.2,
+     559.1
+    ],
+    "setup_all_ps": [
+     385.0,
+     90.2,
+     552.5
+    ],
+    "mhz": [
+     1626.0,
+     1099.0,
+     2234.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "its cells stand in the upper band of the channel"
+   ]
+  },
+  {
+   "key": "hbf_base_die_ch",
+   "module": "hbf_base_die_ch",
+   "run": "hbf_base_die_ch_asap7_1000_STAGES0_t5",
+   "what": "whole strip of one channel, blocks as macros (trial t5)",
+   "group": "Base die, one channel (16 of them)",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": {
+    "source": "die.json",
+    "w": 643.68,
+    "h": 2488.32,
+    "mm2": 1.6017
+   },
+   "flow_file": [
+    643.68,
+    2488.32
+   ],
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    643.68,
+    2488.32
+   ],
+   "mm2": 1.6017,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 87.7,
+   "stage": "clock tree",
+   "slack": null,
+   "misses_clock": [
+    "set-up -137 ps at its pins"
+   ],
+   "violations": [
+    "8 of 4,577 outputs slow",
+    "joined with older outlines of hbf_boot, hbf_rd_core"
+   ],
+   "remarks": [],
+   "inside": {
+    "kinds": 13,
+    "accepted": 8,
+    "misses_clock": [
+     "hbf_dat",
+     "hbf_rd_core_c3"
+    ],
+    "violations": [
+     "hbf_wr_ctl",
+     "ucie_adapter_wrap"
+    ]
+   },
+   "fits": [
+    "open",
+    "the wires of the processor join it"
+   ]
+  },
+  {
+   "key": "hbf_rd_port",
+   "module": "hbf_rd_port",
+   "run": "hbf_rd_port_asap7_900_PL_LG7XD3_cg_hard_p3",
+   "what": "one of four AXI read ports",
+   "group": "Base die, inside the read core and the data path",
+   "count": {
+    "base": 64
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "hbf_rd_core_c3",
+   "used_size": [
+    105.84,
+    86.4
+   ],
+   "layout": [
+    105.84,
+    86.4
+   ],
+   "mm2": 0.0091,
+   "difference": null,
+   "full_percent": 63.8,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     93.5,
+     -362.8,
+     328.7
+    ],
+    "hold_ps": [
+     25.3,
+     40.3,
+     14.0
+    ],
+    "setup_all_ps": [
+     15.9,
+     -362.8,
+     81.4
+    ],
+    "mhz": [
+     1103.0,
+     734.0,
+     1490.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_rd_dir",
+   "module": "hbf_rd_dir",
+   "run": "hbf_rd_dir_asap7_900_PL_LG7NP_Q0LAT_Q0_cg_hard_p3",
+   "what": "directory of a quarter of the planes",
+   "group": "Base die, inside the read core and the data path",
+   "count": {
+    "base": 64
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "hbf_rd_core_c3",
+   "used_size": [
+    86.4,
+    86.4
+   ],
+   "layout": [
+    86.4,
+    86.4
+   ],
+   "mm2": 0.0075,
+   "difference": null,
+   "full_percent": 47.1,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     168.5,
+     -260.4,
+     413.4
+    ],
+    "hold_ps": [
+     52.2,
+     77.3,
+     35.4
+    ],
+    "setup_pins_ps": [
+     218.7,
+     -50.8,
+     367.9
+    ],
+    "setup_all_ps": [
+     -109.0,
+     -349.8,
+     22.6
+    ],
+    "mhz": [
+     1203.0,
+     793.0,
+     1705.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_ecc_dec",
+   "module": "hbf_ecc_dec",
+   "run": "hbf_ecc_dec_asap7_900_TAG_W7_cg_hard_d2",
+   "what": "decoder, repairs 6 wrong cells in 576",
+   "group": "Base die, inside the read core and the data path",
+   "count": {
+    "base": 64
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "hbf_rd_core_c3",
+   "used_size": [
+    105.84,
+    237.6
+   ],
+   "layout": [
+    105.84,
+    237.6
+   ],
+   "mm2": 0.0251,
+   "difference": null,
+   "full_percent": 48.8,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     37.2,
+     -449.4,
+     296.2
+    ],
+    "hold_ps": [
+     23.9,
+     47.0,
+     7.1
+    ],
+    "setup_pins_ps": [
+     547.9,
+     444.9,
+     609.0
+    ],
+    "setup_all_ps": [
+     37.2,
+     -449.4,
+     296.2
+    ],
+    "mhz": [
+     1039.0,
+     690.0,
+     1421.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_wr_dir",
+   "module": "hbf_wr_dir",
+   "run": "hbf_wr_dir_asap7_900_cg_hard_v4",
+   "what": "pages that wait for their program",
+   "group": "Base die, inside the read core and the data path",
+   "count": {
+    "base": 16
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "hbf_wr_ctl",
+   "used_size": [
+    130.896,
+    70.2
+   ],
+   "layout": [
+    130.896,
+    70.2
+   ],
+   "mm2": 0.0092,
+   "difference": null,
+   "full_percent": 59.3,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     207.2,
+     -189.6,
+     415.0
+    ],
+    "hold_ps": [
+     25.1,
+     42.2,
+     13.1
+    ],
+    "setup_all_ps": [
+     72.8,
+     -210.7,
+     222.1
+    ],
+    "mhz": [
+     1261.0,
+     841.0,
+     1709.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [
+    "u_dir stands at 3.480, 10.800 in the joined database, the plan says 3.456, 10.800"
+   ],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_sync_all",
+   "module": "hbf_sync_all",
+   "run": "hbf_sync_all_asap7_900",
+   "what": "every kind of clock crossing once: a test piece, not a part of the die",
+   "group": "Base die, inside the read core and the data path",
+   "count": {},
+   "stands": "test piece, stands nowhere",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    21.655,
+    21.655
+   ],
+   "mm2": 0.0005,
+   "difference": null,
+   "full_percent": 36.8,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     694.2,
+     550.7,
+     776.5
+    ],
+    "hold_ps": [
+     46.9,
+     67.5,
+     32.0
+    ],
+    "setup_pins_ps": [
+     616.2,
+     512.8,
+     672.9
+    ],
+    "setup_all_ps": [
+     616.2,
+     512.8,
+     672.9
+    ],
+    "mhz": [
+     3270.0,
+     2226.0,
+     4475.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "test piece, stands nowhere"
+   ]
+  },
+  {
+   "key": "hbf_die_band0",
+   "module": "hbf_die_band",
+   "run": "hbf_die_band_asap7_1000_ODD0_hard_v2",
+   "what": "wires between PHY and strips, even channels",
+   "group": "Base die, level of the die",
+   "count": {
+    "base": 4
+   },
+   "stands": null,
+   "plan": {
+    "source": "die.json",
+    "w": 1296.0,
+    "h": 198.72,
+    "mm2": 0.2575
+   },
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    1296.0,
+    198.72
+   ],
+   "mm2": 0.2575,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 3.4,
+   "stage": "routed",
+   "slack": {
+    "wires": "finished wires",
+    "setup_pins_ps": [
+     -307.7,
+     -553.4,
+     -147.2
+    ],
+    "setup_all_ps": [
+     172.5,
+     46.6,
+     225.5
+    ]
+   },
+   "misses_clock": [
+    "set-up -308 ps at its pins"
+   ],
+   "violations": [
+    "3,191 of 9,093 outputs slow"
+   ],
+   "remarks": [],
+   "fits": [
+    "open",
+    "the wires of the processor join it"
+   ]
+  },
+  {
+   "key": "hbf_die_band1",
+   "module": "hbf_die_band",
+   "run": "hbf_die_band_asap7_1000_ODD1_hard",
+   "what": "wires between PHY and strips, odd channels",
+   "group": "Base die, level of the die",
+   "count": {
+    "base": 4
+   },
+   "stands": null,
+   "plan": {
+    "source": "die.json",
+    "w": 1296.0,
+    "h": 198.72,
+    "mm2": 0.2575
+   },
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    1296.0,
+    198.72
+   ],
+   "mm2": 0.2575,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 3.8,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_pins_ps": [
+     -589.5,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     10.5,
+     -227.0,
+     103.8
+    ]
+   },
+   "misses_clock": [
+    "set-up -590 ps at its pins"
+   ],
+   "violations": [
+    "4,742 of 9,093 outputs slow"
+   ],
+   "remarks": [],
+   "fits": [
+    "open",
+    "the wires of the processor join it"
+   ]
+  },
+  {
+   "key": "hbf_die_pins",
+   "module": "hbf_die_pins",
+   "run": "hbf_die_pins_asap7_1000_cg_hard_e1",
+   "what": "one step of the registers on the way to the vertical connections",
+   "group": "Base die, level of the die",
+   "count": {
+    "base": 128
+   },
+   "stands": null,
+   "plan": {
+    "source": "die.json",
+    "w": 321.84,
+    "h": 604.8,
+    "mm2": 0.1946
+   },
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    321.84,
+    604.8
+   ],
+   "mm2": 0.1946,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 2.7,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     2.5,
+     -150.2,
+     11.3
+    ],
+    "hold_ps": [
+     23.9,
+     48.6,
+     5.7
+    ],
+    "setup_all_ps": [
+     2.5,
+     -150.2,
+     11.3
+    ],
+    "mhz": [
+     3300.0,
+     2234.0,
+     4553.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "hbf_die_aon",
+   "module": "hbf_die_aon",
+   "run": "hbf_die_aon_asap7_5000_cg_hard_e1",
+   "what": "all that runs with the reference clock: resets, always-on registers",
+   "group": "Base die, level of the die",
+   "count": {
+    "base": 1
+   },
+   "stands": null,
+   "plan": {
+    "source": "die.json",
+    "w": 30.24,
+    "h": 198.72,
+    "mm2": 0.006
+   },
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    30.24,
+    198.72
+   ],
+   "mm2": 0.006,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 33.8,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     2154.4,
+     1974.7,
+     2249.1
+    ],
+    "hold_ps": [
+     23.8,
+     46.7,
+     7.1
+    ],
+    "setup_pins_ps": [
+     1325.6,
+     1228.7,
+     1377.5
+    ],
+    "setup_all_ps": [
+     1325.6,
+     1123.2,
+     1377.5
+    ],
+    "mhz": [
+     1147.0,
+     773.0,
+     1544.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "1 of 250 outputs slow"
+   ],
+   "remarks": [],
+   "fits": [
+    "open",
+    "the wires of the processor join it"
+   ]
+  },
+  {
+   "key": "hbf_base_die_fdi",
+   "module": "hbf_base_die_fdi",
+   "run": "hbf_base_die_fdi_asap7_900_cg",
+   "what": "keeps the link alive while the adapter is reset",
+   "group": "Base die, level of the die",
+   "count": {},
+   "stands": "its cells stand in the upper band of the channel, and in npu_link_host",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    9.41,
+    9.41
+   ],
+   "mm2": 0.0001,
+   "difference": null,
+   "full_percent": 16.8,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     757.5,
+     631.4,
+     827.1
+    ],
+    "hold_ps": [
+     66.2,
+     97.4,
+     45.7
+    ],
+    "setup_pins_ps": [
+     425.9,
+     343.5,
+     472.4
+    ],
+    "setup_all_ps": [
+     425.9,
+     343.5,
+     472.4
+    ],
+    "mhz": [
+     4123.0,
+     2713.0,
+     5783.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "its cells stand in the upper band of the channel, and in npu_link_host"
+   ]
+  },
+  {
+   "key": "npu_link_host",
+   "module": "npu_link_host",
+   "run": "npu_link_host_asap7_1000_cg",
+   "what": "AXI over UCIe, side of the NPU",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 627.264,
+    "h": 293.76,
+    "mm2": 0.1843
+   },
+   "flow_file": [
+    641.952,
+    138.24
+   ],
+   "used_in": "npu_flash_end",
+   "used_size": [
+    641.952,
+    138.24
+   ],
+   "layout": [
+    641.952,
+    138.24
+   ],
+   "mm2": 0.0887,
+   "difference": [
+    14.688,
+    -155.52
+   ],
+   "full_percent": 11.9,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     68.3,
+     -407.6,
+     324.8
+    ],
+    "hold_ps": [
+     30.0,
+     40.4,
+     14.6
+    ],
+    "setup_pins_ps": [
+     66.9,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     3.9,
+     -407.6,
+     129.4
+    ],
+    "mhz": [
+     1073.0,
+     710.0,
+     1481.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "282 slow edges"
+   ],
+   "remarks": [
+    "npu_link_host: 627.264 x 293.760 um in npu_die.json, 641.952 x 138.240 um in its layout (+14.7, -155.5).",
+    "u_link stands at 5.184, 7707.840 in the joined database, the plan says 5.184, 7707.792"
+   ],
+   "fits": [
+    "no",
+    "+14.7 and -155.5 um against the drawing"
+   ]
+  },
+  {
+   "key": "hbf_sbreg_host",
+   "module": "hbf_sbreg_host",
+   "run": "hbf_sbreg_host_asap7_900_cg",
+   "what": "registers over the sideband, side of the NPU",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {},
+   "stands": "its cells stand in the band below the adapter",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    42.649,
+    42.649
+   ],
+   "mm2": 0.0018,
+   "difference": null,
+   "full_percent": 44.7,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     238.1,
+     -149.8,
+     448.7
+    ],
+    "hold_ps": [
+     49.9,
+     73.9,
+     34.0
+    ],
+    "setup_pins_ps": [
+     464.7,
+     290.6,
+     561.9
+    ],
+    "setup_all_ps": [
+     238.1,
+     -149.8,
+     448.7
+    ],
+    "mhz": [
+     1313.0,
+     870.0,
+     1814.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "its cells stand in the band below the adapter"
+   ]
+  },
+  {
+   "key": "npu_rd_lane",
+   "module": "npu_rd_lane",
+   "run": "npu_rd_lane_asap7_1000_cg",
+   "what": "one of four read lanes with its page buffer of 256 KiB",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 128
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 158.976,
+    "h": 1021.248,
+    "mm2": 0.1624
+   },
+   "flow_file": [
+    158.976,
+    1021.248
+   ],
+   "used_in": "npu_flash_end",
+   "used_size": [
+    158.976,
+    1021.248
+   ],
+   "layout": [
+    158.976,
+    1021.248
+   ],
+   "mm2": 0.1624,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 85.6,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     -91.7,
+     -517.0,
+     97.2
+    ],
+    "hold_ps": [
+     25.5,
+     19.9,
+     -43.4
+    ],
+    "setup_pins_ps": [
+     -175.7,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -175.7,
+     -517.0,
+     -61.0
+    ],
+    "mhz": [
+     916.0,
+     659.0,
+     1108.0
+    ]
+   },
+   "misses_clock": [
+    "set-up -176 ps at its pins",
+    "hold -43 ps"
+   ],
+   "violations": [
+    "186 slow edges",
+    "1 load too large"
+   ],
+   "remarks": [
+    "u_rd.lane[1].u_lane stands at 168.576, 6685.248 in the joined database, the plan says 168.480, 6685.248",
+    "u_rd.lane[3].u_lane stands at 488.256, 6685.248 in the joined database, the plan says 488.160, 6685.248"
+   ],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "npu_flash_end",
+   "module": "npu_flash_end",
+   "run": "npu_flash_end_asap7_1000_cg",
+   "what": "flash end: adapter, link, registers, read lanes",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    649.728,
+    1346.544
+   ],
+   "used_in": "npu_channel",
+   "used_size": [
+    649.728,
+    1346.544
+   ],
+   "layout": [
+    649.728,
+    1346.544
+   ],
+   "mm2": 0.8749,
+   "difference": null,
+   "full_percent": 88.9,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     -695.4,
+     null,
+     null
+    ],
+    "hold_ps": [
+     -896.4,
+     null,
+     null
+    ],
+    "setup_pins_ps": [
+     -425.7,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -725.7,
+     null,
+     null
+    ],
+    "mhz": [
+     590.0,
+     null,
+     null
+    ]
+   },
+   "misses_clock": [
+    "set-up -695 ps",
+    "hold -896 ps"
+   ],
+   "violations": [
+    "joined with older outlines of ucie_adapter_wrap"
+   ],
+   "remarks": [],
+   "inside": {
+    "kinds": 3,
+    "accepted": 0,
+    "misses_clock": [
+     "npu_rd_lane"
+    ],
+    "violations": [
+     "npu_link_host",
+     "ucie_adapter_wrap"
+    ]
+   },
+   "fits": [
+    "open",
+    "the DMA changes its circuit"
+   ]
+  },
+  {
+   "key": "npu_hbm_end",
+   "module": "npu_hbm_end",
+   "run": "npu_hbm_end_asap7_1000_cg",
+   "what": "end of the wires at the HBM port",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    243.648,
+    64.8
+   ],
+   "used_in": "npu_strip",
+   "used_size": [
+    243.648,
+    64.8
+   ],
+   "layout": [
+    243.648,
+    64.8
+   ],
+   "mm2": 0.0158,
+   "difference": null,
+   "full_percent": 41.1,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     298.9,
+     -71.3,
+     498.8
+    ],
+    "hold_ps": [
+     37.5,
+     77.6,
+     26.5
+    ],
+    "setup_pins_ps": [
+     317.7,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     106.8,
+     -71.3,
+     148.7
+    ],
+    "mhz": [
+     1426.0,
+     933.0,
+     1995.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "no room for its wires"
+   ],
+   "remarks": [],
+   "fits": [
+    "open",
+    "no room for its wires"
+   ]
+  },
+  {
+   "key": "weight_stage_ctl",
+   "module": "weight_stage_ctl",
+   "run": "weight_stage_ctl_asap7_900_cg_hard",
+   "what": "control of the ring in HBM",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "npu_mid_core",
+   "used_size": [
+    194.4,
+    99.36
+   ],
+   "layout": [
+    194.4,
+    99.36
+   ],
+   "mm2": 0.0193,
+   "difference": null,
+   "full_percent": 58.5,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     100.8,
+     -351.1,
+     351.4
+    ],
+    "hold_ps": [
+     27.8,
+     44.2,
+     14.8
+    ],
+    "setup_pins_ps": [
+     -9.2,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -9.2,
+     -421.4,
+     222.5
+    ],
+    "mhz": [
+     1112.0,
+     740.0,
+     1542.0
+    ]
+   },
+   "misses_clock": [
+    "set-up -9 ps at its pins"
+   ],
+   "violations": [
+    "25 slow edges"
+   ],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "npu_mid_core",
+   "module": "npu_mid_core",
+   "run": "npu_mid_core_asap7_1000_cg",
+   "what": "middle of the strip, between its two FP4 tiles",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 641.952,
+    "h": 134.784,
+    "mm2": 0.0865
+   },
+   "flow_file": [
+    641.952,
+    134.784
+   ],
+   "used_in": "npu_strip",
+   "used_size": [
+    641.952,
+    134.784
+   ],
+   "layout": [
+    641.952,
+    134.784
+   ],
+   "mm2": 0.0865,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 59.8,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     -34.7,
+     null,
+     null
+    ],
+    "hold_ps": [
+     29.8,
+     null,
+     null
+    ],
+    "setup_pins_ps": [
+     -11.5,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -143.7,
+     null,
+     null
+    ],
+    "mhz": [
+     967.0,
+     null,
+     null
+    ]
+   },
+   "misses_clock": [
+    "set-up -35 ps"
+   ],
+   "violations": [
+    "288 slow edges",
+    "1 load too large"
+   ],
+   "remarks": [
+    "npu_strip was joined with an older outline of npu_mid_core: 412 of 10,897 pins have moved since, up to 0.384 um"
+   ],
+   "inside": {
+    "kinds": 2,
+    "accepted": 1,
+    "misses_clock": [
+     "weight_stage_ctl"
+    ],
+    "violations": []
+   },
+   "fits": [
+    "open",
+    "the DMA changes its circuit"
+   ]
+  },
+  {
+   "key": "npu_disp",
+   "module": "npu_disp",
+   "run": "npu_disp_asap7_1000_cg_e1",
+   "what": "dispatcher and the lists of the layers, one per stack",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 2
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    276.48,
+    165.888
+   ],
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    276.48,
+    165.888
+   ],
+   "mm2": 0.0459,
+   "difference": null,
+   "full_percent": 79.0,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     122.0,
+     -283.8,
+     352.0
+    ],
+    "hold_ps": [
+     20.9,
+     34.8,
+     10.2
+    ],
+    "setup_pins_ps": [
+     326.8,
+     126.0,
+     432.9
+    ],
+    "setup_all_ps": [
+     122.0,
+     -283.8,
+     352.0
+    ],
+    "mhz": [
+     1139.0,
+     779.0,
+     1543.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "npu_edge_a",
+   "module": "npu_edge_a",
+   "run": "npu_edge_a_asap7_1000_cg",
+   "what": "memories and wires at the weight edge of tile A",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 641.952,
+    "h": 139.968,
+    "mm2": 0.0899
+   },
+   "flow_file": [
+    641.952,
+    139.968
+   ],
+   "used_in": "npu_strip",
+   "used_size": [
+    641.952,
+    139.968
+   ],
+   "layout": [
+    641.952,
+    139.968
+   ],
+   "mm2": 0.0899,
+   "difference": [
+    0.0,
+    -0.0
+   ],
+   "full_percent": 24.5,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     323.7,
+     7.8,
+     506.7
+    ],
+    "hold_ps": [
+     32.0,
+     83.7,
+     17.0
+    ],
+    "setup_pins_ps": [
+     195.0,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -105.0,
+     -282.9,
+     -5.7
+    ],
+    "mhz": [
+     1479.0,
+     1008.0,
+     2027.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "probably no room for its wires"
+   ],
+   "remarks": [
+    "npu_strip was joined with an older outline of npu_edge_a: 889 of 13,119 pins have moved since, up to 0.096 um"
+   ],
+   "fits": [
+    "open",
+    "probably no room for its wires"
+   ]
+  },
+  {
+   "key": "npu_edge_b",
+   "module": "npu_edge_b",
+   "run": "npu_edge_b_asap7_1000_cg",
+   "what": "memories and wires at the weight edge of tile B",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 641.952,
+    "h": 228.96,
+    "mm2": 0.147
+   },
+   "flow_file": [
+    641.952,
+    228.96
+   ],
+   "used_in": "npu_strip",
+   "used_size": [
+    641.952,
+    228.96
+   ],
+   "layout": [
+    641.952,
+    228.96
+   ],
+   "mm2": 0.147,
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "full_percent": 61.8,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     83.6,
+     -312.2,
+     311.7
+    ],
+    "hold_ps": [
+     28.9,
+     42.0,
+     6.3
+    ],
+    "setup_pins_ps": [
+     40.5,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -459.5,
+     -767.7,
+     -278.5
+    ],
+    "mhz": [
+     1091.0,
+     762.0,
+     1453.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "35 slow edges",
+    "2 loads too large",
+    "no room for its wires"
+   ],
+   "remarks": [],
+   "inside": {
+    "kinds": 1,
+    "accepted": 1,
+    "misses_clock": [],
+    "violations": []
+   },
+   "fits": [
+    "open",
+    "no room for its wires"
+   ]
+  },
+  {
+   "key": "npu_act_seg",
+   "module": "npu_act_seg",
+   "run": "npu_act_seg_asap7_1000_cg",
+   "what": "activations of eight rows, and a step of the wires along the strip",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 256
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 243.648,
+    "h": 743.04,
+    "mm2": 0.181
+   },
+   "flow_file": [
+    243.648,
+    743.04
+   ],
+   "used_in": "npu_strip",
+   "used_size": [
+    243.648,
+    743.04
+   ],
+   "layout": [
+    243.648,
+    743.04
+   ],
+   "mm2": 0.181,
+   "difference": [
+    0.0,
+    -0.0
+   ],
+   "full_percent": 86.6,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     390.4,
+     126.0,
+     533.4
+    ],
+    "hold_ps": [
+     32.7,
+     96.5,
+     11.3
+    ],
+    "setup_pins_ps": [
+     137.1,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     13.4,
+     -200.7,
+     91.3
+    ],
+    "mhz": [
+     1640.0,
+     1144.0,
+     2143.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "17 slow edges",
+    "no room for its wires"
+   ],
+   "remarks": [],
+   "fits": [
+    "open",
+    "no room for its wires"
+   ]
+  },
+  {
+   "key": "npu_spine",
+   "module": "npu_spine",
+   "run": "npu_spine_asap7_1000_cg",
+   "what": "clock and reset from the middle of the strip to every block",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "npu_strip",
+   "used_size": [
+    5.184,
+    6594.96
+   ],
+   "layout": [
+    5.184,
+    6594.96
+   ],
+   "mm2": 0.0342,
+   "difference": null,
+   "full_percent": 0.2,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     909.5,
+     856.2,
+     935.6
+    ],
+    "hold_ps": [
+     54.2,
+     79.2,
+     36.2
+    ],
+    "setup_pins_ps": [
+     1264.9,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     909.5,
+     832.0,
+     935.6
+    ],
+    "mhz": [
+     11052.0,
+     6955.0,
+     15534.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [
+    "npu_strip was joined with an older outline of npu_spine: 42 of 46 pins have moved since, up to 0.120 um"
+   ],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "npu_strip",
+   "module": "npu_strip",
+   "run": "npu_strip_asap7_1000_cg",
+   "what": "whole strip of one flash channel, blocks as macros",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "npu_channel",
+   "used_size": [
+    649.728,
+    6596.256
+   ],
+   "layout": [
+    649.728,
+    6596.256
+   ],
+   "mm2": 4.2858,
+   "difference": null,
+   "full_percent": 98.5,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_pins_ps": [
+     3755.7,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     3755.7,
+     null,
+     null
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "joined with older outlines of mac_tile_fp4_core, npu_edge_a, npu_mid_core, npu_spine",
+    "13,105 of 66,004 wires between its blocks no longer meet"
+   ],
+   "remarks": [
+    "680 of 680 wires between tile[0].seg[0].u_act and tile[0].u_mac cannot be straight, pins up to 0.048 um beside each other",
+    "889 of 4,785 wires between tile[0].seg[0].u_act and u_a cannot be straight, pins up to 0.096 um beside each other",
+    "104 of 680 wires between tile[0].seg[1].u_act and tile[0].u_mac cannot be straight, pins up to 0.048 um beside each other",
+    "680 of 680 wires between tile[0].seg[2].u_act and tile[0].u_mac cannot be straight, pins up to 0.144 um beside each other",
+    "680 of 680 wires between tile[0].seg[3].u_act and tile[0].u_mac cannot be straight, pins up to 0.096 um beside each other",
+    "3,744 of 3,918 wires between tile[0].u_mac and u_a cannot be straight, pins up to 0.432 um beside each other",
+    "680 of 680 wires between tile[1].seg[0].u_act and tile[1].u_mac cannot be straight, pins up to 0.048 um beside each other",
+    "104 of 680 wires between tile[1].seg[1].u_act and tile[1].u_mac cannot be straight, pins up to 0.048 um beside each other",
+    "680 of 680 wires between tile[1].seg[2].u_act and tile[1].u_mac cannot be straight, pins up to 0.144 um beside each other",
+    "680 of 680 wires between tile[1].seg[3].u_act and tile[1].u_mac cannot be straight, pins up to 0.096 um beside each other",
+    "3,744 of 3,918 wires between tile[1].u_mac and u_b cannot be straight, pins up to 0.432 um beside each other",
+    "412 of 4,361 wires between u_a and u_mid cannot be straight, pins up to 0.384 um beside each other"
+   ],
+   "inside": {
+    "kinds": 11,
+    "accepted": 2,
+    "misses_clock": [
+     "mac_tile_fp4_core",
+     "npu_mid_core",
+     "weight_stage_ctl"
+    ],
+    "violations": [
+     "npu_act_seg",
+     "npu_edge_a",
+     "npu_edge_b",
+     "npu_hbm_end"
+    ]
+   },
+   "fits": [
+    "open",
+    "the DMA changes its circuit"
+   ]
+  },
+  {
+   "key": "npu_channel",
+   "module": "npu_channel",
+   "run": "npu_channel_asap7_1000_cg",
+   "what": "one complete flash channel: npu_strip and npu_flash_end",
+   "group": "NPU, one flash channel (64 of them)",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 642.0,
+    "h": 8152.7,
+    "mm2": 5.234
+   },
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    649.728,
+    7945.392
+   ],
+   "mm2": 5.1623,
+   "difference": [
+    7.728,
+    -207.308
+   ],
+   "full_percent": 100.0,
+   "stage": "drawn",
+   "slack": null,
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [
+    "npu_channel: 642.000 x 8,152.700 um in npu_die.json, 649.728 x 7,945.392 um in its layout (+7.7, -207.3)."
+   ],
+   "inside": {
+    "kinds": 16,
+    "accepted": 2,
+    "misses_clock": [
+     "mac_tile_fp4_core",
+     "npu_flash_end",
+     "npu_mid_core",
+     "npu_rd_lane",
+     "weight_stage_ctl"
+    ],
+    "violations": [
+     "npu_act_seg",
+     "npu_edge_a",
+     "npu_edge_b",
+     "npu_hbm_end",
+     "npu_link_host",
+     "npu_strip",
+     "ucie_adapter_wrap"
+    ]
+   },
+   "fits": [
+    "no",
+    "+7.7 and -207.3 um against the drawing"
+   ]
+  },
+  {
+   "key": "pe_row_fp4",
+   "module": "pe_row_fp4",
+   "run": "pe_row_fp4_asap7_800_cg_hard_v2",
+   "what": "one row: a weight times 32 tokens",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {
+    "compute": 8192
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    92.016,
+    91.8
+   ],
+   "mm2": 0.0084,
+   "difference": null,
+   "full_percent": 50.4,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     200.1,
+     -211.5,
+     414.9
+    ],
+    "hold_ps": [
+     27.5,
+     42.6,
+     17.3
+    ],
+    "setup_pins_ps": [
+     347.2,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     60.7,
+     -211.5,
+     80.7
+    ],
+    "mhz": [
+     1250.0,
+     825.0,
+     1709.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "116 slow edges",
+    "1 load too large"
+   ],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "pe_group_fp4",
+   "module": "pe_group_fp4",
+   "run": "pe_group_fp4_asap7_1000_v2",
+   "what": "32 rows with their wires",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {
+    "compute": 256
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    389.232,
+    743.04
+   ],
+   "used_in": "mac_tile_fp4_core",
+   "used_size": [
+    389.232,
+    743.04
+   ],
+   "layout": [
+    389.232,
+    743.04
+   ],
+   "mm2": 0.2892,
+   "difference": null,
+   "full_percent": null,
+   "stage": "none",
+   "slack": null,
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "open",
+    "trial only"
+   ]
+  },
+  {
+   "key": "mac_tile_fp4_core",
+   "module": "mac_tile_fp4_core",
+   "run": "mac_tile_fp4_core_asap7_1000_ROWS32XA_W12",
+   "what": "tile: four lanes of 32 rows",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {
+    "compute": 64
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 398.736,
+    "h": 3009.312,
+    "mm2": 1.1999
+   },
+   "flow_file": [
+    398.736,
+    3011.472
+   ],
+   "used_in": "npu_strip",
+   "used_size": [
+    398.736,
+    3011.472
+   ],
+   "layout": [
+    398.736,
+    3011.472
+   ],
+   "mm2": 1.2008,
+   "difference": [
+    0.0,
+    2.16
+   ],
+   "full_percent": 96.7,
+   "stage": "clock tree",
+   "slack": null,
+   "misses_clock": [
+    "set-up -360 ps at its pins"
+   ],
+   "violations": [],
+   "remarks": [
+    "mac_tile_fp4_core: 398.736 x 3,009.312 um in npu_die.json, 398.736 x 3,011.472 um in its layout (+0.0, +2.2).",
+    "npu_strip was joined with an older outline of mac_tile_fp4_core: 5,965 of 6,701 pins have moved since, up to 0.624 um, 416 are on another layer"
+   ],
+   "inside": {
+    "kinds": 1,
+    "accepted": 0,
+    "misses_clock": [],
+    "violations": []
+   },
+   "fits": [
+    "no",
+    "+0.0 and +2.2 um against the drawing"
+   ]
+  },
+  {
+   "key": "swiglu_lane",
+   "module": "swiglu_lane",
+   "run": "swiglu_lane_asap7_900_cg_hard",
+   "what": "SwiGLU and conversion, one lane",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {
+    "compute": 128
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "npu_mid_core",
+   "used_size": [
+    93.312,
+    60.48
+   ],
+   "layout": [
+    93.312,
+    60.48
+   ],
+   "mm2": 0.0056,
+   "difference": null,
+   "full_percent": 50.5,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     110.2,
+     -336.6,
+     350.8
+    ],
+    "hold_ps": [
+     22.9,
+     40.0,
+     10.7
+    ],
+    "setup_pins_ps": [
+     553.8,
+     437.1,
+     620.2
+    ],
+    "setup_all_ps": [
+     110.2,
+     -336.6,
+     350.8
+    ],
+    "mhz": [
+     1124.0,
+     748.0,
+     1540.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "eng_reduce",
+   "module": "eng_reduce",
+   "run": "eng_reduce_asap7_900_cg_hard",
+   "what": "sum over the experts of a token",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "npu_edge_b",
+   "used_size": [
+    94.608,
+    94.608
+   ],
+   "layout": [
+    94.608,
+    94.608
+   ],
+   "mm2": 0.009,
+   "difference": null,
+   "full_percent": 52.3,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     199.6,
+     -204.3,
+     421.8
+    ],
+    "hold_ps": [
+     19.6,
+     34.2,
+     8.2
+    ],
+    "setup_pins_ps": [
+     313.7,
+     67.6,
+     446.7
+    ],
+    "setup_all_ps": [
+     199.6,
+     -204.3,
+     421.8
+    ],
+    "mhz": [
+     1249.0,
+     830.0,
+     1729.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "router_top4",
+   "module": "router_top4",
+   "run": "router_top4_asap7_900_cg_hard",
+   "what": "which four experts a token goes to, with what weight",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {},
+   "stands": "in the vector tiles, inside router_unit in the present form",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    98.928,
+    98.28
+   ],
+   "mm2": 0.0097,
+   "difference": null,
+   "full_percent": 55.3,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     107.7,
+     -340.9,
+     347.3
+    ],
+    "hold_ps": [
+     19.1,
+     31.8,
+     7.5
+    ],
+    "setup_pins_ps": [
+     480.7,
+     316.2,
+     567.3
+    ],
+    "setup_all_ps": [
+     107.7,
+     -340.9,
+     347.3
+    ],
+    "mhz": [
+     1121.0,
+     746.0,
+     1532.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "in the vector tiles, inside router_unit in the present form"
+   ]
+  },
+  {
+   "key": "block_topk",
+   "module": "block_topk",
+   "run": "block_topk_asap7_900_cg_hard",
+   "what": "best blocks of a query token for the attention",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {},
+   "stands": "no place: the lists of the attention tile take its job (soc.md, section 9)",
+   "plan": null,
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    132.624,
+    132.3
+   ],
+   "mm2": 0.0175,
+   "difference": null,
+   "full_percent": 55.9,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     156.7,
+     -276.6,
+     382.1
+    ],
+    "hold_ps": [
+     22.1,
+     36.2,
+     6.9
+    ],
+    "setup_pins_ps": [
+     82.1,
+     -275.5,
+     278.7
+    ],
+    "setup_all_ps": [
+     82.1,
+     -276.6,
+     278.7
+    ],
+    "mhz": [
+     1186.0,
+     783.0,
+     1618.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "-",
+    "no place: the lists of the attention tile take its job (soc.md, section 9)"
+   ]
+  },
+  {
+   "key": "norm_rope_unit",
+   "module": "norm_rope_unit",
+   "run": "norm_rope_unit_asap7_1000_cg",
+   "what": "norm and position code with its memories",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {},
+   "stands": "three in every vector tile, none of which has a layout: 24",
+   "plan": null,
+   "flow_file": [
+    285.12,
+    238.464
+   ],
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    285.12,
+    238.464
+   ],
+   "mm2": 0.068,
+   "difference": null,
+   "full_percent": 81.0,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     2.6,
+     -520.2,
+     286.8
+    ],
+    "hold_ps": [
+     10.8,
+     21.9,
+     0.4
+    ],
+    "setup_pins_ps": [
+     315.8,
+     72.4,
+     440.1
+    ],
+    "setup_all_ps": [
+     2.6,
+     -520.2,
+     286.8
+    ],
+    "mhz": [
+     1003.0,
+     658.0,
+     1402.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "1 slow edge"
+   ],
+   "remarks": [],
+   "fits": [
+    "-",
+    "three in every vector tile, none of which has a layout: 24"
+   ]
+  },
+  {
+   "key": "hbm_ctrl_ram",
+   "module": "hbm_ctrl_ram",
+   "run": "hbm_ctrl_ram_asap7_1000_cg",
+   "what": "HBM4 channel controller with its 96 RAM macros",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {
+    "compute": 32
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    345.6,
+    561.6
+   ],
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    345.6,
+    561.6
+   ],
+   "mm2": 0.1941,
+   "difference": null,
+   "full_percent": 32.2,
+   "stage": "clock tree",
+   "slack": null,
+   "misses_clock": [],
+   "violations": [
+    "4 slow edges"
+   ],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "router_unit",
+   "module": "router_unit",
+   "run": "router_unit_asap7_1000_cg",
+   "what": "router_top4 and expert_lists with five RAM macros",
+   "group": "NPU, FP4 tile and helpers",
+   "count": {},
+   "stands": "in the vector tiles, none of which has a layout: 8",
+   "plan": null,
+   "flow_file": [
+    248.832,
+    228.096
+   ],
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    248.832,
+    228.096
+   ],
+   "mm2": 0.0568,
+   "difference": null,
+   "full_percent": 41.9,
+   "stage": "clock tree",
+   "slack": null,
+   "misses_clock": [],
+   "violations": [
+    "5 slow edges"
+   ],
+   "remarks": [],
+   "fits": [
+    "-",
+    "in the vector tiles, none of which has a layout: 8"
+   ]
+  },
+  {
+   "key": "fp8_row_core",
+   "module": "fp8_row_core",
+   "run": "fp8_row_core_asap7_900_cg_hard",
+   "what": "one FP8 row",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 8192
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "attn_group",
+   "used_size": [
+    90.72,
+    63.504
+   ],
+   "layout": [
+    90.72,
+    63.504
+   ],
+   "mm2": 0.0058,
+   "difference": null,
+   "full_percent": 58.9,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     82.4,
+     -388.0,
+     336.7
+    ],
+    "hold_ps": [
+     35.2,
+     54.5,
+     22.2
+    ],
+    "setup_pins_ps": [
+     514.7,
+     366.1,
+     588.0
+    ],
+    "setup_all_ps": [
+     82.4,
+     -388.0,
+     336.7
+    ],
+    "mhz": [
+     1090.0,
+     720.0,
+     1508.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "attn_group",
+   "module": "attn_group",
+   "run": "attn_group_asap7_1000_cg",
+   "what": "eight FP8 rows with their memories",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 1024
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    192.672,
+    554.688
+   ],
+   "used_in": "attn_tile",
+   "used_size": [
+    192.672,
+    554.688
+   ],
+   "layout": [
+    192.672,
+    554.688
+   ],
+   "mm2": 0.1069,
+   "difference": null,
+   "full_percent": 84.6,
+   "stage": "clock tree",
+   "slack": {
+    "wires": "wires estimated, before the routing",
+    "setup_ps": [
+     12.9,
+     -471.9,
+     230.8
+    ],
+    "hold_ps": [
+     29.5,
+     44.4,
+     0.3
+    ],
+    "setup_pins_ps": [
+     329.8,
+     null,
+     null
+    ],
+    "setup_all_ps": [
+     -120.2,
+     -471.9,
+     -50.9
+    ],
+    "mhz": [
+     1013.0,
+     679.0,
+     1300.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [
+    "13 slow edges"
+   ],
+   "remarks": [],
+   "inside": {
+    "kinds": 1,
+    "accepted": 1,
+    "misses_clock": [],
+    "violations": []
+   },
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "attn_head",
+   "module": "attn_head",
+   "run": "attn_head_asap7_1000_cg",
+   "what": "sequencer, key/value buffer, dividers of the tile",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 64
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": [
+    285.12,
+    174.96
+   ],
+   "used_in": "attn_tile",
+   "used_size": [
+    285.12,
+    174.96
+   ],
+   "layout": [
+    285.12,
+    174.96
+   ],
+   "mm2": 0.0499,
+   "difference": null,
+   "full_percent": 57.0,
+   "stage": "accepted",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     39.0,
+     -429.5,
+     273.1
+    ],
+    "hold_ps": [
+     24.0,
+     38.5,
+     8.9
+    ],
+    "setup_pins_ps": [
+     232.9,
+     -56.7,
+     393.1
+    ],
+    "setup_all_ps": [
+     39.0,
+     -429.5,
+     114.9
+    ],
+    "mhz": [
+     1041.0,
+     700.0,
+     1376.0
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "attn_turn",
+   "module": "attn_turn",
+   "run": "attn_turn_asap7_1000_cg",
+   "what": "turns the buses from one column to the next",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 512
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "attn_tile",
+   "used_size": [
+    391.392,
+    70.848
+   ],
+   "layout": [
+    391.392,
+    70.848
+   ],
+   "mm2": 0.0277,
+   "difference": null,
+   "full_percent": 5.0,
+   "stage": "routed",
+   "slack": {
+    "wires": "finished wires",
+    "setup_pins_ps": [
+     11.7,
+     -39.7,
+     51.2
+    ],
+    "setup_all_ps": [
+     11.7,
+     -39.7,
+     51.2
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "attn_trunk",
+   "module": "attn_trunk",
+   "run": "attn_trunk_asap7_1000_cg",
+   "what": "clock, reset and results along the upper edge",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 64
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "attn_tile",
+   "used_size": [
+    1880.928,
+    8.64
+   ],
+   "layout": [
+    1880.928,
+    8.64
+   ],
+   "mm2": 0.0163,
+   "difference": null,
+   "full_percent": 1.2,
+   "stage": "routed",
+   "slack": {
+    "wires": "finished wires",
+    "setup_ps": [
+     543.0,
+     413.5,
+     613.6
+    ],
+    "hold_ps": [
+     55.0,
+     83.3,
+     37.4
+    ],
+    "setup_pins_ps": [
+     -173.6,
+     -460.2,
+     -13.3
+    ],
+    "setup_all_ps": [
+     -363.6,
+     -650.2,
+     -203.3
+    ],
+    "mhz": [
+     2188.0,
+     1705.0,
+     2588.0
+    ]
+   },
+   "misses_clock": [
+    "set-up -174 ps at its pins"
+   ],
+   "violations": [
+    "3 slow edges"
+   ],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "attn_spine",
+   "module": "attn_spine",
+   "run": "attn_spine_asap7_1000_cg",
+   "what": "clock and reset for two groups",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 512
+   },
+   "stands": null,
+   "plan": null,
+   "flow_file": null,
+   "used_in": "attn_tile",
+   "used_size": [
+    5.184,
+    1111.104
+   ],
+   "layout": [
+    5.184,
+    1111.104
+   ],
+   "mm2": 0.0058,
+   "difference": null,
+   "full_percent": 0.1,
+   "stage": "routed",
+   "slack": {
+    "wires": "finished wires",
+    "setup_pins_ps": [
+     3216.6,
+     3123.4,
+     3279.8
+    ],
+    "setup_all_ps": [
+     3216.6,
+     3123.4,
+     3279.8
+    ]
+   },
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [],
+   "fits": [
+    "yes",
+    ""
+   ]
+  },
+  {
+   "key": "attn_tile",
+   "module": "attn_tile",
+   "run": "attn_tile_asap7_1000_cg",
+   "what": "whole FP8 attention tile (128 rows), blocks as macros",
+   "group": "NPU, attention tile",
+   "count": {
+    "compute": 64
+   },
+   "stands": null,
+   "plan": {
+    "source": "npu_die.json",
+    "w": 2130.0,
+    "h": 1250.0,
+    "mm2": 2.6625
+   },
+   "flow_file": null,
+   "used_in": null,
+   "used_size": null,
+   "layout": [
+    1880.928,
+    1266.624
+   ],
+   "mm2": 2.3824,
+   "difference": [
+    -249.072,
+    16.624
+   ],
+   "full_percent": 85.8,
+   "stage": "drawn",
+   "slack": null,
+   "misses_clock": [],
+   "violations": [],
+   "remarks": [
+    "attn_tile: 2,130.000 x 1,250.000 um in npu_die.json, 1,880.928 x 1,266.624 um in its layout (-249.1, +16.6).",
+    "attn_tile has 0 of the 4 seams of 3 um upright that the repeaters of the mesh's links need between its blocks",
+    "attn_tile has 0 of the 2 seams of 2 um across that the repeaters of the mesh's links need between its blocks"
+   ],
+   "inside": {
+    "kinds": 6,
+    "accepted": 2,
+    "misses_clock": [
+     "attn_trunk"
+    ],
+    "violations": [
+     "attn_group"
+    ]
+   },
+   "fits": [
+    "no",
+    "-249.1 and +16.6 um against the drawing"
+   ]
+  }
+ ],
+ "new": [
+  {
+   "id": "dma",
+   "die": "compute",
+   "name": "DMA with channel memory",
+   "part": "one below every strip, at its HBM ports",
+   "count": 32,
+   "cells_mm2": 0.0201,
+   "source": "33 memories with 20.8 KiB 0.0124 mm2 (sizes of flow/ram_macro.py); cells 0.0077 mm2 as planned in soc.md, section 16, their synthesis is still to come",
+   "needs_mm2": 0.0309,
+   "place_mm2": 0.039,
+   "full_percent": 51.6,
+   "kb": null
+  },
+  {
+   "id": "tile_net",
+   "die": "compute",
+   "name": "Mesh router, engine port, general mode, scan and lists of an attention tile",
+   "part": "inside the place of every attention tile: right of the layout and below its head",
+   "count": 64,
+   "cells_mm2": 0.3108,
+   "source": "data plane of the mesh after synthesis: 0.0688 mm2 (planned: 0.177); the rest as in soc.md, section 16: second plane 0.044, engine port 0.076, general mode 0.051, scan 0.038, lists 0.033",
+   "needs_mm2": 0.4782,
+   "place_mm2": 0.6536,
+   "full_percent": 47.6,
+   "kb": null
+  },
+  {
+   "id": "far_port",
+   "die": "compute",
+   "name": "Memory port, far HBM stack",
+   "part": "mesh node, controller and end of the ring link",
+   "count": 16,
+   "cells_mm2": 0.383,
+   "source": "soc.md, section 16: node 0.180, end 0.203 mm2 with the controller",
+   "needs_mm2": 0.5892,
+   "place_mm2": 3.57,
+   "full_percent": 10.7,
+   "kb": null
+  },
+  {
+   "id": "near_end",
+   "die": "compute",
+   "name": "Near end at the near HBM stack",
+   "part": "controller, ends of ring link and near link",
+   "count": 16,
+   "cells_mm2": 0.203,
+   "source": "soc.md, section 16",
+   "needs_mm2": 0.3123,
+   "place_mm2": 1.344,
+   "full_percent": 15.1,
+   "kb": null
+  },
+  {
+   "id": "near_node",
+   "die": "compute",
+   "name": "Memory port in the mesh, near HBM stack",
+   "part": "mesh node with the near link",
+   "count": 16,
+   "cells_mm2": 0.31,
+   "source": "soc.md, section 16",
+   "needs_mm2": 0.4769,
+   "place_mm2": 1.7595,
+   "full_percent": 17.6,
+   "kb": null
+  },
+  {
+   "id": "vector",
+   "die": "compute",
+   "name": "Vector tile",
+   "part": "all eight in the middle row of the mesh",
+   "count": 8,
+   "cells_mm2": 1.56,
+   "source": "soc.md, section 16",
+   "needs_mm2": 2.4,
+   "place_mm2": 2.805,
+   "full_percent": 55.6,
+   "kb": null
+  },
+  {
+   "id": "store",
+   "die": "compute",
+   "name": "Activation store with engine adapter",
+   "part": "above the array",
+   "count": 2,
+   "cells_mm2": 1.701,
+   "source": "soc.md, section 16: 3.25 mm2 of memory per die, adapter as in an attention tile",
+   "needs_mm2": 2.6169,
+   "place_mm2": 3.2,
+   "full_percent": 53.2,
+   "kb": null
+  },
+  {
+   "id": "controller",
+   "die": "compute",
+   "name": "RISC-V controller",
+   "part": "at the head of the middle row, where its mesh node (0,6) is",
+   "count": 1,
+   "cells_mm2": 0.093,
+   "source": "soc.md, section 13: with 128 KiB RAM and 4 KiB ROM",
+   "needs_mm2": 0.1431,
+   "place_mm2": 0.2,
+   "full_percent": 46.5,
+   "kb": null
+  },
+  {
+   "id": "bridge",
+   "die": "compute",
+   "name": "Bridge to the other compute die",
+   "part": "between the last vector tile and the eight modules",
+   "count": 1,
+   "cells_mm2": 0.1,
+   "source": "soc.md, section 16",
+   "needs_mm2": 0.1538,
+   "place_mm2": 0.395,
+   "full_percent": 25.3,
+   "kb": null
+  },
+  {
+   "id": "host",
+   "die": "compute",
+   "name": "Host link, its end on the die",
+   "part": "below its module, between the two FP4 blocks",
+   "count": 1,
+   "cells_mm2": 0.1,
+   "source": "assumed as large as the bridge; no size is given anywhere",
+   "needs_mm2": 0.1538,
+   "place_mm2": 0.4,
+   "full_percent": 25.0,
+   "kb": null
+  },
+  {
+   "id": "mcu",
+   "die": "base",
+   "name": "Processor with its memory",
+   "part": "in the right gap of the PHY row, above the bands",
+   "count": 1,
+   "cells_mm2": 0.0711,
+   "source": "three memories of 8,192 x 32 0.0333 mm2 and start program 0.0002 mm2 (synthesis); core and what belongs to it at most 0.0376 mm2, as in the study of the controller, their synthesis is still to come",
+   "needs_mm2": 0.1094,
+   "place_mm2": 0.16,
+   "full_percent": 44.4,
+   "kb": null
+  },
+  {
+   "id": "test",
+   "die": "base",
+   "name": "Test port (IEEE 1500, direct access)",
+   "part": "at the lower edge, under its bumps",
+   "count": 1,
+   "cells_mm2": null,
+   "source": "round two, no size yet",
+   "needs_mm2": null,
+   "place_mm2": 0.88,
+   "full_percent": null,
+   "kb": null
+  },
+  {
+   "id": "bist",
+   "die": "base",
+   "name": "Self test",
+   "part": "beside the test port; the testers of the memories go into the strips",
+   "count": 1,
+   "cells_mm2": null,
+   "source": "round two, no size yet",
+   "needs_mm2": null,
+   "place_mm2": 0.44,
+   "full_percent": null,
+   "kb": null
+  }
+ ],
+ "next": [
+  {
+   "blocks": [
+    "npu_act_seg"
+   ],
+   "short": "no room for its wires",
+   "what": "No room for its wires: 104 % of the upright tracks.",
+   "means": "In the upper four segments of a strip 2,048 of the wires that only pass through carry nothing: npu_edge_a ties them to 0 (rtl/npu/npu_edge_a.sv, lines 69 and 70). Without them these four would be about 64 % full. The lower four need both directions. Making them wider is not enough: a strip can have at most 768 \u00b5m instead of 650 between the HBM ports and the middle of the die, that is 70 %; the fullest finished block has 47 %. So wires have to leave the segments. Metal 9 carries only supply there, but for it the same rule is open as for the mesh (last line)."
+  },
+  {
+   "blocks": [
+    "npu_hbm_end",
+    "npu_edge_b",
+    "npu_edge_a",
+    "hbf_dat"
+   ],
+   "short": "its memories have to move",
+   "what": "No room for their wires, or probably none, between their memories.",
+   "means": "New places of the memories, or more height. A strip can grow downwards a little: the wires to HBM fill 60 % of the tracks in the 5.1 mm below it, 66 % if it grows by 0.5 mm. In a channel of the base die the write data can grow downwards by 130 \u00b5m."
+  },
+  {
+   "blocks": [
+    "mac_tile_fp4_core"
+   ],
+   "short": "its groups and its power grid move",
+   "what": "Its pins no longer meet those of its neighbours in the strip: 11,776 wires.",
+   "means": "Its four groups need one common step (744.384 \u00b5m), the straps of its supply on metal 5 need an offset of 1.536 instead of 0.960 \u00b5m, so that they stand over those of the edges. Outline and place stay. With that all 2,720 wires to the activations and all 3,904 to an edge are straight again."
+  },
+  {
+   "blocks": [
+    "npu_edge_a",
+    "npu_edge_b",
+    "npu_mid_core",
+    "npu_hbm_end",
+    "npu_strip",
+    "npu_flash_end",
+    "npu_channel"
+   ],
+   "short": "the DMA changes its circuit",
+   "what": "The DMA changes these seven circuits.",
+   "means": "They start again from the synthesis, with about 140 more narrow wires along the strip. The DMA does not touch the pins of the segments of activations and of the FP4 tiles."
+  },
+  {
+   "blocks": [
+    "hbf_die_aon",
+    "hbf_die_band0",
+    "hbf_die_band1",
+    "hbf_base_die_ch"
+   ],
+   "short": "the wires of the processor join it",
+   "what": "The processor of the base die joins these circuits (agreed with its designer; without the processor nothing changes).",
+   "means": "Its registers for the host, 1,647 \u00b5m\u00b2 after synthesis, go into the always-on part, which is 34 % full (then 61 %): that accepted layout has to be made again. About 175 slow wires lead from there to the core and its memories in the gap between the PHYs, 2.1 mm away. Every band gets 16 more wires, the joined channel 164 \u00b5m\u00b2 of cells; its blocks stay as they are."
+  },
+  {
+   "blocks": [
+    "attn_tile"
+   ],
+   "short": "the way of the mesh's links is open",
+   "what": "The links of the mesh need a way past the tile. Two are open, and somebody has to decide.",
+   "means": "Over the tile on metal 8 and 9 (the plan): it has to open four upright seams of 3 \u00b5m and two of 2 \u00b5m across between its blocks for repeaters and becomes 1,893 \u00d7 1,271 \u00b5m; the places in the pictures (2.18 \u00d7 1.275 mm) hold that. But the kit's own rule check wants 1 \u00b5m between wires that are longer than 1 \u00b5m on these two layers. Or beside it on metal 4 to 7: the tile stays as it is, the array gets about 1.8 mm higher, at the cost of the space for the wires to HBM."
+  }
+ ],
+ "free": {
+  "npu_strip": {
+   "area_mm2": 5.1623,
+   "blocks_mm2": 4.999,
+   "free_mm2": 0.1633,
+   "free_percent": 3.2,
+   "largest": [
+    [
+     0.0,
+     6594.96,
+     649.728,
+     90.288
+    ],
+    [
+     248.832,
+     0.0,
+     400.896,
+     63.12
+    ],
+    [
+     0.0,
+     7846.032,
+     108.432,
+     99.36
+    ],
+    [
+     543.888,
+     7846.032,
+     105.84,
+     99.36
+    ],
+    [
+     0.0,
+     6685.248,
+     8.64,
+     1022.544
+    ],
+    [
+     5.184,
+     3042.144,
+     244.944,
+     33.744
+    ]
+   ]
+  },
+  "attn_tile": {
+   "area_mm2": 2.3824,
+   "blocks_mm2": 2.044,
+   "free_mm2": 0.3384,
+   "free_percent": 14.2,
+   "largest": [
+    [
+     1589.76,
+     0.0,
+     291.168,
+     1008.72
+    ],
+    [
+     0.0,
+     1183.68,
+     204.768,
+     74.304
+    ],
+    [
+     1788.48,
+     1183.68,
+     92.448,
+     74.304
+    ]
+   ]
+  },
+  "base_strip": {
+   "area_mm2": 1.6017,
+   "blocks_mm2": 1.3971,
+   "free_mm2": 0.2046,
+   "free_percent": 12.8,
+   "largest": [
+    [
+     0.0,
+     0.0,
+     643.68,
+     129.6
+    ],
+    [
+     579.744,
+     933.12,
+     63.936,
+     855.36
+    ],
+    [
+     436.32,
+     2386.368,
+     207.36,
+     101.952
+    ],
+    [
+     628.128,
+     1788.48,
+     15.552,
+     597.888
+    ],
+    [
+     431.136,
+     1736.64,
+     148.608,
+     51.84
+    ],
+    [
+     0.0,
+     2030.4,
+     628.128,
+     8.64
+    ]
+   ]
+  },
+  "compute": {
+   "area_mm2": 858.0,
+   "blocks_mm2": 420.5993,
+   "free_mm2": 437.4007,
+   "free_percent": 51.0,
+   "largest": [
+    [
+     2.8456,
+     9.3884,
+     27.3088,
+     5.1416
+    ],
+    [
+     13.7209,
+     14.53,
+     5.5581,
+     10.327
+    ],
+    [
+     2.8456,
+     14.53,
+     2.4544,
+     11.47
+    ],
+    [
+     27.7,
+     14.53,
+     2.4544,
+     11.47
+    ],
+    [
+     15.3956,
+     1.143,
+     2.2087,
+     8.2454
+    ],
+    [
+     2.8456,
+     0.0,
+     1.8779,
+     9.3884
+    ]
+   ]
+  },
+  "compute_with_new": {
+   "area_mm2": 858.0,
+   "blocks_mm2": 575.672,
+   "free_mm2": 282.328,
+   "free_percent": 32.9,
+   "largest": [
+    [
+     3.9,
+     9.4484,
+     25.2,
+     3.3316
+    ],
+    [
+     0.0,
+     12.78,
+     11.3,
+     1.72
+    ],
+    [
+     21.7,
+     12.78,
+     11.3,
+     1.72
+    ],
+    [
+     0.0,
+     24.73,
+     14.9448,
+     1.27
+    ],
+    [
+     18.0552,
+     24.73,
+     14.9448,
+     1.27
+    ],
+    [
+     0.0,
+     0.0,
+     5.0,
+     3.5
+    ]
+   ]
+  },
+  "base": {
+   "area_mm2": 175.6,
+   "blocks_mm2": 73.0828,
+   "free_mm2": 102.5172,
+   "free_percent": 58.4,
+   "largest": [
+    [
+     0.0,
+     0.0,
+     10975.0,
+     7740.8
+    ],
+    [
+     0.0,
+     15142.84,
+     10975.0,
+     857.16
+    ],
+    [
+     10688.78,
+     7740.8,
+     286.22,
+     7402.04
+    ],
+    [
+     0.0,
+     7740.8,
+     286.22,
+     7402.04
+    ],
+    [
+     2374.94,
+     14099.84,
+     1010.88,
+     1043.0
+    ],
+    [
+     7589.18,
+     14099.84,
+     1010.88,
+     1043.0
+    ],
+    [
+     286.22,
+     14099.84,
+     507.6,
+     1043.0
+    ],
+    [
+     10181.18,
+     14099.84,
+     507.6,
+     1043.0
+    ]
+   ]
+  },
+  "base_with_new": {
+   "area_mm2": 175.6,
+   "blocks_mm2": 74.5628,
+   "free_mm2": 101.0372,
+   "free_percent": 57.5,
+   "largest": [
+    [
+     0.0,
+     1400.0,
+     10975.0,
+     6340.8
+    ],
+    [
+     0.0,
+     0.0,
+     10975.0,
+     1000.0
+    ],
+    [
+     0.0,
+     15142.84,
+     10975.0,
+     857.16
+    ],
+    [
+     0.0,
+     1000.0,
+     5787.5,
+     400.0
+    ],
+    [
+     10688.78,
+     7740.8,
+     286.22,
+     7402.04
+    ],
+    [
+     0.0,
+     7740.8,
+     286.22,
+     7402.04
+    ],
+    [
+     2374.94,
+     14099.84,
+     1010.88,
+     1043.0
+    ],
+    [
+     9187.5,
+     1000.0,
+     1787.5,
+     400.0
+    ]
+   ]
+  }
+ },
+ "mesh": {
+  "wires": 5512,
+  "closed_up_to": "M7",
+  "gaps": {
+   "between two rows of tiles": {
+    "gap_mm": 0.0084,
+    "needed_mm": 0.3559,
+    "layers": "M4+M6"
+   },
+   "between two columns of tiles": {
+    "gap_mm": 0.2991,
+    "needed_mm": 0.3738,
+    "layers": "M5+M7"
+   }
+  },
+  "over": {
+   "M8": {
+    "tracks_used_percent": 34.8,
+    "free": true
+   },
+   "M9": {
+    "tracks_used_percent": 23.4,
+    "free": true
+   }
+  },
+  "rule": {
+   "width": 0.04,
+   "apart": 1.0,
+   "source": "rules M8.S.8 and M9.S.8 of the kit's deck: 1 um between two wires when one of them is 1 um long or longer. The rule file of the router (LEF) says 0.04 um, the manual 0.12 um"
+  },
+  "beside": {
+   "space_mm": 5.082,
+   "passing_wires": 78168,
+   "tracks_percent_today": 59.6,
+   "tracks_percent": 92.0,
+   "channel_mm": 0.232,
+   "higher_mm": 1.79,
+   "half_width_wires": 3464,
+   "half_width_price": "which costs M4 1 to 5 % and V4.1-Flash 11 % of their speed (calculated, study of the bus widths)",
+   "tracks_percent_half_width": 79.7
+  },
+  "seams": {
+   "upright": {
+    "needed": 4,
+    "um": 3.0,
+    "there": 0
+   },
+   "across": {
+    "needed": 2,
+    "um": 2.0,
+    "there": 0
+   }
+  }
+ },
+ "pins": {
+  "hbf_blk": {
+   "sides": {
+    "top": 866,
+    "right": 270,
+    "bottom": 103
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_boot": {
+   "sides": {
+    "right": 104,
+    "bottom": 190,
+    "top": 103
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_dat": {
+   "sides": {
+    "top": 1038,
+    "bottom": 1958,
+    "left": 1425
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_link_dev": {
+   "sides": {
+    "bottom": 4888,
+    "right": 88,
+    "top": 4119
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_mgt": {
+   "sides": {
+    "bottom": 865,
+    "top": 505,
+    "right": 214
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_rd_core_c3": {
+   "sides": {
+    "top": 2440,
+    "bottom": 2730,
+    "right": 1657
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_route": {
+   "sides": {
+    "right": 114,
+    "top": 4888,
+    "bottom": 4888
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "hbf_wr_ctl": {
+   "sides": {
+    "top": 2444,
+    "bottom": 754,
+    "left": 59
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  },
+  "ucie_adapter_wrap": {
+   "sides": {
+    "right": 394,
+    "bottom": 4119,
+    "top": 4118
+   },
+   "outside": 0,
+   "other_edge": 0,
+   "farthest_um": 0.0,
+   "not_in_plan": 0
+  }
+ },
+ "joints": {
+  "joints": [
+   52899,
+   13077,
+   28
+  ],
+  "joints_then": [
+   65144,
+   0,
+   860
+  ]
+ },
+ "differences": [
+  {
+   "id": "outline npu_link_host npu_die.json",
+   "kind": "outline",
+   "block": "npu_link_host",
+   "value": 155.52,
+   "limit": 0.432,
+   "unit": "um",
+   "what": "npu_link_host: 627.264 x 293.760 um in npu_die.json, 641.952 x 138.240 um in its layout (+14.7, -155.5).",
+   "known": true,
+   "cause": "the drawing took the outline of the link end of the base die; the one of the compute die became half as high",
+   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+  },
+  {
+   "id": "outline mac_tile_fp4_core npu_die.json",
+   "kind": "outline",
+   "block": "mac_tile_fp4_core",
+   "value": 2.16,
+   "limit": 0.432,
+   "unit": "um",
+   "what": "mac_tile_fp4_core: 398.736 x 3,009.312 um in npu_die.json, 398.736 x 3,011.472 um in its layout (+0.0, +2.2).",
+   "known": true,
+   "cause": "its four groups moved to the steps of the strip (744.336 um)",
+   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+  },
+  {
+   "id": "outline npu_channel npu_die.json",
+   "kind": "outline",
+   "block": "npu_channel",
+   "value": 207.308,
+   "limit": 0.432,
+   "unit": "um",
+   "what": "npu_channel: 642.000 x 8,152.700 um in npu_die.json, 649.728 x 7,945.392 um in its layout (+7.7, -207.3).",
+   "known": true,
+   "cause": "the drawing is older than the layouts and than its own program: link end twice as high as it became, strip 8 um narrower",
+   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+  },
+  {
+   "id": "outline attn_tile npu_die.json",
+   "kind": "outline",
+   "block": "attn_tile",
+   "value": 249.072,
+   "limit": 0.432,
+   "unit": "um",
+   "what": "attn_tile: 2,130.000 x 1,250.000 um in npu_die.json, 1,880.928 x 1,266.624 um in its layout (-249.1, +16.6).",
+   "known": true,
+   "cause": "the drawing shows the whole place of a tile with router and general mode; the layout holds only what exists, and is 17 um higher than drawn",
+   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+  },
+  {
+   "id": "place npu_channel u_rd.lane[1].u_lane",
+   "kind": "place",
+   "block": "npu_rd_lane",
+   "value": 0.096,
+   "limit": 0.0045,
+   "unit": "um",
+   "what": "u_rd.lane[1].u_lane stands at 168.576, 6685.248 in the joined database, the plan says 168.480, 6685.248",
+   "known": true,
+   "cause": "place_macro moves blocks to steps of 0.192 um, where the tracks of metal 5 and 7 meet; harmless here, the router draws the wires of the flash end",
+   "repair": "put the rounded places into flow/npu_flash_end_place.txt, or place exactly as flow/npu_strip_macros.tcl does"
+  },
+  {
+   "id": "place npu_channel u_rd.lane[3].u_lane",
+   "kind": "place",
+   "block": "npu_rd_lane",
+   "value": 0.096,
+   "limit": 0.0045,
+   "unit": "um",
+   "what": "u_rd.lane[3].u_lane stands at 488.256, 6685.248 in the joined database, the plan says 488.160, 6685.248",
+   "known": true,
+   "cause": "place_macro moves blocks to steps of 0.192 um, where the tracks of metal 5 and 7 meet; harmless here, the router draws the wires of the flash end",
+   "repair": "put the rounded places into flow/npu_flash_end_place.txt, or place exactly as flow/npu_strip_macros.tcl does"
+  },
+  {
+   "id": "place npu_channel u_link",
+   "kind": "place",
+   "block": "npu_link_host",
+   "value": 0.048,
+   "limit": 0.0045,
+   "unit": "um",
+   "what": "u_link stands at 5.184, 7707.840 in the joined database, the plan says 5.184, 7707.792",
+   "known": true,
+   "cause": "the same rounding; harmless",
+   "repair": "as above"
+  },
+  {
+   "id": "place hbf_wr_ctl u_dir",
+   "kind": "place",
+   "block": "hbf_wr_dir",
+   "value": 0.024,
+   "limit": 0.0045,
+   "unit": "um",
+   "what": "u_dir stands at 3.480, 10.800 in the joined database, the plan says 3.456, 10.800",
+   "known": true,
+   "cause": "the same kind of rounding in an accepted layout; harmless",
+   "repair": "3.480 instead of 3.456 in flow/hbf_wr_ctl_place.txt"
+  },
+  {
+   "id": "overlap npu_die.json strip strip",
+   "kind": "overlap",
+   "block": null,
+   "value": 1.728,
+   "limit": 0.001,
+   "unit": "um",
+   "what": "npu_die.json: strip over strip, 30 times, up to 1.728 um",
+   "known": true,
+   "cause": "drawn with a pitch of 648.000 um, the strip is 649.728 um wide; the program has the right pitch, its result was not stored again",
+   "repair": "run flow/plan/npu_die.py again with the outlines of layouts.json, then model/whole_step.py, which reads areas from npu_die.json"
+  },
+  {
+   "id": "moved hbf_base_die_ch hbf_boot",
+   "kind": "moved",
+   "block": "hbf_boot",
+   "value": 208,
+   "limit": 0,
+   "unit": "pins",
+   "what": "hbf_base_die_ch was joined with an older outline of hbf_boot: 208 of 397 pins have moved since, up to 0.096 um",
+   "known": true,
+   "cause": "trial t5 was joined before the last layout of this block",
+   "repair": "trial t6 with today's outlines"
+  },
+  {
+   "id": "moved hbf_base_die_ch hbf_rd_core_c3",
+   "kind": "moved",
+   "block": "hbf_rd_core_c3",
+   "value": 4246,
+   "limit": 0,
+   "unit": "pins",
+   "what": "hbf_base_die_ch was joined with an older outline of hbf_rd_core: 4,246 of 6,827 pins have moved since, up to 0.384 um",
+   "known": true,
+   "cause": "trial t5 was joined before the last layout of this block",
+   "repair": "trial t6 with today's outlines"
+  },
+  {
+   "id": "moved npu_flash_end ucie_adapter_wrap",
+   "kind": "moved",
+   "block": "ucie_adapter_wrap",
+   "value": 5154,
+   "limit": 0,
+   "unit": "pins",
+   "what": "npu_flash_end was joined with an older outline of ucie_adapter_wrap: 5,154 of 8,631 pins have moved since, up to 0.144 um",
+   "known": true,
+   "cause": "joined before the last layout of the adapter",
+   "repair": "join again when read lanes, link end and adapter are finished"
+  },
+  {
+   "id": "moved npu_strip mac_tile_fp4_core",
+   "kind": "moved",
+   "block": "mac_tile_fp4_core",
+   "value": 5965,
+   "limit": 0,
+   "unit": "pins",
+   "what": "npu_strip was joined with an older outline of mac_tile_fp4_core: 5,965 of 6,701 pins have moved since, up to 0.624 um, 416 are on another layer",
+   "known": true,
+   "cause": "laid out again after the strip was joined: groups without a common step, another power grid (see the wires below)",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "moved npu_strip npu_edge_a",
+   "kind": "moved",
+   "block": "npu_edge_a",
+   "value": 889,
+   "limit": 0,
+   "unit": "pins",
+   "what": "npu_strip was joined with an older outline of npu_edge_a: 889 of 13,119 pins have moved since, up to 0.096 um",
+   "known": true,
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+  },
+  {
+   "id": "moved npu_strip npu_mid_core",
+   "kind": "moved",
+   "block": "npu_mid_core",
+   "value": 412,
+   "limit": 0,
+   "unit": "pins",
+   "what": "npu_strip was joined with an older outline of npu_mid_core: 412 of 10,897 pins have moved since, up to 0.384 um",
+   "known": true,
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+  },
+  {
+   "id": "moved npu_strip npu_spine",
+   "kind": "moved",
+   "block": "npu_spine",
+   "value": 42,
+   "limit": 0,
+   "unit": "pins",
+   "what": "npu_strip was joined with an older outline of npu_spine: 42 of 46 pins have moved since, up to 0.120 um",
+   "known": true,
+   "cause": "its pins reach 0.24 um further into the block since its last layout, their ends at the edge did not move: harmless",
+   "repair": "none needed; gone when the strip is joined again"
+  },
+  {
+   "id": "joint npu_strip tile[0].seg[0].u_act | tile[0].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 680,
+   "limit": 0,
+   "unit": "wires",
+   "what": "680 of 680 wires between tile[0].seg[0].u_act and tile[0].u_mac cannot be straight, pins up to 0.048 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[0].seg[0].u_act | u_a",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 889,
+   "limit": 0,
+   "unit": "wires",
+   "what": "889 of 4,785 wires between tile[0].seg[0].u_act and u_a cannot be straight, pins up to 0.096 um beside each other",
+   "known": true,
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+  },
+  {
+   "id": "joint npu_strip tile[0].seg[1].u_act | tile[0].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 104,
+   "limit": 0,
+   "unit": "wires",
+   "what": "104 of 680 wires between tile[0].seg[1].u_act and tile[0].u_mac cannot be straight, pins up to 0.048 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[0].seg[2].u_act | tile[0].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 680,
+   "limit": 0,
+   "unit": "wires",
+   "what": "680 of 680 wires between tile[0].seg[2].u_act and tile[0].u_mac cannot be straight, pins up to 0.144 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[0].seg[3].u_act | tile[0].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 680,
+   "limit": 0,
+   "unit": "wires",
+   "what": "680 of 680 wires between tile[0].seg[3].u_act and tile[0].u_mac cannot be straight, pins up to 0.096 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[0].u_mac | u_a",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 3744,
+   "limit": 0,
+   "unit": "wires",
+   "what": "3,744 of 3,918 wires between tile[0].u_mac and u_a cannot be straight, pins up to 0.432 um beside each other",
+   "known": true,
+   "cause": "the power grid of the FP4 tile was changed, its upper pins moved with the straps, but flow/npu_tile_x.txt, from which the edges take their places, was not written again. Writing it alone is not enough: 98 of the 3,904 pins would stand on a strap of the edges",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[1].seg[0].u_act | tile[1].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 680,
+   "limit": 0,
+   "unit": "wires",
+   "what": "680 of 680 wires between tile[1].seg[0].u_act and tile[1].u_mac cannot be straight, pins up to 0.048 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[1].seg[1].u_act | tile[1].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 104,
+   "limit": 0,
+   "unit": "wires",
+   "what": "104 of 680 wires between tile[1].seg[1].u_act and tile[1].u_mac cannot be straight, pins up to 0.048 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[1].seg[2].u_act | tile[1].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 680,
+   "limit": 0,
+   "unit": "wires",
+   "what": "680 of 680 wires between tile[1].seg[2].u_act and tile[1].u_mac cannot be straight, pins up to 0.144 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[1].seg[3].u_act | tile[1].u_mac",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 680,
+   "limit": 0,
+   "unit": "wires",
+   "what": "680 of 680 wires between tile[1].seg[3].u_act and tile[1].u_mac cannot be straight, pins up to 0.096 um beside each other",
+   "known": true,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip tile[1].u_mac | u_b",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 3744,
+   "limit": 0,
+   "unit": "wires",
+   "what": "3,744 of 3,918 wires between tile[1].u_mac and u_b cannot be straight, pins up to 0.432 um beside each other",
+   "known": true,
+   "cause": "the power grid of the FP4 tile was changed, its upper pins moved with the straps, but flow/npu_tile_x.txt, from which the edges take their places, was not written again. Writing it alone is not enough: 98 of the 3,904 pins would stand on a strap of the edges",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  {
+   "id": "joint npu_strip u_a | u_mid",
+   "kind": "joint",
+   "block": "npu_strip",
+   "value": 412,
+   "limit": 0,
+   "unit": "wires",
+   "what": "412 of 4,361 wires between u_a and u_mid cannot be straight, pins up to 0.384 um beside each other",
+   "known": true,
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+  },
+  {
+   "id": "rule mesh M8",
+   "kind": "rule",
+   "block": null,
+   "value": 0.96,
+   "limit": 0.0,
+   "unit": "um",
+   "what": "the links of the mesh are planned with 0.04 um between their wires on M8, the kit's rule check wants 1 um between long ones",
+   "known": true,
+   "cause": "the links of the mesh are planned with 0.08 um from wire to wire on metal 8 and 9. The rule file of the router allows that, the kit's own rule check asks 1 um between wires that are 1 um long or longer: 32 test wires gave 31 markers on every layer",
+   "repair": "decide which of the two holds. If the rule check: the links go beside the tiles on metal 4 to 7, or the memory plane gets half its width (docs/floorplan_status.md, line 8)"
+  },
+  {
+   "id": "rule mesh M9",
+   "kind": "rule",
+   "block": null,
+   "value": 0.96,
+   "limit": 0.0,
+   "unit": "um",
+   "what": "the links of the mesh are planned with 0.04 um between their wires on M9, the kit's rule check wants 1 um between long ones",
+   "known": true,
+   "cause": "the links of the mesh are planned with 0.08 um from wire to wire on metal 8 and 9. The rule file of the router allows that, the kit's own rule check asks 1 um between wires that are 1 um long or longer: 32 test wires gave 31 markers on every layer",
+   "repair": "decide which of the two holds. If the rule check: the links go beside the tiles on metal 4 to 7, or the memory plane gets half its width (docs/floorplan_status.md, line 8)"
+  },
+  {
+   "id": "seam attn_tile upright",
+   "kind": "seam",
+   "block": "attn_tile",
+   "value": 4,
+   "limit": 0,
+   "unit": "",
+   "what": "attn_tile has 0 of the 4 seams of 3 um upright that the repeaters of the mesh's links need between its blocks",
+   "known": true,
+   "cause": "soc.md, section 16, counts with links on metal 6 and 7 over the tiles, but the layouts of the attention tile close metal 1 to 7. Planned since: metal 8 and 9 with columns of repeaters, for which the tile was not made",
+   "repair": "join the attention tile again with four seams of 3 um and two of 2 um between its blocks (lay/npu/attn_joints.py places, flow/attn_tile_place.txt); only if the links go over the tile: see the rule on metal 8 and 9"
+  },
+  {
+   "id": "seam attn_tile across",
+   "kind": "seam",
+   "block": "attn_tile",
+   "value": 2,
+   "limit": 0,
+   "unit": "",
+   "what": "attn_tile has 0 of the 2 seams of 2 um across that the repeaters of the mesh's links need between its blocks",
+   "known": true,
+   "cause": "soc.md, section 16, counts with links on metal 6 and 7 over the tiles, but the layouts of the attention tile close metal 1 to 7. Planned since: metal 8 and 9 with columns of repeaters, for which the tile was not made",
+   "repair": "join the attention tile again with four seams of 3 um and two of 2 um between its blocks (lay/npu/attn_joints.py places, flow/attn_tile_place.txt); only if the links go over the tile: see the rule on metal 8 and 9"
+  }
+ ]
+}

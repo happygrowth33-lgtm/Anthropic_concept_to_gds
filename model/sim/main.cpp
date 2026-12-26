@@ -11,7 +11,7 @@ static Set settings() {
     Set s;
 #define D(x) s.x = val(#x, s.x)
 #define I(x) s.x = (int)val(#x, s.x)
-    I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(program); D(erase); I(units); I(erases);
+    I(nl); I(planes); I(slots); I(win); I(aside); I(aside_run); I(seq); D(tr); D(link); D(lane_max); D(lat); D(back); D(retry); D(program); D(erase); I(units); I(erases); I(block);
     I(ne); I(pins); I(rows); I(part_slots); I(stage); D(ring); D(gather); D(tres); D(a_ns); D(b_ns); D(b_lat); I(sum_w); I(sum_r);
     I(simple); D(hrate); D(hlat); D(ck); I(g_rr); I(g_ww); I(g_turn_wr); I(g_turn_rw); D(t_act); D(t_ref); D(t_refi); I(rows_ahead); I(w_hi); I(w_len); I(r_len);
     I(r_burst); I(k_most); I(wbuf); D(share); D(k_open); D(k_lat); D(store); D(port); D(w_age); D(quiet); D(k_turn); I(bug);
@@ -123,15 +123,34 @@ static void channel_bench(const Set &c) {
     printf("]}\n");
 }
 
+// The link alone, flit by flit, one per cycle of 1 ns (docs/design/link.md, rtl/link): 240 of 256 bytes are messages, a beat of 64 bytes with its header takes 70 of them.
+// The receiver tells in credits of 20 bytes how much of its buffer is free; they need the wire, the pipelines of both ends and the wire back.
+static void link_bench() {
+    int wire = (int)val("wire", 11), delay = (int)val("delay", 15), room = (int)val("credits", 960), cycles = (int)val("cycles", 40000), ports = (int)val("ports", 4), lost = (int)val("lost", 0), again = (int)val("again", 0);
+    vector<int> back(2 * wire + delay + 1, 0);
+    double wait = 0, sent = 0;                          // messages of the ports that wait, in credits of 20 bytes; a port hands over a beat per cycle at most
+    int hold = 0;
+    for (int t = 0; t < cycles; t++) {
+        int &b = back[t % back.size()];
+        room += b, b = 0;
+        wait = min(wait + ports * 3.5, 64.0);
+        if (hold > 0) { hold--; continue; }
+        if (lost && t % lost == lost - 1) { hold = again; continue; }        // a flit with an error: it and all behind it are sent again
+        int n = min(min(12, room), (int)wait);
+        room -= n, wait -= n, sent += n, back[(t + 2 * wire + delay) % back.size()] += n;
+    }
+    printf("{\"gbs\": %.2f}\n", sent * 20 * 64 / 70 / cycles);
+}
+
 // Whole steps of a model on the package
 static vector<double> list(const char *k) { auto i = in.find(k); return i == in.end() ? vector<double>() : i->second; }
 static void package_bench(const Set &c) {
     static Package p;
     p.c = c;
     p.tokens = (int)val("tokens", 1024), p.choices = (int)val("choices", 4), p.experts = (int)val("experts", 384), p.skew = val("skew", 0), p.sum_bytes = val("sum_bytes", 14336);
-    p.per_read = val("per_read", 0), p.plan = (int)val("plan", 0), p.per_step = (int)val("per_step", 1), p.batch = (int)val("batch", 64);
+    p.per_read = val("per_read", 0), p.owed = val("owed", 0), p.plan = (int)val("plan", 0), p.per_step = (int)val("per_step", 1), p.batch = (int)val("batch", 64), p.late = val("late", 5000) * 1000;
     Chains &h = p.ch;
-    h.latency = val("latency", 800), h.net = val("net", 60), h.bridge = val("bridge", 236), h.cycle = val("cycle", 1);
+    h.latency = val("latency", 470), h.net = val("net", 60), h.bridge = val("bridge", 236), h.cycle = val("cycle", 1);
     for (double x : list("waves")) h.waves.push_back((int)x);
     for (double x : list("lag")) h.lag.push_back((int)x);
     h.of.resize(h.waves.size());
@@ -150,17 +169,19 @@ static void package_bench(const Set &c) {
     p.tell = val("tell", 0) * 1000, p.most = val("most", 1e8) * 1000;
     p.init((uint64_t)val("seed", 1));
     p.play();
-    double T = p.t_end.back(), link = 0, k = 0, rr = 0, rw = 0, nw = 0, a = 0, b = 0, prog = 0, turn = 0, pin = 0; double ring = 0, first = INF;
-    for (auto &x : p.u) link += x.c_link, k += x.c_k, rr += x.c_ringr, rw += x.c_ringw, nw += x.c_nw, a += x.c_busyA, b += x.c_busyB, prog += x.c_prog, turn += x.c_turn, pin += x.c_pin, ring = max(ring, x.c_maxfill), first = min(first, x.c_first);
+    double T = p.t_end.back(), link = 0, k = 0, rr = 0, rw = 0, nw = 0, a = 0, b = 0, prog = 0, er = 0, cp = 0, turn = 0, pin = 0; double ring = 0, first = INF;
+    for (auto &x : p.u) link += x.c_link, k += x.c_k, rr += x.c_ringr, rw += x.c_ringw, nw += x.c_nw, a += x.c_busyA, b += x.c_busyB, prog += x.c_prog, er += x.c_erase, cp += x.c_copy, turn += x.c_turn, pin += x.c_pin, ring = max(ring, x.c_maxfill), first = min(first, x.c_first);
     double U = (double)p.u.size();
     printf("{\"us\": %.2f, \"link_bytes\": %.0f, \"hbm_bytes\": {\"ring_in\": %.0f, \"ring_out\": %.0f, \"blocks\": %.0f, \"results\": %.0f}, \"hbm_busy\": %.4f, \"turns\": %.0f, \"tile_a\": %.4f, \"tile_b\": %.4f, "
-           "\"most_ring_words\": %.0f, \"programmed\": %.0f, \"bridge_bytes\": %.0f, \"blocks\": %lld, ", T / 1000, link, rw * 256, rr * 256, k * 256, nw * 256, pin / T / U, turn, a / T / U, b / T / U, ring, prog, h.c_far,
+           "\"most_ring_words\": %.0f, \"programmed\": %.0f, \"erased\": %.0f, \"copied\": %.0f, \"bridge_bytes\": %.0f, \"blocks\": %lld, ", T / 1000, link, rw * 256, rr * 256, k * 256, nw * 256, pin / T / U, turn, a / T / U, b / T / U, ring, prog, er, cp, h.c_far,
            (long long)h.c_blocks);
     printf("\"busy\": {\"matrix\": %.4f, \"lists\": %.4f, \"vector\": %.4f}, ", (h.busy[0][0] + h.busy[1][0] + h.busy[2][0] + h.busy[3][0]) / 4 / T,
            (h.busy[0][1] + h.busy[1][1] + h.busy[2][1] + h.busy[3][1]) / 4 / T / 1, (h.busy[0][2] + h.busy[1][2] + h.busy[2][2] + h.busy[3][2]) / 4 / T);
     auto out = [](const char *n, const vector<double> &v, bool last = false) { printf("\"%s\": [", n); for (size_t i = 0; i < v.size(); i++) printf("%s%.2f", i ? ", " : "", v[i] / 1000); printf(last ? "]" : "], "); };
     out("start", p.t_start), out("go", p.t_go), out("side", p.t_side), out("end", p.t_end), out("lead", p.t_lead);
-    printf("\"idle\": [");
+    printf("\"records\": [");
+    for (size_t i = 0; i < h.took.size(); i++) printf("%s[%d, %d, %.2f, %.2f]", i ? ", " : "", h.recs[i].chain, h.recs[i].tag, h.took[i][0] / max(1.0, h.took[i][2]) / 1000, h.took[i][1] / max(1.0, h.took[i][2]) / 1000);
+    printf("], \"idle\": [");
     for (size_t i = 0; i < p.why.size(); i++) { printf("%s[", i ? ", " : ""); for (int j = 1; j < 7; j++) printf("%s%.2f", j > 1 ? ", " : "", p.why[i][j] / 1000); printf("]"); }
     printf("]}\n");
 }
@@ -183,5 +204,6 @@ int main(int argc, char **argv) {
     Set c = settings();
     if (in.count("mode_port")) port_bench(c);
     else if (in.count("mode_package")) package_bench(c);
+    else if (in.count("mode_link")) link_bench();
     else channel_bench(c);
 }

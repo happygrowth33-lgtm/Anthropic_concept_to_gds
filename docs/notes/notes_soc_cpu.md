@@ -40,7 +40,7 @@ HW = state machine, EC = engine controller, CC = cluster controller, SC = system
 | HBM4 start and training | at boot, on drift | ms | EC: sequences differ per vendor and change late, so software. HBM is a model here |
 | HBF start (four link stages, spec 5.1.1.6, then ready bit) | at boot | 0.5 s and more (time-out register counts in 0.5 s, P, table 16) | base die does it, EC waits for BUCSTS.RDY and sets BUCC |
 | Too hot | ms | severe or CATTRIP: at once; light: 1 to 10 ms (A) | HW stops (`thr_severe`), EC polls TTTEMP and sets `cfg_thr_gap`, SC admits fewer requests |
-| Flash refresh (host duty, spec 11.5) | 1.5 to 810 blocks per s and stack (24 h retention only / plus 3.4 GB/s for read disturb, A) | hours; read counters say when | EC: read, write a fresh copy to a spare block, swap, erase later. At the high rates 1 to 4 % of the planes are always programming (C from A) |
+| Flash refresh (host duty, spec 11.5) | 24 h retention alone: 1.5 blocks per s and stack. Read disturb (1,024 pages per block, 500,000 reads): 1,350 with M4 and 1,100 with V4.1-Flash at full speed, 290 and 250 at the speed that heat allows for hours (C; corrected on 26 December, before: at most 810 = 3.4 GB/s, A) | hours; read counters say when | EC: read, write a fresh copy to a spare block, swap, erase later. At full speed 5.3 % (M4) and 4.3 % (V4.1-Flash) of the planes are always programming or erasing (C) |
 | Wear | daily | days | EC reads AVGPEC and MAXPEC, host keeps the history |
 | Corrected errors, link replays | many | none | HW counts, controllers sample once per s |
 | Lost flash page (UBER 1e-16, P) | one per 107 / 113 s and package | no hurry | HW marks step as bad, EC rewrites the block from the host's copy, step runs again: 0.22 / 0.11 % (C from A) |

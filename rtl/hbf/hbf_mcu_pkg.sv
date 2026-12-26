@@ -13,10 +13,10 @@ package hbf_mcu_pkg;
 
     // registers that the host sees: always-on registers of any channel (configuration space of the sideband), 0x280 to 0x2FF
     localparam logic [4:0] H_CTL  = 5'd0,                   // 0x280 RW [0] run, [1] use the ROM only; write [2]: start again. 0 after a reset if STRAP[0] = 0
-                           H_STS  = 5'd1,                   // 0x284 R  state, see hbf_mcu_regs
+                           H_STS  = 5'd1,                   // 0x284 R  state, see hbf_mcu_mid
                            H_CMD  = 5'd2,                   // 0x288 RW command to the program; writing it rings
                            H_ARG  = 5'd3,                   // 0x28C RW its argument, to be written before
-                           H_ANS  = 5'd4,                   // 0x290 R  [31] the command is still under way, [15:0] answer
+                           H_ANS  = 5'd4,                   // 0x290 R  [31] the command is still under way, [15:0] answer; 0: no program is there
                            H_DATA = 5'd5,                   // 0x294 R  data of the answer
                            H_FWS  = 5'd6,                   // 0x298 W  starts a download: number of bytes
                            H_FWD  = 5'd7,                   // 0x29C W  the next word of the image

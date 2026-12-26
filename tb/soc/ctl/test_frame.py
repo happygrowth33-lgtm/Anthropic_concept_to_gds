@@ -41,6 +41,7 @@ async def program(dut):
         dut.irq_p.value = b.r.choice([0, 100, 600])
         await b.flag(RAM + 0x1D800, 400000)
         dut.irq_p.value = 0
+        await b.cycles(10)                                      # the word stands in the RAM before its instruction has retired
         dut.tr_on.value = 0
         await b.cycles(2)
         dut.dump.value = 1
@@ -58,6 +59,7 @@ async def lockstep(b, dut, text, name, done, limit, regs=None, holes=(), rom=Non
     await b.start(rom or boot(), image)
     dut.tr_on.value = 1
     await b.flag(done, limit)
+    await b.cycles(10)
     dut.tr_on.value = 0
     await b.cycles(2)
     dut.dump.value = 1
@@ -70,10 +72,11 @@ async def lockstep(b, dut, text, name, done, limit, regs=None, holes=(), rom=Non
 async def regions(dut):
     """Every region, size, border and hole of the map: value or fault as the model of the map says, none hangs."""
     b = Bench(dut)
-    kinds, n = {}, 0
+    kinds, n, bus = {}, 0, {}                                   # what stands behind the register bus stays from program to program
     for k in range(3):
         dut.rb_lat.value = b.r.choice([0, 3, 20])
         m = frame_map.Map(strap=0, wd=int(dut.p_wd.value), uart_div=int(dut.p_div.value), pkt=bool(int(dut.p_pkt.value)))
+        m.bus = bus
         a, t, i, h = await lockstep(b, dut, frame_map.program(b.r.getrandbits(32), 1200, m, RAM + 0x1D800), f"regions{k}", RAM + 0x1D800, 400000, m)
         n += a
         for w, c in m.seen.items(): kinds[w] = kinds.get(w, 0) + c
@@ -198,8 +201,8 @@ async def timer(dut):
         after = await p.rd(TIME_LO)
         assert got[0][0] == 7 and after >= mark
         t = int(dut.int_t.value)
-        now, c = await p.rd(TIME_LO), b.cyc()
-        assert 0 <= t - (c - (now - mark)) < 60, "the interrupt came at the wrong time"
+        c0, now, c = b.cyc(), await p.rd(TIME_LO), b.cyc()          # the time was `now` somewhere between c0 and c
+        assert t >= c0 - (now - mark) and t - (c - (now - mark)) < 60, f"the interrupt came at the wrong time: {t}, {c0}..{c}, {now}, {mark}"
         assert (await p.do("mip"))[0] == 1 << 7
         await p.wr(CMP_HI, 7)
         await b.cycles(5)
@@ -219,13 +222,14 @@ async def serial(dut):
         out, back = b.r.randbytes(60), b.r.randbytes(60)
         start = int(dut.u_n.value)
         rx = cocotb.start_soon(b.uart_send(back))
-        got, i = [], 0
-        while len(got) < len(back) or i < len(out):
-            s = await p.rd(U_STATE)
-            if s & 1: got.append(await p.rd(U_DATA) & 0xFF)
+        got, i, t0 = [], 0, b.cyc()
+        while len(got) < len(back) or i < len(out):                 # four reads at a time: single commands are slower than the line
+            s, *d = [v for v, _, _ in await p.run([("lw", U_STATE, 0)] + [("lw", U_DATA, 0)] * 4)]
+            got += [v & 0xFF for v in d if v >> 31]
             if s & 2 and i < len(out):
                 await p.wr(U_DATA, out[i], b.r.choice(["sb", "sw", "sh"]))
                 i += 1
+            assert b.cyc() - t0 < 100000, f"{len(got)} of {len(back)} bytes came, {i} sent, state {s:x}"
         await rx
         assert bytes(got) == back, (bytes(got).hex(), back.hex())
         await b.until(lambda: int(dut.u_n.value) - start == len(out), 20000)

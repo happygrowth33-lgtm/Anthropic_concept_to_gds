@@ -3,8 +3,9 @@
 
   python3 flow/plan/read_layouts.py <folder of read_odb.tcl> [--logs <folder of timing questions>:...] [--net <strip.json>] [--repo <root>]
 
-Read again whenever a run changes (the check says so). The folder holds list.txt and out/<key>.txt, .masters. Before the routing the times of the three corners come
-from flow/signoff.sh asked on the database after the clock tree (<run>.4_1_cts.<corner>.txt, wires estimated); of finished layouts they stand in stages.json.
+Read again when a block has a new run (the check says so); a run that only goes on from the clock tree to the end keeps outline, pins and places. The folder holds list.txt
+and out/<key>.txt, .masters. Before the routing the times of the three corners come from flow/signoff.sh asked on the database after the clock tree
+(<run>.4_1_cts.<corner>.txt, wires estimated); of finished layouts they stand in results/layout_runs/<run>/signoff_<corner>.txt, where the check itself reads them.
 With the netlist of the strip (lay/npu/joints.py net) every wire between two neighbours is followed from pin to pin."""
 import argparse, collections, glob, json, os, re
 from pathlib import Path
@@ -32,6 +33,22 @@ def dump(f):
         elif t[0] == "M": inside.append([t[1].replace("\\", ""), t[2], *map(float, t[3:7]), t[7]])
         elif t[0] == "P": r = [float(x) for x in t[5:9]]; pins[t[1].replace("\\", "")] = side(*size, t[4], *r), t[4], (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
     return size, area, inside, pins
+
+
+def view(f):
+    """The same of a finished layout from its view in the repository (gds/views/<module>/<module>.lef): (w, h), pins"""
+    size, pins, name = None, {}, None
+    for l in open(f):
+        t = l.split()
+        if not t: continue
+        if t[0] == "SIZE": size = float(t[1]), float(t[3])
+        elif t[0] == "OBS": break
+        elif t[0] == "PIN": name, layer, use = t[1], None, None
+        elif name and t[0] == "USE": use = t[1]
+        elif name and t[0] == "LAYER": layer = t[1]
+        elif name and t[0] == "RECT" and name not in pins and use not in ("POWER", "GROUND"): r = [float(x) for x in t[-5:-1]]; pins[name] = side(*size, layer, *r), layer, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        elif t[0] == "END" and t[1:] == [name]: name = None
+    return size, pins
 
 
 def masters(f):

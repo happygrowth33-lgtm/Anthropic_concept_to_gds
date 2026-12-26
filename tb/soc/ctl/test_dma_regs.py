@@ -17,6 +17,7 @@ class Bus:
     async def start(self, a=1000, b=500):
         d = self.d
         d.a_half.value, d.b_half.value = a, b
+        await Timer(6, "ns")                                    # the first reset is there from the beginning
         d.a_rst_n.value = d.b_rst_n.value = 1
         await Timer(3, "ns")
         d.a_rst_n.value = d.b_rst_n.value = 0

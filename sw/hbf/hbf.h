@@ -53,7 +53,7 @@ enum { A_VID = 0x300, A_GEO = 0x304, A_STAT = 0x350, A_TEMP = 0x354, A_BLOCKS = 
        A_NLOST = 0x38C, A_SCRATCH = 0x3F8 };
 
 // what a program says about itself (M_SAYS, H_STS[23:16])
-enum { SAY_ROM = 0x01, SAY_SUM = 0x02, SAY_IMAGE = 0x10, SAY_READY = 0x11, SAY_RAM_BAD = 0xE1, SAY_TRAP = 0xE2, SAY_ROM_BAD = 0xE3 };
+enum { SAY_ROM = 0x01, SAY_SUM = 0x02, SAY_IMAGE = 0x10, SAY_READY = 0x11, SAY_RAM_BAD = 0xE1, SAY_TRAP = 0xE2 };
 
 // commands of the host (H_CMD[7:0]); the answer goes to H_ANS, a word of data to H_DATA
 enum { CMD_PING = 1,                            // -> version of the program
@@ -63,7 +63,7 @@ enum { CMD_PING = 1,                            // -> version of the program
        CMD_LOG = 5,                             // H_ARG = word of the log, 4 per entry -> the word; H_ARG = ~0: number of entries written so far
        CMD_LIMITS = 6 };                        // H_CMD[15:8] = CATTRIP from, [23:16] = alarm from, 0.5 C per step
 enum { ANS_OK = 0x0001, ANS_UNKNOWN = 0x8001, ANS_FAILED = 0x8002 };
-enum { T_ROM = 1, T_IMAGE = 2, T_CHANNELS = 4, T_SENSORS = 8, T_SCRATCH = 16, T_RAM = 32 };
+enum { T_ROM = 1, T_IMAGE = 2, T_CHANNELS = 4, T_SENSORS = 8, T_SCRATCH = 16 };
 
 // words for the host, H_TEL + n
 enum { W_VERSION, W_BEATS, W_RUN, W_HEAT, W_IRQ, W_DUE, W_BAD, W_LOG, W_SHARE, W_TEST, W_ERRORS, W_LOST, W_TRAP, W_TRAP_PC, W_LINKS, W_SPARE };

@@ -3,7 +3,7 @@
 
     python3 model/sim/check_parts.py            prints every row with its error and writes results/package_sim_parts.json
 
-Nothing is fitted per row. Two values of the port are fitted once to results of tb/hbm: what a change from writes to attention blocks costs on top of the
+Nothing is fitted per row. The pipelines of the link are fitted once (15 cycles), and two values of the port to results of tb/hbm: what a change from writes to attention blocks costs on top of the
 turn-around (k_turn), and that a write phase ends with a whole row. The row "settings of then" uses equal phases of 128 pairs, as the controller had them
 when results/hbm_efficiency.json was measured.
 """
@@ -97,6 +97,22 @@ def port():
                 add("port, settings of today", "model/step/hbm_share", f"write 192, share {r['k_share']}/256: {what}", r[what], s[what])
 
 
+def link():
+    """Flits and credits of a module, and planes with a link in front of them. One value is fitted: 15 cycles in the pipelines of both ends; a lost flit costs 17 cycles."""
+    d = json.loads((RES / "link_bandwidth.json").read_text())["cases"]
+    for n in (1, 2, 3, 4):
+        name = f"read_bursts_{n}_port" + "s" * (n > 1)
+        add("link", "link_bandwidth", f"bursts of 4 KiB on {n} ports", d[name]["read_GBps"], sim("link", ports=n)["gbs"])
+    for w in (5, 11, 20, 30, 40, 50, 60, 83):
+        add("link", "link_bandwidth", f"wires of {w} cycles", d[f"read_bursts_wire_{w}"]["read_GBps"], sim("link", wire=w)["gbs"])
+    for n in (1000, 200):
+        add("link", "link_bandwidth", f"one flit in {n} lost", d[f"read_bursts_one_flit_in_{n}_lost"]["read_GBps"], sim("link", lost=n, again=17)["gbs"])
+    for r in rows("link_stack.json"):
+        if r["modules"] == 16 or r["gts"] == 8:
+            s = sim("channel", **M4, nl=4, ne=4, layers=3, stage=0, simple=1, link=d["read_bursts_4_ports"]["read_GBps"] * r["gts"] / 32, tr=r["tr_ns"], planes=r["planes_per_channel"])
+            add("planes and link", "link_stack", f"{r['modules']} modules, {r['gts']} GT/s, tR {r['tr_ns'] / 1000:.0f} us: a module", r["module_gbs"], s["gbs"])
+
+
 def engine():
     for r in json.loads((RES / "engine_speed.json").read_text()):
         if not r["model"] in ("m4", "v41f"):
@@ -113,7 +129,7 @@ def engine():
 
 
 if __name__ == "__main__":
-    channels(), with_controller(), port(), engine()
+    channels(), with_controller(), port(), link(), engine()
     for r in OUT:
         print(f"{r['part'][:30]:30s} {r['source'][:34]:34s} {r['what'][:86]:86s} {r['measured']:9.3f} {r['simulated']:9.3f} {100 * r['off']:+7.1f} % {r['unit']}")
     for p in dict.fromkeys(r["part"] for r in OUT):

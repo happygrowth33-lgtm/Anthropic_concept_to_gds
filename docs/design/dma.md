@@ -68,11 +68,14 @@ The fields are those of the controller's interface: `cp_d` = {tag 8, win, list, 
 - **Between commands under way at the same time there is no order.** Who needs one waits for the answer.
 
 **Settings** (`chan_port`): `cfg_t_prog` and `cfg_t_erase` in units of 64 cycles: a page starts if the window stays open for longer than `cfg_t_prog`, page 0 of a block needs both. The reserve in `cfg_t_prog` must hold the way of a page
-(1,300 to 2,600 cycles) and one read of the flash. `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128.
+(1,300 to 2,600 cycles) and one read of the flash. `cfg_t_read` is the same for orders of groups. `cfg_open`: pages without an answer, at most 128; not more than the base die has room for (64).
+`cfg_erases`: pages 0 among them. The base die lets 16 planes erase at a time (`WRCFG` [23:16]); one page 0 more would wait there for a whole erase and end 3 ms behind the window. A page 0 that has to wait holds up what
+stands behind it in its command.
 
 **Share.** Beside the weights (`win` = 0) copies from flash get share/256 of what the wires carry and at most ceil(share/4) groups under way; share = 1 is 1 GB/s. Copies to flash keep at most ceil(share/2) planes busy. 0 stops both.
 
 **Windows.** With `win` = 1 share does not count, only the window does. If the firmware shuts it early nothing new starts; at most the pages that have passed the check, one per lane, still leave.
+A page on its way that is caught by a stop of the link ends that much later. Nobody can foresee that, so the program must not count on the last microseconds of a window.
 
 ## 4. Changes in the strip, and why
 With no command given every wire does what it did before; section 5 says how that was tested.
@@ -87,12 +90,17 @@ With no command given every wire does what it did before; section 5 says how tha
 | | `n` and `first` count only words of the ring | a read of the ring waits for writes of the ring, not for copies |
 | | `pd_d` takes `cu_d` when no word of the store leaves | writes share the wires of the down results |
 | `npu_rd_core.sv` | register `npu_wr_reg` per lane, `npu_wr_back`; the write pins of the lanes are connected | they were tied to 0 |
-| `npu_strip.sv`, `npu_channel.sv`, `npu_flash_end.sv` | wires and ports | |
+| `npu_strip.sv`, `npu_channel.sv`, `npu_flash_end.sv` | wires and ports; the port `fw_data` of the strip is gone | |
 | `eng_channel.sv` | ports tied off | the bench of the expert engine has no copies |
+| `tb/npu/run.py`, `tb/npu/tb_flash_end.sv` | the new file in the list; `cu_k`, `cu_d` tied to 0 | the flash end has a new file and two new inputs |
+
+Lists outside `rtl/` that need the new files before the next layout: `lay/jobs/npu_mid_core_*` (`npu_mid_copy.sv`), `lay/jobs/npu_flash_end_*` (`npu_wr_back.sv`, `eng_fifo.sv`), and the pin files of `flow/` for the new ports of `npu_strip`, `npu_mid_core`,
+`npu_hbm_end`, `npu_edge_a`, `npu_edge_b`. Other benches that hold `npu_strip` or `npu_flash_end` tie off `cu_k`, `cu_d` = 0 and `fw_valid` = 0.
 
 No file of an accepted layout is touched. Seven blocks that were in layout but not accepted start again from synthesis: `npu_edge_a`, `npu_edge_b`, `npu_mid_core`, `npu_hbm_end`, `npu_strip`, `npu_flash_end`, `npu_channel`.
 
 ## 5. Numbers
+Product size unless something else is said: 128 planes, 1,024 pages per block, sense 2 us, program 75 us, link 192 GB/s, HBM port 205 GB/s with 150 cycles; real `npu_strip` with `npu_rd_core` and `npu_wr_back`, flash and HBM are models (`tb/soc/dma`).
 
 | What | Needed | Reached |
 |---|---|---|
@@ -100,21 +108,40 @@ No file of an accepted layout is touched. Seven blocks that were in layout but n
 | flash to HBM alone | 180 GB/s | open |
 | HBM to flash | 90 % of the planes, 6.29 GB/s | open |
 | weights beside copies of 1 GB/s | 99 % of their rate | open |
-| weights while 1, 2, 4 % of the blocks are written again, in windows and at any moment | | open |
 | clock, typical corner, without wires | 1.15 GHz | open |
 | area | 0.01875 mm2 in the floor plan (0.0312 mm2 of ground) | open |
 
-Memories of a channel: 4 x (64 x 512), 4 x (16 x 512), 128 x 51 bits = 20.8 KiB; the floor plan has 32 KiB.
+**Weights while worn blocks are written again.** w = pages written for 100 pages of weights that are read; the wear of the flash asks for w = 0.2 (finding 2). GB/s of the 192 that the link carries.
+
+| w | in windows, one page per plane | C | in windows, four pages per plane | C | at random times | C |
+|---|---|---|---|---|---|---|
+| 0.2 | open | 176.6 | open | 180.4 | open | 41.0 |
+| 1 | open | 133.7 | open | 145.4 | open | 13.9 |
+| 2 | open | 102.6 | open | 117.0 | open | 8.3 |
+| 4 | open | 70.0 | open | 84.2 | open | 4.9 |
+
+C, windows: 128 / w pages of weights at 192 GB/s, then a window of 42 us (way of 128 pages) + 77 us for each page of a plane. C, random times: x = exp(-w R T x) of 192 GB/s, R = 46,875 pages/ms, T = 77 us (`unplanned` in `model/step/flash.py`).
+
+Memories of a channel: 4 x (64 x 512), 4 x (16 x 512), 128 x 51 bits = 20.8 KiB in 33 macros, 0.01242 mm2 (C, `flow/ram_macro.py`); the floor plan has 32 KiB.
 
 ## 6. Findings
 1. **The base die limits writes, not the DMA.** Its write path holds 64 pages (`UN_LG` = 6 in `hbf_channel.sv`). A page keeps its place until its program ends, so at most 64 planes program together: 64 x 4 KiB / 75 us = **3.50 GB/s** (C), half of
    what 128 planes take. One page more gets status 4. For 6.29 GB/s it needs `UN_LG` = 7.
 2. **Rewrites are not small.** Blocks of 1,024 pages that are written again after 500,000 reads cost 1,024 / 500,000 = 0.2 % of what is read: 353 MB/s per channel at 2.76 TB/s per stack, 5.1 % of the time of all planes (C, `duties` in
    `model/step/flash.py`).
-3. **An erase does not fit into short pauses.** A block costs its plane 3 ms and 1,024 x 75 us = 76.8 ms of programs (C). Page 0 starts only in a window longer than both.
+3. **An erase does not fit into short pauses.** A block costs its plane 3 ms and 1,024 x 75 us = 76.8 ms of programs (C). Page 0 starts only in a window longer than both. And only 16 planes erase at a time: the pages 0
+   of 128 blocks take 8 x 3.08 = 24.6 ms (C) if nothing else is done meanwhile. The program should therefore start the blocks of a row in groups of 16, one group later than the other, with pages of the other planes behind each
+   group in the list (40 rounds of 75 us fit into an erase).
 4. **A program outside a window stops the stream.** The lanes hold 1 MiB = 5.5 us of the stream (C), a program lasts 75 us, and the stream goes over all planes in order.
+5. **Few long windows are better than many short ones.** The pages for 128 planes need 42 us on their way (128 x 4 KiB / 12.5 GB/s, C) before the last plane starts. A second page per plane in the same window leaves as soon as the first
+   one has ended, so this is paid once per window: 1 page per plane costs 42 + 77 us, 4 pages cost 42 + 4 x 77 us = 88 us each (C).
+6. **A page that is read while its block is written again can come back as lost (status 4) although it is healthy**, if the move happens between two read levels (NEW-RD-1 of the base die, not repaired yet). The DMA reports the page with its status;
+   the program reads it once more before it calls it lost.
 
 ## 7. Open
 - Everything that says "open" in section 5.
 - The store of the down results (`pw`, `pr`, `pd`) is not a client of `chan_mem` yet; soc.md 11.2 wants it between ring and copies.
-- Reset: the DMA relies on the base die to throw old answers away when the link starts again. It ignores an answer for a plane without a page under way, but cannot tell an old answer from a new one on a plane that has one.
+- Administration commands of the base die (`AxUSER` = 10b). The address word up the strip has the 9 user bits already and the write ports take them, so Secure Erase (0x03) needs one more kind of command in `chan_dma_wr`, about 25 lines. Commands
+  that answer with data (logs, the bitmap of retired blocks) need the read port, and its user bits are fixed in `hbf_rd_lane_ctl.sv`, which is frozen. What the program needs for the care of blocks comes without them: a retired block answers 8 once and 1 from then on.
+- Reset: `chan_port` and its strip are reset together, also when only the link of the channel was lost: pages under way would wait for their answers for ever. The program gives the commands again that had no answer, writes from page 0 of their
+  blocks. The DMA relies on the base die to throw old answers away when the link starts again. It ignores an answer for a plane without a page under way, but cannot tell an old answer from a new one on a plane that has one.

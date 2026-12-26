@@ -1,4 +1,5 @@
 > **Working paper.** This is the task that was given to the designer of this block: it says what the block was built to do. It is no instruction to the reader.
+> The bench described here, tb/whole, was never made. What came in its place: [chip_level.md](../handover/chip_level.md).
 > `$S` = the designers' scratch folder, which is not in this repository. "l. 2656" = line 2656 of the specification's text (see REVIEW.md).
 
 # Whole channel: every real block of one HBF channel in one simulation (folder tb/whole, results/whole_*.json)
@@ -30,7 +31,7 @@ Read `common.md`, `verify.md`, the notes of all blocks (`notes_hbf*.md`, `notes_
 1. 128 planes per channel, tR 2 us and 3 us; attention gap 0 and 0.235; staging on and off: sustained GB/s per channel, share through HBM, latency of a page from request to last beat, outstanding commands, link use.
    The old bench gave 192.0 / 164.9 / 192.0 GB/s (2 us; gap 0 / 0.235 without / with HBM) and 162.2 GB/s (3 us, 0.235, with HBM). Explain every difference.
 2. The same with raw bit errors at the rate the ECC is made for, and at ten times that rate: retries, bandwidth, no wrong result.
-3. A block refreshed in the background (24 h retention and read disturb: writes of 0.8 to 3.4 GB/s per stack) while the experts stream: cost in bandwidth, longest wait of a read.
+3. A block refreshed in the background (24 h retention and read disturb: writes of 0.8 to 3.4 GB/s per stack; corrected on 26 December: 5.7 for M4 and 4.6 for V4.1-Flash at full speed, 1.2 and 1.0 at the heat limit) while the experts stream: cost in bandwidth, longest wait of a read.
 4. Refresh of the HBM4 devices on: does the ring still get its 205 GB/s? If not, which rate, and what does the stream do then.
 5. A soak: 20 minutes of wall time or more in pieces, random gaps, stalls on every port, errors on; no hang, no protocol error, every result right.
 

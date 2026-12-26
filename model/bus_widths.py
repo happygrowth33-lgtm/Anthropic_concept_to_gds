@@ -18,14 +18,13 @@ import re
 import subprocess
 import sys
 from collections import namedtuple
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from step import chain as base_chain
-from step import flash
 from step import modelfile as mf
 from step import step as base_step
 from step.chain import HEAD, TILES, VECTOR, Chain
@@ -66,10 +65,19 @@ class WideChain(Chain):
         s.act *= max(1.0, 576 / min(step.p.act_bits, step.p.second))                       # a packet of 128 activations needs so many cycles
 
     def vector(s, steps, read, written, far=0.0, normed=0.0):
-        into, n = read + s.add_bytes, len(s.records)
+        p, into, n = s.p, read + s.add_bytes, len(s.records)
+        steps_ = steps + s.add_steps
         super().vector(steps, read, written, far, normed)
-        if len(s.records) > n:
-            s.flows.append((s.tok * read, s.tok * into, s.tok * into, s.tok * far, s.tok * written, 0.0, 0.0, 0.0))
+        if len(s.records) == n:
+            return
+        s.flows.append((s.tok * read, s.tok * into, s.tok * into, s.tok * far, s.tok * written, 0.0, 0.0, 0.0))
+        if p.plane != 2048 or s.step.net < NEVER:                                           # the time of the step model with another number than 256 bytes per cycle
+            word, thirds = p.plane / 8, math.ceil(8 * s.sets / 3) / (8 * s.sets / 3)
+            row = max(into * i * (8 - i) / 16 / p.row + far * i / 8 for i in range(1, 9))
+            cycles = s.tok / p.dies * max(steps_ * thirds / p.lanes, normed * thirds / (4 * p.lanes), max(into, written) / (8 * word), row / word)
+            t = max(cycles * 1e-3 / p.clock / p.speed("vector"), s.tok * into / s.step.net)  # and all words come out of the ports
+            unit, load, _, _, *rest = s.records[n]
+            s.records[n] = unit, load, t, t, *rest
 
     def record(s, unit, load, work, last, operands, data, bridge, store):
         if unit == TILES:
@@ -172,9 +180,9 @@ SLOTS = 32                                  # blocks of 4 KiB that a tile asks f
 RUNS = ((SLOTS, (512,), 24000), (SLOTS, (1024, 2048, 4096), 9000), (8, (512, 1024, 2048, 4096), 3000))
 
 
-def mesh_runs(runs=RUNS):
-    """The memory plane at other widths: cycle model of the network study (studies/soc_noc/noc.py) with half a die of the plan, 8 x 4 attention tiles and 16 ports of 200 GB/s.
-    4,096 bits: the plane of 2,048 bits with twice as many cycles per ns, because that model has no links wider than a word."""
+@lru_cache(None)
+def network():
+    """The network study (studies/soc_noc/noc.py) as a module. It reads its arguments when it is imported."""
     import contextlib
     import io
     sys.path.insert(0, str(ROOT / "studies/soc_noc"))
@@ -183,7 +191,28 @@ def mesh_runs(runs=RUNS):
         import noc
     sys.argv = argv
     sys.path.pop(0)
-    out = []
+    return noc
+
+
+def mesh_flow():
+    """The memory plane with other widths along the columns (the way in from the ports) than along the rows, as a steady flow: load of the busiest link of each direction in per cent
+    of what it carries, if every tile of half a die gets what it can use. Above 100 % the tiles wait."""
+    noc, out = network(), []
+    for kind, (cycles, share) in KINDS.items():
+        for col, row in ((2048, 2048), (2048, 1024), (1024, 2048)):
+            net, entries = noc.mesh("1y2048", cols=8, rows=4)
+            net.F[:, [0, 2]], net.F[:, [1, 3]] = 2048 // col, 2048 // row
+            order = [r * net.C + c for c in range(net.C) for r in range(net.R)]
+            groups = [order[i:i + share] for i in range(0, len(order), share)]
+            load = noc.path_loads(net, [(net.at(*e[:3]), g, 4096 / cycles / len(entries)) for x in entries for e in x for g in groups])
+            out.append(dict(kind=kind, columns=col, rows=row, columns_pct=round(100 * float(load[:, [0, 2]].max())), rows_pct=round(100 * float(load[:, [1, 3]].max()))))
+    return out
+
+
+def mesh_runs(runs=RUNS):
+    """The memory plane at other widths: cycle model of the network study with half a die of the plan, 8 x 4 attention tiles and 16 ports of 200 GB/s.
+    4,096 bits: the plane of 2,048 bits with twice as many cycles per ns, because that model has no links wider than a word."""
+    noc, out = network(), []
     for n, bits, long in runs:
         for w in bits:
             for kind, (cycles, share) in KINDS.items():
@@ -233,6 +262,16 @@ class WideStep(Step):
         s.up = min(s.stream, min(p.ring_bits, p.strip, 2048) / 8 * 1e3 * p.clock * s.channels)     # what the ring link takes of the stream
         exit_ = min(p.plane / 8 * 0.97, p.near_bits / 8)                                    # 0.97: share of a link's cycles that the mesh keeps under full load (soc.md 5.1)
         s.net = NEVER if exit_ * p.clock * 1e3 * ports >= s.rd else exit_ * p.clock * 1e3 * ports
+
+    def end(s):
+        """A draft model that is counted by its products waits for a narrower network, too: the same formula with the rate of its words."""
+        (t, busy), p, dr = super().end(), s.p, s.m["draft"]
+        if s.q == 1 or s.drafts or "like" in dr:
+            return t, busy
+        rate = p.halves * (p.tiles // 2) * 8192e3 * p.clock * p.speed("tiles") * p.tile_use * 0.85
+        tiles = s.n * dr["tokens"] * dr.get("macs", dr.get("layers", 5) * sum(map(s.products, s.order)) / len(s.order)) / rate
+        got = [MESH["tile_busy"][str(w)]["words for 4 tiles"] for w in (p.plane, 2048)]
+        return t + (max(tiles * max(1.0, got[1] / got[0]), s.draft_weights() / min(s.rd, s.net)) - max(tiles, s.draft_weights() / s.rd)), busy
 
     def keep(s, make, *key):
         return super().keep({Experts: WideExperts, Step.gaps: WideStep.gaps}.get(make, make), *key)
@@ -442,6 +481,7 @@ class Replay:
 
 # ------------------------------------------------------------------------------------------------ widths out of the sources
 SOC = "docs/design/soc.md"
+PACKED = "rtl/soc/beat_pack.sv", "o_d", 1792                                                # circuit that puts 7 words of 2,048 bits into 8 beats, for the ring link and the near link
 
 
 PACKAGES = "rtl/hbf/hbf_pkg.sv", "rtl/attn/attn_pkg.sv", "rtl/engine/eng_pkg.sv", "rtl/soc/mesh_pkg.sv"
@@ -510,6 +550,7 @@ class Bus:
     today: float = 0.0                      # GB/s that the RTL of today carries, if that is less
     share: object = None                    # function (replay, mean or peak) -> share of the time, where GB/s do not say it
     clock: str = "1 GHz"
+    bits: str = ""                          # how the width is shown, if not as the first one of `width`
 
 
 def lines(vin, far):
@@ -566,43 +607,43 @@ def buses(p=Wires()):
             flash, "128 planes give 262 GB/s at 2 us", base_die()),
         Bus("decode", "Decoders of the error correction, four in a channel", 256, ((hbf + "hbf_ecc_dec.sv", "o_data", 512), (hbf + "hbf_rd_core.sv", "dq_data", 1024)), p.core / 32, "", per("flash", 256),
             "one word of 64 bytes per cycle"),
-        Bus("ports", "Read ports of a channel, 4 x 512 bits", 64, ((hbf + "hbf_channel.sv", "r_data", 2048), ("rtl/link/npu_link_host.sv", "r_data", 2048)), 64.0 * p.read_ports, "", flash,
-            "64 GB/s a port, so all four are needed", ((die["read pages, four ports"], "four ports"), (die["read pages, one port"], "one port")), "HBF: 1, 2 or 4 ports of 512 bits"),
+        Bus("ports", "Read ports of a channel, four AXI ports of 512 bits (AXI over UCIe)", 64, ((hbf + "hbf_channel.sv", "r_data", 2048), ("rtl/link/npu_link_host.sv", "r_data", 2048)), 64.0 * p.read_ports, "", flash,
+            "64 GB/s a port, so all four are needed", ((die["read pages, four ports"], "four ports"), (die["read pages, one port"], "one port")), "HBF: 1, 2 or 4 ports of 512 bits", bits="4 x 512"),
         Bus("ucie", "Link to the flash stack: UCIe module of 64 lanes at 32 GT/s, a flit of 2,048 bits per cycle", 64, ((hbf + "hbf_base_die_ch.sv", "r_lp_data", 2048),
             ("rtl/link/hbf_link_dev.sv", "lp_data", 2048), (npu + "npu_flash_end.sv", "r_pl_data", 2048)), p.link, "the standard counts 75 % of 256 GB/s", flash, "the 64 lanes",
             ((link, "both link ends"), (joined(0), "with the reader"), (joined(1), "with staging and attention")), "HBF: 64 lanes, 32 GT/s at most"),
         Bus("strip", "Words of a strip: readers, staging, both expert tiles", 64, ((npu + "npu_strip.sv", "hw_data", 2048), (npu + "npu_strip.sv", "ul_d_i", 2048), ("rtl/weight_stage.sv", "i_data", 2048),
             (npu + "npu_hbm_end.sv", "hw_d", 2048), (npu + "npu_rd_core.sv", "l_d", 2048)), 256.0 * half, "", flash, "one word of 256 bytes per cycle", ((speed["m4"]["useful_gbs"], "M4; the bench gives 192"),)),
-        Bus("ring_up", "Ring link, experts on their way to HBM", 64, (soc(r"256-byte words in beats of ([\d,]+) bits", 1792),), min(p.ring_bits / 8, 256.0 * half), "7 words in 8 beats", per("ring_in", 64),
-            "HBM takes 256 GB/s if it only writes", plan=True),
-        Bus("ring_down", "Ring link, experts back from HBM", 64, (soc(r"256-byte words in beats of ([\d,]+) bits", 1792),), min((p.down_bits or p.ring_bits) / 8, 256.0 * half), "7 words in 8 beats", per("ring_out", 64),
-            "HBM gives 200 GB/s if it only reads", plan=True),
+        Bus("ring_up", "Ring link, experts on their way to HBM", 64, (soc(r"256-byte words in beats of ([\d,]+) bits", 1792), PACKED), min(p.ring_bits / 8, 256.0 * half), "7 words in 8 beats", per("ring_in", 64),
+            "HBM takes 256 GB/s if it only writes", packed(), plan=True),
+        Bus("ring_down", "Ring link, experts back from HBM", 64, (soc(r"256-byte words in beats of ([\d,]+) bits", 1792), PACKED), min((p.down_bits or p.ring_bits) / 8, 256.0 * half), "7 words in 8 beats", per("ring_out", 64),
+            "HBM gives 200 GB/s if it only reads", packed(), plan=True),
         Bus("copies", "Copies between flash and HBM (DMA), words from flash", 64, (("rtl/soc/chan_dma.sv", "fw_data", 2048),), 256.0, "", flash_writes, "comes after everything else at the HBM port", plan=True),
         Bus("hbm", "HBM port of 8 pseudo-channels", 64, (("rtl/hbm/hbm_ctrl.sv", "hw_data", 2048), ("rtl/hbm/hbm_ctrl.sv", "kd_data", 2048)), 230.0, "reads 200, writes 256 GB/s, both at once 230",
             lambda r, how: r.peak("hbm_rd", "hbm_wr") / 64e3 if how == "peak" else (r.mean("hbm_rd") + r.mean("hbm_wr")) / 64e3, "bank groups of HBM4 (reads), word per cycle (writes)",
             ((hbm["read_only"]["read"], "reads"), (hbm["write_only"]["write"], "writes")), "HBM4: 256 pins a port", share=lambda r, how: getattr(r, how)("hbm")),
-        Bus("near", "Near link, words from HBM to the network", 32, (soc(r"to the node, words \| ([\d,]+) \+", 1792),), p.near_bits / 8, "7 words in 8 beats", per("out", 64), "HBM gives 200 GB/s", plan=True),
+        Bus("near", "Near link, words from HBM to the network", 32, (soc(r"to the node, words \| ([\d,]+) \+", 1792), PACKED), p.near_bits / 8, "7 words in 8 beats", per("out", 64), "HBM gives 200 GB/s", packed(), plan=True),
         Bus("near_up", "Near link, results into a port", 32, (soc(r"to the end, writes \| ([\d,]+) \+", 512),), p.store, "", per("store", 64), "four beats per word", plan=True),
         Bus("plane", "Memory plane of the network, its busiest line", 1, (soc(r"Memory plane: ([\d,]+) bits of data", 2048), ("rtl/soc/mesh_node.sv", "MD=", 2048)), p.plane / 8 * 0.97, "3 % for the change of clock between tiles",
-            lambda r, how: max(plane_lines(r, how).values()), "one word per cycle and line", plan=True),
+            lambda r, how: max(plane_lines(r, how).values()), "one word per cycle and line", tuple((x["value"], x["what"]) for x in kept("mesh_rtl") if x.get("width_bits") == 2048 and x["unit"] == "GB/s"), plan=True),
         Bus("second", "Second plane, its busiest line", 1, (soc(r"Second plane: (\d+) \+ 58", 576), ("rtl/soc/mesh_node.sv", "SD=", 576)), p.second / 9 * 0.97, "64 of 72 bytes, 3 % for the change of clock", second_line, "one packet per cycle and line", plan=True),
         Bus("tile_in", "Words into an attention tile", 128, (("rtl/attn/attn_tile.sv", "kd_data", 2048),), 256.0, "", lambda r, how: 64 * getattr(r, how)("tile"), "the tile uses 64 bytes per cycle"),
         Bus("tile_op", "Operands into the rows of an attention tile", 128, (("rtl/attn/attn_tile.sv", "x_data", 512),), float(p.operand), "", lambda r, how: 64 * getattr(r, how)("rows"), "one word of 64 bytes per cycle"),
         Bus("result", "Result ports of an attention tile", 128, (("rtl/attn/attn_tile.sv", "NR=", 64), soc(r"\*Correction of 26 December: (\w+) ports of 16 rows", 8)), 2.0 * ports_of(p), "", per("made", 128),
-            "one sum per cycle and port, room for two outputs a port", plan=True, today=4.0),
+            "one sum per cycle and port, room for two outputs a port", plan=True, today=4.0, bits="8 x 52 (today 2 x 52)"),
         Bus("bridge", "Bridge to the other die, memory words", 2, (soc(r"sends memory words \(([\d,]+) bits", 2117),), p.bridge, "250 of 256 bytes of a flit, 2,048 of 2,117 bits", per("way", 1), "one UCIe module each way", plan=True),
         Bus("bridge2", "Bridge to the other die, small packets", 2, (soc(r"(\d+) GB/s of small packets each way", 188),), 188.0 * p.bridge / 236, "three packets in a flit",
-            lambda r, how: most(r, how, dict(act=32 / 72, sums=1 / 4, way=64 / 256)), "one UCIe module each way", plan=True),
+            lambda r, how: most(r, how, dict(act=32 / 72, sums=1 / 4, way=64 / 256)), "one UCIe module each way", plan=True, bits="3 x 634"),
         Bus("act", "Activations into the store of a stack", 4, (("rtl/engine/expert_engine.sv", "xw_data", 288), soc(r"131,072 words of (\d+) bits", 576)), min(p.act_bits, p.second) / 8, "scales counted", per("act", 1),
-            "a packet of 128 activations per cycle", plan=True, today=36.0),
+            "a packet of 128 activations per cycle", plan=True, today=36.0, bits="576 (today 288)"),
         Bus("chain", "Chain of the activations past the expert tiles of a stack", 4, (("rtl/engine/eng_xnet.sv", "dn_data_o", 288), ("rtl/engine/eng_xnet.sv", "up_data_o", 288), soc(r"chain of (\d+) lanes \| 8 lanes", 4)), 9.0 * p.lanes_x,
             "scales counted", per("chain", 4), "eight words of 72 bits per cycle, four today",
-            tuple((round(36 * speed[k]["chain_out"], 1), f"{n}, four lanes, need of the bench") for k, n in (("m4", "M4"), ("v41f", "V4.1-Flash"))), plan=True, today=36.0),
+            tuple((round(36 * speed[k]["chain_out"], 1), f"{n}, four lanes, need of the bench") for k, n in (("m4", "M4"), ("v41f", "V4.1-Flash"))), plan=True, today=36.0, bits="8 x 72 (today 4 x 72)"),
         Bus("sums", "Sums of the experts of a stack to HBM", 4, ((npu + "npu_strip.sv", "o_data", 256), soc(r"chain of (\d+) bits to 16 channels", 256)), p.sums_bits / 8 * 31 / 32, "places for words under way", per("sums", 4),
             "16 words a port under way", plan=True),
         Bus("down", "Results of the down matrices, strip to HBM and back", 64, ((npu + "npu_edge_b.sv", "pd_d", 128), (npu + "npu_strip.sv", "pw_data", 512)), 16.0, "", per("down", 64), "a beat of 128 bits per cycle"),
         Bus("write", "Writes to flash, four lanes of 128 bits", 64, (("rtl/link/npu_link_host.sv", "wr_d", 512), (npu + "npu_rd_core.sv", "wr", 516)), 51.2, "an address word for every four of data", flash_writes,
-            "the flash: 64 pages of 4 KiB in 75 us", ((write["tPROG 75 us"]["GB_per_s"], "into the flash"), (die["write pages, four ports"], "link, four ports"))),
+            "the flash: 64 pages of 4 KiB in 75 us", ((write["tPROG 75 us"]["GB_per_s"], "into the flash"), (die["write pages, four ports"], "link, four ports")), bits="4 x 128"),
         Bus("regs", "Registers: chain past the strips, sideband of the link", 64, ((npu + "npu_channel.sv", "ca_i", 32), (hbf + "hbf_base_die_ch.sv", "r_lp_cfg", 32)), 0.1, "one access at a time", lambda r, how: 0.0,
             "sideband of UCIe: 800 Mb/s", clock="1 GHz; sideband 800 MHz"),
         Bus("host", "Link to the host", 1, (soc(r"AXI4, (\d+) bits, 48-bit", 512),), 64.0, "", lambda r, how: r.step.n * 64 / r.result["us"] / 1e3, "a word of 64 bytes per cycle; matters only when a model is loaded", plan=True),
@@ -611,8 +652,15 @@ def buses(p=Wires()):
 
 def base_die():
     """Rates of the base die at faster links, measured once for this page and kept in its file (bench tb/hbf_top with other rates of the link)."""
-    rows = kept("base_die")
-    return tuple((x["gbs"], x["short"]) for x in rows if x.get("short"))
+    return tuple((x["stripe_gbs"], "whole channel, link without limit") for x in kept("base_die") if not x["link_gbs"])
+
+
+def packed():
+    """Rate of the circuit that packs words of 2,048 bits into 1,792, if every cycle brings a word."""
+    return tuple((x["arrived_gbs"], "packed words, one offered in every cycle") for x in kept("links") if x["pattern"] == "always a word")
+
+
+KEPT = "base_die", "links", "result_ports", "hbm_shares", "mesh_rtl", "dma_rtl", "mesh"
 
 
 def kept(key):
@@ -656,9 +704,9 @@ def outline(name):
 
 
 FLIP = 0.86                                 # um2 of a register bit with its share of the wire (studies/soc_arch/geo5.py)
-TILE_X, TILE_Y = 1.27, 2.15                 # mm, an attention tile (studies/soc_arch/geo5.py)
+TILE_X = 1.27                               # mm, width of an attention tile (studies/soc_arch/geo5.py)
 CUT = 5.094 * 25815                         # tracks of the narrowest place of the ring and near links: under the FP4 block (flow/plan/npu_die.json, cuts)
-PLACE = 0.65                                # filling of a layout
+EDGE = 33.0                                 # mm, the edge of the die at which the bridge lies (flow/plan/npu_die.json, d = 24.9 of 26 mm)
 
 
 def costs(p):
@@ -673,7 +721,7 @@ def costs(p):
         "second": (72 * g.router(p.second, 58) + 16 * (g.router(p.second, 58) + g.router(p.second, 58, 4)), second, tracks),
         "ring": (32 * (regs(p.ring_ways * p.ring_bits, 16) + 64 * (p.ring_bits + 60 + 2048) * g.RAM / 1e6), 32 * ring, (16 * ring + 8 * near) / CUT),
         "near": (32 * (regs(near, 16) + (32 * 2080 + 64 * 2054) * g.RAM / 1e6), 16 * near, (16 * ring + 8 * near) / CUT),
-        "bridge": (p.bridge / 236 * 2 * module, 0, p.bridge / 236 * 2 * outline("link to the other die")[0] / 26.0),      # share of the 26 mm edge between the dies
+        "bridge": (p.bridge / 236 * 2 * module, 0, p.bridge / 236 * 2 * outline("link to the other die")[0] / EDGE),      # share of the edge towards the other die
         "chain": (2 * regs(2 * p.lanes_x * 88, 16), 2 * p.lanes_x * 88, 0.0),
         "act": (0.0, p.act_bits, 0.0),
         "sums": (2 * regs(p.sums_bits, 16), p.sums_bits, 0.0),
@@ -681,6 +729,12 @@ def costs(p):
         "result": (0.0, 0, 0.0),
     }
     return {k: dict(mm2=round(a, 3), wires=int(w), tracks=round(x, 3)) for k, (a, w, x) in out.items()}
+
+
+def beside(p):
+    """Share of the tracks at the narrowest place if the links of the network run beside the tiles: eight channels on M4 and M6, which take their height from the ring and near links."""
+    c = costs(p)
+    return c["ring"]["tracks"] + 8 * (c["plane"]["wires"] + c["second"]["wires"]) / CUT
 
 
 def result_ports(n):
@@ -713,7 +767,7 @@ def energy(r):
 
 
 # ------------------------------------------------------------------------------------------------ the sweep
-SLOW2, SLOW4, SLOW8 = 75.5, 37.8, 18.9      # cycles per output with 2 (measured), 4 and 8 result ports: 151 cycles for a place, two outputs of 64 rows at a time
+SLOW2, SLOW4, SLOW8 = 75.2, 37.0, 17.7      # cycles per output with 2, 4 and 8 result ports, measured in the RTL of the tile with 128 rows (result_ports in the results file)
 LINK = 219.4                                # GB/s that both link ends carry (results/hbf_die_rate.json)
 # name, bus it belongs to, changes of the package
 SWEEP = [
@@ -732,8 +786,8 @@ SWEEP = [
     ("Near link, words 2,048 bits", "near", dict(near_bits=2048)),
     ("Near link, results 256 bits", "near", dict(store=32.0)),
     ("Near link, results 1,024 bits", "near", dict(store=128.0)),
-    ("Bridge between the dies, one module each way", "bridge", dict(bridge=118.0)),
-    ("Bridge between the dies, twice as many modules", "bridge", dict(bridge=472.0)),
+    ("Bridge with one UCIe module instead of two", "bridge", dict(bridge=118.0)),
+    ("Bridge with four UCIe modules", "bridge", dict(bridge=472.0)),
     ("Chain of the activations 4 lanes (RTL of today)", "chain", dict(lanes_x=4)),
     ("Chain of the activations 16 lanes", "chain", dict(lanes_x=16)),
     ("Activations into the store 288 bits (RTL of today)", "act", dict(act_bits=288)),
@@ -752,18 +806,19 @@ SWEEP = [
 ]
 PAIRS = [
     ("Flash link at 219.4 GB/s, ring link 2,048 bits", dict(link=LINK, ring_bits=2048)),
-    ("Flash link at 219.4 GB/s, bridge twice, operands 1,024 bits", dict(link=LINK, bridge=472.0, operand=128)),
+    ("Flash link at 219.4 GB/s, bridge with four modules, operands 1,024 bits", dict(link=LINK, bridge=472.0, operand=128)),
     ("Memory plane 1,024 bits, near link words 896 bits", dict(plane=1024, near_bits=896)),
     ("Memory plane 1,024 bits, second plane 288 bits", dict(plane=1024, second=288)),
+    ("Memory plane 1,024 bits, one set of wires for the ring link", dict(plane=1024, ring_ways=1)),
     ("Memory plane 4,096 bits, operands 1,024 bits", dict(plane=4096, operand=128)),
-    ("Bridge twice, results 1,024 bits into a port", dict(bridge=472.0, store=128.0)),
-    ("What costs nothing: results 256 bits into a port, sums 128 bits", dict(store=32.0, sums_bits=128)),
+    ("Bridge with four modules, results 1,024 bits into a port", dict(bridge=472.0, store=128.0)),
+    ("Results 256 bits into a port, sums 128 bits", dict(store=32.0, sums_bits=128)),
     ("Widths of today's RTL: 2 result ports, chain 4 lanes, store 288 bits", dict(least=SLOW2, lanes_x=4, act_bits=288)),
     ("Widths of today's RTL, flash link at 219.4 GB/s", dict(link=LINK, least=SLOW2, lanes_x=4, act_bits=288)),
 ]
 LASTING = 0.60                              # TB/s that a stack of 16 flash dies can be read with for hours at 85 C (results/heat.json)
-HOURS = ("As planned", "Memory plane 1,024", "Second plane 288", "Ring link 896 bits to HBM", "Ring link 1,792 bits to HBM, 896", "Near link, words 896", "Bridge between the dies, one", "Attention tile with 2", "Strip words", "Core-die bus and decoders 1,024",
-         "Read ports of a flash")
+HOURS = ("As planned", "Memory plane 1,024", "Second plane 288", "Ring link 896 bits to HBM", "Ring link 1,792 bits to HBM, 896", "Near link, words 896", "Bridge with one", "Attention tile with 2", "Strip words", "Core-die bus and decoders 1,024",
+         "Read ports of a flash", "Flash link used")
 SOME = ("Memory plane 1,024 bits", "Ring link 896 bits each way", "Attention tile with 2 result ports (RTL of today)", "Flash link used at 219.4 GB/s")          # rows that --check calculates again
 
 
@@ -807,7 +862,9 @@ def sweep(rows, names, contexts=(8000, 114400), full=True):
         row = dict(name=name, bus=bus, change=change, tok_s={n: [round(v[n, c]) for c in CONTEXTS] for n in MODELS}, gain_pct={n: [round(gain[n, c], 1) for c in CONTEXTS] for n in MODELS})
         if len(models) > len(MODELS):
             row["mean_pct"] = [round(float(np.mean([g for (n, c), g in gain.items() if c == ctx])), 1) for ctx in contexts]
-            row["worst"] = [(n, c, round(g, 1)) for (n, c), g in sorted(gain.items(), key=lambda x: x[1])[:3] if g < -0.05]
+            order = sorted(gain.items(), key=lambda x: x[1])
+            row["lose_most"] = [(n, c, round(g, 1)) for (n, c), g in order[:3] if g < -0.05]
+            row["win_most"] = [(n, c, round(g, 1)) for (n, c), g in order[:-4:-1] if g > 0.05]
         if full:
             rs, which = {n: replay(n, 114400, p) for n in MODELS}, SHOWN.get(bus, (bus,))
             shares = {n: {b.key: 100 * used(b, r)[1][1] for b in buses(p)} for n, r in rs.items()}
@@ -872,7 +929,7 @@ def table(p=Wires()):
             for c, r in x.items():
                 a, s = used(b, r)
                 need.setdefault(n, {})[str(c)], use.setdefault(n, {})[str(c)] = [one(v) for v in a], [round(100 * v) for v in s]
-        out.append(dict(key=b.key, name=b.name, in_the_package=b.count, bits=b.width[0][2], clock=b.clock, where=where(places, b.key),
+        out.append(dict(key=b.key, name=b.name, in_the_package=b.count, bits=b.bits or f"{b.width[0][2]:,}", clock=b.clock, where=where(places, b.key),
                         planned=b.plan, carries_gbs=one(b.carries), overhead=b.over, need_gbs=need, use_pct=use, need_is="calculated from the replay of the step",
                         measured=[dict(gbs=v, what=w) for v, w in b.seen], limited_by=b.limit, standard=b.fixed) | (dict(carries_today_gbs=b.today) if b.today else {}))
     return out, steps, wrong
@@ -903,7 +960,7 @@ def table_buses(d):
     for r in d["buses"]:
         seen = "; ".join(f"{x['gbs']:g} {x['what']}" for x in r["measured"]) or "-"
         today = f" (today {r['carries_today_gbs']:g})" if "carries_today_gbs" in r else ""
-        rows.append((r["name"], f"{r['bits']:,}", "<br>".join(r["where"]) or "planned, no file yet", r["clock"], f"{r['carries_gbs']:g}{today}", r["overhead"] or "-", seen, r["limited_by"], r["standard"] or "-"))
+        rows.append((r["name"], r["bits"], "<br>".join(r["where"]) or "planned, no file yet", r["clock"], f"{r['carries_gbs']:g}{today}", r["overhead"] or "-", seen, r["limited_by"], r["standard"] or "-"))
     return md(("Bus", "Bits", "Where the width stands", "Clock", "Carries, GB/s", "Overhead taken off", "Measured in RTL, GB/s", "What limits it", "Fixed by a standard"), rows)
 
 
@@ -924,7 +981,7 @@ def table_sweep(rows):
         plain = not r["change"]
         gain = lambda n: three(r["tok_s"][n], "{:,.0f}") if plain else three(r["gain_pct"][n], "{:+.1f}")
         out.append((r["name"], gain(MODELS[0]), gain(MODELS[1]), "0" if plain else three(r.get("mean_pct", []), "{:+.1f}"), three(r["use_pct"].values()) if r["use_pct"] else "-",
-                    "-" if plain or not wires else f"{wires:+,}", tracks, f"{r['mm2_a_die']:+.1f}" if abs(r["mm2_a_die"]) >= 0.05 else "-" if plain else "0", three(r["joule_a_step"].values())))
+                    "-" if plain or not wires else f"{wires:+,}", tracks, f"{r['mm2_a_die']:+.1f}" if abs(r["mm2_a_die"]) >= 0.05 else "-" if plain else "0", three(r["joule_a_step"].values(), "{:.1f}")))
     return md(("Width", "M4, tok/s: 8K \\| 114K \\| 294K, change in %", "V4.1-Flash, change in %", "Mean of all model files, 8K \\| 114K", "Use of this bus, busiest ms, M4 \\| V4.1-Flash, %", "Wires", "Tracks at its narrowest place, %",
                "mm² per die", "J per step, M4 \\| V4.1-Flash"), out)
 
@@ -942,12 +999,44 @@ def table_mesh(d):
               [(f"{r['bits']:,}", r["slots"], r["kind"], f"{100 * r['tile_busy']:.0f} %", f"{100 * r['busiest']:.0f} %", f"{r['latency']:,}", f"{r['pj']:.2f}") for r in d["mesh"]])
 
 
+def table_flow(d):
+    at = {(r["kind"], r["columns"], r["rows"]): f"{r['columns_pct']} \\| {r['rows_pct']}" for r in d["mesh_flow"]}
+    cases = [(2048, 2048), (2048, 1024), (1024, 2048)]
+    return md(("What the tiles read", *(f"{a:,} bits along the columns, {b:,} along the rows" for a, b in cases)), [(k, *(at[k, a, b] for a, b in cases)) for k in KINDS])
+
+
+def table_beside(d):
+    """Widths that free tracks if the network has to run beside the tiles."""
+    rows = [found(d, n) for n in ("As planned", "Memory plane 1,024 bits", "Second plane 288", "Ring link, one set", "Memory plane 1,024 bits, second", "Memory plane 1,024 bits, one set")]
+    gain = lambda v, r: "0" if not r["change"] else three(v, "{:+.1f}")
+    return md(("Width", "Tracks at the narrowest place, %, network over the tiles", "network beside the tiles", "M4, change in %, 8K \\| 114K \\| 294K", "V4.1-Flash", "Mean of all model files, 8K \\| 114K"),
+              [(r["name"], round(100 * costs(p)["ring"]["tracks"]), round(100 * beside(p)), *(gain(r["gain_pct"][n], r) for n in MODELS), gain(r["mean_pct"], r)) for r in rows for p in [Wires(**r["change"])]])
+
+
 def table_rates(d):
-    """Rates measured for this page and by the benches of the neighbours: what, link or width, value, needed, where."""
-    rows = [(x["what"], f"{x['gbs']:g} GB/s", x.get("needed", "-"), x["bench"]) for x in d["base_die"]] + \
-           [(f"Attention tile, 128 rows, {x['ports']} result ports, {x['inputs']:,} inputs per output", f"{x['cycles_per_output']:g} cycles per output", f"{x['beats_per_output']} (all rows busy)", x["bench"]) for x in d["result_ports"]] + \
-           [(x["what"], f"{x['value']:g} {x['unit']}", x.get("needed", "-"), x.get("bench", x.get("log", "-"))) for x in d["mesh_rtl"] + d["dma_rtl"]]
-    return md(("What", "Measured", "Needed", "Bench"), rows) if rows else "Nothing yet.\\n"
+    """What benches measured for this page. The rows are carried on in the results file."""
+    out = []
+    if d["base_die"]:
+        out.append("**Base die**: one complete channel, 128 planes, a sense of 2 µs, reads of whole pages through four ports. The link model takes as much as the column says.\n\n" +
+                   md(("Link takes, GB/s", "Pages from all planes in turn, GB/s", "Pages in runs, GB/s", "The planes could give, GB/s"),
+                      [(x["link_gbs"] or "no limit", f"{x['stripe_gbs']:g}", f"{x['runs_gbs']:g}", f"{x['planes_give_gbs']:g}") for x in d["base_die"]]))
+    if d["links"]:
+        out.append("**Ring link and near link**: the circuit that packs 7 words of 2,048 bits into 8 beats of 1,792 (`rtl/soc/beat_pack.sv`), 16 registers as wire, 60,000 cycles for each row, every word compared.\n\n" +
+                   md(("How the words come", "Offered, GB/s", "Arrived, GB/s", "Beats in use", "Longest queue before the link, words"),
+                      [(x["pattern"], f"{x['offered_gbs']:g}", f"{x['arrived_gbs']:g}", f"{x['beats_pct']:g} %", x["queue_words"] if x["arrived_gbs"] > x["came_gbs"] - 1 else "grows without end") for x in d["links"]]))
+    if d["result_ports"]:
+        ports, inputs = sorted({x["ports"] for x in d["result_ports"]}), sorted({x["inputs"] for x in d["result_ports"]})
+        at = {(x["ports"], x["inputs"]): x["cycles_per_output"] for x in d["result_ports"]}
+        out.append("**Attention tile** of 128 rows, a matrix product with 40 outputs, every sum compared: cycles for an output. The rows need a cycle for every 64 inputs.\n\n" +
+                   md(("Result ports", *(f"{i:,} inputs" for i in inputs)), [("rows alone", *(i // 64 for i in inputs))] + [(p, *(f"{at[p, i]:g}" if (p, i) in at else "-" for i in inputs)) for p in ports]))
+    if d["hbm_shares"]:
+        out.append("**HBM port** (controller in RTL with the HBM4 model): the ring takes the flash stream, the attention tiles read blocks of 4 KiB at random places as fast as they can.\n\n" +
+                   md(("`k_share` of the controller", "Ring offered 192 GB/s: written \\| read", "Ring offered 219.4 GB/s: written \\| read"),
+                      [(x["k_share"], f"{x['before'][0]:g} \\| {x['before'][1]:g}", f"{x['now'][0]:g} \\| {x['now'][1]:g}") for x in d["hbm_shares"]]))
+    if d["mesh_rtl"] or d["dma_rtl"]:
+        out.append("**Network and copies** (RTL, benches of these blocks):\n\n" +
+                   md(("What", "Bits", "Clock, GHz", "Measured", "Needed"), [(x["what"], x.get("width_bits", "-"), x.get("clock_ghz", "-"), f"{x['value']:g} {x['unit']}", x.get("needed", "-")) for x in d["mesh_rtl"] + d["dma_rtl"]]))
+    return "\n".join(out) or "Nothing yet.\n"
 
 
 def short(name):
@@ -989,39 +1078,56 @@ def picture(d, ctx=114400):
     return "\n".join(out + ["</svg>"]) + "\n"
 
 
+def times(rows, ratio):
+    """Rows of the sweep that change one width by this factor. One set of wires for both ways is no other width."""
+    plan = Wires()
+    return [r for r in rows if len(r["change"]) == 1 and all(k != "ring_ways" and getattr(plan, k) and v / getattr(plan, k) == ratio for k, v in r["change"].items())]
+
+
 def answer(d):
     """The ten lines at the top of the page, with the numbers of the results file."""
     top = lambda key: "{} \\| {}".format(*(number_of(d, key)["use_pct"][n]["114400"][1] for n in MODELS))
-    gain = lambda name, n, where="sweep": three(found(d, name)["gain_pct"][MODELS[n]], "{:+.1f}")
-    speeds = lambda name, n: three(found(d, name)["tok_s"][MODELS[n]], "{:,.0f}")
-    mm, mean = lambda name: abs(found(d, name)["mm2_a_die"]), lambda name: three(found(d, name)["mean_pct"], "{:+.1f}")
-    hour = lambda name, n, kind: three(next(r for r in d["hours"] if r["name"].startswith(name))["gain_pct"][MODELS[n]][kind], "{:+.1f}")
+    change = lambda v: three(v, "{:+.1f}")
+    loss = lambda v: three([0.0 - x for x in v], "{:.1f}")                                   # behind "costs" and "loses"; a gain would show with a minus
+    of = lambda name, n: found(d, name)["gain_pct"][MODELS[n]]
+    mean = lambda name: found(d, name)["mean_pct"]
+    mm = lambda name: abs(found(d, name)["mm2_a_die"])
+    hour = lambda name, n, kind: next(r for r in d["hours"] if r["name"].startswith(name))["gain_pct"][MODELS[n]][kind]
     ports = {x["ports"]: x["cycles_per_output"] for x in d["result_ports"] if x["inputs"] == 1024}
-    base = max((x["gbs"] for x in d["base_die"]), default=None)
+    base = next((x["stripe_gbs"] for x in d["base_die"] if not x["link_gbs"]), None)
     joule = found(d, "As planned")["joule_parts"][MODELS[0]]
     wires = sum(joule[k] for k in ("ring", "near", "network", "bridge", "chain"))
     cut = found(d, "Ring link, one set")["tracks_pct"]["ring"]
+    half, twice = ([[r["mean_pct"][i] for r in times(d["sweep"], x)] for i in (0, 1)] for x in (0.5, 2))
+    still = max([0.0] + [-x for r in d["hours"] if r["change"] for v in r["gain_pct"][MODELS[0]].values() for x in v])
     wider = max([0.0] + [x for r in d["sweep"] if r["bus"] in ("plane", "second", "ring", "near", "bridge", "chain", "sums", "tile_op") for n in MODELS for x in r["gain_pct"][n]])
+    worst = lambda name: found(d, name)["lose_most"][0]
+    called = lambda name: mf.load(worst(name)[0])["model"]["name"]
     lines = [
+        f"**The widths of the plan are right, three widths of today's circuits are too small.** In the mean of all {d['about']['model_files']} model files (8K \\| 114K) half of any one bus costs at least {loss([max(x) for x in half])} %, "
+        f"at most {loss([min(x) for x in half])} %. Twice any one brings {change([max(x) for x in twice])} % at most. Energy does not decide: all buses on the chip take {wires:.0f} of the {sum(joule.values()):.0f} J of an M4 step.",
         f"**The bottleneck today is the link to the flash stacks.** It is counted with the 192 GB/s per channel that the HBF standard promises. In the busiest millisecond the models use {top('ucie')} % of it (M4 \\| "
         f"V4.1-Flash), but only {top('core')} % of the buses before and behind it.",
-        f"**The next one is the HBM port**: {top('hbm')} % of its time is taken. HBM4 fixes its width. Behind it, for V4.1-Flash, come the attention tiles. No bus that we could widen on the chip brings more than "
+        f"**The next one is the HBM port**: {top('hbm')} % of its time is taken. HBM4 fixes its width. Behind it, for V4.1-Flash, come the attention tiles. No bus that we could widen on the chip brings either model more than "
         f"{wider:.1f} %.",
-        f"**First change, no wire: use the whole rate of the link.** Both link ends carry 219.4 GB/s in RTL{f', the base die behind them {base:g}' if base else ''}. That brings {gain('Flash link used', 0)} % for M4 at 8K \\| 114K \\| 294K, "
-        f"{gain('Flash link used', 1)} % for V4.1-Flash, {mean('Flash link used')} % in the mean of all model files at 8K \\| 114K, for 0 mm². The ring link (224 GB/s) stays wide enough. It counts only for our own base die: other makers promise 192.",
-        f"**Second change: eight result ports in the attention tile** (`NR` = 16 in `rtl/attn/attn_tile.sv`, today 64). With today's two, V4.1-Flash loses {gain('Attention tile with 2', 1)} %, M4 nothing. Eight cost "
-        f"{mm('Attention tile with 2'):.2f} mm² per die" + (f"; in RTL an output of 1,024 inputs then takes {ports[8]:.1f} cycles instead of {ports[2]:.1f}." if 2 in ports and 8 in ports else "."),
-        f"**Third change: a way of 576 bits into the store of the activations** (`xw_data` of `rtl/engine/expert_engine.sv` has 288). If it stays, V4.1-Flash loses {gain('Activations into the store', 1)} %. "
-        f"All three widths of today together: {gain('Widths of today', 1)} %. The four lanes of the chain are enough for both models.",
-        f"**The network is planned right.** A memory plane of 1,024 bits costs {gain('Memory plane 1,024', 0)} % and {gain('Memory plane 1,024', 1)} %, one of 4,096 brings nothing and needs {mm('Memory plane 4,096'):.0f} mm² more. "
-        f"Half the second plane costs V4.1-Flash {gain('Second plane 288', 1)} % and saves {mm('Second plane 288'):.1f} mm², half the bridge {gain('Bridge between the dies, one', 1)} %.",
-        f"**The ring link needs its 1,792 bits in both directions**: 896 cost {gain('Ring link 896 bits each', 0)} % and {gain('Ring link 896 bits each', 1)} %. It never needs both at once: one set of wires would lose nothing and take "
+        f"**First change, no wire: use the whole rate of the link.** Both link ends carry 219.4 GB/s in RTL{f', the base die behind them {base:g}' if base else ''}. That brings {change(of('Flash link used', 0))} % for M4 at 8K \\| 114K \\| 294K, "
+        f"{change(of('Flash link used', 1))} % for V4.1-Flash, {change(mean('Flash link used'))} % in the mean at 8K \\| 114K, for 0 mm². The ring link (224 GB/s) stays wide enough. It counts only for our own base die (the standard promises 192) "
+        f"and for a sense of at most {128 * PAGE / LINK / 1e3:.1f} µs with 128 planes.",
+        f"**Second change: eight result ports in the attention tile** (`NR` = 16 in `rtl/attn/attn_tile.sv`, today 64). Today's two cost V4.1-Flash {loss(of('Attention tile with 2', 1))} %, M4 nothing, the mean {loss(mean('Attention tile with 2'))} %. "
+        f"Eight cost {mm('Attention tile with 2'):.2f} mm² per die" + (f"; in RTL an output of 1,024 inputs then takes {ports[8]:.1f} cycles instead of {ports[2]:.1f}." if 2 in ports and 8 in ports else "."),
+        f"**Third change: the way of the activations**, 576 instead of 288 bits into their store (`xw_data` of `rtl/engine/expert_engine.sv`) and eight instead of four lanes of the chain (`eng_xnet.sv`). The first costs V4.1-Flash "
+        f"{loss(of('Activations into the store', 1))} %, the mean {loss(mean('Activations into the store'))} %; the second neither model, but the mean {loss(mean('Chain of the activations 4'))} %, because of files with 8-bit activations. "
+        f"All three widths of today together cost V4.1-Flash {loss(of('Widths of today', 1))} %, the mean {loss(mean('Widths of today'))} %, M4 nothing.",
+        f"**The network keeps its widths.** A memory plane of 1,024 bits costs M4 {loss(of('Memory plane 1,024', 0))} %, V4.1-Flash {loss(of('Memory plane 1,024', 1))} %, the mean {loss(mean('Memory plane 1,024'))} % and saves {mm('Memory plane 1,024'):.0f} mm² per die; "
+        f"one of 4,096 brings nothing. Half the second plane costs the mean {loss(mean('Second plane 288'))} %, half the bridge {loss(mean('Bridge with one'))} %. Open is where its wires go: "
+        f"beside the tiles they would share the tracks of the ring and near links and fill {100 * beside(Wires()):.0f} %, with 1,024 bits {100 * beside(Wires(plane=1024)):.0f} %; the plan allows 60 %.",
+        f"**The ring link needs its 1,792 bits in both directions**: 896 cost M4 {loss(of('Ring link 896 bits each', 0))} % and V4.1-Flash {loss(of('Ring link 896 bits each', 1))} %. It never needs both at once: one set of wires would lose nothing and take "
         f"{cut[1]} instead of {cut[0]} % of the tracks below the FP4 block, but our cell library has no driver that can let go of a wire.",
-        f"**Too wide are the small ways**: writes to flash ({top('write')} % used), store of the down results ({top('down')}), results into a port ({top('near_up')}), copies ({top('copies')}). Only results of 256 instead of 512 bits free "
-        f"wires where they are scarce: {16 * 256:,} per die, 1.6 % of the tracks below the FP4 block, no loss. Not worth a change unless the routing gets tight.",
-        f"**For hours heat counts, not width.** At 0.60 TB/s per stack half the core-die bus, the network or the ring link costs M4 at most 0.6 %. But V4.1-Flash then lives from experts in spare HBM, and the way back from HBM "
-        f"to the strip carries them: with 896 bits it loses {hour('Ring link 1,792 bits to HBM, 896', 1, 'experts in spare HBM')} %.",
-        f"**Energy is no reason for other widths**: all buses on the chip take {wires:.0f} of {sum(joule.values()):.0f} J of an M4 step. Ring link, near link, network and bridge are calculated and simulated in a cycle model, not yet measured in RTL.",
+        f"**Nothing is so wide that a cut would pay.** Least used are the copies ({top('copies')} %, they share the wires of the weights), the writes to flash ({top('write')}), the results of the down matrices ({top('down')}) and the results into a memory "
+        f"port ({top('near_up')}). But half of the last costs the mean {loss(mean('Near link, results 256'))} % ({called('Near link, results 256')}: {-worst('Near link, results 256')[2]:.0f} %) and frees only {16 * 256:,} wires per die, "
+        f"{100 * 8 * 256 / CUT:.1f} % of the tracks below the FP4 block; half the sums costs {loss(mean('Sums of the experts 128'))} % ({called('Sums of the experts 128')}: {-worst('Sums of the experts 128')[2]:.0f} %).",
+        f"**For hours heat counts, not width.** At {LASTING:.2f} TB/s per stack half the core-die bus, the network or the ring link costs M4 at most {still:.1f} %. But V4.1-Flash then lives from experts in spare HBM, and the way back from HBM "
+        f"to the strip carries them: with 896 bits it loses {loss(hour('Ring link 1,792 bits to HBM, 896', 1, 'experts in spare HBM'))} %.",
     ]
     return "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1)) + "\n"
 
@@ -1036,7 +1142,7 @@ def write(name, text, page):
 
 def page(d, text):
     for name, part in (("answer", answer(d)), ("buses", table_buses(d)), ("needs", table_needs(d)), ("sweep", table_sweep(d["sweep"])), ("pairs", table_sweep(d["pairs"])), ("hours", table_hours(d)), ("network", table_mesh(d)),
-                       ("rates", table_rates(d))):
+                       ("flow", table_flow(d)), ("beside", table_beside(d)), ("rates", table_rates(d))):
         text = write(name, part, text)
     return text
 
@@ -1093,7 +1199,8 @@ def main():
     a.add_argument("--root", default=ROOT, help="with --check: read the widths from another copy of the repository")
     a.add_argument("--mesh", action="store_true", help="run the cycle model of the memory plane again")
     a.add_argument("--page", action="store_true", help="only write page and picture again from the results file")
-    a.add_argument("--rates", nargs="*", default=(), metavar="KEY=FILE", help="rates measured by other benches: mesh_rtl=FILE dma_rtl=FILE")
+    a.add_argument("--part", nargs="+", choices=("table", "sweep", "pairs", "hours"), help="calculate only these parts again")
+    a.add_argument("--rates", nargs="*", default=(), metavar="KEY=FILE", help=f"rates measured by benches, lists of dicts, for the keys {', '.join(KEPT[:-1])}")
     a = a.parse_args()
     if a.check:
         sys.exit(check(Path(a.root).resolve()))
@@ -1104,21 +1211,21 @@ def main():
     for x in a.rates:
         key, file = x.split("=", 1)
         d[key] = json.loads(Path(file).read_text())
-    old = {k: d.get(k, []) for k in ("base_die", "result_ports", "mesh_rtl", "dma_rtl", "mesh")}
-    if not a.page:
-        names = [m for m in mf.names()]
-        rows, steps, wrong = table()
-        if wrong:
-            raise SystemExit("\n".join(wrong))
-        d = dict(about=dict(what="widths, rates and needs of every bus on the way of the data; sweep of the widths", written_by="model/bus_widths.py", units="GB/s, 1 GB = 1e9 bytes; busiest = busiest millisecond of a step",
-                            requests=128, contexts=CONTEXTS, model_files=len(names)),
-                 steps=steps, buses=rows, costs_a_die=costs(Wires()), sweep=sweep(SWEEP, names), pairs=sweep([(x, "", c) for x, c in PAIRS], names), hours=hours()) | old
-    else:                                                                                    # lines of the sources may have moved
-        places, wrong = widths()
-        if wrong:
-            raise SystemExit("\n".join(wrong))
-        for r in d["buses"]:
-            r["where"] = where(places, r["key"])
+    d |= {k: d.get(k, []) for k in KEPT}
+    names = [m for m in mf.names()]
+    parts = dict(table=lambda: dict(zip(("buses", "steps"), table()[:2])), sweep=lambda: dict(sweep=sweep(SWEEP, names)), pairs=lambda: dict(pairs=sweep([(x, "", c) for x, c in PAIRS], names)), hours=lambda: dict(hours=hours()))
+    for name in () if a.page else a.part or parts:
+        d |= parts[name]()
+        print(f"{name} done", flush=True)
+    places, wrong = widths()                                                                 # lines of the sources may have moved since the table was made
+    if wrong:
+        raise SystemExit("\n".join(wrong))
+    for r in d["buses"]:
+        r["where"] = where(places, r["key"])
+    d["about"] = dict(what="widths, rates and needs of every bus on the way of the data; sweep of the widths", written_by="model/bus_widths.py", units="GB/s, 1 GB = 1e9 bytes; busiest = busiest millisecond of a step",
+                      requests=128, contexts=CONTEXTS, model_files=len(names))
+    d["costs_a_die"], d["mesh_flow"] = costs(Wires()), mesh_flow()
+    d = {k: d[k] for k in ("about", "steps", "buses", "costs_a_die", "sweep", "pairs", "hours", "mesh_flow", *KEPT)}
     OUT.write_text(json.dumps(d, indent=1) + "\n")
     d = json.loads(OUT.read_text())
     DOC.write_text(page(d, DOC.read_text()))

@@ -18,9 +18,12 @@ module tb_mcu_link;
     int unsigned n_err = 0, ops = 2000, n_good = 0, n_errs = 0, n_late = 0, n_refused = 0, n_host = 0, n_irq = 0, n_cut = 0, n_rst = 0, n_quiet = 0;
     int unsigned longest = 0, host_longest = 0, n_wait = 0;
     longint      sum = 0;
+    bit first_only = 0;                                 // +stop: the first error ends it, for planted faults
+    initial first_only = $test$plusargs("stop");
     task automatic bad(string what);
         n_err++;
         if (n_err <= 10) $display("%0t WRONG: %s", $time, what);
+        if (first_only) begin $display("FAILED: 1"); $finish; end
     endtask
 
     // ------------------------------------------------------------ clocks and resets
@@ -70,18 +73,18 @@ module tb_mcu_link;
         hbf_sync_rst u_r1 (.clk(lclk[c]), .arst_n(aon_rst_n), .srst_n(chan_rst_n), .rst_n(s_rst));
         hbf_sync     u_on (.clk(lclk[c]), .rst_n(s_rst), .d(on[c]), .q(l_on));
 
-        logic        c_irq = 0, h_valid = 0, h_ack, h_we = 0, h_err, sb_valid, sb_ack = 0, sb_we, sb_mmio, sb_err = 0;
+        logic        c_irq = 0, h_valid = 0, h_ack, h_we = 0, h_mm = 0, h_err, sb_valid, sb_ack = 0, sb_we, sb_mmio, sb_err = 0;
         logic [19:0] h_addr = 0, sb_addr;
         logic [31:0] h_wdata = 0, h_rdata, sb_wdata, sb_rdata = 0;
         hbf_mcu_ch #(.UP_LG(UP_LG), .CSR_LIMIT(CSR_LIMIT)) u_end (.refclk, .aon_rst_n, .dn(dn_w), .up(up_w), .lclk(lclk[c]), .rst_n(rst_sb_n), .ch_on(l_on), .irq(c_irq),
-            .h_valid, .h_ack, .h_we, .h_mmio(1'b1), .h_addr, .h_wdata, .h_rdata, .h_err, .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err);
+            .h_valid, .h_ack, .h_we, .h_mmio(h_mm), .h_addr, .h_wdata, .h_rdata, .h_err, .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err);
 
         // -------------------------------------------------------- registers of the channel: one request at a time, any delay, sometimes never
         logic [31:0] mem [logic [19:0]];
         int          busy = 0;
         bit          dead = 0;                          // the registers do not answer any more
         bit          slow = 0;
-        logic        x_we;                              // the request that is being served
+        logic        x_we, x_mm;                        // the request that is being served
         logic [19:0] x_a;
         logic [31:0] x_d, m_q;                          // last answer that went to the processor
         bit          m_e;
@@ -97,11 +100,11 @@ module tb_mcu_link;
             end else if (busy == 0) begin
                 if (sb_valid && !sb_ack && !dead) begin
                     busy <= slow ? $urandom_range(400, 1500) : $urandom_range(2, 40);
-                    {x_we, x_a, x_d} <= {sb_we, sb_addr, sb_wdata};
+                    {x_we, x_mm, x_a, x_d} <= {sb_we, sb_mmio, sb_addr, sb_wdata};
                 end
             end else begin
                 busy <= busy - 1;
-                if ({x_we, x_a} != {sb_we, sb_addr} || (x_we && x_d != sb_wdata) || !sb_valid || !sb_mmio)
+                if ({x_we, x_a} != {sb_we, sb_addr} || (x_we && x_d != sb_wdata) || !sb_valid || x_mm != sb_mmio)
                     if (l_on) bad($sformatf("channel %0d: the request changed while it was served", c));
                 if (busy == 1) begin
                     automatic bit          e = x_a[9:7] == 3'd5;            // no register there
@@ -114,9 +117,9 @@ module tb_mcu_link;
                         m_done++;
                         {m_q, m_e} = {q, e};
                         if (m_done > tb_mcu_link.asked[c]) bad($sformatf("channel %0d: executed more accesses than were asked for", c));
-                        if ({x_we, x_a[17:2]} != {tb_mcu_link.last[c].we, tb_mcu_link.last[c].a} || (x_we && x_d != tb_mcu_link.last[c].d))
+                        if ({x_we, x_a[17:2]} != {tb_mcu_link.last[c].we, tb_mcu_link.last[c].a} || (x_we && x_d != tb_mcu_link.last[c].d) || !x_mm)
                             bad($sformatf("channel %0d: executed %0d %h %h, not what the processor asked for", c, x_we, x_a, x_d));
-                    end else if ({x_we, x_a} != {h_we, h_addr} || (x_we && x_d != h_wdata))
+                    end else if ({x_we, x_mm, x_a} != {h_we, h_mm, h_addr} || (x_we && x_d != h_wdata))
                         bad($sformatf("channel %0d: executed %0d %h %h, not what the host asked for", c, x_we, x_a, x_d));
                 end
             end
@@ -127,7 +130,7 @@ module tb_mcu_link;
         bit  h_calm = 0;                                // no requests for a while
         always @(posedge lclk[c]) begin
             well <= slow || dead ? 0 : well + 1;
-            if (h_ack && !(h_valid && sb_ack)) bad($sformatf("channel %0d: an answer for the host that nobody has given", c));
+            if (rst_sb_n && l_on && h_ack && !(h_valid && sb_ack)) bad($sformatf("channel %0d: an answer for the host that nobody has given", c));
             if (!rst_sb_n || !l_on || h_ack) begin
                 h_valid <= 0;
                 h_gap   <= $urandom_range(0, 3) == 0 ? 0 : $urandom_range(1, 300);
@@ -147,6 +150,7 @@ module tb_mcu_link;
             else if (!h_calm) begin
                 h_valid <= 1;
                 h_we    <= 1'($urandom());
+                h_mm    <= 1'($urandom());
                 h_addr  <= {2'($urandom_range(1, 3)), 8'd0, 8'($urandom()), 2'b00};
                 h_wdata <= $urandom();
             end
@@ -155,7 +159,7 @@ module tb_mcu_link;
         // while the processor is silent the port is the host's, in the same cycle, and the wire up rests
         always @(negedge lclk[c]) if (quiet[c] && aon_rst_n) begin
                 n_quiet++;
-                if (sb_valid != h_valid || sb_we != h_we || sb_mmio != 1'b1 || sb_addr != h_addr || sb_wdata != h_wdata || h_ack != sb_ack
+                if (sb_valid != h_valid || sb_we != h_we || sb_mmio != h_mm || sb_addr != h_addr || sb_wdata != h_wdata || h_ack != sb_ack
                     || h_rdata != sb_rdata || h_err != sb_err || up_w) bad($sformatf("channel %0d: not transparent although no frame has come", c));
         end
 
@@ -215,6 +219,8 @@ module tb_mcu_link;
             end
         end
     end
+
+    initial begin $assertoff; #50ns $asserton; end      // resets are levels in silicon, but edges in a simulator
 
     // ------------------------------------------------------------ processor
     typedef struct packed {logic we; logic [15:0] a; logic [31:0] d;} req_t;
@@ -309,7 +315,7 @@ module tb_mcu_link;
                  real'(sum) / real'(n_good), n_errs, n_late, n_refused, longest);
         $display("%0d accesses of the host, longest wait %0d cycles of lclk; %0d interrupt levels compared, %0d resets of channels, %0d of the always-on part, %0d edges compared in silence",
                  n_host, host_longest, n_irq, n_cut, n_rst, n_quiet);
-        if (n_good < ops / 2 || n_late == 0 || n_refused == 0 || n_errs == 0 || n_host < ops || n_irq < 50) bad("the test has not met what it is for");
+        if (ops >= 300) if (n_good < ops / 2 || n_late == 0 || n_refused == 0 || n_errs == 0 || n_host < ops || n_irq < 50) bad("the test has not met what it is for");
         if (n_err == 0) $display("PASSED"); else $display("FAILED: %0d", n_err);
         $finish;
     end

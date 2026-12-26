@@ -1,5 +1,5 @@
 # The slices of a wide word are one circuit, but the front end writes a module for every instance. Modules with the same text become one here, so that
-# each kind is synthesised once: a plane of a node with 2,116 bits consists of about 300 modules of 30 kinds. Set in <block>.mk:
+# each kind is synthesised once: a plane of a node with 2,116 bits consists of 233 modules of 19 kinds. Set in <block>.mk:
 #   export SYNTH_CANONICALIZE_TCL = /proj/flow/soc_same.tcl
 proc soc_plain {text} {                       ;# without line numbers, and with the numbers of the tool counted from 1
   set n 0
@@ -35,7 +35,7 @@ while {$again} {
   set map {}
   array unset kind
   foreach m $order {
-    if {![info exists body($m)] || [regexp {attribute \\(blackbox|top) } $body($m)]} { continue }
+    if {![info exists body($m)] || [regexp {attribute \\(blackbox|liberty_cell|top) } $body($m)]} { continue }
     set key [soc_plain $body($m)]
     if {[info exists kind($key)]} { lappend map "  cell $m " "  cell $kind($key) "; unset body($m); set again 1 } else { set kind($key) $m }
   }

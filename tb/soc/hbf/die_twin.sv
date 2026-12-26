@@ -72,7 +72,8 @@ module die_twin
 
     longint seen;                                       // comparisons, all channels together
     int     differ;
-    initial {seen, differ} = '0;
+    bit     alone;                                      // +alone: the die under test may behave differently (a program runs that speaks to the channels)
+    initial begin {seen, differ} = '0; alone = $test$plusargs("alone"); end
     // Both dies change in the same step of the simulator. Looked at 3 ps behind every edge of the channel's clock, and of the reference clock.
     task automatic say(string what);
         differ++;
@@ -80,7 +81,7 @@ module die_twin
         if (differ == 1) $error("die_twin: the die with the processor is not the die of today");
     endtask
     for (genvar c = 0; c < NCH; c++) begin : ch
-        always @(lclk[c]) if (por_n) begin
+        always @(lclk[c]) if (por_n && !alone) begin
             #3ps;
             seen++;
             if ({phy_mb_rst_n[c], r_lp_valid[c], r_lp_irdy[c], r_lp_state_req[c], r_lp_stallack[c], r_lp_clk_ack[c], r_lp_wake_req[c], r_lp_linkerror[c],
@@ -100,7 +101,7 @@ module die_twin
             end
         end
     end
-    always @(refclk) if (por_n) begin
+    always @(refclk) if (por_n && !alone) begin
         #3ps;
         if ({ready, cattrip, temp_range, phy_sb_rst_n} != {o_ready, o_cattrip, o_range, o_sb}) say("a pin of the die");
     end

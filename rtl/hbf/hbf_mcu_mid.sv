@@ -2,7 +2,8 @@
 // the channels, the words for the host, the download, the temperatures. It lives with the always-on part, whatever the core does.
 //
 // Held in reset the processor changes nothing of what the die does: no frame goes to a channel, the host reads zeros, tj and CATTRIP pass unchanged.
-// It is held in reset from every RESETSB_n on until the host sets H_CTL[0], or starts by itself if STRAP[0] (!HALT) is 1.
+// It is held in reset from every RESETSB_n on until the host sets H_CTL[0], or starts by itself if STRAP[0] (!HALT) is 1. When the supply of its
+// memories is lost (vdd_ok), it is held, too, the lock H_CTL[3] closes, and it starts from the ROM when the supply is back.
 //
 // H_CTL: [0] run, [1] do not start an image, [2] write 1: start again, [3] the program may write registers of the channels: without it, it can only
 //   read them, so no wild program can reset a channel or erase a block
@@ -20,7 +21,8 @@
 //   0x044 failed accesses: [0] no answer or refused, [1] no such register, [2] a write into its own image, write 1 to clear; [12:8] channel,
 //   [31:16] how many   0x048 address
 //   0x050 heat: [7:0] tj of the die, [15:8] hottest core die, [20:16] which   0x054 lift [7:0]: the channels see at least this; 0x058 [0]
-//   CATTRIP: both only with 0x4845 in the upper half, so that a wild program does not stop the stack by chance
+//   CATTRIP: both only with 0x4845 in the upper half, so that a wild program does not stop the stack by chance. The pin follows once READY is
+//   there (specification 7.4), and it is only the pin: to make the channels stop as well, take lift
 //   0x05C [7:0] limit for cause 3, 0: none   0x060 silent sensors
 //   0x064 = H_STS   0x068 what the program says about itself, 8 bits   0x06C write CONFIRM: this image works; DROP: it does not; AGAIN: start again
 //   0x070 = H_FWR, write 1 to bit 0: cause 4 is seen   0x074 = H_CTL
@@ -44,7 +46,7 @@ module hbf_mcu_mid
     input  wire                     clk,                // reference clock
     input  wire                     por_n,
     input  wire                     vdd_ok,
-    input  wire  [3:0]              strap,              // [0] !HALT: start by itself, [1] BOOT: start an image, [2] FW_DBG: the debugger may write one
+    input  wire  [3:0]              strap,              // [0] !HALT: start by itself, [1] BOOT: only readable, [2] FW_DBG: the debugger may write an image
     // heat, pins
     input  wire  [7:0]              tj,
     output logic [7:0]              tj_aon,
@@ -54,9 +56,7 @@ module hbf_mcu_mid
     output logic                    cattrip,
     input  wire  [1:0]              temp_range,
     // between hbf_die_aon (a) and the bands (b), [0] left, [1] right
-    /* verilator lint_off SYNCASYNCNET */               // its always-on reset is the one of this block, too
-    input  all_t [1:0]              a_all,
-    /* verilator lint_on SYNCASYNCNET */
+    input  all_t [1:0]              a_all,              // its always-on reset is the one of this block, too
     output all_t [1:0]              b_all,
     input  cmd_t [1:0][FAR-1:0]     a_cmd,
     input  rsp_t [1:0][FAR-1:0]     b_rsp,
@@ -93,9 +93,13 @@ module hbf_mcu_mid
     localparam logic [15:0] HEAT_KEY = 16'h4845;
 
     // ------------------------------------------------------------ resets: those of the always-on part
-    logic rst_n, kept_n;
+    logic rst_n, held, kept_n, kept;                    // kept: vdd_ok as a level, one cycle earlier than kept_n: so the core stops in the same cycle
     assign rst_n = a_all[0].aon_rst_n;
-    hbf_sync_rst u_kept (.clk, .arst_n(por_n), .srst_n(vdd_ok), .rst_n(kept_n));
+    hbf_sync_rst u_dip  (.clk, .arst_n(vdd_ok), .srst_n(1'b1), .rst_n(held));       // as in hbf_die_aon: no dip is too short; low for three cycles at least
+    hbf_sync     u_kept (.clk, .rst_n(por_n), .d(held), .q(kept));
+    always_ff @(posedge clk or negedge por_n)
+        if (!por_n) kept_n <= 1'b0;
+        else        kept_n <= kept;
 
     // ------------------------------------------------------------ channels: position on a side -> number
     logic [NCH-1:0]     on, up, dn, run, fatal, stopped, tables, trip, light, shut;
@@ -116,6 +120,9 @@ module hbf_mcu_mid
 
     // ------------------------------------------------------------ words for the host, download
     logic           h_we, bell, live, told, p_we, fw_over, fw_drop, fw_bad;     // told: the program has said something about itself
+    logic           runs;                               // core_rst_n as a level
+    logic           want;                               // the program asks for CATTRIP
+    logic [NTS-1:0] silent;                             // sensors
     logic [4:0]     h_a;
     logic [31:0]    h_d, ctl, sts, fwr, p_q;
     logic           wr;                                 // an own register is written in this cycle
@@ -123,27 +130,28 @@ module hbf_mcu_mid
     logic [31:0]    d;
     hbf_mcu_win #(.FAR(FAR)) u_win (.clk, .rst_n, .a_all, .b_all, .a_cmd, .b_rsp, .h_we, .h_a, .h_d, .ctl, .sts, .fwr, .live(told),
         .p_we, .p_a(a[6:2]), .p_d(d), .p_q, .bell);
-    hbf_mcu_fw #(.BANK_LG(BANK_LG)) u_fw (.clk, .rst_n, .kept_n, .start(h_we && h_a == H_FWS), .put(h_we && h_a == H_FWD), .check(h_we && h_a == H_FWC),
-        .d(h_d), .result(fwr), .over(fw_over), .off(!core_rst_n), .drop(fw_drop), .open(core_strap[2]),
+    hbf_mcu_fw #(.BANK_LG(BANK_LG)) u_fw (.clk, .rst_n, .kept_n, .lost(!kept), .start(h_we && h_a == H_FWS), .put(h_we && h_a == H_FWD), .check(h_we && h_a == H_FWC),
+        .d(h_d), .result(fwr), .over(fw_over), .off(!runs), .drop(fw_drop), .open(core_strap[2]),
         .c_ce, .c_we, .c_be, .c_a, .c_d, .c_q, .c_bad(fw_bad), .m_ce, .m_we, .m_be, .m_a, .m_d, .m_q);
 
     // ------------------------------------------------------------ start and stop of the core
     typedef enum logic [1:0] {W_RUN, W_HOST, W_DOG, W_SELF} why_t;
     logic [2:0]     age;                                // straps are taken over once the synchroniser has them
     logic [3:0]     s_strap, off_n;                     // cycles that the core is still held
-    logic           go, rom_only, open, bitten, sure, again, image_q;
+    logic           go, rom_only, open, bitten, sure, again, halt, image_q;
     logic [3:0]     tries, bites;
     logic [7:0]     says;
     why_t           why;
     hbf_sync #(.W(4)) u_strap (.clk, .rst_n, .d(strap), .q(s_strap));
     assign ctl     = {28'd0, open, 1'b0, rom_only, go};
-    assign sts     = {4'd0, core_strap[3:0], says, bites, tries, 1'b0, sure, cattrip && !cattrip_aon, |silent, why, bitten, core_rst_n} & {32{live}};
+    assign sts     = {4'd0, core_strap[3:0], says, bites, tries, 1'b0, sure, want, |silent, why, bitten, runs} & {32{live}};
     assign again   = wr && a == 12'h06C && d == AGAIN;
+    assign halt    = runs && (hang || again || (h_we && h_a == H_CTL && h_d[2]));
     assign fw_drop = wr && a == 12'h06C && d == DROP;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             age <= '0; go <= 1'b0; rom_only <= 1'b0; open <= 1'b0; bitten <= 1'b0; sure <= 1'b0; tries <= '0; bites <= '0; why <= W_RUN; live <= 1'b0; told <= 1'b0;
-            core_rst_n <= 1'b0; off_n <= '1; {core_strap[5], core_strap[3:0]} <= '0; image_q <= 1'b0;
+            core_rst_n <= 1'b0; runs <= 1'b0; off_n <= '1; {core_strap[5], core_strap[3:0]} <= '0; image_q <= 1'b0;
         end else begin
             if (!(&age)) age <= age + 1'b1;
             if (age == 3'd4) begin
@@ -153,16 +161,17 @@ module hbf_mcu_mid
             if (h_we && h_a == H_CTL) {open, rom_only, go} <= {h_d[3], h_d[1], h_d[0]};
             core_strap[5] <= rom_only;
             // The core stands still for 15 cycles; an image that has been taken over comes to its place meanwhile.
-            if (!go) begin
+            if (!go || !kept) begin
                 off_n <= '1; why <= W_RUN; bitten <= 1'b0; bites <= '0; tries <= '0;
-            end else if (core_rst_n && (hang || again || (h_we && h_a == H_CTL && h_d[2]))) begin
+            end else if (halt) begin
                 off_n  <= '1;
                 why    <= hang ? W_DOG : again ? W_SELF : W_HOST;
                 bitten <= hang;
                 if (hang && !(&bites)) bites <= bites + 1'b1;
             end else if (off_n != '0) off_n <= off_n - 1'b1;
-            core_rst_n <= go && off_n == '0 && !(core_rst_n && (hang || again || (h_we && h_a == H_CTL && h_d[2])));
-            if (go && off_n == 4'd1) begin
+            {core_rst_n, runs} <= {2{go && kept && off_n == '0 && !halt}};
+            if (!kept) {open, sure} <= '0;
+            if (go && kept && off_n == 4'd1) begin
                 live <= 1'b1;                           // from here on H_STS shows something
                 if (!(&tries)) tries <= tries + 1'b1;
             end
@@ -175,13 +184,16 @@ module hbf_mcu_mid
     assign {core_strap[15:6], core_strap[4]} = '0;
 
     // ------------------------------------------------------------ heat
-    logic                   heat, want;
+    logic                   heat;
     logic [7:0]             lift, limit, top;
     logic [4:0]             who;
     logic [NTS-1:0][9:0]    seen;
-    logic [NTS-1:0]         silent;
     hbf_mcu_heat #(.NTS(NTS), .LIFE(LIFE)) u_heat (.clk, .rst_n, .tj, .ts, .lift, .tj_out(tj_aon), .seen, .silent, .top, .who);
-    assign cattrip = cattrip_aon || want;               // the program can raise it, never lower it
+    logic                   trip_p;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) trip_p <= 1'b0;
+        else        trip_p <= want && ready;
+    assign cattrip = cattrip_aon || trip_p;             // the program can raise it, never lower it
 
     // ------------------------------------------------------------ the core asks
     // The request is copied, so an access goes on to its end if the core is reset in the middle: `gone` then throws the answer away.
@@ -249,7 +261,7 @@ module hbf_mcu_mid
                 default: ;
             endcase
             // Every start begins with a silent processor; what it has said about the heat stands until the host stops it.
-            if (!core_rst_n)       {enable, mask, says} <= '0;
+            if (!runs)             {enable, mask, says} <= '0;
             if (!go) {lift, want, limit} <= '0;
         end
     assign miss  = st == R_LINK && (deny || (l_done && (l_late || l_err)));

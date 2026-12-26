@@ -94,6 +94,13 @@ module ctl_core #(
     output logic                    hang,               // nobody feeds the watchdog any more, or a fault handler met a fault itself
     output logic                    sleeping
 );
+`ifndef SYNTHESIS
+    logic armed;                                    // assertions count from the first reset on, not on the random values before it
+    /* verilator lint_off SYNCASYNCNET */
+    initial armed = 1'b0;
+    always @(negedge rst_n) armed <= 1'b1;
+    /* verilator lint_on SYNCASYNCNET */
+`endif
     // ------------------------------------------------------------ resets
     // A restart by the program or by the debugger takes the core only: the pins of the base dies, places and counters stay as they are.
     logic       core_rst_n, core_run, ndmreset, nd_was, restart;
@@ -438,9 +445,9 @@ module ctl_core #(
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */           // assertions read the reset
-    a_one:   assert property (@(posedge clk) disable iff (!rst_n) d_rvalid |-> q_v && !s_rvalid);
-    a_held:  assert property (@(posedge clk) disable iff (!rst_n) reg_valid && !reg_ready |=> reg_valid && $stable({reg_write, reg_addr, reg_wdata, reg_strb}));
-    a_core:  assert property (@(posedge clk) disable iff (!rst_n) !core_rst_n |-> !i_rvalid);
+    a_one:   assert property (@(posedge clk) disable iff (!rst_n || !armed) d_rvalid |-> q_v && !s_rvalid);
+    a_held:  assert property (@(posedge clk) disable iff (!rst_n || !armed) reg_valid && !reg_ready |=> reg_valid && $stable({reg_write, reg_addr, reg_wdata, reg_strb}));
+    a_core:  assert property (@(posedge clk) disable iff (!rst_n || !armed) !core_rst_n |-> !i_rvalid);
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

@@ -2,7 +2,7 @@
 `default_nettype none
 /* verilator lint_off SYNCASYNCNET */
 module tb_router #(
-    parameter int PLANE = 0, parameter int W = 68 + 64, parameter int HW = 68, parameter int DEPTH = 10,
+    parameter int PLANE = 0, parameter int W = 68 + 64, parameter int HW = 68, parameter int DEPTH = 12,
     parameter int Y_MID = 6, parameter int TURN_N = 5, parameter int TURN_S = 7
 ) (
     input  wire                  clk, rst_n,

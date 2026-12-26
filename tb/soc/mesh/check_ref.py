@@ -5,12 +5,14 @@
 
 1. step by step: every router of the die, every port, every kind of packet that can arrive there; both have to give the same copies with the same masks;
 2. way by way: the copies of ref_route.h are followed by this program, on one die whose bridge leads back into itself: every target once, nobody else;
-3. circles: which queue waits for which other one, over all ways of 2.; without a circle nothing can stand still for ever.
+3. circles: which queue waits for which other one, over all words with one target from every node to every other one, and that is complete: words with more targets wait for
+   nothing else (checked with the ways of 2.). Without a circle nothing can stand still for ever, as long as the units and the bridge take what arrives.
 """
 import ctypes
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,6 +41,7 @@ def library():
     (d / "ref.cpp").write_text(C)
     subprocess.run(["g++", "-O2", "-shared", "-fPIC", f"-I{HERE}", str(d / "ref.cpp"), "-o", str(d / "ref.so")], check=True)
     lib = ctypes.CDLL(str(d / "ref.so"))
+    shutil.rmtree(d)                                                    # it stays loaded
     buf = (ctypes.c_uint * 64)()
 
     def step(geo, plane, x, y, src, xm, ym, kind, far):
@@ -161,6 +164,23 @@ def ways(step, geo, rnd, count, dep, loose=False):
     return count
 
 
+def every(step, geo):
+    """which wire waits for which other one, over every word with one target that is allowed: every node to every other one, all classes of words"""
+    xl, yl, mid, tn, ts, edge = geo
+    left = [(0, y) for y in range(yl + 1) if edge >> y & 1]
+    tiles = [(x, y) for y in range(yl + 1) for x in range(1, xl + 1)]
+    ports = sorted({0, tn, ts, yl})
+    dep, n = defaultdict(set), 0
+    for a in tiles + left:
+        for b in tiles + left:
+            for plane, kind, far in ((0, 0, False), (0, 2, False), (0, 2, True), (1, 0, False), (1, 0, True)):
+                if plane == 0 and (not a[0] or not b[0] or (b[1] not in ports if kind == 2 else b[1] in bare(geo))): continue
+                got = follow(step, geo, plane, *a, 1 << b[0], 1 << b[1], kind, far, dep)
+                assert got == [b], (geo, plane, a, b, kind, far, got)
+                n += 1
+    return n, dep
+
+
 def circle(dep):
     into = defaultdict(int)
     for a in dep:
@@ -180,9 +200,12 @@ if __name__ == "__main__":
     step, rnd, out = library(), random.Random(5), {}
     out["steps equal to the plan"] = steps(step, rnd, 400_000)
     for name, geo, count in (("8 x 13", FULL, 200_000), ("3 x 3", (3, 2, 1, 1, 1, 1 << 1), 30_000), ("3 x 4, writes turn in the last row", (3, 3, 3, 3, 3, 1 << 1 | 1 << 3), 30_000)):
-        dep = defaultdict(set)
-        n = ways(step, geo, rnd, count, dep)
+        n1, dep = every(step, geo)
+        some = defaultdict(set)
+        n = ways(step, geo, rnd, count, some)
+        more = sum(len(v - dep.get(k, set())) for k, v in some.items() if k[0] != "in")
+        assert not more, (name, "words with several targets wait for something else", more)
         bad, all_ = circle(dep)
-        out[name] = {"ways": n, "wires in a circle": bad, "wires": all_}
+        out[name] = {"words with one target, all": n1, "ways with any targets": n, "wires in a circle": bad, "wires": all_}
     print(json.dumps(out, indent=1))
     sys.exit(any(isinstance(v, dict) and v["wires in a circle"] for v in out.values()))

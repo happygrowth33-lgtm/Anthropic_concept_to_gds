@@ -67,6 +67,7 @@ async def lost(t, how="link", warned=True, repaired=bool(os.environ.get("PATCH")
     by itself as soon as the link of the channel is back, and its sums have to be right."""
     dut, c = t.dut, t.rng.randrange(NCH)
     await t.quiet()
+    assert not t.get("irq"), "an interrupt without a cause"
     dut.cfg_layers.value = t.n_layers
     await t.layer(0)
     each = 256 * t.nf * sum(t.shape.pages)                              # words of a layer on a channel
@@ -86,13 +87,16 @@ async def lost(t, how="link", warned=True, repaired=bool(os.environ.get("PATCH")
     s = await t.reg(c, STAT)
     t.log(f"channel {c}, {how}, STAT {s:#x}: {at} words had come when it happened, {came} of {ordered} ordered ones when nothing moved any more; {t.get('n_done')} sums are out")
     assert s & (DOWN | ERROR) and not s & READY and t.get("irq"), f"the compute die has not noticed it: STAT {s:#x}, interrupt {t.get('irq')}"
-    assert s & FROM_BASE or how == "channel", "no word of it from the base die"               # a reset of the channel takes its mask of causes with it
+    if how == "link":                                                   # a reset of the channel takes its mask of causes with it
+        assert s & FROM_BASE, "no word of it from the base die"
+        await t.quiet()
+        assert t.get("irq"), "with the causes in the base die cleared the lost link raises no interrupt of its own"
     # the link alone
     ns, cause = await t.new_link(c)
     await t.standstill(20_000)
     s, more = await t.reg(c, STAT), t.get("n_words", c) - came
     t.log(f"channel {c}: link up again after {ns:.0f} ns, cause {cause:#x}, STAT {s:#x}; then {more} words came; causes of the interrupt {[hex(x) for x in await t.quiet()]}")
-    assert t.get("n_wrong") == 0
+    assert t.get("n_wrong") == 0 and not t.get("irq")
     if repaired:
         assert more and task.done(), "the lanes do not ask again for what the lost link has swallowed"
         await task                                                      # compares the sums

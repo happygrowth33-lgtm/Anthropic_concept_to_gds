@@ -48,6 +48,7 @@ static u32 more(u32 cmd, u32 arg, u32 *data)
     case CMD_LIMITS:
         trip  = cmd >> 8 & 255;
         alarm = cmd >> 16 & 255;
+        M_LIMIT = alarm;
         return ANS_OK;
     }
     return ANS_UNKNOWN;
@@ -97,7 +98,9 @@ int main(void)
     M_SAYS = SAY_IMAGE;
     u32 why = M_STS;
     if (box.magic != IMAGE_MAGIC) { box.n = 0; box.magic = IMAGE_MAGIC; }
-    note(E_START, why >> 2 & 3, why, why, M_FW);
+    last_run = M_RUN;
+    last_fatal = M_FATAL;
+    note(E_START, why >> 2 & 3, last_run, why, M_FW);
     u32 bad = bus_test(T_ROM | T_IMAGE | T_CHANNELS | T_SENSORS);
     HOST(H_TEL + W_TEST) = bad;
     if (bad) note(E_TEST, 0, bad, 0, 0);
@@ -123,12 +126,16 @@ int main(void)
             HOST(H_TEL + W_SHARE) = s;
         }
         HOST(H_TEL + W_BAD) = M_BAD >> 16;
+        if (!(rounds & 1023) && !image_good()) {        // once a second: a bit of the program has turned over. The ROM finds the same and takes the other image
+            note(E_IMAGE, 0, 0, M_FW, 0);
+            for (;;) M_IMAGE = AGAIN;
+        }
         if (rounds == 8) { M_IMAGE = CONFIRM; M_SAYS = SAY_READY; }                 // it has worked for some rounds: from now on it is the good one
         next += TICKS;
         TIMECMP_HI = 0;
         TIMECMP_LO = next;                      // the high word stays 0: 43 s at 100 MHz, then the loop goes round without a pause for one time
         while ((int)(TIME_LO - next) < 0) {
-            if (M_CAUSE & C_HOST) { command(IMAGE_VERSION, more); M_LIMIT = alarm; continue; }
+            if (M_CAUSE & C_HOST) { command(IMAGE_VERSION, more); continue; }
             if (M_CAUSE & (C_CHAN | C_MOVED)) { changes(); continue; }
             if (M_CAUSE & M_ENABLE & C_HEAT) { heat(); M_ENABLE &= ~(u32)C_HEAT; }  // a level: looked at once, then again in the next round
             wfi();

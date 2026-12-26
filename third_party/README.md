@@ -4,6 +4,8 @@
 |---|---|---|---|
 | `tt-oca-harness-aou/` | AXI over UCIe, RTL of BOS Semiconductors and Tenstorrent, unmodified | Apache-2.0 | `rtl/link/` |
 | `ucb-ucie/` | license and list of constants and formats taken from the UCIe stack of UC Berkeley; no files of theirs | BSD-3 | `rtl/ucie/`, `rtl/hbf/hbf_sbreg_pkg.sv`; in the tests `tb/ucie/phy/ucie_ref.py`, `tb/hbf_die/host.py` |
+| `ibex/` | RISC-V core of lowRISC with the parts it needs, one line split (`ibex/README.md`) | Apache-2.0 | `rtl/soc/ctl_core.sv` |
+| `riscv-dbg/` | debug module and JTAG port of the PULP platform, unmodified (`riscv-dbg/README.md`) | Solderpad 0.51, part BSD-3 style (`LICENSE.SiFive`) | `rtl/soc/ctl_core.sv` |
 
 Elsewhere in the repository:
 

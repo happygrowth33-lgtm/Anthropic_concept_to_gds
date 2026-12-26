@@ -10,7 +10,8 @@
 // then the other one, if there is a good one, is the next, and the dropped one does not come back.
 //
 // H_FWR: [3:0] 0 nothing yet, 1 good, 2 words are expected, 3 it is being checked; 8 wrong number of bytes, 9 too many words, 10 too few,
-//   11 not an image, 12 the number of bytes in the image is another one, 13 CRC, 14 a word or a check without a start
+//   11 not an image, 12 the number of bytes in the image is another one, 13 CRC, 14 a word or a check without a start (or after a loss of
+//   supply). An error stands until the next start, whatever is sent behind it
 //   [5:4] image 1, 0 good, [6] image in use, [7] image of the next start, [31:16] words that have come
 `default_nettype none
 module hbf_mcu_fw #(
@@ -19,7 +20,8 @@ module hbf_mcu_fw #(
 ) (
     input  wire                     clk,
     input  wire                     rst_n,
-    input  wire                     kept_n,                 // low: the memories have lost what stood in them
+    input  wire                     kept_n,                 // low: the memories have lost what stood in them. rst_n falls in step with clk (hbf_rst)
+    input  wire                     lost,                   // the same as a level: the core is held in reset, a download is over
     // host, one cycle each
     input  wire                     start,
     input  wire                     put,
@@ -93,7 +95,11 @@ module hbf_mcu_fw #(
         end else begin
             over <= 1'b0;
             q_v  <= reading;
-            if (start) begin
+            if (lost) begin
+                code <= C_NONE;
+                n    <= '0;
+                q_v  <= 1'b0;
+            end else if (start) begin
                 n     <= '0;
                 words <= d[2 +: AW + 1];
                 code  <= len_ok ? C_TAKE : C_LEN;
@@ -114,7 +120,7 @@ module hbf_mcu_fw #(
                     code <= bad_magic ? C_MAGIC : bad_size ? C_SIZE : w != ~crc ? C_CRC : C_GOOD;
                     over <= 1'b1;
                 end
-            end else if (put || check) begin code <= C_ORDER; over <= 1'b1; end
+            end else if ((put || check) && code < C_LEN) begin code <= C_ORDER; over <= 1'b1; end
         end
     always_ff @(posedge clk) begin
         q_first  <= n == '0;

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the boot ROM and the program of the controller with the clang, lld and llvm tools of the machine; nothing else is needed.
 
-  python sw/ctl/build.py [--out folder]      -> rom.elf, rom.hex (1,024 words), ctl.elf, ctl.hex (RAM, one word per line), ctl.bin, sizes.txt, sha256.txt
+  python sw/ctl/build.py [--out folder] [-D name=value]      -> rom.elf, rom.hex (1,024 words), ctl.elf, ctl.hex (RAM, one word per line), ctl.bin, sizes.txt, sha256.txt
+  -D BLOCK_PAGES=16      only for a bench with a small model of the flash; the program of the chip has no option
 """
 import argparse
 import hashlib
@@ -27,11 +28,11 @@ def words(blob, path, n=None):
     path.write_text("".join(f"{v:08x}\n" for v in w) + "00000000\n" * ((n or len(w)) - len(w)))
 
 
-def build(sources, script, elf, out, size):
+def build(sources, script, elf, out, size, defines=()):
     objects = []
     for s in sources:
         o = out / (Path(s).stem + (".s.o" if s.endswith(".S") else ".o"))
-        run("clang", *ARCH, *FLAGS, *size, f"-DRAM_BYTES={RAM_BYTES}", f"-DVERSION={VERSION}", "-c", HERE / s, "-o", o)
+        run("clang", *ARCH, *FLAGS, *size, *(f"-D{d}" for d in defines), f"-DRAM_BYTES={RAM_BYTES}", f"-DVERSION={VERSION}", "-c", HERE / s, "-o", o)
         objects.append(o)
     run("ld.lld", "--gc-sections", "-T", HERE / script, "-o", elf, *objects)
     raw = elf.with_suffix(".bin")
@@ -51,6 +52,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=HERE / "out")
     ap.add_argument("--rom-only", action="store_true")
+    ap.add_argument("-D", dest="defines", action="append", default=[])
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     rom = build(["rom.S", "rom.c"], "rom.ld", a.out / "rom.elf", a.out, ["-Os"])
@@ -58,7 +60,7 @@ def main():
     words(rom, a.out / "rom.hex", 1024)
     done = ["rom.elf", "rom.hex"]
     if not a.rom_only:
-        blob = bytearray(build(PROGRAM, "ctl.ld", a.out / "ctl.elf", a.out, []))
+        blob = bytearray(build(PROGRAM, "ctl.ld", a.out / "ctl.elf", a.out, [], a.defines))
         blob += bytes(-len(blob) % 4)
         magic, _, _, entry = struct.unpack_from("<4I", blob, 0x80)
         assert magic == 0x4C54434F, hex(magic)

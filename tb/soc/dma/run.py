@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Build the bench of the channel's DMA and run its tests.
 
-  python tb/soc/dma/run.py copies PL_LG=5             random commands against the reference, SEEDS=1,2,3
+  python tb/soc/dma/run.py copies PL_LG=5 BLK_LG=3    random commands beside a stream of weights against the reference, SEEDS=1,2,3
   python tb/soc/dma/run.py copies -DDMA_BEH           the same with a description of the DMA instead of the circuit: checks the bench
-Files: ref_dma.py (what the commands mean), dma_flash.sv and dma_hbm.sv (the two memories), tb_dma.sv (bench)
+  ... windows | limits | shares | resets | lost | long    erases in short windows; how much may be under way; a share that changes; resets; many lost pages; the longest counts
+  ... lock PL_LG=5 BLK_LG=3                           the strip with an idle DMA beside the strip of before, cycle by cycle
+  ... join PL_LG=5 BLK_LG=4                           with the real channel of the base die and the model of its core dies
+  ... rates PL_LG=7 BLK_LG=10                         GB/s at the size of the product; ONLY="read write beside window moment", RATES=<file>
+SEEDS=1,2,3; REUSE=1: the last build again; KEEP=1: files of good runs stay; SIM_OPT=-O0: builds faster, runs slower; BUILD_ROOT, WORK: folders; JOBS
+Files: ref_dma.py (what the commands mean), traffic.py (random work), dma_flash.sv and dma_hbm.sv (the two memories), tb_dma.sv (bench), mutate.py (planted
+faults), old.py (circuits of before), engine.py (the DMA beside the bench of the whole engine), dma_base.sv (the real base die)
 """
 import importlib.util
 import os
@@ -37,6 +43,15 @@ def base_die():
     return [f for f in client.sources("chan", "lanes") if f.name not in mine]
 
 
+def link_ends():
+    """The files of the link between the dies: npu_flash_end, adapters, hbf_link_dev, the model of the PHYs, as tb/npu puts them together."""
+    aou, hbf = ROOT / "third_party/tt-oca-harness-aou/RTL", ["pkg", "mgt_pkg", "csr_pkg", "sbreg_pkg", "sync", "sync_iso", "sync_req", "sync_bus", "sbreg_mux", "sbreg_host", "base_die_fdi"]
+    parts = ("AOU_FDI_BRINGUP_CTRL", "AOU_TX_FDI_IF", "AOU_ACTIVATION_CTRL", "AOU_CORE_SFR", "AOU_SYNC_FIFO_NS1M")
+    return ([ROOT / "tb/link/lint.vlt", aou / "packet_def_pkg.sv"] + sorted(p for p in aou.rglob("*.*v") if p.stem in parts) + [ROOT / f"rtl/hbf/hbf_{n}.sv" for n in hbf]
+            + [p for p in sorted((ROOT / "rtl/link").glob("hbf_*.sv")) if p.stem not in ("hbf_link_host", "hbf_link_core")] + sorted((ROOT / "rtl/link").glob("npu_*.sv"))
+            + [ROOT / f"rtl/ucie/ucie_adapter{n}.sv" for n in ("_pkg", "_tx", "_rx", "_sb", "_lsm", "", "_wrap")] + [ROOT / "tb/npu/phy_model.sv", HERE / "dma_link.sv"])
+
+
 # translated once, however often they stand in the design
 ONCE = ["npu_rd_lane", "npu_act_seg", "eng_fadd", "vec_fix2f", "swiglu_lane", "npu_host_wr"]
 ONCE_BASE = ["bch_dec", "bch_enc", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill", "hbf_scr"]
@@ -55,16 +70,25 @@ def build(params, defines=(), bench=("dma_tb_pkg", "dma_hbm", "dma_flash", "dma_
     src += [HERE / f"{b}.sv" for b in bench if b != "dma_beh" or "DMA_BEH" in defines]
     if "REAL_BASE" in defines:
         src = src[:1] + base_die() + src[1:-1] + [HERE / "dma_base.sv", src[-1]]
+    if "LINK" in defines:
+        src = src[:1] + link_ends() + src[1:]
+    src = list(dict.fromkeys(src))                              # packages of the base die stand in both lists
+    if "FAULTS" in defines:
+        (out / "dma_fault.sv").write_text("package dma_fault;\n    int f;\nendpackage\n")
+        src = [out / "dma_fault.sv", *src]
     src = [Path((change or {}).get(f.name, f)) for f in src if f.name != "ram_1r1w.sv"] + [ROOT / "tb/hbf_top/ram_1r1w.sv" if "REAL_BASE" in defines else HERE / "dma_ram.sv"]
-    defines = [*defines, *(["SIDE_CHAN"] if "REAL_BASE" in defines else [])]
+    defines = [*defines, *(["SIDE_CHAN"] if "REAL_BASE" in defines else []), *(["ASSERTION_ON"] if "LINK" in defines else [])]
     once = out / "once.vlt"
-    once.write_text("`verilator_config\n" + "".join(f'no_inline -module "{m}"\n' for m in ([] if "DMA_BEH" in defines else ONCE) + (ONCE_BASE if "REAL_BASE" in defines else [])))
+    once.write_text("`verilator_config\n" + "".join(f'no_inline -module "{m}"\n' for m in ([] if "DMA_BEH" in defines else ONCE) + (ONCE_BASE if "REAL_BASE" in defines else []) + (["ucie_adapter_wrap"] if "LINK" in defines else [])))
     cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", "--x-assign", "unique", "--x-initial", "unique", "-j", os.environ.get("JOBS", "1"), "-CFLAGS", "-std=c++20 -fcoroutines", "-MAKEFLAGS", f"OPT_FAST={os.environ.get('SIM_OPT', '-O1')} OPT_SLOW=-O0 OPT_GLOBAL=-O1",
-           "--top-module", top, "--Mdir", str(out), "-o", "sim", *WARN, *(f"-G{k}={v}" for k, v in params.items()), *(f"-D{d}" for d in defines), str(once), *map(str, src)]
+           "--top-module", top, "--Mdir", str(out), "-o", "sim", *WARN, *(["-Wno-UNUSEDLOOP"] if {"REAL_BASE", "LINK"} & set(defines) else []), *(["-Wno-SYNCASYNCNET", "--timescale", "1ns/1ps"] if "LINK" in defines else []), *(f"-G{k}={v}" for k, v in params.items()), *(f"-D{d}" for d in defines), str(once), *map(str, src)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     (out / "build.log").write_text(" ".join(cmd) + "\n" + r.stdout + r.stderr)
     if r.returncode:
         sys.exit(f"build failed, see {out}/build.log\n" + "\n".join((r.stdout + r.stderr).splitlines()[:40]))
+    for f in out.glob("*"):                                     # 100 MB that nobody needs any more
+        if f.is_file() and f.name not in ("sim", "build.log"):
+            f.unlink()
     return out / "sim"
 
 

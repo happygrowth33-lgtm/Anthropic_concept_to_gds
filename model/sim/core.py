@@ -12,6 +12,8 @@ EXE = ROOT / "build/model/package_sim"
 
 
 def build():
+    if os.environ.get("PACKAGE_SIM"):                                           # a finished program, for runs beside a change of the source
+        return os.environ["PACKAGE_SIM"]
     EXE.parent.mkdir(parents=True, exist_ok=True)
     with open(EXE.with_suffix(".lock"), "w") as lock:                           # several runs may start at the same time
         fcntl.flock(lock, fcntl.LOCK_EX)

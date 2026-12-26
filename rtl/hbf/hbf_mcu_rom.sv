@@ -83,8 +83,8 @@ module hbf_mcu_rom (
             10'd70: v = 32'h6DE30511;
             10'd71: v = 32'hA821FE25;
             10'd72: v = 32'h0E100593;
-            10'd73: v = 32'h2823D42C;
-            10'd74: v = 32'h661916A4;
+            10'd73: v = 32'h16A42823;
+            10'd74: v = 32'h6619D42C;
             10'd75: v = 32'h06B70635;
             10'd76: v = 32'hCAD00300;
             10'd77: v = 32'h006FBFFD;
@@ -380,7 +380,7 @@ module hbf_mcu_rom (
             10'd368: v = 32'h86D3D2D4;
             10'd369: v = 32'hA00AE278;
             10'd370: v = 32'hBDBDF21C;
-            10'd1023: v = 32'hAE8BAE57;
+            10'd1023: v = 32'h6D42336F;
             default: v = '0;
         endcase
         return v;

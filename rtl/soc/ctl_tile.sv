@@ -52,6 +52,7 @@ module ctl_tile #(
     output logic [15:0]         cfg_t_prog, cfg_t_erase, cfg_t_read,
     output logic [7:0]          cfg_open,
     output logic [24:0]         cfg_lo, cfg_hi,
+    output logic [7:0]          cfg_erases,
     // clock of the strips: register chain of the flash links of each stack
     output logic [NW-1:0]       ch_v,
     output logic [NW-1:0][52:0] ch_o,
@@ -93,7 +94,7 @@ module ctl_tile #(
         .a_rdata(reg_rdata), .b_clk(s_clk), .b_rst_n(s_rst_n), .b_valid, .b_ready, .b_write, .b_addr, .b_wdata, .b_strb, .b_rdata);
     dma_regs #(.NC(NC)) u_dma (.clk(s_clk), .rst_n(s_rst_n), .reg_valid(b_valid && b_addr[23:20] == 4'd0), .reg_ready(d_ready), .reg_write(b_write), .reg_addr(b_addr[19:0]),
         .reg_wdata(b_wdata), .reg_strb(b_strb), .reg_rdata(d_rdata), .irq(dma_irq), .cp_valid, .cp_ready, .cp_d, .dn_valid, .dn_tag, .dn_err, .er_valid, .er_page, .er_lane, .er_code,
-        .win_open, .win_close_in, .share, .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi);
+        .win_open, .win_close_in, .share, .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi, .cfg_erases);
     for (genvar w = 0; w < NW; w++) begin : chain
         csr_chain u_chain (.clk(s_clk), .rst_n(s_rst_n), .reg_valid(b_valid && b_addr[23:20] == 4'(w + 1)), .reg_ready(c_ready[w]), .reg_write(b_write), .reg_addr(b_addr[19:0]),
             .reg_wdata(b_wdata), .reg_rdata(c_rdata[w]), .ch_v(ch_v[w]), .ch_o(ch_o[w]), .ca_v(ca_v[w]), .ca_i(ca_i[w]), .lost());

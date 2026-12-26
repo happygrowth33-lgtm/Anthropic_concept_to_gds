@@ -12,8 +12,9 @@
   python tb/soc/mesh/run.py mesh ONE_CLOCK=1 mode=load nx=8 ny=13                   the same mesh on one clock, as a measure for the rate
 NAME=value is a parameter of the bench module, name=value an option of the program; seeds=1-5 or seeds=3.
   BUILD_ROOT   folder for the builds (default build/soc_mesh)      RTL   folder with the RTL (default rtl/soc)      VFLAGS   more switches for the build, for mutate.py
-  RESULTS      file to which every result is added as one line of JSON
+  SIM_OPT      -O1 for a short build, default -O2                    RESULTS      file to which every result is added as one line of JSON
 Every line of the log that begins with RESULT is one run. Exit code 1 if one run had a fault."""
+import fcntl
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]   # as in tb/run.py
 KINDS = {"link": ("tb_link", "link.cpp"), "pack": ("tb_pack", "pack.cpp"), "router": ("tb_router", "router.cpp"), "mesh": ("tb_node", "mesh.cpp")}
-PROG = {"link": ("W", "HW", "KIND", "DEPTH", "OQ", "LGD"), "pack": ("W", "SB"), "router": ("W", "PLANE", "HW"), "mesh": ("MD", "SD", "Y_MID", "TURN_N", "TURN_S")}       # parameters that the program needs as well
+PROG = {"link": ("W", "HW", "KIND", "DEPTH", "OQ", "LGD"), "pack": ("W", "SB"), "router": ("W", "PLANE", "HW", "DEPTH"), "mesh": ("MD", "SD", "Y_MID", "TURN_N", "TURN_S")}       # parameters that the program needs as well
 
 
 def sources(rtl, one_clock=False):
@@ -55,12 +56,14 @@ def build(kind, params, env=os.environ, log=None):
     d.mkdir(parents=True, exist_ok=True)
     stamp = digest(src) + digest([HERE / main, *HERE.glob("*.h")])
     prog = d / f"V{top}"
+    lock = open(d / "lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)                                    # two calls at the same time: the second one waits and finds the program ready
     if prog.exists() and (d / "stamp").exists() and (d / "stamp").read_text() == stamp:
         return prog, digest(src)
     defs = [f"-D{k}={v}" for k, v in params.items() if k in PROG[kind]] + (["-DONE_CLOCK=1"] if one else [])
     cmd = ["verilator", "--cc", "--exe", "--build", "-j", env.get("JOBS", "1"), "--assert", "--no-timing", "-O3", "--x-assign", "unique", "--x-initial", "unique",
-           "--timescale", "1ps/1ps", "+define+SOC_CDC_RANDOM", *WARN, "--top-module", top, "--Mdir", str(d), "-o", prog.name,
-           "-CFLAGS", " ".join([env.get("SIM_OPT", "-O2"), "-std=c++20", "-DVL_USER_STOP", f"-I{HERE}", *defs]), *env.get("VFLAGS", "").split(), *[f"-G{k}={v}" for k, v in params.items()], *map(str, src), str(HERE / main)]
+           "--output-split", "0", "--output-split-cfuncs", "5000", "--timescale", "1ps/1ps", "+define+SOC_CDC_RANDOM", *WARN, "--top-module", top, "--Mdir", str(d), "-o", prog.name,
+           "-MAKEFLAGS", f"OPT_FAST={env.get('SIM_OPT', '-O2')} OPT_SLOW=-O0 OPT_GLOBAL=-O1", "-CFLAGS", " ".join(["-std=c++20", "-DVL_USER_STOP", f"-I{HERE}", *defs]), *env.get("VFLAGS", "").split(), *[f"-G{k}={v}" for k, v in params.items()], *map(str, src), str(HERE / main)]
     out = subprocess.run(cmd, capture_output=True, text=True)
     (d / "build.log").write_text(" ".join(cmd) + "\n" + out.stdout + out.stderr)
     if out.returncode:

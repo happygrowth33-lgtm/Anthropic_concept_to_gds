@@ -16,7 +16,7 @@
 #define W (HW + 64)
 #endif
 #ifndef DEPTH
-#define DEPTH 10
+#define DEPTH 12
 #endif
 
 static const int DX[5] = {0, 0, 0, -1, 1}, DY[5] = {0, -1, 1, 0, 0}, BACK[5] = {0, SOUTH, NORTH, EAST, WEST};

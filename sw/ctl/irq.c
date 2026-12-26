@@ -23,9 +23,12 @@ HANDLER(irq_pins) {
         if ((in >> 2 & 3) >= 2 || (in >> 16 & 1)) {
             box.hot++;
             if (in >> 16 & 1) fail(E_FLASH, s, in);
-            DMA(DMA_SHARE) = 0;                 // no copies beside the stream while the stack is hot; the next step tries again
-            DMA(DMA_WINDOW + 4 * s) = 0;
-            PIN_HEAT(s) = 8;                    // once is enough until the next step looks (care_poll)
+            care_hot |= 1u << s;
+            if (dma_ok) {
+                DMA(DMA_SHARE) = 0;             // no copies beside the stream while a stack is hot, and no rewrites in it; the next step looks again (care_poll)
+                DMA(DMA_WINDOW + 4 * s) = 0;
+            }
+            PIN_HEAT(s) = 8;                    // once is enough until then
         }
         PIN_IN(s) = in & 0x70000u;
     }
@@ -33,19 +36,16 @@ HANDLER(irq_pins) {
 
 HANDLER(irq_dma) {
     for (;;) {
-        u32 e, d;
+        u32 e, d = DMA(DMA_DONE), lost;         // first: when an answer shows, all errors of its command stand in the queue, or in LOST if there was no room
         while ((e = DMA(DMA_ERR_PAGE)) >> 31) {
             u32 c = DMA(DMA_ERR_CODE);
             care_error(c >> 16 & 31, e & 0xFFFFFFu, c & 15);
             load_error(c >> 16 & 31, e & 0xFFFFFFu, c & 15);
         }
-        if (!((d = DMA(DMA_DONE)) >> 31)) break;
-        if (d & 15) {                           // its errors stand in the queue by now
-            while ((e = DMA(DMA_ERR_PAGE)) >> 31) {
-                u32 c = DMA(DMA_ERR_CODE);
-                care_error(c >> 16 & 31, e & 0xFFFFFFu, c & 15);
-                load_error(c >> 16 & 31, e & 0xFFFFFFu, c & 15);
-            }
+        if (!(d >> 31)) break;
+        if (d & 15 && (lost = DMA(DMA_LOST))) {
+            DMA(DMA_LOST) = lost;
+            for (u32 c = 0; c < NCH; c++) if (lost >> c & 1) care_blind(c);
         }
         if (d >> 15 & 1) load_done(d >> 16 & 31, d >> 8 & 255, d & 15);
         else care_done(d >> 16 & 31, d >> 8 & 255, d & 15);

@@ -16,12 +16,10 @@ import cocotb
 from cocotb.triggers import Timer
 
 import faults
-import test_two
-from test_two import QUICK, up
+from test_two import QUICK, errors, layers, lost, up
 
 PASSED = 100                                                            # what a child returns that has played its scene to the end
 AT_ONCE = int(os.environ.get("JOBS", 2))
-SCENES = {n: getattr(test_two, n) for n in ("layers", "errors", "lost")}
 
 
 def wanted():
@@ -31,7 +29,14 @@ def wanted():
 
 async def writing(t):
     await t.load()
-    await t.run()
+    await layers(t)
+
+
+async def reset(t):
+    await lost(t, "channel", warned=False)
+
+
+SCENES = {f.__name__: f for f in (layers, errors, lost, reset)}         # after the flash has been written
 
 
 def own_files(folder):
@@ -97,11 +102,11 @@ async def hunt(dut):
     listed = {k: faults.FAULTS[k - 1] for k in wanted() if k}
     said = await play(t, [(k, writing) for k, f in listed.items() if f[5] == "writing"])
     await t.load()
-    jobs = [(0, SCENES["errors"]), (0, SCENES["lost"])] * (0 in wanted())
+    jobs = [(0, scene) for scene in (errors, lost, reset)] * (0 in wanted())
     said |= await play(t, jobs + [(k, SCENES[f[5]]) for k, f in listed.items() if f[5] in SCENES])
     for scene in SCENES.values():                                       # what nobody has seen yet
         said |= await play(t, [(k, scene) for k in listed if (k, scene) not in said and not any(why for (j, _), why in said.items() if j == k)])
-    await t.run()
+    await layers(t)
     rows, bad = [], [scene.__name__ for (k, scene), why in said.items() if not k and why]
     for k, (where, name, file, *_) in listed.items():
         found = next(((scene.__name__, why) for (j, scene), why in said.items() if j == k and why), ("", ""))

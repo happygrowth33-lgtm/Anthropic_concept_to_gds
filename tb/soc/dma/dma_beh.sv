@@ -12,7 +12,7 @@ module dma_beh #(
     input  wire  [15:0]       win_close_in,
     input  wire  [7:0]        share,
     input  wire  [15:0]       cfg_t_prog, cfg_t_erase, cfg_t_read,
-    input  wire  [7:0]        cfg_open,
+    input  wire  [7:0]        cfg_open, cfg_erases,
     input  wire  [24:0]       cfg_lo, cfg_hi,
     output logic              dn_valid,
     output logic [7:0]        dn_tag,

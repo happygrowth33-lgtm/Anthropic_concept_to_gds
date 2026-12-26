@@ -282,6 +282,18 @@ class Die(Bench):
                     yield cmd, self.dir / "test_die_link.py", {"test_link_start": "passed"}, self.today(m, *words(cmd)) == {"sources": row.get("sources")}, row | {"file": f.name}
 
 
+class FlashEnd(Bench):
+    """tb/npu: the compute die's end of a channel. Its rows name every test."""
+    def modules(self, m, args):
+        return [m.MODULE[args[0]]]
+
+    def today(self, m, env, args):
+        return {"sources": m.signed(args[0])}
+
+    def verdicts(self, files, row, cmd, now):
+        return {p: {t: w for t, v in row["tests"].items() if t in tests_in(p) and (w := worst(v.values()))} for p in files}
+
+
 class Adapter(Bench):
     """`link` and `link bw` are the tests of tb/link/ with the real adapter in between. Its rows name every test."""
     def modules(self, m, args):
@@ -313,7 +325,7 @@ class Adapter(Bench):
 
 BENCHES = [Csr("hbf_csr", "hbf_csr_tests.json"), Wr("hbf_wr", "hbf_wr_tests.json"), Blk("hbf_blk", "hbf_blk_tests.json"), Bench("hbf_boot", "hbf_boot_tests.json"),
            Read("hbf", "hbf_read_tests.json"), Top("hbf_top", "hbf_top_tests.json"), Die("hbf_die", "hbf_die_tests.json"),
-           Adapter("ucie/adapter", "ucie_adapter_tests.json")]
+           Adapter("ucie/adapter", "ucie_adapter_tests.json"), FlashEnd("npu", "flash_end_tests.json")]
 
 
 class Evidence:

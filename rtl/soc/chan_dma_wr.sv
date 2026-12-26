@@ -3,6 +3,8 @@
 //   start    A page starts when its plane has nothing under way, its lane is free, fewer than cfg_open pages wait for their answer, and the window is
 //            open for long enough (win = 1) or fewer than share / 2 planes are busy (win = 0). So the pages of a block arrive in their order, and with
 //            commands that run over all planes, page after page, all planes program at the same time.
+//   page 0   It erases its block first, and the base die lets only some planes erase at a time (WRCFG, 16 after a reset); one more would wait there for a
+//            whole erase and end behind the window. So no more than cfg_erases of them are under way.
 //   lane     Each lane has one page on its way from HBM and one on its way to the flash, and 8 words of 256 bytes between them. The four lanes share the
 //            128 wires up the strip, a beat of 64 bytes at a time; the places at the far end (two addresses, two beats a lane) are counted here.
 //   answer   What the page was for stands in a memory with a line per plane. No room (4) and too hot (9) are no errors: the page is sent again later.
@@ -21,6 +23,7 @@ module chan_dma_wr #(
     input  wire              rst_n,
     input  wire  [7:0]       share,
     input  wire  [7:0]       cfg_open,
+    input  wire  [7:0]       cfg_erases,
     input  wire              win_ok, win_ok0,   // the window is open for a program; for an erase and a program
     // runs of the two contexts, [1] in the window
     input  wire  [1:0]       ru_v,
@@ -69,16 +72,16 @@ module chan_dma_wr #(
     // ------------------------------------------------------------- pages start
     logic [NP-1:0]      busy, again;            // a page is under way or waits to be sent again; the second
     logic [PL_LG-1:0]   scan, c_pl;
-    logic [7:0]         n_open, n_again, n_free, lim;      // pages without an answer, waiting to be sent again, those with win = 0
+    logic [7:0]         n_open, n_era, n_again, n_free, lim;       // pages without an answer, those that erase, waiting to be sent again, those with win = 0
     logic [WAIT_LG-1:0] pause;
-    logic               m_low, m_open;          // fewer than share allows; than cfg_open
+    logic               m_low, m_open, m_era;   // fewer than share allows; than cfg_open; than cfg_erases
     typedef enum logic [2:0] {PICK, READ, LINE, CHECK, GO, REST} st_t;
     st_t                st;
     logic [1:0]         src;                    // 0, 1: context; 2: one that was sent before
     logic               c_old, c_first, c_free, c_time, start;
     line_t              c;
     logic [3:0]         l_free;                 // lanes that can take a page
-    logic               a_rd, a_ok, a_more;     // answers: they need the line of the plane; a page has ended; it is sent again
+    logic               a_rd, a_ok, a_more, a_first;       // answers: they need the line of the plane; a page has ended; it is sent again; a page 0
     logic [PL_LG-1:0]   a_pl;
     assign c_first = c.row[BLK_LG-1:0] == '0;
     assign start   = st == GO && c_free && c_time;
@@ -96,15 +99,17 @@ module chan_dma_wr #(
             busy    <= '0;
             again   <= '0;
             n_open  <= '0;
+            n_era   <= '0;
             n_again <= '0;
             n_free  <= '0;
             pause   <= '0;
             lim     <= '0;
-            {m_low, m_open} <= '0;
+            {m_low, m_open, m_era} <= '0;
         end else begin
             lim    <= 8'((9'(share) + 9'd1) >> 1);
             m_low  <= n_free < lim;
             m_open <= n_open < cfg_open;
+            m_era  <= n_era < cfg_erases;
             unique case (st)
                 PICK: begin
                     if (src == 2'd2) begin
@@ -126,6 +131,7 @@ module chan_dma_wr #(
             if (a_ok)   busy[a_pl]  <= 1'b0;
             if (a_more) again[a_pl] <= 1'b1;
             n_open  <= n_open + 8'(start) - 8'(a_ok || a_more);
+            n_era   <= n_era + 8'(start && c_first) - 8'((a_ok || a_more) && a_first);
             n_again <= n_again + 8'(a_more) - 8'(start && c_old);
             n_free  <= n_free + 8'(start && !c_old && !c.win) - 8'(dec[0]);
             pause   <= a_more ? '1 : pause != '0 ? pause - 1'b1 : '0;
@@ -138,7 +144,7 @@ module chan_dma_wr #(
         end
         if (st == LINE) c <= '{win: p_rd[P_W-1], rep: p_rd[P_W-2 -: 8] + 8'd1, row: p_rd[A_W +: RW_W], word: p_rd[A_W-1:0]};
         c_free <= (c_old || !busy[c_pl]) && l_free[c_pl[1:0]];
-        c_time <= m_open && pause == '0 && (c.win ? (c_first ? win_ok0 : win_ok) : share != '0 && (c_old || m_low));
+        c_time <= m_open && (m_era || !c_first) && pause == '0 && (c.win ? (c_first ? win_ok0 : win_ok) : share != '0 && (c_old || m_low));
     end
 
     // ------------------------------------------------------------- answers
@@ -152,6 +158,7 @@ module chan_dma_wr #(
     logic         a_on;                         // the plane has a page under way; else it is an answer from before a reset
     eng_fifo #(.W(11), .LG(3)) u_an (.clk, .rst_n, .i_valid(an_v), .i_ready(room), .i_data({an_lane, an_bank, an_code}), .o_valid(q_v), .o_ready(q_get), .o_data({q_lane, q_bank, q_code}));
     assign a_pl    = {q_bank[BANK_LG-1:0], q_lane};
+    assign a_first = a.row[BLK_LG-1:0] == '0;
     assign a_rd    = as == A_READ && q_v;
     assign repeat_ = (q_code == 4'd4 || q_code == 4'd9) && a.rep != '1;
     assign er_v    = as == A_DO && a_on && q_code != '0 && !repeat_;
@@ -264,7 +271,7 @@ module chan_dma_wr #(
     /* verilator lint_off SYNCASYNCNET */
     a_room:  assert property (@(posedge clk) disable iff (!rst_n) an_v |-> room);
     a_plane: assert property (@(posedge clk) disable iff (!rst_n) start |-> busy[c_pl] == c_old && again[c_pl] == c_old);
-    a_count: assert property (@(posedge clk) disable iff (!rst_n) n_open <= 8'(NP) && n_again <= 8'(NP));
+    a_count: assert property (@(posedge clk) disable iff (!rst_n) n_open <= 8'(NP) && n_again <= 8'(NP) && n_era <= n_open);
     /* verilator lint_on SYNCASYNCNET */
 `endif
 endmodule

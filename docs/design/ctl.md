@@ -129,6 +129,7 @@ A line that another node has written since it was read is old: SYNC [1]. A load 
 | 0x50, 0x54, 0x58 | T_PROG, T_ERASE, T_READ | [15:0] units of 64 cycles: a program, an erase before page 0, an order to read in the window may start only if the window stays open for longer; reset 1,220 (75 us and the way there), 46,875 (3 ms), 0 |
 | 0x5C | OPEN | [7:0] pages sent to the flash and not answered per channel, reset 64 |
 | 0x60, 0x64 | LO, HI | [24:0] copies and lists may touch the words LO <= word < HI of every port; reset 0, 0 = nothing is allowed |
+| 0x68 | ERASES | [7:0] pages 0 that may be under way at a time in one channel; reset 16 = what the base die lets erase at a time (WRCFG [23:16]). One more would wait in there for a whole erase and end behind the window |
 | 0x40, 0x44 | WIN_OPEN | window of stack 0 (channels 0 to 15), stack 1: writing n opens it for n cycles, 0 shuts it at once; reads the cycles that are left |
 
 ### Flash links, 0x3010_0000 and 0x3020_0000 (`csr_chain`)
@@ -147,3 +148,98 @@ A line that another node has written since it was read is old: SYNC [1]. A load 
 | 31 | NMI | watchdog |
 
 All of them are levels: they fall when their cause is gone.
+
+## 3. Start
+
+The boot ROM (4 KiB) has no variables, says one line over the serial line, brings the program into the RAM, checks it and starts it. The straps CONF [19:16] say where the program comes from:
+
+| Way | |
+|---|---|
+| 0 | somebody else puts it into the RAM (debugger, or a loader over the serial line) and writes 0x600DB007 into SCRATCH; the ROM waits for ever and feeds the watchdog |
+| 1 | it stands in the RAM already |
+| 2 | HBM: own die, half 0, address 0 (compute die only) |
+| 3 | register bus, slot 15 (0x30F0_0000): a store of the base die |
+
+A program begins with its 32 vectors; its head stands 128 bytes behind the start: magic 0x4C54434F, length in bytes, sum, address of the first instruction, version. The sum: s = rol(s xor w, 5) x 0x9E3779B1 over all words, the sum itself as 0; one wrong word always changes it. A program that is not whole is not started: the ROM says why, stops feeding the watchdog, so that `hang` goes up after two limits (0.27 s), and waits for a loader as in way 0. A fault inside the ROM ends the same way.
+
+`sw/ctl/build.py` makes `rom.hex`, `ctl.bin` and `ctl.hex` with the installed clang and lld (`--target=riscv32`), without a library and with all warnings as errors. **It is one program for every model; what differs between models is the step table.** `-D BLOCK_PAGES=64 --out <folder>` makes a program for a bench with small blocks.
+
+## 4. How the host talks to the program: the box
+
+The last KiB of the RAM, 0x1001_FC00, `sw/ctl/box.h`. The host reaches it with the debugger today (a path for the PCIe side comes with step 11 of soc.md). A command: write ARG 0 to 3, then CMD, then ring (write 1 to MSIP; without it the program looks once in a millisecond). The program sets CMD to 0 when it takes the command; when it is over it writes RESULT, STATE and, last, one more in DONE. If AUTORUN holds 0x4F545541 when the program starts, it takes the command that stands in CMD.
+
+| CMD | Arguments | |
+|---|---|---|
+| 1 PLAY | table (address in the window), WINDOW, steps (0: until STOP), [0] flash care | plays a step table |
+| 2 LOAD | list of copies (address), WINDOW, how many | long copies between HBM and flash, both ways: a model, pinned experts |
+| 3 FLASH_UP | mask of stacks | starts the base dies and their links |
+| 4 WANT | channel, block | write this block again, as if the flash had asked for it |
+| 5 RAW | address, WINDOW, how many | sends packets as they stand there |
+| 6 RESET | | restart of the core |
+
+| Offset | Word | Offset | Word |
+|---|---|---|---|
+| 0x00 | 0x31584F42 when the program runs | 0x40 | WAITS: times a record had to wait for places |
+| 0x04 | version | 0x44, 0x48, 0x4C | cycles of the last step, of the longest one, from the end of a step to the first record of the next |
+| 0x08 | AUTORUN | 0x50 | tokens confirmed |
+| 0x0C | CMD, 0x10 to 0x1C ARG | 0x54 | LOST: pages that could not be read |
+| 0x20 | STATE: 1 idle, 2 plays, 3 loads, 4 failed | 0x58, 0x5C | wishes for a rewrite, superblocks done |
+| 0x24 | DONE: commands finished | 0x60, 0x64 | pages written, planes done again |
+| 0x28 | RESULT: 0 good, else the number of the fault | 0x68, 0x6C | windows opened, superblocks that wait |
+| 0x2C | STOP: the host writes 1, the play ends after this step | 0x70, 0x74 | heat, READY has fallen |
+| 0x30 | STEP: number of the step for the patches | 0x78 | calls of the watchdog |
+| 0x34, 0x38 | steps finished, played again | 0x7C | number of faults |
+| 0x3C | records sent | 0x80 | the last 16 faults, number n at n mod 16: {what, where, value, step} |
+| | | 0x180 | the last 16 lost pages: {channel [31:27], lane [23:22], page [21:0]}; 0x1C0 pages in doubt (chapter 7) |
+
+Faults: 1 table, 2 no place came back for 0.5 s (a node is dead), 3 the step did not end within 0.5 s, 4 a step was bad (value: reason; the last of three repetitions ends the play), 5 DMA, 6 flash, 7 exception, 8 watchdog, 9 packet interface, 10 a node reported an error, 11 unknown command, 12 tokens did not come.
+
+Serial line, for the first days of a chip (numbers hexadecimal, a line ends with return): `s` state, `f` faults, `x` stop after this step, `r address`, `w address value`, `k channel block`.
+
+## 5. PLAY
+
+A table is one piece of memory at a border of 128 bytes: a head of 128 bytes, then the entries of soc.md section 8 (128 bytes each: record, queue, last, masks, four patches), then lists of packets as they are (w0 to w15 data, w16 {kind [31:28], addr [24:0]}, w17 {far [31], rows [26:10], columns [9:0]}, w18 and w19 extra bits).
+
+| Word | Head |
+|---|---|
+| 0, 1 | magic 0x314C4254, number of entries |
+| 2 | END: {[31:16] what the counter [5:0] of this node grows by in a step}: when it has, the step is over |
+| 3 | QUIET: the same for "the flash has nothing left to read"; 0: never |
+| 4, 5 | WINDOW: cycles of the strips for which the window opens at QUIET; LEAD: cycles from the first record of a step to its first read of the flash: a window that is still open then is cut to this |
+| 6, 7 | list `setup`: index in units of 128 bytes, number: packets before the first step |
+| 8, 9 | list `skip`: packets that bring the counters of all nodes forward by one step |
+| 10, 11 | SHARE for the DMA beside the stream; first word of the buffers of the flash care in every port, 32,832 words |
+| 12 | counter to which the nodes add when they meet an error; 0: none |
+| 13 | {tokens per request [20:16], words in the events of type 2 per step [11:0]}; 0: the program does not follow lengths |
+| 14, 15 | addresses in the window: token numbers of the next step (32 bits each, place T); request tables at the start (both halves, 64 x 16 bytes) |
+
+For every entry the program copies the 64 bytes into TX (TAKE), adds step x factor to up to four fields of 16 bits, waits for places if there are none, and sends. The steps of a play are numbered from 0. PLAY sets the counters END, QUIET and errors of this node to 0; the counters of all other nodes are the business of `setup` (REG packets to 0x000 to 0x0FC).
+
+**A step that was bad is played again**: a page of the flash was lost, a node reported an error, READY fell, or the packet interface met an error. Nothing a step writes is lost by doing it again (soc.md, section 7). Since the counters of all nodes have moved on, the repetition gets the next number. **A table that patches `flip`, so that a state is read from one side and written to the other, must read the same side again: it needs the list `skip`.** Then the repetition has the number n + 2. `skip` holds ADDs for all other nodes and none for the controller itself; the program moves its own END and QUIET.
+With `tokens` in the head the program keeps the table of requests: it takes the events of type 2 (an event counts only if its w2 [25:10] is the number of the running step, so numbers of a bad step are not mistaken), confirms drafts as far as they were right, writes length, live bit and accepted tokens to the attention tiles and vector tiles, and the numbers of the next step into HBM. A request that is full stops. Drafts for q > 1 have to be written by a program of the vector tiles; sampling beyond "the number that comes" is not here.
+
+## 6. LOAD
+
+A list of 16 bytes per copy: w0 {[4:0] channel, [24] HBM -> flash, [25] w2 is a list of the DMA}, w1 {lane [23:22], page [21:0]}, w2 first word in the port of the channel, w3 pages. One copy at a time per channel, in the order of the list; a copy that fails is done again, twice at most. A write that is done again starts at its first page, so a list should begin its writes at page 0 of the blocks. What the words are is checked by nobody but the error correction of the flash: **there is no sum over a whole model here.**
+
+## 7. Flash care
+
+A block that was read 500,000 times has to be written again; the base die asks for it with the status "refresh wanted", and `npu_link_events` keeps the last such page for every lane. Between QUIET and END of each step, when nothing reads the flash, the program looks at the 128 places and notes a wish per channel and block; a wish goes away only when the block is done.
+
+The unit is a superblock: the same block of all 128 planes of a channel (512 MiB), because the weights lie across all planes. It moves in chunks of 8 pages per plane (4 MiB) through two buffers per channel in its own HBM port: read beside the stream at SHARE, written in the window. With BLKCFG.KEEP the base die answers every page from the old block until the new one is full, so the stream never sees a difference.
+
+- A page that cannot be read while a chunk is fetched: the chunk is read once more; what is missing then is lost: its plane leaves the job, the box names the page, the host has to bring the block from its copy.
+- A page that cannot be written: its plane leaves the job and starts again at page 0 at the end, in another block, at most twice. No spare block left (status 8): fault 6, the old block stays.
+- More errors at once than the DMA could name (LOST): all planes of the chunk count as failed.
+- The DMA refuses a chunk: fault 5, the channel rests until the next PLAY, the wish stays.
+- Heat 2 or more, or CATTRIP: share 0 and no window until a step begins with the stack cool again.
+- **A page of the stream that is lost while its block is being written again** (or was in this step or the one before) may be healthy: the base die loses a page that moves while its read is repeated at another level (known fault NEW-RD-1). It counts as "in doubt", the step is played again, and only a page that is missing again is lost. After a superblock the program clears the counted losses of its zone in the base die (JOBZ, CTRL.CLEAR), otherwise the base die gives up a healthy block.
+- When a play ends, the windows open until no copy is under way (at most 25 ms: 128 erases, 16 at a time), then DONE is written. The next play trusts no buffer and reads the chunk again.
+
+Time: a superblock is 131,072 programs of 75 us; at 64 at a time 154 ms, and 128 erases of 3 ms, 16 at a time, 25 ms more (calculated). Whether the windows of a model are long enough stands in the box: "superblocks that wait" must not grow. The calculation of the base-die side says that with 64 programs at a time M4 at full speed does not get along with the window at the end of the step alone.
+
+Retired blocks, reads and losses of every block stand in the registers of the channel (MMIO 0x10000 + 8 b), which the program reaches over the link. **Administration commands** (AxUSER = 10b: Secure Erase 0x03, log pages 0x04, reduced capacity 0x0A) cannot be sent by any circuit of the compute die. The program needs none of them to run; for Secure Erase and the full log one more bit in the command (`cp_d`) that sets the user bits of the address that `chan_dma_wr` sends would do for the write half, about ten lines (estimated); the read half needs a single read with user bits in the reader of the strip, not in `chan_port`.
+
+## 8. Faults of the controller itself
+
+Exception, interrupt without a handler, watchdog: the program writes the reason, the place and the value into the box and says a line, starts its main loop again with a fresh stack and keeps the box; the command that was running ends with that fault. If the register bus does not answer, the way back does not touch it again. The watchdog (0.13 s without FEED) calls the program first; passes it a second time, `hang` goes up, for the other controller and the host. A step that was cut off leaves records in the nodes: the next PLAY needs a `setup` that brings the nodes into order, or a restart of the die.

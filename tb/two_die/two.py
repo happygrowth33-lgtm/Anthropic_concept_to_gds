@@ -220,10 +220,18 @@ class Two:
         return now() - t0, await self.rd(c, CAUSE, mmio=0)
 
     async def quiet(self, ns=30_000):
-        """Clears the causes of the interrupt in both base die channels; the news has to come back over the sideband. Returns what they were."""
-        was = await self.every(lambda c: self.rd(c, ISTAT))
-        await self.every(lambda c: self.wr(c, ISTAT, was[c]))
-        await self.until(lambda: not self.get("irq"), ns, "the interrupt of the compute die stays although its causes are cleared")
+        """Clears the causes of the interrupt in all channels of the base die until the news of it has come back over the sideband. Returns what they were."""
+        async def one(c):
+            t0, was = now(), 0
+            while True:
+                here = await self.rd(c, ISTAT)
+                await self.wr(c, ISTAT, here)
+                was |= here
+                if not await self.reg(c, STAT) & FROM_BASE:
+                    return was
+                assert now() - t0 < ns, f"channel {c}: the interrupt of the base die stays although its causes are cleared"
+        was = await self.every(one)
+        await Timer(20, "ns")
         return was
 
     async def ready_again(self, c, ns=1_000_000):

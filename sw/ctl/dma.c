@@ -1,5 +1,12 @@
 // dma.c: copy commands to the DMA of the flash channels (dma_regs).
 #include "ctl.h"
+volatile u32 dma_ok;                            // the registers of the DMA answer
+void dma_init(void) {                           // before the first use, and again for every command: what was silent may be back
+    dma_ok = 1;
+    DMA(DMA_IRQ) = 3;                           // answers and errors; what LOST says is looked up with the answer of the command
+    csr_set(mie, 1u << (16 + F_DMA));
+}
+
 u32 dma_give(u32 channels, u32 page, u32 word, u32 count, u32 flags, u32 tag) {
     u32 was = irq_off(), can = DMA(DMA_GO) & channels;
     if (can) {

@@ -35,7 +35,9 @@ module hbf_mcu
     output logic                    cattrip,            // for the pin
     input  wire  [1:0]              temp_range,
     // between hbf_die_aon (a) and the bands (b), [0] left, [1] right
+    /* verilator lint_off SYNCASYNCNET */               // a bundle with a reset in it
     input  all_t [1:0]              a_all,
+    /* verilator lint_on SYNCASYNCNET */
     output all_t [1:0]              b_all,
     input  cmd_t [1:0][FAR-1:0]     a_cmd,
     input  rsp_t [1:0][FAR-1:0]     b_rsp,
@@ -45,7 +47,9 @@ module hbf_mcu
     input  wire                     test_en,
     input  wire                     tck,
     input  wire                     tms,
+    /* verilator lint_off SYNCASYNCNET */               // an assertion of the open debug module samples it
     input  wire                     trst_n,
+    /* verilator lint_on SYNCASYNCNET */
     input  wire                     tdi,
     output logic                    tdo,
     output logic                    tdo_oe,
@@ -76,7 +80,7 @@ module hbf_mcu
         .core_rst_n, .hang, .core_strap, .irq, .reg_valid, .reg_ready, .reg_write, .reg_addr, .reg_wdata, .reg_strb, .reg_rdata,
         .c_ce(ram_ce[0]), .c_we(ram_we[0]), .c_be(ram_be[0]), .c_a(ram_a[0]), .c_d(ram_d[0]), .c_q(ram_q[0]), .m_ce, .m_we, .m_be, .m_a, .m_d, .m_q);
 
-    ctl_core #(.PKT(1'b0), .NSTK(1), .RAM_LG(BANK_LG + 1), .BANK_LG(1), .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(2 * LIMIT)) u_ctl (
+    ctl_core #(.PKT(1'b0), .NSTK(1), .RAM_LG(BANK_LG + 1), .BANK_LG(1), .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(3 * LIMIT)) u_ctl (
         .clk(refclk), .rst_n(core_rst_n), .strap(core_strap), .test_en, .tck, .tms, .trst_n, .tdi, .tdo, .tdo_oe,
         .rom_re, .rom_a, .rom_q, .ram_ce, .ram_we, .ram_be, .ram_a, .ram_d, .ram_q,
         .pkm_we(), .pkm_wa(), .pkm_d(), .pkm_re(), .pkm_ra(), .pkm_q('0), .uart_rx, .uart_tx,

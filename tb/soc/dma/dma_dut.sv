@@ -2,6 +2,7 @@
 //   OLD_STRIP  the strip as it was before the DMA (old.py), it takes no commands
 //   LOCK       both beside each other, the outputs compared in every cycle; the DMA gets no commands
 //   DMA_BEH    no strip, a description of the DMA without any circuit (dma_beh.sv), to check the bench itself
+//   LINK       with both ends of the link between the dies (dma_link.sv); without it the read lanes stand at the AXI ports of the flash themselves
 `default_nettype none
 module dma_dut import eng_pkg::*; #(
     parameter int PL_LG = 5, BLK_LG = 3, SLOT_LG = 6, ROWS = 4, HA_W = 13, PART_LG = 5
@@ -18,7 +19,7 @@ module dma_dut import eng_pkg::*; #(
     input  wire  [15:0]       win_close_in,
     input  wire  [7:0]        share,
     input  wire  [15:0]       cfg_t_prog, cfg_t_erase, cfg_t_read,
-    input  wire  [7:0]        cfg_open,
+    input  wire  [7:0]        cfg_open, cfg_erases,
     input  wire  [24:0]       cfg_lo, cfg_hi,
     output logic              dn_valid,
     output logic [7:0]        dn_tag,
@@ -42,10 +43,16 @@ module dma_dut import eng_pkg::*; #(
     input  wire  [3:0][13:0]  r_id,
     input  wire  [3:0][511:0] r_data,
     input  wire  [3:0][8:0]   r_user,
-    output logic [3:0]        wr_v,
-    output logic [3:0][128:0] wr,
-    input  wire  [3:0]        wr_fa, wr_fw, b_valid,
+    output logic [3:0]        aw_valid,
+    input  wire  [3:0]        aw_ready,
+    output logic [3:0][66:0]  aw,
+    output logic [3:0]        w_valid,
+    input  wire  [3:0]        w_ready,
+    output logic [3:0][511:0] w,
+    input  wire  [3:0]        b_valid,
     input  wire  [3:0][25:0]  b,
+    input  wire  [31:0]       cfg_err,          // LINK: damaged flits
+    output logic              link_up,
     output logic              hw_valid,
     input  wire               hw_ready,
     output logic [24:0]       hw_addr,
@@ -57,27 +64,41 @@ module dma_dut import eng_pkg::*; #(
     input  wire  [2047:0]     hd_data,
     output logic              st_v,             // a word goes into the staging
     output logic [2047:0]     st_d,
-    output logic [3:0]        lost_v            // a lane has given a page up
+    output logic [3:0]        lost_v,           // a lane has given a page up
+    output logic [3:0][25:0]  lost_d            // {status, page of the lane}
 );
+`ifndef LINK
+    logic [3:0]        wr_v, wr_fa, wr_fw;
+    logic [3:0][128:0] wr;
+    assign link_up = 1'b1;
+    for (genvar p = 0; p < 4; p++) begin : host_wr                      // a part of npu_link_host
+        npu_host_wr u_hw (.clk, .rst_n, .v(wr_v[p]), .a(wr[p][128]), .d(wr[p][127:0]), .free_a(wr_fa[p]), .free_w(wr_fw[p]),
+            .aw_valid(aw_valid[p]), .aw_ready(aw_ready[p]), .aw(aw[p]), .w_valid(w_valid[p]), .w_ready(w_ready[p]), .w(w[p]));
+    end
+`endif
 `ifdef DMA_BEH
-    assign {ev, st_v, st_d, lost_v} = '0;
+    assign {ev, st_v, st_d, lost_v, lost_d} = '0;
     assign r_ready = '1;
     dma_beh #(.PL_LG(PL_LG), .BLK_LG(BLK_LG)) u_dma (.*);
 `else
     localparam int NCH = 2, CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
     logic [CF_W-1:0]   cfg;
-    logic [3:0][1:0]   wr_free;
-    logic [3:0]        l_v, e_v;
+    logic [3:0]        l_v;
     logic [3:0][511:0] l_d;
     logic [135:0]      um;
     logic [327:0]      dm;
-    logic [3:0][26:0]  e;
     assign cfg     = {cfg_ring, 1'b0, cfg_grps, cfg_units, cfg_pad, cfg_pages, 18'd0, (NQ*XB_W)'(0)};
+`ifndef LINK
+    logic [3:0][1:0]   wr_free;
+    logic [3:0]        e_v;
+    logic [3:0][26:0]  e;
     assign r_ready = '1;
     always_comb for (int p = 0; p < 4; p++) begin
         lost_v[p]  = e_v[p] && e[p][26];
+        lost_d[p]  = e[p][25:0];
         wr_free[p] = {wr_fw[p], wr_fa[p]};
     end
+`endif
     // what the strip has besides, the same for the old and the new one
 `define STRIP_REST .ch_i('0), .ch_o(), .last_i(1'b1), .last_o(), .clk_f(), .rst_f_n(), .cfg_i(cfg), .cfg_o(), \
         .dn_v_i('0), .dn_row_i('0), .dn_addr_i('0), .dn_data_i('0), .cm_v_i(cm_v), .cm_op_i(cm_op), .cm_d_i(cm_d), .up_v_o(), .up_q_o(), .up_row_o(), .up_addr_o(), .up_data_o(), \
@@ -102,11 +123,16 @@ module dma_dut import eng_pkg::*; #(
     logic [2:0]        cu_k;
     logic [127:0]      cu_d;
     logic [7:0]        cs;
+`ifdef LINK
+    dma_link u_link (.clk, .rst_n, .cfg_err, .up(link_up), .l_v, .l_d, .um, .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .lost_v, .lost_d,
+        .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_user, .aw_valid, .aw_ready, .aw, .w_valid, .w_ready, .w, .b_valid, .b);
+`else
     logic [3:0]        lb;
     logic [7:0]        cs_f;
     assign um = 136'({cs_f, lb});
     npu_rd_core #(.BANK_LG(PL_LG-2), .SLOT_LG(SLOT_LG)) u_rd (.clk, .rst_n, .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .cs(cs_f), .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,
         .r_valid, .r_id, .r_data, .r_user, .l_v, .l_d, .lb, .wr_v, .wr, .wb_v(b_valid), .wb(b), .wr_free, .ev_v(e_v), .ev(e));
+`endif
     npu_strip #(.NCH(NCH), .ROWS(ROWS), .PART_LG(PART_LG), .HA_W(HA_W)) u_strip (.clk, .rst_n, `STRIP_REST, .ev_o(ev),
         .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
         .hw_valid(s_hwv), .hw_ready(s_hwr), .hw_addr(s_hwa), .hw_data(s_hwd), .hr_valid(s_hrv), .hr_ready(s_hrr), .hr_addr(s_hra), .hd_valid(s_hdv), .hd_data(s_hdd),
@@ -144,7 +170,7 @@ module dma_dut import eng_pkg::*; #(
     assign {fw_ready, cu_k, cu_d}              = {1'b1, 131'd0};
     assign {cp_ready, dn_valid, dn_tag, dn_err, er_valid, er_page, er_lane, er_code} = '0;
 `else
-    chan_port #(.BLK_LG(BLK_LG), .BANK_LG(PL_LG-2)) u_port (.clk, .rst_n, .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_lo, .cfg_hi,
+    chan_port #(.BLK_LG(BLK_LG), .BANK_LG(PL_LG-2)) u_port (.clk, .rst_n, .cfg_t_prog, .cfg_t_erase, .cfg_t_read, .cfg_open, .cfg_erases, .cfg_lo, .cfg_hi,
         .cp_valid, .cp_ready, .cp_d, .win_open, .win_close_in, .share, .dn_valid, .dn_tag, .dn_err, .er_valid, .er_page, .er_lane, .er_code,
         .s_hw_valid(s_hwv), .s_hw_ready(s_hwr), .s_hw_addr(s_hwa), .s_hw_data(s_hwd), .s_hr_valid(s_hrv), .s_hr_ready(s_hrr), .s_hr_addr(s_hra), .s_hd_valid(s_hdv), .s_hd_data(s_hdd),
         .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs,

@@ -1,5 +1,5 @@
 {
- "about": "Differences between plan and layouts that are known: how large they may be (value of the check), why they are there, what repairs them. A star at the end of a name stands for a family. Whatever is not listed here, or has grown, ends tools/floorplan_check.py with an error. Take a line out when its difference is gone.",
+ "about": "Differences between plan and layouts that are known: how large they may be (value of the check), why they are there, what repairs them. A star in a name stands for anything, so one line can name a family. Whatever is not listed here, or has grown, ends tools/floorplan_check.py with an error. Take a line out when its difference is gone.",
  "no_database": {
   "hbm_ctrl_ram": "its database is not in the branch layout-databases; outline from its flow file, held against the area of its run",
   "router_unit": "the same",
@@ -33,7 +33,7 @@
   },
   "place npu_channel u_rd.lane*": {
    "up_to": 0.0961,
-   "cause": "place_macro moves blocks to steps of 0.064 um; harmless here, the router draws the wires of the flash end",
+   "cause": "place_macro moves blocks to steps of 0.192 um, where the tracks of metal 5 and 7 meet; harmless here, the router draws the wires of the flash end",
    "repair": "put the rounded places into flow/npu_flash_end_place.txt, or place exactly as flow/npu_strip_macros.tcl does"
   },
   "place npu_channel u_link": {
@@ -63,33 +63,53 @@
   },
   "moved npu_strip mac_tile_fp4_core": {
    "up_to": 5973,
-   "cause": "the FP4 tile was laid out again after the strip was joined, and flow/mac_tile_fp4_core_macros.tcl places its groups with place_macro, which moves them to steps of 0.064 um",
-   "repair": "places of the FP4 tile's groups as exact as those of the strip, new outlines (lay/npu/outl), lay/npu/joints.py places, then join the strip again"
+   "cause": "laid out again after the strip was joined: groups without a common step, another power grid (see the wires below)",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
   },
   "moved npu_strip npu_edge_a": {
    "up_to": 889,
-   "cause": "laid out again after the strip was joined",
-   "repair": "places of the FP4 tile's groups as exact as those of the strip, new outlines (lay/npu/outl), lay/npu/joints.py places, then join the strip again"
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "moved npu_strip npu_mid_core": {
    "up_to": 412,
-   "cause": "laid out again after the strip was joined",
-   "repair": "places of the FP4 tile's groups as exact as those of the strip, new outlines (lay/npu/outl), lay/npu/joints.py places, then join the strip again"
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "moved npu_strip npu_spine": {
    "up_to": 42,
-   "cause": "laid out again after the strip was joined",
-   "repair": "places of the FP4 tile's groups as exact as those of the strip, new outlines (lay/npu/outl), lay/npu/joints.py places, then join the strip again"
+   "cause": "its pins reach 0.24 um further into the block since its last layout, their ends at the edge did not move: harmless",
+   "repair": "none needed; gone when the strip is joined again"
   },
-  "joint npu_strip *": {
+  "joint npu_strip tile*.seg*.u_act | tile*.u_mac": {
+   "up_to": 680,
+   "cause": "the four groups of the FP4 tile have lost their common step: place_macro moved them to multiples of 0.192 um, now they are 744.384, 744.192 and 744.384 um apart",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  "joint npu_strip tile*.u_mac | u_*": {
    "up_to": 3744,
-   "cause": "the same: pins of neighbours stood across from each other before the last layouts of the FP4 tile, edge A and the middle",
-   "repair": "places of the FP4 tile's groups as exact as those of the strip, new outlines (lay/npu/outl), lay/npu/joints.py places, then join the strip again"
+   "cause": "the power grid of the FP4 tile was changed, its upper pins moved with the straps, but flow/npu_tile_x.txt, from which the edges take their places, was not written again. Writing it alone is not enough: 98 of the 3,904 pins would stand on a strap of the edges",
+   "repair": "in the flow files of the tile: groups at 3.072 + k x 744.384 um; offset of the straps on metal 5 1.536 instead of 0.960 um, so that they stand over those of the edges; then flow/npu_tile_x.txt anew, tile and edges laid out again, strip joined again"
+  },
+  "joint npu_strip tile*.seg*.u_act | u_a": {
+   "up_to": 889,
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
+  },
+  "joint npu_strip u_a | u_mid": {
+   "up_to": 412,
+   "cause": "straps of metal 5 end above memories and blocks before they reach the edge; the pin rule sees only the last 3 um, counts other free tracks than the neighbour, and every wire behind this place stands beside its partner",
+   "repair": "for the joints of the strip every strap has to count, wherever it ends (flow/pins_window.tcl, flow/npu_edge_pins.tcl); both blocks are laid out again for the DMA anyway, then the strip is joined again"
   },
   "seam attn_tile*": {
    "up_to": 4,
-   "cause": "soc.md, section 16, counts with links on metal 6 and 7 over the tiles, but the layouts of the attention tile close metal 1 to 7. Decided since: metal 8 and 9 with columns of repeaters, for which the tile was not made",
-   "repair": "join the attention tile again with four seams of 3 um and two of 2 um between its blocks (lay/npu/attn_joints.py places, flow/attn_tile_place.txt); draw the wires on metal 8 and 9 once and check them, the flow stops at metal 7 today"
+   "cause": "soc.md, section 16, counts with links on metal 6 and 7 over the tiles, but the layouts of the attention tile close metal 1 to 7. Planned since: metal 8 and 9 with columns of repeaters, for which the tile was not made",
+   "repair": "join the attention tile again with four seams of 3 um and two of 2 um between its blocks (lay/npu/attn_joints.py places, flow/attn_tile_place.txt); only if the links go over the tile: see the rule on metal 8 and 9"
+  },
+  "rule mesh*": {
+   "up_to": 0.96,
+   "cause": "the links of the mesh are planned with 0.08 um from wire to wire on metal 8 and 9. The rule file of the router allows that, the kit's own rule check asks 1 um between wires that are 1 um long or longer: 32 test wires gave 31 markers on every layer",
+   "repair": "decide which of the two holds. If the rule check: the links go beside the tiles on metal 4 to 7, or the memory plane gets half its width (docs/floorplan_status.md, line 8)"
   }
  }
 }

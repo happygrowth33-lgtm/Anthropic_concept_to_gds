@@ -1,5 +1,6 @@
 """The packet interface as the program sees it, in program order: data registers and SEND, registers of the nodes, own counters, window into HBM. Written from docs/design/ctl.md and soc.md
 (sections 5, 6.1, 13). On top of frame_map.Map, for the comparison instruction by instruction: every load has one right value, every SEND one right packet or a fault."""
+from functools import lru_cache
 import random
 
 from frame_map import CNT, HBM, NODE, PKT, RAM, Map
@@ -9,10 +10,12 @@ from packets import ADDR, CTL, KIND, NODES, PORTS, QUEUES, Hbm, Pkt, get, place_
 TX, EXTRA, XM, YM, SEND, STATE, RX, WINDOW, AHEAD, SYNC, TAKE, WATCH, ERR, ROOMQ, PLACES = (PKT + o for o in (0, 0x40, 0x48, 0x4C, 0x50, 0x54, 0x80, 0xD0, 0xD4, 0xD8, 0xDC, 0xE0, 0xE4, 0xE8, 0x800))
 
 
+@lru_cache(4096)
 def targets(xm, ym):
     return [(x, y) for x in range(10) if xm >> x & 1 for y in range(17) if ym >> y & 1]
 
 
+@lru_cache(4096)
 def legal(kind, addr, xm, ym, far):
     """What SEND may send (mail of the designer, 10:22, point 4; soc.md 5.3, 5.5): records to nodes that have the queue, counters and register writes to nodes that exist, 64 bytes to one port.
     Records for the other die go to its controller only: nobody counts places for the rest."""

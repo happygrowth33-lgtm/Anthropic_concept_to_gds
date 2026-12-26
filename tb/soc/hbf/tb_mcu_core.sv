@@ -95,7 +95,7 @@ module tb_mcu_core
         initial begin scratch[c] = 32'hC0DE_0000 | c; writes[c] = 0; reads[c] = 0; end
         always @(posedge lclk) begin
             sa <= 0;
-            if (!sv || sa) n <= rnd(1, 12);
+            if (!sv || sa || !rst_sb_n) n <= rnd(1, 12);
             else if (n != 0) n <= n - 1;
             else begin
                 sa <= 1; se <= sadr[11:8] == 4'd6; sq <= sw || sadr[11:8] == 4'd6 ? '0 : value(sadr);
@@ -180,7 +180,7 @@ module tb_mcu_core
     int         ts_t = 0;
     always @(posedge clk) begin
         ts_t <= ts_top >= ts_old ? 0 : ts_t + 1;
-        if (ts_top >= ts_old || ts_t > 600) ts_old <= ts_top;
+        if (ts_top >= ts_old || ts_t > 4 * 8 * NTS + 60) ts_old <= ts_top;
     end
     always @(clk) if (por_n) begin
         #200;
@@ -190,10 +190,10 @@ module tb_mcu_core
         if ({ready, range} != {ready_t, range_t} || a_cmd != t_cmd) bad("resets, READY or answers differ from today's die");
         if (held && b_dn != 0) bad("a wire to a channel moves although the processor is held");
         for (int s = 0; s < 2; s++) begin
-            automatic bit mine = 0;
-            for (int j = 0; j < 2; j++) for (int k = 0; k < FAR; k++) if (a_cmd[j][k].aq_ack && rsp[j][k].aq_addr >= 12'h280 && rsp[j][k].aq_addr < 12'h300) mine = 1;
+            automatic bit today = 0;                    // an answer for a register of today: the word counts only in the cycle of the acknowledge
+            for (int k = 0; k < FAR; k++) if (a_cmd[s][k].aq_ack && !(rsp[s][k].aq_addr >= 12'h280 && rsp[s][k].aq_addr < 12'h300)) today = 1;
             if ({b_all[s].aon_rst_n, b_all[s].sb_rst_n} != {t_all[s].aon_rst_n, t_all[s].sb_rst_n}) bad("resets differ from today's die");
-            if (!mine && b_all[s].aq_rdata != t_all[s].aq_rdata) bad("another answer to the host than today");
+            if (today && b_all[s].aq_rdata != t_all[s].aq_rdata) bad("another answer to the host than today");
         end
     end
 
@@ -248,6 +248,7 @@ module tb_mcu_core
     endtask
 
     // ------------------------------------------------------------ what happens
+    initial begin $assertoff; #150ns $asserton; end     // resets are levels in silicon, but edges in a simulator
     initial begin
         logic [31:0] q, d; logic [15:0] ans; int t, n0;
         void'($value$plusargs("dir=%s", dir));

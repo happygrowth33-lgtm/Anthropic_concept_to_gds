@@ -868,7 +868,7 @@
    "quote": "is there cpu or bus at system now ? / I think dma feature is needed as well for real performance / Check all is really done with risc c cpu mesh bus , source synchronous way , dma feature , check bus data width for performance as well / check new rtl in parrelel, compare floorplan and status in parrelel.",
    "effect": "Until then the control processor (RISC-V), the network between the tiles, its links and the DMA were a plan (docs/design/soc.md) without a line of circuit, although all speeds count on them: somebody has to place the rewrites of worn blocks into the pauses between reads. Now each block has a designer and an independent checker who work at the same time, the widths of all buses are checked for speed, and the floor plans are compared with the real layouts",
    "before": "No processor, no bus between the tiles and no DMA on either die",
-   "after": "In work since 26 December, 10:08 UTC. docs/design/soc.md says what stands and what does not",
+   "after": "In work since 26 December, 10:08 UTC: circuits written, tests under way, nothing finished. The unfinished files are saved on the branch work/cpu-mesh-dma, its WIP.md says what stands",
    "type": "decision"
   },
   {
@@ -880,7 +880,18 @@
    "quote": "how about hbf side cpu & dma check this as well",
    "effect": "The base die works with fixed circuits. The specification expects a controller with firmware for start-up, temperature, self test and updates (8.5.1, 8.8), and it does not support moving data from one place in the flash to another (11.4): rewriting worn blocks is the host's work. So the base die needs a small processor for these duties, away from the data, and the DMA belongs first of all on the compute die",
    "before": "Fixed circuits only; the firmware of the specification was a point for the second round",
-   "after": "Decision page with numbers, processor and, if the numbers speak for it, a copy engine are in work since 26 December: docs/design/hbf_ctl.md",
+   "after": "Decided the same day, two engineers calculated it independently: no copy engine, it would save 0.18 % of the link, 0.35 % of the HBM ports and about 0.5 of 227 W per stack, and no time, because a program takes 75 us whoever brings the data. One small processor per stack, yes: for the sensors, new firmware, self test and one view over all channels; held in reset, the die is the die of today. It is being built and tested, nothing of it is finished; the unfinished files are on the branch work/cpu-mesh-dma",
+   "type": "decision"
+  },
+  {
+   "id": "d_retry",
+   "short": "The base die repeats failed reads",
+   "name": "A read that fails at the first level is repeated by the base die, not by the compute die",
+   "by": "design",
+   "at": "2026-12-26T11:15:00Z",
+   "effect": "The specification allows both (register RDCFG, bit RETRY_HOST), and no document had chosen. Both are equally fast in simulation: 219.3 and 219.4 GB/s per channel, 123.3 and 119.2 when 20 of 1,000 pages have moved. Only with the base die repeating does the proposed repair of the fault NEW-RD-1 work",
+   "before": "Open: the base die starts with this setting, the joined test benches had the other one",
+   "after": "The bit stays 0 as after a reset, and nobody writes it. Until NEW-RD-1 is repaired, the program reads a page that is reported as lost during a rewrite once more before it counts as lost",
    "type": "decision"
   },
   {
@@ -1337,8 +1348,8 @@
   },
   {
    "id": "whole_die",
-   "name": "the whole base die at once, flash and PHY as stand-ins",
-   "origin": "tb/hbf_die/test_die_stack.py: 16 channels with the real link circuits, every channel with a clock of its own",
+   "name": "the whole base die at once; flash, PHY and compute die as stand-ins",
+   "origin": "tb/hbf_die/test_die_stack.py: 16 channels with the real adapters and the real end of the link, every channel with a clock of its own; at the compute side a generator of traffic with the open link core",
    "type": "load"
   },
   {
@@ -1437,7 +1448,7 @@
     "tR 2 µs, 128 planes": "older",
     "tR 3 µs, 128 planes": "short",
     "tR 2 µs, 128 planes, slow parts, link at speed grade 2": "short",
-    "the whole base die at once, flash and PHY as stand-ins": "reached"
+    "the whole base die at once; flash, PHY and compute die as stand-ins": "reached"
    },
    "status": "conditional"
   },
@@ -28840,7 +28851,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1199",
+     "place": "ontology/objects.toml:1209",
      "value": "384",
      "note": ""
     }
@@ -28928,7 +28939,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1214",
+     "place": "ontology/objects.toml:1224",
      "value": "256",
      "note": ""
     }
@@ -29242,7 +29253,7 @@
     {
      "column": "documents",
      "state": "ok",
-     "place": "ontology/objects.toml:1373",
+     "place": "ontology/objects.toml:1383",
      "value": "2",
      "note": ""
     }

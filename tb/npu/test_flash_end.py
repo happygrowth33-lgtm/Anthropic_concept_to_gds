@@ -92,9 +92,10 @@ async def pages(dut, groups, first, limit=60_000, bad=0):
         await ticks(dut, 10)
         if t0 is None and int(dut.beats.value) > want - 256 * groups * 3 // 4: t0, b0 = int(dut.cycles.value), int(dut.beats.value)
         if int(dut.beats.value) >= want: break
-    speed = 64 * (int(dut.beats.value) - b0) / (int(dut.cycles.value) - t0)
+    t1, b1 = int(dut.cycles.value), int(dut.beats.value)
     await ticks(dut, 300)
     assert int(dut.beats.value) == want, f"{int(dut.beats.value)} of {want} words"
+    speed = 64 * (b1 - b0) / (t1 - t0)
     assert int(dut.mismatches.value) == 64 * bad and int(dut.viol.value) == 0      # the data of a lost page are garbage
     lost = [await reg(dut, EVT + 16 * p) & 0xFFFF for p in range(4)]
     assert sum(lost) == bad, f"lost pages {lost}"

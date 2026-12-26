@@ -8,7 +8,8 @@
 //   - a read of a page that waits gets 0xA, or the new data as far as they have arrived
 //   - answers: 0 stored, 1 behind the capacity, 2 twice, 3 bad fields, 4 no room, 6/1 the page before is missing, 6/2 the block has failed, 7 failed, 9 too hot
 // Contents are sparse: what nobody wrote is fill(0, {page, beat}). The test names pages that cannot be read (+work=/lost.txt) and programs that
-// fail (pfail.txt: page, how often). Every program goes to flash.out with its start and end, every answer that is not 0 as well.
+// fail (pfail.txt: page, how often). soft.txt: page and how often it is given up although it is good (fault NEW-RD-1 of the base die).
+// Every program goes to flash.out with its start and end, every answer that is not 0 as well.
 `default_nettype none
 module dma_flash import dma_tb_pkg::*; #(
     parameter int PL_LG  = 7,                   // planes of the channel
@@ -16,6 +17,8 @@ module dma_flash import dma_tb_pkg::*; #(
 ) (
     input  wire               clk,
     input  wire               rst_n,
+    input  longint            t_now,            // cycle of the bench, goes on during a reset
+    input  wire               cfg_half,         // rate tests: a block that nobody has written yet goes on with whatever page comes first
     input  wire  [31:0]       cfg_tr, cfg_lat, cfg_tprog, cfg_terase,
     input  wire  [9:0]        cfg_rate,         // bytes per cycle to the host
     input  wire               cfg_shuffle,      // beats of two pages of a port mixed
@@ -60,7 +63,7 @@ module dma_flash import dma_tb_pkg::*; #(
     logic [511:0] mem [longint];                // {copy of a block, page in it, beat}
     int           st [int], nxt [int], cur [int], old [int];    // of a block of the host: 0 full, 1 being written, 2 failed; next page; its copy, the one before
     int           copies;
-    int           lost [int], pfail [int];
+    int           lost [int], pfail [int], alarm [int];
     function automatic int blk(input int pg);  return {8'd0, 24'(pg)} >> (PL_LG + BLK_LG) << PL_LG | (pg & (NB - 1)); endfunction
     function automatic int idx(input int pg);  return (pg >> PL_LG) & (PIB - 1); endfunction
     function automatic int copy(input int pg);  // which copy of the block a read of this page goes to; -1: blank
@@ -140,6 +143,9 @@ module dma_flash import dma_tb_pkg::*; #(
         if (lost.exists(int'(ent[b][e].pg)) && ent[b][e].c < (1 << 24)) begin
             ent[b][e].code = ent[b][e].stage < 3'd2 ? 4'h6 : 4'h4;
             ent[b][e].rstage = ent[b][e].stage + 3'd1; ent[b][e].miss = '1;
+        end else if (alarm.exists(int'(ent[b][e].pg)) && alarm[int'(ent[b][e].pg)] > 0) begin
+            ent[b][e].code = 4'h4; ent[b][e].rstage = ent[b][e].stage + 3'd1; ent[b][e].miss = '1;
+            alarm[int'(ent[b][e].pg)]--;
         end else if (h % 1000 < 32'(cfg_retry_pm) && ent[b][e].stage < 3'd3) begin
             ent[b][e].code = 4'h6; ent[b][e].rstage = ent[b][e].stage + 3'd1; ent[b][e].miss = '1;
         end else if ((h >> 10) % 1000 < 32'(cfg_cecc_pm)) begin
@@ -184,6 +190,7 @@ module dma_flash import dma_tb_pkg::*; #(
         end else if (nun >= int'(cfg_max_units) || nun >= NU || $urandom_range(999) < 32'(cfg_full_pm)) code = 4;
         else begin
             automatic longint last = -1;
+            if (cfg_half && !st.exists(k)) begin st[k] = 1; nxt[k] = i; cur[k] = k; old[k] = k; end
             want = st.exists(k) && st[k] == 1 ? nxt[k] : st.exists(k) && st[k] == 2 ? -1 : PIB;
             /* verilator unroll_disable */ for (int t = 0; t < NU; t++) if (un[t].v && !un[t].ok && blk(un[t].pg) == k && un[t].seq > last) begin last = un[t].seq; want = idx(un[t].pg) + 1; end
             if (i != 0 && want == -1)    code = 'h26;
@@ -288,6 +295,8 @@ module dma_flash import dma_tb_pkg::*; #(
         fo = $fopen({dir, "/flash.out"}, "w");
         f = $fopen({dir, "/lost.txt"}, "r");
         if (f != 0) begin while ($fscanf(f, "%d", a) == 1) lost[a] = 1; $fclose(f); end
+        f = $fopen({dir, "/soft.txt"}, "r");
+        if (f != 0) begin while ($fscanf(f, "%d %d", a, n) == 2) alarm[a] = n; $fclose(f); end
         f = $fopen({dir, "/pfail.txt"}, "r");
         if (f != 0) begin while ($fscanf(f, "%d %d", a, n) == 2) pfail[a] = n; $fclose(f); end
         copies = 0;
@@ -320,12 +329,11 @@ module dma_flash import dma_tb_pkg::*; #(
             end
             /* verilator unroll_disable */ for (int u = 0; u < NU; u++) un[u].v = 0;
             pend.delete();
-            if (now != 0) $fwrite(fo, "Z\n");
-            now = 0; credit = 0; rot = 0; nun = 0; nprog = 0; nerase = 0; hot = 0; still = 0; seq = 0;
+            now = t_now; credit = 0; rot = 0; nun = 0; nprog = 0; nerase = 0; hot = 0; still = 0; seq = 0;
             {ar_ready, r_valid, aw_ready, w_ready, b_valid} <= '0;
             viol <= '0; n_sense <= 0; n_prog <= 0; n_erase <= 0; max_plane <= 0;
         end else begin
-            now++;
+            now = t_now;
             if (still != 0) still--;
             else if (cfg_link_ppm != 0 && $urandom_range(999_999) < 32'(cfg_link_ppm)) still = int'($urandom_range(8191, 1));
             for (int p = 0; p < 4; p++) begin

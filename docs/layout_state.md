@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 26 December 2026, 10:12 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 26 December 2026, 11:45 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**23 layouts are accepted, 22 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 2 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
+**23 layouts are accepted, 22 blocks and a test piece (`hbf_sync_all`)**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed, with one exception: for `hbf_ecc_dec`, 426 of 26,709 functions are not proved equal to the RTL (section 6 there). 4 more are routed without a routing violation; the table says what they still miss. All others have at least their cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -96,7 +96,7 @@ State of 26 December 2026, 10:12 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`eng_reduce`](img/layouts/eng_reduce.png) | sum over the experts of a token | **accepted** | 35,510 |  | 1,249 / 830 | 0 routing violations | `eng_reduce_asap7_900_cg_hard` |
 | [`router_top4`](img/layouts/router_top4.png) | which four experts a token goes to, with what weight | **accepted** | 41,810 |  | 1,121 / 746 | 0 routing violations | `router_top4_asap7_900_cg_hard` |
 | [`block_topk`](img/layouts/block_topk.png) | best blocks of a query token for the attention | **accepted** | 75,599 |  | 1,186 / 783 | 0 routing violations | `block_topk_asap7_900_cg_hard` |
-| [`norm_rope_unit`](img/layouts/norm_rope_unit.png) | norm and position code with its memories | **accepted** | 92,878 | 5 | 1,003 / 658 | 0 routing violations; 1 slow edge (-4%) | `norm_rope_unit_asap7_1000_cg` |
+| [`norm_rope_unit`](img/layouts/norm_rope_unit.png) | norm and position code with its memories | **accepted** | 92,878 | 5 | 1,003 / 658 | 0 routing violations; 1 slow edge | `norm_rope_unit_asap7_1000_cg` |
 | [`hbm_ctrl_ram`](img/layouts/hbm_ctrl_ram.png) | HBM4 channel controller with its 96 RAM macros | clock tree | 131,958 | 96 | ≈ 1,064 | 4 slow edges | `hbm_ctrl_ram_asap7_1000_cg` |
 | [`router_unit`](img/layouts/router_unit.png) | router_top4 and expert_lists with five RAM macros | clock tree | 48,469 | 5 | ≈ 1,068 | 5 slow edges | `router_unit_asap7_1000_cg` |
 
@@ -107,7 +107,7 @@ State of 26 December 2026, 10:12 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 | [`fp8_row_core`](img/layouts/fp8_row_core.png) | one FP8 row | **accepted** | 27,576 |  | 1,090 / 720 | 0 routing violations | `fp8_row_core_asap7_900_cg_hard` |
 | [`attn_group`](img/layouts/attn_group.png) | eight FP8 rows with their memories | clock tree | 73,915 | 72 | ≈ 1,012 | set-up -100 ps in 116 paths; 13 slow edges | `attn_group_asap7_1000_cg` |
 | [`attn_head`](img/layouts/attn_head.png) | sequencer, key/value buffer, dividers of the tile | **accepted** | 79,004 | 67 | 1,041 / 700 | 0 routing violations | `attn_head_asap7_1000_cg` |
-| [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | clock tree | 7,765 |  |  | set-up -288 ps in 1,493 paths | `attn_turn_asap7_1000_cg` |
+| [`attn_turn`](img/layouts/attn_turn.png) | turns the buses from one column to the next | routed | 7,765 |  |  | 0 routing violations | `attn_turn_asap7_1000_cg` |
 | [`attn_trunk`](img/layouts/attn_trunk.png) | clock, reset and results along the upper edge | routed | 2,268 |  |  | 0 routing violations; set-up -364 ps at the pins; hold -329 ps at the pins; 3 slow edges | `attn_trunk_asap7_1000_cg` |
-| [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | clock tree | 8,249 |  |  | none | `attn_spine_asap7_1000_cg` |
+| [`attn_spine`](img/layouts/attn_spine.png) | clock and reset for two groups | routed | 8,249 |  |  | 0 routing violations | `attn_spine_asap7_1000_cg` |
 | [`attn_tile`](img/layouts/attn_tile.png) | whole FP8 attention tile (128 rows), blocks as macros | wires drawn | 0 | 34 |  | both supplies in four pieces, joined only by the level above; timing not evaluated | `attn_tile_asap7_1000_cg` |

@@ -50,12 +50,13 @@ struct Chains {
     vector<Stream> st; vector<int> freed; vector<Inst> in; vector<int> infree;
     vector<Play> plays;
     int last[HALVES][LANES];
-    double net = 60, latency = 800, bridge = 236, br[2] = {0, 0}, cycle = 1;
+    double net = 60, latency = 470, bridge = 236, br[2] = {0, 0}, cycle = 1;
     double busy[HALVES][4] = {{0}}, c_far = 0; int64_t c_blocks = 0, c_words = 0;
     int active = 0;
     vector<Span> *trace = nullptr;
     vector<int> ready;                                          // plays that ended since the last look
     int rot = 0;
+    vector<std::array<double, 3>> took;                         // of a record: sum of the times from its release and from its first group to its end, how often
 
     static int port_of(uint32_t n) {                            // GF(16) hash of the block number (rtl: address of a node)
         int p = 0;
@@ -93,15 +94,17 @@ struct Chains {
         y.chain = chain, y.layer = layer, y.waves = W, y.left = R * W, y.on = true, y.side = side, y.t0 = t, y.t1 = t;
         y.inst.assign(R * W, 0);
         active++;
-        vector<std::pair<int, int>> order;
-        for (int r = 0; r < R; r++) for (int w = 0; w < W; w++) order.push_back({(r + lag[chain] * w) * 64 + w, r * W + w});
+        vector<std::pair<int, int>> order;                      // records that wait for the same one follow each other
+        vector<int> deep(R);
+        for (int r = 0; r < R; r++) deep[r] = recs[rs[r]].dep < 0 ? 0 : deep[recs[rs[r]].dep] + 1;
+        for (int r = 0; r < R; r++) for (int w = 0; w < W; w++) order.push_back({(deep[r] + lag[chain] * w) * 64 + w, r * W + w});
         std::sort(order.begin(), order.end());
         for (auto &o : order) {
             int r = o.second / W, w = o.second % W, k = new_inst();
             const RecIn &x = recs[rs[r]];
             in[k].play = p, in[k].rec = r, in[k].wave = w;
             y.inst[r * W + w] = k;
-            if (x.unit == 4) continue;
+            if (x.unit >= 4) continue;
             for (int h = 0; h < HALVES; h++) for (int j = 0; j < x.streams; j++) {
                 int s = new_stream();
                 Stream &a = st[s];
@@ -133,6 +136,12 @@ struct Chains {
         const RecIn &x = recs[of[y.chain][i.rec]];
         i.t0 = i.t = t;
         if (x.unit == 4) { finish(k); return; }
+        if (x.unit == 5) {                                      // pages of keys and values that are not in HBM: each lies in some channel and plane of its stack
+            int n = (int)std::ceil(x.s[0].n - 1e-9);
+            i.pend = (int64_t)n * HALVES;
+            for (int h = 0; h < HALVES; h++) for (int j = 0; j < n; j++) (*u)[h * PORTS + rng.below(PORTS)].add_copy(t + net, k);
+            return;
+        }
         todo.push_back(k);
     }
     vector<int> todo;                                           // records that were released: their streams are told outside of any other work
@@ -273,6 +282,8 @@ struct Chains {
         i.done = true;
         Play &y = plays[i.play];
         y.t1 = max(y.t1, i.t);
+        if (took.size() < recs.size()) took.resize(recs.size());
+        took[of[y.chain][i.rec]][0] += i.t - i.t0, took[of[y.chain][i.rec]][1] += i.t - min(i.t1, i.t), took[of[y.chain][i.rec]][2]++;
         const vector<int> &rs = of[y.chain];
         for (int r = 0; r < (int)rs.size(); r++) if (recs[rs[r]].dep == i.rec) release(y.inst[r * y.waves + i.wave], i.t + recs[rs[r]].wait);
         if (--y.left == 0) ready.push_back(i.play);

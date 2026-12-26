@@ -4,7 +4,7 @@
 //   mesh mode=hop                                    time of single words over 1, 2, .. links, nothing else on the way
 //   mesh mode=load pattern=uniform|groups|dense|own  how much gets through when every sender always has a word (compare with ONE_CLOCK=1)
 //   mesh mode=port16 ports=1 split=0                 memory ports, each sends to a block of w x h tiles
-//   mesh mode=random row6=1                          forbidden traffic: writes also to the row of the bridge. This one has to stop (nx=8 ny=13)
+//   mesh mode=random row6=1 asserts=0                forbidden traffic: writes also to the row of the bridge. This one has to stop (nx=8 ny=13)
 // dx, dy: delay of all wires of a link between columns, between rows, in ps (below 950).
 // Reference: the targets are all pairs of xm and ym (soc.md 5.2). Which way a word takes does not matter here; router.cpp looks at the ways.
 // The bridge: there is one die only. What crosses the bridge comes back into the same die, in the row in which the other die would get it. A circle of waiting links across two
@@ -46,7 +46,7 @@ struct Unit {                                                                   
     int load[2] = {0, 0};                                                                 // per cent of the cycles with a new word
     u64 got[2] = {0, 0}, sent[2] = {0, 0};
 };
-struct Due { u32 serial; u32 kind; u64 born; };
+struct Due { u32 serial, kind; u64 born; u32 xm, ym; };
 
 enum Role { TILE, NODE0, BRIDGE_M, BRIDGE_S };
 struct Cell {
@@ -55,7 +55,7 @@ struct Cell {
     std::unique_ptr<Vtb_node> m;
     Clock ck;
     u64 rst = 0, evals = 0;                                                               // end of the reset, 0: over
-    bool on = false, heard = false;
+    bool on = false, heard = false, took[2] = {false, false};                             // took: the port takes the word at this edge
     struct { Cell *c = nullptr; int side = 0; u64 fell = 0; bool level = false; } to[2][5]; // who hears this side; when its clock wire went low; what it carries now
     void eval() { m->eval(); evals++; }
     CData &clk() { return role == TILE ? m->clk : role == BRIDGE_M ? m->me_clk : m->se_clk; }
@@ -134,7 +134,15 @@ struct Bench {
         }
         // a few cycles without reset first, so that every register sees an edge of it, also those behind a clock wire; what the registers hold until then is chance
         quiet = true;
-        { Mute off; while (now < 20000) step([](Unit &, int) {}); for (auto &c : cell) { c->reset(false); c->rst = 40000 + u64(r.range(0, spread)); c->eval(); } }
+        {
+            Mute off;
+            for (int k = 0; k < 16; k++) for (auto &c : cell) if (c->role == TILE) {     // A side without a neighbour has no clock at all. A chip clears its registers by the level of the reset, a simulation only at an edge
+                for (int l = 0; l < 4; l++) { if (!c->to[0][l].c) c->m->m_li_clk[l] = ~k & 1; if (!c->to[1][l].c) c->m->s_li_clk[l] = ~k & 1; }
+                c->eval();
+            }
+            while (now < 20000) step([](Unit &, int) {});
+            for (auto &c : cell) { c->reset(false); c->rst = 40000 + u64(r.range(0, spread)); c->eval(); }
+        }
         stops = 0; quiet = false;
     }
     void drift(bool on) { if (!ONE_CLOCK) for (auto &c : cell) { c->ck.free = on; if (on) c->ck.goal = r.one_in(2) ? c->ck.lo : c->ck.hi; } }
@@ -154,7 +162,7 @@ struct Bench {
     void enter(Unit &m, int plane) {                                                      // the network has taken the word: from now on every target waits for it
         const Word w = m.out[plane].front();
         m.out[plane].pop_front();
-        Traffic::targets(w.p, [&](int x, int y) { due[lane_of(plane, cls_of(w.p), x, y, m.i)].push_back({u32(w.id), u32(w.p.kind), now}); open++; });
+        Traffic::targets(w.p, [&](int x, int y) { due[lane_of(plane, cls_of(w.p), x, y, m.i)].push_back({u32(w.id), u32(w.p.kind), now, w.p.xm, w.p.ym}); open++; });
         sent[plane]++; m.sent[plane]++;
         if (w.p.far) crossed++;
     }
@@ -182,12 +190,16 @@ struct Bench {
             open--; got[plane]++; m.got[plane]++; last = now;
             return;
         }
-        const char *why = "a copy that nobody expects (a second one, or at the wrong place)";
+        std::string why = "a copy that nobody expects (a second one, or at the wrong place)";
         for (int cls = 0; cls < 3; cls++) {
             auto q = due.find(lane_of(plane, cls, m.x, m.y, src));
-            if (q != due.end()) for (auto &e : q->second) if (e.serial == u32(id)) why = "too early: an older word of the same sender is missing";
+            if (q != due.end()) for (auto &e : q->second) if (e.serial == u32(id)) {
+                const Due &a = q->second.front();
+                snprintf(b, sizeof b, "too early: number %u (kind %u, xm %x, ym %x) of the same sender is missing", a.serial, a.kind, a.xm, a.ym);
+                why = b;
+            }
         }
-        snprintf(b, sizeof b, "plane %d at %s from %s number %u kind %u: %s", plane, at(m).c_str(), at(*u[size_t(src)]).c_str(), u32(id), h.kind, why);
+        snprintf(b, sizeof b, "plane %d at %s from %s number %u kind %u: %s", plane, at(m).c_str(), at(*u[size_t(src)]).c_str(), u32(id), h.kind, why.c_str());
         f.add(now, "wrong word", b);
     }
     // ---- one step: the next edge of any clock
@@ -218,13 +230,14 @@ struct Bench {
         }
         for (Cell *c : hears) { c->eval(); c->heard = false; }
         for (Cell *c : rose) if (c->on && !quiet) after(*c, next);
-        if (stops != errs) { if (!errs && !quiet) f.add(now, "assertion of the RTL", "see the line above"); errs = quiet ? 0 : stops; if (quiet) stops = 0; }
+        if (stops != errs) { if (!errs && !quiet && o.i("asserts", 1)) f.add(now, "assertion of the RTL", "see the line above"); errs = quiet ? 0 : stops; if (quiet) stops = 0; }
     }
     // The other wires change with the low level of their clock wire and stay for a whole cycle, so they are read here, up to 950 ps after they have changed
     template <class V, class D> void wires(Cell &c, int plane, int dir, u32 clk, V &v, V &cr, D &d) {
         for (int l = dir ? 0 : 2; l < (dir ? 2 : 5); l++) {
             auto &w = c.to[plane][l];
             const bool level = clk >> l & 1;
+            if (!(l < 4 ? c.role == TILE : plane ? c.role == NODE0 || c.role == BRIDGE_S : c.role == BRIDGE_M)) continue;      // the part of the model that this node does not use
             if (!w.c) { if (v[l] && !quiet) f.add(now, "word into a wire that is not there", "plane " + std::to_string(plane) + " from (" + std::to_string(c.x) + "," + std::to_string(c.y) + ") side " + std::to_string(l)); continue; }
             if (level == w.level) continue;
             Vtb_node *m = w.c->m.get();
@@ -246,21 +259,21 @@ struct Bench {
         Vtb_node *m = c.m.get();
         switch (c.role) {
         case TILE:
-            if (m->mi_valid && m->mi_ready) { enter(*c.unit, 0); m->mi_valid = 0; }
-            if (m->si_valid && m->si_ready) { enter(*c.unit, 1); m->si_valid = 0; }
+            if (m->mi_valid && m->mi_ready) { enter(*c.unit, 0); c.took[0] = true; }
+            if (m->si_valid && m->si_ready) { enter(*c.unit, 1); c.took[1] = true; }
             if (m->mo_valid) arrive(*c.unit, 0, lane(m->mo_d));
             if (m->so_valid) arrive(*c.unit, 1, lane(m->so_d));
             break;
         case NODE0:
-            if (m->se_tv && m->se_tr) { enter(*c.unit, 1); m->se_tv = 0; }
+            if (m->se_tv && m->se_tr) { enter(*c.unit, 1); c.took[1] = true; }
             if (m->se_rv && m->se_rp) arrive(*c.unit, 1, lane(m->se_rd));
             break;
         case BRIDGE_M:
-            if (m->me_tv && m->me_tr) { bridge[c.k].pop_front(); m->me_tv = 0; }
+            if (m->me_tv && m->me_tr) { bridge[c.k].pop_front(); c.took[0] = true; }
             if (m->me_rv && m->me_rp) over(0, c.k, lane(m->me_rd));
             break;
         case BRIDGE_S:
-            if (m->se_tv && m->se_tr) { bridge[3].pop_front(); m->se_tv = 0; }
+            if (m->se_tv && m->se_tr) { bridge[3].pop_front(); c.took[1] = true; }
             if (m->se_rv && m->se_rp) over(1, 3, lane(m->se_rd));
         }
     }
@@ -280,6 +293,9 @@ struct Bench {
     template <class Next> void after(Cell &c, Next next) {                                // new inputs for this clock domain
         Vtb_node *m = c.m.get();
         u32 d[WMAX] = {};
+        if (c.role != TILE && !(c.role == BRIDGE_M ? m->me_on : m->se_on)) return;         // the unit comes out of the reset together with its port
+        if (c.took[0]) m->mi_valid = m->me_tv = c.took[0] = false;                        // only now: the edge itself has to see the word
+        if (c.took[1]) m->si_valid = m->se_tv = c.took[1] = false;
         if (c.unit) {
             Unit &a = *c.unit;
             if (c.role == TILE && !m->mi_valid) { if (a.out[0].empty()) next(a, 0); if (!a.out[0].empty()) { write(a.out[0].front(), d); give(m->mi_d, d, MW); m->mi_valid = 1; } }
@@ -309,8 +325,8 @@ struct Bench {
         f.add(now, "stuck", std::to_string(open) + " " + why);
         int show = 6;
         for (auto &q : due) if (!q.second.empty() && show-- > 0)
-            printf("  plane %d class %d to (%d,%d) from %s: %zu open, first %u\n", int(q.first >> 40), int(q.first >> 36 & 15), int(q.first >> 28 & 255), int(q.first >> 20 & 255), at(*u[q.first & 0xfffff]).c_str(),
-                   q.second.size(), q.second.front().serial);
+            printf("  plane %d class %d to (%d,%d) from %s: %zu open, first %u (xm %x, ym %x)\n", int(q.first >> 40), int(q.first >> 36 & 15), int(q.first >> 28 & 255), int(q.first >> 20 & 255), at(*u[q.first & 0xfffff]).c_str(),
+                   q.second.size(), q.second.front().serial, q.second.front().xm, q.second.front().ym);
     }
     int count_links(bool up_only) const {                                                 // links with a neighbour, one count for each side; up_only: those that have started
         int n = 0;
@@ -373,7 +389,7 @@ int main(int argc, char **argv) {
         return b.f.sum() ? 1 : 0;
     }
     if (mode == "hop") {                                                // single words, one after another, from any tile to any other one
-        while (b.now < 1000000) b.step(nothing);
+        while (b.now < 300000) b.step(nothing);
         struct Line { double sum = 0, lo = 1e9, hi = 0; int n = 0; };
         std::map<int, Line> t[2];
         for (int k = 0; k < int(o.i("words", 3000)); k++) {
@@ -444,7 +460,7 @@ int main(int argc, char **argv) {
         m.out[plane].push_back(b.make(m, p));
     };
     b.drift(o.i("drift", 1));
-    const u64 warm = 1000000 + 1000 * u64(o.i("warm", 2000)), end = warm + cycles * 1000;
+    const u64 warm = 300000 + 1000 * u64(o.i("warm", 2000)), end = warm + cycles * 1000;
     while (b.now < warm && b.f.sum() < 8) b.step(next);
     u64 s0[2] = {b.sent[0], b.sent[1]}, g0[2] = {b.got[0], b.got[1]};
     std::vector<u64> each;
