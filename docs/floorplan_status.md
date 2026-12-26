@@ -209,7 +209,7 @@ Needs: cells and memories, 65 % full. Sizes from `docs/design/soc.md`, section 1
 
 Not in this list: the clock source of the compute die, a bought part without a size (docs/design/soc.md, section 15). Between the two FP4 blocks 2.2 × 7.6 mm are free for it.
 
-The base die gets no DMA of its own: a copy engine would save 0.18 % of the link and at most 0.8 % of a step (calculated by two engineers); the DMA of the compute die rewrites blocks. If that changes, there is room beside the processor: the gap between the PHYs has 1.01 × 1.04 mm, the processor takes 0.4 × 0.4 mm of it.
+The base die gets no DMA of its own: a copy engine would save 0.18 % of the link and about 1 % of a step at best (calculated by two engineers); the DMA of the compute die rewrites blocks. If that changes, there is room beside the processor: the gap between the PHYs has 1.01 × 1.04 mm, the processor takes 0.4 × 0.4 mm of it.
 
 ## What is free
 
