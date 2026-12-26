@@ -27,7 +27,7 @@ A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. No si
 - **With M4, reading from HBF sets the speed, not compute.** Without the heat limit, the flash is busy for {{m.base.use}} % of a step, and the FP4 units use only {{m.base.fp4}} % of their peak. With V4.1-Flash, attention and HBM set it: the flash is busy for {{v.base.use}} % of the time.
 - **HBF pays off for models that do not fit into HBM.** The experts of M4 take 1.52 TB. With HBM4 alone, that would need 43 stacks of 36 GB. For V4.1-Flash, several GPUs that hold the model in HBM are faster per chip (section 11).
 - **Lifetime and the clock in the slow corner are not solved either** (section 10). At the speeds "for hours", frequent reading uses up the flash in {{m.hot.years}} years with M4, because blocks must be written again after so many reads. With the block size and the read limit that have been published it would be {{m.hot.years_pub}} years. The base die is built for larger blocks and a lower limit.
-- **Under way:** the last tests of the HBF base die, and its layout. The 16 channels of a stack have not run all together yet (section 8). **Not started:** on-die network and control processors of the compute die. A plan for them is written, checked and repaired (section 11).
+- **Under way:** the last tests of the HBF base die, and its layout. The 16 channels of a stack have run together through the real link with 3,509 GB/s; the flash behind them was a stand-in (section 8). **Not started:** on-die network and control processors of the compute die. A plan for them is written, checked and repaired (section 11).
 
 ## 2. Roofline
 

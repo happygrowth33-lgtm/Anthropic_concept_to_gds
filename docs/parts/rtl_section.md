@@ -25,7 +25,7 @@ One channel was written in synthesizable SystemVerilog. A stack consists of 16 s
 | UCIe protocol layer | Adds the ID and user bits that HBF requires to the [open AXI over UCIe core](https://github.com/tenstorrent/tt-oca-harness-aou). Both ends must be this circuit | `rtl/link/` | – | – |
 | UCIe adapter | Fills in the header and CRC of every 256-byte flit, and sends damaged flits again | `rtl/ucie/ucie_adapter*.sv` | {{adapter.area}} | {{adapter.clock}} |
 
-The layout of the read lane belongs to the circuit before it learned to ask again for pages that the base die cannot give yet.
+The 7 nm layout of the read lane comes from the outside review and belongs to the circuit of 25 December, 05:34 UTC. Since then the lane has been cut into control and data path, and its rules for repeated reads were repaired.
 
 **HBF base die.** It has grown far beyond the read path. [hbf_base_die.md](../hbf_base_die.md) explains what happens to a command and gives area and clock of the blocks. They are in `rtl/hbf/` and `rtl/hbf_ecc/`:
 

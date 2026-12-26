@@ -2,6 +2,8 @@
 
 State 25 December 2026, 23:00 UTC. Units: um, mm2, ps, mW. TT = 0.70 V 25 C, SS = 0.63 V 100 C, FF = 0.77 V 0 C. "Trial" = small own run outside the queue.
 
+**26 December, 02:33 UTC (not by the author of this note):** another agent has gone on with these layouts, commit a8b6a1c: outlines of all blocks in `lay/npu/outl/`, memories for the HBM controller and the router in `lay/npu_rams/`, five jobs in `lay/jobs/` (`hbm_ctrl_ram`, `router_unit`, `mac_tile_fp4_core`, `attn_tile`, `npu_channel`). Since 02:47 UTC (commit 8df81cc) `attn_tile` and `npu_channel` have their wires, their files are in `gds/`. The new attention tile stands in `rtl/attn/`. State and what is still wrong: [layout_state.md](../layout_state.md).
+
 ## 1. What I own
 
 Circuits (`rtl/...`, first 8 digits of md5; "=" same as in the common set, "NEW" differs, see FILES):

@@ -694,6 +694,41 @@ before = "3.07 TB/s and 133.8 tok/s of V4.1-Flash without conditions, 0.94 TB/s 
 after = "Each value with its condition: read time, planes, clock, temperature. A new model of a whole step, in which steps wait for each other"
 
 [[decision]]
+id = "d_stages"
+short = "Every layout in the picture"
+name = "Every layout is shown in the stage it has reached, with its violations"
+by = "user"
+at = "2026-12-25T21:37:13Z"
+quote = "중간 레이아웃 정보라도 그림에 다 표시 부탁 그리고 place 까지인지, cts 까지 인지, route 까지인지 표시 부탁. / violation 있어도 그림에 표시좀"
+quote_en = "Please show all of the unfinished layouts in the picture, too, and mark whether they have got as far as place, CTS or route. / Show them in the picture even if they have violations"
+effect = "The state page shows a picture of every block that is at least placed, base die and NPU, with six stages from placed to accepted and the violations that are left. Before that, a reader could not tell a block that nobody had begun from one that waited for its routing"
+before = "Four finished layouts on the page"
+after = "48 blocks with stage, violations and picture: docs/block_status.html and docs/layout_state.md"
+
+[[decision]]
+id = "d_handover"
+short = "Ready for another agent"
+name = "The runs stop, and everything goes into the repository so that another agent can continue"
+by = "user"
+at = "2026-12-25T21:54:46Z"
+quote = "우선 다른 agent가 이어할 수 있게 모든 정보 commit push . cpu resource 이슈라면 / wrap up all task and push all info including gds picture and intermindiate result if possible"
+quote_en = "If CPU resources are the problem, first commit and push all information so that another agent can continue. / wrap up all task and push all info including gds picture and intermindiate result if possible"
+effect = "The layout runs were stopped in good order. Their jobs, reports, pictures and placed databases, a note of every engineer and the open steps with their cost went into the repository, and the set-up was tried in a fresh copy"
+before = "Four processors shared by layouts and tests; what was half done lay only on this machine"
+after = "HANDOVER.md and the branch layout-databases. Another agent added five blocks to the layouts within two hours (commit a8b6a1c)"
+
+[[decision]]
+id = "d_merge"
+short = "The review is merged"
+name = "Everything in pull request 1 becomes part of the design data"
+by = "user"
+at = "2026-12-26T02:27:06Z"
+quote = "yes merge all and push"
+effect = "The outside review came into the main branch as a whole: five documents, unchanged, and two layouts of its own (the encoder of the error correction, and the read lane as it was on 25 December at 05:34). Two of the documents were written after our answers and had not been compared with today's circuits; that followed at once"
+before = "The review stood only in its pull request, our answers to its first 53 findings in the main branch"
+after = "Documents, layouts and answers in one place: reviews/README.md"
+
+[[decision]]
 id = "d_slow"
 short = "Slow chips run at speed grade 2"
 name = "A base die that misses 1 GHz falls back to the next speed grade"

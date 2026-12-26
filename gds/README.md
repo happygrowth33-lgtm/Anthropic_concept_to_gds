@@ -31,6 +31,15 @@ Every check has passed: 0 routing violations, set-up at 1 GHz in the typical cor
 | `attn_trunk_7nm_asap7.gds.gz` | NPU: clock, reset and results along the upper edge of the attention tile | 1,880.9 × 8.6 µm | Misses its times at the pins; the tile around it decides. No clock of its own |
 | `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | 308 ps too slow at its pins; needs one more register stage or shorter ways. ≈ 1,127 MHz |
 
+## Wires drawn by a script, blocks inside as outlines
+
+Another agent joined finished outlines on 26 December (commit 8df81cc). The files hold the wires between the blocks and the power grid above them; inside a block they are empty. Their connections were checked against the netlist ([attn_tile](../results/layout_runs/attn_tile_asap7_1000_cg.check/connect.json), [npu_channel](../results/layout_runs/npu_channel_asap7_1000_cg.check/connect.json)). Their timing was not: the reports see the reset wire alone.
+
+| File | Block | Size | State |
+|---|---|---|---|
+| `attn_tile_7nm_asap7.gds.gz` | NPU: whole FP8 attention tile, 34 blocks | 1,880.9 × 1,266.6 µm | Signals and pins without a fault. VDD and VSS lie in four pieces each; the level above has to join them |
+| `npu_channel_7nm_asap7.gds.gz` | NPU: everything for one flash channel, 2 blocks | 649.7 × 7,945.4 µm | No fault |
+
 The memories are outlines: the open kit has no memory with real cells. All other blocks, their state and pictures: [docs/layout_state.md](../docs/layout_state.md). Databases of every block, also of those that wait for their routing, are in the branch `layout-databases`.
 
 ## NPU and first versions
@@ -53,5 +62,6 @@ The memories are outlines: the open kit has no memory with real cells. All other
 - All three processes are **predictive PDKs for research that cannot be manufactured**. The router reports no violation in any of them. The separate design rule check (KLayout) for 7 nm does not come out at 0 (`bch_enc`: 9,375 markers, `pe_row`: 17,861)
   and has not been run on `pe_group_fp4`, `pe_row_fp4_macro`, `pe_row_fp4`, `fp8_row` and the read lane above. For 3 nm and 2 nm there is no public rule file.
 - **Corrected on 25 December 2026, 14:00 UTC.** The first versions of these files marked the pins but did not draw their metal (only datatype 251 of the layer). It is drawn now, in all ten files of that time. Nothing else changed.
+  The two files of the outside review had the same gap and were corrected in the same way when they were merged on 26 December (1,128 and 2,288 pin shapes; the review's own files are in its commits up to a250f24). `python3 flow/pin_gaps.py gds/*.gds.gz` finds such gaps.
 - The group of 32 rows will be replaced: it misses 13 ps of hold time in the fast corner. Reports: `results/layout/`.
 - The standard cells in the layouts belong to these PDKs and are under the BSD-3 license (`LICENSE.*`).

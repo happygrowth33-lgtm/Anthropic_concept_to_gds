@@ -6,7 +6,7 @@
 - **References of our own.** Every block is compared with a reference that shares no code with the circuit, in most cases written in Python and bit for bit. The tests are written with cocotb and run on Verilator.
 - **Random traffic.** Each block runs with several seeds, with stalls in random places, reads that fail, flits that get lost, and resets in the middle of the work.
 - **Real sizes.** The experts of nine models ran through the weight path at their real size, with random numbers as weights. Every result was exactly right (section 11).
-- **Gates.** The netlists after routing were simulated in place of the RTL, for the INT4/INT8 row in all three processes and for the read lane in 7 and 2 nm. There was no difference.
+- **Gates.** The netlists after routing were simulated in place of the RTL, for the INT4/INT8 row in all three processes and for our own layouts of the read lane in 7 and 2 nm. There was no difference.
 - **HBM4 commands.** A second rule checker, written separately, went through every command of the long runs of the HBM4 controller. It found no violation, and no word was wrong.
 - **Planted faults.** One fault at a time is put into the circuit, and the tests must notice it. The stored runs found {{bugs.attn}} in the FP8 attention tile, {{bugs.vec}} in SwiGLU, norm, block choice and routing, and {{bugs.read}} in the read path of the base die. In error correction they found {{bugs.ecc}}; the one left only costs power. In the UCIe adapter they found {{bugs.adapter}}; [REVIEW.md](../../REVIEW.md), section 6, lists the other five.
 

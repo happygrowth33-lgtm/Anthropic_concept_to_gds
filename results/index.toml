@@ -559,6 +559,12 @@ group = "layout"
 command = "FILES=<rtl> flow/run_orfs.sh <block> <node> <clock_ps> <utilization> && flow/signoff.sh <block> <node> <run>"
 
 [[file.row]]
+where = {block = "bch_enc", node = "asap7", clock_ps = 1000, variant = "cg"}
+command = "FILES='rtl/hbf_ecc/bch_code_pkg.sv rtl/hbf_ecc/bch_enc.sv' GATE=1 flow/run_orfs.sh bch_enc asap7 1000 60 finish && flow/signoff.sh bch_enc asap7 1000_cg"
+start = ["rtl/hbf_ecc/bch_enc.sv"]
+commit = "7d29c18"
+
+[[file.row]]
 where = {block = "fp8_row", node = "asap7", clock_ps = 860, variant = "cg"}
 start = ["rtl/attn/fp8_row_core.sv"]
 commit = "3d981e5"
@@ -571,7 +577,7 @@ commit = ""
 [[file.row]]
 where = {block = "hbf_rd_lane", node = "asap7", clock_ps = 1000}
 start = ["rtl/hbf_rd_lane.sv"]
-commit = "73527ca"
+commit = "7d29c18"
 
 [[file.row]]
 where = {block = "hbf_rd_lane", node = "gt2n", clock_ps = 900}

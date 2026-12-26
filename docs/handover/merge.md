@@ -4,6 +4,8 @@ State of 25 December, 23:09 UTC. The set is a git repository of its own (`merge/
 (first 8 digits of sha256 over all bytes, files in the order of `git ls-files rtl tb`). `md5sum -c --quiet merge/frozen/handover.md5` in the root of a copy
 shows whether a copy is this state. In the published repository the set is its own `rtl/` and `tb/`, and the folder `merge/` of this note is `plan/merge/`.
 
+**26 December, 02:33 UTC:** another agent put the attention tile for the layout into the set (commit a8b6a1c: `attn_tile`, `attn_group`, `attn_head` replaced, `attn_turn`, `attn_trunk`, `attn_spine` new). It is the version of the npu note, byte for byte. `merge/frozen/handover.md5` was made anew after that: 530 files under `rtl/` and `tb/`.
+
 ## What belongs to me
 
 - `merge/repo`: the common set. Circuits had stood in up to four versions (shared folder, copies for the layout, folders of the block engineers). Now every file has one.

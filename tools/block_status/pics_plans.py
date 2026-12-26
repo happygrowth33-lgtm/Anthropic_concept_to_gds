@@ -6,7 +6,7 @@ from raster import *
 from layout_state import faults, mhz
 OUT, RUNS, PICS = (Path(x) for x in sys.argv[1:4]); R.OUT, R.RUNS, R.PICS = OUT, RUNS, PICS; PICS.mkdir(parents=True, exist_ok=True)
 L = json.loads((H / "stages.json").read_text()); S = {o["key"]: o for o in L}; book = R.Book(L, OUT)
-NAMES = {"placed": "placed", "clock tree": "placed, clock tree", "global routing": "global routing done", "routing": "in detailed routing", "routed": "routed", "accepted": "accepted", "none": "trial"}
+NAMES = {"placed": "placed", "clock tree": "placed, clock tree", "global routing": "global routing done", "routing": "in detailed routing", "routed": "routed", "accepted": "accepted", "none": "trial", "floorplan": "floor plan", "drawn": "wires drawn"}
 
 
 def words(o):

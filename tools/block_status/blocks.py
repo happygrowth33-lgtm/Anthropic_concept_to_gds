@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 00:44 UTC"
+TIME = "26 December 2026, 03:03 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -39,15 +39,15 @@ B = [
  (2, "Staging ring in HBM", "weight_stage", ok("repaired"), ok("20 of 20"), ok("23 of 23"), go("clock tree"), "1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files"),
  (2, "Expert engine", "expert_engine", ok("written"), ok("10 of 10"), no("24 prepared"), go("clock tree"), "191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate; npu_hbm_end and npu_edge_a stopped in the clock step because their memories get data too early"),
  (3, "Dispatcher, token lists, sums", "npu_disp eng_reduce", ok("written"), ok("pass"), no("with engine"), go("clock tree"), "1.17 and 1.24 GHz in the estimate"),
- (3, "Routing, top-k, norm", "router_top4 block_topk norm_rope_unit", ok("written"), ok("95 of 95"), ok("46 of 46"), go("clock tree"), "1.10, 1.17 and 0.99 GHz in the estimate. Counts include SwiGLU"),
+ (3, "Routing, top-k, norm", "router_top4 block_topk norm_rope_unit", ok("written"), ok("95 of 95"), ok("46 of 46"), go("clock tree"), "1.10, 1.17 and 0.99 GHz in the estimate; the router with its token lists and five memories 1.07 GHz, as reported by another agent. Counts include SwiGLU"),
  (3, "SwiGLU lanes", "swiglu_lane", ok("written"), ok("with routing"), ok("with routing"), ok("1.12 GHz"), "Accepted, the first compute block of the NPU; 748 MHz under slow conditions"),
- (3, "FP4 tile, 16,384 MACs", "mac_tile_fp4", ok("written"), ok("8 of 8"), ok("5 of 5"), go("trial"), "0.4 × 3.0 mm. Waits for its group and row"),
+ (3, "FP4 tile, 16,384 MACs", "mac_tile_fp4", ok("written"), ok("8 of 8"), ok("5 of 5"), go("floor plan"), "0.4 × 3.0 mm. Macros, power grid and pins have their places, as reported by another agent. Waits for its group and row"),
  (4, "Group of 32 rows ×4", "pe_group_fp4", ok("written"), N, N, go("to repeat"), "The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial"),
  (5, "Row of 128 MACs ×32", "pe_row_fp4", ok("written"), N, N, go("clock tree"), "The first version was routed: 1,232 MHz, 812 under slow conditions, also in 2 nm. New version with a clean power grid: 1.23 GHz in the estimate, 116 slow edges"),
- (2, "Attention unit, FP8", "attn_tile", ok("written"), ok("18 of 18"), ok("36 of 36"), go("parts placed"), "Equal to the exact reference bit by bit. The version for the layout passes with 8 rows; 16 and 32 rows still have to run. The tile as a whole is not begun"),
+ (2, "Attention unit, FP8", "attn_tile", ok("written"), ok("18 of 18"), ok("36 of 36"), go("wires drawn"), "Equal to the exact reference bit by bit; the version for the layout passes with 8, 16 and 32 rows. Another agent has drawn the wires between its 34 blocks: every signal is connected, both supplies still lie in four pieces, and its clock has not been checked"),
  (3, "FP8 row", "fp8_row_core", ok("written"), N, N, ok("1.09 GHz"), "Accepted, the first block of the attention unit; 720 MHz under slow conditions. A tile holds many of these rows side by side"),
  (3, "Groups of rows, head, wires", "attn_group attn_head attn_turn", ok("written"), N, N, go("clock tree"), "1.01 and 1.04 GHz in the estimate"),
- (2, "HBM4 controller", "hbm_ctrl", ok("repaired"), go("20 of 20 small"), no("open"), no("open"), "192 GB/s per channel together with attention traffic. All tests pass with one of the eight pseudo-channels, and 263,307 random commands keep every HBM4 rule; the full width is still to be repeated"),
+ (2, "HBM4 controller", "hbm_ctrl", ok("repaired"), go("20 of 20 small"), no("open"), go("clock tree"), "192 GB/s per channel together with attention traffic. All tests pass with one of the eight pseudo-channels, and 263,307 random commands keep every HBM4 rule; the full width is still to be repeated. Layout by another agent, as reported: 131,958 cells, 96 memories, 1.06 GHz in the estimate"),
  (2, "Control processors", "", no("plan"), N, N, N, "Plan repaired and calculated for 35 open models: one small RISC-V controller (Ibex) per die"),
  (2, "On-die network and clocks", "", no("plan"), N, N, N, "A mesh with two planes, in the same plan; 56 mm² of circuits per die. Nothing is built yet"),
 

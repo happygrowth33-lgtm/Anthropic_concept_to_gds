@@ -5,6 +5,11 @@ H = Path(__file__).resolve().parent; REPO = Path(sys.argv[1]) if __name__ == "__
 S = json.loads((H / "stages.json").read_text()); TIME = (H / "blocks.py").read_text().split('TIME = "')[1].split('"')[0]
 ORDER = ["floorplan", "placed", "clock tree", "global routing", "routing", "drawn", "routed", "accepted"]
 WORDS = {"none": "trial only", "floorplan": "floorplan", "placed": "placed", "clock tree": "clock tree", "global routing": "global routing", "routing": "in detailed routing", "drawn": "wires drawn", "routed": "routed", "accepted": "**accepted**"}
+OTHER = ("npu_channel", "mac_tile_fp4_core", "hbm_ctrl_ram", "router_unit", "attn_tile")      # from another agent, 26 December (commits a8b6a1c and 8df81cc)
+JOINTS = ("attn_tile", "npu_channel")      # of these their GDS files and reports are in the repository. The report on the clock saw a single path, that of the reset (6_finish.rpt)
+SAID = {"npu_channel": "timing not evaluated; every connection and all 11,828 pins checked, no fault",
+        "attn_tile": "both supplies in four pieces, joined only by the level above; timing not evaluated",
+        "mac_tile_fp4_core": "macros, power grid and pins in place; cells not placed yet"}
 f = lambda v, k=0: "" if v is None else f"{v:,.{k}f}"
 
 
@@ -20,6 +25,7 @@ def faults(o):
             if early < 0 <= low: x.append(f"hold {early:.0f} ps at the pins")
         if s.get("slew_violations_TT"): x.append(f"{s['slew_violations_TT']:.0f} slow edge" + ("s" if s["slew_violations_TT"] > 1 else ""))
         return "; ".join(["0 routing violations", *x])
+    if o["key"] in SAID: return SAID[o["key"]]
     if o.get("stopped"): return o["stopped"]
     if o["stage"] == "routing" and o.get("passes"): x.append(f"{o['passes'][-1]:,} routing violations after pass {len(o['passes'])}, router still at work")
     if o["stage"] == "routed": x.append(f"{o['drc']} routing violations")
@@ -48,7 +54,8 @@ State of {TIME}. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Mad
 **{n.get('accepted', 0)} blocks are accepted**: every check of [HANDOVER.md](../HANDOVER.md), section 4, has passed. {n.get('routed', 0)} more have been routed without a violation and still have to be checked. All others have at least their floorplan or cells placed.
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
-- Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted.
+- Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
+- **Five blocks come from another agent** ({", ".join(f"`{x}`" for x in OTHER)}; commits a8b6a1c and 8df81cc, 26 December 2026, 02:32 and 02:47 UTC). Files and reports of {" and ".join(f"`{x}`" for x in JOINTS)} are in `gds/` and `results/layout_runs/`. The files were read once more here: the same shapes as in the reports, no signal touches a supply. The reports on their clock saw the reset wire alone, so the times between their blocks are not known. The other three stand here as reported: their runs are not in the repository, and nobody has repeated them yet. Their pictures show the places of their macros.
 - **Violations** are those of the stage that is named, counted by OpenROAD in the typical corner against the clock that the run aims at (900 to 1,000 ps in most cases), paths to the pins with their share for the neighbour included. Before the routing they are normal; the later steps repair most of them.
 - **Clock**: finished blocks: from the extracted wires, typical / slow corner. Others: estimate from the stage reached (≈, typical corner, register to register).
 """]

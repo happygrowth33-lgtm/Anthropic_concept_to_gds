@@ -1,6 +1,6 @@
 # Handover: how to go on with this design
 
-For whoever continues, human or agent. State of 26 December 2026, 00:44 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
+For whoever continues, human or agent. State of 26 December 2026, 03:05 UTC. [REVIEW.md](REVIEW.md) explains the design and where to look for faults; this page says **what is finished, what is not, and what to do next, with commands**.
 
 **What held the work back was processor time, not open questions.** Everything here was made on 4 processors with 16 GB that layouts and tests shared. A layout got about a third of a processor: 12 hours of computing took 40 hours.
 Most of the steps below only need a bigger machine.
@@ -17,15 +17,15 @@ Most of the steps below only need a bigger machine.
 
 | Part | State | Where |
 |---|---|---|
-| Circuits | One common set of 526 files. The 59 files of a flash channel are frozen: only wrong data or a dead channel may change them. Die level, link and adapter (49 files) are not frozen yet, see step 1 | `rtl/`, `merge/frozen/`, [merge notes](docs/handover/merge.md) |
+| Circuits | One common set of 530 files. The 59 files of a flash channel are frozen: only wrong data or a dead channel may change them. Die level, link and adapter (49 files) are not frozen yet, see step 1 | `rtl/`, `merge/frozen/`, [merge notes](docs/handover/merge.md) |
 | Complete flash channel | 35 of 35 tests and 192.0 of 192 GB/s on the frozen files. Only 2 of 62 planted faults have been tried on them, both were caught | [top](docs/handover/top.md) |
 | 16 channels through the real link | **3,509 GB/s of the 3,072 wanted**, lowest channel 215.6 GB/s, no dead link; while 3 channels are reset the other 13 go on with 2,847 GB/s. On today's files, link and adapter real, the flash behind them a stand-in, PHY a model | `results/hbf_die_stack.json`, [die](docs/handover/die.md) |
 | Link start | Found and repaired on 25 December: about one start in 120 stayed dead for ever. 1,280 starts since then, none dead. Proven formally for 32 cycles after a reset and short wires only | [link](docs/handover/link.md), [formal](docs/handover/formal.md) |
-| Layouts | **thirteen blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_cmd`, `hbf_sbreg`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`, `hbf_die_aon`, `hbf_base_die_fdi`, `hbf_sbreg_host`, `swiglu_lane`, `fp8_row_core`), two more are routed without a violation, all others are placed and most have their clock tree. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
+| Layouts | **thirteen blocks have passed every check** (`hbf_wr_ctl`, `hbf_blk`, `hbf_cmd`, `hbf_sbreg`, `hbf_rd_port`, `hbf_rd_dir`, `hbf_ecc_dec`, `hbf_wr_dir`, `hbf_die_aon`, `hbf_base_die_fdi`, `hbf_sbreg_host`, `swiglu_lane`, `fp8_row_core`), two more are routed without a violation, all others are placed and most have their clock tree. Five of the blocks came from another agent on 26 December (commits a8b6a1c and 8df81cc): `attn_tile` and `npu_channel` with drawn wires, their files and reports are here; `hbm_ctrl_ram` and `router_unit` with their clock tree and `mac_tile_fp4_core` as a floor plan, without reports and databases. Table with stage and violations of every block: [docs/layout_state.md](docs/layout_state.md), pictures of all of them: [docs/block_status.html](docs/block_status.html) and `docs/img/layouts/` | `lay/`, `gds/`, [sign-off](docs/handover/sign.md) |
 | Whole channel, clock | 795 MHz typical, 538 MHz slow corner: estimate with the real pins of all nine blocks. Two connections between blocks need a register stage each before 1 GHz is possible | [chan](docs/handover/chan.md) |
 | Performance | Whole steps are calculated, no simulation stands beside them. **Heat sets the speed for hours: about 0.6 of 3.07 TB/s per stack** | [docs/step_model.md](docs/step_model.md), [docs/heat.md](docs/heat.md) |
 | Rules | 241 rules compared with RTL, benches, models, documents and layouts; 29 places differ or have no result yet | `rules/`, [rules](docs/handover/rules.md) |
-| Outside review (pull request 1) | 59 answers: 34 findings repaired after it, 20 before, 3 were no fault, 2 are open. Its own three documents are not merged; the owner decides that | [answers](reviews/2026-12-25_answers_to_pull_request_1.md) |
+| Outside review (pull request 1, merged on 26 December) | 59 answers to its first three documents: 34 findings repaired after it, 20 before, 3 were no fault, 2 are open. The findings of its two later documents are being compared with today's circuits. | [all documents and answers](reviews/README.md) |
 
 ## 3. Set up a machine
 
@@ -72,7 +72,7 @@ Costs are measured on this machine in processor minutes (pm) and peak memory, or
    Notes: [host](docs/handover/host.md), [link](docs/handover/link.md), [write](docs/handover/write.md), [read](docs/handover/read.md), [laydie](docs/handover/laydie.md).
 4. **The channel at 1 GHz.** Build and test the two register stages (`tb_ready` between hbf_blk and hbf_boot, the command handshake between hbf_rd_core and hbf_dat); they change the frozen `hbf_channel.sv`. Then the trial `t6` of the strip, then the strip with nine finished blocks, then the die. [chan](docs/handover/chan.md), section 4.
 5. **Layouts of the NPU.** [npu](docs/handover/npu.md), section 3: repair the hold of the memories in npu_hbm_end and npu_edge_a and the two cells of npu_rd_lane, speed up npu_mid_core (949 MHz in the estimate after its clock tree), then route the cores, the strip and the attention tile.
-   The new attention tile (`work/npu/attention_tile_new`) passes 18 of 18 tests with 8 rows; it goes into `rtl/attn/` when 16 and 32 rows pass as well. The FP4 tile waits for its routed row and group.
+   The new attention tile stands in `rtl/attn/` since 26 December (commit a8b6a1c) and passes its 18 tests with 8, 16 and 32 rows. At full size, 128 rows, it has not been run yet. Its layout: `flow/attn_tile_wires.tcl` draws the wires between its 34 blocks (`gds/attn_tile_7nm_asap7.gds.gz`). Every signal is connected; VDD and VSS lie in four pieces each until the level above joins them on M9. Its clock is not known: the timing report (`results/layout_runs/attn_tile_asap7_1000_cg/6_finish.rpt`) finds no path but the reset. Probable reason: in the models of the outlines a clock output (`ck_c` of `attn_trunk`, `clk_f` of `npu_strip`) hangs on `clk` like the output of a register, so the clock ends in the first block. `create_generated_clock` at these outputs, as in `flow/hbf_base_die_ch.sdc`, should help; nobody has tried it. The same holds for `npu_channel`. The FP4 tile waits for its routed row and group.
 6. **Proofs that no longer cover today's circuits**: `hbf_route` and `weight_stage` were rebuilt for the layout; adapt their checkers in `formal/props` and repeat `route` and `stage`. Then the link start with longer wires. [formal](docs/handover/formal.md)
 7. **Second round of the base die**: [docs/design/round2.md](docs/design/round2.md), 23 points. Point 6 first (read counters per 1 MiB instead of 4 MiB: lifetime), then 5 (96 or 112 planes), 18, 19 and 23. Then test port, self test and repair of vertical connections (point 10).
 8. **Step model**: its formula for the experts is up to 6.9 % too fast for 8 flash stacks of 16 dies with 4 HBM stacks at full flash speed. No design named in the documents is affected by more than 1.6 %. A half-finished repair and a design with one FP4 tile per channel (3 to 4 % faster) are in `work/step_model/`. [architect](docs/handover/architect.md)
@@ -104,7 +104,6 @@ rule check without a new kind of marker; voltage drop below 35 mV; and somebody 
 
 ## 7. Questions only the owner can answer
 
-- Merge the three documents of the outside review?
 - A license for this repository.
 - Which package: today's (4 HBF stacks of 16 dies, 8 HBM4), or 8 stacks of 8 or 12 dies with 4 HBM4 for MiniMax M4? The compute dies would need a new floor plan.
 - One or two FP4 tiles per flash channel?
