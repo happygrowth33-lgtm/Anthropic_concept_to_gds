@@ -119,6 +119,12 @@ def main():
         names = os.environ["TESTCASE"].split(",")
     else:
         (out / f"{result}.json").unlink(missing_ok=True)
+    # cocotb 2.1 runs even a skipped test when selected by name. Session restart
+    # writes both ends' CSRs, which only the real host implements.
+    if MODEL and module == "test_link" and "second_session" in names:
+        if os.environ.get("TESTCASE"):
+            sys.exit("second_session needs both sets of registers. Use HOST=core.")
+        names.remove("second_session")
     total, bad = 0, []
     for n in names:                             # each in its own process, so none runs long
         xml = work / f"{n}.xml"

@@ -38,7 +38,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `hbf_route_asap7_900_cg_hard` | accepted | 75,395 | - | 1,027 with pins | +132 / +168 | X | - | nothing: accepted at 15:30 UTC | hbf_base_die_ch |
 | 2 | `pe_row_fp4_asap7_800_cg_hard_v2` | accepted | 38,452 | - | 1,247 | +198 / +43 | X | - | nothing: accepted at 15:30 UTC | pe_group_fp4, then mac_tile_fp4_core, npu_strip, npu_channel |
-| 3 | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` | global routing | 127,542 | 57 | 1,077 | +64 / +205 | A | 75 % | detailed routing, checks, reading test again (the 33 stored tests belong to the netlist before its repair of 25 December) | hbf_base_die_ch |
+| 3 | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` | global routing | 127,542 | 57 | 1,077 | +64 / +205 | A | 75 % | detailed routing and physical checks | hbf_base_die_ch |
 | 4 | `npu_link_host_asap7_1000_cg` | **routed, refused** | 71,879 | - | 991 with pins | +44 at the pins | C | - | cause of 153 open places; 13 slow edges, the worst 12 % over the limit; voltage drop, rule check. Its circuit is right (proved at 12:53 UTC) | npu_flash_end |
 | 5 | `attn_spine_asap7_1000_cg` | accepted | 8,249 | - | - | - / +3140 | X | - | nothing: accepted at 14:02 UTC, every check repeated | attn_tile |
 | 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | clock tree | 60,426 | 16 | 1,084 | +77 / +343 | B | 70 % | routing, longer supply straps, checks, reading test (its script was repaired after its only run) | hbf_base_die_ch, npu_flash_end |
@@ -148,7 +148,7 @@ python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_8
 python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read
 ```
 
-**3. hbf_link_dev** (A). Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. **The proof "netlist of the synthesis = RTL" is done** (26 December, 16:37 UTC: 85,033 functions equal, both planted faults found; `rtl.json` in the folder of its checks under `results/layout_runs/`), so nothing speaks against routing it. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine.
+**3. hbf_link_dev** (A). Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. **The proof "netlist of the synthesis = RTL" is done** (26 December, 16:37 UTC: 85,033 functions equal, both planted faults found; `rtl.json` in the folder of its checks under `results/layout_runs/`), so nothing speaks against routing it. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine. The reading test on the repaired netlist passed all 36 cases with the real host core, including a second session and 300 starts. The RTL and the input to synthesis agreed in those cases and over one million additional random clocks. Together they exercised both values on 33,740 of 34,775 register bits.
 
 ```bash
 unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19

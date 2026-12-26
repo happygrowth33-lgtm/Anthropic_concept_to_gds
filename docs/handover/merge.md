@@ -72,8 +72,8 @@ Times measured here with 40 to 50 processes on 4 cores; alone about a tenth. Mem
 - The digests of the benches differ: some count bytes, some leave comments out; `run.py` itself is never counted. A changed comment in `tb/hbf`, `tb/hbf_wr`, `tb/hbf_blk`, `tb/hbf_top` makes all rows older.
 - `tb/ucie/adapter/run.py link` puts `d2d_adapter.sv` in the place of `tb/link/d2d_model.sv`: whoever adds a port to the model has to add it there too.
 - `lintrun.py` cannot only read that kind: it starts another process, which builds everything.
-- `tb/link/run.py func HOST=model` reports `second_session` as failed. No fault of the circuit: the test ends a session, which the model of the other end does not know (`host_model.sv` line 123). It is marked
-  to be skipped there, but cocotb 2.1 runs a skipped test when it is chosen by name, and `run.py` chooses every test by name. Leave its name out of the list when the model is used. Against the open core it passes (its owner).
+- `tb/link/run.py func HOST=core RX_W=168 WR_MO=0` runs all 36 cases for the reading test of `hbf_link_dev`. Use the core for `second_session`, which restarts the link through registers on both ends.
+  The simplified host lacks those registers. With `HOST=model` the runner selects the other 35 cases explicitly because cocotb 2.1 runs a skipped case if selected by name. The runner rejects a direct request for `second_session` on the model.
 - Never change a shell script while it runs; write a new file and move it over the old one. Never give a script the name of a module of Python (`queue.py`).
 - Two rows with failures that are none: `hbf_top_tests.json`, `CASE=silent$` names an older form of `half_silent` (the right one is the row with `run.py start`); `known_*` in `tb/hbf_boot` stand under "failed" with "(known fault, round two)".
 
