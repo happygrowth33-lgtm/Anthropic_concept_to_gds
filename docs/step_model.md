@@ -2,7 +2,7 @@
 
 # How long a whole decode step takes
 
-A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit and no simulation has run a whole step yet.
+A decode step gives every request its next tokens. `model/whole_step.py` calculates its length with all work in the real order. `model/package_model.py` lets all work between two layers of experts overlap; no schedule is faster than that, so it gives the upper limit. **Both are calculations.** No circuit has run a whole step yet. A first simulation of whole steps, not checked by a second engineer yet, gives 29.1 tokens per second and user for M4 and 87.6 for V4.1-Flash instead of 29.8 and 97.8 ([README](../README.md#results-so-far)).
 
 <!-- steps -->
 | 128 requests of 294,000 tokens | MiniMax M4, tok/s per user | per package | TB/s per stack | DeepSeek-V4.1-Flash, tok/s per user | per package | TB/s per stack |

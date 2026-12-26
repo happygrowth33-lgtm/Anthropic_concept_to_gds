@@ -14,7 +14,7 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 
 ![Roofline](results/roofline.png)
 
-**Whole steps**, 128 requests with a context of 294K tokens, in tokens per second. All values are calculated with the work in its real order ([how](docs/step_model.md)); no simulation of a whole step stands beside them.
+**Whole steps**, 128 requests with a context of 294K tokens, in tokens per second. All values are calculated with the work in its real order ([how](docs/step_model.md)). **A first simulation of whole steps gives less**, see below the three conditions.
 
 | | M4: one user | M4: whole package | V4.1-Flash: one user | V4.1-Flash: whole package |
 |---|---|---|---|---|
@@ -28,6 +28,12 @@ These values stand on three conditions that are not met yet:
 - **Worn blocks are written again in the pauses between the reads.** The base die reports which block is due, but nothing places the rewrites yet; the control processor that should do it is a plan. If they come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 97.8 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5.
 - **Every attention tile has eight result ports.** The circuit has two, and so has the finished layout of the tile's head (`attn_head`), which would be made once more for eight. V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours. M4 does not change.
 - **No page has to be read a second time.** If the read voltage of 1 page in 1,000 has moved, a channel loses 15 % of its rate (simulated). No flash maker has published how often that happens.
+
+**New on 26 December, not checked by a second engineer yet: the simulation of whole steps.** It moves every page of 4 KiB from the 64 flash channels through both dies and HBM to the sums, with the rules of the circuits (`model/sim` on the branch [`work/cpu-mesh-dma`](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/work/cpu-mesh-dma)). If heat were no limit:
+
+- M4 reaches 29.1 tokens per second and user instead of 29.8, and only 26.7 with the register values that our tests use today. V4.1-Flash reaches 87.6 instead of 97.8. Both count on eight result ports.
+- **One flash channel that is late once holds up the other 15 channels of its stack.** If only 1 page in 100,000 has to be read twice, the simulation gives 22.5 for M4 and 63.0 for V4.1-Flash. The effect was seen on the circuits with four channels, too: 8 µs late made a layer 72 µs longer. A repair is being built and tested.
+- Rewriting worn blocks needs a pause between two steps, because one erase and one program take longer than the time that V4.1-Flash leaves free. The pause costs M4 about 4 % and V4.1-Flash about 1 %.
 
 **Read speed of one stack**
 
