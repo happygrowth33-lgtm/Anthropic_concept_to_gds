@@ -2,7 +2,7 @@
 
 Written by rules/gen.py from rules/*.toml. Changes belong there, not here. `rules/matrix.md` shows who keeps them.
 
-242 rules: 78 numbers, 93 tables of codes and registers, 9 ranges of parameters, 26 properties, 36 bounds of measured values. `l.` is a line of the text version of the specification, a decision stands in `docs/design/hbf_die_errata.md`.
+243 rules: 78 numbers, 93 tables of codes and registers, 9 ranges of parameters, 26 properties, 37 bounds of measured values. `l.` is a line of the text version of the specification, a decision stands in `docs/design/hbf_die_errata.md`.
 
 ## HBF base die
 
@@ -539,6 +539,7 @@ Written by rules/gen.py from rules/*.toml. Changes belong there, not here. `rule
 | `planted_faults_vector` | The bench of the vector tile finds every fault that was planted in it. | exactly `planted` of the same row | `results/vec_bugs.json` | every planted fault has to be found |
 | `steps_in_documents` | The documents repeat the tokens per second that the model of a whole step has stored. | tok/s | `results/whole_step.json` | model/whole_step.py, 294,000 tokens |
 | `heat_in_documents` | The documents repeat the speeds for hours that model/heat.py has stored. | TB/s | `results/heat.json` | model/heat.py |
+| `heat_3d_in_documents` | The documents repeat the speeds for hours that model/heat_3d.py has stored. | TB/s | `results/heat_3d.json` | model/heat_3d.py |
 
 ## Where we leave the specification
 

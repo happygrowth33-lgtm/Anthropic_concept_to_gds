@@ -181,8 +181,9 @@ async def states(dut):
 
 @cocotb.test()
 async def by_hand(dut):
-    """What the random temperatures do not bring. The host clears an enable bit of TTTEMP while its stage is on. And armed comes just before
-    severe throttling ends, so CATTRIP is high for 6 to 1 cycles only: CES has to keep it."""
+    """What the random temperatures do not bring. The host clears an enable bit of TTTEMP while its stage is on. The state follows the
+    temperature two cycles later, and CATTRIP follows the state one cycle later. And armed comes just before severe throttling ends, so
+    CATTRIP is high for 6 to 1 cycles only: CES has to keep it."""
     c = {k: v[0] for k, v in REGS.items()}
     await start(dut, tj_in=100)
     for tj, bits, want in ((170, {}, LIGHT), (170, dict(light=0), NORMAL), (170, {}, LIGHT), (201, {}, SEVERE), (201, dict(severe=0), LIGHT), (201, {}, SEVERE),
@@ -192,6 +193,20 @@ async def by_hand(dut):
         await tick(dut, 14)
         got = tuple(int(getattr(dut, k).value) & 1 for k in ("light", "severe", "cattrip"))
         assert got == (want == LIGHT, want == SEVERE, want == SEVERE), (tj, bits, got, want)
+    await start(dut, tj_in=100)
+    old = (0, 0, 0)                             # light, severe, shutdown
+    for temp, new in ((LTT, (1, 0, 0)), (RTT, (0, 0, 0)), (STT, (0, 1, 0)), (LTT - 0.5, (1, 0, 0)), (STT, (0, 1, 0)), (SHUTDOWN, (0, 1, 1))):
+        dut.tj_in.value = tj = int(2 * temp)
+        for _ in range(9):
+            if int(dut.st_tj.value) == tj:
+                break
+            await tick(dut)
+        got = []
+        for _ in range(4):
+            got.append(tuple(int(getattr(dut, k).value) & 1 for k in ("light", "severe", "shutdown", "cattrip")))
+            await tick(dut)
+        assert got == [(*old, old[1])] * 2 + [(*new, old[1]), (*new, new[1])], (temp, got)
+        old = new
     cycles = []
     for late in range(8):                       # cycles from the new temperature to armed
         await start(dut, tj_in=2 * STT, armed=0)

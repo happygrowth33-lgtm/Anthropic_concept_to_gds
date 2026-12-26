@@ -6,7 +6,7 @@ Key: `rules`. State of 25 December 2026, 23:50 UTC, on the common set of circuit
 
 | Folder | What stands there |
 |---|---|
-| `rules/hbf.toml`, `link.toml`, `npu.toml` | 242 rules and registers: every number, code, register, parameter range, property and bound that more than one file has to agree on |
+| `rules/hbf.toml`, `link.toml`, `npu.toml` | 243 rules and registers: every number, code, register, parameter range, property and bound that more than one file has to agree on |
 | `rules/check.py` | compares RTL, benches, models, documents, layouts and results with the rules, writes `rules/matrix.md` and `matrix.json` |
 | `rules/evidence.py`, `ran.json` | which test has passed on the files of today, from the stored rows of the benches |
 | `rules/gen.py`, `gen/` | constants and assertions made from the rules, for RTL and Python |
@@ -24,14 +24,14 @@ No circuit belongs to this part.
 - `ontology/build.py`: 0 errors. Of the 21 requirements of the roofline 0 are confirmed, 9 conditional, 2 older, 9 missed, 1 open. No green verdict from before 25 December has survived the stricter checks.
 - `stack_bw` (3.07 TB/s for a stack) is missed only because the bench that measured it also has a stored row with a failed test: `CASE=silent$` ran an old, wrong form of `half_silent` (`tb/hbf_top/test_hbf_top.py`); the right form in `test_hbf_top_start.py` has passed on the same circuits. The measured rate itself is 3.072 TB/s at tR 2 µs. Step 1 below replaces the row.
 - Specification: 326 statements, 202 tested on the files of today, 74 passed on older files, 9 without a stored result, 25 with a weak test, 16 without a test, 0 failed. By requirement (50): 4 tested, 7 older, 31 open, 1 built in part, 7 left out.
-- Rules: 78 numbers, 93 tables of codes (70 of them registers), 36 bounds, 26 assertions, 9 parameter ranges. `rules/matrix.md`: 31 lines differ or are missing, 94 rules have a hole, 11 questions are undecided.
+- Rules: 78 numbers, 93 tables of codes (70 of them registers), 37 bounds, 26 assertions, 9 parameter ranges. `rules/matrix.md`: 31 lines differ or are missing, 94 rules have a hole, 11 questions are undecided.
 - Findings: 52 repaired, 3 no fault, 3 open (5.2 and 5.4: missing in the performance model; 7.1: its answer is older than the 326 statements).
 - Our own fault own.1 (a link locks up at its start) counts as repaired: `test_link_start` has passed on the files of today in both kinds of run, `stack` (4 seeds, 256 starts) and `npu` (16 seeds, 1,024 starts).
 - All 16 channels at once: 3,509 GB/s for whole pages, 215.6 GB/s in the slowest channel (`results/hbf_die_stack.json`, real link circuits, stand-ins for the flash channels and the PHY). It counts under a condition of its own, the requirement `ucie_modules` stays conditional.
 - 80 stored results ran on the files of today, 80 did not. The known times of those 80 add up to 7.6 h on one core without the builds, 26 have no time, 9 cannot be repeated as they stand. `python rules/rerun.py --list` shows them, the most important first.
 - `ontology/test_build.py` in its newest form (case B-04 repaired after commit d52f905), run on that commit: E-01 to E-13, S-01 to S-18 and B-01 to B-07 planted, all 38 seen, then stopped for lack of time. The other cases last ran completely in the afternoon, before the common set (81 of 81 seen at that time). `rules/test_rerun.py` last passed at 17:46 (18 of 18), before `evidence.py` changed.
 
-**Not proven:** the numbers of the UCIe adapter were never compared with the UCIe document (rules with `open` in `link.toml`). Heat, lifetime and tokens per second are calculated, not measured. The assertions were checked by lint against the common set only for `hbf_csr`; in a simulation they ran once, `tb/hbf_csr/run.py tmr`, on older files. Nothing uses `rules/gen/hbf_rules_pkg.sv` yet. The check cannot see a wrong number that somebody types into a result file and signs, nor a bench that reports a pass by mistake.
+**Not proven:** the numbers of the UCIe adapter were never compared with the UCIe document (rules with `open` in `link.toml`). Heat, lifetime and tokens per second are calculated, not measured. The assertions were checked by lint against the common set only for `hbf_csr`; in a simulation they ran twice: with `tb/hbf_csr/run.py tmr` on older files, and with `tb/hbf_boot/run.py therm` on 26 December, where the six on heat held. Nothing uses `rules/gen/hbf_rules_pkg.sv` yet. The check cannot see a wrong number that somebody types into a result file and signs, nor a bench that reports a pass by mistake.
 
 ## 3. How to work with it
 

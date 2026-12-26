@@ -135,6 +135,8 @@ def value(m):
     o = obj[m[1]]
     if o.get("value") is None:
         sys.exit(f"page.html uses {m[1]}, which has no value")
+    if "changed after the run" in o.get("made", ""):       # build.py stops for nothing that only compares
+        sys.exit(f"page.html uses {m[1]}, but {o['file']} was changed after its run")
     return format(o["value"], m[2] or "g")
 
 

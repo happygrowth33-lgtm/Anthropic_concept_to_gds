@@ -131,6 +131,10 @@ BUGS = [
     ("no program at all at a small share", TH, "mp[23:16] == '0 && cfg_max_prog != '0 ? 8'd1 : mp[23:16]", "mp[23:16]", "arithmetic"),
     ("event with a fixed temperature", TH, "he_event.page[7:0] <= st_tj;", "he_event.page[7:0] <= 8'd100;", "states"),
     ("event names the old state", TH, "he_event.code      <= 4'(st);", "he_event.code      <= 4'(told);", "states"),
+    ("severe throttling one cycle late", TH, "over_stt  <= st_tj >= from60(cfg_tttemp[22:16]);",
+     "begin static logic q; q <= st_tj >= from60(cfg_tttemp[22:16]); over_stt <= q; end", "by_hand"),
+    ("CATTRIP one cycle late", TH, "if (he_ready) he_valid <= 1'b0;",
+     "if (he_ready) he_valid <= 1'b0; begin static logic q; q <= st == SEVERE || st == SHUT; cattrip <= awake && q; end", "by_hand"),
 ]
 SWITCH = """`ifndef HBF_BUG_PKG
 `define HBF_BUG_PKG

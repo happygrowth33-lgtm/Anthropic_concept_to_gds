@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 03:47 UTC"
+TIME = "26 December 2026, 04:25 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -26,7 +26,7 @@ B = [
  (5, "Data, encoder, command arbiter", "hbf_dat", ok("frozen"), ok("8 of 8"), N, go("one of two"), "The only part that talks to the flash dies, hbf_cmd, is accepted with 1.83 GHz. Data and encoder: 98,004 cells, 1.08 GHz in the estimate, 415 slow edges to repair. The tests are those of the arbiter"),
  (4, "Block management", "hbf_blk", ok("frozen"), ok("28 of 28"), ok("73 of 73"), ok("1.09 GHz"), "Accepted: 30,293 cells and 15 memories"),
  (4, "Registers and error log", "hbf_csr hbf_log", ok("frozen"), ok("63 of 63"), ok("117 of 117"), go("in routing"), "One layout together with heat control (hbf_mgt), 1.20 GHz in the estimate, no violation at this stage"),
- (4, "Heat control", "hbf_therm", ok("frozen"), ok("10 of 10"), ok("35 of 35"), go("with registers"), "With a model of the stack it settles at 84.5 °C"),
+ (4, "Heat control", "hbf_therm", ok("frozen"), ok("10 of 10"), ok("37 of 37"), go("with registers"), "With a model of the stack it settles at 84.5 °C"),
  (4, "Start-up and saved tables", "hbf_boot", ok("frozen"), go("22 to repeat"), go("64 to run"), go("clock tree"), "First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. 1.00 GHz in the estimate"),
  (4, "Pins to the core dies", "hbf_pins", ok("frozen"), N, N, go("roughly routed"), "Tested inside the channel, 982 MHz in the estimate"),
  (3, "UCIe PHY ×16", "", off("put aside"), N, N, off("put aside"), "Put aside for now; a model takes its place"),

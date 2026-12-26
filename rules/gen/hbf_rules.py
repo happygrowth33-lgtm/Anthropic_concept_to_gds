@@ -263,4 +263,5 @@ LIMITS = {
     "link_starts_every_time": (None, None, ""),
     "steps_in_documents": (None, None, "tok/s"),
     "heat_in_documents": (None, None, "TB/s"),
+    "heat_3d_in_documents": (None, None, "TB/s"),
 }

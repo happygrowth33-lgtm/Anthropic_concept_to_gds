@@ -258,6 +258,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `planted_faults_vector` | limit | The bench of the vector tile finds every fault that was planted in it. | - | - | - | - | - | ok |
 | `steps_in_documents` | limit | The documents repeat the tokens per second that the model of a whole step has stored. | - | - | - | ok | - | ok |
 | `heat_in_documents` | limit | The documents repeat the speeds for hours that model/heat.py has stored. | - | - | - | ok | - | ok |
+| `heat_3d_in_documents` | limit | The documents repeat the speeds for hours that model/heat_3d.py has stored. | - | - | - | ok | - | ok |
 
 ## What differs
 
