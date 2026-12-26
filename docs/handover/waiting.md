@@ -1,42 +1,425 @@
-# The layouts that wait, in the order in which to take them
+# The layouts that wait: in which order, and which of them will probably fail
 
-State of 26 December 2026, 08:50 UTC: 32 layouts wait for their routing or for others. Every one with a stored database was asked the questions of the sign-off before its routing: time between its registers and at its pins, hold in three corners, slow edges, supply straps. The wires are estimated from the placement, and blocks inside others count as their outlines say.
+State of 26 December 2026, 10:55 UTC, commit 29a75d0. 23 layouts are accepted (22 blocks and a test piece; `block_topk`, `hbf_die_pins`, `attn_head` and `norm_rope_unit` came while this was made), 30 wait. It replaces the list of 08:50 UTC that stood here: since then the stored databases have also been asked whether their wires find room, and that changes the order. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. **A second engineer is still going over this page** (since 10:27 UTC); `attn_head` and `norm_rope_unit` count as accepted by the word of the agent that finished them, our own repetition of the checks is running.
 
-**The chance is an estimate**, calibrated on the finished blocks. One forecast could be tested so far: `block_topk` was predicted at 1,195 MHz and came out at 1,186. How much room the wires have was not looked at, and no second pair of eyes has checked this list yet. Minutes are processor minutes for all steps and checks on this machine (4 processors, 16 GB), memory is the limit to give the job; both are estimates, too. All the numbers behind this table: [`flow/plan/waiting.json`](../../flow/plan/waiting.json).
+**Route these six now, in this order:** `hbf_route`, `pe_row_fp4`, `hbf_link_dev`, `npu_link_host`, `attn_spine`, `ucie_adapter_wrap` (room is short there: 17 places without a track after 14 rounds of the global router, still falling, so very probably enough). Two more need only a few lines first: `attn_turn` (one number) and the odd band (four files of today). Of these eight, about 6 should be accepted at the first try (estimate; 4 to 7 would not surprise). `pe_row_fp4` is the head of the longest chain: start its group the moment it is accepted.
 
-| | Layout | Where | Stage | What to do, chance to pass | Minutes | MB | What to know |
-|---|---|---|---|---|---|---|---|
-| 1 | `ucie_adapter_wrap` | base die, channel | clock tree | route as it is, 80 % | 68 | 2250 | 77 ps in hand between its registers and 343 at the pins. The 44 slow edges go in the global routing, as in five finished blocks. 162 supply straps end too early: `lay.py ends` behind the routing. |
-| 2 | `hbf_route` | base die, channel | clock tree | route as it is, 80 % | 80 | 2250 | 132 ps in hand inside, 168 at the pins, no slow edge. |
-| 3 | `pe_row_fp4` | NPU, FP4 tile | clock tree | route as it is, 90 % | 43 | 1800 | Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair. |
-| 4 | `npu_act_seg` | NPU, channel | clock tree | route as it is, 80 % | 81 | 3300 | 390 ps in hand inside, 137 at the pins. |
-| 5 | `npu_edge_a` | NPU, channel | clock tree | route as it is, 90 % | 52 | 3300 | 324 ps in hand inside, 195 at the pins. The stored −118 ps are its own budget for 14 bits of r_side: a remark for the strip, no reason to refuse it. 8 supply straps end too early: `lay.py ends` behind the routing. |
-| 6 | `npu_hbm_end` | NPU, channel | clock tree | route as it is, 90 % | 31 | 2400 | 299 ps in hand inside, 318 at the pins, no slow edge, and it is small. |
-| 7 | `hbf_link_dev` | base die, channel | global routing | route as it is, 75 % | 144 | 3900 | 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge, no place without room. It is late in this list for its cost only: the check of the voltage drop needed about 9.5 GB with the filler cells, which `drop.tcl` leaves out since today. |
-| 8 | `attn_spine` | NPU, attention tile | clock tree | route as it is, 85 % | 11 | 1500 | Wires and a few registers, four processor minutes of routing. An older version was routed without a violation. |
-| 9 | `npu_link_host` | NPU, channel | clock tree | may pass as it is, 70 % | 80 | 3300 | 68 ps in hand inside, 67 at the pins (adp_on to clock gates), but 282 slow edges, the worst 63 % over the limit, on wires of up to 640 µm. |
-| 10 | `npu_edge_b` | NPU, channel | clock tree | may pass as it is, 70 % | 61 | 3450 | Needs first: the finished eng_reduce in place of its outline. 84 ps in hand inside with the finished eng_reduce, 40 at the pins. The strip is not served by it: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated). That needs a register at eng_reduce.sv, line 54, or another budget. 60 supply straps end too early: `lay.py ends` behind the routing. |
-| 11 | `attn_turn` | NPU, attention tile | clock tree | needs a change first, then 75 % | 11 | 2250 | Needs first: one number in flow/attn_turn.sdc. 1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from "set_max_delay 320". With 720 in that line all are met: 112 ps in hand typical, 64 slow, 145 fast (tried on the stored database). |
-| 12 | `hbf_die_band` | base die, die level | clock tree | needs a change first, then 60 % | 67 | 4200 | The odd band. As stored, 4,742 of its 9,093 outputs are too slow for the wire of the neighbour. The repair is in the flow (worst edge 50 ps instead of 646, 46 ps in hand against its own budgets, measured on the stored database with estimated wires): copy today's `flow/` into its archive, then go on from its clock tree ([laydie](laydie.md)). |
-| 13 | `attn_group` | NPU, attention tile | clock tree | may pass as it is, 35 % | 84 | 3450 | Needs first: the finished fp8_row_core in place of its outline (the outline in the repository has no Liberty file). Only 13 ps in hand inside with the finished rows (u_row/m_we to a memory), and hold in the fast corner at 0.3 ps. 292 of 1,440 outputs are too slow for 30 fF, and in the tile the blocks touch. If a repair is needed anyway, do both in one new layout. 4 supply straps end too early: `lay.py ends` behind the routing. |
-| 14 | `router_unit` | NPU, helper | clock tree | may pass as it is, 60 % | 54 | 3300 | Needs first: its database: only the other agent has it. 64 ps in hand in the report of the flow; its pins could not be asked without the database. |
-| 15 | `hbm_ctrl_ram` | NPU, helper | clock tree | may pass as it is, 55 % | 144 | 3600 | Needs first: its database: only the other agent has it. 60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins could not be asked without the database. |
-| 16 | `attn_head` | NPU, attention tile | clock tree | may pass as it is, 70 % | 87 | 3450 | Needs first: the decision on eight result exits (NR=16): with them it is laid out anew. 53 ps in hand inside, 205 at the pins, no slow edge. 275 of 1,459 outputs are too slow for 30 fF, and in the tile the blocks touch; flow/host_ports.tcl brings that to 10. |
-| 17 | `norm_rope_unit` | NPU, helper | clock tree | may pass as it is, 30 % | 101 | 3600 | 8 ps in hand inside (u_core.q7 to s8); the finished runs lost 13 in the middle. More likely no than yes, and nobody waits for it. |
-| 18 | `weight_stage_ctl` | NPU, channel | clock tree | needs a change first | 91 | 3300 | The neighbours have to give up time at `pt_ready`, `pt_valid` and `tk_slot`; until then its registers miss 1 GHz there. |
-| 19 | `npu_rd_lane` | NPU, channel | clock tree | needs a change first | 57 | 3450 | Needs first: a planned clock tree. −92 ps inside, −176 at the pins, hold in the fast corner −43. It is the clock tree, not the logic: the ticks lie 848 to 1,287 ps behind the pin at the lower edge of a block 1,021 µm high; the worst path needs 839 ps and loses 253 to the ticks. With even ticks it would have 161 in hand (calculated). |
-| 20 | `pe_group_fp4` | NPU, FP4 tile | nothing stored | waits for others | – | – | Needs first: pe_row_fp4 v2 accepted. Its first version was routed and missed 13 ps of hold in the fast corner between rows. The new clock tree is built by hand (9 ps spread in a trial with estimated wires). |
-| 21 | `mac_tile_fp4_core` | NPU, FP4 tile | clock tree | waits for others | 62 | 4500 | Needs first: pe_group_fp4 v2 accepted. 98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored −360 ps are its own 800 ps budget for x_re: a matter of the strip. 360 supply straps end too early: `lay.py ends` behind the routing. |
-| 22 | `npu_mid_core` | NPU, channel | clock tree | needs a change first | 85 | 3450 | Waits for `weight_stage_ctl` with more time at `pt_*` and for the finished `swiglu_lane` in place of its outline; 949 MHz in the estimate until then. 132 supply straps end too early: `lay.py ends` behind the routing. |
-| 23 | `hbf_rd_core` | base die, channel | clock tree | needs a change first | 187 | 4500 | 158,000 cells. Whether it can be routed is open: look at the congestion after the global routing first. 384 supply straps end too early: `lay.py ends` behind the routing. |
-| 24 | `hbf_die_band` | base die, die level | routed | needs a change first, then 60 % | 66 | 4950 | The even band. Routed without a violation, but laid out before the load of the neighbour was in its constraints: 3,191 of 9,093 outputs are too slow for that wire, the worst 531 ps. Start it anew with today's files. |
-| 25 | `attn_trunk` | NPU, attention tile | routed | needs a change first | 5 | 1950 | Needs first: a rule for results that travel with their clock. Routed without a violation. The 53 misses are all at g_*_o: these registers tick up to 964 ps behind the pin, because the clock runs beside the results, while the rule takes the mean of all ticks (498). The same kind of case as the bands; a new layout does not help. |
-| 26 | `npu_spine` | NPU, channel | clock tree | may pass as it is, 80 % | 54 | 1800 | Needs first: the final depths of the clock trees of the cores (lay/npu/joints.py plans 425 ps for all). Wires and clock buffers; an older version was routed without a violation. It would pass today, but it has to be laid out again when a core ends up deeper than planned, so it is the last of the cores. |
-| 27 | `npu_flash_end` | NPU, channel | clock tree | waits for others | 46 | 3900 | Needs first: npu_rd_lane, npu_link_host and ucie_adapter_wrap accepted; a new clock plan (flow/npu_flash_end_depths.txt). With today's outlines −695 ps inside and hold −896: its clock plan counts with depths of 350, 250 and 300 ps, the outlines say up to 1,287, 470 and 426. The stored −421 ps are older than these outlines. 101 supply straps end too early: `lay.py ends` behind the routing. |
-| 28 | `hbf_dat` | base die, channel | clock tree | cannot be routed as it is | 111 | 3300 | Needs first: other pins of its memories or a wider block. The clock is no problem (91 ps in hand inside; −2 at the pins, ck_th_i to ck_th_o). Its circuit has changed since, too (hbf_way.sv), so it starts from the synthesis anyway. |
-| 29 | `hbf_base_die_ch` | base die, channel | clock tree | waits for others | – | – | Needs first: ucie_adapter_wrap, hbf_link_dev, hbf_route, hbf_rd_core, hbf_dat accepted (the other four of its nine cores are); two register stages in hbf_channel.sv (frozen). −137 ps in the handshakes between cores; t5 is a trial and is not routed any further. |
-| 30 | `npu_strip` | NPU, channel | clock tree | waits for others | – | – | Needs first: npu_spine, npu_act_seg, npu_edge_a, npu_edge_b, npu_mid_core, npu_hbm_end, mac_tile_fp4_core accepted. Placed with outlines; 120 slow edges at its own few cells. |
-| 31 | `npu_channel` | NPU, channel | drawn | waits for others | – | – | Needs first: npu_strip and npu_flash_end accepted. Its wires are drawn by a script, no fault with outlines. |
-| 32 | `attn_tile` | NPU, attention tile | drawn | waits for others | – | – | Needs first: attn_group, attn_head, attn_turn, attn_trunk, attn_spine accepted; the decision on NR=16. Its wires are drawn by a script, every signal is connected. |
+**Do not route these four as they are. The clock is not their problem, their wires find no room:** `npu_act_seg` (4,917 wires only pass through it; its upright layers would be 104 % full); `npu_hbm_end` (2,617 places without a track after 10 rounds of the global router, no longer falling); `npu_edge_b` (more than 10,000 places without a track after 6 rounds of the global router, hardly falling); `hbf_dat` (398 places without a track after all 30 rounds; that was known). **`npu_edge_a` probably belongs to them** (8,223 places after 6 rounds, falling slowly). The list of 08:50 UTC still had four of these five among its first ten. The strip of the NPU waits for four of the five: places, pins or width have to change first. That is design work, and it can go on while the six are being routed.
 
-How to go on from a stored database: README of the branch `layout-databases`. `python3 flow/lay.py check <run>` runs all checks, `python3 flow/judge.py` writes the verdict. The meaning of the checks: [sign](sign.md).
+**These would be refused after the routing, room or not, unless something changes first:** `npu_rd_lane` (92 ps short inside, 176 at the pins; clock tree), `npu_mid_core` (35 ps short, waits for `weight_stage_ctl`), `weight_stage_ctl` (9 ps short at the pins, and it leaves `npu_mid_core` too little), `attn_turn` and both bands as they are stored. `norm_rope_unit` had 8 ps in hand before its routing and was called "more likely no than yes" here; it came out with 2.6 (accepted at 10:46 UTC), so the forecast was too dark there.
+
+**Open is the room for** `npu_mid_core`, `npu_rd_lane`, `hbf_rd_core`, `attn_group`: only one round of the router was asked, and one round does not decide. They need other changes first anyway; ask again after these with [`flow/room.sh`](../../flow/room.sh), which takes minutes to an hour, instead of hours of routing.
+
+## 1. In this order
+
+Classes: **A** likely to pass as it is; **B** can be routed as it is, the result is open; **C** needs a repair first; **D** cannot be routed as it is; **W** waits for its parts; **X** accepted since this work began. "Chance" is the estimated chance to be accepted at the first try, once the block is as the line says ("after it": after the repair). It is an estimate from 28 routed runs; section 4 says how wide it spreads.
+
+| | Run | Stage | Cells | Memories, blocks inside | Clock, MHz | Slack before the routing, ps: inside / pins | Class | Chance | What it lacks | Who waits for it |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `hbf_route_asap7_900_cg_hard` | clock tree | 72,683 | - | 1,151 | +132 / +168 | A | 80 % | routing, checks. Its 19 tests have passed on this very netlist | hbf_base_die_ch |
+| 2 | `pe_row_fp4_asap7_800_cg_hard_v2` | clock tree | 38,151 | - | 1,250 | +200 / +347 | A | 90 % | routing, checks, reading test (never run) | pe_group_fp4, then mac_tile_fp4_core, npu_strip, npu_channel |
+| 3 | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` | global routing | 127,542 | 57 | 1,077 | +64 / +205 | A | 75 % | detailed routing, checks, reading test again (the 33 stored tests belong to the netlist before its repair of 25 December) | hbf_base_die_ch |
+| 4 | `npu_link_host_asap7_1000_cg` | clock tree | 71,237 | - | 1,073 | +68 / +67 | B | 70 % | routing, checks | npu_flash_end |
+| 5 | `attn_spine_asap7_1000_cg` | clock tree | 8,249 | - | - | - / +3140 | A | 85 % | routing, checks, reading test (never run) | attn_tile |
+| 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | clock tree | 60,426 | 16 | 1,084 | +77 / +343 | B | 70 % | routing, longer supply straps, checks, reading test (its script was repaired after its only run) | hbf_base_die_ch, npu_flash_end |
+| 7 | `attn_turn_asap7_1000_cg` | clock tree | 7,765 | - | - | - / -288 | C | 75 % after it | a budget written the way the tool counts it, routing, checks, reading test (never run) | attn_tile |
+| 8 | `hbf_die_band_asap7_1000_ODD1_hard` | clock tree | 53,963 | - | - | - / -590 | C | 60 % after it | stronger output pins, routing, checks (reading test passed) | hbf_base_die |
+| 9 | `router_unit_asap7_1000_cg` | clock tree | 48,469 | 5 | 1,068 | - / - | B | 60 % | database in the branch, routing, checks, reading test (never run) | nobody |
+| 10 | `hbm_ctrl_ram_asap7_1000_cg` | clock tree | 131,958 | 96 | 1,064 | - / - | B | 50 % | database in the branch, routing, checks, reading test (never run) | nobody |
+| 11 | `norm_rope_unit_asap7_1000_cg` | accepted | 92,878 | 5 | 1,008 | +8 / +166 | X | - | nothing: accepted at 10:46 UTC (29a75d0) with 1,003 MHz typical, 658 slow; the forecast had been 30 % | nobody |
+| 12 | `weight_stage_ctl_asap7_900_cg_hard` | clock tree | 83,132 | - | 1,112 | +101 / -9 | C | 60 % after it | time at two groups of pins, a new layout, checks, reading test (the compiler ran out of memory) | npu_mid_core |
+| 13 | `npu_act_seg_asap7_1000_cg` | clock tree | 66,317 | 32 | 1,640 | +390 / +137 | D | - | room: about 5,300 wires cross every height of it, tracks for 5,000 are there | npu_strip |
+| 14 | `npu_edge_a_asap7_1000_cg` | clock tree | 43,526 | 31 | 1,479 | +324 / +195 | C | - | probably room between its memories, then routing, checks | npu_strip |
+| 15 | `npu_hbm_end_asap7_1000_cg` | clock tree | 26,389 | 24 | 1,426 | +299 / +318 | D | - | room between its memories, then routing, checks. npu_act_seg in its "after" is only an order, no part of it | npu_strip |
+| 16 | `npu_edge_b_asap7_1000_cg` | clock tree | 51,320 | 35 + eng_reduce | 1,064 | +84 / +40 | D | - | room at the lower edge, finished eng_reduce inside, then routing, checks, reading test (never run) | npu_strip |
+| 17 | `npu_mid_core_asap7_1000_cg` | clock tree | 74,023 | 4 swiglu_lane, weight_stage_ctl | 967 | -35 / -12 | C | - | set-up at r_side, perhaps room, finished parts inside, then routing, checks, reading test (never run) | npu_strip |
+| 18 | `npu_rd_lane_asap7_1000_cg` | clock tree | 49,150 | 4 | 916 | -92 / -176 | C | - | a clock tree with even ticks, routing, checks | npu_flash_end |
+| 19 | `hbf_rd_core_asap7_1000_cg_c3` | clock tree | 157,703 | 44 + 4 hbf_ecc_dec, 4 hbf_rd_dir, 4 hbf_rd_port | 1,034 | +32 / +57 | C | - | probably room, then routing, longer supply straps, checks, reading test (ran out of memory) | hbf_base_die_ch |
+| 20 | `hbf_dat_asap7_1000_cg_v4` | clock tree | 98,004 | 11 | 1,100 | +91 / -2 | D | - | room: 398 places want one or two wires more than there are tracks, 283 of them in the 5.2 um channel between the data memories | hbf_base_die_ch |
+| 21 | `attn_group_asap7_1000_cg` | clock tree | 73,915 | 64 + 8 fp8_row_core | 1,028 | +13 / +330 | C | - | finished fp8_row_core inside, stronger outputs, probably room, routing, checks, reading test (never run) | attn_tile |
+| 22 | `hbf_die_band_asap7_1000_ODD0_hard_v2` | routed | 54,222 | - | 1,134 | - / - | C | 60 % after it | stronger output pins, so a new layout; checks | hbf_base_die |
+| 23 | `attn_trunk_asap7_1000_cg` | routed | 2,268 | - | 2,452 | +592 / -37 | C | - | judgement together with attn_head, three slow edges (25 % over the limit), checks, reading test (never run) | attn_tile |
+| 24 | `pe_group_fp4_asap7_1000_v2` | nothing stored | - | - | - | - / - | W | - | everything: only an older trial with outlines is stored | mac_tile_fp4_core, then npu_strip, npu_channel |
+| 25 | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` | clock tree | 55,315 | 4 pe_group_fp4 | 1,109 | +98 / +48 | W | - | finished groups inside, clock tree on them, routing, checks, reading test (never run) | npu_strip, npu_channel |
+| 26 | `npu_spine_asap7_1000_cg` | clock tree | 48,758 | - | - | +910 / +1265 | B | 80 % | depths of the finished cores, routing, checks, reading test (its RTL was built without the switch NPU_KIT_CELLS) | npu_strip |
+| 27 | `npu_flash_end_asap7_1000_cg` | clock tree | 39,718 | 4 npu_rd_lane, npu_link_host, ucie_adapter_wrap | 1,252 | -695 / -426 | W | - | three finished parts, clock plan with their real depths, routing, checks | npu_channel |
+| 28 | `hbf_base_die_ch_asap7_1000_STAGES0_t5` | clock tree | 75,346 | hbf_blk, hbf_boot, hbf_dat, hbf_link_dev, hbf_mgt, hbf_rd_core, hbf_route, hbf_wr_ctl, ucie_adapter_wrap | 880 | - / - | W | - | five finished cores, two register stages, trial t6 | hbf_base_die |
+| 29 | `npu_strip_asap7_1000_cg` | clock tree | - | 7 cores | - | - / +3756 | W | - | seven finished cores | npu_channel |
+| 30 | `npu_channel_asap7_1000_cg` | drawn | - | npu_strip, npu_flash_end | - | - / - | W | - | its two parts, a clock across the joint (create_generated_clock at the clock outputs, never tried) | the compute die |
+| 31 | `attn_tile_asap7_1000_cg` | drawn | - | 34 parts | - | - / - | W | - | its five kinds of parts, a clock (create_generated_clock at ck_c of attn_trunk, never tried), supplies in one piece (level above, M9) | the compute die |
+| 32 | `hbf_die_pins_asap7_1000_cg_hard_e1` | accepted | 43,000 | - | 989 | -22 / -313 | X | - | nothing: accepted at 09:28 UTC | hbf_base_die |
+| 33 | `block_topk_asap7_900_cg_hard` | accepted | 75,599 | - | 1,173 | +163 / +104 | X | - | nothing: accepted at 08:07 UTC (53ec802), while this list was made | nobody |
+| 34 | `attn_head_asap7_1000_cg` | accepted | 79,004 | 67 | 1,056 | +53 / +205 | X | - | nothing: accepted at 10:13 UTC (b243d4a). Its line in flow/plan/judged.md is missing | attn_tile |
+
+**Slack before the routing**: the questions of the sign-off (`flow/signoff.tcl`, 1,000 ps, 200 ps for the neighbour at every pin, clock tree as built) put to the stored database, wires estimated. "Inside" is register to register, "pins" is the worst path at a pin. These two numbers decide the verdict of `flow/judge.py`; a block's own, stricter budgets are only a remark there. `npu_edge_b`, `attn_group`, `npu_mid_core` and `hbf_rd_core` were asked with their finished macros inside, not with outlines. `hbf_die_pins` stands here with the rule of that time, which was wrong at its pins; with the corrected one it meets 1 GHz and is accepted. **Clock**: estimate of the stage, register to register. Hold, slow edges and clock trees of every block are in `waiting.json`.
+
+## 2. What the rest costs
+
+Estimates, except where the reason says "measured". Memory: from fits to 28 runs (global routing 222 MB + 12.2 per 1,000 cells + 7.3 per 1,000 um2 of cell rows, typical error 5 %; detailed routing 7 %, once 38 %; report 6 %, once 25 %). Processor minutes of the detailed routing: 0.53 per 1,000 cells + 0.0019 per mm of wire on this machine, 0.33 per 1,000 cells more on the other one; typical error 18 %, once 100 %. "All" is global routing, detailed routing, report, sign-off, pictures and checks. "Limit" is what the queue gives: 1.5 times the memory in the job file, or 1.5 times its own guess for the checks. **Where the report or the check needs more than its limit, the container is killed.** The commands in section 3 take care of it: without the voltage drop, `hbf_die_pins` made its final report with 987 MB and 37 s instead of 9,587 MB and 13 minutes (measured), and the check step `drop` measures the drop anyway. "Room for the wires": the global router alone on the stored database, with the reserves of the flow and without its repairs (measured here; `flow/room.sh` below does the same). Since 9073af5 `drop.tcl` leaves out the filler cells; the check needs less than this table says, for `hbf_die_pins` still close to 8 GB. Nobody has measured it on another block.
+
+| | Block | Database, MB; goes on at | Straps too short | Global routing, GB | Detailed routing, GB | Report with voltage drop, GB | Limit of the job, GB | Limit of the check, GB | Processor min, routing / all, this machine | all, other machine | Room for the wires |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | hbf_route | 5.7; global routing | - | 1.3 | 1.7 | 2.5 | 2.2 | 3.7 | 40 / 80 | 104 | yes, 29 % of the tracks |
+| 2 | pe_row_fp4 | 3.3; global routing | - | 0.7 | 1.1 | 1.1 | 1.8 | 3.1 | 21 / 43 | 55 | yes, 29 % of the tracks |
+| 3 | hbf_link_dev | 52.4; global routing | - | 3.4 | 3.1 | 9.5 | 3.9 | 6.1 | 74 / 144 | 185 | yes, routed (28 % of the tracks) |
+| 4 | npu_link_host | 6.3; global routing | - | 1.7 | 2.1 | 5.2 | 3.3 | 4.0 | 41 / 80 | 104 | yes, 18 % of the tracks |
+| 5 | attn_spine | 0.8; global routing | - | 0.4 | 0.7 | 0.6 | 1.5 | 1.5 | 4 / 11 | 13 | not tested |
+| 6 | ucie_adapter_wrap | 4.9; global routing | 162 | 1.2 | 1.4 | 2.3 | 2.2 | 2.6 | 34 / 68 | 88 | very probably: 17 places after 14 rounds, still falling, 34 % |
+| 7 | attn_turn | 1.1; global routing | - | 0.5 | 0.8 | 1.6 | 2.2 | 1.5 | 5 / 11 | 14 | yes, 17 % of the tracks |
+| 8 | hbf_die_band ODD1 | 5.1; global routing | - | 2.8 | 2.7 | 12.6 | 4.2 | 6.0 | 37 / 67 | 85 | not tested |
+| 9 | router_unit | none | - | 1.1 | 1.6 | 2.6 | 3.3 | 2.3 | 27 / 54 | 70 | not tested |
+| 10 | hbm_ctrl_ram | none | - | 2.9 | 3.9 | 8.6 | 3.6 | 5.7 | 73 / 144 | 188 | not tested |
+| 11 | norm_rope_unit | 7.7; global routing | - | 1.5 | 2.1 | 2.5 | 3.6 | 7.8 | 50 / 101 | 131 | yes, 11 % of the tracks |
+| 12 | weight_stage_ctl | 7.0; global routing | - | 1.4 | 1.8 | 2.2 | 3.3 | 5.0 | 45 / 91 | 118 | yes, 42 % of the tracks |
+| 13 | npu_act_seg | 4.6; global routing | - | 1.3 | - | 2.5 | 3.3 | 4.7 | 44 / 81 | 103 | no: 683,513 wires left after 5 rounds, upright layers 104 % full |
+| 14 | npu_edge_a | 3.6; global routing | 8 | 1.3 | 1.3 | 4.1 | 3.3 | 2.8 | 26 / 52 | 66 | probably not: 8,223 places after 6 rounds, falling slowly, 26 % |
+| 15 | npu_hbm_end | 2.1; global routing | - | 0.6 | 0.8 | 1.1 | 2.4 | 1.5 | 15 / 31 | 40 | no: 2,617 places after 10 rounds, 48 % |
+| 16 | npu_edge_b | 4.0; global routing | 60 | 1.3 | 0.8 | 3.7 | 3.5 | 3.9 | 32 / 61 | 78 | no: more than 10,000 places after 6 rounds, 33 % |
+| 17 | npu_mid_core | 6.3; global routing | 132 | 1.5 | 1.1 | 3.2 | 3.5 | 4.1 | 44 / 85 | 109 | open: 137,248 wires left after one round, 48 % |
+| 18 | npu_rd_lane | 4.8; global routing | - | 1.0 | 1.0 | 2.2 | 3.5 | 4.2 | 28 / 57 | 73 | open: 3,647 wires left after one round, 21 % |
+| 19 | hbf_rd_core | 13.7; global routing | 384 | 2.7 | - | 5.7 | 4.5 | 17.2 | 101 / 187 | 238 | open: 3,179,919 wires left after one round, 41 % |
+| 20 | hbf_dat | 8.7; nothing: starts anew | - | 1.7 | 1.2 | 3.1 | 3.3 | 4.8 | 57 / 111 | 143 | no: 398 places after 30 rounds, 36 % of the tracks |
+| 21 | attn_group | 5.3; global routing | 4 | 1.3 | 0.9 | 2.2 | 3.5 | 3.8 | 43 / 84 | 108 | open: 528,600 wires left after one round, 57 % |
+| 22 | hbf_die_band ODD0 | 34.3; nothing: starts anew | - | 2.8 | 3.0 | 12.7 | 5.0 | 6.0 | 36 / 66 | 84 | yes, routed (25 % of the tracks) |
+| 23 | attn_trunk | 3.9; sign-off | - | 0.4 | 0.7 | 1.0 | 1.9 | 1.5 | 1 / 5 | 5 | yes, routed (5 % of the tracks) |
+| 24 | pe_group_fp4 | none | - | - | - | - | - | - | - / - | - | not tested |
+| 25 | mac_tile_fp4_core | 5.5; nothing: starts anew | 360 | 1.2 | 1.7 | 3.0 | 4.5 | 23.0 | 30 / 62 | 80 | not tested |
+| 26 | npu_spine | 2.3; global routing | - | 1.1 | 1.7 | 2.4 | 1.8 | 1.9 | 26 / 54 | 70 | yes, 0 % of the tracks |
+| 27 | npu_flash_end | 3.7; nothing: starts anew | 101 | 1.4 | 2.1 | 5.3 | 3.9 | 16.9 | 23 / 46 | 59 | yes, 8 % of the tracks |
+| 28 | hbf_base_die_ch | 8.4; nothing: starts anew | - | - | - | - | - | - | - / - | - | not tested |
+| 29 | npu_strip | 3.2; nothing: starts anew | - | - | - | - | - | - | - / - | - | not tested |
+| 30 | npu_channel | 2.7; nothing: starts anew | - | - | - | - | - | - | - / - | - | not tested |
+| 31 | attn_tile | 2.6; nothing: starts anew | - | - | - | - | - | - | - / - | - | not tested |
+
+## 3. Why, and the next commands
+
+Written for a fresh clone of `main` with the branch `layout-databases` beside it (`git worktree add ../layout-databases origin/layout-databases`). Paste these helpers into the shell first; `go` starts one job of the queue without the daemon. All commands of this section exist in `flow/lay.py`; the starts were tried with a dummy in place of Docker, so no layout has been made with them here.
+
+```bash
+# in the root folder of a clone of main, archives in ../layout-databases (README of that branch)
+# unpack <run>...: also gives memories and outlines an old date. In a fresh clone they are newer than the databases, and make then begins again at the synthesis
+unpack() { local r; mkdir -p lay/runs; for r in "$@"; do [ -d "lay/runs/$r" ] || tar -xJf "../layout-databases/$r.tar.xz" -C lay/runs; done; find lay -path lay/runs -prune -o -type f \( -path '*rams*' -o -path '*/outl/*' \) -exec touch -d 2026-12-24 {} +; }
+job() { python3 -c 'import json, sys; p = f"lay/jobs/{sys.argv[1]}.json"; j = json.load(open(p)); d = dict(a.split("=", 1) for a in sys.argv[2:]); j["mem"] = int(d.pop("mem", j["mem"])); j["kv"].update(d); json.dump(j, open(p, "w"), indent=1)' "$@"; }
+go() { python3 -B -c 'import sys, json; sys.path.insert(0, "flow"); import lay; lay.start(json.loads((lay.JOBS / f"{sys.argv[1]}.json").read_text()))' "$1"; }
+# done_ <finished run>: most archives of finished runs have no GDS (it is in gds/), six of them no state either: the queue would route them once more
+done_() { local b="${1%%_asap7_*}" g; unpack "$1"; g="lay/runs/$1/results/asap7/$b/base/6_final.gds"; [ -s "$g" ] || gunzip -c "gds/${b}_7nm_asap7.gds.gz" > "$g"; [ -s "lay/runs/$1/state" ] || echo "done $(date -u +%m-%d_%H:%M:%S)" > "lay/runs/$1/state"; }
+# macro <run> <finished run>: the finished layout in place of the outline of that block; its LEF and Liberty get an old date, else make begins again at the synthesis
+macro() { local b="${2%%_asap7_*}"; done_ "$2"; touch -d 2026-12-24 "lay/runs/$2/results/asap7/$b/base/$b.lef" "lay/runs/$2/results/asap7/$b/base/${b}_typ.lib"
+  python3 -c 'import json, re, sys; p = f"lay/jobs/{sys.argv[1]}.json"; j = json.load(open(p)); f = lambda x: re.sub(r"_asap7_.*", "", x.split("/")[-1]); m = j["kv"]["MACROS"].split(); n = [sys.argv[2] if f(x) == f(sys.argv[2]) else x for x in m]; assert sys.argv[2] in n, "no such macro"; j["kv"]["MACROS"] = " ".join(n); json.dump(j, open(p, "w"), indent=1)' "$1" "$2"; }
+```
+
+**1. hbf_route** (A). 132 ps in hand inside, 168 at the pins, no slow edge. There is room for the wires (29 % of the tracks, none left over after one round).
+
+```bash
+unpack hbf_route_asap7_900_cg_hard
+job hbf_route_asap7_900_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+go hbf_route_asap7_900_cg_hard
+python3 flow/lay.py check hbf_route_asap7_900_cg_hard; go hbf_route_asap7_900_cg_hard.check
+```
+
+**2. pe_row_fp4** (A). The head of the longest chain: group, tile, strip and channel wait for it one after the other. Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair. There is room for the wires (29 % of the tracks, none left over after one round).
+
+```bash
+unpack pe_row_fp4_asap7_800_cg_hard_v2
+go pe_row_fp4_asap7_800_cg_hard_v2
+python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.check
+python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read
+```
+
+**3. hbf_link_dev** (A). Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine.
+
+```bash
+unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19
+job hbf_link_dev_asap7_1000_RX_W168_cg_d19 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+go hbf_link_dev_asap7_1000_RX_W168_cg_d19
+python3 flow/lay.py check hbf_link_dev_asap7_1000_RX_W168_cg_d19 --mem 6600; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.check      # alone on the machine
+python3 flow/lay.py read hbf_link_dev_asap7_1000_RX_W168_cg_d19; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.read
+```
+
+**4. npu_link_host** (B). 68 ps in hand inside, 67 at the pins (adp_on to clock gates), but 282 slow edges, the worst 63 % over the limit, on wires of up to 640 um. There is room for the wires (18 % of the tracks, none left over after one round).
+
+```bash
+unpack npu_link_host_asap7_1000_cg
+job npu_link_host_asap7_1000_cg PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+go npu_link_host_asap7_1000_cg
+python3 flow/lay.py check npu_link_host_asap7_1000_cg --mem 3800; go npu_link_host_asap7_1000_cg.check
+```
+
+**5. attn_spine** (A). Wires and a few registers, four processor minutes of routing. An older version was routed without a violation.
+
+```bash
+unpack attn_spine_asap7_1000_cg
+go attn_spine_asap7_1000_cg
+python3 flow/lay.py check attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.check
+python3 flow/lay.py read attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.read
+```
+
+**6. ucie_adapter_wrap** (B). 77 ps in hand between its registers and 343 at the pins; the 44 slow edges go in the global routing, as in seven finished blocks. Room for the wires is short and very probably enough: 7,881 places without a track after 2 rounds of the global router, 17 after 14, still falling, in the channels beside the memories, sideways. The flow does 30 rounds and stops with an error when one is left; that shows before the costly part, the detailed routing.
+
+```bash
+unpack ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard
+job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard
+python3 flow/lay.py ends ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1.check
+bash lay/host/ucie_src.sh build/lay_host/ucie_gates gates; python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --mem 2000; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read
+```
+
+**7. attn_turn** (C). 1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from "set_max_delay 320". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database). There is room for the wires (17 % of the tracks, none left over after one round). Needs first: one number in flow/attn_turn.sdc.
+
+```bash
+sed -i "s/set_max_delay 320/set_max_delay 720/" flow/attn_turn.sdc
+python3 flow/lay.py again attn_turn_asap7_1000_cg --src .; go attn_turn_asap7_1000_cg      # from the synthesis, 8,000 cells
+python3 flow/lay.py check attn_turn_asap7_1000_cg --mem 1200; go attn_turn_asap7_1000_cg.check
+python3 flow/lay.py read attn_turn_asap7_1000_cg; go attn_turn_asap7_1000_cg.read
+```
+
+**8. hbf_die_band ODD1** (C). As stored, 4,742 of its 9,093 outputs are too slow for the wire of the neighbour; the repair is in the flow (measured by others: worst edge 50 ps instead of 646, 46 ps in hand against its own budgets). The -590 ps of the common rule do not count: its wires belong to the reference clock, and own_pins in flow/hbf_die_band.sdc says so since 9073af5. The even band was routed without a violation. Needs first: four files of today inside its archive.
+
+```bash
+unpack hbf_die_band_asap7_1000_ODD1_hard
+cp flow/hbf_die_band.sdc flow/hbf_die_band_grt.tcl flow/host_ports.tcl flow/port_buffers.tcl lay/runs/hbf_die_band_asap7_1000_ODD1_hard/src/flow/
+job hbf_die_band_asap7_1000_ODD1_hard PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+go hbf_die_band_asap7_1000_ODD1_hard
+python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_die_band_asap7_1000_ODD1_hard.check      # the voltage drop needed more than 9 GB with the filler cells, not tried without them; alone on the machine
+```
+
+**9. router_unit** (B). 64 ps in hand in the report of the flow; its pins and the room for its wires could not be asked without the database. Needs first: its database: only the other agent has it.
+
+```bash
+python3 flow/lay.py again router_unit_asap7_1000_cg --src .; go router_unit_asap7_1000_cg      # without the database: from the synthesis
+bash flow/room.sh router_unit_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+python3 flow/lay.py check router_unit_asap7_1000_cg --mem 2000; go router_unit_asap7_1000_cg.check
+python3 flow/lay.py read router_unit_asap7_1000_cg; go router_unit_asap7_1000_cg.read
+```
+
+**10. hbm_ctrl_ram** (B). 60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins and the room for its wires could not be asked without the database. Blocks with that many memories are the ones that ran out of room. Needs first: its database: only the other agent has it.
+
+```bash
+python3 flow/lay.py again hbm_ctrl_ram_asap7_1000_cg --src .; go hbm_ctrl_ram_asap7_1000_cg      # without the database: from the synthesis
+bash flow/room.sh hbm_ctrl_ram_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+python3 flow/lay.py check hbm_ctrl_ram_asap7_1000_cg --mem 6000; go hbm_ctrl_ram_asap7_1000_cg.check
+python3 flow/lay.py read hbm_ctrl_ram_asap7_1000_cg; go hbm_ctrl_ram_asap7_1000_cg.read
+```
+
+**11. norm_rope_unit** (X). Accepted at 10:46 UTC (29a75d0), 2.6 ps in hand after the routing, 8 before. `flow/plan/judged.md` has no line for it, for the same reason as for `attn_head` (no file `state` in its archive).
+
+**12. weight_stage_ctl** (C). 101 ps in hand inside, -9 at the pins (tk_slot[2]). It leaves its neighbour too little: pt_ready comes 391 ps after the clock pin, pt_valid must stand 275 ps before the tick, so 334 ps are left between them and npu_mid_core needs 380. The flow does not see it, because the job says IO_LATENCY=130 and the tree is 259 ps deep. The two lines below are a proposal, not tried. There is room for the wires (42 % of the tracks, 10 left over after one round). Needs first: more time for the neighbour at pt_ready and pt_valid.
+
+```bash
+printf 'set_output_delay [expr {0.92 * $clk_period}] -clock io [get_ports pt_ready]\nset_input_delay [expr {0.49 * $clk_period}] -clock io [get_ports pt_valid]\n' >> flow/weight_stage_ctl.sdc
+job weight_stage_ctl_asap7_900_cg_hard IO_LATENCY=260
+python3 flow/lay.py again weight_stage_ctl_asap7_900_cg_hard --src .; go weight_stage_ctl_asap7_900_cg_hard
+python3 flow/lay.py check weight_stage_ctl_asap7_900_cg_hard; go weight_stage_ctl_asap7_900_cg_hard.check
+python3 flow/lay.py read weight_stage_ctl_asap7_900_cg_hard --mem 4000; go weight_stage_ctl_asap7_900_cg_hard.read
+```
+
+**13. npu_act_seg** (D). The clock is no problem (390 ps in hand inside, 137 at the pins). No room for the wires: after five rounds 683,513 are left over in more than 10,000 places, nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free. The upright layers would have to be 104 % full; no finished block passed 47 %. Needs first: room for the wires that only pass through.
+
+```bash
+make it wider or lead part of the 4,917 through-wires past it: rtl/npu/npu_act_seg.sv, flow/npu_act_seg_pins.tcl, flow/npu_act_seg.mk, and the strip with them (lay/npu/joints.py)
+python3 flow/lay.py again npu_act_seg_asap7_1000_cg --src .; go npu_act_seg_asap7_1000_cg
+bash flow/room.sh npu_act_seg_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+```
+
+**14. npu_edge_a** (C). The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). Probably no room for the wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further. Needs first: the answer of all 30 rounds; if places are left, the sideways buses led through its lower half.
+
+```bash
+unpack npu_edge_a_asap7_1000_cg
+bash flow/room.sh npu_edge_a_asap7_1000_cg 30      # decides; about 40 processor minutes. If 0 is left, go on as with the first ones and with "ends" (8 straps); if not:
+repeaters of the 2,048 sideways wires into the half below y 70 before the routing (flow/npu_edge_a_pre_cts.tcl is the place; flow/npu_edge_a_place.txt planned it so)
+python3 flow/lay.py again npu_edge_a_asap7_1000_cg --src .; go npu_edge_a_asap7_1000_cg
+```
+
+**15. npu_hbm_end** (D). The clock is no problem (299 ps in hand inside, 318 at the pins, no slow edge). No room for the wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). Needs first: the four memories u_pd nearer to their pins, or more height.
+
+```bash
+flow/npu_hbm_end_place.txt: u_pd stands at x 39 to 116, its pins pd_* and pw_* lie on the right edge at x 244; change places with u_so and u_rq, or raise CORE_H in flow/npu_hbm_end.mk
+python3 flow/lay.py again npu_hbm_end_asap7_1000_cg --src .; go npu_hbm_end_asap7_1000_cg
+bash flow/room.sh npu_hbm_end_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+```
+
+**16. npu_edge_b** (D). 84 ps in hand inside with the finished eng_reduce, 40 at the pins. No room for the wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three. Needs first: room for the sideways buses; the finished eng_reduce in place of its outline; a register or another budget for pr_addr.
+
+```bash
+places or height first (flow/npu_edge_b_place.txt, flow/npu_edge_b.mk), and pr_addr
+python3 flow/lay.py again npu_edge_b_asap7_1000_cg --src .; macro npu_edge_b_asap7_1000_cg eng_reduce_asap7_900_cg_hard; go npu_edge_b_asap7_1000_cg
+bash flow/room.sh npu_edge_b_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+python3 flow/lay.py read npu_edge_b_asap7_1000_cg; go npu_edge_b_asap7_1000_cg.read
+```
+
+**17. npu_mid_core** (C). -35 ps inside and -12 at the pins with the finished swiglu_lane (949 MHz in the stored estimate), until weight_stage_ctl gives it more time. Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here. Needs first: weight_stage_ctl with more time at pt_*; the finished swiglu_lane in place of its outline.
+
+```bash
+after weight_stage_ctl:
+python3 flow/lay.py again npu_mid_core_asap7_1000_cg --src .; macro npu_mid_core_asap7_1000_cg weight_stage_ctl_asap7_900_cg_hard; macro npu_mid_core_asap7_1000_cg swiglu_lane_asap7_900_cg_hard; go npu_mid_core_asap7_1000_cg
+bash flow/room.sh npu_mid_core_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+python3 flow/lay.py read npu_mid_core_asap7_1000_cg; go npu_mid_core_asap7_1000_cg.read
+```
+
+**18. npu_rd_lane** (C). -92 ps inside, -176 at the pins, FF hold -43. It is the clock tree, not the logic: the ticks lie 848 to 1,287 ps behind the pin at the lower edge of a block 1,021 um high; the worst path needs 839 ps and loses 253 to the ticks. With even ticks it would have 161 in hand (calculated). Whether the wires find room is open: 3,647 are left over after one round of the global router, in the upper right corner (y 700 to 890), upright: the bus brd; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here. Needs first: a planned clock tree.
+
+```bash
+a clock plan for flow/npu_rd_lane.mk after the pattern of flow/npu_flash_end_clock.tcl (flow/clock_plan.tcl)
+python3 flow/lay.py again npu_rd_lane_asap7_1000_cg --src .; go npu_rd_lane_asap7_1000_cg
+bash flow/room.sh npu_rd_lane_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
+its new depth into flow/npu_flash_end_depths.txt
+```
+
+**19. hbf_rd_core** (C). 32 ps in hand inside, 57 at the pins; SS hold -3 before the last repair. Whether the wires find room is open: 3,179,919 are left over after one round of the global router, over its whole height and worst at y 190: the pages (grp, cd), fw_data and the crossbar; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here. Its own script (flow/hbf_rd_core_pre_grt.tcl) holds back 95 and 85 %, which leaves still less. Its job names a decoder that is not stored (d1): use the accepted d2. Needs first: an answer whether its wires find room, and probably other places.
+
+```bash
+unpack hbf_rd_core_asap7_1000_cg_c3
+ADJ="M2=0.60 M3=0.50" bash flow/room.sh hbf_rd_core_asap7_1000_cg_c3 6      # one round took 6 processor minutes; if the places do not fall:
+other places (flow/hbf_rd_core.mk) and lower shares in flow/hbf_rd_core_pre_grt.tcl
+python3 flow/lay.py again hbf_rd_core_asap7_1000_cg_c3 --src .; macro hbf_rd_core_asap7_1000_cg_c3 <each finished part>; go hbf_rd_core_asap7_1000_cg_c3
+```
+
+**20. hbf_dat** (D). The clock is no problem (91 ps in hand inside; -2 at the pins, ck_th_i to ck_th_o). Its circuit has changed since, too (hbf_way.sv), so it starts from the synthesis anyway. Needs first: other pins of its memories or a wider block.
+
+```bash
+move the pins of the data memories (lay/write/rams, flow/ram_macro.py) or widen the block
+python3 flow/lay.py again hbf_dat_asap7_1000_cg_v4 --src .; go hbf_dat_asap7_1000_cg_v4
+bash flow/room.sh hbf_dat_asap7_1000_cg_v4      # is there room now? Ask when its clock tree stands, before the hours of a routing
+```
+
+**21. attn_group** (C). 13 ps in hand inside with the finished rows (u_row/m_we to a memory), FF hold at 0.3 ps. Whether the wires find room is open: 528,600 are left over after one round of the global router, in the left 40 %, upright, between the memories and the rows: the wires into the rows and the bus ld_data; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here. 292 of 1,440 outputs are too slow for 30 fF, and in the tile the blocks touch: do all of it in one new layout. Needs first: the finished fp8_row_core in place of its outline (the outline in the repository has no Liberty file); stronger outputs; probably more width.
+
+```bash
+unpack attn_group_asap7_1000_cg
+bash flow/room.sh attn_group_asap7_1000_cg 6      # if the places do not fall: more width at the left of the rows (flow/attn_group.mk, flow/attn_group_place.txt; the tile with it)
+flow/host_ports.tcl for the outputs
+python3 flow/lay.py again attn_group_asap7_1000_cg --src .; macro attn_group_asap7_1000_cg fp8_row_core_asap7_900_cg_hard; go attn_group_asap7_1000_cg
+python3 flow/lay.py read attn_group_asap7_1000_cg; go attn_group_asap7_1000_cg.read
+```
+
+**22. hbf_die_band ODD0** (C). Routed without a violation, but laid out before the load of the neighbour was in its constraints: 3,191 of 9,093 outputs are too slow for that wire, the worst 531 ps (measured by others). The -308 ps of the common rule do not count. After the odd band, which is cheaper and tries the same repair. Needs first: a new layout with today's files.
+
+```bash
+python3 flow/lay.py again hbf_die_band_asap7_1000_ODD0_hard_v2 --src .
+job hbf_die_band_asap7_1000_ODD0_hard_v2 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+go hbf_die_band_asap7_1000_ODD0_hard_v2
+python3 flow/lay.py check hbf_die_band_asap7_1000_ODD0_hard_v2 --mem 7000; go hbf_die_band_asap7_1000_ODD0_hard_v2.check      # alone on the machine
+```
+
+**23. attn_trunk** (C). Routed without a violation. The 53 misses are all at g_*_o: these registers tick up to 964 ps behind the pin, because the clock runs beside the results, while the rule takes the mean of all ticks (498). The same kind of case as the bands: the sign-off knows own_pins since 9073af5, this block does not name them yet. Needs first: own_pins for g_*_o; three slow edges repaired.
+
+```bash
+printf 'set own_pins [get_ports {g_*_o*}]\n' >> flow/attn_trunk.sdc      # then the joint to attn_head has to be checked by itself
+the three slow edges: one stronger buffer each
+python3 flow/lay.py again attn_trunk_asap7_1000_cg --src .; go attn_trunk_asap7_1000_cg
+python3 flow/lay.py check attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.check
+python3 flow/lay.py read attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.read
+```
+
+**24. pe_group_fp4** (W). Start it the moment its row is accepted. Its first version was routed and missed 13 ps of FF hold between rows. The new clock tree is built by hand (9 ps spread in a trial with estimated wires). Needs first: pe_row_fp4 v2 accepted.
+
+```bash
+python3 flow/lay.py again pe_group_fp4_asap7_1000_v2 --src .; go pe_group_fp4_asap7_1000_v2
+python3 flow/lay.py check pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.check
+python3 flow/lay.py read pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.read
+```
+
+**25. mac_tile_fp4_core** (W). 98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups. Needs first: pe_group_fp4 v2 accepted.
+
+```bash
+python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no "ends"
+python3 flow/lay.py check mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.check
+python3 flow/lay.py read mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.read
+```
+
+**26. npu_spine** (B). Wires and clock buffers; an older version was routed without a violation. There is room for the wires (0 % of the tracks, none left over after one round). It would pass today, but it has to be laid out again when a core ends up deeper than planned, so it is the last of the cores. Needs first: the final depths of the clock trees of the cores (lay/npu/joints.py plans 425 ps for all).
+
+```bash
+the depths of the finished cores into lay/npu/joints.py (needs lay/npu/strip.json and lay/npu/try/, which are not in the repository)
+python3 flow/lay.py again npu_spine_asap7_1000_cg --src .; go npu_spine_asap7_1000_cg
+python3 flow/lay.py check npu_spine_asap7_1000_cg --mem 1800; go npu_spine_asap7_1000_cg.check
+```
+
+**27. npu_flash_end** (W). With today's outlines -695 ps inside and hold -896: its clock plan counts with depths of 350, 250 and 300 ps, the outlines say up to 1,287, 470 and 426. The stored -421 ps are older than these outlines. There is room for the wires (8 % of the tracks, none left over after one round). Needs first: npu_rd_lane, npu_link_host and ucie_adapter_wrap accepted; a new clock plan (flow/npu_flash_end_depths.txt).
+
+```bash
+flow/npu_flash_end_depths.txt: depths from the views/ of the three finished runs
+python3 flow/lay.py again npu_flash_end_asap7_1000_cg --src .; macro npu_flash_end_asap7_1000_cg <each of the three finished runs>; go npu_flash_end_asap7_1000_cg
+```
+
+**28. hbf_base_die_ch** (W). -137 ps in the handshakes between cores; t5 is a trial and is not routed any further. Needs first: ucie_adapter_wrap, hbf_link_dev, hbf_route, hbf_rd_core, hbf_dat accepted (the other four of its nine cores are); two register stages in hbf_channel.sv (frozen).
+
+```bash
+docs/handover/chan.md, section 4: trial t6 with the two register stages
+```
+
+**29. npu_strip** (W). Placed with outlines; 120 slow edges at its own few cells. At least three of its seven cores have no room for their wires today; their new sizes change it. Needs first: npu_spine, npu_act_seg, npu_edge_a, npu_edge_b, npu_mid_core, npu_hbm_end, mac_tile_fp4_core accepted.
+
+```bash
+python3 flow/lay.py again npu_strip_asap7_1000_cg --src .; macro npu_strip_asap7_1000_cg <each finished core>; go npu_strip_asap7_1000_cg
+```
+
+**30. npu_channel** (W). Its wires are drawn by a script, no fault with outlines. Needs first: npu_strip and npu_flash_end accepted.
+
+```bash
+python3 flow/lay.py again npu_channel_asap7_1000_cg --src .; go npu_channel_asap7_1000_cg
+```
+
+**31. attn_tile** (W). Its wires are drawn by a script, every signal is connected. Needs first: attn_group, attn_turn, attn_trunk, attn_spine accepted (attn_head is); the decision on NR=16: it changes attn_head.
+
+```bash
+python3 flow/lay.py again attn_tile_asap7_1000_cg --src .; go attn_tile_asap7_1000_cg
+```
+
+**32. hbf_die_pins**: Routed without a violation; others then corrected its budgets at the pins and one line of the sign-off, and added 118 pieces of supply strap at its upper edge (72 mV of voltage drop before, 28 after, 35 allowed). 1,003 MHz typical with its pins.
+
+**33. block_topk**: The first forecast that could be tested: asked before the routing 163 ps inside, 104 at the pins, 1,195 MHz, chance 77 %; signed off 157, 82 and 1,186.
+
+**34. attn_head**: The second forecast that could be tested: 53 ps in hand before the routing, a loss of 10 to 13 in the middle, chance 70 %; signed off 39 ps, 1,041 MHz. Voltage drop 10 mV calculated from the gap above its last strap, 11.0 on VDD measured. Laid out with the two result exits of today: with eight (NR=16) it has to be laid out again. flow/plan/judged.md has no line for it, because its archive lacks the file state and the judge leaves such runs out; with the file it says accepted (tried in a copy).
+
+## 4. Where the forecast comes from
+
+All layouts that went the whole way until 08:10 UTC; `attn_head` came later and is used as a test below. With a star: as it was routed, before a quick repair of the finished layout (the accepted run is its copy `_e1`), so the hold of two of them is still negative here. The clock is the one between registers. For `hbf_die_pins` and `attn_trunk` the flow gives the clock of a path at a pin, which cannot be compared, and the sign-off of the band has no clock between registers.
+
+| Layout | Cells | Memories | Cells fill, % | Clock at clock tree / global routing / signed off, MHz | Period signed off minus global routing, ps | Hold TT / SS / FF, ps | Processor min per 1,000 cells: global / detailed routing | Peak memory, GB: global / detailed / report |
+|---|---|---|---|---|---|---|---|---|
+| block_topk | 75,599 | - | 58 | 1,195 / 1,173 / 1,186 | -9 | +22 / +36 / +7 | 0.29 / 0.67 | 1.3 / 1.8 / 2.0 |
+| hbf_blk | 30,293 | 15 | 79 | 1,116 / 1,104 / 1,094 | +8 | +13 / +26 / +3 | 0.16 / 0.52 | 0.8 / 0.8 / 1.7 |
+| hbf_mgt * | 31,568 | 1 | 48 | 1,221 / 1,196 / 1,204 | -5 | +29 / +49 / +13 | 0.22 / 1.21 | 0.7 / 1.2 / 1.2 |
+| hbf_boot | 40,715 | - | 25 | 1,019 / 1,007 / 1,014 | -7 | +30 / +56 / +8 | 0.37 / 1.02 | 0.9 / 1.3 / 1.9 |
+| hbf_cmd | 15,546 | - | 27 | 1,681 / 1,781 / 1,826 | -14 | +34 / +55 / +16 | 0.23 / 0.49 | 0.5 / 0.9 / 0.7 |
+| hbf_sbreg | 6,861 | - | 57 | 1,661 / 1,615 / 1,626 | -4 | +44 / +63 / +29 | 0.37 / 0.55 | 0.3 / 0.7 / 0.4 |
+| hbf_rd_port | 42,707 | - | 67 | 1,159 / 1,133 / 1,103 | +24 | +25 / +40 / +14 | 0.22 / 0.50 | 0.7 / 1.1 / 1.2 |
+| hbf_rd_dir | 28,098 | - | 50 | 1,213 / 1,196 / 1,203 | -5 | +52 / +77 / +35 | 0.23 / 0.37 | 0.6 / 1.0 / 0.9 |
+| hbf_ecc_dec | 83,780 | - | 51 | 1,111 / 1,110 / 1,039 | +61 | +24 / +47 / +7 | 0.17 / 0.49 | 1.3 / 1.8 / 2.4 |
+| hbf_wr_ctl * | 22,913 | 13 | 61 | 1,195 / 1,170 / 1,162 | +6 | +10 / +43 / -11 | 0.23 / 0.95 | 0.7 / 0.9 / 1.6 |
+| hbf_wr_dir | 41,558 | - | 63 | 1,325 / 1,318 / 1,261 | +34 | +25 / +42 / +13 | 0.22 / 0.78 | 0.7 / 1.1 / 1.2 |
+| hbf_sync_all | 1,374 | - | 58 | 3,348 / 3,287 / 3,270 | +2 | +47 / +68 / +32 | 0.16 / 0.27 | 0.2 / 0.6 / 0.3 |
+| hbf_die_aon * | 17,229 | - | 38 | 1,161 / 1,161 / 1,147 | +10 | +3 / +15 / -8 | 0.15 / 0.33 | 0.5 / 0.8 / 0.6 |
+| hbf_base_die_fdi | 170 | - | 58 | 4,122 / 4,080 / 4,123 | -3 | +66 / +97 / +46 | 0.28 / 0.41 | 0.2 / 0.6 / 0.2 |
+| hbf_sbreg_host | 5,434 | - | 56 | 1,328 / 1,299 / 1,313 | -8 | +50 / +74 / +34 | 0.44 / 0.61 | 0.3 / 0.7 / 0.4 |
+| npu_disp * | 27,891 | 7 | 80 | 1,195 / 1,155 / 1,139 | +12 | +21 / +35 / +10 | 0.46 / 1.08 | 0.7 / 1.1 / 1.2 |
+| swiglu_lane | 23,706 | - | 54 | 1,143 / 1,112 / 1,124 | -9 | +23 / +40 / +11 | 0.17 / 0.35 | 0.5 / 0.9 / 0.7 |
+| eng_reduce | 35,510 | - | 55 | 1,260 / 1,225 / 1,249 | -15 | +20 / +34 / +8 | 0.36 / 0.59 | 0.7 / 1.1 / 1.1 |
+| router_top4 | 41,810 | - | 58 | 1,118 / 1,119 / 1,121 | -1 | +19 / +32 / +8 | 0.37 / 0.78 | 0.8 / 1.3 / 1.3 |
+| fp8_row_core | 27,576 | - | 63 | 1,088 / 1,097 / 1,090 | +6 | +35 / +54 / +22 | 0.22 / 0.57 | 0.6 / 1.1 / 0.9 |
+| hbf_die_band (not accepted) | 54,222 | - | 4 | 958 / 1,134 / - | - | - / - / - | 0.07 / 0.66 | 2.7 / 3.0 / 4.2 |
+| hbf_die_pins * | 43,000 | - | 3 | 978 / 989 / - | - | +12 / -53 / -13 | 0.07 / 0.79 | 2.1 / 3.1 / 9.6 |
+| attn_trunk (not accepted) | 2,268 | - | 2 | 3,999 / 2,452 / - | - | +55 / +83 / +37 | 0.04 / 0.69 | 0.4 / 0.7 / 1.0 |
+
+- **Clock between registers, signed off against the estimate after the global routing** (20 accepted ones): the period changed by -15.5 / -6.6 / -1.9 / +10.5 / +61.3 ps (smallest, quartiles, largest); 13 of the 20 stay within 1.2 %. Against the estimate after the clock tree: -47 / +7 / +10 / +24 / +62 ps, that is 1.3 % slower in the middle.
+- **What the loss depends on**: most of all on size and on long, dense logic. `hbf_ecc_dec` (84,000 cells) lost 60 and 61 ps in its two runs, `hbf_wr_dir`, `hbf_wr_ctl` and `hbf_blk` 34 to 43 ps in some of theirs; `block_topk` (76,000 cells) lost nothing. Memories inside and the filling of the block show no clear effect (-11 to +43 ps with memories, -16 to +61 without). Clock gates are in nearly all of them, so their share cannot be told.
+- **Wires from pin to pin make the flow's own estimate worthless**: for `hbf_die_pins` and `attn_trunk` (2 to 3 % filled) it said -11 and -170 ps after the global routing, the sign-off -214 and -364 (own budgets). The reason is the clock at the pins, not the router. The questions of the sign-off, put before the routing, gave the right verdict for them, too.
+- **These questions put before the routing gave the verdict of the sign-off in 9 of 9 blocks** (7 accepted, 2 refused then). At the pins the slack then moved by -136 to +95 ps, in seven of the nine by less than 45. One of the nine does not count any more: for `hbf_die_pins` the rule at the pins was wrong and has been corrected (9073af5); with the new one it meets 1 GHz. What still refused it was its voltage drop, and these questions do not look at that; 118 more straps cured it.
+- **The timing says nothing about room for the wires.** `npu_hbm_end` and `npu_act_seg` have 299 and 390 ps in hand and cannot be routed. Nor does one round of the global router decide: `hbf_link_dev` had 31,217 wires left over after it and none at the end, `hbf_dat` only 17,848 and failed. What tells them apart is whether the number of places still falls: `hbf_link_dev` 125 after 5 rounds, 1 after 10; `hbf_dat` 693 after 10, 399 after 15, 398 after 30.
+- **Voltage drop**: `hbf_die_pins` lost 72 mV where 8.0 um of dense rows lie above its last strap of M6. Asked of eight blocks that can be routed now or after a small change and have straps of M6 of their own (`tools/gap.tcl`), the worst was `attn_head` with 3.75 um at two thirds of that density: 10 mV by the square of the length (calculated), 11.0 on VDD and 9.0 on VSS when it was signed off. No other cause of a voltage drop has been looked at.
+- **Hold**: the reserve of the last repair (20 to 60 ps) shrinks by 4 ps in the middle and by 21 at most until the typical corner of the sign-off; the fast corner takes another 11 to 22 ps. So a block whose repair aims at 30 ps or more should pass; `attn_group` (0.3 ps at FF with its finished rows) and `npu_edge_b` (6.3) have little to give before the repair.
+- **Slow edges** before the routing say little: seven of the accepted blocks had 16 to 160 of them after the clock tree, none after the repairs of the global routing, and the sign-off found a single one (`hbf_wr_ctl`).
+- **Two forecasts could be tested**, made before the results were known. `block_topk`: 1,195 MHz, 163 ps inside, 104 at the pins, 77 %; signed off 1,186 MHz, 157 and 82 ps, accepted; memory 1.27 / 1.78 / 2.01 GB forecast, 1.26 / 1.77 / 2.04 measured. `attn_head`: 53 ps inside, 205 at the pins, room for the wires, 70 %; signed off 39 and 233 ps, 1,041 MHz, no routing violation, accepted; memory 1.40 / 1.72 / 2.59 GB forecast, 1.39 / 1.84 / 2.49 measured; detailed routing 69 processor minutes forecast, 59 measured.
+- **First tries of 24 blocks**: 12 accepted at once, 4 after a quick repair of the finished layout (`ends`, `eco` or `straps`), 6 needed a new layout, 2 are routed and not accepted. No detailed routing of the 35 that ran has left a violation; what stops a block is the global routing (`hbf_dat`).
+- **Spread**: 28 runs of 22 blocks, most of them small, almost none with thousands of wires passing through. A chance of 90 % here means "nothing in sight that speaks against it", not nine of ten.
+
+## 5. Traps
+
+- **A fresh clone starts from the synthesis again** (tried with `make -n`): the files of the memories and outlines in `lay/` get the date of the checkout, newer than the databases, and `make` then repeats everything. `hbf_link_dev` would lose its stored global routing (21 processor minutes). With an old date on all of them it goes on where it should; `unpack` does that. The README of `layout-databases` does not say it yet.
+- **Finished blocks as macros need two more files**: most of their archives hold no GDS (it is in `gds/`), and those of `hbf_sbreg_host`, `eng_reduce`, `router_top4`, `hbf_boot`, `block_topk` and `attn_head` no file `state`, so the queue would route them once more, and `flow/judge.py` leaves them out. `macro` does both.
+- **The daemon starts every waiting job**, also the parts named in `after` whose archive is not unpacked: these begin with their synthesis. Use `go` for one block at a time, or unpack all parts first.
+- **`lay.py start` does not exist.** `ends` and `eco` need a run in state `done` and make a new run `<run>_e1`.
+- **An empty `4_1_cts.odb`** stands in the archives of finished blocks: the stages in between were thrown away. The history of the branch still holds the older archives (`git log origin/layout-databases -- <run>.tar.xz`).
+- **A changed `.sdc` does not reach a stored database**: `4_cts.sdc` keeps the old values. After a change at the pins start anew with `again <run> --src .`.
+- **Scripts that do not run in a clone**: `lay/npu/joints.py`, `attn_joints.py` and `spine_model.py` need `lay/npu/strip.json` or `lay/npu/try/`; others hold `$S` or `@ROOT@` (HANDOVER.md, section 3, says how to replace it).

@@ -1,88 +1,6 @@
 [
  {
   "order": 1,
-  "run": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-  "block": "ucie_adapter_wrap",
-  "part": "base die, channel",
-  "stage": "clock tree",
-  "cells": 60426,
-  "memories": 16,
-  "blocks_inside": null,
-  "die_um2": 37623,
-  "utilisation_percent": 49,
-  "clock": {
-   "aim_ps": 950,
-   "at_this_stage_mhz": 1084,
-   "estimate_after_routing_mhz": 1066,
-   "own_setup_ps": 12.7,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 77.2,
-   "pins_ps": 342.8,
-   "own_budgets_ps": 18.5,
-   "hold_ps": {
-    "TT": 30.3,
-    "SS": 47.3,
-    "FF": 13.0
-   },
-   "slow_edges": 44,
-   "worst_edge_percent": -23.0,
-   "clock_tree_ps": [
-    302.73,
-    425.58
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 4476,
-   "over_100_ps": 2201,
-   "over_320_ps": 9,
-   "worst_ps": 499,
-   "after_host_ports": {
-    "over_100_ps": 0,
-    "over_320_ps": 0,
-    "worst_ps": 79
-   }
-  },
-  "lacks": "routing, longer supply straps, checks, reading test (its script was repaired after its only run)",
-  "early_strap_ends": 162,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.tar.xz",
-   "mb": 4.9,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1165,
-    "detailed_routing": 1371,
-    "final_report_with_voltage_drop": 2308,
-    "limit_of_the_job": 2250,
-    "check_limit_of_the_queue": 2626,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 34,
-    "all_steps_and_checks_this_machine": 68,
-    "all_steps_and_checks_other_machine": 88
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "hbf_base_die_ch",
-   "npu_flash_end"
-  ],
-  "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 80,
-  "chance_counts": "as it is",
-  "why": "77 ps in hand between its registers and 343 at the pins. The 44 slow edges go in the global routing, as in five finished blocks."
- },
- {
-  "order": 2,
   "run": "hbf_route_asap7_900_cg_hard",
   "block": "hbf_route",
   "part": "base die, channel",
@@ -116,7 +34,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 28.86,
+   "upright_percent": 27.8,
+   "sideways_percent": 30.0,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 642,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 29 % of the tracks",
+   "text": "There is room for the wires (29 % of the tracks, none left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 4943,
    "over_100_ps": 2249,
@@ -160,10 +90,16 @@
   "class_means": "likely to pass as it is",
   "chance_percent": 80,
   "chance_counts": "as it is",
-  "why": "132 ps in hand inside, 168 at the pins, no slow edge."
+  "why": "132 ps in hand inside, 168 at the pins, no slow edge. There is room for the wires (29 % of the tracks, none left over after one round).",
+  "next": [
+   "unpack hbf_route_asap7_900_cg_hard",
+   "job hbf_route_asap7_900_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "go hbf_route_asap7_900_cg_hard",
+   "python3 flow/lay.py check hbf_route_asap7_900_cg_hard; go hbf_route_asap7_900_cg_hard.check"
+  ]
  },
  {
-  "order": 3,
+  "order": 2,
   "run": "pe_row_fp4_asap7_800_cg_hard_v2",
   "block": "pe_row_fp4",
   "part": "NPU, FP4 tile",
@@ -197,7 +133,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 28.82,
+   "upright_percent": 38.3,
+   "sideways_percent": 18.1,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 205,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 29 % of the tracks",
+   "text": "There is room for the wires (29 % of the tracks, none left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 891,
    "over_100_ps": 584,
@@ -242,249 +190,16 @@
   "class_means": "likely to pass as it is",
   "chance_percent": 90,
   "chance_counts": "as it is",
-  "why": "Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair."
+  "why": "The head of the longest chain: group, tile, strip and channel wait for it one after the other. Laid out for 800 ps: 200 ps in hand at 1,000, 347 at the pins. 116 slow edges, for the global routing to repair. There is room for the wires (29 % of the tracks, none left over after one round).",
+  "next": [
+   "unpack pe_row_fp4_asap7_800_cg_hard_v2",
+   "go pe_row_fp4_asap7_800_cg_hard_v2",
+   "python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.check",
+   "python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read"
+  ]
  },
  {
-  "order": 4,
-  "run": "npu_act_seg_asap7_1000_cg",
-  "block": "npu_act_seg",
-  "part": "NPU, channel",
-  "stage": "clock tree",
-  "cells": 66317,
-  "memories": 32,
-  "blocks_inside": null,
-  "die_um2": 181040,
-  "utilisation_percent": 88,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1640,
-   "estimate_after_routing_mhz": 1614,
-   "own_setup_ps": 19.5,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 390.4,
-   "pins_ps": 137.1,
-   "own_budgets_ps": 13.4,
-   "hold_ps": {
-    "TT": 32.7,
-    "SS": 96.5,
-    "FF": 11.3
-   },
-   "slow_edges": 17,
-   "worst_edge_percent": -111.0,
-   "clock_tree_ps": [
-    322.45,
-    542.62
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 5493,
-   "over_100_ps": 5102,
-   "over_320_ps": 3754,
-   "worst_ps": 592,
-   "after_host_ports": null
-  },
-  "lacks": "routing, checks",
-  "early_strap_ends": 0,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "npu_act_seg_asap7_1000_cg.tar.xz",
-   "mb": 4.6,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1259,
-    "detailed_routing": null,
-    "final_report_with_voltage_drop": 2519,
-    "limit_of_the_job": 3300,
-    "check_limit_of_the_queue": 4724,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 44,
-    "all_steps_and_checks_this_machine": 81,
-    "all_steps_and_checks_other_machine": 103
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "npu_strip"
-  ],
-  "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 80,
-  "chance_counts": "as it is",
-  "why": "390 ps in hand inside, 137 at the pins."
- },
- {
-  "order": 5,
-  "run": "npu_edge_a_asap7_1000_cg",
-  "block": "npu_edge_a",
-  "part": "NPU, channel",
-  "stage": "clock tree",
-  "cells": 43526,
-  "memories": 31,
-  "blocks_inside": null,
-  "die_um2": 89853,
-  "utilisation_percent": 25,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1479,
-   "estimate_after_routing_mhz": null,
-   "own_setup_ps": -117.8,
-   "paths_that_miss": 14
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 323.7,
-   "pins_ps": 195.0,
-   "own_budgets_ps": -105.0,
-   "hold_ps": {
-    "TT": 32.0,
-    "SS": 83.7,
-    "FF": 17.0
-   },
-   "slow_edges": 0,
-   "worst_edge_percent": 0.0,
-   "clock_tree_ps": [
-    273.93,
-    415.43
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 8754,
-   "over_100_ps": 3150,
-   "over_320_ps": 840,
-   "worst_ps": 635,
-   "after_host_ports": {
-    "over_100_ps": 1155,
-    "over_320_ps": 346,
-    "worst_ps": 448
-   }
-  },
-  "lacks": "routing, longer supply straps, checks",
-  "early_strap_ends": 8,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "npu_edge_a_asap7_1000_cg.tar.xz",
-   "mb": 3.6,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1278,
-    "detailed_routing": 1254,
-    "final_report_with_voltage_drop": 4077,
-    "limit_of_the_job": 3300,
-    "check_limit_of_the_queue": 2837,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 26,
-    "all_steps_and_checks_this_machine": 52,
-    "all_steps_and_checks_other_machine": 66
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "npu_strip"
-  ],
-  "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 90,
-  "chance_counts": "as it is",
-  "why": "324 ps in hand inside, 195 at the pins. The stored -118 ps are its own budget for 14 bits of r_side: a remark for the strip, no reason to refuse it."
- },
- {
-  "order": 6,
-  "run": "npu_hbm_end_asap7_1000_cg",
-  "block": "npu_hbm_end",
-  "part": "NPU, channel",
-  "stage": "clock tree",
-  "cells": 26389,
-  "memories": 24,
-  "blocks_inside": null,
-  "die_um2": 15788,
-  "utilisation_percent": 43,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1426,
-   "estimate_after_routing_mhz": null,
-   "own_setup_ps": 111.4,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 298.9,
-   "pins_ps": 317.7,
-   "own_budgets_ps": 106.8,
-   "hold_ps": {
-    "TT": 37.5,
-    "SS": 77.6,
-    "FF": 26.5
-   },
-   "slow_edges": 0,
-   "worst_edge_percent": 0.0,
-   "clock_tree_ps": [
-    182.16,
-    264.56
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 5110,
-   "over_100_ps": 2746,
-   "over_320_ps": 849,
-   "worst_ps": 677,
-   "after_host_ports": {
-    "over_100_ps": 1935,
-    "over_320_ps": 19,
-    "worst_ps": 911
-   }
-  },
-  "lacks": "routing, checks. npu_act_seg in its \"after\" is only an order, no part of it",
-  "early_strap_ends": 0,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "npu_hbm_end_asap7_1000_cg.tar.xz",
-   "mb": 2.1,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 630,
-    "detailed_routing": 802,
-    "final_report_with_voltage_drop": 1140,
-    "limit_of_the_job": 2400,
-    "check_limit_of_the_queue": 1500,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 15,
-    "all_steps_and_checks_this_machine": 31,
-    "all_steps_and_checks_other_machine": 40
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "npu_strip"
-  ],
-  "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 90,
-  "chance_counts": "as it is",
-  "why": "299 ps in hand inside, 318 at the pins, no slow edge, and it is small."
- },
- {
-  "order": 7,
+  "order": 3,
   "run": "hbf_link_dev_asap7_1000_RX_W168_cg_d19",
   "block": "hbf_link_dev",
   "part": "base die, channel",
@@ -518,7 +233,13 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 27.8,
+   "left": "none, its global routing has run",
+   "short": "yes, routed (28 % of the tracks)",
+   "text": ""
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 4703,
    "over_100_ps": 674,
@@ -564,10 +285,116 @@
   "class_means": "likely to pass as it is",
   "chance_percent": 75,
   "chance_counts": "as it is",
-  "why": "64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge, no place without room. It is late in this list for its cost only: the check of the voltage drop needs about 9.5 GB."
+  "why": "Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine.",
+  "next": [
+   "unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19",
+   "job hbf_link_dev_asap7_1000_RX_W168_cg_d19 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "go hbf_link_dev_asap7_1000_RX_W168_cg_d19",
+   "python3 flow/lay.py check hbf_link_dev_asap7_1000_RX_W168_cg_d19 --mem 6600; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.check      # alone on the machine",
+   "python3 flow/lay.py read hbf_link_dev_asap7_1000_RX_W168_cg_d19; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.read"
+  ]
  },
  {
-  "order": 8,
+  "order": 4,
+  "run": "npu_link_host_asap7_1000_cg",
+  "block": "npu_link_host",
+  "part": "NPU, channel",
+  "stage": "clock tree",
+  "cells": 71237,
+  "memories": 0,
+  "blocks_inside": null,
+  "die_um2": 88743,
+  "utilisation_percent": 12,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1073,
+   "estimate_after_routing_mhz": 1056,
+   "own_setup_ps": -4.9,
+   "paths_that_miss": 2
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 68.3,
+   "pins_ps": 66.9,
+   "own_budgets_ps": 3.9,
+   "hold_ps": {
+    "TT": 30.0,
+    "SS": 40.4,
+    "FF": 14.6
+   },
+   "slow_edges": 282,
+   "worst_edge_percent": -63.0,
+   "clock_tree_ps": [
+    362.73,
+    469.87
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 18.02,
+   "upright_percent": 13.5,
+   "sideways_percent": 23.0,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 1483,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 18 % of the tracks",
+   "text": "There is room for the wires (18 % of the tracks, none left over after one round)."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 4479,
+   "over_100_ps": 4214,
+   "over_320_ps": 720,
+   "worst_ps": 758,
+   "after_host_ports": {
+    "over_100_ps": 2619,
+    "over_320_ps": 57,
+    "worst_ps": 432
+   }
+  },
+  "lacks": "routing, checks",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "npu_link_host_asap7_1000_cg.tar.xz",
+   "mb": 6.3,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1740,
+    "detailed_routing": 2080,
+    "final_report_with_voltage_drop": 5195,
+    "limit_of_the_job": 3300,
+    "check_limit_of_the_queue": 4030,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 41,
+    "all_steps_and_checks_this_machine": 80,
+    "all_steps_and_checks_other_machine": 104
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "npu_flash_end"
+  ],
+  "needs_first": [],
+  "class": "B",
+  "class_means": "can be routed as it is, result open",
+  "chance_percent": 70,
+  "chance_counts": "as it is",
+  "why": "68 ps in hand inside, 67 at the pins (adp_on to clock gates), but 282 slow edges, the worst 63 % over the limit, on wires of up to 640 um. There is room for the wires (18 % of the tracks, none left over after one round).",
+  "next": [
+   "unpack npu_link_host_asap7_1000_cg",
+   "job npu_link_host_asap7_1000_cg PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "go npu_link_host_asap7_1000_cg",
+   "python3 flow/lay.py check npu_link_host_asap7_1000_cg --mem 3800; go npu_link_host_asap7_1000_cg.check"
+  ]
+ },
+ {
+  "order": 5,
   "run": "attn_spine_asap7_1000_cg",
   "block": "attn_spine",
   "part": "NPU, attention tile",
@@ -645,80 +472,107 @@
   "class_means": "likely to pass as it is",
   "chance_percent": 85,
   "chance_counts": "as it is",
-  "why": "Wires and a few registers, four processor minutes of routing. An older version was routed without a violation."
+  "why": "Wires and a few registers, four processor minutes of routing. An older version was routed without a violation.",
+  "next": [
+   "unpack attn_spine_asap7_1000_cg",
+   "go attn_spine_asap7_1000_cg",
+   "python3 flow/lay.py check attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.check",
+   "python3 flow/lay.py read attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.read"
+  ]
  },
  {
-  "order": 9,
-  "run": "npu_link_host_asap7_1000_cg",
-  "block": "npu_link_host",
-  "part": "NPU, channel",
+  "order": 6,
+  "run": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
+  "block": "ucie_adapter_wrap",
+  "part": "base die, channel",
   "stage": "clock tree",
-  "cells": 71237,
-  "memories": 0,
+  "cells": 60426,
+  "memories": 16,
   "blocks_inside": null,
-  "die_um2": 88743,
-  "utilisation_percent": 12,
+  "die_um2": 37623,
+  "utilisation_percent": 49,
   "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1073,
-   "estimate_after_routing_mhz": 1056,
-   "own_setup_ps": -4.9,
-   "paths_that_miss": 2
+   "aim_ps": 950,
+   "at_this_stage_mhz": 1084,
+   "estimate_after_routing_mhz": 1066,
+   "own_setup_ps": 12.7,
+   "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
-   "inside_ps": 68.3,
-   "pins_ps": 66.9,
-   "own_budgets_ps": 3.9,
+   "inside_ps": 77.2,
+   "pins_ps": 342.8,
+   "own_budgets_ps": 18.5,
    "hold_ps": {
-    "TT": 30.0,
-    "SS": 40.4,
-    "FF": 14.6
+    "TT": 30.3,
+    "SS": 47.3,
+    "FF": 13.0
    },
-   "slow_edges": 282,
-   "worst_edge_percent": -63.0,
+   "slow_edges": 44,
+   "worst_edge_percent": -23.0,
    "clock_tree_ps": [
-    362.73,
-    469.87
+    302.73,
+    425.58
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "probably",
+   "tracks_used_percent": 34.43,
+   "upright_percent": 36.4,
+   "sideways_percent": 32.2,
+   "wires_left_after_first_round": 15406,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 986,
+   "where": "in the channels beside the memories, sideways",
+   "places_after_rounds": {
+    "2": 7881,
+    "4": 728,
+    "6": 349,
+    "8": 229,
+    "10": 130,
+    "12": 44,
+    "14": 17
+   },
+   "short": "very probably: 17 places after 14 rounds, still falling, 34 %",
+   "text": "Room for the wires is short and very probably enough: 7,881 places without a track after 2 rounds of the global router, 17 after 14, still falling, in the channels beside the memories, sideways. The flow does 30 rounds and stops with an error when one is left; that shows before the costly part, the detailed routing."
+  },
   "slow_outputs_with_30_fF": {
-   "outputs": 4479,
-   "over_100_ps": 4214,
-   "over_320_ps": 720,
-   "worst_ps": 758,
+   "outputs": 4476,
+   "over_100_ps": 2201,
+   "over_320_ps": 9,
+   "worst_ps": 499,
    "after_host_ports": {
-    "over_100_ps": 2619,
-    "over_320_ps": 57,
-    "worst_ps": 432
+    "over_100_ps": 0,
+    "over_320_ps": 0,
+    "worst_ps": 79
    }
   },
-  "lacks": "routing, checks",
-  "early_strap_ends": 0,
+  "lacks": "routing, longer supply straps, checks, reading test (its script was repaired after its only run)",
+  "early_strap_ends": 162,
   "database": {
    "in_layout_databases": true,
-   "archive": "npu_link_host_asap7_1000_cg.tar.xz",
-   "mb": 6.3,
+   "archive": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.tar.xz",
+   "mb": 4.9,
    "goes_on_at": "global routing"
   },
   "rest": {
    "memory_mb": {
-    "global_routing": 1740,
-    "detailed_routing": 2080,
-    "final_report_with_voltage_drop": 5195,
-    "limit_of_the_job": 3300,
-    "check_limit_of_the_queue": 4030,
+    "global_routing": 1165,
+    "detailed_routing": 1371,
+    "final_report_with_voltage_drop": 2308,
+    "limit_of_the_job": 2250,
+    "check_limit_of_the_queue": 2626,
     "measured": null
    },
    "processor_min": {
-    "detailed_routing_this_machine": 41,
-    "all_steps_and_checks_this_machine": 80,
-    "all_steps_and_checks_other_machine": 104
+    "detailed_routing_this_machine": 34,
+    "all_steps_and_checks_this_machine": 68,
+    "all_steps_and_checks_other_machine": 88
    },
    "kind": "estimate"
   },
   "waited_for_by": [
+   "hbf_base_die_ch",
    "npu_flash_end"
   ],
   "needs_first": [],
@@ -726,95 +580,17 @@
   "class_means": "can be routed as it is, result open",
   "chance_percent": 70,
   "chance_counts": "as it is",
-  "why": "68 ps in hand inside, 67 at the pins (adp_on to clock gates), but 282 slow edges, the worst 63 % over the limit, on wires of up to 640 um."
+  "why": "77 ps in hand between its registers and 343 at the pins; the 44 slow edges go in the global routing, as in seven finished blocks. Room for the wires is short and very probably enough: 7,881 places without a track after 2 rounds of the global router, 17 after 14, still falling, in the channels beside the memories, sideways. The flow does 30 rounds and stops with an error when one is left; that shows before the costly part, the detailed routing.",
+  "next": [
+   "unpack ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
+   "job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
+   "python3 flow/lay.py ends ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1.check",
+   "bash lay/host/ucie_src.sh build/lay_host/ucie_gates gates; python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --mem 2000; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read"
+  ]
  },
  {
-  "order": 10,
-  "run": "npu_edge_b_asap7_1000_cg",
-  "block": "npu_edge_b",
-  "part": "NPU, channel",
-  "stage": "clock tree",
-  "cells": 51320,
-  "memories": 35,
-  "blocks_inside": {
-   "eng_reduce": 1
-  },
-  "die_um2": 146981,
-  "utilisation_percent": 63,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1064,
-   "estimate_after_routing_mhz": 1047,
-   "own_setup_ps": -516.8,
-   "paths_that_miss": 20
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 83.6,
-   "pins_ps": 40.5,
-   "own_budgets_ps": -459.5,
-   "hold_ps": {
-    "TT": 28.9,
-    "SS": 42.0,
-    "FF": 6.3
-   },
-   "slow_edges": 35,
-   "worst_edge_percent": -118.0,
-   "clock_tree_ps": [
-    372.48,
-    655.36
-   ],
-   "macros_as": "finished macros"
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 6725,
-   "over_100_ps": 2945,
-   "over_320_ps": 1409,
-   "worst_ps": 636,
-   "after_host_ports": {
-    "over_100_ps": 1648,
-    "over_320_ps": 144,
-    "worst_ps": 370
-   }
-  },
-  "lacks": "finished eng_reduce inside, routing, longer supply straps, checks, reading test (never run)",
-  "early_strap_ends": 60,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "npu_edge_b_asap7_1000_cg.tar.xz",
-   "mb": 4.0,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1295,
-    "detailed_routing": 765,
-    "final_report_with_voltage_drop": 3691,
-    "limit_of_the_job": 3450,
-    "check_limit_of_the_queue": 3949,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 32,
-    "all_steps_and_checks_this_machine": 61,
-    "all_steps_and_checks_other_machine": 78
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "npu_strip"
-  ],
-  "needs_first": [
-   "the finished eng_reduce in place of its outline"
-  ],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 70,
-  "chance_counts": "as it is",
-  "why": "84 ps in hand inside with the finished eng_reduce, 40 at the pins. The strip is not served by it: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated). That needs a register at eng_reduce.sv, line 54, or another budget."
- },
- {
-  "order": 11,
+  "order": 7,
   "run": "attn_turn_asap7_1000_cg",
   "block": "attn_turn",
   "part": "NPU, attention tile",
@@ -848,7 +624,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 16.95,
+   "upright_percent": 9.1,
+   "sideways_percent": 25.6,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 406,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 17 % of the tracks",
+   "text": "There is room for the wires (17 % of the tracks, none left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 1493,
    "over_100_ps": 0,
@@ -894,10 +682,16 @@
   "class_means": "needs a repair first",
   "chance_percent": 75,
   "chance_counts": "after the change named in needs_first",
-  "why": "1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from \"set_max_delay 320\". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database)."
+  "why": "1,493 paths miss by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from \"set_max_delay 320\". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database). There is room for the wires (17 % of the tracks, none left over after one round).",
+  "next": [
+   "sed -i \"s/set_max_delay 320/set_max_delay 720/\" flow/attn_turn.sdc",
+   "python3 flow/lay.py again attn_turn_asap7_1000_cg --src .; go attn_turn_asap7_1000_cg      # from the synthesis, 8,000 cells",
+   "python3 flow/lay.py check attn_turn_asap7_1000_cg --mem 1200; go attn_turn_asap7_1000_cg.check",
+   "python3 flow/lay.py read attn_turn_asap7_1000_cg; go attn_turn_asap7_1000_cg.read"
+  ]
  },
  {
-  "order": 12,
+  "order": 8,
   "run": "hbf_die_band_asap7_1000_ODD1_hard",
   "block": "hbf_die_band",
   "part": "base die, die level",
@@ -943,7 +737,7 @@
     "worst_ps": 50
    }
   },
-  "lacks": "stronger output pins, routing, corrected sign-off rule, checks (reading test passed)",
+  "lacks": "stronger output pins, routing, checks (reading test passed)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -971,102 +765,23 @@
    "hbf_base_die"
   ],
   "needs_first": [
-   "three scripts of today inside its archive",
-   "the corrected rule at its pins in flow/signoff.tcl (others are making it)"
+   "four files of today inside its archive"
   ],
   "class": "C",
   "class_means": "needs a repair first",
   "chance_percent": 60,
   "chance_counts": "after the change named in needs_first",
-  "why": "As stored, 4,742 of its 9,093 outputs are too slow for the wire of the neighbour; the repair is in the flow since a01f9f6 (measured by others: worst edge 50 ps instead of 646, 46 ps in hand against its own budgets). The -590 ps of the common rule do not count: its wires carry their own clock."
+  "why": "As stored, 4,742 of its 9,093 outputs are too slow for the wire of the neighbour; the repair is in the flow (measured by others: worst edge 50 ps instead of 646, 46 ps in hand against its own budgets). The -590 ps of the common rule do not count: its wires belong to the reference clock, and own_pins in flow/hbf_die_band.sdc says so since 9073af5. The even band was routed without a violation.",
+  "next": [
+   "unpack hbf_die_band_asap7_1000_ODD1_hard",
+   "cp flow/hbf_die_band.sdc flow/hbf_die_band_grt.tcl flow/host_ports.tcl flow/port_buffers.tcl lay/runs/hbf_die_band_asap7_1000_ODD1_hard/src/flow/",
+   "job hbf_die_band_asap7_1000_ODD1_hard PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "go hbf_die_band_asap7_1000_ODD1_hard",
+   "python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_die_band_asap7_1000_ODD1_hard.check      # the voltage drop needed more than 9 GB with the filler cells, not tried without them; alone on the machine"
+  ]
  },
  {
-  "order": 13,
-  "run": "attn_group_asap7_1000_cg",
-  "block": "attn_group",
-  "part": "NPU, attention tile",
-  "stage": "clock tree",
-  "cells": 73915,
-  "memories": 64,
-  "blocks_inside": {
-   "fp8_row_core": 8
-  },
-  "die_um2": 106873,
-  "utilisation_percent": 86,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1028,
-   "estimate_after_routing_mhz": 1012,
-   "own_setup_ps": -99.8,
-   "paths_that_miss": 116
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 12.9,
-   "pins_ps": 329.8,
-   "own_budgets_ps": -120.2,
-   "hold_ps": {
-    "TT": 29.5,
-    "SS": 44.4,
-    "FF": 0.3
-   },
-   "slow_edges": 13,
-   "worst_edge_percent": -16.0,
-   "clock_tree_ps": [
-    238.3,
-    508.12
-   ],
-   "macros_as": "finished macros"
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 1440,
-   "over_100_ps": 817,
-   "over_320_ps": 292,
-   "worst_ps": 633,
-   "after_host_ports": {
-    "over_100_ps": 817,
-    "over_320_ps": 292,
-    "worst_ps": 633
-   }
-  },
-  "lacks": "finished fp8_row_core inside, routing, longer supply straps, checks, reading test (never run)",
-  "early_strap_ends": 4,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "attn_group_asap7_1000_cg.tar.xz",
-   "mb": 5.3,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1292,
-    "detailed_routing": 892,
-    "final_report_with_voltage_drop": 2239,
-    "limit_of_the_job": 3450,
-    "check_limit_of_the_queue": 3818,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 43,
-    "all_steps_and_checks_this_machine": 84,
-    "all_steps_and_checks_other_machine": 108
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "attn_tile"
-  ],
-  "needs_first": [
-   "the finished fp8_row_core in place of its outline (the outline in the repository has no Liberty file)"
-  ],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 35,
-  "chance_counts": "as it is",
-  "why": "Only 13 ps in hand inside with the finished rows (u_row/m_we to a memory), and FF hold at 0.3 ps. 292 of 1,440 outputs are too slow for 30 fF, and in the tile the blocks touch. If a repair is needed anyway, do both in one new layout."
- },
- {
-  "order": 14,
+  "order": 9,
   "run": "router_unit_asap7_1000_cg",
   "block": "router_unit",
   "part": "NPU, helper",
@@ -1096,9 +811,9 @@
   },
   "rest": {
    "memory_mb": {
-    "global_routing": 1101,
-    "detailed_routing": 1566,
-    "final_report_with_voltage_drop": 2669,
+    "global_routing": 1098,
+    "detailed_routing": 1560,
+    "final_report_with_voltage_drop": 2648,
     "limit_of_the_job": 3300,
     "check_limit_of_the_queue": 2295,
     "measured": null
@@ -1118,10 +833,16 @@
   "class_means": "can be routed as it is, result open",
   "chance_percent": 60,
   "chance_counts": "as it is",
-  "why": "64 ps in hand in the report of the flow; its pins could not be asked without the database."
+  "why": "64 ps in hand in the report of the flow; its pins and the room for its wires could not be asked without the database.",
+  "next": [
+   "python3 flow/lay.py again router_unit_asap7_1000_cg --src .; go router_unit_asap7_1000_cg      # without the database: from the synthesis",
+   "bash flow/room.sh router_unit_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "python3 flow/lay.py check router_unit_asap7_1000_cg --mem 2000; go router_unit_asap7_1000_cg.check",
+   "python3 flow/lay.py read router_unit_asap7_1000_cg; go router_unit_asap7_1000_cg.read"
+  ]
  },
  {
-  "order": 15,
+  "order": 10,
   "run": "hbm_ctrl_ram_asap7_1000_cg",
   "block": "hbm_ctrl_ram",
   "part": "NPU, helper",
@@ -1151,9 +872,9 @@
   },
   "rest": {
    "memory_mb": {
-    "global_routing": 2683,
-    "detailed_routing": 3489,
-    "final_report_with_voltage_drop": 7200,
+    "global_routing": 2913,
+    "detailed_routing": 3925,
+    "final_report_with_voltage_drop": 8629,
     "limit_of_the_job": 3600,
     "check_limit_of_the_queue": 5668,
     "measured": null
@@ -1171,100 +892,23 @@
   ],
   "class": "B",
   "class_means": "can be routed as it is, result open",
-  "chance_percent": 55,
+  "chance_percent": 50,
   "chance_counts": "as it is",
-  "why": "60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins could not be asked without the database."
+  "why": "60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins and the room for its wires could not be asked without the database. Blocks with that many memories are the ones that ran out of room.",
+  "next": [
+   "python3 flow/lay.py again hbm_ctrl_ram_asap7_1000_cg --src .; go hbm_ctrl_ram_asap7_1000_cg      # without the database: from the synthesis",
+   "bash flow/room.sh hbm_ctrl_ram_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "python3 flow/lay.py check hbm_ctrl_ram_asap7_1000_cg --mem 6000; go hbm_ctrl_ram_asap7_1000_cg.check",
+   "python3 flow/lay.py read hbm_ctrl_ram_asap7_1000_cg; go hbm_ctrl_ram_asap7_1000_cg.read"
+  ]
  },
  {
-  "order": 16,
-  "run": "attn_head_asap7_1000_cg",
-  "block": "attn_head",
-  "part": "NPU, attention tile",
-  "stage": "clock tree",
-  "cells": 78933,
-  "memories": 67,
-  "blocks_inside": null,
-  "die_um2": 49885,
-  "utilisation_percent": 58,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1056,
-   "estimate_after_routing_mhz": 1039,
-   "own_setup_ps": 53.3,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 53.3,
-   "pins_ps": 204.6,
-   "own_budgets_ps": 53.3,
-   "hold_ps": {
-    "TT": 30.0,
-    "SS": 43.1,
-    "FF": 15.8
-   },
-   "slow_edges": 0,
-   "worst_edge_percent": 0.0,
-   "clock_tree_ps": [
-    247.44,
-    348.86
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 1459,
-   "over_100_ps": 1352,
-   "over_320_ps": 275,
-   "worst_ps": 684,
-   "after_host_ports": {
-    "over_100_ps": 1048,
-    "over_320_ps": 10,
-    "worst_ps": 324
-   }
-  },
-  "lacks": "decision on NR=16, routing, checks",
-  "early_strap_ends": 0,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "attn_head_asap7_1000_cg.tar.xz",
-   "mb": 6.1,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1400,
-    "detailed_routing": 1718,
-    "final_report_with_voltage_drop": 2593,
-    "limit_of_the_job": 3450,
-    "check_limit_of_the_queue": 4290,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 43,
-    "all_steps_and_checks_this_machine": 87,
-    "all_steps_and_checks_other_machine": 113
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "attn_tile"
-  ],
-  "needs_first": [
-   "the decision on eight result exits (NR=16): with them it is laid out anew"
-  ],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 70,
-  "chance_counts": "as it is",
-  "why": "53 ps in hand inside, 205 at the pins, no slow edge. 275 of 1,459 outputs are too slow for 30 fF, and in the tile the blocks touch; flow/host_ports.tcl brings that to 10."
- },
- {
-  "order": 17,
+  "order": 11,
   "run": "norm_rope_unit_asap7_1000_cg",
   "block": "norm_rope_unit",
   "part": "NPU, helper",
-  "stage": "clock tree",
-  "cells": 92791,
+  "stage": "accepted",
+  "cells": 92878,
   "memories": 5,
   "blocks_inside": null,
   "die_um2": 67991,
@@ -1293,7 +937,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 11.26,
+   "upright_percent": 10.8,
+   "sideways_percent": 11.9,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 457,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 11 % of the tracks",
+   "text": "There is room for the wires (11 % of the tracks, none left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 158,
    "over_100_ps": 157,
@@ -1305,7 +961,7 @@
     "worst_ps": 316
    }
   },
-  "lacks": "routing, checks",
+  "lacks": "nothing: accepted at 10:46 UTC (29a75d0). Its line in flow/plan/judged.md is missing",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -1331,14 +987,19 @@
   },
   "waited_for_by": [],
   "needs_first": [],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 30,
-  "chance_counts": "as it is",
-  "why": "8 ps in hand inside (u_core.q7 to s8); the finished runs lost 13 in the middle. More likely no than yes, and nobody waits for it."
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The third forecast that could be tested: 8 ps in hand before the routing, chance 30 %, 'more likely no than yes'; it came out with 2.6 ps in hand, 1,003 MHz typical and 658 slow, no routing violation, one slow edge 4 % over the limit. flow/plan/judged.md has no line for it, for the same reason as for attn_head: its archive lacks the file state.",
+  "next": [
+   "unpack norm_rope_unit_asap7_1000_cg",
+   "go norm_rope_unit_asap7_1000_cg",
+   "python3 flow/lay.py check norm_rope_unit_asap7_1000_cg; go norm_rope_unit_asap7_1000_cg.check"
+  ]
  },
  {
-  "order": 18,
+  "order": 12,
   "run": "weight_stage_ctl_asap7_900_cg_hard",
   "block": "weight_stage_ctl",
   "part": "NPU, channel",
@@ -1372,7 +1033,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 41.54,
+   "upright_percent": 37.8,
+   "sideways_percent": 45.7,
+   "wires_left_after_first_round": 10,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 681,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 42 % of the tracks",
+   "text": "There is room for the wires (42 % of the tracks, 10 left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 148,
    "over_100_ps": 75,
@@ -1384,7 +1057,7 @@
     "worst_ps": 119
    }
   },
-  "lacks": "time at three groups of pins, a new layout, checks, reading test (the compiler ran out of memory)",
+  "lacks": "time at two groups of pins, a new layout, checks, reading test (the compiler ran out of memory)",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -1412,16 +1085,555 @@
    "npu_mid_core"
   ],
   "needs_first": [
-   "less time at pt_ready, pt_valid and tk_slot"
+   "more time for the neighbour at pt_ready and pt_valid"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": 60,
+  "chance_counts": "after the change named in needs_first",
+  "why": "101 ps in hand inside, -9 at the pins (tk_slot[2]). It leaves its neighbour too little: pt_ready comes 391 ps after the clock pin, pt_valid must stand 275 ps before the tick, so 334 ps are left between them and npu_mid_core needs 380. The flow does not see it, because the job says IO_LATENCY=130 and the tree is 259 ps deep. The two lines below are a proposal, not tried. There is room for the wires (42 % of the tracks, 10 left over after one round).",
+  "next": [
+   "printf 'set_output_delay [expr {0.92 * $clk_period}] -clock io [get_ports pt_ready]\\nset_input_delay [expr {0.49 * $clk_period}] -clock io [get_ports pt_valid]\\n' >> flow/weight_stage_ctl.sdc",
+   "job weight_stage_ctl_asap7_900_cg_hard IO_LATENCY=260",
+   "python3 flow/lay.py again weight_stage_ctl_asap7_900_cg_hard --src .; go weight_stage_ctl_asap7_900_cg_hard",
+   "python3 flow/lay.py check weight_stage_ctl_asap7_900_cg_hard; go weight_stage_ctl_asap7_900_cg_hard.check",
+   "python3 flow/lay.py read weight_stage_ctl_asap7_900_cg_hard --mem 4000; go weight_stage_ctl_asap7_900_cg_hard.read"
+  ]
+ },
+ {
+  "order": 13,
+  "run": "npu_act_seg_asap7_1000_cg",
+  "block": "npu_act_seg",
+  "part": "NPU, channel",
+  "stage": "clock tree",
+  "cells": 66317,
+  "memories": 32,
+  "blocks_inside": null,
+  "die_um2": 181040,
+  "utilisation_percent": 88,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1640,
+   "estimate_after_routing_mhz": 1614,
+   "own_setup_ps": 19.5,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 390.4,
+   "pins_ps": 137.1,
+   "own_budgets_ps": 13.4,
+   "hold_ps": {
+    "TT": 32.7,
+    "SS": 96.5,
+    "FF": 11.3
+   },
+   "slow_edges": 17,
+   "worst_edge_percent": -111.0,
+   "clock_tree_ps": [
+    322.45,
+    542.62
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "no",
+   "tracks_used_percent": 71.15,
+   "upright_percent": 104.5,
+   "sideways_percent": 22.7,
+   "wires_left_after_first_round": null,
+   "wires_left_after_5_rounds": 683513,
+   "wire_mm": 4737,
+   "where": "nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free",
+   "places_after_rounds": null,
+   "short": "no: 683,513 wires left after 5 rounds, upright layers 104 % full",
+   "text": "No room for the wires: after five rounds 683,513 are left over in more than 10,000 places, nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free. The upright layers would have to be 104 % full; no finished block passed 47 %."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 5493,
+   "over_100_ps": 5102,
+   "over_320_ps": 3754,
+   "worst_ps": 592,
+   "after_host_ports": null
+  },
+  "lacks": "room: about 5,300 wires cross every height of it, tracks for 5,000 are there",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "npu_act_seg_asap7_1000_cg.tar.xz",
+   "mb": 4.6,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1259,
+    "detailed_routing": null,
+    "final_report_with_voltage_drop": 2519,
+    "limit_of_the_job": 3300,
+    "check_limit_of_the_queue": 4724,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 44,
+    "all_steps_and_checks_this_machine": 81,
+    "all_steps_and_checks_other_machine": 103
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "npu_strip"
+  ],
+  "needs_first": [
+   "room for the wires that only pass through"
+  ],
+  "class": "D",
+  "class_means": "cannot be routed as it is",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The clock is no problem (390 ps in hand inside, 137 at the pins). No room for the wires: after five rounds 683,513 are left over in more than 10,000 places, nearly everywhere, upright: 4,917 wires only pass through (weights and buses), and 32 memories cover 83 % of it and leave M5 to M7 free. The upright layers would have to be 104 % full; no finished block passed 47 %.",
+  "next": [
+   "make it wider or lead part of the 4,917 through-wires past it: rtl/npu/npu_act_seg.sv, flow/npu_act_seg_pins.tcl, flow/npu_act_seg.mk, and the strip with them (lay/npu/joints.py)",
+   "python3 flow/lay.py again npu_act_seg_asap7_1000_cg --src .; go npu_act_seg_asap7_1000_cg",
+   "bash flow/room.sh npu_act_seg_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing"
+  ]
+ },
+ {
+  "order": 14,
+  "run": "npu_edge_a_asap7_1000_cg",
+  "block": "npu_edge_a",
+  "part": "NPU, channel",
+  "stage": "clock tree",
+  "cells": 43526,
+  "memories": 31,
+  "blocks_inside": null,
+  "die_um2": 89853,
+  "utilisation_percent": 25,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1479,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": -117.8,
+   "paths_that_miss": 14
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 323.7,
+   "pins_ps": 195.0,
+   "own_budgets_ps": -105.0,
+   "hold_ps": {
+    "TT": 32.0,
+    "SS": 83.7,
+    "FF": 17.0
+   },
+   "slow_edges": 0,
+   "worst_edge_percent": 0.0,
+   "clock_tree_ps": [
+    273.93,
+    415.43
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "probably not",
+   "tracks_used_percent": 26.2,
+   "upright_percent": 24.0,
+   "sideways_percent": 28.7,
+   "wires_left_after_first_round": 199365,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 1806,
+   "where": "all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires",
+   "places_after_rounds": {
+    "2": 10895,
+    "4": 11702,
+    "6": 8223
+   },
+   "wires_too_many_after_rounds": {
+    "2": 47020,
+    "4": 31483,
+    "6": 20078
+   },
+   "short": "probably not: 8,223 places after 6 rounds, falling slowly, 26 %",
+   "text": "Probably no room for the wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 8754,
+   "over_100_ps": 3150,
+   "over_320_ps": 840,
+   "worst_ps": 635,
+   "after_host_ports": {
+    "over_100_ps": 1155,
+    "over_320_ps": 346,
+    "worst_ps": 448
+   }
+  },
+  "lacks": "probably room between its memories, then routing, checks",
+  "early_strap_ends": 8,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "npu_edge_a_asap7_1000_cg.tar.xz",
+   "mb": 3.6,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1278,
+    "detailed_routing": 1254,
+    "final_report_with_voltage_drop": 4077,
+    "limit_of_the_job": 3300,
+    "check_limit_of_the_queue": 2837,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 26,
+    "all_steps_and_checks_this_machine": 52,
+    "all_steps_and_checks_other_machine": 66
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "npu_strip"
+  ],
+  "needs_first": [
+   "the answer of all 30 rounds; if places are left, the sideways buses led through its lower half"
   ],
   "class": "C",
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": ""
+  "why": "The clock is no problem (324 ps in hand inside, 195 at the pins; the stored -118 ps are its own budget for 14 bits of r_side, a remark for the strip). Probably no room for the wires: places without a track by round of the global router more than 10,000 up to round 4, 8,223 after 6 (47,020, 31,483, 20,078 wires too many in the places listed), all in the upper half (y 70 to 140), sideways: the buses i_data, w_data, y_data and f_d between the memories; none in the half below, which was planned for the 2,048 sideways wires. That still falls, but hbf_link_dev, which found room, had 125 after 5 rounds, and ucie_adapter_wrap 349 after 6. Not tried further.",
+  "next": [
+   "unpack npu_edge_a_asap7_1000_cg",
+   "bash flow/room.sh npu_edge_a_asap7_1000_cg 30      # decides; about 40 processor minutes. If 0 is left, go on as with the first ones and with \"ends\" (8 straps); if not:",
+   "repeaters of the 2,048 sideways wires into the half below y 70 before the routing (flow/npu_edge_a_pre_cts.tcl is the place; flow/npu_edge_a_place.txt planned it so)",
+   "python3 flow/lay.py again npu_edge_a_asap7_1000_cg --src .; go npu_edge_a_asap7_1000_cg"
+  ]
  },
  {
-  "order": 19,
+  "order": 15,
+  "run": "npu_hbm_end_asap7_1000_cg",
+  "block": "npu_hbm_end",
+  "part": "NPU, channel",
+  "stage": "clock tree",
+  "cells": 26389,
+  "memories": 24,
+  "blocks_inside": null,
+  "die_um2": 15788,
+  "utilisation_percent": 43,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1426,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 111.4,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 298.9,
+   "pins_ps": 317.7,
+   "own_budgets_ps": 106.8,
+   "hold_ps": {
+    "TT": 37.5,
+    "SS": 77.6,
+    "FF": 26.5
+   },
+   "slow_edges": 0,
+   "worst_edge_percent": 0.0,
+   "clock_tree_ps": [
+    182.16,
+    264.56
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "no",
+   "tracks_used_percent": 47.67,
+   "upright_percent": 55.8,
+   "sideways_percent": 38.6,
+   "wires_left_after_first_round": 14201,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 565,
+   "where": "at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge",
+   "places_after_rounds": {
+    "2": 3486,
+    "4": 2455,
+    "6": 2441,
+    "8": 2460,
+    "10": 2639,
+    "end": 2617
+   },
+   "short": "no: 2,617 places after 10 rounds, 48 %",
+   "text": "No room for the wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10)."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 5110,
+   "over_100_ps": 2746,
+   "over_320_ps": 849,
+   "worst_ps": 677,
+   "after_host_ports": {
+    "over_100_ps": 1935,
+    "over_320_ps": 19,
+    "worst_ps": 911
+   }
+  },
+  "lacks": "room between its memories, then routing, checks. npu_act_seg in its \"after\" is only an order, no part of it",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "npu_hbm_end_asap7_1000_cg.tar.xz",
+   "mb": 2.1,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 630,
+    "detailed_routing": 802,
+    "final_report_with_voltage_drop": 1140,
+    "limit_of_the_job": 2400,
+    "check_limit_of_the_queue": 1500,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 15,
+    "all_steps_and_checks_this_machine": 31,
+    "all_steps_and_checks_other_machine": 40
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "npu_strip"
+  ],
+  "needs_first": [
+   "the four memories u_pd nearer to their pins, or more height"
+  ],
+  "class": "D",
+  "class_means": "cannot be routed as it is",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The clock is no problem (299 ps in hand inside, 318 at the pins, no slow edge). No room for the wires: places without a track by round of the global router 3,486 after 2, 2,455 after 4, 2,441 after 6, 2,460 after 8, 2,639 after 10, at x 80 to 135 below y 45, sideways, between the four memories u_pd and the row above: pd_data, hw_data and pw_data on their way to the right edge. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10).",
+  "next": [
+   "flow/npu_hbm_end_place.txt: u_pd stands at x 39 to 116, its pins pd_* and pw_* lie on the right edge at x 244; change places with u_so and u_rq, or raise CORE_H in flow/npu_hbm_end.mk",
+   "python3 flow/lay.py again npu_hbm_end_asap7_1000_cg --src .; go npu_hbm_end_asap7_1000_cg",
+   "bash flow/room.sh npu_hbm_end_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing"
+  ]
+ },
+ {
+  "order": 16,
+  "run": "npu_edge_b_asap7_1000_cg",
+  "block": "npu_edge_b",
+  "part": "NPU, channel",
+  "stage": "clock tree",
+  "cells": 51320,
+  "memories": 35,
+  "blocks_inside": {
+   "eng_reduce": 1
+  },
+  "die_um2": 146981,
+  "utilisation_percent": 63,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1064,
+   "estimate_after_routing_mhz": 1047,
+   "own_setup_ps": -516.8,
+   "paths_that_miss": 20
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 83.6,
+   "pins_ps": 40.5,
+   "own_budgets_ps": -459.5,
+   "hold_ps": {
+    "TT": 28.9,
+    "SS": 42.0,
+    "FF": 6.3
+   },
+   "slow_edges": 35,
+   "worst_edge_percent": -118.0,
+   "clock_tree_ps": [
+    372.48,
+    655.36
+   ],
+   "macros_as": "finished macros"
+  },
+  "room_for_wires": {
+   "verdict": "no",
+   "tracks_used_percent": 32.79,
+   "upright_percent": 37.0,
+   "sideways_percent": 27.5,
+   "wires_left_after_first_round": 103680,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 2450,
+   "where": "at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d",
+   "places_after_rounds": {
+    "2": 10732,
+    "4": 12194,
+    "6": 11826
+   },
+   "wires_too_many_after_rounds": {
+    "2": 20604,
+    "4": 21858,
+    "6": 18689
+   },
+   "short": "no: more than 10,000 places after 6 rounds, 33 %",
+   "text": "No room for the wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10)."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 6725,
+   "over_100_ps": 2945,
+   "over_320_ps": 1409,
+   "worst_ps": 636,
+   "after_host_ports": {
+    "over_100_ps": 1648,
+    "over_320_ps": 144,
+    "worst_ps": 370
+   }
+  },
+  "lacks": "room at the lower edge, finished eng_reduce inside, then routing, checks, reading test (never run)",
+  "early_strap_ends": 60,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "npu_edge_b_asap7_1000_cg.tar.xz",
+   "mb": 4.0,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1295,
+    "detailed_routing": 765,
+    "final_report_with_voltage_drop": 3691,
+    "limit_of_the_job": 3450,
+    "check_limit_of_the_queue": 3949,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 32,
+    "all_steps_and_checks_this_machine": 61,
+    "all_steps_and_checks_other_machine": 78
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "npu_strip"
+  ],
+  "needs_first": [
+   "room for the sideways buses",
+   "the finished eng_reduce in place of its outline",
+   "a register or another budget for pr_addr"
+  ],
+  "class": "D",
+  "class_means": "cannot be routed as it is",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "84 ps in hand inside with the finished eng_reduce, 40 at the pins. No room for the wires: places without a track by round of the global router more than 10,000 up to round 6 (20,604, 21,858, 18,689 wires too many in the places listed), at the lower edge from x 160 to 360 and beside eng_reduce, sideways: b_d, the four quarter stores, hd_d and hw_d. The flow stops with an error when one is left (hbf_link_dev, which found room, had 125 after 5 and 1 after 10). The strip is not served by it either: pr_addr leaves about 760 ps after the tick, npu_mid_core expects it after 320 (calculated); that needs a register at eng_reduce.sv, line 54, or another budget. One new layout for all three.",
+  "next": [
+   "places or height first (flow/npu_edge_b_place.txt, flow/npu_edge_b.mk), and pr_addr",
+   "python3 flow/lay.py again npu_edge_b_asap7_1000_cg --src .; macro npu_edge_b_asap7_1000_cg eng_reduce_asap7_900_cg_hard; go npu_edge_b_asap7_1000_cg",
+   "bash flow/room.sh npu_edge_b_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "python3 flow/lay.py read npu_edge_b_asap7_1000_cg; go npu_edge_b_asap7_1000_cg.read"
+  ]
+ },
+ {
+  "order": 17,
+  "run": "npu_mid_core_asap7_1000_cg",
+  "block": "npu_mid_core",
+  "part": "NPU, channel",
+  "stage": "clock tree",
+  "cells": 74023,
+  "memories": 0,
+  "blocks_inside": {
+   "swiglu_lane": 4,
+   "weight_stage_ctl": 1
+  },
+  "die_um2": 86525,
+  "utilisation_percent": 61,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 967,
+   "estimate_after_routing_mhz": 951,
+   "own_setup_ps": -143.7,
+   "paths_that_miss": 342
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": -34.7,
+   "pins_ps": -11.5,
+   "own_budgets_ps": -143.7,
+   "hold_ps": {
+    "TT": 29.8,
+    "SS": 40.1,
+    "FF": 12.9
+   },
+   "slow_edges": 288,
+   "worst_edge_percent": -57.0,
+   "clock_tree_ps": [
+    420.28,
+    712.15
+   ],
+   "macros_as": "finished macros"
+  },
+  "room_for_wires": {
+   "verdict": "open",
+   "tracks_used_percent": 48.0,
+   "upright_percent": 39.9,
+   "sideways_percent": 57.7,
+   "wires_left_after_first_round": 137248,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 2233,
+   "where": "in the upper right half, sideways: r_data, y_data of the gathering and by_i",
+   "places_after_rounds": null,
+   "short": "open: 137,248 wires left after one round, 48 %",
+   "text": "Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 4082,
+   "over_100_ps": 3979,
+   "over_320_ps": 3196,
+   "worst_ps": 859,
+   "after_host_ports": {
+    "over_100_ps": 3939,
+    "over_320_ps": 3156,
+    "worst_ps": 859
+   }
+  },
+  "lacks": "set-up at r_side, perhaps room, finished parts inside, then routing, checks, reading test (never run)",
+  "early_strap_ends": 132,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "npu_mid_core_asap7_1000_cg.tar.xz",
+   "mb": 6.3,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1452,
+    "detailed_routing": 1122,
+    "final_report_with_voltage_drop": 3226,
+    "limit_of_the_job": 3450,
+    "check_limit_of_the_queue": 4076,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 44,
+    "all_steps_and_checks_this_machine": 85,
+    "all_steps_and_checks_other_machine": 109
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "npu_strip"
+  ],
+  "needs_first": [
+   "weight_stage_ctl with more time at pt_*",
+   "the finished swiglu_lane in place of its outline"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "-35 ps inside and -12 at the pins with the finished swiglu_lane (949 MHz in the stored estimate), until weight_stage_ctl gives it more time. Whether the wires find room is open: 137,248 are left over after one round of the global router, in the upper right half, sideways: r_data, y_data of the gathering and by_i; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here.",
+  "next": [
+   "after weight_stage_ctl:",
+   "python3 flow/lay.py again npu_mid_core_asap7_1000_cg --src .; macro npu_mid_core_asap7_1000_cg weight_stage_ctl_asap7_900_cg_hard; macro npu_mid_core_asap7_1000_cg swiglu_lane_asap7_900_cg_hard; go npu_mid_core_asap7_1000_cg",
+   "bash flow/room.sh npu_mid_core_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "python3 flow/lay.py read npu_mid_core_asap7_1000_cg; go npu_mid_core_asap7_1000_cg.read"
+  ]
+ },
+ {
+  "order": 18,
   "run": "npu_rd_lane_asap7_1000_cg",
   "block": "npu_rd_lane",
   "part": "NPU, channel",
@@ -1455,7 +1667,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "open",
+   "tracks_used_percent": 21.48,
+   "upright_percent": 27.4,
+   "sideways_percent": 12.9,
+   "wires_left_after_first_round": 3647,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 1288,
+   "where": "in the upper right corner (y 700 to 890), upright: the bus brd",
+   "places_after_rounds": null,
+   "short": "open: 3,647 wires left after one round, 21 %",
+   "text": "Whether the wires find room is open: 3,647 are left over after one round of the global router, in the upper right corner (y 700 to 890), upright: the bus brd; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 769,
    "over_100_ps": 495,
@@ -1501,10 +1725,485 @@
   "class_means": "needs a repair first",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "-92 ps inside, -176 at the pins, FF hold -43. It is the clock tree, not the logic: the ticks lie 848 to 1,287 ps behind the pin at the lower edge of a block 1,021 um high; the worst path needs 839 ps and loses 253 to the ticks. With even ticks it would have 161 in hand (calculated)."
+  "why": "-92 ps inside, -176 at the pins, FF hold -43. It is the clock tree, not the logic: the ticks lie 848 to 1,287 ps behind the pin at the lower edge of a block 1,021 um high; the worst path needs 839 ps and loses 253 to the ticks. With even ticks it would have 161 in hand (calculated). Whether the wires find room is open: 3,647 are left over after one round of the global router, in the upper right corner (y 700 to 890), upright: the bus brd; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here.",
+  "next": [
+   "a clock plan for flow/npu_rd_lane.mk after the pattern of flow/npu_flash_end_clock.tcl (flow/clock_plan.tcl)",
+   "python3 flow/lay.py again npu_rd_lane_asap7_1000_cg --src .; go npu_rd_lane_asap7_1000_cg",
+   "bash flow/room.sh npu_rd_lane_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
+   "its new depth into flow/npu_flash_end_depths.txt"
+  ]
+ },
+ {
+  "order": 19,
+  "run": "hbf_rd_core_asap7_1000_cg_c3",
+  "block": "hbf_rd_core",
+  "part": "base die, channel",
+  "stage": "clock tree",
+  "cells": 157703,
+  "memories": 44,
+  "blocks_inside": {
+   "hbf_ecc_dec": 4,
+   "hbf_rd_dir": 4,
+   "hbf_rd_port": 4
+  },
+  "die_um2": 817861,
+  "utilisation_percent": 94,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1034,
+   "estimate_after_routing_mhz": 1017,
+   "own_setup_ps": 32.5,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 32.5,
+   "pins_ps": 56.9,
+   "own_budgets_ps": 32.5,
+   "hold_ps": {
+    "TT": 21.0,
+    "SS": -2.6,
+    "FF": 15.1
+   },
+   "slow_edges": 7,
+   "worst_edge_percent": -14.0,
+   "clock_tree_ps": [
+    304.61,
+    1101.23
+   ],
+   "macros_as": "finished macros"
+  },
+  "room_for_wires": {
+   "verdict": "open",
+   "tracks_used_percent": 40.74,
+   "upright_percent": 48.0,
+   "sideways_percent": 29.1,
+   "wires_left_after_first_round": 3179919,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 9082,
+   "where": "over its whole height and worst at y 190: the pages (grp, cd), fw_data and the crossbar",
+   "places_after_rounds": null,
+   "short": "open: 3,179,919 wires left after one round, 41 %",
+   "text": "Whether the wires find room is open: 3,179,919 are left over after one round of the global router, over its whole height and worst at y 190: the pages (grp, cd), fw_data and the crossbar; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 2739,
+   "over_100_ps": 552,
+   "over_320_ps": 0,
+   "worst_ps": 186,
+   "after_host_ports": null
+  },
+  "lacks": "probably room, then routing, longer supply straps, checks, reading test (ran out of memory)",
+  "early_strap_ends": 384,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "hbf_rd_core_asap7_1000_cg_c3.tar.xz",
+   "mb": 13.7,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 2700,
+    "detailed_routing": null,
+    "final_report_with_voltage_drop": 5680,
+    "limit_of_the_job": 4500,
+    "check_limit_of_the_queue": 17174,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 101,
+    "all_steps_and_checks_this_machine": 187,
+    "all_steps_and_checks_other_machine": 238
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "hbf_base_die_ch"
+  ],
+  "needs_first": [
+   "an answer whether its wires find room, and probably other places"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "32 ps in hand inside, 57 at the pins; SS hold -3 before the last repair. Whether the wires find room is open: 3,179,919 are left over after one round of the global router, over its whole height and worst at y 190: the pages (grp, cd), fw_data and the crossbar; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here. Its own script (flow/hbf_rd_core_pre_grt.tcl) holds back 95 and 85 %, which leaves still less. Its job names a decoder that is not stored (d1): use the accepted d2.",
+  "next": [
+   "unpack hbf_rd_core_asap7_1000_cg_c3",
+   "ADJ=\"M2=0.60 M3=0.50\" bash flow/room.sh hbf_rd_core_asap7_1000_cg_c3 6      # one round took 6 processor minutes; if the places do not fall:",
+   "other places (flow/hbf_rd_core.mk) and lower shares in flow/hbf_rd_core_pre_grt.tcl",
+   "python3 flow/lay.py again hbf_rd_core_asap7_1000_cg_c3 --src .; macro hbf_rd_core_asap7_1000_cg_c3 <each finished part>; go hbf_rd_core_asap7_1000_cg_c3"
+  ]
  },
  {
   "order": 20,
+  "run": "hbf_dat_asap7_1000_cg_v4",
+  "block": "hbf_dat",
+  "part": "base die, channel",
+  "stage": "clock tree",
+  "cells": 98004,
+  "memories": 11,
+  "blocks_inside": null,
+  "die_um2": 168701,
+  "utilisation_percent": 89,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1100,
+   "estimate_after_routing_mhz": 1082,
+   "own_setup_ps": 48.4,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 90.7,
+   "pins_ps": -1.6,
+   "own_budgets_ps": 48.4,
+   "hold_ps": {
+    "TT": 44.3,
+    "SS": 64.4,
+    "FF": 4.0
+   },
+   "slow_edges": 415,
+   "worst_edge_percent": -377.0,
+   "clock_tree_ps": [
+    589.05,
+    788.79
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "no",
+   "tracks_used_percent": 35.99,
+   "places_after_rounds": {
+    "10": 693,
+    "15": 399,
+    "30": 398
+   },
+   "short": "no: 398 places after 30 rounds, 36 % of the tracks",
+   "text": ""
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 2890,
+   "over_100_ps": 2682,
+   "over_320_ps": 1344,
+   "worst_ps": 1435,
+   "after_host_ports": null
+  },
+  "lacks": "room: 398 places want one or two wires more than there are tracks, 283 of them in the 5.2 um channel between the data memories",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "hbf_dat_asap7_1000_cg_v4.tar.xz",
+   "mb": 8.7,
+   "goes_on_at": "nothing: starts anew"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1669,
+    "detailed_routing": 1191,
+    "final_report_with_voltage_drop": 3053,
+    "limit_of_the_job": 3300,
+    "check_limit_of_the_queue": 4845,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 57,
+    "all_steps_and_checks_this_machine": 111,
+    "all_steps_and_checks_other_machine": 143
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "hbf_base_die_ch"
+  ],
+  "needs_first": [
+   "other pins of its memories or a wider block"
+  ],
+  "class": "D",
+  "class_means": "cannot be routed as it is",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The clock is no problem (91 ps in hand inside; -2 at the pins, ck_th_i to ck_th_o). Its circuit has changed since, too (hbf_way.sv), so it starts from the synthesis anyway.",
+  "next": [
+   "move the pins of the data memories (lay/write/rams, flow/ram_macro.py) or widen the block",
+   "python3 flow/lay.py again hbf_dat_asap7_1000_cg_v4 --src .; go hbf_dat_asap7_1000_cg_v4",
+   "bash flow/room.sh hbf_dat_asap7_1000_cg_v4      # is there room now? Ask when its clock tree stands, before the hours of a routing"
+  ]
+ },
+ {
+  "order": 21,
+  "run": "attn_group_asap7_1000_cg",
+  "block": "attn_group",
+  "part": "NPU, attention tile",
+  "stage": "clock tree",
+  "cells": 73915,
+  "memories": 64,
+  "blocks_inside": {
+   "fp8_row_core": 8
+  },
+  "die_um2": 106873,
+  "utilisation_percent": 86,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1028,
+   "estimate_after_routing_mhz": 1012,
+   "own_setup_ps": -99.8,
+   "paths_that_miss": 116
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 12.9,
+   "pins_ps": 329.8,
+   "own_budgets_ps": -120.2,
+   "hold_ps": {
+    "TT": 29.5,
+    "SS": 44.4,
+    "FF": 0.3
+   },
+   "slow_edges": 13,
+   "worst_edge_percent": -16.0,
+   "clock_tree_ps": [
+    238.3,
+    508.12
+   ],
+   "macros_as": "finished macros"
+  },
+  "room_for_wires": {
+   "verdict": "open",
+   "tracks_used_percent": 57.18,
+   "upright_percent": 67.5,
+   "sideways_percent": 42.8,
+   "wires_left_after_first_round": 528600,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 2154,
+   "where": "in the left 40 %, upright, between the memories and the rows: the wires into the rows and the bus ld_data",
+   "places_after_rounds": null,
+   "short": "open: 528,600 wires left after one round, 57 %",
+   "text": "Whether the wires find room is open: 528,600 are left over after one round of the global router, in the left 40 %, upright, between the memories and the rows: the wires into the rows and the bus ld_data; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 1440,
+   "over_100_ps": 817,
+   "over_320_ps": 292,
+   "worst_ps": 633,
+   "after_host_ports": {
+    "over_100_ps": 817,
+    "over_320_ps": 292,
+    "worst_ps": 633
+   }
+  },
+  "lacks": "finished fp8_row_core inside, stronger outputs, probably room, routing, checks, reading test (never run)",
+  "early_strap_ends": 4,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "attn_group_asap7_1000_cg.tar.xz",
+   "mb": 5.3,
+   "goes_on_at": "global routing"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 1292,
+    "detailed_routing": 892,
+    "final_report_with_voltage_drop": 2239,
+    "limit_of_the_job": 3450,
+    "check_limit_of_the_queue": 3818,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 43,
+    "all_steps_and_checks_this_machine": 84,
+    "all_steps_and_checks_other_machine": 108
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "attn_tile"
+  ],
+  "needs_first": [
+   "the finished fp8_row_core in place of its outline (the outline in the repository has no Liberty file)",
+   "stronger outputs",
+   "probably more width"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "13 ps in hand inside with the finished rows (u_row/m_we to a memory), FF hold at 0.3 ps. Whether the wires find room is open: 528,600 are left over after one round of the global router, in the left 40 %, upright, between the memories and the rows: the wires into the rows and the bus ld_data; hbf_link_dev began with 31,217 and ended at none, more rounds were not tried here. 292 of 1,440 outputs are too slow for 30 fF, and in the tile the blocks touch: do all of it in one new layout.",
+  "next": [
+   "unpack attn_group_asap7_1000_cg",
+   "bash flow/room.sh attn_group_asap7_1000_cg 6      # if the places do not fall: more width at the left of the rows (flow/attn_group.mk, flow/attn_group_place.txt; the tile with it)",
+   "flow/host_ports.tcl for the outputs",
+   "python3 flow/lay.py again attn_group_asap7_1000_cg --src .; macro attn_group_asap7_1000_cg fp8_row_core_asap7_900_cg_hard; go attn_group_asap7_1000_cg",
+   "python3 flow/lay.py read attn_group_asap7_1000_cg; go attn_group_asap7_1000_cg.read"
+  ]
+ },
+ {
+  "order": 22,
+  "run": "hbf_die_band_asap7_1000_ODD0_hard_v2",
+  "block": "hbf_die_band",
+  "part": "base die, die level",
+  "stage": "routed",
+  "cells": 54222,
+  "memories": 0,
+  "blocks_inside": null,
+  "die_um2": 257541,
+  "utilisation_percent": 4,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1134,
+   "estimate_after_routing_mhz": 1127,
+   "own_setup_ps": 117.8,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": null,
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 25.32,
+   "left": "none, its global routing has run",
+   "short": "yes, routed (25 % of the tracks)",
+   "text": ""
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 9093,
+   "over_100_ps": 9056,
+   "over_320_ps": 3191,
+   "worst_ps": 531,
+   "after_host_ports": null
+  },
+  "lacks": "stronger output pins, so a new layout; checks",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz",
+   "mb": 34.3,
+   "goes_on_at": "nothing: starts anew"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 2768,
+    "detailed_routing": 3011,
+    "final_report_with_voltage_drop": 12650,
+    "limit_of_the_job": 4950,
+    "check_limit_of_the_queue": 5971,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 36,
+    "all_steps_and_checks_this_machine": 66,
+    "all_steps_and_checks_other_machine": 84
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "hbf_base_die"
+  ],
+  "needs_first": [
+   "a new layout with today's files"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": 60,
+  "chance_counts": "after the change named in needs_first",
+  "why": "Routed without a violation, but laid out before the load of the neighbour was in its constraints: 3,191 of 9,093 outputs are too slow for that wire, the worst 531 ps (measured by others). The -308 ps of the common rule do not count. After the odd band, which is cheaper and tries the same repair.",
+  "next": [
+   "python3 flow/lay.py again hbf_die_band_asap7_1000_ODD0_hard_v2 --src .",
+   "job hbf_die_band_asap7_1000_ODD0_hard_v2 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "go hbf_die_band_asap7_1000_ODD0_hard_v2",
+   "python3 flow/lay.py check hbf_die_band_asap7_1000_ODD0_hard_v2 --mem 7000; go hbf_die_band_asap7_1000_ODD0_hard_v2.check      # alone on the machine"
+  ]
+ },
+ {
+  "order": 23,
+  "run": "attn_trunk_asap7_1000_cg",
+  "block": "attn_trunk",
+  "part": "NPU, attention tile",
+  "stage": "routed",
+  "cells": 2268,
+  "memories": 0,
+  "blocks_inside": null,
+  "die_um2": 16251,
+  "utilisation_percent": 2,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 2452,
+   "estimate_after_routing_mhz": 2437,
+   "own_setup_ps": -170.1,
+   "paths_that_miss": 53
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 591.6,
+   "pins_ps": -37.1,
+   "own_budgets_ps": -227.1,
+   "hold_ps": {
+    "TT": 56.5,
+    "SS": 85.0,
+    "FF": 38.1
+   },
+   "slow_edges": 0,
+   "worst_edge_percent": 0.0,
+   "clock_tree_ps": [
+    32.29,
+    1106.27
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 4.72,
+   "left": "none, its global routing has run",
+   "short": "yes, routed (5 % of the tracks)",
+   "text": ""
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 342,
+   "over_100_ps": 4,
+   "over_320_ps": 0,
+   "worst_ps": 147,
+   "after_host_ports": null
+  },
+  "lacks": "judgement together with attn_head, three slow edges (25 % over the limit), checks, reading test (never run)",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "attn_trunk_asap7_1000_cg.tar.xz",
+   "mb": 3.9,
+   "goes_on_at": "sign-off"
+  },
+  "rest": {
+   "memory_mb": {
+    "global_routing": 369,
+    "detailed_routing": 749,
+    "final_report_with_voltage_drop": 1044,
+    "limit_of_the_job": 1950,
+    "check_limit_of_the_queue": 1500,
+    "measured": null
+   },
+   "processor_min": {
+    "detailed_routing_this_machine": 1,
+    "all_steps_and_checks_this_machine": 5,
+    "all_steps_and_checks_other_machine": 5
+   },
+   "kind": "estimate"
+  },
+  "waited_for_by": [
+   "attn_tile"
+  ],
+  "needs_first": [
+   "own_pins for g_*_o",
+   "three slow edges repaired"
+  ],
+  "class": "C",
+  "class_means": "needs a repair first",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Routed without a violation. The 53 misses are all at g_*_o: these registers tick up to 964 ps behind the pin, because the clock runs beside the results, while the rule takes the mean of all ticks (498). The same kind of case as the bands: the sign-off knows own_pins since 9073af5, this block does not name them yet.",
+  "next": [
+   "printf 'set own_pins [get_ports {g_*_o*}]\\n' >> flow/attn_trunk.sdc      # then the joint to attn_head has to be checked by itself",
+   "the three slow edges: one stronger buffer each",
+   "python3 flow/lay.py again attn_trunk_asap7_1000_cg --src .; go attn_trunk_asap7_1000_cg",
+   "python3 flow/lay.py check attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.check",
+   "python3 flow/lay.py read attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.read"
+  ]
+ },
+ {
+  "order": 24,
   "run": "pe_group_fp4_asap7_1000_v2",
   "block": "pe_group_fp4",
   "part": "NPU, FP4 tile",
@@ -1544,10 +2243,15 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Its first version was routed and missed 13 ps of FF hold between rows. The new clock tree is built by hand (9 ps spread in a trial with estimated wires)."
+  "why": "Start it the moment its row is accepted. Its first version was routed and missed 13 ps of FF hold between rows. The new clock tree is built by hand (9 ps spread in a trial with estimated wires).",
+  "next": [
+   "python3 flow/lay.py again pe_group_fp4_asap7_1000_v2 --src .; go pe_group_fp4_asap7_1000_v2",
+   "python3 flow/lay.py check pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.check",
+   "python3 flow/lay.py read pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.read"
+  ]
  },
  {
-  "order": 21,
+  "order": 25,
   "run": "mac_tile_fp4_core_asap7_1000_ROWS32XA_W12",
   "block": "mac_tile_fp4_core",
   "part": "NPU, FP4 tile",
@@ -1595,7 +2299,7 @@
     "worst_ps": 392
    }
   },
-  "lacks": "finished groups inside, clock tree on them, routing, longer supply straps, checks, reading test (never run)",
+  "lacks": "finished groups inside, clock tree on them, routing, checks, reading test (never run)",
   "early_strap_ends": 360,
   "database": {
    "in_layout_databases": true,
@@ -1630,318 +2334,12 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip."
- },
- {
-  "order": 22,
-  "run": "npu_mid_core_asap7_1000_cg",
-  "block": "npu_mid_core",
-  "part": "NPU, channel",
-  "stage": "clock tree",
-  "cells": 74023,
-  "memories": 0,
-  "blocks_inside": {
-   "swiglu_lane": 4,
-   "weight_stage_ctl": 1
-  },
-  "die_um2": 86525,
-  "utilisation_percent": 61,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 967,
-   "estimate_after_routing_mhz": 951,
-   "own_setup_ps": -143.7,
-   "paths_that_miss": 342
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": -34.7,
-   "pins_ps": -11.5,
-   "own_budgets_ps": -143.7,
-   "hold_ps": {
-    "TT": 29.8,
-    "SS": 40.1,
-    "FF": 12.9
-   },
-   "slow_edges": 288,
-   "worst_edge_percent": -57.0,
-   "clock_tree_ps": [
-    420.28,
-    712.15
-   ],
-   "macros_as": "finished macros"
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 4082,
-   "over_100_ps": 3979,
-   "over_320_ps": 3196,
-   "worst_ps": 859,
-   "after_host_ports": {
-    "over_100_ps": 3939,
-    "over_320_ps": 3156,
-    "worst_ps": 859
-   }
-  },
-  "lacks": "set-up inside and at r_side, finished parts inside, routing, longer supply straps, checks, reading test (never run)",
-  "early_strap_ends": 132,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "npu_mid_core_asap7_1000_cg.tar.xz",
-   "mb": 6.3,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1452,
-    "detailed_routing": 1122,
-    "final_report_with_voltage_drop": 3226,
-    "limit_of_the_job": 3450,
-    "check_limit_of_the_queue": 4076,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 44,
-    "all_steps_and_checks_this_machine": 85,
-    "all_steps_and_checks_other_machine": 109
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "npu_strip"
-  ],
-  "needs_first": [
-   "weight_stage_ctl with more time at pt_*",
-   "the finished swiglu_lane in place of its outline"
-  ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": null,
-  "chance_counts": null,
-  "why": ""
- },
- {
-  "order": 23,
-  "run": "hbf_rd_core_asap7_1000_cg_c3",
-  "block": "hbf_rd_core",
-  "part": "base die, channel",
-  "stage": "clock tree",
-  "cells": 157703,
-  "memories": 44,
-  "blocks_inside": {
-   "hbf_ecc_dec": 4,
-   "hbf_rd_dir": 4,
-   "hbf_rd_port": 4
-  },
-  "die_um2": 817861,
-  "utilisation_percent": 94,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1034,
-   "estimate_after_routing_mhz": 1017,
-   "own_setup_ps": 32.5,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 32.5,
-   "pins_ps": 56.9,
-   "own_budgets_ps": 32.5,
-   "hold_ps": {
-    "TT": 21.0,
-    "SS": -2.6,
-    "FF": 15.1
-   },
-   "slow_edges": 7,
-   "worst_edge_percent": -14.0,
-   "clock_tree_ps": [
-    304.61,
-    1101.23
-   ],
-   "macros_as": "finished macros"
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 2739,
-   "over_100_ps": 552,
-   "over_320_ps": 0,
-   "worst_ps": 186,
-   "after_host_ports": null
-  },
-  "lacks": "",
-  "early_strap_ends": 384,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "hbf_rd_core_asap7_1000_cg_c3.tar.xz",
-   "mb": 13.7,
-   "goes_on_at": "global routing"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 2700,
-    "detailed_routing": null,
-    "final_report_with_voltage_drop": 5680,
-    "limit_of_the_job": 4500,
-    "check_limit_of_the_queue": 17174,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 101,
-    "all_steps_and_checks_this_machine": 187,
-    "all_steps_and_checks_other_machine": 238
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "hbf_base_die_ch"
-  ],
-  "needs_first": [],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": null,
-  "chance_counts": null,
-  "why": ""
- },
- {
-  "order": 24,
-  "run": "hbf_die_band_asap7_1000_ODD0_hard_v2",
-  "block": "hbf_die_band",
-  "part": "base die, die level",
-  "stage": "routed",
-  "cells": 54222,
-  "memories": 0,
-  "blocks_inside": null,
-  "die_um2": 257541,
-  "utilisation_percent": 4,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1134,
-   "estimate_after_routing_mhz": 1127,
-   "own_setup_ps": 117.8,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": null,
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 9093,
-   "over_100_ps": 9056,
-   "over_320_ps": 3191,
-   "worst_ps": 531,
-   "after_host_ports": null
-  },
-  "lacks": "stronger output pins, so a new layout; corrected sign-off rule, checks",
-  "early_strap_ends": 0,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz",
-   "mb": 34.3,
-   "goes_on_at": "nothing: starts anew"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 2768,
-    "detailed_routing": 3011,
-    "final_report_with_voltage_drop": 12650,
-    "limit_of_the_job": 4950,
-    "check_limit_of_the_queue": 5971,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 36,
-    "all_steps_and_checks_this_machine": 66,
-    "all_steps_and_checks_other_machine": 84
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "hbf_base_die"
-  ],
-  "needs_first": [
-   "a new layout with today's files",
-   "the corrected rule at its pins in flow/signoff.tcl (others are making it)"
-  ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": 60,
-  "chance_counts": "after the change named in needs_first",
-  "why": "Routed without a violation, but laid out before the load of the neighbour was in its constraints: 3,191 of 9,093 outputs are too slow for that wire, the worst 531 ps (measured by others). The -308 ps of the common rule do not count."
- },
- {
-  "order": 25,
-  "run": "attn_trunk_asap7_1000_cg",
-  "block": "attn_trunk",
-  "part": "NPU, attention tile",
-  "stage": "routed",
-  "cells": 2268,
-  "memories": 0,
-  "blocks_inside": null,
-  "die_um2": 16251,
-  "utilisation_percent": 2,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 2452,
-   "estimate_after_routing_mhz": 2437,
-   "own_setup_ps": -170.1,
-   "paths_that_miss": 53
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 591.6,
-   "pins_ps": -37.1,
-   "own_budgets_ps": -227.1,
-   "hold_ps": {
-    "TT": 56.5,
-    "SS": 85.0,
-    "FF": 38.1
-   },
-   "slow_edges": 0,
-   "worst_edge_percent": 0.0,
-   "clock_tree_ps": [
-    32.29,
-    1106.27
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 342,
-   "over_100_ps": 4,
-   "over_320_ps": 0,
-   "worst_ps": 147,
-   "after_host_ports": null
-  },
-  "lacks": "judgement together with attn_head, three slow edges (25 % over the limit), checks, reading test (never run)",
-  "early_strap_ends": 0,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "attn_trunk_asap7_1000_cg.tar.xz",
-   "mb": 3.9,
-   "goes_on_at": "sign-off"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 369,
-    "detailed_routing": 749,
-    "final_report_with_voltage_drop": 1044,
-    "limit_of_the_job": 1950,
-    "check_limit_of_the_queue": 1500,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 1,
-    "all_steps_and_checks_this_machine": 5,
-    "all_steps_and_checks_other_machine": 5
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "attn_tile"
-  ],
-  "needs_first": [
-   "a rule for results that travel with their clock"
-  ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": null,
-  "chance_counts": null,
-  "why": "Routed without a violation. The 53 misses are all at g_*_o: these registers tick up to 964 ps behind the pin, because the clock runs beside the results, while the rule takes the mean of all ticks (498). The same kind of case as the bands; a new layout does not help."
+  "why": "98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
+  "next": [
+   "python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no \"ends\"",
+   "python3 flow/lay.py check mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.check",
+   "python3 flow/lay.py read mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.read"
+  ]
  },
  {
   "order": 26,
@@ -1978,7 +2376,19 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 0.5,
+   "upright_percent": 0.9,
+   "sideways_percent": 0.0,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 14,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 0 % of the tracks",
+   "text": "There is room for the wires (0 % of the tracks, none left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 44,
    "over_100_ps": 2,
@@ -2024,7 +2434,12 @@
   "class_means": "can be routed as it is, result open",
   "chance_percent": 80,
   "chance_counts": "as it is",
-  "why": "Wires and clock buffers; an older version was routed without a violation. It would pass today, but it has to be laid out again when a core ends up deeper than planned, so it is the last of the cores."
+  "why": "Wires and clock buffers; an older version was routed without a violation. There is room for the wires (0 % of the tracks, none left over after one round). It would pass today, but it has to be laid out again when a core ends up deeper than planned, so it is the last of the cores.",
+  "next": [
+   "the depths of the finished cores into lay/npu/joints.py (needs lay/npu/strip.json and lay/npu/try/, which are not in the repository)",
+   "python3 flow/lay.py again npu_spine_asap7_1000_cg --src .; go npu_spine_asap7_1000_cg",
+   "python3 flow/lay.py check npu_spine_asap7_1000_cg --mem 1800; go npu_spine_asap7_1000_cg.check"
+  ]
  },
  {
   "order": 27,
@@ -2065,7 +2480,19 @@
    ],
    "macros_as": "outlines"
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 8.37,
+   "upright_percent": 5.9,
+   "sideways_percent": 11.0,
+   "wires_left_after_first_round": 0,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 775,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 8 % of the tracks",
+   "text": "There is room for the wires (8 % of the tracks, none left over after one round)."
+  },
   "slow_outputs_with_30_fF": {
    "outputs": 4369,
    "over_100_ps": 2091,
@@ -2077,7 +2504,7 @@
     "worst_ps": 682
    }
   },
-  "lacks": "three finished parts, clock plan with their real depths, routing, longer supply straps, checks",
+  "lacks": "three finished parts, clock plan with their real depths, routing, checks",
   "early_strap_ends": 101,
   "database": {
    "in_layout_databases": true,
@@ -2112,89 +2539,14 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "With today's outlines -695 ps inside and hold -896: its clock plan counts with depths of 350, 250 and 300 ps, the outlines say up to 1,287, 470 and 426. The stored -421 ps are older than these outlines."
+  "why": "With today's outlines -695 ps inside and hold -896: its clock plan counts with depths of 350, 250 and 300 ps, the outlines say up to 1,287, 470 and 426. The stored -421 ps are older than these outlines. There is room for the wires (8 % of the tracks, none left over after one round).",
+  "next": [
+   "flow/npu_flash_end_depths.txt: depths from the views/ of the three finished runs",
+   "python3 flow/lay.py again npu_flash_end_asap7_1000_cg --src .; macro npu_flash_end_asap7_1000_cg <each of the three finished runs>; go npu_flash_end_asap7_1000_cg"
+  ]
  },
  {
   "order": 28,
-  "run": "hbf_dat_asap7_1000_cg_v4",
-  "block": "hbf_dat",
-  "part": "base die, channel",
-  "stage": "clock tree",
-  "cells": 98004,
-  "memories": 11,
-  "blocks_inside": null,
-  "die_um2": 168701,
-  "utilisation_percent": 89,
-  "clock": {
-   "aim_ps": 1000,
-   "at_this_stage_mhz": 1100,
-   "estimate_after_routing_mhz": 1082,
-   "own_setup_ps": 48.4,
-   "paths_that_miss": 0
-  },
-  "sign_off_questions_before_routing": {
-   "inside_ps": 90.7,
-   "pins_ps": -1.6,
-   "own_budgets_ps": 48.4,
-   "hold_ps": {
-    "TT": 44.3,
-    "SS": 64.4,
-    "FF": 4.0
-   },
-   "slow_edges": 415,
-   "worst_edge_percent": -377.0,
-   "clock_tree_ps": [
-    589.05,
-    788.79
-   ],
-   "macros_as": null
-  },
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": {
-   "outputs": 2890,
-   "over_100_ps": 2682,
-   "over_320_ps": 1344,
-   "worst_ps": 1435,
-   "after_host_ports": null
-  },
-  "lacks": "room: 398 places want one or two wires more than there are tracks, 283 of them in the 5.2 um channel between the data memories",
-  "early_strap_ends": 0,
-  "database": {
-   "in_layout_databases": true,
-   "archive": "hbf_dat_asap7_1000_cg_v4.tar.xz",
-   "mb": 8.7,
-   "goes_on_at": "nothing: starts anew"
-  },
-  "rest": {
-   "memory_mb": {
-    "global_routing": 1669,
-    "detailed_routing": 1191,
-    "final_report_with_voltage_drop": 3053,
-    "limit_of_the_job": 3300,
-    "check_limit_of_the_queue": 4845,
-    "measured": null
-   },
-   "processor_min": {
-    "detailed_routing_this_machine": 57,
-    "all_steps_and_checks_this_machine": 111,
-    "all_steps_and_checks_other_machine": 143
-   },
-   "kind": "estimate"
-  },
-  "waited_for_by": [
-   "hbf_base_die_ch"
-  ],
-  "needs_first": [
-   "other pins of its memories or a wider block"
-  ],
-  "class": "D",
-  "class_means": "cannot be routed as it is",
-  "chance_percent": null,
-  "chance_counts": null,
-  "why": "The clock is no problem (91 ps in hand inside; -2 at the pins, ck_th_i to ck_th_o). Its circuit has changed since, too (hbf_way.sv), so it starts from the synthesis anyway."
- },
- {
-  "order": 29,
   "run": "hbf_base_die_ch_asap7_1000_STAGES0_t5",
   "block": "hbf_base_die_ch",
   "part": "base die, channel",
@@ -2250,10 +2602,13 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "-137 ps in the handshakes between cores; t5 is a trial and is not routed any further."
+  "why": "-137 ps in the handshakes between cores; t5 is a trial and is not routed any further.",
+  "next": [
+   "docs/handover/chan.md, section 4: trial t6 with the two register stages"
+  ]
  },
  {
-  "order": 30,
+  "order": 29,
   "run": "npu_strip_asap7_1000_cg",
   "block": "npu_strip",
   "part": "NPU, channel",
@@ -2316,10 +2671,13 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Placed with outlines; 120 slow edges at its own few cells."
+  "why": "Placed with outlines; 120 slow edges at its own few cells. At least three of its seven cores have no room for their wires today; their new sizes change it.",
+  "next": [
+   "python3 flow/lay.py again npu_strip_asap7_1000_cg --src .; macro npu_strip_asap7_1000_cg <each finished core>; go npu_strip_asap7_1000_cg"
+  ]
  },
  {
-  "order": 31,
+  "order": 30,
   "run": "npu_channel_asap7_1000_cg",
   "block": "npu_channel",
   "part": "NPU, channel",
@@ -2361,10 +2719,13 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Its wires are drawn by a script, no fault with outlines."
+  "why": "Its wires are drawn by a script, no fault with outlines.",
+  "next": [
+   "python3 flow/lay.py again npu_channel_asap7_1000_cg --src .; go npu_channel_asap7_1000_cg"
+  ]
  },
  {
-  "order": 32,
+  "order": 31,
   "run": "attn_tile_asap7_1000_cg",
   "block": "attn_tile",
   "part": "NPU, attention tile",
@@ -2399,13 +2760,207 @@
    "the compute die"
   ],
   "needs_first": [
-   "attn_group, attn_head, attn_turn, attn_trunk, attn_spine accepted",
-   "the decision on NR=16"
+   "attn_group, attn_turn, attn_trunk, attn_spine accepted (attn_head is)",
+   "the decision on NR=16: it changes attn_head"
   ],
   "class": "W",
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Its wires are drawn by a script, every signal is connected."
+  "why": "Its wires are drawn by a script, every signal is connected.",
+  "next": [
+   "python3 flow/lay.py again attn_tile_asap7_1000_cg --src .; go attn_tile_asap7_1000_cg"
+  ]
+ },
+ {
+  "order": 32,
+  "run": "hbf_die_pins_asap7_1000_cg_hard_e1",
+  "block": "hbf_die_pins",
+  "part": "base die, die level",
+  "stage": "accepted",
+  "cells": 43000,
+  "memories": 0,
+  "blocks_inside": null,
+  "die_um2": 194649,
+  "utilisation_percent": 3,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 989,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": -10.9,
+   "paths_that_miss": 2
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": -21.7,
+   "pins_ps": -312.9,
+   "own_budgets_ps": -236.0,
+   "hold_ps": {
+    "TT": 21.5,
+    "SS": -26.8,
+    "FF": -10.8
+   },
+   "slow_edges": 0,
+   "worst_edge_percent": 0.0,
+   "clock_tree_ps": [
+    163.35,
+    261.45
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": "not tested",
+  "slow_outputs_with_30_fF": null,
+  "lacks": "nothing: accepted at 09:28 UTC",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "hbf_die_pins_asap7_1000_cg_hard_e1.tar.xz",
+   "mb": 19.0,
+   "goes_on_at": "done"
+  },
+  "rest": null,
+  "waited_for_by": [
+   "hbf_base_die"
+  ],
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Routed without a violation; others then corrected its budgets at the pins and one line of the sign-off, and added 118 pieces of supply strap at its upper edge (72 mV of voltage drop before, 28 after, 35 allowed). 1,003 MHz typical with its pins.",
+  "next": []
+ },
+ {
+  "order": 33,
+  "run": "block_topk_asap7_900_cg_hard",
+  "block": "block_topk",
+  "part": "NPU, helper",
+  "stage": "accepted",
+  "cells": 75599,
+  "memories": 0,
+  "blocks_inside": null,
+  "die_um2": 17546,
+  "utilisation_percent": 58,
+  "clock": {
+   "aim_ps": 900,
+   "at_this_stage_mhz": 1173,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 47.7,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 163.4,
+   "pins_ps": 104.5,
+   "own_budgets_ps": 104.5,
+   "hold_ps": {
+    "TT": 25.8,
+    "SS": 38.4,
+    "FF": 12.5
+   },
+   "slow_edges": 0,
+   "worst_edge_percent": 0.0,
+   "clock_tree_ps": [
+    169.12,
+    215.06
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": "not tested",
+  "slow_outputs_with_30_fF": null,
+  "lacks": "nothing: accepted at 08:07 UTC (53ec802), while this list was made",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "block_topk_asap7_900_cg_hard.tar.xz",
+   "mb": 55.4,
+   "goes_on_at": "done"
+  },
+  "rest": null,
+  "waited_for_by": [],
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The first forecast that could be tested: asked before the routing 163 ps inside, 104 at the pins, 1,195 MHz, chance 77 %; signed off 157, 82 and 1,186.",
+  "next": []
+ },
+ {
+  "order": 34,
+  "run": "attn_head_asap7_1000_cg",
+  "block": "attn_head",
+  "part": "NPU, attention tile",
+  "stage": "accepted",
+  "cells": 79004,
+  "memories": 67,
+  "blocks_inside": null,
+  "die_um2": 49885,
+  "utilisation_percent": 58,
+  "clock": {
+   "aim_ps": 1000,
+   "at_this_stage_mhz": 1056,
+   "estimate_after_routing_mhz": 1039,
+   "own_setup_ps": 39.0,
+   "paths_that_miss": 0
+  },
+  "sign_off_questions_before_routing": {
+   "inside_ps": 53.3,
+   "pins_ps": 204.6,
+   "own_budgets_ps": 53.3,
+   "hold_ps": {
+    "TT": 30.0,
+    "SS": 43.1,
+    "FF": 15.8
+   },
+   "slow_edges": 0,
+   "worst_edge_percent": 0.0,
+   "clock_tree_ps": [
+    247.44,
+    348.86
+   ],
+   "macros_as": null
+  },
+  "room_for_wires": {
+   "verdict": "yes",
+   "tracks_used_percent": 25.46,
+   "upright_percent": 21.3,
+   "sideways_percent": 30.4,
+   "wires_left_after_first_round": 1,
+   "wires_left_after_5_rounds": null,
+   "wire_mm": 866,
+   "where": null,
+   "places_after_rounds": null,
+   "short": "yes, 25 % of the tracks",
+   "text": "There is room for the wires (25 % of the tracks, 1 left over after one round)."
+  },
+  "slow_outputs_with_30_fF": {
+   "outputs": 1459,
+   "over_100_ps": 1352,
+   "over_320_ps": 275,
+   "worst_ps": 684,
+   "after_host_ports": {
+    "over_100_ps": 1048,
+    "over_320_ps": 10,
+    "worst_ps": 324
+   }
+  },
+  "lacks": "nothing: accepted at 10:13 UTC (b243d4a). Its line in flow/plan/judged.md is missing",
+  "early_strap_ends": 0,
+  "database": {
+   "in_layout_databases": true,
+   "archive": "attn_head_asap7_1000_cg.tar.xz",
+   "mb": 71.9,
+   "goes_on_at": "done"
+  },
+  "rest": null,
+  "waited_for_by": [
+   "attn_tile"
+  ],
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The second forecast that could be tested: 53 ps in hand before the routing, a loss of 10 to 13 in the middle, chance 70 %; signed off 39 ps, 1,041 MHz. Voltage drop 10 mV calculated from the gap above its last strap, 11.0 on VDD measured. Laid out with the two result exits of today: with eight (NR=16) it has to be laid out again. flow/plan/judged.md has no line for it, because its archive lacks the file state and the judge leaves such runs out; with the file it says accepted (tried in a copy).",
+  "next": []
  }
 ]
