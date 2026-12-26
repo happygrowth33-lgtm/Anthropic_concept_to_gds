@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 12:00 UTC"
+TIME = "26 December 2026, 12:40 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -37,7 +37,7 @@ B = [
  (1, "NPU compute die ×2", "", N, N, N, go("floor plan"), "64 attention tiles have a place on each die; all performance figures use this number"),
  (2, "Flash end", "npu_flash_end", ok("written"), ok("6 of 6"), no("open"), go("clock tree"), "UCIe adapter, link, registers and four page readers, 0.65 × 1.35 mm. 1.23 GHz in the estimate"),
  (3, "Page reader ×4", "npu_rd_lane", ok("repaired"), ok("12 of 12"), go("8 of 8, not stored"), go("clock tree"), "Clock tree by another agent, after a repair. 0.92 GHz in the estimate, so 8 % below the aim; 186 slow edges. Known fault: if the link is lost while pages are being read, the readers do not come back without a reset"),
- (3, "AXI over UCIe, NPU side", "npu_link_host", ok("repaired"), ok("36 of 36"), N, go("clock tree"), "219.4 GB/s of read data per link. 1.05 GHz in the estimate, 282 slow edges"),
+ (3, "AXI over UCIe, NPU side", "npu_link_host", ok("repaired"), ok("36 of 36"), N, go("clock tree"), "219.4 GB/s of read data per link. The picture shows the clock tree stage. Another agent has routed it on 26 December (0.99 GHz, no routing violation), but it is refused so far: 153 open places, and 19 functions of the netlist differ from the RTL; the cause is being looked for"),
  (2, "Staging ring in HBM", "weight_stage", ok("repaired"), ok("20 of 20"), go("23 of 23, not stored"), go("clock tree"), "1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files"),
  (2, "Expert engine", "expert_engine", ok("written"), ok("10 of 10"), no("24 prepared"), go("clock tree"), "191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate. npu_hbm_end and npu_edge_a have their clock tree now, repaired by another agent"),
  (3, "Dispatcher, token lists, sums", "npu_disp eng_reduce", ok("written"), ok("pass"), no("with engine"), ok("1.14 GHz"), "Both layouts accepted, routed by another agent: the sums reach 1.25 GHz, 830 MHz under slow conditions, the dispatcher with its lists 1.14 GHz and 779 MHz. Two of its supply straps ended too early and have been made longer"),
@@ -45,7 +45,7 @@ B = [
  (3, "SwiGLU lanes", "swiglu_lane", ok("written"), ok("with routing"), go("with routing"), ok("1.12 GHz"), "Accepted, the first compute block of the NPU; 748 MHz under slow conditions"),
  (3, "FP4 tile, 16,384 MACs", "mac_tile_fp4", ok("written"), ok("8 of 8"), go("5 of 5, not stored"), go("clock tree"), "0.4 × 3.0 mm, clock tree by another agent. 1.11 GHz in the estimate, 97 % full, and 1,511 paths are up to 360 ps too slow at its pins. Waits for its group and row"),
  (4, "Group of 32 rows ×4", "pe_group_fp4", ok("written"), N, N, go("to repeat"), "The first version was routed; in the fast corner some weights arrive 13 ps too early. A new clock tree cures it in a trial"),
- (5, "Row of 128 MACs ×32", "pe_row_fp4", ok("written"), N, N, go("clock tree"), "The first version was routed: 1,232 MHz, 812 under slow conditions, also in 2 nm. New version with a clean power grid: 1.23 GHz in the estimate, 116 slow edges"),
+ (5, "Row of 128 MACs ×32", "pe_row_fp4", ok("written"), N, N, go("routed"), "Routed by another agent on 26 December: 1.25 GHz, 828 MHz under slow conditions, no violation, six checks passed; the reading test is missing. An earlier version was also laid out in 2 nm"),
  (2, "Attention unit, FP8", "attn_tile", ok("written"), ok("18 of 18"), go("36 of 36, earlier version"), go("wires drawn"), "Equal to the exact reference bit by bit, with 8, 16, 32 and 128 rows. Two result ports are too few for matrices of fewer than 4,864 inputs: V4.1-Flash falls from 98.1 to 86.7 tokens per second and user, M4 loses nothing. Eight ports repair it. Another agent has drawn the wires between its 34 blocks: every signal is connected, both supplies still lie in four pieces, and its clock has not been checked"),
  (3, "FP8 row", "fp8_row_core", ok("written"), N, N, ok("1.09 GHz"), "Accepted, the first block of the attention unit; 720 MHz under slow conditions. A tile holds many of these rows side by side"),
  (3, "Groups of rows, head, wires", "attn_group attn_head attn_turn attn_spine", ok("written"), N, N, go("one of four"), "The head is accepted, routed by another agent: 1.04 GHz, 700 MHz under slow conditions; its checks are being repeated here. With eight result ports, which V4.1-Flash needs, it has to be laid out again. The wires for clock and reset and the turns are routed by another agent and wait for one test each, the groups (1.01 GHz in the estimate) have their clock tree"),
