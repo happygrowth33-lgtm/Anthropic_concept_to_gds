@@ -3,7 +3,8 @@
  "netlist": "1_2_yosys.v",
  "equal": true,
  "difference": "",
- "decided_by": "sweep, 5 functions as decision diagrams",
+ "decided_by": "sweep, 5 functions as decision diagrams; on trust: slang (front end), yosys: proc, flatten, memory, opt, techmap on the RTL, the models of flip-flops, sums and comparisons in lec_rtl.py, yosys (reading of the netlists, aigmap), abc, the functions in the kit's Liberty files",
+ "programs": "Yosys 0.68 in $S/dbg/att22/scripts/eda/bin",
  "compared_functions": 6217,
  "free_inputs": 1940,
  "registers": 1502,
@@ -11,6 +12,10 @@
  "state_machines": {
   "as": 4,
   "ts": 5
+ },
+ "multipliers": {
+  "in_the_rtl": 0,
+  "proved_for_all_operands": 0
  },
  "constant_in_the_rtl": {
   "sc[1]": 0
@@ -21,22 +26,22 @@
   0,
   0
  ],
- "seconds": 140,
- "memory_mb": 102,
+ "seconds": 198,
+ "memory_mb": 101,
  "faults": [
   {
-   "fault": "gate",
-   "where": "_9598_ XNOR2x2_ASAP7_75t_R -> XOR2x1_ASAP7_75t_R",
+   "fault": "nets",
+   "where": "_8529_.B <-> _9579_.A2",
    "found": true,
    "neutral": false,
-   "note": "Networks are NOT EQUIVALENT.  Time =     2.76 sec Verification failed for at least 1 outputs:  ev_bad$_DFF_PN0_._.ff.D Output ev_bad$_DFF_PN0_._.ff.D: Value in Network1 = 1. Value in Network2 = 0."
+   "note": "2 functions differ, 5 not tried: ao_rdata[28]._.ff.D as[0]._.ff.D"
   },
   {
-   "fault": "gate",
-   "where": "_7666_ NAND2x1_ASAP7_75t_R -> NOR2x1_ASAP7_75t_R",
+   "fault": "driver",
+   "where": "r_lp_cfg[5], the net of _7456_: TIEHIx1_ASAP7_75t_R",
    "found": true,
    "neutral": false,
-   "note": "Networks are NOT EQUIVALENT.  Time =     4.49 sec Verification failed for at least 1 outputs:  u_mux.a_pl_cfg[23]._.ff.D Output u_mux.a_pl_cfg[23]._.ff.D: Value in Network1 = 1. Value in Network2 = 0."
+   "note": "1 nets of the netlist have more than one driver: hbf_sbreg.\\r_lp_cfg [5]"
   }
  ]
 }
