@@ -86,7 +86,7 @@ def cec(a, b, limit=1500):
     if t is None or "Networks are equivalent" not in t and "NOT EQUIVALENT" not in t:
         same, why = by_function(a, b)
         if same is not None: return same, why
-        t = end(limit, None) + why
+        t = (end(limit, limit + 120) or "") + why
     if "Networks are equivalent" in t: return True, ""
     if "NOT EQUIVALENT" in t: return False, " ".join(re.sub(r"\s*INPUT:.*", "", l).strip() for l in t.splitlines() if re.match(r"\W*(Networks are NOT|Verification failed|Output )", l))[:600]
     return None, t[-300:]
@@ -113,12 +113,15 @@ def by_function(a, b, seconds=100):
     left = [i for i, x in enumerate(out) if x != b"0"]
 
     def one(i):
-        f = f"{m[:-4]}_{i}.blif"; solver(f"&read {m}; &cone -O {i} -R 1; &put; dc2; dc2; fraig; collapse -B 30000000; write_blif {f}", seconds)
-        if not os.path.exists(f): return i, None
-        r = open(f).read(); os.remove(f); rows = re.sub(r"\\\n", " ", r).split(".names")[1:]
-        return i, len(rows) == 1 and not re.search(r"^\s*[01-]* ?1\s*$", rows[0].split("\n", 1)[1], re.M)            # one node without a line that gives 1: the constant 0
+        f = f"{m[:-4]}_{i}.blif"; solver(f"&read {m}; &cone -O {i} -R 1; &put; dc2; dc2; fraig; collapse -B 30000000; write_blif {f}", min(seconds, 30))
+        if os.path.exists(f):
+            r = open(f).read(); os.remove(f); rows = re.sub(r"\\\n", " ", r).split(".names")[1:]
+            return i, len(rows) == 1 and not re.search(r"^\s*[01-]* ?1\s*$", rows[0].split("\n", 1)[1], re.M)            # one node without a line that gives 1: the constant 0
+        t = solver(f"&read {m}; &cone -O {i} -R 1; &put; fraig; sat -C 200000", seconds) or ""
+        return i, True if "UNSATISFIABLE" in t else False if "SATISFIABLE" in t else None
 
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("NUM_CORES", "1"))) as pool: r = dict(pool.map(one, left))
+    if os.path.exists(m): os.remove(m)
     differ, open_ = [names[i] for i, x in r.items() if x is False], [names[i] for i, x in r.items() if x is None]; how = f"sweep, and {len(left)} functions as decision diagrams"
     if differ: return False, f"{len(differ)} functions differ: " + " ".join(differ)[:500]
     return (None, f" open after the sweep and the decision diagrams: {len(open_)} of {n}: " + " ".join(open_)[:200]) if open_ else (True, "")
