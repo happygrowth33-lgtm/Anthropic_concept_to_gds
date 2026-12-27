@@ -2,6 +2,7 @@
 """Build and run the tests of the die-to-die adapter with Verilator + cocotb.
 
   python tb/ucie/adapter/run.py func                      two adapters, behavioural PHY: function, errors, link management
+  python tb/ucie/adapter/run.py package TX_LG=13         replay the two packet streams in PACKAGE_TRAFFIC, see tb/soc/die/README.md
   python tb/ucie/adapter/run.py rate RETRY_LG=6           speed over wire latency, latency -> results/ucie_adapter_rate_RETRY_LG6.json
   python tb/ucie/adapter/run.py plain NUM1=0              a partner without numbered flits: what plain UCIe can and cannot do
   python tb/ucie/adapter/run.py phy                       the same with the RTL of the logical PHY (rtl/ucie/ucie_logphy*.sv), down to the lanes
@@ -36,12 +37,13 @@ ROOT = HERE.parent.parent.parent
 BUILD = Path(os.environ.get("BUILD_ROOT", ROOT / "build"))
 OUT = Path(os.environ.get("RESULTS", ROOT / "results"))
 SETS = {"func": ("tb_ucie_adapter", "test_ucie_adapter", "test_review_adapter"), "rate": ("tb_ucie_adapter", "test_ucie_rate"),
+        "package": ("tb_ucie_adapter", "test_package_link"),
         "plain": ("tb_ucie_adapter", "test_ucie_plain"), "phy": ("tb_ucie_adapter", "test_ucie_phy")}
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 RTL = [ROOT / "rtl/ram_1r1w.sv"] + [ROOT / f"rtl/ucie/ucie_adapter{n}.sv" for n in ("_pkg", "_tx", "_rx", "_sb", "_lsm", "", "_wrap")]
 
 BENCH = [HERE / f for f in ("rdi_model.sv", "link_rules.sv", "prot_model.sv", "tb_ucie_adapter.sv", "adapter_lib.py",
-                            "adapter_ref.py", "test_ucie_adapter.py", "test_review_adapter.py", "test_ucie_rate.py", "test_ucie_plain.py")]
+                            "adapter_ref.py", "test_ucie_adapter.py", "test_review_adapter.py", "test_ucie_rate.py", "test_ucie_plain.py", "test_package_link.py")]
 MODEL = [HERE / "rdi_model.sv"]
 UNDER_LINK = [HERE / f for f in ("link_rules.sv", "rdi_model.sv", "d2d_adapter.sv")]
 # the RTL of the logical PHY with the lanes between two of them, behind the ports of rdi_model
@@ -87,6 +89,8 @@ def tests_of(modules):
 
 def bench(kind, params):
     top, *modules = SETS[kind]
+    if kind == "package":
+        params.setdefault("TX_LG", "13")
     where = tests_of(modules)
     tag = "_".join([kind] + [f"{k}{v}" for k, v in params.items()])
     real = kind == "phy"
@@ -115,12 +119,13 @@ def bench(kind, params):
     if not os.environ.get("TESTCASE"):
         (OUT / f"ucie_adapter_{tag}.json").unlink(missing_ok=True)      # every test adds its part
     total, bad, verdicts, seed = 0, [], {}, int(os.environ.get("SEED", "0"))
+    extra = [f"+packets={Path(os.environ['PACKAGE_TRAFFIC']).resolve()}"] if kind == "package" else []
     for n in names:                             # each in its own process: an assertion ends only this one
         xml = work / f"{n}.xml"
         xml.unlink(missing_ok=True)
         try:
             r.test(hdl_toplevel=top, hdl_toplevel_lang="verilog", test_module=where[n], build_dir=build, extra_env=env,
-                   plusargs=[f"+dir={work}", "+verilator+rand+reset+2", f"+verilator+seed+{1 + sum(map(ord, n)) + 10000 * seed}"],
+                   plusargs=[*extra, f"+dir={work}", "+verilator+rand+reset+2", f"+verilator+seed+{1 + sum(map(ord, n)) + 10000 * seed}"],
                    test_filter=rf"\.{n}(/|$)", results_xml=str(xml))
             k, f = get_results(xml)
         except (SystemExit, RuntimeError):

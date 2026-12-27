@@ -1,5 +1,6 @@
 """Run the two-channel expert engine and adapter at a record boundary in the small-die test."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -91,18 +92,26 @@ class Engine:
         judge.run(packets)
         assert not judge.wrong, judge.wrong[:3]
         assert judge.quarters == len(want)
+        results = []
         got = {}
         for _, way, word in packets:
             if way != "O":
                 continue
             kind, h, addr, extra, data = A.split(word)
             if kind == "HWQ":
+                results.append(word)
                 port = h["xm"].bit_length() - 2
                 quarter = A.fields(A.R.EXTRA["HWQ"], extra)["quarter"]
                 block = int(self.t.die.block(port, addr["word"] >> 4))
                 unit = (block << 6) + ((addr["word"] & 15) << 2) + quarter
                 assert unit not in got
                 got[unit] = data.to_bytes(64, "little")
+        if trace := os.environ.get("DIE_PACKETS"):
+            with Path(trace).open("a" if self.layers else "w") as stream:
+                for _, _, word in [*acts, *choices]:
+                    stream.write(f"{tr.step} {key[1]} 0 {word:0159x}\n")
+                for word in results:
+                    stream.write(f"{tr.step} {key[1]} 1 {word:0159x}\n")
         self.layers += 1
         self.quarters += len(got)
         # Subsequent vector operations consume bytes from the RTL packets.

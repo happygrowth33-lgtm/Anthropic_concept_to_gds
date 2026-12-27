@@ -14,7 +14,8 @@ module tb_ucie_adapter #(
     parameter int SB_HOLD       = 8000,
     parameter int SB_LIMIT      = 16000,
     parameter int NUM0          = 1,            // side understands and sends numbered flits
-    parameter int NUM1          = 1
+    parameter int NUM1          = 1,
+    parameter int TX_LG         = 0             // nonzero: source payloads from files for the package test
 ) (
     input  wire                clk,
     input  wire                rst_n,
@@ -94,7 +95,7 @@ module tb_ucie_adapter #(
 
     for (genvar s = 0; s < 2; s++) begin : side
         adapter_die #(
-            .RETRY_LG(RETRY_LG), .ACK_FLITS(ACK_FLITS), .ACK_CYCLES(ACK_CYCLES), .REPLAY_TMO(REPLAY_TMO), .REPLAY_TRIES(REPLAY_TRIES),
+            .TX_LG(TX_LG), .SIDE(s), .RETRY_LG(RETRY_LG), .ACK_FLITS(ACK_FLITS), .ACK_CYCLES(ACK_CYCLES), .REPLAY_TMO(REPLAY_TMO), .REPLAY_TRIES(REPLAY_TRIES),
             .RETRAIN_TRIES(RETRAIN_TRIES), .SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .NUM(s == 0 ? NUM0 : NUM1)
         ) u_die (
             .clk, .rst_n(rst_n && !die_rst[s]), .start(start[s]), .cfg_slow, .cfg_rate(cfg_rate[s]), .send(send[s]), .limit(limit[s]),
@@ -195,6 +196,7 @@ endmodule
 // ---------------------------------------------------------------------------------------------------------------
 // One die of the bench: protocol layer model, adapter with its RAM, the rules of FDI and RDI.
 module adapter_die #(
+    parameter int TX_LG = 0, SIDE = 0,
     parameter int RETRY_LG = 6, ACK_FLITS = 8, ACK_CYCLES = 16, REPLAY_TMO = 375, REPLAY_TRIES = 4, RETRAIN_TRIES = 1,
     parameter int SB_REPEAT = 2000, SB_HOLD = 8000, SB_LIMIT = 16000, NUM = 1
 ) (
@@ -256,7 +258,22 @@ module adapter_die #(
     assign out_c = pl_flit_cancel;
     assign open  = pl_rx_active_req && lp_rx_active_sts && !lp_stallack;
 
-    prot_model u_prot (.do_linkerror(p_linkerror), .do_retrain(p_retrain), .hold(p_hold), .*);
+    // Keep the protocol model's handshakes and use its accepted-flit counter
+    // as the file index. A stalled transfer keeps the same data.
+    logic [2047:0] random_data;
+    if (TX_LG == 0) begin : random_source
+        assign lp_data = random_data;
+    end
+    else begin : replay
+        string dir;
+        logic [2047:0] frames[0:(1<<TX_LG)-1];
+        initial begin
+            if (!$value$plusargs("packets=%s", dir)) $fatal(1, "package traffic missing");
+            $readmemh($sformatf("%s/tx_%0d.hex", dir, SIDE), frames);
+        end
+        assign lp_data = frames[n_sent[TX_LG-1:0]];
+    end
+    prot_model u_prot (.lp_data(random_data), .do_linkerror(p_linkerror), .do_retrain(p_retrain), .hold(p_hold), .*);
     ucie_adapter_wrap #(
         .RETRY_LG(RETRY_LG), .ACK_FLITS(ACK_FLITS), .ACK_CYCLES(ACK_CYCLES), .REPLAY_TMO(REPLAY_TMO), .REPLAY_TRIES(REPLAY_TRIES),
         .RETRAIN_TRIES(RETRAIN_TRIES), .SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .NUM_IN_CRC(NUM != 0)
