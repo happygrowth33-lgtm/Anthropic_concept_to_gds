@@ -211,6 +211,8 @@ python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_d
 
 **9. router_unit** (X). [Accepted layout](../../flow/plan/judged.md). The first route missed fast-corner register hold by 4.1 ps. Inserting eight HB1 delay cells and rerouting 13 nets brought it to +8.7 ps and preserved +56.3 ps setup at 1 GHz. The final layout has 48,514 cells and five memories. Voltage drop on the two supplies totals 7.28 mV. The stricter stress test gives 977 MHz at TT and -18.3 ps hold at FF.
 
+With the 30 fF test load all 46 output edges exceed 100 ps. The worst is 281 ps, below the 320 ps library limit. Verify the actual loads at integration.
+
 The [reading test](../../results/layout_runs/router_unit_asap7_1000_cg.read/read.json) passed all seven cases over 220,280 directed clocks and one million random clocks. The [RTL comparison](../../results/layout_runs/router_unit_asap7_1000_cg_e1.check/rtl.json) covered 27,152 functions and the [routed netlist comparison](../../results/layout_runs/router_unit_asap7_1000_cg_e1.check/lec.json) covered 14,383. Both detected the two injected faults. The repair is reproducible with `python3 flow/lay.py eco router_unit_asap7_1000_cg --hold 9 --mem 3700` from the original finished database.
 
 **10. hbm_ctrl_ram** (B). 60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins and the room for its wires could not be asked without the database. Blocks with that many memories are the ones that ran out of room. The new full-width run has its own tests with eight pseudo-channels.
