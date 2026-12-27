@@ -17,6 +17,8 @@ def verify(kernels, name, waves=1, seed=1):
     mem = soc_ref.load(ref.t, ref.data)
     jobs = soc_ref.Play(ref.t, mem, trace=True)
     jobs.kernels = kernels
+    if hasattr(kernels, "bind"):
+        kernels.bind(jobs)
     for step in range(2):
         jobs.play(step)
         soc_ref.between_steps(ref.t, mem, {t: (x, ok) for s, _, _, t, x, ok in jobs.log.tokens if s == step})

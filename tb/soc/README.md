@@ -1,9 +1,11 @@
 # Miniature package tests
 
-Start at the repository root. Each test exercises a different part of the package.
+Start at the repository root. For the most complete miniature check, use the [integrated package](distributed/README.md#integrated-miniature-package) with both tables.
 
 | Command | Coverage |
 |---|---|
+| `JOBS=2 python3 tb/soc/distributed/run.py --integrated --phy real --model demo_a` | Both CPUs issue commands, clocked RTL arithmetic, both compute bridge planes, DMA and 64 HBF channels in one simulation. Repeat with `demo_b`. |
+| `JOBS=2 python3 tb/soc/distributed/run.py --compute-only --model demo_a` | Clocked arithmetic, HBM controller response data and the wide bridge without the flash startup |
 | `python3 tb/soc/die/test_package_io.py -v` | Fast checks of striping, return data, order, addresses and damaged captures |
 | `KEEP=1 JOBS=4 python3 tb/soc/ctl/run.py mini` | Both miniature tables on controller RTL with one and two waves each |
 | `SEEDS=1,2,3 JOBS=4 python3 tb/soc/dma/run.py startup -DLINK PL_LG=5 BLK_LG=4` | DMA, link and HBF reset order with randomized startup |

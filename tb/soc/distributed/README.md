@@ -2,13 +2,45 @@
 
 Use the [miniature package toolchain](../die/README.md) on a little-endian Linux host. Run from the repository root. Keep the same `BUILD_ROOT` for the builds and tests. The default is `build/`.
 
+## Integrated miniature package
+
+Run from the repository root. The first build is large. The compute-only test lets you check the arithmetic and compute bridge before running the flash simulation.
+
+```sh
+export JOBS=2
+for model in demo_a demo_b; do
+  python3 tb/soc/distributed/run.py --compute-only --model "$model" --seed 2
+done
+for model in demo_a demo_b; do
+  python3 tb/soc/distributed/run.py --integrated --model "$model" --seed 2
+  python3 tb/soc/distributed/run.py --integrated --phy real --model "$model" --seed 1
+done
+```
+
+The default compute bridge uses behavioral PHYs. With `--phy real`, each of the two compute links uses two RTL logical PHYs, including training and lane repair. The lane and analog models remain in the test. Each receive direction gets one dead data lane and randomized skew. HBF uses its usual PHY models in both configurations. Logs and JUnit XML go to `$RESULTS_DIR/integrated` or `$RESULTS_DIR/integrated_phy`. The default results directory is `results/`. Use a separate build root for each checkout.
+
+### What a run checks
+
+1. Two Ibex controllers boot the same firmware. A test loader writes the initial images through four HBM controllers. Four DMA paths program the images into four HBF stacks, one descriptor per physical channel. The program waits for all 64 channels to be ready.
+2. CPU 0 executes PLAY for two steps. Layers 0 and 2 run on die 0 and layer 1 runs on die 1. The harness forwards the middle layer's records over the wide plane of the compute bridge. For each record the remote sequencer echoes the received word. The harness copies that word to CPU 1's modeled control memory and requests a RAW command. It waits for the firmware to complete and checks the packet emitted by CPU 1's mesh before dispatching the operation. It checks a separate setup record once on the remote path.
+3. Both dies have a clocked eight-row attention tile, normalization and rotation unit, routers and an additional HBM controller slice for weights and KV blocks. The test checks every 256-byte HBM response against the submitted block. All remote arithmetic requests and results travel over the wide plane. Test sequencers drive these units in the package simulator. No external arithmetic simulators run in this mode.
+4. Expert inputs and output packets for the middle layer travel over the small plane of the same compute bridge. Each die's two-channel expert engine uses its own two HBF stacks. The checker compares every 64-byte response beat against the original flash image and checks the exact page totals of each channel.
+5. Each record waits for its results before committing writes and releasing dependencies. The harness uses the returned data for subsequent work. It checks the recorded writes, both steps' tokens, final memory and intermediate values against the software references. The test requires all six expert layer completions, activity on both dies, both controllers free of faults, a passing JUnit result and the final `INTEGRATED` marker.
+
+### What remains modeled
+
+This is functional verification of reduced RTL configurations. The package uses the [build-local SoC patch](../README.md#rtl-used-by-these-tests), reduced control meshes, test sequencers, modeled memory devices, small flash arrays and accelerated flash timing. Python still handles record dispatch, control memory, scalar operations, sampling and some data movement. It serializes arithmetic submissions. The six-way router is a test sequencer with RTL arithmetic. The production vector tiles, full-sized fabrics, all eight HBM stacks, physical links and autonomous scheduling of an entire model are outside this test. These runs establish neither throughput nor timing, power or thermal sign-off.
+
+The compute-only test omits the CPUs, expert engines, DMA and flash. It uses software expert outputs and checks both clocked arithmetic slices and the wide bridge against the same miniature tables.
+
 ## Compute bridge
 
 ```sh
 JOBS=4 bash tb/soc/distributed/test_peer.sh
+PHY=real JOBS=4 bash tb/soc/distributed/test_peer.sh
 ```
 
-Two pairs of UCIe adapters face each other across a model of the physical link. Each compute bridge sends small packets on one link and receives them on the other. Memory words travel in the opposite directions. The bridge packs up to three 634-bit packets per streaming flit. It carries each memory word in 133 units of 16 bits across flits of 125 units. The receiving bridge clears the far bit and tracks write places 96 through 127 for each destination port until that port acknowledges the write. The ACK goes back to the original sender with its original place number.
+Both commands test two pairs of UCIe adapters. The second command also exercises the logical PHY RTL through the lane models. Each compute bridge sends small packets on one link and receives them on the other. Memory words travel in the opposite directions. The bridge packs up to three 634-bit packets per streaming flit. It carries each memory word in 133 units of 16 bits across flits of 125 units. The receiving bridge clears the far bit and tracks write places 96 through 127 for each destination port until that port acknowledges the write. The ACK goes back to the original sender with its original place number.
 
 The bench applies independent backpressure, checks the data and routing in both directions, and sends more writes to one port than there are places. It holds acknowledgements until the places fill and returns them out of order. The second run injects link errors and requires replays on all four adapters. The FDI connection in `peer.sv` uses a common clock and coordinated reset. These simulations do not qualify independent power or reset sequences, physical PHYs, implementation timing or sustained throughput.
 
@@ -38,7 +70,7 @@ The short test uses the same two controllers, routers and package binary as the 
 
 In the original seed 2 run, the first reply to CPU 0 did not arrive. The firmware eventually trapped while writing `TX_TAKE` at PC `0x10000efa`, before sending any setup packets. The bench now lets the forwarded mesh clocks run for six controller cycles before asserting reset. That gives the node and receiver reset synchronizers a falling edge even when their initial state was low. The change applies only to benches with the control mesh. The startup test reproduced the missing reply at seed 2 with the previous sequence. Seeds 1 through 20 passed with the new sequence. A physical power-up sequence still needs separate verification.
 
-## Combined package bench
+## Combined package bench with separate arithmetic processes
 
 ```sh
 JOBS=4 python3 tb/soc/distributed/run.py --build-only

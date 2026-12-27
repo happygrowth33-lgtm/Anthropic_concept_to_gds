@@ -27,9 +27,16 @@ class Endpoints(tc.Nodes):
     def ready(self, g, v):
         return super().ready(g, v) and (not self.live or self.live.ready(g["all"][0], v))
 
+    async def clocked_end(self, g, unit, v):
+        await self.connected.execute_record(self.live, g["all"][0], v)
+        super().end(g, unit, v)
+
     def end(self, g, unit, v):
         if self.connected:
             pending = self.live.pending.get((g["all"][0], v))
+            if pending and hasattr(self.connected, "execute_record"):
+                cocotb.start_soon(self.clocked_end(g, unit, v))
+                return
             if pending and pending[0][2] == "eng_layer":
                 if not self.connected.finished(*pending[0][:2], v):
                     self.m.later(100, lambda: self.end(g, unit, v))
@@ -154,6 +161,8 @@ async def check(dut, model, waves, seed, connected=None):
                 if nodes.live:
                     if nodes.connected and e["kind"] == "eng_layer":
                         nodes.connected.records[s, i] = k.bits()
+                    if hasattr(nodes.connected, "track"):
+                        nodes.connected.track(s, i, k)
                     nodes.live.issue(s, i, e["kind"], k)
                 issued.append(k)
             nodes.packet(k)
@@ -168,7 +177,8 @@ async def check(dut, model, waves, seed, connected=None):
         await nodes.connected.wait_stacks()
     done = g.box("done")
     await g.command(rig.PLAY, t.image_at, t.segment, steps, 0)
-    await g.until(lambda: g.box("done") == done + 1 or g.box("n_faults") > 0, 1000000, "PLAY")
+    limit = 3_000_000 if hasattr(nodes.connected, "execute_record") else 1_000_000
+    await g.until(lambda: g.box("done") == done + 1 or g.box("n_faults") > 0, limit, "PLAY")
     assert g.box("n_faults") == 0 and g.box("result") == 0, (g.faults(), len(setup), len(issued))
     await g.b.cycles(1500)
     verify(steps)
