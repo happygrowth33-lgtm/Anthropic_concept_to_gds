@@ -150,7 +150,7 @@ module tb_two import eng_pkg::*; #(
     logic [NCH-1:0][7:0] viol;
     tb_engine #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG), .MEM_LG(14),
                 .STORE_LG(STORE_LG)) u_eng (.clk, .rst_n, .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
-                .start(start && awake), .load(load && awake), .*);
+                .cfg_ahead(2'd0), .start(start && awake), .load(load && awake), .*);
     // the chain of the link's registers: one word at a time from the control processor, through the strips
     logic               go_q;
     logic [NCH:0]       s_v, a_v, s_irq;

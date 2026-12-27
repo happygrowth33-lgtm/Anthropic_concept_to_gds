@@ -32,9 +32,11 @@ module eng_channel import eng_pkg::*; #(
     input  wire  [1:0][5:0]     cfg_grps,
     input  wire  [1:0][6:0]     cfg_units,
     input  wire  [1:0][5:0]     cfg_pad,
+    input  wire  [1:0]          cfg_ahead,
     input  wire  [1:0][15:0]    cfg_pages,
     input  wire  signed [5:0]   cfg_exp_i, cfg_exp_o, cfg_exp_d,
     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,
+    input  wire                 gn_i,
     input  wire  [3:0]          dn_v_i,
     input  wire  [3:0][ROW_W-1:0] dn_row_i,
     input  wire  [3:0][XB_W-1:0] dn_addr_i,
@@ -48,6 +50,7 @@ module eng_channel import eng_pkg::*; #(
     output logic [3:0][XB_W-1:0] up_addr_o,
     output logic [3:0][71:0]    up_data_o,
     output logic [EV_W-1:0]     ev_o,
+    output logic                gn_o,
     output logic [3:0]          dn_v_o,
     output logic [3:0][ROW_W-1:0] dn_row_o,
     output logic [3:0][XB_W-1:0] dn_addr_o,
@@ -120,9 +123,9 @@ module eng_channel import eng_pkg::*; #(
     logic [39:0]       lc;
     logic [3:0]        ev_v;
     logic [3:0][26:0]  ev;
-    localparam int CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
+    localparam int CF_W = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
     logic [CF_W-1:0]   cfg_i, cfg_o;
-    assign cfg_i = {cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa};
+    assign cfg_i = {cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa};
     assign {ar_valid, ar_id, ar_addr, ar_len, ar_user} = '0;
     assign r_ready = '1;
     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
