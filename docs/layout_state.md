@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 27 December 2026, 09:57 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 27 December 2026, 10:24 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**31 accepted layouts** include 30 blocks and one test piece (`hbf_sync_all`). Routing is complete on 1 more, pending acceptance. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
+**32 accepted layouts** include 31 blocks and one test piece (`hbf_sync_all`). Routing is complete on 1 more, pending acceptance. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -34,7 +34,7 @@ State of 27 December 2026, 09:57 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`ucie_adapter_wrap`](img/layouts/ucie_adapter_wrap.png) | UCIe adapter: CRC, repeat, start of the link | clock tree | 60,426 | 16 | ≈ 1,066 | 44 slow edges; 9 of 4,476 output pins too slow with the wire of the neighbour | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` |
+| [`ucie_adapter_wrap`](img/layouts/ucie_adapter_wrap.png) | UCIe adapter: CRC, repeat, start of the link | **accepted** | 63,324 | 16 | 1,024 / 681 | 0 routing violations | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` |
 | [`hbf_link_dev`](img/layouts/hbf_link_dev.png) | AXI over UCIe, side of the flash | **accepted** | 127,542 | 57 | 1,002 / 748 | 0 routing violations; 5 slow edges | `hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1` |
 | [`hbf_route`](img/layouts/hbf_route.png) | sends what arrives to the read path, the write path or the registers | **accepted** | 75,395 |  | 1,027 / 709 | 0 routing violations; 7 slow edges | `hbf_route_asap7_900_cg_hard` |
 | [`hbf_rd_core`](img/layouts/hbf_rd_core_c3.png) | read path: ports, directories, decoders and 44 memories for the pages | clock tree | 157,703 | 56 | ≈ 1,017 | 7 slow edges | `hbf_rd_core_asap7_1000_cg_c3` |

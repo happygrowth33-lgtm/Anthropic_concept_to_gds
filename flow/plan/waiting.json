@@ -456,17 +456,17 @@
   "run": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
   "block": "ucie_adapter_wrap",
   "part": "base die, channel",
-  "stage": "clock tree",
-  "cells": 60426,
+  "stage": "accepted",
+  "cells": 63324,
   "memories": 16,
   "blocks_inside": null,
   "die_um2": 37623,
-  "utilisation_percent": 49,
+  "utilisation_percent": 51,
   "clock": {
    "aim_ps": 950,
-   "at_this_stage_mhz": 1084,
-   "estimate_after_routing_mhz": 1066,
-   "own_setup_ps": 12.7,
+   "at_this_stage_mhz": 1012.0,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 9.7,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
@@ -486,27 +486,7 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": {
-   "verdict": "probably",
-   "tracks_used_percent": 34.43,
-   "upright_percent": 36.4,
-   "sideways_percent": 32.2,
-   "wires_left_after_first_round": 15406,
-   "wires_left_after_5_rounds": null,
-   "wire_mm": 986,
-   "where": "in the channels beside the memories, sideways",
-   "places_after_rounds": {
-    "2": 7881,
-    "4": 728,
-    "6": 349,
-    "8": 229,
-    "10": 130,
-    "12": 44,
-    "14": 17
-   },
-   "short": "very probably: 17 places after 14 rounds, still falling, 34 %",
-   "text": "Room for the wires is short and very probably enough: 7,881 places without a track after 2 rounds of the global router, 17 after 14, still falling, in the channels beside the memories, sideways. The flow does 30 rounds and stops with an error when one is left; that shows before the costly part, the detailed routing."
-  },
+  "room_for_wires": "routed, zero routing violations",
   "slow_outputs_with_30_fF": {
    "outputs": 4476,
    "over_100_ps": 2201,
@@ -515,16 +495,16 @@
    "after_host_ports": {
     "over_100_ps": 0,
     "over_320_ps": 0,
-    "worst_ps": 79
+    "worst_ps": 81
    }
   },
-  "lacks": "Detailed routing, extraction and final checks",
-  "early_strap_ends": 162,
+  "lacks": "none",
+  "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
    "archive": "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.tar.xz",
    "mb": 4.9,
-   "goes_on_at": "global routing"
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": {
    "memory_mb": {
@@ -547,23 +527,12 @@
    "npu_flash_end"
   ],
   "needs_first": [],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 70,
-  "chance_counts": "as it is",
-  "why": "Global routing cleared both M6 overflows above the retry memory after changing the M6 reserve from 25% to 10%. Extended 162 short M5 supply straps. No differences over 556,695 directed and 1,000,000 random clocks. The bench passed 32 of 45 cases with production timers. The same 13 failures occurred on RTL alone. All 45 passed on RTL with shortened bench timers.",
-  "next": [
-   "unpack ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-   "cp flow/{ucie_adapter_wrap.mk,ucie_adapter_wrap_grt.tcl,host_ports.tcl,port_buffers.tcl,strap_ends.tcl} lay/runs/ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard/src/flow/",
-   "job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=3200 CORES=4 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
-   "python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-   "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read",
-   "python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read --max 90000",
-   "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-   "python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --max 90000",
-   "python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-   "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.check"
-  ]
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The M6 reserve is 10% above the retry array. The global routing hook extended 162 M5 supply ends. Both implementations agreed for 556,695 directed and 1,000,000 random clocks. With production timers 32 of 45 cases passed. All 13 failures repeat on the standalone RTL. All 45 pass at the shorter bench settings. The stricter stress test reports 937 MHz at TT and -18.8 ps hold at FF. After the checker recognised shared registers and grouped the input parities, all 42,846 functions matched the RTL. It detected both injected faults.",
+  "next": []
  },
  {
   "order": 7,
