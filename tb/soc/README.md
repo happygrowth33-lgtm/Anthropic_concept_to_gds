@@ -20,3 +20,5 @@ The tests came from `codex/connected-package` at `4c1dd125`, including the earli
 The DMA and engine build scripts run [package_sources.py](package_sources.py) with GNU `patch` to apply [package.patch](package.patch) to private copies in the build directory. The patch includes the two additional DMA modules, write acknowledgement routing and the two-die progress chain. The staged runner selects the same variant in `tb/two_die` with `SOC_PACKAGE=1`. An ordinary two-die build uses its original sources. Use distinct build directories for distinct variants. Rebuild without `REUSE` after changing any inputs.
 
 The patch was generated against `fc62555` from the differences in `rtl/engine`, `rtl/npu`, `rtl/weight_stage*.sv`, `tb/engine/tb_engine.sv`, `tb/two_die/strip.sv` and `tb/two_die/tb_two.sv`. When these interfaces land in the shared design, remove the corresponding patch sections and rebuild the package tests.
+
+For the two-plane compute bridge, attention and vector RTL arithmetic, and the 16-channel weight layout, see the [distributed workload checks](distributed/README.md).

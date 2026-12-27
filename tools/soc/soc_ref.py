@@ -408,7 +408,7 @@ class Play:
         if f["keep"]: X = node.bank[f["bank"]]                          # still there
         else: X = np.stack([s.get(node.d, k, f["xbase"] + l * f["xstep"] + fs * f["xshare"], beats) for k, l in zip(ht, v)])
         node.bank = {**getattr(node, "bank", {}), f["bank"]: X}
-        y = (E4[w] @ E4[X].T).T                                         # [rows, outputs], units of 2^-18, exact
+        y = s.kernels.tile(X, w) if getattr(s, "kernels", None) else (E4[w] @ E4[X].T).T                                         # [rows, outputs], units of 2^-18, exact
         b = round_out(np.rint(y).astype(np.int64), 18, f["rexp"], f["e4"]).reshape(len(T), -1)
         for r in range(len(T)):
             for i in range(0, b.shape[1], 256):                         # word w = outputs 128 w .. in BF16, 256 w .. in E4M3
@@ -467,7 +467,8 @@ class Play:
                         w: U.put_bits(A["BLK"], word=0, seq=(len(blocks) + k) % 32, chm=1 << ch["chain"]))
                 blocks.append(s.get(node.d, h, base + (u << f["unit"]) * f["kesize"], f["kesize"] << f["unit"]).reshape(16, 256))
                 lens.append(min(own + 1 - (u << f["unit"]), 16))
-            o, _ = ATT.attend(Q, blocks, lens, f["c"], f["k"])          # BF16 [heads, values]
+            if getattr(s, "kernels", None): o = s.kernels.tile(Q, blocks, lens, f["c"], f["k"])
+            else: o, _ = ATT.attend(Q, blocks, lens, f["c"], f["k"])          # BF16 [heads, values]
             o = o.astype(np.int64)
             if f["e4"]: b = bf16_e4m3(o, f["rexp"])
             else: b = b2(np.where(o & 0x7F80, o + (f["rexp"] << 7), 0)).reshape(len(o), -1)
@@ -548,7 +549,7 @@ class Play:
                         x[k] = ENG.add(x[k], ENG.bf16(y))
                 r = to_bf16(x)
             if flags & U.FLAG["store"]: s.store(d, h, at.r_out, v, c.rstep, b2(r))
-            e8, sc, c4 = VEC.norm_rope(VEC.from_bf16(r), np.broadcast_to(gain, r.shape), (c.deps_e, c.deps_m))
+            e8, sc, c4 = (getattr(s, "kernels", None) or VEC).norm_rope(VEC.from_bf16(r), np.broadcast_to(gain, r.shape), (c.deps_e, c.deps_m))
             s.store(d, h, at.x, v, c.xstep, e8.astype(np.uint8))
             # c4 is [token, group, 16]. Each ACT packet takes eight groups, or 128 codes.
             if flags & U.FLAG["act"] and s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=c4[k].reshape(-1)[128 * i:128 * i + 128].astype(np.uint8),
@@ -574,8 +575,12 @@ class Play:
             out = np.zeros((len(v), c.heads * L), np.uint8)
             for i, (r, tau, pos) in enumerate(s.request(d, h, v, c.q)):
                 if r is None: continue                                  # no request: the queries are zeros, no entry is written
-                cs = VEC.angles(pos, s.m.freq)
-                norm = lambda y, g: VEC.norm_rope(VEC.from_bf16(y), np.broadcast_to(g, y.shape), (c.deps_e, c.deps_m), cos=cs[0], sin=cs[1])[0].astype(np.uint8)
+                if getattr(s, "kernels", None):
+                    params = dict(position=pos, freq=s.m.freq)
+                else:
+                    cs = VEC.angles(pos, s.m.freq)
+                    params = dict(cos=cs[0], sin=cs[1])
+                norm = lambda y, g: (getattr(s, "kernels", None) or VEC).norm_rope(VEC.from_bf16(y), np.broadcast_to(g, y.shape), (c.deps_e, c.deps_m), **params)[0].astype(np.uint8)
                 out[i] = norm(q[i].reshape(c.heads, L), gq).ravel()
                 s.put(d, h, (r.base + at.koff * r.cap) * BLOCK + pos * c.kesize, norm(k[i][None], gk))
             s.store(d, h, at.q, v, c.qstep, out)
@@ -589,7 +594,7 @@ class Play:
             for k in np.flatnonzero(live): y[k] = s.result(d, h, at.y, v[k:k + 1], c)[0]
             y = VEC.from_bf16(y)
             y = np.where(y & 0x7F800, y + (c.exp << 11), 0)
-            x = VEC.norm_rope(y, None if g is None else np.broadcast_to(g, y.shape), (c.deps_e, c.deps_m), plain=g is None)[0].astype(np.uint8)
+            x = (getattr(s, "kernels", None) or VEC).norm_rope(y, None if g is None else np.broadcast_to(g, y.shape), (c.deps_e, c.deps_m), plain=g is None)[0].astype(np.uint8)
             b = np.zeros((len(v), c.pieces, c.xlstep * 64), np.uint8)
             b[:, :, :c.outs] = x.reshape(len(v), c.pieces, c.outs)
             s.store(d, h, at.x, v, c.xstep, b)
@@ -599,7 +604,8 @@ class Play:
         bias = s.get(d, 0, at.bias, U.up(ceil(c.experts * 4, 64), 4)).view("<i4")[:c.experts]
         for h, v in groups:
             lg = s.result(d, h, at.logits, v, c)[:, :c.experts]
-            pick, gate = VEC.route(VEC.from_bf16(lg), bias.astype(np.int64), c.k)
+            router = getattr(s, "kernels", None) or VEC
+            pick, gate = router.route(VEC.from_bf16(lg), bias.astype(np.int64), c.k)
             live = np.array([r is not None for r, _, _ in s.request(d, h, v, c.q)])
             T = s.z.token(h, v)
             item = gate.astype(np.uint64) | pick.astype(np.uint64) << np.uint64(16) | np.arange(c.k).astype(np.uint64) << np.uint64(27) | T[:,
