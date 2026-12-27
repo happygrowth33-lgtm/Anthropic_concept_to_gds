@@ -630,20 +630,20 @@
  },
  {
   "order": 8,
-  "run": "hbf_die_band_asap7_1000_ODD1_hard",
+  "run": "hbf_die_band_asap7_1000_ODD1_hard_e1",
   "block": "hbf_die_band",
   "part": "base die, die level",
-  "stage": "clock tree",
-  "cells": 53963,
+  "stage": "accepted",
+  "cells": 63188,
   "memories": 0,
   "blocks_inside": null,
   "die_um2": 257541,
-  "utilisation_percent": 4,
+  "utilisation_percent": 5,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 1046,
-   "estimate_after_routing_mhz": 1028,
-   "own_setup_ps": 10.5,
+   "at_this_stage_mhz": null,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 121.2,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
@@ -663,7 +663,7 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": "not tested",
+  "room_for_wires": "routed, zero routing violations",
   "slow_outputs_with_30_fF": {
    "outputs": 9093,
    "over_100_ps": 8980,
@@ -672,16 +672,16 @@
    "after_host_ports": {
     "over_100_ps": 0,
     "over_320_ps": 0,
-    "worst_ps": 50
+    "worst_ps": 53
    }
   },
-  "lacks": "stronger output pins, routing, checks (reading test passed)",
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
    "archive": "hbf_die_band_asap7_1000_ODD1_hard.tar.xz",
    "mb": 5.1,
-   "goes_on_at": "global routing"
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": {
    "memory_mb": {
@@ -702,22 +702,13 @@
   "waited_for_by": [
    "hbf_base_die"
   ],
-  "needs_first": [
-   "four files of today inside its archive"
-  ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": 60,
-  "chance_counts": "after the change named in needs_first",
-  "why": "As stored, 4,742 of its 9,093 outputs are too slow for the wire of the neighbour; the repair is in the flow (measured by others: worst edge 50 ps instead of 646, 46 ps in hand against its own budgets). The -590 ps of the common rule do not count: its wires belong to the reference clock, and own_pins in flow/hbf_die_band.sdc says so since 9073af5. The even band was routed without a violation.",
-  "next": [
-   "unpack hbf_die_band_asap7_1000_ODD1_hard",
-   "cp flow/hbf_die_band.sdc flow/hbf_die_band_grt.tcl flow/host_ports.tcl flow/port_buffers.tcl lay/runs/hbf_die_band_asap7_1000_ODD1_hard/src/flow/",
-   "job hbf_die_band_asap7_1000_ODD1_hard PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
-   "go hbf_die_band_asap7_1000_ODD1_hard",
-   "python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD1_hard --max 90000",
-   "python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_die_band_asap7_1000_ODD1_hard.check      # the voltage drop needed more than 9 GB with the filler cells, not tried without them; alone on the machine"
-  ]
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The odd band has no registers. At 30 fF its worst output edge is 53 ps. Pin-to-pin setup is +121.2 ps at TT and -98.2 ps at SS. Both logic checks covered 9,093 outputs and detected both injected faults. The 44 short M6 supply straps leave the components, pins and signal nets in the DEF unchanged.",
+  "next": []
  },
  {
   "order": 9,

@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 27 December 2026, 10:24 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 27 December 2026, 12:18 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**32 accepted layouts** include 31 blocks and one test piece (`hbf_sync_all`). Routing is complete on 1 more, pending acceptance. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
+**33 accepted layouts** include 32 blocks and one test piece (`hbf_sync_all`). Routing is complete on 1 more, pending acceptance. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -61,8 +61,8 @@ State of 27 December 2026, 10:24 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  | ≈ 1,127 | 0 routing violations; set-up -308 ps at the pins; 3,191 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
-| [`hbf_die_band (odd)`](img/layouts/hbf_die_band1.png) | wires between PHY and strips, odd channels | clock tree | 53,963 |  | ≈ 1,028 | 4,742 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD1_hard` |
+| [`hbf_die_band (even)`](img/layouts/hbf_die_band0.png) | wires between PHY and strips, even channels | routed | 54,222 |  |  | 0 routing violations; set-up -308 ps at the pins; 3,191 of 9,093 output pins too slow with the wire of the neighbour | `hbf_die_band_asap7_1000_ODD0_hard_v2` |
+| [`hbf_die_band (odd)`](img/layouts/hbf_die_band1.png) | wires between PHY and strips, odd channels | **accepted** | 63,188 |  |  | 0 routing violations; pin-to-pin setup +121.2 / -98.2 ps at TT / SS; slowest edge 53 ps at 30 fF (TT) | `hbf_die_band_asap7_1000_ODD1_hard_e1` |
 | [`hbf_die_pins`](img/layouts/hbf_die_pins.png) | one step of the registers on the way to the vertical connections | **accepted** | 43,000 |  | 1,003 / 869 | 0 routing violations | `hbf_die_pins_asap7_1000_cg_hard_e1` |
 | [`hbf_die_aon`](img/layouts/hbf_die_aon.png) | all that runs with the reference clock: resets, always-on registers | **accepted** | 17,244 |  | 1,147 / 773 | 0 routing violations; 1 of 250 output pins too slow with the wire of the neighbour | `hbf_die_aon_asap7_5000_cg_hard_e1` |
 | [`hbf_base_die_fdi`](img/layouts/hbf_base_die_fdi.png) | keeps the link alive while the adapter is reset | **accepted** | 170 |  | 4,123 / 2,713 | 0 routing violations | `hbf_base_die_fdi_asap7_900_cg` |

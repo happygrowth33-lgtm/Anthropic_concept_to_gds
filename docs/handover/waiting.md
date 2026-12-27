@@ -1,6 +1,6 @@
 # The layouts that wait: in which order, and which of them will probably fail
 
-Of 53 layouts, 32 are accepted (31 blocks and one test piece) and 21 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
+Of 53 layouts, 33 are accepted (32 blocks and one test piece) and 20 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
 
 **Ask first which block is already in work:** nothing in the repository says what the agent that routes is doing at the moment, and the same block could be laid out twice.
 
@@ -43,7 +43,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 | 5 | `attn_spine_asap7_1000_cg` | accepted | 8,249 | - | - | - / +3140 | X | - | nothing: accepted at 14:02 UTC, every check repeated | attn_tile |
 | 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | **accepted** | 63,324 | 16 | 1,012 with pins | +77 / +343 | X | - | Both proofs and all physical checks passed. Production timer tests remain open in RTL | npu_flash_end, hbf_base_die_ch |
 | 7 | `attn_turn_asap7_1000_cg_e1` | accepted | 7,765 | - | - | - / +12 | X | - | nothing: accepted at 14:02 UTC, after a repair of its supply grid | attn_tile |
-| 8 | `hbf_die_band_asap7_1000_ODD1_hard` | clock tree | 53,963 | - | - | - / -590 | C | 60 % after it | stronger output pins, routing, checks (reading test passed) | hbf_base_die |
+| 8 | `hbf_die_band_asap7_1000_ODD1_hard_e1` | **accepted** | 63,188 | - | feedthrough | - / - | X | - | At 30 fF the worst output edge is 53 ps. Setup margin at TT is +121.2 ps | hbf_base_die |
 | 9 | `router_unit_asap7_1000_cg_e1` | **accepted** | 48,514 | 5 | 1,060 with pins | - / - | X | - | Fast-corner hold repaired, both proofs and all physical checks passed | nobody |
 | 10 | `hbm_ctrl_ram_asap7_1000_cg` | clock tree | 131,958 | 96 | 1,064 | - / - | B | 50 % | wait: its circuit is changing (step 16 of soc.md, see above) | nobody |
 | 11 | `norm_rope_unit_asap7_1000_cg` | accepted | 92,878 | 5 | 1,008 | +8 / +166 | X | - | nothing: accepted at 10:46 UTC (29a75d0) with 1,003 MHz typical, 658 slow; the forecast had been 30 % | nobody |
@@ -189,15 +189,14 @@ python3 flow/lay.py check attn_turn_asap7_1000_cg --mem 1200; go attn_turn_asap7
 python3 flow/lay.py read attn_turn_asap7_1000_cg; go attn_turn_asap7_1000_cg.read
 ```
 
-**8. hbf_die_band ODD1** (C). As stored, 4,742 of its 9,093 outputs are too slow for the wire of the neighbour; the repair is in the flow (measured by others: worst edge 50 ps instead of 646, 46 ps in hand against its own budgets). The -590 ps of the common rule do not count: its wires belong to the reference clock, and own_pins in flow/hbf_die_band.sdc says so since 9073af5. The even band was routed without a violation. Needs first: four files of today inside its archive.
+**8. hbf_die_band ODD1** (X). The [accepted odd band](../../flow/plan/judged.md) drives a 30 fF load at each output. Near-pin buffers brought the number of edges over 100 ps from 8,980 to 0. The slowest now takes 53 ps. The worst pin-to-pin path has +121.2 ps setup margin at TT and -98.2 ps at SS. The band has no registers.
+
+Both tests of the synthesized netlist passed. The [RTL](../../results/layout_runs/hbf_die_band_asap7_1000_ODD1_hard_e1.check/rtl.json) and [routed netlist](../../results/layout_runs/hbf_die_band_asap7_1000_ODD1_hard_e1.check/lec.json) comparisons each proved 9,093 outputs and detected the injected faults. Routing ended with zero violations. The [combined supply drop](../../results/layout_runs/hbf_die_band_asap7_1000_ODD1_hard_e1.check/drop.json) is 28.80 mV against a 35 mV budget.
+
+The [first route](../../results/layout_runs/hbf_die_band_asap7_1000_ODD1_hard.check/drop.json) lost 35.40 mV across the two supply rails. Adding 44 short M6 supply straps between M5 and M7 brought the worst combined drop to 28.80 mV. The components, pins and signal nets in the exported DEF match the original. Use the same routed input for these coordinates.
 
 ```bash
-unpack hbf_die_band_asap7_1000_ODD1_hard
-cp flow/hbf_die_band.sdc flow/hbf_die_band_grt.tcl flow/host_ports.tcl flow/port_buffers.tcl lay/runs/hbf_die_band_asap7_1000_ODD1_hard/src/flow/
-job hbf_die_band_asap7_1000_ODD1_hard PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
-go hbf_die_band_asap7_1000_ODD1_hard
-python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD1_hard --max 90000
-python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_die_band_asap7_1000_ODD1_hard.check      # the voltage drop needed more than 9 GB with the filler cells, not tried without them; alone on the machine
+python3 flow/lay.py straps hbf_die_band_asap7_1000_ODD1_hard --window 680.0 132.0 803.0 141.4 --window 900.0 56.5 995.0 65.8 --window 572.0 175.0 635.0 184.5
 ```
 
 **9. router_unit** (X). [Accepted layout](../../flow/plan/judged.md). The first route missed fast-corner register hold by 4.1 ps. Inserting eight HB1 delay cells and rerouting 13 nets brought it to +8.7 ps and preserved +56.3 ps setup at 1 GHz. The final layout has 48,514 cells and five memories. Voltage drop on the two supplies totals 7.28 mV. The stricter stress test gives 977 MHz at TT and -18.3 ps hold at FF.

@@ -38,6 +38,7 @@ The [sign-off record](../flow/plan/judged.md) lists the accepted layouts, margin
 | `router_unit_7nm_asap7.gds.gz` | NPU expert router, five memories. Eight delay cells restored +8.7 ps fast hold | 248.832 × 228.096 µm | 1,060 / 708 MHz at pins |
 | `attn_trunk_7nm_asap7.gds.gz` | Attention trunk v2 for two result ports, 53 remote result wires | 1,880.928 × 8.640 µm | +228.2 ps setup to the head at 1 GHz. Check reset release at tile level |
 | `ucie_adapter_wrap_7nm_asap7.gds.gz` | UCIe adapter, 16 retry memories. Both equivalence checks passed. See [timer tests](../docs/handover/waiting.md) | 435.456 × 86.400 µm | 1,012 / 681 MHz |
+| `hbf_die_band_odd_7nm_asap7.gds.gz` | PHY to strips on odd channels, 53 ps worst output edge at 30 fF | 1,296.0 × 198.72 µm | Pin-to-pin setup +121.2 / -98.2 ps |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
 
 ## Routed, not accepted

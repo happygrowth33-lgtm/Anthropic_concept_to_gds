@@ -2161,7 +2161,7 @@
    ],
    "type": "requirement",
    "because": [
-    "missed: Blocks of the base die, 7 nm, slow corner, Read lane, 7 nm, slow corner, FP4 row, 7 nm, slow corner, FP8 row, 7 nm, slow corner, Slowest block of a channel of the base die, 7 nm, slow corner; blocks without a finished layout forecast from the step they have reached"
+    "missed: Clocked blocks of the base die, 7 nm, slow corner, Read lane, 7 nm, slow corner, FP4 row, 7 nm, slow corner, FP8 row, 7 nm, slow corner, Slowest block of a channel of the base die, 7 nm, slow corner; blocks without a finished layout forecast from the step they have reached"
    ],
    "older": [
     "die_slow",
@@ -2170,7 +2170,7 @@
     "base_ss"
    ],
    "cases": {
-    "Blocks of the base die, 7 nm, slow corner, Read lane, 7 nm, slow corner, FP4 row, 7 nm, slow corner, FP8 row, 7 nm, slow corner, Slowest block of a channel of the base die, 7 nm, slow corner; blocks without a finished layout forecast from the step they have reached": "short"
+    "Clocked blocks of the base die, 7 nm, slow corner, Read lane, 7 nm, slow corner, FP4 row, 7 nm, slow corner, FP8 row, 7 nm, slow corner, Slowest block of a channel of the base die, 7 nm, slow corner; blocks without a finished layout forecast from the step they have reached": "short"
    },
    "status": "missed"
   },
@@ -2790,7 +2790,7 @@
    "found": [
     {
      "file": "results/layout.json",
-     "sha256": "eda99bf744fe"
+     "sha256": "e907236b853f"
     }
    ],
    "failed": [],
@@ -6059,11 +6059,11 @@
   },
   {
    "id": "die_tt",
-   "name": "Blocks of the base die, 7 nm, typical corner",
+   "name": "Clocked blocks of the base die, 7 nm, typical corner",
    "unit": "MHz",
    "file": "results/layout.json",
    "where": {
-    "block": "~hbf_(?!rd_lane|die_aon).*",
+    "block": "~hbf_(?!rd_lane|die_aon|die_band$).*",
     "node": "asap7"
    },
    "worst": true,
@@ -6215,11 +6215,11 @@
   },
   {
    "id": "die_slow",
-   "name": "Blocks of the base die, 7 nm, slow corner",
+   "name": "Clocked blocks of the base die, 7 nm, slow corner",
    "unit": "MHz",
    "file": "results/layout.json",
    "where": {
-    "block": "~hbf_(?!rd_lane|die_aon).*",
+    "block": "~hbf_(?!rd_lane|die_aon|die_band$).*",
     "node": "asap7"
    },
    "worst": true,
@@ -20965,13 +20965,13 @@
    "text": "Every laid out block of the base die reaches 1 GHz in the typical corner, the always-on part 200 MHz.",
    "kind": "limit",
    "source": "plan, clock: 1 GHz in the typical corner",
-   "state": "older",
+   "state": "missing",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "ok",
-    "layout": "older",
+    "layout": "missing",
     "test result": "not stated"
    },
    "holes": [],
@@ -21003,6 +21003,20 @@
      "place": "results/layout.json",
      "value": "1826",
      "note": "hbf_cmd cg 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "missing",
+     "place": "results/layout.json",
+     "value": "",
+     "note": "hbf_die_band ODD1_hard 1000: no value fmax_mhz_TT"
+    },
+    {
+     "column": "layout",
+     "state": "missing",
+     "place": "results/layout.json",
+     "value": "",
+     "note": "hbf_die_band ODD1_hard_e1 1000: no value fmax_mhz_TT"
     },
     {
      "column": "layout",
@@ -21133,13 +21147,13 @@
    "text": "Every laid out block of the base die reaches 1 GHz in the slow corner, too.",
    "kind": "limit",
    "source": "goal `slow_corner` of the ontology",
-   "state": "differs",
+   "state": "missing",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "ok",
-    "layout": "differs",
+    "layout": "missing",
     "test result": "not stated"
    },
    "holes": [],
@@ -21171,6 +21185,20 @@
      "place": "results/layout.json",
      "value": "1188",
      "note": "hbf_cmd cg 900, bound at least 1000 MHz"
+    },
+    {
+     "column": "layout",
+     "state": "missing",
+     "place": "results/layout.json",
+     "value": "",
+     "note": "hbf_die_band ODD1_hard 1000: no value fmax_mhz_SS"
+    },
+    {
+     "column": "layout",
+     "state": "missing",
+     "place": "results/layout.json",
+     "value": "",
+     "note": "hbf_die_band ODD1_hard_e1 1000: no value fmax_mhz_SS"
     },
     {
      "column": "layout",
@@ -21437,6 +21465,20 @@
      "place": "results/layout.json",
      "value": "23.8",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at least 0 ps; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "508.1",
+     "note": "hbf_die_band ODD1_hard 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "508.1",
+     "note": "hbf_die_band ODD1_hard_e1 1000, bound at least 0 ps"
     },
     {
      "column": "layout",
@@ -21757,6 +21799,20 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
+     "value": "539.2",
+     "note": "hbf_die_band ODD1_hard 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "539.2",
+     "note": "hbf_die_band ODD1_hard_e1 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
      "value": "48.6",
      "note": "hbf_die_pins cg_hard_e1 1000, bound at least 0 ps"
     },
@@ -22072,6 +22128,20 @@
      "column": "layout",
      "state": "ok",
      "place": "results/layout.json",
+     "value": "487.7",
+     "note": "hbf_die_band ODD1_hard 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "487.7",
+     "note": "hbf_die_band ODD1_hard_e1 1000, bound at least 0 ps"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
      "value": "5.7",
      "note": "hbf_die_pins cg_hard_e1 1000, bound at least 0 ps"
     },
@@ -22382,6 +22452,20 @@
      "place": "results/layout.json",
      "value": "0",
      "note": "hbf_die_aon cg_hard_e1 5000, bound at most 0; an earlier run, the sources have changed since"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_die_band ODD1_hard 1000, bound at most 0"
+    },
+    {
+     "column": "layout",
+     "state": "ok",
+     "place": "results/layout.json",
+     "value": "0",
+     "note": "hbf_die_band ODD1_hard_e1 1000, bound at most 0"
     },
     {
      "column": "layout",
@@ -43493,6 +43577,30 @@
    "fmax_mhz_SS": 773.0,
    "route_drc": 0,
    "die_um2": 6009.3
+  },
+  {
+   "id": "run/hbf_die_band asap7 1000 ODD1_hard",
+   "type": "run",
+   "name": "hbf_die_band asap7 1000 ODD1_hard",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": null,
+   "fmax_mhz_SS": null,
+   "route_drc": 0,
+   "die_um2": 257541
+  },
+  {
+   "id": "run/hbf_die_band asap7 1000 ODD1_hard_e1",
+   "type": "run",
+   "name": "hbf_die_band asap7 1000 ODD1_hard_e1",
+   "state": "today",
+   "note": "",
+   "faults": [],
+   "fmax_mhz_TT": null,
+   "fmax_mhz_SS": null,
+   "route_drc": 0,
+   "die_um2": 257541
   },
   {
    "id": "run/hbf_die_pins asap7 1000 cg_hard_e1",

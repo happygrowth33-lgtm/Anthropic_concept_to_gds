@@ -20,6 +20,9 @@ LATE = "{:,} of {:,} output pins too slow with the wire of the neighbour"      #
 f = lambda v, k=0: "" if v is None else f"{v:,.{k}f}"
 
 
+BANDS = ("hbf_die_band0", "hbf_die_band1")
+
+
 def faults(o):
     """What is wrong in the state it has reached, in words."""
     x = []; s = o.get("sign", {})
@@ -31,6 +34,11 @@ def faults(o):
             if late < 0: x.append(f"set-up {late:.0f} ps at the pins")
             if early < 0 <= low: x.append(f"hold {early:.0f} ps at the pins")
             if o.get("drop_mv"): x.append(f"voltage drop {o['drop_mv']:.0f} mV on both supplies, 35 allowed")
+        if o["key"] in BANDS and o["stage"] == "accepted":
+            x.append(f"pin-to-pin setup {s['setup_wns_ps_TT']:+.1f} / {s['setup_wns_ps_SS']:+.1f} ps at TT / SS")
+            x.append(f"slowest edge {s['out_edge_worst_ps_TT']:.0f} ps at 30 fF (TT)")
+            if s["out_edges_over_100_ps_TT"]:
+                x.append(f"{int(s['out_edges_over_100_ps_TT'])} outputs over 100 ps to check at integration")
         if o["key"] in WRONG: x.insert(0, WRONG[o["key"]])
         if o.get("grid"): x.append(f"{o['grid']} vias of the supply grid without metal around them")          # rule V5.M5.EN.1 of the kit; every other finished block has none
         if o.get("late_outputs"): x.append(LATE.format(*o["late_outputs"]))
@@ -50,7 +58,7 @@ def faults(o):
 
 
 def mhz(o):
-    if o["key"] in ("npu_spine", "attn_spine", "attn_trunk", "attn_turn", "attn_tile", "npu_channel"): return ""          # wires, repeaters, or macro joins: no clock of its own
+    if o["key"] in (*BANDS, "npu_spine", "attn_spine", "attn_trunk", "attn_turn", "attn_tile", "npu_channel"): return ""          # wires, repeaters, or macro joins: no clock of its own
     s = o.get("sign", {}); k = "fmax_pins_mhz" if o["key"] == "hbf_die_pins" else "fmax_mhz"          # in that one every way begins or ends at a pin, so its budgets there make the clock
     if s.get(k + "_TT"): return f"{s[k + '_TT']:,.0f} / {s.get(k + '_SS', 0):,.0f}"
     v = o.get("quick_mhz") or o.get("mhz"); return f"≈ {v:,.0f}" if v else ""
@@ -59,11 +67,12 @@ def mhz(o):
 def main():
     n = {}
     for o in S: n[o["stage"]] = n.get(o["stage"], 0) + 1
+    pending = f" Routing is complete on {n['routed']} more, pending acceptance." if n.get("routed") else ""
     out = [f"""# Layout of every block: stage reached and violations
 
 State of {TIME}. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**{n.get('accepted', 0)} accepted layouts** include {n.get('accepted', 0) - 1} blocks and one test piece (`hbf_sync_all`). Routing is complete on {n.get('routed', 0)} more, pending acceptance. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
+**{n.get('accepted', 0)} accepted layouts** include {n.get('accepted', 0) - 1} blocks and one test piece (`hbf_sync_all`).{pending} See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.

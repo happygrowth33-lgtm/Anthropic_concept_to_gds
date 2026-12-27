@@ -2783,10 +2783,11 @@ evidence = ["v_layout"]
 
 [[metric]]
 id = "die_tt"
-name = "Blocks of the base die, 7 nm, typical corner"
+name = "Clocked blocks of the base die, 7 nm, typical corner"
 unit = "MHz"
 file = "results/layout.json"
-where = { block = "~hbf_(?!rd_lane|die_aon).*", node = "asap7" }
+# The PHY bands have no registers. Their sign-off reports pin-to-pin slack and no clock frequency.
+where = { block = "~hbf_(?!rd_lane|die_aon|die_band$).*", node = "asap7" }
 worst = true
 field = "fmax_mhz_TT"
 measures = ["to_layout"]
@@ -2848,10 +2849,11 @@ pending = "no finished layout"
 
 [[metric]]
 id = "die_slow"
-name = "Blocks of the base die, 7 nm, slow corner"
+name = "Clocked blocks of the base die, 7 nm, slow corner"
 unit = "MHz"
 file = "results/layout.json"
-where = { block = "~hbf_(?!rd_lane|die_aon).*", node = "asap7" }
+# The PHY bands have no registers. Their sign-off reports pin-to-pin slack and no clock frequency.
+where = { block = "~hbf_(?!rd_lane|die_aon|die_band$).*", node = "asap7" }
 worst = true
 field = "fmax_mhz_SS"
 measures = ["slow_corner"]
