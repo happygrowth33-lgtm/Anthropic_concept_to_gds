@@ -1,0 +1,22 @@
+# Miniature package tests
+
+Start at the repository root. Each test exercises a different part of the package.
+
+| Command | Coverage |
+|---|---|
+| `python3 tb/soc/die/test_package_io.py -v` | Fast checks of striping, return data, order, addresses and damaged captures |
+| `KEEP=1 JOBS=4 python3 tb/soc/ctl/run.py mini` | Both miniature tables on controller RTL with one and two waves each |
+| `SEEDS=1,2,3 JOBS=4 python3 tb/soc/dma/run.py startup -DLINK PL_LG=5 BLK_LG=4` | DMA, link and HBF reset order with randomized startup |
+| `python3 tb/soc/die/run_mini.py --package --jobs 4` | Staged package checks, including one HBF stack with all 16 channels |
+| `JOBS=4 python3 tb/soc/connected/run.py` | Concurrent miniature jobs on two controllers, two expert engines and four stacks with one active channel each |
+| `JOBS=4 python3 tb/soc/connected/run.py --bad-weight` | Rejection of a deliberately corrupted remote weight |
+
+See the [controller](ctl/mini.md), [staged package](die/README.md) and [connected package](connected/README.md) notes for tools, expected results and modeling limits. The connected test runs independent jobs. It uses a test crossing and software attention and vector operations. These functional checks give no inference speed estimate.
+
+## RTL used by these tests
+
+The tests came from `codex/connected-package` at `4c1dd125`, including the earlier controller, DMA startup and package checks. Their engine and DMA require the copy path and progress signals from the in-progress SoC. The shared NPU and engine sources on main also serve existing layout and verification jobs.
+
+The DMA and engine build scripts run [package_sources.py](package_sources.py) with GNU `patch` to apply [package.patch](package.patch) to private copies in the build directory. The patch includes the two additional DMA modules, write acknowledgement routing and the two-die progress chain. The staged runner selects the same variant in `tb/two_die` with `SOC_PACKAGE=1`. An ordinary two-die build uses its original sources. Use distinct build directories for distinct variants. Rebuild without `REUSE` after changing any inputs.
+
+The patch was generated against `fc62555` from the differences in `rtl/engine`, `rtl/npu`, `rtl/weight_stage*.sv`, `tb/engine/tb_engine.sv`, `tb/two_die/strip.sv` and `tb/two_die/tb_two.sv`. When these interfaces land in the shared design, remove the corresponding patch sections and rebuild the package tests.

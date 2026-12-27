@@ -10,10 +10,10 @@ ORDERED = 3                                                             # tr_uni
 SCRATCH = 0x3F8
 
 
-async def begin(die):
+async def begin(die, skew=True):
     """From no supply to channels that take commands. Returns the mark that each channel got in its register for the host."""
     d, rng = die.dut, die.rng
-    await die.start()
+    await die.start(skew=skew)
     d.ref_half.value = 2500
     d.tr_units.value, d.tr_wr_pm.value, d.tr_mo.value, d.tr_len.value = ORDERED, 1000, 8, 64
     await die.pins_up()

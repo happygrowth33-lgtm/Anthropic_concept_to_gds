@@ -2,6 +2,9 @@
 // without data. What the tests want to know about the channel is looked up inside the die.
 `default_nettype none
 module core_dies #(
+`ifdef CONNECTED
+    parameter int STACK_ID = 0,
+`endif
     parameter int NCH    = 1,                   // channels of the die, for the place of this one in it
     parameter int CHAN   = 0,
     parameter int PL_LG  = 4,
@@ -57,9 +60,18 @@ module core_dies #(
             h_cmd[i]   <= m_cmd[i];
         end
     end
-    nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(8), .NBLK(NBLK)) u_nand (
-        .clk, .rst_n(power), .cfg_tr(16'd300), .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_tprog(32'd3000), .cfg_ters(32'd5000), .cfg_rber(32'd400_000),
-        .cfg_shift_pm(10'd0), .cfg_shift_max(3'd3), .cfg_bad_page('1), .cfg_pfail_pm(10'd0), .cfg_stall_pm(10'd100), .cfg_use_mem(1'b0), .cfg_new(1'b1),
+    nand_full #(
+`ifdef CONNECTED
+        .STACK_ID(STACK_ID), .MEM_LG(18), .SCR(1),
+`endif
+        .PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(8), .NBLK(NBLK)) u_nand (
+        .clk, .rst_n(power), .cfg_tr(16'd300), .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_tprog(32'd3000), .cfg_ters(32'd5000),
+`ifdef CONNECTED
+        .cfg_rber('0), .cfg_use_mem(1'b1), .cfg_new(1'b0),
+`else
+        .cfg_rber(32'd400_000), .cfg_use_mem(1'b0), .cfg_new(1'b1),
+`endif
+        .cfg_shift_pm(10'd0), .cfg_shift_max(3'd3), .cfg_bad_page('1), .cfg_pfail_pm(10'd0), .cfg_stall_pm(10'd100),
         .cfg_fbad_pm(10'd0), .cfg_trst_up(32'd200), .cfg_trst(32'd200), .bk_valid(1'b0), .bk_op(3'd0), .bk_page('0), .bk_beat('0),
         .bk_data('0), .bk_q(), .bk_next(),
         .nr_ready, .nc_valid(m_valid), .nc_ready(m_ready), .nc_op(m_op), .nc_plane(m_plane), .nc_row(m_row), .nc_lvl(m_lvl),

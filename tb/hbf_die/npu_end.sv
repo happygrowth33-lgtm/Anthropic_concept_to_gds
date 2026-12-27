@@ -17,6 +17,12 @@ module npu_end #(
     parameter int AREA_LG   = 8,
     parameter int ROW_LG    = 8                         // 2**ROW_LG pages: one block of every plane, for tr_units = 3
 ) (
+`ifdef CONNECTED
+    input  connected_pkg::req_t [3:0] req,
+    output wire [3:0] take,
+    output connected_pkg::rsp_t [3:0] rsp,
+    input  wire [3:0] accept,
+`endif
     input  wire                 clk,
     input  wire  [15:0]         chan,
     // resets of this side, from the test at any time
@@ -181,6 +187,18 @@ module npu_end #(
     end
 
     // ------------------------------------------------------------ traffic
+`ifdef CONNECTED
+    // Keep the actual AXI host and sideband, replacing only the traffic source.
+    for (genvar p = 0; p < 4; p++) begin
+        assign {ar_valid[p], ar_id[p], ar_addr[p], ar_len[p], ar_user[p]} = req[p];
+        assign rsp[p] = {r_valid[p], r_id[p], r_data[p], r_user[p], r_resp[p], r_last[p]};
+    end
+    assign take = ar_ready;
+    assign r_ready = accept;
+    assign {aw_valid, aw_id, aw_addr, aw_len, aw_user, w_valid, w_data, w_last} = '0;
+    assign b_ready = '1;
+    assign {dr_n, dr_lost, dr_status, dr_data, n_rd, n_wr, n_refused, n_beats, n_lost, n_open, n_sent, gap_max} = '0;
+`else
     localparam int SLOTS = 128, DIRECT = SLOTS - 1;     // the last one is for the test
     localparam int UNITS = 1 << AREA_LG;
     typedef struct {logic v; logic we; logic [6:0] rnd; logic [29:0] line; int len; int left; logic [31:0] ver;} rec_t;
@@ -204,8 +222,29 @@ module npu_end #(
     int          gap;
     int          c_rd, c_wr, c_refused, c_beats, c_lost, c_dr, c_dr_lost;       // several ports may count in one cycle
 
+`ifdef HBF_PACKAGE
+    // Ordered transfers of an exact number of 4 KiB pages per channel.
+    // Load only when the link is up and the channel strap has settled.
+    string       image_dir;
+    int          pages, capture, rd_seq[4];
+    logic [511:0] image[0:64*UNITS-1];
+    initial begin
+        if (!$value$plusargs("package_dir=%s", image_dir) ||
+            !$value$plusargs("package_pages=%d", pages) || pages < 1 || pages > UNITS)
+            $fatal(1, "invalid package_dir or package_pages");
+        capture = 0;
+        for (int p = 0; p < 4; p++) rd_seq[p] = p;
+    end
+    final if (capture != 0) $fclose(capture);
+`endif
+
     function automatic logic [511:0] pattern(input logic [29:0] a, input logic [31:0] v);
+`ifdef HBF_PACKAGE
+        if (a >= 30'(pages*64)) $fatal(1, "package line out of bounds");
+        return image[a[AREA_LG+5:0]];
+`else
         for (int j = 0; j < 16; j++) pattern[j*32 +: 32] = {2'b0, a} ^ (32'(j) * 32'h9E37_79B9) ^ {chan, 16'h0} ^ v;
+`endif
     endfunction
     function automatic logic often(input logic [9:0] pm);
         return pm != 0 && $urandom_range(999) < 32'(pm);
@@ -289,6 +328,13 @@ module npu_end #(
             end
             {ar_valid, aw_valid, w_valid, r_ready, b_ready} <= '0;
         end else begin
+`ifdef HBF_PACKAGE
+            if (capture == 0) begin
+                $readmemh($sformatf("%s/tx_%0d.hex", image_dir, chan), image, 0, pages*64-1);
+                capture = $fopen($sformatf("%s/rx_%0d.hex", image_dir, chan), "w");
+                if (capture == 0) $fatal(1, "cannot capture package traffic");
+            end
+`endif
             if (!up_q) forget();                                // fills the lists of free slots
             if (hole && wr_n.sum() == 0) begin next_block(); hole = 1'b0; end
             for (int p = 0; p < 4; p++) begin
@@ -305,6 +351,10 @@ module npu_end #(
                     end else if (r_user[p][5:2] == 4'd0) begin
                         if (!unk.exists(a) && r_data[p] != pattern(a, ver.exists(a) ? ver[a] : '0))
                             $error("channel %0d port %0d: wrong data for line %h", chan, p, a);
+`ifdef HBF_PACKAGE
+                        if (unk.exists(a) || !ver.exists(a)) $fatal(1, "read before completed write on channel %0d", chan);
+                        $fdisplay(capture, "%0d %0128h", a, r_data[p]);
+`endif
                         c_beats++;
                     end
                     if ((r_user[p][5:2] != 4'd0) != (r_resp[p] != 3'd0)) $error("channel %0d port %0d: status and RRESP differ", chan, p);
@@ -349,12 +399,24 @@ module npu_end #(
                     if (tr_mo == '0) begin
                         ver.delete(); unk.delete(); seq[p] = p;
                     end else if (tr_on && (tr_ports == '0 || tr_ports[p]) && open_n[p] < int'(tr_mo) && free[p].size() != 0 && !often(tr_gap_pm)) begin
+`ifdef HBF_PACKAGE
+                        if (tr_wr_pm == 1000 && seq[p] < pages && !hole) begin
+                            if ((!aw_valid[p] || aw_ready[p]) && wq[p].size() < 256) begin
+                                start(p, 1'b1, 30'(64 * seq[p]), 64);
+                                seq[p] += 4;
+                            end
+                        end else if (tr_wr_pm == 0 && rd_seq[p] < pages && (!ar_valid[p] || ar_ready[p])) begin
+                            start(p, 1'b0, 30'(64 * rd_seq[p]), 64);
+                            rd_seq[p] += 4;
+                        end
+`else
                         automatic int          u   = $urandom_range(UNITS - 1);
                         automatic int          len = $urandom_range(int'(tr_len), 1);
                         automatic logic [29:0] a   = 30'(64 * u + $urandom_range(64 - len));
                         if (seq[p] < UNITS && !hole && often(tr_wr_pm)) begin
                             if ((!aw_valid[p] || aw_ready[p]) && wq[p].size() < 256) begin start(p, 1'b1, 30'(64 * seq[p]), 64); seq[p] += 4; end
                         end else if ((!ar_valid[p] || ar_ready[p]) && ver.exists(a) && !unk.exists(a) && wr_n[u] == 0) start(p, 1'b0, a, len);
+`endif
                     end
                 end else if (tr_units != 0) begin
                     // 64 single writes of one unit; with two units in turns
@@ -398,5 +460,6 @@ module npu_end #(
         else if (answer) gap = 0;
         else if (tr_on)  begin gap++; if (gap > int'(gap_max)) gap_max <= gap; end
     end
+`endif
 endmodule
 `default_nettype wire

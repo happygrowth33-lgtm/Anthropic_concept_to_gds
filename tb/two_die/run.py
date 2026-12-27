@@ -51,7 +51,7 @@ SHARED = ["npu_flash_end", "npu_strip", "npu_rd_lane", "npu_act_seg", "npu_edge_
           "phy_two", "two_dies", "flash_side"]
 PRODUCT = dict(ROWS=32, XA_W=12, PART_LG=7, HA_W=20, HAD_W=24, FIFO_LG=9, BUF_LG=5)     # of the engine, see tb/engine/run.py
 HELPERS = {"test_two": ["two"], "test_two_faults": ["test_two", "two", "faults"], "test_two_speed": ["two"]}
-SETTINGS = ("PATCH", "FAULT", "PLUS", "MODEL", "EXPERTS", "LAYERS", "SKIP", "ROUTE", "TR", "TRDY", "RBER")      # what else decides about a run
+SETTINGS = ("SOC_PACKAGE", "PATCH", "FAULT", "PLUS", "MODEL", "EXPERTS", "LAYERS", "SKIP", "ROUTE", "TR", "TRDY", "RBER")      # what else decides about a run
 KINDS = {"small": ("test_two", {}), "faults": ("test_two_faults", {}), "speed": ("test_two_speed", dict(PL_LG=7, BLK_LG=8, LB_W=2, SPARES=1, IMG_LG=14, STORE_LG=4, **PRODUCT))}
 
 
@@ -89,6 +89,10 @@ def replaced(src, there, names):
 def files(kind, build):
     """The sources of a build, with the copies that it needs in its folder."""
     src, there, names = sources(kind), build / "changed" / "rtl", []
+    if os.environ.get("SOC_PACKAGE") == "1":
+        sys.path.insert(1, str(ROOT / "tb/soc"))
+        from package_sources import package_sources
+        src = package_sources(src, build)
     shutil.rmtree(there, ignore_errors=True)
     if os.environ.get("PATCH"):
         names += patched(there, os.environ["PATCH"])

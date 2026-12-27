@@ -11,6 +11,7 @@
                                               TESTCASE=test_stack with NCH=16: all channels at once, with the real link ends of both dies
   python tb/hbf_die/run.py real  NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
                                               the real flash channel and a model of the core dies, only the link core is a stand-in
+  python tb/hbf_die/run.py package ...          all-channel model transfers with the compute host, see tb/soc/die/README.md
   python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4
                                               every part is the real one except PHYs and core dies; compiled like stack. STAGES: the registers on the way
                                               to the core dies, 4 on the die and none if it is left out
@@ -58,10 +59,11 @@ LINK = Path(os.environ.get("LINK", ROOT))
 AOU = ROOT / "third_party/tt-oca-harness-aou/RTL"
 WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
 MODULE = {"rst": ["test_rst"], "review": ["test_review_rst"], "parts": ["test_parts"], "func": ["test_die"], "link": ["test_die_link"],
-          "stack": ["test_die_stack", "test_die_link"], "npu": ["test_die_stack", "test_die_link"], "real": ["test_die_real"], "whole": ["test_die_whole"]}
+          "stack": ["test_die_stack", "test_die_link"], "npu": ["test_die_stack", "test_die_link"], "real": ["test_die_real"],
+          "whole": ["test_die_whole"], "package": ["test_package"]}
 TOP = {"rst": "tb_rst", "review": "review_rst", "parts": "tb_parts"}         # all others: tb_die
 BLOCKS = ["hbf_base_die_ch", "npu_end"]                 # used NCH times,
-HIER = ("stack", "npu", "whole")                        # in these each of them is compiled once
+HIER = ("stack", "npu", "whole", "package")                        # in these each of them is compiled once
 LABEL = f"LINK={LINK.name}"                             # marks results with another link
 AS_READ = bool(os.environ.get("AS_READ"))
 
@@ -86,9 +88,9 @@ def link_of(kind):
     if kind in ("func", "real"):
         return [AOU / f"{n}.sv" for n in ("packet_def_pkg", "AOU_FDI_BRINGUP_CTRL", "AOU_TX_FDI_IF")] + [HERE / "link_light.sv"]
     files = link_core()
-    if kind == "npu":
+    if kind in ("npu", "package"):
         files = [f for f in files if f.stem != "hbf_link_host"] + sorted((LINK / "rtl/link").glob("npu_host*.sv")) + [HERE / "npu_host_axi.sv"]
-    return files + [HERE / "start_watch.sv"] * (kind != "whole")
+    return files + [HERE / "start_watch.sv"] * (kind not in ("whole", "package"))
 
 
 def flash_channel():
@@ -109,7 +111,7 @@ def sources(kind):
         return ([HERE / "lint.vlt"] + [f for f in MINE if f.stem in ("hbf_sbreg_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sbreg_mux", "hbf_base_die_fdi")]
                 + [AOU / "packet_def_pkg.sv", AOU / "AOU_FDI_BRINGUP_CTRL.sv", UCIE / "tb/ucie/adapter/link_rules.sv", HERE / "phy_model.sv",
                    HERE / "tb_parts.sv"])
-    if kind in ("real", "whole"):               # the RAMs of the first forget without power
+    if kind in ("real", "whole", "package"):               # the RAMs of the first forget without power
         ram = ROOT / ("tb/hbf_top/ram_1r1w.sv" if kind == "real" else "rtl/ram_1r1w.sv")
         channel, dies = [ram, *flash_channel()], [ROOT / "tb/hbf_boot/nand_full.sv", HERE / "dies_real.sv"]
     else:
@@ -167,7 +169,10 @@ def digest(files):
 
 
 def digest_of_tests(kind):
-    return digest([HERE / f"{m}.py" for m in MODULE[kind]] + [HERE / "host.py"])
+    tests = [*MODULE[kind], "host"]
+    if kind == "package":
+        tests.append("test_die_whole")
+    return digest([HERE / f"{m}.py" for m in tests])
 
 
 def check():
@@ -256,7 +261,8 @@ def main():
             files = [Path(file) if f.stem == module else f for f in files]
         r.build(sources=files, includes=[AOU / "AXI4MUX_3X1", AOU / "LIB/ASYNC_APB_BRIDGE"], hdl_toplevel=top, build_dir=build,
                 parameters={k: int(v) for k, v in params.items()}, always=True, waves=bool(trace),
-                defines={"HBF_CDC_RANDOM": 1, "ASSERTION_ON": 1, **({"HBF_STACK": 1} if hier else {}), **({"AS_READ": 1} if AS_READ else {})},
+                defines={"HBF_CDC_RANDOM": 1, "ASSERTION_ON": 1, **({"HBF_STACK": 1} if hier else {}),
+                         **({"HBF_PACKAGE": 1} if kind == "package" else {}), **({"AS_READ": 1} if AS_READ else {})},
                 build_args=WARN + ["--timescale", "1ps/1ps", "--timing", "--no-sched-zero-delay", "--assert", "-O3", "--x-assign", "unique",
                                    "--x-initial", "unique",
                                    "--unroll-count", "48", "--output-split", "20000", *(["--trace-max-width", "128"] if trace else []),
