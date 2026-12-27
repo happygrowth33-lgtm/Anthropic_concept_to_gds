@@ -267,7 +267,14 @@ endmodule
             if re.search(r"^\s*package\s", content, re.M) or any(m != src.stem for m in modules):
                 files.append(src)
     dirs = sorted({str(p.parent) for p in tree.glob("rtl/**/*.sv")} | {str(p.parent) for p in tree.glob("third_party/**/*.sv")}); (tree / "differ").unlink(missing_ok=True); t = time.time()
-    r = subprocess.run([f"{tree}/bin/verilator", "--cc", "--exe", "--build", "-j", "1", "-O3", "--no-assert", "--no-timing", "-Wno-lint", "-Wno-style", "--top-module", "shake", "--Mdir", str(w / "obj"), "-CFLAGS", "-O1", "+libext+.sv+.v",
+    hier = []
+    if block == "mac_tile_fp4_core":
+        # As in tb/run.py, compile the repeated row once. Its registered
+        # outputs travel in both directions between adjacent rows.
+        vlt = w / "rows.vlt"
+        vlt.write_text('`verilator_config\nhier_block -module "pe_row_fp4"\n')
+        hier = ["--hierarchical", "-Wno-UNOPTFLAT", str(vlt)]
+    r = subprocess.run([f"{tree}/bin/verilator", "--cc", "--exe", "--build", "-j", "1", "-O3", "--no-assert", "--no-timing", "-Wno-lint", "-Wno-style", "--top-module", "shake", "--Mdir", str(w / "obj"), "-CFLAGS", "-O1", "+libext+.sv+.v", *hier,
                         *(f"-I{d}" for d in dirs), *map(str, files), str(w / path.name), str(w / "main.cpp")], capture_output=True, text=True, env=os.environ | dict(PATH=f"{S}/eda/bin:{os.environ['PATH']}"))
     if r.returncode: print("random: " + "\n".join(l[:300] for l in (r.stdout + r.stderr).splitlines() if "rror" in l)[:1500]); return dict(built=False)
     built = round(time.time() - t); subprocess.run([str(w / "obj/Vshake"), str(clocks), str(limit)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); return dict(built=True, seconds_to_build=built, seconds=round(time.time() - t - built))

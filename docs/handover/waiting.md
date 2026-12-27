@@ -60,7 +60,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 | 22 | `hbf_die_band_asap7_1000_ODD0_hard_v2` | routed | 54,222 | - | 1,134 | - / - | C | 60 % after it | stronger output pins, so a new layout; checks | hbf_base_die |
 | 23 | `attn_trunk_asap7_1000_cg_v2` | **accepted** | 2,319 | - | forwarded clock | +592 / -37 | X | - | Check reset removal at tile level | attn_tile |
 | 24 | `pe_group_fp4_asap7_1000_v2` | **accepted** | 22,125 | 32 pe_row_fp4 | 1,335 with pins | - / - | X | - | All six checks and the reading test passed | mac_tile_fp4_core, then npu_strip, npu_channel |
-| 25 | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` | clock tree | 55,315 | 4 pe_group_fp4 | 1,109 | +98 / +48 | W | - | new floorplan with four v2 groups, clock tree, routing, checks and reading test | npu_strip, npu_channel |
+| 25 | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` | clock tree | 55,315 | 4 pe_group_fp4 | 1,109 | +98 / +48 | W | - | Reading test passed. Rebuild the clock tree and route with the four v2 groups | npu_strip, npu_channel |
 | 26 | `npu_spine_asap7_1000_cg` | clock tree | 48,758 | - | - | +910 / +1265 | W | - | a new layout after its cores (36 of 42 pins move), their depths, routing, checks, reading test (its RTL was built without the switch NPU_KIT_CELLS) | npu_strip |
 | 27 | `npu_flash_end_asap7_1000_cg` | clock tree | 39,718 | 4 npu_rd_lane, npu_link_host, ucie_adapter_wrap | 1,252 | -695 / -426 | W | - | three finished parts, clock plan with their real depths, routing, checks | npu_channel |
 | 28 | `hbf_base_die_ch_asap7_1000_STAGES0_t5` | clock tree | 75,346 | hbf_blk, hbf_boot, hbf_dat, hbf_link_dev, hbf_mgt, hbf_rd_core, hbf_route, hbf_wr_ctl, ucie_adapter_wrap | 880 | - / - | W | - | three finished cores, two register stages, trial t6 | hbf_base_die |
@@ -339,7 +339,9 @@ python3 flow/lay.py check pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000
 python3 flow/lay.py read pe_group_fp4_asap7_1000_v2; go pe_group_fp4_asap7_1000_v2.read
 ```
 
-**25. mac_tile_fp4_core** (W). 98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups. Restart from synthesis with the repaired floorplan and four accepted v2 groups.
+**25. mac_tile_fp4_core** (W). The [32-row reading test](../../results/layout_runs/mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.read/read.json) passed all eight cases at XA_W=12 with the four v2 groups. All 23,936 results matched the integer reference. The simulator and the synthesis input (`506818ac0fdd`) agreed for 53,457 directed clocks and 127,232 random clocks. Both values appeared on 7,077 of 7,082 compared bits. Each token takes two clocks on the result bus. The bench now spaces short groups to avoid collisions when the token count changes.
+
+The archived clock tree predates the strip pin changes and used outlines for the groups. Its +98 ps inside and +48 ps at the pins are estimates. Rebuild from synthesis before routing and check the activation read enable at strip level.
 
 ```bash
 python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no "ends"

@@ -76,14 +76,23 @@ async def run(dut, jobs, seed, gap=0.0, corner=False, per=16):
 
     cocotb.start_soon(feed_segments())
     n = 0
-    for b in beats:
+    previous_tokens = 0
+    for b, (_, _, groups, _, tokens, _) in zip(beats, segs):
+        group_beats, remainder = divmod(b.shape[1], groups)
+        assert not remainder
         for k in range(b.shape[1]):
+            if k % group_beats == 0:
+                # Each result takes two clocks on the return bus. Short groups
+                # must also leave room for the last group of a longer segment.
+                for _ in range(2 * max(previous_tokens, tokens) - group_beats):
+                    await RisingEdge(dut.clk)
+                previous_tokens = tokens
             while rng.random() < gap:
                 await RisingEdge(dut.clk)
             dut.w_data.value = int.from_bytes(b[:, k].tobytes(), "little")
             await handshake(dut, dut.w_valid, dut.w_ready)
             n += 1
-    await Timer(ROWS + 40, "ns")
+    await Timer(2 * ROWS + 40, "ns")
     assert out.keys() == want.keys(), f"{len(out)} results, expected {len(want)}"
     bad = sum(out[k] != want[k] for k in want)
     assert bad == 0, f"{bad} of {len(want)} result rows differ"
