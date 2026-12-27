@@ -1,12 +1,12 @@
 # The layouts that wait: in which order, and which of them will probably fail
 
-Of 53 layouts, 28 are accepted (27 blocks and one test piece) and 25 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
+Of 53 layouts, 29 are accepted (28 blocks and one test piece) and 24 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
 
 **Ask first which block is already in work:** nothing in the repository says what the agent that routes is doing at the moment, and the same block could be laid out twice.
 
 **The FP4 row and its 32-row group are accepted.** Both ran six expert workloads and a million random clocks with no differences. The attention turn also passed all 18 tests at 128 rows and a million random clocks. Its updated power grid preserves the tested RTLIL.
 
-**Next in the queue** are `hbf_link_dev` and `ucie_adapter_wrap`. The link has completed global routing. Check the adapter for congestion. **`attn_trunk` waits, although its flow is repaired (section 23): how many wires for results it carries depends on a choice of the owner that is still open, 53 with the two result ports of today, 159 with four, 371 with eight ([bus_widths](../bus_widths.md)).** The same choice decides about a new `attn_head` and comes before `attn_group`. `hbf_route`, `attn_spine` and `attn_turn` are accepted. `npu_link_host` has been routed by the other agent and is refused, but its circuit is right, see its section. One more needs only a few lines first: the odd band (four files of today; **but wait with it, see the next paragraph**). Of the eight that stood here at 11:05 UTC, about 6 were expected to be accepted at the first try.
+**Next in the queue** is `ucie_adapter_wrap`. Check the adapter for congestion. The link is accepted after the clock repair described in item 3. **`attn_trunk` waits, although its flow is repaired (section 23): how many wires for results it carries depends on a choice of the owner that is still open, 53 with the two result ports of today, 159 with four, 371 with eight ([bus_widths](../bus_widths.md)).** The same choice decides about a new `attn_head` and comes before `attn_group`. `hbf_route`, `attn_spine` and `attn_turn` are accepted. `npu_link_host` has been routed by the other agent and is refused, but its circuit is right, see its section. One more needs only a few lines first: the odd band (four files of today; **but wait with it, see the next paragraph**). Of the eight that stood here at 11:05 UTC, about 6 were expected to be accepted at the first try.
 
 **Do not begin these now, their circuits are changing** (26 December, 11:05 UTC). Since 16:05 UTC also `hbm_ctrl_ram`: its controller learns to read single pieces of 512 bytes instead of whole blocks of 4 KiB ([soc.md](../design/soc.md), step 16), which gives V4.1-Flash 9 % of its speed. The DMA of the compute die adds ports to `npu_edge_a`, `npu_edge_b`, `npu_mid_core`, `npu_hbm_end` and `npu_flash_end`, and with them to `npu_strip` and `npu_channel`; the small processor of the base die leads new wires through both bands (`hbf_die_band`, odd and even). When these changes come to `main`, the layouts of these blocks start again from the synthesis. Of the accepted layouts only `hbf_die_aon` will change (corrected at 12:00 UTC: the middle part of the processor goes into it), and none of the first seven in the table. The unfinished files can be read on the branch [`work/cpu-mesh-dma`](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/work/cpu-mesh-dma) (`WIP.md` says what stands).
 
@@ -38,7 +38,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `hbf_route_asap7_900_cg_hard` | accepted | 75,395 | - | 1,027 with pins | +132 / +168 | X | - | nothing: accepted at 15:30 UTC | hbf_base_die_ch |
 | 2 | `pe_row_fp4_asap7_800_cg_hard_v2` | accepted | 38,452 | - | 1,247 | +198 / +43 | X | - | nothing: accepted at 15:30 UTC | pe_group_fp4, then mac_tile_fp4_core, npu_strip, npu_channel |
-| 3 | `hbf_link_dev_asap7_1000_RX_W168_cg_d19` | global routing | 127,542 | 57 | 1,077 | +64 / +205 | A | 75 % | detailed routing and physical checks | hbf_base_die_ch |
+| 3 | `hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1` | **accepted** | 127,542 | 57 | 1,002 with pins | +64 / +205 | X | - | All six checks and the reading test passed | hbf_base_die_ch |
 | 4 | `npu_link_host_asap7_1000_cg` | **routed, refused** | 71,879 | - | 991 with pins | +44 at the pins | C | - | cause of 153 open places; 13 slow edges, the worst 12 % over the limit; voltage drop, rule check. Its circuit is right (proved at 12:53 UTC) | npu_flash_end |
 | 5 | `attn_spine_asap7_1000_cg` | accepted | 8,249 | - | - | - / +3140 | X | - | nothing: accepted at 14:02 UTC, every check repeated | attn_tile |
 | 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | clock tree | 60,426 | 16 | 1,084 | +77 / +343 | B | 70 % | routing, longer supply straps, checks, reading test (its script was repaired after its only run) | hbf_base_die_ch, npu_flash_end |
@@ -63,7 +63,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 | 25 | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` | clock tree | 55,315 | 4 pe_group_fp4 | 1,109 | +98 / +48 | W | - | new floorplan with four v2 groups, clock tree, routing, checks and reading test | npu_strip, npu_channel |
 | 26 | `npu_spine_asap7_1000_cg` | clock tree | 48,758 | - | - | +910 / +1265 | W | - | a new layout after its cores (36 of 42 pins move), their depths, routing, checks, reading test (its RTL was built without the switch NPU_KIT_CELLS) | npu_strip |
 | 27 | `npu_flash_end_asap7_1000_cg` | clock tree | 39,718 | 4 npu_rd_lane, npu_link_host, ucie_adapter_wrap | 1,252 | -695 / -426 | W | - | three finished parts, clock plan with their real depths, routing, checks | npu_channel |
-| 28 | `hbf_base_die_ch_asap7_1000_STAGES0_t5` | clock tree | 75,346 | hbf_blk, hbf_boot, hbf_dat, hbf_link_dev, hbf_mgt, hbf_rd_core, hbf_route, hbf_wr_ctl, ucie_adapter_wrap | 880 | - / - | W | - | four finished cores, two register stages, trial t6 | hbf_base_die |
+| 28 | `hbf_base_die_ch_asap7_1000_STAGES0_t5` | clock tree | 75,346 | hbf_blk, hbf_boot, hbf_dat, hbf_link_dev, hbf_mgt, hbf_rd_core, hbf_route, hbf_wr_ctl, ucie_adapter_wrap | 880 | - / - | W | - | three finished cores, two register stages, trial t6 | hbf_base_die |
 | 29 | `npu_strip_asap7_1000_cg` | clock tree | - | 7 cores | - | - / +3756 | W | - | seven finished cores | npu_channel |
 | 30 | `npu_channel_asap7_1000_cg` | drawn | - | npu_strip, npu_flash_end | - | - / - | W | - | its two parts, a clock across the joint (create_generated_clock at the clock outputs, never tried) | the compute die |
 | 31 | `attn_tile_asap7_1000_cg` | drawn | - | 34 parts | - | - / - | W | - | accepted attn_group and attn_trunk, a clock (create_generated_clock at ck_c of attn_trunk, never tried), supplies in one piece (level above, M9) | the compute die |
@@ -148,16 +148,9 @@ python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_8
 python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read
 ```
 
-**3. hbf_link_dev** (A). Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. **The proof "netlist of the synthesis = RTL" is done** (26 December, 16:37 UTC: 85,033 functions equal, both planted faults found; `rtl.json` in the folder of its checks under `results/layout_runs/`), so nothing speaks against routing it. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine. The reading test on the repaired netlist passed all 36 cases with the real host core, including a second session and 300 starts. The RTL and the input to synthesis agreed in those cases and over one million additional random clocks. Together they exercised both values on 33,740 of 34,775 register bits.
+**3. hbf_link_dev** (X). [Accepted after the clock repair](link.md). Worst memory clock transition at TT fell from 121 to 98 ps. At 1 GHz, setup margin is +2.4 ps at TT. Hold margins are +26.8, +63.0 and +17.4 ps at TT, SS and FF. Combined voltage drop is 7.77 mV. The independent check found no remaining M4.S.1 markers. Five slow signals at TT remain within the project's warning allowance.
 
-```bash
-unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19
-job hbf_link_dev_asap7_1000_RX_W168_cg_d19 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
-go hbf_link_dev_asap7_1000_RX_W168_cg_d19
-python3 flow/lay.py wait hbf_link_dev_asap7_1000_RX_W168_cg_d19 --max 90000
-python3 flow/lay.py check hbf_link_dev_asap7_1000_RX_W168_cg_d19 --mem 6600; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.check      # alone on the machine
-python3 flow/lay.py read hbf_link_dev_asap7_1000_RX_W168_cg_d19; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.read
-```
+The reading test passed all 36 cases with the real host, including session restart and 300 starts. RTL and synthesis input also agreed for a million random clocks. The two comparisons cover 85,033 and 60,255 functions. They caught all four planted faults. The d19 archive on the layout-databases branch contains the global route. The [GDS](../../gds/hbf_link_dev_7nm_asap7.gds.gz) and [views](../../gds/views/hbf_link_dev) in main contain the clock repair.
 
 **4. npu_link_host** (C since 12:25 UTC). **Routed by the other agent and refused.** Its result is in this repository only as one line of [`judged.md`](../../flow/plan/judged.md); the routed database is not in `layout-databases` yet, so nobody else can look at the open places. What the line says: 641.952 x 138.24 um, 71,879 cells, no routing violation, 991 MHz typical and 735 slow with the pins, hold +24.7 / +36.7 / +8.9 ps, one edge 6 % too slow. Two checks refuse it:
 
@@ -378,7 +371,7 @@ flow/npu_flash_end_depths.txt: depths from the views/ of the three finished runs
 python3 flow/lay.py again npu_flash_end_asap7_1000_cg --src .; macro npu_flash_end_asap7_1000_cg <each of the three finished runs>; go npu_flash_end_asap7_1000_cg
 ```
 
-**28. hbf_base_die_ch** (W). -137 ps in the handshakes between cores; t5 is a trial and is not routed any further. Needs first: ucie_adapter_wrap, hbf_link_dev, hbf_rd_core, hbf_dat accepted (the other five of its nine cores are); two register stages in hbf_channel.sv (frozen).
+**28. hbf_base_die_ch** (W). -137 ps in the handshakes between cores; t5 is a trial and is not routed any further. Six of its nine cores are accepted. It still needs ucie_adapter_wrap, hbf_rd_core, hbf_dat and two register stages in the frozen hbf_channel.sv.
 
 ```bash
 docs/handover/chan.md, section 4: trial t6 with the two register stages

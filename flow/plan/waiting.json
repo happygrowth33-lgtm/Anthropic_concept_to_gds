@@ -190,10 +190,10 @@
  },
  {
   "order": 3,
-  "run": "hbf_link_dev_asap7_1000_RX_W168_cg_d19",
+  "run": "hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1",
   "block": "hbf_link_dev",
   "part": "base die, channel",
-  "stage": "global routing",
+  "stage": "accepted",
   "cells": 127542,
   "memories": 57,
   "blocks_inside": null,
@@ -201,9 +201,9 @@
   "utilisation_percent": 19,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 1077,
-   "estimate_after_routing_mhz": 1070,
-   "own_setup_ps": 71.4,
+   "at_this_stage_mhz": 1002,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 2.4,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
@@ -223,13 +223,7 @@
    ],
    "macros_as": null
   },
-  "room_for_wires": {
-   "verdict": "yes",
-   "tracks_used_percent": 27.8,
-   "left": "none, its global routing has run",
-   "short": "yes, routed (28 % of the tracks)",
-   "text": ""
-  },
+  "room_for_wires": "routed",
   "slow_outputs_with_30_fF": {
    "outputs": 4703,
    "over_100_ps": 674,
@@ -241,13 +235,13 @@
     "worst_ps": 602
    }
   },
-  "lacks": "detailed routing and physical checks",
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
-   "in_layout_databases": true,
-   "archive": "hbf_link_dev_asap7_1000_RX_W168_cg_d19.tar.xz",
-   "mb": 52.4,
-   "goes_on_at": "global routing"
+   "in_layout_databases": false,
+   "archive": null,
+   "mb": null,
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": {
    "memory_mb": {
@@ -271,19 +265,12 @@
    "hbf_base_die_ch"
   ],
   "needs_first": [],
-  "class": "A",
-  "class_means": "likely to pass as it is",
-  "chance_percent": 75,
-  "chance_counts": "as it is",
-  "why": "Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine. The reading test on the repaired netlist passed all 36 cases with the real host core, including a second session and 300 starts. The RTL and the input to synthesis agreed in those cases and over one million additional random clocks. Together they exercised both values on 33,740 of 34,775 register bits.",
-  "next": [
-   "unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19",
-   "job hbf_link_dev_asap7_1000_RX_W168_cg_d19 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
-   "go hbf_link_dev_asap7_1000_RX_W168_cg_d19",
-   "python3 flow/lay.py wait hbf_link_dev_asap7_1000_RX_W168_cg_d19 --max 90000",
-   "python3 flow/lay.py check hbf_link_dev_asap7_1000_RX_W168_cg_d19 --mem 6600; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.check      # alone on the machine",
-   "python3 flow/lay.py read hbf_link_dev_asap7_1000_RX_W168_cg_d19; go hbf_link_dev_asap7_1000_RX_W168_cg_d19.read"
-  ]
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Clock repair reduced the worst memory clock transition from 121 ps to 98 ps at TT. Setup margin at 1 GHz is +2.4 ps at TT, hold is +17.4 ps at FF, combined voltage drop is 7.77 mV. Both proofs passed and detected all four planted faults. The real host passed all 36 cases. No differences in a million additional random clocks.",
+  "next": []
  },
  {
   "order": 4,
@@ -2608,7 +2595,7 @@
    "worst_ps": 525,
    "after_host_ports": null
   },
-  "lacks": "four finished cores, two register stages, trial t6",
+  "lacks": "three finished cores, two register stages, trial t6",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -2621,7 +2608,7 @@
    "hbf_base_die"
   ],
   "needs_first": [
-   "ucie_adapter_wrap, hbf_link_dev, hbf_rd_core and hbf_dat accepted",
+   "ucie_adapter_wrap, hbf_rd_core and hbf_dat accepted",
    "two register stages in hbf_channel.sv (frozen)"
   ],
   "class": "W",

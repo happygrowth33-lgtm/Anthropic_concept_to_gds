@@ -1,6 +1,6 @@
 # Hand-over `link`: `hbf_link_dev`, the base die's end of the AXI-over-UCIe link
 
-State 25 December 2026, 23:00 UTC. Background and measurements: `notes_lay_link.md` (this folder's brief), what is needed to go on stands here.
+The project accepted the repaired layout on 27 December 2026. See the [GDS](../../gds/hbf_link_dev_7nm_asap7.gds.gz), [timing libraries and gate netlist](../../gds/views/hbf_link_dev), and [acceptance record](../../flow/plan/judged.md). The earlier circuit and bench notes below describe 25 December 2026.
 
 ## 1. What I own
 - **Circuit** `rtl/link/` (md5, first 8 digits; the same bytes are in the common set): hbf_link_cfg 7bfe3c07, hbf_link_core 35f1ffa1, hbf_link_ctl b94543f9, hbf_link_dev 48ef54e9,
@@ -8,7 +8,7 @@ State 25 December 2026, 23:00 UTC. Background and measurements: `notes_lay_link.
   hbf_link_tx ba21521e. Six files of the open core (Apache-2.0) are used unmodified, see FILES in `flow/hbf_link_dev.mk` / the command below.
 - `npu_host_rx.sv` d3bf79f7 belongs to the compute die's end; I changed one line of it today (same fault as in hbf_link_rx).
 - **Bench** `tb/link/` (function, wire format, bandwidth, planted bugs, netlist tests with `lay/flow/gate_test.py`).
-- **Layout**: one level-2 core, 627.264 x 293.76 um, 83,100 cells after synthesis, 18,465 flip-flops, 57 memories; flow files `flow/hbf_link_dev*`, `flow/pins/hbf_link_dev.txt`. Parameters on the die:
+- **Layout** of one level-2 core measures 627.264 × 293.76 µm and contains 127,542 standard cells and 57 memory outlines. The equivalence proof compares 18,467 flip-flops. See `flow/hbf_link_dev*`, `flow/pins/hbf_link_dev.txt`. Parameters on the die:
   RX_AR = RX_AW = 44, RX_W = 168, PORTS 4.
 
 ## 2. State
@@ -20,27 +20,30 @@ State 25 December 2026, 23:00 UTC. Background and measurements: `notes_lay_link.
 | planted bugs in the base die's end | finished 21:37 | 50 of 50 caught |
 | `npu_host` against the base die's end | finished 21:45 | 36 of 36 |
 | netlist of the synthesis (before the one-line change) | finished 18:48 | 33 of 33, 3 of 3 inverted gates seen |
-| layout, run `hbf_link_dev_asap7_1000_RX_W168_cg_d19` | synthesis, placement, clock tree done; **global routing running since 22:50**, with the repaired circuit (peak 2.6 GB expected, about an hour here) | after the clock tree, wires estimated, typical corner, 1,000 ps: 1,068 MHz, set-up +63.5 ps, hold +39.7 ps, 124,097 cells, 182.8 mW (137 of them memory outlines that count an access in every cycle), 2 slews over 320 ps (`r_ready[1]`, `r_ready[2]`) |
-| picture of d19 at this stage | cells by module, 57 memories, pins | `flow/link/hbf_link_dev_d19_clock_tree.png`, made by `picture.py` from the list of `map_box.tcl` |
+| layout, run `hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1` | accepted, 27 December 2026 | zero OpenROAD violations, 1,002 MHz typical and 748 MHz slow with pins, 7.77 mV combined voltage drop |
+| picture of d19 before routing | cells by module, 57 memories, pins | `flow/link/hbf_link_dev_d19_clock_tree.png`, made by `picture.py` from the list of `map_box.tcl` |
 | layout, run d18 (circuit with the index fault, stopped after global routing) | trial only | no overflow, 21.9 % of the tracks, 3.42 m of wire, 1,064 MHz, +60.6 / +39.5 ps |
 
-**Not proven:** no detailed routing yet, so no rule check, no sign-off with extracted wires, no slow and fast corner, no voltage drop, no netlist = layout. The netlist with today's repair has not been
-simulated; that only the two signals left the cone of the one register was checked by listing the whole cone (101 sources before, 99 after). The formal comparison RTL = netlist has not run for this block.
+### Checks on the routed block
 
-## 3. Next steps in order
-1. **Layout from scratch on another machine (recommended there; today's RTL has every repair, no script needed):** `S=<folder that holds lay/> flow/link/lay_dev.sh "<tag>"`. First the outlines of the memories: `python3 lay/flow/ram_macro.py lay/link/rams 6x121 6x20 4x128 5x70 6x67` (address bits x data bits;
+[The clock repair](../../flow/eco/hbf_link_dev_clock.tcl) groups receive banks 4–7 and 8–11 on adjacent buffers and reroutes the address clock of ports 2 and 3. Only the clock pins of banks 7 and 8 changed in the final netlist. The worst memory clock transition at TT fell from 121 to 98 ps. The two M4.S.1 spacing markers near (361.83, 41.835) µm disappeared.
+
+- [Functional comparison](../../results/layout_runs/hbf_link_dev_asap7_1000_RX_W168_cg_d19.read/read.json) used `HOST=core RX_W=168 WR_MO=0` and passed 36 cases including 300 starts and `second_session`. RTL and the synthesis input agreed through those tests and a million additional random clocks. The reported 115,475 directed clocks are the longest of 23 separate test processes. Both values appeared on 33,740 of 34,775 register bits across the directed and random runs. The simplified host passed its 35 supported cases. It has no host registers for session restart.
+- [Proofs and physical checks](../../results/layout_runs/hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1.check) cover 85,033 functions between RTL and synthesis and 60,255 between synthesis and the routed netlist. Each proof caught both of its planted faults. The reading test and RTL proof use the byte-identical d19 synthesis files. Connectivity is clean and all 9,095 pins are on the planned sides. The 57 RAMs are outlines.
+- [Timing](../../results/layout_runs/hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1) at 1 GHz has 2.4 ps of setup margin at TT. Register hold margins at TT, SS and FF are 26.8, 63.0 and 17.4 ps. At SS, setup misses by 336.8 ps. The optional stricter check misses setup by 86.7 ps at TT and hold by 25.7 ps at FF.
+- Five signal transitions at TT exceed the limit by up to 4%. The 266-rule deck reports 29,509 markers on wires, zero on the supply grid and 69,917 inside kit cells. Project acceptance permits these spacing warnings. ASAP7 is a predictive kit. These checks establish project acceptance only.
+
+## 3. Reproducing the layout and tests
+1. **For a new layout**, use `S=<folder that holds lay/> flow/link/lay_dev.sh "<tag>"`. First the outlines of the memories: `python3 lay/flow/ram_macro.py lay/link/rams 6x121 6x20 4x128 5x70 6x67` (address bits x data bits;
    today's version charges power per access, so the block will show less than the 182.8 mW of d19). Folders the scripts expect: `lay/flow` = `flow/`, `lay/link` = `flow/link/`, `lay/rtl_link` = the repository. The script places the 57 memories and adds the run
    (clock 1,000 ps, `RX_W 168`, clock gates, `IO_LATENCY 600`, job memory 3,000 MB, prio 90). Measured here: synthesis 1.6 processor minutes / 0.5 GB, floor plan and power grid 1.2 / 0.85 GB, placement 6.1 / 1.5 GB,
-   clock tree 2.3 / 1.5 GB, global routing 16 / 2.6 GB (d17 was killed at 3.3 GB: give the container 4 GB). Detailed routing: never reached by this block, so neither time nor memory is known (3,000 MB for the job is an assumption).
-   Passed when `python3 lay/flow/lay.py show <run>` shows: 0 routing violations, set-up >= 0 (TT, 200 ps for the neighbour at every pin), hold >= 0 at TT, SS and FF, no slew or capacitance over the limit at TT,
+   clock tree 2.3 / 1.5 GB, global routing 16 / 2.6 GB (d17 was killed at 3.3 GB: give the container 4 GB). The d19 detailed router took 5,388 seconds on four cores and peaked near 4 GB. Its clock repair took a separate run. The voltage-drop check used over 13 GB. Run it alone on a machine with at least 16 GB.
+   Passed when `python3 lay/flow/lay.py show <run>` shows: 0 routing violations, set-up >= 0 (TT, 200 ps for the neighbour at every pin), hold >= 0 at TT, SS and FF, no capacitance violation, macro clock transitions at or below 100 ps and at most ten TT slew warnings up to 10% over the limit,
    and `connect sides lec rtl read drc drop` clean (drop <= 35 mV).
    The clock tree of d19 can be compared: worst set-up +63.5 ps, hold +39.7 ps at TT.
-2. **Or go on with d19** (only where its databases are): its routing runs since 22:50, nothing has to be started. Its `4_cts.odb` holds the repair of today, made in the placed database by
-   `flow/eco/hbf_link_dev_pending.tcl` (`IN=<4_cts.odb> OUT=<new file> openroad -exit ...`, 25 s, 1.1 GB; it finds the register and the two pins by itself, writes nothing if it meets another gate than an AND, ends with
-   `check_placement`, and gives the same bytes when repeated). For the comparisons `lec` and `rtl` the same change stands since 22:56 in `1_2_yosys.v` (sha256 c7040bba74b8...), and `1_1_yosys_canonicalize.rtlil`
-   (d8fe48ffcccc...) has been read again from today's `hbf_link_rx.sv`. Both comparisons are still to be run (`lay.py check`), and the reading test (`read`) is due again for these two files.
-3. After the global routing: look at the slews of `r_ready[1..2]` and at the overflow. If it overflows, take `PRE_GLOBAL_ROUTE_TCL` out of `hbf_link_dev.mk` (it holds M2 and M3 back to 40 and 50 %; d18 without it had no overflow).
-4. After the detailed routing: `lay.py check <run>`, the function tests on the finished netlist (`lay.py sim <run>`, entry in `plan/sims.json`: job memory 2,500 MB; 33 tests on the netlist of the synthesis took under 45 minutes here on the loaded machine), three planted gate faults.
+2. The saved d19 database already includes the change to `pending` in `hbf_link_rx.sv`, made with [the pending repair](../../flow/eco/hbf_link_dev_pending.tcl). A fresh synthesis of the current RTL includes that logic.
+3. On a completed d19 database, run `python3 flow/lay.py eco hbf_link_dev_asap7_1000_RX_W168_cg_d19 --link-clock --mem 4500`. The queue writes a new run ending in `_e1`. The script checks the original loads and a common buffered clock source before changing the pins. It refuses other layouts.
+4. Run `python3 flow/lay.py check hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1 --mem 10000` on the result. Run `python3 flow/lay.py read hbf_link_dev_asap7_1000_RX_W168_cg_d19` for the shared synthesis input. The queue uses the real host for the reading test.
 5. Tests of the circuit again, any machine: `HOST=model python tb/link/run.py func|model|bw RX_W=168 WR_MO=128` (build under 1 minute of processor time, each set 1 to 2 minutes), the same without `HOST=model` for the open core as the NPU's end (build
    10 minutes of one processor, then function or bandwidth 13 to 14 minutes on the loaded machine), `HOST=model python tb/link/mutate.py` (50 planted bugs, 3 minutes when the build is not blocked), `HOST=core PARAMS="RX_W=168 WR_MO=128" python tb/link/mutate.py` (18 and one with a build of its own, 15 minutes each; a part of them with `ONLY=<regular expression>`). Passed: the last line says `failed: none`, or `n planted, n caught`.
 

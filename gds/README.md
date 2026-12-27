@@ -27,6 +27,7 @@ The [sign-off record](../flow/plan/judged.md) lists the accepted layouts, margin
 | `eng_reduce_7nm_asap7.gds.gz` | NPU: sum over the experts of a token. Made by another agent (commit 5c7ac70) | 94.6 × 94.6 µm | 1,249 / 830 MHz |
 | `block_topk_7nm_asap7.gds.gz` | NPU: best blocks of a query token for the attention. Routed by another agent (commit 53ec802) | 132.6 × 132.3 µm | 1,186 / 783 MHz |
 | `npu_disp_7nm_asap7.gds.gz` | NPU: dispatcher and the lists of the layers, 7 memories. Routed by another agent (commit 6f5e069), two supply straps made longer since | 276.5 × 165.9 µm | 1,139 / 779 MHz |
+| `hbf_link_dev_7nm_asap7.gds.gz` | AXI over UCIe on the base die. The repaired clock tree drives 57 RAM outlines. Five signal transitions exceed the TT limit by up to 4% | 627.264 × 293.760 µm | 1,002 / 748 MHz at pins |
 | `hbf_route_7nm_asap7.gds.gz` | Sends what arrives to the read path, the write path or the registers. Routed by another agent (commit 36d2d62) | 627.3 × 45.4 µm | 1,027 / 709 MHz |
 | `pe_row_fp4_7nm_asap7.gds.gz` | NPU: one row of the FP4 tile, 128 multipliers. Routed by another agent (commit 95974aa) | 92.0 × 91.8 µm | 1,247 / 828 MHz |
 | `attn_head_7nm_asap7.gds.gz` | NPU: head of the attention tile (sequence, key/value buffer, dividers), 67 memories, two result ports; with the eight that the tile needs for its full speed it will be laid out once more, if the owner decides for eight. Routed by another agent (commit b243d4a), its checks repeated by a second party | 285.1 × 175.0 µm | 1,041 / 700 MHz |

@@ -1,5 +1,5 @@
-# Hold repaired in a finished layout: a delay cell before every pin that gets its data too early at the fast corner. Everything else stays where it is; only
-# the nets that were cut are routed again. Minutes in place of the hours of a new routing. Called by all.sh (step "eco") with NODE, BLOCK, CLK_PS,
+# Local repairs on a finished layout. By default, add delay cells for hold at the fast corner. ECO_LINK_CLOCK instead repairs three clock nets in d19.
+# The cut nets get new guides. The detailed router can also adjust nearby wires. Called by all.sh (step "eco") with NODE, BLOCK, CLK_PS,
 # MACROS and ECO_HOLD (slack in ps wanted at FF, default 6); reads 6_final.*, writes 5_2_route.*, from where the flow goes on. lec.py proves afterwards
 # that the function is the same, connect.py that every wire is there, the sign-off that the times are right.
 set block $::env(BLOCK); set r /work/results/$::env(NODE)/$block/base; set l /OpenROAD-flow-scripts/flow/platforms/$::env(NODE)/lib/NLDM/asap7sc7p5t
@@ -22,8 +22,17 @@ proc early {} {                                                        ;# pins t
 
 # ---- free places in the rows: everything but fill cells is taken
 set db_block [ord::get_db_block]; set dbu [$db_block getDbUnitsPerMicron]
-set todo [early]; puts "ECO [llength $todo] pins below $want ps at FF"
-if {![llength $todo]} { file copy -force $r/6_final.odb $r/5_2_route.odb; file copy -force $r/6_final.sdc $r/5_2_route.sdc; exit }
+set cut {}
+set clk_min $::env(MIN_ROUTING_LAYER)
+if {[info exists ::env(ECO_LINK_CLOCK)] && $::env(ECO_LINK_CLOCK) eq "1"} {
+  source /proj/flow/eco/hbf_link_dev_clock.tcl
+  set cut [repair_link_clock $db_block]
+  set clk_min M6
+  set todo {}
+} else {
+  set todo [early]; puts "ECO [llength $todo] pins below $want ps at FF"
+}
+if {![llength $todo] && ![llength $cut]} { file copy -force $r/6_final.odb $r/5_2_route.odb; file copy -force $r/6_final.sdc $r/5_2_route.sdc; exit }
 remove_fillers
 array set taken {}
 foreach i [$db_block getInsts] { if {[[$i getMaster] isCoreAutoPlaceable] || [[$i getMaster] getType] eq "CORE_WELLTAP"} { set b [$i getBBox]; lappend taken([$b yMin]) [list [$b xMin] [$b xMax]] } }
@@ -55,7 +64,7 @@ proc driver {net} {                                                    ;# where 
 }
 
 # ---- one delay cell per pin, the smallest that is enough at FF; two behind each other if the largest is not
-set cut {}; set cells {HB1xp67_ASAP7_75t_R HB2xp67_ASAP7_75t_R HB3xp67_ASAP7_75t_R HB4xp67_ASAP7_75t_R}; set n 0
+set cells {HB1xp67_ASAP7_75t_R HB2xp67_ASAP7_75t_R HB3xp67_ASAP7_75t_R HB4xp67_ASAP7_75t_R}; set n 0
 foreach e $todo {
   lassign $e slack name; set pin [get_pins $name]; set it [sta::sta_to_db_pin $pin]; if {[worst min $pin] >= $want} { continue }
   set net [$it getNet]; set old $net; set room [worst max $pin]
@@ -74,7 +83,7 @@ foreach name $cut { set net [$db_block findNet $name]; if {[$net getWire] ne "NU
 puts "ECO [expr {$n}] cells, [llength $cut] nets to route"
 
 # ---- only these nets
-set_routing_layers -signal $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER) -clock $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER)
+set_routing_layers -signal $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER) -clock $clk_min-$::env(MAX_ROUTING_LAYER)
 foreach name $cut { grt::add_net_to_route [$db_block findNet $name] }     ;# not set_nets_to_route: it does not find names with brackets
 global_route -allow_congestion
 foreach name $cut { if {![llength [[$db_block findNet $name] getGuides]]} { puts "ECO no way for $name"; exit 1 } }

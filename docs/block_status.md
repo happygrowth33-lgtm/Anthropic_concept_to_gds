@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 26 December 2026, 22:05 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 27 December 2026, 02:28 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
@@ -15,7 +15,7 @@ under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.h
 | &emsp;&emsp;&emsp;Always-on part, resets, power-up | `hbf_aon` `hbf_rst` `hbf_sbreg` | 🟢 repaired | 🟢 14 of 14 | 🟢 21 of 21 | 🟢 all accepted | The always-on part reaches 1.15 GHz where 200 MHz are needed, the sideband registers 1.63 GHz. The planted faults are missing clock crossings |
 | &emsp;&emsp;&emsp;One channel ×16 | `hbf_base_die_ch` | 🟢 frozen | 🟢 35 of 35 | 🟡 2 of 62 so far | 🟡 clock tree | One seed at the small size, also with failing blocks, power cuts and flash dies that do not answer. 795 MHz in the estimate with the real pins of all nine blocks, 538 under slow conditions: two connections between blocks need a register stage each |
 | &emsp;&emsp;&emsp;&emsp;UCIe adapter | `ucie_adapter` | 🟢 final | 🟢 45 of 45 | 🟢 91 of 91 | 🟡 clock tree | Formal proof at full size: no flit lost, doubled or out of order. 1.06 GHz in the estimate, 44 slow edges to repair |
-| &emsp;&emsp;&emsp;&emsp;AXI over UCIe | `hbf_link_dev` | 🟢 repaired | 🟢 36 of 36 | 🟢 50 of 50 | 🟡 in routing | About one start in 120 stayed dead for ever. Repaired at both ends; 1,280 starts since then, none dead. 1.05 GHz in the estimate |
+| &emsp;&emsp;&emsp;&emsp;AXI over UCIe | `hbf_link_dev` | 🟢 repaired | 🟢 36 of 36 | 🟢 50 of 50 | 🟢 1.002 GHz | Accepted at 1,002 MHz typical and 748 MHz slow. Worst memory clock transition improved from 121 to 98 ps. All 36 real-host cases passed, including 300 starts and a second session. |
 | &emsp;&emsp;&emsp;&emsp;Command routing | `hbf_route` | 🟢 frozen | 🟢 18 of 18 | 🟢 with registers | 🟢 1.03 GHz | Accepted at 1,027 MHz typical and 709 MHz slow. Both formal comparisons passed. Seven TT slews exceed the limit by up to 4%, within the project warning range. |
 | &emsp;&emsp;&emsp;&emsp;Read path | `hbf_rd_core` | 🟢 frozen | 🟢 30 of 30 | 🟡 19 of 60, earlier version | 🟡 clock tree | Level above the parts: 12 blocks, 44 memories, 157,703 cells. 1.02 GHz in the estimate, 444 MHz before its clock tree was planned. Whether it can be routed as it is, is open |
 | &emsp;&emsp;&emsp;&emsp;&emsp;Read port ×4 | `hbf_rd_port` | 🟢 frozen |  |  | 🟢 1.10 GHz | Accepted: every check passed, the layout is proven equal to the RTL for all inputs |

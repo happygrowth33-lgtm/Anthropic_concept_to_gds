@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "26 December 2026, 22:05 UTC"
+TIME = "27 December 2026, 02:28 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -15,7 +15,7 @@ B = [
  (3, "Always-on part, resets, power-up", "hbf_aon hbf_rst hbf_sbreg", ok("repaired"), ok("14 of 14"), ok("21 of 21"), ok("all accepted"), "The always-on part reaches 1.15 GHz where 200 MHz are needed, the sideband registers 1.63 GHz. The planted faults are missing clock crossings"),
  (3, "One channel ×16", "hbf_base_die_ch", ok("frozen"), ok("35 of 35"), go("2 of 62 so far"), go("clock tree"), "One seed at the small size, also with failing blocks, power cuts and flash dies that do not answer. 795 MHz in the estimate with the real pins of all nine blocks, 538 under slow conditions: two connections between blocks need a register stage each"),
  (4, "UCIe adapter", "ucie_adapter", ok("final"), ok("45 of 45"), ok("91 of 91"), go("clock tree"), "Formal proof at full size: no flit lost, doubled or out of order. 1.06 GHz in the estimate, 44 slow edges to repair"),
- (4, "AXI over UCIe", "hbf_link_dev", ok("repaired"), ok("36 of 36"), ok("50 of 50"), go("in routing"), "About one start in 120 stayed dead for ever. Repaired at both ends; 1,280 starts since then, none dead. 1.05 GHz in the estimate"),
+ (4, "AXI over UCIe", "hbf_link_dev", ok("repaired"), ok("36 of 36"), ok("50 of 50"), ok("1.002 GHz"), "Accepted at 1,002 MHz typical and 748 MHz slow. Worst memory clock transition improved from 121 to 98 ps. All 36 real-host cases passed, including 300 starts and a second session."),
  (4, "Command routing", "hbf_route", ok("frozen"), ok("18 of 18"), ok("with registers"), ok("1.03 GHz"), "Accepted at 1,027 MHz typical and 709 MHz slow. Both formal comparisons passed. Seven TT slews exceed the limit by up to 4%, within the project warning range."),
  (4, "Read path", "hbf_rd_core", ok("frozen"), ok("30 of 30"), go("19 of 60, earlier version"), go("clock tree"), "Level above the parts: 12 blocks, 44 memories, 157,703 cells. 1.02 GHz in the estimate, 444 MHz before its clock tree was planned. Whether it can be routed as it is, is open"),
  (5, "Read port ×4", "hbf_rd_port", ok("frozen"), N, N, ok("1.10 GHz"), "Accepted: every check passed, the layout is proven equal to the RTL for all inputs"),

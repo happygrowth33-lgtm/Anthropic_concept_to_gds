@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = ROOT / "results/index.toml"
-PARTS = ("rtl", "tb", "model", "flow", "wip")                   # where sources can be
+PARTS = ("rtl", "tb", "model", "flow", "wip", "third_party")  # includes the link controller RTL
 UNITS = {("TFLOPS", "PFLOPS"): 1e-3, ("GB/s", "TB/s"): 1e-3, ("TB/s", "GB/s"): 1e3, ("share", "%"): 100.0, ("MHz", "GHz"): 1e-3, ("mW", "W"): 1e-3, ("per cell", "per million cells"): 1e6}
 
 

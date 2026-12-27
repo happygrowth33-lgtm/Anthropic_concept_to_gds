@@ -72,6 +72,8 @@ for run in sorted((r for p in RUNS for r in p.glob("*_*_*")), key=lambda r: r.na
             job = next((json.loads(f.read_text()) for f in (run / "stamp.json", run.parent.parent / "jobs" / f"{run.name}.json") if f.exists()), None)
             if job:                                # without the names of the files, which stand in the row, and without places on one machine
                 d["command"] = " ".join(["python flow/lay.py add", m[1], m[3]] + [f'{k}="{v}"' if " " in v else f"{k}={v}" for k, v in job["kv"].items() if k not in ("FILES", "CORES", "RAMS")])
+                if job.get("eco_of") and job["kv"].get("ECO_LINK_CLOCK") == "1":
+                    d["command"] = f'python flow/lay.py eco {job["eco_of"]} --link-clock'
         else:
             print(f"{run.name}: its copy of the sources was changed after the run, so its row has no digest")
     out.append(d)

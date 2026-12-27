@@ -11,7 +11,7 @@ R = LAY / "runs"
 A, B, C, D, E, F = "Base die, one channel (16 of them)", "Base die, inside the read core and the data path", "Base die, level of the die", "NPU, one flash channel (64 of them)", "NPU, FP4 tile and helpers", "NPU, attention tile"
 BLOCKS = [
     ("ucie_adapter_wrap", "ucie_adapter_wrap", "ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard", A, "UCIe adapter: CRC, repeat, start of the link"),
-    ("hbf_link_dev", "hbf_link_dev", "hbf_link_dev_asap7_1000_RX_W168_cg_d19", A, "AXI over UCIe, side of the flash"),
+    ("hbf_link_dev", "hbf_link_dev", "hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1", A, "AXI over UCIe, side of the flash"),
     ("hbf_route", "hbf_route", "hbf_route_asap7_900_cg_hard", A, "sends what arrives to the read path, the write path or the registers"),
     ("hbf_rd_core_c3", "hbf_rd_core", "hbf_rd_core_asap7_1000_cg_c3", A, "read path: ports, directories, decoders and 44 memories for the pages"),
     ("hbf_wr_ctl", "hbf_wr_ctl", "hbf_wr_ctl_asap7_1000_cg_v2_e1", A, "write path, the host's half: commands, waiting pages, answers"),
