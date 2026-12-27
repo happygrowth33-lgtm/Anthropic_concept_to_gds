@@ -6,14 +6,14 @@
 # 425, swiglu_lane 142, fp8_row_core 131; the other cores have the same tree settings as npu_act_seg and take its number until they are measured.
 # PRIO=84 FREE=1 queue.sh <block>: this block out of its turn (macros are waited for all the same). FRESH=1: throws away the results of the run.
 S=$S; R=lay/npu_rams; E=rtl/engine; N=rtl/npu; V=rtl/vec
-want=" $* "; cd lay/flow
+want=" $* "; cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 run() { # <block> <ps> <MB> <runs to wait for, or - for none> <key=value ...>
   local b=$1 ps=$2 mem=$3 after=$4; shift 4
   [ "$want" = "  " ] || [[ "$want" == *" $b "* ]] || return 0
-  python3 lay.py add $b $ps GATE=1 "$@" --prio ${PRIO:-30} --mem $mem $([ $after = - ] || [ "$FREE" ] || echo --after $after) $([ "$FRESH" ] && echo --fresh) --src lay/rtl_npu
+  python3 flow/lay.py add $b $ps GATE=1 "$@" --prio ${PRIO:-30} --mem $mem $([ $after = - ] || [ "$FREE" ] || echo --after $after) $([ "$FRESH" ] && echo --fresh) --src lay/rtl_npu
 }
 # a block of the level below for a run of level 3: the finished run, else its outline (outline.py; the adapter's from the base die's strip)
-part() { local r=$1; case $(cat lay/runs/$r/state 2>/dev/null) in done*) echo $r;; *) [ -d lay/npu/outl/${r%%_asap7*} ] && echo lay/npu/outl/${r%%_asap7*} || echo lay/chan/outl/${r%%_asap7*};; esac; }
+part() { local r=$1; case $(cat "${LAY_HOME:-lay}/runs/$r/state" 2>/dev/null) in done*) echo $r;; *) [ -d lay/npu/outl/${r%%_asap7*} ] && echo lay/npu/outl/${r%%_asap7*} || echo lay/chan/outl/${r%%_asap7*};; esac; }
 # a hard macro inside a level-2 core: always the finished run. OUTL=1: its outline from the clock tree stage (quick_macro.sh), so that the FIRST PHASE of the core
 # need not wait; before the core is routed add it again without OUTL (FRESH=1).
 mac() { [ "$OUTL" ] && part $1 || echo $1; }
@@ -53,8 +53,9 @@ A3=rtl/attn
 run attn_turn        1000 1500 attn_group_asap7_1000_cg FILES="$A3/attn_pkg.sv $A3/attn_turn.sv"
 run attn_trunk       1000 1300 attn_turn_asap7_1000_cg FILES="$N/npu_kit.sv $A3/attn_pkg.sv $A3/attn_trunk.sv" IO_LATENCY=${ATICK:-1600}
 run attn_spine       1000 1000 attn_turn_asap7_1000_cg FILES="$N/npu_kit.sv $A3/attn_spine.sv" IO_LATENCY=${ATICK:-1600}
-run attn_tile        1000 3000 attn_group_asap7_1000_cg,attn_head_asap7_1000_cg,attn_turn_asap7_1000_cg,attn_trunk_asap7_1000_cg,attn_spine_asap7_1000_cg FILES="$A3/attn_pkg.sv $A3/attn_tile.sv" \
-  IO_LATENCY=${ATICK:-1600} MACROS="$(part attn_group_asap7_1000_cg) $(part attn_head_asap7_1000_cg) $(part attn_turn_asap7_1000_cg) $(part attn_trunk_asap7_1000_cg) $(part attn_spine_asap7_1000_cg)"
+# The two-port tile uses the checked turn and trunk revisions. OUTL=1 allows provisional outlines.
+run attn_tile        1000 3000 - FILES="$A3/attn_pkg.sv $A3/attn_tile.sv" \
+  IO_LATENCY=${ATICK:-1600} MACROS="$(mac attn_group_asap7_1000_cg) $(mac attn_head_asap7_1000_cg) $(mac attn_turn_asap7_1000_cg_e1) $(mac attn_trunk_asap7_1000_cg_v2) $(mac attn_spine_asap7_1000_cg)"
 # --- vector units
 run router_top4       900 1500 attn_head_asap7_1000_cg FILES="$V/vec_tables.sv $V/vec_fix2f.sv $V/vec_sigmoid.sv $V/vec_queue.sv $V/router_top4.sv" HARD="98.928 98.28" IO_LATENCY=130
 run block_topk        900 2200 router_top4_asap7_900_cg_hard FILES="$V/vec_score16.sv $V/vec_queue.sv $V/block_topk.sv" HARD="132.624 132.3" IO_LATENCY=150

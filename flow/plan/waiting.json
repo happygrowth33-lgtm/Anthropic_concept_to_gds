@@ -2767,14 +2767,13 @@
    "the compute die"
   ],
   "needs_first": [
-   "attn_group accepted",
-   "choose the number of ports before final tile integration, NR=64 matches the current head and trunk"
+   "attn_group accepted"
   ],
   "class": "W",
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The drawing connects the signals. The two-port trunk and head are accepted. Its parent must check clock skew and reset removal.",
+  "why": "Use 128 rows with two result ports (NR=64), the accepted head, turn, spine and v2 trunk. The existing drawing connects all signals. Check the clock skew, reset removal and supply continuity in the assembled tile.",
   "next": [
    "python3 flow/lay.py again attn_tile_asap7_1000_cg --src .; go attn_tile_asap7_1000_cg"
   ]
@@ -2958,7 +2957,7 @@
     "worst_ps": 324
    }
   },
-  "lacks": "nothing: accepted at 10:13 UTC (b243d4a), its checks repeated here from the archive. With eight result ports it will be laid out once more",
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -2975,7 +2974,7 @@
   "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The second forecast that could be tested: 53 ps in hand before the routing, a loss of 10 to 13 in the middle, chance 70 %; signed off 39 ps, 1,041 MHz. Voltage drop 10 mV calculated for the rows above its last strap; measured there 3.3 mV on VDD and 3.9 on VSS. Its worst places, 11.0 and 9.8 mV, stand in the channels between the memories, at clock buffers in short rows that get their current from one end only. Laid out with the two result exits of today: with eight (NR=16) it has to be laid out again. Its archive lacks the file state, and the judge leaves such runs out; with that file added it writes the line that stands in flow/plan/judged.md since 8c156e3. With 30 fF at every output 296 of 1,459 edges take longer than the 320 ps of the library (275 of them forecast), with the loads that they have in the tile none at the edge that touches attn_turn, 223 at the tile's own pins on its right side.",
+  "why": "The second forecast that could be tested: 53 ps in hand before the routing, a loss of 10 to 13 in the middle, chance 70 %; signed off 39 ps, 1,041 MHz. Voltage drop 10 mV calculated for the rows above its last strap; measured there 3.3 mV on VDD and 3.9 on VSS. Its worst places, 11.0 and 9.8 mV, stand in the channels between the memories, at clock buffers in short rows that get their current from one end only. The accepted two-port head is the selected version. Its archive lacks the file state, and the judge leaves such runs out; with that file added it writes the line that stands in flow/plan/judged.md since 8c156e3. With 30 fF at every output 296 of 1,459 edges take longer than the 320 ps of the library (275 of them forecast), with the loads that they have in the tile none at the edge that touches attn_turn, 223 at the tile's own pins on its right side.",
   "next": []
  }
 ]
