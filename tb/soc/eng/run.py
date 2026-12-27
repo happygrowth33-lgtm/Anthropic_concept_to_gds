@@ -68,7 +68,7 @@ def build(kind, die="demo", tag="", **par):
     b.mkdir(parents=True, exist_ok=True)
     exe = b / "Vtb_eng"
     if os.environ.get("REUSE") and exe.exists(): return exe
-    cmd = ["verilator", "--binary", "--timing", "--assert", "-O3", *WARN, "--top-module", "tb_eng", "-Mdir", str(b), "-j", os.environ.get("JOBS", "1"), "--x-assign", "unique", "--x-initial", "unique",
+    cmd = ["verilator", "--binary", "--timing", "--timescale", "1ns/1ps", "--assert", "-O3", *WARN, "--top-module", "tb_eng", "-Mdir", str(b), "-j", os.environ.get("JOBS", "1"), "--x-assign", "unique", "--x-initial", "unique",
            "-CFLAGS", "-std=c++20 -fcoroutines", "-MAKEFLAGS", f"OPT_FAST={os.environ.get('SIM_OPT', '-O1')} OPT_SLOW=-O0 OPT_GLOBAL=-O1", *[f"-G{k}={v}" for k, v in par.items()]]
     if kind == "engine": cmd += ["+define+ENGINE_REAL"]
     if kind == "rtl": cmd += libs()

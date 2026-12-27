@@ -1,7 +1,7 @@
 // Stand-in for eng_adapter, to test the bench before the circuit is there: written from docs/design/soc.md with queues, not a circuit. +bad=n plants a fault, one of BAD in test_eng.py.
 `default_nettype none
 module eng_adapter import eng_pkg::*, soc_rec_pkg::*; #(
-    parameter int NCH = 2, parameter int HA_W = 13, parameter int PORT_LG = 1, parameter int COL_LG = 1, parameter int CTL_X = 0, parameter int CTL_Y = 3,
+    parameter int NCH = 2, parameter int HA_W = 13, parameter int PORT_LG = 1, parameter int COL_LG = 1, parameter int CTL_X = 0, parameter int CTL_Y = 3, parameter int VEC_Y = CTL_Y,
     parameter logic [3:0][4:0] ROW_Y = '0,      // rows of the ports: {half 1 far, half 1 near, half 0 far, half 0 near}
     parameter int LOW = 2, parameter int HALF = 0, parameter int VT = 1, parameter int DIE = 0
 ) (
@@ -70,7 +70,7 @@ module eng_adapter import eng_pkg::*, soc_rec_pkg::*; #(
     input  wire  [NCH-1:0][3:0] er_code,
     output logic [24:0]         store_base
 );
-    localparam int YA0 = int'(ROW_Y[0]), YA1 = int'(ROW_Y[1]), YB0 = int'(ROW_Y[2]), YB1 = int'(ROW_Y[3]), VEC_Y = CTL_Y;
+    localparam int YA0 = int'(ROW_Y[0]), YA1 = int'(ROW_Y[1]), YB0 = int'(ROW_Y[2]), YB1 = int'(ROW_Y[3]);
     assign {cp_valid, cp_d, store_base} = '0;
     localparam int H = 576;
     typedef logic [511:0] rec_t;

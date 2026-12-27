@@ -550,7 +550,8 @@ class Play:
             if flags & U.FLAG["store"]: s.store(d, h, at.r_out, v, c.rstep, b2(r))
             e8, sc, c4 = VEC.norm_rope(VEC.from_bf16(r), np.broadcast_to(gain, r.shape), (c.deps_e, c.deps_m))
             s.store(d, h, at.x, v, c.xstep, e8.astype(np.uint8))
-            if flags & U.FLAG["act"] and s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=c4[k, 128 * i:128 * i + 128].astype(np.uint8),
+            # c4 is [token, group, 16]. Each ACT packet takes eight groups, or 128 codes.
+            if flags & U.FLAG["act"] and s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=c4[k].reshape(-1)[128 * i:128 * i + 128].astype(np.uint8),
                     scales=sc[k, 8 * i:8 * i + 8].astype(np.uint8)) for k, x in enumerate(T) for i in range(c.D // 128)]
             if flags & U.FLAG["act"]: sent.append((T, c4.reshape(len(v), -1, 128).astype(np.uint8), sc.reshape(len(v), -1, 8).astype(np.uint8)))
         def arrive():                                                   # ACT packets: 128 activations each, to the engines of both dies

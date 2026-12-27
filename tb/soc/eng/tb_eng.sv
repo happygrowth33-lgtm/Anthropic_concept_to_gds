@@ -12,7 +12,20 @@ module tb_eng import eng_pkg::*; #(
     logic clk = 1'b0, rst_n = 1'b1;
     /* verilator lint_on SYNCASYNCNET */
     always #0.5 clk = !clk;
-    initial begin #0.1 rst_n = 1'b0; #20 @(negedge clk) rst_n = 1'b1; end
+    initial begin
+        #0.1 rst_n = 1'b0;
+`ifdef ENGINE_REAL
+        // pe_group_fp4 has another reset synchronizer behind npu_spine.
+        // If the spine starts at zero the group sees its first reset at
+        // the first clock. No input can be accepted during this interval.
+        $assertoff;
+        @(negedge clk);
+        if (rst_n) $fatal(1, "engine reset was not held");
+        $asserton;
+`endif
+        repeat (20) @(negedge clk);
+        rst_n = 1'b1;
+    end
     longint now = 0;
     always @(posedge clk) now <= now + 1;
     string dir;
@@ -88,7 +101,7 @@ module tb_eng import eng_pkg::*; #(
     logic [NCH-1:0][21:0] er_page;
     logic [NCH-1:0][1:0] er_lane;
     logic [24:0]         store_base;
-    eng_adapter #(.NCH(NCH), .HA_W(HA_W), .LOW(LOW), .HALF(HALF), .VT(VT), .DIE(DIE), .PORT_LG(PORT_LG), .COL_LG(COL_LG), .ROW_Y({5'(YB1), 5'(YB0), 5'(YA1), 5'(YA0)}), .CTL_X(CTL_X), .CTL_Y(CTL_Y)) u_ad (.*);
+    eng_adapter #(.NCH(NCH), .HA_W(HA_W), .LOW(LOW), .HALF(HALF), .VT(VT), .DIE(DIE), .PORT_LG(PORT_LG), .COL_LG(COL_LG), .ROW_Y({5'(YB1), 5'(YB0), 5'(YA1), 5'(YA0)}), .CTL_X(CTL_X), .CTL_Y(CTL_Y), .VEC_Y(VEC_Y)) u_ad (.*);
     assign eng_idle = 1'b1;                     // see eng_adapter: only asked before constants change
     copy_beh #(.NCH(NCH)) u_copy (.*);
 
@@ -144,6 +157,10 @@ module tb_eng import eng_pkg::*; #(
         n_hbf <= n_hbf + longint'(k);
     end
     for (genvar i = 0; i < NCH; i++) begin : ch
+        // expert_engine only exports the summary flags. The adapter needs
+        // the page and status from each read port, including idle cycles.
+        assign ev_valid[i] = u_eng.ch[i].u_ch.ev_v;
+        assign ev_d[i] = u_eng.ch[i].u_ch.ev;
         logic [3:0][35:0] ara;                  // all channels lie one after the other in the image
         always_comb for (int p = 0; p < 4; p++) ara[p] = ar_addr[i][p] + (36'(i) << (MEM_LG - $clog2(NCH) + 6));
         hbf_ch_model #(.BANK_LG(BANK_LG+2), .MEM_LG(MEM_LG)) u_hbf (

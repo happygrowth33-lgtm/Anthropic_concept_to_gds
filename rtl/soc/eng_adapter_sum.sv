@@ -254,10 +254,13 @@ module eng_adapter_sum import eng_pkg::*, eng_adapter_pkg::*, soc_rec_pkg::*; #(
     always_comb begin
         a_hit = 1'b0;
         a_row = '0;
-        for (int i = 0; i < 4; i++) if (ak_y == ROW_Y[i]) begin
-            a_hit = 1'b1;
-            a_row = 2'(i);
-        end
+        // Decode only the rows that gr can select. On the small die all
+        // unused entries are also zero and must not turn row 0 into half 1.
+        for (int i = 0; i < 4; i++)
+            if ((HALF != 0 || i < 2) && (PORT_LG > COL_LG || i%2 == 0) && ak_y == ROW_Y[i]) begin
+                a_hit = 1'b1;
+                a_row = 2'(i);
+            end
         a_n = {ak_far, a_row[1], PORT_LG'({a_row[0], COL_LG'(ak_x - 4'd1)})};
     end
     assign a_ok = a_v && busy[a_i][a_place];

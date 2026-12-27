@@ -230,10 +230,10 @@ class Case:
 
 
 def play(kind, name, seed, over=None, quiet=False, exe=None):
-    o = {**FIXED, **SCENARIOS[name], **(over or {})}
     if kind == "engine":
         import real_eng
         return real_eng.play(kind, name, seed, over or {}, quiet, exe)
+    o = {**FIXED, **SCENARIOS[name], **(over or {})}
     c = Case(kind, name, seed, over or {})
     c.make()
     exe = exe or cache(kind, o["die"], o["nch"])
