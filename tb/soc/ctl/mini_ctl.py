@@ -22,11 +22,18 @@ import rig
 
 class Endpoints(tc.Nodes):
     live = None
+    connected = None
 
     def ready(self, g, v):
         return super().ready(g, v) and (not self.live or self.live.ready(g["all"][0], v))
 
     def end(self, g, unit, v):
+        if self.connected:
+            pending = self.live.pending.get((g["all"][0], v))
+            if pending and pending[0][2] == "eng_layer":
+                if not self.connected.finished(*pending[0][:2], v):
+                    self.m.later(100, lambda: self.end(g, unit, v))
+                    return
         if self.live:
             self.live.execute(g["all"][0], v)
         super().end(g, unit, v)
@@ -66,7 +73,7 @@ def signature(k):
     return (p.KIND[k.kind] if isinstance(k.kind, str) else k.kind, k.xm, k.ym, k.far, k.addr, k.extra, k.data)
 
 
-async def check(dut, model, waves, seed):
+async def check(dut, model, waves, seed, connected=None):
     steps = 2
     # Hold active-low reset over the first three rising edges before the rig
     # can observe traffic. Bench.reset still exercises its normal release.
@@ -83,11 +90,15 @@ async def check(dut, model, waves, seed):
     table = {(0, i): [e.base, e.len, e.live, e.fbase, e.cap, e.acc] for i, e in enumerate(ref.tables[0][0, 0]) if e is not None}
     tok = Events(p, m, nodes, r, t, 0, table)
     tok.events = {}
-    if os.environ.get("KIND") == "die":
+    if connected or os.environ.get("KIND") == "die":
         from live import Live
 
         assert hasattr(dut, "mesh_idle")
-        nodes.live = Live(ref, os.environ["DIE_IMAGES"], nodes, tok)
+        if connected:
+            nodes.connected = connected(t)
+            nodes.live = Live(ref, None, nodes, tok, engine=nodes.connected)
+        else:
+            nodes.live = Live(ref, os.environ["DIE_IMAGES"], nodes, tok)
     else:
         for row in ref.log.traffic:
             if row.event:
@@ -141,6 +152,8 @@ async def check(dut, model, waves, seed):
                     e["kind"],
                 )
                 if nodes.live:
+                    if nodes.connected and e["kind"] == "eng_layer":
+                        nodes.connected.records[s, i] = k.bits()
                     nodes.live.issue(s, i, e["kind"], k)
                 issued.append(k)
             nodes.packet(k)
@@ -150,6 +163,9 @@ async def check(dut, model, waves, seed):
     fw = Path(os.environ["FW"])
     await g.start(virt.hexwords(fw / "rom.hex"), (fw / "ctl.bin").read_bytes())
     await g.ready()
+    if connected:
+        dut._log.info(f"BOOT {model} firmware ready")
+        await nodes.connected.wait_stacks()
     done = g.box("done")
     await g.command(rig.PLAY, t.image_at, t.segment, steps, 0)
     await g.until(lambda: g.box("done") == done + 1 or g.box("n_faults") > 0, 1000000, "PLAY")

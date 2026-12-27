@@ -16,6 +16,18 @@ def lines(f, base, data):
     f.writelines(row[::-1].tobytes().hex() + "\n" for row in data)
 
 
+def write_resident(folder, t, mem):
+    z = t.die
+    for ch in range(2):
+        with (folder / f"hbm{ch}.hex").open("w") as f:
+            lines(f, 0, np.zeros((1, 256), np.uint8))
+            n = len(t.kinds) * t.consts["nr"] * sum(t.shape_e["beats"])
+            if n:
+                at = z.ring_words + np.arange(n)
+                loc = z.block(z.ports - 1 - ch, at // 16) * 16 + at % 16
+                lines(f, z.ring_words, mem.half[0, 0].reshape(-1, 256)[loc])
+
+
 class Engine:
     def __init__(self, exe, folder, t, mem, seed):
         self.exe = Path(exe).resolve(strict=True)
@@ -32,15 +44,7 @@ class Engine:
                 data = mem.flash[0, ch].transpose(1, 0, 2).reshape(-1, 64)
                 assert len(data) <= 1 << 19
                 lines(f, ch << 19, data)
-        z = t.die
-        for ch in range(2):
-            with (self.folder / f"hbm{ch}.hex").open("w") as f:
-                lines(f, 0, np.zeros((1, 256), np.uint8))
-                n = len(t.kinds) * t.consts["nr"] * sum(t.shape_e["beats"])
-                if n:
-                    at = z.ring_words + np.arange(n)
-                    loc = z.block(z.ports - 1 - ch, at // 16) * 16 + at % 16
-                    lines(f, z.ring_words, mem.half[0, 0].reshape(-1, 256)[loc])
+        write_resident(self.folder, t, mem)
 
     def collect(self, tr):
         if not (tr.act or tr.cho):
@@ -81,9 +85,16 @@ class Engine:
             log.write(f"step={tr.step} layer={key[1]}\n" + result.stdout)
         if result.returncode or "END cycles" not in result.stdout or "%Error" in result.stdout:
             raise RuntimeError(f"engine failed at step,layer={key}\n{result.stdout[-1300:]}")
+        return self.consume(tr, fields, writes, key, acts, choices)
+
+    def consume(self, tr, fields, writes, key, acts, choices, history=None):
         # Verify adapter addresses, data, credits, ACKs and ADD after the final write.
         want = {(d, h, a + i // 64): b[i : i + 64].tobytes() for d, h, a, b in writes for i in range(0, len(b), 64)}
-        judge = A.Judge(self.site, [dict(f=fields, want=want)])
+        # A continuously running engine retains its collector cursors. Check
+        # the complete log in that case, using only new packets for this layer.
+        layers, offset = ([], 0) if history is None else (history, self.consumed)
+        layers.append(dict(f=fields, want=want))
+        judge = A.Judge(self.site, layers)
         packets = []
         for line in (self.folder / "log.txt").read_text().splitlines():
             when, way, word = line.split(maxsplit=2)
@@ -91,7 +102,9 @@ class Engine:
             packets.append((int(when), way, int(word, 16)))
         judge.run(packets)
         assert not judge.wrong, judge.wrong[:3]
-        assert judge.quarters == len(want)
+        assert judge.quarters == sum(len(layer["want"]) for layer in layers)
+        self.consumed = len(packets)
+        packets = packets[offset:]
         results = []
         got = {}
         for _, way, word in packets:

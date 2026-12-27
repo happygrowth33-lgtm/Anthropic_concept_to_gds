@@ -2,11 +2,24 @@
 // the store of the down results. All comes from files in +work=<dir> and goes to files there; test_eng.py writes the first and judges the second.
 `default_nettype none
 module tb_eng import eng_pkg::*; #(
+`ifdef CONNECTED
+    parameter int CORE = 0,
+`endif
     parameter int NCH = 2, parameter int ROWS = 4,
     parameter int LOW = 2, HALF = 0, VT = 1, DIE = 0, PORT_LG = 1, COL_LG = 1, YA0 = 0, YA1 = 0, YB0 = 0, YB1 = 0, CTL_X = 0, CTL_Y = 3, VEC_Y = 3,
     // the engine and its memories, see tb/engine/tb_engine.sv
     parameter int BANK_LG = 5, parameter int SLOT_LG = 6, parameter int XA_W = 9, parameter int PART_LG = 5, parameter int HA_W = 13, parameter int HAD_W = 15, parameter int FIFO_LG = 7, parameter int BUF_LG = 3,
     parameter int MEM_LG = 20, parameter int STORE_LG = PS_W
+`ifdef CONNECTED
+) (
+    input wire clk, rst_n,
+    input wire [NCH-1:0] online,
+    output connected_pkg::req_t [NCH-1:0][3:0] req,
+    input wire [NCH-1:0][3:0] take,
+    input connected_pkg::rsp_t [NCH-1:0][3:0] rsp,
+    output wire [NCH-1:0][3:0] accept
+);
+`else
 );
     /* verilator lint_off SYNCASYNCNET */
     logic clk = 1'b0, rst_n = 1'b1;
@@ -26,6 +39,7 @@ module tb_eng import eng_pkg::*; #(
         repeat (20) @(negedge clk);
         rst_n = 1'b1;
     end
+`endif
     longint now = 0;
     always @(posedge clk) now <= now + 1;
     string dir;
@@ -40,17 +54,28 @@ module tb_eng import eng_pkg::*; #(
     int         limit, up_at, up_ch, max;       // the links are up from cycle up_at on; only that of channel up_ch, if it is given, the others from the start
     initial begin
         if (!$value$plusargs("work=%s", dir)) dir = ".";
+`ifdef CONNECTED
+        dir = $sformatf("%s/core%0d", dir, CORE);
+`endif
         void'($urandom(arg("seed", 1)));
         my_x = 4'(arg("ex", 0)); my_y = 5'(arg("ey", 1)); my_die = arg("die", 0) != 0; my_half = arg("half", 0) != 0;
         limit = arg("limit", 60000); up_at = arg("up_at", 0); up_ch = arg("up_ch", -1); max = arg("max", 100_000_000);
     end
+`ifdef CONNECTED
+    assign links_up = online;
+`else
     always_comb for (int i = 0; i < NCH; i++) links_up[i] = now >= longint'(up_at) || up_ch >= 0 && i != up_ch;
+`endif
 
     // ------------------------------------------------------------ network
     logic          si_valid, si_ready, so_valid, so_ready, done;
     logic [633:0]  si_d, so_d;
     longint        n_hwq, n_in, n_wait;
-    net_model u_net (.clk, .rst_n, .now, .my_die, .si_valid, .si_ready, .si_d, .so_valid, .so_ready, .so_d, .done, .n_hwq, .n_in, .n_wait);
+    net_model
+`ifdef CONNECTED
+        #(.CORE(CORE))
+`endif
+        u_net (.clk, .rst_n, .now, .my_die, .si_valid, .si_ready, .si_d, .so_valid, .so_ready, .so_d, .done, .n_hwq, .n_in, .n_wait);
 
     // ------------------------------------------------------------ adapter and engine
     logic [E_W:0]        cfg_nf, cfg_nr;
@@ -161,6 +186,16 @@ module tb_eng import eng_pkg::*; #(
         // the page and status from each read port, including idle cycles.
         assign ev_valid[i] = u_eng.ch[i].u_ch.ev_v;
         assign ev_d[i] = u_eng.ch[i].u_ch.ev;
+`ifdef CONNECTED
+        assign viol[i] = '0;
+        for (genvar p = 0; p < 4; p++) begin
+            assign req[i][p] = {ar_valid[i][p], ar_id[i][p], ar_addr[i][p], ar_len[i][p], ar_user[i][p]};
+            assign {r_valid[i][p], r_id[i][p], r_data[i][p], r_user[i][p]} =
+                {rsp[i][p].valid, rsp[i][p].id, rsp[i][p].data, rsp[i][p].user};
+        end
+        assign ar_ready[i] = take[i];
+        assign accept[i] = r_ready[i];
+`else
         logic [3:0][35:0] ara;                  // all channels lie one after the other in the image
         always_comb for (int p = 0; p < 4; p++) ara[p] = ar_addr[i][p] + (36'(i) << (MEM_LG - $clog2(NCH) + 6));
         hbf_ch_model #(.BANK_LG(BANK_LG+2), .MEM_LG(MEM_LG)) u_hbf (
@@ -168,11 +203,14 @@ module tb_eng import eng_pkg::*; #(
             .cfg_stall_pm(10'(f_stall)), .cfg_bad_page(24'(arg("bad_page", 32'h00FFFFFF))), .cfg_use_mem(1'b1),
             .ar_valid(ar_valid[i]), .ar_ready(ar_ready[i]), .ar_id(ar_id[i]), .ar_addr(ara), .ar_len(ar_len[i]), .ar_user(ar_user[i]),
             .r_valid(r_valid[i]), .r_ready(r_ready[i]), .r_id(r_id[i]), .r_data(r_data[i]), .r_user(r_user[i]), .viol(viol[i]), .senses(), .opens(), .sense_ns());
+`endif
         hbm_model #(.A_W(HAD_W)) u_hbm (
             .clk, .rst_n, .cfg_rate(10'(h_rate)), .cfg_lat(10'(h_lat)), .cfg_stop_pm(10'(h_stop)), .w_valid(hw_valid[i]), .w_ready(hw_ready[i]), .w_addr(hw_addr[i]), .w_data(hw_data[i]),
             .r_valid(hr_valid[i]), .r_ready(hr_ready[i]), .r_addr(hr_addr[i]), .d_valid(hd_valid[i]), .d_data(hd_data[i]), .n_w(), .n_r());
         always @(posedge load) begin
+`ifndef CONNECTED
             $readmemh({dir, "/flash.hex"}, u_hbf.mem);
+`endif
             $readmemh($sformatf("%s/hbm%0d.hex", dir, i), u_hbm.mem);
         end
         logic [511:0]          mem [1 << STORE_LG];
@@ -199,6 +237,7 @@ module tb_eng import eng_pkg::*; #(
 `endif
 
     // ------------------------------------------------------------ end
+`ifndef CONNECTED
     longint seen = 0, moved = 0;
     always @(negedge clk) if (rst_n) begin
         automatic longint s = n_hwq + n_in
@@ -216,5 +255,6 @@ module tb_eng import eng_pkg::*; #(
             $finish;
         end
     end
+`endif
 endmodule
 `default_nettype wire

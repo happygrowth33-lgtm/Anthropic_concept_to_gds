@@ -4,6 +4,9 @@
 `timescale 1ps/1ps
 `default_nettype none
 module tb_die #(
+`ifdef CONNECTED
+    parameter int STACK_ID = 0,
+`endif
     parameter int NCH        = 3,
     parameter int PL_LG      = 4,
     parameter int BLK_LG     = 10,
@@ -26,6 +29,13 @@ module tb_die #(
     parameter int SB_LIMIT   = 32_000,
     parameter int REG_LIMIT  = 12_000           // hbf_sbreg_host
 ) (
+`ifdef CONNECTED
+    input wire pkg_clk,
+    input  connected_pkg::req_t [3:0] req,
+    output wire [3:0] take,
+    output connected_pkg::rsp_t [3:0] rsp,
+    input  wire [3:0] accept,
+`endif
     input  wire  [15:0]             ref_half,           // ps
     input  wire  [NCH-1:0][15:0]    l_half,
     output logic                    refclk,
@@ -145,10 +155,16 @@ module tb_die #(
         .nd_valid, .nd_plane, .nd_beat, .nd_free, .nq_valid, .nq_data, .ni_valid, .ni_plane, .ni_beat, .ni_data);
 
     for (genvar c = 0; c < NCH; c++) begin : ch
-        initial {hclk[c], lclk[c]} = '0;
+
         assign h_replays[c] = h_link[c][2];
         logic alive;                                    // the clock of the base die starts and ends while it is low
         initial alive = 1'b0;
+`ifdef CONNECTED
+        assign hclk[c] = pkg_clk;
+        always @(negedge pkg_clk) alive <= phy_sb_rst_n || !por_n;
+        assign lclk[c] = pkg_clk && alive;
+`else
+        initial {hclk[c], lclk[c]} = '0;
         initial begin #1; forever begin
             #(l_half[c] == '0 ? 16'd500 : l_half[c]);
             hclk[c] = 1'b1; lclk[c] = alive;            // both in one step: no race between them
@@ -156,6 +172,7 @@ module tb_die #(
             hclk[c] = 1'b0; lclk[c] = 1'b0;
             alive = phy_sb_rst_n || !por_n;             // before power-up: resets are levels in silicon, but edges in a simulator
         end end
+`endif
 
         phy_model u_phy (.clk(hclk[c]), .sb_rst_n({phy_sb_rst_n && por_n, h_sb_rst_n}), .mb_rst_n({phy_mb_rst_n[c] && por_n, h_mb_rst_n[c]}),
             .cfg_lat, .cfg_trdy_pm, .cfg_err, .cfg_sb_lat, .cfg_sb_lose, .cfg_sb_err, .cfg_drop_irq, .do_retrain(do_retrain[c]),
@@ -175,6 +192,9 @@ module tb_die #(
             .pl_cfg_vld({d_pl_cfg_vld[c], n_pl_cfg_vld[c]}), .lp_cfg_crd({d_lp_cfg_crd[c], n_lp_cfg_crd[c]}));
 
         npu_end #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .REG_LIMIT(REG_LIMIT), .AREA_LG(AREA_LG), .ROW_LG(PL_LG + BLK_LG)) u_npu (
+`ifdef CONNECTED
+            .req, .take, .rsp, .accept,
+`endif
             .clk(hclk[c]), .chan(16'(c)), .sb_rst_n(h_sb_rst_n), .adp_rst_n(h_adp_rst_n[c]), .link_rst_n(h_link_rst_n[c]), .adp_on(h_adp_on[c]),
             .link_ready(h_ready[c]), .link_down(h_down[c]), .link_error(h_error[c]), .fdi_state(h_state[c]), .err_cause(h_cause[c]),
             .n_link(h_link[c]), .n_sent(n_sent[c]), .tr_on(tr_on[c]), .tr_wr_pm, .tr_mo, .tr_len, .tr_gap_pm, .tr_stall_pm, .tr_units, .tr_ports,
@@ -191,7 +211,11 @@ module tb_die #(
             .r_pl_trainerror(n_pl_trainerror[c]), .r_lp_cfg(n_lp_cfg[c]), .r_lp_cfg_vld(n_lp_cfg_vld[c]),
             .r_pl_cfg_crd(n_pl_cfg_crd[c]), .r_pl_cfg(n_pl_cfg[c]), .r_pl_cfg_vld(n_pl_cfg_vld[c]), .r_lp_cfg_crd(n_lp_cfg_crd[c]));
 
-        core_dies #(.NCH(NCH), .CHAN(c), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .NBLK((1 << LB_W) + SPARES + 1)) u_dies (
+        core_dies #(
+`ifdef CONNECTED
+            .STACK_ID(STACK_ID),
+`endif
+            .NCH(NCH), .CHAN(c), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .NBLK((1 << LB_W) + SPARES + 1)) u_dies (
             .clk(lclk[c]), .rst_n(phy_sb_rst_n), .power(vdd_ok),
             .irq(c_irq[c]), .hang(c_hang[c]), .silent(c_silent[c]), .broken(c_broken[c]), .unit(c_unit), .rate(c_rate), .prog(c_prog), .lat(c_lat),
             .boot(c_boot[c]),

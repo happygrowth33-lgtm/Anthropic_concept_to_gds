@@ -8,6 +8,7 @@
 // The ACK of a word of a collector comes +lat0 .. +lat1 cycles after its last quarter (own die), +far0 .. +far1 from the other die, so in any order.
 `default_nettype none
 module net_model import soc_rec_pkg::*; #(
+    parameter int CORE = 0,
     parameter int W = 634
 ) (
     input  wire          clk,
@@ -68,14 +69,24 @@ module net_model import soc_rec_pkg::*; #(
         automatic logic [W-1:0] d;
         if (!$value$plusargs("work=%s", dir)) dir = ".";
         busy = arg("obusy", 0); gap = arg("igap", 0); lat0 = arg("lat0", 160); lat1 = arg("lat1", 380); far0 = arg("far0", 300); far1 = arg("far1", 380); adds = arg("adds", 0); stall_len = arg("ostall", 8); quiet = arg("quiet", 1500);
+`ifdef CONNECTED
+        dir = $sformatf("%s/core%0d", dir, CORE);
+`else
         f = $fopen({dir, "/send.txt"}, "r");
         if (f != 0) begin
             while ($fscanf(f, "%d %d %d %d %d %h", s, a, b, c, p, d) == 6) q[s].push_back('{a, b, c, p, d});
             $fclose(f);
         end
+`endif
         fl = $fopen({dir, "/log.txt"}, "w");
     end
     final $fclose(fl);
+`ifdef CONNECTED
+    // The controller bench posts the next layer only once its live ACT/CHO
+    // packets are all available. Keep credits, ACKs and engine state across posts.
+    logic [W+7:0] inbox [0:1023];
+    int post = 0, count = 0, complete = 0, current = 0;
+`endif
     int off = 0;
     logic [W-1:0] was;
     logic         held = 1'b0;
@@ -84,6 +95,16 @@ module net_model import soc_rec_pkg::*; #(
         for (int s = 0; s < 24; s++) begin ready_at[s] = -1; for (int i = 0; i < 5; i++) used[s][i] = 0; end
         for (int c = 0; c < 64; c++) begin cnt[0][c] = '0; cnt[1][c] = '0; end
     end else begin
+`ifdef CONNECTED
+        if (post != current) begin
+            if (post != current + 1 || complete != current || count < 1 || count > 1024)
+                $fatal(1, "bad layer submission");
+            for (int i = 0; i < count; i++)
+                q[int'(inbox[i][W+3 +: 5])].push_back('{int'(inbox[i][W +: 3]), 0, 0, 0, inbox[i][W-1:0]});
+            current = post;
+            last = now;
+        end
+`endif
         // ---- from the adapter
         if (off > 0) off--;
         else if (busy > 0 && $urandom_range(999) < busy) off = $urandom_range(stall_len) + 1;
@@ -161,6 +182,12 @@ module net_model import soc_rec_pkg::*; #(
         begin
             automatic int n = ack.size();
             for (int s = 0; s < 24; s++) n += q[s].size();
+`ifdef CONNECTED
+            if (current != complete && n == 0 && !so_valid && n_add >= current && now - last > longint'(quiet)) begin
+                $fflush(fl);
+                complete <= current;
+            end
+`endif
             done <= n == 0 && !so_valid && n_add >= adds && now - last > longint'(quiet);
         end
     end

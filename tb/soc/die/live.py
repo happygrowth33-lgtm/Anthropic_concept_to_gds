@@ -22,17 +22,18 @@ def readback(folder, model, seed, ch, expected):
 
 
 class Live:
-    def __init__(self, ref, folder, nodes, tok):
+    def __init__(self, ref, folder, nodes, tok, engine=None):
         self.ref, self.nodes, self.tok = ref, nodes, tok
         t = ref.t
         mem = soc_ref.load(t, ref.data)
         for (stack, ch), data in mem.flash.items():
             assert stack == 0
-            mem.flash[stack, ch] = readback(folder, ref.model, ref.seed, ch, data)
+            if engine is None:
+                mem.flash[stack, ch] = readback(folder, ref.model, ref.seed, ch, data)
         assert set(mem.flash) == {(0, 0), (0, 1)}
         self.play = soc_ref.Play(t, mem, trace=True)
-        self.engine = None
-        if exe := os.environ.get("DIE_ENGINE"):
+        self.engine = engine
+        if engine is None and (exe := os.environ.get("DIE_ENGINE")):
             from expert import Engine
 
             self.engine = Engine(exe, f"engine_{ref.model}_{ref.waves}_{ref.seed}", t, mem, ref.seed)

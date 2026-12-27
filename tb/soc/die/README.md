@@ -10,6 +10,8 @@ Use the same build tools as the controller and DMA benches. The checked configur
 
 ## Package check
 
+For simultaneous execution of both miniature jobs with two controllers, two expert engines and four live single-channel HBF stacks, use the [connected package bench](../connected/README.md).
+
 Run the package test from the repository root with a work path containing no whitespace.
 
 ```sh

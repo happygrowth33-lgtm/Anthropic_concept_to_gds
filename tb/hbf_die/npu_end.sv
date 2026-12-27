@@ -17,6 +17,12 @@ module npu_end #(
     parameter int AREA_LG   = 8,
     parameter int ROW_LG    = 8                         // 2**ROW_LG pages: one block of every plane, for tr_units = 3
 ) (
+`ifdef CONNECTED
+    input  connected_pkg::req_t [3:0] req,
+    output wire [3:0] take,
+    output connected_pkg::rsp_t [3:0] rsp,
+    input  wire [3:0] accept,
+`endif
     input  wire                 clk,
     input  wire  [15:0]         chan,
     // resets of this side, from the test at any time
@@ -181,6 +187,18 @@ module npu_end #(
     end
 
     // ------------------------------------------------------------ traffic
+`ifdef CONNECTED
+    // Keep the actual AXI host and sideband, replacing only the traffic source.
+    for (genvar p = 0; p < 4; p++) begin
+        assign {ar_valid[p], ar_id[p], ar_addr[p], ar_len[p], ar_user[p]} = req[p];
+        assign rsp[p] = {r_valid[p], r_id[p], r_data[p], r_user[p], r_resp[p], r_last[p]};
+    end
+    assign take = ar_ready;
+    assign r_ready = accept;
+    assign {aw_valid, aw_id, aw_addr, aw_len, aw_user, w_valid, w_data, w_last} = '0;
+    assign b_ready = '1;
+    assign {dr_n, dr_lost, dr_status, dr_data, n_rd, n_wr, n_refused, n_beats, n_lost, n_open, n_sent, gap_max} = '0;
+`else
     localparam int SLOTS = 128, DIRECT = SLOTS - 1;     // the last one is for the test
     localparam int UNITS = 1 << AREA_LG;
     typedef struct {logic v; logic we; logic [6:0] rnd; logic [29:0] line; int len; int left; logic [31:0] ver;} rec_t;
@@ -442,5 +460,6 @@ module npu_end #(
         else if (answer) gap = 0;
         else if (tr_on)  begin gap++; if (gap > int'(gap_max)) gap_max <= gap; end
     end
+`endif
 endmodule
 `default_nettype wire

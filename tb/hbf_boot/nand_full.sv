@@ -43,6 +43,9 @@ module nand_full
     parameter int BLK_LG   = 10,                // pages of a plane per block
     parameter int WL_PAGES = 8,                 // pages per word line
     parameter int BLK_WLS  = (1 << BLK_LG) / WL_PAGES,  // word lines that open together
+`ifdef CONNECTED
+    parameter int STACK_ID = 0,
+`endif
     parameter int MEM_LG   = 14,                // 64-byte words of the +mem= file
     parameter bit SCR      = 0,                 // 1: known pattern and +mem= lie scrambled in the array
     parameter int NBLK     = 1 << PB_W          // physical blocks of a plane
@@ -164,6 +167,9 @@ module nand_full
             for (int b = 0; b < 256; b++) parx[i][b] = check({16{32'(b) << (8*i)}});
         if (SCR) make_scr();
         if ($value$plusargs("mem=%s", fn)) begin
+`ifdef CONNECTED
+            fn = $sformatf("%s/stack%0d.hex", fn, STACK_ID);
+`endif
             $readmemh(fn, mem);
             for (int i = 0; i < 1 << MEM_LG; i++) memp[i] = check(mem[i]);
         end
