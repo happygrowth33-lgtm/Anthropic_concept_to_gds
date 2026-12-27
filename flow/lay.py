@@ -18,6 +18,7 @@ when this script ends; the queue finds it again.
   lay.py eco <run> --link-clock    reconnect the crossed FIFO clocks of hbf_link_dev d19 and reroute three clock nets
                               are routed again (hbf_wr_ctl: 10 processor minutes). A run of its own, <run>_e1, judged like every other one
   lay.py straps <run>     more straps of M6 above the last one of the grid, where the upper rows hang on the free end of M5 (voltage drop) (flow/strap_more.tcl); a run of its own, too, and no cell and no signal moves
+                            --window LEFT BOTTOM RIGHT TOP adds straps around an interior drop in micrometres. Repeat for disjoint regions.
   lay.py ends <run>       supply straps that end flush with a strap of M6 (rule V5.M5.EN.1) made 12 nm longer in the finished layout; no cell and no signal moves (flow/strap_ends.tcl)
   lay.py again <run> [<run> ...] [--src <repository>]    on another machine: a run from its job file jobs/<run>.json alone, with the sources of --src
   lay.py tidy <run> [<run> ...]     a finished run without the databases of the steps in between (new runs do that by themselves)
@@ -122,7 +123,15 @@ def again(a):
     for run in a.runs:
         j = json.loads((JOBS / f"{run}.json").read_text()); kv = {k: " ".join(here(x) for x in v.split()) if k in ("RAMS", "MACROS") else v for k, v in j["kv"].items() if k != "GRID"}; name = name_of(j["block"], j["ps"], kv, "")
         if (RUNS / run).exists(): sys.exit(f"{run} is there already")
-        if j.get("eco_of") or j.get("of"): sys.exit(f"{run} is made from the finished layout {j.get('eco_of') or j['of']}: lay.py {'eco' if j.get('eco_of') else 'check'}")
+        if j.get("eco_of") or j.get("of"):
+            parent = j.get("eco_of") or j["of"]
+            command = j["steps"].split()[0] if j.get("eco_of") else "check"
+            options = ""
+            if command == "straps":
+                options = "".join(" --window " + win for win in re.findall(r"\{([^}]+)\}", kv.get("STRAP_WINDOWS", "")))
+            elif command == "eco":
+                options = " --link-clock" if kv.get("ECO_LINK_CLOCK") else " --hold " + str(kv.get("ECO_HOLD", 6))
+            sys.exit(f"{run} is made from the finished layout {parent}: lay.py {command} {parent}{options}")
         src = a.src or (here(j["src"]) if Path(here(j["src"]), "rtl").is_dir() else str(SRC)); lost = [p for k in ("RAMS", "MACROS") for p in kv.get(k, "").split() if "/" in p and not Path(p).is_dir()]
         lost += [f"{src}/{f}" for f in kv.get("FILES", f"rtl/{j['block']}.sv").split() if not Path(src, f).is_file()]
         if lost: sys.exit(f"{run} needs what is not here: " + " ".join(lost))
@@ -152,7 +161,9 @@ def need(j, steps):
     the logic for the proof against the RTL (1,030 hbf_rd_port, 2,700 hbf_ecc_dec)"""
     p = RUNS / j["run"] / f"logs/asap7/{j['block']}/base/6_report.json"; um2 = json.loads(p.read_text())["finish__design__die__area"] if p.exists() else 5e4
     net = layout_of(j).with_name("1_2_yosys.v"); logic = net.stat().st_size / 1e6 if net.exists() else 0
-    return round(max(500 + 8 * (layout_of(j).stat().st_size >> 20) + 0.012 * um2 * ("drop" in steps), 300 * logic * ("rtl" in steps)))
+    # A single rail of the 1296 um wide band still needs a large factorization.
+    grid = 10000 if j["block"] == "hbf_die_band" and "drop" in steps else 0
+    return round(max(grid, 500 + 8 * (layout_of(j).stat().st_size >> 20) + 0.012 * um2 * ("drop" in steps), 300 * logic * ("rtl" in steps)))
 
 
 def check(a):
@@ -372,12 +383,20 @@ def daemon():
 def eco(a):
     """Hold repaired in a finished layout (flow/eco.tcl) as a run of its own, <run>_e1: same netlist of the synthesis, same places, same wires but for a few nets, some delay cells
     more. The run it is made from stays as it is. lay.py ends: the same way for supply straps that end too early (flow/strap_ends.tcl), lay.py straps: for upper
-    rows that hang on the free end of M5 (flow/strap_more.tcl); there no cell and no signal moves."""
+    rows that hang on the free end of M5 or for interior gaps in the supply grid of an HBF band (flow/strap_more.tcl).
+    Neither supply repair moves cells or signal wires."""
     for run in a.runs:
         j = json.loads((JOBS / f"{run}.json").read_text()); old, new = layout_of(j).parent, f"{run}_e1"; w = RUNS / new; base = w / old.relative_to(RUNS / run)
         link_clock = a.what == "eco" and getattr(a, "link_clock", False)
         if link_clock and run != "hbf_link_dev_asap7_1000_RX_W168_cg_d19":
             sys.exit("--link-clock needs the original hbf_link_dev d19 layout")
+        windows = getattr(a, "window", None)
+        if windows:
+            if j["block"] != "hbf_die_band": sys.exit("--window needs an HBF band with continuous M5 and M7 supply stripes")
+            width, height = map(float, j["kv"].get("HARD", "1296 198.72").split())
+            for left, bottom, right, top in windows:
+                if not (0 <= left < right <= width and 0 <= bottom < top <= height):
+                    sys.exit(f"strap window must lie inside the {width:g} by {height:g} um band")
         if state(run) != "done" or not layout_of(j).exists(): sys.exit(f"{run} is not finished")
         if (JOBS / f"{new}.json").exists(): sys.exit(f"{new} is there already")
         base.mkdir(parents=True); (w / f"logs/asap7/{j['block']}/base").mkdir(parents=True); shutil.copytree(RUNS / run / "src", w / "src"); shutil.copy(RUNS / run / "sources.json", w)      # its time says that this one is newer
@@ -386,6 +405,7 @@ def eco(a):
         # Repair flags apply to one invocation. A later hold repair must not swap the clocks again.
         j["kv"].pop("ECO_LINK_CLOCK", None)
         j["kv"].pop("ECO_HOLD", None)
+        j["kv"].pop("STRAP_WINDOWS", None)
         if link_clock:
             script = Path("eco/hbf_link_dev_clock.tcl")
             (w / "src/flow/eco").mkdir(exist_ok=True)
@@ -395,6 +415,10 @@ def eco(a):
             kv = dict(ECO_HOLD=a.hold)
         else:
             kv = dict(PWR_NETS_VOLTAGES="", GND_NETS_VOLTAGES="") if a.what == "straps" else {}
+        if windows:
+            # An older layout's source snapshot may only support top-edge repairs.
+            shutil.copy2(FLOW / "strap_more.tcl", w / "src/flow/strap_more.tcl")
+            kv["STRAP_WINDOWS"] = " ".join("{" + " ".join(map(str, box)) + "}" for box in windows)
         put(JOBS / f"{new}.json", j | dict(run=new, eco_of=run, steps=f"{a.what} abstract signoff gates picture", prio=a.prio, mem=a.mem or max(1000, j["mem"] * 4 // 5), added=time.time(), after=[], kv=j["kv"] | kv)); print(new)      # empty: without the flow's own estimate of the voltage drop (more than 9.3 GB for hbf_die_pins), the check has a better one
 
 
@@ -541,6 +565,7 @@ if __name__ == "__main__":
         x = q.add_parser(n); x.add_argument("runs", nargs="+"); x.add_argument("--prio", type=int, default=92); x.add_argument("--mem", type=int, default=0)
         repair = x.add_mutually_exclusive_group() if n == "eco" else x
         repair.add_argument("--hold", default="6")
+        if n == "straps": x.add_argument("--window", nargs=4, type=float, action="append", metavar=("LEFT", "BOTTOM", "RIGHT", "TOP"), help="interior M6 straps in an HBF band, in um")
         if n == "eco": repair.add_argument("--link-clock", action="store_true", help="reassign the two crossed FIFO clocks in hbf_link_dev d19")
     q.add_parser("stale"); q.add_parser("daemon"); x = q.add_parser("quick"); x.add_argument("text", nargs="?", default="")
     a = p.parse_args()

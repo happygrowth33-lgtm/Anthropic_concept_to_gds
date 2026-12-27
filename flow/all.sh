@@ -38,7 +38,12 @@ for s in $STEPS; do
     connect) LEFS="$(for m in $MACROS; do echo /macros/$m/results/$NODE/$m/base/$m.lef; done) $(ls /rams/*.lef 2> /dev/null) $R/$BLOCK.lef" look $PY /proj/flow/connect.py $R/6_final.gds $R/6_final.v ;;
     lec) look $PY /proj/flow/lec.py $R/1_2_yosys.v $R/6_final.v $BLOCK ;;      # finished netlist = netlist of the synthesis, proved
     rtl) look $PY /proj/flow/lec_rtl.py $R/1_1_yosys_canonicalize.rtlil $R/1_2_yosys.v $BLOCK ;;      # netlist of the synthesis = RTL, proved
-    drop) run $OR -exit -no_init -no_splash /proj/flow/drop.tcl ;;      # voltage drop, every hard macro with its measured power
+    drop) # The two HBF band matrices together exceed 16 GB. Release each before solving the next.
+      if [ "$BLOCK" = hbf_die_band ]; then
+        run $PY /proj/flow/drop_rails.py "$OR"
+      else
+        run $OR -exit -no_init -no_splash /proj/flow/drop.tcl
+      fi ;;
     # with the host's /usr in place of the image's: compiler, simulator; -O1 for what runs in every cycle, -O0 for what runs once
     # read: the design as the synthesis has read it, beside its RTL, under the tests of the block (gate_test.py --read)
     sim|read) look env MAKEFLAGS="OPT_FAST=-O1 OPT_SLOW=-O0 OPT_GLOBAL=-O1" SIM_OPT=-O1 JOBS=1 python3.13 /proj/flow/gate_test.py $SIM ;;

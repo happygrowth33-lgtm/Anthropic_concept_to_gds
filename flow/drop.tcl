@@ -25,16 +25,26 @@ foreach w [[$block findNet VDD] getSWires] { foreach x [$w getWires] { if {![$x 
 set tracks [expr {[info exists ::env(DROP_TRACKS)] && $::env(DROP_TRACKS) ne "" ? $::env(DROP_TRACKS) : [dict get {5 68 6 68 7 54 8 54} $top]}]
 set_pdnsim_net_voltage -net VDD -voltage 0.70; set_pdnsim_net_voltage -net VSS -voltage 0.0; set_pdnsim_source_settings -strap_track_pitch $tracks
 puts "DROP power own $own macros $in top_metal M$top tracks $tracks"
-foreach n {VDD VSS} {
+# drop_rails.py starts a fresh OpenROAD for each rail of a large grid.
+set rails {VDD VSS}
+set report /work/drop.json
+if {[info exists ::env(DROP_RAIL)]} {
+  set rail $::env(DROP_RAIL)
+  if {$rail ni $rails} { error "unknown supply rail $rail" }
+  set rails [list $rail]
+  set report /work/drop_$rail.json
+}
+foreach n $rails {
   puts "NET $n"; with_output_to_variable t "analyze_power_grid -net $n -source_type STRAPS -voltage_file /work/drop_$n.csv"; puts $t      ;# in quotes: braces would hide \$n
   foreach {k p} {used {Total power\s*:\s*(\S+)} average {Average IR drop\s*:\s*(\S+)} worst {Worstcase IR drop\s*:\s*(\S+)}} { if {![regexp $p $t -> $k]} { puts "no \"$k\" in the report of $n"; exit 1 } }
   # At the pins of the macros: the drop inside them comes on top
   array unset at; set f [open /work/drop_$n.csv]; gets $f
   while {[gets $f line] >= 0} { set c [split $line ,]; set i [string map {\\ {}} [lindex $c 0]]
     if {[info exists kind($i)]} { set v [expr {1e3 * abs([lindex $c end] - ($n eq "VDD" ? 0.70 : 0.0))}]; if {![info exists at($kind($i))] || $v > $at($kind($i))} { set at($kind($i)) $v } } }
-  close $f; file delete /work/drop_$n.csv
+  close $f
+  if {[llength $rails] == 2} { file delete /work/drop_$n.csv }
   lappend lines "\"$n\": {\"worst_mv\": [format %.2f [expr {1e3 * $worst}]], \"average_mv\": [format %.3f [expr {1e3 * $average}]], \"analysed_mw\": [format %.2f [expr {1e3 * $used}]], \"worst_at_macros_mv\": {[join [lmap m [lsort [array names at]] {format {"%s": %.2f} $m $at($m)}] {, }]}}"
 }
-set f [open /work/drop.json w]
+set f [open $report w]
 puts $f "{\"corner\": \"TT 0.70 V\", \"clock_ps\": $::env(CLK_PS), \"power_mw\": [format %.2f [expr {$own + $in}]], \"of_it_hard_macros_mw\": [format %.2f $in], \"macros_without_power\": \[[join [lmap m [lsort -unique $missing] {string cat \" $m \"}] ,]\], \"top_metal\": \"M$top\", \"straps_above_every_tracks\": $tracks, [join $lines {, }]}"
 close $f; exit
