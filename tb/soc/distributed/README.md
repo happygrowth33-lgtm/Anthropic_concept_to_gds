@@ -38,7 +38,7 @@ The short test uses the same two controllers, routers and package binary as the 
 
 In the original seed 2 run, the first reply to CPU 0 did not arrive. The firmware eventually trapped while writing `TX_TAKE` at PC `0x10000efa`, before sending any setup packets. The bench now lets the forwarded mesh clocks run for six controller cycles before asserting reset. That gives the node and receiver reset synchronizers a falling edge even when their initial state was low. The change applies only to benches with the control mesh. The startup test reproduced the missing reply at seed 2 with the previous sequence. Seeds 1 through 20 passed with the new sequence. A physical power-up sequence still needs separate verification.
 
-## Combined package bench under verification
+## Combined package bench
 
 ```sh
 JOBS=4 python3 tb/soc/distributed/run.py --build-only
@@ -46,8 +46,21 @@ JOBS=4 python3 tb/soc/distributed/run.py --model demo_a
 JOBS=4 python3 tb/soc/distributed/run.py --model demo_b
 ```
 
-Each invocation runs one three-layer miniature over two steps. Both controllers boot. CPU 0 runs PLAY and CPU 1 remains idle. A Python endpoint delivers the engine inputs from the live records and selects an engine by layer. It sends the middle layer over the small plane of the two-link bridge. Returned expert writes from one layer are used as operands in later work. The wide plane is exercised separately by the bridge test. The arithmetic kernels above run in their own Verilator processes.
+The model commands use seed 1 and one wave by default. Add `--seed 2` to run the second case for each model. Each invocation runs one three-layer miniature over two steps. Both controllers boot. CPU 0 runs PLAY and CPU 1 remains idle. A Python endpoint delivers the engine inputs from the live records and selects an engine by layer. It sends the middle layer over the small plane of the two-link bridge. Returned expert writes from one layer are used as operands in later work. The wide plane is exercised separately by the bridge test. The arithmetic kernels above run in their own Verilator processes.
 
 The package top has four HBM controller slices, four DMA paths, two two-channel expert engines and four HBF base dies. Every stack has 16 channels. A loader writes the starting images through each HBM controller. The bench issues a DMA descriptor per channel to program initially blank flash through AXI and UCIe. In the read phase each logical expert channel uses one local stack. The checker compares every response beat by lane and ID with the original, unstriped image. Each physical channel must return its exact page count. The script requires passing JUnit XML and a final `DISTRIBUTED` line in the same run. See `$RESULTS_DIR/distributed` for logs (default `results/distributed`).
 
 This bench uses simulation clocks that stop on idle HBF channels, small arrays, shortened flash timing and models of the PHYs and memory devices. The sideband startup, DMA commands and layer placement come from the test harness. The production-size control and memory fabrics and CPU-controlled scheduling of the arithmetic kernels are outside the test. Timing and throughput conclusions would require a different setup.
+
+### Checked runs
+
+Both tables passed with seeds 1 and 2. Counts below are per run. All 16 channels on each of the four stacks supplied data. Each programmed page was read twice, once per step. The checker matched all model writes and token events to the reference.
+
+| Miniature | Pages programmed | Pages read | 64-byte beats checked | Model writes | Token events |
+|---|---:|---:|---:|---:|---:|
+| `demo_a` (MiniMax-like) | 2,592 | 5,184 | 331,776 | 3,864 | 32 |
+| `demo_b` (DeepSeek-like) | 4,608 | 9,216 | 589,824 | 3,336 | 32 |
+
+The [run records](../../../results/soc_distributed.json) give the bench revisions, firmware and log hashes, kernel call counts and per-stack totals. The seed 1 runs used the original controller reset sequence. The first `demo_b` attempt hit the 1.2 ms startup timeout during programming. The passing run used a 2.4 ms startup bound and opened the last stack at about 1.90 ms. Both seed 2 runs used the longer bound and the revised controller reset. These times include test setup and artificial device timings.
+
+The labels refer to randomly initialized miniature workloads. A token event is a checked sampling result in this test. It does not measure output quality on trained models.

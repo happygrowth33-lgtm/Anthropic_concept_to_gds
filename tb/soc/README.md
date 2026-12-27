@@ -23,4 +23,4 @@ The DMA and engine build scripts run [package_sources.py](package_sources.py) wi
 
 The patch was generated against `fc62555` from the differences in `rtl/engine`, `rtl/npu`, `rtl/weight_stage*.sv`, `tb/engine/tb_engine.sv`, `tb/two_die/strip.sv` and `tb/two_die/tb_two.sv`. When these interfaces land in the shared design, remove the corresponding patch sections and rebuild the package tests.
 
-For the two-plane compute bridge, attention and vector RTL arithmetic, and the 16-channel weight layout, see the [distributed workload checks](distributed/README.md).
+Both miniature tables passed the [distributed workload checks](distributed/README.md) on two seeds. The [run records](../../results/soc_distributed.json) cover the two-step, three-layer split across both dies and all 64 HBF channels. The arithmetic kernels run in separate Verilator processes. See the test notes for the remaining modeled interfaces.
