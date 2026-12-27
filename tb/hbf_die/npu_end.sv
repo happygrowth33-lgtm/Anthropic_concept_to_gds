@@ -22,6 +22,13 @@ module npu_end #(
     output wire [3:0] take,
     output connected_pkg::rsp_t [3:0] rsp,
     input  wire [3:0] accept,
+`ifdef DISTRIBUTED
+    input  wire [3:0] wr_req, wr_v,
+    input  wire [3:0][66:0] wr_addr,
+    input  wire [3:0][511:0] wr_payload,
+    output wire [3:0] wr_take, wr_rdy, wr_done,
+    output wire [3:0][25:0] wr_rsp,
+`endif
 `endif
     input  wire                 clk,
     input  wire  [15:0]         chan,
@@ -195,7 +202,21 @@ module npu_end #(
     end
     assign take = ar_ready;
     assign r_ready = accept;
+`ifdef DISTRIBUTED
+    assign {aw_valid, w_valid, w_data} = {wr_req, wr_v, wr_payload};
+    assign {wr_take, wr_rdy, wr_done} = {aw_ready, w_ready, b_valid};
+    for (genvar p = 0; p < 4; p++) begin : writes
+        logic [5:0] beat;
+        assign {aw_id[p], aw_addr[p], aw_len[p], aw_user[p]} = wr_addr[p];
+        assign w_last[p] = &beat;
+        assign wr_rsp[p] = {b_id[p], b_resp[p], b_user[p]};
+        always_ff @(posedge clk or negedge rst_link_n)
+            if (!rst_link_n) beat <= '0;
+            else if (w_valid[p] && w_ready[p]) beat <= beat + 1'b1;
+    end
+`else
     assign {aw_valid, aw_id, aw_addr, aw_len, aw_user, w_valid, w_data, w_last} = '0;
+`endif
     assign b_ready = '1;
     assign {dr_n, dr_lost, dr_status, dr_data, n_rd, n_wr, n_refused, n_beats, n_lost, n_open, n_sent, gap_max} = '0;
 `else

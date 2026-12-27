@@ -27,3 +27,17 @@ The command driver supplies the operands for each job to Verilated RTL. The outp
 * The M4-like table uses `router_top4`. The DeepSeek-like table needs six of 24 experts. `route6.sv` is a test sequencer using the RTL sigmoid, a sorted list and an integer BF16 divider. It has no physical implementation or timing claim.
 
 The RTL kernels have local clocks and blocking process interfaces. Python still dispatches records, supplies memory responses for these kernels, packs results and handles scalar operations and sampling. Expert arithmetic in this standalone check uses the reference. The layout unit test reconstructs both original flash images after assigning layers 0 and 2 to die 0 and layer 1 to die 1, striping groups of four pages over 16 channels.
+
+## Combined package bench under verification
+
+```sh
+JOBS=4 python3 tb/soc/distributed/run.py --build-only
+JOBS=4 python3 tb/soc/distributed/run.py --model demo_a
+JOBS=4 python3 tb/soc/distributed/run.py --model demo_b
+```
+
+Each invocation runs one three-layer miniature over two steps. Both controllers boot. CPU 0 runs PLAY and CPU 1 remains idle. A Python endpoint delivers the engine inputs from the live records and selects an engine by layer. It sends the middle layer over the small plane of the two-link bridge. Returned expert writes from one layer are used as operands in later work. The wide plane is exercised separately by the bridge test. The arithmetic kernels above run in their own Verilator processes.
+
+The package top has four HBM controller slices, four DMA paths, two two-channel expert engines and four HBF base dies. Every stack has 16 channels. A loader writes the starting images through each HBM controller. The bench issues a DMA descriptor per channel to program initially blank flash through AXI and UCIe. In the read phase each logical expert channel uses one local stack. The checker compares every response beat by lane and ID with the original, unstriped image. Each physical channel must return its exact page count. The script requires passing JUnit XML and a final `DISTRIBUTED` line in the same run. See `$RESULTS_DIR/distributed` for logs (default `results/distributed`).
+
+This bench uses simulation clocks that stop on idle HBF channels, small arrays, shortened flash timing and models of the PHYs and memory devices. The sideband startup, DMA commands and layer placement come from the test harness. The production-size control and memory fabrics and CPU-controlled scheduling of the arithmetic kernels are outside the test. Timing and throughput conclusions would require a different setup.
