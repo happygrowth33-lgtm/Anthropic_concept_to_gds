@@ -56,6 +56,13 @@ constrain $check_ps $latency
 # (one path comes for every group, resets and clock gates have groups of their own: the smallest slack of all counts)
 proc slack {delay from to} {
   set worst ""
+  # All 1:1 clocks forwarded through the tile are synchronous with clk.
+  # Include paths that cross columns as well as head-to-group paths.
+  if {$::block eq "attn_tile"} {
+    set internal {clk head col_* grp_*}
+    if {$from eq "clk"} { set from $internal }
+    if {$to eq "clk"} { set to $internal }
+  }
   foreach p [find_timing_paths -path_delay $delay -from [get_clocks $from] -to [get_clocks $to]] {
     set s [get_property $p slack]; if {$worst eq "" || $s < $worst} { set worst $s }
   }
@@ -116,6 +123,10 @@ puts "WORST SLEWS AND LOADS"
 report_check_types -max_slew -max_capacitance -max_fanout -digits 1
 if {[file isdirectory /work/views]} {                ;# model of the block for the level above, at this corner
   foreach c [all_clocks] { if {![get_property $c is_generated]} { set_clock_latency -source 0 $c } }      ;# a clock made from ours keeps its way through the block
+  # ck_h is the capture clock for the trunk's own output budget. Leaving it
+  # defined during export makes its Liberty arc point back to ck_h itself.
+  # Export the measured clk -> ck_h arc. The next constrain restores head.
+  if {$block eq "attn_trunk"} { delete_generated_clock [get_clocks head] }
   write_timing_model -library_name ${block}_$corner /work/views/${block}_$corner.lib
 }
 
