@@ -71,8 +71,11 @@ def trunk(enter, h, size):
     for side, d in (("r", 1), ("l", -1)):
         for far in range(0 if d > 0 else 1, 4): leaf[4 + d * far] = run(f"in{4 + d * far}", out[side][3 + far], 4 + d * (4 + far) / 2, 4 + d * far, 3.24 + 0.54 * far)[-1]
     a = run("ha", out["r"][-1], 8, 6, 4.86); leaf[8] = run("hb", a[-1], 6, 8, 5.4)[-1]
-    q = run("q", leaf[8], 8, 5, 5.94)                                           # registers: the second of the chain at slot 6.5, the first at 5
-    for i in range(3): cells += [f"cell t2_{i} BUFx12f {S0(6.5) - 8 * i:.3f} 4.05 {q[2]}", f"cell t1_{i} BUFx12f {S0(5) - 8 * i:.3f} 4.05 {q[-1]}"]
+    # The sums travel over five slots. Leave the long wire before the first
+    # register, where there is time, and launch the last hop near the head.
+    first, last = 6.5, 7.5
+    q = run("q", leaf[8], 8, first, 5.94)
+    for i in range(3): cells += [f"cell t2_{i} BUFx12f {S0(last) - 8 * i:.3f} 4.05 {q[0]}", f"cell t1_{i} BUFx12f {S0(first) - 8 * i:.3f} 4.05 {q[-1]}"]
     r = {d: run("r" + s, "net:rn_h", 4, 4 + 4 * d, 6.48) for s, d in (("r", 1), ("l", -1))}
     for s in range(9):
         c, n = 7 - s, f"[{7 - s}]" if s < 8 else ""; o = "c" if s < 8 else "h"
@@ -84,7 +87,7 @@ def trunk(enter, h, size):
         b, k = split(q); hq = "g_v[1]" if b == "g_v" else f"g_y[{52 + int(k[1:-1])}]"; l, x2, _ = h[hq]
         x1, x2, y = X(4) + SLOT + x, X(-1) + SLOT + x2, 1.35 + (i % 24) * 0.27; pins += [put(f"{b}_i{k}", l, x1, "bottom"), put(f"{b}_o{k}", l, x2, "bottom")]
         reps = lambda a, z: [f"R,{a + (z - a) * j / n:.3f},{y:.3f}" for n in [round(abs(z - a) / 100)] for j in range(1, n)]
-        f1, f2 = (S0(s) - 14 + i // 24 * 4.32 for s in (5, 6.5))
+        f1, f2 = (S0(s) - 14 + i // 24 * 4.32 for s in (first, last))
         cells.append(" ".join([f"back {b}_o{k} L,{x2:.3f},{1.35 + i % 8 * 0.27:.3f}"] + reps(x2, f2) + [f"F,{f2:.3f},{y:.3f},t2_{i % 3}"] + reps(f2, f1) + [f"F,{f1:.3f},{y:.3f},t1_{i % 3}"] + reps(f1, x1) + [f"R,{x1:.3f},{y:.3f}"]))
     for q, (l, x) in enter.items():                                             # behind the last group nothing comes: zeros in the order of the port of attn_trunk
         b, k = split(q)

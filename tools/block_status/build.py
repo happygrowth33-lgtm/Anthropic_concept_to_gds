@@ -33,7 +33,7 @@ def bar(c, n, tot):
 P = json.loads((PLAN / "ppa.json").read_text()); Q = json.loads((PLAN / "quick.json").read_text())["factors"]
 ST = json.loads((HERE / "stages.json").read_text())
 NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty", "Twenty-one", "Twenty-two", "Twenty-three", "Twenty-four", "Twenty-five", "Twenty-six", "Twenty-seven", "Twenty-eight", "Twenty-nine", "Thirty"]
-HEAD = f"{NUM[sum(1 for o in ST if o['stage'] == 'accepted' and o['key'] != 'hbf_sync_all')]} blocks have accepted layouts"
+HEAD = f"{sum(o['stage'] == 'accepted' and o['key'] != 'hbf_sync_all' for o in ST)} blocks have accepted layouts"
 def ppa():
     """One row per block of a channel: clock on a line, area and power as bars, every number printed beside its mark."""
     rows = [r for r in P["rows"] if r["per_channel"]]; lo, hi = 50 * (min(r["mhz_slow"] for r in rows if r["mhz_slow"]) // 50) - 20, 1250
@@ -84,7 +84,7 @@ def card(o):
 def overview(p, title, text): return f'<h3>{title}</h3><p>{text}</p><div class="sc"><button type="button" class="wide" data-p="img/layouts/{p}.png" data-n="{title}"><img src="img/layouts/{p}.png" alt="{title}"></button></div>'
 groups = list(dict.fromkeys(o["group"] for o in ST))
 CHANNEL = f"""<section class="w fig"><h2>Every layout in the stage it has reached</h2>
-<p>{count("accepted")} blocks have accepted layouts. {count("routed")} more have completed routing and need further work. See <a href="../flow/plan/judged.md">the sign-off record</a> for exceptions and warnings. {PART}, {count("clock tree")} have their clock tree{PLACED}. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
+<p>{count("accepted")} blocks have accepted layouts. Routing is complete on {count("routed")} more, pending acceptance. See <a href="../flow/plan/judged.md">the sign-off record</a> for exceptions and warnings. {PART}, {count("clock tree")} have their clock tree{PLACED}. {NUM[len(OTHER)]} blocks were brought to their stage by another agent on 26 December; {NUM[len(TOLD)].lower()} of them stand here as reported, because their runs are not in the repository. Violations are shown as they are; before the routing they are normal, and the later steps repair most of them.</p>
 <div class="key"><span>{track("clock tree")}six steps: placed, clock tree, global routing, detailed routing, routed, accepted</span></div>
 {overview("01_channel", "HBF base die: one of 16 flash channels", "2.49 × 0.64 mm. Choose a picture to see it large.")}
 {overview("02_npu_strip", "NPU: one of 64 flash channels", "7.9 × 0.65 mm. The FP4 tile uses four groups of 32 rows. The cards below show the current stages of the groups, tile and surrounding blocks.")}

@@ -35,6 +35,7 @@ The [sign-off record](../flow/plan/judged.md) lists the accepted layouts, margin
 | `attn_spine_7nm_asap7.gds.gz` | NPU: repeaters for clock and reset between two groups of the attention tile. Routed by another agent (commit 9781855) | 5.2 × 1,111.1 µm | no clock of its own |
 | `attn_turn_7nm_asap7.gds.gz` | NPU: turns the buses of the attention tile from one column to the next. Routed by another agent (commit 8c156e3), its supply grid repaired since | 391.4 × 70.8 µm | no clock of its own |
 | `pe_group_fp4_7nm_asap7.gds.gz` | NPU FP4 group v2 with 32 row macros. Hold margin at FF is 11.3 ps | 389.232 × 743.040 µm | 1,335 / 1,084 MHz at pins |
+| `attn_trunk_7nm_asap7.gds.gz` | Attention trunk v2 for two result ports, 53 remote result wires | 1,880.928 × 8.640 µm | +228.2 ps setup to the head at 1 GHz. Check reset release at tile level |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
 
 ## Routed, not accepted
@@ -43,7 +44,6 @@ The [sign-off record](../flow/plan/judged.md) lists the accepted layouts, margin
 
 | File | Block | Size | What is missing |
 |---|---|---|---|
-| `attn_trunk_7nm_asap7.gds.gz` | NPU: clock, reset and results along the upper edge of the attention tile | 1,880.9 × 8.6 µm | **Do not use: all 53 result outputs are inverted** (a fault of our flow script, repaired on 26 December). It has to be laid out again. No clock of its own |
 | `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | Laid out without the load of its neighbours: with it, 3,191 of its 9,093 output pins are too slow. It has to be laid out again with a strong cell beside every pin ([laydie](../docs/handover/laydie.md#after-this-note-the-bands-26-december-0810-utc-not-by-the-author-of-this-note)) |
 
 ## Wires drawn by a script, blocks inside as outlines

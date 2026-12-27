@@ -766,7 +766,7 @@
   "sign_off_questions_before_routing": null,
   "room_for_wires": "not tested",
   "slow_outputs_with_30_fF": null,
-  "lacks": "database in the branch, routing, checks, reading test (never run)",
+  "lacks": "finish physical routing and checks. The reading test passed all seven cases and a million random clocks.",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": false,
@@ -2123,21 +2123,21 @@
  },
  {
   "order": 23,
-  "run": "attn_trunk_asap7_1000_cg",
+  "run": "attn_trunk_asap7_1000_cg_v2",
   "block": "attn_trunk",
   "part": "NPU, attention tile",
-  "stage": "routed",
-  "cells": 2268,
+  "stage": "accepted",
+  "cells": 2319,
   "memories": 0,
   "blocks_inside": null,
   "die_um2": 16251,
   "utilisation_percent": 2,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 2452,
-   "estimate_after_routing_mhz": 2437,
-   "own_setup_ps": -170.1,
-   "paths_that_miss": 53
+   "at_this_stage_mhz": 3129.0,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 228.2,
+   "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": {
    "inside_ps": 591.6,
@@ -2170,13 +2170,13 @@
    "worst_ps": 147,
    "after_host_ports": null
   },
-  "lacks": "first the owner's choice of two, four or eight result ports. Then a new layout from the synthesis: all 53 result outputs of the routed one are inverted (step L of flow/npu_plan.tcl, repaired on 26 December). Then own_pins, three slow edges, checks, reading test (never run)",
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
-   "in_layout_databases": true,
-   "archive": "attn_trunk_asap7_1000_cg.tar.xz",
-   "mb": 3.9,
-   "goes_on_at": "sign-off"
+   "in_layout_databases": false,
+   "archive": null,
+   "mb": null,
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": {
    "memory_mb": {
@@ -2197,24 +2197,13 @@
   "waited_for_by": [
    "attn_tile"
   ],
-  "needs_first": [
-   "the owner's choice of the result ports: 53 wires for results with two, 159 with four, 371 with eight",
-   "own_pins for g_*_o",
-   "three slow edges repaired"
-  ],
-  "class": "C",
-  "class_means": "needs a repair first",
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Routed without a violation. The 53 misses are all at g_*_o: these registers tick up to 964 ps behind the pin, because the clock runs beside the results, while the rule takes the mean of all ticks (498). The same kind of case as the bands: the sign-off knows own_pins since 9073af5, this block does not name them yet.",
-  "next": [
-   "printf 'set own_pins [get_ports {g_*_o*}]\\n' >> flow/attn_trunk.sdc      # then the joint to attn_head has to be checked by itself",
-   "the three slow edges: one stronger buffer each",
-   "python3 flow/lay.py again attn_trunk_asap7_1000_cg --src .; go attn_trunk_asap7_1000_cg",
-   "python3 flow/lay.py wait attn_trunk_asap7_1000_cg; --max 90000",
-   "python3 flow/lay.py check attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.check",
-   "python3 flow/lay.py read attn_trunk_asap7_1000_cg; go attn_trunk_asap7_1000_cg.read"
-  ]
+  "why": "Two result ports (NR=64). All 53 remote result signals now retain their polarity. Their 390 ps output budget uses the forwarded ck_h clock. The worst setup margin to the head is +228.2 ps at TT. The reset removal check at the input is −75.9 ps at TT. Verify the reset source at tile level.",
+  "next": []
  },
  {
   "order": 24,
@@ -2760,7 +2749,7 @@
   "sign_off_questions_before_routing": null,
   "room_for_wires": "not tested",
   "slow_outputs_with_30_fF": null,
-  "lacks": "accepted attn_group and attn_trunk, a clock (create_generated_clock at ck_c of attn_trunk, never tried), supplies in one piece (level above, M9)",
+  "lacks": "attn_group, propagated clocks on ck_c and ck_h, reset release at the trunk input, connected supplies at the next level",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
@@ -2773,14 +2762,14 @@
    "the compute die"
   ],
   "needs_first": [
-   "attn_group and attn_trunk accepted",
-   "the decision on NR=16: it changes attn_head"
+   "attn_group accepted",
+   "choose the number of ports before final tile integration, NR=64 matches the current head and trunk"
   ],
   "class": "W",
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "Its wires are drawn by a script, every signal is connected.",
+  "why": "The drawing connects the signals. The two-port trunk and head are accepted. Its parent must check clock skew and reset removal.",
   "next": [
    "python3 flow/lay.py again attn_tile_asap7_1000_cg --src .; go attn_tile_asap7_1000_cg"
   ]

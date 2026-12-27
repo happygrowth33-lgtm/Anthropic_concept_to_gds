@@ -10,7 +10,7 @@ FROM = {"npu_channel": "8df81cc", "attn_tile": "8df81cc", "hbm_ctrl_ram": "a8b6a
         "attn_head": "b243d4a", "norm_rope_unit": "29a75d0", "attn_spine": "9781855", "attn_turn": "8c156e3", "pe_row_fp4": "95974aa", "hbf_route": "36d2d62"}      # brought to their stage by another agent on 26 December, with the commit
 OTHER = tuple(FROM); COMMITS = list(dict.fromkeys(FROM.values()))
 MENDED = {"hbf_mgt": "54 straps of its supply grid made longer since", "npu_disp": "2 straps of its supply grid made longer since", "attn_turn": "23,569 pieces of its supply grid turned since"}      # repairs in the finished layout (flow/strap_ends.tcl)
-WRONG = {"attn_trunk": "all 53 result outputs are inverted: do not use this layout"}      # what the numbers do not show
+WRONG = {}      # what the numbers do not show
 TOLD = ("hbm_ctrl_ram", "router_unit")      # of these the runs are not in the repository
 JOINTS = ("attn_tile", "npu_channel")      # of these their GDS files and reports are in the repository. The report on the clock saw a single path, that of the reset (6_finish.rpt)
 NUMBER = "none one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty".split()
@@ -63,7 +63,7 @@ def main():
 
 State of {TIME}. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**{n.get('accepted', 0)} accepted layouts** include {n.get('accepted', 0) - 1} blocks and one test piece (`hbf_sync_all`). Another {n.get('routed', 0)} have completed routing and need more work. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
+**{n.get('accepted', 0)} accepted layouts** include {n.get('accepted', 0) - 1} blocks and one test piece (`hbf_sync_all`). Routing is complete on {n.get('routed', 0)} more, pending acceptance. See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.

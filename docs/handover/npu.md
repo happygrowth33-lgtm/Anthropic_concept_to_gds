@@ -45,7 +45,7 @@ Stage reached in the queue at 23:00. "Clock tree" = placed, clock tree built, no
 | npu_edge_b | 641.952 x 228.96 | clock tree, its hard macro as an outline (for the first phase only) | 51,320 | 1,043 | 21.2 + 109.0 | waiting |
 | npu_mid_core | 641.952 x 134.784 | being placed, hard macros as outlines (for the first phase only) | 62,084 after synthesis | 787 after synthesis: TOO SLOW, look here first | 25.6 | waiting |
 | attn_group, 8 rows | 192.672 x 554.688 | being placed, hard macro as an outline (for the first phase only) | 42,085 after synthesis | 952 after synthesis | 12.6 + 199.0 | waiting |
-| attn_turn 391.392 x 70.848, attn_trunk 1,880.928 x 8.64, attn_spine 5.184 x 1,111.104 | | attn_turn and attn_spine accepted on 26 December, 14:02 UTC (another agent; the grid of attn_turn repaired); attn_trunk routed, but wrong: from the synthesis again ([waiting](waiting.md), section 23) | 7,765 / 2,268 / 8,249 | wires only | 20.5 busy / 1.4 / 0.2 | equal for attn_turn and attn_spine: 18 of 18 tests; never run for attn_trunk |
+| attn_turn 391.392 x 70.848, attn_trunk 1,880.928 x 8.64, attn_spine 5.184 x 1,111.104 | | attn_turn and attn_spine accepted on 26 December, 14:02 UTC (another agent; the grid of attn_turn repaired); attn_trunk v2 accepted with two result ports ([details](waiting.md), section 23) | 7,765 / 2,319 / 8,249 | wires only | 20.5 busy / 1.4 / 0.2 | equal for attn_turn and attn_spine: 18 of 18 tests; 3 of 3 direct tests on the finished trunk |
 | attn_tile, 128 rows, level 3 | 1,880.928 x 1,266.624 = 2.382 mm2 | flow files written, never run; 1,440 bus wires planned, all meet | - | - | - | - |
 | npu_die, compute die | 858 mm2 | plan only: 64 attention tiles fit (96 do not), cuts 39 to 59 % of the tracks | - | - | - | - |
 

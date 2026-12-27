@@ -128,6 +128,14 @@ def as_read(work, block, tree):
     if lost: raise Missing("model of " + ", ".join(lost) + " missing")          # without it what stands behind the cell would be 0 or x on one side, and look like a difference
     named = {n: v["bits"] for n, v in m["netnames"].items() if not v.get("hide_name") and "$" not in n}
     q = {b for c in m["cells"].values() if re.fullmatch(r"\$\w*(ff|latch|sr)\w*", c["type"], re.I) for b in c["connections"].get("Q", ()) if isinstance(b, int)}
+    # In the behavioral branch of the NPU clock/reset distribution, the Liberty
+    # buffers don't exist. Their A and Y are aliases of a register, never extra
+    # state. Keep the register itself and every output, including the reset pins.
+    if block in ("attn_trunk", "npu_spine"):
+        aliases = {n for n in named if re.fullmatch(r"r\[\d+\]\.u_leaf\.[AY]", n)}
+        for n in aliases:
+            if named[n] != named["q"][1:2]: raise Missing(f"{n} no longer aliases q[1]")
+            del named[n]
     regs = {n: (len(v), sum((b in q) << i for i, b in enumerate(v))) for n, v in named.items() if any(b in q for b in v)}; left = q - {b for n in regs for b in named[n]}
     if left: print(f"{block}: {len(left)} register bits without a name of the RTL are not compared")
     # an x is harmless where a multiplexer chooses among values; anywhere else the front end has taken something for "does not exist", as four[-1] in lay/sign/lec/test
@@ -135,10 +143,10 @@ def as_read(work, block, tree):
     return Path(f"{out}.v").read_text(), regs, odd, {n: v["size"] for n, v in m.get("memories", {}).items() if "$" not in n}, hashlib.sha256(f.read_bytes()).hexdigest()[:12]
 
 
-def compare(regs, words, outputs, clock, tree):
+def compare(regs, words, outputs, clock, tree, prefix):
     """SystemVerilog for the wrapper: u_gl against u_rtl at every falling clock, first difference of each name into <tree>/differ; there, too, the
     number of clocks and the bits seen at 0 and at 1. {>>{x}} makes one row of bits of whatever shape x has, element 0 first, as slang does."""
-    pairs = [(f"{{>>{{u_rtl.{n}}}}}", f"u_gl.\\{n} ", w, m) for n, (w, m) in regs.items()] + [(f"{{>>{{r_{n}}}}}", f"{{>>{{{n}}}}}", f"$bits({n})", None) for n in outputs]
+    pairs = [(f"{{>>{{u_rtl.{n}}}}}", f"u_gl.\\{n} ", w, m) for n, (w, m) in regs.items()] + [(f"{{>>{{{prefix}{n}}}}}", f"{{>>{{{n}}}}}", f"$bits({n})", None) for n in outputs]
     decl, body, masks = [], [], []
     for k, (a, b, w, m) in enumerate(pairs):
         part = "" if m is None or m == (1 << w) - 1 else f" & {w}'h{m:x}"
@@ -214,10 +222,19 @@ int main(int argc, char **argv) {
 """
 
 
+def module_source(work, block):
+    """Find the layout module in the synthesis manifest, even when it shares a file."""
+    files = [Path(f) for f in json.loads((work / "sources.json").read_text())]
+    for f in sorted(files, key=lambda f: f.stem != block):
+        if re.search(rf"^module {re.escape(block)}\b", (work / "src" / f).read_text(), re.M):
+            return f
+    raise Missing(f"no module {block} in {work.name}/sources.json")
+
+
 def shake(tree, run, clocks=1000000, limit=120):
     """Random values at every input of the block, no bench needed: what its tests do not reach moves, too. Both sides get the same, so the rules of the inputs do not matter:
     what is broken by them is broken in the same way, unless a number points outside of its range (there everybody may read what he likes: look at it)."""
-    job = json.loads((JOBS / f"{run}.json").read_text()); block = job["block"]; path = next(p for p in tree.glob(f"rtl/**/{block}.sv")); text = path.read_text(); head, a, b = head_of(text, block)
+    job = json.loads((JOBS / f"{run}.json").read_text()); block = job["block"]; path = tree / module_source(RUNS / run, block); text = path.read_text(); head, a, b = head_of(text, block)
     given = dict(zip(*[iter(job["kv"].get("PARAMS", "").split())] * 2)); par, last = [], ("parameter", ""); w = tree / "random"; w.mkdir()
     for x in lists(head)[0]:                                          # (parameter or localparam, type, name, default); a name alone goes on with what stands before it
         if m := re.match(r"(?:(parameter|localparam)\b)?\s*(.*?)\s*(\w+)\s*=(?!=)(.*)$", x, re.S): last = (m[1] or last[0], m[2] if m[1] or m[2] else last[1]); par.append((*last, m[3], m[4].strip()))
@@ -236,9 +253,19 @@ module shake (input wire clk);
 endmodule
 """
     (w / path.name).write_text(text + "\n" + OFF + top + DRIVER); (w / "main.cpp").write_text(MAIN)
-    files = []                                                        # packages in the order of the synthesis, those of our macros inside as well; modules are found by the names of their files
+    # Include packages in synthesis order. Verilator's module lookup also needs files such
+    # as vec_tables.sv, where none of the module names matches the file name.
+    files = []
     for r in [run, *(Path(x).name for x in job["kv"].get("MACROS", "").split())]:
-        if (JOBS / f"{r}.json").exists(): files += [tree / f for f in json.loads((JOBS / f"{r}.json").read_text())["kv"].get("FILES", "").split() if re.search(r"^\s*package\s", (tree / f).read_text() if (tree / f).exists() else "", re.M) and tree / f not in files]
+        config = JOBS / f"{r}.json"
+        if not config.exists(): continue
+        for f in json.loads(config.read_text())["kv"].get("FILES", "").split():
+            src = tree / f
+            if src == path or src in files or not src.is_file(): continue
+            content = src.read_text()
+            modules = re.findall(r"^\s*module\s+(\w+)", content, re.M)
+            if re.search(r"^\s*package\s", content, re.M) or any(m != src.stem for m in modules):
+                files.append(src)
     dirs = sorted({str(p.parent) for p in tree.glob("rtl/**/*.sv")} | {str(p.parent) for p in tree.glob("third_party/**/*.sv")}); (tree / "differ").unlink(missing_ok=True); t = time.time()
     r = subprocess.run([f"{tree}/bin/verilator", "--cc", "--exe", "--build", "-j", "1", "-O3", "--no-assert", "--no-timing", "-Wno-lint", "-Wno-style", "--top-module", "shake", "--Mdir", str(w / "obj"), "-CFLAGS", "-O1", "+libext+.sv+.v",
                         *(f"-I{d}" for d in dirs), *map(str, files), str(w / path.name), str(w / "main.cpp")], capture_output=True, text=True, env=os.environ | dict(PATH=f"{S}/eda/bin:{os.environ['PATH']}"))
@@ -263,7 +290,7 @@ def replace(tree, run, pair, read=False, inside=None):
         for f in json.loads((work / "sources.json").read_text()): (tree / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(work / "src" / f, tree / f)
     old = [f for f, h in json.loads((work / "sources.json").read_text()).items() if not (tree / f).exists() or hashlib.sha256((tree / f).read_bytes()).hexdigest() != h]
     if old: print(f"{run}: RTL changed since the layout: {' '.join(old)}")
-    path = next(p for p in tree.glob(f"rtl/**/{block}.sv")); text = next((work / "src").glob(f"rtl/**/{block}.sv")).read_text(); head, a, b = head_of(text, block)
+    f = module_source(work, block); path = tree / f; text = (work / "src" / f).read_text(); head, a, b = head_of(text, block)
     if read: gl, regs, odd, words, mark = as_read(work, block, tree); pair = True
     else: gl = gzip.open(work / f"gates/{block}_gl.v.gz", "rt").read(); mark = hashlib.sha256(gl.encode()).hexdigest()[:12]
     given = dict(zip(*[iter(job["kv"].get("PARAMS", "").split())] * 2)); used = job["kv"].get("RAMS")
@@ -273,14 +300,18 @@ def replace(tree, run, pair, read=False, inside=None):
     gl, where = (gl, {}) if read else switches(gl, block, tree, {n for d, n in names if not d.strip()})
     if inside: assert pair, "--inside needs --read or --pair"; look_inside(tree, inside, {n for _, _, n in ports(head)})
     if pair:                                                          # its outputs end in wires of their own
-        beside = "".join(f"    {d if re.match(r'[a-z]', d) else 'logic ' + d} r_{n};\n" for d, n in names) + f"    {block}_rtl #({', '.join(f'.{p}({p})' for p, _ in params)}) u_rtl (.*{''.join(f', .{n}(r_{n})' for _, n in names)});\n"
+        # The UCIe adapter has both pl_data and r_pl_data. Keep all reference wires private.
+        port_names = {n for _, _, n in ports(head)}
+        prefix = "r_"
+        while any(prefix + n in port_names for _, n in names): prefix = "_" + prefix
+        beside = "".join(f"    {d if re.match(r'[a-z]', d) else 'logic ' + d} {prefix}{n};\n" for d, n in names) + f"    {block}_rtl #({', '.join(f'.{p}({p})' for p, _ in params)}) u_rtl (.*{''.join(f', .{n}({prefix}{n})' for _, n in names)});\n"
     # A bench that starts with the reset low gives the netlist no edge, and "always @(posedge clk or negedge rst)" sees nothing else: registers
     # behind a clock gate would keep contents that no real chip has. So the netlist's reset starts high and falls at the first falling clock.
     resets = [n for way, d, n in ports(head) if way == "input" and not d and re.fullmatch(r"\w*rst\w*_n|\w*resetn", n)]
     clock = next((n for n in ("clk", job["kv"].get("CLK_PORT", ""), "lclk") if n and re.search(rf"\b{n}\b", head)), None); early = ""
     if clock: early = "".join(f"    logic {n}_g = 1'b1; always_ff @(negedge {clock}) {n}_g <= {n};\n" for n in resets)
     late = "".join(f", .{n}({n}_g)" for n in resets) if clock else ""
-    if read: late = ""; early, where = compare(regs, words, [n for _, n in names], clock or "`RD_CLOCK", tree)          # no gated clocks here, the reset is the RTL's; a block of wires alone takes the clock of its bench
+    if read: late = ""; early, where = compare(regs, words, [n for _, n in names], clock or "`RD_CLOCK", tree, prefix)          # no gated clocks here, the reset is the RTL's; a block of wires alone takes the clock of its bench
     head = re.sub(rf"^module {block}\b", f"/* verilator lint_off DECLFILENAME */\nmodule {block}", head, count=1); wrapper = f"{head}\n/* verilator lint_save */\n{OFF}{check}{beside}{early}    {block}_gl u_gl (.*{late});\n/* verilator lint_restore */\nendmodule"
     beside_rtl = re.sub(rf"^module {block}\b", f"module {block}_rtl", text[a:b], count=1, flags=re.M) + "\n\n" if pair else ""
     have = set(re.findall(r"^module (\w+)", "\n".join(p.read_text(errors="replace") for p in tree.glob("rtl/**/*.sv")), re.M))

@@ -3,6 +3,7 @@
 
   python tb/attn/run.py exp                      scores -> probabilities, every fraction and exponent
   python tb/attn/run.py norm                     drain and division, against exact quotients
+  python tb/attn/run.py trunk                    both clock phases, reset and every result bit
   python tb/attn/run.py tile ROWS=8              matrix products and attention, bit for bit
   python tb/attn/run.py tile ROWS=8 BANK_LG=6    the same with half the operand RAM
   python tb/attn/run.py tile ROWS=16 NR=8 YF_LG=4    two result ports with short FIFOs
@@ -20,7 +21,8 @@ from cocotb_tools.runner import get_runner
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SETS = {"exp": ("tb_attn_exp", "test_attn_exp"),
+SETS = {"trunk": ("attn_trunk", "test_trunk"),
+        "exp": ("tb_attn_exp", "test_attn_exp"),
         "norm": ("tb_attn_norm", "test_attn_norm"),
         "tile": ("tb_attn", "test_attn"),
         "perf": ("tb_attn", "test_attn_perf"), "ports": ("tb_attn", "test_ports")}
@@ -47,6 +49,7 @@ def main():
     r._build_command = lambda: [[jobs if jobs and c[i-1] == "-j" else swap.get(a, a) for i, a in enumerate(c)] for c in commands()]
     rtl = ROOT / "rtl/attn"
     src = [rtl / "attn_pkg.sv"] + sorted(set(rtl.glob("*.sv")) - {rtl / "attn_pkg.sv"}) + [ROOT / "rtl/ram_1r1w.sv", HERE / f"{top}.sv"]
+    if kind == "trunk": src = [rtl / "attn_pkg.sv", rtl / "attn_trunk.sv"]
     # Seen from outside, every output of a hierarchical block may depend on every input, so two groups in a row look like a loop. All of them are registers.
     warn = WARN + ["-Wno-UNOPTFLAT"] * hier
     if "NETLIST" in os.environ:
