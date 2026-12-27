@@ -732,6 +732,12 @@ async def sideband_bits(link):
 async def data_as_message(link):
     """A foreign message with data whose opcode has lost the bit "data follow": the PHY hands over the data as a packet of
     their own, and here they read like a Req.Active. Nobody answers it, and the messages after it count again."""
+    async def between_packets():
+        # Replies to unrelated traffic can cross either edge of the log.
+        # A sender keeps valid high for all words of a packet. Start and
+        # stop only when both senders are idle, keeping every reply intact.
+        await link.until(lambda: int(link.dut.r_lp_cfg_vld.value) == 0, 64, step=1)
+
     await link.reset(sb_alien=1)
     await link.up()
     link.push(200)
@@ -739,10 +745,12 @@ async def data_as_message(link):
     for two in (0, 1):
         for i in range(12):
             before = await link.quiet()
+            await between_packets()
             link.set(log=1, sb_fake=3, sb_fake2=two)
             await link.cycles(1)
             link.set(sb_fake=0)
             await link.cycles(300)
+            await between_packets()
             await link.stop_log()
             said = [[m[0] for m in messages(s) if m[0] not in REFUSALS] for s in range(2)]
             assert said == [[], []], (two, i, said)

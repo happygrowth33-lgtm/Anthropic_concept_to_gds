@@ -518,7 +518,7 @@
     "worst_ps": 79
    }
   },
-  "lacks": "routing, longer supply straps, checks, reading test (its script was repaired after its only run)",
+  "lacks": "Detailed routing, extraction and final checks",
   "early_strap_ends": 162,
   "database": {
    "in_layout_databases": true,
@@ -551,13 +551,18 @@
   "class_means": "can be routed as it is, result open",
   "chance_percent": 70,
   "chance_counts": "as it is",
-  "why": "77 ps in hand between its registers and 343 at the pins; the 44 slow edges go in the global routing, as in seven finished blocks. Room for the wires is short and very probably enough: 7,881 places without a track after 2 rounds of the global router, 17 after 14, still falling, in the channels beside the memories, sideways. The flow does 30 rounds and stops with an error when one is left; that shows before the costly part, the detailed routing.",
+  "why": "Global routing cleared both M6 overflows above the retry memory after changing the M6 reserve from 25% to 10%. Extended 162 short M5 supply straps. No differences over 556,695 directed and 1,000,000 random clocks. The bench passed 32 of 45 cases with production timers. The same 13 failures occurred on RTL alone. All 45 passed on RTL with shortened bench timers.",
   "next": [
    "unpack ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-   "job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "cp flow/{ucie_adapter_wrap.mk,ucie_adapter_wrap_grt.tcl,host_ports.tcl,port_buffers.tcl,strap_ends.tcl} lay/runs/ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard/src/flow/",
+   "job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=3200 CORES=4 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
+   "python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
+   "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read",
+   "python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read --max 90000",
    "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
-   "python3 flow/lay.py ends ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1.check",
-   "bash lay/host/ucie_src.sh build/lay_host/ucie_gates gates; python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --mem 2000; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read"
+   "python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --max 90000",
+   "python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard",
+   "go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.check"
   ]
  },
  {
@@ -2298,7 +2303,7 @@
     "worst_ps": 392
    }
   },
-  "lacks": "new floorplan with four v2 groups, clock tree, routing, checks and reading test",
+  "lacks": "New floorplan with four v2 groups, clock tree, routing and checks",
   "early_strap_ends": 360,
   "database": {
    "in_layout_databases": true,
@@ -2333,10 +2338,10 @@
   "class_means": "waits for its parts",
   "chance_percent": null,
   "chance_counts": null,
-  "why": "The stored layout does not meet its neighbours in the strip: lay it out again with the flow files repaired on 26 December (docs/handover/waiting.md, top). 98 ps in hand inside and 48 at the pins, but the four groups had no timing model in this question. The stored -360 ps are its own 800 ps budget for x_re: a matter of the strip. The room for its wires could not be asked without the groups.",
+  "why": "The 32-row reading test passed all eight cases with the v2 groups. The archived clock tree predates the strip pin changes. Rebuild the floorplan before routing and check x_re at strip level.",
   "next": [
    "python3 flow/lay.py again mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --src .; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12      # a new floorplan needs no \"ends\"",
-   "python3 flow/lay.py wait mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; --max 90000",
+   "python3 flow/lay.py wait mac_tile_fp4_core_asap7_1000_ROWS32XA_W12 --max 90000",
    "python3 flow/lay.py check mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.check",
    "python3 flow/lay.py read mac_tile_fp4_core_asap7_1000_ROWS32XA_W12; go mac_tile_fp4_core_asap7_1000_ROWS32XA_W12.read"
   ]

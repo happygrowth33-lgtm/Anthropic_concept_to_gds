@@ -12,3 +12,4 @@ export POST_PDN_TCL        = /proj/flow/pins_window.tcl
 # four registers of 2,048 bits, each behind one clock gate
 export PRE_RESIZE_TCL      = /proj/flow/split_gates.tcl
 include /proj/flow/host_tree.mk
+export PRE_GLOBAL_ROUTE_TCL = /proj/flow/ucie_adapter_wrap_grt.tcl

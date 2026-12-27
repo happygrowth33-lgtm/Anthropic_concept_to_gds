@@ -6,7 +6,7 @@ Of 53 layouts, 30 are accepted (29 blocks and one test piece) and 23 remain. The
 
 **The FP4 row and its 32-row group are accepted.** Both ran six expert workloads and a million random clocks with no differences. The attention turn also passed all 18 tests at 128 rows and a million random clocks. Its updated power grid preserves the tested RTLIL.
 
-**Next in the queue** is `ucie_adapter_wrap`. Check the adapter for congestion. The link is accepted after the clock repair described in item 3. Trunk v2 and the head now implement the two-port default. Revisit both layouts if the port count changes ([result widths](../bus_widths.md)). `hbf_route`, `attn_spine` and `attn_turn` are accepted. `npu_link_host` has been routed by the other agent and is refused, but its circuit is right, see its section. One more needs only a few lines first: the odd band (four files of today; **but wait with it, see the next paragraph**). Of the eight that stood here at 11:05 UTC, about 6 were expected to be accepted at the first try.
+**The adapter cleared global routing** after a change to the M6 reserve (item 6). The link is accepted after the clock repair described in item 3. Trunk v2 and the head now implement the two-port default. Revisit both layouts if the port count changes ([result widths](../bus_widths.md)). `hbf_route`, `attn_spine` and `attn_turn` are accepted. `npu_link_host` has been routed by the other agent and is refused, but its circuit is right, see its section. One more needs only a few lines first: the odd band (four files of today; **but wait with it, see the next paragraph**). Of the eight that stood here at 11:05 UTC, about 6 were expected to be accepted at the first try.
 
 **Do not begin these now, their circuits are changing** (26 December, 11:05 UTC). Since 16:05 UTC also `hbm_ctrl_ram`: its controller learns to read single pieces of 512 bytes instead of whole blocks of 4 KiB ([soc.md](../design/soc.md), step 16), which gives V4.1-Flash 9 % of its speed. The DMA of the compute die adds ports to `npu_edge_a`, `npu_edge_b`, `npu_mid_core`, `npu_hbm_end` and `npu_flash_end`, and with them to `npu_strip` and `npu_channel`; the small processor of the base die leads new wires through both bands (`hbf_die_band`, odd and even). When these changes come to `main`, the layouts of these blocks start again from the synthesis. Of the accepted layouts only `hbf_die_aon` will change (corrected at 12:00 UTC: the middle part of the processor goes into it), and none of the first seven in the table. The unfinished files can be read on the branch [`work/cpu-mesh-dma`](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/work/cpu-mesh-dma) (`WIP.md` says what stands).
 
@@ -41,7 +41,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 | 3 | `hbf_link_dev_asap7_1000_RX_W168_cg_d19_e1` | **accepted** | 127,542 | 57 | 1,002 with pins | +64 / +205 | X | - | All six checks and the reading test passed | hbf_base_die_ch |
 | 4 | `npu_link_host_asap7_1000_cg` | **routed, refused** | 71,879 | - | 991 with pins | +44 at the pins | C | - | cause of 153 open places; 13 slow edges, the worst 12 % over the limit; voltage drop, rule check. Its circuit is right (proved at 12:53 UTC) | npu_flash_end |
 | 5 | `attn_spine_asap7_1000_cg` | accepted | 8,249 | - | - | - / +3140 | X | - | nothing: accepted at 14:02 UTC, every check repeated | attn_tile |
-| 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | clock tree | 60,426 | 16 | 1,084 | +77 / +343 | B | 70 % | routing, longer supply straps, checks, reading test (its script was repaired after its only run) | hbf_base_die_ch, npu_flash_end |
+| 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | clock tree | 60,426 | 16 | 1,084 | +77 / +343 | B | 70 % | Global routing and reading comparison complete. Detailed routing and checks remain | hbf_base_die_ch, npu_flash_end |
 | 7 | `attn_turn_asap7_1000_cg_e1` | accepted | 7,765 | - | - | - / +12 | X | - | nothing: accepted at 14:02 UTC, after a repair of its supply grid | attn_tile |
 | 8 | `hbf_die_band_asap7_1000_ODD1_hard` | clock tree | 53,963 | - | - | - / -590 | C | 60 % after it | stronger output pins, routing, checks (reading test passed) | hbf_base_die |
 | 9 | `router_unit_asap7_1000_cg` | clock tree | 48,469 | 5 | 1,068 | - / - | B | 60 % | routing and checks. Reading test passed | nobody |
@@ -169,17 +169,21 @@ python3 flow/lay.py check attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.
 python3 flow/lay.py read attn_spine_asap7_1000_cg; go attn_spine_asap7_1000_cg.read
 ```
 
-**6. ucie_adapter_wrap** (B). 77 ps in hand between its registers and 343 at the pins; the 44 slow edges go in the global routing, as in seven finished blocks. Room for the wires is short and very probably enough: 7,881 places without a track after 2 rounds of the global router, 17 after 14, still falling, in the channels beside the memories, sideways. The flow does 30 rounds and stops with an error when one is left; that shows before the costly part, the detailed routing.
+**6. ucie_adapter_wrap** (B). The first attempt ended with two horizontal overflows on M6 near x = 345 µm above the retry memory. Reserving 10% of M6 for later repairs cleared global congestion. The other layers keep their original reserves. The restored clock tree also needed 162 M5 supply extensions. The global routing hook applies them before the route and checks for remaining short ends.
+
+The [paired test](../../results/layout_runs/ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read/read.json) found no difference between RTL and synthesis in 556,695 directed clocks and 1,000,000 random clocks. The bench now records complete sideband packets in `data_as_message`. It passed with production timers, including the error injection. Overall, 32 of 45 tests passed at those timer values. The [standalone RTL controls](../../results/layout_runs/ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read/timer_controls.json) reproduced all 13 failures, and all 45 passed with the bench's shorter timers. These results check agreement between the implementations. Full functional coverage with production timers remains open.
 
 ```bash
 unpack ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard
-job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=2000 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+cp flow/{ucie_adapter_wrap.mk,ucie_adapter_wrap_grt.tcl,host_ports.tcl,port_buffers.tcl,strap_ends.tcl} lay/runs/ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard/src/flow/
+job ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard mem=3200 CORES=4 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
+python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard
+go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read
+python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read --max 90000
 go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard
 python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --max 90000
-python3 flow/lay.py ends ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1
-python3 flow/lay.py wait ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1 --max 90000
-python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard_e1.check
-python3 flow/lay.py read ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard --mem 2000; go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.read
+python3 flow/lay.py check ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard
+go ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard.check
 ```
 
 **7. attn_turn** (accepted at 14:02 UTC as `attn_turn_asap7_1000_cg_e1`; routed at 11:33 UTC with 0 violations, 11.7 ps in hand at TT). **As routed it broke a rule in its supply grid, 23,569 times** (V3.M4.AUX.2: the pieces of M4 between the vias stood across their direction, 46 nm high), because `flow/attn_turn.mk` has a grid file of its own and `flow/pdn_post.tcl` was not named there. The six checks had passed all the same: the report files these markers under "wires". The finished layout was repaired in place with `python3 flow/lay.py ends attn_turn_asap7_1000_cg`; no cell and no signal moved, and every check was run again. Both files are corrected, so a new layout comes out right. 1,493 paths missed by 288 ps on paper only: the wires need 208 of the 320 ps they may take, but the tool also subtracts 200 ps at either pin from "set_max_delay 320". With 720 in that line all are met: 112 ps in hand at TT, 64 at SS, 145 at FF (tried on the stored database). The finished layout has only 11.7 at TT and misses SS by 39.7: built again with the looser limit, the block takes 308 of the 320 ps and no longer 208. Whoever plans `attn_tile` counts with 308. There is room for the wires (17 % of the tracks, none left over after one round). Needs first: one number in flow/attn_turn.sdc.
