@@ -1,6 +1,6 @@
 # The layouts that wait: in which order, and which of them will probably fail
 
-Of 53 layouts, 33 are accepted (32 blocks and one test piece) and 20 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
+Of 53 layouts, 34 are accepted (33 blocks and one test piece) and 19 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
 
 **Ask first which block is already in work:** nothing in the repository says what the agent that routes is doing at the moment, and the same block could be laid out twice.
 
@@ -57,7 +57,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 | 19 | `hbf_rd_core_asap7_1000_cg_c3` | clock tree | 157,703 | 44 + 4 hbf_ecc_dec, 4 hbf_rd_dir, 4 hbf_rd_port | 1,034 | +32 / +57 | C | - | probably room, then routing, longer supply straps, checks, reading test (ran out of memory) | hbf_base_die_ch |
 | 20 | `hbf_dat_asap7_1000_cg_v4` | clock tree | 98,004 | 11 | 1,100 | +91 / -2 | D | - | room: 398 places want one or two wires more than there are tracks, 283 of them in the 5.2 um channel between the data memories | hbf_base_die_ch |
 | 21 | `attn_group_asap7_1000_cg` | clock tree | 73,915 | 64 + 8 fp8_row_core | 1,028 | +13 / +330 | C | - | finished fp8_row_core inside, stronger outputs, probably room, routing, checks, reading test (never run) | attn_tile |
-| 22 | `hbf_die_band_asap7_1000_ODD0_hard_v2` | routed | 54,222 | - | 1,134 | - / - | C | 60 % after it | stronger output pins, so a new layout; checks | hbf_base_die |
+| 22 | `hbf_die_band_asap7_1000_ODD0_hard_v2` | **accepted** | 62,347 | - | feedthrough | - / - | X | - | At 30 fF the worst output edge is 245 ps. Setup margin at TT is +125.7 ps | hbf_base_die |
 | 23 | `attn_trunk_asap7_1000_cg_v2` | **accepted** | 2,319 | - | forwarded clock | +592 / -37 | X | - | Check reset removal at tile level | attn_tile |
 | 24 | `pe_group_fp4_asap7_1000_v2` | **accepted** | 22,125 | 32 pe_row_fp4 | 1,335 with pins | - / - | X | - | All six checks and the reading test passed | mac_tile_fp4_core, then npu_strip, npu_channel |
 | 25 | `mac_tile_fp4_core_asap7_1000_ROWS32XA_W12` | clock tree | 55,315 | 4 pe_group_fp4 | 1,109 | +98 / +48 | W | - | Reading test passed. Rebuild the clock tree and route with the four v2 groups | npu_strip, npu_channel |
@@ -308,15 +308,11 @@ python3 flow/lay.py again attn_group_asap7_1000_cg --src .; macro attn_group_asa
 python3 flow/lay.py read attn_group_asap7_1000_cg; go attn_group_asap7_1000_cg.read
 ```
 
-**22. hbf_die_band ODD0** (C). Routed without a violation, but laid out before the load of the neighbour was in its constraints: 3,191 of 9,093 outputs are too slow for that wire, the worst 531 ps (measured by others). The -308 ps of the common rule do not count. After the odd band, which is cheaper and tries the same repair. Needs first: a new layout with today's files.
+**22. hbf_die_band ODD0** (X). The [accepted even band](../../flow/plan/judged.md) drives a 30 fF load at each output. Near-pin buffers brought the number of edges over 100 ps from 9,056 to 11. The slowest now takes 245 ps. The worst pin-to-pin path has +125.7 ps setup margin at TT and -40.4 ps at SS. The band has no registers.
 
-```bash
-python3 flow/lay.py again hbf_die_band_asap7_1000_ODD0_hard_v2 --src .
-job hbf_die_band_asap7_1000_ODD0_hard_v2 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=
-go hbf_die_band_asap7_1000_ODD0_hard_v2
-python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD0_hard_v2 --max 90000
-python3 flow/lay.py check hbf_die_band_asap7_1000_ODD0_hard_v2 --mem 7000; go hbf_die_band_asap7_1000_ODD0_hard_v2.check      # alone on the machine
-```
+Both tests of the synthesized netlist passed. The [RTL](../../results/layout_runs/hbf_die_band_asap7_1000_ODD0_hard_v2.check/rtl.json) and [routed netlist](../../results/layout_runs/hbf_die_band_asap7_1000_ODD0_hard_v2.check/lec.json) comparisons each proved 9,093 outputs and detected the injected faults. Routing ended with zero violations. The [combined supply drop](../../results/layout_runs/hbf_die_band_asap7_1000_ODD0_hard_v2.check/drop.json) is 31.20 mV against a 35 mV budget.
+
+The 100 ps threshold is a flag for integration. The 320 ps library limit was met on all outputs, compared with 3,191 over the limit before buffering. The [edge report](../../results/layout_runs/hbf_die_band_asap7_1000_ODD0_hard_v2/output_edges_TT.txt) lists all 11 flagged pins. They belong to the 100 MHz reference interface, on `m_rsp[0..7]` and `s_cmd[9..11]`.
 
 **23. attn_trunk v2** is accepted for the current two-port tile (`NR=64`). The old GDS inverted all 53 remote result bits. Rebuilding with the corrected output buffers preserved polarity. Referencing the outputs to the forwarded `ck_h` clock showed a 115.6 ps setup shortfall. Moving both register banks closer to the head kept all 397 pins in place and raised the margin to +228.2 ps with the same 390 ps budget. Register hold margins are +55.9, +84.1 and +38.2 ps at TT, SS and FF. Check reset release at the tile interface because the TT input removal slack is −75.9 ps.
 
@@ -414,7 +410,7 @@ All layouts that went the whole way until 08:10 UTC; `attn_head` came later and 
 | eng_reduce | 35,510 | - | 55 | 1,260 / 1,225 / 1,249 | -15 | +20 / +34 / +8 | 0.36 / 0.59 | 0.7 / 1.1 / 1.1 |
 | router_top4 | 41,810 | - | 58 | 1,118 / 1,119 / 1,121 | -1 | +19 / +32 / +8 | 0.37 / 0.78 | 0.8 / 1.3 / 1.3 |
 | fp8_row_core | 27,576 | - | 63 | 1,088 / 1,097 / 1,090 | +6 | +35 / +54 / +22 | 0.22 / 0.57 | 0.6 / 1.1 / 0.9 |
-| hbf_die_band (not accepted) | 54,222 | - | 4 | 958 / 1,134 / - | - | - / - / - | 0.07 / 0.66 | 2.7 / 3.0 / 4.2 |
+| hbf_die_band (earlier even layout, superseded) | 54,222 | - | 4 | 958 / 1,134 / - | - | - / - / - | 0.07 / 0.66 | 2.7 / 3.0 / 4.2 |
 | hbf_die_pins * | 43,000 | - | 3 | 978 / 989 / - | - | +12 / -53 / -13 | 0.07 / 0.79 | 2.1 / 3.1 / 9.6 |
 | attn_trunk (original, replaced by v2) | 2,268 | - | 2 | 3,999 / 2,452 / - | - | +55 / +83 / +37 | 0.04 / 0.69 | 0.4 / 0.7 / 1.0 |
 

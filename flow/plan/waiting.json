@@ -2013,41 +2013,39 @@
   "run": "hbf_die_band_asap7_1000_ODD0_hard_v2",
   "block": "hbf_die_band",
   "part": "base die, die level",
-  "stage": "routed",
-  "cells": 54222,
+  "stage": "accepted",
+  "cells": 62347,
   "memories": 0,
   "blocks_inside": null,
   "die_um2": 257541,
-  "utilisation_percent": 4,
+  "utilisation_percent": 5,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 1134,
-   "estimate_after_routing_mhz": 1127,
-   "own_setup_ps": 117.8,
+   "at_this_stage_mhz": null,
+   "estimate_after_routing_mhz": null,
+   "own_setup_ps": 125.7,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": null,
-  "room_for_wires": {
-   "verdict": "yes",
-   "tracks_used_percent": 25.32,
-   "left": "none, its global routing has run",
-   "short": "yes, routed (25 % of the tracks)",
-   "text": ""
-  },
+  "room_for_wires": "routed, zero routing violations",
   "slow_outputs_with_30_fF": {
    "outputs": 9093,
    "over_100_ps": 9056,
    "over_320_ps": 3191,
    "worst_ps": 531,
-   "after_host_ports": null
+   "after_host_ports": {
+    "over_100_ps": 11,
+    "over_320_ps": 0,
+    "worst_ps": 245
+   }
   },
-  "lacks": "stronger output pins, so a new layout; checks",
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": true,
    "archive": "hbf_die_band_asap7_1000_ODD0_hard_v2.tar.xz",
    "mb": 34.3,
-   "goes_on_at": "nothing: starts anew"
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": {
    "memory_mb": {
@@ -2068,21 +2066,13 @@
   "waited_for_by": [
    "hbf_base_die"
   ],
-  "needs_first": [
-   "a new layout with today's files"
-  ],
-  "class": "C",
-  "class_means": "needs a repair first",
-  "chance_percent": 60,
-  "chance_counts": "after the change named in needs_first",
-  "why": "Routed without a violation, but laid out before the load of the neighbour was in its constraints: 3,191 of 9,093 outputs are too slow for that wire, the worst 531 ps (measured by others). The -308 ps of the common rule do not count. After the odd band, which is cheaper and tries the same repair.",
-  "next": [
-   "python3 flow/lay.py again hbf_die_band_asap7_1000_ODD0_hard_v2 --src .",
-   "job hbf_die_band_asap7_1000_ODD0_hard_v2 PWR_NETS_VOLTAGES= GND_NETS_VOLTAGES=",
-   "go hbf_die_band_asap7_1000_ODD0_hard_v2",
-   "python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD0_hard_v2 --max 90000",
-   "python3 flow/lay.py check hbf_die_band_asap7_1000_ODD0_hard_v2 --mem 7000; go hbf_die_band_asap7_1000_ODD0_hard_v2.check      # alone on the machine"
-  ]
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "The even band has no registers. Pin-to-pin setup is +125.7 ps at TT and -40.4 ps at SS. With 30 fF at TT the worst edge is 245 ps. Check 11 control outputs above 100 ps when joining to the neighbour (m_rsp[0..7] and s_cmd[9..11] at 100 MHz). Both logic checks covered 9,093 outputs and detected both injected faults.",
+  "next": []
  },
  {
   "order": 23,

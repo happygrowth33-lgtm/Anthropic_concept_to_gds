@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 27 December 2026, 12:18 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 27 December 2026, 12:39 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
@@ -31,7 +31,7 @@ under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.h
 | &emsp;&emsp;&emsp;&emsp;Heat control | `hbf_therm` | 🟢 frozen | 🟢 10 of 10 | 🟢 37 of 37 | 🟢 with registers | With a model of the stack it settles at 84.5 °C |
 | &emsp;&emsp;&emsp;&emsp;Start-up and saved tables | `hbf_boot` | 🟢 frozen | 🟡 22 to repeat | 🟡 64 to run | 🟢 1.01 GHz | First start, service, warm start and power cuts pass on the frozen files. One known way to wrong data is left; it needs three faults at once and is planned for round two. Layout accepted, routed by another agent: 669 MHz under slow conditions |
 | &emsp;&emsp;&emsp;&emsp;Pins to the core dies | `hbf_pins` | 🟢 frozen |  |  | 🟢 1.00 GHz | Tested inside the channel. Routed by another agent, accepted after a repair of its supply: 118 more pieces of strap at the upper edge, 28 mV of voltage drop instead of 72, 35 are allowed. 1,003 MHz from pin to pin, 869 under slow conditions, both comparisons with the RTL clean |
-| &emsp;&emsp;&emsp;Wires to the PHY ×8 | `hbf_die_band` | 🟢 written |  |  | 🟡 odd accepted | The odd band is accepted with +121.2 ps setup margin at TT. All output edges meet 100 ps with 30 fF. The even band needs the same output repair. |
+| &emsp;&emsp;&emsp;Wires to the PHY ×8 | `hbf_die_band` | 🟢 written |  |  | 🟢 both accepted | Both bands passed the two netlist tests and both proofs. At 30 fF the worst edges are 53 ps on the odd band and 245 ps on the even band. Check the 11 even outputs over 100 ps at integration. |
 | &emsp;&emsp;&emsp;Small processor | `hbf_mcu` | 🟡 written | 🟡 passes, checks open | 🟡 45 of 50 | ⚪ not begun | For temperature sensors, new firmware and self test, one per stack; no data pass through it. A copy engine was calculated and left out: it would save 0.2 % of the link and about 1 % of a step at best. Runs with its real core, ROM and program; the die with the connected processor passed with 16 light channels. Held in reset, the die is proven equal to today's. Second look so far: reads of the compute die lose nothing beside its register traffic (one channel of 16 planes, one random start), no clock crossing without a method, the wires to 16 channels pass with 5 random starts. Not joined to the die on the main branch yet. Unfinished files: branch work/cpu-mesh-dma |
 | &emsp;&emsp;&emsp;UCIe PHY ×16 |  | ➖ put aside |  |  | ➖ put aside | Put aside for now; a model takes its place |
 | &emsp;&emsp;&emsp;Test port, self test, spare connections |  | ⚪ round two |  |  |  | Not started |

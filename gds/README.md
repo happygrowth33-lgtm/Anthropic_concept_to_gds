@@ -39,15 +39,8 @@ The [sign-off record](../flow/plan/judged.md) lists the accepted layouts, margin
 | `attn_trunk_7nm_asap7.gds.gz` | Attention trunk v2 for two result ports, 53 remote result wires | 1,880.928 × 8.640 µm | +228.2 ps setup to the head at 1 GHz. Check reset release at tile level |
 | `ucie_adapter_wrap_7nm_asap7.gds.gz` | UCIe adapter, 16 retry memories. Both equivalence checks passed. See [timer tests](../docs/handover/waiting.md) | 435.456 × 86.400 µm | 1,012 / 681 MHz |
 | `hbf_die_band_odd_7nm_asap7.gds.gz` | PHY to strips on odd channels, 53 ps worst output edge at 30 fF | 1,296.0 × 198.72 µm | Pin-to-pin setup +121.2 / -98.2 ps |
+| `hbf_die_band_even_7nm_asap7.gds.gz` | PHY to strips on even channels, 245 ps worst output edge at 30 fF | 1,296.0 × 198.72 µm | Pin-to-pin setup +125.7 / -40.4 ps |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
-
-## Routed, not accepted
-
-0 routing violations, but something is missing.
-
-| File | Block | Size | What is missing |
-|---|---|---|---|
-| `hbf_die_band_even_7nm_asap7.gds.gz` | Wires between PHY and strips, even channels | 1,296.0 × 198.7 µm | Laid out without the load of its neighbours: with it, 3,191 of its 9,093 output pins are too slow. It has to be laid out again with a strong cell beside every pin ([laydie](../docs/handover/laydie.md#after-this-note-the-bands-26-december-0810-utc-not-by-the-author-of-this-note)) |
 
 ## Wires drawn by a script, blocks inside as outlines
 
