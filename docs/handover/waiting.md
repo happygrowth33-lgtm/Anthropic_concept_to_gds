@@ -75,6 +75,8 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 
 ## 2. What the rest costs
 
+See the [four-core runtime estimates for the 23 open layouts](layout_runtime.md) as of 27 December at 05:42 UTC.
+
 Estimates, except where the reason says "measured". Memory: from fits to 28 runs (global routing 222 MB + 12.2 per 1,000 cells + 7.3 per 1,000 um2 of cell rows, typical error 5 %; detailed routing 7 %, once 38 %; report 6 %, once 25 %). Processor minutes of the detailed routing: 0.53 per 1,000 cells + 0.0019 per mm of wire on this machine, 0.33 per 1,000 cells more on the other one; typical error 18 %, once 100 %. "All" is global routing, detailed routing, report, sign-off, pictures and checks. "Limit" is what the queue gives: 1.5 times the memory in the job file, or 1.5 times its own guess for the checks. **Where the report or the check needs more than its limit, the container is killed.** The commands in section 3 take care of it: without the voltage drop, `hbf_die_pins` made its final report with 987 MB and 37 s instead of 9,587 MB and 13 minutes (measured), and the check step `drop` measures the drop anyway. "Room for the wires": the global router alone on the stored database, with the reserves of the flow and without its repairs (measured here; `flow/room.sh` below does the same). Since 9073af5 `drop.tcl` leaves out the filler cells; the check needs less than this table says, for `hbf_die_pins` still close to 8 GB. Nobody has measured it on another block.
 
 | | Block | Database, MB; goes on at | Straps too short | Global routing, GB | Detailed routing, GB | Report with voltage drop, GB | Limit of the job, GB | Limit of the check, GB | Processor min, routing / all, this machine | all, other machine | Room for the wires |
