@@ -213,12 +213,15 @@ module distributed_stack import connected_pkg::*; #(parameter int ID=0, N=16) (
             do @(negedge clk); while (!dn_valid);
             if (dn_err || dn_tag != 8'(c)) $fatal(1, "stack %d ch %d error %x tag %d", ID,c,dn_err,dn_tag);
             $display("STACK %d ch %d DMA pages %d at %t", ID,c,count,$time);
+            $fflush();
             repeat (32) @(negedge clk);
         end
         opened = 1;
     end
     initial begin
-        #1_200_000;
+        // The larger image programs 1,536 pages per stack on die 0.
+        // Keep this bound below the 3 ms end-to-end test timeout.
+        #2_400_000;
         if (!opened) $fatal(1, "stack %0d failed target=%0d sb=%d state=%h ready=%b run=%b fatal=%b",
                             ID, target, sp_n[0], h_state, ready, s_run, s_fatal);
     end
