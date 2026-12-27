@@ -442,6 +442,7 @@ def drop_of(run):
 
 def rows(run):
     m = re.match(r"(.+?)_asap7_(\d+)", run); base = RUNS / run / f"logs/asap7/{m[1] if m else '-'}/base"; d = {}
+    writing = state(run) == "run:signoff"
     for p in (RUNS / run).glob("prove*.json"): d["proven"] = d.get("proven", True) and json.loads(p.read_text())["proven"]      # proofs of the checks
     try:
         f = json.loads((base / "6_report.json").read_text()); r = json.loads((base / "5_2_route.json").read_text())
@@ -453,13 +454,16 @@ def rows(run):
         p = RUNS / run / f"signoff_{c}.txt"
         if not p.exists(): continue
         t = p.read_text(); mode = None
+        # OpenROAD flushes in chunks. A split line may end in a partial number.
+        if writing: t = t[:t.rfind("\n") + 1]
         for l in t.splitlines():
             w = l.split()
             if w[:1] == ["SIGNOFF"]: d[f"{w[4]}_{c}"] = float(w[5])
             elif "fmax" in w and w[-1] != "inf": d[f"fmax_{c}"] = min(d.get(f"fmax_{c}", 10**6), round(float(w[-1])))
             elif w[:1] == ["POWER"]: mode = w[1]
             elif w[:1] == ["Total"] and c == "TT": d[f"power_{mode}_mw"] = round(float(w[4]) * 1000, 2)
-    if "power_busy_mw_TT" in d: d["power_busy_mw"], d["power_idle_mw"] = d["power_busy_mw_TT"], d["power_idle_mw_TT"]      # with our hard macros; the table above has them as 0
+    if "power_busy_mw_TT" in d and (not writing or "power_idle_mw_TT" in d):
+        d["power_busy_mw"], d["power_idle_mw"] = d["power_busy_mw_TT"], d["power_idle_mw_TT"]      # with our hard macros; the table above has them as 0
     if drop_of(run): d["drop_mv"], d["drop_with_mw"], d["drop_without_macros"] = drop_of(run)
     for w in (RUNS / run, RUNS / f"{run}.check"):
         if (w / "drc.json").exists(): x = json.loads((w / "drc.json").read_text()); d["klayout"], d["klayout_wires"] = x["violations"], x.get("wires", "?")
