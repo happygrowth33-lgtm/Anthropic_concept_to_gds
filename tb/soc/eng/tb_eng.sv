@@ -14,6 +14,13 @@ module tb_eng import eng_pkg::*; #(
 ) (
     input wire clk, rst_n,
     input wire [NCH-1:0] online,
+`ifdef DISTRIBUTED
+    output wire [NCH-1:0] mem_w, mem_r,
+    input  wire [NCH-1:0] mem_wr, mem_rr, mem_dv,
+    output wire [NCH-1:0][HAD_W-1:0] mem_wa, mem_ra,
+    output wire [NCH-1:0][2047:0] mem_wd,
+    input  wire [NCH-1:0][2047:0] mem_rd,
+`endif
     output connected_pkg::req_t [NCH-1:0][3:0] req,
     input wire [NCH-1:0][3:0] take,
     input connected_pkg::rsp_t [NCH-1:0][3:0] rsp,
@@ -71,11 +78,27 @@ module tb_eng import eng_pkg::*; #(
     logic          si_valid, si_ready, so_valid, so_ready, done;
     logic [633:0]  si_d, so_d;
     longint        n_hwq, n_in, n_wait;
+`ifdef DISTRIBUTED
+    wire to_net, from_net, can_send, can_recv;
+    wire [633:0] delivered, outgoing;
+    if (CORE == 1) begin : remote_engine
+        peer link (.clk, .rst_n, .m_tx_valid('0), .m_rx_ready('1), .m_tx_data('0), .tx_valid({si_valid,from_net}), .tx_ready({si_ready,can_send}),
+                   .tx_data({si_d,outgoing}), .rx_valid({so_valid,to_net}), .rx_ready({so_ready,can_recv}),
+                   .rx_data({so_d,delivered}));
+    end else begin : local_engine
+        assign {so_valid, so_d, can_send} = {from_net, outgoing, so_ready};
+        assign {to_net, delivered, si_ready} = {si_valid, si_d, can_recv};
+    end
+    net_model #(.CORE(CORE)) u_net (.clk, .rst_n, .now, .my_die,
+        .si_valid(to_net), .si_ready(can_recv), .si_d(delivered),
+        .so_valid(from_net), .so_ready(can_send), .so_d(outgoing), .done, .n_hwq, .n_in, .n_wait);
+`else
     net_model
 `ifdef CONNECTED
         #(.CORE(CORE))
 `endif
         u_net (.clk, .rst_n, .now, .my_die, .si_valid, .si_ready, .si_d, .so_valid, .so_ready, .so_d, .done, .n_hwq, .n_in, .n_wait);
+`endif
 
     // ------------------------------------------------------------ adapter and engine
     logic [E_W:0]        cfg_nf, cfg_nr;
@@ -204,6 +227,11 @@ module tb_eng import eng_pkg::*; #(
             .ar_valid(ar_valid[i]), .ar_ready(ar_ready[i]), .ar_id(ar_id[i]), .ar_addr(ara), .ar_len(ar_len[i]), .ar_user(ar_user[i]),
             .r_valid(r_valid[i]), .r_ready(r_ready[i]), .r_id(r_id[i]), .r_data(r_data[i]), .r_user(r_user[i]), .viol(viol[i]), .senses(), .opens(), .sense_ns());
 `endif
+`ifdef DISTRIBUTED
+        assign {mem_w[i], mem_wa[i], mem_wd[i]} = {hw_valid[i], hw_addr[i], hw_data[i]};
+        assign {mem_r[i], mem_ra[i]} = {hr_valid[i], hr_addr[i]};
+        assign {hw_ready[i], hr_ready[i], hd_valid[i], hd_data[i]} = {mem_wr[i], mem_rr[i], mem_dv[i], mem_rd[i]};
+`else
         hbm_model #(.A_W(HAD_W)) u_hbm (
             .clk, .rst_n, .cfg_rate(10'(h_rate)), .cfg_lat(10'(h_lat)), .cfg_stop_pm(10'(h_stop)), .w_valid(hw_valid[i]), .w_ready(hw_ready[i]), .w_addr(hw_addr[i]), .w_data(hw_data[i]),
             .r_valid(hr_valid[i]), .r_ready(hr_ready[i]), .r_addr(hr_addr[i]), .d_valid(hd_valid[i]), .d_data(hd_data[i]), .n_w(), .n_r());
@@ -213,6 +241,7 @@ module tb_eng import eng_pkg::*; #(
 `endif
             $readmemh($sformatf("%s/hbm%0d.hex", dir, i), u_hbm.mem);
         end
+`endif
         logic [511:0]          mem [1 << STORE_LG];
         logic [LAT-1:0]        v;
         logic [LAT-1:0][511:0] d;

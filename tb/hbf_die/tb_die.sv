@@ -30,11 +30,24 @@ module tb_die #(
     parameter int REG_LIMIT  = 12_000           // hbf_sbreg_host
 ) (
 `ifdef CONNECTED
+`ifdef DISTRIBUTED
+    input wire [NCH-1:0] pkg_clk,
+    input  connected_pkg::req_t [NCH-1:0][3:0] req,
+    output wire [NCH-1:0][3:0] take,
+    output connected_pkg::rsp_t [NCH-1:0][3:0] rsp,
+    input  wire [NCH-1:0][3:0] accept,
+    input  wire [NCH-1:0][3:0] wr_req, wr_v,
+    input  wire [NCH-1:0][3:0][66:0] wr_addr,
+    input  wire [NCH-1:0][3:0][511:0] wr_payload,
+    output wire [NCH-1:0][3:0] wr_take, wr_rdy, wr_done,
+    output wire [NCH-1:0][3:0][25:0] wr_rsp,
+`else
     input wire pkg_clk,
     input  connected_pkg::req_t [3:0] req,
     output wire [3:0] take,
     output connected_pkg::rsp_t [3:0] rsp,
     input  wire [3:0] accept,
+`endif
 `endif
     input  wire  [15:0]             ref_half,           // ps
     input  wire  [NCH-1:0][15:0]    l_half,
@@ -160,9 +173,15 @@ module tb_die #(
         logic alive;                                    // the clock of the base die starts and ends while it is low
         initial alive = 1'b0;
 `ifdef CONNECTED
+`ifdef DISTRIBUTED
+        assign hclk[c] = pkg_clk[c];
+        always @(negedge pkg_clk[c]) alive <= phy_sb_rst_n || !por_n;
+        assign lclk[c] = pkg_clk[c] && alive;
+`else
         assign hclk[c] = pkg_clk;
         always @(negedge pkg_clk) alive <= phy_sb_rst_n || !por_n;
         assign lclk[c] = pkg_clk && alive;
+`endif
 `else
         initial {hclk[c], lclk[c]} = '0;
         initial begin #1; forever begin
@@ -193,7 +212,13 @@ module tb_die #(
 
         npu_end #(.SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .REG_LIMIT(REG_LIMIT), .AREA_LG(AREA_LG), .ROW_LG(PL_LG + BLK_LG)) u_npu (
 `ifdef CONNECTED
+`ifdef DISTRIBUTED
+            .req(req[c]), .take(take[c]), .rsp(rsp[c]), .accept(accept[c]),
+            .wr_req(wr_req[c]), .wr_v(wr_v[c]), .wr_addr(wr_addr[c]), .wr_payload(wr_payload[c]),
+            .wr_take(wr_take[c]), .wr_rdy(wr_rdy[c]), .wr_done(wr_done[c]), .wr_rsp(wr_rsp[c]),
+`else
             .req, .take, .rsp, .accept,
+`endif
 `endif
             .clk(hclk[c]), .chan(16'(c)), .sb_rst_n(h_sb_rst_n), .adp_rst_n(h_adp_rst_n[c]), .link_rst_n(h_link_rst_n[c]), .adp_on(h_adp_on[c]),
             .link_ready(h_ready[c]), .link_down(h_down[c]), .link_error(h_error[c]), .fdi_state(h_state[c]), .err_cause(h_cause[c]),

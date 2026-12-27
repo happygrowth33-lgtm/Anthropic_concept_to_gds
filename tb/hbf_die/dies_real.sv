@@ -62,12 +62,18 @@ module core_dies #(
     end
     nand_full #(
 `ifdef CONNECTED
+`ifndef DISTRIBUTED
         .STACK_ID(STACK_ID), .MEM_LG(18), .SCR(1),
+`endif
 `endif
         .PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(8), .NBLK(NBLK)) u_nand (
         .clk, .rst_n(power), .cfg_tr(16'd300), .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_tprog(32'd3000), .cfg_ters(32'd5000),
 `ifdef CONNECTED
+`ifdef DISTRIBUTED
+        .cfg_rber('0), .cfg_use_mem(1'b0), .cfg_new(1'b1),
+`else
         .cfg_rber('0), .cfg_use_mem(1'b1), .cfg_new(1'b0),
+`endif
 `else
         .cfg_rber(32'd400_000), .cfg_use_mem(1'b0), .cfg_new(1'b1),
 `endif

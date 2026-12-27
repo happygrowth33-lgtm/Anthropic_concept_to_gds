@@ -32,6 +32,7 @@ class Live:
                 mem.flash[stack, ch] = readback(folder, ref.model, ref.seed, ch, data)
         assert set(mem.flash) == {(0, 0), (0, 1)}
         self.play = soc_ref.Play(t, mem, trace=True)
+        self.play.kernels = getattr(engine, "kernels", None)
         self.engine = engine
         if engine is None and (exe := os.environ.get("DIE_ENGINE")):
             from expert import Engine
