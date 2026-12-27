@@ -120,10 +120,10 @@ class Nodes:
         if g["cls"] == 1:
             for h in self.on_end:
                 for at in g["all"]: h(at, v)
-        if n: self.m.later(self.rnd(5, 60), lambda: self.add(c, n, xm, ym))
+        if n: self.m.later(self.rnd(5, 60), lambda: self.add(c, n, xm, ym, g["all"][0]))
         self.go(g)
 
-    def add(self, c, n, xm, ym):
+    def add(self, c, n, xm, ym, source=None):
         x, y = self.p.CTL
         if xm >> x & 1 and ym >> y & 1: self.m.cnt[c] = self.m.cnt[c] + n & 0xFFFF
         for g in self.groups(xm, ym):

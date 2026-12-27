@@ -1,4 +1,4 @@
-"""Controller-only RTL simulation of the demo tables with model-derived token events."""
+"""Demo tables on controller RTL. The die run also uses RTL routers and live endpoint computation."""
 
 import os
 import sys
@@ -21,12 +21,22 @@ import rig
 
 
 class Endpoints(tc.Nodes):
+    live = None
+
+    def ready(self, g, v):
+        return super().ready(g, v) and (not self.live or self.live.ready(g["all"][0], v))
+
+    def end(self, g, unit, v):
+        if self.live:
+            self.live.execute(g["all"][0], v)
+        super().end(g, unit, v)
+
     def back(self, x, y, k):
         self.m.place(x, y, k)
 
-    def add(self, c, n, xm, ym):
+    def add(self, c, n, xm, ym, source=None):
         if xm & 1 and ym & (1 << p.CTL[1]):
-            self.m.add(c, n)
+            self.m.b.add(c, n & 0xFFFF, wait=0, source=source)
         # The counter of the controller was updated over the simulated socket.
         # tc.Nodes.add still needs to update the counters of modeled peers.
         super().add(c, n, xm, ym)
@@ -73,10 +83,16 @@ async def check(dut, model, waves, seed):
     table = {(0, i): [e.base, e.len, e.live, e.fbase, e.cap, e.acc] for i, e in enumerate(ref.tables[0][0, 0]) if e is not None}
     tok = Events(p, m, nodes, r, t, 0, table)
     tok.events = {}
-    for row in ref.log.traffic:
-        if row.event:
-            tok.events.setdefault((row.step, row.node[1:], int.from_bytes(row.rec, "little")), []).extend(row.event)
-    assert tok.events
+    if os.environ.get("KIND") == "die":
+        from live import Live
+
+        assert hasattr(dut, "mesh_idle")
+        nodes.live = Live(ref, os.environ["DIE_IMAGES"], nodes, tok)
+    else:
+        for row in ref.log.traffic:
+            if row.event:
+                tok.events.setdefault((row.step, row.node[1:], int.from_bytes(row.rec, "little")), []).extend(row.event)
+        assert tok.events
     for name in ("image", "numbers", "requests"):
         reg = t.region(name)
         start = reg["base"]
@@ -97,6 +113,8 @@ async def check(dut, model, waves, seed):
             assert all(int(nums[i]) == v for i, v in tok.number.items())
         tok.look(f"boundary {s}")
         assert not tok.wrong, tok.wrong[:3]
+        if nodes.live:
+            nodes.live.boundary(s)
 
     def packet(k):
         if k.kind == p.KIND["ACK"]:
@@ -108,6 +126,9 @@ async def check(dut, model, waves, seed):
                 idx = len(setup)
                 a, b = signature(k), signature(t.setup[idx])
                 assert a == b, (idx, a[:6], b[:6], hex(a[-1] ^ b[-1]))
+                if nodes.live and nodes.live.engine and k.kind == p.KIND["REC"]:
+                    assert k.addr == 2 and nodes.live.engine.const is None
+                    nodes.live.engine.const = k.bits()
                 setup.append(k)
             elif k.kind == p.KIND["REC"]:
                 s, i = divmod(len(issued), n)
@@ -119,6 +140,8 @@ async def check(dut, model, waves, seed):
                     i,
                     e["kind"],
                 )
+                if nodes.live:
+                    nodes.live.issue(s, i, e["kind"], k)
                 issued.append(k)
             nodes.packet(k)
         return False
@@ -138,6 +161,12 @@ async def check(dut, model, waves, seed):
     assert len(setup) == len(t.setup) and len(issued) == n * steps == g.box("records")
     assert tok.accepted == g.box("tokens") and g.box("good") == steps
     g.good()
+    if nodes.live:
+        nodes.live.finish(dut._log)
+        assert int(dut.mesh_idle.value) and int(dut.in_n.value) == int(dut.in_all.value)
+        sent, received, copies = (int(v.value) for v in (dut.mesh_sent, dut.mesh_received, dut.mesh_copies))
+        assert sent == len(g.b.out) and received > 0 and copies == sum(len(k.targets()) for _, k in g.b.out)
+        dut._log.info(f"MESH sent={sent} received={received} copies={copies} PASS")
     dut._log.info(
         f"NUMBER {model} waves={waves} seed={seed} steps={steps} setup={len(setup)} records={len(issued)} checks={tok.checked} accepted={tok.accepted} PASS"
     )

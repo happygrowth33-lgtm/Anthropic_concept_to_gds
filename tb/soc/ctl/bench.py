@@ -102,12 +102,20 @@ class Bench:
         await self.until(lambda: self.word(a) == value, limit, step, f"word {a:08x} = {value}")
 
     # -- network ------------------------------------------------------------------------------------------------------------------------------------------
-    def send(self, p, wait=None):
+    def send(self, p, wait=None, source=None):
         """A packet for the controller, after a random time or after `wait` cycles."""
         i = next((k for k in ((self.slot + z) % 256 for z in range(256)) if int(self.d.in_got[k].value) == self.put[k]), None)
         assert i is not None, "no slot left for packets"
         self.slot = (i + 1) % 256
         self.put[i] ^= 1
+        if hasattr(self.d, "in_src"):
+            # Peer sockets of the small mesh. ACK and sample packets name
+            # their senders. HRD and ADD need the origin from the model.
+            if p.kind == 2: source = p.a("x"), p.a("y")
+            if p.kind == 3: source = (p.data >> 4) & 15, (p.data >> 8) & 31
+            assert source in PORTS or source in ((0, 1), (1, 1), (2, 1), (1, 2), (2, 2), (1, 3), (2, 3)), (source, p)
+            x, y = source
+            self.d.in_src[i].value = 8 if x == 0 else 2 * y + x - 1
         self.d.in_d[i].value = p.bits() if isinstance(p, Pkt) else p
         self.d.in_t[i].value = self.cyc() + (wait if wait is not None else self.r.randrange(*self.lat))
         self.d.in_put[i].value = self.put[i]
@@ -200,7 +208,7 @@ class Bench:
             self.r.shuffle(ps)
             if self.hold_read: self.later += ps
             else:
-                for z in ps: self.send(z, self.r.randrange(20) if late else None)
+                for z in ps: self.send(z, self.r.randrange(20) if late else None, source=(i + 1, y))
 
     def register(self, p):
         op, off, tag = p.a("op"), p.a("offset"), p.a("tag")
@@ -220,8 +228,8 @@ class Bench:
         """An event of a node: record for this controller."""
         self.send(Pkt("REC", addr=queue, data=sum(w << 32 * i for i, w in enumerate(words)), **self.me(far)), wait)
 
-    def add(self, counter, value, wait=None):
-        self.send(Pkt("ADD", addr=put(ADDR["ADD"], counter=counter, value=value), **self.me()), wait)
+    def add(self, counter, value, wait=None, source=None):
+        self.send(Pkt("ADD", addr=put(ADDR["ADD"], counter=counter, value=value), **self.me()), wait, source)
 
     def errors(self):
         """What tb_ctl.sv counted: must all be 0."""

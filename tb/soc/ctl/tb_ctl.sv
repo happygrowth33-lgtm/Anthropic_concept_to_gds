@@ -135,9 +135,24 @@ module tb_ctl #(
     assign s_far = si_d[576+27];
     assign s_ym  = si_d[576+10 +: 17];
     assign s_xm  = si_d[576 +: 10];
+    logic reply_valid, reply_ready, delivered;
+    logic [633:0] reply, packet;
+`ifdef DIE_MESH
+    logic [3:0] in_src [0:NS-1], peer;
+    wire [31:0] mesh_sent, mesh_received, mesh_copies;
+    wire mesh_idle;
+    mini_mesh u_mesh (.clk, .rst_n, .tx_valid(si_valid), .tx_ready(si_ready), .tx(si_d),
+        .delivered, .packet, .reply_valid, .reply_ready, .reply, .src(peer), .rx_valid(so_valid), .rx(so_d),
+        .sent(mesh_sent), .received(mesh_received), .copies(mesh_copies), .idle(mesh_idle));
+`else
+    assign {so_valid, so_d} = {reply_valid, reply};
+    assign reply_ready = 1'b1;
+    assign delivered = si_valid && si_ready;
+    assign packet = si_d;
+    always @(posedge clk) si_ready <= $urandom_range(255) < si_p;
+`endif
     assign {p_kind, p_addr} = so_d[576+29 +: 29];
     always @(posedge clk) begin
-        si_ready <= $urandom_range(255) < si_p;
         if (!rst_n) begin
             for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++) for (int k = 0; k < 3; k++) used[y][x][k] = '0;
         end else begin
@@ -145,13 +160,15 @@ module tb_ctl #(
                 if (used[p_addr[14:10]][p_addr[18:15]][p_addr[21:19]] == 0) e_ack++;
                 else used[p_addr[14:10]][p_addr[18:15]][p_addr[21:19]]--;
             end
+            if (delivered) begin
+                out_d[out_n % NQ] <= packet;
+                out_t[out_n % NQ] <= cyc;
+                out_n <= out_n + 1;
+            end
             if (si_valid && si_ready) begin
                 if (s_kind == 4'd3 && ack_auto)
                     for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++) if (s_xm[x] && s_ym[y])
                         ak.push_back('{cyc + 64'($urandom_range(ack_hi, ack_lo)), 4'(x), 5'(y), s_addr[2:0]});
-                out_d[out_n % NQ] <= si_d;
-                out_t[out_n % NQ] <= cyc;
-                out_n <= out_n + 1;
                 if (s_kind == 4'd3 && s_far && !(s_xm == 10'd1 && s_ym == 17'd1 << CTRL_Y)) e_place++;       // nobody counts places at the other nodes of the other die
                 if (s_kind == 4'd3 && s_addr[2:0] < 3)
                     for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++) if (s_xm[x] && s_ym[y]) begin
@@ -194,9 +211,9 @@ module tb_ctl #(
     end
     initial for (int y = 0; y < 17; y++) ack_stop[y] = '0;
     initial for (int i = 0; i < NS; i++) begin in_put[i] = 1'b0; in_got[i] = 1'b0; end
-    always @(posedge clk) begin
+    always @(posedge clk) if (!rst_n || !reply_valid || reply_ready) begin
         automatic bit hit = 1'b0;
-        so_valid <= 1'b0;
+        reply_valid <= 1'b0;
         if (!rst_n && !old_net) begin                       // the network is reset together with the block; old_net: it is not, and old answers come later
             ak.delete();
             for (int i = 0; i < NS; i++) in_got[i] <= in_put[i];
@@ -208,10 +225,13 @@ module tb_ctl #(
             for (int i = 0; i < ak.size(); i++)
                 if (!hit && ak[i].t <= cyc && !ack_stop[ak[i].y][ak[i].x]) begin
                     hit = 1'b1;
-                    so_d <= '0;
-                    so_d[511:0] <= {16{$urandom}};
-                    so_d[576 +: 58] <= {4'd2, 3'd0, ak[i].q, ak[i].x, ak[i].y, 2'd2, 8'd0, 2'd0, 17'd1 << CTRL_Y, 10'd1};          // {kind, addr {queue, x, y, what, place}, bad, far, ym, xm}
-                    so_valid <= 1'b1;
+                    reply <= '0;
+                    reply[511:0] <= {16{$urandom}};
+                    reply[576 +: 58] <= {4'd2, 3'd0, ak[i].q, ak[i].x, ak[i].y, 2'd2, 8'd0, 2'd0, 17'd1 << CTRL_Y, 10'd1};          // {kind, addr {queue, x, y, what, place}, bad, far, ym, xm}
+                    reply_valid <= 1'b1;
+`ifdef DIE_MESH
+                    peer <= ak[i].x == 0 ? 4'd8 : 4'(2*ak[i].y + ak[i].x - 1);
+`endif
                     ak.delete(i);
                 end
         if (!hit && in_n != in_all) for (int k = 0; k < NS; k++) begin
@@ -219,13 +239,16 @@ module tb_ctl #(
             if (!hit && in_put[i] != in_got[i] && in_t[i] <= cyc) begin
                 hit = 1'b1;
                 in_got[i] <= in_put[i];
-                so_d      <= in_d[i];
-                so_valid  <= 1'b1;
+`ifdef DIE_MESH
+                peer <= in_src[i];
+`endif
+                reply      <= in_d[i];
+                reply_valid  <= 1'b1;
                 in_n      <= in_n + 1;
                 in_at     <= (i + 1) % NS;
             end
         end
-        if (!hit || !rst_n) for (int k = 0; k < 20; k++) so_d[31*k +: 31] <= 31'($urandom);
+        if (!hit || !rst_n) for (int k = 0; k < 20; k++) reply[31*k +: 31] <= 31'($urandom);
     end
 
     // ------------------------------------------------------------ register bus
