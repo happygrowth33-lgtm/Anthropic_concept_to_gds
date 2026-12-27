@@ -28,6 +28,16 @@ The command driver supplies the operands for each job to Verilated RTL. The outp
 
 The RTL kernels have local clocks and blocking process interfaces. Python still dispatches records, supplies memory responses for these kernels, packs results and handles scalar operations and sampling. Expert arithmetic in this standalone check uses the reference. The layout unit test reconstructs both original flash images after assigning layers 0 and 2 to die 0 and layer 1 to die 1, striping groups of four pages over 16 channels.
 
+## Controller mesh reset
+
+```sh
+JOBS=4 python3 tb/soc/distributed/run.py --mesh-startup --seed 2
+```
+
+The short test uses the same two controllers, routers and package binary as the model runs. It sends a reply from each HBM port to each controller while the firmware is starting. The receivers check packet data in the mesh and the test requires all four replies and idle meshes. The replies use a generation tag that the reset controller ignores. This test stops before model execution and flash programming.
+
+In the original seed 2 run, the first reply to CPU 0 did not arrive. The firmware eventually trapped while writing `TX_TAKE` at PC `0x10000efa`, before sending any setup packets. The bench now lets the forwarded mesh clocks run for six controller cycles before asserting reset. That gives the node and receiver reset synchronizers a falling edge even when their initial state was low. The change applies only to benches with the control mesh. The startup test reproduced the missing reply at seed 2 with the previous sequence. Seeds 1 through 20 passed with the new sequence. A physical power-up sequence still needs separate verification.
+
 ## Combined package bench under verification
 
 ```sh

@@ -10,6 +10,8 @@ Start at the repository root. Each test exercises a different part of the packag
 | `python3 tb/soc/die/run_mini.py --package --jobs 4` | Staged package checks, including one HBF stack with all 16 channels |
 | `JOBS=4 python3 tb/soc/connected/run.py` | Concurrent miniature jobs on two controllers, two expert engines and four stacks with one active channel each |
 | `JOBS=4 python3 tb/soc/connected/run.py --bad-weight` | Rejection of a deliberately corrupted remote weight |
+| `JOBS=4 python3 tb/soc/distributed/run.py --mesh-startup --seed 2` | Both HBM return paths on each controller after mesh reset |
+| `JOBS=4 python3 tb/soc/distributed/run.py --model demo_a` | One model over two compute dies and four 16-channel stacks. Use `demo_b` for the other miniature. |
 
 See the [controller](ctl/mini.md), [staged package](die/README.md) and [connected package](connected/README.md) notes for tools, expected results and modeling limits. The connected test runs independent jobs. It uses a test crossing and software attention and vector operations. These functional checks give no inference speed estimate.
 
