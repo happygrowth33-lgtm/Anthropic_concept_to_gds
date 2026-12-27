@@ -66,6 +66,12 @@ class Bench:
 
     async def reset(self, n=5, wait=True):
         self.d.rst_n.value = 1
+        if hasattr(self.d, "mesh_idle"):
+            # link_clk stops during reset. Let the two stages in each node
+            # and the two in its receiver release before the falling edge.
+            # Otherwise a clockless receiver that powers up with reset low
+            # may never see an edge that clears its ring pointers.
+            await self.cycles(6)
         await Timer(1, "ns")
         self.d.rst_n.value = 0
         await Timer(self.r.randrange(4, 30), "ns")

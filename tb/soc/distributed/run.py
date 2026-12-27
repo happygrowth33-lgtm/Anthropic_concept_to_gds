@@ -85,18 +85,23 @@ def main():
     parser.add_argument("--waves", choices=(1, 2), type=int, default=1)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--build-only", action="store_true")
+    parser.add_argument("--mesh-startup", action="store_true",
+                        help="test both controller return paths immediately after reset, then stop")
     parser.add_argument("--model", choices=("demo_a", "demo_b"), default="demo_a")
     args = parser.parse_args()
     r = get_runner("verilator")
     b = (Path(os.environ.get("BUILD_ROOT", ROOT / "build")) / "distributed").resolve()
     build(r, b)
-    subprocess.run(["bash", str(HERE / "build_kernels.sh")], check=True, env={**os.environ, "BUILD_ROOT": str(b.parent)})
+    if not args.mesh_startup:
+        subprocess.run(["bash", str(HERE / "build_kernels.sh")], check=True, env={**os.environ, "BUILD_ROOT": str(b.parent)})
     if args.build_only:
         return
 
     from layout import prepare
     waves, seed = args.waves, args.seed
     name = f"{args.model}_w{waves}_s{seed}"
+    if args.mesh_startup:
+        name = f"mesh_startup_{name}"
     work = b / name
     work.mkdir(exist_ok=True)
     out = (Path(os.environ.get("RESULTS_DIR", ROOT / "results")) / "distributed").resolve()
@@ -115,9 +120,12 @@ def main():
     xml.unlink(missing_ok=True)
     log.unlink(missing_ok=True)
     print("Running", log, flush=True)
-    r.test(hdl_toplevel=TOP, hdl_toplevel_lang="verilog", test_module="test_distributed", build_dir=b,
+    module = "test_mesh_startup" if args.mesh_startup else "test_distributed"
+    r.test(hdl_toplevel=TOP, hdl_toplevel_lang="verilog", test_module=module, build_dir=b,
            test_dir=work, extra_env=env, plusargs=plus, seed=seed, results_xml=str(xml), log_file=str(log))
-    if get_results(xml) != (1, 0) or " channels=64 steps=2 layers=3 PASS" not in log.read_text():
+    marker = (f"MESH_STARTUP seed={seed} controllers=2 replies=4 PASS" if args.mesh_startup else
+              f"DISTRIBUTED model={args.model} seed={seed} waves={waves} channels=64 steps=2 layers=3 PASS")
+    if get_results(xml) != (1, 0) or marker not in log.read_text():
         sys.exit(f"package failed, see {log}")
     for line in log.read_text().splitlines():
         if " PASS" in line:
