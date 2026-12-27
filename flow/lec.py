@@ -380,6 +380,74 @@ def by_cases(gates, out, until=float("inf"), most=18):
     return True
 
 
+def parity_cut(net, which, path, minimum=64):
+    """Expose parity trees on the inputs before proving the rest with ABC.
+    Replace their boundary signals by sums of independent parities. Each new
+    input stands for a set of original inputs, so a proof for all values
+    of the new inputs holds for every original input combination."""
+    outs, gates = net
+    todo = [outs[i] >> 1 for i in which]
+    needed = set()
+    while todo:
+        n = todo.pop()
+        if n in needed: continue
+        needed.add(n)
+        todo.extend(x >> 1 for x in gates.get(n, ()))
+    # Each mask contains the primary inputs of one linear function. Bit 0
+    # is its constant term. Inverted edges complement just that bit.
+    # Bound this optional step. Fall back to the ordinary proof on bigger cones.
+    inputs = needed.difference(gates, {0})
+    if len(inputs) < minimum or len(needed) * len(inputs) > 1 << 30: return False
+    masks = {n: 1 << i for i, n in enumerate(sorted(inputs), 1)}
+    masks[0] = 0
+    for n in sorted(needed.intersection(gates)):
+        x, y = gates[n]
+        if not (x & y & 1) or x >> 1 not in gates or y >> 1 not in gates: continue
+        a, b = gates[x >> 1]
+        # !(a & b) & !(!a & !b) = a XOR b.
+        if sorted((a ^ 1, b ^ 1)) != sorted(gates[y >> 1]): continue
+        if a >> 1 in masks and b >> 1 in masks:
+            masks[n] = masks[a >> 1] ^ masks[b >> 1] ^ ((a ^ b) & 1)
+    todo = [outs[i] >> 1 for i in which]
+    seen, body = set(), []
+    while todo:
+        n = todo.pop()
+        if n in seen: continue
+        seen.add(n)
+        if n in masks: continue
+        a, b = gates[n]
+        todo.extend([a >> 1, b >> 1])
+        body.append(f".names n{a >> 1} n{b >> 1} n{n}\n{1 - (a & 1)}{1 - (b & 1)} 1\n")
+    boundary = seen.intersection(masks)
+    if not boundary or max((masks[n] >> 1).bit_count() for n in boundary) < minimum: return False
+    # A new input i[p] represents the XOR of the set of bits in basis[p].
+    # Taking it out of a mask changes neither the represented function nor
+    # any other use of these inputs. The highest remaining bit always falls.
+    basis = {}
+    for n in sorted(boundary, key=lambda j: (masks[j].bit_count(), j)):
+        bits = masks[n] & ~1
+        value = "one" if masks[n] & 1 else "zero"
+        while bits:
+            p = bits.bit_length() - 1
+            row = basis.setdefault(p, bits)
+            if len(body) > 2 * len(needed): return False
+            new = f"w{len(body)}"
+            body.append(f".names {value} i{p} {new}\n10 1\n01 1\n")
+            bits ^= row
+            value = new
+        body.append(wire(value, f"n{n}"))
+    names = [f"o{i:09d}" for i in which]
+    for i, name in zip(which,names):
+        v = outs[i]
+        body.append(f".names n{v >> 1} {name}\n{1 - (v & 1)} 1\n")
+    inputs = ' '.join(f'i{p}' for p in basis)
+    with open(path, "w") as f:
+        f.write(f".model parity\n.inputs {inputs}\n.outputs {' '.join(names)}\n.names zero\n.names one\n1\n")
+        f.writelines(body)
+        f.write(".end\n")
+    return True
+
+
 def by_function(a, b, seconds=100, stone=None):
     """The same comparison one output at a time, for products, parity and tables, where the solver of "cec" does not come to an end: a sweep with few conflicts per pair
     makes most differences (exclusive or of the two sides) the constant 0; random values show most of the others that are none; each that is left then is tried with all values of a few signals in front of it, becomes a decision diagram, goes to the solver, or is settled case by case.
@@ -387,7 +455,19 @@ def by_function(a, b, seconds=100, stone=None):
     global how
     m, m3 = a[:-5] + "_m.aig", a[:-5] + "_m3.aig"; names = sorted(ends(a)[1]); left = sweep(f"miter -m {a} {b}", m, len(names)); how = "sweep"            # abc sorts the names
     if left is None: return None, " no sweep"
-    if seen := not_zero(network(m), left) if left and LOOK else (): how += ", random values"; return False, f"{len(seen)} functions differ" + (f", {len(left) - len(seen)} not tried" if len(left) > len(seen) else "") + ": " + " ".join(names[i] for i in seen)[:500]
+    net = network(m) if left and (LOOK or stone) else None
+    if seen := not_zero(net, left) if left and LOOK else (): how += ", random values"; return False, f"{len(seen)} functions differ" + (f", {len(left) - len(seen)} not tried" if len(left) > len(seen) else "") + ": " + " ".join(names[i] for i in seen)[:500]
+    if left and stone:
+        # A different grouping of a wide parity can leave hundreds of
+        # outputs open. Use the cut only if ABC proves every one zero.
+        cut = m3[:-4] + "_parity.blif"
+        if parity_cut(net, left, cut):
+            proved = sweep(f"read_blif {cut}", m3, len(left)) == []
+            os.remove(cut)
+            if proved:
+                how += f", {len(left)} functions by a sweep after grouping input parities"
+                left = []
+    del net
     where = {i: (m, i) for i in left}; third = stone() if left and stone else None
     if third:
         three = m3[:-4] + ".blif"; r = sweep(f"read_blif {three}", m3, 3 * len(left)) if stepping(a, b, third, [names[i] for i in left], three) else None; os.path.exists(three) and os.remove(three)

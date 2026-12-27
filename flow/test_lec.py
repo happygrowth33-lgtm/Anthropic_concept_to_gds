@@ -194,6 +194,47 @@ def columns(n):
     return out
 
 
+def parity_tables(seed):
+    """All output combinations before and after the parity cut, including
+    inversions, dependent parities, constants and side uses of input bits."""
+    rnd = random.Random(seed)
+    gates, values = {}, [0] + columns(8)
+    full = (1 << 256) - 1
+
+    def read(x): return values[x >> 1] ^ (full if x & 1 else 0)
+
+    def both(a, b):
+        n = len(values)
+        values.append(read(a) & read(b))
+        gates[n] = (a, b)
+        return 2 * n
+
+    def parity(a, b): return both(both(a, b) ^ 1, both(b ^ 1, a ^ 1) ^ 1)
+
+    terms = list(range(2, 18))
+    for _ in range(32):
+        a, b = rnd.choices(terms, k=2)
+        terms.append(parity(a, b) ^ rnd.randrange(2))
+    outs = [0, 1, 2, 3, parity(2, 3)] + terms[-6:]
+    for _ in range(16):
+        a, b = rnd.choices(terms[16:], k=2)
+        outs.append(both(a, b) ^ rnd.randrange(2))
+    path = f"{W}/cut.blif"
+    if not L.parity_cut((outs, gates), list(range(len(outs))), path, minimum=1): return False
+    side = R.Side(path)
+    names = sorted(L.ends(path)[1])
+    width = len(side.inputs)
+    if width > 8 or len(names) != len(outs): return False
+    after = side.run(names, dict(zip(side.inputs, columns(width))).get, (1 << (1 << width)) - 1)
+
+    def rows(data, n): return {tuple((col >> r) & 1 for col in data) for r in range(1 << n)}
+    return rows([read(o) for o in outs], 8) == rows([after[o] for o in names], width)
+
+
+check("16 parity networks with inversions and shared inputs, all reachable output combinations preserved",
+      all(parity_tables(i) for i in range(16)), True)
+
+
 def product(p, q, bad=False):
     """y = one of two numbers with p bits, times one of two with q bits, in state 2; one of the numbers in state 1. Twice: the rows of the product added in another order, and the two states, which never come together, asked in the
     other order. bad: the second is wrong for one pair of operands."""
@@ -473,6 +514,22 @@ LESS = lambda bad: f"module t(input clk, input signed [30:0] a, input signed [27
 TIMES = lambda bad: f"module t(input clk, input en, input [7:0] a, b, input [3:0] c, output reg [16:0] y); reg [7:0] p, q; reg [3:0] s; always @(posedge clk) begin if (en) begin p <= a; q <= b; s <= c; end y <= p * q + s{' + (p == 167 && q == 60)' if bad else ''}; end endmodule\n"
 STATE = lambda bad: f"module t(input clk, input rst_n, input [1:0] go, output [2:0] y); reg [2:0] st; always @(posedge clk or negedge rst_n) if (!rst_n) st <= 0; else case (st) 0: if (go[0]) st <= 1; 1: if (go == 2) st <= 4; else if (go[0]) st <= 5; 4: st <= go[1] ? 0 : {'0' if bad else '5'}; 5: if (&go) st <= 0; default: st <= 0; endcase assign y = {{st == 4, st == 1, st == 0}}; endmodule\n"
 MIX = lambda bad: "module t(input clk, input rst_n, input en, input [3:0] a, b, output reg [4:0] y, output reg z); reg [3:0] p, q; always @(posedge clk) if (en) begin p <= a; q <= b; end always @(posedge clk or negedge rst_n) if (!rst_n) begin y <= 0; z <= 1; end else begin y <= p + q; z <= p < b; end endmodule\n"
+# Only one data bit survives the mask. Synthesis can share the two registers.
+# The enable is rare enough that random input patterns see only the reset value.
+def masked(bad):
+    bit = 2 if bad else 1
+    return f"""module t(input clk, rst_n, input [31:0] en, input [7:0] data, output reg y, z);
+        always @(posedge clk or negedge rst_n)
+            if (!rst_n) begin y <= 0; z <= 0; end
+            else if (&en) begin y <= data[0]; z <= ^(data & 8'd{bit}); end
+    endmodule"""
+
+
+il, right, bad, what = pair("masked", masked, "masked parity behind a rare enable")
+check(what + ", the shared register", run(R, il, right)["equal"], True)
+check(what + ", the second register reads a different bit", run(R, il, bad)["equal"], False)
+
+
 for il, right, bad, what in (pair("sum", SUM, "a + b with 48 bits, one carry too many when 32 places in a row hand it on"), pair("less", LESS, "comparisons with and without a sign, one wrong for two values of 25 bits"), pair("times", TIMES, "a * b + c, wrong for one pair of 65,536 operands", gate=4), pair("state", STATE, "a state machine, coded anew by the synthesis, one transition wrong")):
     d = run(R, il, right); check(f"{what.split(',')[0]}: the right netlist", d["equal"], True, str(d.get("state_machines") or "")); check(what, run(R, il, bad)["equal"], False)
     if "* b" in what: check("   the report: Yosys' way with the multiplier is proved, not taken on trust", (d.get("multipliers"), "alumacc" in d.get("decided_by", "alumacc").split("on trust")[-1]), ({"in_the_rtl": 1, "proved_for_all_operands": 1}, False))

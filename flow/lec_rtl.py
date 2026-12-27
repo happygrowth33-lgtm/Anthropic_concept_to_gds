@@ -132,7 +132,9 @@ opt
 techmap t:$pmux
 bmuxmap
 demuxmap
-simplemap t:$mux t:$bwmux t:$dff t:$adff t:$aldff t:$dffe t:$adffe t:$aldffe t:$sdff t:$sdffe t:$sdffce
+# A masked parity may be a single bit. Let opt merge identical enabled
+# registers before dffunmap turns their enables into separate feedback paths.
+simplemap t:$reduce_xor t:$mux t:$bwmux t:$dff t:$adff t:$aldff t:$dffe t:$adffe t:$aldffe t:$sdff t:$sdffe t:$sdffce
 opt
 dffunmap
 opt_expr
