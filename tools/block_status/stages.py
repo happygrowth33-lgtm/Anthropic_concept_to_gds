@@ -55,7 +55,7 @@ BLOCKS = [
     ("block_topk", "block_topk", "block_topk_asap7_900_cg_hard", E, "best blocks of a query token for the attention"),
     ("norm_rope_unit", "norm_rope_unit", "norm_rope_unit_asap7_1000_cg", E, "norm and position code with its memories"),
     ("hbm_ctrl_ram", "hbm_ctrl_ram", "hbm_ctrl_ram_asap7_1000_cg", E, "HBM4 channel controller with its 96 RAM macros"),
-    ("router_unit", "router_unit", "router_unit_asap7_1000_cg", E, "router_top4 and expert_lists with five RAM macros"),
+    ("router_unit", "router_unit", "router_unit_asap7_1000_cg_e1", E, "router_top4 and expert_lists with five RAM macros"),
     ("fp8_row_core", "fp8_row_core", "fp8_row_core_asap7_900_cg_hard", F, "one FP8 row"),
     ("attn_group", "attn_group", "attn_group_asap7_1000_cg", F, "eight FP8 rows with their memories"),
     ("attn_head", "attn_head", "attn_head_asap7_1000_cg", F, "sequencer, key/value buffer, dividers of the tile"),

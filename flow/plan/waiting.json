@@ -752,32 +752,32 @@
  },
  {
   "order": 9,
-  "run": "router_unit_asap7_1000_cg",
+  "run": "router_unit_asap7_1000_cg_e1",
   "block": "router_unit",
   "part": "NPU, helper",
-  "stage": "clock tree",
-  "cells": 48469,
+  "stage": "accepted",
+  "cells": 48514,
   "memories": 5,
   "blocks_inside": null,
   "die_um2": 56758,
   "utilisation_percent": 42,
   "clock": {
    "aim_ps": 1000,
-   "at_this_stage_mhz": 1068,
+   "at_this_stage_mhz": 1060.0,
    "estimate_after_routing_mhz": null,
-   "own_setup_ps": 63.8,
+   "own_setup_ps": 56.3,
    "paths_that_miss": 0
   },
   "sign_off_questions_before_routing": null,
-  "room_for_wires": "not tested",
-  "slow_outputs_with_30_fF": null,
-  "lacks": "finish physical routing and checks. The reading test passed all seven cases and a million random clocks.",
+  "room_for_wires": "routed, zero routing violations",
+  "slow_outputs_with_30_fF": 46,
+  "lacks": "none",
   "early_strap_ends": 0,
   "database": {
    "in_layout_databases": false,
    "archive": null,
    "mb": null,
-   "goes_on_at": null
+   "goes_on_at": "finished, GDS and timing views in main"
   },
   "rest": {
    "memory_mb": {
@@ -796,21 +796,13 @@
    "kind": "estimate"
   },
   "waited_for_by": [],
-  "needs_first": [
-   "its database: only the other agent has it"
-  ],
-  "class": "B",
-  "class_means": "can be routed as it is, result open",
-  "chance_percent": 60,
-  "chance_counts": "as it is",
-  "why": "64 ps in hand in the report of the flow; its pins and the room for its wires could not be asked without the database.",
-  "next": [
-   "python3 flow/lay.py again router_unit_asap7_1000_cg --src .; go router_unit_asap7_1000_cg      # without the database: from the synthesis",
-   "bash flow/room.sh router_unit_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing",
-   "python3 flow/lay.py wait router_unit_asap7_1000_cg --max 90000",
-   "python3 flow/lay.py check router_unit_asap7_1000_cg --mem 2000; go router_unit_asap7_1000_cg.check",
-   "python3 flow/lay.py read router_unit_asap7_1000_cg; go router_unit_asap7_1000_cg.read"
-  ]
+  "needs_first": [],
+  "class": "X",
+  "class_means": "accepted since the question was asked",
+  "chance_percent": null,
+  "chance_counts": null,
+  "why": "Eight HB1 delay cells and thirteen rerouted nets improved fast-corner hold from -4.1 to +8.7 ps while preserving +56.3 ps setup at TT. The stricter margin test gives 977 MHz at TT and -18.3 ps hold at FF.",
+  "next": []
  },
  {
   "order": 10,

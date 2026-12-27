@@ -1,6 +1,6 @@
 # The layouts that wait: in which order, and which of them will probably fail
 
-Of 53 layouts, 30 are accepted (29 blocks and one test piece) and 23 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
+Of 53 layouts, 31 are accepted (30 blocks and one test piece) and 22 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
 
 **Ask first which block is already in work:** nothing in the repository says what the agent that routes is doing at the moment, and the same block could be laid out twice.
 
@@ -44,7 +44,7 @@ Classes: **A** likely to pass as it is; **B** can be routed as it is, the result
 | 6 | `ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard` | clock tree | 60,426 | 16 | 1,084 | +77 / +343 | B | 70 % | Global routing and reading comparison complete. Detailed routing and checks remain | hbf_base_die_ch, npu_flash_end |
 | 7 | `attn_turn_asap7_1000_cg_e1` | accepted | 7,765 | - | - | - / +12 | X | - | nothing: accepted at 14:02 UTC, after a repair of its supply grid | attn_tile |
 | 8 | `hbf_die_band_asap7_1000_ODD1_hard` | clock tree | 53,963 | - | - | - / -590 | C | 60 % after it | stronger output pins, routing, checks (reading test passed) | hbf_base_die |
-| 9 | `router_unit_asap7_1000_cg` | clock tree | 48,469 | 5 | 1,068 | - / - | B | 60 % | routing and checks. Reading test passed | nobody |
+| 9 | `router_unit_asap7_1000_cg_e1` | **accepted** | 48,514 | 5 | 1,060 with pins | - / - | X | - | Fast-corner hold repaired, both proofs and all physical checks passed | nobody |
 | 10 | `hbm_ctrl_ram_asap7_1000_cg` | clock tree | 131,958 | 96 | 1,064 | - / - | B | 50 % | wait: its circuit is changing (step 16 of soc.md, see above) | nobody |
 | 11 | `norm_rope_unit_asap7_1000_cg` | accepted | 92,878 | 5 | 1,008 | +8 / +166 | X | - | nothing: accepted at 10:46 UTC (29a75d0) with 1,003 MHz typical, 658 slow; the forecast had been 30 % | nobody |
 | 12 | `weight_stage_ctl_asap7_900_cg_hard` | clock tree | 83,132 | - | 1,112 | +101 / -9 | C | 60 % after it | time at two groups of pins, a new layout, checks, reading test (the compiler ran out of memory) | npu_mid_core |
@@ -209,17 +209,11 @@ python3 flow/lay.py wait hbf_die_band_asap7_1000_ODD1_hard --max 90000
 python3 flow/lay.py check hbf_die_band_asap7_1000_ODD1_hard --mem 7000; go hbf_die_band_asap7_1000_ODD1_hard.check      # the voltage drop needed more than 9 GB with the filler cells, not tried without them; alone on the machine
 ```
 
-**9. router_unit** (B). 64 ps in hand in the report of the flow; its pins and the room for its wires could not be asked without the database. Rebuilt from synthesis on 27 December. The [reading test](../../results/layout_runs/router_unit_asap7_1000_cg.read/read.json) passed 7 of 7 cases in 220,280 clocks, with no differences in another million random clocks.
+**9. router_unit** (X). [Accepted layout](../../flow/plan/judged.md). The first route missed fast-corner register hold by 4.1 ps. Inserting eight HB1 delay cells and rerouting 13 nets brought it to +8.7 ps and preserved +56.3 ps setup at 1 GHz. The final layout has 48,514 cells and five memories. Voltage drop on the two supplies totals 7.28 mV. The stricter stress test gives 977 MHz at TT and -18.3 ps hold at FF.
 
-```bash
-python3 flow/lay.py again router_unit_asap7_1000_cg --src .; go router_unit_asap7_1000_cg      # without the database: from the synthesis
-bash flow/room.sh router_unit_asap7_1000_cg      # is there room now? Ask when its clock tree stands, before the hours of a routing
-python3 flow/lay.py wait router_unit_asap7_1000_cg --max 90000
-python3 flow/lay.py check router_unit_asap7_1000_cg --mem 2000; go router_unit_asap7_1000_cg.check
-python3 flow/lay.py read router_unit_asap7_1000_cg; go router_unit_asap7_1000_cg.read
-```
+The [reading test](../../results/layout_runs/router_unit_asap7_1000_cg.read/read.json) passed all seven cases over 220,280 directed clocks and one million random clocks. The [RTL comparison](../../results/layout_runs/router_unit_asap7_1000_cg_e1.check/rtl.json) covered 27,152 functions and the [routed netlist comparison](../../results/layout_runs/router_unit_asap7_1000_cg_e1.check/lec.json) covered 14,383. Both detected the two injected faults. The repair is reproducible with `python3 flow/lay.py eco router_unit_asap7_1000_cg --hold 9 --mem 3700` from the original finished database.
 
-**10. hbm_ctrl_ram** (B). 60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins and the room for its wires could not be asked without the database. Blocks with that many memories are the ones that ran out of room. Rebuilt from synthesis on 27 December. The [reading test](../../results/layout_runs/router_unit_asap7_1000_cg.read/read.json) passed 7 of 7 cases in 220,280 clocks, with no differences in another million random clocks.
+**10. hbm_ctrl_ram** (B). 60 ps in hand in the report of the flow; with 132,000 cells and 96 memories the largest of the helpers; its pins and the room for its wires could not be asked without the database. Blocks with that many memories are the ones that ran out of room. The new full-width run has its own tests with eight pseudo-channels.
 
 ```bash
 python3 flow/lay.py again hbm_ctrl_ram_asap7_1000_cg --src .; go hbm_ctrl_ram_asap7_1000_cg      # without the database: from the synthesis

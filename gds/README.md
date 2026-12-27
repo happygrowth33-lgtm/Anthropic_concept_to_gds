@@ -35,6 +35,7 @@ The [sign-off record](../flow/plan/judged.md) lists the accepted layouts, margin
 | `attn_spine_7nm_asap7.gds.gz` | NPU: repeaters for clock and reset between two groups of the attention tile. Routed by another agent (commit 9781855) | 5.2 × 1,111.1 µm | no clock of its own |
 | `attn_turn_7nm_asap7.gds.gz` | NPU: turns the buses of the attention tile from one column to the next. Routed by another agent (commit 8c156e3), its supply grid repaired since | 391.4 × 70.8 µm | no clock of its own |
 | `pe_group_fp4_7nm_asap7.gds.gz` | NPU FP4 group v2 with 32 row macros. Hold margin at FF is 11.3 ps | 389.232 × 743.040 µm | 1,335 / 1,084 MHz at pins |
+| `router_unit_7nm_asap7.gds.gz` | NPU expert router, five memories. Eight delay cells restored +8.7 ps fast hold | 248.832 × 228.096 µm | 1,060 / 708 MHz at pins |
 | `attn_trunk_7nm_asap7.gds.gz` | Attention trunk v2 for two result ports, 53 remote result wires | 1,880.928 × 8.640 µm | +228.2 ps setup to the head at 1 GHz. Check reset release at tile level |
 | `hbf_base_die_drawing_7nm_asap7.gds.gz` | **Drawing** of the whole base die: pins, supplies and every block in its place, with the real wires of those that are routed. Not a finished layout | 11 × 16 mm | |
 
