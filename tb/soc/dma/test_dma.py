@@ -559,6 +559,20 @@ def ways_base(work, pl, shift):
     return sorted(out, reverse=True)
 
 
+def startup(params, defines, seeds):
+    """Exercise the actual reset tree of the same binary as join, without waiting for flash boot."""
+    sim = run.build(params, [*defines, "REAL_BASE"])
+    wrong = 0
+    for seed in seeds:
+        work = folder(f"startup_{seed}")
+        code, text = run.simulate(sim, work, seed=seed, check_channel_reset=1)
+        if code or "PASS channel reset" not in text or "%Error" in text:
+            wrong += 1
+            print(f"startup seed {seed} failed: {text[-500:]}")
+    print(f"Channel reset passed {len(seeds) - wrong}/{len(seeds)} randomized starts")
+    return wrong
+
+
 def join(params, defines, seeds):
     """The strip and its DMA with the real channel of the base die (rtl/hbf/hbf_channel.sv) and the model of its core dies: a small model goes from HBM into
     the flash and is read back, as weights and by copies; then blocks are written again in windows while others are read. SMALL=1: half the model, half the parts, half as much to write again.

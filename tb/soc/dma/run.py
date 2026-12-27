@@ -9,6 +9,7 @@
   ... way PL_LG=5 BLK_LG=3                            how long a page of a window is on its way at worst, and what that costs the tiles: the reserve in cfg_t_prog
   ... reserve PL_LG=5 BLK_LG=3                        `rewrite` in windows with the reserve of the controller, for ports of HBM that let a read wait for FAIR=1,128,256,400 cycles
   ... lock PL_LG=5 BLK_LG=3                           the strip with an idle DMA beside the strip of before, cycle by cycle
+  ... startup -DLINK PL_LG=5 BLK_LG=4                first clock through release of all channel resets, with randomized initial registers
   ... join PL_LG=5 BLK_LG=4                           with the real channel of the base die and the model of its core dies
   ... rates PL_LG=7 BLK_LG=10                         GB/s at the size of the product; ONLY="read write beside window moment", RATES=<file>
   ... copies -DLINK, join -DLINK                      with both ends of the link between the dies in between (dma_link.sv)

@@ -26,6 +26,7 @@ module eng_channel import eng_pkg::*; #(
     input  wire  [1:0][6:0]     cfg_units,
     input  wire  [1:0][5:0]     cfg_pad,
     input  wire  [1:0][15:0]    cfg_pages,
+    input  wire  [1:0]          cfg_ahead,
     input  wire  signed [5:0]   cfg_exp_i, cfg_exp_o, cfg_exp_d,
     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,
     // chain, side of the dispatcher
@@ -42,6 +43,7 @@ module eng_channel import eng_pkg::*; #(
     output logic [3:0][XB_W-1:0] up_addr_o,
     output logic [3:0][71:0]    up_data_o,
     output logic [EV_W-1:0]     ev_o,
+    input  wire                 gn_i,
     // chain, far side
     output logic [3:0]          dn_v_o,
     output logic [3:0][ROW_W-1:0] dn_row_o,
@@ -56,6 +58,7 @@ module eng_channel import eng_pkg::*; #(
     input  wire  [3:0][XB_W-1:0] up_addr_i,
     input  wire  [3:0][71:0]    up_data_i,
     input  wire  [EV_W-1:0]     ev_i,
+    output logic                gn_o,
     // HBF, four AXI read ports
     output logic [3:0]          ar_valid,
     input  wire  [3:0]          ar_ready,
@@ -100,7 +103,7 @@ module eng_channel import eng_pkg::*; #(
     output logic [3:0]          ev_refresh,
     output logic [1:0]          ev_tile
 );
-    localparam int CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
+    localparam int CF_W = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
     logic [CF_W-1:0] cfg_o;
     logic [3:0]           l_v, lb, ev_v;        // joint of npu_strip with the flash end
     logic [3:0][511:0]    l_d;
@@ -110,7 +113,7 @@ module eng_channel import eng_pkg::*; #(
     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
     npu_rd_core #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) u_rd (.lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .cs(), .wr_v(), .wr(), .wb_v('0), .wb('0), .wr_free('0), .*);
     npu_strip #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG)) u_strip (
-        .cfg_i({cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa}), .cfg_o,
+        .cfg_i({cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa}), .cfg_o,
         .ul_v_i(l_v), .ul_d_i(l_d), .um_i(136'(lb)), .dl_v_o(), .dl_d_o(), .dm_o(dm), .clk_f(), .rst_f_n(),
         .fw_valid(), .fw_ready(1'b1), .cu_k('0), .cu_d('0), .cu_ready(), .cs(), .*);        // no copies here, see rtl/soc/chan_port.sv
 `ifndef SYNTHESIS

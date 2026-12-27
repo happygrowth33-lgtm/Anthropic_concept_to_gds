@@ -19,7 +19,7 @@ module npu_mid_core import eng_pkg::*; #(
     localparam int FC_W   = 1 + 22 + 16,
     localparam int HR_W   = 1 + HM_W,           // {valid, address}
     localparam int RQ_W   = 2 + PS_W + 128,     // {valid, write, address, beat}
-    localparam int CF_W   = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W
+    localparam int CF_W   = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -43,6 +43,7 @@ module npu_mid_core import eng_pkg::*; #(
     output logic [3:0][XB_W-1:0] up_addr_o,
     output logic [3:0][71:0]    up_data_o,
     output logic [EV_W-1:0]     ev_o,
+    input  wire                 gn_i,           // a part has come from flash in all channels; nothing comes in here at the first strip, it makes the event
     // chain, far side
     output logic [3:0]          dn_v_o,
     output logic [3:0][ROW_W-1:0] dn_row_o,
@@ -57,6 +58,7 @@ module npu_mid_core import eng_pkg::*; #(
     input  wire  [3:0][XB_W-1:0] up_addr_i,
     input  wire  [3:0][71:0]    up_data_i,
     input  wire  [EV_W-1:0]     ev_i,
+    output logic                gn_o,
     // npu_edge_a, npu_edge_b
     output logic [FC_W-1:0]     fc,             // read this part: {valid, first page, pages per lane}
     input  wire  [3:0]          fc_credit,      // from each lane
@@ -110,6 +112,7 @@ module npu_mid_core import eng_pkg::*; #(
     logic                 last;
     always_ff @(posedge clk) {ch, ch_o, last} <= {ch_i, ch_i + 1'b1, last_i};       // all strips are alike; settled long before the reset ends
     assign last_o = 1'b0;
+    logic [1:0]           cfg_ahead;
     logic [HA_W:0]        cfg_ring;
     logic                 cfg_s32;
     logic [1:0][5:0]      cfg_grps, cfg_pad;
@@ -118,7 +121,7 @@ module npu_mid_core import eng_pkg::*; #(
     logic signed [5:0]    cfg_exp_i, cfg_exp_o, cfg_exp_d;
     logic [NQ-1:0][XB_W-1:0] cfg_qa;
     always_ff @(posedge clk) cfg_o <= cfg_i;
-    assign {cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa} = cfg_o;
+    assign {cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa} = cfg_o;
     assign cfg_gd = cfg_grps[1][GD_W:0];
     assign s32    = {2{cfg_s32}};
 
@@ -134,7 +137,7 @@ module npu_mid_core import eng_pkg::*; #(
     logic [ROW_W-1:0] g_row;
     logic [XB_W-1:0] g_addr;
     logic [71:0]   g_data;
-    eng_xnet #(.PART_LG(PART_LG)) u_station (.*);
+    eng_xnet #(.PART_LG(PART_LG)) u_station (.first(ch == '0), .*);
     assign xw_v    = {2{dn_v_o}};
     assign xw_data = {2{dn_data_o}};
     always_comb
@@ -186,12 +189,12 @@ module npu_mid_core import eng_pkg::*; #(
 `else
     weight_stage_ctl #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W), .HM_W(HM_W), .TAG_W(TAG_W-1)) u_stage (
 `endif
-        .clk, .rst_n, .cfg_stage(1'b1), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad,
+        .clk, .rst_n, .cfg_stage(1'b1), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_ahead,
         .pt_valid(pt_go), .pt_ready(st_rdy), .pt_kind(pt.kind), .pt_layer(pt.layer), .pt_slot(),
         .tk_valid, .tk_ready, .tk_slot(tk.part[PART_LG-1:0]), .tk_tag({tk.kind, tk.q}), .tk_tok(7'(tk.tok)), .tk_x(XA_W'({tk.x, 2'b00})), .tk_last(tk.last),
         .nx_valid(), .nx_slot(),
         .rj_valid, .rj_ready, .rj_tag({rj.kind, rj.q}), .rj_kind(rj.kind), .rj_layer(rj.layer), .rj_addr(rj.addr), .rj_tok(7'(rj.tok)), .rj_x(XA_W'({rj.x, 2'b00})),
-        .i_valid(i_valid && !cg && !c_hold), .i_ready, .ev_part, .hw_valid, .hw_ready, .hw_addr, .hw_load(s_load), .hr_valid, .hr_ready, .hr_addr, .hd_valid(hd_v),
+        .i_valid(i_valid && !cg && !c_hold), .i_ready, .ev_part, .ev_all(gn_o), .hw_valid, .hw_ready, .hw_addr, .hw_load(s_load), .hr_valid, .hr_ready, .hr_addr, .hd_valid(hd_v),
         .sg_valid, .sg_ready, .sg_tag, .sg_grp, .sg_units, .sg_x, .sg_tok, .wa_put(a_put), .wa_room(a_room), .wb_pop, .y_room);
     // The word for HBM stands in the register in npu_edge_b, the link adds none.
     npu_link_tx #(.W(1), .LG(4), .REG(0)) u_hw (.clk, .rst_n, .i_valid(hw_valid || ch_v), .i_ready(hw_ready), .i_data(1'b0), .v(hw_v), .d(), .credit(credit[2]));

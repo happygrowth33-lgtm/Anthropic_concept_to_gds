@@ -14,7 +14,8 @@ module hbf_side #(
     parameter int BLK_LG = 10,                  // pages of a block; from here on only for the complete channel
     parameter int LB_W   = 6,
     parameter int SPARES = 4,
-    parameter int STAGES = 4
+    parameter int STAGES = 4,
+    parameter bit EXPLICIT_RESET = 1'b0        // caller drives power and reset high then low before the first clock
 ) (
     input  wire                 clk,
     input  wire                 pwr_n,          // power of base die and core dies (SIDE_CHAN)
@@ -79,7 +80,8 @@ module hbf_side #(
 );
     // Registers start with random contents, so nothing counts before the first reset.
     logic began;
-    initial began = 1'b0;
+    // A testbench that creates the falling edge itself must pass it through.
+    initial began = EXPLICIT_RESET;
     logic [3:0] rv, r_pass;
     logic       rst_i;
     assign r_valid = rv & r_pass;

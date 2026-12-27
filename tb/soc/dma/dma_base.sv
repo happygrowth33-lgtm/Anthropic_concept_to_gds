@@ -34,7 +34,7 @@ module dma_base #(
     output logic [3:0]        b_valid,
     output logic [3:0][25:0]  b_d
 );
-    logic             pwr_n = 1'b0, rst_n = 1'b0, sb_valid = 1'b0, sb_we = 1'b0, sb_ack, sb_err, run;
+    logic             pwr_n = 1'b1, rst_n = 1'b1, sb_valid = 1'b0, sb_we = 1'b0, sb_ack, sb_err, run;
     logic [19:0]      sb_addr = '0;
     logic [31:0]      sb_wdata = '0, sb_rdata, q;
     logic [3:0][13:0] aw_id, b_id;
@@ -49,12 +49,46 @@ module dma_base #(
         b_d[p]    = {b_id[p], b_user[p] != '0 ? 3'd2 : 3'd0, b_user[p]};
     end
     always_ff @(posedge clk) for (int p = 0; p < 4; p++) beat[p] <= !rst_n ? '0 : beat[p] + 6'(w_valid[p] && w_ready[p]);
-    hbf_side #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(0)) u_side (
+    hbf_side #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(0), .EXPLICIT_RESET(1'b1)) u_side (
         .clk, .pwr_n, .rst_n, .cfg_tr(16'(cfg_tr)), .cfg_tr_blk('0), .cfg_tr_wl('0), .cfg_tprog, .cfg_ters(cfg_terase), .cfg_rber(32'd0), .cfg_shift_pm, .cfg_stall_pm('0), .cfg_pfail_pm,
         .bk_valid(1'b0), .bk_op('0), .bk_page('0), .bk_data('0), .cfg_lat('0), .cfg_rate,
         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user, .r_valid, .r_ready, .r_id, .r_data, .r_last(), .r_user,
         .aw_valid, .aw_ready, .aw_id, .aw_addr, .aw_len, .aw_user, .w_valid, .w_ready, .w_data(w), .w_last, .b_valid, .b_ready('1), .b_id, .b_user,
         .sb_valid, .sb_ack, .sb_we, .sb_mmio(1'b1), .sb_addr, .sb_wdata, .sb_rdata, .sb_err, .irq(), .tj(8'd100), .run, .senses(), .opens(), .sense_ns());
+
+    // Like tb_hbf_top, allow uninitialized registers to see a reset clock.
+    // A second synchronizer inside u_rd sees no falling edge if its parent
+    // started at zero. Check the parent before that clock, then both stages
+    // before enabling assertions again, well before power or reset release.
+    wire [9:0] channel_resets = {u_side.u_ch.rst_route_n, u_side.u_ch.rst_rd_n,
+        u_side.u_ch.rst_ctl_n, u_side.u_ch.rst_mgt_n, u_side.u_ch.rst_blk_n,
+        u_side.u_ch.rst_boot_n, u_side.u_ch.rst_dat_n, u_side.u_ch.rst_top_n,
+        u_side.u_ch.rst_mid_n, u_side.u_ch.rst_low_n};
+    wire [5:0] read_resets = {u_side.u_ch.u_rd.rs_port, u_side.u_ch.u_rd.rs_dir,
+        u_side.u_ch.u_rd.rs_dec, u_side.u_ch.u_rd.rs_top, u_side.u_ch.u_rd.rs_mid, u_side.u_ch.u_rd.rs_bot};
+    initial begin
+        #1;
+        $assertoff;
+        @(posedge clk);
+        if (channel_resets !== '0) $fatal(1, "channel outside reset at first clock: %b", channel_resets);
+        @(negedge clk);
+        if (pwr_n || rst_n || {channel_resets, read_resets} !== '0) $fatal(1, "reset failed to propagate");
+        $asserton;
+        // Five cycles of hbf_rst_way followed by four inside hbf_rd_core.
+        while (!rst_n) begin
+            if ({channel_resets, read_resets} !== '0) $fatal(1, "reset lost before release");
+            @(posedge clk);
+        end
+        for (int i = 1; i <= 9; i++) begin
+            @(negedge clk);
+            if (channel_resets !== {10{i >= 5}} || read_resets !== {6{i >= 9}})
+                $fatal(1, "bad reset release at %0d: channel %b, reads %b", i, channel_resets, read_resets);
+        end
+        if ($test$plusargs("check_channel_reset")) begin
+            $display("PASS channel reset");
+            $finish;
+        end
+    end
 
     // registers, see tb/hbf_client/host.py
     task automatic access(input bit we, input logic [19:0] a, input logic [31:0] d);
@@ -67,6 +101,11 @@ module dma_base #(
     endtask
     initial begin
         up = 1'b0;
+        // Match tb_dma's asynchronous reset. A constant zero from time zero
+        // can leave the reset pipeline random up to the first rising edge.
+        #1;
+        rst_n = 1'b0;
+        pwr_n = 1'b0;
         repeat (20) @(posedge clk);
         @(negedge clk) pwr_n = 1'b1;
         repeat (20) @(posedge clk);

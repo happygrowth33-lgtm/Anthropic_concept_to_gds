@@ -26,7 +26,7 @@ module npu_strip import eng_pkg::*; #(
     parameter int FIFO_LG = 9,
     parameter int BUF_LG  = 5,
     localparam int CH_W   = $clog2(NCH),
-    localparam int CF_W   = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W,
+    localparam int CF_W   = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W,
     localparam int UM_W   = 136,
     localparam int DM_W   = 328
 ) (
@@ -54,6 +54,7 @@ module npu_strip import eng_pkg::*; #(
     output logic [3:0][XB_W-1:0] up_addr_o,
     output logic [3:0][71:0]    up_data_o,
     output logic [EV_W-1:0]     ev_o,
+    input  wire                 gn_i,           // a part has come from flash in all channels; the first strip makes the event itself
     output logic [3:0]          dn_v_o,
     output logic [3:0][ROW_W-1:0] dn_row_o,
     output logic [3:0][XB_W-1:0] dn_addr_o,
@@ -67,6 +68,7 @@ module npu_strip import eng_pkg::*; #(
     input  wire  [3:0][XB_W-1:0] up_addr_i,
     input  wire  [3:0][71:0]    up_data_i,
     input  wire  [EV_W-1:0]     ev_i,
+    output logic                gn_o,
     // joint with the flash end, the same wires as between two segments of activations
     input  wire  [3:0]          ul_v_i,         // words from flash, one valid bit per lane
     input  wire  [2047:0]       ul_d_i,

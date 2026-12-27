@@ -2,7 +2,7 @@
 // The reset comes from the die and may take some cycles from one end to the other: after it the first word on a chain or an order waits 16 cycles.
 `default_nettype none
 module npu_channel import eng_pkg::*; #(
-    localparam int CF_W = 21 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W         // see npu_strip
+    localparam int CF_W = 2 + 21 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W     // see npu_strip
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -59,6 +59,7 @@ module npu_channel import eng_pkg::*; #(
     output logic [3:0][XB_W-1:0] up_addr_o,
     output logic [3:0][71:0]    up_data_o,
     output logic [EV_W-1:0]     ev_o,
+    input  wire                 gn_i,           // a part has come from flash in all channels; the first strip makes the event itself
     output logic [3:0]          dn_v_o,
     output logic [3:0][ROW_W-1:0] dn_row_o,
     output logic [3:0][XB_W-1:0] dn_addr_o,
@@ -72,6 +73,7 @@ module npu_channel import eng_pkg::*; #(
     input  wire  [3:0][XB_W-1:0] up_addr_i,
     input  wire  [3:0][71:0]    up_data_i,
     input  wire  [EV_W-1:0]     ev_i,
+    output logic                gn_o,
     // HBM and store, see npu_hbm_end
     output logic                hw_valid,
     input  wire                 hw_ready,
