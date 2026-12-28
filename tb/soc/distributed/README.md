@@ -19,9 +19,24 @@ done
 
 The default compute bridge uses behavioral PHYs. With `--phy real`, each of the two compute links uses two RTL logical PHYs, including training and lane repair. The lane and analog models remain in the test. Each receive direction gets one dead data lane and randomized skew. HBF uses its usual PHY models in both configurations. Logs and JUnit XML go to `$RESULTS_DIR/integrated` or `$RESULTS_DIR/integrated_phy`. The default results directory is `results/`. Use a separate build root for each checkout.
 
+### Verified integrated runs
+
+Both three-layer miniatures completed two steps with one wave per run. Seed 2 used the behavioral compute PHY. Seed 1 used the RTL logical PHY with modeled lanes. The seed and PHY changed together, so differences between the two runs cannot be attributed to the PHY alone.
+
+| Miniature | Runs passed | CPU 1 commands | Pages programmed | Pages read | 64-byte beats checked | Writes checked | Token events |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| MiniMax-like `demo_a` | 2/2 | 29 | 2,592 | 5,184 | 331,776 | 3,864 | 32 |
+| DeepSeek-like `demo_b` | 2/2 | 39 | 4,608 | 9,216 | 589,824 | 3,336 | 32 |
+
+Counts after the pass column are per run. Every stack booted 16 channels. The logs show one DMA completion per channel and exactly twice as many pages read as programmed on each channel. Both reference checks completed with zero reused regions skipped. Each die's arithmetic call counts and HBM reads matched the compute-only replay for the same model and seed. Each extra control record added two requests and one reply on the wide plane, counted in 256-byte words.
+
+The [run records](../../../results/soc_integrated.json) include source revisions, firmware and log hashes, controller traffic, per-die arithmetic counts and per-stack totals. They also cover four short controller mesh tests, six compute-only replays including two with two waves, two sign-bit fault injections and the standalone bridge tests. Both bridge configurations replayed damaged traffic on all four adapters. The negative checks detected the injected sign bit at record 17 for `demo_a` and record 22 for `demo_b` in step 0.
+
+The package builds emitted two warnings about multiple procedural writers of the controller testbench acknowledgement queue and one about unused state encodings in the compute test sequencer. The functional tests above did not exercise every possible reset, invalid state or concurrent queue access.
+
 ### What a run checks
 
-1. Two Ibex controllers boot the same firmware. A test loader writes the initial images through four HBM controllers. Four DMA paths program the images into four HBF stacks, one descriptor per physical channel. The program waits for all 64 channels to be ready.
+1. Two Ibex controllers boot the same firmware. A test loader writes the initial images through four HBM controllers. Four DMA paths program the images into four HBF stacks, one descriptor per physical channel. The harness waits for all 64 channels before it requests PLAY.
 2. CPU 0 executes PLAY for two steps. Layers 0 and 2 run on die 0 and layer 1 runs on die 1. The harness forwards the middle layer's records over the wide plane of the compute bridge. For each record the remote sequencer echoes the received word. The harness copies that word to CPU 1's modeled control memory and requests a RAW command. It waits for the firmware to complete and checks the packet emitted by CPU 1's mesh before dispatching the operation. It checks a separate setup record once on the remote path.
 3. Both dies have a clocked eight-row attention tile, normalization and rotation unit, routers and an additional HBM controller slice for weights and KV blocks. The test checks every 256-byte HBM response against the submitted block. All remote arithmetic requests and results travel over the wide plane. Test sequencers drive these units in the package simulator. No external arithmetic simulators run in this mode.
 4. Expert inputs and output packets for the middle layer travel over the small plane of the same compute bridge. Each die's two-channel expert engine uses its own two HBF stacks. The checker compares every 64-byte response beat against the original flash image and checks the exact page totals of each channel.
