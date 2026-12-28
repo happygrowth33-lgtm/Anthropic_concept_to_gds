@@ -108,11 +108,15 @@ def main():
                         help="use real for the compute bridge RTL logical PHY and modeled lanes")
     parser.add_argument("--integrated", action="store_true", help="clock arithmetic inside the package and run the remote CPU")
     parser.add_argument("--compute-only", action="store_true", help="check the clocked arithmetic and wide link without flash or CPUs")
+    parser.add_argument("--bad-result", action="store_true",
+                        help="with --compute-only, require detection of a bit flip after remote arithmetic")
     parser.add_argument("--model", choices=("demo_a", "demo_b"), default="demo_a")
     args = parser.parse_args()
     r = get_runner("verilator")
     if args.compute_only and (args.mesh_startup or args.integrated):
         parser.error("--compute-only is a standalone check")
+    if args.bad_result and not args.compute_only:
+        parser.error("--bad-result requires --compute-only")
     kind = "compute" if args.compute_only else "integrated" if args.integrated else "distributed"
     if args.phy not in ("model", "real"):
         parser.error("set PHY to model or real")
@@ -140,6 +144,8 @@ def main():
     name = f"{args.model}_w{waves}_s{seed}"
     if args.mesh_startup:
         name = f"mesh_startup_{name}"
+    if args.bad_result:
+        name = f"bad_result_{name}"
     work = b / name
     work.mkdir(exist_ok=True)
     out = (Path(os.environ.get("RESULTS_DIR", ROOT / "results")) / kind).resolve()
@@ -160,12 +166,14 @@ def main():
         module = "test_compute"
     env["INTEGRATED"] = "1" if args.integrated else "0"
     env["BRIDGE_PHY"] = args.phy
+    env["BAD_RESULT"] = "1" if args.bad_result else "0"
     r.test(hdl_toplevel=top, hdl_toplevel_lang="verilog", test_module=module, build_dir=b,
            test_dir=work, extra_env=env, plusargs=plus, seed=seed, results_xml=str(xml), log_file=str(log))
     marker = (f"MESH_STARTUP seed={seed} controllers=2 replies=4 PASS" if args.mesh_startup else
               f"DISTRIBUTED model={args.model} seed={seed} waves={waves} channels=64 steps=2 layers=3 PASS")
     if args.compute_only:
-        marker = f"COMPUTE model={args.model} seed={seed} waves={waves} PASS"
+        check = "BAD_RESULT_REJECTED" if args.bad_result else "COMPUTE"
+        marker = f"{check} model={args.model} seed={seed} waves={waves} PASS"
     if args.integrated and not args.mesh_startup:
         marker = f"INTEGRATED model={args.model} seed={seed} waves={waves} channels=64 steps=2 layers=3 PASS"
     if get_results(xml) != (1, 0) or marker not in log.read_text():

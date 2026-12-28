@@ -33,6 +33,16 @@ This is functional verification of reduced RTL configurations. The package uses 
 
 The compute-only test omits the CPUs, expert engines, DMA and flash. It uses software expert outputs and checks both clocked arithmetic slices and the wide bridge against the same miniature tables.
 
+### Remote result fault injection
+
+```sh
+for model in demo_a demo_b; do
+  python3 tb/soc/distributed/run.py --compute-only --bad-result --seed 2 --model "$model"
+done
+```
+
+The short negative test flips the sign bit of the first FP8 lane in one normalization result after it arrives over the wide bridge from die 1. The checker must find exactly that bit at the write from the affected step, record and node. It fails on a missed fault, a different mismatch, a timeout or an incomplete transfer. The negative runs write separate `bad_result_*` logs and require a `BAD_RESULT_REJECTED` marker. This injection checks how the workload uses the received data. The bridge test below checks link error recovery independently.
+
 ## Compute bridge
 
 ```sh
