@@ -499,7 +499,18 @@ def plant(rnd, text, ways=("gate", "gate", "constant", "open", "nets", "clock", 
     known = {m[2].lstrip("\\"): m for m in cells if m[1].startswith("ICG")}; copied = [m for n, m in known.items() if (o := original(n, lambda g: g != n and g in known)) in known and o != n]; rising = [m for m in flops if m[1].startswith("DFFHQ")]
     pin = lambda m, name: re.search(rf"\.{name}\s*\(\s*([^()]*?)\s*\)", m[3]); enables = sorted({pin(m, "ENA")[1] for m in known.values() if pin(m, "ENA")}); swap = lambda m, p, new: text[:m.start(3) + p.start(1)] + new + " " + text[m.start(3) + p.end(1):]
     pins = [(m, p) for m in rnd.sample(gates, min(200, len(gates))) for p in PIN.finditer(m[3]) if p[1] not in ("Y", "CON", "SN", "H", "L")]; able = dict(gate=any(kind(m) in twins for m in gates), constant=pins, open=pins, nets=len({p[2] for m, p in pins}) > 1, clock=len(clocks) > 1, edge=rising, copy=copied and len(enables) > 1, driver=gates)
-    what = rnd.choice([w for w in ways if able[w]])
+    choices = [w for w in ways if able[w]]
+    if not choices and not gates:
+        # A hierarchy made entirely of hard macros has no gate to mutate.
+        # A direct connection to a scalar primary input is a known load.
+        # Keep output pins, supply nets and vector expressions intact.
+        inputs = set(re.findall(r"^\s*input\s+(?:wire\s+)?([a-zA-Z_]\w*)\s*;", text, re.M))
+        pins = [(m, p) for m in cells for p in PIN.finditer(m[3]) if p[2] in inputs and p[2].upper() not in {"VDD", "VSS", "VCC", "GND"}]
+        able.update(constant=pins, open=pins, nets=len({p[2] for m, p in pins}) > 1)
+        choices = [w for w in ways if able[w]]
+    if not choices:
+        raise ValueError("No eligible pin or cell for the requested netlist fault")
+    what = rnd.choice(choices)
     if what == "gate":
         m = rnd.choice([m for m in gates if kind(m) in twins]); k = kind(m); new = f"{twins[k]}x1_ASAP7_75t_R"
         if new[:-12] not in KINDS: new = next(n for n in KINDS_FULL if n.startswith(twins[k] + "x") and n.endswith("_R"))

@@ -340,6 +340,23 @@ def save(name, text): open(f"{W}/{name}", "w").write(text); return f"{W}/{name}"
 
 
 title("11. flow/lec.py on netlists of the kit: another kind of register or memory, pins that hang on nothing, nets with two drivers")
+macro_only = """module t(clk, en, addr, q);
+  input clk;
+  input en;
+  input [1:0] addr;
+  output q;
+  ram2p_4x1 mem (.CLK(clk), .WE(en), .A(addr), .Q(q));
+endmodule
+"""
+macros = save("macro_only.v", macro_only)
+tested = run(L, macros, macros, faults=2)
+check("direct macro wiring is equivalent before injection", tested["equal"], True)
+check("both injected faults in the direct macro wiring are detected", [f["found"] for f in tested["faults"]], [True, True])
+for kind in ("constant", "open", "nets"):
+    _, _, changed = L.plant(random.Random(1), macro_only, (kind,))
+    check(f"macro-only {kind} changes a scalar load and preserves address and output pins",
+          changed != macro_only and ".A(addr), .Q(q)" in changed, True)
+
 HEAD = "module t(clk, en, a, b, y, z, w);\n input clk; wire clk; input en; wire en; input a; wire a; input b; wire b; output y; wire y; output z; wire z; output w; wire w; wire n; wire g; wire d; wire loose;\n"
 
 

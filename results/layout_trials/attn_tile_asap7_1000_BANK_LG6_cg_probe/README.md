@@ -15,3 +15,8 @@ The tile defines nine 1:1 generated clocks on the trunk and sixteen on the loade
 Use the five macro inputs listed in trial.json, the updated gds/views/attn_trunk Liberty files, the RTL and the 1,000 ps flow. The outline's attn_group_typ.lib is the trial TT model. Use BANK_LG 6 with the RTL defaults ROWS=128 and NR=64. Run through finish and abstract, then run the connect and sides checks. For the timing diagnostic load the extracted 6_final.spef and the five TT models. Use flow/signoff.tcl and check_setup -no_clock -generated_clocks -verbose. Check the 25 create_generated_clock entries after writing constraints back out. The GDS was routed before the timing correction, then reanalysed with the corrected models and constraints.
 
 Repeat placement, routing and all sign-off checks with the final group before publishing any tile view.
+
+
+## Equivalence of the wiring
+
+The tile instantiates 34 macros and has no ordinary logic gate on which to inject an error. The original fault generator stopped before running its negative controls. With the new scalar-input fallback, both [RTL versus synthesis](rtl.json) and [synthesis versus routed netlist](lec.json) proved all 38,122 functions. Each comparison detected a stuck-low x_bank and a disconnected blk_valid at u_head. The checks use the same 16 group outlines and treat macro contents as black boxes. Repeat both proofs with the actual group.
