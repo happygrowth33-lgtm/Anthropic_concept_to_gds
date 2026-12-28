@@ -1,0 +1,39 @@
+from pathlib import Path
+import json
+def render(here,raw,p):
+ head,tail=raw.split('id="data">')
+ tail=tail[tail.index('</script>'):]
+ h=head+'id="data">___DATA___'+tail
+ def sub(a,b):
+  nonlocal h
+  assert a in h,a
+  h=h.replace(a,b,1)
+ sub('const names={',"const names={MAP:'매핑',TOPIC:'검토 주제',")
+ sub('const label={',"const label={topic:'검토 제안',")
+ sub('brief={',"brief={TOPIC:'추가 검토 주제 · 승인 전',")
+ sub("let tab='HBF',cur='need/channels'","let tab='MAP',cur=''")
+ sub("k==='UC'?fmt","k==='MAP'?fmt(candidates.length):k==='UC'?fmt")
+ sub("if(tab==='UC'){idom",'''if(tab==='MAP'){mapView();return}
+ if(tab==='UC'){idom''')
+ sub("if(tab==='HBF')top=",'''if(tab==='TOPIC')top=note('기존 분류로 구분하기 어려운 공통 조건과 세부 구현을 검토 주제로 묶었습니다. 주제에 연결한 파일은 검토 자료입니다.')
+ if(tab==='HBF')top=''')
+ sub('related=candidates.filter(r=>r.parent===cur)','related=candidates.filter(r=>targetList(r).includes(cur))')
+ sub(" if(k==='HBF'){",''' if(k==='TOPIC'){
+   let direct=c.test.filter(t=>G['test/'+t]);
+   checks=(cur==='compute/group'?modelChecks():'')+fileList('시험 및 점검 파일',c.test)+fileList('관련 결과',c.results)+
+    (direct.length?'<p class="sp sub">기존 시험명과 정확히 일치한 기록입니다. 시험의 적용 범위를 확인하세요.</p>'+list(direct.map(t=>paneltest('test/'+t))):'');
+   if(!checks)checks='<p class="sub">해당 주제에 연결된 검증 기록이 없습니다.</p>'
+ }
+ if(k==='HBF'){''')
+ sub(next(line for line in h.splitlines() if line.startswith(" if(related.length)head+=")),''' if(related.length)head+='<div class="tags sp">'+btn('연결 후보 '+related.length+'건', 'id="atarget"','btn')+btn('매핑 목록으로', 'id="aresume"','link')+'</div>';\n''')
+ sub("body\n}\nfunction inventory",'''body
+ if($('atarget'))$('atarget').onclick=()=>go('MAP','',{parent:cur});
+ if($('aresume'))$('aresume').onclick=()=>go('MAP','',{part:'resume'});
+}
+function inventory''')
+ sub("btn('미연결',\u0060onclick=\"go('INV','',{parent:'none'})\"\u0060","btn('신규 연결 374건',\u0060onclick=\"go('MAP','',{pick:'added'})\"\u0060")
+ sub("let initial='';",(here/'map.js').read_text()+"\nlet initial='';")
+ sub('if(Object.hasOwn(C,initial))','if(index2.has(initial))go("MAP","",{q:initial});else if(Object.hasOwn(C,initial))')
+ sub('</style>','''.mapTable{table-layout:fixed}.mapTable th:first-child{width:21%}.mapTable th:nth-child(2){width:37%}.mapTable td{padding:14px 10px;overflow-wrap:anywhere}.mapTable .tag{white-space:normal;text-align:left;overflow-wrap:anywhere}.mapTable .tiny{margin:5px 0}.mapTable details{font-size:12px}.mapPanel input{min-width:165px}.mapPanel .mono{overflow-wrap:anywhere}.mapPanel pre{white-space:pre-wrap;overflow-wrap:anywhere}.mapPanel #msearch{border:1px solid var(--line);border-radius:6px;padding:8px 11px}.mapPanel .pill{white-space:normal}nav button{padding-inline:10px}@media(max-width:850px){.mapTable td:first-child,.mapTable td:nth-child(2){max-width:100%;min-width:0}.mapTable td{padding:5px}.mapPanel #mpage{flex-wrap:nowrap}} </style>''')
+ sub('___DATA___',json.dumps(p,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c'))
+ return h

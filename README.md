@@ -104,6 +104,7 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | Folder | Content |
 |---|---|
 | `ontology/` | Objects and links that lead from sources to decisions, requirements, components, verification and metrics. Open `index.html` in a browser for a visual version |
+| [`ontology/mapping/`](ontology/mapping/) | Review 2,137 SoC specification candidates at `c7a3497`. Download the [dashboard](ontology/mapping/index.html) and open it locally, or use the [mapping](ontology/mapping/mapping.csv), [SQLite database](ontology/mapping/trace.sqlite) and [workbook](ontology/mapping/SoC-mapping.xlsx). Links to tests do not establish acceptance. |
 | `HANDOVER.md`, `docs/handover/` | Guide for whoever continues; one note per area by the engineer who did it |
 | `REVIEW.md`, `reviews/` | Guide for reviewers; reviews |
 | `rtl/` | NPU: flash reader, ring in HBM, FP4 and INT tiles; `engine/` expert engine, `npu/` flash end of the compute die, `attn/` FP8 matrix and attention tile, `vec/` SwiGLU, norm, block choice, routing, `hbm/` HBM4 controller |

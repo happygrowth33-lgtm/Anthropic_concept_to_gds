@@ -1,0 +1,57 @@
+# key|Korean title|implementation or analysis files|test or check|related results
+physical/vmon|전원 감시 핀과 전압 판정|||
+physical/strap|스트랩 핀 배선과 부팅 설정|||
+physical/esd|범프 정전기 내성 및 보호 소자|||
+physical/ucie_supply|UCIe 전원·접지와 PLL 공급 조건|||
+physical/hbf_supply|제품별 베이스 및 NAND 다이 전압|||
+physical/refclk|기준 클록과 지터 허용 범위|||
+physical/lifetime|NAND 내구성과 수명 한계|||
+physical/retention|전원·온도별 데이터 보존 시간|||
+arch/alternatives|검토한 설계 대안과 미채택 근거|||
+arch/planes|플레인 수에 따른 처리량과 용량|rtl/hbf/hbf_pkg.sv rtl/hbf/hbf_route.sv|tb/hbf/test_hbf_latency.py|results/hbf_read_bandwidth.json
+contract/channel|채널 경계와 포트 계약|rtl/hbf/hbf_channel.sv rtl/hbf/hbf_pkg.sv|tb/hbf_top/test_hbf_widths.py|results/hbf_top_tests.json
+contract/atomic_map|블록 매핑 갱신과 동시 접근|rtl/hbf/hbf_blk_look.sv rtl/hbf/hbf_blk.sv|tb/hbf_blk/test_hbf_blk.py|results/hbf_blk_tests.json
+contract/cdc|클록 도메인 교차와 신호 동기화|rtl/hbf/hbf_sync.sv rtl/hbf/hbf_sync_rst.sv|tb/hbf_die/cdc.py|results/hbf_die_cdc.json
+contract/completion|수락한 명령의 완료·중복 방지|rtl/hbf/hbf_route_ord.sv rtl/hbf/hbf_wr_ans.sv|tb/hbf_top/test_hbf_top.py::read_codes tb/hbf_top/test_hbf_top.py::write_codes|results/hbf_top_tests.json
+contract/interleave|논리 주소와 채널·플레인 배치|rtl/hbf/hbf_route.sv rtl/hbf/hbf_rd_xbar.sv|tb/hbf/test_hbf_read.py::page_over_all_ports tb/soc/die/test_package_io.py|results/hbf_read_tests.json
+contract/read_cache|플레인별 캐시와 페이지 교체|rtl/hbf/hbf_rd_plane.sv rtl/hbf/hbf_rd_fill.sv rtl/hbf/hbf_rd_dir.sv|tb/hbf/test_hbf_read.py::cache_rules|results/hbf_read_tests.json
+contract/record_format|실행 레코드 형식 및 비트 배치|rtl/soc/soc_rec_pkg.sv studies/soc_arch/records.py|tools/soc/check_table.py|
+contract/recovery|오류 복구 중 접근 제한과 상태 보고|rtl/hbf/hbf_blk.sv rtl/hbf/hbf_mgt.sv rtl/hbf/hbf_wr_ans.sv|tb/hbf_top/test_hbf_top.py::read_codes tb/hbf_top/test_hbf_top.py::write_codes|results/hbf_top_tests.json
+contract/scramble|스크램블 처리와 ECC 순서|rtl/hbf/hbf_scr.sv rtl/hbf/hbf_ecc_dec.sv rtl/hbf/hbf_wr_core.sv|tb/hbf_wr/scr_check.py tb/hbf_top/test_hbf_top.py|results/hbf_wr_scr.json
+contract/axi|AXI 채널별 포트 방향·폭·선택 필드|rtl/link/hbf_link_core.sv rtl/link/hbf_link_host.sv rtl/link/hbf_link_dev.sv rtl/hbf/hbf_pkg.sv|tb/hbf_top/test_hbf_widths.py tb/link/test_link.py|
+dv/config|시험 형상·파라미터 조합||tb/hbf_top/test_hbf_widths.py tb/hbf_blk/test_hbf_size.py|
+dv/equivalence|RTL과 합성·배치 표현의 등가성||flow/lec.py flow/test_lec.py|
+dv/integration|채널·다이·패키지 통합 시험||tb/hbf_die/test_die_whole.py tb/hbf_die/test_package.py tb/soc/distributed/test_distributed.py|results/hbf_die_tests.json results/soc_integrated.json
+dv/mutation|결함 주입과 검출 민감도||tb/mutate.py tb/hbf_die/mutate.py tb/hbf_top/mutate.py|results/hbf_top_bugs.json
+dv/perf|성능 측정 조건과 병목 분리||tb/test_bandwidth.py tb/hbf_top/test_hbf_rate.py|results/hbf_top_rate.json
+dv/protocol|프로토콜 검사와 규격 대조||tb/hbf_boot/protocol.py|results/hbf_boot_protocol.json
+dv/stress|임의 트래픽·정지·장시간 부하||tb/hbf/test_hbf_read.py tb/link/test_link.py::random_stalls tb/npu/test_flash_long.py|
+dv/synthesis|합성 및 정적 타이밍 점검||flow/synth_sta.sh tb/hbf_die/synth.py|results/hbf_die_synth.json
+layout/hierarchy|계층별 배치와 외부 핀 분배|rtl/hbf/hbf_die_pins.sv rtl/hbf/hbf_base_die.sv flow/pin_sides.py|flow/lay.py|results/layout.json
+layout/io_budget|핀·배선 면적 및 경로 예산|flow/pin_sides.py flow/pin_gaps.py|flow/ppa.py|results/ppa.json
+layout/memory|메모리 매크로 경계와 구현 조건|flow/ram_macro.py rtl/hbf/hbf_blk_ram.sv|tb/hbf_top/rams.py|results/hbf_top_rams.json
+layout/pipeline|장거리 배선과 파이프라인 단계|flow/constraint.sdc|flow/signoff.tcl|
+layout/signoff|물리 연결·DRC·타이밍 점검||flow/connect.py flow/drc.sh flow/signoff.tcl flow/judge.py|results/layout.json
+ops/access|환경 접근과 권한 범위|||
+ops/baseline|기준 버전·개발 순서와 의존성|||
+ops/change|수정 범위와 변경 관리|||
+ops/evidence|결과 보존 및 보고 절차|||
+ops/independent|독립 검토와 검증 책임|||
+ops/ownership|설계 소유권과 작업 분담|||
+ops/resources|자원 사용과 실행 제한|||
+ops/source|참조 문서와 적용 범위|||
+ucie/format|Format 6 플릿 배치와 CRC|rtl/ucie/ucie_adapter_pkg.sv rtl/ucie/ucie_adapter_tx.sv rtl/ucie/ucie_adapter_rx.sv|tb/ucie/adapter/test_ucie_adapter.py::crc_strength tb/ucie/adapter/test_ucie_adapter.py::every_bit|results/ucie_adapter_tests.json
+ucie/replay|시퀀스·ACK·재전송 버퍼|rtl/ucie/ucie_adapter_tx.sv rtl/ucie/ucie_adapter_rx.sv|tb/ucie/adapter/test_ucie_adapter.py::lost_flits tb/ucie/adapter/test_ucie_adapter.py::doubled_flits tb/ucie/adapter/test_ucie_adapter.py::false_numbers|results/ucie_adapter_tests.json
+ucie/lsm|링크 기동과 재훈련 상태 전이|rtl/ucie/ucie_adapter_lsm.sv rtl/ucie/ucie_adapter_sb.sv|tb/ucie/adapter/test_ucie_adapter.py::bring_up tb/ucie/adapter/test_ucie_adapter.py::late_answer tb/ucie/adapter/test_ucie_adapter.py::old_answer|results/ucie_adapter_tests.json
+ucie/logphy|논리 PHY·레인 정렬과 훈련|rtl/ucie/ucie_logphy.sv rtl/ucie/ucie_logphy_align.sv rtl/ucie/ucie_logphy_ltsm.sv|tb/ucie/phy/test_ucie_train.py::random_lanes tb/ucie/phy/test_ucie_data.py|results/ucie_adapter_phy.json
+ucie/interfaces|FDI·RDI 데이터와 정지 제어|rtl/link/hbf_link_core.sv rtl/ucie/ucie_adapter.sv rtl/ucie/ucie_logphy.sv|tb/ucie/adapter/test_package_link.py tb/ucie/adapter/test_ucie_phy.py|results/ucie_adapter_phy.json
+compute/mesh|메시 헤더·라우팅·크레딧|rtl/soc/mesh_pkg.sv rtl/soc/mesh_router.sv rtl/soc/mesh_node.sv|tb/soc/distributed/test_mesh_startup.py|
+compute/memory|메모리 노드·포트와 HBM 변환|rtl/soc/mem_node.sv rtl/soc/mem_end.sv rtl/soc/mem_conv.sv|tb/soc/die/test_package_io.py|
+compute/group|그룹 읽기와 그룹 번호 재사용|rtl/soc/mem_node.sv rtl/soc/mem_pkg.sv|tools/soc/check_table.py tb/soc/ref/test_tags.py|
+compute/dma|HBM·플래시 간 복사와 채널 DMA|rtl/soc/chan_dma.sv rtl/soc/chan_dma_rd.sv rtl/soc/chan_dma_wr.sv|tb/soc/dma/test_dma.py tb/soc/ctl/test_dma_regs.py|
+compute/control|제어 CPU·레지스터·부팅|rtl/soc/ctl_core.sv rtl/soc/ctl_tile.sv rtl/soc/pkt_if.sv|tb/soc/ctl/test_boot.py tb/soc/ctl/test_firmware.py|
+compute/attention|어텐션 타일과 데이터 경로|rtl/attn/attn_tile.sv|tb/attn/test_attn.py tb/attn/test_attn_perf.py|results/attn_accuracy.json results/attn_performance.json
+compute/vector|벡터 명령과 인덱스 선택|rtl/soc/vec_core.sv rtl/soc/vec_tile.sv|tb/vec/test_topk.py tb/vec/test_swiglu.py|results/vec_tests.json
+compute/expert|전문가 엔진·어댑터·채널 메모리|rtl/engine/expert_engine.sv rtl/soc/eng_adapter.sv rtl/soc/chan_mem.sv|tb/engine/test_engine.py tb/engine/test_dispatch.py|results/engine_speed.json
+compute/bridge|계산 다이 간 전송|rtl/soc/bridge.sv rtl/soc/bridge_memory.sv rtl/soc/bridge_small.sv|tb/soc/distributed/test_peer.sh tb/soc/distributed/test_distributed.py|results/soc_integrated.json
+compute/ring|HBM 링과 가중치 스테이징|rtl/soc/ring_link.sv rtl/hbm/hbm_ctrl.sv rtl/weight_stage.sv|tb/test_stage.py|results/hbm_m4.json

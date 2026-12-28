@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SoC 설계 추적 · HBF / NPU / UCIe</title>
+<style>
+:root{--ink:#182b42;--mute:#566b81;--line:#dce4e9;--teal:#006d66;--bg:#f2f5f7;--dark:#0f2539}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.62 Inter,"Pretendard","Noto Sans CJK KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}header{background:var(--dark);color:#fff}.wrap{width:min(1460px,95%);margin:auto}
+header .wrap,.line,.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header .wrap{min-height:64px}.brand{font:650 17px/1.4 Arial;letter-spacing:.4px}.logo{background:#65dec9;color:#0f3441;text-align:center;border-radius:6px;padding:2px 7px;font:bold 18px/1.4 monospace}.grow{flex:1}.tiny,.sub{font-size:12px;color:var(--mute)}.sub{font-size:13px}header .sub,header a{color:#c1d9e6}.mono,code,pre{font:12px/1.6 'SFMono-Regular',Consolas,monospace;word-break:break-word}pre{padding:12px;background:#10263b;color:#d8ecf8;white-space:pre-wrap;border-radius:6px;overflow:auto;max-height:410px}button,input,select{font:inherit;color:inherit;min-width:0}button,select{cursor:pointer}button{border:0;background:none;padding:0;text-align:left}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #05a691;outline-offset:1px}
+a,button.link{color:#006894;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#b6d3e0}a:hover,button.link:hover{color:var(--teal);text-decoration-color:currentColor}header a{color:#bbdbf0}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:-.7px}h2{font-size:21px;letter-spacing:-.4px}h3{font-size:16px}p+p{margin-top:6px}.top{padding:20px 0 14px}.white,.panel,.panel2,.metrics{border:1px solid var(--line);border-radius:12px;background:#fff}.panel,.panel2{padding:21px;min-width:0}.panel2{padding:14px}
+nav{display:flex;gap:3px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #cddae3;margin-bottom:15px}nav button{padding:11px 15px;border-bottom:3px solid transparent;font-weight:600;white-space:nowrap;color:var(--mute)}nav button.sel{border-color:var(--teal);color:var(--teal)}nav button:hover{background:#e7eef1}nav small{font-size:11px;opacity:.82;margin-left:5px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:15px 0;margin-bottom:12px}.met{padding:0 19px;border-left:1px solid #e2e9ef;display:flex;flex-direction:column;justify-content:space-between}.met:first-child{border:0}.big{font-size:28px;font-weight:700;letter-spacing:-.8px;line-height:1.35;margin:3px 0}.big b{color:var(--teal)}.mini{font-size:11px;font-weight:600;color:#41647c;letter-spacing:.7px}.workspace{display:grid;grid-template-columns:minmax(295px,31%) minmax(0,1fr);gap:14px;align-items:start}
+.side{position:sticky;top:12px;overflow:hidden}.scroll{max-height:max(49vh,420px);overflow-y:auto;overscroll-behavior:auto}.controls{padding:14px;border-bottom:1px solid var(--line);display:grid;gap:8px}.controls input,.controls select,input,select{border:1px solid #cddae3;border-radius:7px;padding:8px 10px;background:white;max-width:100%}input[type=search]{width:100%}.entry{display:block;width:100%;padding:13px 14px;border-bottom:1px solid #e4ebef;border-left:3px solid transparent}.entry:is(.selected,:hover){background:#ecf7f6}.entry.selected{border-left:3px solid var(--teal)}.entry strong{display:block;font-size:14px;line-height:1.5;margin:4px 0}.entry .line{gap:5px}
+.pill{display:inline-block;border-radius:5px;padding:3px 8px;font-size:11.5px;line-height:1.5;background:#eaf0f6;color:#435b73;font-weight:600;white-space:nowrap;vertical-align:middle}.ok{background:#dff4ec;color:#006752}.warn{background:#fff0d3;color:#925406}.fail{background:#ffeaeb;color:#a52d3e}.blue{background:#e9f1ff;color:#285695}.muted{background:#f0f2f4;color:#596775}
+.note{padding:12px 14px;border-radius:7px;background:#edf5f8;border-left:3px solid #6296af;font-size:13px;margin:12px 0}.note b{display:block;margin-bottom:2px}.note.att{background:#ffF6e4;border-color:#d7a03a}.note.positive{background:#edf9f6;border-color:#269282}.sh{padding-bottom:16px}.sect{border-top:1px solid var(--line);padding:17px 0}.sect:last-child{padding-bottom:0}.sect h3{margin-bottom:10px}.sect h3 span{font-size:12px;color:var(--teal);margin-right:9px}.sect p{font-size:13.5px}.path{border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin-top:6px}.path p{margin-top:5px;color:var(--mute);font-size:13px}.row{padding:9px 0;border-bottom:1px solid #e7edf0}.row:last-child{border:0}.btn,.action,.tag{display:inline-block;font-size:13px;font-weight:600;border:1px solid #d1dfe4;border-radius:6px;background:#fff;padding:7px 12px}.action{background:#006962;color:white;border-color:#006962}.btn:hover,.tag:hover{border-color:#11877c;background:#eef8f6}.action:hover{background:#004b4a}.tags{display:flex;gap:6px;flex-wrap:wrap}.tag{font-size:12px;padding:5px 8px;color:#2d586d}.tag.on{background:#d9efeb;border-color:#3b8981;color:#005e58}.sp{margin-top:12px}.sep{margin:18px 0;border-top:1px solid var(--line)}details{font-size:13px}details>summary{cursor:pointer;padding:8px 1px;font-weight:550}details>summary:hover{color:var(--teal)}.nested{margin:6px 0;padding:4px 12px;background:#f7f9fb;border-radius:7px}.nest{padding:0 9px 10px}.sectiontitle{font-size:12px;letter-spacing:.8px;color:#006961;font-weight:bold;margin-bottom:6px}.rowtitle{font-size:14px;margin-bottom:4px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}.strip{display:flex;border-radius:5px;overflow:hidden;background:#dbe4e8;height:8px;margin:6px 0 8px}.strip span{display:block;background:#228675}.legend{display:flex;gap:8px;flex-wrap:wrap}
+.tbl{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}td,th{padding:9px 10px;border-bottom:1px solid #e1e8ec;vertical-align:top}th{font-weight:600;font-size:12px;background:#f2f6f8;color:#405b70;white-space:nowrap}tr:last-child td{border:0}.review td:nth-child(2){max-width:470px;min-width:200px}.review td:first-child{max-width:195px}.empty{padding:22px 12px;color:var(--mute)}footer{font-size:12px;color:var(--mute);padding:20px 0 32px}.callout{padding:14px 18px;display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin-bottom:14px}.callout .grow{min-width:215px}.click{cursor:pointer}.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.filters input{flex:1 1 235px}.dname{min-width:180px}
+@media(max-width:850px){.workspace,.pair{grid-template-columns:1fr}.side{position:static}.scroll{max-height:275px}.metrics{grid-template-columns:1fr 1fr;row-gap:16px}.met:nth-child(odd){border:0}.met{padding:0 12px}.panel{padding:15px}.big{font-size:24px}h1{font-size:21px}nav button{font-size:13px;padding:9px 7px}.brand{font-size:15px}.wide{display:none}header .wrap{gap:7px}.top{padding-top:14px}.review td,.review th{display:block;width:auto;max-width:none!important}.review th{display:none}.review td{border:0;padding:5px}.review tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}.filters select{max-width:100%}.line{gap:8px}.path .mono{word-break:break-all}.tbl{max-width:100%}}
+</style></head>
+<body><header><div class="wrap"><div class="logo">▤</div><div class="brand">SoC &nbsp;/&nbsp; 설계 추적</div><div class="grow"></div><span class="sub wide">GitHub 기반 읽기 전용 사본</span><a id="commit" class="mono" target="_blank" rel="noopener"></a></div></header>
+<main class="wrap"><div class="top"><h1>사양에서 검증 근거까지</h1><div class="grow"></div><span class="pill muted">최종 승인 미연동</span><button class="btn" onclick="go('OPS')">변경 검토 사례 ↗</button></div>
+<nav id="nav"></nav><div id="app"></div>
+<footer>사내 시스템과 동기화되지 않는 조회용 스냅샷입니다. 파일 링크는 해당 커밋으로 고정했습니다. 비공개 저장소는 GitHub 접근 권한이 필요합니다. 근거의 상태가 제품 승인이나 출하 가능 여부를 뜻하지 않습니다.</footer></main>
+<script type="application/json" id="data">___DATA___</script>
+<script>
+'use strict';
+const D=JSON.parse(document.querySelector('#data').textContent), C=D.cards, G=D.objects, Q=D.inv, R=Q.rows, RUN=D.rerun, V=Object.values(C), $=x=>document.getElementById(x), all=r=>r.flag==='candidate', candidates=R.filter(all);
+const fmt=x=>Number(x).toLocaleString('en-US'),e=v=>String(v??'').replace(/[&<>"']/g,q=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[q])),str=x=>typeof x==='object'?JSON.stringify(x):String(x??''),mono=x=>'<span class="mono">'+e(x)+'</span>',uniq=xs=>[...new Set(xs)],count=(xs,k)=>xs.reduce((s,x)=>{let a=x[k];s[a]=(s[a]||0)+1;return s},{}),list=xs=>xs.filter(Boolean).join(''),json=x=>'<pre>'+e(JSON.stringify(x,null,2))+'</pre>',src=(u,t)=>'<a target="_blank" rel="noopener noreferrer" href="'+e(u)+'">'+e(t)+'</a>',GIT=D.repo+'/blob/'+D.sha+'/';
+$('commit').textContent='main @ '+D.sha.slice(0,7);$('commit').href=D.repo+'/commit/'+D.sha;
+const names={HBF:'HBF 사양',NPU:'NPU 설계서',UC:'UCIe 후보',INV:'후보 검토 대장',RULE:'점검 규칙',GOAL:'시스템 목표',PKG:'패키지 시험',OPS:'변경과 재시험',ALL:'전체 검색'};
+const label={tested:'기존 문장 충족',older:'재검증 필요',open:'미충족 항목',out:'범위 제외',part:'일부 구현',failed:'결함 판정',ok:'일치',weak:'시험 약함','no test':'시험 없음','no result':'결과 없음','not run':'미실행',missing:'누락',differs:'불일치',mini:'축소 시험',baseline:'기준값',block:'블록 자료',model:'모델 계산',gap:'결과 미연결',pass:'실행 통과',conditional:'조건부',missed:'목표 미달',calculated:'계산값',reached:'도달',short:'미달',waiting:'대기','not stated':'미지정',today:'입력 일치',unknown:'불명'};
+const mode={explicit:'의무 표현·하위 조건',constraint:'제약 표현',behavior:'동작 후보',parameter:'수치·필드',table:'표 데이터 행',matrix:'설계 표 행',conditional:'선택·조건부 표현',recommended:'권고',decomposed:'R1~R23 분해안',block_spec:'블록 요구사항',unconfirmed:'[mem] 원문 대조 필요',header:'표제',continuation:'표 이어짐',reference:'참고·설명',fragment:'단편',change:'변경·정정 문구',verification:'시험 지시'};
+const flag={candidate:'검토 후보',change:'변경·정정안',verification:'시험 지시',duplicate:'문구 중복',exclude:'참고·재검토'};
+const badges=(x,txt)=>'<span class="pill '+(['ok','pass','reached','tested','today'].includes(x)?'ok':['older','weak','open','gap','no result','no test','not run'].includes(x)?'warn':['failed','differs','missing','missed','short'].includes(x)?'fail':['mini','block','model','baseline','conditional'].includes(x)?'blue':'muted')+'">'+e(txt||label[x]||x)+'</span>';
+const note=(text,kind='')=>'<div class="note '+kind+'">'+text+'</div>',section=(num,title,text)=>'<div class="sect"><h3><span>'+num+'</span>'+title+'</h3>'+text+'</div>',detail=(title,text,open=false)=>'<details class="nested" '+(open?'open':'')+'><summary>'+title+'</summary><div class="nest">'+text+'</div></details>',dat=(h,rows,cl='')=>'<div class="tbl"><table class="'+cl+'"><thead><tr>'+h.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const met=(s,b,m)=>'<div class="met"><div class="sub">'+s+'</div><div class="big">'+b+'</div><div class="tiny">'+m+'</div></div>',metrics=(...x)=>'<div class="metrics">'+x.join('')+'</div>';
+function file(raw,t){
+ if(!raw)return '';let [f]=raw.split(/:\d+|::|#/),ref=raw.match(/:(\d+)/),info=D.files[f],a=t||raw;
+ if(info&& !info.exists)return '<span class="mono">'+e(a)+'</span> '+badges('missing','경로 확인 필요');
+ return src(GIT+f+(ref?'#L'+ref[1]:(info?.line?'#L'+info.line:'')),a);
+}
+const tag=(id,txt)=>C[id]?'<button class="tag" data-id="'+e(id)+'">'+e(txt||((id.startsWith('npu/')?id.slice(4)+' · ':'')+C[id].name))+'</button>':'',tags=ids=>'<div class="tags">'+uniq(ids).map(id=>tag(id)).join('')+'</div>',hits=(s,q)=>q.toLowerCase().trim().split(/\s+/).every(x=>s.toLowerCase().includes(x));
+const keytext={},F={},B={};for(let x of D.edges){(F[x.from+' '+x.link]??=[]).push(x.to);(B[x.to+' '+x.link]??=[]).push(x.from)}
+const out=(i,l)=>F[i+' '+l]||[],back=(i,l)=>B[i+' '+l]||[],brief={HBF:'OCP HBF v0.7.0 · 저장소가 분류한 기능 묶음',NPU:'docs/design/soc.md §2 · 내부 설계 목표',RULE:'세 규칙 파일의 값·위치·결과 비교',GOAL:'온톨로지의 최상위 목표 · 비교 지표 분리',PKG:'저장된 축소 실행 · 전체 칩 승인과 별도',ALL:'설계 파일·시험명·결과 파일에서 요구사항 역추적'};
+for(let c of V)keytext[c.id]=[c.id,c.name,c.ref,c.text,c.src,c.how,c.gap,c.impl,c.results,c.test,c.doc,c.faults,c.kind,c.part,(c.clauses||[]).map(i=>[i,G[i].text,G[i].missing_test,G[i].checks]),(c.metrics||[]).map(i=>[i,G[i].name]),c.kind==='RULE'?JSON.stringify(G[c.id].places):''].join(' ').toLowerCase();
+let tab='HBF',cur='need/channels',qq='',pick='',part='',chg=false,ipage=0,iflag='candidate',idom='',itype='',iparent='',isrc='';
+const btn=(text,attrs,style='btn')=>'<button class="'+style+'" '+attrs+'>'+text+'</button>';
+const select=(id,vals,val,alias,title)=>'<select id="'+id+'" aria-label="'+title+'"><option value="">'+title+'</option>'+vals.map(k=>'<option value="'+e(k)+'" '+(k===val?'selected':'')+'>'+e(alias[k]||k)+'</option>').join('')+'</select>';
+function go(s,id='',options={}){
+ tab=s;cur=id;qq=options.q||'';pick=options.pick||'';part=options.part||'';chg=!!options.chg;ipage=0;idom=options.domain||'';iflag=options.flag||'candidate';itype=options.mode||'';iparent=options.parent||'';isrc='';
+ render();window.scrollTo(0,0)
+}
+function show(id){if(C[id])go(C[id].kind,id)}
+function bookmark(k){try{history.replaceState(null,'','#'+encodeURIComponent(k))}catch{}}
+document.addEventListener('click',evt=>{let a=evt.target.closest('[data-id],[data-lookup],[data-inv]');if(!a)return;if(a.dataset.id)show(a.dataset.id);if(a.dataset.lookup)go('ALL','',{q:a.dataset.lookup});if(a.dataset.inv)go('INV','',{parent:a.dataset.inv})})
+function render(){
+ $('nav').innerHTML=Object.entries(names).map(([k,v])=>btn(v+'<small>'+(k==='UC'?fmt(Q.stats.candidate.UCIe):k==='INV'?fmt(candidates.length):['OPS','ALL'].includes(k)?'':V.filter(c=>c.kind===k).length)+'</small>',"onclick=\"go('"+k+"')\"",tab===k?'sel':'')).join('');
+ if(tab==='UC'){idom='UCIe';inventory();return}if(tab==='INV'){inventory();return}if(tab==='OPS'){ops();return}
+ let xs=V.filter(x=>tab==='ALL'||x.kind===tab),a=count(xs,'state'),top='';
+ if(tab==='HBF')top=metrics(met('기능 묶음','50','사양 문장 326개 연결'),met('문장 충족 묶음','14 → <b>4</b>','저장본 → 현재 입력으로 재계산'),met('근거가 유효한 문장','173 <small class="sub">/ 326</small>','이전 결과 109개 · 나머지 44개'),met('로컬 재시험 후','<b>8</b> <small class="sub">/ 50</small>','쓰기 46건 통과 · 별도 결과'))+
+ '<div class="callout white"><div class="grow"><b>왜 통과 수가 달라졌을까요?</b><div class="sub">벤치가 바뀌면서 12개 기능 판정이 달라졌습니다. 왼쪽 목록은 현재 커밋을 다시 계산한 값입니다.</div></div>'+btn('변경 12건 보기',`onclick="go('HBF','',{chg:true})"`)+btn('재시험 근거 ↗',`onclick="go('OPS')"`,'action')+'</div>';
+ if(tab==='NPU')top=metrics(met('설계서 §2','23','공동 기준 4쌍을 포함한 R1~R23'),met('세부 조건 제안','79','분해 후 검토 전'),met('축소 시험과 연결',a.mini,'제한된 형상만 다룸'),met('직접 결과 미연결',a.gap,'시험 경로만 파악한 항목'))+note('설계서에서 요구사항 원문을 읽고, 관련 파일과 근거를 검토 후보로 연결했습니다. 아래 분류는 각 항목에서 찾은 근거의 종류입니다.');
+ if(tab==='RULE')top=note('자동 점검 규칙은 상수, 문서, 벤치, 실행 결과 등 등록된 위치만 비교합니다. ‘일치’여도 이름이 연결된 기능 시험이 없을 수 있습니다.');
+ if(tab==='GOAL')top=note('동일 목표라도 NAND 조건·모델·부하에 따라 달라집니다. 판정에 사용한 지표와 단순 비교 지표를 구분했습니다.');
+ if(tab==='PKG')top=note('demo_a는 MiniMax 계열, demo_b는 DeepSeek 계열 축소 모델입니다. 두 계산 다이와 4 × 16채널 구성에서 각각 두 번 실행했습니다. 전체 모델과 물리 칩 성능은 미검증입니다.');
+ $('app').innerHTML=top+'<div class="workspace"><aside class="white side"><div class="controls"><b>'+names[tab]+'</b><input type="search" id="search" placeholder="ID, RTL, 시험명, 결과 파일 검색" aria-label="검색" value="'+e(qq)+'"><div class="line">'+select('pick',Object.keys(a),pick,Object.fromEntries(Object.keys(a).map(k=>[k,(label[k]||k)+' · '+a[k]])),'모든 상태')+(tab==='RULE'?select('part',['npu','link','hbf'],part,{},'모든 영역'):'')+'<button id="clear" class="link tiny">초기화</button></div><div class="line"><span class="tiny grow" id="n"></span>'+(tab==='HBF'?'<label class="tiny"><input type="checkbox" id="chg" '+(chg?'checked':'')+'> 판정 변경만</label>':'')+'</div></div><div class="scroll" id="list"></div></aside><article id="right" class="panel"></article></div>';
+ $('search').oninput=()=>{qq=$('search').value;cur='';fill()};$('pick').onchange=()=>{pick=$('pick').value;cur='';fill()};$('clear').onclick=()=>go(tab);
+ if($('part'))$('part').onchange=()=>{part=$('part').value;cur='';fill()};if($('chg'))$('chg').onchange=()=>{chg=$('chg').checked;cur='';fill()};
+ function fill(){
+   let fs=xs.filter(x=>(!pick||x.state===pick)&&(!part||x.part===part)&&(!chg||x.previous!==x.state)&&hits(keytext[x.id],qq));
+   if(!fs.some(x=>x.id===cur))cur=fs[0]?.id||'';
+   $('n').textContent=fs.length+' / '+xs.length+'개 표시';$('list').innerHTML=list(fs.map(c=>'<button class="entry '+(cur===c.id?'selected':'')+'" data-select="'+e(c.id)+'"><div class="line">'+mono(c.id)+'<span class="grow"></span>'+badges(c.state)+'</div><strong>'+e(c.name)+'</strong><span class="tiny">'+e(c.ref)+(c.previous&&c.previous!==c.state?' · 저장본 '+e(c.previous):'')+'</span></button>'));
+   if(!fs.length)$('list').innerHTML='<div class="empty">일치하는 항목이 없습니다.</div>';
+   $('list').onclick=ev=>{let a=ev.target.closest('[data-select]');if(a){cur=a.dataset.select;document.querySelector('.entry.selected')?.classList.remove('selected');a.classList.add('selected');draw();if(innerWidth<851||$('right').getBoundingClientRect().top<0)$('right').scrollIntoView({block:'start'})}};
+   draw();let node=document.querySelector('.entry.selected');$('list').scrollTop=node?node.offsetTop-$('list').offsetTop:0
+ }fill()
+}
+const cstate=(st)=>badges(st,st==='tested'?'시험 근거 있음':st==='ok'?'통과':label[st]||st);
+function paneltest(k){let n=G[k];return detail(cstate(n.state)+' '+file(n.name),'<p>'+e(n.note)+'</p>'+list(n.rows.map(r=>'<div class="path">'+badges(r.verdict==='passed'?'ok':'failed',r.verdict)+' '+badges(r.today?'today':'older')+' '+file(r.file)+'<div>'+mono(r.command)+'</div>'+mono(r.digest)+' '+e(r.date)+'</div>')))}
+function clause(k){
+ let n=G[k],s=out(k,'tested_by'),prev=D.prior[k],issues=back(k,'breaks'),page=Q.linepg[k];
+ return detail(cstate(n.state)+' '+mono(n.name)+' &nbsp; '+e(n.text),
+  '<div class="line">'+src(Q.hbf+'#page='+page,'PDF '+page+'쪽')+file(n.loc,'문장 기록')+mono('pdftotext L'+n.line)+(prev!==n.state?'저장본 '+e(prev):'')+(RUN.delta[k]?badges('ok','로컬 재시험 후 tested'):'')+'</div>'+
+  (n.missing_test?note(e(n.missing_test),'att'):'')+(n.why?'<p class="sp">'+e(n.why)+'</p>':'')+(n.reading?note(e(n.reading.kind)+' · '+e(n.reading.text)):'')+
+  list(issues.map(i=>'<p>'+file(G[i].loc,i)+' · '+e(G[i].text)+'</p>'))+
+  '<div class="sp">'+n.checks.map(x=>file(x)).join(' · ')+'</div>'+tags(back(k,'states'))+
+  (s.length?list(s.map(paneltest)):'<p class="sub">이 문장에 직접 연결된 시험명이 없습니다. 별도 결과 행과 검토 기록을 확인하세요.</p>')+
+  (n.rows.length?detail('검토 당시 참조한 결과 행 '+n.rows.length+'개',list(n.rows.map(x=>'<div class="row">'+file('results/'+x.split('#')[0])+' '+mono(x.split('#').slice(1).join('#'))+'</div>'))):'')+
+  (n.absent?.length?detail('검토 당시 빠진 결과',json(n.absent)):''))
+}
+function impl(c){
+ if(!c.impl.length)return '<p class="sub">이 항목에 직접 지정된 구현 파일이 없습니다.</p>';
+ return list(c.impl.map(x=>{let f=x.split(':')[0],v=D.files[f]||{},k=f.split('/').pop().split('.')[0],how=D.how[k];
+ return '<div class="path"><div class="line"><b class="mono grow">'+file(x)+'</b>'+btn('역추적','data-lookup="'+e(f)+'"','tag')+'</div>'+(how?'<p>'+e(how)+'</p>':'')+(v.excerpt?detail('RTL 선언부 · SHA-256 '+e(v.hash),'<pre>'+e(v.excerpt)+'</pre>'):'')+'</div>'}))
+}
+function fileList(title,fs){return fs?.length?detail(title+' · '+fs.length,list(fs.map(x=>'<div class="row">'+file(x)+'</div>'))):''}
+function fault(k){let n=G[k];return note('<b>'+file(n.loc,k)+' · '+e(n.severity)+'</b>'+e(n.text)+'<p class="sp">종료 조건</p>'+list(n.until.map(t=>'<div>'+file(t.split(' in run.py')[0])+' '+e(t.includes(' in ')?'in '+t.split(' in ')[1]:'')+'</div>')),'att')}
+function draw(){
+ let c=C[cur],z=G[cur];bookmark(cur||tab);if(!c){$('right').innerHTML='<div class="empty">검색 범위를 바꾸거나 전체 검색을 이용하세요.</div>';return}
+ let k=c.kind,s=c.state,
+ head='<div class="sh"><div class="sectiontitle">'+e(brief[k])+'</div><div class="line"><h2 class="grow">'+e(c.name)+'</h2>'+badges(s)+'</div><div class="line sub">'+mono(cur)+' '+e(c.ref)+' '+file(c.src,'기준 기록 ↗')+(k==='HBF'?src(Q.hbf,'OCP 원문 ↗'):'')+'</div><div class="sp">'+e(c.text)+'</div>'+((c.previous&&s!==c.previous)?note('저장 당시 '+badges(c.previous)+' → 현재 '+badges(s)+(RUN.delta[cur]?' → 로컬 쓰기 시험 반영 시 '+badges('tested'):'')+' &nbsp; '+btn('원인 확인',`onclick="go('OPS')"`,'link')):'')+'</div>';
+ let body='',guide='',checks='',related=candidates.filter(r=>r.parent===cur);
+ let how=(c.how?'<p>'+e(c.how)+'</p>':'')+fileList('관련 설계 문서',c.doc)+impl(c);
+ if(k==='HBF'){
+   let cc=c.clauses.slice().sort((a,b)=>['failed','no test','weak','no result','older','tested'].indexOf(G[a].state)-['failed','no test','weak','no result','older','tested'].indexOf(G[b].state)),tot=cc.length,n=z.count.tested||0;
+   guide={tested:'등록된 세부 문장에 모두 시험 근거가 있습니다. 빠진 요구사항과 승인 조건은 추가 검토 대상입니다.',older:'입력이 변경됐거나 현재 유효성을 확인할 수 없는 결과가 있습니다. 해당 문장의 시험 명령과 서명을 확인하세요.',open:'시험의 민감도, 결과 누락, 미작성 시험을 먼저 확인하세요.',failed:'등록된 결함의 종료 조건이 충족되지 않아 판정이 차단됩니다. 이번에 새로 실패한 횟수를 나타내지 않습니다.',out:'이전 설계에서 제외한 범위입니다. 제외 승인과 적용 제품 기준을 확인하세요.',part:'일부 구현으로 기록된 항목입니다.'}[s];
+   checks='<div class="line"><b>시험 근거가 있는 문장 '+n+' / '+tot+'</b><span class="grow"></span><span class="tiny">연결된 시험명 '+c.test.length+'개</span></div>'+(tot?'<div class="strip"><span style="width:'+n*100/tot+'%"></span></div>':'')+'<div class="legend">'+Object.entries(z.count).map(([u,v])=>badges(u,(u==='tested'?'근거 있음':label[u]||u)+' '+v)).join('')+'</div>'+
+    '<p class="sub sp">문장을 펼치면 해당 시험, 기대 동작, 명령, 결과 서명과 현재 입력 일치 여부를 볼 수 있습니다.</p>'+list(cc.map(clause))+fileList('관련 결과 파일',c.results);
+   if(c.faults.length)head+=list(c.faults.map(fault))
+ }
+ if(k==='NPU'){
+   head+='<div class="tiny">원문 근거 표기 &nbsp; '+e(c.basis)+'</div>'+(c.group.includes(',')?note('설계서에서 '+e(c.group)+'은 같은 행을 사용합니다. 아래 조건은 이 항목에 맞춰 분해한 안입니다.'):'');
+   let rows=related.filter(r=>r.mode==='decomposed');
+   head+=detail('세부 조건 분해안 · '+rows.length,list(rows.map((r,i)=>'<div class="row">'+mono(c.id.split('/')[1]+'.'+(i+1))+' &nbsp; '+e(r.text)+'</div>')),true);
+   guide=c.gap;checks='<p>'+e(c.gap)+'</p>'+fileList('관련 시험 또는 분석 코드',c.test)+fileList('저장된 근거 후보',c.results);
+   if(cur==='npu/R1')checks+=note('기준값은 M4 191.5와 V4.1-Flash 191.3 GB/s입니다. 저장 행의 전문가 수는 각각 24와 96이며 둘 다 stand_ins가 켜져 있습니다. 같은 형상으로 다시 맞춰야 합니다.','att');
+   if(c.results.includes('results/soc_integrated.json'))checks+='<div class="sp">'+tags(['pkg/integrated','pkg/mesh_startup','pkg/bridge_tests'])+'</div>';
+   for(let t of c.checks)if(D.checks[t])checks+=detail('이번 참조·도구 시험 · '+t,'<pre>'+e(D.checks[t])+'</pre>')
+ }
+ if(k==='RULE'){
+   guide='이 규칙의 지정 위치만 비교합니다. 이름이 연결된 시험과 저장된 실행 결과를 구분하세요.';
+   checks=dat(['비교 위치','상태','값 또는 근거'],z.places.map(v=>[e(v.column)+'<br>'+file(v.place),badges(v.state),e(str(v.value))+' '+e(v.note)]));
+   checks+=(z.holes?.length?note(z.holes.map(e).join(' · '),'att'):'')+list(c.tests.map(paneltest))+list(c.faults.map(fault));
+ }
+ if(k==='GOAL'){
+   head+=note('<b>목표 &nbsp; '+e(z.aim)+' '+e(z.target)+' '+e(z.unit)+'</b>'+e(z.formula||'')+'<br>'+out(cur,'derived_from').map(t=>{let a=G[t];return a.url&&/^https?:/.test(a.url)?src(a.url,a.name):e(a.name)}).join(' · '));
+   guide='구현 목록은 담당 구성요소에 연결된 모듈까지 확장한 것입니다. 개별 파일이 목표를 직접 충족한다는 판정은 없습니다.';
+   let mm=ids=>list(ids.map(i=>{let v=G[i];return detail(badges(v.state)+' '+e(v.name)+' &nbsp; '+e(v.value??'–')+' '+e(v.unit),'<p>'+e(out(i,'under').map(a=>G[a].name).join(' · '))+'</p>'+file(v.file)+json(v))}));
+   checks='<p>'+e(z.because?.join(' · '))+'</p><b>판정에 쓰인 지표</b>'+mm(c.metrics)+(c.compare.length?'<b>비교 전용</b>'+mm(c.compare):'')
+ }
+ if(k==='PKG'){
+   let r=D.pkg[c.batch];
+   guide=c.gap;let main=c.batch==='runs';
+   head+=note(main?'스택 4개 × 16채널 · 두 CPU · 레이어 0 → 1 → 0 · 모델별 2스텝. 빌드 전용 패치와 하네스를 사용했습니다. HBM·플래시 소자와 HBF PHY는 모델입니다.':'추가 검증 묶음입니다. 패키지 통합 4회의 통과 수와 합산하지 않습니다.');
+   checks='<p>compute PHY의 real은 계산 다이 사이의 논리 PHY입니다. 레인과 아날로그는 모델입니다. 통합 시험에서는 시드와 PHY가 같이 바뀌었습니다.</p>'+list(r.map((x,i)=>detail(badges(x.passed?'pass':'failed')+' '+e([x.model,x.phy,x.seed?'seed '+x.seed:'',x.pages_read?fmt(x.pages_read)+'페이지 읽기':''].filter(Boolean).join(' · ')),json(x))))+detail('실행 조건과 소스 버전',json(Object.fromEntries(Object.entries(D.pkg).filter(([k,v])=>!Array.isArray(v)||k==='layer_owners'))))+fileList('시험 코드',c.test);
+   if(main)checks+=tags(['pkg/mesh_startup','pkg/bridge_tests','pkg/fault_injection','pkg/compute_only'])
+ }
+ let layout=uniq((c.modules||[]).flatMap(m=>out(m,'laid_out_as')));
+ if(layout.length)how+=detail('모듈의 물리 설계 실행 · '+layout.length,list(layout.map(i=>detail(e(G[i].name)+' '+badges(G[i].state),json(G[i])))));
+ if(related.length)head+='<div class="sp">'+btn('관련 원문 후보 '+related.length+'개 검토 →','data-inv="'+e(cur)+'"','btn')+'</div>';
+ body=section('01','구현과 설계 위치',how)+section('02','검증과 실행 근거',checks||'<p>직접 연결된 시험이 없습니다.</p>')+(c.links.length?section('03','함께 살펴볼 항목','<p class="sub">원래 등록된 관계와 이번 검토에서 제안한 관계를 포함합니다. 항목 간 판정은 전파하지 않습니다.</p><div class="sp">'+tags(c.links)+'</div>'):'');
+ $('right').innerHTML=head+(guide&&k!=='NPU'?note(e(guide),s==='tested'?'positive':''):'')+body
+}
+function inventory(){
+ bookmark(tab);
+ let missing=candidates.filter(r=>!r.parent).length,docs=candidates.filter(x=>x.page).length;
+ $('app').innerHTML=metrics(met('검토할 문장·표 행','<b>'+fmt(candidates.length)+'</b>','승인 전 · 최종 요구사항 수 미정'),met('OCP HBF 원문',fmt(docs),'130쪽 · UCIe 관련 항목 포함'),met('내부 문서·코드',fmt(candidates.length-docs),'R1~R23 분해 조건 79개 포함'),met('상위 항목 미연결',fmt(missing),'연결 제안도 담당자 확인 필요'))+
+ '<div class="panel"><div class="line"><h2 class="grow">원문 검토 대장</h2>'+src(Q.hbf,'HBF v0.7.0 ↗')+src('https://www.uciexpress.org/3-0-spec-download','UCIe 3.0 배포처 ↗')+'</div>'+
+ '<p class="sub">문장과 표의 행을 자동 분류하고 일부는 직접 분해했습니다. UCIe 분류는 HBF 안의 링크 요구와 내부 설계를 묶은 것입니다. UCIe 3.0 및 AoU 0.8 전체 규격 대조는 미완료입니다.</p>'+
+ '<div class="tags sp">'+Object.entries(Q.stats.candidate).map(([a,n])=>btn(a+' '+fmt(n),`onclick="go('INV','',{domain:'${a}'})"`,'tag '+(idom===a?'on':''))).join('')+'</div><div class="tags sp">'+btn('HBF §6 프로파일 5개',`onclick="go('INV','',{q:'HBF07.p078',mode:'explicit',domain:'UCIe'});$('isearch').value='프로파일';filterProfile()"`,'tag')+btn('NPU 조건 79개',`onclick="go('INV','',{mode:'decomposed'})"`,'tag')+btn('표에서 추출',`onclick="go('INV','',{mode:'table'})"`,'tag')+btn('원문 확인 필요',`onclick="go('INV','',{mode:'unconfirmed'})"`,'tag')+btn('미연결',`onclick="go('INV','',{parent:'none'})"`,'tag')+btn('변경안만',`onclick="go('INV','',{flag:'change'})"`,'tag')+btn('초기화',`onclick="go('INV')"`,'tag')+'</div>'+
+ '<div id="filters"><div class="filters"><input id="isearch" aria-label="원문 검색" type="search" value="'+e(qq)+'" placeholder="원문, 위치, 키워드, 예를 들어 BUCCAP">'+select('iflag',Object.keys(flag),iflag,flag,'대장 전체')+select('idom',['HBF','NPU','UCIe','SoC'],idom,{},'모든 분야')+select('itype',Object.keys(mode),itype,mode,'모든 문구')+'</div><div class="filters">'+select('isrc',uniq(R.map(t=>t.source)),isrc,{[Q.hbf]:'OCP HBF v0.7.0 PDF'},'모든 출처')+select('iparent',['none',...uniq(candidates.map(t=>t.parent).filter(Boolean))],iparent,{none:'연결 없음'},'상위 항목 전체')+'</div></div><div class="line"><div id="invn" class="grow"></div><div id="pager" class="line"></div></div><div id="items" class="sp"></div>'+
+ detail('추출 범위 · 제외 항목 · 중복 처리','<p>PDF 목차, 본문, 표 구조를 조사했습니다. 서문·라이선스는 범위에서 분리했고 설명·권고·조건·의무 표현은 구분했습니다. 원문 앵커의 b와 s는 추출 문단과 문장 순서이며 t와 r은 쪽 안의 표 조각과 행 순서입니다. 공식 표 번호는 아래 색인을 참조하세요.</p><p>정규화한 동일 문구 일부를 별도로 표시했습니다. 같은 뜻의 다른 표현과 복합 조건의 분리, 그림의 타이밍 및 배선 조건, 쪽 경계와 여러 칸을 병합한 표는 사람의 검토가 필요합니다. 자동 후보에 시험 통과나 승인 상태를 부여하지 않았습니다.</p>'+json(Q.stats)+dat(['분야','대상 문서','행','검토 단위'],Q.papers.map(([d,f,l,n])=>[d,file(f),l,n])))+
+ detail('HBF 그림 53개 · 표 36개 색인',dat(['구분','제목','원문'],Q.index.map(([t,n,h,p])=>[t+' '+n,e(h),src(Q.hbf+'#page='+p,p+'쪽')])) )+
+ detail('130쪽 점검 기록',dat(['쪽','마지막 절','표 조각','표 행','문단','추출 항목'],Q.pages.map(([i,...v])=>[src(Q.hbf+'#page='+i,i),...v.map(e)])))+'</div>';
+ for(let f of ['iflag','idom','itype','isrc','iparent'])$(f).onchange=()=>{ipage=0;updateInv()};if(tab==='UC')$('idom').disabled=true;
+ $('isearch').oninput=()=>{ipage=0;updateInv()};updateInv()
+}
+function filterProfile(){ipage=0;updateInv()}
+function updateInv(){
+ let q=$('isearch').value,md=$('itype').value,dom=$('idom').value,typ=$('iflag').value,par=$('iparent').value,orig=$('isrc').value;
+ let rows=R.filter(r=>(!typ||r.flag===typ)&&(!dom||r.domain===dom)&&(!md||r.mode===md)&&(!par||(par==='none'?!r.parent:r.parent===par))&&(!orig||r.source===orig)&&(q==='프로파일'?(r.page===78&&/^(Sync message|8b SYNC field|9 USER bits|14 bits ID|Error message)/.test(r.text)):hits([r.id,r.source,r.page,r.context,r.text,r.section,r.parent,r.parent?C[r.parent]?.name:'',r.note].join(' '),q)));
+ const N=25,last=Math.max(0,Math.ceil(rows.length/N)-1);ipage=Math.max(0,Math.min(last,ipage));
+ $('invn').innerHTML='<b>'+fmt(rows.length)+'</b>건 &nbsp; <span class="tiny">대장 전체 '+fmt(R.length)+'개 단위 · 근거 자동 승계 없음</span>';
+ $('pager').innerHTML=btn('← 이전','id="prev" '+(!ipage?'disabled':''))+mono((ipage+1)+' / '+(last+1))+btn('다음 →','id="next" '+(ipage===last?'disabled':''));
+ for(let [i,di] of [['prev',-1],['next',1]])$(i).onclick=()=>{ipage+=di;updateInv();$('filters').scrollIntoView({block:'start'})};
+ $('items').innerHTML=!rows.length?'<div class="empty">표시할 항목이 없습니다. 필터를 초기화하세요.</div>':dat(['원문 위치','검토할 조건과 문맥','연결 제안 · 검증 방법'],rows.slice(ipage*N,ipage*N+N).map(r=>[
+ '<b>'+e(r.domain)+'</b> '+badges('muted',mode[r.mode])+'<br>'+mono(r.id)+'<br>'+(r.page?src(Q.hbf+'#page='+r.page,'OCP p.'+r.page+' · §'+r.section):file(r.source+':'+r.locator.slice(1).split('.')[0],r.source))+'<div class="tiny">'+e(flag[r.flag])+'</div>',
+ '<div class="tiny">'+e(r.context)+'</div>'+e(r.text)+'<div class="tiny">'+e(r.note)+(r.duplicate_of?' · '+e(r.duplicate_of):'')+'</div>',
+ (r.parent?tag(r.parent,r.parent):e(all(r)?'미연결':'–'))+'<div class="sub">'+e(r.method)+'</div>'+(r.page===78?'<div class="tiny">AoU 원문 확인 필요</div>':'')
+ ]),'review')
+}
+function ops(){
+ bookmark('OPS');let diffs=V.filter(c=>c.kind==='HBF'&&c.previous!==c.state),delta=Object.keys(RUN.delta);
+ $('app').innerHTML=metrics(met('시험 환경의 변화','12개 파일','fc62555 → c7a3497 비교'),met('영향받은 판정','107개 문장','상위 기능 12개 · 시험명 132개'),met('쓰기 RTL 재실행','<b>46 / 46</b>','SEED 1 · 건너뛴 시험 0'),met('시험 근거 회복','<b>42개 문장</b>','기능 4개 · 승인 미연동'))+
+ '<div class="panel"><div class="sectiontitle">HBF · 변경 검토 기록</div><h2>과거에 통과한 결과를 지금도 쓸 수 있는가</h2>'+
+ note('세 상태를 분리했습니다. GitHub에 기록된 과거 판정, 동일 커밋의 입력으로 다시 계산한 판정, 분리된 복사본에서 새 시험 결과 하나를 반영한 판정입니다. 저장소에는 쓰지 않았습니다.')+
+ dat(['판정 기준','문장 충족 묶음','근거가 있는 문장','기존 결과 재검토','결함 판정'],[['저장된 graph.json','14 / 50','279 / 326','6문장','2묶음'],['현재 입력 재계산','4 / 50','173 / 326','109문장','5묶음'],['로컬 쓰기 시험 추가','8 / 50','215 / 326','67문장','5묶음']])+
+ section('01','변경 감지와 영향 추적','<p>두 복사본의 나머지 파일을 같게 두고 테스트벤치 관련 파일 12개만 이전 버전으로 교체하자 저장본의 기능 50개·문장 326개·시험 305개 판정과 일치했습니다. 이 실험은 변경 묶음의 영향을 보여줍니다. 개별 파일이 단독으로 원인이라는 의미는 없습니다.</p>'+detail('비교 대상 파일 12개',list(D.control.paths.map(p=>'<div class="row">'+file(p)+'</div>'))+json(D.control.current.diffs))+
+ dat(['영향 항목','저장본','현재 커밋','로컬 재시험 후'],diffs.map(c=>[tag(c.id),badges(c.previous),badges(c.state),badges(RUN.delta[c.id]?.[1]||c.state)])))+
+ section('02','실행과 근거 보존','<p>검증 담당자가 쓰기 경로의 기존 실행 명령을 선택하는 흐름을 로컬에서 재현했습니다. Verilator 5.054와 cocotb 2.1.0을 썼습니다.</p><pre>'+e(RUN.command)+'</pre><p>입력 서명 '+mono(RUN.before.sources)+' → '+mono(RUN.after.sources)+' · 새 실행 결과는 '+mono('checks/write.xml')+'에 보관했습니다. 실행한 46개 중 그래프의 시험 상태가 달라진 것은 36개입니다.</p>'+tags(delta.filter(k=>k.startsWith('need/')))+detail('상태가 바뀐 세부 문장 42개',dat(['문장 ID','요구 조건'],delta.filter(k=>k.startsWith('clause/')).map(k=>[mono(k),e(G[k].text)]))))+
+ section('03','담당자가 판단할 일','<p>결함 판정 5개는 두 이슈에 연결됩니다. 링크 시작 3건은 종료 시험의 서명이 현재 입력과 맞지 않아 다시 열린 상태입니다. 읽기 재시도 중 페이지 이동 2건은 요구한 시험이 연결되지 않았습니다.</p>'+tags(['need/ucie','need/soft_reset','need/power_up','need/ecc','need/read_status'])+
+ dat(['검토 항목','역할 제안','다음 행동'],[[tag('need/ucie','own.1 · 링크 시작'),'링크 검증','stack과 npu 구성에서 test_link_start를 다시 실행하고 초기화 조건을 확인합니다.'],[tag('need/ecc','own.2 · 페이지 이동'),'읽기 설계·검증','level_kept, two_wait, false_losses 세 시험을 확인하고 재시도 순서와 손실 코드를 비교합니다.'],[tag('npu/R1'),'NPU 설계','기준 실행의 전문가 수를 맞춘 뒤 메시 전후를 비교합니다.'],[tag('npu/R3'),'통합 검증','펌웨어 해시와 R4~R6 허용 형상 조합을 대조합니다.']])+'<div class="sp">'+btn('검토 목록 저장 ↓','id="download"','action')+'</div>')+
+ section('04','현업에 연결할 때','<p>시험 결과를 수집하고 변경 영향과 재실행 후보를 만드는 데까지 자동화합니다. 개발자는 Jira에서 작업을 열고 기존 Linux 환경에서 개발합니다. 검증 팀은 실행 형상과 비교기를 확인하고 승인 책임자가 최종 서명합니다.</p><p>현재는 읽기 전용입니다. Blanket, Jira, Design Portal, Perforce, GitLab, Jenkins, Palantir 계정에는 연결하지 않았습니다.</p>')+'</div>';
+ $('download').onclick=()=>{let url=URL.createObjectURL(new Blob([JSON.stringify({baseline:D.sha,external_write:false,actions:D.actions,local_run:RUN},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='review-'+D.sha.slice(0,7)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+}
+let initial='';try{initial=decodeURIComponent(location.hash.slice(1))}catch{}
+if(Object.hasOwn(C,initial))show(initial);else if(Object.hasOwn(names,initial))go(initial);else render();
+</script></body></html>

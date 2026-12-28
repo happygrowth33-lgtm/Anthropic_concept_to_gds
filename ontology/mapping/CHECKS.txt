@@ -1,0 +1,33 @@
+PASS review_queue 2137
+PASS mapping 2137
+PASS mapped_candidates 2137
+PASS requirements 73
+PASS hbf_clause 326
+PASS source_item 3815
+PASS object 1500
+PASS edge 3652
+PASS mapping_link 3345
+PASS evidence 640
+PASS mapping_check 3
+PASS item_observation 14
+PASS candidate_files 2137
+PASS mapping where origin='added' 374
+PASS mapping where origin='revised' 260
+PASS mapping where origin='enriched' 431
+PASS mapping where origin='prior' 993
+PASS mapping where origin='split' 79
+PASS review_queue where proposed_parent is null 0
+PASS source_item where disposition='change' 374
+PASS trace where acceptance is not null 0
+PASS mapping_link where relation='primary' 2137
+PASS mapping m join review_queue r on r.id=m.item_id where r.proposed_parent!=m.primary_id 0
+PASS mapping m where not exists (select 1 from mapping_link l where l.item_id=m.item_id and l.target_id=m.primary_id and relation='primary') 0
+PASS source_anchor where clause_id='clause/ucie_3366' 5
+PASS target_topic t where not exists(select 1 from mapping_link l where l.target_id=t.id) 0
+PASS pragma_foreign_key_check 0
+PASS integrity ok
+PASS workbook: all 2137 IDs, domains, revisions, targets, methods, classes, previous targets, file flags, review defaults, and 14 observations match the CSV.
+Missing baseline files 0 []
+PASS all declared available artifact paths, source line bounds, new test names, observation line bounds, 3 run log digests, and 2137 HTML/CSV/DB pairs
+PASS browser, filter, reverse link, existing views, mobile layout and download []
+PASS all SQL samples and byte-for-byte rebuild of HTML, SQLite and CSV outputs from the enclosed baseline.

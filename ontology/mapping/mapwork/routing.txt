@@ -1,0 +1,127 @@
+# row range | primary and contextual traces | type | role | rationale and verification obligation
+1|capacity need/geometry|basis|메모리 아키텍처|512 GiB는 예시 용량이다. 실제 다이 수와 가용 블록 기준으로 스택 용량을 확정한다.
+2|need/write_sizes rule/page_bytes|functional|HBF 쓰기|버스트 길이와 정렬을 독립 확인하고 분할 쓰기에 대한 후속 절과 대조한다.
+3|need/read_sizes rule/page_bytes|functional|HBF 읽기|64 B 단위 주소와 길이, 4 KiB 경계 횡단에 대한 성공 및 거부 조건을 나눠 확인한다.
+4|need/sideband need/phy|interface|UCIe PHY|사이드밴드 1비트와 800 MHz를 물리 인터페이스에서 확인한다. 레지스터 접근 시험만으로 속도를 판정하지 않는다.
+5|need/heat need/cattrip|interface|열 관리|온도센서 값과 2비트 단계 출력의 대응을 임계값 전후에서 확인한다.
+6,8|need/geometry rule/page_bytes|functional|NAND 아키텍처|다이 수와 페이지 크기를 형상별 선언과 실제 주소 매핑 양쪽에서 확인한다.
+7|need/read_count need/refresh|functional|HBF 블록 관리|블록별 읽기 횟수 증가와 재기록 요청 발생 시점을 확인한다.
+9-10,24,28-31,265-267,269|need/test_ports|interface|DFT|IEEE 1500, JTAG와 직접 접근의 핀·모드·명령·클록 계약을 구별하고 제품별 적용 여부부터 확정한다.
+11|need/outline fits|physical|패키지|가로·세로·높이를 다이 도면과 패키지 적층 공차로 대조한다.
+12-13,16-19|need/phy|physical|UCIe PHY|메인밴드 방향, 데이터·유효·트랙 신호 및 예비선 수를 송수신 양쪽 범프 맵에서 대조한다.
+14|need/nand_cmd rule/flash_command|functional|HBF 채널|코어 다이별 읽기와 쓰기 명령의 중재 및 순서를 확인한다.
+15|need/nand_init need/power_up|functional|HBF 기동|NAND 초기화와 전원 인가 후 준비 완료의 선후관계를 확인한다.
+20-21|need/phy need/sideband|physical|UCIe PHY|사이드밴드 핀 방향과 예비선을 양쪽 핀 목록과 대조한다.
+22-23|need/resets need/power_up|interface|HBF 기동|RESETBD_n과 RESETSB_n의 극성과 영향 범위를 분리해서 확인한다.
+25,33,35-36|physical/vmon|physical|전원·패키지|Vmon 핀의 개수와 통과 경로, 허용 전압을 전원 회로 및 패드 정격에서 확인한다.
+26,37-39|need/cattrip need/heat|interface|열 관리|센서별 과열 원인, 핀 단언 및 유지 상태를 임계값 전후에서 확인한다.
+27,32|physical/strap|physical|패키지·기동|부트 모드 스트랩의 핀 수와 샘플 시점은 제조사별 핀 계약을 확인해야 한다.
+34|physical/esd physical/vmon|physical|패드·신뢰성|VMON 경로의 ESD 보호 책임이 코어 다이에 있는지 패드 규격으로 확인한다.
+40,88-89|need/heat need/test_ports|physical|열 관리|센서 접근과 온도 범위는 별개다. 접합 온도와 호스트 감시 주기를 열 시험으로 대조한다.
+41|rule/write_status|context|사양 관리|오류 표를 소개하는 문장이다. 세부 상태 코드에 연결하고 독립된 합격 수에는 넣지 않는다.
+42,123-124|need/write_order rule/write_status|functional|HBF 쓰기|대기 중인 주소의 중복, 이미 기록한 페이지, 블록의 첫 페이지부터 재기록을 구분한다.
+43|rule/write_error_response need/types rule/write_status|functional|HBF 쓰기|잘못된 USER 필드에 대한 응답과 쓰기 부작용이 없는지 확인한다.
+44,125|contract/recovery rule/write_status|functional|HBF 오류 처리|다이 복구 중 접근을 막고 호스트에 상태를 알리며 복구 후 요청을 다시 받는지 확인한다.
+45-46|rule/write_status rule/write_status_known|interface|HBF 오류 처리|예약 코드와 제조사별 오류를 분리한다. 제조사 정의가 있어야 허용 값을 확정할 수 있다.
+47|need/always_on need/mmio|functional|HBF 레지스터|채널별 상시 전원 레지스터와 주 전원 MMIO를 각각 읽고 채널 간 간섭을 확인한다.
+48-52|physical/ucie_supply need/phy|physical|UCIe PHY·전원|기준 접지와 I/O, 전달 전원, 보조 전원, PLL 전원을 해당 핀 및 전압 허용치와 대조한다.
+53-64,66|physical/hbf_supply need/power_up|physical|전원·NAND|제품별 전원 표를 구분한다. 전압 범위와 추가 저전압 레일을 제조사 프로파일에 따라 확인한다.
+65|rule/reg_vpr need/power_up need/always_on|interface|호스트·HBF 기동|전압 포인터 레지스터의 주소와 제조사별 전압 표 접근을 추적한다.
+67|physical/hbf_supply|context|전원·NAND|복수 공급사 지원 이유에 대한 설명이다. 전원 설정표의 해석 근거로 보관한다.
+68-69,71-78|physical/refclk need/phy|physical|클록·PHY|호스트 기준 클록의 주파수, 지터, 듀티, SSC 및 전달 시간은 해당 표의 측정점과 조건에서 검증한다.
+70|physical/refclk|context|사양 관리|Min, Rec, Max를 나누는 표 머리글이다. 기준 클록 원문에만 연결한다.
+79|physical/lifetime wear raw_errors need/refresh|physical|NAND 신뢰성|수명·내구·읽기 교란·보존·오류율이 함께 있다. 항목별 단위와 조건을 원문에서 분리해야 한다.
+80,84-85|physical/lifetime wear|physical|NAND 신뢰성|제품의 내구 한계와 사용 조건을 반영해 보증 수명과 재기록 한계를 별개로 판정한다.
+81-82|physical/retention need/refresh|physical|NAND 신뢰성|온도와 전원 상태를 분리해 데이터 보존 시간을 시험한다. 재기록 시뮬레이션으로 물성을 대체할 수 없다.
+83|physical/retention|context|시스템 아키텍처|영구 데이터 저장 위치에 관한 사용 지침이다. 전원 차단 시의 보존 한계와 함께 검토한다.
+86-87|wear need/read_count|functional|호스트 펌웨어|호스트가 노출된 횟수와 한계값으로 잔여 수명을 추정하고 관리하는지 확인한다.
+90-95|physical/esd|physical|패드·신뢰성|C2C와 D2D 범프의 ESD 모델과 시험 전압을 분리하고 외부 보호 소자의 책임을 확인한다.
+96,98-99|nand_par stack_bw need/channels|basis|메모리 아키텍처|페이지 배치와 병렬성에 따른 최대 성능의 가정이다. 벤치의 채널·플레인 수와 대조한다.
+97,100-104|contract/interleave need/geometry need/write_sizes|interface|호스트·주소 변환|전역 주소에서 스택·채널·페이지·64 B 조각까지의 변환을 경계값과 비연속 주소로 확인한다.
+105|need/read_order need/channels|functional|호스트·HBF 읽기|같은 채널의 ID 순서와 채널 사이 순서 비보장을 구별한다.
+106-107|contract/interleave need/write_order|basis|호스트·주소 변환|최대 쓰기 성능을 얻는 뱅크별 페이지 배치 조건이다. 기능상 금지 조건과 구분한다.
+108-111,114-116,118|need/refresh npu/R21|functional|호스트 펌웨어|보존 시간·읽기 교란에 맞춘 재기록과 읽기 경합 시 지연 영향을 확인한다.
+112-113|physical/retention need/refresh|physical|NAND 신뢰성|앞뒤 문장을 합쳐 보존 상태별 시간 기준을 확인해야 한다.
+117|need/read_count need/refresh|functional|호스트 펌웨어|호스트의 카운터 조회 경로와 재기록 임계값 비교를 확인한다.
+119|contract/recovery need/read_status rule/write_status|functional|HBF 오류 처리|상태 코드별 후속 복구 절차를 호스트와 베이스 다이로 나눠 확인한다.
+120-122|rule/write_error_response need/reduced need/bad_blocks|functional|HBF 쓰기·호스트|주소 오류 응답과 이미 퇴역한 용량에 대한 호스트 조치를 분리한다.
+126|contract/record_format npu/R3|interface|제어 펌웨어·RTL|레코드 필드의 폭과 겹침을 검사하고 생성된 RTL 선언과 펌웨어 표현을 대조한다.
+127|any_model npu/R3|context|NPU 아키텍처|모델 확장성을 묻는 설계 배경이다. 지원 범위는 R3~R6에서 결정한다.
+128-129|arch/alternatives npu/R20|basis|NPU 아키텍처|추가 SRAM과 제어기 개수 등 검토된 대안이다. 채택한 구성의 필수 요구로 계산하지 않는다.
+130-131,134-135,142|npu/R9 npu/R11|basis|메모리 네트워크|반 다이의 링크 폭과 처리량 예산을 포트 부하 및 경합 조건별로 확인한다.
+132|npu/R1 stack_bw|interface|전문가 엔진|플래시 가중치 전용 경로의 유효 대역폭을 엔진 입력에서 측정한다.
+133,149-150,152,158|npu/R2 gap|interface|HBM·스테이징|스테이징과 HBM 간의 워드 폭·연결·동시 처리량을 HBM refresh 조건과 함께 확인한다.
+136-137|npu/R13|interface|메시·엔진 어댑터|제어 패킷과 활성값 및 합계 흐름을 두 번째 평면의 예산에 배정한다.
+138|npu/R12|interface|다이 간 브리지|원격 워드와 패킷을 각각 계산 다이 브리지의 용량 및 방향과 대조한다.
+139|npu/R20|physical|NPU 배치|다이 방향과 타일 위치를 플로어플랜에서 확인한다.
+140|rule/attention_tiles npu/R20|basis|NPU 아키텍처|다이당 어텐션 타일 64개를 전체 패키지 수 및 면적 한계와 대조한다.
+141|npu/R9|interface|메모리 네트워크|포트 번호와 메시 좌표, 원거리 포트 선택 비트의 대응을 검증한다.
+143,168-169,183,276,365,374|ops/baseline|process|통합·형상 관리|개발 순서와 기준 리비전에 관한 기록이다. 해당 작업의 입력 버전과 충돌 처리 이력으로 관리한다.
+144-146,153,160,175,184,222,224|dv/integration need/channels|verify|통합 검증|실제 연결 대상과 대체 모델을 명시하고 채널부터 스택까지 각 실행의 검증 범위를 구분한다.
+147-148|need/ucie need/grades need/phy|interface|UCIe 프로토콜|AXI 포트, 플릿·CRC와 PHY의 경계를 분리해 연결한다. 블록도 표기는 독립 시험 근거가 아니다.
+151,182,223,262,302,304-305,325|ops/source|context|사양 관리|설계 문서와 참조 자료를 찾아가는 지침이다. 참고 자료의 버전과 원문 위치를 유지한다.
+154-155,163,174,185,255-257|need/rate stack_bw|verify|HBF 성능 검증|4 KiB 트래픽·플레인·tR·간격·부하를 고정하고 첫 응답, 마지막 응답과 유효 대역폭을 구별한다.
+156|need/ecc raw_errors|verify|ECC 검증|기준 오류율과 10배 오류율에서 오류 주입, 재시도, 잘못된 결과 및 대역폭을 기록한다.
+157,194,286|need/refresh npu/R21|functional|펌웨어·블록 관리|재기록이 진행되는 동안 읽기가 유효한 데이터를 반환하고 임계값을 올바르게 처리하는지 확인한다.
+159,315,329|dv/stress|verify|기능 검증|장시간 부하·임의 정지와 예외 순서를 적용한 시험의 시드·기간·판정기를 기록한다.
+161,308-311,336,355,358|ops/resources|process|검증 인프라|과거 작업의 자원과 실행 우선순위 지침이다. 제품 성능 요구와 구분한다.
+162,177,220,316-317,332|dv/mutation rule/planted_faults_channel|verify|독립 검증|대상별 결함 주입 수, 검출 여부와 누락 시 보강책을 남긴다. 서로 다른 개수 기준은 병합하지 않는다.
+164,170,212|contract/channel need/types|interface|HBF 채널 통합|채널 상위 포트, 내부 RAM과 요청 분기 관계를 인터페이스 선언과 대조한다.
+165-167,198,225,263-264,306,326|ops/ownership|process|설계 책임자|작업 경계·소스 수정 권한과 인계 관계를 업무에 기록한다. 기능의 합격 기준은 아니다.
+171,180-181,188,335,362-363|ops/change|process|설계 변경 관리|인터페이스 변경과 결함 처리 절차를 변경 이력·리뷰·재검증 요청에 연결한다.
+172,240|need/read_status rule/read_status|functional|HBF 읽기|빈 페이지, 준비되지 않은 상태, 데이터 유효성별 RRESP와 사용자 상태 코드를 확인한다.
+173,196-197|contract/scramble need/ecc|functional|데이터 경로·ECC|부호화 전과 복호화 후 XOR 패턴을 대조한다. 블록을 이동해도 같은 평문이 나와야 한다.
+176,211|need/collect need/pending need/write_sizes|functional|HBF 쓰기|4개 포트에서 조각 크기와 순서를 섞어 완성 페이지와 보류 한계를 확인한다.
+178,298|dv/config|verify|형상 검증|축소 기능 시험과 실규모 속도 시험의 파라미터를 분리하고 비표준 플레인 수 지원 여부도 확인한다.
+179,318,334|dv/synthesis|verify|합성·검증|소스 목록과 라이브러리, 합성·린트 대상 모듈 및 결과의 일치 여부를 확인한다.
+186-187,226-227|contract/channel need/types rule/id_bits|interface|HBF 채널 통합|공통 패키지와 포트 선언, ID·주소·배열 폭을 맞춰 확인한다.
+189,229-232|need/geometry rule/planes rule/pages_of_a_channel|functional|NAND 아키텍처|플레인·블록·페이지 구성의 허용 범위와 주소 비트 배분을 대조한다.
+190,291-294|contract/interleave need/geometry|interface|주소 변환|기존 비트 분할과 신규 몫·나머지 방식은 별도 형상으로 관리하고 범위 밖 주소에서 오류를 확인한다.
+191|rule/nand_read_time rule/nand_program_time rule/nand_erase_time|basis|NAND 모델링|센스·기록·소거 시간의 시험 가정과 단축 조건을 구분한다.
+192|need/wear need/mmio|functional|HBF 블록 관리|BUCCAP의 마모 평준화 지원 비트와 실제 동작 모드를 함께 확인한다.
+193,195,245|need/raw need/refresh|functional|HBF 읽기·쓰기|재기록 중 원본 선택과 쓰기 뒤 캐시 무효화를 확인해 이전 데이터가 잘못 노출되지 않게 한다.
+199-200|need/zones rule/zone_blocks|functional|HBF 블록 관리|영역 번호, 블록 쌍과 비트맵의 대응을 확인한다.
+201|contract/completion need/read_order need/write_answer|functional|HBF 채널|모든 수락 명령을 추적하고 오류와 정지 중에도 응답·비트의 누락 및 중복을 검사한다.
+202|need/nand_init need/bad_blocks|functional|HBF 기동|최초 소거 전 공장 불량 표시의 위치와 초기 블록 분류를 확인한다.
+203-206,236,244,247-250,252|need/nand_cmd rule/flash_command|interface|NAND 인터페이스|코어 다이 명령의 수락·보류, 플레인별 중재 및 데이터 전달 순서를 검사한다.
+207-209|need/write_order need/pending|interface|HBF 쓰기|쓰기 유닛의 요청·순번 검사·물리 블록 배정을 상태 전이별로 확인한다.
+210|contract/atomic_map need/raw|functional|블록 매핑|같은 사이클에 표를 갱신하고 조회할 때 행 전체가 갱신 전 또는 후의 값인지 확인한다.
+213-215|need/types need/admin_feature|functional|HBF 라우팅|요청 종류와 쓰기 데이터의 귀속을 추적하고 다른 포트의 관리 요청이 진행되는지 확인한다.
+216-217|need/mmio|interface|HBF 레지스터|CSR 설정 출력과 타이머 단위 변환 및 경계값을 확인한다.
+218-219|need/nand_init need/stop|functional|HBF 기동|기동·정지 상태 전이와 전원 차단 시 마지막 유효한 표의 복구를 확인한다.
+221|rule/write_status rule/write_error_response|verify|HBF 쓰기 검증|상태와 정보 비트를 함께 비교해 표 13의 오류별 시험 누락을 찾는다.
+228|rule/read_answers_stand need/read_order|functional|AXI 응답|RREADY가 내려간 동안 유효 응답과 데이터가 안정적인지 검사한다.
+233|ops/source|context|사양 관리|후속 조건의 제목이다. 독립된 규격 의무로 집계하지 않는다.
+234-235,258-259|contract/read_cache need/batch|functional|HBF 읽기|플레인별 페이지 버퍼 수, 적중 시 추가 센스 여부, 용량과 동시 쓰기를 검증한다.
+237-239|need/read_order|functional|HBF 읽기|동일 ID 응답과 버스트 내부 순서를 유지하면서 다른 ID의 선행이 가능한지 확인한다.
+241-242|need/retry need/read_status|functional|HBF 읽기|호스트와 장치 재시도 모드, 마지막 레벨의 오류 코드를 각각 확인한다.
+243|need/heat|functional|열 관리|제한 상태 진입 시 진행 중인 명령의 종료와 새 명령 수락 차단을 확인한다.
+246|rule/clock_typical|physical|HBF 타이밍|해당 블록의 단일 클록과 1 GHz 목표를 적용 코너의 STA로 확인한다.
+251|stack_bw need/rate|basis|NAND 성능|코어 다이 경로의 원시 전송량과 사용자에게 보장할 유효 전송량을 분리해 계산한다.
+253|dv/protocol need/nand_cmd|verify|NAND 검증|바쁜 플레인의 센스와 순서 위반 프로그램 등 금지 동작을 단언이 검출해야 한다.
+254|dv/integration|verify|통합 검증|임시 모델을 쓴 실행을 표시하고 실제 RTL을 사용하는 시험과 분리한다.
+260,347-348,353-354|layout/pipeline|physical|물리 설계|장거리 배선의 레지스터 위치와 지연 예산을 점검하고 기능·순서의 변화를 검증한다.
+261,307,319-320,323,331,356-357,373|ops/evidence|process|검증 인프라|전달 파일, 입력 서명, 재현 명령과 결과 출처를 보관한다. 보고 규칙은 제품 기능과 별개다.
+268|contract/cdc need/test_ports|interface|CDC 검증|시험 클록 경계가 허용된 동기화 블록을 통해서만 연결되는지 확인한다.
+270-273|need/admin_bist need/test_ports|functional|DFT·HBF 관리|자가 시험 요청 종류, 시작 응답, 기존 시험과의 경합 및 읽기 전용 검사를 분리한다.
+274-275|need/tsv|physical|적층 인터페이스|수직 연결 고장 검출과 예비선 전환을 다이 양쪽의 물리 맵과 시험 모드에서 확인한다.
+277-282|wear need/read_count|basis|NAND 신뢰성|워크로드별 예상 수명은 블록 크기, 열 제한과 읽기 한도에 의존한다. 가정과 측정 결과를 구분한다.
+283-285,295-297,299-301|arch/planes nand_par capacity need/geometry|basis|NAND 아키텍처|96·112·128 플레인의 용량과 대역폭 영향을 형상별로 검토한다. 제안 형상의 RTL 지원 여부는 별도다.
+287-288,290|need/read_count rule/read_limit|basis|HBF 블록 관리|카운터 압축 또는 샘플링 선택에 따른 오차와 임계값 동작을 비교한다.
+289|need/nand_cmd need/refresh|functional|HBF 블록 관리|관리 동작 사이에 읽기 중재권이 정상적으로 돌아오는지 확인한다.
+303|rule/pages_of_a_lane need/read_sizes|interface|NPU 읽기 레인|NPU의 네 레인 중 각 AXI 요청원이 담당하는 페이지와 응답을 추적한다.
+312|layout/memory|physical|합성·메모리|메모리 매크로 경계와 외부 포트를 합성 넷리스트 및 배치 계층에서 확인한다.
+313|npu/R18 rule/clock_typical|physical|합성·타이밍|일반 동작 목표와 합성 여유 목표를 분리하고 계층·코너가 같은 보고서를 대조한다.
+314,327|exact|verify|독립 검증|독립 참조 계산을 정의하고 구현과 같은 비트 표현에서 결과를 비교한다.
+321,324,328|ops/independent|process|검증 책임자|요구사항별 판정기 독립성과 검토 절차를 관리하고 미달 기록을 보존한다.
+322|ops/access|process|개발 인프라|과거 실행 환경의 접근 제한을 운영 정책 문맥에만 보관한다.
+330|dv/perf|verify|성능 검증|측정 창, 첫 전송과 마지막 전송 및 유효 전송량의 분모를 검토한다.
+333|dv/protocol|verify|독립 검증|RTL 정적 검사와 수동 코드 리뷰에서 폭·부호·상태·정지 조건을 대조한다.
+337-341,368-371|layout/hierarchy to_layout need/outline|physical|물리 설계|하드 매크로·코어·채널 스트립·다이 경계를 구분해 블록 수, RAM, 금속층과 배치를 대조한다.
+342-343|layout/io_budget|basis|타이밍|셀 지연과 배선 길이의 가정을 PDK 및 측정 코너에 맞춰 검토한다.
+344|rule/clock_typical|physical|STA|일반 코너 1 GHz 목표를 계층별 setup 결과와 대조한다.
+345|slow_corner rule/clock_slow|physical|STA|저속 및 고속 코너 결과를 일반 코너와 구분한다. 설계서와 목표의 차이를 검토한다.
+346|rule/hold_typical rule/hold_fast rule/hold_slow|physical|STA|TT·SS·FF 세 코너의 hold 위반을 각각 확인한다.
+349-352|need/outline layout/hierarchy|physical|패키지·배치|UCIe 네 그룹, 스트립 좌표와 NAND 측 핀을 다이 배치도 및 핀 맵에서 대조한다.
+359-361,366-367,372|layout/signoff to_layout|physical|물리 검증|소스·매크로 중복, 배선 DRC, 연결, setup·hold와 도면 검토 기록을 구별해 확인한다.
+364|dv/equivalence|verify|등가성 검증|배치용 RTL과 기존 구현을 허용된 지연 차이를 반영해 비교한다.
