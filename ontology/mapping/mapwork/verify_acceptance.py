@@ -2,6 +2,10 @@
 from pathlib import Path
 import csv
 import json
+import re
+from ac.qualification.install import test_level
+from ac.qualification.replay import EXPECTED
+from ac.qualification.shift import reference
 import sqlite3
 import sys
 from ac.capture import HERE, capture
@@ -18,8 +22,10 @@ assert data['scopes'] == [dict(r) for r in sql('SELECT * FROM acceptance_scope O
 assert not sql('PRAGMA foreign_key_check').fetchall()
 assert sql('PRAGMA integrity_check').fetchone()[0]=='ok'
 assert not sql("SELECT 1 FROM trace WHERE acceptance IS NOT NULL").fetchone()
-for table in ('criterion','source','run','probe','item','summary','scope','evidence','candidate_review'):
-    name = table if table=='candidate_review' else 'acceptance_'+table
+for table in ('criterion','source','run','probe','item','summary','scope','evidence','candidate_review',
+              'qualification','qualification_parent','qualification_reference','qualification_summary',
+              'qualification_run','evidence_reuse','requirement_register'):
+    name = table if table.startswith('qualification') or table in ('candidate_review','evidence_reuse','requirement_register') else 'acceptance_'+table
     with (out/(name.replace('_','-')+'.csv')).open(encoding='utf-8-sig',newline='') as fp:
         reader = csv.reader(fp)
         cur = sql('SELECT * FROM '+name)
@@ -29,7 +35,7 @@ for table in ('criterion','source','run','probe','item','summary','scope','evide
                 return "'"+v
             return '' if v is None else str(v)
         assert sorted(reader)==sorted([cell(v) for v in r] for r in cur), name
-assert len(data['rows'])==90
+assert len(data['rows'])==200
 assert data['related']=={k:r.split() for k,r in sql('SELECT item_id,related_criteria FROM candidate_review') if r}
 assert capture()==load(HERE/'sources.json')
 assert not sql("""SELECT 1 FROM acceptance_item i WHERE result='pass' AND NOT EXISTS
@@ -49,12 +55,52 @@ for row in data['rows']:
 for run in data['runs'].values():
     assert digest(HERE.parent.parent/run['path'])==run['sha256']
 assert [tuple(x) for x in sql("""SELECT domain,total,implemented,verified FROM acceptance_scope
-    WHERE scope='hardware' ORDER BY domain""")]==[('HBF',50,30,8),('NPU',22,11,0),('UCIe',17,9,8)]
-assert sql('SELECT count(related_criteria) FROM candidate_review').fetchone()[0]==2019
-assert sql("""SELECT count(*) FROM acceptance_item WHERE criterion_id LIKE 'need/%' AND result='pass'""").fetchone()[0]==223
+    WHERE scope='hardware' ORDER BY domain""")]==[
+        ('HBF',50,30,8),('NAND',44,25,25),('NPU',22,11,0),('SYS',38,5,5),('TSV',28,3,3),('UCIe',17,9,8)]
+assert sql('SELECT count(related_criteria) FROM candidate_review').fetchone()[0]==2031
+assert sql("""SELECT count(*) FROM acceptance_item WHERE criterion_id LIKE 'need/%' AND result='pass'""").fetchone()[0]==225
 assert sql("SELECT count(*) FROM acceptance_item WHERE result='blocked' AND criterion_id LIKE 'need/%'").fetchone()[0]==5
 assert sql("SELECT count(*) FROM acceptance_criterion WHERE criterion_id LIKE 'ucie/3366.%' AND verification_state='gap'").fetchone()[0]==5
 assert sql("SELECT count(*) FROM acceptance_probe WHERE run_id='chain' AND measured>=minimum").fetchone()[0]==6
+with (out/'requirements.csv').open(encoding='utf-8-sig',newline='') as fp:
+    assert sorted(r['ID'] for r in csv.DictReader(fp)) == sorted(r[0] for r in sql('SELECT id FROM requirements'))
+with (out/'qualification-review.csv').open(encoding='utf-8-sig',newline='') as fp:
+    review=list(csv.DictReader(fp))
+assert len(review)==110
+for r in review:
+    db=sql("SELECT * FROM requirement_register WHERE criterion_id=?",(r['ID'],)).fetchone()
+    assert (r['합격 기준'],r['검증 방법'],r['우선순위 제안'])==(db['criterion'],db['verification_method'],db['priority'])
+    assert (r['검증 판정']=='충족')==(db['verification_state']=='pass')
+    assert (r['구현 판정']=='경로 확인')==(db['implementation_state']=='full')
+    assert not r['승인']
+assert dict(sql('SELECT origin,count(*) FROM qualification GROUP BY origin'))=={'spec':28,'design':52,'proposal':30}
+assert sql("SELECT count(*) FROM acceptance_item").fetchone()[0]==578
+assert sql("SELECT count(*) FROM acceptance_source").fetchone()[0]==336
+assert sql("SELECT verification_state FROM acceptance_criterion WHERE criterion_id='nand/N30'").fetchone()[0]=='blocked'
+assert not sql("""SELECT 1 FROM acceptance_criterion JOIN acceptance_evidence USING(criterion_id)
+        JOIN qualification_run USING(run_id) WHERE verification_state='pass' AND scope='model'""").fetchone()
+assert [r[0] for r in sql("""SELECT criterion_id FROM acceptance_criterion
+    WHERE domain='TSV' AND verification_state='pass' ORDER BY 1""")]==['tsv/T01','tsv/T02','tsv/T03']
+storage=load(HERE/'runs/storage.json')['runs']
+logs=(HERE/'runs/storage-summary.log').read_text()
+parts=re.split(r'^\[(\w+)\]\n',logs,flags=re.M)
+sections=dict(zip(parts[1::2],parts[2::2]))
+assert 'NOT NOTICED' in sections.pop('wrong') and set(sections)==set(storage)==set(EXPECTED)
+for name,run in storage.items():
+    text=sections[name]
+    if name in ('wrong69','misuse'):
+        assert 'NOT NOTICED' not in text
+        pairs=re.findall(r'^misuse (\d+): (.+)$',text,re.M)
+        assert dict(pairs)==run['notes']
+        cases={'misuse_'+n:'pass' for n,_ in pairs}
+    else:
+        cases={test:result.lower() for test,result in re.findall(r'\*\* \w+\.(\w+)\s+(PASS|FAIL)\s+',text)}
+        assert 'FAIL=0' in text
+    assert len(cases)==EXPECTED[name] and cases==run['tests'] and set(cases.values())=={'pass'},name
+assert test_level([('nand','timing','pass',None,None)],storage,all_required)[0]=='gap'
+assert test_level([('vertical','reset','failed',None,None)],storage,all_required)[0]=='failed'
+policy=reference()
+assert (policy['single_positions'],policy['double_pairs'])==(64,885) and policy==data['extra']['policy']
 log = {}
 for line in (HERE/'runs/rtl-summary.log').read_text().splitlines():
     if line.startswith('['):
@@ -87,5 +133,6 @@ assert outcome()=='pass'
 chain['rows'].pop()
 assert outcome()=='missing'
 con.executescript((HERE.parent.parent/'queries.sql').read_text())
-print('PASS 90 criteria, 422 conditions, 199 design references, 9 CSVs, UI payload and read-only query examples')
+print('PASS 200 criteria, 578 conditions, 336 design references, 16 SQL exports, 2 review CSVs, UI payload and read-only query examples')
+print('PASS 46 RTL and 33 model cases checked against logs, model-only guard, separate 64 single / 885 double TSV policy cases')
 print('PASS 63 adapter and link bench cases, R8 thresholds, and guards for missing, stale, failed, incomplete and blocked evidence')

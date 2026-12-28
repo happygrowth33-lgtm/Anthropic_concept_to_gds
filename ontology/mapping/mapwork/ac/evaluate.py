@@ -3,6 +3,7 @@ from collections import defaultdict
 import hashlib
 import json
 import xml.etree.ElementTree as ET
+from .qualification import install as extension
 from .capture import BASE, HERE, expand, reviews
 
 # All listed tests must pass. A supporting run never overrides an open issue.
@@ -94,7 +95,7 @@ def install(con,p,src,save_csv):
     sources = load(HERE/'sources.json')
     assert p['sha']==BASE==sources['commit']
     con.executescript((HERE/'schema.sql').read_text())
-    sql("INSERT INTO metadata VALUES('acceptance_version','V3')")
+    sql("INSERT INTO metadata VALUES('acceptance_version','V4')")
     sql("INSERT INTO metadata VALUES('criteria_sha256',?)",(digest(HERE/'criteria.txt'),))
     req = {r['id']:r for r in sql('SELECT * FROM requirements')}
     issue = {r['clause_id']:r for r in sql('SELECT * FROM hbf_issue')}
@@ -106,6 +107,8 @@ def install(con,p,src,save_csv):
         sql('INSERT INTO acceptance_run VALUES(?,?,?,?,?)',
             (key, ('mapwork/ac/runs/'+path.name if path.parent==HERE/'runs' else 'generated/code/checks/'+path.name),
              digest(path),command,json.dumps(inputs,ensure_ascii=False)))
+    extra_runs = extension.inputs(sql, register, digest)
+    extra_commands = extension.cmd_overlay(extra_runs)
     probes = defaultdict(list)
     path = HERE/'runs/chain.json'
     chain = load(path)
@@ -196,6 +199,10 @@ def install(con,p,src,save_csv):
                     keys = link_results[cond]
                     state = 'pass' if all(reviews_by_key[k][0]=='full' and all_required(probes[k])=='pass' for k in keys) else 'gap'
                     basis = 'UCIe 세부 판정 · '+', '.join(keys)
+                elif cond in extra_commands:
+                    probes[cond]=extra_commands[cond]
+                    state=all_required(probes[cond])
+                    basis='NAND 명령 RTL 재실행 · 0·4·8단 각 1개 시드'
                 elif old=='tested':
                     state = 'pass' if tests[cond] else 'missing'
                     basis = '저장된 입력과 일치하는 시험' if tests[cond] else '입력 일치 근거 없음'
@@ -239,11 +246,12 @@ def install(con,p,src,save_csv):
         rows.append(dict(id=key,domain=domain,trace=trace,title=title,source=source,clause=clause,
                          criterion=criterion,observation=notes,impl=impl,verdict=verdict,why=why,
                          anchors=anchors,children=children))
+    extra=extension.install(sql,p,src,save_csv,rows,sources,extra_runs,decide,all_required)
     summaries = [dict(x) for x in sql('SELECT * FROM acceptance_summary ORDER BY domain')]
-    assert [x['total'] for x in summaries]==[50,23,17]
+    assert [x['total'] for x in summaries]==[50,44,23,38,28,17]
     assert [sum(len(r['children']) for r in rows if r['domain']==d) for d in ('HBF','NPU','UCIe')]==[326,79,17]
     assert not sql('PRAGMA foreign_key_check').fetchall()
-    p['acceptance'] = dict(rows=rows,summary=summaries,states=STATE,
+    p['acceptance'] = dict(rows=rows,summary=summaries,states=STATE,extra=extra,
         runs={r['run_id']:dict(r) for r in sql('SELECT * FROM acceptance_run')},
         scopes=[dict(r) for r in sql('SELECT * FROM acceptance_scope ORDER BY domain,scope')])
     for name in ('criterion','summary','scope','source','item','probe','run'):

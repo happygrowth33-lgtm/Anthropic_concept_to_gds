@@ -1,4 +1,85 @@
 ﻿criterion_id,condition_id,statement,previous_state,result,basis
+nand/N01,all.every_cycle,16플레인에서 두 채널에 연속 명령과 임의 혼합 트래픽을 보내 핀별 기대 큐와 비교한다.,new,pass,지정 RTL 벤치 통과
+nand/N01,all.traffic,16플레인에서 두 채널에 연속 명령과 임의 혼합 트래픽을 보내 핀별 기대 큐와 비교한다.,new,pass,지정 RTL 벤치 통과
+nand/N02,all.held_back,핀 수락과 보고 수락을 지연한 뒤 발행 순서와 잔여 큐를 비교한다.,new,pass,지정 RTL 벤치 통과
+nand/N02,all.traffic,핀 수락과 보고 수락을 지연한 뒤 발행 순서와 잔여 큐를 비교한다.,new,pass,지정 RTL 벤치 통과
+nand/N03,all.every_cycle,룩업의 수락 시각과 출력 시각을 대조하고 연속 플레인 명령 간격을 계수한다.,new,pass,지정 RTL 벤치 통과
+nand/N03,all.one_by_one,룩업의 수락 시각과 출력 시각을 대조하고 연속 플레인 명령 간격을 계수한다.,new,pass,지정 RTL 벤치 통과
+nand/N04,all.never_shut_out,연속 읽기 중 소거와 프로그램을 대기시키고 수락된 추월 명령 수와 최종 진행을 확인한다.,new,pass,지정 RTL 벤치 통과
+nand/N04,all.reads_first,연속 읽기 중 소거와 프로그램을 대기시키고 수락된 추월 명령 수와 최종 진행을 확인한다.,new,pass,지정 RTL 벤치 통과
+nand/N05,all.reset_of_the_core_dies,플레인별 진행 중 명령과 idle을 대조하고 OP_RESET 이후 남은 busy 표시를 검사한다.,new,pass,지정 RTL 벤치 통과
+nand/N05,all.traffic,플레인별 진행 중 명령과 idle을 대조하고 OP_RESET 이후 남은 busy 표시를 검사한다.,new,pass,지정 RTL 벤치 통과
+nand/N06,all.every_cycle,보고 포트를 멈춰 큐를 채운 뒤 재개하고 명령 수와 보고 수를 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N06,all.held_back,보고 포트를 멈춰 큐를 채운 뒤 재개하고 명령 수와 보고 수를 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N07,all.traffic,혼합 트래픽의 유휴 지점에서 소유자를 반복 교체하고 명령·데이터 출처를 추적한다.,new,pass,지정 RTL 벤치 통과
+nand/N08,all.reset_of_the_core_dies,진행 중 리셋과 코어 재초기화를 주입하고 후속 트래픽의 종료를 검사한다.,new,pass,지정 RTL 벤치 통과
+nand/N08,all.resets,진행 중 리셋과 코어 재초기화를 주입하고 후속 트래픽의 종료를 검사한다.,new,pass,지정 RTL 벤치 통과
+nand/N09,nand/N09/required,"busy 고정과 늦은 완료를 주입해 영향 범위, 오류 보고, 재진입 시 중복을 확인한다.",new,gap,부팅 시 지연 검사는 있다. 일반 명령별 제한 시간과 격리 정책을 정해야 한다.
+nand/N10,boot.first_start,초기 매체와 명령 대기 중 재기동을 각각 실행해 초기화 순서와 run 도달을 확인한다.,new,pass,지정 RTL 벤치 통과
+nand/N10,boot.reset_beside_a_command,초기 매체와 명령 대기 중 재기동을 각각 실행해 초기화 순서와 run 도달을 확인한다.,new,pass,지정 RTL 벤치 통과
+nand/N11,boot.first_start,무작위 불량 마크가 있는 신규 장치에서 표와 저장 사본을 비트별로 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N12,boot.service,정상 종료와 서비스 도중의 전원 차단에서 각각 복구한 상태를 참조 모델과 비교한다.,new,pass,지정 RTL 벤치 통과
+nand/N13,boot.warm,웜 리셋 전후의 복구 표와 run 이전 쓰기 이력을 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N14,boot.foreign,다른 크기의 사본과 검사합 이상 사본을 주입해 적용 여부와 이벤트를 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N15,boot.half_a_stop,사본 기록 중단 지점을 바꾸어 재기동 시 완전한 사본 선택과 safe 상태를 비교한다.,new,pass,지정 RTL 벤치 통과
+nand/N16,boot.program_fails,각 위치에 실패를 주입하고 로그와 다음 사본의 대상 블록을 검사한다.,new,pass,지정 RTL 벤치 통과
+nand/N17,boot.levels,레벨별 오류를 주입하고 판독 순서와 복구된 표를 기준 사본과 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N18,nand/N18/required,두 사본의 순서·검사합·세대·전원 차단을 교차 주입하고 복구 결정을 기록한다.,new,gap,검사합이 같다고 순환 경계의 최신성까지 보장되지는 않는다.
+nand/N19,nand.contents_and_code,실물 형상표와 주소 디코더를 대조하고 모든 경계 앞뒤 주소에 다른 패턴을 기록해 읽는다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N19,nand.contents_from_a_file,실물 형상표와 주소 디코더를 대조하고 모든 경계 앞뒤 주소에 다른 패턴을 기록해 읽는다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N20,misuse.misuse_5,동일·다른 워드라인과 출력 지연을 조합해 소자 코너별 센스 시각과 데이터 순서를 기록한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N20,misuse.misuse_7,동일·다른 워드라인과 출력 지연을 조합해 소자 코너별 센스 시각과 데이터 순서를 기록한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N20,nand.timing,동일·다른 워드라인과 출력 지연을 조합해 소자 코너별 센스 시각과 데이터 순서를 기록한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N21,misuse.misuse_0,수명 초기·말기와 전압·온도 경계의 실측 분포를 구하고 최악 지연까지 상태를 대조한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N21,misuse.misuse_1,수명 초기·말기와 전압·온도 경계의 실측 분포를 구하고 최악 지연까지 상태를 대조한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N21,nand.program_and_erase,수명 초기·말기와 전압·온도 경계의 실측 분포를 구하고 최악 지연까지 상태를 대조한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N22,misuse.misuse_2,각 위반을 컨트롤러 입구에 주입해 어레이 명령과 데이터의 무변화를 감시한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N22,misuse.misuse_3,각 위반을 컨트롤러 입구에 주입해 어레이 명령과 데이터의 무변화를 감시한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N22,misuse.misuse_4,각 위반을 컨트롤러 입구에 주입해 어레이 명령과 데이터의 무변화를 감시한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N23,boot.first_start,공장 마크를 주입한 뒤 초기 표와 이후 할당 및 명령 이력을 대조한다.,new,pass,지정 RTL 벤치 통과
+nand/N23,clause/bad_blocks_560_2,"Blocks that the maker has marked as bad are never programmed, erased or given to the host.",tested,pass,문장별 근거 · need/bad_blocks · 저장된 입력과 일치하는 시험
+nand/N24,full.power_cut,전압 강하 시점과 복구 속도를 바꾸어 중단 대상과 인접 블록을 재검사한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N24,wrong69.misuse_3,전압 강하 시점과 복구 속도를 바꾸어 중단 대상과 인접 블록을 재검사한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N24,wrong69.misuse_4,전압 강하 시점과 복구 속도를 바꾸어 중단 대상과 인접 블록을 재검사한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N25,wrong69.misuse_5,NBLK=69에서 68·69·100·127을 구동해 컨트롤러와 모델 양단의 허용·차단을 비교한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N26,nand.contents_and_code,독립 계산한 코드워드와 실경로 저장 비트를 비교하고 판독 원본을 대조한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N26,scr.scrambled,독립 계산한 코드워드와 실경로 저장 비트를 비교하고 판독 원본을 대조한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N27,pair.same_pins,두 모델의 공통 모드 핀 파형과 각 리비전 공급사 골든 벡터를 사이클별로 대조한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N28,clause/ecc_2341,"A word that cannot be corrected is answered with 0x4, and its data are not shown.",tested,pass,문장별 근거 · need/ecc · 저장된 입력과 일치하는 시험
+nand/N28,clause/ecc_695,Up to 6 wrong cells in a stored word of 64 bytes are corrected and the host gets the right data.,tested,pass,문장별 근거 · need/ecc · 저장된 입력과 일치하는 시험
+nand/N29,clause/retry_2226_2,"The base die repeats by itself when it is set so, and the host never sees 0x6.",tested,pass,문장별 근거 · need/retry · 저장된 입력과 일치하는 시험
+nand/N29,clause/retry_2226_3,"The host chooses with a register who repeats, and how many stages there are.",tested,pass,문장별 근거 · need/retry · 저장된 입력과 일치하는 시험
+nand/N29,clause/retry_2341,When the last stage has failed the answer is 0x4.,tested,pass,문장별 근거 · need/retry · 저장된 입력과 일치하는 시험
+nand/N29,clause/retry_2380,0x6 names the stage with which the host shall read again.,tested,pass,문장별 근거 · need/retry · 저장된 입력과 일치하는 시험
+nand/N30,clause/ecc_2380,"If the read level does not fit, the base die reads the page again at other levels, or tells the host with 0x6 which stage to ask for next.",failed,blocked,문장별 근거 · need/ecc · finding/own.2 · tb/hbf_top/test_hbf_top_move.py::level_kept / tb/hbf_top/test_hbf_top_move.py::two_wait / tb/hbf_top/test_hbf_top_move.py::false_losses
+nand/N30,clause/read_status_2335,"0x4 when a page can not be corrected; information 1 if the block was read more often than the limit, else 2.",failed,blocked,문장별 근거 · need/read_status · finding/own.2 · tb/hbf_top/test_hbf_top_move.py::level_kept / tb/hbf_top/test_hbf_top_move.py::two_wait / tb/hbf_top/test_hbf_top_move.py::false_losses
+nand/N31,clause/ecc_2352,"Data that needed many corrections are answered with 0x5, info 2, and are valid.",tested,pass,문장별 근거 · need/ecc · 저장된 입력과 일치하는 시험
+nand/N32,nand.moved_levels,로트별 원시 오류 히스토그램과 상관 오류를 측정하고 모델과 비교한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N32,nand.raw_errors,로트별 원시 오류 히스토그램과 상관 오류를 측정하고 모델과 비교한다.,new,gap,매체 동작 모델에서만 확인 · 제품 검증 필요
+nand/N33,clause/ecc_4617,"Not more than 1 wrong bit in 10^16 reaches the host unnoticed or uncorrected, with data 24 hours old at 85 C.",weak,weak,"문장별 근거 · need/ecc · No simulation: the demand has to stand in the product data, and the maker of the core dies has to show it by a measurement (raw rate of every page after MAXPEC cycles, 500,000 reads and 24 h at 85 C). Expected: no page above 7.5e-5; with that tb/hbf_ecc/strength.py gives less than 5.1e-14 of the words lost. If the cells are worse: round two, no. 9 (two check words per page)."
+nand/N34,clause/program_fail_2498,When a program fails all commands of the page get 0x7.,older,pass,문장별 근거 · need/program_fail · 쓰기 벤치 재실행 · 272892b6
+nand/N34,clause/program_fail_2502,All later pages of the block get 0x6 with information 2 until page 0 comes again.,tested,pass,문장별 근거 · need/program_fail · 저장된 입력과 일치하는 시험
+nand/N34,clause/program_fail_5177,Other blocks are not harmed by a failure.,older,pass,문장별 근거 · need/program_fail · 쓰기 벤치 재실행 · 272892b6
+nand/N34,clause/program_fail_5202,The pages before the failure can still be read.,tested,pass,문장별 근거 · need/program_fail · 저장된 입력과 일치하는 시험
+nand/N35,clause/program_fail_2509,"The host starts again with page 0, and the block then lies on another physical block.",older,pass,문장별 근거 · need/program_fail · 쓰기 벤치 재실행 · 272892b6
+nand/N35,clause/program_fail_2519,When no block is left page 0 gets 0x8 with information 1.,tested,pass,문장별 근거 · need/program_fail · 저장된 입력과 일치하는 시험
+nand/N35,clause/program_fail_2529,The host does not notice a failed erase as long as another block is left.,tested,pass,문장별 근거 · need/program_fail · 저장된 입력과 일치하는 시험
+nand/N35,clause/program_fail_2531,From then on all commands to this block get 0x1.,tested,pass,문장별 근거 · need/program_fail · 저장된 입력과 일치하는 시험
+nand/N36,clause/bad_blocks_2529_2,"The host is warned before the capacity shrinks: event and interrupt when a plane has used its last spare block, and the register SPARE.",weak,weak,"문장별 근거 · need/bad_blocks · tb/hbf_top, no_spares_left: LOGKIND and IMASK set for the spare blocks, SPARE read after every erase that has failed. Expected: SPARE counts down to 0, one log entry (kind 6, code 0) with the right plane and the interrupt when the last spare block goes, and only after that the first 0x8."
+nand/N37,clause/wear_3067,The reserved values of WLS (00 and 11) are not taken over.,tested,pass,문장별 근거 · need/wear · 저장된 입력과 일치하는 시험
+nand/N37,clause/wear_3069,With BLKCFG.WLS = 01 every rewrite of a block takes the free block of the plane that has been erased least.,tested,pass,문장별 근거 · need/wear · 저장된 입력과 일치하는 시험
+nand/N37,clause/wear_3071,"With BLKCFG.WLS = 10 a block of the host stays in its physical block, the host levels the wear.",tested,pass,문장별 근거 · need/wear · 저장된 입력과 일치하는 시험
+nand/N38,clause/wear_3295,MAXPEC shows the rated number of program/erase cycles and cannot be written.,tested,pass,문장별 근거 · need/wear · 저장된 입력과 일치하는 시험
+nand/N38,clause/wear_3304,"AVGPEC shows the average number of cycles over all blocks of the channel, so the host can compare it with MAXPEC.",tested,pass,문장별 근거 · need/wear · 저장된 입력과 일치하는 시험
+nand/N39,clause/read_count_5004,When a block has been written anew its count starts at 0 again.,tested,pass,문장별 근거 · need/read_count · 저장된 입력과 일치하는 시험
+nand/N39,clause/read_count_5006,The host can read the read count of every block with a command (here register 0x10000 + 8 x block).,tested,pass,문장별 근거 · need/read_count · 저장된 입력과 일치하는 시험
+nand/N39,clause/read_count_5007,"The host is told in the status that a block has been read too often: 0x5 info 1 with good data, 0x4 info 1 if the word is lost.",tested,pass,문장별 근거 · need/read_count · 저장된 입력과 일치하는 시험
+nand/N39,clause/read_count_702_2,"Every sense of a page counts 1 for the physical block that was read, also at the end of the scale and with reads of all planes at once.",tested,pass,문장별 근거 · need/read_count · 저장된 입력과 일치하는 시험
+nand/N40,nand/N40/required,초기 및 마모 시료에 패턴을 기록하고 온도·전원·유지 시간을 기록한 뒤 전수 판독한다.,new,gap,코어 다이 보존 인증 결과가 필요하다.
+nand/N41,nand/N41/required,공급사 한계 전후에 전원을 복구하고 이미지 무결성 및 재적재 동작을 확인한다.,new,gap,전원 인가 24시간을 전원 차단 보장으로 사용하지 않는다.
+nand/N42,nand/N42/required,실제 워크로드의 쓰기 증폭을 반영해 수명을 추산하고 경계에서 경보·교체 절차를 시험한다.,new,gap,"레지스터는 있다. 제품별 내구성, 연령 정보와 호스트 정책은 미확인이다."
+nand/N43,nand/N43/required,집중 읽기와 인접 워드라인 관찰을 병행해 한계와 경보 이후 최악 대기시간을 비교한다.,new,gap,카운터는 있다. 공급사 교란 곡선과 최악 부하 여유가 필요하다.
+nand/N44,nand/N44/required,최악 패턴과 인접 페이지 교차 기록으로 마모·온도별 변화량을 실측한다.,new,gap,독립 오류만으로는 공간 상관 고장을 판정할 수 없다.
 need/admin_bist,clause/admin_bist_1697,"There is no self test: every type of the BIST command gets 0x1, and nothing starts.",tested,pass,저장된 입력과 일치하는 시험
 need/admin_erase,clause/admin_erase_1586,"CT = 00 or 01 erases everything, CT = 10 exactly the zones of the bitmap.",tested,pass,저장된 입력과 일치하는 시험
 need/admin_erase,clause/admin_erase_1621,"What became of a Secure Erase can be seen after a stop or a reset: complete only if every block has been erased, else cut short. After a loss of power there is no record of it.",tested,pass,저장된 입력과 일치하는 시험
@@ -123,11 +204,11 @@ need/mmio,clause/mmio_3266,"The two timers in use (0x100 time to collect a page,
 need/mmio,clause/mmio_3320,"The thresholds and enable bits of TTTEMP take effect: light throttling from LTT, severe from STT, back to normal at RTT.",tested,pass,저장된 입력과 일치하는 시험
 need/mmio,clause/mmio_3770,"LOCKOUT, once written with 0x01, stays 1 over all resets, until the power goes.",tested,pass,저장된 입력과 일치하는 시험
 need/mmio,clause/mmio_5171,The time to collect the 64 beats of a page has an effect: a page that is not complete in time gets 0x5 and does not block the others.,older,pass,쓰기 벤치 재실행 · 272892b6
-need/nand_cmd,clause/nand_cmd_694,"Every command arrives at the pins of the core dies with the right operation, plane, block, page and read level.",older,older,입력 변경
+need/nand_cmd,clause/nand_cmd_694,"Every command arrives at the pins of the core dies with the right operation, plane, block, page and read level.",older,pass,NAND 명령 RTL 재실행 · 0·4·8단 각 1개 시드
 need/nand_cmd,clause/nand_cmd_694_2,"The rules of the core dies are kept: no command to a busy plane, pages programmed in order and only when erased, no block that does not exist.",older,older,입력 변경
 need/nand_cmd,clause/nand_cmd_698,Data of different planes never mix or collide on the channels to the core dies.,older,older,입력 변경
 need/nand_cmd,clause/nand_cmd_698_2,Not more planes program or erase at the same time than the registers allow.,older,pass,쓰기 벤치 재실행 · 272892b6
-need/nand_cmd,clause/nand_cmd_698_3,"Reads go first, but a program or erase that waits is passed by at most 17 reads.",older,older,입력 변경
+need/nand_cmd,clause/nand_cmd_698_3,"Reads go first, but a program or erase that waits is passed by at most 17 reads.",older,pass,NAND 명령 RTL 재실행 · 0·4·8단 각 1개 시드
 need/nand_cmd,clause/nand_cmd_699,"A program or erase that the core die reports as failed is noticed and answered: 0x7 for the page, 0x6 for the pages behind it, another block with the next page 0.",older,pass,쓰기 벤치 재실행 · 272892b6
 need/nand_init,clause/nand_init_2968,"The start takes no longer than BUCCAP.TO says (500 ms), also at the size of the product.",older,older,입력 변경
 need/nand_init,clause/nand_init_3088,"If the core dies do not answer, the start ends with the bit BUCFS and without RDY; the other channels still come up.",older,older,입력 변경
@@ -404,6 +485,81 @@ npu/R9,SOC.L29,링 트래픽이 없을 때 반 다이 32개 타일이 동시에 
 npu/R9,SOC.L29~2,링 트래픽이 없을 때 타일 가동률이 95% 이상이어야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
 npu/R9,SOC.L29~3,링이 최대 속도이고 k_share가 0일 때도 포트가 40 GB/s 이상을 제공해야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
 npu/R9,SOC.L29~4,설계서의 가중치 목록 8개와 32블록 선행 조건에서 타일 가동률이 93% 이상이어야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
+sys/S01,sys/S01/required,"각 레일의 램프 시작·완료, vdd_ok, reset, READY를 같은 오실로스코프 시간축에 기록한다.",new,gap,논리 준비 신호는 있다. 실제 PMIC 시퀀스가 필요하다.
+sys/S02,sys/S02/required,최소·최대 부하와 냉간·고온 조건에서 레일별 양방향 경계값을 추출한다.,new,gap,실측 파형 및 측정 지점 정의가 없다.
+sys/S03,sys/S03/required,정상 동작과 과도 구간의 적용 범위를 명확히 정한 뒤 전원 파형의 모든 위반을 검사한다.,new,gap,정상 전압 관계와 방전 조건의 적용 구간을 공급사와 확정해야 한다.
+sys/S04,sys/S04/required,"VPGM·VERA 최대 파형과 비인가 상태 역급전, 절연 및 클램프 정격을 소자 모델과 실측으로 대조한다.",new,gap,저전압 디지털 입력과 고전압 통과 배선을 분리해야 한다.
+sys/S05,sys/S05/required,클록 주파수·지터·정지 및 재획득 조건을 적용해 PLL lock과 리셋 순서를 대조한다.,new,gap,내부 refclk 포트만으로 외부 PLL과 지터 허용치를 입증할 수 없다.
+sys/S06,sys/S06/required,전원 도메인별 전압 강하와 리셋 순서를 교차한 전원 인지 시뮬레이션 및 보드 시험을 수행한다.,new,gap,동기화·격리 구조는 있다. 전원 의도 파일과 실물 강하 파형 검증이 필요하다.
+sys/S07,sys/S07/required,모든 스트랩 조합과 예약값에서 리셋 전후 샘플과 부팅 경로를 확인한다.,new,gap,현 RTL은 스트랩을 읽지만 기동 모드 선택까지 연결하지 않는다.
+sys/S08,sys/S08/required,온도 챔버에서 다이별 보정 기준과 호스트 판독값 및 최열점의 차이를 대조한다.,new,gap,온도 코드 입력은 있다. 센서 보정 자료와 IEEE 1500 판독이 남았다.
+sys/S09,clause/heat_3330,Light and severe throttling can be switched off separately (TTTEMP bits 15 and 23).,tested,pass,문장별 근거 · need/heat · 저장된 입력과 일치하는 시험
+sys/S09,clause/heat_4708,"Normal, light, severe and shutdown follow the thresholds RTT, LTT and STT with hysteresis in both directions.",tested,pass,문장별 근거 · need/heat · 저장된 입력과 일치하는 시험
+sys/S09,therm.by_hand,"문턱 근처 왕복 온도, 리셋값 및 런타임 비트 해제의 상태 궤적을 기준 상태기계와 대조한다.",new,pass,지정 RTL 벤치 통과
+sys/S09,therm.reset_values,"문턱 근처 왕복 온도, 리셋값 및 런타임 비트 해제의 상태 궤적을 기준 상태기계와 대조한다.",new,pass,지정 RTL 벤치 통과
+sys/S09,therm.states,"문턱 근처 왕복 온도, 리셋값 및 런타임 비트 해제의 상태 궤적을 기준 상태기계와 대조한다.",new,pass,지정 RTL 벤치 통과
+sys/S10,boot.cattrip_stays,짧은 펄스와 다양한 리셋 전후에 CES의 유지 및 명시적 해제를 확인한다.,new,pass,지정 RTL 벤치 통과
+sys/S10,clause/mmio_3137,"TMON.CES stays 1 after a CATTRIP over every reset, until the host clears it or the power goes.",tested,pass,문장별 근거 · need/mmio · 저장된 입력과 일치하는 시험
+sys/S10,therm.by_hand,짧은 펄스와 다양한 리셋 전후에 CES의 유지 및 명시적 해제를 확인한다.,new,pass,지정 RTL 벤치 통과
+sys/S11,therm.arithmetic,"THPER 0~1,000 범위와 임의 온도·레지스터를 조합해 주기별 출력값을 비교한다.",new,pass,지정 RTL 벤치 통과
+sys/S11,therm.periods,"THPER 0~1,000 범위와 임의 온도·레지스터를 조합해 주기별 출력값을 비교한다.",new,pass,지정 RTL 벤치 통과
+sys/S12,therm.fair,기준 열 모델에서 리셋 후 50 ms 간격의 여섯 구간을 관찰한다.,new,pass,지정 RTL 벤치 통과
+sys/S13,sys/S13/required,냉각 중단 중 다이별 온도·CATTRIP·기록 완료·링크 오류·종료 순서를 함께 측정한다.,new,gap,열 제어기 단독의 폐루프 결과만 있다. 호스트와 실제 적층까지 연결해야 한다.
+sys/S13,therm.closed_loop,냉각 중단 중 다이별 온도·CATTRIP·기록 완료·링크 오류·종료 순서를 함께 측정한다.,new,pass,지정 RTL 벤치 통과
+sys/S14,sys/S14/required,"센서 고정값, 읽기 누락 및 주기 지연을 주입해 안전 시간 예산과 경보를 검증한다.",new,gap,샘플링 지연 관찰만 있다. 독립적인 센서 고장 진단이 필요하다.
+sys/S14,therm.slow_sensor,"센서 고정값, 읽기 누락 및 주기 지연을 주입해 안전 시간 예산과 경보를 검증한다.",new,pass,지정 RTL 벤치 통과
+sys/S15,sys/S15/required,"전 명령과 예약 코드, WRST_n 및 링크 클록 정지 조건에서 캡처·시프트·갱신을 확인한다.",new,gap,내부 설계안에만 있다. 실제 테스트 포트는 미채택 상태다.
+sys/S16,clause/mmio_3770,"LOCKOUT, once written with 0x01, stays 1 over all resets, until the power goes.",tested,pass,문장별 근거 · need/mmio · 저장된 입력과 일치하는 시험
+sys/S17,sys/S17/required,지원 여부와 핀 종단을 확인하고 기동·리셋·정상 모드별 진입 시도와 외부 신호를 대조한다.,new,gap,DA 미지원 방침을 실제 패드 연결과 함께 검증해야 한다.
+sys/S18,sys/S18/required,ADMIN 0x07의 지원·미지원 타입과 경합·중단을 주입하고 일반 요청과 완료 통지를 대조한다.,new,gap,현재 모든 타입을 거부하므로 실행 기능은 미구현이다.
+sys/S19,sys/S19/required,블록 경계와 인접 보호 영역에 서로 다른 패턴을 배치해 잘못된 수정과 진단 누락을 검사한다.,new,gap,어레이 경로와 연결되는 자가시험 엔진이 필요하다.
+sys/S20,sys/S20/required,오류 단계별 분포를 심고 독립 통계와 원본 데이터를 대조한다.,new,gap,기존 개별 ECC 시험과 제품 진단 기능을 구분했다.
+sys/S21,sys/S21/required,상태 응답 누락과 중간 전원 차단 후 정상 이미지 선택 및 후속 I/O를 검사한다.,new,gap,tBIST_MAX와 상태 인코딩은 공급사 확정이 필요하다.
+sys/S22,sys/S22/required,유효·절단·순서 오류 이미지와 커밋 전후 리셋에서 기동 이미지 및 상태를 확인한다.,new,gap,현재 설계는 다운로드를 보류했다. 적용 여부와 복구 정책을 먼저 결정해야 한다.
+sys/S23,sys/S23/required,상태 전환과 리셋 전후에 허가표 전체를 시험하고 승인 및 감사 기록을 대조한다.,new,gap,제품별 수명주기 권한 정책이 필요하다.
+sys/S24,sys/S24/required,현장 반품 절차에서 교체 블록·예비 영역·버퍼를 포함한 삭제 및 접근 통제 기록을 검증한다.,new,gap,보호 기능의 제품별 적용 여부와 위협 모델이 필요하다.
+sys/S25,sys/S25/required,범프 종류와 보호망 목록을 대조하고 각 등급별 자격 시험 후 누설·기능 이상을 확인한다.,new,gap,여기서 HBM은 인체모델을 뜻한다. 고대역폭 메모리의 수치가 아니다.
+sys/S26,sys/S26/required,회로도·BOM·조립 넷리스트·정격·보호 시험 성적서를 서로 대조한다.,new,gap,TSV 보호 다이오드와 수직 신호선 예비 매핑은 별개다.
+sys/S27,sys/S27/required,"시료 수, 누적 장치 시간, 고장 수 및 가속 인자를 독립 검토한다. 두 수치를 임의로 등치하지 않는다.",new,gap,양산 신뢰성 자료와 구체적인 수락 통계가 필요하다.
+sys/S28,sys/S28/required,불량 다이 표본을 선택해 최종 패키지에서 웨이퍼 검사까지 역추적하고 누락·중복을 확인한다.,new,gap,적층 전 양품 다이 선별과 조립 후 검사 자료가 필요하다.
+sys/S29,sys/S29/required,"동일 워크로드의 전류, 적층 열 해석과 전압 강하 반영 STA를 동일한 설계 버전에 묶어 비교한다.",new,gap,개별 블록 합성과 단독 열 모델만으로는 패키지 조건이 닫히지 않는다.
+sys/S30,sys/S30/required,핀 교환과 열·행 반전을 인위적으로 넣어 검출하고 원본의 DRC·LVS 미해결 위반이 없음을 확인한다.,new,gap,패키지 최종 설계와 보드 검증 보고서가 필요하다.
+sys/S31,sys/S31/required,주소·데이터·응답 단계와 복구 리셋 길이를 교차하고 두 링크 동시 단절까지 원본·완료 수·진행 한계를 대조한다.,new,gap,단일 경로 회복과 전체 패키지 동시 장애를 구분해야 한다.
+sys/S32,sys/S32/required,기한 직전·직후와 ID 순환 시점에서 응답을 지연시키고 잘못된 값·무통보 오류·영구 대기를 확인한다.,new,gap,두 CPU에서 메시 지연과 리셋을 겹친 종단 시험이 필요하다.
+sys/S33,sys/S33/required,두 다이에서 마지막 반환을 지연하며 그룹 번호와 스텝을 순환시켜 정답과 수락·완료 수를 대조한다.,new,gap,테이블 단위 축소 시험이 있다. RTL 스텝 경계와 전체 모델 형상은 미검증이다.
+sys/S34,sys/S34/required,4개 중 하나씩 전원을 차단하는 상황을 모사하고 주소 재분배·처리량·교착·오염 여부를 확인한다.,new,gap,제품의 축소 운전 허용 범위와 최대 복구 시간을 먼저 정해야 한다.
+sys/S35,sys/S35/required,두 축소 모델에 대해 모든 채널에 순차 주입하고 스텝 재시도 결과와 기준 출력을 비교한다.,new,gap,정상 통합 실행과 일부 결함 주입만으로 전 채널 오류 전파는 판정할 수 없다.
+sys/S36,sys/S36/required,"혼합 부하와 온도 제한을 단계적으로 바꾸며 요청자별 최장 대기, P99, 누락 및 중복을 장시간 집계한다.",new,gap,시스템 서비스 기준과 과부하 시험의 관찰 구간 합의가 필요하다.
+sys/S37,sys/S37/required,"최종 넷리스트 CDC·RDC 분석과 독립 위상 변화, 클록 정지 및 복귀 시험을 대조한다.",new,gap,동기화 모듈과 최종 배치의 전수 검토를 구분한다.
+sys/S38,sys/S38/required,지원 버전 행렬에서 호환·비호환·미상 장치를 각각 대입하고 기능 협상과 차단 기록을 확인한다.,new,gap,표 버전 검사와 전체 다이 호환성 관리는 별개다.
+tsv/T01,vertical.walking,각 비트를 1과 0으로 순회시키고 독립 오프셋으로 두 방향을 동시에 구동해 4단 지연 후 전수 비교한다.,new,pass,지정 RTL 벤치 통과
+tsv/T02,vertical.stalls,"고정 시드의 독립 정체를 1,200사이클 주입하고 두 큐의 비움과 단계별 상태를 비교한다.",new,pass,지정 RTL 벤치 통과
+tsv/T03,vertical.reset,두 경로의 동시 트래픽 중 경로 0을 6사이클 리셋하고 복귀 후 다시 양쪽 큐를 확인한다.,new,pass,지정 RTL 벤치 통과
+tsv/T04,tsv/T04/required,공급사 선번표와 주입 위치 및 검출 목록을 대조한다. 정상 표본의 오검출도 집계한다.,new,gap,기존 체인은 레지스터와 FIFO만 제공한다. 실제 TSV 결함 검출기가 필요하다.
+tsv/T05,tsv/T05/required,양방향 walking 1·0을 적용하고 각 위치의 고장을 하나씩 주입해 검출 누락을 확인한다.,new,gap,정상 RTL의 비트 전달 시험에는 물리 결함이 주입되지 않았다.
+tsv/T06,tsv/T06/required,인접 물리 좌표와 그룹 경계쌍을 골라 상보 패턴으로 브리지 모델을 구동한다.,new,gap,실제 인접선 목록과 단락 모델이 필요하다.
+tsv/T07,tsv/T07/required,다중 시드에서 탐지 지연·미탐률·오탐률의 신뢰구간을 산출하고 제품 한계와 비교한다.,new,gap,주입 빈도는 내부 설계안이다. 양산 판정 시간과 확률 기준은 미정이다.
+tsv/T08,tsv/T08/required,각 사본을 고정하고 모드 진입·복귀 및 결과 오류를 관찰한다.,new,gap,테스트 모드 제어선과 상호 점검 로직이 없다.
+tsv/T09,tsv/T09/required,고유 패턴과 의사난수 패턴을 교차 전송하고 송수신 비교기 및 어레이 명령을 동시에 감시한다.,new,gap,코어 다이 측 루프백 래퍼가 필요하다.
+tsv/T10,tsv/T10/required,코어와 베이스가 사용하는 선번표를 독립적으로 추출하고 각 비트의 연결을 비교한다.,new,gap,활성 신호 경로만 존재한다. 예비선 선택기와 매핑 표는 미구현이다.
+tsv/T11,tsv/T11/required,"공급사 좌표표와 양단 넷리스트로 그룹 크기, 마지막 그룹, 예비선 수 및 독립성을 검사한다.",new,gap,내부 제안이며 OCP에서 정한 선 개수가 아니다. 실제 본딩 맵은 미확정이다.
+tsv/T12,tsv/T12/required,첫·중간·마지막·예비선 고장을 각각 넣고 정상·복구 패턴을 양방향으로 비교한다.,new,gap,수신 역변환과 송신 선택기 모두 필요하다.
+tsv/T13,tsv/T13/required,동일 그룹의 모든 두 결함 조합을 주입하고 다른 정상 채널의 진행과 차단 상태를 확인한다.,new,gap,일반적인 fatal 신호만으로 TSV 복구 불가 처리를 인정하지 않는다.
+tsv/T14,tsv/T14/required,방향·채널·그룹을 교차한 다중 결함표와 최종 선번표를 대조한다.,new,gap,단일 그룹의 참조 계산만으로 동시 하드웨어 복구는 판단할 수 없다.
+tsv/T15,tsv/T15/required,일부 불량 채널의 첫 핀 명령과 매핑 유효 시각을 기록하고 잘못된 사본을 주입한다.,new,gap,NAND 표와 분리된 초기 매핑 로드 경로가 필요하다.
+tsv/T16,tsv/T16/required,복구 표가 놓인 경로를 먼저 끊고 독립 부트 경로나 재진단으로 유한 시간 내 종료하는지 확인한다.,new,gap,NAND에서 표를 읽기 전에 선 복구가 필요한 순환 의존성을 해소해야 한다.
+tsv/T17,tsv/T17/required,준비·커밋·재개 단계별로 중단하고 양단 버전·유효성·첫 전송의 일치를 검사한다.,new,gap,전원 상실 시의 합의 절차와 맵 오류 검출 규칙이 필요하다.
+tsv/T18,tsv/T18/required,"복구 전후 7 nm 추정 면적, 추출 지연, 전 채널 유효 데이터량과 오류 수를 같은 부하에서 비교한다.",new,gap,무복구 경로의 성능과 디지털 시뮬레이션 주기는 이 조건을 입증하지 않는다.
+tsv/T19,tsv/T19/required,정상·자원 없음·소진 상태에서 문서화한 필드와 하드웨어 결과를 대조한다.,new,gap,표 32의 길이 TBD는 임의로 고정하지 않았다.
+tsv/T20,tsv/T20/required,단일·복수 채널 선택과 동작 중 재요청을 넣어 수리 대상을 검증한다.,new,gap,실제 IEEE 1500 명령 처리기가 필요하다.
+tsv/T21,tsv/T21/required,서로 다른 두 번의 수리를 수행하고 새 결과와 이전 결과의 혼선을 확인한다.,new,gap,결과 길이와 세부 인코딩은 공급사 확정이 필요하다.
+tsv/T22,tsv/T22/required,진입 방식별 단독 및 경합 시험에서 엔진 점유와 종료 결과를 대조한다.,new,gap,ADMIN 거절 시험은 TSV 진단 실행을 증명하지 않는다.
+tsv/T23,tsv/T23/required,"층별 원점, 회전, 반전, 피치, 패드 소유권을 적용해 접속표와 조립 LVS를 대조한다.",new,gap,다이 바깥쪽 범프맵과 내부 TSV 선번표를 구분해야 한다.
+tsv/T24,tsv/T24/required,추출 기생값에 인접선 반대 방향 토글과 예비선 최장 경로를 적용해 PVT별 여유를 보고한다.,new,gap,공정·패키지 기생 모델과 승인 마진이 필요하다.
+tsv/T25,tsv/T25/required,전 채널 동시 프로그램과 센스 스텝에서 DC·동적 전원망 및 전자이동 검토를 수행한다.,new,gap,신호선 수로 전원·접지 TSV 용량을 추정하지 않는다.
+tsv/T26,tsv/T26/required,제작사 설계 규칙과 실측 정렬 분포로 레이아웃 및 조립 단면을 검사한다.,new,gap,금지영역·휨·본딩 오차 규격이 필요하다.
+tsv/T27,tsv/T27/required,공정별 데이지체인 시료를 전후 비교하고 응력 후 수리 잔량과 불량 위치를 보고한다.,new,gap,노화로 인한 신규 고장과 출하 시 불량을 분리할 필요가 있다.
+tsv/T28,tsv/T28/required,웨이퍼·다이·스택별 불량 지도에 예비 정책을 재생하고 실제 양산 로트 결과와 대조한다.,new,gap,독립 결함 가정만으로는 수리 수율을 확정할 수 없다.
 ucie/1004,clause/ucie_1004,"Both sides exchange their parameters independently; lost messages are repeated, and no answer at all ends in a link error.",older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
 ucie/1012,clause/ucie_1012,The bits for flit format 6 can be read in the UCIe Link Capability register.,no test,gap,협상 비트 상수는 있다. Link Capability 레지스터에서 호스트가 읽는 경로는 미확인이다.
 ucie/1014,clause/ucie_1014,The adapter fills in the header and a CRC for each 128 bytes; the protocol layer gets its flit unchanged.,older,pass,지정한 어댑터·링크 시험과 해당 입력 확인

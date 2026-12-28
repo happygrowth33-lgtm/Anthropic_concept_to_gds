@@ -35,3 +35,15 @@ SELECT * FROM acceptance_evidence WHERE criterion_id IN ('ucie/995','npu/R8');
 -- 12. 매핑된 후보에 상위 판정을 복사하지 않는다.
 SELECT domain,count(*),count(related_criteria) FROM candidate_review GROUP BY domain;
 SELECT * FROM candidate_review WHERE item_id='HBF07.p078.b12.s01';
+-- 13. 신규 검토 항목의 출처, 우선순위 및 충족 현황
+SELECT * FROM qualification_summary ORDER BY domain,family,origin,priority;
+SELECT criterion_id,title,criterion,verification_method,proposed_owner,decision_reason
+FROM requirement_register WHERE priority='P0' AND verification_state<>'pass' ORDER BY criterion_id;
+-- 14. 원문, 상위 기능과 열린 차단 사유
+SELECT * FROM qualification_reference WHERE criterion_id IN ('nand/N40','tsv/T11','tsv/T16','sys/S31');
+SELECT * FROM qualification_parent WHERE criterion_id='tsv/T16';
+SELECT * FROM acceptance_item WHERE criterion_id='nand/N30';
+-- 15. 모델 시험이 하드웨어 충족으로 잘못 계산된 경우를 찾는다. 기대 결과는 0행이다.
+SELECT DISTINCT criterion_id,e.run_id FROM acceptance_criterion
+JOIN acceptance_evidence e USING(criterion_id) JOIN qualification_run r USING(run_id)
+WHERE r.scope='model' AND verification_state='pass';

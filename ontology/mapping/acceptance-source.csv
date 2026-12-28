@@ -1,4 +1,85 @@
 ﻿criterion_id,path,line_number,excerpt,file_sha256
+nand/N01,rtl/hbf/hbf_cmd.sv,145,"assign mp_block[c] = {s.blk, s.plane};",563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N01,rtl/hbf/hbf_cmd.sv,162,"assign q = '{op: r.op, lvl: r.lvl, plane: r.plane, phys: q_phys, page: r.page};",563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N01,rtl/hbf/hbf_cmd.sv,227,"rc_side: assert (!rc_valid[c] || own || rc_plane[c][0] == 1'(c)) else $error(""read of plane %0d on channel %0d"", rc_plane[c], c);",563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N02,rtl/hbf/hbf_cmd.sv,182,assign load    = !nc_valid[c] || nc_ready[c];,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N02,rtl/hbf/hbf_cmd.sv,199,"if (load) {nc_op[c], nc_lvl[c], nc_plane[c], nc_row[c]} <= w_take ? w : q;",563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N03,rtl/hbf/hbf_cmd.sv,137,"logic [MR_LAT:0]    v;                  // [0] the look-up starts, [MR_LAT] its answer is here",563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N03,rtl/hbf/hbf_cmd.sv,185,assign w_take  = load && w_v && (!r_ok || passed == W_W'(W_WAIT));,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N04,rtl/hbf/hbf_cmd.sv,26,"parameter int W_WAIT = 16,                  // reads that may overtake a program or an erase",563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N04,rtl/hbf/hbf_cmd.sv,185,assign w_take  = load && w_v && (!r_ok || passed == W_W'(W_WAIT));,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N04,rtl/hbf/hbf_cmd.sv,196,else if (q_take && w_v) passed <= passed + 1'b1;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N05,rtl/hbf/hbf_cmd.sv,244,if (rc_valid[c] && rc_ready[c] && uses_array(rc_op[c])) g_set[rc_plane[c]] = 1'b1;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N05,rtl/hbf/hbf_cmd.sv,254,assign np_idle_o = np_idle & ~guard;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N06,rtl/hbf/hbf_cmd.sv,183,assign ev_free = !ev_valid[c] || ev_ready[c];,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N06,rtl/hbf/hbf_cmd.sv,194,if (ev_free) ev_valid[c] <= q_take && q.op == OP_SENSE;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N07,rtl/hbf/hbf_cmd.sv,143,assign rc_ready[c] = !held[Q_LG] && !own;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N07,rtl/hbf/hbf_cmd.sv,170,wc_ready[c] = w_rdy && !own;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N07,rtl/hbf/hbf_cmd.sv,213,nd_valid[c] <= own ? bd_valid[c] : rd_valid[c];,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N08,rtl/hbf/hbf_cmd.sv,247,if (nc_valid[c] && nc_op[c] == OP_RESET),563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N08,rtl/hbf/hbf_cmd.sv,254,assign np_idle_o = np_idle & ~guard;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N09,rtl/hbf/hbf_boot.sv,393,S_RESET: if (io_done) st <= io_late != '0 ? S_DEAD : stopping ? V_PICK : S_SCAN;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N09,rtl/hbf/hbf_cmd.sv,254,assign np_idle_o = np_idle & ~guard;,563e860faddf260836f0a09a7b54bb70d3eccf2ba338aba1058284cd254e97bd
+nand/N10,rtl/hbf/hbf_boot.sv,390,st    <= S_RESET;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N10,rtl/hbf/hbf_boot.sv,393,S_RESET: if (io_done) st <= io_late != '0 ? S_DEAD : stopping ? V_PICK : S_SCAN;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N11,rtl/hbf/hbf_boot.sv,740,S_REBUILD: begin,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N11,rtl/hbf/hbf_boot.sv,747,S_PEEKED: p_bad <= io_mark || io_late != '0;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N12,rtl/hbf/hbf_boot.sv,376,st_safe    <= st == S_STOPPED && whole;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N12,rtl/hbf/hbf_boot.sv,656,shst <= 2'd2;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N13,rtl/hbf/hbf_boot.sv,429,st       <= warm ? S_FIX : have_best ? S_LOAD : S_LOOK;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N13,rtl/hbf/hbf_boot.sv,448,S_SUM: if (tab_rest) st <= crc != best.crc ? S_OLDER : kept ? S_FIX : S_LOST;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N14,rtl/hbf/hbf_boot.sv,694,"k_ours  <= {rm.version, rm.pl_lg, rm.blk_lg, rm.lb_w, rm.spares, rm.zero}",e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N14,rtl/hbf/hbf_boot.sv,808,S_LOOKED:  ev_code <= E_FOREIGN;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N15,rtl/hbf/hbf_boot.sv,448,S_SUM: if (tab_rest) st <= crc != best.crc ? S_OLDER : kept ? S_FIX : S_LOST;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N15,rtl/hbf/hbf_boot.sv,599,st       <= live ? S_RUN : stopping ? S_STOPPED : S_CLEAR;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N16,rtl/hbf/hbf_boot.sv,560,st <= io_denied ? S_RUN : io_fail != '0 ? V_FAIL : V_BUMP;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N16,rtl/hbf/hbf_boot.sv,584,if (io_denied)          st <= S_RUN;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N17,rtl/hbf/hbf_boot.sv,298,"wire                none = !loading && w_clean && r_clean;              // R_EVAL: erased, whatever the level",e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N17,rtl/hbf/hbf_boot.sv,446,st <= !r_good ? S_OLDER : pg == BLK_LG'(D - 1) ? S_SUM : S_PAGE;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N18,rtl/hbf/hbf_boot.sv,448,S_SUM: if (tab_rest) st <= crc != best.crc ? S_OLDER : kept ? S_FIX : S_LOST;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N18,rtl/hbf/hbf_boot.sv,724,seen.crc     <= rm.crc;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N19,rtl/hbf/hbf_base_die.sv,20,"parameter int PL_LG      = 7,",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+nand/N19,rtl/hbf/hbf_channel.sv,139,"localparam int ROW_W = PB_W + BLK_LG;       // {physical block, page of the block}",421b36d1c5c9ef6d00fb43a29774b93d4b711ec5db56571f8e4ba19d2113ef1b
+nand/N20,tb/hbf_boot/nand_full.sv,411,A_SENSE: if (!io_v[p] && io_in[p] == '0) begin,32f52e72ccec76472b59b326279dc8934b0c41c4d91c3b39aeb22bc18bfe7567
+nand/N21,tb/hbf_boot/nand_full.sv,296,"typedef enum {A_IDLE, A_SENSE, A_PROG, A_ERASE} arr_t;",32f52e72ccec76472b59b326279dc8934b0c41c4d91c3b39aeb22bc18bfe7567
+nand/N22,rtl/hbf/hbf_blk_eng.sv,415,WB_OPEN:,6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N22,tb/hbf_boot/nand_full.sv,472,"assert (int'(page[PG_W-1:PL_LG+BLK_LG]) < NBLK) else $error(""nand_full: a block that does not exist"");",32f52e72ccec76472b59b326279dc8934b0c41c4d91c3b39aeb22bc18bfe7567
+nand/N23,rtl/hbf/hbf_blk_eng.sv,153,logic signed [PB_W:0] spare;            // good blocks - blocks of the host in use,6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N23,rtl/hbf/hbf_boot.sv,747,S_PEEKED: p_bad <= io_mark || io_late != '0;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N24,rtl/hbf/hbf_boot.sv,448,S_SUM: if (tab_rest) st <= crc != best.crc ? S_OLDER : kept ? S_FIX : S_LOST;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N24,tb/hbf_boot/nand_full.sv,296,"typedef enum {A_IDLE, A_SENSE, A_PROG, A_ERASE} arr_t;",32f52e72ccec76472b59b326279dc8934b0c41c4d91c3b39aeb22bc18bfe7567
+nand/N25,rtl/hbf/hbf_channel.sv,139,"localparam int ROW_W = PB_W + BLK_LG;       // {physical block, page of the block}",421b36d1c5c9ef6d00fb43a29774b93d4b711ec5db56571f8e4ba19d2113ef1b
+nand/N25,tb/hbf_boot/nand_full.sv,472,"assert (int'(page[PG_W-1:PL_LG+BLK_LG]) < NBLK) else $error(""nand_full: a block that does not exist"");",32f52e72ccec76472b59b326279dc8934b0c41c4d91c3b39aeb22bc18bfe7567
+nand/N26,rtl/hbf/hbf_ecc_dec.sv,21,bch_dec #(.TAG_W(TAG_W)) u_dec (,a5fc920a7df7e63aaffed09c4f42b626b4b7a0a04d6afc4e666cd6a98410ad5a
+nand/N26,rtl/hbf/hbf_scr.sv,1,"// hbf_scr: scrambling pattern of 64 bytes. Data are XORed with it before the encoder and behind the decoder, so",bc6c680f906066818beba764aae21416c1b15ef2ef97da84db1f9b881adc22ca
+nand/N27,tb/hbf_boot/test_nand_pair.py,28,async def same_pins(dut):,f0c7d391fe570dddbc4e03e01603d4d411b8a504892562b32e8bdc91bc9f2257
+nand/N28,rtl/hbf/hbf_ecc_dec.sv,21,bch_dec #(.TAG_W(TAG_W)) u_dec (,a5fc920a7df7e63aaffed09c4f42b626b4b7a0a04d6afc4e666cd6a98410ad5a
+nand/N28,rtl/hbf/hbf_rd_port.sv,168,assign s0_bad = s0_user[5:3] != '0 || s0_user[1:0] != '0 || s0_user[8:6] > cfg_max_lvl,97891242bee6e722dcbaed1b068f990b0986cbf6b7cad707ce060e88bf02e3dc
+nand/N29,rtl/hbf/hbf_rd_plane.sv,118,// read retry by the host: what is in the buffer is of no use any more,9fe5989e685a9d31523d5e2b5343d5badc46d14ed0d24649d44c646e9474040b
+nand/N29,rtl/hbf/hbf_rd_plane.sv,170,assign fe_again = fe_valid && fe_last && fe_bad && !cfg_retry_host && lvl[fe_e] < cfg_max_lvl;,9fe5989e685a9d31523d5e2b5343d5badc46d14ed0d24649d44c646e9474040b
+nand/N30,rtl/hbf/hbf_blk_look.sv,72,assign lk_over    = lk_f[1] && !lk_out;,f6ad4d46fdd29dd3da2288a841c94466bc9c98cef409138c87039f70bbc53f8d
+nand/N30,rtl/hbf/hbf_rd_plane.sv,170,assign fe_again = fe_valid && fe_last && fe_bad && !cfg_retry_host && lvl[fe_e] < cfg_max_lvl;,9fe5989e685a9d31523d5e2b5343d5badc46d14ed0d24649d44c646e9474040b
+nand/N31,rtl/hbf/hbf_ecc_dec.sv,21,bch_dec #(.TAG_W(TAG_W)) u_dec (,a5fc920a7df7e63aaffed09c4f42b626b4b7a0a04d6afc4e666cd6a98410ad5a
+nand/N31,rtl/hbf/hbf_rd_port.sv,168,assign s0_bad = s0_user[5:3] != '0 || s0_user[1:0] != '0 || s0_user[8:6] > cfg_max_lvl,97891242bee6e722dcbaed1b068f990b0986cbf6b7cad707ce060e88bf02e3dc
+nand/N32,tb/hbf_boot/nand_full.sv,26,"// Rows are {physical block, page of the block}; 2**PL_LG * NBLK blocks. Cells: 576 per 64-byte word,",32f52e72ccec76472b59b326279dc8934b0c41c4d91c3b39aeb22bc18bfe7567
+nand/N33,rtl/hbf/hbf_ecc_dec.sv,21,bch_dec #(.TAG_W(TAG_W)) u_dec (,a5fc920a7df7e63aaffed09c4f42b626b4b7a0a04d6afc4e666cd6a98410ad5a
+nand/N34,rtl/hbf/hbf_wr_ans.sv,384,wire        pop  = b_valid[p] && b_ready[p];,b35d61b7073b8f6d44ab102f5737778a1d2b7cadbcb4a6f5160112f993b56843
+nand/N34,rtl/hbf/hbf_wr_pln.sv,150,always_ff @(posedge clk) fl_q <= np_fail;,eb5e345f0596a3277914fda46bde0ad87ec64cad9e804ba027d889170b2ce548
+nand/N35,rtl/hbf/hbf_blk_eng.sv,1172,"if (bm_v) bm_data <= {bm_out || map_rd.retired, bm_data[511:1]};",6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N35,rtl/hbf/hbf_blk_eng.sv,1223,if (q_ret || q_wret) st_retired <= st_retired + 1'b1;,6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N36,rtl/hbf/hbf_blk_eng.sv,1172,"if (bm_v) bm_data <= {bm_out || map_rd.retired, bm_data[511:1]};",6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N36,rtl/hbf/hbf_csr_regs.sv,196,"{rb_go, ces_clr, lg_snap, lg_forget, rj_go, irq} <= '0;",194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+nand/N37,rtl/hbf/hbf_blk_eng.sv,876,assign stay  = cfg_wls == 2'b10 && !hold;                       // the host levels the wear,6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N37,rtl/hbf/hbf_blk_eng.sv,955,: wop == WB_OPEN ? '0 : opening && p0 ? j.op_phys : m.phys;,6e6791b5bb50ad999df6974033d6c4bdbf4021825f250563e552e8f50366f034
+nand/N38,rtl/hbf/hbf_csr_regs.sv,280,w[A_MAXPEC[9:2]]   = 32'(PEC_LIMIT);,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+nand/N38,rtl/hbf/hbf_csr_regs.sv,281,w[A_AVGPEC[9:2]]   = st_avg;,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+nand/N39,rtl/hbf/hbf_blk_rdc.sv,79,"assign rdc_wd = w_v ? (&cnt ? {cnt[RDC_W-1:6], 6'd0} : cnt + 1'b1) : x_wdata;",7ebec35f84ea29df20072352d29d385f41c0d1a6f2563d43cb757bd7ed87c654
+nand/N39,rtl/hbf/hbf_blk_rdc.sv,82,assign o_v = w_v && (cnt == cfg_rd_limit || (cnt > cfg_rd_limit && cnt[5:0] == '0));,7ebec35f84ea29df20072352d29d385f41c0d1a6f2563d43cb757bd7ed87c654
+nand/N41,rtl/hbf/hbf_boot.sv,448,S_SUM: if (tab_rest) st <= crc != best.crc ? S_OLDER : kept ? S_FIX : S_LOST;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+nand/N42,rtl/hbf/hbf_csr_regs.sv,280,w[A_MAXPEC[9:2]]   = 32'(PEC_LIMIT);,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+nand/N42,rtl/hbf/hbf_csr_regs.sv,281,w[A_AVGPEC[9:2]]   = st_avg;,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+nand/N43,rtl/hbf/hbf_blk_rdc.sv,79,"assign rdc_wd = w_v ? (&cnt ? {cnt[RDC_W-1:6], 6'd0} : cnt + 1'b1) : x_wdata;",7ebec35f84ea29df20072352d29d385f41c0d1a6f2563d43cb757bd7ed87c654
+nand/N43,rtl/hbf/hbf_csr_regs.sv,229,A_RDLIM:    cfg_rd_limit <= d[RDC_W-1:0];,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
 need/admin_bist,rtl/hbf/hbf_csr.sv,375,"{1'b1, 8'h07}: code_nx = C_1;                       // BIST: no type is there",d07dadf5c9d50ebab296fcff9b2690af6dec5c77c574f0dbaab1ed861c1f6e93
 need/admin_erase,rtl/hbf/hbf_csr.sv,361,"{1'b1, 8'h03}: begin                                // Secure Erase",d07dadf5c9d50ebab296fcff9b2690af6dec5c77c574f0dbaab1ed861c1f6e93
 need/admin_erase,rtl/hbf/hbf_csr_job.sv,147,k_erase <= go && !go_remap;,53ace7ab7dd08a5587c2765178681addce2e474753dd008006ebf29406fd28b7
@@ -164,6 +245,62 @@ npu/R8,studies/soc_arch/runs_final.py,30,"ONE = {""ring first"", ""loads first""
 npu/R9,rtl/soc/mem_node.sv,149,wire                    g1_all  = !g1_grp || cnt >= g1.members;,0bc335eab94e4aa810f8bb8354864e378b995136eee504ece2c6c1094a837e65
 npu/R9,rtl/soc/mem_port.sv,107,"mem_node #(.MD(MD), .GI_W(GI_W), .RQ_LG(RQ_LG), .Y_MID(Y_MID), .X_BR(X_BR), .WHOLE(WHOLE)) u_node (.*);",304b975510d03c5a34f2896bea351a1b97d0682d6d4cce929bdb5e9591e62bb8
 npu/R9,rtl/soc/mesh_router.sv,160,assign hi         = req[o] & behind;,fad17ed0bc9599b40f5cce945877bd4bc7d585704e6406a8034192f955abe671
+sys/S01,rtl/hbf/hbf_aon.sv,193,"cattrip    <= !bd_off && booted && hot;     // low until the start is over (7.4, note)",367521b05a85a6019e9f717ac353696b44b6db542f1732ef720eceeac18bb005
+sys/S01,rtl/hbf/hbf_base_die.sv,116,".clk(refclk), .por_n, .vdd_ok, .resetsb_n, .resetbd_n, .strap, .chipid, .tj, .ready, .cattrip, .temp_range,",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+sys/S05,rtl/hbf/hbf_base_die.sv,116,".clk(refclk), .por_n, .vdd_ok, .resetsb_n, .resetbd_n, .strap, .chipid, .tj, .ready, .cattrip, .temp_range,",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+sys/S06,rtl/hbf/hbf_rst.sv,139,always_ff @(posedge clk or negedge aon_rst_n),51a61ba04448c758e9a755aeeccbb683d30e64d4e2f50e34f3410d543864ea7f
+sys/S06,rtl/hbf/hbf_sync_iso.sv,1,"// hbf_sync_iso: gate at the border of a part that can be in reset, or without supply, while the other side works.",bc94782263363fcdb691a04a594ecce147c90b92734fee181a534a08a580744f
+sys/S07,rtl/hbf/hbf_aon.sv,132,"12'h244: rd = {11'd0, 5'(NCH), 1'b0, chipid_q, strap_q, 1'b0, booted && late, bd_off, volt_ok, temp_range, cattrip, ready};",367521b05a85a6019e9f717ac353696b44b6db542f1732ef720eceeac18bb005
+sys/S07,rtl/hbf/hbf_base_die.sv,43,"input  wire  [3:0]                      strap,              // sampled and readable, no other effect",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+sys/S08,rtl/hbf/hbf_aon.sv,132,"12'h244: rd = {11'd0, 5'(NCH), 1'b0, chipid_q, strap_q, 1'b0, booted && late, bd_off, volt_ok, temp_range, cattrip, ready};",367521b05a85a6019e9f717ac353696b44b6db542f1732ef720eceeac18bb005
+sys/S08,rtl/hbf/hbf_base_die.sv,51,// include the core dies: they have no other way to CATTRIP. A new,7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+sys/S09,rtl/hbf/hbf_therm.sv,105,NORMAL:  if (on_severe && over_stt)     st <= SEVERE;,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S09,rtl/hbf/hbf_therm.sv,109,SEVERE:  if (!on_severe || !over_stt && (on_light ? !over_ltt : under_rtt)) st <= on_light ? LIGHT : NORMAL;,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S10,rtl/hbf/hbf_csr_regs.sv,196,"{rb_go, ces_clr, lg_snap, lg_forget, rj_go, irq} <= '0;",194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+sys/S10,rtl/hbf/hbf_therm.sv,113,cattrip <= awake && (st == SEVERE || st == SHUT);,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S11,rtl/hbf/hbf_therm.sv,105,NORMAL:  if (on_severe && over_stt)     st <= SEVERE;,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S11,rtl/hbf/hbf_therm.sv,150,function automatic logic [15:0] limited(input logic signed [26:0] x);,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S12,rtl/hbf/hbf_therm.sv,150,function automatic logic [15:0] limited(input logic signed [26:0] x);,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S13,rtl/hbf/hbf_aon.sv,193,"cattrip    <= !bd_off && booted && hot;     // low until the start is over (7.4, note)",367521b05a85a6019e9f717ac353696b44b6db542f1732ef720eceeac18bb005
+sys/S13,rtl/hbf/hbf_therm.sv,112,if (over_shut) st <= SHUT;,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S14,rtl/hbf/hbf_aon.sv,183,assign hot  = |(ch_cattrip & ~ch_off);,367521b05a85a6019e9f717ac353696b44b6db542f1732ef720eceeac18bb005
+sys/S14,rtl/hbf/hbf_therm.sv,113,cattrip <= awake && (st == SEVERE || st == SHUT);,cb6cae91f2f68320d3ab3cd836a63272c69c3233815a1df0b3678150537a2969
+sys/S16,rtl/hbf/hbf_csr_regs.sv,252,if (fresh && cold)                       lockout <= 1'b0;,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+sys/S16,rtl/hbf/hbf_csr_regs.sv,253,else if (wr && a == A_LOCKOUT && d[0])   lockout <= 1'b1;,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+sys/S17,rtl/hbf/hbf_csr_regs.sv,253,else if (wr && a == A_LOCKOUT && d[0])   lockout <= 1'b1;,194d526bd9e96d9dc7b782dc0228c96d5057be33ff8d310ad6e4dc2febfe31df
+sys/S31,rtl/soc/chan_dma.sv,192,"// ------------------------------------------------------------- wires up the strip: orders first, then questions, then pages",4b30874876f4f2b542d6f7d3c8e917041e7e855f75beb9f71abcb50a7d461c18
+sys/S32,rtl/soc/ctl_tile.sv,92,"ctl_core #(.PKT(1'b1), .NSTK(NSTK), .UART_DIV(UART_DIV), .WD_START(WD_START), .REG_LIMIT(REG_LIMIT), .SEND_LIMIT(SEND_LIMIT), .READ_LIMIT(READ_LIMIT),",b22537de686e564f9aabe0967c0eae6462f24edc5232ac5a0b6a30bd07492cbe
+sys/S32,rtl/soc/mesh_router.sv,160,assign hi         = req[o] & behind;,fad17ed0bc9599b40f5cce945877bd4bc7d585704e6406a8034192f955abe671
+sys/S33,rtl/soc/mem_node.sv,149,wire                    g1_all  = !g1_grp || cnt >= g1.members;,0bc335eab94e4aa810f8bb8354864e378b995136eee504ece2c6c1094a837e65
+sys/S33,sw/ctl/play.c,278,if (step_bad) {                         // nothing that a step writes is lost by doing it again,bed4c8a47dc83f8823990cb81aa49329b486128fcf06281f2a4f9e138b7c69b9
+sys/S34,rtl/hbf/hbf_base_die.sv,19,"parameter int NCH        = 16,",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+sys/S34,rtl/soc/mem_end.sv,97,assign hw_ready   = m_hw_ready && !mine;,10fb558949010b2efd5351a3c8f2f4700a364143c098685178ca1da7fd75db93
+sys/S35,rtl/soc/eng_adapter.sv,121,assign r_act    = r_kind == 4'(KIND_ACT);,12c30c043b2f57860bb30e069a23d03e6fbf8e12712526e2feb501fbb3ee739f
+sys/S35,sw/ctl/play.c,278,if (step_bad) {                         // nothing that a step writes is lost by doing it again,bed4c8a47dc83f8823990cb81aa49329b486128fcf06281f2a4f9e138b7c69b9
+sys/S36,rtl/soc/mem_node.sv,149,wire                    g1_all  = !g1_grp || cnt >= g1.members;,0bc335eab94e4aa810f8bb8354864e378b995136eee504ece2c6c1094a837e65
+sys/S36,rtl/soc/mesh_router.sv,160,assign hi         = req[o] & behind;,fad17ed0bc9599b40f5cce945877bd4bc7d585704e6406a8034192f955abe671
+sys/S37,rtl/hbf/hbf_sync.sv,1,"// hbf_sync: levels from another clock, each bit on its own.",7f52d2c924ff1e087db973326e4e34d900904fc9afb4fa8784cd7870591cc25e
+sys/S37,rtl/hbf/hbf_sync_rst.sv,1,// hbf_sync_rst: root of a reset domain in the clock domain of clk.,9a2d2775bac048e31faa1f890baef103b16aec118a00efedf4c27a52d511650c
+sys/S37,rtl/soc/gray_port.sv,83,"soc_sync3 #(.W(3)) u_s0 (.clk, .rst_n, .d({alive, heard, up}), .q({hear, heard_s, up_s}));",15ddf6a575153b54f12d5e73bfd8bfb703b55a5e5478bf431501e99916d73829
+tsv/T01,rtl/hbf/hbf_die_chain.sv,75,assign id[0] = l_ni_data[c];,bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T01,rtl/hbf/hbf_die_chain.sv,87,assign ni_data[c]  = id[STAGES];,bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T01,rtl/hbf/hbf_die_pins.sv,66,always_ff @(posedge cu) if (d_nq_valid) u_nq_data <= d_nq_data;     // wires that nobody needs stand still,497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
+tsv/T01,rtl/hbf/hbf_die_pins.sv,74,"if (u_ni_valid) {d_ni, d_ni_data} <= {u_ni, u_ni_data};",497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
+tsv/T02,rtl/hbf/hbf_die_chain.sv,103,".u_nc_valid(cv[s]), .u_nc_ready(cr[s]), .u_nc(cd[s]), .u_nr_ready(nr[s]), .u_np_data(pd[s]), .u_np_idle(pi[s]), .u_np_fail(pf[s]),",bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T02,rtl/hbf/hbf_die_pins.sv,61,"hbf_fifo #(.W(C_W), .LG(1)) u_c (.clk(cu), .rst_n, .i_valid(u_nc_valid), .i_ready(u_nc_ready), .i_data(u_nc),",497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
+tsv/T03,rtl/hbf/hbf_die_chain.sv,94,assign pi[STAGES][k] = np_idle[2*k+c];,bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T03,rtl/hbf/hbf_die_chain.sv,97,assign l_np_idle[2*k+c] = pi[0][k];,bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T03,rtl/hbf/hbf_die_pins.sv,64,"if (!rst_n) {rst_n_o, u_np_data, u_np_idle, u_np_fail, u_nr_ready, u_nq_valid} <= '0;",497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
+tsv/T04,rtl/hbf/hbf_die_chain.sv,102,".clk(ck[s]), .rst_n(rn[s]), .clk_o(ck[s+1]), .rst_n_o(rn[s+1]),",bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T04,rtl/hbf/hbf_die_pins.sv,61,"hbf_fifo #(.W(C_W), .LG(1)) u_c (.clk(cu), .rst_n, .i_valid(u_nc_valid), .i_ready(u_nc_ready), .i_data(u_nc),",497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
+tsv/T10,rtl/hbf/hbf_die_chain.sv,102,".clk(ck[s]), .rst_n(rn[s]), .clk_o(ck[s+1]), .rst_n_o(rn[s+1]),",bf8dc2040cbab2cf9c729f9a7fe94568e271da486ad9b4b44b9a1b7d2b8ab612
+tsv/T11,rtl/hbf/hbf_base_die.sv,88,"output logic [NCH-1:0][1:0]                     nc_valid,",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+tsv/T11,rtl/hbf/hbf_base_die.sv,107,output logic [NCH-1:0][1:0][1151:0]             ni_data,7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+tsv/T15,rtl/hbf/hbf_boot.sv,390,st    <= S_RESET;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+tsv/T16,rtl/hbf/hbf_boot.sv,393,S_RESET: if (io_done) st <= io_late != '0 ? S_DEAD : stopping ? V_PICK : S_SCAN;,e05d0ad8548c00d1d1efdd2f5a14c5375918b84ec8ea00ad0f22c1122f96c89c
+tsv/T18,rtl/hbf/hbf_die_pins.sv,58,"hbf_die_clk u_clk (.clk, .cu, .cd, .clk_o);",497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
+tsv/T23,rtl/hbf/hbf_base_die.sv,88,"output logic [NCH-1:0][1:0]                     nc_valid,",7cc2517429726209a7b22caa25025788b4c52bf6834bfb6181172c29612dd8b1
+tsv/T24,rtl/hbf/hbf_die_pins.sv,5,"// The clock goes down with the signals, from macro to macro (clk_o), and needs about 0.35 ns from edge to edge. Registers of",497e84168984313dfafaf737fe39e831fc37f9c39c42fa4936282a68fdea4437
 ucie/1004,rtl/ucie/ucie_adapter_lsm.sv,168,assign waiting    = st == S_PARAM || (st == S_SHAKE && up && owing) || ask_train || (away && !starting);,ec7803a240e3293eeedc0c4fb3e6b57c0c833167ac3ece2b677c56a7b4a1557a
 ucie/1004,rtl/ucie/ucie_adapter_lsm.sv,170,assign too_long   = wait_cnt == WAIT_W'(SB_LIMIT);,ec7803a240e3293eeedc0c4fb3e6b57c0c833167ac3ece2b677c56a7b4a1557a
 ucie/1012,rtl/ucie/ucie_adapter_pkg.sv,181,localparam logic [63:0] CAP_FORMAT6   = 64'h1 << 27;// [mem] latency-optimised 256 bytes with optional bytes,0a46a0e042e9b19115a327300f18ba4507953c5a554bc534cdf17db76dd4d30d

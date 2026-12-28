@@ -32,7 +32,11 @@ def reviews():
 def capture():
     raw = {}
     lines = {}
-    for key, status, refs, *_ in reviews():
+    if __package__:
+        from .qualification.catalogue import git_refs
+    else:
+        from qualification.catalogue import git_refs
+    for key,refs in [(k,r) for k,_,r,*_ in reviews()]+list(git_refs()):
         for ref in refs:
             path, n = expand(ref)
             if path not in raw:

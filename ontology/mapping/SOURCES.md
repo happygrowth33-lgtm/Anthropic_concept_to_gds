@@ -7,3 +7,7 @@ HBF excerpts and page references come from the Open Compute Project's [High Band
 The extracted rows, translated summaries and proposed links reflect the project's review. Consult the cited edition for the specification text and tables. The UCIe entries cover HBF requirements and project materials. Full UCIe 3.0 and AoU 0.8 conformance remains unverified.
 
 UCIe © 2022–2025 UNIVERSAL CHIPLET INTERCONNECT EXPRESS, INC. All rights reserved.
+
+The [NAND, TSV and production review](qualification-review.csv) distinguishes HBF-derived requirements, local design targets and proposed checks. The per-row references link to the specification or to the pinned revision of the design notes and RTL. The 32+1 spare allocation comes from the project's HBF test design. Physical placement, materials, defect distributions and lifetime qualification require supplier and process data.
+
+[Bench results](mapwork/ac/runs/storage.json) record tests, commands, source tree IDs and the digest of the added vertical-interface test. [Selected log lines](mapwork/ac/runs/storage-summary.log) also preserve the excluded default configuration of the invalid-block test. The [replay script](mapwork/ac/qualification/replay.py) runs the counted configurations on a temporary export at the same revision.
