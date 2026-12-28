@@ -1,6 +1,6 @@
 # State of every block
 
-From the package down to the hard macros. State of 27 December 2026, 12:39 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
+From the package down to the hard macros. State of 28 December 2026, 00:43 UTC. 🟢 done · 🟡 under way · ⚪ not started · 🔴 failed, being changed · ➖ a model on purpose, or put aside
 
 Planted faults: one fault at a time is put into the circuit on purpose, and the tests have to notice it. A layout counts as done when it has no routing violations, reaches 1 GHz under typical conditions, and keeps its limits for early signals and slow edges;
 under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.html](block_status.html) is the same as a page of its own.
@@ -38,7 +38,7 @@ under slow conditions most finished blocks reach 669 to 870 MHz. [block_status.h
 | &emsp;**NPU compute die ×2** |  |  |  |  | 🟡 floor plan | 64 attention tiles have a place on each die; all performance figures use this number |
 | &emsp;&emsp;**Flash end** | `npu_flash_end` | 🟢 written | 🟢 6 of 6 | ⚪ open | 🟡 clock tree | UCIe adapter, link, registers and four page readers, 0.65 × 1.35 mm. 1.23 GHz in the estimate |
 | &emsp;&emsp;&emsp;Page reader ×4 | `npu_rd_lane` | 🟢 repaired | 🟢 12 of 12 | 🟡 8 of 8, not stored | 🟡 clock tree | Clock tree by another agent, after a repair. 0.92 GHz in the estimate, so 8 % below the aim; 186 slow edges. Known fault, seen with both dies as well: if the link is lost while pages are being read, the readers do not come back without a reset of the whole engine |
-| &emsp;&emsp;&emsp;AXI over UCIe, NPU side | `npu_link_host` | 🟢 repaired | 🟢 36 of 36 |  | 🟡 clock tree | 219.4 GB/s of read data per link. The picture shows the clock tree stage. Another agent has routed it on 26 December (0.99 GHz, no routing violation), but it is refused: 153 open places and 13 slow edges. Its netlist equals the RTL (73,286 functions); an earlier alarm came from our proof script |
+| &emsp;&emsp;&emsp;AXI over UCIe, NPU side | `npu_link_host` | 🟢 repaired | 🟢 36 of 36 |  | 🟢 accepted | 219.4 GB/s of read data per link. Both proofs passed. The new route resolves 153 opens and 13 slow edges at TT. Recheck the 7.9 ps pin budget miss in npu_flash_end. |
 | &emsp;&emsp;**Staging ring in HBM** | `weight_stage` | 🟢 repaired | 🟢 20 of 20 | 🟡 23 of 23, not stored | 🟡 clock tree | 1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files |
 | &emsp;&emsp;**Expert engine** | `expert_engine` | 🟢 written | 🟢 10 of 10 | ⚪ 24 prepared | 🟡 clock tree | 191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate. npu_hbm_end and npu_edge_a have their clock tree now, repaired by another agent |
 | &emsp;&emsp;&emsp;Dispatcher, token lists, sums | `npu_disp` `eng_reduce` | 🟢 written | 🟢 pass | ⚪ with engine | 🟢 1.14 GHz | Both layouts accepted, routed by another agent: the sums reach 1.25 GHz, 830 MHz under slow conditions, the dispatcher with its lists 1.14 GHz and 779 MHz. Two of its supply straps ended too early and have been made longer |

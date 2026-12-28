@@ -1,7 +1,7 @@
 """State of every block, from the package down to the hard macros. One line per block:
 (level, name, module, RTL, tests, planted faults, layout, what is open). A state is (kind, words); kinds: ok done, go under way, no not started, bad failed,
 off outside this design (a model on purpose, put aside, or nothing to do). build.py makes the page and the tree in text from it."""
-TIME = "27 December 2026, 12:39 UTC"
+TIME = "28 December 2026, 00:43 UTC"
 ok, go, no, bad, off = (lambda k: lambda t="": (k, t))("ok"), (lambda k: lambda t="": (k, t))("go"), (lambda k: lambda t="": (k, t))("no"), (lambda k: lambda t="": (k, t))("bad"), (lambda k: lambda t="": (k, t))("off")
 N = None                                                        # a level that only groups others
 B = [
@@ -39,7 +39,7 @@ B = [
  (1, "NPU compute die ×2", "", N, N, N, go("floor plan"), "64 attention tiles have a place on each die; all performance figures use this number"),
  (2, "Flash end", "npu_flash_end", ok("written"), ok("6 of 6"), no("open"), go("clock tree"), "UCIe adapter, link, registers and four page readers, 0.65 × 1.35 mm. 1.23 GHz in the estimate"),
  (3, "Page reader ×4", "npu_rd_lane", ok("repaired"), ok("12 of 12"), go("8 of 8, not stored"), go("clock tree"), "Clock tree by another agent, after a repair. 0.92 GHz in the estimate, so 8 % below the aim; 186 slow edges. Known fault, seen with both dies as well: if the link is lost while pages are being read, the readers do not come back without a reset of the whole engine"),
- (3, "AXI over UCIe, NPU side", "npu_link_host", ok("repaired"), ok("36 of 36"), N, go("clock tree"), "219.4 GB/s of read data per link. The picture shows the clock tree stage. Another agent has routed it on 26 December (0.99 GHz, no routing violation), but it is refused: 153 open places and 13 slow edges. Its netlist equals the RTL (73,286 functions); an earlier alarm came from our proof script"),
+ (3, "AXI over UCIe, NPU side", "npu_link_host", ok("repaired"), ok("36 of 36"), N, ok("accepted"), "219.4 GB/s of read data per link. Both proofs passed. The new route resolves 153 opens and 13 slow edges at TT. Recheck the 7.9 ps pin budget miss in npu_flash_end."),
  (2, "Staging ring in HBM", "weight_stage", ok("repaired"), ok("20 of 20"), go("23 of 23, not stored"), go("clock tree"), "1.09 GHz in the estimate, 25 slow edges. Its formal proof has to be adapted to the rebuilt files"),
  (2, "Expert engine", "expert_engine", ok("written"), ok("10 of 10"), no("24 prepared"), go("clock tree"), "191.5 GB/s of weights per channel. The slowest part is npu_mid_core with 949 MHz in the estimate. npu_hbm_end and npu_edge_a have their clock tree now, repaired by another agent"),
  (3, "Dispatcher, token lists, sums", "npu_disp eng_reduce", ok("written"), ok("pass"), no("with engine"), ok("1.14 GHz"), "Both layouts accepted, routed by another agent: the sums reach 1.25 GHz, 830 MHz under slow conditions, the dispatcher with its lists 1.14 GHz and 779 MHz. Two of its supply straps ended too early and have been made longer"),

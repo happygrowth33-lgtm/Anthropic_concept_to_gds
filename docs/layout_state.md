@@ -1,8 +1,8 @@
 # Layout of every block: stage reached and violations
 
-State of 27 December 2026, 12:39 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
+State of 28 December 2026, 00:43 UTC. 7 nm (ASAP7, a predictive kit that nobody can manufacture). Made by `tools/block_status/stages.py` and `layout_state.py` from the files of the layout queue.
 
-**34 accepted layouts** include 33 blocks and one test piece (`hbf_sync_all`). See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
+**35 accepted layouts** include 34 blocks and one test piece (`hbf_sync_all`). See [the sign-off record](../flow/plan/judged.md) for timing margins, warnings and proofs. The exception for `hbf_ecc_dec` covers 426 of 26,709 functions without a completed RTL proof ([HANDOVER.md](../HANDOVER.md), section 6).
 **Not begun:** both dies as finished layouts. The UCIe PHY is put aside, HBM4 and flash dies are models.
 
 - Stages, in this order: placed, clock tree, global routing, detailed routing, routed, accepted. "Wires drawn": a script has drawn the wires between finished outlines instead of the router; "floorplan": macros, power grid and pins have their places.
@@ -71,7 +71,7 @@ State of 27 December 2026, 12:39 UTC. 7 nm (ASAP7, a predictive kit that nobody 
 
 | Block | What it does | Stage | Cells | Macros | Clock, MHz | Violations at this stage | Run |
 |---|---|---|---|---|---|---|---|
-| [`npu_link_host`](img/layouts/npu_link_host.png) | AXI over UCIe, side of the NPU | clock tree | 71,237 |  | ≈ 1,056 | set-up -5 ps in 2 paths; 282 slow edges | `npu_link_host_asap7_1000_cg` |
+| [`npu_link_host`](img/layouts/npu_link_host.png) | AXI over UCIe, side of the NPU | **accepted** | 72,995 |  | 1,115 / 744 | 0 routing violations | `npu_link_host_asap7_1000_cg` |
 | [`hbf_sbreg_host`](img/layouts/hbf_sbreg_host.png) | registers over the sideband, side of the NPU | **accepted** | 5,434 |  | 1,313 / 870 | 0 routing violations | `hbf_sbreg_host_asap7_900_cg` |
 | [`npu_rd_lane`](img/layouts/npu_rd_lane.png) | one of four read lanes with its page buffer of 256 KiB | clock tree | 49,150 | 4 | ≈ 916 | set-up -92 ps in 570 paths; 186 slow edges; 1 load too large | `npu_rd_lane_asap7_1000_cg` |
 | [`npu_flash_end`](img/layouts/npu_flash_end.png) | flash end: adapter, link, registers, read lanes | clock tree | 39,718 | 6 | ≈ 1,231 | set-up -421 ps in 4,236 paths | `npu_flash_end_asap7_1000_cg` |
