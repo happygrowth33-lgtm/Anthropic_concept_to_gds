@@ -11,11 +11,43 @@ with sync_playwright() as a:
  print('errors',errs,flush=True)
  print(p.locator('body').inner_text()[:265],flush=True)
  p.screenshot(path='/tmp/map-view.png')
- p.set_default_timeout(3000)
+ p.set_default_timeout(4500)
+ assert p.locator('.ac-row').count()==90
+ assert p.locator('.ac-card strong').all_text_contents()==['60.0%','16.0%','50.0%','0.0%','52.9%','47.1%']
+ assert p.evaluate("AC.rows.every(r=>!acDetails(r).includes('undefined'))")
+ for dom,n,ok in [('HBF',50,8),('NPU',23,1),('UCIe',17,8)]:
+  p.locator('[data-domain="'+dom+'"]').click()
+  assert p.locator('.ac-row').count()==n
+  p.select_option('#ac-result','pass')
+  assert p.locator('.ac-row').count()==ok
+ p.locator('#ac-reset').click()
+ p.locator('#ac-find').fill('hbf_link_give.sv')
+ assert p.locator('.ac-row').count()==1
+ assert p.locator('.ac-decision .ac-proof').first.inner_text()
+ assert p.locator('.ac-proof').count()==6
+ p.locator('#ac-find').fill('npu/R8')
+ assert '0.7008' in p.locator('.ac-decision').inner_text()
+ assert p.locator('.ac-proof').count()==6
+ p.locator('#ac-find').fill('ucie/995')
+ assert 'format6' in p.locator('.ac-decision').inner_text()
+ with p.expect_download() as dl_ac:p.locator('#ac-export').click()
+ assert dl_ac.value.suggested_filename=='acceptance-1.csv'
+ import csv
+ data=list(csv.reader(dl_ac.value.path().open(encoding='utf-8-sig')))
+ assert len(data)==2 and data[1][0]=='ucie/995' and data[1][8]=='충족'
+ p.locator('#ac-find').fill('need/ucie')
+ p.locator('[data-key="need/ucie"] .ac-decision').wait_for()
+ assert 'own.1' in p.locator('[data-key="need/ucie"]').inner_text()
+ p.get_by_text('ucie/1064 ↗',exact=True).first.click()
+ assert 'test_link_start' in p.locator('.ac-decision').inner_text()
+ p.locator('.ac-decision [data-id="need/ucie"]').click()
+ p.get_by_text('합격 기준과 재평가 ↗',exact=True).click()
+ assert p.locator('[data-key="need/ucie"]').count()==1
+ p.evaluate("go('MAP')")
  count=lambda:p.locator('#mc strong').inner_text().replace(',','').strip('건')
  assert count()=='2137'
  assert p.locator('#mrows tbody tr').count()==18
- for id,n in [('added',374),('focus',14),('revised',260),('non',68),('profile',5),('group',6),('all',2137)]:
+ for id,n in [('added',374),('noAC',118),('focus',14),('revised',260),('non',68),('profile',5),('group',6),('all',2137)]:
   p.locator('[data-preset="'+id+'"]').click();assert int(count())==n,(id,count())
   if id=='group':
    p.screenshot(path='/tmp/map-group.png')
@@ -54,12 +86,16 @@ with sync_playwright() as a:
  with p.expect_download() as dl:p.locator('#download').click()
  print('download',dl.value.suggested_filename)
  p.set_viewport_size({'width':390,'height':810})
- for k in ['MAP','TOPIC','INV','HBF','NPU','OPS','RULE','PKG','GOAL']:
+ for k in ['AC','MAP','TOPIC','INV','HBF','NPU','OPS','RULE','PKG','GOAL']:
   p.evaluate("go('"+k+"')")
   width=p.evaluate("document.documentElement.scrollWidth")
   if k=='MAP':p.screenshot(path='/tmp/map-small.png')
   print(k,width);assert width==390,k
+ for key in ('ucie/995','need/mmio','npu/R8'):
+  p.evaluate("go('AC','"+key+"')")
+  p.locator('.ac-decision').wait_for()
+  assert p.evaluate("document.documentElement.scrollWidth")==390,key
  p=a_page=b.new_page();p.evaluate("location.hash='SOC.L146.3'");p.set_default_timeout(3000);p.set_content((root/'index.html').read_text())
  assert count()=='1'
- print('PASS browser, filter, reverse link, existing views, mobile layout and download',errs);assert not errs
+ print('PASS browser, 90 decisions, scopes, filtered CSV, reverse links, existing views, mobile layout and download',errs);assert not errs
  b.close()

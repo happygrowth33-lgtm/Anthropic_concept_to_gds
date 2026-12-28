@@ -35,5 +35,17 @@ function inventory''')
  sub("let initial='';",(here/'map.js').read_text()+"\nlet initial='';")
  sub('if(Object.hasOwn(C,initial))','if(index2.has(initial))go("MAP","",{q:initial});else if(Object.hasOwn(C,initial))')
  sub('</style>','''.mapTable{table-layout:fixed}.mapTable th:first-child{width:21%}.mapTable th:nth-child(2){width:37%}.mapTable td{padding:14px 10px;overflow-wrap:anywhere}.mapTable .tag{white-space:normal;text-align:left;overflow-wrap:anywhere}.mapTable .tiny{margin:5px 0}.mapTable details{font-size:12px}.mapPanel input{min-width:165px}.mapPanel .mono{overflow-wrap:anywhere}.mapPanel pre{white-space:pre-wrap;overflow-wrap:anywhere}.mapPanel #msearch{border:1px solid var(--line);border-radius:6px;padding:8px 11px}.mapPanel .pill{white-space:normal}nav button{padding-inline:10px}@media(max-width:850px){.mapTable td:first-child,.mapTable td:nth-child(2){max-width:100%;min-width:0}.mapTable td{padding:5px}.mapPanel #mpage{flex-wrap:nowrap}} </style>''')
+ sub('const names={',"const names={AC:'충족 현황',")
+ sub("let tab='MAP',cur=''","let tab='AC',cur=''")
+ sub("k==='MAP'?fmt","k==='AC'?AC.rows.length:k==='MAP'?fmt")
+ sub("if(tab==='MAP'){mapView();return}", "if(tab==='AC'){acView();return}if(tab==='MAP'){mapView();return}")
+ sub("let initial='';",(here/'ac/dashboard.js').read_text()+"\nlet initial='';")
+ sub('if(index2.has(initial))',"if(initial.startsWith('ac/')&&acById.has(initial.slice(3)))go('AC',initial.slice(3));else if(index2.has(initial))")
+ sub('</style>', (here/'ac/dashboard.css').read_text()+'</style>')
+ sub("'main @ '+D.sha","'설계 기준 @ '+D.sha")
+ sub(" $('app').innerHTML=top+",''' if(tab==='HBF'||tab==='NPU')top=note('아래는 초기 추적 자료입니다. 재시험과 합격 기준을 적용한 결과는 '+btn('충족 현황', "onclick=\\"go('AC','',{domain:'"+tab+"'})\\"", 'tag')+'에서 확인하세요.')+top;
+ $('app').innerHTML=top+''')
+ sub(" let how=(c.how?",''' if(acById.has(cur))head+='<div class="sp">'+acJump(cur,'합격 기준과 재평가 ↗')+'</div>';
+ let how=(c.how?''')
  sub('___DATA___',json.dumps(p,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c'))
  return h

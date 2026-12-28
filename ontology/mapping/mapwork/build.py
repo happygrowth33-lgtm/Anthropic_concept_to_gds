@@ -1,4 +1,4 @@
-"""Rebuild the V2 overlay from the two V1 snapshots and the immutable crosswalk. Requires only Python 3.10+."""
+"""Rebuild the V3 acceptance and V2 mapping overlays from the two V1 snapshots and the immutable crosswalk. Requires only Python 3.10+."""
 from pathlib import Path
 import sys,sqlite3,collections,hashlib,csv,json,shutil,re
 here=Path(__file__).resolve().parent
@@ -123,7 +123,6 @@ def test(key,expr,n):
 for key,n in [('review_queue',2137),('mapping',2137),('mapped_candidates',2137),('requirements',73),('hbf_clause',326),('source_item',3815),('object',1500),('edge',3652),('mapping_link',3345),('evidence',640),('mapping_check',3),('item_observation',14),('candidate_files',2137),("mapping where origin='added'",374),("mapping where origin='revised'",260),("mapping where origin='enriched'",431),("mapping where origin='prior'",993),("mapping where origin='split'",79),("review_queue where proposed_parent is null",0),("source_item where disposition='change'",374),("trace where acceptance is not null",0),("mapping_link where relation='primary'",2137),("mapping m join review_queue r on r.id=m.item_id where r.proposed_parent!=m.primary_id",0),("mapping m where not exists (select 1 from mapping_link l where l.item_id=m.item_id and l.target_id=m.primary_id and relation='primary')",0),("source_anchor where clause_id='clause/ucie_3366'",5),("target_topic t where not exists(select 1 from mapping_link l where l.target_id=t.id)",0),('pragma_foreign_key_check',0)]:
  test(key,'select count(*) from '+key,n)
 test('integrity','pragma integrity_check','ok')
-(dest/'CHECKS.txt').write_text('\n'.join(res)+'\n')
 print('topics',len(topics),'anchors',sql('select count(*),count(distinct item_id),count(distinct clause_id) from source_anchor').fetchone()[:])
 print('targets',list(map(tuple,sql("select parent_domain,count(*) from mapped_candidates where origin='added' group by 1"))))
 print('all primary',list(map(tuple,sql("select parent_domain,count(*) from mapped_candidates group by 1"))))
@@ -131,6 +130,14 @@ print('topics',list(map(tuple,sql("select category,count(*),count(distinct t.id)
 print('links',list(map(tuple,sql("select domain,count(*),sum(origin='added'),sum(origin='revised'),sum(origin='enriched'),sum(origin='prior') from mapped_candidates group by 1"))))
 print('non-product',sql("select count(*) from mapping where scope in ('context','process')").fetchone()[0])
 print('logged checks',sql('select count(*) from topic_evidence').fetchone()[0])
+from ac.evaluate import install
+install(con,p,src,save_csv)
+for expr,n in [('acceptance_criterion',90),('acceptance_item',422),('acceptance_source',199),
+               ('candidate_review',2137),('acceptance_criterion WHERE approval IS NOT NULL',0),
+               ("acceptance_probe WHERE run_id='chain'",6),('pragma_foreign_key_check',0)]:
+ test(expr,'SELECT count(*) FROM '+expr,n)
+test('acceptance integrity','pragma integrity_check','ok')
+(dest/'CHECKS.txt').write_text('\n'.join(res)+'\n')
 con.close()
 if (here/'render.py').exists():
  from render import render

@@ -1,0 +1,423 @@
+﻿criterion_id,condition_id,statement,previous_state,result,basis
+need/admin_bist,clause/admin_bist_1697,"There is no self test: every type of the BIST command gets 0x1, and nothing starts.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1586,"CT = 00 or 01 erases everything, CT = 10 exactly the zones of the bitmap.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1621,"What became of a Secure Erase can be seen after a stop or a reset: complete only if every block has been erased, else cut short. After a loss of power there is no record of it.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1622,"SES = 10 (cryptographic erase) and CT = 11 (scratchpad memory) are not built: they get 0x1, as the reserved SES = 11. SES = 00 erases nothing.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1624,An empty bitmap or one with zones that do not exist gives 0x2.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1625,A second Secure Erase while one runs gives 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1625_2,"Reads, writes and other ADMIN commands go on while a Secure Erase runs; only the zones that are being erased are blank.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_1627,"The answer 0x0 comes at the start; the end, a failure and an erase that was cut short are seen in JOB, an event and an interrupt.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_5267,"After it no old data are left in the array: every block is erased, also the spare ones and those the host has lost.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_erase,clause/admin_erase_5268,After it no old data come from the read buffers or the write path of the base die.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/admin_feature,clause/admin_feature_1488,"An opcode that table 9 does not have, a known one on the wrong AXI channel, or a command of type 01 or 11 gets 0x3, and nothing starts.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_feature,clause/admin_feature_1495,"Set Feature writes a register, Get Feature reads it back.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_feature,clause/admin_feature_1520,Set Feature on a register that does not exist gives 0x1.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_feature,clause/admin_feature_1521,"Set Feature with a value that is not allowed gives 0x2, and the register keeps its value.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_feature,clause/admin_feature_1522,Set Feature on a register that can only be read gives 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_feature,clause/admin_feature_1565,Get Feature on a register that does not exist gives 0x1.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1647,"The smart log shows the health counters: reads, corrections, lost pages, failures, erases, spare blocks, time.",weak,weak,"tb/hbf_top, at the end of failures, lost_pages and block_counters: ADMIN 0x04 page 0, both beats. Expected: pages read, lost pages, failed programs and erases as counted in the log of the core dies, blocks and cycles as in BLOCKS, SPARE and PECNOW, and no number smaller after a reset."
+need/admin_log,clause/admin_log_1648,"The error log holds every error once: what happened, at which address and, for failed programs and erases, in which physical block, also when many come in one cycle.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1648_2,"The logs are still there after a reset, also after one that comes before the first start is over; only a loss of power clears them.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1649,The log of the UCIe link holds the events of the link with their time.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1650,"Snapshots of the telemetry are taken in the set interval, the last 16 are kept, and the sizes in SMSZ, VSTSZ, ESZ and ENC are those of the logs.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1676,A log page that does not exist gives 0x1.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1678,A wrong offset or length gives 0x2.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_log,clause/admin_log_1679,A log without a valid entry gives 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_reg,clause/admin_reg_1627,"If a part inside the base die does not answer, the command gets 0x4 (info 3) after a time limit, and all other commands go on.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_reg,clause/admin_reg_1933,Every register of table 16 can be read and written with ADMIN 0x20 over the main band.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_reg,clause/admin_reg_1941,"An offset that does not exist, or AxADDR[9:8] not 00, gives 0x1 and writes nothing.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_reg,clause/admin_reg_1951,"With AxUSER[2] = 0 the always-on registers of table 15 are reached over the main band, with the same values as over the sideband.",weak,weak,"tb/hbf_die real: main_reg(mmio=0) reads and writes of all offsets of table 15, compared with the same reads over the sideband, also while flash traffic runs. Expected: same values, writes change only the fields that are RW, offsets from 0x400 on give 0x1."
+need/admin_reg,clause/admin_reg_1970,"A burst reads or writes neighbouring registers, one per beat, each with a status of its own.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_reg,clause/admin_reg_2926,The same register can be used by all ports and by the sideband at the same time; every read gives a value that was written.,tested,pass,저장된 입력과 일치하는 시험
+need/admin_ucie,clause/admin_ucie_1486,"The command delivers the eight counters of the link in one beat, and a wrong length gives 0x2.",tested,pass,저장된 입력과 일치하는 시험
+need/admin_ucie,clause/admin_ucie_1486_2,"The numbers are those of the real link: flits, CRC errors, retries, retrainings as they happened.",weak,weak,"tb/hbf_die, real or whole: damage five flits one at a time, each only after the one before has been sent again, and ask for 2 retrainings; then read ADMIN 0x09 over the main band and 0x300 to 0x31C over the sideband. Expected: both the same, CRC errors + 5, retries + 5, retrainings + 2, the flit counters not smaller than the beats sent."
+need/always_on,clause/always_on_2661,"The always-on registers are reached only with addr[23:20] = 0xF; anything else gets ""unsupported request"".",older,older,입력 변경
+need/always_on,clause/always_on_2662,"Every register of table 15 is at its offset with its value, reserved places read 0, and only writable bits change.",older,older,입력 변경
+need/always_on,clause/always_on_2709,"STS tells whether the channel is ready for registers and for IO commands: 0x01 before the start, 0x61 when it runs, 0x41 when it cannot.",older,older,입력 변경
+need/always_on,clause/always_on_2721,"The registers answer at any time: before the core supplies are there, in a reset and beside a channel that hangs.",older,older,입력 변경
+need/always_on,clause/always_on_2744,MADDR moves the MMIO registers of a channel to the address that the host has written.,older,older,입력 변경
+need/always_on,clause/always_on_2756,PMCSR and PMC in PCAP can be written and read back.,older,older,입력 변경
+need/always_on,clause/always_on_2867,"VPR points to the list of voltages, and every entry has the format of 7.5 (tens, ones, tenths, hundredths).",older,older,입력 변경
+need/always_on,clause/always_on_2926,"All always-on and MMIO registers are reached over the main band and over the sideband, with the same contents.",tested,pass,저장된 입력과 일치하는 시험
+need/always_on,clause/always_on_786,The pins STRAP[3:0] and CHIPID[2:0] reach the die: taken over at the start and readable in register 0x244.,older,older,입력 변경
+need/bad_blocks,clause/bad_blocks_2527,"Every later command to that block is answered with 0x1, also if its pages still lie in the buffers.",tested,pass,저장된 입력과 일치하는 시험
+need/bad_blocks,clause/bad_blocks_2529,"Only when a plane has no spare block left the write is answered with 0x8, info 1 (one block of capacity).",tested,pass,저장된 입력과 일치하는 시험
+need/bad_blocks,clause/bad_blocks_2529_2,"The host is warned before the capacity shrinks: event and interrupt when a plane has used its last spare block, and the register SPARE.",weak,weak,"tb/hbf_top, no_spares_left: LOGKIND and IMASK set for the spare blocks, SPARE read after every erase that has failed. Expected: SPARE counts down to 0, one log entry (kind 6, code 0) with the right plane and the interrupt when the last spare block goes, and only after that the first 0x8."
+need/bad_blocks,clause/bad_blocks_5103,"A read never takes a block away from the host; blocks that lose pages are given up at the next page 0, after another one has been looked for.",tested,pass,저장된 입력과 일치하는 시험
+need/bad_blocks,clause/bad_blocks_5213,"A healthy block is not given up because no block is free at the moment: 0x4, and the write succeeds later.",tested,pass,저장된 입력과 일치하는 시험
+need/bad_blocks,clause/bad_blocks_5217,"Bad and retired blocks are still known after the power was away, with or without an orderly stop.",older,older,입력 변경
+need/bad_blocks,clause/bad_blocks_560,"A block whose program or erase has failed is left, and a spare block takes its place without the host doing more than writing again from page 0.",tested,pass,저장된 입력과 일치하는 시험
+need/bad_blocks,clause/bad_blocks_560_2,"Blocks that the maker has marked as bad are never programmed, erased or given to the host.",tested,pass,저장된 입력과 일치하는 시험
+need/batch,clause/batch_1383,The batch bit changes neither the data nor the status of a read.,tested,pass,저장된 입력과 일치하는 시험
+need/batch,clause/batch_2199,Reads of one page that wait at the same time are served from one sense.,tested,pass,저장된 입력과 일치하는 시험
+need/batch,clause/batch_2234,Regular reads wait until the set time has passed and then go to the core die together.,tested,pass,저장된 입력과 일치하는 시험
+need/batch,clause/batch_2240,A batch read does not wait for the timer.,weak,weak,"tb/hbf, cfg_batch_wait = 500: two regular reads to two pages of one plane, 50 cycles later a batch read to a third page of the same plane. Expected: the first sense less than 30 cycles after the batch read; today it comes only after the 500 cycles."
+need/batch,clause/batch_2240_2,"The host sets the waiting time, and it works in the whole channel.",older,older,입력 변경
+need/batch,clause/batch_2241,The first regular read behind batch reads ends the batch: it waits for the timer again.,tested,pass,저장된 입력과 일치하는 시험
+need/batch,clause/batch_2244,"A batch read takes along all regular reads that wait, also those of other planes and ports.",weak,weak,"tb/hbf, cfg_batch_wait = 500: three regular reads to three pages of one plane, 50 cycles later a batch read to another plane. Expected: the third page is sensed as soon as the first one has been delivered; by reading, it is sensed only about 500 cycles later."
+need/cattrip,clause/cattrip_3133,"TMON.CES keeps the event after CATTRIP has fallen; only the host clears it, by writing 0 to this bit.",tested,pass,저장된 입력과 일치하는 시험
+need/cattrip,clause/cattrip_3607,"CATTRIP is low from the end of the reset until the start is over, also if a shutdown comes at that very moment.",tested,pass,저장된 입력과 일치하는 시험
+need/cattrip,clause/cattrip_4649,"CATTRIP is low in normal and light, high in severe and shutdown, and stays high while the die stops because of the heat.",tested,pass,저장된 입력과 일치하는 시험
+need/cattrip,clause/cattrip_784,One active-high pin for the whole die; it does not blink when a single channel is reset.,older,older,입력 변경
+need/cattrip,clause/cattrip_814,The threshold can be programmed.,tested,pass,저장된 입력과 일치하는 시험
+need/cattrip,clause/cattrip_816,"The temperature sensors of the core dies may raise CATTRIP, too.",no test,no test,"Once a path exists: bench tb/hbf_die `real`, a core die reports a temperature above STT while the base die is cool. Expected: CATTRIP, CES and severe throttling as with the own sensor. Until then write into the register description that `tj` has to include the core dies."
+need/channels,clause/channels_2654,Every channel has its own always-on registers and its own MMIO registers.,older,older,입력 변경
+need/channels,clause/channels_554,"The die has 16 host channels, each with its own pins and its own data.",older,older,입력 변경
+need/channels,clause/channels_625,A reset or a link error of one channel leaves the others alone: their state stays and their traffic goes on.,tested,pass,저장된 입력과 일치하는 시험
+need/channels,clause/channels_645,A request of one channel never reaches data or registers of another channel.,older,older,입력 변경
+need/channels,clause/channels_646,"Every channel has its own clock, not synchronous with the others or with the reference clock.",older,older,입력 변경
+need/channels,clause/channels_983,"The channels come up independently: one that cannot run, is silent or has a link error does not hold up the others.",older,older,입력 변경
+need/collect,clause/collect_2270,The pieces of many pages may come mixed.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/collect,clause/collect_2276,"A page that is not complete in time gets 0x5, and all its commands get this answer.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/collect,clause/collect_2276_2,The time counts from the first piece of the page; the answer comes neither too early nor much too late.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/collect,clause/collect_2277,0 means no limit (decision R6).,older,pass,쓰기 벤치 재실행 · 272892b6
+need/collect,clause/collect_2277_2,The host sets the time.,tested,pass,저장된 입력과 일치하는 시험
+need/collect,clause/collect_2278,"A page that is complete never runs into the time limit, however long it waits for its plane.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/collect,clause/collect_2477,Later pages of the block that wait behind the page that was too late get 0x6 with information 1 (decision W2).,older,pass,쓰기 벤치 재실행 · 272892b6
+need/collect,clause/collect_5174,After 0x5 the host can send the whole page again and gets 0x0.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/ecc,clause/ecc_2341,"A word that cannot be corrected is answered with 0x4, and its data are not shown.",tested,pass,저장된 입력과 일치하는 시험
+need/ecc,clause/ecc_2352,"Data that needed many corrections are answered with 0x5, info 2, and are valid.",tested,pass,저장된 입력과 일치하는 시험
+need/ecc,clause/ecc_2380,"If the read level does not fit, the base die reads the page again at other levels, or tells the host with 0x6 which stage to ask for next.",failed,blocked,finding/own.2 · tb/hbf_top/test_hbf_top_move.py::level_kept / tb/hbf_top/test_hbf_top_move.py::two_wait / tb/hbf_top/test_hbf_top_move.py::false_losses
+need/ecc,clause/ecc_2387,"A page that is erased is answered with 0x7, and a page that was programmed is never taken for an erased one.",tested,pass,저장된 입력과 일치하는 시험
+need/ecc,clause/ecc_4617,"Not more than 1 wrong bit in 10^16 reaches the host unnoticed or uncorrected, with data 24 hours old at 85 C.",weak,weak,"No simulation: the demand has to stand in the product data, and the maker of the core dies has to show it by a measurement (raw rate of every page after MAXPEC cycles, 500,000 reads and 24 h at 85 C). Expected: no page above 7.5e-5; with that tb/hbf_ecc/strength.py gives less than 5.1e-14 of the words lost. If the cells are worse: round two, no. 9 (two check words per page)."
+need/ecc,clause/ecc_695,Up to 6 wrong cells in a stored word of 64 bytes are corrected and the host gets the right data.,tested,pass,저장된 입력과 일치하는 시험
+need/ecc,clause/ecc_695_2,"What is written into the array is the code word of the host's data, so what the write path encodes the read path can decode.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/ecc,clause/ecc_696,A page that no level can bring back is reported once: to the block management and in the error log with its address.,tested,pass,저장된 입력과 일치하는 시험
+need/geometry,clause/geometry_2562,"The registers show the geometry of the channel: 4 core dies, 32 planes each, 1,024 pages of 64 beats, step between pages of one block 128.",tested,pass,저장된 입력과 일치하는 시험
+need/geometry,clause/geometry_2573,A host that computes its page addresses from these registers can fill blocks in order: every page is accepted.,older,older,입력 변경
+need/geometry,clause/geometry_2576,After a failure or for a refresh the host can write one block again from page 0 with L2 + k x R5.,older,older,입력 변경
+need/grades,clause/grades_2768,UCONFIG tells the host the highest link speed (32 GT/s) and the number of ports (4).,older,older,입력 변경
+need/grades,clause/grades_2976,"BUCCAP shows the supported speed grades; BUCC takes exactly one of the codes 1, 2, 4 and the time base follows it.",tested,pass,저장된 입력과 일치하는 시험
+need/grades,clause/grades_607,"A host may use 1, 2 or 4 AXI ports per channel.",weak,weak,"Bench tb/link with a host end of 1 and of 2 ports, and bench tb/hbf_top with all commands on port 0, then on ports 0 and 1, addresses of the whole channel. Expected: all data right, at least 48 GB/s per port, no command stuck."
+need/grades,clause/grades_607_2,"Speed grade 1: 8 channels at 8 GT/s deliver 0.384 TB/s, 48 GB/s per module.",weak,weak,"Bench tb/hbf_die, `run.py link` and `run.py rst` with lclk = 250 MHz and a reference clock of 200 MHz: rate at least 48 GB/s per channel, all resets carried out."
+need/grades,clause/grades_608,"Speed grade 2: 16 channels at 16 GT/s deliver 1.536 TB/s, 96 GB/s per module.",weak,weak,"Bench tb/hbf_die, `run.py link` with lclk = 500 MHz and speed grade 2 in BUCC: whole pages over four ports. Expected: at least 96 GB/s per channel, all time limits right with 2 ns per cycle."
+need/grades,clause/grades_616,"Every address of a channel can be reached over every port, interleaved in any multiple of 64 bytes.",older,older,입력 변경
+need/heat,clause/heat_3330,Light and severe throttling can be switched off separately (TTTEMP bits 15 and 23).,tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_4631,The host can read the temperature of the stack (0 to 105 C) through the IEEE 1500 instructions.,no test,no test,"Once the port exists: read the instructions TEMPERATURE and CHANNEL_TEMPERATURE over the IEEE 1500 pins while tj goes from 0 to 105 C, also with the UCIe links down. Expected: the value of tj."
+need/heat,clause/heat_4657,TMON.LTMS is 1 in light throttling and 0 again in normal mode.,tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_4659,"In severe throttling IO commands stop, but the registers still answer over the sideband.",tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_4667,In normal mode nothing is slowed down.,tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_4671,"Light throttling slows reads and programs down, every answer stays right, and full speed returns by itself.",tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_4679,"Severe throttling: commands in flight end normally or with 0x9, then the ready signals fall and stay low until CATTRIP falls.",tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_4683,In severe throttling the host gets no credits until the die is cooler.,weak,weak,"Bench tb/hbf_die `link` or `whole` with the real link core: full traffic, tj above STT. Count the credits in the flits to the host (link_lib.py can decode them). Expected: after the last answer no credit for AR, AW and W until CATTRIP falls, then traffic goes on without loss."
+need/heat,clause/heat_4688,"Shutdown comes by itself: an orderly stop, a link error at the host, and all data are there after the next start.",older,older,입력 변경
+need/heat,clause/heat_4708,"Normal, light, severe and shutdown follow the thresholds RTT, LTT and STT with hysteresis in both directions.",tested,pass,저장된 입력과 일치하는 시험
+need/heat,clause/heat_555,"The temperature range leaves the die on two pins and in the register: 0 normal, 1 light, 2 severe, 3 shutdown.",older,older,입력 변경
+need/irq,clause/irq_2137,The host clears causes one by one; a cause that comes in the same cycle is not lost.,tested,pass,저장된 입력과 일치하는 시험
+need/irq,clause/irq_2137_2,The interrupt of a channel is high exactly as long as a cause is set that the mask lets through.,tested,pass,저장된 입력과 일치하는 시험
+need/irq,clause/irq_2137_3,"The interrupt works without the main link, falls in a reset of the channel and comes back if the cause is still there.",older,older,입력 변경
+need/irq,clause/irq_2137_4,The level reaches the host for each channel on its own; a lost message is made up for.,older,older,입력 변경
+need/irq,clause/irq_2137_5,"With the real registers: start, link error and heat raise the interrupt at the host, clearing the cause ends it.",no result,no result,결과 없음
+need/mmio,clause/mmio_2882,"All registers of table 16 are at their offsets, with the reset value, the fields and the access rights that the table gives.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_2926,"They can be read and written over the main band and over the sideband, with the same effect.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_2954,"256 commands can be under way at the same time, as BUCCAP.MOCS says.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3033,"The host may change settings while commands run (wear levelling, KEEP, limits, read retry, time to collect a page): no data are harmed, and a page never sees two rules.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3038,BUCC takes only values that BUCCAP allows; a write with a forbidden value changes nothing in that field.,tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3082,"EN = 1 lets flash commands in; EN = 0 is an orderly stop, its end is shown in SHST, and then the power may go.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3094,"RDY is 1 when the start is over and the channel can work, and 0 in severe throttling and shutdown.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3111,"A write to BUCR with the key starts the reset of its type, and only with the key; the key reads as 0, type 11 does nothing.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3130,TMON.LTMS is 1 in light throttling and 0 else.,tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3137,"TMON.CES stays 1 after a CATTRIP over every reset, until the host clears it or the power goes.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3189,"The sizes in FIOSZA1 to 4 add up to the capacity of the channel, and an address behind it gives 0x1.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3266,"The two timers in use (0x100 time to collect a page, 0x104 longest wait of regular reads for each other) count in the unit that is written with them, also at the ends of the scale.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3320,"The thresholds and enable bits of TTTEMP take effect: light throttling from LTT, severe from STT, back to normal at RTT.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_3770,"LOCKOUT, once written with 0x01, stays 1 over all resets, until the power goes.",tested,pass,저장된 입력과 일치하는 시험
+need/mmio,clause/mmio_5171,The time to collect the 64 beats of a page has an effect: a page that is not complete in time gets 0x5 and does not block the others.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/nand_cmd,clause/nand_cmd_694,"Every command arrives at the pins of the core dies with the right operation, plane, block, page and read level.",older,older,입력 변경
+need/nand_cmd,clause/nand_cmd_694_2,"The rules of the core dies are kept: no command to a busy plane, pages programmed in order and only when erased, no block that does not exist.",older,older,입력 변경
+need/nand_cmd,clause/nand_cmd_698,Data of different planes never mix or collide on the channels to the core dies.,older,older,입력 변경
+need/nand_cmd,clause/nand_cmd_698_2,Not more planes program or erase at the same time than the registers allow.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/nand_cmd,clause/nand_cmd_698_3,"Reads go first, but a program or erase that waits is passed by at most 17 reads.",older,older,입력 변경
+need/nand_cmd,clause/nand_cmd_699,"A program or erase that the core die reports as failed is noticed and answered: 0x7 for the page, 0x6 for the pages behind it, another block with the next page 0.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/nand_init,clause/nand_init_2968,"The start takes no longer than BUCCAP.TO says (500 ms), also at the size of the product.",older,older,입력 변경
+need/nand_init,clause/nand_init_3088,"If the core dies do not answer, the start ends with the bit BUCFS and without RDY; the other channels still come up.",older,older,입력 변경
+need/nand_init,clause/nand_init_3094,"Ready (BUCSTS.RDY, and the pin READY of the die) comes only when the start is over; before that a flash command is refused with 0x2 or 0xD, info 2.",tested,pass,저장된 입력과 일치하는 시험
+need/nand_init,clause/nand_init_3551,"After power-up every core die is reset, and it gets no command before it says that it is ready.",older,older,입력 변경
+need/nand_init,clause/nand_init_3607,CATTRIP stays low until the start is over.,tested,pass,저장된 입력과 일치하는 시험
+need/nand_init,clause/nand_init_5217,After an orderly stop and a loss of power the tables come back and all data are readable.,older,older,입력 변경
+need/nand_init,clause/nand_init_560,A complete channel works on core dies that have bad blocks from the maker.,older,older,입력 변경
+need/nand_init,clause/nand_init_700,A table block that does not answer at one start and answers again at a later one does no harm: its old copy is never taken for valid.,no result,no result,결과 없음
+need/nand_init,clause/nand_init_700_2,"If the power goes at any moment, or a saved copy is damaged, the newest whole copy is used, and contents of an older time are never taken for valid.",older,older,입력 변경
+need/nand_init,clause/nand_init_700_3,"On a new device the marks of the maker are read, and the tables are made from them.",older,older,입력 변경
+need/pending,clause/pending_2280,The host can set a lower maximum (WRCFG.MAX_UNITS).,older,pass,쓰기 벤치 재실행 · 272892b6
+need/pending,clause/pending_2452,So many units may wait in a channel; the first piece of one more gets 0x4.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/pending,clause/pending_2954,"Commands beyond the 992 that the channel can keep get 0x4, and those that wait are not disturbed (own limit; a host within MOCS = 256 never gets there).",older,pass,쓰기 벤치 재실행 · 272892b6
+need/pending,clause/pending_5158,The largest number of 4 KiB units that may wait is published in a register (MAXDLU = 64).,tested,pass,저장된 입력과 일치하는 시험
+need/pending,clause/pending_5164,At the limit further pieces of the units that wait are still taken.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/pending,clause/pending_5164_2,"Units that wait can always be completed, also with 64-byte writes through the UCIe link.",weak,weak,"tb/hbf_die/run.py whole: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4."
+need/pending,clause/pending_5167,As soon as one unit has been answered a new one is taken.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/power_up,clause/power_up_2968,"A full-size channel (128 planes, 69 blocks of 1,024 pages each) starts within BUCCAP.TO = 500 ms.",older,older,입력 변경
+need/power_up,clause/power_up_3494,It works with every reference clock from 100 to 200 MHz.,tested,pass,저장된 입력과 일치하는 시험
+need/power_up,clause/power_up_3557,READY tells the host that the base die takes commands; a link that is still missing does not hold it up (our reading).,failed,blocked,finding/own.1 · tb/hbf_die/test_die_link.py::test_link_start in run.py stack / tb/hbf_die/test_die_link.py::test_link_start in run.py npu
+need/power_up,clause/power_up_3593,"With only the always-on supplies and the clock the sideband works, and the host reads the list of voltages in rising order.",older,older,입력 변경
+need/power_up,clause/power_up_3602,"Nothing starts before the host has written ""voltages are ready"" and RESETBD_n was low after that.",older,older,입력 변경
+need/power_up,clause/power_up_3604,"The start resets the core dies first, writes nothing into a new device before it is ready, and ends with valid tables.",older,older,입력 변경
+need/power_up,clause/power_up_3605,"READY rises only when the channels can take commands; before that flash commands get ""not ready"".",older,older,입력 변경
+need/power_up,clause/power_up_3607,"CATTRIP stays low until the start is over, even if the die is hot.",tested,pass,저장된 입력과 일치하는 시험
+need/power_up,clause/power_up_3629,"If the core supplies fail or the host takes its word back, everything is held and READY falls; the next start needs the word and RESETBD_n again and does not believe the old tables.",tested,pass,저장된 입력과 일치하는 시험
+need/power_up,clause/power_up_983,READY stays high while a single channel is reset; its own STS tells the host which channel is ready.,tested,pass,저장된 입력과 일치하는 시험
+need/program_fail,clause/program_fail_2498,When a program fails all commands of the page get 0x7.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/program_fail,clause/program_fail_2502,All later pages of the block get 0x6 with information 2 until page 0 comes again.,tested,pass,저장된 입력과 일치하는 시험
+need/program_fail,clause/program_fail_2509,"The host starts again with page 0, and the block then lies on another physical block.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/program_fail,clause/program_fail_2519,When no block is left page 0 gets 0x8 with information 1.,tested,pass,저장된 입력과 일치하는 시험
+need/program_fail,clause/program_fail_2529,The host does not notice a failed erase as long as another block is left.,tested,pass,저장된 입력과 일치하는 시험
+need/program_fail,clause/program_fail_2531,From then on all commands to this block get 0x1.,tested,pass,저장된 입력과 일치하는 시험
+need/program_fail,clause/program_fail_5177,Other blocks are not harmed by a failure.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/program_fail,clause/program_fail_5202,The pages before the failure can still be read.,tested,pass,저장된 입력과 일치하는 시험
+need/rate,clause/rate_585,The adapter carries one 256-byte flit per 1 GHz cycle and direction without gaps: 256 GB/s raw per channel.,older,older,입력 변경
+need/rate,clause/rate_588,A channel delivers at least 192 GB/s (75 %) of read data through link core and adapter.,older,older,입력 변경
+need/rate,clause/rate_589,"The flash side of a channel keeps up: 192 GB/s of checked data from 128 planes, also while registers are read.",older,older,입력 변경
+need/rate,clause/rate_589_2,The stack of 16 channels delivers 3.072 TB/s of read data.,weak,weak,"run.py whole NCH=16 at 128 planes and 2 us per page, all channels reading at the same time. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right."
+need/raw,clause/raw_2305,"A read that follows a write to the same address at the same port never gets the old data, also with another ID.",tested,pass,저장된 입력과 일치하는 시험
+need/raw,clause/raw_2305_2,A write that follows a read of the same address does not change what this read gets.,no test,no test,"tb/hbf_top with a long cfg_tr: three pages of one plane, so that the read of page P (page 0 of a written block) has to wait for a buffer; after its ARREADY a write to P. Expected, as decided: the old contents, the new ones or 0xA, and never a mixture; the rule for the host (wait for the reads of a block before its page 0 is written with other contents) avoids it."
+need/raw,clause/raw_2305_3,"After the program a read gets the data from the array, never an old copy from a buffer.",tested,pass,저장된 입력과 일치하는 시험
+need/raw,clause/raw_2305_4,Between two ports a read gets the new data from the answer to the write on (decision of 08:50: no order between ports before that).,older,older,입력 변경
+need/raw,clause/raw_2305_5,"While pages are written again, reads show old or new contents, 0xA or 0x7, and never anything else with a good status.",older,older,입력 변경
+need/raw,clause/raw_2307,A read of a piece that has been collected returns the new data.,tested,pass,저장된 입력과 일치하는 시험
+need/raw,clause/raw_2309,A read behind a write that can not go on ends with 0xA after a bounded time (decision of 06:23).,tested,pass,저장된 입력과 일치하는 시험
+need/raw,clause/raw_2309_2,"A read of a piece that is still missing gets 0xA, decided for every 64 bytes.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/read_count,clause/read_count_5004,When a block has been written anew its count starts at 0 again.,tested,pass,저장된 입력과 일치하는 시험
+need/read_count,clause/read_count_5006,The host can read the read count of every block with a command (here register 0x10000 + 8 x block).,tested,pass,저장된 입력과 일치하는 시험
+need/read_count,clause/read_count_5006_2,The limit is a register; a block that is over a lowered limit is reported after at most 64 more reads.,tested,pass,저장된 입력과 일치하는 시험
+need/read_count,clause/read_count_5007,"The host is told in the status that a block has been read too often: 0x5 info 1 with good data, 0x4 info 1 if the word is lost.",tested,pass,저장된 입력과 일치하는 시험
+need/read_count,clause/read_count_702,"Counts outlive resets of the base die, and an orderly stop saves them.",tested,pass,저장된 입력과 일치하는 시험
+need/read_count,clause/read_count_702_2,"Every sense of a page counts 1 for the physical block that was read, also at the end of the scale and with reads of all planes at once.",tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_1461,"Flash reads and ADMIN commands with the same ID are answered in order, in both directions.",tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2214,Reads with different IDs may overtake each other.,tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2214_2,Reads with the same ID are answered in the order in which they were sent.,tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2217,"After a miss the page is sensed when the read before it in the same bank is done, one sense at a time.",tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2219,"Four ports that ask for ever new pages of one bank get its places in turn, none is shut out.",tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2219_2,The senses of a bank come in the order of the requests.,tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2221,Each bank keeps two pages; a third one takes the place of the first only after all beats asked of it have been delivered.,tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2224,"A hit in a page buffer is served at once, also while the plane senses another page.",tested,pass,저장된 입력과 일치하는 시험
+need/read_order,clause/read_order_2224_2,A hit is served at once although an older command with another ID still waits at the same port.,no test,no test,"tb/hbf, one port: three pages of one plane (the third has to wait for a buffer), behind them a read with another ID of a page that stands in a buffer of another plane. Expected, as decided: right data, and its beat no later than right behind that of the third page."
+need/read_order,clause/read_order_612,A port that takes no data does not stop the other ports on other planes.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_2199,"64 single reads with different IDs bring a whole page, and the page is sensed once.",tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_2199_2,A read of one beat returns exactly the 64 bytes of its address.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_2201,A burst of more than 64 beats gets 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_2202,All 14 bits of the ID come back with every beat.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_2205,The reads of a page may differ in the low or in the high six bits of the ID; IDs that differ in a single bit do not hold each other up.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_547,"A burst of 1 to 64 beats from any 64-byte address of the page brings every beat once and in order, RLAST comes with the last beat only.",tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_547_2,An address that is not a multiple of 64 bytes gets 0x3 and no data.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_548,A burst that runs over the end of its 4 KiB page gets 0x3 for all beats and no data.,tested,pass,저장된 입력과 일치하는 시험
+need/read_sizes,clause/read_sizes_616,A page whose pieces are read over all four ports is sensed only once.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_1437,"RRESP is an error with every status but 0x0 and 0x5, and then no data are shown.",no result,no result,결과 없음
+need/read_status,clause/read_status_2322,0x1 for an address behind the capacity.,older,older,입력 변경
+need/read_status,clause/read_status_2325,0x1 for a block that has been taken out of use.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2327,0x2 while the core dies are not ready or EN is 0; the information names the reason.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2332,0x3 for a field that is not allowed.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2335,"0x4 when a page can not be corrected; information 1 if the block was read more often than the limit, else 2.",failed,blocked,finding/own.2 · tb/hbf_top/test_hbf_top_move.py::level_kept / tb/hbf_top/test_hbf_top_move.py::two_wait / tb/hbf_top/test_hbf_top_move.py::false_losses
+need/read_status,clause/read_status_2341,At the last stage every beat has its own status: good beats of a page are delivered beside beats with 0x4 (decision of 08:38).,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2352,"0x5 when many cells were wrong but could be corrected; the data are good and are shown, information as with 0x4.",older,older,입력 변경
+need/read_status,clause/read_status_2380,0x6 when the host is to repeat the read with another stage.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2387,"0x7 for a page that is erased, and it is not sensed.",tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2390,A read never takes a block out of use: lost pages get 0x4 and the others stay readable; 0x8 is not used for reads (decision of 06:37).,older,older,입력 변경
+need/read_status,clause/read_status_2401,0x9 with information 1 for new flash reads in severe throttling.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_2408,0xA for a part of a page that is being written and has not arrived yet.,tested,pass,저장된 입력과 일치하는 시험
+need/read_status,clause/read_status_5007,0x5 with information 1 also without a wrong cell when the block has been read more often than the limit.,older,older,입력 변경
+need/reduced,clause/reduced_1857,"It covers all blocks of the channel: 8,192 bits in 16 beats at the size of the product.",tested,pass,저장된 입력과 일치하는 시험
+need/reduced,clause/reduced_1858,After a power cycle the bitmap shows the same blocks.,older,older,입력 변경
+need/reduced,clause/reduced_1899,A type of report that does not exist is answered with 0x1.,tested,pass,저장된 입력과 일치하는 시험
+need/reduced,clause/reduced_1901,A wrong start or length is answered with 0x2.,tested,pass,저장된 입력과 일치하는 시험
+need/reduced,clause/reduced_1921,"The bitmap has one bit per block, bit 0 of the first word is block 0, 1 means unusable.",tested,pass,저장된 입력과 일치하는 시험
+need/reduced,clause/reduced_3310,"REDCAP bit 0 is 1 as soon as a block has been retired, else 0.",tested,pass,저장된 입력과 일치하는 시험
+need/refresh,clause/refresh_4607,The base die's own saved tables are written anew before their 24 hours are over.,weak,weak,"tb/hbf_boot: `CASE=""renewed|service|silent"" python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2 AGE_LG=16`. Expected: with nothing else to save a new copy comes every 2^16 cycles, each on another pair of blocks, and a start from the newest one finds the same tables. Beside it a check that 2^AGE_LG cycles of the product are less than 24 h at the lowest clock."
+need/refresh,clause/refresh_4996,"During a rewrite with KEEP the old contents can be read without a gap, also if a program fails on the way.",older,older,입력 변경
+need/refresh,clause/refresh_5001,The time the core dies hold data with power on and with power off is published by the maker.,no test,no test,"No simulation: a line in the product data (power on: 24 h at 85 C, power off: a number) and a check of the documents that this line is there and agrees with table 33."
+need/refresh,clause/refresh_5004,"Writing a block anew gives the new data, and its read count starts again.",tested,pass,저장된 입력과 일치하는 시험
+need/refresh,clause/refresh_5007,"The host learns which blocks have to be written anew: status 0x5, an entry in the error log, an interrupt, and maps of all such blocks.",weak,weak,"tb/hbf_client, CASE=life as in line 24 of work_hbf_client/jobs.txt (complete channel, 16 planes), with the circuit of today. Expected: after more reads than RDLIM the interrupt comes with cause 4, the log has one entry of kind 4 for each worn block, the map of type 2 names the same blocks, and after their rewrite no block is left with `over`."
+need/resets,clause/resets_3509,"After a reset at any moment every answered write can be read; what was under way is old or new, never something else.",tested,pass,저장된 입력과 일치하는 시험
+need/resets,clause/resets_3511,After a reset the die starts by itself and shows READY and the ready bit again.,older,older,입력 변경
+need/resets,clause/resets_3524,A pulse of 1 us on RESETBD_n or RESETSB_n is enough (tRSTW).,tested,pass,저장된 입력과 일치하는 시험
+need/resets,clause/resets_3527,Two resets may follow each other after only 1 us of high level (tRSTH); both are carried out.,tested,pass,저장된 입력과 일치하는 시험
+need/resets,clause/resets_3530,Pulses shorter than 100 ns do nothing (tRSTF).,tested,pass,저장된 입력과 일치하는 시험
+need/resets,clause/resets_3769,"LOCKOUT and TMON.CES outlive every reset, also one before the first READY; only a loss of power clears them.",tested,pass,저장된 입력과 일치하는 시험
+need/resets,clause/resets_771,RESETBD_n resets every channel but not the sideband and the always-on registers; RESETSB_n resets everything.,tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_1389,A stage above the highest one gets 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_2226,"A read with a high number of corrected errors (0x5) can be repeated, by the base die or by the host with a later stage.",no test,no test,"tb/hbf: a page with more wrong cells than CECC_THR at stage 0, read again with ARUSER[8:6] = 1 while it is still in its buffer. Expected, as decided: the same data and 0x5 again, without a new sense."
+need/retry,clause/retry_2226_2,"The base die repeats by itself when it is set so, and the host never sees 0x6.",tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_2226_3,"The host chooses with a register who repeats, and how many stages there are.",tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_2341,When the last stage has failed the answer is 0x4.,tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_2380,0x6 names the stage with which the host shall read again.,tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_5086,"A page is judged as a whole: below the last stage all its beats get 0x6, also those that look good (decision of 08:38).",tested,pass,저장된 입력과 일치하는 시험
+need/retry,clause/retry_5094,A read with this stage is sensed again with it and brings the data.,tested,pass,저장된 입력과 일치하는 시험
+need/sideband,clause/sideband_2585,"The sideband works on its own: main link down, main band in reset, channel silent.",older,older,입력 변경
+need/sideband,clause/sideband_2598,"Register packets and messages of the adapter share the wire: none gets lost, none is made up, all credits come back.",tested,pass,저장된 입력과 일치하는 시험
+need/sideband,clause/sideband_2607,The protocol layer reaches registers of the other die through mailbox registers in the adapter.,no test,no test,"Bench tb/hbf_die `parts` or the adapter bench: write address and trigger of the mailbox over the FDI sideband. Expected: exactly one register request on the wire, and its completion stands in the mailbox."
+need/sideband,clause/sideband_2613,"Every register access of 32 or 64 bits, configuration or memory, gets exactly one completion with the right data, bytes and status.",older,older,입력 변경
+need/sideband,clause/sideband_2619,"Unknown addresses, opcodes and poisoned data get ""unsupported request""; packets with a wrong parity are dropped and reported.",tested,pass,저장된 입력과 일치하는 시험
+need/soft_reset,clause/soft_reset_3112,BUCR acts only with the key 0x484246 in bits 31:8; any other value and type 11 do nothing.,tested,pass,저장된 입력과 일치하는 시험
+need/soft_reset,clause/soft_reset_3112_2,"Of two or more requests in a row none is lost, and no part is reset without being asked for.",tested,pass,저장된 입력과 일치하는 시험
+need/soft_reset,clause/soft_reset_3112_3,"The write to BUCR is answered before the reset begins, over all three ways (main band, sideband, Set Feature).",tested,pass,저장된 입력과 일치하는 시험
+need/soft_reset,clause/soft_reset_3115,The key field reads as 0.,tested,pass,저장된 입력과 일치하는 시험
+need/soft_reset,clause/soft_reset_3118,"Type 00 resets PHY and adapter, 01 also the AXI layer, 10 the whole channel, and nothing else.",tested,pass,저장된 입력과 일치하는 시험
+need/soft_reset,clause/soft_reset_3119,"With the real AXI link core the traffic goes on after every type and after a link error, no credit and no command is lost.",failed,blocked,finding/own.1 · tb/hbf_die/test_die_link.py::test_link_start in run.py stack / tb/hbf_die/test_die_link.py::test_link_start in run.py npu
+need/stop,clause/stop_2971,"A stop at full size (128 planes, 69 blocks of 1,024 pages each) under full write load ends within BUCCAP.TO = 500 ms.",weak,weak,"Bench tb/hbf_boot or tb/hbf_top with 128 planes, 69 blocks of 1,024 pages and real flash times: EN = 0 while every plane programs and a rewrite with erase is under way. Expected: SHST = 2 and the copy complete well before 500 ms."
+need/stop,clause/stop_3074,"With BUCC.EN = 0 no IO command is accepted: reads get 0x2, writes 0xD, registers go on working.",tested,pass,저장된 입력과 일치하는 시험
+need/stop,clause/stop_3076,"EN = 1 during or after a stop brings the channel back without loss, and the copy of the stop is no longer believed.",older,older,입력 변경
+need/stop,clause/stop_3084,"After EN = 0 the pages under way are finished; SHST goes from 0 over 1 to 2, and 2 comes only when everything is saved.",older,older,입력 변경
+need/stop,clause/stop_3088,"A fatal error of a channel shows in BUCSTS.BUCFS, and the channel does not run.",tested,pass,저장된 입력과 일치하는 시험
+need/stop,clause/stop_3094,BUCSTS.RDY is 1 only while the channel accepts commands over the main band.,tested,pass,저장된 입력과 일치하는 시험
+need/stop,clause/stop_3629,"A loss of power without a stop is told: data count as erased, wrong data never appear, the wear counts are kept.",older,older,입력 변경
+need/stop,clause/stop_3629_2,After SHST = 2 and power off every page is there again.,older,older,입력 변경
+need/types,clause/types_1379,"Type 00: the command goes unchanged to the flash, in the order of its port.",tested,pass,저장된 입력과 일치하는 시험
+need/types,clause/types_1380,"Type 01 (scratchpad, optional, not built) gets 0x3.",tested,pass,저장된 입력과 일치하는 시험
+need/types,clause/types_1381,"Type 10: the command goes to the registers and ADMIN commands, also in the middle of flash traffic.",tested,pass,저장된 입력과 일치하는 시험
+need/types,clause/types_1382,Type 11 (reserved) gets 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/types,clause/types_1388,Reserved user bits that are set get 0x3.,tested,pass,저장된 입력과 일치하는 시험
+need/types,clause/types_1414,AWUSER[2] set in a flash write is accepted (decision W6).,older,pass,쓰기 벤치 재실행 · 272892b6
+need/types,clause/types_1439,Every answer repeats the type of its command in RUSER[1:0] or BUSER[1:0].,no result,no result,결과 없음
+need/ucie,clause/ucie_1004,"Both sides exchange their parameters independently; lost messages are repeated, and no answer at all ends in a link error.",older,pass,UCIe 세부 판정 · ucie/1004
+need/ucie,clause/ucie_1012,The bits for flit format 6 can be read in the UCIe Link Capability register.,no test,gap,UCIe 세부 판정 · ucie/1012
+need/ucie,clause/ucie_1014,The adapter fills in the header and a CRC for each 128 bytes; the protocol layer gets its flit unchanged.,older,pass,UCIe 세부 판정 · ucie/1014
+need/ucie,clause/ucie_1064,"The link comes up in stages: nothing is sent before both sides are active, early requests wait and are not lost.",failed,blocked,finding/own.1 · tb/hbf_die/test_die_link.py::test_link_start in run.py stack / tb/hbf_die/test_die_link.py::test_link_start in run.py npu
+need/ucie,clause/ucie_1314,"Every AXI command is answered with its own ID, user bits, status and last beat.",no result,pass,UCIe 세부 판정 · ucie/1314
+need/ucie,clause/ucie_3357,"Each AXI channel of each port has its own flow control: a blocked one does not stop the others, nothing is sent without credit.",older,pass,UCIe 세부 판정 · ucie/3357
+need/ucie,clause/ucie_3360,Hosts with other AXI data widths than 512 bits can be connected.,no test,gap,UCIe 세부 판정 · ucie/3360
+need/ucie,clause/ucie_3366,"The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",no test,gap,"UCIe 세부 판정 · ucie/3366.1, ucie/3366.2, ucie/3366.3, ucie/3366.4, ucie/3366.5"
+need/ucie,clause/ucie_971,A dead link is reported on both dies and stays reported; a reset brings it back without leftovers.,older,pass,UCIe 세부 판정 · ucie/971
+need/ucie,clause/ucie_995,Each side advertises the streaming protocol with flit format 6; a partner without it ends in a link error.,older,pass,UCIe 세부 판정 · ucie/995
+need/ucie,clause/ucie_999,"A Retrain of the link costs time only: no command is lost, the session goes on.",older,pass,UCIe 세부 판정 · ucie/999
+need/ucie,clause/ucie_999_2,"Data transfer is reliable: damaged, lost and doubled flits are repeated, everything arrives once and in order.",older,pass,UCIe 세부 판정 · ucie/999_2
+need/ucie,clause/ucie_999_3,"The adapter manages the power states of the link (L1, L2).",no test,gap,UCIe 세부 판정 · ucie/999_3
+need/wear,clause/wear_3067,The reserved values of WLS (00 and 11) are not taken over.,tested,pass,저장된 입력과 일치하는 시험
+need/wear,clause/wear_3069,With BLKCFG.WLS = 01 every rewrite of a block takes the free block of the plane that has been erased least.,tested,pass,저장된 입력과 일치하는 시험
+need/wear,clause/wear_3071,"With BLKCFG.WLS = 10 a block of the host stays in its physical block, the host levels the wear.",tested,pass,저장된 입력과 일치하는 시험
+need/wear,clause/wear_3295,MAXPEC shows the rated number of program/erase cycles and cannot be written.,tested,pass,저장된 입력과 일치하는 시험
+need/wear,clause/wear_3304,"AVGPEC shows the average number of cycles over all blocks of the channel, so the host can compare it with MAXPEC.",tested,pass,저장된 입력과 일치하는 시험
+need/wear,clause/wear_4621,"The number of erases of every block is kept over a stop, a reset and a loss of power.",older,older,입력 변경
+need/wear,clause/wear_4958,"The base die copies no data and collects no garbage: one rewrite costs one erase, and nothing else is programmed.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_answer,clause/write_answer_1449,No answer comes before the last beat of its burst.,no result,no result,결과 없음
+need/write_answer,clause/write_answer_1452,"BID, type, status and BRESP are right; BRESP is an error with every status but 0x0.",no result,no result,결과 없음
+need/write_answer,clause/write_answer_1461,"Commands with the same ID are answered in order, others may overtake them.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_answer,clause/write_answer_2266,"Every write command gets exactly one answer, whatever its length.",no result,no result,결과 없음
+need/write_answer,clause/write_answer_2269,0x0 comes only after the data have been written to the core die.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_answer,clause/write_answer_2437,0x1 for an address behind the capacity.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_answer,clause/write_answer_2447,"Commands that are refused are answered in their turn, too.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_answer,clause/write_answer_2463,All commands of a page get the same status.,no result,no result,결과 없음
+need/write_answer,clause/write_answer_2537,0x9 with information 1 for writes in severe throttling.,tested,pass,저장된 입력과 일치하는 시험
+need/write_answer,clause/write_answer_612,A port that takes no answers holds up only itself.,tested,pass,저장된 입력과 일치하는 시험
+need/write_order,clause/write_order_2274,Page 0 begins the block again and erases it by itself.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_2285,The pages of a block are programmed one after the other without a gap.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_2285_2,"The rules hold up to the end of a block of 1,024 pages: page 1,023 is the last one, then only page 0 is accepted.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_2442,A piece that waits already gets 0x2.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_2445,A refused write leaves the data that are there unharmed.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_2477,"A page that comes before its turn gets 0x6 with information 1, all its commands.",tested,pass,저장된 입력과 일치하는 시험
+need/write_order,clause/write_order_5145,A page that has been written gets 0x2.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_5177,"Several blocks can be written at the same time, each in its own order.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_5178,The next page is accepted while the one before it still waits or is being programmed.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_5181,"After 0x6 with information 1 the host sends the missing page and then the refused pages again, and the block goes on where it stood.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_order,clause/write_order_5184,"After a page 0 that was refused with 0x4 the later pages of the block are refused until page 0 comes again, with information 1, because no program has failed.",weak,weak,"tb/hbf_top with KEEP = 1: in one plane as many rewrites begun and not finished as there are spare blocks, and another block of this plane with LOST_LIMIT lost pages; write its page 0, and page 1 after the answer. Expected: 0x4, then 0x6 with information 1, the old pages still readable; after one of the rewrites is finished page 0 and page 1 again: 0x0."
+need/write_sizes,clause/write_sizes_1435,A WLAST that does not fit AWLEN is noticed (WLAST marks the last beat of a write).,no test,no test,"tb/hbf_csr (route) and tb/hbf_top: a write with AWLEN = 3 whose WLAST comes with beat 2, and one without WLAST, each followed by a good write. Expected, as decided: WLAST is ignored, and the good write behind it gets 0x0 and its own data."
+need/write_sizes,clause/write_sizes_2270,"64 single writes of 64 bytes, in any order, write one page.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_sizes,clause/write_sizes_2270_2,A page can also be written with 64 single writes over one port when they come through the UCIe link.,weak,weak,"tb/hbf_die/run.py whole: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back."
+need/write_sizes,clause/write_sizes_2270_3,Nothing goes to the core die before all 4 KiB of a page are there.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_sizes,clause/write_sizes_2447,"A burst over the end of its page, or of more than 64 beats, gets 0x3, and nothing of it is kept.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_sizes,clause/write_sizes_546,"A write address that is not a multiple of 64 bytes gets 0x3, and nothing of it is kept.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_sizes,clause/write_sizes_546_2,One burst of 64 beats on a 4 KiB boundary writes one page.,older,pass,쓰기 벤치 재실행 · 272892b6
+need/write_sizes,clause/write_sizes_553,"Whole pages written and read back come through the UCIe adapter, the link core and the flash channel together.",older,older,입력 변경
+need/write_sizes,clause/write_sizes_612,"Bursts of every length make up a page, also when its pieces come over several ports.",older,pass,쓰기 벤치 재실행 · 272892b6
+need/zones,clause/zones_1764,Exchange of zones works only if the host levels the wear (WLS = 10b); else 0x5 and nothing happens.,tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_1766,"Two zones change places: only the mapping changes, no data move, and both are empty until the host has written them again.",tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_1811,"One command can exchange up to 16 pairs, one after the other in the order of the list.",tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_1835,"A zone number that does not exist, or one that stands in two pairs, gives 0x1, and not one pair is exchanged.",tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_1837,A wrong type of exchange gives 0x2.,tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_4964,The capacity is cut into zones of equal size; their number and size stand in ZONES and ZONESZ.,tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_4965,"The host can read the number of cycles of every zone (0x400 + 4 x zone), so it can decide which zones to exchange.",tested,pass,저장된 입력과 일치하는 시험
+need/zones,clause/zones_4969,"Reads that were asked before an exchange get the old contents or none, reads after it wait; nobody ever gets the data of the other zone, also when a reset cuts the exchange.",tested,pass,저장된 입력과 일치하는 시험
+npu/R1,SOC.L21,네트워크가 있는 4채널·32행 엔진에서 M4 채널당 유효 대역폭을 동일 조건의 네트워크 없는 기준 이상으로 유지한다. 기준값은 191.5 GB/s이며 전문가 수부터 대조한다.,baseline,gap,저장된 대역폭은 메시 추가 전의 기준입니다. 같은 형상에서 메시 유무를 짝지어 비교해야 합니다.
+npu/R1,SOC.L21~2,같은 구성에서 V4.1-Flash의 채널당 유효 대역폭은 기준 191.3 GB/s 이상이어야 한다.,baseline,gap,저장된 대역폭은 메시 추가 전의 기준입니다. 같은 형상에서 메시 유무를 짝지어 비교해야 합니다.
+npu/R10,SOC.L29~5,링 트래픽이 없을 때 어텐션용 4 KiB 블록의 99%가 600사이클 이내에 돌아와야 한다.,model,gap,어텐션·행렬·링 경합별 4 KiB 블록의 99백분위 지연 분포가 필요합니다.
+npu/R10,SOC.L29~6,같은 조건에서 행렬용 블록의 99%가 400사이클 이내에 돌아와야 한다.,model,gap,어텐션·행렬·링 경합별 4 KiB 블록의 99백분위 지연 분포가 필요합니다.
+npu/R10,SOC.L29~7,"링 경합, 반 다이당 가중치 목록 8개, 32블록 선행 조건에서 99%가 1,800사이클 이내에 돌아와야 한다.",model,gap,어텐션·행렬·링 경합별 4 KiB 블록의 99백분위 지연 분포가 필요합니다.
+npu/R11,SOC.L30,단순 HBM과 방향별 30단을 연결하고 200 GB/s를 읽는 동안 네트워크 쓰기 60 GB/s 이상을 유지한다.,baseline,gap,컨트롤러 단독 기준입니다. 30단 레지스터와 단순 메모리 조건에서 200 GB/s 읽기 중 60 GB/s 쓰기를 측정해야 합니다.
+npu/R12,SOC.L31,다이 사이에서 256 B 워드를 각 방향 230 GB/s 이상으로 보낸다.,mini,gap,패킷 전달과 손상 트래픽 재전송을 확인했습니다. 양방향 230·180 GB/s 동시 달성은 별도 측정 대상입니다.
+npu/R12,SOC.L31~2,다이 사이에서 64 B 패킷을 각 방향 180 GB/s 이상으로 보낸다.,mini,gap,패킷 전달과 손상 트래픽 재전송을 확인했습니다. 양방향 230·180 GB/s 동시 달성은 별도 측정 대상입니다.
+npu/R13,SOC.L31~3,각 라인이 사이클당 64 B 패킷 하나를 전달한다.,mini,gap,컨트롤러 반환 경로와 모델 계산이 있습니다. 모든 스택에서 두 다이로 동시에 전송할 때의 속도가 필요합니다.
+npu/R13,SOC.L31~4,각 엔진에 사이클당 활성값 128개를 전달한다.,mini,gap,컨트롤러 반환 경로와 모델 계산이 있습니다. 모든 스택에서 두 다이로 동시에 전송할 때의 속도가 필요합니다.
+npu/R13,SOC.L31~5,스택마다 두 다이에 동시에 합계 데이터 28 GB/s를 전달한다.,mini,gap,컨트롤러 반환 경로와 모델 계산이 있습니다. 모든 스택에서 두 다이로 동시에 전송할 때의 속도가 필요합니다.
+npu/R13,SOC.L31~6,각 요청 패킷에 필드를 두 개 이상 넣을 수 있어야 한다.,mini,gap,컨트롤러 반환 경로와 모델 계산이 있습니다. 모든 스택에서 두 다이로 동시에 전송할 때의 속도가 필요합니다.
+npu/R14,SOC.L32,8.5 μs 먼저 레이어 레코드를 주면 레이어 사이에 제어 대기가 없어야 한다.,gap,gap,8.5 µs 선행 발행과 지연 도착 시의 대기 동작을 계수한 결과를 연결해야 합니다.
+npu/R14,SOC.L32~2,레이어 레코드가 늦으면 엔진은 도착할 때까지 기다려야 한다.,gap,gap,8.5 µs 선행 발행과 지연 도착 시의 대기 동작을 계수한 결과를 연결해야 합니다.
+npu/R15,SOC.L32~3,타일 레코드를 600사이클 먼저 주면 작업 사이에 제어 대기가 없어야 한다.,gap,gap,600사이클 선행 발행과 늦은 레코드에 대한 타일의 유휴 사이클 측정이 필요합니다.
+npu/R15,SOC.L32~4,늦은 타일 레코드는 도착할 때까지 기다려야 한다.,gap,gap,600사이클 선행 발행과 늦은 레코드에 대한 타일의 유휴 사이클 측정이 필요합니다.
+npu/R16,SOC.L33,2 ns 클록 기준으로 레코드 하나를 보내는 데 최대 150사이클을 쓴다.,mini,gap,두 CPU의 명령·응답을 확인했습니다. 2 ns 기준 레코드당 150사이클 이하와 CPU 점유율 50% 이하를 측정해야 합니다.
+npu/R16,SOC.L33~2,컨트롤러 점유율은 50% 이하여야 한다.,mini,gap,두 CPU의 명령·응답을 확인했습니다. 2 ns 기준 레코드당 150사이클 이하와 CPU 점유율 50% 이하를 측정해야 합니다.
+npu/R17,SOC.L34,"링크 위상 이동 1,152 ps에서 오류 없이 전달해야 한다.",model,gap,"위상 예산 계산입니다. 경계 안에서 무오류, 경계 밖에서 시험이 오류를 잡는지 검증해야 합니다."
+npu/R17,SOC.L34~2,"허용 상한 1,760 ps까지 위상 이동 시험을 확장한다.",model,gap,"위상 예산 계산입니다. 경계 안에서 무오류, 경계 밖에서 시험이 오류를 잡는지 검증해야 합니다."
+npu/R17,SOC.L34~3,허용 상한을 넘는 조건에서 벤치가 실패를 검출해야 한다.,model,gap,"위상 예산 계산입니다. 경계 안에서 무오류, 경계 밖에서 시험이 오류를 잡는지 검증해야 합니다."
+npu/R18,SOC.L35,하드 매크로 대상 블록은 배선 없는 합성 TT 조건에서 각각 1.15 GHz 이상이어야 한다.,block,gap,일부 블록 자료입니다. TT 무배선 합성 1.15 GHz와 제어 CPU 500 MHz 기준으로 전수 대조해야 합니다.
+npu/R18,SOC.L35~2,컨트롤러는 별도 목표인 500 MHz를 충족해야 한다.,block,gap,일부 블록 자료입니다. TT 무배선 합성 1.15 GHz와 제어 CPU 500 MHz 기준으로 전수 대조해야 합니다.
+npu/R19,SOC.L36,플래시 페이지 유실 로그에 스택·채널·레인·페이지를 모두 기록한다.,block,gap,링크 단절 시험만으로 페이지 유실 시의 스택·채널·레인·페이지 로그와 재실행 후 비트 일치를 보장할 수 없습니다.
+npu/R19,SOC.L36~2,페이지 유실 시 해당 스텝을 반복 실행한다.,block,gap,링크 단절 시험만으로 페이지 유실 시의 스택·채널·레인·페이지 로그와 재실행 후 비트 일치를 보장할 수 없습니다.
+npu/R19,SOC.L36~3,재실행 후 최종 결과가 장애 없는 실행과 비트 단위로 같아야 한다.,block,gap,링크 단절 시험만으로 페이지 유실 시의 스택·채널·레인·페이지 로그와 재실행 후 비트 일치를 보장할 수 없습니다.
+npu/R2,SOC.L22,단순 메모리에서 각 방향 21단을 두고 모든 링 링크가 동시에 상향 193.3 GB/s에 도달해야 한다.,baseline,gap,단독 컨트롤러 수치로는 모든 링의 동시 양방향 대역폭과 쓰기 후 읽기를 판정할 수 없습니다.
+npu/R2,SOC.L22~2,같은 조건에서 각 링크는 하향 192 GB/s에 도달해야 한다.,baseline,gap,단독 컨트롤러 수치로는 모든 링의 동시 양방향 대역폭과 쓰기 후 읽기를 판정할 수 없습니다.
+npu/R2,SOC.L22~3,HBM 컨트롤러를 연결하면 상향과 하향 모두 동시에 110 GB/s 이상이어야 한다.,baseline,gap,단독 컨트롤러 수치로는 모든 링의 동시 양방향 대역폭과 쓰기 후 읽기를 판정할 수 없습니다.
+npu/R2,SOC.L22~4,쓰기 이후 요청한 읽기는 그 쓰기 데이터를 반환해야 한다.,baseline,gap,단독 컨트롤러 수치로는 모든 링의 동시 양방향 대역폭과 쓰기 후 읽기를 판정할 수 없습니다.
+npu/R20,SOC.L37,다이별 추가 표준셀과 RAM의 면적 합이 60 mm2 이하여야 한다.,model,gap,추정과 개별 블록 자료입니다. 완성 다이에서 추가 셀·RAM과 채널별 배선 사용량을 검증해야 합니다.
+npu/R20,SOC.L37~2,모든 배선 채널에서 트랙 사용률이 60% 이하여야 한다.,model,gap,추정과 개별 블록 자료입니다. 완성 다이에서 추가 셀·RAM과 채널별 배선 사용량을 검증해야 합니다.
+npu/R20,SOC.L37~3,타일 위 트랙 사용률도 60% 이하여야 한다.,model,gap,추정과 개별 블록 자료입니다. 완성 다이에서 추가 셀·RAM과 채널별 배선 사용량을 검증해야 합니다.
+npu/R20,SOC.L37~4,다이 외곽 치수는 33 × 26 mm다.,model,gap,추정과 개별 블록 자료입니다. 완성 다이에서 추가 셀·RAM과 채널별 배선 사용량을 검증해야 합니다.
+npu/R21,SOC.L38,최대 속도에서 M4의 마모 블록 재기록 대역폭을 스택당 5.7 GB/s로 확보한다.,gap,gap,모델·열 조건별 재기록 대역폭과 R1 대비 성능 저하 1% 이내를 동시에 측정해야 합니다.
+npu/R21,SOC.L38~2,최대 속도에서 V4.1-Flash 재기록 대역폭을 스택당 4.6 GB/s로 확보한다.,gap,gap,모델·열 조건별 재기록 대역폭과 R1 대비 성능 저하 1% 이내를 동시에 측정해야 합니다.
+npu/R21,SOC.L38~3,열 제한 장시간 동작에서 M4 재기록 대역폭을 스택당 1.2 GB/s로 확보한다.,gap,gap,모델·열 조건별 재기록 대역폭과 R1 대비 성능 저하 1% 이내를 동시에 측정해야 합니다.
+npu/R21,SOC.L38~4,열 제한 장시간 동작에서 V4.1-Flash 재기록 대역폭을 스택당 1.0 GB/s로 확보한다.,gap,gap,모델·열 조건별 재기록 대역폭과 R1 대비 성능 저하 1% 이내를 동시에 측정해야 합니다.
+npu/R21,SOC.L38~5,재기록 중 R1의 대역폭을 목표 대비 1% 이내로 유지한다.,gap,gap,모델·열 조건별 재기록 대역폭과 R1 대비 성능 저하 1% 이내를 동시에 측정해야 합니다.
+npu/R22,SOC.L38~6,호스트 명령의 길이는 64 B다.,gap,gap,64 B 명령 형식과 로짓이 칩 밖으로 나가지 않는다는 속성을 각각 증명해야 합니다.
+npu/R22,SOC.L38~7,로짓을 칩 밖으로 내보내지 않는다.,gap,gap,64 B 명령 형식과 로짓이 칩 밖으로 나가지 않는다는 속성을 각각 증명해야 합니다.
+npu/R23,SOC.L39,쓰기의 ADD 이후 요청한 읽기는 그 쓰기의 결과를 봐야 한다.,mini,gap,참조 모델의 순서와 축소 실행을 확인했습니다. ADD 이후의 가시성과 위상·정지·지연을 독립 변경한 RTL 비트 비교가 남습니다.
+npu/R23,SOC.L39~2,통신 지연을 바꿔도 결과 비트가 같아야 한다.,mini,gap,참조 모델의 순서와 축소 실행을 확인했습니다. ADD 이후의 가시성과 위상·정지·지연을 독립 변경한 RTL 비트 비교가 남습니다.
+npu/R23,SOC.L39~3,클록 위상을 바꿔도 결과 비트가 같아야 한다.,mini,gap,참조 모델의 순서와 축소 실행을 확인했습니다. ADD 이후의 가시성과 위상·정지·지연을 독립 변경한 RTL 비트 비교가 남습니다.
+npu/R23,SOC.L39~4,정지 패턴을 바꿔도 결과 비트가 같아야 한다.,mini,gap,참조 모델의 순서와 축소 실행을 확인했습니다. ADD 이후의 가시성과 위상·정지·지연을 독립 변경한 RTL 비트 비교가 남습니다.
+npu/R3,SOC.L23,R4~R6 범위의 모델 파일 전부에 동일한 RTL 파라미터를 사용한다.,mini,blocked,M4·V4.1 실행 테이블에 engine 설정 누락 · 두 축소 모델만 확인
+npu/R3,SOC.L23~2,대상 모델 전체가 바이트 단위로 동일한 펌웨어 이미지에서 실행되어야 한다.,mini,blocked,M4·V4.1 실행 테이블에 engine 설정 누락 · 두 축소 모델만 확인
+npu/R4,SOC.L24,"입력 8,192개, 4비트 활성값에서 레이어당 토큰 2,048개를 지원한다.",mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R4,SOC.L24~2,"입력 8,192개, 8비트 활성값에서 레이어당 토큰 1,024개를 지원한다.",mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R4,SOC.L24~3,검사기가 활성값 저장 한계 75.5 Mbit를 초과한 구성을 거부해야 한다.,mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R4,SOC.L24~4,선택 수 32를 지원한다.,mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R4,SOC.L24~5,"레이어당 최대 2,048개, 스택당 512개의 전문가를 지원한다.",mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R4,SOC.L24~6,동일 모델에 두 종류의 전문가 형식을 허용한다.,mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R4,SOC.L24~7,동일 모델에서 레이어별 한계값을 다르게 설정할 수 있어야 한다.,mini,gap,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다."
+npu/R5,SOC.L25,"키 길이 64~1,088을 지원한다.",mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R5,SOC.L25~2,"값 길이 64~1,024를 지원한다.",mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R5,SOC.L25~3,키·값 헤드 수 1~16을 지원한다.,mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R5,SOC.L25~4,"전체 항목, 최근 항목, 선택 항목 접근을 각각 제공한다.",mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R5,SOC.L25~5,접근 단위 1~128을 지원한다.,mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R5,SOC.L25~6,플래시에 남은 단위가 필요하면 어텐션 시작 전에 HBM에 준비해야 한다.,mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R5,SOC.L25~7,두 소스를 하나의 softmax에 반영해야 한다.,mini,gap,축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.
+npu/R6,SOC.L26,인덱스 헤드 수 4~64를 지원한다.,block,gap,헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.
+npu/R6,SOC.L26~2,인덱스 벡터 길이 128과 256을 지원한다.,block,gap,헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.
+npu/R6,SOC.L26~3,키의 간격을 토큰 1·2·4·8·16개 중 하나로 정할 수 있다.,block,gap,헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.
+npu/R6,SOC.L26~4,"선택 단위 수 16~2,048을 지원한다.",block,gap,헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.
+npu/R6,SOC.L26~5,헤드별 결과를 합과 최댓값 두 방식으로 집계한다.,block,gap,헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.
+npu/R6,SOC.L26~6,키를 한 번 순회해 토큰당 목록 1~4개를 생성한다.,block,gap,헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.
+npu/R7,SOC.L27,반 다이당 64항목의 길이 표에서 요청별 길이를 유지한다.,model,gap,혼합 길이의 모델 결과입니다. 같은 테이블을 유지한 RTL 실행과 시간 비교가 필요합니다.
+npu/R7,SOC.L27~2,요청 길이가 섞여도 스텝의 작업 표를 바꿀 필요가 없어야 한다.,model,gap,혼합 길이의 모델 결과입니다. 같은 테이블을 유지한 RTL 실행과 시간 비교가 필요합니다.
+npu/R7,SOC.L27~3,8K·114K 요청을 절반씩 유사 길이 순서로 배치할 때 두 처리 시간의 평균과 비교한다. 허용 오차는 합의가 필요하다.,model,gap,혼합 길이의 모델 결과입니다. 같은 테이블을 유지한 RTL 실행과 시간 비교가 필요합니다.
+npu/R7,SOC.L27~4,정렬하지 않은 혼합 배치의 평균 추가 비용 19%는 계산 기준으로 재현한다. 합격 상한인지 별도 확인한다.,model,gap,혼합 길이의 모델 결과입니다. 같은 테이블을 유지한 RTL 실행과 시간 비교가 필요합니다.
+npu/R8,SOC.L28,RTL 벤치 속도를 입력한 체인 모델에서 M4의 114K 이하 플래시 활용률이 0.92 이상이어야 한다.,model,pass,체인 모델 · RTL 벤치 192 GB/s · 대체 블록 포함
+npu/R8,SOC.L28~2,같은 기준에서 M4 294K의 활용률은 0.89 이상이어야 한다.,model,pass,체인 모델 · RTL 벤치 192 GB/s · 대체 블록 포함
+npu/R8,SOC.L28~3,같은 기준에서 V4.1-Flash 8K의 활용률은 0.73 이상이어야 한다.,model,pass,체인 모델 · RTL 벤치 192 GB/s · 대체 블록 포함
+npu/R8,SOC.L28~4,같은 기준에서 V4.1-Flash 114K의 활용률은 0.69 이상이어야 한다.,model,pass,체인 모델 · RTL 벤치 192 GB/s · 대체 블록 포함
+npu/R9,SOC.L29,링 트래픽이 없을 때 반 다이 32개 타일이 동시에 사이클당 64 B씩 받아야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
+npu/R9,SOC.L29~2,링 트래픽이 없을 때 타일 가동률이 95% 이상이어야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
+npu/R9,SOC.L29~3,링이 최대 속도이고 k_share가 0일 때도 포트가 40 GB/s 이상을 제공해야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
+npu/R9,SOC.L29~4,설계서의 가중치 목록 8개와 32블록 선행 조건에서 타일 가동률이 93% 이상이어야 한다.,model,gap,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.
+ucie/1004,clause/ucie_1004,"Both sides exchange their parameters independently; lost messages are repeated, and no answer at all ends in a link error.",older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/1012,clause/ucie_1012,The bits for flit format 6 can be read in the UCIe Link Capability register.,no test,gap,협상 비트 상수는 있다. Link Capability 레지스터에서 호스트가 읽는 경로는 미확인이다.
+ucie/1014,clause/ucie_1014,The adapter fills in the header and a CRC for each 128 bytes; the protocol layer gets its flit unchanged.,older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/1064,clause/ucie_1064,"The link comes up in stages: nothing is sent before both sides are active, early requests wait and are not lost.",failed,blocked,finding/own.1 · tb/hbf_die/test_die_link.py::test_link_start in run.py stack / tb/hbf_die/test_die_link.py::test_link_start in run.py npu
+ucie/1314,clause/ucie_1314,"Every AXI command is answered with its own ID, user bits, status and last beat.",no result,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/3357,clause/ucie_3357,"Each AXI channel of each port has its own flow control: a blocked one does not stop the others, nothing is sent without credit.",older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/3360,clause/ucie_3360,Hosts with other AXI data widths than 512 bits can be connected.,no test,gap,데이터 포트가 512비트로 고정돼 있다. 다른 폭의 호스트 변환기가 확인되지 않았다.
+ucie/3366.1,HBF07.p078.b10.s01,"The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",no test,gap,Basic Profile 이외의 상대에서는 준비가 차단된다.
+ucie/3366.2,HBF07.p078.b11.s01,"The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",no test,gap,표준 HBF 8비트 SYNC 필드를 내보내는 메시지 경로가 확인되지 않았다.
+ucie/3366.3,HBF07.p078.b12.s01,"The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",no test,gap,9비트 USER는 내부 FLEX에 넣는다. 표준 HBF Profile 필드에 대한 상호운용 근거가 없다.
+ucie/3366.4,HBF07.p078.b13.s01,"The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",no test,gap,기본 10비트 ID와 FLEX 상위 4비트를 합친 내부 형식이다.
+ucie/3366.5,HBF07.p078.b14.s01,"The AXI layer supports the HBF profile of AoU 0.8: sync message, 8-bit SYNC field, 9 USER bits, 14-bit ID, error message.",no test,gap,내부 link_error 신호만으로 상대방의 HBF Error 메시지 수신을 충족할 수 없다.
+ucie/971,clause/ucie_971,A dead link is reported on both dies and stays reported; a reset brings it back without leftovers.,older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/995,clause/ucie_995,Each side advertises the streaming protocol with flit format 6; a partner without it ends in a link error.,older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/999,clause/ucie_999,"A Retrain of the link costs time only: no command is lost, the session goes on.",older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/999_2,clause/ucie_999_2,"Data transfer is reliable: damaged, lost and doubled flits are repeated, everything arrives once and in order.",older,pass,지정한 어댑터·링크 시험과 해당 입력 확인
+ucie/999_3,clause/ucie_999_3,"The adapter manages the power states of the link (L1, L2).",no test,gap,저전력 상태 진입 대신 L1·L2 요청을 거절한다. 거절 시험 통과는 진입과 복귀를 보장하지 않는다.
