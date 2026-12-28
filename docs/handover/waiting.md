@@ -2,6 +2,8 @@
 
 Of 53 layouts, 35 are accepted (34 blocks and one test piece) and 18 remain. The estimates and order below were first recorded at commit 9781855 on 26 December 2026. See [the current decisions](../../flow/plan/judged.md) for sign-off. All numbers: [`flow/plan/waiting.json`](../../flow/plan/waiting.json), one object per layout. A second engineer went over this page with runs of their own (10:27 to 12:07 UTC); what did not hold is corrected here. `norm_rope_unit` counts as accepted by the word of the agent that finished it, our own repetition of its checks has not been made yet; that of `attn_head` has (14:20 UTC): 225 of 227 values came out the same, the two others are the voltage drop on VSS, 9.8 mV at most instead of 9.0, together with VDD 20.8 of the 35 allowed.
 
+See [the new routing and clock trials](layout_progress.md) for the latest work on all 18 remaining blocks.
+
 **Ask first which block is already in work:** nothing in the repository says what the agent that routes is doing at the moment, and the same block could be laid out twice.
 
 **The FP4 row and its 32-row group are accepted.** Both ran six expert workloads and a million random clocks with no differences. The attention turn also passed all 18 tests at 128 rows and a million random clocks. Its updated power grid preserves the tested RTLIL.
