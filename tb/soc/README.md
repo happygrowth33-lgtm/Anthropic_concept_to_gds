@@ -1,9 +1,11 @@
 # Miniature package tests
 
-Start at the repository root. Each test exercises a different part of the package.
+Start at the repository root. For the most complete miniature check, use the [integrated package](distributed/README.md#integrated-miniature-package) with both tables.
 
 | Command | Coverage |
 |---|---|
+| `JOBS=2 python3 tb/soc/distributed/run.py --integrated --phy real --model demo_a` | Both CPUs issue commands, clocked RTL arithmetic, both compute bridge planes, DMA and 64 HBF channels in one simulation. Repeat with `demo_b`. |
+| `JOBS=2 python3 tb/soc/distributed/run.py --compute-only --model demo_a` | Clocked arithmetic, HBM controller response data and the wide bridge without the flash startup |
 | `python3 tb/soc/die/test_package_io.py -v` | Fast checks of striping, return data, order, addresses and damaged captures |
 | `KEEP=1 JOBS=4 python3 tb/soc/ctl/run.py mini` | Both miniature tables on controller RTL with one and two waves each |
 | `SEEDS=1,2,3 JOBS=4 python3 tb/soc/dma/run.py startup -DLINK PL_LG=5 BLK_LG=4` | DMA, link and HBF reset order with randomized startup |
@@ -23,4 +25,6 @@ The DMA and engine build scripts run [package_sources.py](package_sources.py) wi
 
 The patch was generated against `fc62555` from the differences in `rtl/engine`, `rtl/npu`, `rtl/weight_stage*.sv`, `tb/engine/tb_engine.sv`, `tb/two_die/strip.sv` and `tb/two_die/tb_two.sv`. When these interfaces land in the shared design, remove the corresponding patch sections and rebuild the package tests.
 
-Both miniature tables passed the [distributed workload checks](distributed/README.md) on two seeds. The [run records](../../results/soc_distributed.json) cover the two-step, three-layer split across both dies and all 64 HBF channels. The arithmetic kernels run in separate Verilator processes. See the test notes for the remaining modeled interfaces.
+Both miniatures passed the [integrated package checks](distributed/README.md#verified-integrated-runs) once with a modeled compute PHY and once with RTL logical PHYs. The [integrated results](../../results/soc_integrated.json) record both active CPUs, the two compute bridge planes, in-simulator arithmetic and all 64 flash channels. The harness still handles dispatch and some data movement.
+
+Both tables also passed the earlier [distributed workload checks](distributed/README.md) on two seeds. The [run records](../../results/soc_distributed.json) cover the two-step, three-layer split across both dies and all 64 HBF channels. The arithmetic kernels run in separate Verilator processes. See the test notes for the remaining modeled interfaces.

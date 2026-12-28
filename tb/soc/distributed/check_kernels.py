@@ -12,18 +12,28 @@ sys.path.insert(0, str(ROOT / "tb/soc/die"))
 from prep import make, soc_ref
 
 
+class WriteMismatch(AssertionError):
+    def __init__(self, location, delta):
+        super().__init__(f"unexpected write data at {location}")
+        self.location, self.delta = location, delta
+
+
 def verify(kernels, name, waves=1, seed=1):
     ref = make(name, waves, 2, seed, layers=3)
     mem = soc_ref.load(ref.t, ref.data)
     jobs = soc_ref.Play(ref.t, mem, trace=True)
     jobs.kernels = kernels
+    if hasattr(kernels, "bind"):
+        kernels.bind(jobs)
     for step in range(2):
         jobs.play(step)
         soc_ref.between_steps(ref.t, mem, {t: (x, ok) for s, _, _, t, x, ok in jobs.log.tokens if s == step})
     assert len(ref.log.writes) == len(jobs.log.writes)
     for want, got in zip(ref.log.writes, jobs.log.writes):
         assert want[:-1] == got[:-1]
-        np.testing.assert_array_equal(want[-1], got[-1], err_msg=str(got[:-1]))
+        assert want[-1].shape == got[-1].shape
+        if not np.array_equal(want[-1], got[-1]):
+            raise WriteMismatch(got[:-1], np.bitwise_xor(want[-1], got[-1]))
     assert jobs.log.tokens == ref.log.tokens
     for key in ("matrix", "attention", "norm_rope_unit", "router_top4" if name == "demo_a" else "route6"):
         assert kernels.totals[key], f"no RTL jobs for {key}"

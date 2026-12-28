@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 `default_nettype none
 module tb_peer;
-    logic clk=0, rst_n=0;
+    logic clk=0, rst_n=1;
     always #0.5 clk = !clk;
     logic [1:0] tx_valid, rx_ready, m_tx_valid, m_rx_ready;
     wire [1:0] tx_ready, rx_valid, m_tx_ready, m_rx_valid;
@@ -14,7 +14,9 @@ module tb_peer;
     int cycle;
     localparam int SIZE=4097;
     initial begin
-        #80 rst_n=1;
+        // The logical PHY and lane model choose their skew on a falling reset edge.
+        #0.1 rst_n=0;
+        #79.9 rst_n=1;
         #100000 $fatal(1, "peer timeout");
     end
     always @(posedge clk)

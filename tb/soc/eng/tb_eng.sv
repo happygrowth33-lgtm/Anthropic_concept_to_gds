@@ -82,7 +82,15 @@ module tb_eng import eng_pkg::*; #(
     wire to_net, from_net, can_send, can_recv;
     wire [633:0] delivered, outgoing;
     if (CORE == 1) begin : remote_engine
-        peer link (.clk, .rst_n, .m_tx_valid('0), .m_rx_ready('1), .m_tx_data('0), .tx_valid({si_valid,from_net}), .tx_ready({si_ready,can_send}),
+`ifdef PACKAGE_CLOCKED
+        wire [1:0] m_tx_valid, m_tx_ready, m_rx_valid, m_rx_ready;
+        wire [1:0][2115:0] m_tx_data, m_rx_data;
+        job_hub hub (.clk, .rst_n, .m_tx_valid, .m_tx_ready, .m_tx_data, .m_rx_valid, .m_rx_ready, .m_rx_data);
+        peer link (.clk, .rst_n, .m_tx_valid, .m_tx_ready, .m_tx_data, .m_rx_valid, .m_rx_ready, .m_rx_data,
+`else
+        peer link (.clk, .rst_n, .m_tx_valid('0), .m_rx_ready('1), .m_tx_data('0),
+`endif
+                   .tx_valid({si_valid,from_net}), .tx_ready({si_ready,can_send}),
                    .tx_data({si_d,outgoing}), .rx_valid({so_valid,to_net}), .rx_ready({so_ready,can_recv}),
                    .rx_data({so_d,delivered}));
     end else begin : local_engine
