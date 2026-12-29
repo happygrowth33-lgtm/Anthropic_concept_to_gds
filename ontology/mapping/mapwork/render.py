@@ -1,10 +1,14 @@
 from pathlib import Path
 import json
-def render(here,raw,p):
+def render(here,raw,p,v8=None):
  wiki=json.loads((here/'sdd/knowledge.json').read_text())
  if wiki['paths'].keys()!=p['sdd']['links'].keys():
   raise ValueError('Refresh the Knowledge Space mapping for the current IP set')
  p['sdd']['knowledge']=wiki
+ v8=v8 or json.loads((here/'sdd/v8.json').read_text())
+ if v8['version']!=8 or {k for k,x in v8['items'].items() if x['scope']=='baseline'}!=wiki['paths'].keys():
+  raise ValueError('V8 requirements differ from the reviewed IP inventory')
+ p['sdd']['v8']=v8
  head,tail=raw.split('id="data">')
  tail=tail[tail.index('</script>'):]
  h=head+'id="data">___DATA___'+tail

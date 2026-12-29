@@ -15,7 +15,7 @@ const sdMatch=new Map();
 for(let r of AC.rows){
  let id=r.id,paths=sdPaths(id),nodes=uniq(paths.flat());
  let fields=[r,sdMapByIp.get(id),SD.work[id],nodes.map(k=>[k,sdNodes[k],SD.base[k],SD.refs[k]]),
-   SD.layouts[id],SD.issues[id],SD.proof[id],SD.steps.filter(t=>t.criterion_id===id)];
+   SD.v8.items[id],SD.layouts[id],SD.issues[id],SD.proof[id],SD.steps.filter(t=>t.criterion_id===id)];
  sdMatch.set(id,JSON.stringify(fields).toLowerCase());
 }
 function sdShortcuts(){
@@ -68,6 +68,40 @@ function sdEvidence(r,t){
  ${details?detail('시험·실행 기록 '+proof.length+'개',details,!!t&&proof.length<=4):'<p class="sd-warn">이 범위에 연결된 유효 실행 기록이 없습니다.</p>'}
  <div class="line sp">${acJump(id,'전체 조건 '+r.children.length+'개와 판정 ↗')}</div></section>`
 }
+const sdV8Names={required:'재검증 필요',review:'범위 검토',covered:'연결 시험 충족',unchanged:'연결된 변경 없음'};
+const sdV8Scope={current:'입력 일치',unversioned:'입력 버전 미확인',stale:'이전 입력',unlinked:'시험 연결 미확정',variant:'다른 시험 형상',scenario:'제한된 실험'};
+function sdV8File(repo,path,label=path){
+ const name=repo==='knowledge'?'soc_knowledge_space':'Anthropic_concept_to_gds';
+ const rev=(SD.v8.changes[repo][path]==='D'?SD.v8.base:SD.v8.revision)[repo];
+ const url='https://github.com/happygrowth33-lgtm/'+name+'/blob/'+rev+'/'+path.split('/').map(encodeURIComponent).join('/');
+ return `<a href="${e(url)}" target="_blank" rel="noopener noreferrer">${e(label)}</a>`;
+}
+function sdV8Overview(){
+ const counts=Object.fromEntries(Object.keys(sdV8Names).map(k=>[k,AC.rows.filter(r=>SD.v8.items[r.id].state===k).length]));
+ const extra=Object.values(SD.v8.items).filter(r=>r.scope==='proposal'&&r.state!=='unchanged').length;
+ const list=SD.v8.unmapped.map(([repo,path,why])=>`<div>${sdV8File(repo,path)} · ${e(why)}</div>`).join('');
+ return `<div class="sd-v8-bar"><b>V8 · 변경 영향</b>
+ ${Object.entries(counts).map(([k,n])=>btn(sdV8Names[k]+' '+n,`data-v8="${k}" aria-pressed="false"`,'tag')).join('')}
+ <a href="${SD.knowledge.repository}/blob/main/wiki/V8.md" target="_blank" rel="noopener">위키 제안 검토 ${extra}건</a>
+ ${list?`<details><summary>매핑 필요 ${SD.v8.unmapped.length}건</summary>${list}</details>`:''}</div>`;
+}
+function sdV8Detail(id){
+ const {state,changes,results,pending}=SD.v8.items[id];
+ const notes={required:'현재 형상에서 관련 시험을 다시 실행하세요.',review:'실행 조건과 연결 범위를 확인하세요.',
+ covered:'연결된 시험이 현재 입력에서 통과했습니다. 최종 승인은 별도입니다.',unchanged:'기존 수용 판정과 미해결 사항은 그대로 유지합니다.'};
+ const kinds={input:'설계·시험 입력 변경',contract:'사양·배정 변경',evidence:'검증 결과 변경',variant:'실험과 설계의 입력 차이',layout:'물리 설계 변경',missing:'근거 삭제',scenario:'실험 범위 확인',unknown:'조건 연결 확인'};
+ const reasons=uniq(changes.map(([repo,path,kind,detail])=>`<p>${e(kinds[kind]||kind)} · ${e(detail||path)}</p>`));
+ const tests=results.map(([repo,path,run,c,test,status,valid])=>
+    `<p>${mono(status)} · ${e(sdV8Scope[valid])} · ${sdV8File(repo,path,test)} · ${e(run)} / ${e(c)}</p>`).join('');
+ const files=changes.map(([repo,path])=>sdV8File(repo,path)).join('<br>');
+ return `<section class="sd-v8 ${state}"><b>V8 · ${sdV8Names[state]}</b>
+ <div class="tiny">설계 ${e(SD.v8.revision.design.slice(0,8))} · 위키 ${e(SD.v8.revision.knowledge.slice(0,8))}</div>
+ ${reasons.join('')}<p>${notes[state]}</p>${tests}
+ ${files?`<details><summary>변경 근거</summary>${files}</details>`:''}
+ ${pending.length?`<details><summary>현재 결과가 필요한 연결 시험 ${pending.length}건</summary>
+ ${pending.map(row=>mono(row.join(' · '))).join('<br>')}</details>`:''}</section>`;
+}
+
 function sdKnowledge(id){
  const wiki=SD.knowledge,[area,ard,soc,sub,ip,verification]=wiki.paths[id];
  const root=wiki.repository+'/blob/'+wiki.revision+'/wiki/';
@@ -97,6 +131,7 @@ function sdReview(id,t,path){
     <div class="line">IP ${mono(id)} ${badges('blue',acImpl[r.impl])} ${acStatus(r.verdict)}
     ${r.origin?badges('muted',AC.extra.origin[r.origin]):''}${badges('muted','승인 미연동')}</div>
     ${SD.links[id].length>1?`<div class="line sp">할당 경로 ${list(SD.links[id].map((k,i)=>btn((i?'공유 · ':'주관 · ')+e(SD.sub[k].title),`data-via="${k}" aria-pressed="${k===path[2]}"`,'tag')))}</div>`:''}</div>
+   ${sdV8Detail(id)}
    ${sdKnowledge(id)}
    ${kbRefs(id)}
    ${sdHierarchy(path,r)}
@@ -132,6 +167,7 @@ function sdView(){
    <span class="grow"></span>${btn('목록 CSV ↓','id="sd-csv"','action')}</div>
    <div class="sd-tabs">${btn('전체 계층','data-op=""','sd-mode')}${list(ops)}</div>
    <div class="sd-intro"><div id="sd-info"></div>${sdInputs()}</div>
+   ${sdV8Overview()}
    <div class="sd-tools ac-tools"><input type="search" id="sd-q" aria-label="SDD 검색" placeholder="ID, 블록, RTL, 시험, 결함 검색">
     <div id="sd-filters">${nodeSelect('sd-ard',Object.keys(SD.ard),'ARD 전체')}
     ${nodeSelect('sd-soc',Object.keys(SD.soc),'SoC Spec 전체')}
@@ -142,6 +178,7 @@ function sdView(){
    <div class="sd-grid"><aside><div id="sd-count"></div><div id="sd-list"></div></aside>
     <article id="sd-panel"></article></div>
    <p class="tiny">설계 기준 ${e(D.sha.slice(0,7))} · 사양과 요구사항은 SoC에서 한 항목으로 관리합니다. ARD와 할당은 저장소 기반 검토안입니다. 외부 업무 생성과 최종 승인은 연동되지 않았습니다.</p></div>`;
+ let v8filter='';
  let ard=$('sd-ard'),soc=$('sd-soc'),sub=$('sd-sub'),q=$('sd-q'),task=$('sd-task');
  function choices(el,keys,title){
    el.replaceChildren(new Option(title,''),...keys.map(k=>new Option(names[k],k)))
@@ -172,7 +209,8 @@ function sdView(){
  function refresh(){
    let filter=sub.value||soc.value||ard.value;
    let term=q.value.trim(),exact=sdSteps.get(term.toUpperCase());
-   let matches=id=>(!task.value||SD.work[id].activity===task.value)&&
+   for(const b of $('sd').querySelectorAll('[data-v8]'))b.setAttribute('aria-pressed',String(b.dataset.v8===v8filter));
+   let matches=id=>(!v8filter||SD.v8.items[id].state===v8filter)&&(!task.value||SD.work[id].activity===task.value)&&
      (!impact||acById.get(id).anchors.some(a=>a[0]===impact)||SD.steps.some(t=>t.control_path===impact&&t.criterion_id===id))&&
      (!term||(exact?exact.criterion_id===id:acById.has(term)?term===id:hits(sdMatch.get(id),term)))&&(!filter||sdPaths(id).some(v=>v.includes(filter)));
    rows=mode?SD.steps.filter(t=>t.step_id[0]===mode&&(!exact||t===exact)&&matches(t.criterion_id)).map(t=>({key:t.step_id,id:t.criterion_id,t})):
@@ -192,13 +230,16 @@ function sdView(){
    if(selected)$('sd-list').scrollTop=selected.offsetTop-$('sd-list').clientHeight/3;
  }
  function reset(k=''){
-   q.value=task.value=via=impact='';cascade(k);
+   q.value=task.value=via=impact=v8filter='';cascade(k);
  }
  $('sd').onclick=evt=>{
    let b=evt.target.closest('button');
    if(!b)return;
    let d=b.dataset;
-   if(d.op!==undefined){
+   if(d.v8){
+     const next=v8filter===d.v8?'':d.v8;
+     mode='';reset();v8filter=next;refresh()
+   }else if(d.op!==undefined){
      mode=d.op;active=mode?mode+'01':'need/read_sizes';reset();refresh()
    }else if(d.row){via='';showRow(d.row,true)}
    else if(d.via){via=d.via;showRow(active)}
@@ -215,12 +256,12 @@ function sdView(){
  };
  $('sd-clear').onclick=()=>go('SDD');
  $('sd-csv').onclick=()=>{
-   let data=[['ARD','제품 목표 초안','SoC','SoC Spec (Requirement)','Subsystem','Subsystem Requirement','IP','IP Requirement','할당','담당 제안','확인 지점','확인 내용','조건 ID','조건 판정','구현','IP 검증','검증 계획','후속 업무 제안','승인','커밋']];
+   let data=[['ARD','제품 목표 초안','SoC','SoC Spec (Requirement)','Subsystem','Subsystem Requirement','IP','IP Requirement','할당','담당 제안','확인 지점','확인 내용','조건 ID','조건 판정','구현','IP 검증','검증 계획','후속 업무 제안','승인','커밋','V8 재검증','결과 연결 수']];
    for(let {id,t} of rows){
      let r=acById.get(id),[a,s,b]=preferred(id,t),w=SD.work[id];
      data.push([a,SD.ard[a].intent,s,SD.soc[s].requirement,b,SD.sub[b].requirement,id,r.criterion,
        SD.links[id][0]===b?'주관':'공유',w.proposed_owner,t?.step_id,t?.check_text,t?.condition_id,
-       t?AC.states[sdCond(t).result]:'',acImpl[r.impl],AC.states[r.verdict],w.verification_plan,w.next_action,'',D.sha])
+       t?AC.states[sdCond(t).result]:'',acImpl[r.impl],AC.states[r.verdict],w.verification_plan,w.next_action,'',D.sha,sdV8Names[SD.v8.items[id].state],SD.v8.items[id].results.length])
    }
    let cell=x=>'"'+String(x??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
    let a=document.createElement('a');

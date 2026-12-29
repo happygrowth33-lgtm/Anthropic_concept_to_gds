@@ -29,6 +29,12 @@ with sync_playwright() as a:
     assert count()==16 and p.locator('#sd-soc').input_value()=='SOC-WRITE'
     p.locator('#sd-clear').click()
     assert count()==200
+    for state in ("required","review","unchanged","covered"):
+        p.locator('[data-v8="'+state+'"]').click()
+        expected=p.evaluate("(state)=>AC.rows.filter(r=>SD.v8.items[r.id].state===state).length",state)
+        assert count()==expected
+        assert not expected or "V8" in panel()
+    p.locator('#sd-clear').click()
     p.select_option('#sd-ard','ARD-DATA')
     assert count()==41
     p.select_option('#sd-soc','SOC-ERASE')

@@ -1,5 +1,7 @@
 # An NPU that reads its weights from HBF: concept to GDS
 
+**[V8 revalidation queue](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.md)** · [Result format](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8-guide.md) · [Dashboard instructions](ontology/mapping/README.md)
+
 **[SDD and firmware dashboard](ontology/mapping/README.md)** · [SoC Knowledge Space](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md) · [Trace a DMA link loss](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd/SYS.md#ip-sys-s31)
 
 Follow the same requirement from the architecture review to RTL, firmware and verification. The [crosswalk](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd.csv) links 200 reviewed IPs and keeps 62 proposed checks separate.

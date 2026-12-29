@@ -2,6 +2,22 @@
 
 기준은 [Anthropic_concept_to_gds의 c7a3497](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/c7a349799b765724603b5a0f43693a98dc12babf)과 [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf)이다. 저장소 및 사내 시스템과 실시간 동기화하지 않는 검토 사본이다. 원천 자료에 접근할 수 있는 범위에서만 공유한다.
 
+## V8 · 재검증 대상과 새 시험 근거
+
+[변경 목록](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.md) · [판정 규칙과 JSON 및 JUnit 형식](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8-guide.md) · [현재 판정 데이터](mapwork/sdd/v8.json)
+
+SDD 탭에서 **재검증 필요**를 선택한다. 요구사항별로 소스·벤치 변경, 실험 형상 차이, 새 결과 파일과 남은 시험을 확인할 수 있다. 예를 들어 `nand/N30`의 후속 디렉터리 시험은 XSim과 Verilator에서 비교한 형상에만 적용된다. 배포된 수용 판정, 기존 실행 근거와 제품 승인은 별도다. 위키의 추가 제안은 전체 200개 설계 IP의 통계와 구분한다.
+
+각 저장소는 main 푸시 시 자체 화면을 재계산하고, 30분 간격의 GitHub Actions 일정으로 상대 저장소의 변경을 확인한다. 실행 시점은 GitHub 대기열에 따라 늦어질 수 있다. 실행 결과를 Git의 `verification/sdd/`에 등록하면 두 저장소의 실제 시험 입력 커밋을 대조한다. 대시보드는 코드나 회로 시험을 실행하지 않는다.
+
+두 저장소를 나란히 받은 경우 이 디렉터리에서 다음 명령으로 같은 처리를 재현한다. 스캐너는 Knowledge Space의 검토 커밋과 SHA-256을 확인한 뒤 사용한다. 입력 데이터는 양쪽 현재 Git 트리에서 읽는다.
+
+```sh
+python3 -B mapwork/sdd/refresh.py ../../../soc_knowledge_space
+python3 -B mapwork/sdd/refresh.py ../../../soc_knowledge_space --check
+sha256sum -c --quiet SHA256SUMS
+```
+
 ## SoC Knowledge Space와 연결된 SDD
 
 [통합 현황](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md) · [IP 매핑 CSV](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd.csv) · [통합 DB](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/db/soc.sqlite) · [판정 기준](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD-workflow.md)

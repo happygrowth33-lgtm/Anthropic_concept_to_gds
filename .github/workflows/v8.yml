@@ -1,0 +1,42 @@
+name: SDD V8 revalidation
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '16,46 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: sdd-v8-main
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Fetch Knowledge Space history
+        run: |
+          git clone --quiet --no-checkout --single-branch --branch main \
+            https://github.com/happygrowth33-lgtm/soc_knowledge_space.git "$RUNNER_TEMP/wiki"
+      - name: Verify the snapshot and update the SDD browser
+        working-directory: ontology/mapping
+        run: |
+          set -eu
+          python3 -B mapwork/sdd/refresh.py "$RUNNER_TEMP/wiki"
+          python3 -B mapwork/sdd/refresh.py "$RUNNER_TEMP/wiki" --check
+          if git diff --quiet -- mapwork/sdd/v8.json; then
+            echo "The published review is current."
+            exit 0
+          fi
+          sha256sum -c --quiet SHA256SUMS
+          git add -- mapwork/sdd/v8.json index.html SHA256SUMS
+          git diff --cached --check
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Refresh the V8 design revalidation queue"
+          git push origin HEAD:refs/heads/main
