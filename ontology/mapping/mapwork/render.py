@@ -1,6 +1,6 @@
 from pathlib import Path
 import json
-def render(here,raw,p,v8=None):
+def render(here,raw,p,v8=None,sync=None):
  wiki=json.loads((here/'sdd/knowledge.json').read_text())
  if wiki['paths'].keys()!=p['sdd']['links'].keys():
   raise ValueError('Refresh the Knowledge Space mapping for the current IP set')
@@ -9,6 +9,7 @@ def render(here,raw,p,v8=None):
  if v8['version']!=8 or {k for k,x in v8['items'].items() if x['scope']=='baseline'}!=wiki['paths'].keys():
   raise ValueError('V8 requirements differ from the reviewed IP inventory')
  p['sdd']['v8']=v8
+ p['sdd']['sync']=sync or json.loads((here/'sdd/sync81.json').read_text())
  p['sdd']['english']=json.loads((here/'sdd/english.json').read_text())
  head,tail=raw.split('id="data">')
  tail=tail[tail.index('</script>'):]
@@ -51,7 +52,8 @@ function inventory''')
  sub("k==='MAP'?fmt","k==='AC'?AC.rows.length:k==='SDD'?'':k==='MAP'?fmt")
  sub("if(tab==='MAP'){mapView();return}", "if(tab==='AC'){acView();return}if(tab==='SDD'){sdView();return}if(tab==='MAP'){mapView();return}")
  sub("let initial='';",(here/'ac/dashboard.js').read_text()+"\nlet initial='';")
- sub("let initial='';",(here/'sdd/dashboard.js').read_text()+"\nlet initial='';")
+ sub('</style>',(here/'sdd/status.css').read_text()+'</style>')
+ sub("let initial='';",(here/'sdd/status.js').read_text()+"\n"+(here/'sdd/dashboard.js').read_text()+"\nlet initial='';")
  sub('if(index2.has(initial))',"if(initial.startsWith('sdd/'))go('SDD',initial.slice(4));else if(initial.startsWith('ac/')&&acById.has(initial.slice(3)))go('AC',initial.slice(3));else if(index2.has(initial))")
  sub('</style>', (here/'ac/dashboard.css').read_text()+(here/'sdd/dashboard.css').read_text()+'</style>')
  sub("'main @ '+D.sha","'설계 기준 @ '+D.sha")

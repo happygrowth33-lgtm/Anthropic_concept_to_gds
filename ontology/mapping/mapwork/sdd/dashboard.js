@@ -11,6 +11,7 @@ const SD={...D.sdd,
  inputs:D.sdd.inputs.map(r=>sdFields(r,['note'])),
  steps:D.sdd.steps.map(r=>sdFields(r,['stage','check_text']))
 };
+const sdSync=syncView(SD.sync);
 const sdSteps=new Map(SD.steps.map(t=>[t.step_id,t]));
 const sdRows=AC.rows.map(r=>({...sdFields(r,['title','criterion','observation','why']),
  children:r.children.map(c=>sdFields(c,['text','basis']))}));
@@ -170,6 +171,7 @@ function sdReview(id,t,path){
     <div class="line">IP ${mono(id)} ${badges('blue',sdImpl[r.impl])} ${sdStatus(r.verdict)}
     ${r.origin?badges('muted',sdOrigins[r.origin]):''}${badges('muted','Approval not linked')}</div>
     ${SD.links[id].length>1?`<div class="line sp">Allocation ${list(SD.links[id].map((k,i)=>btn((i?'Shared · ':'Primary · ')+e(SD.sub[k].title),`data-via="${k}" aria-pressed="${k===path[2]}"`,'tag')))}</div>`:''}</div>
+   ${sdSync.detail(id)}
    ${sdV8Detail(id)}
    ${sdKnowledge(id)}
    ${sdFirmware(id)}
@@ -209,6 +211,7 @@ function sdView(){
    <div class="sd-header"><b>SDD requirement tracker</b>
    <span>ARD ${Object.keys(SD.ard).length} · SoC ${Object.keys(SD.soc).length} · Subsystem ${Object.keys(SD.sub).length} · IP requirements ${sdRows.length}</span>
    <span class="grow"></span>${btn('Export CSV ↓','id="sd-csv"','action')}</div>
+   ${sdSync.overview()}
    <div class="sd-tabs">${btn('All levels','data-op=""','sd-mode')}${list(ops)}</div>
    <div class="sd-intro"><div id="sd-info"></div>${sdInputs()}</div>
    ${sdV8Overview()}

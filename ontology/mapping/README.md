@@ -1,5 +1,9 @@
 # SoC 개발 현황과 펌웨어 지식 베이스 V6
 
+## V8.1 · Sync Status
+
+Open **SDD (EN)** and expand **Sync Status** for source commits, version history, mapping, pending changes and DB differences. New requirements enter through one JSON file per ID under the repository root’s `sync/requirements/`. The reviewed trace database stays intact. See the [intake format and webhook setup](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.1.md). Local pushes trigger a refresh. The peer notification uses `SDD_SYNC_TOKEN` when configured. Scheduled reconciliation runs independently.
+
 기준은 [Anthropic_concept_to_gds의 c7a3497](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/c7a349799b765724603b5a0f43693a98dc12babf)과 [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf)이다. 저장소 및 사내 시스템과 실시간 동기화하지 않는 검토 사본이다. 원천 자료에 접근할 수 있는 범위에서만 공유한다.
 
 ## English SDD dashboard

@@ -1,5 +1,7 @@
 # An NPU that reads its weights from HBF: concept to GDS
 
+**[V8.1 · Sync Status](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.1.md)** · [Requirement versions](ontology/mapping/mapwork/sdd/sync81.json) · [SDD dashboard](ontology/mapping/index.html#sdd/sys/S31)
+
 **[V8 revalidation queue](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.md)** · [Result format](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8-guide.md) · [Dashboard instructions](ontology/mapping/README.md)
 
 **[SDD and firmware dashboard](ontology/mapping/README.md)** · [SoC Knowledge Space](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md) · [Trace a DMA link loss](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd/SYS.md#ip-sys-s31)

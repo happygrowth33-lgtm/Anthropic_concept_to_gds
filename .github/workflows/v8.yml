@@ -1,18 +1,44 @@
-name: SDD V8 revalidation
+name: SDD V8.1 sync
 on:
   push:
     branches: [main]
+  repository_dispatch:
+    types: [sdd-sync-v81]
   workflow_dispatch:
   schedule:
     - cron: '16,46 * * * *'
 permissions:
   contents: write
-concurrency:
-  group: sdd-v8-main
-  cancel-in-progress: false
 jobs:
+  # GitHub receives the push webhook. Only an original main push sends a dispatch.
+  notify:
+    if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Notify the peer repository
+        env:
+          GH_TOKEN: ${{ secrets.SDD_SYNC_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SDD_SYNC_TOKEN not configured. The peer will reconcile on its next scheduled or manual run."
+            echo "Cross-repository dispatch disabled. Local push processing and scheduled reconciliation remain active." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --method POST repos/happygrowth33-lgtm/soc_knowledge_space/dispatches \
+            -f event_type=sdd-sync-v81 -f "client_payload[source]=$GITHUB_REPOSITORY" \
+            -f "client_payload[ref]=$GITHUB_REF" -f "client_payload[sha]=$GITHUB_SHA"
   refresh:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'repository_dispatch' ||
+      (github.event.client_payload.source == 'happygrowth33-lgtm/soc_knowledge_space' &&
+      github.event.client_payload.ref == 'refs/heads/main'))
+    concurrency:
+      group: sdd-v81-main
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -24,18 +50,26 @@ jobs:
         run: |
           git clone --quiet --no-checkout --single-branch --branch main \
             https://github.com/happygrowth33-lgtm/soc_knowledge_space.git "$RUNNER_TEMP/wiki"
-      - name: Verify the snapshot and update the SDD browser
+      - name: Validate the peer webhook
+        if: github.event_name == 'repository_dispatch'
+        env:
+          SOURCE_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          set -eu
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git -C "$RUNNER_TEMP/wiki" merge-base --is-ancestor "$SOURCE_SHA" HEAD
+      - name: Reconcile both committed main branches
         working-directory: ontology/mapping
         run: |
           set -eu
           python3 -B mapwork/sdd/refresh.py "$RUNNER_TEMP/wiki"
           python3 -B mapwork/sdd/refresh.py "$RUNNER_TEMP/wiki" --check
-          if git diff --quiet -- mapwork/sdd/v8.json; then
+          if git diff --quiet -- mapwork/sdd/v8.json mapwork/sdd/sync81.json; then
             echo "The published review is current."
             exit 0
           fi
           sha256sum -c --quiet SHA256SUMS
-          git add -- mapwork/sdd/v8.json index.html SHA256SUMS
+          git add -- mapwork/sdd/sync81.json mapwork/sdd/v8.json index.html SHA256SUMS
           git diff --cached --check
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Refresh the V8 design revalidation queue"

@@ -23,6 +23,12 @@ with sync_playwright() as a:
         p.evaluate("(k)=>go('SDD',k)",key)
     assert p.locator("html").get_attribute("lang")=="en"
     assert p.evaluate(r"""()=> !/[가-힣]/.test(document.body.innerText)""")
+    assert "Sync Status" in p.locator(".sx-panel").inner_text()
+    assert "Requirement history" in panel()
+    p.locator(".sx-container > summary").click()
+    p.locator("[data-sx-search]").fill("sys/S31")
+    assert "sys/S31" in p.locator(".sx-list").inner_text()
+    p.locator(".sx-container > summary").click()
     assert count()==10 and 'SOC-ERASE' in panel() and 'SS-ER-AUTO' in panel()
     assert 'clause/write_order_2274' in panel() and p.locator('.sd-level').count()==4
     p.locator('[data-via="SS-WR-PROG"]').click()
