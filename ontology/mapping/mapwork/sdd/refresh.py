@@ -7,12 +7,13 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import planning
 
 HERE = Path(__file__).resolve().parent
 MAPPING = HERE.parents[1]
 REPO = MAPPING.parents[1]
 SYNC_SHA256 = "3c63f2eca0b190df9600418856176dd30b9d7abb1a09f188ed1b66e35dc44cd1"
-SCANNER_SHA256 = "5885512ed72f6419261713be163aa39ec172b74add0df9bfed492a02d236eb8b"
+SCANNER_SHA256 = "424eba8bd1a1f2eee752b33167f73b1d3d8286fd4508aa437a1999bf6605d8d2"
 
 
 def checksum(data):
@@ -32,6 +33,9 @@ def main():
     ledger = subprocess.check_output(["git", "-C", args.knowledge, "show", pin+":tools/sync81.py"])
     if checksum(ledger) != SYNC_SHA256:
         raise ValueError("Review the V8.1 scanner before changing the pin")
+    plans = planning.capture(args.knowledge)
+    plan_bytes = (json.dumps(plans,ensure_ascii=False,indent=1)+"\n").encode()
+    current_plans = planning.FILE.exists() and planning.FILE.read_bytes()==plan_bytes
     target = HERE/"v8.json"
     published = HERE/"sync81.json"
     with tempfile.TemporaryDirectory() as tmp:
@@ -48,13 +52,15 @@ def main():
             if snapshot.read_bytes()!=target.read_bytes():
                 raise ValueError("Stale SDD V8 results")
             payload = (MAPPING/"index.html").read_text().split('id="data">',1)[1].split("</script>",1)[0]
+            if not current_plans or json.loads(payload)["sdd"]["planning"] != plans:
+                raise ValueError("Stale Micro Architecture snapshot or browser")
             if json.loads(payload)["sdd"]["v8"]!=json.loads(snapshot.read_text()):
                 raise ValueError("Stale browser V8 payload")
             if json.loads(payload)["sdd"]["sync"]!=json.loads(sync.read_text()):
                 raise ValueError("Stale browser sync status")
             return
-        if published.exists() and published.read_bytes()==sync.read_bytes() and target.exists() and target.read_bytes()==snapshot.read_bytes():
-            print("V8 and V8.1 are current")
+        if current_plans and published.exists() and published.read_bytes()==sync.read_bytes() and target.exists() and target.read_bytes()==snapshot.read_bytes():
+            print("V8, V8.1 and Micro Architecture are current")
             return
         # Keep the existing distribution intact until rendering has succeeded.
         sys.path.insert(0,str(HERE.parent))
@@ -62,8 +68,9 @@ def main():
         doc = (MAPPING/"index.html").read_text()
         payload = json.loads(doc.split('id="data">',1)[1].split("</script>",1)[0])
         html = render(HERE.parent,(MAPPING/"generated/index.html").read_text(),
-                      payload, v8=json.loads(snapshot.read_text()), sync=json.loads(sync.read_text()))
-        files = {"mapwork/sdd/v8.json":snapshot.read_bytes(),
+                      payload, v8=json.loads(snapshot.read_text()), sync=json.loads(sync.read_text()), planning=plans)
+        files = {"mapwork/sdd/planning.json":plan_bytes,
+                 "mapwork/sdd/v8.json":snapshot.read_bytes(),
                  "mapwork/sdd/sync81.json":sync.read_bytes(), "index.html":html.encode()}
         manifest = MAPPING/"SHA256SUMS"
         lines = manifest.read_text().splitlines()

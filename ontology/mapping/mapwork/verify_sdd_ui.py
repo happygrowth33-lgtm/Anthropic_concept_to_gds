@@ -58,6 +58,20 @@ with sync_playwright() as a:
     for key,n in [('finding/own.2',3),('nand/N30',1),('W13',1),('sdd-no-match',0)]:
         p.locator('#sd-q').fill(key)
         assert count()==n,(key,count())
+    go("MA-READ-ECC")
+    assert p.locator("#ma-select").input_value()=="MA-READ-ECC"
+    assert p.locator("#ma-focus [data-ma-ip]").count()==5
+    p.locator('#ma-focus [data-ma-ip="need/ecc"]').click()
+    assert "6/8 criteria passed" in panel() and "Retest required" in panel()
+    assert p.locator('#sd-panel .ma-steps summary').count()==5
+    assert p.locator('#sd-panel .ma-steps a[href*="hbf_ecc_dec.sv#L21"]').count()==1
+    p.locator("#sd-q").fill("MA-DMA")
+    assert count()==1 and "sys/S31" in panel()
+    p.locator('#sd-panel [data-ma-plan="MA-DMA"]').first.click()
+    assert "Channel DMA recovery" in p.locator("#ma-focus").inner_text()
+    p.select_option("#ma-select","MA-PROPOSED-TRAIN")
+    assert p.locator("#ma-focus .ma-member").count()==5
+    assert p.locator("#ma-focus [data-ma-ip]").count()==0
     go('R11')
     assert count()==13 and 'finding/own.2' in panel() and 'level_kept' in panel()
     p.locator('[data-op="W"]').click()
@@ -76,6 +90,8 @@ with sync_playwright() as a:
     with dl.value.path().open(encoding='utf-8-sig') as fp:
         rows=list(csv.DictReader(fp))
     assert len(rows)==6 and rows[0]['Condition ID']=='clause/admin_erase_1586' and not rows[0]['Approval']
+    assert all(r["Micro Architecture"] and r["Plan revisions"] and r["Verification ID"]
+               and r["PnR targets"] for r in rows)
     p.locator('.sd-level').last.click()
     assert p.locator('[data-key="need/admin_erase"]').count()==1
     p.locator('.ac-decision').get_by_text('SDD 계층과 후속 업무 ↗',exact=True).click()

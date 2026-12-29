@@ -64,12 +64,12 @@ jobs:
           set -eu
           python3 -B mapwork/sdd/refresh.py "$RUNNER_TEMP/wiki"
           python3 -B mapwork/sdd/refresh.py "$RUNNER_TEMP/wiki" --check
-          if git diff --quiet -- mapwork/sdd/v8.json mapwork/sdd/sync81.json; then
+          if git diff --quiet -- mapwork/sdd/v8.json mapwork/sdd/sync81.json mapwork/sdd/planning.json; then
             echo "The published review is current."
             exit 0
           fi
           sha256sum -c --quiet SHA256SUMS
-          git add -- mapwork/sdd/sync81.json mapwork/sdd/v8.json index.html SHA256SUMS
+          git add -- mapwork/sdd/sync81.json mapwork/sdd/v8.json mapwork/sdd/planning.json index.html SHA256SUMS
           git diff --cached --check
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Refresh the V8 design revalidation queue"

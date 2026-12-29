@@ -12,6 +12,8 @@ const SD={...D.sdd,
  steps:D.sdd.steps.map(r=>sdFields(r,['stage','check_text']))
 };
 const sdSync=syncView(SD.sync);
+const sdPlanning=makePlanning(SD.planning.data,SD.knowledge.repository+'/blob/'+SD.planning.revision+'/wiki/',
+    id=>SD.v8.items[id]?.state,true);
 const sdSteps=new Map(SD.steps.map(t=>[t.step_id,t]));
 const sdRows=AC.rows.map(r=>({...sdFields(r,['title','criterion','observation','why']),
  children:r.children.map(c=>sdFields(c,['text','basis']))}));
@@ -56,7 +58,7 @@ for(let r of sdRows){
  let id=r.id,paths=sdPaths(id),nodes=uniq(paths.flat());
  let fields=[r,acById.get(id),sdMapByIp.get(id),SD.work[id],nodes.map(k=>[k,sdNodes[k],SD.base[k],SD.refs[k]]),
    SD.v8.items[id],SD.layouts[id],SD.issues[id],SD.proof[id],SD.steps.filter(t=>t.criterion_id===id)];
- sdMatch.set(id,JSON.stringify(fields).toLowerCase());
+ sdMatch.set(id,JSON.stringify(fields).toLowerCase()+' '+sdPlanning.search(id));
 }
 function sdShortcuts(){
  return `<div class="sd-short line"><b>SDD</b>${sdLink('','ARD → SoC Spec → Subsystem → IP ↗')}
@@ -171,6 +173,7 @@ function sdReview(id,t,path){
     <div class="line">IP ${mono(id)} ${badges('blue',sdImpl[r.impl])} ${sdStatus(r.verdict)}
     ${r.origin?badges('muted',sdOrigins[r.origin]):''}${badges('muted','Approval not linked')}</div>
     ${SD.links[id].length>1?`<div class="line sp">Allocation ${list(SD.links[id].map((k,i)=>btn((i?'Shared · ':'Primary · ')+e(SD.sub[k].title),`data-via="${k}" aria-pressed="${k===path[2]}"`,'tag')))}</div>`:''}</div>
+   ${sdPlanning.trace(id)}
    ${sdSync.detail(id)}
    ${sdV8Detail(id)}
    ${sdKnowledge(id)}
@@ -199,8 +202,10 @@ function sdReveal(){
 }
 window.addEventListener('resize',sdReveal);
 function sdView(){
+ const initialPlan=Object.hasOwn(SD.planning.data.plans,cur)?cur:'';
+ const firstMember=initialPlan?SD.planning.data.plans[initialPlan].members.find(k=>sdById.has(k)):null;
  let step=sdSteps.get(cur),mode=step?.step_id[0]||'',focus=cur in sdNodes?cur:'';
- let active=step?.step_id||(sdById.has(cur)?cur:'need/read_sizes'),via='',rows=[],impact='';
+ let active=firstMember||step?.step_id||(sdById.has(cur)?cur:'need/read_sizes'),via='',rows=[],impact='';
  let names=Object.fromEntries(Object.entries(sdNodes).map(([k,v])=>[k,v.title]));
  let nodeSelect=(id,keys,caption)=>select(id,keys,'',names,caption);
  let ops=Object.entries(sdOps).map(([key,op])=>{
@@ -215,6 +220,8 @@ function sdView(){
    <div class="sd-tabs">${btn('All levels','data-op=""','sd-mode')}${list(ops)}</div>
    <div class="sd-intro"><div id="sd-info"></div>${sdInputs()}</div>
    ${sdV8Overview()}
+   ${sdPlanning.picker()}
+   <p class="tiny">Planning snapshot · ${e(SD.planning.revision.slice(0,10))} · Proposed IPs open in the wiki and are excluded from design totals.</p>
    <div class="sd-tools ac-tools"><input type="search" id="sd-q" aria-label="Search requirements" placeholder="Search ID, RTL, test or issue">
     <div id="sd-filters">${nodeSelect('sd-ard',Object.keys(SD.ard),'All ARDs')}
     ${nodeSelect('sd-soc',Object.keys(SD.soc),'All SoC specs')}
@@ -302,12 +309,15 @@ function sdView(){
  };
  $('sd-clear').onclick=()=>go('SDD');
  $('sd-csv').onclick=()=>{
-   let data=[['ARD','Draft product objective','SoC','SoC Spec (Requirement)','Subsystem','Subsystem Requirement','IP','IP Requirement','Allocation','Proposed owner','Check ID','Check','Condition ID','Condition result','Implementation','IP verification','Verification plan','Suggested next step','Approval','Commit','V8 retest','Linked results']];
+   let data=[['ARD','Draft product objective','SoC','SoC Spec (Requirement)','Subsystem','Subsystem Requirement','IP','IP Requirement','Allocation','Proposed owner','Check ID','Check','Condition ID','Condition result','Implementation','IP verification','Verification plan','Suggested next step','Approval','Commit','V8 retest','Linked results','Micro Architecture','Plan revisions','Verification ID','PnR targets']];
    for(let {id,t} of rows){
      let r=sdById.get(id),[a,s,b]=preferred(id,t),w=SD.work[id];
      data.push([a,SD.ard[a].intent,s,SD.soc[s].requirement,b,SD.sub[b].requirement,id,r.criterion,
        SD.links[id][0]===b?'Primary':'Shared',w.proposed_owner,t?.step_id,t?.check_text,t?.condition_id,
-       t?sdStates[sdCond(t).result]:'',sdImpl[r.impl],sdStates[r.verdict],w.verification_plan,w.next_action,'',D.sha,sdV8Names[SD.v8.items[id].state],SD.v8.items[id].results.length])
+       t?sdStates[sdCond(t).result]:'',sdImpl[r.impl],sdStates[r.verdict],w.verification_plan,w.next_action,'',D.sha,sdV8Names[SD.v8.items[id].state],SD.v8.items[id].results.length,
+       SD.planning.data.ips[id].plans.map(a=>a.plan).join(' | '),
+       SD.planning.data.ips[id].plans.map(a=>SD.planning.data.plans[a.plan].revision).join(' | '),
+       SD.planning.data.ips[id].verification,SD.planning.data.ips[id].physical.map(x=>x.physical_id).join(' | ')])
    }
    let cell=x=>'"'+String(x??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
    let a=document.createElement('a');
@@ -315,5 +325,10 @@ function sdView(){
    a.href=URL.createObjectURL(new Blob(['\uFEFF'+data.map(line=>line.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
  };
- cascade(focus);refresh()
+ const openPlan=sdPlanning.bind($('sd'),id=>{
+   mode='';reset();active=id;openPlan('',false);refresh();
+   $('sd-panel').scrollIntoView({block:'start'})
+ });
+ cascade(focus);refresh();
+ if(initialPlan){openPlan(initialPlan,false);bookmark('sdd/'+initialPlan)}
 }

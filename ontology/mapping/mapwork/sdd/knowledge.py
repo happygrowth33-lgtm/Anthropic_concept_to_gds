@@ -23,6 +23,9 @@ def capture(repo, revision):
     def read(path):
         return subprocess.check_output(["git","-C",repo,"show",revision+":"+path])
 
+    for renderer in ("planning.js","planning.css"):
+        if (HERE/renderer).read_bytes()!=read("tools/"+renderer):
+            raise ValueError("Review the shared planning renderer " + renderer)
     raw = read("wiki/sdd.csv")
     data = json.loads(read("data/sdd.json"))
     trace = ROOT/"trace.sqlite"

@@ -1,5 +1,19 @@
 # SoC 개발 현황과 펌웨어 지식 베이스 V6
 
+## Micro Architecture Planning
+
+Open [the English SDD view](index.html#sdd/MA-READ-ECC) locally. **Micro Architecture Planning** lists 52 drafts and 13 proposals. Pick a plan to compare the IPs it covers. Expand any stage to see the requirement, design decisions, source lines, verification evidence and PnR scope. Search for `MA-DMA` or `MA-ATTN` and export the filtered rows with their plan revisions. The SDD totals still count 200 reviewed IPs once each. 62 proposals are available for planning and stay outside that baseline.
+
+The [Knowledge Space catalog](https://github.com/happygrowth33-lgtm/soc_knowledge_space/tree/main/planning) owns the plan definitions. [The projection](mapwork/sdd/planning.json) pins their Git revision and digest. `refresh.py` retrieves committed JSON, validates the shared design, compares source and test links and refreshes the English dashboard on reconciliation. A plan change never approves an IP. The rendering scripts are reviewed locally and checked against the pinned crosswalk by `knowledge.py`.
+
+Run the commands below from `ontology/mapping`. [planning.py](mapwork/sdd/planning.py) opens `trace.sqlite` read-only. Its `attach(db, snapshot)` function installs session-local tables `micro_architecture` and `ma_allocation` plus views `ma_trace`, `ma_rtl`, `ma_evidence` and `ma_physical`. Filter by both `plan` and `ip_id` for individual results. Physical links in the design database identify a direct or enclosing block. The browser also displays the wiki's wider IP-level physical scope.
+
+```sh
+python3 -B mapwork/sdd/planning.py MA-READ-ECC
+python3 -B mapwork/sdd/planning.py sys/S31
+python3 -B mapwork/sdd/refresh.py ../../../soc_knowledge_space --check
+```
+
 ## V8.1 · Sync Status
 
 Open **SDD (EN)** and expand **Sync Status** for source commits, version history, mapping, pending changes and DB differences. New requirements enter through one JSON file per ID under the repository root’s `sync/requirements/`. The reviewed trace database stays intact. See the [intake format and webhook setup](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.1.md). Local pushes trigger a refresh. The peer notification uses `SDD_SYNC_TOKEN` when configured. Scheduled reconciliation runs independently.
@@ -28,11 +42,11 @@ sha256sum -c --quiet SHA256SUMS
 
 ## SoC Knowledge Space와 연결된 SDD
 
-[통합 현황](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md) · [IP 매핑 CSV](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd.csv) · [통합 DB](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/db/soc.sqlite) · [판정 기준](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD-workflow.md)
+[통합 현황](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/SDD.md) · [IP 매핑 CSV](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/sdd.csv) · [통합 DB](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/db/soc.sqlite) · [판정 기준](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/SDD-workflow.md)
 
-대시보드의 **SDD** 탭에서 `sys/S31`을 선택한다. **SoC Knowledge Space** 상자에서 [위키 배정과 근거](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd/SYS.md#ip-sys-s31) 및 [검증 기록](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/trace/V-sys-S31.md)을 연다. 설계의 `SS-FAULT`와 공유 경로 `SS-HOST`를 위키의 `SS-QUAL`에서 검토할 수 있다. `W15`에서 부분 페이지 노출과 중복 완료 여부를 확인한다. 이 조건은 `gap`이며 제품 승인은 연결되지 않았다.
+대시보드의 **SDD** 탭에서 `sys/S31`을 선택한다. **SoC Knowledge Space** 상자에서 [위키 배정과 근거](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/sdd/SYS.md#ip-sys-s31) 및 [검증 기록](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/trace/V-sys-S31.md)을 연다. 설계의 `SS-FAULT`와 공유 경로 `SS-HOST`를 위키의 `SS-QUAL`에서 검토할 수 있다. `W15`에서 부분 페이지 노출과 중복 완료 여부를 확인한다. 이 조건은 `gap`이며 제품 승인은 연결되지 않았다.
 
-연결 키는 검토한 IP ID다. 두 저장소의 상위 분류는 별도로 유지한다. 설계의 주관 200건과 공유 배정 59건을 IP 200개에 연결했다. 위키 제안 62건은 설계 진행률에 포함하지 않는다. [HBF 상태 차이](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md#hbf-review-differences)는 실험 환경과 설계 그래프가 달라 재검토할 대상이다.
+연결 키는 검토한 IP ID다. 두 저장소의 상위 분류는 별도로 유지한다. 설계의 주관 200건과 공유 배정 59건을 IP 200개에 연결했다. 위키 제안 62건은 설계 진행률에 포함하지 않는다. [HBF 상태 차이](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/SDD.md#hbf-review-differences)는 실험 환경과 설계 그래프가 달라 재검토할 대상이다.
 
 두 저장소를 원래 이름으로 같은 폴더 아래에 받으면 [연결 모드](index.html?paired=1#sdd/sys/S31)로 두 대시보드를 오갈 수 있다. 독립 배포본은 GitHub의 고정된 위키 문서로 연결된다. 아래 명령을 이 디렉터리에서 실행하면 두 저장소의 고정 버전, 공통 IP, 배정, 검증 판정과 링크 대상을 확인한다.
 

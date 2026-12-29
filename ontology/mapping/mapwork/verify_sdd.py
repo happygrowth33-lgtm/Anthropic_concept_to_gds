@@ -6,12 +6,20 @@ import sqlite3
 import sys
 
 from sdd.build import EXPORTS, STATE
+from sdd import planning
 from sdd.capture import HERE, snapshot
 
 out=Path(sys.argv[1] if len(sys.argv)>1 else '.').resolve()
 db=sqlite3.connect(f'file:{out}/trace.sqlite?mode=ro',uri=True)
 db.row_factory=sqlite3.Row
 sql=db.execute
+catalog=planning.validate(json.loads(planning.FILE.read_text()),out/"trace.sqlite")
+planning.attach(db,catalog)
+for relation,count in (("ma_trace",262),("ma_rtl",149),("ma_evidence",97),("ma_physical",100)):
+    assert sql(f"select count(distinct ip_id) from {relation}").fetchone()[0]==count,relation
+assert sql("select count(*) from ma_trace where role='proposed' and verification_state is not null").fetchone()[0]==0
+assert sql("select count(*) from ma_trace where role='primary'").fetchone()[0]==200
+assert sql("select count(*) from ma_evidence where plan='MA-READ-ECC' and ip_id='need/ecc'").fetchone()[0]==11
 def one(query,params=()):
     return sql(query,params).fetchone()[0]
 def records(name):

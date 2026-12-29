@@ -1,10 +1,14 @@
 from pathlib import Path
 import json
-def render(here,raw,p,v8=None,sync=None):
+def render(here,raw,p,v8=None,sync=None,planning=None):
  wiki=json.loads((here/'sdd/knowledge.json').read_text())
  if wiki['paths'].keys()!=p['sdd']['links'].keys():
   raise ValueError('Refresh the Knowledge Space mapping for the current IP set')
  p['sdd']['knowledge']=wiki
+ p['sdd']['planning']=planning or json.loads((here/'sdd/planning.json').read_text())
+ catalog=p['sdd']['planning']['data']
+ if catalog['design']!=p['sha'] or not wiki['paths'].keys()<=catalog['ips'].keys():
+  raise ValueError('Micro Architecture snapshot does not cover this design')
  v8=v8 or json.loads((here/'sdd/v8.json').read_text())
  if v8['version']!=8 or {k for k,x in v8['items'].items() if x['scope']=='baseline'}!=wiki['paths'].keys():
   raise ValueError('V8 requirements differ from the reviewed IP inventory')
@@ -53,9 +57,9 @@ function inventory''')
  sub("if(tab==='MAP'){mapView();return}", "if(tab==='AC'){acView();return}if(tab==='SDD'){sdView();return}if(tab==='MAP'){mapView();return}")
  sub("let initial='';",(here/'ac/dashboard.js').read_text()+"\nlet initial='';")
  sub('</style>',(here/'sdd/status.css').read_text()+'</style>')
- sub("let initial='';",(here/'sdd/status.js').read_text()+"\n"+(here/'sdd/dashboard.js').read_text()+"\nlet initial='';")
+ sub("let initial='';",(here/'sdd/planning.js').read_text()+"\n"+(here/'sdd/status.js').read_text()+"\n"+(here/'sdd/dashboard.js').read_text()+"\nlet initial='';")
  sub('if(index2.has(initial))',"if(initial.startsWith('sdd/'))go('SDD',initial.slice(4));else if(initial.startsWith('ac/')&&acById.has(initial.slice(3)))go('AC',initial.slice(3));else if(index2.has(initial))")
- sub('</style>', (here/'ac/dashboard.css').read_text()+(here/'sdd/dashboard.css').read_text()+'</style>')
+ sub('</style>', (here/'ac/dashboard.css').read_text()+(here/'sdd/dashboard.css').read_text()+(here/'sdd/planning.css').read_text()+'</style>')
  sub("'main @ '+D.sha","'설계 기준 @ '+D.sha")
  sub(" $('app').innerHTML=top+",''' if(tab==='HBF'||tab==='NPU')top=note('아래는 초기 추적 자료입니다. 재시험과 합격 기준을 적용한 결과는 '+btn('충족 현황', "onclick=\\"go('AC','',{domain:'"+tab+"'})\\"", 'tag')+'에서 확인하세요.')+top;
  $('app').innerHTML=top+''')
