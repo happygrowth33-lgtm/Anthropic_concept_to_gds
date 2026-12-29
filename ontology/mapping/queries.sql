@@ -47,3 +47,21 @@ SELECT * FROM acceptance_item WHERE criterion_id='nand/N30';
 SELECT DISTINCT criterion_id,e.run_id FROM acceptance_criterion
 JOIN acceptance_evidence e USING(criterion_id) JOIN qualification_run r USING(run_id)
 WHERE r.scope='model' AND verification_state='pass';
+-- 16. ARD → SoC Spec (Requirement) → Subsystem → IP. 같은 IP에 주관과 공유 할당이 있을 수 있다.
+SELECT ard_id,soc_id,subsystem_id,role,ip_id,title,implementation_state,verification_state,approval
+FROM sdd_path WHERE ip_id='need/write_order' ORDER BY role;
+-- 17. 페이지 0 쓰기와 자동 소거가 참조하는 동일한 조건과 실행 근거
+SELECT t.step_id,t.soc_id,t.subsystem_id,t.ip_id,t.condition_id,t.condition_result,
+       t.ip_verdict,c.scope,c.run_id,c.test_id,c.outcome,c.path,c.command
+FROM sdd_operation_path t LEFT JOIN sdd_checks c USING(ip_id,condition_id)
+WHERE t.step_id IN ('W06','E01','E06','R11','W01') ORDER BY 1,9,10;
+-- 18. 모듈 변경이나 미해결 결함에서 영향받는 모든 상위 항목까지 거꾸로 추적
+SELECT DISTINCT i.reference,p.ard_id,p.soc_id,p.subsystem_id,p.ip_id,p.proposed_owner,p.next_action
+FROM sdd_impact i JOIN sdd_path p USING(ip_id)
+WHERE i.reference IN ('rtl/hbf/hbf_wr_pln.sv','finding/own.2') ORDER BY 1,2,3,4,5;
+-- 19. 배치·배선 단계와 기능 검증 및 공식 승인 분리
+SELECT p.ip_id,p.block,p.relation,p.stage,p.run_name,p.violations,i.verification_state,i.approval
+FROM sdd_pnr p JOIN sdd_ip i USING(ip_id) WHERE i.ip_id IN ('need/read_sizes','need/write_order');
+-- 20. 모델을 별도 집계하고 각 상위 항목 안에서는 공통 IP 요구사항을 한 번만 센다.
+SELECT * FROM sdd_summary WHERE node_id IN ('ARD-DATA','SOC-READ','SOC-WRITE','SOC-ERASE');
+SELECT * FROM sdd_input;

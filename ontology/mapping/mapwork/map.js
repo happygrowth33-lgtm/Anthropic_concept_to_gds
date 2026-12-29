@@ -42,7 +42,7 @@ function mapView(){
    let near=r.near.length?detail('원문 위치가 겹치는 기존 문장 '+r.near.length+'개','<p class="sub">아래 판정은 기존 문장에만 해당합니다.</p>'+list(r.near.map(clause))):'';
    let z=r.focus;
    let acTargets=AC.related[r.id]||[];
-   let acLinks=acTargets.length?'<div class="tags sp">'+acTargets.map(k=>acJump(k,'기준 · '+k)).join('')+'</div>':'<div class="tiny">합격 기준 미연결 · 채택 여부 검토 필요</div>';
+   let acLinks=acTargets.length?'<div class="tags sp">'+acTargets.map(k=>acJump(k,'기준 · '+k)+sdLink(k,'SDD ↗')).join('')+'</div>':'<div class="tiny">합격 기준 미연결 · 채택 여부 검토 필요</div>';
    let exact=z?note('<b>'+e(z.label)+'</b>'+e(z.info)+'<div class="sp">'+[...z.impl,...z.check].map(k=>file(k)).join('<br>')+'</div><div class="sp">'+e(z.method)+'</div>',z.label==='프로파일 차이'?'att':''):'';
    let refs=r.related.length?'<div class="tiny">함께 검토</div><div class="tags">'+r.related.map(t=>tag(t,t)).join('')+'</div>':'';
    let linked=keys.filter(t=>C[t].impl.length||C[t].test.length||C[t].results.length);

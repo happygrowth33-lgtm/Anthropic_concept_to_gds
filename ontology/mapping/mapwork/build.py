@@ -132,7 +132,10 @@ print('non-product',sql("select count(*) from mapping where scope in ('context',
 print('logged checks',sql('select count(*) from topic_evidence').fetchone()[0])
 from ac.evaluate import install
 install(con,p,src,save_csv)
-for expr,n in [('acceptance_criterion',200),('requirements',200),('qualification',110),('acceptance_item',578),('acceptance_source',336),
+from sdd.build import install as install_sdd
+install_sdd(con,p,save_csv)
+for expr,n in [('sdd_ard',7),('sdd_soc',22),('sdd_subsystem',49),('sdd_ip',200),
+               ("sdd_path WHERE role='primary'",200),('sdd_step',44),('acceptance_criterion',200),('requirements',200),('qualification',110),('acceptance_item',578),('acceptance_source',336),
                ('candidate_review',2137),('acceptance_criterion WHERE approval IS NOT NULL',0),
                ("acceptance_probe WHERE run_id='chain'",6),('pragma_foreign_key_check',0)]:
  test(expr,'SELECT count(*) FROM '+expr,n)

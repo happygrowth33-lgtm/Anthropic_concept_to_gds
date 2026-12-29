@@ -84,6 +84,7 @@ function acDetails(r){
  }));
  let extra=k==='npu/R3'?modelChecks():k==='npu/R8'?note('32행·4채널 엔진 벤치의 192 GB/s를 입력했습니다. M4 전문가 24개, V4.1-Flash 96개이며 대체 블록이 있습니다. 이 결과는 체인 모델에만 적용합니다.'):'';
  return `<section class="ac-decision">
+ <div class="line">${sdLink(k,'SDD 계층과 후속 업무 ↗')}${list(SD.steps.filter(t=>t.criterion_id===k).map(t=>sdLink(t.step_id,t.step_id+' '+t.stage)))}</div>
  ${r.origin?acMeta(r):`<div class="line">${ref} ${tag(r.trace,'사양과 기존 시험 ↗')}
  ${d==='UCIe'?file(G[r.clause].loc,'저장소 조항 ↗'):btn('연결 후보 ↗',`onclick="go('MAP','',{parent:'${r.trace}'})"`,'tag')}
  ${k==='need/ucie'?btn('링크 조건 17개 ↗',`onclick="go('AC','',{domain:'UCIe'})"`,'tag'):''}</div>`}
@@ -112,6 +113,7 @@ function acView(){
  let model=acById.get('npu/R8');
  let actions={pass:'검증 충족',unmet:'검증 미충족',next:'구현 확인 · 검증 미충족',blocked:'결함·실행 차단',hardware:'하드웨어만',active:'미채택 제외'};
  $('app').innerHTML=`<div class="ac">
+ ${sdShortcuts()}
  <div class="ac-grid">${list(acOrder.map(d=>acCard(AC.summary.find(s=>s.domain===d))))}</div>
  <div id="ac-scope"></div><div class="ac-guide"><div><strong>산정 기준</strong> &nbsp; 구현은 필수 RTL·펌웨어 경로를 코드에서 확인한 비율입니다. 검증은 같은 분모에서 모든 필수 조건에 유효한 근거가 있고 차단 사유가 없는 비율입니다.</div>
  ${detail('범위와 증거 확인',`<p>동일 가중치로 집계합니다. 부분 구현·미확인은 구현 분자에서 제외합니다. 구현 검토는 구조를 판정하며 성능, 전체 칩 동작, 제품 승인에는 각각 별도 근거가 필요합니다.</p>

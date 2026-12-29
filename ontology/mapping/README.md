@@ -1,6 +1,44 @@
-# SoC 요구사항별 구현·검증 현황 V4
+# SoC 요구사항별 구현·검증 현황 V5
 
 기준은 [Anthropic_concept_to_gds의 c7a3497](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/c7a349799b765724603b5a0f43693a98dc12babf)과 [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf)이다. 저장소 및 사내 시스템과 실시간 동기화하지 않는 검토 사본이다. 원천 자료에 접근할 수 있는 범위에서만 공유한다.
+
+## SDD로 설계와 검증을 따라가기
+
+[대시보드](index.html)를 내려받아 **SDD 계층**을 선택한다. [200개 항목의 주관 경로](sdd-review.csv)와 [동작별 44개 확인 지점](sdd-operations.csv)은 한국어 CSV로도 제공한다. 이번 버전에서는 저장된 시험 기록을 재사용했다. 제품 RTL과 기존 합격 판정은 유지했다.
+
+### Knowledge Space의 네 계층
+
+|관리 계층|개수|관리 대상|예시|
+|---|---:|---|---|
+|Product / Architecture · ARD|7|사용자 요청, 제품 목표와 설계 결정에서 정리한 아키텍처 목표 초안|ARD-DATA · 모델 데이터 무결성|
+|SoC Spec (Requirement)|22|시스템이 지켜야 할 동작과 제약. 사양 문장은 같은 객체의 근거로 연결|SOC-ERASE · 자동 소거와 보안 소거의 범위 구분|
+|Subsystem Requirement|49|하위 시스템에 할당할 동작과 인터페이스 책임|SS-ER-AUTO · 페이지 0 프로그램 전 소거 완료|
+|IP Requirement|200|구현·검증을 담당할 IP 또는 공동 검증 대상에 할당한 기존 합격 기준|need/write_order · 블록 내 페이지 쓰기 순서|
+
+요구사항 ID가 같은 항목의 판정은 한 번만 저장한다. 200개 항목은 서로 다른 IP 블록 수를 의미하지 않는다. 공동 검증, 공급사 인증과 모델 평가도 포함한다. 업무를 나누기 위한 주관 할당 200건과 공통 참조 59건을 [전체 경로](sdd-path.csv)에 담았다. 상위 항목별 [현황](sdd-summary.csv)은 연결된 고유 IP 요구사항으로 계산하고 모델을 별도 집계한다. 서로 다른 상위 항목의 분모는 합산할 수 없다.
+
+**개발 입력**에서 OCP HBF v0.7.0, 저장소에 기록된 사용자 요청, FW 및 공정 근거를 확인할 수 있다. 호스트 AXI 포트가 설계 경계이므로 [PCIe는 제외](../../docs/design/soc.md#L374)했다. 정식 고객 문서와 승인된 ARD는 확인되지 않았다. 제품 목표 7개와 SoC 문구 22개는 이 범위를 검토하기 위해 도출한 초안이다. 22개는 제품 전체 사양의 완전성이나 사양 원문의 문장 수를 나타내지 않는다.
+
+### 읽기·쓰기·소거 예시
+
+1. **Read → R11**에서 페이지 이동과 전압 재시도 중 발생할 수 있는 데이터 오류를 확인한다. `nand/N30`은 `finding/own.2`로 차단돼 있다. 필요한 재시험 이름과 RTL 위치를 함께 볼 수 있다.
+2. **Write → W06**과 **Erase → E01**은 서로 다른 할당 경로에서 `clause/write_order_2274`를 참조한다. 페이지 0 자동 소거는 통과했지만 W05의 거절 후 오류 정보는 근거가 약해 `need/write_order` 전체는 미충족이다.
+3. **Erase → E06**의 프로그램·소거 시간은 매체 모델의 관측값이다. 실물의 tERS와 tPROG는 공급사 조건과 비교해야 한다. **Secure Erase → A01**은 관리 명령의 CT와 비트맵 범위를 다루며, A02는 지원하지 않는 암호 소거의 거절을 확인한다.
+4. 읽기 13개, 쓰기 15개, 블록 소거 10개, 보안 소거 6개는 기존 조건에서 고른 확인 지점이다. 예외 분기와 공유 조건이 포함된다. 전체 패키지가 연속 실행한 명령 로그나 44개의 독립된 시험으로 해석하지 않는다.
+
+### Data · Logic · Traceability와 업무 실행
+
+|단계|화면·데이터|운영 기준|
+|---|---|---|
+|Planning|`sdd_work`, 후속 업무 필터|주관·공유 경로를 따라 담당과 업무를 제안한다. 외부 티켓은 생성하지 않는다.|
+|RTL / FW|`acceptance_source`, `sdd_step`|설계 커밋의 파일·행·해시를 보존한다. 파일 옆 **영향 조회**에서 직접 연결된 항목을 찾는다.|
+|Verification|[조건별 실행 근거](sdd-checks.csv), `sdd_issue`|세부 조건과 IP 판정을 나눠 보고, 시험이 없는 조건과 열린 결함을 보존한다. 시험 링크 658건에는 재사용 기록이 포함된다.|
+|PnR|[관련 블록](sdd-pnr.csv), [물리 현황](../../docs/layout_state.md)|100개 항목에 관련 블록 18개의 기록을 연결했다. 직접 일치와 상위 블록을 구분한다. ASAP7 블록 단계는 해당 다이의 제조 승인과 별개다.|
+|승인|각 계층의 `approval`|외부 승인과 연동하기 전까지 NULL을 유지한다. 도구에서 임의로 승인하지 않는다.|
+
+[변경 영향](sdd-impact.csv)은 연결된 원문·코드·시험·결함·레이아웃 기준의 검토 대상이다. 전이적인 모든 RTL 의존성을 분석하지 않는다. [조회 예시](queries.sql) 16~20번으로 상위 목표와 후속 작업을 역추적할 수 있다. 대시보드 주소 끝에 `#sdd/E01`, `#sdd/SOC-READ`, `#sdd/nand/N30`을 붙이면 해당 화면을 연다.
+
+[입력](mapwork/sdd/inputs.psv), [ARD](mapwork/sdd/architecture.psv), [SoC](mapwork/sdd/soc.psv), [하위 시스템과 할당](mapwork/sdd/subsystem.psv), [동작별 조건](mapwork/sdd/operations.psv)을 검토한 뒤 아래 명령으로 다시 생성한다. 핀·코드 위치나 기준 커밋을 변경하면 `python3 -B mapwork/sdd/capture.py`로 기준 리비전을 다시 캡처하고 영향을 받는 기존 시험의 유효성도 재검토한다.
 
 ## 합격 기준과 판정
 
@@ -92,12 +130,15 @@ python3 -B ontology/mapping/mapwork/ac/qualification/replay.py /tmp/storage-runs
 - mapping.csv는 전체 후보와 주 대상 자료, 보조 ID, 세부 확인 내용을 담았다. new-374.csv와 revised.csv는 신규와 수정 행만 담았다. links.csv의 target_id와 artifacts.csv의 trace_id를 조인하면 보조 대상의 파일까지 찾을 수 있다. topics.csv에는 검토 주제별 한계, observations.csv와 exact-lines.csv에는 직접 대조한 14건과 행 위치가 있다.
 - source-ledger.csv는 3,815개 전체 원문 단위, candidates.csv는 후보만 담았다. requirements.csv에는 기존 HBF 50개 기능과 NPU 23개 설계 목표 외에 UCIe 17개와 신규 110개가 있다. 기존 73개 행에는 과거 판정이 유지된다. 현재 판정은 requirement-register.csv에서 확인한다. 기존 누락 파일 6개는 artifacts.csv에서 available=0으로 남겼으며 자료 보유 수에서 제외했다.
 - trace.sqlite의 mapped_candidates, mapping_link, mapping_impact, candidate_files, source_anchor, anchor_evidence, topic_evidence, mapping_check 뷰 및 테이블을 queries.sql에서 조회한다. 시험 실행 시점·지문·결과는 evidence에 있다. 기존 object와 edge, 과거의 재시험 기록 및 요구사항 판정은 바꾸지 않았다.
-- generated 폴더는 변경 전 V1 사본과 종전 문서다. V4의 수치와 검토 상태는 루트 파일이 기준이다. mapwork/crosswalk.jsonl은 후보 ID, 원문 지문, 이전 대상과 수정 제안을 보존한다. Python 3.12에서 아래와 같이 실행한다. 출력 위치는 새 폴더로 지정한다. 엑셀은 별도 제공한 검토 파일이며 재생성 대상에는 들어가지 않는다.
+- generated 폴더는 변경 전 V1 사본과 종전 문서다. V5의 수치와 검토 상태는 루트 파일이 기준이다. mapwork/crosswalk.jsonl은 후보 ID, 원문 지문, 이전 대상과 수정 제안을 보존한다. Python 3.12에서 아래와 같이 실행한다. 출력 위치는 새 폴더로 지정한다. 엑셀은 별도 제공한 검토 파일이며 재생성 대상에는 들어가지 않는다.
 
 ~~~sh
 python3 -B mapwork/build.py generated rebuilt
 python3 -B mapwork/workbook_check.py rebuilt SoC-mapping.xlsx
 python3 -B mapwork/verify_acceptance.py rebuilt
+python3 -B mapwork/verify_sdd.py rebuilt
+python3 -B mapwork/verify_ui.py rebuilt
+python3 -B mapwork/verify_sdd_ui.py rebuilt
 sqlite3 -readonly rebuilt/trace.sqlite < queries.sql
 ~~~
 

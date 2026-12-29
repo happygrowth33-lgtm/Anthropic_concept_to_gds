@@ -1,0 +1,9 @@
+# ARD draft from the named design decisions and project objectives in ontology/objects.toml
+# ARD | title | intent | original object IDs (not approvals)
+ARD-DATA|모델 데이터 무결성|요청한 가중치를 비트 단위로 보존하고, 저장·회수·삭제의 결과를 호스트가 판별할 수 있어야 한다.|exact d_readwrite d_erase real_nand
+ARD-MEDIA|플래시 수명과 복구|마모와 셀 오류를 감당하고 재기동 후에도 일관된 블록 표로 서비스를 재개해야 한다.|real_nand raw_errors wear d_retry d_blind_start
+ARD-FABRIC|다이 간 데이터 전달|HBF의 독립 채널을 UCIe로 연결하고 두 연산 다이로 가중치와 연산 결과를 공급해야 한다.|ucie stack_bw ucie_modules ucie_only d_two_dies
+ARD-COMPUTE|공통 추론 아키텍처|동일한 연산 하드웨어와 펌웨어로 서로 다른 모델을 실행하고 처리량과 정확도를 비교할 수 있어야 한다.|use_m4 deepseek any_model exact d_plan_soc
+ARD-CONTROL|제어와 장애 처리|제어 프로세서와 펌웨어가 연산·전송·복구를 조정하고 끝나지 않은 작업을 성공으로 보고하지 않아야 한다.|d_soc_go d_ready d_retry exact
+ARD-STACK|적층·전력·온도|플래시 스택의 연결과 전원을 안정적으로 유지하고 온도 한계 안에서 작동해야 한다.|cool fits d_heat d_ltt real_nand
+ARD-RELEASE|물리 구현과 출하 검사|회로의 면적과 타이밍을 확인하고, 조립 전후의 결함과 출하 후 접근 권한을 관리해야 한다.|to_gds to_layout slow_corner d_stages d_trace

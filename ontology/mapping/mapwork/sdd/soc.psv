@@ -1,0 +1,23 @@
+# ID | ARD | title | SoC specification and requirement (one object) | design inputs
+SOC-READ|ARD-DATA|Read · 데이터 반환|호스트의 64 B 단위 요청에 대해 페이지 내 데이터를 순서 규칙에 맞게 반환하고 오류 시 데이터 유효성을 표시한다.|HBF07.p015.b05.s01 HBF07.p057.b01.s01 HBF07.p057.b05.s01 HBF07.p019.b06.s01
+SOC-WRITE|ARD-DATA|Write · 페이지 기록|한 페이지의 4 KiB를 모두 모아 저장하고, 저장 결과가 확정된 뒤 각 요청에 한 번씩 응답한다.|HBF07.p058.b04.s02 HBF07.p058.b03.s01 HBF07.p058.b02.s02
+SOC-ERASE|ARD-DATA|Erase · 소거 범위|페이지 0에 따른 블록 자동 소거와 호스트의 보안 소거를 구분하고, 대상 밖의 데이터는 보존한다.|HBF07.p058.b06.s01 HBF07.p045.t01.r02 HBF07.p019.b10.s01
+SOC-ORDER|ARD-DATA|읽기·쓰기 일관성|선행 쓰기가 끝난 뒤의 읽기는 새 값을 보고, 늦은 응답이 다른 요청에 귀속되지 않아야 한다.|SOC.L39 HBF07.p057.b01.s01 HBF07.p058.b03.s01
+SOC-CMD|ARD-MEDIA|NAND 명령 제어|각 플레인의 점유 상태와 코어 경로를 구분해 읽기·프로그램·소거를 한 번씩만 발행하고 결과를 회수한다.|HBF07.p019.b05.s01 HBF07.p019.b09.s01 HBF07.p019.b10.s01
+SOC-LIFE|ARD-MEDIA|수명·보존 관리|블록별 읽기 및 소거 이력을 관리하고 불량 대체와 리프레시로 수명·보존 조건을 지킨다.|HBF07.p019.b13.s01 HBF07.p106.t01.r02 SOC.L38
+SOC-BOOT|ARD-MEDIA|기동과 복구|전원 인가 및 리셋 후 유효한 표로만 NAND 서비스를 시작하고 종료 시 복구에 필요한 상태를 보존한다.|HBF07.p019.b11.s01 HBF07.p082.b01.s01
+SOC-LINK|ARD-FABRIC|UCIe 호스트 연결|채널별 링크를 독립 기동하고 HBF 프로파일에 맞게 데이터와 상태를 올바른 AXI 거래에 전달한다.|HBF07.p018.b08.s01 HBF07.p019.b18.s01 HBF07.p026.b02.s03
+SOC-CHANNEL|ARD-FABRIC|채널·용량·처리량|스택의 16개 채널을 독립적으로 운용하고 등급별 포트와 주소 범위에 맞춰 데이터를 공급한다.|HBF07.p015.b09.s01 HBF07.p019.b18.s03 HBF07.p025.b04.s01
+SOC-MESH|ARD-FABRIC|메모리·다이 간 전송|두 연산 다이의 메모리와 타일 사이에서 읽기·쓰기·합계를 동시에 전달하며 처리량과 지연 기준을 지킨다.|SOC.L29 SOC.L30 SOC.L31
+SOC-MODEL|ARD-COMPUTE|여러 모델의 실행|공통 RTL과 펌웨어에서 모델별 형상, 요청 길이, 전문가·어텐션·인덱스 연산을 설정으로 선택한다.|SOC.L23 SOC.L24 SOC.L25 SOC.L26 SOC.L27
+SOC-FEED|ARD-COMPUTE|가중치 공급|전문가 엔진에 가중치를 공급하고 HBM 링 전송률과 모델별 플래시 활용률을 각각 평가한다.|SOC.L21 SOC.L22 SOC.L28
+SOC-EXEC|ARD-CONTROL|호스트·CPU·스케줄링|컨트롤러가 호스트 요청을 받아 레코드를 제때 발행하고 결과와 백그라운드 복사를 관리한다.|SOC.L32 SOC.L33 SOC.L38
+SOC-RECOVER|ARD-CONTROL|전송 장애 처리|링크 또는 플래시 경로를 잃으면 영향 범위를 식별하고 부분 데이터를 숨긴 채 재실행하거나 실패를 보고한다.|SOC.L36 HBF07.p019.b07.s01 HBF07.p082.b01.s01
+SOC-MGMT|ARD-CONTROL|장치 관리|호스트가 레지스터와 관리 명령으로 기능을 설정하고 오류·인터럽트·링크 상태를 구분할 수 있게 한다.|HBF07.p019.b04.s01 HBF07.p019.b08.s01 HBF07.p019.b14.s01
+SOC-TSV|ARD-STACK|베이스·코어 수직 연결|양단의 신호 대응을 유지하고 불량 수직 연결을 검출해 예비 연결로 대체할 수 있어야 한다.|HBF07.p018.b04.s01 HBF07.p015.b15.s01 HBF07.p019.b12.s01
+SOC-POWER|ARD-STACK|전원과 클록|공급 레일·기준 클록·기동 핀 조건을 지키고 전원 이상 때 경계를 격리한다.|HBF07.p082.b02.s01 HBF07.p020.t02.r04 HBF07.p020.t02.r09
+SOC-HEAT|ARD-STACK|열 보호|온도를 감시하고 임계값에 따라 성능을 제한하며 냉각 상실 시 장치를 안전한 상태로 전환한다.|HBF07.p106.b03.s01 HBF07.p107.b02.s01 HBF07.p107.b04.s01
+SOC-DFT|ARD-RELEASE|생산 검사와 자가 진단|검사 경로를 선택하고 대상 채널과 검사 범위를 제한하며 결과와 종료 상태를 보고한다.|HBF07.p019.b15.s01 HBF07.p019.b16.s01 HBF07.p047.b01.s01
+SOC-TRUST|ARD-RELEASE|현장 접근과 업데이트|생산·운영 상태에 따라 디버그 권한을 통제하고 펌웨어 및 저장 데이터의 보호 정책을 적용한다.|HBF07.p089.b01.s01 HBF07.p103.b04.s01
+SOC-PHYSICAL|ARD-RELEASE|다이 구현과 타이밍|설계별 클록·면적·배선 한계를 만족하고 타일 간 클록과 리셋 도메인 경계를 검증한다.|SOC.L34 SOC.L35 SOC.L37
+SOC-PACKAGE|ARD-RELEASE|조립과 신뢰성|적층·조립 시 연결성과 소자 이력을 보존하고 전기·열·수명 한계를 확인한다.|HBF07.p109.t01.r02 HBF07.p109.t01.r03 HBF07.p106.t01.r02
