@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>에이전트 판단 목록</title>
+<meta name="claude:search" content="칩 설계 프로젝트에서 에이전트가 스스로 판단하고 고친 1,513건을 모은 한국어 목록입니다. 검색하고 부분, 종류, 상태, 계기로 걸러 볼 수 있습니다. 맨 위에 상태별 개수 막대가 있고 그 아래에 한 건씩 찾은 것, 바꾼 것, 근거가 나옵니다. 결함 기록, 수정 기록, 이슈 목록, 변경 이력.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#eef6f1);--mut:light-dark(#4d5752,#a9bab1);--line:light-dark(#d5dcd8,#24382e);--band:light-dark(#00a862,#04633b);--on:light-dark(#04140c,#eafff4);--mist:light-dark(#eafaf2,#0e2219);--acc:light-dark(#00713f,#4fdc9c);
+--s1:light-dark(#043d25,#d9ffec);--s2:light-dark(#0a6b42,#8fe9bd);--s3:light-dark(#ffe14d,#ffd83d);--s4:light-dark(#ffffff,#0b2a1c);--s5:light-dark(#b9efd5,#2f8f63);--s6:light-dark(#0b0b10,#000)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.in{max-width:1080px;margin:0 auto;padding-inline:max(16px,4vw)}
+header .in{padding-block:clamp(24px,4vw,44px) 20px}
+h1{font-size:clamp(30px,5.4vw,48px);line-height:1.15;font-weight:700;margin:0 0 12px;letter-spacing:-.02em}
+header p{max-width:62ch;margin:0;color:var(--mut)}
+.band{background:var(--band);color:var(--on)}
+.band .in{padding-block:clamp(22px,3vw,36px)}
+.big{display:flex;flex-wrap:wrap;gap:8px 36px;margin:0 0 20px;padding:0;list-style:none}
+.big b{display:block;font:700 clamp(34px,6vw,58px)/1 "Space Grotesk","IBM Plex Sans KR",sans-serif}
+.big span{font-size:15px}
+.bar{display:flex;height:44px;border-radius:4px;overflow:hidden;border:2px solid var(--on)}
+.bar i{display:block}
+.key{list-style:none;display:flex;flex-wrap:wrap;gap:6px 20px;padding:0;margin:12px 0 0;font-size:15px}
+.key i{display:inline-block;width:14px;height:14px;border:1.5px solid var(--on);border-radius:3px;margin-right:7px;vertical-align:-2px}
+form{background:var(--mist);border-bottom:1px solid var(--line)}
+form .in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-block:18px}
+label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+label.q{grid-column:1/-1}
+input,select{font:inherit;font-size:16px;height:46px;width:100%;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.res{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:16px 4px}
+.res p{margin:0;font-weight:500}
+button{font:inherit;font-weight:500;min-height:46px;padding:0 18px;border-radius:6px;border:1px solid var(--acc);background:var(--bg);color:var(--acc);cursor:pointer}
+#more{display:block;width:100%;background:var(--acc);color:var(--bg);margin:20px 0 48px}
+ol{list-style:none;margin:0;padding:0}
+ol li{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:4px 24px;padding:18px 0;border-top:1px solid var(--line)}
+.m{font-size:14px;color:var(--mut);line-height:1.5}
+.m b{display:block;font:500 15px/1.5 "Space Grotesk","IBM Plex Sans KR",sans-serif;color:var(--ink)}
+h2{font-size:17px;line-height:1.5;font-weight:700;margin:0}
+li p{margin:4px 0 0;max-width:70ch}
+.d{font-size:14px;color:var(--mut)}
+.st{font-weight:500;color:var(--acc)}.st.o{color:light-dark(#8a5a00,#ffd83d)}
+footer{border-top:1px solid var(--line)}footer .in{padding-block:24px 48px;font-size:15px;color:var(--mut)}
+footer h2{color:var(--ink);margin-bottom:6px}footer li{margin:4px 0}footer ul{padding-left:1.2em;margin:0;max-width:70ch}
+[hidden]{display:none!important}
+@media(max-width:640px){form .in{grid-template-columns:repeat(2,minmax(0,1fr))}ol li{grid-template-columns:minmax(0,1fr)}.m b,.m span{display:inline}.m span::before{content:" · "}}
+</style></head><body>
+<header><div class="in"><h1>1,513건 가운데 259건은 아직 열려 있습니다</h1>
+<p>칩 설계를 하는 동안 에이전트들이 스스로 찾고, 판단하고, 고친 것을 모두 모았습니다. 2026년 12월 24일부터 28일까지의 기록이고, 시각은 한국 시각입니다.</p></div></header>
+<section class="band" aria-label="지금 상태"><div class="in"><ul class="big"><li><b>632</b><span>고친 뒤 확인됨</span></li><li><b>486</b><span>고치거나 정했고, 뒤의 확인 기록은 없음</span></li><li><b>259</b><span>열림</span></li></ul>
+<div class="bar" id="bar" role="img" aria-label="확인됨 632, 고침·정함 486, 열림 259, 결함 아님 63, 미룸 56, 되돌림·다시 바뀜 17"></div><ul class="key" id="key"></ul></div></section>
+<form id="fm"><div class="in">
+<label class="q" for="q">찾을 말<input id="q" type="search" placeholder="예: 전압, 재기록, 128개, hbf_boot" autocomplete="off"></label>
+<label for="fa">부분<select id="fa"><option value="">전체</option></select></label>
+<label for="fk">종류<select id="fk"><option value="">전체</option></select></label>
+<label for="fs">상태<select id="fs"><option value="">전체</option></select></label>
+<label for="fg">계기<select id="fg"><option value="">전체</option></select></label>
+</div></form>
+<main class="in"><div class="res"><p id="cnt" role="status">목록을 불러오는 중입니다.</p><button type="button" id="clr" hidden>조건 지우기</button></div>
+<ol id="ls"></ol><button type="button" id="more" hidden>더 보기</button></main>
+<footer><div class="in"><h2>이 목록을 읽는 법</h2><ul>
+<li><b>확인됨:</b> 고친 뒤 통과한 시험, 계산, 다른 담당자의 확인이 기록에 있습니다.</li>
+<li><b>고침·정함:</b> 바꾸거나 정한 기록은 있지만 그 뒤의 확인 기록은 찾지 못했습니다. 회로를 만들기 전 계획 단계의 결정도 여기에 들어갑니다.</li>
+<li><b>열림:</b> 알고 있지만 고친 기록이 없습니다. 기록이 뒤처졌을 수 있습니다.</li>
+<li><b>이어받은 다른 에이전트:</b> 본인 계정 이름으로 올라온 커밋입니다. 직접 하신 일이 섞여 있을 수 있습니다.</li>
+<li><b>시각:</b> 찾은 때가 아니라 고치거나 기록한 때인 것이 많고, 193건은 날짜가 없습니다.</li>
+<li><b>정확도:</b> 40건을 무작위로 뽑아 원자료와 대조하니 35건이 그대로 맞았고, 어긋난 5건은 바로잡았습니다. 나머지에도 비슷한 비율의 잔 오류가 있을 수 있습니다.</li>
+</ul></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),ls=$('ls'),STEP=40;
+const ST=[['확인됨',632,1],['고침·정함',486,2],['열림',259,3],['결함 아님',63,4],['미룸',56,5],['되돌림·다시 바뀜',17,6]];
+$('bar').innerHTML=ST.map(([,n,c])=>`<i style="width:${n/15.13}%;background:var(--s${c})"></i>`).join('');
+$('key').innerHTML=ST.map(([s,n,c])=>`<li><i style="background:var(--s${c})"></i>${s} ${n}</li>`).join('');
+let all=[],hit=[],shown=0;
+const F={fa:'a',fk:'k',fs:'s',fg:'g'};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+const when=t=>{if(!t)return'날짜 기록 없음';const[d,h]=t.split(' '),[m,q]=d.split('-');return`${+m}월 ${+q}일${h?' '+h:''}`};
+function row(r){
+ const li=el('li'),m=el('div','m'),b=el('div');
+ m.append(el('b','',when(r.t)),el('span','',r.a),document.createElement('br'),el('span','',r.k));
+ b.append(el('h2','',r.f));
+ const p=el('p');p.append(el('span','st'+(r.s==='열림'||r.s==='미룸'?' o':''),r.s+': '),r.c);b.append(p);
+ const parts=[];if(r.e)parts.push('근거: '+r.e);if(r.h)parts.push('알게 된 길: '+r.h+' ('+r.g+')');else parts.push(r.g);
+ b.append(el('p','d',parts.join('. ')),el('p','d',r.n+'번. 기록된 곳: '+r.r));
+ li.append(m,b);return li}
+function more(){const f=document.createDocumentFragment();hit.slice(shown,shown+STEP).forEach(r=>f.append(row(r)));ls.append(f);shown=Math.min(shown+STEP,hit.length);
+ $('more').hidden=shown>=hit.length;$('more').textContent=`더 보기 (${(hit.length-shown).toLocaleString()}건 남음)`}
+function run(){
+ const w=$('q').value.toLowerCase().split(/\s+/).filter(Boolean);
+ hit=all.filter(r=>Object.keys(F).every(i=>!$(i).value||r[F[i]]===$(i).value)&&w.every(x=>r._.includes(x)));
+ shown=0;ls.textContent='';more();
+ $('cnt').textContent=hit.length?`${hit.length.toLocaleString()}건`:'맞는 항목이 없습니다. 말을 줄이거나 조건을 지워 보세요.';
+ $('clr').hidden=!w.length&&!Object.keys(F).some(i=>$(i).value)}
+$('fm').addEventListener('submit',e=>e.preventDefault());
+$('fm').addEventListener('input',()=>all.length&&run());
+$('more').addEventListener('click',more);
+$('clr').addEventListener('click',()=>{$('q').value='';Object.keys(F).forEach(i=>$(i).value='');run();$('q').focus()});
+const start=(saved={})=>fetch('items.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+ all=d;all.forEach(r=>r._=[r.f,r.c,r.e,r.h,r.r,r.a,r.k,r.n+'번'].join(' ').toLowerCase());
+ for(const i in F){const c={};all.forEach(r=>c[r[F[i]]]=(c[r[F[i]]]||0)+1);const keep=$(i).value;
+  Object.entries(c).sort((a,b)=>b[1]-a[1]).forEach(([v,n])=>{const o=el('option','',`${v} (${n})`);o.value=v;$(i).append(o)});$(i).value=keep}
+ if(saved?.f){$('q').value=saved.q||'';Object.keys(F).forEach((i,x)=>{$(i).value=saved.f[x]||'';if($(i).selectedIndex<0)$(i).value=''})}
+ run()}).catch(()=>{$('cnt').textContent='목록을 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.'});
+const h=window.claude?.hot;
+h?.snapshot?.(()=>({q:$('q').value,f:Object.keys(F).map(i=>$(i).value)}));
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script></body></html>
