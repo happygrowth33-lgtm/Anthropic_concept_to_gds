@@ -1,0 +1,26 @@
+﻿symbol,family,title,detail,source,guide,value
+B_START,B,초기 상태,초기화 중이다. BOX_MAGIC과 B_IDLE을 확인한다.,sw/ctl/box.h:8,mail,0
+B_IDLE,B,대기 상태,최초 기동 직후 또는 명령 정상 종료 상태다.,sw/ctl/main.c:60,mail,1
+B_PLAYS,B,실행 중,"step, good, repeated, tokens를 함께 관찰한다.",sw/ctl/play.c:259,play,2
+B_LOADS,B,복사 중,DMA 진행 상태와 완료 오류를 확인한다.,sw/ctl/main.c:52,dma,3
+B_FAILED,B,실패 상태,"result, n_faults와 최신 fault를 확인하고 복구한다.",sw/ctl/main.c:60,fault,4
+CMD_NONE,CMD,대기,0은 요청이 없음을 뜻한다. cmd가 비어도 앞선 명령의 done을 확인한다.,sw/ctl/main.c:45,mail,0
+CMD_PLAY,CMD,모델 실행,"arg0 테이블 주소, arg1 창, arg2 스텝 수(0이면 stop까지), arg3 bit0 백그라운드 관리 여부.",sw/ctl/main.c:51,play,1
+CMD_LOAD,CMD,복사 목록,"arg0 목록 주소, arg1 창, arg2 항목 수. 각 항목은 16 B이며 같은 채널 순서가 유지된다.",sw/ctl/main.c:52,dma,2
+CMD_FLASH_UP,CMD,스택 기동,arg0은 로컬 스택 비트맵이다. 실제 스택 수로 마스킹되므로 빈 마스크가 되지 않도록 확인한다.,sw/ctl/main.c:53,flash,3
+CMD_WANT,CMD,재기록 요청,"arg0 채널, arg1 플레인 내 블록. 요청 접수와 물리적 재기록 완료를 구분한다.",sw/ctl/main.c:54,care,4
+CMD_RAW,CMD,레코드 직접 발행,"arg0 주소, arg1 창, arg2 개수. 실행 전 모든 대상 링크의 준비 상태를 확인한다.",sw/ctl/main.c:55,play,5
+CMD_RESET,CMD,CPU 재시작,SYS_RESTART에 1을 쓰고 기다린다. 일반 done 증가를 기다리지 말고 부팅과 초기화 완료를 다시 확인한다.,sw/ctl/main.c:56,boot,6
+E_NONE,E,성공,정상 반환 코드 0이다. 명령별 완료 기준과 상태를 함께 확인한다.,sw/ctl/main.c:59,mail,0
+E_TABLE,E,테이블 형식,magic·항목 수·shape와 마지막 레코드 표시를 대조한다.,sw/ctl/play.c:246,play,1
+E_PLACES,E,송신 공간,"where는 보낸 레코드 수, value는 TX_STATE다. 큐와 목적지의 공간을 확인한다.",sw/ctl/play.c:204,play,2
+E_STEP,E,스텝 시간 초과,where의 대기 단계와 value의 종료·quiet 카운터를 비교한다.,sw/ctl/play.c:213,play,3
+E_BAD_STEP,E,스텝 오류,where의 step_bad와 value의 이전 재시도 수를 보존하고 링크와 이벤트를 점검한다.,sw/ctl/play.c:279,play,4
+E_DMA,E,복사 실패,LOAD의 where와 value에서 채널과 페이지를 확인한다. 관리 작업은 태그·블록·진행 마스크도 쓴다.,sw/ctl/load.c:24,dma,5
+E_FLASH,E,플래시 또는 링크,"기동·준비 검사에서는 채널과 링크 상태를, 페이지 유실에서는 채널과 상태를 합친 where 값과 페이지 번호를 확인한다.",sw/ctl/flash.c:80,flash,6
+E_TRAP,E,예외,where에 저장한 PC와 value의 트랩 원인을 확인한다.,sw/ctl/main.c:25,fault,7
+E_WATCHDOG,E,워치독,PC와 barks를 수집하고 진행이 멈춘 구간과 인터럽트 처리를 확인한다.,sw/ctl/main.c:24,fault,8
+E_PKT,E,패킷 오류,value의 PKT_ERR 원본을 보존하고 응답 지연이나 잘못된 송신을 점검한다.,sw/ctl/irq.c:65,fault,9
+E_TILE,E,타일 오류,발신 노드와 이벤트 값 또는 오류 카운터를 확인한다.,sw/ctl/play.c:128,play,10
+E_CMD,E,명령 번호,알 수 없는 호스트 요청은 기본적으로 E_CMD를 돌려준다. 반드시 fault 레코드가 생기는 것은 아니다.,sw/ctl/main.c:42,mail,11
+E_TOKENS,E,토큰 수 불일치,where의 실제 개수와 value의 설정값을 대조한다.,sw/ctl/play.c:224,play,12

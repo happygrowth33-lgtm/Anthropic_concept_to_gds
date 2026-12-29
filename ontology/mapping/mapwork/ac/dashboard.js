@@ -84,6 +84,7 @@ function acDetails(r){
  }));
  let extra=k==='npu/R3'?modelChecks():k==='npu/R8'?note('32행·4채널 엔진 벤치의 192 GB/s를 입력했습니다. M4 전문가 24개, V4.1-Flash 96개이며 대체 블록이 있습니다. 이 결과는 체인 모델에만 적용합니다.'):'';
  return `<section class="ac-decision">
+ ${kbRefs(k)}
  <div class="line">${sdLink(k,'SDD 계층과 후속 업무 ↗')}${list(SD.steps.filter(t=>t.criterion_id===k).map(t=>sdLink(t.step_id,t.step_id+' '+t.stage)))}</div>
  ${r.origin?acMeta(r):`<div class="line">${ref} ${tag(r.trace,'사양과 기존 시험 ↗')}
  ${d==='UCIe'?file(G[r.clause].loc,'저장소 조항 ↗'):btn('연결 후보 ↗',`onclick="go('MAP','',{parent:'${r.trace}'})"`,'tag')}

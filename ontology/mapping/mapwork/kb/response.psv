@@ -1,0 +1,18 @@
+# HBF response examples, distinct from E_* and DMA completion causes
+Read|0|정상 데이터. beat별 상태도 확인한다.|need/read_status
+Read|1|용량 밖 주소 또는 사용 중지된 블록이다.|need/read_status
+Read|2|코어 다이 준비 여부와 EN, 부가 정보를 확인한다.|need/read_status
+Read|3|허용되지 않는 요청 필드다.|need/read_status
+Read|4|교정 불가. 마지막 단계에서는 정상 beat와 오류 beat를 구분한다. 정보 1은 읽기 한계 초과, 2는 그 외다.|need/read_status
+Read|5|다수의 비트를 교정했다. 데이터는 유효하다. 읽기 한계와 리프레시 필요 여부를 확인한다.|need/read_status
+Read|6|다음 단계로 다시 읽어야 한다.|need/read_status
+Read|7|소거된 페이지다. 유효 데이터로 사용하지 않는다.|need/read_status
+Read|9|정보 1은 심한 열 제한이다. 새 판독을 보류하고 온도를 확인한다.|need/read_status
+Read|10|작성 중인 페이지에서 아직 도착하지 않은 부분이다.|need/read_status
+Write|0|코어 다이에 기록을 마쳤다.|need/write_answer
+Write|1|용량 밖 주소 또는 대체 블록 고갈 후의 접근을 확인한다.|need/write_answer
+Write|2|이미 대기 중인 조각 또는 이미 기록된 페이지를 확인한다.|need/write_order
+Write|6|정보 1은 누락 페이지부터 순서대로 다시 전송한다. 정보 2는 직전 프로그램 실패로 페이지 0부터 재시작한다.|need/write_order
+Write|7|페이지의 프로그램 실패다. 페이지 0부터 다시 시작한다. 기존 데이터의 필요 여부를 먼저 확인한다.|need/program_fail
+Write|8|페이지 0에 정보 1이면 대체 블록이 고갈됐다. 해당 블록을 격리한다.|need/program_fail
+Write|9|정보 1은 심한 열 제한이다. 쓰기를 보류하고 온도를 확인한다.|need/write_answer

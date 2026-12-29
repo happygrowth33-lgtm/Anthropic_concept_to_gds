@@ -1,4 +1,4 @@
-"""Rebuild the V4 acceptance and V2 mapping overlays from the two V1 snapshots and the immutable crosswalk. Requires only Python 3.10+."""
+"""Rebuild the firmware, SDD, acceptance and mapping overlays from the two V1 snapshots and the immutable crosswalk. Requires only Python 3.10+."""
 from pathlib import Path
 import sys,sqlite3,collections,hashlib,csv,json,shutil,re
 here=Path(__file__).resolve().parent
@@ -134,6 +134,8 @@ from ac.evaluate import install
 install(con,p,src,save_csv)
 from sdd.build import install as install_sdd
 install_sdd(con,p,save_csv)
+from kb.build import install as install_kb
+(dest/'fw-interface.json').write_text(install_kb(con,p,save_csv))
 for expr,n in [('sdd_ard',7),('sdd_soc',22),('sdd_subsystem',49),('sdd_ip',200),
                ("sdd_path WHERE role='primary'",200),('sdd_step',44),('acceptance_criterion',200),('requirements',200),('qualification',110),('acceptance_item',578),('acceptance_source',336),
                ('candidate_review',2137),('acceptance_criterion WHERE approval IS NOT NULL',0),

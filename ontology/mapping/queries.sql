@@ -65,3 +65,37 @@ FROM sdd_pnr p JOIN sdd_ip i USING(ip_id) WHERE i.ip_id IN ('need/read_sizes','n
 -- 20. 모델을 별도 집계하고 각 상위 항목 안에서는 공통 IP 요구사항을 한 번만 센다.
 SELECT * FROM sdd_summary WHERE node_id IN ('ARD-DATA','SOC-READ','SOC-WRITE','SOC-ERASE');
 SELECT * FROM sdd_input;
+
+-- 20. SoC 현황. 모델 전용 항목을 빼고 미채택 항목은 포함한다.
+SELECT domain,total,implemented,implementation_pct,verified,verification_pct,
+       partial,absent,unconfirmed,blocked,gaps,deferred FROM soc_progress ORDER BY domain;
+SELECT domain,ip_id,title,decision_reason,proposed_owner,next_action FROM sdd_path
+ WHERE role='primary' AND verification_state='blocked' ORDER BY domain,ip_id;
+
+-- 21. 주소와 비트 필드 탐색. CPU 절대 주소, HBF 오프셋, 구조체 내부 위치를 구분한다.
+SELECT space,symbol,location,stride,access,reset_value,effect,caution,source,ip_id,verification_state
+ FROM fw_register_status WHERE symbol IN ('box.cmd','box.done','DMA_DONE','DMA_ERR_PAGE','DMA_ERR_CODE','BUCC','VOLT_OK');
+SELECT symbol,hi,lo,name,access,reset_value,meaning FROM fw_field
+ WHERE symbol IN ('DMA_DONE','BUCC') ORDER BY symbol,hi DESC;
+
+-- 22. HBF 응답과 FW 반환 코드에는 서로 다른 값 체계를 사용한다.
+SELECT * FROM fw_response WHERE status=7;
+SELECT symbol,value,title,detail,source,guide FROM fw_api_values WHERE symbol IN ('CMD_LOAD','E_FLASH','E_DMA');
+SELECT seq,title,instruction,source FROM fw_step WHERE guide='dma' ORDER BY seq;
+
+-- 23. FW 업무별 주관 경로, 관련 시험, 미해결 항목과 다음 조치
+SELECT guide,ard_id,soc_id,subsystem_id,ip_id,implementation_state,verification_state,next_action
+ FROM fw_trace WHERE guide IN ('read','write','erase','dma') ORDER BY guide,ip_id;
+SELECT e.guide,t.target,t.id,t.seed,t.passed,t.observation FROM fw_evidence e
+ JOIN fw_test t ON e.test=t.id WHERE e.guide='dma';
+SELECT g.id,g.title FROM fw_guide g WHERE NOT EXISTS
+ (SELECT 1 FROM fw_evidence e WHERE e.guide=g.id);
+
+-- 24. 설계와 펌웨어 식별 및 패키지 시험 형상별 기록
+SELECT * FROM fw_build;
+SELECT suite,model,seed,compute_phy,stacks,channels_per_stack,passed,values_checked,source
+ FROM soc_package_run ORDER BY suite,model,seed;
+
+-- 25. 단일 검색. 각 target은 index.html의 # 뒤에 사용한다.
+SELECT kind,target,label FROM soc_knowledge
+ WHERE label LIKE '%DMA_ERR_PAGE%' OR body LIKE '%DMA_ERR_PAGE%';

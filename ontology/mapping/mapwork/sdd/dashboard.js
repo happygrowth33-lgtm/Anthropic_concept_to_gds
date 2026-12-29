@@ -83,6 +83,7 @@ function sdReview(id,t,path){
     <div class="line">IP ${mono(id)} ${badges('blue',acImpl[r.impl])} ${acStatus(r.verdict)}
     ${r.origin?badges('muted',AC.extra.origin[r.origin]):''}${badges('muted','승인 미연동')}</div>
     ${SD.links[id].length>1?`<div class="line sp">할당 경로 ${list(SD.links[id].map((k,i)=>btn((i?'공유 · ':'주관 · ')+e(SD.sub[k].title),`data-via="${k}" aria-pressed="${k===path[2]}"`,'tag')))}</div>`:''}</div>
+   ${kbRefs(id)}
    ${sdHierarchy(path,r)}
    ${sdReference(path,r)}
    <section class="sd-plan"><h3>후속 업무 제안 · ${e(w.activity)}</h3>

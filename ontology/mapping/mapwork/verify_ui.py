@@ -12,6 +12,7 @@ with sync_playwright() as a:
  print(p.locator('body').inner_text()[:265],flush=True)
  p.screenshot(path='/tmp/map-view.png')
  p.set_default_timeout(4500)
+ p.evaluate("go('AC')")
  assert p.locator('.ac-row').count()==200
  assert p.locator('.ac-card strong').all_text_contents()==['60.0%','16.0%','50.0%','0.0%','52.9%','47.1%','56.8%','56.8%','10.7%','10.7%','13.2%','13.2%']
  assert p.evaluate("AC.rows.every(r=>!acDetails(r).includes('undefined'))")

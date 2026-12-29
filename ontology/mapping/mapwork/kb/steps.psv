@@ -1,0 +1,34 @@
+# topic | checkpoint | decision | source
+boot|모드 선택|SYS_CONF의 [19:16]을 확인한다. 0은 호스트 적재 대기, 1은 RAM 상주, 2는 HBM 창, 3은 레지스터 버스 슬롯 15다. 해당 경로가 실제 연결된 형상인지 먼저 확인한다.|sw/ctl/rom.c:71
+boot|이미지 확인|ROM은 헤더와 길이·검사값을 확인한다. 실패하면 UART 진단을 수집하고 로더 대기로 복귀한다. 검사값은 펌웨어 서명 검증을 대신하지 않는다.|sw/ctl/rom.c:86
+boot|초기화 확인|RAM 범위 0x10000000부터 마지막 1 KiB는 메일박스용으로 예약한다. 최초 실행은 구조체를 지우며 AUTO 표시가 있으면 명령과 인자를 복원한다. magic과 state를 확인한다.|sw/ctl/main.c:68
+mail|제출|베이스 0x1001FC00에서 BOX_MAGIC 0x31584F42와 상태를 확인하고 done을 기록한다. 진행 중인 명령과 겹치지 않게 arg[0..3]을 먼저 쓰고 cmd를 마지막에 쓴다.|sw/ctl/box.h:2
+mail|접수|FW는 인자를 복사한 후 cmd를 0으로 바꾼다. 이때 기존 명령은 아직 실행 중일 수 있다. 수면 중에는 소프트웨어 인터럽트 또는 정기 타이머로 깨운다.|sw/ctl/main.c:45
+mail|완료|done이 제출 전과 달라진 뒤 result와 state를 읽는다. 실패 시 n_faults와 fault 링을 함께 수집한다. CMD_RESET은 일반 완료 경로를 통과하지 않는다.|sw/ctl/main.c:59
+flash|리셋 순서|CMD_FLASH_UP의 arg0은 이 CPU의 스택 비트맵이다. 존재하는 스택만 선택된다. PIN_OUT(s)에 칩 ID를 유지하며 4, 2 µs 대기, 5, 5 µs 대기를 적용한다.|sw/ctl/flash.c:37
+flash|상시 전원|전원 조건을 충족한 뒤 첫 채널 16×s로 AON 0x240에 1을 전달한다. LINK_STATUS의 bit5가 0인지 쓰기 전후 각각 확인한다. FW 대기 한도는 각 10 ms, 시간 초과 반환값은 8이다.|sw/ctl/flash.c:21
+flash|채널 확인|PIN_OUT 하위 제어값을 7로 올리고 PIN_IN bit0을 최대 300 ms, 각 채널 LINK_STATUS[18:16]이 1이 되기를 최대 100 ms 기다린다. READY만으로 모든 채널의 정상 상태를 가정하지 않는다.|sw/ctl/flash.c:51
+flash|활성화|채널 MMIO의 BLKCFG bit0을 세운다. BUCC의 [23:16]을 4로, bit0을 1로 설정한다. 다른 설정은 기존 값을 읽어 보존한다. 접근 상태와 E_FLASH를 확인한다.|sw/ctl/flash.c:55
+flash|다음 발행 전|flash_ready는 대상 링크를 다시 읽는다. retrain은 최대 1 ms 기다리고 bit17이 켜지면 즉시 E_FLASH로 반환한다. 양단 재기동 전에 진행 중 요청과 상태를 보존한다.|sw/ctl/flash.c:70
+dma|입력 목록|CMD_LOAD의 arg0은 HBM 창 내 목록 주소, arg1은 창 선택값, arg2는 건수다. 항목당 16 B이며 채널·방향, 페이지·레인, 256 B 워드 번호, 페이지 수 순이다.|sw/ctl/load.c:1
+dma|발행|LO와 HI, IRQ를 설정하고 링크를 점검한다. 인터럽트를 잠시 막은 상태에서 GO를 읽어 가능한 채널에만 PAGE, WORD, TAG, GO 순서로 쓴다. dma_give 반환값은 제출하지 못한 채널 비트다.|sw/ctl/dma.c:10
+dma|IRQ 처리|DONE을 한 번 읽어 저장한다. ERR_PAGE bit31이 1이면 페이지를 보관하고 ERR_CODE를 한 번 읽어 제거한다. 큐가 빌 때까지 반복한다. 디버거의 반복 읽기도 큐를 소비한다.|sw/ctl/irq.c:39
+dma|완료 귀속|완료 bit31과 오류 하위 4비트를 확인한다. 오류가 있으면 LOST를 확인하고 해당 비트만 지운다. 태그 bit7이 1이면 LOAD, 아니면 백그라운드 관리로 보낸다.|sw/ctl/irq.c:45
+read|전송 조건|페이지 내 64 B 정렬, 1~64 beat를 확인한다. 4 KiB 경계 초과 시 0x3을 기대한다. 상태를 확인한 뒤에만 데이터를 사용한다.|rtl/hbf/hbf_rd_port.sv:162
+read|재시도|0x6은 호스트 재시도 지시를 포함한다. 자동 모드에서는 베이스 다이가 재시도한다. 최종 0x4는 정정 불가이며 0x7은 소거된 페이지다. 쓰기 상태와 구분한다.|docs/design/hbf_read.md:38
+read|페이지 이동|레벨 재시도와 블록 이동이 겹치면 own.2의 영향을 받을 수 있다. 펌웨어는 이동 중 첫 의심을 doubts에 세고 다음 스텝을 재확인한다. RTL 해결 여부는 nand/N30에서 별도로 본다.|sw/ctl/flash.c:103
+write|기록 순서|LOAD 목록 첫 워드의 bit24를 1로 선택한다. 같은 채널은 목록 순서대로 진행하며 완성된 페이지를 블록 순서에 맞게 발행한다.|sw/ctl/load.c:2
+write|재시도 한계|실패 상태의 LOAD는 링크가 준비됐을 때 최초 시도 포함 최대 3회 진행한다. 시도당 FW 제한은 1,500,000,000사이클이다. 시간 초과만으로 자동 재시도되지는 않는다.|sw/ctl/load.c:20
+write|실패 진단|프로그램 실패 0x7과 후속 페이지 상태를 수집한다. 페이지 0부터의 재기록과 대체 블록 소진을 구분한다. WLAST 불일치와 응답 횟수의 검증 공백은 W01·W13에서 본다.|rtl/hbf/hbf_wr_pln.sv:424
+erase|자동 소거|블록의 페이지 0을 다시 쓰는 경로에서 블록 소거가 발행된다. 소거 실패와 프로그램 실패를 구별한다. E01과 W06은 같은 시험 조건이다.|rtl/hbf/hbf_wr_ld.sv:155
+erase|관리 명령|Secure Erase는 별도 ADMIN 경로다. CMD_* 메일박스에는 독립 소거 명령이 없다. A01~A06에서 범위와 거절·완료 상태를 확인한다. 실제 데이터 삭제는 실행하지 않는다.|sw/ctl/box.h:9
+erase|실물 검증|실제 매체의 프로그램·소거 시간과 전원 차단 내성을 확인해야 한다. DMA_T_ERASE는 스케줄러의 예약값이며 셀의 실측 tERS가 아니다.|rtl/soc/dma_regs.sv:220
+play|형상 확인|128 B 테이블 헤더의 magic 0x314C4254, 항목 수, shape를 대조한다. 이후 준비 상태를 확인한 다음 setup과 실행 레코드를 보낸다.|sw/ctl/play.c:245
+play|이벤트 회수|TX와 수신 공간을 확인한다. irq_event는 한 번에 최대 8개를 처리한다. RX 데이터를 읽은 뒤 RX_COUNT에 0을 써서 이벤트를 반환한다.|sw/ctl/irq.c:56
+play|재실행|step_bad가 설정되면 반복 횟수와 원인을 기록한다. 연속 네 번째 불량 스텝에서 E_BAD_STEP으로 종료한다. 성공한 스텝만 good과 토큰 확정에 반영된다.|sw/ctl/play.c:278
+care|리프레시|flash_poll은 레인별 유실·리프레시 수와 마지막 페이지를 모은다. 필요한 정보를 모두 읽은 뒤 카운터에 0을 쓴다.|sw/ctl/flash.c:116
+care|과열|높은 온도 또는 CATTRIP을 받으면 복사 비중과 해당 스택의 창을 0으로 낮춘다. PIN_IN의 사건을 기록한 뒤 해제한다.|sw/ctl/irq.c:23
+care|READY 하강|drops와 E_FLASH를 기록하고 현재 스텝을 무효로 표시한다. 해당 시점 이후 데이터를 신뢰하지 말고 링크와 전원 상태를 점검한다.|sw/ctl/irq.c:18
+fault|원인 보존|n_faults가 0보다 크면 가장 최근 레코드는 fault[(n_faults−1) & 15]다. what, where, value, step 순으로 보존한다. 총 16개이며 순환한다.|sw/ctl/main.c:6
+fault|트랩 구분|E_TRAP은 PC와 cause를 확인한다. 워치독 NMI는 barks와 WD_STATE를 확인한다. DMA 응답 경로가 멈추면 복구 중 같은 버스 재접근을 피한다.|sw/ctl/main.c:19
+fault|복귀|main(1)은 인터럽트 설정과 관리 중단을 거쳐 B_FAILED를 기록한다. 실행 중이던 명령이면 result와 done을 갱신한다. 재요청 전 링크와 메모리 상태를 점검한다.|sw/ctl/main.c:92

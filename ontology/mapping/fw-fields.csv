@@ -1,0 +1,276 @@
+﻿symbol,name,hi,lo,access,reset_value,meaning,spec_line
+SOFT_IRQ,software,0,0,RW,0x0,,
+TIMECMP_LO,compare_lo,31,0,RW,0xffffffff,,
+TIMECMP_HI,compare_hi,31,0,RW,0xffffffff,,
+TIME_LO,time_lo,31,0,RW,0x0,,
+TIME_HI,time_hi,31,0,RW,0x0,,
+SYS_ID,revision,7,0,RO,0x1,,
+SYS_CONF,PKT,0,0,RO,,,
+SYS_CONF,NSTK,7,4,RO,,,
+SYS_CONF,RAM_LG,12,8,RO,,,
+SYS_CONF,strap,31,16,RO,,,
+SYS_SCRATCH,scratch,31,0,RW,0x0,,
+SYS_RESTART,restart,8,8,W1C,0x0,,
+SYS_RESTART,debug_reset,9,9,W1C,0x0,,
+WD_LIMIT,cycles,31,0,RW,,,
+WD_FEED,count,31,0,RW,0x0,,
+WD_STATE,bark,0,0,W1C,0x0,,
+WD_STATE,hang,1,1,W1C,0x0,,
+SYS_IRQ,fast,14,0,RO,,,
+SYS_IRQ,uart,16,16,RO,,,
+SYS_IRQ,timer,17,17,RO,,,
+SYS_IRQ,soft,18,18,RO,,,
+PIN_OUT,resetSB_n,0,0,RW,0x0,,
+PIN_OUT,resetBD_n,1,1,RW,0x0,,
+PIN_OUT,refclk_en,2,2,RW,0x0,,
+PIN_OUT,strap,7,4,RW,0x0,,
+PIN_OUT,chipid,10,8,RW,0x0,,
+PIN_IN,READY,0,0,RO,,,
+PIN_IN,CATTRIP,1,1,RO,,,
+PIN_IN,temperature,3,2,RO,,,
+PIN_IN,trip_seen,16,16,W1C,,,
+PIN_IN,ready_drop,17,17,W1C,,,
+PIN_IN,temp_seen,19,18,bit18로 갱신,,,
+PIN_HEAT,threshold,1,0,RW,0x0,,
+PIN_HEAT,trip,2,2,RW,0x0,,
+PIN_HEAT,drop,3,3,RW,0x0,,
+UART_DATA,valid,31,31,RO,,,
+UART_DATA,data,7,0,RW · FIFO,,,
+UART_STATE,rx,0,0,RO,,,
+UART_STATE,tx_space,1,1,RO,,,
+UART_STATE,tx_idle,2,2,RO,,,
+UART_STATE,errors,10,8,W1C,,,
+UART_DIV,divider,15,0,RW,,,
+UART_IRQ,receive,0,0,RW,0x0,,
+UART_IRQ,transmit,1,1,RW,0x0,,
+TX,payload,31,0,RW,,,
+TX_EXTRA,extra,31,0,RW,,,
+TX_XM,far,31,31,RW,,,
+TX_XM,columns,9,0,RW,,,
+TX_YM,rows,16,0,RW,,,
+TX_STATE,pending,8,8,RO,,,
+TX_STATE,hw_room,4,4,RO,,,
+TX_STATE,queue_ok,2,0,RO,,,
+RX,payload,31,0,RO,,,
+RX_EXTRA,extra,31,0,RO,,,
+RX_HEAD,kind,31,28,RO,,,
+RX_HEAD,address,24,0,RO,,,
+PKT_WINDOW,window,7,0,RW,,,
+WIN_AHEAD,ahead,2,0,RW,,,
+WIN_SYNC,wait,0,0,CMD,,,
+WIN_SYNC,forget,1,1,CMD,,,
+WIN_SYNC,give_up,2,2,CMD,,,
+TX_TAKE,offset,30,0,CMD,,,
+PKT_WATCH,counter,5,0,RW,,,
+PKT_WATCH,target,21,6,RW,,,
+PKT_WATCH,enable,31,31,RW,,,
+PKT_ERR,errors,6,0,W1C,0x0,,
+PKT_ROOMQ,selector,1,0,RW,,,
+PLACES,q0,4,0,RO,,,
+PLACES,q1,12,8,RO,,,
+PLACES,q2,20,16,RO,,,
+COUNTER,count,15,0,RW,0x0,,
+DMA_ID,revision,7,0,RO,0x1,,
+DMA_SIZE,NC,7,0,RO,,,
+DMA_SIZE,DQ,15,8,RO,,,
+DMA_IRQ,done,0,0,RW,0x0,,
+DMA_IRQ,error,1,1,RW,0x0,,
+DMA_IRQ,lost,2,2,RW,0x0,,
+DMA_IRQ,windows,4,3,RW,0x0,,
+DMA_STATE,done,0,0,RO,0x0,,
+DMA_STATE,error,1,1,RO,0x0,,
+DMA_STATE,lost,2,2,RO,0x0,,
+DMA_STATE,shut0,3,3,W1C,0x0,,
+DMA_STATE,shut1,4,4,W1C,0x0,,
+DMA_SHARE,share,7,0,RW,0x0,,
+DMA_PAGE,page,21,0,RW,,,
+DMA_PAGE,lane,23,22,RW,,,
+DMA_PAGE,write,24,24,RW,,,
+DMA_PAGE,list,25,25,RW,,,
+DMA_PAGE,window,26,26,RW,,,
+DMA_WORD,word,24,0,RW,,,
+DMA_TAG,count,15,0,RW,,,
+DMA_TAG,tag,23,16,RW,,,
+DMA_GO,channels,31,0,RW,,,
+DMA_REFUSED,channels,31,0,W1C,0x0,,
+DMA_BUSY,channels,31,0,RO,0x0,,
+DMA_DONE,valid,31,31,RO · POP,0x0,,
+DMA_DONE,channel,20,16,RO · POP,0x0,,
+DMA_DONE,tag,15,8,RO · POP,0x0,,
+DMA_DONE,error,3,0,RO · POP,0x0,,
+DMA_ERR_PAGE,valid,31,31,RO,0x0,,
+DMA_ERR_PAGE,lane,23,22,RO,0x0,,
+DMA_ERR_PAGE,page,21,0,RO,0x0,,
+DMA_ERR_CODE,channel,20,16,RO · POP,0x0,,
+DMA_ERR_CODE,code,3,0,RO · POP,0x0,,
+DMA_LOST,channels,31,0,W1C,0x0,,
+DMA_WINDOW,cycles,31,0,RW,0x0,,
+DMA_T_PROG,reserve,15,0,RW,0x4f2,,
+DMA_T_ERASE,reserve,15,0,RW,0xb71b,,
+DMA_T_READ,reserve,15,0,RW,0x0,,
+DMA_OPEN,open,7,0,RW,0x40,,
+DMA_LO,low,24,0,RW,0x0,,
+DMA_HI,high,24,0,RW,0x0,,
+DMA_ERASES,erases,7,0,RW,0x10,,
+LINK_CTL,run_adapter,0,0,RW,,,
+LINK_CTL,run_link,1,1,RW,,,
+LINK_CTL,adapter_on,2,2,RO,,,
+LINK_CTL,irq_on,8,8,RW,,,
+LINK_STATUS,cause,2,0,RO,,,
+LINK_STATUS,num_mode,3,3,RO,,,
+LINK_STATUS,irq,4,4,RO,,,
+LINK_STATUS,busy,5,5,RO,,,
+LINK_STATUS,status,10,8,RO,,,
+LINK_STATUS,ready,16,16,RO,,,
+LINK_STATUS,down,17,17,RO,,,
+LINK_STATUS,error,18,18,RO,,,
+LINK_DATA,low,31,0,RW,,,
+LINK_HIGH,high,31,0,RW,,,
+LINK_START,write,31,31,WO,,,
+LINK_START,mmio,30,30,WO,,,
+LINK_START,wide,29,29,WO,,,
+LINK_START,offset,19,0,WO,,,
+LINK_EVENT,lost,15,0,RW/CLEAR,0x0,,
+LINK_EVENT,refresh,31,16,RW/CLEAR,0x0,,
+LINK_LAST,status,31,28,RO,,,
+LINK_LAST,page,21,0,RO,,,
+LINK_REFRESH,status,31,28,RO,,,
+LINK_REFRESH,page,21,0,RO,,,
+AON_ID,device,31,16,RO,,,
+AON_ID,vendor,15,0,RO,,,
+AON_MADDR,base,31,12,RW,0x0,,
+VOLT_OK,volt_ok,0,0,RW,0x0,,
+AON_DIE,ready,0,0,RO,,,
+AON_DIE,cattrip,1,1,RO,,,
+AON_DIE,temperature,3,2,RO,,,
+AON_DIE,volt_ok,4,4,RO,,,
+AON_DIE,reset,5,5,RO,,,
+AON_DIE,late,6,6,RO,,,
+AON_DIE,strap,11,8,RO,,,
+AON_DIE,chipid,14,12,RO,,,
+AON_DIE,channels,20,16,RO,,,
+AON_CAUSE,cause,2,0,RO,,,
+BUCCAP,NCDU,43,40,RO,0x2,"core dies per channel, power of 2: 4",2933
+BUCCAP,NCBB,39,36,RO,0x1,2 page buffers per bank,2948
+BUCCAP,MOCS,35,32,RO,0x7,"256 commands under way: the link hands on 64 reads of each port at a time, the others wait; writes: see MAXDLU",2954
+BUCCAP,TO,31,24,RO,0x1,longest wait for RDY in 500 ms; a stop ends a running Secure Erase early,2968
+BUCCAP,SSG,23,16,RO,0x7,"speed grades 1, 2 and 3",2976
+BUCCAP,BCS,9,8,RO,0x3,bursts for reads and writes,2984
+BUCCAP,WLS,7,6,RO,0x3,wear levelling by the base die or by the host,2998
+BUCCAP,SECS,5,5,RO,0x0,no security functions,3006
+BUCCAP,SMEMS,4,4,RO,0x0,no scratchpad,3010
+BUCCAP,VER,3,0,RO,0x1,version of this structure,3014
+VS,MJR,31,16,RO,0x0,version 0.7,3020
+VS,MNR,15,0,RO,0x7,,3025
+BUCC,MOCS,27,24,RW,0x7,"commands under way; kept for the host, sets no limit here",3038
+BUCC,SSG,23,16,RW,0x4,speed grade: turns times into cycles of the channel clock,3055
+BUCC,WLS,7,6,RW,0x1,"01 wear levelling by the base die, 10 by the host",3067
+BUCC,EN,0,0,RW,0x0,"1: flash commands are taken. 1 -> 0: orderly stop, the tables are saved. What a stop has saved serves for one start: before the power goes again, write 1 and then 0, also if nothing was read or written (STAT.SAFE)",3074
+BUCSTS,SHST,3,2,RO,0x0,"stop: 0 none, 1 under way, 2 done",3082
+BUCSTS,BUCFS,1,1,RO,,the core dies do not answer,3088
+BUCSTS,RDY,0,0,RO,,"core dies and tables are ready, no stop, no severe throttling",3094
+BUCR,BUCRC,31,8,WO,0x0,0x484246 starts the reset,3111
+BUCR,UCRST,1,0,RW,0x0,"00 PHY and adapter, 01 and AXI over UCIe, 10 channel",3117
+TMON,LTMS,1,1,RO,0x0,light throttling now; writes have no effect,3130
+TMON,CES,0,0,W0C,,CATTRIP was high since power-up; write 0 to clear,3133
+SMEMSA,SMEMSA,63,6,RO,0x0,no scratchpad,3145
+SMEMSZ,SMEMSZA,127,0,RO,0x0,no scratchpad,3154
+FIOSA,FIOSA,63,12,RO,0x0,flash starts at address 0,3178
+FIOSZ,FIOSZA4,127,96,RO,,quarter of the channel in 4 KiB; every port reaches the whole channel,3189
+FIOSZ,FIOSZA3,95,64,RO,,,3192
+FIOSZ,FIOSZA2,63,32,RO,,,3195
+FIOSZ,FIOSZA1,31,0,RO,,,3198
+SMSZ,SIZE,63,32,RO,0x80,bytes of the smart log,3206
+SMSZ,REV,15,0,RO,0x1,its format,3209
+VSTSZ,SIZE,63,40,RO,0x40,bytes of a telemetry snapshot,3220
+VSTSZ,COUNT,39,32,RO,0x10,snapshots kept,3222
+VSTSZ,VALUE,31,18,RW,0x1,"time between two snapshots, 0: none",3224
+VSTSZ,UNIT,17,16,RW,0x1,"0 seconds, 1 minutes, 2 hours",3225
+VSTSZ,REV,15,0,RO,0x1,format,3233
+ESZ,UCIE_SIZE,63,48,RO,0x10,bytes of an entry of the UCIe error log,3241
+ESZ,HBF_SIZE,47,32,RO,0x10,bytes of an entry of the HBF error log,3243
+ESZ,UCIE_REV,31,16,RO,0x1,,3246
+ESZ,HBF_REV,15,0,RO,0x1,,3248
+ENC,UCIE,31,16,RO,0x20,entries of the UCIe error log,3257
+ENC,HBF,15,0,RO,0x40,entries of the HBF error log,3259
+TMR0,VALUE,31,8,RW,0x3e8,"time limit for the 64 parts of a 4 KiB write, 0: none. Counted in steps of 1,024 cycles, rounded up; at most 2^32 - 1 of them, 73 minutes at 1 GHz",3267
+TMR0,UNIT,7,0,RW,0x1,"0 ns, 1 us, 2 ms, 3 s, 4 min, 5 h",3272
+TMR1,VALUE,31,8,RW,0x0,"regular reads may wait so long for each other; at most 65,535 cycles",3267
+TMR1,UNIT,7,0,RW,0x0,as TMR0,3272
+TMRX,RSVD,447,0,RO,0x0,timers 2 to 15 are not used,3267
+LOCKOUT,LOCK,0,0,W1S,,write 1: the direct access port is dead until power goes (l. 3766),3290
+MAXPEC,PEC,31,0,RO,,rated erase cycles of a block (l. 4621),3295
+AVGPEC,PEC,31,0,RO,,average erase cycles of all blocks in use,3304
+REDCAP,REDUCED,0,0,RO,,"blocks have been retired: read the bitmap (ADMIN 0x0A). It is kept in the flash; if the stack may be without power for so long that the flash forgets (STAT.START = 5), keep a list of your own",3310
+TTTEMP,SEV_EN,23,23,RW,0x1,severe throttling on,3320
+TTTEMP,STT,22,16,RW,0x50,60 C + n/2: 100 C,3322
+TTTEMP,LIGHT_EN,15,15,RW,0x1,light throttling on,3329
+TTTEMP,LTT,14,8,RW,0x30,84 C,3331
+TTTEMP,RTT,6,0,RW,0x28,80 C,3334
+VID,MARK,31,16,RO,0x4246,these registers are there,
+VID,REV,15,0,RO,0x1,their version,
+GEO_R1,DIES,31,0,RO,,core dies (address calculation of 5.7),2557
+GEO_R2,BANKS,31,0,RO,,banks (planes) of a die,2558
+GEO_R3,PAGES,31,0,RO,,pages of a block,2559
+GEO_R4,PIECES,31,0,RO,0x40,64-byte pieces of a page,2560
+GEO_R5,STRIPE,31,0,RO,,pages from one page of a block to the next,2561
+MAXDLU,UNITS,31,0,RO,0x40,"4 KiB writes that may be under way in the channel, with 992 write commands at most: 15 pages if they are sent as single 64-byte writes. One more gets 0x4",5158
+ZONES,COUNT,31,0,RO,,zones of the channel,4963
+ZONESZ,PAGES,31,0,RO,,4 KiB pages of a zone,4964
+ADMID,ID,13,0,RO,,"keep this AXI ID for ADMIN commands: one with another ID may wait until the flash commands of its port are answered, also if none of them has its ID",1461
+RDCFG,CECC_THR,10,8,RW,0x5,so many corrected bits in 64 bytes: advise a refresh; 7: never,
+RDCFG,MAX_LVL,6,4,RW,0x3,last read-retry stage,
+RDCFG,RETRY_HOST,0,0,RW,0x0,"1: the host repeats a failed read (0x6), 0: the base die. In both cases: if one beat of a page says 0x4, throw the whole page away",
+BLKCFG,LOST_LIMIT,5,4,RW,0x2,a block with so many lost pages gets another physical block when page 0 is written next; 0: never,
+BLKCFG,KEEP,0,0,RW,0x0,"1: a block can be read while the same contents are written again (refresh): they go to another physical block, also with BUCC.WLS = 10. The rewrite has to go on to the last page, or be ended with CTRL.RELEASE. With new contents take care: when it starts again at page 0, all pages behind show the contents from before the rewrite once more, also those that were answered as written. Read first what is still needed",
+RDLIM,READS,19,0,RW,0x7a120,more reads of a block than this: refresh it,
+WRCFG,MAX_ERASE,23,16,RW,0x10,planes that may erase at a time,
+WRCFG,MAX_PROG,15,8,RW,0x80,planes that may program at a time,
+WRCFG,MAX_UNITS,7,0,RW,0x40,"4 KiB writes that may be under way, 1 to 64",
+THCFG,PROP,23,16,RW,0xad,"proportional part: share per 0.5 C, 1/1024",
+THCFG,STEP,15,8,RW,0x80,"integral part: share per 0.5 C and period, 1/65536",
+THCFG,SHUT,7,0,RW,0xd2,"shutdown at this temperature, 0.5 C from 0 C; 0: never",
+THPER,PERIOD,23,0,RW,0x186a0,cycles between two steps of the temperature control. A step takes 40: with less than that one follows right behind the other,
+THGAP,MAX,31,16,RW,0x800,"largest gap between two senses in light throttling, cycles",
+THGAP,MIN,15,0,RW,0x15,gap at full rate,
+STAT,DEAD_LOG,19,19,RO,,the log did not answer,
+STAT,DEAD_BLK,18,18,RO,,the block management did not answer,
+STAT,DEAD_AON,17,17,RO,,the always-on registers did not answer,
+STAT,RESET,16,16,RO,,a reset has been asked for with BUCR,
+STAT,SAFE,13,13,RO,,the contents would survive a loss of power now: a stop has saved the tables,
+STAT,START,12,10,RO,,"last start: 0 not finished, 1 new device, 2 tables loaded, data lost, 3 tables loaded, data kept, 4 without loss of power, 5 no copy could be read, tables made new: bad and retired blocks and wear counts are forgotten, too, the host has to use its own list",
+STAT,SHST,9,8,RO,,as BUCSTS,
+STAT,RDWAIT,7,7,RO,,new values of RDCFG or TMR1 wait until no flash command is under way,
+STAT,STOP,6,6,RO,,a stop is wanted,
+STAT,SHUTDOWN,5,5,RO,,"too hot, link goes down",
+STAT,SEVERE,4,4,RO,,severe throttling,
+STAT,LIGHT,3,3,RO,,light throttling,
+STAT,FATAL,2,2,RO,,as BUCSTS.BUCFS,
+STAT,EN,1,1,RO,,as BUCC.EN,
+STAT,RUN,0,0,RO,,core dies and tables are ready,
+TEMP,SHARE,31,16,RO,,"share of the full rate that is allowed, 65535: all",
+TEMP,TJ,7,0,RO,,"0.5 C from 0 C: lowest flash die, 2 to 3 mm behind the edge at the compute die",
+COPY,NUMBER,31,0,RO,,newest saved copy of the tables,
+JOB,ERASE,31,31,RO,,"a Secure Erase runs. With CT 00 or 01 it takes the whole channel, whichever port asked",
+JOB,REMAP,30,30,RO,,"a zone remapping runs; flash reads wait until it is over, also those of other zones",
+JOB,SE,29,28,RO,,"last Secure Erase since power-up (its answer 0x0 only says that it has begun): 0 there was none, 1 runs, 2 all blocks erased, 3 not all of them: a block failed, or a stop or reset came in between",
+JOB,CJ,27,26,RO,0x0,"last job started with CTRL: 0 none, 1 runs, 2 done, 3 failed, or refused: another job runs, or CLEAR and RELEASE in one write",
+JOB,LEFT,15,0,RO,,blocks still to erase,
+PECNOW,PEC,15,0,RO,,most erase cycles any block has had,3295
+BLOCKS,BAD,31,16,RO,,physical blocks out of use,
+BLOCKS,RETIRED,15,0,RO,,blocks of the host without a physical one,
+SPARE,MIN,2,0,RO,,"spare blocks of the plane that has the fewest, 7: or more",
+ISTAT,CAUSE,14,0,W1C,,see the causes of the interrupt,
+IMASK,CAUSE,14,0,RW,0x0,1: this cause raises the interrupt,
+LOGKIND,KIND,10,0,RW,0x6ee,which events go into the HBF error log,
+CTRL,RELEASE,3,3,WO,0x0,"write 1: end unfinished rewrites (KEEP) in the zones of JOBZ, free the old blocks. Not together with CLEAR",
+CTRL,CLEAR,2,2,WO,0x0,write 1: forget the lost pages of the zones of JOBZ. Not together with RELEASE; JOB.CJ tells how it went,
+CTRL,FORGET,1,1,WO,0x0,write 1: clear the refresh map,
+CTRL,SNAP,0,0,WO,0x0,write 1: take a telemetry snapshot,
+NERR,NUMBER,31,0,RO,,"newest entry of the HBF error log, 0: none. An entry for a page that was read names no physical block: its field is 0, which is also the number of a real one",
+NLINK,NUMBER,31,0,RO,,newest entry of the UCIe error log,
+NSNAP,NUMBER,31,0,RO,,newest telemetry snapshot,
+NLOST,NUMBER,31,0,RO,,events that could not be written down,
+JOBZ,ZONES,31,0,RW,0x0,"zones for the jobs of CTRL, one bit each",
+TIME,US,31,0,RO,,"microseconds since power-up, low half",
+SCRATCH,DATA,31,0,RW,0x0,"for the host, no effect",

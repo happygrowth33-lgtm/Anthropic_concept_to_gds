@@ -1,0 +1,95 @@
+# name | space | access | reset (dash means unconfirmed or dynamic) | RTL decoder | read/write implications | fields (bit positions) | IP
+SOFT_IRQ|TIMER|RW|0|C325|호스트가 깨울 때 1, 처리기는 0으로 해제한다.|0 software|npu/R16
+TIMECMP_LO|TIMER|RW|0xFFFFFFFF|C326|상위 워드를 모두 1로 둔 뒤 하위 비교값을 쓴다.|31:0 compare_lo|npu/R16
+TIMECMP_HI|TIMER|RW|0xFFFFFFFF|C327|마지막에 상위 비교값을 확정한다. FW 타이머 주기는 500,000사이클이다.|31:0 compare_hi|npu/R16
+TIME_LO|TIMER|RW|0|C328|64비트 시간의 하위 값이다. 읽기 중 자리올림을 고려한다.|31:0 time_lo|npu/R16
+TIME_HI|TIMER|RW|0|C329|상위·하위·상위 순으로 읽어 상위가 바뀌면 재시도한다.|31:0 time_hi|npu/R16
+SYS_ID|SYS|RO|0x43544C01|C396|컨트롤러 식별값 CTL과 버전을 확인한다.|7:0 revision|npu/R16
+SYS_CONF|SYS|RO|-|C397|PKT 지원 여부와 이 CPU에 연결된 스택 수를 읽는다.|0 PKT,7:4 NSTK,12:8 RAM_LG,31:16 strap|npu/R16
+SYS_SCRATCH|SYS|RW|0|C398|ROM 기동 모드에 따라 호스트와 핸드셰이크용으로 쓴다.|31:0 scratch|npu/R16
+SYS_RESTART|SYS|RW/W1C|0|C366|정확히 1을 쓰면 재시작한다. 원인 비트는 1을 써서 지운다.|8 restart,9 debug_reset|npu/R16
+WD_LIMIT|SYS|RW|WD_START|C374|감시 주기를 사이클로 설정한다. 0은 감시를 끈다.|31:0 cycles|npu/R16
+WD_FEED|SYS|RW|0|C347|읽으면 현재 카운터가 나온다. 0x600D를 써야 갱신된다.|31:0 count|npu/R16
+WD_STATE|SYS|W1C|0|C372|첫 만료는 NMI, 다음 만료는 외부 정지 요청이다. 지우기 전 값을 보존한다.|0 bark,1 hang|npu/R16
+SYS_IRQ|SYS|RO|-|C403|고속 인터럽트와 UART·타이머·소프트웨어 인터럽트 상태를 조회한다.|14:0 fast,16 uart,17 timer,18 soft|npu/R16
+PIN_OUT|SYS|RW|0|C379|스택 s별 제어. 스트랩과 ID를 보존하고 리셋 순서를 지킨다.|0 resetSB_n,1 resetBD_n,2 refclk_en,7:4 strap,10:8 chipid|need/power_up
+PIN_IN|SYS|RO/W1C|-|C410|현재 핀과 저장된 사건을 구분한다. 16~18비트는 처리 후 승인한다. 18은 온도 기록을 현재 값으로 되돌린다.|0 READY,1 CATTRIP,3:2 temperature,16 trip_seen,17 ready_drop,19:18 temp_seen|need/power_up
+PIN_HEAT|SYS|RW|0|C380|기동 코드가 0xE를 쓴다. 열·전원 사건의 인터럽트 허용 조건이다.|1:0 threshold,2 trip,3 drop|need/heat
+UART_DATA|UART|FIFO|-|U34|읽으면 수신한 바이트를 하나 소비한다. 쓰기 전 송신 여유를 확인한다.|31 valid,7:0 data|npu/R16
+UART_STATE|UART|RO/W1C|-|U86|상태를 저장한 뒤 오류 비트만 1로 지운다. bit8은 수신 유실, bit9는 송신 유실, bit10은 정지 비트 오류다.|0 rx,1 tx_space,2 tx_idle,10:8 errors|npu/R16
+UART_DIV|UART|RW|DIV|U87|비트당 클록 수는 최소 4다. 32비트 쓰기를 사용한다.|15:0 divider|npu/R16
+UART_IRQ|UART|RW|0|U88|수신 자료와 송신 여유 인터럽트를 개별 설정한다.|0 receive,1 transmit|npu/R16
+TX|PKT|RW|-|P432|패킷 데이터 16워드. 전원 인가 직후 FW가 추가 워드까지 초기화한다.|31:0 payload|npu/R16
+TX_EXTRA|PKT|RW|-|P432|두 개의 추가 송신 워드. TX(16), TX(17)과 같은 위치다.|31:0 extra|npu/R16
+TX_XM|PKT|RW|-|P432|수신할 타일 열을 선택한다.|31 far,9:0 columns|npu/R14
+TX_YM|PKT|RW|-|P432|수신할 타일 행을 선택한다.|16:0 rows|npu/R14
+TX_SEND|PKT|CMD|-|P434|송신을 발행한다. 불법 명령과 정체 시의 오류를 확인한다.|-|npu/R16
+TX_STATE|PKT|RO|-|P448|송신 대기와 큐 여유를 확인한다.|8 pending,4 hw_room,2:0 queue_ok|npu/R16
+RX|PKT|RO|-|P437|이벤트 데이터 16워드를 확인한다. RX_COUNT 쓰기 전에 읽는다.|31:0 payload|npu/R16
+RX_EXTRA|PKT|RO|-|P437|이벤트의 추가 두 워드를 확인한다.|31:0 extra|npu/R16
+RX_HEAD|PKT|RO|-|P437|현재 이벤트의 종류와 주소. 먼저 RX_COUNT로 수신 여부를 확인한다.|31:28 kind,24:0 address|npu/R16
+RX_COUNT|PKT|RO/POP|-|P441|읽기는 사건 수 조회다. 데이터를 읽은 뒤 0을 쓰면 선두 사건이 소비된다.|-|npu/R16
+PKT_WINDOW|PKT|RW|-|P449|CPU가 접근할 2 GiB HBM 창을 고른다. 창 변경 시 WIN_SYNC 순서를 지킨다.|7:0 window|npu/R2
+WIN_AHEAD|PKT|RW|-|P450|선행 읽기 설정. 초기화 시 FW는 4를 쓴다.|2:0 ahead|npu/R2
+WIN_SYNC|PKT|CMD|-|P326|명령 시작 전 FW가 3을 써서 진행 중인 전송을 기다리고 기존 데이터를 무효화한다.|0 wait,1 forget,2 give_up|npu/R23
+TX_TAKE|PKT|CMD|-|P368|HBM 창의 워드를 송신 버퍼로 가져온다. 전송 정체를 고려한다.|30:0 offset|npu/R14
+PKT_WATCH|PKT|RW|-|P451|완료 카운터와 비교 기준을 지정한다.|5:0 counter,21:6 target,31 enable|npu/R16
+PKT_ERR|PKT|W1C|0|P472|오류 원본을 복사한 뒤 관측한 비트만 1로 지운다. irq_pkt가 E_PKT를 기록한다.|6:0 errors|sys/S32
+PKT_ROOMQ|PKT|RW|-|P453|송신 공간 상태를 조회할 큐를 고른다.|1:0 selector|npu/R16
+PLACES|PKT|RO|-|P426|좌표별 공간을 확인한다. 존재하지 않는 타일 접근은 오류다.|4:0 q0,12:8 q1,20:16 q2|npu/R16
+COUNTER|COUNTERS|RW|0|P230|카운터 0은 항상 0이다. 나머지 카운터는 16비트이며 쓰기로 초기화할 수 있다.|15:0 count|npu/R16
+DMA_ID|DMA|RO|0x444D4101|D246|DMA 인터페이스 버전을 확인한다.|7:0 revision|npu/R21
+DMA_SIZE|DMA|RO|NC + (DQ << 8)|D247|채널 수와 채널별 미회수 명령 한도. 기본값은 32채널과 4건이다.|7:0 NC,15:8 DQ|npu/R21
+DMA_IRQ|DMA|RW|0|D248|STATE의 인터럽트 마스크. FW는 3을 써서 완료와 오류를 허용한다.|0 done,1 error,2 lost,4:3 windows|npu/R21
+DMA_STATE|DMA|RO/W1C|0|D215|0~2는 현재 상태다. 창 종료 표시는 해당 비트에 1을 써서 지운다. 창 수는 NC에 따라 달라진다.|0 done,1 error,2 lost,3 shut0,4 shut1|npu/R21
+DMA_SHARE|DMA|RW|0|D250|스트림 옆에서 복사에 배분하는 설정이다. 과열 시 FW가 0으로 쓴다.|7:0 share|npu/R21
+DMA_PAGE|DMA|RW|-|D251|쓰기 비트 1은 HBM에서 플래시로, 0은 반대 방향이다. 페이지와 레인을 함께 지정한다.|21:0 page,23:22 lane,24 write,25 list,26 window|npu/R21
+DMA_WORD|DMA|RW|-|D252|HBM 포트 기준 256 B 워드 인덱스다. CPU 바이트 주소와 구분한다.|24:0 word|npu/R21
+DMA_TAG|DMA|RW|-|D253|하위 16비트에 페이지 수를 쓴다. FW는 LOAD에 태그 0x80을 사용한다.|15:0 count,23:16 tag|npu/R21
+DMA_GO|DMA|RW/CMD|-|D254|읽으면 발행 가능한 채널 마스크가 나온다. 쓸 때 1인 채널에 공통 명령을 발행한다. 수락하지 못한 비트를 확인한다.|31:0 channels|npu/R21
+DMA_REFUSED|DMA|W1C|0|D90|거절된 채널의 비트를 저장한 뒤 해당 비트만 1로 지운다.|31:0 channels|npu/R21
+DMA_BUSY|DMA|RO|0|D256|채널별 전송 진행 마스크다. 0만 보고 완료 큐 처리를 생략하지 않는다.|31:0 channels|npu/R21
+DMA_DONE|DMA|POP|0|D143|읽으면 유효한 완료 한 건이 제거된다. 한 번만 읽어 보관하고 IRQ 처리기 외의 모니터링에는 STATE를 쓴다.|31 valid,20:16 channel,15:8 tag,3:0 error|sys/S31
+DMA_ERR_PAGE|DMA|PEEK|0|D258|선두 오류를 소비하지 않고 조회한다. bit31이 1이면 값을 보관한 다음 ERR_CODE를 읽는다.|31 valid,23:22 lane,21:0 page|sys/S31
+DMA_ERR_CODE|DMA|POP|0|D184|읽으면 오류 한 건이 제거된다. ERR_PAGE보다 먼저 읽지 않는다.|20:16 channel,3:0 code|sys/S31
+DMA_LOST|DMA|W1C|0|D176|오류 보고가 빠진 채널을 저장한다. 처리할 마스크를 써서 지운 뒤 누락을 별도 처리한다.|31:0 channels|sys/S31
+DMA_WINDOW|DMA|RW|0|D204|16채널 단위로 연 창의 잔여 사이클이다. 0을 쓰면 해당 창이 닫힌다.|31:0 cycles|npu/R21
+DMA_T_PROG|DMA|RW|1266|D219|프로그램 예약 시간 설정. 실측 매체 타이밍과 별도다.|15:0 reserve|nand/N21
+DMA_T_ERASE|DMA|RW|46875|D220|소거 예약 시간 설정. 실측 매체 타이밍과 별도다.|15:0 reserve|nand/N21
+DMA_T_READ|DMA|RW|0|D221|읽기 예약 시간 설정이다.|15:0 reserve|nand/N20
+DMA_OPEN|DMA|RW|64|D222|동시에 진행할 쓰기 설정이다. 진행 중에는 변경하지 않는다.|7:0 open|need/pending
+DMA_LO|DMA|RW|0|D234|허용할 HBM 워드 구간의 하한이다. 시작 전 HI도 설정한다.|24:0 low|npu/R21
+DMA_HI|DMA|RW|0|D235|허용할 HBM 워드 구간의 상한이다. 리셋 시 LO와 HI가 모두 0이라 복사할 수 없다.|24:0 high|npu/R21
+DMA_ERASES|DMA|RW|16|D223|채널 내 페이지 0 작업을 동시에 허용하는 수다.|7:0 erases|need/nand_cmd
+LINK_CTL|LINK|RW|0x103 + 상태|L88|로컬 어댑터와 링크의 리셋 제어다. 동작 중인 작업과 양단 리셋 의존성을 먼저 확인한다.|0 run_adapter,1 run_link,2 adapter_on,8 irq_on|ucie/1064
+LINK_STATUS|LINK|RO|-|L89|발행 전 [18:16]이 1인지 확인한다. 사이드밴드 busy와 이전 응답 상태는 별도다.|2:0 cause,3 num_mode,4 irq,5 busy,10:8 status,16 ready,17 down,18 error|ucie/971
+LINK_DATA|LINK|RW|-|L91|사이드밴드 요청 하위 32비트다. busy 동안 쓰기는 무시된다.|31:0 low|need/sideband
+LINK_HIGH|LINK|RW|-|L92|64비트 전송의 상위 워드다. flash_reg는 32비트 접근만 사용한다.|31:0 high|need/sideband
+LINK_START|LINK|WO|-|L82|bit30이 0이면 AON, 1이면 채널 MMIO다. busy 중에는 새 요청을 받지 않는다.|31 write,30 mmio,29 wide,19:0 offset|need/sideband
+LINK_EVENT|LINK|RW/CLEAR|0|E41|레인별 카운터다. 마지막 페이지 정보를 읽은 뒤 쓰기로 두 카운터를 동시에 지운다.|15:0 lost,31:16 refresh|npu/R19
+LINK_LAST|LINK|RO|-|E4|마지막 유실 페이지와 플래시 상태다. 카운터가 0이면 이전 값을 신뢰하지 않는다.|31:28 status,21:0 page|npu/R19
+LINK_REFRESH|LINK|RO|-|E5|리프레시가 필요한 마지막 페이지와 상태다.|31:28 status,21:0 page|nand/N39
+AON_ID|AON|RO|-|A114|장치와 공급사 식별 값이다.|31:16 device,15:0 vendor|need/always_on
+AON_STS|AON|RO|-|A116|요청한 채널에 해당하는 전원 및 채널 상태다.|-|need/always_on
+AON_RID|AON|RO|-|A117|하드웨어 리비전이다.|-|need/always_on
+AON_MADDR|AON|RW|0|A118|채널별 MMIO 주소다. 하위 12비트는 0이다.|31:12 base|need/always_on
+AON_PWR|AON|RW|0|A119|채널별 전원 설정이다.|-|need/always_on
+AON_PWR_HI|AON|RO|0xFFFFFFFF|A120|추가 정보가 없는 상위 워드다.|-|need/always_on
+AON_UCONFIG|AON|RO|-|A121|UCIe 구성 정보를 확인한다.|-|need/always_on
+AON_CAP|AON|RO|-|A122|연결 능력 값이다.|-|need/always_on
+AON_VPR|AON|RO|-|A123|전압 목록 참조다.|-|sys/S01
+AON_FIRST|AON|RO|-|A124|첫 전압 항목의 오프셋이다.|-|sys/S01
+AON_LAST|AON|RO|-|A125|마지막 전압 항목의 오프셋이다.|-|sys/S01
+VCCE|AON|RO|-|A126|VCCE 전원 정보다.|-|sys/S01
+VCCQ|AON|RO|-|A127|VCCQ 전원 정보다.|-|sys/S01
+VCCT|AON|RO|-|A128|VCCT 전원 정보다.|-|sys/S01
+VPPH|AON|RO|-|A129|VPPH 전원 정보다.|-|sys/S01
+VPPL|AON|RO|-|A130|VPPL 전원 정보다.|-|sys/S01
+VOLT_OK|AON|RW|0|A131|전원 안정 확인 후 1을 쓴다. 공급 실패 시 자동 해제되며 복구 후 재확인한다.|0 volt_ok|need/power_up
+AON_DIE|AON|RO|-|A132|핀 상태와 기동 완료 여부를 확인한다. bit6이 켜진 READY는 일부 채널이 늦다.|0 ready,1 cattrip,3:2 temperature,4 volt_ok,5 reset,6 late,11:8 strap,14:12 chipid,20:16 channels|need/power_up
+AON_UP|AON|RO|-|A133|기동한 채널 비트맵이다.|-|need/power_up
+AON_FATAL|AON|RO|-|A134|치명 오류 채널 비트맵이다.|-|need/power_up
+AON_STOPPED|AON|RO|-|A135|정상 종료가 끝난 채널의 비트맵이다.|-|need/stop
+AON_KEPT|AON|RO|-|A136|표가 유지된 채널 비트맵이다.|-|nand/N13
+AON_RESET|AON|RO|-|A137|리셋 중인 채널 비트맵이다.|-|need/resets
+AON_CAUSE|AON|RO|-|A138|요청한 채널의 마지막 리셋 원인이다.|2:0 cause|need/resets

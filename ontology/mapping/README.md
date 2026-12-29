@@ -1,10 +1,49 @@
-# SoC 요구사항별 구현·검증 현황 V5
+# SoC 개발 현황과 펌웨어 지식 베이스 V6
 
 기준은 [Anthropic_concept_to_gds의 c7a3497](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/c7a349799b765724603b5a0f43693a98dc12babf)과 [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf)이다. 저장소 및 사내 시스템과 실시간 동기화하지 않는 검토 사본이다. 원천 자료에 접근할 수 있는 범위에서만 공유한다.
 
+## 하나의 DB로 현황과 FW 동작 찾기
+
+[대시보드](index.html)를 저장해 브라우저에서 연다. [SQLite](trace.sqlite)는 같은 데이터의 조회용 사본이다. 화면은 장치에 접근하지 않는다. 원본 링크를 열 때만 네트워크와 저장소 권한이 필요하다.
+
+|사용자|시작점|확인할 내용|
+|---|---|---|
+|SoC 설계·검증|**SoC 현황**|분야별 분모와 구현·검증, 차단된 8건의 원인과 다음 작업, 패키지 시험, 물리 설계 단계|
+|펌웨어 개발|**FW 지식 베이스**|기동, 호스트 명령, 링크 초기화, DMA, Read, Write, Erase, 모델 실행, 열·리프레시 관리, 장애 복구의 10개 절차와 33개 점검 단계|
+|드라이버·디버깅|**레지스터·ABI**|주소 공간과 비트 배치, 읽기·쓰기 부작용, 실제 코드, 로그 값 해석, 연결된 IP 상태|
+|아키텍처·IP 담당|**SDD 계층** 또는 **전체 검색**|요구사항의 주관·공유 경로, 담당 제안과 검증 근거. FW 관련 항목은 해당 가이드와 주소로 돌아갈 수 있다.|
+
+### 두 가지 조회 예시
+
+1. `DMA_DONE` 또는 `0x3000002C`를 검색한다. **예시 입력**을 누르면 RTL 시험에서 얻은 `0x80038104`가 유효 1, 채널 3, 태그 129(0x81), 오류 4로 나뉜다. 실기 디버거에서 이 주소를 읽으면 완료 한 건을 소비한다. 비파괴 조회에는 `DMA_STATE`를 사용한다. IRQ 처리는 완료 값을 저장하고 `DMA_ERR_PAGE`의 bit31을 확인한 뒤 `DMA_ERR_CODE`로 오류 한 건을 꺼낸다. `sys/S31` 링크에서 전송 도중 링크가 끊길 때의 검증 범위를 확인한다.
+2. `CMD_FLASH_UP`에서 리셋 순서와 타임아웃을 확인한다. `VOLT_OK`는 AON 오프셋 0x240, `BUCC`는 채널 MMIO 오프셋 0x00C다. 채널 주소에서 `LINK_START[30]`은 1, AON에서는 0이다. `LINK_STATUS`에서 CPU별 로컬 채널 번호를 바꿔 주소를 계산한다. `need/power_up`에서 기존 기동 시험의 차단 사유를 확인한다.
+
+호스트는 이전 `box.done`을 보관하고 `box.arg`를 먼저 쓴 뒤 `box.cmd`를 쓴다. `cmd`가 0이 되면 접수한 것이다. `done` 증가 후 `result`를 확인한다. `CMD_RESET`은 일반 완료 절차를 거치지 않는다. HBF Read의 0x7은 소거된 페이지이고 Write의 0x7은 프로그램 실패다. HBF 상태, DMA 오류와 `E_*`를 분리해 해석한다.
+
+### 데이터 범위와 해석
+
+* [개발 현황](soc-progress.csv)은 하드웨어 기준 199개 중 구현 경로 확인 83개(41.7%), 검증 충족 49개(24.6%)다. 모델 전용 1개를 제외하고 미채택 7개를 포함한다. 일부 구현 53개에는 완료 점수를 주지 않았다. 검증 충족 49개, 공백 135개, 차단 8개, 미채택 7개가 합계 199개다. 승인과 조직별 업무 배정은 미연동이다.
+* [FW 업무와 요구사항](fw-trace.csv)은 IP 31개에 대해 39개 주관 경로를 연결한다. 주소나 테스트와 IP를 연결한 것은 탐색 용도다. 개별 레지스터의 적합성 증명이나 제품 승인은 별도 절차다. 기동 시각, 온도 등 실측값은 없다.
+* [FW 인터페이스 JSON](fw-interface.json), [주소·ABI](fw-registers.csv), [필드](fw-fields.csv), [명령·상태·결과](fw-api.csv), [HBF 응답 예시](fw-responses.csv), [절차](fw-steps.csv)를 제공한다. CPU 측 70개, HBF AON 24개와 채널 57개는 반복 인스턴스를 한 번씩 센 151개 정의다. 메일박스·장애 로그·실행 테이블 항목 58개는 별도다. 필드 275개 중 HBF 채널 124개는 생성 원본에서 왔다. 나머지는 RTL과 코드에서 정리한 주요 필드다. 제품 전체 IP의 레지스터나 모든 예약 비트를 망라하지 않는다.
+* `fw_register.address`는 CPU와 box에서는 절대 바이트 주소, HBF·AON·table·fault에서는 바이트 오프셋이다. 반복 주소는 첫 위치와 `stride`를 사용한다. `NULL`인 리셋 값은 미지정 또는 동적 값이다. 사양 행 번호는 변환 텍스트 기준이며 PDF 쪽 번호가 확인된 경우에만 페이지로 이동한다. `fw_constant`에는 RV32용 컴파일러로 구한 크기, 오프셋, 매크로 및 열거 상수가 들어 있다.
+* [신규 FW 시험](fw-tests.csv)은 기기와 CPU를 모델링한 가상 보드 35/35(시드 1), 실제 `dma_regs` 블록의 Verilator 벤치 6/6이다. 독립 소거 명령은 메일박스에 없다. Erase 가이드에 직접 연결한 FW 단독 시험은 0건이다. 자동 소거 및 Secure Erase의 기존 조건은 SDD에서 확인한다.
+* [저장된 패키지 결과](soc-package.csv)는 CPU0 PLAY와 CPU1 RAW를 사용한 통합 실험 4건 및 이전 분산 실험 4건이다. 동일 소스에서 다시 빌드한 `ctl.bin`과 `rom.hex`의 SHA-256이 두 결과 파일에 기록된 값과 일치했다. V6에서는 패키지 전체 시뮬레이션을 다시 돌리지 않았다. 실험은 축소 구성과 메모리 모델을 사용했고 통합 실험의 `real`은 연산 다이 사이 브리지에 한정된다. 전체 크기 모델, 물리 칩 및 열·성능 검증은 남아 있다.
+* [조회 예제 20~25](queries.sql)에서 `soc_knowledge`로 통합 검색하고 `fw_register_status`와 `fw_trace`로 구현·검증·후속 업무를 확인한다. `soc_knowledge.target`은 대시보드 주소의 `#` 뒤에 쓴다. 예를 들어 `index.html#fw/flash`, `index.html#reg/DMA_DONE`, `index.html#sdd/sys/S31`이다.
+
+### FW 근거를 갱신할 때
+
+일반 DB 빌드는 저장된 입력만 사용한다. 기준 커밋이 바뀌면 `mapwork/ac/capture.py`의 `BASE`와 SDD 입력을 함께 검토한다. `mapwork/kb/*.psv`의 소스 행과 설명, 레지스터 접근 속성, IP 및 시험 관계는 사람이 검토한 항목이다. 새 형상의 RTL과 헤더에 맞춰 재검토한다. `verify_kb.py`는 고정한 설계와 저장소 HEAD의 관련 트리가 달라지면 알린다.
+
+아래 명령은 고정된 소스를 임시 디렉터리에 풀어 펌웨어와 HBF CSR 정의를 재생성하고 두 시험을 실행한다. 이때 `mapwork/kb`의 JSON 입력이 갱신된다. Python 3.12, Git, tar, RISC-V 지원 Clang 및 LLVM 19, GCC와 C++20, Verilator 5.054를 사용했다. 가상 보드 시험에는 저장소의 `tb/soc/ctl/fw_virt.py` 실행 환경이 필요하다. `--dma`는 DMA 블록만 재시험한다.
+
+~~~sh
+python3 -B mapwork/kb/capture.py --replay
+~~~
+
+
 ## SDD로 설계와 검증을 따라가기
 
-[대시보드](index.html)를 내려받아 **SDD 계층**을 선택한다. [200개 항목의 주관 경로](sdd-review.csv)와 [동작별 44개 확인 지점](sdd-operations.csv)은 한국어 CSV로도 제공한다. 이번 버전에서는 저장된 시험 기록을 재사용했다. 제품 RTL과 기존 합격 판정은 유지했다.
+[대시보드](index.html)를 내려받아 **SDD 계층**을 선택한다. [200개 항목의 주관 경로](sdd-review.csv)와 [동작별 44개 확인 지점](sdd-operations.csv)은 한국어 CSV로도 제공한다. SDD 판정에는 기존의 시험 기록을 사용했다. 제품 RTL과 기존 합격 판정은 유지했다.
 
 ### Knowledge Space의 네 계층
 
@@ -130,7 +169,7 @@ python3 -B ontology/mapping/mapwork/ac/qualification/replay.py /tmp/storage-runs
 - mapping.csv는 전체 후보와 주 대상 자료, 보조 ID, 세부 확인 내용을 담았다. new-374.csv와 revised.csv는 신규와 수정 행만 담았다. links.csv의 target_id와 artifacts.csv의 trace_id를 조인하면 보조 대상의 파일까지 찾을 수 있다. topics.csv에는 검토 주제별 한계, observations.csv와 exact-lines.csv에는 직접 대조한 14건과 행 위치가 있다.
 - source-ledger.csv는 3,815개 전체 원문 단위, candidates.csv는 후보만 담았다. requirements.csv에는 기존 HBF 50개 기능과 NPU 23개 설계 목표 외에 UCIe 17개와 신규 110개가 있다. 기존 73개 행에는 과거 판정이 유지된다. 현재 판정은 requirement-register.csv에서 확인한다. 기존 누락 파일 6개는 artifacts.csv에서 available=0으로 남겼으며 자료 보유 수에서 제외했다.
 - trace.sqlite의 mapped_candidates, mapping_link, mapping_impact, candidate_files, source_anchor, anchor_evidence, topic_evidence, mapping_check 뷰 및 테이블을 queries.sql에서 조회한다. 시험 실행 시점·지문·결과는 evidence에 있다. 기존 object와 edge, 과거의 재시험 기록 및 요구사항 판정은 바꾸지 않았다.
-- generated 폴더는 변경 전 V1 사본과 종전 문서다. V5의 수치와 검토 상태는 루트 파일이 기준이다. mapwork/crosswalk.jsonl은 후보 ID, 원문 지문, 이전 대상과 수정 제안을 보존한다. Python 3.12에서 아래와 같이 실행한다. 출력 위치는 새 폴더로 지정한다. 엑셀은 별도 제공한 검토 파일이며 재생성 대상에는 들어가지 않는다.
+- generated 폴더는 변경 전 V1 사본과 종전 문서다. V6의 수치와 검토 상태는 루트 파일이 기준이다. mapwork/crosswalk.jsonl은 후보 ID, 원문 지문, 이전 대상과 수정 제안을 보존한다. Python 3.12에서 아래와 같이 실행한다. 출력 위치는 새 폴더로 지정한다. 엑셀은 별도 제공한 검토 파일이며 재생성 대상에는 들어가지 않는다.
 
 ~~~sh
 python3 -B mapwork/build.py generated rebuilt
@@ -139,6 +178,7 @@ python3 -B mapwork/verify_acceptance.py rebuilt
 python3 -B mapwork/verify_sdd.py rebuilt
 python3 -B mapwork/verify_ui.py rebuilt
 python3 -B mapwork/verify_sdd_ui.py rebuilt
+python3 -B mapwork/verify_kb.py rebuilt
 sqlite3 -readonly rebuilt/trace.sqlite < queries.sql
 ~~~
 

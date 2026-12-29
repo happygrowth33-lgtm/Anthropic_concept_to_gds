@@ -48,5 +48,18 @@ function inventory''')
  $('app').innerHTML=top+''')
  sub(" let how=(c.how?",''' if(acById.has(cur))head+='<div class="sp">'+acJump(cur,'합격 기준과 재평가 ↗')+'</div>';
  let how=(c.how?''')
+ sub("const names={","const names={DEV:'SoC 현황',FW:'FW 지식 베이스',REG:'레지스터',")
+ sub("let tab='AC',cur=''","let tab='DEV',cur=''")
+ sub("k==='AC'?AC.rows.length:", "k==='DEV'?'':k==='FW'?KB.guides.length:k==='REG'?KB.regs.length:k==='AC'?AC.rows.length:")
+ sub("if(tab==='AC'){acView();return}", "if(['DEV','FW','REG'].includes(tab)){kbView();return}if(tab==='AC'){acView();return}")
+ sub("let initial='';",(here/'kb/dashboard.js').read_text()+"\nlet initial='';")
+ sub("if(initial.startsWith('sdd/'))","if(initial.startsWith('fw/'))go('FW',initial.slice(3));else if(initial.startsWith('reg/'))go('REG',initial.slice(4));else if(initial.startsWith('sdd/'))")
+ sub('</style>',(here/'kb/dashboard.css').read_text()+'</style>')
+ sub(' function fill(){\n   let fs=xs.filter',""" function fill(){
+   if(tab==='ALL')kbSearch(qq);
+   let fs=xs.filter""")
+ sub(" $('app').innerHTML=top+", """ if(tab==='ALL')top='<div id="kb-matches"></div>'+top;
+ $('app').innerHTML=top+""")
+ sub("REG:'레지스터',","REG:'레지스터·ABI',")
  sub('___DATA___',json.dumps(p,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c'))
  return h
