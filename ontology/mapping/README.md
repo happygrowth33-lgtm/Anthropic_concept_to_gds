@@ -2,11 +2,15 @@
 
 기준은 [Anthropic_concept_to_gds의 c7a3497](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/c7a349799b765724603b5a0f43693a98dc12babf)과 [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf)이다. 저장소 및 사내 시스템과 실시간 동기화하지 않는 검토 사본이다. 원천 자료에 접근할 수 있는 범위에서만 공유한다.
 
+## English SDD dashboard
+
+Open [SDD requirements](index.html#sdd/sys/S31) in a local copy of the dashboard or select **SDD (EN)**. Choose **Retest required** to inspect changed inputs and test results. Use **Export CSV** to download the current list in English. The [display glossary](mapwork/sdd/english.json) translates reviewed source phrases. IDs, results, links and approval status come from the original records. Other workbench tabs and the original CSV files remain in Korean.
+
 ## V8 · 재검증 대상과 새 시험 근거
 
 [변경 목록](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.md) · [판정 규칙과 JSON 및 JUnit 형식](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8-guide.md) · [현재 판정 데이터](mapwork/sdd/v8.json)
 
-SDD 탭에서 **재검증 필요**를 선택한다. 요구사항별로 소스·벤치 변경, 실험 형상 차이, 새 결과 파일과 남은 시험을 확인할 수 있다. 예를 들어 `nand/N30`의 후속 디렉터리 시험은 XSim과 Verilator에서 비교한 형상에만 적용된다. 배포된 수용 판정, 기존 실행 근거와 제품 승인은 별도다. 위키의 추가 제안은 전체 200개 설계 IP의 통계와 구분한다.
+SDD 탭에서 **Retest required**를 선택한다. 요구사항별로 소스·벤치 변경, 실험 형상 차이, 새 결과 파일과 남은 시험을 확인할 수 있다. 예를 들어 `nand/N30`에는 페이지 이동 시험을, `nand/N29`에는 디렉터리 전송 시험을 연결한다. 배포된 수용 판정, 기존 실행 근거와 제품 승인은 별도다. 위키의 추가 제안은 전체 200개 설계 IP의 통계와 구분한다.
 
 각 저장소는 main 푸시 시 자체 화면을 재계산하고, 30분 간격의 GitHub Actions 일정으로 상대 저장소의 변경을 확인한다. 실행 시점은 GitHub 대기열에 따라 늦어질 수 있다. 실행 결과를 Git의 `verification/sdd/`에 등록하면 두 저장소의 실제 시험 입력 커밋을 대조한다. 대시보드는 코드나 회로 시험을 실행하지 않는다.
 
@@ -44,7 +48,7 @@ python3 -B mapwork/sdd/knowledge.py ../../../soc_knowledge_space
 |SoC 설계·검증|**SoC 현황**|분야별 분모와 구현·검증, 차단된 8건의 원인과 다음 작업, 패키지 시험, 물리 설계 단계|
 |펌웨어 개발|**FW 지식 베이스**|기동, 호스트 명령, 링크 초기화, DMA, Read, Write, Erase, 모델 실행, 열·리프레시 관리, 장애 복구의 10개 절차와 33개 점검 단계|
 |드라이버·디버깅|**레지스터·ABI**|주소 공간과 비트 배치, 읽기·쓰기 부작용, 실제 코드, 로그 값 해석, 연결된 IP 상태|
-|아키텍처·IP 담당|**SDD 계층** 또는 **전체 검색**|요구사항의 주관·공유 경로, 담당 제안과 검증 근거. FW 관련 항목은 해당 가이드와 주소로 돌아갈 수 있다.|
+|아키텍처·IP 담당|**SDD (EN)** 또는 **전체 검색**|요구사항의 주관·공유 경로, 담당 제안과 검증 근거. FW 관련 항목은 해당 가이드와 주소로 돌아갈 수 있다.|
 
 ### 두 가지 조회 예시
 
@@ -76,7 +80,7 @@ python3 -B mapwork/kb/capture.py --replay
 
 ## SDD로 설계와 검증을 따라가기
 
-[대시보드](index.html)를 내려받아 **SDD 계층**을 선택한다. [200개 항목의 주관 경로](sdd-review.csv)와 [동작별 44개 확인 지점](sdd-operations.csv)은 한국어 CSV로도 제공한다. SDD 판정에는 기존의 시험 기록을 사용했다. 제품 RTL과 기존 합격 판정은 유지했다.
+[대시보드](index.html)를 내려받아 **SDD (EN)**을 선택한다. [200개 항목의 주관 경로](sdd-review.csv)와 [동작별 44개 확인 지점](sdd-operations.csv)은 한국어 CSV로도 제공한다. SDD 판정에는 기존의 시험 기록을 사용했다. 제품 RTL과 기존 합격 판정은 유지했다.
 
 ### Knowledge Space의 네 계층
 

@@ -11,7 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 MAPPING = HERE.parents[1]
 REPO = MAPPING.parents[1]
-SCANNER_SHA256 = "577718495dd3a964521b2d42ff2129298b0da2576f69d43acd1563dd7583cb54"
+SCANNER_SHA256 = "5885512ed72f6419261713be163aa39ec172b74add0df9bfed492a02d236eb8b"
 
 
 def checksum(data):

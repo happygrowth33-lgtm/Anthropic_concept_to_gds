@@ -9,6 +9,7 @@ def render(here,raw,p,v8=None):
  if v8['version']!=8 or {k for k,x in v8['items'].items() if x['scope']=='baseline'}!=wiki['paths'].keys():
   raise ValueError('V8 requirements differ from the reviewed IP inventory')
  p['sdd']['v8']=v8
+ p['sdd']['english']=json.loads((here/'sdd/english.json').read_text())
  head,tail=raw.split('id="data">')
  tail=tail[tail.index('</script>'):]
  h=head+'id="data">___DATA___'+tail
@@ -43,8 +44,10 @@ function inventory''')
  sub("let initial='';",(here/'map.js').read_text()+"\nlet initial='';")
  sub('if(Object.hasOwn(C,initial))','if(index2.has(initial))go("MAP","",{q:initial});else if(Object.hasOwn(C,initial))')
  sub('</style>','''.mapTable{table-layout:fixed}.mapTable th:first-child{width:21%}.mapTable th:nth-child(2){width:37%}.mapTable td{padding:14px 10px;overflow-wrap:anywhere}.mapTable .tag{white-space:normal;text-align:left;overflow-wrap:anywhere}.mapTable .tiny{margin:5px 0}.mapTable details{font-size:12px}.mapPanel input{min-width:165px}.mapPanel .mono{overflow-wrap:anywhere}.mapPanel pre{white-space:pre-wrap;overflow-wrap:anywhere}.mapPanel #msearch{border:1px solid var(--line);border-radius:6px;padding:8px 11px}.mapPanel .pill{white-space:normal}nav button{padding-inline:10px}@media(max-width:850px){.mapTable td:first-child,.mapTable td:nth-child(2){max-width:100%;min-width:0}.mapTable td{padding:5px}.mapPanel #mpage{flex-wrap:nowrap}} </style>''')
- sub('const names={',"const names={AC:'충족 현황',SDD:'SDD 계층',")
+ sub('const names={',"const names={AC:'충족 현황',SDD:'SDD (EN)',")
  sub("let tab='MAP',cur=''","let tab='AC',cur=''")
+ sub("badges('missing','경로 확인 필요')","badges('missing',tab==='SDD'?'Check source path':'경로 확인 필요')")
+ sub("Object.entries(names).map", "Object.entries(sdChrome(tab==='SDD')).map")
  sub("k==='MAP'?fmt","k==='AC'?AC.rows.length:k==='SDD'?'':k==='MAP'?fmt")
  sub("if(tab==='MAP'){mapView();return}", "if(tab==='AC'){acView();return}if(tab==='SDD'){sdView();return}if(tab==='MAP'){mapView();return}")
  sub("let initial='';",(here/'ac/dashboard.js').read_text()+"\nlet initial='';")

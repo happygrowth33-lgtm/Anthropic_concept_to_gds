@@ -136,7 +136,7 @@ with sync_playwright() as tool:
     p.locator('#kb-matches button').filter(has_text='주소').first.click()
     p.locator('#kb-item button').filter(has_text='SDD').first.click()
     assert p.evaluate("tab==='SDD' && location.hash.includes('S31')")
-    p.locator('#sd-panel .kb-back button').filter(has_text='관련 주소').first.click()
+    p.locator('#sd-panel .kb-back button').filter(has_text='Related registers').first.click()
     assert p.locator('#kb-regs button').count()==one("select count(*) from fw_register where ip_id='sys/S31'")
     p.evaluate("go('FW','erase')")
     assert '단독 시험은 없습니다' in p.locator('#kb-task').inner_text()

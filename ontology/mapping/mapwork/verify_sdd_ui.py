@@ -21,6 +21,8 @@ with sync_playwright() as a:
         return p.locator('#sd-panel').inner_text()
     def go(key):
         p.evaluate("(k)=>go('SDD',k)",key)
+    assert p.locator("html").get_attribute("lang")=="en"
+    assert p.evaluate(r"""()=> !/[가-힣]/.test(document.body.innerText)""")
     assert count()==10 and 'SOC-ERASE' in panel() and 'SS-ER-AUTO' in panel()
     assert 'clause/write_order_2274' in panel() and p.locator('.sd-level').count()==4
     p.locator('[data-via="SS-WR-PROG"]').click()
@@ -42,7 +44,7 @@ with sync_playwright() as a:
     p.select_option('#sd-sub','SS-ER-SEC')
     assert count()==2
     p.locator('#sd-clear').click()
-    p.select_option('#sd-task','차단 해소')
+    p.select_option('#sd-task','Resolve the blocker')
     assert count()==8
     p.locator('#sd-clear').click()
     for key,n in [('finding/own.2',3),('nand/N30',1),('W13',1),('sdd-no-match',0)]:
@@ -51,26 +53,30 @@ with sync_playwright() as a:
     go('R11')
     assert count()==13 and 'finding/own.2' in panel() and 'level_kept' in panel()
     p.locator('[data-op="W"]').click()
-    assert count()==15 and 'WLAST' in panel() and '시험 없음' in panel()
+    assert count()==15 and 'WLAST' in panel() and 'No test' in panel()
     select('W06')
     assert 'SOC-WRITE' in panel()
     p.locator('[data-impact="rtl/hbf/hbf_wr_pln.sv"]').first.click()
-    assert count()==6 and '변경 시' in p.locator('#sd-impact').inner_text()
+    assert count()==6 and 'direct references' in p.locator('#sd-impact').inner_text()
     p.locator('[data-op="E"]').click()
     select('E06')
-    assert '모델 결과' in panel() and '필수 검증 미충족' in panel()
+    assert 'Model results' in panel() and 'Required checks incomplete' in panel()
     p.locator('[data-op="A"]').click()
     assert count()==6 and 'need/admin_erase' in panel()
     with p.expect_download() as dl:
         p.locator('#sd-csv').click()
     with dl.value.path().open(encoding='utf-8-sig') as fp:
         rows=list(csv.DictReader(fp))
-    assert len(rows)==6 and rows[0]['조건 ID']=='clause/admin_erase_1586' and not rows[0]['승인']
+    assert len(rows)==6 and rows[0]['Condition ID']=='clause/admin_erase_1586' and not rows[0]['Approval']
     p.locator('.sd-level').last.click()
     assert p.locator('[data-key="need/admin_erase"]').count()==1
     p.locator('.ac-decision').get_by_text('SDD 계층과 후속 업무 ↗',exact=True).click()
     assert 'need/admin_erase' in panel()
-    assert p.evaluate("""()=>AC.rows.every(r=>!sdReview(r.id,null,sdPaths(r.id)[0]).includes('undefined'))""")
+    assert p.evaluate(r"""()=>AC.rows.every(r=>sdPaths(r.id).every(path=>{
+        const panel=document.createElement('div');
+        panel.innerHTML=sdReview(r.id,null,path);
+        return !/undefined|[가-힣]/.test(panel.textContent)
+    }))""")
     assert p.evaluate("""()=>AC.rows.every(r=>{
         const [area,ard,soc,ss,ip,v]=SD.knowledge.paths[r.id];
         const fragment=document.createElement('div');
@@ -89,7 +95,7 @@ with sync_playwright() as a:
             let ip=t.criterion_id,path=sdPaths(ip).find(x=>x[2]===t.subsystem_id);
             let panel=$('sd-panel');
             panel.innerHTML=sdReview(ip,t,path);
-            if(!panel.textContent.includes(t.condition_id)||panel.innerHTML.includes('undefined'))return false;
+            if(/[가-힣]/.test(panel.textContent)||!panel.textContent.includes(t.condition_id)||panel.innerHTML.includes('undefined'))return false;
             for(let d of panel.querySelectorAll('details')) d.open=true;
             if(document.documentElement.scrollWidth!==390)return false;
         }return true
