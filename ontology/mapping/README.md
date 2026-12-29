@@ -2,6 +2,23 @@
 
 기준은 [Anthropic_concept_to_gds의 c7a3497](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/c7a349799b765724603b5a0f43693a98dc12babf)과 [OCP HBF v0.7.0](https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf)이다. 저장소 및 사내 시스템과 실시간 동기화하지 않는 검토 사본이다. 원천 자료에 접근할 수 있는 범위에서만 공유한다.
 
+## SoC Knowledge Space와 연결된 SDD
+
+[통합 현황](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md) · [IP 매핑 CSV](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd.csv) · [통합 DB](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/db/soc.sqlite) · [판정 기준](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD-workflow.md)
+
+대시보드의 **SDD** 탭에서 `sys/S31`을 선택한다. **SoC Knowledge Space** 상자에서 [위키 배정과 근거](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd/SYS.md#ip-sys-s31) 및 [검증 기록](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/trace/V-sys-S31.md)을 연다. 설계의 `SS-FAULT`와 공유 경로 `SS-HOST`를 위키의 `SS-QUAL`에서 검토할 수 있다. `W15`에서 부분 페이지 노출과 중복 완료 여부를 확인한다. 이 조건은 `gap`이며 제품 승인은 연결되지 않았다.
+
+연결 키는 검토한 IP ID다. 두 저장소의 상위 분류는 별도로 유지한다. 설계의 주관 200건과 공유 배정 59건을 IP 200개에 연결했다. 위키 제안 62건은 설계 진행률에 포함하지 않는다. [HBF 상태 차이](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md#hbf-review-differences)는 실험 환경과 설계 그래프가 달라 재검토할 대상이다.
+
+두 저장소를 원래 이름으로 같은 폴더 아래에 받으면 [연결 모드](index.html?paired=1#sdd/sys/S31)로 두 대시보드를 오갈 수 있다. 독립 배포본은 GitHub의 고정된 위키 문서로 연결된다. 아래 명령을 이 디렉터리에서 실행하면 두 저장소의 고정 버전, 공통 IP, 배정, 검증 판정과 링크 대상을 확인한다.
+
+```sh
+python3 -B mapwork/sdd/knowledge.py ../../../soc_knowledge_space
+(cd ../../../soc_knowledge_space && python3 tools/sdd.py check ../Anthropic_concept_to_gds)
+```
+
+위키에서 새 검토본을 채택한 뒤 첫 명령에 `--sync "$WIKI_COMMIT"`을 붙여 전체 커밋 ID를 지정한다. [고정된 연결 정보](mapwork/sdd/knowledge.json)를 검토한 뒤 아래 재생성 절차를 따른다. 설계 DB 해시나 IP 판정이 다르면 연결을 갱신하지 않는다.
+
 ## 하나의 DB로 현황과 FW 동작 찾기
 
 [대시보드](index.html)를 저장해 브라우저에서 연다. [SQLite](trace.sqlite)는 같은 데이터의 조회용 사본이다. 화면은 장치에 접근하지 않는다. 원본 링크를 열 때만 네트워크와 저장소 권한이 필요하다.

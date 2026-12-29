@@ -1,5 +1,9 @@
 # An NPU that reads its weights from HBF: concept to GDS
 
+**[SDD and firmware dashboard](ontology/mapping/README.md)** · [SoC Knowledge Space](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/SDD.md) · [Trace a DMA link loss](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd/SYS.md#ip-sys-s31)
+
+Follow the same requirement from the architecture review to RTL, firmware and verification. The [crosswalk](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d9c542456c3f40ed9c15767c7a7ca3b3532f3465/wiki/sdd.csv) links 200 reviewed IPs and keeps 62 proposed checks separate.
+
 **Continuing the work? Start with [HANDOVER.md](HANDOVER.md):** what is finished, what is not, the next steps with their commands and how to set up a machine. **Reviewing it? Start with [REVIEW.md](REVIEW.md):** it says where everything is, how to run every block and where to look first. The design itself is described in
 [docs/npu_hbf_design.md](docs/npu_hbf_design.md) (NPU and package) and [docs/hbf_base_die.md](docs/hbf_base_die.md) (logic die of the flash stack). **[docs/block_status.md](docs/block_status.md) shows the state of every block**,
 from the package down to the hard macros. **[docs/layout_state.md](docs/layout_state.md) shows the layout of every block** as a picture, with the stage it has reached and its violations. **[docs/floorplan_status.md](docs/floorplan_status.md) compares the floor plans of both dies with these layouts**, block by block.

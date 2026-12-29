@@ -68,6 +68,20 @@ function sdEvidence(r,t){
  ${details?detail('시험·실행 기록 '+proof.length+'개',details,!!t&&proof.length<=4):'<p class="sd-warn">이 범위에 연결된 유효 실행 기록이 없습니다.</p>'}
  <div class="line sp">${acJump(id,'전체 조건 '+r.children.length+'개와 판정 ↗')}</div></section>`
 }
+function sdKnowledge(id){
+ const wiki=SD.knowledge,[area,ard,soc,sub,ip,verification]=wiki.paths[id];
+ const root=wiki.repository+'/blob/'+wiki.revision+'/wiki/';
+ const ref=(file,label)=>`<a href="${e(root+file)}" target="_blank" rel="noopener noreferrer">${e(label)}</a>`;
+ const paired=new URLSearchParams(location.search).get('paired')==='1';
+ const dashboard=paired?`<a class="sd-peer" href="../../../soc_knowledge_space/index.html?paired=1#sdd/${e(id)}">통합 대시보드 열기</a>`:'';
+ return `<section class="sd-knowledge"><div class="line"><b class="grow">SoC Knowledge Space</b>
+   ${ref('SDD.md','전체 현황')}${dashboard}</div>
+   <div class="line">${[ard,soc,sub,ip].map(k=>ref('trace/'+k+'.md',k)).join(' → ')}</div>
+   <div class="line">${ref('sdd/'+area+'.md#'+ip.toLowerCase(),'요구사항과 근거')}
+     ${ref('trace/'+verification+'.md','검증 기록')}
+     <span class="tiny">위키 검토본 ${e(wiki.revision.slice(0,8))} · 공통 ID ${mono(id)}</span></div></section>`;
+}
+
 function sdReview(id,t,path){
  let r=acById.get(id),w=SD.work[id],b=SD.sub[path[2]],layouts=SD.layouts[id]||[];
  let anchors=[...r.anchors];
@@ -83,6 +97,7 @@ function sdReview(id,t,path){
     <div class="line">IP ${mono(id)} ${badges('blue',acImpl[r.impl])} ${acStatus(r.verdict)}
     ${r.origin?badges('muted',AC.extra.origin[r.origin]):''}${badges('muted','승인 미연동')}</div>
     ${SD.links[id].length>1?`<div class="line sp">할당 경로 ${list(SD.links[id].map((k,i)=>btn((i?'공유 · ':'주관 · ')+e(SD.sub[k].title),`data-via="${k}" aria-pressed="${k===path[2]}"`,'tag')))}</div>`:''}</div>
+   ${sdKnowledge(id)}
    ${kbRefs(id)}
    ${sdHierarchy(path,r)}
    ${sdReference(path,r)}

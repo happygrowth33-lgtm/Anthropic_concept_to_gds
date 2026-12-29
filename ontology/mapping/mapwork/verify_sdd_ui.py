@@ -65,6 +65,15 @@ with sync_playwright() as a:
     p.locator('.ac-decision').get_by_text('SDD 계층과 후속 업무 ↗',exact=True).click()
     assert 'need/admin_erase' in panel()
     assert p.evaluate("""()=>AC.rows.every(r=>!sdReview(r.id,null,sdPaths(r.id)[0]).includes('undefined'))""")
+    assert p.evaluate("""()=>AC.rows.every(r=>{
+        const [area,ard,soc,ss,ip,v]=SD.knowledge.paths[r.id];
+        const fragment=document.createElement('div');
+        fragment.innerHTML=sdKnowledge(r.id);
+        const urls=Array.from(fragment.querySelectorAll('a'),x=>x.href);
+        const prefix=SD.knowledge.repository+'/blob/'+SD.knowledge.revision+'/wiki/';
+        return urls.length===7 && [ard,soc,ss,ip,v].every(k=>urls.includes(prefix+'trace/'+k+'.md'))
+            && urls.includes(prefix+'sdd/'+area+'.md#'+ip.toLowerCase());
+    })""")
     p.set_viewport_size({'width':390,'height':840})
     for key in ['R11','W06','E06','A01','tsv/T16','npu/R8','ucie/995']:
         go(key)

@@ -1,6 +1,10 @@
 from pathlib import Path
 import json
 def render(here,raw,p):
+ wiki=json.loads((here/'sdd/knowledge.json').read_text())
+ if wiki['paths'].keys()!=p['sdd']['links'].keys():
+  raise ValueError('Refresh the Knowledge Space mapping for the current IP set')
+ p['sdd']['knowledge']=wiki
  head,tail=raw.split('id="data">')
  tail=tail[tail.index('</script>'):]
  h=head+'id="data">___DATA___'+tail
