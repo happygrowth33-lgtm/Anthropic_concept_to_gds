@@ -1,0 +1,9 @@
+read_json step.json
+check -assert
+miter -equiv -flatten ref8 tile5 comparison
+hierarchy -top comparison
+opt -full
+techmap
+opt -full
+check -assert
+sat -verify -prove trigger 0 -set-def-inputs -enable_undef

@@ -208,5 +208,21 @@
  "npu_link_host_asap7_1000_cg": {
   "picture": "Wide, shallow host link with a continuous supply grid. Dense vertical connections reach the central lower edge. The upper pin bank extends almost the full width. The ends are less densely occupied.",
   "note": "Rerouted from the clock tree with a 45 percent slew margin. The M5 end check required no extensions. All 7,569 ports match their sides. With the common 200 ps pin budget, TT setup has 51.5 ps at the interface and 103.3 ps inside. The block's own stricter interface budget misses by 7.9 ps. FF register hold has 3.6 ps. The separate derated TT hold test misses by 8.8 ps. At SS the internal setup margin is -344.6 ps with 176 slow edges. VDD and VSS worst drops total 8.63 mV. The independent rule deck reports 10,274 wire markers in the spacing categories permitted by the project."
+ },
+ "npu_spine_asap7_1000_cg_rst3": {
+  "picture": "Reviewed the full layout and KLayout metal views at both ends, the reset input and the ck_s[0] branch. Two vertical M7 supply lines and repeated M6 strap pairs run along the narrow spine. The reset fanout is concentrated near y = 3448.832 um. The selected branch reaches the right edge on M4 and the upper connections reach the top.",
+  "note": "The clock plan uses estimated TT child delays. There are three non-inverting delay cells on the shared reset input. The worst strict hold margins are +40.0, +57.5 and +23.3 ps at TT, SS and FF. Recovery, removal and the two local clock pulse widths pass. One SS edge at 101 ps exceeds the 100 ps integration target. Read tests come from byte-identical synthesis in the original probe. Recheck the clock spread and output loads when the routed children are available."
+ },
+ "npu_rd_lane_asap7_1000_cg_m7r2": {
+  "picture": "Inspected the tall full GDS view, overview, both endpoints of the M7 clock and data paths, and the upper clock spacing crop. Dense vertical routing follows the two sides around the central logic band. Horizontal M6 wires meet vertical M7 at each inspected endpoint. The upper clock wire is separated from the M6 ground strap, with a measured gap of 172 nm. The four SRAMs are outlines.",
+  "note": "Four 4096 x 128 SRAM macros are outlines. Modeled macro power is 0 mW. The two rails total 14.12 mV. R2 retains the timing ECO and adjusts two M7 paths. OpenROAD found no routing markers in 50 overlapping checks covering the full design. The independent 266-rule deck has 9,652 wire markers under existing exceptions and none on power. SS misses setup by 507.6 ps at 1 GHz with 212 transition violations. Activity propagation warned at 50 passes."
+ },
+ "weight_stage_ctl_asap7_900_cg_hard_slew1": {
+  "picture": "Reviewed the full GDS rendering at 2333 × 2333. A single rectangular routed field spans the width. Repeated vertical tracks cross dense horizontal routing. The upper corners, lower left and small pockets near the right edge are sparser. No large internal unfilled band or displaced cluster is apparent at this scale. Pin sides and local spacing are checked separately.",
+  "note": "Ten BUFx6f cells correct the TT slew violations. Rail drop sum 7.08 mV. 10,677 wire markers are under existing project exceptions. No power markers. The block-specific TT output budget misses by 23.2 ps. SS register setup is -409.1 ps with 1,173 transition violations."
+ },
+ "npu_hbm_end_asap7_1000_cg_pair": {
+  "picture": "The wide strip spans the frame. There are repeated open bank interiors toward the left, fine vertical tracks through the center and denser metal on the right. Horizontal rails cross the strip. No obvious clipping or displaced group. Pin positions and electrical continuity are checked separately.",
+  "note": "Two banks moved. The 24 SRAM instances use four abstract models. The IR check assigns 0 mW to the hard macros. SS at 1 GHz misses internal setup by 33.2 ps with four slew violations and 123 ps clock slew at SRAM. Stricter internal hold TT/SS/FF is -0.7/27.5/-4.7 ps. The kit reports 10,572 wire markers under existing project exceptions, 8,638 library markers and no power markers."
  }
 }

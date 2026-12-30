@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HBM 뱅크 사이 경로의 상세 배선 위반</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f0f4f6;color:#14334b;font:15px/1.6 system-ui,-apple-system,"Malgun Gothic",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:auto;padding:24px 18px 32px}
+section,header{background:#fff;padding:20px;border:1px solid #d9e2e8;border-radius:13px;margin-bottom:14px}
+header{background:#10374b;color:#fff}
+h1,h2,h3,p{margin:0 0 .55em}h1{font-size:clamp(22px,4vw,31px);letter-spacing:-.035em}h2{font-size:19px}h3{font-size:17px}
+header small{color:#8ee0dc;letter-spacing:.06em}header p{color:#e1eef0;margin:0}
+strong{color:#06645d}header strong{color:#a5f3e1}
+form,.leg,.title{display:flex;gap:12px;align-items:center;flex-wrap:wrap}form{margin:18px 0 12px}label{font-size:14px;font-weight:600}
+select{margin-left:6px;max-width:180px;background:#fff;color:#153047;font:inherit;font-size:15px;border-radius:9px;padding:7px 10px;border:1px solid #b9cbd3}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pair section{padding:16px}
+.title{justify-content:space-between}b{font-size:21px;color:#02685f}
+svg{width:100%;display:block;margin:auto;max-width:420px}
+.hint{font-size:13px;color:#496273;margin:.5em 0}.leg{font-size:13px;padding:2px 0 10px}.leg span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--fill);margin-right:5px}
+table{width:100%;border-collapse:collapse}th,td{font-size:14px;padding:8px;border-bottom:1px solid #dce6e9;text-align:right}th{background:#eff5f6;font-weight:600}th:first-child,td:first-child{text-align:left}td:first-child{font-family:ui-monospace,monospace;overflow-wrap:anywhere}td:last-child{white-space:nowrap}
+@media(max-width:640px){.pair{grid-template-columns:auto;gap:0}main{padding:12px}section,header{padding:16px}.pair section{padding:12px}select{font-size:16px}th,td{font-size:13px;padding:6px}label{flex-grow:1}}
+</style>
+<main>
+<header><small>npu_hbm_end · ASAP7 · 상세 배선 진행 중</small>
+<h1>SRAM 뱅크 사이에 집중된 배선 위반</h1>
+<p><!--headline--></p>
+</header>
+<form>
+<label>완료 차수<select id="pass"><!--turns--></select></label>
+<label>배선층<select id="layer"><option value="all">전체 층</option><option>M2</option><option>M3</option><option>M4</option><option>M5</option><option>M6</option><option>V2</option><option>V3</option><option>V4</option><option>V5</option></select></label>
+</form>
+<div class="leg"><span style="--fill:#bb372b">단락</span><span style="--fill:#087c72">배선 끝 금지 구역</span><span style="--fill:#5264b2">기타 간격</span><span style="--fill:#d6e1e9">SRAM 영역</span></div>
+<div class="pair" aria-live="polite">
+<section><div class="title"><h3>기존 배치</h3><b id="count0"></b></div><p id="desc0" class="hint"></p><div id="figure0"></div></section>
+<section><div class="title"><h3>두 뱅크 이동</h3><b id="count1"></b></div><p id="desc1" class="hint"></p><div id="figure1"></div></section>
+</div>
+<section><h2>두 뱅크 이동안에서 위반이 많은 신호 쌍</h2>
+<table><thead><tr><th>신호 쌍</th><th>층</th><th>건수</th></tr></thead><tbody id="sources"></tbody></table>
+<p class="hint">위반 표식은 같은 신호 쌍에 여러 개 발생할 수 있습니다. 선택한 층에서 상위 여덟 쌍을 표시합니다.</p>
+</section>
+<!--full26-->
+<section><h2>위치와 집계 방법</h2><p>16차 수정안에서 중앙 M4 표식이 가장 많은 2×2µm 구역을 선택한 후, 각 차수와 두 배치에 같은 경계를 적용했습니다. 가로 174–176µm, 세로 30–32µm이며 위쪽과 오른쪽 경계는 제외합니다.</p>
+<p>점은 상세 배선 보고서에 기록된 표식의 중심입니다. 좌표가 겹치는 표식은 따로 세며, 마우스를 올리면 관련 신호와 좌표가 보입니다. 옅은 회색으로 표시한 부분은 아래쪽 SRAM의 왼쪽 위 모서리입니다.</p>
+<p class="hint">기존 배치와 두 뱅크 이동안 모두 이 위치의 SRAM 모서리는 동일합니다. 판정에는 전체 블록의 최종 배선과 추출 후 타이밍 검사가 필요합니다.</p></section>
+</main>
+<script>
+const data=/*data*/
+const el=id=>document.getElementById(id)
+const clean=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+function plot(list){
+ const x=a=>43+150*(a-174),y=b=>315-150*(b-30)
+ let s='<svg viewBox="0 0 360 345" role="img" aria-label="상세 배선 위반의 중심 좌표, 단위 마이크로미터"><rect x="43" y="15" width="300" height="300" fill="#fbfbfa"/><rect x="'+x(175.824)+'" y="'+y(30.24)+'" width="26.4" height="36" fill="#d6e1e9"/>'
+ for(let i=0;i<5;i++){
+  let a=174+i/2,b=30+i/2
+  s+='<path d="M'+x(a)+' 15V315 M43 '+y(b)+'H343" fill="none" stroke="#cad8e1" stroke-dasharray="3 3"/><text x="'+x(a)+'" y="334" text-anchor="middle" fill="#536775" font-size="11">'+a+'</text><text x="36" y="'+(y(b)+4)+'" text-anchor="end" fill="#536775" font-size="11">'+b+'</text>'
+ }
+ for(const p of list){
+  let fill=p.rule==='Short'?'#bb372b':p.rule==='eolKeepOut'?'#087c72':'#5264b2'
+  s+='<circle cx="'+x(p.x)+'" cy="'+y(p.y)+'" fill="'+fill+'" r="3.7" opacity=".78" stroke="white" stroke-width=".6"><title>'+clean(p.sources.join(' ↔ ')+' · '+p.layer+' · '+p.rule+' · ('+p.x+', '+p.y+') µm')+'</title></circle>'
+ }
+ return s+'</svg>'
+}
+function render(){
+ const i=el('pass').value,l=el('layer').value,groups=new Map()
+ for(const [j,name] of ['stagger','pair'].entries()){
+  const r=data[name+'-'+i]
+  if(!r){
+   el('count'+j).textContent='대기 중'
+   el('desc'+j).textContent=i+'차 위치 보고서가 아직 없습니다.'
+   el('figure'+j).innerHTML='<p class="hint">두 배치를 비교하려면 공통 차수를 선택하세요.</p>'
+   continue
+  }
+  const list=r.points.filter(p=>l==='all'||p.layer===l)
+  el('count'+j).textContent=list.length+'건'
+  el('desc'+j).textContent='블록 전체 '+r.total.toLocaleString('ko-KR')+'건 · 이 구역 전체 층 '+r.window+'건'
+  el('figure'+j).innerHTML=plot(list)
+  if(j)for(const p of list){
+   const k=p.sources.join(' ↔ '),z=groups.get(k)||{n:0,layers:new Set()}
+   z.n++;z.layers.add(p.layer);groups.set(k,z)
+  }
+ }
+ el('sources').innerHTML=[...groups.entries()].sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0])).slice(0,8).map(([k,g])=>'<tr><td>'+clean(k)+'</td><td>'+[...g.layers].sort().join(' · ')+'</td><td>'+g.n+'</td></tr>').join('')||'<tr><td colspan="3">이 조건에 해당하는 위반이 없습니다.</td></tr>'
+}
+el('pass').onchange=el('layer').onchange=render
+render()
+</script>
+</html>

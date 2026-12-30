@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLASH 하단 배선 비교 · NPU_FLASH_END</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#122737;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all}
+main{max-width:1110px;padding:32px 24px;margin:auto}header{border-left:5px solid #0d8974;padding:0 0 0 18px;margin-bottom:24px}
+header small{font-size:12px;letter-spacing:1.5px;font-weight:700;color:#13715c}h1{font-size:clamp(26px,4.2vw,39px);line-height:1.22;margin:8px 0;letter-spacing:-1.2px}
+p{margin:6px 0;color:#455d6b}section{padding:22px 25px;margin-bottom:19px;border:1px solid #d8e4e9;border-radius:14px;background:white}
+h2{margin:0;font-size:20px;letter-spacing:-.45px}.steps,.figs{display:grid;gap:10px}.steps{grid-template-columns:repeat(4,1fr);margin:18px 0 11px}
+button,select,input{font:inherit;color:inherit;border:1px solid #b9cbd4;background:white;border-radius:8px;padding:9px 12px}button,select{cursor:pointer}button:hover{border-color:#176d62}
+button[aria-pressed=true]{background:#11384b;border-color:#11384b;color:#fff}button b{font-weight:700;font-size:23px;display:block;font-variant-numeric:tabular-nums}.steps button{text-align:left}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #eeae5c}svg{display:block;width:100%;border-radius:8px;background:#102635}
+.legend,.controls,.line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:10px}.legend,.line{font-size:13px;color:#475f6b}.line{justify-content:space-between;margin:4px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.figs{grid-template-columns:1fr 1fr;margin:9px 0}figure{margin:0;min-width:0}
+figcaption{font-weight:600;margin-bottom:4px}.controls{margin:16px 0 10px;gap:7px}.controls input{width:175px;max-width:100%}.controls select{max-width:100%;flex:1;min-width:165px}
+code{background:#eaf4f6;border-radius:4px;padding:1px 6px;font:14px ui-monospace,monospace;overflow-wrap:anywhere}
+.note{background:#f7f3e8;border-radius:6px;padding:12px 14px;color:#604e2d}.pass{color:#0a7465}table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}
+td,th{padding:9px 3px;border-bottom:1px solid #dbe5e9;text-align:left}th{width:26%}footer{color:#5a6d78;font-size:13px}
+@media(max-width:660px){main{padding:19px 11px}section{padding:16px 13px}.steps{grid-template-columns:1fr 1fr}.figs{grid-template-columns:1fr}.controls input{width:100%}.controls select{min-width:120px}.legend{gap:5px 10px}.controls button{padding:9px 11px}body{font-size:14px}header{padding-left:12px}}
+</style>
+<main>
+<header><small>NPU_FLASH_END　 /　 ASAP7　 /　시험 배선</small>
+<h1>FLASH 하단 배선 표식 1,044건 해소</h1>
+<p>하단 77.64 µm의 66개 구역에서 M4·M5 금속 규칙 20개를 재검사했습니다. 전체 블록의 최종 승인은 보류 중입니다.</p></header>
+<section><h2>수정 단계별 표식 위치</h2>
+<p>단계를 선택하면 해당 시점의 표식이 표시됩니다. 한 쌍의 배선에 여러 표식이 생길 수 있습니다.</p>
+<div class="steps" id="stages"></div><div class="line"><span>왼쪽 위　Y 77.64 µm</span><span id="totals" aria-live="polite"></span></div>
+<svg id="map" role="img" aria-label="하단 66개 구역에 표시한 위반 좌표" viewBox="0 0 649.728 77.64"></svg>
+<div class="line"><span>원점 (0, 0)</span><span>폭 649.728 µm</span></div>
+<div class="legend"><span><i class="dot" style="background:#fba560"></i>M4</span><span><i class="dot" style="background:#58cfda"></i>M5</span><span id="reason"></span></div>
+</section>
+<section><h2>변경한 금속 끝점 512곳</h2>
+<p>두 GDS에서 같은 좌표를 추출했습니다. 454개 신호망에서 510곳을 연장하고 2곳을 1 nm씩 줄였습니다.</p>
+<div class="controls"><input type="search" id="query" aria-label="신호망 검색" placeholder="신호망 이름 검색"><select id="pick" aria-label="배선 끝점"></select><button id="prev" aria-label="이전 위치">←</button><button id="next" aria-label="다음 위치">→</button></div>
+<div id="place" aria-live="polite"></div>
+<div class="figs"><figure><figcaption>원본 GDS</figcaption><svg id="before" viewBox="-170 -110 340 220" aria-label="변경 전 금속"></svg></figure>
+<figure><figcaption>수정 GDS</figcaption><svg id="after" viewBox="-170 -110 340 220" aria-label="변경 후 금속"></svg></figure></div>
+<div class="legend"><span><i class="dot" style="background:#66c7d5"></i>선택 신호</span><span><i class="dot" style="background:#f5b45e"></i>변경 범위</span><span>회색은 주변 배선과 비아 금속입니다.</span></div>
+<p id="example"></p></section>
+<section><h2>검증 범위</h2>
+<table><tr><th>국소 금속 규칙</th><td>표식 1,044 → 58 → 4 → 0건. 원본과 추출본의 표식 좌표 및 규칙이 모두 일치했습니다.</td></tr>
+<tr><th>전체 GDS 연결</th><td class="pass">29,585개 연결망 검사 통과. 단선·단락 0건. VDD와 VSS는 각각 하나로 연결됐습니다.</td></tr>
+<tr><th>잔여 금속</th><td>원본과 같은 M2 잔여 조각 1개, 길이 28 nm. <code>u_rd.e_d[1252]</code></td></tr>
+<tr><th>DEF 재검사</th><td>변경한 454개 신호망의 배선 구문을 OpenROAD로 읽고 다시 내보냈습니다. 사각형 1,618개를 포함한 배선 정보가 일치했습니다.</td></tr>
+<tr><th>클록 영향</th><td>DEF의 USE 속성 기준으로 일반 신호망 448개와 클록망 6개를 변경했습니다. 클록 배선은 총 171 nm 늘었습니다. 추출 후 타이밍 확인이 필요합니다.</td></tr>
+<tr><th>유지한 항목</th><td>기존 셀 배치, 매크로, 비아와 전원망을 유지했습니다.</td></tr></table>
+<p class="note">수정본의 전체 990개 구역과 266개 규칙, 기생 성분 추출 후 타이밍, 전압 강하 검증이 남아 있습니다. 하위 매크로 내부는 자체 검사 대상입니다.</p>
+</section>
+<footer>2026년 12월 30일 실험 기록　·　표식 지도는 실제 좌표를 사용하며 가독성을 위해 점 크기를 확대했습니다.</footer>
+</main>
+<script>
+const model=@@DATA@@;
+const el=id=>document.getElementById(id);
+const all=model.changes.map((_,i)=>i);
+const actions=['원본','1차 연장','2차 연장','끝점 보정'];
+el('stages').innerHTML=actions.map((a,i)=>'<button id="s'+i+'">'+a+'<b>'+model.steps[i].length.toLocaleString('en-US')+'건</b></button>').join('');
+function mapStep(i){
+ actions.forEach((_,j)=>el('s'+j).setAttribute('aria-pressed',i===j?'true':'false'));
+ let m=model.steps[i],s='';
+ for(let n=1;n<22;n++)s+='<path d="M'+n*649.728/22+' 0v77.64" stroke="#365262" stroke-width=".45"/>';
+ for(let n=1;n<3;n++)s+='<path d="M0 '+(77.64-n*1346.544/45)+'h649.728" stroke="#365262" stroke-width=".45"/>';
+ let a=0,b=0;
+ for(const [rule,x,y,u,v] of m){
+ const color=rule.startsWith('M4')?'#fba560':'#58cfda';if(rule.startsWith('M4'))a++;if(rule.endsWith('.5'))b++;
+ s+='<circle cx="'+(x+u)/8000+'" cy="'+(77.64-(y+v)/8000)+'" r="'+(m.length>100?1.04:1.8)+'" fill="'+color+'"/>'}
+ if(!m.length)s+='<text x="325" y="43" text-anchor="middle" font-size="14" fill="#73e3c8">검사 구역 안에 남은 표식 0건</text>';
+ el('map').innerHTML=s;el('totals').textContent='M4 '+a+'건　 M5 '+(m.length-a)+'건';
+ el('reason').textContent='평행 구간 길이 '+b.toLocaleString('en-US')+'건 · 끝점 간격 '+(m.length-b)+'건';
+}
+function display(){
+ let idx=el('pick').value;
+ if(idx===''){el('place').textContent='검색 결과가 없습니다.';el('before').innerHTML=el('after').innerHTML=el('example').textContent='';return}
+ let [net,k,delta,x,y,u,v]=model.changes[idx],cx=Math.floor((x+u)/2),cy=Math.floor((y+v)/2);
+ el('place').textContent=(model.clocks.includes(net)?'클록망　':'')+net+'　M'+k+'　'+Math.abs(delta)+' nm '+(delta<0?'단축':'연장')+'　중심 ('+(cx/1000).toFixed(3)+', '+(cy/1000).toFixed(3)+') µm';
+ for(let z=0;z<2;z++){
+  const colors=['#4b6680','#879aac','#66c7d5','#5d7a8e'];
+  let drawing=model.shapes[z][idx].slice().sort((a,b)=>(a[4]===2)-(b[4]===2)).map(([a,b,w,h,k])=>'<rect x="'+a+'" y="'+b+'" width="'+w+'" height="'+h+'" fill="'+colors[k]+'"/>').join('');
+  drawing+='<rect x="'+(x-cx)+'" y="'+(cy-v)+'" width="'+(u-x)+'" height="'+(v-y)+'" fill="#f5b45e" fill-opacity="'+(z===1&&delta>0||z===0&&delta<0?.99:.12)+'" stroke="#f5b45e" stroke-width="1.5" stroke-dasharray="3 2"/>';
+  el(z?'after':'before').innerHTML=drawing+'<rect x="-166" y="84" width="68" height="23" fill="#102635"/><path d="M-158 100h50" stroke="white" stroke-width="2"/><text x="-158" y="95" font-size="9" fill="white">50 nm</text>';
+ }
+ el('example').textContent=idx==='0'?'첫 사례에서 l_d[56]과 l_d[18]의 평행 구간을 28 nm에서 기준값 44 nm로 늘렸습니다.':'두 그림의 가로 폭은 340 nm, 세로는 220 nm입니다.';
+}
+function filter(){
+ const q=el('query').value.trim().toLowerCase(),ids=all.filter(i=>model.changes[i][0].toLowerCase().includes(q));
+ el('pick').replaceChildren(...ids.map(i=>{const [n,k,d]=model.changes[i];return new Option(n+'　M'+k+'　'+(d>0?'+':'')+d+' nm',i)}));
+ el('prev').disabled=el('next').disabled=ids.length<2;display();
+}
+actions.forEach((_,i)=>el('s'+i).onclick=()=>mapStep(i));el('query').oninput=filter;el('pick').onchange=display;
+function move(step){const sel=el('pick');if(!sel.length)return;sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length;display()}
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);mapStep(0);filter();
+</script></html>

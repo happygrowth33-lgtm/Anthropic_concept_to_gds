@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NPU_CHANNEL · 상위 배선 검토</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f5;color:#132b41;font:15px/1.58 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;font-variant-numeric:tabular-nums}
+main{max-width:1130px;margin:auto;padding:32px 24px}header,.line,.row,nav,.metrics,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.035em}h2{font-size:17px}.over{font:700 12px/1.5 ui-monospace,monospace;color:#09695e;letter-spacing:.08em}
+.status,.flag{padding:5px 12px;border-radius:6px;color:#824806;background:#feeacb;font-size:13px;font-weight:700;white-space:nowrap}
+.muted,small{color:#50657a}small{font-size:13px}p{margin:7px 0}.metrics,.panel{background:white;border:1px solid #d7e2e7;border-radius:14px}
+.metrics{margin:21px 0;padding:16px 20px;display:grid;grid-template-columns:repeat(4,1fr)}.metrics b{font-size:23px;display:block;line-height:1.32}.metrics div+div{border-left:1px solid #dae5ec;padding-left:18px}
+nav{justify-content:start;gap:6px;margin-bottom:12px}button,input,select{font:inherit;color:inherit;background:#fff;border:1px solid #c7d5df;max-width:100%;min-width:0;padding:8px 12px;border-radius:7px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:#146a73}button[aria-pressed=true]{background:#153d50;color:white;border-color:#153d50}
+:focus-visible{outline:3px solid #018f9f;outline-offset:2px}.wrap{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:16px}
+figure{margin:0;background:#0b1f30;color:#fff;border-radius:14px;padding:14px 18px;min-width:0}figcaption{font-size:13px;font-weight:600}
+svg{width:100%;display:block;height:472px}svg text{font:13px ui-monospace,monospace;fill:#d0e6f1}svg .dim{fill:#9cb2c3;font-size:11px}
+.legend{justify-content:center;flex-wrap:wrap;font-size:13px;color:#d5e2ec;gap:12px}.legend i{width:10px;height:10px;display:inline-block;margin-right:5px;border-radius:2px}
+.panel{padding:20px;min-width:0}.flag{background:#e4f4ef;color:#086758}hr{border:0;border-top:1px solid #dae4ea;margin:18px 0}.row{gap:7px;margin-top:12px}.row input,.row select{width:100%;flex:1}
+label{font-size:14px}.row input[type=checkbox]{width:auto;accent-color:#0c766b}.mono,select{font-family:ui-monospace,monospace;overflow-wrap:anywhere;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:right;margin:9px 0}th,td{padding:7px 1px;border-bottom:1px solid #e0ebed}th{font-weight:500;color:#435d74}th:first-child,td:first-child{text-align:left}
+.better{color:#087760;font-weight:600}.more{margin-top:16px}.more .row{align-items:start}.more div div{flex:1;padding:0 6px}.notes{font-size:13px;margin-top:14px;overflow-wrap:anywhere}
+[hidden]{display:none!important}input[type=search]{width:100%;margin-top:8px}.stack{margin-top:12px}
+@media(max-width:790px){main{padding:18px 12px}.wrap{display:flex;flex-direction:column}.panel{padding:15px}.metrics{grid-template-columns:1fr 1fr;gap:12px;padding:13px}.metrics b{font-size:20px}.metrics div:nth-child(3){border:0;padding:0}.more .row{display:block}.more .row div+div{margin-top:15px}header{align-items:start;flex-wrap:wrap}figure{padding:12px}svg{height:410px}.row{flex-wrap:wrap}.status{font-size:12px}.row button{padding:7px 10px}input,select{font-size:16px}.more .row div{padding:0}nav button{flex:1}}
+</style></head>
+<body><main>
+<header><div><div class="over">NPU_CHANNEL &nbsp;/&nbsp; ASAP7 &nbsp;·&nbsp; 0.25 nm DBU</div><h1>채널 상위 배선 검토</h1></div><div class="status">시험 GDS · 미승인</div></header>
+<p class="muted">649.728 × 7,945.392 µm 영역에 두 하위 블록의 핀과 상위 신호·전원 배선을 담았습니다. 하위 블록 내부는 제외했습니다.</p>
+<div class="metrics"><div><small>규칙 266개 · 5,830구역</small><b>위반 0건</b></div><div><small>신호망 14,346개</small><b>단선·단락 0건</b></div><div><small>전원 비아 배열</small><b>397,008개</b></div><div><small>V8 개별 컷</small><b>33,744,120개</b></div></div>
+<nav><button id="signal" aria-pressed="true">신호 경로 2,230개</button><button id="power" aria-pressed="false">전원 비아 2종</button></nav>
+<div class="wrap"><figure><figcaption class="line"><span id="caption"></span><span id="scale"></span></figcaption>
+<svg viewBox="0 0 436 476" id="drawing" role="img" aria-label="선택 경로의 배선 및 비아"></svg><div class="legend" id="key"></div></figure>
+<section class="panel" id="signals"><div class="line"><h2>두 블록 사이의 신호</h2><span class="flag" id="badge"></span></div>
+<input id="query" type="search" aria-label="신호 검색" placeholder="신호 또는 핀 이름으로 찾기">
+<div class="row"><button id="prev" aria-label="이전 신호">‹</button><select id="paths" aria-label="신호 목록"></select><button id="next" aria-label="다음 신호">›</button></div>
+<div class="row"><small id="count" aria-live="polite"></small><label><input type="checkbox" id="edited"> 변경한 10개만</label><label><input type="checkbox" id="neighbors" checked> 주변 배선</label></div>
+<hr><div id="endpoints"></div><hr>
+<h2>배선 기생 성분</h2><table><thead><tr><th>추출값</th><th>수정 전</th><th>선택안</th><th>변화율</th></tr></thead><tbody id="rc"></tbody></table>
+<small>동일한 추출 조건에서 10개 경로의 평균 저항은 2.97%, 정전용량은 2.36% 감소했습니다. 인접 배선 영향으로 다른 16개 경로의 정전용량은 증가했습니다.</small></section>
+<section class="panel" id="rails" hidden><h2>전원망 접속부</h2><div class="row"><button id="regular" aria-pressed="true">일반 배열</button><button id="edge" aria-pressed="false">가장자리 배열</button></div>
+<p id="spec"></p><small>한 배열 안의 실제 금속과 컷 형상을 표시합니다. 한 컷의 크기는 40 × 40 nm이며, 중심 사이 거리는 97 nm입니다.</small>
+<hr><h2>전원별 대조 결과</h2><table><thead><tr><th>망</th><th>배열 수</th><th>컷 수</th><th>연결 성분</th></tr></thead><tbody id="supply"></tbody></table>
+<p>M8 전원 레일 3,676개와 M9 전원선 216개를 검사했습니다. 같은 전원의 교차점마다 배열이 하나씩 있고 반대 전원과 연결된 곳은 없습니다.</p>
+<small>가장자리 VSS의 공칭 폭은 1,530 nm입니다. GDS에서 읽은 금속 폭은 1,529 nm입니다. 전압 강하와 허용 전류는 별도 검증 대상입니다.</small></section></div>
+<section class="panel more"><h2>검증 범위</h2><div class="row">
+<div><b>배선과 합성 회로 대조</b><p>외부 포트 11,828개, 내부 연결 2,230개, 단일 출력 망 288개를 확인했습니다. 미사용 출력 2,049개를 포함해 단자 30,453개를 검사했습니다. 내부 접점 4,460곳 모두 해당 핀 안에 있습니다.</p></div>
+<div><b>분할 검사의 연속성</b><p>메모리 한도로 세 차례 재개했습니다. 중복 구역 66곳의 결과가 일치하며 M1~M9 면적 합계도 GDS를 다시 읽은 값과 같습니다.</p></div>
+<div><b>다음 검증</b><p>하위 블록 두 개의 최종 내부 형상을 병합한 뒤 전체 규칙 검사와 추출 타이밍, 전압 강하 검증이 필요합니다.</p></div></div></section>
+<div class="notes muted">신호 형상은 GDS와 대조한 DEF, 전원 배열은 GDS에서 읽은 치수를 사용했습니다. 좌표와 치수 단위는 nm입니다.<br>GDS SHA-256 &nbsp; <span class="mono" id="hash"></span></div>
+</main>
+<script>
+'use strict';
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), paths=data.paths,pg=data.pg;
+const colors={M5:'#f5b968',M6:'#7de5aa',M7:'#4fb7ff',V5:'#ffe9b5',V6:'#fff',M8:'#1bb4b7',M9:'#7098ff',V8:'#ffe5a9'};
+const escapeText=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const fmt=n=>n.toLocaleString('en-US');
+const box=(x,y,w,h,c,a=1,stroke='none')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" fill-opacity="'+a+'" stroke="'+stroke+'"/>';
+const text=(x,y,s,anchor='middle',type='')=>'<text x="'+x+'" y="'+y+'" class="'+type+'" text-anchor="'+anchor+'">'+escapeText(s)+'</text>';
+const key=layers=>{$('key').innerHTML=layers.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+k+'</span>').join('')};
+const choice=(a,b,v)=>{$(a).setAttribute('aria-pressed',String(!v));$(b).setAttribute('aria-pressed',String(v))};
+let selected=paths.findIndex(p=>p.n==='l_d[1170]'),list=[],narrow=false;
+function details(q){
+ $('badge').textContent=q.f?'경로 변경':'경로 유지';
+ $('endpoints').innerHTML='<small>위쪽 · NPU_FLASH_END</small><div class="mono">'+escapeText(q.hi)+' · X '+(q.p[1][1]+q.p[1][3])/2+' nm</div><div class="stack"><small>아래쪽 · NPU_STRIP</small><div class="mono">'+escapeText(q.lo)+' · X '+(q.p[0][1]+q.p[0][3])/2+' nm</div></div>';
+ $('rc').innerHTML=['저항 (Ω)','용량 (fF)'].map((name,i)=>{
+  const a=q.c[2*i],b=q.c[2*i+1],delta=100*(b/a-1),digits=i?6:4;
+  const rate=a===0?'—':(delta>0?'+':'')+delta.toFixed(2)+'%';
+  return '<tr><td>'+name+'</td><td>'+a.toFixed(digits)+'</td><td>'+b.toFixed(digits)+'</td><td class="'+(delta<0?'better':'')+'">'+rate+'</td></tr>';
+ }).join('');
+}
+function signalView(){
+ const q=paths[selected],s=0.134,cx=(q.b[0]+q.b[1])/2;
+ const x=a=>218+s*(a-cx),y=a=>418.096-s*a;
+ const label=(name,a)=>text(12,y(a),name,'start','dim');
+ let m=box(0,0,436,y(2688),'#1d394c')+box(0,y(0),436,476-y(0),'#1d394c');
+ for(let i=-1500;i<=1500;i+=500)m+=box(x(cx+i),y(2688),0.6,2688*s,'#2b4457');
+ for(let j=0;j<=2500;j+=500)m+=box(0,y(j),436,.55,'#2b4457');
+ function draw(q,bg){
+  let b='';
+  for(const [l,a,t,u,v] of q.r.slice().sort((r,v)=>Number(r[0][0]==='V')-Number(v[0][0]==='V')))
+   b+=box(x(a),y(v),(u-a)*s,(v-t)*s,colors[l],bg?.16:1,!bg&&l[0]==='V'?'#112f43':'none');
+  for(const [l,a,t,u,v] of q.p)b+=box(x(a),y(v),(u-a)*s,(v-t)*s,colors[l],bg?.16:.75,bg?'none':'white');
+  return b;
+ }
+ if($('neighbors').checked)for(const o of paths)if(o!==q && x(o.b[1])>=0 && x(o.b[0])<=436)m+=draw(o,true);
+ m+=draw(q,false)+label('NPU_FLASH_END',2924)+label('NPU_STRIP',-295);
+ for(const i of [0,1]){
+  const [l,a,t,u,v]=q.p[i],flash=i===1;
+  m+=text(x((a+u)/2),flash?34:454,flash?q.hi:q.lo);
+ }
+ m+=box(341,397,500*s,2,'#cce4f2')+text(374,390,'500 nm','middle','dim');
+ m+=text(10,76,'Y 6,598,848','start','dim')+text(10,407,'Y 6,596,160','start','dim');
+ $('drawing').innerHTML=m;
+ $('caption').textContent=q.n;
+ $('scale').textContent='블록 간격 2.688 µm';
+ $('count').textContent=fmt(list.indexOf(selected)+1)+' / '+fmt(list.length);
+ key(['M5','M6','M7','V5','V6']);details(q);
+}
+function filter(){
+ const query=$('query').value.trim().toLowerCase();
+ list=paths.map((q,i)=>i).filter(i=>{const q=paths[i];return (!$('edited').checked||q.f)&&[q.n,q.hi,q.lo].some(t=>t.toLowerCase().includes(query))});
+ for(const id of ['prev','next','paths'])$(id).disabled=!list.length;
+ if(!list.length){
+  $('paths').innerHTML='';$('count').textContent='일치하는 경로 없음';
+  for(const id of ['rc','endpoints','scale','badge','key'])$(id).innerHTML='';
+  $('caption').textContent='검색 결과 없음';$('drawing').innerHTML=text(218,238,'검색어를 바꿔 보세요.');return;
+ }
+ if(!list.includes(selected))selected=list[0];
+ $('paths').innerHTML=list.map(i=>'<option value="'+i+'">'+escapeText(paths[i].n)+'</option>').join('');
+ $('paths').value=String(selected);signalView();
+}
+function viaView(){
+ choice('regular','edge',narrow);
+ const name=Object.keys(pg.via_masters).find(n=>n.includes('_1530_')===narrow);
+ const master=pg.via_masters[name],width=master.width_nm,cols=master.cuts/5;
+ const count=pg.gds_array_references.filter(r=>'VIA_'+r[1]===name).reduce((n,r)=>n+r[4]*r[5],0);
+ const s=.238,x=t=>218+t*s,y=t=>234-t*s,cut=pg.cut_nm*s;
+ let m=box(x(-width/2),y(240),s*width,480*s,colors.M8,.8,colors.M8);
+ m+=box(x(-width/2),y(234),s*width,468*s,colors.M9,.64,colors.M9);
+ for(let j=-2;j<=2;j++)for(let i=0;i<cols;i++)
+  m+=box(x((i-(cols-1)/2)*pg.pitch_nm)-cut/2,y(j*pg.pitch_nm)-cut/2,cut,cut,colors.V8);
+ m+=text(218,120,cols+' × 5  ·  '+master.cuts+' cuts')+text(218,154,'M8   '+width+' × 480 nm')
+    +text(218,322,'M9   '+width+' × 468 nm')+text(218,352,'V8   40 × 40 nm  /  pitch 97 nm')
+    +box(290,400,500*s,2,'white')+text(350,390,'500 nm','middle','dim');
+ $('drawing').innerHTML=m;key(['M8','M9','V8']);
+ $('caption').textContent=narrow?'VSS 가장자리 접속부':'VDD · VSS 일반 접속부';
+ $('scale').textContent='배열 한 개 확대';
+ $('spec').textContent='폭 '+fmt(width)+' nm의 '+cols+'열 × 5행 배열이 '+fmt(count)+'개 있습니다. 각 배열에 컷 '+master.cuts+'개를 배치했습니다.';
+ $('supply').innerHTML=['VDD','VSS'].map(n=>'<tr><td>'+n+'</td><td>'+fmt(pg.sites[n])+'</td><td>'+fmt(pg.cuts[n])+'</td><td>'+pg.components[n]+'</td></tr>').join('');
+}
+function mode(v){
+ choice('signal','power',v);
+ $('signals').hidden=v;$('rails').hidden=!v;
+ $('drawing').setAttribute('aria-label',v?'선택한 전원 비아 배열':'선택한 신호의 핀과 배선');
+ if(v)viaView();else filter();
+}
+$('power').onclick=()=>mode(true);$('signal').onclick=()=>mode(false);
+$('regular').onclick=()=>{narrow=false;viaView()};$('edge').onclick=()=>{narrow=true;viaView()};
+$('query').oninput=filter;$('edited').onchange=filter;$('neighbors').onchange=filter;
+$('paths').onchange=()=>{selected=Number($('paths').value);signalView()};
+for(const [k,step] of [['prev',-1],['next',1]])$(k).onclick=()=>{
+ if(list.length){selected=list[(list.indexOf(selected)+list.length+step)%list.length];$('paths').value=String(selected);signalView()}
+};
+$('hash').textContent=pg.gds_sha256;
+mode(false);
+</script></body></html>

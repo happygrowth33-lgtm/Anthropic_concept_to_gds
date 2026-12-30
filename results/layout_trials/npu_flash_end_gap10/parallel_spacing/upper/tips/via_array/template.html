@@ -1,0 +1,69 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLASH · 비아 53개 변경 비교</title><style>
+*{box-sizing:border-box}html{font:16px/1.63 system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;color:#142b3c;background:#eaf0f5}body{max-width:1048px;margin:auto;padding:22px}header,section{padding:clamp(18px,3vw,34px);background:white;border-radius:18px;margin-bottom:17px;border:1px solid #dae3eb}
+header{color:white;background:#122b40}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(25px,4vw,38px);margin:8px 0}h2{font-size:21px}header p{color:#ccdfe8}.tag{font-size:13px;color:#83ead0;letter-spacing:.09em;font-weight:650}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:24px}.stats b{display:block;font-size:clamp(20px,3.4vw,32px);color:#83ead0}.stats span{color:#cadeeb;font-size:14px}
+nav,.layout{display:flex;align-items:center;gap:10px}select,button{font:inherit;font-size:15px;color:#152e46;background:#f1f6fa;border:1px solid #c6d6e1;border-radius:9px;min-height:44px;padding:6px 10px;cursor:pointer}select{min-width:0;flex:1}button{min-width:44px}button:hover{background:#d8f4ef}#note{font-size:15px;color:#3b566e;margin:14px 0}#reason{margin:17px 0 0}figure{margin:0;min-width:0;flex:1}figcaption{display:flex;justify-content:space-between;flex-wrap:wrap;margin:4px 0}
+svg{display:block;background:#10283c;border-radius:11px;width:100%;overflow:hidden}.M1{fill:#4ec8b9}.M2{fill:#698fff;fill-opacity:.72;stroke:#93acff;stroke-width:.5}.V2{fill:none;stroke:#f1ddff;stroke-width:.8;stroke-dasharray:2 1}.V1{fill:#dbe8ef}.chosen{fill:#ffcc48;stroke:#fff;stroke-width:1.2}.error{stroke:#ff6364;stroke-width:1.35;stroke-dasharray:2 1;fill:#ff654933}
+small{font-size:.88rem;color:#496074}.layers{border-radius:9px;background:#edf4f7;padding:10px 15px;font-size:14px;margin-top:15px}label{white-space:nowrap;display:inline-block;margin-right:12px;padding:3px 0;cursor:pointer}label:after{content:"";display:inline-block;width:11px;height:11px;margin-left:5px;background:var(--ink);border-radius:2px}input{vertical-align:middle;accent-color:#1c4061}aside{padding:14px 17px;background:#fcf3de;border-left:4px solid #efb84d}
+table{width:100%;border-collapse:collapse;text-align:left;margin:15px 0 21px;font-size:15px}th,td{padding:9px;border-bottom:1px solid #d6e1ea}th{background:#eef4f8}td:last-child{text-align:right}nav button:focus-visible,select:focus-visible{outline:3px solid #29b5a5}#when{color:#516677;font-size:14px}#controls{margin:12px 0}
+@media(max-width:600px){body{padding:8px}section{padding:14px}nav,.stats{gap:6px}.stats span{font-size:12px}.layout{gap:7px}small{font-size:12px}figcaption{font-size:14px}td,th{padding:8px 5px}table{font-size:13px}}
+</style></head><body>
+<header><div class="tag">ASAP7 &nbsp; / &nbsp; NPU_FLASH_END &nbsp; / &nbsp; E4-V53</div><h1>출력 비아 53개를 핀 중앙으로 이동</h1>
+<p>버퍼 4개를 바꾼 E4에서 시작해 OR3 출력 비아 52개를 왼쪽으로 9 nm, 인접한 OAI21 출력 비아 1개를 18 nm 옮겼습니다.</p>
+<div class="stats"><div><b>53 → 0</b><span>52개 구역의 표식</span></div><div><b>29,585개</b><span>연결 검사한 망</span></div><div><b>0건</b><span>전체 GDS 단선·단락</span></div></div></header>
+<section><h2>변경 전후의 금속 도형</h2>
+<nav><button id="prev" type="button" aria-label="이전 비아">←</button><select id="pick" aria-label="비아 위치"></select><button id="next" type="button" aria-label="다음 비아">→</button></nav>
+<div id="note" aria-live="polite"></div>
+<div class="layout"><figure><figcaption><b>변경 전</b><small id="orig"></small></figcaption><svg id="a" viewBox="-79 -65 158 130" role="img" aria-label="변경 전 GDS"></svg></figure><figure><figcaption><b>변경 후</b><small id="trial"></small></figcaption><svg id="b" viewBox="-79 -65 158 130" role="img" aria-label="변경 후 GDS"></svg></figure></div>
+<div class="layers"><label style="--ink:#4ec8b9"><input id="m1" type="checkbox" checked> M1</label><label style="--ink:#698fff"><input id="m2" type="checkbox" checked> M2</label><label style="--ink:#ffcc48"><input id="vias" type="checkbox" checked> 비아</label><label style="--ink:#f76060"><input id="error" type="checkbox" checked> 위반 위치</label><br><small>선택한 비아는 노란색입니다. 빨간 점선은 위반 영역입니다. 두 그림의 폭은 각각 158 nm입니다.</small></div>
+<p id="reason"></p></section>
+<section><h2>검증 범위</h2>
+<table><thead><tr><th>단계</th><th>검사 위치</th><th>남은 표식</th></tr></thead><tbody><tr><td>E4</td><td>같은 52개 구역</td><td>53건</td></tr><tr><td>OR3 비아 52개 이동</td><td>같은 52개 구역</td><td>1건</td></tr><tr><td>OAI21 비아 추가 이동</td><td>같은 52개 구역</td><td>0건</td></tr></tbody></table>
+<p>각 검사 구역은 가로·세로 270 nm이며 사방 2 µm의 주변 도형을 포함해 규칙 265개를 검사했습니다. 기존의 넓은 세 구역과 집계 범위가 다릅니다. 셀 관련 표식 21건은 이 결과로 해소 여부를 판단할 수 없습니다.</p>
+<p>전체 GDS의 부품 358,802개와 핀 786,781개를 기준 넷리스트와 대조했습니다. 전원과 접지는 각각 하나로 이어져 있습니다. 기존 28 nm 금속 조각 한 곳은 남았습니다.</p>
+<aside>시험 설계입니다. 전체 266개 규칙, 배선 재추출 후 타이밍, 전압 강하 검사가 남아 있습니다. 앞선 E4의 SS 셋업 여유 −428.13 ps는 비아 이동 전 수치입니다.</aside></section>
+<script>
+const items=@@data@@
+const el=id=>document.getElementById(id)
+const pick=el('pick')
+let i=0
+for(const [idx,r] of items.entries()){
+  const o=document.createElement('option')
+  o.value=String(idx)
+  o.textContent=(idx+1)+' / 53　'+r.cell+' · '+r.kind+' · '+r.net
+  pick.appendChild(o)
+}
+function draw(stage,row){
+  let out=''
+  function box(name,b,ext=0){
+    const [x,y,u,v]=b
+    out+='<rect class="'+name+'" x="'+(x-ext)+'" y="'+(-v-ext)+'" width="'+(u-x+2*ext)+'" height="'+(v-y+2*ext)+'"/>'
+  }
+  for(const k of ['M1','M2','V2','V1']){
+    if(!el(k[0]==='V'?'vias':k.toLowerCase()).checked)continue
+    for(const r of row[stage][k]){
+      const f=k==='V1' && (r[0]+r[2])===2*(stage==='a'?0:row.tx-row.x) && r[1]+r[3]===0
+      box(f?'V1 chosen':k,r)
+    }
+  }
+  if(stage==='a' && el('error').checked)box('error',row.box,1.4)
+  el(stage).innerHTML=out+'<rect x="-76" y="48" width="38" height="15" rx="2" fill="#122b40"/><path d="M-72 53 h20" stroke="white" stroke-width="1"/><text fill="white" x="-72" y="60" font-size="5.5">20 nm</text>'
+}
+function refresh(j){
+  i=(j+items.length)%items.length
+  const r=items[i]
+  pick.value=String(i)
+  draw('a',r)
+  draw('b',r)
+  const x=v=>'x = '+(v/1000).toFixed(3)+' µm'
+  el('orig').textContent=x(r.x)
+  el('trial').textContent=x(r.tx)
+  el('note').textContent=r.rule+'　·　y = '+(r.y/1000).toFixed(3)+' µm　·　왼쪽으로 '+(r.x-r.tx)+' nm 이동'
+  el('reason').textContent=(r.pre==='0'?'위쪽 비아의 위치를 유지하고 두 비아 사이에 9 nm의 M2 배선을 넣었습니다.':'비아에 연결된 M2 구간 길이가 '+r.pre+' nm에서 '+r.post+' nm로 바뀌었습니다.')+' 옮긴 비아의 18 × 18 nm 접촉면은 M1과 M2 금속 안에 있습니다.'
+}
+el('prev').onclick=()=>refresh(i-1)
+el('next').onclick=()=>refresh(i+1)
+pick.onchange=()=>refresh(+pick.value)
+for(const k of ['m1','m2','vias','error'])el(k).onchange=()=>refresh(i)
+refresh(0)
+</script></body></html>

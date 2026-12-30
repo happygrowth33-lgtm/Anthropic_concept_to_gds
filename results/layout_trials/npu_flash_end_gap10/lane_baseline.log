@@ -1,0 +1,2007 @@
+monitor (MiB) 121 14300 t 4
+END_MODEL npu_rd_lane /tmp/runs/npu_rd_lane_asap7_1000_cg/views/npu_rd_lane_TT.lib
+END_MODEL npu_link_host /tmp/runs/npu_link_host_asap7_1000_cg/views/npu_link_host_TT.lib
+END_MODEL ucie_adapter_wrap /tmp/runs/ucie_adapter_wrap_asap7_950_CNT_W32_cg_hard/views/ucie_adapter_wrap_TT.lib
+monitor (MiB) 242 14509 t 11
+END_LANES {u_rd.lane\[0\].u_lane} {u_rd.lane\[1\].u_lane} {u_rd.lane\[2\].u_lane} {u_rd.lane\[3\].u_lane}
+monitor (MiB) 375 14872 t 17
+END_GROUP whole max
+worst slack max -89.4235
+tns max -440.2168
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[3].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 711.2544 1750.2404 v u_link/r_valid[3] (npu_link_host)
+  13.6069 1763.8473 v u_rd.lane[3].u_lane/r_valid (npu_rd_lane)
+          1763.8473   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 510.5959 1510.5958   clock network delay (propagated)
+   0.2104 1510.8063   clock reconvergence pessimism
+          1510.8063 ^ u_rd.lane[3].u_lane/clk (npu_rd_lane)
+ 163.6176 1674.4238   library setup time
+          1674.4238   data required time
+-------------------------------------------------------------
+          1674.4238   data required time
+          -1763.8473   data arrival time
+-------------------------------------------------------------
+           -89.4235   slack (VIOLATED)
+
+
+Startpoint: u_adapter (rising edge-triggered flip-flop clocked by clk)
+Endpoint: r_lp_data[1637] (output port clocked by io)
+Path Group: io
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1058.9456 1058.9456   clock network delay (propagated)
+   0.0000 1058.9456 ^ u_adapter/clk (ucie_adapter_wrap)
+ 695.6288 1754.5743 ^ u_adapter/r_lp_data[1637] (ucie_adapter_wrap)
+   0.0162 1754.5906 ^ r_lp_data[1637] (out)
+          1754.5906   data arrival time
+
+1000.0000 1000.0000   clock io (rise edge)
+1414.0000 2414.0000   clock network delay (ideal)
+   0.0000 2414.0000   clock reconvergence pessimism
+-650.0000 1764.0001   output external delay
+          1764.0001   data required time
+-------------------------------------------------------------
+          1764.0001   data required time
+          -1754.5906   data arrival time
+-------------------------------------------------------------
+             9.4095   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by io)
+Endpoint: u_csr.u_reg.u_mux.crd[2]$_DFF_PN1_
+          (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 200.0000 1614.0000 ^ input external delay
+   0.0000 1614.0000 ^ rst_n (in)
+  61.7559 1675.7560 ^ fanout1679/Y (BUFx8_ASAP7_75t_R)
+  62.5170 1738.2729 ^ wire1689/Y (BUFx16f_ASAP7_75t_R)
+ 107.1305 1845.4036 ^ wire1688/Y (BUFx16f_ASAP7_75t_R)
+ 108.4947 1953.8982 ^ wire1687/Y (BUFx16f_ASAP7_75t_R)
+ 106.5739 2060.4719 ^ wire1686/Y (BUFx16f_ASAP7_75t_R)
+ 107.0297 2167.5017 ^ wire1685/Y (BUFx16f_ASAP7_75t_R)
+ 107.7813 2275.2832 ^ wire1684/Y (BUFx16f_ASAP7_75t_R)
+ 107.9967 2383.2798 ^ wire1683/Y (BUFx16f_ASAP7_75t_R)
+ 149.9412 2533.2209 ^ wire1682/Y (BUFx16f_ASAP7_75t_R)
+  89.9738 2623.1948 ^ wire1681/Y (BUFx16f_ASAP7_75t_R)
+  89.8823 2713.0771 ^ wire1680/Y (BUFx16f_ASAP7_75t_R)
+ 105.6404 2818.7175 ^ fanout1676/Y (BUFx3_ASAP7_75t_R)
+  43.6529 2862.3704 ^ load_slew1677/Y (BUFx16f_ASAP7_75t_R)
+  48.8205 2911.1909 ^ fanout1673/Y (BUFx3_ASAP7_75t_R)
+  39.8972 2951.0881 ^ wire1675/Y (BUFx16f_ASAP7_75t_R)
+  29.2291 2980.3171 ^ wire1674/Y (BUFx16f_ASAP7_75t_R)
+  12.8604 2993.1775 ^ u_csr.u_reg.u_mux.crd[2]$_DFF_PN1_/SETN (DFFASRHQNx1_ASAP7_75t_R)
+          2993.1775   data arrival time
+
+4000.0000 4000.0000   clock clk (rise edge)
+1355.8011 5355.8013   clock network delay (propagated)
+   0.0000 5355.8013   clock reconvergence pessimism
+          5355.8013 ^ u_csr.u_reg.u_mux.crd[2]$_DFF_PN1_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+   4.1735 5359.9746   library recovery time
+          5359.9746   data required time
+-------------------------------------------------------------
+          5359.9746   data required time
+          -2993.1775   data arrival time
+-------------------------------------------------------------
+          2366.7971   slack (MET)
+
+
+END_GROUP u_rd.lane\[0\].u_lane max
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 696.6322 1735.6182 v u_link/r_valid[0] (npu_link_host)
+  13.6180 1749.2362 v u_rd.lane[0].u_lane/r_valid (npu_rd_lane)
+          1749.2362   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 506.0766 1506.0767   clock network delay (propagated)
+   0.2104 1506.2870   clock reconvergence pessimism
+          1506.2870 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 163.6176 1669.9045   library setup time
+          1669.9045   data required time
+-------------------------------------------------------------
+          1669.9045   data required time
+          -1749.2362   data arrival time
+-------------------------------------------------------------
+           -79.3316   slack (VIOLATED)
+
+
+END_GROUP u_rd.lane\[1\].u_lane max
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 571.8987 1610.8848 v u_link/r_valid[1] (npu_link_host)
+  60.2220 1671.1068 v wire1584/Y (BUFx24_ASAP7_75t_R)
+   7.0609 1678.1677 v u_rd.lane[1].u_lane/r_valid (npu_rd_lane)
+          1678.1677   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 512.7388 1512.7388   clock network delay (propagated)
+   0.2104 1512.9491   clock reconvergence pessimism
+          1512.9491 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 163.6176 1676.5667   library setup time
+          1676.5667   data required time
+-------------------------------------------------------------
+          1676.5667   data required time
+          -1678.1677   data arrival time
+-------------------------------------------------------------
+            -1.6011   slack (VIOLATED)
+
+
+END_GROUP u_rd.lane\[2\].u_lane max
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[2].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 609.7265 1648.7125 v u_link/r_valid[2] (npu_link_host)
+  77.9276 1726.6400 v wire1583/Y (BUFx24_ASAP7_75t_R)
+   4.1089 1730.7490 v u_rd.lane[2].u_lane/r_valid (npu_rd_lane)
+          1730.7490   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 514.8016 1514.8016   clock network delay (propagated)
+   0.2104 1515.0120   clock reconvergence pessimism
+          1515.0120 ^ u_rd.lane[2].u_lane/clk (npu_rd_lane)
+ 163.6176 1678.6295   library setup time
+          1678.6295   data required time
+-------------------------------------------------------------
+          1678.6295   data required time
+          -1730.7490   data arrival time
+-------------------------------------------------------------
+           -52.1194   slack (VIOLATED)
+
+
+END_GROUP u_rd.lane\[3\].u_lane max
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[3].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 711.2544 1750.2404 v u_link/r_valid[3] (npu_link_host)
+  13.6069 1763.8473 v u_rd.lane[3].u_lane/r_valid (npu_rd_lane)
+          1763.8473   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 510.5959 1510.5958   clock network delay (propagated)
+   0.2104 1510.8063   clock reconvergence pessimism
+          1510.8063 ^ u_rd.lane[3].u_lane/clk (npu_rd_lane)
+ 163.6176 1674.4238   library setup time
+          1674.4238   data required time
+-------------------------------------------------------------
+          1674.4238   data required time
+          -1763.8473   data arrival time
+-------------------------------------------------------------
+           -89.4235   slack (VIOLATED)
+
+
+END_GROUP whole min
+worst slack min 20.0360
+tns min 0.0000
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[600]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 926.8002 1439.5389 v u_rd.lane[1].u_lane/l_d[88] (npu_rd_lane)
+  10.7988 1450.3378 v u_rd.l_d[600]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1450.3378   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1422.4539 1422.4539   clock network delay (propagated)
+  -0.2104 1422.2434   clock reconvergence pessimism
+          1422.2434 ^ u_rd.l_d[600]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   8.0583 1430.3018   library hold time
+          1430.3018   data required time
+-------------------------------------------------------------
+          1430.3018   data required time
+          -1450.3378   data arrival time
+-------------------------------------------------------------
+            20.0360   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by io)
+Endpoint: u_rd.l_v[0]$_DFF_PN0_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 200.0000 1614.0000 ^ input external delay
+   0.0000 1614.0000 ^ rst_n (in)
+  60.7180 1674.7180 ^ fanout1679/Y (BUFx8_ASAP7_75t_R)
+  26.5679 1701.2859 ^ wire1693/Y (BUFx16f_ASAP7_75t_R)
+  33.1398 1734.4258 ^ u_rd.l_v[0]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+          1734.4258   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1378.3864 1378.3864   clock network delay (propagated)
+   0.0000 1378.3864   clock reconvergence pessimism
+          1378.3864 ^ u_rd.l_v[0]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  44.3630 1422.7493   library removal time
+          1422.7493   data required time
+-------------------------------------------------------------
+          1422.7493   data required time
+          -1734.4258   data arrival time
+-------------------------------------------------------------
+           311.6765   slack (MET)
+
+
+Startpoint: u_rd.l_d[59]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: l_d[59] (output port clocked by io)
+Path Group: io
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1329.9675 1329.9675   clock network delay (propagated)
+   0.0000 1329.9675 ^ u_rd.l_d[59]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  69.2605 1399.2280 ^ u_rd.l_d[59]$_DFFE_PP_/QN (DFFHQNx1_ASAP7_75t_R)
+  31.2297 1430.4578 v _13089_/Y (INVx1_ASAP7_75t_R)
+   1.1530 1431.6107 v l_d[59] (out)
+          1431.6107   data arrival time
+
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+   0.0000 1414.0000   clock reconvergence pessimism
+-500.0000  914.0001   output external delay
+           914.0001   data required time
+-------------------------------------------------------------
+           914.0001   data required time
+          -1431.6107   data arrival time
+-------------------------------------------------------------
+           517.6107   slack (MET)
+
+
+END_GROUP u_rd.lane\[0\].u_lane min
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 528.0016 1524.5782 v u_link/r_data[297] (npu_link_host)
+   0.6484 1525.2266 v u_rd.lane[0].u_lane/r_data[297] (npu_rd_lane)
+          1525.2266   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 535.3419  535.3419   clock network delay (propagated)
+  -0.2104  535.1315   clock reconvergence pessimism
+           535.1315 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 936.9315 1472.0630   library hold time
+          1472.0630   data required time
+-------------------------------------------------------------
+          1472.0630   data required time
+          -1525.2266   data arrival time
+-------------------------------------------------------------
+            53.1636   slack (MET)
+
+
+END_GROUP u_rd.lane\[1\].u_lane min
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 448.3777 1444.9542 v u_link/r_data[935] (npu_link_host)
+   0.5410 1445.4952 v u_rd.lane[1].u_lane/r_data[423] (npu_rd_lane)
+          1445.4952   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 885.5335 1425.2240   library hold time
+          1425.2240   data required time
+-------------------------------------------------------------
+          1425.2240   data required time
+          -1445.4952   data arrival time
+-------------------------------------------------------------
+            20.2712   slack (MET)
+
+
+END_GROUP u_rd.lane\[2\].u_lane min
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[2].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 442.7339 1439.3104 v u_link/r_data[1516] (npu_link_host)
+   0.4606 1439.7711 v u_rd.lane[2].u_lane/r_data[492] (npu_rd_lane)
+          1439.7711   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 537.4668  537.4668   clock network delay (propagated)
+  -0.2104  537.2563   clock reconvergence pessimism
+           537.2563 ^ u_rd.lane[2].u_lane/clk (npu_rd_lane)
+ 881.7059 1418.9624   library hold time
+          1418.9624   data required time
+-------------------------------------------------------------
+          1418.9624   data required time
+          -1439.7711   data arrival time
+-------------------------------------------------------------
+            20.8087   slack (MET)
+
+
+END_GROUP u_rd.lane\[3\].u_lane min
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[3].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 502.2939 1498.8705 v u_link/r_user[35] (npu_link_host)
+   0.5322 1499.4027 v u_rd.lane[3].u_lane/r_user[8] (npu_rd_lane)
+          1499.4027   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 530.5306  530.5306   clock network delay (propagated)
+  -0.2104  530.3201   clock reconvergence pessimism
+           530.3201 ^ u_rd.lane[3].u_lane/clk (npu_rd_lane)
+ 903.5626 1433.8828   library hold time
+          1433.8828   data required time
+-------------------------------------------------------------
+          1433.8828   data required time
+          -1499.4027   data arrival time
+-------------------------------------------------------------
+            65.5199   slack (MET)
+
+
+END_STA_COMPLETE baseline
+END_SETUP_PATHS
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[3].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 711.2544 1750.2404 v u_link/r_valid[3] (npu_link_host)
+  13.6069 1763.8473 v u_rd.lane[3].u_lane/r_valid (npu_rd_lane)
+          1763.8473   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 510.5959 1510.5958   clock network delay (propagated)
+   0.2104 1510.8063   clock reconvergence pessimism
+          1510.8063 ^ u_rd.lane[3].u_lane/clk (npu_rd_lane)
+ 163.6176 1674.4238   library setup time
+          1674.4238   data required time
+-------------------------------------------------------------
+          1674.4238   data required time
+          -1763.8473   data arrival time
+-------------------------------------------------------------
+           -89.4235   slack (VIOLATED)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 696.6322 1735.6182 v u_link/r_valid[0] (npu_link_host)
+  13.6180 1749.2362 v u_rd.lane[0].u_lane/r_valid (npu_rd_lane)
+          1749.2362   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 506.0766 1506.0767   clock network delay (propagated)
+   0.2104 1506.2870   clock reconvergence pessimism
+          1506.2870 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 163.6176 1669.9045   library setup time
+          1669.9045   data required time
+-------------------------------------------------------------
+          1669.9045   data required time
+          -1749.2362   data arrival time
+-------------------------------------------------------------
+           -79.3316   slack (VIOLATED)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[2].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 609.7265 1648.7125 v u_link/r_valid[2] (npu_link_host)
+  77.9276 1726.6400 v wire1583/Y (BUFx24_ASAP7_75t_R)
+   4.1089 1730.7490 v u_rd.lane[2].u_lane/r_valid (npu_rd_lane)
+          1730.7490   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 514.8016 1514.8016   clock network delay (propagated)
+   0.2104 1515.0120   clock reconvergence pessimism
+          1515.0120 ^ u_rd.lane[2].u_lane/clk (npu_rd_lane)
+ 163.6176 1678.6295   library setup time
+          1678.6295   data required time
+-------------------------------------------------------------
+          1678.6295   data required time
+          -1730.7490   data arrival time
+-------------------------------------------------------------
+           -52.1194   slack (VIOLATED)
+
+
+Startpoint: cs_i[46] (input port clocked by io)
+Endpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 420.0000 1834.0001 v input external delay
+   0.0000 1834.0001 v cs_i[46] (in)
+   1.3579 1835.3580 v u_link/cs_i[46] (npu_link_host)
+          1835.3580   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 996.5766 1996.5767   clock network delay (propagated)
+   0.0000 1996.5767   clock reconvergence pessimism
+          1996.5767 ^ u_link/clk (npu_link_host)
+-209.4650 1787.1117   library setup time
+          1787.1117   data required time
+-------------------------------------------------------------
+          1787.1117   data required time
+          -1835.3580   data arrival time
+-------------------------------------------------------------
+           -48.2463   slack (VIOLATED)
+
+
+Startpoint: cs_v_i (input port clocked by io)
+Endpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 420.0000 1834.0001 ^ input external delay
+   0.0000 1834.0001 ^ cs_v_i (in)
+   2.0143 1836.0144 ^ u_link/cs_v_i (npu_link_host)
+          1836.0144   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 996.5766 1996.5767   clock network delay (propagated)
+   0.0000 1996.5767   clock reconvergence pessimism
+          1996.5767 ^ u_link/clk (npu_link_host)
+-204.1161 1792.4606   library setup time
+          1792.4606   data required time
+-------------------------------------------------------------
+          1792.4606   data required time
+          -1836.0144   data arrival time
+-------------------------------------------------------------
+           -43.5538   slack (VIOLATED)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 659.4001 1698.3861 v u_link/b_valid[0] (npu_link_host)
+   1.0351 1699.4211 v u_rd.lane[0].u_lane/b_v_i (npu_rd_lane)
+          1699.4211   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 506.0766 1506.0767   clock network delay (propagated)
+   0.2104 1506.2870   clock reconvergence pessimism
+          1506.2870 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 163.7901 1670.0770   library setup time
+          1670.0770   data required time
+-------------------------------------------------------------
+          1670.0770   data required time
+          -1699.4211   data arrival time
+-------------------------------------------------------------
+           -29.3441   slack (VIOLATED)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[3].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 660.6346 1699.6207 v u_link/b_valid[3] (npu_link_host)
+   1.0471 1700.6677 v u_rd.lane[3].u_lane/b_v_i (npu_rd_lane)
+          1700.6677   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 510.5959 1510.5958   clock network delay (propagated)
+   0.2104 1510.8063   clock reconvergence pessimism
+          1510.8063 ^ u_rd.lane[3].u_lane/clk (npu_rd_lane)
+ 163.7901 1674.5963   library setup time
+          1674.5963   data required time
+-------------------------------------------------------------
+          1674.5963   data required time
+          -1700.6677   data arrival time
+-------------------------------------------------------------
+           -26.0714   slack (VIOLATED)
+
+
+Startpoint: r_pl_data[1] (input port clocked by io)
+Endpoint: u_adapter (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 650.0000 2064.0000 ^ input external delay
+   0.0000 2064.0000 ^ r_pl_data[1] (in)
+   0.5511 2064.5513 ^ u_adapter/r_pl_data[1] (ucie_adapter_wrap)
+          2064.5513   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+1025.7799 2025.7800   clock network delay (propagated)
+   0.0000 2025.7800   clock reconvergence pessimism
+          2025.7800 ^ u_adapter/clk (ucie_adapter_wrap)
+  24.4677 2050.2478   library setup time
+          2050.2478   data required time
+-------------------------------------------------------------
+          2050.2478   data required time
+          -2064.5513   data arrival time
+-------------------------------------------------------------
+           -14.3034   slack (VIOLATED)
+
+
+Startpoint: u_rd.lane[3].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 530.5306  530.5306   clock network delay (propagated)
+   0.0000  530.5306 ^ u_rd.lane[3].u_lane/clk (npu_rd_lane)
+1385.0525 1915.5830 v u_rd.lane[3].u_lane/wr_o[128] (npu_rd_lane)
+   4.1513 1919.7344 v u_link/wr_a[3] (npu_link_host)
+          1919.7344   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 996.5766 1996.5767   clock network delay (propagated)
+   0.2104 1996.7872   clock reconvergence pessimism
+          1996.7872 ^ u_link/clk (npu_link_host)
+ -90.4218 1906.3655   library setup time
+          1906.3655   data required time
+-------------------------------------------------------------
+          1906.3655   data required time
+          -1919.7344   data arrival time
+-------------------------------------------------------------
+           -13.3689   slack (VIOLATED)
+
+
+Startpoint: r_pl_data[3] (input port clocked by io)
+Endpoint: u_adapter (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 650.0000 2064.0000 ^ input external delay
+   0.0000 2064.0000 ^ r_pl_data[3] (in)
+   0.4270 2064.4270 ^ u_adapter/r_pl_data[3] (ucie_adapter_wrap)
+          2064.4270   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+1025.7799 2025.7800   clock network delay (propagated)
+   0.0000 2025.7800   clock reconvergence pessimism
+          2025.7800 ^ u_adapter/clk (ucie_adapter_wrap)
+  25.6707 2051.4507   library setup time
+          2051.4507   data required time
+-------------------------------------------------------------
+          2051.4507   data required time
+          -2064.4270   data arrival time
+-------------------------------------------------------------
+           -12.9765   slack (VIOLATED)
+
+
+Startpoint: r_pl_data[0] (input port clocked by io)
+Endpoint: u_adapter (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 650.0000 2064.0000 ^ input external delay
+   0.0000 2064.0000 ^ r_pl_data[0] (in)
+   0.5189 2064.5190 ^ u_adapter/r_pl_data[0] (ucie_adapter_wrap)
+          2064.5190   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+1025.7799 2025.7800   clock network delay (propagated)
+   0.0000 2025.7800   clock reconvergence pessimism
+          2025.7800 ^ u_adapter/clk (ucie_adapter_wrap)
+  26.4474 2052.2275   library setup time
+          2052.2275   data required time
+-------------------------------------------------------------
+          2052.2275   data required time
+          -2064.5190   data arrival time
+-------------------------------------------------------------
+           -12.2915   slack (VIOLATED)
+
+
+Startpoint: r_pl_data[10] (input port clocked by io)
+Endpoint: u_adapter (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 650.0000 2064.0000 ^ input external delay
+   0.0000 2064.0000 ^ r_pl_data[10] (in)
+   0.3157 2064.3159 ^ u_adapter/r_pl_data[10] (ucie_adapter_wrap)
+          2064.3159   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+1025.7799 2025.7800   clock network delay (propagated)
+   0.0000 2025.7800   clock reconvergence pessimism
+          2025.7800 ^ u_adapter/clk (ucie_adapter_wrap)
+  27.4742 2053.2542   library setup time
+          2053.2542   data required time
+-------------------------------------------------------------
+          2053.2542   data required time
+          -2064.3159   data arrival time
+-------------------------------------------------------------
+           -11.0616   slack (VIOLATED)
+
+
+Startpoint: cs_i[49] (input port clocked by io)
+Endpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ 420.0000 1834.0001 v input external delay
+   0.0000 1834.0001 v cs_i[49] (in)
+   1.6195 1835.6195 v u_link/cs_i[49] (npu_link_host)
+          1835.6195   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 996.5766 1996.5767   clock network delay (propagated)
+   0.0000 1996.5767   clock reconvergence pessimism
+          1996.5767 ^ u_link/clk (npu_link_host)
+-165.9209 1830.6559   library setup time
+          1830.6559   data required time
+-------------------------------------------------------------
+          1830.6559   data required time
+          -1835.6195   data arrival time
+-------------------------------------------------------------
+            -4.9637   slack (VIOLATED)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 571.8987 1610.8848 v u_link/r_valid[1] (npu_link_host)
+  60.2220 1671.1068 v wire1584/Y (BUFx24_ASAP7_75t_R)
+   7.0609 1678.1677 v u_rd.lane[1].u_lane/r_valid (npu_rd_lane)
+          1678.1677   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 512.7388 1512.7388   clock network delay (propagated)
+   0.2104 1512.9491   clock reconvergence pessimism
+          1512.9491 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 163.6176 1676.5667   library setup time
+          1676.5667   data required time
+-------------------------------------------------------------
+          1676.5667   data required time
+          -1678.1677   data arrival time
+-------------------------------------------------------------
+            -1.6011   slack (VIOLATED)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+1038.9860 1038.9860   clock network delay (propagated)
+   0.0000 1038.9860 ^ u_link/clk (npu_link_host)
+ 567.6636 1606.6497 v u_link/r_data[110] (npu_link_host)
+   0.6728 1607.3224 v u_rd.lane[0].u_lane/r_data[110] (npu_rd_lane)
+          1607.3224   data arrival time
+
+1000.0000 1000.0000   clock clk (rise edge)
+ 506.0766 1506.0767   clock network delay (propagated)
+   0.2104 1506.2870   clock reconvergence pessimism
+          1506.2870 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+  99.4754 1605.7625   library setup time
+          1605.7625   data required time
+-------------------------------------------------------------
+          1605.7625   data required time
+          -1607.3224   data arrival time
+-------------------------------------------------------------
+            -1.5600   slack (VIOLATED)
+
+
+END_HOLD_PATHS
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[600]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 926.8002 1439.5389 v u_rd.lane[1].u_lane/l_d[88] (npu_rd_lane)
+  10.7988 1450.3378 v u_rd.l_d[600]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1450.3378   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1422.4539 1422.4539   clock network delay (propagated)
+  -0.2104 1422.2434   clock reconvergence pessimism
+          1422.2434 ^ u_rd.l_d[600]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   8.0583 1430.3018   library hold time
+          1430.3018   data required time
+-------------------------------------------------------------
+          1430.3018   data required time
+          -1450.3378   data arrival time
+-------------------------------------------------------------
+            20.0360   slack (MET)
+
+
+Startpoint: lc[11] (input port clocked by io)
+Endpoint: u_rd.u_b/d[11]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[11] (in)
+  32.6696 1406.6697 v u_rd.u_b/hold1962/Y (BUFx2_ASAP7_75t_R)
+  23.8664 1430.5360 v u_rd.u_b/hold1787/Y (BUFx2_ASAP7_75t_R)
+  23.6975 1454.2335 v u_rd.u_b/hold1963/Y (BUFx2_ASAP7_75t_R)
+   0.4781 1454.7115 v u_rd.u_b/d[11]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1454.7115   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1421.0886 1421.0886   clock network delay (propagated)
+   0.0000 1421.0886   clock reconvergence pessimism
+          1421.0886 ^ u_rd.u_b/d[11]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.5573 1434.6459   library hold time
+          1434.6459   data required time
+-------------------------------------------------------------
+          1434.6459   data required time
+          -1454.7115   data arrival time
+-------------------------------------------------------------
+            20.0657   slack (MET)
+
+
+Startpoint: lc[20] (input port clocked by io)
+Endpoint: u_rd.u_b/d[20]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[20] (in)
+  32.3516 1406.3516 v u_rd.u_b/hold1976/Y (BUFx2_ASAP7_75t_R)
+  23.3681 1429.7197 v u_rd.u_b/hold1795/Y (BUFx2_ASAP7_75t_R)
+  23.2822 1453.0018 v u_rd.u_b/hold1977/Y (BUFx2_ASAP7_75t_R)
+   0.4433 1453.4452 v u_rd.u_b/d[20]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.4452   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.0383 1420.0383   clock network delay (propagated)
+   0.0000 1420.0383   clock reconvergence pessimism
+          1420.0383 ^ u_rd.u_b/d[20]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3136 1433.3519   library hold time
+          1433.3519   data required time
+-------------------------------------------------------------
+          1433.3519   data required time
+          -1453.4452   data arrival time
+-------------------------------------------------------------
+            20.0933   slack (MET)
+
+
+Startpoint: lc[2] (input port clocked by io)
+Endpoint: u_rd.u_b/d[2]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[2] (in)
+  32.3586 1406.3586 v u_rd.u_b/hold1978/Y (BUFx2_ASAP7_75t_R)
+  23.3700 1429.7285 v u_rd.u_b/hold1798/Y (BUFx2_ASAP7_75t_R)
+  23.0960 1452.8246 v u_rd.u_b/hold1979/Y (BUFx2_ASAP7_75t_R)
+   0.4166 1453.2411 v u_rd.u_b/d[2]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.2411   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.7433 1419.7433   clock network delay (propagated)
+   0.0000 1419.7433   clock reconvergence pessimism
+          1419.7433 ^ u_rd.u_b/d[2]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3375 1433.0808   library hold time
+          1433.0808   data required time
+-------------------------------------------------------------
+          1433.0808   data required time
+          -1453.2411   data arrival time
+-------------------------------------------------------------
+            20.1603   slack (MET)
+
+
+Startpoint: lc[1] (input port clocked by io)
+Endpoint: u_rd.u_b/d[1]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[1] (in)
+  32.3458 1406.3458 v u_rd.u_b/hold1974/Y (BUFx2_ASAP7_75t_R)
+  23.4228 1429.7687 v u_rd.u_b/hold1797/Y (BUFx2_ASAP7_75t_R)
+  23.1226 1452.8912 v u_rd.u_b/hold1975/Y (BUFx2_ASAP7_75t_R)
+   0.4132 1453.3044 v u_rd.u_b/d[1]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.3044   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.7441 1419.7441   clock network delay (propagated)
+   0.0000 1419.7441   clock reconvergence pessimism
+          1419.7441 ^ u_rd.u_b/d[1]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3437 1433.0879   library hold time
+          1433.0879   data required time
+-------------------------------------------------------------
+          1433.0879   data required time
+          -1453.3044   data arrival time
+-------------------------------------------------------------
+            20.2166   slack (MET)
+
+
+Startpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[52]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 506.0766  506.0766   clock network delay (propagated)
+   0.0000  506.0766 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 904.8445 1410.9210 v u_rd.lane[0].u_lane/l_d[52] (npu_rd_lane)
+  37.0951 1448.0161 v hold1876/Y (BUFx2_ASAP7_75t_R)
+   1.6379 1449.6541 v u_rd.l_d[52]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1449.6541   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1417.3521 1417.3521   clock network delay (propagated)
+  -0.2104 1417.1416   clock reconvergence pessimism
+          1417.1416 ^ u_rd.l_d[52]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  12.2510 1429.3926   library hold time
+          1429.3926   data required time
+-------------------------------------------------------------
+          1429.3926   data required time
+          -1449.6541   data arrival time
+-------------------------------------------------------------
+            20.2615   slack (MET)
+
+
+Startpoint: lc[21] (input port clocked by io)
+Endpoint: u_rd.u_b/d[21]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[21] (in)
+  32.4276 1406.4276 v u_rd.u_b/hold1972/Y (BUFx2_ASAP7_75t_R)
+  23.4665 1429.8940 v u_rd.u_b/hold1793/Y (BUFx2_ASAP7_75t_R)
+  23.2825 1453.1766 v u_rd.u_b/hold1973/Y (BUFx2_ASAP7_75t_R)
+   0.4433 1453.6199 v u_rd.u_b/d[21]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.6199   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.0419 1420.0419   clock network delay (propagated)
+   0.0000 1420.0419   clock reconvergence pessimism
+          1420.0419 ^ u_rd.u_b/d[21]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3140 1433.3558   library hold time
+          1433.3558   data required time
+-------------------------------------------------------------
+          1433.3558   data required time
+          -1453.6199   data arrival time
+-------------------------------------------------------------
+            20.2640   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 448.3777 1444.9542 v u_link/r_data[935] (npu_link_host)
+   0.5410 1445.4952 v u_rd.lane[1].u_lane/r_data[423] (npu_rd_lane)
+          1445.4952   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 885.5335 1425.2240   library hold time
+          1425.2240   data required time
+-------------------------------------------------------------
+          1425.2240   data required time
+          -1445.4952   data arrival time
+-------------------------------------------------------------
+            20.2712   slack (MET)
+
+
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[597]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 927.6846 1440.4233 v u_rd.lane[1].u_lane/l_d[85] (npu_rd_lane)
+  10.4465 1450.8699 v u_rd.l_d[597]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1450.8699   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1422.5372 1422.5372   clock network delay (propagated)
+  -0.2104 1422.3268   clock reconvergence pessimism
+          1422.3268 ^ u_rd.l_d[597]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   8.2119 1430.5388   library hold time
+          1430.5388   data required time
+-------------------------------------------------------------
+          1430.5388   data required time
+          -1450.8699   data arrival time
+-------------------------------------------------------------
+            20.3311   slack (MET)
+
+
+Startpoint: lc[0] (input port clocked by io)
+Endpoint: u_rd.u_b/d[0]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[0] (in)
+  32.3815 1406.3816 v u_rd.u_b/hold1988/Y (BUFx2_ASAP7_75t_R)
+  23.3706 1429.7522 v u_rd.u_b/hold1802/Y (BUFx2_ASAP7_75t_R)
+  23.2024 1452.9547 v u_rd.u_b/hold1989/Y (BUFx2_ASAP7_75t_R)
+   0.4365 1453.3912 v u_rd.u_b/d[0]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.3912   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.7313 1419.7313   clock network delay (propagated)
+   0.0000 1419.7313   clock reconvergence pessimism
+          1419.7313 ^ u_rd.u_b/d[0]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.2990 1433.0304   library hold time
+          1433.0304   data required time
+-------------------------------------------------------------
+          1433.0304   data required time
+          -1453.3912   data arrival time
+-------------------------------------------------------------
+            20.3608   slack (MET)
+
+
+Startpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[12]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 506.0766  506.0766   clock network delay (propagated)
+   0.0000  506.0766 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 908.5236 1414.6002 v u_rd.lane[0].u_lane/l_d[12] (npu_rd_lane)
+  34.2030 1448.8032 v hold1879/Y (BUFx2_ASAP7_75t_R)
+   1.2825 1450.0857 v u_rd.l_d[12]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1450.0857   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1417.8647 1417.8647   clock network delay (propagated)
+  -0.2104 1417.6543   clock reconvergence pessimism
+          1417.6543 ^ u_rd.l_d[12]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  12.0632 1429.7175   library hold time
+          1429.7175   data required time
+-------------------------------------------------------------
+          1429.7175   data required time
+          -1450.0857   data arrival time
+-------------------------------------------------------------
+            20.3682   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 450.5373 1447.1139 v u_link/r_data[856] (npu_link_host)
+   1.2862 1448.4000 v u_rd.lane[1].u_lane/r_data[344] (npu_rd_lane)
+          1448.4000   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 888.3392 1428.0297   library hold time
+          1428.0297   data required time
+-------------------------------------------------------------
+          1428.0297   data required time
+          -1448.4000   data arrival time
+-------------------------------------------------------------
+            20.3704   slack (MET)
+
+
+Startpoint: lc[16] (input port clocked by io)
+Endpoint: u_rd.u_b/d[16]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[16] (in)
+  32.3748 1406.3748 v u_rd.u_b/hold1986/Y (BUFx2_ASAP7_75t_R)
+  23.4197 1429.7946 v u_rd.u_b/hold1803/Y (BUFx2_ASAP7_75t_R)
+  23.1434 1452.9379 v u_rd.u_b/hold1987/Y (BUFx2_ASAP7_75t_R)
+   0.4199 1453.3578 v u_rd.u_b/d[16]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.3578   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.6456 1419.6456   clock network delay (propagated)
+   0.0000 1419.6456   clock reconvergence pessimism
+          1419.6456 ^ u_rd.u_b/d[16]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3249 1432.9706   library hold time
+          1432.9706   data required time
+-------------------------------------------------------------
+          1432.9706   data required time
+          -1453.3578   data arrival time
+-------------------------------------------------------------
+            20.3872   slack (MET)
+
+
+Startpoint: lc[4] (input port clocked by io)
+Endpoint: u_rd.u_b/d[4]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[4] (in)
+  32.4687 1406.4688 v u_rd.u_b/hold1982/Y (BUFx2_ASAP7_75t_R)
+  23.5129 1429.9816 v u_rd.u_b/hold1799/Y (BUFx2_ASAP7_75t_R)
+  23.2265 1453.2081 v u_rd.u_b/hold1983/Y (BUFx2_ASAP7_75t_R)
+   0.4299 1453.6379 v u_rd.u_b/d[4]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.6379   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.8972 1419.8972   clock network delay (propagated)
+   0.0000 1419.8972   clock reconvergence pessimism
+          1419.8972 ^ u_rd.u_b/d[4]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3246 1433.2218   library hold time
+          1433.2218   data required time
+-------------------------------------------------------------
+          1433.2218   data required time
+          -1453.6379   data arrival time
+-------------------------------------------------------------
+            20.4162   slack (MET)
+
+
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[552]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 923.7104 1436.4492 v u_rd.lane[1].u_lane/l_d[40] (npu_rd_lane)
+  10.3894 1446.8385 v u_rd.l_d[552]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1446.8385   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1418.7737 1418.7737   clock network delay (propagated)
+  -0.2104 1418.5632   clock reconvergence pessimism
+          1418.5632 ^ u_rd.l_d[552]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   7.8249 1426.3882   library hold time
+          1426.3882   data required time
+-------------------------------------------------------------
+          1426.3882   data required time
+          -1446.8385   data arrival time
+-------------------------------------------------------------
+            20.4504   slack (MET)
+
+
+Startpoint: lc[9] (input port clocked by io)
+Endpoint: u_rd.u_b/d[9]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[9] (in)
+  32.8576 1406.8577 v u_rd.u_b/hold1960/Y (BUFx2_ASAP7_75t_R)
+  24.0652 1430.9229 v u_rd.u_b/hold1786/Y (BUFx2_ASAP7_75t_R)
+  23.7158 1454.6387 v u_rd.u_b/hold1961/Y (BUFx2_ASAP7_75t_R)
+   0.4815 1455.1201 v u_rd.u_b/d[9]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1455.1201   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1421.0913 1421.0913   clock network delay (propagated)
+   0.0000 1421.0913   clock reconvergence pessimism
+          1421.0913 ^ u_rd.u_b/d[9]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.5515 1434.6428   library hold time
+          1434.6428   data required time
+-------------------------------------------------------------
+          1434.6428   data required time
+          -1455.1201   data arrival time
+-------------------------------------------------------------
+            20.4773   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 443.9226 1440.4991 v u_link/r_data[966] (npu_link_host)
+   0.4574 1440.9565 v u_rd.lane[1].u_lane/r_data[454] (npu_rd_lane)
+          1440.9565   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 880.7522 1420.4427   library hold time
+          1420.4427   data required time
+-------------------------------------------------------------
+          1420.4427   data required time
+          -1440.9565   data arrival time
+-------------------------------------------------------------
+            20.5138   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 447.1752 1443.7518 v u_link/r_data[883] (npu_link_host)
+   0.5088 1444.2606 v u_rd.lane[1].u_lane/r_data[371] (npu_rd_lane)
+          1444.2606   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 884.0532 1423.7437   library hold time
+          1423.7437   data required time
+-------------------------------------------------------------
+          1423.7437   data required time
+          -1444.2606   data arrival time
+-------------------------------------------------------------
+            20.5169   slack (MET)
+
+
+Startpoint: lc[17] (input port clocked by io)
+Endpoint: u_rd.u_b/d[17]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[17] (in)
+  32.4462 1406.4462 v u_rd.u_b/hold1990/Y (BUFx2_ASAP7_75t_R)
+  23.5104 1429.9565 v u_rd.u_b/hold1801/Y (BUFx2_ASAP7_75t_R)
+  23.4125 1453.3691 v u_rd.u_b/hold1991/Y (BUFx2_ASAP7_75t_R)
+   0.4571 1453.8262 v u_rd.u_b/d[17]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.8262   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.9650 1419.9650   clock network delay (propagated)
+   0.0000 1419.9650   clock reconvergence pessimism
+          1419.9650 ^ u_rd.u_b/d[17]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.2809 1433.2458   library hold time
+          1433.2458   data required time
+-------------------------------------------------------------
+          1433.2458   data required time
+          -1453.8262   data arrival time
+-------------------------------------------------------------
+            20.5803   slack (MET)
+
+
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[598]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 927.3295 1440.0682 v u_rd.lane[1].u_lane/l_d[86] (npu_rd_lane)
+  10.8722 1450.9404 v u_rd.l_d[598]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1450.9404   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1422.5940 1422.5940   clock network delay (propagated)
+  -0.2104 1422.3835   clock reconvergence pessimism
+          1422.3835 ^ u_rd.l_d[598]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   7.9374 1430.3209   library hold time
+          1430.3209   data required time
+-------------------------------------------------------------
+          1430.3209   data required time
+          -1450.9404   data arrival time
+-------------------------------------------------------------
+            20.6195   slack (MET)
+
+
+Startpoint: lc[22] (input port clocked by io)
+Endpoint: u_rd.u_b/d[22]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[22] (in)
+  32.5230 1406.5231 v u_rd.u_b/hold1984/Y (BUFx2_ASAP7_75t_R)
+  23.6482 1430.1713 v u_rd.u_b/hold1796/Y (BUFx2_ASAP7_75t_R)
+  23.4043 1453.5754 v u_rd.u_b/hold1985/Y (BUFx2_ASAP7_75t_R)
+   0.4468 1454.0222 v u_rd.u_b/d[22]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1454.0222   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.0770 1420.0770   clock network delay (propagated)
+   0.0000 1420.0770   clock reconvergence pessimism
+          1420.0770 ^ u_rd.u_b/d[22]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3115 1433.3885   library hold time
+          1433.3885   data required time
+-------------------------------------------------------------
+          1433.3885   data required time
+          -1454.0222   data arrival time
+-------------------------------------------------------------
+            20.6337   slack (MET)
+
+
+Startpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[0]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 506.0766  506.0766   clock network delay (propagated)
+   0.0000  506.0766 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 895.7745 1401.8511 v u_rd.lane[0].u_lane/l_d[0] (npu_rd_lane)
+  24.7761 1426.6272 v hold2045/Y (BUFx2_ASAP7_75t_R)
+  24.4023 1451.0294 v hold1828/Y (BUFx2_ASAP7_75t_R)
+   0.9003 1451.9297 v u_rd.l_d[0]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1451.9297   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1418.5774 1418.5774   clock network delay (propagated)
+  -0.2104 1418.3669   clock reconvergence pessimism
+          1418.3669 ^ u_rd.l_d[0]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  12.8207 1431.1876   library hold time
+          1431.1876   data required time
+-------------------------------------------------------------
+          1431.1876   data required time
+          -1451.9297   data arrival time
+-------------------------------------------------------------
+            20.7421   slack (MET)
+
+
+Startpoint: lc[25] (input port clocked by io)
+Endpoint: u_rd.u_b/d[25]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[25] (in)
+  32.8972 1406.8972 v u_rd.u_b/hold1964/Y (BUFx2_ASAP7_75t_R)
+  24.0034 1430.9006 v u_rd.u_b/hold1788/Y (BUFx2_ASAP7_75t_R)
+  23.8618 1454.7625 v u_rd.u_b/hold1965/Y (BUFx2_ASAP7_75t_R)
+   0.5176 1455.2800 v u_rd.u_b/d[25]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1455.2800   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1421.0365 1421.0365   clock network delay (propagated)
+   0.0000 1421.0365   clock reconvergence pessimism
+          1421.0365 ^ u_rd.u_b/d[25]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.4818 1434.5184   library hold time
+          1434.5184   data required time
+-------------------------------------------------------------
+          1434.5184   data required time
+          -1455.2800   data arrival time
+-------------------------------------------------------------
+            20.7616   slack (MET)
+
+
+Startpoint: lc[23] (input port clocked by io)
+Endpoint: u_rd.u_b/d[23]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[23] (in)
+  32.7892 1406.7893 v u_rd.u_b/hold1968/Y (BUFx2_ASAP7_75t_R)
+  24.0619 1430.8511 v u_rd.u_b/hold1790/Y (BUFx2_ASAP7_75t_R)
+  23.9605 1454.8116 v u_rd.u_b/hold1969/Y (BUFx2_ASAP7_75t_R)
+   0.5103 1455.3219 v u_rd.u_b/d[23]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1455.3219   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1421.0422 1421.0422   clock network delay (propagated)
+   0.0000 1421.0422   clock reconvergence pessimism
+          1421.0422 ^ u_rd.u_b/d[23]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.4947 1434.5370   library hold time
+          1434.5370   data required time
+-------------------------------------------------------------
+          1434.5370   data required time
+          -1455.3219   data arrival time
+-------------------------------------------------------------
+            20.7849   slack (MET)
+
+
+Startpoint: lc[18] (input port clocked by io)
+Endpoint: u_rd.u_b/d[18]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[18] (in)
+  32.4714 1406.4714 v u_rd.u_b/hold1996/Y (BUFx2_ASAP7_75t_R)
+  23.5759 1430.0474 v u_rd.u_b/hold1808/Y (BUFx2_ASAP7_75t_R)
+  23.2209 1453.2682 v u_rd.u_b/hold1997/Y (BUFx2_ASAP7_75t_R)
+   0.4232 1453.6914 v u_rd.u_b/d[18]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1453.6914   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.5854 1419.5854   clock network delay (propagated)
+   0.0000 1419.5854   clock reconvergence pessimism
+          1419.5854 ^ u_rd.u_b/d[18]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.3152 1432.9006   library hold time
+          1432.9006   data required time
+-------------------------------------------------------------
+          1432.9006   data required time
+          -1453.6914   data arrival time
+-------------------------------------------------------------
+            20.7908   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[2].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 442.7339 1439.3104 v u_link/r_data[1516] (npu_link_host)
+   0.4606 1439.7711 v u_rd.lane[2].u_lane/r_data[492] (npu_rd_lane)
+          1439.7711   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 537.4668  537.4668   clock network delay (propagated)
+  -0.2104  537.2563   clock reconvergence pessimism
+           537.2563 ^ u_rd.lane[2].u_lane/clk (npu_rd_lane)
+ 881.7059 1418.9624   library hold time
+          1418.9624   data required time
+-------------------------------------------------------------
+          1418.9624   data required time
+          -1439.7711   data arrival time
+-------------------------------------------------------------
+            20.8087   slack (MET)
+
+
+Startpoint: lc[3] (input port clocked by io)
+Endpoint: u_rd.u_b/d[3]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[3] (in)
+  32.5116 1406.5116 v u_rd.u_b/hold1994/Y (BUFx2_ASAP7_75t_R)
+  23.6341 1430.1456 v u_rd.u_b/hold1804/Y (BUFx2_ASAP7_75t_R)
+  23.4219 1453.5676 v u_rd.u_b/hold1995/Y (BUFx2_ASAP7_75t_R)
+   0.4502 1454.0178 v u_rd.u_b/d[3]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1454.0178   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1419.9132 1419.9132   clock network delay (propagated)
+   0.0000 1419.9132   clock reconvergence pessimism
+          1419.9132 ^ u_rd.u_b/d[3]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.2884 1433.2015   library hold time
+          1433.2015   data required time
+-------------------------------------------------------------
+          1433.2015   data required time
+          -1454.0178   data arrival time
+-------------------------------------------------------------
+            20.8162   slack (MET)
+
+
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[592]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 927.3262 1440.0649 v u_rd.lane[1].u_lane/l_d[80] (npu_rd_lane)
+  11.1666 1451.2316 v u_rd.l_d[592]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1451.2316   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1422.6326 1422.6326   clock network delay (propagated)
+  -0.2104 1422.4222   clock reconvergence pessimism
+          1422.4222 ^ u_rd.l_d[592]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   7.9850 1430.4072   library hold time
+          1430.4072   data required time
+-------------------------------------------------------------
+          1430.4072   data required time
+          -1451.2316   data arrival time
+-------------------------------------------------------------
+            20.8243   slack (MET)
+
+
+Startpoint: lc[10] (input port clocked by io)
+Endpoint: u_rd.u_b/d[10]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[10] (in)
+  32.5578 1406.5579 v u_rd.u_b/hold1992/Y (BUFx2_ASAP7_75t_R)
+  23.7159 1430.2738 v u_rd.u_b/hold1800/Y (BUFx2_ASAP7_75t_R)
+  23.5196 1453.7935 v u_rd.u_b/hold1993/Y (BUFx2_ASAP7_75t_R)
+   0.4605 1454.2539 v u_rd.u_b/d[10]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1454.2539   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.0532 1420.0532   clock network delay (propagated)
+   0.0000 1420.0532   clock reconvergence pessimism
+          1420.0532 ^ u_rd.u_b/d[10]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.2838 1433.3369   library hold time
+          1433.3369   data required time
+-------------------------------------------------------------
+          1433.3369   data required time
+          -1454.2539   data arrival time
+-------------------------------------------------------------
+            20.9170   slack (MET)
+
+
+Startpoint: lc[24] (input port clocked by io)
+Endpoint: u_rd.u_b/d[24]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[24] (in)
+  32.9494 1406.9495 v u_rd.u_b/hold1966/Y (BUFx2_ASAP7_75t_R)
+  24.2499 1431.1993 v u_rd.u_b/hold1789/Y (BUFx2_ASAP7_75t_R)
+  23.9058 1455.1051 v u_rd.u_b/hold1967/Y (BUFx2_ASAP7_75t_R)
+   0.4958 1455.6010 v u_rd.u_b/d[24]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1455.6010   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1421.0156 1421.0156   clock network delay (propagated)
+   0.0000 1421.0156   clock reconvergence pessimism
+          1421.0156 ^ u_rd.u_b/d[24]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.5159 1434.5315   library hold time
+          1434.5315   data required time
+-------------------------------------------------------------
+          1434.5315   data required time
+          -1455.6010   data arrival time
+-------------------------------------------------------------
+            21.0695   slack (MET)
+
+
+Startpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[54]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 506.0766  506.0766   clock network delay (propagated)
+   0.0000  506.0766 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 906.8848 1412.9613 v u_rd.lane[0].u_lane/l_d[54] (npu_rd_lane)
+  35.3734 1448.3347 v hold1880/Y (BUFx2_ASAP7_75t_R)
+   1.4641 1449.7987 v u_rd.l_d[54]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1449.7987   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1416.4939 1416.4939   clock network delay (propagated)
+  -0.2104 1416.2836   clock reconvergence pessimism
+          1416.2836 ^ u_rd.l_d[54]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  12.3441 1428.6277   library hold time
+          1428.6277   data required time
+-------------------------------------------------------------
+          1428.6277   data required time
+          -1449.7987   data arrival time
+-------------------------------------------------------------
+            21.1711   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[2].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 495.7921 1492.3687 v u_link/r_data[1359] (npu_link_host)
+   1.8585 1494.2272 v u_rd.lane[2].u_lane/r_data[335] (npu_rd_lane)
+          1494.2272   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 537.4668  537.4668   clock network delay (propagated)
+  -0.2104  537.2563   clock reconvergence pessimism
+           537.2563 ^ u_rd.lane[2].u_lane/clk (npu_rd_lane)
+ 935.7901 1473.0465   library hold time
+          1473.0465   data required time
+-------------------------------------------------------------
+          1473.0465   data required time
+          -1494.2272   data arrival time
+-------------------------------------------------------------
+            21.1807   slack (MET)
+
+
+Startpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[588]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 512.7388  512.7388   clock network delay (propagated)
+   0.0000  512.7388 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 925.1677 1437.9065 v u_rd.lane[1].u_lane/l_d[76] (npu_rd_lane)
+  11.0225 1448.9290 v u_rd.l_d[588]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1448.9290   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.5908 1420.5908   clock network delay (propagated)
+  -0.2104 1420.3805   clock reconvergence pessimism
+          1420.3805 ^ u_rd.l_d[588]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+   7.3665 1427.7471   library hold time
+          1427.7471   data required time
+-------------------------------------------------------------
+          1427.7471   data required time
+          -1448.9290   data arrival time
+-------------------------------------------------------------
+            21.1819   slack (MET)
+
+
+Startpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[9]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 506.0766  506.0766   clock network delay (propagated)
+   0.0000  506.0766 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 907.2601 1413.3367 v u_rd.lane[0].u_lane/l_d[9] (npu_rd_lane)
+  36.5922 1449.9288 v hold1865/Y (BUFx2_ASAP7_75t_R)
+   1.1398 1451.0686 v u_rd.l_d[9]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1451.0686   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1417.8751 1417.8751   clock network delay (propagated)
+  -0.2104 1417.6648   clock reconvergence pessimism
+          1417.6648 ^ u_rd.l_d[9]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  12.1890 1429.8538   library hold time
+          1429.8538   data required time
+-------------------------------------------------------------
+          1429.8538   data required time
+          -1451.0686   data arrival time
+-------------------------------------------------------------
+            21.2148   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 448.4804 1445.0570 v u_link/r_data[898] (npu_link_host)
+   0.5768 1445.6338 v u_rd.lane[1].u_lane/r_data[386] (npu_rd_lane)
+          1445.6338   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 884.7039 1424.3944   library hold time
+          1424.3944   data required time
+-------------------------------------------------------------
+          1424.3944   data required time
+          -1445.6338   data arrival time
+-------------------------------------------------------------
+            21.2393   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[2].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 443.1827 1439.7593 v u_link/r_data[1519] (npu_link_host)
+   0.5407 1440.3000 v u_rd.lane[2].u_lane/r_data[495] (npu_rd_lane)
+          1440.3000   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 537.4668  537.4668   clock network delay (propagated)
+  -0.2104  537.2563   clock reconvergence pessimism
+           537.2563 ^ u_rd.lane[2].u_lane/clk (npu_rd_lane)
+ 881.7425 1418.9989   library hold time
+          1418.9989   data required time
+-------------------------------------------------------------
+          1418.9989   data required time
+          -1440.3000   data arrival time
+-------------------------------------------------------------
+            21.3011   slack (MET)
+
+
+Startpoint: u_rd.lane[0].u_lane (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.l_d[59]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 506.0766  506.0766   clock network delay (propagated)
+   0.0000  506.0766 ^ u_rd.lane[0].u_lane/clk (npu_rd_lane)
+ 905.4623 1411.5389 v u_rd.lane[0].u_lane/l_d[59] (npu_rd_lane)
+  37.2316 1448.7704 v hold1882/Y (BUFx2_ASAP7_75t_R)
+   1.7412 1450.5116 v u_rd.l_d[59]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1450.5116   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1417.1653 1417.1653   clock network delay (propagated)
+  -0.2104 1416.9548   clock reconvergence pessimism
+          1416.9548 ^ u_rd.l_d[59]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  12.2268 1429.1816   library hold time
+          1429.1816   data required time
+-------------------------------------------------------------
+          1429.1816   data required time
+          -1450.5116   data arrival time
+-------------------------------------------------------------
+            21.3299   slack (MET)
+
+
+Startpoint: u_link (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_rd.lane[1].u_lane (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock clk (rise edge)
+ 996.5766  996.5766   clock network delay (propagated)
+   0.0000  996.5766 ^ u_link/clk (npu_link_host)
+ 448.8156 1445.3922 v u_link/r_data[880] (npu_link_host)
+   0.5249 1445.9171 v u_rd.lane[1].u_lane/r_data[368] (npu_rd_lane)
+          1445.9171   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+ 539.9009  539.9009   clock network delay (propagated)
+  -0.2104  539.6905   clock reconvergence pessimism
+           539.6905 ^ u_rd.lane[1].u_lane/clk (npu_rd_lane)
+ 884.8591 1424.5497   library hold time
+          1424.5497   data required time
+-------------------------------------------------------------
+          1424.5497   data required time
+          -1445.9171   data arrival time
+-------------------------------------------------------------
+            21.3675   slack (MET)
+
+
+Startpoint: lc[27] (input port clocked by io)
+Endpoint: u_rd.u_b/d[27]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[27] (in)
+  32.9684 1406.9684 v u_rd.u_b/hold1980/Y (BUFx2_ASAP7_75t_R)
+  24.3069 1431.2753 v u_rd.u_b/hold1791/Y (BUFx2_ASAP7_75t_R)
+  24.0359 1455.3112 v u_rd.u_b/hold1981/Y (BUFx2_ASAP7_75t_R)
+   0.5103 1455.8214 v u_rd.u_b/d[27]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1455.8214   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.9315 1420.9315   clock network delay (propagated)
+   0.0000 1420.9315   clock reconvergence pessimism
+          1420.9315 ^ u_rd.u_b/d[27]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.4801 1434.4116   library hold time
+          1434.4116   data required time
+-------------------------------------------------------------
+          1434.4116   data required time
+          -1455.8214   data arrival time
+-------------------------------------------------------------
+            21.4099   slack (MET)
+
+
+Startpoint: lc[5] (input port clocked by io)
+Endpoint: u_rd.u_b/d[5]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock io (rise edge)
+1414.0000 1414.0000   clock network delay (ideal)
+ -40.0000 1374.0000 v input external delay
+   0.0000 1374.0000 v lc[5] (in)
+  32.6971 1406.6971 v u_rd.u_b/hold2004/Y (BUFx2_ASAP7_75t_R)
+  23.8632 1430.5603 v u_rd.u_b/hold1810/Y (BUFx2_ASAP7_75t_R)
+  23.7531 1454.3135 v u_rd.u_b/hold2005/Y (BUFx2_ASAP7_75t_R)
+   0.4923 1454.8058 v u_rd.u_b/d[5]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+          1454.8058   data arrival time
+
+   0.0000    0.0000   clock clk (rise edge)
+1420.1559 1420.1559   clock network delay (propagated)
+   0.0000 1420.1559   clock reconvergence pessimism
+          1420.1559 ^ u_rd.u_b/d[5]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+  13.2397 1433.3956   library hold time
+          1433.3956   data required time
+-------------------------------------------------------------
+          1433.3956   data required time
+          -1454.8058   data arrival time
+-------------------------------------------------------------
+            21.4101   slack (MET)
+
+
+END_ELECTRICAL
+END_ANALYSIS_COMPLETE baseline
+finished 0 peak MiB 471 seconds 28

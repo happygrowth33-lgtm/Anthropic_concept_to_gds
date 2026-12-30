@@ -1,0 +1,464 @@
+ASYNC_BEGIN FF
+CHECK recovery
+max_delay/setup group asynchronous
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+q[0]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R) 5681.57 2178.74 3502.83 (MET)
+
+CHECK removal
+min_delay/hold group asynchronous
+
+                                     Required  Actual
+Endpoint                               Delay   Delay   Slack
+------------------------------------------------------------
+q[1]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R) 2013.80 2159.18  145.39 (MET)
+
+CHECK min_pulse_width
+                                     Required  Actual
+Pin                                    Width   Width   Slack
+------------------------------------------------------------
+q[0]$_DFF_PN0_/CLK (low)               20.14  488.34  468.20 (MET)
+q[1]$_DFF_PN0_/CLK (low)               20.14  488.34  468.20 (MET)
+q[0]$_DFF_PN0_/CLK (high)              25.63  510.54  484.91 (MET)
+q[1]$_DFF_PN0_/CLK (high)              25.63  510.54  484.91 (MET)
+
+CHECK min_period
+Startpoint: rst_n (input port clocked by io)
+Endpoint: q[0]$_DFF_PN0_ (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock io (rise edge)
+1836.60 1836.60   clock network delay (ideal)
+ 200.00 2036.60 ^ input external delay
+   0.00 2036.60 ^ rst_n (in)
+  50.81 2087.41 ^ rst_delay_0/Y (HB4xp67_ASAP7_75t_R)
+  42.67 2130.07 ^ rst_delay_1/Y (HB4xp67_ASAP7_75t_R)
+  48.34 2178.42 ^ rst_delay_2/Y (HB4xp67_ASAP7_75t_R)
+   0.32 2178.74 ^ q[0]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+        2178.74   data arrival time
+
+4000.00 4000.00   clock clk (rise edge)
+   0.00 4000.00   clock source latency
+   0.00 4000.00 ^ clk (in)
+  25.75 4025.75 ^ cp_l_up/Y (BUFx24_ASAP7_75t_R)
+  14.23 4039.98 ^ cp_t_reset/Y (BUFx4f_ASAP7_75t_R)
+  10.47 4050.45 ^ cp_d_reset_650/Y (BUFx4f_ASAP7_75t_R)
+  34.15 4084.60 ^ cp_d_reset_623/Y (HB4xp67_ASAP7_75t_R)
+   5.75 4090.35 v cp_d_reset_624/Y (INVx1_ASAP7_75t_R)
+  41.09 4131.44 v cp_d_reset_625/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4137.95 ^ cp_d_reset_626/Y (INVx1_ASAP7_75t_R)
+  37.95 4175.90 ^ cp_d_reset_627/Y (HB4xp67_ASAP7_75t_R)
+  37.83 4213.73 ^ cp_d_reset_137/Y (HB4xp67_ASAP7_75t_R)
+   5.73 4219.46 v cp_d_reset_138/Y (INVx1_ASAP7_75t_R)
+  41.07 4260.53 v cp_d_reset_139/Y (HB4xp67_ASAP7_75t_R)
+   6.52 4267.05 ^ cp_d_reset_140/Y (INVx1_ASAP7_75t_R)
+  34.28 4301.33 ^ cp_d_reset_141/Y (HB4xp67_ASAP7_75t_R)
+   5.78 4307.11 v cp_d_reset_142/Y (INVx1_ASAP7_75t_R)
+  41.77 4348.88 v cp_d_reset_143/Y (HB4xp67_ASAP7_75t_R)
+   6.86 4355.74 ^ cp_d_reset_144/Y (INVx1_ASAP7_75t_R)
+  34.86 4390.60 ^ cp_d_reset_145/Y (HB4xp67_ASAP7_75t_R)
+   5.70 4396.29 v cp_d_reset_146/Y (INVx1_ASAP7_75t_R)
+  41.09 4437.38 v cp_d_reset_147/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4443.90 ^ cp_d_reset_148/Y (INVx1_ASAP7_75t_R)
+  34.23 4478.12 ^ cp_d_reset_149/Y (HB4xp67_ASAP7_75t_R)
+   5.69 4483.81 v cp_d_reset_150/Y (INVx1_ASAP7_75t_R)
+  41.11 4524.92 v cp_d_reset_151/Y (HB4xp67_ASAP7_75t_R)
+   6.61 4531.54 ^ cp_d_reset_152/Y (INVx1_ASAP7_75t_R)
+  34.91 4566.45 ^ cp_d_reset_153/Y (HB4xp67_ASAP7_75t_R)
+   5.92 4572.37 v cp_d_reset_154/Y (INVx1_ASAP7_75t_R)
+  41.51 4613.88 v cp_d_reset_155/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4620.39 ^ cp_d_reset_156/Y (INVx1_ASAP7_75t_R)
+  34.23 4654.63 ^ cp_d_reset_157/Y (HB4xp67_ASAP7_75t_R)
+   5.68 4660.31 v cp_d_reset_158/Y (INVx1_ASAP7_75t_R)
+  41.06 4701.37 v cp_d_reset_159/Y (HB4xp67_ASAP7_75t_R)
+   6.52 4707.89 ^ cp_d_reset_160/Y (INVx1_ASAP7_75t_R)
+  34.28 4742.17 ^ cp_d_reset_161/Y (HB4xp67_ASAP7_75t_R)
+   5.78 4747.95 v cp_d_reset_162/Y (INVx1_ASAP7_75t_R)
+  41.74 4789.68 v cp_d_reset_163/Y (HB4xp67_ASAP7_75t_R)
+   6.78 4796.46 ^ cp_d_reset_164/Y (INVx1_ASAP7_75t_R)
+  34.71 4831.16 ^ cp_d_reset_165/Y (HB4xp67_ASAP7_75t_R)
+   5.68 4836.84 v cp_d_reset_166/Y (INVx1_ASAP7_75t_R)
+  41.07 4877.91 v cp_d_reset_167/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4884.43 ^ cp_d_reset_168/Y (INVx1_ASAP7_75t_R)
+  34.23 4918.65 ^ cp_d_reset_169/Y (HB4xp67_ASAP7_75t_R)
+   5.69 4924.34 v cp_d_reset_170/Y (INVx1_ASAP7_75t_R)
+  41.11 4965.45 v cp_d_reset_171/Y (HB4xp67_ASAP7_75t_R)
+   6.61 4972.07 ^ cp_d_reset_172/Y (INVx1_ASAP7_75t_R)
+  34.91 5006.98 ^ cp_d_reset_173/Y (HB4xp67_ASAP7_75t_R)
+   5.92 5012.90 v cp_d_reset_174/Y (INVx1_ASAP7_75t_R)
+  41.51 5054.41 v cp_d_reset_175/Y (HB4xp67_ASAP7_75t_R)
+   6.52 5060.93 ^ cp_d_reset_176/Y (INVx1_ASAP7_75t_R)
+  34.24 5095.16 ^ cp_d_reset_177/Y (HB4xp67_ASAP7_75t_R)
+   5.68 5100.85 v cp_d_reset_178/Y (INVx1_ASAP7_75t_R)
+  41.06 5141.90 v cp_d_reset_179/Y (HB4xp67_ASAP7_75t_R)
+   6.52 5148.42 ^ cp_d_reset_180/Y (INVx1_ASAP7_75t_R)
+  34.28 5182.70 ^ cp_d_reset_181/Y (HB4xp67_ASAP7_75t_R)
+   5.78 5188.48 v cp_d_reset_182/Y (INVx1_ASAP7_75t_R)
+  41.74 5230.22 v cp_d_reset_183/Y (HB4xp67_ASAP7_75t_R)
+   6.78 5236.99 ^ cp_d_reset_184/Y (INVx1_ASAP7_75t_R)
+  34.71 5271.70 ^ cp_d_reset_185/Y (HB4xp67_ASAP7_75t_R)
+   5.68 5277.37 v cp_d_reset_186/Y (INVx1_ASAP7_75t_R)
+  41.07 5318.44 v cp_d_reset_187/Y (HB4xp67_ASAP7_75t_R)
+   6.51 5324.95 ^ cp_d_reset_188/Y (INVx1_ASAP7_75t_R)
+  34.23 5359.18 ^ cp_d_reset_189/Y (HB4xp67_ASAP7_75t_R)
+   5.69 5364.87 v cp_d_reset_190/Y (INVx1_ASAP7_75t_R)
+  41.11 5405.98 v cp_d_reset_191/Y (HB4xp67_ASAP7_75t_R)
+   6.61 5412.59 ^ cp_d_reset_192/Y (INVx1_ASAP7_75t_R)
+  34.91 5447.51 ^ cp_d_reset_193/Y (HB4xp67_ASAP7_75t_R)
+   5.92 5453.42 v cp_d_reset_194/Y (INVx1_ASAP7_75t_R)
+  41.51 5494.94 v cp_d_reset_195/Y (HB4xp67_ASAP7_75t_R)
+   6.51 5501.45 ^ cp_d_reset_196/Y (INVx1_ASAP7_75t_R)
+  34.23 5535.69 ^ cp_d_reset_197/Y (HB4xp67_ASAP7_75t_R)
+   5.68 5541.37 v cp_d_reset_198/Y (INVx1_ASAP7_75t_R)
+  41.06 5582.43 v cp_d_reset_199/Y (HB4xp67_ASAP7_75t_R)
+   6.52 5588.94 ^ cp_d_reset_200/Y (INVx1_ASAP7_75t_R)
+  34.28 5623.22 ^ cp_d_reset_201/Y (HB4xp67_ASAP7_75t_R)
+   5.78 5629.01 v cp_d_reset_202/Y (INVx1_ASAP7_75t_R)
+  41.73 5670.74 v cp_d_reset_203/Y (HB4xp67_ASAP7_75t_R)
+   9.69 5680.42 ^ cp_d_reset_204/Y (INVx1_ASAP7_75t_R)
+  12.81 5693.24 ^ cp_r_reset/Y (BUFx4f_ASAP7_75t_R)
+   0.11 5693.35 ^ q[0]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+ -25.00 5668.35   clock uncertainty
+   0.00 5668.35   clock reconvergence pessimism
+  13.22 5681.57   library recovery time
+        5681.57   data required time
+---------------------------------------------------------
+        5681.57   data required time
+        -2178.74   data arrival time
+---------------------------------------------------------
+        3502.83   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by io)
+Endpoint: q[1]$_DFF_PN0_ (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock io (rise edge)
+1836.60 1836.60   clock network delay (ideal)
+ 200.00 2036.60 ^ input external delay
+   0.00 2036.60 ^ rst_n (in)
+  50.81 2087.41 ^ rst_delay_0/Y (HB4xp67_ASAP7_75t_R)
+  42.67 2130.07 ^ rst_delay_1/Y (HB4xp67_ASAP7_75t_R)
+  48.34 2178.42 ^ rst_delay_2/Y (HB4xp67_ASAP7_75t_R)
+   0.32 2178.74 ^ q[1]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+        2178.74   data arrival time
+
+4000.00 4000.00   clock clk (rise edge)
+   0.00 4000.00   clock source latency
+   0.00 4000.00 ^ clk (in)
+  25.75 4025.75 ^ cp_l_up/Y (BUFx24_ASAP7_75t_R)
+  14.23 4039.98 ^ cp_t_reset/Y (BUFx4f_ASAP7_75t_R)
+  10.47 4050.45 ^ cp_d_reset_650/Y (BUFx4f_ASAP7_75t_R)
+  34.15 4084.60 ^ cp_d_reset_623/Y (HB4xp67_ASAP7_75t_R)
+   5.75 4090.35 v cp_d_reset_624/Y (INVx1_ASAP7_75t_R)
+  41.09 4131.44 v cp_d_reset_625/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4137.95 ^ cp_d_reset_626/Y (INVx1_ASAP7_75t_R)
+  37.95 4175.90 ^ cp_d_reset_627/Y (HB4xp67_ASAP7_75t_R)
+  37.83 4213.73 ^ cp_d_reset_137/Y (HB4xp67_ASAP7_75t_R)
+   5.73 4219.46 v cp_d_reset_138/Y (INVx1_ASAP7_75t_R)
+  41.07 4260.53 v cp_d_reset_139/Y (HB4xp67_ASAP7_75t_R)
+   6.52 4267.05 ^ cp_d_reset_140/Y (INVx1_ASAP7_75t_R)
+  34.28 4301.33 ^ cp_d_reset_141/Y (HB4xp67_ASAP7_75t_R)
+   5.78 4307.11 v cp_d_reset_142/Y (INVx1_ASAP7_75t_R)
+  41.77 4348.88 v cp_d_reset_143/Y (HB4xp67_ASAP7_75t_R)
+   6.86 4355.74 ^ cp_d_reset_144/Y (INVx1_ASAP7_75t_R)
+  34.86 4390.60 ^ cp_d_reset_145/Y (HB4xp67_ASAP7_75t_R)
+   5.70 4396.29 v cp_d_reset_146/Y (INVx1_ASAP7_75t_R)
+  41.09 4437.38 v cp_d_reset_147/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4443.90 ^ cp_d_reset_148/Y (INVx1_ASAP7_75t_R)
+  34.23 4478.12 ^ cp_d_reset_149/Y (HB4xp67_ASAP7_75t_R)
+   5.69 4483.81 v cp_d_reset_150/Y (INVx1_ASAP7_75t_R)
+  41.11 4524.92 v cp_d_reset_151/Y (HB4xp67_ASAP7_75t_R)
+   6.61 4531.54 ^ cp_d_reset_152/Y (INVx1_ASAP7_75t_R)
+  34.91 4566.45 ^ cp_d_reset_153/Y (HB4xp67_ASAP7_75t_R)
+   5.92 4572.37 v cp_d_reset_154/Y (INVx1_ASAP7_75t_R)
+  41.51 4613.88 v cp_d_reset_155/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4620.39 ^ cp_d_reset_156/Y (INVx1_ASAP7_75t_R)
+  34.23 4654.63 ^ cp_d_reset_157/Y (HB4xp67_ASAP7_75t_R)
+   5.68 4660.31 v cp_d_reset_158/Y (INVx1_ASAP7_75t_R)
+  41.06 4701.37 v cp_d_reset_159/Y (HB4xp67_ASAP7_75t_R)
+   6.52 4707.89 ^ cp_d_reset_160/Y (INVx1_ASAP7_75t_R)
+  34.28 4742.17 ^ cp_d_reset_161/Y (HB4xp67_ASAP7_75t_R)
+   5.78 4747.95 v cp_d_reset_162/Y (INVx1_ASAP7_75t_R)
+  41.74 4789.68 v cp_d_reset_163/Y (HB4xp67_ASAP7_75t_R)
+   6.78 4796.46 ^ cp_d_reset_164/Y (INVx1_ASAP7_75t_R)
+  34.71 4831.16 ^ cp_d_reset_165/Y (HB4xp67_ASAP7_75t_R)
+   5.68 4836.84 v cp_d_reset_166/Y (INVx1_ASAP7_75t_R)
+  41.07 4877.91 v cp_d_reset_167/Y (HB4xp67_ASAP7_75t_R)
+   6.51 4884.43 ^ cp_d_reset_168/Y (INVx1_ASAP7_75t_R)
+  34.23 4918.65 ^ cp_d_reset_169/Y (HB4xp67_ASAP7_75t_R)
+   5.69 4924.34 v cp_d_reset_170/Y (INVx1_ASAP7_75t_R)
+  41.11 4965.45 v cp_d_reset_171/Y (HB4xp67_ASAP7_75t_R)
+   6.61 4972.07 ^ cp_d_reset_172/Y (INVx1_ASAP7_75t_R)
+  34.91 5006.98 ^ cp_d_reset_173/Y (HB4xp67_ASAP7_75t_R)
+   5.92 5012.90 v cp_d_reset_174/Y (INVx1_ASAP7_75t_R)
+  41.51 5054.41 v cp_d_reset_175/Y (HB4xp67_ASAP7_75t_R)
+   6.52 5060.93 ^ cp_d_reset_176/Y (INVx1_ASAP7_75t_R)
+  34.24 5095.16 ^ cp_d_reset_177/Y (HB4xp67_ASAP7_75t_R)
+   5.68 5100.85 v cp_d_reset_178/Y (INVx1_ASAP7_75t_R)
+  41.06 5141.90 v cp_d_reset_179/Y (HB4xp67_ASAP7_75t_R)
+   6.52 5148.42 ^ cp_d_reset_180/Y (INVx1_ASAP7_75t_R)
+  34.28 5182.70 ^ cp_d_reset_181/Y (HB4xp67_ASAP7_75t_R)
+   5.78 5188.48 v cp_d_reset_182/Y (INVx1_ASAP7_75t_R)
+  41.74 5230.22 v cp_d_reset_183/Y (HB4xp67_ASAP7_75t_R)
+   6.78 5236.99 ^ cp_d_reset_184/Y (INVx1_ASAP7_75t_R)
+  34.71 5271.70 ^ cp_d_reset_185/Y (HB4xp67_ASAP7_75t_R)
+   5.68 5277.37 v cp_d_reset_186/Y (INVx1_ASAP7_75t_R)
+  41.07 5318.44 v cp_d_reset_187/Y (HB4xp67_ASAP7_75t_R)
+   6.51 5324.95 ^ cp_d_reset_188/Y (INVx1_ASAP7_75t_R)
+  34.23 5359.18 ^ cp_d_reset_189/Y (HB4xp67_ASAP7_75t_R)
+   5.69 5364.87 v cp_d_reset_190/Y (INVx1_ASAP7_75t_R)
+  41.11 5405.98 v cp_d_reset_191/Y (HB4xp67_ASAP7_75t_R)
+   6.61 5412.59 ^ cp_d_reset_192/Y (INVx1_ASAP7_75t_R)
+  34.91 5447.51 ^ cp_d_reset_193/Y (HB4xp67_ASAP7_75t_R)
+   5.92 5453.42 v cp_d_reset_194/Y (INVx1_ASAP7_75t_R)
+  41.51 5494.94 v cp_d_reset_195/Y (HB4xp67_ASAP7_75t_R)
+   6.51 5501.45 ^ cp_d_reset_196/Y (INVx1_ASAP7_75t_R)
+  34.23 5535.69 ^ cp_d_reset_197/Y (HB4xp67_ASAP7_75t_R)
+   5.68 5541.37 v cp_d_reset_198/Y (INVx1_ASAP7_75t_R)
+  41.06 5582.43 v cp_d_reset_199/Y (HB4xp67_ASAP7_75t_R)
+   6.52 5588.94 ^ cp_d_reset_200/Y (INVx1_ASAP7_75t_R)
+  34.28 5623.22 ^ cp_d_reset_201/Y (HB4xp67_ASAP7_75t_R)
+   5.78 5629.01 v cp_d_reset_202/Y (INVx1_ASAP7_75t_R)
+  41.73 5670.74 v cp_d_reset_203/Y (HB4xp67_ASAP7_75t_R)
+   9.69 5680.42 ^ cp_d_reset_204/Y (INVx1_ASAP7_75t_R)
+  12.81 5693.24 ^ cp_r_reset/Y (BUFx4f_ASAP7_75t_R)
+   0.14 5693.38 ^ q[1]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+ -25.00 5668.38   clock uncertainty
+   0.00 5668.38   clock reconvergence pessimism
+  13.22 5681.60   library recovery time
+        5681.60   data required time
+---------------------------------------------------------
+        5681.60   data required time
+        -2178.74   data arrival time
+---------------------------------------------------------
+        3502.86   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by io)
+Endpoint: q[1]$_DFF_PN0_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock io (rise edge)
+1836.60 1836.60   clock network delay (ideal)
+ 200.00 2036.60 ^ input external delay
+   0.00 2036.60 ^ rst_n (in)
+  44.25 2080.85 ^ rst_delay_0/Y (HB4xp67_ASAP7_75t_R)
+  36.09 2116.93 ^ rst_delay_1/Y (HB4xp67_ASAP7_75t_R)
+  41.99 2158.93 ^ rst_delay_2/Y (HB4xp67_ASAP7_75t_R)
+   0.26 2159.18 ^ q[1]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+        2159.18   data arrival time
+
+   0.00    0.00   clock clk (rise edge)
+   0.00    0.00   clock source latency
+   0.00    0.00 ^ clk (in)
+  28.70   28.70 ^ cp_l_up/Y (BUFx24_ASAP7_75t_R)
+  16.12   44.81 ^ cp_t_reset/Y (BUFx4f_ASAP7_75t_R)
+  11.99   56.80 ^ cp_d_reset_650/Y (BUFx4f_ASAP7_75t_R)
+  39.06   95.87 ^ cp_d_reset_623/Y (HB4xp67_ASAP7_75t_R)
+   7.62  103.48 v cp_d_reset_624/Y (INVx1_ASAP7_75t_R)
+  47.18  150.66 v cp_d_reset_625/Y (HB4xp67_ASAP7_75t_R)
+   8.51  159.17 ^ cp_d_reset_626/Y (INVx1_ASAP7_75t_R)
+  44.21  203.38 ^ cp_d_reset_627/Y (HB4xp67_ASAP7_75t_R)
+  44.06  247.44 ^ cp_d_reset_137/Y (HB4xp67_ASAP7_75t_R)
+   7.58  255.02 v cp_d_reset_138/Y (INVx1_ASAP7_75t_R)
+  47.15  302.17 v cp_d_reset_139/Y (HB4xp67_ASAP7_75t_R)
+   8.52  310.69 ^ cp_d_reset_140/Y (INVx1_ASAP7_75t_R)
+  39.72  350.40 ^ cp_d_reset_141/Y (HB4xp67_ASAP7_75t_R)
+   7.65  358.05 v cp_d_reset_142/Y (INVx1_ASAP7_75t_R)
+  47.79  405.84 v cp_d_reset_143/Y (HB4xp67_ASAP7_75t_R)
+   8.93  414.76 ^ cp_d_reset_144/Y (INVx1_ASAP7_75t_R)
+  40.28  455.04 ^ cp_d_reset_145/Y (HB4xp67_ASAP7_75t_R)
+   7.56  462.59 v cp_d_reset_146/Y (INVx1_ASAP7_75t_R)
+  47.17  509.76 v cp_d_reset_147/Y (HB4xp67_ASAP7_75t_R)
+   8.52  518.28 ^ cp_d_reset_148/Y (INVx1_ASAP7_75t_R)
+  39.67  557.95 ^ cp_d_reset_149/Y (HB4xp67_ASAP7_75t_R)
+   7.54  565.49 v cp_d_reset_150/Y (INVx1_ASAP7_75t_R)
+  47.17  612.66 v cp_d_reset_151/Y (HB4xp67_ASAP7_75t_R)
+   8.64  621.30 ^ cp_d_reset_152/Y (INVx1_ASAP7_75t_R)
+  40.31  661.61 ^ cp_d_reset_153/Y (HB4xp67_ASAP7_75t_R)
+   7.82  669.42 v cp_d_reset_154/Y (INVx1_ASAP7_75t_R)
+  47.56  716.98 v cp_d_reset_155/Y (HB4xp67_ASAP7_75t_R)
+   8.52  725.51 ^ cp_d_reset_156/Y (INVx1_ASAP7_75t_R)
+  39.68  765.19 ^ cp_d_reset_157/Y (HB4xp67_ASAP7_75t_R)
+   7.53  772.72 v cp_d_reset_158/Y (INVx1_ASAP7_75t_R)
+  47.13  819.85 v cp_d_reset_159/Y (HB4xp67_ASAP7_75t_R)
+   8.52  828.37 ^ cp_d_reset_160/Y (INVx1_ASAP7_75t_R)
+  39.72  868.08 ^ cp_d_reset_161/Y (HB4xp67_ASAP7_75t_R)
+   7.65  875.73 v cp_d_reset_162/Y (INVx1_ASAP7_75t_R)
+  47.75  923.48 v cp_d_reset_163/Y (HB4xp67_ASAP7_75t_R)
+   8.83  932.31 ^ cp_d_reset_164/Y (INVx1_ASAP7_75t_R)
+  40.13  972.44 ^ cp_d_reset_165/Y (HB4xp67_ASAP7_75t_R)
+   7.53  979.98 v cp_d_reset_166/Y (INVx1_ASAP7_75t_R)
+  47.15 1027.12 v cp_d_reset_167/Y (HB4xp67_ASAP7_75t_R)
+   8.51 1035.64 ^ cp_d_reset_168/Y (INVx1_ASAP7_75t_R)
+  39.67 1075.31 ^ cp_d_reset_169/Y (HB4xp67_ASAP7_75t_R)
+   7.54 1082.84 v cp_d_reset_170/Y (INVx1_ASAP7_75t_R)
+  47.17 1130.02 v cp_d_reset_171/Y (HB4xp67_ASAP7_75t_R)
+   8.64 1138.66 ^ cp_d_reset_172/Y (INVx1_ASAP7_75t_R)
+  40.31 1178.96 ^ cp_d_reset_173/Y (HB4xp67_ASAP7_75t_R)
+   7.82 1186.78 v cp_d_reset_174/Y (INVx1_ASAP7_75t_R)
+  47.56 1234.34 v cp_d_reset_175/Y (HB4xp67_ASAP7_75t_R)
+   8.53 1242.87 ^ cp_d_reset_176/Y (INVx1_ASAP7_75t_R)
+  39.69 1282.55 ^ cp_d_reset_177/Y (HB4xp67_ASAP7_75t_R)
+   7.53 1290.08 v cp_d_reset_178/Y (INVx1_ASAP7_75t_R)
+  47.13 1337.21 v cp_d_reset_179/Y (HB4xp67_ASAP7_75t_R)
+   8.52 1345.73 ^ cp_d_reset_180/Y (INVx1_ASAP7_75t_R)
+  39.72 1385.45 ^ cp_d_reset_181/Y (HB4xp67_ASAP7_75t_R)
+   7.65 1393.09 v cp_d_reset_182/Y (INVx1_ASAP7_75t_R)
+  47.75 1440.85 v cp_d_reset_183/Y (HB4xp67_ASAP7_75t_R)
+   8.83 1449.68 ^ cp_d_reset_184/Y (INVx1_ASAP7_75t_R)
+  40.13 1489.81 ^ cp_d_reset_185/Y (HB4xp67_ASAP7_75t_R)
+   7.53 1497.33 v cp_d_reset_186/Y (INVx1_ASAP7_75t_R)
+  47.15 1544.48 v cp_d_reset_187/Y (HB4xp67_ASAP7_75t_R)
+   8.51 1553.00 ^ cp_d_reset_188/Y (INVx1_ASAP7_75t_R)
+  39.67 1592.66 ^ cp_d_reset_189/Y (HB4xp67_ASAP7_75t_R)
+   7.54 1600.20 v cp_d_reset_190/Y (INVx1_ASAP7_75t_R)
+  47.17 1647.37 v cp_d_reset_191/Y (HB4xp67_ASAP7_75t_R)
+   8.64 1656.01 ^ cp_d_reset_192/Y (INVx1_ASAP7_75t_R)
+  40.31 1696.32 ^ cp_d_reset_193/Y (HB4xp67_ASAP7_75t_R)
+   7.82 1704.14 v cp_d_reset_194/Y (INVx1_ASAP7_75t_R)
+  47.56 1751.70 v cp_d_reset_195/Y (HB4xp67_ASAP7_75t_R)
+   8.52 1760.22 ^ cp_d_reset_196/Y (INVx1_ASAP7_75t_R)
+  39.68 1799.90 ^ cp_d_reset_197/Y (HB4xp67_ASAP7_75t_R)
+   7.53 1807.43 v cp_d_reset_198/Y (INVx1_ASAP7_75t_R)
+  47.13 1854.56 v cp_d_reset_199/Y (HB4xp67_ASAP7_75t_R)
+   8.52 1863.08 ^ cp_d_reset_200/Y (INVx1_ASAP7_75t_R)
+  39.72 1902.80 ^ cp_d_reset_201/Y (HB4xp67_ASAP7_75t_R)
+   7.65 1910.45 v cp_d_reset_202/Y (INVx1_ASAP7_75t_R)
+  47.74 1958.19 v cp_d_reset_203/Y (HB4xp67_ASAP7_75t_R)
+  11.86 1970.06 ^ cp_d_reset_204/Y (INVx1_ASAP7_75t_R)
+  14.94 1984.99 ^ cp_r_reset/Y (BUFx4f_ASAP7_75t_R)
+   0.20 1985.19 ^ q[1]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  10.00 1995.19   clock uncertainty
+   0.00 1995.19   clock reconvergence pessimism
+  18.61 2013.80   library removal time
+        2013.80   data required time
+---------------------------------------------------------
+        2013.80   data required time
+        -2159.18   data arrival time
+---------------------------------------------------------
+         145.39   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by io)
+Endpoint: q[0]$_DFF_PN0_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock io (rise edge)
+1836.60 1836.60   clock network delay (ideal)
+ 200.00 2036.60 ^ input external delay
+   0.00 2036.60 ^ rst_n (in)
+  44.25 2080.85 ^ rst_delay_0/Y (HB4xp67_ASAP7_75t_R)
+  36.09 2116.93 ^ rst_delay_1/Y (HB4xp67_ASAP7_75t_R)
+  41.99 2158.93 ^ rst_delay_2/Y (HB4xp67_ASAP7_75t_R)
+   0.26 2159.18 ^ q[0]$_DFF_PN0_/RESETN (DFFASRHQNx1_ASAP7_75t_R)
+        2159.18   data arrival time
+
+   0.00    0.00   clock clk (rise edge)
+   0.00    0.00   clock source latency
+   0.00    0.00 ^ clk (in)
+  28.70   28.70 ^ cp_l_up/Y (BUFx24_ASAP7_75t_R)
+  16.12   44.81 ^ cp_t_reset/Y (BUFx4f_ASAP7_75t_R)
+  11.99   56.80 ^ cp_d_reset_650/Y (BUFx4f_ASAP7_75t_R)
+  39.06   95.87 ^ cp_d_reset_623/Y (HB4xp67_ASAP7_75t_R)
+   7.62  103.48 v cp_d_reset_624/Y (INVx1_ASAP7_75t_R)
+  47.18  150.66 v cp_d_reset_625/Y (HB4xp67_ASAP7_75t_R)
+   8.51  159.17 ^ cp_d_reset_626/Y (INVx1_ASAP7_75t_R)
+  44.21  203.38 ^ cp_d_reset_627/Y (HB4xp67_ASAP7_75t_R)
+  44.06  247.44 ^ cp_d_reset_137/Y (HB4xp67_ASAP7_75t_R)
+   7.58  255.02 v cp_d_reset_138/Y (INVx1_ASAP7_75t_R)
+  47.15  302.17 v cp_d_reset_139/Y (HB4xp67_ASAP7_75t_R)
+   8.52  310.69 ^ cp_d_reset_140/Y (INVx1_ASAP7_75t_R)
+  39.72  350.40 ^ cp_d_reset_141/Y (HB4xp67_ASAP7_75t_R)
+   7.65  358.05 v cp_d_reset_142/Y (INVx1_ASAP7_75t_R)
+  47.79  405.84 v cp_d_reset_143/Y (HB4xp67_ASAP7_75t_R)
+   8.93  414.76 ^ cp_d_reset_144/Y (INVx1_ASAP7_75t_R)
+  40.28  455.04 ^ cp_d_reset_145/Y (HB4xp67_ASAP7_75t_R)
+   7.56  462.59 v cp_d_reset_146/Y (INVx1_ASAP7_75t_R)
+  47.17  509.76 v cp_d_reset_147/Y (HB4xp67_ASAP7_75t_R)
+   8.52  518.28 ^ cp_d_reset_148/Y (INVx1_ASAP7_75t_R)
+  39.67  557.95 ^ cp_d_reset_149/Y (HB4xp67_ASAP7_75t_R)
+   7.54  565.49 v cp_d_reset_150/Y (INVx1_ASAP7_75t_R)
+  47.17  612.66 v cp_d_reset_151/Y (HB4xp67_ASAP7_75t_R)
+   8.64  621.30 ^ cp_d_reset_152/Y (INVx1_ASAP7_75t_R)
+  40.31  661.61 ^ cp_d_reset_153/Y (HB4xp67_ASAP7_75t_R)
+   7.82  669.42 v cp_d_reset_154/Y (INVx1_ASAP7_75t_R)
+  47.56  716.98 v cp_d_reset_155/Y (HB4xp67_ASAP7_75t_R)
+   8.52  725.51 ^ cp_d_reset_156/Y (INVx1_ASAP7_75t_R)
+  39.68  765.19 ^ cp_d_reset_157/Y (HB4xp67_ASAP7_75t_R)
+   7.53  772.72 v cp_d_reset_158/Y (INVx1_ASAP7_75t_R)
+  47.13  819.85 v cp_d_reset_159/Y (HB4xp67_ASAP7_75t_R)
+   8.52  828.37 ^ cp_d_reset_160/Y (INVx1_ASAP7_75t_R)
+  39.72  868.08 ^ cp_d_reset_161/Y (HB4xp67_ASAP7_75t_R)
+   7.65  875.73 v cp_d_reset_162/Y (INVx1_ASAP7_75t_R)
+  47.75  923.48 v cp_d_reset_163/Y (HB4xp67_ASAP7_75t_R)
+   8.83  932.31 ^ cp_d_reset_164/Y (INVx1_ASAP7_75t_R)
+  40.13  972.44 ^ cp_d_reset_165/Y (HB4xp67_ASAP7_75t_R)
+   7.53  979.98 v cp_d_reset_166/Y (INVx1_ASAP7_75t_R)
+  47.15 1027.12 v cp_d_reset_167/Y (HB4xp67_ASAP7_75t_R)
+   8.51 1035.64 ^ cp_d_reset_168/Y (INVx1_ASAP7_75t_R)
+  39.67 1075.31 ^ cp_d_reset_169/Y (HB4xp67_ASAP7_75t_R)
+   7.54 1082.84 v cp_d_reset_170/Y (INVx1_ASAP7_75t_R)
+  47.17 1130.02 v cp_d_reset_171/Y (HB4xp67_ASAP7_75t_R)
+   8.64 1138.66 ^ cp_d_reset_172/Y (INVx1_ASAP7_75t_R)
+  40.31 1178.96 ^ cp_d_reset_173/Y (HB4xp67_ASAP7_75t_R)
+   7.82 1186.78 v cp_d_reset_174/Y (INVx1_ASAP7_75t_R)
+  47.56 1234.34 v cp_d_reset_175/Y (HB4xp67_ASAP7_75t_R)
+   8.53 1242.87 ^ cp_d_reset_176/Y (INVx1_ASAP7_75t_R)
+  39.69 1282.55 ^ cp_d_reset_177/Y (HB4xp67_ASAP7_75t_R)
+   7.53 1290.08 v cp_d_reset_178/Y (INVx1_ASAP7_75t_R)
+  47.13 1337.21 v cp_d_reset_179/Y (HB4xp67_ASAP7_75t_R)
+   8.52 1345.73 ^ cp_d_reset_180/Y (INVx1_ASAP7_75t_R)
+  39.72 1385.45 ^ cp_d_reset_181/Y (HB4xp67_ASAP7_75t_R)
+   7.65 1393.09 v cp_d_reset_182/Y (INVx1_ASAP7_75t_R)
+  47.75 1440.85 v cp_d_reset_183/Y (HB4xp67_ASAP7_75t_R)
+   8.83 1449.68 ^ cp_d_reset_184/Y (INVx1_ASAP7_75t_R)
+  40.13 1489.81 ^ cp_d_reset_185/Y (HB4xp67_ASAP7_75t_R)
+   7.53 1497.33 v cp_d_reset_186/Y (INVx1_ASAP7_75t_R)
+  47.15 1544.48 v cp_d_reset_187/Y (HB4xp67_ASAP7_75t_R)
+   8.51 1553.00 ^ cp_d_reset_188/Y (INVx1_ASAP7_75t_R)
+  39.67 1592.66 ^ cp_d_reset_189/Y (HB4xp67_ASAP7_75t_R)
+   7.54 1600.20 v cp_d_reset_190/Y (INVx1_ASAP7_75t_R)
+  47.17 1647.37 v cp_d_reset_191/Y (HB4xp67_ASAP7_75t_R)
+   8.64 1656.01 ^ cp_d_reset_192/Y (INVx1_ASAP7_75t_R)
+  40.31 1696.32 ^ cp_d_reset_193/Y (HB4xp67_ASAP7_75t_R)
+   7.82 1704.14 v cp_d_reset_194/Y (INVx1_ASAP7_75t_R)
+  47.56 1751.70 v cp_d_reset_195/Y (HB4xp67_ASAP7_75t_R)
+   8.52 1760.22 ^ cp_d_reset_196/Y (INVx1_ASAP7_75t_R)
+  39.68 1799.90 ^ cp_d_reset_197/Y (HB4xp67_ASAP7_75t_R)
+   7.53 1807.43 v cp_d_reset_198/Y (INVx1_ASAP7_75t_R)
+  47.13 1854.56 v cp_d_reset_199/Y (HB4xp67_ASAP7_75t_R)
+   8.52 1863.08 ^ cp_d_reset_200/Y (INVx1_ASAP7_75t_R)
+  39.72 1902.80 ^ cp_d_reset_201/Y (HB4xp67_ASAP7_75t_R)
+   7.65 1910.45 v cp_d_reset_202/Y (INVx1_ASAP7_75t_R)
+  47.74 1958.19 v cp_d_reset_203/Y (HB4xp67_ASAP7_75t_R)
+  11.86 1970.06 ^ cp_d_reset_204/Y (INVx1_ASAP7_75t_R)
+  14.94 1984.99 ^ cp_r_reset/Y (BUFx4f_ASAP7_75t_R)
+   0.16 1985.15 ^ q[0]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+  10.00 1995.15   clock uncertainty
+   0.00 1995.15   clock reconvergence pessimism
+  18.60 2013.75   library removal time
+        2013.75   data required time
+---------------------------------------------------------
+        2013.75   data required time
+        -2159.18   data arrival time
+---------------------------------------------------------
+         145.43   slack (MET)
+
+
+ASYNC_DONE FF

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HBF 데이터 경로 | 전역 배선 비교</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f6;color:#142d46;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Noto Sans CJK KR",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1190px;margin:auto;padding:32px 28px 50px}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:5px 18px;color:#16635f;font-size:13px;font-weight:750}
+.tag{padding:2px 10px;border:1px solid #c1d8db;border-radius:18px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,3.2vw,34px);letter-spacing:-.04em;margin:9px 0}
+h2{font-size:18px;letter-spacing:-.03em}
+p{color:#455d73;margin:6px 0}
+.small{font-size:13px;color:#50657a}
+.box{border-radius:13px;background:white;box-shadow:0 1px 2px #122e4510;border:1px solid #d5e0e8;padding:18px}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;margin-top:19px;align-items:end}
+.ctrl>label{font-size:12px;display:flex;gap:4px;flex-direction:column;font-weight:650;color:#42586a}
+.ctrl label:first-child{flex:1;min-width:230px;max-width:100%}
+select,button{font:inherit;font-size:14px;height:41px;max-width:100%;background:white;color:#102c46;border:1px solid #b7c8d5;border-radius:8px;padding:5px 9px}
+button{cursor:pointer;background:#163b56;color:white;border-color:#163b56;font-weight:650}
+.ctrl .checkbox{flex-direction:row;align-items:center;height:41px;font-size:14px}
+input[type=checkbox]{height:17px;width:17px;accent-color:#006d65}
+.plots{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.plot{min-width:0;padding:14px}
+.plot h2{display:flex;align-items:center;gap:9px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#af5819}
+.new{background:#007869}
+.plot svg{display:block;background:#fcfdfe;width:100%}
+.metrics{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:14px;margin:3px 0}
+.metrics b{font-size:20px;font-weight:650}
+.summary{font-size:15px;font-weight:600;margin:12px 0;color:#173c5c}
+.notes{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:13px;color:#4c6376}
+.notes span{display:flex;align-items:center;gap:6px}
+.swatch{display:inline-block;width:17px;height:10px;border:1px solid #b5c8d4;background:#e1e9ee}
+.s2{background:#ffede8;border:1px dashed #d66146}.s3{border-radius:50%;width:7px;height:7px;border-color:#cb3140;background:#cb3140}
+table{border-collapse:collapse;width:100%;text-align:right;margin:12px 0 8px;font-size:14px;white-space:nowrap}
+td,th{padding:9px 11px;border-bottom:1px solid #e0e6ec}
+th{font-size:13px;background:#f3f6f9}
+th:first-child,td:first-child{text-align:left}td:first-child{font-weight:650}
+.bad{color:#ab3827;font-weight:700} .good{color:#007868;font-weight:700}
+.scroll{overflow:auto}
+footer{font-size:13px;color:#53687a;padding-top:15px}
+@media(max-width:750px){main{padding:19px 12px 28px}.plots{grid-template-columns:1fr;gap:10px}.ctrl{gap:9px}.ctrl label:first-child{width:100%;flex:auto}.ctrl>label:not(:first-child){flex-grow:1}.box{padding:13px}.plot{padding:10px}.small{font-size:12px}td,th{padding:7px}.metrics b{font-size:18px}}
+</style>
+<main>
+<header><span>HBF_DAT　 /　ASAP7　 /　1 GHz</span><span class="tag">전역 배선 시험</span></header>
+<h1>SRAM 주변 배선 가이드 비교</h1>
+<p>기존 배치를 유지하고 69개 신호선의 경로를 바꿨습니다. 변경 전후 그림은 같은 좌표와 축척을 사용합니다.</p>
+<div class="ctrl">
+<label>경로 선택<select id="net"></select></label>
+<label>표시 영역<select id="region"><option value="fit">선택 경로 전체</option><option value="bank">첫 SRAM 쌍</option><option value="edge">단락 집중 구간</option><option value="die">블록 전체</option></select></label>
+<label>배선층<select id="layer"><option value="all">전체 층</option></select></label>
+<label>원본 상세 배선<select id="pass"></select></label>\n<label class="checkbox"><input id="show" type="checkbox" checked>이전 단락 위치</label>
+<button id="reset">초기화</button>
+</div>
+<div id="delta" class="summary" aria-live="polite"></div>
+<div class="plots">
+<section class="box plot"><h2><i class="dot"></i>기존 경로</h2><div id="m0" class="metrics"></div><svg role="img" aria-label="기존 전역 배선 가이드" id="old" viewBox="0 0 510 425"></svg></section>
+<section class="box plot"><h2><i class="dot new"></i>수정 경로</h2><div id="m1" class="metrics"></div><svg role="img" aria-label="수정 전역 배선 가이드" id="mod" viewBox="0 0 510 425"></svg></section>
+</div>
+<div class="notes"><span><i class="swatch"></i>SRAM</span><span><i class="swatch s2"></i>검토 구간</span><span><i class="swatch s3"></i><span id="markkey">원본 단락</span></span><span>좌표 단위 µm</span></div>
+<p class="small" style="margin:10px 0 19px">선은 라우팅 격자의 중심을 연결합니다. 선폭은 실제 배선 폭과 다릅니다. 길이와 층간 이동 수는 선택한 신호선 전체를 집계하며, 표시 영역이나 배선층 선택과 무관합니다. 빨간 점은 기존 상세 배선에서 발견한 위치로, 수정본의 상세 배선 검사는 남아 있습니다.</p>
+<section class="box" style="margin-bottom:14px"><h2>원본 상세 배선 추이</h2><p id="latest" class="small"></p>
+<div class="scroll"><table><thead><tr><th>저장 회차</th><th>전체 위반</th><th>단락</th><th>SRAM 경계 1 µm 이내</th><th>26회차와 동일</th><th>수정 신호 포함</th></tr></thead><tbody id="snapshots"></tbody></table></div>
+<p class="small">규칙, 배선층, 좌표, 관련 신호가 모두 같은 항목만 동일로 집계했습니다. 수정 신호가 포함된 건수는 원본 위반 중 69개 신호가 하나 이상 관련된 건수입니다. 수정 후 해결 여부는 상세 배선에서 확인해야 합니다.</p></section>
+<section class="box"><h2>블록 전체의 타이밍 추정</h2><div class="scroll"><table><thead><tr><th>코너</th><th>전이 위반 수</th><th>최대 전이 시간</th><th>공통 셋업</th><th>자체 셋업</th><th>홀드</th></tr></thead><tbody id="timing"></tbody></table></div>
+<p class="small">숫자는 기존 → 수정 순서입니다. 위반 수를 제외한 단위는 ps입니다. 공통 셋업은 입출력 핀별 200 ps 조건이고 자체 셋업과 홀드는 블록의 원래 시간 제약을 적용했습니다. 표준 코너 TT, 느린 코너 SS, 빠른 코너 FF 중 계산이 끝난 결과만 표시합니다.</p></section>
+<footer>전역 배선 기반 RC 추정 결과입니다. 상세 배선, 추출 및 전체 검증 후 실제 여유를 다시 확인해야 합니다.</footer>
+</main>
+<script>
+const data=/*DATA*/;
+const get=id=>document.getElementById(id), select=get('net'), region=get('region'), layer=get('layer'), show=get('show'), pass=get('pass');
+function option(node,key,name){const el=document.createElement('option');el.value=key;el.textContent=name;node.appendChild(el)}
+for(const item of data.history)option(pass,String(item.pass_number),item.pass_number+'회차 · 단락 '+item.shorts+'건');
+get('snapshots').innerHTML=data.history.map(r=>'<tr>'+[r.pass_number,r.count,r.shorts,r.on_sram_edge,r.same_as_26,r.with_changed_signal].map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('');
+get('latest').textContent='기록한 마지막 반복은 '+data.last.pass_number+'회차입니다. 위반 '+data.last.count+'건 중 단락은 '+(data.last.rules.Short||0)+'건입니다. 좌표는 보고서가 저장된 회차에서만 표시합니다.';
+option(select,'all','전체 69개 신호선');
+option(select,'slew','전이 시간 관련 46개');
+option(select,'marker','배선 위반 관련 23개');
+data.nets.forEach((n,i)=>option(select,String(i),n.key.replaceAll('\\','')));
+for(let k=1;k<=7;k++)option(layer,String(k),'M'+k);
+function area(rows){
+ if(region.value==='edge')return [76,168,142,234];
+ if(region.value==='bank')return [0,78,210,287];
+ if(region.value==='die')return [0,0,209.952,803.520];
+ let x=210,y=804,u=0,v=0;
+ for(const n of rows)for(const paths of n.lines)for(const [a,b,l,d,h,t] of paths){
+    x=Math.min(x,l);y=Math.min(y,d);u=Math.max(u,h);v=Math.max(v,t)
+ }
+ const gap=Math.max(3,.04*Math.max(u-x,v-y));
+ return [Math.max(0,x-gap),Math.max(0,y-gap),Math.min(209.952,u+gap),Math.min(803.520,v+gap)]
+}
+function picture(rows,side,box){
+ const [x,y,u,v]=box,s=Math.min(434/(u-x),364/(v-y)),w=(u-x)*s,h=(v-y)*s;
+ const x0=(434-w)/2+53,y0=(364-h)/2+17;
+ const X=k=>+(x0+(k-x)*s).toFixed(2), Y=k=>+(y0+(v-k)*s).toFixed(2);
+ const rect=(l,d,r,t)=>'x="'+X(l)+'" y="'+Y(t)+'" width="'+((r-l)*s).toFixed(2)+'" height="'+((t-d)*s).toFixed(2)+'"';
+ const id='clip'+side;
+ let image='<defs><clipPath id="'+id+'"><rect '+rect(...box)+'/></clipPath></defs><g clip-path="url(#'+id+')">';
+ image+='<rect '+rect(...box)+' fill="#f9fbfc"/>';
+ for(const [name,l,d,r,t] of data.macros)image+='<rect '+rect(l,d,r,t)+' fill="#e1e9ee" stroke="#b5c8d4"/>';
+ image+='<rect '+rect(107.73,171,110.01,230.85)+' fill="#ffede8" stroke="#d66146" stroke-dasharray="3 3"/>';
+ const step=[1,2,5,10,20,25,50,100,200].find(q=>q*s>=45)||200;
+ for(let a=Math.ceil(x/step)*step;a<=u;a+=step)image+='<path d="M'+X(a)+' '+Y(y)+'V'+Y(v)+'" stroke="#93acbb" stroke-width=".45" opacity=".45"/>';
+ for(let a=Math.ceil(y/step)*step;a<=v;a+=step)image+='<path d="M'+X(x)+' '+Y(a)+'H'+X(u)+'" stroke="#93acbb" stroke-width=".45" opacity=".45"/>';
+ let wire='',cuts='',pins='';
+ const color=side?'#007869':'#ac561a', mo=Number(layer.value);
+ for(const n of rows)for(const [a,b,l,d,r,t] of n.lines[side]){
+   if(layer.value!=='all' && a!==mo && b!==mo)continue;
+   if(r<x||l>u||t<y||d>v)continue;
+   if(a===b)wire+='M'+X(l)+' '+Y(d)+'L'+X(r)+' '+Y(t);
+   else if(a===1)pins+='<circle cx="'+X(l)+'" cy="'+Y(d)+'" r="'+(rows.length===1?3.1:1.2)+'" fill="#183956"/>';
+   else if(rows.length===1||layer.value!=='all')cuts+='<circle cx="'+X(l)+'" cy="'+Y(d)+'" r="1.15" fill="'+color+'"/>';
+ }
+ image+='<path d="'+wire+'" fill="none" stroke="'+color+'" stroke-linecap="round" stroke-width="'+(rows.length===1?2:1.03)+'" opacity="'+(rows.length===1?1:.65)+'"/>'+cuts+pins;
+ if(show.checked && side===0)for(const [l,d,r,t,keys,metal] of data.snapshots[pass.value]){
+   if(layer.value!=='all' && metal!=='M'+layer.value)continue;
+   if(rows.length===1&&!keys.includes(rows[0].key))continue;
+   image+='<circle cx="'+X((l+r)/2)+'" cy="'+Y((d+t)/2)+'" r="2.55" fill="#cb3140" stroke="white" stroke-width=".65"/>';
+ }
+ image+='</g><rect '+rect(...box)+' fill="none" stroke="#9cb1bf"/><g fill="#516a7f" font-size="11" text-anchor="middle">';
+ for(let a=Math.ceil(x/step)*step;a<=u;a+=step)image+='<text x="'+X(a)+'" y="'+(Y(y)+17)+'">'+a+'</text>';
+ for(let a=Math.ceil(y/step)*step;a<=v;a+=step)image+='<text x="'+(X(x)-8)+'" y="'+(Y(a)+4)+'" text-anchor="end">'+a+'</text>';
+ return image+'</g>';
+}
+function render(){
+ const key=select.value;
+ const rows=data.nets.filter((n,i)=>key==='all'||n.group===key||String(i)===key);
+ const bounds=area(rows),sums=[];
+ for(let k=0;k<2;k++){
+   const nm=rows.reduce((s,n)=>s+n.nm[k],0), vias=rows.reduce((s,n)=>s+n.vias[k],0);
+   sums.push([nm,vias]);
+   get('m'+k).innerHTML='<span><b>'+(nm/1000).toLocaleString('ko-KR',{maximumFractionDigits:2})+'</b> µm</span><span>층간 이동 <b>'+vias.toLocaleString('ko-KR')+'</b>회</span>';
+   get(k?'mod':'old').innerHTML=picture(rows,k,bounds)
+ }
+ get('markkey').textContent='원본 '+pass.value+'회차 단락';
+ const reduction=i=>sums[0][i]===sums[1][i]?'동일':(100*(1-sums[1][i]/sums[0][i])).toFixed(1)+'% 감소';
+ get('delta').textContent=rows.length+'개 선택　·　길이 '+reduction(0)+'　·　층간 이동 '+reduction(1);
+}
+function timing(){
+ let table='';
+ for(const k of ['TT','SS','FF']){
+   const obj=data.timing[k];if(!obj)continue;
+   let piece='<tr><td>'+k+'</td>';
+   for(const col of ['slew_violations','worst_slew_ps','common_setup_ps','own_setup_ps','hold_ps']){
+     const a=obj.baseline[col],b=obj.modified[col],sz=col==='slew_violations'?0:col==='worst_slew_ps'?1:2;
+     const violation=col==='slew_violations'?b>0:col==='worst_slew_ps'?b>320:b<0;
+     piece+='<td>'+a.toFixed(sz)+' → <span class="'+(violation?'bad':'good')+'">'+b.toFixed(sz)+'</span></td>';
+   }
+   table+=piece+'</tr>';
+ }
+ get('timing').innerHTML=table;
+}
+function reset(){pass.value=String(data.history[data.history.length-1].pass_number);select.value='all';region.value='fit';layer.value='all';show.checked=true;render()}
+for(const item of [select,region,layer,show,pass])item.addEventListener('change',render);
+get('reset').addEventListener('click',reset);timing();reset();
+</script></html>

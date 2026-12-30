@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLASH 상단 배선 검토 | C3-U3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#102d40;font:15px/1.55 system-ui,sans-serif;word-break:keep-all}main{max-width:1190px;margin:auto;padding:28px 3.8% 54px}header,nav,.line,.legend{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{justify-content:space-between}small,.dim{color:#4e6774;font-size:13px}.tag{font-size:12px;letter-spacing:.05em;font-weight:750;color:#137067}.alert{background:#fcead7;font-size:13px;color:#864012;border-radius:6px;padding:4px 10px}h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.05em;margin:10px 0}h2{font-size:18px;letter-spacing:-.03em;margin:0 0 10px}p{margin:7px 0 12px}section{padding:19px;background:white;border-radius:13px;border:1px solid #dce3e6;margin-top:16px}.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}button,select{color:inherit;background:#f6f8fa;border:1px solid #c8d4da;border-radius:7px;font:inherit;padding:7px 10px;cursor:pointer}button:hover{border-color:#178177}button[aria-pressed=true]{background:#0f504f;color:white;border-color:#0f504f}button strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}.steps button{text-align:left;font-size:13px;padding-left:15px}.panel{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}canvas{display:block;background:#102a3a;border-radius:6px;width:100%;height:auto}#map{margin-top:12px}#zoom{max-width:552px;margin:auto}label{font-size:13px;color:#435e6b}select{max-width:100%;width:100%;margin:4px 0 9px}nav button{padding:5px 14px}#text{min-height:57px}#names{overflow-wrap:anywhere;word-break:break-word;font:13px/1.6 ui-monospace,monospace;margin:10px 0}i{display:inline-block;height:11px;width:11px;margin-right:4px;border-radius:3px}b{color:#086d6a}#desc{font-size:14px}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:7px 4px;border-bottom:1px solid #e4e9ed}th:first-child,td:first-child{text-align:left}.legend{font-size:12px;color:#466070}.legend span{display:inline-flex;align-items:center}footer{font-size:12px;color:#4c6675;margin-top:17px}#focus{font-variant-numeric:tabular-nums}
+@media(max-width:730px){main{padding:19px 12px 42px}.panel{grid-template-columns:1fr;gap:0}.steps{grid-template-columns:repeat(3,1fr)}section{padding:14px}.steps button{padding:8px;font-size:12px}.steps button strong{font-size:21px}body{font-size:14px}#text{min-height:0}nav{justify-content:space-between}td,th{font-size:13px}}
+#text{overflow-wrap:anywhere}.steps button{min-width:0}select{max-width:100%}</style></head><body><main>
+<header><span class="tag">NPU_FLASH_END　/　ASAP7　/　C3-U3</span><span class="alert">시험 배선 · 승인 전</span></header>
+<h1>FLASH 상단 배선 검토</h1>
+<p>상단에서 남았던 표식 62건이 사라졌습니다. 일반 신호망 18개와 클록망 11개의 끝을 조정했습니다. 전원과 접지선은 유지했습니다.</p>
+<section><h2>상단 198개 구간의 표식</h2>
+<div class="steps"><button id="b0">하단만 수정 C3<strong>8,802</strong></button><button id="b1">상단 U1<strong>398</strong></button><button id="b2">상단 U2<strong>62</strong></button><button id="b3">상단 클록 고정<strong>24</strong></button><button id="b4">상단 U3<strong>0</strong></button></div>
+<small id="desc"></small><canvas id="map" width="1500" height="580" aria-label="FLASH 상단의 단계별 검사 표식과 확대 위치"></canvas>
+<p class="legend"><span><i style="background:#ffbc50"></i>M4</span><span><i style="background:#7ab7ff"></i>M5</span>흰색 원은 아래에서 선택한 위치입니다. 표식은 보기 쉽게 확대했습니다.</p>
+<small>가로 0~649.728 µm　·　세로 1,096~1,346.544 µm　·　위쪽이 +Y 방향</small></section>
+<div class="panel"><section>
+<h2>선택 지점의 실제 금속 형상</h2>
+<canvas id="zoom" width="800" height="800" aria-label="선택 지점 주변의 상단 배선 상세 형상"></canvas>
+<p class="legend"><span><i style="background:#65bffd"></i>망 A</span><span><i style="background:#bc9cfc"></i>망 B</span><span><i style="background:#31dbad"></i>연장</span><span><i style="background:#ffb658"></i>단축</span><span><i style="background:#ff7166"></i>검사 표식</span><span><i style="background:#7a8996"></i>주변 배선·비아</span></p>
+<small>한 변은 800 nm입니다. 위의 지도와 이 확대도는 별도로 전환됩니다. U3에서 연장한 부분은 초록색, 제거한 부분의 경계는 주황색으로 강조했습니다.</small>
+<nav style="margin-top:9px"><button id="before">수정 전 U2</button><button id="after">수정 후 U3</button></nav></section>
+<section><h2>수정 전 표식이 있던 31곳</h2>
+<label for="site">배선 위치 선택</label><select id="site"></select><nav><button id="prev" aria-label="이전 위치">← 이전</button><span id="focus"></span><button id="next" aria-label="다음 위치">다음 →</button></nav>
+<div id="names"></div><p id="text"></p><hr style="border:0;border-top:1px solid #dee5e7">
+<table><tr><th>U2 배선 조합</th><th>위치</th></tr><tr><td>신호선과 신호선</td><td>19</td></tr><tr><td>클록선과 클록선</td><td>11</td></tr><tr><td>클록선과 접지선</td><td>1</td></tr></table>
+<p>한 위치에 표식이 두 개씩 있었습니다. 한 번의 수정으로 인접한 두 위치가 함께 해결되기도 했습니다. U3의 상단 배선 끝 30곳에서 금속 길이는 총 150 nm 늘었습니다.</p>
+<small>매크로 내부를 제외한 상위 배선의 금속 규칙 20개를 확인했습니다. 상단 198개 구역의 결과로, 칩 전체 266개 규칙 검사는 별도로 진행합니다.</small></section></div>
+<section><h2>합친 설계의 검증 범위</h2>
+<p><b>전체 연결망 29,585개 확인</b>　단락·단선 0건. 기존 M2 조각 28 nm는 남아 있습니다. OpenROAD 출력 DEF와 목표 DEF가 일치했고, 논리 넷리스트도 유지됐습니다.</p>
+<p>하단 66개 구역에서는 같은 20개 규칙의 표식이 1,044건에서 0건으로 줄었습니다. 전체 266개 규칙과 전압 강하 검사는 남아 있습니다.</p><p>@@TIMING@@</p></section>
+<footer>설계 ID a513e062a30b3038　·　GDS 기준 0.25 nm 단위　·　화면 좌표는 µm, 금속 길이는 nm</footer></main>
+<script>
+const data=@@DATA@@
+const el=id=>document.getElementById(id), groups={signal:'신호 · 신호',clock:'클록 · 클록',power:'클록 · 접지'}
+let row=0,stage=2,view=0
+const ink=['#546d7c','#65bffd','#bc9cfc','#e0af56','#31dbad','#879aa5']
+const press=(key,cond)=>el(key).setAttribute('aria-pressed',String(cond))
+function draw(){
+ const s=data.sites[row], m=el('map').getContext('2d'), w=1500/649728
+ m.clearRect(0,0,1500,580)
+ const xx=x=>x*w,yy=y=>580-(y-1096000)*w
+ m.fillStyle='#1c394b'
+ for(let [x,y,r,t] of [[5184,1108992,647136,1247232],[108432,1257984,543888,1344384]])m.fillRect(xx(x),yy(t),xx(r-x),(t-y)*w)
+ const stats=[0,0]
+ for(let [l,x,y] of data.maps[stage]){
+  stats[l===40?0:1]++;m.fillStyle=l===40?'#ffbc50':'#7ab7ff'
+  let d=stage?8:4;m.fillRect(xx(x)-d/2,yy(y)-d/2,d,d)
+ }
+ m.beginPath();m.strokeStyle='white';m.lineWidth=3;m.arc(xx(s.x),yy(s.y),17,0,Math.PI*2);m.stroke()
+ for(let i=0;i<5;i++)press('b'+i,i===stage)
+ el('desc').textContent='M4 표식 '+stats[0].toLocaleString('ko-KR')+'건 · M5 표식 '+stats[1].toLocaleString('ko-KR')+'건'+(stage===4?'　선택한 구역에서 표식이 검출되지 않았습니다.':'')
+ const z=el('zoom').getContext('2d'), X=x=>400+x-s.x, Y=y=>400-y+s.y
+ z.clearRect(0,0,800,800)
+ for(let [x,y,r,t,k] of s.geo[view]){
+
+  z.fillStyle=ink[k];z.fillRect(X(x),Y(t),r-x,t-y)
+ }
+ if(view===1)for(let [n,x,y,r,t,d] of s.mod){
+  if(d>0){z.fillStyle='#31dbad';z.fillRect(X(x),Y(t),r-x,t-y)}
+  z.strokeStyle=d>0?'#31dbad':'#ffb658';z.lineWidth=2.5
+  z.strokeRect(X(x),Y(t),r-x,t-y)
+ }
+ for(let [x,y,r,t] of s.local[view]){
+  z.strokeStyle='#ff7166';z.lineWidth=4;z.strokeRect(X(x)-2,Y(t)-2,r-x+4,t-y+4)
+ }
+ z.fillStyle='white';z.fillRect(30,756,100,4);z.font='21px sans-serif';z.fillText('100 nm',30,744)
+ press('before',view===0);press('after',view===1)
+ el('site').value=String(row)
+ el('focus').textContent=(row+1)+' / '+data.sites.length
+ el('names').textContent='A  '+s.a+(s.b?'　 B  '+s.b:'')
+ const note=s.mod.map(([n,x,y,r,t,d])=>n+' '+Math.abs(d)+' nm '+(d>0?'연장':'단축')).join(' · ')
+ el('text').textContent='M'+(s.layer/10)+'　('+ (s.x/1000).toFixed(4)+', '+(s.y/1000).toFixed(4)+') µm · '+note+' · 확대 영역 표식 '+s.local[view].length+'건' 
+}
+data.sites.forEach((s,k)=>{let o=document.createElement('option');o.value=String(k);o.textContent=(k+1)+'　M'+s.layer/10+'　'+groups[s.g]+'　'+s.a;el('site').appendChild(o)})
+el('site').onchange=e=>{row=Number(e.target.value);draw()}
+el('prev').onclick=()=>{row=(row+data.sites.length-1)%data.sites.length;draw()}
+el('next').onclick=()=>{row=(row+1)%data.sites.length;draw()}
+el('before').onclick=()=>{view=0;draw()}
+el('after').onclick=()=>{view=1;draw()}
+for(let i=0;i<5;i++)el('b'+i).onclick=()=>{stage=i;if(i===2||i===4)view=i===2?0:1;draw()}
+draw()
+</script></body></html>

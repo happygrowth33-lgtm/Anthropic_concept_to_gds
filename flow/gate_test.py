@@ -268,11 +268,12 @@ endmodule
                 files.append(src)
     dirs = sorted({str(p.parent) for p in tree.glob("rtl/**/*.sv")} | {str(p.parent) for p in tree.glob("third_party/**/*.sv")}); (tree / "differ").unlink(missing_ok=True); t = time.time()
     hier = []
-    if block == "mac_tile_fp4_core":
-        # As in tb/run.py, compile the repeated row once. Its registered
-        # outputs travel in both directions between adjacent rows.
+    repeated = {"mac_tile_fp4_core": "pe_row_fp4", "attn_tile": "attn_group"}
+    if block in repeated:
+        # Use the same hierarchy as tb/run.py and tb/attn/run.py. Compiling
+        # the full set of repeated groups twice can exhaust memory.
         vlt = w / "rows.vlt"
-        vlt.write_text('`verilator_config\nhier_block -module "pe_row_fp4"\n')
+        vlt.write_text(f'`verilator_config\nhier_block -module "{repeated[block]}"\n')
         hier = ["--hierarchical", "-Wno-UNOPTFLAT", str(vlt)]
     r = subprocess.run([f"{tree}/bin/verilator", "--cc", "--exe", "--build", "-j", "1", "-O3", "--no-assert", "--no-timing", "-Wno-lint", "-Wno-style", "--top-module", "shake", "--Mdir", str(w / "obj"), "-CFLAGS", "-O1", "+libext+.sv+.v", *hier,
                         *(f"-I{d}" for d in dirs), *map(str, files), str(w / path.name), str(w / "main.cpp")], capture_output=True, text=True, env=os.environ | dict(PATH=f"{S}/eda/bin:{os.environ['PATH']}"))
@@ -291,7 +292,7 @@ def look_inside(tree, path, outside):
     if not n: sys.exit(f"--inside {path}: no bench looks into it")
 
 
-def replace(tree, run, pair, read=False, inside=None):
+def replace(tree, run, pair, read=False, inside=None, bench_reset=False):
     job = json.loads((JOBS / f"{run}.json").read_text()); block, work = job["block"], RUNS / run
     if read:                                                          # beside it stands exactly the RTL that the synthesis has read
         for f in json.loads((work / "sources.json").read_text()): (tree / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(work / "src" / f, tree / f)
@@ -316,6 +317,9 @@ def replace(tree, run, pair, read=False, inside=None):
     # behind a clock gate would keep contents that no real chip has. So the netlist's reset starts high and falls at the first falling clock.
     resets = [n for way, d, n in ports(head) if way == "input" and not d and re.fullmatch(r"\w*rst\w*_n|\w*resetn", n)]
     clock = next((n for n in ("clk", job["kv"].get("CLK_PORT", ""), "lclk") if n and re.search(rf"\b{n}\b", head)), None); early = ""
+    # A bench that drives its own reset edge before the first clock needs
+    # that edge at the gate inputs immediately, including in RTL subblocks.
+    if bench_reset: resets = []
     if clock: early = "".join(f"    logic {n}_g = 1'b1; always_ff @(negedge {clock}) {n}_g <= {n};\n" for n in resets)
     late = "".join(f", .{n}({n}_g)" for n in resets) if clock else ""
     if read: late = ""; early, where = compare(regs, words, [n for _, n in names], clock or "`RD_CLOCK", tree, prefix)          # no gated clocks here, the reset is the RTL's; a block of wires alone takes the clock of its bench
@@ -355,6 +359,7 @@ def main():
     if short: test = test[:test.index("---")]
     if test == ["none"]: test = []                                    # no bench: only random values at the inputs (with --read)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("runs", nargs="+"); p.add_argument("--src"); p.add_argument("--pair", action="store_true")
+    p.add_argument("--bench-reset", action="store_true", help="pass through the bench's reset edge before the first rising clock")
     p.add_argument("--faults", type=int, default=0); p.add_argument("--tree"); p.add_argument("--json"); p.add_argument("--known", default=""); p.add_argument("--inside"); p.add_argument("--read", action="store_true"); a = p.parse_args(argv[:cut])
     src = Path(a.src or json.loads((JOBS / f"{a.runs[0]}.json").read_text())["src"]); tree = Path(a.tree or S / "build/lay_sign" / "+".join(r.split("_asap7")[0] for r in a.runs))
     out = Path(a.json) if a.json else tree / "gate_tests.json"
@@ -366,7 +371,7 @@ def main():
         try: made, names = replace(tree, a.runs[0], True, True, a.inside)
         except Missing as e: row = dict(read={a.runs[0]: mark_of_read(a.runs[0])}, error=str(e), equal=None, tests=0, passed=0, failed=0, failed_tests=[], clocks=0, registers=0, x_read_at=[], differences=[]); out.write_text(json.dumps(row, indent=1)); sys.exit(str(e))
     else:
-        for r in a.runs: x, y = replace(tree, r, a.pair, inside=a.inside); made |= x; where |= y
+        for r in a.runs: x, y = replace(tree, r, a.pair, inside=a.inside, bench_reset=a.bench_reset); made |= x; where |= y
     if a.read:
         (tree / "bin").mkdir(); v = tree / "bin/verilator"; v.write_text(f"#!/bin/bash\n# the same contents on both sides at the start, the same value for every x; a block without a clock is compared at the falling clock of the bench (its signal clk)\n"
             f"for a in \"$@\"; do case $before in --top-module|--top) top=$a ;; esac; before=$a; done\nexec {S}/eda/bin/verilator \"$@\" ${{top:+\"+define+RD_CLOCK=$top.clk\"}} --x-initial 0 --x-assign 1 -Wno-fatal\n"); v.chmod(0o755)

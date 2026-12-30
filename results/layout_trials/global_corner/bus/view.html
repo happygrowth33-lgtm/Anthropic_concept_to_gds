@@ -1,0 +1,79 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>npu_edge_a · SRAM 입력 타이밍</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#173340;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+main{max-width:1060px;margin:auto;padding:28px 18px 42px}
+header,section{padding:22px 26px;background:white;border-radius:16px;margin-bottom:14px;border:1px solid #dce6ea}
+header{background:#103946;color:white;border:0}header p{color:#d6ecef}small,footer{font-size:13px;color:#506b78}header small{font-weight:bold;color:#83ded1;letter-spacing:.08em}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(23px,4vw,32px);letter-spacing:-.05em}h2{font-size:19px}h3{font-size:15px}
+p:last-child{margin-bottom:0}.controls,.stats,.line,.key{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.controls{justify-content:space-between;margin-bottom:16px}label{font-weight:600;font-size:14px}select,input,button{font:inherit;font-size:14px;color:#133747;border:1px solid #bdd0d8;background:#fff;padding:9px;border-radius:8px;min-height:42px}
+button{cursor:pointer;background:#ecf6f8;font-weight:600}select:focus,input:focus,button:focus{outline:3px solid #f4bf55}input{width:90px}
+.stats{align-items:stretch;margin:12px 0}.stats>div{flex:1 1 175px;border:1px solid #d9e5ed;padding:13px 16px;border-radius:10px}
+b.metric{display:block;font-size:23px;letter-spacing:-.03em} .bad{color:#b32f41}.good{color:#066d5e}
+.line{justify-content:space-between;gap:6px}.key{font-size:12px;color:#415c67;gap:14px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:middle}
+canvas{display:block;width:100%;height:260px;margin:12px 0;touch-action:manipulation;cursor:crosshair}
+#point{border-left:4px solid #15927d;background:#eff8f6;padding:13px;margin-top:12px;overflow-wrap:anywhere;word-break:normal}
+table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:9px 6px;border-bottom:1px solid #e0e9ee}
+th:first-child,td:first-child{text-align:left}th{font-weight:600;font-size:13px;color:#435d68}footer{padding:8px 6px}
+@media(max-width:600px){main{padding:12px 9px}header,section{padding:16px 14px}.stats{gap:5px}.stats>div{padding:10px;flex:1 1 120px}b.metric{font-size:18px}td,th{font-size:12px;padding:8px 2px}.controls{gap:8px}.key{gap:7px}select{max-width:100%}#point{font-size:14px}}
+</style></head><body><main>
+<header><small>ASAP7　/　1 GHz　/　전역 배선 RC 추정</small>
+<h1>npu_edge_a · SRAM 입력 타이밍</h1>
+<p>입력 2,048개 중 @@EDITED@@개 경로에서 버퍼 @@REMOVED@@개를 줄였습니다. @@EXTRA@@시험본의 셀은 @@CELLS@@개이며, 16개 SRAM의 입력 핀 대응은 그대로입니다.</p></header>
+<section><div class="controls"><label>코너　<select id="corner"><option value="TT">TT · 일반</option><option value="FF">FF · 빠름</option><option value="SS">SS · 느림</option></select></label>
+<label>입력 조건　<select id="kind"><option value="0">공통 셋업 · 200 ps</option><option value="2">블록 자체 셋업 · 500 ps</option><option value="4">홀드 · 코너별 최소 지연</option></select></label></div>
+<div class="line"><h2>f_d 입력별 여유 시간</h2><small>기준 가이드 → @@PHASE@@</small></div>
+<div class="stats" id="stats"></div>
+<div class="line"><h3>SRAM 16개 × 128비트</h3><div class="key"><span><i style="background:#c53e54"></i>위반</span><span><i style="background:#e6a12a"></i>0 이상 50 ps 미만</span><span><i style="background:#11877d"></i>50 ps 이상</span></div></div>
+<canvas id="map" aria-label="각 행은 SRAM 한 개, 각 열은 쓰기 데이터 한 비트입니다"></canvas>
+<div class="line"><label>f_d 입력 번호　<input type="number" min="0" max="2047" id="idx" value="0"></label>
+<button id="worst">최저 여유 입력</button><button id="guard">보완 경로 1887</button></div>
+<div id="point" aria-live="polite"></div>
+<small>지도에서 칸을 누르거나 번호를 입력하면 해당 경로를 조회합니다. 행은 레인과 SRAM 열 순서이며, 가로축은 0~127번 쓰기 핀입니다.</small></section>
+<section><h2>블록 전체의 타이밍</h2><p id="caption"></p><table><thead><tr><th>점검 항목</th><th>기준</th><th>시험본</th><th>변화</th></tr></thead><tbody id="body"></tbody></table>
+<p style="margin-top:12px">블록 전체에는 쓰기 제어 신호와 내부 경로도 포함됩니다. 여유 시간이 음수면 해당 조건을 만족하지 못합니다. 전이 위반은 건수가 작을수록 좋습니다.</p></section>
+<footer>기준은 앞서 배선 가이드를 조정한 시험본입니다. 공통 조건의 f_d 셋업은 자체 입력 지연 500 ps에서 200 ps로 변경한 차이 300 ps를 더해 계산했습니다. 블록 전체의 공통 결과는 OpenSTA에서 다시 측정했습니다. 상세 배선과 최종 검증이 남아 있습니다.</footer>
+</main>
+<script>
+const {data,block}=@@PAYLOAD@@;
+const $=s=>document.getElementById(s),fmt=n=>(n>0?'+':'')+n.toFixed(1),tone=n=>n<0?'bad':'good';
+const canvas=$('map'),ctx=canvas.getContext('2d');
+let c,k,arr,idx,low,box;
+function show(i){
+ idx=Math.max(0,Math.min(2047,Math.round(Number(i)||0)));$('idx').value=idx;
+ const p=arr[idx],a=p[k],b=p[k+1],lane=Math.floor(idx/512),col=Math.floor(idx/128)%4;
+ $('point').innerHTML='<b>f_d['+idx+'] → lane['+lane+'].u_f.m.col['+col+'].u_ram / wdata['+idx%128+']</b><br>여유 시간 '+fmt(a)+' → <b class="'+tone(b)+'">'+fmt(b)+' ps</b>　변화 '+fmt(b-a)+' ps　버퍼 '+p[6]+' → '+(p[6]-p[7])+'개';
+ draw();
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.scale(d,d);
+ const x=32,y=19,dx=(w-x-3)/128,dy=(h-y-2)/16;box={x,y,dx,dy};
+ ctx.fillStyle='#3c5c6a';ctx.font='11px sans-serif';ctx.textBaseline='middle';
+ for(let j=0;j<16;j++)ctx.fillText(Math.floor(j/4)+'·'+j%4,3,y+dy*(j+.5));
+ for(let j=0;j<128;j+=w<470?32:16)ctx.fillText(j,x+j*dx,8);
+ ctx.textAlign='right';ctx.fillText('127',w-2,8);
+ arr.forEach((a,i)=>{const s=a[k+1],r=Math.floor(i/128);ctx.fillStyle=s<0?'#c53e54':s<50?'#e6a12a':'#11877d';
+ ctx.fillRect(x+i%128*dx,y+r*dy,Math.max(1,dx-.45),dy-(r%4===3?3:1))});
+ const x0=x+idx%128*dx,y0=y+Math.floor(idx/128)*dy;
+ ctx.strokeStyle='white';ctx.lineWidth=4;ctx.strokeRect(x0-1,y0,dx+2,dy-1);
+ ctx.strokeStyle='#112b40';ctx.lineWidth=2;ctx.strokeRect(x0-1,y0,dx+2,dy-1);
+}
+function refresh(){
+ c=$('corner').value;k=Number($('kind').value);arr=data[c];
+ low=arr.reduce((m,p,i)=>p[k+1]<arr[m][k+1]?i:m,0);
+ const errors=j=>arr.filter(p=>p[j]<0).length,small=j=>Math.min(...arr.map(p=>p[j]));
+ const box=(t,v)=>'<div><small>'+t+'</small><b class="metric">'+v+'</b></div>';
+ $('stats').innerHTML=box('위반 입력 수',errors(k)+' → '+errors(k+1))+box('최저 여유 시간 (ps)',fmt(small(k))+' → '+fmt(small(k+1)))+box('새로 발생한 위반',arr.filter(p=>p[k]>=0&&p[k+1]<0).length+'개');
+ const [a,b]=block[c];
+ $('caption').textContent=c+' 코너에서 블록 전체를 측정한 값입니다.';
+ $('body').innerHTML=[['공통 셋업 WNS (ps)','common_setup_ps'],['자체 셋업 WNS (ps)','own_setup_ps'],['홀드 WNS (ps)','hold_ps'],['전이 위반 (건)','slew']].map(([n,key])=>{
+ const s=key==='slew',z=s?String:fmt;return '<tr><td>'+n+'</td><td>'+z(a[key])+'</td><td class="'+tone(s?-b[key]:b[key])+'"><b>'+z(b[key])+'</b></td><td>'+z(b[key]-a[key])+'</td></tr>'}).join('');
+ show(low);
+}
+$('idx').onchange=e=>show(e.target.value);$('corner').onchange=$('kind').onchange=refresh;
+$('worst').onclick=()=>show(low);$('guard').onclick=()=>show(1887);
+canvas.onclick=e=>{const u=Math.floor((e.offsetX-box.x)/box.dx),v=Math.floor((e.offsetY-box.y)/box.dy);if(u>=0&&v>=0&&u<128&&v<16)show(128*v+u)};
+window.addEventListener('resize',draw);refresh();
+</script></body></html>

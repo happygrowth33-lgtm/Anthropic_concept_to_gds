@@ -601,12 +601,26 @@ L get_quads(int h, I *o) { auto &q = *objs[h]->q; if (o) for (size_t i = 0; i < 
 
 // ---------------------------------------------------------------- nets of the open layout: merged metals joined by vias
 static vector<std::unique_ptr<Region>> metal; static vector<I> first; static Union nets; static vector<Text> labels;
+// Release the per-layer spatial indices after the last net lookup. Keep
+// the GDS available for further, independent extraction or geometry queries.
+void net_release() {
+    metal.clear(); first.clear(); decltype(nets.p)().swap(nets.p);
+}
 // metals: GDS layers from bottom to top; vias[i] lies between metals[i] and metals[i + 1]. extra: rectangles (index of the metal,
 // box) for blocks that are only an outline. Returns the number of polygons; bad: vias without metal below or above
 L net_extract(const I *metals, const I *vias, int n, const I *extra, L ne, I *bad) {
     metal.clear(); first.clear(); nets.p.clear(); Rect all{INT32_MIN, INT32_MIN, INT32_MAX, INT32_MAX}; vector<vector<Rect>> more(n);
     for (L i = 0; i < ne; i++) more[extra[5 * i]].push_back({extra[5 * i + 1], extra[5 * i + 2], extra[5 * i + 3], extra[5 * i + 4]});
-    for (int k = 0; k < n; k++) { vector<Rect> v = more[k]; flatten(top_cell, Trans(), metals[k] << 16, all, v); metal.emplace_back(combine(v, {}, OR)); first.push_back(nets.p.size()); for (I i = 0; i < metal[k]->np; i++) nets.add(); }
+    for (int k = 0; k < n; k++) {
+        auto &v = more[k]; flatten(top_cell, Trans(), metals[k] << 16, all, v);
+        metal.emplace_back(combine(v, {}, OR)); vector<Rect>().swap(v);
+        Region &m = *metal.back();
+        // Only the connectivity engine owns these regions. It queries rectangles
+        // and polygon IDs, so discard edges and let the grid own the rectangles.
+        vector<Edge>().swap(m.e);
+        m.gr.reset(new Grid); m.gr->build(std::move(m.r));
+        first.push_back(nets.p.size()); for (I i = 0; i < m.np; i++) nets.add();
+    }
     for (int k = 0; k + 1 < n; k++) { vector<Rect> v; flatten(top_cell, Trans(), vias[k] << 16, all, v); bad[k] = 0;
         for (auto &r : v) { I at[2] = {-1, -1}; for (int s = 0; s < 2; s++) { Region &m = *metal[k + s]; m.rects().query(r.x1 + 1, r.y1 + 1, r.x2 - 1, r.y2 - 1, [&](I i) { I p = first[k + s] + m.pid[i]; if (at[s] >= 0) nets.join(at[s], p); at[s] = p; return false; }); }
             if (at[0] < 0 || at[1] < 0) bad[k]++; else nets.join(at[0], at[1]); } }
@@ -630,7 +644,15 @@ L inside(const I *metals, int n, const I *pins, L np, I *o) {
 // covered. Returns how many are not covered completely; -1 when the cell has no layout at all (a memory is only an outline).
 L bare_pins(int c, const I *metals, int n, const I *pins, L np, L *bare) {
     bool any = false; L bad = 0; char was = skip_cell[c]; skip_cell[c] = 0; Rect all{INT32_MIN, INT32_MIN, INT32_MAX, INT32_MAX};
-    for (int k = 0; k < n; k++) { vector<Rect> v; flatten(c, Trans(), metals[k] << 16, all, v); any |= !v.empty(); Grid g; g.build(std::move(v));
+    // Check the layers with pins first. A pinless layer can only
+    // distinguish an outline from a cell with drawn but misplaced metal.
+    vector<char> needed(n);
+    for (L i = 0; i < np; i++) if (pins[5*i] >= 0 && pins[5*i] < n) needed[pins[5*i]] = 1;
+    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < n; k++) {
+        if (pass == 0 ? !needed[k] : (any || needed[k])) continue;
+        vector<Rect> v; flatten(c, Trans(), metals[k] << 16, all, v); any |= !v.empty();
+        if (!needed[k]) continue;
+        Grid g; g.build(std::move(v));
         for (L i = 0; i < np; i++) { const I *p = pins + 5 * i; if (p[0] != k) continue; vector<Rect> in; vector<I> xs{p[1], p[3]}; L got = 0;
             g.query(p[1], p[2], p[3], p[4], [&](uint32_t j) { const Rect &r = g.box[j]; Rect q{max(r.x1, p[1]), max(r.y1, p[2]), min(r.x2, p[3]), min(r.y2, p[4])}; if (q.x1 < q.x2 && q.y1 < q.y2) { in.push_back(q); xs.push_back(q.x1); xs.push_back(q.x2); } return false; });
             std::sort(xs.begin(), xs.end()); std::sort(in.begin(), in.end(), [](const Rect &a, const Rect &b) { return a.y1 < b.y1; });
@@ -669,5 +691,5 @@ L label_nets(int c, const I *l, L n, I *o) { L k = 0; auto &v = cells[top_cell].
 // the net of every named wire of the top cell on metal k: name, net, box
 L wire_nets(int k, int layer, I *o) { L n = 0; Cell &c = cells[top_cell]; auto s = c.s.find(layer << 16); if (s == c.s.end()) return 0; auto &id = c.net[layer << 16]; for (size_t i = 0; i < s->second.size(); i++) if (id[i] >= 0) { if (o) { Rect &r = s->second[i]; I q[6] = {id[i], net_at(k, r.x1 + (r.x2 - r.x1) / 2, r.y1 + (r.y2 - r.y1) / 2), r.x1, r.y1, r.x2, r.y2}; memcpy(o + 6 * n, q, 24); } n++; } return n; }
 // polygons of a metal: net and box
-L polygon_nets(int k, I *o) { Region &m = *metal[k]; if (o) { for (I i = 0; i < m.np; i++) { I q[5] = {nets.find(first[k] + i), INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN}; memcpy(o + 5 * i, q, 20); } for (size_t i = 0; i < m.r.size(); i++) { I *q = o + 5 * m.pid[i]; Rect &r = m.r[i]; q[1] = min(q[1], r.x1); q[2] = min(q[2], r.y1); q[3] = max(q[3], r.x2); q[4] = max(q[4], r.y2); } } return m.np; }
+L polygon_nets(int k, I *o) { Region &m = *metal[k]; if (o) { const auto &boxes = m.rects().box; for (I i = 0; i < m.np; i++) { I q[5] = {nets.find(first[k] + i), INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN}; memcpy(o + 5 * i, q, 20); } for (size_t i = 0; i < boxes.size(); i++) { I *q = o + 5 * m.pid[i]; const Rect &r = boxes[i]; q[1] = min(q[1], r.x1); q[2] = min(q[2], r.y1); q[3] = max(q[3], r.x2); q[4] = max(q[4], r.y2); } } return m.np; }
 }

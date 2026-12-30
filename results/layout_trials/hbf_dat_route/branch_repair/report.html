@@ -1,0 +1,56 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HBF_DAT · SRAM 주소선 타이밍</title>
+<style>
+:root{--ink:#112e40;--teal:#006c65;--brick:#9d321b;--line:#cedcde;--paper:#fff;--soft:#edf5f5;color:var(--ink);font:15px/1.55 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;background:#f0f4f5}
+*{box-sizing:border-box}body{max-width:1070px;margin:auto;padding:24px 18px 58px}header{border-radius:17px;background:#123348;padding:28px 25px 23px;color:white}h1,h2,p{margin:0}h1{font-size:clamp(23px,4vw,34px);letter-spacing:-.04em;line-height:1.24;margin:10px 0}header p{color:#c8dfe4;max-width:690px}header b{font-size:12px;letter-spacing:.09em;color:#9de4d8}section{background:white;border:1px solid var(--line);border-radius:15px;padding:20px;margin-top:14px}h2{font-size:18px;margin-bottom:6px}.note,small{color:#526c77;font-size:13px}nav,article,.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav{padding:8px 0}.line{justify-content:space-between}article{gap:16px}button{font:inherit;cursor:pointer;color:var(--ink);background:#f0f5f5;border:1px solid transparent;border-radius:8px;padding:7px 12px;font-size:14px;font-weight:620}button[aria-pressed=true]{background:var(--ink);color:#fff}button:focus-visible{outline:3px solid #e8aa24}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:13px 0}.grid div{background:#f1f6f7;padding:13px;border-radius:11px}.grid strong{display:block;font-size:clamp(18px,3vw,25px);letter-spacing:-.03em}.bad{color:var(--brick)}.ok{color:var(--teal)}.scroll{overflow:auto;margin:12px 0}table{width:100%;font-size:14px;border-collapse:collapse;text-align:right;white-space:nowrap}th,td{padding:8px;border-bottom:1px solid #e5eded}th{font-weight:630;background:#f3f7f8}tr>*:first-child{text-align:left}.heat{border-collapse:separate;border-spacing:3px;text-align:center;min-width:596px}.heat td{padding:0;border:none}.heat th{background:white;text-align:center;border:none;padding:2px}.heat td button{width:100%;border-radius:5px;padding:7px 4px;font-weight:540;font-size:13px}.heat .fail{background:#f9d9ce;color:#8e2f1c;font-weight:720}.heat .low{background:#fff0c9;color:#67470a}.heat .pass{background:#ccece6;color:#09594e}.heat .high{background:#e7f3f1;color:#165b58}.heat button.mark{box-shadow:inset 0 0 0 2px var(--ink)}.heat tr>*:first-child{position:sticky;left:0;background:white;color:#315363}.picked{padding:12px 14px;border-radius:9px;background:#edf5f5;overflow-wrap:anywhere}footer{margin:15px 3px;line-height:1.75}
+@media(max-width:680px){body{padding:9px 9px 28px}section,header{padding:14px}article{gap:0}.grid{grid-template-columns:1fr 1fr;gap:7px}.grid div{padding:9px}button{padding:7px 10px;font-size:13px}.heat{min-width:536px}.heat td button{font-size:12px}h2{font-size:17px}}
+</style>
+<header><b>ASAP7　/　HBF_DAT　/　1 GHz</b><h1>SRAM 주소선 88개의 타이밍</h1>
+<p>주소 비트 11개가 뱅크 2개의 데이터 SRAM 8개에 연결됩니다. 전역 배선의 기생 저항과 용량을 사용해 계산했습니다. 상세 배선과 추출 검증은 남아 있습니다.</p></header>
+<section><div class="line"><h2>시험 단계별 비교</h2><small>시간 단위 ps</small></div>
+<nav id="stage" aria-label="시험 단계"></nav><nav id="corner" aria-label="공정 조건"></nav>
+<div class="grid" id="cards"></div><div class="scroll"><table><thead><tr><th>배선 시험</th><th>블록 셋업</th><th>블록 홀드</th><th>셋업 TNS</th><th>기존 최악 입력</th><th>전이 위반</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p class="note">블록 셋업은 공통 입출력 예산 200 ps 기준입니다. TNS는 음수인 셋업 여유의 합입니다. 기존 최악 입력은 뱅크 1, 열 3의 주소 1입니다. 두 번째 변경은 첫 번째 변경을 포함합니다.</p></section>
+<section><div class="line"><h2>입력별 여유</h2><nav id="metric" aria-label="타이밍 종류"></nav></div>
+<p class="note">음수는 기준 미달입니다. 0 이상 20 ps 미만은 주의 구간으로 색만 구분했습니다. 표의 값을 선택하면 핀 이름과 정확한 여유가 보입니다.</p>
+<div class="scroll"><table class="heat"><thead><tr><th>비트</th><th colspan="4">뱅크 0</th><th colspan="4">뱅크 1</th></tr><tr><th></th><th>열 0</th><th>열 1</th><th>열 2</th><th>열 3</th><th>열 0</th><th>열 1</th><th>열 2</th><th>열 3</th></tr></thead><tbody id="heat"></tbody></table></div>
+<div class="picked" id="picked" aria-live="polite"></div></section>
+<section><h2>주소선에서 바뀐 배선</h2><p id="length"></p>
+<div class="scroll"><table><thead><tr><th>주소 비트</th><th>제거한 버퍼</th><th>기존 길이 µm</th><th>변경 길이 µm</th><th>기존 비아</th><th>변경 비아</th></tr></thead><tbody id="chains"></tbody></table></div>
+<p class="note">배선 길이는 변경 구간의 전역 배선 격자 중심 사이 거리입니다. 한 격자 안의 연결은 0으로 표시합니다. 비아 수는 가이드에서 계산한 층간 연결 횟수입니다. 두 번째 시험에서는 배선 가이드를 그대로 유지했습니다.</p></section>
+<footer class="note">원본 상세 배선과 분리한 시험본입니다. 동일한 1 GHz 제약과 라이브러리를 사용했고, 배치와 변경 구간의 논리 등가성을 확인했습니다. 승인 여부는 최종 상세 배선과 추출 후 별도로 판정합니다.</footer>
+<script>
+const db=/*PAYLOAD*/;
+const el=id=>document.getElementById(id),entries=Object.entries(db.stages);
+let stage=entries.at(-1)[0],corner='SS',metric=3,index=null;
+const fmt=(n,d=1)=>(n>0?'+':'')+n.toFixed(d), cls=n=>n<0?'bad':'ok';
+function options(target,items,now,set){
+ const e=el(target);e.replaceChildren();
+ for(const [k,text] of items){const b=document.createElement('button');b.textContent=text;b.setAttribute('aria-pressed',String(k===now));b.onclick=()=>{set(k);index=null;render()};e.appendChild(b)}
+}
+function render(){
+ options('stage',entries.map(([k,o])=>[k,o.label]),stage,v=>stage=v);
+ options('corner',[['SS','SS 느림'],['TT','TT 일반'],['FF','FF 빠름']],corner,v=>corner=v);
+ options('metric',[[3,'셋업'],[4,'홀드']],metric,v=>metric=v);
+ const item=db.stages[stage], t=item.timing[corner], m=t.modified, arr=item.pins[corner];
+ const pass=arr.filter(r=>r[3]>=0&&r[4]>=0).length;
+ const specs=[['블록 셋업',m.common_setup_ps],['블록 홀드',m.hold_ps],['주소 최소 셋업',t.bus_setup_ps],['주소 최소 홀드',t.bus_hold_ps]];
+ el('cards').innerHTML=specs.map(([k,n])=>'<div><small>'+k+'</small><strong class="'+cls(n)+'">'+fmt(n,2)+'</strong></div>').join('');
+ const row=(name,z,pin)=>'<tr><td>'+name+'</td>'+[z.common_setup_ps,z.hold_ps,z.common_setup_tns,pin].map(v=>'<td class="'+cls(v)+'">'+fmt(v,2)+'</td>').join('')+'<td>'+z.slew_violations+'</td></tr>';
+ el('summary').innerHTML=row('기준 73개 신호망 수정',t.baseline,t.before_target)+entries.map(([k,o])=>row(o.label,o.timing[corner].modified,o.timing[corner].target)).join('');
+ if(index===null)index=arr.reduce((a,v,i)=>v[metric]<arr[a][metric]?i:a,0);
+ let str='';
+ arr.forEach((v,i)=>{let [bit,bank,col]=v,n=v[metric];if(i%8===0)str+='<tr><th>'+bit+'</th>';
+ const name='주소 '+bit+' 뱅크 '+bank+' 열 '+col+' '+fmt(n,3)+' ps';
+ str+='<td><button aria-label="'+name+'" title="'+name+'" class="'+(n<0?'fail':n<20?'low':n<100?'pass':'high')+(i===index?' mark':'')+'" data-id="'+i+'">'+fmt(n)+'</button></td>';
+ if(i%8===7)str+='</tr>'});
+ el('heat').innerHTML=str;
+ for(const b of el('heat').querySelectorAll('button'))b.onclick=()=>{index=Number(b.dataset.id);render();el('heat').querySelectorAll('button')[index].focus({preventScroll:true})};
+ const [bit,bank,col,setup,hold]=arr[index];
+ el('picked').innerHTML='<b>'+pass+'/88개 입력이 셋업과 홀드를 모두 충족</b><br>뱅크 '+bank+' · 열 '+col+' · 주소 '+bit+'　셋업 '+fmt(setup,3)+' ps　홀드 '+fmt(hold,3)+' ps<br><small>u_wr.bank['+bank+'].u_data.m.col['+col+'].u_ram/raddr['+bit+']</small>';
+}
+const um=n=>(n*.57).toFixed(2);
+el('length').textContent='수정한 12개 구간에서 버퍼 82개를 제거했습니다. 가이드 길이 합계는 '+um(db.before)+' µm에서 '+um(db.after)+' µm로 줄었습니다.';
+el('chains').innerHTML=db.chains.map(r=>'<tr><td>'+(r.bit==='1b'?'1번 분기':r.bit)+'</td><td>'+r.removed+'</td><td>'+um(r.old_edges)+'</td><td>'+um(r.new_edges)+'</td><td>'+r.old_vias+'</td><td>'+r.new_vias+'</td></tr>').join('');
+render();
+</script></html>

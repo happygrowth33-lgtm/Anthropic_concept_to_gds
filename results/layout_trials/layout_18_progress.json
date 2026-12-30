@@ -1,0 +1,328 @@
+{
+  "snapshot": "2026-12-28 12:40 UTC",
+  "accepted": 35,
+  "remaining": 18,
+  "results": [
+    {
+      "block": "hbf_rd_core_c3",
+      "run": "hbf_rd_core_asap7_1000_cg_c3",
+      "trial": false,
+      "checkpoint": "플로어플랜",
+      "steps": [
+        "run:synth 12-27_23:38:39",
+        "done 12-27_23:39:37",
+        "run:synth 12-28_01:53:22",
+        "run:synth 12-28_12:13:47",
+        "done 12-28_12:13:59",
+        "run:quick 12-28_12:38:04"
+      ]
+    },
+    {
+      "block": "hbf_dat",
+      "run": "hbf_dat_asap7_1000_cg_v4",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:synth 12-27_23:38:14",
+        "done 12-27_23:38:38",
+        "run:synth 12-28_01:18:42",
+        "done 12-28_01:53:20",
+        "run:quick 12-28_12:15:07",
+        "quick:done 12-28_12:38:03",
+        "run:finish 12-28_12:38:43"
+      ],
+      "cts_slack_ps": {
+        "setup": 44.8726,
+        "hold": 44.1254
+      }
+    },
+    {
+      "block": "hbf_base_die_ch",
+      "run": "hbf_base_die_ch_asap7_1000_STAGES0_probe",
+      "trial": true,
+      "checkpoint": "합성",
+      "steps": [
+        "run:synth 12-27_23:50:44",
+        "done 12-27_23:54:49"
+      ]
+    },
+    {
+      "block": "npu_rd_lane",
+      "run": "npu_rd_lane_asap7_1000_cg",
+      "trial": false,
+      "checkpoint": "GDS",
+      "steps": [
+        "run:quick 12-27_10:18:26",
+        "quick:done 12-27_10:18:27",
+        "run:finish 12-28_00:55:24",
+        "run:pins 12-28_12:11:35",
+        "run:abstract 12-28_12:11:37",
+        "run:signoff 12-28_12:11:51",
+        "run:gates 12-28_12:13:16",
+        "run:picture 12-28_12:13:21",
+        "done 12-28_12:13:38"
+      ],
+      "judge": "npu_rd_lane | npu_rd_lane_asap7_1000_cg | NOT ACCEPTED: set-up -29.1 ps at TT for 1000 ps; hold -3.3 ps at FF; 22 slews over the limit at TT, worst -24 % | waits for: read, look at the picture | 158.976 x 1021.25 um, 50,353 cells, 4 macros | MHz with pins TT/SS/FF 972/666/1,136 | hold ps 17.4/11.4/-3.3 | routing 0 | outputs with 30 fF: 0 edges over 100 ps, the slowest 37 ps (TT) | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz 865/590/1,056, hold ps -82.6/-119.6/-88.5 | finished netlist = RTL, proved for all inputs and states (6,424 registers, 27,085 and 18,744 functions) | voltage drop 14.1 mV at 51.7 mW | rule check: router 9,576, power grid 0, inside cells of the kit 25,591",
+      "metrics": {
+        "TT": {
+          "setup_wns_ps": "-29.1",
+          "hold_wns_ps": "17.4",
+          "slew_violations": "22",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "-82.6"
+        },
+        "SS": {
+          "setup_wns_ps": "-502.6",
+          "hold_wns_ps": "11.4",
+          "slew_violations": "251",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "-119.6"
+        },
+        "FF": {
+          "setup_wns_ps": "95.8",
+          "hold_wns_ps": "-3.3",
+          "slew_violations": "15",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "-88.5"
+        }
+      },
+      "routing_violations": 0,
+      "checks": {
+        "connectivity": "통과",
+        "lec": "통과",
+        "rtl": "통과",
+        "wires": 9576,
+        "ir_drop_mV": 14.12
+      }
+    },
+    {
+      "block": "npu_flash_end",
+      "run": "npu_flash_end_asap7_1000_cg_routed_children",
+      "trial": true,
+      "checkpoint": "대기",
+      "steps": []
+    },
+    {
+      "block": "npu_hbm_end",
+      "run": "npu_hbm_end_asap7_1000_cg_stagger",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:quick 12-27_23:48:53",
+        "quick:done 12-27_23:56:23"
+      ]
+    },
+    {
+      "block": "weight_stage_ctl",
+      "run": "weight_stage_ctl_asap7_900_cg_hard",
+      "trial": false,
+      "checkpoint": "GDS",
+      "steps": [
+        "run:quick 12-27_23:15:06",
+        "quick:done 12-28_00:01:07",
+        "run:finish 12-28_00:42:19",
+        "run:pins 12-28_12:13:38",
+        "run:abstract 12-28_12:13:41",
+        "run:signoff 12-28_12:14:28",
+        "run:gates 12-28_12:24:30",
+        "run:picture 12-28_12:25:19",
+        "done 12-28_12:26:16"
+      ],
+      "judge": "weight_stage_ctl | weight_stage_ctl_asap7_900_cg_hard | NOT ACCEPTED: 49 slews over the limit at TT, worst -45 % | waits for: voltage drop, rule check, read, look at the picture | remarks: misses its own, stricter budgets at the pins by 23.1 ps at TT, with 200 ps for the neighbour 15.9 ps are left: the level above decides | 194.4 x 99.36 um, 83,693 cells, 0 macros | MHz with pins TT/SS/FF 972/695/1,010 | hold ps 37.4/60.9/15.8 | routing 0 | outputs with 30 fF: 0 edges over 100 ps, the slowest 93 ps (TT) | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz 937/658/1,200, hold ps 6.5/24.8/-12.1 | finished netlist = RTL, proved for all inputs and states (14,297 registers, 57,338 and 34,678 functions)",
+      "metrics": {
+        "TT": {
+          "setup_wns_ps": "-23.1",
+          "hold_wns_ps": "37.4",
+          "slew_violations": "49",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "6.5"
+        },
+        "SS": {
+          "setup_wns_ps": "-409.9",
+          "hold_wns_ps": "60.9",
+          "slew_violations": "1252",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "24.8"
+        },
+        "FF": {
+          "setup_wns_ps": "8.1",
+          "hold_wns_ps": "15.8",
+          "slew_violations": "35",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "-12.1"
+        }
+      },
+      "routing_violations": 0,
+      "checks": {
+        "connectivity": "통과",
+        "lec": "통과",
+        "rtl": "통과"
+      }
+    },
+    {
+      "block": "npu_mid_core",
+      "run": "npu_mid_core_asap7_1000_cg_routed_children",
+      "trial": true,
+      "checkpoint": "전역 배치",
+      "steps": [
+        "run:quick 12-28_12:29:01"
+      ]
+    },
+    {
+      "block": "npu_edge_a",
+      "run": "npu_edge_a_asap7_1000_cg_corner",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:quick 12-28_00:55:51",
+        "quick:done 12-28_01:21:44",
+        "run:finish 12-28_12:18:50"
+      ]
+    },
+    {
+      "block": "npu_edge_b",
+      "run": "npu_edge_b_asap7_1000_cg",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:synth 12-27_23:39:47",
+        "done 12-27_23:39:59",
+        "run:quick 12-28_00:01:08",
+        "quick:done 12-28_00:20:48"
+      ]
+    },
+    {
+      "block": "npu_act_seg",
+      "run": "npu_act_seg_asap7_1000_cg",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:synth 12-27_23:38:05",
+        "done 12-27_23:38:14",
+        "run:quick 12-28_01:16:40",
+        "quick:done 12-28_01:42:17"
+      ]
+    },
+    {
+      "block": "npu_spine",
+      "run": "npu_spine_asap7_1000_cg_probe",
+      "trial": true,
+      "checkpoint": "GDS",
+      "steps": [
+        "done 12-27_23:22:07",
+        "run:quick 12-27_23:31:23",
+        "quick:done 12-27_23:34:23",
+        "run:finish 12-28_12:27:12",
+        "run:abstract 12-28_12:32:04",
+        "run:signoff 12-28_12:32:22",
+        "run:gates 12-28_12:33:22",
+        "run:picture 12-28_12:33:23",
+        "done 12-28_12:33:57"
+      ],
+      "judge": "npu_spine | npu_spine_asap7_1000_cg_probe | good so far | waits for: connectivity, proof netlist of the synthesis = RTL, proof finished netlist = netlist of the synthesis, voltage drop, sides of the pins, rule check, look at the picture | 5.184 x 6594.86 um, 49,235 cells, 0 macros | MHz with pins TT/SS/FF 11,158/7,013/15,649 | hold ps 53.4/77.8/35.7 | routing 0 | outputs with 30 fF: 0 edges over 100 ps, the slowest 68 ps (TT) | stricter (clock 25/10 ps uncertain, 5 % spread, 5 fF at outputs) MHz 8,457/5,776/10,942, hold ps 40.1/63.0/23.4 | synthesis and simulation agree on 7 registers and all outputs over 1,945,216 clocks in 1 test (DEFINES=NETLISTS MODEL=m4 tb/engine/run.py speed), 15 of 15 register bits seen at 0 and at 1 | no differences over 1,000,000 clocks with random values at all inputs, together 15 bits seen",
+      "metrics": {
+        "TT": {
+          "setup_wns_ps": "910.4",
+          "hold_wns_ps": "53.4",
+          "slew_violations": "0",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "-13.4"
+        },
+        "SS": {
+          "setup_wns_ps": "857.4",
+          "hold_wns_ps": "62.9",
+          "slew_violations": "0",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "-116.5"
+        },
+        "FF": {
+          "setup_wns_ps": "936.1",
+          "hold_wns_ps": "35.7",
+          "slew_violations": "0",
+          "cap_violations": "0",
+          "strict_hold_wns_ps": "23.4"
+        }
+      },
+      "routing_violations": 0,
+      "checks": {}
+    },
+    {
+      "block": "npu_strip",
+      "run": "npu_strip_asap7_1000_cg_probe",
+      "trial": true,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:synth 12-27_23:22:08",
+        "done 12-27_23:25:41",
+        "run:quick 12-27_23:39:48",
+        "quick:done 12-27_23:44:34"
+      ]
+    },
+    {
+      "block": "npu_channel",
+      "run": "npu_channel_asap7_1000_cg_probe",
+      "trial": true,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:synth 12-27_23:25:42",
+        "done 12-27_23:27:47",
+        "run:quick 12-27_23:34:24",
+        "quick:done 12-27_23:39:47"
+      ]
+    },
+    {
+      "block": "mac_tile_fp4_core",
+      "run": "mac_tile_fp4_core_asap7_1000_ROWS32XA_W12",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:synth 12-27_03:20:24",
+        "done 12-27_03:33:24",
+        "run:quick 12-28_00:27:35",
+        "quick:done 12-28_01:06:28"
+      ]
+    },
+    {
+      "block": "hbm_ctrl_ram",
+      "run": "hbm_ctrl_ram_asap7_1000_cg",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:finish 12-27_06:09:11",
+        "run:finish 12-27_12:38:33",
+        "interrupted:finish 12-27_23:05:47",
+        "run:finish 12-27_23:11:19",
+        "run:finish 12-28_12:30:59"
+      ]
+    },
+    {
+      "block": "attn_group",
+      "run": "attn_group_asap7_1000_cg",
+      "trial": false,
+      "checkpoint": "클럭 트리",
+      "steps": [
+        "run:quick 12-27_05:36:07",
+        "run:quick 12-27_10:18:27",
+        "quick:done 12-27_10:18:28",
+        "run:finish 12-28_00:00:13",
+        "run:finish 12-28_12:22:50"
+      ]
+    },
+    {
+      "block": "attn_tile",
+      "run": "attn_tile_asap7_1000_BANK_LG6_cg_probe",
+      "trial": true,
+      "checkpoint": "GDS",
+      "steps": [
+        "run:synth 12-27_05:39:39",
+        "done 12-27_05:43:11",
+        "run:quick 12-27_23:13:38",
+        "quick:done 12-27_23:15:09",
+        "run:finish 12-27_23:20:30",
+        "run:abstract 12-27_23:22:52",
+        "run:picture 12-27_23:23:02",
+        "done 12-27_23:24:12"
+      ]
+    }
+  ]
+}

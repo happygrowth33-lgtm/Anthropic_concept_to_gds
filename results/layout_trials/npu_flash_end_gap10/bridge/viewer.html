@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NPU Flash End · 링크와 읽기 레인 사이</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142839;font:15px/1.55 system-ui,sans-serif;word-break:keep-all}main{margin:26px auto;padding:0 18px;max-width:1180px}h1{font-size:clamp(22px,3.1vw,35px);letter-spacing:-1px;line-height:1.24;margin:8px 0 12px}small{letter-spacing:1.5px;color:#177271;font-weight:700}p{margin:10px 0}.rail,aside,.stats,form,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.stats{margin:18px 0;gap:0;background:white;border:1px solid #d9e3e7;border-radius:12px}.stats span{padding:12px 19px;flex:1;min-width:136px;font-size:13px;color:#52647a}.stats b{display:block;font-size:22px;color:#132b3a;font-variant-numeric:tabular-nums}section{background:#102435;color:#dfeaf3;padding:15px;border-radius:14px}select,input,button{font:inherit;padding:6px 10px;border:1px solid #93a9b8;border-radius:6px;background:#fff;color:#213a4c;min-width:0;max-width:100%}button{cursor:pointer}form input{width:160px}button:hover{background:#c6e9ee}button:focus-visible{outline:3px solid #ffb450}nav{justify-content:space-between}.rail{margin:10px 0;font-size:13px;color:#adbdc9}label{cursor:pointer}input[type=range]{width:100%;padding:0;accent-color:#44cdc6}#view{width:100%;height:clamp(340px,45vw,570px);background:#081726;border-radius:8px;display:block;touch-action:pan-y}#read{margin:10px 0;color:#ffdf7e;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}aside{margin:11px 0;font-size:13px;justify-content:space-between}#note{color:#546878;font-size:14px}#zoom{font-size:13px}.help{font-size:13px;color:#9bb4c8}strong{font-weight:700}code{overflow-wrap:anywhere}form{gap:6px}@media(max-width:500px){main{padding:0 10px;margin:16px auto}.stats span{padding:10px;min-width:50%}section{padding:11px}nav{gap:10px}button{padding:6px 9px}form input{width:136px}}
+</style>
+<main><small>ASAP7　 /　 NPU_FLASH_END　 /　 부분 배선</small><h1>링크와 읽기 레인 사이의 배선</h1>
+<p>링크와 4개 읽기 레인을 직접 잇는 구간입니다. 셀과 핀을 그대로 두고 9.984µm 간격에 신호선을 배치했습니다.</p>
+<div class="stats"><span>연결한 신호망<b>3,007개</b></span><span>신호 비아<b>7,708개</b></span><span>단선 · 단락<b>0건 · 0건</b></span><span>구간 DRC 위반<b>0건</b></span></div>
+<section>
+<nav><form id="search"><input id="name" aria-label="신호 이름" value="r_data[0]" autocomplete="off"><button>찾기</button></form>
+<div><button id="prev" aria-label="이전 신호">‹</button> <button id="next" aria-label="다음 신호">›</button> <button id="tight">확대</button> <button id="wide">축소</button></div>
+<select id="example" aria-label="배선 예시"><option value="">경로별 예시</option><option value="straight">직선</option><option value="single">가로 이동 1회</option><option value="adjacent">인접 트랙</option><option value="rail">전원선 우회</option><option value="shared">공유 열 우회</option></select></nav>
+<div id="read" role="status"></div>
+<canvas id="view" aria-label="실제 신호 위치와 전원선 확대도"></canvas>
+<div class="rail"><label style="color:#57ded0"><input type="checkbox" id="m5" checked> M5</label>
+<label style="color:#ff9d77"><input type="checkbox" id="m6" checked> M6</label><label style="color:#c8a2ff"><input type="checkbox" id="m7" checked> M7</label>
+<label><input type="checkbox" id="pwr" checked> 전원선</label><span style="color:#ffe580">선택 신호</span><span id="zoom"></span></div>
+<input id="range" aria-label="가로 위치" type="range" min="0" max="3006" value="0">
+<span class="help">슬라이더를 움직이면 왼쪽부터 순서대로 신호를 볼 수 있습니다. 그림에서 신호를 눌러 선택할 수도 있습니다.</span></section>
+<aside><strong>직선 723개　·　가로 이동 1회 714개　·　우회 1,570개</strong><span>신호선 중심선 길이 합계 30.892mm</span></aside>
+<p id="note">저장 뒤 다시 읽은 DEF의 경로를 표시합니다. 선택한 신호와 비아는 찾기 쉽도록 강조했습니다. 검사 범위는 M5~M7 신호, V5·V6 비아, 인접 전원선 및 핀 6,336개입니다. 22개 구간에서 ASAP7 규칙 266개를 적용했습니다. 하위 블록 내부와 나머지 신호, 전체 타이밍은 이 검사에서 제외했습니다.</p>
+</main>
+<script>
+const [nets,rails]=/*LAYOUT*/;
+const by=id=>document.getElementById(id),cv=by('view'),ctx=cv.getContext('2d');
+const colors={M5:'#49bdbb',M6:'#ff916c',M7:'#be99fb'},styles={straight:'직선',single:'가로 이동 1회',adjacent:'인접 트랙 우회',rail:'전원선 우회',shared:'공유 열 우회'};
+let idx=0,mag=1,ox=0,scale=1;
+function paint(){
+ const w=cv.clientWidth,h=cv.clientHeight,r=Math.min(devicePixelRatio||1,3);
+ cv.width=w*r;cv.height=h*r;ctx.setTransform(r,0,0,r,0,0);
+ let [id,x,u,c,lo,hi,g]=nets[idx];scale=(h-80)/10600*mag; ox=w/2-(Math.min(x,u,c||x)+Math.max(x,u,c||x))/2*scale;
+ const xx=q=>ox+q*scale,yy=q=>h/2-(q-1104000)*scale,shown=ly=>by(ly.toLowerCase()).checked;
+ const len=10068+(c?Math.abs(c-x)+Math.abs(c-u):Math.abs(x-u));
+ by('read').textContent=id+'　·　'+styles[g]+'　·　'+(len/1000).toFixed(3)+' µm　·　비아 '+(hi?4:lo?2:0)+'개';
+ by('zoom').textContent='가로 '+(w/scale/1000).toFixed(2)+' µm';
+ ctx.save();ctx.beginPath();ctx.rect(0,26,w,h-52);ctx.clip();
+ ctx.fillStyle='#193349';for(let q=1099000;q<1109300;q+=1000)ctx.fillRect(0,yy(q),w,1);
+ if(by('pwr').checked)for(let [s,ly,a,b,d,e] of rails)if(shown(ly)){ctx.fillStyle=s==='VDD'?'#755361':'#455d75';ctx.fillRect(xx(a),yy(e),Math.max(1,(d-a)*scale),(e-b)*scale)}
+ function draw(i,sel){
+  const [,a,b,t,j,k]=nets[i];
+  if(xx(Math.max(a,b,t))<0||xx(Math.min(a,b,t||a))>w)return;
+  const segment=(ly,x,y,u,v)=>{if(!shown(ly))return;ctx.strokeStyle=sel?'#ffe476':colors[ly];ctx.lineWidth=sel?Math.max(2.1,scale*40):Math.max(.62,scale*(ly==='M5'?24:32));ctx.beginPath();ctx.moveTo(xx(x),yy(y));ctx.lineTo(xx(u),yy(v));ctx.stroke()};
+  if(!j){segment('M5',a,1098966,b,1109034);return}
+  segment('M5',a,1098966,a,j);segment('M6',a,j,t||b,j);
+  if(k){segment(t%64===16?'M7':'M5',t,j,t,k);segment('M6',t,k,b,k)}
+  segment('M5',b,k||j,b,1109034);
+  if(sel&&shown('M6')){ctx.fillStyle='#fff';for(let [p,q] of [[a,j],[b,k||j],...(k?[[t,j],[t,k]]:[])])ctx.fillRect(xx(p)-2,yy(q)-2,4,4)}
+ }
+ for(let t=0;t<nets.length;t++)if(idx!==t)draw(t,false);
+ draw(idx,true);ctx.restore();
+ ctx.fillStyle='#d3e0ea';ctx.font='12px system-ui';ctx.fillText('상단  npu_link_host',10,17);
+ ctx.fillText('하단  npu_rd_lane',10,h-8);
+ const bar=mag>2?200:1000;
+ ctx.fillStyle='#f3fcff';ctx.fillRect(w-14-bar*scale,h-15,bar*scale,2);ctx.textAlign='right';ctx.fillText(bar/1000+'µm',w-19-bar*scale,h-9)
+}
+function select(i){idx=(Number(i)+nets.length)%nets.length;by('range').value=idx;by('name').value=nets[idx][0];paint()}
+by('range').oninput=e=>select(e.target.value);by('prev').onclick=()=>select(idx-1);by('next').onclick=()=>select(idx+1);
+by('tight').onclick=()=>{mag=Math.min(8,mag*1.6);paint()};by('wide').onclick=()=>{mag=Math.max(.45,mag/1.6);paint()};
+by('example').onchange=e=>{let i=nets.findIndex(n=>n[6]===e.target.value);if(i>=0)select(i)};
+by('search').onsubmit=e=>{e.preventDefault();let q=by('name').value.trim(),i=nets.findIndex(n=>n[0]===q);if(i>=0)select(i);else by('read').textContent='직접 연결한 신호 3,007개에서 찾지 못했습니다.'};
+for(const id of ['m5','m6','m7','pwr'])by(id).onchange=paint;
+cv.onclick=e=>{let x=(e.offsetX-ox)/scale,y=1104000+(cv.clientHeight/2-e.offsetY)/scale,best=Infinity,chosen=idx;
+ nets.forEach((n,i)=>{let [,a,b,c,lo,hi]=n,t=!lo||y<=lo?a:hi&&y<hi?c:b;if(Math.abs(t-x)<best){best=Math.abs(t-x);chosen=i}});select(chosen)};
+window.onresize=paint;select(nets.findIndex(n=>n[6]==='rail'));
+</script></html>

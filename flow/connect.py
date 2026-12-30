@@ -45,6 +45,7 @@ def read_netlist(path):
     bodies = re.findall(r"\bmodule\s+(\\\S+|\w+)\s*\(.*?\)\s*;(.*?)\bendmodule", t, flags=re.S)
     assert bodies, f"{path}: no module"
     top, body = max(bodies, key=lambda b: len(b[1]))
+    del bodies, t
     ports, alias, inst = [], {}, {}
     name = r"(?:\\\S+\s|[A-Za-z_][\w$]*)"
     for d, rng, names in re.findall(r"\b(input|output|inout)\s+(?:wire\s+)?(\[\s*\d+\s*:\s*\d+\s*\])?\s*([^;]+);", body):
@@ -53,11 +54,12 @@ def read_netlist(path):
             if rng: a, b = sorted(map(int, re.findall(r"\d+", rng))); ports += [f"{n}[{i}]" for i in range(a, b + 1)]
             else: ports.append(n)
     for a, b in re.findall(rf"\bassign\s+({name}\s*(?:\[\d+\])?)\s*=\s*({name}\s*(?:\[\d+\])?)\s*;", body): alias[plain(a).replace(" ", "")] = plain(b).replace(" ", "")
-    for kind, n, pins in re.findall(rf"\b([A-Za-z_]\w*)\s+({name})\s*\(((?:\s*\.(?:\\\S+\s|\w+)\s*\([^()]*\)\s*,?)*)\)\s*;", body):
+    for match in re.finditer(rf"\b([A-Za-z_]\w*)\s+({name})\s*\(((?:\s*\.(?:\\\S+\s|\w+)\s*\([^()]*\)\s*,?)*)\)\s*;", body):
+        kind, n, pins = match.groups()
         if kind in ("module", "input", "output", "wire", "assign"): continue
         c = {}
         for p, net in re.findall(r"\.(\\\S+\s|\w+)\s*\(([^()]*)\)", pins):
-            p, net = plain(p), net.strip()
+            p, net = sys.intern(plain(p)), net.strip()
             if net.startswith("{"):                                  # a bus of a macro: first element is the highest bit
                 bits = [w for w in re.findall(rf"\d+'b[01xz]+|{name}\s*(?:\[\d+(?::\d+)?\])?", net[1:-1])]; flat = []
                 for w in bits:
@@ -70,11 +72,14 @@ def read_netlist(path):
                 net = net.replace(" ", "") if not net.startswith("\\") else re.sub(r"\s+", "", net[1:]); m = re.fullmatch(r"(.*)\[(\d+):(\d+)\]", net)
                 if m: c.update({f"{p}[{i - int(m[3])}]": f"{m[1]}[{i}]" for i in range(int(m[3]), int(m[2]) + 1)})
                 else: c[p] = plain(net)
-        inst[plain(n)] = (kind, c)
+        inst[plain(n)] = (sys.intern(kind), c)
     def real(n):
         while n in alias: n = alias[n]
         return n
-    return plain(top), [(p, real(p)) for p in ports], {n: (k, {p: real(w) for p, w in c.items()}) for n, (k, c) in inst.items()}
+    for _, pins in inst.values():
+        for p, w in pins.items():
+            pins[p] = real(w)
+    return plain(top), [(p, real(p)) for p in ports], inst
 
 
 def read_lef(paths):
@@ -99,7 +104,10 @@ def extract(gds, lefs):
     every instance, pins without metal, and numbers for the report."""
     mdrc.open_gds(gds); box_pins = read_lef([*lefs, *os.environ.get("LEFS", "").split()]); own = box_pins.pop(E.gds_top().decode(), None)
     names = [E.name_text(i).decode() for i in range(E.name_count())]; cells = [E.gds_cell_name(i).decode() for i in range(E.gds_cells())]
-    n = E.instances(None); buf = array(6 * n); E.instances(buf); refs = [tuple(buf[6 * i:6 * i + 6]) for i in range(n)]
+    # Read the six integers per reference directly from the native array.
+    # A large top has hundreds of thousands of via references as well as cells.
+    n = E.instances(None); buf = array(6 * n); E.instances(buf)
+    refs = ((ctypes.c_int32 * 6) * n).from_buffer(buf)
 
     def place(r, b):
         q = []
@@ -122,6 +130,18 @@ def extract(gds, lefs):
     inside = [f"{plain(names[refs[o[6 * i]][1]])}: M{o[6 * i + 1] + 1} at {o[6 * i + 2] * u:.3f},{o[6 * i + 3] * u:.3f}" for i in range(m)]
 
     at, kind_of, without = {}, {}, []
+    # Many labels, especially those on power rails, refer to the same piece.
+    # Only share immutable singleton sets. A pin touching multiple pieces
+    # must retain all of them for open detection.
+    single = {}
+    def add_label(who, piece):
+        old = at.get(who)
+        if old is None:
+            if piece not in single: single[piece] = frozenset((piece,))
+            at[who] = single[piece]
+        elif piece not in old:
+            at[who] = old | {piece}
+
     for r in refs:
         if r[1] >= 0: kind_of[plain(names[r[1]])] = cells[r[0]]
     for c, cell in enumerate(cells):
@@ -135,15 +155,16 @@ def extract(gds, lefs):
         for i in range(m):
             who = (plain(names[refs[o[3 * i]][1]]), lab[o[3 * i + 1]][0])
             if o[3 * i + 2] < 0: without.append(".".join(who))
-            else: at.setdefault(who, set()).add(o[3 * i + 2])
-    for who, p, k, x, y in points: at.setdefault((who, p), set()).add(E.net_at(k, x, y))
+            else: add_label(who, o[3 * i + 2])
+    for who, p, k, x, y in points: add_label((who, p), E.net_at(k, x, y))
     info, bare = array(4), set()
     for i in range(E.label_count(-1)):
         s = plain(E.label(-1, i, info).decode())
         if info[0] in METALS:
             v = E.net_at(METALS.index(info[0]), info[2], info[3])
-            if v >= 0: at.setdefault(("", s), set()).add(v)
+            if v >= 0: add_label(("", s), v)
             else: bare.add(s)
+    single.clear()
     # the shapes of one pin of a macro are joined inside it; shapes of its supplies that this level does not reach are only counted
     on, up, numbers = collections.Counter(p for v in at.values() for p in v), {}, dict(instances=len(kind_of), polygons=pieces, vias_without_metal=sum(bad))
     def root(p):
@@ -151,9 +172,14 @@ def extract(gds, lefs):
         return p
     wide = {(who, p) for who, p, *_ in points}; numbers["supply_shapes_of_macros"] = sum(len(at[w]) for w in wide if w[1] in SUPPLY)
     numbers["of_them_without_a_wire"] = sum(on[q] == 1 for w in wide if w[1] in SUPPLY for q in at[w])
+    del on
     for w in wide:
         v = {root(p) for p in at[w]}; keep = min(v); up.update({p: keep for p in v if p != keep})
-    if up: at = {w: {root(p) for p in v} for w, v in at.items()}
+    if up:
+        # No key changes. Keep a single copy of the pin-to-piece table.
+        for w, v in at.items():
+            if any(p in up for p in v):
+                at[w] = {root(p) for p in v}
     numbers["up"], numbers["bare"] = up, bare
 
     # the promises of the LEF files against the drawn metal: macros as they lie in this file, and the block itself
@@ -175,7 +201,26 @@ def extract(gds, lefs):
     return at, kind_of, without, names, numbers, inside
 
 
-def compare(found, netlist):
+def read_wires():
+    """Named wire, metal piece and rectangle. Preserve the per-layer order."""
+    for k, layer in enumerate(METALS):
+        m = E.wire_nets(k, layer, None)
+        o = array(6 * m)
+        copied = E.wire_nets(k, layer, o)
+        assert copied == m
+        yield m, o
+
+
+def detach_wires():
+    """Finish all native net lookups before building the Verilog pin maps."""
+    wires = list(read_wires())
+    E.net_release.restype = None
+    E.net_release.argtypes = []
+    E.net_release()
+    return wires
+
+
+def compare(found, netlist, wire_data=None):
     """The report: what the netlist wants against what the shapes give."""
     at, kind_of, without, names, numbers, inside = found; top, ports, inst = netlist; faults = collections.defaultdict(list)
     if without: faults["pins_without_metal"] = list(without)
@@ -198,25 +243,29 @@ def compare(found, netlist):
         if ("", s) in at: want["", s] = s
     for who in at:                                                                # an output that nobody uses must lie alone
         if who not in want: want[who] = "nothing, " + ".".join(who)
-    of_net, of_piece, used = collections.defaultdict(lambda: collections.defaultdict(list)), collections.defaultdict(lambda: collections.defaultdict(list)), set()
+    # Each distinct (net, piece) pair needs one example pin for diagnostics.
+    # Keep the first in the same order as the netlist, including on the rails.
+    of_net, of_piece = collections.defaultdict(dict), collections.defaultdict(dict)
     for who, net in want.items():
         v = at.get(who)
         if not v:
             faults["pins_without_metal" if who[0] else "ports_without_metal" if who[1] in numbers["bare"] else "ports_without_label"].append(f"{'.'.join(who)} (net {net})"); continue
-        for q in v: of_net[net][q].append(".".join(who)); of_piece[q][net].append(".".join(who)); used.add(q)
+        for q in v:
+            if q not in of_net[net]:
+                of_net[net][q] = of_piece[q][net] = who
     for net, v in of_net.items():
-        if len(v) > 1 and net not in ("1'b0", "1'b1"): faults["opens"].append(f"{net}: {len(v)} pieces, e.g. " + " | ".join(p[0] for p in list(v.values())[:3]))
+        if len(v) > 1 and net not in ("1'b0", "1'b1"): faults["opens"].append(f"{net}: {len(v)} pieces, e.g. " + " | ".join(".".join(p) for p in list(v.values())[:3]))
     for q, v in of_piece.items():
-        if len(v) > 1: faults["shorts"].append(f"{len(v)} nets on one piece: " + " | ".join(f"{net} ({p[0]})" for net, p in list(v.items())[:4]))
+        if len(v) > 1: faults["shorts"].append(f"{len(v)} nets on one piece: " + " | ".join(f"{net} ({'.'.join(p)})" for net, p in list(v.items())[:4]))
     constant = [f"{'.'.join(w)}" for w, net in want.items() if re.fullmatch(r"1'b[01x]", net)]
     # wires: the name the router gave them must be the net of the piece they lie on; a piece without any pin hangs in the air
     up = numbers["up"]; piece_net, loose, longest, wrong, wires = {q: next(iter(v)) for q, v in of_piece.items() if len(v) == 1}, {}, 0, 0, 0
-    for k, layer in enumerate(METALS):
-        m = E.wire_nets(k, layer, None); o = array(6 * m); E.wire_nets(k, layer, o); wires += m
+    for k, (m, o) in enumerate(read_wires() if wire_data is None else wire_data):
+        wires += m
         for i in range(m):
             q = o[6 * i + 1]; name = plain(names[o[6 * i]])
             while q in up: q = up[q]
-            if q not in used:
+            if q not in of_piece:
                 longest = max(longest, o[6 * i + 4] - o[6 * i + 2], o[6 * i + 5] - o[6 * i + 3]); loose.setdefault(q, f"{name} on M{k + 1} at {o[6 * i + 2] * mdrc.E.gds_dbu():.3f},{o[6 * i + 3] * mdrc.E.gds_dbu():.3f}")
             elif q in piece_net and name in of_net and piece_net[q] != name: wrong += 1
     out = dict(top=top, instances=numbers["instances"], of_them_in_netlist=len(inst), pins=len(at), nets=len(of_net), ports=len(ports), polygons=numbers["polygons"], wires=wires,
@@ -229,7 +278,11 @@ def compare(found, netlist):
 
 
 def main(gds, netlist, report, *lefs):
-    t0 = time.time(); out = compare(extract(gds, lefs), read_netlist(netlist)); out["seconds"], out["memory_mb"] = round(time.time() - t0), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    t0 = time.time()
+    found = extract(gds, lefs)
+    wires = detach_wires()
+    out = compare(found, read_netlist(netlist), wires)
+    out["seconds"], out["memory_mb"] = round(time.time() - t0), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
     json.dump(out, open(report, "w"), indent=1); print(json.dumps(out)[:1500]); return out["clean"]
 
 

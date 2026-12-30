@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLASH · 배선과 타이밍 비교</title>
+<style>
+*{box-sizing:border-box}html{color:#182f41;background:#eef4f5;font-family:system-ui,"Noto Sans KR",sans-serif;line-height:1.65;word-break:keep-all}body{margin:0 auto;max-width:1020px;padding:22px}
+header,section{padding:clamp(17px,4vw,38px);border-radius:20px;margin-bottom:19px;background:white;border:1px solid #dae5e7}
+header{background:#122e43;color:white;border:none}header p{color:#c4d6e6;max-width:780px}small,figcaption span{font-size:.87rem;font-weight:500;color:#587083}h1{font-size:clamp(26px,4vw,38px);margin:12px 0;line-height:1.24}
+h2{font-size:1.42rem;margin:4px 0 12px;line-height:1.4}h3{margin:16px 0 10px}p{margin:8px 0}.top{color:#80ebd1;font-weight:650;letter-spacing:.08em;font-size:.8rem}a{color:inherit}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:25px}.stats b{font-size:clamp(20px,3vw,31px);display:block;color:#8af1d5;line-height:1.3}.stats span{font-size:.87rem;color:#d8e5eb}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:17px}figure{margin:0}figcaption{display:flex;justify-content:space-between;padding:0 2px 5px;flex-wrap:wrap}svg{display:block;width:100%;background:#0e2335;border-radius:10px;overflow:hidden}
+.M1{fill:#48c5b5}.M2{fill:#7093ff;fill-opacity:.72;stroke:#a1b9ff;stroke-width:.6}.V1{fill:#d5e6f7;stroke-width:.6;stroke:#0e2335}.chosen{fill:#ffcc4b;stroke:#fff;stroke-width:1.3}.mr{fill:#ff606033;stroke:#ff6666;stroke-width:1.6;stroke-dasharray:3 1}
+.legend{line-height:2.15;background:#eff4f7;padding:10px 15px;border-radius:9px;font-size:.88rem;margin-top:18px}.legend span{white-space:nowrap;margin-right:18px}
+.legend span:before{content:"";display:inline-block;border-radius:2px;width:11px;height:11px;background:var(--c);margin-right:5px}
+input{margin:0 3px 0 0;accent-color:#234e69}label{margin-right:15px;white-space:nowrap;font-size:14px;cursor:pointer}
+section:has(#m1:not(:checked)) .M1,section:has(#m2:not(:checked)) .M2,section:has(#v1:not(:checked)) .V1,section:has(#mr:not(:checked)) .mr{display:none}
+.tbl{overflow:auto;margin:20px 0}table{border-collapse:collapse;text-align:right;white-space:nowrap;width:100%;font-variant-numeric:tabular-nums;font-size:.91rem}th,td{padding:9px 10px;border-bottom:1px solid #dedede}th:first-child{text-align:left}thead{background:#edf4f5}.bad{color:#ab332f}.good{color:#136251}summary{cursor:pointer;font-weight:700}.note{border-left:4px solid #edb348;background:#fff8ec;padding:14px;margin-top:18px}article{border-top:1px solid #dce6ea;margin-top:22px}
+@media(max-width:570px){body{padding:9px}.stats{gap:9px}.stats span{font-size:12px}.pair{gap:8px}figcaption span{font-size:12px}h3 small{display:block}section{padding:14px}.legend span{margin-right:9px}}
+@media print{html{background:white}body{padding:0}article,table{break-inside:avoid}*{print-color-adjust:exact}header{border-radius:0}}
+</style>
+<header><div class="top">NPU_FLASH_END &nbsp; / &nbsp; ASAP7 &nbsp; / &nbsp; 1 GHz</div>
+<h1>FLASH 배선과 타이밍 비교</h1>
+<p>상하단 배선을 정리한 C3-U3에서 버퍼 4개를 키운 뒤, 다른 신호망 두 곳의 비아를 옮겼습니다. 두 변경은 각각 따로 검증했습니다.</p>
+<div class="stats"><div><b>+12.64 ps</b><span>버퍼 변경 후 SS 셋업 개선</span></div><div><b>2 → 0</b><span>비아 주변 배선 위반</span></div><div><b>21건</b><span>같은 구역의 셀 관련 표식</span></div></div></header>
+<section><h2>비아를 출력 핀 중앙으로 9 nm 이동</h2>
+<p>OR3 출력 핀의 M1 금속과 비아 아래 금속이 만드는 틈은 20 nm였습니다. M1.S.2 규칙의 최소 간격은 25 nm입니다. 비아와 M2 배선 끝을 왼쪽으로 옮겨 돌출부를 없앴습니다.</p>
+<div class="legend"><span style="--c:#48c5b5">M1</span><span style="--c:#7093ff">M2</span><span style="--c:#c0d2e4">주변 비아</span><span style="--c:#ffcc4b">대상 비아</span><span style="--c:#ff6666">위반 영역</span><br>
+<label><input type="checkbox" checked id="m1">M1</label><label><input type="checkbox" checked id="m2">M2</label><label><input type="checkbox" checked id="v1">비아</label><label><input type="checkbox" checked id="mr">위반 영역</label></div>
+{{SITES}}
+<p><small>실제 GDS를 같은 배율로 그렸습니다. 한 화면의 폭은 244 nm이고, 빨간 점선은 표식 외곽을 2 nm씩 넓힌 사각형입니다.</small></p>
+<p class="note">비아 이동 후 세 구역에 2 µm 여유를 두고 규칙 265개를 검사했습니다. 배선 표식 2건이 사라졌고 새 표식은 없었습니다. 기존 셀 관련 표식 21건은 남았습니다. 전체 연결, 재추출 타이밍, 래치업을 포함한 전체 설계 규칙과 전압 강하 검사는 남아 있습니다.</p></section>
+<section><h2>버퍼 4개를 키운 단계의 타이밍</h2>
+<p>C3-U3의 BUFx2 네 개를 BUFx4로 바꾼 E4와 비교했습니다. 아래 수치는 비아를 옮기기 전에 추출한 결과입니다. 양수는 여유, 음수는 부족한 시간을 뜻합니다. 단위는 ps입니다.</p>
+<div class="tbl"><table><thead><tr><th>코너</th><th>기존 내부 셋업</th><th>E4 내부 셋업</th><th>내부 홀드</th><th>입력 셋업</th><th>입력 홀드</th><th>내부 셋업 위반</th><th>전이 위반</th></tr></thead><tbody>{{ROWS}}</tbody></table></div>
+<p>SS에서 출발점이 같은 위반 경로 45개의 셋업이 개선됐습니다. 두 종점은 가장 느린 출발점이 바뀌었습니다. 위반 종점 443개는 모두 남아 있습니다. TT와 FF의 내부 최저 여유와 세 코너의 매크로 간 측정 18,192건은 그대로였습니다.</p>
+<details open><summary>가장 느린 SS 경로에서 걸린 시간</summary><div class="tbl"><table><thead><tr><th>핀</th><th>셀</th><th>기존 지연</th><th>E4 지연</th><th>절감</th><th>누적 절감</th></tr></thead><tbody>{{PATH}}</tbody></table></div>
+<p>출발 매크로 u_link에서 이미 약 1,018 ps가 걸립니다. 첫 버퍼의 출력 전이 시간이 87.19 ps에서 55.32 ps로 짧아져 뒤쪽 OR5의 지연이 4.29 ps 줄었습니다. 이 경로에는 교체한 네 버퍼 중 세 개가 있습니다.</p></details>
+<p class="note">E4의 전체 배치와 GDS 연결 검사는 통과했습니다. 인접 디커플링 셀의 총 폭을 432 nm 줄였으므로 전원 영향은 따로 검증해야 합니다. SS의 내부 셋업과 TT의 입력 셋업이 부족하고 FF의 내부 홀드 여유가 0.13 ps에 그쳐 최종 승인에 포함하지 않았습니다.</p></section>
+</html>

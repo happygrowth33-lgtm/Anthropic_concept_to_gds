@@ -29,6 +29,9 @@ TOOLS = os.environ.get("LEC_TOOLS", "/OpenROAD-flow-scripts/tools/install/yosys/
 CELL = re.compile(r"^\s*(\w+)\s+(\\\S+|\w+)\s*\(\s*(\..*?)\)\s*;", re.S | re.M); PIN = re.compile(r"\.(\w+)\s*\(\s*([^()]*?)\s*\)")
 SEQ = re.compile(r"^(DFF|DLL|DHL|DLH|ICG|SDF)"); BOX = "read_liberty -lib -ignore_miss_func -overwrite "
 COPY = re.compile(r"splitgate_(.+)_\d+|clone_\d+_(.+)|(.+)_s\d+")                    # how split_gates.tcl and the layout tool name a copy of a gate
+# OpenROAD may put the split gate in its source hierarchy and repeat the
+# full name inside it. Only accept the same enclosing path on both sides.
+SCOPED_COPY = re.compile(r"(?P<scope>.+\.)splitgate_(?P<source>(?P=scope)[^.]+)_\d+")
 TWINS = {"NAND2": "NOR2", "NOR2": "NAND2", "AND2": "OR2", "OR2": "AND2", "XOR2": "XNOR2", "XNOR2": "XOR2", "NAND3": "NOR3", "NOR3": "NAND3", "AND3": "OR3", "OR3": "AND3", "AOI21": "OAI21", "OAI21": "AOI21", "AO21": "OA21", "OA21": "AO21", "AOI22": "OAI22", "OAI22": "AOI22", "AO22": "OA22", "OA22": "AO22"}
 TRUST = ["yosys (reading of the netlists, aigmap)", "abc", "the functions in the kit's Liberty files"]
 MANY = 20                                                               # so many functions that differ, or that stay open, are enough: the rest is not tried
@@ -117,7 +120,13 @@ def edit(blif, more=(), gone=(), inputs=(), outputs=()):
 
 def original(g, known):
     """The gate that g is a copy of, by its name; g itself when it is known."""
-    while not known(g) and (m := COPY.fullmatch(g)): g = m[1] or m[2] or m[3]      # a copy of a copy as well
+    while not known(g):
+        if m := COPY.fullmatch(g):
+            g = m[1] or m[2] or m[3]
+        elif m := SCOPED_COPY.fullmatch(g):
+            g = m["source"]
+        else:
+            break
     return g
 
 

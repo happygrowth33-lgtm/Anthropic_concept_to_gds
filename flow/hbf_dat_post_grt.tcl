@@ -8,9 +8,12 @@ proc again_say {what} { puts [format "again, $what: %d slews over the limit, set
 proc again_place {} {
   log_cmd global_route -start_incremental {*}$::allow_congestion
   detailed_placement_helper -quiet
-  log_cmd global_route -end_incremental {*}$::allow_congestion
+  # Give the marker writer a path for every incremental pass, as in ORFS global_route.tcl.
+  log_cmd global_route -end_incremental {*}$::allow_congestion \
+    -congestion_report_file $::env(REPORTS_DIR)/congestion_hbf_dat_[incr ::hbf_dat_pass].rpt
   log_cmd estimate_parasitics
 }
+set ::hbf_dat_pass 0
 again_say start
 for {set round 1} {$round <= 2} {incr round} {
   set bad 0

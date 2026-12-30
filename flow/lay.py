@@ -181,7 +181,8 @@ def check(a):
 
 def sims():
     """plan/sims.json: {block: {read: command of the tests for the design as the synthesis has read it, before the layout; test: command for the finished
-    netlist (alone it is used for both), src: repository (left out: where the run came from), faults, pair, mem, inside: where a bench that looks
+    netlist (alone it is used for both), src: repository (left out: where the run came from), faults, pair, mem, bench_reset: use the reset edge driven before the first clock in gate tests,
+    inside: where a bench that looks
     into the block finds it (dut.u_disp), known: tests that fail with
     the RTL alone too (a,b), fault_test: shorter command for the planted faults}}"""
     p = HOME / "plan/sims.json"; return json.loads(p.read_text()) if p.exists() else {}
@@ -242,7 +243,7 @@ def sim(a):
         if j["block"] == "ucie_adapter_wrap" and re.search(r"\bCNT_W\s+32\b", j["kv"].get("PARAMS", "")) and adapter.is_file():
             src = str(work / "bench")
             subprocess.run(["bash", str(adapter), src, "read" if read else "gates"], check=True)
-        args = f"{run} --src {src} --tree {tree} --json /work/{a.what}.json " + (f"--inside {t['inside']} " if t.get("inside") and (read or t.get("pair")) else "") + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
+        args = f"{run} --src {src} --tree {tree} --json /work/{a.what}.json " + (f"--inside {t['inside']} " if t.get("inside") and (read or t.get("pair")) else "") + (f"--read -- {t.get('read') or t['test']}" if read else f"--faults {t.get('faults', 3)}{' --pair' if t.get('pair') else ''}{' --bench-reset' if t.get('bench_reset') else ''}{' --known ' + t['known'] if t.get('known') else ''} -- {t['test']}{' --- ' + t['fault_test'] if t.get('fault_test') else ''}")
         put(JOBS / f"{name}.json", dict(run=name, of=run, block=j["block"], ps=j["ps"], kv=dict(SIM=args), steps=a.what, prio=a.prio, mem=a.mem or t.get("mem") or (1500 if read else 700 + (gl.stat().st_size >> 10)), src=str(FLOW.parent), added=time.time(), after=[] if read else [run]))
         print(name)
 

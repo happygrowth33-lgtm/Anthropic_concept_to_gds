@@ -424,7 +424,9 @@ def gate(netlist, top, boxes, libs, names, tmp, blif):
         en, way = [], set()
         while c in gates:
             if c in way: return "1'hx", "1'b1"                                         # a clock gate behind itself
-            way.add(c); used.add(c); c, e, s = gates[c]; en.append(e if s == "1'h0" or s == "1'b0" else f"({e} | {s})")
+            # The terminating whitespace of an escaped Verilog name was
+            # stripped on read. Put it back before the closing parenthesis.
+            way.add(c); used.add(c); c, e, s = gates[c]; en.append(e if s == "1'h0" or s == "1'b0" else f"({e} | {s} )")
         return c, " & ".join(en) or "1'b1"
     plain = lambda m: re.sub(r"\$_[A-Z]+_[PN01]+_$", "", m[2].lstrip("\\")).replace("/", "."); flops = [m for m in lec.CELL.finditer(text) if m[1].startswith("DFF")]; called = {}
     for m in sorted(flops, key=lambda m: names.get(plain(m)) != plain(m)):              # first those that have the very name of a cell of the RTL: a register that is always equal to another one may be read there as one with it, and have both names

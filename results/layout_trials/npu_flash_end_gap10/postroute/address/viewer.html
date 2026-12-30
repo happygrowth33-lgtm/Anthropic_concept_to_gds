@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>읽기 레인 주소 및 쓰기 유효 신호 배선 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#162d3c;font:15px/1.65 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+main{margin:auto;max-width:1020px;padding:24px 16px 40px}header,section,footer{background:white;border:1px solid #dbe1e4;border-radius:16px;padding:20px;margin-bottom:14px}header{color:#fafcfd;background:#132d3d;padding:26px 24px}
+header small{color:#9fe8d9;letter-spacing:.03em}h1,h2,h3,p{margin:0 0 .5em}h1{font-size:clamp(23px,4vw,36px);line-height:1.25;margin-top:10px}h2{font-size:19px}h3{font-size:17px}p{color:#415563}header p{color:#e0ecf1;margin:0}strong{color:#007065}header strong{color:#a2f2e4}button{border:1px solid #bccbd1;background:white;color:#213947;padding:8px 12px;border-radius:9px;font:inherit;cursor:pointer;font-weight:600}button[aria-pressed=true]{background:#173d51;color:white;border-color:#173d51}button:focus-visible{outline:3px solid #009688;outline-offset:3px}
+.controls,.spaced{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.spaced{justify-content:space-between}.controls{margin:.25em 0 10px}.metrics,.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.metrics{gap:8px;margin:12px 0}.metrics div{padding:13px 14px;background:#f2f7f7;border-radius:10px}.metrics b{display:block;font-size:clamp(17px,2.4vw,23px);letter-spacing:-.04em}.bad{color:#a63b12}.ok{color:#00675b}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:.55em .42em;border-bottom:1px solid #dce4e8}th{font-weight:500}thead th{font-weight:700;background:#f3f6f7}td:first-child,th:first-child{text-align:left}td{white-space:nowrap}.scroll{overflow:auto}small,.note,.term{font-size:13px;color:#566c7a}.term{font-family:ui-monospace,monospace;overflow-wrap:anywhere}svg{display:block;margin:4px auto;width:100%;max-height:410px}svg text{word-break:normal}.legend{display:flex;gap:18px;font-size:14px;margin-bottom:8px}.legend span:before{content:"";display:inline-block;width:16px;height:4px;background:currentColor;margin-right:6px;vertical-align:middle}.old-only .new,.new-only .old{display:none}footer{font-size:14px}#bounds{min-width:390px}.note{margin:8px 0 0}#maps section{margin-bottom:0}
+@media(max-width:625px){.maps{grid-template-columns:auto}.metrics{grid-template-columns:1fr}main{padding:10px}section,header,footer{padding:16px}body{font-size:14px}.controls button{font-size:14px;padding:7px 10px}table{font-size:13px}svg{max-height:340px}}
+</style>
+<main>
+<header><small>ASAP7 · 1 GHz · 미승인 시험본</small>
+<h1>읽기 레인의 쓰기 주소와 유효 신호</h1>
+<p>레인 내부 신호망 두 개를 수정해 같은 20.7 fF 부하에서 주소 출력 도착 시간을 1,389.817ps에서 1,260.792ps로 <strong>129.025ps 단축</strong>했습니다. 셀 위치와 논리 연결은 유지했습니다.</p>
+</header>
+<section>
+<div class="spaced"><h2>상위 블록에서 확인한 효과</h2>
+<div class="controls" id="corners" role="group" aria-label="측정 코너"><button data-id="TT" aria-pressed="true">TT</button><button data-id="FF" aria-pressed="false">FF</button><button data-id="SS" aria-pressed="false">SS</button></div></div>
+<p id="cornerLabel"></p>
+<p>배선까지 끝난 npu_flash_end에서 네 레인에 새 타이밍 모델을 적용했습니다. 상위 배선의 추출값과 클록은 동일합니다. 왼쪽은 기존 R2, 오른쪽은 수정안입니다.</p>
+<div id="metrics" class="metrics" aria-live="polite"></div>
+<div class="scroll"><table id="bounds"><thead><tr><th>레인</th><th>기존 범위 (ps)</th><th>수정 범위 (ps)</th><th>최선의 여유 (ps)</th></tr></thead><tbody id="lanes"></tbody></table></div>
+<p class="note">범위는 링크 클록을 레인 클록에 비해 얼마나 늦출 수 있는지 나타냅니다. 데이터 지연과 클록 전이를 고정하고, 각 레인과 링크 사이의 경로만 계산한 값입니다. 하한이 상한보다 큰 경우 부족분을 표시합니다. 다른 경로와 실제 클록 배선은 추가 검증이 필요합니다.</p>
+</section>
+<section>
+<h2>상위 클록 셀 19개 교체 시 예상치</h2>
+<p>레인 4개와 데이터를 받는 레지스터 쪽의 클록 셀을 같은 크기의 다른 셀로 바꿔 계산했습니다. 기존 상위 배선의 기생값을 재사용한 타이밍 시험입니다. 교체안은 GDS에 반영하지 않았습니다.</p>
+<div class="scroll"><table><thead><tr><th>코너</th><th>셋업 (ps)</th><th>홀드 (ps)</th><th>셋업 위반 단자</th><th>홀드 위반 단자</th></tr></thead><tbody id="screens"><!--clockrows--></tbody></table></div>
+<p class="note">TT 홀드 위반 46개 중 42개가 링크에서 3번 레인으로 돌아오는 경로입니다. FF에서는 1~3번 레인이 취약하고 SS에서는 어댑터에서 링크로 들어가는 경로의 홀드 여유가 가장 작습니다. 핀 접촉과 배선 규칙, 재추출 후 타이밍을 추가로 확인해야 합니다.</p>
+</section>
+<div class="spaced"><h2>첫 번째 시험 · 주소 출력 wr_o[128]</h2>
+<div class="controls" id="switch" role="group" aria-label="배선 보기"><button data-id="both" aria-pressed="true">겹쳐 보기</button><button data-id="old-only" aria-pressed="false">기존 R2</button><button data-id="new-only" aria-pressed="false">수정안</button></div></div>
+<div class="legend"><span style="color:#b45309">기존 R2</span><span style="color:#02776c">수정안</span><span style="color:#738998">SRAM 영역</span></div>
+<div id="maps" class="maps"><!--graphs--></div>
+<p class="note">실제 DEF 좌표의 중심선과 비아입니다. 좌표 단위는 µm입니다. 신호망별로 가로와 세로를 각각 확대했으며 선 굵기와 비아 크기는 표시용입니다. 회색은 SRAM이 배치된 영역입니다.</p>
+<!--valid--><footer style="margin-top:18px"><h2>첫 번째 시험의 검증 범위</h2><p>셀 142,467개의 배치를 확인했습니다. GDS에서 확인한 신호망 36,275개와 핀 방향 검사 1,509개가 통과했습니다. 독립 규칙 검사와 프로젝트 승인 기록은 별도로 관리합니다.</p><p><!--drc--></p><p>ram2p_4096x128 모델 4개는 SRAM 내부 도형이 비어 있습니다. 이 자료의 타이밍은 연구용 ASAP7 모델을 기준으로 합니다.</p></footer>
+</main>
+<script>
+const data=/*metrics*/
+function root(id){return document.getElementById(id)}
+function sign(v,p=1){return (v<0?'−':'+')+Math.abs(v).toFixed(p)}
+function color(v){return v<0?'bad':'ok'}
+function span(v){return '<span class="'+color(v)+'">'+sign(v)+'</span>'}
+function cell(r){
+ return r.overlap? r.lower_ps.toFixed(2)+' ~ '+r.upper_ps.toFixed(2) : '<span class="bad">'+(r.lower_ps-r.upper_ps).toFixed(2)+' 부족</span>'
+}
+function display(c){
+ const a=data[c].parent_original,b=data[c].parent_trial
+ root('cornerLabel').textContent={TT:'TT · 일반 조건 · 0.70 V · 25°C',FF:'FF · 빠른 조건 · 0.77 V · 0°C',SS:'SS · 느린 조건 · 0.63 V · 100°C'}[c]
+ const m=(name,v,w)=>'<div>'+name+'<b>'+v+' → '+w+'</b></div>'
+ root('metrics').innerHTML=m('내부 셋업 (ps)',span(a.setup_ps),span(b.setup_ps))+m('내부 홀드 (ps)',span(a.hold_ps),span(b.hold_ps))+m('셋업 위반 단자',a.max.all_negative,b.max.all_negative)+m('홀드 위반 단자',a.min.all_negative,b.min.all_negative)
+ root('lanes').innerHTML=b.lanes.map((x,i)=>'<tr><th>'+i+'번</th><td>'+cell(a.lanes[i])+'</td><td>'+cell(x)+'</td><td class="'+color(x.best_ideal_slack_ps)+'">'+sign(x.best_ideal_slack_ps,2)+'</td></tr>').join('')
+}
+function bind(id,callback){
+ const buttons=root(id).querySelectorAll('button')
+ for(const b of buttons)b.onclick=()=>{for(const e of buttons)e.setAttribute('aria-pressed',String(e===b));callback(b.dataset.id)}
+}
+bind('corners',display)
+bind('switch',id=>{for (const group of document.querySelectorAll('.maps'))group.className='maps '+id})
+display('TT')
+</script>
+</html>

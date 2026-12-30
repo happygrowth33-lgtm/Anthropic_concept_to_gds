@@ -1,0 +1,8 @@
+read_liberty /OpenROAD-flow-scripts/flow/platforms/asap7/lib/NLDM/asap7sc7p5t_INVBUF_RVT_SS_nldm_220122.lib.gz
+read_verilog compare.v
+hierarchy -check -top compare
+select -assert-count 82 compare/t:BUFx2_ASAP7_75t_R
+select -clear
+flatten
+check -assert
+sat -verify -prove mismatch 0 -show x -show mismatch

@@ -24,8 +24,15 @@ proc sg_flat {l} { expr {$l in {M4 M6 M8}} }
 proc sg_clock {net a b} {                                ;# a: pin of the spine, b: pin of the tile, both on M4
   lassign $a la ra ax ay; lassign $b lb rb bx by
   set y [sg_track M6 $ay]; set p [sg_track M5 [expr {[lindex $ra 2] + 400}]]; set q [sg_track M5 [expr {[lindex $rb 0] - 400}]]
-  if {$ay != $by} { error "clock of a tile: $ay and $by" }
-  sg_path $net [list {on M4} [list at $ax $ay] [list at $p $ay] {up M5} [list at $p $y] [list on M6 wide] [list at $p $y] [list at $q $y]]
+  if {$la ne "M4" || $lb ne "M4" || $ay != $by || $p >= $q} {
+    error "unexpected tile clock endpoints on [$net getName]: $a and $b"
+  }
+  # The wide path carries an M6-only rule. Terminate it at the two
+  # V5 bars and use the normal rules on both M5 and M4 approaches.
+  sg_path $net [list \
+    {on M4} [list at $ax $ay] [list at $p $ay] {up M5} [list at $p $y] {bar M6} \
+    {on M6 wide} [list at $p $y] [list at $q $y] \
+    {on M6} [list at $q $y] {bar M5} [list at $q $by] {up M4} [list at $bx $by]]
 }
 proc sg_draw {} {
   set ::sg_bar [odb::dbVia_create $::sg_block sg_bar]    ;# M5 24 nm wide, M6 160 nm wide, the via fills both

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>npu_flash_end 클록 배선과 레인 복귀 경로</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#16394e;background:#f1f5f6;font:15px/1.65 system-ui,-apple-system,"Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1050px;padding:22px;margin:auto}section,header{padding:22px;border-radius:15px;margin-bottom:16px;border:1px solid #d7e1e6;background:white}
+header{background:#0e334a;color:white}h1,h2,p{margin:0 0 .45em}h1{font-size:clamp(21px,4vw,30px);line-height:1.3}h2{font-size:19px}small{color:#9deadd;font-weight:650}header strong{color:#a3edd5}
+svg{display:block;width:100%;max-width:890px;margin:14px auto 4px}p:last-child{margin:0}.hint{font-size:13px;color:#456578;margin-top:10px}
+.key,.controls{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:12px 0}.key span:before{content:"";display:inline-block;width:11px;height:11px;background:var(--tone);margin-right:7px}
+.scroll{overflow:auto;max-height:380px}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}th,td{padding:9px 12px;border-bottom:1px solid #dce6ec;text-align:right}th{background:#f0f6f7;color:#264e62}thead th{position:sticky;top:0}td:first-child,th:first-child{text-align:left}.ok{color:#036454}.bad{color:#a7382a;font-weight:650}select{padding:7px 9px;font:inherit;background:white;color:#16394e;border-radius:8px;border:1px solid #83a1b3}output{font-weight:750;color:#007164}
+@media(max-width:560px){main{padding:10px}section,header{padding:15px}select{font-size:16px}.key{font-size:13px}svg{min-width:480px}th,td{padding:8px}}
+</style>
+<main>
+<header><small>ASAP7 · 1 GHz · 배선 시험본 · 미승인</small>
+<h1>npu_flash_end 클록 배선 변경</h1>
+<p>상위 블록의 내부 TT 셋업은 −219.0 ps에서 <strong>+11.0 ps</strong>로, 홀드는 −90.8 ps에서 <strong>+18.7 ps</strong>로 개선됐습니다. FF와 SS에서 홀드 위반이 남아 있습니다.</p></header><!--west-->
+<section><h2>공통 클록 버퍼 한 개를 세 개로 분할</h2>
+<p>어댑터와 제어 레지스터의 클록 경로를 조정했습니다. 원래 BUFx24가 차지하던 폭 1.620 µm 안에 세 셀을 배치했습니다. 새 M2 배선은 각각 54 nm입니다.</p>
+<div class="scroll"><svg viewBox="-14 -14 1648 435" role="img" aria-label="왼쪽부터 BUFx4f, HB3xp67, BUFx12 셀의 신호 핀과 연결 배선"><!--geometry--></svg></div>
+<div class="key"><span style="--tone:#79a6be">M1 신호 핀</span><span style="--tone:#ed8824">M2 연결선</span><span style="--tone:#732c69">새 비아 중심</span><span style="--tone:#006e67">유지한 입출력 비아 중심</span></div>
+<p class="hint">LEF 핀과 DEF 배선 좌표를 같은 비율로 표시했습니다. 비아 표식은 식별하기 쉽게 키웠습니다. 전원 레일과 다른 층은 생략했습니다.</p></section>
+<section><h2>배선 재추출 후 타이밍</h2>
+<div class="scroll"><table><thead><tr><th>코너</th><th>내부 셋업</th><th>내부 홀드</th><th>셋업 미달 단자</th><th>홀드 미달 단자</th><th>입력 셋업</th><th>출력 셋업</th><th>전이 위반</th></tr></thead><tbody><!--records--></tbody></table></div>
+<p class="hint">여유의 단위는 ps입니다. 입력과 출력 셋업은 블록의 자체 제약을 적용한 값입니다. <!--common-->미달 단자 수는 내부 경로만 집계합니다.</p>
+<p>배치 검사 후 29,227개 신호망을 추출했습니다. 변경한 세 곳에서 OpenROAD 배선 위반은 0건입니다. <!--status--></p>
+<p class="hint">SRAM은 내부 배선이 생략된 모델입니다. 전체 규칙 검사와 전원, 연결성, 등가성 검증이 남아 있습니다.</p></section>
+<section><h2>클록 배선 수정 직후 TT 전이 위반 171개</h2><p><!--detail--></p></section>
+<section><h2>FF 홀드 위반 86개 중 레인으로 돌아가는 75개</h2>
+<p>레인 3에 64개, 레인 2에 11개가 있습니다. 35개는 중간 버퍼가 없어 지연 셀을 추가하려면 배선을 다시 연결해야 합니다. 교체 후보는 기존 비아 중심이 새 핀 안에 들어오는 위치를 뜻합니다.</p>
+<div class="controls"><label>레인 <select id="lane"><option value="all">전체</option><option value="3">3번</option><option value="2">2번</option></select></label>
+<label>경로 <select id="mode"><option value="all">전체</option><option value="direct">직결</option><option value="buffered">버퍼 경유</option><option value="swap">교체 후보</option></select></label><output id="count" aria-live="polite"></output></div>
+<div class="scroll"><table><thead><tr><th>레인</th><th>링크 출력</th><th>레인 입력</th><th>기존 FF 홀드</th><th>TT 셋업</th><th>SS 셋업</th><th>버퍼 수</th><th>교체 후보</th><th>시험 후 FF 홀드</th></tr></thead><tbody id="returns"></tbody></table></div>
+<p class="hint"><!--summary--></p>
+</section><!--next--></main>
+<script>
+const points=<!--values-->,byId=id=>document.getElementById(id)
+function display(){
+ const lane=byId('lane').value,mode=byId('mode').value
+ const visible=points.filter(p=>(lane==='all'||String(p[0])===lane)&&(mode==='all'||mode==='direct'&&!p[6]||mode==='buffered'&&p[6]||mode==='swap'&&p[7]))
+ byId('count').textContent=visible.length+'개 경로'
+ byId('returns').innerHTML=visible.map(p=>'<tr>'+p.map((a,i)=>'<td'+(i===3||(i===8&&a<0)?' class="bad"':i===8&&a!==null?' class="good"':'')+'>'+(i===8?(a===null?'—':a.toFixed(2)):i===7?(a?'있음':'—'):i>=3&&i<=5?a.toFixed(2):a)+'</td>').join('')+'</tr>').join('')
+}
+byId('lane').onchange=byId('mode').onchange=display
+display()
+</script></html>

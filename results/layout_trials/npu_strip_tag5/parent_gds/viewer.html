@@ -1,0 +1,79 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NPU_STRIP · 클록 연결 검사</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#102b42;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Noto Sans KR",sans-serif;word-break:keep-all}main{max-width:1130px;margin:auto;padding:34px 24px 44px}h1,h2,h3,p{margin:0}h1{font-size:clamp(1.7rem,4vw,2.45rem);letter-spacing:-.04em}h2{font-size:19px}p,small,footer{color:#435d71}header p{margin:6px 0 20px}header b,.eyebrow{color:#006e70;letter-spacing:.1em;font-size:13px}.kpis,.group,.tools,.panels,.legend{display:flex;gap:12px}.kpis article,.card{background:white;border:1px solid #dbe3ea;border-radius:14px;padding:18px}.kpis article{flex:1;padding:14px 20px}.kpis strong{font-size:26px;display:block;font-variant-numeric:tabular-nums}.kpis span,.legend{font-size:14px;color:#40586d}.kpis .positive{color:#03735b}.grid{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;margin:18px 0}.map{display:flex;flex-direction:column;align-items:center;font-size:13px;gap:6px}.map svg{width:100%;height:420px}.tools{align-items:center;justify-content:space-between;flex-wrap:wrap}.group{gap:3px;padding:4px;background:#edf2f6;border-radius:10px}button{border:0;border-radius:8px;background:transparent;color:#334d61;font:inherit;font-weight:600;font-size:14px;padding:7px 12px;cursor:pointer}button[aria-pressed=true]{background:#0d4159;color:white}button:focus-visible{outline:3px solid #04b5a1}.panels{margin-top:14px}.panels article{flex:1;min-width:0;padding:14px 12px 10px;background:#112635;color:white;border-radius:12px;overflow:hidden}.panels svg{width:100%;display:block}.panels p{color:#c4d5e0;font-size:13px}.panels h3{font-size:15px}.legend{flex-wrap:wrap;gap:7px 14px;margin:14px 0}.legend label{display:flex;align-items:center;cursor:pointer;gap:4px}.legend i{width:14px;height:12px;border:1px solid #8a9ca7;border-radius:3px}input{accent-color:#007c72;margin:0 2px}#result{border-radius:10px;padding:11px 14px;background:#e8f7f3;color:#07564c}#result.bad{color:#8e3922;background:#fff0e6}.caption{font-size:14px;margin:12px 0 0}.metrics{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:14px;margin:10px 0}.metrics b{font-size:16px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}th,td{padding:10px 8px;border-bottom:1px solid #e4e9ed}th:first-child,td:first-child{text-align:left}th{font-size:13px;color:#556b7a}td:last-child{color:#02654c;font-weight:600}footer{font-size:13px;padding:14px 2px}code{font-size:13px;overflow-wrap:anywhere}details{margin-top:14px}summary{cursor:pointer;font-size:14px}noscript{color:#991b1b}
+@media(max-width:780px){main{padding:18px 12px}.grid{display:block}.map{display:none}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpis article,.card{padding:12px}.kpis strong{font-size:23px}.panels{flex-direction:column}.panels svg{max-height:213px}.tools{gap:6px}.legend{gap:6px 10px}button{font-size:14px;padding:7px 10px}.metrics{gap:4px 16px}.caption{font-size:13px}}@media print{body{background:white}*{print-color-adjust:exact}main{padding:0}.grid{display:grid}.map{display:flex}.panels{flex-direction:row}.card{break-inside:avoid}}
+</style>
+<main>
+<header><b>ASAP7　/　NPU_STRIP　/　TAG5</b><h1>두 MAC의 클록 연결 복구</h1>
+<p>기존 M6 배선 양끝에 비아를 추가하고 MAC의 M4 입력 핀까지 연결했습니다. 나머지 신호망 78,986개는 그대로 유지했습니다.</p></header>
+<div class="kpis"><article><span>스트립 단선</span><strong class="positive">2 → 0건</strong></article><article><span>통합 신호망</span><strong>83,351개</strong></article><article><span>통합 단락</span><strong>0건</strong></article><article><span>통합 배선 DRC</span><strong>0건</strong></article></div>
+<div class="grid"><aside class="card map"><b>스트립 배치</b><svg id="floor" role="img" aria-label="스트립에 배치한 15개 블록과 선택한 클록의 위치"></svg><small>실제 종횡비</small></aside>
+<section class="card">
+<div class="tools"><div class="group" role="group" aria-label="클록 선택"><button id="top">상단 MAC 0</button><button id="bottom">하단 MAC 1</button></div>
+<div class="group" role="group" aria-label="배선 버전"><button id="old">수정 전</button><button id="new">수정 후</button></div></div>
+<noscript>전후 배선을 비교하려면 브라우저에서 JavaScript를 켜세요.</noscript>
+<div class="panels"><article><h3>송신단　·　<span id="src"></span></h3><svg id="left" aria-label="스파인 클록 출력 핀 확대" role="img"></svg><p id="leftText"></p></article>
+<article><h3>수신단　·　<span id="dst"></span></h3><svg id="right" aria-label="MAC 클록 입력 핀 확대" role="img"></svg><p id="rightText"></p></article></div>
+<div class="legend" id="legend"></div>
+<div id="result" aria-live="polite"></div>
+<div class="metrics"><span id="coord"></span><span id="r"></span><span id="c"></span></div>
+<p class="caption">양쪽은 같은 배율입니다. 가운데 M6의 전체 중심선 길이는 244.128 µm, 폭은 160 nm입니다. 핀과 금속이 겹쳐 보여도 층 사이에 비아가 있어야 전기가 흐릅니다. 저항과 정전용량은 두 클록만 분리한 OpenRCX 측정값으로, 주변 배선과 핀 부하는 제외했습니다.</p>
+</section></div>
+<section class="card"><h2>수정 후 GDS 검사 범위</h2><div class="scroll"><table><thead><tr><th>대상</th><th>신호망</th><th>신호 검사점</th><th>단선 / 단락</th><th>검사 구역</th><th>규칙 위반</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="caption">통합 GDS에는 채널과 스트립의 배선이 들어 있습니다. 신호 핀 12,032개와 전원 레일 3,053개의 접합 위치를 대조했습니다. 두 검사의 영역이 겹치므로 구역 수는 합산하지 않습니다.</p>
+<p class="caption"><b>시험 단계</b>　플래시와 스트립 내부 15개 블록은 핀만 표시합니다. 하위 블록의 실제 배선을 합친 뒤 타이밍, 전압 강하, 전체 연결과 설계 규칙을 다시 검증해야 합니다.</p>
+<details><summary>GDS 파일 식별값 확인</summary><div id="hashes"></div></details></section>
+<footer>배선 좌표는 OpenROAD DEF와 LEF에서 읽었습니다. 연결 상태는 GDS 도형과 합성 넷리스트를 대조한 결과입니다. 두 GDS 모두 프로젝트의 ASAP7 규칙 266개를 적용했습니다.</footer>
+</main>
+<script>
+"use strict";
+const data=/*TRIAL*/;
+const $=id=>document.getElementById(id),palette={M6:'#64b5ff',M4:'#ffba54',M5:'#33d6bd',V5:'#d1b0ff',V4:'#ffffff',PIN:'#ffeb96'};
+let idx=0,post=1;
+function box(x,y,w,h,fill,extra=''){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" '+extra+'/>'}
+function draw(key,x0,t){
+ const s=$(key);s.setAttribute('viewBox','0 0 1100 500');
+ let svg='';
+ for(let x=0;x<1100;x+=100)svg+=box(x,0,1,500,'#254256');
+ for(let y=50;y<500;y+=100)svg+=box(0,y,1100,1,'#254256');
+ for(const l of Object.keys(palette)){
+  if(!$('layer'+l).checked)continue;
+  for(const [n,x,y,u,v] of t.boxes){
+   if(l!==n||x>x0+1100||u<x0)continue;
+   const a=Math.max(x,x0),w=Math.min(u,x0+1100)-a,h=v-y;
+   let opt=l==='PIN'?'stroke="#ffeb96" stroke-width="5"':l[0]==='V'?'stroke="#152939" stroke-width="3"':'opacity="'+(l==='M6'?'.68':'.92')+'"';
+   svg+=box(a-x0,250+t.y-v,w,h,l==='PIN'?'none':palette[l],opt);
+   if(l==='V4')svg+='<path d="M'+(a-x0)+' '+(250+t.y-v)+'l24 24m-24 0l24 -24" stroke="#132c3b" stroke-width="3"/>';
+  }
+ }
+ svg+='<path d="M54 418v24m0 -12h200m0 -12v24" stroke="white" stroke-width="4"/><text x="154" y="397" fill="white" text-anchor="middle" font-size="34" font-family="sans-serif">200 nm</text>';
+ s.innerHTML=svg;
+}
+function render(){
+ const t=data.layers[post][idx],m=data.summary[post?'repaired':'original'].nets[t.name],floor=$('floor');
+ floor.setAttribute('viewBox','-160000 0 969728 6596160');
+ floor.innerHTML=box(0,0,649728,6596160,'#173549')+data.chips.map(([n,k,x,y,w,h])=>box(x,6596160-y-h,w,h,n==='tile['+idx+'].u_mac'?'#0e9381':k==='npu_act_seg'?'#8fb3c5':'#42708a','stroke="#f9fbfe" stroke-width="10300"')).join('')+box(-95000,6596160-t.y-23500,370000,47000,'#ef822d')+'<circle cx="-95000" cy="'+(6596160-t.y)+'" r="59000" fill="#ef822d"/>';
+ for(const [k,v] of Object.entries({top:!idx,bottom:!!idx,old:!post,new:!!post}))$(k).setAttribute('aria-pressed',String(v));
+ $('src').textContent=m.source;$('dst').textContent=m.sink;
+ draw('left',4760,t);draw('right',249428,t);
+ $('leftText').textContent=post?'M4에서 V4와 V5를 거쳐 M6에 연결':'M5에서 M6로 올라가는 V5 누락';
+ $('rightText').textContent=post?'M6에서 두 비아를 거쳐 M4 입력 핀에 연결':'M6 끝에서 MAC 입력까지 배선 누락';
+ $('result').textContent=post?'연결 확인　·　두 핀이 같은 금속 연결망에 속합니다.':'단선 확인　·　송신 핀과 수신 핀이 분리되고 가운데 M6 배선도 고립됐습니다.';
+ $('result').className=post?'':'bad';
+ $('coord').innerHTML='M6 중심 Y　<b>'+(t.y/1000).toFixed(3)+' µm</b>';
+ $('r').innerHTML='저항　<b>'+(post?(m.series_ohm/1000).toFixed(3)+' kΩ':'경로 없음')+'</b>';
+ $('c').innerHTML='배선 용량　<b>'+(post?m.wire_ff.toFixed(4)+' fF':'비교 제외')+'</b>';
+}
+for(const [k,txt] of Object.entries({M4:'M4',M5:'M5',M6:'M6',V4:'V4',V5:'V5',PIN:'M4 핀'})){
+ $('legend').insertAdjacentHTML('beforeend','<label><input type="checkbox" id="layer'+k+'" checked><i style="background:'+palette[k]+'"></i>'+txt+'</label>');
+ $('layer'+k).onchange=render;
+}
+for(const [k,v] of [['top',0],['bottom',1],['old',0],['new',1]])$(k).onclick=()=>{if(k==='old'||k==='new')post=v;else idx=v;render()};
+for(const [key,name,probes] of [['parent','스트립',157130],['combined','채널 + 스트립',163519]]){
+ const r=data.summary.decks[key],fmt=a=>a.toLocaleString('en-US');
+ $('rows').innerHTML+='<tr><td>'+name+'</td><td>'+fmt(r.nets)+'</td><td>'+fmt(probes)+'</td><td>'+r.opens+' / '+r.shorts+'</td><td>'+fmt(r.windows)+'</td><td>'+r.markers+'건</td></tr>';
+ $('hashes').innerHTML+='<p>'+name+' SHA-256<br><code>'+r.sha256+'</code></p>';
+}
+render();
+</script></html>

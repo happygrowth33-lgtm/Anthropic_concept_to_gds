@@ -276,7 +276,8 @@ title("9. Copies of clock gates and registers in the second netlist, by their na
 def gated(copies=(), **change):
     """Two clock gates cg (enable e) and x_s1 (enable e and p), a register behind each, whose data are p or q and p xor q. copies: name -> original of the gates and registers that are there as well; change: another net at a pin.
     A register r is behind the copy that is named after it in change["clock"]"""
-    copies = dict(copies); gates, regs = {"cg": "e", "x_s1": "ep"}, {"r": ("cg", "por"), "s": ("x_s1", "xor")}; clock = change.pop("clock", {}); drop = change.pop("drop", ())
+    primary = change.pop("primary", "cg")
+    copies = dict(copies); gates, regs = {primary: "e", "x_s1": "ep"}, {"r": (primary, "por"), "s": ("x_s1", "xor")}; clock = change.pop("clock", {}); drop = change.pop("drop", ())
     cells = {**{g: ("gate", g) for g in gates}, **{r: ("reg", r) for r in regs}, **{c: ("gate" if o in gates else "reg", o) for c, o in copies.items()}}; cells = {n: k for n, k in cells.items() if n not in drop}
     n = Net(["clk", "e", "p", "q"] + [f"{c}.{'GCLK' if k == 'gate' else 'QN'}" for c, (k, _) in cells.items()]); n.out("w0", n.and_("e", "p")); net = {"ep": "w0", "por": n.or_("p", "q"), "xor": n.xor("p", "q"), "e": "e", "clk": "clk", "p": "p", "0": n.const(0)}; n.outs = []
     for c, (k, o) in cells.items():
@@ -284,6 +285,18 @@ def gated(copies=(), **change):
         for p, x in pins.items(): x = change.get(f"{c}.{p}".replace(".", "__"), x); n.outs.append(f"{c}.{p}"); x and n.node((net.get(x, x),), ["1 1"], f"{c}.{p}")
     out = [c for c in cells if cells[c][0] == "reg"]; n.out("y", n.or_(*[n.not_(f"{c}.QN") for c in out if cells[c][1] == "r"])); return n.out("z", n.or_(*[n.not_(f"{c}.QN") for c in out if cells[c][1] == "s"]))
 
+
+scope = "u_rd.lane[0].u_c."
+source = scope + "_83_"
+copy_name = scope + "splitgate_" + source + "_1712"
+for label, clone, changes, expected in (
+        ("hierarchical clock gate copy", copy_name, {}, True),
+        ("hierarchical copy with another enable", copy_name, {"ENA": "ep"}, False),
+        ("hierarchical copy on another clock", copy_name, {"CLK": "p"}, False),
+        ("copy placed in another lane", copy_name.replace("[0]", "[1]", 1), {}, False)):
+    pins = {(clone + "." + pin).replace(".", "__"): value for pin, value in changes.items()}
+    other = gated({clone: source}, primary=source, clock={"r": clone}, **pins)
+    check(label, ask(gated(primary=source), other, f=L.cec)[0], expected)
 
 one = gated(); three = {"cg_s1": "cg", "splitgate_cg_7": "cg", "clone_4_cg": "cg", "splitgate_clone_4_cg_12": "cg"}
 for what, two, want in (
@@ -497,7 +510,11 @@ def rtl(name, text): R.yosys(W, "rtl", f"read_verilog -sv {save(name + '.sv', te
 reg = lambda name, d, en="1'b1", edge="posedge": rtl(name, f"module t(input clk, input en, input a, input b, output y); reg r; always @({edge} clk) if ({en}) r <= {d}; assign y = r; endmodule\n")
 plain, both, enabled, falling = reg("plain", "a"), reg("both", "a & b"), reg("enabled", "a", "en"), reg("falling", "a", "en", "negedge"); ram = lambda name, kind: rtl(name, f"(* blackbox *) module ram2p_{kind}(input CLK, WE, input [1:0] A, output Q); endmodule\nmodule t(input clk, input en, input a, input b, output y); ram2p_{kind} m (.CLK(clk), .WE(en), .A({{a, b}}), .Q(y)); endmodule\n")
 one = lambda kind, a="{a, b}": HEAD + f" ram2p_{kind} m (.CLK(clk), .WE(en), .A({a}), .Q(y));\nendmodule\n"
+escaped_se = " wire \\lane.scan ;\n AND2x2_ASAP7_75t_R scan (.A(en), .B(b), .Y(\\lane.scan ));\n"
+scan_gate = gate(".ENA(en)", ".SE(\\lane.scan )") + ff("g", "a")
 for what, il, two, want in (
+        ("escaped clock gate test pin implied by the enable", enabled, HEAD + escaped_se + scan_gate, True),
+        ("escaped clock gate test pin can enable an extra clock", enabled, HEAD + escaped_se.replace(".A(en)", ".A(b)") + scan_gate, False),
         ("a and b", both, HEAD + " AND2x2_ASAP7_75t_R u (.A(a), .B(b), .Y(d));\n" + ff(), True), ("a, netlist: a or a net without a driver", plain, HEAD + " OR2x2_ASAP7_75t_R u (.A(a), .B(loose), .Y(d));\n" + ff(), "not True"),
         ("a, netlist: a or an empty pin", plain, HEAD + " OR2x2_ASAP7_75t_R u (.A(a), .B(), .Y(d));\n" + ff(), "not True"), ("a, netlist: a ring of gates", plain, HEAD + " AND2x2_ASAP7_75t_R u (.A(a), .B(d), .Y(d));\n" + ff(), "not True"), ("a, netlist: a or an undefined value", plain, HEAD + " OR2x2_ASAP7_75t_R u (.A(a), .B(1'hx), .Y(d));\n" + ff(), "not True"),
         ("a with an enable, netlist: clock gate", enabled, HEAD + gate(".ENA(en)") + ff("g", "a"), True), ("a with an enable, netlist: no clock gate", enabled, HEAD + ff("clk", "a"), "not True"), ("a without an enable, netlist: clock gate", plain, HEAD + gate(".ENA(en)") + ff("g", "a"), "not True"),

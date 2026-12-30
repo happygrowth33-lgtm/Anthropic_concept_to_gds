@@ -1,0 +1,70 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>npu_edge_a 배선 전후 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#152d39;font:15px/1.6 system-ui,sans-serif;word-break:keep-all}
+main{margin:auto;max-width:1120px;padding:28px 20px 44px}h1{font-size:clamp(24px,4vw,36px);line-height:1.27;letter-spacing:-.04em;margin:9px 0}
+h2{font-size:19px;margin:0 0 10px}header{padding:0 3px 13px}header p{margin:7px 0}small,header p,.sub{color:#496371}
+strong{font-weight:760}small{font-size:12px;font-weight:680;letter-spacing:.09em}section{background:#fff;padding:18px 20px;border:1px solid #d7e1e5;border-radius:14px;margin:12px 0}
+p{margin:7px 0 0}.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 13px}
+select,button{font:inherit;background:#f7fafb;color:#243f4d;border:1px solid #c5d6da;padding:6px 10px;border-radius:7px;max-width:100%;cursor:pointer}
+button[aria-pressed=true]{background:#00685f;color:white;border-color:#00685f}
+figure{margin:0;overflow-x:auto;border-radius:8px;background:#0b202c}
+svg{width:100%;display:block;min-width:540px}
+.key{display:flex;gap:9px 18px;align-items:center;font-size:13px;flex-wrap:wrap;color:#3d5663}
+.key b:before{content:"";display:inline-block;height:10px;width:10px;margin-right:5px;background:var(--c);border-radius:2px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#dce6e7;border:1px solid #dce6e7;border-radius:12px;overflow:hidden}
+.metrics div{padding:12px 17px;background:white}.metrics b{display:block;font-size:clamp(18px,3vw,28px);color:#00685f;line-height:1.45}
+.note{color:#923909}table{white-space:nowrap;border-collapse:collapse;text-align:right;font-size:14px;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:8px;border-bottom:1px solid #e3ebee}td:first-child,th:first-child{text-align:left}th{font-size:13px;color:#4f6470;background:#f6f9fa}
+tr.focus{background:#e3f6f0;font-weight:650}.scroll{overflow:auto}code{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:650px){main{padding:16px 11px}section{padding:14px 11px}body{font-size:14px}.metrics div{padding:10px}.metrics{grid-template-columns:1fr 1fr}.metrics div:last-child{grid-column:1/-1}}
+</style>
+<main><header><small>ASAP7 &nbsp; / &nbsp; 1 GHz &nbsp; / &nbsp; 전역 배선</small>
+<h1>npu_edge_a 배선 전후 비교</h1>
+<p>입출력에 200 ps를 배정한 공통 조건에서 평가했습니다. 배선 가이드를 이용한 RC 추정값이며 상세배선과 최종 승인이 남아 있습니다.</p></header>
+<div class="metrics"><div>TT 공통 셋업<b id="setup"></b></div><div>FF 홀드<b id="hold"></b></div><div>TT 전이시간 위반<b id="over"></b></div></div>
+<section><h2>신호선 90개가 지나가는 위치</h2>
+<div class="bar"><button type="button" id="before" aria-pressed="false">단축 전</button><button type="button" id="after" aria-pressed="true">최종 시험안</button>
+<select id="net" aria-label="신호선 선택"><option value="-1">90개 전체</option></select>
+<label><input id="clk" type="checkbox" checked>기존 클록 표시</label></div>
+<figure><svg id="map" viewBox="-4 -4 650 148" role="img" aria-label="SRAM 31개와 선택한 전역 배선 가이드"></svg></figure>
+<div class="key"><b style="--c:#839eaf">SRAM 31개</b><b style="--c:#24ac9c">M2–M5</b><b style="--c:#519adc">M6–M7</b><b style="--c:#e88228">클록 분기</b></div>
+<p id="length"></p><p class="sub" id="pin"></p>
+<p class="sub">물리 좌표 기준 641.95 × 139.97 µm 영역입니다. 선은 가이드 중심을 이은 경로입니다. 비아와 표준 셀은 생략했습니다.</p></section>
+<section><h2>어느 단계에서 개선됐나</h2><div class="bar"><label>코너 <select id="corner"><option>TT</option><option>FF</option><option>SS</option></select></label><span class="sub">시간 단위 ps · 전이 위반은 핀 수</span></div>
+<div class="scroll"><table><thead><tr><th>시험 단계</th><th>공통 셋업</th><th>자체 셋업</th><th>홀드</th><th>전이 위반</th><th>10% 초과</th></tr></thead><tbody id="results"></tbody></table></div>
+<p class="sub">프로젝트는 TT 공통 셋업과 세 코너의 홀드를 봅니다. 자체 제약은 데이터 입력에 500 ps, 제어 입력에 280 ps를 배정합니다. 클록 단축안은 기존 클록을 유지한 신호선 단축안에서 분기한 별도 실험입니다.</p></section>
+<section><h2>남은 TT 전이시간 위반</h2><div class="scroll"><table><thead><tr><th>핀 이름</th><th>한도 (ps)</th><th>추정 (ps)</th><th>초과율</th></tr></thead><tbody id="pins"></tbody></table></div>
+<p class="note">전체 10개 이하이면서 각각 10% 이내일 때만 경고로 처리할 수 있습니다. 클록 핀의 초과율을 더 낮춰야 합니다.</p></section>
+<p class="sub">상세배선 입력 검사에서 데이터 연결 32,019개, 제어 연결 108개, 가이드 12,354개를 확인했습니다. 최종 배선 규칙, 추출 후 타이밍, 등가성 및 전원 검사는 별도입니다.</p>
+</main>
+<script>
+const d=/*payload*/null;
+const id=x=>document.getElementById(x), records=d.measurements;
+const last=c=>records.find(v=>v.variant==='upper'&&v.corner===c);
+const fmt=x=>(x>=0?'+':'−')+Math.abs(x).toFixed(2);
+id('setup').textContent=fmt(last('TT').common_setup_ps)+' ps';
+id('hold').textContent=fmt(last('FF').hold_ps)+' ps';
+id('over').textContent='97 → '+last('TT').slew+'개';
+let sel='post';
+for(const [i,v] of d.signals.entries())id('net').add(new Option(v.net,String(i)));
+function draw(){
+ const ix=Number(id('net').value),all=ix<0,ss=all?d.signals:[d.signals[ix]],show=id('clk').checked;
+ const path=(lines,color,w,opacity)=>'<path d="'+lines.map(v=>'M'+v[1]+' '+v[2]+'L'+v[3]+' '+v[4]).join('')+'" fill="none" stroke="'+color+'" stroke-width="'+w+'" opacity="'+opacity+'"/>';
+ const seg=ss.flatMap(r=>r[sel]);
+ id('map').innerHTML='<g transform="translate(0,139.968) scale(1,-1)"><rect x="0" y="0" width="641.952" height="139.968" fill="#102939" stroke="#537787" stroke-width=".35"/>'+
+ d.boxes.map(x=>'<rect x="'+x[0]+'" y="'+x[1]+'" width="'+x[2]+'" height="'+x[3]+'" fill="#486477" stroke="#a8c2cb" stroke-width=".36"/>').join('')+
+ path(seg.filter(v=>v[0]<=5),'#59ecd0',all?.46:1.25,all?.65:1)+path(seg.filter(v=>v[0]>5),'#75baff',all?.5:1.25,all?.7:1)+(show?path(d.clock,'#ffab57',.92,1):'')+'</g>';
+ const length=key=>ss.reduce((s,r)=>s+r[key],0)/1000;
+ const a=length('before'),b=length('after'),unit=all?' mm':' µm',val=v=>all?(v/1000).toFixed(3):v.toFixed(2);
+ id('length').textContent=(sel==='pre'?'단축 전 ':'최종 시험안 ')+val(sel==='pre'?a:b)+unit+' · 변경 전 대비 '+(100*Math.abs(b-a)/a).toFixed(1)+'% '+(a>b?'감소':'증가');
+ id('pin').textContent=all?'클록을 제외한 신호선 90개의 가이드 길이 합계입니다. 개별 신호선을 선택하면 핀 이름과 길이를 볼 수 있습니다.':ss[0].pins.join(' · ');
+ id('before').setAttribute('aria-pressed',sel==='pre');id('after').setAttribute('aria-pressed',sel==='post');
+}
+function update(){
+ const labels={controls:'이전 제어선 수정안',balanced:'셋업·홀드 보정',slew:'신호선 90개 단축',upper:'3개 상층 배선 · 선택',tree:'클록 단축 · 제외'};
+ id('results').innerHTML=records.filter(v=>v.corner===id('corner').value).map(r=>'<tr class="'+(r.variant==='upper'?'focus':r.variant==='tree'?'note':'')+'"><td>'+labels[r.variant]+'</td><td>'+fmt(r.common_setup_ps)+'</td><td>'+fmt(r.own_setup_ps)+'</td><td>'+fmt(r.hold_ps)+'</td><td>'+r.slew+'</td><td>'+r.slew_over_10pct+'</td></tr>').join('');
+}
+id('pins').innerHTML=Object.entries(d.pins).map(([k,[l,a]])=>'<tr class="'+(a/l>1.1?'note':'')+'"><td><code>'+k+'</code></td><td>'+l.toFixed(1)+'</td><td>'+a.toFixed(1)+'</td><td>'+((a/l-1)*100).toFixed(1)+'%</td></tr>').join('');
+id('net').onchange=id('clk').onchange=draw;id('before').onclick=()=>{sel='pre';draw()};id('after').onclick=()=>{sel='post';draw()};id('corner').onchange=update;draw();update();
+</script></html>
