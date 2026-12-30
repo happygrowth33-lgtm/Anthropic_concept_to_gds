@@ -1,6 +1,6 @@
 {
- "revision": "a452deb45874980e2ab075f72d50d03c34ac5393",
- "sha256": "85ce2bcb16ffc59f7c47554c6504c51f10c8042689785c0c0e71c645fc7ed299",
+ "revision": "681821d386cb1f43f95678fcbc1098c504010cf3",
+ "sha256": "f3915c0e3bdbd2eae2321bd23af0360fa98c2866f451fad7fadc7090196158c4",
  "data": {
   "schema": 1,
   "design": "c7a349799b765724603b5a0f43693a98dc12babf",
@@ -1186,12 +1186,12 @@
     "tests": [],
     "fpga": [
      {
-      "probe": "K26-STRESS",
+      "probe": "K26-DIRECT",
       "coverage": "Component",
       "tested": "The probe exercised 32 planes and checked stalled grant payloads through retry and transfer.",
       "remaining": "Measure bus ownership, independent physical LUN progress and sustained throughput with a stalled LUN.",
-      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
-      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
+      "board_log": "runs/2026-12-31-direct/fpga/board.log",
+      "timing_report": "runs/2026-12-31-direct/fpga/timing.rpt"
      },
      {
       "probe": "K26-GRANT",
@@ -1200,6 +1200,22 @@
       "remaining": "Test physical NAND units and bus ownership under a controlled long stall.",
       "board_log": "runs/2026-12-30-directory/fpga/board.log",
       "timing_report": "runs/2026-12-30-directory/fpga/timing.rpt"
+     },
+     {
+      "probe": "K26-RESET",
+      "coverage": "Component",
+      "tested": "The probe exercised 32 planes and checked stalled grant payloads through retry and transfer.",
+      "remaining": "Measure bus ownership, independent physical LUN progress and sustained throughput with a stalled LUN.",
+      "board_log": "runs/2026-12-31-reset/fpga/board.log",
+      "timing_report": "runs/2026-12-31-reset/fpga/timing.rpt"
+     },
+     {
+      "probe": "K26-STRESS",
+      "coverage": "Component",
+      "tested": "The probe exercised 32 planes and checked stalled grant payloads through retry and transfer.",
+      "remaining": "Measure bus ownership, independent physical LUN progress and sustained throughput with a stalled LUN.",
+      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
+      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
      }
     ],
     "physical": [
@@ -6350,12 +6366,12 @@
     ],
     "fpga": [
      {
-      "probe": "K26-STRESS",
+      "probe": "K26-DIRECT",
       "coverage": "Scenario",
       "tested": "For 512 seeds the directory discarded cancelled offers, retried the right buffer once and stopped after success.",
       "remaining": "Check exhausted retries, host-directed levels, terminal errors and requester-visible data in the full path.",
-      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
-      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
+      "board_log": "runs/2026-12-31-direct/fpga/board.log",
+      "timing_report": "runs/2026-12-31-direct/fpga/timing.rpt"
      },
      {
       "probe": "K26-GRANT",
@@ -6366,12 +6382,28 @@
       "timing_report": "runs/2026-12-30-directory/fpga/timing.rpt"
      },
      {
+      "probe": "K26-RESET",
+      "coverage": "Scenario",
+      "tested": "For 512 seeds the directory discarded cancelled offers, retried the right buffer once and stopped after success.",
+      "remaining": "Check exhausted retries, host-directed levels, terminal errors and requester-visible data in the full path.",
+      "board_log": "runs/2026-12-31-reset/fpga/board.log",
+      "timing_report": "runs/2026-12-31-reset/fpga/timing.rpt"
+     },
+     {
       "probe": "K26-RETRY",
       "coverage": "Scenario",
       "tested": "16 synthetic plane outcomes and four host invalidations.",
       "remaining": "Verify the returned payload and terminal status at the host interface.",
       "board_log": "runs/2026-12-29-retry/fpga/board.log",
       "timing_report": "runs/2026-12-29-retry/fpga/timing.rpt"
+     },
+     {
+      "probe": "K26-STRESS",
+      "coverage": "Scenario",
+      "tested": "For 512 seeds the directory discarded cancelled offers, retried the right buffer once and stopped after success.",
+      "remaining": "Check exhausted retries, host-directed levels, terminal errors and requester-visible data in the full path.",
+      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
+      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
      }
     ],
     "physical": [
@@ -11133,12 +11165,20 @@
     ],
     "fpga": [
      {
-      "probe": "K26-STRESS",
+      "probe": "K26-DIRECT",
       "coverage": "Component",
       "tested": "After retry the directory returned the incremented level and zero error fields in g2_info on 32,768 reads.",
       "remaining": "This is the directory status. Check all final host response codes and data in the channel.",
-      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
-      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
+      "board_log": "runs/2026-12-31-direct/fpga/board.log",
+      "timing_report": "runs/2026-12-31-direct/fpga/timing.rpt"
+     },
+     {
+      "probe": "K26-RESET",
+      "coverage": "Component",
+      "tested": "After retry the directory returned the incremented level and zero error fields in g2_info on 32,768 reads.",
+      "remaining": "This is the directory status. Check all final host response codes and data in the channel.",
+      "board_log": "runs/2026-12-31-reset/fpga/board.log",
+      "timing_report": "runs/2026-12-31-reset/fpga/timing.rpt"
      },
      {
       "probe": "K26-RETRY",
@@ -11147,6 +11187,14 @@
       "remaining": "Check host-visible status encoding, payload and error routing.",
       "board_log": "runs/2026-12-29-retry/fpga/board.log",
       "timing_report": "runs/2026-12-29-retry/fpga/timing.rpt"
+     },
+     {
+      "probe": "K26-STRESS",
+      "coverage": "Component",
+      "tested": "After retry the directory returned the incremented level and zero error fields in g2_info on 32,768 reads.",
+      "remaining": "This is the directory status. Check all final host response codes and data in the channel.",
+      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
+      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
      }
     ],
     "physical": [
@@ -11643,12 +11691,12 @@
     ],
     "fpga": [
      {
-      "probe": "K26-STRESS",
+      "probe": "K26-DIRECT",
       "coverage": "Scenario",
       "tested": "All 32,768 first fills failed as intended. The hardware checked a one-level increase and successful second fill on both buffers of all 32 planes.",
       "remaining": "The probe models the flash response. It does not measure physical voltage, payload integrity, host mode or retry exhaustion.",
-      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
-      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
+      "board_log": "runs/2026-12-31-direct/fpga/board.log",
+      "timing_report": "runs/2026-12-31-direct/fpga/timing.rpt"
      },
      {
       "probe": "K26-GRANT",
@@ -11659,12 +11707,28 @@
       "timing_report": "runs/2026-12-30-directory/fpga/timing.rpt"
      },
      {
+      "probe": "K26-RESET",
+      "coverage": "Scenario",
+      "tested": "All 32,768 first fills failed as intended. The hardware checked a one-level increase and successful second fill on both buffers of all 32 planes.",
+      "remaining": "The probe models the flash response. It does not measure physical voltage, payload integrity, host mode or retry exhaustion.",
+      "board_log": "runs/2026-12-31-reset/fpga/board.log",
+      "timing_report": "runs/2026-12-31-reset/fpga/timing.rpt"
+     },
+     {
       "probe": "K26-RETRY",
       "coverage": "Scenario",
       "tested": "Checked retry decisions in 16 controlled plane outcomes, including writer contention.",
       "remaining": "Measure voltage changes on a flash device and check returned bytes.",
       "board_log": "runs/2026-12-29-retry/fpga/board.log",
       "timing_report": "runs/2026-12-29-retry/fpga/timing.rpt"
+     },
+     {
+      "probe": "K26-STRESS",
+      "coverage": "Scenario",
+      "tested": "All 32,768 first fills failed as intended. The hardware checked a one-level increase and successful second fill on both buffers of all 32 planes.",
+      "remaining": "The probe models the flash response. It does not measure physical voltage, payload integrity, host mode or retry exhaustion.",
+      "board_log": "runs/2026-12-30-cloud/fpga/board.log",
+      "timing_report": "runs/2026-12-30-cloud/fpga/timing.rpt"
      }
     ],
     "physical": [
