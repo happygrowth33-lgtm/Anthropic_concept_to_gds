@@ -173,6 +173,7 @@ function sdReview(id,t,path){
     <div class="line">IP ${mono(id)} ${badges('blue',sdImpl[r.impl])} ${sdStatus(r.verdict)}
     ${r.origin?badges('muted',sdOrigins[r.origin]):''}${badges('muted','Approval not linked')}</div>
     ${SD.links[id].length>1?`<div class="line sp">Allocation ${list(SD.links[id].map((k,i)=>btn((i?'Shared · ':'Primary · ')+e(SD.sub[k].title),`data-via="${k}" aria-pressed="${k===path[2]}"`,'tag')))}</div>`:''}</div>
+   <p><a href="physical.html#req/${e(id)}">Physical design &amp; PPA for ${e(id)} ↗</a></p>
    ${sdPlanning.trace(id)}
    ${sdSync.detail(id)}
    ${sdV8Detail(id)}
@@ -215,7 +216,7 @@ function sdView(){
  $('app').innerHTML=`<div id="sd">
    <div class="sd-header"><b>SDD requirement tracker</b>
    <span>ARD ${Object.keys(SD.ard).length} · SoC ${Object.keys(SD.soc).length} · Subsystem ${Object.keys(SD.sub).length} · IP requirements ${sdRows.length}</span>
-   <span class="grow"></span>${btn('Export CSV ↓','id="sd-csv"','action')}</div>
+   <span class="grow"></span><a href="physical.html">V10.1 · Physical design &amp; PPA</a>${btn('Export CSV ↓','id="sd-csv"','action')}</div>
    ${sdSync.overview()}
    <div class="sd-tabs">${btn('All levels','data-op=""','sd-mode')}${list(ops)}</div>
    <div class="sd-intro"><div id="sd-info"></div>${sdInputs()}</div>

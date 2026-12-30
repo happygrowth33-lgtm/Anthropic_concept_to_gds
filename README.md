@@ -1,5 +1,7 @@
 # An NPU that reads its weights from HBF: concept to GDS
 
+**[V10.1 · Physical design and PPA](ontology/mapping/README.md#v101--physical-design-and-ppa)** · [English dashboard](ontology/mapping/physical.html) · [SQLite inventory](ontology/mapping/physical.sqlite) · [NPU and HBF cell counts](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/physical/index.md)
+
 **[Micro Architecture Planning](ontology/mapping/README.md#micro-architecture-planning)** · [Plan index](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/microarchitecture/index.md) · [DMA recovery](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/microarchitecture/MA-DMA.md)
 
 **[V8.1 · Sync Status](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.1.md)** · [Requirement versions](ontology/mapping/mapwork/sdd/sync81.json) · [SDD dashboard](ontology/mapping/index.html#sdd/sys/S31)

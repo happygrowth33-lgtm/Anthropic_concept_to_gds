@@ -15,6 +15,10 @@ def save_csv(name,header,rows):
 for x in ['trace.sqlite','index.html']:
  assert sha((src/x).read_bytes()) in (here/'inputs.sha256').read_text()
 shutil.copyfile(src/'trace.sqlite',dest/'trace.sqlite')
+# The reviewed design DB is byte-stable. Ship the linked physical inventory next to it.
+if dest!=here.parent:
+ for name in ('physical.sqlite','physical.html'):
+  shutil.copyfile(here.parent/name,dest/name)
 for f in ['clause-trace.csv','requirements.csv','figures-and-tables.csv','review-actions.csv']:shutil.copyfile(src/f,dest/f)
 con=sqlite3.connect(dest/'trace.sqlite');con.row_factory=sqlite3.Row;sql=con.execute
 con.executescript((here/'schema.sql').read_text())

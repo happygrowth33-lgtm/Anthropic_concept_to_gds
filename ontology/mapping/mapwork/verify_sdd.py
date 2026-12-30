@@ -6,13 +6,16 @@ import sqlite3
 import sys
 
 from sdd.build import EXPORTS, STATE
-from sdd import planning
+from sdd import planning, physical
 from sdd.capture import HERE, snapshot
 
 out=Path(sys.argv[1] if len(sys.argv)>1 else '.').resolve()
 db=sqlite3.connect(f'file:{out}/trace.sqlite?mode=ro',uri=True)
 db.row_factory=sqlite3.Row
 sql=db.execute
+physical.check_files(out)
+assert 'href="physical.html#req/' in (out/"index.html").read_text()
+print('PASS package inventory, 53 baseline layouts and 139 physical RTL links')
 catalog=planning.validate(json.loads(planning.FILE.read_text()),out/"trace.sqlite")
 planning.attach(db,catalog)
 for relation,count in (("ma_trace",262),("ma_rtl",149),("ma_evidence",97),("ma_physical",100)):

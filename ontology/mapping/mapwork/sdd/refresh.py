@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import planning
+import physical
 
 HERE = Path(__file__).resolve().parent
 MAPPING = HERE.parents[1]
@@ -25,6 +26,9 @@ def main():
     parser.add_argument("knowledge", type=Path)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if args.check:
+        # Verify the reviewed PPA snapshot without importing peer code or changing approval.
+        physical.project(args.knowledge)
     pin = json.loads((HERE/"knowledge.json").read_text())["revision"]
     # Only execute the reviewed implementation. Incoming Git blobs are data.
     scanner = subprocess.check_output(["git", "-C", args.knowledge, "show", pin+":tools/v8.py"])

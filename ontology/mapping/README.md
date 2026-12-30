@@ -1,5 +1,33 @@
 # SoC 개발 현황과 펌웨어 지식 베이스 V6
 
+## V10.1 · Physical design and PPA
+
+Open the [English package dashboard](physical.html) locally or follow **Physical design & PPA** from an IP in [SDD](index.html#sdd/need/ecc). The [physical inventory](physical.sqlite) is a companion to [trace.sqlite](trace.sqlite). Both databases use the same 53 reviewed block names, run IDs, catalog cell counts and 139 IP-to-RTL layout links. The companion adds block hierarchy, copies, per-stage reports, timing, area, memory, power, source comparisons and ECO builds. The [review pin](mapwork/sdd/physical.json) identifies both Git commits and the distributed file hashes.
+
+The package projection includes two NPU compute dies at 686,868,742 reported standard cells each and four HBF base dies at 28,031,056 each. The sum of **1,485,861,708** excludes uncounted work, memory array internals, analog PHY and fillers. These ASAP7 block results span different implementation stages. Package routing, production LVS and full signoff remain open.
+
+Use [the accounting guide](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d5ea2fa6a8aad86d781c8868975d361a0e3c85c2/physical/README.md) for the 13 gaps and memory definitions. The [SQL examples](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/d5ea2fa6a8aad86d781c8868975d361a0e3c85c2/db/physical_queries.sql) work in both databases that hold the physical inventory. From this directory, open `trace.sqlite` and run the following queries.
+
+```sql
+ATTACH DATABASE 'physical.sqlite' AS pd;
+SELECT die, copies, die_cells, package_cells, leaf_macros, missing_areas, gaps
+FROM pd.ppa_die_totals ORDER BY die;
+SELECT DISTINCT l.criterion_id, l.source_path, l.relation, p.block, p.stage,
+       p.cells, p.report, p.freshness
+FROM sdd_layout_link l JOIN pd.ppa_block_status p USING (block)
+WHERE l.criterion_id='need/ecc' ORDER BY p.block, l.source_path;
+SELECT die, block, parent_only_ips FROM pd.ppa_mapping_coverage WHERE linked_ips=0;
+```
+
+Only `ppa_inventory` and its aggregate views account for physical quantities. Shared requirement links overlap. A parent path or an area scenario is context for review and carries no approval credit.
+
+```sh
+python3 -B mapwork/sdd/physical.py ../../../soc_knowledge_space --check
+python3 -B mapwork/sdd/refresh.py ../../../soc_knowledge_space --check
+```
+
+The second command includes the first check during V8.1 reconciliation. A reviewed physical release stays pinned even when requirement activity continues. For a new baseline, use `--sync FULL_KNOWLEDGE_COMMIT` in place of `--check` on the first command, then verify the new artifacts, refresh the distribution checksums and commit the companion, HTML and pin together. Changes to the schema or baseline totals require a review in [the exporter](mapwork/sdd/physical.py).
+
 ## Micro Architecture Planning
 
 Open [the English SDD view](index.html#sdd/MA-READ-ECC) locally. **Micro Architecture Planning** lists 52 drafts and 13 proposals. Pick a plan to compare the IPs it covers. Expand any stage to see the requirement, design decisions, source lines, verification evidence and PnR scope. Search for `MA-DMA` or `MA-ATTN` and export the filtered rows with their plan revisions. The SDD totals still count 200 reviewed IPs once each. 62 proposals are available for planning and stay outside that baseline.
