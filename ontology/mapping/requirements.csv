@@ -1,0 +1,863 @@
+﻿ID,영역,제목,원문위치,요구사항원문,근거분류,저장상태,현재근거상태,구현방식,구현파일,시험경로,결과자료,확인과제,승인,기록링크
+need/channels,HBF,독립 클록으로 동작하는 16개 채널,"4.1, 4.3",16 channels that work and are clocked independently of each other,저장소 연결,older,older,각 채널의 클록과 리셋을 분리하고 채널·링크 인스턴스를 묶습니다.,rtl/hbf/hbf_base_die.sv,"tb/hbf_die/test_die_stack.py::test_stack
+tb/hbf_die/test_die.py::test_bucr
+tb/hbf_die/test_die.py::test_link_error
+tb/hbf_die/test_die_link.py::test_link_error
+tb/hbf_die/test_rst.py::test_rst_types
+tb/hbf_die/test_die.py::test_maddr
+tb/hbf_die/test_die.py::test_sideband_packets
+tb/hbf_die/test_die.py::test_ready
+tb/hbf_die/test_die.py::test_always_on_registers","results/hbf_die_tests.json
+results/hbf_die_cdc.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L16
+need/rate,HBF,스택당 3.072 TB/s 읽기 대역폭,"Table 2, 4",3.072 TB/s of user data at speed grade 3: 192 GB/s in every channel,저장소 연결,open,open,읽기 요청을 플레인에 배분하고 페이지 데이터와 상태를 돌려줍니다. AXI 요청과 응답을 링크 전송 단위로 변환합니다.,"rtl/hbf/hbf_rd_core.sv
+rtl/link/hbf_link_dev.sv","tb/ucie/adapter/test_ucie_adapter.py::gapless
+tb/hbf_die/test_die_link.py::test_link_rate
+tb/hbf_top/test_hbf_rate.py::rates
+tb/hbf_top/test_hbf_rate.py::beside_registers
+tb/hbf_die/test_die_stack.py::test_stack","results/ucie_adapter_tests.json
+results/hbf_die_tests.json
+results/hbf_top_tests.json
+results/ucie_adapter_link_bandwidth.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L22
+need/grades,HBF,속도 등급과 채널별 AXI 포트,Table 4,"Speed grades 1, 2 and 3 (8, 16, 32 GT/s) and 1, 2 or 4 AXI ports per channel",저장소 연결,open,open,AXI 요청과 응답을 링크 전송 단위로 변환합니다. 디지털 어댑터가 플릿의 CRC와 재전송을 처리합니다. 물리 계층은 별도 범위입니다.,"rtl/link/hbf_link_dev.sv
+rtl/ucie/ucie_adapter.sv","tb/link/test_link_bw.py::fewer_ports
+tb/link/test_link.py::write_then_read
+tb/hbf_top/test_hbf_top.py::weights
+tb/hbf_die/test_die.py::test_always_on_registers
+tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_csr/test_regs.py::every_bit
+tb/hbf_csr/test_regs.py::settings_reach_their_places","results/ucie_adapter_tests.json
+results/hbf_top_tests.json
+results/hbf_die_tests.json
+results/hbf_csr_tests.json
+results/link_stack.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L28
+need/read_sizes,HBF,64 B 단위의 페이지 내 읽기,"4.1, 5.3.1","Reads of 64 bytes to 4 KiB in steps of 64, inside one page",저장소 연결,tested,tested,같은 ID의 순서를 관리하고 페이지 버퍼에서 응답 비트를 보냅니다. 읽기 요청을 플레인에 배분하고 페이지 데이터와 상태를 돌려줍니다.,"rtl/hbf/hbf_rd_port.sv
+rtl/hbf/hbf_rd_core.sv","tb/hbf/test_hbf_read.py::mixed
+tb/hbf/test_hbf_read.py::mixed_fast
+tb/hbf/test_hbf_read.py::codes
+tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf/test_hbf_read.py::shared
+tb/hbf/test_hbf_read.py::crowd
+tb/hbf/test_hbf_read.py::page_over_all_ports
+tb/hbf/test_hbf_read.py::pages
+tb/hbf/test_hbf_read.py::single_reads_outstanding
+tb/hbf_top/test_hbf_top.py::weights
+tb/hbf/test_hbf_read.py::same_id
+tb/link/test_link.py::equal_low_ids
+tb/hbf/test_hbf_read.py::id_table
+tb/hbf/test_hbf_read.py::high_ids","results/hbf_read_tests.json
+results/hbf_top_tests.json
+results/ucie_adapter_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L34
+need/write_sizes,HBF,64 B 조각을 모아 4 KiB 쓰기,"4.1, 4.6, 5.4.1",Writes in pieces of 64 bytes to 4 KiB that make up whole 4 KiB pages,저장소 연결,open,open,쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.,rtl/hbf/hbf_wr_core.sv,"tb/hbf_wr/test_hbf_wr.py::fields
+tb/hbf_top/test_hbf_top.py::write_codes
+tb/hbf_wr/test_hbf_wr.py::one_page
+tb/hbf_die/test_die_whole.py::test_whole
+tb/hbf_wr/test_hbf_wr.py::all_planes
+tb/hbf_wr/test_hbf_wr.py::singles
+tb/hbf_wr/test_hbf_wr.py::storm_plain
+tb/hbf_top/test_hbf_top.py::mixture
+tb/hbf_top/test_hbf_top.py::weights
+tb/hbf_die/test_die_link.py::test_link_single_writes","results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L40
+need/types,HBF,AxUSER의 명령 종류 구분,"5.2.4, Table 8","AxUSER chooses flash, scratchpad or administration; answers repeat the type",저장소 연결,open,open,주소와 요청 종류를 보고 읽기·쓰기·관리 경로를 선택합니다.,rtl/hbf/hbf_route.sv,"tb/hbf_csr/test_route.py::flash_alone
+tb/hbf_csr/test_cmd.py::unknown
+tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf_csr/test_route.py::mixed
+tb/hbf_top/test_hbf_top.py::admin_beside_reads
+tb/hbf/test_hbf_read.py::codes
+tb/hbf_wr/test_hbf_wr.py::fields
+tb/hbf_top/test_hbf_top.py::write_codes","results/hbf_csr_tests.json
+results/hbf_top_tests.json
+results/hbf_read_tests.json
+results/hbf_wr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L46
+need/ucie,HBF,AXI 전송과 UCIe CRC·재시도,"5.1, 5.2.1","UCIe streaming protocol: AXI over UCIe, die-to-die adapter with CRC and retry",저장소 연결,open,failed,AXI 요청과 응답을 링크 전송 단위로 변환합니다. 디지털 어댑터가 플릿의 CRC와 재전송을 처리합니다. 물리 계층은 별도 범위입니다.,"rtl/link/hbf_link_dev.sv
+rtl/ucie/ucie_adapter.sv","tb/ucie/adapter/test_ucie_adapter.py::link_error
+tb/ucie/adapter/test_ucie_phy.py::link_error
+tb/ucie/adapter/test_ucie_adapter.py::partner_reset
+tb/link/test_link.py::link_lost
+tb/ucie/adapter/test_ucie_adapter.py::bring_up
+tb/ucie/adapter/test_ucie_adapter.py::no_answer
+tb/hbf_die/test_die.py::test_link_error
+tb/hbf_die/test_die_link.py::test_link_error
+tb/link/test_link.py::retrain
+tb/ucie/adapter/test_ucie_adapter.py::damage_long
+tb/ucie/adapter/test_ucie_adapter.py::lost_flits
+tb/ucie/adapter/test_ucie_adapter.py::doubled_flits
+tb/ucie/adapter/test_ucie_adapter.py::all_errors
+tb/link/test_link.py::lost_flits
+tb/ucie/adapter/test_ucie_adapter.py::sideband_losses
+tb/ucie/adapter/test_ucie_adapter.py::garbled_capabilities
+tb/ucie/adapter/test_ucie_adapter.py::every_bit
+tb/ucie/adapter/test_ucie_adapter.py::reference
+tb/link/test_link.py::bring_up
+tb/link/test_link.py::blocked_port
+tb/link/test_link.py::blocked_channel","results/ucie_adapter_tests.json
+results/hbf_die_tests.json",finding/own.1,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L52
+need/phy,HBF,64레인 UCIe PHY,4.4,"UCIe PHY, 64 lanes at up to 32 GT/s",저장소 연결,out,out,Put aside on the user's word (25 December). The adapter ends at the PHY's standard interface; a model of the wires stands in its place.,,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L58
+need/scratchpad,HBF,베이스 다이의 스크래치패드,"4.1, 11.3",Scratchpad memory in the base die,저장소 연결,out,out,"Optional and product specific. Its size register reads 0, commands to it are refused with status 0x3.",,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L64
+need/batch,HBF,같은 페이지의 읽기 묶음,"5.3.2, Table 8",Batch hint: reads of one page that belong together are served from one sense,저장소 연결,open,open,같은 페이지의 요청을 묶고 필요하면 센스 레벨을 바꿉니다. 같은 ID의 순서를 관리하고 페이지 버퍼에서 응답 비트를 보냅니다.,"rtl/hbf/hbf_rd_sense.sv
+rtl/hbf/hbf_rd_port.sv","tb/hbf_top/test_hbf_top.py::mixture
+tb/hbf/test_hbf_read.py::batch
+tb/hbf/test_hbf_read.py::long_list
+tb/hbf/test_hbf_read.py::pages
+tb/hbf/test_hbf_read.py::single_reads_outstanding
+tb/hbf_csr/test_regs.py::settings_reach_their_places
+tb/hbf_csr/test_regs.py::read_settings_wait
+tb/hbf_csr/test_tmr.py::every_unit
+tb/hbf_top/test_hbf_top.py::batch_wait","results/hbf_top_tests.json
+results/hbf_read_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L72
+need/read_order,HBF,동일 ID의 읽기 응답 순서,"5.2.4, 5.3.1","Answers with the same ID stay in order, others may overtake",저장소 연결,open,open,같은 ID의 순서를 관리하고 페이지 버퍼에서 응답 비트를 보냅니다. 주소와 요청 종류를 보고 읽기·쓰기·관리 경로를 선택합니다.,"rtl/hbf/hbf_rd_port.sv
+rtl/hbf/hbf_route.sv","tb/hbf/test_hbf_read.py::independent
+tb/hbf_csr/test_route.py::nobody_takes_the_answers
+tb/hbf_csr/test_route.py::slow_flash_and_equal_ids
+tb/hbf/test_hbf_read.py::cache_rules
+tb/hbf/test_hbf_read.py::same_id
+tb/hbf/test_hbf_read.py::id_comes_back
+tb/hbf/test_hbf_read.py::turns
+tb/hbf/test_hbf_latency.py::latency","results/hbf_read_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L78
+need/read_status,HBF,읽기 상태 코드와 오류 보고,"5.5, Table 12","Status of every read: retired, restricted, bad field, lost, corrected, retry, erased, capacity retired, blocked, write pending",저장소 연결,failed,failed,"같은 ID의 순서를 관리하고 페이지 버퍼에서 응답 비트를 보냅니다. 읽기 요청을 플레인에 배분하고 페이지 데이터와 상태를 돌려줍니다. 블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다. 온도 단계에 따라 동작 제한과 경보를 제어합니다.","rtl/hbf/hbf_rd_port.sv
+rtl/hbf/hbf_rd_core.sv
+rtl/hbf/hbf_blk.sv
+rtl/hbf/hbf_therm.sv","tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf_top/test_hbf_top.py::no_spares_left
+tb/hbf/test_hbf_read.py::codes
+tb/hbf_blk/test_hbf_blk.py::spare_blocks
+tb/hbf_csr/test_route.py::not_ready
+tb/hbf_top/test_hbf_top.py::first_start
+tb/hbf/test_hbf_read.py::retry_by_host
+tb/hbf/test_hbf_read.py::retry_by_base_die
+tb/hbf_top/test_hbf_top.py::lost_pages
+tb/hbf_top/test_hbf_top.py::weak_blocks
+tb/hbf_csr/test_route.py::severe
+tb/hbf_top/test_hbf_top.py::heat
+tb/hbf/test_hbf_read.py::throttle_severe
+tb/hbf_top/test_hbf_top.py::unfinished
+tb/hbf/test_hbf_read.py::unfinished_writes","results/hbf_top_tests.json
+results/hbf_read_tests.json
+results/hbf_blk_tests.json
+results/hbf_csr_tests.json",finding/own.2,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L84
+need/retry,HBF,읽기 전압을 바꿔 재시도,"5.5, 11.5.1.6","Read retry at shifted levels, by the base die or by the host",저장소 연결,open,open,같은 페이지의 요청을 묶고 필요하면 센스 레벨을 바꿉니다. 읽기 요청을 플레인에 배분하고 페이지 데이터와 상태를 돌려줍니다.,"rtl/hbf/hbf_rd_sense.sv
+rtl/hbf/hbf_rd_core.sv","tb/hbf/test_hbf_read.py::stages_ahead
+tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf/test_hbf_read.py::retry_by_base_die
+tb/hbf_top/test_hbf_top.py::lost_pages
+tb/hbf_csr/test_regs.py::settings_reach_their_places
+tb/hbf/test_hbf_read.py::retry_by_host
+tb/hbf_top/test_hbf_top.py::wrong_level","results/hbf_read_tests.json
+results/hbf_top_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L90
+need/raw,HBF,쓰기 후 읽기의 일관성,"5.4.3, Table 12","A read after a write to the same address gets the new data or status 0xA, never the old data",저장소 연결,open,open,쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다. 주소와 요청 종류를 보고 읽기·쓰기·관리 경로를 선택합니다. 읽기 요청을 플레인에 배분하고 페이지 데이터와 상태를 돌려줍니다.,"rtl/hbf/hbf_wr_core.sv
+rtl/hbf/hbf_route.sv
+rtl/hbf/hbf_rd_core.sv","tb/hbf_csr/test_route.py::read_after_write
+tb/hbf_csr/test_route.py::read_beside_a_write
+tb/hbf_csr/test_route.py::read_behind_a_queue_of_writes
+tb/hbf_csr/test_cmd.py::read_behind_a_write_behind_an_exchange
+tb/hbf/test_hbf_read.py::writer
+tb/hbf/test_hbf_read.py::forgotten_copies
+tb/hbf_top/test_hbf_top.py::mixture
+tb/hbf_top/test_hbf_top.py::weights
+tb/hbf_top/test_hbf_top.py::read_among_rewrites
+tb/hbf_top/test_hbf_top.py::new_contents_under_reads
+tb/hbf_top/test_hbf_top.py::erase_under_reads
+tb/hbf_top/test_hbf_top.py::unfinished
+tb/hbf_wr/test_hbf_wr.py::look
+tb/hbf/test_hbf_read.py::unfinished_writes
+tb/hbf_csr/test_route.py::read_does_not_wait_for_ever
+tb/hbf_wr/test_hbf_wr.py::warm_reset","results/hbf_csr_tests.json
+results/hbf_read_tests.json
+results/hbf_top_tests.json
+results/hbf_wr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L96
+need/collect,HBF,쓰기 조각 수집과 시간 제한,"5.4.1, 11.5.2.5",Collects 4 KiB from any mix of pieces; a time limit set by the host ends an unfinished page with 0x5,저장소 연결,tested,older,쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.,rtl/hbf/hbf_wr_core.sv,"tb/hbf_wr/test_hbf_wr.py::limit
+tb/hbf_wr/test_hbf_wr.py::storm_plain
+tb/hbf_wr/test_hbf_wr.py::late
+tb/hbf_top/test_hbf_top.py::write_codes
+tb/hbf_wr/test_hbf_wr.py::storm_settings
+tb/hbf_wr/test_hbf_wr.py::late_long
+tb/hbf_csr/test_tmr.py::every_unit
+tb/hbf_csr/test_regs.py::settings_reach_their_places","results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L104
+need/pending,HBF,보류할 수 있는 쓰기 수,11.5.2.4,Publishes how many 4 KiB units may wait and refuses more with 0x4,저장소 연결,open,open,쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다. 채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.,"rtl/hbf/hbf_wr_core.sv
+rtl/hbf/hbf_csr.sv","tb/hbf_wr/test_hbf_wr.py::limit_small
+tb/hbf_wr/test_hbf_wr.py::storm_settings
+tb/hbf_top/test_hbf_top.py::write_codes
+tb/hbf_wr/test_hbf_wr.py::limit
+tb/hbf_wr/test_hbf_wr.py::many_commands
+tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_csr/test_regs.py::every_bit
+tb/hbf_die/test_die_link.py::test_link_single_writes
+tb/hbf_wr/test_hbf_wr.py::limit_edge","results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/hbf_csr_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L110
+need/write_order,HBF,블록 내 페이지 쓰기 순서,"11.5.2.2, 11.5.2.6","Pages of a block in order: 0x2 for a page already written, 0x6 for one that is skipped",저장소 연결,open,open,"쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다. 블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다.","rtl/hbf/hbf_wr_core.sv
+rtl/hbf/hbf_blk.sv","tb/hbf_wr/test_hbf_wr.py::rounds
+tb/hbf_top/test_hbf_top.py::new_contents_under_reads
+tb/hbf_wr/test_hbf_wr.py::chain
+tb/hbf_top/test_hbf_top.py::weights
+tb/hbf_blk/test_hbf_blk.py::page_0_refused
+tb/hbf_wr/test_hbf_wr.py::last_page
+tb/hbf_wr/test_hbf_wr.py::twice
+tb/hbf_top/test_hbf_top.py::write_codes
+tb/hbf_wr/test_hbf_wr.py::skipped
+tb/hbf_blk/test_hbf_blk.py::first_steps
+tb/hbf_wr/test_hbf_wr.py::at_once
+tb/hbf_wr/test_hbf_wr.py::storm_plain
+tb/hbf_top/test_hbf_top.py::mixture
+tb/hbf_wr/test_hbf_wr.py::no_block_now
+tb/hbf_blk/test_hbf_blk.py::write_path_out_of_order","results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/hbf_blk_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L116
+need/program_fail,HBF,프로그램 실패 후 복구,11.5.2.7,"A failed program is answered with 0x7, everything behind it with 0x6, and the block can be written again from page 0",저장소 연결,tested,older,"쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다. 블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다.","rtl/hbf/hbf_wr_core.sv
+rtl/hbf/hbf_blk.sv","tb/hbf_wr/test_hbf_wr.py::program_fails
+tb/hbf_top/test_hbf_top.py::write_codes
+tb/hbf_top/test_hbf_top.py::failures
+tb/hbf_top/test_hbf_top.py::all_fail
+tb/hbf_blk/test_hbf_blk.py::first_steps
+tb/hbf_top/test_hbf_top.py::no_spares_left
+tb/hbf_wr/test_hbf_wr.py::erase_fails
+tb/hbf_wr/test_hbf_wr.py::gone_block
+tb/hbf_blk/test_hbf_blk.py::spare_blocks
+tb/hbf_top/test_hbf_top.py::weak_blocks
+tb/hbf_blk/test_hbf_blk.py::bad_blocks_with_data","results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/hbf_blk_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L122
+need/write_answer,HBF,플래시 저장 후 쓰기 응답,5.4.1,The answer to a write comes only after the page is in the flash,저장소 연결,open,open,쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.,rtl/hbf/hbf_wr_core.sv,"tb/hbf_wr/test_hbf_wr.py::port_blocked
+tb/hbf_csr/test_route.py::nobody_takes_the_answers
+tb/hbf_wr/test_hbf_wr.py::same_id
+tb/hbf_wr/test_hbf_wr.py::one_id
+tb/hbf_wr/test_hbf_wr.py::program_fails
+tb/hbf_top/test_hbf_top.py::failures
+tb/hbf_wr/test_hbf_wr.py::fields
+tb/hbf_top/test_hbf_top.py::write_codes
+tb/hbf_wr/test_hbf_wr.py::severe
+tb/hbf_top/test_hbf_top.py::heat
+tb/hbf_csr/test_route.py::severe","results/hbf_wr_tests.json
+results/hbf_csr_tests.json
+results/hbf_top_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L128
+need/ecc,HBF,오류 정정과 비트 손실률,"4.4, Table 33",Error correction for less than one lost bit in 1e16,저장소 연결,failed,failed,쓰기 데이터에서 BCH 패리티를 생성합니다. 읽기 데이터의 비트 오류를 찾아 보정합니다. 정정 결과를 채널의 읽기 경로와 연결합니다.,"rtl/hbf_ecc/bch_enc.sv
+rtl/hbf_ecc/bch_dec.sv
+rtl/hbf/hbf_ecc_dec.sv","tb/hbf_ecc/test_ecc.py::test_random_1_to_6
+tb/hbf_ecc/test_ecc.py::test_single
+tb/hbf_ecc/test_ecc.py::test_double
+tb/hbf_ecc/test_ecc_stat.py::test_stat
+tb/hbf/test_hbf_read.py::mixed
+tb/hbf_ecc/test_ecc.py::test_encoder
+tb/hbf_wr/test_hbf_wr.py::storm_plain
+tb/hbf_top/test_hbf_top.py::mixture
+tb/hbf_top/test_hbf_top.py::weights
+tb/hbf/test_hbf_read.py::codes
+tb/hbf_top/test_hbf_top.py::lost_pages
+tb/hbf_ecc/test_ecc.py::test_seven
+tb/hbf_ecc/test_ecc.py::test_heavy
+tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf/test_hbf_read.py::retry_by_base_die
+tb/hbf/test_hbf_read.py::retry_by_host
+tb/hbf_top/test_hbf_top.py::wrong_level
+tb/hbf_ecc/test_ecc.py::test_erased
+tb/hbf_ecc/test_ecc.py::test_programmed_never_erased
+tb/hbf_ecc/test_ecc.py::test_erased_lookalike
+tb/hbf_ecc/test_ecc.py::test_raw_error_rate","results/hbf_read_tests.json
+results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/ecc_ind.json
+results/ecc_stat.json
+results/ecc_strength.json
+results/ecc_ind_strength.json",finding/own.2,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L136
+need/nand_cmd,HBF,NAND 명령과 스케줄링,4.4,"Commands and data for the core dies: sense, program, erase, scheduling",저장소 연결,tested,older,플래시 다이에 전달할 명령을 선택합니다. 같은 페이지의 요청을 묶고 필요하면 센스 레벨을 바꿉니다. 쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.,"rtl/hbf/hbf_cmd.sv
+rtl/hbf/hbf_rd_sense.sv
+rtl/hbf/hbf_wr_core.sv","tb/hbf_blk/test_hbf_cmd.py::traffic
+tb/hbf_top/test_hbf_top.py::mixture
+tb/hbf_boot/test_hbf_boot.py::first_start
+tb/hbf_wr/test_hbf_wr.py::limits
+tb/hbf_wr/test_hbf_wr.py::limits_moving
+tb/hbf_top/test_hbf_top.py::heat
+tb/hbf_blk/test_hbf_cmd.py::never_shut_out
+tb/hbf_blk/test_hbf_cmd.py::reads_first
+tb/hbf_wr/test_hbf_wr.py::program_fails
+tb/hbf_wr/test_hbf_wr.py::erase_fails
+tb/hbf_top/test_hbf_top.py::failures","results/hbf_blk_tests.json
+results/hbf_top_tests.json
+results/hbf_boot_tests.json
+results/hbf_wr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L142
+need/read_count,HBF,블록별 읽기 횟수와 경고,"4.1, 4.4, 11.5","Counts the reads of every block, warns the host, lets it read the count",저장소 연결,tested,tested,"블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다. 채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.","rtl/hbf/hbf_blk.sv
+rtl/hbf/hbf_csr.sv","tb/hbf_blk/test_hbf_blk.py::resets
+tb/hbf_blk/test_hbf_cmd.py::resets
+tb/hbf_boot/test_hbf_boot.py::service
+tb/hbf_top/test_hbf_top.py::block_counters
+tb/hbf/test_hbf_read.py::mixed
+tb/hbf_blk/test_hbf_cmd.py::traffic
+tb/hbf_blk/test_hbf_blk.py::counters
+tb/hbf_blk/test_hbf_blk.py::random_traffic
+tb/hbf_csr/test_regs.py::blocks_and_zones
+tb/hbf_blk/test_hbf_size.py::questions
+tb/hbf_blk/test_hbf_blk.py::limit_lowered
+tb/hbf/test_hbf_read.py::codes
+tb/hbf_top/test_hbf_top.py::read_codes","results/hbf_blk_tests.json
+results/hbf_boot_tests.json
+results/hbf_top_tests.json
+results/hbf_read_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L148
+need/bad_blocks,HBF,불량 블록 교체와 퇴역,"4.1, 11.5.2.8",Replaces bad blocks by spare ones; without a spare the block is retired and reported,저장소 연결,open,open,"블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다.",rtl/hbf/hbf_blk.sv,"tb/hbf_blk/test_hbf_blk.py::spare_blocks
+tb/hbf_blk/test_hbf_blk.py::host_levels
+tb/hbf_top/test_hbf_top.py::failures
+tb/hbf_top/test_hbf_top.py::bad_from_the_maker
+tb/hbf_boot/test_hbf_boot.py::first_start
+tb/hbf_blk/test_hbf_blk.py::jobs
+tb/hbf_boot/test_hbf_boot.py::life_1
+tb/hbf_wr/test_hbf_wr.py::gone_block
+tb/hbf_top/test_hbf_top.py::no_spares_left
+tb/hbf_top/test_hbf_top.py::weak_blocks
+tb/hbf_wr/test_hbf_wr.py::erase_fails
+tb/hbf_csr/test_log.py::interrupt
+tb/hbf_csr/test_regs.py::state_of_the_hardware
+tb/hbf_blk/test_hbf_blk.py::random_traffic
+tb/hbf_blk/test_hbf_blk.py::two_lost_pages
+tb/hbf_top/test_hbf_top.py::lost_pages
+tb/hbf_wr/test_hbf_wr.py::no_block_now
+tb/hbf_boot/test_hbf_boot.py::service
+tb/hbf_boot/test_hbf_boot.py::cuts","results/hbf_blk_tests.json
+results/hbf_top_tests.json
+results/hbf_boot_tests.json
+results/hbf_wr_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L154
+need/reduced,HBF,퇴역 블록 지도 유지,"5.2.4.7, 11.5.1.8","Bitmap of retired blocks, also after a loss of power (ADMIN 0x0A)",저장소 연결,tested,older,"블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다. 채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다. 기동과 종료 순서 및 관리 테이블 복구를 담당합니다.","rtl/hbf/hbf_blk.sv
+rtl/hbf/hbf_csr.sv
+rtl/hbf/hbf_boot.sv","tb/hbf_blk/test_hbf_size.py::walk_and_bitmap
+tb/hbf_csr/test_cmd.py::bist_and_capacity
+tb/hbf_top/test_hbf_top.py::no_spares_left
+tb/hbf_csr/test_cmd.py::random_commands
+tb/hbf_top/test_hbf_top.py::weak_blocks
+tb/hbf_csr/test_regs.py::state_of_the_hardware","results/hbf_blk_tests.json
+results/hbf_csr_tests.json
+results/hbf_top_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L160
+need/wear,HBF,마모 평준화,11.4,Wear levelling by the base die or by the host,저장소 연결,tested,older,"블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다.",rtl/hbf/hbf_blk.sv,"tb/hbf_csr/test_regs.py::features
+tb/hbf_csr/test_regs.py::every_bit
+tb/hbf_blk/test_hbf_blk.py::random_traffic
+tb/hbf_blk/test_hbf_wear.py::wear
+tb/hbf_blk/test_hbf_blk.py::host_levels
+tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_top/test_hbf_top.py::block_counters
+tb/hbf_csr/test_regs.py::state_of_the_hardware
+tb/hbf_boot/test_hbf_boot.py::service
+tb/hbf_boot/test_hbf_boot.py::reset_forgets_nothing
+tb/hbf_wr/test_hbf_wr.py::storm_plain","results/hbf_csr_tests.json
+results/hbf_blk_tests.json
+results/hbf_top_tests.json
+results/hbf_boot_tests.json
+results/hbf_wr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L166
+need/zones,HBF,영역 교환과 소거 횟수,"5.2.4.6, 11.4.1","Zones that the host can swap (ADMIN 0x08), erase cycles per zone",저장소 연결,tested,tested,"블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다. 채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.","rtl/hbf/hbf_blk.sv
+rtl/hbf/hbf_csr.sv","tb/hbf_csr/test_cmd.py::remap
+tb/hbf_blk/test_hbf_blk.py::jobs
+tb/hbf_top/test_hbf_top.py::zones_under_reads
+tb/hbf_csr/test_cmd.py::random_commands
+tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_top/test_hbf_top.py::block_counters
+tb/hbf_csr/test_regs.py::blocks_and_zones
+tb/hbf_blk/test_hbf_size.py::questions
+tb/hbf_csr/test_cmd.py::exchange_waits_for_reads
+tb/hbf_top/test_hbf_top.py::exchange_cut_short","results/hbf_csr_tests.json
+results/hbf_blk_tests.json
+results/hbf_top_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L172
+need/refresh,HBF,보존을 위한 데이터 재기록,"11.5, Table 33",The host rewrites data every 24 hours or after too many reads; here the old copy stays readable meanwhile,저장소 연결,open,open,"블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다. 쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.","rtl/hbf/hbf_blk.sv
+rtl/hbf/hbf_wr_core.sv","tb/hbf_boot/test_hbf_boot.py::renewed
+tb/hbf_top/test_hbf_top.py::refresh
+tb/hbf_top/test_hbf_top.py::refresh_fails
+tb/hbf_top/test_hbf_top.py::new_contents_under_reads
+tb/hbf_blk/test_hbf_blk.py::counters
+tb/hbf_csr/test_log.py::blocks_to_be_written_anew
+tb/hbf_csr/test_log.py::interrupt
+tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf_top/test_hbf_top.py::block_counters","results/hbf_top_tests.json
+results/hbf_blk_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L178
+need/nand_init,HBF,전원 인가 후 NAND 초기화,"4.4, 7.4","Starts the core dies after power-up, finds factory marks, restores the tables",저장소 연결,open,open,기동과 종료 순서 및 관리 테이블 복구를 담당합니다.,rtl/hbf/hbf_boot.sv,"tb/hbf_top/test_hbf_top.py::bad_from_the_maker
+tb/hbf_boot/test_hbf_boot.py::life_1
+tb/hbf_boot/test_hbf_boot.py::silent
+tb/hbf_boot/test_hbf_boot.py::cuts
+tb/hbf_boot/test_hbf_boot.py::damage
+tb/hbf_boot/test_hbf_boot.py::half_a_stop
+tb/hbf_boot/test_hbf_boot.py::damaged_newest
+tb/hbf_boot/test_hbf_boot.py::first_start
+tb/hbf_boot/test_hbf_boot.py::levels
+tb/hbf_boot/test_hbf_boot_time.py::start_times
+tb/hbf_csr/test_regs.py::state_of_the_hardware
+tb/hbf_die/test_die.py::test_ready
+tb/hbf_top/test_hbf_top.py::silent
+tb/hbf_top/test_hbf_top.py::first_start
+tb/hbf_csr/test_route.py::not_ready
+tb/hbf_die/test_die_real.py::test_real_start
+tb/hbf_boot/test_hbf_boot.py::ram_lost
+tb/hbf_die/test_die.py::test_heat
+tb/hbf_die/test_rst.py::test_rst_heat
+tb/hbf_boot/test_hbf_boot.py::service
+tb/hbf_top/test_hbf_top.py::stop_and_start
+tb/hbf_die/test_die_real.py::test_real_resets","results/hbf_top_tests.json
+results/hbf_boot_tests.json
+results/hbf_csr_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L184
+need/tsv,HBF,불량 수직 연결 검출과 예비선 전환,"4.1, 4.4",Finds failed through-silicon vias and maps spare ones,저장소 연결,out,out,Needs the maker's via map and test structures; nothing about them is public.,,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L190
+need/admin_feature,HBF,기능 설정과 조회,"5.2.4.1, 5.2.4.2","Set Feature and Get Feature (0x01, 0x02)",저장소 연결,tested,tested,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.,rtl/hbf/hbf_csr.sv,"tb/hbf_csr/test_cmd.py::unknown
+tb/hbf_csr/test_regs.py::features
+tb/hbf_csr/test_cmd.py::random_commands",results/hbf_csr_tests.json,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L198
+need/admin_erase,HBF,보안 소거,"5.2.4.3, 12.2","Secure Erase of a channel or of zones (0x03), data in buffers included",저장소 연결,tested,older,"채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다. 블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다. 쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.","rtl/hbf/hbf_csr.sv
+rtl/hbf/hbf_blk.sv
+rtl/hbf/hbf_wr_core.sv","tb/hbf_csr/test_cmd.py::erase
+tb/hbf_blk/test_hbf_blk.py::jobs
+tb/hbf_top/test_hbf_top.py::erase_under_reads
+tb/hbf_csr/test_cmd.py::erase_and_reset
+tb/hbf_top/test_hbf_top.py::admin_beside_reads
+tb/hbf_csr/test_cmd.py::random_commands
+tb/hbf_blk/test_hbf_blk.py::page_0_beside_an_erase
+tb/hbf_blk/test_hbf_size.py::erase_and_swap
+tb/hbf_top/test_hbf_top.py::weak_blocks
+tb/hbf_wr/test_hbf_wr.py::storm_worn","results/hbf_csr_tests.json
+results/hbf_blk_tests.json
+results/hbf_top_tests.json
+results/hbf_wr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L204
+need/admin_log,HBF,상태와 오류 로그,5.2.4.4,"Log pages (0x04): health, errors, link errors, telemetry",저장소 연결,open,open,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다. 상태와 오류를 로그에 기록합니다.,"rtl/hbf/hbf_csr.sv
+rtl/hbf/hbf_log.sv","tb/hbf_csr/test_log.py::smart_log
+tb/hbf_csr/test_log.py::errors_of_all_sources
+tb/hbf_csr/test_log.py::ring
+tb/hbf_csr/test_log.py::all_at_once
+tb/hbf_top/test_hbf_top.py::failures
+tb/hbf_csr/test_log.py::reset_at_any_time
+tb/hbf_top/test_hbf_top.py::reset_before_ready
+tb/hbf_die/test_die_real.py::test_real_marks
+tb/hbf_csr/test_log.py::link_log
+tb/hbf_csr/test_log.py::telemetry
+tb/hbf_csr/test_log.py::snapshots_by_the_clock
+tb/hbf_csr/test_cmd.py::log_pages
+tb/hbf_csr/test_cmd.py::random_commands","results/hbf_csr_tests.json
+results/hbf_top_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L210
+need/admin_bist,HBF,내장 자가 시험,"5.2.4.5, 8.9",Built-in self test (0x07),저장소 연결,out,out,The command is decoded and refused; the test patterns belong to the maker's memory and wafer test.,,tb/hbf_csr/test_cmd.py::bist_and_capacity,results/hbf_csr_tests.json,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L216
+need/admin_ucie,HBF,UCIe 오류 카운터,Table 9,UCIe error counters (0x09),저장소 연결,open,open,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다. 디지털 어댑터가 플릿의 CRC와 재전송을 처리합니다. 물리 계층은 별도 범위입니다.,"rtl/hbf/hbf_csr.sv
+rtl/ucie/ucie_adapter.sv","tb/hbf_csr/test_cmd.py::link_counters
+tb/hbf_die/test_die.py::test_always_on_registers","results/hbf_csr_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L223
+need/admin_reg,HBF,메인밴드 레지스터 접근,"5.2.4.8, 5.2.4.9",Registers through the main band (0x20),저장소 연결,open,open,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.,rtl/hbf/hbf_csr.sv,"tb/hbf_csr/test_cmd.py::nobody_answers
+tb/hbf_csr/test_cmd.py::jobs_that_do_not_end
+tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_csr/test_regs.py::every_bit
+tb/hbf_csr/test_regs.py::blocks_and_zones
+tb/hbf_csr/test_regs.py::always_on
+tb/hbf_die/test_die.py::test_always_on_registers
+tb/hbf_csr/test_regs.py::bursts
+tb/hbf_csr/test_regs.py::the_same_register_at_the_same_time
+tb/hbf_die/test_die_real.py::test_real_start","results/hbf_csr_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L229
+need/geometry,HBF,다이·플레인·페이지 구성 정보,5.7,"Registers that tell the host dies, planes, pages and the interleaving",저장소 연결,older,older,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.,rtl/hbf/hbf_csr.sv,"tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_top/test_hbf_top.py::failures","results/hbf_csr_tests.json
+results/hbf_top_tests.json
+results/hbf_client_day.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L235
+need/mmio,HBF,채널 제어와 상태 레지스터,"5.9.2, Table 16","Registers of a channel: capability, control, status, reset, temperature, timers, wear, capacity",저장소 연결,tested,older,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.,rtl/hbf/hbf_csr.sv,"tb/hbf_csr/test_regs.py::after_reset
+tb/hbf_csr/test_regs.py::every_bit
+tb/hbf_die/test_die_real.py::test_real_start
+tb/hbf/test_hbf_read.py::single_reads_outstanding
+tb/hbf/test_hbf_read.py::long_list
+tb/hbf_top/test_hbf_top.py::settings_beside_reads
+tb/hbf_blk/test_hbf_blk.py::settings_at_any_moment
+tb/hbf_wr/test_hbf_wr.py::storm_settings
+tb/hbf_csr/test_route.py::settings_under_traffic
+tb/hbf_csr/test_regs.py::read_settings_wait
+tb/hbf_csr/test_regs.py::features
+tb/hbf_csr/test_route.py::on_and_off
+tb/hbf_csr/test_cmd.py::stop
+tb/hbf_top/test_hbf_top.py::stop_and_start
+tb/hbf_csr/test_regs.py::state_of_the_hardware
+tb/hbf_top/test_hbf_top.py::first_start
+tb/hbf_top/test_hbf_top.py::heat
+tb/hbf_csr/test_cmd.py::reset_command
+tb/hbf_die/test_die.py::test_bucr
+tb/hbf_top/test_hbf_top.py::warm_resets
+tb/hbf_boot/test_hbf_therm.py::states
+tb/hbf_die/test_die.py::test_heat
+tb/hbf_top/test_hbf_top.py::reset_before_ready
+tb/hbf_die/test_die_real.py::test_real_marks
+tb/hbf_top/test_hbf_top.py::read_codes
+tb/hbf_csr/test_tmr.py::every_unit
+tb/hbf_csr/test_regs.py::settings_reach_their_places
+tb/hbf_top/test_hbf_top.py::batch_wait
+tb/hbf_csr/test_regs.py::things_that_happen
+tb/hbf_die/test_review_rst.py::test_review_100mhz
+tb/hbf_die/test_review_rst.py::test_review_200mhz
+tb/hbf_wr/test_hbf_wr.py::late
+tb/hbf_wr/test_hbf_wr.py::late_long
+tb/hbf_top/test_hbf_top.py::write_codes","results/hbf_csr_tests.json
+results/hbf_read_tests.json
+results/hbf_top_tests.json
+results/hbf_blk_tests.json
+results/hbf_wr_tests.json
+results/hbf_die_tests.json
+results/hbf_boot_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L241
+need/always_on,HBF,상시 전원 레지스터,"5.9.1, Table 15",Registers that work before the core supplies are on,저장소 연결,tested,older,주 전원이 꺼져 있는 동안에도 기동 신호와 상태를 관리합니다.,rtl/hbf/hbf_aon.sv,"tb/hbf_die/test_die.py::test_straps
+tb/hbf_die/test_die.py::test_sideband_packets
+tb/hbf_die/test_die.py::test_always_on_registers
+tb/hbf_die/test_die.py::test_power_up
+tb/hbf_die/test_die.py::test_ready
+tb/hbf_die/test_die.py::test_silent_registers
+tb/hbf_die/test_die.py::test_maddr
+tb/hbf_die/test_die.py::test_both_ways
+tb/hbf_csr/test_regs.py::always_on","results/hbf_die_tests.json
+results/hbf_csr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L247
+need/sideband,HBF,UCIe 사이드밴드 레지스터 접근,5.8,"Register access over the UCIe sideband, vendor messages",저장소 연결,open,open,사이드밴드 요청을 레지스터 트랜잭션으로 바꿉니다.,rtl/hbf/hbf_sbreg.sv,"tb/hbf_die/test_die.py::test_power_up
+tb/hbf_die/test_die.py::test_link_error
+tb/hbf_die/test_die_link.py::test_link_error
+tb/hbf_die/test_die.py::test_silent_registers
+tb/hbf_die/test_parts.py::test_parts_sideband
+tb/ucie/adapter/test_ucie_adapter.py::foreign_packets
+tb/hbf_die/test_die.py::test_random
+tb/hbf_die/test_die.py::test_sideband_packets
+tb/hbf_die/test_die.py::test_sideband_errors","results/hbf_die_tests.json
+results/ucie_adapter_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L253
+need/irq,HBF,호스트 인터럽트,Table 11,Interrupt to the host,저장소 연결,open,open,채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다. 상태와 오류를 로그에 기록합니다.,"rtl/hbf/hbf_csr.sv
+rtl/hbf/hbf_log.sv","tb/hbf_csr/test_log.py::interrupt
+tb/hbf_die/test_die.py::test_interrupt
+tb/hbf_die/test_die_real.py::test_real_start
+tb/hbf_die/test_die_real.py::test_real_resets
+tb/hbf_die/test_die_real.py::test_real_heat","results/hbf_csr_tests.json
+results/hbf_die_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L259
+need/resets,HBF,외부 리셋과 데이터 보존,7.3,Two reset pins with a glitch filter; a reset loses no page that was answered,저장소 연결,tested,older,"리셋 입력을 걸러 각 블록에 순서대로 전달합니다. 블록 매핑, 읽기 횟수와 퇴역 상태를 관리합니다.","rtl/hbf/hbf_rst.sv
+rtl/hbf/hbf_blk.sv","tb/hbf_die/test_die.py::test_steps_left_out
+tb/hbf_die/test_die.py::test_power_down
+tb/hbf_die/test_rst.py::test_rst_pins
+tb/hbf_top/test_hbf_top.py::warm_resets
+tb/hbf_top/test_hbf_top.py::link_lost
+tb/hbf_die/test_die_real.py::test_real_resets
+tb/hbf_blk/test_hbf_blk.py::resets
+tb/hbf_blk/test_hbf_cmd.py::resets
+tb/hbf_boot/test_hbf_boot.py::reset_forgets_nothing
+tb/hbf_die/test_die.py::test_bucr
+tb/hbf_die/test_rst.py::test_rst_marks
+tb/hbf_die/test_rst.py::test_rst_twice
+tb/hbf_die/test_die.py::test_two_sideband_resets
+tb/hbf_die/test_review_rst.py::test_review_100mhz
+tb/hbf_die/test_review_rst.py::test_review_200mhz
+tb/hbf_die/test_rst.py::test_rst_clock
+tb/hbf_die/test_rst.py::test_rst_random
+tb/hbf_csr/test_regs.py::things_that_happen
+tb/hbf_boot/test_hbf_therm.py::states
+tb/hbf_die/test_die.py::test_heat
+tb/hbf_top/test_hbf_top.py::reset_before_ready
+tb/hbf_die/test_die_real.py::test_real_marks","results/hbf_die_tests.json
+results/hbf_top_tests.json
+results/hbf_blk_tests.json
+results/hbf_csr_tests.json
+results/hbf_boot_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L267
+need/soft_reset,HBF,레지스터를 통한 리셋,5.9.2.5,"Resets by register: PHY and adapter, link, channel",저장소 연결,tested,failed,리셋 입력을 걸러 각 블록에 순서대로 전달합니다. 채널 설정과 상태를 레지스터로 노출하고 관리 명령을 처리합니다.,"rtl/hbf/hbf_rst.sv
+rtl/hbf/hbf_csr.sv","tb/hbf_csr/test_cmd.py::reset_command
+tb/hbf_top/test_hbf_top.py::warm_resets
+tb/hbf_die/test_rst.py::test_rst_pairs
+tb/hbf_die/test_rst.py::test_rst_random
+tb/hbf_die/test_die.py::test_second_bucr
+tb/hbf_die/test_review_rst.py::test_review_100mhz
+tb/hbf_die/test_review_rst.py::test_review_200mhz
+tb/hbf_die/test_die.py::test_bucr
+tb/hbf_csr/test_regs.py::every_bit
+tb/hbf_die/test_rst.py::test_rst_types
+tb/hbf_die/test_die_link.py::test_link_bucr
+tb/hbf_die/test_die.py::test_link_error
+tb/hbf_die/test_die_link.py::test_link_error
+tb/hbf_die/test_die_stack.py::test_stack","results/hbf_csr_tests.json
+results/hbf_top_tests.json
+results/hbf_die_tests.json",finding/own.1,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L273
+need/power_up,HBF,전원 인가와 READY 진입,"7.4, 7.5","Power-up in eleven steps: voltage list, voltages ready, second reset, start of the dies, READY",저장소 연결,older,failed,주 전원이 꺼져 있는 동안에도 기동 신호와 상태를 관리합니다. 리셋 입력을 걸러 각 블록에 순서대로 전달합니다. 기동과 종료 순서 및 관리 테이블 복구를 담당합니다.,"rtl/hbf/hbf_aon.sv
+rtl/hbf/hbf_rst.sv
+rtl/hbf/hbf_boot.sv","tb/hbf_die/test_die.py::test_bucr
+tb/hbf_die/test_die.py::test_ready
+tb/hbf_die/test_rst.py::test_rst_types
+tb/hbf_die/test_die_real.py::test_real_resets
+tb/hbf_boot/test_hbf_boot_time.py::start_times
+tb/ucie/adapter/test_ucie_adapter.py::reference
+tb/hbf_die/test_die.py::test_random
+tb/hbf_die/test_rst.py::test_rst_pins
+tb/hbf_die/test_review_rst.py::test_review_100mhz
+tb/hbf_die/test_die.py::test_ready_without_links
+tb/hbf_die/test_die.py::test_power_up
+tb/hbf_die/test_die.py::test_steps_left_out
+tb/hbf_boot/test_hbf_boot.py::first_start
+tb/hbf_die/test_die_real.py::test_real_start
+tb/hbf_boot/test_hbf_boot.py::warm
+tb/hbf_top/test_hbf_top.py::first_start
+tb/hbf_die/test_die.py::test_heat
+tb/hbf_boot/test_hbf_therm.py::states
+tb/hbf_die/test_die.py::test_power_down
+tb/hbf_die/test_rst.py::test_rst_tables
+tb/hbf_die/test_review_rst.py::test_review_200mhz","results/hbf_die_tests.json
+results/hbf_boot_tests.json
+results/ucie_adapter_tests.json
+results/hbf_top_tests.json",finding/own.1,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L279
+need/stop,HBF,정상 종료와 테이블 보존,"5.9.2.3, 5.9.2.4, 7.6",Orderly stop: finishes what is under way and saves the tables,저장소 연결,open,open,기동과 종료 순서 및 관리 테이블 복구를 담당합니다. 쓰기 조각을 페이지로 모아 프로그램 순서와 완료 응답을 관리합니다.,"rtl/hbf/hbf_boot.sv
+rtl/hbf/hbf_wr_core.sv","tb/hbf_boot/test_hbf_boot.py::silent
+tb/hbf_csr/test_route.py::not_ready
+tb/hbf_csr/test_route.py::on_and_off
+tb/hbf_wr/test_hbf_wr.py::stopped
+tb/hbf_top/test_hbf_top.py::first_start
+tb/hbf_boot/test_hbf_boot.py::service
+tb/hbf_top/test_hbf_top.py::stop_taken_back
+tb/hbf_boot/test_hbf_boot.py::half_a_stop
+tb/hbf_top/test_hbf_top.py::stop_and_start
+tb/hbf_die/test_die.py::test_power_down
+tb/hbf_csr/test_regs.py::state_of_the_hardware
+tb/hbf_die/test_die.py::test_ready
+tb/hbf_top/test_hbf_top.py::heat
+tb/hbf_boot/test_hbf_boot.py::cuts
+tb/hbf_die/test_die_real.py::test_real_resets","results/hbf_csr_tests.json
+results/hbf_wr_tests.json
+results/hbf_top_tests.json
+results/hbf_boot_tests.json
+results/hbf_die_tests.json
+results/hbf_boot_protocol.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L285
+need/heat,HBF,온도 단계별 제어,"9.2, Table 34","Normal, light, severe, shutdown with programmable limits",저장소 연결,open,open,온도 단계에 따라 동작 제한과 경보를 제어합니다.,rtl/hbf/hbf_therm.sv,"tb/hbf_die/test_die.py::test_heat
+tb/hbf_boot/test_hbf_therm.py::states
+tb/hbf_csr/test_regs.py::state_of_the_hardware
+tb/hbf_top/test_hbf_top.py::heat
+tb/hbf_csr/test_route.py::severe
+tb/hbf_die/test_die_real.py::test_real_heat
+tb/hbf_boot/test_hbf_therm.py::closed_loop
+tb/hbf_wr/test_hbf_wr.py::severe","results/hbf_die_tests.json
+results/hbf_boot_tests.json
+results/hbf_csr_tests.json
+results/hbf_top_tests.json
+results/hbf_wr_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L291
+need/cattrip,HBF,과열 경보와 상태 유지,"4.5.2, 9.2",CATTRIP pin and its sticky bit,저장소 연결,open,open,온도 단계에 따라 동작 제한과 경보를 제어합니다. 주 전원이 꺼져 있는 동안에도 기동 신호와 상태를 관리합니다.,"rtl/hbf/hbf_therm.sv
+rtl/hbf/hbf_aon.sv","tb/hbf_die/test_die.py::test_heat
+tb/hbf_boot/test_hbf_therm.py::states
+tb/hbf_csr/test_regs.py::settings_reach_their_places
+tb/hbf_csr/test_regs.py::things_that_happen
+tb/hbf_die/test_rst.py::test_rst_heat
+tb/hbf_boot/test_hbf_boot.py::cattrip_stays
+tb/hbf_top/test_hbf_top.py::heat","results/hbf_die_tests.json
+results/hbf_boot_tests.json
+results/hbf_csr_tests.json
+results/hbf_top_tests.json",,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L297
+need/test_ports,HBF,IEEE 1500과 직접 접근 시험 포트,"4.1, 8.3 to 8.7",IEEE 1500 port and direct-access port,저장소 연결,out,out,Production test and debug; the wrapper depends on the maker's test plan.,,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L305
+need/firmware,HBF,펌웨어 다운로드,8.8,Firmware download,저장소 연결,out,out,This base die has no firmware: every function above is a circuit.,,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L311
+need/security,HBF,암호화와 기동 시 소거,12,"Encryption, power-on erase",저장소 연결,out,out,Optional. Secure Erase is built.,,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L317
+need/outline,HBF,베이스 다이 크기와 모듈 배치,10.1 to 10.3,"16 x 10.975 mm, four groups of four UCIe modules at one edge",저장소 연결,part,part,Floor plan only; blocks are laid out one by one.,,,,,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/ontology/hbf_requirements.toml#L323
+npu/R1,NPU,전문가 가중치 공급 대역폭,§2 · R1,"`expert_engine` bench with network, 4 channels, 32 rows: at least the useful GB/s per channel of the same bench without it: M4 191.5, V4.1-Flash 191.3 (`results/engine_speed.json`, 96 experts; earlier runs with 16 / 8 / 48 experts gave 191.4 / 192.2 / 190.9 and are not stored)",설계서 기준 · 연결 후보,,baseline,메시에서 받은 활성값과 선택 정보를 어댑터가 전문가 엔진으로 넘깁니다.,"rtl/engine/expert_engine.sv
+rtl/soc/eng_adapter.sv
+rtl/weight_stage.sv","tb/engine/test_speed.py
+tb/soc/eng/test_eng.py",results/engine_speed.json,저장된 대역폭은 메시 추가 전의 기준입니다. 같은 형상에서 메시 유무를 짝지어 비교해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L21
+npu/R2,NPU,HBM에 둔 가중치 링,§2 · R2,"link test with a simple memory: 193.3 GB/s up and 192 down on every ring link at once, 21 registers each way; with `hbm_ctrl`: at least 110 up and 110 down at once (M: 114.7 + 114.9 without a link); a read asked for after a write returns that write",설계서 기준 · 연결 후보,,baseline,스테이징 버퍼를 링 링크와 HBM 포트에 연결하고 네트워크와 포트 사용을 조정합니다.,"rtl/weight_stage.sv
+rtl/soc/ring_link.sv
+rtl/soc/mem_end.sv
+rtl/hbm/hbm_ctrl.sv","tb/soc/eng/tb_ring_link.sv
+tb/hbm/test_eff.py",results/hbm_efficiency.json,단독 컨트롤러 수치로는 모든 링의 동시 양방향 대역폭과 쓰기 후 읽기를 판정할 수 없습니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L22
+npu/R3,NPU,한 회로와 펌웨어로 여러 모델 실행,§2 · R3,the same RTL parameters and the same firmware binary run every model file inside R4 to R6,설계서 기준 · 연결 후보,,mini,두 Ibex CPU가 같은 펌웨어를 부팅합니다. 제어 테이블의 PLAY와 RAW 명령으로 두 다이에 작업을 분배합니다.,"rtl/soc/ctl_core.sv
+rtl/soc/ctl_tile.sv
+sw/ctl/play.c
+tools/soc/mktable.py
+tools/soc/models/demo_a.toml
+tools/soc/models/demo_b.toml","tb/soc/distributed/test_distributed.py
+tb/soc/ref/test_ref.py",results/soc_integrated.json,두 축소 모델은 공통 펌웨어로 실행했습니다. R4~R6의 전체 허용 범위에서 같은 바이너리와 RTL 파라미터를 확인해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L23
+npu/R4,NPU,전문가 형상·선택 수·활성값 폭,§2 · R4,"2,048 tokens with 4-bit or 1,024 with 8-bit activations per layer at 8,192 inputs (store of 75.5 Mbit; the checker refuses more), 32 choices, 2,048 experts per layer (512 per stack), two expert forms and own limits per layer in one model",설계서 기준 · 연결 후보,,mini,전문가 엔진에 선택 목록과 활성값을 넣고 FP4 연산 경로로 가중치를 보냅니다.,"rtl/engine/expert_engine.sv
+rtl/soc/eng_adapter.sv
+rtl/m4_slice.sv
+tools/soc/check_table.py","tb/engine/test_engine.py
+tb/soc/ref/test_engine_in.py",results/soc_integrated.json,"축소 테이블 두 종류만 확인했습니다. 8비트 경로, 최대 형상 및 한계 초과 거부를 따로 검증해야 합니다.",승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L24
+npu/R5,NPU,어텐션의 키·값·헤드·블록 형상,§2 · R5,"keys of 64 to 1,088 and values of 64 to 1,024 numbers, 1 to 16 key/value heads; all, newest, or chosen entries in units of 1 to 128, also units that stay in flash (6.5: a missing one is in HBM before its attention starts); two sources in one softmax",설계서 기준 · 연결 후보,,mini,타일이 KV 버퍼에서 블록을 읽어 어텐션을 계산합니다. 통합 시험에는 8행 타일을 사용했습니다.,"rtl/attn/attn_tile.sv
+rtl/attn/attn_kvbuf.sv
+rtl/attn/attn_head.sv","tb/attn/test_attn.py
+tb/soc/distributed/test_compute.py","results/attn_accuracy.json
+results/soc_integrated.json",축소 모델 B도 기존 키 256·값 192 형상을 사용합니다. 전체 범위와 두 소스를 합친 softmax를 추가 확인해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L25
+npu/R6,NPU,인덱스 검색과 상위 블록 선택,§2 · R6,"4 to 64 heads, 128 or 256 numbers, a key per 1, 2, 4, 8 or 16 tokens, 16 to 2,048 units chosen, sum or maximum over the heads, 1 to 4 lists per token in one pass over the keys",설계서 기준 · 연결 후보,,block,점수 계산과 상위 블록 선택 모듈을 후보로 연결했습니다. 데모에서는 일부 목록을 외부에서 준비합니다.,"rtl/vec/block_topk.sv
+rtl/vec/vec_score16.sv
+rtl/soc/vec_tile.sv",tb/vec/test_topk.py,"results/vec_topk.json
+results/vec_topk_full.json",헤드 수·목록 수·집계 방식 전체를 실제 키 스캔과 연결해 확인해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L26
+npu/R7,NPU,길이가 다른 요청의 동시 실행,§2 · R7,"length per request in a table of 64 entries per half die, no table change; half 8K and half 114K: a step costs the mean of both if neighbours have similar lengths, else 19 % more in the mean",설계서 기준 · 연결 후보,,model,테이블 생성기와 참조 모델이 요청을 구성합니다. 길이가 다른 요청의 배치 효과는 별도 모델로 계산합니다.,"tools/soc/mktable.py
+tools/soc/soc_ref.py
+studies/soc_arch/mixed.py",,studies/soc_arch/mixed.txt,혼합 길이의 모델 결과입니다. 같은 테이블을 유지한 RTL 실행과 시간 비교가 필요합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L27
+npu/R8,NPU,모델과 문맥 길이별 플래시 활용률,§2 · R8,"M4 at least 0.92 up to 114K and 0.89 at 294K, V4.1-Flash at least 0.73 at 8K and 0.69 at 114K, in the chain model fed with rates from the RTL benches (section 19 less 2 %)",설계서 기준 · 연결 후보,,model,체인 모델에서 레이어 작업을 순서대로 실행하고 플래시가 사용 중인 비율을 계산합니다.,"studies/soc_arch/play.py
+studies/soc_arch/runs_final.py
+studies/soc_arch/final.py",,studies/soc_arch/final.txt,설계서 §19와 동일한 문맥·형상·입력 속도를 고정해 각 하한을 판단해야 합니다. 별도 시스템 목표인 95%와 기준이 다릅니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L28
+npu/R9,NPU,메모리 평면의 동시 처리량,"§2 · R9, R10","without ring traffic: 64 bytes per cycle into all 32 tiles of a half at once, tiles at least 95 % busy, 99 % of the 4 KiB blocks back within 600 cycles (attention) and 400 (matrices). Beside a ring link at full rate with `k_share` 0: a port still gives at least 40 GB/s; with 8 lists of weights per half and 32 blocks ahead the tiles are at least 93 % busy, 99 % of the blocks are back within 1,800 cycles",설계서 기준 · 연결 후보,,model,메시 라우터가 HBM 포트와 타일 사이의 블록을 전달합니다.,"rtl/soc/mesh_node.sv
+rtl/soc/mesh_router.sv
+rtl/soc/mem_node.sv",studies/soc_arch/port_wait.py,studies/soc_arch/port_wait.txt,포트 모델과 전체 RTL은 검증 범위가 다릅니다. 32개 타일과 링 부하별 처리량을 확인해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L29
+npu/R10,NPU,블록 반환 지연의 99백분위수,"§2 · R9, R10","without ring traffic: 64 bytes per cycle into all 32 tiles of a half at once, tiles at least 95 % busy, 99 % of the 4 KiB blocks back within 600 cycles (attention) and 400 (matrices). Beside a ring link at full rate with `k_share` 0: a port still gives at least 40 GB/s; with 8 lists of weights per half and 32 blocks ahead the tiles are at least 93 % busy, 99 % of the blocks are back within 1,800 cycles",설계서 기준 · 연결 후보,,model,메모리 노드가 요청을 모으고 반환 블록을 버퍼에 담습니다.,"rtl/soc/mem_node.sv
+rtl/soc/mem_port.sv
+rtl/soc/mem_end.sv",studies/soc_arch/port_wait.py,studies/soc_arch/port_wait.txt,어텐션·행렬·링 경합별 4 KiB 블록의 99백분위 지연 분포가 필요합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L29
+npu/R11,NPU,포트의 읽기·쓰기 동시 처리량,§2 · R11,"writes of the network at least 60 GB/s while 200 GB/s are read (HBM as a simple memory), 30 registers each way",설계서 기준 · 연결 후보,,baseline,메모리 포트가 네트워크와 링에서 온 요청을 중재합니다.,"rtl/soc/mem_end.sv
+rtl/soc/mem_port.sv
+rtl/soc/mem_node.sv",tb/hbm/test_eff.py,results/hbm_efficiency.json,컨트롤러 단독 기준입니다. 30단 레지스터와 단순 메모리 조건에서 200 GB/s 읽기 중 60 GB/s 쓰기를 측정해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L30
+npu/R12,NPU,다이 간 양방향 브리지,"§2 · R12, R13","at least 230 GB/s of 256-byte words and 180 GB/s of 64-byte packets each way; one packet of 64 bytes per cycle and line, 128 activations per cycle into each engine, **28 GB/s of sums from every stack into both dies at once**, requests with at least 2 fields per packet",설계서 기준 · 연결 후보,,mini,브리지가 메모리 평면과 패킷 평면을 계산 다이 사이의 두 링크에 분리해 싣습니다.,"rtl/soc/bridge.sv
+rtl/soc/bridge_memory.sv
+rtl/soc/bridge_small.sv","tb/soc/distributed/test_peer.sh
+tb/soc/distributed/test_distributed.py",results/soc_integrated.json,패킷 전달과 손상 트래픽 재전송을 확인했습니다. 양방향 230·180 GB/s 동시 달성은 별도 측정 대상입니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L31
+npu/R13,NPU,두 번째 평면의 활성값과 합계 전송,"§2 · R12, R13","at least 230 GB/s of 256-byte words and 180 GB/s of 64-byte packets each way; one packet of 64 bytes per cycle and line, 128 activations per cycle into each engine, **28 GB/s of sums from every stack into both dies at once**, requests with at least 2 fields per packet",설계서 기준 · 연결 후보,,mini,패킷 라우터와 엔진 어댑터가 명령·활성값·부분합을 주고받습니다.,"rtl/soc/mesh_router.sv
+rtl/soc/eng_adapter.sv
+rtl/soc/eng_adapter_sum.sv","tb/soc/distributed/test_mesh_startup.py
+studies/soc_arch/sums.py","results/soc_integrated.json
+studies/soc_arch/sums.txt",컨트롤러 반환 경로와 모델 계산이 있습니다. 모든 스택에서 두 다이로 동시에 전송할 때의 속도가 필요합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L31
+npu/R14,NPU,전문가 엔진의 제어 대기 방지,"§2 · R14, R15","layer record 8.5 us ahead, tile record 600 cycles ahead: no idle cycle between layers or jobs; a late record only waits",설계서 기준 · 연결 후보,,gap,펌웨어에서 레이어 레코드를 발행하고 엔진 어댑터가 소비합니다.,"sw/ctl/play.c
+rtl/soc/eng_adapter_rec.sv
+rtl/engine/expert_engine.sv","tb/soc/eng/test_eng.py
+tb/soc/ctl/test_packet.py",,8.5 µs 선행 발행과 지연 도착 시의 대기 동작을 계수한 결과를 연결해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L32
+npu/R15,NPU,어텐션 타일의 제어 대기 방지,"§2 · R14, R15","layer record 8.5 us ahead, tile record 600 cycles ahead: no idle cycle between layers or jobs; a late record only waits",설계서 기준 · 연결 후보,,gap,제어 레코드를 타일 실행과 연결합니다. 축소 시험의 디스패치는 하네스가 일부 담당합니다.,"sw/ctl/play.c
+rtl/attn/attn_tile.sv
+tb/soc/distributed/compute_slice.sv",tb/soc/distributed/test_compute.py,,600사이클 선행 발행과 늦은 레코드에 대한 타일의 유휴 사이클 측정이 필요합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L32
+npu/R16,NPU,제어 CPU의 발행 시간과 점유율,§2 · R16,"at most 150 cycles of 2 ns per record sent, at most 50 % busy",설계서 기준 · 연결 후보,,mini,Ibex 제어 타일이 펌웨어를 실행하고 메시를 통해 레코드를 발행합니다.,"rtl/soc/ctl_tile.sv
+rtl/soc/ctl_core.sv
+sw/ctl/play.c","tb/soc/ctl/test_boot.py
+tb/soc/distributed/test_mesh_startup.py
+tb/soc/distributed/test_distributed.py",results/soc_integrated.json,두 CPU의 명령·응답을 확인했습니다. 2 ns 기준 레코드당 150사이클 이하와 CPU 점유율 50% 이하를 측정해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L33
+npu/R17,NPU,타일 간 클록 위상 여유,§2 · R17,"no error while the phase moves by 1,152 ps (needed) up to 1,760 ps (allowed); the bench must fail above",설계서 기준 · 연결 후보,,model,인접 타일은 전달 클록 포트를 쓰고 긴 경로나 비동기 경계에는 그레이 포인터를 사용합니다.,"rtl/soc/ss_port.sv
+rtl/soc/gray_port.sv",studies/soc_arch/clock5.py,studies/soc_arch/clock5.txt,"위상 예산 계산입니다. 경계 안에서 무오류, 경계 밖에서 시험이 오류를 잡는지 검증해야 합니다.",승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L34
+npu/R18,NPU,합성 후 블록·컨트롤러 주파수,§2 · R18,"every hardened block at least 1.15 GHz after synthesis (typical corner, no wires); controller 500 MHz",설계서 기준 · 연결 후보,,block,블록별 합성 및 배치 결과를 조사할 수 있습니다. 전체 대상 목록과 코너를 맞춰야 합니다.,"rtl/soc/ctl_core.sv
+rtl/attn/attn_tile.sv
+docs/design/common.md",,"results/attn_synth.json
+results/layout.json",일부 블록 자료입니다. TT 무배선 합성 1.15 GHz와 제어 CPU 500 MHz 기준으로 전수 대조해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L35
+npu/R19,NPU,플래시 페이지 유실 기록과 스텝 재실행,§2 · R19,"logged with stack, channel, lane and page; the step is repeated; final results as without the fault",설계서 기준 · 연결 후보,,block,읽기 레인에서 상태를 전달하고 펌웨어가 실패 스텝을 재실행합니다. 링크 단절은 이와 관련된 별도 장애입니다.,"rtl/hbf_rd_lane.sv
+rtl/hbf_rd_lane_ctl.sv
+rtl/soc/chan_dma.sv
+sw/ctl/play.c:109
+sw/ctl/play.c:278","tb/two_die/test_two.py
+tb/soc/ctl/test_firmware.py",results/two_die_tests.json,링크 단절 시험만으로 페이지 유실 시의 스택·채널·레인·페이지 로그와 재실행 후 비트 일치를 보장할 수 없습니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L36
+npu/R20,NPU,다이 면적과 배선 사용률,§2 · R20,"at most 60 mm2 of new cells and RAM per die, at most 60 % of the tracks in any channel or over a tile, die 33 x 26 mm",설계서 기준 · 연결 후보,,model,블록별 배치와 면적 모델에서 다이 예산을 계산합니다.,"studies/soc_arch/geo5.py
+docs/design/soc.md",,"studies/soc_arch/geo5.txt
+results/ppa.json",추정과 개별 블록 자료입니다. 완성 다이에서 추가 셀·RAM과 채널별 배선 사용량을 검증해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L37
+npu/R21,NPU,백그라운드 플래시 관리,"§2 · R21, R22","worn blocks written again: 5.7 GB/s per stack for M4 and 4.6 for V4.1-Flash at full speed, 1.2 and 1.0 at the speed that heat allows for hours, while R1 holds within 1 %; host commands of 64 bytes, logits never leave the chip",설계서 기준 · 연결 후보,,gap,펌웨어가 재기록 요청을 관리하고 채널 DMA가 데이터를 이동합니다.,"sw/ctl/care.c
+sw/ctl/dma.c
+rtl/soc/chan_dma.sv
+rtl/soc/chan_dma_rd.sv
+rtl/soc/chan_dma_wr.sv","tb/soc/ctl/test_care.py
+tb/soc/dma/test_dma.py",,모델·열 조건별 재기록 대역폭과 R1 대비 성능 저하 1% 이내를 동시에 측정해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L38
+npu/R22,NPU,호스트 명령 크기와 로짓 보존,"§2 · R21, R22","worn blocks written again: 5.7 GB/s per stack for M4 and 4.6 for V4.1-Flash at full speed, 1.2 and 1.0 at the speed that heat allows for hours, while R1 holds within 1 %; host commands of 64 bytes, logits never leave the chip",설계서 기준 · 연결 후보,,gap,호스트 명령 처리와 메일박스를 연결했습니다. 로짓의 물리적 경로는 별도로 확인해야 합니다.,"sw/ctl/box.h
+sw/ctl/main.c
+rtl/soc/ctl_tile.sv",tb/soc/ctl/test_frame.py,,64 B 명령 형식과 로짓이 칩 밖으로 나가지 않는다는 속성을 각각 증명해야 합니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L38
+npu/R23,NPU,쓰기 완료 뒤 읽기와 반복 결정성,§2 · R23,"a read asked for after the `ADD` of a write sees this write; same bits for other delays, clock phases and stalls",설계서 기준 · 연결 후보,,mini,레코드와 카운터를 사용해 공유 주소의 연산 순서를 지정합니다. 완료 신호와 메모리 순서를 함께 확인해야 합니다.,"rtl/soc/soc_rec_pkg.sv
+rtl/soc/mem_node.sv
+sw/ctl/play.c
+tools/soc/soc_ref.py","tb/soc/ref/test_order.py
+tb/soc/ref/test_ref.py
+tb/soc/die/test_package_io.py",results/soc_integrated.json,참조 모델의 순서와 축소 실행을 확인했습니다. ADD 이후의 가시성과 위상·정지·지연을 독립 변경한 RTL 비트 비교가 남습니다.,승인 미연동,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L39
+ucie/971,UCIe,양단 단절 보고와 복구,HBF v0.7 · L971,링크 강제 단절 시 양쪽에 오류가 유지되고 리셋 후 이전 세션의 데이터·응답 없이 복귀해야 한다.,HBF 링크 세부 조건,,pass,링크 손실을 감지하고 ready를 내린다. 양단 상태 확인과 리셋이 필요하다.,rtl/link/hbf_link_cfg.sv:140 | rtl/ucie/ucie_adapter_lsm.sv:119,link.link_lost/state=10 | link.link_lost/state=9 | link.link_lost/state=12 | link.link_lost/state=0 | func.link_error | func.partner_reset,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=25
+ucie/995,UCIe,Streaming·Format 6 협상,HBF v0.7 · L995,양단이 Streaming과 Format 6을 협상하고 필수 기능 없는 상대와는 LinkError로 종료해야 한다.,HBF 링크 세부 조건,,pass,STREAMING·STACK0·RETRY·FORMAT6 능력 비트를 요구한다. 비트 정의의 외부 표준 대조는 별도다.,rtl/ucie/ucie_adapter_pkg.sv:178 | rtl/ucie/ucie_adapter_pkg.sv:182 | rtl/ucie/ucie_adapter_lsm.sv:252,func.bring_up | func.no_answer | stream.no_answer | format6.no_answer,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/999,UCIe,재훈련 중 세션 유지,HBF v0.7 · L999,전송 중 재훈련을 주입해 세션을 유지하고 수락한 모든 명령을 유실·중복 없이 완료한다.,HBF 링크 세부 조건,,pass,정지 확인 및 재훈련 상태 전이가 있다.,rtl/ucie/ucie_adapter_lsm.sv:283 | rtl/ucie/ucie_adapter_lsm.sv:289,link.retrain | func.retrain_any_time | func.retrain_and_losses,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/999_2,UCIe,플릿 재전송과 순서 보존,HBF v0.7 · L999,"손상·유실·중복 플릿, ACK 유실과 연속 오류를 주입한다. 정상 데이터가 순서대로 한 번씩 전달되어야 한다.",HBF 링크 세부 조건,,pass,시간 초과·재전송과 수신 CRC 오류를 처리한다.,rtl/ucie/ucie_adapter_tx.sv:121 | rtl/ucie/ucie_adapter_rx.sv:182,func.damage_long | func.lost_flits | func.doubled_flits | func.all_errors | func.repeat_lost | link.lost_flits,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/999_3,UCIe,저전력 L1·L2,HBF v0.7 · L999,L1과 L2 각각에 대해 양단 진입·유휴·복귀 후 상태와 데이터가 보존돼야 한다.,HBF 링크 세부 조건,,gap,저전력 상태 진입 대신 L1·L2 요청을 거절한다. 거절 시험 통과는 진입과 복귀를 보장하지 않는다.,rtl/ucie/ucie_adapter_lsm.sv:144,func.power_states,acceptance-evidence.csv,기능 미구현 · 저전력 상태 진입 대신 L1·L2 요청을 거절한다. 거절 시험 통과는 진입과 복귀를 보장하지 않는다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/1004,UCIe,독립 협상과 무응답 처리,HBF v0.7 · L1004,양쪽에서 독립 협상을 시작하고 손실·손상 메시지는 재시도하며 완전 무응답은 제한 시간 내 LinkError로 종료한다.,HBF 링크 세부 조건,,pass,협상 메시지의 재전송과 무응답 종료 시간을 구분한다.,rtl/ucie/ucie_adapter_lsm.sv:168 | rtl/ucie/ucie_adapter_lsm.sv:170,func.sideband_losses | func.garbled_capabilities | func.no_answer | func.bring_up,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/1012,UCIe,Link Capability 조회,HBF v0.7 · L1012,링크 구성 레지스터의 Format 6 지원 비트를 실제 호스트 경로로 읽어 광고값과 일치시킨다.,HBF 링크 세부 조건,,gap,협상 비트 상수는 있다. Link Capability 레지스터에서 호스트가 읽는 경로는 미확인이다.,rtl/ucie/ucie_adapter_pkg.sv:181,,,구현 미확인 · 협상 비트 상수는 있다. Link Capability 레지스터에서 호스트가 읽는 경로는 미확인이다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/1014,UCIe,플릿 헤더와 CRC,HBF v0.7 · L1014,두 128 B 구간의 CRC와 헤더를 독립 계산해 비교한다. 정상 입력은 보존되고 각 비트 오류가 검출돼야 한다.,HBF 링크 세부 조건,,pass,전송 플릿을 두 CRC 구간으로 나누고 수신 측에서 각각 검사한다.,rtl/ucie/ucie_adapter_tx.sv:205 | rtl/ucie/ucie_adapter_rx.sv:76,func.reference | func.every_bit | func.crc_strength,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=26
+ucie/1064,UCIe,기동 순서와 조기 요청,HBF v0.7 · L1064,양단 기동 순서를 바꾸어 준비 전 전송이 없고 선행 요청이 유실되지 않음을 확인한다. 지정된 재현 시험 전부로 결함을 닫는다.,HBF 링크 세부 조건,,blocked,Active와 프로파일 일치 이후 전송을 허용한다. 기동 교착 결함 own.1이 열려 있다.,rtl/ucie/ucie_adapter_lsm.sv:196 | rtl/link/hbf_link_cfg.sv:132,link.starts,acceptance-evidence.csv,finding/own.1 · tb/hbf_die/test_die_link.py::test_link_start in run.py stack / tb/hbf_die/test_die_link.py::test_link_start in run.py npu,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=28
+ucie/1314,UCIe,AXI 응답 귀속,HBF v0.7 · L1314,"읽기와 쓰기 모두에서 ID, USER, 상태 및 마지막 beat를 송수신 대조한다. 같은 하위 ID의 동시 요청과 오류 응답을 포함한다.",HBF 링크 세부 조건,,pass,명령과 응답의 ID·사용자 비트·상태·마지막 표시를 변환한다.,rtl/link/hbf_link_core.sv:157 | rtl/link/hbf_link_tx.sv:118 | rtl/link/hbf_link_rx.sv:187,link.equal_low_ids | link.same_id_in_order | link.page_in_single_writes | link.retrain,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=39
+ucie/3357,UCIe,채널별 흐름 제어,HBF v0.7 · L3357,AR·R·AW·W·B 각각에 정지를 주어 다른 채널·포트가 진행함을 확인한다. 크레딧 없는 전송은 0건이어야 한다.,HBF 링크 세부 조건,,pass,포트와 AXI 채널 단위의 크레딧 잔액을 관리한다.,rtl/link/hbf_link_give.sv:46 | rtl/link/hbf_link_give.sv:64,link.blocked_port | link.blocked_channel/stuck=ar_pm | link.blocked_channel/stuck=r_pm | link.blocked_channel/stuck=aw_pm | link.blocked_channel/stuck=w_pm | link.blocked_channel/stuck=b_pm,acceptance-evidence.csv,지정 시험 전체 통과 · 프로젝트 내부 연동 범위,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+ucie/3360,UCIe,호스트 데이터 폭 변환,HBF v0.7 · L3360,"512비트 외의 호스트 폭으로 연결하여 버스트 주소·길이, 데이터 및 마지막 전송을 양방향으로 보존한다.",HBF 링크 세부 조건,,gap,데이터 포트가 512비트로 고정돼 있다. 다른 폭의 호스트 변환기가 확인되지 않았다.,rtl/link/hbf_link_dev.sv:42 | rtl/link/hbf_link_dev.sv:54,,,기능 미구현 · 데이터 포트가 512비트로 고정돼 있다. 다른 폭의 호스트 변환기가 확인되지 않았다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+ucie/3366.1,UCIe,Sync 메시지,HBF v0.7 · L3366 · HBF07.p078.b10.s01,"HBF Profile 독립 상대와 협상하고 첫 Sync 메시지의 인코딩, 수신 처리, 누락 시 동작을 확인한다.",HBF 링크 세부 조건,,gap,Basic Profile 이외의 상대에서는 준비가 차단된다.,rtl/link/hbf_link_core.sv:10 | rtl/link/hbf_link_cfg.sv:129,,,기능 미구현 · Basic Profile 이외의 상대에서는 준비가 차단된다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+ucie/3366.2,UCIe,8비트 SYNC,HBF v0.7 · L3366 · HBF07.p078.b11.s01,AoU 0.8 부록 D에서 요구하는 거래에 8비트 SYNC가 지정 위치와 값으로 들어가고 예외 거래에는 없어야 한다.,HBF 링크 세부 조건,,gap,표준 HBF 8비트 SYNC 필드를 내보내는 메시지 경로가 확인되지 않았다.,rtl/link/hbf_link_core.sv:10 | rtl/link/hbf_link_cfg.sv:129,,,기능 미구현 · 표준 HBF 8비트 SYNC 필드를 내보내는 메시지 경로가 확인되지 않았다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+ucie/3366.3,UCIe,9비트 USER,HBF v0.7 · L3366 · HBF07.p078.b12.s01,표준 상대방이 9비트 USER의 각 비트를 정확한 위치에서 수신하고 양방향으로 보존해야 한다.,HBF 링크 세부 조건,,gap,9비트 USER는 내부 FLEX에 넣는다. 표준 HBF Profile 필드에 대한 상호운용 근거가 없다.,rtl/link/hbf_link_core.sv:126 | rtl/link/hbf_link_tx.sv:118,,,일부 경로만 확인 · 9비트 USER는 내부 FLEX에 넣는다. 표준 HBF Profile 필드에 대한 상호운용 근거가 없다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+ucie/3366.4,UCIe,14비트 ID,HBF v0.7 · L3366 · HBF07.p078.b13.s01,표준 상대방과 하위 10비트가 같은 16가지 상위 ID를 교차하여 14비트 ID 보존과 응답 귀속을 확인한다.,HBF 링크 세부 조건,,gap,기본 10비트 ID와 FLEX 상위 4비트를 합친 내부 형식이다.,rtl/link/hbf_link_core.sv:123 | rtl/link/hbf_link_core.sv:160,,,일부 경로만 확인 · 기본 10비트 ID와 FLEX 상위 4비트를 합친 내부 형식이다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+ucie/3366.5,UCIe,Error 메시지,HBF v0.7 · L3366 · HBF07.p078.b14.s01,규격의 프로토콜 오류를 주입하고 상대방이 Error 메시지를 정확하게 해석하여 규정된 후속 조치를 수행해야 한다.,HBF 링크 세부 조건,,gap,내부 link_error 신호만으로 상대방의 HBF Error 메시지 수신을 충족할 수 없다.,rtl/link/hbf_link_core.sv:10 | rtl/link/hbf_link_core.sv:193,,,기능 미구현 · 내부 link_error 신호만으로 상대방의 HBF Error 메시지 수신을 충족할 수 없다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=78
+nand/N01,NAND,두 코어 채널의 명령 분배,HBF07.p019.b05.s01 · docs/design/hbf_die.md:82,플레인 번호의 최하위 비트와 코어 채널이 일치하고 물리 행·레벨·명령 필드의 누락과 변조가 없어야 한다.,내부 설계 기준,,pass,룩업 결과를 원 요청에 결합한다. 0·4·8단 레지스터 구성에서 점검했다.,rtl/hbf/hbf_cmd.sv:145 | rtl/hbf/hbf_cmd.sv:162 | rtl/hbf/hbf_cmd.sv:227,cmd0.every_cycle | cmd.every_cycle | cmd8.every_cycle | cmd0.traffic | cmd.traffic | cmd8.traffic,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=19
+nand/N02,NAND,명령 정체 중 페이로드 유지,docs/design/hbf_die.md:92 · HBF07.p019.b09.s01,valid가 올라간 뒤 ready까지 명령이 고정되며 수락한 명령은 한 번씩만 핀에 도착해야 한다.,내부 설계 기준,,pass,출력 갱신은 비어 있거나 상대가 수락할 때만 허용한다.,rtl/hbf/hbf_cmd.sv:182 | rtl/hbf/hbf_cmd.sv:199,cmd0.traffic | cmd.traffic | cmd8.traffic | cmd0.held_back | cmd.held_back | cmd8.held_back,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L92
+nand/N03,NAND,무정체 명령 발행 간격,docs/design/hbf_die.md:87 · docs/design/hbf_die.md:92,"명령 경계에서 SENSE·DROP 지연은 3+MR_LAT, 소거는 2사이클이다. 독립 플레인은 코어 채널당 매 사이클 한 명령이 나와야 한다.",내부 설계 기준,,pass,코어 명령 모듈에서의 지연이다. 물리 배선 및 어레이 시간은 별도다.,rtl/hbf/hbf_cmd.sv:137 | rtl/hbf/hbf_cmd.sv:185,cmd0.one_by_one | cmd.one_by_one | cmd8.one_by_one | cmd0.every_cycle | cmd.every_cycle | cmd8.every_cycle,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L87
+nand/N04,NAND,쓰기·소거 기아 방지,docs/design/hbf_die.md:92 · HBF07.p019.b09.s01,읽기를 우선하되 대기 중인 프로그램·소거를 추월하는 읽기 횟수가 중재기 설정 한도를 넘지 않아야 한다.,내부 설계 기준,,pass,W_WAIT 기본값은 16이다. 핀의 강제 정체 시간을 응답 상한으로 해석하지 않는다.,rtl/hbf/hbf_cmd.sv:26 | rtl/hbf/hbf_cmd.sv:185 | rtl/hbf/hbf_cmd.sv:196,cmd0.reads_first | cmd.reads_first | cmd8.reads_first | cmd0.never_shut_out | cmd.never_shut_out | cmd8.never_shut_out,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L92
+nand/N05,NAND,플레인 busy 반영 공백 차단,docs/design/hbf_die.md:92,어레이 명령 수락 직후부터 코어의 busy 응답이 도착할 때까지 같은 플레인을 다시 할당하지 않는다.,내부 설계 기준,,pass,가드 비트가 왕복 지연 사이의 재할당을 막는다.,rtl/hbf/hbf_cmd.sv:244 | rtl/hbf/hbf_cmd.sv:254,cmd0.traffic | cmd.traffic | cmd8.traffic | cmd0.reset_of_the_core_dies | cmd.reset_of_the_core_dies | cmd8.reset_of_the_core_dies,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L92
+nand/N06,NAND,센스 보고 역압과 중복 방지,docs/design/hbf_die.md:88 · HBF07.p019.b13.s01,SENSE 한 번마다 해당 물리 블록 보고가 한 번 나가며 수신 정체가 풀리면 대기 요청을 빠짐없이 처리한다.,내부 설계 기준,,pass,보고가 남아 있으면 다음 SENSE의 전송을 보류한다.,rtl/hbf/hbf_cmd.sv:183 | rtl/hbf/hbf_cmd.sv:194,cmd0.held_back | cmd.held_back | cmd8.held_back | cmd0.every_cycle | cmd.every_cycle | cmd8.every_cycle,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L88
+nand/N07,NAND,부팅 엔진과 일반 경로 소유권 전환,docs/design/hbf_die.md:86,유휴 경계에서 소유권이 바뀌면 부팅 전용 모드에서는 일반 읽기·쓰기를 수락하지 않고 데이터 소스가 뒤섞이지 않아야 한다.,내부 설계 기준,,pass,own이 수락과 데이터 선택을 제어한다.,rtl/hbf/hbf_cmd.sv:143 | rtl/hbf/hbf_cmd.sv:170 | rtl/hbf/hbf_cmd.sv:213,cmd0.traffic | cmd.traffic | cmd8.traffic,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L86
+nand/N08,NAND,코어 리셋 후 명령 진행 복구,docs/design/hbf_die.md:76,리셋이 진행 중인 연산을 취소한 뒤 대기 플레인이 영구히 busy로 남지 않아야 한다.,내부 설계 기준,,pass,OP_RESET의 대상이 되는 플레인의 가드가 해제된다.,rtl/hbf/hbf_cmd.sv:247 | rtl/hbf/hbf_cmd.sv:254,cmd0.reset_of_the_core_dies | cmd.reset_of_the_core_dies | cmd8.reset_of_the_core_dies | cmd0.resets | cmd.resets | cmd8.resets,acceptance-evidence.csv,지정한 세부 조건 충족 · 명령·플레인 제어,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L76
+nand/N09,NAND,무응답 플레인 격리와 복귀,docs/design/hbf_die.md:77 · HBF07.p019.b10.s01,일반 서비스 중 하나의 플레인이 응답하지 않아도 승인된 타임아웃 안에 해당 요청만 명시적으로 종료하고 다른 플레인은 진행해야 한다.,추가 제안,,gap,부팅 시 지연 검사는 있다. 일반 명령별 제한 시간과 격리 정책을 정해야 한다.,rtl/hbf/hbf_boot.sv:393 | rtl/hbf/hbf_cmd.sv:254,,,부팅 시 지연 검사는 있다. 일반 명령별 제한 시간과 격리 정책을 정해야 한다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L77
+nand/N10,NAND,NAND 전원 인가 초기화,HBF07.p019.b11.s01 · docs/design/hbf_die.md:77,부팅 제어기가 코어 RESET과 초기화 절차를 거쳐 정상 구동으로 전환하며 이전 대기 명령이 복구를 막지 않아야 한다.,HBF 사양,,pass,단일 채널의 부팅 제어기 판정이다. 전체 링크 기동은 own.1이 별도로 차단한다.,rtl/hbf/hbf_boot.sv:390 | rtl/hbf/hbf_boot.sv:393,boot.first_start | boot.reset_beside_a_command,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=19
+nand/N11,NAND,공장 불량 마크에서 초기 매핑 생성,docs/design/hbf_die.md:77 · docs/design/hbf_die.md:78,공장 불량 마크를 반영한 표를 만들고 초기 사본 두 개의 내용을 기준 표와 일치시킨다.,내부 설계 기준,,pass,불량 마크 스캔과 표 재구성이 구현돼 있다.,rtl/hbf/hbf_boot.sv:740 | rtl/hbf/hbf_boot.sv:747,boot.first_start,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L77
+nand/N12,NAND,정상 종료와 서비스 중 전원 상실 구분,docs/design/hbf_die.md:151 · rtl/hbf/hbf_boot.sv:11,정상 종료 후 재기동하면 저장한 표와 유효 내용을 보존한다. 비정상 전원 상실 후에는 마지막 사본의 마모·불량 정보를 복원하며 무효 내용을 보장하지 않는다.,내부 설계 기준,,pass,안전 종료 마커를 사용한다. 장기 비휘발성 보증과는 별개다.,rtl/hbf/hbf_boot.sv:376 | rtl/hbf/hbf_boot.sv:656,boot.service,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L151
+nand/N13,NAND,웜 리셋의 유효 RAM 표 유지,rtl/hbf/hbf_boot.sv:6 · docs/design/hbf_die.md:151,서비스 중 웜 리셋으로 유효한 RAM 표가 이전 NAND 사본으로 되돌아가지 않아야 한다.,내부 설계 기준,,pass,warm 경로에서 기존 표를 정리하고 재사용한다.,rtl/hbf/hbf_boot.sv:429 | rtl/hbf/hbf_boot.sv:448,boot.warm,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/rtl/hbf/hbf_boot.sv#L6
+nand/N14,NAND,다른 형상의 저장 표 거부,rtl/hbf/hbf_boot.sv:16,버전 또는 형상이 다른 저장 표를 현재 장치에 적용하지 않고 외부 표 발견을 기록한다.,내부 설계 기준,,pass,버전·플레인·블록·예비 수를 비교한다.,rtl/hbf/hbf_boot.sv:694 | rtl/hbf/hbf_boot.sv:808,boot.foreign,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/rtl/hbf/hbf_boot.sv#L16
+nand/N15,NAND,불완전한 안전 종료 사본 배제,rtl/hbf/hbf_boot.sv:10 · rtl/hbf/hbf_boot.sv:16,일부만 기록된 종료 사본을 정상 완료로 채택하지 않아야 한다.,내부 설계 기준,,pass,사본 유효성 및 완료 마커를 점검한다.,rtl/hbf/hbf_boot.sv:448 | rtl/hbf/hbf_boot.sv:599,boot.half_a_stop,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/rtl/hbf/hbf_boot.sv#L10
+nand/N16,NAND,부팅 표 기록 실패 블록 격리,rtl/hbf/hbf_boot.sv:12,사본 첫 페이지나 마지막 페이지의 프로그램 실패를 기록하고 결함 블록을 다시 사용하지 않는다.,내부 설계 기준,,pass,표 기록 실패가 V_FAIL로 전달된다.,rtl/hbf/hbf_boot.sv:560 | rtl/hbf/hbf_boot.sv:584,boot.program_fails,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/rtl/hbf/hbf_boot.sv#L12
+nand/N17,NAND,저장 표 읽기 레벨 재시도,docs/design/hbf_die.md:151 · rtl/hbf/hbf_boot.sv:153,저장 표의 판독 레벨을 바꾸어 읽을 수 있는 사본을 복구하고 판독 실패를 정상 데이터로 채택하지 않는다.,내부 설계 기준,,pass,부팅 경로의 재시도다. 서비스 중 페이지 이동 결함은 별도 추적한다.,rtl/hbf/hbf_boot.sv:298 | rtl/hbf/hbf_boot.sv:446,boot.levels,acceptance-evidence.csv,지정한 세부 조건 충족 · 기동·메타데이터 복구,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L151
+nand/N18,NAND,사본 일련번호 순환과 세대 충돌,rtl/hbf/hbf_boot.sv:16 · rtl/hbf/hbf_boot.sv:448,"일련번호 순환 직전과 직후, 같은 번호와 다른 내용의 사본이 공존할 때 모호한 사본을 정상으로 복원하지 않는다.",추가 제안,,gap,검사합이 같다고 순환 경계의 최신성까지 보장되지는 않는다.,rtl/hbf/hbf_boot.sv:448 | rtl/hbf/hbf_boot.sv:724,,,검사합이 같다고 순환 경계의 최신성까지 보장되지는 않는다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/rtl/hbf/hbf_boot.sv#L16
+nand/N19,NAND,페이지·블록·플레인 형상 일치,docs/design/hbf_read.md:19 · docs/design/hbf_die.md:43,"제품 기본 형상에서 4 KiB 페이지, 블록당 1,024페이지, 채널당 128플레인의 첫·끝 주소가 서로 별칭 없이 일치한다.",내부 설계 기준,,gap,현재 코어는 동작 모델이며 기존 패턴 시험은 축소 형상이다.,rtl/hbf/hbf_base_die.sv:20 | rtl/hbf/hbf_channel.sv:139,nand.contents_and_code | nand.contents_from_a_file,acceptance-evidence.csv,현재 코어는 동작 모델이며 기존 패턴 시험은 축소 형상이다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L19
+nand/N20,NAND,센스 지연과 이중 래치,docs/design/hbf_read.md:54 · docs/design/hbf_read.md:56,같은 플레인의 앞 페이지가 출력되는 동안 다음 센스가 완료돼도 읽지 않은 래치를 덮지 않는다. 완료 시간은 제품별 tR 범위 안이어야 한다.,내부 설계 기준,,gap,모델의 래치와 설정 지연을 확인했다. 매체 실측이 필요하다.,tb/hbf_boot/nand_full.sv:411,nand.timing | misuse.misuse_5 | misuse.misuse_7,acceptance-evidence.csv,모델의 래치와 설정 지연을 확인했다. 매체 실측이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L54
+nand/N21,NAND,프로그램·소거 타이밍과 상태,docs/design/hbf_read.md:55 · docs/design/hbf_read.md:58,프로그램과 소거의 busy 구간 및 완료·실패 표시는 공급사 tPROG·tERS 한계 안에서 일치해야 한다.,내부 설계 기준,,gap,공급사 코너 데이터가 없어 설정 가능한 모델로만 시험했다.,tb/hbf_boot/nand_full.sv:296,nand.program_and_erase | misuse.misuse_0 | misuse.misuse_1,acceptance-evidence.csv,공급사 코너 데이터가 없어 설정 가능한 모델로만 시험했다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L55
+nand/N22,NAND,미소거·역순·불완전 페이지 기록 금지,docs/design/hbf_read.md:72,"미소거 페이지, 순서 역전, 데이터 부족 상태에서 물리 프로그램 명령이 수락되지 않아야 한다.",내부 설계 기준,,gap,모델은 위반을 검출한다. 실제 명령 차단의 종단 검증은 남아 있다.,rtl/hbf/hbf_blk_eng.sv:415 | tb/hbf_boot/nand_full.sv:472,misuse.misuse_2 | misuse.misuse_3 | misuse.misuse_4,acceptance-evidence.csv,모델은 위반을 검출한다. 실제 명령 차단의 종단 검증은 남아 있다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L72
+nand/N23,NAND,공장 불량 블록 접근 차단,docs/design/hbf_die.md:77 · docs/design/hbf_die.md:78,마크된 블록은 호스트에 할당하지 않고 프로그램·소거하지 않는다.,내부 설계 기준,,pass,베이스 다이의 불량 블록 관리만 판정한다.,rtl/hbf/hbf_boot.sv:747 | rtl/hbf/hbf_blk_eng.sv:153,boot.first_start | clause/bad_blocks_560_2,acceptance-evidence.csv,지정한 세부 조건 충족 · 셀 동작·매체 계약,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L77
+nand/N24,NAND,프로그램·소거 도중의 전원 차단 내성,docs/design/hbf_die.md:76 · rtl/hbf/hbf_boot.sv:12,중단된 페이지나 블록을 재사용하기 전 정상 상태를 재확인하며 불확실한 데이터를 유효하게 반환하지 않는다.,추가 제안,,gap,모델상 전원 차단과 재기록 위반을 확인했다. 소자별 부분 프로그램 특성은 미확인이다.,rtl/hbf/hbf_boot.sv:448 | tb/hbf_boot/nand_full.sv:296,full.power_cut | wrong69.misuse_3 | wrong69.misuse_4,acceptance-evidence.csv,모델상 전원 차단과 재기록 위반을 확인했다. 소자별 부분 프로그램 특성은 미확인이다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L76
+nand/N25,NAND,존재하지 않는 물리 블록 주소,docs/design/hbf_die.md:43 · docs/design/hbf_read.md:72,물리 블록 수가 2의 거듭제곱이 아닌 형상에서도 마지막 유효 주소만 허용하고 초과 주소는 다른 블록으로 접히지 않아야 한다.,추가 제안,,gap,모델에서 100번 초과 검출만 확인했다. 기본 128블록에서는 100번이 정상이다.,rtl/hbf/hbf_channel.sv:139 | tb/hbf_boot/nand_full.sv:472,wrong69.misuse_5,acceptance-evidence.csv,모델에서 100번 초과 검출만 확인했다. 기본 128블록에서는 100번이 정상이다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L43
+nand/N26,NAND,NAND 데이터 스크램블 순서,docs/design/hbf_read.md:66,기록 시 스크램블 뒤 ECC를 적용하고 판독 시 역순으로 처리해 페이지·플레인·워드별 원본을 복원한다.,내부 설계 기준,,gap,기준 패턴은 모델에서 확인했다. 실제 저장 경로와 전체 형상 비교가 남았다.,rtl/hbf/hbf_scr.sv:1 | rtl/hbf/hbf_ecc_dec.sv:21,scr.scrambled | nand.contents_and_code,acceptance-evidence.csv,기준 패턴은 모델에서 확인했다. 실제 저장 경로와 전체 형상 비교가 남았다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L66
+nand/N27,NAND,레거시·전체 코어 모델 핀 호환,docs/design/hbf_read.md:54,지원하는 코어 다이 리비전 간에 정상 명령의 핀 의미와 타이밍이 계약에 일치해야 한다.,추가 제안,,gap,기존 모델과 전체 모델의 공통 동작만 비교했다.,tb/hbf_boot/test_nand_pair.py:28,pair.same_pins,acceptance-evidence.csv,기존 모델과 전체 모델의 공통 동작만 비교했다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L54
+nand/N28,NAND,코드워드의 오류 정정 경계,HBF07.p019.b06.s01 · docs/design/hbf_read.md:77,64 B 워드에서 정정 범위인 6셀 이내 오류는 원본으로 복구하고 최종 정정 불가 판정이면 0x4로 응답하며 데이터를 숨긴다.,내부 설계 기준,,pass,등록된 ECC 회귀 범위만 충족한다. 잔류 오류율은 별도다.,rtl/hbf/hbf_ecc_dec.sv:21 | rtl/hbf/hbf_rd_port.sv:168,clause/ecc_695 | clause/ecc_2341,acceptance-evidence.csv,지정한 세부 조건 충족 · 오류 정정·재시도,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=19
+nand/N29,NAND,호스트·자동 판독 재시도,docs/design/hbf_read.md:38,일반 판독에서는 자동 모드가 중간 0x6을 숨기고 호스트 모드는 다음 단계를 지정한다. 마지막 단계의 실패는 0x4다.,내부 설계 기준,,pass,고정 매핑의 모드 전환과 응답 규칙으로 범위를 제한했다.,rtl/hbf/hbf_rd_plane.sv:118 | rtl/hbf/hbf_rd_plane.sv:170,clause/retry_2226_2 | clause/retry_2226_3 | clause/retry_2380 | clause/retry_2341,acceptance-evidence.csv,지정한 세부 조건 충족 · 오류 정정·재시도,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L38
+nand/N30,NAND,매핑 변경 중 재시도 데이터 일관성,docs/design/hbf_read.md:38 · HBF07.p019.b07.s01,재시도 도중 페이지가 이동해도 새 블록의 정상 페이지를 유실로 잘못 보고하거나 다른 세대의 데이터를 반환하지 않는다.,내부 설계 기준,,blocked,현재 own.2가 열려 있다.,rtl/hbf/hbf_rd_plane.sv:170 | rtl/hbf/hbf_blk_look.sv:72,,,문장별 근거 · need/ecc · finding/own.2 · tb/hbf_top/test_hbf_top_move.py::level_kept / tb/hbf_top/test_hbf_top_move.py::two_wait / tb/hbf_top/test_hbf_top_move.py::false_losses,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L38
+nand/N31,NAND,고정정 워드 경고와 데이터 유효성,docs/design/hbf_read.md:36,정정은 성공했으나 셀 오류 수가 경고 기준을 넘으면 0x5 정보 2와 올바른 데이터를 함께 반환한다.,내부 설계 기준,,pass,정정 경고와 복구 불가 응답을 구분한다.,rtl/hbf/hbf_ecc_dec.sv:21 | rtl/hbf/hbf_rd_port.sv:168,clause/ecc_2352,acceptance-evidence.csv,지정한 세부 조건 충족 · 오류 정정·재시도,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_read.md#L36
+nand/N32,NAND,수명·온도별 원시 셀 오류 분포,HBF07.p106.t01.r02 · docs/design/hbf_read.md:66,공급사 측정 분포와 비교해 마모·보존시간·온도별 오류 꼬리와 레벨 이동이 승인 오차 안에 들어야 한다.,추가 제안,,gap,현재 시험은 오류 생성 모델의 동작을 확인한다. 보정용 실측 데이터가 필요하다.,tb/hbf_boot/nand_full.sv:26,nand.raw_errors | nand.moved_levels,acceptance-evidence.csv,현재 시험은 오류 생성 모델의 동작을 확인한다. 보정용 실측 데이터가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+nand/N33,NAND,정정 후 비트 오류율 한계,HBF07.p106.t01.r02,표 33의 UBER 10⁻¹⁶ 목표에 대해 승인된 시험 조건과 신뢰수준에서 상한을 입증한다.,HBF 사양,,gap,단일 디코더 회귀로는 이 희귀 오류율을 입증할 수 없다.,rtl/hbf/hbf_ecc_dec.sv:21,,,단일 디코더 회귀로는 이 희귀 오류율을 입증할 수 없다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+nand/N34,NAND,프로그램 실패의 오류 범위,HBF07.p019.b10.s01 · docs/design/hbf_die.md:50,"실패 페이지의 명령은 0x7, 대기 후속 페이지는 0x6 정보 2다. 이전 페이지와 다른 블록의 데이터가 보존돼야 한다.",내부 설계 기준,,pass,쓰기 재실행의 해당 문장만 연결했다.,rtl/hbf/hbf_wr_pln.sv:150 | rtl/hbf/hbf_wr_ans.sv:384,write.test/tb/hbf_wr/test_hbf_wr.py::program_fails | write.test/tb/hbf_wr/test_hbf_wr.py::erase_fails | clause/program_fail_2502 | clause/program_fail_5202,acceptance-evidence.csv,지정한 세부 조건 충족 · 불량·수명·보존,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=19
+nand/N35,NAND,불량 블록 교체와 예비 소진,docs/design/hbf_die.md:50 · docs/design/hbf_die.md:51,"여유가 있으면 물리 블록을 대체하고 페이지 0부터 다시 쓴다. 소진 시 0x8 정보 1, 이후 접근은 0x1이다.",내부 설계 기준,,pass,NAND 블록 교체다. TSV 신호선 교체는 독립 기능이다.,rtl/hbf/hbf_blk_eng.sv:1172 | rtl/hbf/hbf_blk_eng.sv:1223,write.test/tb/hbf_wr/test_hbf_wr.py::program_fails | clause/program_fail_2519 | clause/program_fail_2529 | clause/program_fail_2531,acceptance-evidence.csv,지정한 세부 조건 충족 · 불량·수명·보존,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L50
+nand/N36,NAND,마지막 예비 블록 경보,docs/design/hbf_die.md:50,각 플레인의 마지막 예비 블록 사용 시 용량 감소 전에 해당 플레인의 로그와 인터럽트가 정확히 한 번 발생한다.,내부 설계 기준,,gap,기존 문장은 경보의 시험 강도가 부족하다.,rtl/hbf/hbf_blk_eng.sv:1172 | rtl/hbf/hbf_csr_regs.sv:196,,,기존 문장은 경보의 시험 강도가 부족하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L50
+nand/N37,NAND,마모 분산 모드 전환,docs/design/hbf_die.md:52,자동 모드는 최소 소거 횟수의 가용 블록을 고르고 호스트 모드는 지정 블록을 유지한다. 예약 모드는 거부한다.,내부 설계 기준,,pass,불량 등 예외는 블록 교체 조건에서 판정한다.,rtl/hbf/hbf_blk_eng.sv:876 | rtl/hbf/hbf_blk_eng.sv:955,clause/wear_3067 | clause/wear_3069 | clause/wear_3071,acceptance-evidence.csv,지정한 세부 조건 충족 · 불량·수명·보존,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L52
+nand/N38,NAND,한계 및 평균 P/E 횟수 조회,HBF07.p069.t01.r18 · HBF07.p069.t01.r19 · HBF07.p106.b02.s03,"0x144는 정격 MAXPEC, 0x148은 현재 AVGPEC를 표시한다.",HBF 사양,,pass,레지스터 동작에 한정한다. 정격 자체는 제품별이다.,rtl/hbf/hbf_csr_regs.sv:280 | rtl/hbf/hbf_csr_regs.sv:281,clause/wear_3295 | clause/wear_3304,acceptance-evidence.csv,지정한 세부 조건 충족 · 불량·수명·보존,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=69
+nand/N39,NAND,리프레시용 물리 블록 읽기 횟수,HBF07.p019.b13.s01,센스마다 해당 블록을 한 번 증가시키고 재기록하면 초기화한다. 호스트 조회 값과 한계 초과 표시는 이력과 일치해야 한다.,HBF 사양,,pass,블록별 계산과 경고다. 물리적 읽기 교란 임계값은 별도다.,rtl/hbf/hbf_blk_rdc.sv:79 | rtl/hbf/hbf_blk_rdc.sv:82,clause/read_count_702_2 | clause/read_count_5004 | clause/read_count_5006 | clause/read_count_5007,acceptance-evidence.csv,지정한 세부 조건 충족 · 불량·수명·보존,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=19
+nand/N40,NAND,고온 대기 중 데이터 보존,HBF07.p106.b01.s04 · HBF07.p106.t01.r02,전원 인가 상태 85°C에서 24시간 보존 후 규정 데이터를 복구하고 오류 기준을 충족한다.,HBF 사양,,gap,코어 다이 보존 인증 결과가 필요하다.,,,,코어 다이 보존 인증 결과가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+nand/N41,NAND,전원 차단 후 보존 한계 고지,HBF07.p106.b01.s05 · HBF07.p106.b01.s06,전원 차단 보장 시간이 명확해야 하며 보장 밖에서 검증되지 않은 이전 내용을 정상 사용하지 않는다.,HBF 사양,,gap,전원 인가 24시간을 전원 차단 보장으로 사용하지 않는다.,rtl/hbf/hbf_boot.sv:448,,,전원 인가 24시간을 전원 차단 보장으로 사용하지 않는다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+nand/N42,NAND,수명 종료와 호스트 경보 정책,HBF07.p106.b02.s01 · HBF07.p106.b02.s06,10년 또는 내구성 지표 100% 중 먼저 도달하는 조건을 추적하고 한계 접근 전에 호스트가 승인된 보전 조치를 수행한다.,HBF 사양,,gap,"레지스터는 있다. 제품별 내구성, 연령 정보와 호스트 정책은 미확인이다.",rtl/hbf/hbf_csr_regs.sv:280 | rtl/hbf/hbf_csr_regs.sv:281,,,"레지스터는 있다. 제품별 내구성, 연령 정보와 호스트 정책은 미확인이다.",,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+nand/N43,NAND,읽기 교란 한계와 리프레시 여유,HBF07.p106.t01.r02 · HBF07.p118.b06.s01,제품별 교란 허용 횟수에 도달하기 전에 정상 및 혼잡 부하에서 리프레시가 완료돼야 한다.,HBF 사양,,gap,카운터는 있다. 공급사 교란 곡선과 최악 부하 여유가 필요하다.,rtl/hbf/hbf_blk_rdc.sv:79 | rtl/hbf/hbf_csr_regs.sv:229,,,카운터는 있다. 공급사 교란 곡선과 최악 부하 여유가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+nand/N44,NAND,인접 셀 프로그램 교란과 부분 손상,HBF07.p106.t01.r02,인접 워드라인과 플레인에 반복 기록한 후 피해 페이지의 오류가 승인 한계를 넘지 않아야 한다.,추가 제안,,gap,독립 오류만으로는 공간 상관 고장을 판정할 수 없다.,,,,독립 오류만으로는 공간 상관 고장을 판정할 수 없다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+tsv/T01,TSV,양방향 데이터와 비트 순서,HBF07.p018.b04.s01 · docs/design/hbf_die.md:75,"4단 디지털 체인에서 두 코어 경로의 송수신 1,152비트와 플레인·beat 태그가 정확한 방향과 순서로 전달된다.",내부 설계 기준,,pass,기본 폭 디지털 체인 양단을 시험했다. 물리 접속의 도통은 별도다.,rtl/hbf/hbf_die_chain.sv:75 | rtl/hbf/hbf_die_chain.sv:87 | rtl/hbf/hbf_die_pins.sv:66 | rtl/hbf/hbf_die_pins.sv:74,vertical.walking,acceptance-evidence.csv,지정한 세부 조건 충족 · 수직 연결 전단 RTL,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=18
+tsv/T02,TSV,정체 중 명령 무손실 전달,HBF07.p018.b04.s01 · docs/design/hbf_die.md:92,각 코어 경로의 ready가 따로 정지해도 수락된 명령의 값·순서가 유지되며 해제 후 누락·중복이 없어야 한다.,내부 설계 기준,,pass,단일 채널 안의 두 독립 명령 FIFO 경로를 확인했다.,rtl/hbf/hbf_die_chain.sv:103 | rtl/hbf/hbf_die_pins.sv:61,vertical.stalls,acceptance-evidence.csv,지정한 세부 조건 충족 · 수직 연결 전단 RTL,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=18
+tsv/T03,TSV,경로별 리셋과 플레인 상태 분리,HBF07.p018.b04.s01 · docs/design/hbf_die.md:76,코어 경로 0 리셋 중 해당 valid와 idle은 비활성이고 경로 1의 명령·플레인 상태·데이터에 오류가 없어야 한다.,내부 설계 기준,,pass,디지털 블록의 같은 주파수 조건이다. 리셋 도메인 물리 검증은 남아 있다.,rtl/hbf/hbf_die_chain.sv:94 | rtl/hbf/hbf_die_chain.sv:97 | rtl/hbf/hbf_die_pins.sv:64,vertical.reset,acceptance-evidence.csv,지정한 세부 조건 충족 · 수직 연결 전단 RTL,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=18
+tsv/T04,TSV,베이스·코어 사이 불량 TSV 위치 검출,HBF07.p015.b15.s01 · HBF07.p019.b12.s01,필수 신호선의 단일 불량을 검출하고 스택·채널·방향·그룹·선 번호로 위치를 특정할 수 있어야 한다.,HBF 사양,,gap,기존 체인은 레지스터와 FIFO만 제공한다. 실제 TSV 결함 검출기가 필요하다.,rtl/hbf/hbf_die_chain.sv:102 | rtl/hbf/hbf_die_pins.sv:61,,,기존 체인은 레지스터와 FIFO만 제공한다. 실제 TSV 결함 검출기가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=15
+tsv/T05,TSV,단선과 고정값 고장 검출,HBF_TEST.L30.4 · HBF_TEST.L33.1,"명령·주소·데이터·상태 각 선의 open, stuck-at-0, stuck-at-1을 지정 패턴으로 검출한다.",내부 설계 기준,,gap,정상 RTL의 비트 전달 시험에는 물리 결함이 주입되지 않았다.,,,,정상 RTL의 비트 전달 시험에는 물리 결함이 주입되지 않았다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T06,TSV,인접 TSV 브리지 검출,HBF_TEST.L30.4 · HBF_TEST.L33.1,인접선 단락 시 영향을 받은 두 선을 기록하고 정상으로 판정하지 않는다.,내부 설계 기준,,gap,실제 인접선 목록과 단락 모델이 필요하다.,,,,실제 인접선 목록과 단락 모델이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T07,TSV,간헐 불량선 검출 민감도,HBF_TEST.L33.1,"1,000비트당 1비트 오류를 넣는 약한 선을 승인된 관찰 길이와 통계적 검출 확률 내에서 판별한다.",내부 설계 기준,,gap,주입 빈도는 내부 설계안이다. 양산 판정 시간과 확률 기준은 미정이다.,,,,주입 빈도는 내부 설계안이다. 양산 판정 시간과 확률 기준은 미정이다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L33
+tsv/T08,TSV,진단 제어선 이중화,HBF_TEST.L30.4,복제한 테스트 모드 제어선 중 한 선이 고장 나도 진단을 시작하거나 안전하게 오류 종료해야 한다.,내부 설계 기준,,gap,테스트 모드 제어선과 상호 점검 로직이 없다.,,,,테스트 모드 제어선과 상호 점검 로직이 없다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T09,TSV,코어 다이 루프백,HBF_TEST.L30.4 · HBF_TEST.L33.1,진단 모드에서 코어가 받은 패턴을 올바른 경로로 반환하며 정상 매체 동작을 유발하지 않는다.,내부 설계 기준,,gap,코어 다이 측 루프백 래퍼가 필요하다.,,,,코어 다이 측 루프백 래퍼가 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T10,TSV,불량선과 예비선의 대응표,HBF07.p015.b15.s01 · HBF07.p019.b12.s01,수리 가능 불량은 정상 예비 경로로 우회하며 활성 신호 간 중복 매핑과 누락이 없어야 한다.,HBF 사양,,gap,활성 신호 경로만 존재한다. 예비선 선택기와 매핑 표는 미구현이다.,rtl/hbf/hbf_die_chain.sv:102,,,활성 신호 경로만 존재한다. 예비선 선택기와 매핑 표는 미구현이다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=15
+tsv/T11,TSV,32개 신호당 예비선 한 개 배정,HBF_TEST.L30.1 · HBF_TEST.L34.1,내부 32+1 안을 채택하면 방향·코어 채널별 그룹과 마지막 불완전 그룹에 예비선이 하나씩 있어야 한다.,내부 설계 기준,,gap,내부 제안이며 OCP에서 정한 선 개수가 아니다. 실제 본딩 맵은 미확정이다.,rtl/hbf/hbf_base_die.sv:88 | rtl/hbf/hbf_base_die.sv:107,,,내부 제안이며 OCP에서 정한 선 개수가 아니다. 실제 본딩 맵은 미확정이다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T12,TSV,시프트 복구의 양단 일치,HBF_TEST.L30.2,결함 전의 선은 제자리를 사용하고 이후부터 하나씩 이동한다. 양단 복원 결과가 모든 비트에서 같아야 한다.,내부 설계 기준,,gap,수신 역변환과 송신 선택기 모두 필요하다.,,,,수신 역변환과 송신 선택기 모두 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T13,TSV,그룹 내 복수 불량 시 안전 정지,HBF_TEST.L35.1,한 그룹의 가용 예비 수를 넘기면 복구 불가를 명시하고 대상 채널을 fatal로 격리한다.,내부 설계 기준,,gap,일반적인 fatal 신호만으로 TSV 복구 불가 처리를 인정하지 않는다.,,,,일반적인 fatal 신호만으로 TSV 복구 불가 처리를 인정하지 않는다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L35
+tsv/T14,TSV,그룹 간 복구 독립성,HBF_TEST.L35.1,모든 그룹에 각각 한 개의 고장이 있어도 동시에 복구할 수 있고 정상 그룹의 매핑은 바뀌지 않는다.,내부 설계 기준,,gap,단일 그룹의 참조 계산만으로 동시 하드웨어 복구는 판단할 수 없다.,,,,단일 그룹의 참조 계산만으로 동시 하드웨어 복구는 판단할 수 없다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L35
+tsv/T15,TSV,전원 인가 시 복구 표 선적용,HBF_TEST.L30.3 · HBF_TEST.L30.6,기동 때마다 TSV 검사 및 복구 표 적용이 완료된 후에만 첫 OP_RESET과 NAND 접근을 허용한다.,내부 설계 기준,,gap,NAND 표와 분리된 초기 매핑 로드 경로가 필요하다.,rtl/hbf/hbf_boot.sv:390,,,NAND 표와 분리된 초기 매핑 로드 경로가 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T16,TSV,복구 표 자체의 부팅 의존성,HBF_TEST.L30.3 · rtl/hbf/hbf_boot.sv:5,TSV가 망가져 일반 NAND 표를 읽지 못해도 복구 표를 확보하거나 안전하게 기동을 중지한다.,추가 제안,,gap,NAND에서 표를 읽기 전에 선 복구가 필요한 순환 의존성을 해소해야 한다.,rtl/hbf/hbf_boot.sv:393,,,NAND에서 표를 읽기 전에 선 복구가 필요한 순환 의존성을 해소해야 한다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T17,TSV,복구 표 갱신의 원자성,HBF_TEST.L30.3,양단 갱신 도중 리셋·전원 상실이 일어나면 동일 세대로 복귀하거나 채널을 차단한다.,추가 제안,,gap,전원 상실 시의 합의 절차와 맵 오류 검출 규칙이 필요하다.,,,,전원 상실 시의 합의 절차와 맵 오류 검출 규칙이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T18,TSV,수리 후 처리량과 배선 지연,HBF_TEST.L34.1 · HBF_TEST.L35.1,내부 목표인 1 GHz에서 예비선 경로까지 타이밍을 만족하고 모든 그룹 단일 불량 조건에서 채널당 192 GB/s를 유지한다.,내부 설계 기준,,gap,무복구 경로의 성능과 디지털 시뮬레이션 주기는 이 조건을 입증하지 않는다.,rtl/hbf/hbf_die_pins.sv:58,,,무복구 경로의 성능과 디지털 시뮬레이션 주기는 이 조건을 입증하지 않는다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L34
+tsv/T19,TSV,HS_REP_CAP 능력 조회,HBF07.p100.t01.r04 · HBF_TEST.L30.5,IEEE 1500 명령 0x19로 코어 TSV의 수리 자원 유무를 정확히 조회한다.,HBF 사양,,gap,표 32의 길이 TBD는 임의로 고정하지 않았다.,,,,표 32의 길이 TBD는 임의로 고정하지 않았다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=100
+tsv/T20,TSV,SELF_REP 수리 실행,HBF07.p100.t01.r05 · HBF07.p019.b17.s01,0x1A 명령이 선택한 채널에만 TSV 자가 수리를 수행하며 정상 트래픽과 충돌하지 않아야 한다.,HBF 사양,,gap,실제 IEEE 1500 명령 처리기가 필요하다.,,,,실제 IEEE 1500 명령 처리기가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=100
+tsv/T21,TSV,SELF_REP_RESULTS 판독,HBF07.p100.t01.r06 · HBF_TEST.L30.5,0x1B 명령으로 직전 수리의 결과를 조회하고 성공·부분 실패·자원 부족을 구별한다.,HBF 사양,,gap,결과 길이와 세부 인코딩은 공급사 확정이 필요하다.,,,,결과 길이와 세부 인코딩은 공급사 확정이 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=100
+tsv/T22,TSV,기동·ADMIN·자가수리의 공통 진단,HBF_TEST.L30.6 · HBF_TEST.L24.1,"기동, BIST type 1과 SELF_REP가 같은 결함표에 대해 모순 없는 결과를 내며 동시에 두 엔진이 구동되지 않는다.",내부 설계 기준,,gap,ADMIN 거절 시험은 TSV 진단 실행을 증명하지 않는다.,,,,ADMIN 거절 시험은 TSV 진단 실행을 증명하지 않는다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L30
+tsv/T23,TSV,적층 순서와 미러링 연결성,HBF07.p018.b04.s01 · HBF_TEST.L34.1,모든 적층 경계의 좌표 변환 후 신호·전원·접지 연결이 양단 넷리스트와 일치하고 단락·단선이 없어야 한다.,추가 제안,,gap,다이 바깥쪽 범프맵과 내부 TSV 선번표를 구분해야 한다.,rtl/hbf/hbf_base_die.sv:88,,,다이 바깥쪽 범프맵과 내부 TSV 선번표를 구분해야 한다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=18
+tsv/T24,TSV,TSV 지연·누화·스큐 예산,HBF_TEST.L34.1,최악 적층 RC 및 동시 전환 조건에서 설정·유지 시간과 잡음 여유가 승인 한계를 만족해야 한다.,추가 제안,,gap,공정·패키지 기생 모델과 승인 마진이 필요하다.,rtl/hbf/hbf_die_pins.sv:5,,,공정·패키지 기생 모델과 승인 마진이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L34
+tsv/T25,TSV,전원 TSV 전류와 접지 귀환,HBF07.p018.b04.s01,"최악 부하와 허용 결함에서 전원 강하, 귀환 전류, 각 접속부의 전류 밀도가 실제 공정 한계를 넘지 않는다.",추가 제안,,gap,신호선 수로 전원·접지 TSV 용량을 추정하지 않는다.,,,,신호선 수로 전원·접지 TSV 용량을 추정하지 않는다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=18
+tsv/T26,TSV,응력 금지영역과 본딩 정렬,HBF_TEST.L34.1,공정 지정 금지영역과 본딩 오차를 적용해도 모든 활성·예비 위치에서 이격·겹침 규칙을 만족한다.,추가 제안,,gap,금지영역·휨·본딩 오차 규격이 필요하다.,,,,금지영역·휨·본딩 오차 규격이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L34
+tsv/T27,TSV,열 사이클 후 접속 신뢰성,HBF07.p106.t01.r02,승인된 열·습도·수명 스트레스 후 층별 저항 변화와 신규 결함 수가 승인 한계 안이어야 한다.,추가 제안,,gap,노화로 인한 신규 고장과 출하 시 불량을 분리할 필요가 있다.,,,,노화로 인한 신규 고장과 출하 시 불량을 분리할 필요가 있다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+tsv/T28,TSV,적층 수율과 예비선 정책,HBF_TEST.L35.1,측정된 군집 결함 분포를 반영한 적층 후 수리 가능 수율의 하한이 제품 목표를 충족한다.,추가 제안,,gap,독립 결함 가정만으로는 수리 수율을 확정할 수 없다.,,,,독립 결함 가정만으로는 수리 수율을 확정할 수 없다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L35
+sys/S01,SYS,전원 인가 순서와 램프 시작,HBF07.p082.b02.s01 · HBF07.p082.b05.s01 · HBF07.p082.b09.s01,VCCE 안정화와 VCCT 최소 DC 도달 후 100 µs 조건을 충족한 뒤 VPPH·VPPL을 올리고 전원 준비 전 리셋을 해제하지 않는다.,HBF 사양,,gap,논리 준비 신호는 있다. 실제 PMIC 시퀀스가 필요하다.,rtl/hbf/hbf_aon.sv:193 | rtl/hbf/hbf_base_die.sv:116,,,논리 준비 신호는 있다. 실제 PMIC 시퀀스가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=82
+sys/S02,SYS,전원 상승·하강 기울기,HBF07.p082.b07.s01 · HBF07.p082.b08.s01,모든 전원 레일의 상승과 하강이 20 µs/V~20 ms/V 범위이고 램프 시간은 200 ms 미만이다.,HBF 사양,,gap,실측 파형 및 측정 지점 정의가 없다.,,,,실측 파형 및 측정 지점 정의가 없다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=82
+sys/S03,SYS,전원 레일 관계와 종료 순서,HBF07.p082.b03.s01 · HBF07.p082.b04.s01 · HBF07.p082.b06.s01 · HBF07.p085.b01.s01,구간별 전압 관계를 승인된 시퀀스와 대조한다. VCCE 하강 시 VPPH·VPPL은 완전 방전까지 VCCE보다 낮아야 한다.,HBF 사양,,gap,정상 전압 관계와 방전 조건의 적용 구간을 공급사와 확정해야 한다.,,,,정상 전압 관계와 방전 조건의 적용 구간을 공급사와 확정해야 한다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=82
+sys/S04,SYS,고전압 감시 핀과 절연,HBF07.p020.t02.r07 · HBF07.p021.b01.s09 · HBF07.p021.b01.s10 · HBF07.p021.b01.s11 · HBF07.p021.b01.s12,"Vmon 경로는 12 V 한계를 지키고 베이스 다이는 통과 경로를, 코어 다이는 요구된 ESD 보호를 제공한다.",HBF 사양,,gap,저전압 디지털 입력과 고전압 통과 배선을 분리해야 한다.,,,,저전압 디지털 입력과 고전압 통과 배선을 분리해야 한다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=20
+sys/S05,SYS,외부 기준 클록과 내부 변환,HBF07.p020.t02.r04 · HBF07.p080.b03.s01 · HBF07.p084.b06.s01 · docs/design/hbf_die.md:163,100 MHz 외부 기준에서 필요한 내부 기준 및 800 MHz UCIe 사이드밴드 클록을 만들고 lock 이전에 사용하지 않는다.,HBF 사양,,gap,내부 refclk 포트만으로 외부 PLL과 지터 허용치를 입증할 수 없다.,rtl/hbf/hbf_base_die.sv:116,,,내부 refclk 포트만으로 외부 PLL과 지터 허용치를 입증할 수 없다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=20
+sys/S06,SYS,순간 저전압과 역급전 차단,HBF07.p082.b04.s01 · docs/design/hbf_die.md:164,일부 전원만 떨어져도 비인가 도메인에서 유효 명령이나 쓰기 응답이 생성되지 않고 복귀 후 오래된 거래가 남지 않는다.,추가 제안,,gap,동기화·격리 구조는 있다. 전원 의도 파일과 실물 강하 파형 검증이 필요하다.,rtl/hbf/hbf_rst.sv:139 | rtl/hbf/hbf_sync_iso.sv:1,,,동기화·격리 구조는 있다. 전원 의도 파일과 실물 강하 파형 검증이 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=82
+sys/S07,SYS,기동 스트랩과 장치 식별,HBF07.p020.t02.r09 · HBF07.p021.b01.s06,지원 스트랩별 실제 기동 모드와 호스트가 읽은 장치 ID가 승인된 구성표에 일치한다.,HBF 사양,,gap,현 RTL은 스트랩을 읽지만 기동 모드 선택까지 연결하지 않는다.,rtl/hbf/hbf_base_die.sv:43 | rtl/hbf/hbf_aon.sv:132,,,현 RTL은 스트랩을 읽지만 기동 모드 선택까지 연결하지 않는다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=20
+sys/S08,SYS,동작 접합온도와 센서 판독,HBF07.p106.b03.s01 · HBF07.p106.b03.s02 · HBF07.p100.t01.r01,0~105°C 동작 구간에서 베이스와 코어의 접합온도를 승인 오차 안에서 보고하고 IEEE 1500으로 읽을 수 있어야 한다.,HBF 사양,,gap,온도 코드 입력은 있다. 센서 보정 자료와 IEEE 1500 판독이 남았다.,rtl/hbf/hbf_base_die.sv:51 | rtl/hbf/hbf_aon.sv:132,,,온도 코드 입력은 있다. 센서 보정 자료와 IEEE 1500 판독이 남았다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+sys/S09,SYS,온도 경계의 스로틀 상태 전이,HBF07.p107.b02.s01 · HBF07.p108.b05.s01,정상·경량·심한 제한 상태가 온도 상승과 하강 문턱에 맞게 전환되고 모드별 허용 비트가 독립 동작한다.,내부 설계 기준,,pass,온도 입력 이후의 제어 RTL을 판정한다.,rtl/hbf/hbf_therm.sv:105 | rtl/hbf/hbf_therm.sv:109,therm.reset_values | therm.states | therm.by_hand | clause/heat_4708 | clause/heat_3330,acceptance-evidence.csv,지정한 세부 조건 충족 · 열 제어·비상 정지,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=107
+sys/S10,SYS,과열 경보 유지와 해제,HBF07.p107.b01.s04 · docs/design/hbf_die.md:151,짧은 CATTRIP도 TMON.CES에 기록하고 호스트가 해제하거나 전원을 내리기 전에는 리셋해도 보존한다.,내부 설계 기준,,pass,채널의 상태 보존만 판정한다. 센서부터 패키지 핀까지는 별도다.,rtl/hbf/hbf_therm.sv:113 | rtl/hbf/hbf_csr_regs.sv:196,therm.by_hand | boot.cattrip_stays | clause/mmio_3137,acceptance-evidence.csv,지정한 세부 조건 충족 · 열 제어·비상 정지,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=107
+sys/S11,SYS,제한 비율 계산과 제어 주기,docs/design/hbf_die.md:151,온도 제한기의 누산·출력 비율이 기준 계산과 같고 제어 주기 변경 중 이중 갱신이 발생하지 않는다.,내부 설계 기준,,pass,레지스터와 제어기 산술 검증이다.,rtl/hbf/hbf_therm.sv:150 | rtl/hbf/hbf_therm.sv:105,therm.arithmetic | therm.periods,acceptance-evidence.csv,지정한 세부 조건 충족 · 열 제어·비상 정지,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L151
+sys/S12,SYS,채널 리셋 후 제한 비율 재균형,docs/design/hbf_die.md:151,경량 제한 중 한 채널 리셋 후 벤치의 마지막 관찰 구간에서 최대·최소 할당 비율 차이가 0.02 미만이고 최고 온도가 100°C 미만이다.,내부 설계 기준,,pass,고정 벤치와 열 모델의 제어 응답만 확인한다.,rtl/hbf/hbf_therm.sv:150,therm.fair,acceptance-evidence.csv,지정한 세부 조건 충족 · 열 제어·비상 정지,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L151
+sys/S13,SYS,냉각 상실 시 패키지 안전 종료,HBF07.p107.b04.s01 · HBF07.p107.b05.s01,과열 경보 뒤에도 온도가 상승하면 트래픽이 안전하게 종료되고 호스트에서 링크 오류와 종료 원인을 식별할 수 있어야 한다.,HBF 사양,,gap,열 제어기 단독의 폐루프 결과만 있다. 호스트와 실제 적층까지 연결해야 한다.,rtl/hbf/hbf_therm.sv:112 | rtl/hbf/hbf_aon.sv:193,therm.closed_loop,acceptance-evidence.csv,열 제어기 단독의 폐루프 결과만 있다. 호스트와 실제 적층까지 연결해야 한다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=107
+sys/S14,SYS,센서 고장과 갱신 지연 대응,HBF07.p021.b04.s01 · HBF07.p021.b04.s02,센서 단선·고정·만료가 과열을 숨기지 않으며 최대 안전 시간 내에 보수적인 제한 상태로 전환한다.,추가 제안,,gap,샘플링 지연 관찰만 있다. 독립적인 센서 고장 진단이 필요하다.,rtl/hbf/hbf_therm.sv:113 | rtl/hbf/hbf_aon.sv:183,therm.slow_sensor,acceptance-evidence.csv,샘플링 지연 관찰만 있다. 독립적인 센서 고장 진단이 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=21
+sys/S15,SYS,IEEE 1500 명령 선택과 채널 격리,HBF07.p019.b15.s01 · HBF_TEST.L14.1 · HBF_TEST.L14.2,14비트 WIR의 단일·절반·사분·전체 선택과 16개 WSO의 비트 순서가 표와 일치하고 비선택 채널에 부작용이 없어야 한다.,내부 설계 기준,,gap,내부 설계안에만 있다. 실제 테스트 포트는 미채택 상태다.,,,,내부 설계안에만 있다. 실제 테스트 포트는 미채택 상태다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=19
+sys/S16,SYS,DA 접근 잠금 유지,HBF07.p089.b01.s01 · HBF07.p089.b01.s04,LOCKOUT을 1로 쓴 후 리셋으로 해제할 수 없고 전원 제거 후에만 초기화된다.,HBF 사양,,pass,잠금 비트의 유지 동작에 한정한다. DA 실제 차단은 별도다.,rtl/hbf/hbf_csr_regs.sv:252 | rtl/hbf/hbf_csr_regs.sv:253,clause/mmio_3770,acceptance-evidence.csv,지정한 세부 조건 충족 · DFT·현장 진단,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=89
+sys/S17,SYS,DA 비활성 조건에서 우회 접근 차단,HBF07.p088.b07.s01 · HBF07.p088.b09.s01 · HBF07.p088.b12.s02,DA[12]가 낮거나 LOCKOUT이 활성인 동안 DA를 통한 명령·데이터 관측 및 쓰기 효과가 없어야 한다.,HBF 사양,,gap,DA 미지원 방침을 실제 패드 연결과 함께 검증해야 한다.,rtl/hbf/hbf_csr_regs.sv:253,,,DA 미지원 방침을 실제 패드 연결과 함께 검증해야 한다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=88
+sys/S18,SYS,파괴성 자가시험의 실행 승인과 배타성,HBF07.p047.b01.s01 · HBF07.p047.b01.s02 · HBF_TEST.L24.2,지원 BIST만 유휴 채널에서 시작한다. 일반 I/O가 진행 중이거나 다른 BIST가 실행 중이면 충돌 응답을 반환하고 데이터가 변경되지 않는다.,내부 설계 기준,,gap,현재 모든 타입을 거부하므로 실행 기능은 미구현이다.,,,,현재 모든 타입을 거부하므로 실행 기능은 미구현이다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=47
+sys/S19,SYS,범위 지정 기록·판독 자가시험,HBF_TEST.L27.1,허용된 블록에만 패턴을 기록하고 정상 ECC·스크램블 경로를 거쳐 판독한 후 실패 주소와 오류 수를 보고한다.,내부 설계 기준,,gap,어레이 경로와 연결되는 자가시험 엔진이 필요하다.,,,,어레이 경로와 연결되는 자가시험 엔진이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L27
+sys/S20,SYS,비파괴 읽기 상태 검사,HBF_TEST.L28.1,읽기 검사 전후 매체 내용이 같고 64 B별 정정 셀 분포와 유실 페이지 수가 주입 내역과 일치한다.,내부 설계 기준,,gap,기존 개별 ECC 시험과 제품 진단 기능을 구분했다.,,,,기존 개별 ECC 시험과 제품 진단 기능을 구분했다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_test.md#L28
+sys/S21,SYS,자가시험 무응답 복구,HBF07.p104.b08.s01 · HBF07.p105.b01.s01 · HBF07.p100.t01.r18,tBIST_MAX 초과 시 호스트가 중단·리셋 절차를 수행하며 재기동 후 정상 운용 모드로 복귀해야 한다.,HBF 사양,,gap,tBIST_MAX와 상태 인코딩은 공급사 확정이 필요하다.,,,,tBIST_MAX와 상태 인코딩은 공급사 확정이 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=104
+sys/S22,SYS,검증되지 않은 펌웨어의 활성화 방지,HBF07.p103.b04.s01 · HBF07.p103.b03.s01,펌웨어 다운로드를 채택하면 손상·미확인 이미지나 전송 중단이 정상 이미지를 덮어쓰지 않아야 한다.,HBF 사양,,gap,현재 설계는 다운로드를 보류했다. 적용 여부와 복구 정책을 먼저 결정해야 한다.,,,,현재 설계는 다운로드를 보류했다. 적용 여부와 복구 정책을 먼저 결정해야 한다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=103
+sys/S23,SYS,출하 후 디버그 권한 전환,HBF07.p124.b01.s01 · HBF07.p088.b07.s01,양산·고객·반품 상태의 허가표에서 금지한 DA·스캔·진단 접근은 민감 데이터를 노출하지 않아야 한다.,추가 제안,,gap,제품별 수명주기 권한 정책이 필요하다.,,,,제품별 수명주기 권한 정책이 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=124
+sys/S24,SYS,전원 차단 후 모델 데이터 보호,HBF07.p124.b01.s01 · HBF07.p124.b01.s04,제품의 잔류 데이터 보호 방식을 명시하고 폐기·반품·재할당 전에 이전 모델과 사용자 데이터가 허용되지 않은 경로에 남지 않아야 한다.,추가 제안,,gap,보호 기능의 제품별 적용 여부와 위협 모델이 필요하다.,,,,보호 기능의 제품별 적용 여부와 위협 모델이 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=124
+sys/S25,SYS,외부·다이 간 범프 ESD 등급 구분,HBF07.p109.t01.r02 · HBF07.p109.t01.r03 · HBF07.p109.t01.r04,"표 35에 따라 C2C는 인체모델 1,000 V와 소자대전모델 250 V, D2D는 소자대전모델 30 V의 지정 등급을 만족한다.",HBF 사양,,gap,여기서 HBM은 인체모델을 뜻한다. 고대역폭 메모리의 수치가 아니다.,,,,여기서 HBM은 인체모델을 뜻한다. 고대역폭 메모리의 수치가 아니다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=109
+sys/S26,SYS,전원 범프의 외부 보호,HBF07.p109.b01.s01 · HBF07.p109.b01.s05,제품 사양이 요구하는 전원 범프용 외부 보호 다이오드가 PCB 또는 인터포저에 연결돼야 한다.,HBF 사양,,gap,TSV 보호 다이오드와 수직 신호선 예비 매핑은 별개다.,,,,TSV 보호 다이오드와 수직 신호선 예비 매핑은 별개다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=109
+sys/S27,SYS,MTBF와 연간 고장률 근거,HBF07.p106.t01.r02,표 33의 MTBF 2천만 시간과 AFR 0.04%에 대해 각 지표의 정의·반올림·관측 환경과 신뢰 한계를 문서화하여 충족을 입증한다.,HBF 사양,,gap,양산 신뢰성 자료와 구체적인 수락 통계가 필요하다.,,,,양산 신뢰성 자료와 구체적인 수락 통계가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=106
+sys/S28,SYS,다이별 선별과 적층 단계별 추적,HBF07.p017.b02.s03,모든 출하 스택에서 각 다이의 로트·위치·리비전과 적층 전후 검사 및 수리 이력을 추적할 수 있다.,추가 제안,,gap,적층 전 양품 다이 선별과 조립 후 검사 자료가 필요하다.,,,,적층 전 양품 다이 선별과 조립 후 검사 자료가 필요하다.,,https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-7-0-final-pdf#page=17
+sys/S29,SYS,전원·열·타이밍 동시 최악 조건,docs/design/soc.md:295 · docs/design/soc.md:373,두 계산 다이와 네 스택을 동시에 동작시켰을 때 전원 강하·열·타이밍이 모두 승인된 코너 안에 있어야 한다.,추가 제안,,gap,개별 블록 합성과 단독 열 모델만으로는 패키지 조건이 닫히지 않는다.,,,,개별 블록 합성과 단독 열 모델만으로는 패키지 조건이 닫히지 않는다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L295
+sys/S30,SYS,조립·보드 연결 최종 일치,docs/design/hbf_die.md:162 · docs/design/soc.md:295,모든 다이의 신호·전원·접지·미연결 핀에 대해 최종 레이아웃과 패키지 및 보드 넷리스트가 일치한다.,추가 제안,,gap,패키지 최종 설계와 보드 검증 보고서가 필요하다.,,,,패키지 최종 설계와 보드 검증 보고서가 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L162
+sys/S31,SYS,미완료 DMA와 링크 단절의 원자성,docs/design/soc.md:265 · HBF07.p082.b01.s01 · HBF07.p082.b01.s02,HBM에서 NAND로 복사하는 도중 링크 손실이 발생해도 요청이 한 번만 완료되거나 명시적으로 실패한다. 부분 페이지가 정상으로 공개되지 않는다.,추가 제안,,gap,단일 경로 회복과 전체 패키지 동시 장애를 구분해야 한다.,rtl/soc/chan_dma.sv:192,,,단일 경로 회복과 전체 패키지 동시 장애를 구분해야 한다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L265
+sys/S32,SYS,늦은 응답과 재사용 ID 분리,docs/design/soc.md:270 · docs/design/soc.md:290,타임아웃 뒤 도착한 응답이 다음 CPU 읽기의 응답으로 소비되지 않아야 한다.,추가 제안,,gap,두 CPU에서 메시 지연과 리셋을 겹친 종단 시험이 필요하다.,rtl/soc/ctl_tile.sv:92 | rtl/soc/mesh_router.sv:160,,,두 CPU에서 메시 지연과 리셋을 겹친 종단 시험이 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L270
+sys/S33,SYS,스텝 경계의 그룹 번호 재사용,docs/design/soc.md:270 · docs/design/soc.md:284,이전 스텝의 그룹 읽기 반환과 다음 스텝에서 재사용한 번호의 데이터가 섞이지 않아야 한다.,추가 제안,,gap,테이블 단위 축소 시험이 있다. RTL 스텝 경계와 전체 모델 형상은 미검증이다.,rtl/soc/mem_node.sv:149 | sw/ctl/play.c:278,,,테이블 단위 축소 시험이 있다. RTL 스텝 경계와 전체 모델 형상은 미검증이다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L270
+sys/S34,SYS,한 스택의 장애 격리와 부분 운전,docs/design/soc.md:265 · docs/design/hbf_die.md:12,한 스택을 격리했을 때 정상 스택의 무관한 요청은 완료되고 손실된 주소에 대한 요청은 명시된 복구 또는 실패 경로를 따른다.,추가 제안,,gap,제품의 축소 운전 허용 범위와 최대 복구 시간을 먼저 정해야 한다.,rtl/hbf/hbf_base_die.sv:19 | rtl/soc/mem_end.sv:97,,,제품의 축소 운전 허용 범위와 최대 복구 시간을 먼저 정해야 한다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L265
+sys/S35,SYS,64개 채널 전체의 데이터 오류 전파,docs/design/soc.md:346 · docs/design/hbf_die.md:12,각 채널에서 복구 불가 페이지를 주입하면 정확한 스택·채널·주소가 기록되고 잘못된 추론 결과가 성공으로 공개되지 않는다.,추가 제안,,gap,정상 통합 실행과 일부 결함 주입만으로 전 채널 오류 전파는 판정할 수 없다.,rtl/soc/eng_adapter.sv:121 | sw/ctl/play.c:278,,,정상 통합 실행과 일부 결함 주입만으로 전 채널 오류 전파는 판정할 수 없다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L346
+sys/S36,SYS,혼합 부하 QoS와 장시간 진행,docs/design/soc.md:265 · docs/design/soc.md:270,정상 부하에서 CPU·DMA·계산 트래픽이 모두 승인된 꼬리 지연과 처리량 한계를 지키고 과부하에서도 영구 기아가 없어야 한다.,추가 제안,,gap,시스템 서비스 기준과 과부하 시험의 관찰 구간 합의가 필요하다.,rtl/soc/mesh_router.sv:160 | rtl/soc/mem_node.sv:149,,,시스템 서비스 기준과 과부하 시험의 관찰 구간 합의가 필요하다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L265
+sys/S37,SYS,클록·리셋 도메인 경계 전수 점검,docs/design/soc.md:290 · HBF_TEST.L20.2,모든 비동기 경계의 데이터 일관성·리셋 해제·재수렴에 대해 미검토 위반이 없어야 한다.,추가 제안,,gap,동기화 모듈과 최종 배치의 전수 검토를 구분한다.,rtl/hbf/hbf_sync.sv:1 | rtl/hbf/hbf_sync_rst.sv:1 | rtl/soc/gray_port.sv:83,,,동기화 모듈과 최종 배치의 전수 검토를 구분한다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/soc.md#L290
+sys/S38,SYS,생산 리비전 혼합과 인터페이스 식별,docs/design/hbf_die.md:162 · docs/design/soc.md:265,지원하는 베이스·코어·계산 다이 리비전 조합만 기동하며 비호환 조합은 첫 쓰기 전에 진단 가능하게 중단한다.,추가 제안,,gap,표 버전 검사와 전체 다이 호환성 관리는 별개다.,,,,표 버전 검사와 전체 다이 호환성 관리는 별개다.,,https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/blob/c7a349799b765724603b5a0f43693a98dc12babf/docs/design/hbf_die.md#L162

@@ -1,0 +1,226 @@
+{
+  "base": "c7a349799b765724603b5a0f43693a98dc12babf",
+  "trees": {
+    "rtl": "929497763ee30d52664e470c94c334e9c734ee9b",
+    "tb": "63a037f90e6bc8a29f8b2b371577418b80a368d1"
+  },
+  "vertical_sha256": "bf58635d043fd34cc36c60b8cb66d6d168795e570c01935d1c6438e3efb693d5",
+  "runs": {
+    "cmd0": {
+      "command": "SEED=1 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0",
+      "scope": "rtl",
+      "tests": {
+        "one_by_one": "pass",
+        "every_cycle": "pass",
+        "reads_first": "pass",
+        "held_back": "pass",
+        "reset_of_the_core_dies": "pass",
+        "never_shut_out": "pass",
+        "traffic": "pass",
+        "resets": "pass"
+      },
+      "notes": {
+        "skipped": []
+      }
+    },
+    "cmd": {
+      "command": "SEED=1 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
+      "scope": "rtl",
+      "tests": {
+        "one_by_one": "pass",
+        "every_cycle": "pass",
+        "reads_first": "pass",
+        "held_back": "pass",
+        "reset_of_the_core_dies": "pass",
+        "never_shut_out": "pass",
+        "traffic": "pass",
+        "resets": "pass"
+      },
+      "notes": {
+        "skipped": []
+      }
+    },
+    "cmd8": {
+      "command": "SEED=1 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=8",
+      "scope": "rtl",
+      "tests": {
+        "one_by_one": "pass",
+        "every_cycle": "pass",
+        "reads_first": "pass",
+        "held_back": "pass",
+        "reset_of_the_core_dies": "pass",
+        "never_shut_out": "pass",
+        "traffic": "pass",
+        "resets": "pass"
+      },
+      "notes": {
+        "skipped": []
+      }
+    },
+    "boot": {
+      "command": "SEED=1 CASE='first_start|service|warm|foreign|levels|half_a_stop|cattrip_stays|program_fails|reset_beside_a_command' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2",
+      "scope": "rtl",
+      "tests": {
+        "first_start": "pass",
+        "service": "pass",
+        "warm": "pass",
+        "levels": "pass",
+        "program_fails": "pass",
+        "half_a_stop": "pass",
+        "cattrip_stays": "pass",
+        "foreign": "pass",
+        "reset_beside_a_command": "pass"
+      },
+      "notes": {
+        "skipped": []
+      }
+    },
+    "therm": {
+      "command": "SEED=1 python tb/hbf_boot/run.py therm",
+      "scope": "rtl",
+      "tests": {
+        "reset_values": "pass",
+        "states": "pass",
+        "by_hand": "pass",
+        "arithmetic": "pass",
+        "periods": "pass",
+        "closed_loop": "pass",
+        "stacks": "pass",
+        "sum_alone": "pass",
+        "slow_sensor": "pass",
+        "fair": "pass"
+      },
+      "notes": {
+        "skipped": []
+      }
+    },
+    "full": {
+      "command": "SEED=1 python tb/hbf_boot/run.py full PL_LG=4 BLK_LG=3",
+      "scope": "model",
+      "tests": {
+        "ready": "pass",
+        "factory": "pass",
+        "power_cut": "pass",
+        "back_door": "pass",
+        "half_used": "pass"
+      },
+      "notes": {
+        "skipped": [
+          "scrambled",
+          "misuse"
+        ]
+      }
+    },
+    "scr": {
+      "command": "SEED=1 python tb/hbf_boot/run.py full PL_LG=4 BLK_LG=3 SCR=1",
+      "scope": "model",
+      "tests": {
+        "ready": "pass",
+        "factory": "pass",
+        "power_cut": "pass",
+        "back_door": "pass",
+        "scrambled": "pass"
+      },
+      "notes": {
+        "skipped": [
+          "half_used",
+          "misuse"
+        ]
+      }
+    },
+    "nand": {
+      "command": "SEED=1 python tb/hbf_boot/run.py nand PL_LG=6",
+      "scope": "model",
+      "tests": {
+        "contents_and_code": "pass",
+        "contents_from_a_file": "pass",
+        "timing": "pass",
+        "program_and_erase": "pass",
+        "raw_errors": "pass",
+        "moved_levels": "pass"
+      },
+      "notes": {
+        "skipped": [
+          "misuse"
+        ]
+      }
+    },
+    "pair": {
+      "command": "SEED=1 python tb/hbf_boot/run.py pair PL_LG=6",
+      "scope": "model",
+      "tests": {
+        "same_pins": "pass"
+      },
+      "notes": {
+        "skipped": [
+          "speed"
+        ]
+      }
+    },
+    "misuse": {
+      "command": "SEED=1 python tb/hbf_boot/run.py misuse PL_LG=6",
+      "scope": "model",
+      "tests": {
+        "misuse_0": "pass",
+        "misuse_1": "pass",
+        "misuse_2": "pass",
+        "misuse_3": "pass",
+        "misuse_4": "pass",
+        "misuse_5": "pass",
+        "misuse_6": "pass",
+        "misuse_7": "pass",
+        "misuse_8": "pass",
+        "misuse_9": "pass"
+      },
+      "notes": {
+        "0": "command to a busy plane",
+        "1": "command to a busy plane",
+        "2": "program on a page that is not erased",
+        "3": "program out of order or on a page that is not erased",
+        "4": "program without a full page",
+        "5": "data asked from an empty latch",
+        "6": "command changed before it was taken",
+        "7": "I/O latch overwritten",
+        "8": "two users of an I/O latch at once",
+        "9": "command on the wrong channel"
+      }
+    },
+    "wrong69": {
+      "command": "SEED=1 python tb/hbf_boot/run.py wrong PL_LG=4 BLK_LG=3 NBLK=69",
+      "scope": "model",
+      "tests": {
+        "misuse_0": "pass",
+        "misuse_1": "pass",
+        "misuse_2": "pass",
+        "misuse_3": "pass",
+        "misuse_4": "pass",
+        "misuse_5": "pass"
+      },
+      "notes": {
+        "0": "command during a reset of the die",
+        "1": "erase of a block with a factory mark",
+        "2": "program of a block with a factory mark",
+        "3": "program of a block whose erase was cut short",
+        "4": "program out of order or on a page that is not erased",
+        "5": "a block that does not exist"
+      }
+    },
+    "vertical": {
+      "command": "python ontology/mapping/mapwork/ac/qualification/vertical.py <export>",
+      "scope": "rtl",
+      "tests": {
+        "walking": "pass",
+        "stalls": "pass",
+        "reset": "pass"
+      },
+      "notes": {
+        "skipped": [],
+        "counters": [
+          "walking, commands received [2304, 2304], stalled cycles [0, 0]",
+          "stalls, commands received [599, 618], stalled cycles [603, 586]",
+          "reset, commands received [578, 582], stalled cycles [610, 620]"
+        ]
+      }
+    }
+  }
+}

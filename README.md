@@ -1,5 +1,17 @@
 # An NPU that reads its weights from HBF: concept to GDS
 
+**[V10.1 · Physical design and PPA](ontology/mapping/README.md#v101--physical-design-and-ppa)** · [English dashboard](ontology/mapping/physical.html) · [SQLite inventory](ontology/mapping/physical.sqlite) · [NPU and HBF cell counts](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/physical/index.md)
+
+**[Micro Architecture Planning](ontology/mapping/README.md#micro-architecture-planning)** · [Plan index](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/microarchitecture/index.md) · [DMA recovery](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/microarchitecture/MA-DMA.md)
+
+**[V8.1 · Sync Status](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.1.md)** · [Requirement versions](ontology/mapping/mapwork/sdd/sync81.json) · [SDD dashboard](ontology/mapping/index.html#sdd/sys/S31)
+
+**[V8 revalidation queue](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8.md)** · [Result format](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/main/wiki/V8-guide.md) · [Dashboard instructions](ontology/mapping/README.md)
+
+**[SDD and firmware dashboard](ontology/mapping/README.md)** · [SoC Knowledge Space](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/SDD.md) · [Trace a DMA link loss](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/sdd/SYS.md#ip-sys-s31)
+
+Follow the same requirement from the architecture review to RTL, firmware and verification. The [crosswalk](https://github.com/happygrowth33-lgtm/soc_knowledge_space/blob/a452deb45874980e2ab075f72d50d03c34ac5393/wiki/sdd.csv) links 200 reviewed IPs and keeps 62 proposed checks separate.
+
 **Continuing the work? Start with [HANDOVER.md](HANDOVER.md):** what is finished, what is not, the next steps with their commands and how to set up a machine. **Reviewing it? Start with [REVIEW.md](REVIEW.md):** it says where everything is, how to run every block and where to look first. The design itself is described in
 [docs/npu_hbf_design.md](docs/npu_hbf_design.md) (NPU and package) and [docs/hbf_base_die.md](docs/hbf_base_die.md) (logic die of the flash stack). **[docs/block_status.md](docs/block_status.md) shows the state of every block**,
 from the package down to the hard macros. **[docs/layout_state.md](docs/layout_state.md) shows the layout of every block** as a picture, with the stage it has reached and its violations. **[docs/floorplan_status.md](docs/floorplan_status.md) compares the floor plans of both dies with these layouts**, block by block.
@@ -104,6 +116,7 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | Folder | Content |
 |---|---|
 | `ontology/` | Objects and links that lead from sources to decisions, requirements, components, verification and metrics. Open `index.html` in a browser for a visual version |
+| [`ontology/mapping/`](ontology/mapping/) | See [SoC progress](ontology/mapping/soc-progress.csv), [firmware procedures](ontology/mapping/fw-steps.csv), [registers and RV32 ABI](ontology/mapping/fw-interface.json), and [firmware tests](ontology/mapping/fw-tests.csv). Follow [ARD, SoC, subsystem and IP requirements](ontology/mapping/sdd-review.csv) through [read, write, block erase and secure erase checks](ontology/mapping/sdd-operations.csv). Inspect [200 evaluation criteria](ontology/mapping/requirement-register.csv) for HBF, NPU, UCIe, [NAND, TSV and system qualification](ontology/mapping/qualification-review.csv), [implementation and verification rates](ontology/mapping/acceptance-scope.csv) and 2,137 SoC specification candidates at `c7a3497`. Download the [dashboard](ontology/mapping/index.html) and open it locally, or use the [mapping](ontology/mapping/mapping.csv), [SQLite database](ontology/mapping/trace.sqlite) and [workbook](ontology/mapping/SoC-mapping.xlsx). Links to tests do not establish acceptance. |
 | `HANDOVER.md`, `docs/handover/` | Guide for whoever continues; one note per area by the engineer who did it |
 | `REVIEW.md`, `reviews/` | Guide for reviewers; reviews |
 | `rtl/` | NPU: flash reader, ring in HBM, FP4 and INT tiles; `engine/` expert engine, `npu/` flash end of the compute die, `attn/` FP8 matrix and attention tile, `vec/` SwiGLU, norm, block choice, routing, `hbm/` HBM4 controller |

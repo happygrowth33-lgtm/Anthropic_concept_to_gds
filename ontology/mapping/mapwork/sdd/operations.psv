@@ -1,0 +1,45 @@
+# scenario | step | IP criterion | existing condition | contract for this check | optional source line at the hardware revision
+R01|호스트 요청|ucie/1314|clause/ucie_1314|AXI ID와 상태·마지막 비트를 원 요청에 돌려준다.|-
+R02|정상 버스트|need/read_sizes|clause/read_sizes_547|페이지 안에서 64 B 단위의 1~64 beat를 순서대로 반환한다.|-
+R03|경계 위반|need/read_sizes|clause/read_sizes_548|4 KiB 경계를 넘으면 모든 beat에 오류 0x3을 내고 유효 데이터를 내보내지 않는다.|-
+R04|캐시 적중|need/read_order|clause/read_order_2224_2|다른 ID의 앞선 미스가 있어도 적중 데이터를 즉시 반환하는지 확인한다.|-
+R05|뱅크 예약|need/read_order|clause/read_order_2217|미스가 나면 동일 뱅크의 앞선 읽기를 마친 뒤 SENSE를 시작한다.|rtl/hbf/hbf_rd_core.sv:220
+R06|명령 전달|tsv/T02|vertical.stalls|수직 연결의 디지털 전단에서 명령이 정체되어도 필드와 횟수가 보존된다.|-
+R07|셀 판독|nand/N20|nand.timing|센스와 래치의 겹침을 확인하고 공급사 조건에서 tR을 입증한다.|rtl/hbf/hbf_pkg.sv:40
+R08|읽기 횟수|nand/N39|clause/read_count_702_2|물리 블록마다 SENSE 한 번을 정확히 한 번 계수한다.|-
+R09|오류 정정|nand/N28|clause/ecc_695|64 B 워드당 6셀 이내 오류에서 원본을 복원한다.|-
+R10|전압 재시도|nand/N29|clause/retry_2226_2|자동 모드는 호스트에 중간 재시도 코드를 노출하지 않는다.|-
+R11|매핑 변경|nand/N30|clause/ecc_2380|페이지 이동 중에도 같은 논리 페이지를 재시도해 오판과 데이터 혼선을 막는다.|-
+R12|응답 순서|need/read_order|clause/read_order_2214_2|같은 ID에 대해서는 요청 순서대로 응답한다.|-
+R13|데이터 유실|npu/R19|SOC.L36~3|복구 후 전체 스텝 출력을 장애 없는 기준값과 비트 단위로 비교한다.|-
+W01|수신 검사|need/write_sizes|clause/write_sizes_1435|수신한 WLAST가 AWLEN이 지시한 위치와 다르면 이를 검출한다.|-
+W02|페이지 조립|need/write_sizes|clause/write_sizes_2270_3|4 KiB가 모두 도착할 때까지 코어 다이에 쓰기 데이터를 보내지 않는다.|-
+W03|시간 초과|need/collect|clause/collect_2276|기한 내 완성되지 않은 페이지의 모든 명령에 0x5를 돌려준다.|-
+W04|페이지 순서|need/write_order|clause/write_order_2285|블록의 페이지 번호는 건너뛰지 않고 하나씩 증가해야 한다.|-
+W05|거부 후 처리|need/write_order|clause/write_order_5184|페이지 0 거절 이후 후속 페이지의 오류 정보까지 일치시킨다.|-
+W06|선행 소거|need/write_order|clause/write_order_2274|페이지 0은 먼저 해당 블록을 자동 소거한다. Erase 흐름의 E01과 같은 조건이다.|rtl/hbf/hbf_wr_pln.sv:310
+W07|프로그램 금지|nand/N22|misuse.misuse_2|미소거 페이지에 다시 쓰는 요청을 어레이까지 전달하지 않는다.|-
+W08|데이터 전달|tsv/T01|vertical.walking|두 코어 경로의 디지털 전단에서 양방향 1,152비트의 순서와 값을 보존한다.|-
+W09|프로그램 발행|need/nand_cmd|clause/nand_cmd_694|마지막 데이터와 일치하는 플레인·행에 PROG를 발행한다.|rtl/hbf/hbf_wr_ld.sv:154
+W10|기록 시간|nand/N21|nand.program_and_erase|프로그램 후 판독한 데이터와 busy 시간을 확인하고 소자별 tPROG를 검증한다.|rtl/hbf/hbf_pkg.sv:41
+W11|프로그램 실패|nand/N34|clause/program_fail_2498|프로그램 실패 페이지에 속한 모든 명령에 0x7을 반환한다.|-
+W12|저장 완료|need/write_answer|clause/write_answer_2269|코어 다이에 기록을 끝낸 뒤에만 성공 응답을 낸다.|-
+W13|응답 횟수|need/write_answer|clause/write_answer_2266|길이와 무관하게 요청당 응답은 한 번뿐이어야 한다.|-
+W14|읽기 일관성|need/raw|clause/raw_2305_3|재기록 후 오래된 캐시 사본이 반환되지 않아야 한다.|-
+W15|DMA 단절|sys/S31|sys/S31/required|링크가 끊기면 복사를 한 번만 완료하거나 실패시키고 부분 페이지를 숨긴다.|-
+E01|자동 소거|need/write_order|clause/write_order_2274|페이지 0을 다시 쓸 때 해당 블록을 소거한다.|rtl/hbf/hbf_wr_pln.sv:310
+E02|불량 제외|nand/N23|clause/bad_blocks_560_2|공장 불량 마크가 있는 블록은 소거 대상에서 제외한다.|-
+E03|중재|nand/N04|all.never_shut_out|읽기가 계속돼도 대기 중인 소거가 무한 대기하지 않아야 한다.|-
+E04|동시성 제한|need/nand_cmd|clause/nand_cmd_698_2|레지스터가 허용한 플레인 수를 넘어 소거·프로그램을 시작하지 않는다.|-
+E05|블록 주소|need/nand_cmd|clause/nand_cmd_694|ERASE는 해당 플레인과 물리 블록으로 발행하고 다른 블록과 섞지 않는다.|rtl/hbf/hbf_wr_ld.sv:155
+E06|소거 시간|nand/N21|nand.program_and_erase|대상 소거 후 판독과 비대상 보존을 확인하고 소자별 tERS를 입증한다.|rtl/hbf/hbf_pkg.sv:42
+E07|소거 실패|need/nand_cmd|clause/nand_cmd_699|코어 다이가 보고한 소거 실패를 검출해 블록 관리 경로에 통지한다.|rtl/hbf/hbf_wr_pln.sv:424
+E08|예비 블록|nand/N35|clause/program_fail_2529|사용 가능한 예비 블록이 있으면 실패 블록을 대체한다.|-
+E09|전원 손실|nand/N24|wrong69.misuse_3|소거 중 전원이 끊긴 블록은 복구 전까지 프로그램에 쓰지 않는다.|-
+E10|소거 후 읽기|need/read_status|clause/read_status_2387|이미 소거된 페이지에 읽기가 오면 센스 없이 0x7을 반환한다.|-
+A01|보안 소거 명령|need/admin_erase|clause/admin_erase_1586|CT 00·01은 프로젝트의 채널 범위, 10은 비트맵으로 선택한 영역을 소거한다.|-
+A02|미지원 모드|need/admin_erase|clause/admin_erase_1622|지원하지 않는 암호 소거와 스크래치패드 소거는 거절한다.|-
+A03|동시 명령|need/admin_erase|clause/admin_erase_1625|소거 중 두 번째 보안 소거 요청에 오류 0x3을 반환한다.|-
+A04|시작과 종료|need/admin_erase|clause/admin_erase_1627|초기 응답 0x0과 실제 소거의 완료·실패·중단을 구분한다.|-
+A05|종료 후 조회|need/admin_erase|clause/admin_erase_1621|정지·리셋 뒤에도 보안 소거의 실제 결과가 조회돼야 한다.|-
+A06|잔존 데이터|need/admin_erase|clause/admin_erase_5267|소거 대상의 예비 블록까지 기존 내용이 남지 않아야 한다.|-

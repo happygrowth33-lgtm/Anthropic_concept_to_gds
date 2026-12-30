@@ -59,6 +59,12 @@ class Live:
         return sum(c[-1] for c in self.play.nodes[0, *node].cho) >= f["lasts"]
 
     def execute(self, node, v):
+        record = self.begin_record(node, v)
+        if record:
+            kind, x, f = record
+            self.commit_record(node, v, f, getattr(self.play, kind)(x, f))
+
+    def begin_record(self, node, v):
         queue = self.pending.get((node, v))
         if not queue:  # setup records
             return
@@ -82,7 +88,14 @@ class Live:
             flash=[],
             add=[],
         )
-        after = getattr(p, kind)(x, f)
+        return kind, x, f
+
+    def commit_record(self, node, v, f, after):
+        # The arithmetic may have taken many package cycles. Commit all
+        # writes before issuing the counter update for this record.
+        p = self.play
+        step, no, kind = p.tr.step, p.tr.no, p.tr.kind
+        x = p.nodes[0, *node]
         if self.engine:
             self.engine.collect(p.tr)
             if kind == "eng_layer":

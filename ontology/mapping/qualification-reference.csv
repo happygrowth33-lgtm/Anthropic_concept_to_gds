@@ -1,0 +1,205 @@
+﻿criterion_id,reference,source_id,source_text,disposition
+nand/N01,HBF07.p019.b05.s01,HBF07.p019.b05.s01,Responsible for both NAND command management and response,exclude
+nand/N01,docs/design/hbf_die.md:82,,"rc_valid[2] rc_ready[2] rc_op[2][3] rc_plane[2][PL_LG] rc_row[2][23-PL_LG] rc_lvl[2][3]     from hbf_rd_core (its nc_*), rows as the host sees them",git
+nand/N02,HBF07.p019.b09.s01,HBF07.p019.b09.s01,Responsible for scheduling data transfers to and from the Core dies,candidate
+nand/N02,docs/design/hbf_die.md:92,,least one cycle after each SENSE; the write core likewise after PROG and ERASE: `np_idle_o[p]` is low from the cycle after a command for plane p was accepted until the core dies show it. No loss of rate: one command per cycle and,git
+nand/N03,docs/design/hbf_die.md:87,,mp_valid[2] mp_block[2][LB_W+PL_LG] mp_page[2][BLK_LG]  ->  exactly 2 cycles later mr_phys[2][PB_W]      table look-up in hbf_blk,git
+nand/N03,docs/design/hbf_die.md:92,,least one cycle after each SENSE; the write core likewise after PROG and ERASE: `np_idle_o[p]` is low from the cycle after a command for plane p was accepted until the core dies show it. No loss of rate: one command per cycle and,git
+nand/N04,HBF07.p019.b09.s01,HBF07.p019.b09.s01,Responsible for scheduling data transfers to and from the Core dies,candidate
+nand/N04,docs/design/hbf_die.md:92,,least one cycle after each SENSE; the write core likewise after PROG and ERASE: `np_idle_o[p]` is low from the cycle after a command for plane p was accepted until the core dies show it. No loss of rate: one command per cycle and,git
+nand/N05,docs/design/hbf_die.md:92,,least one cycle after each SENSE; the write core likewise after PROG and ERASE: `np_idle_o[p]` is low from the cycle after a command for plane p was accepted until the core dies show it. No loss of rate: one command per cycle and,git
+nand/N06,HBF07.p019.b13.s01,HBF07.p019.b13.s01,Manages Page Read Counter per block for refresh indication to the host,candidate
+nand/N06,docs/design/hbf_die.md:88,,"ev_valid[2] ev_block[2] ev_phys[2]                                                          one more read of this block, to the counters",git
+nand/N07,docs/design/hbf_die.md:86,,"own; bc_* (as wc_* plus bc_lvl), bd_* (as rd_*), bi_* (as wi_*)                             from hbf_boot; own = 1: only hbf_boot drives",git
+nand/N08,docs/design/hbf_die.md:76,,"As `docs/design/hbf_read.md`, ""Core-die side"", with these changes: `nc_row[c]` is `[PB_W+BLK_LG-1:0]`; op 4 `OP_RESET` (plane ignored) stops all planes of core-die channel c, empties all latches;",git
+nand/N09,HBF07.p019.b10.s01,HBF07.p019.b10.s01,Read/Write/Erase status management,candidate
+nand/N09,docs/design/hbf_die.md:77,,"`nr_ready[1:0]`, one per core-die channel: low after power-up and after OP_RESET for tRST (100 us after power-up, 10 us later: assumptions), then high. Factory marks: page 0 of a block that is bad from the factory",git
+nand/N10,HBF07.p019.b11.s01,HBF07.p019.b11.s01,Responsible for NAND initialization and Power-on-Reset,candidate
+nand/N10,docs/design/hbf_die.md:77,,"`nr_ready[1:0]`, one per core-die channel: low after power-up and after OP_RESET for tRST (100 us after power-up, 10 us later: assumptions), then high. Factory marks: page 0 of a block that is bad from the factory",git
+nand/N11,docs/design/hbf_die.md:77,,"`nr_ready[1:0]`, one per core-die channel: low after power-up and after OP_RESET for tRST (100 us after power-up, 10 us later: assumptions), then high. Factory marks: page 0 of a block that is bad from the factory",git
+nand/N11,docs/design/hbf_die.md:78,,"reads as all zeros in its first 128 bytes, before the first erase; everything else is erased at delivery.",git
+nand/N12,docs/design/hbf_die.md:151,,"### 3.6 hbf_boot, hbf_therm (boot)",git
+nand/N12,rtl/hbf/hbf_boot.sv:11,,"//   stop_req -> all is quiet -> copy, ""stopped"" -> shst = 2 -> stop_req falls -> new copy -> as above -> run",git
+nand/N13,docs/design/hbf_die.md:151,,"### 3.6 hbf_boot, hbf_therm (boot)",git
+nand/N13,rtl/hbf/hbf_boot.sv:6,,"//     warm   the tables in the RAM are good; if they are not after all, as cold. From then on every start is cold until",git
+nand/N14,rtl/hbf/hbf_boot.sv:16,,// - A copy counts if its page D can be read. The highest number is the newest. If its contents cannot be read or the,git
+nand/N15,rtl/hbf/hbf_boot.sv:10,,"//   -> tables checked, consistent -> [new copy, or two] -> [old copies of a stop erased] -> walk -> run",git
+nand/N15,rtl/hbf/hbf_boot.sv:16,,// - A copy counts if its page D can be read. The highest number is the newest. If its contents cannot be read or the,git
+nand/N16,rtl/hbf/hbf_boot.sv:12,,"//   run -> copies beside the traffic: two after a start, two when a block has become bad or retired, one when the",git
+nand/N17,docs/design/hbf_die.md:151,,"### 3.6 hbf_boot, hbf_therm (boot)",git
+nand/N17,rtl/hbf/hbf_boot.sv:153,,"R_GO, R_WORD, R_TAKE, R_EVAL                                    // read a page, with other levels",git
+nand/N18,rtl/hbf/hbf_boot.sv:16,,// - A copy counts if its page D can be read. The highest number is the newest. If its contents cannot be read or the,git
+nand/N18,rtl/hbf/hbf_boot.sv:448,,S_SUM: if (tab_rest) st <= crc != best.crc ? S_OLDER : kept ? S_FIX : S_LOST;,git
+nand/N19,docs/design/hbf_die.md:43,,"Parameters everywhere: `PL_LG` = 7 (planes of a channel, 4..8), `BLK_LG` = 10 (pages of a block; tests may use 3..10), `LB_W` = 6 (blocks of a plane that the",git
+nand/N19,docs/design/hbf_read.md:19,,"tR = 2 us). It must also work for PL_LG 4..8. A NAND block is 1,024 pages of one plane (4 MiB): block-in-plane =",git
+nand/N20,docs/design/hbf_read.md:54,,"ops: 0 SENSE (array -> sense latch, takes tR; the latch is copied to the plane's I/O latch as soon as that is free),",git
+nand/N20,docs/design/hbf_read.md:56,,"A plane accepts the next SENSE while its I/O latch is still being read, as cache read of real NAND.",git
+nand/N21,docs/design/hbf_read.md:55,,"1 PROG (I/O latch -> array, tPROG), 2 ERASE (block of `nc_row`, tERS), 3 DROP (free the I/O latch).",git
+nand/N21,docs/design/hbf_read.md:58,,`np_fail` (last program or erase failed).,git
+nand/N22,docs/design/hbf_read.md:72,,"'- assertions for every misuse: SENSE on a busy plane, program out of order or on a page that is not erased, data asked",git
+nand/N23,docs/design/hbf_die.md:77,,"`nr_ready[1:0]`, one per core-die channel: low after power-up and after OP_RESET for tRST (100 us after power-up, 10 us later: assumptions), then high. Factory marks: page 0 of a block that is bad from the factory",git
+nand/N23,docs/design/hbf_die.md:78,,"reads as all zeros in its first 128 bytes, before the first erase; everything else is erased at delivery.",git
+nand/N24,docs/design/hbf_die.md:76,,"As `docs/design/hbf_read.md`, ""Core-die side"", with these changes: `nc_row[c]` is `[PB_W+BLK_LG-1:0]`; op 4 `OP_RESET` (plane ignored) stops all planes of core-die channel c, empties all latches;",git
+nand/N24,rtl/hbf/hbf_boot.sv:12,,"//   run -> copies beside the traffic: two after a start, two when a block has become bad or retired, one when the",git
+nand/N25,docs/design/hbf_die.md:43,,"Parameters everywhere: `PL_LG` = 7 (planes of a channel, 4..8), `BLK_LG` = 10 (pages of a block; tests may use 3..10), `LB_W` = 6 (blocks of a plane that the",git
+nand/N25,docs/design/hbf_read.md:72,,"'- assertions for every misuse: SENSE on a busy plane, program out of order or on a page that is not erased, data asked",git
+nand/N26,docs/design/hbf_read.md:66,,'- data: erased cells read 1; programmed pages hold what was programmed; pages never programmed in the simulation read a,git
+nand/N27,docs/design/hbf_read.md:54,,"ops: 0 SENSE (array -> sense latch, takes tR; the latch is copied to the plane's I/O latch as soon as that is free),",git
+nand/N28,HBF07.p019.b06.s01,HBF07.p019.b06.s01,Provides ECC encoding and decoding,candidate
+nand/N28,docs/design/hbf_read.md:77,,"through a wrapper with this interface: in `v, tag, code[575:0]`; out `v, tag, data[511:0], ncorr[2:0], uecc, erased`;",git
+nand/N29,docs/design/hbf_read.md:38,,"'- Retry in two modes (`cfg_retry_host`): the host repeats the read with the stage it was given, or the base die repeats",git
+nand/N30,HBF07.p019.b07.s01,HBF07.p019.b07.s01,Error handling and other miscellaneous activities,exclude
+nand/N30,docs/design/hbf_read.md:38,,"'- Retry in two modes (`cfg_retry_host`): the host repeats the read with the stage it was given, or the base die repeats",git
+nand/N31,docs/design/hbf_read.md:36,,"0x6 retry wanted, the next stage in [8:6]; 0x7 erased page; 0x8 when a block is retired by this very read (hook);",git
+nand/N32,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+nand/N32,docs/design/hbf_read.md:66,,'- data: erased cells read 1; programmed pages hold what was programmed; pages never programmed in the simulation read a,git
+nand/N33,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+nand/N34,HBF07.p019.b10.s01,HBF07.p019.b10.s01,Read/Write/Erase status management,candidate
+nand/N34,docs/design/hbf_die.md:50,,"1. **Block table.** Every block that the host sees points to a physical block of the same plane (`map_t`, `phy_t`). A block that fails is replaced by a spare of its",git
+nand/N35,docs/design/hbf_die.md:50,,"1. **Block table.** Every block that the host sees points to a physical block of the same plane (`map_t`, `phy_t`). A block that fails is replaced by a spare of its",git
+nand/N35,docs/design/hbf_die.md:51,,"plane at the next write of page 0; without a spare the host's block is retired (status 0x8 once, 0x1 afterwards) and appears in the bitmap of ADMIN 0x0A.",git
+nand/N36,docs/design/hbf_die.md:50,,"1. **Block table.** Every block that the host sees points to a physical block of the same plane (`map_t`, `phy_t`). A block that fails is replaced by a spare of its",git
+nand/N37,docs/design/hbf_die.md:52,,2. **Wear levelling (BUCC.WLS).** 01b = by the base die: a write of page 0 takes the free block of the plane with the fewest erase cycles; the old one becomes,git
+nand/N38,HBF07.p069.t01.r18,HBF07.p069.t01.r18,0x0144 | 0x0147 | 4 | R | MAXPEC | Indicate the NAND block’s Maximum PEC,candidate
+nand/N38,HBF07.p069.t01.r19,HBF07.p069.t01.r19,0x0148 | 0x014B | 4 | R | AVGPEC | Indicate the channel-average PEC from all NAND blocks,candidate
+nand/N38,HBF07.p106.b02.s03,HBF07.p106.b02.s03,"NOTE 2: The HBF device provides critical endurance parameters via Protocol-Specific MMIO Registers to enable host-managed lifecycle control: Offset 0x144 (MAXPEC): The maximum PEC(Program/Erase Cycle) value(design specification), Offset 0x148 (AVGPEC): The current average PEC counts across all NAND blocks.",candidate
+nand/N39,HBF07.p019.b13.s01,HBF07.p019.b13.s01,Manages Page Read Counter per block for refresh indication to the host,candidate
+nand/N40,HBF07.p106.b01.s04,HBF07.p106.b01.s04,"Power On data retention is guaranteed for 24 hours at 85oC, meaning that the Core dies can retain stored data for the specific duration.",candidate
+nand/N40,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+nand/N41,HBF07.p106.b01.s05,HBF07.p106.b01.s05,"In Power Off, HBF may not retain data after the specific duration, equivalent to HBM.",candidate
+nand/N41,HBF07.p106.b01.s06,HBF07.p106.b01.s06,"For permanent data storage, persistent storage devices such as SSDs are recommended.",candidate
+nand/N42,HBF07.p106.b02.s01,HBF07.p106.b02.s01,"NOTE1: The device is rated for a lifespan of 10 years or until the endurance indicator reaches 100%, whichever occurs first.",candidate
+nand/N42,HBF07.p106.b02.s06,HBF07.p106.b02.s06,The host is responsible for determining the remaining lifespan by comparing the dynamic AVGPEC against the static MAXPEC limit and shall take appropriate action when the reported usage approaches the defined maximum.,candidate
+nand/N43,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+nand/N43,HBF07.p118.b06.s01,HBF07.p118.b06.s01,Data refresh conditions Time-duration (Data retention time): This is HBF product specific and it shall publish the,candidate
+nand/N44,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+sys/S01,HBF07.p082.b02.s01,HBF07.p082.b02.s01,Base die requirement is that VCCE is fully up before VPPH/L starts to ramp,candidate
+sys/S01,HBF07.p082.b05.s01,HBF07.p082.b05.s01,VPPH and VPPL shall initiate their ramp-up 100us after VCCT reaches its minimum DC level.,candidate
+sys/S01,HBF07.p082.b09.s01,HBF07.p082.b09.s01,"After power rails ramp up, the Base die reset is de-asserted and the Base die goes through boot, resetting the Core die and configuring the interfaces",candidate
+sys/S02,HBF07.p082.b07.s01,HBF07.p082.b07.s01,The ramp slope for all power supplies during both ramp-up and down transitions shall be from 20us/V to 20ms/V.,candidate
+sys/S02,HBF07.p082.b08.s01,HBF07.p082.b08.s01,Ramp time to be less than 200 ms,candidate
+sys/S03,HBF07.p082.b03.s01,HBF07.p082.b03.s01,"HBF requirement is VPPH/L shall be greater than VCCE, VCCQ, VCCT",candidate
+sys/S03,HBF07.p082.b04.s01,HBF07.p082.b04.s01,"During both power ramp-up and down sequence, the voltage level shall be maintained VCCE > VCCQ > VCCT, VPPH > VPPL",candidate
+sys/S03,HBF07.p082.b06.s01,HBF07.p082.b06.s01,"During the VCCE power-down sequence, both VPPH and VPPL shall be maintained below VCCE level until they are fully discharged.",candidate
+sys/S03,HBF07.p085.b01.s01,HBF07.p085.b01.s01,Figure 32 shows the HBF power down sequence and is followed by the Base die.,exclude
+sys/S04,HBF07.p020.t02.r07,HBF07.p020.t02.r07,Vmon | 4 | 4 | NA | Out | 4 | Yes | Core die voltage monitoring signals. Note4,candidate
+sys/S04,HBF07.p021.b01.s09,HBF07.p021.b01.s09,Vmon is used for VPGM/VERA and can currently reach 12V.,candidate
+sys/S04,HBF07.p021.b01.s10,HBF07.p021.b01.s10,Core die will provide ESD protection.,candidate
+sys/S04,HBF07.p021.b01.s11,HBF07.p021.b01.s11,Base die will pass through only.,candidate
+sys/S04,HBF07.p021.b01.s12,HBF07.p021.b01.s12,VMON will be limited to 12V.,candidate
+sys/S05,HBF07.p020.t02.r04,HBF07.p020.t02.r04,REFCLK +/- | 1 | 2 | 100 | In | 4 | Yes | Reference clock 100MHz. Note1,candidate
+sys/S05,HBF07.p080.b03.s01,HBF07.p080.b03.s01,The host is required provide a 100MHz reference clock to the HBF.,candidate
+sys/S05,HBF07.p084.b06.s01,HBF07.p084.b06.s01,Sideband PLL produces 800MHz UCIe SB clock from 100MHz reference to activate sideband.,candidate
+sys/S05,docs/design/hbf_die.md:163,,"`hbf_aon`: reference clock 200 MHz (100 to 200 MHz are allowed), reset RESETSB_n: registers of table 15 for every channel (l. 2660-2760), voltage list (7.5, l. 3590-3627), ""voltages are ready"" register, power-up order (7.4, l. 3539-3580), READY, CATTRIP, 2-bit temperature range, STRAP, CHIPID, `tables_ok` of every channel, hand-shake with the 16 clock domains.",git
+sys/S06,HBF07.p082.b04.s01,HBF07.p082.b04.s01,"During both power ramp-up and down sequence, the voltage level shall be maintained VCCE > VCCQ > VCCT, VPPH > VPPL",candidate
+sys/S06,docs/design/hbf_die.md:164,,"`hbf_rst`: BUCR 00 = PHY + adapter, 01 = and AXI-over-UCIe layer, 10 = whole channel without the tables; RESETBD_n: all channels; reset is released synchronously in every clock domain; filter 100 ns (7.3).",git
+sys/S07,HBF07.p020.t02.r09,HBF07.p020.t02.r09,STRAP[3:0] | 4 | 4 | NA | In | 8 | Yes | Note3,candidate
+sys/S07,HBF07.p021.b01.s06,HBF07.p021.b01.s06,Note 3: Vendor-specific strap pins are used for different boot modes.,candidate
+sys/S08,HBF07.p100.t01.r01,HBF07.p100.t01.r01,S/A | 0x15 | CHANNEL TEMPERATURE | Returns binary channel temperature code of each Cores and Base die.( 9bit binary) | R | 144,candidate
+sys/S08,HBF07.p106.b03.s01,HBF07.p106.b03.s01,The HBF operates within an operating junction temperature range of 0oC to 105oC.,candidate
+sys/S08,HBF07.p106.b03.s02,HBF07.p106.b03.s02,The host shall monitor the HBF operating temperature using the IEEE 1500 instructions.,candidate
+sys/S09,HBF07.p107.b02.s01,HBF07.p107.b02.s01,Normal Mode: The HBF maintains maximum performance with no thermal restrictions.,candidate
+sys/S09,HBF07.p108.b05.s01,HBF07.p108.b05.s01,The three thermal throttling thresholds and enabling/disabling throttling mode are defined at MMIO Address 0x150.,candidate
+sys/S10,HBF07.p107.b01.s04,HBF07.p107.b01.s04,The address of CATTRIP register is 0x0018 in the MMIO registers and it is sticky,candidate
+sys/S10,docs/design/hbf_die.md:151,,"### 3.6 hbf_boot, hbf_therm (boot)",git
+sys/S11,docs/design/hbf_die.md:151,,"### 3.6 hbf_boot, hbf_therm (boot)",git
+sys/S12,docs/design/hbf_die.md:151,,"### 3.6 hbf_boot, hbf_therm (boot)",git
+sys/S13,HBF07.p107.b04.s01,HBF07.p107.b04.s01,"Severe Throttling: When the temperature remains elevated despite using some thermal reduction mechanism (Ex: reducing clock frequency), the HBF asserts the CATTRIP signal high to issue a thermal alert to the host system.",candidate
+sys/S13,HBF07.p107.b05.s01,HBF07.p107.b05.s01,"Shutdown: When the temperature continues to rise despite the host system receiving a thermal alert via the CATTRIP signal, HBF shall automatically enter shutdown.",candidate
+sys/S14,HBF07.p021.b04.s01,HBF07.p021.b04.s01,The Core die temperature sensors reaching a certain threshold may also assert the CATTRIP signal.,candidate
+sys/S14,HBF07.p021.b04.s02,HBF07.p021.b04.s02,"Firmware reads periodically from the Core die temperature sensors, based on which it can also trigger the CATTRIP signal.",candidate
+sys/S15,HBF07.p019.b15.s01,HBF07.p019.b15.s01,Responsible for IEEE 1500 functions,exclude
+sys/S15,HBF_TEST.L14.1,HBF_TEST.L14.1,**IEEE 1500 port** (8.5): pins `wrck wrst_n wsi select_wir capture_wr shift_wr update_wr wso[16]` at `hbf_base_die`.,candidate
+sys/S15,HBF_TEST.L14.2,HBF_TEST.L14.2,"WIR of 14 bits, channel selection by table 29 (single, two halves, four quarters, all), WSO one bit per channel, LSB first, output changes with the falling edge of WRCK; WRST_n low: BYPASS, mission mode.",candidate
+sys/S16,HBF07.p089.b01.s01,HBF07.p089.b01.s01,Access to the DA test port is controlled by the LOCKOUT register at MMIO address 0x0140.,candidate
+sys/S16,HBF07.p089.b01.s04,HBF07.p089.b01.s04,"The lockout state shall be retained across all reset conditions, including RESET_n assertion and HBF_RESET via IEEE 1500 instructions.",candidate
+sys/S17,HBF07.p088.b07.s01,HBF07.p088.b07.s01,Access to the DA test port is strictly controlled by the DA[12] pin and LOCKOUT MMIO register.,exclude
+sys/S17,HBF07.p088.b09.s01,HBF07.p088.b09.s01,In-Activate : When DA[12] = LOW or LOCKOUT=ENABLE,candidate
+sys/S17,HBF07.p088.b12.s02,HBF07.p088.b12.s02,Activate : When DA[12] = HIGH and LOCKOUT=DISABLE,candidate
+sys/S18,HBF07.p047.b01.s01,HBF07.p047.b01.s01,The BIST command (opcode=0x7) shall be used by the Host to initiate product-specific BIST test operations within HBF Device.,candidate
+sys/S18,HBF07.p047.b01.s02,HBF07.p047.b01.s02,"Since the BIST operations may be destructive to the data stored or may disrupt normal IO operations, the Host should only issue this command.",candidate
+sys/S18,HBF_TEST.L24.2,HBF_TEST.L24.2,"Answer at the start: 0x0 accepted, 0x1 no such type, 0x2 a self test runs already or flash commands are under way.",candidate
+sys/S19,HBF_TEST.L27.1,HBF_TEST.L27.1,"type 2, write, read back, compare a range of blocks (destroys the data; pattern from a seed, erase and program through the normal write path, so that ECC, scrambler, tables and order of pages are in the loop); counts of wrong pages, corrected cells, program and erase failures;",candidate
+sys/S20,HBF_TEST.L28.1,HBF_TEST.L28.1,"type 3, read scan of a range at full rate, nothing is changed: histogram of corrected cells per 64 bytes, lost pages.",candidate
+sys/S21,HBF07.p100.t01.r18,HBF07.p100.t01.r18,S/A | 0x36 | GET STATUS | Returns status for the instruction issued lastly. - Ready/Busy | R | 8,candidate
+sys/S21,HBF07.p104.b08.s01,HBF07.p104.b08.s01,"Timeout: If the device does not respond within the defined timeout period (e.g., tBIST_MAX) due to an internal hang, the Host shall abort the process and perform a hardware reset or power cycle.",candidate
+sys/S21,HBF07.p105.b01.s01,HBF07.p105.b01.s01,"Data Retain: Upon reboot by HBF_RESET or Power Off/On, the HBF device will initialize using the Mission Mode FW and resume normal system operation regardless of the result and any errors.",candidate
+sys/S22,HBF07.p103.b03.s01,HBF07.p103.b03.s01,"Timeout: If the device does not respond within tFWCOM, tFWRST, the Host shall abort the process and flag a hardware error.",candidate
+sys/S22,HBF07.p103.b04.s01,HBF07.p103.b04.s01,Data Retain: Under no circumstances will a corrupted or unverified image overwrite the existing valid firmware in NVM.,exclude
+sys/S23,HBF07.p088.b07.s01,HBF07.p088.b07.s01,Access to the DA test port is strictly controlled by the DA[12] pin and LOCKOUT MMIO register.,exclude
+sys/S23,HBF07.p124.b01.s01,HBF07.p124.b01.s01,The HBF security features are optional and product specific.,candidate
+sys/S24,HBF07.p124.b01.s01,HBF07.p124.b01.s01,The HBF security features are optional and product specific.,candidate
+sys/S24,HBF07.p124.b01.s04,HBF07.p124.b01.s04,"While the power is turned off, there may be some additional level of protection needed to secure the contents in the HBF, though it is extremely hard to remove the NAND flash from the xPU package and remove the Base die controller and access the NAND contents by connecting the TSVs to external controller.",candidate
+sys/S25,HBF07.p109.t01.r02,HBF07.p109.t01.r02,μBump | C2C | HBM | – | 1000 | V,candidate
+sys/S25,HBF07.p109.t01.r03,HBF07.p109.t01.r03,– | – | CDM | – | 250 | V,candidate
+sys/S25,HBF07.p109.t01.r04,HBF07.p109.t01.r04,uBump | D2D | CDM | – | 30 | V,candidate
+sys/S26,HBF07.p109.b01.s01,HBF07.p109.b01.s01,"All bumps in the HBF device are protected by on-chip ESD circuits, except for the power bumps, as described in HBF Power Rails.",exclude
+sys/S26,HBF07.p109.b01.s05,HBF07.p109.b01.s05,"Power bumps require external TSV diodes mounted on the PCB or interposer, as detailed in the product specification document.",exclude
+sys/S27,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+sys/S28,HBF07.p017.b02.s03,HBF07.p017.b02.s03,"Common blocks such as DA Port, TSV repair, etc. for all 16 channels are shown in the gray boxes.",candidate
+sys/S29,docs/design/soc.md:295,,## 16. Hard tiles,git
+sys/S29,docs/design/soc.md:373,,"## 20. Outside, state of the plan, risks",git
+sys/S30,docs/design/hbf_die.md:162,,### 3.8 Die level (die),git
+sys/S30,docs/design/soc.md:295,,## 16. Hard tiles,git
+sys/S31,HBF07.p082.b01.s01,HBF07.p082.b01.s01,The host is required to make sure all the ongoing transactions are complete before issuing a reset to the HBF.,candidate
+sys/S31,HBF07.p082.b01.s02,HBF07.p082.b01.s02,"If a write to the Core die is pending and reset comes from host, the write state is non-deterministic, and the subsequent read may or may not have the written data.",candidate
+sys/S31,docs/design/soc.md:265,,## 12. Way to the other die and to the host,git
+sys/S32,docs/design/soc.md:270,,"## 13. Controller (one per die, at (0,6))",git
+sys/S32,docs/design/soc.md:290,,## 15. Clocks and resets,git
+sys/S33,docs/design/soc.md:270,,"## 13. Controller (one per die, at (0,6))",git
+sys/S33,docs/design/soc.md:284,,## 14. Model file and tables,git
+sys/S34,docs/design/hbf_die.md:12,,"Target: one stack = 16 independent channels x 192 GB/s = 3.072 TB/s (speed grade 3), 512 GiB, and every function that chapter 4.4 gives to the base die.",git
+sys/S34,docs/design/soc.md:265,,## 12. Way to the other die and to the host,git
+sys/S35,docs/design/hbf_die.md:12,,"Target: one stack = 16 independent channels x 192 GB/s = 3.072 TB/s (speed grade 3), 512 GiB, and every function that chapter 4.4 gives to the base die.",git
+sys/S35,docs/design/soc.md:346,,## 18. Demonstrator: closes the loop,git
+sys/S36,docs/design/soc.md:265,,## 12. Way to the other die and to the host,git
+sys/S36,docs/design/soc.md:270,,"## 13. Controller (one per die, at (0,6))",git
+sys/S37,HBF_TEST.L20.2,HBF_TEST.L20.2,Only `hbf_sync*` modules cross.,candidate
+sys/S37,docs/design/soc.md:290,,## 15. Clocks and resets,git
+sys/S38,docs/design/hbf_die.md:162,,### 3.8 Die level (die),git
+sys/S38,docs/design/soc.md:265,,## 12. Way to the other die and to the host,git
+tsv/T01,HBF07.p018.b04.s01,HBF07.p018.b04.s01,TSV channels: responsible for routing the signals from the Base die to the NAND dies,exclude
+tsv/T01,docs/design/hbf_die.md:75,,### 3.1 Core dies (pins of the channel),git
+tsv/T02,HBF07.p018.b04.s01,HBF07.p018.b04.s01,TSV channels: responsible for routing the signals from the Base die to the NAND dies,exclude
+tsv/T02,docs/design/hbf_die.md:92,,least one cycle after each SENSE; the write core likewise after PROG and ERASE: `np_idle_o[p]` is low from the cycle after a command for plane p was accepted until the core dies show it. No loss of rate: one command per cycle and,git
+tsv/T03,HBF07.p018.b04.s01,HBF07.p018.b04.s01,TSV channels: responsible for routing the signals from the Base die to the NAND dies,exclude
+tsv/T03,docs/design/hbf_die.md:76,,"As `docs/design/hbf_read.md`, ""Core-die side"", with these changes: `nc_row[c]` is `[PB_W+BLK_LG-1:0]`; op 4 `OP_RESET` (plane ignored) stops all planes of core-die channel c, empties all latches;",git
+tsv/T04,HBF07.p015.b15.s01,HBF07.p015.b15.s01,Supports failure detection and redundancy mapping of TSVs between Base and Core die,candidate
+tsv/T04,HBF07.p019.b12.s01,HBF07.p019.b12.s01,Manages TSV redundancy mapping for the core side interface,exclude
+tsv/T05,HBF_TEST.L30.4,HBF_TEST.L30.4,"Detection: a test mode over two lines that exist twice; the core die sends back what it has received; walking one, walking zero and a pseudo-random pattern find open, stuck and bridged lines.",candidate
+tsv/T05,HBF_TEST.L33.1,HBF_TEST.L33.1,"Core-die side: a wrapper around `nand_full` with the counterpart of the shifting, the test mode, and faults to plant (open, stuck at 0 or 1, bridge between neighbours, one weak line that fails 1 bit in 1,000).",candidate
+tsv/T06,HBF_TEST.L30.4,HBF_TEST.L30.4,"Detection: a test mode over two lines that exist twice; the core die sends back what it has received; walking one, walking zero and a pseudo-random pattern find open, stuck and bridged lines.",candidate
+tsv/T06,HBF_TEST.L33.1,HBF_TEST.L33.1,"Core-die side: a wrapper around `nand_full` with the counterpart of the shifting, the test mode, and faults to plant (open, stuck at 0 or 1, bridge between neighbours, one weak line that fails 1 bit in 1,000).",candidate
+tsv/T07,HBF_TEST.L33.1,HBF_TEST.L33.1,"Core-die side: a wrapper around `nand_full` with the counterpart of the shifting, the test mode, and faults to plant (open, stuck at 0 or 1, bridge between neighbours, one weak line that fails 1 bit in 1,000).",candidate
+tsv/T08,HBF_TEST.L30.4,HBF_TEST.L30.4,"Detection: a test mode over two lines that exist twice; the core die sends back what it has received; walking one, walking zero and a pseudo-random pattern find open, stuck and bridged lines.",candidate
+tsv/T09,HBF_TEST.L30.4,HBF_TEST.L30.4,"Detection: a test mode over two lines that exist twice; the core die sends back what it has received; walking one, walking zero and a pseudo-random pattern find open, stuck and bridged lines.",candidate
+tsv/T09,HBF_TEST.L33.1,HBF_TEST.L33.1,"Core-die side: a wrapper around `nand_full` with the counterpart of the shifting, the test mode, and faults to plant (open, stuck at 0 or 1, bridge between neighbours, one weak line that fails 1 bit in 1,000).",candidate
+tsv/T10,HBF07.p015.b15.s01,HBF07.p015.b15.s01,Supports failure detection and redundancy mapping of TSVs between Base and Core die,candidate
+tsv/T10,HBF07.p019.b12.s01,HBF07.p019.b12.s01,Manages TSV redundancy mapping for the core side interface,exclude
+tsv/T11,HBF_TEST.L30.1,HBF_TEST.L30.1,"**Spare lines for the vertical connections** (4.1 ""failure detection and redundancy mapping of TSVs"", 4.4): all lines of a core-die channel between `hbf_pins` and the pins 3.1 are cut into groups of 32 with one spare each.",exclude
+tsv/T11,HBF_TEST.L34.1,HBF_TEST.L34.1,Say how many TSVs that makes per stack and what it costs in area (7 nm synthesis) and delay (one multiplexer per line: is 1 GHz kept?).,candidate
+tsv/T12,HBF_TEST.L30.2,HBF_TEST.L30.2,"Repair by shifting: line i of the group uses TSV i, or i + 1 from the failed one on.",exclude
+tsv/T13,HBF_TEST.L35.1,HBF_TEST.L35.1,"Proofs: each fault type on each class of line is found and repaired, two faults in one group are reported as not repairable and the channel reports `fatal`; a stack with one failed line in every group runs at the full 192 GB/s per channel; without repair the same faults show up as corrected cells or as wrong commands (so the test sees something); types 2 and 3 against the counters of the NAND model; stop, reset and link loss in the middle of a self test.",candidate
+tsv/T14,HBF_TEST.L35.1,HBF_TEST.L35.1,"Proofs: each fault type on each class of line is found and repaired, two faults in one group are reported as not repairable and the channel reports `fatal`; a stack with one failed line in every group runs at the full 192 GB/s per channel; without repair the same faults show up as corrected cells or as wrong commands (so the test sees something); types 2 and 3 against the counters of the NAND model; stop, reset and link loss in the middle of a self test.",candidate
+tsv/T15,HBF_TEST.L30.3,HBF_TEST.L30.3,"The number of the failed line per group sits in registers (kept with the tables of `hbf_boot`, applied before OP_RESET at the start).",candidate
+tsv/T15,HBF_TEST.L30.6,HBF_TEST.L30.6,"Test and repair at every start, on type 1, and on SELF_REP.",verification
+tsv/T16,HBF_TEST.L30.3,HBF_TEST.L30.3,"The number of the failed line per group sits in registers (kept with the tables of `hbf_boot`, applied before OP_RESET at the start).",candidate
+tsv/T16,rtl/hbf/hbf_boot.sv:5,,"//     cold   newest copy that is whole, else (new device, or none can be read) factory marks and new tables",git
+tsv/T17,HBF_TEST.L30.3,HBF_TEST.L30.3,"The number of the failed line per group sits in registers (kept with the tables of `hbf_boot`, applied before OP_RESET at the start).",candidate
+tsv/T18,HBF_TEST.L34.1,HBF_TEST.L34.1,Say how many TSVs that makes per stack and what it costs in area (7 nm synthesis) and delay (one multiplexer per line: is 1 GHz kept?).,candidate
+tsv/T18,HBF_TEST.L35.1,HBF_TEST.L35.1,"Proofs: each fault type on each class of line is found and repaired, two faults in one group are reported as not repairable and the channel reports `fatal`; a stack with one failed line in every group runs at the full 192 GB/s per channel; without repair the same faults show up as corrected cells or as wrong commands (so the test sees something); types 2 and 3 against the counters of the NAND model; stop, reset and link loss in the middle of a self test.",candidate
+tsv/T19,HBF07.p100.t01.r04,HBF07.p100.t01.r04,S/A | 0x19 | HS REP CAP | Returns whether core’s TSV have repair sources or not | R | TBD,candidate
+tsv/T19,HBF_TEST.L30.5,HBF_TEST.L30.5,"Result: list of failed lines, repaired yes/no, spares left (HS_REP_CAP).",exclude
+tsv/T20,HBF07.p019.b17.s01,HBF07.p019.b17.s01,Can manage TSV repair control,exclude
+tsv/T20,HBF07.p100.t01.r05,HBF07.p100.t01.r05,S/A | 0x1A | SELF REP | Self-repair the internal TSV | R/W | TBD,candidate
+tsv/T21,HBF07.p100.t01.r06,HBF07.p100.t01.r06,S/A | 0x1B | SELF REP RESULTS | Self-repair results after SELF REP | R | TBD,candidate
+tsv/T21,HBF_TEST.L30.5,HBF_TEST.L30.5,"Result: list of failed lines, repaired yes/no, spares left (HS_REP_CAP).",exclude
+tsv/T22,HBF_TEST.L24.1,HBF_TEST.L24.1,"**ADMIN 0x07** (5.2.4.5): AWADDR[15:8] = type, WDATA = parameters.",candidate
+tsv/T22,HBF_TEST.L30.6,HBF_TEST.L30.6,"Test and repair at every start, on type 1, and on SELF_REP.",verification
+tsv/T23,HBF07.p018.b04.s01,HBF07.p018.b04.s01,TSV channels: responsible for routing the signals from the Base die to the NAND dies,exclude
+tsv/T23,HBF_TEST.L34.1,HBF_TEST.L34.1,Say how many TSVs that makes per stack and what it costs in area (7 nm synthesis) and delay (one multiplexer per line: is 1 GHz kept?).,candidate
+tsv/T24,HBF_TEST.L34.1,HBF_TEST.L34.1,Say how many TSVs that makes per stack and what it costs in area (7 nm synthesis) and delay (one multiplexer per line: is 1 GHz kept?).,candidate
+tsv/T25,HBF07.p018.b04.s01,HBF07.p018.b04.s01,TSV channels: responsible for routing the signals from the Base die to the NAND dies,exclude
+tsv/T26,HBF_TEST.L34.1,HBF_TEST.L34.1,Say how many TSVs that makes per stack and what it costs in area (7 nm synthesis) and delay (one multiplexer per line: is 1 GHz kept?).,candidate
+tsv/T27,HBF07.p106.t01.r02,HBF07.p106.t01.r02,10years1 | Product Specific2 | Product Specific3 | 24 Hours | 10-16 | 20M/ 0.04%,candidate
+tsv/T28,HBF_TEST.L35.1,HBF_TEST.L35.1,"Proofs: each fault type on each class of line is found and repaired, two faults in one group are reported as not repairable and the channel reports `fatal`; a stack with one failed line in every group runs at the full 192 GB/s per channel; without repair the same faults show up as corrected cells or as wrong commands (so the test sees something); types 2 and 3 against the counters of the NAND model; stop, reset and link loss in the middle of a self test.",candidate

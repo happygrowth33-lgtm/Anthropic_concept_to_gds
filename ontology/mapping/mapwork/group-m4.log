@@ -1,0 +1,35 @@
+Traceback (most recent call last):
+  File "/workspace/scratch/sdd/inputs/tb/soc/ref/test_tags.py", line 66, in <module>
+    if __name__ == "__main__": raise SystemExit(main(sys.argv[1:]))
+                                                ^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tb/soc/ref/test_tags.py", line 47, in main
+    t = make()
+        ^^^^^^
+  File "/workspace/scratch/sdd/inputs/tb/soc/ref/test_tags.py", line 45, in <lambda>
+    else: todo += [(f"{name}, {context} tokens, {waves} waves, {layers or 'all'} layers", lambda name=name: mkchip.make(name, context, waves, layers, **slow), 64)]
+                                                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tools/soc/mkchip.py", line 525, in make
+    t = c.make()
+        ^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tools/soc/mktable.py", line 161, in make
+    s.once(); s.once()                                              # the first time the length of the table itself is not known yet
+    ^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tools/soc/mkchip.py", line 228, in once
+    super().once()
+  File "/workspace/scratch/sdd/inputs/tools/soc/mktable.py", line 238, in once
+    s.finish()
+  File "/workspace/scratch/sdd/inputs/tools/soc/mkchip.py", line 250, in finish
+    super().finish()
+  File "/workspace/scratch/sdd/inputs/tools/soc/mktable.py", line 328, in finish
+    s.used["image"] = 1 + len(s.entries) + len(s.setup_list())
+                                               ^^^^^^^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tools/soc/mktable.py", line 368, in setup_list
+    out.append(Raw(kind="REC", xm=1 << x, ym=1 << y, far=0, addr=2, extra=0, data=U.pack_record("eng_const", dict(op=2, set=0, **s.constants(h, die)))))
+                                                                                                                                 ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tools/soc/mkchip.py", line 500, in constants
+    return {**super().constants(half, die), "digits": two, "joined": two}
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/sdd/inputs/tools/soc/mktable.py", line 339, in constants
+    z, e, c, r = s.z, s.moe, s.shape_e, s.m["engine"]
+                                        ~~~^^^^^^^^^^
+KeyError: 'engine'

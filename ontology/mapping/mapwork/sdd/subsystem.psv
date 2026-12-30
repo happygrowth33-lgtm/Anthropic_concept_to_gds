@@ -1,0 +1,50 @@
+# Code | SoC code | subsystem | subsystem requirement | proposed IP target(s) | primary criteria | shared criteria
+READ-AXI|READ|HBF 읽기 포트|주소와 길이를 구분하고 동일 ID 내의 반환 순서를 보존한다.|HBF read port|need/read_sizes need/read_order need/batch need/scratchpad|need/types
+READ-SENSE|READ|NAND 읽기|캐시 미스의 센스를 예약하고 센스 완료와 읽기 데이터 인출을 분리한다.|Read scheduler · NAND latch|nand/N20|nand/N06 nand/N01 tsv/T01
+READ-ECC|READ|오류 정정|정정 범위와 최종 오류를 구분하고 반환할 데이터와 경고를 함께 결정한다.|ECC decoder · R 채널|need/ecc need/read_status nand/N28 nand/N31|nand/N33
+READ-RETRY|READ|읽기 복구|레벨별 판독 재시도 중 물리 매핑이 바뀌어도 같은 논리 요청에 응답한다.|Read plane · 매핑 조회|need/retry nand/N29 nand/N30|need/bad_blocks
+WR-COLLECT|WRITE|HBF 쓰기 포트|정렬된 조각만 받아 페이지별로 모으고 대기 한도와 수집 시한을 지킨다.|Write ingress · directory|need/write_sizes need/collect need/pending|need/types
+WR-PROG|WRITE|NAND 프로그램|미소거·불완전 페이지를 차단하고 블록 순서에 맞는 완성 페이지에만 프로그램을 발행한다.|Write plane · NAND program|need/write_order nand/N22 nand/N26|nand/N21 nand/N24 nand/N02 tsv/T01
+WR-RESP|WRITE|쓰기 완료·복구|프로그램 성공과 실패를 구분하고 원 요청별로 한 번만 완료하거나 블록 교체로 복구한다.|Write response · block engine|need/write_answer need/program_fail nand/N34 nand/N35|nand/N36
+ER-AUTO|ERASE|NAND 블록 소거|페이지 0에 대상 블록을 준비한 뒤 소거 완료를 확인하고 실패한 블록으로 프로그램을 진행하지 않는다.|Write plane · NAND array|nand/N21 nand/N24|need/write_order nand/N04 nand/N23 nand/N22
+ER-SEC|ERASE|관리 명령 소거|명령의 범위를 해석하고 해당 채널·영역의 소거 결과만 보고한다.|Admin · CSR jobs|need/admin_erase|need/admin_reg
+COHERENCE|ORDER|메모리 일관성|쓰기 전후의 읽기 가시성과 스텝 재실행 결정성을 보장한다.|HBF route · memory mesh|need/raw npu/R23|need/write_answer
+ID|ORDER|거래 ID 관리|늦은 응답과 스텝 경계에서 다시 할당한 ID가 섞이지 않게 한다.|Controller · group reads|sys/S32 sys/S33|ucie/1314 need/read_order
+COMMAND|CMD|플래시 명령 중재|플레인 점유와 역압을 반영해 명령의 필드·횟수·진행 한도를 지킨다.|NAND command arbiter|need/nand_cmd nand/N01 nand/N02 nand/N03 nand/N04 nand/N05 nand/N06 nand/N07 nand/N08 nand/N09|tsv/T02
+CORE|CMD|코어 인터페이스|코어의 형상과 주소 범위 및 모델별 핀 계약을 지킨다.|NAND core interface|nand/N19 nand/N25 nand/N27|tsv/T01
+BLOCK|LIFE|블록 관리|공장 불량을 배제하고 예비 블록과 퇴역 정보를 유지한다.|Block table · spare pool|need/bad_blocks need/reduced nand/N23 nand/N36|nand/N35
+WEAR|LIFE|마모·리프레시|블록별 이력을 보고하고 마모 분산과 재기록 정책을 적용한다.|Read counter · wear control|need/read_count need/wear need/zones need/refresh nand/N37 nand/N38 nand/N39 nand/N42|npu/R21
+MEDIA|LIFE|매체 신뢰성|소자별 온도·수명·보존·교란 조건에서 오류 한계를 입증한다.|NAND array · ECC 경계|nand/N32 nand/N33 nand/N40 nand/N41 nand/N43 nand/N44|nand/N28
+START|BOOT|기동·리셋|코어 초기화와 링크 READY를 구분하고 재설정 범위를 격리한다.|Boot · reset controller|need/nand_init need/resets need/soft_reset need/power_up nand/N10|ucie/1064 tsv/T03
+TABLE|BOOT|영속 테이블|기동 시 최신 유효 사본을 선택하고 손상·중단된 사본을 배제한다.|Boot metadata engine|need/stop nand/N11 nand/N12 nand/N13 nand/N14 nand/N15 nand/N16 nand/N17 nand/N18|nand/N24 tsv/T16
+LINK-STATE|LINK|UCIe 상태 제어|각 링크의 협상·절전·재훈련·기동 실패를 독립적으로 처리한다.|UCIe adapter · LSM|need/phy ucie/971 ucie/995 ucie/999 ucie/999_3 ucie/1004 ucie/1012 ucie/1064|need/power_up
+LINK-DATA|LINK|UCIe 데이터 전송|CRC·재전송·흐름 제어를 적용해 요청과 응답의 짝을 보존한다.|UCIe adapter · AXI link|need/ucie ucie/999_2 ucie/1014 ucie/1314 ucie/3357 ucie/3360|need/types
+PROFILE|LINK|HBF 링크 프로파일|동기화·오류 메시지와 ID·USER 폭을 HBF 설정에 맞게 전달한다.|HBF link protocol|ucie/3366.1 ucie/3366.2 ucie/3366.3 ucie/3366.4 ucie/3366.5|ucie/995
+CHANNEL|CHANNEL|베이스 다이 채널|채널별 독립 클록과 포트 구성을 유지하고 지정한 대역폭을 제공한다.|HBF base die · channel|need/channels need/rate need/grades need/geometry need/types|need/ucie
+MEM|MESH|메모리 네트워크|HBM 포트와 네트워크의 양방향 부하에서 처리량과 지연 한계를 지킨다.|Memory mesh · HBM ports|npu/R9 npu/R10 npu/R11 sys/S36|npu/R2
+BRIDGE|MESH|다이 간 브리지|반대편 다이에 메모리 데이터와 활성값·합계를 전달한다.|Bridge · control mesh|npu/R12 npu/R13|npu/R17
+CONFIG|MODEL|실행 테이블|같은 실행 환경에서 모델과 요청 길이를 테이블로 선택한다.|Controller FW · table compiler|npu/R3 npu/R7|npu/R22
+TILES|MODEL|연산 타일|설계 범위 안의 전문가·키·값·헤드·인덱스를 처리한다.|Expert · attention · vector|npu/R4 npu/R5 npu/R6|npu/R3
+WEIGHT|FEED|가중치 이동|네트워크를 포함한 전문가 엔진과 링의 유효 공급률을 유지한다.|Expert adapter · HBM ring|npu/R1 npu/R2|need/rate
+MODEL-PERF|FEED|성능 모델|모델과 문맥 길이에 따른 활용률을 체인 시뮬레이터의 측정점별로 판정한다.|Step performance model|npu/R8|-
+ISSUE|EXEC|타일 제어|레코드를 미리 전송해 연산 중 제어 대기와 CPU 점유율을 제한한다.|RISC-V controller · FW|npu/R14 npu/R15 npu/R16|sys/S32
+HOST|EXEC|호스트·DMA|호스트 요청과 로짓의 수명을 지키고 플래시 관리 전송을 수행한다.|Host mailbox · channel DMA|npu/R21 npu/R22|sys/S31
+FAULT|RECOVER|패키지 장애 복구|스택·채널별 오류와 부분 복사를 검출하고 요청을 단 한 번 종료한다.|DMA · error propagation · FW|npu/R19 sys/S31 sys/S34 sys/S35|ucie/971 nand/N30
+ADMIN|MGMT|관리 명령|관리 명령과 사이드밴드의 접근 범위 및 반환 값을 구분한다.|CSR · admin · sideband|need/admin_feature need/admin_reg need/mmio need/always_on need/sideband|need/types
+LOG|MGMT|상태와 경보|오류 로그와 링크 카운터를 유지하고 인터럽트를 알린다.|Log · IRQ · counters|need/admin_log need/admin_ucie need/irq|need/read_status
+TSV-DATA|TSV|수직 신호 전달|두 코어 경로의 데이터·명령·리셋을 분리한다.|Die chain · die pins|tsv/T01 tsv/T02 tsv/T03|nand/N02
+TSV-DIAG|TSV|불량 진단|단선·브리지·간헐 고장 위치를 양단 검사로 판별한다.|TSV BIST · loopback|need/tsv tsv/T04 tsv/T05 tsv/T06 tsv/T07 tsv/T08 tsv/T09|tsv/T22
+TSV-REPAIR|TSV|예비선 복구|결함과 예비선의 대응을 양단에 원자적으로 적용하고 복구 불가 그룹을 격리한다.|TSV repair · spare map|tsv/T10 tsv/T11 tsv/T12 tsv/T13 tsv/T14 tsv/T15 tsv/T16 tsv/T17 tsv/T18|need/tsv
+TSV-ADMIN|TSV|복구 관리|수리 능력과 자체 수리 결과를 조회하고 진단 절차를 공유한다.|Repair admin interface|tsv/T19 tsv/T20 tsv/T21 tsv/T22|need/admin_bist
+RAILS|POWER|전원 시퀀스|레일 순서와 기울기·감시·절연 조건을 지키고 저전압을 안전하게 처리한다.|PMIC · analog monitors|sys/S01 sys/S02 sys/S03 sys/S04 sys/S06|need/power_up
+CLK|POWER|클록·식별|기준 클록을 변환하고 리셋 후 스트랩과 장치 식별 정보를 고정한다.|Clock generation · AON|sys/S05 sys/S07|need/resets
+THERM|HEAT|온도 관리|센서 상태에 따라 채널별 제한 비율과 과열 경보를 제어한다.|Thermal controller · AON|need/heat need/cattrip sys/S08 sys/S09 sys/S10 sys/S11 sys/S12|sys/S14
+TRIP|HEAT|시스템 안전 종료|냉각 상실과 센서 고장에도 위험 상태를 방치하지 않는다.|Sensor monitor · power supervisor|sys/S13 sys/S14|need/cattrip
+TEST|DFT|테스트 접근|IEEE 1500 검사 명령을 선택하고 비대상 채널을 보호한다.|IEEE 1500 · DA|need/test_ports sys/S15|sys/S16
+BIST|DFT|자가 진단|파괴적 시험과 비파괴 검사를 구분하고 무응답 시 중단한다.|Admin BIST|need/admin_bist sys/S18 sys/S19 sys/S20 sys/S21|tsv/T22
+ACCESS|TRUST|현장 접근|잠금 이후 우회 경로를 차단하고 출하 후 디버그 권한을 제한한다.|DA lockout · debug|sys/S16 sys/S17 sys/S23|need/test_ports
+UPDATE|TRUST|제품 보호|펌웨어 갱신과 재기동 시 데이터 보호 기준을 준수한다.|FW update · storage protection|need/firmware need/security sys/S22 sys/S24|need/admin_erase
+STA|PHYSICAL|클록·리셋 검증|위상 편차와 도메인 교차 및 합성 타이밍을 각각 점검한다.|Timing · CDC · RDC|npu/R17 npu/R18 sys/S37|sys/S05
+AREA|PHYSICAL|물리 설계|다이 외곽과 신규 면적·배선 사용량을 제한한다.|Floorplan · routing|need/outline npu/R20|-
+BOND|PACKAGE|적층 조립|적층 순서와 타이밍·전류·응력·열 사이클 및 수율을 확인한다.|Bond map · TSV physical design|tsv/T23 tsv/T24 tsv/T25 tsv/T26 tsv/T27 tsv/T28|tsv/T11
+QUAL|PACKAGE|양산 검증|보호 소자·선별 이력·신뢰성·최악 조건과 리비전 간 호환을 입증한다.|Package · production test|sys/S25 sys/S26 sys/S27 sys/S28 sys/S29 sys/S30 sys/S38|tsv/T23

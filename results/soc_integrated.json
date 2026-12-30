@@ -1,0 +1,568 @@
+{
+  "sources": "f833b794698b391efdf88bfee00e29f2fbfeaf25",
+  "simulator": "Verilator 5.054 and cocotb 2.1.0",
+  "coverage": "One simulator, two miniature compute dies and four 16-channel HBF stacks. CPU 0 runs PLAY and CPU 1 issues RAW records. Uses build-local package.patch, harness dispatch, scalar and sampling code, reduced fabrics, modeled flash and HBM devices and HBF PHYs. PHY field refers only to the compute links. Real selects RTL logical PHYs with lane models.",
+  "command": "python3 tb/soc/distributed/run.py --integrated --model MODEL --phy PHY --seed SEED --waves 1",
+  "firmware_sha256": {
+    "rom.hex": "39c26c4336f930b43cb8e644f7d3220abd47d385cdc933fe4fdd932e3a16a13e",
+    "ctl.bin": "5438645724c4c718b6dbe3c3a9d3a92e45462cdaa5ec718ea25080df11b66805"
+  },
+  "stacks": 4,
+  "channels_per_stack": 16,
+  "waves": 1,
+  "steps": 2,
+  "layer_owners": [
+    0,
+    1,
+    0
+  ],
+  "bridge_tests": [
+    {
+      "phy": "model",
+      "passed": true,
+      "packets_each_way": 4097,
+      "memory_words_each_way": 4097,
+      "writes_each_way": 48,
+      "translated_acks_each_way": 48,
+      "error_run_replays": [
+        [
+          25,
+          21
+        ],
+        [
+          25,
+          13
+        ]
+      ],
+      "log_sha256": "9393480e015a7936aed4ce7236302e0a9ced61db547e4c3d4f12bdbe79968dc9"
+    },
+    {
+      "phy": "real",
+      "passed": true,
+      "packets_each_way": 4097,
+      "memory_words_each_way": 4097,
+      "writes_each_way": 48,
+      "translated_acks_each_way": 48,
+      "error_run_replays": [
+        [
+          15,
+          7
+        ],
+        [
+          13,
+          20
+        ]
+      ],
+      "log_sha256": "a7302f6855f6e3d73dd1a46dfd13ec2995e706de211527456db3cf8bbcf03ee1"
+    }
+  ],
+  "focused_sources": "d3e7df5463d8ba78a2af982080e09ca209f2c13a",
+  "mesh_startup": [
+    {
+      "phy": "model",
+      "seed": 1,
+      "passed": true,
+      "replies": 4,
+      "log_sha256": "5585b40aabe3edec516a9257f34000e9b6b01bd3e3fc1bc48f06c3aa69b77bae",
+      "xml_sha256": "7239381e65738e7d2f6aeaccc7b7eb2ab3d3f92565cfef6575fcead53c5259a6"
+    },
+    {
+      "phy": "model",
+      "seed": 2,
+      "passed": true,
+      "replies": 4,
+      "log_sha256": "2b176a5ffba0a2f8ceaebfba750a320b36dd9d7c2b81c2a637bfda52f6f2098b",
+      "xml_sha256": "8b0af4c2ddb7503c62f056968962c42b17117783bd544be532bd9f965521797d"
+    },
+    {
+      "phy": "real",
+      "seed": 1,
+      "passed": true,
+      "replies": 4,
+      "log_sha256": "3103d3e5e81bfe67bce50a859e0aa3d6fcbda9ce962cc1197f9344e1b1803227",
+      "xml_sha256": "b909ad63fb484beb0e6532da43080a0327930291e4f29c7d735a536d50e9a675"
+    },
+    {
+      "phy": "real",
+      "seed": 2,
+      "passed": true,
+      "replies": 4,
+      "log_sha256": "43d268b5c606dd068bdfa4cac9d1277f95f8e566f41ae18fca325874487ac982",
+      "xml_sha256": "f14761d4e700eb4f501fab71310dc423298d8c2171d482f19a30650b25755012"
+    }
+  ],
+  "fault_injection": [
+    {
+      "model": "demo_a",
+      "seed": 2,
+      "waves": 1,
+      "phy": "model",
+      "passed": true,
+      "log_sha256": "263d1c54aecf17a4620c74d8d9f83881d56a93b06406cb3ab523bfc057590f63",
+      "xml_sha256": "89c6a83d66fdbcfbb8bebd2f391f59a90fa0989a97889a7c70d0f21cd2542fe4",
+      "detected_sign_bit": true,
+      "record": 17,
+      "word": 708608
+    },
+    {
+      "model": "demo_b",
+      "seed": 2,
+      "waves": 1,
+      "phy": "model",
+      "passed": true,
+      "log_sha256": "98f6e4befdbe59d4eecd49337f90e0aaee1dd136819b17897ceef616d0b369bb",
+      "xml_sha256": "5c811063ee4a4dd89a9a8127488620917a96d6e71306f7a2cf936f96cb7ccbad",
+      "detected_sign_bit": true,
+      "record": 22,
+      "word": 708352
+    }
+  ],
+  "compute_only": [
+    {
+      "model": "demo_a",
+      "seed": 2,
+      "waves": 1,
+      "phy": "model",
+      "passed": true,
+      "log_sha256": "72b82a9394f83daef52df5b514324b93c8ad02ca8509e947fec4c427339d6805",
+      "xml_sha256": "3638d51d9af4288f30b1438a5df7f425431be0dbcaf480ce6fe0c8b8970bed17",
+      "writes": 3864,
+      "events": 32,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 320,
+          "hbm_words": 39168,
+          "calls": {
+            "norm_rope_unit": 168,
+            "attn_tile": 136,
+            "router_top4": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 153,
+          "hbm_words": 19456,
+          "calls": {
+            "record": 1,
+            "norm_rope_unit": 80,
+            "attn_tile": 64,
+            "router_top4": 8
+          }
+        }
+      ],
+      "wide_request_words": 21298,
+      "wide_reply_words": 5129
+    },
+    {
+      "model": "demo_b",
+      "seed": 2,
+      "waves": 1,
+      "phy": "model",
+      "passed": true,
+      "log_sha256": "b0da35194e610edf77bb88fea3dc281c7fd1e1bb043857b3c1cbb0eab4ae0e83",
+      "xml_sha256": "f2d2eee426a16bffed3e802396c99267ef70702030654f8c31bac68defc17929",
+      "writes": 3336,
+      "events": 32,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 384,
+          "hbm_words": 19328,
+          "calls": {
+            "norm_rope_unit": 200,
+            "attn_tile": 168,
+            "route6": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 185,
+          "hbm_words": 9408,
+          "calls": {
+            "record": 1,
+            "norm_rope_unit": 96,
+            "attn_tile": 80,
+            "route6": 8
+          }
+        }
+      ],
+      "wide_request_words": 11326,
+      "wide_reply_words": 3713
+    },
+    {
+      "model": "demo_a",
+      "seed": 1,
+      "waves": 1,
+      "phy": "real",
+      "passed": true,
+      "log_sha256": "d0e137eabef756d63c669e4a89721159caa51334980a3484676ea0af11ef1a05",
+      "xml_sha256": "9a7dfbe6feaaedf0383cf909dcf17404c6cc0d7a0ce05a922462bcd5da625f35",
+      "writes": 3864,
+      "events": 32,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 320,
+          "hbm_words": 39168,
+          "calls": {
+            "norm_rope_unit": 168,
+            "attn_tile": 136,
+            "router_top4": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 153,
+          "hbm_words": 19456,
+          "calls": {
+            "record": 1,
+            "norm_rope_unit": 80,
+            "attn_tile": 64,
+            "router_top4": 8
+          }
+        }
+      ],
+      "wide_request_words": 21298,
+      "wide_reply_words": 5129
+    },
+    {
+      "model": "demo_a",
+      "seed": 1,
+      "waves": 2,
+      "phy": "real",
+      "passed": true,
+      "log_sha256": "a410cb6e7a48f2ac538667ed5a80269b21e267045c800599f2952fb179e5ae97",
+      "xml_sha256": "261926a8e606f740f4e50f589c03a0581a4d3087dff11bb0e04b9d4e04019a30",
+      "writes": 4056,
+      "events": 32,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 368,
+          "hbm_words": 39168,
+          "calls": {
+            "norm_rope_unit": 168,
+            "attn_tile": 184,
+            "router_top4": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 177,
+          "hbm_words": 19456,
+          "calls": {
+            "record": 1,
+            "norm_rope_unit": 80,
+            "attn_tile": 88,
+            "router_top4": 8
+          }
+        }
+      ],
+      "wide_request_words": 21706,
+      "wide_reply_words": 5129
+    },
+    {
+      "model": "demo_b",
+      "seed": 1,
+      "waves": 1,
+      "phy": "real",
+      "passed": true,
+      "log_sha256": "9311a83fd6dd901e588de5bfbaaa85d92740f79028f08a039288cad6de506193",
+      "xml_sha256": "1d2d4a2d06367f73b1b891528f2f4afc37ef2d2d4280ebe9bc74b18b2dda2509",
+      "writes": 3336,
+      "events": 32,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 384,
+          "hbm_words": 19456,
+          "calls": {
+            "norm_rope_unit": 200,
+            "attn_tile": 168,
+            "route6": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 185,
+          "hbm_words": 9472,
+          "calls": {
+            "record": 1,
+            "norm_rope_unit": 96,
+            "attn_tile": 80,
+            "route6": 8
+          }
+        }
+      ],
+      "wide_request_words": 11390,
+      "wide_reply_words": 3713
+    },
+    {
+      "model": "demo_b",
+      "seed": 1,
+      "waves": 2,
+      "phy": "real",
+      "passed": true,
+      "log_sha256": "efd0f5029a0c4dd7f7c82ff706a723a247254b8f6120c1dd2a20c88e73ebc051",
+      "xml_sha256": "1edf35e1cb8da175cab5cdb00ba43dce137c29d155193fa0dc41564c6cef22b1",
+      "writes": 3528,
+      "events": 32,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 432,
+          "hbm_words": 19456,
+          "calls": {
+            "norm_rope_unit": 200,
+            "attn_tile": 216,
+            "route6": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 209,
+          "hbm_words": 9472,
+          "calls": {
+            "record": 1,
+            "norm_rope_unit": 96,
+            "attn_tile": 104,
+            "route6": 8
+          }
+        }
+      ],
+      "wide_request_words": 11638,
+      "wide_reply_words": 3713
+    }
+  ],
+  "runs": [
+    {
+      "model": "demo_a",
+      "seed": 2,
+      "passed": true,
+      "programmed_pages": 2592,
+      "pages_read_per_stack": [
+        1728,
+        1728,
+        864,
+        864
+      ],
+      "pages_read": 5184,
+      "beats_checked": 331776,
+      "expert_output_quarters": 768,
+      "writes_checked": 3864,
+      "values_checked": 1412608,
+      "token_events_checked": 32,
+      "kernel_calls": {
+        "norm_rope_unit": 248,
+        "attn_tile": 200,
+        "matrix": 104,
+        "attention": 96,
+        "router_top4": 24
+      },
+      "simulated_ns": 2368469,
+      "phy": "model",
+      "cpu1_commands": 29,
+      "cpu1_mesh_sent": 174,
+      "cpu1_mesh_received": 671,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 320,
+          "hbm_words": 39168,
+          "calls": {
+            "norm_rope_unit": 168,
+            "attn_tile": 136,
+            "router_top4": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 181,
+          "hbm_words": 19456,
+          "calls": {
+            "record": 29,
+            "norm_rope_unit": 80,
+            "attn_tile": 64,
+            "router_top4": 8
+          }
+        }
+      ],
+      "wide_request_words": 21354,
+      "wide_reply_words": 5157,
+      "log_sha256": "abf4cc1627f7475c1bca5327298ea9bd968a5321bf354acf145a832de6462748",
+      "xml_sha256": "d6da9746c4da06ad278f43d5cd5c4d4bd4cb3b3a25a6508c3b817cac7dc092ad"
+    },
+    {
+      "model": "demo_b",
+      "seed": 2,
+      "passed": true,
+      "programmed_pages": 4608,
+      "pages_read_per_stack": [
+        3072,
+        3072,
+        1536,
+        1536
+      ],
+      "pages_read": 9216,
+      "beats_checked": 589824,
+      "expert_output_quarters": 1344,
+      "writes_checked": 3336,
+      "values_checked": 1784784,
+      "token_events_checked": 32,
+      "kernel_calls": {
+        "norm_rope_unit": 296,
+        "attn_tile": 248,
+        "matrix": 164,
+        "attention": 84,
+        "route6": 24
+      },
+      "simulated_ns": 2957169,
+      "phy": "model",
+      "cpu1_commands": 39,
+      "cpu1_mesh_sent": 234,
+      "cpu1_mesh_received": 899,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 384,
+          "hbm_words": 19328,
+          "calls": {
+            "norm_rope_unit": 200,
+            "attn_tile": 168,
+            "route6": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 223,
+          "hbm_words": 9408,
+          "calls": {
+            "record": 39,
+            "norm_rope_unit": 96,
+            "attn_tile": 80,
+            "route6": 8
+          }
+        }
+      ],
+      "wide_request_words": 11402,
+      "wide_reply_words": 3751,
+      "log_sha256": "68af7f8b46f46f9d59f32d6b996076864cc3fc3d7e7320e409c0f010af280a3e",
+      "xml_sha256": "4ae982b46510b2faab97b0075a80c38f37dd3bbf055f7812f6cd54462f6449dc"
+    },
+    {
+      "model": "demo_a",
+      "seed": 1,
+      "passed": true,
+      "programmed_pages": 2592,
+      "pages_read_per_stack": [
+        1728,
+        1728,
+        864,
+        864
+      ],
+      "pages_read": 5184,
+      "beats_checked": 331776,
+      "expert_output_quarters": 768,
+      "writes_checked": 3864,
+      "values_checked": 1259008,
+      "token_events_checked": 32,
+      "kernel_calls": {
+        "norm_rope_unit": 248,
+        "attn_tile": 200,
+        "matrix": 104,
+        "attention": 96,
+        "router_top4": 24
+      },
+      "simulated_ns": 2361233,
+      "phy": "real",
+      "cpu1_commands": 29,
+      "cpu1_mesh_sent": 174,
+      "cpu1_mesh_received": 671,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 320,
+          "hbm_words": 39168,
+          "calls": {
+            "norm_rope_unit": 168,
+            "attn_tile": 136,
+            "router_top4": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 181,
+          "hbm_words": 19456,
+          "calls": {
+            "record": 29,
+            "norm_rope_unit": 80,
+            "attn_tile": 64,
+            "router_top4": 8
+          }
+        }
+      ],
+      "wide_request_words": 21354,
+      "wide_reply_words": 5157,
+      "log_sha256": "5a4809ee29951833a8c79223504d6bb7c0ac80616409d3e49a4a5f590f67bb65",
+      "xml_sha256": "ca6d1174fcb79a98f23bc6fed8bcd543d44a3725b2adbe67f755b85847dab012"
+    },
+    {
+      "model": "demo_b",
+      "seed": 1,
+      "passed": true,
+      "programmed_pages": 4608,
+      "pages_read_per_stack": [
+        3072,
+        3072,
+        1536,
+        1536
+      ],
+      "pages_read": 9216,
+      "beats_checked": 589824,
+      "expert_output_quarters": 1344,
+      "writes_checked": 3336,
+      "values_checked": 1660368,
+      "token_events_checked": 32,
+      "kernel_calls": {
+        "norm_rope_unit": 296,
+        "attn_tile": 248,
+        "matrix": 164,
+        "attention": 84,
+        "route6": 24
+      },
+      "simulated_ns": 2982773,
+      "phy": "real",
+      "cpu1_commands": 39,
+      "cpu1_mesh_sent": 234,
+      "cpu1_mesh_received": 899,
+      "dies": [
+        {
+          "die": 0,
+          "jobs": 384,
+          "hbm_words": 19456,
+          "calls": {
+            "norm_rope_unit": 200,
+            "attn_tile": 168,
+            "route6": 16
+          }
+        },
+        {
+          "die": 1,
+          "jobs": 223,
+          "hbm_words": 9472,
+          "calls": {
+            "record": 39,
+            "norm_rope_unit": 96,
+            "attn_tile": 80,
+            "route6": 8
+          }
+        }
+      ],
+      "wide_request_words": 11466,
+      "wide_reply_words": 3751,
+      "log_sha256": "b1159653ff8d67cfe4c65b763d5d370d569c4e9d0fb67e4b5d090cf4e5e4e5fe",
+      "xml_sha256": "99f219ac25b3e81e1a93240c37bc78cebe229f18d685791e40fa65c95c8394b8"
+    }
+  ]
+}
