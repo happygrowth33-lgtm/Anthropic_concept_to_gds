@@ -5,6 +5,8 @@
  },
  "changes": {
   "design": {
+   "docs/design/mem.md": "A",
+   "docs/design/soc.md": "M",
    "docs/layout_state.md": "M",
    "flow/all.sh": "M",
    "flow/attn_tile.sdc": "M",
@@ -3267,7 +3269,35 @@
    "results/package_sim.json": "A",
    "results/package_sim_checked.json": "A",
    "results/package_sim_parts.json": "A",
-   "results/reruns.jsonl": "M"
+   "results/reruns.jsonl": "M",
+   "rtl/soc/mem_conv.sv": "M",
+   "rtl/soc/mem_end.sv": "M",
+   "rtl/soc/mem_link.sv": "M",
+   "rtl/soc/mem_node.sv": "M",
+   "rtl/soc/mem_pkg.sv": "M",
+   "rtl/soc/mem_port.sv": "M",
+   "tb/soc/README.md": "M",
+   "tb/soc/mem/README.md": "A",
+   "tb/soc/mem/conv.cpp": "A",
+   "tb/soc/mem/conv_table.py": "A",
+   "tb/soc/mem/easy_hbm.sv": "A",
+   "tb/soc/mem/half.cpp": "A",
+   "tb/soc/mem/mem.cpp": "A",
+   "tb/soc/mem/mem.vlt": "A",
+   "tb/soc/mem/mutate.py": "A",
+   "tb/soc/mem/prove.py": "A",
+   "tb/soc/mem/prove_count.sv": "A",
+   "tb/soc/mem/prove_faults.py": "A",
+   "tb/soc/mem/prove_mem.sv": "A",
+   "tb/soc/mem/ref.h": "A",
+   "tb/soc/mem/rtl.h": "A",
+   "tb/soc/mem/run.py": "A",
+   "tb/soc/mem/stand.h": "A",
+   "tb/soc/mem/tb_link.sv": "A",
+   "tb/soc/mem/tb_mem.sv": "A",
+   "tb/soc/mem/tb_sock.sv": "A",
+   "tb/soc/mem/world.h": "A",
+   "tb/soc/mesh/bench.h": "A"
   },
   "knowledge": {
    "data/ard_details.toml": "M",
@@ -22529,21 +22559,53 @@
    "unmapped_condition": true
   },
   "npu/R10": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "rtl/soc/mem_end.sv",
+     "input",
+     "file, source"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_node.sv",
+     "input",
+     "file, source"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_port.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "npu/R11": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "rtl/soc/mem_end.sv",
+     "input",
+     "file, source"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_port.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "npu/R12": {
@@ -22633,21 +22695,35 @@
    "unmapped_condition": true
   },
   "npu/R2": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "rtl/soc/mem_end.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "npu/R20": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "npu/R21": {
@@ -22660,21 +22736,41 @@
    "unmapped_condition": true
   },
   "npu/R22": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "npu/R23": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "rtl/soc/mem_end.sv",
+     "input",
+     "file, source"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_node.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "npu/R3": {
@@ -22746,12 +22842,25 @@
    "unmapped_condition": false
   },
   "npu/R9": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "rtl/soc/mem_node.sv",
+     "input",
+     "file, source"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_port.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S01": {
@@ -23328,93 +23437,181 @@
    "unmapped_condition": true
   },
   "sys/S29": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S30": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S31": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S32": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S33": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_node.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S34": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_end.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S35": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S36": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ],
+    [
+     "design",
+     "rtl/soc/mem_node.sv",
+     "input",
+     "file, source"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S37": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "sys/S38": {
-   "changes": [],
+   "changes": [
+    [
+     "design",
+     "docs/design/soc.md",
+     "input",
+     "citation"
+    ]
+   ],
    "expected": 0,
    "pending": [],
    "results": [],
    "scope": "baseline",
-   "state": "unchanged",
+   "state": "required",
    "unmapped_condition": true
   },
   "tsv/T01": {
@@ -24087,10 +24284,15 @@
   }
  },
  "revision": {
-  "design": "80683670331d444ddd66d92cf29214ce64e32acb",
+  "design": "983874169fdf295a3d92b6e960c0bd1f70813d49",
   "knowledge": "ce37bcb81f7279b05de933ced81bda1506d6cf5d"
  },
  "unmapped": [
+  [
+   "design",
+   "docs/design/mem.md",
+   "no exact mapping"
+  ],
   [
    "design",
    "flow/all.sh",
@@ -40369,6 +40571,131 @@
   [
    "design",
    "results/reruns.jsonl",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "rtl/soc/mem_conv.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "rtl/soc/mem_link.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "rtl/soc/mem_pkg.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/README.md",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/README.md",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/conv.cpp",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/conv_table.py",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/easy_hbm.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/half.cpp",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/mem.cpp",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/mem.vlt",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/mutate.py",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/prove.py",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/prove_count.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/prove_faults.py",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/prove_mem.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/ref.h",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/rtl.h",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/run.py",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/stand.h",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/tb_link.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/tb_mem.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/tb_sock.sv",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mem/world.h",
+   "no exact mapping"
+  ],
+  [
+   "design",
+   "tb/soc/mesh/bench.h",
    "no exact mapping"
   ],
   [
