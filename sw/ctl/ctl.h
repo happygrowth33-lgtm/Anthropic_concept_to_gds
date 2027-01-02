@@ -34,6 +34,7 @@ typedef struct {
 void fail(u32 what, u32 where, u32 value);      // remembers a fault in the box
 void feed(void);
 u32 now(void);                                  // cycles, 32 bits
+u32 node_read(u32 address, u32 *value);         // register of a node, NODE() + offset; the only way in which this program asks for one. -> 0, or E_PKT: no answer twice, the fault is written
 // text.c
 void say(const char *s);
 void say_hex(const char *s, u32 v);
@@ -74,7 +75,10 @@ void load_done(u32 channel, u32 tag, u32 err);
 void load_error(u32 channel, u32 page, u32 code);
 // flash.c
 u32 flash_up(u32 stacks);
-u32 flash_ready(u32 channels);                 // -> 0: the links of these channels work; before that nothing may order pages
+u32 flash_ready(u32 channels);                 // -> 0: the links of these channels work, lost ones have been brought back; before that nothing may order pages
+u32 flash_look(void);                          // the same for all channels before every step: two instructions while no link asks for attention
+#define OPEN 0x4E45504Fu                        // in box.orders
+#define LINK_FAULT(c) (1u << 16 | (c) << 8 | DMA_CUT)
 void flash_poll(void);                          // wishes and lost pages that the links have counted
 void flash_lost(u32 channel, u32 page, u32 code);
 void flash_miss(u32 channel, u32 page, u32 code);       // a page of the stream came without its data

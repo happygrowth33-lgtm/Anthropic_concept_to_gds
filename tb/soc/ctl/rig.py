@@ -12,7 +12,14 @@ MAGIC, AUTO = 0x31584F42, 0x4F545541
 WORDS = ["magic", "version", "autorun", "cmd", "arg0", "arg1", "arg2", "arg3", "state", "done", "result", "stop", "step", "good", "repeated", "records", "waits", "step_cycles", "step_worst", "late", "tokens", "lost", "wishes", "blocks", "pages", "redone",
          "windows", "behind", "hot", "drops", "barks", "n_faults"]
 AT = {n: BOX + 4 * i for i, n in enumerate(WORDS)}
+AT.update({n: BOX + 0x1C0 + 4 * i for i, n in enumerate(["doubts", "links", "link_tries", "asked_again", "orders"])})
 FAULT, LOST = BOX + 0x80, BOX + 0x180
+OPEN = 0x4E45504F                                                            # in `orders`: readers of the flash may wait for words
+
+
+def link_fault(c):
+    """`where` of a fault that speaks of a lost link."""
+    return 1 << 16 | c << 8 | 14
 IDLE, PLAYS, LOADS, FAILED = 1, 2, 3, 4
 PLAY, LOAD, FLASH_UP, WANT, RAW, RESET = 1, 2, 3, 4, 5, 6
 E = dict(none=0, table=1, places=2, step=3, bad_step=4, dma=5, flash=6, trap=7, watchdog=8, pkt=9, tile=10, cmd=11, tokens=12)

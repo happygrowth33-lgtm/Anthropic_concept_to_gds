@@ -97,7 +97,8 @@ Switches: `LCLK=500|250` the speed grades 2 and 1 with a reference clock of 200 
 | `stack NCH=16` | the same | the same | Passed with the repaired link (25 Dec, 23:26, and 26 Dec): all 16 channels at once 3,509 GB/s of read pages, the lowest 215.6 GB/s; 13 while 3 are reset 2,846 GB/s; no dead link |
 | `npu NCH=2`, `NCH=16` | the same, and at the NPU's side the compute die's own end `npu_host` | the same | 26 Dec: 6 tests with two channels, seeds 1 to 4; `test_stack` with 16 channels: 3,510 GB/s together, the lowest 215.6 GB/s, 13 while 3 are reset 2,846 GB/s |
 | `real` | flash channel, die level, adapter | link core, PHY, core dies `nand_full` | 4 tests passed before the merge (`hbf_channel` of 25 Dec, 14:57); all 6 passed at the layout engineer of the die on the set of 19:10; NOT repeated on the final set |
-| `whole NCH=2` | everything on the base die, link core and adapter of the NPU | PHY, core dies | 26 Dec, small sizes, `STAGES=4`: `test_whole` seeds 1 to 3, `test_whole_severe`, and of `real` the counters of the link and the always-on registers |
+| `whole NCH=2` | everything on the base die, link core and adapter of the NPU | PHY, core dies | 26 Dec, small sizes, `STAGES=4`: `test_whole` seeds 1 to 3, `test_whole_severe`, and of `real` the start, heat, the counters of the link and the always-on registers |
+| `whole NCH=16` | the same | the same, with shorter flash times | 26 Dec, small sizes, `STAGES=4`: `test_whole` seed 1, 55.7 MB written, 47.3 MB read back and compared |
 Planted bugs: 90 (`tb/hbf_die/mutate.py`), NOT run on the merged set. Lint of the complete die with every real part: no message about the die level (merged set, one channel, integration engineer, 25 Dec 17:42).
 
 ## Measured

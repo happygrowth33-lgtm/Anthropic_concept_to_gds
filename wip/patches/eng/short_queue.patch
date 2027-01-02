@@ -1,0 +1,182 @@
+--- a/rtl/soc/gray_port.sv
++++ b/rtl/soc/gray_port.sv
+@@ -4,11 +4,16 @@
+ // words written goes to the reader as a Gray pointer through three registers, the number of credits received to the sender in the same way: only
+ // numbers that change one bit at a time ever meet another clock. The queue has to hold what can be under way: about 12 words and 2 for every cycle
+ // of wire one way give a word per cycle. Hello at the start as in ss_port (link_hello.sv).
++//
++// On a long way most of these words are credits for the wire, not a crossing: 64 words of 1,850 bits are half of all registers of a channel's end. Where both clocks have the same nominal
++// frequency, BACK takes them out of the registers: the 2^LGD words here then only cover the crossing (6 to 8 words, a_place watches it), and the credits are 2^LGC.
+ `default_nettype none
+ module gray_port #(
+     parameter int W     = 132,                  // bits of a word, header on top
+     parameter int HW    = 68,                   // its top bits that are shown when the word arrives
+     parameter int LGD   = 4,                    // queue of 2^LGD words
++    parameter int BACK  = 0,                    // 0: nothing more, LGC = LGD. 1: the owner takes every word at once (r_pop = r_valid). 2: every word goes on into a RAM of 2^LGC words
++    parameter int LGC   = LGD,                  // the other side has 2^LGC credits; the same number at both ends
+     parameter int OQ    = 4,
+     parameter int SLICE = 128
+ ) (
+@@ -42,6 +47,9 @@
+     function automatic logic [LGD:0] gray(input logic [LGD:0] b);
+         return b ^ (b >> 1);
+     endfunction
++    function automatic logic [LGC:0] gray_c(input logic [LGC:0] b);
++        return b ^ (b >> 1);
++    endfunction
+ 
+     // ---- clock that came with the words
+     wire              li_rst_n;
+@@ -49,10 +57,11 @@
+     logic             alive, cr_q;
+     logic [DEPTH-1:0] wq;                       // place of the next word, one hot
+     logic [LGD:0]     wb, wg;                   // words written: binary, Gray
+-    logic [LGD:0]     cb, cg;                   // credits received
++    logic [LGC:0]     cb, cg;                   // credits received
+     logic [BW-1:0]    late;                     // credits of the first row that are not counted yet: the pointer goes one step at a time
+     wire              heard, up, first, cr;
+-    wire  [LGD:0]     wb_n = wb + 1'b1, cb_n = cb + 1'b1;
++    wire  [LGD:0]     wb_n = wb + 1'b1;
++    wire  [LGC:0]     cb_n = cb + 1'b1;
+     hello_rx #(.PER(PER)) u_rx (.clk(li_clk), .rst_n(li_rst_n), .en(alive), .c(cr_q), .heard, .up, .first, .cr);
+     always_ff @(posedge li_clk or negedge li_rst_n)
+         if (!li_rst_n) begin
+@@ -73,21 +82,27 @@
+             else if (late != '0 && !cr)    late <= late - 1'b1;
+             if (cr || late != '0) begin
+                 cb <= cb_n;
+-                cg <= gray(cb_n);
++                cg <= gray_c(cb_n);
+             end
+         end
+ 
+     // ---- crossing: three registers for every bit
+     wire              hear, heard_s, up_s;
+-    wire  [LGD:0]     wg_s, cg_s;
++    wire  [LGD:0]     wg_s;
++    wire  [LGC:0]     cg_s;
+     soc_sync3 #(.W(3)) u_s0 (.clk, .rst_n, .d({alive, heard, up}), .q({hear, heard_s, up_s}));
+     soc_sync3 #(.W(LGD+1)) u_s1 (.clk, .rst_n, .d(wg), .q(wg_s));
+-    soc_sync3 #(.W(LGD+1)) u_s2 (.clk, .rst_n, .d(cg), .q(cg_s));
++    soc_sync3 #(.W(LGC+1)) u_s2 (.clk, .rst_n, .d(cg), .q(cg_s));
+ 
+     // ---- own clock: words that arrive
+     logic [DEPTH-1:0] wa, ra;
+-    logic [LGD:0]     ab, ag, n, sb, sg;        // words that have arrived; words in the queue; words sent
+-    wire  [LGD:0]     ab_n = ab + 1'b1, sb_n = sb + 1'b1;
++    logic [LGD:0]     ab, ag, n;                // words that have arrived; words in the queue
++    logic [LGC:0]     sb, sg;                   // words sent
++    wire  [LGD:0]     ab_n = ab + 1'b1;
++    wire  [LGC:0]     sb_n = sb + 1'b1;
++    logic             x_valid;                  // head of the queue in registers
++    wire              x_pop;
++    wire  [W-1:0]     x_d;
+     wire              use_cr;
+     assign a_valid = wg_s != ag;
+     always_ff @(posedge clk or negedge rst_n)
+@@ -95,42 +110,57 @@
+             wa      <= DEPTH'(1);
+             ra      <= DEPTH'(1);
+             {ab, ag, n, sb, sg} <= '0;
+-            r_valid <= 1'b0;
++            x_valid <= 1'b0;
+         end else begin
+             if (a_valid) begin
+                 wa <= {wa[DEPTH-2:0], wa[DEPTH-1]};
+                 ab <= ab_n;
+                 ag <= gray(ab_n);
+             end
+-            if (r_pop)   ra <= {ra[DEPTH-2:0], ra[DEPTH-1]};
+-            n       <= n + (LGD+1)'(a_valid) - (LGD+1)'(r_pop);
+-            r_valid <= a_valid | (n > (LGD+1)'(1)) | (r_valid & !r_pop);
++            if (x_pop)   ra <= {ra[DEPTH-2:0], ra[DEPTH-1]};
++            n       <= n + (LGD+1)'(a_valid) - (LGD+1)'(x_pop);
++            x_valid <= a_valid | (n > (LGD+1)'(1)) | (x_valid & !x_pop);
+             if (use_cr) begin
+                 sb <= sb_n;
+-                sg <= gray(sb_n);
++                sg <= gray_c(sb_n);
+             end
+         end
++    if (BACK == 2) begin : g_ram                // the RAM frees the registers at once; its output is the head of the queue
++        logic           re;
++        logic [LGC-1:0] qw, qr;
++        assign x_pop = x_valid;
++        npu_ramfifo #(.LG(LGC)) u_q (.clk, .rst_n, .put(x_valid), .waddr(qw), .re, .raddr(qr), .valid(r_valid), .ready(r_pop));
++        ram_1r1w #(.AW(LGC), .DW(W)) u_ram (.clk, .we(x_valid), .waddr(qw), .wdata(x_d), .re, .raddr(qr), .rdata(r_d));
++    end else begin : g_reg
++        assign r_valid = x_valid;
++        assign r_d     = x_d;
++        assign x_pop   = r_pop;
++    end
+ 
+     // ---- credits, sending
+     wire              open;
+     wire  [OQ-1:0]    load, shift;
+-    hello_tx #(.PER(PER), .DEPTH(DEPTH)) u_tx (.clk, .rst_n, .cy(), .hear, .heard(heard_s), .open, .give(r_pop), .cr_o(lo_cr));
++    hello_tx #(.PER(PER), .DEPTH(1 << LGC)) u_tx (.clk, .rst_n, .cy(), .hear, .heard(heard_s), .open, .give(r_pop), .cr_o(lo_cr));
+     link_send #(.OQ(OQ)) u_send (.clk, .rst_n, .t_valid, .t_ready, .may(cg_s != sg), .use_cr, .lo_v, .load, .shift);
+     link_clk u_clk (.clk, .rst_n, .lo_clk);
+     assign stat   = {1'b0, up_s, 6'b0};
+ 
+     // ---- data path, as in ss_port
+     wire [DEPTH-1:0] we = {DEPTH{li_v}} & wq;
+-    link_in  #(.B(HW), .DEPTH(DEPTH), .LOOK(1'b1)) u_hi (.li_clk, .we, .li_d(li_d[D +: HW]), .rsel(ra), .r_d(r_d[D +: HW]), .asel(wa), .a_d(a_h));
++    link_in  #(.B(HW), .DEPTH(DEPTH), .LOOK(1'b1)) u_hi (.li_clk, .we, .li_d(li_d[D +: HW]), .rsel(ra), .r_d(x_d[D +: HW]), .asel(wa), .a_d(a_h));
+     link_out #(.B(HW), .OQ(OQ)) u_ho (.clk, .load, .shift, .t_d(t_d[D +: HW]), .lo_d(lo_d[D +: HW]));
+     for (genvar i = 0; i < D; i += SLICE) begin : g_s
+         localparam int B = D - i < SLICE ? D - i : SLICE;
+-        link_in  #(.B(B), .DEPTH(DEPTH)) u_i (.li_clk, .we, .li_d(li_d[i +: B]), .rsel(ra), .r_d(r_d[i +: B]), .asel('0), .a_d());
++        link_in  #(.B(B), .DEPTH(DEPTH)) u_i (.li_clk, .we, .li_d(li_d[i +: B]), .rsel(ra), .r_d(x_d[i +: B]), .asel('0), .a_d());
+         link_out #(.B(B), .OQ(OQ)) u_o (.clk, .load, .shift, .t_d(t_d[i +: B]), .lo_d(lo_d[i +: B]));
+     end
+ 
+ `ifndef SYNTHESIS
++    initial assert (BACK == 0 ? LGC == LGD : LGC >= LGD && LGD >= 4) else $fatal(1, "gray_port: credits and places do not fit");
+     /* verilator lint_off SYNCASYNCNET */
++    if (BACK == 1) begin : g_once
++        a_once: assert property (@(posedge clk) disable iff (!rst_n) r_pop == r_valid) else $error("gray_port: a word stays, and the places are not enough for that");
++    end
+     a_place:  assert property (@(posedge clk) disable iff (!rst_n) a_valid |-> n < (LGD+1)'(DEPTH)) else $error("gray_port: input queue overflows");
+     a_open:   assert property (@(posedge clk) disable iff (!rst_n) a_valid |-> open) else $error("gray_port: a word before the first credit");
+     a_pop:    assert property (@(posedge clk) disable iff (!rst_n) r_pop |-> r_valid) else $error("gray_port: pop without a word");
+--- a/rtl/soc/ring_link.sv
++++ b/rtl/soc/ring_link.sv
+@@ -19,7 +19,8 @@
+ 
+ // ring_link_e: the end at the strip.
+ module ring_link_e #(
+-    parameter int LGD   = 6,                    // words of the queue at each end: 12 and 2 for every cycle of way keep a word per cycle
++    parameter int LGD   = 6,                    // credits: 12 and 2 for every cycle of way keep a word per cycle
++    parameter int LGQ   = 4,                    // words of the queue: what comes here is taken at once, so it only has to cover the crossing
+     parameter int A_W   = 25,
+     localparam int BW   = 1792,
+     localparam int W    = BW + 2 + A_W + 1 + A_W + 7
+@@ -82,7 +83,7 @@
+             if (hr_ready) a_v <= hr_valid;
+         end
+     always_ff @(posedge clk) if (hr_ready) a_d <= {num_n, hr_addr};
+-    gray_port #(.W(W), .HW(1), .LGD(LGD)) u_port (.clk, .rst_n, .t_valid, .t_ready, .t_d, .a_valid(), .a_h(), .r_valid, .r_pop(r_valid), .r_d, .lo_clk, .lo_v, .lo_cr, .lo_d, .li_clk, .li_v, .li_cr, .li_d, .stat);
++    gray_port #(.W(W), .HW(1), .LGD(LGQ), .BACK(1), .LGC(LGD)) u_port (.clk, .rst_n, .t_valid, .t_ready, .t_d, .a_valid(), .a_h(), .r_valid, .r_pop(r_valid), .r_d, .lo_clk, .lo_v, .lo_cr, .lo_d, .li_clk, .li_v, .li_cr, .li_d, .stat);
+ `ifndef SYNTHESIS
+     /* verilator lint_off SYNCASYNCNET */
+     a_open: assert property (@(posedge clk) disable iff (!rst_n) !(hw_done && open == '0)) else $error("ring_link: more writes stored than taken");
+@@ -93,7 +94,8 @@
+ 
+ // ring_link_m: the end at the HBM port.
+ module ring_link_m #(
+-    parameter int LGD   = 6,
++    parameter int LGD   = 6,                    // credits and words of the RAM behind the queue, because HBM may let a write wait
++    parameter int LGQ   = 4,
+     parameter int A_W   = 25,
+     parameter int RQ_LG = 4,                    // log2 of the reads that wait here; more than the three words by which the end of a write may come after its read
+     parameter int HD_LG = 6,                    // log2 of the words of hd that find a place here
+@@ -174,7 +176,7 @@
+             done     <= done + 7'(w_go) - (t_ready ? 7'(tell) : 7'd0);
+         end
+     always_ff @(posedge clk) if (!hr_valid || hr_ready) hr_addr <= a_a;
+-    gray_port #(.W(W), .HW(1), .LGD(LGD)) u_port (.clk, .rst_n, .t_valid, .t_ready, .t_d, .a_valid(), .a_h(), .r_valid, .r_pop, .r_d, .lo_clk, .lo_v, .lo_cr, .lo_d, .li_clk, .li_v, .li_cr, .li_d, .stat);
++    gray_port #(.W(W), .HW(1), .LGD(LGQ), .BACK(2), .LGC(LGD)) u_port (.clk, .rst_n, .t_valid, .t_ready, .t_d, .a_valid(), .a_h(), .r_valid, .r_pop, .r_d, .lo_clk, .lo_v, .lo_cr, .lo_d, .li_clk, .li_v, .li_cr, .li_d, .stat);
+ `ifndef SYNTHESIS
+     /* verilator lint_off SYNCASYNCNET */
+     a_hw:   assert property (@(posedge clk) disable iff (!rst_n) hw_valid && !hw_ready |=> hw_valid && $stable({hw_addr, hw_data})) else $error("ring_link: a write changes while it waits");

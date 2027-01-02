@@ -209,7 +209,8 @@ def att_out(z, R, a):
     assert (dd == a["d"]).all() and (hh == a["h"]).all(), "a request outside its half"
     at = R["dest"] + v * R["tstep"] + a["j"] * vb + a["part"] * R["lstep"]
     f = lambda y: np.broadcast_to(y[:, None], (len(at), vb)).ravel()
-    return whole(f(dd), f(hh), (at[:, None] + np.arange(vb)).ravel()), f(a["tile"])
+    out = whole(f(dd), f(hh), (at[:, None] + np.arange(vb)).ravel()), f(a["tile"])
+    return tuple(map(np.concatenate, zip(out, (out[0] ^ 1 << 32, out[1])))) if R.get("both") else out          # "die T[6] (both = 1: both dies)" holds for every kind of record
 
 
 def att_in(z, R, a):

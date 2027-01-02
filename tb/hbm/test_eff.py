@@ -67,7 +67,7 @@ async def fresh(dut, **values):
         getattr(dut, "o_" + k).value = values.get("o_" + k, KNOB.get(k, 0xFFFF))
     base = dict(on=0, mode=0, k_seq=0, size=RING, w_base=0, r_base=4 * RING, k_base=1 << 18, k_size=1 << 18, w_rate=FULL, r_rate=FULL, k_rate=FULL, behind=LAP)
     t = {**base, **{k: v for k, v in values.items() if not k.startswith("o_")}}
-    drive(dut, **{**t, "on": 0, "place": t["mode"]})        # a ring starts with the write stream ahead
+    drive(dut, **{**t, "on": 0, "place": int(t["mode"] == 1)})        # a ring starts with the write stream ahead
     await cycles(1)
     drive(dut, on=t["on"], place=0)
     await cycles(20)

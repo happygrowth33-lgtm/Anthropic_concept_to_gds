@@ -1,6 +1,6 @@
 """All tile records of a step table, any size of die, against my share formulas (shares.py, foot.py): from the fields of the entries alone it works out which node reads and writes which 64 bytes, and holds that against the memory plan.
 
-  python tb/soc/ref/cover.py [demo_a demo_b minimax-m4 deepseek-v4.1-flash]      env WAVES (1,2)
+  python tb/soc/ref/cover.py [demo_a demo_b]      env WAVES (1,2)
 
   - every unit of every line of a live token is written exactly once, by the records whose results the region is for, nothing outside; a word of 256 bytes comes from one tile
   - every output of every token (matrix) and every head of every token (attention) is made once per slice, from inputs that cover the operands completely
@@ -139,7 +139,7 @@ def bases(t, z, p, recs, regs, blocks):
 def main(names):
     sys.path.insert(0, os.environ.get("TOOLS", str(Path(__file__).resolve().parents[3] / "tools/soc")))
     import mktable
-    for name in names or ["demo_a", "demo_b", "minimax-m4", "deepseek-v4.1-flash"]:
+    for name in names or ["demo_a", "demo_b"]:                          # the product tables come from mkchip.py: cover_chip.py
         small = name.startswith("demo")
         z = DEMO if small else CHIP
         for w in [int(x) for x in os.environ.get("WAVES", "1,2").split(",")]:

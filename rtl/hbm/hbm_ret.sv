@@ -20,6 +20,7 @@ module hbm_ret #(
     input  wire [2*DW-1:0]      rdata,          // one cycle after re, stays until the next re
     output logic                q_valid,
     output logic                q_end,          // last word of its pair
+    output logic                q_odd,          // the odd one
     output logic [SW-1:0]       q_s,
     output logic [DW-1:0]       q_data
 );
@@ -51,6 +52,7 @@ module hbm_ret #(
         if (re)   {f_m, f_s} <= side[rp];
         else      f_m <= 2'b10;                 // even word gone, odd word left
         q_end  <= f_m != 2'b11;
+        q_odd  <= !f_m[0];
         q_s    <= f_s;
         q_data <= f_m[0] ? rdata[0 +: DW] : rdata[DW +: DW];
     end

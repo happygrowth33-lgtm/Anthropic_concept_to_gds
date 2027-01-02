@@ -2,7 +2,11 @@
 #include "ctl.h"
 #define US 500u                                 // cycles of a microsecond
 #define VOLT_OK 0x240u                          // always-on register: the host says that the supplies are there
+#define LINK_AT 0x300u                          // always-on: the link's end in the base die; [14:12] = 7 and [3:0] = 0: out of its reset, it waits for a partner
 #define BUCC 0x00Cu                             // registers of a channel
+#define BUCSTS 0x010u                           // [1:0] = 1: it works
+#define BUCR 0x014u                             // reset: key [31:8], [1:0] = 1: adapter and link only; the channel goes on with its registers and pages
+#define BUCR_LINK 0x48424601u
 #define BLKCFG 0x334u
 #define CTRL 0x37Cu                             // bit 2: forget the lost pages of the zones that stand in JOBZ
 #define JOBZ 0x394u
@@ -32,9 +36,21 @@ static u32 bad(u32 what, u32 value) {
     return E_FLASH;
 }
 
+static void own_end(u32 c, u32 runs) { LINK(c, 0x8000) = 1u << 8 | (runs ? 3 : 0); }                    // adapter, link and main band of the PHY: they run, or stand in their reset
+
+// KEEP: a block that is written again answers from the old one until the new one holds the page. Then the channel is switched on, 1 GHz.
+static u32 channel_on(u32 c) {
+    u32 v, r = E_NONE;
+    if ((v = flash_reg(c, 0, MMIO | BLKCFG, 0, &v) ? 9 : flash_reg(c, 1, MMIO | BLKCFG, v | 1, 0))) r = bad(c, v);
+    if (flash_reg(c, 0, MMIO | BUCC, 0, &v) || flash_reg(c, 1, MMIO | BUCC, (v & ~0xFF0000u) | 4u << 16 | 1, 0)) r = bad(c, v);
+    return r;
+}
+
 u32 flash_up(u32 stacks) {
     u32 r = E_NONE, v;
+    if (box.orders == OPEN) return bad(~0u, OPEN);
     stacks &= (1u << (SYS_CONF >> 4 & 15)) - 1;
+    for (u32 c = 0; c < (DMA(DMA_SIZE) & 255) && c < NCH; c++) if (stacks >> (c >> 4) & 1) own_end(c, 0);       // an end that has lost its partner comes back only through its reset
     for (u32 s = 0; s < 4; s++) if (stacks >> s & 1) PIN_OUT(s) = 4 | s << 8;                       // reference clock on, both resets low
     u32 t0 = now();
     while (now() - t0 < 2 * US) { }
@@ -50,30 +66,63 @@ u32 flash_up(u32 stacks) {
         if (!(stacks >> s & 1) || r) continue;
         if (!wait_for(&PIN_IN(s), 1, 1, 300000 * US)) r = bad(16 * s, PIN_IN(s));                   // READY
         for (u32 c = 16 * s; c < 16 * s + 16 && c < (DMA(DMA_SIZE) & 255); c++) {
+            own_end(c, 1);
             if (!wait_for(&LINK(c, 0x8004), 7u << 16, 1u << 16, 100000 * US)) r = bad(c, LINK(c, 0x8004));
-            // KEEP: a block that is written again answers from the old one until the new one holds the page. Then the channel is switched on, 1 GHz.
-            if ((v = flash_reg(c, 0, MMIO | BLKCFG, 0, &v) ? 9 : flash_reg(c, 1, MMIO | BLKCFG, v | 1, 0))) r = bad(c, v);
-            if (flash_reg(c, 0, MMIO | BUCC, 0, &v) || flash_reg(c, 1, MMIO | BUCC, (v & ~0xFF0000u) | 4u << 16 | 1, 0)) r = bad(c, v);
+            if (channel_on(c)) r = E_FLASH;
         }
     }
     return r;
 }
 
-// Before anything that orders pages (a table, raw packets, a copy): do the links of these channels work? A page that is ordered while a link stands in its
+// A link that was lost in use: both ends stand in an error that only their reset ends, and the order counts. The own end goes into its reset and stays there; the base
+// die resets its end, the channel behind it goes on; when that end waits for a partner, the own one is let go. In every other order one end meets the other just before
+// the reset of that one, and the link is lost again. -> 1: it works.
+// Only while nothing is under way on this channel. A reader never asks again for a page that it has lost, and would take the first words of the next order for it. No
+// register says whether the readers are empty, and none resets strip and DMA of one channel. So the program goes by what it knows: copies without an answer stand in
+// DMA_BUSY, a step that runs or was broken off in box.orders. If there is something, only the reset of the whole die helps.
+#define LINK_TRIES 3
+static u32 link_again(u32 c) {
+    u32 v, t0 = now();
+    if (box.orders == OPEN) return 0;
+    while (DMA(DMA_BUSY) >> c & 1) {            // what the loss has cut is answered soon
+        feed();
+        if (now() - t0 > 1000 * US) return 0;
+    }
+    for (u32 n = 1; n <= LINK_TRIES; n++) {
+        box.link_tries++;
+        own_end(c, 0);
+        u32 refused = flash_reg(c, 1, MMIO | BUCR, BUCR_LINK, 0);                                   // happens shortly after another reset
+        t0 = now();
+        while (now() - t0 < 5 * US) { }         // before its reset the base die takes up to 400 cycles of its reference clock for the answer
+        if (refused) continue;
+        do if (flash_reg(c, 0, LINK_AT, 0, &v)) v = 0; while ((v & 0x700F) != 0x7000 && now() - t0 < 20000 * US);           // the commands under way there end first, 5 ms at most
+        own_end(c, 1);
+        if (!wait_for(&LINK(c, 0x8004), 7u << 16, 1u << 16, 1000 * US)) continue;
+        t0 = now();
+        do if (flash_reg(c, 0, MMIO | BUCSTS, 0, &v)) v = 0; while ((v & 3) != 1 && now() - t0 < 300000 * US);              // if its commands did not end, the whole channel has started again
+        if ((v & 3) != 1 || channel_on(c)) continue;
+        box.links++;
+        fail(E_FLASH, LINK_FAULT(c), n);
+        return 1;
+    }
+    return 0;
+}
+
+// Before anything that orders pages (a table, a step, raw packets, a copy): do the links of these channels work? A page that is ordered while a link stands in its
 // reset is taken and forgotten, nobody asks again, and the engine waits for ever without an error. The links are asked themselves, nothing is remembered here:
-// so it holds after every way of starting, after a restart of this program and after a reset of a channel. A retrain is waited for, 1 ms at most; a link
-// that was lost in use (bit 17) stays down until both ends are reset (CMD_FLASH_UP), so nobody waits for it.
+// so it holds after every way of starting, after a restart of this program and after a reset of a channel. A retrain is waited for, 1 ms at most.
 u32 flash_ready(u32 channels) {
     for (u32 c = 0; c < 16 * (SYS_CONF >> 4 & 15) && c < NCH; c++) {
         if (!(channels >> c & 1)) continue;
-        u32 v, t0 = now();
+        u32 v, t0 = now(), n = 0;
         while (((v = LINK(c, 0x8004)) >> 16 & 7) != 1) {
             feed();
-            if (v >> 17 & 1 || now() - t0 > 1000 * US) return bad(c, v);
+            if (v >> 17 & 3 ? n++ == LINK_TRIES || !link_again(c) : now() - t0 > 1000 * US) return bad(c, v);
         }
     }
     return E_NONE;
 }
+u32 flash_look(void) { return csr_read(mip) >> (16 + F_LINK) & 3 ? flash_ready(~0u) : E_NONE; }         // the line of a stack is high while one of its links is lost, or has something to tell
 
 void flash_lost(u32 c, u32 page, u32 code) {
     u32 was = irq_off();

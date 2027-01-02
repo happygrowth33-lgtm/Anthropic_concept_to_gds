@@ -1,0 +1,108 @@
+--- a/flow/lec.py	2026-12-26 17:09:10.655030701 +0000
++++ b/flow/lec.py	2026-12-26 17:09:10.668543441 +0000
+@@ -14,6 +14,8 @@
+ import collections
+ import concurrent.futures
+ import functools
++import glob
++import heapq
+ import json
+ import os
+ import random
+@@ -351,6 +353,19 @@
+     return None
+ 
+ 
++def carry_order(gates, out):
++    """The inputs of the function at signal <out>, those with the longest way to the output first: in a sum, whose carry runs from digit to digit, that is the order of the digits, and in it the decision diagram stays small where abc
++    by itself does not find one. Given as abc names them after "&cone; &put; short_names": each input once, by its place among those that this function uses. Only the network tells the order. None: all ways are equally long, there is no order to be read."""
++    far, todo = {out >> 1: 0}, [-(out >> 1)]
++    while todo:                                                                         # the highest number first: whoever reads a node has a higher one, so its way is known when it is taken
++        n = -heapq.heappop(todo)
++        for x in gates.get(n, ()):
++            if x >> 1 not in far: heapq.heappush(todo, -(x >> 1))
++            far[x >> 1] = max(far.get(x >> 1, 0), far[n] + 1)
++    inputs = sorted(n for n in far if n and n not in gates); digits = len(str(len(inputs) - 1)); place = {n: f"pi{j:0{digits}d}" for j, n in enumerate(inputs)}
++    return [place[n] for n in sorted(inputs, key=lambda n: (-far[n], n))] if len({far[n] for n in inputs}) > 1 else None
++
++
+ def by_cases(gates, out, until=float("inf"), most=18):
+     """Is the function at signal <out> always 0? One input is set to 0 and to 1 and carried through the gates, the one that leaves the fewest inputs, until there are <most>; then all their patterns are tried at once.
+     True: 0 for every pattern. False: a 1 was found. None: the processor time <until> is over."""
+@@ -382,7 +397,7 @@
+ 
+ def by_function(a, b, seconds=100, stone=None):
+     """The same comparison one output at a time, for products, parity and tables, where the solver of "cec" does not come to an end: a sweep with few conflicts per pair
+-    makes most differences (exclusive or of the two sides) the constant 0; random values show most of the others that are none; each that is left then is tried with all values of a few signals in front of it, becomes a decision diagram, goes to the solver, or is settled case by case.
++    makes most differences (exclusive or of the two sides) the constant 0; random values show most of the others that are none; each that is left then is tried with all values of a few signals in front of it, becomes a decision diagram (its inputs in the order of a carry, or in the one that abc finds), goes to the solver, or is settled case by case.
+     Proof in all steps. Of the diagrams and the solver only what abc says itself counts, no file that it writes: one of a diagram may list the zeros of a function instead of its ones, and any can be cut off."""
+     global how
+     m, m3 = a[:-5] + "_m.aig", a[:-5] + "_m3.aig"; names = sorted(ends(a)[1]); left = sweep(f"miter -m {a} {b}", m, len(names)); how = "sweep"            # abc sorts the names
+@@ -398,14 +413,18 @@
+         if max(len(given_up), len(unlike)) >= MANY: return i, (None, "not tried")
+         file, k = where[i]; outs, gates = nets[file]
+         if never(gates, [outs[k]], [WORK]): return i, (True, "by tables of all values (lec.py)")
+-        for way, work, limit in (("as decision diagrams", "dc2; dc2; fraig; collapse -B 30000000; muxes; strash; sat", min(seconds, 30)), ("by the solver", "fraig; sat -C 200000", seconds)):
++        ways = [("as decision diagrams", "dc2; dc2; fraig; collapse -B 30000000; muxes; strash; sat", min(seconds, 30)), ("by the solver", "fraig; sat -C 200000", seconds)]
++        if order := carry_order(gates, outs[k]):                                        # abc takes the function, first side or second side but not both, out of the file of the sweep and builds one diagram of it. The list only says in which order the diagram asks for the inputs: 0 everywhere is 0 everywhere in any order
++            with open(f"{file}.{i}.order", "w") as o: o.write("\n".join(order) + "\n")
++            ways.insert(0, ("as decision diagrams in the order of a carry", f"short_names; order {file}.{i}.order; collapse -r -B 3000000; muxes; strash; sat", min(seconds, 3)))
++        for way, work, limit in ways:
+             said = re.findall(r"^(UN)?SATISFIABLE ", solver(f"&read {file}; &cone -O {k} -R 1; &put; {work}", limit) or "", re.M)
+             if len(said) == 1: said[0] == "UN" or unlike.append(i); return i, (said[0] == "UN", way)
+         if (same := by_cases(gates, outs[k], until)) is not None: same or unlike.append(i); return i, (same, "case by case (lec.py)")
+         given_up.append(i); return i, (None, "open")
+ 
+     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("NUM_CORES", "1"))) as pool: r = dict(pool.map(one, where))
+-    [os.remove(f) for f in (m, m3) if os.path.exists(f)]; differ, open_ = ([names[i] for i, x in r.items() if x[0] is v] for v in (False, None)); not_tried = sum(x[1] == "not tried" for x in r.values())
++    [os.remove(f) for f in (m, m3, *glob.glob(glob.escape(a[:-5]) + "_m*.order")) if os.path.exists(f)]; differ, open_ = ([names[i] for i, x in r.items() if x[0] is v] for v in (False, None)); not_tried = sum(x[1] == "not tried" for x in r.values())
+     how += "".join(f", {k} functions {way}" for way, k in sorted(collections.Counter(x[1] for x in r.values()).items()))
+     if differ: return False, f"{len(differ)} functions differ" + (f", {not_tried} not tried" if not_tried else "") + ": " + " ".join(differ)[:500]
+     return (None, f" open after the sweep, the tables, the decision diagrams, the solver and the cases: {len(open_) - not_tried} of {len(names)}" + (f", {not_tried} more not tried" if not_tried else "") + ": " + " ".join(open_)[:200]) if open_ else (True, "")
+--- a/flow/test_lec.py	2026-12-26 17:09:10.655066880 +0000
++++ b/flow/test_lec.py	2026-12-26 17:09:10.671031279 +0000
+@@ -546,4 +546,44 @@
+ vague = rtl("vague", "module t(input clk, input [3:0] a, b, output reg [3:0] y); wire [3:0] u; always @(posedge clk) y <= (a + b) ^ u; endmodule\n"); right = synth(plus, "plus_net")
+ check("RTL with a net that nothing drives, which counts as 0; netlist with a 0 there", run(R, vague, right)["equal"], True); check("   the same, no answer from the first sweep, diagrams and solver, the pass alumacc has a fault", run(R, vague, right, programs=half)["equal"], True); check("   the same, netlist a - b", run(R, vague, minus)["equal"], False)
+ 
++title("17. Sums of many numbers: diagrams whose inputs stand in the order of a carry, which is read from the network")
++
++
++def numbers(k, n, swap=False, rare=0, more=False, digits=None):
++    """The highest digit (or the highest <digits>) of the sum of k numbers of n digits. First one number after the other, second all at once: three rows become two, and only the last two are added with a carry that runs. The names of the inputs say
++    nothing about their digits. swap: a carry of the second goes to the wrong digit; rare: the second is wrong where the first <rare> inputs are 1 and 0 in turn; more: another function beside it, of inputs of its own."""
++    ins = [f"x{i:03d}" for i in range(k * n)]; mixed = ins[:]; random.Random(k * 100 + n).shuffle(mixed); own = [f"z{i}" for i in range(5)] if more else []; a, b = Net(ins + own), Net(ins + own); rows = [mixed[i * n:i * n + n] for i in range(k)]
++    both = lambda net, x, y, c: (net.node((x, y, c), ["100 1", "010 1", "001 1", "111 1"]), net.node((x, y, c), ["11- 1", "1-1 1", "-11 1"]))
++    def add(net, p, q):
++        c, out = net.const(0), []
++        for x, y in zip(p, q): s, c = both(net, x, y, c); out.append(s)
++        return out
++    s = rows[0]
++    for r in rows[1:]: s = add(a, s, r)
++    left = [list(r) for r in rows]
++    while len(left) > 2:
++        p, q, r, *left = left; pairs = [both(b, x, y, z) for x, y, z in zip(p, q, r)]; carry = [b.const(0)] + [c for _, c in pairs[:-1]]
++        if swap and not left: carry[n // 2], carry[n // 2 + 1] = carry[n // 2 + 1], carry[n // 2]
++        left += [[x for x, _ in pairs], carry]
++    u = add(b, *left)
++    for i in range(n - (digits or 1), n): a.out(f"y{i:02d}", s[i]); b.out(f"y{i:02d}", b.xor(u[i], b.and_(*(x if j % 2 else b.not_(x) for j, x in enumerate(ins[:rare])))) if rare else u[i])
++    if more: a.out("z", a.and_(*own)); b.out("z", b.not_(b.or_(*map(b.not_, own))))
++    return a, b
++
++
++if hasattr(L, "carry_order"):
++    CARRY, real_order = "in the order of a carry", L.carry_order; way = lambda *x, **k: (ask(*x, **k)[0], CARRY in L.how)
++    check("6 numbers of 16 digits, the highest digit: equal, by such a diagram", way(*numbers(6, 16)), (True, True)); check("   the same, and a second function of other inputs beside it (abc then gives the inputs other names)", way(*numbers(6, 16, more=True)), (True, True))
++    L.LOOK = 0; check("   the same, one carry of the second goes to the next digit, no random values: found by such a diagram", way(*numbers(6, 16, swap=True)), (False, True)); L.LOOK = look
++    check("   the same, with random values", ask(*numbers(6, 16, swap=True))[0], False); check("   the same, wrong only where 40 inputs are 1 and 0 in turn, which no random pattern hits: found by such a diagram", way(*numbers(6, 16, rare=40)), (False, True))
++    keep, L.LOOK, L.WORK, said = L.LOOK, 0, 0, collections.Counter(); L.solver = lambda c, *s: REAL(c.replace("&fraig -x -C 1000; ", ""), *s)                # no sweep either: the diagram alone has to decide
++    for j in range(24):                                                                        # any other order gives the same answers
++        L.carry_order = lambda gates, out: random.Random(j).sample(o := real_order(gates, out), len(o)); bad = j % 2; r = way(*numbers(3, 5, swap=bad)); said[(r[0] is not bool(bad)) and r[1]] += 1
++    check("3 numbers of 5 digits, 24 times with the inputs in a random order, every other time with an exchanged carry: right, by such a diagram", said[True], 24)
++    for what, spoilt in (("names that abc does not know", lambda o: ["q" + x for x in o]), ("one name too few", lambda o: o[1:]), ("one name too many", lambda o: o + ["pi99"]), ("no name at all", lambda o: [])):
++        L.carry_order = lambda gates, out: spoilt(real_order(gates, out)); check(f"   an order that abc cannot use ({what}): it takes its own, the same answers", [ask(*numbers(3, 5, swap=bad))[0] for bad in (False, True)], [True, False])
++    L.carry_order = real_order; L.LOOK, L.WORK = keep, work; as_before()
++    check("no order can be read where all ways to the output are equally long; else each input stands in the list once, the one with the longest way first", (L.carry_order({5: (2, 4), 6: (6, 8), 7: (10, 12)}, 14), L.carry_order({5: (2, 4), 6: (10, 6), 7: (12, 8)}, 15)), (None, ["pi0", "pi1", "pi2", "pi3"]))
++    L.carry_order = lambda gates, out: None; check("   without an order the script goes the ways that it went before", (ask(*parity(8))[0], ask(*parity(8, True))[0], CARRY in L.how), (True, False, False)); L.carry_order = real_order
++
+ subprocess.run(["rm", "-rf", W]); print(f"{len(wrong)} of {lines} wrong, {time.time() - START:.0f} s, {sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2]) + time.process_time():.0f} s of the processor: {PATH}"); sys.exit(1 if wrong else 0)

@@ -17,15 +17,19 @@ FW = Path(os.environ["FW"])
 FAST = dict(tile=(100, 900), vec=(50, 500), eng_layer=(500, 2000))
 
 
-def image(): return hexwords(FW / "rom.hex"), (FW / "ctl.bin").read_bytes()
+def image(short=False):
+    f = Path(os.environ["FW16"]) if short else FW                           # blocks of 16 pages (run.py)
+    return hexwords(f / "rom.hex"), (f / "ctl.bin").read_bytes()
 
 
 def note(dut, text): dut._log.info("NUMBER " + text)
 
 
-async def begin(dut, die=0, **k):
-    rom, ram = image()
+async def begin(dut, die=0, short=False, **k):
+    rom, ram = image(short)
     g = SimRig(dut, die=die, **k)
+    if short:
+        for f in g.dma.flash: f.pages = 16
     note(dut, f"program {hashlib.sha256(ram).hexdigest()[:16]}, {len(ram)} bytes")
     await g.start(rom, ram)
     t0 = g.P.now

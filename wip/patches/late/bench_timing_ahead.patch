@@ -1,0 +1,290 @@
+--- a/tb/engine/run.py
++++ b/tb/engine/run.py
+@@ -18,7 +18,7 @@
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+ SETS = {"lists": ("tb_lists", "test_lists"), "dispatch": ("tb_dispatch", "test_dispatch"), "out": ("tb_out", "test_out"), "engine": ("tb_engine", "test_engine"),
+-        "speed": ("tb_engine", "test_speed")}
++        "speed": ("tb_engine", "test_speed"), "late": ("tb_engine", "test_late")}
+ PRODUCT = dict(NCH=16, ROWS=32, XA_W=12, PART_LG=7, HA_W=20, HAD_W=24, FIFO_LG=9, BUF_LG=5)
+ SPEED = {**PRODUCT, "NCH": 4, "MEM_LG": 10, "STORE_LG": 4}      # four channels are enough, see test_speed.py
+ # Compiled once, however often they stand in the design; and a change in one of them leaves the others in the compiler cache.
+@@ -30,9 +30,9 @@
+     kind, params = sys.argv[1], dict(a.split("=") for a in sys.argv[2:])
+     top, module = SETS[kind]
+     module = os.environ.get("MODULE", module)
+-    if kind == "speed":
++    if kind in ("speed", "late"):
+         params = {**{k: str(v) for k, v in SPEED.items()}, **params}
+-    tag = "_".join([kind] + [f"{k}{v}" for k, v in params.items() if kind != "speed" or str(SPEED.get(k)) != v])
++    tag = "_".join([kind] + [f"{k}{v}" for k, v in params.items() if kind not in ("speed", "late") or str(SPEED.get(k)) != v])
+     build = Path(os.environ.get("BUILD_ROOT", ROOT / "build/engine")) / tag
+     out = Path(os.environ.get("RESULTS", ROOT / "results"))
+     out.mkdir(exist_ok=True)
+@@ -48,14 +48,14 @@
+     pkg = ROOT / "rtl/engine/eng_pkg.sv"
+     src = [pkg] + [f for f in sorted((ROOT / "rtl/engine").glob("*.sv")) if f != pkg]
+     src += sorted((ROOT / "rtl/vec").glob("*.sv")) + sorted((ROOT / "rtl").glob("*.sv")) + sorted((ROOT / "rtl/npu").glob("*.sv")) + [ROOT / "tb/engine/ch_model.sv", ROOT / "tb/hbf_ch_model.sv", ROOT / "tb/hbm_model.sv", ROOT / f"tb/engine/{top}.sv"]
+-    if kind == "speed":                                 # stand-ins of the same name, see there
++    if kind in ("speed", "late"):                                 # stand-ins of the same name, see there
+         src = [f for f in src if f.name not in ("pe_row_fp4.sv", "mac_tile_fp4.sv", "swiglu_q4.sv", "hbm_model.sv")] + [ROOT / "tb/engine/fast_models.sv"]
+     if not os.environ.get("REUSE"):
+         r.build(sources=src, hdl_toplevel=top, build_dir=build, parameters={k: int(v) for k, v in params.items()}, defines={d: 1 for d in os.environ.get("DEFINES", "").split()},
+                 build_args=WARN + ["--assert", "-O3", "-CFLAGS", os.environ.get("SIM_OPT", "-O2")], always=True)
+     for p in ("tb/vec", "tb"):                          # streams.py, ref.py, m4.py; the runner hands sys.path to the simulation
+         sys.path.insert(1, str(ROOT / p))
+-    env = {"RESULTS": str(out), "WORK": str(build), "STANDINS": str(int(kind == "speed")), "ENG_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
++    env = {"RESULTS": str(out), "WORK": str(build), "STANDINS": str(int(kind in ("speed", "late"))), "ENG_PARAMS": ",".join(f"{k}={v}" for k, v in params.items())}
+     r.test(hdl_toplevel=top, hdl_toplevel_lang="verilog", test_module=module, build_dir=build, extra_env=env, plusargs=[f"+work={build}", *os.environ.get("PLUS", "").split()],
+            test_filter=os.environ.get("TESTS"), results_xml=str(build / "results.xml"))
+     done, failed = get_results(build / "results.xml")   # with a file name given, the runner does not look at it
+--- a/tb/engine/tb_dispatch.sv
++++ b/tb/engine/tb_dispatch.sv
+@@ -93,7 +93,7 @@
+         tk_t tk;
+         rj_t rj;
+         rd_t rd;
+-        eng_xnet #(.PART_LG(PART_LG)) u_st (.clk, .rst_n, .last(1'(i == NCH-1)), .first(1'(i == 0)), .gn_i(1'b0), .gn_o(),
++        eng_xnet #(.PART_LG(PART_LG)) u_st (.clk, .rst_n, .last(1'(i == NCH-1)),
+             .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
+             .dn_v_o(dn_v[i+1]), .dn_row_o(dn_row[i+1]), .dn_addr_o(dn_addr[i+1]), .dn_data_o(dn_data[i+1]), .cm_v_o(cm_v[i+1]), .cm_op_o(cm_op[i+1]), .cm_d_o(cm_d[i+1]),
+             .up_v_i(up_v[i+1]), .up_q_i(up_q[i+1]), .up_row_i(up_row[i+1]), .up_addr_i(up_addr[i+1]), .up_data_i(up_data[i+1]), .ev_i(ev[i+1]),
+--- a/tb/engine/tb_engine.sv
++++ b/tb/engine/tb_engine.sv
+@@ -24,8 +24,7 @@
+     input  wire  [HM_W-1:0]     cfg_rwords, cfg_rdown,
+     input  wire  [1:0][NQ-1:0]  cfg_qmask,
+     input  wire  [1:0][NS-1:0]  cfg_smask,
+-    input  wire  [1:0]          cfg_lead,
+-    input  wire  [1:0]          cfg_ahead,      // see expert_engine.sv
++    input  wire  [1:0]          cfg_lead, cfg_ahead,
+     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,
+     input  wire  [NS-1:0][XB_W-1:0] cfg_sa,
+     // models
+@@ -36,6 +35,8 @@
+     input  wire  [31:0]         cfg_seed,
+     input  wire  [31:0]         cfg_layers, cfg_tokens, cfg_lines, cfg_att,
+     input  wire  [31:0]         cfg_due,        // ends of sums to come in this layer, over all channels
++    input  wire  [3:0]          cfg_hold_ch,    // one channel gets no words from its flash, once: from this cycle, for so many cycles (0: never)
++    input  wire  [31:0]         cfg_hold_at, cfg_hold_len,
+     input  wire  [1:0][LN_W:0]  cfg_part,       // speed runs with some of the channels of the product, each with its full share of groups:
+                                                 // inputs / 64 that are copied and that come back from the channels which are there; 0: all
+     output logic                ready,          // all sums of the layer are out and in the file
+@@ -44,6 +45,8 @@
+     output logic [31:0]         n_wait,         // cycles a channel's word waits for a place on the chain, sum over the channels
+     output logic [31:0]         t_weight, t_sum,            // last weights into a tile, last sum out
+     output logic [31:0]         m_rows, m_ring, m_lots,     // most rows behind a tile, words in a ring, lots in work
++    output logic [NCH-1:0][31:0] c_far,          // cycles in which the bound alone keeps the stream from storing
++    output logic [NCH-1:0][31:0] c_words, c_gu, c_down,     // per channel: words taken from the flash, words of gate+up and of down parts that went into the ring
+     output logic [NCH-1:0][7:0] viol
+ );
+     logic ly_valid, ly_ready, xw_valid, c_valid, c_ready, c_last, layer_done;
+@@ -88,6 +91,7 @@
+     endfunction
+ 
+     logic [NCH-1:0][31:0] hw, hr, ring;
++    logic [NCH-1:0][3:0]  m_valid, m_ready, stop;          // between the flash model and the lanes; a word that has been offered stays
+     logic [NCH-1:0][1:0][31:0] rows;
+     logic [NCH-1:0] held;
+     for (genvar i = 0; i < NCH; i++) begin : ch
+@@ -97,7 +101,25 @@
+             .clk, .rst_n, .cfg_tr, .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_lat, .cfg_rate, .cfg_shuffle(1'b1), .cfg_retry_pm, .cfg_cecc_pm(10'd0),
+             .cfg_stall_pm, .cfg_bad_page(24'hFFFFFF), .cfg_use_mem(1'b1),
+             .ar_valid(ar_valid[i]), .ar_ready(ar_ready[i]), .ar_id(ar_id[i]), .ar_addr(ara), .ar_len(ar_len[i]), .ar_user(ar_user[i]),
+-            .r_valid(r_valid[i]), .r_ready(r_ready[i]), .r_id(r_id[i]), .r_data(r_data[i]), .r_user(r_user[i]), .viol(viol[i]), .senses(), .opens(), .sense_ns());
++            .r_valid(m_valid[i]), .r_ready(m_ready[i]), .r_id(r_id[i]), .r_data(r_data[i]), .r_user(r_user[i]), .viol(viol[i]), .senses(), .opens(), .sense_ns());
++        assign r_valid[i] = m_valid[i] & ~stop[i];
++        assign m_ready[i] = r_ready[i] & ~stop[i];
++        always_ff @(posedge clk or negedge rst_n)
++            if (!rst_n) begin
++                stop[i] <= '0;
++                {c_words[i], c_gu[i], c_down[i], c_far[i]} <= '0;
++            end else begin
++                automatic logic now = cfg_hold_len != '0 && 4'(i) == cfg_hold_ch && cycles >= cfg_hold_at && cycles < cfg_hold_at + cfg_hold_len;
++                for (int p = 0; p < 4; p++) stop[i][p] <= now && (stop[i][p] || !(r_valid[i][p] && !r_ready[i][p]));
++                c_words[i] <= c_words[i] + 32'($countones(r_valid[i] & r_ready[i]));
++`ifndef NETLISTS
++                if (dut.ch[i].u_ch.u_strip.u_mid.u_stage.ss == 3'd1 && dut.ch[i].u_ch.u_strip.u_mid.u_stage.far && dut.ch[i].u_ch.u_strip.u_mid.u_stage.ring_room) c_far[i] <= c_far[i] + 1;
++                if (dut.ch[i].u_ch.u_strip.u_mid.u_stage.hw_load) begin
++                    if (dut.ch[i].u_ch.u_strip.u_mid.u_stage.s_kind) c_down[i] <= c_down[i] + 1;
++                    else                                             c_gu[i]   <= c_gu[i] + 1;
++                end
++`endif
++            end
+         logic       w_rdy;
+         logic [8:0] w_stop;                     // so long no writes
+         always_ff @(posedge clk or negedge rst_n)
+--- a/tb/engine/test_engine.py
++++ b/tb/engine/test_engine.py
+@@ -70,7 +70,7 @@
+                cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
+                cfg_exp_i=net.exp_i & 63, cfg_exp_o=net.exp_o & 63, cfg_exp_d=net.exp_d & 63, cfg_ring=int(ring * words), cfg_rwords=words, cfg_rdown=shape.beats[0],
+                cfg_tr=tr, cfg_lat=100, cfg_rate=192, cfg_retry_pm=retry, cfg_stall_pm=stall, cfg_hrate=hrate, cfg_hlat=hlat, cfg_hstop=hstop, cfg_wstop=wstop, cfg_rest=rest,
+-               cfg_seed=int(r.integers(1, 1 << 31)) | 1, cfg_layers=layers, cfg_tokens=tokens, cfg_lines=shape.lines[0], cfg_att=att, cfg_due=0, cfg_part=0, cfg_ahead=int(os.environ.get("AHEAD", 0)),
++               cfg_seed=int(r.integers(1, 1 << 31)) | 1, cfg_layers=layers, cfg_tokens=tokens, cfg_lines=shape.lines[0], cfg_att=att, cfg_due=0, cfg_hold_ch=0, cfg_hold_at=0, cfg_hold_len=0, cfg_ahead=int(__import__('os').environ.get('AHEAD', 0)), cfg_part=0,
+                **spaces(*shape.lines, live, back, lead))
+     await Timer(5, "ns")
+     await step(dut, load=1)
+--- a/tb/engine/test_late.py	1970-01-01 00:00:00.000000000 +0000
++++ b/tb/engine/test_late.py
+@@ -0,0 +1,98 @@
++"""One channel of a stack gets its words late, once: do the other channels go on as before?
++
++The engine of a stack with the timing of the product (tb/engine/test_speed.py: real sizes, tiles without arithmetic). In the middle of a run one channel is held back
++for some microseconds, as a page with a weak read level does it. Afterwards nothing disturbs the stack any more.
++  MODEL EXPERTS LAYERS ATT RING LEAD SPACES   as test_speed.py; ATT is the pause of attention in layers (M4 with 294K tokens: 0.478)
++  RUNS   list of runs, separated by blanks: none | <channel>:<layer>:<us after its start>:<us held back> | retry<pages in 1,000 that are read again>
++Every run is a line of results/engine_late.json: per layer its time, and per channel the words that went through the ring (gate+up parts, down parts) and how far it is behind.
++"""
++import json
++import os
++from pathlib import Path
++
++import cocotb
++import numpy as np
++from cocotb.clock import Clock
++from cocotb.triggers import First, RisingEdge, Timer
++from net import Shape
++from streams import rng
++from test_dispatch import pack, spaces
++from test_engine import step
++from test_speed import MODELS, NCH, ROWS, SHARE, STACKS, choices, on_stack
++
++E = os.environ.get
++WORK, HA_W = Path(E("WORK")), {k: int(v) for k, v in (a.split("=") for a in E("ENG_PARAMS").split(",") if a)}.get("HA_W", 13)
++MODEL, LAYERS, EXPERTS = E("MODEL", "m4"), int(E("LAYERS", 6)), int(E("EXPERTS", 24))
++ATT, RING, NAME, TRACE = float(E("ATT", 0.478)), float(E("RING", 0.5)), E("NAME", "as built"), int(E("TRACE", 20000))     # TRACE: ns between two looks at the counters
++SPACES = [int(v) for v in E("SPACES", "").split(",") if v]
++clock = None
++
++
++def per_channel(v):
++    v = int(v)
++    return np.array([v >> 32 * i & 0xffffffff for i in range(NCH)], dtype=np.int64)
++
++
++async def run(dut, what):
++    global clock
++    ahead, what = what.split('/') if '/' in what else (E('AHEAD', 0), what)      # 1/0:0:20:8: cfg_ahead 1
++    ahead = int(ahead)
++    nch, hid, inter, per, k, tokens, live, back, lead = MODELS[MODEL]
++    lead = int(E("LEAD", lead))
++    if SPACES:
++        live, back = SPACES[:2], SPACES[2:]
++    shape, r = Shape(nch, hid, inter, per), rng(570, *b"even")
++    part = (shape.lines[0], shape.lines[1] * NCH // nch) if NCH != nch else (0, 0)
++    words, each = sum(shape.beats), sum(shape.pages) * 4 * 4096 / 192           # of an expert on a channel; ns on the link
++    pause, ring = round(ATT * EXPERTS * each), min(round(RING * EXPERTS * words), 1 << HA_W)
++    hold = [float(x) for x in what.split(":")] if ":" in what else None
++    if clock is None or clock.done():
++        clock = cocotb.start_soon(Clock(dut.clk, 1, "ns").start())
++    (WORK / "x.hex").write_text("0\n")
++    await step(dut, rst_n=0, load=0, start=0, cfg_nf=EXPERTS, cfg_nr=0, cfg_first=0, cfg_ktop=k - 1, cfg_s32=per == 32,
++               cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
++               cfg_exp_i=0, cfg_exp_o=0, cfg_exp_d=0, cfg_ring=ring, cfg_rwords=words, cfg_rdown=shape.beats[0], cfg_tr=2000, cfg_lat=100, cfg_rate=192,
++               cfg_retry_pm=int(what[5:]) if what.startswith("retry") else 0, cfg_hold_ch=0, cfg_hold_at=0, cfg_hold_len=0, cfg_ahead=ahead,
++               cfg_stall_pm=0, cfg_hrate=205, cfg_hlat=150, cfg_hstop=0, cfg_wstop=0, cfg_rest=0, cfg_seed=1, cfg_layers=LAYERS + 1, cfg_tokens=tokens, cfg_lines=1,
++               cfg_att=max(1, round(pause - tokens - tokens * k * (1 - EXPERTS / SHARE))), cfg_due=0, cfg_part=pack(part, 8), **spaces(*shape.lines, live, back, lead))
++    await Timer(5, "ns")
++    await step(dut, rst_n=1)
++    look = lambda: (int(dut.cycles.value), per_channel(dut.c_words.value) // 4, per_channel(dut.c_gu.value), per_channel(dut.c_down.value), per_channel(dut.c_far.value))
++    more = lambda: [int(v) for v in (per_channel(dut.hw.value)[0], per_channel(dut.hr.value)[0], int(dut.n_live.value) // NCH, int(dut.n_back.value) // NCH)]
++    old, rows, trace = look(), [], []
++    for la in range(LAYERS):
++        picks = on_stack(r, choices(r, tokens, k, "even"))
++        (WORK / "c.hex").write_text("\n".join(f"{16256 << 16 | int(e):08x}" for e in picks.ravel()) + "\n")
++        if hold and la == int(hold[1]):
++            await step(dut, cfg_hold_ch=int(hold[0]), cfg_hold_at=int(dut.cycles.value) + round(hold[2] * 1000), cfg_hold_len=round(hold[3] * 1000))
++        await step(dut, cfg_due=NCH * int((picks < EXPERTS).any(1).sum()), start=1)
++        await step(dut, start=0)
++        await Timer(10, "ns")
++        still, last = 0, None
++        while not int(dut.ready.value):
++            await First(RisingEdge(dut.ready), Timer(TRACE, "ns"))
++            now = look()
++            trace.append([la, now[0], *map(int, now[1]), *more()])
++            still = still + 1 if last is not None and (now[1] == last[1]).all() and (now[2] == last[2]).all() else 0
++            last = now
++            assert still * TRACE < 60000 + 2 * pause, f"stuck: {now}"
++        new = look()
++        load = np.bincount(picks.ravel(), minlength=STACKS * SHARE)[:EXPERTS]
++        w = EXPERTS * words
++        rows.append(dict(layer_us=round((new[0] - old[0]) / 1000, 1), lots=int((-(-load // ROWS)).sum()), gu_through_ring=[round(float(x), 3) for x in (new[2] - old[2]) / w],
++                         down_through_ring=[round(float(x), 3) for x in (new[3] - old[3]) / w], behind_us=[round(float(x), 1) for x in (new[1].max() - new[1]) / 0.75 / 1000], held_us=[round(float(x) / 1000, 1) for x in new[4] - old[4]]))
++        dut._log.info(f"LATE {NAME} {MODEL} spaces {live}{back} lead {lead} ahead {ahead} {what} layer {la}: {rows[-1]}")
++        old = new
++    assert int(dut.viol.value) == 0
++    res = dict(circuit=NAME, model=MODEL, ahead=ahead, run=what, channels=NCH, rows=ROWS, experts=EXPERTS, pause=ATT, ring=RING, lead=lead, spaces=[*live, *back], read_us=round(EXPERTS * each / 1000, 1), layers=rows)
++    path = Path(E("RESULTS"), "engine_late.json")
++    keep = lambda x: tuple(x[n] for n in ("circuit", "model", "ahead", "lead", "run", "channels", "experts", "pause", "ring", "spaces"))
++    out = [x for x in (json.loads(path.read_text()) if path.exists() else []) if keep(x) != keep(res)]
++    path.write_text("[" + ",\n ".join(json.dumps(x) for x in out + [res]) + "]\n")
++    (WORK / f"trace_{MODEL}_{EXPERTS}_{ATT}_{RING}_a{ahead}_{what.replace(':', '_')}_{'_'.join(map(str, [*live, *back]))}.json").write_text(json.dumps(trace))
++
++
++@cocotb.test()
++async def late(dut):
++    for what in E("RUNS", "none").split():
++        await run(dut, what)
+--- a/tb/engine/test_speed.py
++++ b/tb/engine/test_speed.py
+@@ -9,7 +9,7 @@
+   ROUTE=<list of: even, zipf<a>, same<p>>  even: all experts equally likely   zipf<a>: weight 1 / rank**a, ranks dealt out anew in every layer
+       same<p>: only the share p of the tokens draws for itself, each of the others takes the choices of one of these
+   SKIP=<layers before the measurement starts>  WORST=1  the stack with the most lots instead of any stack   RES=<experts that stay in HBM>
+-  SPACES=<gate+up live, down live, gate+up background, down background>  split of the activation RAMs   LEAD, AHEAD=<see cfg_lead and cfg_ahead in expert_engine.sv>
++  SPACES=<gate+up live, down live, gate+up background, down background>  split of the activation RAMs   LEAD=<see cfg_lead in expert_engine.sv>
+ Every run is a line of results/engine_speed.json; a repeated run replaces its line.
+ """
+ import json
+@@ -34,10 +34,9 @@
+           "small": (2, 1024, 640, 16, 4, 384, (1, 3), (1, 1), 1)}      # small enough for the real tiles: they must take the same time as the stand-ins
+ STACKS, SHARE = 4, 96                                       # experts of a layer: 384
+ MODEL, LAYERS, EXPERTS, RES = E("MODEL", "m4"), int(E("LAYERS", 4)), int(E("EXPERTS", 24)), int(E("RES", 0))
+-AHEAD = int(E("AHEAD", 0))
+ ATT, RING, WORST, SKIP = float(E("ATT", 0.235)), float(E("RING", 0.5)), int(E("WORST", 0)), int(E("SKIP", 2))
+ SPACES = [int(v) for v in E("SPACES", "").split(",") if v]
+-KEYS = ("model", "stand_ins", "route", "worst_stack", "channels", "rows", "experts", "resident", "layers", "pause", "ring_layers", "part_slots", "spaces", "lead", "ahead")
++KEYS = ("model", "stand_ins", "route", "worst_stack", "channels", "rows", "experts", "resident", "layers", "pause", "ring_layers", "part_slots", "spaces", "lead")
+ clock = None
+ 
+ 
+@@ -81,7 +80,7 @@
+                cfg_grps=pack(shape.grps, 6), cfg_units=pack(shape.units, 7), cfg_pad=pack(shape.pad, 6), cfg_pages=pack(shape.pages, 16),
+                cfg_exp_i=0, cfg_exp_o=0, cfg_exp_d=0, cfg_ring=ring, cfg_rwords=words, cfg_rdown=shape.beats[0], cfg_tr=2000, cfg_lat=100, cfg_rate=192, cfg_retry_pm=0,
+                cfg_stall_pm=0, cfg_hrate=205, cfg_hlat=150, cfg_hstop=0, cfg_wstop=0, cfg_rest=0, cfg_seed=1, cfg_layers=LAYERS + 1, cfg_tokens=tokens, cfg_lines=1,
+-               cfg_att=max(1, round(pause - tokens - tokens * k * (1 - EXPERTS / SHARE))), cfg_due=0, cfg_part=pack(part, 8), cfg_ahead=AHEAD, **spaces(*shape.lines, live, back, lead))
++               cfg_att=max(1, round(pause - tokens - tokens * k * (1 - EXPERTS / SHARE))), cfg_due=0, cfg_hold_ch=0, cfg_hold_at=0, cfg_hold_len=0, cfg_ahead=int(E('AHEAD', 0)), cfg_part=pack(part, 8), **spaces(*shape.lines, live, back, lead))
+     await Timer(5, "ns")
+     await step(dut, rst_n=1)
+     names = ("cycles", "n_hbf", "n_hw", "n_hr", "n_live", "n_back", "n_dn", "n_up", "n_cm", "n_as", "n_wait", "t_weight", "t_sum")
+@@ -109,7 +108,7 @@
+     d = {n: b[n] - a[n] for n in names}
+     span, bytes_ = d["cycles"], (LAYERS - SKIP) * nf * words * 256
+     res = dict(model=MODEL, stand_ins=bool(int(E("STANDINS"))), route=route, worst_stack=bool(WORST), channels=NCH, rows=ROWS, experts=EXPERTS, resident=RES, layers=LAYERS, tokens=tokens, choices=k, pause=ATT, ring_layers=round(ring / nf / words, 3),
+-               part_slots=1 << P.get("PART_LG", 5), spaces=[*live, *back], lead=lead, ahead=AHEAD, words_per_row=4 * (shape.lines[0] * (live[0] + back[0]) + shape.lines[1] * (live[1] + back[1])),
++               part_slots=1 << P.get("PART_LG", 5), spaces=[*live, *back], lead=lead, words_per_row=4 * (shape.lines[0] * (live[0] + back[0]) + shape.lines[1] * (live[1] + back[1])),
+                layer_us=round(layer_ns / 1000, 1), measured_layer_us=round(span / (LAYERS - SKIP) / 1000, 1), speed_up=round(EXPERTS * each_ns * (LAYERS - SKIP) / span, 4), useful_gbs=round(bytes_ / span, 1), link_gbs=round(d["n_hbf"] * 64 / NCH / span, 1),
+                of_the_link=round(layer_ns * (LAYERS - SKIP) / span, 4), through_ring=round(d["n_hw"] / NCH * 256 / bytes_, 3),
+                hbm_gbs=round((d["n_hw"] + d["n_hr"]) * 256 / NCH / span, 1), choices_here=[x[0] for x in lots], lots=[x[1] for x in lots], longest_list=max(x[2] for x in lots), empty=sum(x[3] for x in lots),
+@@ -119,7 +118,7 @@
+                weight_to_sum_ns=[x["t_sum"] - x["t_weight"] for x in at])
+     path = Path(E("RESULTS"), "engine_speed.json")
+     old = json.loads(path.read_text()) if path.exists() else []
+-    old = [x for x in old if any(x.get(n, 0) != res[n] for n in KEYS)]      # runs from the time before cfg_ahead stand for 0
++    old = [x for x in old if any(x[n] != res[n] for n in KEYS)]
+     path.write_text("[" + ",\n ".join(json.dumps(x) for x in old + [res]) + "]\n")
+     dut._log.info(f"SPEED {res}")
+ 
+--- a/tb/two_die/tb_two.sv	2026-12-26 17:24:36.703929525 +0000
++++ b/tb/two_die/tb_two.sv	2026-12-26 17:24:36.743606372 +0000
+@@ -149,7 +149,8 @@
+     logic [31:0] n_hbf;                                 // of the dead flash model in there
+     logic [NCH-1:0][7:0] viol;
+     tb_engine #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG), .MEM_LG(14),
+-                .STORE_LG(STORE_LG)) u_eng (.clk, .rst_n, .cfg_ahead(2'd0), .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
++                .STORE_LG(STORE_LG)) u_eng (.clk, .rst_n, .cfg_ahead(2'd0), .cfg_hold_ch('0), .cfg_hold_at('0), .cfg_hold_len('0), .c_far(), .c_words(), .c_gu(), .c_down(),
++                .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
+                 .start(start && awake), .load(load && awake), .*);
+     // the chain of the link's registers: one word at a time from the control processor, through the strips
+     logic               go_q;

@@ -55,7 +55,12 @@ void console(void) {
     case 'r':
         a = number(&i) & ~3u;
         say_hex("", a);
-        say_hex(": ", R32(a));
+        if (a >> 30 != 1) b = R32(a);
+        else if (node_read(a, &b)) {
+            say(": no answer");
+            break;
+        }
+        say_hex(": ", b);
         break;
     case 'w':
         a = number(&i) & ~3u;

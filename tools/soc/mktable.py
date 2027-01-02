@@ -119,12 +119,15 @@ def decode(z, image):
 
 # ------------------------------------------------------------------------------------------------------------ the maker
 class Maker:
-    def __init__(s, model, die, waves=1, layers=None, reuse=False, k_share=0, program=b"", **run):
-        """program: image of the vector programs (sw/vec, vec.bin) as bytes or as name of the file; without it the lists of the table load none"""
+    def __init__(s, model, die, waves=1, layers=None, reuse=False, k_share=0, program=b"", links=None, **run):
+        """program: image of the vector programs (sw/vec, vec.bin) as bytes or as name of the file; without it the lists of the table load none.
+        links: register LINKS of the engine adapters, a bit per channel; None = all up. 0 if the wires links_up are connected: the adapter takes either
+        k_share: part of the data time that port K of the HBM controllers gets for sure, in 1/256 (6.2)"""
         s.program = bytes(program) if isinstance(program, (bytes, bytearray)) else Path(program).read_bytes()
-        assert len(s.program) <= U.RAM, "the programs are longer than the RAM of a cluster"
+        assert U.FIRST + len(s.program) <= U.RAM, "the programs are longer than the RAM of a cluster"
         s.m, s.z, s.reuse, s.k_share = load_model(model) if isinstance(model, str) else model, U.die(die) if isinstance(die, str) else die, reuse, k_share
         m, z = s.m, s.z
+        s.links = (1 << z.nch) - 1 if links is None else links
         s.run = {**m.get("run", {}), **run}
         s.kinds = schedule(m["model"]["layers"])
         s.kinds = list(dict.fromkeys(s.kinds)) if layers == "kinds" else s.kinds[:layers]      # layers: only the first ones, or one of every kind, for tests
@@ -155,6 +158,7 @@ class Maker:
         s.moe["experts_hbm"] = s.run.get("resident", 0)
         s.moe["experts_flash"] = s.per_stack - s.moe["experts_hbm"]
         s.res_words = s.moe["experts_hbm"] * len(s.kinds) * sum(beats)
+        s.store = up(z.ring_words + s.res_words, 16)                    # first word of the store of the down results in every port
 
     def make(s):
         s.places = None
@@ -168,7 +172,7 @@ class Maker:
         """places of all regions after the first pass: fixed data one behind the other above the border, behind them an arena per wave"""
         z = s.z
         res = ceil(s.res_words, 16)                                     # places of a port
-        s.border = ceil(z.ring_words + s.res_words, 16) + ceil(z.store_words, 16)
+        s.border = s.store // 16 + ceil(z.store_words, 16)
         at, out = s.border * z.ports * BLOCK, {}
         s.res_word = z.ring_words
         seen = sum(up(s.fixed[k]["units"], BLOCK) for k in ("image", "numbers", "requests"))
@@ -334,8 +338,9 @@ class Maker:
         return [round(2.0**36 * s.m["model"].get("theta", 10000.0) ** (-i / n) / (2 * np.pi)) for i in range(n)]
 
     def constants(s, half=0, die=0):
-        """fields of eng_const for one stack (expert_engine, names cfg_*; two parts: [0] gate and up in the low bits, [1] down). Spaces, lead and ahead stand in
-        the model file, [engine]"""
+        """fields of eng_const for one stack (expert_engine, names cfg_*; two parts: [0] gate and up in the low bits, [1] down). Spaces, lead, ahead and the share
+        of a layer that the ring may hold stand in the model file, [engine]"""
+        assert "engine" in s.m, "the model file has no [engine]: spaces live and back, lead, ring (docs/design/tables.md, section 1)"
         z, e, c, r = s.z, s.moe, s.shape_e, s.m["engine"]
         # spaces for the inputs of the two parts beside the FP4 tiles, for the two makers of lots (tb/engine/test_dispatch.py, spaces)
         live, back, lead = r["live"], r["back"], r["lead"]
@@ -345,7 +350,9 @@ class Maker:
         two = lambda v, w: v[0] | v[1] << w
         ones = lambda n, at: ((1 << n) - 1) << at
         words = sum(c["beats"])
-        ring = min(z.ring_words // words, 1 << 12) * words
+        # whole experts. What is in the ring goes to tile B: too full, and tile A waits for tile B at the end of a layer. No value: all that fits
+        fits = min(z.ring_words // words, 1 << 12)
+        ring = min(fits, max(2, round(r.get("ring", fits) * e["experts_flash"]))) * words
         assert ring >= 2 * words, "the ring holds less than two experts"
         x = lambda k: s.exp.get(k, 0) & 63
         return dict(nf=e["experts_flash"], nr=e["experts_hbm"], first=(2 * die + half if z.D * z.H > 1 else 0) * s.per_stack, ktop=e["choices"] - 1,
@@ -356,19 +363,21 @@ class Maker:
                     qa=sum((a * g + n * i) << 10 * n for n in range(q)), sa=sum(n * g << 10 * n for n in range(a)))
 
     def setup_list(s, die=0):
-        """packets before the first step: all counters 0, errors to the controller, k_share of the ports, frequencies of the rotation, constants of the engines
-        (`first` differs from stack to stack), programs of the vector tiles"""
+        """packets before the first step: all counters 0, errors to the controller, k_share of the ports, frequencies of the rotation, settings and constants of
+        the engines (`first` differs from stack to stack), programs of the vector tiles"""
         z, out = s.z, []
         for k in ("tile", "vec", "eng"): out += [reg_write(4 * c, 0, z.mask(k)) for c in range(1, 64)]
-        out += [reg_write(U.R.REGS["ERR_ADD"], ERROR | z.ctl[0] << 8 | z.ctl[1] << 12, z.mask(k)) for k in ("tile", "vec", "eng")]
-        out.append(reg_write(U.R.REGS["NODE"], s.k_share, z.mask("port")))
+        out += [reg_write(U.R.REGS["ERR_ADD"], ERROR | z.ctl[0] << 8 | z.ctl[1] << 12, z.mask(k)) for k in ("tile", "vec", "eng", "port")]
+        out.append(reg_write(U.R.REGS["NODE"] + 0x18, s.k_share, z.mask("port")))      # alone; +0x200 .. +0x214 belong to the HBM controller
         for i, f in enumerate(s.frequencies()): out += [reg_write(U.R.REGS["NODE"] + 8 * i, f & 0xFFFFFFFF, z.mask("vec")),
                 reg_write(U.R.REGS["NODE"] + 8 * i + 4, f >> 32, z.mask("vec"))]
+        # LINKS, LINK_WAIT (in 1,024 cycles, its reset value), STORE: first word of the store of the down results, the same in every port
+        out += [reg_write(U.R.REGS["NODE"] + 4 * i, v, z.mask("eng")) for i, v in enumerate((s.links, 1000, s.store))]
         for h, (x, y) in enumerate(z.engine):
             out.append(Raw(kind="REC", xm=1 << x, ym=1 << y, far=0, addr=2, extra=0, data=U.pack_record("eng_const", dict(op=2, set=0, **s.constants(h, die)))))
         for u in range(z.clusters):                                     # the same image for every cluster, one word of 32 bits for all vector tiles at once
             for i in range(0, len(s.program), 4):
-                out.append(reg_write(U.R.REGS["RAM"] + u * U.RAM + i, int.from_bytes(s.program[i:i + 4], "little"), z.mask("vec")))
+                out.append(reg_write(U.R.REGS["RAM"] + u * U.RAM + U.FIRST + i, int.from_bytes(s.program[i:i + 4], "little"), z.mask("vec")))
         return out
 
     def table(s):
@@ -382,7 +391,7 @@ class Maker:
                 quiet_adds=s.grow.get(("ctl", SUMS), 0), care=None,
                      reqs=reqs, freq=s.frequencies(), shape_e=s.shape_e, consts=s.constants(), per_stack=s.per_stack, border=s.border, top=s.top, segment=seg,
                      numbers=win("numbers"), requests_at=win("requests"), image_at=win("image"),
-                     token_words=(s.waves[-1][1] + 1 << z.lg) // z.D, deps=s.dep, reuse=s.reuse, k_share=s.k_share, grow=s.grow)
+                     token_words=(s.waves[-1][1] + 1 << z.lg) // z.D, deps=s.dep, reuse=s.reuse, k_share=s.k_share, store=s.store, grow=s.grow)
 
     # -------------------------------------------------------------------------------------------------- the vector tiles
     def vec(s, prog, places, par, reads, writes, flags=0, wait2=None, add=None, both=0):

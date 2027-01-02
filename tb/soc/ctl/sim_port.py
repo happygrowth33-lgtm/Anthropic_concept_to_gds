@@ -14,11 +14,17 @@ SOFT_IRQ = 0x02000000 + 0x40000
 
 class SimPort:
     def __init__(self, b):
-        self.b, self.d, self.r, self.hbm = b, b.d, b.r, b.hbm
+        self.b, self.d, self.r = b, b.d, b.r
         self.rl = int(self.d.rl_n.value)                                    # tests follow each other in the same circuit
 
     @property
     def now(self): return self.b.cyc()
+
+    @property
+    def hbm(self):
+        """The memory as a neighbour sees it: a store whose answer has gone back stands in it, also when nobody has asked the ports since; one without an answer does not."""
+        self.b.stored()
+        return self.b.hbm
 
     def later(self, t, f):
         async def go(t=max(1, int(t))):
@@ -146,6 +152,7 @@ class SimRig:
         self.chain = SimLinks(self.P, b)
         self.links = self.chain.stack
         self.dma.missed = lambda c, lane, page: self.links[c >> 4].page_lost(c & 15, lane, page)
+        for l in self.links: l.dma, l.reading, l.changed = self.dma, lambda: self.nodes.reading > 0, self.chain.lines
         self.sent = []
         b.hooks.append(self.packet)
         self.tasks = [cocotb.start_soon(t) for t in (self.dma.commands_in(), self.dma.windows(), self.dma.shares(), self.chain.run())]

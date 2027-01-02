@@ -37,9 +37,9 @@ struct Stand {
         put(h, HDR_XM_LSB, HDR_XM_W, xm); put(h, HDR_YM_LSB, HDR_YM_W, ym); put(h, HDR_FAR_LSB, 1, far); put(h, HDR_ADDR_LSB, HDR_ADDR_W, addr); put(h, HDR_KIND_LSB, HDR_KIND_W, u32(kind));
         put(d, lsb, 32, h[0]); put(d, lsb + 32, HS - 32, h[1]);
     }
-    void push_ack(u32 x, u32 y, bool far, u32 place) {
+    void push_ack(u32 x, u32 y, bool far, u32 place) {                  // place: bit 8 says that it is the host's
         std::array<u32, SWW> d{};
-        head(d.data(), SDATA + SX, KIND_ACK, 1u << x, 1u << y, far, place | u32(z.px) << A_ACK_X_LSB | u32(z.py) << A_ACK_Y_LSB | u32(far && fault != 22) << A_ACK_QUEUE_LSB);
+        head(d.data(), SDATA + SX, KIND_ACK, 1u << x, 1u << y, far, (place & 255) | u32(z.px) << A_ACK_X_LSB | u32(z.py) << A_ACK_Y_LSB | u32(far && fault != 22) << A_ACK_QUEUE_LSB | u32(place >> 8 && fault != 27) << (A_ACK_QUEUE_LSB + 1));
         so.push_back(d);
         if (fault == 1 && r.one_in(500)) so.push_back(d);                                                                       // an ACK twice
     }
@@ -48,7 +48,18 @@ struct Stand {
         memcpy(w.d.data(), d, WB);
         if (fault == 2 && r.one_in(20)) { push_ack(x, y, far, place); w.acked = true; }                                         // the ACK leaves before the word is stored
         if (fault == 3 && r.one_in(2000)) return;                                                                               // a write is lost
+        if (fault == 25 && mask != 15) { Word o = cell(word); for (int q = 0; q < 4; q++) if (mask >> q & 1) memcpy(o.data() + q * QB, d + q * QB, QB); w.d = o; w.mask = 15; }      // a quarter goes into a copy of the word that others may write meanwhile
+        W late{};
+        if (fault == 26 && mask == 15) for (size_t i = 0; i < wq.size(); i++) if (wq[i].word == word && wq[i].mask != 15) {     // the same, but only a whole word gets lost
+            late = wq[i];
+            Word o = cell(word);
+            for (int q = 0; q < 4; q++) if (late.mask >> q & 1) memcpy(o.data() + q * QB, late.d.data() + q * QB, QB);
+            late.d = o; late.mask = 15;
+            wq.erase(wq.begin() + long(i));
+            break;
+        }
         wq.push_back(w);
+        if (late.mask) { late.due = w.due; wq.push_back(late); }
     }
     void rise() {
         c++;
@@ -76,7 +87,7 @@ struct Stand {
                 w.have |= 1 << q;
                 if (single || w.have == 15) {
                     take_write(u32(get(p.so_d, SDATA + SX + HDR_ADDR_LSB, HDR_ADDR_W)), w.d.data(), single && fault != 6 ? 1 << q : 15,         // 6: a single quarter overwrites the word
-                               u32(get(e, X_HWQ_X_LSB, 4)), u32(get(e, X_HWQ_Y_LSB, 5)), get(e, X_HWQ_FAR_LSB, 1), pl);
+                               u32(get(e, X_HWQ_X_LSB, 4)), u32(get(e, X_HWQ_Y_LSB, 5)), get(e, X_HWQ_FAR_LSB, 1), pl | u32(k == 6) << 8);
                     w.have = 0;
                 }
             }
@@ -143,7 +154,7 @@ struct Stand {
         for (int i = 0; i < n; i++) {
             u32 addr = g.addr(i);
             if (fault == 13 && f.kind == R_OPR && (f.place >> A_OPR_LAY_LSB & 3) == 1) addr = f.place + (u32(4 * i) << A_OPR_ROW_LSB);      // rows of layout 1 count by 4
-            if (fault == 14 && f.kind == R_VEC) addr = (f.place & ~255u) | ((f.place + u32(i)) & 255);                          // the word counts in 8 bits only
+            if (fault == 14 && f.kind == R_VEC) addr = (f.place & ~511u) | ((f.place + u32(i)) & 511);                          // the word counts in 9 bits only
             u32 xm = f.xm, ym = f.ym;
             if (fault == 15 && (ym & (ym - 1)) && r.one_in(50)) ym &= ym - 1;                                                   // one row of a group is missing
             if (f.kind == R_HRD) {
@@ -166,6 +177,7 @@ struct Stand {
                 if (fault == 19 && num % 512 > 504 && first == 2 && code - base == 15) o[k] ^= 1;                               // the end of the block is wrong
             }
             head(d.data(), MD, f.kind == R_BLK ? KIND_BLK : f.kind == R_OPR ? KIND_OPR : KIND_VEC, xm, ym, false, addr);
+            put(d.data(), MD + HDR_PLACE_LSB, HDR_PLACE_W, u32(fault == 24 ? f.conv && i < 2 ? 1 : i == 0 : i == 0) << 9 | u32(z.py) << 4 | u32(z.px));     // 24: both words of the first code word say `first`
             mo.push_back(d);
             if (fault == 20 && r.one_in(3000)) mo.push_back(d);                                                                 // a word twice
             if (fault == 21 && r.one_in(3000)) mo.pop_back();                                                                   // a word is lost
@@ -193,4 +205,4 @@ struct Stand {
     void end(World &) {}
     void report(Json &j) { j.n("blocks_read", reads).n("fault", fault); }
 };
-static constexpr int STAND_FAULTS = 23;
+static constexpr int STAND_FAULTS = 27;

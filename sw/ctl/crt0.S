@@ -63,8 +63,37 @@ nmi_entry:
     csrr a1, 0x741              // mnepc
     li a2, 0
     j 3f
-trap_entry:                     // nothing returns from here: the reason is kept in the box and the program begins again with its main loop
-    csrr a0, mcause
+    // node_load: a0 address -> a0 the word, a1 how often no answer came: 0, 1, or 2 = there is no word. The only load whose fault does not stop the program.
+    .globl node_load
+node_load:
+    li a1, 0
+    .option push
+    .option norvc
+node_try:
+    lw a0, 0(a0)                // with a fault a0 keeps the address
+    .option pop
+    ret
+node_none:
+    li a0, 0
+    ret
+trap_entry:                     // nothing returns from here, but a load of a register of a node: the reason is kept in the box and the program begins again with its main loop
+    csrr t0, mepc
+    la t1, node_try
+    bne t0, t1, 1f
+    csrr t0, mcause
+    li t1, 5
+    bne t0, t1, 1f
+    li t0, 0x200000E4           // PKT_ERR: this one is not for its interrupt
+    li t1, 1 << 5
+    sw t1, 0(t0)
+    lw t1, 0(t0)                // the line has fallen before the way back
+    addi a1, a1, 1
+    li t0, 2
+    bltu a1, t0, 2f             // once more
+    la t0, node_none
+    csrw mepc, t0
+2:  mret
+1:  csrr a0, mcause
     csrr a1, mepc
     csrr a2, mtval
 3:  la sp, stack_top

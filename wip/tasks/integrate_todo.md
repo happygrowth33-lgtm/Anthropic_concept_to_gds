@@ -57,3 +57,25 @@
 42. A page to the flash under way when only the link is reset can be written with wrong words and a good answer (14 or fewer of its 64 beats left): strip, link end and DMA always get their reset together, never the link alone (dma.md).
 43. Flash end bench: `tb/npu/run.py` and `tb/npu/tb_flash_end.sv` changed on main (83b8a35) and by the DMA (one line each: `npu_wr_back` in the list, `.cu_k('0), .cu_d('0)`): join by hand.
 44. Decisions D1 to D10 of `mail/round2.md` into soc.md 5.3, 5.5, 6.4, 8 (CHO, ACK, record given back at its end, end of a copy, `eng_copy`, `lasts`).
+
+## Added 26 December, 16:54 UTC (second looks, decisions D1 to D25)
+45. Decisions D1 to D25 of `mail/round2.md` into `docs/design/soc.md` (packets 5, memory 6, records 8, bridge 12, tiles 16, port lists 17); host link has its own node (0,7).
+46. `work_mesh/sceptic/patch/mesh_fair.patch` (fair choice, second plane of `mesh_router.sv`) after its clean run and synthesis; `join_104.patch` (bench: events only from vector tiles and engine adapters).
+47. `pkt_if.sv`: tags of answers that never came are not used again (from `pkt_if_late_answer.patch`, version of the controller's designer); ctl.md lines 112 and 113.
+48. Timing of the links on finished wires (mail/mesh.md 16:42): strict case 59 ps set-up, -32 ps hold at SS; estimates on the global router's wires were wrong by up to 200 ps: replace them in mesh.md.
+49. Base-die processor: `after_die_patch.patch`, `cdc_mcu_default.patch`, `link_bench_slow.patch`, `mid_bench_phase.patch`, `page_hbf_ctl.patch` on top of the three patches of the designer; layouts of `hbf_base_die_ch`, `hbf_die_band0/1` and `hbf_die_aon` out of date from then on.
+50. `rules/check.py` line 45: `path_of("rtl")` does not take `--tree DIR` (ValueError).
+51. `chan_dma_wr.sv`: input `lost`, code 14 (D and C agree in mail/dma.md 16:50, 16:54); the lost-link repair on the read side covers reads only; tie `lost` to 0 until it goes in.
+52. List copies flash -> HBM reach 149 GB/s for 64 experts (table of 8 orders; 16 would repair it): open.
+53. Two dies: `bench_page_numbers.patch` with `phy_model_damage.patch`, new rows from two:sceptic; `lost_link_retry_cnt.patch`.
+54. Late bound: `dma_dut_gn.patch`; base of the induction in `formal/proofs.py` ("bmc", 2*n + 14); `formal/formal.json` text of the proof "late"; sentence about the fourth layer in `docs/design/late.md`.
+55. `[engine]` of the step tables: M4 (3,4),(1,2),2; V4.1-Flash (2,3),(2,3),2; `ring` 0.5; `tools/soc/mktable.py` l. 295 (one set for every model).
+56. With the 114 planes that fit, the reserve of the flash over the link is 6 % at a page time of 2.0 us and gone at 2.2 us (51.8 of 53.6 pages/us): keep it with every speed that says "2 us".
+57. Decision D26: group number of operand reads {1, piece + 1, tag[1:0], set, line} into soc.md 6.4; every tile record goes to all tiles of the die, every record is needed for the end counter (two new rules of the table checker).
+58. `work_hbf/sceptic/patches/band_bench_mcu.patch`: `tb/hbf_die_parts/run.sh band` left the 36 new pins of the band open without a word (false green); together with the die patch.
+59. Speeds of V4.1-Flash "as the circuits stand": 72.6 with the 4-bit activations that today's tiles take (61.5 counts on 8 bits, step 13, not built); mail/sim.md 17:03.
+60. soc.md 9: D28, two maxima of 4 keys per group of 8 rows for units of 4 keys (M4); soc.md 14: D24 final (M4 (3,4),(1,2),2, ring 0.48; V4.1-Flash (2,3),(2,3),2, ring 0.33).
+61. Base-die processor (hbf:sceptic, `work_hbf/sceptic/REPORT_HANDED.md`): on top of the designer's three patches `after_die_patch.patch` (MCU = 0 as default), `held_two_dies.patch`, `cdc_mcu_default.patch`, `band_bench_mcu.patch`, `link_bench_slow.patch`, `mid_bench_phase.patch` (not run), `page_hbf_ctl.patch`, `rules_tree.patch`; then builds of tb/hbf_die, tb/two_die, tb/perf and synth.py; twin NCH=2 (its point 5.1).
+62. Weak points of the design (hbf:sceptic F7, F8, F9, F11): mask register for stuck sensors before sensors are connected; input `forget` untested; watchdog limit without a key.
+63. perf bench: `limits.patch`, `hbm_checks.patch`, all sums compared as the standard (mail/perf.md 17:10).
+64. D27: `link_reset_min.patch` with the lost-link repair.

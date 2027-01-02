@@ -108,7 +108,11 @@ def main():
     env = {"WORK": str(build), "PARAMS": ",".join(f"{k}={v}" for k, v in params.items()), "KIND": kind}
     if tile:
         env["FW"] = os.environ.get("FW") or str(build / "fw")
-        if not os.environ.get("FW"): subprocess.run([sys.executable, str(ROOT / "sw/ctl/build.py"), "--out", env["FW"]], check=True)
+        make = [sys.executable, os.environ.get("SW", str(ROOT / "sw/ctl")) + "/build.py"]                       # SW: folder of a program with a fault (mutate.py)
+        if not os.environ.get("FW"): subprocess.run([*make, "--out", env["FW"]], check=True)
+        if kind == "care":
+            env["FW16"] = str(build / "fw16")
+            subprocess.run([*make, "--out", env["FW16"], "-D", "BLOCK_PAGES=16"], check=True, stdout=subprocess.DEVNULL)
         (build / "rom.hex").write_text("0\n" * 1024)
     sys.path[1:1] = [str(HERE)]
     passed, failed = 0, []

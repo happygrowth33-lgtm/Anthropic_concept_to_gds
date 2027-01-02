@@ -1,0 +1,11 @@
+--- a/third_party/ibex/rtl/ibex_id_stage.sv
++++ b/third_party/ibex/rtl/ibex_id_stage.sv
+@@ -789,7 +789,7 @@
+         branch_set_raw_q <= 1'b0;
+     // bug here (see the 07082022 report). should qualify this with instr_executing
+     // (same as id_fsm_q). let's wait for now and fix later QQQ
+-      end else begin
++      end else if (instr_executing) begin
+         branch_set_raw_q <= branch_set_raw_d;
+       end
+     end

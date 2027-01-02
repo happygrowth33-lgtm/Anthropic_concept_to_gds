@@ -81,6 +81,7 @@ enum { DMA_ID = 0, DMA_SIZE = 4, DMA_IRQ = 8, DMA_STATE = 0xC, DMA_SHARE = 0x10,
 #define DMA_WRITE (1u << 24)                    // in DMA_PAGE: HBM -> flash
 #define DMA_LIST (1u << 25)
 #define DMA_IN_WINDOW (1u << 26)
+#define DMA_CUT 14u                             // code of an error: the link went away before the page had its answer; the page and its block are not bad
 // register chain of the flash link of channel c (0 to 31), offset o
 #define LINK(c, o) R32(BUS + 0x100000u + ((u32)(c) << 16) + (o))
 

@@ -1,6 +1,7 @@
 """Flash care, copies, lost pages and the start of the base dies on the whole tile: the program sw/ctl, the real registers of the copy commands (dma_regs behind reg_cdc) with their windows, the real chain to the links; DMA,
 flash and base die are models (sim_port.py, nodes.py). The same rules as in fw_care.py, which runs many more cases on the virtual controller. Started by run.py care.
-The times of a program and an erase are shortened: the test writes the two registers itself, through the probe; the program leaves them alone."""
+The times of a program and an erase are shortened: the test writes the two registers itself, through the probe; the program leaves them alone. `rewrite` takes the program for blocks of 16 pages (sw/ctl/build.py):
+two superblocks of 1,024 pages need more than ten million cycles."""
 import os
 
 import cocotb
@@ -42,14 +43,14 @@ async def play_until(g, done, limit=1500000):
 
 @cocotb.test()
 async def rewrite(dut):
-    """Two wishes, one of each stack, one from the counters of a link and one from the engine; a program fails, a page cannot be read: both blocks are written again in all other planes with the same contents, only in windows; exactly the
+    """Two wishes, one of each stack, one from the counters of a link and one from the engine; a program fails, a page cannot be read: both blocks (of 16 pages) are written again in all other planes with the same contents, only in windows; exactly the
     records of the table go out beside it. Times of a copy command."""
-    g = await make(dut)
+    g = await make(dut, short=True)
     r = g.r
     jobs = [(r.randrange(16), r.randrange(64)), (16 + r.randrange(16), r.randrange(64))]
     (c0, b0), (c1, b1) = jobs
-    g.dma.flash[c0].fail_at[r.randrange(128), b0, r.choice([0, 5, 1023])] = 1
-    lost, page = r.randrange(128), int(os.environ.get("PAGE", r.choice([5, 300, 700])))
+    g.dma.flash[c0].fail_at[r.randrange(128), b0, r.choice([0, 5, 15])] = 1
+    lost, page = r.randrange(128), int(os.environ.get("PAGE", r.choice([0, 5, 14])))
     g.dma.flash[c1].lost.add((lost, b1, page))
     g.links[0].wants(c0, r.randrange(4), b0 << 15 | r.randrange(1 << 15))
     g.senders.send(0, 8, 5, [b1 << 15 | r.randrange(1 << 15) | (c1 & 15) << 24, 0], delay=5000)
@@ -150,3 +151,57 @@ async def flash_up(dut):
     assert int(dut.st_chipid.value) == 1 << 3 | 0, f"chip numbers {int(dut.st_chipid.value):x}"
     note(dut, f"start of the base dies: {g.P.now - t0} cycles with models that need 30,000; pins {[(t - t0, v) for t, v in seen]}")
     g.good()
+
+
+@cocotb.test()
+async def link_lost(dut):
+    """The link of a channel goes away while its block (of 16 pages) is written again: nothing counts as bad, the program brings the link back over the register chain before the next step and begins the block again at page 0; a
+    second time under a refused reset. Then a list of copies: the link goes away in the third copy of a superblock, a page of the second one cannot be programmed: the channel begins again at the copy with page 0."""
+    g = await make(dut, short=True)
+    r = g.r
+    c, b = r.randrange(32), r.randrange(64)
+    l, left = g.links[c >> 4], [2]
+    l.refuse[c & 15] = 1
+
+    def fall():
+        if left[0] and any(k[0] and m.get("fly") for k, m in g.dma.work[c].items()) and not g.nodes.reading and c not in g.dma.dead and r.random() < 0.3:
+            left[0] -= 1
+            l.lose(c & 15)
+        if left[0]: g.P.later(r.randrange(50, 800), fall)
+    fall()
+    l.wants(c & 15, r.randrange(4), b << 15 | r.randrange(1 << 15))
+    t0 = g.P.now
+    ok = await play_until(g, lambda: g.box("blocks") >= 1 or g.dma.bad_items)
+    assert ok and left[0] == 0 and g.box("result") == 0 and not g.dma.bad_items, (left, g.box("result"), g.faults())
+    assert min(g.dma.flash[c].redone[p, b] for p in range(128)) == 1 and g.box("redone") == 0 and g.box("lost") == 0 and g.box("repeated") == 0, (g.box("redone"), g.box("lost"), g.faults())
+    back = [(x[1], x[2]) for x in g.faults()]
+    assert g.box("links") == 2 and g.box("link_tries") == 3 and back == [(rig.link_fault(c), 2), (rig.link_fault(c), 1)], (g.box("links"), g.box("link_tries"), g.faults())
+    note(dut, f"link lost twice under one block: written again after {g.box('step')} steps, {g.P.now - t0} cycles, 3 tries for 2 links")
+    # copies
+    b2, word, sizes, at, items = (b + 1) % 64, 0x4000, [200, 330, 90, 148], 0, []
+    for n in sizes:
+        items.append((c, 1, b2 << 17 | at, word + 16 * at, n))
+        at += n
+    for k in range(at): g.dma.mem[c][word + 16 * k] = g.dma.flash[c].content(k & 127, b2, k >> 7)
+    other = (c + 16) % 32
+    items.insert(2, (other, 0, r.randrange(1 << 20), 0x100, 150))
+    p = 200 + r.randrange(330)
+    g.dma.flash[c].fail_at[p & 127, b2, p >> 7] = 1
+    left[0] = 1
+
+    def fall2():
+        if left[0] and any(k[0] and m.get("fly") and (m["page"] << 2 | m["lane"]) & 0x1FFFF == 530 for k, m in g.dma.work[c].items()) and c not in g.dma.dead:
+            left[0] = 0
+            l.lose(c & 15)
+        if left[0]: g.P.later(5, fall2)
+    fall2()
+    img = b"".join(b"".join(v.to_bytes(4, "little") for v in (ch | wr << 24, f >> 2 | (f & 3) << 22, w, n)) for ch, wr, f, w, n in items)
+    g.b.hbm.write(0, 0, LIST // 64, img + bytes(-len(img) % 64))
+    n0, t0, k0 = g.box("done"), g.P.now, g.dma.commands
+    await g.command(rig.LOAD, WINDOW | LIST, 0, len(items))
+    await g.until(lambda: g.box("done") == n0 + 1, 3000000, "load", 100)
+    assert g.box("result") == 0 and left[0] == 0 and g.box("links") == 3, (g.box("result"), left, g.box("links"), g.faults())
+    short = [k for k in range(128) if g.dma.flash[c].next.get((k, b2)) != (at + 127 - k) >> 7]
+    assert not short, f"planes {short[:9]} do not hold all pages"
+    note(dut, f"copies: {len(items)} in the list, {g.dma.commands - k0} given, {g.P.now - t0} cycles; a page that failed in the second, a link lost in the third copy of a superblock")
+    g.good(None)

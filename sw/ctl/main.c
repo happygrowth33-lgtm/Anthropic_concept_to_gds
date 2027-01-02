@@ -14,6 +14,18 @@ void fail(u32 what, u32 where, u32 value) {
     irq_back(was);
 }
 
+// The answer of a node may stay away for good, because it is dead, or come too late, because the network is full: so the question is asked twice. After that the fault names
+// node and register (`where`) and the step; who has asked ends what it does with this result.
+extern u64 node_load(u32 address);              // crt0.S
+u32 node_read(u32 address, u32 *value) {
+    u64 r = node_load(address);
+    *value = (u32)r;
+    if (r >> 32) box.asked_again++;
+    if (r >> 32 < 2) return E_NONE;
+    fail(E_PKT, address, 1u << 5);              // as PKT_ERR says it
+    return E_PKT;
+}
+
 static volatile u32 busy;                       // a command is running
 
 // Exceptions, interrupts without a handler and the watchdog end here. The box keeps the reason; start code calls main(1) next.
@@ -52,7 +64,11 @@ static void command(void) {
     case CMD_LOAD: box.state = B_LOADS; r = load(a[0], a[2]); break;
     case CMD_FLASH_UP: r = flash_up(a[0]); break;
     case CMD_WANT: care_want(a[0], a[1], 1); r = E_NONE; break;
-    case CMD_RAW: if (!(r = flash_ready(~0u))) r = play_raw(a[0], a[2]); break;     // the list may hold layers
+    case CMD_RAW:                               // the list may hold orders for pages
+        if ((r = flash_ready(~0u))) break;
+        box.orders = OPEN;
+        r = play_raw(a[0], a[2]);
+        break;
     case CMD_RESET: SYS_RESTART = 1; for (;;) { }
     default: break;
     }
@@ -66,10 +82,12 @@ __attribute__((noreturn)) void main(u32 again) {
     u32 why = box.n_faults ? box.fault[(box.n_faults - 1) & 15].what : E_TRAP;
     if (!again) {
         u32 job = box.autorun == BOX_AUTO ? box.cmd : CMD_NONE, a[4];
+        u32 open = SYS_RESTART >> 8 & 3 && box.magic == BOX_MAGIC ? box.orders : 0;     // the processor has started again, but not the readers of the flash
         for (int i = 0; i < 4; i++) a[i] = box.arg[i];
         for (volatile u32 *p = (volatile u32 *)&box; p < (volatile u32 *)(&box + 1); p++) *p = 0;
         for (int i = 0; i < 4; i++) box.arg[i] = a[i];
         box.cmd = job;
+        box.orders = open;
         box.version = VERSION;
         box.magic = BOX_MAGIC;
         box.state = B_IDLE;

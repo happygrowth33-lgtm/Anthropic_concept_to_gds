@@ -1,8 +1,8 @@
 // mem_end: the end of a memory port at the HBM. It stands between hbm_ctrl and its two clients: the memory node (writes, reads of blocks) and the ring
 // link of a flash channel (writes and reads of words, port R).
 //
-// Writes: the ring goes first, a word of the node takes the cycles that the ring leaves free. After AGE cycles of waiting it gets one cycle for sure; in
-// this cycle the ring may give neither a write nor a read, so none of its reads ever passes a write of its own that waits.
+// Writes: the ring goes first, a word of the node takes the cycles that the ring leaves free. After `age_max` cycles of waiting it gets one cycle for
+// sure; in this cycle the ring may give neither a write nor a read, so none of its reads ever passes a write of its own that waits.
 // up_ok goes back when hbm_ctrl has taken a word: from this cycle on every read that hbm_ctrl takes, from whomever, returns it (its ports promise this
 // for the writes taken before or together with a read). The ACK in the network waits for up_ok; that is the whole order rule (soc.md, R23).
 // Reads: hbm_ctrl reads whole blocks today (WHOLE = 1), the words that were not asked for end here. With a controller that takes the mask (WHOLE = 0)
@@ -13,6 +13,7 @@ module mem_end import mem_pkg::*, hbm_pkg::*; #(
     parameter int MD    = 2048,
     parameter int AGE   = 32,
     parameter bit WHOLE = 1'b1,
+    parameter bit NEAR  = 1'b0,                 // 1: the near link writes the word store, and up_valid says that one more word is complete in there
     localparam int BA_N = A_W - BLK_LG,         // number of a block
     localparam int QW   = MD / 4
 ) (
@@ -73,22 +74,21 @@ module mem_end import mem_pkg::*, hbm_pkg::*; #(
     logic [UP_AW-1:0]       n_a;                // {what, word of the port}
     logic [MD-1:0]          n_d;
     assign up_ready = !ws_full;
-    assign ws_we    = {4{up_valid && up_ready}} & (4'd1 << beat);
+    assign ws_we    = NEAR ? 4'd0 : {4{up_valid && up_ready}} & (4'd1 << beat);
     assign ws_wdata = {up_d[UP_W-1 -: 7], up_d[QW-1:0]};
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n)                    beat <= '0;
-        else if (up_valid && up_ready) beat <= beat + 1'b1;
-    mem_fifo_ptr #(.LG(WO_LG)) u_ws (.clk, .rst_n, .put(up_valid && up_ready && beat == 2'd3), .waddr(ws_waddr), .full(ws_full),
-        .re(ws_re), .raddr(ws_raddr), .valid(n_any), .get(n_get));
+        if (!rst_n)                             beat <= '0;
+        else if (up_valid && up_ready && !NEAR) beat <= beat + 1'b1;
+    wire                    ws_put  = up_valid && up_ready && (NEAR || beat == 2'd3);
+    mem_fifo_ptr #(.LG(WO_LG)) u_ws (.clk, .rst_n, .put(ws_put), .waddr(ws_waddr), .full(ws_full), .re(ws_re), .raddr(ws_raddr), .valid(n_any), .get(n_get));
     always_comb for (int b = 0; b < 4; b++) {n_a[7*b +: 7], n_d[b*QW +: QW]} = ws_rdata[b];
     wire  [2:0]             n_what = n_a[UP_AW-1 -: 3];
     wire                    n_v    = n_any && n_what == UP_WRITE;       // anything else goes no further than here
     wire                    n_cfg  = n_any && n_what != UP_WRITE;
 
     // ------------------------------------------------------------ who writes
-    localparam int AW = $clog2(AGE + 1);
     logic                   mine;               // this cycle belongs to the node
-    logic [AW-1:0]          age;
+    logic [5:0]             age, age_max;
     wire                    n_sel  = n_v && (mine || !hw_valid);
     wire                    n_took = n_sel && m_hw_ready;
     assign m_hw_valid = n_v || (hw_valid && !mine);
@@ -106,12 +106,13 @@ module mem_end import mem_pkg::*, hbm_pkg::*; #(
         end else begin
             up_ok <= n_get;
             if (!n_v || n_took)     {mine, age} <= '0;
-            else if (age == AW'(AGE)) mine <= 1'b1;
+            else if (age == age_max) mine <= 1'b1;
             else                    age  <= age + 1'b1;
         end
 
     // ------------------------------------------------------------ settings
     localparam int CW = $bits(hbm_cfg_t);
+    if (CW > 186) begin : g_cw $error("mem_end: the settings of hbm_ctrl reach into the six bits of age_max"); end
     logic                   cfg_own;
     logic [CW-1:0]          cfg_q;
     logic [255:0]           cfg_w;              // 64 bits in every quarter, whatever its width
@@ -121,6 +122,9 @@ module mem_end import mem_pkg::*, hbm_pkg::*; #(
         else if (n_cfg && n_what == UP_CFG)   cfg_own <= 1'b1;
     always_ff @(posedge clk) if (n_cfg && n_what == UP_CFG) cfg_q <= cfg_w[CW-1:0];
     assign cfg = cfg_own ? hbm_cfg_t'(cfg_q) : cfg_def;
+    always_ff @(posedge clk or negedge rst_n)                               // the highest six bits: cycles of waiting beside the ring, 0: AGE
+        if (!rst_n)                         age_max <= 6'(AGE);
+        else if (n_cfg && n_what == UP_CFG) age_max <= cfg_w[191:186] == '0 ? 6'(AGE) : cfg_w[191:186];
 
     // ------------------------------------------------------------ blocks for the node
     wire                    kq_full;
@@ -156,9 +160,9 @@ module mem_end import mem_pkg::*, hbm_pkg::*; #(
 
 `ifndef SYNTHESIS
     /* verilator lint_off SYNCASYNCNET */
-    a_room:  assert property (@(posedge clk) disable iff (!rst_n) (up_valid |-> up_ready) and (kq_valid |-> kq_ready)) else $error("mem_end: the node sent more than there is room for");
-    a_pass:  assert property (@(posedge clk) disable iff (!rst_n) hw_valid && !hw_ready |-> !hr_ready) else $error("mem_end: a read of the ring passes its write");
-    a_kpass: assert property (@(posedge clk) disable iff (!rst_n) m_kr_valid && m_kr_ready |-> m_hw_ready) else $error("mem_end: a block is asked for before a write that was offered");
+    a_room:  assert property (@(posedge clk) disable iff (!rst_n) (up_valid |-> up_ready) and (kq_valid |-> kq_ready)) else $error("mem_end: no room");
+    a_pass:  assert property (@(posedge clk) disable iff (!rst_n) hw_valid && !hw_ready |-> !hr_ready) else $error("mem_end: a ring read passes its write");
+    a_kpass: assert property (@(posedge clk) disable iff (!rst_n) m_kr_valid && m_kr_ready |-> m_hw_ready) else $error("mem_end: a read passes a write");
     a_mask:  assert property (@(posedge clk) disable iff (!rst_n) kq_valid |-> kq_mask != '0) else $error("mem_end: a request for nothing");
     /* verilator lint_on SYNCASYNCNET */
 `endif

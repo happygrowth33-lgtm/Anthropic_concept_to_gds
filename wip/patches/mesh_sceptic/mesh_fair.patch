@@ -1,0 +1,110 @@
+--- a/rtl/soc/mesh_node.sv
++++ b/rtl/soc/mesh_node.sv
+@@ -13,6 +13,9 @@
+     parameter int TURN_N = TURN_N_DEF,
+     parameter int TURN_S = TURN_S_DEF,
+     parameter int SLICE  = 128,
++    parameter int NX     = 8,                   // columns of the mesh, its first row, its rows: for the shares of the second plane
++    parameter int Y0     = 0,
++    parameter int NY     = 13,
+     localparam int MW    = HDR_MEM + MD,
+     localparam int SW    = HDR_SEC + SD
+ ) (
+@@ -61,11 +64,11 @@
+     assign y_o = y_i + 1'b1;
+     assign die_o = die_i;
+ 
+-    mesh_plane #(.PLANE(PLANE_MEM), .W(MW), .DEPTH(DEPTH), .OQ(OQ), .RING(RING), .Y_MID(Y_MID), .TURN_N(TURN_N), .TURN_S(TURN_S), .SLICE(SLICE)) u_mem (
++    mesh_plane #(.PLANE(PLANE_MEM), .W(MW), .DEPTH(DEPTH), .OQ(OQ), .RING(RING), .Y_MID(Y_MID), .TURN_N(TURN_N), .TURN_S(TURN_S), .SLICE(SLICE), .NX(NX), .Y0(Y0), .NY(NY)) u_mem (
+         .clk, .rst_n(rst_no), .x(x_i), .y(y_i), .mi_valid, .mi_ready, .mi_d, .mo_valid, .mo_d,
+         .lo_clk(m_lo_clk), .lo_v(m_lo_v), .lo_cr(m_lo_cr), .lo_d(m_lo_d), .li_clk(m_li_clk), .li_v(m_li_v), .li_cr(m_li_cr), .li_d(m_li_d),
+         .start(start[3:0]), .stat(stat[3:0]), .cnt_sent(cnt_sent[0]), .cnt_blocked(cnt_blocked[0]));
+-    mesh_plane #(.PLANE(PLANE_SEC), .W(SW), .DEPTH(DEPTH), .OQ(OQ), .RING(RING), .Y_MID(Y_MID), .TURN_N(TURN_N), .TURN_S(TURN_S), .SLICE(SLICE)) u_sec (
++    mesh_plane #(.PLANE(PLANE_SEC), .W(SW), .DEPTH(DEPTH), .OQ(OQ), .RING(RING), .Y_MID(Y_MID), .TURN_N(TURN_N), .TURN_S(TURN_S), .SLICE(SLICE), .NX(NX), .Y0(Y0), .NY(NY)) u_sec (
+         .clk, .rst_n(rst_no), .x(x_i), .y(y_i), .mi_valid(si_valid), .mi_ready(si_ready), .mi_d(si_d), .mo_valid(so_valid), .mo_d(so_d),
+         .lo_clk(s_lo_clk), .lo_v(s_lo_v), .lo_cr(s_lo_cr), .lo_d(s_lo_d), .li_clk(s_li_clk), .li_v(s_li_v), .li_cr(s_li_cr), .li_d(s_li_d),
+         .start(start[7:4]), .stat(stat[7:4]), .cnt_sent(cnt_sent[1]), .cnt_blocked(cnt_blocked[1]));
+@@ -81,7 +84,10 @@
+     parameter int Y_MID  = Y_MID_DEF,
+     parameter int TURN_N = TURN_N_DEF,
+     parameter int TURN_S = TURN_S_DEF,
+-    parameter int SLICE  = 128
++    parameter int SLICE  = 128,
++    parameter int NX     = 8,
++    parameter int Y0     = 0,
++    parameter int NY     = 13
+ ) (
+     input  wire                     clk,
+     input  wire                     rst_n,
+@@ -105,7 +111,7 @@
+     wire [N_PORT-1:0]         i_new, i_pop, o_valid, o_ready;
+     wire [N_PORT-1:0][HW-1:0] i_h;
+     wire [N_PORT-1:0][W-1:0]  i_d, o_d;
+-    mesh_router #(.PLANE(PLANE), .W(W), .DEPTH(DEPTH), .Y_MID(Y_MID), .TURN_N(TURN_N), .TURN_S(TURN_S), .SLICE(SLICE)) u_router (
++    mesh_router #(.PLANE(PLANE), .W(W), .DEPTH(DEPTH), .Y_MID(Y_MID), .TURN_N(TURN_N), .TURN_S(TURN_S), .SLICE(SLICE), .NX(NX), .Y0(Y0), .NY(NY)) u_router (
+         .clk, .rst_n, .x, .y, .i_new, .i_h, .i_pop, .i_d, .o_valid, .o_ready, .o_d, .cnt_sent, .cnt_blocked);
+     own_port #(.W(W), .HW(HW), .SLICE(SLICE)) u_own (
+         .clk, .rst_n, .mi_valid, .mi_ready, .mi_d, .mo_valid, .mo_d,
+--- a/rtl/soc/mesh_router.sv
++++ b/rtl/soc/mesh_router.sv
+@@ -18,6 +18,9 @@
+     parameter int TURN_N = TURN_N_DEF,          // row in which writes to rows above Y_MID change the column, and words for the other die go to the bridge
+     parameter int TURN_S = TURN_S_DEF,          // the same for Y_MID and below
+     parameter int SLICE  = 128,
++    parameter int NX     = 8,                   // columns of the mesh, its first row, its rows: for the shares of the second plane
++    parameter int Y0     = 0,
++    parameter int NY     = 13,
+     localparam int HW    = hdr_w(PLANE)
+ ) (
+     input  wire                              clk,
+@@ -154,11 +157,48 @@
+             end
+     end
+ 
++    // ---- second plane: an input may send as many words through an output as tiles stand behind it before a new round begins. In turn alone, a word that
++    // comes along a row gets a quarter of a quarter of .. of the way: under overload it waited for more than 20,000 cycles, and one tile sent 67 times
++    // as much as another one. The order of the words of one input stays. An input that asks is
++    // served after at most 106 words of the others: what they have left of this round, and three more of the next one.
++    localparam bit FAIR = PLANE == PLANE_SEC;
++    logic [N_PORT-1:0][6:0] weight;                         // static like x and y
++    always_ff @(posedge clk) begin
++        weight[P_OWN]   <= 7'd1;
++        weight[P_NORTH] <= int'(y) <= Y0 ? 7'd1 : 7'(int'(y) - Y0);
++        weight[P_SOUTH] <= int'(y) >= Y0 + NY - 1 ? 7'd1 : 7'(Y0 + NY - 1 - int'(y));
++        weight[P_WEST]  <= x <= 4'd1 ? 7'd1 : 7'(NY * (int'(x) - 1));
++        weight[P_EAST]  <= int'(x) >= NX ? 7'd1 : 7'(NY * (NX - int'(x)));
++    end
++
+     // ---- choice of every output: the first one that asks behind the one served last
+     for (genvar o = 0; o < N_PORT; o++) begin : g_out
+         logic [N_PORT-1:0] behind, hi;
+-        assign hi         = req[o] & behind;
+-        assign pick[o]    = hi != '0 ? hi & (~hi + 1'b1) : req[o] & (~req[o] + 1'b1);
++        assign hi = req[o] & behind;
++        if (FAIR) begin : g_f
++            logic [N_PORT-1:0]      may, one;               // beside every counter: it is not zero; it is one. So nothing has to be counted behind the choice
++            logic [N_PORT-1:0][6:0] cnt;                    // words that the input may still send in this round
++            logic [N_PORT-1:0]      a, ah;
++            logic                   fresh;                  // nobody who asks has any left: a new round
++            assign a       = req[o] & may;
++            assign ah      = a & behind;
++            assign fresh   = a == '0;
++            // four candidates side by side; only the last gate looks at which one counts
++            assign pick[o] = ah != '0 ? ah & (~ah + 1'b1) : a != '0 ? a & (~a + 1'b1) : hi != '0 ? hi & (~hi + 1'b1) : req[o] & (~req[o] + 1'b1);
++            for (genvar i = 0; i < N_PORT; i++) begin : g_n
++                always_ff @(posedge clk or negedge rst_n)
++                    if (!rst_n) {may[i], one[i], cnt[i]} <= '0;
++                    else if (o_valid[o] & o_ready[o])
++                        case ({fresh, pick[o][i]})
++                            2'b01:   {may[i], one[i], cnt[i]} <= {!one[i], cnt[i] == 7'd2, cnt[i] - 7'd1};
++                            2'b10:   {may[i], one[i], cnt[i]} <= {1'b1, weight[i] == 7'd1, weight[i]};
++                            2'b11:   {may[i], one[i], cnt[i]} <= {weight[i] != 7'd1, weight[i] == 7'd2, weight[i] - 7'd1};
++                            default: ;
++                        endcase
++            end
++        end else begin : g_n
++            assign pick[o] = hi != '0 ? hi & (~hi + 1'b1) : req[o] & (~req[o] + 1'b1);
++        end
+         assign o_valid[o] = |req[o];
+         assign go[o]      = pick[o] & {N_PORT{o_ready[o]}};
+         always_ff @(posedge clk or negedge rst_n)

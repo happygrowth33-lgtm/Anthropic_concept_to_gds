@@ -269,7 +269,7 @@ PROG = dict(
 # of a dense network
 PROG.update({n: () for n in ("start", "streams", "mixed", "norm", "rotate", "route", "gated")})
 ENTRY_POINT = {n: 0x400 * (i + 1) for i, n in enumerate(PROG)}
-RAM = 0x20000                                                           # bytes of the RAM of a cluster: programs and their data
+RAM, FIRST = 0x20000, min(ENTRY_POINT.values())                         # bytes of the RAM of a cluster; byte where the image of the programs begins
 PROG_AT = {v: k for k, v in ENTRY_POINT.items()}
 # of forward: write r', send the activations. single (programs at product size): living tokens of the tile are dealt out to the parts one by one, not in groups
 # of four; every line must have whole words

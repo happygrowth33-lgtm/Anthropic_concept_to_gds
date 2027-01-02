@@ -221,13 +221,23 @@ def put_flash(t, m, data):
                 m.half[d, h].reshape(-1, 256)[b * 16 + at % 16] = w
 
 
+def shape_of(f):
+    """how an expert lies on a channel, only from eng_const, as the engine must find it: what the tool knows besides is not asked (it wrote the pages)"""
+    two = lambda n, w: (f[n] & (1 << w) - 1, f[n] >> w)
+    per, grps, units, pages, pad = 32 if f["s32"] else 16, two("grps", 6), two("units", 7), two("pages", 16), two("pad", 6)
+    beats = tuple(g * u * (per // 2 + 1) for g, u in zip(grps, units))
+    assert beats == tuple(64 * p - q for p, q in zip(pages, pad)), "groups, units, pages and pad of eng_const do not fit together"
+    assert f["rdown"] == beats[0] and f["rwords"] == sum(beats), "rwords, rdown of eng_const are not the lengths of the parts"
+    return dict(per=per, grps=grps, units=units, pages=pages, beats=beats)
+
+
 def expert_weights(t, m, st, l_page, l_res, e, f):
     """gate, up, down of expert e of a stack, read from flash or from the residents. f: constants"""
-    z, c = t.die, t.shape_e
+    z, c = t.die, shape_of(f)
     d, h = divmod(st, z.H)
     out, k = [], c["per"] // 2
     for kind in (0, 1):
-        g, u, inp = c["grps"][kind], c["units"][kind], c["lines"][kind] * 64
+        g, u, inp = c["grps"][kind], c["units"][kind], c["units"][kind] * 8 * c["per"]
         O = 32 * g * z.nch
         w, s = np.zeros((O, inp), np.int64), np.zeros((O, inp // c["per"]), np.int64)          # not bytes: m4.scale_int shifts in the type of its input
         for ch in range(z.nch):
@@ -281,8 +291,9 @@ class Play:
         for d in range(z.D):
             for x, y in [(x, y) for _, _, _, x, y in z.tile_nodes(d)]: s.nodes[d, x, y] = NS(kind="tile", d=d, x=x, y=y)
             for x in range(1, z.vecs + 1): s.nodes[d, x, z.vec_y] = NS(kind="vec", d=d, x=x, y=z.vec_y)
+            first = {(p.xm, p.ym): U.unpack_record("eng_const", p.data)["first"] for p in t.setup_of(d) if p.kind == "REC"}
             for h, (x, y) in enumerate(z.engine): s.nodes[d, x, y] = NS(kind="eng", d=d, x=x, y=y, h=h, act=np.zeros((z.act_words, 128), np.uint8),
-                    scale=np.zeros((z.act_words, 8), np.uint8), cho=[])
+                    scale=np.zeros((z.act_words, 8), np.uint8), cho=[], first=first[1 << x, 1 << y])      # the only constant that differs from stack to stack
             s.nodes[d, *z.ctl] = NS(kind="ctl", d=d, x=z.ctl[0], y=z.ctl[1])
         for n in s.nodes.values(): n.id, n.cnt, n.queue, n.busy = (n.d, n.x, n.y), [0] * 64, [], []
         s.weights, s.rec = {}, [(e, U.pack_entry(e)) for e in t.entries]
@@ -433,11 +444,12 @@ class Play:
         half = z.lg - z.half                                            # bits of the row without the half
         # row code from the row itself, set from the token of the row: with own = 1 on two dies rows r and r + 64 have the same low bits of the line
         code = z.cut(np.arange(len(T)))[2]
+        assert mi < 32 and beats <= 128                                 # 5 bits of a share, 2 bits of a piece + 1 (0 = weights)
         for r in range(0, len(T), per):
             ln, row, set_ = int(v[r]) & (1 << half) - 1, int(ht[r]) << half | int(code[r]), int(T[r]) >> z.lg
             s.ask("OPR", node.d, ht[r], f["xbase"] + v[r] * f["xstep"] + fs * f["xshare"], beats if lay == 2 else 4, to if f["xshare"] == 0 else None,
                   lambda k, w: U.put_bits(A["OPR"], word=4 * w, row=row, bank=f["bank"], lay=lay), z.H * gx * gy if f["xshare"] == 0 else 0,
-                  lambda k: 3 << 13 | f["bank"] << 12 | set_ << 8 | k << 6 | ln)
+                  lambda k: 1 << 14 | k + 1 << 12 | (tag & 3) << 10 | set_ << 6 | ln)
 
     def tile_att(s, node, f):
         z, (h, c, p) = s.z, s.where(node.x, node.y)
@@ -471,8 +483,9 @@ class Play:
             o = o.astype(np.int64)
             if f["e4"]: b = bf16_e4m3(o, f["rexp"])
             else: b = b2(np.where(o & 0x7F80, o + (f["rexp"] << 7), 0)).reshape(len(o), -1)
-            for i, j in enumerate(ch["head"][on]): s.put(node.d, h, f["dest"] + v * f["tstep"] + int(j) * vb + ch["part"] * f["lstep"],
-                    np.concatenate([b[i], np.zeros(vb * 64 - n1, np.uint8)]))
+            for i, j in enumerate(ch["head"][on]):
+                x = np.concatenate([b[i], np.zeros(vb * 64 - n1, np.uint8)])
+                for dd in range(z.D) if f["both"] else [node.d]: s.put(dd, h, f["dest"] + v * f["tstep"] + int(j) * vb + ch["part"] * f["lstep"], x)
 
     # -- vector tile
     def vec_run(s, node, f):
@@ -550,9 +563,11 @@ class Play:
             if flags & U.FLAG["store"]: s.store(d, h, at.r_out, v, c.rstep, b2(r))
             e8, sc, c4 = VEC.norm_rope(VEC.from_bf16(r), np.broadcast_to(gain, r.shape), (c.deps_e, c.deps_m))
             s.store(d, h, at.x, v, c.xstep, e8.astype(np.uint8))
-            if flags & U.FLAG["act"] and s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=c4[k, 128 * i:128 * i + 128].astype(np.uint8),
-                    scales=sc[k, 8 * i:8 * i + 8].astype(np.uint8)) for k, x in enumerate(T) for i in range(c.D // 128)]
-            if flags & U.FLAG["act"]: sent.append((T, c4.reshape(len(v), -1, 128).astype(np.uint8), sc.reshape(len(v), -1, 8).astype(np.uint8)))
+            if flags & U.FLAG["act"]:                                   # a word of the store: 128 codes and a scale per 16 of them
+                codes, scales = c4.reshape(len(v), -1, 128).astype(np.uint8), sc.reshape(len(v), -1, 8).astype(np.uint8)
+                sent.append((T, codes, scales))
+                if s.trace: s.tr.act += [NS(word=c.abase + int(x) * c.alen + i, codes=codes[k, i], scales=scales[k, i])
+                        for k, x in enumerate(T) for i in range(c.D // 128)]
         def arrive():                                                   # ACT packets: 128 activations each, to the engines of both dies
             for e in s.nodes.values():
                 if e.kind != "eng": continue
@@ -641,8 +656,8 @@ class Play:
     # -- expert engine
     def eng_layer(s, node, f):
         z, t, c = s.z, s.t, s.t.consts
-        st = z.H * node.d + node.h
-        first = st * t.per_stack
+        st, first = z.H * node.d + node.h, node.first
+        assert not f["climg"] and not f["climu"], "limits of gate and up are not played: neither tb/vec/ref.py nor today's circuit (swiglu) knows them"
         n, marks = 0, 0
         while marks < f["lasts"]: marks += node.cho[n][-1]; n += 1
         cho, node.cho = node.cho[:n], node.cho[n:]
@@ -657,6 +672,7 @@ class Play:
             if c["nf"] and s.trace: s.tr.flash += [NS(channel=ch, lane=lane, page=f["page"], pages=c["nf"] * sum(t.shape_e["pages"])) for lane in range(4)]
             if s.trace: s.tr.tokens = {e - first: len(who) for e, who in sorted(by.items()) if first <= e < first + c["nf"] + c["nr"]}
             if c["nf"]: s.log.flash += [(s.step, s.no, st, ch, lane, f["page"], c["nf"] * sum(t.shape_e["pages"])) for lane in range(4)]
+        assert all(slot <= c["ktop"] for _, slot, _, _, _ in cho), "a token has more choices than eng_const says"
         for e, who in sorted(by.items()):
             if not first <= e < first + c["nf"] + c["nr"]: continue
             key = st, f["page"], f["res"], e
@@ -749,7 +765,7 @@ def link_traffic(t, log, step, d, h, p, no=None):
     chosen; .down (record, writes, reads) of 64 bytes: the results of every choice go into the store and come back for the sum;
     .ring (record, words written, words read), both at most: a part is written only if it comes before its tokens or has more tokens than a lot, so the numbers
     depend on time. The other records of traffic do not"""
-    z, c, words, out = t.die, t.consts, t.shape_e["beats"], NS(residents=[], down=[], ring=[])
+    z, c, words, out = t.die, t.consts, shape_of(t.consts)["beats"], NS(residents=[], down=[], ring=[])
     for r in log.traffic:
         if r.step != step or r.kind != "eng_layer" or r.node != (d, *z.engine[h]) or no is not None and r.no != no: continue
         f, lots = U.unpack_record("eng_layer", int.from_bytes(r.rec, "little")), {e: ceil(n, z.eng_rows) for e, n in r.tokens.items()}

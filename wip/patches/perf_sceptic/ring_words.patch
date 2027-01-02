@@ -1,0 +1,32 @@
+--- a/tb/perf/perf_hbm.sv
++++ b/tb/perf/perf_hbm.sv
+@@ -150,5 +150,29 @@
+             for (int i = 0; i < N_PC; i++) if (viol[i] != '0) $fatal(1, "pseudo-channel %0d: %0d timing rules broken", i, viol[i]);
+             if (n_pin != '0) $fatal(1, "%0d clashes on shared pins", n_pin);
+         end
++    // Every word that the engine reads must be the last one written at its address, or the initial contents. The sums do not show every wrong word: they are rounded to 8 bits,
++    // and a run compares those of 16 tokens only.
++    bit   [31:0]    was [1 << (A_W - 4)];       // the first 1 Mi words behind a port hold the ring; experts that stay in HBM lie above it and are never written
++    bit             set [1 << (A_W - 4)];
++    int             asked [$];
++    function automatic logic [31:0] fold(input logic [DW-1:0] d);
++        fold = 32'h811C9DC5;
++        for (int i = 0; i < DW / 32; i++) fold = (fold ^ d[32*i +: 32]) * 32'h01000193;
++    endfunction
++    always_ff @(posedge clk)
++        if (!rst_n) begin
++            asked.delete();
++            for (int i = 0; i < 1 << (A_W - 4); i++) set[i] = 1'b0;
++        end else begin
++            if (hd_valid) begin
++                automatic int a = asked.pop_front();
++                if (a < 1 << (A_W - 4) && set[a] ? fold(hd_data) != was[a] : hd_data != untouched(a)) $fatal(1, "ring: the word from address %0d is not the one written there", a);
++            end
++            if (w_valid && w_ready && w_addr < 1 << (A_W - 4)) begin
++                was[int'(w_addr)] = fold(w_data[DW-1:0]);
++                set[int'(w_addr)] = 1'b1;
++            end
++            if (r_valid && r_ready) asked.push_back(int'(r_addr));
++        end
+ endmodule
+ `default_nettype wire

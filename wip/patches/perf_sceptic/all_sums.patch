@@ -1,0 +1,129 @@
+--- /dev/null
++++ b/tb/perf/all_sums.py
+@@ -0,0 +1,60 @@
++#!/usr/bin/env python3
++"""Every sum of a stored run of tb_perf.sv against the reference. The simulation itself looks at a few tokens per layer only, and they touch a part of the experts: a token that went to the
++wrong expert, and most wrong words of weights, pass there and are found here. run.py calls this after every run without SAMPLE=<n>.
++
++  python tb/perf/all_sums.py <run folder> [LAYERS=<n>] [STORE=<perf_channel.json>]      return code 1 if a sum is wrong
++
++LAYERS: the greatest LAYERS of the run and its copies (OF=), because the gates are drawn after the choices of so many layers; run.json holds it (drawn) since 26 December.
++STORE: write the number of compared sums into the row of the run. About four seconds of a processor for 80,000 sums."""
++import fcntl
++import json
++import sys
++import time
++from pathlib import Path
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path[:0] = [str(ROOT / p) for p in ("tb/perf", "tb/engine", "tb/vec", "tb")]
++import ref_perf                                         # noqa: E402
++from net import Shape                                   # noqa: E402
++
++SHAPES = {"m4": (7168, 5120, 16), "v41f": (5120, 2304, 32)}                      # hidden, expert hidden, numbers per scale
++
++
++def compare(folder, drawn=0, store=None):
++    """Number of wrong sums. A token without a line, or a line without a token, stops it."""
++    folder = Path(folder)
++    s = json.loads((folder / "run.json").read_text())["setting"]
++    shape, n, nf = Shape(16, *SHAPES[s["model"]]), s["experts"], s["experts"] - s["resident"]
++    table = np.random.default_rng(20261226).integers(0, 1 << 32, (1 << 12, 16), dtype=np.uint32)              # as in run.py
++    chan = ref_perf.Channel(shape, table, nf, s["resident"], s["planes"] * 4096 // (4 * sum(shape.pages) * nf))
++    chan.binary_points()
++    r, size, drawn = np.random.default_rng([s["seed"], 570]), (s["tokens"], 384), drawn or s.get("drawn", s["layers"])
++    picks = [np.argsort(r.random(size), 1)[:, :s["choices"]] for _ in range(drawn)]
++    gates = [r.integers(0x3C00, 0x3F80, (s["tokens"], s["choices"])) for _ in range(drawn)]
++    got, t0, total, wrong = ref_perf.read_sums(folder / "sums.txt", shape), time.time(), 0, 0
++    for la in range(s["layers"]):
++        here = np.flatnonzero((picks[la] < n).any(1))
++        assert sorted(got[la]) == list(here), f"layer {la}: sums for {len(got[la])} tokens instead of {len(here)}"
++        for part in np.array_split(here, max(1, len(here) // 64)):
++            for t, v in chan.sums(la, picks[la], gates[la], part).items():
++                bad = int((got[la][t] != v).sum())
++                total, wrong = total + len(v), wrong + bad
++                if bad:
++                    print(f"layer {la}, token {t}, experts here {[int(e) for e in picks[la][t] if e < n]}: {bad} of {len(v)} sums wrong")
++        print(f"{folder.name} layer {la}: all {len(here)} tokens compared; so far {total} sums, bit for bit, {wrong} wrong, {time.time() - t0:.0f} s", flush=True)
++    if store:
++        with open(Path(store).with_suffix(".lock"), "w") as lock:
++            fcntl.flock(lock, fcntl.LOCK_EX)
++            rows = json.loads(Path(store).read_text())
++            for x in rows:
++                if x["name"] == folder.name.removeprefix("run_"):
++                    x.update(checked=total, compared="all", wrong=wrong)
++            Path(store).write_text("[" + ",\n ".join(json.dumps(x) for x in rows) + "]\n")
++    return wrong
++
++
++if __name__ == "__main__":
++    more = dict(a.split("=", 1) for a in sys.argv[2:])
++    sys.exit(compare(sys.argv[1], int(more.get("LAYERS", 0)), more.get("STORE")) > 0)
+--- a/tb/perf/run.py
++++ b/tb/perf/run.py
+@@ -151,7 +151,14 @@
+     get_runner("verilator").test(hdl_toplevel=TOP, hdl_toplevel_lang="verilog", test_module=os.environ.get("MODULE", "test_perf"), build_dir=build, seed=seed, extra_env=env,
+                                  plusargs=plus, results_xml=str(work / "results.xml"), log_file=os.environ.get("LOG"))
+     done, failed = get_results(work / "results.xml")
+-    return 0 if done and not failed else 1
++    if failed or not done:
++        return 1
++    import all_sums                                     # needs the paths from above
++    by_name, wrong = {s["AS"]: s for s in sets}, 0
++    for s in sets:                                      # a copy of another run has its settings, too
++        if not {"SAMPLE", "STOP"} & {*s, *by_name.get(s.get("OF"), {})}:
++            wrong += all_sums.compare(runs / f"run_{s['AS']}", store=out / "perf_channel.json")
++    return int(wrong > 0)
+ 
+ 
+ def main():
+--- a/tb/perf/test_perf.py
++++ b/tb/perf/test_perf.py
+@@ -15,7 +15,9 @@
+   RBER=<x>            raw bit errors                          LAT=<cycles>  way of the PHYs
+   SPACES=<gate+up live, down live, gate+up background, down background>  split of the activation RAMs   LEAD=<see cfg_lead in expert_engine.sv>
+   AT=pause            with OF=: the copy is made just before the first choice of the run <name> instead; only SPACES and LEAD can differ
+-  SAMPLE=<n>          tokens of every layer whose sums are compared bit for bit with the reference (all: every one)
++  SAMPLE=<n>          compare the sums of so many tokens of every layer only. Without it run.py compares every sum of the run when the simulation has ended (all_sums.py);
++                      during the simulation 4 tokens per layer are looked at. A sample touches only a part of the experts: a token sent to the wrong expert, or most
++                      wrong words of weights, pass it
+   SKIP=<n>            layers before the measurement           SEED, BIN=<cycles of a line of bins.csv>
+   STOP=<cycles>       end after so many cycles, whatever has been reached (first words, profile of the simulator)
+   AFTER=<n>           end when n of the LAYERS have their last sum: what the words of the next layer do to the end of the last one that counts is in it
+@@ -270,7 +272,7 @@
+     c1 = c0                                             # w0, cpu and c1: from where the speed of the simulation counts
+     watch, moved, last = ("n_take", "n_words", "n_live", "n_back", "n_hr", "n_sum", "at_layer"), now(), None
+     said, checked, right, bad = 0, 0, 0, []
+-    n = E("SAMPLE", "8")
++    n = E("SAMPLE", "4")
+ 
+     def sums(la):
+         """The sums of a layer: one for every token that has chosen an expert of this stack, and for a sample of them the right ones."""
+@@ -281,7 +283,7 @@
+             wrong = np.flatnonzero(got[t] != v)
+             assert not len(wrong), f"layer {la}, token {t}: {len(wrong)} of {len(v)} sums wrong, output {wrong[0]}: {got[t][wrong[0]]:08x} instead of {v[wrong[0]]:08x}"
+             count += len(v)
+-        d._log.info(f"PERF {E('AS')} layer {la}: {count} sums right, bit for bit, of {len(some)} tokens; there are sums for all {len(here)}")
++        d._log.info(f"PERF {E('AS')} layer {la}: {len(some)} of {len(here)} tokens compared, {count} sums, bit for bit, no difference; there are sums for all {len(here)}")
+         return count
+ 
+     while not int(d.finished.value):
+@@ -339,7 +341,7 @@
+         pause, blocks, pace, att, lots = pause[:layers], blocks[:layers], pace[:layers], att[:layers], lots[:layers]
+     setting = dict(model=model, experts=experts, resident=res, layers=layers, tokens=tokens, choices=k, pause=[round(a, 4) for a in att], pause_cycles=pause, ring=round(ring / nf / words, 3), ring_words=ring,
+                    attention_blocks=blocks, attention_pace=pace, k_share=int(E("K_SHARE", 32)), tr=int(E("TR", 2000)), planes=1 << P.get("PL_LG", 7), shift_pm=int(E("SHIFT", 0)), rber=float(E("RBER", 0)), seed=seed,
+-                   clocks=P.get("CLOCKS", 1), lots=lots, spaces=[*live, *back], lead=lead)
++                   clocks=P.get("CLOCKS", 1), lots=lots, spaces=[*live, *back], lead=lead, drawn=most)
+     (folder / "run.json").write_text(json.dumps(dict(setting=setting, end=out, link=link, cycles_per_s=round(speed), cycles_per_cpu_s=round(alone), start_us=round(t0 / 1000, 1))) + "\n")
+     d._log.info(f"PERF {speed:.0f} cycles per s, {alone:.0f} per s of a processor; {out}; link {link}")
+     assert out["n_wrong"] == 0 and out["n_lost"] == 0 and out["slips"] == 0
+@@ -348,6 +350,7 @@
+     for la in range(checked, layers):
+         right += sums(la)
+     res = analyse.run(folder, shape, int(E("SKIP", 1)), right)
++    res["compared"] = "all" if n == "all" else f"{n} tokens per layer"
+     path = Path(os.environ["RESULTS"]) / "perf_channel.json"
+     path.parent.mkdir(exist_ok=True)
+     with open(path.with_suffix(".lock"), "w") as lock:  # two simulations may end at the same time

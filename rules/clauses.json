@@ -122,15 +122,17 @@
   "text": "Whole pages written and read back come through the UCIe adapter, the link core and the flash channel together.",
   "line": 553,
   "section": "3.1",
-  "verdict": "none",
+  "verdict": "tested",
   "tests": [
    "tb/hbf_die/test_die_whole.py::test_whole"
   ],
   "checks": [],
-  "rows": [],
+  "rows": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4"
+  ],
   "absent": [],
-  "why": "No run has the real link core and the real flash channel in one simulation. All tests of this group put AXI straight on the channel or on one of its parts; the die bench with the real channel (real) has a stand-in for the link core, and the ones with the real link (link, stack) have a stand-in for the channel. The bench for all of it exists (run.py whole) and stands in the queue (work_hbf_die/queue.txt), not started at 15:35 UTC.",
-  "missing_test": "python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000, with the link that will be built. Expected: 0x0 for every write, every page read back equals what was written, no command lost."
+  "why": "Two channels at small sizes, seeds 1 to 3, 26 December. All 16 real channels passed as well, with shorter flash times; that run stores no row (docs/handover/chip_level.md, section 1a).",
+  "missing_test": ""
  },
  {
   "id": "channels_554",
@@ -138,7 +140,7 @@
   "text": "The die has 16 host channels, each with its own pins and its own data.",
   "line": 554,
   "section": "3.1",
-  "verdict": "weak",
+  "verdict": "tested",
   "tests": [
    "tb/hbf_die/test_die_stack.py::test_stack"
   ],
@@ -147,11 +149,13 @@
    "tb/hbf_die/npu_end.sv:307"
   ],
   "rows": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=16",
+   "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=16",
    "hbf_die_tests.json#python tb/hbf_die/run.py func NCH=3"
   ],
   "absent": [],
-  "why": "Not the size of the product: the largest run of the die has 3 channels. run.py stack NCH=16 waits in the queue of the designer, no result is kept. The bench tb_aon.sv of the layout folder has 16 channels, but it compares the netlist of resets and always-on registers with the RTL, not with the specification. The hbf_base_die.sv of the layout numbers the channels from the middle to both sides; its tests had 3 channels, so two exchanged places further out would not show.",
-  "missing_test": "Bench tb/hbf_die, `run.py stack NCH=16`, test_stack, also with the hbf_base_die.sv of the layout: traffic on all 16 channels at once, every channel with its own clock. Expected: every line right, each register mark read back from its own channel, RUN = 0xFFFF, READY high."
+  "why": "16 channels, each with a clock of its own; the data carry the number of the channel, so a channel wired to the pins of another one shows. The hbf_base_die.sv of the repository is the one of the layout.",
+  "missing_test": ""
  },
  {
   "id": "heat_555",
@@ -321,11 +325,12 @@
   ],
   "checks": [],
   "rows": [
-   "link_stack.json#0"
+   "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=16",
+   "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=16"
   ],
   "absent": [],
-  "why": "3,482.6 GB/s comes from another bench (tb/tb_stack.sv: 16 links with models behind them, not hbf_base_die) that prints the rate and checks no limit. The die with 16 channels has never run. For one channel, link (219 GB/s) and flash side (190 to 192 GB/s) were shown apart, never both together.",
-  "missing_test": "Bench tb/hbf_die, `run.py stack NCH=16`, test_stack: whole pages read on all channels at the same time; then `run.py whole` with real link and real flash channel. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right."
+  "why": "3,509.9 GB/s with the real link ends of both dies, lowest channel 215.6, and the test has limits (191 per channel, 3,072 together). Weak, because the flash channels are stand-ins faster than the link. With real channels the speed was measured for 2 at once (tb/two_die, 217 GB/s each).",
+  "missing_test": "run.py whole NCH=16 at 128 planes and 2 us per page, all channels reading at the same time. Expected: at least 191 GB/s per channel at 1 GHz, sum at least 3,072 GB/s, all data right."
  },
  {
   "id": "grades_607",
@@ -3060,13 +3065,16 @@
    "tb/hbf_die/test_die_link.py::test_link_single_writes"
   ],
   "checks": [],
-  "rows": [],
+  "rows": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=2"
+  ],
   "absent": [
    "tb/link/test_link.py:153 page_in_single_writes",
    "tb/link/test_link.py:175 many_open_writes"
   ],
-  "why": "Three pieces, never together: tb/link proves for the new device end of the link that 64 and 200 single writes of a port may be open (13:03 UTC, only in lay/rtl_link, only a log), but the base die behind it is a model with a late answer. The link in the repository is still the old one and stops at WR_MO = 128. test_link_single_writes, the only test with a channel behind the link, has no result that passed. A run with the new link end is being prepared in the die bench (its build began at 15:36 UTC), but it also has a stand-in for the flash channel.",
-  "missing_test": "tb/hbf_die, build `link` with the new link and the real channel: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back."
+  "why": "test_link_single_writes passes with today's link ends (one and two pages at a time per port, seeds 1 to 4), but the flash channel behind the link is a stand-in. The real channel takes 64 single writes in its own bench (tb/hbf_wr).",
+  "missing_test": "tb/hbf_die/run.py whole: on each port two pages of one plane and two of another as 64 single writes each, mixed. Expected: 0x0 for all 1,024 commands and the right data when the pages are read back."
  },
  {
   "id": "write_sizes_2270_3",
@@ -5402,7 +5410,7 @@
   "text": "With the real AXI link core the traffic goes on after every type and after a link error, no credit and no command is lost.",
   "line": 3119,
   "section": "5.9.2.3",
-  "verdict": "weak",
+  "verdict": "tested",
   "tests": [
    "tb/hbf_die/test_die_link.py::test_link_bucr",
    "tb/hbf_die/test_die.py::test_link_error",
@@ -5411,11 +5419,12 @@
   ],
   "checks": [],
   "rows": [
-   "hbf_die_tests.json#python tb/hbf_die/run.py link NCH=2 RX_W=168 RX_AR=16 RX_AW=16"
+   "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=2"
   ],
   "absent": [],
-  "why": "Only test_link_bucr has a kept run: one seed, always on a link without traffic, on files from before 07:00 with receive buffers of 16 commands (now 44). A link error and BUCR under traffic with the real link core have never run; all newer runs of the die use a stand-in for the link core.",
-  "missing_test": "Bench tb/hbf_die, `run.py stack NCH=2` on the present files (it waits in the queue): test_link_bucr and test_link_error with several seeds. Expected: no command lost after type 00, a new session without leftovers after 01, 10 and LinkError."
+  "why": "With the compute die's own link end seeds 1 to 4, with the open core seed 1, 26 December; the flash channel is a stand-in. The link is idle at the reset itself and has commands under way at the link error; after both more commands follow than there are credits. With real channels three of 16 were reset in the three ways while the others kept working (run.py whole).",
+  "missing_test": ""
  },
  {
   "id": "mmio_3130",
@@ -6904,12 +6913,15 @@
    "tb/hbf_die/test_die_link.py::test_link_single_writes"
   ],
   "checks": [],
-  "rows": [],
+  "rows": [
+   "hbf_die_tests.json#python tb/hbf_die/run.py npu NCH=2",
+   "hbf_die_tests.json#python tb/hbf_die/run.py stack NCH=2"
+  ],
   "absent": [
    "tb/link/test_link.py:175 many_open_writes"
   ],
-  "why": "The device end of the link in the repository hands on only 128 writes of a port at a time, so three mixed pages of single writes on one port stop each other until the time limit. The new device end (lay/rtl_link, errata 12:51) has no such limit and passes many_open_writes with four pages, but with a model in place of the base die, and it is not in the repository yet. A run with the new link end is being prepared in the die bench (its build began at 15:36 UTC), but it also has a stand-in for the flash channel. When it is taken over, the text of MAXDLU (\"of one port only two\") is out of date.",
-  "missing_test": "tb/hbf_die, build `link` with the new link and the real channel: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4."
+  "why": "The link ends in the repository have no limit of 128 writes any more (test_link_single_writes passes, seeds 1 to 4); the flash channel in that bench is a stand-in, and more than two units per port at a time were not tried through the link.",
+  "missing_test": "tb/hbf_die/run.py whole: 64 units opened with one 64-byte piece each over the four ports, then completed one after the other with single writes, and 15 units of single writes mixed on one port. Expected: 0x0 for all commands, no 0x5, and the 65th unit gets 0x4."
  },
  {
   "id": "pending_5167",

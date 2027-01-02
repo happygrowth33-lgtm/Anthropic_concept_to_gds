@@ -68,7 +68,7 @@ class Memories:
     # ------------------------------------------------------------ a page of a command. Return: code of the answer
     def to_hbm(self, pg, words):
         """words: for every beat (word, quarter) in HBM."""
-        code = 1 if pg >= self.cap else 4 if pg in self.lost else 7 if self.page(pg) is None else 4 if self.soft.get(pg) else 0
+        code = 1 if pg >= self.cap else 7 if self.page(pg) is None else 4 if pg in self.lost or self.soft.get(pg) else 0      # a page that was erased is never sensed
         if code == 4 and self.soft.get(pg):
             self.soft[pg] -= 1
         if code:

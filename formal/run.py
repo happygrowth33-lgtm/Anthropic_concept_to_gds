@@ -646,6 +646,8 @@ def main():
             print(f"{p['name']:<18}{p['text']}")
         return
     todo = PROOFS if a.proof == ["all"] else [by[n] if n in by else sys.exit(f"no proof {n}") for n in a.proof]
+    if a.old:
+        todo = [{**p, **p.get("old", {})} for p in todo]     # a block that was cut in two since: its file of that time
     if a.show:
         for p in todo:
             for w in sorted((HERE / "work").glob(p["name"] + ("_old" if a.old else "") + "*")):

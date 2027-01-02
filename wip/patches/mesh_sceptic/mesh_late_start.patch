@@ -1,0 +1,11 @@
+--- a/tb/soc/mesh/mesh.cpp
++++ b/tb/soc/mesh/mesh.cpp
+@@ -358,7 +358,7 @@
+         u64 phase_end = 0;
+         std::vector<Traffic> style(b.u.size(), b.tr);
+         int hot = -1;
+-        const u64 start = 300000, end = start + cycles * 1000, calm = start + 300000;
++        const u64 start = 300000, end = start + cycles * 1000, calm = start + u64(o.i("spread", 0)) + 300000;      // the last link has started
+         bool moving = false, checked = false;
+         auto next = [&](Unit &m, int plane) {
+             if ((m.x == 0 && plane == MEM) || int(b.r.below(100)) >= m.load[plane]) return;

@@ -1,0 +1,126 @@
+--- a/docs/design/hbf_ctl.md	2026-12-26 15:42:29.480240834 +0000
++++ b/docs/design/hbf_ctl.md	2026-12-26 17:09:22.574600674 +0000
+@@ -4,12 +4,13 @@
+ that no circuit does today; a copy engine no.** "l." = line of the specification's text (OCP HBF 0.7.0), M = measured in simulation, C = calculated, A = assumed.
+ 
+ ## 1. For the decision
+-1. **No copy engine in the base die.** It would save 0.18 % of the link, 0.35 % of the HBM ports and about 0.5 W of 227 W per stack (C, M4 at full speed), and no time: the 75 us of a program and the 3 ms of an
+-   erase are the same whoever brings the data. The specification forbids it by its letter (l. 4958 to 4961) and gives the rewriting to the host (l. 1764 to 1769, 4990 to 4998).
++1. **No copy engine in the base die.** It would save 0.18 % of the link, 0.35 % of the HBM ports and about 0.5 W beside the 177 W of the reading itself, per stack (C, M4 at full speed, 8 pJ/bit), and hardly any time (about 1 % of a step at best, section 3): the 75 us of a program and the 3 ms of an
++   erase are the same whoever brings the data. The specification does not support it ("HBF does not support ... the transfer of active data", l. 4958 to 4961; no ban) and gives the rewriting to the host (l. 1764 to 1769, 4990 to 4998).
+ 2. **The DMA of the compute die does the rewriting** (`dma_ch`): it is needed anyway to load models and to store keys and values, it knows the pauses of the NPU, and only the host has a second copy if a page is lost.
+ 3. **A processor in the base die: yes, one per stack, small.** Seven jobs of the specification have no circuit (table, "nobody"); all of them are slow. The specification takes a "Controller and Firmware engine" for
+    granted (l. 3839 to 3845). It is the core of the compute die without its packet interface, in the reference clock.
+-4. **Nothing that the die does today depends on it.** Held in reset for ever, the die is the die of today: proven for every input and all times (section 6), not only simulated. Running, it can read every channel, but write only what the
++4. **Nothing that the die does today depends on it.** Held in reset for ever, the die is the die of today: proven for every input and all times (section 6), not only simulated. "Held" means STRAP[0] = 0 and a host that never sets H_CTL[0]; the words at 0x280, 0x284 and 0x2A4,
++   which are 0 today, are the one difference, and with sensors of the core dies (`ts`) the die throttles by the hottest of them, with the processor in reset, too. Running, it can read every channel, but write only what the
+    host allows; it can raise the heat alarm, never lower it.
+ 5. What it does not solve: the image is lost with the supply (no way to the flash cells without changing finished blocks), and the port that the specification wants for all this, IEEE 1500, is still missing (round 2, point 10).
+ 
+@@ -21,7 +22,7 @@
+ | Choose spare blocks, level the wear, retire blocks | `hbf_blk`, `hbf_blk_mem` | yes (1764 to 1769, 4952 to 4963) | per block, while the stream runs | circuit: every write and read asks it |
+ | Count reads, say which block has to be written again | `hbf_blk`, map by ADMIN 0x0A | yes (702, 5009 to 5012) | with every read | circuit |
+ | **Decide** when to write again, and do it | host (nobody until the DMA of the compute die is there) | host (4990 to 4998, 5053 to 5083) | 0.5 to 5.7 GB/s per stack | host: firmware and DMA of the compute die |
+-| Copy a block inside the base die | nobody | **forbidden by the letter** (4958 to 4961) | - | neither (section 3) |
++| Copy a block inside the base die | nobody | **not supported** by the specification, which gives it to the host (4958 to 4961) | - | neither (section 3) |
+ | Start, load the saved tables, orderly stop, renew the own table blocks | `hbf_boot` | yes (3551 to 3558) | 0.2 s | circuit, exists |
+ | Resets, READY, order of the supplies | `hbf_rst`, `hbf_aon` | yes (7.2 to 7.4) | cycles | circuit, exists |
+ | Registers, ADMIN, log, interrupt to the host | `hbf_csr`, `hbf_log`, `hbf_sbreg` | yes (5.2, 5.9) | us | circuit, exists |
+@@ -49,12 +50,13 @@
+ | Write again, GB/s | **5.65** | 1.22 | 4.59 | 1.04 | 0.8 / 3.4 |
+ | Link, % of each direction | 0.184 | 0.040 | 0.150 | 0.034 | 0.026 / 0.111 |
+ | HBM ports, % (in and out) | 0.35 | 0.08 | 0.29 | 0.07 | 0.05 / 0.21 |
+-| Energy of the way over the NPU, W (of 227 at full speed) | 0.47 | 0.10 | 0.38 | 0.09 | 0.07 / 0.28 |
++| Energy of the way over the NPU, W (the reading itself: 177 at 2.76 TB/s and 8 pJ/bit) | 0.47 | 0.10 | 0.38 | 0.09 | 0.07 / 0.28 |
+ | Planes that program or erase, % - **the same whoever copies** | 5.3 | 1.1 | 4.3 | 1.0 | 0.7 / 3.2 |
+ | Time for the programs per step, 64 at a time, ms - the same | 14.0 | 13.0 | 2.7 | 0.7 | |
+ | Pause at the end of a step, ms | 7.0 | 7.8 | 2.1 | 2.1 | |
+ 
+ The plan's 0.8 to 3.4 GB/s (`soc.md`, R21) are an assumption and too small for reads at full speed: they belong to 0.39 and 1.66 TB/s. With one million reads per block and 256 pages (published values) it is 0.71 GB/s for M4.
++**At these rates the blocks wear out in months, whoever copies:** all of a stack has had 100,000 writes after 0.31 years (M4, full speed), 0.38 (V4.1-Flash, full speed), 1.4 and 1.7 years at the heat limit (C, `calc.py`).
+ 
+ **What it would save**: the numbers of rows 3 to 5, nothing else. A page takes 21 ns on the link and 75,000 ns in its plane: one channel's link could feed 3,500 planes, it has 128.
+ **What it cannot solve.** A program blocks its plane for 75 us wherever the data come from, and a reader that goes over all planes stands behind it after some 5 us (errata T3). So copies belong into pauses, and only the NPU knows
+@@ -75,8 +77,10 @@
+ | Page order, races with the host's writes | one writer | two writers |
+ 
+ **Where it would tip.** Programs of 10 us or less (cells with one bit): then copies can reach 7 % of the link; data that have to be refreshed while the NPU is off (512 GiB in 24 h = 6.4 MB/s; today flash without supply is allowed to
+-forget, l. 4608 to 4610); an NPU without a DMA. More reads per second or fewer reads per block do **not** tip it: with the link full of reads and every other plane programming all the time, copies are 1.0 % of the link.
+-What does help: 128 instead of 64 programs at a time (`hbf_wr_core`, 256 KiB more memory per channel) halves the 14 ms. That is a change of a finished block and helps the DMA of the compute die.
++forget, l. 4608 to 4610); an NPU without a DMA. More reads per second or fewer reads per block do **not** tip it: with the link full of reads and all planes that they leave free (548 of 2,048) programming all the time, copies are 1.0 % of the link.
++What does help: 128 instead of 64 programs at a time (`hbf_wr_core`) halves the 14 ms. With the function of the package simulation (`care.py`, 294K tokens) the pause per step is 5.60 ms (M4) and 0.40 ms (V4.1-Flash) as built, 5.32 and 0.33 with an engine
++in the base die that needs no time for the way at all (5.18 and 0.31 if its rounds of programs took 76.4 us instead of 77; about 1 % of a step at best), and 0.00 and 0.03 with 128 programs at a time. That is a change of finished blocks: 256 KiB more memory with two ports per channel, 0.133 mm2 each, 2.1 mm2 per stack (C, 0.0635 um2 per bit, `flow/ram_macro.py`),
++in `hbf_dat`, which has no room for its wires today. Whether a page can leave that memory as soon as the plane has it in its latch (then 64 places would do for 128 programs) has not been looked into. It helps the DMA of the compute die.
+ 
+ ## 4. The processor
+ ```
+@@ -122,6 +126,7 @@
+ **A program that hangs.** It is ended by the first warning of the watchdog, whose routine writes down where it stood and asks for a new start: [3:2] of H_STS says 3 then, and [15:12] stays 0. Only a program whose own routine hangs as well is
+ ended by the bite. So the host looks at [11:8], [3:2] and the last fault (0x2F0, 0x2F4), not at the bites alone. An image that has confirmed itself once and hangs later is started again, for ever, and never dropped: it has worked, and the
+ other one may be older. The host sees it by the count of the log (0x2DC) and the last fault, and decides (H_CTL[1], or a new image).
++The limit of the watchdog (0x03000010) takes any value without a key, and 0 switches it off: a program that has gone wild can remove this guard with one store, and then only the host can stop it.
+ **A bit that turns over in the RAM.** The RAM has no error correction. The image adds itself up without end, 32 words in every round (some 32 us of a millisecond): once through in 26 ms, in 0.26 s if it fills its 32 KiB.
+ If the sum is wrong it asks for a new start, and the ROM, which finds the same, takes the other image or serves alone.
+ A new image goes into the memory that is not in use, 32 KiB each. `hbf_mcu_fw`, a circuit, checks length, head and CRC-32 from the memory; only then the image is the one of the next start (l. 4484 to 4492, 4506 to 4508). It works with the
+@@ -152,7 +157,7 @@
+ ### Where the text of the specification is not followed
+ - **Download over the sideband, not over IEEE 1500** (l. 4436 to 4528): there is no test port in this die yet (round 2, point 10). The steps are the same: start, data, commit, result, active after the next reset of the processor. A test port only has to write the same five registers.
+ - **The images are in RAM and are lost with the supply** (the text wants a memory that keeps them, l. 4488 to 4492). The way to blocks of its own in the flash goes through `hbf_boot` and `hbf_blk`, which are finished. The host has to load the image after every power-up, or the ROM serves alone.
+-- **CRC-32, no signature** (l. 4485 says "might"). Whoever may write the sideband may load a program; with H_CTL[3] closed it can do no more than read registers and raise the alarm.
++- **CRC-32, no signature** (l. 4485 says "might"). Whoever may write the sideband may load a program; with H_CTL[3] closed it can read registers, raise the alarm and CATTRIP and, with the key of `lift`, throttle the whole stack or stop its traffic until the host stops the processor. It cannot write into a channel, lower a temperature or change data.
+ - **Self test of the flash cells and of the vertical connections: not there.** The processor has no way to the data; that needs a request port at `hbf_rd_core` and `hbf_wr_core`. ADMIN 0x07 is still refused.
+ 
+ ### What else one has to know
+@@ -179,17 +184,17 @@
+ 
+ | What | Measured | Needed | Command, log |
+ |---|---|---|---|
+-| **Held in reset the die is the die of today** | proven for every input, any relation of the clocks, all times: `hbf_mcu_ch` (3 goals), `hbf_mcu_mid` with and without sensors (5 and 6 goals, 16 channels, 16 sensors, 32 KiB); the two dies: 372,172 of 372,172 pairs of signals equal (16 channels) | nothing lost | `formal/hbf_mcu_held.py ch mid mid0`, `--nch 16 die`; `held_proofs.log`, `held_die16.log` |
+-| **Built without the processor (`MCU` = 0) the die is the die of today** | 46,820 of 46,820 pairs of signals equal (2 channels) | the same | `formal/hbf_mcu_held.py --mcu 0 die`; `held_die_no_mcu.log` |
++| **Held in reset the die is the die of today** | proven for every input, any relation of the clocks, all times: `hbf_mcu_ch` (3 goals), `hbf_mcu_mid` with and without sensors (5 and 6 goals, 16 channels, 16 sensors, 32 KiB); the two dies: 372,172 of 372,172 pairs of signals equal (16 channels) | nothing lost | `formal/hbf_mcu_held.py ch mid mid0`; `--old <folder with the three files of before> --nch 16 die`; `held_proofs.log`, `held_die16.log` |
++| **Built without the processor (`MCU` = 0) the die is the die of today** | 46,820 of 46,820 pairs of signals equal (2 channels) | the same | `formal/hbf_mcu_held.py --old <the same folder> --mcu 0 die`; `held_die_no_mcu.log` |
+ | **A program that does anything, lock closed** | proven: no write reaches a channel, none an image; `tj` and CATTRIP can only be raised, CATTRIP not before READY; the host's answers outside the window are not touched | the same | `formal/hbf_mcu_held.py wild`; `held_wild.log` |
+ | Planted faults of the proofs | 17 of 17 found (8 in the blocks, 5 in the connections, 4 for the wild program) | all | the same with `--faults`; `held_proofs.log`, `held_die.log`, `held_wild.log` |
+ | Clocks that meet in the die with the processor | 7,273 flip-flops, 497 kinds of crossings, 208 of the processor, 0 without a method, 2 allowed with a reason; 11 of 11 planted holes found | 0 | rules of `tb/hbf_die/cdc.py`; `cdc_mcu.log`, `cdc_mcu_10holes.log` |
+-| Start on the real core (RTL, memories of 4 KiB, watchdog of the bench 4 ms): the ROM speaks / answers its first command | 0.41 / 1.14 ms | - | checker, `tb/soc/hbf/small.py core`; `check/log/3_core_w1.log` |
+-| **Start with the sizes of the product** (32 KiB, rounds of 1 ms, watchdog 42 ms; ISS): the ROM speaks / answers the host | 4.75 / 6.03 ms after the start | seconds (A) | `sw/hbf/test_fw.py --bank 15 product`; `fw_product_15.log` |
++| Start on the real core (RTL, memories of 4 KiB, watchdog of the bench 4 ms): the ROM speaks / answers its first command | 0.41 / 1.14 ms (settings of the core before 26 December, 15:48: multiplier of one cycle, adder for branches, write-back stage); with today's settings 0.54 / 1.43 ms (second look) | - | checker, `tb/soc/hbf/small.py core`; `check/log/3_core_w1.log` |
++| **Start with the sizes of the product** (32 KiB, rounds of 1 ms, watchdog 42 ms; ISS with 2 cycles for every instruction, an upper estimate: the real core needs 1.5 to 1.8 until its first answer): the ROM speaks / answers the host | 4.75 / 6.03 ms after the start | seconds (A) | `sw/hbf/test_fw.py --bank 15 product`; `fw_product_15.log` |
+ | an image has confirmed itself | 10.5 ms after its start (eight rounds of 1 ms are part of that) | seconds | the same |
+ | the old image is back after a new one that hangs at its first instruction | 139 ms (three starts, each ended by the first warning of the watchdog) | seconds | the same |
+-| The same on the real core with short rounds (50 us) | 2.50 ms after its start | - | checker, `3_core_w1.log` |
+-| Old image is back after a new one that hangs / whose first instruction does not exist / that never confirms itself (watchdog of the bench 1 ms, of the die 42 ms) | 2.84 / 2.60 / 3.57 ms | seconds | the same, `core_part2.log` |
++| The same on the real core with short rounds (50 us) | 2.50 ms after its start (the same settings); with today's settings 2.96 ms (second look) | - | checker, `3_core_w1.log` |
++| Old image is back after a new one that hangs / whose first instruction does not exist / that never confirms itself (watchdog of the bench 1 ms, of the die 42 ms) | 2.84 / 2.60 / 3.57 ms (the same settings, and the image of the morning) | seconds | the same, `core_part2.log` |
+ | Hot core die: at the channels / CATTRIP by the program | 3.0 us / 7.3 us | 1 ms (A) | the same, `2_core_w3.log` (image of today) |
+ | Silent sensor told (LIFE 0.3 ms; product 100 ms) | 0.38 ms | 2 x LIFE | the same |
+ | **The whole die with the processor**: 16 channels (light inside), real core, ROM, all wires of both sides; the host has the program read, write and watch the registers of every channel | passed: 7,754 accesses of the host to the always-on registers, 116 commands to the program (a directed test, with two random contents at power-up) | - | checker, `tb/soc/hbf/small.py die --seeds 1-2`; `check/log/1_die.log` |
+@@ -202,7 +207,7 @@
+ | Synthesis (7 nm, typical, no wires): `hbf_mcu_ch`, 16 x | 179 um2; lclk 3,784 MHz; reference clock 275 MHz with the falling edge | 1.15 GHz; 200 MHz | `flow/run_orfs.sh`, `flow/synth_sta.sh`; `syn/hbf_mcu_ch_asap7_850_cg.sta` |
+ | `hbf_mcu_mid` | 1,657 um2; 1,580 MHz (pins 1,003 MHz) | 200 MHz | `syn/hbf_mcu_mid_asap7_1500_cg.sta` |
+ | `hbf_mcu_rom` | 230 um2; 0.29 ns from the address to its register | 5 ns | `syn/hbf_mcu_rom_asap7_1500_cg.sta` |
+-| `ctl_core` with PKT = 0 | not made with PKT = 0. Upper bound, the core of the compute die with its packet port (PKT = 1): 9,179 um2, 391 MHz between its flip-flops (its multiplier); the net of its reset, which gets a tree in the layout only, is left out | 200 MHz (on the compute die 650 MHz: not reached) | `syn_core.sh`, not run; upper bound: netlist of the controller's synthesis, `core_sta/core_sta.log` |
++| `ctl_core` with PKT = 0 | 4,283 um2, 563 MHz with today's settings of the core; the net of its reset, which gets a tree in the layout only, is left out | 200 MHz | `flow/run_orfs.sh ctl_core asap7 1700` with `PARAMS="PKT 0 NSTK 1"`; `sta_base_die.log` |
+ | RAM, 3 x 32 KiB | 0.033 mm2 (C, 0.0423 um2 per bit) | - | - |
+ | **Cells and memories in the gap of the PHY row** | at most 0.043 mm2 (RAM 0.0333, core 0.0092, ROM 0.0002); strips and always-on part besides: 16 x 179 + 1,657 um2 = 0.0045 mm2 | plan 0.071, with room 0.109; free 0.160 | `docs/floorplan_status.md` |
+ 
+@@ -210,13 +215,13 @@
+ | | |
+ |---|---|
+ | 1 Circuits, lint | **Done.** 9 files; no message of `verilator -Wall` beside the switches of `tb/run.py`; the whole patched die with the core and 2 channels: 0 messages about files of the die level. **Not** linted with 16 channels (7.8 GB) |
+-| 2 Bench with a reference of its own | **In part.** Reference: today's always-on part beside the new one, compared at both edges of its clock and at every answer, and own models of link, memories and sensors, written by the checker. Passed: ends of the wires 3 seeds, middle part 3 seeds of 60 operations (seeds 4 to 10 showed two mistakes of the bench only, repaired; that program has not run), whole die, real core with ROM and image: windows 1 (three runs), 2 and 3. Not done: five seeds each |
+-| 3 Planted faults | Ends of the wires 18 of 19, the last one (12) found by the proof only; middle part 27 of 31 (24 and 28: the bench did not look; 31 and 35: too rare; the repaired bench brings all four, not run); proofs 17 of 17; crossings of clocks 11 of 11; ROM and image 13 of 13 |
+-| 4 Synthesis | **Done** for `hbf_mcu_ch`, `hbf_mcu_mid` and `hbf_mcu_rom` (table above); the core with PKT = 0 **not** |
+-| 5 Rate | **Done** for what is slow by nature: accesses, heat, start (table above). Reads of the NPU: not touched, proven for the silent processor; a running one only takes the port of the registers |
+-| 6 Joined with its neighbours | **In part.** `hbf_die_aon`, core, ROM, memories and 16 wire ends: done. The whole patched die with 16 channels, whose inside is light (`ch_light.svh`): done. **Not** done: one real flash channel (`small.py chan`), the bench `tb/hbf_die/run.py` with a processor that runs |
++| 2 Bench with a reference of its own | **In part.** Reference: today's always-on part beside the new one, compared at both edges of its clock and at every answer, and own models of link, memories and sensors, written by the checker. Passed: ends of the wires 3 seeds, middle part 5 seeds of 60 operations with the repaired bench (second look), whole die, real core with ROM and image: windows 1 (three runs), 2 and 3, window 1 again with today's settings of the core (second look), one real flash channel (row 6), ends of the wires with 16 channels 5 seeds of 120 to 200 accesses (second look, after a repair of the bench) |
++| 3 Planted faults | Ends of the wires 18 of 19, the last one (12) found by the proof only; middle part 30 of 31 found by the repaired bench (second look, 5 seeds); not found: 24, a rise of an interrupt during an access (the bench always lets it come in the same, idle cycle of the access; repaired, not run); proofs 17 of 17; crossings of clocks 11 of 11; ROM and image 13 of 13 |
++| 4 Synthesis | **Done** for `hbf_mcu_ch`, `hbf_mcu_mid` and `hbf_mcu_rom` and the core with PKT = 0 (table above) |
++| 5 Rate | **Done** for what is slow by nature: accesses, heat, start (table above). Reads of the NPU: proven untouched for the silent processor; beside a program that uses the registers without a pause, one real channel with 16 planes gives every read at the same nanosecond as beside a silent one (192.0 GB/s at the limit of the link, 33.8 at the limit of the flash; decoder stand-in, one seed) |
++| 6 Joined with its neighbours | **In part.** `hbf_die_aon`, core, ROM, memories and 16 wire ends: done. The whole patched die with 16 channels, whose inside is light (`ch_light.svh`): done. One real flash channel (16 planes) beside a program that uses its registers without a pause: `erase_under_reads` passed, 223 accesses answered, none without an answer. **Not** done: the bench of the whole die with programs that run, hang or run wild (`tb/soc/hbf/run.py twin`) |
+ | 7 This page | **Done** |
+ 
+-**Open.** (1) The owner's decision: processor yes, copy engine no. (2) Images are lost with the supply; no test port, no signature, no self test of the flash cells (section 4). (3) `ts`, 10 wires per core die for its temperature, is an assumption: the specification leaves the way from the core dies to the vendor.
++**Open.** (1) The owner's decision: processor yes, copy engine no. (2) Images are lost with the supply; no test port, no signature, no self test of the flash cells (section 4). (3) `ts`, 10 wires per core die for its temperature, is an assumption: the specification leaves the way from the core dies to the vendor. A sensor that is stuck hot throttles the stack for good, and one that falls silent keeps its last value: nobody can leave it out yet.
+ (4) No layout, and two moves in the hierarchy before it (section 5). (5) What changes in the repository when the processor is taken: `hbf_mcu_die.patch` (the die), `hbf_mcu_tb.patch` (`tb/hbf_die/run.py` and `tb/hbf_top/rams.py` leave out the new files), `hbf_mcu_docs.patch` (`ontology/hbf_requirements.toml`: firmware download, self test,
+ sensors of the core dies), points 10, 16 and 22 of `docs/design/round2.md`.

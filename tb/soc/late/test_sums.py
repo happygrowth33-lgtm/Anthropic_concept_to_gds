@@ -283,6 +283,23 @@ async def cut_and_again(dut):
 
 
 @cocotb.test()
+async def same_cycle(dut):
+    """The news that a part has come everywhere reaches channel 0 in the very cycle in which its own next part ends. The first run says how far apart the channels are, the others
+    move the late one by single cycles, so one of them must hit it; a lost news holds the channel for good or lets it store too much."""
+    shape = Shape(NCH, 256, 256)
+    for bound in sorted(set(BOUNDS) - {0}) or [0]:
+        delay, seen = 400, []
+        for i in range(12):
+            await run(dut, rng(708), shape, layers=1, tokens=8, experts=12, att=4500, ring=6.0, bound=bound, quiet=True, same="same_cycle", late=[(1, NCH - 1, 1, delay)])
+            ends = [[int(x[1]) for x in (ln.split() for ln in (WORK / "events.txt").read_text().splitlines()) if x[0] == "E" and int(x[2]) == c] for c in (0, NCH - 1)]
+            lag = [min((a - b for a in ends[0] if a >= b), default=0) for b in ends[1][3:12]]      # from a part of the last channel to the next one of the first
+            seen.append((delay, min(lag)))
+            # the news needs 2 * NCH + 3 cycles at most: bring the shortest way to 1, 2, 3 ... of them
+            delay = delay + min(lag) - 1 if i == 0 else delay - 1
+        dut._log.info(f"SAME CYCLE bound {bound}: (delay, cycles from the end of a part in the late channel to the next end in channel 0): {seen}")
+
+
+@cocotb.test()
 async def random_late(dut):
     """Everything at random: shapes, choices, spaces, ring, speeds, stops of HBM, and several channels late at any time."""
     n, first = int(E("RUNS", 6)), int(E("RUN0", 0))

@@ -1,0 +1,10 @@
+--- a/rtl/hbf_rd_lane_ctl.sv
++++ b/rtl/hbf_rd_lane_ctl.sv
+@@ -366,6 +366,7 @@
+             if (cp_v && !cp_done && cp_retry)      retry_pend[cp_slot]    <= 1'b1;
+             if (alloc)                             retry_cnt[alloc_ptr]   <= '0;
+             if (cp_v && !cp_done)                  retry_cnt[cp_slot]     <= cp_retry ? retry_cnt[cp_slot] + 1'b1 : '0;
++            if (lost_q[2])                         retry_cnt              <= '0;     // retry_stage starts again, so its tries do, too
+             for (int b = 0; b < NBANK; b++)
+                 bank_cnt[b] <= bank_cnt[b]
+                              + 2'(take    && win_page[pick][BANK_LG-1:0] == BANK_LG'(b))

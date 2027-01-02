@@ -1,0 +1,24 @@
+--- a/rtl/soc/pkt_if.sv
++++ b/rtl/soc/pkt_if.sv
+@@ -376,16 +376,19 @@
+     logic [17:0]  rg_o;
+     logic [31:0]  rg_d;
+     assign n_ok = exists(b_addr[28:25], b_addr[24:20]) && !(b_addr[28:25] == '0 && b_addr[24:20] == MYY && b_addr[29] == die) && (b_write || b_addr[29] == die);
+-    assign n_go = b_valid && a_node && n_ok && !rg_pend && !rg_wait && !rg_done && !late;
++    logic [31:0]  rg_lost;                              // tags of reads whose answer has not come in time: not used again before it has come, or a late answer would be taken for that of another read
++    assign n_go = b_valid && a_node && n_ok && !rg_pend && !rg_wait && !rg_done && !late && (b_write || !rg_lost[rg_tag]);
+     assign rg_here = rg_wait && r_ans && r_addr[24:20] == rg_tag;
+     always_ff @(posedge clk or negedge rst_n)
+-        if (!rst_n) {rg_pend, rg_wait, rg_done, rg_tag} <= '0;
++        if (!rst_n) {rg_pend, rg_wait, rg_done, rg_tag, rg_lost} <= '0;
+         else begin
+             rg_pend <= n_go || (rg_pend && !rg_out);
+             rg_done <= rg_here && !late;                    // in the last cycle of the limit it is too late
+             if (n_go && !b_write)                         rg_wait <= 1'b1;
+             else if (rg_here || (late && a_node))         rg_wait <= 1'b0;
+             if (rg_done || (late && a_node)) rg_tag <= rg_tag + 1'b1;   // an answer that comes too late is nobody's
++            if (r_ans && !rg_here)               rg_lost[r_addr[24:20]] <= 1'b0;
++            if (late && a_node && rg_wait && !rg_here) rg_lost[rg_tag] <= 1'b1;
+         end
+     always_ff @(posedge clk) begin
+         if (n_go) {rg_t, rg_we, rg_far, rg_x, rg_y, rg_o, rg_be, rg_d} <= {rg_tag, b_write, b_addr[29] != die, b_addr[28:20], b_addr[19:2], b_be, b_wdata};

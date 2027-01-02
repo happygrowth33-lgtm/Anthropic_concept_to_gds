@@ -2,8 +2,9 @@
 //
 // Eight pseudo-channels work in lockstep, so one burst (32 bytes each) is one 256-byte word.
 // Word pairs: the even word lies in bank group 0, the odd word in bank group 1, same bank
-// number, row and column. The controller only knows bank pairs; a pair of bursts takes
-// 4 device clocks and never has to wait for the bank-group rule inside the pair.
+// number, row and column. A pair of bursts takes 4 device clocks and never has to wait for the
+// bank-group rule inside the pair. The controller keeps its books by bank pairs; only port K can
+// ask for single words, and then opens and reads just the bank in which they lie.
 package hbm_pkg;
     localparam int BA_W  = 3;           // banks per bank group, log2
     localparam int PB_W  = 2 + BA_W;    // bank pair: {stack ID, bank}
@@ -11,12 +12,14 @@ package hbm_pkg;
     localparam int COL_W = 5;           // 32 bursts per 1 KB page
     localparam int OFF_W = COL_W + 1;   // word inside a row of a bank pair: 64 words = 16 KiB
     localparam int BLK_W = 2;           // 4 KiB blocks per row of a bank pair, log2
+    localparam int KI_W  = 5;           // number of a row job of port K
 
     // Row commands, one bank group per command
     typedef enum logic [1:0] {ROW_ACT, ROW_PRE, ROW_REF} row_op_e;
 
     // Settings, constant while traffic runs.
-    //   g_*: device clocks from the first burst of a word pair to that of the next
+    //   g_*: device clocks from the first burst of a word pair to that of the next; a pair of which only
+    //        one word is wanted counts from the place where its even word stands or would stand
     //   t_*: controller cycles
     typedef struct packed {
         logic [6:0] g_rr;       // read  -> read,  same stack ID
@@ -26,7 +29,9 @@ package hbm_pkg;
         logic [6:0] g_rw;       // read  -> write
         logic [6:0] g_wr;       // write -> read
         logic [3:0] t_rrd;      // between the two activates of a bank pair
-        logic [4:0] t_act;      // activate -> next activate or refresh
+        logic [4:0] t_act;      // activate of a bank pair -> next activate or refresh
+        logic [3:0] t_one;      // activate of a single bank -> next activate or refresh
+        logic [5:0] t_faw;      // at most four activates or refreshes of banks within this time
         logic [5:0] t_rcdr;     // activate -> read
         logic [5:0] t_rcdw;     // activate -> write
         logic [6:0] t_rc;       // activate -> activate, same bank pair
@@ -43,7 +48,7 @@ package hbm_pkg;
         logic [7:0] r_len;      // word pairs that port R gets per read phase, however many writes wait
         logic [7:0] w_age;      // closed write jobs wait no longer than this for a write phase, in 16 cycles
         logic [4:0] r_burst;    // word pairs of port R before port K is asked again
-        logic [7:0] k_share;    // part of the data slots guaranteed to port K, in 1/256
+        logic [7:0] k_share;    // part of the word pairs guaranteed to port K, in 1/256; a lonely word counts like a pair
         logic       w_ilv;      // alternate writes between two rows (two stack IDs)
     } hbm_cfg_t;
 
@@ -59,12 +64,14 @@ package hbm_pkg;
         logic [ROW_W-1:0]  row;
     } job_t;
 
-    // The same for port K: up to four 4 KiB blocks of one row
+    // The same for port K: requests for up to four 4 KiB blocks of one row
     typedef struct packed {
         logic                v;
         logic                rdy;
         logic                act;
-        logic [2**BLK_W-1:0] blk;   // blocks still to be read
+        logic                whole; // opened for all words of a block
+        logic [1:0]          m;     // bank groups in which the row is opened; no request of the job needs another
+        logic [2**BLK_W-1:0] blk;   // blocks with a request that is still to be read
         logic [PB_W-1:0]     pb;
         logic [ROW_W-1:0]    row;
     } kjob_t;
@@ -115,7 +122,7 @@ package hbm_pkg;
         logic [31:0] r_pair;    // word pairs read for port R
         logic [31:0] k_pair;    // word pairs read for port K
         logic [31:0] half;      // of these: pairs with one word only
-        logic [31:0] act;       // bank pairs activated
+        logic [31:0] act;       // bank pairs or single banks activated, one operation each
         logic [31:0] pre;       // bank pairs closed by a precharge command
         logic [31:0] refr;      // bank pairs refreshed
         logic [31:0] ref_late;  // refreshes that had to go first

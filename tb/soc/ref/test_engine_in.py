@@ -3,10 +3,11 @@ CHO packet names the sender by its token, also in a packet with the mark alone; 
 
   python tb/soc/ref/test_engine_in.py       env SEEDS (1), STEPS (2)
 
-The right choices come from the plain model (plain.py), the packets from the play of the reference. Planted: seven faults in the packets, each must be seen."""
+The right choices, codes and scales come from the plain model (plain.py), the packets from the play of the reference. Planted: ten faults in the packets, each must be seen."""
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -66,6 +67,31 @@ def spoil(senders, what):
     return s
 
 
+def store(act, tokens, s, abase, D):
+    """what stands in the activation store afterwards: word abase + 64 T + i = codes 128 i .. of token T with eight scales; words of tokens that do not live are nobody's business"""
+    out, got = [], {}
+    for a in act: got.setdefault(a.word - abase, []).append(a)
+    if any(len(x) > 1 for x in got.values()): out.append("a word of the activation store comes twice")
+    code, scale = np.asarray(s["x4"]).reshape(len(tokens), -1), np.asarray(s["sx"]).reshape(len(tokens), -1)
+    for T, n in tokens.items():
+        for i in range(D // 128):
+            x = got.get(64 * T + i)
+            if x is None: out.append(f"activations of token {T}, word {i}: missing"); continue
+            c, v = np.asarray(x[0].codes).ravel(), np.asarray(x[0].scales).ravel()
+            if np.shape(x[0].codes) != (128,) or np.shape(x[0].scales) != (8,): out.append(f"activations of token {T}, word {i}: shapes {np.shape(x[0].codes)} and {np.shape(x[0].scales)} instead of 128 codes and 8 scales")
+            elif (c != code[n, 128 * i:128 * i + 128]).any() or (v != scale[n, 8 * i:8 * i + 8]).any(): out.append(f"activations of token {T}, word {i}: other codes or scales than the plain model")
+    return out
+
+
+def spoil_act(act, what):
+    x = [SimpleNamespace(word=a.word, codes=np.array(a.codes), scales=np.array(a.scales)) for a in act]
+    k = next(i for i, a in enumerate(x) if a.codes.any() and a.scales.any())
+    if what == "codes cut by groups": x[k].codes = np.tile(x[k].codes, 2).reshape(-1, 16)
+    elif what == "a scale changed": x[k].scales[0] ^= 1
+    else: del x[k]
+    return x
+
+
 def main():
     seeds, steps, bad, total = int(os.environ.get("SEEDS", 1)), int(os.environ.get("STEPS", 2)), 0, 0
     for name in ("demo_a", "demo_b"):
@@ -91,15 +117,17 @@ def main():
                         n = sum(len(p) for p in senders.values())
                         total += n
                         words = [a.word for a in act]
-                        if len(set(words)) != len(words): out.append("a word of the activation store comes twice")
-                        need = len(T) * c.M["D"] / 128
-                        if len(words) not in (need, 2 * need): out.append(f"{len(words)} packets of activations, {need:g} per digit are needed")
+                        out += store(act, {int(x): i for i, x in enumerate(T)}, s, e["f"]["abase"], c.M["D"])
                         bad += bool(out)
                         if out or step == 0 and seed == 1:
                             print(f"{'FAILS' if out else 'good'}  {name}, {waves} waves, seed {seed}, step {step}, layer {l}: {n} packets of choices from {len(senders)} programs, {len(words)} of activations" + (f"; {len(out)} objections, first: {out[0]}" if out else ""), flush=True)
                         if step == 0 and seed == 1 and l == 0:
                             for what in ("a choice twice", "another expert", "another gate", "no mark", "a packet gone", "sender not named", "a token cut"):
                                 seen = look(spoil(senders, what), want, k, e["f"]["lasts"])
+                                bad += not seen
+                                print(f"       planted, {what}: {'found, ' + seen[0] if seen else 'NOT FOUND'}")
+                            for what in ("codes cut by groups", "a scale changed", "a packet of activations gone"):
+                                seen = store(spoil_act(act, what), {int(x): i for i, x in enumerate(T)}, s, e["f"]["abase"], c.M["D"])
                                 bad += not seen
                                 print(f"       planted, {what}: {'found, ' + seen[0] if seen else 'NOT FOUND'}")
             c.ref.Play = plain_play

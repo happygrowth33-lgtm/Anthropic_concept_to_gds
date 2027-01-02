@@ -440,8 +440,8 @@ class Check:
 
     def cuts(s):
         """a matrix lies in memory once, cut for one shape: every record that reads it must have this shape, whatever its wave; its operands and results must
-        belong to the slice and the groups of these weights"""
-        z, ws = s.z, sorted((r for r in s.t.plan if r["name"].startswith("w_")), key=lambda r: r["base"])
+        belong to the slice and the groups of these weights. And every matrix is read as a whole, in every wave, by its own layer"""
+        z, ws, read = s.z, sorted((r for r in s.t.plan if r["name"].startswith("w_")), key=lambda r: r["base"]), {}
         at = [r["base"] for r in ws]
         for i, f in enumerate(s.f):
             if s.kind[i] != "tile_mat": continue
@@ -453,7 +453,14 @@ class Check:
             k = bisect.bisect_right(at, f["base"]) - 1
             w = ws[k] if k >= 0 and f["base"] < at[k] + ws[k]["units"] else None
             if w is None: s.bad(i, "its weights lie in no matrix of the plan"); continue
-            s.matrix_shape(i, f, gx * gy, w, int(f["xbase"] + v.ravel()[0] * f["xstep"]), int(f["dest"] + v.ravel()[0] * f["tstep"]))
+            part = s.matrix_shape(i, f, gx * gy, w, int(f["xbase"] + v.ravel()[0] * f["xstep"]), int(f["dest"] + v.ravel()[0] * f["tstep"]))
+            e = s.t.entries[i]
+            if w["layer"] != e["layer"]: s.bad(i, f"a record of layer {e['layer']} reads the weights {w['key']}")
+            read.setdefault((w["key"], e["wave"]), set()).add(part)
+        for w in ws:
+            for k in range(len(s.t.waves)):
+                gone = set(range(w["slices"] * w["turns"])) - read.get((w["key"], k), set())
+                if gone: s.bad(None, f"no record of wave {k} reads part {min(gone)} of {w['key']}")
 
     def matrix_shape(s, i, f, N, w, xa, ya):
         for a, b in (("outs", f["outs"]), ("beats", f["beats1"] + 1), ("bstep", f["bstep"]), ("N", N)):
@@ -472,6 +479,9 @@ class Check:
         n1 = ceil(f["outs"] * (1 if f["e4"] else 2), 64)
         want = sl * y["lstep"] + hh * w["F"] * f["lstep"] if n1 % 4 == 0 else k * w["F"] * f["lstep"]
         if f["dest"] - y["base"] != want: s.bad(i, f"results at {f['dest'] - y['base']} of the region, slice {sl} belongs to {want}")
+        return k
+
+    def asked(s): pass                                                  # product tables: attention and scans against the model file. The small ones are played
 
     def tile_att(s, i, f):
         z, t, out = s.z, s.t, []
@@ -596,6 +606,8 @@ class Check:
                 f"pages from {f['page']} and residents from {f['res']}, layer {l} lies at {at * pages} and {z.ring_words + at * beats}")
         if f["res"] + beats > t.border * 16 - z.store_words: s.bad(i, "residents reach into the store of down results")
         if f["layer"] != l: s.bad(i, "wrong label for the layer")
+        top = int.from_bytes(np.float32(t.model["moe"].get("limit", 0)).tobytes()[2:], "little")      # BF16; no limit: 0
+        if (f["climg"], f["climu"]) != (top, top): s.bad(i, f"limits of gate and up are {f['climg']:x} and {f['climu']:x}, the model file says {top:x}")
         if len(set(T.tolist())) != len(T): s.bad(i, "a token comes from two records")
         return out
 
@@ -785,6 +797,15 @@ class Check:
                     (f.get("add_cnt", 0), f.get("add_xm", 0), f.get("add_ym", 0))):
                 if c and any(c not in zero.get(k, ()) for k in ids(s.reach(xm, ym)[0] & ~own)): s.bad(i,
                         f"counter {c} is not set to 0 before the first step"); return
+        for p in t.setup:
+            at = (p.addr & 0x3FFFF) * 4 - U.R.REGS["NODE"]
+            if p.kind == "REG" and 0 <= at < 0x18 and s.reach(p.xm, p.ym)[0] & s.of("port"):
+                s.bad(None, "the list changes the settings of the HBM controllers (hbm_cfg_t), k_share stands alone at +0x218")
+        have = {(p.xm, p.ym, (p.addr & 0x3FFFF) * 4): p.data for p in t.setup if p.kind == "REG"}
+        if have.get((*z.mask("eng"), U.R.REGS["NODE"] + 8)) != t.store or t.store % 16 or t.store + z.store_words > t.border * 16:
+            s.bad(None, "STORE of the engines does not name the place of the plan")
+        for k in ("tile", "vec", "eng", "port"):
+            if (*z.mask(k), U.R.REGS["ERR_ADD"]) not in have: s.bad(None, f"nobody hears of errors of a node of kind {k}: ERR_ADD is not set")
         ram = {}                                                        # programs of the vector tiles: cluster -> {byte: word}
         for p in t.setup:
             at = (p.addr & 0x3FFFF) * 4 - U.R.REGS["RAM"]
@@ -794,14 +815,41 @@ class Check:
         if ram:
             if sorted(ram) != list(range(z.clusters)) or any(ram[u] != ram[0] for u in ram): s.bad(None, "not every cluster gets the same programs")
             else:
-                if sorted(ram[0]) != list(range(0, 4 * len(ram[0]), 4)): s.bad(None, "the programs have gaps")
+                if sorted(ram[0]) != list(range(U.FIRST, U.FIRST + 4 * len(ram[0]), 4)): s.bad(None, "the programs have gaps or do not begin at their place")
                 for i, f in enumerate(s.f):
                     if s.kind[i] == "vec_run" and f["prog"] not in ram[0]: s.bad(i, f"program {U.PROG_AT[f['prog']]} is not loaded"); break
         const = {(p.xm, p.ym): U.unpack_record("eng_const", p.data) for p in t.setup if p.kind == "REC"}
         for h, (x, y) in enumerate(z.engine):
             c = const.get((1 << x, 1 << y))
-            if c is None: s.bad(None, f"engine {h} gets no constants")
-            elif c["first"] != h * t.per_stack or (c["nf"] + c["nr"]) != t.per_stack: s.bad(None, f"engine {h} has the wrong experts")
+            if c is None: s.bad(None, f"engine {h} gets no constants"); continue
+            if c["first"] != h * t.per_stack or (c["nf"] + c["nr"]) != t.per_stack: s.bad(None, f"engine {h} has the wrong experts")
+            for x in s.constants(c): s.bad(None, f"constants of engine {h}: {x}")
+
+    def constants(s, c):
+        """eng_const against the model file: how an expert lies on a channel, and the spaces for activations beside an FP4 tile"""
+        z, m, out = s.z, s.t.model["moe"], []
+        two = lambda n, w: (c[n] & (1 << w) - 1, c[n] >> w)
+        per, beats = 32 if c["s32"] else 16, []
+        if (per == 32) == (m["weight"] == "fp4_16"): out.append("numbers per scale")
+        for i, (rows, inputs) in enumerate(((2 * m["width"], m["input"]), (m["input"], m["width"]))):      # gate and up together, down
+            g, u, p, q = (two(n, w)[i] for n, w in (("grps", 6), ("units", 7), ("pages", 16), ("pad", 6)))
+            beats.append(g * u * (per // 2 + 1))                        # of 64 bytes, the scales in front
+            if (g * 32 * z.nch, u * 8 * per) != (rows, inputs): out.append(f"part {i} is no matrix of {rows} x {inputs}")
+            if 64 * p - q != beats[i]: out.append(f"part {i}: pages less pad are not its length")
+        if (c["rdown"], c["rwords"]) != (beats[0], sum(beats)): out.append("lengths in the ring")
+        if c["ktop"] != m["choices"] - 1: out.append("choices of a token")
+        if c["ring"] % sum(beats) or not 2 * sum(beats) <= c["ring"] <= z.ring_words: out.append("the ring holds whole experts, two at least, and not more than its places")
+        if not 1 <= c["lead"] or c["ahead"] > c["lead"]: out.append("lead, ahead")
+        # spaces: masks for running tokens (low half) and for those from the ring (high half); a space begins at its 10-bit address
+        used, lines = [], (m["input"] // 64, m["width"] // 64)
+        for mask, w, at, n, what in ((c["smask"], 4, c["sa"], lines[0], "gate and up"), (c["qmask"], 8, c["qa"], lines[1], "down")):
+            live, back = mask & (1 << w) - 1, mask >> w
+            if not live or not back or live & back: out.append(f"spaces for {what}: none for one of the two uses, or one for both")
+            used += [(at >> 10 * i & 1023, n) for i in ids(live | back)]
+        used.sort()
+        if any(a + n > b for (a, n),
+                (b, _) in zip(used, used[1:])) or used[-1][0] + used[-1][1] > z.act_lines: out.append("spaces beside the tiles overlap or do not fit")
+        return out
 
     def run(s, memory=True):
         if not s.forms(): return s.out
@@ -810,7 +858,7 @@ class Check:
         except (ValueError, KeyError) as x: s.bad(None, f"cannot be played: {x}"); return s.out
         if not ok: return s.out
         s.counters()
-        s.plan(); s.cuts()
+        s.plan(); s.cuts(); s.asked()
         if memory: s.memory()
         return s.out
 

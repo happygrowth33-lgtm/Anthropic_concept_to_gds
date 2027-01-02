@@ -77,7 +77,6 @@ int main(int argc, char **argv) {
     stops = 0;
     const u64 t0 = now;
     while (now < t0 + warm + cycles && bad.sum() < 20) {
-        const bool count = now >= t0 + warm;
         if (now == t0 + warm) { for (auto &q : p) q.words = q.ring_w = q.ring_r = q.wait = 0; for (auto &a : t) a.busy = a.idle = 0; std::fill(hist.begin(), hist.end(), 0); lat = lat_n = 0; }
         // ---- what happens at this edge, from the values before it
         for (auto &a : t) {

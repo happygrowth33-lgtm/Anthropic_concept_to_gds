@@ -1,0 +1,307 @@
+--- a/tb/hbf_die/dies_real.sv
++++ b/tb/hbf_die/dies_real.sv
+@@ -69,6 +69,10 @@
+     localparam int LEFT = NCH / 2, K = CHAN < LEFT ? LEFT - 1 - CHAN : CHAN - LEFT, SIDE = CHAN < LEFT ? 0 : 1, J = K / 2 % 2 == 0 ? 1 - K % 2 : K % 2;
+     logic up, up_q, cold;
+ `ifdef HBF_STACK                                // the channel is a block of its own: what the die level hears from it
++    // For the simulator such a block hands its clock on together with its new data and not before them. Registers behind it that use this clock,
++    // hbf_die_chain, would take every value a cycle too early and lose or double commands. They get the clock of the strip from here; passed_clock
++    // sees that it is the same one.
++    initial force tb_die.u_die.side[SIDE].pair[K/2].strip[J].ch.pins_clk = {2{clk}};
+     assign up       = tb_die.u_die.u_aon.ch_rst_n[CHAN];
+     assign run      = tb_die.u_die.u_aon.run[CHAN];
+     assign fatal    = tb_die.u_die.u_aon.fatal[CHAN];
+@@ -102,4 +106,14 @@
+     assign chan = 16'(CHAN);
+     assign {wrong, n_reads, n_writes, n_wbeats, flushed} = '0;
+ endmodule
++
++// The clock that a strip hands on to the registers in front of the core dies has at every edge the level of its own.
++module passed_clock (
++    input wire       clk,
++    input wire [1:0] pins_clk
++);
++    a_low:  assert property (@(posedge clk) pins_clk == 2'b00);
++    a_high: assert property (@(negedge clk) pins_clk == 2'b11);
++endmodule
++bind hbf_base_die_ch passed_clock u_passed_clock (.clk(lclk), .pins_clk);
+ `default_nettype wire
+--- a/tb/hbf_die/run.py
++++ b/tb/hbf_die/run.py
+@@ -7,11 +7,13 @@
+   python tb/hbf_die/run.py func  NCH=3        function, with small stand-ins for the link core and the flash channel
+   python tb/hbf_die/run.py link  NCH=2        what needs the real link core (rtl/link and the open core below it)
+   python tb/hbf_die/run.py stack NCH=16       the same parts, all channels at once; channel and NPU end are compiled once each
+-  python tb/hbf_die/run.py npu   NCH=2        like stack, but at the NPU side stands the compute die's own end of the link (npu_host) and not the open core
++  python tb/hbf_die/run.py npu   NCH=2        like stack, but at the NPU side stands the compute die's own end of the link (npu_host) and not the open core;
++                                              TESTCASE=test_stack with NCH=16: all channels at once, with the real link ends of both dies
+   python tb/hbf_die/run.py real  NCH=1 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
+                                               the real flash channel and a model of the core dies, only the link core is a stand-in
+-  python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000
+-                                              every part is the real one except PHYs and core dies; compiled like stack
++  python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4
++                                              every part is the real one except PHYs and core dies; compiled like stack. STAGES: the registers on the way
++                                              to the core dies, 4 on the die and none if it is left out
+   python tb/hbf_die/run.py lint NCH=2         lint of the complete die, with the real flash channel; warnings about files of the die level count
+   python tb/hbf_die/run.py list               names of the tests
+   python tb/hbf_die/run.py check              do the kept results belong to the sources and tests as they are now?
+@@ -56,7 +58,7 @@
+ AOU = ROOT / "third_party/tt-oca-harness-aou/RTL"
+ WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
+ MODULE = {"rst": ["test_rst"], "review": ["test_review_rst"], "parts": ["test_parts"], "func": ["test_die"], "link": ["test_die_link"],
+-          "stack": ["test_die_stack", "test_die_link"], "npu": ["test_die_link"], "real": ["test_die_real"], "whole": ["test_die_whole"]}
++          "stack": ["test_die_stack", "test_die_link"], "npu": ["test_die_stack", "test_die_link"], "real": ["test_die_real"], "whole": ["test_die_whole"]}
+ TOP = {"rst": "tb_rst", "review": "review_rst", "parts": "tb_parts"}         # all others: tb_die
+ BLOCKS = ["hbf_base_die_ch", "npu_end"]                 # used NCH times,
+ HIER = ("stack", "npu", "whole")                        # in these each of them is compiled once
+--- a/tb/hbf_die/test_die_link.py
++++ b/tb/hbf_die/test_die_link.py
+@@ -14,6 +14,8 @@
+ from host import (AON, BUCR, BUCSTS, CAUSE, GRADE_RATE, LCLK, LINK, REG_KEEP, REG_PLAY, RESET_KEY, SC_OK, SLOW, ST_ACTIVE, ST_ERROR, VPR,
+                   Die)
+ 
++NPU_HOST = os.environ["DIE_COMMAND"].split("run.py ")[1].startswith("npu ")     # at the NPU's side stands the compute die's own end of the link
++
+ 
+ async def registers(die, c):
+     """A register of the channel on both ways."""
+@@ -260,4 +262,8 @@
+     d[os.environ["DIE_COMMAND"]] = {"unit": f"GB/s per channel, {LCLK} MHz, 8 cycles each way in the PHYs unless said otherwise", **out}
+     f.write_text(json.dumps(d, indent=1) + "\n")
+     assert out["read pages, four ports"] >= GRADE_RATE, out
+-    assert min(out["write pages, one port"], out["write single beats, one port"]) >= 14 / SLOW, out
++    # Writes: the buffers of the base die are chosen for 14 GB/s through one port, twice what the flash of a channel can program. The compute die's own end
++    # (run.py npu) brings 128 bits per cycle and port, one word for an address and four for a beat: 64 bytes in 5 cycles, a page in 257, and no more.
++    for name, beats in (("write pages, one port", 64), ("write single beats, one port", 1)):
++        most = 64 * beats / (1 + 4 * beats) if NPU_HOST else 64
++        assert out[name] >= min(14, 0.98 * most) / SLOW, f"{name}: {out}"
+--- a/tb/hbf_die/test_die_real.py
++++ b/tb/hbf_die/test_die_real.py
+@@ -1,7 +1,7 @@
+ """The die level with the real flash channel (run.py real): start, resets, heat and interrupt through all of the die.
+ 
+-The core dies are the model tb/hbf_boot/nand_full.sv, delivered without data; only the link core is a stand-in. Every line that
+-is read is compared with what was written; the pages are written in the order in which a flash takes them.
++The core dies are the model tb/hbf_boot/nand_full.sv, delivered without data; only the link core is a stand-in, with run.py whole not even that. Every line
++that is read is compared with what was written; the pages are written in the order in which a flash takes them. Channel 0 works, others run beside it.
+ """
+ import cocotb
+ from cocotb.triggers import Timer
+@@ -55,7 +55,7 @@
+     assert st == BUSY, f"a flash command during the start: status {st}"
+     t = await die.until(lambda: die.one("ready"), 2_000_000, "READY")
+     dut._log.info(f"READY {t} ns after the link")
+-    assert await die.aon(RUNS) == 1 and await die.aon(FATAL) == 0 and await die.aon(DIE) & 1
++    assert await die.aon(RUNS) == (1 << die.n) - 1 and await die.aon(FATAL) == 0 and await die.aon(DIE) & 1
+     assert await die.rd(0, BUCSTS, mmio=1) == (SC_OK, 1) and await die.main_reg(0, 0, BUCSTS) == (0, 1)
+     assert (await die.rd(0, STAT, mmio=1))[1] >> 10 & 7 == 1, "a new device"
+     st, _ = await die.cmd(0, 0, 0)
+@@ -96,7 +96,7 @@
+     await begin(die)
+     await die.until(lambda: die.one("ready"), 2_000_000, "READY")
+     await die.enable(0)
+-    assert die.one("s_was_cold") == 1
++    assert die.get("s_was_cold", 0) == 1
+     await filled(die, 48)
+     for kind in (0, 1, 2):
+         starts = die.get("s_starts", 0)
+@@ -104,7 +104,7 @@
+         assert await die.aon(CAUSE) == 4 + kind and die.get("s_starts", 0) == starts + (kind == 2)
+         assert die.one("ready"), "READY belongs to the stack and stays"
+         if kind == 2:
+-            assert await die.aon(KEPT) == 1 and not die.one("s_was_cold"), "the block tables were thrown away"
++            assert await die.aon(KEPT) == (1 << die.n) - 1 and not die.get("s_was_cold", 0), "the block tables were thrown away"
+             await die.until(lambda: die.get("s_run", 0), 400_000, "the channel runs again")
+             await die.enable(0)
+         await readable(die, 60)
+@@ -129,22 +129,22 @@
+     await die.restart()
+     assert die.one("ready") and not die.one("s_was_cold") and await die.aon(CAUSE) == 1
+     await readable(die, 60)
+-    # figure 32: EN = 0, wait for the stop, supplies away; everything is there after the next start
+-    v = (await die.rd(0, BUCC, mmio=1))[1]
+-    assert (await die.wr(0, BUCC, v & ~1, mmio=1))[0] == SC_OK
+-    await die.until(lambda: die.get("s_shst", 0) == 2, 2_000_000, "the channel stops")
++    # figure 32: EN = 0 in all channels, wait for the stop, supplies away; everything is there after the next start
++    v = await die.every(lambda c: die.rd(c, BUCC, mmio=1))
++    assert all(sc == SC_OK for sc, _ in await die.every(lambda c: die.wr(c, BUCC, v[c][1] & ~1, mmio=1)))
++    await die.until(lambda: all(die.get("s_shst", c) == 2 for c in die.all), 2_000_000, "the channels stop")
+     await Timer(1, "us")
+-    assert await die.aon(STOPPED) == 1
++    assert await die.aon(STOPPED) == (1 << die.n) - 1
+     dut.resetbd_n.value = 0
+     await Timer(1, "us")
+     dut.vdd_ok.value = 0
+     await Timer(2, "us")
+     await die.volts_up()
+     dut.resetbd_n.value = 1
+-    await die.host_down(0)
+-    await die.host_up(0)
+-    await die.link_up(0)
+-    assert die.one("s_was_cold") == 1
++    await die.every(die.host_down)
++    await die.every(die.host_up)
++    await die.every(die.link_up)
++    assert die.one("s_was_cold") == (1 << die.n) - 1
+     await die.until(lambda: die.one("ready"), 2_000_000, "READY after the supplies were away")
+     assert (await die.rd(0, STAT, mmio=1))[1] >> 10 & 7 == 3, "started from what the stop has saved"
+     await die.enable(0)
+@@ -176,7 +176,7 @@
+     dut.tj.value = 212                                                  # shutdown
+     await die.until(lambda: die.one("temp_range") == 3, 20_000, "shutdown")
+     await die.until(lambda: die.get("h_state", 0) == ST_ERROR, 5000, "the link goes down")
+-    await die.until(lambda: die.get("s_shst", 0) == 2, 2_000_000, "orderly stop because of the heat")
++    await die.until(lambda: all(die.get("s_shst", c) == 2 for c in die.all), 2_000_000, "orderly stop because of the heat")
+     dut.tj.value = 100
+     await die.stays(lambda: die.one("cattrip") and die.one("temp_range") == 3, 3000, "CATTRIP during the shutdown", 10)
+     await die.pulse_bd()
+@@ -316,7 +316,7 @@
+     assert old["lockout"] == 1 and old["links"] >= m["links"] + 3, old
+     assert not die.one("ready") and await die.aon(KEPT) == 0, "too late, the tables are there"
+     await die.bucr(0, 2)
+-    assert die.one("s_was_cold") == 1
++    assert die.get("s_was_cold", 0) == 1
+     old = await same(old, "BUCR 10 before the tables are there")
+     await die.until(lambda: die.one("ready"), 2_000_000, "READY")
+     dut.tj.value = 200
+@@ -326,7 +326,7 @@
+     old = await marks()
+     assert old["ces"] == 1 and old["lockout"] == 1
+     await die.bucr(0, 2)
+-    assert die.one("s_was_cold") == 0
++    assert die.get("s_was_cold", 0) == 0
+     old = await same(old, "BUCR 10")
+     await die.pulse_bd()
+     old = await same(old, "RESETBD_n")
+@@ -351,7 +351,7 @@
+         n = die.get("s_starts", 0)
+         await die.pulse_bd()
+         if life is None:
+-            usual = await die.until(lambda: not die.one("s_in_reset"), 5000, "the channel is out of its reset", 1)
++            usual = await die.until(lambda: not die.get("s_in_reset", 0), 5000, "the channel is out of its reset", 1)
+         else:                                                           # 42 cycles: synchroniser, filter of the pin, cutting off
+             await Timer(max(1, round(usual + life - 42 * per)), "ns")
+             dut.resetsb_n.value = 0
+@@ -359,7 +359,7 @@
+             await die.pins_up()
+             await die.volts_up()
+             await die.pulse_bd()
+-            await die.until(lambda: not die.one("s_in_reset"), 5000, "the channel is out of its reset", 1)
++            await die.until(lambda: not die.get("s_in_reset", 0), 5000, "the channel is out of its reset", 1)
+         await Timer(500, "ns")
+         starts = die.get("s_starts", 0) - n
+         cut += starts == 2
+--- a/tb/hbf_die/test_die_stack.py
++++ b/tb/hbf_die/test_die_stack.py
+@@ -1,4 +1,5 @@
+-"""All channels of the die together (run.py stack), with the real link core and adapter; flash channels and PHYs are stand-ins.
++"""All channels of the die together, with the real link core and adapter; flash channels and PHYs are stand-ins. At the NPU's side stands the
++open link core (run.py stack) or the compute die's own end of the link (run.py npu).
+ 
+ Every channel has a clock of its own, up to 2 % off the nominal 1 GHz (500 or 250 MHz with LCLK), so its rate differs as much.
+ """
+@@ -48,6 +49,7 @@
+         d[os.environ["DIE_COMMAND"]] = {
+             "sources": os.environ["DIE_SOURCES"], "test": "passed" if done else "not through",
+             "clocks_GHz": [round(g, 3) for g in ghz], "data": "checked by the NPU ends", "flash_channels": "stand-in tb/hbf_die/channel_light.sv",
++            "link_end_of_the_NPU": "rtl/link/npu_host.sv" if "run.py npu " in os.environ["DIE_COMMAND"] else "rtl/link/hbf_link_host.sv, the open core",
+             "phy": "tb/hbf_die/phy_model.sv, 8 cycles each way", "wanted_GB_s": {"channel": GRADE_RATE - 1, "sum": GRADE_RATE * die.n}, **out,
+             "simulation": {"memory_MB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024, "minutes": round((time.time() - begun) / 60, 1)}}
+         f.write_text(json.dumps(d, indent=1) + "\n")
+--- a/docs/handover/die.md
++++ b/docs/handover/die.md
+@@ -13,42 +13,46 @@
+ | Kind | State on the merged circuits |
+ |---|---|
+ | `rst NCH=3`, `review`, `parts` | finished, 9 (seeds 1, 2), 2 and 3 tests passed, rows valid |
+-| `func NCH=3` | 23 of 23 passed at 1,000, 500 and 250 MHz; `tb_die.sv` has changed since (first clock edge, no effect on the circuits), and `run.py check` accepts all three rows |
++| `func NCH=3` | 23 of 23 passed at 1,000, 500 and 250 MHz; `tb_die.sv` has changed since (first clock edge, no effect on the circuits), so the three rows have to be made once more |
+ | `stack NCH=2` (real link and adapter at both ends, stand-in for the flash side) | 5 of 5 passed at 19:14 with the OLD `hbf_link_rx.sv`; to be repeated with the new one |
+ | `stack NCH=2`, `test_link_start` (new; open link core at the compute die) | seeds 1 to 4 passed on the repaired files: 256 starts (reset types 01, 10 and power-up, every start with another clock, registers read all the time), none dead; the first flit came before the own Active in 74 starts at the base die and in 181 at the other end. **The same test with the old line in `hbf_link_rx.sv` fails at the very first power-up** (seed 1; the first flit came 3 cycles before the own Active in both channels) |
+-| `npu NCH=2` (new kind: the compute die's own end `npu_host` against ours) | `test_link_start` seeds 1 to 16 passed: 1,024 starts, none dead, first flit before the own Active in 355 (base die) and 668 (compute die). With the old line in `npu_host_rx.sv` it passes as well (64 starts): our end sends a flit only when there is something in it, so that old line was harmless against this base die; it hangs against an end that sends empty flits (shown by the tests in `tb/link`). The four other tests of this kind have not run |
++| `npu NCH=2` (new kind: the compute die's own end `npu_host` against ours) | `test_link_start` seeds 1 to 16 passed: 1,024 starts, none dead, first flit before the own Active in 355 (base die) and 668 (compute die). With the old line in `npu_host_rx.sv` it passes as well (64 starts): our end sends a flit only when there is something in it, so that old line was harmless against this base die; it hangs against an end that sends empty flits (shown by the tests in `tb/link`). 26 December: the four other tests and `test_stack` passed as well, seeds 1 to 4. Through one port this end writes 15.9 GB/s of whole pages and 12.8 GB/s of single beats, through four 63.2: it brings 128 bits per cycle and port, one word for the address and four for a beat. The limit of 14 GB/s in `test_link_rate` was that of the open core and now takes the smaller of both |
++| `npu NCH=16`, `test_stack` | Passed on 26 December, seed 1: 16 channels at once with the real link ends of both dies read 3,509.9 GB/s of whole pages, lowest channel 215.6; 13 channels while 3 are reset 2,846.3 GB/s. The flash channels are the stand-in and faster than the link: this is what the link carries |
+ | `stack NCH=16` | Passed on the final files, 25 December 23:26 (`results/hbf_die_stack.json`, sources b25e294d): 16 channels at once read 3,509.3 GB/s of whole pages, lowest channel 215.6, 219.4 GB/s per channel at 1 GHz; 13 channels while 3 are reset 2,846.5 GB/s; no dead link. With the old `hbf_link_rx.sv` one link stayed dead after a reset (fault below) |
+ | `real NCH=1` (complete flash channel, stand-in for the link) | 4 tests passed on 25 Dec 14:57 on files from before the merge; all 6 passed at the layout engineer of the die on the set of 19:10; no valid row for the final set |
+-| `whole NCH=2` (the complete base die; at the compute side adapter, open link core and a generator of traffic; PHY and flash dies are models) | Ran for the first time on 26 December and passed, with a repair of the bench that is not in the repository yet; see [chip_level](chip_level.md), section 1a |
++| `whole NCH=2` (everything real except PHY and flash dies), sizes as in step 5 | Built and run for the first time on 26 December, passed: `test_whole` seeds 1 to 3 (one channel reset with type 00, 01 and 10 while the other works), `test_whole_severe` seed 1, and of `test_die_real` `test_real_link_counters` and `test_real_always_on`. `test_real_start` and `test_real_heat` passed as well, `test_real_resets` and `test_real_marks` were cut off by a restart of the machine. Before the repair of the bench `test_whole` and `test_whole_severe` stopped with "command to a busy plane", see the traps |
++| `whole NCH=16`, `test_whole`, sizes as in step 5, flash times 150, 500 and 800 cycles (read, program, erase) in place of 300, 3,000 and 5,000 | Passed on 26 December, seed 1: all 16 real channels start together, READY 140,900 ns after the links. 13,590 pages (55.7 MB) written, 47.3 MB read back and compared, nothing wrong; three channels reset with type 00, 01 and 10 while 13 write and read on. 252,460 ns. No stored row, because the times were changed |
+ | planted bugs (`tb/hbf_die/mutate.py`, 90) | not run on the merged set; 18 of 18 planted crossing holes and the earlier list of bugs were found before the merge |
+-| crossings (`tb/hbf_die/cdc.py`) | finished on the merged set, 22:40: 4,121 flip-flops, 289 kinds of crossings (292 in the newest run, `results/hbf_die_cdc.json`), none without a method; 21 of 21 planted holes found (two of them only after a repair of the checker: one exception was too wide, one planted change was no hole) |
++| crossings (`tb/hbf_die/cdc.py`) | finished on the merged set, 22:40: 4,121 flip-flops, 289 kinds of crossings, none without a method; 21 of 21 planted holes found (two of them only after a repair of the checker: one exception was too wide, one planted change was no hole) |
+ | the design as the synthesis reads it (`AS_READ=1 ... func NCH=3`) | never run on the merged set |
+ | synthesis (`tb/hbf_die/synth.py`, 1,000 ps, no wires) | finished: `hbf_aon` 911 um2, 604 ps; `hbf_rst` 744 um2, 3,171 ps (a reset net to a port, clock 5,000 ps); `hbf_sbreg` 1,107 um2, 454 ps; `hbf_sbreg_host` 969 um2, 560 ps; `hbf_base_die_fdi` 12 um2, 502 ps; no RAM bits. The strip `hbf_base_die_ch`: only from the layout |
+ 
+ **The fault of the evening (found by `stack NCH=16`, repaired 21:27):** after a reset of a link about one start in 120 never came up, without any error. The receiver's `pending` was set by every flit, also by an empty one; the other end sends an empty flit
+ in every cycle until the link is enabled; if the first of them arrived before the own FDI was Active, the own ActivateReq was held back for ever. Repaired at both ends: `rtl/link/hbf_link_rx.sv` 37ed890f, `rtl/link/npu_host_rx.sv` d3bf79f7.
+ 
+-**Not proven:** the complete die (`whole`) with more than two channels; anything with a real PHY (it is a model: 8 cycles each way for flits, 120 for a sideband word, both assumed); the layout of the sideband packets against the UCIe
++**Not proven:** the complete die (`whole`) at full size (PL_LG 7 and BLK_LG 10 in place of 4 and 4) and with the compute die's own end of the link; anything with a real PHY (it is a model: 8 cycles each way for flits, 120 for a sideband word, both assumed); the layout of the sideband packets against the UCIe
+ specification itself; whole pages at 500 and 250 MHz over the real link (at least 96 and 48 GB/s wanted).
+ 
+ ## 3. Next steps, in this order
+ Before: `export PATH=<eda>/bin:$PATH` (Verilator 5.054, cocotb 2.1.0, yosys with slang), `BUILD_ROOT=<folder with 2 GB>`, `RESULTS=<repository>/results`, `CCACHE_DIR=<folder>`. A run has passed when its last line says "failed: none" and the return code is 0.
+ Times were measured on 4 cores with a load of 45: with free cores expect a third or less. One simulation is one thread and needs about 60 MB; memory of the compiler steps was not measured (under 1.5 GB each).
+-1. (Done on 25 December, 23:26 UTC.) `TESTCASE=test_stack python tb/hbf_die/run.py stack NCH=16`: the headline of the stack rests on it. Build about 10 min, 6 min of simulation, 58 MB. Wanted: at least 191 GB/s per channel, 3,072 GB/s together,
++1. `TESTCASE=test_stack python tb/hbf_die/run.py stack NCH=16` **first of all**: the headline of the stack rests on it and it has no valid row. Build about 10 min, 6 min of simulation, 58 MB. Wanted: at least 191 GB/s per channel, 3,072 GB/s together,
+    and the part "after the resets" through (there one of 16 links stayed dead before the repair); row in `results/hbf_die_stack.json` with `"test": "passed"`.
+ 2. `TESTCASE=test_link_start SEED=5-16 python tb/hbf_die/run.py stack NCH=2`: 120 s of processor time per seed (64 starts), build 140 s. Passed: `results/hbf_die_starts.json` has 16 seeds. SEED=1-16 with `npu NCH=2` costs 15 s per seed.
+ 3. After any change of the receivers: the same test with the old file must fail, `SWAP=hbf_link_rx=<old file> TESTCASE=test_link_start python tb/hbf_die/run.py stack NCH=2` (old files, and a log of the failing start with the states of both ends:
+    `work/hbf_die/hunt`). Expected: "not within 60000 ns: link of channel 0". It is also planted bug 89 of `mutate.py`; bug 90 (`npu_host_rx.sv`, kind `npu`) will be found by the assertion `a_start` only, not by a dead link, see the table.
+-4. All tests of `stack NCH=2` and `npu NCH=2` (no TESTCASE), REUSE=1 after the builds of 2: 15 min each here.
+-5. `python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4`, before that the same with `BUILD_ONLY=1`, then `REUSE=1 MODULE=test_die_real TESTCASE=test_real_link_counters,test_real_always_on`. Time unknown.
++4. All tests of `stack NCH=2` (no TESTCASE), REUSE=1 after the build of 2: 15 min here. `npu NCH=2`: done on 26 December.
++5. `python tb/hbf_die/run.py whole NCH=2 PL_LG=4 BLK_LG=4 LB_W=2 SPARES=2 AREA_LG=10 BOOT_LIMIT=200000 STAGES=4`, before that the same with `BUILD_ONLY=1`, then `REUSE=1 MODULE=test_die_real TESTCASE=test_real_link_counters,test_real_always_on`. Done on 26 December. Still to do: `REUSE=1 MODULE=test_die_real TESTCASE=test_real_resets,test_real_marks`. Processor time: build 10 min and 750 MB, then 1 s for 600 ns with two channels: 6 to 9 min for each test. With 16 channels 1 s for 67 ns: `test_whole` takes 63 min and 150 MB. For that run `SWAP=dies_real=<file>` gave a copy of `dies_real.sv` with the shorter flash times; they save little at the start, which reads its pages in small pieces.
+    Only when `rtl/hbf`, `rtl/link` and `rtl/ucie` do not change any more. NCH=1 cannot be built (see traps).
+-6. `real NCH=1` with the same sizes (6 tests), `func NCH=3` at three clocks (`LCLK=500`, `LCLK=250`, none; 20 min each here), then `test_link_bucr`, `test_link_error` with seeds 2 to 4 and with LCLK=500 and 250.
++6. `real NCH=2` with the same sizes (6 tests; one channel cannot be built, see traps), `func NCH=3` at three clocks (`LCLK=500`, `LCLK=250`, none; 20 min each here), then `test_link_bucr`, `test_link_error` with seeds 2 to 4 and with LCLK=500 and 250.
+ 7. `python tb/hbf_die/mutate.py` (6 builds, then some 100 short runs, 2 to 4 hours here), expected 90 of 90: a bug that is not found means a better test, not a shorter list.
+ 8. `AS_READ=1 python tb/hbf_die/run.py func NCH=3` (needs docker or another yosys with slang), `python tb/hbf_die/run.py lint` and `check`.
+ Round two (agreed): a counter in `hbf_link_cfg` S_POLL that reports an error when the link is Active and never enabled; FILTER = 22 instead of 21 in `hbf_rst` (margin for the 100 ns of the reset pins); a plane that falls silent while the channel works never answers its reads.
+ 
+ ## 4. Traps
+-- Verilator 5.054 loops for ever in its constant folder at `hbf_aon.sv` line 150 with NCH = 1 and eats 7 GB: build `stack`, `npu`, `whole` with two channels or more.
++- Verilator 5.054 loops for ever in its constant folder at `hbf_aon.sv` line 150 with NCH = 1 and eats 7 GB: build `stack`, `npu`, `real`, `whole` with two channels or more.
++- A block that Verilator compiles on its own (`hier_block`) hands its clock on together with its new data and not before them. Registers behind it that use this clock take every value a cycle too early. `hbf_die_chain` behind
++  `hbf_base_die_ch` is the only such place (`whole` with STAGES > 0): commands came twice or not at all. `dies_real.sv` gives these registers the clock of the strip directly, and `passed_clock` sees that it is the same one.
+ - `run.py` rows are keyed by a digest of the sources without comments and of the tests; a changed test file invalidates its rows. `MODULE`, `PLUS`, `WAY_PS` and `SWAP` runs are never kept.
+ - Use the python of the eda folder; the system's has no cocotb. `REUSE=1` runs the old build without looking whether a source is newer.
+ - `LCLK=250`: time limits counted in link clocks become four times longer; `until()` in the tests already multiplies by SLOW, own waits have to as well.
+--- a/docs/notes/notes_hbf_die.md
++++ b/docs/notes/notes_hbf_die.md
+@@ -34,7 +34,6 @@
+ ## What the NPU has to do
+ - **BUCR**: end the commands (7.3), write BUCR, get the answer, stop the own FDI keeper (`adp_on` = 0), **wait until the own link leaves Active** (the base die has gone), then reset the own adapter and PHY main band (for type 01 and 10 the link
+   core, too) and bring them up again. If it resets first, the base die sees a lost partner: LinkError, and then only type 01 or 10 helps.
+-  **If the link is already down when BUCR is written, this order is wrong** (seen with both dies on 26 December, being checked): the own link comes up again after 1.2 µs and drops at 2.3 µs, when the base die's reset arrives. Then reset the own end only after register 0x25C shows the reset, or 5 µs after the BUCR.
+ - After a LinkError: BUCR type 01 over the sideband. Commands under way are lost, their answers never appear in the new session. The readers of the channel (`hbf_rd_lane`) would wait for them for ever: reset them together with the NPU end
+   of the link, before the step is repeated. If the commands do not end within T_DRAIN (5 ms), type 01 becomes a reset of the channel (CAUSE = 7).
+ - Interrupt: message 10010b (vendor-defined, without data) of the sideband, code 0xFF, subcode 0x48, level in the address field; sent at every change and again every 65,536 cycles, so a lost message heals. The NPU needs `hbf_sbreg_host` or the
+@@ -64,7 +63,7 @@
+ - STRAP and CHIPID are taken over anew at every RESETSB_n, as at power-up, and kept through RESETBD_n and while the die runs (our reading; table 6, note 3 leaves it open).
+ 
+ ## Clock and reset crossings: the complete list is in `results/hbf_die_cdc.json` (`tb/hbf_die/cdc.py`)
+-The script makes a netlist with yosys and follows the input of every flip-flop back to its sources: merged set, die with two channels: 4,121 flip-flops, 289 kinds of crossings (292 in the newest run, `results/hbf_die_cdc.json`), none without a method; 21 of 21 planted holes found
++The script makes a netlist with yosys and follows the input of every flip-flop back to its sources: merged set, die with two channels: 4,121 flip-flops, 289 kinds of crossings, none without a method; 21 of 21 planted holes found
+ | From -> to | What | How |
+ |---|---|---|
+ | middle -> strip, both reference clock | resets, `*_on`, `cold`, `lived`, `tj`, answers | falling edge to rising edge, clock and signal on the same way |
+@@ -95,13 +94,15 @@
+ | `func` | all of the die level, adapter | link core, flash channel, PHY | 23 tests with three channels: power-up, registers over both ways, BUCR, LinkError, heat, interrupt, damaged and lost sideband packets, random events. Merged set: 23 of 23 at 1,000, 500 and 250 MHz |
+ | `AS_READ=1 func` | the same as a netlist of the synthesis front end | the same | NOT run on the merged set |
+ | `stack NCH=2` | and the link core on both sides | flash channel, PHY | `test_link_start`, repaired files: 256 starts here and 1,024 with the kind `npu` (the compute die's own end), none dead (874 BUCR 01, 246 BUCR 10, 160 power-ups; first flit before the own Active in 429 at the base die, in 849 at the other end). With the old `hbf_link_rx` it fails at the very first power-up (flit 3 cycles before the own Active); the old `npu_host_rx` passes against this base die, which sends no empty flits. The five other tests passed at 19:14 with the old `hbf_link_rx` and have NOT been repeated |
+-| `stack NCH=16` | the same | the same | Passed with the repaired link on 25 December, 23:26 UTC: 3,509.3 GB/s, lowest channel 215.6, no dead link (`results/hbf_die_stack.json`). Before, at 19:50 with the old `hbf_link_rx`: all 16 channels at once 3,509 GB/s of read pages, the lowest 215.6 GB/s; 13 while 3 are reset 2,846 GB/s; then one link stayed dead after a BUCR (the fault repaired at 21:27) |
++| `stack NCH=16` | the same | the same | Passed with the repaired link (25 Dec, 23:26, and 26 Dec): all 16 channels at once 3,509 GB/s of read pages, the lowest 215.6 GB/s; 13 while 3 are reset 2,846 GB/s; no dead link |
++| `npu NCH=2`, `NCH=16` | the same, and at the NPU's side the compute die's own end `npu_host` | the same | 26 Dec: 6 tests with two channels, seeds 1 to 4; `test_stack` with 16 channels: 3,510 GB/s together, the lowest 215.6 GB/s, 13 while 3 are reset 2,846 GB/s |
+ | `real` | flash channel, die level, adapter | link core, PHY, core dies `nand_full` | 4 tests passed before the merge (`hbf_channel` of 25 Dec, 14:57); all 6 passed at the layout engineer of the die on the set of 19:10; NOT repeated on the final set |
+-| `whole NCH=2` | everything on the base die; at the compute side adapter, open link core and a generator of traffic | PHY, core dies | First run on 26 December, passed, with a repair of the bench that is not in the repository yet ([chip_level](../handover/chip_level.md), section 1a) |
++| `whole NCH=2` | everything on the base die, link core and adapter of the NPU | PHY, core dies | 26 Dec, small sizes, `STAGES=4`: `test_whole` seeds 1 to 3, `test_whole_severe`, and of `real` the start, heat, the counters of the link and the always-on registers |
++| `whole NCH=16` | the same | the same, with shorter flash times | 26 Dec, small sizes, `STAGES=4`: `test_whole` seed 1, 55.7 MB written, 47.3 MB read back and compared |
+ Planted bugs: 90 (`tb/hbf_die/mutate.py`), NOT run on the merged set. Lint of the complete die with every real part: no message about the die level (merged set, one channel, integration engineer, 25 Dec 17:42).
+ 
+ ## Measured
+-One channel at 1 GHz with the link core of 19:14 (`run.py stack NCH=2`, `results/hbf_die_rate.json`), PHYs 8 cycles each way: read pages through four ports 219.4 GB/s, through one port 64.0, single beats 35.2; write pages through one port 17.3 GB/s, single beats 17.4, through four ports 64.0. With 16 cycles each way: write pages through one port 12.7, read pages through four ports 219.4. BUCR until the link is up again: type 00 2.6 to 2.9 us, 01 and 10 3.1 us.
++One channel at 1 GHz with the link core of 19:14 (`run.py stack NCH=2`, `results/hbf_die_rate.json`), PHYs 8 cycles each way: read pages through four ports 219.4 GB/s, through one port 64.0, single beats 35.2; write pages through one port 17.3 GB/s, single beats 17.4, through four ports 64.0. With 16 cycles each way: write pages through one port 12.7, read pages through four ports 219.4. With the compute die's own end (`run.py npu NCH=2`, 26 Dec): read pages 219.4 and 64.0, single beats 32.0; write pages through one port 15.9, single beats 12.8, through four ports 63.2; with 16 cycles each way 11.7 to 12.1 through one port, reads as before. BUCR until the link is up again: type 00 2.6 to 2.9 us, 01 and 10 3.1 us.
+ 
+ ## Synthesis (ASAP7 typical, 1,000 ps, 200 ps taken at each port, no wires; `tb/hbf_die/synth.py`, `results/hbf_die_synth.json`)
+ `hbf_aon` (16 channels) 911 um2, 604 ps; `hbf_rst` (16 channels) 744 um2, 3,171 ps with a clock of 5,000 ps (a net to a port that the synthesis leaves without a buffer); `hbf_sbreg` with its mux 1,107 um2, 454 ps; `hbf_sbreg_host` (NPU side) 969 um2, 560 ps; `hbf_base_die_fdi` 12 um2, 502 ps. No RAM bits. The strip: only from its layout.

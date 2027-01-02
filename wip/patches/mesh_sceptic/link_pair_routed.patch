@@ -1,0 +1,36 @@
+--- a/flow/soc_link_pair.py
++++ b/flow/soc_link_pair.py
+@@ -73,17 +73,20 @@
+ names = body[:re.search(r"^\*(PORTS|D_NET)\b", body, re.M).start()]        # and no further: the list of the ports looks the same ("*1 I")
+ names = {m[1]: m[2].replace("\\", "") for m in re.finditer(r"^\*(\d+) (\S+)$", names, re.M)}
+ unit = "\n".join(x for x in head.splitlines() if re.match(r"\*(T|C|R|L)_UNIT", x))
++def whose(tok):
++    """*12:3 -> name number 12; the extraction of routed wires writes a port with its plain name, lo_d[66]"""
++    m = re.match(r"\*(\d+)", tok)
++    return names.get(m[1]) if m else tok.replace("\\", "")
+ def node(tok, t, port_node):
+-    """*12:3 or *12:A or *12 (a port) -> name in the pair"""
+-    m = re.match(r"\*(\d+)(?::(\S+))?$", tok)
+-    n, sub = names[m[1]], m[2]
++    """*12:3 or *12:A or *12 or lo_d[66] (a port) -> name in the pair"""
++    n, sub = whose(tok), tok.partition(":")[2] or None
+     if n in insts and sub and not sub.isdigit(): return f"i{ii[n]}_{t}:{sub}"
+     if sub is None or n not in nets:                        # a port: the place where both pieces meet
+         q = n if n in ports else None
+         net = ports[q][0]
+         return f"{wire(net, t)}:{port_node}" if q in link else f"{plain(q)}_{t}"
+     return f"{wire(n, t)}:{int(sub) + (500000 if t == 'b' else 0)}"
+-known = lambda tok: (lambda n: n in nets or n in insts or n in ports)(names.get(re.match(r"\*(\d+)", tok)[1]))
++known = lambda tok: (lambda n: n in nets or n in insts or n in ports)(whose(tok))
+ joined, seen = {}, set()
+ for t in "ab":
+     for m in re.finditer(r"^\*D_NET \*(\d+) (\S+)\n(.*?)^\*END", body, re.M | re.S):
+@@ -96,7 +99,7 @@
+             if w[0] in ("*CONN", "*CAP", "*RES"): part = w[0]
+             elif part == "*CONN":
+                 if w[0] == "*P":
+-                    q = names[re.match(r"\*(\d+)", w[1])[1]]
++                    q = whose(w[1])
+                     if q not in link: conn.append(f"*P {plain(q)}_{t} {w[2]}")
+                 elif w[0] == "*I": conn.append(f"*I {node(w[1], t, 0)} {w[2]}")
+             elif part == "*CAP": cap.append([node(x, t, 999999) for x in w[1:-1] if known(x)] + [w[-1]])     # the other side of a capacitor may be a supply: ground

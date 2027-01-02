@@ -47,7 +47,7 @@ CIRCUIT = {
     31: ("pkt_if", "a read of a dead node ends without an error", "if (late) {b_ready, b_err} = '1;", "if (late) {b_ready, b_err} = {1'b1, !(@ && a_node)};", ["packet:nodes"]),
     32: ("pkt_if", "the packet changes while it waits for the mesh", "if (!o_v || taken) begin\n            o_s <=", "if (!o_v || taken || (@ && ask[0])) begin\n            o_s <=", ["packet:ack_waits"]),
     33: ("pkt_if", "SYNC throws lines away as long as it waits", "b_wdata[1] && (quiet || !b_wdata[0]);", "b_wdata[1] && (quiet || !b_wdata[0] || @);", ["packet:everything", "packet:window"]),
-    34: ("pkt_if", "a line is given to another address while its request stands at the socket", "if (!l_ask[l]) {l_busy[l], l_gen[l]}", "if (!l_ask[l] || @) {l_busy[l], l_gen[l]}", ["packet:silent_mesh"]),
+    34: ("pkt_if", "a line is given to another address while its request stands at the socket", "if (!l_ask[l] && l_gen[l] != '1) {l_busy[l], l_gen[l]}", "if ((!l_ask[l] && l_gen[l] != '1) || @) {l_busy[l], l_gen[l]}", ["packet:silent_mesh"]),
     35: ("pkt_if", "every answer of a node is taken, also one that comes too late", "else if (rg_here) rg_d", "else if (rg_here || (@ && r_ans)) rg_d", ["packet:late_answers"]),
     36: ("pkt_if", "the number in a request goes on while it stands at the socket", "{rg_t, 1'b0, rg_we, rg_o}, REG)", "{@ ? rg_tag : rg_t, 1'b0, rg_we, rg_o}, REG)", ["packet:silent_mesh"]),
     37: ("pkt_if", "TAKE is content with the row that a waiting store has asked for", "wr && is_take && ws == W_IDLE && v_need", "wr && is_take && (ws == W_IDLE || @) && v_need", ["packet:window", "packet:everything"]),
@@ -61,6 +61,10 @@ CIRCUIT = {
     48: ("dma_regs", "fields that are written while the command before still waits are thrown away", "cmd <= field;\n        if (s1_we)", "cmd <= field;\n        if (s1_we && (cmd_free || !@))", ["dma:one_command"]),
     49: ("dma_regs", "the place of a command is free again before the program has read its answer", "- (DQ_LG+1)'(heard[c]);", "- (DQ_LG+1)'(@ ? pop[c] : heard[c]);", ["dma:commands"]),
     47: ("reg_cdc", "the data of a read are not held while the answer crosses", "if (b_valid && b_ready) a_rdata <= b_rdata;", "if ((b_valid && b_ready) || @) a_rdata <= b_rdata;", ["dma:registers"]),
+    53: ("pkt_if", "the tag of a load that was given up is used again while its answer is still out", "rg_lost[rg_tag]        <= 1'b1;", "rg_lost[rg_tag]        <= !@;", ["packet:late_tag"]),
+    54: ("pkt_if", "the tag of a late answer stays lost for ever", "if (r_ans && !rg_here) ", "if (r_ans && !rg_here && !@) ", ["packet:late_tag"]),
+    55: ("pkt_if", "a load of a living node waits behind a tag that is lost", "|| rg_lost[rg_tag]) rg_tag", "|| (rg_lost[rg_tag] && !@)) rg_tag", ["packet:dead_nodes"]),
+    56: ("pkt_if", "the number of a line goes round while its old answers are still out", "l_gen[l] + 4'd1};\n                    end\n", "l_gen[l] + 4'd1};\n                        if (@ && !l_ask[l] && l_gen[l] == '1) {l_busy[l], l_gen[l]} <= '0;\n                    end\n", ["packet:old_lines"]),
     50: ("csr_chain", "what a link answers does not reach the bus", "reg_rdata <= ca_v ? ca_i : '0;", "reg_rdata <= ca_v && !@ ? ca_i : '0;", ["care:lost_page"]),
     51: ("ctl_tile", "the interrupt of the DMA hangs on the wrong line", "{irq_i[14:7], dma_irq, irq_i[5:4],", "{irq_i[14:7], dma_irq && !@, irq_i[5] || (dma_irq && @), irq_i[4],", ["care:loading"]),
     52: ("ctl_tile", "the answers of the two chains are swapped", "{c_ready[w], c_rdata[w]}", "{c_ready[w], c_rdata[@ ? NW - 1 - w : w]}", ["care:lost_page"]),
@@ -95,12 +99,28 @@ PROGRAM = {
     86: ("care.c", "the last reads of the old block count as a new wish", " || (k->age && k->last == block))))", ")))", ["virt:asks_again"]),
     87: ("flash.c", "a page that only the flash care has missed spoils the step", "if (!care_moves(c, p >> 15 & 63)) {", "if (1) {", ["virt:failing"]),
     88: ("play.c", "what the links counted before the play spoils its first step", "        flash_poll();                           // what the links", "        ;                                       // what the links", ["virt:lost_page"]),
-    89: ("care.c", "the pause waits for a stack that is too hot to be written", "if (!care[c].off && !(care_hot >> (c >> 4) & 1)) n +=", "if (!care[c].off) n +=", ["virt:pause"]),
+    89: ("care.c", "the pause waits for a stack that is too hot to be written", "if (!care[c].off && !care[c].down && !(care_hot >> (c >> 4) & 1)) n +=", "if (!care[c].off && !care[c].down) n +=", ["virt:pause"]),
     90: ("play.c", "a table is played before the links work", "    if ((r = flash_ready(~0u))) return r; ", "    ", ["virt:too_early"]),
     91: ("load.c", "a copy is given to a link that does not work", "        if ((r = flash_ready(1u << c))) break;\n", "", ["virt:too_early"]),
     92: ("play.c", "a bad step is repeated although a link was lost", "if (!r) r = flash_ready(~0u);", ";", ["virt:too_early"]),
-    93: ("main.c", "raw packets leave before the links work", "if (!(r = flash_ready(~0u))) r = play_raw(", "r = play_raw(", ["virt:too_early"]),
+    93: ("main.c", "raw packets leave before the links work", "        if ((r = flash_ready(~0u))) break;\n        box.orders", "        box.orders", ["virt:too_early"]),
     94: ("flash.c", "a link that was lost counts as good as long as it says ready", ">> 16 & 7) != 1) {", ">> 16 & 1) != 1) {", ["virt:too_early"]),
+    95: ("care.c", "a list is given to the DMA before it stands in the memory", "            p = e;\n        }\n    WIN_SYNC = 1;", "            p = e;\n        }\n    ;", ["care:rewrite"]),
+    96: ("care.c", "a page whose link has gone away counts as a bad one", "    if (code == DMA_CUT) k->down = 1; ", "    ", ["virt:link_lost"]),
+    97: ("care.c", "after a lost link a block goes on where it was", "    start_over(k);\n    if (++k->drops", "    if (++k->drops", ["virt:link_lost"]),
+    98: ("care.c", "a link that goes away again and again holds up its block for ever", "#define DROPS 3 ", "#define DROPS 200 ", ["virt:link_lost"]),
+    99: ("flash.c", "the own end of a link runs while the other one is reset", "        own_end(c, 0);\n        u32 refused", "        u32 refused", ["virt:link_lost"]),
+    100: ("flash.c", "the own end is let go before the other one has gone through its reset", "        while (now() - t0 < 5 * US) { }         // before its reset", "        // before its reset", ["virt:link_lost"]),
+    101: ("flash.c", "a link is reset under a copy", "    while (DMA(DMA_BUSY) >> c & 1) {", "    while (0) {", ["virt:link_and_read"]),
+    102: ("flash.c", "a link is reset under a step that has never ended", "    if (box.orders == OPEN) return 0;", "", ["virt:broken_off"]),
+    103: ("flash.c", "tries in vain are not counted", "        box.link_tries++;\n", "", ["virt:link_lost"]),
+    104: ("play.c", "a step begins without a look at the links", "    u32 r = flash_look();", "    u32 r = 0;", ["virt:link_lost"]),
+    105: ("main.c", "a restart of the program forgets that readers wait", "        box.orders = open;\n", "        box.orders = open & 0;\n", ["virt:broken_off"]),
+    106: ("load.c", "only the copy that failed is given again, although its superblock has begun before", "            give(c, slot[c].from);", "            give(c, slot[c].at);", ["virt:load_again"]),
+    107: ("load.c", "a superblock that begins again misses the copies behind its first one", "    if (slot[c].state == 2 && slot[c].at != slot[c].last) {", "    if (0) {", ["virt:load_again"]),
+    108: ("crt0.S", "a register that does not answer is not asked again", "    li t0, 2\n    bltu a1, t0, 2f", "    li t0, 1\n    bltu a1, t0, 2f", ["virt:silent_node"]),
+    109: ("main.c", "nobody hears of a register that never answers", "    fail(E_PKT, address, 1u << 5); ", "    ", ["virt:silent_node"]),
+    110: ("flash.c", "the base dies start again although readers of a broken step wait for their words", "    if (box.orders == OPEN) return bad(~0u, OPEN);", "", ["virt:broken_off"]),
     83: ("rom.c", "the ROM starts a program with a wrong check sum", "return s == h->sum;", "return 1;", ["virt:rom"]),
 }
 
@@ -141,7 +161,7 @@ def test(kind, case, fault, seed=1, fw=None):
     """True if the test passes."""
     e = dict(os.environ, KEEP="1", RTL=str(BUILD / "faults"), NAME="_faults", FAULT=str(fault), CASE=rf"\.{case}$" if case else "", SEED=str(seed), WORKDIR=f"f{fault}_{case or 'all'}", RESULTS_DIR=str(BUILD / "faults/results"))
     if not case: e.pop("CASE")
-    if fw: e["FW"] = str(fw)
+    if fw: e["FW"], e["SW"] = str(fw), str(Path(fw).parent)
     e.pop("RESULT", None)
     e["SEEDS"] = "1"
     run = [HERE / "virt.py", "rom"] if case == "rom" else [HERE / "fw_virt.py", case] if kind == "virt" else [HERE / "run.py", kind]

@@ -1,0 +1,38 @@
+--- a/tb/hbf_die_parts/tb_band.sv	2026-12-26 16:58:35.607868761 +0000
++++ b/tb/hbf_die_parts/tb_band.sv	2026-12-26 16:58:35.999169600 +0000
+@@ -7,13 +7,15 @@
+     localparam int PL = $bits(pl_t), LP = $bits(lp_t), AL = $bits(all_t), CM = $bits(cmd_t), RS = $bits(rsp_t);
+     logic [1:0] p_lclk; logic [4095:0] p_pl_data, s_lp_data; logic [2*PL-1:0] p_pl; logic [2*LP-1:0] s_lp; logic [2*RS-1:0] s_rsp;
+     logic [AL-1:0] m_all; logic [FAR*CM-1:0] m_cmd; logic [FAR*RS-1:0] f_rsp;
+-    localparam int OUT = 2 + 4096 + 2*PL + 4096 + 2*LP + 2 + 2 + 2*AL + 16 + FAR*RS + AL + FAR*CM;
++    logic [1:0] s_up; logic [FAR-1:0] m_dn, f_up;                   // wires of the processor of the die
++    localparam int MCU = 2 + 4096 + 2*PL + 4096 + 2*LP + 2 + 2 + 2*AL + 16 + FAR*RS + AL + FAR*CM, OUT = MCU + 2 + 2*FAR;
+     logic [OUT-1:0] o [2], hi = '0, lo = '0;
+ 
+ `define PORTS(m, i) .p_lclk, .p_pl_data, .p_pl, .s_lp_data, .s_lp, .s_rsp, .m_all, .m_cmd, .f_rsp, \
+         .s_lclk(o[i][0 +: 2]), .s_pl_data(o[i][2 +: 4096]), .s_pl(o[i][4098 +: 2*PL]), .p_lp_data(o[i][4098+2*PL +: 4096]), .p_lp(o[i][8194+2*PL +: 2*LP]), \
+         .p_sb_rst_n(o[i][8194+2*PL+2*LP +: 2]), .p_mb_rst_n(o[i][8196+2*PL+2*LP +: 2]), .s_all(o[i][8198+2*PL+2*LP +: 2*AL]), .s_cmd(o[i][8198+2*PL+2*LP+2*AL +: 16]), \
+-        .m_rsp(o[i][8214+2*PL+2*LP+2*AL +: FAR*RS]), .f_all(o[i][8214+2*PL+2*LP+2*AL+FAR*RS +: AL]), .f_cmd(o[i][8214+2*PL+2*LP+3*AL+FAR*RS +: FAR*CM])
++        .m_rsp(o[i][8214+2*PL+2*LP+2*AL +: FAR*RS]), .f_all(o[i][8214+2*PL+2*LP+2*AL+FAR*RS +: AL]), .f_cmd(o[i][8214+2*PL+2*LP+3*AL+FAR*RS +: FAR*CM]), \
++        .s_up, .m_dn, .f_up, .s_dn(o[i][MCU +: 2]), .m_up(o[i][MCU+2 +: FAR]), .f_dn(o[i][MCU+2+FAR +: FAR])
+     hbf_die_band #(.ODD(ODD), .FAR(FAR)) u_rtl (`PORTS(rtl, 0));
+     hbf_die_band_gl                      u_gl  (`PORTS(gl, 1));
+ 
+@@ -27,14 +29,14 @@
+             for (int i = 0; i < AL; i++) m_all[i] = 1'($urandom());
+             for (int i = 0; i < FAR*CM; i++) m_cmd[i] = 1'($urandom());
+             for (int i = 0; i < FAR*RS; i++) f_rsp[i] = 1'($urandom());
+-            p_lclk = 2'($urandom());
++            p_lclk = 2'($urandom()); s_up = 2'($urandom()); m_dn = FAR'($urandom()); f_up = FAR'($urandom());
+             #1;
+             if (o[0] !== o[1]) begin wrong++; if (wrong < 4) for (int i = 0; i < OUT; i++) if (o[0][i] !== o[1][i]) begin $display("vector %0d: output bit %0d is %b, RTL %b", n, i, o[1][i], o[0][i]); break; end end
+             hi |= o[1]; lo |= ~o[1];
+         end
+         still = OUT - $countones(hi & lo);
+-        // the two places of f_cmd behind the last channel are constants
+-        $display("%s: %0d wrong vectors of %0d, %0d outputs, %0d of them never moved (constants: %0d)", wrong == 0 && still == 2*CM ? "passed" : "FAILED", wrong, N, OUT, still, 2*CM);
++        // the two places of f_cmd and of f_dn behind the last channel are constants
++        $display("%s: %0d wrong vectors of %0d, %0d outputs, %0d of them never moved (constants: %0d)", wrong == 0 && still == 2*CM + 2 ? "passed" : "FAILED", wrong, N, OUT, still, 2*CM + 2);
+         $finish;
+     end
+ endmodule

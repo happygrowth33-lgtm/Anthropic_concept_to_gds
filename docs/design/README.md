@@ -11,6 +11,7 @@ specification's text (see REVIEW.md, section 4).
 | `ecc.md` | error correction |
 | `link.md`, `ucie.md` | AXI over UCIe; die-to-die adapter and PHY (the PHY was put aside later) |
 | `hbm.md`, `attn.md`, `vec.md`, `engine.md` | HBM4 controller; attention tile; function units; expert engine |
+| `late.md` | one flash channel is late: the bound `cfg_ahead` that keeps the channels of a stack together; a page with results, not a task |
 | `whole.md`, `verify.md`, `soc_study.md` | everything of one stack together; independent checks; study of processors, network and other models |
 
 What came out is in `docs/notes/`. For the HBM4 controller, the die-to-die adapter and the function units there are no notes yet; the text at the top of their files says how they work.

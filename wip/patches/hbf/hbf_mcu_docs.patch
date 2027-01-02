@@ -1,0 +1,32 @@
+--- a/ontology/hbf_requirements.toml
++++ b/ontology/hbf_requirements.toml
+@@ -217,7 +217,7 @@
+ at = "5.2.4.5, 8.9"
+ text = "Built-in self test (0x07)"
+ state = "out"
+-why = "The command is decoded and refused; the test patterns belong to the maker's memory and wafer test."
++why = "The command is decoded and refused; the test patterns belong to the maker's memory and wafer test. The program of the base die tests its own memories and the registers of all channels with the wires to them (docs/design/hbf_ctl.md)."
+ statements = ["admin_bist_1697"]
+ [[need]]
+ id = "admin_ucie"
+@@ -311,8 +311,9 @@
+ id = "firmware"
+ at = "8.8"
+ text = "Firmware download"
+-state = "out"
+-why = "This base die has no firmware: every function above is a circuit."
++rtl = ["hbf_mcu_fw", "hbf_mcu_mid", "hbf_mcu_rom"]
++state = "part"
++why = "Every function above is a circuit. The processor beside them takes a program over the sideband (always-on registers 0x298 to 0x2A4) and not over IEEE 1500; length and CRC-32 are checked, the old program stays until the next start; it is lost with the supply, and there is no signature (docs/design/hbf_ctl.md)."
+ [[need]]
+ id = "security"
+ at = "12"
+@@ -379,7 +380,7 @@
+ [[reading]]
+ statement = "cattrip_816"
+ kind = "reading"
+-text = "The input `tj` has to contain the temperature of the core dies, too. That is a demand on whoever drives it."
++text = "The temperatures of the core dies come in over `ts`: a circuit (hbf_mcu_heat) gives the hottest one to the heat control of all channels, the program raises CATTRIP at 105 C. Without the processor (MCU = 0) `tj` has to contain them, a demand on whoever drives it."
+ [[reading]]
+ statement = "nand_init_700"
+ kind = "gap"

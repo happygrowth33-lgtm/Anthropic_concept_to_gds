@@ -1,0 +1,147 @@
+--- a/tools/soc/check_chip.py	2026-12-26 17:15:45.828566930 +0000
++++ b/tools/soc/check_chip.py	2026-12-26 17:19:56.331496895 +0000
+@@ -226,15 +226,16 @@
+     a.add_argument("--layers", type=int)
+     a.add_argument("--kinds", action="store_true", help="one layer of every kind of the model instead of the first ones")
+     a.add_argument("--no-memory", action="store_true", help="records, order, counters and places of the plan only: for whole tables")
++    a.add_argument("--side", action="store_true", help="with the proposed field for shares that work on one group side by side")
+     a.add_argument("--low-end", action="store_true", help="with the proposed field for the first set of a wave")
+     a = a.parse_args()
+     t0 = time.time()
+-    t = mkchip.make(a.model, a.context, a.waves, "kinds" if a.kinds else a.layers, low_end=a.low_end)
++    t = mkchip.make(a.model, a.context, a.waves, "kinds" if a.kinds else a.layers, low_end=a.low_end, side=a.side)
+     t1 = time.time()
+     c = Chip(t)
+     out = c.run(not a.no_memory)
+     for x in out[:12]: print("  ", x)
+-    print(f"{a.model}, {a.context} tokens, {len(t.waves)} waves, {len(t.kinds)} layers{" (one of every kind: " + " ".join(t.kinds) + ")" if a.kinds else ""}{', field slow' if a.low_end else ''}: {len(t.entries)} records, {'accepted' if not out else f'REFUSED, {len(out)} faults'}{' (without the working memory)' if a.no_memory else ''}, largest sum of a counter per step {max(x[-1][1] for x in c.sums.values())}, farthest from a value {c.far} (made in {t1 - t0:.1f} s, checked in {time.time() - t1:.1f} s)")
++    print(f"{a.model}, {a.context} tokens, {len(t.waves)} waves, {len(t.kinds)} layers{" (one of every kind: " + " ".join(t.kinds) + ")" if a.kinds else ""}{', field slow' if a.low_end else ''}{', field sg' if a.side else ''}: {len(t.entries)} records, {'accepted' if not out else f'REFUSED, {len(out)} faults'}{' (without the working memory)' if a.no_memory else ''}, largest sum of a counter per step {max(x[-1][1] for x in c.sums.values())}, farthest from a value {c.far} (made in {t1 - t0:.1f} s, checked in {time.time() - t1:.1f} s)")
+     return bool(out)
+ 
+ 
+--- a/tools/soc/check_table.py	2026-12-26 17:15:45.832566931 +0000
++++ b/tools/soc/check_table.py	2026-12-26 17:19:56.331699428 +0000
+@@ -420,7 +420,7 @@
+             dt, ht, v = z.cut(T)
+             who = np.repeat((m * z.tiles + tile)[:, None], z.rows, 1)
+             out.append(Access("weights", m, f["base"] + mi * f["bstep"] * BLOCK, outs * beats, fmt="e4m3", names="w_", layer=True))
+-            if not f["keep"]: out.append(Access("operands", d * z.H + ht, f["xbase"] + v * f["xstep"] + fs[:, None] * f["xshare"], beats, v, who, "e4m3"))
++            if not f["keep"]: out.append(Access("operands", d * z.H + ht, f["xbase"] + v * f["xstep"] + (fs[:, None] >> f.get("sg", 0)) * f["xshare"], beats, v, who, "e4m3"))
+             for dd in range(z.D) if f["both"] else [None]:
+                 out.append(Access("results", (dt if dd is None else dd) * z.H + ht, f["dest"] + v * f["tstep"] + fs[:, None] * f["lstep"], n1, v, who,
+                         "e4m3" if f["e4"] else "bf16", write=True, whole=True))
+@@ -471,6 +471,8 @@
+         if x is None or y is None: return                               # told by the map
+         sl, hh = divmod(k, w["turns"])
+         want = sl * w["beats"] + (hh * w["F"] * f["xshare"] if w["groups"] > 1 else 0)
++        if w["groups"] > 1 and w["groups"] << f.get("sg", 0) != w["F"] * w["turns"]: s.bad(i,
++                f"{1 << f.get('sg', 0)} shares per group, but {w['F'] * w['turns']} shares for {w['groups']} groups")
+         if f["xshare"] != (x["step"] // w["groups"] if w["groups"] > 1 else 0): s.bad(i,
+                 f"steps by {f['xshare']} units from group to group, {x['name']} has {w['groups']} groups in {x['step']} units")
+         if x.get("pieces", 1) > 1 and not x.get("inside"): s.bad(i, f"its operands {x['name']} lie in {x['pieces']} slices that nobody has added")
+@@ -750,7 +752,7 @@
+         for i in range(s.n):
+             if U.CLASS[s.kind[i]] != "tile": continue
+             f = s.f[i]
+-            what = (s.kind[i], *[f.get(k) for k in ("xbase", "xstep", "xshare", "beats1", "gx", "gy", "sfirst", "slast", "own", "qbase", "nfirst")])
++            what = (s.kind[i], *[f.get(k) for k in ("xbase", "xstep", "xshare", "sg", "beats1", "gx", "gy", "sfirst", "slast", "own", "qbase", "nfirst")])
+             if f["keep"]:
+                 if load.get(f["bank"]) != what: s.bad(i, "keep = 1, but this bank holds other operands")
+                 if last != f["bank"]: s.bad(i, "keep = 1, but the record before used the other bank")
+--- a/tools/soc/mkchip.py	2026-12-26 17:15:45.816566930 +0000
++++ b/tools/soc/mkchip.py	2026-12-26 17:21:34.226665191 +0000
+@@ -41,21 +41,22 @@
+ def rnd(o): return 32 if o <= 32 else 64 if o <= 64 else up(o, 128)     # numbers in BF16 of a share
+ 
+ 
++SG = ("sg", 2 * 32 + 24, 2, "2^sg shares work on one group: operands of share fs at (fs >> sg) xshare")      # proposed, too, used with side = True only
+ if "slow" not in U.REC["tile_mat"]:                                      # started as a program this file is loaded twice, the second time by table_time.py
+-    U.R.REC["tile_mat"].append(SLOW)
+-    U.REC["tile_mat"]["slow"] = SLOW[1:3]
++    U.R.REC["tile_mat"] += [SLOW, SG]
++    U.REC["tile_mat"].update(slow=SLOW[1:3], sg=SG[1:3])
+     U.R.check("tile_mat", U.R.REC["tile_mat"], 512)                     # nothing overlaps
+ 
+ 
+ class Chip(Maker):
+-    def __init__(s, model, context=114400, waves=1, layers=None, requests=128, reuse=True, gaps=True, low_end=False, care=True, lead=None, **k):
++    def __init__(s, model, context=114400, waves=1, layers=None, requests=128, reuse=True, gaps=True, low_end=False, side=False, care=True, lead=None, **k):
+         """gaps: results of the attention are filled up to 64, 128 or 256 bytes per head, as section 7 says; low_end: assume a field that names the first set of
+         a wave (not in the rules);
+         care: the pause of the flash at the end of a step belongs to its care, see make(); lead: number of the stage for which the first record of the experts
+         waits"""
+         m = mf.load(MODELS / f"{model}.toml") if isinstance(model, str) else model
+         m["run"], m["exp"] = dict(requests=requests // 4, resident=0), {}
+-        s.context, s.ops, s.gaps, s.low_end, s.notes = context, mf.expand(m), gaps, low_end, []
++        s.context, s.ops, s.gaps, s.low_end, s.side, s.notes = context, mf.expand(m), gaps, low_end, side, []
+         z = U.die("chip")
+         q, R = 1 + m["draft"]["tokens"], requests // 4
+         super().__init__(m, z, 1, layers, reuse, **k)
+@@ -124,9 +125,11 @@
+             if line % sl or sl > 1 and (beats % 4 or not beats): continue      # a slice begins at a word of 256 bytes, and the last one ends with the line
+             for N in rect_sizes(z):
+                 F, rects = (z.H if own else z.H * z.D) * N, z.tiles // N
+-                if groups > 1 and (F > groups or groups % F): continue
+-                turns = groups // F if groups > 1 else 1
+-                size = [rnd(ceil(ceil(o, groups), 1 + e4)) * (1 + e4) if groups > 1 else rnd(ceil(ceil(o, F), 1 + e4)) * (1 + e4) for o in outs]
++                more = F // groups if s.side and groups > 1 and F > groups else 1      # shares that work on one group side by side
++                if groups > 1 and (F % groups if more > 1 else F > groups or groups % F): continue
++                turns = groups * more // F if groups > 1 else 1
++                size = [rnd(ceil(ceil(o, groups * more), 1 + e4)) * (1 + e4) if groups > 1 else rnd(ceil(ceil(o, F), 1 + e4)) * (1 + e4) for o in outs]
++                if more > 1 and any(x * (1 if e4 else 2) % 256 for x in size): continue      # the next matrix reads them as one line without gaps
+                 t = 0
+                 for w, (a, b) in enumerate(s.waves):
+                     if own: a, b = a >> 1, b >> 1
+@@ -182,7 +185,7 @@
+                                 beats1=beats - 1, bstep=bstep, wconv=0, outs=outs, rexp=0, xshare=x.get("share", 0) if groups > 1 else 0,
+                                xbase=x["base"] + sl * beats + (hh * F * x["share"] if groups > 1 else 0), xstep=x["step"], tstep=y["step"], lstep=lstep,
+                                dest=y["base"] + (sl * y["lstep"] + hh * F * lstep if dense else i * F * lstep), both=both,
+-                               **(dict(slow=a) if s.low_end else {}))
++                               **(dict(slow=a) if s.low_end else {}), **(dict(sg=(F * turns // groups).bit_length() - 1) if s.side and groups > 1 else {}))
+         s.shapes.setdefault((s.kind, "+".join(names)), (N, slices, turns, size, beats, own))
+         return {nm: v[1] for nm, v in out.items()}
+ 
+@@ -558,10 +561,11 @@
+     a.add_argument("--context", type=int, default=114400)
+     a.add_argument("--waves", type=int, default=1)
+     a.add_argument("--layers", type=int)
++    a.add_argument("--side", action="store_true", help="with the proposed field for shares that work on one group side by side")
+     a.add_argument("--low-end", action="store_true", help="with the proposed field for the first set of a wave")
+     a.add_argument("--show", action="store_true")
+     a = a.parse_args()
+-    t = make(a.model, a.context, a.waves, a.layers, low_end=a.low_end)
++    t = make(a.model, a.context, a.waves, a.layers, low_end=a.low_end, side=a.side)
+     if a.show: MK.show(t)
+     n = per_layer(t)
+     print(f"{a.model}, {a.context} tokens, {len(t.waves)} waves {t.waves}{', field slow' if a.low_end else ''}, {len(t.kinds)} layers: {len(t.entries)} records, {len(t.setup)} packets before the first step, {len(t.image()) / 1e6:.2f} MB, {len(t.par)} parameter blocks, {t.room[0]:.1f} of {t.room[1]:.1f} GB per half")
+--- a/tools/soc/mktable.py	2026-12-26 17:15:45.824566930 +0000
++++ b/tools/soc/mktable.py	2026-12-26 17:19:56.331788004 +0000
+@@ -312,7 +312,7 @@
+             tags[e.cls] = tags.get(e.cls, 0) + 1
+             # the operand banks take turns; the same operands for the same rows as in the record before are not loaded again
+             if e.cls == "tile":
+-                same = [f.get(k) for k in ("op", "xbase", "xstep", "xshare", "beats1", "gx", "gy", "sfirst", "slast", "own")]
++                same = [f.get(k) for k in ("op", "xbase", "xstep", "xshare", "sg", "beats1", "gx", "gy", "sfirst", "slast", "own")]
+                 f["keep"] = int(e.kind == "tile_mat" and same == before)
+                 bank ^= not f["keep"]
+                 f["bank"], before = bank, same
+--- a/tools/soc/soc_ref.py	2026-12-26 17:15:45.811297755 +0000
++++ b/tools/soc/soc_ref.py	2026-12-26 17:19:56.331918948 +0000
+@@ -417,7 +417,7 @@
+         if s.trace: s.ask_matrix(node, f, h, c, p, mi, fs, T)
+         d, ht, v = z.cut(T)
+         if f["keep"]: X = node.bank[f["bank"]]                          # still there
+-        else: X = np.stack([s.get(node.d, k, f["xbase"] + l * f["xstep"] + fs * f["xshare"], beats) for k, l in zip(ht, v)])
++        else: X = np.stack([s.get(node.d, k, f["xbase"] + l * f["xstep"] + (fs >> f.get("sg", 0)) * f["xshare"], beats) for k, l in zip(ht, v)])
+         node.bank = {**getattr(node, "bank", {}), f["bank"]: X}
+         y = (E4[w] @ E4[X].T).T                                         # [rows, outputs], units of 2^-18, exact
+         b = round_out(np.rint(y).astype(np.int64), 18, f["rexp"], f["e4"]).reshape(len(T), -1)
+@@ -447,7 +447,7 @@
+         assert mi < 32 and beats <= 128                                 # 5 bits of a share, 2 bits of a piece + 1 (0 = weights)
+         for r in range(0, len(T), per):
+             ln, row, set_ = int(v[r]) & (1 << half) - 1, int(ht[r]) << half | int(code[r]), int(T[r]) >> z.lg
+-            s.ask("OPR", node.d, ht[r], f["xbase"] + v[r] * f["xstep"] + fs * f["xshare"], beats if lay == 2 else 4, to if f["xshare"] == 0 else None,
++            s.ask("OPR", node.d, ht[r], f["xbase"] + v[r] * f["xstep"] + (fs >> f.get("sg", 0)) * f["xshare"], beats if lay == 2 else 4, to if f["xshare"] == 0 else None,
+                   lambda k, w: U.put_bits(A["OPR"], word=4 * w, row=row, bank=f["bank"], lay=lay), z.H * gx * gy if f["xshare"] == 0 else 0,
+                   lambda k: 1 << 14 | k + 1 << 12 | (tag & 3) << 10 | set_ << 6 | ln)
+ 

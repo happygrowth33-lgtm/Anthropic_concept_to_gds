@@ -1,0 +1,89 @@
+--- a/tb/hbm/hbm4_pc.sv
++++ b/tb/hbm/hbm4_pc.sv
+@@ -24,7 +24,8 @@
+     parameter int ID     = 0,           // place in the stack, part of the initial contents
+     parameter int N_SID  = HBM4_SID,
+     parameter int ROWS   = HBM4_ROWS,
+-    parameter bit LOUD   = 1            // print the first violation
++    parameter bit LOUD   = 1,           // print the first violation
++    parameter bit WATCH  = 1            // count a refresh that does not come at all, or too rarely, as a violation; without it only a refresh that comes too late is one
+ ) (
+     input  wire                   clk,
+     input  wire                   rst_n,
+@@ -63,6 +64,8 @@
+     longint t_act [NB], t_pre [NB], t_rd [NB], t_wr [NB];
+     longint t_ref [NB];                             // last per-bank refresh
+     longint t_fresh [NB];                           // last refresh of any kind, 0 at the start
++    longint t_due [NB];                             // the latest time for the next one: every refresh moves it on by tREFI, but not further than `most` from now
++    int     look;                                   // the bank that is looked at in this cycle
+     int     raa [NB];
+     longint g_act [8], g_rd [8], g_wr [8];          // last one per {sid, bg}
+     longint faw [4];                                // the last four activates or per-bank refreshes
+@@ -112,6 +115,10 @@
+         end
+     endfunction
+ 
++    function automatic void refreshed(input int b);
++        t_due[b] = t_due[b] + longint'(T.tREFI) < now + longint'(most) ? t_due[b] + longint'(T.tREFI) : now + longint'(most);
++    endfunction
++
+     function automatic void close_check(input int b);
+         rule(early(t_act[b] + 1, T.tRAS), V_tRAS);
+         rule(early(t_rd[b], T.tRTP), V_tRTP);
+@@ -176,6 +183,7 @@
+                 end
+                 t_ref[b]   = now;
+                 t_fresh[b] = now;
++                refreshed(b);
+                 raa[b]     = 0;
+                 stat.refpb = stat.refpb + 1;
+             end
+@@ -189,6 +197,7 @@
+                 end
+                 for (int i = 0; i < NB; i++) begin
+                     t_fresh[i] = now;
++                    refreshed(i);
+                     raa[i]     = 0;
+                 end
+                 for (int i = 0; i < 4; i++) begin
+@@ -260,10 +269,10 @@
+ 
+     always_ff @(posedge clk or negedge rst_n)
+         if (!rst_n) begin
+-            now = 0;
++            now = 0; look = 0;
+             for (int i = 0; i < NB; i++) begin
+                 open[i] = 1'b0; used[i] = 1'b0; raa[i] = 0; open_row[i] = '0;
+-                t_act[i] = OLD; t_pre[i] = OLD; t_rd[i] = OLD; t_wr[i] = OLD; t_ref[i] = OLD; t_fresh[i] = 0;
++                t_act[i] = OLD; t_pre[i] = OLD; t_rd[i] = OLD; t_wr[i] = OLD; t_ref[i] = OLD; t_fresh[i] = 0; t_due[i] = longint'(most);
+             end
+             for (int i = 0; i < 8; i++) begin g_act[i] = OLD; g_rd[i] = OLD; g_wr[i] = OLD; end
+             for (int i = 0; i < 4; i++) begin faw[i] = OLD; ref_done[i] = '0; ref_full[i] = OLD; end
+@@ -298,6 +307,16 @@
+                 end
+                 now = now + 1;
+             end
++            look = look == 16 * N_SID - 1 ? 0 : look + 1;               // a missing refresh is no command that could break a rule, so every cycle looks at one bank
++            if (WATCH && now > t_due[look]) begin
++                if (n_viol == 0) begin
++                    first_rules = 32'd1 << V_tREFI;
++                    first_ck    = now;
++                    if (LOUD) $fdisplay(32'h8000_0002, "hbm4_pc %0d: bank %0d gets too few refreshes, the last one %0d clocks ago (clock %0d)", ID, look, now - t_fresh[look], now);
++                end
++                n_viol      = n_viol + 1;
++                t_due[look] = now + longint'(most);
++            end
+             stat.ck    = now;
+             stat.e_act = 64'($rtoi(E_ACT * real'(stat.act)));
+             stat.e_rd  = 64'($rtoi(E_RD * real'(stat.rd)));
+--- a/tb/hbm/tb_hbm_pc.sv
++++ b/tb/hbm/tb_hbm_pc.sv
+@@ -54,7 +54,7 @@
+             done <= tail > 300;
+         end
+ 
+-    hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(1), .LOUD(0)) dut (
++    hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(1), .LOUD(0), .WATCH(0)) dut (             // the checker in Python judges command by command, so no watch here
+         .clk, .rst_n, .n_ck({2'b0, go && t != 0}), .row(row), .col(col), .wd_valid(wd_v), .wd_data(wd),
+         .rd_valid, .rd_data, .n_viol, .first_rules, .first_ck, .stat, .trace_on(tail < 280));
+ endmodule

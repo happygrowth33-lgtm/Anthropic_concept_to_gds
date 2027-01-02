@@ -1,0 +1,231 @@
+--- a/tb/engine/tb_engine.sv
++++ b/tb/engine/tb_engine.sv
+@@ -5,7 +5,8 @@
+ module tb_engine import eng_pkg::*; #(
+     parameter int NCH = 2, parameter int ROWS = 4, parameter int BANK_LG = 5, parameter int SLOT_LG = 6, parameter int XA_W = 9, parameter int PART_LG = 5,
+     parameter int HA_W = 13, parameter int HAD_W = 15, parameter int FIFO_LG = 7, parameter int BUF_LG = 3, parameter int MEM_LG = 20,
+-    parameter int STORE_LG = PS_W               // words of the store that are kept; fewer if nobody looks at the sums
++    parameter int STORE_LG = PS_W,              // words of the store that are kept; fewer if nobody looks at the sums
++    parameter int LY_GAP = 0                    // pages of a lane that lie between two layers
+ ) (
+     input  wire                 clk,
+     input  wire                 rst_n,
+@@ -193,7 +194,7 @@
+         $readmemh({dir, "/c.hex"}, cs);
+     end
+     assign ly_valid = rst_n && ly < int'(cfg_layers);
+-    assign ly_page  = PG_W'(ly * int'(cfg_nf) * (int'(cfg_pages[0]) + int'(cfg_pages[1])));
++    assign ly_page  = PG_W'(ly * (int'(cfg_nf) * (int'(cfg_pages[0]) + int'(cfg_pages[1])) + LY_GAP));
+     assign ly_res   = HM_W'((1 << HA_W) + ly * int'(cfg_nr) * int'(cfg_rwords));
+     assign xw_valid = st == ACT;
+     assign xw_token = TOK_W'(at / int'(cfg_lines));
+--- a/tb/two_die/dies.sv
++++ b/tb/two_die/dies.sv
+@@ -5,15 +5,14 @@
+ module two_dies #(
+     parameter int PL_LG  = 4,
+     parameter int BLK_LG = 4,
+-    parameter int NBLK   = 7,                   // physical blocks of a plane
+-    parameter int MEM_LG = 14                   // 64-byte words of the file +mem=
++    parameter int NBLK   = 7                    // physical blocks of a plane
+ ) (
+     input  wire                         clk,
+     input  wire                         power,
+-    input  wire                         cfg_full,   // word n of the array at the start: word n modulo 2**MEM_LG of the file; 0: a new device
++    input  wire                         cfg_full,   // at the start every page holds a pattern made from its own number (nand_full); 0: a new device
+     input  wire  [15:0]                 cfg_tr,
+     input  wire  [31:0]                 cfg_tprog, cfg_ters, cfg_rber,
+-    input  wire  [9:0]                  cfg_shift_pm, cfg_stall_pm,
++    input  wire  [9:0]                  cfg_shift_pm, cfg_stall_pm, cfg_pfail_pm,
+     input  wire  [1:0]                  nc_valid,
+     output logic [1:0]                  nc_ready,
+     input  wire  [1:0][2:0]             nc_op, nc_lvl,
+@@ -50,9 +49,9 @@
+             h_cmd[i]   <= m_cmd[i];
+         end
+     end
+-    nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(8), .NBLK(NBLK), .MEM_LG(MEM_LG), .SCR(1)) u_nand (
++    nand_full #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .TDL(8), .NBLK(NBLK), .MEM_LG(1), .SCR(1)) u_nand (
+         .clk, .rst_n(power), .cfg_tr, .cfg_tr_blk(16'd0), .cfg_tr_wl(16'd0), .cfg_tprog, .cfg_ters, .cfg_rber,
+-        .cfg_shift_pm, .cfg_shift_max(3'd3), .cfg_bad_page('1), .cfg_pfail_pm(10'd0), .cfg_stall_pm, .cfg_use_mem(1'b1), .cfg_new(!cfg_full),
++        .cfg_shift_pm, .cfg_shift_max(3'd3), .cfg_bad_page('1), .cfg_pfail_pm, .cfg_stall_pm, .cfg_use_mem(1'b0), .cfg_new(!cfg_full),
+         .cfg_fbad_pm(10'd0), .cfg_trst_up(32'd200), .cfg_trst(32'd200), .bk_valid(1'b0), .bk_op(3'd0), .bk_page('0), .bk_beat('0),
+         .bk_data('0), .bk_q(), .bk_next(),
+         .nr_ready, .nc_valid(m_valid), .nc_ready(m_ready), .nc_op(m_op), .nc_plane(m_plane), .nc_row(m_row), .nc_lvl(m_lvl),
+--- a/tb/two_die/flash_side.sv
++++ b/tb/two_die/flash_side.sv
+@@ -3,7 +3,8 @@
+ // It fills the flash through the write wires of the four read lanes, as a strip that can write would have to do it: port p has the planes with
+ // number p modulo 4, a plane gets its next page when the answer to the one before has come, a page that was refused for lack of room (status 4) or
+ // because of heat (9) is sent again. And it compares every word that the lanes hand to the strip with the page that the strip has ordered.
+-// Page n of the channel: {block, page of the block, plane}; the image has its 64 beats from 64 n on, byte 0 lowest.
++// Page n of the channel: {block, page of the block, plane}; the image has its 64 beats from 64 n on, byte 0 lowest. With `full` the core dies hold the
++// pattern of nand_full, in which every beat carries its own number: a page from any other place of the flash is wrong in every word.
+ `default_nettype none
+ module flash_side #(
+     parameter int CH     = 0,
+@@ -14,6 +15,7 @@
+     input  wire               rst_n,
+     input  wire               load,             // changes: read the image, flash<CH>.hex in the folder +work=
+     input  wire               go,               // changes: write pages 0 .. pages - 1
++    input  wire               full,             // the core dies were full from the start (cfg_full in dies.sv)
+     input  wire  [31:0]       pages,
+     output logic [31:0]       n_ok, n_again, n_bad, bad,    // answers by kind; first bad one: {page, resp, user}
+     output logic [31:0]       n_words, n_wrong,
+@@ -34,6 +36,10 @@
+     logic         load_q, go_q;
+     string        dir;
+     initial begin load_q = 1'b0; go_q = 1'b0; if (!$value$plusargs("work=%s", dir)) dir = "."; end
++    function automatic logic [511:0] holds(input logic [29:0] beat);           // what this beat of the channel has to be
++        for (int j = 0; j < 16; j++) holds[32*j +: 32] = 32'(beat) ^ 32'(j) * 32'h9E37_79B9;    // pat0 of nand_full
++        if (!full) holds = mem[MEM_LG'(beat)];
++    endfunction
+     always @(posedge clk) begin
+         load_q <= load;
+         if (load != load_q) $readmemh($sformatf("%s/flash%0d.hex", dir, CH), mem);
+@@ -126,7 +132,7 @@
+                     o  = orders[0];
+                     pg = o[37:16] + 22'(at / 64);
+                     words[p] <= words[p] + 1;
+-                    if (l_d[p] != mem[MEM_LG'({pg, 2'(p), 6'(at)})]) begin
++                    if (l_d[p] != holds({pg, 2'(p), 6'(at)})) begin
+                         wrongs[p] <= wrongs[p] + 1;
+                         if (wrongs[p] == '0) wrong_p[p] <= {2'b10, pg, 2'(p), 6'(at)};
+                     end
+--- a/tb/two_die/run.py
++++ b/tb/two_die/run.py
+@@ -52,7 +52,7 @@
+ PRODUCT = dict(ROWS=32, XA_W=12, PART_LG=7, HA_W=20, HAD_W=24, FIFO_LG=9, BUF_LG=5)     # of the engine, see tb/engine/run.py
+ HELPERS = {"test_two": ["two"], "test_two_faults": ["test_two", "two", "faults"], "test_two_speed": ["two"]}
+ SETTINGS = ("PATCH", "FAULT", "PLUS", "MODEL", "EXPERTS", "LAYERS", "SKIP", "ROUTE", "TR", "TRDY", "RBER")      # what else decides about a run
+-KINDS = {"small": ("test_two", {}), "faults": ("test_two_faults", {}), "speed": ("test_two_speed", dict(PL_LG=7, BLK_LG=8, LB_W=2, SPARES=1, IMG_LG=14, STORE_LG=4, **PRODUCT))}
++KINDS = {"small": ("test_two", {}), "faults": ("test_two_faults", {}), "speed": ("test_two_speed", dict(PL_LG=7, BLK_LG=8, LB_W=2, SPARES=1, IMG_LG=1, STORE_LG=4, **PRODUCT))}
+ 
+ 
+ def sources(kind="small"):
+@@ -144,13 +144,12 @@
+             f.unlink()
+ 
+ 
+-def full_flash(work, params, seed):
+-    """Core dies that were written the day before: 2**14 random words again and again in all blocks, and a copy of the block tables as an orderly stop leaves it."""
++def full_flash(work, params):
++    """Core dies that were written the day before: every page with a pattern of its own number (nand_full), and a copy of the block tables as an orderly stop leaves it."""
+     sys.path[1:1] = [str(ROOT / "tb/hbf"), str(ROOT / "tb/hbf_boot")]                           # there is a second ref.py for the arithmetic
+     import ref_boot as rb
+     del sys.path[1:3]
+-    rng, sz = random.Random(seed), rb.Sizes(*(int(params[k]) for k in ("PL_LG", "BLK_LG", "LB_W", "SPARES")))
+-    (work / "mem.hex").write_text("\n".join(f"{rng.getrandbits(512):0128x}" for _ in range(1 << 14)) + "\n")
++    sz = rb.Sizes(*(int(params[k]) for k in ("PL_LG", "BLK_LG", "LB_W", "SPARES")))
+     full = [rb.pack(dict(next=1 << sz.blk_lg, phys=b), rb.MAP) for b in range(sz.h)]
+     state = [rb.pack(dict(state=rb.TABLE if b == sz.t else rb.USED if b < sz.h else rb.FREE), rb.PHY) for b in range(sz.t + 1)]
+     cells = rb.cells_of(sz, rb.entries_of(sz, {p: (full, state) for p in range(sz.np)}), 1, 1)
+@@ -158,7 +157,7 @@
+         for plane in 0, 1:
+             for k in range(0, len(cells), 2):
+                 image.write(f"{sz.page(sz.t, k // 64, plane):x} {k % 64 // 2:x} {cells[k + 1] << 576 | cells[k]:0288x}\n")
+-    return [f"+mem={work}/mem.hex", f"+image={work}/image.txt"]
++    return [f"+image={work}/image.txt"]
+ 
+ 
+ def simulate(build, module, params, test, seed):
+@@ -168,7 +167,7 @@
+     out.mkdir(parents=True, exist_ok=True)
+     work = build / f"{test}_{seed}_{os.getpid()}"       # the simulation runs in a folder of its own: files between tests and bench
+     work.mkdir()
+-    xml, plus = work / "results.xml", full_flash(work, params, seed) if module == "test_two_speed" else []
++    xml, plus = work / "results.xml", full_flash(work, params) if module == "test_two_speed" else []
+     env = {"RESULTS": str(out), "STANDINS": str(int(module == "test_two_speed")), "ENG_PARAMS": ",".join(f"{k}={v}" for k, v in {"NCH": 2, **params}.items()), "WORK": "."}
+     try:
+         get_runner("verilator").test(hdl_toplevel=TOP, hdl_toplevel_lang="verilog", test_module=module, build_dir=build, test_dir=work, seed=seed, extra_env=env,
+--- a/tb/two_die/tb_two.sv
++++ b/tb/two_die/tb_two.sv
+@@ -36,7 +36,8 @@
+     parameter int FIFO_LG    = 7,
+     parameter int BUF_LG     = 3,
+     parameter int STORE_LG   = PS_W,
+-    parameter int IMG_LG     = 16               // 64-byte beats of the image of a channel
++    parameter int IMG_LG     = 16,              // 64-byte beats of the image of a channel
++    parameter int LY_GAP     = 0                // pages of a lane between the end of a layer and the start of the next: spreads the layers over the flash
+ ) (
+     input  wire  [15:0]             ref_half, half,     // ps; half a period of the compute die and of the channels
+     input  wire  [NCH-1:0][15:0]    phase,              // ps
+@@ -66,8 +67,8 @@
+     // core dies
+     input  wire  [15:0]             f_tr,
+     input  wire  [31:0]             f_tprog, f_ters, f_rber,
+-    input  wire  [9:0]              f_shift_pm, f_stall_pm,
+-    input  wire                     f_full,             // the core dies are full of a pattern from the file +mem= and need no writing (speed runs)
++    input  wire  [9:0]              f_shift_pm, f_stall_pm, f_pfail_pm, // f_pfail_pm: programs and erases per 1000 that fail
++    input  wire                     f_full,             // the core dies are full of a pattern, every page with its own number, and need no writing (speed runs)
+     output logic [NCH-1:0][31:0]    senses,
+     output logic [NCH-1:0][31:0]    n_fixed, n_uecc,    // 64-byte words in which the base die has corrected cells, and those that it could not correct
+     // loading of the flash and check of what the lanes deliver
+@@ -149,7 +150,7 @@
+     logic [31:0] n_hbf;                                 // of the dead flash model in there
+     logic [NCH-1:0][7:0] viol;
+     tb_engine #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG), .MEM_LG(14),
+-                .STORE_LG(STORE_LG)) u_eng (.clk, .rst_n, .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
++                .STORE_LG(STORE_LG), .LY_GAP(LY_GAP)) u_eng (.clk, .rst_n, .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
+                 .start(start && awake), .load(load && awake), .*);
+     // the chain of the link's registers: one word at a time from the control processor, through the strips
+     logic               go_q;
+@@ -201,7 +202,7 @@
+         logic [3:0][128:0] wr;
+         assign u_eng.dut.ch[c].u_ch.wr_v_i               = wr_v;
+         assign u_eng.dut.ch[c].u_ch.wr_i                 = wr;
+-        flash_side #(.CH(c), .PL_LG(PL_LG), .MEM_LG(IMG_LG)) u_side (.clk, .rst_n, .load(img_load), .go(wr_go), .pages(wr_pages),
++        flash_side #(.CH(c), .PL_LG(PL_LG), .MEM_LG(IMG_LG)) u_side (.clk, .rst_n, .load(img_load), .go(wr_go), .full(f_full), .pages(wr_pages),
+             .n_ok(w_ok[c]), .n_again(w_again[c]), .n_bad(w_bad[c]), .bad(w_first[c]), .n_words(n_words[c]), .n_wrong(n_wrong[c]), .wrong(wrong[c]),
+             .wr_v, .wr, .b_v(u_eng.dut.ch[c].u_ch.b_v_o), .b(u_eng.dut.ch[c].u_ch.b_o), .free(u_eng.dut.ch[c].u_ch.wr_free_o),
+             .lc(u_eng.dut.ch[c].u_ch.lc), .l_v(u_eng.dut.ch[c].u_ch.l_v), .l_d(u_eng.dut.ch[c].u_ch.l_d));
+@@ -251,7 +252,7 @@
+             .pl_cfg({d_pl_cfg[c], n_pl_cfg[c]}), .pl_cfg_vld({d_pl_cfg_vld[c], n_pl_cfg_vld[c]}), .lp_cfg_crd({d_lp_cfg_crd[c], n_lp_cfg_crd[c]}));
+         a_clocks: assert property (@(posedge clk) disable iff (!rst_n) slips[c] == $past(slips[c])) else $error("channel %0d: the clocks of the two dies run apart", c);
+         two_dies #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .NBLK((1 << LB_W) + SPARES + 1)) u_dies (
+-            .clk(lclk[c]), .power(vdd_ok), .cfg_full(f_full), .cfg_tr(f_tr), .cfg_tprog(f_tprog), .cfg_ters(f_ters), .cfg_rber(f_rber), .cfg_shift_pm(f_shift_pm), .cfg_stall_pm(f_stall_pm),
++            .clk(lclk[c]), .power(vdd_ok), .cfg_full(f_full), .cfg_tr(f_tr), .cfg_tprog(f_tprog), .cfg_ters(f_ters), .cfg_rber(f_rber), .cfg_shift_pm(f_shift_pm), .cfg_stall_pm(f_stall_pm), .cfg_pfail_pm(f_pfail_pm),
+             .nc_valid(nc_valid[c]), .nc_ready(nc_ready[c]), .nc_op(nc_op[c]), .nc_plane(nc_plane[c]), .nc_row(nc_row[c]), .nc_lvl(nc_lvl[c]),
+             .nr_ready(nr_ready[c]), .np_data(np_data[c]), .np_idle(np_idle[c]), .np_fail(np_fail[c]), .nd_valid(nd_valid[c]), .nd_plane(nd_plane[c]),
+             .nd_beat(nd_beat[c]), .nd_free(nd_free[c]), .nq_valid(nq_valid[c]), .nq_data(nq_data[c]), .ni_valid(ni_valid[c]), .ni_plane(ni_plane[c]),
+--- a/tb/two_die/test_two_speed.py
++++ b/tb/two_die/test_two_speed.py
+@@ -2,8 +2,8 @@
+ 
+ The load, the engine and the measure are those of tb/engine/test_speed.py, which has a model with a fixed latency in the place of the link and the base die;
+ its settings MODEL, EXPERTS, LAYERS, SKIP ... count here as well. The core dies are full from the start, with a copy of the block tables as an orderly stop leaves
+-it (run.py, full_flash), every 16,384 words the same again: writing some ten thousand pages would take longer than reading them. Every word is compared on its
+-way from the lanes to the tiles."""
++it (run.py, full_flash): writing some ten thousand pages would take longer than reading them. Every page holds a pattern made from its own number, and every word is
++compared on its way from the lanes to the tiles, so a page from a wrong place does not pass. LY_GAP spreads the layers over the flash."""
+ import json
+ import os
+ from pathlib import Path
+@@ -24,8 +24,6 @@
+ async def speed(dut):
+     t = Two(dut)
+     await t.begin(f_full=1, f_tr=int(E("BOOT_TR", 200)), w_trdy_pm=int(E("TRDY", 0)), f_rber=int(float(E("RBER", 0)) * 2**32))
+-    for c in t.all:
+-        (WORK / f"flash{c}.hex").symlink_to(WORK / "mem.hex")                       # what the lanes have to deliver
+     plain, marks = eng.step, []
+ 
+     async def step(d, **values):
+@@ -36,7 +34,6 @@
+             await t.cold_start()
+             how = [s >> 10 & 7 for s in await t.every(lambda c: t.rd(c, STATUS))]
+             assert how == [3] * NCH, f"the base die has not kept the contents of the core dies: {how}"
+-            t.turn("img_load")
+             dut.f_tr.value = int(E("TR", 2000))
+             await Timer(1, "us")
+             d.cfg_layers.value = layers
+--- a/tb/two_die/two.py
++++ b/tb/two_die/two.py
+@@ -133,7 +133,7 @@
+     async def begin(self, **wires):
+         """Everything off, all inputs at their default. `wires`: settings of the PHYs and of the core dies."""
+         d, rng = self.dut, self.rng
+-        for name in ("por_n resetsb_n vdd_ok cs_go cs w_trdy_pm w_err w_sb_lose w_sb_err do_retrain do_linkerror bad_n bad_d f_rber f_shift_pm f_stall_pm f_full img_load wr_go "
++        for name in ("por_n resetsb_n vdd_ok cs_go cs w_trdy_pm w_err w_sb_lose w_sb_err do_retrain do_linkerror bad_n bad_d f_rber f_shift_pm f_stall_pm f_pfail_pm f_full img_load wr_go "
+                      "wr_pages load start cfg_nr cfg_first cfg_s32 cfg_hstop cfg_wstop cfg_rest cfg_layers cfg_tokens cfg_lines cfg_att cfg_due cfg_part").split():
+             getattr(d, name).value = 0
+         d.resetbd_n.value, d.tj.value = 1, 100                          # 50 C

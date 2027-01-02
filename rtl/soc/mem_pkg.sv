@@ -68,13 +68,13 @@ package mem_pkg;
         return m;
     endfunction
 
-    // The addr of the next answer; each number stays in its field
+    // The addr of the next answer; each number stays in its field, but for VEC
     function automatic logic [16:0] step(input logic [1:0] rkind, input logic [16:0] a, input logic two);
         logic [16:0] n;
         n = a;
         case (rkind)
             2'd0: n[A_BLK_WORD_LSB +: A_BLK_WORD_W] = a[A_BLK_WORD_LSB +: A_BLK_WORD_W] + (two ? 4'd2 : 4'd1);
-            2'd2: n[A_VEC_WORD_LSB +: A_VEC_WORD_W] = a[A_VEC_WORD_LSB +: A_VEC_WORD_W] + (two ? 9'd2 : 9'd1);
+            2'd2: n = a + (two ? 17'd2 : 17'd1);                        // all 17 bits: a vector tile keeps a number of its own above the word
             2'd3: n[5:0] = a[5:0] + 6'd4;       // read answers: a word is four packets
             default: case (a[A_OPR_LAY_LSB +: A_OPR_LAY_W])
                 2'd0:    n[A_OPR_ROW_LSB +: A_OPR_ROW_W]   = a[A_OPR_ROW_LSB +: A_OPR_ROW_W] + (two ? 7'd8 : 7'd4);

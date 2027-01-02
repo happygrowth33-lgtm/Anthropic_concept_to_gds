@@ -61,6 +61,8 @@ module hbm4_slice
     logic [DW-1:0]                  hd_data, kd_data;
     logic [C_AW-5:0]                kr_addr;
     logic [TAG_W-1:0]               kr_tag, kd_tag;
+    logic [3:0]                     kd_word;
+    wire  [15:0]                    kr_mask = '1;       // whole blocks
     logic [2:0]                     ph_nck, n_ck;
     logic                           ph_col_v, ph_col_wr, ph_col_ap, ph_row_v, ph_row_lane, ph_wd_v, ph_rd_v;
     logic [1:0]                     ph_col_p, ph_col_m;
@@ -115,7 +117,7 @@ module hbm4_slice
             if (kd_valid) begin
                 int t;
                 t = int'(kd_tag);
-                if (!busy[t] || kd_data != untouched(at[t]) || kd_last != (at[t] % 16 == 15)) $fatal(1, "port K: word %0d is wrong", at[t]);
+                if (!busy[t] || kd_data != untouched(at[t]) || kd_last != (at[t] % 16 == 15) || int'(kd_word) != at[t] % 16) $fatal(1, "port K: word %0d is wrong", at[t]);
                 at[t] = at[t] + 1;
                 n_k   = n_k + 1;
                 if (kd_last) begin

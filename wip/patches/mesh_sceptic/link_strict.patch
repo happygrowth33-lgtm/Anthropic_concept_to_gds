@@ -1,0 +1,13 @@
+--- a/flow/soc_link_sta.tcl
++++ b/flow/soc_link_sta.tcl
+@@ -19,6 +19,10 @@
+ # Of the two registers of link_clk only `fall` makes the rising edge, the one that takes the words; without this line the way through `rise` counts, too.
+ foreach t {a b} { set_disable_timing -from CLK -to QN [get_cells [set rise_$t]] }
+ set_propagated_clock [all_clocks]
++if {[info exists ::env(STRICT)]} {                                       ;# the strict case of signoff.tcl: 5 % on every cell and wire, 25 and 10 ps of jitter; common parts of two clock ways count once
++  set sta_crpr_enabled 1; set_timing_derate -early 0.95 -cell_delay -net_delay; set_timing_derate -late 1.05 -cell_delay -net_delay
++  set_clock_uncertainty -setup 25 [all_clocks]; set_clock_uncertainty -hold 10 [all_clocks]
++}
+ set_input_transition 40 [all_inputs]
+ set_false_path -from [get_ports {rst_ni_* start_*}]
+ foreach t {a b} {

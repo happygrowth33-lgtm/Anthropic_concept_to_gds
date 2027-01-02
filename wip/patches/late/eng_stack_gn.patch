@@ -1,0 +1,56 @@
+--- a/rtl/soc/eng_stack.sv
++++ b/rtl/soc/eng_stack.sv
+@@ -102,7 +102,7 @@
+     output logic [NCH-1:0][1:0]         ev_tile
+ );
+     localparam int CH_W = $clog2(NCH);
+-    localparam int CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;     // see npu_strip
++    localparam int CF_W = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;     // see npu_strip
+     // ------------------------------------------------------------ adapter
+     logic [E_W:0]            cfg_nf, cfg_nr;
+     logic [G_W-1:0]          cfg_first;
+@@ -116,7 +116,7 @@
+     logic [HM_W-1:0]         cfg_rwords, cfg_rdown, ly_res;
+     logic [1:0][NQ-1:0]      cfg_qmask;
+     logic [1:0][NS-1:0]      cfg_smask;
+-    logic [1:0]              cfg_lead;
++    logic [1:0]              cfg_lead, cfg_ahead;
+     logic [NQ-1:0][XB_W-1:0] cfg_qa;
+     logic [NS-1:0][XB_W-1:0] cfg_sa;
+     logic                    eng_idle, ly_valid, ly_ready, x_valid, c_valid, c_ready, c_last, layer_done;
+@@ -137,7 +137,7 @@
+     logic [75:0]               e_cp_d;
+     logic [24:0]               store_base;
+     eng_adapter #(.NCH(NCH), .HA_W(HA_W), .PORT_LG(PORT_LG), .COL_LG(COL_LG), .ROW_Y(ROW_Y), .CTL_X(CTL_X), .CTL_Y(CTL_Y), .VEC_Y(VEC_Y), .LOW(LOW), .HALF(HALF), .VT(VT), .DIE(DIE),
+-        .CFG_WAIT(CFG_WAIT), .EV_PLACE(EV_PLACE)) u_adapter (.x_ready(1'b1), .cfg_ahead(), .cp_valid(e_cp_valid), .cp_ready(e_cp_ready), .cp_d(e_cp_d), .dn_valid(e_dn_valid), .er_valid(e_er_valid), .*);
++        .CFG_WAIT(CFG_WAIT), .EV_PLACE(EV_PLACE)) u_adapter (.x_ready(1'b1), .cp_valid(e_cp_valid), .cp_ready(e_cp_ready), .cp_d(e_cp_d), .dn_valid(e_dn_valid), .er_valid(e_er_valid), .*);
+ 
+     // ------------------------------------------------------------ activation store: a packet at a time in, a line of four words out
+     logic                    as_valid, ad_valid, ad_up;
+@@ -161,6 +161,7 @@
+     logic [NCH:0][CM_W-1:0]         cm_d;
+     logic [NCH:0][3:0][Q_W-1:0]     up_q;
+     logic [NCH:0][EV_W-1:0]         ev;
++    logic [NCH:0]                   gn;             // a part has come from flash in all channels (docs/design/late.md)
+     logic [NCH:0][CH_W-1:0]         no;             // number of a strip
+     logic [NCH:0][CF_W-1:0]         cfg;
+     npu_disp #(.ROWS(ROWS), .C_LG(C_LG)) u_disp (.ad_data(ad[ad_up]),
+@@ -169,7 +170,8 @@
+     assign {up_v[NCH], up_q[NCH], up_row[NCH], up_addr[NCH], up_data[NCH], ev[NCH]} = '0;
+     assign no[0]     = '0;
+     assign last[NCH] = 1'b1;
+-    assign cfg[0]    = {cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa};
++    assign gn[0]     = 1'b0;                        // the first strip makes the news itself
++    assign cfg[0]    = {cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa};
+     // parts that are still to come from flash: two of every expert of a layer that was announced
+     logic [E_W+4:0]          parts;
+     assign eng_idle = parts == '0;
+@@ -211,7 +213,7 @@
+             .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
+             .up_v_o(up_v[i]), .up_q_o(up_q[i]), .up_row_o(up_row[i]), .up_addr_o(up_addr[i]), .up_data_o(up_data[i]), .ev_o(ev[i]),
+             .dn_v_o(dn_v[i+1]), .dn_row_o(dn_row[i+1]), .dn_addr_o(dn_addr[i+1]), .dn_data_o(dn_data[i+1]), .cm_v_o(cm_v[i+1]), .cm_op_o(cm_op[i+1]), .cm_d_o(cm_d[i+1]),
+-            .up_v_i(up_v[i+1]), .up_q_i(up_q[i+1]), .up_row_i(up_row[i+1]), .up_addr_i(up_addr[i+1]), .up_data_i(up_data[i+1]), .ev_i(ev[i+1]),
++            .up_v_i(up_v[i+1]), .up_q_i(up_q[i+1]), .up_row_i(up_row[i+1]), .up_addr_i(up_addr[i+1]), .up_data_i(up_data[i+1]), .ev_i(ev[i+1]), .gn_i(gn[i]), .gn_o(gn[i+1]),
+             .ul_v_i(l_v), .ul_d_i(l_d), .um_i(136'({cs_f, lb})), .dl_v_o(), .dl_d_o(), .dm_o(dm), .fw_valid, .fw_ready, .cu_k, .cu_d, .cu_ready, .cs,
+             .hw_valid(s_hw_valid), .hw_ready(s_hw_ready), .hw_addr(s_hw_addr), .hw_data(s_hw_data), .hr_valid(s_hr_valid), .hr_ready(s_hr_ready), .hr_addr(s_hr_addr),
+             .hd_valid(s_hd_valid), .hd_data(s_hd_data), .pw_valid, .pw_ready, .pw_addr, .pw_data, .pr_valid, .pr_ready, .pr_addr, .pd_valid, .pd_data,

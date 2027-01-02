@@ -1,0 +1,56 @@
+--- a/tb/soc/mesh_ctl/join.cpp
++++ b/tb/soc/mesh_ctl/join.cpp
+@@ -3,7 +3,7 @@
+ // Every node has its own clock: same frequency, any phase, moving by `move` ps against each other, 20 ps of jitter, and its own end of the reset.
+ // The program plays the processor on one side and simple units on the other and compares with a reference that knows nothing of routers: registers of random nodes
+ // (write, bytes, read back, in order), counters by masks from everybody to everybody, records that wait for places, events to the controller.
+-//   join seed=1 ops=600 nx=1 ny=5 y0=4 dx=500 dy=300 [plant=1|2|3: ready ignored | rows one too far | wrong counter]        nx=8 ny=13 y0=0: all tiles of a die
++//   join seed=1 ops=600 nx=1 ny=5 y0=4 dx=500 dy=300 busy=300 [plant=1|2|3: ready ignored | rows one too far | wrong counter]        nx=8 ny=13 y0=0: all tiles of a die
+ #include <algorithm>
+ #include <array>
+ #include <memory>
+@@ -40,7 +40,7 @@
+     struct { bool ready, err; u32 rdata; bool we, re; int wa, ra; std::array<u32, 19> d; } pre{};
+     std::vector<std::map<int, u32>> mem_ref; std::vector<std::array<int, 64>> sum_ref; std::vector<std::deque<Rec>> rec_ref, ev_ref;
+     u64 reads = 0, writes = 0, adds = 0, recs = 0, events = 0, masks_sent = 0;
+-    bool stop = false, quiet = false; int delay[2]; int errs = 0;
++    bool stop = false, quiet = false; int delay[2]; int errs = 0; int busy = 300, evmax = 2;
+     struct Edge { u64 t; Cell *c; u32 clk; }; std::deque<Edge> way[2];
+     std::vector<Cell *> rose, hears;
+ 
+@@ -48,6 +48,8 @@
+     std::string at(int n) const { return "(" + std::to_string(n % NX + 1) + "," + std::to_string(n / NX + Y0) + ")"; }
+     Bench(Opt &opt, u64 seed) : o(opt), NX(int(opt.i("nx", 1))), NY(int(opt.i("ny", 5))), NN(NX * NY), Y0(int(opt.i("y0", 4))), plant(int(opt.i("plant", 0))), r(seed * 7919 + 5), mem_ref(size_t(NN)), sum_ref(size_t(NN) + 1), rec_ref(size_t(NN)), ev_ref(size_t(NN)) {
+         delay[0] = int(o.i("dx", 0)); delay[1] = int(o.i("dy", 0));
++        // traffic between the nodes in words per 1,000 cycles and node. With all 104 tiles 29 fill the busiest link; above that a word may wait for tens of thousands of cycles
++        busy = int(o.i("busy", NN > 30 ? 12 : 300)); evmax = NN > 30 ? 4 : 2;
+         for (auto &s : sum_ref) s.fill(0);
+         ctx.randSeed(int(r.below(1u << 30)) + 1); ctx.randReset(2);
+         for (int n = 0; n <= NN; n++) {
+@@ -194,7 +196,7 @@
+             else { if (memcmp(q.front().data(), w, 64)) fault("wrong record", at(c.n)); q.pop_front(); }
+             u.acks.push_back(5 + r.range(0, 80));
+             break; }
+-        case ACK: if (u.free_ev < 2) u.free_ev++; else fault("a place too many", at(c.n)); break;
++        case ACK: if (u.free_ev < evmax) u.free_ev++; else fault("a place too many", at(c.n)); break;
+         default: fault("kind", std::to_string(kind) + " at " + at(c.n));
+         }
+     }
+@@ -206,7 +208,7 @@
+             Rec d; for (auto &x : d) x = u32(r.next());
+             d[0] = (d[0] & ~0x3fffu) | u32(c.y) << 8 | u32(c.x) << 4 | 2; d[1] = u.serial++; u.free_ev--;
+             ev_ref[size_t(c.n)].push_back(d); u.q.push_back(pack(1, 1u << YC, 0, REC, u64(c.n), d.data()));
+-        } else if (r.below(10) < 3) {                                    // traffic between the nodes
++        } else if (int(r.below(1000)) < busy) {                                    // traffic between the nodes
+             u32 xm, ym; const int k = int(r.below(64)), v = int(r.below(16));
+             masks(xm, ym); add_all(xm, ym, k, v); u.q.push_back(pack(xm, ym, u32(k) << 8 | u32(v), ADD, 0, nullptr));
+         }
+@@ -260,6 +262,8 @@
+     }
+     size_t left() const { size_t n = 0; for (int i = 0; i < NN; i++) n += ev_ref[size_t(i)].size() + rec_ref[size_t(i)].size(); return n; }
+     void run(int ops) {
++        // events: the store of pkt_if has 64 places, and in a whole die only the vector tiles have some of them (soc.md 5.5), not all 104 tiles
++        if (NN > 30) for (auto &c : cell) if (!c->ctl) c->u.free_ev = c->y == YC ? evmax : 0;
+         start();
+         while (!ctl->m->se_on) cycle();
+         cycles_(5);

@@ -13,6 +13,7 @@ module mem_conv (
 );
     // magnitude of a code = {1 or 3} x 2^(sh - 1)
     function automatic logic [6:0] product(input logic [3:0] m, input logic signed [5:0] e, input logic three, input logic [1:0] sh);
+        /* verilator no_inline_task */
         // m / 8 x 2^(e - 7) x {1, 3} x 2^(sh - 1)
         logic [5:0]        p, n;
         logic signed [6:0] r;                   // exponent field of the result, as if it had no limits

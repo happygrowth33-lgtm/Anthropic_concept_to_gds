@@ -51,6 +51,54 @@ class Chip(Check):
 
     def act_step(s): return ceil(s.t.D, 128) * (1 + s.t.consts["digits"])
 
+    def asked(s):
+        """attention and scans against the model file: size of a head and of an entry, which entries a token looks at, and whose entries and lists they are"""
+        t, layer, lg, scale, made = s.t, s.t.model["layer"], lambda v: v.bit_length() - 1, {}, {}
+        for i in range(s.n):                                            # who writes entries: {(ring or list, place): (layer, units of an entry)}
+            if s.kind[i] == "vec_run" and U.PROG_AT[s.f[i]["prog"]] not in ("embed", "sample"):
+                for a in U.unpack_streams(t.par[s.par_at(i)])["streams"]:
+                    if a["flags"] & (FLAG["list"] | FLAG["ring"]) and a["flags"] & FLAG["write"]:
+                        made.setdefault((a["flags"] & FLAG["ring"], a["base"]), set()).add((t.entries[i]["layer"], a["size"]))
+        for i, f in enumerate(s.f):
+            if s.kind[i] not in ("tile_att", "tile_scan"): continue
+            l = t.entries[i]["layer"]
+            a, x = layer[t.kinds[l]]["attention"], layer[t.kinds[l]].get("index")
+            last = lambda ok: next((j for j in range(l, -1, -1) if ok(layer[t.kinds[j]])), None)      # the newest layer that does this, up to this one
+            own = lambda j, ring, at: {k for k, _ in made.get((ring, at), ())} == {j}
+            if s.kind[i] == "tile_att":
+                r = {y["from"]: y for y in a["reads"]}
+                w, c = r.get("window"), r.get("select")
+                want = dict(hg1=a["heads"] - 1, q1=t.q - 1, beats1=a["key"] // 64 - 1, outs=a["value"], kesize=a["stored"] // 64,
+                        voff=(a["stored"] - a["value"]) // 64,
+                        causal=1, srcb=int(w is not None), srca=int(c is not None), chosen=int(c is not None))
+                if w:
+                    want.update(win=w["count"], wesize=a["stored"] // 64)
+                    if 1 << f["wring"] < w["count"] + t.q: s.bad(i, "the ring does not hold the window and the tokens of a step")
+                    if made.get((FLAG["ring"], f["foff"])) != {(l, f["wesize"])}: s.bad(i, "its window is not the ring of its own layer")
+                    if any(f["foff"] < at < f["foff"] + max(1, (f["wesize"] << f["wring"]) // 64) for ring, at in made if ring): s.bad(i,
+                            "its ring runs into the next one")
+                if c:
+                    packed = lambda m: "compress" in m["attention"]     # some layers make new, smaller entries, the others read those of the last one
+                    j = last(packed) if any(packed(layer[k]) for k in t.kinds) else l
+                    unit = c.get("unit", 1)
+                    want.update(top=c["count"] // unit, unit=lg(unit), kevery=lg(layer[t.kinds[j]]["attention"].get("compress", 1)),
+                            kconv=int(t.model["formats"]["kv"] == "fp4_16"))
+                    if not own(j, 0, f["koff"]): s.bad(i, f"its entries are not those of layer {j}")
+                    y = s.alive(i, f["list"])
+                    if y is not None and (y["name"], y["layer"]) != ("lists", last(lambda m: "index" in m)): s.bad(i,
+                            f"its list of entries is {y['name']} of layer {y['layer']}")
+                if scale.setdefault((l, a["key"]), (f["c"], f["k"], f["rexp"])) != (f["c"], f["k"], f["rexp"]): s.bad(i,
+                        "another scale than the records of its layer before")
+            else:
+                top, j = x["score"] == "max" if "score" in x else False, l if x.get("own",
+                        True) else last(lambda m: m.get("index", {}).get("own", "index" in m))
+                want = dict(hg1=x["heads"] - 1, q1=t.q - 1, beats1=x["dim"] // 64 - 1, k1=x["top"] - 1, max=int(top), first=int(top), win=2 if top else 1,
+                        kevery=lg(x["every"]),
+                        kconv=1 if x["fmt"] == "fp4_16" else 2, unit=lg(max(1, x["unit"] // x["every"])), limlg=lg(x["limit"] - 1) + 1 if x.get("limit") else 0)
+                if not own(j, 0, f["koff"]): s.bad(i, f"its keys are not those of layer {j}")
+            for n, v in want.items():
+                if f[n] != v: s.bad(i, f"{n} is {f[n]}, the model file says {v}")
+
     # ------------------------------------------------------------------------------------------------------- reads and writes
     def vec_run(s, i, f):
         z, t = s.z, s.t

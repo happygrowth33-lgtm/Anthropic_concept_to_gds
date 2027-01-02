@@ -59,7 +59,6 @@ def attention(z, f, live, table, length, r):
     _, _, v = S.home(z, a["T"])
     step = S.step4(f["beats1"] + 1)
     out, (put, who) = {}, S.att_out(z, f, a)
-    if f["both"]: put, who = np.concatenate([put, put ^ 1 << 32]), np.concatenate([who, who])
     for t in np.unique(a["tile"]):
         k = np.flatnonzero(a["tile"] == t)
         d, h = int(a["d"][k[0]]), int(a["h"][k[0]])

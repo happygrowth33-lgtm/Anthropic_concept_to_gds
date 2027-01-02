@@ -4,6 +4,10 @@
 //   activate    t_rrd apart, the next operation after t_act (tRRD and tFAW are inside)
 //   precharge   2 cycles apart; only for a job that ended without an auto-precharge
 //   refresh     t_rref apart, the next operation after 2 x t_rref
+// If port K wants words of one bank group only, just that bank is activated, and the next operation
+// comes after t_one. Then tFAW has to be watched: no command goes out before the fourth activate or
+// refresh in front of it is t_faw old. The state of a pair is kept once for both banks, as if the
+// second command always came t_rrd after the first; so a single second bank waits t_rrd longer.
 // Writes and reads of the ring are opened in their order, a write not before a write phase is near.
 // In a write phase and shortly before, port R leaves the next PATH bank pairs of the write stream
 // alone and holds fewer rows. Otherwise a fast write stream would catch up with the reads and follow
@@ -17,6 +21,10 @@
 // R it stays out of the next PATH bank pairs of the write stream while a write phase is near. While
 // port K is behind its guaranteed share its rows go first, in any bank pair, and twice as many. If
 // the ring or a late refresh meets a row of port K, that row is reported and served first.
+// A request for single words takes little of the data time but as many activates as a block, so more
+// of them wait in open rows: a block counts 3, single words 1 for each bank. They could fill all the
+// time for activates and still be behind their share. That is why their rows always take turns with
+// the ring, and never go into the bank pair that the ring is waiting for.
 //
 // Refresh: one bank pair is due every t_refi cycles, each once per round. An idle pair is taken
 // that no block and no stream needs soon, so the refresh hides behind the other banks. When
@@ -31,7 +39,7 @@ module hbm_rows
     parameter int N_SID   = 3,
     parameter int WJ_LG   = 3,
     parameter int RJ_LG   = 3,
-    parameter int KS      = 8,
+    parameter int KS      = 20,
     parameter int R_AHEAD = 3,                  // rows port R may hold open,
     parameter int R_FEW   = 2,                  // in write phases and shortly before
     parameter int K_AHEAD = 4,                  // blocks that may wait in open rows of port K
@@ -55,7 +63,7 @@ module hbm_rows
     output logic                    w_waits,        // a write row is wanted now
     output logic                    claim,          // a job got its bank pair
     output src_e                    claim_src,
-    output logic [3:0]              claim_idx,
+    output logic [KI_W-1:0]         claim_idx,
 
     output logic                    yield_v,        // somebody waits for this open bank pair
     output logic [PB_W-1:0]         yield_pb,
@@ -79,7 +87,7 @@ module hbm_rows
     // From a timer that has run out to the command it allows take at least LEAD more cycles.
     // From an operation to flags that know about it take SETTLE cycles, no operation comes sooner.
     localparam int LEAD   = 4;
-    localparam int SETTLE = 5;
+    localparam int SETTLE = 5;                      // 4 if only bank_ok and the jobs matter, see there
     localparam int URGENT = 72;                     // due refreshes
     // Rows of a stream that are kept free ahead of it: by port K while it is served, by refreshes
     // that are not late, by port K while it only waits for a gap; and by both read ports ahead of the
@@ -93,12 +101,13 @@ module hbm_rows
     logic  [NP-1:0][6:0]    trc;                    // since the activate
     logic  [NP-1:0][5:0]    rcd;
     logic  [NP-1:0]         idle, bank_ok, pre_rq;
+    logic  [NP-1:0][1:0]    ok_for;                 // cycles since bank_ok came, up to 3; t_rrd is not larger
 
     // settings minus the cycles that pass anyway; constant while traffic runs
     logic [6:0] l_rc, l_rda, l_wra;
     logic [5:0] l_rcdr, l_rcdw, l_rp;
     logic [8:0] l_rfc, l_round;
-    logic [5:0] n_act, n_ref;
+    logic [5:0] n_act, n_ref, n_one, n_two, l_faw, l_faw_a, l_faw_r;
     always_ff @(posedge clk) begin
         l_rc    <= cfg.t_rc - 7'(LEAD);
         l_rda   <= cfg.t_rda - 7'(LEAD);
@@ -110,6 +119,11 @@ module hbm_rows
         l_round <= cfg.t_rfc + 9'(cfg.t_rref);
         n_act   <= 6'(cfg.t_act) - 1'b1;
         n_ref   <= {cfg.t_rref, 1'b0} - 1'b1;
+        n_one   <= 6'(cfg.t_one) - 1'b1;
+        n_two   <= 6'(cfg.t_rrd) + 6'(cfg.t_one) - 1'b1;
+        l_faw   <= cfg.t_faw - 6'd2;
+        l_faw_a <= cfg.t_faw - 6'd2 + 6'(cfg.t_rrd);
+        l_faw_r <= cfg.t_faw - 6'd2 + 6'(cfg.t_rref);
     end
 
     // ------------------------------------------------------------------ operation in work
@@ -119,6 +133,26 @@ module hbm_rows
     logic [ROW_W-1:0]   pick_row, op_row;
     logic [5:0]         op_cnt;                     // cycles to the next decision
     logic [4:0]         gap_cnt;                    // cycles to the command for the second bank
+    logic [1:0]         pick_m, op_m;               // banks of the pair
+
+    // the last four activates and refreshes of banks, the latest in place 0: cycles until they are t_faw old
+    logic [3:0][5:0]    faw, faw_n;
+    logic               faw_one, faw_act, faw_ref;  // time for the activate of one bank, of a pair, for a refresh
+    always_comb for (int i = 0; i < 4; i++) faw_n[i] = faw[i] - 6'(faw[i] != '0);
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            faw     <= '0;
+            faw_one <= 1'b0;
+            faw_act <= 1'b0;
+            faw_ref <= 1'b0;
+        end else begin
+            if (!op_v || op == ROW_PRE) faw <= faw_n;
+            else if (op_m != 2'b11)     faw <= {faw_n[2:0], l_faw};
+            else                        faw <= {faw_n[1:0], l_faw, op == ROW_REF ? l_faw_r : l_faw_a};
+            faw_one <= faw[3] <= 6'd1;
+            faw_act <= faw[3] <= 6'd1 && faw[2] <= 6'(cfg.t_rrd) + 1'b1;
+            faw_ref <= faw[3] <= 6'd1 && faw[2] <= 6'(cfg.t_rref) + 1'b1;
+        end
 
     // ------------------------------------------------------------------ bank pairs
     always_comb
@@ -135,11 +169,14 @@ module hbm_rows
             trc     <= '0;
             rcd     <= '0;
             bank_ok <= '0;
+            ok_for  <= '0;
             row_ok  <= '0;
             pre_rq  <= '0;
         end else
             for (int p = 0; p < NP; p++) begin
-                bank_ok[p] <= idle[p] && !(lock_v && lock_pb == PB_W'(p));
+                // the operation of this cycle is not in st yet; looking at it saves port K a cycle
+                bank_ok[p] <= idle[p] && !(lock_v && lock_pb == PB_W'(p)) && !(op_v && op_pb == PB_W'(p));
+                ok_for[p]  <= !bank_ok[p] ? 2'd0 : ok_for[p] + 2'(ok_for[p] != 2'd3);
                 row_ok[p]  <= st[p] == B_OPEN && rcd[p] == '0;
                 pre_rq[p]  <= st[p] == B_PRE && tmr[p] == '0 && trc[p] == '0;
                 if (tmr[p] != '0) tmr[p] <= tmr[p] - 1'b1;
@@ -173,13 +210,16 @@ module hbm_rows
     logic [WJ_LG-1:0]   w_ptr;
     logic [RJ_LG-1:0]   r_ptr;
     logic [2:0]         r_open;
-    logic [5:0]         k_open;                     // blocks in open rows that nobody reads yet
+    logic [6:0]         k_open;                     // what waits in open rows of port K: 3 for a block, 1 for each bank with single words
     logic               wq_v, rq_v, wc_v, rc_v, kc_v, pc_v, last_k;
+    logic               kc_whole, k_old_whole;
+    logic [1:0]         kc_m, k_old_m;
     logic [PB_W-1:0]    wc_pb, rc_pb, kc_pb, pc_pb;
     logic [ROW_W-1:0]   wc_row, rc_row, kc_row;
     logic [KS-1:0]      k_ok;
-    logic [2:0]         kc_idx, k_old;
-    logic [5:0]         k_act;
+    logic [KI_W-1:0]    kc_idx, k_old;
+    logic [6:0]         k_act;
+    logic [NP-1:0]      k_pair, ring_pb;            // bank pairs for port K; the ones that the ring waits for
     logic [NP-1:0]      near, far, w_path;          // the ring, the write stream opens these next
     logic [PB_W-1:0]    k_old_pb, pre_pb;
     logic [ROW_W-1:0]   k_old_row;
@@ -193,18 +233,27 @@ module hbm_rows
     assign r_meets  = r_next && st[rq.pb] == B_OPEN;
     assign w_meets  = w_waits && st[wq.pb] == B_OPEN;
     always_comb begin
-        k_old     = '0;
-        k_old_pb  = '0;
-        k_old_row = '0;
+        k_old       = '0;
+        k_old_pb    = '0;
+        k_old_row   = '0;
+        k_old_m     = '0;
+        k_old_whole = 1'b0;
         for (int i = 0; i < KS; i++)
             if (k_ok[i] && (k_ok & kj_after[i]) == '0) begin
-                k_old     |= 3'(i);
-                k_old_pb  |= kj[i].pb;
-                k_old_row |= kj[i].row;
+                k_old       |= KI_W'(i);
+                k_old_pb    |= kj[i].pb;
+                k_old_row   |= kj[i].row;
+                k_old_m     |= kj[i].m;
+                k_old_whole |= kj[i].whole;
             end
         k_act = '0;
         for (int i = 0; i < KS; i++)
-            for (int b = 0; b < 1 << BLK_W; b++) k_act += 6'(kj[i].act && kj[i].blk[b]);
+            for (int b = 0; b < 1 << BLK_W; b++)
+                k_act += kj[i].act && kj[i].blk[b] ? 7'd1 + 7'(kj[i].m == 2'b11) + 7'(kj[i].whole) : 7'd0;
+        for (int p = 0; p < NP; p++) begin
+            k_pair[p]  = bank_ok[p] && (k_late || !(k_run ? near[p] : far[p]));
+            ring_pb[p] = (r_next && rq.pb == PB_W'(p)) || (w_waits && wq.pb == PB_W'(p));
+        end
         pre_pb = '0;
         for (int p = NP - 1; p >= 0; p--) if (pre_rq[p]) pre_pb = PB_W'(p);
     end
@@ -225,8 +274,9 @@ module hbm_rows
             if (!rq_v || (r_next && !r_way)) r_held <= '0;
             else if (r_next && r_yields)     r_held <= r_held + 1'b1;
             for (int i = 0; i < KS; i++)
-                k_ok[i] <= kj[i].v && kj[i].rdy && !kj[i].act && bank_ok[kj[i].pb] && (k_late || !(k_run ? near[kj[i].pb] : far[kj[i].pb]));
-            kc_v   <= k_ok != '0 && int'(k_open) < (k_late ? 2 * K_AHEAD : w_behind && rq_v ? 0 : k_run ? K_AHEAD : 1) && !urgent;
+                k_ok[i] <= kj[i].v && kj[i].rdy && !kj[i].act && k_pair[kj[i].pb] &&
+                           (kj[i].whole || (!ring_pb[kj[i].pb] && (kj[i].m != 2'b10 || ok_for[kj[i].pb] == 2'd3)));
+            kc_v   <= k_ok != '0 && int'(k_open) < 3 * (k_late ? 2 * K_AHEAD : w_behind && rq_v ? 0 : k_run ? K_AHEAD : 1) && !urgent;
             k_open <= k_act;
             pc_v   <= pre_rq != '0;
             yield_v <= lock_v || r_meets || w_meets;
@@ -246,6 +296,8 @@ module hbm_rows
         kc_idx <= k_old;
         kc_pb  <= k_old_pb;
         kc_row <= k_old_row;
+        kc_m   <= k_old_m;
+        kc_whole <= k_old_whole;
         pc_pb  <= pre_pb;
     end
 
@@ -336,37 +388,53 @@ module hbm_rows
 
     // ------------------------------------------------------------------ decision
     src_e       pick_src;
-    logic [3:0] pick_idx;
+    logic [KI_W-1:0] pick_idx;
+    logic       pick_go;                            // tFAW allows it; what was chosen waits for that
+    logic [5:0] pick_n;                             // cycles to the next decision
     always_comb begin
-        pick_v   = op_cnt == '0;
+        pick_v   = 1'b1;
         pick     = ROW_ACT;
+        pick_go  = faw_act;
+        pick_n   = n_act;
         pick_src = SRC_R;
-        pick_idx = 4'(r_ptr);
+        pick_idx = KI_W'(r_ptr);
         pick_pb  = rc_pb;
         pick_row = rc_row;
+        pick_m   = 2'b11;
         if (pc_v) begin
             pick    = ROW_PRE;
             pick_pb = pc_pb;
         end else if (rf_v && late) begin
             pick    = ROW_REF;
             pick_pb = rf_pb;
-        end else if (kc_v && (k_late || !last_k || !(rc_v || wc_v))) begin
+        end else if (kc_v && ((k_late && kc_whole) || !last_k || !(rc_v || wc_v))) begin
             pick_src = SRC_K;
-            pick_idx = 4'(kc_idx);
+            pick_idx = kc_idx;
             pick_pb  = kc_pb;
             pick_row = kc_row;
+            pick_m   = kc_m;
+            if (kc_m != 2'b11) begin
+                pick_go = faw_one;
+                pick_n  = n_one;
+            end else if (!kc_whole) pick_n = n_two;
         end else if (!rc_v) begin
             if (wc_v) begin
                 pick_src = SRC_W;
-                pick_idx = 4'(w_ptr);
+                pick_idx = KI_W'(w_ptr);
                 pick_pb  = wc_pb;
                 pick_row = wc_row;
             end else begin
                 pick    = ROW_REF;
                 pick_pb = rf_pb;
-                pick_v  = op_cnt == '0 && rf_v;
+                pick_v  = rf_v;
             end
         end
+        case (pick)
+            ROW_PRE: {pick_go, pick_n} = {1'b1, 6'(SETTLE - 1)};
+            ROW_REF: {pick_go, pick_n} = {faw_ref, n_ref};
+            default: ;
+        endcase
+        pick_v = pick_v && pick_go && op_cnt == '0;
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -378,9 +446,9 @@ module hbm_rows
         end else begin
             op_v  <= pick_v;
             claim <= pick_v && pick == ROW_ACT;
-            if (pick_v)              op_cnt <= pick == ROW_ACT ? n_act : pick == ROW_REF ? n_ref : 6'(SETTLE - 1);
+            if (pick_v)              op_cnt <= pick_n;
             else if (op_cnt != '0)   op_cnt <= op_cnt - 1'b1;
-            if (op_v)                gap_cnt <= op == ROW_ACT ? 5'(cfg.t_rrd) : op == ROW_REF ? cfg.t_rref : 5'd2;
+            if (op_v)                gap_cnt <= op_m != 2'b11 ? 5'd0 : op == ROW_ACT ? 5'(cfg.t_rrd) : op == ROW_REF ? cfg.t_rref : 5'd2;
             else if (gap_cnt != '0)  gap_cnt <= gap_cnt - 1'b1;
             ph_row_v <= op_v || gap_cnt == 5'd1;
         end
@@ -388,12 +456,13 @@ module hbm_rows
         if (pick_v) begin
             op        <= pick;
             op_wr     <= pick_src == SRC_W;
+            op_m      <= pick_m;
             op_pb     <= pick_pb;
             op_row    <= pick_row;
             claim_src <= pick_src;
             claim_idx <= pick_idx;
         end
-        ph_row_lane <= !op_v;
+        ph_row_lane <= !op_v || op_m == 2'b10;
         ph_row_op   <= op;
         ph_row_pb   <= op_pb;
         ph_row_row  <= op_row;
@@ -407,6 +476,8 @@ module hbm_rows
 `ifndef SYNTHESIS
     // verilator lint_off SYNCASYNCNET
     a_settle: assert property (@(posedge clk) disable iff (!rst_n) int'(cfg.t_act) >= SETTLE && cfg.t_act > 5'(cfg.t_rrd) + 1 && 2 * int'(cfg.t_rref) >= SETTLE);
+    a_one:    assert property (@(posedge clk) disable iff (!rst_n) int'(cfg.t_one) >= SETTLE - 1 && cfg.t_rrd <= 4'd3 && 2 * int'(cfg.t_act) >= int'(cfg.t_faw));
+    a_claim:  assert property (@(posedge clk) disable iff (!rst_n) claim && claim_src == SRC_K |-> kj[claim_idx].v && !kj[claim_idx].act && kj[claim_idx].pb == op_pb && kj[claim_idx].m == op_m);
     a_open:   assert property (@(posedge clk) disable iff (!rst_n) op_v && op != ROW_PRE |-> st[op_pb] == B_IDLE || st[op_pb] == B_CLOSE);
     a_close:  assert property (@(posedge clk) disable iff (!rst_n) close_v |-> st[close_pb] == B_OPEN);
     a_debt:   assert property (@(posedge clk) disable iff (!rst_n) debt < 8'd160);

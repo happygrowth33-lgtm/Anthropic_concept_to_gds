@@ -1,0 +1,129 @@
+--- a/rtl/hbf/hbf_base_die.sv	2026-12-26 16:27:36.975838308 +0000
++++ b/rtl/hbf/hbf_base_die.sv	2026-12-26 16:27:37.159306667 +0000
+@@ -36,7 +36,7 @@
+     parameter int T_ANSWER   = 400,                     // hbf_rst
+     parameter int T_DRAIN    = 1_000_000,
+     parameter int BOOT_LIMIT = 40_000_000,              // hbf_aon
+-    parameter bit MCU        = 1'b1,                    // 0: without the processor
++    parameter bit MCU        = 1'b0,                    // 1: with the processor (hbf_mcu); 0: proven equal to the die before it, so the benches of the die go on as they are
+     parameter int NTS        = 16,                      // hbf_mcu: sensors of the core dies
+     parameter int BANK_LG    = 15,
+     parameter int WD_START   = 1 << 22,
+--- a/tb/hbf_die/cdc.py	2026-12-26 16:24:32.000000000 +0000
++++ b/tb/hbf_die/cdc.py	2026-12-26 16:27:37.159210701 +0000
+@@ -48,11 +48,13 @@
+ # Ports of the die: clock (None: comes at any time) and reset domain of what is outside
+ PINS = {"por_n": (None, "por"), "resetsb_n": (None, "por"), "resetbd_n": (None, "por"), "strap": (None, "por"), "chipid": (None, "por"),
+         "vdd_ok": (None, "dip"), "tj": ("refclk", "por"), "r_pl_cfg": ("lclk", "sb"), "r_pl_cfg_vld": ("lclk", "sb"),
+-        "r_pl_cfg_crd": ("lclk", "sb"), "r_pl_": ("lclk", "adp"), "n": ("lclk", "por")}
++        "r_pl_cfg_crd": ("lclk", "sb"), "r_pl_": ("lclk", "adp"), "n": ("lclk", "por"),
++        **{p: (None, "por") for p in ("ts", "test_en", "tck", "tms", "trst_n", "tdi", "uart_rx")}}         # of the processor
+ PAYLOAD = [  # from, to, why the numbers may pass without a gate
+     (r"u_adapter\.pl_data", r"u_link\.pl_data", "taken only with pl_valid, which passes the gate in hbf_base_die_fdi"),
+     (r"u_link\.(ar|aw)_(id|addr|len|user)|u_link\.w_(data|last)", r"u_channel\.", "taken only with ar_valid, aw_valid, w_valid, which pass u_iso_rd, u_iso_wr"),
+     (r"u_channel\.sb_(rdata|err)", r"u_sbreg\.(d|ts|sc|merged)$", "looked at only with sb_ack, which passes u_iso_ch"),
++    (r"u_channel\.sb_(rdata|err)", r"u_mcu\.u_req\.d_hold$", "looked at only with sb_ack, which passes u_iso_ack"),
+     (r"u_channel\.ao_(we|addr|wdata)", r"u_sbreg\.aq_(we|addr|wdata)$|u_sbreg\.aq_valid$", "looked at only with ao_valid, which passes u_iso_ch"),
+     (r"u_adapter\.r_lp_cfg", r"u_mux\.(a_mem.*|a_end)$", "taken only with r_lp_cfg_vld, which passes u_iso"),
+ ]
+@@ -176,7 +178,7 @@
+         self.ports = {b: (p, i) for p, v in self.m["ports"].items() if v["direction"] == "input" for i, b in enumerate(v["bits"])}
+         self.gate = {}                                  # output of an hbf_sync_iso -> its instance and its input
+         for path, kind in self.kinds.items():
+-            if kind == "hbf_sync_iso":
++            if kind == "hbf_sync_iso" and f"{path}.q" in self.m["netnames"]:       # without the processor nothing takes its output
+                 q, d = (self.m["netnames"][f"{path}.{x}"]["bits"] for x in "qd")
+                 self.gate.update({b: (path, d[i]) for i, b in enumerate(q)})
+         self.memo = {}
+--- a/tb/hbf_die/run.py	2026-12-26 16:27:37.039916155 +0000
++++ b/tb/hbf_die/run.py	2026-12-26 16:27:37.159046097 +0000
+@@ -65,7 +65,7 @@
+ 
+ ADAPTER = [UCIE / f"rtl/ucie/ucie_adapter{n}.sv" for n in ("_pkg", "_tx", "_rx", "_sb", "_lsm", "", "_wrap")]
+ MINE = [ROOT / f"rtl/hbf/{n}.sv" for n in (
+-    "hbf_sbreg_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sync_rst", "hbf_sync_req", "hbf_sync_bus", "hbf_rst", "hbf_aon", "hbf_die_pkg", "hbf_die_aon",
++    "hbf_sbreg_pkg", "hbf_sync", "hbf_sync_iso", "hbf_sync_rst", "hbf_sync_req", "hbf_sync_bus", "hbf_rst", "hbf_aon", "hbf_die_pkg", "hbf_mcu_pkg", "hbf_mcu_ch", "hbf_die_aon",
+     "hbf_die_band", "hbf_fifo", "hbf_die_pins", "hbf_die_chain", "hbf_sbreg_mux", "hbf_sbreg", "hbf_sbreg_host", "hbf_base_die_fdi", "hbf_way",
+     "hbf_base_die_ch", "hbf_base_die")]
+ PKG = [ROOT / f"rtl/hbf/{n}.sv" for n in ("hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg")]
+--- a/tb/hbf_die/synth.py	2026-12-26 16:24:32.000000000 +0000
++++ b/tb/hbf_die/synth.py	2026-12-26 16:27:37.522982204 +0000
+@@ -34,7 +34,7 @@
+     "hbf_sbreg": (SBREG, "", 16),
+     "hbf_base_die_fdi": (SYNC[1:2], "", 16),
+     "hbf_base_die_ch": (["hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_sbreg_pkg", *SYNC, "hbf_sbreg_mux", "hbf_sbreg", "hbf_base_die_fdi",
+-                         "hbf_way"],
++                         "hbf_way", "hbf_mcu_pkg", "hbf_mcu_ch"],
+                         "PL_LG 4", 16),                 # as in cdc.py; it changes only the width of wires that pass through
+     "hbf_sbreg_host": (SBREG, "", 0),                   # for the NPU end
+     "hbf_link_dev": (None, "", 16),
+--- a/tb/hbf_die/tb_die.sv	2026-12-26 16:24:32.000000000 +0000
++++ b/tb/hbf_die/tb_die.sv	2026-12-26 16:27:37.479091214 +0000
+@@ -134,6 +134,7 @@
+                    .IRQ_REPEAT(IRQ_REPEAT), .CSR_LIMIT(CSR_LIMIT),
+                    .SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .T_ANSWER(T_ANSWER), .T_DRAIN(T_DRAIN),
+                    .BOOT_LIMIT(BOOT_LIMIT), .STAGES(STAGES)) u_die (
++        .ts('0), .test_en(1'b0), .tck(1'b0), .tms(1'b0), .trst_n(1'b0), .tdi(1'b0), .tdo(), .tdo_oe(), .uart_rx(1'b1), .uart_tx(),      // without a processor
+         .refclk, .resetsb_n, .resetbd_n, .strap, .chipid, .ready, .cattrip, .por_n, .vdd_ok, .tj, .temp_range, .phy_sb_rst_n, .phy_mb_rst_n, .lclk,
+         .r_lp_valid(d_lp_valid), .r_lp_irdy(d_lp_irdy), .r_lp_data(d_lp_data), .r_pl_trdy(d_pl_trdy), .r_pl_valid(d_pl_valid),
+         .r_pl_data(d_pl_data), .r_pl_error(d_pl_error), .r_lp_state_req(d_lp_state_req), .r_pl_state_sts(d_pl_state_sts),
+--- a/tb/perf/tb_perf.sv	2026-12-26 16:24:32.000000000 +0000
++++ b/tb/perf/tb_perf.sv	2026-12-26 16:27:37.479378068 +0000
+@@ -162,6 +162,7 @@
+     logic [(1<<PL_LG)-1:0]      np_data, np_idle, np_fail;
+     hbf_base_die_ch #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES), .IRQ_REPEAT(8_192), .CSR_LIMIT(4_096),
+                       .SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT)) u_dev (
++        .mcu_dn(1'b0), .mcu_up(),                          // no processor
+         .refclk, .lclk, .aon_rst_n, .sb_rst_n(aon_rst_n), .adp_on(on), .link_on(on), .ch_on(on), .adp_rst_n(por_rst_n), .link_rst_n(por_rst_n), .ch_rst_n(por_rst_n),
+         .rq_valid, .rq_type(), .quiet(), .part_rst_n, .aq_valid, .aq_we, .aq_addr, .aq_wdata, .aq_ack, .aq_rdata, .cold(1'b1), .lived, .run, .fatal, .stopped, .tables_ok,
+         .awake(is_awake), .cattrip, .light(), .shutdown, .tj(8'd100),                   // 50 C
+--- a/tb/soc/hbf/run.py	2026-12-26 16:27:36.933527166 +0000
++++ b/tb/soc/hbf/run.py	2026-12-26 16:27:37.522725653 +0000
+@@ -39,8 +39,7 @@
+ CTL = Path(os.environ.get("CTL", ROOT))
+ DIE = [f.stem for f in die.MINE]
+ # Small memories, a watchdog that bites after 0.1 ms: a die test sees some 100 us.
+-SIZES = ".BANK_LG(9), .WD_START(10000), .LIFE(4000), "
+-PINS = (".ts(mcu_ts), .test_en(1'b0), .tck(1'b0), .tms(1'b0), .trst_n(1'b0), .tdi(1'b0), .tdo(), .tdo_oe(), .uart_rx(1'b1), .uart_tx(), ")
++SIZES = ".MCU(1'b1), .BANK_LG(9), .WD_START(10000), .LIFE(4000), "
+ 
+ 
+ def old(name):
+@@ -154,7 +153,7 @@
+         if f.stem == "tb_die":
+             text = f.read_text()
+             if NEW:
+-                text = replaced(text, ".STAGES(STAGES)) u_die (\n", f"{SIZES}.STAGES(STAGES)) u_die (\n        {PINS}\n", f.name)
++                text = replaced(text, ".STAGES(STAGES)) u_die (\n", f"{SIZES}.STAGES(STAGES)) u_die (\n", f.name)
+                 text = replaced(text, "    initial refclk = 1'b0;\n", """    initial refclk = 1'b0;
+     // +ts=1: the heat comes from a core die, over its sensor, and not over tj
+     bit by_ts = 0;
+@@ -163,6 +162,7 @@
+     always_comb begin mcu_ts = '0; if (by_ts) mcu_ts[11] = {2'b01, tj}; end
+ """, f.name)
+                 text = replaced(text, ".tj, .temp_range,", ".tj(by_ts ? 8'd60 : tj), .temp_range,", f.name)
++                text = replaced(text, ".ts('0), ", ".ts(mcu_ts), ", f.name)
+                 swap = faults(build) if os.environ.get("FAULTS") else {}
+                 cpu = [swap.get(x.stem, x) for x in processor()[0]]
+                 ram = [] if any(x.stem == "ram_1r1w" for x in out) else [ROOT / "rtl/ram_1r1w.sv"]
+--- a/tb/soc/hbf/tb_mcu_die.sv	2026-12-26 16:27:36.933313080 +0000
++++ b/tb/soc/hbf/tb_mcu_die.sv	2026-12-26 16:27:37.159378732 +0000
+@@ -39,7 +39,7 @@
+     logic [NCH-1:0][1:0][4:0]                nd_beat, ni_beat;
+     logic [NCH-1:0][1:0][1151:0]             nq_data = '0, ni_data;
+     hbf_base_die #(.NCH(NCH), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(2), .SPARES(2), .STAGES(1), .T_ANSWER(40), .T_DRAIN(300), .BOOT_LIMIT(3000), .NTS(NTS), .BANK_LG(BANK_LG),
+-        .WD_START(400_000), .LIFE(60_000)) u_die (.*);
++        .MCU(1'b1), .WD_START(400_000), .LIFE(60_000)) u_die (.*);
+ 
+     initial forever #5000 refclk = !refclk;
+     logic [1:0] base = '0;                              // two clocks for the channels, as fast as needed only
+--- a/tb/two_die/tb_two.sv	2026-12-26 16:24:32.000000000 +0000
++++ b/tb/two_die/tb_two.sv	2026-12-26 16:27:37.479255555 +0000
+@@ -224,6 +224,7 @@
+     logic [NCH-1:0][1:0][1151:0] nq_data, ni_data;
+     hbf_base_die #(.NCH(NCH), .PL_LG(PL_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES), .IRQ_REPEAT(IRQ_REPEAT), .CSR_LIMIT(CSR_LIMIT),
+                    .SB_REPEAT(SB_REPEAT), .SB_HOLD(SB_HOLD), .SB_LIMIT(SB_LIMIT), .T_ANSWER(T_ANSWER), .T_DRAIN(T_DRAIN), .BOOT_LIMIT(BOOT_LIMIT)) u_die (
++        .ts('0), .test_en(1'b0), .tck(1'b0), .tms(1'b0), .trst_n(1'b0), .tdi(1'b0), .tdo(), .tdo_oe(), .uart_rx(1'b1), .uart_tx(),      // without a processor
+         .refclk, .resetsb_n, .resetbd_n, .strap('0), .chipid('0), .ready(ready_pin), .cattrip, .por_n, .vdd_ok, .tj, .temp_range(), .phy_sb_rst_n, .phy_mb_rst_n, .lclk,
+         .r_lp_valid(d_lp_valid), .r_lp_irdy(d_lp_irdy), .r_lp_data(d_lp_data), .r_pl_trdy(d_pl_trdy), .r_pl_valid(d_pl_valid),
+         .r_pl_data(d_pl_data), .r_pl_error(d_pl_error), .r_lp_state_req(d_lp_state_req), .r_pl_state_sts(d_pl_state_sts),

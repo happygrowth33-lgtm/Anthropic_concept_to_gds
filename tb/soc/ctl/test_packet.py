@@ -399,6 +399,120 @@ async def late_answers(dut):
     b.check()
 
 
+LIVING = [n for n in TILES[8:] if n != (3, 2)]                      # (3, 2) is the node that does not answer
+
+
+def node_value(x, y, o):
+    return 0x5EED0000 ^ o // 4 * 0x10001 ^ x << 24 ^ y << 16       # what a register holds that nobody has written (bench.py)
+
+
+def reg_answer(b, tag, data):
+    return Pkt("REG", addr=put(ADDR["REG"], offset=0, op=2, tag=tag), data=data, **b.me())
+
+
+@cocotb.test()
+async def late_tag(dut):
+    """Answers of loads that were given up come only after the tags have gone round, at the worst moment: while a load waits that could take them for its own. No load brings their data, and no request leaves
+    with a tag whose answer is still out. When they have come, all 32 tags are used again."""
+    b = Bench(dut)
+    p = Puppet(b)
+    await p.start()
+    base, late, seen = NODE | b.die << 29, [], []
+
+    def watch(q):
+        if q.kind != 4 or q.a("op") != 0 or q.targets() == [(3, 2)]: return False
+        seen.append(q.a("tag"))
+        if seen[-1] in late or late and len(seen) >= last:         # the old answer first, then the right one
+            t = seen[-1] if seen[-1] in late else late[0]
+            late.remove(t)
+            twice.extend([t] if t == seen[-1] else [])
+            b.send(reg_answer(b, t, 0xBAD00000 | t), 1)
+        return False
+    b.hooks, b.lat, twice = [watch], (40, 90), []
+    for out in (1, 3, 1, 9):
+        b.mute = {(3, 2)}
+        for _ in range(out):
+            assert (await p.do("lw", base | 3 << 25 | 2 << 20))[1] == 5
+            late.append([q for _, q in b.out if q.kind == 4 and q.a("op") == 0][-1].a("tag"))
+        seen.clear()
+        last = b.r.randrange(33, 70)
+        for n in range(1, 110):
+            x, y = b.r.choice(LIVING)
+            o = 4 * b.r.randrange(1, 64)
+            r, e, _ = await p.do("lw", base | x << 25 | y << 20 | o)
+            assert e == 0 and r == node_value(x, y, o), f"load {n} after {out} without an answer: {r:08x}, right is {node_value(x, y, o):08x}, bus error {int(e != 0)}"
+        assert not late and not twice, (late, twice)
+        assert len(set(seen[-32:])) == 32, f"tags in use after all answers have come: {len(set(seen[-32:]))}"
+    b.check()
+
+
+@cocotb.test()
+async def dead_nodes(dut):
+    """A node that never answers costs the others nothing: 100 loads after 1, 8 and 31 missing answers bring their values, none ends with a fault, none waits longer than one cycle for each tag that is lost.
+    With all 32 missing no load leaves any more, each ends at the limit and none with a wrong value; when the answers come, everything is as before."""
+    b = Bench(dut)
+    p = Puppet(b)
+    await p.start()
+    lim, base, tags, worst = int(dut.p_read.value), NODE | b.die << 29, [], {}
+    b.lat = (30, 31)
+
+    async def others(n=100):
+        ask = [(*b.r.choice(LIVING), 4 * b.r.randrange(1, 64)) for _ in range(n)]
+        r = await p.run([("lw", base | x << 25 | y << 20 | o, 0) for x, y, o in ask])
+        bad = [(q, hex(v), e) for q, (v, e, _) in zip(ask, r) if e or v != node_value(*q)]
+        assert not bad, f"{len(bad)} of {n} loads of living nodes are wrong after {len(tags)} without an answer: {bad[:3]}"
+        return max(c for _, _, c in r)
+    worst[0] = await others()
+    b.mute = {(3, 2)}
+    for out in (1, 8, 31, 32):
+        while len(tags) < out:
+            _, e, c = await p.do("lw", base | 3 << 25 | 2 << 20)
+            assert e == 5 and lim - 10 < c < lim + 60, (len(tags), e, c)
+            tags.append([q for _, q in b.out if q.kind == 4 and q.a("op") == 0][-1].a("tag"))
+        assert len(set(tags)) == out, f"a tag was used twice: {tags}"
+        if out < 32:
+            worst[out] = await others()
+            assert worst[out] <= worst[0] + out + 1, worst
+    n = len(b.out)
+    _, e, c = await p.do("lw", base | 5 << 25 | 2 << 20)
+    assert e == 5 and lim - 10 < c < lim + 60 and len(b.out) == n, (e, c, len(b.out) - n)
+    b.r.shuffle(tags)
+    for i, t in enumerate(tags): b.send(reg_answer(b, t, 0xBAD), 1 + 3 * i)
+    await idle(b)
+    tags.clear()
+    assert await others() <= worst[0] + 1
+    dut._log.info(f"NUMBER longest load of a living node, by the number of answers that are missing: {worst} cycles")
+    b.check()
+
+
+@cocotb.test()
+async def old_lines(dut):
+    """A memory that keeps the answers of 16 loads of one line until all of them were given up, then gives them in their order while the next load of this line waits: no load brings the words of another address."""
+    b = Bench(dut)
+    p = Puppet(b)
+    await p.start()
+    line = lambda k: HBM + 0x1000 * k + 0x240                               # all of them use the same one of the 16 lines
+    value = lambda a: int.from_bytes(b.hbm.read(0, 0, (a - HBM) // 64, 64)[a & 63:][:4], "little")
+    await p.wr(WINDOW, 0)
+    k = 0
+    for turn in range(2):
+        b.later, b.hold_read = [], True
+        for _ in range(16):
+            assert (await p.do("lw", line(k)))[1] == 5
+            k += 1
+        await idle(b)
+        b.hold_read, b.lat = False, (300, 400)
+        t = cocotb.start_soon(p.do("lw", line(k)))
+        await b.cycles(100)
+        for i, z in enumerate(b.later): b.send(z, 1 + 2 * i)
+        for i in range(4):
+            v, e, _ = await t if i == 0 else await p.do("lw", line(k + i))
+            assert e == 0 and v == value(line(k + i)), f"line {k + i} brings {v:08x}, right is {value(line(k + i)):08x}, bus error {int(e != 0)}"
+        k += 4
+        await idle(b)
+    b.check()
+
+
 async def stress(b, dut, n, mix, die, name):
     await Timer(1, "ns")                                        # p_... have their values only after the first instant
     m = PacketMap(die, strap=0, wd=int(dut.p_wd.value))

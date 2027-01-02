@@ -38,8 +38,9 @@ FAULTS = {
     18: "a held part goes into the ring after 1,024 cycles",
     19: "the upper bit of the setting is lost",
 }
-FIRST = dict(BOUND="1,2", TESTS="one_late|cut_and_again|random_late")
-ONLY = {4: dict(BOUND="0"), 8: dict(BOUND="1", TESTS="cut_and_again"), 12: dict(BOUND="1", TESTS="nobody_and_few"), 19: dict(BOUND="2,3")}
+FIRST = dict(BOUND="1", TESTS="one_late|random_late")
+ONLY = {4: dict(BOUND="0"), 5: dict(TESTS="same_cycle"), 9: dict(TESTS="same_cycle"), 8: dict(TESTS="cut_and_again"), 12: dict(TESTS="nobody_and_few"), 19: dict(BOUND="2,3")}
+ALL = dict(TESTS="one_late|nobody|with_|cut|same_cycle|random_late|stops")   # lost_page needs a run without assertions (PLUS=+verilator+noassert): eng_channel.sv allows no lost page
 # The text of the circuit and the same with the switches F1, F2 ...: with fault 0 nothing is different.
 TEXTS = [
     (STAGE, "far  <= cfg_ahead != '0 && lead >= W'(cfg_ahead) && runs;",
@@ -79,7 +80,7 @@ def run(folder, numbers):
     for n in numbers:
         for full in (True,) if os.environ.get("FULL") or not n else (False, True):
             t0, name = time.time(), out / f"late_fault_{n:02}{'_all' if full else ''}.log"
-            env = dict(os.environ, RTL=str(Path(folder).resolve()), PORTS=str(HERE / "ports.svh"), DEFINES="FAULTS", FAULT=str(n), **({} if full else {**FIRST, **ONLY.get(n, {})}))
+            env = dict(os.environ, RTL=str(Path(folder).resolve()), PORTS=str(HERE / "ports.svh"), DEFINES="FAULTS", FAULT=str(n), **(ALL if full else {**FIRST, **ONLY.get(n, {})}))
             if reuse:
                 env["REUSE"] = "1"
             reuse = True

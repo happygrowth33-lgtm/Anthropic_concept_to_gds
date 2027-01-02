@@ -1,0 +1,39 @@
+--- a/rtl/engine/eng_channel.sv
++++ b/rtl/engine/eng_channel.sv
+@@ -98,6 +98,7 @@
+     // for the observer
+     output logic [3:0]          ev_fatal,
+     output logic [3:0]          ev_refresh,
++    output logic [3:0][26:0]    ev_d,           // {lost, status, page}, with one of the two
+     output logic [1:0]          ev_tile
+ );
+     localparam int CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
+@@ -105,7 +106,8 @@
+     logic [3:0]           l_v, lb, ev_v;        // joint of npu_strip with the flash end
+     logic [3:0][511:0]    l_d;
+     logic [327:0]         dm;
+-    logic [3:0][26:0]     ev;                   // {lost, status, page}
++    logic [3:0][26:0]     ev;
++    assign ev_d    = ev;
+     assign r_ready = '1;
+     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
+     npu_rd_core #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) u_rd (.lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .cs(), .wr_v(), .wr(), .wb_v('0), .wb('0), .wr_free('0), .*);
+--- a/rtl/engine/expert_engine.sv
++++ b/rtl/engine/expert_engine.sv
+@@ -120,6 +120,7 @@
+     // for the observer
+     output logic [NCH-1:0][3:0]         ev_fatal,
+     output logic [NCH-1:0][3:0]         ev_refresh,
++    output logic [NCH-1:0][3:0][26:0]   ev_d,       // {lost, status, page of the lane}, with one of the two
+     output logic [NCH-1:0][1:0]         ev_tile
+ );
+     // ------------------------------------------------------------- activation store
+@@ -162,7 +163,7 @@
+             .hd_valid(hd_valid[i]), .hd_data(hd_data[i]), .pw_valid(pw_valid[i]), .pw_ready(pw_ready[i]), .pw_addr(pw_addr[i]), .pw_data(pw_data[i]),
+             .pr_valid(pr_valid[i]), .pr_ready(pr_ready[i]), .pr_addr(pr_addr[i]), .pd_valid(pd_valid[i]), .pd_data(pd_data[i]),
+             .o_valid(o_valid[i]), .o_ready(o_ready[i]), .o_token(o_token[i]), .o_index(o_index[i]), .o_last(o_last[i]), .o_data(o_data[i]),
+-            .ev_fatal(ev_fatal[i]), .ev_refresh(ev_refresh[i]), .ev_tile(ev_tile[i]));
++            .ev_fatal(ev_fatal[i]), .ev_refresh(ev_refresh[i]), .ev_d(ev_d[i]), .ev_tile(ev_tile[i]));
+     end
+     if (NCH < 2 || NCH > 16 || NCH != 1 << $clog2(NCH) || ROWS < 2 || ROWS > 1 << ROW_W || XA_W > XB_W + 2) begin : wrong
+         $error("expert_engine: these sizes are not possible");

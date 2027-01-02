@@ -96,13 +96,13 @@ PROOFS = [
          signals="""aon_rst_n bd_off rq_valid[0] rq_type[0] rq_type[1] quiet[0] channel[0].st channel[0].left channel[0].kind channel[0].pend channel[0].kind_nx
                     channel[0].part u_props.on u_props.rn u_props.told u_props.came u_props.just u_props.must u_props.pin u_props.since u_props.wait_n cause""".split()),
     dict(name="stage", text="weight_stage: no word is asked of HBM before it has been written there (4.1), nor after it was written over; no write overtakes a read",
-         top="weight_stage", files=["rtl/weight_stage.sv"], props=["weight_stage.sv"],
+         top="weight_stage_ctl", files=["rtl/weight_stage_ctl.sv"], old=dict(top="weight_stage", files=["rtl/weight_stage.sv"]), props=["weight_stage.sv"],
          sizes=[dict(name="2 and 3 words a group", params=dict(PART_LG=1, HA_W=3, FIFO_LG=2, XA_W=1, HM_W=4), defs=dict(UNITS0=2, UNITS1=3, BEATS0=2, BEATS1=3, GRPS=2, PADS=1),
-                     edit=[("rtl/weight_stage.sv", "return (cfg_s32 ? {units[5:0], 4'b0000} : {units, 3'b000}) + 10'(units);", "return 10'(units);")],
+                     edit=[("rtl/weight_stage_ctl.sv", "return (cfg_s32 ? {units[5:0], 4'b0000} : {units, 3'b000}) + 10'(units);", "return 10'(units);")],
                      steps=[("bmc", 12), ("ind", 1, dict(split=True)), ("cover", 40)]),
                 dict(name="9 and 18 words a group", params=dict(PART_LG=1, HA_W=5, FIFO_LG=3, XA_W=1, HM_W=7), defs=dict(UNITS0=1, UNITS1=2, BEATS0=9, BEATS1=18, GRPS=2, PADS=1),
                      steps=[("bmc", 12), ("ind", 1, dict(split=True)), ("cover", 34, dict(elsewhere=["c_lap"]))])],
-         mutants=[dict(name="frees the ring before the reads are back", size="2 and 3 words a group", edit=("rtl/weight_stage.sv", "end else if (!gone[HA_W]) begin", "end else begin"),
+         mutants=[dict(name="frees the ring before the reads are back", size="2 and 3 words a group", edit=("rtl/weight_stage_ctl.sv", "end else if (!gone[HA_W]) begin", "end else begin"),
                        steps=[("bmc", 45, dict(keep=["a_over"]))], expect=["a_over"])],
          old_sizes=[dict(name="4.1", params=dict(PART_LG=1, HA_W=4, FIFO_LG=3, XA_W=1, HM_W=5), defs=dict(UNITS0=1, UNITS1=1, BEATS0=9, BEATS1=9, GRPS=1, PADS=1),
                          steps=[("bmc", 34, dict(skip=22, keep=["a_first"]))])],
@@ -361,7 +361,7 @@ LATE_RTL = [f"rtl/engine/{n}.sv" for n in ("eng_pkg", "eng_fifo", "eng_join", "e
 PROOFS += [
     dict(name="late", text="weight_stage_far and eng_xnet: a channel that is ahead waits for the last one, the last one never waits, and nothing locks up",
          top="late_chain", files=LATE_RTL, props=["late_chain.sv"],
-         sizes=[dict(name=f"NCH={n} AHEAD={a}", params=dict(NCH=n, PART_LG=2, AHEAD=a, B=2), steps=[("bmc", 2*n + 12), ("ind", 2*n + 14), ("cover", 2*n + 14 + 2*a, dict(elsewhere=["c_moves"]))])
+         sizes=[dict(name=f"NCH={n} AHEAD={a}", params=dict(NCH=n, PART_LG=2, AHEAD=a, B=2), steps=[("bmc", 2*n + 14), ("ind", 2*n + 14), ("cover", 2*n + 14 + 2*a, dict(elsewhere=["c_moves"]))])
                 for n in (2, 3) for a in (1, 2, 3)],
          mutants=[dict(name="turns the own event round, not the one of all channels", size="NCH=2 AHEAD=1", edit=("rtl/engine/eng_xnet.sv", "first ? ev_o[EV_PART] : gn_i;", "first ? ev_part : gn_i;"),
                        steps=[("bmc", 16, dict(keep=["a_held", "a_count"]))], expect=["a_held", "a_count"]),

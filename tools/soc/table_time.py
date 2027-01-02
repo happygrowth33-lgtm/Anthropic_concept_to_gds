@@ -51,7 +51,7 @@ def cost(t, i, W=None):
         made = sets * z.rows * F * width                                # bytes a die makes
         cross = made if f["both"] else 0 if f["own"] else made / 2
         store = made * dies * (dies if f["both"] else 1)
-        operands = 0 if f["keep"] else sets * z.rows * beats * 64 * dies * (1 if f["xshare"] == 0 else 1)
+        operands = 0 if f["keep"] else sets * z.rows * beats * 64 * dies * (1 if f["xshare"] == 0 else F)      # a part of the line for each share
         w = dict(hbm=2 * z.H * N * f["outs"] * beats * 64 + store * wr, link=cross, write=store)
         return dict(load=(0 if f["keep"] else load, operands), work=(f["outs"] * beats / 1e3 / H["eff"], w), tiles=bits(on))
     if k == "tile_att":
@@ -61,11 +61,11 @@ def cost(t, i, W=None):
         reqs = {r for g in set(gn.tolist()) for r in range(f["nfirst"] + g * S, f["nfirst"] + g * S + S)} & t.alive
         on = np.array([any(r in t.alive for r in range(a, a + S)) for a in n])
         per = f["beats1"] + 1 + ceil(f["outs"], 64)                     # beats of key and value
-        lists = []                                                      # (entries, bytes of an entry, read by every token on its own)
+        lists = []                                                      # (entries, bytes of an entry, chosen by every token on its own)
         if f["srca"]: lists.append((f["top"] << f["unit"], f["kesize"] * (36 if f["kconv"] else 64), True, 1 << f["unit"]))
         if f["srcb"]: lists.append((f["win"], f["wesize"] * 64, False, 1))
         ent = sum(x[0] for x in lists)
-        read = sum((mf.fetched(a, u, b, t.context, "pair") if own else a * b) * (q if own else 1) for a, b, own, u in lists) * len(reqs) * dies * z.H
+        read = sum((mf.fetched(a, u, b, t.context, "pair") if own else a * b) * (q if own else f["tg1"] + 1) for a, b, own, u in lists) * len(reqs) * dies * z.H
         vb = f["tstep"] // Hg * 64
         made = len(reqs) * z.H * q * Hg * vb                            # bytes a die makes
         store = made * dies * (dies if f["both"] else 1)

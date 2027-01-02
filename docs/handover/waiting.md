@@ -148,7 +148,7 @@ python3 flow/lay.py check pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_8
 python3 flow/lay.py read pe_row_fp4_asap7_800_cg_hard_v2; go pe_row_fp4_asap7_800_cg_hard_v2.read
 ```
 
-**3. hbf_link_dev** (A). Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine.
+**3. hbf_link_dev** (A). Its global routing is stored and clean. 64 ps in hand inside at the clock tree, 30 after its global routing (four paths from u_tx.full to clock gates), 205 at the pins, no slow edge. **The proof "netlist of the synthesis = RTL" is done** (26 December, 16:37 UTC: 85,033 functions equal, both planted faults found; `rtl.json` in the folder of its checks under `results/layout_runs/`), so nothing speaks against routing it. The check of the voltage drop took about 9.5 GB in my estimate before drop.tcl left out the filler cells: run it alone on the machine.
 
 ```bash
 unpack hbf_link_dev_asap7_1000_RX_W168_cg_d19

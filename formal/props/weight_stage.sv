@@ -6,6 +6,7 @@
 //   a_over   no write to A while a read of A is under way: HBM may do the two in any order
 //
 // The size of the ring: 2**HA_W words >= 2**FIFO_LG + the words of a group, else the count of the reads under way (`gone`) is ambiguous.
+// Since the layout the control is a module of its own, weight_stage_ctl; the words and the buffer behind HBM are not needed here. OLD_RTL: files from before that.
 // Environment: HBM takes writes and reads whenever it likes and returns the reads in order; the client names a slot
 // once per lot, the first time after it has got the slot, then after nx_valid; resident parts lie behind the ring.
 `default_nettype none
@@ -23,7 +24,12 @@ module ws_props #(
     input wire                hw_valid, hw_ready, hr_valid, hr_ready, hd_valid, s_ring, i_take, r_job, loads, reads,
     input wire [HM_W-1:0]     hw_addr, hr_addr, rj_addr,
     input wire [HA_W-1:0]     hw_next,
-    input wire [FIFO_LG:0]    f_res, f_have
+`ifdef OLD_RTL
+    input wire [FIFO_LG:0]    f_have,
+`else
+    input wire                wb_pop,                   // tile B took a word a cycle ago
+`endif
+    input wire [FIFO_LG:0]    f_res
 );
     localparam int NP = 1 << PART_LG;
     logic seen, gone;                                   // reset was there; a cycle after it
@@ -46,6 +52,12 @@ module ws_props #(
         rj_a  <= {rj_kind, rj_addr};
     end
     wire hr_take = hr_valid && hr_ready, hw_take = hw_valid && hw_ready;
+`ifndef OLD_RTL
+    logic [FIFO_LG:0] f_have;                           // words in the buffer behind HBM, which lies outside of the control
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) f_have <= '0;
+        else        f_have <= f_have + (FIFO_LG+1)'(hd_valid) - (FIFO_LG+1)'(wb_pop);
+`endif
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             asks <= '0; out <= '0; rj_q <= 1'b0;
@@ -65,6 +77,9 @@ module ws_props #(
         r_ring: assume (cfg_ring <= (HA_W+1)'(1 << HA_W));
         r_tk:   assume (!tk_valid || (asks[tk_slot] && (tk_last || (tk_tok != '0 && cfg_stage))));
         r_hd:   assume (!hd_valid || out != '0);
+`ifndef OLD_RTL
+        r_pop:  assume (!wb_pop || f_have != '0);
+`endif
         r_stay: assume (!rj_q || (rj_valid && rj_a == {rj_kind, rj_addr}));
         r_far:  assume (!rj_valid || (rj_addr >= HM_W'(1 << HA_W) && (HM_W+1)'(rj_addr) + (HM_W+1)'(GRPS * (rj_kind ? BEATS1 : BEATS0)) <= (HM_W+1)'(1 << HM_W)));
     end
@@ -110,7 +125,12 @@ module ws_props #(
         c_job:   cover (hr_take && r_job);
     end
 endmodule
-bind weight_stage ws_props #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W), .HM_W(HM_W),
+`ifdef OLD_RTL
+`define STAGE weight_stage
+`else
+`define STAGE weight_stage_ctl
+`endif
+bind `STAGE ws_props #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W), .HM_W(HM_W),
                              .UNITS0(`UNITS0), .UNITS1(`UNITS1), .BEATS0(`BEATS0), .BEATS1(`BEATS1), .GRPS(`GRPS), .PADS(`PADS)) u_props (.*, .loads(rs == R_LOAD), .reads(rs == R_READ));
 
 `ifndef OLD_RTL
@@ -222,6 +242,7 @@ module ws_help #(
     always @(posedge clk) if (seen && rst_n) begin
         // stream
         h_ord:   assert (n_st <= n_al && n_al <= (PART_LG+1)'(NP) && s_st <= S_PAD && (s_st == S_NEXT || n_st != n_al));
+        h_full:  assert (!pt_ready || n_al != (PART_LG+1)'(NP));                 // a register since the layout
         h_grp:   assert (!(s_st inside {S_NEXT, S_PAD}) || s_grp == '0);
         h_pick:  assert (!(s_st == S_PICK && s_rdy) || (p_rdy[s_i] && s_more == !p_last[s_i] && s_nil == p_nil[s_i]));
         h_how:   assert ((s_st != S_LIVE || (p_rdy[s_i] && p_last[s_i])) && (s_st != S_BOTH || (p_rdy[s_i] && !p_last[s_i])) && (s_st != S_DROP || (p_rdy[s_i] && p_last[s_i])));
@@ -251,7 +272,7 @@ module ws_help #(
                                   && (!fr_wait || ptr_t'(u_n) < sna || v(u_ptr, ring_wp) <= vs)));
     end
 endmodule
-bind weight_stage ws_help #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .HM_W(HM_W), .BEATS0(`BEATS0), .BEATS1(`BEATS1), .GRPS(`GRPS)) u_help (
+bind `STAGE ws_help #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .HM_W(HM_W), .BEATS0(`BEATS0), .BEATS1(`BEATS1), .GRPS(`GRPS)) u_help (
     .*, .s_st(3'(ss)), .r_st(2'(rs)), .asks(u_props.asks), .w(u_props.s_ptr), .w_ptr(u_props.w_ptr), .r_ptr(u_props.r_ptr), .m_ptr(u_props.m_ptr),
     .a(u_props.a), .m_v(u_props.m_v), .u_v(u_props.u_v), .hit_r(u_props.hit_r), .rj_q(u_props.rj_q), .u_n(u_props.u_n), .out(u_props.out), .rj_a(u_props.rj_a));
 `endif

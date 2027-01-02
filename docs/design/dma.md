@@ -177,7 +177,10 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
 |---|---|---|
 | DMA idle: strip as before | the same in every cycle | the same (section 7) |
 | flash to HBM alone, one run of 8,192 pages | 180 GB/s | **189.5 GB/s**; 191.8 without the sense of the first page |
+| the same, list of 64 experts, each in parts of 23 and 12 groups | - | **149.0 GB/s**; the same pages as weights 190.7 (finding 10) |
 | the same, list of 1,024 scattered groups of four pages; of 1,024 scattered single pages | - | 36.2 GB/s; 9.1 GB/s |
+| the same without a window, share 1, 4, 16, 64 | share x 1 GB/s | 1.06, 4.02, 16.1, 63.6 GB/s |
+| keys and values of a layer, 12 scattered pages in one list | - | alone 7.1 us. Beside the weights 143.8, 44.4, 24.1, 20.5 us with share 4, 16, 64, 255; the weights then come at 189.2, 176.7, 163.6, 164.6 GB/s (three lists while 4,800 pages are read) |
 | HBM to flash alone, 2,048 pages, base die with 128 places (planned) | 90 % of the planes, 6.29 GB/s | **6.63 GB/s**, 94.9 % |
 | the same with the 64 places of today, 640 pages | - | 3.34 GB/s, 47.8 % of all planes |
 | weights beside copies of 1.03 GB/s (share 1), 9,600 pages of weights as far as the staging | 99 % of their rate | **99.50 %**, 191.07 of 192.02 GB/s |
@@ -190,15 +193,17 @@ Product size unless something else is said: 128 planes, 1,024 pages per block, s
 | w | in windows, one page per plane, M | the same, C | four pages per plane, C | pages at random times that overlap, C |
 |---|---|---|---|---|
 | 0.2 | **178.9** | 176.6 | 180.4 | 41.0 |
-| 1 | **140.7** | 133.7 | 145.4 | 13.9 |
+| 1 | **140.7** | 133.7 | 145.4; **148.9** M | 13.9 |
 | 2 | **111.0** | 102.6 | 117.0 | 8.3 |
 | 4 | **77.6** | 70.0 | 84.2 | 4.9 |
 
 - M: `run.py rates PL_LG=7 BLK_LG=10` with ONLY=window UNITS=128 and W: one or two windows, 26 to 262 MB of weights, base die with 128 places, no page 0 among the pages. Nobody stops the stream for a window here; it goes on until it meets a plane that programs, so a
   window of 117 us costs the weights 100 us only. **The controller opens the window only when nothing is left to read (finding 9). Then the window costs all of its time, and the column C beside it is the one that counts;** the measured one is the upper limit. With the 64 places of today a window takes 174 us
   and costs 151 us; w = 1 leaves **123.7** GB/s, w = 0.2 **172.9** (M, UNITS=64).
+- Four pages per plane in one window (M, `W=1 ROUNDS=4 UNITS=128 python tb/soc/dma/rounds.py windows`): 210 MB of weights, 512 pages, the window took 364 us, 91 us for each page of a plane.
+- **What a scattered page costs the weights:** up to 0.5 us (C from the line of the keys and values above: 36 pages in 102 us of weights, 120 us with share 64), because the lanes give everything in one order and the page may want a plane that the weights need. With share 16 it is 0.25 us.
 - C, windows: 128 / w pages of weights at 192 GB/s, then a window of 42 us (way of 128 pages) + 77 us for each page of a plane. C, random times: x = exp(-w R T x) of 192 GB/s, R = 46,875 pages/ms, T = 77 us (`unplanned` in `model/step/flash.py`).
-- **Without a window** single commands cannot reach the last column: the DMA works on one command of a kind at a time, so pages that come one by one are written one after the other. While that goes on the weights run at **30.1 GB/s** (M, 5 pages written while 3,032 were read, w = 0.17; programs that overlap by chance would leave 46 there, C).
+- **Without a window** single commands cannot reach the last column: the DMA works on one command of a kind at a time, so pages that come one by one are written one after the other. While that goes on the weights run at **25.7 GB/s** (M, `N=12 python tb/soc/dma/rounds.py singles`: 12 pages written while 6,020 were read, w = 0.2; programs that overlap by chance would leave 41 there, C).
   A list writes on all planes at once, also without a window; that is a window that nobody has announced.
 
 **M, clock and area:** synthesis with clock gates, `GATE=1 flow/run_orfs.sh <block> asap7 850 60 synth`, then `flow/synth_sta.sh <block> asap7 850_cg`; inputs come and outputs leave at 20 % of the cycle, the memories stand outside of `chan_dma`. `chan_port` holds nothing but these
@@ -231,6 +236,9 @@ stands in the same place and is not part of this block.
    No word was wrong or lost, only the time was overrun. In the second half of the same run no weights came any more: 256 pages, 1,986 cycles at most, none late. The base die behaves differently there, but not better: it takes at most four planes at a time away from the
    read path and waits for the read that runs on each of them (`TAKE` = 4 in `rtl/hbf/hbf_wr_pln.sv`), so the last of 64 pages waits for up to 16 such turns (C, from the text of the circuit; not measured).
    Neither the DMA nor a larger reserve can repair this, because nobody knows how many reads a plane still has. The controller opens the window at QUIET, so in the product it does not happen.
+10. **A list of experts comes at 149 GB/s, a long run at 189.5.** An order of the DMA holds at most 8 groups, and at most 8 orders are under way. Parts of 23 and 12 groups become orders of 8, 8, 7, 8 and 4 groups, so 56 groups at most, and the order that waits for its last words and its
+   reply still holds its place. When two parts want the same planes, too few groups are ahead; the lanes could take 64, and with the same pages the weights reach 190.7 GB/s (M). So 64 experts (36.7 MB per channel) take 246 us in place of 192 us. More orders under way would repair it
+   (table in `chan_dma_rd.sv`, `CO_LG` in `npu_mid_copy.sv`, and the 11 cycles of section 2 grow with the table); not built.
 
 ## 7. How it was tested
 The bench stands in `tb/soc/dma` and was written independently of the circuit (`reserve` and `reply.py` came later from the designer). What a command means is written down a second time there (`ref_dma.py`), models of flash and HBM check the rules of the NAND (order of the pages of a block, one page per

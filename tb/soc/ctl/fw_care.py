@@ -571,7 +571,7 @@ def too_early(seed):
         assert g.dma.commands == copies, f"{g.dma.commands - copies} copy commands given although a link does not work"
 
     def all_up(g):
-        for l in g.links: l.state, l.alone = 1 << 16, {}
+        for l in g.links: l.state, l.alone, l.base, l.broken = 1 << 16, {}, {}, set()
     for way in range(4):                                                     # the program begins with PLAY, before the flash is up
         g = make(seed + way, layers=1, strap=way)
         for l in g.links: l.state = 0
@@ -590,12 +590,14 @@ def too_early(seed):
         g.ready()
         c = r.randrange(32)
         g.links[c >> 4].alone[c & 15] = state
+        g.links[c >> 4].broken.add(c & 15)
         img = (c | 0 << 24).to_bytes(4, "little") + bytes(8) + (3).to_bytes(4, "little")
         g.m.hbm.write(0, 0, LIST // 64, img + bytes(48))
         for k, cmd in enumerate((lambda: g.play(g.t, 1, wait=False), lambda: g.command(rig.LOAD, WINDOW | LIST, 0, 1), lambda: g.command(rig.RAW, WINDOW | LIST, 0, 1))):
             cmd()
             g.until(lambda: g.box("done") == k + 1, 40 * MS, f"channel {c} {what}, command {k}")
-            assert g.box("result") == E["flash"] and g.faults()[k] == (E["flash"], c, state, 0), (c, what, k, g.box("result"), g.faults())
+            now = 1 << 17 if state and k else state                         # after the first tries to bring it back
+            assert g.box("result") == E["flash"] and g.faults()[k] == (E["flash"], c, now, 0), (c, what, k, g.box("result"), g.faults())
             quiet(g)
         all_up(g)
         g.command(rig.LOAD, WINDOW | LIST, 0, 1)
@@ -619,6 +621,7 @@ def too_early(seed):
     def fall(node, v):
         if g.box("step") == 1 and not sent:
             sent.append(0)
+            g.links[c >> 4].broken.add(c & 15)
             g.links[c >> 4].alone[c & 15] = 3 << 16
             g.links[c >> 4].page_lost(c & 15, 0, 77)
     g.nodes.on_start.append(fall)
@@ -631,4 +634,217 @@ def too_early(seed):
     return ", ".join(out)
 
 
-TESTS = [wishes, both_full, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up, too_early]
+def copies(items):
+    """The list of CMD_LOAD: (channel, write, first page as a linear number, word, pages)."""
+    img = b"".join(b"".join(v.to_bytes(4, "little") for v in (c | wr << 24, f >> 2 | (f & 3) << 22, w, n)) for c, wr, f, w, n in items)
+    return img + bytes(-len(img) % 64)
+
+
+def link_faults(g):
+    """Records of links that were brought back: (channel, tries)."""
+    return [(x[1] >> 8 & 31, x[2]) for x in g.faults() if x[0] == E["flash"] and x[1] >> 16]
+
+
+def link_lost(seed):
+    """The link of a channel goes away while its block is written again, once, several times, again and again; and while nothing is copied there. No page and no block counts as bad; before the next step the program brings
+    the link back in the only order that works (Links in nodes.py), then the block begins again at page 0; no step begins while a link is down. After the fourth time under one block a fault names channel and block, the
+    channel rests, the wish stays and the next play fulfils it. Also with a DMA that has no code of its own for it."""
+    out = []
+    for what, times, code in (("once", 1, 14), ("3 times", 3, 14), ("once, code 4", 1, 4), ("too often", 99, 14)):
+        g = make(seed + times + code)
+        r = g.r
+        a, b = r.sample(range(32), 2)
+        want = {(a, r.randrange(64)), (b, r.randrange(64))}
+        block = dict(want)[a]
+        g.dma.cut_code = code
+        g.ready()
+        for x in want: g.links[x[0] >> 4].wants(x[0] & 15, r.randrange(4), x[1] << 15 | r.randrange(1 << 15))
+        l, left = g.links[a >> 4], [times]
+        if what == "3 times": l.refuse[a & 15] = 1
+
+        def fall():
+            writing = any(k[0] and m.get("fly") for k, m in g.dma.work[a].items())
+            if left[0] and writing and not g.nodes.reading and a not in g.dma.dead and r.random() < 0.2:
+                left[0] -= 1
+                l.lose(a & 15)
+                if r.random() < 0.3: g.links[1 - (a >> 4)].lose(r.randrange(16)) if b >> 4 == a >> 4 else None      # also one on which nothing is copied
+            g.m.later(r.randrange(300, 9000), fall)
+        g.m.later(1000, fall)
+        gave_up = lambda: any(x[0] == E["dma"] for x in g.faults())
+        ok = play_until(g, lambda: not blocks_done(g, want) if times < 99 else gave_up() and not blocks_done(g, want - {(a, block)}))
+        lost = sum(x.losses for x in g.links)
+        back = link_faults(g)
+        assert ok and g.box("result") == 0, (what, g.box("result"), blocks_done(g, want), g.faults())
+        assert left[0] == 0 or times == 99, f"the link was lost {times - left[0]} times only"
+        assert g.box("links") == lost == len(back) if g.box("n_faults") <= 16 else True, (what, lost, g.box("links"), back)
+        assert g.box("link_tries") == lost + (what == "3 times"), (what, g.box("link_tries"), lost)
+        if what == "3 times": assert (a, 2) in back, back                # the refused reset shows in the record
+        assert g.box("redone") == 0 and g.box("lost") == 0 and g.box("repeated") == 0, (what, g.box("redone"), g.box("lost"), g.box("repeated"))
+        if times == 99:
+            assert l.losses >= 4 and (E["dma"], rig.link_fault(a), block << 15) in [x[:3] for x in g.faults()], (l.losses, g.faults())
+            left[0] = 0
+            assert play_until(g, lambda: not blocks_done(g, want)), ("the wish is gone", blocks_done(g, want), g.faults())
+        nothing_else(g, want)
+        g.good(None)
+        out.append(f"{what}: {lost} lost")
+    return ", ".join(out)
+
+
+def link_and_read(seed):
+    """The link goes away while a copy from the flash is under way, and the lanes that wait for its pages never end (the state of today, docs/design/dma.md): the end of the link must not be reset under them. The play ends and
+    names the channel, no reset of any end is tried, neither then nor by the next command; only the reset of the die helps."""
+    g = make(seed)
+    r = g.r
+    a, b = r.randrange(32), r.randrange(64)
+    g.dma.reads_end = False
+    g.ready()
+    g.links[a >> 4].wants(a & 15, r.randrange(4), b << 15 | r.randrange(1 << 15))
+    hit = []
+
+    def fall():
+        if not hit and any(not k[0] for k in g.dma.work[a]) and not g.nodes.reading and r.random() < 0.2:
+            hit.append(g.box("step"))
+            g.links[a >> 4].lose(a & 15)
+        g.m.later(r.randrange(300, 9000), fall)
+    g.m.later(1000, fall)
+    g.play(g.t, 0, care=1, wait=False)
+    for k in range(2):
+        if k: g.play(g.t, 1, wait=False)
+        g.until(lambda: g.box("done") == k + 1, 1000 * MS, "a play whose copy never ends")
+        assert hit and g.box("result") == E["flash"] and (E["flash"], a, 1 << 17) in [x[:3] for x in g.faults()], (k, hit, g.box("result"), g.faults())
+        assert g.box("link_tries") == 0 and not any(l.held or l.wrong for l in g.links), (g.box("link_tries"), [l.held for l in g.links])
+    assert not [x for l in g.links for x in l.access if x[1:3] == (1, 0x014)]
+    return f"channel {a}, step {hit[0]}"
+
+
+def load_again(seed):
+    """CMD_LOAD writes a superblock in several copies. A page that cannot be programmed, or a link that goes away, in the second or a later copy: the channel begins again at the copy with page 0, because the base die takes
+    pages only in their order, and all copies arrive. What fails three times ends with a fault that names channel and block. A copy to HBM is only repeated itself; the other channels go on."""
+    out = []
+    for what in ("page", "link", "both", "read", "too often"):
+        g = make(seed, prog=1, erase=5)
+        r = g.r
+        g.ready()
+        chans, items, word, pages = r.sample(range(32), 3), [], {}, {}
+        rows = {}
+        for c in chans:
+            word[c], rows[c] = 0x100, []
+            for b in r.sample(range(64), 2):
+                total, at = 128 * r.randrange(8, 14), 0
+                cuts = sorted(r.sample(range(1, total), 3)) + [total]
+                if r.random() < 0.5: cuts[0] = r.randrange(1, 128)          # the first copy ends inside the first row of pages
+                for end in sorted(set(cuts)):
+                    rows[c].append((c, 1, b << 17 | at, word[c], end - at))
+                    at = end
+                pages[c, b] = total
+                for k in range(total): g.dma.mem[c][word[c] + 16 * k] = g.dma.flash[c].content(k & 127, b, k >> 7)
+                for i in range(len(rows[c]) - len(set(cuts)), len(rows[c])):
+                    _, _, f, _, n = rows[c][i]
+                    rows[c][i] = (c, 1, f, word[c] + 16 * (f & 0x1FFFF), n)
+                word[c] += 16 * total
+            rows[c].append((c, 0, r.randrange(1 << 20), word[c], r.randrange(400, 900)))
+        while any(rows.values()):                                           # mixed, in their order for each channel
+            c = r.choice([k for k in rows if rows[k]])
+            items.append(rows[c].pop(0))
+        c = chans[0]
+        l, f = g.links[c >> 4], g.dma.flash[c]
+        mine = [x for x in items if x[0] == c]
+        hit = mine[r.choice((1, 2))]                                        # second or third copy of the first superblock
+        g.m.hbm.write(0, 0, LIST // 64, copies(items))
+        if what in ("page", "both"):
+            p = hit[2] + r.randrange(hit[4])
+            f.fail_at[p & 127, p >> 17 & 63, p >> 7 & 1023] = 1
+        left = [{"page": 0, "too often": 99}.get(what, 1)]
+
+        def fall():
+            work = [m for k, m in g.dma.work[c].items() if (m.get("fly") if what != "read" else not k[0])]
+            here = [m for m in work if what == "read" or m["page"] << 2 | m["lane"] == hit[2]]
+            if left[0] and here and c not in g.dma.dead and r.random() < 0.4:
+                left[0] -= 1
+                l.lose(c & 15)
+            g.m.later(r.randrange(5, 25), fall)
+        g.m.later(100, fall)
+        g.command(rig.LOAD, WINDOW | LIST, 0, len(items))
+        g.until(lambda: g.box("done") == 1, 60000 * 1000, "load")
+        if what == "too often":
+            assert g.box("result") == E["dma"], g.box("result")
+            told = [x[1:3] for x in g.faults() if x[0] == E["dma"]]
+            assert told and told[0] == (rig.link_fault(c), hit[2] >> 2 | (hit[2] & 3) << 22), (told, hit, g.faults())
+            assert l.losses == 3
+            wrong = {k for k in pages if k[0] != c}
+        else:
+            assert g.box("result") == 0, (what, hit, mine, g.faults())
+            assert left[0] == 0 and g.box("links") == l.losses == len(link_faults(g)), (what, left, g.box("links"), g.faults())
+            wrong = set(pages)
+        for k in wrong:
+            for p in range(pages[k]):
+                pl, pg = p & 127, p >> 7
+                assert g.dma.flash[k[0]].next.get((pl, k[1])) == pages[k] >> 7, f"{what}: channel {k[0]} block {k[1]}: plane {pl} holds {g.dma.flash[k[0]].next.get((pl, k[1]))} of {pages[k] >> 7} pages"
+        for k, wr, first, w, n in items:
+            for i in range(n if not wr else 0):
+                p = first + i
+                assert g.dma.mem[k].get(w + 16 * i) == g.dma.flash[k].content(p & 127, p >> 17 & 63, p >> 7 & 1023), (what, k, i)
+        g.good(None)
+        out.append(f"{what}: {len(items)} copies, {g.dma.commands} commands")
+    return ", ".join(out)
+
+
+def broken_off(seed):
+    """The link goes away while the experts read, so the step never ends: its readers wait for words. The program then resets neither the end of this link nor the base dies, not even after a restart of the processor, because a
+    reader would take the first words of the next order for those that it has lost; it names the channel. After the reset of the whole die the flash can be started again."""
+    g = make(seed, layers=1)
+    g.ready()
+    c, sent = g.r.randrange(32), []
+
+    def fall(node, v):
+        if g.box("step") == 1 and not sent:
+            sent.append(1)
+            g.nodes.hold.add((0, 4))                                        # this engine adapter gets no words any more
+            g.nodes.hold.add((0, 8))
+            g.links[c >> 4].lose(c & 15)
+    g.nodes.on_start.append(fall)
+    g.play(g.t, 5, wait=False)
+    g.until(lambda: g.box("done") == 1, 3000 * MS, "a step that never ends")
+    assert g.box("result") == E["step"] and (E["flash"], c, 1 << 17) in [x[:3] for x in g.faults()] and g.box("orders") == rig.OPEN, (g.box("result"), g.faults())
+    resets = lambda: [x for l in g.links for x in l.access if x[1:3] == (1, 0x014)] + [k for l in g.links for k in l.held]
+    n = len(g.m.sent)
+    for turn in range(2):
+        for cmd, where in ((lambda: g.play(g.t, 1, wait=False), c), (lambda: g.command(rig.FLASH_UP, 3), 0xFFFFFFFF)):
+            done = g.box("done")
+            cmd()
+            g.until(lambda: g.box("done") == done + 1, 100 * MS, "a command after the broken step")
+            assert g.box("result") == E["flash"] and g.faults()[-1][:2] == (E["flash"], where), (turn, g.box("result"), g.faults()[-2:])
+        assert not resets() and len(g.m.sent) == n, (turn, resets(), len(g.m.sent) - n)
+        if turn == 0:                                                       # the processor starts again, the readers do not
+            g.command(rig.RESET)
+            g.m.said.clear()
+            g.until(lambda: g.box("magic") == rig.MAGIC and g.box("state") == rig.IDLE and b"ready" in g.m.said, 40 * MS, "restart")
+    g.m.why = 0                                                             # reset of the whole die
+    g.m.said.clear()
+    g.m.reset()
+    g.nodes.hold.clear()
+    g.until(lambda: g.box("state") == rig.IDLE and b"ready" in g.m.said, 40 * MS, "reset of the die")
+    assert g.box("orders") == 0
+    return f"channel {c}"
+
+
+def silent_node(seed):
+    """A register of a node, asked for over the serial line: an answer that stays away once is asked for again and nobody hears of it but a counter; twice: the fault names node, register and step, nothing stops."""
+    g = make(seed, layers=1)
+    g.ready()
+    g.m.node[0, 3, 2, 0x10] = 0x1234ABCD
+    a = 0x40000000 | 3 << 25 | 2 << 20 | 0x40
+    for silent, text, again, faults in ((0, b"1234ABCD", 0, 0), (1, b"1234ABCD", 1, 0), (2, b"no answer", 2, 1), (0, b"1234ABCD", 2, 1)):
+        g.m.dumb[3, 2] = silent
+        g.m.said.clear()
+        g.m.typed += list(f"r {a:x}\r".encode())
+        g.until(lambda: g.m.said.endswith(b"\n"), 40 * MS, "the console answers")
+        assert text.lower() in bytes(g.m.said).lower(), (silent, bytes(g.m.said))
+        assert g.box("asked_again") == again and g.box("n_faults") == faults and g.box("state") == rig.IDLE, (silent, g.box("asked_again"), g.faults(), g.box("state"))
+    assert g.faults() == [(E["pkt"], a, 1 << 5, 0)], g.faults()
+    assert g.play(g.t, 2) == 0
+    g.good(1)
+    return "no answer once, twice"
+
+
+TESTS = [wishes, both_full, failing, burst, refused, untold, early, short_window, pause, heat, other_buffers, many, asks_again, loading, doubt, drop, silent_bus, flash_up, too_early, link_lost, link_and_read, load_again, broken_off, silent_node]

@@ -97,7 +97,7 @@ A byte written without room is lost and its bit is set; the core never waits her
 | 0x0CC | RX_COUNT | events that wait, 0 to 64; writing anything takes the oldest out and gives its place back to the sender (an ACK to the node in its word 0) |
 | 0x0D0 | WINDOW | {die [7], half [6], address bits [30:25] of the 64-byte units}: which 2 GiB of HBM the window shows |
 | 0x0D4 | AHEAD | [2:0] lines of 256 bytes that are read ahead of the one in use |
-| 0x0D8 | SYNC | writing [0]: wait until every store to the window has arrived in HBM; [1]: forget all lines that were read (after somebody else has written); [2]: give up writes that nobody has acknowledged (a port is dead; only for clearing up). With [0] the lines are forgotten once, when all stores have arrived |
+| 0x0D8 | SYNC | writing [0]: wait until every store to the window has arrived in HBM; [1]: forget all lines that were read (after somebody else has written); [2]: give up writes that nobody has acknowledged (a port is dead; only for clearing up before a reset of the chip: an answer that comes after that counts for the next write). With [0] the lines are forgotten once, when all stores have arrived |
 | 0x0DC | TAKE | writing an address of the window copies its 64 bytes into TX 0 to 15 at once |
 | 0x0E0 | WATCH | [5:0] counter, [21:6] value, [31] on: interrupt F8 while the counter has reached the value ((counter - value) mod 2**16 < 2**15) |
 | 0x0E4 | ERROR | W1C, interrupt F9 while not 0: [0] packet of a kind that does not belong here, [1] event without a place (the sender did not count), [2] place given back that nobody had taken, [3] SEND not allowed, [4] SEND, [5] register of a node, [6] window: waited too long |
@@ -109,9 +109,10 @@ Places after a reset: attention tiles 4, vector tiles 16, engine adapters 4, 4 a
 a program asks TX_STATE first and sleeps with F0. After `SEND_LIMIT` cycles (2**20) the wait ends with a bus error, ERROR [4].
 
 Counters, 0x2300_0000 + 4 k: 16 bits, k = 0 is always 0. ADD packets add to them; a write sets one. An ADD that arrives in the very cycle of the write is lost, so a program writes a counter only while nobody can still add to it.
-Registers of the nodes: a write is given away (it waits only while the one before it has not left), a read waits for its answer, at most `READ_LIMIT` cycles (2**16), then bus error and ERROR [5]; an answer that comes later is thrown away.
+Registers of the nodes: a write is given away (it waits only while the one before it has not left), a read waits for its answer, at most `READ_LIMIT` cycles (2**16), then bus error and ERROR [5].
+An answer is known by a tag of 5 bits. One that comes after the limit is thrown away, however late it is: the tag of a read that was given up is not used again before its answer has come in, and the next read takes the next free tag. That costs the others nothing (longest read of a living node with 0, 1, 8 and 31 answers missing: 43 cycles each). A node that never answers costs one tag with every read, until the reset of the chip: **when 32 answers are missing, no register of any node can be read any more, and every read ends at the limit.**
 Window into HBM: 16 lines of 256 bytes are kept for reads, line = address bits [11:8]. Stores are gathered in one line of 64 bytes, which leaves when it is full, when a store goes to another line, when a load wants the same 256 bytes, or on SYNC; bytes that are missing are read first. Loads always see the stores before them.
-A line that another node has written since it was read is old: SYNC [1]. A load that gets no answer ends after `READ_LIMIT` cycles with a bus error, ERROR [6]; its line is free again, an answer that comes later is known by its tag and thrown away (a request that has not even left the controller keeps its line until its answer comes). A store whose line has to be completed first and gets no answer gives the bytes up in the same way. SYNC and TAKE end after the same limit with the bus error alone, without a bit in ERROR.
+A line that another node has written since it was read is old: SYNC [1]. A load that gets no answer ends after `READ_LIMIT` cycles with a bus error, ERROR [6]; its line is free again under a new number, and an answer that comes later is known by its old number and thrown away. A line has 16 numbers and uses none twice: with the last one, after 15 loads of this line that were given up since the reset of the chip, the line waits for its answer before it serves another address. So does a line whose request has not even left the controller. A store whose line has to be completed first and gets no answer gives the bytes up in the same way. SYNC and TAKE end after the same limit with the bus error alone, without a bit in ERROR.
 
 ### Registers of the DMA, 0x3000_0000 (`dma_regs`, clock of the strips)
 | Offset | Name | |
@@ -176,7 +177,7 @@ The last KiB of the RAM, 0x1001_FC00, `sw/ctl/box.h`. The host reaches it with t
 |---|---|---|
 | 1 PLAY | table (address in the window), WINDOW, steps (0: until STOP), [0] flash care | plays a step table |
 | 2 LOAD | list of copies (address), WINDOW, how many | long copies between HBM and flash, both ways: a model, pinned experts |
-| 3 FLASH_UP | mask of stacks | starts the base dies and their links; before PLAY, LOAD and RAW, and again after a link was lost (chapter 5) |
+| 3 FLASH_UP | mask of stacks | starts the base dies and their links; before PLAY, LOAD and RAW. Refused after a step that did not end (chapter 5) |
 | 4 WANT | channel, block | write this block again, as if the flash had asked for it |
 | 5 RAW | address, WINDOW, how many | sends packets as they stand there |
 | 6 RESET | | restart of the core |
@@ -195,10 +196,14 @@ The last KiB of the RAM, 0x1001_FC00, `sw/ctl/box.h`. The host reaches it with t
 | 0x34, 0x38 | steps finished, played again | 0x7C | number of faults |
 | 0x3C | records sent | 0x80 | the last 16 faults, number n at n mod 16: {what, where, value, step} |
 | | | 0x180 | the last 16 lost pages: {channel [31:27], lane [23:22], page [21:0]}; 0x1C0 pages in doubt (chapter 7) |
+| 0x1C4, 0x1C8 | lost links that were brought back, tries for it, also those in vain (chapter 5) | 0x1CC, 0x1D0 | registers of nodes that had to be asked again; ORDERS: 0x4E45504F while readers of the flash may wait for words (chapter 5) |
 
 Faults: 1 table, 2 no place came back for 0.5 s (a node is dead), 3 the step did not end within 0.5 s, 4 a step was bad (value: reason; the last of three repetitions ends the play), 5 DMA, 6 flash, 7 exception, 8 watchdog, 9 packet interface, 10 a node reported an error, 11 unknown command, 12 tokens did not come.
+`where` = 0x1_0000 | channel << 8 | 14 speaks of a link that went away: with fault 6 it is back, and value says how many tries that took; with fault 5 it went away too often, and value is the first page of the superblock or of the copy that was given up.
 
-Serial line, for the first days of a chip (numbers hexadecimal, a line ends with return): `s` state, `f` faults, `x` stop after this step, `r address`, `w address value`, `k channel block`.
+**Registers of nodes** are read in one place only, `node_read` in `main.c`, over `node_load` in `crt0.S`, the only load whose bus error does not stop the program. If no answer comes, the question is asked once more (0x1CC counts it); if none comes again, the fault is {9, address of the register: die [29], x [28:25], y [24:20], offset [19:0], 0x20, step}, and `node_read` returns 9: whoever has asked ends with it what it does. PLAY, LOAD and the flash care ask no node for a register, nodes tell by events and counters; so today only `r` of the serial line comes there. A part of the program that will read a register inside a step has to end the step with that result.
+
+Serial line, for the first days of a chip (numbers hexadecimal, a line ends with return): `s` state, `f` faults, `x` stop after this step, `r address` (a node that does not answer twice: "no answer"), `w address value`, `k channel block`.
 
 ## 5. PLAY
 
@@ -226,11 +231,12 @@ So the same program follows the lengths on the small compute die of soc.md secti
 For every entry the program copies the 64 bytes into TX (TAKE), adds step x factor to up to four fields of 16 bits, waits for places if there are none, and sends. The steps of a play are numbered from 0. PLAY sets the counters END, QUIET and errors of this node to 0; the counters of all other nodes are the business of `setup` (REG packets to 0x000 to 0x0FC).
 
 **The links come first.** No packet that lets an engine order pages, no copy command and no raw packet leaves before the links of all channels work. In its reset the link end says "ready" and forgets every order it takes (`npu_host.sv`, line 93), and nobody would ever ask again: the engine would wait for ever without an error and without an interrupt.
-1. **When the program asks.** Bits 16 to 18 (ready, lost while in use, error) of 0x8004 of every channel have to be 1, 0, 0: before PLAY sends its first packet, that is before the list `setup` (`play.c`), before every single copy of LOAD and before a copy that is given again (`load.c`), before RAW (`main.c`), and before a bad step is played again (`play.c`). The question stands in the command and not in the start, so it holds for all four ways of starting, after a restart of the program and after a reset of a channel.
-2. **What the host sees.** The command ends with result 6 (flash); the fault in the box holds {6, channel, state word of its link, step}. Nothing has been sent but reads of the HBM; copies that are under way on other channels are waited for. The program is idle and takes the next command. The host gives FLASH_UP for this stack and then the same command again.
-3. **A retrain** (bit 16 goes down and comes back, bits 17 and 18 stay 0) is waited for, 1 ms per channel at most. If it takes longer, the command ends as in 2. A link that was lost while in use (bit 17) stays down until both of its ends are reset, so nobody waits for it: the command ends at once.
+1. **When the program asks.** Bits 16 to 18 (ready, lost while in use, error) of 0x8004 of every channel have to be 1, 0, 0: before PLAY sends its first packet, that is before the list `setup` (`play.c`), before every single copy of LOAD and before a copy that is given again (`load.c`), before RAW (`main.c`), and before every step, also one that is played again (`play.c`; two instructions as long as the lines F2 and F3 are low, because a lost link pulls the line of its stack). The question stands in the command and not in the start, so it holds for all four ways of starting, after a restart of the program and after a reset of a channel.
+2. **What the host sees.** The command ends with result 6 (flash); the fault in the box holds {6, channel, state word of its link, step}. Nothing has been sent but reads of the HBM; copies that are under way on other channels are waited for. The program is idle and takes the next command. The host gives FLASH_UP for this stack and then the same command again, or resets the die (4.).
+3. **A retrain** (bit 16 goes down and comes back, bits 17 and 18 stay 0) is waited for, 1 ms per channel at most. **A link that was lost while in use** (bit 17 or 18) comes back only through the reset of both its ends, and the order counts (`flash.c`, `link_again`; tested with both dies joined, [notes_hbf_die.md](../notes/notes_hbf_die.md)): own end into its reset (0x8000 = 0x100); BUCR = 0x48424601 over the sideband, which resets adapter and link of the base die and lets the channel go on; 5 us (up to 4 of them the base die takes before its reset begins); wait until its register 0x300 has [14:12] = 7 and [3:0] = 0; own end out of its reset (0x103), so it has stood in it for more than 5 us; wait for bits 18 to 16 = 001 and for BUCSTS [1:0] = 1; KEEP and BUCC again, because the base die resets the whole channel if its commands do not end within 5 ms. Three tries at most: a BUCR shortly after another one can be refused. **How long the reset of the own end has to last:** the DMA hears of the loss 14 cycles of the strips late, and a word needs up to 18 more on its way up the strip; a reset of 28 cycles let an old word into the new session, one of 32 did not ([dma.md](dma.md)). Two things take care of it: the program holds the end for 5 us or longer, that is 5,000 cycles of the strips, and `npu_link_csr` itself keeps `link_rst_n` low for at least 64 cycles (change D27, comes with the repair of lost links), whatever a program writes. The box counts links and tries, and a fault {6, link, tries, step} tells of every link that came back, so that one that needs many tries does not stay unseen.
+4. **When the program does not touch a lost link.** A reader that has lost a page never asks for it again and would take the first words of the next order for its own. So the own end is reset only when nothing of its channel is under way: no copy (`DMA_BUSY`; a copy from the flash does not end as long as its lanes wait for a lost page, [dma.md](dma.md)) and no page of the lanes. **No register says whether the lanes are empty, and none resets strip, link end and DMA of one channel together.** The program goes by what it knows: ORDERS in the box is set when a step, `setup` or RAW may order pages, and cleared when the step has reached END; a restart of the processor keeps it, the reset of the die clears it. In all these cases the command ends with fault 6 and the channel, FLASH_UP is refused as well (fault 6, `where` = ~0), and only the reset of the whole die helps.
 
-**A link that is lost while a step runs is not named at once.** The program leaves the lines F2 and F3 switched off and does not look at the links inside a step: the words that do not come hold the step, the play ends after 0.5 s with result 3, and the next command names the channel by rule 1. If the engine reports pages as lost instead, the step is bad, and the question before its repetition names the channel.
+**A link that is lost while a step runs** holds the step: the words that do not come never come, the play ends after 0.5 s with result 3, and a fault 6 names the channel. If the engine reports pages as lost instead, the step is bad, and the question before its repetition brings the link back.
 
 The program asks the links; it does not ask whether FLASH_UP has switched every channel on (BUCC.EN). A FLASH_UP that could not do that ends with a fault of its own.
 
@@ -243,7 +249,7 @@ With `tokens` in the head the program keeps the table of requests: it takes the 
 
 ## 6. LOAD
 
-The link of the channel has to work before a copy is given (chapter 5, "The links come first"). A list of 16 bytes per copy: w0 {[4:0] channel, [24] HBM -> flash, [25] w2 is a list of the DMA}, w1 {lane [23:22], page [21:0]}, w2 first word in the port of the channel, w3 pages. One copy at a time per channel, in the order of the list; a copy that fails is done again, twice at most. A copy that comes good at the second or third try leaves no fault in the box; the base die counts the page that failed. A write that is done again starts at its first page, so a list should begin its writes at page 0 of the blocks. What the words are is checked by nobody but the error correction of the flash: **there is no sum over a whole model here.**
+The link of the channel has to work before a copy is given (chapter 5, "The links come first"). A list of 16 bytes per copy: w0 {[4:0] channel, [24] HBM -> flash, [25] w2 is a list of the DMA}, w1 {lane [23:22], page [21:0]}, w2 first word in the port of the channel, w3 pages. One copy at a time per channel, in the order of the list. A copy to HBM that fails is done again, twice at most. **A copy to the flash that fails sends its channel back to the copy that began with page 0 of plane 0 of this superblock, and all copies of the channel from there on are done again**, twice at most for a superblock: the base die takes the pages of a block only in their order, a second time only in another block from page 0 on, and a superblock takes three copies or more (one has 65,535 pages at most). So a list should begin every superblock with a copy of its own, and the words have to stay in HBM until LOAD has ended. The other channels go on. If the link has gone away, it is brought back first (chapter 5). What fails three times: fault 5 with the channel, or with the link that went away, and the first page of the copy. A copy that comes good at the second or third try leaves no fault in the box; the base die counts the page that failed. What the words are is checked by nobody but the error correction of the flash: **there is no sum over a whole model here.**
 
 ## 7. Flash care
 
@@ -257,6 +263,7 @@ The unit is a superblock: the same block of all 128 planes of a channel (512 MiB
 - **A chunk is good only when a read of it has ended without an error.** The DMA cannot always name every page that is missing ([dma.md](dma.md), section 3), so after planes have left the job the rest is read again. If four reads in a row fail and nobody is named, the superblock is given up (fault 5).
 - A page that cannot be written: its plane leaves the job and starts again at page 0 at the end, in another block, at most twice. No spare block left (status 8): fault 6, the old block stays.
 - More failed writes at once than could be told (LOST): all planes of the chunk count as failed.
+- **The link goes away under a copy** (code 14 of the DMA, or any error while bit 17 or 18 of the link stands): no page and no block counts as bad. Nobody knows which pages were the last, so nothing more is done on this channel until the next step begins and has brought the link back; then the whole superblock begins again at page 0, for which the base die takes and erases other blocks. The old ones answer until then. After the fourth time under one superblock: fault 5 with link and first page, the channel rests until the next PLAY, the wish stays.
 - The DMA refuses a chunk: fault 5, the channel rests until the next PLAY, the wish stays.
 - Heat 2 or more, or CATTRIP: share 0 and no window until a step begins with the stack cool again.
 - **A page of the stream that is lost while its block is being written again** (or was in this step or the one before) may be healthy: the base die loses a page that moves while its read is repeated at another level (known fault NEW-RD-1). It counts as "in doubt", the step is played again, and only a page that is missing again is lost. For such a block only the event of the engine adapter counts: the counters of the links also count the pages that the care itself did not get, and no step has to be repeated for those. After a superblock the program clears the counted losses of its zone in the base die (JOBZ, CTRL.CLEAR), otherwise the base die gives up a healthy block.
@@ -285,6 +292,7 @@ Exception, interrupt without a handler, watchdog: the program writes the reason,
 - **Admission of requests, cancel, compact, sampling beyond "the number that comes", drafts for q > 1** (soc.md section 13, firmware 3 and 4): the host gives a full table of requests with PLAY; a request that is full stops. The table for one number per step is complete.
 - No sum over a whole model, no list of retired blocks for the experts, no way for administration commands (chapter 7).
 - RAM without error correction, one core, no second one in step: a wrong bit ends in the best case as exception or watchdog call. For ECC the RAM needs 39 instead of 32 bits and a cycle more.
+- No register that says "the lanes of this channel are empty", and none that resets strip, link end and DMA of one channel; so a link that goes away while a step reads costs the reset of the die (chapter 5).
 - The long wires from `dma_regs` (middle of the west edge) to the 32 strips, up to 11 mm, need registers on the way. They are not in these files: commands may be delayed by a chain of valid/ready stages, answers, errors and window by plain registers, because nothing waits for them in the same cycle; `win_close_in` counts units of 64 cycles, so a chain of 64 registers makes it one unit too long at most: T_PROG and T_ERASE take that up.
 - One controller in every die: the start with both dies and the way to the host (step 11 of soc.md) have not been played together.
 
@@ -314,30 +322,33 @@ All of it stands in `tb/soc/ctl/` and has been written apart from the circuits a
 
 | Command | What runs | What it looks at |
 |---|---|---|
-| `run_isa.py` | Ibex alone | random programs with interrupts; every instruction, register and store as in the model `iss.py` |
+| `run_isa.py` | Ibex alone, with the settings of chapter 1; `RV32M=`, `BT=`, `WB=` for others | random programs with interrupts; every instruction, register and store as in the model `iss.py` |
 | `run.py frame` | `ctl_core` (`PKT` = 1) with random programs or driven through the probe | every region, size and hole of the map, interrupts, timer, serial line, watchdog, pins, probe, register bus, restart, reset at any time |
 | `run.py boot` | the real boot ROM | the four ways to start on both dies, damaged programs |
-| `run.py packet` | `pkt_if` behind the core, nodes, ports and a mesh with random pauses as models | every allowed and forbidden packet bit by bit, places, counters, events, registers of the nodes, window against a flat memory, silent ports, silent mesh |
+| `run.py packet` | `pkt_if` behind the core, nodes, ports and a mesh with random pauses as models | every allowed and forbidden packet bit by bit, places, counters, events, registers of the nodes, window against a flat memory, silent ports, silent mesh, an ACK of the controller while another packet waits; answers that come after the limit, when their tag or the number of their line would be used again; nodes that never answer among living ones |
 | `run.py dma` | `reg_cdc` and `dma_regs`, two clocks | random commands to random groups of channels, answers, errors, windows, resets on both sides |
-| `run.py firmware`, `run.py care` | the whole tile with the real program | step tables of M4 and V4.1-Flash packet by packet, start from HBM, events; flash care, lost pages, copies, start of the base dies |
-| `fw_virt.py` | the real program on a processor in C, everything around it as a model with the times of the hardware | 32 cases that take too long in the circuit: bad steps, tokens, heat, refused and failing programs, lost messages, pause, silent bus |
-| `mutate.py` | the same benches | planted faults: 42 in the circuits, 29 in the program; each has to be noticed |
+| `run.py firmware`, `run.py care` | the whole tile with the real program | step tables of M4 and V4.1-Flash packet by packet, start from HBM, events, PLAY before the links work; flash care, lost pages, copies, start of the base dies, a link that goes away under the care and under a list of copies |
+| `join/run.py` | the whole tile with the real program, one real flash channel (DMA, strip, readers) and the port of the mesh with both ends | LOAD of 256 pages into the flash and back, a page that fails, flash care beside a table, a table whose LEAD is too short; every record and every page is compared |
+| `fw_virt.py` | the real program on a processor in C, everything around it as a model with the times of the hardware | 40 cases, most of which take too long in the circuit: bad steps, tokens, heat, refused and failing programs, lost messages, pause, silent bus, links that do not work in all four ways of starting, links that go away under the care, a step or a copy, nodes that do not answer |
+| `mutate.py` | the same benches | planted faults: 46 in the circuits, 51 in the program; each has to be noticed |
 
-Random pauses, random start values of all registers (`+verilator+rand+reset+2`) and assertions in the circuits are always on. `SEED=2-5` repeats a group with other numbers.
+Random pauses, random start values of all registers (`+verilator+rand+reset+2`) and assertions in the circuits are always on. `SEED=2-5` repeats a group with other numbers. `DMA=<folder>` and `MESH=<folder>` tell `join/run.py` where the files of the channel and of the mesh stand, if not in this tree.
 
 ### What has run on the circuit, and what only on the model
 
-"Circuit" is the SystemVerilog of this page in the simulator Verilator, cycle by cycle, with the installed program (`ctl.bin` 3d62e231). "Model" is `fw_virt.py`: the same bytes of the program on a processor written in C (`hart.c`), every neighbour described in Python with the times of the hardware.
+"Circuit" is the SystemVerilog of this page in the simulator Verilator, cycle by cycle, with the installed program (`ctl.bin` 01ab3b51). "Model" is `fw_virt.py`: the same bytes of the program on a processor written in C (`hart.c`), every neighbour described in Python with the times of the hardware.
 
 | What | Circuit | Model |
 |---|---|---|
 | Boot: from RAM, from HBM, over the register bus, by the probe, on both kinds of die; 23 damaged programs refused | yes (`boot`) | |
 | Step tables of M4 and V4.1-Flash, random tables, copies, events, time per record | yes (`firmware`); network, tiles, HBM and DMA are models of the bench | yes, more cases |
-| Core with ROM and images in the base die of 16 channels (`PKT` = 0, program of the base die) | yes (`tb/soc/hbf/small.py core`) | |
-| Copies from a list with the real DMA (`chan_dma`, `chan_dma_wr`, `chan_mem`, `chan_port` in the real strip; the flash and the HBM port behind it are the models of `tb/soc/dma`): 1 MiB to the flash and back, also with a page that fails its first program | yes, one channel; the other 31 are a simple model | yes |
-| Rewriting of worn blocks beside the stream, with the same real DMA; blocks of 16 pages instead of 1,024 | yes, one channel | yes |
-| Pauses, lost words, blocks that fail for good, hot stack, silent bus; start of the base dies | **not yet** (`run.py care` is written) | yes, 17 cases |
-| Lost pages and bad steps, dead nodes, damaged tables, table of requests with more than one number per step, second PLAY | **not yet** | yes, 12 cases |
+| PLAY before the links work | yes (`firmware`): one link lost, one that comes 60 us later | yes: PLAY, LOAD, RAW, a repeated step; all four ways of starting |
+| Core with ROM and images in the base die of 16 channels (`PKT` = 0, program of the base die) | yes (`tb/soc/hbf/small.py core`), with the settings of before | |
+| Copies from a list with the real DMA (`chan_dma`, `chan_dma_wr`, `chan_mem`, `chan_port` in the real strip; the flash and the HBM port behind it are the models of `tb/soc/dma`): 1 MiB to the flash and back, also with a page that fails its first program | yes (`join/run.py load page`), one channel; the other 31 are a simple model | yes |
+| Rewriting of worn blocks beside the stream, with the same real DMA; blocks of 16 pages instead of 1,024 | yes (`join/run.py care short`), one channel | yes |
+| Two worn blocks at once (of 16 pages on the circuit), a page that fails, a page that cannot be read, a page of the stream that is lost, ten copies both ways, start of the base dies | yes (`care`), with a model of the DMA behind the real registers | yes |
+| Pauses, lost words, blocks that fail for good, hot stack, silent bus | **not yet** | yes |
+| Bad steps, dead nodes, damaged tables, table of requests with more than one number per step, second PLAY | **not yet** | yes |
 | Packet interface with the real network | yes, random traffic without a program | |
 | A step of a model with real tiles, real network, real HBM ports behind this controller | **not yet, nowhere** | |
 
@@ -345,33 +356,70 @@ The step tables are made by the bench after soc.md: two layers of M4 (54 records
 
 ## 13. Measured
 
-Cycles are those of the controller (2 ns), out of simulations of the circuits.
+Cycles are those of the controller (2 ns), out of simulations of the circuits with the core as chapter 1 sets it.
 
 | What | Needed | Measured | Test |
 |---|---|---|---|
-| Cycles per record in `play` | at most 150 | 81.5 on average, longest gap 95 (HBM answers after 30 to 60 cycles); 82.7 and 174 (100 to 200); 87.6 and 405 (300 to 400) | `firmware`, `rate` |
-| One copy command: its 4 registers through the clock crossing | | 28, that is 56 ns | `dma`, `one_command` |
+| Cycles per record in `play` | at most 150 (0.3 us) | 98.6 on average, longest gap 115 (HBM answers after 30 to 60 cycles); 99.6 and 175 (100 to 200); 101.4 and 314 (300 to 400) | `firmware`, `rate` |
+| The same beside the flash care, with the real DMA | at most 150 | 114.6 on average inside a step; longest gap 1,704 (the interrupts of the care), 37 of 4,776 gaps above 150 | `join/run.py care` |
+| One copy command: its 4 registers through the clock crossing | | 28, that is 56 ns; from the first instruction of the program to the command at the strip 49 | `dma`, `one_command`; `join/run.py` |
 | From the pin of an interrupt to the first instruction of its handler | | 7 to 9 | `frame`, `interrupts` |
-| From an event to its place that goes back, out of sleep | | 92 to 102; 40 events at once: 2,369 | `firmware`, `events` |
+| From an event to its place that goes back, out of sleep | | 120 to 145; 40 events at once: 3,020 | `firmware`, `events` |
 | Load of a register of a node | | 46 to 140 with 30 to 120 of them on the way | `packet`, `nodes` |
-| From the reset to a program of 1.4 KB that runs | | 6,689 from RAM, 9,275 from HBM, 10,216 from the register bus, 6,072 by the probe | `boot` |
-| From the reset to the firmware that waits for commands | | 61,260 (0.12 ms) | `firmware` |
-| Program | 131,072 bytes with data and stack | 12,916 bytes | `sw/ctl/build.py` |
+| From the reset to a program of 1.4 KB that runs | | 8,129 from RAM, 11,435 from HBM, 12,356 from the register bus, 7,492 by the probe | `boot` |
+| From the reset to the firmware that waits for commands | | 78,780 (0.16 ms); with the program loaded from HBM 108,500 | `firmware` |
+| Program | 131,072 bytes with data and stack | 13,088 bytes | `sw/ctl/build.py` |
 | Boot ROM | 4,096 bytes | 1,194 bytes | `sw/ctl/build.py` |
-| Clock after synthesis, ASAP7 typical, without wires | 650 MHz (500 MHz in the chip) | **2,554 ps, 392 MHz: not reached.** Slowest is the path from the instruction register through the register file and the multiplier of the processor in one cycle; about 480 ps of it are 13 small buffers in a row. The address of the RAM is ready after 1,794 ps. The number leaves out the reset of the processor, one gate for 1,778 flip-flops, which gets its buffers in the layout (with it the report says 6,826 ps) | `flow/run_orfs.sh ctl_core asap7 1500 60 synth`, `flow/synth_sta.sh` |
-| Area | 0.093 mm2 with the memories | cells of `ctl_core` 0.0092 mm2 (75,000 cells, 8,234 of them flip-flops). Memories 0.0725 mm2, calculated with `flow/ram_macro.py`: 16 of 8,192 x 8 and one of 128 x 605, all with two ports; the RAM needs one port only, that would be 0.0444 instead of 0.0671 mm2. `dma_regs`, `csr_chain` and the crossings are not synthesised yet: 5,990 flip-flops, about 0.007 mm2 by the ratio of the core (estimated) | the same |
 
-Joined with real neighbours:
+**What the shorter clock costs.** The settings of chapter 1 made a record 17 cycles longer (81.5 to 98.6): about 2 of them are the slower product (one to one and a half patches per record), the rest are loads, stores and taken branches. A third of the 150 cycles is left. For a step of a model, calculated with the records per layer and the gaps between the layers from the exact step tables (114,400 tokens):
+
+| Model | Records of a gap | Time for them | Shortest gap | The 17 cycles alone |
+|---|---|---|---|---|
+| V4.1-Flash, 2 waves | 163 | 32.5 us | 413.6 us (7.9 %) | 5.5 us (1.3 %) |
+| V4.1-Flash, 4 waves | 321 | 64.0 us | 481.6 us (13.3 %) | 10.9 us (2.3 %) |
+| M4, 2 waves | 79 to 83 | 15.8 to 16.6 us | 824 to 952 us (1.7 to 1.9 %) | 2.8 us (0.3 %) |
+
+So no step gets longer. The tables of the performance model reckon with 0.3 us per record.
+
+### Clock
+
+`flow/run_orfs.sh ctl_core asap7 1700 60 cts`, ASAP7, the core of the compute die with the packet interface. Goal: 2,000 ps with wires and clock tree.
+
+| Stage | Wires and clock tree | Corner | Register to register |
+|---|---|---|---|
+| Synthesis, repaired | no wires, no tree | typical (0.70 V, 25 C) | 1,698 ps, 589 MHz |
+| Placement | wires estimated, no tree | typical | 1,678 ps, 596 MHz |
+| Clock tree | tree real (238 to 284 ps, skew 46 ps), wires estimated | typical | **1,666 ps, 600 MHz**; hold 42 ps to spare |
+| the same database, nothing repaired for it | tree 319 to 373 ps, skew 53 ps | **slow (0.63 V, 100 C)** | **2,503 ps, 400 MHz: 503 ps too long**; hold 63 ps to spare |
+
+Before the settings of chapter 1 it was 2,554 ps, 392 MHz, after synthesis in the typical corner.
+
+**Pins of the memories.** The four banks, the ROM and the store of the window stand outside this block; 340 ps of every cycle are kept for them. In the typical corner the address of the RAM takes 1,872 ps (534 MHz) if the memories tick without a clock tree of their own. It fits into 1,700 ps when their tree is at least 172 ps long (up to 676 ps, then the way back gets too short), and the core's own tree has 238 to 284 ps: the memories only have to hang on the same tree. They need no register and no other outline. In the slow corner with a tree as long as that of the core: 2,274 ps, 440 MHz.
+
+**What is long in the slow corner:** instruction register, multiplier, register file 2,503 ps; address of the core to the memory of the debug module 2,455; address to the fetch queue 2,410; answer of a load to the packet interface 2,372; store of the multiplier 2,301; instruction register 2,218; status registers 2,215. So not one path is to blame: 2,000 ps in the slow corner are as much as about 1,330 in the typical one (factor 1.50), and the tool had stopped at 1,700. The next trial has to aim at the slow corner. A register in front of the memory of the debug module and one in the lookup of the packet interface would cost one cycle for the debugger and one per load of a node's register, nothing per record; the multiplier and the fetch belong to the open core.
+**What 400 MHz would mean:** 101.4 cycles of 2.5 ns are 254 ns per record, 300 are allowed (calculated). The program counts its times in cycles of 2 ns (`US` in `flash.c`, the millisecond in `irq.c`, the limits in `play.c` and `load.c`); these numbers would have to change with the clock.
+
+### Area
+
+| Block | Cells, ASAP7 | Clock after synthesis (typical, without wires) | Goal |
+|---|---|---|---|
+| `ctl_core` with the packet interface | 0.0094 mm2 (77,617 cells after the clock tree) | see above | |
+| `ctl_core` of the base die (`PKT` = 0, `NSTK` = 1) | 0.0043 mm2 | 1,775 ps, 563 MHz, not repaired yet | 2,000 ps with wires |
+| `dma_regs` | 0.0033 mm2 | 518 ps, 1,930 MHz | 1,000 ps |
+| `csr_chain`, one per stack | 0.00005 mm2 | 235 ps, 4,254 MHz | 1,000 ps |
+
+With the memories (0.0725 mm2, calculated with `flow/ram_macro.py`: 16 of 8,192 x 8 and one of 128 x 605, all with two ports; the RAM needs one port only, that would be 0.0444 instead of 0.0671 mm2) the tile has 0.085 mm2 of cells and memories; planned were 0.093 on a place of 0.20 mm2. `reg_cdc` is not in the sum.
+
+### Joined with real neighbours
 
 | Neighbour | What ran | Result |
 |---|---|---|
 | Network: `mesh_end` and 2 x 5 `mesh_node`, every node with its own clock | `pkt_if` with random traffic, 3 runs of 1,000 operations | nothing wrong |
-| Base die with 16 channels: `ctl_core` with `PKT` = 0, ROM and two images (`tb/soc/hbf/small.py core`) | start, confirmation of a new image, damaged images | good |
-| DMA: `dma_regs` with `chan_dma`, `chan_dma_wr`, `chan_mem`, `chan_port` in the real strip, flash and HBM port as in `tb/soc/dma` | program of this page: 256 pages to the flash and back; the same with a page that fails its first program | 4,096 words of 256 bytes compared, 0 wrong; the copy was given again once |
+| Base die with 16 channels: `ctl_core` with `PKT` = 0, ROM and two images (`tb/soc/hbf/small.py core`), before the new settings of the core | start, confirmation of a new image, damaged images | good |
+| DMA: `dma_regs` with `chan_dma`, `chan_dma_wr`, `chan_mem`, `chan_port` in the real strip, flash and HBM port as in `tb/soc/dma`, port of the mesh with both ends (`join/run.py`) | program of this page: 256 pages to the flash and back; the same with a page that fails its first program | 4,096 words of 256 bytes compared, 0 wrong, 147,334 cycles from the reset; with the bad page the copy was given again once (512 programs), 0 wrong, no fault in the box |
 | the same | program with blocks of 16 pages: 24 steps with flash care | 4,800 records as expected; one superblock written again: 2,048 programs, 128 of 128 planes; 2,048 pages compared, 0 wrong; no cycle of writing outside the window |
+| the same | a table whose LEAD (3,000 cycles) is shorter than an erase and a program together (10,368) | 4,800 records and 2,048 pages right, 128 of 128 planes; in the 24 windows pages were written for 17,828 cycles after the end of the window: only time is lost |
 
-Not yet: `csr_chain` with the real link ends, the packet interface with real tiles and the real HBM controller, more than one real channel at a time. The runs with the flash care are older than the last change of `chan_dma`; the two others were repeated with it.
-
-What the slower clock means: a record may take 300 ns (150 cycles of 2 ns); 81.5 cycles of 2.55 ns are 208 ns, so the rate would still hold (calculated, not simulated).
+Not yet: `csr_chain` with the real link ends, the packet interface with real tiles and the real HBM controller, more than one real channel at a time.
 
 Played on the model of the core only: a pause (chapter 7) at the real times of V4.1-Flash, 2.56 ms from QUIET to END. With WINDOW 3.38 ms and word 20 = 0.82 ms a superblock of 131,072 pages was complete after 40 steps, each held up by 0.51 ms; with WINDOW 2.88 ms the steps were held up as long and no page was written.

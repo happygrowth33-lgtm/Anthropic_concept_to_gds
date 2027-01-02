@@ -1,0 +1,20 @@
+--- a/tb/soc/hbf/cdc_mcu.py	2026-12-26 16:12:05.935965815 +0000
++++ b/tb/soc/hbf/cdc_mcu.py	2026-12-26 16:12:21.270647909 +0000
+@@ -8,7 +8,7 @@
+ sys.path.insert(0, str(ROOT / "tb/hbf_die"))
+ import cdc                                                                                                      # noqa: E402
+ MCU = [ROOT / f"rtl/hbf/{n}.sv" for n in ("hbf_mcu_pkg", "hbf_mcu_link", "hbf_mcu_ch", "hbf_mcu_win", "hbf_mcu_fw", "hbf_mcu_heat", "hbf_mcu_mid", "hbf_mcu_rom", "hbf_mcu")]
+-cdc.MINE = [ROOT / "rtl/hbf/hbf_die_pkg.sv", ROOT / "rtl/ram_1r1w.sv", *MCU, *(DIE / f.name if (DIE / f.name).exists() else f for f in cdc.MINE if f.name != "hbf_die_pkg.sv")]
++cdc.MINE = [ROOT / "rtl/hbf/hbf_die_pkg.sv", ROOT / "rtl/ram_1r1w.sv", *MCU, *(DIE / f.name if (DIE / f.name).exists() else f for f in cdc.MINE if f.name != "hbf_die_pkg.sv" and f not in MCU)]
+ old = cdc.texts
+ 
+ 
+@@ -24,7 +24,7 @@
+ 
+ 
+ class Two(int):                                             # two channels, and memories of 32 bytes
+-    def __format__(self, spec): return "2 -G BANK_LG=5"
++    def __format__(self, spec): return "2 -G MCU=1 -G BANK_LG=5"
+ 
+ 
+ cdc.NCH = Two(2)

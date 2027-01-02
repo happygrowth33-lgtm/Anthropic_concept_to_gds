@@ -1,0 +1,12 @@
+--- a/tb/soc/mesh_ctl/run.sh
++++ b/tb/soc/mesh_ctl/run.sh
+@@ -9,7 +9,8 @@
+ quiet() { "$@" > "$B/build.log" 2>&1 || { tail -20 "$B/build.log"; exit 1; }; }
+ O=(-MAKEFLAGS "OPT_FAST=-O1 OPT_SLOW=-O0 OPT_GLOBAL=-O1" -CFLAGS "-std=c++20 -DVL_USER_STOP")
+ R=$root/rtl/soc
+-[ -s "$N/Vtb_node__ALL.a" ] || quiet $V "${O[@]}" --top-module tb_node -GMD=${MD:-64} -GSD=576 -GSLICE=1024 --Mdir "$N" \
++old=1; [ -s "$N/Vtb_node__ALL.a" ] && old=$(find "$R" "$root/tb/soc/mesh/tb_node.sv" -name '*.sv' -newer "$N/Vtb_node__ALL.a" | head -1)      # a node from before a repair would hide the repair
++[ -z "$old" ] || quiet $V "${O[@]}" --top-module tb_node -GMD=${MD:-64} -GSD=576 -GSLICE=1024 --Mdir "$N" \
+   "$R"/{soc_rec_pkg,mesh_pkg,soc_sync,link_hello,link_word,ss_port,own_port,mesh_router,mesh_node}.sv "$root/tb/soc/mesh/tb_node.sv"
+ [ "$B/pkt/Vpkt_if__ALL.a" -nt "$P" ] || quiet $V "${O[@]}" --top-module pkt_if -GSEND_LIMIT=20000 -GREAD_LIMIT=20000 --Mdir "$B/pkt" "$P"
+ I=$(verilator --getenv VERILATOR_ROOT)/include

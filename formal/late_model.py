@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every order of events in a small expert engine whose channels wait for the last one (cfg_ahead, docs/design/late.md): does it always get to the end?
 
-    python late_model.py            the sizes below, without the bound and with 1, 2 and 3 parts
+    python late_model.py            the sizes below with 1, 2 and 3 parts and without the bound
     python late_model.py --faults   rules that are wrong: each has to lock up
     python late_model.py --check    the short way through the states (below) against all states, at the smallest sizes
 
@@ -197,10 +197,10 @@ class Engine:
         return len(seen), None
 
 
-LOTS = [(2, ((1, 1),) * 3), (2, ((2, 1), (0, 1))), (2, ((1, 3), (1, 0))), (2, ((0, 0), (1, 1))), (2, ((1,),) * 6), (2, ((1, 2, 0), (1, 1, 1))), (2, ((1, 1, 1, 1),)),
-        (3, ((1, 1), (1, 1))), (3, ((2, 1), (1, 0))), (3, ((1,),) * 6), (3, ((1, 2, 1),))]
-SPACES = [((1, 1), (1, 1), 1), ((1, 3), (1, 1), 1), ((2, 3), (2, 2), 2)]        # as small as can be; M4 before this change; M4 with it
-SIZES = [dict(NCH=c, lots=l, G=g, R=4 * g, NP=n, live=lv, back=bk, lead=ld) for c, l in LOTS for g, n in ((1, 8), (2, 5)) for lv, bk, ld in SPACES]     # a ring of two experts, as the engine wants it
+LOTS = [(3, ((1, 1), (1, 1))), (2, ((1, 2, 0), (1, 1, 1))), (2, ((1, 1),) * 3), (3, ((2, 1), (1, 0))), (2, ((2, 1), (0, 1))), (2, ((1, 3), (1, 0))), (2, ((1,),) * 6),
+        (2, ((1, 1, 1, 1),)), (3, ((1,),) * 6), (3, ((1, 2, 1),)), (2, ((0, 0), (1, 1)))]     # the last one takes long
+SPACES = [((1, 1), (1, 1), 1), ((2, 3), (2, 3), 2), ((3, 4), (1, 2), 2)]        # as small as can be; V4.1-Flash; M4
+SIZES = [dict(NCH=c, lots=l, G=g, R=4 * g, NP=n, live=lv, back=bk, lead=ld) for g, n in ((1, 8), (2, 5)) for c, l in LOTS for lv, bk, ld in SPACES]     # a ring of two experts, as the engine wants it
 WRONG = [("last one too", dict(R=3)), ("lost news", dict(R=3)), ("waits for its tokens", dict(lots=((1, 1, 1),), R=3)), ("one pool", dict(lots=((1, 1, 1, 1),), R=1, lead=0, ahead=0))]
 TINY = [dict(NCH=1, lots=((1, 1),)), dict(NCH=2, lots=((1,),)), dict(NCH=2, lots=((1,),), R=1, NP=3), dict(NCH=2, lots=((2,),), R=1), dict(NCH=2, lots=((2,),), R=2), dict(NCH=1, lots=((1,), (1,)))]
 
@@ -224,15 +224,11 @@ if __name__ == "__main__":
                     bad += bool(x) != bool(y)
     else:
         total = 0
-        for size in SIZES:
-            t, ns = time.process_time(), []
-            for ahead in (0, 1, 2, 3):
+        for ahead in (1, 2, 3, 0):
+            for size in SIZES:
+                t = time.process_time()
                 n, x = Engine(ahead=ahead, **size).explore()
-                ns.append(n)
-                bad += x is not None
-                if x is not None:
-                    print(f"ahead {ahead} {size}: {n} states, NOT TO THE END: {x}", flush=True)
-            total += sum(ns)
-            print(f"{size}: {ns} states, {time.process_time() - t:.1f} s", flush=True)
-        print(f"{len(SIZES)} sizes with 0, 1, 2, 3: {total} states, {bad} runs that do not get to the end", flush=True)
+                total, bad = total + n, bad + (x is not None)
+                print(f"ahead {ahead} {size}: {n} states, {f'NOT TO THE END: {x}' if x is not None else 'to the end'}, {time.process_time() - t:.1f} s", flush=True)
+        print(f"{len(SIZES)} sizes with 1, 2, 3 and without the bound: {total} states, {bad} runs that do not get to the end", flush=True)
     sys.exit(bad > 0)

@@ -253,7 +253,7 @@ class Flash:
     """One channel: 128 planes of 64 blocks of 1,024 pages. A page holds a number that says where it belongs. Rewriting with KEEP: page 0 takes a spare block, pages come in their order, the old block answers until the new one is full."""
 
     def __init__(self, c, r):
-        self.c, self.r = c, r
+        self.c, self.r, self.pages = c, r, 1024                             # pages of a block; fewer with the short program (test_care.py)
         self.next, self.redone, self.bad = {}, Counter(), Counter()         # (plane, block) -> next page of the new block; complete rewrites; spare blocks that failed
         self.p_fail, self.lost, self.no_spare = 0.0, set(), set()
         self.untold = {}                                                    # (plane, block, page) -> so many reads that miss it without saying so (docs/design/dma.md 3: more lost pages in a row than a channel can tell)
@@ -278,7 +278,7 @@ class Flash:
             return 7
         if data != self.content(plane, block, page): self.damage.append((plane, block, page, data))
         self.next[k] = page + 1
-        if page == 1023:
+        if page == self.pages - 1:
             self.next.pop(k)
             self.redone[k] += 1
         return 0
@@ -307,6 +307,23 @@ class Dma:
         self.spans = []                                                     # (start, end, erase) of programs, for the checks
         self.keep_spans = False
         self.missed = lambda c, lane, page: None                            # the link counts every page that does not come, also those that the DMA has asked for (npu_link_events)
+        self.dead, self.cut_code = set(), 14                                # channels without a link; what their pages are told with (4: the DMA before it knew of lost links)
+        self.reads_end = True                                               # a copy from the flash that is under way ends, too; not with lanes that wait for ever for a page that they have lost (docs/design/dma.md)
+
+    def cut(self, c):
+        """The link of a channel goes away: every command ends with an error for each page on its way, or for one if there is none. Of the programs on their way some have been done."""
+        self.dead.add(c)
+        for k, m in list(self.work[c].items()):
+            if m.get("cut"): continue
+            m["cut"] = True
+            if not m["write"] and not self.reads_end: continue
+            fly = list(m.get("fly", {}).items()) if m["write"] else [q[:2] for q in list(m.get("todo", []))[:self.r.randrange(1, 65)] if q[0] != "bad"]
+            for p, word in fly:
+                if m["write"] and self.r.random() < 0.5: self.flash[c].program(p & 127, p >> 17 & 63, p >> 7 & 1023, self.mem[c].get(word, "nothing"))
+                self.error(c, p >> 2, p & 3, self.cut_code)
+            if not fly: self.error(c, m["page"], m["lane"], self.cut_code)
+            self.P.later(self.r.randrange(10, 3000), lambda k=k: self.finish(c, k, 1))
+        self.pump(c)
 
     # -- registers
     @property
@@ -412,6 +429,12 @@ class Dma:
 
     def pump(self, c):
         w = self.work[c]
+        if c in self.dead:                                                  # nothing starts without a link
+            for m in self.wait[c]:
+                self.error(c, m["page"], m["lane"], self.cut_code)
+                self.answer(c, m["tag"], 1)
+            self.wait[c].clear()
+            return
         for m in list(self.wait[c]):
             k = m["write"], m["win"]
             if k in w: continue
@@ -433,6 +456,7 @@ class Dma:
 
     def have_read(self, c, k, m, ps):
         f = self.flash[c]
+        if m.get("cut"): return
         for p, word, *lane in ps:
             if p == "bad": self.error(c, word, lane[0], 15); m["err"] = 1; continue
             plane, page, block = p & 127, p >> 7 & 1023, p >> 17 & 63
@@ -451,7 +475,7 @@ class Dma:
     def programs_go(self, c, k, m):
         s, f = c >> 4, self.flash[c]
         tp, te = self.reg[0x50], self.reg[0x54]
-        while m["todo"] and m["open"] < self.reg[0x5C]:
+        while m["todo"] and m["open"] < self.reg[0x5C] and not m.get("cut"):
             p, word = m["todo"][0][:2]
             if p == "bad":
                 self.error(c, word, m["todo"].popleft()[2], 15)
@@ -467,6 +491,7 @@ class Dma:
             m["todo"].popleft()
             m["open"] += 1
             m["planes"].add(plane)
+            m.setdefault("fly", {})[p] = word
             t = self.r.randrange(tp * 32, tp * 62 + 2) + (self.r.randrange(te * 32, te * 60 + 2) if page == 0 else 0)
             if f.next.get((plane, block)) != page and page: t = 300            # refused at once: out of order
             self.active += 1
@@ -477,8 +502,10 @@ class Dma:
     def programmed(self, c, k, m, p, word, t0, end):
         plane, page, block = p & 127, p >> 7 & 1023, p >> 17 & 63
         self.active -= 1
-        self.programs += 1
         self.erases[c] -= page == 0
+        if m.get("cut"): return
+        m["fly"].pop(p, None)
+        self.programs += 1
         if m["win"] and self.t > end + 2: self.wrong.append(f"program of channel {c} ends {self.t - end} cycles after its window")
         if self.busy(): self.late += 1                                      # the experts read already
         code = self.flash[c].program(plane, block, page, self.mem[c].get(word, "nothing"))
@@ -513,6 +540,52 @@ class Links:
         self.lost, self.wish = Counter(), Counter()
         self.last_lost, self.last_wish, self.reg, self.state = {}, {}, {}, state
         self.alone = {}                                                       # channel -> its own state, if it differs from the others
+        # A link that is lost in use. What brings it back is the order that was tested with both dies joined (docs/notes/notes_hbf_die.md): the own end into its reset, BUCR over the sideband, wait until the end over
+        # there has gone through its reset and waits for a partner, let the own end go. In every other order the link falls again.
+        self.base, self.held, self.refuse, self.broken = {}, set(), Counter(), set()    # end in the base die; own ends in reset; BUCR refused so often; links that never work again
+        self.dma, self.reading, self.losses, self.back = None, lambda: False, 0, 0
+        self.changed = lambda: None                                         # called when the interrupt line may have changed
+
+    def lose(self, c):
+        """Both ends stand in an error that only their reset ends."""
+        self.alone[c], self.base[c] = 1 << 17, "lost"
+        self.losses += 1
+        self.changed()
+        if self.dma: self.dma.cut(16 * self.stack + c)
+
+    def cold(self):
+        """The whole base die goes through its reset."""
+        self.base, self.alone = {}, {}
+
+    def reset_base(self, c, key):
+        if key != 0x48424601: return self.wrong.append(f"channel {c}: BUCR = {key:08x}")
+        self.base[c] = "resets"
+
+        def out():
+            if self.base.get(c) != "resets": return
+            if c in self.held: self.base[c] = "waits"
+            else: self.base[c], self.alone[c] = "lost", 1 << 17             # the own end has met the reset of the other one
+            self.changed()
+        self.P.later(self.P.r.randrange(300, 2000), out)
+
+    def own_end(self, c, runs):
+        if not runs and c not in self.held:
+            self.held.add(c)
+            if self.dma and (self.dma.wait[16 * self.stack + c] or self.dma.work[16 * self.stack + c]): self.wrong.append(f"channel {c}: the own end of the link is reset while a copy is under way")
+            if self.reading(): self.wrong.append(f"channel {c}: the own end of the link is reset while a step reads the flash")
+            if self.alone.get(c, self.state) == 1 << 16: self.base[c] = "lost"  # it worked: the other end has lost its partner
+        elif runs and c in self.held:
+            self.held.discard(c)
+            if c not in self.base: return                                   # after a cold start `state` says how it goes
+            good, self.alone[c] = self.base[c] == "waits" and c not in self.broken, 0
+
+            def up():
+                if c in self.held or c not in self.base: return
+                self.alone[c], self.base[c] = (1 << 16, "works") if good else (1 << 17, "lost")
+                self.back += good
+                if good and self.dma: self.dma.dead.discard(16 * self.stack + c)
+                self.changed()
+            self.P.later(self.P.r.randrange(200, 3000), up)
 
     def page_lost(self, c, lane, page, status=4):
         self.lost[c, lane] += 1
@@ -527,7 +600,7 @@ class Links:
         if 0x4000 <= o < 0x4040:
             k = o >> 4 & 3
             return {0: min(self.wish[c, k], 65535) << 16 | min(self.lost[c, k], 65535), 4: self.last_lost.get((c, k), 0), 8: self.last_wish.get((c, k), 0)}.get(o & 15, 0)
-        if o == 0x8004: return self.alone.get(c, self.state) | (c in self.under_way) << 5 | self.status.get(c, 0) << 8
+        if o == 0x8004: return (0 if c in self.held else self.alone.get(c, self.state)) | (c in self.under_way) << 5 | self.status.get(c, 0) << 8
         return self.reg.get(a, 0)
 
     def start(self, c, v):
@@ -539,9 +612,15 @@ class Links:
             self.under_way.discard(c)
             self.status[c] = 0 if self.sideband else 7
             if not self.sideband: return
-            if v >> 31:
+            if v >> 31 and k[1:] == (1, 0x014) and self.refuse[c]:
+                self.refuse[c] -= 1
+                self.status[c] = 4
+            elif v >> 31:
                 self.mmio[k] = self.reg.get(c << 16 | 0x8008, 0)
                 self.access.append((*k, self.mmio[k]))
+                if k[1:] == (1, 0x014): self.reset_base(c, self.mmio[k])
+            elif k[1:] == (0, 0x300): self.reg[c << 16 | 0x8008] = {"waits": 0x7000, "works": 0x7001, "lost": 0x700A}.get(self.base.get(c, "works")) or self.P.r.choice([0x7000, 0x700A, 0x3000])     # before its reset it may wait already
+            elif k[1:] == (1, 0x010): self.reg[c << 16 | 0x8008] = 1
             else: self.reg[c << 16 | 0x8008] = self.mmio.get(k, 0)
         self.under_way.add(c)
         self.P.later(self.P.r.randrange(*self.wait), end)
@@ -549,8 +628,9 @@ class Links:
     def write(self, a, v):
         c, o = a >> 16, a & 0xFFFF
         if o == 0x8010: self.start(c, v)
+        elif o == 0x8000: self.own_end(c, v & 3 == 3)
         elif o == 0x8008 and c in self.under_way: self.wrong.append(f"channel {c}: data written while an access is under way")
         elif 0x4000 <= o < 0x4040 and o & 15 == 0: self.wish[c, o >> 4 & 3] = self.lost[c, o >> 4 & 3] = 0
         else: self.reg[a] = v
 
-    def irq(self): return any(self.lost.values())
+    def irq(self): return any(self.lost.values()) or any((0 if c in self.held else self.alone.get(c, self.state)) >> 17 & 3 for c in range(16))

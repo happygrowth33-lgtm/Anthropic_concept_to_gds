@@ -25,12 +25,14 @@ struct Load {
     double group = .3, conv = .4, opr = .3, single = .5, near_rd = .5;  // near_rd: chance that an ACK is followed at once by reads of that word
     int dmin = 1, dmax = 12;                                            // cycles from an ACK to the first read of the word
     bool reads = true, writes = true, full = false;                     // full: whole blocks only
-    double rate = 0;                                                    // > 0: blocks per cycle that all askers together ask for, no more
+    double rate = 0;                                                    // > 0: blocks per cycle that all askers together ask for, at random times (chance per cycle)
     double chain = .5;                                                  // chance that the next field is one of the same group
     int gi = 8;                                                         // group numbers in use, log2
     double rw = 0, rr = 0;                                              // ring link: words per cycle of the end that it writes and reads in its own region
     double rpool = 0;                                                   // chance that a word of the ring link goes to (comes from) the blocks that the tiles use
+    double over = .3;                                                   // chance that a write goes to a word although another write of it is under way (single quarter and whole word, or two quarters)
     bool seq = false;                                                   // blocks one after another instead of at random
+    bool hrd = true;                                                    // controllers and host read, too (their answers go out in quarters, four cycles for a word)
 };
 
 struct World {
@@ -54,35 +56,50 @@ struct World {
         int turn = 0;                                                   // next word of the collector
     };
     std::vector<Asker> a;
-    std::unordered_map<int, int> at;                                    // far << 9 | y << 4 | x -> asker, for answers (HRD and memory plane) and for ACKs of collectors
+    std::unordered_multimap<int, int> at;                               // far << 9 | y << 4 | x -> asker, for answers (HRD and memory plane)
     static int node(int x, int y, bool far) { return int(far) << 9 | y << 4 | x; }
     struct Write { bool busy = false; int who = 0; u32 word = 0; u32 ver[4] = {}; int have = 0, need = 0; bool single = false; u64 t = 0; };
-    std::unordered_map<int, Write> open_w;                              // node << 8 | place
+    std::unordered_map<int, Write> open_w;                              // node << 8 | host << 7 | place
+    static int hosts(const Asker &s) { return s.role == HOST ? 128 : 0; }     // the port marks its ACKs in bit 1 of `queue`
     void people() {
         for (int h = 0; h < 2; h++) for (int y = 0; y < z.rows; y++) for (int x = 1; x <= z.cols; x++) a.push_back({ATT, x, z.y0[h] + y, false, 6, -1, z.rows * z.cols * h + z.cols * y + x - 1, 1, 0, {}, 32, 128});
         for (int x = 1; x <= z.cols; x++) a.push_back({VEC, x, z.vec_y, false, 12, -1, 2 * z.rows * z.cols + 4 * (x - 1), 4, 0, {}, 0, 64});
         for (int d = 0; d < 2; d++) for (int h = 0; h < 2; h++) a.push_back({ENG, 0, z.eng_y[h], d != int(z.die), 0, 2 * d + h, 0, 0, 0, {}, 0, 0});
         for (int d = 0; d < 2; d++) a.push_back({CTL, 0, z.ctl_y, d != int(z.die), 10, 4 + d, 0, 0, 0, {}, 0, 0});
-        a.push_back({HOST, 9, z.vec_y, false, 12, 6, 0, 0, 0, {}, 0, 0});
+        a.push_back({HOST, 0, z.ctl_y + 1, r.one_in(2), 12, 6, 0, 0, 0, {}, 0, 0});   // a node of its own (decision D19), in one of the dies
         a.push_back({BRIDGE, 9, z.vec_y, false, 0, -1, 2 * z.rows * z.cols + 4 * z.cols, 32, 0, {}, 0, 0});
-        for (int i = 0; i < int(a.size()); i++) at.try_emplace(node(a[size_t(i)].x, a[size_t(i)].y, a[size_t(i)].far), i);
+        for (int i = 0; i < int(a.size()); i++) at.emplace(node(a[size_t(i)].x, a[size_t(i)].y, a[size_t(i)].far), i);
     }
 
     // -------------------------------------------------------------------------------------------- counts
     struct {
         u64 fields = 0, groups = 0, merged_chance = 0, words = 0, hwr = 0, hwq = 0, single = 0, acks = 0, hrd = 0, conv = 0, tight16 = 0, tight64 = 0, fresh = 0, asked512 = 0, blocks = 0, junk = 0, adds = 0;
-        u64 lat = 0, lat_n = 0, lat_max = 0, wlat = 0, wlat_n = 0, wlat_max = 0, open_max = 0, w_open_max = 0, g64 = 0;
+        u64 lat = 0, lat_n = 0, lat_max = 0, wlat = 0, wlat_n = 0, wlat_max = 0, slat = 0, slat_n = 0, slat_max = 0, open_max = 0, w_open_max = 0, g64 = 0, named = 0, needed = 0, twins = 0, over = 0;
     } n;
     std::vector<u32> hist = std::vector<u32>(8192), whist = std::vector<u32>(8192);         // cycles from a field to its last word, from a write to its ACK
     std::array<std::vector<bool>, 3> seen{std::vector<bool>(4096), std::vector<bool>(4096), std::vector<bool>(4096)};       // scale x code that were compared, per conv
+    bool d14 = true;
     int groups_open = 0, open_now = 0, w_open_now = 0;
-    u64 last_move = 0;
+    u64 last_move = 0, ack_limit = 0;
     void fault(const char *k, const std::string &t) { bad.add(now, k, t); }
 
     // -------------------------------------------------------------------------------------------- addresses
     std::vector<u32> pool;                                              // block numbers
     u32 next_block = 0;
-    std::unordered_map<u32, u8> wbusy;                                  // word -> quarters that are being written
+    struct Busy { u8 n[4] = {}, whole = 0, one[2] = {}; bool ring = false; bool free() const { return !(n[0] | n[1] | n[2] | n[3]); } };
+    std::unordered_map<u32, Busy> wbusy;                                // words that are being written: writes per quarter, of whole words, of single quarters from this die and the other one
+    std::array<u32, 4> lately{};                                        // words of the last single quarters
+    void hold(u32 w, int quarters, bool one, bool far) {
+        Busy &b = wbusy[w];
+        if (one) { n.twins += b.one[!far] > 0; n.over += b.whole > 0; b.one[far]++; lately[r.below(4)] = w; } else { n.over += b.one[0] + b.one[1] > 0; b.whole++; }
+        for (int q = 0; q < 4; q++) b.n[q] = u8(b.n[q] + (quarters >> q & 1));
+    }
+    void let_go(u32 w, int quarters, bool one, bool far) {
+        Busy &b = wbusy[w];
+        if (one) b.one[far]--; else b.whole--;
+        for (int q = 0; q < 4; q++) b.n[q] = u8(b.n[q] - (quarters >> q & 1));
+        if (b.free()) wbusy.erase(w);
+    }
     void make_pool() {
         while (int(pool.size()) < l.pool) {
             const u32 b = pool.size() % 3 == 1 && !pool.empty() ? pool.back() ^ 1u : r.below(PORT_WORDS / 16 - 4096) + 4096;     // neighbours, too: blocks of one row
@@ -103,6 +120,10 @@ struct World {
     std::vector<int> again;                                             // numbers of groups that are complete: may be used from the next cycle on
     int new_gidx() {
         if (!again.empty() && r.chance(.6)) { const int g = again.back(); again.pop_back(); if (!gidx.count(g)) return g; }
+        for (int t = 0; t < 4 && !gidx.empty() && r.one_in(2); t++) {   // one that differs from an open one in a single bit
+            const int g = std::next(gidx.begin(), long(r.below(u32(gidx.size()))))->first ^ 1 << r.below(u32(l.gi));
+            if (!gidx.count(g)) return g;
+        }
         int g; do g = int(r.below(1u << l.gi)); while (gidx.count(g)); return g;
     }
 
@@ -142,7 +163,7 @@ struct World {
         switch (f->rkind) {
         case R_BLK: f->place = u32(r.below(u32(17 - k))) | r.below(32) << A_BLK_SEQ_LSB | r.below(4) << A_BLK_CHM_LSB | r.below(2) << A_BLK_LST_LSB; break;
         case R_OPR: f->place = r.below(3) << A_OPR_LAY_LSB | r.below(2) << A_OPR_BANK_LSB | r.below(128) << A_OPR_ROW_LSB | r.below(128); break;
-        case R_VEC: f->place = r.below(64) << (A_VEC_UNIT_LSB + A_VEC_UNIT_W) | r.below(4) << A_VEC_UNIT_LSB | r.below(u32(513 - k)); break;       // the mover puts its own number of the field into the six bits above
+        case R_VEC: f->place = r.below(64) << (A_VEC_UNIT_LSB + A_VEC_UNIT_W) | r.below(4) << A_VEC_UNIT_LSB | r.below(r.one_in(8) ? 512 : u32(513 - k)); break;     // the mover puts its own number of the field into the six bits above
         default: f->place = r.below(256) << A_HRD_TAG_LSB | r.below(u32(17 - len)) << A_HRD_WORD_LSB;
         }
         f->xm = 1u << s.x; f->ym = 1u << s.y; f->far = s.far;
@@ -185,11 +206,11 @@ struct World {
             }
         }
         if (!l.reads) return;
-        if (l.rate > 0) { budget = std::min(budget + l.rate, 8.0); if (budget < 1) return; }
+        if (l.rate > 0) { budget = std::min(budget + r.chance(l.rate), 1000.0); if (budget < 1) return; }
         for (int t = 0; t < 2; t++) {
             const int i = int(r.below(u32(a.size())));
             Asker &s = a[size_t(i)];
-            if (!s.lim || int(s.todo.size()) >= l.ahead) continue;
+            if (!s.lim || int(s.todo.size()) >= l.ahead || (!l.hrd && (s.role == CTL || s.role == HOST))) continue;
             if (s.role == ATT && r.chance(l.group / 8) && groups_open < group_max()) { group(some_block(), -1); budget--; continue; }
             FieldP f = shape_field(i, some_block(), -1);
             if (room(i, *f)) { give(i, f); budget--; }
@@ -236,12 +257,18 @@ struct World {
     }
 
     // -------------------------------------------------------------------------------------------- writes
-    u32 word_to_write(int quarters) {                                   // a word whose quarters nobody writes; 0: none found
+    u32 word_to_write(int quarters) {                                   // a word whose quarters nobody writes, or now and then one that is being written; 0: none found
         for (int t = 0; t < 8; t++) {
             u32 w = !recent.empty() && r.one_in(3) ? recent[r.below(u32(recent.size()))] : some_block() << 4 | r.below(16);
             if (r.one_in(6)) w &= ~14u;                                 // often the words with the scales
+            if (lately[0] && r.chance(l.over / 2)) w = lately[r.below(4)];
             const auto k = wbusy.find(w);
-            if (k != wbusy.end() && (k->second & quarters || quarters == 15)) continue;
+            if (!w || (k != wbusy.end() && k->second.ring)) continue;
+            if (k != wbusy.end()) {                                     // two whole words at the same time: nobody does that
+                bool hit = quarters == 15;
+                for (int q = 0; q < 4; q++) hit |= quarters >> q & 1 && k->second.n[q];
+                if (hit && (!r.chance(l.over) || (quarters == 15 && k->second.whole))) continue;
+            }
             return w;
         }
         return 0;
@@ -258,7 +285,7 @@ struct World {
             const u32 w = word_to_write(15);
             if (!w) return false;
             open_w[key] = {true, i, w, {}, 0, 1, false, now};
-            wbusy[w] = 15;
+            hold(w, 15, false, false);
             noise(mo_data, WB);
             u32 h[4] = {};
             put(h, HDR_XM_LSB, HDR_XM_W, 1u << z.px); put(h, HDR_YM_LSB, HDR_YM_W, 1u << z.py); put(h, HDR_ADDR_LSB, HDR_ADDR_W, w); put(h, HDR_KIND_LSB, HDR_KIND_W, KIND_HWR); put(h, HDR_PLACE_LSB, HDR_PLACE_W, u32(pl));
@@ -282,14 +309,14 @@ struct World {
             const int i = int(r.below(u32(a.size())));
             Asker &s = a[size_t(i)];
             if (s.coll < 0) continue;
-            const int words = s.coll < 4 ? 16 : 2, k = node(s.x, s.y, s.far) << 8 | s.turn;
+            const int words = s.coll < 4 ? 16 : 2, k = node(s.x, s.y, s.far) << 8 | hosts(s) | s.turn;
             if (open_w[k].busy) continue;
             const bool one = r.chance(s.coll < 4 ? l.single / 4 : l.single);
             const int q = one ? int(r.below(4)) : 0;
             const u32 w = word_to_write(one ? 1 << q : 15);
             if (!w) continue;
             open_w[k] = {true, i, w, {}, one ? 15 & ~(1 << q) : 0, one ? 1 : 4, one, now};
-            wbusy[w] |= u8(one ? 1 << q : 15);
+            hold(w, one ? 1 << q : 15, one, s.far);
             s.turn = (s.turn + 1) % words;
             half_done.push_back(k);
             key = k;
@@ -309,7 +336,7 @@ struct World {
         u32 h[4] = {}, e[2] = {};
         header(h, KIND_HWQ, 1u << z.px, 1u << z.py, false, w.word);
         put(e, X_HWQ_QUARTER_LSB, 2, u32(q)); put(e, X_HWQ_COLL_LSB, 3, u32(s.coll)); put(e, X_HWQ_SINGLE_LSB, 1, w.single); put(e, X_HWQ_X_LSB, 4, u32(s.x)); put(e, X_HWQ_Y_LSB, 5, u32(s.y));
-        put(e, X_HWQ_FAR_LSB, 1, s.far); put(e, X_HWQ_CPLACE_LSB, X_HWQ_CPLACE_W, u32(key & 255));
+        put(e, X_HWQ_FAR_LSB, 1, s.far); put(e, X_HWQ_CPLACE_LSB, X_HWQ_CPLACE_W, u32(key & 127));
         memcpy(p.so_d, so_data, 64);
         put(p.so_d, SDATA, 32, e[0]); put(p.so_d, SDATA + 32, 32, e[1]); put(p.so_d, SDATA + SX, 32, h[0]); put(p.so_d, SDATA + SX + 32, HS - 32, h[1]);
         p.so_v = true;
@@ -366,6 +393,32 @@ struct World {
         if ((reg_value ^ reg_cur.data) & reg_cur.mask) { snprintf(s, sizeof s, "register +%X reads %08X, wanted %08X (mask %08X)", reg_cur.off, reg_value, reg_cur.data, reg_cur.mask); fault("reg", s); }
     }
 
+    // an ADD of the port itself: only after an error, to the node and the counter of +0x10C
+    int add_x = -1, add_y = 0, add_c = 0;
+    void add_packet() {
+        const u32 *d = p.si_d;
+        const int lsb = SDATA + SX;
+        n.adds++;
+        if (add_x < 0 || get(d, lsb + HDR_XM_LSB, HDR_XM_W) != 1ull << add_x || get(d, lsb + HDR_YM_LSB, HDR_YM_W) != 1ull << add_y || get(d, lsb + HDR_FAR_LSB, 1) || get(d, lsb + HDR_ADDR_LSB, HDR_ADDR_W) != (u64(add_c) << 8 | 1))
+            fault("add", "an ADD that nobody expects, or to the wrong place");
+    }
+    // one packet with something wrong in it; which: number of the error bit
+    std::deque<int> wrong;
+    void send_wrong(int which) {
+        u32 h[4] = {}, e[2] = {};
+        for (int i = 0; i < SDATA; i += 32) put(p.so_d, i, 32, 0);
+        if (which == 0) {                                               // memory plane: a word that is no write
+            put(h, HDR_XM_LSB, HDR_XM_W, 1u << z.px); put(h, HDR_YM_LSB, HDR_YM_W, 1u << z.py); put(h, HDR_KIND_LSB, HDR_KIND_W, KIND_BLK);
+            for (int b = 0; b < HM; b += 32) put(p.mo_d, MD + b, std::min(32, HM - b), h[b / 32]);
+            p.mo_v = true;
+            return;
+        }
+        if (which == 1) header(h, KIND_ADD, 1u << z.px, 1u << z.py, false, 0x301);
+        if (which == 3) { header(h, KIND_HWQ, 1u << z.px, 1u << z.py, false, 77); put(e, X_HWQ_COLL_LSB, 3, 7); }
+        put(p.so_d, SDATA, 32, e[0]); put(p.so_d, SDATA + 32, 32, e[1]); put(p.so_d, SDATA + SX, 32, h[0]); put(p.so_d, SDATA + SX + 32, HS - 32, h[1]);
+        p.so_v = true;
+    }
+
     // -------------------------------------------------------------------------------------------- one cycle of the node's clock
     int mi_stall = 0, si_stall = 0;
     bool mi_kept = false, si_kept = false;
@@ -375,8 +428,9 @@ struct World {
         so_field.reset(); so_q.clear(); mo_key = -1;
         ask();
         if (r.one_in(600)) hq_deep = std::array<int, 5>{0, 3, 12, 40, 100}[r.below(5)];
-        if (l.writes && r.chance(l.hwr)) send_hwr();
-        if (!regs.empty() && !reg_open) send_reg();
+        if (l.writes && r.chance(l.hwr) && (wrong.empty() || wrong.front())) send_hwr();
+        if (!wrong.empty()) { send_wrong(wrong.front()); wrong.pop_front(); }
+        if (!p.so_v && !regs.empty() && !reg_open) send_reg();
         if (!p.so_v && l.writes && r.chance(l.hwq)) send_hwq();
         if (!p.so_v && !l.writes && !half_done.empty()) send_hwq(true);
         if (!p.so_v && r.chance(l.junk)) send_junk();
@@ -405,7 +459,7 @@ struct World {
         if (p.mi_v && p.mi_r) answer(false);
         if (p.si_v && p.si_r) {
             const int kind = int(get(p.si_d, SDATA + SX + HDR_KIND_LSB, HDR_KIND_W));
-            if (kind == KIND_ACK) ack(); else if (kind == KIND_HRD) answer(true); else if (kind == KIND_REG) reg_answer(); else fault("kind", "second plane: kind " + std::to_string(kind));
+            if (kind == KIND_ACK) ack(); else if (kind == KIND_HRD) answer(true); else if (kind == KIND_REG) reg_answer(); else if (kind == KIND_ADD) add_packet(); else fault("kind", "second plane: kind " + std::to_string(kind));
         }
     }
     void arrive(Field &f, int who) {
@@ -426,6 +480,7 @@ struct World {
         }
         n.tight16 += t16; n.tight64 += t64; n.fresh += fresh;
         if (f.members && int(f.who.size()) == f.members) { gidx.erase(f.gidx); again.push_back(f.gidx); if (again.size() > 8) again.erase(again.begin()); }
+        if (f.members == 0 || int(f.who.size()) == f.members) { n.blocks++; n.named += f.words; n.needed += need.size(); for (size_t k = 0; k < need.size(); k++) for (size_t j = 0; j < k; j++) n.needed -= need[j] == need[k]; }
         if (f.members == 0 || f.who.size() == 1) for (int k = int(f.word & 15) / 2; k <= int((f.word & 15) + f.words - 1) / 2; k++) n.asked512++;
     }
     void answer(bool second) {
@@ -439,18 +494,24 @@ struct World {
         if (rk < 0) { fault("kind", "memory plane: kind " + std::to_string(kind)); return; }
         FieldP f; int i = -1;
         for (int y = 0; y < 17; y++) for (int x = 0; x < 10; x++) if (ym >> y & 1 && xm >> x & 1) {
-            const auto w = at.find(node(x, y, far));
-            if (w == at.end()) { snprintf(s, sizeof s, "kind %u goes to node (%d, %d), where nobody is", kind, x, y); fault("target", s); continue; }
-            Asker &k = a[size_t(w->second)];
-            const auto e = k.want.find(u32(rk) << 17 | addr);
-            if (e == k.want.end()) continue;
-            if (f && (f != e->second.first || i != e->second.second)) fault("target", "one word answers two different fields");
-            f = e->second.first; i = e->second.second;
-            k.want.erase(e);
+            const auto [from, to] = at.equal_range(node(x, y, far));
+            if (from == to) { snprintf(s, sizeof s, "kind %u goes to node (%d, %d), where nobody is", kind, x, y); fault("target", s); }
+            for (auto w = from; w != to; ++w) {
+                Asker &k = a[size_t(w->second)];
+                const auto e = k.want.find(u32(rk) << 17 | addr);
+                if (e == k.want.end()) continue;
+                if (f && (f != e->second.first || i != e->second.second)) fault("target", "one word answers two different fields");
+                f = e->second.first; i = e->second.second;
+                k.want.erase(e);
+            }
         }
         if (!f) { snprintf(s, sizeof s, "kind %u addr %05X to columns %03X rows %05X: nobody has asked for it, or it comes twice", kind, addr, xm, ym); fault("unasked", s); return; }
         if (xm != f->xm || ym != f->ym || far != f->far) { snprintf(s, sizeof s, "mask %03X %05X, wanted %03X %05X", xm, ym, f->xm, f->ym); fault("mask", s); }
         if (int(f->who.size()) < std::max(1, f->members)) { snprintf(s, sizeof s, "group %d answered after %zu of %d members have asked", f->gidx, f->who.size(), f->members); fault("group", s); }
+        if (d14 && !second) {                                           // which port, and whether it is the first word of the field (decision D14)
+            const u32 pl = u32(get(d, lsb + HDR_PLACE_LSB, HDR_PLACE_W)), want = u32(i == 0) << 9 | u32(z.py) << 4 | u32(z.px);
+            if (pl != want) { snprintf(s, sizeof s, "place of answer word %d of %d is %03X, wanted %03X {first, y, x}", i, f->total(), pl, want); fault("place", s); }
+        }
         if (i != f->next) { snprintf(s, sizeof s, "answer %d of %d comes after answer %d", i, f->total(), f->next - 1); fault("order", s); }
         f->next = std::max(f->next, i + 1);
         n.words += !second; n.hrd += second;
@@ -495,25 +556,25 @@ struct World {
         char s[200];
         n.acks++; last_move = cyc;
         if (__builtin_popcount(xm) != 1 || __builtin_popcount(ym) != 1) { snprintf(s, sizeof s, "ACK to columns %03X rows %05X", xm, ym); fault("ack", s); return; }
-        if (part(A_ACK_WHAT_LSB, 2) || part(A_ACK_QUEUE_LSB, 3) != u32(far) || part(A_ACK_X_LSB, 4) != u32(z.px) || part(A_ACK_Y_LSB, 5) != u32(z.py) || get(d, lsb + HDR_BAD_LSB, 1)) { snprintf(s, sizeof s, "ACK with addr %07X: what, queue, x or y is wrong", ad); fault("ack", s); }
-        const auto k = open_w.find(node(__builtin_ctz(xm), __builtin_ctz(ym), far) << 8 | int(pl));
+        const u32 queue = part(A_ACK_QUEUE_LSB, 3);
+        if (part(A_ACK_WHAT_LSB, 2) || (queue & 5) != u32(far) || part(A_ACK_X_LSB, 4) != u32(z.px) || part(A_ACK_Y_LSB, 5) != u32(z.py) || get(d, lsb + HDR_BAD_LSB, 1)) { snprintf(s, sizeof s, "ACK with addr %07X: what, queue, x or y is wrong", ad); fault("ack", s); }
+        const auto k = open_w.find(node(__builtin_ctz(xm), __builtin_ctz(ym), far) << 8 | (queue >> 1 & 1) << 7 | int(pl));
         if (k == open_w.end() || !k->second.busy) { snprintf(s, sizeof s, "ACK for place %u to node (%d, %d)%s, which has nothing open there", pl, __builtin_ctz(xm), __builtin_ctz(ym), far ? " of the other die" : ""); fault("ack", s); return; }
         Write &w = k->second;
         if (w.need > 0) { snprintf(s, sizeof s, "ACK for place %u of node (%d, %d), which waits for %d more quarters", pl, __builtin_ctz(xm), __builtin_ctz(ym), w.need); fault("ack", s); return; }
         u8 mask = 0;
         for (int q = 0; q < 4; q++) if (!w.single || w.ver[q]) { if (!w.ver[q]) continue; mem.ver(w.word, q, w.ver[q]).ack = now; mask |= u8(1 << q); }
-        wbusy[w.word] &= u8(~mask);
-        if (!wbusy[w.word]) wbusy.erase(w.word);
+        let_go(w.word, mask, w.single, far);
         w.busy = false;
         w_open_now--;
         const u64 c = (now - w.t) / 1000;
-        n.wlat += c; n.wlat_n++; n.wlat_max = std::max(n.wlat_max, c);
-        whist[std::min<size_t>(whist.size() - 1, c)]++;
+        if (w.single) { n.slat += c; n.slat_n++; n.slat_max = std::max(n.slat_max, c); }
+        else { n.wlat += c; n.wlat_n++; n.wlat_max = std::max(n.wlat_max, c); whist[std::min<size_t>(whist.size() - 1, c)]++; if (ack_limit && c > ack_limit) fault("late", "an ACK came after " + std::to_string(c) + " cycles"); }
         if (recent.size() < 16) recent.push_back(w.word); else recent[r.below(16)] = w.word;
         if (r.chance(l.near_rd)) later.push_back({cyc + u64(r.range(l.dmin, l.dmax)), w.word});
     }
     bool idle() {
-        if (open_now || w_open_now || groups_open || !later.empty() || !ring.empty() || p.hw_v || p.hr_v || reg_open || !regs.empty()) return false;
+        if (open_now || w_open_now || groups_open || !later.empty() || !ring.empty() || p.hw_v || p.hr_v || reg_open || !regs.empty() || !wrong.empty()) return false;
         for (auto &s : a) if (!s.todo.empty() || !s.want.empty()) return false;
         return true;
     }
@@ -533,7 +594,7 @@ struct World {
         if (!p.hw_v && rw_tok >= 1 && rw_at - rr_at < RING - 128) {
             rw_pool = false;
             u32 w = rw_at % RING;
-            if (r.chance(l.rpool)) { const u32 k = word_to_write(15); if (k && !wbusy.count(k)) { w = k; rw_pool = true; wbusy[k] = 15; } }
+            if (r.chance(l.rpool)) { const u32 k = word_to_write(15); if (k && !wbusy.count(k)) { w = k; rw_pool = true; hold(k, 15, false, false); wbusy[k].ring = true; } }
             noise(rw_data, WB);
             p.hw_v = true; p.hw_a = w;
             memcpy(p.hw_d, rw_data, WB);
@@ -560,7 +621,7 @@ struct World {
         if (p.hw_v && p.hw_r) {                                         // stored in this moment
             const u32 w = p.hw_a;
             for (int q = 0; q < 4; q++) { const u32 v = mem.write(w, q, rw_data + q * QB, t); mem.ver(w, q, v).ack = t; }
-            if (rw_pool) { wbusy.erase(w); ring_far++; if (r.chance(l.near_rd)) later.push_back({cyc + 1, w}); } else rw_at++;
+            if (rw_pool) { let_go(w, 15, false, false); ring_far++; if (r.chance(l.near_rd)) later.push_back({cyc + 1, w}); } else rw_at++;
             p.hw_v = false; rw_tok--; ring_w++;
         }
         if (p.hr_v && p.hr_r) {

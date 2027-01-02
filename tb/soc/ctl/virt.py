@@ -46,6 +46,8 @@ class Machine(PacketMap):
         self.slow = 0                                                             # more cycles for every access to pins and register bus: a time limit of 0.3 s passes with few looks
         self.mem = Mem([(RAM, 0x20000), (ROM, 0x1000)], regs=self)
         self.at, self.at_n = [], 0                                                # heap of (time, number, function): what happens later
+        self.dumb = {}                                                            # node (x, y) -> how many reads of its registers get no answer
+        self.on_pins = []                                                         # called with stack and value when PIN_OUT is written
         self.on_send, self.on_back, self.auto_place = [], [], True                # called with every packet; with (x, y) when the program has taken an event; places come back by themselves
         self.reset()
 
@@ -223,6 +225,11 @@ class Machine(PacketMap):
                 return self.slots[s].read(w & 0xFFFFF)
             return 0
         if not self.pkt: return None
+        if w >> 30 == 1 and self.dumb.get((w >> 25 & 15, w >> 20 & 31)):
+            self.dumb[w >> 25 & 15, w >> 20 & 31] -= 1
+            self.pass_time(1 << 16)
+            self.err |= 1 << 5
+            raise Fault()
         if w == STATE: return sum(self.room(q) << q for q in range(3)) | 1 << 4
         if RX <= w < RX + 0x4C: return self.events[0][(w - RX) >> 2] if self.events else 0
         if w == PKT + 0xCC: return len(self.events)
@@ -247,6 +254,9 @@ class Machine(PacketMap):
             if v & 1: self.bark = False
             if v & 2: self.hang = False
         if w == SYS + 0x0C and n == 4 and v == 1: self.later(1, self.restart)
+        for s in range(self.nstk):
+            if w == SYS + 0x40 + 16 * s and n == 4:
+                for h in self.on_pins: h(s, v)
         for s in range(self.nstk):
             if w == SYS + 0x44 + 16 * s and n == 4:
                 self.seen_pins[s] &= ~(v >> 16 & 3)

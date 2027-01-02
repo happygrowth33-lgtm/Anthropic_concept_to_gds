@@ -105,7 +105,7 @@ module pkt_if #(
     assign is_place = a_reg && o[11];
 
     // ------------------------------------------------------------ packets coming in
-    logic [NL-1:0][3:0] l_gen;                          // of a line of the window: goes into the tag, a new one when an answer has not come in time
+    logic [NL-1:0][3:0] l_gen;                          // of a line of the window: goes into the tag, a new one when an answer has not come in time, never one twice
     logic         r_v, r_add, r_ack, r_rec, r_ans, r_hrd;
     logic [633:0] r;
     logic [3:0]   r_kind;
@@ -338,9 +338,11 @@ module pkt_if #(
                     if (rq_out && o_l == NL_LG'(l))               l_ask[l]  <= 1'b0;
                     // new bytes are on their way to it, or old ones are not good enough, or the program says so
                     if (forget || (l_a[l] == wl_a[32:2] && (hw_put || (wl_flush && wl_m != '1)))) l_v[l] <= 1'b0;
-                    if (late && v_need && !v_here && v_l == NL_LG'(l)) begin        // given up. A request that has not left yet keeps the line until its answer is here
+                    // Given up: free for another address, under a new number. A request that has not left yet keeps the line until its answer is here; so does the
+                    // last number, because an answer of its first use may still come.
+                    if (late && v_need && !v_here && v_l == NL_LG'(l)) begin
                         l_v[l] <= 1'b0;
-                        if (!l_ask[l]) {l_busy[l], l_gen[l]} <= {1'b0, l_gen[l] + 4'd1};
+                        if (!l_ask[l] && l_gen[l] != '1) {l_busy[l], l_gen[l]} <= {1'b0, l_gen[l] + 4'd1};
                     end
                 end
             // The line in use starts the reading ahead, which stays inside the window of 2 GiB.
@@ -370,22 +372,28 @@ module pkt_if #(
     always_ff @(posedge clk) if (ev_take) {ak_far, ak_y, ak_x} <= {m_q[13] != die, m_q[12:4]};
 
     // ------------------------------------------------------------ registers of the nodes: a write is given away, a read waits for its answer
-    logic         rg_pend, rg_wait, rg_here, rg_done, rg_out, rg_we, rg_far, n_ok, n_go;
+    // An answer is known by its tag alone. So the tag of a read that was given up is not used again before its answer has come in, however late that is; the next
+    // read takes the next tag that is free. Only when 32 answers are missing no read leaves any more, and every one ends at the limit.
+    logic         rg_pend, rg_wait, rg_here, rg_done, rg_out, rg_we, rg_far, n_ok, n_may, n_go;
+    logic [31:0]  rg_lost;
     logic [4:0]   rg_tag, rg_t, rg_y;                   // tag of the next request, of the one that is on its way
     logic [3:0]   rg_x, rg_be;
     logic [17:0]  rg_o;
     logic [31:0]  rg_d;
     assign n_ok = exists(b_addr[28:25], b_addr[24:20]) && !(b_addr[28:25] == '0 && b_addr[24:20] == MYY && b_addr[29] == die) && (b_write || b_addr[29] == die);
-    assign n_go = b_valid && a_node && n_ok && !rg_pend && !rg_wait && !rg_done && !late;
+    assign n_may = b_valid && a_node && n_ok && !rg_pend && !rg_wait && !rg_done && !late;
+    assign n_go  = n_may && (b_write || !rg_lost[rg_tag]);
     assign rg_here = rg_wait && r_ans && r_addr[24:20] == rg_tag;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) {rg_pend, rg_wait, rg_done, rg_tag} <= '0;
+        if (!rst_n) {rg_pend, rg_wait, rg_done, rg_tag, rg_lost} <= '0;
         else begin
             rg_pend <= n_go || (rg_pend && !rg_out);
             rg_done <= rg_here && !late;                    // in the last cycle of the limit it is too late
             if (n_go && !b_write)                         rg_wait <= 1'b1;
             else if (rg_here || (late && a_node))         rg_wait <= 1'b0;
-            if (rg_done || (late && a_node)) rg_tag <= rg_tag + 1'b1;   // an answer that comes too late is nobody's
+            if (rg_done || (late && a_node) || rg_lost[rg_tag]) rg_tag <= rg_tag + 1'b1;
+            if (r_ans && !rg_here)                     rg_lost[r_addr[24:20]] <= 1'b0;      // too late: nobody's, and its tag is free again
+            if (late && a_node && rg_wait && !rg_here) rg_lost[rg_tag]        <= 1'b1;
         end
     always_ff @(posedge clk) begin
         if (n_go) {rg_t, rg_we, rg_far, rg_x, rg_y, rg_o, rg_be, rg_d} <= {rg_tag, b_write, b_addr[29] != die, b_addr[28:20], b_addr[19:2], b_be, b_wdata};
@@ -413,7 +421,7 @@ module pkt_if #(
             b_ready = b_write ? st_ok : v_need && v_here && row_ok && ws == W_IDLE;
             b_rdata = m_q[{1'b0, b_addr[5:2], 5'd0} +: 32];
         end else if (a_node) begin
-            b_ready = b_write ? n_go || !n_ok : rg_done || !n_ok;
+            b_ready = b_write ? n_may || !n_ok : rg_done || !n_ok;
             b_err   = !n_ok;
             b_rdata = rg_d;
         end else if (a_cnt) begin

@@ -1,0 +1,27 @@
+--- a/tb/soc/hbf/tb_mcu_link.sv	2026-12-26 16:25:08.649273663 +0000
++++ b/tb/soc/hbf/tb_mcu_link.sv	2026-12-26 16:25:08.675933779 +0000
+@@ -85,6 +85,7 @@
+         int          busy = 0;
+         bit          dead = 0;                          // the registers do not answer any more
+         bit          slow = 0;
++        bit          drawn = 0;                         // what is being served was taken while the registers were slow: it may last long after that
+         logic        x_we, x_mm;                        // the request that is being served
+         logic [19:0] x_a;
+         logic [31:0] x_d, m_q;                          // last answer that went to the processor
+@@ -109,6 +110,7 @@
+             end else if (busy == 0) begin
+                 if (sb_valid && !sb_ack && !dead) begin
+                     busy <= slow ? $urandom_range(400, 1500) : $urandom_range(2, 40);
++                    drawn <= slow;
+                     {x_we, x_mm, x_a, x_d} <= {sb_we, sb_mmio, sb_addr, sb_wdata};
+                 end
+             end else begin
+@@ -259,7 +261,7 @@
+     logic [31:0] v_q [NCH];
+     for (genvar c = 0; c < NCH; c++) begin : v
+         assign v_dead[c] = g[c].dead;
+-        assign v_slow[c] = g[c].slow;
++        assign v_slow[c] = g[c].slow || (g[c].drawn && g[c].busy != 0);
+         assign v_e[c]    = g[c].m_e;
+         assign v_q[c]    = g[c].m_q;
+         assign v_stop[c] = stop_clk[c];

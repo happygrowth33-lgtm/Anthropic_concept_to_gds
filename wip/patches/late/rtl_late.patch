@@ -1,0 +1,365 @@
+diff -ruN a/rtl/engine/eng_channel.sv b/rtl/engine/eng_channel.sv
+--- a/rtl/engine/eng_channel.sv	2026-12-26 17:14:32.939380802 +0000
++++ b/rtl/engine/eng_channel.sv	2026-12-26 17:14:33.164008437 +0000
+@@ -26,6 +26,7 @@
+     input  wire  [1:0][6:0]     cfg_units,
+     input  wire  [1:0][5:0]     cfg_pad,
+     input  wire  [1:0][15:0]    cfg_pages,
++    input  wire  [1:0]          cfg_ahead,
+     input  wire  signed [5:0]   cfg_exp_i, cfg_exp_o, cfg_exp_d,
+     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,
+     // chain, side of the dispatcher
+@@ -42,6 +43,7 @@
+     output logic [3:0][XB_W-1:0] up_addr_o,
+     output logic [3:0][71:0]    up_data_o,
+     output logic [EV_W-1:0]     ev_o,
++    input  wire                 gn_i,
+     // chain, far side
+     output logic [3:0]          dn_v_o,
+     output logic [3:0][ROW_W-1:0] dn_row_o,
+@@ -56,6 +58,7 @@
+     input  wire  [3:0][XB_W-1:0] up_addr_i,
+     input  wire  [3:0][71:0]    up_data_i,
+     input  wire  [EV_W-1:0]     ev_i,
++    output logic                gn_o,
+     // HBF, four AXI read ports
+     output logic [3:0]          ar_valid,
+     input  wire  [3:0]          ar_ready,
+@@ -100,7 +103,7 @@
+     output logic [3:0]          ev_refresh,
+     output logic [1:0]          ev_tile
+ );
+-    localparam int CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
++    localparam int CF_W = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
+     logic [CF_W-1:0] cfg_o;
+     logic [3:0]           l_v, lb, ev_v;        // joint of npu_strip with the flash end
+     logic [3:0][511:0]    l_d;
+@@ -110,7 +113,7 @@
+     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
+     npu_rd_core #(.BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG)) u_rd (.lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .cs(), .wr_v(), .wr(), .wb_v('0), .wb('0), .wr_free('0), .*);
+     npu_strip #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG)) u_strip (
+-        .cfg_i({cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa}), .cfg_o,
++        .cfg_i({cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa}), .cfg_o,
+         .ul_v_i(l_v), .ul_d_i(l_d), .um_i(136'(lb)), .dl_v_o(), .dl_d_o(), .dm_o(dm), .clk_f(), .rst_f_n(),
+         .fw_valid(), .fw_ready(1'b1), .cu_k('0), .cu_d('0), .cu_ready(), .cs(), .*);        // no copies here, see rtl/soc/chan_port.sv
+ `ifndef SYNTHESIS
+diff -ruN a/rtl/engine/eng_xnet.sv b/rtl/engine/eng_xnet.sv
+--- a/rtl/engine/eng_xnet.sv	2026-12-26 17:14:32.943020941 +0000
++++ b/rtl/engine/eng_xnet.sv	2026-12-26 17:14:33.192562613 +0000
+@@ -4,6 +4,8 @@
+ //                  channel takes a copy of everything; nothing ever waits.
+ //   towards it     four lanes with inputs of down parts. A channel puts a word into the first empty place of its
+ //                  lane; the dispatcher sends it out to all channels. Events are joined on their way.
++//   and back       the event "all channels have this part from flash" turns around in the first station and tells every
++//                  channel how far the slowest one is.
+ //
+ // There is one register per station and direction, so the channels may lie as far apart as a signal gets in
+ // a cycle, about 1 mm: 16 channels are 16 stages out and 16 back.
+@@ -12,6 +14,7 @@
+     input  wire                 clk,
+     input  wire                 rst_n,
+     input  wire                 last,           // constant: the far end of the chain
++    input  wire                 first,          // constant: the end at the dispatcher
+     // from the side of the dispatcher, and on
+     input  wire  [3:0]          dn_v_i,
+     input  wire  [3:0][ROW_W-1:0] dn_row_i,
+@@ -40,6 +43,8 @@
+     output logic [3:0][XB_W-1:0] up_addr_o,
+     output logic [3:0][71:0]    up_data_o,
+     output logic [EV_W-1:0]     ev_o,
++    input  wire                 gn_i,           // a part has come from flash in all channels; away from the dispatcher
++    output logic                gn_o,
+     // this channel: words for all channels
+     input  wire                 g_valid,
+     output logic                g_ready,
+@@ -68,9 +73,11 @@
+         if (!rst_n) begin
+             dn_v_o <= '0;
+             cm_v_o <= 1'b0;
++            gn_o   <= 1'b0;
+         end else begin
+             dn_v_o <= dn_v_i;
+             cm_v_o <= cm_v_i;
++            gn_o   <= first ? ev_o[EV_PART] : gn_i;
+         end
+     always_ff @(posedge clk) begin
+         for (int l = 0; l < 4; l++) if (dn_v_i[l]) begin
+diff -ruN a/rtl/engine/expert_engine.sv b/rtl/engine/expert_engine.sv
+--- a/rtl/engine/expert_engine.sv	2026-12-26 17:14:32.943173847 +0000
++++ b/rtl/engine/expert_engine.sv	2026-12-26 17:14:33.194905840 +0000
+@@ -20,6 +20,7 @@
+ //      if its results have one, nothing on the chain waits, commands are counted, and lots of one expert follow each other.
+ //   3. The background maker follows the order of the flash. The lots that hold its spaces belong to E, to experts before it or to resident ones,
+ //      whose weights are always there. So it reaches E and gets spaces for every lot of E; the live maker cannot take them.
++//   4. A channel that is ahead of the slowest one may stop its stream (cfg_ahead). The slowest one never does, so for all others that is a flash that is late.
+ // What is left are the reader of the sums and the memories.
+ `default_nettype none
+ module expert_engine import eng_pkg::*; #(
+@@ -57,6 +58,7 @@
+     input  wire  [1:0][NQ-1:0]  cfg_qmask,      // spaces for the inputs of down parts: [0] live, [1] background, one each at least
+     input  wire  [1:0][NS-1:0]  cfg_smask,      // the same for gate+up parts
+     input  wire  [1:0]          cfg_lead,       // an expert is worked on live only if it comes at least so many parts after the one that is arriving
++    input  wire  [1:0]          cfg_ahead,      // a channel stores a part of the layer in work only if it is fewer parts than this ahead of the slowest one; 0: always
+     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,     // where they start in the activation RAMs, in lines of 4 words
+     input  wire  [NS-1:0][XB_W-1:0] cfg_sa,
+     // layers to come
+@@ -143,16 +145,18 @@
+     logic [NCH:0][EV_W-1:0]         ev;
+     logic [NCH:0][$clog2(NCH)-1:0]  no;         // number of a strip
+     logic [NCH:0]                   last;
++    logic [NCH:0]                   gn;         // a part has come from flash in all channels
+     npu_disp #(.ROWS(ROWS), .C_LG(C_LG)) u_disp (
+         .dn_v(dn_v[0]), .dn_row(dn_row[0]), .dn_addr(dn_addr[0]), .dn_data(dn_data[0]), .cm_v(cm_v[0]), .cm_op(cm_op[0]), .cm_d(cm_d[0]),
+         .up_v(up_v[0]), .up_q(up_q[0]), .up_row(up_row[0]), .up_addr(up_addr[0]), .up_data(up_data[0]), .ev(ev[0]), .*);
+     assign {up_v[NCH], up_q[NCH], up_row[NCH], up_addr[NCH], up_data[NCH], ev[NCH]} = '0;
+     assign no[0]     = '0;
+     assign last[NCH] = 1'b1;
++    assign gn[0]     = 1'b0;                    // the first strip makes the event out of its ev_o
+     for (genvar i = 0; i < NCH; i++) begin : ch
+         eng_channel #(.NCH(NCH), .ROWS(ROWS), .BANK_LG(BANK_LG), .SLOT_LG(SLOT_LG), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .HAD_W(HAD_W), .BUF_LG(BUF_LG)) u_ch (
+-            .clk, .rst_n, .ch_i(no[i]), .ch_o(no[i+1]), .last_i(last[i+1]), .last_o(last[i]), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages, .cfg_exp_i, .cfg_exp_o, .cfg_exp_d, .cfg_qa,
+-            .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
++            .clk, .rst_n, .ch_i(no[i]), .ch_o(no[i+1]), .last_i(last[i+1]), .last_o(last[i]), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_pages, .cfg_ahead, .cfg_exp_i, .cfg_exp_o, .cfg_exp_d, .cfg_qa,
++            .gn_i(gn[i]), .gn_o(gn[i+1]), .dn_v_i(dn_v[i]), .dn_row_i(dn_row[i]), .dn_addr_i(dn_addr[i]), .dn_data_i(dn_data[i]), .cm_v_i(cm_v[i]), .cm_op_i(cm_op[i]), .cm_d_i(cm_d[i]),
+             .up_v_o(up_v[i]), .up_q_o(up_q[i]), .up_row_o(up_row[i]), .up_addr_o(up_addr[i]), .up_data_o(up_data[i]), .ev_o(ev[i]),
+             .dn_v_o(dn_v[i+1]), .dn_row_o(dn_row[i+1]), .dn_addr_o(dn_addr[i+1]), .dn_data_o(dn_data[i+1]), .cm_v_o(cm_v[i+1]), .cm_op_o(cm_op[i+1]), .cm_d_o(cm_d[i+1]),
+             .up_v_i(up_v[i+1]), .up_q_i(up_q[i+1]), .up_row_i(up_row[i+1]), .up_addr_i(up_addr[i+1]), .up_data_i(up_data[i+1]), .ev_i(ev[i+1]),
+diff -ruN a/rtl/npu/npu_channel.sv b/rtl/npu/npu_channel.sv
+--- a/rtl/npu/npu_channel.sv	2026-12-26 17:14:33.063372311 +0000
++++ b/rtl/npu/npu_channel.sv	2026-12-26 17:14:33.222172235 +0000
+@@ -2,7 +2,7 @@
+ // The reset comes from the die and may take some cycles from one end to the other: after it the first word on a chain or an order waits 16 cycles.
+ `default_nettype none
+ module npu_channel import eng_pkg::*; #(
+-    localparam int CF_W = 21 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W         // see npu_strip
++    localparam int CF_W = 2 + 21 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W     // see npu_strip
+ ) (
+     input  wire                 clk,
+     input  wire                 rst_n,
+@@ -59,6 +59,7 @@
+     output logic [3:0][XB_W-1:0] up_addr_o,
+     output logic [3:0][71:0]    up_data_o,
+     output logic [EV_W-1:0]     ev_o,
++    input  wire                 gn_i,           // a part has come from flash in all channels; the first strip makes the event itself
+     output logic [3:0]          dn_v_o,
+     output logic [3:0][ROW_W-1:0] dn_row_o,
+     output logic [3:0][XB_W-1:0] dn_addr_o,
+@@ -72,6 +73,7 @@
+     input  wire  [3:0][XB_W-1:0] up_addr_i,
+     input  wire  [3:0][71:0]    up_data_i,
+     input  wire  [EV_W-1:0]     ev_i,
++    output logic                gn_o,
+     // HBM and store, see npu_hbm_end
+     output logic                hw_valid,
+     input  wire                 hw_ready,
+diff -ruN a/rtl/npu/npu_mid_core.sv b/rtl/npu/npu_mid_core.sv
+--- a/rtl/npu/npu_mid_core.sv	2026-12-26 17:14:33.064023870 +0000
++++ b/rtl/npu/npu_mid_core.sv	2026-12-26 17:14:33.232562615 +0000
+@@ -19,7 +19,7 @@
+     localparam int FC_W   = 1 + 22 + 16,
+     localparam int HR_W   = 1 + HM_W,           // {valid, address}
+     localparam int RQ_W   = 2 + PS_W + 128,     // {valid, write, address, beat}
+-    localparam int CF_W   = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W
++    localparam int CF_W   = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W
+ ) (
+     input  wire                 clk,
+     input  wire                 rst_n,
+@@ -43,6 +43,7 @@
+     output logic [3:0][XB_W-1:0] up_addr_o,
+     output logic [3:0][71:0]    up_data_o,
+     output logic [EV_W-1:0]     ev_o,
++    input  wire                 gn_i,           // a part has come from flash in all channels; nothing comes in here at the first strip, it makes the event
+     // chain, far side
+     output logic [3:0]          dn_v_o,
+     output logic [3:0][ROW_W-1:0] dn_row_o,
+@@ -57,6 +58,7 @@
+     input  wire  [3:0][XB_W-1:0] up_addr_i,
+     input  wire  [3:0][71:0]    up_data_i,
+     input  wire  [EV_W-1:0]     ev_i,
++    output logic                gn_o,
+     // npu_edge_a, npu_edge_b
+     output logic [FC_W-1:0]     fc,             // read this part: {valid, first page, pages per lane}
+     input  wire  [3:0]          fc_credit,      // from each lane
+@@ -110,6 +112,7 @@
+     logic                 last;
+     always_ff @(posedge clk) {ch, ch_o, last} <= {ch_i, ch_i + 1'b1, last_i};       // all strips are alike; settled long before the reset ends
+     assign last_o = 1'b0;
++    logic [1:0]           cfg_ahead;
+     logic [HA_W:0]        cfg_ring;
+     logic                 cfg_s32;
+     logic [1:0][5:0]      cfg_grps, cfg_pad;
+@@ -118,7 +121,7 @@
+     logic signed [5:0]    cfg_exp_i, cfg_exp_o, cfg_exp_d;
+     logic [NQ-1:0][XB_W-1:0] cfg_qa;
+     always_ff @(posedge clk) cfg_o <= cfg_i;
+-    assign {cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa} = cfg_o;
++    assign {cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa} = cfg_o;
+     assign cfg_gd = cfg_grps[1][GD_W:0];
+     assign s32    = {2{cfg_s32}};
+ 
+@@ -134,7 +137,7 @@
+     logic [ROW_W-1:0] g_row;
+     logic [XB_W-1:0] g_addr;
+     logic [71:0]   g_data;
+-    eng_xnet #(.PART_LG(PART_LG)) u_station (.*);
++    eng_xnet #(.PART_LG(PART_LG)) u_station (.first(ch == '0), .*);
+     assign xw_v    = {2{dn_v_o}};
+     assign xw_data = {2{dn_data_o}};
+     always_comb
+@@ -186,12 +189,12 @@
+ `else
+     weight_stage_ctl #(.PART_LG(PART_LG), .HA_W(HA_W), .FIFO_LG(FIFO_LG), .XA_W(XA_W), .HM_W(HM_W), .TAG_W(TAG_W-1)) u_stage (
+ `endif
+-        .clk, .rst_n, .cfg_stage(1'b1), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad,
++        .clk, .rst_n, .cfg_stage(1'b1), .cfg_ring, .cfg_s32, .cfg_grps, .cfg_units, .cfg_pad, .cfg_ahead,
+         .pt_valid(pt_go), .pt_ready(st_rdy), .pt_kind(pt.kind), .pt_layer(pt.layer), .pt_slot(),
+         .tk_valid, .tk_ready, .tk_slot(tk.part[PART_LG-1:0]), .tk_tag({tk.kind, tk.q}), .tk_tok(7'(tk.tok)), .tk_x(XA_W'({tk.x, 2'b00})), .tk_last(tk.last),
+         .nx_valid(), .nx_slot(),
+         .rj_valid, .rj_ready, .rj_tag({rj.kind, rj.q}), .rj_kind(rj.kind), .rj_layer(rj.layer), .rj_addr(rj.addr), .rj_tok(7'(rj.tok)), .rj_x(XA_W'({rj.x, 2'b00})),
+-        .i_valid(i_valid && !cg && !c_hold), .i_ready, .ev_part, .hw_valid, .hw_ready, .hw_addr, .hw_load(s_load), .hr_valid, .hr_ready, .hr_addr, .hd_valid(hd_v),
++        .i_valid(i_valid && !cg && !c_hold), .i_ready, .ev_part, .ev_all(gn_o), .hw_valid, .hw_ready, .hw_addr, .hw_load(s_load), .hr_valid, .hr_ready, .hr_addr, .hd_valid(hd_v),
+         .sg_valid, .sg_ready, .sg_tag, .sg_grp, .sg_units, .sg_x, .sg_tok, .wa_put(a_put), .wa_room(a_room), .wb_pop, .y_room);
+     // The word for HBM stands in the register in npu_edge_b, the link adds none.
+     npu_link_tx #(.W(1), .LG(4), .REG(0)) u_hw (.clk, .rst_n, .i_valid(hw_valid || ch_v), .i_ready(hw_ready), .i_data(1'b0), .v(hw_v), .d(), .credit(credit[2]));
+diff -ruN a/rtl/npu/npu_strip.sv b/rtl/npu/npu_strip.sv
+--- a/rtl/npu/npu_strip.sv	2026-12-26 17:14:33.064427190 +0000
++++ b/rtl/npu/npu_strip.sv	2026-12-26 17:14:33.252562616 +0000
+@@ -26,7 +26,7 @@
+     parameter int FIFO_LG = 9,
+     parameter int BUF_LG  = 5,
+     localparam int CH_W   = $clog2(NCH),
+-    localparam int CF_W   = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W,
++    localparam int CF_W   = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W,
+     localparam int UM_W   = 136,
+     localparam int DM_W   = 328
+ ) (
+@@ -54,6 +54,7 @@
+     output logic [3:0][XB_W-1:0] up_addr_o,
+     output logic [3:0][71:0]    up_data_o,
+     output logic [EV_W-1:0]     ev_o,
++    input  wire                 gn_i,           // a part has come from flash in all channels; the first strip makes the event itself
+     output logic [3:0]          dn_v_o,
+     output logic [3:0][ROW_W-1:0] dn_row_o,
+     output logic [3:0][XB_W-1:0] dn_addr_o,
+@@ -67,6 +68,7 @@
+     input  wire  [3:0][XB_W-1:0] up_addr_i,
+     input  wire  [3:0][71:0]    up_data_i,
+     input  wire  [EV_W-1:0]     ev_i,
++    output logic                gn_o,
+     // joint with the flash end, the same wires as between two segments of activations
+     input  wire  [3:0]          ul_v_i,         // words from flash, one valid bit per lane
+     input  wire  [2047:0]       ul_d_i,
+Binary files a/rtl/vec/__pycache__/gen_tables.cpython-313-pytest-9.2.0.pyc and b/rtl/vec/__pycache__/gen_tables.cpython-313-pytest-9.2.0.pyc differ
+Binary files a/rtl/vec/__pycache__/gen_tables.cpython-313.pyc and b/rtl/vec/__pycache__/gen_tables.cpython-313.pyc differ
+diff -ruN a/rtl/weight_stage.sv b/rtl/weight_stage.sv
+--- a/rtl/weight_stage.sv	2026-12-26 17:14:32.880562594 +0000
++++ b/rtl/weight_stage.sv	2026-12-26 17:14:33.144562610 +0000
+@@ -115,7 +115,9 @@
+     output logic [2047:0]             w_data,   // of tile A
+     input  wire  [1:0]                y_room    // there is a place for the results of one more group
+ );
+-    logic wa_put, wa_room, wb_pop, hw_load;
++    logic wa_put, wa_room, wb_pop, hw_load, ev_all;
++    logic [1:0] cfg_ahead;
++    assign {cfg_ahead, ev_all} = '0;             // no other channels here
+ `ifdef HARD_MACROS
+     weight_stage_ctl u_ctl (.*);                // its own numbers are those of the product
+ `else
+diff -ruN a/rtl/weight_stage_ctl.sv b/rtl/weight_stage_ctl.sv
+--- a/rtl/weight_stage_ctl.sv	2026-12-26 17:14:32.884562594 +0000
++++ b/rtl/weight_stage_ctl.sv	2026-12-26 17:14:33.146591546 +0000
+@@ -19,6 +19,7 @@
+     input  wire                 cfg_s32,        // 0: a scale per 16 weights, 1: per 32
+     input  wire  [1:0][6:0]     cfg_units,      // inputs / 128, nine beats each; with cfg_s32 inputs / 256, 17 beats
+     input  wire  [1:0][5:0]     cfg_pad,        // beats that fill the last flash page
++    input  wire  [1:0]          cfg_ahead,      // see "one channel is late"; 0: every channel goes its own way
+ 
+     // parts in stream order; the slot number names the part until it is released
+     input  wire                 pt_valid,
+@@ -50,6 +51,7 @@
+     input  wire                 i_valid,
+     output logic                i_ready,
+     output logic                ev_part,        // a part has come from flash completely
++    input  wire                 ev_all,         // and now it has in all channels of the stack
+ 
+     // HBM: 256-byte words, reads return in order
+     output logic                hw_valid,
+@@ -113,7 +115,7 @@
+     logic [5:0] s_grp;
+     logic [9:0] s_beats, s_cnt;
+     ptr_t       ring_wp, ring_rp;
+-    logic       ring_room, i_take, s_rdy, w_hold, s_adv, tk_go;
++    logic       ring_room, i_take, s_rdy, w_hold, s_adv, tk_go, far;
+     assign tk_ready  = !p_rdy[tk_slot];
+     assign tk_go     = tk_valid && tk_ready;
+     assign s_kind    = p_kind[s_i];
+@@ -153,7 +155,7 @@
+                              ss <= s_more ? S_BOTH : S_LIVE;
+                              if (s_more) ring_wp <= ring_wp + ptr_t'(s_beats);
+                          end else if (s_rdy && s_nil) ss <= S_DROP;
+-                         else if (!s_rdy && !p_rdy[s_i] && cfg_stage && ring_room) begin
++                         else if (!s_rdy && !p_rdy[s_i] && cfg_stage && ring_room && !far) begin
+                              ss      <= S_STORE;
+                              ring_wp <= ring_wp + ptr_t'(s_beats);
+                          end
+@@ -177,6 +179,28 @@
+         else if (i_take)        s_cnt <= s_cnt - 1'b1;
+     end
+ 
++    // ------------------------------------------------------- one channel is late
++    // The tokens of a part come when all channels have the results of the part before it, or when the lots that hold the places for them are done in all channels.
++    // So a channel that is ahead of the others finds no tokens. If it put the parts of the layer in work into the ring then, they would cost the port of HBM and
++    // tile B, the lots would end later, the next tokens would come later still, and a delay of some microseconds would grow until the layer is over. Therefore a part of
++    // this layer goes into the ring only if fewer than cfg_ahead parts before it are missing in the slowest channel; else the stream waits for the tokens or for that channel.
++    // The slowest channel never waits here, and nobody waits for the stream of another one: what the older parts need lies in the tiles and the rings already.
++    // Parts of later layers have no tokens in any channel, they go into the ring as fast as they come.
++    logic [1:0] run;                            // layer of the last tokens, that is the one in work
++    slot_t      t_i;
++    logic       t_go;
++    always_ff @(posedge clk or negedge rst_n)
++        if (!rst_n) begin
++            t_go <= 1'b0;
++            run  <= '1;                         // the first layer has the number 0
++        end else begin
++            t_go <= tk_go;
++            if (t_go) run <= p_layer[t_i];
++        end
++    always_ff @(posedge clk) if (tk_go) t_i <= tk_slot;
++    // parts that have come here and not everywhere: at most those that a channel knows, and the places for commands
++    weight_stage_far #(.W(PART_LG+1)) u_far (.clk, .rst_n, .cfg_ahead, .ev_part, .ev_all, .runs(p_layer[s_i] == run), .far);
++
+     // ----------------------------------------------------------- writes to HBM
+     logic [HA_W-1:0] hw_next;
+     logic            hw_last;                   // the word at the port ends its group
+@@ -467,4 +491,31 @@
+     /* verilator lint_on SYNCASYNCNET */
+ `endif
+ endmodule
++
++// weight_stage_far: counts how many parts this channel is ahead of the slowest one of its stack. An answer about the last part is right three cycles after its last
++// word, in time for the first group of the next part (ring_room in weight_stage_ctl takes as long).
++module weight_stage_far #(parameter int W = 8) (
++    input  wire                 clk,
++    input  wire                 rst_n,
++    input  wire  [1:0]          cfg_ahead,      // constant; 0: never too far
++    input  wire                 ev_part,        // a part has come here
++    input  wire                 ev_all,         // and now it has come everywhere
++    input  wire                 runs,           // the part at the head of the stream belongs to the layer in work
++    output logic                far             // it must not go into the ring
++);
++    logic [W-1:0] lead;
++    always_ff @(posedge clk or negedge rst_n)
++        if (!rst_n) begin
++            lead <= '0;
++            far  <= 1'b0;
++        end else begin
++            lead <= lead + W'(ev_part) - W'(ev_all);
++            far  <= cfg_ahead != '0 && lead >= W'(cfg_ahead) && runs;
++        end
++`ifndef SYNTHESIS
++    /* verilator lint_off SYNCASYNCNET */
++    a_lead: assert property (@(posedge clk) disable iff (!rst_n) !(ev_all && lead == '0) && !(ev_part && !ev_all && lead == '1));
++    /* verilator lint_on SYNCASYNCNET */
++`endif
++endmodule
+ `default_nettype wire

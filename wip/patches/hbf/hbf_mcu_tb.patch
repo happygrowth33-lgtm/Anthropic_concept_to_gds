@@ -1,0 +1,22 @@
+--- a/tb/hbf_die/run.py
++++ b/tb/hbf_die/run.py
+@@ -94,7 +94,7 @@
+     hbf = ROOT / "rtl/hbf"
+     first = [hbf / f"{n}.sv" for n in ("hbf_pkg", "hbf_mgt_pkg", "hbf_csr_pkg", "hbf_boot_pkg", "hbf_wr_pkg")] + [ROOT / "rtl/hbf_ecc/bch_code_pkg.sv"]
+     return first + [f for f in [*sorted(hbf.glob("*.sv")), *(ROOT / f"rtl/hbf_ecc/{n}.sv" for n in ("bch_root", "bch_dec", "bch_dec_seq", "bch_enc"))]
+-                    if f not in [*first, *MINE]]
++                    if f not in [*first, *MINE] and not f.stem.startswith("hbf_mcu")]            # the processor belongs to the die
+ 
+ 
+ def sources(kind):
+--- a/tb/hbf_top/rams.py
++++ b/tb/hbf_top/rams.py
+@@ -28,7 +28,7 @@
+     out = {"hbf_base_die", "hbf_base_die_ch", "hbf_base_die_fdi", "hbf_base_die_gate", "hbf_aon", "hbf_rst", "hbf_sbreg"}
+     files = [ROOT / "rtl/hbf_ecc/bch_code_pkg.sv", *(hbf / f"{p}.sv" for p in PKG), ROOT / "rtl/ram_1r1w.sv"]
+     files += [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_root", "bch_dec", "bch_dec_seq", "bch_enc")]
+-    files += [f for f in sorted(hbf.glob("*.sv")) if f.stem not in out and not f.stem.startswith(("hbf_base_die", "hbf_die_")) and f not in files]
++    files += [f for f in sorted(hbf.glob("*.sv")) if f.stem not in out and not f.stem.startswith(("hbf_base_die", "hbf_die_", "hbf_mcu")) and f not in files]
+     with tempfile.TemporaryDirectory() as d:
+         subprocess.run(["verilator", "--json-only", "--json-only-output", f"{d}/t.json", "--json-only-meta-output", f"{d}/m.json",
+                         "-Wno-fatal", "-Wno-lint",

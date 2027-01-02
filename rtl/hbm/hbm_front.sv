@@ -1,7 +1,12 @@
 // hbm_front: requests become row jobs.
 //
-// Consecutive words of port R are gathered into jobs of one row (64 words, 16 KiB); blocks of
+// Consecutive words of port R are gathered into jobs of one row (64 words, 16 KiB); requests of
 // port K that lie in one row share a job. A job is the unit that opens a bank pair.
+//
+// A request of port K names a 4 KiB block and the words of it that are wanted. The words wait in a
+// table with one place per tag, so a tag has one open request at a time. The job only knows in which
+// bank groups its row has to be opened: even words lie in the first, odd words in the second. A
+// request joins if it needs no other bank group than the job, and a different block.
 //
 // Order: a read job waits for every older write job of the same row, a write job for every older
 // read job of port R. As soon as one job waits for another, the older one takes no more words,
@@ -22,7 +27,8 @@ module hbm_front
     parameter int WB_LG = 7,            // write buffer, word pairs, log2
     parameter int WJ_LG = 3,            // write jobs, log2
     parameter int RJ_LG = 3,            // read jobs of port R, log2
-    parameter int KS    = 8,            // read jobs of port K
+    parameter int KS    = 20,           // read jobs of port K, all of them with a row in one bank group;
+    parameter int KU    = 40,           // a job counts 2, with rows in both 5, and all together no more than this
     parameter int KQ_LG = 5,            // requests of port K waiting for a job, log2
     parameter int TAG_W = 5,
     localparam int WJ   = 1 << WJ_LG,
@@ -44,6 +50,7 @@ module hbm_front
     output logic                kr_ready,
     input  wire  [A_W-5:0]      kr_addr,        // 4 KiB block: word address / 16
     input  wire  [TAG_W-1:0]    kr_tag,
+    input  wire  [15:0]         kr_mask,        // words that are wanted, at least one
 
     // write buffer, write side: one word into the even or odd half of a pair
     output logic [1:0]          wb_we,
@@ -55,7 +62,9 @@ module hbm_front
     output job_t [RJ-1:0]                   rj,
     output kjob_t [KS-1:0]                  kj,
     output logic [KS-1:0][NB-1:0][TAG_W-1:0] kj_tag,
-    output logic [KS-1:0][KS-1:0]           kj_after,       // [i][j]: job i came after job j
+    output logic [KS-1:0][KS-1:0]           kj_after,       // [i][j]: job i came after job j, if both are there
+    input  wire  [TAG_W-1:0]                km_tag,         // the words that this request wants
+    output logic [15:0]                     km_mask,
     output logic [WB_LG:0]                  w_used,         // word pairs in the write buffer
     output logic                            order_wait,     // a read waits for a write
     output logic                            w_stuck,        // no more writes can be taken
@@ -64,16 +73,15 @@ module hbm_front
     input  wire  [PB_W-1:0]     yield_pb,
     input  wire                 claim,          // a job got its bank pair
     input  src_e                claim_src,
-    input  wire  [3:0]          claim_idx,
+    input  wire  [KI_W-1:0]     claim_idx,
     input  wire                 w_done,         // last word pair of a job sent
     input  wire  [WJ_LG-1:0]    w_done_idx,
     input  wire                 r_done,
     input  wire  [RJ_LG-1:0]    r_done_idx,
     input  wire                 k_take,         // port K starts to read a block
     input  wire                 k_close,        // closes the job, unless another block came in
-    input  wire  [2:0]          k_take_idx,
-    input  wire  [BLK_W-1:0]    k_take_blk,
-    input  wire  [2:0]          k_close_idx
+    input  wire  [KI_W-1:0]     k_idx,          // the job of both
+    input  wire  [BLK_W-1:0]    k_take_blk
 );
     localparam int C_W = A_W - OFF_W;           // 16 KiB chunk
     typedef logic [C_W-1:0]   chunk_t;
@@ -137,7 +145,7 @@ module hbm_front
     logic               d_w_v, d_r_v, d_k_v;
     logic [WJ_LG-1:0]   d_w_i;
     logic [RJ_LG-1:0]   d_r_i;
-    logic [2:0]         d_k_i;
+    logic [KI_W-1:0]    d_k_i;
 
     assign {w_ch, w_off} = w0_a;
     assign {r_ch, r_off} = r0_a;
@@ -282,23 +290,35 @@ module hbm_front
     end
 
     // ------------------------------------------------------------------ port K
-    logic [(1<<KQ_LG)-1:0][A_W-5+TAG_W:0] kq;   // {tag, block address}
+    logic [(1<<TAG_W)-1:0][15:0] k_words;       // what the open requests want
+    always_ff @(posedge clk) if (kr_valid && kr_ready) k_words[kr_tag] <= kr_mask;
+    assign km_mask = k_words[km_tag];
+
+    // bank groups of a request: both for all words of the block, otherwise those with a wanted word
+    localparam logic [1:0] WHOLE = 2'b00;
+    localparam int U1 = 2, U2 = 5;              // what a job counts
+    logic [(1<<KQ_LG)-1:0][A_W-5+TAG_W+2:0] kq; // {need, tag, block address}
     logic [KQ_LG-1:0]   kq_wp, kq_rp;
     logic [KQ_LG:0]     kq_cnt;
     logic               k0_v, k0_load, k1_v;    // k1_v: the comparisons for k0 are done
     chunk_t             k0_ch;
     logic [BLK_W-1:0]   k0_blk;
     logic [TAG_W-1:0]   k0_tag;
-    logic [KS-1:0]      kv, kact, kdec, k1_sh, k_join, k_free_m;
+    logic [1:0]         k0_need, k0_m;
+    logic [KS-1:0]      kv, kact, kdec, kwhole, k1_sh, k_join;
+    logic [KS-1:0][1:0]              km;        // bank groups in which the row is opened
     logic [KS-1:0][NB-1:0]           kblk;      // blocks still to be read
     logic [KS-1:0][NB-1:0]           kgot;      // blocks that ever belonged to the job
     logic [KS-1:0][WJ-1:0]           kdep;
     logic [KS-1:0][PB_W+ROW_W-1:0]   kplace;
+    logic [KS-1:0][KS-1:0]           k_aft;     // [i][j], i < j: job i came after job j
     chunk_t [KS-1:0]    kch;
-    logic [2:0]         k_free, k_join_i;
-    logic               k_merge, k_leave;
+    logic [KI_W-1:0]    k_free, k_join_i;
+    logic [5:0]         k_units;                // all jobs together
+    logic               k_merge, k_leave, k_fits, k_over;
 
     assign k0_load = (!k0_v || k_leave) && kq_cnt != '0;
+    assign k0_m    = k0_need == WHOLE ? 2'b11 : k0_need;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             kr_ready <= 1'b0;
@@ -314,8 +334,8 @@ module hbm_front
             k0_v     <= k0_load || (k0_v && !k_leave);
         end
     always_ff @(posedge clk) begin
-        if (kr_valid && kr_ready) kq[kq_wp] <= {kr_tag, kr_addr};
-        if (k0_load) {k0_tag, k0_ch, k0_blk} <= kq[kq_rp];
+        if (kr_valid && kr_ready) kq[kq_wp] <= {&kr_mask ? WHOLE : {|(kr_mask & 16'haaaa), |(kr_mask & 16'h5555)}, kr_tag, kr_addr};
+        if (k0_load) {k0_need, k0_tag, k0_ch, k0_blk} <= kq[kq_rp];
     end
 
     // A request joins a job of its row unless a write is in between; otherwise it needs a free job.
@@ -324,16 +344,18 @@ module hbm_front
         for (int i = 0; i < WJ; i++) kw_hit[i] = wv[i] && !w_done_m[i] && wch[i] == k0_ch;
         k_free   = '0;
         k_join_i = '0;
-        for (int i = 0; i < KS; i++) k_join[i] = k1_sh[i] && kv[i] && !kgot[i][k0_blk] && !(k_close && k_close_idx == 3'(i)) && k1_wh == '0;
+        for (int i = 0; i < KS; i++) k_join[i] = k1_sh[i] && kv[i] && !kgot[i][k0_blk] && !(k_close && k_idx == KI_W'(i)) && k1_wh == '0;
         for (int i = KS - 1; i >= 0; i--) begin
-            if (!kv[i])    k_free   = 3'(i);
-            if (k_join[i]) k_join_i = 3'(i);
+            if (!kv[i])    k_free   = KI_W'(i);
+            if (k_join[i]) k_join_i = KI_W'(i);
         end
-        k_free_m = ~kv;
     end
+    assign k_fits  = k_units <= (k0_m == 2'b11 ? 6'(KU - U2) : 6'(KU - U1));
     assign k_merge = k1_v && |k_join;
-    assign k_alloc = k1_v && !(|k_join) && |k_free_m;
+    assign k_alloc = k1_v && !(|k_join) && k_fits;
     assign k_leave = k_merge || k_alloc;
+    // the block that is being taken out in this cycle still stands in the table
+    assign k_over  = k_close && (kblk[k_idx] & ~(k_take ? NB'(1) << k_take_blk : '0)) == '0;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             k1_v     <= 1'b0;
@@ -341,14 +363,14 @@ module hbm_front
             kblk     <= '0;
             kgot     <= '0;
             kdep     <= '0;
-            kj_after <= '0;
+            k_units  <= '0;
         end else begin
             k1_v <= k0_v && !k_leave;
             for (int i = 0; i < KS; i++) kdep[i] <= kdep[i] & ~w_done_m;
             if (d_k_v) kdec[d_k_i] <= 1'b1;
-            if (claim && claim_src == SRC_K) kact[claim_idx[2:0]] <= 1'b1;
-            if (k_take)  kblk[k_take_idx][k_take_blk] <= 1'b0;
-            if (k_close && kblk[k_close_idx] == '0) kv[k_close_idx] <= 1'b0;
+            if (claim && claim_src == SRC_K) kact[claim_idx] <= 1'b1;
+            if (k_take)  kblk[k_idx][k_take_blk] <= 1'b0;
+            if (k_over)  kv[k_idx] <= 1'b0;
             if (k_merge) kblk[k_join_i][k0_blk] <= 1'b1;
             if (k_merge) kgot[k_join_i][k0_blk] <= 1'b1;
             if (k_alloc) begin
@@ -358,18 +380,26 @@ module hbm_front
                 kblk[k_free] <= NB'(1) << k0_blk;
                 kgot[k_free] <= NB'(1) << k0_blk;
                 kdep[k_free] <= k1_wh & ~w_done_m;
-                for (int i = 0; i < KS; i++) begin
-                    kj_after[k_free][i] <= kv[i];
-                    if (3'(i) != k_free) kj_after[i][k_free] <= 1'b0;
-                end
             end
+            k_units <= k_units + (!k_alloc ? 6'd0 : k0_m == 2'b11 ? 6'(U2) : 6'(U1)) - (!k_over ? 6'd0 : km[k_idx] == 2'b11 ? 6'(U2) : 6'(U1));
         end
     always_ff @(posedge clk) begin
         k1_wh <= k1_v ? k1_wh & ~w_done_m : kw_hit;
-        if (!k1_v) for (int i = 0; i < KS; i++) k1_sh[i] <= kv[i] && kch[i] == k0_ch;
-        if (k_alloc) kch[k_free] <= k0_ch;
+        if (!k1_v) for (int i = 0; i < KS; i++) k1_sh[i] <= kv[i] && kch[i] == k0_ch && (k0_m & ~km[i]) == '0;
+        if (k_alloc) begin
+            kch[k_free]    <= k0_ch;
+            km[k_free]     <= k0_m;
+            kwhole[k_free] <= k0_need == WHOLE;
+            for (int i = 0; i < KS; i++) begin
+                if (KI_W'(i) < k_free) k_aft[i][k_free] <= 1'b0;
+                if (KI_W'(i) > k_free) k_aft[k_free][i] <= 1'b1;
+            end
+        end
         if (k_leave) kj_tag[k_merge ? k_join_i : k_free][k0_blk] <= k0_tag;
     end
+    always_comb
+        for (int i = 0; i < KS; i++)
+            for (int j = 0; j < KS; j++) kj_after[i][j] = i < j ? k_aft[i][j] : i > j ? !k_aft[j][i] : 1'b0;
 
     // ------------------------------------------------------------------ bank and row, one cycle later
     chunk_t             d_w_c, d_r_c, d_k_c;
@@ -404,7 +434,7 @@ module hbm_front
             if (rv[i] && rdep[i] != '0) order_wait = 1'b1;
         end
         for (int i = 0; i < KS; i++) begin
-            kj[i] = '{v: kv[i], rdy: kdec[i] && kdep[i] == '0, act: kact[i], blk: kblk[i],
+            kj[i] = '{v: kv[i], rdy: kdec[i] && kdep[i] == '0, act: kact[i], whole: kwhole[i], m: km[i], blk: kblk[i],
                       pb: kplace[i][ROW_W +: PB_W], row: kplace[i][ROW_W-1:0]};
             if (kv[i] && kdep[i] != '0) order_wait = 1'b1;
         end
@@ -416,6 +446,10 @@ module hbm_front
     a_rj:   assert property (@(posedge clk) disable iff (!rst_n) r_new |-> !rv[r_ni]);
     a_wbuf: assert property (@(posedge clk) disable iff (!rst_n) int'(w_used) <= 1 << WB_LG);
     a_kq:   assert property (@(posedge clk) disable iff (!rst_n) int'(kq_cnt) <= 1 << KQ_LG);
+    a_mask0: assert property (@(posedge clk) disable iff (!rst_n) kr_valid && kr_ready |-> kr_mask != '0);
+    a_kfree: assert property (@(posedge clk) disable iff (!rst_n) k_alloc |-> !kv[k_free]);
+    a_kunit: assert property (@(posedge clk) disable iff (!rst_n) int'(k_units) <= KU && (k_units == '0) == (kv == '0));
+    a_ktake: assert property (@(posedge clk) disable iff (!rst_n) k_take |-> kv[k_idx] && kact[k_idx] && kblk[k_idx][k_take_blk]);
     a_pass: assert property (@(posedge clk) disable iff (!rst_n) hr_ready || kr_ready |-> hw_ready);
     a_wseal: assert property (@(posedge clk) disable iff (!rst_n) w_done |-> wseal[w_done_idx] && wv[w_done_idx]);
     a_rseal: assert property (@(posedge clk) disable iff (!rst_n) r_done |-> rseal[r_done_idx] && rv[r_done_idx]);

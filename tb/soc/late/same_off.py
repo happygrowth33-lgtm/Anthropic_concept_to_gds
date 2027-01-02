@@ -27,11 +27,11 @@ SMALL = PKG + "engine/eng_fifo.sv npu_ramfifo.sv npu/npu_link_tx.sv engine/eng_j
 # files; changed inner blocks behind a frame; other blocks that are cut out; the file with the fault, its text, the text with the fault
 BLOCKS = {
     "weight_stage_ctl": (PKG + "weight_stage_ctl.sv", "", "", "weight_stage_ctl.sv", "far  <= cfg_ahead != '0 && lead", "far  <= lead"),
-    "weight_stage": (SMALL + "weight_stage.sv", "weight_stage_ctl", "eng_fifo npu_ramfifo", "weight_stage.sv", "assign {cfg_ahead, ev_all} = '0;", "assign {cfg_ahead, ev_all} = {1'b0, tk_valid, 1'b0};"),
+    "weight_stage": (PKG + "weight_stage.sv", "weight_stage_ctl", "eng_fifo npu_ramfifo", "weight_stage.sv", "assign {cfg_ahead, ev_all} = '0;", "assign {cfg_ahead, ev_all} = {1'b0, tk_valid, 1'b0};"),
     "eng_xnet": (SMALL + "engine/eng_xnet.sv", "", "", "engine/eng_xnet.sv", ".i_valid(cm_v_o && cm_op_o == RJ)", ".i_valid(cm_v_o && cm_op_o == RJ && !gn_i)"),
     "npu_mid_core": (SMALL + "npu/npu_mid_copy.sv npu/npu_mid_core.sv", "weight_stage_ctl eng_xnet", "eng_gather eng_out ram_1r1w", "npu/npu_mid_core.sv", "assign {cfg_ahead, cfg_ring, cfg_s32,", "assign {cfg_ring, cfg_ahead, cfg_s32,"),
-    "npu_strip": (SMALL + "npu/npu_strip.sv", "npu_mid_core", "npu_spine npu_edge_a npu_edge_b npu_hbm_end npu_act_seg mac_tile_fp4_core", "npu/npu_strip.sv", "CF_W   = 2 + HA_W", "CF_W   = 1 + HA_W"),
-    "npu_channel": (SMALL + "npu/npu_channel.sv", "npu_strip", "npu_flash_end", "npu/npu_channel.sv", "CF_W = 2 + 21", "CF_W = 1 + 21"),
+    "npu_strip": (SMALL + "npu/npu_strip.sv", "npu_mid_core", "npu_spine npu_edge_a npu_edge_b npu_hbm_end npu_act_seg mac_tile_fp4_core", "npu/npu_strip.sv", ".clk(ck_m), .rst_n(rn_m), .*);", ".clk(ck_m), .rst_n(rn_m), .cfg_i({cfg_i[CF_W-2:0], 1'b0}), .*);"),
+    "npu_channel": (SMALL + "npu/npu_channel.sv", "npu_strip", "npu_flash_end", "npu/npu_channel.sv", ".dm_o(dm), .*);", ".dm_o(dm), .cfg_i({cfg_i[CF_W-2:0], 1'b0}), .*);"),
     "eng_channel": (SMALL + "engine/eng_channel.sv", "npu_strip", "npu_rd_core", "engine/eng_channel.sv", ".cfg_i({cfg_ahead, cfg_ring,", ".cfg_i({cfg_ring, cfg_ahead,"),
     "expert_engine": (SMALL + "engine/expert_engine.sv", "eng_channel", "npu_disp ram_1r1w", "engine/expert_engine.sv", ".cfg_pages, .cfg_ahead,", ".cfg_pages, .cfg_ahead(cfg_ahead ^ 2'(gn[i])),"),
 }
@@ -98,8 +98,10 @@ def pair(block, side):
 def prove(block, fault):
     files, inner, box, where, good, bad = BLOCKS[block]
     d = WORK / (block + "_fault" * fault)
-    shutil.rmtree(d, ignore_errors=True)
-    d.mkdir(parents=True)
+    again = bool(os.environ.get("REUSE")) and (d / "both.aig").exists()     # the solver alone, on the circuits that Yosys has written before
+    if not again:
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
     s = ["plugin -i slang"]
     for side, root in (("old", OLD), ("new", NEW)):
         src = [root / f for f in files.split() if (root / f).exists()]
@@ -118,32 +120,37 @@ def prove(block, fault):
         (d / f"{side}.sv").write_text("`default_nettype none\n" + pair(block, side))
         cut = box.split() + [f"{n}_box" for n in inner.split()] + ["zero_box", "free_box"]
         s += [f"read_slang --top pair --std latest --unroll-limit 200000 -D SYNTHESIS {' '.join(map(str, src))} {d}/{side}_box.sv {d}/{side}.sv " + " ".join(f"--blackboxed-module {x}" for x in cut),
-              "hierarchy -check -top pair", "proc", "flatten", "async2sync", "opt_clean", "memory -nordff -nomap", "memory_map", "expose -evert " + " ".join(f"t:*{x}*" for x in cut) if inner or box else "",
+              "hierarchy -check -top pair", *(f"setattr -set keep 1 t:*{x}*" for x in cut), "proc", "flatten", "async2sync", "opt_clean", "memory -nordff -nomap", "memory_map", "expose -evert " + " ".join(f"t:*{x}*" for x in cut) if inner or box else "",
               "opt -full", "opt_clean -purge", f"rename pair {side}", f"write_rtlil {d}/{side}.il", "design -reset"]
     s += [f"read_rtlil {d}/old.il", f"read_rtlil {d}/new.il", "miter -equiv -flatten old new both", "hierarchy -top both", "opt -full", "setundef -undriven -zero", "simplemap", "techmap", "opt -fast",
           "dffunmap", "simplemap", "opt_expr", "opt_clean", "setundef -undriven -init -zero", "aigmap", "opt_clean -purge", f"write_aiger -zinit {d}/both.aig"]
     (d / "run.ys").write_text("\n".join(x for x in s if x) + "\n")
     t0 = time.time()
-    r = subprocess.run([YOSYS, "-Q", "-l", str(d / "log.txt"), "-s", str(d / "run.ys")], capture_output=True, text=True)
-    if r.returncode:
+    r = None if again else subprocess.run([YOSYS, "-Q", "-l", str(d / "log.txt"), "-s", str(d / "run.ys")], capture_output=True, text=True)
+    if r and r.returncode:
         print(f"{block}: yosys failed, see {d}/log.txt\n" + (r.stderr or r.stdout)[-900:], flush=True)
         return False
-    a = subprocess.run([ABC, "-c", f"read_aiger {d}/both.aig; print_stats; scorr; print_stats; dprove -T 600"], capture_output=True, text=True, cwd=d).stdout
+    for side in ("old", "new"):                         # the comparison of cfg_ahead with 0 at every inner block must really be there
+        n = len(set(re.findall(r"wire .*output \d+ (\S*u_zero\S*)", (d / f"{side}.il").read_text())))
+        if bool(n) != bool(inner):
+            print(f"{block}: {n} comparisons of cfg_ahead in {side}.il", flush=True)
+            return False
+    a = subprocess.run([ABC, "-c", f"read_aiger {d}/both.aig; print_stats; " + ("bmc3 -F 8 -T 300" if fault else "lcorr; print_stats; scorr; print_stats; dprove -T 600")], capture_output=True, text=True, cwd=d).stdout
     (d / "abc.txt").write_text(a)
     same = "UNSATISFIABLE" in a or "Networks are equivalent" in a
     size = re.findall(r"i/o =\s*(\d+).*?lat =\s*(\d+)\s+and =\s*(\d+)", a) or [("?",) * 3]
     text = (d / "log.txt").read_text()
     outs = len(re.findall(r"Creating miter cell", text)), len(re.findall(r"^\s*output ", (d / "both.aig").with_name("new.il").read_text(), re.M))
     ok = same != fault
-    print(f"{block:17}{'equal in every cycle' if same else 'DIFFERENT' if 'not equivalent' in a or 'SATISFIABLE' in a else 'NO ANSWER'}{' (planted fault)' if fault else ''}: {size[0][1]} registers and {size[0][2]} gates in both, "
+    print(f"{block:17}{'equal in every cycle' if same else 'DIFFERENT' if 'not equivalent' in a or 'was asserted' in a or 'SATISFIABLE' in a else 'NO ANSWER'}{' (planted fault)' if fault else ''}: {size[0][1]} registers and {size[0][2]} gates in both, "
           f"{time.time() - t0:.0f} s{'' if ok else '   <-- NOT AS IT HAS TO BE'}", flush=True)
     return ok
 
 
 if __name__ == "__main__":
     names = [x for x in sys.argv[1:] if x in BLOCKS] or list(BLOCKS)
-    ok = [prove(b, False) for b in names]
-    if "faults" in sys.argv:
+    ok = [prove(b, False) for b in names] if "only" not in sys.argv else []
+    if "faults" in sys.argv:                            # "only faults": the right circuits have been compared before
         ok += [prove(b, True) for b in names]
     print(f"{len(ok)} proofs, {ok.count(False)} not as they have to be")
     sys.exit(not all(ok))

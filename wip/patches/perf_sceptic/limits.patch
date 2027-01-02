@@ -1,0 +1,49 @@
+--- /dev/null
++++ b/tb/perf/limits.py
+@@ -0,0 +1,46 @@
++#!/usr/bin/env python3
++"""Does a stored run of tb_perf.sv keep the physical limits? The bench itself compares numbers, not rates: a link that is too fast would only look like a good result.
++
++  python tb/perf/limits.py <run folder> [...]          return code 1 if a value is above its limit
++
++Uses bins.csv (every counter is a sum since the start) and run.json of the run.
++link   flits: at most one of 256 bytes per cycle; words out of the flash: at most 6/7 of a word per cycle, the rest of the flit format is header and check bytes
++HBM    words written, read and for attention: at most the pins, 9.375 Gb/s x 256 = 300 GB/s
++tiles  at most one word of 256 bytes per cycle each
++flash  pages of 4 KiB opened: at most planes / time of a page
++What lies in buffers may pass the border of a line, so only windows of 8 lines and more are judged. FROM=<layer> in the environment leaves out the layers before it: a run that is
++a copy of another one has the page time of that one in its first layer."""
++import json
++import os
++import sys
++from pathlib import Path
++
++import numpy as np
++
++
++def check(run):
++    """Number of values above their limit."""
++    head, *rows = (Path(run) / "bins.csv").read_text().split("\n")
++    head = head.split(",")
++    r = np.array([[int(v) for v in x.split(",")] for x in rows if x.count(",") == len(head) - 1 and x[-1:].isdigit()], float)
++    r = r[r[:, head.index("layer")] >= int(os.environ.get("FROM", 0))]
++    c = {n: r[:, i] for i, n in enumerate(head)}
++    s = json.loads((Path(run) / "run.json").read_text())["setting"]
++    planes, tr, line = s["planes"], s["tr"], c["cycle"][1] - c["cycle"][0]
++    what = {"flits per cycle": (c["flits_npu"], 1), "words out of the flash per cycle": (c["beats"] / 4, 6 / 7), "words of HBM per cycle": (c["hw"] + c["hr"] + c["k"], 300 / 256),
++            "words at tile A per cycle": (c["live"], 1), "words at tile B per cycle": (c["back"], 1), "pages opened per us": (c["senses"] * 1000, None)}
++    bad = 0
++    print(f"{Path(run).name}: {len(r)} lines of {line:.0f} cycles, {planes} planes, {tr / 1000} us per page")
++    for n, (v, most) in what.items():
++        got = {w: ((v[w:] - v[:-w]) / (c["cycle"][w:] - c["cycle"][:-w])).max() for w in (1, 8, 32, 128) if len(v) > w}
++        top = {w: most or planes * (w * line // tr + 1) / (w * line / 1000) for w in got}          # a plane may open a page at both ends of the window
++        over = [w for w in got if w > 1 and got[w] > 1.002 * top[w]]
++        bad += bool(over)
++        print(f"  {n:34s} most in {', '.join(map(str, got))} lines: {'  '.join(f'{g:8.4f}' for g in got.values())}   limit {top[max(top)]:.4f}{'   ABOVE THE LIMIT' if over else ''}")
++    return bad
++
++
++if __name__ == "__main__":
++    n = sum(check(run) for run in sys.argv[1:])
++    print(f"values above their limit: {n}")
++    sys.exit(n > 0)

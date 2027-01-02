@@ -43,11 +43,24 @@ the records of the experts go ahead as far as their queue has places. A counter 
 
 **Patches.** `wait_val` and `wait2_val` grow by what their counter gets per step (modulo 2^16), `step` of `eng_layer` and the third argument of `sample` grow by 1. Nothing else changes.
 
-**Before the first step** the head sends raw packets: counters 1 to 63 of all nodes to 0, the place for errors, `k_share` at the ports, 32 rotation frequencies at the vector tiles, `eng_const` for every engine. `first` differs from stack to
-stack, so the lists of two dies differ. All words of the head (`table_t`, 22 words) stand in one function, `Table.head`.
+**Before the first step** the head sends raw packets (`setup_list`), all to every node of a kind at once:
+
+| To | Register | Value |
+|---|---|---|
+| tiles, vector tiles, engines | counters 1 to 63 | 0 |
+| the same and the ports | +0x10C `ERR_ADD` | errors add at the controller, counter 60 |
+| vector tiles | +0x200 + 8 i, i below 32 | rotation frequencies, set 0 of two; the checker refuses records that name set 2 or 3 |
+| vector tiles | +0x4_0000 + 0x2_0000 cluster + byte | the image of the vector programs from byte 0x400 on (`sw/vec/build.py`), `make(.., program="vec.bin")` or `--program`, the same for every cluster; without it nothing is loaded. The checker refuses a list with gaps, with an entry point that is not loaded, or with a cluster left out |
+| ports | +0x218 `k_share` | part of the data time of port K, in 1/256. +0x200 to +0x214 hold the settings of the HBM controller; a list that writes there is refused |
+| engines | +0x200 LINKS, +0x204 LINK_WAIT, +0x208 STORE | a bit per channel, all up (`links=0` if the wires `links_up` are connected; the register counts beside them); 1,000 x 1,024 cycles; first word of the store of the down results |
+| engines | record `eng_const` | see below; `first` differs from stack to stack, so the lists of two dies differ |
+
+All words of the head (`table_t`, 22 words) stand in one function, `Table.head`.
 
 **Registers of the expert engine** come from the model file, there is no default: `[engine]` with `live` and `back` (spaces for the inputs of gate and up, and of down, for running tokens and for those from the ring), `lead` (lots ahead of the
-results) and `ahead` (a channel stores a part only if it is fewer than this ahead of the slowest one, at most `lead`; 0 = off). `ahead` travels in `eng_const`, bits 26 and 27 of word 13, which were free.
+results), `ahead` (a channel stores a part only if it is fewer than this ahead of the slowest one, at most `lead`; 0 = off) and `ring` (share of a layer that the ring may hold, whole experts, at most what fits; without it all that fits).
+`ahead` travels in `eng_const`, bits 26 and 27 of word 13, which were free. What lies in the ring goes to tile B: with a full ring tile A waits for it at the end of a layer, and the ring takes
+time of the HBM from the attention. Measured: 46 experts (0.48 of a layer) for M4, 32 (0.33) for V4.1-Flash.
 
 **Care of the flash.** Worn blocks are written again while nothing reads the flash: from the last sums of the experts over the end of a step to the first read of the next one. One erase and one program take 64 x (46,875 + 1,266) cycles = 3.08 ms, more
 than the end of a step of DeepSeek V4.1-Flash leaves. Five words of the head speak of it, times in cycles of 1 ns:
@@ -110,6 +123,9 @@ several residual streams, sqrt(softplus) gates, shared experts, windows. Their c
 `soc_ref.run(table, memory, steps, order)` keeps the queues of all nodes and starts a record when its counters allow it. With `order` = a number the start, the stores and the ADDs come in a random order; the memory after the step must be the same. `log.writes`
 holds (step, record, node, die, half, first unit, bytes), `log.reads`, `log.act`, `log.choices`, `log.flash`, `log.tokens` the rest.
 
+The play takes an expert out of flash and HBM only with the numbers of `eng_const` (groups, units, pages, pad, lengths, first expert of the stack), as the engine has to: a wrong constant gives wrong sums or stops the play. Without effect on the play are labels and
+settings that only change the time: `tag` (it stands in the packets of group reads), `layer` and `step` of `eng_layer`, `unit` of the vector records, `ring`, `lead`, `ahead` and the spaces. Every field was changed on its own to find that out (`tb/soc/ref/fields.py`).
+
 With `trace=True` every record on every node also gets its packets, for the test bench of one node:
 
 | Function | In | Out |
@@ -138,6 +154,8 @@ Channel c of a stack belongs to port 15 - c (small die: 1 - c); all channels of 
 1. **Every record alone**: fields fit, masks hit nodes of the right kind and all of them, rectangles and shapes are possible, results fill whole words, tags count up, the record is one that today's circuits can do.
    Tiles that read a block of weights together find each other by the last two bits of the tag. That is safe because every tile record goes to all tiles of the die, idle ones too, the tags count up by one, and a tile holds at most four records until they end:
    all tiles see the same tags in the same order, and none is more than three records ahead of the slowest one.
+   The list before the first step: every counter that somebody uses is cleared, errors reach the controller, the programs are complete in every cluster, STORE is the place of the plan, and every number of `eng_const` agrees with the model file: size of the two parts
+   of an expert, their pages and lengths, choices, ring (whole experts, two at least), and spaces for activations that do not overlap.
 2. **The table is sent and played** with the places of the queues (4 for tiles, 16 for vector tiles, 4 / 4 / 1 for engines, 4 CHO packets per vector tile). If all stand still, it says who waits for what. Counters only rise, so one order that comes to the end proves all.
 3. **Counters**: a wait names the sum of whole records; everybody who adds later must wait for all who added before. From this follows for every record who is surely done when it starts. The patch of a value equals what the counter gets per step. A counter is never
    32,768 or more away from the value that a waiting record looks at (16 bits). Choices of two layers cannot mix. The end of the step covers all records.
@@ -145,6 +163,7 @@ Channel c of a stack belongs to port 15 - c (small die: 1 - c); all channels of 
    node; nothing is written that nobody reads; every access lies in the line of its token and in a region of the right kind, format and layer. Members of a group read are as many as the port is told. `keep` finds the operands it expects.
 
 A matrix lies in memory once, cut for one shape. So every record that reads it, whatever its wave, must have the same shape (`cuts`); operands, slices and results must fit the piece of the weights that the record names; slices are added by somebody.
+Every matrix is read as a whole, in every wave, by records of its own layer. At product size, where no numbers are played, attention and scans are compared with the model file (`asked`): heads, key, value and entry, window, ring, list and unit, and whose entries, ring, keys and lists they read.
 
 **The flash** (only if the head speaks of it): the window opens after the last read, not before (`quiet`); `lead` is not longer than the records allow; `window` is tail + pause and holds an erase and a program; and
 
@@ -158,7 +177,7 @@ bit. At product size `tb/soc/ref/cover_chip.py` works out from the fields alone 
 
 | Test | What it plants or plays |
 |---|---|
-| `tb/soc/ref/mutate.py tables` | faults of 81 kinds in the small tables |
+| `tb/soc/ref/mutate.py tables` | faults of 80 kinds in the small tables |
 | `tb/soc/ref/faults_chip.py` | faults in tables at product size, the first five are faults that these tables really had |
 | `tb/soc/ref/test_ctl.py` | the images through the real program of the controller, every packet compared |
 | `soc_ref.py --orders n` | the same step in n random orders: the memory must be the same |
@@ -183,8 +202,19 @@ has slices, the shared expert and the record of the engine were not counted.
 
 @@T3@@
 
-One wave agrees within 1 %. With two waves the records of today cost more, because a wave may not fill up the rectangles that the wave before has left empty: `tile_mat` knows a last set, but no first one. With the field `slow` two waves come within 4 % of the time model.
-For V4.1-Flash with two waves this field is the largest single gain of section 7.
+M4 agrees with the time model within 3 %, V4.1-Flash with one wave within 5 %. **V4.1-Flash with two waves does not: its records take a quarter longer than the model says.** The model lets several shares work on one group of the grouped matrix behind the attention
+(`o_a`, 8 groups of 4,096 inputs). The record cannot say that: share fs reads its operands at fs xshare, so a share is at least one whole group; and slices are no way out, because its results are operands in E4M3, which nobody can add. A set of 128 tokens keeps 8 tiles busy, one per group; with two waves of three sets 24 of the 128 tiles work, 2 x 69 us per layer, where 35 would do. So with the records of today one wave is the better choice for V4.1-Flash.
+Two small fields in free bits of `tile_mat` settle it, both only change the formulas for the set and the operands in the control of a tile:
+
+| Fields in `tile_mat` | V4.1-Flash, 114,400 tokens, one wave: us per layer | two waves |
+|---|---|---|
+| as they are | 898.0 (+4.5 %) | 961.0 (+25.3 %) |
+| `slow` | 898.0 (+4.5 %) | 880.9 (+14.9 %) |
+| `sg` | 863.5 (+0.5 %) | 860.6 (+12.2 %) |
+| both | 863.5 (+0.5 %) | 780.5 (+1.8 %) |
+
+`slow` (w2 20+4) is the first set of the wave: without it a wave may not fill up the rectangles that the wave before has left empty. `sg` (w2 24+2): 2^sg shares work side by side on one group, share fs reads its operands at (fs >> sg) xshare.
+The maker, the checker and the time model know `slow` (option `--low-end`); `sg` is a tested patch outside of the files until it is decided.
 
 **Before the first read of the flash.** The first `eng_layer` waits for the stage named here; `lead` is the proven lower bound, the time model gives the likely time. Values for the whole tables in microseconds:
 
@@ -199,7 +229,7 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 | Point | Tables | Proposed change |
 |---|---|---|
 | `eng_layer.lasts` had 5 bits, the senders of choices of all waves are 48, 96 or 192 | `lasts` = w8 24+8 | done in `records.py` |
-| `tile_mat` is idle only for sets below 0 or above `slast`: rectangles of a later wave cannot be filled up with slices of the same matrix | own rounds for every wave | field `slow` = first set of the wave, w2 20+4 (free). Two waves then cost as much as one, see section 6 |
+| `tile_mat` is idle only for sets below 0 or above `slast`: rectangles of a later wave cannot be filled up with slices of the same matrix | own rounds for every wave | field `slow` = first set of the wave, w2 20+4 (free), see section 6 |
 | `tile_att` and `tile_scan` have no upper limit for requests | chains of a record divide the requests of a wave | none needed; mktable must keep the rule |
 | `eng_layer.kstep` has 16 bits, sums of two stacks 114,688 units apart do not fit | the sums of the stacks stand side by side in a line | none needed |
 | `eng_layer` has one wait, no second one | it waits for the last wave only; that is enough, because the waves go out in order | none needed |
@@ -211,8 +241,9 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 
 | Point | Tables | Proposed change |
 |---|---|---|
-| `k_share` stands in bits 1 to 8 of a word of `hbm_cfg_t`: a REG packet cannot set it alone | register +0x200 of a port | give it this address |
-| the rotation frequencies have no address | +0x200 + 8 i at the vector tiles | give them this address |
+| `k_share` stood in bits 8:1 of a word of `hbm_cfg_t`, a REG packet could not set it alone | +0x218 of the ports, a register of its own | done |
+| the rotation frequencies had no address | +0x200 + 8 i at the vector tiles, two sets | done |
+| places of HWR at a port: 32 h + 8 (row in the half) + x - 1 | the same numbers in the small die, not 0 .. tiles - 1 | done |
 | `eng_const.first` differs from stack to stack | set-up lists of two dies differ | say so in section 8 |
 | table, token numbers, request tables and buffers of the flash care | all in one part of 2 GiB, because the window of the controller shows one part | say so in section 6 |
 | lines without a request, and with `own` = 1 the lines of a neighbour wave, are read though nobody has written them in this step | results count for nobody | the loader writes the working area once (error correction needs a first write); a row must not stop at a code 7F there |
@@ -227,7 +258,7 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 | slices are added in BF16 by a program; a matrix with E4M3 results goes straight into the next matrix | E4M3 results come in one slice | say so in section 7 |
 | a matrix is cut once, for all waves | one shape per matrix | say so in section 7 |
 | `own` = 1 works on pairs of sets | three sets of a wave cost as much as four | none |
-| a grouped matrix with fewer groups than shares | not possible | none today, no model needs it |
+| a grouped matrix with fewer groups than shares | not possible; V4.1-Flash with two waves loses a tenth of its layer time by it | field `sg` = 0 to 3, a group has 2^sg shares, w2 24+2 (free): operands of share fs at (fs >> sg) xshare, see section 6 |
 | four waves with 6 tokens per request break "sets x 32 divides by q" | V4.1-Flash: one or two waves | gaps between the request numbers of the waves (0 to 7, 11 to 18, 22 to 29, 32 to 39), known to the admission of the controller |
 
 **Arithmetic and programs**
@@ -238,6 +269,9 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 | old list entries behind the token's own one | not read, nothing is added |
 | `vec_norm` and `vec_move` | not used: the RAM of a cluster keeps nothing between two records, so everything is `vec_run` |
 | when does a place in the queue of a node come back? | at the end of the record, with its ADD. Group reads rest on it: two bits of the tag tell them apart, so a tile may have at most four records open, the running one among them |
+| row code and `gidx` of operands with `own` = 1 on two dies: T[7] = r[6] is no part of the low six bits of the line, so rows r and r + 64 had the same code | from the row itself: code = {half, r[6:3], r[1:0]}, set in `gidx` = T[10:7] of that row. Nothing changes for `own` = 0 |
+| group number of operands without the record: two matrix records in different rectangles counted into one counter of a port | `gidx` = {1, piece + 1, tag[1:0], set 4, line 6}. The tags are the same in all tiles of a die, because every tile record goes to all of them; the checker asks for it, and that the end counter needs every record of the step |
+| `embed` and `choose` have to know the request of a token | q is the last word of their blocks |
 | "read" is not "stored": choices that have arrived prove only that the router has read the scores | `forward` waits for the sums and for its own operands |
 | lists of `eng_copy` | end with an item of ones |
 
@@ -249,3 +283,5 @@ Numbers of sections are those of [soc.md](soc.md). "Tables" says what they do to
 3. **Values at product size**: records, places, order and time are there; the vector programs are lists of streams, not a definition of the numbers. The small models define the numbers.
 4. **Four waves** of V4.1-Flash, see section 7.
 5. **`eng_const` values** at product size (exponents) come with real weights.
+6. **Limits of gate and up** (V4.1-Flash: 10.0) stand in `eng_layer` (`climg`, `climu`) and are compared with the model file, but neither the golden model nor the circuit of the activation unit knows them. The play stops at a record with a limit instead of leaving it out.
+7. **Small tables are made for one die.** The play knows two, the maker does not write the operands of the other die's tokens for the small models.

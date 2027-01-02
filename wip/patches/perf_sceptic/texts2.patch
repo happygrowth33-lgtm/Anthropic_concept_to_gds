@@ -1,0 +1,105 @@
+--- a/README.md
++++ b/README.md
+@@ -55,13 +55,14 @@
+ 
+ | One layer, 96 experts per stack | Pause of attention: given, not measured | Experts behind it, in the circuits | Calculated, link at the 192 GB/s of the standard | Calculated, link at the 219 GB/s that its circuits carry | Weights per channel over the whole layer |
+ |---|---|---|---|---|---|
+-| MiniMax M4 | 941 µs | 1,061 µs | 1,006 µs | 918 µs | 186 GB/s |
++| MiniMax M4, register values of the tests until 26 December | 941 µs | 1,061 µs | 1,006 µs | 918 µs | 186 GB/s |
++| MiniMax M4, better values (run by the second engineer) | 941 µs | 959 µs | 1,006 µs | 918 µs | 196 GB/s |
+ | DeepSeek-V4.1-Flash | 376 µs | 291 µs | 317 µs | 277 µs | 169 GB/s |
+ 
+-- **With the same link the circuits need longer than calculated:** the experts 5 % (V4.1-Flash) and 16 % (M4), a whole layer 2 % and 8 %. The first tile waits at the start of every layer, which the calculation leaves out, and the register values that our tests use for M4 are too small: better ones are being tried.
++- **With the same link the circuits need longer than calculated:** the experts 5 % (V4.1-Flash) and 4 % (M4 with the better values), a whole layer 2 % and 2 %. The first tile waits at the start of every layer, which the calculation leaves out. The older values for M4 held the second tile up after every expert; the step tables get the better ones.
+ - These are times of one channel. The other 15 of its stack count as exactly in step; the simulation of whole steps says what it costs when they are not. Attention, the network, rewrites, second reads and wrong cells were not in these runs, and no whole step has run in the circuits.
+-- All 1.56 million sums that were compared are right to the last bit. The layer of V4.1-Flash was repeated to the cycle, that of M4 not yet.
+-- **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. **A second run measures the speed through both dies: 217 GB/s per channel**, 99 % of what the link carries, with 128 planes and the timing of the product (two channels, three short layers of M4, 2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try had stood still: the engine had asked for pages while its own end of the link was still in reset, and such a request is lost.
++- Every sum of these layers was compared, and all are right to the last bit. The layer of V4.1-Flash was repeated to the cycle. What the test itself did not notice before 26 December, when an error was planted, stands in the [notes](docs/notes/notes_perf.md).
++- **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. **A second run measures the speed through both dies: 217 GB/s per channel**, 99 % of what the link carries, while words flow without a pause (over whole layers with the pauses of attention it is 169 to 196 GB/s, table above), with 128 planes and the timing of the product (two channels, three short layers of M4, 2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try had stood still: the engine had asked for pages while its own end of the link was still in reset, and such a request is lost.
+ 
+ **Read speed of one stack**
+ 
+--- a/docs/step_model.md
++++ b/docs/step_model.md
+@@ -80,10 +80,11 @@
+ 
+ | 96 experts per stack, µs | Pause, given | Circuits, link 219.4 GB/s | This model, 192 GB/s | `model/channel.c`, 219.4 GB/s |
+ |---|---|---|---|---|
+-| MiniMax M4 | 941.4 | 1,061.5 | 1,005.7 | 917.8 |
++| MiniMax M4, register values of the tests until 26 December | 941.4 | 1,061.5 | 1,005.7 | 917.8 |
++| MiniMax M4, better values | 941.4 | 958.6 | 1,005.7 | 917.8 |
+ | DeepSeek-V4.1-Flash | 376.1 | 290.8 | 316.8 | 276.9 |
+ 
+-The model counts 192 GB/s for the link, as the standard promises; its circuits carry 219.4. With that rate in the calculation, too, the experts need 5 % (V4.1-Flash) and 16 % (M4) longer in the circuits. The model leaves out that the first tile waits at the start of every layer (9 to 16 µs with V4.1-Flash, 41 to 46 µs with M4), and M4 loses time by a register setting: better ones are being tried. The other 63 channels, the circuits of attention and the network were not in these runs. These layers are not put into the steps of this page: they have another link, another number of tokens and, for V4.1-Flash, other activations.
++The model counts 192 GB/s for the link, as the standard promises; its circuits carry 219.4. With that rate in the calculation, too, the experts need 5 % (V4.1-Flash) and 4 % (M4 with the better register values) longer in the circuits. The model leaves out that the first tile waits at the start of every layer (9 to 16 µs with V4.1-Flash, 33 to 46 µs with M4). The pause is given, so these runs cannot show what a larger ring costs attention at the same HBM port, and the sums on their way back to that port are left out (43 and 48 µs of its time per layer; in this model they lengthen the layer by 9 µs and less than 1 µs). The other 63 channels, the circuits of attention and the network were not in these runs. These layers are not put into the steps of this page: they have another link, another number of tokens and, for V4.1-Flash, other activations.
+ 
+ ## Other models, other packages
+ 
+--- a/docs/notes/notes_perf.md
++++ b/docs/notes/notes_perf.md
+@@ -33,12 +33,13 @@
+ against 276.9 calculated (+5.0 %, the whole layer +2.1 %), M4 1,061.5 against 917.8 (+15.7 %, +7.7 %). So the "3.7 % shorter" below is the faster link and nothing else. With 8-bit activations one expert of V4.1-Flash in ten gets more than 16 tokens and needs a
+ second pass; there was none in these runs.
+ 
+-**DeepSeek-V4.1-Flash meets its calculated time, MiniMax M4 does not with today's settings.**
++**With the same link rate in the calculation a whole layer takes 2.1 % longer than calculated with DeepSeek-V4.1-Flash and 2.2 % longer with MiniMax M4 (`m96_regs`; 7.7 % with the register values of `m96`).**
+ 
+ - **V4.1-Flash, all 96 experts:** 667.0 us from border to border, 169.1 GB/s of useful weights in the channel, 2.71 TB/s for a stack of 16 such channels. Calculated: 691.8 us
+-  (channel model) and 692.9 us (step model), so the measured layer is 3.7 % shorter. With the measured layers in the step of 40 layers: 30.77 ms instead of 31.76 ms.
+-- **M4, all 96 experts:** 2002.9 us, 185.5 GB/s, 2.97 TB/s for a stack. Calculated: 1941.5 us and 1947.1 us, so the measured layer is 2.9 % longer. The reason is a setting (point 3
+-  below). With two input spaces of each kind for tile B the same layer takes 1903.5 us, 195.2 GB/s.
++  (channel model) and 692.9 us (step model) with 192 GB/s on the link, 653.0 us with the 219.4 GB/s of its circuits. (try)
++  These layers do not belong into the step of 40 layers, which counts 192 GB/s everywhere else.
++- **M4, all 96 experts:** 2002.9 us, 185.5 GB/s, 2.97 TB/s for a stack. Calculated: 1941.5 us and 1947.1 us with 192 GB/s on the link, 1859.2 us with 219.4. One reason is a setting (point 3
++  below). With three gate+up and four down spaces for the lots in work, one and two behind them and `cfg_lead` 2 (`m96_regs`, second engineer) the same layer takes 1,900.0 us, 195.5 GB/s.
+ - **Second reads:** with 1 page in 1,000 read twice the layers of `v24` take 5.0 % longer (183.9 instead of 175.2 us; 12 second reads in 13,676 pages, 1.5 us for each). A small number of
+   events, and one channel only: in a stack every channel waits for the slowest one.
+ - **3 us per page instead of 2:** 204.7 us, 16.8 % longer, 137.8 GB/s. 128 planes then give less than the link can carry.
+@@ -47,7 +48,7 @@
+   from the flash: a ring of half a layer, as in these two runs, is too large when experts are pinned. With so few experts the start of a layer and one expert more or less at a tile weigh much; M4 has
+   today's split of the RAMs here. The channel model puts the best ring for `v22_pins` at 0.15 to 0.25 of what a layer reads from the flash, for a layer of 143 us; not tried in the circuits.
+ - **Right results:** every 64-byte word that left the link was compared with the contents of the flash, no wrong one; no timing rule of HBM4 was broken; the sums that were compared bit for bit
+-  (1,555,936 in the runs of the table) are all right. For `v96` and `m24` these are all sums of two whole layers, for `m96` and `m96_spaces` all sums of the layer; for the other runs all or a sample of 16 tokens per layer.
++  are all right (try)
+ 
+ **Why the calculated times are not met exactly**
+ 
+@@ -67,9 +68,13 @@
+    The generator of the step tables (`tools/soc/mktable.py`, `constants`; not on the main branch yet, branch `work/cpu-mesh-dma`) gives **every** model today's split of M4, because no model file has the section `[engine]` that it reads. For V4.1-Flash this costs more:
+    `v24_default` takes 201.2 us for a layer instead of 174.5 us, the first layer of `v24`. The section to add in `studies/soc_arch/models/`: `live = [2, 3]`, `back = [2, 3]`, `lead = 2` for V4.1-Flash and
+    `live = [2, 3]`, `back = [2, 2]`, `lead = 2` for M4; the generator then writes the registers of `v24` and of `m24_live2`.
++   **Later the same day:** the package simulation found that (2,3), (2,2) falls back to about 2,260 us per layer when attention takes a little longer or shorter; live (3,4), background (1,2), lead 2 stays at 2,000. In this bench both are
++   equally fast (`m24_live2` 516.0, `m24_regs` 516.1 us), so tile B needs one gate+up space if it has two down spaces. The step tables get (3,4), (1,2), 2 for M4 (928 of 1,024 lines) and (2,3), (2,3), 2 for V4.1-Flash.
+ 4. **So the ring is too large for M4.** The step model fills it to 0.488 of a layer, as if tile B took the words at 200 GB/s without a gap and the link brought 192. In the circuits tile B is the last to finish: the last
+    sum comes 168 us after the last word from the flash (76 us with the better setting). A smaller ring lets both tiles end together. `ring_calc.py`
+-   (rates of these runs, within 1.3 % of the four runs of M4) puts the best ring at 0.44 of a layer with today's setting and at 0.475 with two spaces, for a layer of 1,900 and 1,860 us. This was not tried in the circuits.
++   (rates of these runs, within 1.3 % of the four runs of M4) puts the best ring at 0.44 of a layer with today's setting and at 0.475 with two spaces, for a layer of 1,900 and 1,860 us. Tried in the circuits: a ring that takes all that fits
++   (`m24_ring`, 0.72 of a layer) needs 535.1 us instead of 516.1. The step tables get 0.48 for M4. **For V4.1-Flash this bench cannot choose the ring:** its pause is given, and in the whole step every word written into the ring takes time at the HBM port from attention.
++   The package simulation has its best step with 0.33 of a layer (87.6 tokens per second and user; 82.6 with 0.48), and the step tables get that. (try)
+ 
+ ## The bench
+ 
+@@ -101,8 +106,21 @@
+ the bytes that attention reads from this HBM port in it and the size of the ring come from the step model (`model/step`, 114,400 tokens of context). With fewer experts than 96, pause, bytes and
+ ring shrink with them.
+ 
+-**Checks in every run:** every 64-byte word at the link end of the compute die against the contents of the flash; every word that attention reads; every timing rule of HBM4; number,
+-order and end marks of all sums; and for a sample of tokens of every layer the sums bit for bit against a reference in Python (`ref_perf.py`) that knows only the definition.
++**Checks in every run:** every 64-byte word at the link end of the compute die against the contents of the flash; every word that attention reads; every word that comes back from the ring; every timing rule of HBM4, and whether refresh comes often enough; number,
++order and end marks of all sums; and, after the simulation, every sum bit for bit against a reference in Python (`ref_perf.py`, `all_sums.py`) that knows only the definition. `limits.py` compares the rates of a stored run with the physical limits.
++
++**The words of the ring, refresh, all sums and the rates were not checked in the runs above**; the checks came after a second engineer had planted errors in 24 experts of V4.1-Flash. What a run with 16 compared tokens per layer said to them:
++
++| Planted | Did the run stop? | What finds it |
++|---|---|---|
++| 8 signs of weights in one word from the ring, twice | no | the comparison of the words of the ring; not even all sums, because the change disappears when they are rounded |
++| a whole wrong word of 256 bytes from the ring (90 random ones, calculated with the reference) | in 15 % (gate and up) and 50 % (down) of the cases | all sums: 95 and 100 % |
++| one token sent to a wrong expert | no | all sums: 8,317 of 80,000 wrong |
++| no refresh of HBM at all | no, and the layer took the same time | the memory model since then |
++| pages 10 % slower | no, and no layer got longer: 128 planes have 19 % of reserve; the 114 that fit on a die have 6 % and would fall below the link | `limits.py` counts the pages |
++| words 5 % faster than the link can carry | cannot be built; no check of a rate | `limits.py` |
++
++The runs above stand all the same: (try)
+ 
+ **Two files are changed for the bench at build time** (`run.py`, `CHANGED`), `rtl/` stays as it is: the core-die model gets contents that are random *and* a function of the address, and
+ `hbf_boot_tab` takes the blocks for written after a start without saved tables, as it would find them in saved ones. Without the second change the base die answers every read with "erased",

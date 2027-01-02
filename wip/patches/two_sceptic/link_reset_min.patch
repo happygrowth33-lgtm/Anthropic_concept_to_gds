@@ -1,0 +1,41 @@
+--- a/rtl/link/npu_link_csr.sv
++++ b/rtl/link/npu_link_csr.sv
+@@ -14,6 +14,10 @@
+ // A reset spreads over a block within some cycles and at no particular time. So the two are cut apart 15 cycles before one of them changes,
+ // and connected again 16 cycles after it; nobody sees half a reset, neither when software asks for it nor after power-up. The main band of the PHY
+ // follows last, both ways, as at the base die (hbf_rst).
++//
++// A reset of the link lasts at least 64 cycles, however soon software takes it back, and always takes the main band of the PHY along. Beats of a copy that are
++// on their way up the strip (chan_dma_wr) so arrive while the end of the link is still in reset. After a shorter one they would stand in the first page of the new
++// session, and the flash would answer it as good. The base die has the same rule (hbf_rst, T_RESET).
+ `default_nettype none
+ module npu_link_csr #(
+     parameter int LIMIT = 8_000_000             // see hbf_sbreg_host
+@@ -51,6 +55,8 @@
+ );
+     logic        run_a, run_l, irq_on, irq, q_valid, q_ready, busy, we, mmio, wide, p_valid;
+     logic [4:0]  step;                          // cycles since the last change of run_*, up to 31
++    logic [5:0]  low;                           // cycles since the link has gone into reset, up to 63
++    wire         early = step == 5'd15 && run_l && !link_rst_n && low != '1;    // too early for the end of the reset
+     logic [19:0] addr;
+     logic [63:0] data, p_rdata;
+     logic [2:0]  p_status, status;
+@@ -65,13 +71,15 @@
+         if (!rst_n) begin
+             {irq_on, run_l, run_a}                           <= '1;
+             {step, phy_rst_n, adp_on, link_rst_n, adp_rst_n} <= '0;
++            low                                              <= '1;     // with rst_n everything was in reset, not only the link
+             {xa_v, x_irq, q_valid, busy, status}             <= '0;
+         end else begin
+             if (write && at == '0) {irq_on, run_l, run_a} <= {xs[8], xs[1:0]};
+-            step   <= write && at == '0 && xs[1:0] != {run_l, run_a} ? '0 : step == '1 ? step : step + 1'b1;
++            step   <= write && at == '0 && xs[1:0] != {run_l, run_a} ? '0 : step == '1 || early ? step : step + 1'b1;
++            low    <= link_rst_n ? '0 : low == '1 ? low : low + 1'b1;
+             adp_on <= step == '1 && run_l && run_a;
+-            if (step == 5'd15) {link_rst_n, adp_rst_n} <= {run_l, run_l && run_a};
+-            if (step == '1)    phy_rst_n               <= adp_on;
++            if (step == 5'd15 && !early)          {link_rst_n, adp_rst_n} <= {run_l, run_l && run_a};
++            if (step == '1 || low == 6'd15)       phy_rst_n               <= adp_on;
+             xa_v    <= xs_v;
+             x_irq   <= irq_on && (irq || (adp_on && (link_down || link_error)));
+             q_valid <= go || (q_valid && !q_ready);

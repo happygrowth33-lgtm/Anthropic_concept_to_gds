@@ -10,7 +10,8 @@ module tb_mem
     parameter int REPS   = 28,
     parameter int GI_W   = 8,
     parameter int RATE   = 9375,
-    parameter int PRESET = 0
+    parameter int PRESET = 0,
+    parameter bit EASY   = 0            // hbm_ctrl_ram is the simple memory of easy_hbm.sv: no device models
 ) (
     input  wire            clk,
     input  wire            rst_n,
@@ -41,6 +42,7 @@ module tb_mem
     output logic [MD-1:0]  hd_data,
     output logic           err,
     output logic           up,              // the near link runs
+    output logic [191:0]   cfg_first, cfg_now,      // settings after the reset; those that hbm_ctrl gets
     output logic [31:0]    n_viol,
     output logic [31:0]    n_pin,
     output logic [31:0]    s_wpair, s_rpair, s_kpair, s_half, s_turn
@@ -83,9 +85,19 @@ module tb_mem
 
     mem_port #(.MD(MD), .NEAR(NEAR), .REPS(REPS), .GI_W(GI_W)) u_port (.*);
 
-    hbm4_phy #(.N_PC(N_PC), .RATE(RATE), .PRESET(PRESET), .PH(PH)) u_phy (.clk(ce), .rst_n(re_n), .n_err(n_pin), .*);
-    for (genvar i = 0; i < N_PC; i++) begin : g_pc
-        hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(PH), .ID(i)) u_pc (
+    assign cfg_first = 192'(cfg_def);
+    assign cfg_now   = 192'(u_port.cfg);
+
+    if (EASY) begin : g_easy
+        assign {ph_nck, n_ck, ph_rd_v, row, col, wd_valid, rd_valid, viol, devs, n_pin} = '0;
+        assign ph_rd   = '0;
+        assign wd_data = '0;
+        assign rd_data = '0;
+    end else begin : g_phy
+        hbm4_phy #(.N_PC(N_PC), .RATE(RATE), .PRESET(PRESET), .PH(PH)) u_phy (.clk(ce), .rst_n(re_n), .n_err(n_pin), .*);
+    end
+    for (genvar i = 0; i < (EASY ? 0 : N_PC); i++) begin : g_pc
+        hbm4_pc #(.RATE(RATE), .PRESET(PRESET), .PH(PH), .ID(0)) u_pc (             // one number for all: it only stands for the contents of cells that nobody has written (ref.h: blank)
             .clk(ce), .rst_n(re_n), .n_ck, .row(row[i]), .col(col[i]), .wd_valid(wd_valid[i]), .wd_data(wd_data[i]), .rd_valid(rd_valid[i]), .rd_data(rd_data[i]),
             .n_viol(viol[i]), .first_rules(), .first_ck(), .stat(devs[i]), .trace_on(1'b0));
     end

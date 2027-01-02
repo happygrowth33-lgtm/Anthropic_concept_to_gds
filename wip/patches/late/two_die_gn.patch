@@ -1,0 +1,62 @@
+--- a/tb/two_die/strip.sv	2026-12-26 17:24:35.420063132 +0000
++++ b/tb/two_die/strip.sv	2026-12-26 17:24:35.478975824 +0000
+@@ -33,6 +33,7 @@
+     input  wire  [1:0][6:0]     cfg_units,
+     input  wire  [1:0][5:0]     cfg_pad,
+     input  wire  [1:0][15:0]    cfg_pages,
++    input  wire  [1:0]          cfg_ahead,
+     input  wire  signed [5:0]   cfg_exp_i, cfg_exp_o, cfg_exp_d,
+     input  wire  [NQ-1:0][XB_W-1:0] cfg_qa,
+     input  wire  [3:0]          dn_v_i,
+@@ -48,6 +49,7 @@
+     output logic [3:0][XB_W-1:0] up_addr_o,
+     output logic [3:0][71:0]    up_data_o,
+     output logic [EV_W-1:0]     ev_o,
++    input  wire                 gn_i,
+     output logic [3:0]          dn_v_o,
+     output logic [3:0][ROW_W-1:0] dn_row_o,
+     output logic [3:0][XB_W-1:0] dn_addr_o,
+@@ -61,6 +63,7 @@
+     input  wire  [3:0][XB_W-1:0] up_addr_i,
+     input  wire  [3:0][71:0]    up_data_i,
+     input  wire  [EV_W-1:0]     ev_i,
++    output logic                gn_o,
+     output logic [3:0]          ar_valid,
+     input  wire  [3:0]          ar_ready,
+     output logic [3:0][13:0]    ar_id,
+@@ -120,9 +123,9 @@
+     logic [39:0]       lc;
+     logic [3:0]        ev_v;
+     logic [3:0][26:0]  ev;
+-    localparam int CF_W = HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
++    localparam int CF_W = 2 + HA_W + 1 + 1 + 12 + 14 + 12 + 32 + 18 + NQ*XB_W;
+     logic [CF_W-1:0]   cfg_i, cfg_o;
+-    assign cfg_i = {cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa};
++    assign cfg_i = {cfg_ahead, cfg_ring, cfg_s32, cfg_grps, cfg_units, cfg_pad, cfg_pages, cfg_exp_i, cfg_exp_o, cfg_exp_d, cfg_qa};
+     assign {ar_valid, ar_id, ar_addr, ar_len, ar_user} = '0;
+     assign r_ready = '1;
+     always_comb for (int p = 0; p < 4; p++) {ev_fatal[p], ev_refresh[p]} = {ev_v[p] && ev[p][26], ev_v[p] && !ev[p][26]};
+@@ -130,9 +133,10 @@
+     logic [327:0]      dm;
+     logic              clk_f, rst_f_n;
+     // times of the sideband shortened as in all benches; everything else as in npu_channel
+-    npu_flash_end #(.SB_REPEAT(4_000), .SB_HOLD(16_000), .SB_LIMIT(32_000), .REG_LIMIT(12_000)) u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .*);
++    npu_flash_end #(.SB_REPEAT(4_000), .SB_HOLD(16_000), .SB_LIMIT(32_000), .REG_LIMIT(12_000)) u_flash (.clk(clk_f), .rst_n(rst_f_n), .lc(dm[39:0]), .cu_k(dm[42:40]), .cu_d(dm[170:43]), .*);
+     npu_strip #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG)) u_strip (
+-        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm), .*);
++        .ul_v_i(l_v), .ul_d_i(l_d), .um_i(um), .dl_v_o(), .dl_d_o(), .dm_o(dm),
++        .fw_valid(), .fw_ready(1'b1), .cu_k('0), .cu_d('0), .cu_ready(), .cs(), .*);          // no copies here, see rtl/soc/chan_port.sv
+     assign lc   = dm[39:0];
+     assign ev_v = u_flash.ev_v;
+     assign ev   = u_flash.ev;
+--- a/tb/two_die/tb_two.sv	2026-12-26 17:24:35.421361601 +0000
++++ b/tb/two_die/tb_two.sv	2026-12-26 17:24:36.402859076 +0000
+@@ -149,7 +149,7 @@
+     logic [31:0] n_hbf;                                 // of the dead flash model in there
+     logic [NCH-1:0][7:0] viol;
+     tb_engine #(.NCH(NCH), .ROWS(ROWS), .XA_W(XA_W), .PART_LG(PART_LG), .HA_W(HA_W), .HAD_W(HAD_W), .FIFO_LG(FIFO_LG), .BUF_LG(BUF_LG), .MEM_LG(14),
+-                .STORE_LG(STORE_LG)) u_eng (.clk, .rst_n, .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
++                .STORE_LG(STORE_LG)) u_eng (.clk, .rst_n, .cfg_ahead(2'd0), .cfg_tr(16'd100), .cfg_lat(16'd100), .cfg_rate(10'd192), .cfg_retry_pm('0), .cfg_stall_pm('0),
+                 .start(start && awake), .load(load && awake), .*);
+     // the chain of the link's registers: one word at a time from the control processor, through the strips
+     logic               go_q;

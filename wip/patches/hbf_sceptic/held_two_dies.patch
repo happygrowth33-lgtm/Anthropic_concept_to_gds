@@ -1,0 +1,22 @@
+--- a/formal/hbf_mcu_held.py	2026-12-26 15:32:26.824607017 +0000
++++ b/formal/hbf_mcu_held.py	2026-12-26 15:32:27.167063372 +0000
+@@ -2,7 +2,7 @@
+ """Proof that the processor of the base die changes nothing while it is held in reset (docs/design/hbf_ctl.md): for all times, every input, every relation of the clocks.
+ 
+   python formal/hbf_mcu_held.py [--rtl folder with hbf_mcu_mid.sv ...] [--work folder] [--faults] [ch | mid | mid0 | wild ...]
+-  python formal/hbf_mcu_held.py --old <folder> --new <folder> [--nch 16] [--mcu 0] [--faults] die
++  python formal/hbf_mcu_held.py --old <folder without the processor> --new <folder with it> [--nch 16] [--mcu 0] [--faults] die
+ ch: hbf_mcu_ch, no wire down ever moves. mid: hbf_mcu_mid at the real size, with any sensors; mid0: without sensors, as the die is today.
+ wild: hbf_mcu_mid with a program that does anything: what it cannot do as long as the host keeps the lock H_CTL[3] closed.
+ die: hbf_base_die without the processor against the one with it (--old, --new: folders with hbf_base_die.sv, hbf_base_die_ch.sv and hbf_die_band.sv of before and
+@@ -152,6 +152,10 @@
+     ap.add_argument("--nch", type=int, default=2)
+     ap.add_argument("--mcu", type=int, default=1, help="die: 0 for the one that is built without the processor")
+     a = ap.parse_args()
++    if "die" in a.kinds:                                        # without two different dies the proof compares one with itself and is always green
++        text = [[(d / f if (d / f).exists() else ROOT / "rtl/hbf" / f).read_text() for f in SHELL] for d in (a.old, a.new)]
++        if text[0] == text[1] or "hbf_mcu " in text[0][2] or "hbf_mcu " not in text[1][2]:
++            ap.error("die: --old has to be the die without the processor (e.g. git show e60dd17:rtl/hbf/<file> of " + ", ".join(SHELL) + "), --new the one with it")
+     dirs, bad = [*a.rtl, ROOT / "rtl/hbf"], 0
+     for k in a.kinds or RUNS:
+         how, more = rest(a.work / k, a.old, a.new, a.nch, mcu=a.mcu) if k == "die" else prove(k, a.work / k, dirs, a.limit)

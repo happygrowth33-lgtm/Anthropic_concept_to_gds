@@ -15,9 +15,12 @@
 //
 // Port R (ring of the weight stream): writes hw, reads hr, data in order on hd. A read returns
 // all writes to its address that were accepted before it or in the same cycle.
-// Port K (attention, weights): reads of 4 KiB blocks; a block comes back with its tag, words in
-// order, blocks in any order. It sees every write accepted before its request or in the same
-// cycle, and perhaps later ones: nothing holds a write back for it.
+// Port K (attention, weights): reads of 4 KiB blocks, or of the words of a block that kr_mask names
+// (bit i = word i, at least one). The words come back with the tag of the request and their place in
+// the block, in rising order, kd_last with the last one; the words of two requests never mix, but
+// requests come back in any order. Only the banks and columns with a wanted word are opened and read.
+// A tag is free again in the cycle of its kd_last. Port K sees every write accepted before its
+// request or in the same cycle, and perhaps later ones: nothing holds a write back for it.
 // Reads are taken only in cycles in which writes can be taken, too. So neither port ever passes a
 // write that was offered before or together with the read and still waits.
 // Neither hd nor kd can be stopped: ask only for what there is room for.
@@ -54,9 +57,11 @@ module hbm_ctrl
     output logic                kr_ready,
     input  wire [A_W-5:0]       kr_addr,        // word address / 16
     input  wire [TAG_W-1:0]     kr_tag,
+    input  wire [15:0]          kr_mask,        // wanted words of the block, at least one
     output logic                kd_valid,
     output logic                kd_last,
     output logic [TAG_W-1:0]    kd_tag,
+    output logic [3:0]          kd_word,        // place in the block
     output logic [DW-1:0]       kd_data,
 
     // RAMs, one read and one write port, read data one cycle after re; lane 0 even, lane 1 odd words
@@ -101,10 +106,12 @@ module hbm_ctrl
 );
     localparam int WJ_LG = 3;                   // jobs of up to 64 words: 8 to write, 8 to read
     localparam int RJ_LG = 3;
-    localparam int KS    = 8;                   // rows that port K works on
+    localparam int KS    = 20;                  // rows that port K works on: 20 in one bank group each, or 8 in both
     localparam int KQ_LG = 5;
     // Reads on their way through PHY and device: 32 pairs, 4 device clocks each. That covers 46 ns
     // from command to data at 11 Gb/s and more at lower rates; a longer way needs a deeper queue.
+    // Lonely words of port K can come faster, but no more than 13 at once and then one every second
+    // cycle (ROOM in hbm_cols): 29 in 46 ns.
     localparam int TQ_LG = 5;
 
     hbm_cfg_t                                   c;
@@ -121,14 +128,16 @@ module hbm_ctrl
     logic  [PB_W-1:0]                           yield_pb;
     logic                                       yield_v, w_waits, w_open, w_behind, k_run, k_late, claim, w_done, r_done, k_take, k_close, close_v, close_wr, close_ap;
     src_e                                       claim_src;
-    logic  [3:0]                                claim_idx;
+    logic  [KI_W-1:0]                           claim_idx, k_idx;
     logic  [WJ_LG-1:0]                          w_done_idx;
     logic  [RJ_LG-1:0]                          r_done_idx;
-    logic  [2:0]                                k_take_idx, k_close_idx;
     logic  [BLK_W-1:0]                          k_take_blk;
+    logic  [TAG_W-1:0]                          km_tag;
+    logic  [15:0]                               km_mask;
     logic  [(N_SID<<BA_W)-1:0]                  row_ok;
     logic                                       rt_v, rt_k, rt_last;
     logic  [1:0]                                rt_m;
+    logic  [2:0]                                rt_pair;
     logic  [TAG_W-1:0]                          rt_tag;
     logic                                       ev_act, ev_pre, ev_ref, ev_late, ev_turn, ev_empty, ev_full;
 
@@ -139,11 +148,11 @@ module hbm_ctrl
 
     hbm_front #(.A_W(A_W), .N_SID(N_SID), .DW(DW), .WB_LG(WB_LG), .WJ_LG(WJ_LG), .RJ_LG(RJ_LG), .KS(KS), .KQ_LG(KQ_LG), .TAG_W(TAG_W)) u_front (
         .clk, .rst_n, .cfg_idle(c.idle),
-        .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .kr_valid, .kr_ready, .kr_addr, .kr_tag,
+        .hw_valid, .hw_ready, .hw_addr, .hw_data, .hr_valid, .hr_ready, .hr_addr, .kr_valid, .kr_ready, .kr_addr, .kr_tag, .kr_mask,
         .wb_we, .wb_waddr, .wb_wdata,
-        .wj, .wj_base, .rj, .kj, .kj_tag, .kj_after, .w_used, .order_wait, .w_stuck,
+        .wj, .wj_base, .rj, .kj, .kj_tag, .kj_after, .km_tag, .km_mask, .w_used, .order_wait, .w_stuck,
         .yield_v, .yield_pb, .claim, .claim_src, .claim_idx, .w_done, .w_done_idx, .r_done, .r_done_idx,
-        .k_take, .k_close, .k_take_idx, .k_take_blk, .k_close_idx);
+        .k_take, .k_close, .k_idx, .k_take_blk);
 
     hbm_rows #(.N_SID(N_SID), .WJ_LG(WJ_LG), .RJ_LG(RJ_LG), .KS(KS)) u_rows (
         .clk, .rst_n, .cfg(c),
@@ -154,11 +163,11 @@ module hbm_ctrl
 
     hbm_cols #(.N_SID(N_SID), .WB_LG(WB_LG), .WJ_LG(WJ_LG), .RJ_LG(RJ_LG), .KS(KS), .TAG_W(TAG_W), .RB_LG(RB_LG)) u_cols (
         .clk, .rst_n, .cfg(c), .nck,
-        .wj, .wj_base, .rj, .kj, .kj_tag, .kj_after, .w_used, .order_wait, .w_stuck, .w_waits, .yield_v, .yield_pb, .row_ok,
-        .w_done, .w_done_idx, .r_done, .r_done_idx, .k_take, .k_take_idx, .k_take_blk, .k_close, .k_close_idx,
+        .wj, .wj_base, .rj, .kj, .kj_tag, .kj_after, .km_tag, .km_mask, .w_used, .order_wait, .w_stuck, .w_waits, .yield_v, .yield_pb, .row_ok,
+        .w_done, .w_done_idx, .r_done, .r_done_idx, .k_take, .k_close, .k_idx, .k_take_blk,
         .close_v, .close_pb, .close_wr, .close_ap, .w_open, .w_behind, .k_run, .k_late, .wb_re, .wb_raddr,
         .ph_col_v, .ph_col_p, .ph_col_wr, .ph_col_ap, .ph_col_pb, .ph_col_col, .ph_col_m,
-        .rt_v, .rt_k, .rt_m, .rt_last, .rt_tag,
+        .rt_v, .rt_k, .rt_m, .rt_last, .rt_pair, .rt_tag,
         .ev_turn, .ev_empty, .ev_full);
 
     // ------------------------------------------------------------------ write data
@@ -173,13 +182,13 @@ module hbm_ctrl
         logic               k;
         logic [1:0]         m;
         logic               last;
+        logic [2:0]         pair;
         logic [TAG_W-1:0]   tag;
     } way_t;
     way_t [(1<<TQ_LG)-1:0]  tq;
     way_t                   d;
     logic [TQ_LG-1:0]       tq_wp, tq_rp;
-    logic                   d_v, r_end, k_end, k_last;
-    logic [TAG_W:0]         r_side;
+    logic                   d_v, r_end, r_odd, r_side, k_end, k_last;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             tq_wp <= '0;
@@ -191,7 +200,7 @@ module hbm_ctrl
             d_v   <= ph_rd_v;
         end
     always_ff @(posedge clk) begin
-        if (rt_v) tq[tq_wp] <= '{k: rt_k, m: rt_m, last: rt_last, tag: rt_tag};
+        if (rt_v) tq[tq_wp] <= '{k: rt_k, m: rt_m, last: rt_last, pair: rt_pair, tag: rt_tag};
         if (ph_rd_v) begin
             d        <= tq[tq_rp];
             rb_wdata <= ph_rd;
@@ -200,14 +209,14 @@ module hbm_ctrl
     assign rb_we = d_v && !d.k ? d.m : 2'b00;
     assign kb_we = d_v &&  d.k ? d.m : 2'b00;
 
-    hbm_ret #(.DW(DW), .LG(RB_LG), .SW(TAG_W + 1)) u_ret_r (
-        .clk, .rst_n, .push(d_v && !d.k), .push_m(d.m), .push_s({d.last, d.tag}),
+    hbm_ret #(.DW(DW), .LG(RB_LG), .SW(1)) u_ret_r (
+        .clk, .rst_n, .push(d_v && !d.k), .push_m(d.m), .push_s(1'b0),
         .waddr(rb_waddr), .re(rb_re), .raddr(rb_raddr), .rdata(rb_rdata),
-        .q_valid(hd_valid), .q_end(r_end), .q_s(r_side), .q_data(hd_data));
-    hbm_ret #(.DW(DW), .LG(RB_LG), .SW(TAG_W + 1)) u_ret_k (
-        .clk, .rst_n, .push(d_v && d.k), .push_m(d.m), .push_s({d.last, d.tag}),
+        .q_valid(hd_valid), .q_end(r_end), .q_odd(r_odd), .q_s(r_side), .q_data(hd_data));
+    hbm_ret #(.DW(DW), .LG(RB_LG), .SW(TAG_W + 4)) u_ret_k (
+        .clk, .rst_n, .push(d_v && d.k), .push_m(d.m), .push_s({d.last, d.tag, d.pair}),
         .waddr(kb_waddr), .re(kb_re), .raddr(kb_raddr), .rdata(kb_rdata),
-        .q_valid(kd_valid), .q_end(k_end), .q_s({k_last, kd_tag}), .q_data(kd_data));
+        .q_valid(kd_valid), .q_end(k_end), .q_odd(kd_word[0]), .q_s({k_last, kd_tag, kd_word[3:1]}), .q_data(kd_data));
     assign kd_last = k_last && k_end;
 
     // ------------------------------------------------------------------ counters
@@ -233,11 +242,19 @@ module hbm_ctrl
 
 `ifndef SYNTHESIS
     logic [TQ_LG:0] tq_cnt;
+    logic [(1<<TAG_W)-1:0] tag_open;            // requests of port K that are not over
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) tag_open <= '0;
+        else begin
+            if (kd_valid && kd_last)  tag_open[kd_tag] <= 1'b0;
+            if (kr_valid && kr_ready) tag_open[kr_tag] <= 1'b1;
+        end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) tq_cnt <= '0;
         else        tq_cnt <= tq_cnt + (TQ_LG+1)'(rt_v) - (TQ_LG+1)'(ph_rd_v);
     // verilator lint_off SYNCASYNCNET
     a_way:  assert property (@(posedge clk) disable iff (!rst_n) int'(tq_cnt) <= 1 << TQ_LG);
+    a_tag:  assert property (@(posedge clk) disable iff (!rst_n) kr_valid && kr_ready |-> !tag_open[kr_tag] || (kd_valid && kd_last && kd_tag == kr_tag));
     a_back: assert property (@(posedge clk) disable iff (!rst_n) ph_rd_v |-> tq_cnt != '0);
     // verilator lint_on SYNCASYNCNET
 `endif

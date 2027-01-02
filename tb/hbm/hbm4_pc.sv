@@ -22,6 +22,7 @@ module hbm4_pc
     parameter int PRESET = 0,           // 0 slow, 1 ccdl4, 2 fast; +preset goes first
     parameter int PH     = 4,
     parameter int ID     = 0,           // place in the stack, part of the initial contents
+    parameter bit LOG    = 1'b1,        // number 0 writes the trace file; off for a second set of models beside the first
     parameter int N_SID  = HBM4_SID,
     parameter int ROWS   = HBM4_ROWS,
     parameter bit LOUD   = 1            // print the first violation
@@ -81,7 +82,7 @@ module hbm4_pc
 
     initial begin
         fd = 0;
-        if ($value$plusargs("trace=%s", file) && ID == 0) fd = $fopen(file, "wb");
+        if ($value$plusargs("trace=%s", file) && ID == 0 && LOG) fd = $fopen(file, "wb");
     end
     function automatic void put(input int key, input logic [255:0] d);
         image[key] = d;

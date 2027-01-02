@@ -61,10 +61,10 @@ inline u32 word_key(u32 a) {
     const u32 chunk = a / 64, sid = chunk % 3, rest = chunk / 3;
     return sid << 23 | (a % 2) << 22 | (rest % 8) << 19 | (rest / 8) << 5 | a % 64 / 2;
 }
-inline void blank(u32 a, u8 *d) {
+inline void blank(u32 a, u8 *d) {                                      // every pseudo-channel of tb_mem.sv has the number 0, so all have the same contents at first
     const u32 key = word_key(a);
     for (int pc = 0; pc < WB / 32; pc++) {
-        u32 x = key * 0x9E3779B1u ^ u32(pc) * 0x85EBCA6Bu;
+        u32 x = key * 0x9E3779B1u;
         x = (x ^ (x >> 15)) * 0x2545F491u;
         for (int i = 0; i < 8; i++) { const u32 v = (x ^ (x >> 13)) + u32(i) * 0x6C078965u; memcpy(d + 32 * pc + 4 * i, &v, 4); }
     }
@@ -86,10 +86,10 @@ struct Memory {
         }
         return i->second;
     }
-    void tidy(MWord &w) { if (!w.reads) for (auto &q : w.q) while (q.v.size() > 3 && q.v[1].ack != NEVER) { q.v.pop_front(); q.base++; } }
+    void tidy(MWord &w, u64 t) { if (!w.reads) for (auto &q : w.q) for (u32 k = q.v.size() > 3 ? first(q, t) : 0; k; k--) { q.v.pop_front(); q.base++; } }
     u32 write(u32 a, int q, const u8 *d, u64 t) {                       // -> number of the version
         MWord &w = at(a);
-        tidy(w);
+        tidy(w, t);
         Ver x;
         x.sent = t; x.ack = NEVER;
         memcpy(x.d, d, QB);
@@ -97,11 +97,16 @@ struct Memory {
         return w.q[q].base + u32(w.q[q].v.size()) - 1;
     }
     Ver &ver(u32 a, int q, u32 n) { Quarter &k = at(a).q[q]; return k.v[n - k.base]; }
-    u32 oldest(u32 a, int q, u64 t) {                                   // oldest version that a read asked for at time t may still show
-        Quarter &k = at(a).q[q];
-        for (u32 i = u32(k.v.size()); i-- > 1;) if (k.v[i].ack < t) return k.base + i;
-        return k.base;
+    // Oldest version that a read asked for at time t may still show. A version is out of date as soon as one that was sent after its ACK is certainly stored;
+    // two writes that were under way at the same time may be stored in any order, so then both stay possible
+    static u32 first(const Quarter &k, u64 t) {
+        u64 sent = 0;
+        for (const Ver &v : k.v) if (v.ack < t) sent = std::max(sent, v.sent);
+        u32 i = 0;
+        while (k.v[i].ack < sent) i++;
+        return i;
     }
+    u32 oldest(u32 a, int q, u64 t) { Quarter &k = at(a).q[q]; return k.base + first(k, t); }
     const u8 *last(u32 a, int q) { return at(a).q[q].v.back().d; }
 };
 
@@ -116,12 +121,12 @@ struct Field {
     std::vector<int> who;                                               // askers whose field has reached the port (a group: up to `members`)
     std::vector<std::array<u32, 4>> old;                                // per word of the block that counts: oldest version allowed
     int total() const { return int(words) * (rkind == R_HRD ? 4 : conv ? 2 : 1); }
-    // addr of answer word i: every part of the address stays in its own bits
+    // addr of answer word i: every part of the address stays in its own bits; VEC counts in all 17 bits (decision D14)
     u32 addr(int i) const {
         auto part = [&](int lsb, int w, u32 add) { const u32 m = ((1u << w) - 1) << lsb; return (place & ~m) | ((place + (add << lsb)) & m); };
         switch (rkind) {
         case R_BLK: return part(A_BLK_WORD_LSB, A_BLK_WORD_W, u32(i));
-        case R_VEC: return part(A_VEC_WORD_LSB, A_VEC_WORD_W, u32(i));
+        case R_VEC: return (place + u32(i)) & 0x1FFFF;
         case R_HRD: return part(A_HRD_QUARTER_LSB, A_HRD_QUARTER_W + A_HRD_WORD_W, u32(i));
         default: {
             const int lay = place >> A_OPR_LAY_LSB & 3;

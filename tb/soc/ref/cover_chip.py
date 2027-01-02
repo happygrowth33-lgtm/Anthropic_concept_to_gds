@@ -207,7 +207,6 @@ class Cover:
         first = int(S.home(z, a["T"])[2].min())
         y, x = s.region(f["dest"] + first * f["tstep"], i), s.region(f["qbase"] + first * f["qstep"], i)
         at, who = S.att_out(z, f, a)
-        if f["both"]: at, who = np.concatenate([at, at ^ 1 << 32]), np.concatenate([who, who])
         s.write(i, y, at, who)
         s.read(i, x, S.att_in(z, f, a).ravel(), True)
         if f["chosen"]:

@@ -58,12 +58,28 @@ class Rig:
         self.dma = m.slots[0] = Dma(self.P, self.r, die=die, busy=lambda: self.nodes.reading > 0)
         self.links = [Links(s, P=self.P) for s in range(2)]
         m.slots[1], m.slots[2] = self.links
+        for l in self.links: l.dma, l.reading = self.dma, lambda: self.nodes.reading > 0
+        m.on_pins.append(lambda s, v: None if v & 2 else self.links[s].cold())
+        m.on_send.append(self.no_link)
         self.dma.missed = lambda c, lane, page: self.links[c >> 4].page_lost(c & 15, lane, page)
         self.image = (FW / "ctl.bin").read_bytes()
         m.load(hexwords(FW / "rom.hex"), self.image if strap == 1 else None)     # the ways of starting: 0 a loader brings the program, 1 it stands in the RAM, 2 in HBM, 3 in a store at the register bus
         if strap == 2: m.hbm.write(die, 0, 0, self.image + bytes(-len(self.image) % 64))
         if strap == 3: m.slots[15] = Store(self.image)
         self.strap = strap
+
+    def no_link(self, p):
+        """A record or a list that orders pages leaves only while all links work."""
+        if p.kind != KIND["REC"]: return
+        bad = [16 * s + c for s, l in enumerate(self.links) for c in range(16) if l.read(c << 16 | 0x8004) >> 16 & 7 != 1]
+        if bad and not self.nodes.reading and self.first_record(): self.nodes.wrong.append(f"a step begins although the links of channels {bad} do not work")
+
+    def first_record(self):
+        """The record that leaves now is the first one of its step."""
+        n = self.box("records")
+        first, self.seen_records = n != self.seen_records, n
+        return first
+    seen_records = -1
 
     def box(self, n): return self.m.word(AT[n])
 

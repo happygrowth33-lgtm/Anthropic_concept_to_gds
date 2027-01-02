@@ -1,0 +1,15 @@
+--- a/tb/soc/hbf/tb_mcu_mid.sv	2026-12-26 15:36:30.921072057 +0000
++++ b/tb/soc/hbf/tb_mcu_mid.sv	2026-12-26 15:36:30.921153430 +0000
+@@ -771,8 +771,10 @@
+         prd(24'h03C, q); want("changes after clearing", q, 0);
+         // interrupts: a level that stands for a while and falls again must not be lost
+         x = NCH'($urandom()) & ch_on & ~l_irq;
+-        l_irq = l_irq | x;
+-        fork settle(260); repeat (60) prd(24'h000, q); join     // the rise comes in the middle of accesses
++        fork                                                    // the rise comes in the middle of accesses, and in any phase of them (an access takes 4 cycles)
++            begin settle(rnd(0, 7)); l_irq = l_irq | x; settle(260); end
++            repeat (60) prd(24'h000, q);
++        join
+         prd(24'h030, q); want("level of the interrupts", q, 32'(l_irq & ch_on));
+         l_irq = l_irq & ~x;
+         settle(260);

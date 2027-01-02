@@ -1,6 +1,12 @@
 # Work in progress: processor, mesh, DMA, HBF side (branch `work/cpu-mesh-dma`)
 **Nothing here is finished or accepted.** This branch saves the files of blocks that are being designed and tested right now, so that nothing gets lost and others can read them. Finished blocks go to `main` with their results; use `main` for everything else.
-State of 26 December 2026, 16:32 UTC. Each block has a designer (RTL, page) and a checker (bench) who work at the same time.
+**All work on this branch stopped on 26 December 2026 at about 17:33 UTC, in the middle of its runs.** The files are as they stood at that moment (saved here on 2 January 2027). A run that was under way then has no result. The table below is still the one of 16:32 UTC of that day; what each block reached in its last hour stands in the newest entries of `wip/mail/<block>.md`, in `wip/reports/` and in `wip/tasks/integrate_todo.md`. A renewed table follows.
+
+**Relation to `main`.** Another agent has taken the state of 16:31 UTC (commit 4259e95 of this branch) into `main` between 26 and 28 December and changed it there (small versions of controller, mesh and DMA with package tests, see `tb/soc/` on `main`). The files here are the later versions of our own engineers for the same blocks. **They are not merged with the changes on `main`**, and nobody has compared the two yet. This commit stands on the `main` of 26 December, 17:08 UTC (65bc22f), the last one our engineers knew: `git diff 65bc22f HEAD` shows everything here that was not on `main` then.
+
+**New places on this branch:** `wip/reports/` (final reports of designers, checkers and second looks), `wip/patches/<block>/` (patches that second looks and designers prepared for `main`; none is applied), `wip/dma_lost/` (the DMA with its new input for a lost link, tests cut off), `wip/two_sceptic/` (the bench of the second look at both dies), `wip/mail/` (what designers, checkers and the coordinator wrote to each other, newest entries at the end).
+
+Each block has a designer (RTL, page) and a checker (bench) who work at the same time.
 
 | Block | Files | State |
 |---|---|---|

@@ -188,6 +188,8 @@ static u32 one_step(u32 n) {
     n_token = 0;
     n_end = (n + 1) * (t.end >> 16);
     n_quiet = (n + 1) * (t.quiet >> 16);
+    u32 r = flash_look();                       // a page that is ordered over a dead link never comes, and the step would never end
+    if (r) return r;
     if (with_care) {                            // the step may have come sooner than the table thought
         for (u32 s = 0; s < 2; s++) if (DMA(DMA_WINDOW + 4 * s) > t.lead) DMA(DMA_WINDOW + 4 * s) = t.lead;
         care_poll(1);
@@ -198,6 +200,7 @@ static u32 one_step(u32 n) {
     TX_EXTRA(0) = 0;                            // of a packet sent before
     TX_EXTRA(1) = 0;
     if (n) box.late = now() - t_over;
+    box.orders = OPEN;
     u32 left = records(at + 128, t.entries, n), sent = t.entries - left;
     box.records += sent;
     if (left || !(R32(at + 128 * sent + 64) & 0x100)) {         // it must end with the record that says "last"
@@ -211,8 +214,10 @@ static u32 one_step(u32 n) {
     if (!good) {
         PKT_WATCH = 0;
         fail(E_STEP, phase, COUNTER(phase == TO_QUIET ? t.quiet & 63 : t.end & 63));
+        flash_look();                           // names a link that is the reason; it is not brought back, because its readers wait
         return E_STEP;
     }
+    box.orders = 0;                             // all nodes have finished, so no reader waits any more
     if (t.tokens) {
         u32 w = now();
         while (n_token < (t.tokens & 0xFFF) && !step_bad) {
@@ -265,6 +270,7 @@ u32 play(u32 table, u32 steps, u32 care) {
         flash_poll();                           // what the links have counted before this play is not the fault of its first step
     }
     PKT_WATCH = 0;
+    box.orders = OPEN;                          // the layers for the engine are orders, too
     COUNTER(t.end & 63) = 0;                    // the steps begin at 0; the counters of the other nodes are set by the list `setup`
     if (t.quiet) COUNTER(t.quiet & 63) = 0;
     if (t.errors) COUNTER(t.errors & 63) = 0;

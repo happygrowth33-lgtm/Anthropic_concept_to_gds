@@ -1,0 +1,44 @@
+--- a/docs/design/ctl.md
++++ b/docs/design/ctl.md
+@@ -127,7 +127,7 @@
+ | 0x30 | ERR_PAGE | read only: oldest error: [31] valid, [21:0] page, [23:22] lane |
+ | 0x34 | ERR_CODE | read: its [20:16] channel and [3:0] code, and takes it out |
+ | 0x38 | LOST | W1C: channels whose errors did not all find a place |
+-| 0x50, 0x54, 0x58 | T_PROG, T_ERASE, T_READ | [15:0] units of 64 cycles: a program, an erase before page 0, an order to read in the window may start only if the window stays open for longer; reset 1,220 (75 us and the way there), 46,875 (3 ms), 0 |
++| 0x50, 0x54, 0x58 | T_PROG, T_ERASE, T_READ | [15:0] units of 64 cycles: a program, an erase before page 0, an order to read in the window may start only if the window stays open for longer; reset 1,266 (75 us, 4,000 cycles for the way there and one read of the flash), 46,875 (3 ms), 0 |
+ | 0x5C | OPEN | [7:0] pages sent to the flash and not answered per channel, reset 64 |
+ | 0x60, 0x64 | LO, HI | [24:0] copies and lists may touch the words LO <= word < HI of every port; reset 0, 0 = nothing is allowed |
+ | 0x68 | ERASES | [7:0] pages 0 that may be under way at a time in one channel; reset 16 = what the base die lets erase at a time (WRCFG [23:16]). One more would wait in there for a whole erase and end behind the window |
+--- a/rtl/soc/dma_regs.sv
++++ b/rtl/soc/dma_regs.sv
+@@ -216,7 +216,7 @@
+     always_ff @(posedge clk or negedge rst_n)
+         if (!rst_n) begin
+             {irq, irq_en, share, cfg_lo, cfg_hi} <= '0;             // copies may touch no word of HBM until the program says which
+-            cfg_t_prog  <= 16'd1220;                                // 75 us and 3,000 cycles of way
++            cfg_t_prog  <= 16'd1266;                                // 75 us, 4,000 cycles of way and one read of the flash
+             cfg_t_erase <= 16'd46875;                               // 3 ms
+             cfg_t_read  <= '0;
+             cfg_open    <= 8'd64;
+--- a/tb/soc/ctl/nodes.py
++++ b/tb/soc/ctl/nodes.py
+@@ -291,7 +291,7 @@
+     def __init__(self, P, r, nc=32, die=0, t_page=20, busy=lambda: False):
+         self.P, self.r, self.nc, self.die, self.busy = P, r, nc, die, busy
+         self.flash = [Flash(c, r) for c in range(nc)]
+-        self.reg = {0x08: 0, 0x10: 0, 0x14: 0, 0x18: 0, 0x1C: 0, 0x50: 1220, 0x54: 46875, 0x58: 0, 0x5C: 64, 0x60: 0, 0x64: 0, 0x68: 16}
++        self.reg = {0x08: 0, 0x10: 0, 0x14: 0, 0x18: 0, 0x1C: 0, 0x50: 1266, 0x54: 46875, 0x58: 0, 0x5C: 64, 0x60: 0, 0x64: 0, 0x68: 16}
+         self.erases = [0] * nc                                              # pages 0 under way
+         self.shut, self.refused, self.lost = 0, 0, 0
+         self.answers, self.err_q, self.err_place = deque(), deque(), {}
+--- a/tb/soc/ctl/test_dma_regs.py
++++ b/tb/soc/ctl/test_dma_regs.py
+@@ -64,7 +64,7 @@
+     assert int(dut.cfg_lo.value) == 0 and int(dut.cfg_hi.value) == 0, "after a reset a copy may touch no word"
+     width = {IRQ: 5, SHARE: 8, PAGE: 27, WORD: 25, TAG: 24, T_PROG: 16, T_ERASE: 16, T_READ: 16, OPEN: 8, LO: 25, HI: 25, ERASES: 8}
+     pins = {SHARE: dut.share, T_PROG: dut.cfg_t_prog, T_ERASE: dut.cfg_t_erase, T_READ: dut.cfg_t_read, OPEN: dut.cfg_open, LO: dut.cfg_lo, HI: dut.cfg_hi, ERASES: dut.cfg_erases}
+-    assert (await b.rd(T_PROG), await b.rd(T_ERASE), await b.rd(OPEN), await b.rd(ERASES)) == (1220, 46875, 64, 16)
++    assert (await b.rd(T_PROG), await b.rd(T_ERASE), await b.rd(OPEN), await b.rd(ERASES)) == (1266, 46875, 64, 16)
+     val = {}
+     for _ in range(150):
+         a = b.r.choice(list(width))
