@@ -1,7 +1,8 @@
 # Our system on a KV260 board with an X31 SSD, running GLM-5.3-Flash
 
-State of 2 January 2027: **planned, nothing is built.** The owner asked for this test on 2 January 2027
-(decision `d_fpga_glm` in [ontology/objects.toml](../../ontology/objects.toml)).
+State of 2 January 2027: **the plan is decided ([PLAN.md](PLAN.md)); of the target itself only a measuring
+script is here.** The owner asked for this test on 2 January 2027 (decision `d_fpga_glm` in
+[ontology/objects.toml](../../ontology/objects.toml)). The study behind the plan is in [study/](study/README.md).
 
 The aim: the circuits of this repository, at small sizes, compute a real open model right on real hardware,
 with the weights coming from a real SSD in our flash format and through our own base-die logic.
@@ -18,6 +19,8 @@ cells; the FPGA of the board has 117,120 look-up tables.
 
 | File | What it does | State |
 |---|---|---|
+| [PLAN.md](PLAN.md) | What was decided, the two FPGA images, the stages with their pass rules, what may be said after each milestone, questions for the owner | decided on 2 January 2027; nothing of it has been on Vivado or a board |
+| [study/](study/README.md) | Seven reports behind the plan: board and SSD, the model against our circuits, flash on an SSD, what fits into the FPGA, two proposals, the judge's report | kept as written |
 | [board/measure_board.sh](board/measure_board.sh) | Reads the SSD (it never writes) and the settings of the board: negotiated USB speed, read rates in several patterns, memory, kernel settings, a rate of matrix products on the processor | tried on a file in place of a disk; not yet run on a KV260 |
 
 ## First step on the board (no bitstream needed)
@@ -31,21 +34,22 @@ The output has no serial number. Its lines that start with `RESULT` decide the n
 
 ## Numbers the plan starts from
 
-None is measured on this board. They come from a first study (five engineers, 2 January 2027) and are
-not yet checked by a second engineer.
+None is measured on this board. They come from the study of 2 January 2027 (five readers, two proposals,
+one judge; [study/](study/README.md)).
 
 | What | Value | From |
 |---|---|---|
 | FPGA of the board (XCK26) | 117,120 look-up tables, 234,240 flip-flops, 144 block RAMs of 36 kb, 64 UltraRAMs, 1,248 DSP blocks | Vivado reports of the other agent's runs on a KV260 |
 | Memory | 4 GB, shared with Linux; the logic has none of its own | data sheet values quoted in published papers |
 | GLM-5.3-Flash | 45 layers; 42 of them with 288 experts of 3 × 4,096 × 2,048 weights, 8 chosen per token; about 320 billion weights | [model/step/models/glm-5.3-flash.toml](../../model/step/models/glm-5.3-flash.toml) |
-| Weights read for one token of one request | about 14 GB: 4.8 GB of chosen experts at 4 bits per weight, 9.1 GB that every token needs | calculated from the model file |
+| Weights read for one token of one request | about 14 GB: 4.8 GB of chosen experts at 4 bits per weight, 9.1 GB that every token needs. About 21 GB if the published 4-bit build keeps everything outside the experts in 16 bits, which nobody here has seen | calculated from the model file |
 | SSD to memory over the board's USB 3.0 port | 0.33 to 0.37 GB/s, range 0.24 to 0.40 | estimate from other people's measurements on the same USB controller, read in search results only |
-| Time per token | of the order of a minute | the two rows above |
+| Time per token | about 43 s, or about 65 s with 16 bits outside the experts; range 36 to 95 s | the two rows above; [PLAN.md](PLAN.md), section 4 |
 | The model as an image in our flash format | about 208 GB: experts with our check bits 193 GB, the rest 16 GB | calculated |
 
 What today's circuits can compute of this model: the routed experts, which hold 97 % of the weights, except
-for a limit at ±10 and a factor of 2.5 that the model applies. What they cannot: linear attention (34 of the
+for a limit at 10 (from above on the gate sum, on both sides on the up sum) and a factor of 2.5 that the
+model applies. What they cannot: linear attention (34 of the
 45 layers), the attention of the other 11 layers with keys of 512 numbers, and the four residual streams.
 Neither the step tables nor the exact reference of this repository know these parts yet.
 
