@@ -129,16 +129,17 @@ experts per token; 267 MB/s through four serial decoders at 100 MHz.
 
 | Package | Files under `fpga/kv260_glm/` | State on 2 January 2027 |
 |---|---|---|
-| Image tool | [`image/`](image/README.md) | built, attacked, repaired, on main. Its default is still 1 channel; it follows the contract when that is written |
+| Image tool | [`image/`](image/README.md) | built, attacked, repaired, on main. Its default is still 1 channel: the contract gives the full command lines (16 channels, 9 block bits), and the default follows when the contract is on main |
 | Reference for an expert layer | [`ref/`](ref/README.md) | built, attacked, repaired, on main |
-| Contract | `IF.md`, `if_check.py` | being written |
-| Patches and trial kit for Vivado | `patches/`, `tools/prep.py`, `lists/`, `vivado/trial/` | being built |
-| Shell | `rtl/shell/`, `tb/shell/`, `vivado/shell/`, `board/` | being built |
-| Weights to raw sums | page reader and sequencer around the cut slice | after the contract |
-| Raw sums to result | SwiGLU lane with the limit, tail, sum | after the contract |
-| Base die on an SSD | `nand_ssd`, page sink, read tests at board size | after the contract |
-| Controller program | program for the Ibex | after the contract |
-| Board program | reads the SSD, fills buffers, drives registers | after the contract |
+| Contract | `IF.md`, `if_ports.sv`, `if_check.py` | version 2: written, attacked by a second engineer (nine points), repaired; its checker passes. On the branch `work/kv260` until kit and shell are checked, because the checker reads their files. Its stop and reset rules are checked with small models only, not with circuits |
+| Patches and trial kit for Vivado | `patches/`, `tools/prep.py`, `lists/`, `tb/patches/`, `vivado/trial/` | patches, lists and their tests are built and lie on `work/kv260`; the trial kit is being built; no second look yet |
+| Shell | `rtl/shell/`, `tb/shell/`, `vivado/shell/`, `board/` | built and simulated, on `work/kv260`; a second engineer is attacking it. Vivado never ran it |
+| Memory port for several users, common registers, image loading | `rtl/shell/kv_mem.sv`, `kv_common.sv`, `tb/shell2/`, `board/kv_image.sh`, `vivado/image/` | being built |
+| Weights to raw sums | `rtl/xu_regs.sv`, `xu_seq.sv`, `xu_pages.sv`, `top_n.sv`, `tb/n1/` | being built |
+| Raw sums to result | `rtl/xu_tail.sv`, the limit as a patch of the SwiGLU lane, `tb/n2/` | being built |
+| Base die on an SSD | `rtl/nand_ssd.sv`, `page_sink.sv`, `f_regs.sv`, `top_f.sv`, `tb/f/` | next |
+| Controller processor and its program | `rtl/xu_cpu.sv`, `tb/c/`, `sw/kv260/` | next |
+| Board program | `board/kvrun.c`, `mkcase.py`, `mkcrc.py`, `verdict.py` | being built; its test runs it against software models of both images |
 | The model in C | `glm.c` against transformers | needed only for milestone 3 |
 
 ## 7. Questions for the owner
