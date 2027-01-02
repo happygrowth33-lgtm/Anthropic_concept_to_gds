@@ -130,7 +130,7 @@ experts per token; 267 MB/s through four serial decoders at 100 MHz.
 | Package | Files under `fpga/kv260_glm/` | State on 2 January 2027 |
 |---|---|---|
 | Image tool | [`image/`](image/README.md) | built, attacked, repaired, on main. Its default is still 1 channel; it follows the contract when that is written |
-| Reference for an expert layer | `ref/` | built; a second engineer found points to repair; repair under way |
+| Reference for an expert layer | [`ref/`](ref/README.md) | built, attacked, repaired, on main |
 | Contract | `IF.md`, `if_check.py` | being written |
 | Patches and trial kit for Vivado | `patches/`, `tools/prep.py`, `lists/`, `vivado/trial/` | being built |
 | Shell | `rtl/shell/`, `tb/shell/`, `vivado/shell/`, `board/` | being built |
