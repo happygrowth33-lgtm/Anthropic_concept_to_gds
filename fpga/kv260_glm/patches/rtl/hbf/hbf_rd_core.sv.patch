@@ -1,0 +1,68 @@
+--- a/rtl/hbf/hbf_rd_core.sv
++++ b/rtl/hbf/hbf_rd_core.sv
+@@ -38,7 +38,7 @@
+ `default_nettype none
+ // In the layout ports, directories and decoders are macros of one size (PL_LG 7, XD 3; PL_LG 7, NP_Q 0, LAT_Q 0; TAG_W 7,
+ // as the defaults of this module want them) and know no parameters.
+-`ifdef SYNTHESIS
++`ifdef HARD_MACROS
+ `define RD_MACRO(p)
+ `else
+ `define RD_MACRO(p) #p
+@@ -58,6 +58,8 @@
+     parameter bit PIN_R  = 1,                   // (0) a register at the pins of the flat logic (not lk_*, pw_*, fw_*, nc_*, nd_*, nq_*)
+     parameter int RST_D  = 4,                   // (0) cycles from the release of rst_n to that of every unit, the same everywhere
+     parameter int LK_LAT = 4,                   // (1) cycles from lk_valid at the pins to lk_*, pw_hit, pw_part at the pins
++    parameter int DEC_GAP = 0,                  // > 0: the small serial decoders, asked every DEC_GAP cycles (they take 88)
++    parameter bit FPGA   = 0,                   // 1: tables of IDs in block RAM, queues of beats in LUT RAM
+     parameter bit UE_RET = 0                    // (1) look at ue_retire, one cycle after ue_valid at the pins (needs CH_D = PIN_R = 0)
+ ) (
+     input  wire                             clk,
+@@ -155,6 +157,7 @@
+ `ifndef SYNTHESIS
+     initial assert (RST_D == 0 || RST_D >= 3) else $error("RST_D is 0 or at least 3");
+     initial assert (!UE_RET || (CH_D == 0 && !PIN_R)) else $error("ue_retire needs the timing of the first version");
++    initial assert (DEC_GAP == 0 || DEC_GAP > 88) else $error("a serial decoder takes 88 cycles");
+ `endif
+ 
+     // ------------------------------------------------------------ reset
+@@ -291,7 +294,7 @@
+         logic [31:0]                id_ar_q, id_r_q, id_ar_wmask, id_ar_wdata, id_r_wmask, id_r_wdata;
+         logic [LST_LG+BEAT_W-1:0]   ls_waddr, ls_raddr;
+         logic [LS_W-1:0]            ls_wdata, ls_rdata;
+-        hbf_rd_port `RD_MACRO((.PL_LG(PL_LG), .LST_LG(LST_LG), .XD(XD))) u_port (
++        hbf_rd_port `RD_MACRO((.PL_LG(PL_LG), .LST_LG(LST_LG), .XD(XD), .FPGA(FPGA))) u_port (
+             .clk, .rst_n(rs_port), .cfg_max_lvl(t_max_lvl), .refuse, .idle(p_idle[p]),
+             .ar_valid(ar_valid[p]), .ar_ready(ar_ready[p]), .ar_id(ar_id[p]), .ar_addr(ar_addr[p]),
+             .ar_len(ar_len[p]), .ar_user(ar_user[p]),
+@@ -305,10 +308,10 @@
+             .pgo, .bq_valid(bq_valid[p]), .bq_ready(bq_ready[p]), .bq_b(bq_b[p]), .bq_beat(bq_beat[p]), .bq_last(bq_last[p]),
+             .bd_data(bd_data[p]), .bd_st(bd_st[p]), .bd_lvl(bd_info[p][6:4]), .bd_over(bd_info[p][3]),
+             .bd_err(bd_info[p][2:1]), .bd_dead(bd_info[p][0]));
+-        hbf_ram_bw #(.AW(ID_W-5), .DW(32)) u_id_ar (
++        hbf_ram_bw #(.AW(ID_W-5), .DW(32), .FPGA(FPGA)) u_id_ar (
+             .clk, .we(id_ar_we), .waddr(id_ar_waddr), .wmask(id_ar_wmask), .wdata(id_ar_wdata),
+             .re(id_re), .raddr(id_raddr), .rdata(id_ar_q));
+-        hbf_ram_bw #(.AW(ID_W-5), .DW(32)) u_id_r (
++        hbf_ram_bw #(.AW(ID_W-5), .DW(32), .FPGA(FPGA)) u_id_r (
+             .clk, .we(id_r_we), .waddr(id_r_waddr), .wmask(id_r_wmask), .wdata(id_r_wdata),
+             .re(id_re), .raddr(id_raddr), .rdata(id_r_q));
+         ram_1r1w #(.AW(LST_LG+BEAT_W), .DW(LS_W)) u_list (
+@@ -406,7 +409,7 @@
+         assign dq_v      = dq_vi[0];            // both decoders walk in step
+         assign dq_tag    = dq_tagi[0];
+         assign nq_reg[c] = dc_code;
+-        hbf_rd_fill #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .SL_LG(TAG_W-5), .SCR(SCR), .XF_D(CH_D)) u_fill (
++        hbf_rd_fill #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .SL_LG(TAG_W-5), .SCR(SCR), .XF_D(CH_D), .GAP(DEC_GAP)) u_fill (
+             .clk, .rst_n(rs_bot), .ch(1'(c)), .cfg_max_lvl(m_max_lvl), .cfg_cecc_thr(m_cecc_thr),
+             .xf_valid({m_xf_valid[c+2], m_xf_valid[c]}), .xf_b({m_xf_b[c+2], m_xf_b[c]}), .xf_row({m_xf_row[c+2], m_xf_row[c]}),
+             .xf_lvl({m_xf_lvl[c+2], m_xf_lvl[c]}), .xf_take({xf_take[c+2], xf_take[c]}),
+@@ -421,7 +424,7 @@
+             .pe_valid(f_pe_valid[c]), .pe_page(f_pe_page[c]), .pe_lvl(f_pe_lvl[c]), .pe_ncorr(f_pe_ncorr[c]),
+             .pe_uecc(f_pe_uecc[c]), .pe_erased(f_pe_erased[c]));
+         for (genvar w = 0; w < 2; w++) begin : dec
+-            hbf_ecc_dec `RD_MACRO((.TAG_W(TAG_W))) u_dec (
++            hbf_ecc_dec `RD_MACRO((.TAG_W(TAG_W), .SEQ(DEC_GAP > 0))) u_dec (
+                 .clk, .rst_n(rs_dec), .v(dc_v), .tag(dc_tag), .code(dc_code[w]),
+                 .o_v(dq_vi[w]), .o_tag(dq_tagi[w]), .o_data(dq_data[w]), .o_ncorr(dq_ncorr[w]),
+                 .o_uecc(dq_uecc[w]), .o_erased(dq_erased[w]));

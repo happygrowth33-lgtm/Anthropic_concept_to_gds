@@ -1,0 +1,45 @@
+--- a/rtl/hbf/hbf_rd_fill.sv
++++ b/rtl/hbf/hbf_rd_fill.sv
+@@ -18,7 +18,8 @@
+     parameter int BLK_LG = 10,                  // pages of a plane that are erased together
+     parameter int SL_LG  = 2,                   // 2**SL_LG pages between request and page buffer
+     parameter bit SCR    = 1,                   // the data in the array are scrambled
+-    parameter int XF_D   = 0                    // registers between a directory and here, each way (layout)
++    parameter int XF_D   = 0,                   // registers between a directory and here, each way (layout)
++    parameter int GAP    = 0                    // cycles from one request to the next, for decoders that take a word at a time; 0: none
+ ) (
+     input  wire                             clk,
+     input  wire                             rst_n,
+@@ -133,7 +134,7 @@
+     logic [4:0]         beat;
+     logic               pg_end;
+     logic [5:0]         cp_age;                 // so long two beats of a write have been waiting for a gap
+-    logic               hole, last;
++    logic               hole, last, wait_dec;
+     assign last = &beat && !hole;
+     assign go   = nx_v && (!act || last) && !pg_n[SL_LG];
+     always_ff @(posedge clk or negedge rst_n)
+@@ -146,12 +147,22 @@
+             hole   <= 1'b0;
+         end else begin
+             cp_age <= cp_valid && !cp_take ? cp_age + 1'b1 : '0;
+-            hole   <= &cp_age;
++            hole   <= &cp_age || wait_dec;
+             act    <= go || (act && !last);
+             if (act && !hole) beat <= beat + 1'b1;
+             pg_n <= pg_n + (SL_LG+1)'(go) - (SL_LG+1)'(pg_end);
+             if (go) pg_wp <= pg_wp + 1'b1;
+         end
++    if (GAP > 1) begin : slow
++        logic [$clog2(GAP)-1:0] gc;             // wait_dec keeps the next cycle free of a request
++        always_ff @(posedge clk or negedge rst_n)
++            if (!rst_n)        gc <= '0;
++            else if (nd_valid) gc <= ($clog2(GAP))'(GAP - 1);
++            else if (gc != '0) gc <= gc - 1'b1;
++        assign wait_dec = nd_valid || gc > ($clog2(GAP))'(1);
++    end else begin : fast
++        assign wait_dec = 1'b0;
++    end
+     always_ff @(posedge clk)
+         if (go) begin
+             pg[pg_wp] <= nx;

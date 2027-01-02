@@ -1,0 +1,20 @@
+--- a/third_party/ibex/prim/prim_clock_gating.sv
++++ b/third_party/ibex/prim/prim_clock_gating.sv
+@@ -17,6 +17,10 @@
+   output logic clk_o
+ );
+ 
++`ifdef FPGA_CLOCK_GATE
++  // The clock buffer with an enable of a Xilinx FPGA: takes CE while the clock is low, as the latch below.
++  BUFGCE u_bufgce (.I(clk_i), .CE(en_i | test_en_i), .O(clk_o));
++`else
+   logic en_latch /* verilator clock_enable */;
+   always_latch begin
+     if (!clk_i) begin
+@@ -24,5 +28,6 @@
+     end
+   end
+   assign clk_o = en_latch & clk_i;
++`endif
+ 
+ endmodule

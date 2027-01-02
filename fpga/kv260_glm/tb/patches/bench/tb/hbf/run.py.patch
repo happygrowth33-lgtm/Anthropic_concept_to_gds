@@ -1,0 +1,18 @@
+--- a/tb/hbf/run.py
++++ b/tb/hbf/run.py
+@@ -44,13 +44,13 @@
+ READ = ["hbf_pkg", "hbf_rr", "hbf_fifo", "hbf_ram_bw", "hbf_ecc_dec", "hbf_scr", "hbf_rd_port", "hbf_rd_xbar", "hbf_rd_plane",
+         "hbf_rd_dir", "hbf_rd_sense", "hbf_rd_fill", "hbf_rd_core"]        # what the read path consists of
+ WARN = ["-Wall", "-Wno-UNUSEDSIGNAL", "-Wno-UNUSEDPARAM", "-Wno-PINCONNECTEMPTY", "-Wno-BLKSEQ", "-Wno-DECLFILENAME"]
+-ONCE = ["bch_dec", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill"]
++ONCE = ["bch_dec_seq" if "DEC_GAP" in " ".join(sys.argv) else "bch_dec", "hbf_rd_port", "hbf_rd_dir", "hbf_rd_plane", "hbf_rd_fill"]
+ MISUSE = 10                                     # cases in test_nand.py
+ KEYS = ("banks", "slots", "tr_ns", "tr_wl", "tr_blk", "layout", "burst", "window")     # what makes a row of the bandwidth table
+ 
+ 
+ def sources(top):
+-    ecc = [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_root", "bch_dec")]
++    ecc = [ROOT / f"rtl/hbf_ecc/{f}.sv" for f in ("bch_code_pkg", "bch_root", ONCE[0])]
+     if os.environ.get("DEC") == "sw":
+         ecc = [ROOT / "tb/hbf/bch_dec_sw.sv"]
+     rtl = ecc + [ROOT / f"rtl/hbf/{f}.sv" for f in READ] + [ROOT / "rtl/ram_1r1w.sv"]

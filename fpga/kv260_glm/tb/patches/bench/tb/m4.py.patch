@@ -1,0 +1,23 @@
+--- a/tb/m4.py
++++ b/tb/m4.py
+@@ -91,10 +91,10 @@
+ # hidden and expert hidden size of open models; all but M4 with a scale per 32 weights (MXFP4, by the vendor or by AMD).
+ # gpt-oss-120b has 2,880 x 2,880: filled up with zeros to whole groups.
+ OPEN = {"v41f": (5120, 2304), "v4flash": (4096, 2048), "v4pro": (7168, 3072), "k2": (7168, 2048), "k3": (3584, 3072),
+-        "glm5": (6144, 2048), "qwen35": (4096, 1024), "gptoss": (3072, 3072)}
++        "glm5": (6144, 2048), "glm53f": (4096, 2048), "qwen35": (4096, 1024), "gptoss": (3072, 3072)}
+ SHAPES = {"m4": parts(7168, 5120), "small": ((160, 1024), (96, 640)), "small32": ((160, 1024), (96, 768)), **{k: parts(*v) for k, v in OPEN.items()}}
+ MODEL = os.environ.get("MODEL", "m4")
+-PER = 16 if MODEL in ("m4", "small") else 32     # numbers per scale
++PER = 16 if MODEL in ("m4", "small", "glm53f") else 32     # numbers per scale
+ SHAPE = SHAPES[MODEL]
+ # lane pages of the two parts, and from one expert to the next: the flash image holds two experts that are read again and again;
+ # with PACK=<n> it holds n of them, one right behind the other, as a real layout would
+@@ -177,5 +177,7 @@
+             for pg in range(lanes.shape[1] // 64):
+                 at = ((first + pg) * 4 + p) * 64
+                 mem[at:at + 64] = lanes[p, pg * 64:pg * 64 + 64]
++    if os.environ.get("PLANT"):                 # one wrong bit in a weight: <word of 64 bytes>
++        mem[int(os.environ["PLANT"]), 5] ^= 2
+     with open(path, "w") as f:
+         f.write("\n".join(row[::-1].tobytes().hex() for row in mem) + "\n")

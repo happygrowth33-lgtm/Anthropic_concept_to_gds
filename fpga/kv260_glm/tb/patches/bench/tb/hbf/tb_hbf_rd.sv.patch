@@ -1,0 +1,20 @@
+--- a/tb/hbf/tb_hbf_rd.sv
++++ b/tb/hbf/tb_hbf_rd.sv
+@@ -15,6 +15,8 @@
+     parameter bit SCR    = 0,                   // data in the array are scrambled
+     parameter bit LAY    = 1,                   // the registers of the layout in hbf_rd_core (0: timing of the first version)
+     parameter int LK_LAT = LAY ? 4 : 1,         // the hooks answer lk_* and pw_* this many cycles after lk_valid
++    parameter int DEC_GAP = 0,                  // the small serial decoders
++    parameter bit FPGA = 0,
+     parameter bit UE_RET = !LAY                 // ue_retire counts (hbf_blk answers 0 since 07:15)
+ ) (
+     input  wire                 clk,
+@@ -99,7 +101,7 @@
+     logic [4:0]                 bq_sel;
+     assign ev_sense = u_core.u_sense.ev_sense;      // not a port of the core any more
+     assign ev_block = u_core.u_sense.ev_block;
+-    hbf_rd_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LST_LG(LST_LG), .SCR(SCR), .LK_LAT(LK_LAT), .UE_RET(UE_RET),
++    hbf_rd_core #(.PL_LG(PL_LG), .BLK_LG(BLK_LG), .LST_LG(LST_LG), .SCR(SCR), .LK_LAT(LK_LAT), .UE_RET(UE_RET), .DEC_GAP(DEC_GAP), .FPGA(FPGA),
+                   .XD(LAY ? 3 : 0), .XQ_LO(LAY ? 1 : 0), .CH_D(LAY ? 1 : 0), .W_UP(LAY), .PIN_R(LAY), .RST_D(LAY ? 4 : 0)) u_core (
+         .clk, .rst_n(rst_i), .cfg_retry_host, .cfg_max_lvl, .cfg_cecc_thr, .cfg_batch_wait, .cfg_thr_gap, .thr_severe, .idle,
+         .ar_valid, .ar_ready, .ar_id, .ar_addr, .ar_len, .ar_user,

@@ -1,0 +1,50 @@
+--- a/rtl/hbf/hbf_ram_bw.sv
++++ b/rtl/hbf/hbf_ram_bw.sv
+@@ -2,7 +2,7 @@
+ // Replace with an SRAM macro per process, like ram_1r1w. Many macros return garbage for a
+ // word that is read while it is being written, so this one does it, too.
+ `default_nettype none
+-module hbf_ram_bw #(parameter int AW = 9, parameter int DW = 32) (
++module hbf_ram_bw #(parameter int AW = 9, parameter int DW = 32, parameter bit FPGA = 0) (
+     input  wire            clk,
+     input  wire            we,
+     input  wire  [AW-1:0]  waddr,
+@@ -12,10 +12,34 @@
+     input  wire  [AW-1:0]  raddr,
+     output logic [DW-1:0]  rdata
+ );
+-    logic [DW-1:0] mem [1 << AW];
+-    always_ff @(posedge clk) begin
+-        if (we) mem[waddr] <= (mem[waddr] & ~wmask) | (wdata & wmask);
+-        if (re) rdata <= we && waddr == raddr ? ~mem[raddr] : mem[raddr];
++    if (FPGA) begin : two
++        // Block RAM has no write enable per bit: the old word is read from a copy and written back whole a cycle later. A word that is
++        // read or changed again in that cycle comes from the register. Read while it is being written: the word before the write.
++        logic          w_v, w_hit, r_hit;
++        logic [AW-1:0] w_a;
++        logic [DW-1:0] w_m, w_d, w_old, w_reg, w_new, r_ram, r_reg;
++        assign w_new = ((w_hit ? w_reg : w_old) & ~w_m) | (w_d & w_m);
++        assign rdata = r_hit ? r_reg : r_ram;
++        always_ff @(posedge clk) begin
++            w_v <= we;
++            if (we) begin
++                {w_a, w_m, w_d} <= {waddr, wmask, wdata};
++                w_hit <= w_v && w_a == waddr;
++                w_reg <= w_new;
++            end
++            if (re) begin
++                r_hit <= w_v && w_a == raddr;
++                r_reg <= w_new;
++            end
++        end
++        ram_1r1w #(.AW(AW), .DW(DW)) u_old (.clk, .we(w_v), .waddr(w_a), .wdata(w_new), .re(we), .raddr(waddr), .rdata(w_old));
++        ram_1r1w #(.AW(AW), .DW(DW)) u_out (.clk, .we(w_v), .waddr(w_a), .wdata(w_new), .re(re), .raddr(raddr), .rdata(r_ram));
++    end else begin : one
++        logic [DW-1:0] mem [1 << AW];
++        always_ff @(posedge clk) begin
++            if (we) mem[waddr] <= (mem[waddr] & ~wmask) | (wdata & wmask);
++            if (re) rdata <= we && waddr == raddr ? ~mem[raddr] : mem[raddr];
++        end
+     end
+ endmodule
+ `default_nettype wire

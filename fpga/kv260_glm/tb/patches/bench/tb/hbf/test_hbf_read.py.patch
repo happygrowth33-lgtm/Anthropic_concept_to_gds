@@ -1,0 +1,26 @@
+--- a/tb/hbf/test_hbf_read.py
++++ b/tb/hbf/test_hbf_read.py
+@@ -86,12 +86,12 @@
+         await RisingEdge(self.d.clk)
+         await RisingEdge(self.d.clk)
+ 
+-    async def end(self, limit_us=100):
++    async def end(self, limit_us=int(os.environ.get("LIMIT_US", 100))):
+         if not int(self.d.done.value):
+             await with_timeout(RisingEdge(self.d.done), limit_us, "us")
+         await self.flushed()
+ 
+-    async def play(self, cmds, limit_us=100):
++    async def play(self, cmds, limit_us=int(os.environ.get("LIMIT_US", 100))):
+         await self.begin(cmds)
+         await self.end(limit_us)
+ 
+@@ -377,7 +377,7 @@
+     fast = [(p, 0, 64 + i, adr(page_of(4 + p + 4 * (i % 4), i // 4)), 63, 0) for p in (1, 2, 3) for i in range(24)] if NP > 16 else \
+            [(p, 0, 64 + i, adr(page_of(4 + p, i)), 63, 0) for p in (1, 2, 3) for i in range(12)]
+     await b.begin(slow + fast)
+-    await b.cycles(12_000)
++    await b.cycles(int(os.environ.get("HELD", 12_000)))
+     assert int(b.d.n_rl.value) == len(fast), int(b.d.n_rl.value)
+     assert int(b.d.rd_pend.value) == 1 << 1 and int(b.d.rd_lat.value) == 0      # what the writer sees of the reads
+     await b.set(cfg_rhold=0, wr_busy=0)

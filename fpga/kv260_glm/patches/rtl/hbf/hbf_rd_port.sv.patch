@@ -1,0 +1,64 @@
+--- a/rtl/hbf/hbf_rd_port.sv
++++ b/rtl/hbf/hbf_rd_port.sv
+@@ -26,7 +26,8 @@
+ #(
+     parameter int PL_LG  = 7,                   // planes of the channel, 4..8
+     parameter int LST_LG = PL_LG - 1,           // lists of 64 commands
+-    parameter int XD     = 3                    // cycles that the page buffers add to the three of a beat
++    parameter int XD     = 3,                   // cycles that the page buffers add to the three of a beat
++    parameter bit FPGA   = 0                    // 1: of in LUT RAM, its head is read in the same cycle
+ ) (
+     input  wire                     clk,
+     input  wire                     rst_n,
+@@ -575,8 +576,7 @@
+         logic [2:0]         info;
+         logic [511:0]       data;
+     } of_t;
+-    of_t        of [OF_N];
+-    of_t        of_in;
++    of_t        of_in, of_0;                    // what goes in, what stands at the head
+     logic [OF_W-1:0] of_n, of_at;
+     assign of_in   = '{id: w2.id, last: w2.last, bad: st_bad, code: st_code, info: st_info, data: st_bad ? '0 : bd_data};
+     assign r_pop   = r_valid && r_ready;
+@@ -584,16 +584,32 @@
+     always_ff @(posedge clk or negedge rst_n)
+         if (!rst_n) of_n <= '0;
+         else        of_n <= of_at + OF_W'(w2_v);
+-    always_ff @(posedge clk)
+-        for (int i = 0; i < OF_N; i++)
+-            if (w2_v && of_at == OF_W'(i)) of[i] <= of_in;
+-            else if (r_pop && i < OF_N-1)  of[i] <= of[(i+1) % OF_N];
++    if (FPGA) begin : of_ram
++        localparam int LG = $clog2(OF_N);
++        (* ram_style = "distributed" *) of_t of [1 << LG];
++        logic [LG-1:0] wp, rp;
++        always_ff @(posedge clk or negedge rst_n)
++            if (!rst_n) {wp, rp} <= '0;
++            else begin
++                wp <= wp + LG'(w2_v);
++                rp <= rp + LG'(r_pop);
++            end
++        always_ff @(posedge clk) if (w2_v) of[wp] <= of_in;
++        assign of_0 = of[rp];
++    end else begin : of_ff
++        of_t of [OF_N];
++        always_ff @(posedge clk)
++            for (int i = 0; i < OF_N; i++)
++                if (w2_v && of_at == OF_W'(i)) of[i] <= of_in;
++                else if (r_pop && i < OF_N-1)  of[i] <= of[(i+1) % OF_N];
++        assign of_0 = of[0];
++    end
+     assign r_valid = of_n != '0;
+-    assign r_id    = of[0].id;
+-    assign r_data  = of[0].data;
+-    assign r_last  = of[0].last;
+-    assign r_resp  = of[0].bad ? RESP_SLVERR : RESP_OKAY;
+-    assign r_user  = {of[0].info, of[0].code, 2'b00};
++    assign r_id    = of_0.id;
++    assign r_data  = of_0.data;
++    assign r_last  = of_0.last;
++    assign r_resp  = of_0.bad ? RESP_SLVERR : RESP_OKAY;
++    assign r_user  = {of_0.info, of_0.code, 2'b00};
+ 
+     // ------------------------------------------------------------ idle
+     logic [ID_W:0] wait_n;                      // commands between s1 and their last beat

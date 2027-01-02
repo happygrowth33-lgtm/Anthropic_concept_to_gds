@@ -1,0 +1,49 @@
+--- a/rtl/m4_slice.sv
++++ b/rtl/m4_slice.sv
+@@ -16,7 +16,9 @@
+     parameter int HA_W    = 20,
+     parameter int FIFO_LG = 9,
+     parameter int HM_W    = HA_W,               // HBM address; more than the ring when experts stay there
+-    parameter int TAG_W   = PART_LG + 2         // name of a lot of tokens
++    parameter int TAG_W   = PART_LG + 2,        // name of a lot of tokens
++    parameter int TILES   = 2,                  // 1: tile A only, nothing passes through HBM (cfg_stage = 0, no rj_*)
++    localparam int RW     = ROWS > 1 ? $clog2(ROWS) : 1
+ ) (
+     input  wire                 clk,
+     input  wire                 rst_n,
+@@ -54,7 +56,7 @@
+ 
+     // activations, one word per bank and cycle: bank b holds the words whose address is b modulo 4
+     input  wire  [3:0]          x_we,
+-    input  wire  [3:0][$clog2(ROWS)-1:0] x_row,
++    input  wire  [3:0][RW-1:0] x_row,
+     input  wire  [3:0][XA_W-3:0] x_addr,        // word address / 4
+     input  wire  [3:0][71:0]    x_data,
+ 
+@@ -166,7 +168,7 @@
+             assign hit_a = x_re[0][r] && x_ra[0][r][1:0] == 2'(b);
+             assign hit_b = x_re[1][r] && x_ra[1][r][1:0] == 2'(b);
+             ram_1r1w #(.AW(XA_W-2), .DW(72)) u_ram (
+-                .clk, .we(x_we[b] && x_row[b] == ($clog2(ROWS))'(r)), .waddr(x_addr[b]), .wdata(x_data[b]),
++                .clk, .we(x_we[b] && x_row[b] == RW'(r)), .waddr(x_addr[b]), .wdata(x_data[b]),
+                 .re(hit_a || hit_b), .raddr(hit_b ? x_ra[1][r][XA_W-1:2] : x_ra[0][r][XA_W-1:2]), .rdata(q[b]));
+ `ifndef SYNTHESIS
+             /* verilator lint_off SYNCASYNCNET */
+@@ -177,7 +179,16 @@
+         assign x_rd[0][r] = q[sel[0]];
+         assign x_rd[1][r] = q[sel[1]];
+     end
+-    for (genvar t = 0; t < 2; t++) begin : tile
++    if (TILES == 1) begin : no_b
++        assign {sg_r[1], w_r[1], x_req[1], x_re[1], x_ra[1]} = '0;
++        assign {y_valid[1], y_tag[1], y_grp[1], y_row[1], y_data[1]} = '0;
++`ifndef SYNTHESIS
++        /* verilator lint_off SYNCASYNCNET */
++        a_no_b: assert property (@(posedge clk) disable iff (!rst_n) !sg_v[1] && !hw_valid) else $error("a part for tile B, which is not there");
++        /* verilator lint_on SYNCASYNCNET */
++`endif
++    end
++    for (genvar t = 0; t < TILES; t++) begin : tile
+         mac_tile_fp4_core #(.ROWS(ROWS), .XA_W(XA_W), .TAG_W(TAG_W+1)) u_mac (
+             .clk, .rst_n, .cfg_s32, .seg_valid(sg_v[t]), .seg_ready(sg_r[t]), .seg_tag(sg_tag[t]), .seg_first(sg_grp[t]), .seg_groups(6'd1),
+             .seg_units(sg_units[t]), .seg_x(sg_x[t]), .seg_tok(sg_tok[t]),

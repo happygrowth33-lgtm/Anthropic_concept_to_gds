@@ -1,0 +1,30 @@
+--- a/rtl/hbf/hbf_ecc_dec.sv
++++ b/rtl/hbf/hbf_ecc_dec.sv
+@@ -4,7 +4,8 @@
+ module hbf_ecc_dec
+     import hbf_pkg::*;
+ #(
+-    parameter int TAG_W = 7
++    parameter int TAG_W = 7,
++    parameter bit SEQ   = 0                     // 1: the small decoder, a word at a time, the result 88 cycles later
+ ) (
+     input  wire                 clk,
+     input  wire                 rst_n,
+@@ -18,8 +19,14 @@
+     output logic                o_uecc,
+     output logic                o_erased
+ );
+-    bch_dec #(.TAG_W(TAG_W)) u_dec (
+-        .clk, .rst_n, .i_valid(v), .i_tag(tag), .i_code(code),
+-        .o_valid(o_v), .o_tag, .o_data, .o_ncorr, .o_uecc, .o_erased);
++    if (SEQ) begin : one
++        bch_dec_seq #(.TAG_W(TAG_W)) u_dec (
++            .clk, .rst_n, .i_valid(v), .i_tag(tag), .i_code(code),
++            .o_valid(o_v), .o_tag, .o_data, .o_ncorr, .o_uecc, .o_erased);
++    end else begin : many
++        bch_dec #(.TAG_W(TAG_W)) u_dec (
++            .clk, .rst_n, .i_valid(v), .i_tag(tag), .i_code(code),
++            .o_valid(o_v), .o_tag, .o_data, .o_ncorr, .o_uecc, .o_erased);
++    end
+ endmodule
+ `default_nettype wire
