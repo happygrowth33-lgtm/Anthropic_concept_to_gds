@@ -379,7 +379,8 @@ async def test_sideband_order(dut):
 @cocotb.test()
 async def test_sideband_errors(dut):
     """One packet in twelve has a wrong bit, in both directions, of the registers and of the adapters, and from the first one on. An access without an answer is
-    made once more. Everything comes up, nobody reads a wrong value, and nothing is written or reset that nobody has asked for."""
+    made once more. Everything comes up, nobody reads a wrong value, and nothing is written or reset that nobody has asked for. Every
+    channel is told of damaged packets, the one that was reset again after it."""
     die = Die(dut)
     await die.start()
     dut.cfg_sb_err.value = (1 << 32) // 12
@@ -414,15 +415,25 @@ async def test_sideband_errors(dut):
     await die.host_up(c)
     await die.link_up(c, 200_000)
     await die.until(lambda: die.get("s_run", c), 100_000, "the channel runs again")
+    late = die.late - late
+    # When a packet TO a channel is damaged is chance, and the reset has cleared the events of channel c; that one is counted is no
+    # chance. One packet in twelve: 300 reads without any have a probability of 5e-12. Event 9 counts damaged register accesses only:
+    # a message between the two adapters with damaged data is dropped and counted by the adapter itself (link state word 5).
+    for i in die.all:
+        for _ in range(300):
+            if die.event(i, 9):
+                break
+            assert await die.rd(i, REG_KEEP, mmio=1) == (SC_OK, have[i, REG_KEEP, 1])
+        assert die.event(i, 9), f"channel {i} was told of no damaged packet"
     bad = [die.event(i, 9) for i in die.all]
     dut.cfg_sb_err.value = 0
     await Timer(20, "us")
     for (i, a, mmio), v in have.items():
         assert await die.rd(i, a, mmio) == (SC_OK, 0 if (i, a) == (c, REG_PLAY) else v), f"register {a:#x} of channel {i}"
     for i in die.all:
-        assert starts[i] <= die.get("s_starts", i) <= starts[i] + (die.late - late) * (i == c), f"resets of channel {i}"
+        assert starts[i] <= die.get("s_starts", i) <= starts[i] + late * (i == c), f"resets of channel {i}"
     assert await die.aon(VOLT_OK) == 1 and die.one("ready")
-    assert sum(bad) > 0 and die.late > 0, "nothing was damaged"
+    assert die.late > 0, "no access was left without an answer"
     dut._log.info(f"{die.late} accesses made once more, {bad} damaged packets seen by the channels")
     die.quiet_check()
 

@@ -177,8 +177,8 @@ class Bench:
             m.pass_over(k, b, bo, p)
         elif s == "ACT" and k == "K_SWAP":
             m.swap(b, bo, p, was["s_second"])
-        elif s == "ACT" and k == "K_CLEAR":
-            m.clear(b, p)
+        elif s in ("ACT", "ACT2") and k == "K_CLEAR":
+            m.clear(b, p, s == "ACT2")
         elif s == "ACT" and k == "K_FREE":
             m.let_go(b, p)
         elif s == "ACT" and k == "K_MARK":
@@ -367,8 +367,6 @@ class Bench:
             free = self.torn.get((p, n), ())
             if "state" in free and got.state == BAD:
                 x.state = BAD
-            if "lost" in free and got.lost == 0:
-                x.lost = 0
             if self.before(x.reads, got.reads, 6) or ("reads" in free and got.reads == 0):
                 x.reads = got.reads
         late = 6 if self.k - self.ev_at[p] < 12 else 0      # reads that are still on their way to the counter
@@ -459,8 +457,6 @@ class Bench:
                 self.torn = {(p, n): {"state"} for n in range(NX) if (op == ERFAIL and n == mine) or any(m.weak(m.f[p][n], x) for x in limits)}
             elif op == DONE and g == 0:
                 self.torn = {(p, m.op[p][1] if m.opening(b, p) else e.phys): {"reads"}}
-        elif was["kind"] == "K_CLEAR":
-            self.torn = {(was["s_p"], n): {"lost"} for n in range(NX)}
         elif was["kind"] == "K_SCRUB" and m.fly[was["s_p"]] is not None:
             self.torn = {(was["s_p"], m.fly[was["s_p"]]): {"reads"}}
         m.did("reset in state " + st)

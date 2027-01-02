@@ -475,15 +475,20 @@ class Model:
             need(idle or (busy and kind == "K_FREE"), f"{kind} stops without a reason", e)
             self.did(f"{kind}: " + ("nothing to do" if idle else "waits for a program"))
 
-    def clear(self, b, p):
+    def clear(self, b, p, second):
+        """One physical block per step: with KEEP the old one comes in a step of its own, and a reset may come between the two."""
         j, e = self.job_s, self.e[b, p]
-        need(j and j["op"] == CLEAR, "clear without a job")
-        j["todo"].remove((b, p))
+        need(j and j["op"] == CLEAR and (b, p) in j["todo"], "clear without a job")
         need(not e.retired, "clear of a retired block")
-        for n in [e.phys] + [e.old] * e.keep:
-            if n < self.NX:
-                self.f[p][n].lost = 0
+        need(e.keep or not second, "clear of an old block that is not there")
+        n = e.old if second else e.phys
+        if n < self.NX:
+            self.f[p][n].lost = 0
+        if not second:                          # the first step forgets the last lost page for both
+            for n in [e.phys] + [e.old] * e.keep:
                 self.forget(p, n)
+        if second or not e.keep:
+            j["todo"].remove((b, p))
 
     def mark(self, b, p):
         j, e = self.job_e, self.e[b, p]

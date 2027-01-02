@@ -441,6 +441,11 @@ async def jobs(dut):
             await t.rest()                                  # a look into the tables, before the count is gone again
             expect(await t.job_done(CLEAR, zones=(1 << ZONES) - 1), 0, "clear")
             need(not any(m.f[p][n].lost for b, p in m.e for n in (m.e[b, p].phys, m.e[b, p].old)), "lost pages not forgotten")
+    await lost(t, 5, 4, 4, 5)                               # two lost pages in the old block: a clear that only takes one off is seen
+    expect(m.f[4][e.old].lost, 2, "two lost pages in the old block")
+    await t.rest()
+    expect(await t.job_done(CLEAR, zones=(1 << ZONES) - 1), 0, "clear")
+    await t.rest()
     # one zone is erased, its neighbours stay
     await t.fill(6, 0)
     await t.fill(6, 1)

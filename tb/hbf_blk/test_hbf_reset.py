@@ -105,7 +105,8 @@ async def resets_one_after_the_other(dut):
 
 
 async def both_blocks_cleared(t):
-    """The step that random traffic hardly ever brings about: lost pages are forgotten in both blocks of a rewrite with KEEP."""
+    """The step that random traffic hardly ever brings about: lost pages are forgotten in both blocks of a rewrite with KEEP. A reset
+    that comes now leaves the count of the old block as it was."""
     m = t.m
     t.settings(wls=1, keep=1, lost_limit=3, rd_limit=1 << 19)
     await t.cycle(4)
@@ -113,7 +114,9 @@ async def both_blocks_cleared(t):
     await t.fill(b, p)
     need(await t.write(b, p, 0) == 0 and m.e[b, p].keep, "a rewrite with KEEP is under way")
     base.lose(t, b, p, 0)
+    base.lose(t, b, p, 1)                                   # page 1 is still read from the old block
     await t.rest()
+    need(m.f[p][m.e[b, p].phys].lost and m.f[p][m.e[b, p].old].lost, "lost pages in both blocks")
     t.job = (CLEAR, 0, 0, (1 << ZONES) - 1)
     await t.until(lambda: at(t, "ACT2"), "ACT2")
 

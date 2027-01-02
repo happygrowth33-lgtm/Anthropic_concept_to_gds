@@ -856,7 +856,7 @@
    "quote": "Did you test full chip level including two die test ?",
    "effect": "The answer was no: single blocks, one complete flash channel and the base die with stand-ins for the channels had been tested, but never the complete base die, and never the real circuits of both dies through the link. Both tests were started the same day, each with a second engineer who attacks the result",
    "before": "Each die was tested against a model of the other one",
-   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md. On 2 January 2027 the stored tests of the base die, of the adapter and of the link were repeated on today's sources as far as time allowed: 109 of 132 commands pass; among the 23 that fail are the five runs of one flash channel with the real NPU slice, stopped at time 0 by an assertion added on 25 December, and seven runs of the adapter's function tests with other random start values; the causes are being looked for (HANDOVER.md)",
+   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md. On 2 January 2027 the stored tests of the base die, of the adapter and of the link were repeated on today's sources as far as time allowed: 109 of 132 commands passed at first; among the 23 that failed are the five runs of one flash channel with the real NPU slice, stopped at time 0 by an assertion added on 25 December, and seven runs of the adapter's function tests with other random start values. No failure has been traced to a fault of a circuit so far: three commands pass again since two benches were repaired, the causes found for the channel runs and the adapter runs lie in the benches too, and the cause of six read-path commands is still being looked for (HANDOVER.md)",
    "type": "decision"
   },
   {
@@ -9868,7 +9868,7 @@
    "name": "read_count",
    "text": "Counts the reads of every block, warns the host, lets it read the count",
    "at": "4.1, 4.4, 11.5",
-   "state": "failed",
+   "state": "tested",
    "why": "",
    "statements": [
     "read_count_702",
@@ -9879,8 +9879,7 @@
     "read_count_5007"
    ],
    "count": {
-    "failed": 1,
-    "tested": 5
+    "tested": 6
    }
   },
   {
@@ -10253,8 +10252,8 @@
     "sideband_2619"
    ],
    "count": {
-    "tested": 2,
-    "failed": 2,
+    "tested": 3,
+    "failed": 1,
     "no test": 1
    }
   },
@@ -10290,7 +10289,7 @@
    "name": "resets",
    "text": "Two reset pins with a glitch filter; a reset loses no page that was answered",
    "at": "7.3",
-   "state": "failed",
+   "state": "tested",
    "why": "",
    "statements": [
     "resets_771",
@@ -10302,8 +10301,7 @@
     "resets_3769"
    ],
    "count": {
-    "tested": 6,
-    "failed": 1
+    "tested": 7
    }
   },
   {
@@ -10642,7 +10640,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -10650,7 +10648,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -10658,7 +10656,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -10666,7 +10664,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -12457,24 +12455,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -13230,24 +13228,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -13263,24 +13261,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -14242,7 +14240,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -14250,7 +14248,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -14258,7 +14256,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -14266,7 +14264,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -16885,7 +16883,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -16893,7 +16891,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -16901,7 +16899,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -16909,7 +16907,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -17370,32 +17368,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0",
-     "digest": "08529319",
-     "date": "2027-01-02 01:05 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:53 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:59 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=8",
-     "digest": "08529319",
-     "date": "2027-01-02 01:10 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:11 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:03 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -17411,32 +17409,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0",
-     "digest": "08529319",
-     "date": "2027-01-02 01:05 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:53 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:59 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=8",
-     "digest": "08529319",
-     "date": "2027-01-02 01:10 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:11 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:03 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -17556,24 +17554,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -17589,32 +17587,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=random|resets|any_tables|full_rate|any_moment|settings python tb/hbf_blk/run.py blk PL_LG=5 LB_W=4 BLK_LG=4 SPARES=3",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:04 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:48 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-25 CASE=random|resets python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:52 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:52 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-25 CASE=resets|random python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:54 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:02 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -17727,24 +17725,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -18566,7 +18564,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -18574,7 +18572,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -18582,7 +18580,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -18590,7 +18588,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -19973,7 +19971,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -19981,7 +19979,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -19989,7 +19987,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -19997,7 +19995,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -20726,7 +20724,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -20734,7 +20732,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -20742,7 +20740,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -20750,7 +20748,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28271,7 +28269,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28279,7 +28277,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28287,7 +28285,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28295,7 +28293,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28450,7 +28448,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28458,7 +28456,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28466,7 +28464,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28474,7 +28472,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28897,7 +28895,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28905,7 +28903,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28913,7 +28911,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28921,7 +28919,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28938,7 +28936,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28946,7 +28944,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28954,7 +28952,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -28962,7 +28960,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -32249,24 +32247,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -33263,32 +33261,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=every_cycle|reads_first|held_back|never_shut_out python tb/hbf_blk/run.py cmd PL_LG=7 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:12 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:16 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0",
-     "digest": "08529319",
-     "date": "2027-01-02 01:05 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:53 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:59 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=8",
-     "digest": "08529319",
-     "date": "2027-01-02 01:10 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:11 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -33304,32 +33302,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=every_cycle|reads_first|held_back|never_shut_out python tb/hbf_blk/run.py cmd PL_LG=7 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:12 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:16 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0",
-     "digest": "08529319",
-     "date": "2027-01-02 01:05 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:53 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:59 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=8",
-     "digest": "08529319",
-     "date": "2027-01-02 01:10 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:11 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -33499,7 +33497,7 @@
    "text": "Counts outlive resets of the base die, and an orderly stop saves them.",
    "line": 702,
    "section": "4.4",
-   "state": "failed",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -33518,38 +33516,38 @@
    "id": "test/tb/hbf_blk/test_hbf_blk.py::resets",
    "type": "test",
    "name": "tb/hbf_blk/test_hbf_blk.py::resets",
-   "state": "failed",
-   "note": "SEED=1-25 CASE=random|resets python tb/hbf_blk/run.py blk PL_LG=4",
+   "state": "ok",
+   "note": "SEED=1-10 CASE=resets python tb/hbf_blk/run.py blk PL_LG=4",
    "rows": [
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-10 CASE=resets python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:44 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:28 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=first|every_state|any_moment|resets python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:45 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:27 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=random|resets|any_tables|full_rate|any_moment|settings python tb/hbf_blk/run.py blk PL_LG=5 LB_W=4 BLK_LG=4 SPARES=3",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:04 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:48 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -33565,32 +33563,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0",
-     "digest": "08529319",
-     "date": "2027-01-02 01:05 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:53 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 07:59 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=8",
-     "digest": "08529319",
-     "date": "2027-01-02 01:10 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:11 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=4",
-     "digest": "08529319",
-     "date": "2027-01-02 01:07 UTC",
+     "digest": "b35af4a7",
+     "date": "2027-01-02 08:03 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -33655,24 +33653,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -33706,7 +33704,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33714,7 +33712,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33722,7 +33720,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33730,7 +33728,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33779,7 +33777,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33787,7 +33785,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33795,7 +33793,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -33803,7 +33801,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -35511,24 +35509,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -36201,16 +36199,16 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py size PL_LG=4 LB_W=6 BLK_LG=5 SPARES=4",
-     "digest": "004a1f54",
-     "date": "2027-01-02 01:13 UTC",
+     "digest": "792a9ecf",
+     "date": "2027-01-02 08:20 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py size PL_LG=7",
-     "digest": "004a1f54",
-     "date": "2027-01-02 01:17 UTC",
+     "digest": "792a9ecf",
+     "date": "2027-01-02 08:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -36562,7 +36560,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -36570,7 +36568,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -36578,7 +36576,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -36586,7 +36584,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -37860,24 +37858,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -39093,32 +39091,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=first|every_state|any_moment|resets python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:45 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:27 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -39558,7 +39556,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39566,7 +39564,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39574,7 +39572,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39582,7 +39580,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39681,7 +39679,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39689,7 +39687,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39697,7 +39695,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39705,7 +39703,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39756,7 +39754,7 @@
    "text": "Unknown addresses, opcodes and poisoned data get \"unsupported request\"; packets with a wrong parity are dropped and reported.",
    "line": 2619,
    "section": "5.7",
-   "state": "failed",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "Run with 2 or 3 channels; link core, flash channel and PHY are stand-ins in this bench, adapter and die level are real.",
@@ -39773,13 +39771,13 @@
    "id": "test/tb/hbf_die/test_die.py::test_sideband_errors",
    "type": "test",
    "name": "tb/hbf_die/test_die.py::test_sideband_errors",
-   "state": "failed",
-   "note": "python tb/hbf_die/run.py func NCH=2",
+   "state": "ok",
+   "note": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
    "rows": [
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39787,7 +39785,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -39795,15 +39793,15 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
-     "verdict": "failed",
+     "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -40074,7 +40072,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -40082,7 +40080,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -40090,7 +40088,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -40098,7 +40096,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -40322,32 +40320,32 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=first|every_state|any_moment|resets python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:45 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:27 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 CASE=random|resets|any_tables|full_rate|any_moment|settings python tb/hbf_blk/run.py blk PL_LG=5 LB_W=4 BLK_LG=4 SPARES=3",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:04 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:48 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 CASE=settings_at_any python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:53 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:55 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -40423,8 +40421,8 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py wear PL_LG=4",
-     "digest": "db85f3fa",
-     "date": "2027-01-02 01:21 UTC",
+     "digest": "b9353233",
+     "date": "2027-01-02 08:43 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -41316,7 +41314,7 @@
    "text": "After a reset at any moment every answered write can be read; what was under way is old or new, never something else.",
    "line": 3509,
    "section": "7.1",
-   "state": "failed",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -41467,7 +41465,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41475,7 +41473,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41483,7 +41481,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41491,7 +41489,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41574,7 +41572,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41582,7 +41580,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41590,7 +41588,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -41598,7 +41596,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -42264,16 +42262,16 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py size PL_LG=4 LB_W=6 BLK_LG=5 SPARES=4",
-     "digest": "004a1f54",
-     "date": "2027-01-02 01:13 UTC",
+     "digest": "792a9ecf",
+     "date": "2027-01-02 08:20 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py size PL_LG=7",
-     "digest": "004a1f54",
-     "date": "2027-01-02 01:17 UTC",
+     "digest": "792a9ecf",
+     "date": "2027-01-02 08:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -42717,24 +42715,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -43062,24 +43060,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -43178,16 +43176,16 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py size PL_LG=4 LB_W=6 BLK_LG=5 SPARES=4",
-     "digest": "004a1f54",
-     "date": "2027-01-02 01:13 UTC",
+     "digest": "792a9ecf",
+     "date": "2027-01-02 08:20 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py size PL_LG=7",
-     "digest": "004a1f54",
-     "date": "2027-01-02 01:17 UTC",
+     "digest": "792a9ecf",
+     "date": "2027-01-02 08:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -43489,24 +43487,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -43522,24 +43520,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -43571,24 +43569,24 @@
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-2 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:49 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 06:39 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "SEED=1-3 python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 00:56 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:14 UTC",
      "verdict": "passed",
      "today": true
     },
     {
      "file": "results/hbf_blk_tests.json",
      "command": "python tb/hbf_blk/run.py blk PL_LG=4",
-     "digest": "6aac6ece",
-     "date": "2027-01-02 01:01 UTC",
+     "digest": "5a77c09b",
+     "date": "2027-01-02 07:35 UTC",
      "verdict": "passed",
      "today": true
     }
@@ -44204,7 +44202,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=250 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -44212,7 +44210,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "LCLK=500 python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -44220,7 +44218,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=2",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
@@ -44228,7 +44226,7 @@
     {
      "file": "results/hbf_die_tests.json",
      "command": "python tb/hbf_die/run.py func NCH=3",
-     "digest": "57c64e4c with tests 25937d39",
+     "digest": "57c64e4c with tests ccdc944f",
      "date": "",
      "verdict": "passed",
      "today": true
