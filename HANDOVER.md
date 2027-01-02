@@ -16,6 +16,7 @@ Most of the steps below only need a bigger machine.
 - NPU and flash stack meet **only through UCIe**: 16 modules per stack, AXI carried over UCIe.
 - Open tools and open process kits only. Layouts are made in 7 nm (ASAP7).
 - Every number leads back to a test, a layout or a source ([ontology/index.html](ontology/index.html)). Numbers that nobody has measured say so.
+- **A test on real hardware, asked for by the owner on 2 January 2027:** these circuits at small sizes on a Kria KV260 board with an X31 SSD (read as the SK hynix Beetle X31 portable SSD on the board's USB port; not confirmed), computing the open model GLM-5.3-Flash. Nothing of it is built. What stands, the numbers it starts from and the first step on the board: [fpga/kv260_glm/README.md](fpga/kv260_glm/README.md); decision `d_fpga_glm`.
 
 ## 2. State
 

@@ -146,6 +146,7 @@ except for test port and self test, which are not started, and the UCIe PHY, whi
 | `results/` | Values from tests and from place and route, figures |
 | `docs/` | Design of NPU and package (`npu_hbf_design.md`), plan for speed grade 3 and the UCIe link (`hbf_sg3_plan.md`), heat (`heat.md`), width of every bus (`bus_widths.md`), base die, coverage of the specification, state of every block; `parts/` templates of the first three; `design/` tasks given to the designers, `notes/` what they report |
 | `tools/` | Fill the first three documents with the values in `results/` |
+| [`fpga/kv260_glm/`](fpga/kv260_glm/README.md) | Test on real hardware that the owner asked for on 2 January 2027: these circuits at small sizes on a KV260 board, an SSD in place of the flash cells, GLM-5.3-Flash as model. Planned; so far one script that measures what the board and the SSD can do, without writing to the disk |
 | `studies/`, `third_party/` | Studies for control processors, network and other models; code of others |
 | `hbf_bw_model.py` | First estimate: read speed of a stack over speed grade, number of banks and read time |
 
