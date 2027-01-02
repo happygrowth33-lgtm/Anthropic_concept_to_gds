@@ -34,6 +34,7 @@ Finished, in the repository (version 1, all files consistent with each other):
   - MiniMax M4: 29.8 / 3,818 (upper limit 31.2 / 3,991); with experts in free HBM 31.8 / 4,070; at the heat limit of the flash (85 C, 0.60 TB/s per stack) 6.5 / 833.
   - DeepSeek-V4.1-Flash: 97.8 / 12,514 (upper limit 128.4 / 16,437); with experts in HBM 101.2 / 12,954; at the heat limit 29.1 / 3,719, with experts in HBM 90.8 / 11,623.
 - Best packages for hours (results/lasting.json): M4 wants more flash with fewer dies per stack (8 stacks of 8 dies + 4 HBM4: 24.8 / 2,385 with 96 requests); V4.1-Flash is best on the base package (90.8 / 11,623).
+- **These are calculated. Simulated page by page and checked by a second engineer on 26 December (results/package_sim_checked.json, model/sim):** M4 29.1 / 3,724, V4.1-Flash 87.6 / 11,213 (90.2 / 11,551 with 4-bit activations; 79.8 / 10,217 with the two result ports of today's layouts); at the heat limit 6.4 / 818 and 28.3 / 3,628, with experts in HBM 6.9 / 882 and 73.8 / 9,441. The eight stacks of 8 dies were never simulated.
 - The base package does not go beyond the roofline of HBF for a whole step (M4 31.8 against 33.5, V4.1-Flash 101.2 against 148.8 per user). It gets close to it for M4 only.
 
 Work in progress (work/step_model/one_tile, same folder layout as the repository; copy it over the repository to try it): one FP4 tile per flash channel instead of two.

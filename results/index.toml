@@ -106,6 +106,14 @@ silent = "every word is compared; the bench stops at a wrong or missing one, and
 start = ["model/whole_step.py"]
 unit = {tbs_used = "TB/s", use = "1", tok_s = "tok/s", tok_s_user = "tok/s", step_ms = "ms", years = "years", years_turns = "years", years_published = "years", years_published_turns = "years"}
 
+[group.package_sim]
+start = ["model/sim/package_sim.py", "model/sim/records.py", "model/sim/core.py", "model/sim/main.cpp", "model/sim/step.h", "model/sim/chain.h", "model/sim/channel.h", "model/step/modelfile.py"]
+unit = {tok_s_user = "tok/s", tok_s = "tok/s", step_ms = "ms", tbs = "TB/s", of_read = "1"}
+
+[group.package_sim_parts]
+start = ["model/sim/package_sim.py", "model/sim/records.py", "model/sim/core.py", "model/sim/main.cpp", "model/sim/step.h", "model/sim/chain.h", "model/sim/channel.h", "model/step/modelfile.py", "model/sim/check_parts.py"]
+unit = {off = "%"}
+
 [group.bus_widths]
 start = ["model/bus_widths.py", "model/step/chain.py", "model/step/chain.c", "model/step/flash.py", "model/step/modelfile.py", "model/step/package.py", "model/step/step.py"]
 unit = {carries_gbs = "GB/s", need_gbs = "GB/s", use_pct = "%", gain_pct = "%", mean_pct = "%", tok_s = "tok/s", joule_a_step = "J", mm2_a_die = "mm²", tracks_pct = "%"}
@@ -617,6 +625,21 @@ command = "python model/bus_widths.py"
 at = "2026-12-26T15:14"
 digest = "c7c1e8e768dd"
 content = "03ab0b04fbd3"
+
+[[file]]
+name = "package_sim_checked.json"
+group = "package_sim"
+command = "python3 model/sim/rows.py"
+
+[[file]]
+name = "package_sim.json"
+group = "package_sim"
+command = "python3 model/sim/package_sim.py table"
+
+[[file]]
+name = "package_sim_parts.json"
+group = "package_sim_parts"
+command = "python3 model/sim/check_parts.py"
 
 [[file]]
 name = "lasting.json"

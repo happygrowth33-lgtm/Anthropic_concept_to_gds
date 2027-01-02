@@ -228,7 +228,7 @@ values = [{case = "heat limit, pinned experts"}, {case = "heat limit, pinned exp
           {model = "deepseek-v4.1-flash", case = "heat limit, low end, pinned experts"}, {model = "deepseek-v4.1-flash", case = "heat limit, high end, pinned experts"},
           {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts", key = "tok_s"}]
 [[rule.line]]
-place = 'README.md~For hours, eight stacks of 8 dies and 4 HBM4 \| \*\*([\d.,]+)\*\* \(([\d.]+) to ([\d.]+)\), (\d+) requests \| ([\d.,]+) \| ([\d.,]+), spare HBM filled \| ([\d.,]+) \|'
+place = 'README.md~For hours, eight stacks of 8 dies and 4 HBM4 \(not simulated\) \| \*\*([\d.,]+)\*\* \(([\d.]+) to ([\d.]+)\), (\d+) requests \| ([\d.,]+) \| ([\d.,]+), spare HBM filled \| ([\d.,]+) \|'
 values = [{case = "eight stacks of 8 dies, 4 HBM4, heat limit"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit, low end"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit, high end"},
           {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "requests"}, {case = "eight stacks of 8 dies, 4 HBM4, heat limit", key = "tok_s"},
           {model = "deepseek-v4.1-flash", case = "eight stacks of 8 dies, 4 HBM4, heat limit, pinned experts"}, {model = "deepseek-v4.1-flash", case = "eight stacks of 8 dies, 4 HBM4, heat limit, pinned experts", key = "tok_s"}]
@@ -257,6 +257,44 @@ values = [{case = "nobody plans the writes, one channel"}, {model = "deepseek-v4
 place = 'docs/step_model.md~M4 falls from ([\d.]+) to ([\d.]+) tokens per second and user or less, V4.1-Flash from ([\d.]+) to ([\d.]+); for hours from ([\d.]+) to ([\d.]+), and from ([\d.]+) to ([\d.]+) with experts in HBM'
 values = [{key = "tok_s_user"}, {case = "nobody plans the writes, one channel"}, {model = "deepseek-v4.1-flash", key = "tok_s_user"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel"}, {case = "heat limit"}, {case = "nobody plans the writes, one channel, heat limit"},
           {model = "deepseek-v4.1-flash", case = "heat limit, pinned experts"}, {model = "deepseek-v4.1-flash", case = "nobody plans the writes, one channel, heat limit, pinned experts"}]
+
+[[rule]]
+id = "sim_in_documents"
+kind = "limit"
+source = "model/sim/rows.py, 294,912 tokens"
+text = "The documents repeat the tokens per second that the checked simulation of whole steps has stored."
+file = "results/package_sim_checked.json"
+where = {name = "m4 planned"}
+key = "tok_s_user"
+unit = "tok/s"
+goal = ["step_util", "cool"]
+metric = ["sim_tok_m4", "sim_tok_ds", "sim_tok_ds4", "sim_two_ds", "sim_today_m4", "sim_today_ds", "sim_hot_m4", "sim_hot_ds", "sim_pin_m4", "sim_pin_ds"]
+[[rule.line]]
+place = 'README.md~as they stand \| ([\d.]+) \| ([\d,]+) \| ([\d.]+) \| ([\d,]+) \|'
+values = [{name = "m4 today"}, {name = "m4 today", key = "tok_s"}, {name = "v41f-fp4 today"}, {name = "v41f-fp4 today", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~\*\*With everything that is planned\*\* \| \*\*([\d.]+)\*\* \| ([\d,]+) \| \*\*([\d.]+)\*\* \| ([\d,]+) \|'
+values = [{key = "tok_s_user"}, {key = "tok_s"}, {name = "v41f-fp4 planned"}, {name = "v41f-fp4 planned", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~The same with the two result ports of today.s layouts \| ([\d.]+) \| ([\d,]+) \| ([\d.]+) \| ([\d,]+) \|'
+values = [{name = "m4 two result ports"}, {name = "m4 two result ports", key = "tok_s"}, {name = "v41f-fp4 two result ports"}, {name = "v41f-fp4 two result ports", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~With two result ports the 8-bit rows give ([\d.]+) instead of ([\d.]+) and, for hours with experts in HBM, ([\d.]+) instead of ([\d.]+)\.'
+values = [{name = "v41f two result ports"}, {name = "v41f planned"}, {name = "v41f hours, pinned experts, two result ports"}, {name = "v41f hours, pinned experts"}]
+[[rule.line]]
+place = 'README.md~The same with the 8-bit activations of V4.1-Flash.s model file \| - \| - \| ([\d.]+) \| ([\d,]+) \|'
+values = [{name = "v41f planned"}, {name = "v41f planned", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~For hours, hottest flash at 85 °C \(0.60 TB/s per stack\) \| ([\d.]+) \| ([\d,]+) \| ([\d.]+) \| ([\d,]+) \|'
+values = [{name = "m4 hours"}, {name = "m4 hours", key = "tok_s"}, {name = "v41f hours"}, {name = "v41f hours", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~For hours, spare HBM filled with experts \| ([\d.]+) \| ([\d,]+) \| ([\d.]+) to ([\d.]+) \| ([\d,]+) to ([\d,]+) \|'
+values = [{name = "m4 hours, pinned experts"}, {name = "m4 hours, pinned experts", key = "tok_s"}, {name = "v41f hours, pinned experts"}, {name = "v41f hours, pinned experts, full speed in between"},
+          {name = "v41f hours, pinned experts", key = "tok_s"}, {name = "v41f hours, pinned experts, full speed in between", key = "tok_s"}]
+[[rule.line]]
+place = 'README.md~If 1 page in 100,000 has to be read twice, M4 falls to ([\d.]+) and V4.1-Flash to ([\d.]+); with 1 in 1,000 to ([\d.]+) and ([\d.]+)\. A bound that keeps the channels together brings back ([\d.]+) and ([\d.]+), and ([\d.]+) and ([\d.]+)\.'
+values = [{name = "m4 1 weak page in 100,000"}, {name = "v41f 1 weak page in 100,000"}, {name = "m4 1 weak page in 1,000"}, {name = "v41f 1 weak page in 1,000"},
+          {name = "m4 1 weak page in 100,000, bound"}, {name = "v41f 1 weak page in 100,000, bound"}, {name = "m4 1 weak page in 1,000, bound"}, {name = "v41f 1 weak page in 1,000, bound"}]
 
 [[rule]]
 id = "heat_in_documents"

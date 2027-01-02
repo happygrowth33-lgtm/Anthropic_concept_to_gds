@@ -1,0 +1,88 @@
+# name | run (see rows.py). The rows of the first block stand on the front page.
+m4 planned | m4 3,4,1,2 live_lead=2
+m4 planned, 114K | m4 3,4,1,2 live_lead=2 ctx=114688
+m4 planned, 8K | m4 3,4,1,2 live_lead=2 ctx=8192
+v41f planned | v41f 2,3,2,3
+v41f planned, 114K | v41f 2,3,2,3 ctx=114688
+v41f planned, 8K | v41f 2,3,2,3 ctx=8192
+v41f-fp4 planned | v41f-fp4 2,3,2,3
+v41f-fp4 planned, 114K | v41f-fp4 2,3,2,3 ctx=114688
+m4 today | m4 1,3,1,1 sum_r=14 least=75.5 x_every=1
+m4 today, 114K | m4 1,3,1,1 sum_r=14 least=75.5 x_every=1 ctx=114688
+v41f-fp4 today | v41f-fp4 1,3,1,1 live_lead=1 x_whole=1 sum_r=10 least=75.5
+v41f-fp4 today, 114K | v41f-fp4 1,3,1,1 live_lead=1 x_whole=1 sum_r=10 least=75.5 ctx=114688
+v41f today | v41f 1,3,1,1 live_lead=1 x_whole=1 sum_r=10 least=75.5
+v41f today, 114K | v41f 1,3,1,1 live_lead=1 x_whole=1 sum_r=10 least=75.5 ctx=114688
+# what heat allows for hours: the flash held at 0.60 TB/s per stack; experts in spare HBM
+m4 hours | m4 3,4,1,2 live_lead=2 link=37.5
+v41f hours | v41f 2,3,2,3 link=37.5 owed=1.0
+m4 hours, pinned experts | m4 3,4,1,2 live_lead=2 link=37.5 pins=7 share=96 ring=.4
+v41f hours, pinned experts | v41f 2,3,2,3 link=37.5 pins=70 ring=.2
+v41f hours, pinned experts, full speed in between | v41f 2,3,2,3 cool=37.5 pins=70 ring=.05
+v41f hours, pinned experts, two result ports | v41f 2,3,2,3 link=37.5 pins=70 ring=.2 least=75.5
+m4 pinned experts | m4 3,4,1,2 live_lead=2 pins=7 share=96 ring=.4
+v41f pinned experts | v41f 2,3,2,3 pins=35 ring=.05
+v41f pinned experts, 120 | v41f 2,3,2,3 pins=30 ring=.05
+# one thing that is not built, or a setting, at a time
+v41f whole blocks from HBM | v41f 2,3,2,3 x_whole=1
+v41f no second store for sums | v41f 2,3,2,3 sum_r=10
+v41f two result ports | v41f 2,3,2,3 least=75.5
+v41f four result ports | v41f 2,3,2,3 least=37.75
+v41f registers of today | v41f 1,3,1,1 live_lead=1
+v41f whole blocks, no second store, two result ports | v41f 2,3,2,3 x_whole=1 sum_r=10 least=75.5
+v41f whole blocks, two result ports | v41f 2,3,2,3 x_whole=1 least=75.5
+v41f whole blocks, no second store | v41f 2,3,2,3 sum_r=10 x_whole=1
+v41f no second store, two result ports | v41f 2,3,2,3 sum_r=10 least=75.5
+m4 no second store for sums | m4 3,4,1,2 live_lead=2 sum_r=14
+m4 every score of the index | m4 3,4,1,2 live_lead=2 x_every=1
+m4 no second store, every score, two result ports | m4 3,4,1,2 live_lead=2 least=75.5 sum_r=14 x_every=1
+m4 two result ports | m4 3,4,1,2 live_lead=2 least=75.5
+m4 registers of today | m4 1,3,1,1
+v41f ring 0.25 | v41f 2,3,2,3 ring=.25
+v41f ring 0.40 | v41f 2,3,2,3 ring=.4
+v41f ring 0.48 | v41f 2,3,2,3 ring=.48
+m4 ring 0.48 | m4 3,4,1,2 live_lead=2 ring=.48
+# pages that have to be read again, without and with the bound that keeps the channels of a stack together
+m4 1 weak page in 100,000 | m4 3,4,1,2 live_lead=2 retry=0.00001
+m4 1 weak page in 100,000, bound | m4 3,4,1,2 live_lead=2 retry=0.00001 ahead=1
+m4 1 weak page in 10,000 | m4 3,4,1,2 live_lead=2 retry=0.0001
+m4 1 weak page in 10,000, bound | m4 3,4,1,2 live_lead=2 retry=0.0001 ahead=1
+m4 1 weak page in 1,000 | m4 3,4,1,2 live_lead=2 retry=0.001
+m4 1 weak page in 1,000, bound | m4 3,4,1,2 live_lead=2 retry=0.001 ahead=1
+v41f 1 weak page in 100,000 | v41f 2,3,2,3 retry=0.00001
+v41f 1 weak page in 100,000, bound | v41f 2,3,2,3 retry=0.00001 ahead=1
+v41f 1 weak page in 10,000 | v41f 2,3,2,3 retry=0.0001
+v41f 1 weak page in 10,000, bound | v41f 2,3,2,3 retry=0.0001 ahead=1
+v41f 1 weak page in 1,000 | v41f 2,3,2,3 retry=0.001
+v41f 1 weak page in 1,000, bound | v41f 2,3,2,3 retry=0.001 ahead=1
+m4 today, 1 weak page in 100,000 | m4 1,3,1,1 retry=0.00001
+v41f today, 1 weak page in 100,000 | v41f 1,3,1,1 live_lead=1 x_whole=1 sum_r=10 least=75.5 retry=0.00001
+# writing worn blocks again
+m4 nothing written again | m4 3,4,1,2 live_lead=2 writes=
+v41f nothing written again | v41f 2,3,2,3 writes=
+m4 written again at any moment | m4 3,4,1,2 live_lead=2 writes=any owed=.01 part=16
+v41f written again at any moment | v41f 2,3,2,3 writes=any
+# other parts and assumptions
+m4 114 planes | m4 3,4,1,2 live_lead=2 planes=114 requests=85 share=32
+v41f 114 planes | v41f 2,3,2,3 planes=114
+m4 3 us, 114 planes | m4 3,4,1,2 live_lead=2 tr=3.0 planes=114 requests=85 share=32
+v41f 3 us, 114 planes | v41f 2,3,2,3 tr=3.0 planes=114 ring=.45 owed=1.0
+m4 rows of HBM twice as fast | m4 3,4,1,2 live_lead=2 t_act=4.5
+v41f rows of HBM twice as fast | v41f 2,3,2,3 t_act=4.5
+m4 no refresh | m4 3,4,1,2 live_lead=2 t_ref=0
+v41f no refresh | v41f 2,3,2,3 t_ref=0
+v41f attention sure of half a port | v41f 2,3,2,3 share=128
+v41f controller 500 us per step | v41f 2,3,2,3 control=500
+# other draws; every layer played instead of some of each kind
+m4 seed 2 | m4 3,4,1,2 live_lead=2 seed=2
+m4 seed 3 | m4 3,4,1,2 live_lead=2 seed=3
+v41f seed 2 | v41f 2,3,2,3 seed=2
+v41f seed 4 | v41f 2,3,2,3 seed=4
+m4 every layer | m4 3,4,1,2 live_lead=2 part=1
+v41f every layer | v41f 2,3,2,3 part=1
+# added on 2 January 2027, when the layouts had taken two result ports: the same simulator, played once; these five were not repeated by the second engineer
+v41f-fp4 two result ports | v41f-fp4 2,3,2,3 least=75.5
+v41f-fp4 four result ports | v41f-fp4 2,3,2,3 least=37.75
+v41f-fp4 hours | v41f-fp4 2,3,2,3 link=37.5 owed=1.0
+v41f-fp4 hours, pinned experts | v41f-fp4 2,3,2,3 link=37.5 pins=70 ring=.2
+v41f-fp4 hours, pinned experts, two result ports | v41f-fp4 2,3,2,3 link=37.5 pins=70 ring=.2 least=75.5

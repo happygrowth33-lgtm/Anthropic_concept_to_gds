@@ -26,28 +26,43 @@ This repository designs an NPU that reads model weights from High Bandwidth Flas
 
 ![Roofline](results/roofline.png)
 
-**Whole steps**, 128 requests with a context of 294K tokens, in tokens per second. All values are calculated with the work in its real order ([how](docs/step_model.md)). **A first simulation of whole steps gives less**, see below the four conditions.
+**Whole steps**, 128 requests with a context of 294K tokens, in tokens per second. **Simulated:** every page of 4 KiB moves from the 64 flash channels through both dies and HBM to the sums, with the rules of our circuits and of the HBM4 standard (`model/sim`, [notes](docs/notes/notes_package_sim.md)). A second engineer has checked it on 26 December: all runs repeat to the digit, and a program of their own gives 1.4 % more for M4 and 5 % more for V4.1-Flash. Nothing is measured, and no flash maker confirms the 128 planes and the 2 µs per page.
 
 | | M4: one user | M4: whole package | V4.1-Flash: one user | V4.1-Flash: whole package |
+|---|---|---|---|---|
+| With the circuits of the expert engine, the attention tile and the HBM controller as they stand | 26.0 | 3,333 | 72.6 | 9,296 |
+| **With everything that is planned** | **29.1** | 3,724 | **90.2** | 11,551 |
+| The same with the two result ports of today's layouts | 29.1 | 3,726 | 81.4 | 10,418 |
+| The same with the 8-bit activations of V4.1-Flash's model file | - | - | 87.6 | 11,213 |
+| For hours, hottest flash at 85 °C (0.60 TB/s per stack) | 6.4 | 818 | 28.3 | 3,628 |
+| For hours, spare HBM filled with experts | 6.9 | 882 | 73.8 to 76.3 | 9,441 to 9,765 |
+
+The first three rows have V4.1-Flash with 4-bit activations, because today's expert tiles take no others; whether the model stays good with them is open. All other values have 8 bits. **The plan counts on eight result ports per attention tile; the layouts that another agent finished until 30 December take the two of today's circuit** ([HANDOVER.md](HANDOVER.md)), and nobody has decided between two, four and eight. With two result ports the 8-bit rows give 79.8 instead of 87.6 and, for hours with experts in HBM, 66.4 instead of 73.8. The five runs with two or four ports and 4 bits were added on 2 January and played once. The first row is an upper value: with today's settings the simulator is 1 to 6 % faster than the circuits of one channel. The parts that join the blocks (network, control processor, copy engine) count as planned in every row; they are being built.
+
+What is planned, and what each part is worth in the same simulation (one at a time, tokens per second and user):
+
+| | V4.1-Flash without it, instead of 87.6 | M4 without it, instead of 29.1 | State |
+|---|---|---|---|
+| HBM gives single entries of keys and values in pieces of 512 bytes, not in blocks of 4 KiB | 80.1 | the same | being built ([soc.md](docs/design/soc.md), step 16) |
+| Eight result ports per attention tile, not two; with four: 86.6 | 79.8 | the same | **the layouts take two** since 30 December (`attn_head` and `attn_trunk` are accepted with two); four or eight need new layouts of head, group and trunk; the decision is open |
+| A second store for the sums at the HBM port | 83.0 | 28.2 | being built |
+| Better values for the registers of the expert engine | 74.2 | 26.7 | found and tried, only values |
+| The index of M4 sends the largest of 4 scores, not every score | - | 27.5 | planned (soc.md, section 9) |
+| Worn blocks are written again in the pauses between the reads, not at any moment | 19.1 | 8.2 | the base die reports which block is due, nothing places the rewrites yet |
+
+- **One flash channel that is late once holds up the other 15 channels of its stack.** If 1 page in 100,000 has to be read twice, M4 falls to 20.3 and V4.1-Flash to 63.0; with 1 in 1,000 to 16.7 and 57.6. A bound that keeps the channels together brings back 29.0 and 88.1, and 21.5 and 76.9. It is built and being tested. The effect was seen on the circuits with four channels, too: 8 µs late made a layer 72 µs longer. No flash maker has published how often a page needs a second read.
+- With the 114 planes per channel that fit on our die V4.1-Flash does not change (88.6), and M4 reaches 26.9, because only 85 requests fit.
+
+**The older calculation** (`model/whole_step.py`, [how](docs/step_model.md)) puts the work in its real order too, but not every page. It gives more, 2 % for M4 and 12 % for V4.1-Flash. Its values still stand in many places of the documents:
+
+| Calculated | M4: one user | M4: whole package | V4.1-Flash: one user | V4.1-Flash: whole package |
 |---|---|---|---|---|
 | If heat were no limit | 29.8 | 3,818 | 97.8 | 12,514 |
 | **For hours**, hottest flash at 85 °C | **6.5** (5.1 to 8.5) | 833 | 29.1 (22.8 to 38.1) | 3,719 |
 | For hours, spare HBM filled with experts | 7.0 | 897 | **90.8** (81.1 to 93.9) | 11,623 |
-| For hours, eight stacks of 8 dies and 4 HBM4 | **24.8** (19.1 to 25.4), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
+| For hours, eight stacks of 8 dies and 4 HBM4 (not simulated) | **24.8** (19.1 to 25.4), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
 
-These values stand on four conditions that are not met yet:
-
-- **Worn blocks are written again in the pauses between the reads.** The base die reports which block is due, but nothing places the rewrites yet; the control processor that should do it is a plan. If they come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 97.8 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5.
-- **Every attention tile has eight result ports.** The circuit has two, and so has the finished layout of the tile's head (`attn_head`), which would be made once more for eight. V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours. M4 does not change.
-- **No page has to be read a second time.** If the read voltage of 1 page in 1,000 has moved, a channel loses 8 to 9.5 % of its rate (simulated), and a whole stack much more, because its 16 channels wait for each other (see below). No flash maker has published how often that happens.
-- **HBM gives single entries of keys and values in pieces of 512 bytes.** Today's controller reads whole blocks of 4 KiB; the change is being built ([soc.md](docs/design/soc.md), step 16). M4 loses nothing. V4.1-Flash reaches 89.0 instead of 97.8 tokens per second and user with the controller of today, and 81.0 with today's two result ports as well (calculated by a second engineer, repeated by us).
-
-**New on 26 December, not checked by a second engineer yet: the simulation of whole steps.** It moves every page of 4 KiB from the 64 flash channels through both dies and HBM to the sums, with the rules of the circuits (`model/sim` on the branch [`work/cpu-mesh-dma`](https://github.com/happygrowth33-lgtm/Anthropic_concept_to_gds/tree/work/cpu-mesh-dma)). If heat were no limit:
-
-- M4 reaches 29.1 tokens per second and user instead of 29.8, and only 26.7 with the register values that our tests use today. V4.1-Flash reaches 87.6 instead of 97.8. Both count on eight result ports.
-- **With the circuits as they stand today, the same simulation gives 26.0 for M4 and 72.6 for V4.1-Flash** (1.50 TB/s per stack), the second one with 4-bit activations. *Corrected on 26 December, 17:06 UTC: here stood 61.5, which counts on the 8-bit activations of the model file, and today's expert tiles cannot take them.* With 4 bits and everything built V4.1-Flash reaches 90.2, with 8 bits 87.6. Whether the model stays good with 4 bits is open. V4.1-Flash loses most, for four reasons, each measured with 8 bits: HBM is read in whole blocks of 4 KiB (alone 80.1 instead of 87.6), the attention tiles have two result ports (alone 79.8), the sums on their way back have no second store at the HBM port (alone 83.0), and the settings in our step tables are old ones (alone 74.2). The controller and the store are being built, the settings are only values, and the ports wait for a decision.
-- **One flash channel that is late once holds up the other 15 channels of its stack.** If only 1 page in 100,000 has to be read twice, the simulation gives 22.5 for M4 and 63.0 for V4.1-Flash. The effect was seen on the circuits with four channels, too: 8 µs late made a layer 72 µs longer. A repair is being built and tested.
-- Rewriting worn blocks needs a pause between two steps, because one erase and one program take longer than the time that V4.1-Flash leaves free. The pause costs M4 about 4 % and V4.1-Flash about 1 %.
+It counts on the same conditions. If the rewrites come at any moment, M4 falls from 29.8 to 6.7 or less and V4.1-Flash from 97.8 to 26.2 or less, for hours from 6.5 to 3.2 and from 90.8 to 47.5. If the attention tiles keep two result ports, V4.1-Flash then reaches 86.5 instead of 97.8, and 81.3 instead of 90.8 for hours.
 
 **Also new on 26 December, repeated by a second engineer: whole layers of experts in the circuits of one channel.** One of the 64 flash channels ran at the size of the product, with the circuits of both dies and of the HBM4 controller and with models of the flash, the HBM4 memory and the PHYs. Two blocks of arithmetic (the rows of the FP4 tile and the decoder of the error correction) ran as programs with the same timing. The load was that of 128 requests: the real shapes, the real number of tokens and choices, and attention's reads from HBM. Which expert a token chooses was drawn at random, all equally likely, and the weights were random numbers ([notes](docs/notes/notes_perf.md)). Two conditions differ from the table above: 114,400 tokens per request instead of 294,000, and V4.1-Flash with 4-bit activations, which the tile takes, instead of the 8-bit ones of its model file; with 8 bits, one expert in ten would have to be computed in two passes.
 
@@ -57,7 +72,7 @@ These values stand on four conditions that are not met yet:
 | DeepSeek-V4.1-Flash | 376 µs | 291 µs | 317 µs | 277 µs | 169 GB/s |
 
 - **With the same link the circuits need longer than calculated:** the experts 5 % (V4.1-Flash) and 16 % (M4), a whole layer 2 % and 8 %. The first tile waits at the start of every layer, which the calculation leaves out, and the register values that our tests use for M4 are too small: better ones are being tried.
-- These are times of one channel. The other 15 of its stack count as exactly in step; the simulation above says what it costs when they are not. Attention, the network, rewrites, second reads and wrong cells were not in these runs, and no whole step has run in the circuits.
+- These are times of one channel. The other 15 of its stack count as exactly in step; the simulation of whole steps says what it costs when they are not. Attention, the network, rewrites, second reads and wrong cells were not in these runs, and no whole step has run in the circuits.
 - All 1.56 million sums that were compared are right to the last bit. The layer of V4.1-Flash was repeated to the cycle, that of M4 not yet.
 - **Both dies have run together for the first time** ([chip_level.md](docs/handover/chip_level.md#1a-what-has-run-since-26-december-0901-to-1530-utc)): two of the 16 channels with small sizes, from the cold start over writing the flash to the finished sums, all right. The test also shows what is missing: no circuit of the compute die can write the flash yet, and after one lost link the whole engine of that stack has to be reset. **A second run measures the speed through both dies: 217 GB/s per channel**, 99 % of what the link carries, with 128 planes and the timing of the product (two channels, three short layers of M4, 2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try had stood still: the engine had asked for pages while its own end of the link was still in reset, and such a request is lost.
 

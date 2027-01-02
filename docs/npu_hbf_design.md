@@ -21,7 +21,7 @@ Both models in the same package, 4 HBF and 8 HBM4 stacks, 128 requests at once, 
 | For hours, eight stacks of 8 dies and 4 HBM4 | **24.8** (19.1 to 25.4), 96 requests | 2,385 | 88.2, spare HBM filled | 11,285 |
 | For hours at up to 105 °C, if a flash maker confirms it, spare HBM filled | 10.4 | 1,330 | 93.9 | 12,017 |
 
-A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. A first simulation of whole steps, not checked by a second engineer yet, gives 29.1 and 87.6 instead of 29.8 and 97.8 ([README](../README.md#results-so-far)). The model of one channel behind them agrees with all 113 RTL runs within 2.2 %, and within 0.3 % on average. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
+A step reads all expert weights: 1.53 TB with M4, 0.29 TB with V4.1-Flash. A simulation of whole steps, page by page, which a second engineer has checked on 26 December, gives 29.1 and 87.6 instead of the calculated 29.8 and 97.8 of this document, and 79.8 for V4.1-Flash with the two result ports that the layouts have ([README](../README.md#results-so-far)). The model of one channel behind them agrees with all 113 RTL runs within 2.2 %, and within 0.3 % on average. For V4.1-Flash they assume that the FP8 units can do its attention, too. The circuits of today cover attention only in the form that M4 needs (section 11).
 
 **The table counts on four more conditions that are not met yet:** rewrites of worn blocks that are placed into the pauses between the reads, eight result ports per attention tile (the circuit has two), no page that has to be read a second time (section 10), and an HBM controller that reads pieces of 512 bytes (today's reads whole blocks of 4 KiB; that costs V4.1-Flash 9 % and M4 nothing; the change is being built). If the rewrites come at any moment, M4 falls to 6.7 tok/s per user or less and V4.1-Flash to 26.2; for hours it is 3.2 and, with experts in HBM, 47.5 (section 11).
 
@@ -307,6 +307,7 @@ Place and route was done for blocks that are copied unchanged all over the stack
 | Compute die: dispatcher and the lists of the layers (`npu_disp`) | 7 nm | 1,000 ps | 1,139 MHz | 779 MHz | 45,865 µm² | 12.0 / 7.4 mW | 0 |
 | Expert engine: which four experts a token goes to, with what weight (`router_top4`) | 7 nm | 900 ps | 1,121 MHz | 746 MHz | 9,723 µm² | 23.3 / 10.9 mW | 0 |
 | Attention: best blocks of a query token (`block_topk`) | 7 nm | 900 ps | 1,186 MHz | 783 MHz | 17,546 µm² | 37.3 / 13.5 mW | 0 |
+| UCIe adapter with its buffer for repeats (`ucie_adapter_wrap`) | 7 nm | 950 ps | 1,024 MHz | 681 MHz | 37,623 µm² | 13.1 / 6.4 mW | 0 |
 | Link: keeps the protocol layer alive while the adapter is reset (`hbf_base_die_fdi`) | 7 nm | 900 ps | 4,123 MHz | 2,713 MHz | 88 µm² | 0.1 / 0.0 mW | 0 |
 | NPU end of the registers over the sideband (`hbf_sbreg_host`) | 7 nm | 900 ps | 1,313 MHz | 870 MHz | 1,819 µm² | 2.2 / 0.9 mW | 0 |
 | Base die, read path: state of a quarter of the planes (`hbf_rd_dir`) | 7 nm | 900 ps | 1,203 MHz | 793 MHz | 7,465 µm² | 11.0 / 4.7 mW | 0 |
@@ -324,6 +325,10 @@ Place and route was done for blocks that are copied unchanged all over the stack
 | Base die: part that is always on (`hbf_die_aon`) | 7 nm | 5,000 ps | 1,147 MHz | 773 MHz | 6,009 µm² | – | 0 |
 | Base die: start-up and saved tables (`hbf_boot`) | 7 nm | 900 ps | 1,014 MHz | 669 MHz | 24,112 µm² | 5.6 / 3.3 mW | 0 |
 | Base die: one step of the registers on the way to the vertical connections (`hbf_die_pins`) | 7 nm | 1,000 ps | 1,003 MHz | 869 MHz | 194,649 µm² | 61.5 / 0.9 mW | 0 |
+| `hbf_die_band` | 7 nm | 1,000 ps | – | – | 257,541 µm² | 143.0 / 0.0 mW | 0 |
+| `hbf_link_dev` | 7 nm | 1,000 ps | 1,002 MHz | 748 MHz | 184,265 µm² | 139.8 / 36.2 mW | 0 |
+| `npu_link_host` | 7 nm | 1,000 ps | 1,115 MHz | 744 MHz | 88,743 µm² | 25.5 / 10.4 mW | 0 |
+| `router_unit` | 7 nm | 1,000 ps | 1,060 MHz | 708 MHz | 56,758 µm² | 27.7 / 10.4 mW | 0 |
 
 - **The FP4 row was laid out twice.** The first version belongs to an earlier state of `rtl/pe_row_fp4.sv`. The macro belongs to today's: the clock of its registers is switched off when they have nothing to do, and its pins stand where the next row needs them. Placing 32 of these macros together shows that a tile can be built this way: a group consists of 4 lanes with 8 rows each, and four groups make a tile. The areas and power values of the FP4 units in this document come from the macro.
 - **Two layouts of the outside review.** It made the encoder of the error correction, whose circuit has not changed since, and the read lane in 7 nm as it was on 25 December, 05:34 UTC. This read lane takes the place of our own, which belonged to a still older circuit. Neither has been compared with the RTL: their netlists are not in the repository.

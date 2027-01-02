@@ -304,12 +304,12 @@ from flash. Right: as many experts as are best stay in spare HBM.
 ## The changes that count, page by page
 
 The tables above come from the step model: rates and the best order of the work, no single page. The simulator `model/sim` moves single pages through all 64
-channels. It is new, no second engineer has checked it yet, and it is not on main yet (branch work/cpu-mesh-dma, described there in
-`docs/notes/notes_package_sim.md`). It plays 8 of the 64 layers of M4 and 13 of the 40 of V4.1-Flash; these count for the others, which repeat them. With 33
+channels. A second engineer has checked it on 26 December; it is on main since 2 January 2027 ([notes](notes/notes_package_sim.md), the values to use are in
+`results/package_sim_checked.json`). It plays 8 of the 64 layers of M4 and 13 of the 40 of V4.1-Flash; these count for the others, which repeat them. With 33
 layers instead of 8 M4 gave the same speed, with both rates of the link.
 
-As planned it gives 29.8 tokens per second and user for M4 and 89.5 for V4.1-Flash. The README names 29.1 and 87.6: M4 with a ring of 0.5 instead of 0.7 of a
-layer, V4.1-Flash with the limit on open lots of tokens, which is off here. No page is read twice in these runs; the README says what late pages cost. The same
+In the runs of this section it gives 29.8 tokens per second and user for M4 and 89.5 for V4.1-Flash. The checked values are 29.1 and 87.6: M4 with a ring of 0.5 instead of 0.7 of a
+layer, V4.1-Flash with the limit on open lots of tokens, which is off here; the differences between the rows below stay as they are. No page is read twice in these runs; the README says what late pages cost. The same
 changes there, 128 requests of 294,000 tokens, writes in the pauses of the stream:
 
 <!-- whole -->

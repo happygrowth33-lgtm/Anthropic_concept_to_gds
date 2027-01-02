@@ -614,7 +614,7 @@ by = "design"
 at = "2026-12-25T06:45:00Z"
 effect = "A reviewer who started from the repository alone sent 14 findings. The most important one: M4's key/value cache lies in HBF, but its size had not been counted. With 128 requests it takes 655 GB and fills the four stacks to 99 %. The feed-forward networks of the dense layers and of the draft model were missing in the time between two steps, and the time that HBM has to spare is now calculated gap by gap. Read speeds from short runs, in which nothing holds up the first layer, now stand next to the speed for a step in which attention holds up every layer"
 before = "M4 31.9 tok/s at 2.93 TB/s, V4.1-Flash 133.2 tok/s at 2.75 TB/s"
-after = "M4 31.4 tok/s at 2.88 TB/s, V4.1-Flash 133.8 tok/s at 2.76 TB/s. That was still too much: with the work of a step in its real order it is {{chain_tok_m4}} and {{chain_tok_ds}} tok/s"
+after = "M4 31.4 tok/s at 2.88 TB/s, V4.1-Flash 133.8 tok/s at 2.76 TB/s. That was still too much: with the work of a step in its real order it is {{chain_tok_m4}} and {{chain_tok_ds}} tok/s, and simulated page by page {{sim_tok_m4:.1f}} and {{sim_tok_ds:.1f}}"
 moved = ["step294", "ds_step294", "gap_all_off", "ds_gap_all_off", "pin_third_all", "pin_half_all"]
 
 [[decision]]
@@ -791,7 +791,7 @@ at = "2026-12-26T09:56:16Z"
 quote = "Check full performance simulation wih real model from npu - hbf with hbm model"
 effect = "All tokens per second in these documents are calculated from the measured behaviour of one channel; nothing had simulated a whole step. Two independent ways are being built: one complete channel of both dies in RTL with the timing of HBM4 and the real shapes of the models, and a simulation of the whole package that moves every page of a step"
 before = "Whole steps calculated only (docs/step_model.md)"
-after = "One channel with the circuits of both dies has run whole layers of 96 experts: M4 in 2,003 us, V4.1-Flash in 667 us, with the same link rate 8 and 2 % longer than calculated, every sum right (docs/notes/notes_perf.md). A second engineer has repeated the layer of V4.1-Flash to the cycle. The simulation of whole steps gives 29.1 instead of 29.8 tokens per second and user for M4 and 87.6 instead of 97.8 for V4.1-Flash, and it found that one late channel holds up the 15 others; a repair is being built. Second engineers are checking both. No whole step has run in circuits"
+after = "One channel with the circuits of both dies has run whole layers of 96 experts: M4 in 2,003 us, V4.1-Flash in 667 us, with the same link rate 8 and 2 % longer than calculated, every sum right (docs/notes/notes_perf.md). A second engineer has repeated the layer of V4.1-Flash to the cycle. The simulation of whole steps, page by page, is checked by a second engineer since 26 December, 17:06 UTC: with everything that is planned {{sim_tok_m4:.1f}} tokens per second and user for M4 and {{sim_tok_ds4:.1f}} for V4.1-Flash ({{sim_tok_ds:.1f}} with 8-bit activations; calculated before: {{chain_tok_m4}} and {{chain_tok_ds}}), with the circuits as they stand {{sim_today_m4:.1f}} and {{sim_today_ds:.1f}}, for hours {{sim_hot_m4:.1f}} and {{sim_hot_ds:.1f}}. With the two result ports that the layouts take since 30 December V4.1-Flash reaches {{sim_two_ds:.1f}}. It found that one late channel holds up the 15 others of its stack; the bound against it is written and measured with 16 channels, but not in main. No whole step has run in circuits"
 
 [[decision]]
 id = "d_slow"
@@ -906,7 +906,7 @@ by = "design"
 at = "2026-12-25T18:08:00Z"
 effect = "What is read from HBM does not heat the flash. V4.1-Flash keeps {{4 * chain_last_ds.pins}} of the 384 experts of every layer there. M4 is too large: {{4 * chain_last_m4.pins}} of 384 find room"
 before = "V4.1-Flash at {{chain_hot_ds}} tok/s per user for hours, M4 at {{chain_hot_m4}}"
-after = "{{chain_last_ds}} and {{chain_last_m4:.1f}} tok/s per user (calculated)"
+after = "{{chain_last_ds}} and {{chain_last_m4:.1f}} tok/s per user (calculated); simulated page by page and checked by a second engineer: {{sim_pin_ds:.1f}} and {{sim_pin_m4:.1f}}"
 moved = ["chain_hot_ds", "chain_last_ds"]
 
 [[decision]]
@@ -1671,6 +1671,12 @@ files = ["results/hbf_m4_channel.json"]
 id = "v_step"
 name = "Whole step in its real order"
 files = ["results/whole_step.json", "results/lasting.json"]
+
+[[verification]]
+id = "v_sim"
+name = "Whole steps simulated page by page, checked by a second engineer"
+short = "Whole steps, page by page"
+files = ["results/package_sim_checked.json"]
 
 [[verification]]
 id = "v_attn"
@@ -3513,6 +3519,137 @@ compares = ["step_util"]
 why = "tokens per second, not a share of the time"
 under = ["n2", "ctx294"]
 evidence = ["v_step"]
+
+# whole steps simulated page by page (model/sim, results/package_sim_checked.json); a second engineer has checked the simulator and repeated its runs on 26 December 2026
+[[metric]]
+id = "sim_tok_m4"
+name = "M4 per user, whole step simulated page by page, everything that is planned"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "m4 planned" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_tok_ds"
+name = "V4.1-Flash per user, whole step simulated page by page, everything that is planned, 8-bit activations"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "v41f planned" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_tok_ds4"
+name = "V4.1-Flash per user, whole step simulated page by page, everything that is planned, 4-bit activations"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "v41f-fp4 planned" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_two_ds"
+name = "V4.1-Flash per user, simulated page by page, with the two result ports of today's layouts, 4-bit activations (played once)"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "v41f-fp4 two result ports" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_today_m4"
+name = "M4 per user, simulated page by page, with the circuits as they stand"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "m4 today" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_today_ds"
+name = "V4.1-Flash per user, simulated page by page, with the circuits as they stand, 4-bit activations"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "v41f-fp4 today" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["step_util"]
+why = "tokens per second, not a share of the time"
+under = ["n2", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_hot_m4"
+name = "M4 per user for hours, simulated page by page: flash held at 0.60 TB/s per stack, all experts in flash"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "m4 hours" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_hot_ds"
+name = "V4.1-Flash per user for hours, simulated page by page: flash held at 0.60 TB/s per stack, all experts in flash"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "v41f hours" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_pin_m4"
+name = "M4 per user for hours, simulated page by page: flash held at 0.60 TB/s per stack, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "m4 hours, pinned experts" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294", "m4_model"]
+evidence = ["v_sim"]
+
+[[metric]]
+id = "sim_pin_ds"
+name = "V4.1-Flash per user for hours, simulated page by page: flash held at 0.60 TB/s per stack, experts pinned in the free HBM"
+unit = "tok/s"
+file = "results/package_sim_checked.json"
+where = { name = "v41f hours, pinned experts" }
+field = "tok_s_user"
+tell = ["requests", "tbs"]
+compares = ["cool"]
+why = "what the package holds without a break; the requirement asks for the full read speed"
+under = ["n2", "hot", "ctx294", "v41f_model"]
+evidence = ["v_sim"]
 
 [[metric]]
 id = "chain_use_n3"
