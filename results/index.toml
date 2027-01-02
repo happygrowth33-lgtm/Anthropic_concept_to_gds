@@ -201,6 +201,69 @@ commit = "7d444d3"
 digest = "6ce1aa5b1f67"
 content = "3f731b482f2f"
 
+[[file.row]]
+where = { command = "TR=5000 SENSE=250,350 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=2" }
+at = "2027-01-02T00:19"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 200
+
+[[file.row]]
+where = { command = "TR=5000 SENSE=250,350 LAYOUTS=m4_1_random python tb/hbf/run.py chan BANK_LG=2" }
+at = "2027-01-02T00:19"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 203
+
+[[file.row]]
+where = { command = "TR=5000 SENSE=250,350 LAYOUTS=m4_1_sorted python tb/hbf/run.py chan BANK_LG=2" }
+at = "2027-01-02T00:22"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 75
+
+[[file.row]]
+where = { command = "TR=2000 LAYOUTS=m4_1_random python tb/hbf/run.py chan BANK_LG=5" }
+at = "2027-01-02T00:24"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 366
+
+[[file.row]]
+where = { command = "TR=2000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5" }
+at = "2027-01-02T00:22"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 453
+
+[[file.row]]
+where = { command = "TR=2000 LAYOUTS=stripe python tb/hbf/run.py chan BANK_LG=5" }
+at = "2027-01-02T00:30"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 24
+
+[[file.row]]
+where = { command = "TR=3000 LAYOUTS=stripe python tb/hbf/run.py chan BANK_LG=5" }
+at = "2027-01-02T00:30"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 25
+
+[[file.row]]
+where = { command = "TR=3000 LAYOUTS=m4_128_sorted python tb/hbf/run.py chan BANK_LG=5" }
+at = "2027-01-02T00:30"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 188
+
+[[file.row]]
+where = { command = "TR=1000,2000 python tb/hbf/run.py single BANK_LG=5" }
+at = "2027-01-02T00:43"
+commit = "7cf2da7"
+digest = "82468b6ff059"
+seconds = 24
+
 [[file]]
 name = "hbf_top_rates.json"
 group = "channel"
@@ -524,10 +587,47 @@ name = "hbf_m4_channel.json"
 group = "npu_channel"
 command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0.235 STAGE=1 LAYERS=2 RING=0.5 ROWS=2 HA_W=17"
 
+[[file.row]]
+where = { command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0 STAGE=0 LAYERS=1 ROWS=2 HA_W=17" }
+failed = "repeat of 2027-01-02T01:43: the command ended with 1: RuntimeError: Command failed with return code: 1; 1 of 1 tests failed"
+
+[[file.row]]
+where = { command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0 STAGE=0 LAYERS=2 ROWS=2 HA_W=17" }
+failed = "repeat of 2027-01-02T01:44: the command ended with 1: RuntimeError: Command failed with return code: 1; 1 of 1 tests failed"
+
+[[file.row]]
+where = { command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0 STAGE=1 LAYERS=2 ROWS=2 HA_W=17" }
+failed = "repeat of 2027-01-02T01:49: the command ended with 1: RuntimeError: Command failed with return code: 1; 1 of 1 tests failed"
+
+[[file.row]]
+where = { command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0.235 STAGE=0 LAYERS=2 RING=0.5 ROWS=2 HA_W=17" }
+failed = "repeat of 2027-01-02T01:50: the command ended with 1: RuntimeError: Command failed with return code: 1; 1 of 1 tests failed"
+
+[[file.row]]
+where = { command = "HBF=read NPU=slice python tb/hbf_client/run.py experts MODEL=m4 TR=2000 ATT=0.235 STAGE=1 LAYERS=2 RING=0.5 ROWS=2 HA_W=17" }
+failed = "repeat of 2027-01-02T01:50: the command ended with 1: RuntimeError: Command failed with return code: 1; 1 of 1 tests failed"
+
 [[file]]
 name = "hbf_boot_heat_loop.json"
 group = "heat_loop"
 command = "python tb/hbf_boot/run.py therm"
+content = "4b8c4c33e2ab"
+
+[[file.row]]
+where = { command = "python tb/hbf_boot/heat_loop.py" }
+failed = "repeat of 2027-01-02T01:17: nothing says that a test passed or that a result was compared"
+
+[[file.row]]
+where = { command = "python tb/hbf_boot/run.py therm" }
+at = "2027-01-02T01:30"
+commit = "7cf2da7"
+seconds = 114
+
+[[file.row]]
+where = { command = "python tb/hbf_boot/run.py therm NCH=8" }
+at = "2027-01-02T01:33"
+commit = "7cf2da7"
+seconds = 77
 
 [[file]]
 name = "perf_channel.json"

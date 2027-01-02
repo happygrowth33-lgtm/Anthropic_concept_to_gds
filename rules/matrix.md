@@ -43,7 +43,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `writes_under_way` | const | 128 : The base die builds its link for 128 writes of a port that are under way; a page in 64 single writes needs 64 of them. | ok | - | - | - | - | older |
 | `read_waits_for_write` | const | 256 cycles: A read waits 256 cycles for an older write to its page at the same port, then it is answered with 0xA. | ok | - | - | - | - | ok |
 | `admin_id` | const | 16383 : The AXI ID kept for ADMIN commands has all bits set. | ok | ok | - | - | - | ok |
-| `reset_key` | const | 0x484246 : Only a write of 0x484246 ("HBF") to BUCR[31:8] starts a reset. | ok | ok | - | - | - | older |
+| `reset_key` | const | 0x484246 : Only a write of 0x484246 ("HBF") to BUCR[31:8] starts a reset. | ok | ok | - | - | - | ok |
 | `stop_time_limit` | const | 5 ms: A reset or a loss of power waits at most 5 ms for the tables to be saved. | ok | - | - | - | - | ok |
 | `reset_pulse` | const | 21 cycles: A pulse at RESETBD_n counts from 21 cycles of the reference clock on (105 ns at 200 MHz). | ok | ok | - | - | - | ok |
 | `always_on_clock` | const | 200 MHz: The always-on part counts its times at 200 MHz; at a slower reference clock they get longer, never shorter. | ok | - | - | ok | - | ok |
@@ -65,16 +65,16 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `axi_resp` | code | xRESP is 2 (SLVERR) with every status that brings no valid data, 0 with 0x0 and 0x5. | ok | - | - | - | - | ok |
 | `admin_opcode` | code | AxADDR[7:0] of an ADMIN command is its opcode; 256 is added here for the commands on the write channel. | ok | - | - | - | - | ok |
 | `admin_answer` | code | What the ADMIN commands answer: status + 16 x info; 1 to 3 as the text of each command says, 0x4 with an info of ours. | ok | ok | - | - | - | ok |
-| `sideband_answer` | code | Status of a completion on the sideband. | ok | ok | - | - | - | older |
+| `sideband_answer` | code | Status of a completion on the sideband. | ok | ok | - | - | - | ok |
 | `fdi_state` | code | The states that the adapter shows to the protocol layer. | ok | ok | - | - | - | older |
-| `flash_command` | code | Commands to the core dies. | ok | ok | - | - | - | older |
+| `flash_command` | code | Commands to the core dies. | ok | ok | - | - | - | ok |
 | `table_request` | code | What the write path asks the block table. | ok | ok | - | - | - | ok |
 | `table_job` | code | Jobs of the block table. | ok | ok | - | - | - | ok |
 | `block_state` | code | State of a physical block in the tables. | ok | ok | - | - | - | - |
 | `event_kind` | code | Kinds of events in the error log; the same numbers are the causes 1 to 10 of the interrupt. | ok | ok | - | - | - | ok |
 | `interrupt_cause` | code | Bits of ISTAT and IMASK. | - | ok | - | - | - | ok |
 | `start_kind` | code | How the last start went (STAT.START). | - | ok | - | - | - | older |
-| `link_event` | code | Code of an event of kind 8 (link). | ok | - | - | - | - | older |
+| `link_event` | code | Code of an event of kind 8 (link). | ok | - | - | - | - | ok |
 | `table_event` | code | Code of an event of kind 9 (tables). | ok | ok | - | - | - | not run |
 | `reset_cause` | code | Why a channel was last reset (always-on register 0x25C). | ok | - | - | - | - | ok |
 | `heat_stage` | code | The four stages of the heat control. | ok | ok | - | - | - | older |
@@ -93,7 +93,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `wear_levelling_known` | invariant | Wear levelling is always one of the two modes that the specification names. | ok | - | - | - | - | ok |
 | `lockout_stays` | invariant | LOCKOUT falls only when the power has been off, through every reset. | ok | - | - | - | - | ok |
 | `read_settings_stand_still` | invariant | The settings of the read path change only after 16 cycles in a row without a flash command under way and with an idle read path. | ok | - | - | - | - | ok |
-| `reset_type_stands_still` | invariant | The type of a reset does not change while it is asked for. | ok | - | - | - | - | older |
+| `reset_type_stands_still` | invariant | The type of a reset does not change while it is asked for. | ok | - | - | - | - | ok |
 | `flash_gets_only_flash` | invariant | Only commands of type 00 reach the read and the write path. | ok | - | - | - | - | ok |
 | `closed_means_closed` | invariant | While the channel is off or in severe throttling, no new command goes to flash; an offer made before stands until it is taken. | ok | - | - | - | - | ok |
 | `read_answers_stand` | invariant | A beat for the host does not change before it is taken, unless the link is lost. | ok | - | - | - | - | ok |
@@ -108,17 +108,17 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `shutdown_is_final` | invariant | Only a reset ends a shutdown; until then the channel stays closed. | ok | - | - | - | - | ok |
 | `cattrip_with_severe` | invariant | Once the start is over, CATTRIP is high in severe throttling and in a shutdown, also while the channel stops. | ok | - | - | - | - | not run |
 | `cattrip_only_with_severe` | invariant | CATTRIP is low in all other states and before the start is over. | ok | - | - | - | - | ok |
-| `cattrip_pin_waits` | invariant | The pin CATTRIP stays low until the start of the stack is over. | ok | - | - | - | - | older |
+| `cattrip_pin_waits` | invariant | The pin CATTRIP stays low until the start of the stack is over. | ok | - | - | - | - | ok |
 | `heat_event_stands` | invariant | An event of the heat control does not change before the log has taken it. | ok | - | - | - | - | ok |
 | `reads_at_full_rate` | limit | A complete channel reads pages as fast as the link of speed grade 3 may. | - | - | ok | ok | - | older |
 | `reads_beside_registers` | limit | Reads of registers and logs do not slow the flash down. | - | - | - | ok | - | older |
-| `reads_at_3us` | limit | With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it. | - | - | ok | ok | - | older |
+| `reads_at_3us` | limit | With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it. | - | - | **differs** | **differs** | - | older |
 | `stack_rate_over_the_link` | limit | Sixteen modules together carry more than the effective rate of the specification. | - | - | - | ok | - | older |
 | `die_through_the_link` | limit | The whole die gives a channel's full rate through its real link. | - | - | - | - | - | older |
 | `lost_bits` | limit | At a raw error rate of 7.5 x 10^-5 per cell, fewer than one bit in 10^16 is lost. | - | - | - | - | - | not run |
 | `heat_control_holds` | limit | With the values after a reset, the heat control brings the hottest flash back below 85 C and keeps it there, at full demand. | - | - | - | ok | - | ok |
 | `heat_control_rate` | limit | The heat control lets through what the cooling allows, not less. | - | - | - | ok | - | ok |
-| `ready_in_time` | limit | RDY comes within 500 ms, also when a new device is started for the first time. | - | - | - | - | - | older |
+| `ready_in_time` | limit | RDY comes within 500 ms, also when a new device is started for the first time. | - | - | - | - | - | ok |
 | `scrambler_every_input` | limit | For every plane, page and beat the scrambler turns the same cells, whatever the data are: the pattern of the reference model, checked for all 2^24 inputs. | - | - | - | - | - | ok |
 | `ready_with_silent_planes` | limit | A start ends within 500 ms, whatever flash planes do not answer: with RDY, or with BUCFS if no table can be read. The longest start is calculated, the shorter ones are simulated. | - | - | - | - | - | not run |
 | `crossings_with_a_method` | limit | Every signal that changes its clock or its reset domain does so in one of the ways agreed. | - | - | - | - | - | ok |
@@ -144,7 +144,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `reg_vs` | code | Version of the specification: 0.7. | ok | ok | - | - | - | ok |
 | `reg_bucc` | code | Settings of the channel. | ok | ok | - | - | - | ok |
 | `reg_bucsts` | code | State of the channel; RDY = run, not severe, not shut down. | ok | ok | - | - | - | ok |
-| `reg_bucr` | code | Reset of the channel. The key reads as 0 and is not kept; the type is an ordinary field that a write without the key changes, too, but only the key starts a reset. | ok | ok | - | - | - | older |
+| `reg_bucr` | code | Reset of the channel. The key reads as 0 and is not kept; the type is an ordinary field that a write without the key changes, too, but only the key starts a reset. | ok | ok | - | - | - | ok |
 | `reg_tmon` | code | Heat: light throttling now; CATTRIP was high since power-up. | ok | ok | - | - | - | ok |
 | `reg_smemsa` | code | Start of the scratchpad: there is none. | ok | ok | - | - | - | ok |
 | `reg_smemsz` | code | Size of the scratchpad: there is none. | ok | ok | - | - | - | ok |
@@ -154,8 +154,8 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `reg_vstsz` | code | Telemetry: snapshots of 64 bytes, 16 are kept, one every minute. | ok | ok | - | - | - | ok |
 | `reg_esz` | code | An entry of the error logs has 16 bytes, format 1. | ok | ok | - | - | - | ok |
 | `reg_enc` | code | Entries of the error logs: 32 for the link, 64 for the flash. | ok | ok | - | - | - | ok |
-| `reg_tmr0` | code | Time limit for the 64 parts of a 4 KiB write: 1,000 us; value 0: none. | ok | ok | - | - | - | older |
-| `reg_tmr1` | code | Regular reads may wait so long for each other; 0: not at all. | ok | ok | - | - | - | older |
+| `reg_tmr0` | code | Time limit for the 64 parts of a 4 KiB write: 1,000 us; value 0: none. | ok | ok | - | - | - | ok |
+| `reg_tmr1` | code | Regular reads may wait so long for each other; 0: not at all. | ok | ok | - | - | - | ok |
 | `reg_tmrx` | code | Timers 2 to 15 are not used and read 0. | ok | ok | - | - | - | ok |
 | `reg_lockout` | code | Write 1: the direct access port is dead until the power goes; no reset opens it. | ok | ok | - | - | - | ok |
 | `reg_maxpec` | code | Rated program and erase cycles of a block: 50,000. | ok | ok | - | - | - | ok |
@@ -197,19 +197,19 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `reg_time` | code | Microseconds since power-up, the lower half. | ok | ok | - | - | - | ok |
 | `reg_jobz` | code | Zones for the jobs of CTRL, one bit each. | ok | ok | - | - | - | ok |
 | `reg_scratch` | code | For the host, no effect. | ok | ok | - | - | - | ok |
-| `reg_id` | code | Device 1; no vendor has been named. | ok | ok | - | - | - | older |
-| `reg_sts` | code | What of the channel is ready; the reset value is that of a channel that has started. | ok | ok | - | - | - | older |
-| `reg_rid` | code | Revision 1. | ok | ok | - | - | - | older |
-| `reg_maddr` | code | Where the host sees the MMIO registers in register packets of the sideband, in whole 4 KiB. | ok | ok | - | - | - | older |
-| `reg_pwr` | code | Power management: kept for the host, nothing stands behind it. | ok | ok | - | - | - | older |
-| `reg_uconfig` | code | The link runs at up to 32 GT/s and has 4 AXI ports. | ok | ok | - | - | - | older |
-| `reg_cap` | code | Three kinds of reset; reads and writes of 64 bytes to 4 KiB; no scratchpad. | ok | ok | - | - | - | older |
-| `reg_vpr` | code | Five supplies, described from 0x204 on. | ok | ok | - | - | - | older |
-| `reg_vstart` | code | First and last entry of the list of supplies. | ok | ok | - | - | - | older |
-| `reg_volt` | code | The supplies VCCE, VCCQ, VCCT, VPPH and VPPL, each as tens, ones, tenths and hundredths of a volt with 8 bits. | ok | ok | - | - | - | older |
-| `reg_volt_ok` | code | The host says that the supplies are up; 1 after the start. | ok | ok | - | - | - | older |
-| `reg_die` | code | State of the whole die. | ok | ok | - | - | - | older |
-| `reg_channels` | code | One bit per channel in each word: started, given up, stopped, tables kept, in reset; the last word has the cause of the last reset. | ok | not run | - | - | - | older |
+| `reg_id` | code | Device 1; no vendor has been named. | ok | ok | - | - | - | ok |
+| `reg_sts` | code | What of the channel is ready; the reset value is that of a channel that has started. | ok | ok | - | - | - | ok |
+| `reg_rid` | code | Revision 1. | ok | ok | - | - | - | ok |
+| `reg_maddr` | code | Where the host sees the MMIO registers in register packets of the sideband, in whole 4 KiB. | ok | ok | - | - | - | ok |
+| `reg_pwr` | code | Power management: kept for the host, nothing stands behind it. | ok | ok | - | - | - | ok |
+| `reg_uconfig` | code | The link runs at up to 32 GT/s and has 4 AXI ports. | ok | ok | - | - | - | ok |
+| `reg_cap` | code | Three kinds of reset; reads and writes of 64 bytes to 4 KiB; no scratchpad. | ok | ok | - | - | - | ok |
+| `reg_vpr` | code | Five supplies, described from 0x204 on. | ok | ok | - | - | - | ok |
+| `reg_vstart` | code | First and last entry of the list of supplies. | ok | ok | - | - | - | ok |
+| `reg_volt` | code | The supplies VCCE, VCCQ, VCCT, VPPH and VPPL, each as tens, ones, tenths and hundredths of a volt with 8 bits. | ok | ok | - | - | - | ok |
+| `reg_volt_ok` | code | The host says that the supplies are up; 1 after the start. | ok | ok | - | - | - | ok |
+| `reg_die` | code | State of the whole die. | ok | ok | - | - | - | ok |
+| `reg_channels` | code | One bit per channel in each word: started, given up, stopped, tables kept, in reset; the last word has the cause of the last reset. | ok | not run | - | - | - | ok |
 
 ## link
 
@@ -274,6 +274,8 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `pages_of_a_block` rtl/hbf/hbf_boot.sv:129 (PL_LG = 7, BLK_LG = 11, LB_W = 5, SPARES = 4 is taken)
 - `planes_with_tables` rtl/hbf/hbf_boot.sv:129 (TP_LG = 1 is taken)
 - `planes_with_tables` rtl/hbf/hbf_boot.sv:129 (TP_LG = 4 is taken)
+- `reads_at_3us` docs/hbf_base_die.md:95: 174.6 (measured 174.4 GB/s)
+- `reads_at_3us` model/explore.py:90: 174.6 (measured 174.4 GB/s)
 - `clock_slow` results/layout.json: 738 (hbf_blk cg_v3 1000, instead of at least 1000 MHz; an earlier run, the sources have changed since)
 - `clock_slow` results/layout.json: 669 (hbf_boot cg_hard 900, instead of at least 1000 MHz)
 - `clock_slow` results/layout.json: 690 (hbf_ecc_dec TAG_W7_cg_hard_d2 900, instead of at least 1000 MHz)
@@ -318,7 +320,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 ## Passed on older sources or never run
 
 - `channels` tb/hbf_die/test_die_stack.py::test_stack (python tb/hbf_die/run.py npu NCH=16)
-- `channels` tb/hbf_die/test_die.py::test_ready (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `channel_rate` tb/hbf_top/test_hbf_rate.py::rates (CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
 - `channel_rate` tb/hbf_die/test_die_stack.py::test_stack (python tb/hbf_die/run.py npu NCH=16)
 - `stack_rate` tb/hbf_die/test_die_stack.py::test_stack (python tb/hbf_die/run.py npu NCH=16)
@@ -336,7 +337,6 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `ecc_erased_zeros` tb/hbf_ecc/test_ecc.py::test_programmed_never_erased (no stored result has it)
 - `writes_under_way` tb/link/test_link.py::page_in_single_writes (python tb/ucie/adapter/run.py link func)
 - `writes_under_way` tb/hbf_die/test_die_link.py::test_link_single_writes (python tb/hbf_die/run.py npu NCH=2)
-- `reset_key` tb/hbf_die/test_die.py::test_bucr (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `read_status` tb/hbf_top/test_hbf_top.py::read_codes (CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
 - `write_status` tb/hbf_wr/test_hbf_wr.py::fields (SEED=1 python tb/hbf_wr/run.py write)
 - `write_status` tb/hbf_wr/test_hbf_wr.py::skipped (SEED=1 python tb/hbf_wr/run.py write)
@@ -345,34 +345,23 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `write_status` tb/hbf_wr/test_hbf_wr.py::late (SEED=1 python tb/hbf_wr/run.py write)
 - `write_status` tb/hbf_wr/test_hbf_wr.py::program_fails (SEED=1 python tb/hbf_wr/run.py write)
 - `write_status` tb/hbf_top/test_hbf_top.py::write_codes (CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `sideband_answer` tb/hbf_die/test_die.py::test_sideband_packets (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `fdi_state` tb/ucie/adapter/test_ucie_adapter.py::bring_up (python tb/ucie/adapter/run.py func)
 - `fdi_state` tb/link/test_link.py::link_lost (python tb/ucie/adapter/run.py link func)
-- `flash_command` tb/hbf_blk/test_hbf_cmd.py::one_by_one (SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0)
-- `flash_command` tb/hbf_blk/test_hbf_cmd.py::traffic (SEED=1-2 python tb/hbf_blk/run.py cmd PL_LG=4 STAGES=0)
-- `start_kind` tb/hbf_boot/test_hbf_boot.py::first_start (SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2)
-- `start_kind` tb/hbf_boot/test_hbf_boot.py::service (SEED=1-1 CASE='first_start|service|warm|cuts' python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2)
 - `start_kind` tb/hbf_top/test_hbf_top.py::first_start (CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `link_event` tb/hbf_die/test_die.py::test_bucr (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `link_event` tb/hbf_die/test_die.py::test_link_error (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `table_event` tb/hbf_boot/test_hbf_boot.py::damage (no stored result has it)
 - `table_event` tb/hbf_boot/test_hbf_boot.py::silent (no stored result has it)
-- `table_event` tb/hbf_boot/test_hbf_boot.py::foreign (SEED=1-1 CASE=foreign python tb/hbf_boot/run.py boot PL_LG=4 BLK_LG=3 LB_W=3 SPARES=2)
 - `heat_stage` tb/hbf_top/test_hbf_top.py::heat (CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `reset_type_stands_still` tb/hbf_die/test_die.py::test_second_bucr (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `write_status_known` tb/hbf_wr/test_hbf_wr.py::storm_faults (SEED=1 python tb/hbf_wr/run.py write)
 - `write_error_response` tb/hbf_wr/test_hbf_wr.py::fields (SEED=1 python tb/hbf_wr/run.py write)
 - `cattrip_with_severe` tb/hbf_boot/test_hbf_boot.py::cattrip_stays (no stored result has it)
-- `cattrip_pin_waits` tb/hbf_die/test_die.py::test_heat (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `reads_at_full_rate` results/hbf_top_rates.json: 192 (bound at least 190.08 GB/s; an earlier run, the sources have changed since)
 - `reads_at_full_rate` tb/hbf_top/test_hbf_rate.py::rates (CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
 - `reads_beside_registers` results/hbf_top_rates.json: 191.9 (bound at least 190.08 GB/s; an earlier run, the sources have changed since)
 - `reads_beside_registers` tb/hbf_top/test_hbf_rate.py::beside_registers (CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
-- `reads_at_3us` results/hbf_read_bandwidth.json: 174.6 (bound at least 173 GB/s; 2026-12-25 04:59 UTC, the sources have changed since)
+- `reads_at_3us` results/hbf_read_bandwidth.json: 174.4 (bound at least 173 GB/s; the file was changed after the run that results/index.toml describes)
 - `stack_rate_over_the_link` results/link_stack.json: 3482.6 (bound at least 3072 GB/s; 2026-12-25 04:59 UTC, the sources have changed since)
 - `die_through_the_link` tb/hbf_die/test_die_link.py::test_link_rate (python tb/hbf_die/run.py npu NCH=2)
 - `lost_bits` tb/hbf_ecc/test_ecc_stat.py::test_stat (no stored result has it)
-- `ready_in_time` tb/hbf_boot/test_hbf_boot_time.py::start_times (python tb/hbf_boot/run.py time PL_LG=7 BLK_LG=10 LB_W=6 SPARES=4 LIMIT=16000000 REST_LG=10 AGE_LG=44)
 - `ready_with_silent_planes` tb/hbf_boot/test_hbf_boot.py::silent_times (no stored result has it)
 - `ready_with_silent_planes` tb/hbf_top/test_hbf_top.py::silent (CASE=\.silent$ python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=2 STAGES=0 BOOT_LIMIT=60000)
 - `results_are_exact` results/m4_ROWS2_HA_W17_MEM_LG21_3us_seq1.json: 0 (bound at most 0; nobody wrote down on which sources it ran)
@@ -495,30 +484,11 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `planted_faults_boot` results/hbf_boot_mutants.json: 1 (copies on silent planes not outnumbered, bound at least 1; the record does not say on which circuits it was made)
 - `planted_faults_boot` results/hbf_boot_mutants.json: 1 (no copy before run with a silent plane, bound at least 1; the record does not say on which circuits it was made)
 - `planted_faults_boot` results/hbf_boot_mutants.json: 1 (cold start forgotten by a reset, bound at least 1; the record does not say on which circuits it was made)
-- `reg_bucr` tb/hbf_die/test_die.py::test_bucr (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_tmr0` tb/hbf_csr/test_tmr.py::every_unit (python tb/hbf_csr/run.py tmr)
-- `reg_tmr1` tb/hbf_csr/test_tmr.py::every_unit (python tb/hbf_csr/run.py tmr)
 - `reg_wrcfg` tb/hbf_wr/test_hbf_wr.py::limits (SEED=1 python tb/hbf_wr/run.py write)
 - `reg_wrcfg` tb/hbf_wr/test_hbf_wr.py::limits_moving (SEED=1 python tb/hbf_wr/run.py write)
-- `reg_id` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_sts` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_rid` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_maddr` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_maddr` tb/hbf_die/test_die.py::test_maddr (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_pwr` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_uconfig` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_cap` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_vpr` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_vstart` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_volt` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_volt_ok` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_volt_ok` tb/hbf_die/test_die.py::test_power_up (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_volt_ok` tb/hbf_die/test_die.py::test_steps_left_out (LCLK=250 python tb/hbf_die/run.py func NCH=3)
-- `reg_die` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `reg_channels` tb/hbf_die/host.py (0x24C is not in the table AON)
 - `reg_channels` tb/hbf_die/host.py (0x250 is not in the table AON)
 - `reg_channels` tb/hbf_die/host.py (0x258 is not in the table AON)
-- `reg_channels` tb/hbf_die/test_die.py::test_always_on_registers (LCLK=250 python tb/hbf_die/run.py func NCH=3)
 - `first_number` tb/ucie/adapter/test_ucie_adapter.py::number_zero (python tb/ucie/adapter/run.py func)
 - `replay_time` tb/ucie/adapter/test_review_adapter.py::timer_starts_once (python tb/ucie/adapter/run.py func)
 - `replay_time` tb/ucie/adapter/test_ucie_adapter.py::last_flits (python tb/ucie/adapter/run.py func)
