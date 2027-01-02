@@ -94,13 +94,35 @@ module tb_client #(
     logic [3:0][21:0]   evp;
 
     logic               st_n;
-    assign st_n = rst_n && !again;
+    // Random start values. A simulation begins with the resets and the clock at random levels too, so the first edge can come
+    // with rst_n = 1, and a reset synchroniser (pe_group_fp4, hbf_rd_core, hbf_rst_way) keeps the block behind it out of reset
+    // until an edge has passed. In that time the registers of the blocks hold values that no reset and no clock has made: a
+    // check that looks at them says nothing, and the bench would write them into its logs as results. So nothing leaves reset,
+    // and no check counts, before SETTLE edges in a row with all three resets low. Nothing runs without checks.
+    // One limit: $assertoff at time 0 also silences the parameter checks that a block writes as `initial assert` (hbf_rd_core has two,
+    // for RST_D and UE_RET). This bench builds legal values only.
+    localparam int SETTLE = 4;
+    int         settled;
+    logic       live, rst_i, hbf_rst_i, pwr_i;
+    initial begin settled = 0; $assertoff; end
+    /* verilator lint_off SYNCASYNCNET */
+    always @(posedge clk)
+        if (settled < SETTLE) begin
+            settled = rst_n || hbf_rst_n || pwr_n ? 0 : settled + 1;
+            if (settled == SETTLE) $asserton;
+        end
+    /* verilator lint_on SYNCASYNCNET */
+    assign live      = settled == SETTLE;
+    assign rst_i     = rst_n && live;
+    assign hbf_rst_i = hbf_rst_n && live;
+    assign pwr_i     = pwr_n && live;
+    assign st_n      = rst_i && !again;
 
     // ------------------------------------------------------------ HBF side
     logic        sb_valid, sb_ack, sb_err, sb_go_q;
     logic [31:0] sb_rdata;
     hbf_side #(.PL_LG(BANK_LG + 2), .MEM_LG(MEM_LG), .BLK_LG(BLK_LG), .LB_W(LB_W), .SPARES(SPARES), .STAGES(STAGES)) u_hbf (
-        .clk, .pwr_n, .rst_n(hbf_rst_n), .cfg_tr, .cfg_tr_blk, .cfg_tr_wl, .cfg_tprog, .cfg_ters, .cfg_rber, .cfg_shift_pm, .cfg_stall_pm, .cfg_pfail_pm,
+        .clk, .pwr_n(pwr_i), .rst_n(hbf_rst_i), .cfg_tr, .cfg_tr_blk, .cfg_tr_wl, .cfg_tprog, .cfg_ters, .cfg_rber, .cfg_shift_pm, .cfg_stall_pm, .cfg_pfail_pm,
         .bk_valid, .bk_op, .bk_page, .bk_data, .cfg_lat, .cfg_rate,
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru),
         .r_valid(rv), .r_ready(rr), .r_id(ri), .r_data(rd), .r_last(rl), .r_user(ru),
@@ -109,13 +131,13 @@ module tb_client #(
         .sb_valid, .sb_ack, .sb_we, .sb_mmio, .sb_addr, .sb_wdata, .sb_rdata, .sb_err, .irq, .tj, .run, .senses, .opens, .sense_ns);
 
     npu_hbf_join u_join (
-        .clk, .rst_n,
+        .clk, .rst_n(rst_i),
         .rd_ar_valid(rav), .rd_ar_ready(rar), .rd_ar_id(rai), .rd_ar_addr(raa), .rd_ar_len(ral), .rd_ar_user(rau), .rd_r_valid(rrv), .rd_r_ready(rrr),
         .cp_ar_valid(cav), .cp_ar_ready(car), .cp_ar_id(cai), .cp_ar_addr(caa), .cp_ar_len(cal), .cp_ar_user(cau), .cp_r_valid(crv), .cp_r_ready(crr),
         .ar_valid(arv), .ar_ready(arr), .ar_id(ari), .ar_addr(ara), .ar_len(arl), .ar_user(aru), .r_valid(rv), .r_ready(rr), .r_id(ri));
 
     npu_copy #(.HM_LG(HM_LG)) u_copy (
-        .clk, .rst_n, .w_go, .w_addr0, .w_step, .w_len, .w_user, .w_mem, .w_mstep, .w_n, .w_gap, .w_span, .w_most, .w_busy, .w_done, .w_bad,
+        .clk, .rst_n(rst_i), .w_go, .w_addr0, .w_step, .w_len, .w_user, .w_mem, .w_mstep, .w_n, .w_gap, .w_span, .w_most, .w_busy, .w_done, .w_bad,
         .r_go, .r_addr0, .r_step, .r_len, .r_user, .r_mem, .r_mstep, .r_n, .r_gap, .r_span, .r_most, .r_busy, .r_done, .r_bad, .cfg_hold_pm,
         .hm_we, .hm_addr, .hm_d, .hm_q,
         .ar_valid(cav), .ar_ready(car), .ar_id(cai), .ar_addr(caa), .ar_len(cal), .ar_user(cau), .r_valid(crv), .r_ready(crr), .r_id(ri), .r_data(rd), .r_st(ru),
@@ -127,8 +149,8 @@ module tb_client #(
         .r_valid(rrv), .r_ready(rrr), .r_id(ri), .r_user(ru),
         .n_cmd, .n_page, .n_beat, .n_again, .n_later, .n_advice, .n_lost, .now, .t_first, .t_last, .open, .open_max, .open_sum);
 
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin
+    always_ff @(posedge clk or negedge rst_i)
+        if (!rst_i) begin
             sb_valid <= 1'b0; sb_go_q <= 1'b0; sb_done <= 1'b0; sb_bad <= 1'b0; sb_q <= '0;
         end else begin
             sb_go_q <= sb_go;

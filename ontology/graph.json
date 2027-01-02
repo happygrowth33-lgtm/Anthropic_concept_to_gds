@@ -856,7 +856,7 @@
    "quote": "Did you test full chip level including two die test ?",
    "effect": "The answer was no: single blocks, one complete flash channel and the base die with stand-ins for the channels had been tested, but never the complete base die, and never the real circuits of both dies through the link. Both tests were started the same day, each with a second engineer who attacks the result",
    "before": "Each die was tested against a model of the other one",
-   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md. On 2 January 2027 the stored tests of the base die, of the adapter and of the link were repeated on today's sources as far as time allowed: 109 of 132 commands passed at first; among the 23 that failed are the five runs of one flash channel with the real NPU slice, stopped at time 0 by an assertion added on 25 December, and seven runs of the adapter's function tests with other random start values. No failure has been traced to a fault of a circuit so far: three commands pass again since two benches were repaired, the causes found for the channel runs and the adapter runs lie in the benches too, and the cause of six read-path commands is still being looked for (HANDOVER.md)",
+   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md. On 2 January 2027 the stored tests of the base die, of the adapter and of the link were repeated on today's sources as far as time allowed: 109 of 132 commands passed at first; among the 23 that failed are the five runs of one flash channel with the real NPU slice, stopped at time 0 by an assertion added on 25 December, and seven runs of the adapter's function tests with other random start values. No failure has been traced to a fault of a circuit so far: eight commands pass again since three benches were repaired, the five channel runs among them; for the other failures the causes found so far lie in the benches, in chance or in the repeat tool, and their repairs are being checked (HANDOVER.md)",
    "type": "decision"
   },
   {
@@ -1658,8 +1658,6 @@
    ],
    "type": "requirement",
    "because": [
-    "missed: tR 2 µs, 128 planes",
-    "missed: tR 2 µs, 128 planes, attention blocks 45 % of the time",
     "missed: tR 3 µs, 128 planes",
     "missed: tR 2 µs, 128 planes, 294K tokens per request",
     "missed: tR 2 µs, 128 planes, attention blocks half of the time",
@@ -1671,7 +1669,6 @@
     "gap_on45",
     "gap_on_n3",
     "gap_all_on",
-    "gap_real_read",
     "gap_base_m4",
     "gap_on45_full",
     "gap_now",
@@ -1683,15 +1680,15 @@
     "layer_rtl_m4"
    ],
    "cases": {
-    "tR 2 µs, 128 planes": "short",
-    "tR 2 µs, 128 planes, attention blocks 45 % of the time": "short",
+    "tR 2 µs, 128 planes": "calculated",
+    "tR 2 µs, 128 planes, attention blocks 45 % of the time": "calculated",
     "tR 3 µs, 128 planes": "short",
     "tR 2 µs, 128 planes, 294K tokens per request": "short",
     "tR 2 µs, 128 planes, attention blocks half of the time": "short",
     "tR 2 µs, 128 planes, start of a step, the first tokens come one layer late": "short",
     "tR 2 µs, 128 planes, whole expert layers, 114K tokens per request": "short"
    },
-   "status": "missed"
+   "status": "conditional"
   },
   {
    "id": "exact",
@@ -2961,7 +2958,7 @@
    "found": [
     {
      "file": "results/hbf_m4_channel.json",
-     "sha256": "87ea0a28d0eb"
+     "sha256": "cecfd8c80c23"
     }
    ],
    "failed": [],
@@ -6791,15 +6788,13 @@
    "type": "metric",
    "value": 3.072,
    "target": 3.072,
-   "ok": false,
-   "state": "short",
-   "against": [
-    "repeat of 2027-01-02T01:50: the command ended with 1: RuntimeError: Command failed with return code: 1; 1 of 1 tests failed"
-   ],
+   "ok": true,
+   "state": "reached",
+   "against": [],
    "basis": "rtl",
    "from": "layers 2, experts 8",
-   "age": "older",
-   "made": "an earlier run, the sources have changed since",
+   "age": "today",
+   "made": "",
    "below": false
   },
   {
