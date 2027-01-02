@@ -8,6 +8,7 @@ Start at the repository root. For the most complete miniature check, use the [in
 | `JOBS=2 python3 tb/soc/distributed/run.py --compute-only --model demo_a` | Clocked arithmetic, HBM controller response data and the wide bridge without the flash startup |
 | `python3 tb/soc/die/test_package_io.py -v` | Fast checks of striping, return data, order, addresses and damaged captures |
 | `KEEP=1 JOBS=4 python3 tb/soc/ctl/run.py mini` | Both miniature tables on controller RTL with one and two waves each |
+| `python3 tb/soc/mem/run.py near MD=256 mode=random seeds=1-5 cycles=12000 period_e=1010` | One memory port with near link, HBM controller and HBM4 model, two clocks. See [its notes](mem/README.md) |
 | `SEEDS=1,2,3 JOBS=4 python3 tb/soc/dma/run.py startup -DLINK PL_LG=5 BLK_LG=4` | DMA, link and HBF reset order with randomized startup |
 | `python3 tb/soc/die/run_mini.py --package --jobs 4` | Staged package checks, including one HBF stack with all 16 channels |
 | `JOBS=4 python3 tb/soc/connected/run.py` | Concurrent miniature jobs on two controllers, two expert engines and four stacks with one active channel each |

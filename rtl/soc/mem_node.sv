@@ -194,7 +194,8 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
     assign is_ready = is_room && !mr_v;
     wire  [1:0]             g1_conv = MD == 2048 && g1.rkind != 2'd3 ? g1.conv : 2'd0;
     wire  [4:0]             g1_top  = {1'b0, g1.word[3:0]} + {1'b0, g1.more};
-    assign err_new[4] = is_go && !mr_v && (g1_top[4] || g1.members > 7'd64 || (g1.conv != '0 && (g1_conv != g1.conv || g1.conv == 2'd3 || g1.more[3] || g1.word[3:0] < {2'd0, g1.conv[0], g1.conv[1]})));
+    wire                    g1_bad  = g1_conv != g1.conv || g1.conv == 2'd3 || g1.more[3] || g1.word[3:0] < {2'd0, g1.conv[0], g1.conv[1]};     // of a conversion
+    assign err_new[4] = is_go && !mr_v && (g1_top[4] || g1.members > 7'd64 || (g1.conv != '0 && g1_bad));
     always_comb begin
         ft_n = '0;
         for (int i = NTAG - 1; i >= 0; i--) if (tag_free[i]) ft_n = TAG_W'(i);
@@ -222,7 +223,8 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
             kq_block <= mr_v ? lk_a[A_W-1:BLK_LG] : g1.word[A_W-1:BLK_LG];
             kq_mask  <= mr_v ? 16'd1 << lk_a[3:0] : need(g1_conv, g1.word[3:0], g1.more);
             slot[ft] <= mr_v ? '{rmw: 1'b1, word: lk_a[3:0], default: '0}
-                             : '{rmw: 1'b0, rfar: g1.rfar, conv: g1_conv, rkind: g1.rkind, ym: g1.ym, xm: g1.xm, place: g1.place, more: g1.more, word: g1.word[3:0]};
+                             : '{rmw: 1'b0, rfar: g1.rfar, conv: g1_conv, rkind: g1.rkind, ym: g1.ym, xm: g1.xm, place: g1.place, more: g1.more,
+                                 word: g1.word[3:0]};
         end
     end
 
@@ -238,6 +240,7 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
     // next and current field; what a step reads
     slot_t                  nx, cu;
     logic                   nx_v, cu_v, cu_ph;  // cu_ph: the scales are read, now the codes
+    logic                   cu_1, b_1, c_1;     // first word of the field
     logic [TAG_W-1:0]       nx_tag;
     logic [3:0]             cu_w, cu_n;         // word, words after it
     logic [16:0]            cu_a;               // addr of its answer
@@ -273,9 +276,11 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
             cu_n   <= nx.more;
             cu_a   <= nx.place;
             cu_ph  <= 1'b0;
+            cu_1   <= 1'b1;
         end else if (a_go) begin
             cu_ph  <= !a_step;
             if (a_step) begin
+                cu_1 <= 1'b0;
                 cu_w <= cu_w + 1'b1;
                 cu_n <= cu_n - 1'b1;
                 cu_a <= step(cu.rkind, cu_a, a_conv);
@@ -310,11 +315,11 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
         end
     always_ff @(posedge clk) begin
         if (a_go) begin
-            {b_op, b_far, b_rk, b_ym, b_xm, b_a} <= {a_op, cu.rfar, cu.rkind, cu.ym, cu.xm, cu_a};
+            {b_op, b_1, b_far, b_rk, b_ym, b_xm, b_a} <= {a_op, cu_1, cu.rfar, cu.rkind, cu.ym, cu.xm, cu_a};
             {b_two, b_no} <= {cu.conv[1], a_no};
         end
         if (c_load) begin
-            {c_op, c_far, c_rk, c_ym, c_xm, c_a} <= {b_op, b_far, b_rk, b_ym, b_xm, b_a};
+            {c_op, c_1, c_far, c_rk, c_ym, c_xm, c_a} <= {b_op, b_1, b_far, b_rk, b_ym, b_xm, b_a};
             c_two <= b_two;
             c_d   <= rb_rdata;
         end
@@ -335,8 +340,9 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
         assign c_out = c_d;
     end
     wire  [16:0]            c_a2 = c_k[0] ? step(c_rk, c_a, 1'b0) : c_a;
+    // the place in the header of an answer: first word of its field, and the port that it comes from (soc.md, 5.5)
     always_ff @(posedge clk) if (d_free && c_mem)
-        mi_d <= {10'd0, c_rk == 2'd2 ? 4'(KIND_VEC) : {2'd0, c_rk}, 8'd0, c_a2, 1'b0, c_far, c_ym, c_xm, c_out};
+        mi_d <= {c_1 && !c_k[0], y, x, c_rk == 2'd2 ? 4'(KIND_VEC) : {2'd0, c_rk}, 8'd0, c_a2, 1'b0, c_far, c_ym, c_xm, c_out};
 
     // ------------------------------------------------------------ writes come in: whole words
     localparam int BW = A_W + CW_LG + 4 + 4 + 5 + 1 + 2;                                // 48
@@ -365,11 +371,16 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
     wire                    q_ok  = s1_hwq && coll_ok(q_c, q_n) && !cw_busy[q_i] && !part[q_i][q_q];
     wire                    q_end = q_ok && (q_one || (part[q_i] | 4'd1 << q_q) == 4'hF);
     assign err_new[3] = s1_hwq && !q_ok;
-    wire                    m_v, m_get, cm_v, cm_get;
+    wire  [1:0]             cq_v, cq_get;
+    wire                    m_get, cm_get;
+    wire                    cm_v  = cq_v[0], m_v = cq_v[1];
+    assign cq_get     = {m_get, cm_get};
     assign cq_we      = {q_end && q_one, q_end && !q_one};
     assign cq_wdata   = {q_q, s1_ex[X_HWQ_FAR_LSB], s1_ex[X_HWQ_Y_LSB +: X_HWQ_Y_W], s1_ex[X_HWQ_X_LSB +: X_HWQ_X_W], q_n, q_i, s1_a};
-    mem_fifo_ptr #(.LG(CW_LG)) u_cq0 (.clk, .rst_n, .put(cq_we[0]), .waddr(cq_waddr[0]), .full(), .re(cq_re[0]), .raddr(cq_raddr[0]), .valid(cm_v), .get(cm_get));
-    mem_fifo_ptr #(.LG(CW_LG)) u_cq1 (.clk, .rst_n, .put(cq_we[1]), .waddr(cq_waddr[1]), .full(), .re(cq_re[1]), .raddr(cq_raddr[1]), .valid(m_v), .get(m_get));
+    for (genvar i = 0; i < 2; i++) begin : g_cq
+        mem_fifo_ptr #(.LG(CW_LG)) u_p (.clk, .rst_n, .put(cq_we[i]), .waddr(cq_waddr[i]), .full(), .re(cq_re[i]), .raddr(cq_raddr[i]),
+            .valid(cq_v[i]), .get(cq_get[i]));
+    end
 
     // ------------------------------------------------------------ a single quarter: lock, wait, read, put together, send
     typedef enum logic [2:0] {M_IDLE, M_LOCK, M_WAIT, M_ASK, M_READ, M_SEND} rmw_e;
@@ -504,7 +515,8 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
     assign hr_go  = si_free && !ra_v && !ak_v && !ea_v && c_v && c_op == OP_HRD;
     assign aq_get = ak_go || (ak_ok && aq_src == W_CFG);
     logic [57:0]            si_h;
-    wire  [24:0]            ak_a = aq_src == W_WHOLE ? {3'd0, 3'd0, x, y, 2'd0, 1'b0, aq_i} : {3'd0, 2'd0, aq_far, x, y, 2'd0, 4'd0, aq_n};
+    wire                    aq_host = aq_i[CW_LG-1] && aq_i[2];                         // collector 6: host and controller share one node
+    wire  [24:0]            ak_a = aq_src == W_WHOLE ? {3'd0, 3'd0, x, y, 2'd0, 1'b0, aq_i} : {3'd0, 1'b0, aq_host, aq_far, x, y, 2'd0, 4'd0, aq_n};
     always_comb
         if (ra_v)      si_h = hdr_sec(4'(KIND_REG), ra_a, ra_far, 17'd1 << ra_y, 10'd1 << ra_x);
         else if (ak_v) si_h = aq_src == W_WHOLE ? hdr_sec(4'(KIND_ACK), ak_a, 1'b0, 17'd1 << own[8:4], 10'd1 << own[3:0])
@@ -535,7 +547,9 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
 
     // ------------------------------------------------------------ registers
     // +0x100 kind and version, +0x104 errors (a 1 written clears the bit), +0x108 hold, +0x10C ADD on an error, +0x110 counters, +0x180 those of the
-    // routers (10 words sent, 10 blocked from +0x1C0 on), +0x200 six words of settings: the write of +0x200 itself hands all of them to the end
+    // routers (10 words sent, 10 blocked from +0x1C0 on), +0x200 six words of settings: hbm_cfg_t, lowest bit first, and in the highest six bits the
+    // cycles that a word waits beside a busy ring (0: AGE). The write of +0x200 itself hands all of them to the end. +0x218 (k_share 0+8) and +0x21C (the
+    // waiting time 0+6) change one field of the six words and hand them over, too
     localparam int NP = 12;
     localparam logic [31:0] ID = 32'h4D45_4D01;                                         // "MEM", version 1
     logic [6:0]             bad;
@@ -549,6 +563,8 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
     wire                    r1_low = r1_o[17:8] == '0;                                  // below +0x400
     wire                    w_set  = r1_v && r1_we && r1_low && r1_o[7:3] == 5'(REG_NODE >> 5);
     wire  [31:0]            r1_new = r1_d & r1_m;
+    wire                    r1_pl  = r1_o[3:0] >= 4'd5;                                 // counters of a router: plane and port
+    wire  [2:0]             r1_pt  = 3'(r1_pl ? r1_o[3:0] - 4'd5 : r1_o[3:0]);
     logic [31:0]            r1_q;
     always_comb begin
         r1_q = '0;
@@ -558,9 +574,11 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
             8'(REG_HOLD >> 2):    r1_q = 32'(hold);
             8'(REG_ERR_ADD >> 2): r1_q = {15'd0, ea_y, ea_x, 2'd0, ea_c};
             [8'(REG_PERF >> 2) : 8'((REG_PERF >> 2) + NP - 1)]:       r1_q = perf[4'(r1_o[7:0] - 8'(REG_PERF >> 2))];
-            [8'(REG_ROUTER >> 2) : 8'((REG_ROUTER >> 2) + 9)]:        r1_q = cnt_sent[r1_o[3:0] >= 4'd5][3'(r1_o[3:0] >= 4'd5 ? r1_o[3:0] - 4'd5 : r1_o[3:0])];
-            [8'((REG_ROUTER >> 2) + 16) : 8'((REG_ROUTER >> 2) + 25)]: r1_q = cnt_blocked[r1_o[3:0] >= 4'd5][3'(r1_o[3:0] >= 4'd5 ? r1_o[3:0] - 4'd5 : r1_o[3:0])];
+            [8'(REG_ROUTER >> 2) : 8'((REG_ROUTER >> 2) + 9)]:        r1_q = cnt_sent[r1_pl][r1_pt];
+            [8'((REG_ROUTER >> 2) + 16) : 8'((REG_ROUTER >> 2) + 25)]: r1_q = cnt_blocked[r1_pl][r1_pt];
             [8'(REG_NODE >> 2) : 8'((REG_NODE >> 2) + 5)]:            r1_q = set[r1_o[2:0]];
+            8'((REG_NODE >> 2) + 6): r1_q = 32'(set[0][8:1]);
+            8'((REG_NODE >> 2) + 7): r1_q = 32'(set[5][31:26]);
             default: ;
         endcase
     end
@@ -582,7 +600,7 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
             else if (ea_go)                                         ea_v <= 1'b0;
             if (r1_v && r1_we && r1_o == 18'(REG_HOLD >> 2))    hold <= r1_new[1:0];
             if (r1_v && r1_we && r1_o == 18'(REG_ERR_ADD >> 2)) {ea_y, ea_x, ea_c} <= {r1_new[16:8], r1_new[5:0]};
-            if (w_set && r1_o[2:0] == '0) cf_v <= 1'b1;
+            if (w_set && (r1_o[2:0] == 3'd0 || r1_o[2:1] == 2'd3)) cf_v <= 1'b1;
             else if (p_go && p_cfg)       cf_v <= 1'b0;
         end
     always_ff @(posedge clk) begin
@@ -595,7 +613,11 @@ module mem_node import mesh_pkg::*, soc_rec_pkg::*, mem_pkg::*, hbm_pkg::hbm_cfg
         end
         if (r1_v && !r1_we) ra_d <= r1_q;
         if (boot) set <= 192'(cfg_def);
-        else if (w_set && r1_o[2:0] < 3'd6) set[r1_o[2:0]] <= (set[r1_o[2:0]] & ~r1_m) | r1_new;
+        else if (w_set) case (r1_o[2:0])
+            3'd6:    set[0][8:1]   <= r1_new[7:0];                                      // k_share
+            3'd7:    set[5][31:26] <= r1_new[5:0];
+            default: set[r1_o[2:0]] <= (set[r1_o[2:0]] & ~r1_m) | r1_new;
+        endcase
     end
 
     // speed counters, 32 bits, free running
