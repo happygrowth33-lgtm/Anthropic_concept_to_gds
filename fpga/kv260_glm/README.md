@@ -21,6 +21,7 @@ cells; the FPGA of the board has 117,120 look-up tables.
 |---|---|---|
 | [PLAN.md](PLAN.md) | What was decided, the two FPGA images, the stages with their pass rules, what may be said after each milestone, questions for the owner | decided on 2 January 2027; nothing of it has been on Vivado or a board |
 | [study/](study/README.md) | Seven reports behind the plan: board and SSD, the model against our circuits, flash on an SSD, what fits into the FPGA, two proposals, the judge's report | kept as written |
+| [image/](image/README.md) | Turns the files of the model into a disk image in our flash page format (pages of 4,608 bytes with our scrambler and BCH check bits), and checks an image against the model | built, attacked by a second engineer and repaired; its 11 tests pass, and our read-path circuits read an image in simulation. It has never seen a real file of the model. **Build no image yet:** the options of the board test (16 channels, blocks per plane) are being fixed in the contract, and the tool's default is still 1 channel |
 | [board/measure_board.sh](board/measure_board.sh) | Reads the SSD (it never writes) and the settings of the board: negotiated USB speed, read rates in several patterns, memory, kernel settings, a rate of matrix products on the processor | tried on a file in place of a disk; not yet run on a KV260 |
 
 ## First step on the board (no bitstream needed)
